@@ -9,16 +9,18 @@ use bevy::prelude::*;
 use shared::world::depths::Underground;
 use shared::CHUNK_SIZE;
 
-use super::super::{ChunkColumns, CAVE_ROOF, LOWEST_SURFACE};
+use super::super::{ChunkColumns, CAVE_ROOF, SEA_CAVE_ROOF};
 use super::{CaveMask, Caves, UNDER_SURFACE};
 
 /// Gives the columns of a chunk column.
 pub(in super::super) type CeilingOf<'a> = dyn Fn(IVec2) -> Arc<ChunkColumns> + 'a;
 
-/// From this height up, the caves may be kept from a column, by the water over it or by what
-/// grows on it: under it, every cell the noises carve is carved.
-const NEAR_SURFACE: i32 =
-    LOWEST_SURFACE - if CAVE_ROOF > 4 { CAVE_ROOF } else { 4 } - UNDER_SURFACE;
+/// From this height up, in a world whose lowest surface is `lowest`, the caves may be kept from
+/// a column, by the water over it or by what grows on it: under it, every cell the noises carve
+/// is carved.
+fn near_surface(lowest: i32) -> i32 {
+    lowest - CAVE_ROOF.max(SEA_CAVE_ROOF).max(4) - UNDER_SURFACE
+}
 
 /// How many masks are kept before they are all let go: half a kilobyte each.
 const MAX_MASKS: usize = 8192;
@@ -60,6 +62,8 @@ pub struct Region<'a> {
     ceiling: &'a CeilingOf<'a>,
     /// The lowest chunk of `masks`.
     first: IVec3,
+    /// `near_surface` of the world.
+    near_surface: i32,
     masks: [Option<Arc<CaveMask>>; (SPAN.x * SPAN.y * SPAN.z) as usize],
     columns: [Option<Arc<ChunkColumns>>; (SPAN.x * SPAN.z) as usize],
 }
@@ -81,11 +85,21 @@ impl<'a> Region<'a> {
             kept,
             ceiling,
             first: chunk - REACH,
+            near_surface: near_surface(shared::world::LOWEST_SURFACE),
             masks: [const { None }; (SPAN.x * SPAN.y * SPAN.z) as usize],
             columns: [const { None }; (SPAN.x * SPAN.z) as usize],
         };
         region.masks[Self::index(REACH)] = Some(mask);
         region
+    }
+
+    /// The region of a world whose lowest surface is `lowest`
+    /// (`TerrainNoises::lowest_surface`).
+    pub fn under(self, lowest: i32) -> Self {
+        Self {
+            near_surface: near_surface(lowest),
+            ..self
+        }
     }
 
     fn index(chunk: IVec3) -> usize {
@@ -123,7 +137,7 @@ impl<'a> Region<'a> {
     pub fn carved(&mut self, pos: IVec3) -> bool {
         let chunk = pos.div_euclid(IVec3::splat(CHUNK_SIZE));
         self.mask(chunk).contains(pos - chunk * CHUNK_SIZE)
-            && (pos.y < NEAR_SURFACE || pos.y <= self.column(pos).0)
+            && (pos.y < self.near_surface || pos.y <= self.column(pos).0)
     }
 
     /// Whether the cell `pos` is the air of a cave: carved, and above the lava.
@@ -133,7 +147,8 @@ impl<'a> Region<'a> {
 
     /// Whether the cell `pos` lies far enough under the surface to be changed.
     pub fn is_deep_enough(&mut self, pos: IVec3) -> bool {
-        pos.y < NEAR_SURFACE || pos.y <= self.column(pos).1.min(self.column(pos).0) - UNDER_SURFACE
+        pos.y < self.near_surface
+            || pos.y <= self.column(pos).1.min(self.column(pos).0) - UNDER_SURFACE
     }
 
     pub fn lava_level(&self) -> i32 {

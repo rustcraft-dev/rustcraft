@@ -10,6 +10,9 @@
                                                  a point, and the share of each, largest first
     worldgen_preview.py slice <dump> <out.png>   vertical slice, one pixel per block
     worldgen_preview.py layer <dump> <out.png>   horizontal layer, one pixel per block
+    worldgen_preview.py depth <dump> <out.png>   the height of a `shapes` dump: the land shaded
+                                                 by height, the sea by its depth, a contour
+                                                 every 20 blocks; prints the depths of the sea
 
 `map` and `biome` also print the height statistics and the share of each biome, `climate`
 the share of each biome. The biomes, their names and colours are read from `<dump>.biomes`.
@@ -67,6 +70,7 @@ BLOCKS = [
 AIR = 255
 WATER = 19
 ICE = 9
+SEA_LEVEL = 62
 
 CLIMATE = ["temperature", "humidity", "continentalness", "erosion", "weirdness"]
 
@@ -190,6 +194,50 @@ def stats(top, block, floor, biome, biomes):
     print(f"biome width seen from a column, along x: {(runs ** 2).sum() / runs.sum():.0f} blocks")
 
 
+def read_shapes(path):
+    width, height, data = read(path)
+    record = np.dtype([("height", "<i2"), ("biome", "<u2")])
+    shapes = data.view(record).reshape(height, width)
+    return shapes["height"].astype(np.float32), shapes["biome"]
+
+
+# Depth bands of the `depth` view: (from depth, colour), the shallows turquoise, the deep navy
+DEPTH_BANDS = [
+    (0, (120, 210, 215)), (8, (70, 170, 200)), (20, (40, 120, 190)), (40, (30, 80, 160)),
+    (70, (20, 45, 115)), (90, (35, 20, 80)),
+]
+
+
+def depth_map(heights):
+    sea = heights < SEA_LEVEL
+    depth = SEA_LEVEL - heights
+    colours = np.zeros(heights.shape + (3,), np.float32)
+    for start, colour in HEIGHT_BANDS:
+        colours[heights >= start] = colour
+    for start, colour in DEPTH_BANDS:
+        colours[sea & (depth >= start)] = colour
+    colours *= relief(heights)[..., None]
+    # a contour every 20 blocks of height
+    band = np.floor(heights / 20.0)
+    contour = np.zeros(heights.shape, bool)
+    contour[:, 1:] |= band[:, 1:] != band[:, :-1]
+    contour[1:, :] |= band[1:, :] != band[:-1, :]
+    colours[contour] *= 0.7
+    return np.clip(colours, 0, 255).astype(np.uint8)
+
+
+def depth_stats(heights):
+    sea = heights < SEA_LEVEL
+    depth = (SEA_LEVEL - heights)[sea]
+    print(f"sea {100 * sea.mean():.1f}% of the columns; floor y: min {heights[sea].min():.0f}, "
+          f"p10 {np.percentile(heights[sea], 10):.0f}, median {np.median(heights[sea]):.0f}, "
+          f"p90 {np.percentile(heights[sea], 90):.0f}")
+    bands = [0, 10, 20, 30, 50, 70, 90, 110, 1000]
+    shares = ", ".join(f"{a}-{b}: {100 * ((depth >= a) & (depth < b)).mean():.1f}%"
+                       for a, b in zip(bands, bands[1:]) if ((depth >= a) & (depth < b)).any())
+    print(f"depth of the sea's columns: {shares}")
+
+
 def oblique(top, block, floor, scale=1.0):
     """The map seen from the south, 30 degrees up: one column of pixels per x, painted from
     the nearest row of the map to the farthest."""
@@ -244,6 +292,10 @@ def main():
         image = climate_mosaic(parameters, biome, biomes)
         print("panels: " + ", ".join(CLIMATE) + ", biomes")
         print(f"biomes: {biome_shares(biome, biomes)}")
+    elif mode == "depth":
+        heights, _biome = read_shapes(path)
+        image = depth_map(heights)
+        depth_stats(heights)
     elif mode in ("slice", "layer"):
         width, height, data = read(path)
         cells = data.reshape(height, width)

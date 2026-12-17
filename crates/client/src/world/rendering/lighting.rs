@@ -20,7 +20,6 @@ use std::sync::{Arc, Mutex};
 use bevy::math::{IVec2, IVec3, Vec3Swizzles};
 use shared::world::{
     well_surface, BlockData, ChunkMap, Globes, SkyWell, TerrainNoises, HIGHEST_SURFACE,
-    LOWEST_SURFACE,
 };
 use shared::CHUNK_SIZE;
 
@@ -150,12 +149,13 @@ impl TerrainPrior {
             return 0;
         };
         let column = self.globes.cell(column.extend(bottom).xzy()).xz();
+        let lowest = surfaces.noises.lowest_surface();
         let top = if bottom > HIGHEST_SURFACE {
             return 0;
         } else if let Some(top) = surfaces.in_well(column) {
             top.min(HIGHEST_SURFACE)
-        } else if bottom + count - 1 <= LOWEST_SURFACE {
-            LOWEST_SURFACE
+        } else if bottom + count - 1 <= lowest {
+            lowest
         } else {
             let chunk_column = column.div_euclid(IVec2::splat(CHUNK_SIZE));
             let local = column.rem_euclid(IVec2::splat(CHUNK_SIZE));
@@ -163,8 +163,7 @@ impl TerrainPrior {
                 .read
                 .entry(chunk_column)
                 .or_insert_with(|| surfaces.of(chunk_column));
-            surface[(local.x * CHUNK_SIZE + local.y) as usize]
-                .clamp(LOWEST_SURFACE, HIGHEST_SURFACE)
+            surface[(local.x * CHUNK_SIZE + local.y) as usize].clamp(lowest, HIGHEST_SURFACE)
         };
         (top - bottom + 1).clamp(0, count) as usize
     }
@@ -831,7 +830,8 @@ mod tests {
             assert_eq!(ground, expected, "from {bottom}");
             assert_eq!(ground, (surface - bottom + 1).clamp(0, CHUNK_SIZE) as usize);
         }
-        assert_eq!(prior.ground_cells(column, LOWEST_SURFACE - 40, 16), 16);
+        let lowest = TerrainNoises::new(42).lowest_surface();
+        assert_eq!(prior.ground_cells(column, lowest - 40, 16), 16);
         assert_eq!(prior.ground_cells(column, HIGHEST_SURFACE + 1, 16), 0);
         assert_eq!(TerrainPrior::new(None).ground_cells(column, -100, 16), 0);
     }

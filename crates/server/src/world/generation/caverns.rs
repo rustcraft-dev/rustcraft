@@ -220,6 +220,9 @@ pub struct Caverns {
     masks: Masks,
     /// The sheets of a round world.
     land: Option<Sheets>,
+    /// The lowest surface of the world (`TerrainNoises::lowest_surface`): the caves under it
+    /// are carved whatever the columns over them.
+    lowest_surface: i32,
 }
 
 const SIDES: [IVec3; 4] = [IVec3::X, IVec3::NEG_X, IVec3::Z, IVec3::NEG_Z];
@@ -247,7 +250,7 @@ fn turned(id: BlockId, random: &PositionRandom<3>) -> BlockData {
 }
 
 impl Caverns {
-    pub fn new(seed: u32, land: Option<&Sheets>) -> Self {
+    pub fn new(seed: u32, land: Option<&Sheets>, lowest_surface: i32) -> Self {
         let field = |salt, wavelength, wavelength_y| {
             Field::new(Noise3::new(seed, salt, (wavelength, wavelength_y), land))
         };
@@ -261,6 +264,7 @@ impl Caverns {
             blocks: CaveBlocks::of_the_content(),
             masks: Masks::default(),
             land: land.copied(),
+            lowest_surface,
         }
     }
 
@@ -347,7 +351,7 @@ impl Caverns {
             return;
         }
         shared::perf_scope!("server.worldgen.caverns");
-        let mut region = Region::new(caves, underground, &self.masks, ceiling, chunk_pos, mask);
+        let mut region = self.region(caves, underground, ceiling, chunk_pos, mask);
         if region.is_solid() {
             return;
         }
@@ -670,14 +674,29 @@ impl Caverns {
         }
     }
 
+    /// The caves around the chunk at `chunk_pos`, carved as `mask`.
+    fn region<'a>(
+        &'a self,
+        caves: &'a Caves,
+        underground: Underground,
+        ceiling: &'a CeilingOf<'a>,
+        chunk_pos: IVec3,
+        mask: CaveMask,
+    ) -> Region<'a> {
+        let kept = &self.masks;
+        Region::new(caves, underground, kept, ceiling, chunk_pos, mask).under(self.lowest_surface)
+    }
+
     /// The creatures born with the chunk at `chunk_pos`: a Mossback or two on the floor of the
-    /// damp caves, a Shardling in the crystal caverns, now and then.
-    pub fn chunk_creatures(
+    /// damp caves, a Shardling in the crystal caverns, now and then. `ceiling` gives the
+    /// columns of the chunks around, asked only under the sea floor of the Atlas.
+    pub(super) fn chunk_creatures(
         &self,
         seed: u32,
         caves: &Caves,
         underground: Underground,
         chunk_pos: IVec3,
+        ceiling: &CeilingOf,
     ) -> Vec<ServerMob> {
         let origin = chunk_pos * CHUNK_SIZE;
         // the caves over height 0 have no creature of their own
@@ -688,10 +707,8 @@ impl Caverns {
             seed,
             coords: chunk_pos.to_array(),
         };
-        // these chunks lie under every surface
-        let ceiling: &CeilingOf = &|_| unreachable!("no surface so deep");
         let own = caves.carve(origin);
-        let mut region = Region::new(caves, underground, &self.masks, ceiling, chunk_pos, own);
+        let mut region = self.region(caves, underground, ceiling, chunk_pos, own);
         let mut creatures = Vec::new();
         for attempt in 0..3u64 {
             let salt = SALT_CREATURE + 8 * attempt;
@@ -790,9 +807,9 @@ mod tests {
 
     #[test]
     fn the_biomes_of_the_caves_depend_only_on_the_seed_and_keep_to_their_heights() {
-        let caverns = Caverns::new(11, None);
-        let again = Caverns::new(11, None);
-        let other = Caverns::new(12, None);
+        let caverns = Caverns::new(11, None, shared::world::LOWEST_SURFACE);
+        let again = Caverns::new(11, None, shared::world::LOWEST_SURFACE);
+        let other = Caverns::new(12, None, shared::world::LOWEST_SURFACE);
         let mut found = HashMap::new();
         let mut differs = false;
         for x in (-2000..2000).step_by(37) {

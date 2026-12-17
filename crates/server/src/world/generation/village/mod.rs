@@ -322,7 +322,13 @@ mod tests {
             }
         }
         // the land is the same
-        let terrain = WorldGenerator::flat(42).terrain().clone();
+        let with_villages = WorldGenSettings {
+            villages: true,
+            ..WorldGenSettings::legacy()
+        };
+        let terrain = WorldGenerator::with(42, &with_villages, shared::world::Biomes::classic())
+            .terrain()
+            .clone();
         assert_eq!(
             terrain.column_shape(5, 5),
             generator.terrain().column_shape(5, 5)

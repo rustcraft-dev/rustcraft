@@ -24,8 +24,8 @@
 //! continentalness, erosion and weirdness (`i8` each, the parameter times 127) and its biome
 //! (`u16`). Both come with `<out>.biomes`, a line per biome by id: its key, its name and its
 //! map colour as `r,g,b`, separated by tabs. `shapes` holds, for one column every `step` blocks,
-//! its height (`i16`) and its biome (`u16`), before any block. A `slice` (the blocks of the plane `z`, from y 0
-//! up) and a `layer` (the blocks at height `y`) hold one `u8` per cell: the `BlockId`, or 255
+//! its height (`i16`) and its biome (`u16`), before any block (`worldgen_preview.py depth` draws
+//! it). A `slice` (the blocks of the plane `z`, from the bottom of the world, `WORLD_BOTTOM`, up) and a `layer` (the blocks at height `y`) hold one `u8` per cell: the `BlockId`, or 255
 //! for air.
 
 use std::collections::{HashMap, HashSet};
@@ -39,8 +39,9 @@ use shared::world::{
 use shared::CHUNK_SIZE;
 
 const AIR: u8 = 255;
-/// Slices go from y 0 to this height, over all that is generated.
+/// Slices go from the bottom of the world to this height, over all that is generated.
 const SLICE_TOP: i32 = 384;
+const SLICE_BOTTOM: i32 = shared::world::depths::WORLD_BOTTOM;
 
 /// Whether `block` is part of the ground: not water nor the ice on it, and not something
 /// growing on it.
@@ -166,7 +167,7 @@ fn chunk_column_tops(
     let top_chunk = (SLICE_TOP - 1).div_euclid(CHUNK_SIZE);
     let mut tops: Vec<Option<(i16, u8)>> = vec![None; size * size];
     let mut floors: Vec<Option<i16>> = vec![None; size * size];
-    for cy in (0..=top_chunk).rev() {
+    for cy in (SLICE_BOTTOM.div_euclid(CHUNK_SIZE)..=top_chunk).rev() {
         let chunk = generator.generate_chunk(IVec3::new(cx, cy, cz));
         for dx in 0..CHUNK_SIZE {
             for dz in 0..CHUNK_SIZE {
@@ -298,12 +299,17 @@ fn blocks_of(generator: &WorldGenerator, cells: &[IVec3]) -> Vec<u8> {
 
 fn slice(seed: u32, z: i32, x0: i32, width: i32, out: &str) {
     let generator = generator(seed);
-    let cells: Vec<IVec3> = (0..SLICE_TOP)
+    let cells: Vec<IVec3> = (SLICE_BOTTOM..SLICE_TOP)
         .rev()
         .flat_map(|y| (x0..x0 + width).map(move |x| IVec3::new(x, y, z)))
         .collect();
     let data = blocks_of(&generator, &cells);
-    write(out, width as usize, SLICE_TOP as usize, &data);
+    write(
+        out,
+        width as usize,
+        (SLICE_TOP - SLICE_BOTTOM) as usize,
+        &data,
+    );
 }
 
 fn layer(seed: u32, y: i32, x0: i32, z0: i32, size: i32, out: &str) {

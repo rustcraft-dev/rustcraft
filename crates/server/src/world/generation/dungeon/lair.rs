@@ -230,14 +230,17 @@ mod tests {
         let before = WorldGenerator::with(7, &settings, shared::world::Biomes::classic());
         assert!(before.lair().is_none());
         // where it was in a world saved with dungeons before the depths: the same place, higher
-        let shallow = WorldGenSettings {
-            deep: false,
+        let classic = |deep| WorldGenSettings {
+            deep,
+            biomes: shared::world::BiomeSet::Classic,
             round: false,
             ..WorldGenSettings::default()
         };
         for seed in [1, 42] {
-            let deep = WorldGenerator::flat(seed).lair().unwrap().centre;
-            let before = WorldGenerator::with(seed, &shallow, shared::world::Biomes::classic());
+            let biomes = shared::world::Biomes::classic();
+            let deep = WorldGenerator::with(seed, &classic(true), biomes.clone());
+            let deep = deep.lair().unwrap().centre;
+            let before = WorldGenerator::with(seed, &classic(false), biomes);
             let centre = before.lair().unwrap().centre;
             assert_eq!(
                 centre,

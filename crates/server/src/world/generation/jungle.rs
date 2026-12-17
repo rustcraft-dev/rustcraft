@@ -966,6 +966,7 @@ mod tests {
             height,
             biome: vanilla::JUNGLE,
             depth_in_biome: depth,
+            seabed: None,
         }
     }
 
@@ -1010,10 +1011,12 @@ mod tests {
                 height,
                 biome: vanilla::JUNGLE,
                 depth_in_biome: 1.0,
+                seabed: None,
             };
             let forest = ColumnShape {
                 biome: vanilla::FOREST,
                 depth_in_biome: 0.0,
+                seabed: None,
                 ..jungle(70)
             };
             let low = SEA_LEVEL + 2;
@@ -1039,6 +1042,7 @@ mod tests {
             );
             let shallow = ColumnShape {
                 depth_in_biome: 0.5,
+                seabed: None,
                 ..jungle(70)
             };
             assert!(!roots_with(70, root, shallow), "{root}: at half depth");

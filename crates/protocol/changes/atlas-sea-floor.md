@@ -1,0 +1,1 @@
+The worlds of the Atlas biomes (`WorldGenSettings::biomes` `Atlas`, `deep`) have a sea floor of their own (`TerrainNoises` `SeaRelief`: shelf, slope, abyssal plain, seamounts, trenches), down to `LOWEST_SEA_FLOOR`, which the client computes for its columns as the server does; `ColumnShape` gains `seabed`.

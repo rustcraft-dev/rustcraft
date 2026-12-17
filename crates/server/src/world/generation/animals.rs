@@ -204,6 +204,7 @@ mod tests {
             height: 70,
             biome: vanilla::JUNGLE,
             depth_in_biome: 1.0,
+            seabed: None,
         };
         let mut found = Vec::new();
         for x in 0..100 {
@@ -228,6 +229,7 @@ mod tests {
             height: 70,
             biome: vanilla::JUNGLE,
             depth_in_biome: 1.0,
+            seabed: None,
         };
         for x in 0..20 {
             for z in 0..20 {

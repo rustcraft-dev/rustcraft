@@ -115,6 +115,50 @@ const OCEAN_DEPTH: f64 = 28.0;
 /// Continentalness over which the land slopes down into the sea, on each side of the coast.
 const COAST_WIDTH: f64 = 0.05;
 
+/// The sea floor of the worlds of the Atlas biomes (`SeaRelief`), a continental margin, by the
+/// continentalness under the coast: the shelf falls gently from the coast to `SHELF_DEPTH`
+/// under the sea at its edge, `SHELF_WIDTH` under the coast give or take `SHELF_WANDER` (a
+/// noise of `SHELF_WAVELENGTH`), then the slope falls steeply across `SLOPE_WIDTH` to the
+/// abyssal plain, around `PLAIN_FLOOR`, which rolls by up to `PLAIN_ROLL` over
+/// `PLAIN_WAVELENGTH`.
+const SHELF_DEPTH: f64 = 20.0;
+const SHELF_WIDTH: f64 = 0.22;
+const SHELF_WANDER: f64 = 0.06;
+const SHELF_WAVELENGTH: f64 = 900.0;
+const SLOPE_WIDTH: f64 = 0.08;
+const PLAIN_FLOOR: f64 = -20.0;
+const PLAIN_ROLL: f64 = 4.0;
+const PLAIN_WAVELENGTH: f64 = 300.0;
+/// Canyons cut the shelf's edge and the slope along the lines where a noise of this wavelength
+/// crosses zero, as the canyons of the land do (`CANYON_BLOCKS`), `SEA_CANYON_WIDTH` wide and
+/// down to `SEA_CANYON_DEPTH` deeper, never under the plain, where a noise of
+/// `GATES_WAVELENGTH` lets them.
+const SEA_CANYONS_WAVELENGTH: f64 = 640.0;
+const SEA_CANYON_WIDTH: f64 = 40.0;
+const SEA_CANYON_DEPTH: f64 = 30.0;
+/// Trenches follow the lines of a noise of this wavelength in the deep ocean, from
+/// `TRENCH_FROM` of continentalness under the coast, where a noise of `GATES_WAVELENGTH` lets
+/// them: `TRENCH_WIDTH` wide, down to `TRENCH_FLOOR`.
+const TRENCHES_WAVELENGTH: f64 = 2400.0;
+const TRENCH_FROM: f64 = 0.42;
+const TRENCH_WIDTH: f64 = 70.0;
+const TRENCH_FLOOR: f64 = -46.0;
+const GATES_WAVELENGTH: f64 = 2400.0;
+/// A seamount may rise from the plain in each square of `SEAMOUNT_CELL` blocks, by
+/// `SEAMOUNT_CHANCE`, wholly inside it: its radius and its rise over the plain between those
+/// given. The highest break the surface as small islands.
+const SEAMOUNT_CELL: i32 = 448;
+const SEAMOUNT_CHANCE: f64 = 0.35;
+const SEAMOUNT_RADIUS: (f64, f64) = (40.0, 110.0);
+const SEAMOUNT_RISE: (f64, f64) = (40.0, 110.0);
+/// Its foot reaches out to this many times its radius, in two lobes.
+const SEAMOUNT_FOOT: f64 = 1.25;
+
+/// No surface of a world of the Atlas biomes lies lower than this: the floor of a trench, with
+/// its bed lowered by the whole roughness. It lies over the lakes of lava of the caves and
+/// over the bedrock (`depths`), checked where the server makes the chunks.
+pub const LOWEST_SEA_FLOOR: i32 = (TRENCH_FLOOR - BED_ROUGHNESS) as i32;
+
 /// How far the archipelago shifts the continentalness down, toward the sea.
 const ARCHIPELAGO_SHIFT: f64 = 0.35;
 /// How much larger the biomes of the large biomes are.
@@ -196,6 +240,13 @@ const SALT_DUNE_CREST: u64 = 41;
 const SALT_CANYONS: u64 = 42;
 const SALT_SPIRES: u64 = 43;
 const SALT_WIND: u64 = 44;
+const SALT_SHELF: u64 = 45;
+const SALT_PLAIN: u64 = 46;
+const SALT_SEA_CANYONS: u64 = 47;
+const SALT_SEA_CANYON_GATE: u64 = 48;
+const SALT_TRENCHES: u64 = 49;
+const SALT_TRENCH_GATE: u64 = 50;
+const SALT_SEAMOUNTS: u64 = 51;
 
 /// How the world of a seed is shaped beyond its seed: chosen when it is created, saved with it,
 /// and sent to the clients that join it.
@@ -361,6 +412,24 @@ pub struct ColumnShape {
     pub biome: BiomeId,
     /// How far the column lies inside its biome, in `[0, 1]`: 0 at its border, 1 at its heart.
     pub depth_in_biome: f32,
+    /// The part of the sea floor the column is, on the sea side of the coast of a world of the
+    /// Atlas biomes (`SeaRelief`): its ground and its life follow it. `None` elsewhere.
+    pub seabed: Option<Seabed>,
+}
+
+/// The parts of the sea floor of a world of the Atlas biomes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Seabed {
+    /// The gentle shallows along the coasts, down to the edge of the shelf.
+    Shelf,
+    /// The steep fall from the edge of the shelf to the abyssal plain, and the canyons cut in it.
+    Slope,
+    /// The abyssal plain.
+    Plain,
+    /// A seamount rising from the plain, under the sea or out of it as an island.
+    Seamount,
+    /// A trench sunk into the plain.
+    Trench,
 }
 
 /// Where a noise is read: at a place of flat land, or at a point of the ball of a round world, in
@@ -646,6 +715,50 @@ struct Ground {
     /// lowlands' biome there.
     altitude: f64,
     river: bool,
+    seabed: Option<Seabed>,
+}
+
+/// The noises of the sea floor of a world of the Atlas biomes (`SHELF_DEPTH` and the rest).
+struct SeaRelief {
+    shelf: Fractal,
+    plain: Fractal,
+    canyons: Fractal,
+    canyon_gate: Fractal,
+    trenches: Fractal,
+    trench_gate: Fractal,
+}
+
+impl SeaRelief {
+    fn new(seed: u32) -> Self {
+        Self {
+            shelf: Fractal::new(seed, SALT_SHELF, 3, SHELF_WAVELENGTH),
+            plain: Fractal::new(seed, SALT_PLAIN, 2, PLAIN_WAVELENGTH),
+            canyons: Fractal::new(seed, SALT_SEA_CANYONS, 2, SEA_CANYONS_WAVELENGTH),
+            canyon_gate: Fractal::new(seed, SALT_SEA_CANYON_GATE, 2, GATES_WAVELENGTH),
+            trenches: Fractal::new(seed, SALT_TRENCHES, 2, TRENCHES_WAVELENGTH),
+            trench_gate: Fractal::new(seed, SALT_TRENCH_GATE, 2, GATES_WAVELENGTH),
+        }
+    }
+}
+
+/// A seamount (`TerrainNoises::seamount_of`).
+struct Seamount {
+    middle: (f64, f64),
+    /// The farthest its foot reaches from its middle.
+    foot: f64,
+    rise: f64,
+    /// The turn of its lobes, in radians.
+    turn: f64,
+}
+
+/// How close to the line where `noise`, of two octaves of `wavelength`, crosses zero the place
+/// it is read at lies, in `[0, 1]`: 1 on the line, 0 from `width / 2` blocks away, a hollow
+/// whose floor spans `floor` of its width. As the canyons of the land are measured
+/// (`CANYON_BLOCKS`), a unit of `|noise|` is that many blocks per `CANYONS_WAVELENGTH`.
+fn along_zero(noise: f64, wavelength: f64, width: f64, floor: f64) -> f64 {
+    let distance = noise.abs() * CANYON_BLOCKS * wavelength / CANYONS_WAVELENGTH;
+    let half = width / 2.0;
+    smoothstep(half, floor * half, distance)
 }
 
 /// The reliefs that shape a column (by their place in `TerrainNoises::reliefs`, plus one) and
@@ -825,6 +938,10 @@ pub struct TerrainNoises {
     river: Option<BiomeId>,
     /// Whether the world is a `WorldPreset::Void`: the engine makes no ground from the noises.
     void: bool,
+    /// The noises of the sea floor of a world of the Atlas biomes that goes deep
+    /// (`WorldGenSettings::deep`); the others keep the sea floor of before, by the D2 of the
+    /// Living Sea (`docs/rfcs/living-sea.md`).
+    sea: Option<SeaRelief>,
 }
 
 impl TerrainNoises {
@@ -963,6 +1080,24 @@ impl TerrainNoises {
             },
             single,
             void: settings.preset == WorldPreset::Void,
+            sea: (settings.biomes == BiomeSet::Atlas && settings.deep)
+                .then(|| SeaRelief::new(seed)),
+        }
+    }
+
+    /// Whether the sea floor is that of the worlds of the Atlas biomes (`SeaRelief`), whose
+    /// columns of the sea know their `Seabed`.
+    pub fn has_sea_relief(&self) -> bool {
+        self.sea.is_some()
+    }
+
+    /// No surface of the world lies lower than this: `LOWEST_SURFACE`, or `LOWEST_SEA_FLOOR`
+    /// under the seas of the Atlas biomes.
+    pub fn lowest_surface(&self) -> i32 {
+        if self.sea.is_some() {
+            LOWEST_SEA_FLOOR
+        } else {
+            LOWEST_SURFACE
         }
     }
 
@@ -1156,6 +1291,7 @@ impl TerrainNoises {
             height,
             biome,
             depth_in_biome,
+            seabed: ground.seabed,
         }
     }
 
@@ -1317,9 +1453,20 @@ impl TerrainNoises {
                 } else {
                     LAKE_DEEPENING
                 };
-        let depth = smoothstep(COAST, -1.0, continentalness);
-        let sea_floor = sea - 2.0 - OCEAN_DEPTH * depth + 3.0 * hills;
         let coast = smoothstep(COAST + COAST_WIDTH, COAST - COAST_WIDTH, continentalness);
+        let (sea_floor, seabed) = match &self.sea {
+            None => {
+                let depth = smoothstep(COAST, -1.0, continentalness);
+                (sea - 2.0 - OCEAN_DEPTH * depth + 3.0 * hills, None)
+            }
+            // read only where it shapes the column
+            Some(_) if coast == 0.0 => (sea, None),
+            Some(relief) => {
+                let (floor, seabed) =
+                    self.sea_floor(relief, column, spot, COAST - continentalness, hills);
+                (floor, (continentalness < COAST).then_some(seabed))
+            }
+        };
         // the land carved by the rivers, the lakes and the sea; the higher the land, the higher
         // what is left of it
         let carved = |mut land: f64| {
@@ -1339,7 +1486,144 @@ impl TerrainNoises {
             height,
             altitude: if bare < land { carved(bare) } else { height },
             river: river < RIVER_BANK && coast < 0.5 && height.round() < sea,
+            seabed,
         }
+    }
+
+    /// The height of the sea floor of the column `(x, z)` read at `spot`, `under` the coast in
+    /// continentalness, by `relief` (`SHELF_DEPTH` and the rest), before the roughness of its
+    /// bed, and the part of it the column is.
+    fn sea_floor(
+        &self,
+        relief: &SeaRelief,
+        (x, z): (i32, i32),
+        spot: Spot,
+        under: f64,
+        hills: f64,
+    ) -> (f64, Seabed) {
+        let sea = SEA_LEVEL as f64;
+        let edge = SHELF_WIDTH + SHELF_WANDER * relief.shelf.get(spot);
+        let foot = edge + SLOPE_WIDTH;
+        let shelf =
+            sea - 2.0 - (SHELF_DEPTH - 2.0) * (under.max(0.0) / edge).min(1.0) + 3.0 * hills;
+        let plain = PLAIN_FLOOR + PLAIN_ROLL * relief.plain.get(spot);
+        let down = smoothstep(edge, foot, under);
+        let mut floor = lerp(shelf, plain, down);
+        let mut seabed = if down < 0.1 {
+            Seabed::Shelf
+        } else if down < 0.9 {
+            Seabed::Slope
+        } else {
+            Seabed::Plain
+        };
+        // the canyons, from a little before the edge of the shelf to a little past the foot of
+        // the slope
+        let across = smoothstep(edge - 0.06, edge, under) * smoothstep(foot + 0.04, foot, under);
+        if across > 0.0 {
+            let gate = smoothstep(0.0, 0.25, relief.canyon_gate.get(spot));
+            if gate > 0.0 {
+                let canyon = relief.canyons.get(spot);
+                let cut = across
+                    * gate
+                    * along_zero(canyon, SEA_CANYONS_WAVELENGTH, SEA_CANYON_WIDTH, 0.3);
+                if cut > 0.0 {
+                    floor = (floor - SEA_CANYON_DEPTH * cut).max(plain.min(floor));
+                    if cut > 0.3 {
+                        seabed = Seabed::Slope;
+                    }
+                }
+            }
+        }
+        let deep = smoothstep(TRENCH_FROM, TRENCH_FROM + 0.06, under);
+        if deep > 0.0 {
+            let gate = smoothstep(0.1, 0.35, relief.trench_gate.get(spot));
+            if gate > 0.0 {
+                let trench = relief.trenches.get(spot);
+                let sink = deep * gate * along_zero(trench, TRENCHES_WAVELENGTH, TRENCH_WIDTH, 0.2);
+                if sink > 0.0 {
+                    floor = lerp(floor, TRENCH_FLOOR, sink);
+                    if sink > 0.25 {
+                        seabed = Seabed::Trench;
+                    }
+                }
+            }
+        }
+        let on_plain = smoothstep(foot, foot + 0.06, under);
+        let mount = if on_plain > 0.0 {
+            on_plain * self.seamount(x, z)
+        } else {
+            0.0
+        };
+        if mount > 0.0 {
+            let peak = plain + mount;
+            if peak > floor {
+                floor = peak;
+                seabed = Seabed::Seamount;
+            }
+        }
+        (floor, seabed)
+    }
+
+    /// The seamount of the square of `SEAMOUNT_CELL` blocks `(cx, cz)`, if one rises there: its
+    /// middle, the farthest its foot reaches, its rise over the plain and the turn of its lobes.
+    /// None in a square an edge of the sheets cuts, nor near the Bounds.
+    fn seamount_of(&self, cx: i32, cz: i32) -> Option<Seamount> {
+        let cell = SEAMOUNT_CELL;
+        let hash = splitmix64(
+            splitmix64(splitmix64(self.seed as u64 ^ SALT_SEAMOUNTS) ^ cx as u32 as u64)
+                ^ cz as u32 as u64,
+        );
+        let unit = |bits: u64, shift: u32| (bits >> shift & 0xffff) as f64 / 65536.0;
+        if unit(hash, 0) >= SEAMOUNT_CHANCE {
+            return None;
+        }
+        let widest = SEAMOUNT_FOOT * SEAMOUNT_RADIUS.1;
+        // `widest` at least from the sides of the square
+        let free = f64::from(cell) - 2.0 * widest;
+        let middle = (
+            f64::from(cx * cell) + widest + free * unit(hash, 16),
+            f64::from(cz * cell) + widest + free * unit(hash, 32),
+        );
+        if let Some(land) = &self.land {
+            let square = IVec2::new(cx, cz) * cell;
+            let gap = land.corner_gap(middle.0 as f32, middle.1 as f32).0;
+            if !land.keeps(square, square + cell - 1) || f64::from(gap) < BOUNDS_SEA.1 + widest {
+                return None;
+            }
+        }
+        let more = splitmix64(hash);
+        Some(Seamount {
+            middle,
+            foot: SEAMOUNT_FOOT * lerp(SEAMOUNT_RADIUS.0, SEAMOUNT_RADIUS.1, unit(more, 0)),
+            rise: lerp(SEAMOUNT_RISE.0, SEAMOUNT_RISE.1, unit(more, 16)),
+            turn: std::f64::consts::TAU * unit(more, 32),
+        })
+    }
+
+    /// How high the seamount over the column `(x, z)` rises there over the plain, in blocks: a
+    /// cone with hollow flanks, its foot bulged in two lobes.
+    fn seamount(&self, x: i32, z: i32) -> f64 {
+        let cell = SEAMOUNT_CELL;
+        let (cx, cz) = (x.div_euclid(cell), z.div_euclid(cell));
+        let Some(mount) = self.seamount_of(cx, cz) else {
+            return 0.0;
+        };
+        let (dx, dz) = (
+            f64::from(x) + 0.5 - mount.middle.0,
+            f64::from(z) + 0.5 - mount.middle.1,
+        );
+        let distance = (dx * dx + dz * dz).sqrt();
+        if distance >= mount.foot {
+            return 0.0;
+        }
+        // from 1 to `SEAMOUNT_FOOT` times the radius
+        let lobes =
+            1.0 + (SEAMOUNT_FOOT - 1.0) * 0.5 * (1.0 + (2.0 * dz.atan2(dx) + mount.turn).sin());
+        let reach = distance * lobes / mount.foot;
+        if reach >= 1.0 {
+            return 0.0;
+        }
+        mount.rise * (1.0 - reach).powf(1.5)
     }
 
     /// The land `land` of the column `(x, z)`, whose base height is `base`, shaped by the
@@ -1573,7 +1857,8 @@ mod tests {
                     let row = land.side / 32;
                     let at = low + IVec2::new(k % row, k / row) * 32 + 16;
                     let shape = terrain.column_shape(at.x, at.y);
-                    assert!((LOWEST_SURFACE..=HIGHEST_SURFACE).contains(&shape.height));
+                    let bounds = terrain.lowest_surface()..=HIGHEST_SURFACE;
+                    assert!(bounds.contains(&shape.height));
                     seen[shape.biome.0 as usize] += 1;
                     total += 1;
                     wet += i32::from(shape.height < SEA_LEVEL);
@@ -1785,7 +2070,11 @@ mod tests {
                 .map(|x| terrain.column_shape(x, z).height)
                 .collect();
             for (x, pair) in (-1024..).zip(heights.windows(2)) {
-                if pair[0].max(pair[1]) < MOUNTAIN_FROM {
+                // the slopes, canyons, trenches and seamounts of the sea floor have their cliffs
+                let sea_floor = [x, x + 1]
+                    .iter()
+                    .any(|&x| terrain.column_shape(x, z).seabed.is_some());
+                if pair[0].max(pair[1]) < MOUNTAIN_FROM && !sea_floor {
                     assert!((pair[0] - pair[1]).abs() <= 4, "({x}, {z}): {pair:?}");
                 }
             }
@@ -1824,19 +2113,119 @@ mod tests {
         for lowest in [deepest_sea_floor, deepest_river, lowest_hill] {
             assert!(LOWEST_SURFACE as f64 <= lowest, "{lowest}");
         }
+        // the sea floor of the Atlas: a trench at its deepest, or the foot of a canyon or of the
+        // slope at the lowest of the plain
+        let plain = PLAIN_FLOOR - PLAIN_ROLL - BED_ROUGHNESS;
+        assert!(LOWEST_SEA_FLOOR as f64 <= plain.min(TRENCH_FLOOR - BED_ROUGHNESS));
+        const { assert!(LOWEST_SEA_FLOOR <= LOWEST_SURFACE) };
+        for terrain in [classic(42), atlas(42)] {
+            let (mut lowest, mut highest) = (i32::MAX, i32::MIN);
+            for z in (-4096..4096).step_by(8) {
+                for x in (-4096..4096).step_by(8) {
+                    let height = terrain.column_shape(x, z).height;
+                    lowest = lowest.min(height);
+                    highest = highest.max(height);
+                }
+            }
+            let bounds = terrain.lowest_surface()..=HIGHEST_SURFACE;
+            assert!(
+                bounds.contains(&lowest) && bounds.contains(&highest),
+                "{lowest} to {highest}"
+            );
+        }
+    }
+
+    /// The shapes of the columns of the sea of `terrain`, under the sea level where the
+    /// continentalness is under the coast, every `step` blocks over a square of `side` blocks
+    /// around the origin.
+    fn sea_columns(terrain: &TerrainNoises, step: usize, side: i32) -> Vec<ColumnShape> {
+        let mut columns = Vec::new();
+        for z in (-side / 2..side / 2).step_by(step) {
+            for x in (-side / 2..side / 2).step_by(step) {
+                if terrain.climate_at(x, z).continentalness < COAST {
+                    columns.push(terrain.column_shape(x, z));
+                }
+            }
+        }
+        columns
+    }
+
+    /// The value below which `share` of `values` lie.
+    fn quantile(mut values: Vec<i32>, share: f64) -> i32 {
+        values.sort_unstable();
+        values[((values.len() - 1) as f64 * share) as usize]
+    }
+
+    /// The bug caught: the sea floor of the Atlas left as shallow as the Classic one, or the
+    /// Classic one changed with it (D2 of the Living Sea).
+    #[test]
+    fn the_seas_of_the_atlas_are_far_deeper_than_the_classic_ones() {
+        let classic = sea_columns(&classic(42), 64, 16_384);
+        let atlas = sea_columns(&atlas(42), 64, 16_384);
+        assert!(classic.iter().all(|shape| shape.seabed.is_none()));
+        assert!(atlas.iter().all(|shape| shape.seabed.is_some()));
+        let deepest_classic = classic.iter().map(|shape| shape.height).min().unwrap();
+        let heights: Vec<i32> = atlas.iter().map(|shape| shape.height).collect();
+        // most of the Atlas's sea lies deeper than the deepest of the Classic
+        let median = quantile(heights.clone(), 0.5);
+        assert!(
+            median < deepest_classic,
+            "{median} against {deepest_classic}"
+        );
+        assert!(*heights.iter().min().unwrap() >= LOWEST_SEA_FLOOR);
+    }
+
+    /// The bug caught: the parts of the sea floor out of order, a shelf as deep as the plain, a
+    /// trench over it.
+    #[test]
+    fn the_sea_deepens_from_the_shelf_down_the_slope_to_the_plain_and_its_trenches() {
+        let atlas = sea_columns(&atlas(42), 32, 16_384);
+        let depths = |part: Seabed| -> Vec<i32> {
+            atlas
+                .iter()
+                .filter(|shape| shape.seabed == Some(part))
+                .map(|shape| SEA_LEVEL - shape.height)
+                .collect()
+        };
+        let (shelf, slope, plain) = (
+            depths(Seabed::Shelf),
+            depths(Seabed::Slope),
+            depths(Seabed::Plain),
+        );
+        assert!(!shelf.is_empty() && !slope.is_empty() && !plain.is_empty());
+        assert!(quantile(shelf.clone(), 0.9) < quantile(plain.clone(), 0.1));
+        assert!(quantile(shelf, 0.5) < quantile(slope.clone(), 0.5));
+        assert!(quantile(slope, 0.5) < quantile(plain.clone(), 0.5));
+        let trench = depths(Seabed::Trench);
+        assert!(!trench.is_empty(), "no trench in the sample");
+        assert!(quantile(trench, 0.5) > quantile(plain, 0.9));
+    }
+
+    /// The bug caught: no seamount ever reaching the surface (no volcanic island), or all of
+    /// them doing so.
+    #[test]
+    fn some_seamounts_break_the_surface_and_others_stay_under_it() {
         let terrain = atlas(42);
-        let (mut lowest, mut highest) = (i32::MAX, i32::MIN);
-        for z in (-4096..4096).step_by(8) {
-            for x in (-4096..4096).step_by(8) {
-                let height = terrain.column_shape(x, z).height;
-                lowest = lowest.min(height);
-                highest = highest.max(height);
+        let (mut islands, mut sunk) = (0, 0);
+        for cz in -24..24 {
+            for cx in -24..24 {
+                let Some(mount) = terrain.seamount_of(cx, cz) else {
+                    continue;
+                };
+                let (x, z) = (mount.middle.0 as i32, mount.middle.1 as i32);
+                let shape = terrain.column_shape(x, z);
+                if shape.seabed == Some(Seabed::Seamount) {
+                    if shape.height >= SEA_LEVEL {
+                        islands += 1;
+                    } else {
+                        sunk += 1;
+                    }
+                }
             }
         }
         assert!(
-            (LOWEST_SURFACE..=HIGHEST_SURFACE).contains(&lowest)
-                && (LOWEST_SURFACE..=HIGHEST_SURFACE).contains(&highest),
-            "{lowest} to {highest}"
+            islands > 0 && sunk > 0,
+            "{islands} islands, {sunk} under the sea"
         );
     }
 
@@ -1982,6 +2371,7 @@ mod tests {
     fn a_single_biome_world_has_that_biome_everywhere() {
         let settings = WorldGenSettings {
             preset: WorldPreset::SingleBiome("desert".into()),
+            biomes: BiomeSet::Classic,
             round: false,
             ..Default::default()
         };

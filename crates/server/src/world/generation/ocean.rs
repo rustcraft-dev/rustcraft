@@ -1,7 +1,8 @@
 //! The life of the seas, for the chunks generated since it came: seagrass and kelp on the sea
 //! floor, reefs of three colours in patches of the warm shallows, schools and shoals of fish,
 //! and the wrecks of ships on the bottom, each with a chest that holds a treasure map to a chest
-//! buried nearby.
+//! buried nearby. Under the deep seas of the Atlas (`Seabed`) the plants keep to the shallows,
+//! the fish to the water near the surface and the wrecks to the shelf and the slope.
 //!
 //! Like the rest of the generation, everything is decided from the seed and the place: a column
 //! decides its plants and its reef, a column of chunks its school or its shoal, and a region of
@@ -13,7 +14,8 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use shared::world::{
     school::School, structure_loot, tags, BlockData, BlockDirection, BlockId, Chunk, Container,
-    ItemId, ItemStack, ItemType, MobKind, ServerMob, Sheets, TerrainNoises, CHEST_SLOTS, SEA_LEVEL,
+    ItemId, ItemStack, ItemType, MobKind, Seabed, ServerMob, Sheets, TerrainNoises, CHEST_SLOTS,
+    SEA_LEVEL,
 };
 use shared::CHUNK_SIZE;
 
@@ -42,6 +44,10 @@ const REEF_DEPTH: std::ops::RangeInclusive<i32> = 4..=22;
 const KELP_CHANCE: f32 = 0.06;
 const KELP_DEPTH: i32 = 6;
 const SEAGRASS_CHANCE: f32 = 0.2;
+/// Under the seas of the Atlas, no plant grows under more water than this, nor any shoal swims
+/// deeper.
+const PLANTS_DEEPEST: i32 = 30;
+const SHOALS_DEEPEST: i32 = 40;
 
 /// The share of the columns of chunks of the sea that hold fish, a school or a shoal, and, of
 /// those whose water is `SCHOOL_DEPTH` deep, the share that hold a school and a shoal of fish
@@ -66,6 +72,9 @@ const WRECK_CHANCE: f32 = 0.7;
 const WRECK_MARGIN: i32 = 24;
 /// The depth of water a wreck lies in.
 const WRECK_DEPTH: std::ops::RangeInclusive<i32> = 9..=40;
+/// How many places a region of the seas of the Atlas tries for its wreck: most of their floor
+/// lies too deep.
+const WRECK_TRIES: u64 = 6;
 /// How far from its wreck the treasure of its map is buried, in blocks.
 const TREASURE_DISTANCE: std::ops::Range<i32> = 24..72;
 
@@ -105,7 +114,7 @@ impl Seas {
             return;
         }
         let depth = SEA_LEVEL - column.height;
-        if depth < 2 {
+        if depth < 2 || column.seabed.is_some() && depth > PLANTS_DEEPEST {
             return;
         }
         let random = PositionRandom {
@@ -179,7 +188,7 @@ impl Seas {
             random.below(SALT_SHOAL + 2, CHUNK_SIZE as u64),
         );
         let centre = columns.at(cx, cz);
-        let depth = SEA_LEVEL - centre.height;
+        let mut depth = SEA_LEVEL - centre.height;
         if !is_ocean(centre) || depth < 4 {
             return Vec::new();
         }
@@ -197,7 +206,11 @@ impl Seas {
             };
             return self.school(chunk_pos, &random, centre, kind);
         }
-        let y = centre.height + 1 + random.below(SALT_SHOAL + 3, (depth - 2) as u64);
+        // from the floor, or from `SHOALS_DEEPEST` under the deep seas of the Atlas
+        if centre.seabed.is_some() {
+            depth = depth.min(SHOALS_DEEPEST);
+        }
+        let y = SEA_LEVEL - depth + 1 + random.below(SALT_SHOAL + 3, (depth - 2) as u64);
         if y.div_euclid(CHUNK_SIZE) != chunk_pos.y {
             return Vec::new();
         }
@@ -299,7 +312,8 @@ pub fn region_of(column: IVec2) -> IVec2 {
 }
 
 /// Where the wreck of `region` lies, its hull turned `turns` quarter turns, if it holds one: on
-/// a sea floor `WRECK_DEPTH` deep.
+/// a sea floor `WRECK_DEPTH` deep, on the shelf or the slope of the seas of the Atlas, the first
+/// of the `WRECK_TRIES` places they try that is.
 pub fn site(seed: u32, terrain: &TerrainNoises, region: IVec2) -> Option<(IVec3, usize)> {
     let random = PositionRandom {
         seed,
@@ -308,11 +322,42 @@ pub fn site(seed: u32, terrain: &TerrainNoises, region: IVec2) -> Option<(IVec3,
     if random.unit(SALT_WRECK) >= WRECK_CHANCE {
         return None;
     }
+    let tries = if terrain.has_sea_relief() {
+        WRECK_TRIES
+    } else {
+        1
+    };
+    let column = (0..tries).find_map(|attempt| wreck_column(&random, terrain, region, attempt))?;
+    let turns = random.below(SALT_WRECK + 3, 4) as usize;
+    // On the lowest of its ends and its middle, sunk into the higher ones
+    let lowest = [IVec2::ZERO, IVec2::new(0, 5), IVec2::new(0, -5)]
+        .into_iter()
+        .map(|end| {
+            let at = column + rotate(end, turns);
+            terrain.column_shape(at.x, at.y).height
+        })
+        .min()?;
+    Some((IVec3::new(column.x, lowest, column.y), turns))
+}
+
+/// The column the wreck of `region` lies on at its `attempt`, if it may lie there.
+fn wreck_column(
+    random: &PositionRandom<2>,
+    terrain: &TerrainNoises,
+    region: IVec2,
+    attempt: u64,
+) -> Option<IVec2> {
+    // the first attempt draws as the wrecks always did
+    let salt = if attempt == 0 {
+        SALT_WRECK
+    } else {
+        SALT_WRECK + 8 + 2 * attempt
+    };
     let span = (WRECK_REGION - 2 * WRECK_MARGIN) as u64;
     let column = region * WRECK_REGION
         + IVec2::new(
-            WRECK_MARGIN + random.below(SALT_WRECK + 1, span),
-            WRECK_MARGIN + random.below(SALT_WRECK + 2, span),
+            WRECK_MARGIN + random.below(salt + 1, span),
+            WRECK_MARGIN + random.below(salt + 2, span),
         );
     // with the treasure buried around it
     let reach = TREASURE_DISTANCE.end + 1;
@@ -326,19 +371,8 @@ pub fn site(seed: u32, terrain: &TerrainNoises, region: IVec2) -> Option<(IVec3,
         .tags
         .iter()
         .any(|tag| tag == tags::OCEAN);
-    if !ocean || !WRECK_DEPTH.contains(&(SEA_LEVEL - shape.height)) {
-        return None;
-    }
-    let turns = random.below(SALT_WRECK + 3, 4) as usize;
-    // On the lowest of its ends and its middle, sunk into the higher ones
-    let lowest = [IVec2::ZERO, IVec2::new(0, 5), IVec2::new(0, -5)]
-        .into_iter()
-        .map(|end| {
-            let at = column + rotate(end, turns);
-            terrain.column_shape(at.x, at.y).height
-        })
-        .min()?;
-    Some((IVec3::new(column.x, lowest, column.y), turns))
+    let reachable = matches!(shape.seabed, None | Some(Seabed::Shelf | Seabed::Slope));
+    (ocean && reachable && WRECK_DEPTH.contains(&(SEA_LEVEL - shape.height))).then_some(column)
 }
 
 /// The hull of a wreck, from its middle at `origin` (its keel), along the local z: each cell
@@ -538,6 +572,38 @@ mod tests {
         let chunk = generator.generate_chunk(buried);
         let local = wreck.treasure - buried * CHUNK_SIZE;
         assert_eq!(chunk.get(local).map(|b| b.id), Some(BlockId::Chest));
+    }
+
+    /// The bug caught: kelp running up from the floor of the deep sea of the Atlas, eighty
+    /// blocks long, or plants in its dark, or none left in its shallows.
+    #[test]
+    fn the_plants_of_the_seas_of_the_atlas_keep_to_the_shallows() {
+        let generator = WorldGenerator::flat(42);
+        let terrain = generator.terrain().clone();
+        let plants = [BlockId::Kelp, BlockId::Seagrass];
+        let (mut deep, mut shallow) = (0, 0);
+        for j in -24..24 {
+            for i in -24..24 {
+                let chunk = IVec2::new(i, j) * 8;
+                let origin = chunk * CHUNK_SIZE;
+                let shape = terrain.column_shape(origin.x, origin.y);
+                if shape.seabed.is_none() || shape.height >= SEA_LEVEL {
+                    continue;
+                }
+                for cy in (shape.height - 1).div_euclid(CHUNK_SIZE)..=SEA_LEVEL / CHUNK_SIZE {
+                    let chunk_pos = chunk.extend(cy).xzy();
+                    for (local, block) in generator.generate_chunk(chunk_pos).iter() {
+                        if plants.contains(&block.id) {
+                            let y = cy * CHUNK_SIZE + local.y;
+                            assert!(y >= SEA_LEVEL - PLANTS_DEEPEST, "{chunk_pos} {local}");
+                            shallow += 1;
+                        }
+                    }
+                    deep += 1;
+                }
+            }
+        }
+        assert!(deep > 0 && shallow > 0, "{deep} chunks, {shallow} plants");
     }
 
     #[test]

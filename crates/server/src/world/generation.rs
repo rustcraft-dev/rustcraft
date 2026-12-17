@@ -6,6 +6,7 @@ use shared::{players::PLAYER_HEIGHT, world::*, CHUNK_SIZE};
 
 use super::caves::{CaveMask, Caves, Noise3};
 use crate::mods::WorldgenMods;
+use caverns::CeilingOf;
 use jungle::{GIANT_MARGIN, GIANT_SINK, GIANT_STEP};
 use shared::world::depths::{Underground, ROUGH_BEDROCK};
 
@@ -39,6 +40,13 @@ const STRUCTURE_HEIGHT: i32 = jungle::GIANT_HEIGHT;
 // of a biome, which lies under a land column, nor its bands, go as deep (`DEEPEST_GROUND`,
 // `Bands::from` checked as they are read)
 const _: () = assert!(SEA_LEVEL - DEEPEST_GROUND >= LOWEST_SURFACE);
+
+// the sea floor of the Atlas, with the ground under it, lies over the bedrock and the lakes of
+// lava of the caves of a deep world, the only kind that has it (`TerrainNoises::lowest_surface`)
+const _: () = assert!(
+    LOWEST_SEA_FLOOR - SUB_SURFACE_DEPTH > depths::WORLD_BOTTOM + ROUGH_BEDROCK
+        && LOWEST_SEA_FLOOR > depths::LAVA_LEVEL + 1
+);
 
 // the shapes of trees of the content are checked against these bounds as they are read
 const _: () = assert!(
@@ -204,6 +212,16 @@ const BED_STONE_BELOW: f64 = -0.4;
 /// Patches of clay lie in the sand of the shallows.
 const BED_CLAY_ABOVE: f64 = 0.35;
 const BED_STEEP: i32 = 2;
+/// Under the seas of the Atlas (`Seabed`) the patches give: on the shelf, gravel under
+/// `SHELF_GRAVEL_BELOW` and clay over `BED_CLAY_ABOVE` in the sand; on the slope, bare stone
+/// under `SLOPE_STONE_BELOW` and clay over `SLOPE_CLAY_ABOVE` in the gravel; on the plain and in
+/// the trenches, gravel under `PLAIN_GRAVEL_BELOW` in the clay, the mud of the deep; on a
+/// seamount, stone under `SEAMOUNT_STONE_BELOW` in the basalt.
+const SHELF_GRAVEL_BELOW: f64 = -0.45;
+const SLOPE_STONE_BELOW: f64 = -0.35;
+const SLOPE_CLAY_ABOVE: f64 = 0.3;
+const PLAIN_GRAVEL_BELOW: f64 = -0.3;
+const SEAMOUNT_STONE_BELOW: f64 = -0.15;
 /// The salt of the bed patch noise, apart from those of the caves.
 const SALT_BED_PATCHES: u64 = 0x200;
 
@@ -252,6 +270,8 @@ struct Column {
     banded: bool,
     /// Whether it stands above a neighbour by more than `ROCK_FACE`.
     steep: bool,
+    /// The part of the sea floor of the Atlas it is (`ColumnShape::seabed`).
+    seabed: Option<Seabed>,
     /// The highest cell of the column caves may carve.
     cave_ceiling: i32,
     /// The part of a giant tree's trunk the column holds, decided with the columns around.
@@ -286,6 +306,7 @@ impl Column {
             drop,
             bed_patch,
             land,
+            seabed: shape.seabed,
         };
         let blocks = ground_blocks(&ground, &random);
         let mut column = Column {
@@ -307,6 +328,7 @@ impl Column {
             strata: blocks.own && !cover.strata.is_empty(),
             banded: shape.height >= SEA_LEVEL && cover.bands.is_some(),
             steep: drop > ROCK_FACE,
+            seabed: shape.seabed,
             cave_ceiling: shape.height,
             giant,
             village: false,
@@ -334,17 +356,27 @@ impl Column {
 
 /// Thickness of the rock kept between a cave and the water above it or beside it.
 const CAVE_ROOF: i32 = 4;
+/// Thickness of the rock kept between a cave and the sea floor of the Atlas over it, the floor
+/// and the eight blocks under it, so that the sea never drains into a cave (D3 of the Living
+/// Sea).
+const SEA_CAVE_ROOF: i32 = 9;
 /// Thickness of the ground kept above the caves under a village.
 const VILLAGE_ROOF: i32 = 6;
 
 /// The highest cell of `column` caves may carve: they stay `CAVE_ROOF` under the ground of the
 /// column and of its neighbours where either holds water, so that no water touches a cave,
-/// and they leave the ground under anything growing, under the foot of a giant's trunk on its
-/// columns and of a sunk trunk on its root. Elsewhere they may open at the surface.
+/// `SEA_CAVE_ROOF` under the sea floor of the Atlas, and they leave the ground under anything
+/// growing, under the foot of a giant's trunk on its columns and of a sunk trunk on its root.
+/// Elsewhere they may open at the surface.
 fn cave_ceiling(column: &Column, drop: i32, random: &ColumnRandom) -> i32 {
     let lowest = column.height - drop.max(0);
     if lowest < SEA_LEVEL {
-        lowest - CAVE_ROOF
+        let roof = if column.seabed.is_some() {
+            SEA_CAVE_ROOF
+        } else {
+            CAVE_ROOF
+        };
+        lowest - roof
     } else if column.giant.is_some() {
         // the foot lies `GIANT_SINK - 1` under the root's surface, within `GIANT_STEP` of this one
         column.height - (GIANT_SINK - 1) - GIANT_STEP - 1
@@ -367,6 +399,8 @@ struct Ground<'a> {
     drop: i32,
     bed_patch: f64,
     land: Option<&'a Sheets>,
+    /// The part of the sea floor of the Atlas it is.
+    seabed: Option<Seabed>,
 }
 
 /// The surface and sub-surface blocks of a column, and whether they are of its biome's own
@@ -389,9 +423,10 @@ impl GroundBlocks {
 }
 
 /// The surface and sub-surface blocks of a column: those of its biome, except under the water,
-/// where they are sand, gravel or stone (see [`bed_blocks`]), on the beach just above it, which
-/// is sand (a frozen shore stays as it is), and high in the mountains, which are bare stone,
-/// then snow over stone. Those of its biome are those of a patch where one lies (see
+/// where they are sand, gravel or stone (see [`bed_blocks`]) or those of the sea floor of the
+/// Atlas ([`seabed_blocks`]), on the beach just above it, which is sand (a frozen shore stays as
+/// it is) or the gravel of an island of a seamount, whose top is its rock, and high in the
+/// mountains, which are bare stone, then snow over stone. Those of its biome are those of a patch where one lies (see
 /// [`patch_roll`]), and of the slope on a steep face.
 fn ground_blocks(ground: &Ground, random: &ColumnRandom) -> GroundBlocks {
     let Ground {
@@ -404,7 +439,16 @@ fn ground_blocks(ground: &Ground, random: &ColumnRandom) -> GroundBlocks {
     let jitter = random.below(SALT_ROCK_LINE, 2 * ROCK_LINE_JITTER + 1) - ROCK_LINE_JITTER as i32;
     let rock_face = height >= MOUNTAIN_FROM && drop > ROCK_FACE;
     if height < SEA_LEVEL {
-        GroundBlocks::of(bed_blocks(ground))
+        GroundBlocks::of(match ground.seabed {
+            Some(seabed) => seabed_blocks(seabed, ground),
+            None => bed_blocks(ground),
+        })
+    } else if ground.seabed == Some(Seabed::Seamount) {
+        GroundBlocks::of(if height <= SEA_LEVEL + 1 {
+            (BlockId::Gravel, BlockId::Gravel)
+        } else {
+            seabed_blocks(Seabed::Seamount, ground)
+        })
     } else if beach {
         GroundBlocks::of((BlockId::Sand, BlockId::Sand))
     } else if height >= SNOW_LINE + jitter && !rock_face {
@@ -523,6 +567,29 @@ fn bed_blocks(ground: &Ground) -> (BlockId, BlockId) {
     } else {
         (BlockId::Sand, BlockId::Sand)
     }
+}
+
+/// The ground of the sea floor of the Atlas, by its part (`Seabed`) and its patch: sand on the
+/// shelf, gravel and bare stone down the slope, the clay of the deep on the plain and in the
+/// trenches, basalt and stone on the seamounts. Steep beds are bare.
+fn seabed_blocks(seabed: Seabed, ground: &Ground) -> (BlockId, BlockId) {
+    let patch = ground.bed_patch;
+    let steep = ground.drop > BED_STEEP;
+    let block = match seabed {
+        Seabed::Shelf if steep => BlockId::Stone,
+        Seabed::Shelf if patch > BED_CLAY_ABOVE => BlockId::Clay,
+        Seabed::Shelf if patch < SHELF_GRAVEL_BELOW => BlockId::Gravel,
+        Seabed::Shelf => BlockId::Sand,
+        Seabed::Slope if steep || patch < SLOPE_STONE_BELOW => BlockId::Stone,
+        Seabed::Slope if patch > SLOPE_CLAY_ABOVE => BlockId::Clay,
+        Seabed::Slope => BlockId::Gravel,
+        Seabed::Plain | Seabed::Trench if steep => BlockId::Stone,
+        Seabed::Plain | Seabed::Trench if patch < PLAIN_GRAVEL_BELOW => BlockId::Gravel,
+        Seabed::Plain | Seabed::Trench => BlockId::Clay,
+        Seabed::Seamount if patch < SEAMOUNT_STONE_BELOW => BlockId::Stone,
+        Seabed::Seamount => BlockId::Basalt,
+    };
+    (block, block)
 }
 
 /// The rock of the world of `seed` at `pos`, deep under any surface: the bedrock at the bottom,
@@ -1126,6 +1193,10 @@ struct ChunkColumns {
     decoration_starts: Vec<u32>,
     /// The highest surface of the columns of the chunk.
     top: i32,
+    /// Under this height the chunks of the column are those of the underground
+    /// (`underground_chunk`): every column, of the chunk and of its margin, holds there only
+    /// its rock, and whatever the caves carve. Read under the sea floor of the Atlas.
+    floor: i32,
     /// The highest block of the ground of all of them or of anything rooted on them or in the
     /// ring.
     highest: i32,
@@ -1352,7 +1423,7 @@ impl WorldGenerator {
                 .great_structures
                 .as_ref()
                 .map(|kept| kept.iter().map(|&[x, z]| IVec2::new(x, z)).collect()),
-            caverns: caverns::Caverns::new(seed, land),
+            caverns: caverns::Caverns::new(seed, land, terrain.lowest_surface()),
             seas: ocean::Seas::new(seed, land),
             mods: None,
             void,
@@ -1591,10 +1662,14 @@ impl WorldGenerator {
         }
         // Below the sub-surface blocks of the lowest surface, which is also as low as the
         // caves are kept from the water, the ground is stone that only caves and ores change
-        if chunk_origin.y + CHUNK_SIZE - 1 < LOWEST_SURFACE - CAVE_ROOF.max(4) {
+        if self.under_every_surface(chunk_pos) {
             return self.underground_chunk(chunk_pos);
         }
         let columns = self.chunk_columns(chunk_pos.xz());
+        // and so under the sea floor of the Atlas, deeper, where its columns are known
+        if self.terrain.has_sea_relief() && top < columns.floor {
+            return self.underground_chunk(chunk_pos);
+        }
         // Above the ground, the sea and anything growing on them around
         if chunk_origin.y > columns.highest.max(SEA_LEVEL) {
             return Chunk::new();
@@ -1629,20 +1704,33 @@ impl WorldGenerator {
             return Vec::new();
         }
         let chunk_origin = chunk_pos * CHUNK_SIZE;
+        let top = chunk_origin.y + CHUNK_SIZE - 1;
+        let ceiling: &CeilingOf = &|column| self.chunk_columns(column);
         // The creatures of the deep caves
-        if chunk_origin.y + CHUNK_SIZE - 1 < LOWEST_SURFACE - CAVE_ROOF.max(4) {
+        if self.under_every_surface(chunk_pos) {
             return self.caverns.chunk_creatures(
                 self.seed,
                 &self.caves,
                 self.underground,
                 chunk_pos,
+                ceiling,
             );
         }
         // Animals stand on the surface, which these chunks cannot hold
-        if chunk_origin.y > HIGHEST_SURFACE || chunk_origin.y + CHUNK_SIZE - 1 < LOWEST_SURFACE {
+        if chunk_origin.y > HIGHEST_SURFACE || top < self.terrain.lowest_surface() {
             return Vec::new();
         }
         let columns = self.chunk_columns(chunk_pos.xz());
+        // under the sea floor of the Atlas, as under every surface
+        if self.terrain.has_sea_relief() && top < columns.floor {
+            return self.caverns.chunk_creatures(
+                self.seed,
+                &self.caves,
+                self.underground,
+                chunk_pos,
+                ceiling,
+            );
+        }
         let mut animals = animals::chunk_animals(self.seed, chunk_pos, &columns);
         animals.extend(self.seas.chunk_fish(chunk_pos, &columns));
         for plan in &columns.villages {
@@ -1669,6 +1757,19 @@ impl WorldGenerator {
             return Vec::new();
         }
         column.def().herds.clone()
+    }
+
+    /// Whether the chunk at `chunk_pos` lies under the sub-surface blocks of the lowest surface
+    /// of the world, which is also as low as the caves are kept from the water: there the ground
+    /// is rock that only caves and ores change, whatever its columns.
+    fn under_every_surface(&self, chunk_pos: IVec3) -> bool {
+        let top = chunk_pos.y * CHUNK_SIZE + CHUNK_SIZE - 1;
+        let roof = if self.terrain.has_sea_relief() {
+            SEA_CAVE_ROOF
+        } else {
+            CAVE_ROOF
+        };
+        top < self.terrain.lowest_surface() - roof.max(4)
     }
 
     /// The `ChunkColumns` of the column of chunks `chunk_column`, from the cache or computed.
@@ -1798,6 +1899,12 @@ impl WorldGenerator {
             .map(|(dx, dz)| shape_at(dx, dz).height)
             .max()
             .unwrap();
+        let floor = columns
+            .iter()
+            .map(|column| (column.cave_ceiling + 1).min(column.height - DEEPEST_GROUND))
+            .chain(surface.iter().map(|plan| plan.min.y))
+            .min()
+            .unwrap();
         let mut decorations = Vec::new();
         let mut decoration_starts = Vec::with_capacity(columns.len() + 1);
         for column in &columns {
@@ -1826,6 +1933,7 @@ impl WorldGenerator {
             decorations,
             decoration_starts,
             top,
+            floor,
             highest,
             ring_giants,
             villages,
@@ -2433,6 +2541,7 @@ mod tests {
             drop,
             bed_patch,
             land: None,
+            seabed: None,
         };
         let blocks = ground_blocks(&ground, &random(1, [0, 0]));
         (blocks.surface, blocks.sub_surface)
@@ -2485,6 +2594,7 @@ mod tests {
                     drop,
                     bed_patch: 0.0,
                     land: None,
+                    seabed: None,
                 };
                 let blocks = ground_blocks(&ground, &random);
                 (blocks.surface, blocks.sub_surface)
@@ -2579,11 +2689,83 @@ mod tests {
         }
     }
 
+    /// Columns of chunks of the sea of the Atlas of the flat world of the seed 42, one of each
+    /// part of the sea floor (`Seabed`) found in a square of 8192 blocks around the origin, by
+    /// the shape of their first column, each with that part.
+    fn sea_floor_chunks() -> Vec<(IVec2, Seabed)> {
+        let terrain = WorldGenerator::flat(42).terrain;
+        let mut found: Vec<(IVec2, Seabed)> = Vec::new();
+        for j in -64..64 {
+            for i in -64..64 {
+                let chunk = IVec2::new(i, j) * 4;
+                let origin = chunk * CHUNK_SIZE;
+                let shape = terrain.column_shape(origin.x, origin.y);
+                let Some(seabed) = shape.seabed.filter(|_| shape.height < SEA_LEVEL) else {
+                    continue;
+                };
+                if !found.iter().any(|(_, part)| *part == seabed) {
+                    found.push((chunk, seabed));
+                }
+            }
+        }
+        found
+    }
+
+    /// The bug caught: a cave carved right under the sea floor of the Atlas, which the sea would
+    /// drain into (D3 of the Living Sea), by the columns or by a chunk made without them.
+    #[test]
+    fn no_cave_opens_within_eight_blocks_under_the_sea_floor_of_the_atlas() {
+        let generator = WorldGenerator::flat(42);
+        let found = sea_floor_chunks();
+        for part in [Seabed::Shelf, Seabed::Slope, Seabed::Plain] {
+            assert!(
+                found.iter().any(|(_, seabed)| *seabed == part),
+                "no {part:?}"
+            );
+        }
+        let mut checked = 0;
+        for (chunk, _) in found {
+            let columns = generator.chunk_columns(chunk);
+            let lowest = (0..CHUNK_SIZE * CHUNK_SIZE)
+                .map(|i| columns.at(i % CHUNK_SIZE, i / CHUNK_SIZE).height)
+                .min()
+                .unwrap();
+            let bottom = (lowest - SEA_CAVE_ROOF).div_euclid(CHUNK_SIZE);
+            let chunks: HashMap<i32, Chunk> = (bottom..=SEA_LEVEL.div_euclid(CHUNK_SIZE))
+                .map(|cy| (cy, generator.generate_chunk(chunk.extend(cy).xzy())))
+                .collect();
+            for i in 0..CHUNK_SIZE * CHUNK_SIZE {
+                let column = columns.at(i % CHUNK_SIZE, i / CHUNK_SIZE);
+                if column.seabed.is_none() || column.height >= SEA_LEVEL {
+                    continue;
+                }
+                for y in column.height - 8..=column.height {
+                    let local =
+                        IVec3::new(i % CHUNK_SIZE, y.rem_euclid(CHUNK_SIZE), i / CHUNK_SIZE);
+                    let block = chunks[&y.div_euclid(CHUNK_SIZE)].get(local).map(|b| b.id);
+                    assert!(
+                        block.is_some_and(|block| is_ground(block) && block != BlockId::Lava),
+                        "({}, {y}, {}) under a floor at {}: {block:?}",
+                        column.x,
+                        column.z,
+                        column.height
+                    );
+                    checked += 1;
+                }
+            }
+        }
+        assert!(checked > 0);
+    }
+
     #[test]
     fn chunks_without_noise_are_the_ones_the_noise_makes() {
         let generator = WorldGenerator::flat(42);
         let giant = giant_chunk();
-        // plains, a deep sea, a mountain range and its peaks, a lake, a jungle, a giant tree
+        let seas = sea_floor_chunks()
+            .into_iter()
+            .map(|(chunk, _)| (chunk.x, chunk.y));
+        // plains, a deep sea, a mountain range and its peaks, a lake, a jungle, a giant tree,
+        // then each part of the sea floor of the Atlas
         for (cx, cz) in [
             (-27, 27),
             (0, 0),
@@ -2593,8 +2775,11 @@ mod tests {
             (-77, -5),
             (-75, -3),
             (giant.x, giant.z),
-        ] {
-            for cy in -2..=13 {
+        ]
+        .into_iter()
+        .chain(seas)
+        {
+            for cy in -4..=13 {
                 let chunk_pos = IVec3::new(cx, cy, cz);
                 assert!(
                     generator.generate_chunk(chunk_pos)
@@ -3271,6 +3456,7 @@ mod tests {
                     height: 70,
                     biome: vanilla::FOREST,
                     depth_in_biome: 0.0,
+                    seabed: None,
                 };
                 let column = Column::new(seed, x, z, shape, &Biomes::classic(), 0, 0.0, None, None);
                 for (pos, ..) in column_blocks(seed, &column) {
@@ -3358,6 +3544,7 @@ mod tests {
             height: 70,
             biome: vanilla::JUNGLE,
             depth_in_biome: depth,
+            seabed: None,
         };
         Column::new(seed, x, z, shape, &Biomes::classic(), 0, 0.0, None, None)
     }
@@ -3612,6 +3799,7 @@ mod tests {
                     height: 70,
                     biome: vanilla::JUNGLE,
                     depth_in_biome: 1.0,
+                    seabed: None,
                 };
                 let trunk = |part| {
                     Column::new(
@@ -4125,6 +4313,7 @@ mod tests {
             height,
             biome: BiomeId(0),
             depth_in_biome: 1.0,
+            seabed: None,
         };
         Column::new(7, x, z, shape, biomes, drop, 0.0, None, None)
     }
