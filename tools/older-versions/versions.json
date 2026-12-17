@@ -1,0 +1,10 @@
+{
+  "versions": [
+    {"version": "0.28", "source": "github", "binary": "bin/rustcraft", "game_folder": "--game-folder-path", "assets_folder": "--assets-folder-path"},
+    {"version": "0.27", "source": "github", "binary": "bin/rustcraft", "game_folder": "--game-folder-path", "assets_folder": "--assets-folder-path"},
+    {"version": "0.26", "source": "github", "binary": "bin/rustcraft", "game_folder": "--game-folder-path", "assets_folder": "--assets-folder-path"},
+    {"version": "0.8", "source": "github", "binary": "bin/rustcraft", "game_folder": "--game-folder-path", "assets_folder": "--assets-folder-path"},
+    {"version": "0.7", "source": "github", "binary": "bin/minecraft-rust", "game_folder": "cwd", "assets_folder": null},
+    {"version": "0.6", "source": "github", "binary": "bin/minecraft-rust", "game_folder": "cwd", "assets_folder": null}
+  ]
+}

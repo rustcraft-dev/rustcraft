@@ -85,14 +85,20 @@ Tasks:
       Publishes a release to the Forge (docs/reference/forge.md), from a staging folder
       (--out, `forge` by default) that mirrors the Forge's `v1/`. --dry-run writes and sends
       nothing, and says what it would.
-      stage --dist DIR --version V --channel stable|nightly [--commit C] [--notes FILE]
+      stage --dist DIR --version V --channel stable|nightly|older [--commit C] [--notes FILE]
             [--built-at TIME] [--protocol-id N --protocol-hash 0xHEX] [--world-format N]
             [--launcher-version 0.N] [--zstd-level 15] [--forge-url URL [--public-key HEX]]
+            [--launch-binary bin/X [--launch-game-folder cwd|--game-folder-path]
+             [--launch-assets-folder --assets-folder-path] [--launch-state ok|unavailable]
+             [--launch-reason TEXT] [--launch-patch NAME]...]
           Unpacks the archives of DIR (as archives.yml builds them) into blobs named by
           the SHA-256 of their content, compressed by zstd when that saves 5 % or more, and
           writes v1/releases/V.json. What is not given is read from git at the commit (HEAD
           by default); the time is the commit's. With --forge-url, the blobs of the newest
-          releases there are neither compressed nor staged again (remote-blobs.txt).
+          releases there are neither compressed nor staged again (remote-blobs.txt). An older
+          version (older-versions.yml) takes the archives of Linux and Windows it has, no
+          protocol and no launcher, and says how it starts by --launch-*: the block `launch`
+          of its release and of its entry in the channel.
       channel --channel C (--forge-url URL | --from FILE | --new) [--withdraw V]...
             [--public-key HEX]
           Writes v1/channels/C.json again: the releases of the Forge's channel of now (its

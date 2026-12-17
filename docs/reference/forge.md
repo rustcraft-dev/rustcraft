@@ -20,6 +20,8 @@ v1/
     stable.json.sig
     nightly.json
     nightly.json.sig
+    older.json         the older versions of the game, v0.1 to v0.28 (below)
+    older.json.sig
   releases/
     0.29.0.json        one release, never changed once published
     0.29.0.json.sig
@@ -122,7 +124,7 @@ Every file a manifest cites, archive, installed file or launcher, carries:
 | Field | Meaning |
 |---|---|
 | `version` | as `cargo xtask version` prints it: `0.29.0`, `0.30.0-nightly.20261215` |
-| `channel` | `stable` or `nightly` |
+| `channel` | `stable`, `nightly` or `older` |
 | `commit` | the full hash of the commit built |
 | `built_at` | the time of that commit, UTC, `YYYY-MM-DDTHH:MM:SSZ`; channels sort by it |
 | `protocol` | `PROTOCOL_ID` and `PROTOCOL_HASH` (hex, 16 digits) of the build, as `cargo xtask protocol --print`; `null` when unknown. A launcher picks the build that speaks a server's protocol by the hash |
@@ -133,6 +135,7 @@ Every file a manifest cites, archive, installed file or launcher, carries:
 | `platforms.*.files` | every file of the installation, sorted by `path` (from the root of the installation, `/` between folders); `executable` is the mode to give it on Unix. Absent for a platform installed whole (the iPhone's `.ipa`) |
 | `launcher` | the launcher built with the release, `null` when none was: its `version` (`0.N`, its own number), the `files` it updates itself from, by the key its signature names, and the `installers`, for a first install only (the site links to them; no launcher runs them: not signed) |
 | `launcher.files.*.signature` | the signature `selfupdate.rs` checks before it replaces itself (below) |
+| `launch` | an older version only (below): how it starts; absent from the others |
 
 An installation is made by downloading each blob of `files` whose hash the installed copy lacks,
 decoding it, checking the SHA-256 of its content, and writing it at its `path`. Files of a
@@ -172,6 +175,33 @@ install. A launcher reads the channel, then the release it installs.
 `withdrawn` lists the releases taken out of the channel (below), so that a later run of
 `ship channel` never puts them back; `ship restore` does.
 
+## The older versions: `v1/channels/older.json`
+
+The versions of before the Forge, each built from its tag of then (or copied from its release on
+GitHub, its SHA-256 checked), which the launcher plays alone, each in its own folder. A channel
+like the others, kept for good, with versions `0.N.0` (shown `v0.N`), Linux and Windows only, no
+`protocol`, no `world_format` and no launcher. Their release, and their entry in the channel, carry
+how the version starts:
+
+```json
+"launch": {"binary": "bin/minecraft-rust", "game_folder": "cwd", "assets_folder": null,
+           "solo_only": true, "state": "ok", "reason": null, "patches": []}
+```
+
+| Field | Meaning |
+|---|---|
+| `binary` | the game's binary, from the root of the installation, without `.exe` (added on Windows) |
+| `game_folder` | `--game-folder-path`: the flag that names the game folder; `cwd`: the version takes none and is run in its game folder, its data linked beside it |
+| `assets_folder` | `--assets-folder-path`, the flag that names the data folder, or `null` |
+| `solo_only` | always `true`: no server, no friend to join |
+| `state` | `ok`, or `unavailable` when it does not build or start any more (then without its files) |
+| `reason` | why, in short English, when `unavailable` |
+| `patches` | the patches of `tools/older-versions/patches/<version>/` it was built with: the least change to make it build or start, never one of the game |
+
+`.github/workflows/older-versions.yml` publishes one version a run, from
+`tools/older-versions/versions.json` (`tools/older-versions/README.md`); the stables after the
+newest, in `stable.json`, are older versions for the launcher too.
+
 ## Signatures
 
 Every manifest has its signature beside it, `<manifest>.sig`: 64 bytes of ed25519, in lowercase
@@ -205,7 +235,7 @@ files go in the release before the release is signed.
 
 ## Retention
 
-- **Stable** releases stay for good.
+- **Stable** releases and the **older** versions stay for good.
 - **Nightlies** leave their channel 14 days after a newer day.
 - A release a channel withdrew stays on the Forge while the channel lists it in `withdrawn`, so
   that it can be restored: for good for a stable, until its day leaves the window for a nightly.

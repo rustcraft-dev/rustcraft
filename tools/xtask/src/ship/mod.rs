@@ -119,6 +119,26 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
                     channel::known_blobs(&url, &public, releases)?
                 }
             };
+            let launch = match args.take("launch-binary") {
+                None => None,
+                Some(binary) => Some(manifest::Launch {
+                    binary,
+                    game_folder: args
+                        .take("launch-game-folder")
+                        .unwrap_or_else(|| manifest::GAME_FOLDER_FLAG.into()),
+                    assets_folder: args.take("launch-assets-folder").filter(|f| !f.is_empty()),
+                    solo_only: true,
+                    state: manifest::LaunchState::parse(
+                        &args.take("launch-state").unwrap_or_else(|| "ok".into()),
+                    )?,
+                    reason: args.take("launch-reason").filter(|r| !r.is_empty()),
+                    patches: args
+                        .all("launch-patch")
+                        .into_iter()
+                        .filter(|p| !p.is_empty())
+                        .collect(),
+                }),
+            };
             let zstd_level = args
                 .number("zstd-level")?
                 .unwrap_or(stage::ZSTD_LEVEL.into());
@@ -135,6 +155,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
                 protocol,
                 world_format: args.number("world-format")?,
                 launcher_version: args.take("launcher-version").filter(|v| !v.is_empty()),
+                launch,
                 dry_run,
             };
             args.done()?;

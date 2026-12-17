@@ -113,6 +113,8 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("tools/assetgen/audio_lint.py", ("audio",)),
     ("tools/assetgen/**", NONE),
     ("tools/bench-rim/**", NONE),
+    # read by .github/workflows/older-versions.yml only, which no job of Check runs
+    ("tools/older-versions/**", NONE),
     ("tools/perf-viewer/**", ("hub",)),
     # the products built apart
     ("apps/hub/**", ("hub",)),

@@ -152,6 +152,160 @@ pub struct Release {
     pub notes: String,
     pub platforms: BTreeMap<String, Platform>,
     pub launcher: Option<Launcher>,
+    /// How an older version starts: only in the channel `older`.
+    pub launch: Option<Launch>,
+}
+
+/// How an older version of the game starts (the `launch` block of its release and of its entry
+/// in `older`, docs/reference/forge.md): the launcher reads it to run a binary of then.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Launch {
+    /// The binary, from the root of the installation, with `/` and without `.exe`.
+    pub binary: String,
+    /// [`CWD`]: the game takes no folder and is run in its game folder; else the flag that names
+    /// it ([`GAME_FOLDER_FLAG`]).
+    pub game_folder: String,
+    /// The flag that names the data folder, when the version takes one.
+    pub assets_folder: Option<String>,
+    pub solo_only: bool,
+    pub state: LaunchState,
+    /// Why it does not run, in English, when it does not.
+    pub reason: Option<String>,
+    /// The patches it was built with (tools/older-versions/patches/<version>/).
+    pub patches: Vec<String>,
+}
+
+pub const CWD: &str = "cwd";
+pub const GAME_FOLDER_FLAG: &str = "--game-folder-path";
+pub const ASSETS_FOLDER_FLAG: &str = "--assets-folder-path";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LaunchState {
+    Ok,
+    Unavailable,
+}
+
+impl LaunchState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LaunchState::Ok => "ok",
+            LaunchState::Unavailable => "unavailable",
+        }
+    }
+
+    pub fn parse(text: &str) -> Result<Self, String> {
+        match text {
+            "ok" => Ok(LaunchState::Ok),
+            "unavailable" => Ok(LaunchState::Unavailable),
+            other => Err(format!("unknown state `{other}`: ok or unavailable")),
+        }
+    }
+}
+
+impl Launch {
+    /// Refuses what a launcher could not run, or would run outside the installation.
+    pub fn check(&self) -> Result<(), String> {
+        let parts: Vec<&str> = self.binary.split('/').collect();
+        if self.binary.is_empty()
+            || self.binary.contains(['\\', ':'])
+            || parts
+                .iter()
+                .any(|part| part.is_empty() || *part == "." || *part == "..")
+            || self.binary.ends_with(".exe")
+        {
+            return Err(format!(
+                "launch: `{}` is not a path in the installation, without .exe",
+                self.binary
+            ));
+        }
+        if self.game_folder != CWD && self.game_folder != GAME_FOLDER_FLAG {
+            return Err(format!(
+                "launch: the game folder is `{CWD}` or `{GAME_FOLDER_FLAG}`, not `{}`",
+                self.game_folder
+            ));
+        }
+        if let Some(flag) = &self.assets_folder {
+            if flag != ASSETS_FOLDER_FLAG {
+                return Err(format!(
+                    "launch: the data folder is `{ASSETS_FOLDER_FLAG}` or nothing, not `{flag}`"
+                ));
+            }
+        }
+        match (self.state, &self.reason) {
+            (LaunchState::Unavailable, None) => {
+                return Err("launch: an unavailable version says why (--launch-reason)".into())
+            }
+            (LaunchState::Ok, Some(_)) => {
+                return Err("launch: a reason is for an unavailable version only".into())
+            }
+            _ => {}
+        }
+        for patch in &self.patches {
+            let fine = patch.ends_with(".patch")
+                && patch
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
+            if !fine {
+                return Err(format!("launch: `{patch}` is not the name of a patch"));
+            }
+        }
+        Ok(())
+    }
+
+    pub fn to_json(&self) -> String {
+        let patches: Vec<String> = self.patches.iter().map(|p| quote(p)).collect();
+        format!(
+            "{{\"binary\": {}, \"game_folder\": {}, \"assets_folder\": {}, \"solo_only\": {}, \
+             \"state\": {}, \"reason\": {}, \"patches\": [{}]}}",
+            quote(&self.binary),
+            quote(&self.game_folder),
+            self.assets_folder.as_deref().map_or("null".into(), quote),
+            self.solo_only,
+            quote(self.state.as_str()),
+            self.reason.as_deref().map_or("null".into(), quote),
+            patches.join(", ")
+        )
+    }
+
+    pub fn parse(json: &Json) -> Result<Self, String> {
+        let optional = |key: &str| -> Result<Option<String>, String> {
+            match json.get(key) {
+                None | Some(Json::Null) => Ok(None),
+                Some(value) => value
+                    .text()
+                    .map(|t| Some(t.to_string()))
+                    .ok_or_else(|| format!("launch: `{key}` is not text")),
+            }
+        };
+        let launch = Self {
+            binary: text(json, "binary")?,
+            game_folder: text(json, "game_folder")?,
+            assets_folder: optional("assets_folder")?,
+            solo_only: !matches!(json.get("solo_only"), Some(Json::Bool(false))),
+            state: LaunchState::parse(&text(json, "state")?)?,
+            reason: optional("reason")?,
+            patches: json
+                .get("patches")
+                .map(Json::list)
+                .unwrap_or_default()
+                .iter()
+                .map(|p| {
+                    p.text()
+                        .map(String::from)
+                        .ok_or("launch: a patch is text".to_string())
+                })
+                .collect::<Result<_, _>>()?,
+        };
+        launch.check()?;
+        Ok(launch)
+    }
+}
+
+fn launch_of(json: &Json) -> Result<Option<Launch>, String> {
+    match json.get("launch") {
+        None | Some(Json::Null) => Ok(None),
+        Some(launch) => Launch::parse(launch).map(Some),
+    }
 }
 
 /// An entry of a channel: enough for a launcher to list the versions without reading each release.
@@ -165,6 +319,9 @@ pub struct Entry {
     /// The archive whole of each platform, as the release has it: what a launcher lists the
     /// versions it can install by, and installs from when it cannot install file by file.
     pub archives: BTreeMap<String, Blob>,
+    /// How an older version starts, as its release says: a launcher lists them without reading
+    /// each release.
+    pub launch: Option<Launch>,
 }
 
 /// `v1/channels/<channel>.json`.
@@ -178,7 +335,9 @@ pub struct Channel {
 }
 
 /// The channels a release can be in.
-pub const CHANNELS: [&str; 2] = ["stable", "nightly"];
+pub const CHANNELS: [&str; 3] = ["stable", "nightly", OLDER];
+/// The older versions of the game, each built from its tag of then: played alone in the launcher.
+pub const OLDER: &str = "older";
 
 /// A version, as a path of the Forge takes it: letters, digits, dots and dashes.
 pub fn check_version(version: &str) -> Result<(), String> {
@@ -198,7 +357,10 @@ pub fn check_channel(channel: &str) -> Result<(), String> {
     if CHANNELS.contains(&channel) {
         Ok(())
     } else {
-        Err(format!("unknown channel `{channel}`: stable or nightly"))
+        Err(format!(
+            "unknown channel `{channel}`: {}",
+            CHANNELS.join(", ")
+        ))
     }
 }
 
@@ -277,6 +439,7 @@ impl Release {
                 .iter()
                 .map(|(key, platform)| (key.clone(), platform.archive.clone()))
                 .collect(),
+            launch: self.launch.clone(),
         }
     }
 
@@ -339,6 +502,10 @@ impl Release {
                 out.close('}');
                 out.close('}');
             }
+        }
+        // only an older version has one: the manifests of the others keep their bytes
+        if let Some(launch) = &self.launch {
+            out.field("launch", &launch.to_json());
         }
         out.close('}');
         out.finish()
@@ -411,6 +578,7 @@ impl Release {
             notes: text(&json, "notes")?,
             platforms,
             launcher,
+            launch: launch_of(&json)?,
         })
     }
 }
@@ -441,6 +609,9 @@ impl Channel {
                 out.field(key, &blob_json(blob));
             }
             out.close('}');
+            if let Some(launch) = &entry.launch {
+                out.field("launch", &launch.to_json());
+            }
             out.close('}');
         }
         out.close(']');
@@ -473,6 +644,7 @@ impl Channel {
                         .iter()
                         .map(|(key, file)| Ok((key.clone(), blob(file)?)))
                         .collect::<Result<_, String>>()?,
+                    launch: launch_of(entry)?,
                 })
             })
             .collect::<Result<_, String>>()?;

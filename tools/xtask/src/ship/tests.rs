@@ -104,6 +104,7 @@ fn options(dist: &Path, out: &Path, version: &str) -> stage::Options {
         }),
         world_format: Some(3),
         launcher_version: Some("0.5".into()),
+        launch: None,
         zstd_level: 3,
         known: Default::default(),
         dry_run: false,
@@ -118,6 +119,7 @@ fn entry(version: &str, built_at: &str) -> Entry {
         protocol: None,
         world_format: None,
         archives: Default::default(),
+        launch: None,
     }
 }
 
@@ -569,6 +571,7 @@ fn release(version: &str, channel: &str, built_at: &str) -> Release {
         notes: String::new(),
         platforms: Default::default(),
         launcher: None,
+        launch: None,
     }
 }
 
@@ -805,4 +808,165 @@ fn a_release_whose_whole_copy_is_missing_is_not_uploaded() {
     let first = release.whole()[0];
     fs::remove_file(out.join("v1/whole").join(first)).unwrap();
     assert!(upload::check(&out).is_err());
+}
+
+/// The archives of Linux and Windows of an older version, as its time made them: `bin/<binary>`
+/// (`.exe` on Windows) and `data/`.
+fn older_dist(scratch: &Scratch, binary: &str) -> std::path::PathBuf {
+    let dist = scratch.root().join("older-dist");
+    fs::create_dir_all(&dist).unwrap();
+    for (key, ending) in stage::OLDER_ARCHIVES {
+        let tree = scratch.root().join("older-tree").join(key);
+        fs::create_dir_all(tree.join("bin")).unwrap();
+        fs::create_dir_all(tree.join("data/graphics")).unwrap();
+        fs::write(tree.join("data/graphics/atlas.png"), "textures of then").unwrap();
+        let name = if key.starts_with("windows") {
+            format!("bin/{binary}.exe")
+        } else {
+            format!("bin/{binary}")
+        };
+        fs::write(tree.join(&name), format!("{binary} for {key}")).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(tree.join(&name), fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let archive = dist.join(format!("rustcraft-v0.7-{ending}"));
+        if ending.ends_with(".zip") {
+            run(Command::new("zip")
+                .arg("-qr")
+                .arg(&archive)
+                .arg(".")
+                .current_dir(&tree));
+        } else {
+            run(Command::new("tar")
+                .arg("-czf")
+                .arg(&archive)
+                .arg("-C")
+                .arg(&tree)
+                .arg("."));
+        }
+    }
+    dist
+}
+
+fn older_launch(binary: &str) -> super::manifest::Launch {
+    super::manifest::Launch {
+        binary: format!("bin/{binary}"),
+        game_folder: super::manifest::CWD.into(),
+        assets_folder: None,
+        solo_only: true,
+        state: super::manifest::LaunchState::Ok,
+        reason: None,
+        patches: vec!["0001-pin-a-crate.patch".into()],
+    }
+}
+
+fn older_options(dist: &Path, out: &Path, launch: super::manifest::Launch) -> stage::Options {
+    stage::Options {
+        channel: "older".into(),
+        protocol: None,
+        world_format: None,
+        launcher_version: None,
+        launch: Some(launch),
+        built_at: Some("2024-11-25T21:00:00Z".into()),
+        ..options(dist, out, "0.7.0")
+    }
+}
+
+#[test]
+fn an_older_version_is_listed_with_how_it_starts() {
+    let scratch = Scratch::new();
+    let dist = older_dist(&scratch, "minecraft-rust");
+    let out = scratch.root().join("forge");
+    let launch = older_launch("minecraft-rust");
+    let (release, _) = stage::stage(
+        &crate::repository(),
+        older_options(&dist, &out, launch.clone()),
+    )
+    .unwrap();
+    // Linux and Windows only, and nothing of a version that joins a server
+    let platforms: Vec<&str> = release.platforms.keys().map(String::as_str).collect();
+    assert_eq!(
+        platforms,
+        stage::OLDER_ARCHIVES.map(|(key, _)| key).to_vec()
+    );
+    assert!(release.protocol.is_none() && release.launcher.is_none());
+    let text = fs::read_to_string(out.join("v1/releases/0.7.0.json")).unwrap();
+    assert_eq!(Release::parse(&text).unwrap().launch, Some(launch.clone()));
+
+    // the first list of the older versions is written, and carries the block too
+    let key = throwaway_key(&scratch);
+    let next = channel::channel(&channel::Options {
+        out: out.clone(),
+        channel: "older".into(),
+        new: true,
+        public_key: key.public_hex().unwrap(),
+        ..Default::default()
+    })
+    .unwrap();
+    assert_eq!(next.releases.len(), 1);
+    let text = fs::read_to_string(out.join("v1/channels/older.json")).unwrap();
+    let listed = Channel::parse(&text).unwrap();
+    assert_eq!(listed.releases[0].launch, Some(launch));
+    super::sign_all(&out, &key, false).unwrap();
+    super::verify_all(&out, &key.public_hex().unwrap()).unwrap();
+    upload::check(&out).unwrap();
+}
+
+#[test]
+fn an_older_version_whose_archive_lacks_its_binary_is_refused() {
+    let scratch = Scratch::new();
+    let dist = older_dist(&scratch, "minecraft-rust");
+    let out = scratch.root().join("forge");
+    let staged = stage::stage(
+        &crate::repository(),
+        older_options(&dist, &out, older_launch("rustcraft")),
+    );
+    assert!(staged.is_err());
+}
+
+#[test]
+fn an_unavailable_older_version_is_listed_without_archives_and_says_why() {
+    let scratch = Scratch::new();
+    let empty = scratch.root().join("empty");
+    fs::create_dir_all(&empty).unwrap();
+    let out = scratch.root().join("forge");
+    let mut launch = older_launch("rust-32");
+    launch.state = super::manifest::LaunchState::Unavailable;
+    // without its reason, refused
+    assert!(stage::stage(
+        &crate::repository(),
+        older_options(&empty, &out, launch.clone())
+    )
+    .is_err());
+    launch.reason = Some("does not build with the crates of its time".into());
+    let (release, _) =
+        stage::stage(&crate::repository(), older_options(&empty, &out, launch)).unwrap();
+    assert!(release.platforms.is_empty());
+    // one that runs is never kept without an archive
+    let runs = older_launch("rust-32");
+    assert!(stage::stage(&crate::repository(), older_options(&empty, &out, runs)).is_err());
+}
+
+#[test]
+fn a_launch_block_is_for_an_older_version_and_stays_in_the_installation() {
+    let scratch = Scratch::new();
+    let dist = dist(&scratch, "build");
+    let out = scratch.root().join("forge");
+    let mut nightly = options(&dist, &out, "0.29.0-nightly.20261214");
+    nightly.launch = Some(older_launch("rustcraft"));
+    assert!(stage::stage(&crate::repository(), nightly).is_err());
+
+    for binary in ["../bin/x", "/bin/x", "bin/x.exe", "bin\\x", "C:/x", ""] {
+        let mut launch = older_launch("x");
+        launch.binary = binary.into();
+        assert!(launch.check().is_err(), "{binary} is refused");
+    }
+    let mut launch = older_launch("x");
+    launch.game_folder = "--elsewhere".into();
+    assert!(launch.check().is_err());
+    let mut launch = older_launch("x");
+    launch.patches = vec!["../../etc/passwd".into()];
+    assert!(launch.check().is_err());
 }

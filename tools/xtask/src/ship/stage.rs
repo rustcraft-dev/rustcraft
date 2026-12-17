@@ -12,8 +12,8 @@ use std::{
 
 use super::{
     manifest::{
-        check_channel, check_version, utc_time, Blob, Encoding, InstalledFile, Launcher,
-        LauncherFile, Platform, Protocol, Release, Stored, ROOT,
+        check_channel, check_version, utc_time, Blob, Encoding, InstalledFile, Launch, LaunchState,
+        Launcher, LauncherFile, Platform, Protocol, Release, Stored, OLDER, ROOT,
     },
     sha256,
     sign::Temporary,
@@ -27,6 +27,12 @@ pub const ARCHIVES: [(&str, &str); 3] = [
     ("linux-x86_64", "linux-x86_64.tar.gz"),
     ("windows-x86_64", "windows-x86_64.zip"),
     ("macos-aarch64", "macos-aarch64.tar.gz"),
+];
+/// The archives of an older version: those of its time, Linux and Windows (macOS on demand). Each
+/// one it was built for; none for a version that does not run.
+pub const OLDER_ARCHIVES: [(&str, &str); 2] = [
+    ("linux-x86_64", "linux-x86_64.tar.gz"),
+    ("windows-x86_64", "windows-x86_64.zip"),
 ];
 /// Archives kept whole only when they were built: not installed file by file.
 pub const WHOLE_ARCHIVES: [(&str, &str); 2] = [
@@ -77,6 +83,8 @@ pub struct Options {
     pub protocol: Option<Protocol>,
     pub world_format: Option<u64>,
     pub launcher_version: Option<String>,
+    /// How an older version starts: required in the channel `older`, refused in the others.
+    pub launch: Option<Launch>,
     /// The zstd level the blobs are compressed at.
     pub zstd_level: u32,
     /// How the Forge already stores some blobs (`channel::known_blobs`): those are neither
@@ -188,6 +196,11 @@ pub fn resolve(root: &Path, options: &mut Options) -> Result<(), String> {
     };
     if options.built_at.is_none() {
         options.built_at = Some(commit_time(root, &commit)?);
+    }
+    // an older version plays alone: its protocol and its worlds are of no other version's
+    if options.channel == OLDER {
+        options.commit = Some(commit);
+        return Ok(());
     }
     if options.protocol.is_none() {
         options.protocol = Some(protocol_at(root, &commit)?);
@@ -467,6 +480,21 @@ pub fn stage(root: &Path, mut options: Options) -> Result<(Release, Summary), St
     if options.channel == "nightly" && !options.version.contains("-nightly.") {
         return Err(format!("{} is not a nightly's version", options.version));
     }
+    let older = options.channel == OLDER;
+    match (&options.launch, older) {
+        (None, true) => return Err("an older version says how it starts: --launch-binary".into()),
+        (Some(_), false) => {
+            return Err(format!(
+                "--launch-*: for the channel {OLDER} only, not {}",
+                options.channel
+            ))
+        }
+        (Some(launch), true) => launch.check()?,
+        (None, false) => {}
+    }
+    if older && options.launcher_version.is_some() {
+        return Err("an older version carries no launcher".into());
+    }
     resolve(root, &mut options)?;
     let notes = match &options.notes {
         Some(path) => fs::read_to_string(path).map_err(io(path))?,
@@ -507,13 +535,23 @@ pub fn stage(root: &Path, mut options: Options) -> Result<(Release, Summary), St
     let mut platforms = BTreeMap::new();
     // the platforms each installed blob is in, and its size
     let mut owners: BTreeMap<String, (BTreeSet<String>, u64)> = BTreeMap::new();
-    for (key, ending) in ARCHIVES {
-        let path = archive(&dist, ending)?.ok_or_else(|| {
-            format!(
-                "no archive rustcraft-*-{ending} in {}",
-                options.dist.display()
-            )
-        })?;
+    let runs = options
+        .launch
+        .as_ref()
+        .is_none_or(|launch| launch.state == LaunchState::Ok);
+    let wanted: &[(&str, &str)] = if older { &OLDER_ARCHIVES } else { &ARCHIVES };
+    for &(key, ending) in wanted {
+        let path = match archive(&dist, ending)? {
+            Some(path) => path,
+            // an older version is kept for the systems it was built for
+            None if older => continue,
+            None => {
+                return Err(format!(
+                    "no archive rustcraft-*-{ending} in {}",
+                    options.dist.display()
+                ))
+            }
+        };
         let name = path
             .file_name()
             .expect("a file")
@@ -542,6 +580,21 @@ pub fn stage(root: &Path, mut options: Options) -> Result<(Release, Summary), St
             });
         }
         let _ = fs::remove_dir_all(&unpacked);
+        if let Some(launch) = &options.launch {
+            let binary = if key.starts_with("windows") {
+                format!("{}.exe", launch.binary)
+            } else {
+                launch.binary.clone()
+            };
+            if !files
+                .iter()
+                .any(|file| file.path == binary && file.executable)
+            {
+                return Err(format!(
+                    "{name}: no executable {binary}, which --launch-binary names"
+                ));
+            }
+        }
         platforms.insert(
             key.to_string(),
             Platform {
@@ -550,7 +603,17 @@ pub fn stage(root: &Path, mut options: Options) -> Result<(Release, Summary), St
             },
         );
     }
+    if older && runs && platforms.is_empty() {
+        return Err(format!(
+            "no archive of {} in {}: a version that runs is kept with one at least",
+            OLDER_ARCHIVES.map(|(_, ending)| ending).join(" or "),
+            options.dist.display()
+        ));
+    }
     for (key, ending) in WHOLE_ARCHIVES {
+        if older {
+            break;
+        }
         if let Some(path) = archive(&dist, ending)? {
             let name = path
                 .file_name()
@@ -622,6 +685,7 @@ pub fn stage(root: &Path, mut options: Options) -> Result<(Release, Summary), St
         notes,
         platforms,
         launcher,
+        launch: options.launch.clone(),
     };
     if !options.dry_run {
         let path = forge.join(Release::path(&release.version));

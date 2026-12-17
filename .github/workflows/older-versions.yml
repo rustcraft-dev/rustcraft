@@ -1,0 +1,375 @@
+name: Older versions
+
+# One older version of the game (v0.1 to v0.28) published to the Forge's list of the older versions,
+# v1/channels/older.json (docs/reference/forge.md), which the launcher plays alone, each in its own
+# folder. Its archives are the files of its release on GitHub, copied with their SHA-256 checked
+# (nothing is removed from GitHub), or built on the CI from its tag with the patches of
+# tools/older-versions/patches/<version>/; tools/older-versions/versions.json says which, and how it
+# starts. A try at starting it on Linux, under a virtual display, says whether it runs. Started by
+# hand (Actions > Older versions > Run workflow), on main only: the xtask, the patches and the list
+# are main's, the code built the tag's.
+run-name: Older version ${{ inputs.tag }}${{ inputs.try && ' (try)' || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag of the version (v0.7)
+        type: string
+        required: true
+      platforms:
+        description: The systems built (an import copies what GitHub has)
+        type: choice
+        options: [linux windows, linux, windows]
+        default: linux windows
+      try:
+        description: Publish under test/ of the Forge, not in the real list
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  # What the version is, from versions.json, and where it goes
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      commit: ${{ steps.version.outputs.commit }}
+      built_at: ${{ steps.version.outputs.built_at }}
+      source: ${{ steps.version.outputs.source }}
+      binary: ${{ steps.version.outputs.binary }}
+      game_folder: ${{ steps.version.outputs.game_folder }}
+      assets_folder: ${{ steps.version.outputs.assets_folder }}
+      state: ${{ steps.version.outputs.state }}
+      reason: ${{ steps.version.outputs.reason }}
+      toolchain: ${{ steps.version.outputs.toolchain }}
+      smoke: ${{ steps.version.outputs.smoke }}
+      platforms: ${{ steps.version.outputs.platforms }}
+      forge_url: ${{ steps.version.outputs.forge_url }}
+      prefix: ${{ steps.version.outputs.prefix }}
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    # The inputs go through the environment, never into the script's text
+    - name: Read the version
+      id: version
+      env:
+        TAG: ${{ inputs.tag }}
+        PLATFORMS: ${{ inputs.platforms }}
+        TRY: ${{ inputs.try }}
+        FORGE_URL: ${{ vars.FORGE_URL }}
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        fail() { echo "::error::$1"; exit 1; }
+        [ -n "$FORGE_URL" ] || fail "the variable FORGE_URL is not set: where is the Forge?"
+        [[ $TAG =~ ^v0\.([1-9]|1[0-9]|2[0-8])$ ]] || fail "not an older version: $TAG (v0.1 to v0.28)"
+        python3 -I tools/older-versions/read.py "${TAG#v}" "$PLATFORMS" >> "$GITHUB_OUTPUT"
+        commit=$(gh api "repos/{owner}/{repo}/commits/$TAG" --jq .sha)
+        [[ $commit =~ ^[0-9a-f]{40}$ ]] || fail "no commit for the tag $TAG"
+        built_at=$(gh api "repos/{owner}/{repo}/commits/$commit" --jq .commit.committer.date)
+        [[ $built_at =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] ||
+          fail "no time for $commit: $built_at"
+        {
+          echo "commit=$commit"
+          echo "built_at=$built_at"
+          if [ "$TRY" = true ]; then
+            echo "forge_url=${FORGE_URL%/}/test"
+            echo "prefix=test/"
+          else
+            echo "forge_url=$FORGE_URL"
+            echo "prefix="
+          fi
+        } >> "$GITHUB_OUTPUT"
+        cat "$GITHUB_OUTPUT"
+
+  # The files of its release on GitHub, each checked against SHA256SUMS.txt when it has one
+  import:
+    needs: prepare
+    if: needs.prepare.outputs.source == 'github'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+    - name: Download the archives of the release
+      env:
+        TAG: ${{ inputs.tag }}
+        PLATFORMS: ${{ needs.prepare.outputs.platforms }}
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        mkdir dist
+        for platform in $PLATFORMS; do
+          case "$platform" in
+            linux) name="rustcraft-$TAG-linux-x86_64.tar.gz" ;;
+            windows) name="rustcraft-$TAG-windows-x86_64.zip" ;;
+          esac
+          gh release download "$TAG" --dir dist --pattern "$name"
+        done
+        if gh release download "$TAG" --dir sums --pattern SHA256SUMS.txt; then
+          (cd dist && for file in *; do
+            grep -E "^[0-9a-f]{64}  $file\$" ../sums/SHA256SUMS.txt > "../$file.sum" ||
+              { echo "::error::$file is not in SHA256SUMS.txt"; exit 1; }
+            sha256sum --check --strict "../$file.sum"
+          done)
+        else
+          echo "::notice::$TAG has no SHA256SUMS.txt: its files are taken as GitHub serves them"
+        fi
+        (cd dist && sha256sum ./* | tee -a "$GITHUB_STEP_SUMMARY")
+
+    - name: Keep the archives
+      uses: actions/upload-artifact@v7
+      with:
+        name: older-archives
+        path: dist/
+        if-no-files-found: error
+        retention-days: 3
+
+  # Built from its tag, with the patches of main, and packed as its time packed it
+  build:
+    needs: prepare
+    if: needs.prepare.outputs.source == 'build'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - platform: linux
+          os: ubuntu-22.04
+        - platform: windows
+          os: windows-2022
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+
+    steps:
+    - name: Skip a system not asked
+      id: asked
+      shell: bash
+      env:
+        PLATFORMS: ${{ needs.prepare.outputs.platforms }}
+        PLATFORM: ${{ matrix.platform }}
+      run: |
+        if [[ " $PLATFORMS " == *" $PLATFORM "* ]]; then echo "asked=true" >> "$GITHUB_OUTPUT"; fi
+
+    - name: Checkout the tag
+      if: steps.asked.outputs.asked
+      uses: actions/checkout@v7
+      with:
+        ref: ${{ needs.prepare.outputs.commit }}
+        path: tag
+        persist-credentials: false
+
+    - name: Checkout the patches of main
+      if: steps.asked.outputs.asked
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: tools/older-versions
+        path: main
+        persist-credentials: false
+
+    - name: Install the system libraries
+      if: steps.asked.outputs.asked && matrix.platform == 'linux'
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y build-essential pkg-config libasound2-dev libudev-dev \
+          libx11-dev libxcursor-dev libxi-dev libxrandr-dev libxinerama-dev libxkbcommon-dev \
+          libwayland-dev libssl-dev libdbus-1-dev cmake libfreetype6-dev libfontconfig1-dev \
+          zlib1g-dev clang mold
+
+    - name: Build
+      if: steps.asked.outputs.asked
+      shell: bash
+      env:
+        VERSION: ${{ needs.prepare.outputs.version }}
+        TAG: ${{ inputs.tag }}
+        PLATFORM: ${{ matrix.platform }}
+        TOOLCHAIN: ${{ needs.prepare.outputs.toolchain }}
+        BINARY: ${{ needs.prepare.outputs.binary }}
+        BUILT_AT: ${{ needs.prepare.outputs.built_at }}
+      run: bash main/tools/older-versions/build.sh tag main/tools/older-versions dist
+
+    - name: Keep the archive
+      if: steps.asked.outputs.asked
+      uses: actions/upload-artifact@v7
+      with:
+        name: older-archive-${{ matrix.platform }}
+        path: dist/
+        if-no-files-found: error
+        retention-days: 3
+
+  # A try at starting it on Linux, in an empty folder, under a virtual display: alive after a while
+  # is a version that runs
+  smoke:
+    needs: [prepare, import, build]
+    if: >-
+      !cancelled() && needs.prepare.result == 'success' &&
+      (needs.import.result == 'success' || needs.build.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    outputs:
+      state: ${{ steps.try.outputs.state }}
+      reason: ${{ steps.try.outputs.reason }}
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: tools/older-versions
+        persist-credentials: false
+
+    - name: Download the archives
+      uses: actions/download-artifact@v8
+      with:
+        pattern: older-archive*
+        path: dist
+        merge-multiple: true
+
+    - name: Install a virtual display and a GPU of software
+      if: needs.prepare.outputs.smoke == 'true'
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y xvfb xauth mesa-vulkan-drivers libvulkan1 libasound2t64 \
+          libudev1 libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2 libx11-xcb1 libwayland-client0
+
+    - name: Start it
+      id: try
+      env:
+        SMOKE: ${{ needs.prepare.outputs.smoke }}
+        BINARY: ${{ needs.prepare.outputs.binary }}
+        GAME_FOLDER: ${{ needs.prepare.outputs.game_folder }}
+        ASSETS_FOLDER: ${{ needs.prepare.outputs.assets_folder }}
+      run: |
+        archive=$(ls dist/*-linux-x86_64.tar.gz 2>/dev/null | head -1)
+        if [ "$SMOKE" != true ] || [ -z "$archive" ]; then
+          echo "::notice::not started: no archive for Linux, or the try is off for this version"
+          exit 0
+        fi
+        bash tools/older-versions/smoke.sh "$archive" >> "$GITHUB_OUTPUT"
+
+    - name: Keep the log of the try
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: older-smoke-log
+        path: smoke/
+        if-no-files-found: ignore
+        retention-days: 7
+
+  forge:
+    needs: [prepare, import, build, smoke]
+    if: >-
+      !cancelled() && needs.prepare.result == 'success' &&
+      (needs.import.result == 'success' || needs.build.result == 'success' ||
+       needs.prepare.outputs.state == 'unavailable' || needs.build.result == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    # With the jobs `forge` of nightly.yml and release.yml, and forge-channel.yml, which write the
+    # channels too
+    concurrency:
+      group: forge-channels
+      cancel-in-progress: false
+
+    steps:
+    - name: Check the Forge's variables
+      env:
+        FORGE_SSH_HOST: ${{ vars.FORGE_SSH_HOST }}
+      run: |
+        if [ -z "$FORGE_SSH_HOST" ]; then
+          echo "::error::FORGE_SSH_HOST is not set: the version cannot be published"
+          exit 1
+        fi
+
+    # main's xtask, which reads its notes from main's docs/releases/; the commit of the tag is
+    # only named, its time given
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    - name: Set up cargo xtask
+      uses: ./.github/actions/setup-xtask
+
+    - name: Download the archives
+      uses: actions/download-artifact@v8
+      with:
+        pattern: older-archive*
+        path: dist
+        merge-multiple: true
+
+    # The keys are written to files of the runner for this step only, removed whatever happens
+    - name: Publish to the Forge
+      env:
+        TAG: ${{ inputs.tag }}
+        VERSION: ${{ needs.prepare.outputs.version }}
+        COMMIT: ${{ needs.prepare.outputs.commit }}
+        BUILT_AT: ${{ needs.prepare.outputs.built_at }}
+        BINARY: ${{ needs.prepare.outputs.binary }}
+        GAME_FOLDER: ${{ needs.prepare.outputs.game_folder }}
+        ASSETS_FOLDER: ${{ needs.prepare.outputs.assets_folder }}
+        LISTED_STATE: ${{ needs.prepare.outputs.state }}
+        LISTED_REASON: ${{ needs.prepare.outputs.reason }}
+        BUILD: ${{ needs.build.result }}
+        SMOKE_STATE: ${{ needs.smoke.outputs.state }}
+        SMOKE_REASON: ${{ needs.smoke.outputs.reason }}
+        LAUNCHER_SIGNING_KEY: ${{ secrets.LAUNCHER_SIGNING_KEY }}
+        FORGE_SSH_KEY: ${{ secrets.FORGE_SSH_KEY }}
+        FORGE_KNOWN_HOSTS: ${{ secrets.FORGE_KNOWN_HOSTS }}
+        FORGE_SSH_HOST: ${{ vars.FORGE_SSH_HOST }}
+        FORGE_URL: ${{ needs.prepare.outputs.forge_url }}
+        PREFIX: ${{ needs.prepare.outputs.prefix }}
+      run: |
+        mkdir -p dist
+        # what versions.json says first, then the build, then the try at starting it
+        state=ok reason=
+        if [ "$LISTED_STATE" = unavailable ]; then
+          state=unavailable reason=$LISTED_REASON
+        elif [ "$BUILD" = failure ]; then
+          state=unavailable reason="does not build any more"
+        elif [ "$SMOKE_STATE" = unavailable ]; then
+          state=unavailable reason=$SMOKE_REASON
+        fi
+        if [ "$state" = unavailable ]; then
+          # a version that does not run is listed without its files
+          rm -f dist/*
+          echo "::warning::$TAG is published as unavailable: $reason"
+        fi
+        patches=()
+        for patch in tools/older-versions/patches/"${VERSION%.0}"/*.patch; do
+          [ -e "$patch" ] && patches+=(--launch-patch "$(basename "$patch")")
+        done
+        ssh_key="$RUNNER_TEMP/forge-ssh-key" known="$RUNNER_TEMP/forge-known-hosts"
+        trap 'rm -f "$ssh_key" "$known"' EXIT
+        (umask 077 && printf '%s\n' "$FORGE_SSH_KEY" > "$ssh_key" && printf '%s\n' "$FORGE_KNOWN_HOSTS" > "$known")
+        unset FORGE_SSH_KEY
+        cargo xtask notes "$TAG" > notes.md
+        cargo xtask ship stage --dist dist --out forge --version "$VERSION" --channel older \
+          --commit "$COMMIT" --built-at "$BUILT_AT" --notes notes.md --forge-url "$FORGE_URL" \
+          --launch-binary "$BINARY" --launch-game-folder "$GAME_FOLDER" \
+          --launch-assets-folder "$ASSETS_FOLDER" --launch-state "$state" \
+          --launch-reason "$reason" "${patches[@]}"
+        # The first version of the list starts it; after, a wrong FORGE_URL fails here rather than
+        # start the list again empty
+        code=$(curl -sS -o /dev/null -w '%{http_code}' "${FORGE_URL%/}/v1/channels/older.json")
+        new=()
+        case "$code" in
+          200) ;;
+          404) new=(--new); echo "::notice::the list of the older versions starts at $FORGE_URL" ;;
+          *) echo "::error::$FORGE_URL/v1/channels/older.json: HTTP $code"; exit 1 ;;
+        esac
+        cargo xtask ship channel --out forge --channel older --forge-url "$FORGE_URL" "${new[@]}"
+        cargo xtask ship sign --out forge --key-env LAUNCHER_SIGNING_KEY --check-embedded
+        unset LAUNCHER_SIGNING_KEY
+        cargo xtask ship verify --out forge
+        cargo xtask ship upload --out forge --host "$FORGE_SSH_HOST" --ssh-key "$ssh_key" \
+          --known-hosts "$known" --prefix "$PREFIX"
+        echo "Published $TAG ($state${reason:+: $reason}) to the older versions of ${FORGE_URL}" >> "$GITHUB_STEP_SUMMARY"
