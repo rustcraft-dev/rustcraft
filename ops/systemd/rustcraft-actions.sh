@@ -44,6 +44,8 @@ state=${STATE:-/var/lib/rustcraft-update}
 repo=${REPO:-/srv/rustcraft-hub}
 web_repo=${WEB_REPO:-/srv/rustcraft}
 bun=${BUN:-bun}
+# the scripts of apps/web run `bun` by name: the folder of BUN goes first in the PATH
+[[ $bun == */* ]] && export PATH="${bun%/*}:$PATH"
 forge=${FORGE:-/srv/rustcraft-forge}
 wiki_root=${WIKI_ROOT:-/srv/rustcraft-wiki}
 play_root=${PLAY_ROOT:-/srv/rustcraft-play}

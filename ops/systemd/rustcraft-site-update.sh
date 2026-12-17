@@ -27,6 +27,8 @@ set -euo pipefail
 
 web_repo=${WEB_REPO:-/srv/rustcraft}
 bun=${BUN:-bun}
+# the scripts of apps/web run `bun` by name: the folder of BUN goes first in the PATH
+[[ $bun == */* ]] && export PATH="${bun%/*}:$PATH"
 state=${STATE:-/var/lib/rustcraft-update}
 forge_root=${FORGE_ROOT:-/srv/rustcraft-forge}
 stamp=$state/sites/site.stamp

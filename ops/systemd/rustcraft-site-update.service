@@ -15,5 +15,5 @@ TimeoutStartSec=30min
 # It yields to the hub, Caddy and the worlds
 Nice=10
 IOSchedulingClass=idle
+# bun keeps its cache of packages in root's home
 PrivateTmp=yes
-ProtectHome=read-only
