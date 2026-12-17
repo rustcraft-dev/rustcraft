@@ -1,6 +1,7 @@
 // The Releases page's calls (GET /v1/admin/releases, admins only): from the code on main to
 // what the players run, the deployments of the hub, and Deploy and Roll back.
 
+import type { Tracking } from './ship.ts';
 import type { Verdict } from './perf.ts';
 import { request } from './client.ts';
 import type { UpdateStatus } from './pulse.ts';
@@ -110,6 +111,10 @@ export interface ReleasesPage {
 		built: string | null;
 		/** The commit Roll back goes back to. */
 		previous: string | null;
+		/** What the auto-update follows; null before it told. */
+		tracking: Tracking | null;
+		/** What Deploy goes to where it follows the stable channel; null where it follows main. */
+		stable: { version: string; commit: string } | null;
 	};
 	/** The 20 latest, the latest first. */
 	deployments: Deployment[];
@@ -125,7 +130,9 @@ export const ROLLBACK_WORD = 'rollback';
 
 export const releasesApi = {
 	releases: () => request<ReleasesPage>('GET', '/releases'),
-	deploy: () => request<{ id: string }>('POST', '/releases/deploy'),
+	/** To the newest stable where the auto-update follows it, else main; `main` names main. */
+	deploy: (target?: 'main') =>
+		request<{ id: string }>('POST', target ? `/releases/deploy?target=${target}` : '/releases/deploy'),
 	rollback: (confirm: string) => request<{ id: string }>('POST', '/releases/rollback', { confirm })
 };
 

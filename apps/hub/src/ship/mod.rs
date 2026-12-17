@@ -287,6 +287,9 @@ pub struct LastAutoupdate {
 pub struct Autoupdate {
     pub paused: bool,
     pub last: Option<LastAutoupdate>,
+    /// What it follows: the stable channel (the official server) or `main`; none before it
+    /// told (`tracking.json`).
+    pub tracking: Option<crate::update::Tracking>,
 }
 
 #[derive(Debug, Serialize)]
@@ -429,6 +432,9 @@ pub fn autoupdate(dir: &Path) -> Autoupdate {
     Autoupdate {
         paused: dir.join(AUTOUPDATE_PAUSED).exists(),
         last,
+        tracking: std::fs::read(dir.join(crate::update::TRACKING_FILE))
+            .ok()
+            .and_then(|bytes| crate::update::Tracking::parse(&bytes)),
     }
 }
 

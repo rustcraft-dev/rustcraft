@@ -212,3 +212,67 @@ mod tempdir {
         }
     }
 }
+
+#[tokio::test]
+async fn an_update_of_a_server_that_follows_the_stable_goes_to_the_stable_unless_main_is_named() {
+    let (hub, dir) = hub_with_updates().await;
+    let boss = new_account(&hub, "boss").await;
+    admin::grant(&hub.state.db, "boss", RoleArg::Admin, None)
+        .await
+        .unwrap();
+    // the test hub reads no Forge: the stable is the one the auto-update saw last
+    let stable = "ffcc7f451f6cedb7765ac695285479d38f1101bd";
+    std::fs::write(
+        dir.path().join("tracking.json"),
+        json!({"track": "stable", "version": "0.29.0", "commit": stable, "checked_at": 1})
+            .to_string(),
+    )
+    .unwrap();
+    let request = || -> Value {
+        let path = dir.path().join("request/update");
+        let request = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        std::fs::remove_file(path).unwrap();
+        request
+    };
+
+    let response = hub
+        .send("POST", "/v1/update", PEER, Some(&boss), None)
+        .await;
+    assert_eq!(response.status(), 202);
+    assert_eq!(request()["commit"], stable);
+
+    let response = hub
+        .send("POST", "/v1/update?target=main", PEER, Some(&boss), None)
+        .await;
+    assert_eq!(response.status(), 202);
+    assert!(request().get("commit").is_none());
+
+    // the stable runs already: nothing to ask for
+    std::fs::write(dir.path().join("built"), stable).unwrap();
+    let response = hub
+        .send("POST", "/v1/update", PEER, Some(&boss), None)
+        .await;
+    assert_eq!(response.status(), 400);
+    assert!(!dir.path().join("request/update").exists());
+}
+
+#[tokio::test]
+async fn an_update_of_a_server_that_follows_main_fetches_main() {
+    let (hub, dir) = hub_with_updates().await;
+    let boss = new_account(&hub, "boss").await;
+    admin::grant(&hub.state.db, "boss", RoleArg::Admin, None)
+        .await
+        .unwrap();
+    std::fs::write(
+        dir.path().join("tracking.json"),
+        json!({"track": "main", "version": "-", "commit": "-", "checked_at": 1}).to_string(),
+    )
+    .unwrap();
+    let response = hub
+        .send("POST", "/v1/update", PEER, Some(&boss), None)
+        .await;
+    assert_eq!(response.status(), 202);
+    let request: Value =
+        serde_json::from_slice(&std::fs::read(dir.path().join("request/update")).unwrap()).unwrap();
+    assert!(request.get("commit").is_none());
+}

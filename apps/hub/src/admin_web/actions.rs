@@ -280,6 +280,12 @@ mod samples {
                         sha: None,
                         reason: "Check failed".into(),
                     }),
+                    tracking: Some(crate::update::Tracking {
+                        track: "stable".into(),
+                        version: Some("0.30.0".into()),
+                        commit: Some(SHA.into()),
+                        checked_at: Some(AT),
+                    }),
                 }),
                 busy: false,
             },

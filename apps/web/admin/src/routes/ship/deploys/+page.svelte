@@ -19,6 +19,7 @@
 	import type { WorkflowRun } from '#lib/api/machine.ts';
 	import { ask } from '#lib/confirm.ts';
 	import { askDeploy } from '#lib/deploy.ts';
+	import { versionLabel } from '#lib/releases.ts';
 	import ActionButton from '#lib/components/ActionButton.svelte';
 	import Time from '#lib/components/Time.svelte';
 	import { fullTime, plural, sinceNow } from '#lib/format.ts';
@@ -56,8 +57,14 @@
 	const controls = $derived(data?.actions ?? null);
 	const update = $derived(controls?.update ?? null);
 	const running = $derived(update?.state === 'running' || controls?.busy === true);
+	// where the auto-update follows the stable channel, Deploy goes to the newest stable
+	const stable = $derived(controls?.stable ?? null);
 	const upToDate = $derived(
-		!!chain?.main && !!controls && sameCommit(controls.built ?? chain.hub.commit, chain.main.sha)
+		!!controls &&
+			!!chain &&
+			(stable
+				? sameCommit(controls.built ?? chain.hub.commit, stable.commit)
+				: !!chain.main && sameCommit(controls.built ?? chain.hub.commit, chain.main.sha))
 	);
 	const last = $derived<Deployment | null>(data?.deployments[0] ?? null);
 
@@ -82,9 +89,11 @@
 			toast.error('Not now', { description: deployBlocked });
 			return;
 		}
-		const ok = await askDeploy({ behind: chain?.hub.behind, upToDate });
+		const ok = await askDeploy(stable ? { stable, upToDate } : { behind: chain?.hub.behind, upToDate });
 		if (ok) {
-			toast.success('Deploying main.', { description: 'The steps show here as they go.' });
+			toast.success(stable ? `Deploying ${versionLabel(stable.version)}.` : 'Deploying main.', {
+				description: 'The steps show here as they go.'
+			});
 			await load();
 		}
 	}
@@ -317,7 +326,9 @@
 		eyebrow="Ship"
 		title="Deploys"
 		mode="ship"
-		subtitle="The deployments of the hub on the VPS: deploy main, roll back, and how each one went."
+		subtitle={controls?.tracking?.track === 'stable'
+			? `The deployments of the hub on the VPS, which follows the stable${stable ? ` ${versionLabel(stable.version)}` : ''}: deploy it, roll back, and how each one went.`
+			: 'The deployments of the hub on the VPS: deploy main, roll back, and how each one went.'}
 	>
 		{#snippet actions()}
 			<Button onclick={load} disabled={loading}>Refresh</Button>
@@ -325,7 +336,7 @@
 				>Roll back{#if controls?.previous}&nbsp;to {short(controls.previous)}{/if}</ActionButton
 			>
 			<ActionButton variant="solid" blocked={deployBlocked} onclick={deploy}
-				>Deploy main{#if upToDate}&nbsp;· up to date{/if}</ActionButton
+				>{stable ? `Deploy ${versionLabel(stable.version)}` : 'Deploy main'}{#if upToDate}&nbsp;· up to date{/if}</ActionButton
 			>
 		{/snippet}
 	</PageHeader>

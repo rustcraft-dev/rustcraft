@@ -1,6 +1,7 @@
 // How the admin tells a row of the audit log: its area, who did it, and what, in words.
 
 import type { Area, AuditItem } from './api/log.ts';
+import { versionLabel } from './releases.ts';
 
 export const AREAS: { id: Area; label: string; color: string }[] = [
 	{ id: 'official', label: 'Official server', color: 'var(--mode-official)' },
@@ -85,7 +86,8 @@ const WHAT: Record<string, (details: Record<string, unknown>) => string> = {
 	relay_resumed: () => 'resumed friend invites',
 	invite_ended: (d) =>
 		`ended the invitation of {X}${typeof d.friends === 'number' ? `, ${d.friends} friend${d.friends === 1 ? '' : 's'} disconnected` : ''}`,
-	hub_update_requested: () => 'asked to deploy main',
+	hub_update_requested: (d) =>
+		d.version ? `asked to deploy the stable ${versionLabel(text(d.version))}` : 'asked to deploy main',
 	hub_rollback_requested: (d) => `asked to roll back${d.to ? ` to ${text(d.to).slice(0, 7)}` : ''}`,
 	telemetry_token_created: (d) =>
 		d.name ? `created the telemetry token “${text(d.name)}”` : 'created a telemetry token',

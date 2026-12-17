@@ -8,7 +8,7 @@
 	import { toast } from '@ui-sdk/svelte/toast';
 	import { Button, LinkButton, PageHeader, Panel, Pill, Table, Tag, toneDot, type Tone } from '#lib/ui/index.ts';
 	import { messageOf } from '#lib/api/index.ts';
-	import { short } from '#lib/api/releases.ts';
+	import { sameCommit, short } from '#lib/api/releases.ts';
 	import { bytes, duration } from '#lib/api/machine.ts';
 	import {
 		shipApi,
@@ -117,6 +117,11 @@
 
 		const autoupdatePaused = vps?.autoupdate?.paused ?? false;
 		const last = vps?.autoupdate?.last ?? null;
+		const tracking = vps?.autoupdate?.tracking ?? null;
+		const follows =
+			tracking?.track === 'stable'
+				? `follows the stable${tracking.version ? ` ${versionLabel(tracking.version)}` : ''}`
+				: 'on deploy-ok of Check';
 		const gamesTotal = players?.protocols.reduce((sum, protocol) => sum + protocol.games, 0) ?? 0;
 		const gamesCurrent = players?.protocols.find((protocol) => protocol.id === vps?.protocol)?.games ?? 0;
 		const olderProtocols = players?.protocols.filter((protocol) => protocol.id !== vps?.protocol) ?? [];
@@ -254,7 +259,7 @@
 							stale: !!vps.stale,
 							lines: [
 								{ k: 'Hub', v: `${short(vps.commit)} · protocol ${vps.protocol} · up ${duration(Date.now() / 1000 - vps.up_since)}` },
-								{ k: 'Auto-update', v: autoupdatePaused ? 'paused' : 'on deploy-ok of Check' },
+								{ k: 'Auto-update', v: autoupdatePaused ? `paused (${follows})` : follows },
 								{
 									k: 'Last verdict',
 									v: last
@@ -266,7 +271,10 @@
 							]
 						}
 					: unknown('The hub could not read the updater.')),
-				why: 'Deploys by itself on a green deploy-ok. Pause it before a risky push, or deploy a commit by hand.',
+				why:
+					tracking?.track === 'stable'
+						? 'Deploys each new stable release by itself, never main. Pause it, or deploy the stable by hand.'
+						: 'Deploys by itself on a green deploy-ok. Pause it before a risky push, or deploy a commit by hand.',
 				action: vps
 					? {
 							type: 'request',
@@ -347,13 +355,24 @@
 			toast.error('Not now', { description: deployBlocked });
 			return;
 		}
-		const ok = await askDeploy({
-			behind: data?.main?.ahead_of_vps,
-			upToDate: data?.main?.ahead_of_vps === 0,
-			commit: short(data?.main?.sha)
-		});
+		const tracking = data?.vps?.autoupdate?.tracking;
+		const stable =
+			tracking?.track === 'stable' && tracking.version && tracking.commit
+				? { version: tracking.version, commit: tracking.commit }
+				: null;
+		const ok = await askDeploy(
+			stable
+				? { stable, upToDate: !!data?.vps && sameCommit(data.vps.commit, stable.commit) }
+				: {
+						behind: data?.main?.ahead_of_vps,
+						upToDate: data?.main?.ahead_of_vps === 0,
+						commit: short(data?.main?.sha)
+					}
+		);
 		if (ok) {
-			toast.success('Deploying main.', { description: 'Its steps show on Deploys.' });
+			toast.success(stable ? `Deploying ${versionLabel(stable.version)}.` : 'Deploying main.', {
+				description: 'Its steps show on Deploys.'
+			});
 			await load();
 		}
 	}

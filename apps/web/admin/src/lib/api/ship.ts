@@ -77,6 +77,16 @@ export interface ShipForge extends Stale {
 
 export type AutoupdateVerdict = 'deployed' | 'ci-red' | 'waiting' | (string & {});
 
+/** What the machine's auto-update follows (`tracking.json`): the stable channel on the official
+ * server, `main` on a test server. */
+export interface Tracking {
+	track: 'stable' | 'main' | (string & {});
+	/** The newest stable when it last looked (`0.30.0`); null for main. */
+	version: string | null;
+	commit: string | null;
+	checked_at: number | null;
+}
+
 export interface ShipVps extends Stale {
 	commit: string;
 	protocol: number;
@@ -85,6 +95,8 @@ export interface ShipVps extends Stale {
 	autoupdate: {
 		paused: boolean;
 		last: { at: number; verdict: AutoupdateVerdict; sha: string | null; reason: string } | null;
+		/** Null before the auto-update told. */
+		tracking: Tracking | null;
 	} | null;
 	/** A deployment or a rollback is under way. */
 	busy: boolean;

@@ -107,6 +107,18 @@ struct Actions {
     built: Option<String>,
     /// The commit Roll back goes back to; none before an update kept one.
     previous: Option<String>,
+    /// What the auto-update follows (`stable` or `main`); none before it told.
+    tracking: Option<update::Tracking>,
+    /// What Deploy goes to where it follows the stable channel: the newest stable release of
+    /// the Forge; none where it follows `main`, or when the Forge names none.
+    stable: Option<StableTarget>,
+}
+
+/// The newest stable release, which Deploy goes to on the official server.
+#[derive(Debug, Serialize)]
+struct StableTarget {
+    version: String,
+    commit: String,
 }
 
 /// The protocol of the players' games of one protocol.
@@ -197,6 +209,16 @@ async fn releases(
             .inspect_err(|error| tracing::warn!(%error, "cannot read the updater's status"))
             .ok()
     });
+    let tracking = updates.and_then(update::Updates::tracking);
+    let stable = match &tracking {
+        Some(tracking) if tracking.follows_stable() => {
+            let (forge, _) = state.ship.forge().await;
+            update::newest_stable(&forge)
+                .or_else(|| tracking.version.clone().zip(tracking.commit.clone()))
+                .map(|(version, commit)| StableTarget { version, commit })
+        }
+        _ => None,
+    };
     let running = deployments.iter().find(|row| row.result == "running");
     let hub_protocol = PROTOCOL_ID as i64;
     let active = games.iter().map(|game| game.accounts).sum();
@@ -251,6 +273,8 @@ async fn releases(
             update,
             built: updates.and_then(update::Updates::built),
             previous: updates.and_then(update::Updates::previous),
+            stable,
+            tracking,
         },
         deployments,
         workflows: repo.workflows,

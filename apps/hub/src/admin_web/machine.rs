@@ -249,15 +249,18 @@ fn actor(session: &AdminSession) -> String {
 }
 
 /// `POST /v1/admin/machine/update` and `POST /v1/admin/releases/deploy`: as `POST /v1/update`,
-/// from the web admin: the updater fetches `main`, builds and restarts. Audited as
+/// from the web admin: the updater fetches the newest stable where the auto-update follows the
+/// stable channel (`main` with `?target=main`), else `main`, builds and restarts. Audited as
 /// `hub_update_requested`.
 pub(super) async fn deploy(
     State(state): State<AppState>,
+    ApiQuery(query): ApiQuery<update::TargetQuery>,
     session: AdminSession,
 ) -> Result<(StatusCode, Json<Asked>), AppError> {
     let id = update::ask(
         &state,
         Request::Update,
+        query.target,
         session.account_id,
         &actor(&session),
     )
@@ -290,6 +293,7 @@ pub(super) async fn rollback(
     let id = update::ask(
         &state,
         Request::Rollback,
+        update::Target::Followed,
         session.account_id,
         &actor(&session),
     )

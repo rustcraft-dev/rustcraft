@@ -125,7 +125,8 @@ function ship(v: Variant): ShipPage {
 			up_since: t - 8 * HOUR,
 			autoupdate: {
 				paused: false,
-				last: { at: t - 9 * MIN, verdict: 'ci-red', sha: SHA.red, reason: 'deploy-ok failed (hub)' }
+				last: { at: t - 9 * MIN, verdict: 'ci-red', sha: SHA.red, reason: 'deploy-ok failed (hub)' },
+				tracking: { track: 'stable', version: '0.30.0', commit: SHA.vps, checked_at: t - 2 * MIN }
 			},
 			busy: false
 		},

@@ -5,6 +5,11 @@
 //! builds and restarts, writing its progress to `status.json` there. `GET /v1/update` serves
 //! that file, as the reverse proxy does while the hub restarts.
 //!
+//! What `POST /v1/update` deploys follows the machine's auto-update (`tracking.json`, which
+//! `ops/systemd/rustcraft-autoupdate.sh` writes): where it follows the stable channel (the
+//! official server), the commit of the newest stable release, named in the request; where it
+//! follows `main` (a test server), or with `?target=main`, the updater fetches `main`.
+//!
 //! An admin may also ask the updater to go back to the images it kept of the version before
 //! (`request/rollback`, from the web admin's Releases page): it puts the `:previous` images back
 //! and restarts the hub on them, with the same `status.json`. Each request is audited.
@@ -21,7 +26,9 @@ use rustcraft_protocol::api::{ErrorCode, StartUpdateResponse, UpdateState, Updat
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::{audit, error::AppError, live::Topic, sessions::Session, AppState};
+use crate::{
+    admin_web::ApiQuery, audit, error::AppError, live::Topic, sessions::Session, AppState,
+};
 
 /// The file the updater writes its progress to, in the update folder.
 pub const STATUS_FILE: &str = "status.json";
@@ -32,6 +39,8 @@ pub const ROLLBACK_FILE: &str = "rollback";
 /// The commit of the running images, and of the `:previous` ones, as the updater writes them.
 pub const BUILT_FILE: &str = "built";
 pub const PREVIOUS_FILE: &str = "previous";
+/// What the auto-update follows, as it wrote it last.
+pub const TRACKING_FILE: &str = "tracking.json";
 
 /// A status still `running` this long after it started is that of an updater that died without
 /// a word (killed, or the machine rebooted): the hub no longer waits for it.
@@ -98,10 +107,15 @@ impl Updates {
 
     /// Leaves the request for the updater, written aside then renamed, so that the updater never
     /// reads half of it.
-    fn request(&self, kind: Request, id: &str) -> io::Result<()> {
+    /// `commit`: the commit an update goes to (else `main`'s).
+    fn request(&self, kind: Request, id: &str, commit: Option<&str>) -> io::Result<()> {
         let folder = self.dir.join(REQUEST_DIR);
         let partial = folder.join(format!(".{}.part", kind.file()));
-        std::fs::write(&partial, json!({ "id": id }).to_string())?;
+        let body = match commit {
+            Some(commit) => json!({ "id": id, "commit": commit }),
+            None => json!({ "id": id }),
+        };
+        std::fs::write(&partial, body.to_string())?;
         std::fs::rename(&partial, self.request_path(kind))
     }
 
@@ -122,6 +136,130 @@ impl Updates {
     pub fn previous(&self) -> Option<String> {
         self.commit(PREVIOUS_FILE)
     }
+
+    /// What the auto-update follows; none before it wrote it (an updater older than it).
+    pub fn tracking(&self) -> Option<Tracking> {
+        let bytes = std::fs::read(self.dir.join(TRACKING_FILE)).ok()?;
+        Tracking::parse(&bytes)
+    }
+}
+
+/// What the machine's auto-update follows (`tracking.json`): the stable channel, or `main`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Tracking {
+    /// `stable` or `main`.
+    pub track: String,
+    /// The newest stable release when it last looked (`0.30.0`); none for `main`.
+    pub version: Option<String>,
+    /// Its commit, the commit `release:`; none for `main`.
+    pub commit: Option<String>,
+    /// When it last looked, Unix seconds.
+    pub checked_at: Option<u64>,
+}
+
+impl Tracking {
+    /// The file as the auto-update writes it, `-` for what `main` has none of.
+    pub fn parse(bytes: &[u8]) -> Option<Self> {
+        #[derive(Deserialize)]
+        struct File {
+            track: String,
+            #[serde(default)]
+            version: Option<String>,
+            #[serde(default)]
+            commit: Option<String>,
+            #[serde(default)]
+            checked_at: Option<u64>,
+        }
+        let file: File = serde_json::from_slice(bytes).ok()?;
+        let given = |value: Option<String>| value.filter(|value| !value.is_empty() && value != "-");
+        Some(Self {
+            track: file.track,
+            version: given(file.version),
+            commit: given(file.commit).filter(|commit| crate::github::is_commit(commit)),
+            checked_at: file.checked_at,
+        })
+    }
+
+    pub fn follows_stable(&self) -> bool {
+        self.track == "stable"
+    }
+}
+
+/// What an update deploys.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Target {
+    /// What the auto-update follows: the newest stable where it follows the stable channel,
+    /// else `main`.
+    #[default]
+    Followed,
+    /// `main`, whatever the auto-update follows: only when asked by name.
+    Main,
+}
+
+/// The query of `POST /v1/update` and of the web admin's Deploy: `?target=main`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TargetQuery {
+    #[serde(default)]
+    pub target: Target,
+}
+
+/// The newest stable release of a stable channel, as the Forge lists it: its version and its
+/// commit; none when every release is withdrawn or the Forge did not answer.
+pub fn newest_stable(forge: &crate::ship::forge::ForgeView) -> Option<(String, String)> {
+    let channel = forge.channel("stable")?;
+    channel
+        .releases
+        .iter()
+        .filter(|version| !channel.withdrawn.contains(version))
+        .find_map(|version| {
+            forge
+                .releases
+                .iter()
+                .find(|release| release.channel == "stable" && &release.version == version)
+                .filter(|release| release.sha.len() == 40 && crate::github::is_commit(&release.sha))
+                .map(|release| (version.clone(), release.sha.clone()))
+        })
+}
+
+/// What an update to `target` names: the commit and the version of the newest stable where the
+/// auto-update follows the stable channel (read on the Forge, else as the auto-update last saw
+/// it), none for `main`. Refused when the stable is not known, or already runs.
+pub async fn target_commit(
+    state: &AppState,
+    updates: &Updates,
+    target: Target,
+) -> Result<Option<(String, String)>, AppError> {
+    let Some(tracking) = updates.tracking().filter(Tracking::follows_stable) else {
+        return Ok(None);
+    };
+    if target == Target::Main {
+        return Ok(None);
+    }
+    let (forge, _) = state.ship.forge().await;
+    let stable = newest_stable(&forge).or_else(|| {
+        tracking
+            .version
+            .clone()
+            .zip(tracking.commit.clone().filter(|commit| commit.len() == 40))
+    });
+    let Some((version, commit)) = stable else {
+        return Err(AppError::new(
+            ErrorCode::InvalidRequest,
+            "The server follows the stable channel, and the Forge names no stable release to deploy.",
+        ));
+    };
+    if updates
+        .built()
+        .is_some_and(|built| crate::ship::forge::same_commit(&built, &commit))
+    {
+        return Err(AppError::new(
+            ErrorCode::InvalidRequest,
+            format!("The server runs the stable {version} already."),
+        ));
+    }
+    Ok(Some((version, commit)))
 }
 
 /// The updater's `status.json` as [`crate::deployments`] reads it: what [`UpdateStatus`] holds
@@ -272,8 +410,10 @@ async fn status(State(state): State<AppState>) -> Result<Json<UpdateStatus>, App
 }
 
 /// Asks the machine's updater for an update, as an admin: 202 with the id the status will take.
+/// To the newest stable where the auto-update follows the stable channel, unless `?target=main`.
 async fn start(
     State(state): State<AppState>,
+    ApiQuery(query): ApiQuery<TargetQuery>,
     session: Session,
 ) -> Result<(StatusCode, Json<StartUpdateResponse>), AppError> {
     let admin: bool = sqlx::query_scalar(
@@ -288,16 +428,25 @@ async fn start(
             "Only an admin of the hub can update it.",
         ));
     }
-    let id = ask(&state, Request::Update, session.account_id, audit::SELF).await?;
+    let id = ask(
+        &state,
+        Request::Update,
+        query.target,
+        session.account_id,
+        audit::SELF,
+    )
+    .await?;
     Ok((StatusCode::ACCEPTED, Json(StartUpdateResponse { id })))
 }
 
 /// Leaves `kind` for the machine's updater, as the admin `account_id` (`actor` in the audit
 /// log), and gives the id its status will take. Refused while another is asked for or under
-/// way, and a rollback when no previous version was kept. The caller checked the admin.
+/// way, and a rollback when no previous version was kept. An update goes to `target`
+/// ([`target_commit`]); a rollback ignores it. The caller checked the admin.
 pub async fn ask(
     state: &AppState,
     kind: Request,
+    target: Target,
     account_id: uuid::Uuid,
     actor: &str,
 ) -> Result<String, AppError> {
@@ -309,6 +458,14 @@ pub async fn ask(
         ));
     }
     let mut details = serde_json::Map::new();
+    let mut commit = None;
+    if kind == Request::Update {
+        if let Some((version, stable)) = target_commit(state, updates, target).await? {
+            details.insert("version".into(), version.into());
+            details.insert("commit".into(), stable.clone().into());
+            commit = Some(stable);
+        }
+    }
     if kind == Request::Rollback {
         let Some(previous) = updates.previous() else {
             return Err(AppError::new(
@@ -326,7 +483,7 @@ pub async fn ask(
     let id = hex::encode(bytes);
     details.insert("id".into(), id.clone().into());
     updates
-        .request(kind, &id)
+        .request(kind, &id, commit.as_deref())
         .map_err(|error| unreadable(&updates.dir, error))?;
     let mut conn = state.db.acquire().await?;
     audit::record(
@@ -352,6 +509,51 @@ mod tests {
             started_at,
             ..idle()
         }
+    }
+
+    #[test]
+    fn the_tracking_of_main_names_no_stable() {
+        let main = Tracking::parse(
+            br#"{"track":"main","version":"-","commit":"-","checked_at":1797600000}"#,
+        )
+        .unwrap();
+        assert!(!main.follows_stable());
+        assert_eq!((main.version, main.commit), (None, None));
+    }
+
+    #[test]
+    fn the_tracking_of_the_stable_names_its_release() {
+        let commit = "ffcc7f451f6cedb7765ac695285479d38f1101bd";
+        let stable = Tracking::parse(
+            format!(
+                r#"{{"track":"stable","version":"0.29.0","commit":"{commit}","checked_at":1}}"#
+            )
+            .as_bytes(),
+        )
+        .unwrap();
+        assert!(stable.follows_stable());
+        assert_eq!(stable.commit.as_deref(), Some(commit));
+        assert!(Tracking::parse(b"not json").is_none());
+    }
+
+    #[test]
+    fn an_update_names_its_commit_for_the_updater() {
+        let dir = std::env::temp_dir().join(format!("hub-update-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(dir.join(REQUEST_DIR)).unwrap();
+        let updates = Updates::new(dir.clone());
+        let commit = "ffcc7f451f6cedb7765ac695285479d38f1101bd";
+        updates
+            .request(Request::Update, "0123456789abcdef", Some(commit))
+            .unwrap();
+        let written = std::fs::read_to_string(updates.request_path(Request::Update)).unwrap();
+        // the updater greps the fields out of the JSON, without spaces
+        assert!(
+            written.contains(&format!(r#""commit":"{commit}""#)),
+            "{written}"
+        );
+        assert!(written.contains(r#""id":"0123456789abcdef""#), "{written}");
+        assert!(updates.busy());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
