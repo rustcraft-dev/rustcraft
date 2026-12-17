@@ -8,12 +8,15 @@
 
 use bevy::math::IVec3;
 use shared::world::depths::{DepthTier, Underground};
-use shared::world::mobs::MobKind;
 use shared::world::{BlockId, ItemId, ToolKind};
 use shared::DAY_DURATION_IN_TICKS;
 
+use super::super::goal::finish::POTIONS;
 use super::super::planner::Goal;
-use super::{kit, lair_of, run, tool_for, Height, Outcome, Saved, Spot, SEED};
+use super::super::skill::Skill;
+use super::super::skills::boss::FightTheMother;
+use super::super::skills::lair::{at_door, ToTheLair, DOOR};
+use super::{kit, lair_of, play_skill, run, tool_for, Height, Outcome, Saved, Spot, SEED};
 use crate::world::data::ServerWorldMap;
 
 /// A stage of the route.
@@ -21,8 +24,10 @@ pub(super) struct Stage {
     pub name: &'static str,
     /// What the body holds and where it stands when the stage begins.
     pub saved: fn() -> Saved,
-    /// The goals that end it, in order; none where no goal of the brain plays it yet.
+    /// The goals that end it, in order.
     pub goals: fn() -> Vec<Goal>,
+    /// The skill that ends it past its goals, as the goal `finish` plays it.
+    pub skill: Option<fn() -> Box<dyn Skill>>,
     /// The most ticks each goal is given.
     pub most: u64,
 }
@@ -56,7 +61,7 @@ fn ready_for_the_lair() -> Vec<(ItemId, u32)> {
     let mut kit = kit(iron_pickaxe());
     kit.extend([
         (ItemId::DepthsCompass, 1),
-        (ItemId::FireResistancePotion, 2),
+        (ItemId::FireResistancePotion, POTIONS),
         (ItemId::IronHelmet, 1),
         (ItemId::IronChestplate, 1),
         (ItemId::IronLeggings, 1),
@@ -78,6 +83,7 @@ pub(super) const STAGES: [Stage; 10] = [
                 count: 1,
             }]
         },
+        skill: None,
         most: DAY_DURATION_IN_TICKS / 2,
     },
     Stage {
@@ -97,6 +103,7 @@ pub(super) const STAGES: [Stage; 10] = [
                 },
             ]
         },
+        skill: None,
         most: DAY_DURATION_IN_TICKS / 2,
     },
     Stage {
@@ -108,6 +115,7 @@ pub(super) const STAGES: [Stage; 10] = [
                 count: 1,
             }]
         },
+        skill: None,
         most: DAY_DURATION_IN_TICKS,
     },
     Stage {
@@ -119,6 +127,7 @@ pub(super) const STAGES: [Stage; 10] = [
                 count: 1,
             }]
         },
+        skill: None,
         most: DAY_DURATION_IN_TICKS,
     },
     Stage {
@@ -141,12 +150,14 @@ pub(super) const STAGES: [Stage; 10] = [
             .map(|item| Goal::Have { item, count: 1 })
             .collect()
         },
+        skill: None,
         most: DAY_DURATION_IN_TICKS,
     },
     Stage {
         name: "depths",
         saved: || Saved::at(Spot::Origin).holding(kit(iron_pickaxe())),
         goals: || vec![Goal::ReachY(top_of(DepthTier::Furnace) - 1)],
+        skill: None,
         most: DAY_DURATION_IN_TICKS,
     },
     Stage {
@@ -162,6 +173,7 @@ pub(super) const STAGES: [Stage; 10] = [
                 count: 1,
             }]
         },
+        skill: None,
         most: DAY_DURATION_IN_TICKS,
     },
     Stage {
@@ -179,6 +191,7 @@ pub(super) const STAGES: [Stage; 10] = [
                 count: 1,
             }]
         },
+        skill: None,
         most: DAY_DURATION_IN_TICKS,
     },
     Stage {
@@ -193,10 +206,12 @@ pub(super) const STAGES: [Stage; 10] = [
         goals: || {
             vec![Goal::Have {
                 item: ItemId::FireResistancePotion,
-                count: 2,
+                count: POTIONS,
             }]
         },
-        most: DAY_DURATION_IN_TICKS,
+        skill: None,
+        // up to the sand and the water, down to the magma of the lava: two days
+        most: DAY_DURATION_IN_TICKS * 2,
     },
     Stage {
         name: "lair",
@@ -206,22 +221,25 @@ pub(super) const STAGES: [Stage; 10] = [
                 .holding(ready_for_the_lair())
                 .height(Height::Pocket(top_of(DepthTier::Depths) - 20))
         },
-        // no goal walks to a place, or follows the compass
         goals: Vec::new,
+        skill: Some(|| Box::new(ToTheLair::new())),
         most: DAY_DURATION_IN_TICKS,
     },
 ];
 
-/// The boss, after the stages: ready on the ground of her lair, off its island.
+/// The boss, after the stages: ready at the door of her lair, in a pocket at the height of its
+/// ground outside its walls, as the stage of the lair leaves the body.
 pub(super) const BOSS: Stage = Stage {
     name: "boss",
     saved: || {
         Saved::at(Spot::Lair {
-            off: (shared::world::lair::RADIUS - 6, 0),
+            off: (shared::world::lair::REACH + DOOR as i32, 0),
         })
         .holding(ready_for_the_lair())
+        .height(Height::Pocket(Underground::Deep.lava_level() + 1))
     },
-    goals: || vec![Goal::Kill(MobKind::EmberMother)],
+    goals: Vec::new,
+    skill: Some(|| Box::new(FightTheMother::new())),
     most: DAY_DURATION_IN_TICKS / 2,
 };
 
@@ -234,10 +252,17 @@ fn stage(name: &str) -> &'static Stage {
         .expect("a stage of that name")
 }
 
-/// Plays the stage `name` from its saved state.
+/// Plays the stage `name` from its saved state: its goals, then its skill.
 fn play(name: &str) -> (Outcome, bevy::prelude::App, shared::messages::PlayerId) {
     let stage = stage(name);
-    run(stage.name, &(stage.saved)(), &(stage.goals)(), stage.most)
+    let (mut outcome, mut app, id) =
+        run(stage.name, &(stage.saved)(), &(stage.goals)(), stage.most);
+    if let Some(skill) = stage.skill {
+        if outcome.reached {
+            play_skill(stage.name, &mut app, id, skill(), stage.most, &mut outcome);
+        }
+    }
+    (outcome, app, id)
 }
 
 /// Whether the body of `id` stands in the lair of the world of the arena.
@@ -320,29 +345,35 @@ fn arena_stage_compass_makes_the_compass_of_the_depths() {
 /// The bug caught: a body that goes down into the Furnace without the potions of fire
 /// resistance the guide asks for (an alembic, its ingredients, the brewing).
 #[test]
-#[ignore = "defect: no skill brews at an alembic, the planner has no way to a potion"]
+#[ignore = "defect: a body put down underground takes its feet for the surface and looks for sand there; the magma on the shore of the lava is seen but not reached: the legs find no way to it, a spare iron pickaxe sends the body up a staircase, and the goal waits for a choice after three tries"]
 fn arena_stage_potions_brews_two_potions_of_fire_resistance() {
     let (outcome, ..) = play("potions");
     assert!(outcome.reached, "no potions of fire resistance");
 }
 
-/// The bug caught: a body holding the compass of the depths that never finds the lair.
+/// The bug caught: a body holding the compass of the depths, ready, that never finds the lair,
+/// or walks in and wakes her before it means to. It follows the compass down through the rock to
+/// the door of the lair, and stops there.
 #[test]
-#[ignore = "defect: no goal walks to a place or follows the compass of the depths"]
-fn arena_stage_lair_follows_the_compass_into_the_lair() {
-    let stage = stage("lair");
-    let (_, app, id) = run(stage.name, &(stage.saved)(), &(stage.goals)(), stage.most);
+#[ignore = "arena: plays a day of the world, run by `just arena stage_`"]
+fn arena_stage_lair_follows_the_compass_to_the_door_of_the_lair() {
+    let (outcome, app, id) = play("lair");
     let world_map = app.world().resource::<ServerWorldMap>();
-    assert!(in_the_lair(world_map, id), "not in the lair");
+    let feet = super::super::skills::feet(&world_map.players[&id]);
+    assert!(outcome.reached, "the compass not followed to the lair");
+    assert!(at_door(lair_of(SEED), feet), "not at the door of the lair");
 }
 
-/// The bug caught: a body ready in front of the Ember Mother that does not beat her.
+/// The bug caught: a body ready at the door of the lair that does not beat the Ember Mother
+/// (drinks no potion, leaves the lair and lets her heal, or strikes her while she cannot be
+/// hurt).
 #[test]
-#[ignore = "defect: no skill fights the Ember Mother (her phases, the Cinderlings, the causeway)"]
+#[ignore = "defect: with the iron gear of the route and no potion of healing (no gathering the brain plays gives apples or berries), the body blocks with its shield and brings her from 200 to about 50, then dies in her fury: her blows outrun its health"]
 fn arena_stage_boss_beats_the_ember_mother() {
     let (outcome, app, id) = play("boss");
     let world_map = app.world().resource::<ServerWorldMap>();
     assert!(outcome.reached, "the Ember Mother lives");
+    assert!(world_map.boss.defeated, "the Ember Mother lives");
     assert!(in_the_lair(world_map, id), "won from outside the lair");
 }
 

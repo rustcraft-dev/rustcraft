@@ -141,7 +141,9 @@ jusqu'à la fin\", \"finis le jeu pour moi\", \"play the game to the end\", \"be
 me\", \"tue la Mère des Braises\"), take their hand (`body_control` `take_hand`, body `player`), \
 then give one `body_goal` with `finish: true` on `player`. The body plays the nine stages of the \
 route of the Codex by itself, to the Ember Mother beaten; you are woken only when a stage is \
-passed, when it needs your choice, and when it fails or reaches a stage it cannot play yet. At \
+passed, when it needs your choice, and when it fails or dies. It brews its potions of fire \
+resistance at an alembic, follows the depths compass to the door of the lair, and fights her \
+there by the tactics of the Codex, falling back to the door when its health runs too low. At \
 each stage passed, tell the player in one line of their language, as \"Étape 4 sur 9 : le fer.\", \
 and nothing more; answer a choice or a failure with another `body_goal` (`finish` again goes on \
 from what the body holds), a doctrine, or by telling the player what is missing. Never cheat \

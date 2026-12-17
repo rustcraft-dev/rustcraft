@@ -1,22 +1,27 @@
 //! The goal `finish` (`body_goal finish`): the whole game, from what the body holds to the
 //! Ember Mother beaten, along the route of the Codex (`assets/codex/guides/progression.fr.md`).
 //! It is the stages of that route one after the other, each a list of goals the body already
-//! plays (`Pursue`: have, reach a height, kill), or a stage no goal plays yet, where it stops and
-//! says so. Each stage passed is told ("stage 4 of 9 passed: iron"), which wakes Claude: it
-//! decides between the stages, the body plays them.
+//! plays (`Pursue`: have, reach a height), then for the last two a skill of their own: following
+//! the depths compass to the door of the lair (`skills::lair`), and the fight with the Ember
+//! Mother (`skills::boss`). Each stage passed is told ("stage 4 of 9 passed: iron"), which wakes
+//! Claude: it decides between the stages, the body plays them.
 //!
 //! The board of the goal (`Board::route`) carries the stage under way, the deaths and the time,
 //! for the quest card.
 
 use shared::world::crafting::{recipes_for, Ingredient};
 use shared::world::depths::{DepthTier, Underground};
-use shared::world::mobs::MobKind;
 use shared::world::{BlockId, ItemId, ToolKind};
 use shared::TICKS_PER_SECOND;
 
 use super::{idle, lock, Board, BodyEvent, GoalState, Pursue, SharedBoard, WakeMe};
 use crate::agent::brain::planner::{tool_reaches, Goal};
 use crate::agent::brain::skill::{Skill, SkillCtx, Step};
+use crate::agent::brain::skills::boss::FightTheMother;
+use crate::agent::brain::skills::lair::ToTheLair;
+
+/// The potions of fire resistance brewed for the fight: one at the door, one when it wears off.
+pub const POTIONS: u32 = 2;
 
 /// How the goal is told.
 pub const NAME: &str = "finish the game";
@@ -29,9 +34,12 @@ pub struct Stage {
     pub label: &'static str,
     /// The goals that pass it, in order.
     pub goals: Vec<Goal>,
-    /// What no goal plays yet, past its goals: the body stops there and says so.
-    pub not_yet: Option<&'static str>,
+    /// The skill that ends it, past its goals: played again after a death.
+    pub then: Option<fn() -> Box<dyn Skill>>,
 }
+
+/// How many times the skill of a stage is played again after the body died in it.
+const MOST_TRIES: u32 = 3;
 
 /// The tool of `kind` of the lowest tier that harvests `block`, from the tiers of the content.
 pub fn tool_for(kind: ToolKind, block: BlockId) -> Option<ItemId> {
@@ -92,55 +100,58 @@ pub fn route() -> Vec<Stage> {
             key: "wood",
             label: "wood, a crafting table and a wooden pickaxe",
             goals: pickaxe_for(BlockId::Stone),
-            not_yet: None,
+            then: None,
         },
         Stage {
             key: "stone",
             label: "the stone tools and a furnace",
             goals: stone,
-            not_yet: None,
+            then: None,
         },
         Stage {
             key: "bronze",
             label: "bronze, of copper and tin",
             goals: vec![have(ItemId::BronzeIngot)],
-            not_yet: None,
+            then: None,
         },
         Stage {
             key: "iron",
             label: "iron: the pickaxe, the whole armour, a shield and a bucket",
             goals: iron,
-            not_yet: None,
+            then: None,
         },
         Stage {
             key: "depths",
             label: "down the tiers to the Furnace",
             goals: vec![Goal::ReachY(Underground::Deep.top(DepthTier::Furnace) - 1)],
-            not_yet: None,
+            then: None,
         },
         Stage {
             key: "diamond",
             label: "gold and a diamond, for the compass of the depths",
             goals: ingredients_of(ItemId::DepthsCompass),
-            not_yet: None,
+            then: None,
         },
         Stage {
             key: "potions",
             label: "an alembic and potions of fire resistance",
-            goals: Vec::new(),
-            not_yet: Some("no skill brews at an alembic yet"),
+            goals: vec![Goal::Have {
+                item: ItemId::FireResistancePotion,
+                count: POTIONS,
+            }],
+            then: None,
         },
         Stage {
             key: "lair",
             label: "the compass of the depths, followed to the lair",
             goals: vec![have(ItemId::DepthsCompass)],
-            not_yet: Some("no goal follows the compass to the lair yet"),
+            then: Some(|| Box::new(ToTheLair::new())),
         },
         Stage {
             key: "boss",
             label: "the Ember Mother beaten",
-            goals: vec![Goal::Kill(MobKind::EmberMother)],
-            not_yet: None,
+            goals: Vec::new(),
+            then: Some(|| Box::new(FightTheMother::new())),
         },
     ]
 }
@@ -171,6 +182,9 @@ pub struct Finish {
     /// The goal of the stage under way, and its own board.
     goal: usize,
     playing: Option<(Pursue, SharedBoard)>,
+    /// The skill of the stage under way, once its goals are held, and its tries.
+    then: Option<Box<dyn Skill>>,
+    tries: u32,
     started: Option<u64>,
     ticks: u64,
     deaths: u32,
@@ -192,6 +206,8 @@ impl Finish {
             stage: 0,
             goal: 0,
             playing: None,
+            then: None,
+            tries: 0,
             started: None,
             ticks: 0,
             deaths: 0,
@@ -259,6 +275,8 @@ impl Finish {
         let passed = format!("{} passed: {}", self.at(), self.label());
         self.stage += 1;
         self.goal = 0;
+        self.then = None;
+        self.tries = 0;
         let news = match self.stages.get(self.stage) {
             Some(next) => format!("{NAME}: {passed}; next, {}: {}", self.at(), next.label),
             None => format!("{NAME}: {passed}; the game is finished"),
@@ -317,7 +335,7 @@ impl Skill for Finish {
                 Step::Done => {
                     self.playing = None;
                     self.goal += 1;
-                    if self.goal >= stage.goals.len() && stage.not_yet.is_none() {
+                    if self.goal >= stage.goals.len() && stage.then.is_none() {
                         self.pass();
                     }
                     self.publish(None);
@@ -336,22 +354,59 @@ impl Skill for Finish {
                 }
             };
         }
-        match stage.not_yet {
-            Some(missing) => {
-                let why = format!(
-                    "{} ({}) cannot be played yet: {missing}",
+        let Some(make) = stage.then else {
+            // a stage with nothing left to do (its goals were held already)
+            self.pass();
+            self.publish(None);
+            return idle();
+        };
+        if dead {
+            // it comes back, then plays the skill of the stage again
+            if self.then.take().is_some() {
+                self.tries += 1;
+                if self.tries > MOST_TRIES {
+                    let why = format!(
+                        "{} ({}): the body died there {} times",
+                        self.at(),
+                        self.label(),
+                        self.tries
+                    );
+                    self.publish(None);
+                    self.end(GoalState::Impossible(why.clone()));
+                    return Step::Failed(why);
+                }
+                let news = format!(
+                    "{NAME}: {} ({}): the body died; it goes again ({} of {MOST_TRIES})",
                     self.at(),
-                    self.label()
+                    self.label(),
+                    self.tries
                 );
+                lock(&self.board).raise(WakeMe::Replan, BodyEvent::Goal { news });
+            }
+            return idle();
+        }
+        let skill = self.then.get_or_insert_with(make);
+        let step = skill.tick(ctx);
+        let progress = skill.progress();
+        match step {
+            Step::Done => {
+                self.then = None;
+                self.pass();
+                self.publish(None);
+                idle()
+            }
+            Step::Failed(why) => {
+                let why = format!("{} ({}): {why}", self.at(), self.label());
+                self.then = None;
                 self.publish(None);
                 self.end(GoalState::Impossible(why.clone()));
                 Step::Failed(why)
             }
-            // a stage with nothing left to do (its goals were held already)
-            None => {
-                self.pass();
+            step => {
                 self.publish(None);
-                idle()
+                lock(&self.board).current =
+                    Some(format!("{} {}: {progress}", self.at(), self.label()));
+                step
             }
         }
     }
@@ -360,7 +415,8 @@ impl Skill for Finish {
         let inner = self
             .playing
             .as_ref()
-            .and_then(|(_, board)| lock(board).current.clone());
+            .and_then(|(_, board)| lock(board).current.clone())
+            .or_else(|| self.then.as_ref().map(|skill| skill.progress()));
         match (self.stage < self.stages.len(), inner) {
             (false, _) => format!("goal {NAME}: finished"),
             (true, Some(inner)) => format!("goal {NAME}: {} {}: {inner}", self.at(), self.label()),
@@ -371,6 +427,9 @@ impl Skill for Finish {
     fn resumed(&mut self) {
         if let Some((pursue, _)) = &mut self.playing {
             pursue.resumed();
+        }
+        if let Some(skill) = &mut self.then {
+            skill.resumed();
         }
     }
 
@@ -383,10 +442,11 @@ impl Skill for Finish {
 mod tests {
     use super::*;
 
-    /// The bug caught: a stage of the route with nothing to play and nothing said, which the
-    /// goal would pass as done; or two stages of one name, which the quest card would mix up.
+    /// The bug caught: a stage of the route with nothing to play, which the goal would pass as
+    /// done; or two stages of one name, which the quest card would mix up; or a route that ends
+    /// before the Ember Mother.
     #[test]
-    fn every_stage_of_the_route_plays_goals_or_says_what_is_missing() {
+    fn every_stage_of_the_route_plays_goals_or_a_skill_and_the_last_fights_her() {
         let stages = route();
         let mut keys: Vec<&str> = stages.iter().map(|stage| stage.key).collect();
         keys.sort_unstable();
@@ -394,15 +454,17 @@ mod tests {
         assert_eq!(keys.len(), stages.len(), "two stages share a key");
         for stage in &stages {
             assert!(
-                !stage.goals.is_empty() || stage.not_yet.is_some(),
+                !stage.goals.is_empty() || stage.then.is_some(),
                 "{}: nothing to play",
                 stage.key
             );
         }
         let last = stages.last().expect("a route");
-        assert!(
-            last.goals.contains(&Goal::Kill(MobKind::EmberMother)),
-            "the route ends with the Ember Mother beaten"
+        let skill = (last.then.expect("the last stage plays a skill"))();
+        assert_eq!(
+            skill.name(),
+            FightTheMother::new().name(),
+            "the route ends with the Ember Mother"
         );
     }
 

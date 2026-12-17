@@ -6,7 +6,7 @@
 
 use super::super::planner::Goal;
 use super::stages::{BOSS, STAGES};
-use super::{arena, play_goals, Outcome, Saved, Spot};
+use super::{arena, play_goals, play_skill, Outcome, Saved, Spot};
 
 /// The bug caught: a route that breaks somewhere between nothing and the Ember Mother. The line
 /// `ARENA finish: …` says which stage, and how it went up to there.
@@ -29,13 +29,13 @@ fn arena_finish_the_game_from_nothing() {
     let mut stopped = None;
     for stage in STAGES.iter().chain([&BOSS]) {
         let goals: Vec<Goal> = (stage.goals)();
-        if goals.is_empty() {
-            stopped = Some(format!("{}: no goal of the brain plays it", stage.name));
-            break;
-        }
         let before = outcome.goals_reached;
         play_goals(stage.name, &mut app, id, &goals, stage.most, &mut outcome);
-        let reached = outcome.goals_reached - before == goals.len();
+        let mut reached = outcome.goals_reached - before == goals.len();
+        if let (true, Some(skill)) = (reached, stage.skill) {
+            play_skill(stage.name, &mut app, id, skill(), stage.most, &mut outcome);
+            reached = outcome.goals_reached - before == goals.len() + 1;
+        }
         println!(
             "ARENA finish: stage {} {} at tick {}, {} deaths, {} stuck, {} wakes so far",
             stage.name,

@@ -87,6 +87,10 @@ enum Height {
     Pocket(i32),
 }
 
+/// How far under the surface of its column a body must be put for it to come back at the
+/// surface when it dies.
+const UNDERGROUND: f32 = 4.0;
+
 /// A state a challenge starts from.
 #[derive(Clone)]
 struct Saved {
@@ -163,9 +167,28 @@ fn arena(saved: &Saved) -> (App, PlayerId) {
         ..Default::default()
     };
     let feet = feet.as_vec3() + Vec3::new(0.5, 0.0, 0.5);
-    world_map.spawn = feet + Vec3::Y * shared::players::PLAYER_HEIGHT / 2.0;
+    // a body put underground (a pocket, the lair) comes back at the surface over it, as a
+    // player who never slept there: never in its pocket or in the lair
+    let comes_back = match generated {
+        Some(seed) => {
+            let top = WorldGenerator::new(seed)
+                .terrain()
+                .column_shape(feet.x.floor() as i32, feet.z.floor() as i32)
+                .height as f32
+                + 1.0;
+            if feet.y + UNDERGROUND < top {
+                feet.with_y(top)
+            } else {
+                feet
+            }
+        }
+        None => feet,
+    };
+    world_map.spawn = comes_back + Vec3::Y * shared::players::PLAYER_HEIGHT / 2.0;
     let id = bots::spawn(&mut world_map, "Claude", feet).expect("a bot");
     world_map.bots.set_style(id, BotStyle::exact());
+    // the legs of a body of Claude, as the game gives them (`agent::body`)
+    world_map.bots.give_legs(id);
     let player = world_map.players.get_mut(&id).expect("the bot");
     for (item, count) in &saved.inventory {
         hold(&mut player.inventory, *item, *count);
@@ -522,6 +545,86 @@ fn play_goals(
     outcome.to = super::skills::feet_cell(player);
     outcome.standing = standing(&world_map.chunks, player);
     outcome.reached = outcome.goals_reached == outcome.goals;
+}
+
+/// Plays `skill` (that of a stage past its goals: the lair, the boss) for at most `most` ticks,
+/// counted in `outcome` as one goal more; prints how it went.
+fn play_skill(
+    name: &str,
+    app: &mut App,
+    id: PlayerId,
+    skill: Box<dyn super::skill::Skill>,
+    most: u64,
+    outcome: &mut Outcome,
+) {
+    let started = Instant::now();
+    let mut tick = 0u64;
+    let mut was_dead = false;
+    let label = skill.name();
+    outcome.goals += 1;
+    let mut brain = Brain::default();
+    brain.push_back(skill);
+    let mut events = Vec::new();
+    let end = play_brain_watched(app, id, &mut brain, most as u32, |world_map, brain| {
+        let player = world_map.players.get(&id);
+        events.extend(brain.take_events());
+        tick += 1;
+        if tick.is_multiple_of(200) {
+            let her = world_map
+                .mobs
+                .values()
+                .find(|mob| mob.kind == shared::world::MobKind::EmberMother)
+                .map(|mob| {
+                    format!(
+                        "her health {}/{} at {:.0}",
+                        mob.max_health().saturating_sub(mob.damage),
+                        mob.max_health(),
+                        mob.position
+                    )
+                })
+                .unwrap_or_default();
+            eprintln!(
+                "{name}: {label}: tick {tick}, at {}, health {}, fire resistance {}s, {her}, step {:?}",
+                player.map(super::skills::feet_cell).unwrap_or_default(),
+                player.map_or(0, |player| player.health),
+                player
+                    .and_then(|player| player
+                        .effects
+                        .get(shared::players::effects::EffectKind::FireResistance))
+                    .map_or(0, |effect| effect.seconds_left()),
+                brain.current_progress()
+            );
+        }
+        let dead = player.is_some_and(|player| player.is_dead());
+        if dead && !was_dead {
+            outcome.deaths += 1;
+        }
+        was_dead = dead;
+    });
+    outcome.last = brain
+        .current_progress()
+        .or_else(|| brain.last().map(|ended| ended.told.clone()))
+        .unwrap_or_default();
+    events.extend(brain.take_events());
+    outcome.wakes += events.iter().filter(|event| event.answers()).count() as u32;
+    match end {
+        End::Done => outcome.goals_reached += 1,
+        End::Failed(why) => outcome.failed.push(format!("{label}: {why}")),
+        End::TimedOut => outcome.failed.push(format!(
+            "{label}: not done in {most} ticks, at {}",
+            outcome.last
+        )),
+    }
+    let world_map = app.world().resource::<ServerWorldMap>();
+    let player = &world_map.players[&id];
+    outcome.ticks += tick;
+    outcome.seconds += started.elapsed().as_secs_f32();
+    outcome.food = player.food;
+    outcome.health = player.health;
+    outcome.to = super::skills::feet_cell(player);
+    outcome.standing = standing(&world_map.chunks, player);
+    outcome.reached = outcome.goals_reached == outcome.goals;
+    outcome.print();
 }
 
 /// What `player` stands in: on the ground or not, the blocks under its feet, at them and at its

@@ -9,6 +9,7 @@
 //! never opens a cell onto lava or water, and sees only the blocks open to the air (no sight
 //! through walls).
 
+pub mod boss;
 pub mod breed;
 pub mod brew;
 pub mod cave;
