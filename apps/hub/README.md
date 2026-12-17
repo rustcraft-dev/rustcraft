@@ -76,14 +76,16 @@ groups its pages in six (`apps/web/admin/src/lib/nav.ts`): **Now** → Overview,
 Services (`/machine`), Containers (`/machine/containers`), Logs (`/machine/logs`); **World** →
 Official server (`/official`), Realms (`/realms`), Habitants (`/habitants`), Friend invites
 (`/invites`); **People** → Players (`/players`, each player's file at `/players/<id>`),
-Moderation (`/moderation`: the inbox of reports and the mutes), Staff and rights (`/staff`);
-**Insight** → Performance (`/insight/performance`, "Performance telemetry"), Crashes
-(`/insight/performance/crashes`), Audit (`/insight/audit`). A moderator sees neither Ship nor
-Machine: the Map, the Official server, the Habitants, Players, Moderation and Audit only, and a
-page of an admin's whose address they type says it is an admin's. The addresses before these
-reworks (`/network`, `/worlds`, `/accounts`, `/accounts/<id>`, `/audit`, `/log`, `/releases`,
-`/performance/...`) lead to the new ones. Each entry of the sidebar has the dot of its mode (gold for friend invites,
-jade for the official server, amethyst for realms, blue for the hub, pink for performance) and, when the API gives it,
+Moderation (`/moderation`: the inbox of reports and the mutes), Staff and rights (`/staff`),
+Audit (`/audit`); **Reports**, what the games send → Performance (`/reports/performance`,
+"Performance telemetry"), Crashes (`/reports/crashes`), Claude (`/reports/claude`, the Claude
+reports: `docs/reference/architecture/telemetry.md`, "Claude reports"; each request at
+`/reports/claude/requests/<id>`), Senders (`/reports/senders`, who sends what). A moderator sees
+neither Ship, Machine nor Reports: the Map, the Official server, the Habitants, Players,
+Moderation and Audit only, and a page of an admin's whose address they type says it is an
+admin's. The addresses before these reworks (`/network`, `/worlds`, `/accounts`,
+`/accounts/<id>`, `/log`, `/releases`, `/performance/...`, `/insight/...`) lead to the new ones. Each entry of the sidebar has the dot of its mode (gold for friend invites,
+jade for the official server, amethyst for realms, blue for the hub, pink for performance, light orange for Claude) and, when the API gives it,
 a badge: the players on the official server and in realms, the open reports, and on Deploys the
 CI of `main` failing, the hub behind `main` or an update that failed. Its foot says whether the
 page is live, the build of the hub and who is signed in. The pages are listed in
@@ -1362,6 +1364,22 @@ a report's `.json` as its argument its full reports are that report) and prints 
 The nightly backup leaves out the data of the telemetry's tables but `telemetry_installations`
 and `telemetry_daily` ("Backups"): a restored hub starts its telemetry empty, the installations'
 keys still good.
+
+
+### Claude reports
+
+The story of each request made to `/claude`, which a game sends once the request is finished
+when its player turned on "Claude reports" (on the account page, `PUT /v1/account/claude-reports`,
+or in the game): `POST /v1/telemetry/claude`, with the installation's key and the game session,
+refused (403) without an account or without its consent. The contract, what is sent and what is
+filtered out first: `docs/reference/architecture/telemetry.md`, "Claude reports". The hub keeps them
+30 days in `claude_sessions`, `claude_requests` and `claude_images` (`telemetry::retention`), and
+deletes them with the account or the installation; nothing else deletes them, and nothing in the
+admin does. The admin reads them at `/v1/admin/claude/overview`, `requests` (`?kind=`,
+`?signals=true`), `requests/{id}` (with `/text` and `/images/{before|after}`), `tools`,
+`incidents` and `digest?since=`, the pages of Reports › Claude; `/v1/admin/telemetry/senders`
+(admins only) says who sends what. `just claude-digest [day|id]` reads the digest with a token
+of the telemetry.
 
 ## Running it locally
 

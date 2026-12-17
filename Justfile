@@ -377,6 +377,25 @@ crash run="":
     '
     fi
 
+# The Claude reports of the players (docs/reference/architecture/telemetry.md, "Claude reports"):
+# with the id of a request (`just claude-digest 2141`), that request whole; else the requests that
+# went wrong first, the tools that fail, the incidents, the signals and the builds, since DAY
+# (YYYY-MM-DD, UTC) or over the last 24 hours. The digest of the Claude reports for an agent.
+claude-digest what="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    : "${RUSTCRAFT_TELEMETRY_TOKEN:?set RUSTCRAFT_TELEMETRY_TOKEN to a token made in the web admin}"
+    hub="${RUSTCRAFT_HUB:-https://hub.rustcraft.dev}/v1/admin/claude"
+    get() { curl -sS --fail-with-body -H "Authorization: Bearer $RUSTCRAFT_TELEMETRY_TOKEN" "$1"; }
+    what="{{what}}"
+    if [[ "$what" =~ ^[0-9]+$ ]]; then
+        get "$hub/requests/$what/text"
+    elif [ -n "$what" ]; then
+        get "$hub/digest?since=${what}T00:00:00Z"
+    else
+        get "$hub/digest"
+    fi
+
 # Fmt, clippy and the whole suite; returns at once when the tree already passed.
 # `just check --force` runs it anyway.
 check *args:

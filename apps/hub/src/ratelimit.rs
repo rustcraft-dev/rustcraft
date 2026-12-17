@@ -577,6 +577,8 @@ pub struct TelemetryLimiter {
     batches: Mutex<SlidingWindow<Uuid>>,
     /// The reports of the runs, apart: a batch must not hold back the report of a crash.
     runs: Mutex<SlidingWindow<Uuid>>,
+    /// The Claude reports of an installation, one a request: a burst of short ones in a minute.
+    claude: Mutex<SlidingWindow<Uuid>>,
     /// The bytes of batches stored for each installation, decompressed, and their day.
     daily: Mutex<HashMap<Uuid, (Date, u64)>>,
 }
@@ -589,6 +591,8 @@ pub const TELEMETRY_BATCHES: usize = 12;
 /// play is about 130 KB, so this is about 32 hours of play: a
 /// game left running all day is not cut.
 pub const TELEMETRY_DAILY_BYTES: u64 = 256 * 1024 * 1024;
+/// Claude reports an installation sends in a minute.
+pub const CLAUDE_REPORTS_PER_MINUTE: usize = 30;
 
 impl Default for TelemetryLimiter {
     fn default() -> Self {
@@ -603,6 +607,10 @@ impl Default for TelemetryLimiter {
             )),
             runs: Mutex::new(SlidingWindow::new(
                 TELEMETRY_BATCHES,
+                Duration::from_secs(60),
+            )),
+            claude: Mutex::new(SlidingWindow::new(
+                CLAUDE_REPORTS_PER_MINUTE,
                 Duration::from_secs(60),
             )),
             daily: Default::default(),
@@ -635,6 +643,11 @@ impl TelemetryLimiter {
     /// Counts the report of a run of `sender` at `now`, or refuses it past the limit.
     pub fn run(&self, sender: Uuid, now: Instant) -> Result<(), AppError> {
         Self::one_more(&self.runs, sender, now)
+    }
+
+    /// Counts a Claude report of `installation` at `now`, or refuses it past the limit.
+    pub fn claude(&self, installation: Uuid, now: Instant) -> Result<(), AppError> {
+        Self::one_more(&self.claude, installation, now)
     }
 
     fn one_more(
@@ -688,6 +701,7 @@ impl TelemetryLimiter {
         self.registrations.lock().unwrap().prune(now);
         self.batches.lock().unwrap().prune(now);
         self.runs.lock().unwrap().prune(now);
+        self.claude.lock().unwrap().prune(now);
         let today = OffsetDateTime::now_utc().date();
         self.daily
             .lock()

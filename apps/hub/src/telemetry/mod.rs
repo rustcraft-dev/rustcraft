@@ -3,16 +3,19 @@
 //! (snapshots) when they struggle; the servers of the hub send theirs with their realm token.
 //! The hub keeps the seconds 30 days in daily partitions, the minutes and events 90 days, the
 //! snapshots 14 days, and a daily rollup forever ([`retention`]). They also send how each of their
-//! runs ended, with what tells why when it crashed ([`runs`]).
+//! runs ended, with what tells why when it crashed ([`runs`]), and, apart, the story of each
+//! request made to `/claude` when the player sends its Claude reports ([`claude`]), 30 days.
 
 pub mod admin;
 mod auth;
 pub mod bridges;
+pub mod claude;
 pub mod digest;
 mod ingest;
 pub mod retention;
 pub mod rollup;
 pub mod runs;
+mod senders;
 pub mod stats;
 pub mod tokens;
 
@@ -214,7 +217,9 @@ pub fn window(now: OffsetDateTime) -> (OffsetDateTime, OffsetDateTime) {
 }
 
 pub fn routes() -> Router<AppState> {
-    ingest::routes().merge(runs::routes())
+    ingest::routes()
+        .merge(runs::routes())
+        .merge(claude::routes())
 }
 
 /// Erases the telemetry linked to an account that is deleted, and unlinks its installations.
@@ -233,6 +238,9 @@ pub async fn erase_account(
     for sql in [
         "DELETE FROM telemetry_sessions WHERE account_id = $1",
         "DELETE FROM telemetry_runs WHERE account_id = $1",
+        // their requests and images with them
+        "DELETE FROM claude_sessions WHERE account_id = $1",
+        "DELETE FROM claude_requests WHERE account_id = $1",
     ] {
         sqlx::query(sql).bind(account).execute(&mut *conn).await?;
     }

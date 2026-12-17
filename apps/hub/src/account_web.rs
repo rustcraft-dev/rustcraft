@@ -101,6 +101,7 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .route("/v1/account/signup", post(sign_up))
         .route("/v1/account/me", get(me))
         .route("/v1/account/telemetry", put(set_telemetry))
+        .route("/v1/account/claude-reports", put(set_claude_reports))
         .route("/v1/account/admin-ticket", post(admin_ticket))
         .route("/v1/account/friends", get(friends_view))
         .route("/v1/account/friends/settings", put(friend_settings))
@@ -415,6 +416,8 @@ pub struct AccountPage {
     pub cloud: CloudWorldList,
     /// Whether the games logged in to it send their telemetry, unless refused in one of them.
     pub telemetry: bool,
+    /// Whether they send their Claude reports, unless refused in one of them.
+    pub claude_reports: bool,
 }
 
 /// What `PUT /v1/account/telemetry` takes.
@@ -439,13 +442,43 @@ async fn set_telemetry(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Turns the Claude reports of every game logged in to the account on or off, as
+/// [`set_telemetry`] does the performance; written to the audit log when it changes.
+async fn set_claude_reports(
+    State(state): State<AppState>,
+    session: AccountWebSession,
+    ApiJson(request): ApiJson<SetTelemetry>,
+) -> Result<StatusCode, AppError> {
+    let mut tx = state.db.begin().await?;
+    let changed: Option<bool> = sqlx::query_scalar(
+        "UPDATE accounts SET claude_reports = $2 WHERE id = $1 AND claude_reports <> $2 \
+         RETURNING claude_reports",
+    )
+    .bind(session.account_id)
+    .bind(request.on)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if changed.is_some() {
+        audit::record(
+            &mut tx,
+            audit::SELF,
+            "claude_reports_set",
+            Some(session.account_id),
+            json!({ "on": request.on, "from": "account page" }),
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 async fn me(
     State(state): State<AppState>,
     session: AccountWebSession,
 ) -> Result<Json<AccountPage>, AppError> {
     let account = session.account_id;
-    let (created_at, telemetry): (OffsetDateTime, bool) =
-        sqlx::query_as("SELECT created_at, telemetry FROM accounts WHERE id = $1")
+    let (created_at, telemetry, claude_reports): (OffsetDateTime, bool, bool) =
+        sqlx::query_as("SELECT created_at, telemetry, claude_reports FROM accounts WHERE id = $1")
             .bind(account)
             .fetch_one(&state.db)
             .await?;
@@ -487,6 +520,7 @@ async fn me(
         friends,
         cloud: cloud::list(&state, account).await?,
         telemetry,
+        claude_reports,
     }))
 }
 

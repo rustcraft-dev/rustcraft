@@ -1,7 +1,8 @@
 //! What the telemetry keeps: the partitions of the seconds made ahead and dropped after
 //! [`SECONDS_DAYS`], the minutes, events and sessions deleted after [`MINUTES_DAYS`], the
 //! installations unseen for as long with no session left, the snapshots after [`SNAPSHOT_DAYS`]
-//! or past [`SNAPSHOT_BUDGET`] (and their files left behind), and the finished days rolled up.
+//! or past [`SNAPSHOT_BUDGET`] (and their files left behind), the Claude reports after
+//! [`CLAUDE_DAYS`], and the finished days rolled up.
 
 use std::{collections::HashSet, path::Path};
 
@@ -10,8 +11,8 @@ use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use super::{
-    create_partition, midnight, remove_files, rollup::roll_up_day, DAYS_AHEAD, GOOD_RUNS_DAYS,
-    MINUTES_DAYS, PARTITIONED, SECONDS_DAYS, SNAPSHOT_BUDGET, SNAPSHOT_DAYS,
+    claude::CLAUDE_DAYS, create_partition, midnight, remove_files, rollup::roll_up_day, DAYS_AHEAD,
+    GOOD_RUNS_DAYS, MINUTES_DAYS, PARTITIONED, SECONDS_DAYS, SNAPSHOT_BUDGET, SNAPSHOT_DAYS,
 };
 
 /// The days, before `today`, rolled up again at each run: late batches still reach them.
@@ -104,6 +105,19 @@ pub async fn run_retention(
     ] {
         deleted += sqlx::query(sql)
             .bind(old)
+            .execute(db)
+            .await?
+            .rows_affected();
+    }
+    // the Claude reports, by when they came: a session goes once it has none left
+    let claude = now - Duration::days(CLAUDE_DAYS);
+    for sql in [
+        "DELETE FROM claude_requests WHERE received_at < $1",
+        "DELETE FROM claude_sessions s WHERE s.last_at < $1 \
+         AND NOT EXISTS (SELECT 1 FROM claude_requests r WHERE r.session_id = s.id)",
+    ] {
+        deleted += sqlx::query(sql)
+            .bind(claude)
             .execute(db)
             .await?
             .rows_affected();

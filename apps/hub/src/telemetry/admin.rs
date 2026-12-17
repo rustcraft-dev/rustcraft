@@ -43,6 +43,8 @@ pub fn routes() -> Router<AppState> {
         .route("/telemetry/export", get(export))
         .route("/telemetry/digest", get(super::digest::digest))
         .merge(super::runs::admin_routes())
+        .merge(super::claude::admin_routes())
+        .route("/telemetry/senders", get(super::senders::senders))
         .merge(super::tokens::routes())
         .merge(super::bridges::routes())
 }

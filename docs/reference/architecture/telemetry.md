@@ -174,7 +174,10 @@ One finished request a call, from the folder the game made of it (`agent/outbox/
   - `signals`, by name: `undone`, `rephrased`, `proposal_refused`, `hand_taken`,
     `repeated_error`, `said_not_done`, `body_stuck`, `outlier`, `no_effect`. 16 at most; an
     unknown name is kept as it is.
-  - `record`: the whole `request.json`, kept as it is and shown in the admin.
+  - `record`: the whole `request.json`, kept as it is and shown in the admin. When the game made
+    the request's bench case (`case.ron`, lot 6 of the black box), `record.case` holds its text:
+    the admin's "Copy as bench case" gives it, else one the hub proposes from the message and
+    the seed.
 - `claude`: the lines of the request's `claude.jsonl`, whole, as written (the common schema of
   the black box: `t_ms`, `tick`, `day`, `req`, `thread`, `src`, `ev`…). The hub reads one kind
   of line itself, the answers of the tools, for the Tools page:
@@ -184,7 +187,8 @@ One finished request a call, from the folder the game made of it (`agent/outbox/
 - `incidents`: one object per `incidents/NN-<type>/incident.json` of the request, whole, with
   at least `type` (`stuck`, `death`), `goal` (what the body was after: `torches`, `stage 2 of
   9`…) and `reason` (why it stopped, in a few words), and `summary`, a sentence for a person,
-  when the game can say it. The admin groups the incidents by `goal` and `reason`. `cells.ron`
+  when the game can say it, and `trial`, the text of its `trial.ron` when the game made one
+  (the admin's "Copy as arena trial"). The admin groups the incidents by `goal` and `reason`. `cells.ron`
   and `shot.jpg` stay on the player's machine.
 - `images`: 2 at most, `before` and `after`, JPEG (512 px at most, 512 KiB at most each),
   base64.
