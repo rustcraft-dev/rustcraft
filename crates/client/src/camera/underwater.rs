@@ -113,6 +113,18 @@ pub fn open_sky_color(
 
 pub use shared::world::liquid::eye_in_liquid as eye_under_water;
 
+/// Whether an eye at `eye` is dry in the hold of a vehicle under the water of `world`, as in the
+/// room of a submarine: it breathes, but sees the sea out of the portholes.
+fn in_a_sunk_hold(world: &shared::world::ChunkMap, eye: Vec3) -> bool {
+    let sea = world
+        .get_block(eye.floor().as_ivec3())
+        .is_some_and(|block| block.id.is_watery());
+    sea && world
+        .vehicles()
+        .iter()
+        .any(|(_, vehicle)| vehicle.holds_dry(eye))
+}
+
 /// Where the haze of a zone starts and where it hides everything, in blocks.
 const ZONE_FOG_START: f32 = 40.0;
 const ZONE_FOG_END: f32 = 620.0;
@@ -129,7 +141,8 @@ const ZONE_FOG_END: f32 = 620.0;
 /// sun and the moon are hidden. Around a planet, none: its ball goes on past its chunks
 /// (`vault_look::solar::ball`), behind the dust of its air if it has any. The biomes around tint
 /// the water, the fog and the colour behind the world, and thicken the fog (`biome_look`). The
-/// fog is changed in place, as the sky changes every tick.
+/// fog is changed in place, as the sky changes every tick. In the dry hold of a vehicle under the
+/// water, the sea's fog, out of its portholes.
 pub fn underwater_fog_system(
     world_map: Res<ClientWorldMap>,
     time: Res<ClientTime>,
@@ -168,12 +181,14 @@ pub fn underwater_fog_system(
     let solar = solar.and_then(|solar| solar.0);
     let air = air.as_deref().map(|air| air.shown);
     for (entity, transform, mut camera, fog, marked) in &mut cameras {
-        let liquid = eye_liquid(&world_map.blocks, transform.translation);
-        if liquid.is_some() && !marked {
+        let wet = eye_liquid(&world_map.blocks, transform.translation);
+        if wet.is_some() && !marked {
             commands.entity(entity).insert(EyesInLiquid);
-        } else if liquid.is_none() && marked {
+        } else if wet.is_none() && marked {
             commands.entity(entity).remove::<EyesInLiquid>();
         }
+        let sunk = wet.is_none() && in_a_sunk_hold(&world_map.blocks, transform.translation);
+        let liquid = wet.or(sunk.then_some(BlockId::Water));
         // in a zone of the worldgen mods (`zone_look`), its fog over the sky's
         let zone_fog = zone
             .as_deref()

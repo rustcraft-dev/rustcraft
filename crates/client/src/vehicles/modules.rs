@@ -11,7 +11,9 @@
 //! `pennant` streams downwind at the masthead. The great ships' (`Big ships`): the `flap` of a
 //! stern ramp swings down onto the quay and up again, and a deck crane at work (`crane::BUSY`)
 //! slews its `slew` and its jib (`arm`) over the container it lifts from, lowers its `hook` on its
-//! `cable`, and swings the `load` over to the other one. Each has a twin of the same name with `_far` after
+//! `cable`, and swings the `load` over to the other one. A submarine's (`Under the sea`): the
+//! `hatch` of a conning tower swings open about its hinge, a diving bell (`dive_bell`) goes down
+//! as far as it is lowered and its `dive_cable` stretches down to it. Each has a twin of the same name with `_far` after
 //! it, of fewer voxels, drawn from far (`swap_meshes`). A module broken down goes dark, smokes and
 //! sparks. A boat's hull or house painted in a livery is drawn with its atlas painted again
 //! (`super::livery`), once a model and a livery.
@@ -26,7 +28,9 @@ use shared::vehicles::naval::{
     self, point_of_sail, reefs, steer_sign, swing, Livery, OUTBOARD_SWIVEL, RUDDER_ANGLE,
 };
 use shared::vehicles::parts::{facing, parts_of, Part, PartKind};
-use shared::vehicles::{crane, lifeboat, ramp, stages, trawl, Vehicle, VehicleId, Vehicles};
+use shared::vehicles::{
+    bell, crane, lifeboat, ramp, stages, submarine, trawl, Vehicle, VehicleId, Vehicles,
+};
 use shared::world::{BlockData, BlockHitbox, BlockId, ChunkMap};
 
 use super::effects::push_of;
@@ -98,6 +102,12 @@ const NET_RATE: f32 = 0.4;
 /// How steeply a trawl's net sinks aft, in radians: slack, at rest, and towed at speed.
 const NET_SLACK: f32 = 1.0;
 const NET_TOWED: f32 = 0.35;
+/// How far the lid of a conning tower's hatch swings open, in radians about its hinge, and how
+/// fast, in radians a second.
+const HATCH_OPEN: f32 = 1.5;
+const HATCH_RATE: f32 = 3.0;
+/// How fast a diving bell is drawn going down or up its cable, in blocks a second.
+const BELL_RATE: f32 = 6.0;
 /// The mark of the names of the far models.
 pub(super) const FAR_NAME: &str = "_far";
 
@@ -190,6 +200,16 @@ pub(super) enum ModuleNode {
     },
     /// A lifeboat on its chocks, hidden once lowered.
     Boat,
+    /// The lid of the hatch of a conning tower: how far it is swung open about its hinge, in
+    /// radians, none before it is first drawn.
+    Hatch(Option<f32>),
+    /// A diving bell (`dive_bell`), or its cable (`dive_cable`): where it is drawn raised, and how
+    /// far down it is drawn, in blocks, none before it is first drawn.
+    Diving {
+        bell: bool,
+        at: Vec3,
+        depth: Option<f32>,
+    },
 }
 
 /// What of a deck crane a node is.
@@ -596,6 +616,15 @@ pub(super) fn dress_modules(
                 }
                 "pennant" => (cloth.clone(), Some(ModuleNode::Pennant(0.0))),
                 "flap" => (hull.clone(), Some(ModuleNode::Flap(None))),
+                "hatch" => (hull.clone(), Some(ModuleNode::Hatch(None))),
+                "dive_bell" | "dive_cable" => {
+                    let diving = ModuleNode::Diving {
+                        bell: name.as_ref() == "dive_bell",
+                        at: node.transform.translation,
+                        depth: None,
+                    };
+                    (hull.clone(), Some(diving))
+                }
                 "slew" | "arm" | "cable" | "hook" | "load" => {
                     let piece = match name.as_ref() {
                         "slew" => Crane::Slew,
@@ -792,7 +821,7 @@ fn crane_pose(lift: Option<&Lift>) -> (f32, f32, f32, bool) {
 }
 
 /// Whether `module` is of a boat under way, whose lights are lit: its anchor lifted, or driven.
-fn under_way(vehicle: &Vehicle, module: &ShipModule) -> bool {
+pub(super) fn under_way(vehicle: &Vehicle, module: &ShipModule) -> bool {
     naval::is_naval(module.part.id) && (!vehicle.anchored || !vehicle.controls.is_idle())
 }
 
@@ -963,6 +992,33 @@ pub(super) fn move_nodes(
                 *angle = Some(now);
                 transform.rotation = Quat::from_rotation_x(now);
             }
+            ModuleNode::Hatch(angle) => {
+                let Some(block) = vehicle.block(module.part.cell) else {
+                    continue;
+                };
+                let wanted = if submarine::is_open(block) {
+                    HATCH_OPEN
+                } else {
+                    0.0
+                };
+                let now = angle.map_or(wanted, |angle| nudge(angle, wanted, HATCH_RATE * dt));
+                *angle = Some(now);
+                transform.rotation = Quat::from_rotation_x(now);
+            }
+            ModuleNode::Diving { bell, at, depth } => {
+                let Some(block) = vehicle.block(module.part.cell) else {
+                    continue;
+                };
+                let wanted = bell::depth_of(block) as f32;
+                let now = depth.map_or(wanted, |depth| nudge(depth, wanted, BELL_RATE * dt));
+                *depth = Some(now);
+                // down the module's `z`, which is up; the cable a block long raised
+                if *bell {
+                    transform.translation = *at - Vec3::Z * now;
+                } else {
+                    transform.scale = Vec3::new(1.0, 1.0, 1.0 + now);
+                }
+            }
             ModuleNode::Crane(piece) => {
                 let (slew, reach, hang, carried) = crane_pose(module.lift.as_ref());
                 let luff = (reach / CRANE_JIB).clamp(-1.0, 1.0).acos();
@@ -1034,6 +1090,17 @@ pub(super) fn move_nodes(
                         // what is left of it flickers
                         LIVE_GLOW
                             * f32::from(u8::from((now * 23.0).sin() * (now * 7.3).sin() > 0.7))
+                    }
+                    // a searchlight switched off, or of a boat at rest, is dark
+                    Glow::Live if module.part.id == BlockId::Searchlight => {
+                        let lit = vehicle
+                            .block(module.part.cell)
+                            .is_some_and(submarine::is_lit);
+                        if lit && under_way(vehicle, module) {
+                            LIVE_GLOW
+                        } else {
+                            DEAD_GLOW
+                        }
                     }
                     Glow::Live if has_power(vehicle) || under_way(vehicle, module) => {
                         // the power runs, and its lines breathe with it

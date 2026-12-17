@@ -17,7 +17,7 @@ use shared::vehicles::{
     aboard::{helm_of, in_sealed_cockpit},
     ergol, fuel, gravity_at, links,
     parts::PartKind,
-    standard_gravity, Vehicle, VehicleId,
+    standard_gravity, submarine, Vehicle, VehicleId,
 };
 use shared::world::{BlockId, ChunkMap, MobKind};
 
@@ -159,6 +159,9 @@ pub fn vehicle_text(
         parts.push(tr("hud.vehicle.dragging").to_string());
     }
     parts.push(trf("hud.vehicle.altitude", &[("height", &height)]));
+    if submarine::has_tanks(vehicle) {
+        parts.extend(submarine_parts(vehicle, world, key_map));
+    }
     if cockpit {
         let gravity = gravity_at(world, vehicle.centre_of_mass());
         let up = -gravity.normalize_or(Vec3::NEG_Y);
@@ -197,6 +200,32 @@ pub fn vehicle_text(
     }
     parts.push(leave_text(key_map));
     parts.join("  ·  ")
+}
+
+/// The depth gauge of a submarine (`shared::vehicles::submarine`): how deep its centre is under
+/// the surface, how full its tanks are and the keys that flood and blow them, or that its hatch
+/// is open and lets no sea into them.
+fn submarine_parts(vehicle: &Vehicle, world: &ChunkMap, key_map: Option<&KeyMap>) -> Vec<String> {
+    let depth = submarine::depth_at(world, vehicle.centre_of_mass()).unwrap_or(0.0);
+    let depth = depth.round() as u32;
+    let percent = (vehicle.ballast * 100.0).round() as u32;
+    let mut parts = vec![
+        trf("hud.vehicle.depth", &[("depth", &depth)]),
+        trf("hud.vehicle.ballast", &[("percent", &percent)]),
+    ];
+    parts.push(if submarine::hatch_open(vehicle) {
+        tr("hud.vehicle.hatch_open").to_string()
+    } else {
+        let key = |action| bound_key(key_map, action);
+        trf(
+            "hud.vehicle.dive_keys",
+            &[
+                ("dive", &key(GameAction::FlyDown)),
+                ("rise", &key(GameAction::Jump)),
+            ],
+        )
+    });
+    parts
 }
 
 /// How to leave the helm, with its key.

@@ -24,6 +24,7 @@ pub mod plumes;
 pub mod power_view;
 mod ring_jets;
 pub mod sea;
+mod searchlight;
 pub mod ships;
 mod smoke;
 mod track;
@@ -108,6 +109,7 @@ pub fn vehicles_plugin(app: &mut App) {
                     plumes::light_plumes,
                     plumes::burn_plumes,
                     plumes::drift_puffs,
+                    searchlight::shine_searchlights,
                     smoke::smoke,
                 )
                     .chain()
@@ -207,6 +209,7 @@ fn apply_vehicle_news(
                 vehicle.heat = f32::from(motion.heat) / 100.0;
                 vehicle.overheated = motion.overheated;
                 vehicle.alarm = motion.alarm;
+                vehicle.ballast = f32::from(motion.ballast) / 255.0;
                 let space = solar.as_deref().map(|solar| (solar, clock));
                 tracks.push(motion.id, motions.tick, motion, vehicle, space, &globes);
             }

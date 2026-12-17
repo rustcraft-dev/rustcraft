@@ -2,7 +2,8 @@
 ships): the hulls of four widths (bow, section, stern), the helm seat, the wheelhouse, the cabin,
 the outboard motor, the screw and its rudder, the funnel, the mast and its sail, the bowsprit and
 its foresails, the lifeboat and the windlass, the great ships' deck of cabins, bridge, deck crane
-and stern ramp, and the trawler's gallows, each
+and stern ramp, the trawler's gallows, and the submarine's pressure hulls, ballast tank, conning
+tower, stern, searchlight and diving bell, each
 spanning one block or several, at a sixteenth of a block. Navy topsides over a white boot stripe
 and a red bottom, teak decks with their seams, varnished rails, white superstructures, brass and
 chrome, and the red, green and white lights of a ship under way. Deterministic.
@@ -22,7 +23,8 @@ bow. The nodes are read by name by `crates/client/src/vehicles/modules.rs`: `hul
 toward its pivot, `jib` and `staysail` about their stays, `pennant` streams downwind, a ramp's
 `flap` turns about its hinge, and a crane's `slew` and `arm` slew and luff, its `cable` stretches
 down to its `hook`, which carries its `load`, a trawl's `net` streams aft once shot, and a
-lifeboat's `boat` is hidden once lowered.
+lifeboat's `boat` is hidden once lowered. A conning tower's `hatch` swings about its hinge, a
+diving bell's `dive_bell` goes down by its depth and its `dive_cable` stretches down to it.
 
 Usage (from the repository root): just assetgen run naval_modules
 """
@@ -1305,6 +1307,267 @@ def stern_ramp():
     return "stern_ramp", {"hull": p, "flap": pivoted(f, RAMP_HINGE)}
 
 
+# Under the sea (`docs/rfcs/ship-modules.md`): the pressure hulls of a submarine, five wide and
+# five deep, laid as the hulls are (`y` along the run, `z` up, the deck at `z = 8`), around the
+# axis of their cylinder at `z = -32`; the room of the crew three wide and two high over a floor
+# at `z = -40`; and the searchlight and the diving bell's davit.
+SUB_HULL = Mat("272c33", 0.05, rough=0.55, metal=0.2, wear=0.14)
+SUB_DECK = Mat("3b4148", 0.06, rough=0.8, metal=0.1, wear=0.12)
+SUB_INSIDE = Mat("d9d3c2", 0.04, rough=0.6, wear=0.08)
+BELL_YELLOW = Mat("e0a92c", 0.06, rough=0.45, metal=0.2, wear=0.2)
+SUB_AXIS = -32
+SUB_RADIUS = 39.5
+SUB_ROOM = (24, -40, -8)
+# the top of the red bottom of a submarine, under its white boot line, in voxels from the core's
+# centre: dark steel over the axis of its hull and down its sides
+SUB_WATER = -46
+
+
+def sub_part(length, ahead=0, behind=0, top=4, side=4):
+    """An empty grid around a pressure hull `length` blocks long, with room beyond its ends."""
+    return Part((80 + 2 * side, length * 16 + ahead + behind, 82 + top), (40 + side, behind, 74))
+
+
+def pressure_body(p, radius):
+    """The solid of a pressure hull whose radius along `y` is `radius` (0 where there is none): its
+    cylinder and the flat casing of its deck, dark steel over a red bottom, a white boot line
+    between them, the casing's grating. Returns the solid."""
+    round_ = np.hypot(p.x, p.z - SUB_AXIS) < radius
+    casing = (np.abs(p.x) < 18 * radius / SUB_RADIUS) & (p.z < 8) & (p.z > SUB_AXIS) & (radius > 20)
+    solid = round_ | casing
+    p.put(solid, SUB_HULL)
+    p.paint(solid & (p.z < SUB_WATER + 1.5), HULL_WHITE)
+    p.paint(solid & (p.z < SUB_WATER), ANTIFOUL)
+    top = solid & (p.z > 6) & (np.abs(p.x) < 18)
+    p.paint(top, SUB_DECK)
+    p.paint(top & ((np.floor(p.y) % 4) == 0), GRAPHITE)
+    # the welded seams of the plates, ringing the hull
+    p.paint(solid & ((np.floor(p.y) % 24) == 0) & (p.z < 6), GRAPHITE)
+    return solid
+
+
+def sub_room(p, n):
+    """The room of the crew carved through a section `n` voxels long, open at both ends: its floor
+    plates, its painted walls, a pipe along each upper corner and a lamp under the deck."""
+    half, floor_at, ceiling = SUB_ROOM
+    room = (np.abs(p.x) < half) & (p.z > floor_at) & (p.z < ceiling) & (p.y >= 0) & (p.y < n)
+    p.cut(room)
+    inside = (np.abs(p.x) < half + 2) & (p.z > floor_at - 2) & (p.z < ceiling + 2) & (p.y >= 0) & (p.y < n)
+    p.paint(inside, SUB_INSIDE)
+    floor = inside & (p.z <= floor_at)
+    p.paint(floor, STEEL)
+    p.paint(floor & (((np.floor(p.x / 3) + np.floor(p.y / 3)) % 2) == 0), GRAPHITE)
+    for s in (-1, 1):
+        p.put(p.cyl((s * (half - 2), 0, ceiling - 2.5), (s * (half - 2), n, ceiling - 2.5), 1.3), BRASS)
+    for y in range(8, n, 16):
+        p.put(p.box(-3, 3, y - 2, y + 2, ceiling - 1.5, ceiling), BRASS)
+        p.put(p.box(-2, 2, y - 1.5, y + 1.5, ceiling - 2.5, ceiling - 1.5), LAMP)
+
+
+def sub_bulkhead(p, at_y):
+    """A bulkhead where the room of the sections beside ends at `at_y`: its riveted plate."""
+    half, floor_at, ceiling = SUB_ROOM
+    face = (np.abs(p.x) < half) & (p.z > floor_at) & (p.z < ceiling) & (np.abs(p.y - at_y) < 1.5)
+    p.paint(face, SUB_INSIDE)
+    p.paint(face & ((np.floor(p.x) % 8) == 0) & ((np.floor(p.z) % 8) == 0), BRASS)
+
+
+def pressure_hull(name, kind="section"):
+    """A section of pressure hull three blocks long around the room of its crew; with `portholes`,
+    two brass-rimmed glass portholes a side to look out of; a `tank`, all tank with no room, its
+    flood holes along its bottom and its vent valve on the casing."""
+    n = 48
+    p = sub_part(3)
+    radius = np.where((p.y >= 0) & (p.y < n), SUB_RADIUS, 0.0)
+    pressure_body(p, radius)
+    parts = {"hull": p}
+    if kind == "tank":
+        for s in (-1, 1):
+            holes = (p.x * s > 28) & (np.abs(p.z - (SUB_AXIS - 22)) < 2.5) & ((np.floor(p.y) % 8) < 4)
+            p.cut(holes & (p.y > 3) & (p.y < n - 3))
+        p.put(p.cyl((0, 24, 8), (0, 24, 11), 3.5), STEEL)
+        p.put(p.cyl((0, 24, 11), (0, 24, 12), 2), BRASS)
+        sub_bulkhead(p, 0.5)
+        sub_bulkhead(p, n - 0.5)
+        return name, parts
+    sub_room(p, n)
+    if kind == "portholes":
+        glass = Part(p.v.shape, p.origin)
+        for y in (12, 36):
+            d = np.hypot(p.y - y, p.z + 24)
+            through = (np.abs(p.x) > 20) & (d < 4.5)
+            p.cut(through)
+            p.put((np.abs(p.x) > 32) & (np.abs(p.x) < SUB_RADIUS + 1) & (d >= 4.5) & (d < 7), BRASS)
+            glass.put(through & (np.abs(p.x) > 34) & (np.abs(p.x) < 35.5), GLASS)
+        parts["glass"] = glass
+    return name, parts
+
+
+def pressure_bow():
+    """The bow of a submarine: the pressure hull rounded to its nose four blocks ahead, the bow
+    planes folded along its casing, a bulkhead behind."""
+    p = sub_part(4, ahead=2)
+    t = np.clip((p.y - 24) / 40, 0, 1)
+    radius = np.where((p.y >= 0) & (p.y < 64), SUB_RADIUS * np.sqrt(np.clip(1 - t**2, 0, 1)), 0.0)
+    solid = pressure_body(p, radius)
+    p.paint(solid & (np.hypot(p.x, p.z - SUB_AXIS) < 5) & (p.y > 60), BRASS)
+    p.put((np.abs(p.x) > 30) & (np.abs(p.x) < 44) & (p.y > 20) & (p.y < 34) & (p.z > -3) & (p.z < -1), SUB_HULL)
+    sub_bulkhead(p, 0.5)
+    return "pressure_bow", {"hull": p}
+
+
+# the screw of a submarine's stern, in voxels: where it turns past the end of its hull, on the
+# hull's axis (`SUB_SCREW` of `crates/server/src/vehicles/forces.rs` is at the stern's centre)
+SUB_SCREW_AT = (0, 54, SUB_AXIS)
+SUB_RUDDER_AT = (0, 40, SUB_AXIS)
+
+
+def pressure_stern():
+    """The stern of a submarine: the pressure hull drawn to a point three blocks aft, its cross of
+    planes and fins, the rudder behind the fins, and the screw on its shaft past the end. `y` aft,
+    `z` up."""
+    p = sub_part(3, ahead=22)
+    t = np.clip(p.y / 48, 0, 1)
+    radius = np.where((p.y >= 0) & (p.y < 48), SUB_RADIUS * (1 - 0.82 * t**1.6), 0.0)
+    pressure_body(p, radius)
+    sub_bulkhead(p, 0.5)
+    p.put(p.cyl((0, 40, SUB_AXIS), (0, 54, SUB_AXIS), 2.2), STEEL)
+    # the stern planes across, and the fixed fins over and under
+    p.put((np.abs(p.x) < 46) & (p.y > 24) & (p.y < 40) & (np.abs(p.z - SUB_AXIS) < 1.2) & (np.abs(p.x) > 6), SUB_HULL)
+    p.put((np.abs(p.x) < 1.2) & (p.y > 24) & (p.y < 40) & (np.abs(p.z - SUB_AXIS) < 30) & (np.abs(p.z - SUB_AXIS) > 6), SUB_HULL)
+    rud = Part((6, 12, 64), (3, 1, 32))
+    rud.put(rud.box(-1.0, 1.0, 0, 9, -28, 28) & (np.abs(rud.z) > 4), SUB_HULL)
+    rud.paint(rud.box(-1.0, 1.0, 0, 9, -28, 28) & (rud.z < SUB_WATER - SUB_AXIS), ANTIFOUL)
+    spin = Part((30, 10, 30), (15, 4, 15))
+    spin.put(spin.tube((0, -2.5, 0), (0, 4, 0), 2.6, 1.2), BRONZE)
+    blade = (spin.r < 13) & (spin.r > 2) & spin.angular(7, 0.2, 0.0)
+    skew = np.abs(spin.y - (spin.a % (2 * np.pi / 7) - np.pi / 7) * 1.6) < 1.2
+    spin.put(blade & skew, BRONZE)
+    return "pressure_stern", {"hull": p, "rudder": pivoted(rud, SUB_RUDDER_AT), "spin": pivoted(spin, SUB_SCREW_AT)}
+
+
+# the hatch of the conning tower, in voxels: its centre, the radius of its opening, and its hinge
+# on the side of the sail, about which the client swings its lid (`HATCH` of
+# `crates/shared/src/vehicles/submarine.rs` is its cell)
+HATCH_AT = (-16, 40)
+HATCH_R = 5.5
+HATCH_HINGE = (-16, 33.5, 10)
+
+
+def conning_tower():
+    """A section of pressure hull under the sail: the sail streamlined over the deck, its bridge
+    windows, the fairwater planes, two periscopes and a mast; aft of it, the hatch in the deck on
+    its coaming, over a ladder down into the room. The `hatch` is its lid, hinged on the side of
+    the sail."""
+    name, parts = pressure_hull("conning_tower")
+    p = parts["hull"]
+    # the sail, a teardrop in plan
+    u = (p.y - 16) / 15.5
+    w = 7.5 * np.sqrt(np.clip(1 - u**2, 0, 1)) * (1 - 0.25 * np.clip(-u, 0, 1))
+    sail = (np.abs(p.x) < w) & (p.z >= 6) & (p.z < 54)
+    p.put(sail, SUB_HULL)
+    p.paint(sail & (p.z > 51), GRAPHITE)
+    p.paint(sail & (p.z > 44) & (p.z < 47) & (p.y < 12) & (p.y > 3), GLASS)
+    p.cut((np.abs(p.x) < np.maximum(w - 1.5, 0)) & (p.z > 50) & (p.y > 4) & (p.y < 20))
+    for s in (-1, 1):
+        p.put((p.x * s > 6) & (p.x * s < 22) & (p.y > 6) & (p.y < 15) & (np.abs(p.z - 38) < 1.2), SUB_HULL)
+    for y, top, r in ((20, 72, 1.3), (24, 66, 1.1), (27, 62, 0.8)):
+        p.put(p.cyl((0, y, 50), (0, y, top), r), STEEL)
+    p.put(p.cyl((0, 20, 70), (0, 22.5, 70), 1.6), GRAPHITE)
+    # the hatch: its coaming, the opening down through the deck, the ladder below
+    hx, hy = HATCH_AT
+    d = np.hypot(p.x - hx, p.y - hy)
+    p.cut((d < HATCH_R) & (p.z > SUB_ROOM[2] - 1) & (p.z < 12))
+    p.put((d >= HATCH_R) & (d < HATCH_R + 1.6) & (p.z >= 6) & (p.z < 10), STEEL)
+    lx = -20
+    for y in (hy - 4.5, hy + 4.5):
+        p.put(p.box(lx - 1, lx + 1, y - 0.8, y + 0.8, SUB_ROOM[1] - 0.5, 9), STEEL)
+    for z in np.arange(SUB_ROOM[1] + 4, 8, 5.0):
+        p.put(p.box(lx - 0.8, lx + 0.8, hy - 4, hy + 4, z - 0.7, z + 0.7), BRASS)
+    lid = Part((16, 16, 6), (8, 1, 1))
+    disc = (np.hypot(lid.x, lid.y - HATCH_R - 1) < HATCH_R + 1.2) & (lid.z > -0.5) & (lid.z < 1.2)
+    lid.put(disc, SUB_HULL)
+    lid.put((np.abs(np.hypot(lid.x, lid.y - HATCH_R - 1) - 2.6) < 0.6) & (lid.z >= 1.2) & (lid.z < 2.2), BRASS)
+    lid.put(lid.box(-1.5, 1.5, -0.5, 1.5, -0.5, 1.5), STEEL)
+    parts["hatch"] = pivoted(lid, HATCH_HINGE)
+    return name, parts
+
+
+def searchlight():
+    """A searchlight on its pedestal: a drum on a yoke, finned, its brass-rimmed lens ahead, which
+    glows while it shines (`live`). `y` ahead, `z` up, standing on the deck at `z = -8`."""
+    p = Part((18, 18, 20), (9, 0, 11))
+    p.put(p.box(-4, 4, 3, 13, -8, -5), GRAPHITE)
+    p.put(p.cyl((0, 8, -5), (0, 8, -2), 3), STEEL)
+    p.put((np.abs(np.abs(p.x) - 6) < 0.8) & (p.y > 6) & (p.y < 10) & (p.z > -3) & (p.z < 2), STEEL)
+    drum = p.cyl((0, 2, 2), (0, 13, 2), 5.5)
+    p.put(drum, SUB_HULL)
+    p.paint(drum & ((np.floor(p.y) % 3) == 0) & (p.y < 10), GRAPHITE)
+    p.put((np.abs(np.hypot(p.x, p.z - 2) - 5.2) < 1.0) & (p.y > 12.5) & (p.y < 14.5), BRASS)
+    live = Part(p.v.shape, p.origin)
+    live.put(live.cyl((0, 13, 2), (0, 14, 2), 4.4), LAMP)
+    return "searchlight", {"hull": p, "live": live}
+
+
+# the diving bell, in voxels: the sheave at the tip of the davit's arm, where its cable hangs,
+# and the top of the bell raised, which the client lowers by its depth (`ARM` and
+# `ARM_HEIGHT` of `crates/shared/src/vehicles/bell.rs`)
+BELL_SHEAVE = (0, 56, 24)
+BELL_TOP = (0, 56, 8)
+
+
+def diving_bell():
+    """The davit of a diving bell out of a transom, `y` aft, `z` up: its bracket and post, and the
+    arm out over the water to the sheave. The `dive_cable` hangs a block down from the sheave
+    (the client stretches it to the bell); the `dive_bell` is a yellow bell of steel, open
+    underneath, its crown's lifting eye, its viewports and its ballast ring at the rim."""
+    p = Part((16, 66, 52), (8, 0, 12))
+    p.put(p.box(-6, 6, 0, 3, -8, 8), GRAPHITE)
+    p.put(p.cyl((0, 8, -8), (0, 8, 36), 3), HULL_WHITE)
+    p.put(p.cyl((0, 1, -2), (0, 8, -2), 1.5) | p.cyl((0, 1, 4), (0, 8, 4), 1.5), STEEL)
+    p.put(p.box(-2.5, 2.5, 5, 58, 28, 35), HULL_WHITE)
+    p.paint(p.box(-2.5, 2.5, 5, 58, 28, 35) & ((np.floor(p.y) % 12) < 2), BLACK)
+    p.put(p.cyl((-3.5, 56, 28), (3.5, 56, 28), 4), STEEL)
+    p.put(p.cyl((-4, 56, 28), (4, 56, 28), 1.2), BRASS)
+    cable = Part((4, 4, 20), (2, 2, 18))
+    cable.put(cable.box(-0.7, 0.7, -0.7, 0.7, -16, 0), STEEL)
+    b = Part((52, 52, 54), (26, 26, 50))
+    zf = b.z
+    radius = 14 + 9 * np.clip(-zf / 46, 0, 1) ** 0.7
+    dome = np.hypot(b.x, b.y) < np.where(zf > -10, 14 * np.sqrt(np.clip(1 - ((zf + 10) / 10) ** 2, 0, 1)), radius)
+    body = dome & (zf < 0) & (zf > -48)
+    b.put(body, BELL_YELLOW)
+    inner = (np.hypot(b.x, b.y) < radius - 2.5) & (zf < -12) & (zf > -49)
+    b.cut(inner)
+    b.paint(body & (zf < -43), GRAPHITE)
+    for k in range(4):
+        a = k * np.pi / 2 + np.pi / 4
+        c = np.array([np.cos(a), np.sin(a)])
+        d = np.hypot(b.x - c[0] * (radius - 1), b.y - c[1] * (radius - 1))
+        b.paint(body & (np.hypot(d, zf + 26) < 4.5), BRASS)
+        b.paint(body & (np.hypot(d, zf + 26) < 3), GLASS)
+    b.put((np.abs(np.hypot(b.x, zf - 2) - 2.2) < 0.8) & (np.abs(b.y) < 0.8), STEEL)
+    b.put(b.cyl((0, 0, -2), (0, 0, 0.5), 2.5), STEEL)
+    return "diving_bell", {
+        "hull": p,
+        "dive_cable": pivoted(cable, BELL_SHEAVE),
+        "dive_bell": pivoted(b, BELL_TOP),
+    }
+
+
+# under the sea: after the others, which keep their seeds
+SUBS = [
+    pressure_bow,
+    lambda: pressure_hull("pressure_hull"),
+    lambda: pressure_hull("porthole_hull", "portholes"),
+    lambda: pressure_hull("ballast_tank", "tank"),
+    conning_tower,
+    pressure_stern,
+    searchlight,
+    diving_bell,
+]
+
+
 HULLS = [
     (lambda: bow(3, 3, 1, "small_bow"), False),
     (lambda: hull_section(3, 2, 1, "small_hull"), False),
@@ -1366,7 +1629,7 @@ GREAT_FITTINGS = ("passenger_deck", "ship_bridge", "deck_crane", "trawl_winch")
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     only = set(sys.argv[1:])
-    makers = [make for make, _ in HULLS] + FITTINGS + HOLLOWS + GREAT
+    makers = [make for make, _ in HULLS] + FITTINGS + HOLLOWS + GREAT + SUBS
     for i, make in enumerate(makers):
         name, parts = make()
         if only and name not in only:

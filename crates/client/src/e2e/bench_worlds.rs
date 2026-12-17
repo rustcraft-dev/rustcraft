@@ -175,7 +175,11 @@ fn into_the_basin() -> (Harness, Vec<Boat>) {
     // the boats, named by what they are built of, with their boxes
     let named = |blocks: &[BlockId]| {
         let has = |id| blocks.contains(&id);
-        if has(BlockId::SternRamp) {
+        if has(BlockId::PressureBow) {
+            Some("submarine")
+        } else if has(BlockId::DivingBell) {
+            Some("tender")
+        } else if has(BlockId::SternRamp) {
             Some("ferry")
         } else if has(BlockId::GreatBow) {
             Some("liner")
@@ -991,4 +995,182 @@ fn the_harbour() {
         boat + off * 16.0 + side * 6.0 + Vec3::Y * 8.0,
         (boat + post) / 2.0,
     );
+}
+
+/// Not a check: the submarine and the tender in the showground's pit. The submarine off its bow
+/// and its stern, its hatch open (on the client's copy); then boarded through its room, dived from
+/// its helm and let go under the surface: the helm's view with its depth gauge, its room, the boat
+/// seen from the sea with its searchlight; blown back up and seen by night. The tender's bell
+/// lowered by a right click on its davit, seen from the water, and from inside its air.
+#[test]
+#[ignore = "review: UI_SNAPSHOTS=1 cargo test --release -p client --lib under_the_sea -- --ignored"]
+fn under_the_sea() {
+    use super::mobs::{look_at, right_click};
+    use shared::vehicles::{bell, submarine, VehicleId};
+    use shared::world::BlockId;
+
+    let (mut h, boats) = into_the_basin();
+    let boat = |name: &str| *boats.iter().find(|boat| boat.0 == name).expect(name);
+    let player = |w: &World| {
+        let mut players = w
+            .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
+            .unwrap();
+        players.single(w).unwrap().clone()
+    };
+    // a cell of a block of the vehicle `id`, in the world, and its box
+    let cell_of = |w: &World, id: VehicleId, of: BlockId, offset: Vec3| {
+        let world = w.resource::<ClientWorldMap>();
+        let vehicle = world.blocks.vehicles().get(id).expect("the boat");
+        let (cell, _) = vehicle
+            .blocks()
+            .find(|(_, block)| block.id == of)
+            .unwrap_or_else(|| panic!("its {of:?}"));
+        let (lo, hi) = vehicle.world_box().unwrap();
+        (vehicle.pose.to_world(cell.as_vec3() + offset), (lo, hi))
+    };
+    let (_, sub, centre, size) = boat("submarine");
+    let far = size.length() * 0.8 + 4.0;
+    let bow_eye = centre + Vec3::new(-0.85, 0.42, -0.75).normalize() * far;
+    boat_shot(&mut h, "sub-bow", bow_eye, centre);
+    let stern_eye = centre + Vec3::new(-0.9, 0.3, 0.8).normalize() * far;
+    boat_shot(&mut h, "sub-stern", stern_eye, centre);
+
+    // its hatch open, as drawn
+    {
+        let mut world = h.world_mut().resource_mut::<ClientWorldMap>();
+        let vehicle = world.blocks.vehicles_mut().get_mut(sub).unwrap();
+        let (cell, block) = vehicle
+            .blocks()
+            .find(|(_, block)| block.id == BlockId::ConningTower)
+            .unwrap();
+        let open = shared::world::BlockData {
+            level: block.level | submarine::HATCH_OPEN,
+            ..block
+        };
+        vehicle.set_block(cell, Some(open)).unwrap();
+    }
+    h.frames(60);
+    let (tower, _) = cell_of(h.world(), sub, BlockId::ConningTower, Vec3::splat(0.5));
+    let eye = tower + Vec3::new(-6.0, 5.0, 7.0);
+    boat_shot(&mut h, "sub-hatch-open", eye, tower);
+
+    // into its room and seated at its helm
+    let (seat, (_, surfaced_top)) = cell_of(h.world(), sub, BlockId::HelmSeat, Vec3::splat(0.5));
+    let pose = {
+        let world = h.world().resource::<ClientWorldMap>();
+        world.blocks.vehicles().get(sub).unwrap().pose
+    };
+    for attempt in 0.. {
+        if attempt == 4 {
+            h.snapshot("sub-not-seated");
+            panic!("not seated at the helm");
+        }
+        let stand = seat + pose.dir_to_world(Vec3::Z) + Vec3::Y * 0.2;
+        h.command(&format!("/tp {:.3} {:.3} {:.3}", stand.x, stand.y, stand.z));
+        h.frames(60);
+        look_at(&mut h, seat);
+        h.frames(3);
+        right_click(&mut h);
+        h.frames(60);
+        if player(h.world()).sitting.is_some() {
+            break;
+        }
+    }
+    let ballast = |w: &World| {
+        let world = w.resource::<ClientWorldMap>();
+        world.blocks.vehicles().get(sub).unwrap().ballast
+    };
+    h.key_down(KeyCode::ShiftLeft);
+    h.wait_until("the tanks flooded", SERVER, |w| ballast(w) > 0.95);
+    h.key_up(KeyCode::ShiftLeft);
+    let height = surfaced_top.y - (centre.y - size.y / 2.0);
+    h.wait_until("the submarine under", SERVER, |w| {
+        cell_of(w, sub, BlockId::HelmSeat, Vec3::ZERO).1 .1.y < surfaced_top.y - height - 2.0
+    });
+    h.frames(240);
+    h.snapshot("sub-helm");
+    let (seat, (lo, hi)) = cell_of(h.world(), sub, BlockId::HelmSeat, Vec3::splat(0.5));
+    let pose = {
+        let world = h.world().resource::<ClientWorldMap>();
+        world.blocks.vehicles().get(sub).unwrap().pose
+    };
+    let ahead = pose.dir_to_world(Vec3::NEG_Z);
+    let room = seat + Vec3::Y * 1.1 + pose.dir_to_world(Vec3::Z) * 1.2;
+    super::places::shoot(&mut h, "sub-room", room, room + ahead * 8.0, Vec3::Y);
+    let side = pose.dir_to_world(Vec3::X);
+    let middle = (lo + hi) / 2.0;
+    let out = middle + side * 14.0 + ahead * 6.0 + Vec3::Y * 2.0;
+    super::places::shoot(&mut h, "sub-under", out, middle, Vec3::Y);
+    let (lamp, _) = cell_of(h.world(), sub, BlockId::Searchlight, Vec3::splat(0.5));
+    let beam = lamp + ahead * 16.0 + side * 9.0 + Vec3::Y * 3.0;
+    super::places::shoot(&mut h, "sub-searchlight", beam, lamp + ahead * 6.0, Vec3::Y);
+
+    // blown back up, by night
+    h.key_down(KeyCode::Space);
+    h.wait_until("the tanks blown", SERVER, |w| ballast(w) < 0.05);
+    h.key_up(KeyCode::Space);
+    h.wait_until("the submarine up", SERVER, |w| {
+        cell_of(w, sub, BlockId::HelmSeat, Vec3::ZERO).1 .1.y > surfaced_top.y - 1.0
+    });
+    h.command("/time set midnight");
+    h.frames(120);
+    let (lamp, _) = cell_of(h.world(), sub, BlockId::Searchlight, Vec3::splat(0.5));
+    let night = lamp + ahead * 18.0 + side * 10.0 + Vec3::Y * 6.0;
+    super::places::shoot(&mut h, "sub-night", night, lamp + ahead * 8.0, Vec3::Y);
+    h.command("/time set noon");
+    h.press(KeyCode::KeyF);
+    h.frames(30);
+
+    // the tender's bell, lowered by a right click on its davit
+    let (_, tender, _, _) = boat("tender");
+    let (davit, _) = cell_of(h.world(), tender, BlockId::DivingBell, Vec3::splat(0.5));
+    let depth = |w: &World| {
+        let world = w.resource::<ClientWorldMap>();
+        let vehicle = world.blocks.vehicles().get(tender).unwrap();
+        vehicle
+            .blocks()
+            .find(|(_, block)| block.id == BlockId::DivingBell)
+            .map_or(0, |(_, block)| bell::depth_of(&block))
+    };
+    for attempt in 0.. {
+        if attempt == 4 {
+            h.snapshot("bell-not-lowered");
+            panic!("the bell did not go down");
+        }
+        let stand = davit + Vec3::new(2.5, 1.5, -1.5);
+        h.command(&format!("/tp {:.3} {:.3} {:.3}", stand.x, stand.y, stand.z));
+        h.frames(60);
+        look_at(&mut h, davit);
+        h.frames(3);
+        right_click(&mut h);
+        h.frames(60);
+        if depth(h.world()) > 0 {
+            break;
+        }
+    }
+    h.frames(240);
+    let air = {
+        let world = h.world().resource::<ClientWorldMap>();
+        let vehicle = world.blocks.vehicles().get(tender).unwrap();
+        let cells = bell::air(vehicle);
+        vehicle.pose.to_world(cells[0].as_vec3() + Vec3::splat(0.5))
+    };
+    super::places::shoot(
+        &mut h,
+        "bell-lowered",
+        air + Vec3::new(9.0, 3.0, 7.0),
+        air,
+        Vec3::Y,
+    );
+    let cable = (davit + air) / 2.0;
+    super::places::shoot(
+        &mut h,
+        "bell-cable",
+        cable + Vec3::new(14.0, 2.0, 10.0),
+        cable,
+        Vec3::Y,
+    );
+    h.command(&format!("/tp {:.3} {:.3} {:.3}", air.x, air.y - 0.4, air.z));
+    h.frames(120);
+    h.snapshot("bell-inside");
 }
