@@ -309,7 +309,7 @@
 			>{verdict.hours.toFixed(1)} h, too early</span
 		>
 	{:else if verdict.state === 'worse'}
-		<a class="perf-link" href={resolve('/insight/performance')} title="Against {verdict.against ?? 'the commit before'}"
+		<a class="perf-link" href={resolve('/reports/performance')} title="Against {verdict.against ?? 'the commit before'}"
 			><Pill tone="warn">{worstChange(verdict.changes) ?? 'worse'}</Pill></a
 		>
 	{:else}

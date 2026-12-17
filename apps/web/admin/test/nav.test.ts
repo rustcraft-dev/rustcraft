@@ -35,3 +35,19 @@ test('each route is the page of one row of the navigation at most', () => {
 	const routes = pages(NAV).map((page) => page.href.replace(/^\/admin/, '') || '/');
 	for (const route of routes) expect(pages(NAV).filter((page) => page.match(route)).length).toBe(1);
 });
+
+test('every old address leads to a page of the navigation', async () => {
+	const { MOVED, movedTo } = await import('../src/lib/moved.ts');
+	for (const [from] of MOVED) {
+		const to = movedTo(from)!;
+		expect(pages(NAV).some((page) => page.match(to))).toBe(true);
+	}
+});
+
+test('a page that left Insight is still found by the old name of its group', async () => {
+	const { MOVED, movedTo } = await import('../src/lib/moved.ts');
+	for (const [from] of MOVED.filter(([from]) => from.startsWith('/insight/'))) {
+		const page = pages(NAV).find((page) => page.match(movedTo(from)!))!;
+		expect(page.keywords).toContain('insight');
+	}
+});

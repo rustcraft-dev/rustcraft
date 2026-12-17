@@ -304,7 +304,7 @@
 						}
 					: unknown('The telemetry did not answer.')),
 				why: 'Who runs what. A deploy that breaks players shows here first.',
-				action: { type: 'link', href: resolve('/insight/performance'), label: 'Open Performance' },
+				action: { type: 'link', href: resolve('/reports/performance'), label: 'Open Performance' },
 				how: 'From the telemetry of the games.'
 			}
 		];

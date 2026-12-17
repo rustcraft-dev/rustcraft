@@ -284,7 +284,7 @@
 {#snippet tickPill(tick: WorldTick)}
 	<a
 		class="tick"
-		href={resolve('/insight/performance/servers/[id]', { id: tick.server_id })}
+		href={resolve('/reports/performance/servers/[id]', { id: tick.server_id })}
 		title="The 95th percentile of its ticks over its last minutes; a tick has 50 ms"
 		><Pill tone={tick.tick_p95 < TICK_BUDGET_MS ? 'ok' : 'warn'}>tick p95 {Math.round(tick.tick_p95)} ms</Pill></a
 	>

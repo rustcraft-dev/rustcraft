@@ -441,7 +441,7 @@
 
 					<Panel title="Closed, last 7 days">
 						{#snippet footer()}
-							<a href={resolve('/insight/audit')}>All moderation actions in the log</a>
+							<a href={resolve('/audit')}>All moderation actions in the log</a>
 						{/snippet}
 						{#if overview.closed.length === 0}
 							<p class="muted">Nothing in the last 7 days.</p>

@@ -95,14 +95,18 @@
 		'/ship/deploys': resolve('/ship/deploys'),
 		'/machine/containers': resolve('/machine/containers'),
 		'/machine/logs': resolve('/machine/logs'),
-		'/audit': resolve('/insight/audit'),
-		'/log': resolve('/insight/audit'),
-		'/performance': resolve('/insight/performance'),
-		'/insight/performance': resolve('/insight/performance'),
-		'/insight/audit': resolve('/insight/audit')
+		'/audit': resolve('/audit'),
+		'/log': resolve('/audit'),
+		'/insight/audit': resolve('/audit'),
+		'/performance': resolve('/reports/performance'),
+		'/insight/performance': resolve('/reports/performance'),
+		'/reports/performance': resolve('/reports/performance'),
+		'/reports/crashes': resolve('/reports/crashes'),
+		'/reports/claude': resolve('/reports/claude'),
+		'/reports/senders': resolve('/reports/senders')
 	};
 	/** The pages the hub may link to that a moderator cannot open. */
-	const ADMIN_ONLY = ['/realms', '/invites', '/releases', '/ship', '/machine', '/performance', '/insight/performance'];
+	const ADMIN_ONLY = ['/realms', '/invites', '/releases', '/ship', '/machine', '/performance', '/insight/performance', '/reports'];
 	function adminOnly(href: string): boolean {
 		return ADMIN_ONLY.some((path) => href === path || href.startsWith(`${path}/`));
 	}
@@ -139,7 +143,7 @@
 					: build.running
 						? null
 						: 'It is not the build the hub runs.',
-				href: '/insight/performance',
+				href: '/reports/performance',
 				action: 'See the performance'
 			});
 		}
@@ -564,7 +568,7 @@
 						{/each}
 					</ul>
 				{/if}
-				<a class="small" href={resolve('/insight/audit')}>{isAdmin() ? 'Full log' : 'Your actions in the log'}</a>
+				<a class="small" href={resolve('/audit')}>{isAdmin() ? 'Full log' : 'Your actions in the log'}</a>
 			</section>
 		</div>
 	{:else if !error}

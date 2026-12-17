@@ -1,12 +1,24 @@
-<!-- The crashes of the period, by cause: the causes with the latest crash first, each one's runs
-     under it. A run opens its whole report, in plain text. -->
+<!-- Reports › Crashes: every crash the games and the servers sent in the period, by cause, the
+     causes with the latest crash first, each one's runs under it. A run opens its whole report,
+     in plain text. It was a tab of Performance; its old address leads here (moved.ts). -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { messageOf } from '#lib/api/client.ts';
 	import Time from '#lib/components/Time.svelte';
-	import { LinkButton, Panel, Table } from '#lib/ui/index.ts';
-	import { crashHref, daysOf, span, telemetryApi, type Crash, type CrashList } from '#lib/telemetry.ts';
+	import { isoTime } from '#lib/format.ts';
+	import { setQuery } from '#lib/url.ts';
+	import { Chip, LinkButton, PageHeader, Panel, Stat, Table } from '#lib/ui/index.ts';
+	import {
+		PERIODS,
+		crashHref,
+		daysOf,
+		percent,
+		span,
+		telemetryApi,
+		type Crash,
+		type CrashList
+	} from '#lib/telemetry.ts';
 
 	const days = $derived(daysOf(page.url.searchParams));
 
@@ -44,11 +56,49 @@
 	function plural(count: number, word: string, many: string): string {
 		return `${count} ${count === 1 ? word : many}`;
 	}
+
+	const digest = $derived(
+		`/v1/admin/telemetry/digest?since=${encodeURIComponent(isoTime(Date.now() / 1000 - days * 86400))}`
+	);
+	/** The runs that ended without a crash; the crashes listed are the latest `limit` at most. */
+	const crashFree = $derived(
+		list && list.runs > 0 ? Math.max(0, list.runs - list.crashes.length) / list.runs : null
+	);
+	const players = $derived(new Set((list?.crashes ?? []).map((crash) => crash.realm ?? crash.player ?? crash.installation)).size);
 </script>
 
 <svelte:head>
-	<title>Crashes · Performance · rustcraft hub admin</title>
+	<title>Crashes · Reports · rustcraft hub admin</title>
 </svelte:head>
+
+<div class="page">
+<PageHeader
+	eyebrow="Reports"
+	mode="perf"
+	title="Crashes"
+	subtitle="Every crash the games and the servers sent, grouped by cause. Each report holds the stacks and the end of the log."
+>
+	{#snippet actions()}
+		<LinkButton href={digest} external title="The period in plain text, for an agent">Digest for an agent</LinkButton>
+	{/snippet}
+	<div class="periods" role="group" aria-label="Period">
+		{#each PERIODS as period (period.value)}
+			<Chip
+				color="var(--mode-perf)"
+				pressed={String(days) === period.value}
+				onclick={() => setQuery({ days: period.value === '14' ? null : period.value })}>{period.label}</Chip
+			>
+		{/each}
+	</div>
+</PageHeader>
+
+{#if list && !error}
+	<div class="stats">
+		<Stat label="Crashes" value={list.crashes.length} note={plural(causes.length, 'cause', 'causes')} />
+		<Stat label="Runs reported" value={list.runs} note={plural(players, 'sender', 'senders') + ' crashed'} />
+		<Stat label="Crash-free runs" value={percent(crashFree)} note="of the period" />
+	</div>
+{/if}
 
 {#if error}
 	<p class="form-error" role="alert">{error}</p>
@@ -94,7 +144,7 @@
 							<td class="nowrap">
 								<LinkButton href={crashHref(crash.run)} external>Report</LinkButton>
 								{#if crash.session && !crash.realm}
-									<a href={resolve('/insight/performance/sessions/[id]', { id: crash.session })}>Session</a>
+									<a href={resolve('/reports/performance/sessions/[id]', { id: crash.session })}>Session</a>
 								{/if}
 							</td>
 						</tr>
@@ -106,3 +156,18 @@
 		<p class="empty">No crash in this period.</p>
 	{/each}
 {/if}
+</div>
+
+<style>
+	.periods {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin-top: 10px;
+	}
+	.stats {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+		gap: 12px;
+	}
+</style>

@@ -1,13 +1,13 @@
-<!-- Performance: one page in six tabs (Overview, Crashes, Sessions, Hitches, Machines, Servers), each tab
-     the route it always had, so that links and the palette lead to it. The head holds the period
-     (`?days=`, kept from tab to tab) and the digest for an agent. The file of a session or of a
-     server has its own head, under the tab it belongs to. -->
+<!-- Reports › Claude: what players asked /claude, what it did and where it went wrong, from the
+     games whose player sends their Claude reports. Four tabs (Overview, Requests, Tools,
+     Incidents), each a route; the head holds the period (`?days=`, kept from tab to tab) and the
+     digest for an agent. A request's page has its own head. -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { isoTime } from '#lib/format.ts';
+	import { digestHref } from '#lib/claude.ts';
 	import { PERIODS, daysOf } from '#lib/telemetry.ts';
 	import { setQuery } from '#lib/url.ts';
 	import { Chip, LinkButton, PageHeader, Tabs, type TabItem } from '#lib/ui/index.ts';
@@ -15,17 +15,15 @@
 	let { children }: { children: Snippet } = $props();
 
 	const TABS = [
-		{ id: 'overview', label: 'Overview', href: '/insight/performance', exact: true },
-		{ id: 'crashes', label: 'Crashes', href: '/insight/performance/crashes', exact: true },
-		{ id: 'sessions', label: 'Sessions', href: '/insight/performance/sessions', exact: true },
-		{ id: 'hitches', label: 'Hitches', href: '/insight/performance/culprits', exact: true },
-		{ id: 'machines', label: 'Machines', href: '/insight/performance/machines', exact: true },
-		{ id: 'servers', label: 'Servers', href: '/insight/performance/servers', exact: true }
+		{ id: 'overview', label: 'Overview', href: '/reports/claude' },
+		{ id: 'requests', label: 'Requests', href: '/reports/claude/requests' },
+		{ id: 'tools', label: 'Tools', href: '/reports/claude/tools' },
+		{ id: 'incidents', label: 'Incidents', href: '/reports/claude/incidents' }
 	] as const;
 	const tabs: TabItem[] = TABS.map(({ id, label }) => ({ id, label }));
 
 	const routeId = $derived(page.route.id ?? '');
-	/** The tab of the route shown; none on the file of a session or a server. */
+	/** The tab of the route shown; none on a request's page. */
 	const current = $derived(TABS.find((tab) => tab.href === routeId)?.id ?? null);
 
 	const days = $derived(daysOf(page.url.searchParams));
@@ -36,28 +34,26 @@
 		if (tab) goto(resolve(tab.href) + query);
 	}
 
-	const digest = $derived(
-		`/v1/admin/telemetry/digest?since=${encodeURIComponent(isoTime(Date.now() / 1000 - days * 86400))}`
-	);
+	const digest = $derived(digestHref(Date.now() / 1000 - days * 86400));
 </script>
 
 {#if current}
 	<div class="page">
 		<PageHeader
-			eyebrow="Insight"
-			mode="perf"
-			title="Performance"
-			subtitle="How the game runs on the machines of the players who send their measures."
+			eyebrow="Reports"
+			mode="claude"
+			title="Claude"
+			subtitle="What players asked /claude, what it did, and where it went wrong. Sent by the players who turned on Claude reports, kept 30 days."
 		>
 			{#snippet actions()}
-				<LinkButton href={digest} external title="The period in plain text, for an agent"
+				<LinkButton href={digest} external title="The period in plain text, for an agent, failed requests first"
 					>Digest for an agent</LinkButton
 				>
 			{/snippet}
 			<div class="periods" role="group" aria-label="Period">
-				{#each PERIODS as period (period.value)}
+				{#each PERIODS.filter((period) => Number(period.value) <= 30) as period (period.value)}
 					<Chip
-						color="var(--mode-perf)"
+						color="var(--mode-claude)"
 						pressed={String(days) === period.value}
 						onclick={() => setQuery({ days: period.value === '14' ? null : period.value })}
 						>{period.label}</Chip
@@ -65,7 +61,7 @@
 				{/each}
 			</div>
 		</PageHeader>
-		<Tabs label="Performance" {tabs} value={current} onchange={open}>
+		<Tabs label="Claude" {tabs} value={current} onchange={open}>
 			{#snippet children()}
 				<div class="tab">{@render pageContent()}</div>
 			{/snippet}

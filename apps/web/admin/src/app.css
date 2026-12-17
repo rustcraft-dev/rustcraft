@@ -124,6 +124,9 @@
 	--mode-hub-label: #9fc0dd;
 	--mode-perf: #ff8fb1;
 	--mode-perf-bg: #3a1626;
+	/* the Claude reports: light orange */
+	--mode-claude: #ffb46b;
+	--mode-claude-bg: #3a2410;
 	--mode-plain: #6b5e53;
 	/* Ship (from a commit to what players run) and Machine (the VPS): the accent and the link's cyan */
 	--mode-ship: var(--accent);

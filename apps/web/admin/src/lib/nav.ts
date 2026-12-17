@@ -1,5 +1,6 @@
 // The pages of the admin, as the sidebar and the palette list them, in their six groups: Now,
-// Ship (from a commit on main to what players run), Machine (the VPS), World, People, Insight.
+// Ship (from a commit on main to what players run), Machine (the VPS), World, People, Reports
+// (what the games send: performance, crashes, Claude reports, and who sends them).
 // A new page is added here: one entry, in its group. A moderator sees only the pages without
 // `adminOnly` (the hub refuses them the rest with 403; see the table of Staff and rights).
 // The pages that moved when the groups came in redirect from their old addresses (moved.ts).
@@ -198,41 +199,59 @@ export const NAV: NavGroup[] = [
 				match: exactly('/staff'),
 				keywords: ['admins', 'moderators', 'hosts', 'roles', 'rights'],
 				adminOnly: true
+			},
+			{
+				id: 'audit',
+				label: 'Audit',
+				href: resolve('/audit'),
+				mode: 'plain',
+				match: exactly('/audit'),
+				// a moderator reads their own actions (the hub gives them only those)
+				keywords: ['insight', 'log', 'history', 'actions']
 			}
 		]
 	},
 	{
-		label: 'Insight',
+		label: 'Reports',
+		adminOnly: true,
 		pages: [
 			{
 				id: 'performance',
 				label: 'Performance',
-				href: resolve('/insight/performance'),
+				href: resolve('/reports/performance'),
 				mode: 'perf',
-				// every tab but Crashes, which has its own row
-				match: (routeId) =>
-					under('/insight/performance')(routeId) && routeId !== '/insight/performance/crashes',
-				keywords: ['telemetry', 'fps', 'hitches', 'lag', 'gpu', 'ticks', 'frames', 'sessions'],
+				match: under('/reports/performance'),
+				keywords: ['insight', 'telemetry', 'fps', 'hitches', 'lag', 'gpu', 'ticks', 'frames', 'sessions'],
 				adminOnly: true,
 				badge: 'performance'
 			},
 			{
 				id: 'crashes',
 				label: 'Crashes',
-				href: resolve('/insight/performance/crashes'),
+				href: resolve('/reports/crashes'),
 				mode: 'perf',
-				match: exactly('/insight/performance/crashes'),
-				keywords: ['crash', 'panic', 'stack'],
+				match: exactly('/reports/crashes'),
+				keywords: ['insight', 'performance', 'crash', 'panic', 'stack'],
 				adminOnly: true
 			},
 			{
-				id: 'audit',
-				label: 'Audit',
-				href: resolve('/insight/audit'),
+				id: 'claude',
+				label: 'Claude',
+				href: resolve('/reports/claude'),
+				mode: 'claude',
+				// a request's page too
+				match: under('/reports/claude'),
+				keywords: ['insight', 'agent', 'ai', '/claude', 'requests', 'tools', 'incidents', 'black box'],
+				adminOnly: true
+			},
+			{
+				id: 'senders',
+				label: 'Senders',
+				href: resolve('/reports/senders'),
 				mode: 'plain',
-				match: exactly('/insight/audit'),
-				// a moderator reads their own actions (the hub gives them only those)
-				keywords: ['log', 'history', 'actions']
+				match: exactly('/reports/senders'),
+				keywords: ['insight', 'consent', 'telemetry', 'who sends', 'privacy'],
+				adminOnly: true
 			}
 		]
 	}

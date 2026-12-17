@@ -11,7 +11,8 @@ export const AREAS: { id: Area; label: string; color: string }[] = [
 	{ id: 'moderation', label: 'Moderation', color: 'var(--mode-plain)' },
 	{ id: 'staff', label: 'Staff', color: 'var(--mode-plain)' },
 	{ id: 'machine', label: 'Machine', color: 'var(--mode-hub)' },
-	{ id: 'performance', label: 'Performance', color: 'var(--mode-perf)' }
+	{ id: 'performance', label: 'Performance', color: 'var(--mode-perf)' },
+	{ id: 'claude_reports', label: 'Claude reports', color: 'var(--mode-claude)' }
 ];
 
 export function areaOf(id: Area | null | undefined) {
@@ -92,7 +93,10 @@ const WHAT: Record<string, (details: Record<string, unknown>) => string> = {
 	telemetry_token_created: (d) =>
 		d.name ? `created the telemetry token “${text(d.name)}”` : 'created a telemetry token',
 	telemetry_token_revoked: (d) =>
-		d.name ? `revoked the telemetry token “${text(d.name)}”` : 'revoked a telemetry token'
+		d.name ? `revoked the telemetry token “${text(d.name)}”` : 'revoked a telemetry token',
+	claude_reports_set: (d) => `turned Claude reports ${d.on === false ? 'off' : 'on'} on the account page`,
+	claude_reports_sent: (d) =>
+		d.consent === 'on' ? 'sent Claude reports, turned on in the game' : 'sent Claude reports, as the account says'
 };
 
 /** What a row did, split around the account it is about (`account` is true for that part). */
@@ -106,4 +110,4 @@ export function whatOf(entry: AuditItem): { text: string; account: boolean }[] {
 }
 
 /** The details a sentence already tells, which the Details column leaves out. */
-export const TOLD = new Set(['role', 'realm_quota', 'text', 'name', 'version', 'friends']);
+export const TOLD = new Set(['role', 'realm_quota', 'text', 'name', 'version', 'friends', 'on', 'consent']);

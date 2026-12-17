@@ -70,7 +70,7 @@
 	}
 
 	function open(id: string) {
-		goto(resolve('/insight/performance/sessions/[id]', { id }));
+		goto(resolve('/reports/performance/sessions/[id]', { id }));
 	}
 </script>
 
@@ -133,7 +133,7 @@
 						<tr class="clickable" onclick={() => open(session.id)}>
 							<td class="nowrap">
 								<a
-									href={resolve('/insight/performance/sessions/[id]', { id: session.id })}
+									href={resolve('/reports/performance/sessions/[id]', { id: session.id })}
 									onclick={(e) => e.stopPropagation()}><Time at={session.started_at} /></a
 								>
 								{#if !session.ended}<Pill tone="info">open</Pill>{/if}

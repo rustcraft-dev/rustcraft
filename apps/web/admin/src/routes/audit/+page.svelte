@@ -112,10 +112,10 @@
 
 <div class="page">
 	<PageHeader
-		eyebrow="Insight"
+		eyebrow="People"
 		title="Audit"
 		subtitle={isAdmin()
-			? 'Everything anyone did through this admin, the command line or the game’s Update screen. Nothing here can be edited.'
+			? 'Everything anyone did through this admin, the command line, the game or the account page. Nothing here can be edited.'
 			: 'What you did as a moderator. Nothing here can be edited.'}
 	>
 		{#snippet actions()}

@@ -26,6 +26,7 @@ import type { ServicesPage } from './services.ts';
 import type { Action, ActionRequest } from './requests.ts';
 import type { MachinePage } from './machine.ts';
 import type { Me } from './session.ts';
+import { claudeAnswer } from './claude-fixtures.ts';
 
 type Variant =
 	| 'stale'
@@ -441,7 +442,9 @@ export function devAnswer(method: string, path: string, body: unknown): Promise<
 			case '/machine':
 				return delay(machine());
 		}
-		return undefined;
+		if (v === 'moderator' && /^\/(claude|telemetry)/.test(route)) return refused();
+		const claude = claudeAnswer(route, new URLSearchParams(path.split('?')[1] ?? ''));
+		return claude === undefined ? undefined : delay(claude);
 	}
 	if (method === 'POST' && route === '/requests') {
 		if (v === 'moderator') return refused();

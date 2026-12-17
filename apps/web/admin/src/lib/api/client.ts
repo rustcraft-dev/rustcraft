@@ -72,7 +72,7 @@ export async function request<T>(
 		} catch (error) {
 			// a hub that answered (a refusal, a bad request) is believed; a dev server is not
 			const answered = error instanceof ApiError && error.status !== 0 && error.status !== 404 && error.status < 500;
-			const fake = answered ? undefined : devAnswer(method, path, body);
+			const fake = answered ? undefined : devAnswer(method, url.slice('/v1/admin'.length), body);
 			if (fake === undefined) throw error;
 			return (await fake) as T;
 		}

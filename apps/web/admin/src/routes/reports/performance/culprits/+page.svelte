@@ -103,7 +103,7 @@
 					<div class="links">
 						<span class="muted">Worst:</span>
 						{#each culprit.worst as worst (worst.session + worst.t)}
-							<a href={resolve('/insight/performance/sessions/[id]', { id: worst.session })}
+							<a href={resolve('/reports/performance/sessions/[id]', { id: worst.session })}
 								>{Math.round(worst.ms)} ms, {clock(worst.t)} into its session</a
 							>
 						{/each}

@@ -166,7 +166,7 @@
 			<Panel title="Hitches, by cause" class="narrow">
 				{#snippet footer()}
 					Ranked by the time past a 16.7 ms frame, over every player.
-					<a href={resolve('/insight/performance/culprits') + query}>All causes</a>
+					<a href={resolve('/reports/performance/culprits') + query}>All causes</a>
 				{/snippet}
 				{#if top.length === 0}
 					<p class="muted">No hitch in this period.</p>
@@ -213,7 +213,7 @@
 						{@const judged = verdict(commit, index)}
 						<tr>
 							<th scope="row">
-								<a class="mono" href={resolve('/insight/performance/sessions') + `?commit=${commit.commit}&days=${days}`}
+								<a class="mono" href={resolve('/reports/performance/sessions') + `?commit=${commit.commit}&days=${days}`}
 									>{commit.commit}</a
 								>
 							</th>

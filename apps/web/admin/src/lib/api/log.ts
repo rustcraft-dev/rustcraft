@@ -12,7 +12,8 @@ export type Area =
 	| 'moderation'
 	| 'staff'
 	| 'machine'
-	| 'performance';
+	| 'performance'
+	| 'claude_reports';
 
 export interface AuditItem {
 	id: number;

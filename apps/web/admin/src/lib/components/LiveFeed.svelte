@@ -51,7 +51,7 @@
 			{/each}
 		</ol>
 	{/if}
-	{#snippet footer()}<a href={resolve('/insight/audit')}>Every action, in Audit</a>{/snippet}
+	{#snippet footer()}<a href={resolve('/audit')}>Every action, in Audit</a>{/snippet}
 </Panel>
 
 <style>
