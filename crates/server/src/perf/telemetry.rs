@@ -335,13 +335,17 @@ pub fn set_build(version: &'static str, commit: &'static str, dirty: bool) {
     let _ = BUILD.set((version, commit, dirty));
 }
 
+/// The version of the server, its commit and whether its tree had changes (`set_build`).
+pub fn build() -> (&'static str, &'static str, bool) {
+    BUILD
+        .get()
+        .copied()
+        .unwrap_or((env!("CARGO_PKG_VERSION"), "dev", false))
+}
+
 /// The server's build and machine, for the first batch.
 pub fn header(game: Option<String>) -> ServerHeader {
-    let (version, commit, dirty) =
-        BUILD
-            .get()
-            .copied()
-            .unwrap_or((env!("CARGO_PKG_VERSION"), "dev", false));
+    let (version, commit, dirty) = build();
     let (os, cpu, cores, ram_mib) = machine();
     ServerHeader {
         build: Build {

@@ -28,6 +28,7 @@
 pub mod activity;
 pub mod api;
 pub mod bench;
+pub mod blackbox;
 pub mod body;
 pub mod brain;
 pub mod builds;
