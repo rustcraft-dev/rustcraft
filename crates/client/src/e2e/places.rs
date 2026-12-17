@@ -23,7 +23,9 @@
 //! before any. A stand after it starts its world at that hour, so that the server's clock, by
 //! which the mods live, is at it too; a shot after it within a stand sets the sky's clock only.
 //! A line `weather rain` (or `thunder`, `clear`) sets the weather the client shows for the
-//! shots after it, clear before any. A line `wait 40` runs the game that many seconds before the next shot: the time for a mod's
+//! shots after it, clear before any. A line `effects off` (or `on`) turns the graphics effects
+//! off for the shots after it (the water drawn without the screen, as the target frame rate
+//! leaves it), on before any. A line `wait 40` runs the game that many seconds before the next shot: the time for a mod's
 //! creatures to appear around the player and fly. A line `summon abyss_tortoise x y z` after a
 //! stand puts a creature of a pack there, its feet at the point (from the centre, as a stand),
 //! once the stand's world is loaded: the pack's mod answers `/abyss_summon` (the Abyss's does). A line
@@ -61,6 +63,7 @@ use crate::constants::SAVE_PATH;
 use crate::network::TEST_PACKS_FOLDER;
 use crate::portal::TURNED_AWAY_LAYER;
 use crate::world::rendering::graphics::ShaderQuality;
+use crate::world::rendering::GraphicsSettings;
 use crate::world::time::ClientTime;
 use crate::world::weather::ClientWeather;
 use crate::world::ClientWorldMap;
@@ -74,6 +77,8 @@ struct Shot {
     to: Vec3,
     hour: Option<f32>,
     weather: WeatherKind,
+    /// Whether the graphics effects are on (`GraphicsSettings::effects`).
+    effects: bool,
     commands: Vec<String>,
     wait: f32,
     /// The camera's up: +y, or -y where the gravity pulls up (`up -1`).
@@ -113,6 +118,7 @@ fn parse(text: &str) -> Result<Places, String> {
     let mut vault = None;
     let mut hour = None;
     let mut weather = WeatherKind::Clear;
+    let mut effects = true;
     let mut wait = 0.0;
     let mut commands = Vec::new();
     let mut up = Vec3::Y;
@@ -179,6 +185,18 @@ fn parse(text: &str) -> Result<Places, String> {
                     other => return Err(format!("line {}: what weather is {other}?", number + 1)),
                 };
             }
+            "effects" if words.len() == 2 => {
+                effects = match words[1] {
+                    "on" => true,
+                    "off" => false,
+                    other => {
+                        return Err(format!(
+                            "line {}: effects on or off, not {other}",
+                            number + 1
+                        ))
+                    }
+                };
+            }
             "wait" => {
                 wait = numbers(1, 1)?[0];
                 if wait < 0.0 {
@@ -237,6 +255,7 @@ fn parse(text: &str) -> Result<Places, String> {
                     to: Vec3::new(at[3], at[4], at[5]),
                     hour,
                     weather,
+                    effects,
                     commands: std::mem::take(&mut commands),
                     wait,
                     up,
@@ -301,6 +320,7 @@ fn snapshot_the_places_of_a_file() {
                 set_hour(&mut h, hour);
             }
             set_weather(&mut h, shot.weather);
+            set_effects(&mut h, shot.effects);
             shoot(
                 &mut h,
                 &shot.name,
@@ -309,6 +329,16 @@ fn snapshot_the_places_of_a_file() {
                 shot.up,
             );
         }
+    }
+}
+
+/// Turns the graphics effects on or off, if they are not already, and runs the frames the
+/// shaders of the other setting take to be compiled: until then their faces are not drawn.
+fn set_effects(h: &mut Harness, on: bool) {
+    let mut graphics = h.world_mut().resource_mut::<GraphicsSettings>();
+    if graphics.effects != on {
+        graphics.effects = on;
+        settle_frames(h, 8.0);
     }
 }
 
@@ -783,6 +813,16 @@ pub(super) fn shoot(h: &mut Harness, name: &str, from: Vec3, to: Vec3, up: Vec3)
         .unwrap_or_default()
         .with(TURNED_AWAY_LAYER);
     world.entity_mut(camera).insert(layers);
+    // Drawn: between two pictures the cameras draw into the window, which has no surface in a
+    // test, so nothing is drawn, and the map of the sky that the water and the horizon read
+    // (Bevy's environment map of the atmosphere) was that of the last picture drawn, or none: a
+    // picture at dusk after one at noon showed a white sea under a night sky, and the first
+    // picture of a stand a dark horizon
+    h.draw_off_screen();
     h.frames(10);
     h.snapshot(name);
+    // (back on the window, as the picture puts them, when none is taken)
+    h.set_camera_targets(bevy::camera::RenderTarget::Window(
+        bevy::window::WindowRef::Primary,
+    ));
 }
