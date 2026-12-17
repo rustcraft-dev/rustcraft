@@ -138,6 +138,7 @@ fn source(app: &App) -> friends::Source {
             folders: account::folders(&app.config, &app.layout),
             data: None,
             language: app.language(),
+            server: crate::official::Server::Official,
         },
     }
 }

@@ -1,13 +1,63 @@
-//! The official server: which protocol it speaks, from the hub's public `GET /v1/status` (no
-//! session needed). The launcher runs the build of that protocol.
+//! The servers of the network: which protocol each speaks, from its hub's public `GET /v1/status`
+//! (no session needed). The launcher runs the build of that protocol.
+//!
+//! One hub per channel: a stable and the older versions play on the official server, a nightly on
+//! the test server, which follows main. The account is the official hub's on both: the test hub
+//! takes its sessions.
 
 use serde::Deserialize;
 
 use crate::{index::Protocol, net};
 
-pub const HUB_URL: &str = "https://hub.rustcraft.dev";
-/// Reads the status of another hub: a test, or a hub of one's own.
+/// The official hub, whatever the build says (`RUSTCRAFT_DEFAULT_HUB` makes the nightly game's
+/// default the test server, not the launcher's).
+pub const HUB_URL: &str = rustcraft_protocol::OFFICIAL_HUB;
+/// The hub of the test server, where the nightly plays.
+pub const TEST_HUB_URL: &str = "https://test.rustcraft.dev";
+/// Reads the status of another hub, for every channel: a test, or a hub of one's own.
 pub const HUB_VARIABLE: &str = "RUSTCRAFT_LAUNCHER_HUB";
+
+/// The server an installation plays on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Server {
+    /// The official server: the stable and the older versions.
+    Official,
+    /// The test server, on main: the nightly. Its worlds may be wiped at any time.
+    Test,
+}
+
+impl Server {
+    pub const ALL: [Server; 2] = [Server::Official, Server::Test];
+
+    /// The server the builds of `channel` play on.
+    pub fn of(channel: crate::index::Channel) -> Self {
+        match channel {
+            crate::index::Channel::Nightly => Server::Test,
+            _ => Server::Official,
+        }
+    }
+
+    /// The base URL of its hub, without its trailing `/`: [`HUB_VARIABLE`] when it is set.
+    pub fn hub(self) -> String {
+        self.hub_with(std::env::var(HUB_VARIABLE).ok().as_deref())
+    }
+
+    fn hub_with(self, variable: Option<&str>) -> String {
+        let hub = match (variable.filter(|v| !v.trim().is_empty()), self) {
+            (Some(hub), _) => hub,
+            (None, Server::Official) => HUB_URL,
+            (None, Server::Test) => TEST_HUB_URL,
+        };
+        hub.trim_end_matches('/').to_string()
+    }
+}
+
+/// Whether `url` is the official hub or the test one: the two take the same sessions, so an
+/// account signed in on one is asked on the other as it is.
+pub fn is_network_hub(url: &str) -> bool {
+    let url = url.trim_end_matches('/');
+    url == HUB_URL || url == TEST_HUB_URL
+}
 
 /// What the launcher reads of the status: the version the server speaks, and how busy the
 /// network is for the pill of the Play tab. The rest (the season) is the site's.
@@ -43,17 +93,37 @@ impl Official {
     }
 }
 
-pub fn fetch() -> Result<Official, net::Error> {
-    let hub = std::env::var(HUB_VARIABLE).unwrap_or_else(|_| HUB_URL.to_string());
+pub fn fetch(server: Server) -> Result<Official, net::Error> {
     Ok(Official::parse(&net::get_text(&format!(
         "{}/v1/status",
-        hub.trim_end_matches('/')
+        server.hub()
     ))?)?)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::index::Channel;
+
+    #[test]
+    fn the_nightly_plays_on_the_test_server_and_the_stable_on_the_official_one() {
+        assert_eq!(Server::of(Channel::Nightly), Server::Test);
+        assert_eq!(Server::of(Channel::Stable), Server::Official);
+        assert_ne!(Server::Test.hub_with(None), Server::Official.hub_with(None));
+        assert!(Server::ALL
+            .iter()
+            .all(|s| is_network_hub(&s.hub_with(None))));
+    }
+
+    #[test]
+    fn the_variable_of_the_hub_wins_for_every_channel() {
+        for server in Server::ALL {
+            assert_eq!(
+                server.hub_with(Some("http://127.0.0.1:8080/")),
+                "http://127.0.0.1:8080"
+            );
+        }
+    }
 
     #[test]
     fn the_status_of_an_older_hub_has_no_version() {

@@ -35,7 +35,7 @@ use crate::{
     install::{self, Progress, Stage},
     launch::{self, Exit, Running},
     notes::Notes,
-    official::{self, Official},
+    official::{self, Official, Server},
     paths::{self, Layout},
     selfupdate, storage, worlds,
 };
@@ -153,9 +153,9 @@ pub struct App {
     pub index_error: Option<String>,
     pub index_read: Option<Instant>,
     index_job: Option<Job<Result<(Index, bool), String>>>,
-    pub official: Option<Official>,
-    pub official_error: bool,
-    official_job: Option<Job<Result<Official, String>>>,
+    /// The status of each server, once its hub answered.
+    pub servers: HashMap<Server, Official>,
+    server_jobs: HashMap<Server, Job<Result<Official, String>>>,
     official_read: Option<Instant>,
     pub notes: HashMap<String, Result<Notes, String>>,
     notes_jobs: HashMap<String, Job<Result<Notes, String>>>,
@@ -238,9 +238,8 @@ impl App {
             index_error: None,
             index_read: None,
             index_job: None,
-            official: None,
-            official_error: false,
-            official_job: None,
+            servers: HashMap::new(),
+            server_jobs: HashMap::new(),
             official_read: None,
             notes: HashMap::new(),
             notes_jobs: HashMap::new(),
@@ -337,11 +336,14 @@ impl App {
         }
     }
 
+    /// Asks the hub of each server for its status.
     pub fn refresh_official(&mut self, ctx: &egui::Context) {
-        if self.official_job.is_none() {
-            self.official_job = Some(Job::spawn(ctx, || {
-                official::fetch().map_err(|e| e.to_string())
-            }));
+        for server in Server::ALL {
+            self.server_jobs.entry(server).or_insert_with(|| {
+                Job::spawn(ctx, move || {
+                    official::fetch(server).map_err(|e| e.to_string())
+                })
+            });
         }
     }
 
@@ -422,8 +424,17 @@ impl App {
         self.notes_open = Some(version.to_string());
     }
 
-    pub fn official_hash(&self) -> Option<u64> {
-        self.official.as_ref().and_then(Official::protocol_hash)
+    /// The hint of a friend's "Join": the server the selected installation plays on.
+    pub fn join_hint(&self) -> &'static str {
+        match self.config.get(&self.selected()).map(|i| i.server()) {
+            Some(Server::Test) => self.t.join_hint_test,
+            _ => self.t.join_hint,
+        }
+    }
+
+    /// The status of the server installation `id` plays on.
+    pub fn status_of(&self, id: &str) -> Option<&Official> {
+        self.servers.get(&self.config.get(id)?.server())
     }
 
     /// The version installation `id` would run now.
@@ -836,8 +847,16 @@ impl App {
             self.error(self.t.no_index_yet);
             return;
         };
-        let Some(version) = config::official_version(index, self.official_hash()) else {
-            self.error(self.t.no_build_for_official);
+        let server = self
+            .config
+            .get(&id)
+            .map_or(Server::Official, |i| i.server());
+        let hash = self.servers.get(&server).and_then(Official::protocol_hash);
+        let Some(version) = config::official_version(index, server, hash) else {
+            self.error(match server {
+                Server::Official => self.t.official_plays_stable,
+                Server::Test => self.t.no_build_for_test,
+            });
             return;
         };
         if self.game_of(&id).is_some() {
@@ -921,15 +940,17 @@ impl App {
                 Err(e) => self.index_error = Some(e),
             }
         }
-        if let Some(result) = self.official_job.as_ref().and_then(Job::poll) {
-            self.official_job = None;
+        let answered: Vec<(Server, Result<Official, String>)> = self
+            .server_jobs
+            .iter()
+            .filter_map(|(server, job)| job.poll().map(|status| (*server, status)))
+            .collect();
+        for (server, result) in answered {
+            self.server_jobs.remove(&server);
             self.official_read = Some(Instant::now());
-            match result {
-                Ok(status) => {
-                    self.official = Some(status);
-                    self.official_error = false;
-                }
-                Err(_) => self.official_error = true,
+            // A hub that cannot be reached keeps the status it gave last
+            if let Ok(status) = result {
+                self.servers.insert(server, status);
             }
         }
         let finished: Vec<String> = self

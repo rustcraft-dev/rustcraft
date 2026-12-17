@@ -249,7 +249,8 @@
 			<h2 class="h">The nightly</h2>
 			<p>
 				The game as it is being made, built again each night something changed and its tests
-				passed. It has the next version's changes early, and its bugs.
+				passed. It has the next version's changes early, and its bugs. It plays on the test
+				server, test.rustcraft.dev, whose worlds may be wiped at any time.
 			</p>
 			<div class="row">
 				{#each [['Windows', data.nightly.windows], ['Linux', data.nightly.linux], ['macOS', data.nightly.mac], ['iPhone', data.nightly.ios], ['Android', data.nightly.android]] as [name, href] (name)}

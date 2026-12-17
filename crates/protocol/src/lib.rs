@@ -27,8 +27,15 @@ pub const PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion {
 /// The UDP port a server listens on when none is given, and that an address without one means.
 pub const DEFAULT_PORT: u16 = 8000;
 
-/// The hub the game talks to unless `--hub` says otherwise.
-pub const DEFAULT_HUB: &str = "https://hub.rustcraft.dev";
+/// The hub the game talks to unless `--hub` says otherwise: `RUSTCRAFT_DEFAULT_HUB` at build time
+/// (the nightly builds set the test server's), or the official hub.
+pub const DEFAULT_HUB: &str = match option_env!("RUSTCRAFT_DEFAULT_HUB") {
+    Some(hub) => hub,
+    None => OFFICIAL_HUB,
+};
+
+/// The official hub, the one a stable build talks to.
+pub const OFFICIAL_HUB: &str = "https://hub.rustcraft.dev";
 
 /// The URL of a hub without its trailing `/`, the form it is compared in.
 pub fn hub_base(url: &str) -> &str {

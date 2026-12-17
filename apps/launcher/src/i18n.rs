@@ -38,6 +38,7 @@ texts! {
     name_copied: "{} copied", "{} copié", "{} copiado";
     join: "Join", "Rejoindre", "Entrar";
     join_hint: "Play the official server and join {}", "Jouer au serveur officiel et rejoindre {}", "Jogar no servidor oficial e entrar com {}";
+    join_hint_test: "Play the test server and join {}", "Jouer au serveur de test et rejoindre {}", "Jogar no servidor de teste e entrar com {}";
     downloading_version: "{} · {} %", "{} · {} %", "{} · {} %";
     show_download: "Show this download", "Voir ce téléchargement", "Mostrar este download";
     launcher_update: "Update the launcher to {}", "Mettre à jour le launcher en {}", "Atualizar o inicializador para {}";
@@ -175,7 +176,9 @@ texts! {
     no_build_for_system: "This version has no build for this system.", "Cette version n'a pas de build pour ce système.", "Esta versão não está disponível para este sistema.";
     already_running: "This installation is in game already.", "Cette installation est déjà en jeu.", "Esta instalação já está em execução.";
     no_index_yet: "The list of versions is not read yet: check the connection.", "La liste des versions n'est pas encore lue : vérifie la connexion.", "A lista de versões ainda não carregou. Verifique a conexão.";
-    no_build_for_official: "No build of the index speaks the official server's protocol yet.", "Aucune version de l'index ne parle encore le protocole du serveur officiel.", "Nenhuma versão da lista é compatível com o protocolo do servidor oficial.";
+    official_plays_stable: "The official server plays the stable: launch Stable to join it.", "Le serveur officiel joue la stable : lance Stable pour le rejoindre.", "O servidor oficial roda a versão estável: abra a Stable para entrar nele.";
+    no_build_for_test: "No nightly speaks the test server's protocol yet.", "Aucune nightly ne parle encore le protocole du serveur de test.", "Nenhuma nightly é compatível com o protocolo do servidor de teste ainda.";
+    nightly_on_test: "The nightly plays on the test server, test.rustcraft.dev: its worlds may be wiped at any time.", "La nightly joue sur le serveur de test, test.rustcraft.dev : ses mondes peuvent être effacés à tout moment.", "A nightly roda no servidor de teste, test.rustcraft.dev: os mundos dele podem ser apagados a qualquer momento.";
     worlds_too_new: "{} worlds come from a newer version: this one will not open them.", "{} mondes viennent d'une version plus récente : celle-ci ne les ouvrira pas.", "{} mundos são de uma versão mais recente e não podem ser abertos nesta versão.";
     backup_failed: "Backup failed for", "Sauvegarde impossible pour", "Não foi possível fazer backup de";
     settings_sync_failed: "The shared settings could not be copied", "Les réglages partagés n'ont pas pu être copiés", "Não foi possível copiar as configurações compartilhadas";
@@ -385,6 +388,7 @@ texts! {
     contents: "Contents", "Sommaire", "Conteúdo";
     new_badge: "New", "Nouveau", "Novo";
     official_network: "Official network: {} online, {} games", "Réseau officiel : {} en ligne, {} parties", "Rede oficial: {} online, {} jogos";
+    test_network: "Test server: {} online, {} games", "Serveur de test : {} en ligne, {} parties", "Servidor de teste: {} online, {} jogos";
     after_launch: "When the game starts", "Au lancement du jeu", "Quando o jogo começa";
     after_keep: "Stay open", "Rester ouvert", "Manter aberto";
     after_minimize: "Minimize", "Réduire", "Minimizar";

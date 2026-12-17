@@ -311,14 +311,27 @@ pub fn tab(app: &mut App, ui: &mut Ui, rect: Rect) {
     }
 }
 
-/// How busy the official network is, in the top right corner of the picture: once the hub
-/// answered, never a guess.
+/// The server the selected installation plays on.
+fn installation_server(app: &App) -> crate::official::Server {
+    app.config
+        .get(&app.selected())
+        .map_or(crate::official::Server::Official, |i| i.server())
+}
+
+/// How busy the server of the selected installation is, in the top right corner of the
+/// picture: once its hub answered, never a guess.
 fn network_chip(app: &App, ui: &mut Ui, hero: Rect) {
-    let Some(network) = app.official.as_ref().and_then(|o| o.network.as_ref()) else {
+    let Some(network) = app
+        .status_of(&app.selected())
+        .and_then(|o| o.network.as_ref())
+    else {
         return;
     };
     let text = fill(
-        app.t.official_network,
+        match installation_server(app) {
+            crate::official::Server::Official => app.t.official_network,
+            crate::official::Server::Test => app.t.test_network,
+        },
         &[&network.players.to_string(), &network.games.to_string()],
     );
     let painter = ui.painter();
@@ -405,6 +418,14 @@ fn teaser_text(app: &mut App, ui: &mut Ui, installation: &Installation) {
     let version = app.version_of(&installation.id);
     let build = version.as_deref().and_then(|v| app.build(v));
     ui.spacing_mut().item_spacing.y = 6.0;
+    if installation.server() == crate::official::Server::Test {
+        ui.add(
+            egui::Label::new(RichText::new(t.nightly_on_test).color(c::FG_2).size(13.0))
+                .wrap()
+                .halign(egui::Align::Min),
+        );
+        ui.add_space(4.0);
+    }
     let items: Vec<String> = build
         .as_ref()
         .and_then(|b| match app.notes_of(&ctx, b) {

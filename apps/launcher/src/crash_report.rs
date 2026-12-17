@@ -13,7 +13,7 @@ use rc_telemetry::{
 };
 use rustcraft_protocol::{
     telemetry::{Build, Outcome, RunReport, TELEMETRY_SCHEMA},
-    DEFAULT_HUB,
+    OFFICIAL_HUB,
 };
 
 use crate::launch::{self, Exit, QUICK_EXIT_SECONDS};
@@ -53,7 +53,7 @@ pub fn send(exit: &Exit, build: Build, game_folder: &Path) {
     let Some(bytes) = run::packed(&report(exit, build, game_folder)) else {
         return;
     };
-    let hub = AccountKey::load(game_folder).map_or_else(|| DEFAULT_HUB.into(), |a| a.hub);
+    let hub = AccountKey::load(game_folder).map_or_else(|| OFFICIAL_HUB.into(), |a| a.hub);
     let folder = game_folder.join(FOLDER);
     let link = HubLink::of(&hub, game_folder);
     match hub::send_now(&folder, &link, &Item::Run, &bytes) {

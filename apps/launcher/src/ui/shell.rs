@@ -773,7 +773,7 @@ fn friend_row(app: &App, ui: &mut Ui, friend: &Friend) -> Option<FriendAction> {
                 Button::new(t.join)
                     .font(theme::display_font(12.0))
                     .min_size(button.size())
-                    .hint(fill(t.join_hint, &[&friend.name])),
+                    .hint(fill(app.join_hint(), &[&friend.name])),
             );
             let has_focus = response.has_focus();
             ctx.data_mut(|d| d.insert_temp(focus_id, has_focus));
@@ -827,7 +827,7 @@ fn friend_menu(app: &App, ui: &mut Ui, friend: &Friend, line: &str) -> Option<Fr
                         Button::primary(t.join)
                             .small()
                             .min_size(vec2(width, 32.0))
-                            .hint(fill(t.join_hint, &[&friend.name])),
+                            .hint(fill(app.join_hint(), &[&friend.name])),
                     )
                     .clicked();
                 ui.add_space(4.0);

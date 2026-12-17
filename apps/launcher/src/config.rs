@@ -282,6 +282,15 @@ impl Installation {
         matches!(self.track, Track::Stable | Track::Nightly)
     }
 
+    /// The server it plays on: the test server for a nightly, else the official one.
+    pub fn server(&self) -> crate::official::Server {
+        if self.is_nightly() {
+            crate::official::Server::Test
+        } else {
+            crate::official::Server::Official
+        }
+    }
+
     /// Whether it runs nightlies: its track, or the version it is fixed on.
     pub fn is_nightly(&self) -> bool {
         match &self.track {
@@ -674,13 +683,19 @@ pub fn pinned_name(version: &str) -> String {
     }
 }
 
-/// The version that speaks the protocol of the official server, whose hash is `official`: what
-/// a friend's "Join" runs. A hub that does not say its version runs main: the nightly is the
-/// nearest build.
-pub fn official_version(index: &Index, official: Option<u64>) -> Option<String> {
-    match official {
+/// The version that speaks the protocol of `server`, whose hash is `hash`: what a friend's
+/// "Join" runs. A hub that does not say its version: the newest build of the server's channel.
+pub fn official_version(
+    index: &Index,
+    server: crate::official::Server,
+    hash: Option<u64>,
+) -> Option<String> {
+    match hash {
         Some(hash) => index.speaking(hash),
-        None => index.latest(Channel::Nightly),
+        None => index.latest(match server {
+            crate::official::Server::Official => Channel::Stable,
+            crate::official::Server::Test => Channel::Nightly,
+        }),
     }
     .map(|b| b.version.clone())
 }
@@ -1105,12 +1120,15 @@ mod tests {
             "0.27.0-nightly.20261211"
         );
         assert_eq!(
-            official_version(&index, Some(0xaa)).unwrap(),
+            official_version(&index, crate::official::Server::Test, Some(0xaa)).unwrap(),
             "0.27.0-nightly.20261210"
         );
-        assert_eq!(official_version(&index, Some(0xdead)), None);
         assert_eq!(
-            official_version(&index, None).unwrap(),
+            official_version(&index, crate::official::Server::Official, Some(0xdead)),
+            None
+        );
+        assert_eq!(
+            official_version(&index, crate::official::Server::Test, None).unwrap(),
             "0.27.0-nightly.20261211"
         );
 

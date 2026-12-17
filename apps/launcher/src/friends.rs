@@ -26,6 +26,7 @@ use serde::Deserialize;
 use crate::{
     config::{Config, Installation, Language},
     net,
+    official::Server,
     paths::Layout,
 };
 
@@ -72,6 +73,8 @@ pub struct Source {
     /// The `data/` folder of an installed build, whose lang files name the games.
     pub data: Option<PathBuf>,
     pub language: Language,
+    /// The server the installation plays on, whose hub says where the friends are.
+    pub server: Server,
 }
 
 impl Source {
@@ -95,6 +98,7 @@ impl Source {
                 .map(|version| layout.version(version).join("data"))
                 .filter(|data| data.is_dir()),
             language: Language::resolve(language),
+            server: installation.server(),
         }
     }
 }
@@ -263,7 +267,7 @@ fn fetch_with_requests(source: &Source) -> (Friends, usize) {
     let Some(account) = read_account(&source.folders) else {
         return (Friends::NoAccount, 0);
     };
-    let url = format!("{}/v1/friends", account.hub.trim_end_matches('/'));
+    let url = format!("{}/v1/friends", friends_hub(&account.hub, source.server));
     match net::get_text_authorized(&url, &account.session) {
         Err(e) if net::is_unauthorized(&e) => (Friends::NoAccount, 0),
         Err(e) => (Friends::Error(e.to_string()), 0),
@@ -278,6 +282,17 @@ fn fetch_with_requests(source: &Source) -> (Friends, usize) {
             }
             Err(e) => (Friends::Error(e.to_string()), 0),
         },
+    }
+}
+
+/// The hub asked for the friends of an account of `account_hub` from an installation of
+/// `server`: the server's, as the official hub and the test one take the same sessions; a hub of
+/// one's own is asked as it is.
+fn friends_hub(account_hub: &str, server: Server) -> String {
+    if crate::official::is_network_hub(account_hub) {
+        server.hub()
+    } else {
+        account_hub.trim_end_matches('/').to_string()
     }
 }
 
@@ -310,7 +325,12 @@ pub(crate) fn read_account(folders: &[PathBuf]) -> Option<Account> {
         .map(|folder| folder.join(ACCOUNT_FILE))
         .filter_map(|path| {
             let modified = path.metadata().and_then(|m| m.modified()).ok()?;
-            let account: Account = ron::from_str(&std::fs::read_to_string(&path).ok()?).ok()?;
+            let mut account: Account = ron::from_str(&std::fs::read_to_string(&path).ok()?).ok()?;
+            // A nightly game signs in through the test hub, which hands the session of the
+            // official one: the account is the official hub's
+            if account.hub.trim_end_matches('/') == crate::official::TEST_HUB_URL {
+                account.hub = crate::official::HUB_URL.to_string();
+            }
             let usable = (account.hub.starts_with("https://")
                 || account.hub.starts_with("http://"))
                 && !account.session.is_empty();
@@ -500,7 +520,33 @@ mod tests {
             folders,
             data: None,
             language: Language::French,
+            server: Server::Official,
         }
+    }
+
+    #[test]
+    fn a_session_of_the_network_asks_the_hub_of_the_installations_server() {
+        for account_hub in [crate::official::HUB_URL, crate::official::TEST_HUB_URL] {
+            for server in Server::ALL {
+                assert_eq!(friends_hub(account_hub, server), server.hub());
+            }
+        }
+        assert_eq!(
+            friends_hub("http://127.0.0.1:8080/", Server::Test),
+            "http://127.0.0.1:8080"
+        );
+    }
+
+    #[test]
+    fn an_account_signed_in_through_the_test_hub_is_the_official_hubs() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join(ACCOUNT_FILE),
+            account_ron(crate::official::TEST_HUB_URL, "Alice", "s3cret"),
+        )
+        .unwrap();
+        let account = read_account(&[dir.path().to_path_buf()]).unwrap();
+        assert_eq!(account.hub, crate::official::HUB_URL);
     }
 
     #[test]
