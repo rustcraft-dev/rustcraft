@@ -313,6 +313,10 @@
             hunt: (sight: 0.0, forget: 8.0, speed: 1.6),
             strike: (damage: 1, reach: 0.9, cooldown: 20, knock_back: 1.0),
             experience: 1,
+            // the raw crab of the crab pots (`naval.ron`), now and then
+            drops: [
+                (item: "crab", count: Odds(1, 2)),
+            ],
             model: "models/animated/Crab.glb",
             clips: [Attack, Idle, Walk],
             // its legs reach a voxel under its shell
