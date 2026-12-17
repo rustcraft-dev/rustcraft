@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""The tests of generate_release.py and launcher_version.py:
+"""The tests of generate_release.py, launcher_version.py and discord_announce.py:
 
     python3 tools/dev/test_release_scripts.py
 """
 
+import doctest
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
+import discord_announce
 import generate_release
 import launcher_version
 
@@ -113,6 +115,12 @@ class Archive(unittest.TestCase):
             for kind in ("gztar", "zip"):
                 archive = Path(shutil.make_archive(f"{folder}/made", kind, root_dir=tree))
                 self.assertIn("bin/rustcraft", generate_release.names_in(archive))
+
+
+def load_tests(loader, tests, ignore):
+    # The announcement of Discord: two-number versions, the summary of the notes, one line a nightly
+    tests.addTests(doctest.DocTestSuite(discord_announce))
+    return tests
 
 
 if __name__ == "__main__":

@@ -352,3 +352,30 @@ jobs:
         fi
         gh api --method POST "repos/{owner}/{repo}/git/refs" -f "ref=refs/tags/$tag" -f "sha=$COMMIT" > /dev/null
         echo "Tagged $tag on ${COMMIT:0:7}" >> "$GITHUB_STEP_SUMMARY"
+
+  # The servers that follow #announcements on Discord get each nightly, in one line: the bot posts it
+  # and publishes it (tools/dev/discord_announce.py). Its token is a secret of the environment
+  # `discord`, open to main and the tags v* only. A failure here never fails the nightly.
+  discord:
+    needs: [plan, forge]
+    if: ${{ !cancelled() && needs.forge.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: discord
+    continue-on-error: true
+
+    permissions:
+      contents: read
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: tools/dev
+
+    - name: Announce the version
+      env:
+        DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+        DISCORD_ANNOUNCE_CHANNEL: ${{ vars.DISCORD_ANNOUNCE_CHANNEL }}
+        VERSION: ${{ needs.plan.outputs.version }}
+      run: python3 tools/dev/discord_announce.py nightly "$VERSION"

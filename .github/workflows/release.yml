@@ -535,3 +535,35 @@ jobs:
           gh release create "$TAG" --verify-tag --latest --title "rustcraft $TAG" --notes-file body.md
           echo "Release $TAG of GitHub: written" >> "$GITHUB_STEP_SUMMARY"
         fi
+
+  # The servers that follow #announcements on Discord get each stable version: the bot posts it
+  # and publishes it (tools/dev/discord_announce.py). Its token is a secret of the environment
+  # `discord`, open to main and the tags v* only. A failure here never fails the release.
+  discord:
+    needs: [prepare, forge]
+    if: ${{ !cancelled() && !inputs.try && needs.forge.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: discord
+    continue-on-error: true
+
+    permissions:
+      contents: read
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: tools/dev
+
+    - name: Download the notes
+      uses: actions/download-artifact@v8
+      with:
+        name: release-notes
+
+    - name: Announce the version
+      env:
+        DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+        DISCORD_ANNOUNCE_CHANNEL: ${{ vars.DISCORD_ANNOUNCE_CHANNEL }}
+        TAG: ${{ needs.prepare.outputs.tag }}
+      run: python3 tools/dev/discord_announce.py stable "$TAG" notes.md
