@@ -1866,6 +1866,13 @@ fn mirrored_from_below(in: VertexOutput, N: vec3<f32>, V: vec3<f32>) -> f32 {
     return 0.02 + 0.98 * pow(1.0 - cos_out, 5.0);
 }
 
+// Whether the face of the water at `in` is its surface, from either side of it. Its other faces,
+// around a block that holds no water (a slab, a fence), mirror nothing from inside the water: they
+// would hide the block.
+fn is_surface(in: VertexOutput) -> bool {
+    return flat_normal(in).y > 0.1;
+}
+
 // What the surface mirrors from under it: the water under it, darker than the fog of the water
 // around the eye, which is the water's colour.
 fn mirrored_water() -> vec3<f32> {
@@ -2355,7 +2362,7 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
         }
         reflected = mix(reflected, veil_tinted(reflected) * VEIL_WATER_SKY, veil_depth(flat_position(in)));
         out.color = vec4(mix(out.color.rgb, reflected, fresnel), out.color.a);
-        if !is_front {
+        if !is_front && is_surface(in) {
             // from under it, Snell's window: the water is seen through only within it
             let mirror = mirrored_from_below(in, pbr_input.N, pbr_input.V);
             out.color = vec4(
@@ -2374,10 +2381,14 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
             let grey = dot(lit, vec3(0.3, 0.59, 0.11)) * FOAM_COLOR * 1.15;
             let foam_lit = mix(lit, grey, 0.7 * weather.overcast);
             out.color = vec4(mix(surface, foam_lit, foam), 1.0);
-        } else {
+        } else if is_surface(in) {
             // From under the water, the surface shows what is above it within Snell's window,
             // and mirrors the water out of it
             out.color = vec4(from_below(in, pbr_input.N, pbr_input.V, sky), 1.0);
+        } else if colouring.color != FACE_FALLING {
+            // The water ends there against a block that holds none, drawn behind this face, which
+            // would hide it: nothing blends it here
+            discard;
         }
     }
 #endif
