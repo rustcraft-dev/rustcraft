@@ -389,6 +389,16 @@ outputs = [
     "assets/graphics/base_textures/blocks/Peat.png",
 ]
 
+[targets.sea_blocks]
+kind = "texture"
+outputs = [
+    "assets/graphics/base_textures/blocks/Anemone.png",
+    "assets/graphics/base_textures/blocks/Posidonia.png",
+    "assets/graphics/base_textures/blocks/SeaIce.png",
+    "assets/graphics/base_textures/blocks/Seashell.png",
+    "assets/graphics/base_textures/blocks/Shingle.png",
+]
+
 [targets.boat]
 kind = "model"
 runner = "blender"

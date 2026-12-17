@@ -515,6 +515,17 @@ and the others by their names).
 Drawn by `tools/assetgen/generate_biome_blocks.py` (MIT) (4): blocks/Peat, LargeFern (in the greys
 of the pack's fern), Lavender and LeafLitter.
 
+## Added after the audit, the blocks of the sea (16)
+
+Taken as they are from the `main` branch of the Chorus Edit, not compared with CE: as B until they
+are (11). blocks/BrainCoral, TableCoral, TubeCoral, BranchingCoral, FanCoral, SoftCoral, DeadCoral,
+Sponge, SeaPickle, Mud and PillowBasalt (`block/brain_coral_block`, `horn_coral_block`,
+`tube_coral`, `fire_coral`, `brain_coral_fan`, `bubble_coral`, `dead_brain_coral_block`, `sponge`,
+`sea_pickle`, `mud`, `smooth_basalt`).
+
+Drawn by `tools/assetgen/generate_sea_blocks.py` (MIT) (5): blocks/SeaIce (our Ice paled), Shingle,
+Anemone, Posidonia and Seashell.
+
 ## Added after the audit, the deer and the elk (12)
 
 - Built by `tools/assetgen/generate_animals.py` (MIT, our own designs) (2): models/animated/Deer and Elk.

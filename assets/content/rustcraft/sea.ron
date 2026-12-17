@@ -1,0 +1,49 @@
+// The blocks of the sea (docs/rfcs/living-sea.md, lot L10), for the twelve sea biomes of L9:
+// - icy shore, cliffs and tidal flats, mangrove: shingle, mud, seashells, sea ice on the cold shore
+// - kelp forest, seagrass meadows, lagoon and reef: posidonia, the six corals, sponges, anemones,
+//   sea pickles (the kelp, the seagrass and the three reefs are in nature.ron and blocks.ron)
+// - sea ice, high sea, blue water: sea ice
+// - abyssal plain, trench, hydrothermal fields: mud, pillow basalt, anemones, dead coral
+// A plant of the sea (`submerged`) is placed in water only and leaves water behind it, as the
+// kelp does; the cubes are placed anywhere. No biome grows them yet.
+(
+    tags: {
+        // the corals, living and dead, for the generation and for recipes
+        "coral": ["brain_coral", "table_coral", "tube_coral", "branching_coral", "fan_coral", "soft_coral", "dead_coral"],
+    },
+    blocks: {
+        // the corals: two are cubes, four are plants of the sea in the colours of the reefs
+        "brain_coral": (name: (en: "Brain Coral", fr: "Corail cerveau", pt: "Coral-cérebro"), hardness: 1.5, tools: [Pickaxe]),
+        "table_coral": (name: (en: "Table Coral", fr: "Corail table", pt: "Coral-mesa"), hardness: 1.5, tools: [Pickaxe]),
+        "tube_coral": (name: (en: "Tube Coral", fr: "Corail tubulaire", pt: "Coral-tubo"), look: Liquid, hardness: 0.0, collision: None, outline: Aabb((min: (0.1, 0, 0.1), max: (0.9, 0.8, 0.9))), shape: Flora, sway: Top, submerged: true),
+        "branching_coral": (name: (en: "Branching Coral", fr: "Corail ramifié", pt: "Coral-ramificado"), look: Liquid, hardness: 0.0, collision: None, outline: Aabb((min: (0.1, 0, 0.1), max: (0.9, 0.9, 0.9))), shape: Flora, sway: Top, submerged: true),
+        "fan_coral": (name: (en: "Fan Coral", fr: "Corail éventail", pt: "Coral-leque"), look: Liquid, hardness: 0.0, collision: None, outline: Aabb((min: (0.1, 0, 0.1), max: (0.9, 0.5, 0.9))), shape: Flora, sway: Top, submerged: true),
+        "soft_coral": (name: (en: "Soft Coral", fr: "Corail mou", pt: "Coral-mole"), look: Liquid, hardness: 0.0, collision: None, outline: Aabb((min: (0.1, 0, 0.1), max: (0.9, 0.7, 0.9))), shape: Flora, sway: Top, submerged: true),
+        // bleached, dead: what a hot spring or a warm year leaves of a reef
+        "dead_coral": (name: (en: "Dead Coral", fr: "Corail mort", pt: "Coral morto"), hardness: 1.5, tools: [Pickaxe]),
+        "sponge": (name: (en: "Sponge", fr: "Éponge", pt: "Esponja"), hardness: 0.6, tools: [Hoe]),
+        // a small glowing cluster under water
+        "sea_pickle": (name: (en: "Sea Pickle", fr: "Cornichon de mer", pt: "Pepino-do-mar"), look: Liquid, light: 10, light_color: (150, 255, 170), hardness: 0.0, collision: None, outline: Aabb((min: (0.25, 0, 0.25), max: (0.75, 0.55, 0.75))), shape: Flora, sway: Top, submerged: true),
+        // a faint glow at night, in the dark of the deep
+        "anemone": (name: (en: "Anemone", fr: "Anémone de mer", pt: "Anêmona-do-mar"), look: Liquid, light: 4, light_color: (255, 150, 215), hardness: 0.0, collision: None, outline: Aabb((min: (0.15, 0, 0.15), max: (0.85, 0.6, 0.85))), shape: Flora, sway: Top, submerged: true),
+        // a tall sea grass; one block, as the kelp: they stack
+        "posidonia": (name: (en: "Posidonia", fr: "Posidonie", pt: "Posidónia"), look: Liquid, hardness: 0.0, tools: [Hoe], collision: None, outline: Aabb((min: (0.19999999, 0, 0.19999999), max: (0.8, 1, 0.8))), soil: ["sand", "gravel", "clay", "dirt", "mud", "shingle", "posidonia"], shape: Flora, sway: Whole, submerged: true),
+        // the floors
+        "shingle": (name: (en: "Shingle", fr: "Galets", pt: "Seixos"), hardness: 0.6, tools: [Shovel]),
+        "mud": (name: (en: "Mud", fr: "Vase", pt: "Lama"), hardness: 0.5, tools: [Shovel]),
+        "pillow_basalt": (name: (en: "Pillow Basalt", fr: "Basalte en coussins", pt: "Basalto almofadado"), hardness: 1.25, tools: [Pickaxe], needs_tool: (kind: Pickaxe, level: 0)),
+        "sea_ice": (name: (en: "Sea Ice", fr: "Glace de mer", pt: "Gelo marinho"), like: "ice", hardness: 0.6),
+        // shells lying flat on the sand: walked through, as the leaf litter
+        "seashell": (name: (en: "Seashell", fr: "Coquillage", pt: "Concha"), look: Decoration, hardness: 0.0, collision: None, outline: Aabb((min: (0, 0, 0), max: (1, 0.0625, 1))), soil: ["sand", "red_sand", "gravel", "shingle", "mud", "clay", "dirt"], shape: Box),
+    },
+    items: {
+        "tube_coral": (category: Nature),
+        "branching_coral": (category: Nature),
+        "fan_coral": (category: Nature),
+        "soft_coral": (category: Nature),
+        "sea_pickle": (category: Nature),
+        "anemone": (category: Nature),
+        "posidonia": (category: Nature),
+        "seashell": (category: Nature),
+    },
+)

@@ -609,7 +609,7 @@ mod tests {
         assert_eq!(crafting.recipes.len(), game.recipes.len() + 2);
         assert_eq!(crafting.recipes[..at], game.recipes[..at]);
         assert_eq!(crafting.recipes[at + 2..], game.recipes[at..]);
-        let grains = ItemTag::from_index(ItemTag::ENGINE.len() as u16);
+        let grains = ItemTag::from_index(game.tags.len() as u16);
         assert_eq!(crafting.tags[grains.index()].name, "grains");
         assert_eq!(
             crafting.tags[grains.index()].members,
