@@ -18,6 +18,7 @@ use shared::claude::{
 };
 
 use super::activity::Place;
+use super::blackbox::{request, BlackBox, Origin, Setup, Src, TurnEnd};
 use super::builds::{self, Record, Zone};
 use super::claude::{answer_detail, call_detail, Event, Failure, Launch, Talk, NAME};
 use super::mcp::Kit;
@@ -142,6 +143,10 @@ pub struct Threads {
     turn: Turn,
     /// What the work for friends cost since the last `take_spent`: their names, and dollars.
     spent: Vec<(String, f64)>,
+    /// The black box of the session: each request and what its threads did (`super::blackbox`).
+    blackbox: BlackBox,
+    /// The world closes: the threads stopped are interrupted, not stopped by the player.
+    closing: bool,
 }
 
 /// The world closes: the agents at work are interrupted, and the file of the traces gets its
@@ -192,6 +197,10 @@ struct Thread {
     build_id: Option<String>,
     /// For an agent: the friend of the host it was started for, whose right bounds it.
     for_friend: Option<String>,
+    /// The fingerprint of its system prompt and its length, for the black box.
+    prompt: (String, usize),
+    /// The model it runs, none for the default of the CLI.
+    model: Option<String>,
 }
 
 /// What the edits of a thread laid in the world.
@@ -349,11 +358,31 @@ impl Threads {
         &mut self,
         (title, kit): (String, Kit),
         system: String,
-        session: Option<String>,
+        (session, req): (Option<String>, Option<u32>),
         desk: &Desk,
     ) -> ThreadId {
         let id = self.threads.len() as ThreadId;
         let role = role_of(kit);
+        let settings = Settings::load(desk.dir);
+        let model = settings.model(role);
+        let prompt = (request::fingerprint(&system), system.chars().count());
+        let models = serde_json::to_value(&settings.models).unwrap_or_default();
+        self.blackbox.open(desk.dir, desk.world, models);
+        if let Some(req) = req {
+            self.blackbox.work_on(id, req);
+        }
+        self.blackbox.record(
+            Src::Thread,
+            "started",
+            Some(id),
+            json!({
+                "role": trace::role_name(role),
+                "title": title,
+                "model": model,
+                "prompt": prompt.0,
+                "resumes": session,
+            }),
+        );
         let head = ThreadHead {
             id,
             title,
@@ -370,7 +399,7 @@ impl Threads {
                 // Claude answers at once; the agents that ended give their memory back
                 stays: id == MAIN_THREAD,
                 session,
-                model: Settings::load(desk.dir).model(role),
+                model: model.clone(),
             }),
             since: Instant::now(),
             doing: String::new(),
@@ -390,6 +419,8 @@ impl Threads {
             zone: None,
             build_id: None,
             for_friend: None,
+            prompt,
+            model,
         });
         self.log.get_or_insert_with(|| TraceLog::new(desk.dir));
         if self.memory.is_none() {
@@ -413,9 +444,57 @@ impl Threads {
             Err(failure) => {
                 self.tell(id, ThreadLine::Failed(failure.lang()));
                 self.set_state(id, ThreadState::Failed);
+                let why = format!("{failure:?}");
+                let fields = json!({ "why": why });
+                self.blackbox
+                    .record(Src::Thread, "not_sent", Some(id), fields);
+                let busy = self.request_busy(id);
+                self.blackbox.turn_end(id, TurnEnd::Failed(why), busy);
             }
         }
         sent
+    }
+
+    /// Whether a thread is at work on the request of the thread `id`.
+    fn request_busy(&self, id: ThreadId) -> bool {
+        let Some(req) = self.blackbox.request_of(id) else {
+            return false;
+        };
+        self.threads.iter().any(|thread| {
+            thread.talk.is_busy() && self.blackbox.request_of(thread.head.id) == Some(req)
+        })
+    }
+
+    /// A request begins on the thread `id`: `message` from `origin`, sent as `context`.
+    fn begin_request(
+        &mut self,
+        id: ThreadId,
+        (origin, message, context): (Origin, &str, &str),
+        desk: &Desk,
+    ) {
+        let Some(thread) = self.get(id) else {
+            return;
+        };
+        let memory_bytes = desk.memory.and_then(|store| {
+            let file = store.dir.join(memory::MEMORY_FILE);
+            std::fs::metadata(file).ok().map(|meta| meta.len())
+        });
+        let setup = Setup {
+            origin,
+            message: message.to_string(),
+            context: context.to_string(),
+            title: thread.head.title.clone(),
+            memory_bytes,
+            prompt: Some(thread.prompt.clone()),
+            model: thread.model.clone(),
+            settings: serde_json::to_value(Settings::load(desk.dir)).unwrap_or_default(),
+        };
+        self.blackbox.begin(id, setup);
+    }
+
+    /// The black box of the session (`super::blackbox`), for whatever else writes to it.
+    pub fn blackbox(&self) -> &BlackBox {
+        &self.blackbox
     }
 
     /// Hands Claude the message `message` of the player, who is where `anchor` tells, with what
@@ -486,6 +565,13 @@ impl Threads {
             message.push('\n');
         }
         message.push_str(text);
+        let origin = match &self.turn {
+            Turn::Player => Origin::Player,
+            Turn::Watch => Origin::Watch,
+            Turn::Routine(name) => Origin::Routine(name.clone()),
+            Turn::Friend(name) => Origin::Friend(name.clone()),
+        };
+        self.begin_request(MAIN_THREAD, (origin, text, &message), desk);
         self.send(MAIN_THREAD, message, desk)
     }
 
@@ -537,7 +623,7 @@ impl Threads {
                 0 => Kit::Director,
                 _ => Kit::Claude,
             };
-            self.add((NAME.to_string(), kit), system, session, desk);
+            self.add((NAME.to_string(), kit), system, (session, None), desk);
         }
     }
 
@@ -598,6 +684,11 @@ impl Threads {
         }
         text.push_str(&format!("{message}\n[Game: {game}]"));
         self.threads[MAIN_THREAD as usize].anchor = anchor;
+        let origin = match friend {
+            Some((by, _)) => Origin::Friend(by.to_string()),
+            None => Origin::Player,
+        };
+        self.begin_request(MAIN_THREAD, (origin, message, &text), desk);
         self.send(MAIN_THREAD, text, desk)
     }
 
@@ -701,7 +792,9 @@ impl Threads {
             true => Kit::Body,
             false => Kit::Builder,
         };
-        let id = self.add((title, kit), system, session.clone(), desk);
+        // it works on the request Claude answers
+        let req = self.blackbox.request_of(MAIN_THREAD);
+        let id = self.add((title, kit), system, (session.clone(), req), desk);
         // what it was asked: its task, and what is asked anew
         let whole = match &resumed {
             Some(agent) if !task.is_empty() => format!("{}\n{task}", agent.task),
@@ -752,6 +845,19 @@ impl Threads {
         by_player: Option<Option<Anchor>>,
         desk: &Desk,
     ) -> Result<(), String> {
+        self.write_agent(id, message, by_player, true, desk)
+    }
+
+    /// `tell_agent`; `for_claude` when Claude writes, the agent working on the request Claude
+    /// answers from then (an inspector's corrections leave it on its own).
+    fn write_agent(
+        &mut self,
+        id: ThreadId,
+        message: &str,
+        by_player: Option<Option<Anchor>>,
+        for_claude: bool,
+        desk: &Desk,
+    ) -> Result<(), String> {
         let message = message.trim();
         let title = match self.get(id) {
             Some(thread) if thread.is_agent() => thread.head.title.clone(),
@@ -776,6 +882,9 @@ impl Threads {
             self.notes.push(format!(
                 "[The player wrote to agent {id} \"{title}\": {message}]"
             ));
+            self.begin_request(id, (Origin::PlayerToAgent, message, &text), desk);
+        } else if let Some(req) = self.blackbox.request_of(MAIN_THREAD).filter(|_| for_claude) {
+            self.blackbox.work_on(id, req);
         }
         self.send(id, text, desk)
             .map_err(|failure| format!("the agent could not go on: {failure:?}"))
@@ -792,6 +901,18 @@ impl Threads {
         }
         let unread = thread.talk.stop();
         let line = thread.trace.stopped(rate);
+        let cost_usd = line.get("cost_usd").and_then(Value::as_f64);
+        let (by, end) = match (self.closing, by_player) {
+            (true, _) => ("closing", TurnEnd::Closed { cost_usd }),
+            (false, true) => ("player", TurnEnd::Stopped { cost_usd }),
+            (false, false) => ("claude", TurnEnd::Halted { cost_usd }),
+        };
+        let mut fields = line.clone();
+        fields["by"] = json!(by);
+        fields["unread"] = json!(unread);
+        if let Some(fields) = fields.as_object_mut() {
+            fields.remove("event");
+        }
         if let Some(log) = self.log.as_mut() {
             log.write((id, thread.role, &thread.head.title), line);
         }
@@ -811,6 +932,10 @@ impl Threads {
         }
         self.tell(id, ThreadLine::Stopped);
         self.set_state(id, ThreadState::Stopped);
+        self.blackbox
+            .record(Src::Claude, "stopped", Some(id), fields);
+        let busy = self.request_busy(id);
+        self.blackbox.turn_end(id, end, busy);
         true
     }
 
@@ -830,6 +955,7 @@ impl Threads {
     /// (their last answer estimated), for Claude to be told when it opens again and to take
     /// them up; then every thread stops.
     pub fn close(&mut self) {
+        self.closing = true;
         let at = memory::stamp(shared::utils::unix_time_ms());
         let working: Vec<ThreadId> = self
             .threads
@@ -861,6 +987,7 @@ impl Threads {
             }
         }
         self.stop_all();
+        self.closing = false;
     }
 
     /// Writes the summary of each thread in the file of the traces, and closes it.
@@ -871,6 +998,7 @@ impl Threads {
                 log.write((thread.head.id, thread.role, &thread.head.title), line);
             }
         }
+        self.blackbox.close();
     }
 
     /// What each thread has cost so far: its id, its part, its title and its trace.
@@ -898,6 +1026,27 @@ impl Threads {
             let role = thread.role;
             let was_busy = thread.talk.is_busy();
             let mut events = thread.talk.events();
+            // the black box has them whole, before the suggestions are taken out
+            let mut open = thread.trace.open_calls();
+            let at = Instant::now();
+            for event in &events {
+                let answered = match event {
+                    Event::Called { tool, .. } => {
+                        open.push_back((tool.clone(), at));
+                        None
+                    }
+                    Event::Answered { .. } => open.pop_front().map(|(tool, since)| {
+                        (tool, at.saturating_duration_since(since).as_millis() as u64)
+                    }),
+                    Event::Ended { .. } | Event::Failed(_) => {
+                        open.clear();
+                        None
+                    }
+                    _ => None,
+                };
+                let answered = answered.as_ref().map(|(tool, ms)| (tool.as_str(), *ms));
+                self.blackbox.claude(id, event, answered);
+            }
             // the suggestions Claude ends an answer with go to the game as buttons
             let mut suggested = Vec::new();
             if id == MAIN_THREAD {
@@ -968,6 +1117,12 @@ impl Threads {
                     Some(_) => ThreadState::Failed,
                 };
                 self.set_state(id, state);
+                let end = match &failure {
+                    None => TurnEnd::Done,
+                    Some(why) => TurnEnd::Failed(format!("{why:?}")),
+                };
+                let busy = self.request_busy(id);
+                self.blackbox.turn_end(id, end, busy);
                 let report = failure.map_or(words, |why| format!("{why:?}"));
                 reports.push((id, state, report));
                 if role == Role::Agent {
@@ -1016,6 +1171,12 @@ impl Threads {
                     text
                 }
             };
+            // Claude answers the report for the request of the agent, unless it is at another
+            if let Some(req) = self.blackbox.request_of(id) {
+                if !self.is_working(MAIN_THREAD) {
+                    self.blackbox.work_on(MAIN_THREAD, req);
+                }
+            }
             self.tell(MAIN_THREAD, ThreadLine::AgentEnded { title, state });
             if let Err(failure) = self.send(MAIN_THREAD, text, desk) {
                 claude.push(Event::Failed(failure));
@@ -1086,7 +1247,8 @@ impl Threads {
         );
         let anchor = agent.anchor.clone();
         let system = guide::inspector(desk.player, desk.world);
-        let inspector = self.add((title, Kit::Inspector), system, None, desk);
+        let req = self.blackbox.request_of(id);
+        let inspector = self.add((title, Kit::Inspector), system, (None, req), desk);
         self.threads[id as usize].inspector = Some(inspector);
         let mut game = json!({ "here": anchor.as_ref().map(|anchor| anchor.here.clone()) });
         let remembered = desk.memory.map(Store::load).unwrap_or_default();
@@ -1129,7 +1291,7 @@ impl Threads {
             ));
         }
         let text = format!("[The inspector of your work: {}]", message.trim());
-        self.tell_agent(agent, &text, None, desk)?;
+        self.write_agent(agent, &text, None, false, desk)?;
         let thread = &mut self.threads[agent as usize];
         thread.corrections += 1;
         thread.recheck = true;

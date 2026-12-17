@@ -364,6 +364,10 @@ fn measure_the_cost_of_writing_a_tick() {
     }
     let cost = blackbox.cost().unwrap();
     let request = std::fs::metadata(request_file(&blackbox, req, REQUEST_FILE)).unwrap();
+    let claude = std::fs::read_to_string(request_file(&blackbox, req, "claude.jsonl")).unwrap();
+    for line in claude.lines().take(2) {
+        println!("{}", cut_strings(serde_json::from_str(line).unwrap(), 80));
+    }
     println!(
         "ticks {} lines {} bytes {} spent {:?} ms/tick {:.4} request.json {} bytes",
         cost.ticks,

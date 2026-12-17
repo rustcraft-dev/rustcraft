@@ -4826,3 +4826,140 @@ mod fair_play {
         );
     }
 }
+
+/// The black box of the threads (`super::blackbox`): each request and what Claude did in it.
+#[cfg(unix)]
+mod black_box {
+    use std::path::{Path, PathBuf};
+
+    use serde_json::Value;
+    use shared::claude::{ThreadId, MAIN_THREAD};
+
+    use super::super::blackbox::{BlackBox, REQUESTS_DIR, REQUEST_FILE, SESSION_FILE};
+    use super::super::AgentBridge;
+    use super::at_work::Desk;
+
+    /// A stand-in for `claude` that tells back each message it reads and, to one that says
+    /// "finish", says a word, calls `here`, is answered, and ends its answer with a cost.
+    fn talking_claude(dir: &Path) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let script = dir.join("claude");
+        let text = r#"#!/bin/sh
+echo '{"type":"system","subtype":"init","session_id":"s-1"}'
+while IFS= read -r line; do
+  printf '%s\n' "$line" | sed 's/^{/{"isReplay":true,/'
+  case "$line" in *finish*) ;; *) continue;; esac
+  printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"On it."},{"type":"tool_use","name":"mcp__rustcraft__here","input":{"why":"to see"}}]}}'
+  printf '%s\n' '{"type":"user","message":{"content":[{"type":"tool_result","content":"you stand at 0 1 0"}]}}'
+  printf '%s\n' '{"type":"result","is_error":false,"duration_ms":1500,"num_turns":2,"result":"done","total_cost_usd":0.03,"usage":{"input_tokens":7,"cache_read_input_tokens":900,"cache_creation_input_tokens":100,"output_tokens":40}}'
+done
+"#;
+        std::fs::write(&script, text).unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        script
+    }
+
+    fn blackbox(desk: &Desk) -> BlackBox {
+        desk.app
+            .world()
+            .resource::<AgentBridge>()
+            .blackbox()
+            .clone()
+    }
+
+    fn lines(file: &Path) -> Vec<Value> {
+        let text = std::fs::read_to_string(file).unwrap_or_default();
+        text.lines()
+            .map(|line| serde_json::from_str(line).expect("a JSON line"))
+            .collect()
+    }
+
+    fn request_dir(session: &Path, req: u64) -> PathBuf {
+        session.join(REQUESTS_DIR).join(format!("{req:04}"))
+    }
+
+    fn request(session: &Path, req: u64) -> Value {
+        let file = request_dir(session, req).join(REQUEST_FILE);
+        serde_json::from_str(&std::fs::read_to_string(file).unwrap_or_default()).unwrap_or_default()
+    }
+
+    /// The lines of `claude.jsonl` of the request `req` written by the thread `thread`.
+    fn claude_of(session: &Path, req: u64, thread: ThreadId) -> Vec<Value> {
+        let file = request_dir(session, req).join("claude.jsonl");
+        let all = lines(&file);
+        all.into_iter()
+            .filter(|line| line["thread"] == thread)
+            .collect()
+    }
+
+    /// The bugs caught: what Claude read, said and called in a request was not written whole,
+    /// under the request's number; an agent it started wrote under no request; the player's
+    /// correction was a new request that followed none; the request did not tell its cost.
+    #[test]
+    fn a_request_writes_what_claude_did_under_its_number_with_its_agents_and_its_correction() {
+        let dir = tempfile::tempdir().unwrap();
+        let program = talking_claude(dir.path());
+        let mut desk = Desk::open(dir, program, "build a tower");
+        let blackbox = blackbox(&desk);
+        let session = blackbox.session_dir().expect("a session opened");
+        let first = u64::from(blackbox.request_of(MAIN_THREAD).expect("a request"));
+        desk.until(|_| !claude_of(&session, first, MAIN_THREAD).is_empty());
+        let read = claude_of(&session, first, MAIN_THREAD);
+        let read = read
+            .iter()
+            .find(|line| line["ev"] == "read")
+            .expect("what it read");
+        let read = read["text"].as_str().unwrap();
+        assert!(
+            read.contains("build a tower") && read.contains("[Game:"),
+            "{read}"
+        );
+        let asked = request(&session, first);
+        assert!(asked["context"].as_str().unwrap().contains("[Game:"));
+        assert!(asked["prompt"]["fingerprint"].is_string());
+        assert_eq!(asked["origin"]["kind"], "player");
+
+        // Claude starts an agent as it works: the agent works on the request
+        let agent = desk.start_agent();
+        assert_eq!(blackbox.request_of(agent).map(u64::from), Some(first));
+        desk.until(|_| !claude_of(&session, first, agent).is_empty());
+        let request_first = request(&session, first);
+        let threads = request_first["threads"].as_array().unwrap();
+        assert!(threads.contains(&Value::from(agent)), "{request_first}");
+
+        // the player corrects it: a new request, which follows it
+        desk.tell(MAIN_THREAD, "non, plus haute, finish");
+        let second = u64::from(blackbox.request_of(MAIN_THREAD).unwrap());
+        assert_ne!(second, first);
+        desk.until(|_| request(&session, second)["outcome"] == "done");
+        let second_request = request(&session, second);
+        assert_eq!(second_request["follows"], first);
+        assert!(
+            second_request["cost_usd"].as_f64() > Some(0.0),
+            "{second_request}"
+        );
+        assert_eq!(request(&session, first)["outcome"], "corrected");
+        let claude = claude_of(&session, second, MAIN_THREAD);
+        let of = |ev: &str| claude.iter().find(|line| line["ev"] == ev).cloned();
+        assert_eq!(of("called").unwrap()["input"]["why"], "to see");
+        let answered = of("answered").unwrap();
+        assert_eq!(answered["tool"], "here");
+        assert!(answered["text"].as_str().unwrap().contains("0 1 0"));
+        assert!(of("text").is_some() && of("ended").is_some());
+        // the agent stays on its own request
+        assert_eq!(blackbox.request_of(agent).map(u64::from), Some(first));
+
+        // the session closes with the world, telling what writing cost
+        let _folder = desk.close();
+        let head: Value =
+            serde_json::from_str(&std::fs::read_to_string(session.join(SESSION_FILE)).unwrap())
+                .unwrap();
+        assert!(head["ended_at"].is_string() && head["cost"]["ticks"].as_u64() > Some(0));
+        // the agent at work was interrupted by the world closing, not abandoned
+        let first = request(&session, first);
+        assert_ne!(first["outcome"], "abandoned", "{first}");
+        // the old traces are still written
+        let traces = _folder.path().join("game/agent/traces");
+        assert!(std::fs::read_dir(traces).unwrap().next().is_some());
+    }
+}

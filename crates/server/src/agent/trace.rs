@@ -151,6 +151,11 @@ impl Trace {
         (cost > 0.0 && weight > 0.0).then_some(cost / weight)
     }
 
+    /// The calls not answered yet, the oldest first, with when they were made.
+    pub fn open_calls(&self) -> VecDeque<(String, Instant)> {
+        self.open.clone()
+    }
+
     fn tool(&mut self, tool: &str) -> &mut ToolTrace {
         self.tools
             .entry(tool.to_string())

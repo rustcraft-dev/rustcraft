@@ -448,6 +448,11 @@ impl AgentBridge {
         kept
     }
 
+    /// The black box of the threads of `/claude` (`blackbox`): what writes to it takes it here.
+    pub fn blackbox(&self) -> &blackbox::BlackBox {
+        self.threads.blackbox()
+    }
+
     /// Whether an agent may act in the world.
     pub fn is_open(&self) -> bool {
         self.link.is_some()
@@ -617,15 +622,27 @@ pub fn claude_system(
     mut world_map: ResMut<ServerWorldMap>,
     mut server: ResMut<RenetServer>,
     lobby: Res<ServerLobby>,
-    (time, config, paths, mut chat): (
+    (time, config, paths, mut chat, seed): (
         Res<ServerTime>,
         Res<GameServerConfig>,
         Res<GameFolderPaths>,
         ResMut<ChatConversation>,
+        Option<Res<WorldSeed>>,
     ),
     sky: Sky,
 ) {
     let bridge = &mut *bridge;
+    // the clock of the lines of the black box, and the world its next session tells
+    let blackbox = bridge.threads.blackbox();
+    blackbox.clock(time.0, time.0 as f64 / shared::DAY_DURATION_IN_TICKS as f64);
+    if !blackbox.knows_world() {
+        blackbox.set_world(blackbox::WorldInfo {
+            seed: seed.map(|seed| seed.0),
+            mode: format!("{:?}", world_map.game_mode),
+            difficulty: format!("{:?}", world_map.difficulty),
+            solo: config.is_solo,
+        });
+    }
     let world_dir = crate::world::data::world_dir(&paths, &config.world_name).ok();
     let memory_dir = world_dir.as_deref().map(memory::dir_of);
     bridge.friends.attach(memory_dir.as_deref());
@@ -655,6 +672,9 @@ pub fn claude_system(
             ClaudeOrder::TakeBack if bridge.host() == Some(author) => {
                 if bridge.bodies.take_back(&mut world_map, author) {
                     tell_news(&mut server, author, ClaudeNews::Piloting(false));
+                    let fields = json!({ "held": false, "by": "player" });
+                    let blackbox = bridge.threads.blackbox();
+                    blackbox.record(blackbox::Src::Claude, "hand", Some(MAIN_THREAD), fields);
                 }
             }
             ClaudeOrder::TakeBack => {}
@@ -1879,6 +1899,11 @@ pub fn agent_requests_system(
                 let refused = lines
                     .iter()
                     .find_map(|line| bridge.command_refusal(thread, line, fair));
+                if let Some(why) = &refused {
+                    let fields = json!({ "lines": lines, "why": why, "fair": fair });
+                    let blackbox = bridge.threads.blackbox();
+                    blackbox.record(blackbox::Src::Claude, "command_refused", thread, fields);
+                }
                 if let Some(why) = refused {
                     reply.send(error(why));
                     continue;
@@ -2101,6 +2126,9 @@ fn body_request(
             let (answer, told) = bodies.control(world_map, host, body, action);
             if let Some(body::Told::Piloting(on)) = told {
                 tell_news(server, host, ClaudeNews::Piloting(on));
+                let fields = json!({ "held": on, "by": "claude" });
+                let blackbox = bridge.threads.blackbox();
+                blackbox.record(blackbox::Src::Claude, "hand", thread, fields);
             }
             reply.send(answer);
         }

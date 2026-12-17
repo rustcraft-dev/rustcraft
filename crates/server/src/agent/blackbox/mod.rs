@@ -274,14 +274,20 @@ impl BlackBox {
     /// The thread `thread` works on the request `req` from now (an agent started for it).
     pub fn work_on(&self, thread: ThreadId, req: u32) {
         let mut recorder = self.lock();
-        if let Some(session) = recorder.session.as_mut() {
-            session.current.insert(thread, req);
-            if let Some(request) = session.requests.get_mut(&req) {
-                if !request.threads.contains(&thread) {
-                    request.threads.push(thread);
-                }
-                request.running = true;
-            }
+        let Some(session) = recorder.session.as_mut() else {
+            return;
+        };
+        session.current.insert(thread, req);
+        let Some(request) = session.requests.get_mut(&req) else {
+            return;
+        };
+        let new = !request.threads.contains(&thread);
+        if new {
+            request.threads.push(thread);
+        }
+        let woken = !std::mem::replace(&mut request.running, true);
+        if new || woken {
+            recorder.writing(|session| session.write_request(req));
         }
     }
 
