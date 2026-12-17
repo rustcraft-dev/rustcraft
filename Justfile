@@ -57,8 +57,7 @@ release: create-game-folders build-mods
 play *args: create-game-folders (build-mods "--play")
     @echo "[just play] [1/2] building client (profile=play)..."
     @t0=$(date +%s); tools/dev/cargo.sh build --profile play --package rustcraft-game --bin client {{features}} && echo "[just play] [1/2] client built in $(($(date +%s) - t0))s"
-    @echo "[just play] [2/2] launching client (detailed logs enabled)..."
-    RUST_LOG="${RUST_LOG:-client=debug,server=debug,shared=debug,rc_audio=debug,rc_core=debug,rc_perf=debug,warn}" \
+    @echo "[just play] [2/2] launching client..."
     cargo run --profile play --package rustcraft-game --bin client {{features}} -- \
         --game-folder-path {{root}}/.run/client-1 \
         --assets-folder-path {{root}}/assets {{args}}
