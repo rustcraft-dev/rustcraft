@@ -314,15 +314,39 @@ pub(crate) fn dry_spot(generator: &WorldGenerator) -> (i32, i32) {
     (0, 0)
 }
 
-/// A column of wooded dry land the nearest to the origin (by the lie of the land, `horizon`), at
-/// the height of the sea: the origin if none is near.
+/// How far from the origin the woods are looked for along each axis, in blocks: a seed may put it
+/// out at sea.
+const WOODS_FAR: i32 = 1024;
+/// How far around the spot of the woods the land is wooded too, in blocks.
+const WOODS_AROUND: i32 = 24;
+
+/// The place nearest the origin in the midst of the woods (by the lie of the land, `horizon`):
+/// wooded, and all around it too, for a rock out at sea may bear a single tree. The origin, at
+/// the height of the sea, if none is near.
 pub(crate) fn woods_spot(generator: &WorldGenerator) -> IVec3 {
-    let terrain = generator.terrain();
-    let from = IVec3::new(0, shared::world::SEA_LEVEL, 0);
-    crate::agent::brain::horizon::nearest(&ChunkMap::default(), Some(terrain), from, 0, |column| {
-        column.wooded
-    })
-    .unwrap_or(from)
+    const STEP: i32 = 8;
+    let (unloaded, terrain) = (ChunkMap::default(), generator.terrain());
+    let sea = shared::world::SEA_LEVEL;
+    let wooded = |x, z| {
+        crate::agent::brain::horizon::column(&unloaded, Some(terrain), x, z, sea)
+            .filter(|column| column.wooded)
+    };
+    let reach = WOODS_FAR / STEP;
+    let mut spots: Vec<(i32, i32)> = (-reach..=reach)
+        .flat_map(|x| (-reach..=reach).map(move |z| (x * STEP, z * STEP)))
+        .collect();
+    spots.sort_by_key(|(x, z)| x * x + z * z);
+    spots
+        .into_iter()
+        .find_map(|(x, z)| {
+            let here = wooded(x, z)?;
+            let sides = [-WOODS_AROUND, 0, WOODS_AROUND];
+            sides
+                .iter()
+                .all(|dx| sides.iter().all(|dz| wooded(x + dx, z + dz).is_some()))
+                .then_some(IVec3::new(x, here.top + 1, z))
+        })
+        .unwrap_or(IVec3::new(0, sea, 0))
 }
 
 /// The column nearest `at` whose top is dry ground to stand on, not a tree: a spot found on
