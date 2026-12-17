@@ -471,10 +471,16 @@ impl Game {
         let piloted = match &mut self.pilot {
             Some((frame, idle)) if *idle < PILOT_STALE_TICKS => {
                 let mut input = frame.clone();
-                // what a frame does once is played once, in the first tick after it came
-                frame.inventory_actions.clear();
+                // what a frame does once is played once, the actions as many in an input as the
+                // server takes
+                let sent = frame
+                    .inventory_actions
+                    .len()
+                    .min(shared::MAX_INVENTORY_ACTIONS_PER_INPUT);
+                input.inventory_actions = frame.inventory_actions.drain(..sent).collect();
                 frame.cast = None;
                 *idle += 1;
+                input.seq = 0;
                 input.time_ms = self.time_ms;
                 input.delta_ms = INPUT_MS;
                 input.remote_tick = None;
@@ -508,7 +514,17 @@ impl Game {
                     shared::payload_to_game_message(&payload)
                 {
                     match ClaudeNews::decode(&message) {
-                        Ok(ClaudeNews::Pilot(frame)) => self.pilot = Some((*frame, 0)),
+                        Ok(ClaudeNews::Pilot(mut frame)) => {
+                            // the server may make several frames in one tick of the bench: what
+                            // the earlier ones did once is kept, not lost under the last one
+                            if let Some((earlier, _)) = self.pilot.take() {
+                                let mut actions = earlier.inventory_actions;
+                                actions.append(&mut frame.inventory_actions);
+                                frame.inventory_actions = actions;
+                                frame.cast = frame.cast.or(earlier.cast);
+                            }
+                            self.pilot = Some((*frame, 0));
+                        }
                         Ok(ClaudeNews::Piloting(false)) => self.pilot = None,
                         Ok(news) => self.news.push(news),
                         Err(_) => {}
