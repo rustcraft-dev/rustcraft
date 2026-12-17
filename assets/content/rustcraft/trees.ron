@@ -95,5 +95,15 @@
             lean: 1,
             crown: Drooping(radius: 2, height: 3, hang: 4),
         ),
+        // the palm of the warm beaches and the atolls (lot L16 of the Living Sea), of jungle wood
+        // until a palm wood comes: it grows in the wild only, on sand as well, never from a
+        // sapling, which grows the everyday tree of its wood
+        "palm": (
+            log: "jungle_log",
+            leaves: "jungle_leaves",
+            trunk: (5, 9),
+            lean: 1,
+            crown: Palm(fronds: 7, length: 2),
+        ),
     },
 )

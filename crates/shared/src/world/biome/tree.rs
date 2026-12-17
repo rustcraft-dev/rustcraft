@@ -172,6 +172,12 @@ impl Crown {
 }
 
 impl TreeShape {
+    /// Whether it is a palm: one grows in the wild only, on the sand of a beach as well as where
+    /// the other trees do, and never from a sapling.
+    pub fn is_palm(&self) -> bool {
+        matches!(self.crown, Crown::Palm { .. })
+    }
+
     /// How far, along x or z, a block of its largest tree may lie from its root's column.
     pub fn reach(&self) -> i32 {
         let crown = self.crown.reach(self.wide);

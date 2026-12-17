@@ -31,10 +31,12 @@
         // the floors
         "shingle": (name: (en: "Shingle", fr: "Galets", pt: "Seixos"), hardness: 0.6, tools: [Shovel]),
         "mud": (name: (en: "Mud", fr: "Vase", pt: "Lama"), hardness: 0.5, tools: [Shovel]),
+        // the beaches of the volcanic islands (lot L16)
+        "black_sand": (name: (en: "Black Sand", fr: "Sable noir", pt: "Areia preta"), like: "sand"),
         "pillow_basalt": (name: (en: "Pillow Basalt", fr: "Basalte en coussins", pt: "Basalto almofadado"), hardness: 1.25, tools: [Pickaxe], needs_tool: (kind: Pickaxe, level: 0)),
         "sea_ice": (name: (en: "Sea Ice", fr: "Glace de mer", pt: "Gelo marinho"), like: "ice", hardness: 0.6),
         // shells lying flat on the sand: walked through, as the leaf litter
-        "seashell": (name: (en: "Seashell", fr: "Coquillage", pt: "Concha"), look: Decoration, hardness: 0.0, collision: None, outline: Aabb((min: (0, 0, 0), max: (1, 0.0625, 1))), soil: ["sand", "red_sand", "gravel", "shingle", "mud", "clay", "dirt"], shape: Box),
+        "seashell": (name: (en: "Seashell", fr: "Coquillage", pt: "Concha"), look: Decoration, hardness: 0.0, collision: None, outline: Aabb((min: (0, 0, 0), max: (1, 0.0625, 1))), soil: ["sand", "red_sand", "black_sand", "gravel", "shingle", "mud", "clay", "dirt"], shape: Box),
     },
     items: {
         "tube_coral": (category: Nature),

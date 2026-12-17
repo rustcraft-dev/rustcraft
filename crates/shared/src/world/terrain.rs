@@ -13,8 +13,12 @@ use super::{
 };
 
 mod coast;
+mod islands;
 
 use coast::{CoastNoises, COAST_GRID, SHELF_BLOCKS, SHORE_OUT};
+#[cfg(test)]
+use islands::SEAMOUNT_CELL;
+use islands::{terrain_number, GREEN_LINE, ISLES_WAVELENGTH};
 
 /// Water fills every column up to this height.
 pub const SEA_LEVEL: i32 = 62;
@@ -134,6 +138,9 @@ const SHELF_WAVELENGTH: f64 = 900.0;
 const SLOPE_WIDTH: f64 = 0.08;
 const PLAIN_FLOOR: f64 = -20.0;
 const PLAIN_ROLL: f64 = 4.0;
+/// The seamounts rise from the plain, the slope and the outer shelf, from `MOUNTS_FROM` under
+/// the coast in continentalness: the narrow seas have their islands too.
+const MOUNTS_FROM: f64 = 0.1;
 const PLAIN_WAVELENGTH: f64 = 300.0;
 /// Canyons cut the shelf's edge and the slope along the lines where a noise of this wavelength
 /// crosses zero, as the canyons of the land do (`CANYON_BLOCKS`), `SEA_CANYON_WIDTH` wide and
@@ -150,15 +157,6 @@ const TRENCH_FROM: f64 = 0.42;
 const TRENCH_WIDTH: f64 = 70.0;
 const TRENCH_FLOOR: f64 = -46.0;
 const GATES_WAVELENGTH: f64 = 2400.0;
-/// A seamount may rise from the plain in each square of `SEAMOUNT_CELL` blocks, by
-/// `SEAMOUNT_CHANCE`, wholly inside it: its radius and its rise over the plain between those
-/// given. The highest break the surface as small islands.
-const SEAMOUNT_CELL: i32 = 448;
-const SEAMOUNT_CHANCE: f64 = 0.35;
-const SEAMOUNT_RADIUS: (f64, f64) = (40.0, 110.0);
-const SEAMOUNT_RISE: (f64, f64) = (40.0, 110.0);
-/// Its foot reaches out to this many times its radius, in two lobes.
-const SEAMOUNT_FOOT: f64 = 1.25;
 /// The continentalness the land of the islands and the top of the cliffs of the Atlas is given
 /// its biome by: that of the land just behind the shores, whose biomes stand on the water.
 const COAST_LAND: f64 = COAST + 0.05;
@@ -259,6 +257,7 @@ const SALT_SEA_CANYON_GATE: u64 = 48;
 const SALT_TRENCHES: u64 = 49;
 const SALT_TRENCH_GATE: u64 = 50;
 const SALT_SEAMOUNTS: u64 = 51;
+const SALT_ISLES: u64 = 59;
 
 /// How the world of a seed is shaped beyond its seed: chosen when it is created, saved with it,
 /// and sent to the clients that join it.
@@ -463,7 +462,8 @@ pub enum Seabed {
     Slope,
     /// The abyssal plain.
     Plain,
-    /// A seamount rising from the plain, under the sea or out of it as an island.
+    /// A seamount rising from the plain, under the sea or out of it as an island, or an islet of
+    /// an archipelago.
     Seamount,
     /// A trench sunk into the plain.
     Trench,
@@ -472,6 +472,22 @@ pub enum Seabed {
     Cliff,
     /// The beach of a cove between the headlands of the cliffs, and the sand under its water.
     Cove,
+    /// A volcanic island: its cone of bare rock, its black beaches, the pillows of basalt under
+    /// the sea.
+    Volcano,
+    /// The middle of the floor of a volcano's crater, a pool of lava.
+    Crater,
+    /// An islet of sand on the ring of an atoll.
+    Atoll,
+}
+
+impl Seabed {
+    /// Whether a column of this part keeps the biome of its sea above the water: the islets of
+    /// an atoll, of the warm sea around them; the land of the others takes the biome of the
+    /// coast of its climate.
+    fn keeps_sea_biome(self) -> bool {
+        self == Seabed::Atoll
+    }
 }
 
 /// Where a noise is read: at a place of flat land, or at a point of the ball of a round world, in
@@ -768,6 +784,8 @@ struct Ground {
 /// The noises of the sea floor of a world of the Atlas biomes (`SHELF_DEPTH` and the rest).
 struct SeaRelief {
     coast: CoastNoises,
+    /// The noise that rags the coasts of the islands and lays out the islets of the atolls.
+    isles: Fractal,
     shelf: Fractal,
     plain: Fractal,
     canyons: Fractal,
@@ -780,6 +798,7 @@ impl SeaRelief {
     fn new(seed: u32) -> Self {
         Self {
             coast: CoastNoises::new(seed),
+            isles: Fractal::new(seed, SALT_ISLES, 2, ISLES_WAVELENGTH),
             shelf: Fractal::new(seed, SALT_SHELF, 3, SHELF_WAVELENGTH),
             plain: Fractal::new(seed, SALT_PLAIN, 2, PLAIN_WAVELENGTH),
             canyons: Fractal::new(seed, SALT_SEA_CANYONS, 2, SEA_CANYONS_WAVELENGTH),
@@ -788,16 +807,6 @@ impl SeaRelief {
             trench_gate: Fractal::new(seed, SALT_TRENCH_GATE, 2, GATES_WAVELENGTH),
         }
     }
-}
-
-/// A seamount (`TerrainNoises::seamount_of`).
-struct Seamount {
-    middle: (f64, f64),
-    /// The farthest its foot reaches from its middle.
-    foot: f64,
-    rise: f64,
-    /// The turn of its lobes, in radians.
-    turn: f64,
 }
 
 /// How close to the line where `noise`, of two octaves of `wavelength`, crosses zero the place
@@ -986,6 +995,8 @@ pub fn relief_fits(relief: &Relief) -> Result<(), String> {
 /// biome the player is in and the colour of the grass.
 pub struct TerrainNoises {
     seed: u32,
+    /// A number of its own, which the caches of its threads tell it by.
+    number: u64,
     /// The sheets of a round world: its noises are read on their ball, its columns hashed at
     /// their one place, and a column past an edge is the one it is an alias of.
     land: Option<Sheets>,
@@ -1100,6 +1111,7 @@ impl TerrainNoises {
         let scaled: Vec<Spot> = spots.iter().map(|&spot| spot * climate_scale).collect();
         Self {
             seed,
+            number: terrain_number(),
             land,
             temperature: Parameter::new(
                 seed,
@@ -1386,7 +1398,9 @@ impl TerrainNoises {
         // top of its cliffs are of the coast's land, and the water of the coves cut into the
         // land of the sea
         let continentalness = match ground.seabed {
-            Some(_) if height >= SEA_LEVEL + 2 => climate.continentalness.max(COAST_LAND),
+            Some(part) if !part.keeps_sea_biome() && height >= SEA_LEVEL + 2 => {
+                climate.continentalness.max(COAST_LAND)
+            }
             Some(_) if height < SEA_LEVEL => climate.continentalness.min(COAST_SEA),
             _ => climate.continentalness,
         };
@@ -1624,6 +1638,13 @@ impl TerrainNoises {
                 hollow = self.sea_cave(column, shore.inland, cliff, height);
             }
         }
+        // the volcanoes of the islands: forest on their lower flanks, bare rock above
+        if seabed == Some(Seabed::Volcano) && height > sea + 1.5 {
+            let green = lerp(GREEN_LINE.0, GREEN_LINE.1, 0.5 + 0.5 * self.beds.get(spot));
+            if height < sea + green {
+                seabed = Some(Seabed::Seamount);
+            }
+        }
         Ground {
             height,
             altitude,
@@ -1713,82 +1734,16 @@ impl TerrainNoises {
                 }
             }
         }
-        let on_plain = smoothstep(foot, foot + 0.06, under);
-        let mount = if on_plain > 0.0 {
-            on_plain * self.seamount(x, z)
-        } else {
-            0.0
-        };
-        if mount > 0.0 {
-            let peak = plain + mount;
-            if peak > floor {
-                floor = peak;
-                seabed = Seabed::Seamount;
+        let rising = smoothstep(MOUNTS_FROM, MOUNTS_FROM + 0.06, under);
+        if rising > 0.0 {
+            if let Some((peak, part)) = self.seamount((x, z), spot, plain, rising) {
+                if peak > floor {
+                    floor = peak;
+                    seabed = part;
+                }
             }
         }
         (floor, seabed)
-    }
-
-    /// The seamount of the square of `SEAMOUNT_CELL` blocks `(cx, cz)`, if one rises there: its
-    /// middle, the farthest its foot reaches, its rise over the plain and the turn of its lobes.
-    /// None in a square an edge of the sheets cuts, nor near the Bounds.
-    fn seamount_of(&self, cx: i32, cz: i32) -> Option<Seamount> {
-        let cell = SEAMOUNT_CELL;
-        let hash = splitmix64(
-            splitmix64(splitmix64(self.seed as u64 ^ SALT_SEAMOUNTS) ^ cx as u32 as u64)
-                ^ cz as u32 as u64,
-        );
-        let unit = |bits: u64, shift: u32| (bits >> shift & 0xffff) as f64 / 65536.0;
-        if unit(hash, 0) >= SEAMOUNT_CHANCE {
-            return None;
-        }
-        let widest = SEAMOUNT_FOOT * SEAMOUNT_RADIUS.1;
-        // `widest` at least from the sides of the square
-        let free = f64::from(cell) - 2.0 * widest;
-        let middle = (
-            f64::from(cx * cell) + widest + free * unit(hash, 16),
-            f64::from(cz * cell) + widest + free * unit(hash, 32),
-        );
-        if let Some(land) = &self.land {
-            let square = IVec2::new(cx, cz) * cell;
-            let gap = land.corner_gap(middle.0 as f32, middle.1 as f32).0;
-            if !land.keeps(square, square + cell - 1) || f64::from(gap) < BOUNDS_SEA.1 + widest {
-                return None;
-            }
-        }
-        let more = splitmix64(hash);
-        Some(Seamount {
-            middle,
-            foot: SEAMOUNT_FOOT * lerp(SEAMOUNT_RADIUS.0, SEAMOUNT_RADIUS.1, unit(more, 0)),
-            rise: lerp(SEAMOUNT_RISE.0, SEAMOUNT_RISE.1, unit(more, 16)),
-            turn: std::f64::consts::TAU * unit(more, 32),
-        })
-    }
-
-    /// How high the seamount over the column `(x, z)` rises there over the plain, in blocks: a
-    /// cone with hollow flanks, its foot bulged in two lobes.
-    fn seamount(&self, x: i32, z: i32) -> f64 {
-        let cell = SEAMOUNT_CELL;
-        let (cx, cz) = (x.div_euclid(cell), z.div_euclid(cell));
-        let Some(mount) = self.seamount_of(cx, cz) else {
-            return 0.0;
-        };
-        let (dx, dz) = (
-            f64::from(x) + 0.5 - mount.middle.0,
-            f64::from(z) + 0.5 - mount.middle.1,
-        );
-        let distance = (dx * dx + dz * dz).sqrt();
-        if distance >= mount.foot {
-            return 0.0;
-        }
-        // from 1 to `SEAMOUNT_FOOT` times the radius
-        let lobes =
-            1.0 + (SEAMOUNT_FOOT - 1.0) * 0.5 * (1.0 + (2.0 * dz.atan2(dx) + mount.turn).sin());
-        let reach = distance * lobes / mount.foot;
-        if reach >= 1.0 {
-            return 0.0;
-        }
-        mount.rise * (1.0 - reach).powf(1.5)
     }
 
     /// The land `land` of the column `(x, z)`, whose base height is `base`, shaped by the
@@ -2527,6 +2482,157 @@ mod tests {
         assert!(
             stacks > 0 && hollows > 0,
             "{stacks} stacks, {hollows} wet hollows"
+        );
+    }
+
+    /// The highest of the columns of `terrain` of the seamount `mount`, on rings around its
+    /// middle out to its foot, and the shape of its middle.
+    fn highest_of(terrain: &TerrainNoises, mount: &islands::Seamount) -> (i32, ColumnShape) {
+        let middle = (mount.middle.0 as i32, mount.middle.1 as i32);
+        let mut highest = i32::MIN;
+        for ring in 0..12 {
+            let radius = mount.foot * f64::from(ring) / 12.0;
+            for k in 0..24 {
+                let angle = std::f64::consts::TAU * f64::from(k) / 24.0;
+                let (x, z) = (
+                    middle.0 + (radius * angle.cos()) as i32,
+                    middle.1 + (radius * angle.sin()) as i32,
+                );
+                let shape = terrain.column_shape(x, z);
+                // of the mount, not of a coast its foot comes near
+                let of_mount = matches!(
+                    shape.seabed,
+                    Some(Seabed::Seamount | Seabed::Volcano | Seabed::Crater | Seabed::Atoll)
+                );
+                if of_mount {
+                    highest = highest.max(shape.height);
+                }
+            }
+        }
+        (highest, terrain.column_shape(middle.0, middle.1))
+    }
+
+    /// The bug caught: a kind of seamount never made, or made without its shape: a volcano
+    /// without its crater of lava, an atoll without its lagoon under a ring out of the water, an
+    /// archipelago of one island, an island under the sea, a sunk seamount out of it.
+    #[test]
+    fn every_kind_of_seamount_rises_with_its_shape() {
+        use islands::Kind;
+        let terrain = atlas(42);
+        let mut seen = Vec::new();
+        for cz in -40..40 {
+            for cx in -40..40 {
+                let Some(mount) = terrain.seamount_of(cx, cz) else {
+                    continue;
+                };
+                let (highest, middle) = highest_of(&terrain, &mount);
+                // on the plain, out of reach of the coasts, not lowered by the slope of a
+                // continent
+                let (x, z) = (mount.middle.0 as i32, mount.middle.1 as i32);
+                if terrain.climate_at(x, z).continentalness >= COAST - SHORE_OUT
+                    || middle
+                        .seabed
+                        .is_none_or(|part| matches!(part, Seabed::Plain | Seabed::Slope))
+                {
+                    continue;
+                }
+                let at = (mount.middle.0, mount.middle.1);
+                match mount.kind {
+                    Kind::Sunk => assert!(highest < SEA_LEVEL, "{at:?}"),
+                    Kind::Island => assert!(middle.height > SEA_LEVEL, "{at:?}"),
+                    Kind::Volcano => {
+                        assert_eq!(middle.seabed, Some(Seabed::Crater), "{at:?}");
+                        assert!(
+                            middle.height > SEA_LEVEL && highest > middle.height,
+                            "{at:?}"
+                        );
+                    }
+                    Kind::Atoll => {
+                        assert!(middle.height < SEA_LEVEL && highest >= SEA_LEVEL, "{at:?}");
+                    }
+                    Kind::Archipelago => {
+                        let reach = mount.foot as i32;
+                        let low = (mount.middle.0 as i32 - reach, mount.middle.1 as i32 - reach);
+                        let land: Vec<bool> = terrain
+                            .column_shapes(low, 2 * reach, 2 * reach)
+                            .iter()
+                            .map(|shape| shape.height >= SEA_LEVEL)
+                            .collect();
+                        assert!(islets(&land, 2 * reach as usize) >= 2, "{at:?}");
+                    }
+                }
+                if !seen.contains(&mount.kind) {
+                    seen.push(mount.kind);
+                }
+            }
+        }
+        for kind in [
+            Kind::Sunk,
+            Kind::Island,
+            Kind::Volcano,
+            Kind::Atoll,
+            Kind::Archipelago,
+        ] {
+            assert!(seen.contains(&kind), "no {kind:?} in {seen:?}");
+        }
+    }
+
+    /// How many islands the cells `land` of a square `side` wide make, row by row: groups of
+    /// cells of land touching by a side.
+    fn islets(land: &[bool], side: usize) -> usize {
+        let mut seen = vec![false; land.len()];
+        let mut count = 0;
+        for start in 0..land.len() {
+            if !land[start] || seen[start] {
+                continue;
+            }
+            count += 1;
+            let mut stack = vec![start];
+            seen[start] = true;
+            while let Some(i) = stack.pop() {
+                let (x, z) = (i % side, i / side);
+                let next = [
+                    (x > 0).then(|| i - 1),
+                    (x + 1 < side).then(|| i + 1),
+                    (z > 0).then(|| i - side),
+                    (z + 1 < side).then(|| i + side),
+                ];
+                for j in next.into_iter().flatten() {
+                    if land[j] && !seen[j] {
+                        seen[j] = true;
+                        stack.push(j);
+                    }
+                }
+            }
+        }
+        count
+    }
+
+    /// The bug caught: islands too rare to be found from a boat: fewer than one in each square
+    /// of `SQUARE` blocks of open sea, out of the reach of the coasts.
+    #[test]
+    fn an_island_stands_in_every_three_kilometres_of_open_sea_or_so() {
+        const SQUARE: f64 = 3072.0;
+        let terrain = atlas(42);
+        let (side, step) = (40 * SEAMOUNT_CELL, 32_i32);
+        let open = |x: i32, z: i32| terrain.climate_at(x, z).continentalness < COAST - SHORE_OUT;
+        let mut area = 0.0;
+        for z in (-side / 2..side / 2).step_by(step as usize) {
+            for x in (-side / 2..side / 2).step_by(step as usize) {
+                area += f64::from(i32::from(open(x, z)) * step * step);
+            }
+        }
+        let cells = side / SEAMOUNT_CELL;
+        let islands = (0..cells * cells)
+            .filter_map(|k| terrain.seamount_of(k % cells - cells / 2, k / cells - cells / 2))
+            .filter(|mount| open(mount.middle.0 as i32, mount.middle.1 as i32))
+            .filter(|mount| highest_of(&terrain, mount).0 >= SEA_LEVEL)
+            .count();
+        assert!(area > 0.0, "no open sea in the sample");
+        let squares = area / (SQUARE * SQUARE);
+        assert!(
+            islands as f64 >= squares,
+            "{islands} islands in {squares:.1} squares"
         );
     }
 

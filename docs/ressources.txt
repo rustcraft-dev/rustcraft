@@ -76,8 +76,8 @@ https://github.com/NovaWostra/Pixel-Perfection-Chorus-Eddit
    https://github.com/NovaWostra/Pixel-Perfection-Chorus-Eddit, as they are: blocks/BrainCoral, TableCoral,
    TubeCoral, BranchingCoral, FanCoral, SoftCoral, DeadCoral, Sponge, SeaPickle, Mud and PillowBasalt (the pack's
    brain_coral_block, horn_coral_block, tube_coral, fire_coral, brain_coral_fan, bubble_coral,
-   dead_brain_coral_block, sponge, sea_pickle, mud and smooth_basalt). SeaIce, Shingle, Anemone, Posidonia and
-   Seashell are drawn for rustcraft by tools/assetgen/generate_sea_blocks.py.
+   dead_brain_coral_block, sponge, sea_pickle, mud and smooth_basalt). SeaIce, Shingle, Anemone, Posidonia,
+   Seashell and BlackSand are drawn for rustcraft by tools/assetgen/generate_sea_blocks.py.
 -> The texture of the fern (blocks/Fern.png).
 -> The crossbow and its loading (items/Crossbow.png, items/Crossbow_Draw{1,2,3}.png), the pack's
    item/crossbow_standby, crossbow_pulling_0, crossbow_pulling_2 and crossbow_arrow; the bucket

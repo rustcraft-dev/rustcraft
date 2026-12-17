@@ -453,12 +453,12 @@ impl GroundBlocks {
 /// The surface and sub-surface blocks of a column: those of its biome, except under the water,
 /// where they are sand, gravel or stone (see [`bed_blocks`]) or those of the sea floor of the
 /// Atlas ([`seabed_blocks`]), on the beach just above it, which is sand (a frozen shore stays as
-/// it is) or the gravel of an island of a seamount, whose top is its rock, on the cliffs of the
-/// Atlas, which are bare stone over shingle, and high in the mountains, which are bare stone,
-/// then snow over stone. Those of its biome are those of a patch where one lies (see
-/// [`patch_roll`]), and of the slope on a steep face. A biome with a floor of its own
-/// (`Ground::floor`) has it under its water, but on a steep bed and under the cliffs, and on its
-/// beach.
+/// it is), on the coasts of the Atlas, whose cliffs and the steep shores of whose islands are
+/// bare stone over shingle, and high in the mountains, which are bare stone, then snow over
+/// stone. Those of its biome are those of a patch where one lies (see [`patch_roll`]), and of
+/// the slope on a steep face. A biome with a floor of its own (`Ground::floor`) has it under its
+/// water, but on a steep bed and under the cliffs, and on its beach. The volcanoes of the Atlas
+/// keep their rock whatever their biome ([`volcano_blocks`]).
 fn ground_blocks(ground: &Ground, random: &ColumnRandom) -> GroundBlocks {
     let Ground {
         height,
@@ -474,28 +474,24 @@ fn ground_blocks(ground: &Ground, random: &ColumnRandom) -> GroundBlocks {
         let blocks = (floor.surface, floor.sub_surface);
         Some(patched(blocks, &floor.patches, random, ground.land))
     };
-    let cliff = ground.seabed == Some(Seabed::Cliff);
-    if height < SEA_LEVEL {
-        let floor = floor().filter(|_| drop <= BED_STEEP && !cliff);
+    let coastal = matches!(ground.seabed, Some(Seabed::Cliff | Seabed::Seamount));
+    if let Some(seabed @ (Seabed::Volcano | Seabed::Crater)) = ground.seabed {
+        GroundBlocks::of(volcano_blocks(seabed, ground))
+    } else if height < SEA_LEVEL {
+        let floor = floor().filter(|_| drop <= BED_STEEP && ground.seabed != Some(Seabed::Cliff));
         GroundBlocks::of(match (floor, ground.seabed) {
             (Some(floor), _) => floor,
             (None, Some(seabed)) => seabed_blocks(seabed, ground),
             (None, None) => bed_blocks(ground),
         })
-    } else if cliff && height <= SEA_LEVEL + 1 {
+    } else if ground.seabed == Some(Seabed::Cliff) && height <= SEA_LEVEL + 1 {
         let shingle = named_block("shingle", BlockId::Gravel);
         GroundBlocks::of((shingle, shingle))
-    } else if cliff && drop > ROCK_FACE {
+    } else if coastal && drop > ROCK_FACE && height > SEA_LEVEL + 1 {
         GroundBlocks::of((BlockId::Stone, BlockId::Stone))
     } else if let Some(floor) = floor().filter(|_| beach) {
         GroundBlocks::of(floor)
-    } else if ground.seabed == Some(Seabed::Seamount) {
-        GroundBlocks::of(if height <= SEA_LEVEL + 1 {
-            (BlockId::Gravel, BlockId::Gravel)
-        } else {
-            seabed_blocks(Seabed::Seamount, ground)
-        })
-    } else if beach {
+    } else if beach || ground.seabed == Some(Seabed::Atoll) {
         GroundBlocks::of((BlockId::Sand, BlockId::Sand))
     } else if height >= SNOW_LINE + jitter && !rock_face {
         GroundBlocks::of((BlockId::Snow, BlockId::Stone))
@@ -635,14 +631,49 @@ fn named_block(name: &str, or: BlockId) -> BlockId {
 }
 
 /// Under the cliffs of the Atlas the patches give bare stone under `CLIFF_STONE_BELOW`, gravel
-/// over `CLIFF_GRAVEL_ABOVE`, shingle between.
+/// over `CLIFF_GRAVEL_ABOVE`, shingle between. On the volcanoes, under the sea, basalt under
+/// `PILLOW_BELOW` among its pillows; over it, volcanic ash over `ASH_ABOVE` and obsidian under
+/// `OBSIDIAN_BELOW` in the basalt; their beaches of black sand up to `BLACK_BEACH` over the
+/// sea.
 const CLIFF_STONE_BELOW: f64 = -0.3;
 const CLIFF_GRAVEL_ABOVE: f64 = 0.35;
+const PILLOW_BELOW: f64 = -0.3;
+const ASH_ABOVE: f64 = 0.3;
+const OBSIDIAN_BELOW: f64 = -0.6;
+const BLACK_BEACH: i32 = 2;
+
+/// The ground of a volcano of the Atlas (`Seabed::Volcano`), by its height and its patch: the
+/// pillows of basalt under the sea, black sand on its beaches, bare basalt, ash and a little
+/// obsidian above; a pool of lava over magma in the middle of its crater (`Seabed::Crater`).
+fn volcano_blocks(seabed: Seabed, ground: &Ground) -> (BlockId, BlockId) {
+    let patch = ground.bed_patch;
+    if seabed == Seabed::Crater {
+        return (BlockId::Lava, BlockId::Magma);
+    }
+    let surface = if ground.height < SEA_LEVEL {
+        if patch < PILLOW_BELOW {
+            BlockId::Basalt
+        } else {
+            named_block("pillow_basalt", BlockId::Basalt)
+        }
+    } else if ground.height <= SEA_LEVEL + BLACK_BEACH && ground.drop <= ROCK_FACE {
+        named_block("black_sand", BlockId::Gravel)
+    } else if ground.drop > ROCK_FACE {
+        BlockId::Basalt
+    } else if patch > ASH_ABOVE {
+        named_block("volcanic_ash", BlockId::Gravel)
+    } else if patch < OBSIDIAN_BELOW {
+        BlockId::Obsidian
+    } else {
+        BlockId::Basalt
+    };
+    (surface, BlockId::Basalt)
+}
 
 /// The ground of the sea floor of the Atlas, by its part (`Seabed`) and its patch: sand on the
 /// shelf, gravel and bare stone down the slope, the clay of the deep on the plain and in the
 /// trenches, basalt and stone on the seamounts, shingle, gravel and stone under the cliffs,
-/// sand in the coves. Steep beds are bare.
+/// sand in the coves and the atolls. Steep beds are bare.
 fn seabed_blocks(seabed: Seabed, ground: &Ground) -> (BlockId, BlockId) {
     let patch = ground.bed_patch;
     let steep = ground.drop > BED_STEEP;
@@ -662,7 +693,8 @@ fn seabed_blocks(seabed: Seabed, ground: &Ground) -> (BlockId, BlockId) {
         Seabed::Cliff if steep || patch < CLIFF_STONE_BELOW => BlockId::Stone,
         Seabed::Cliff if patch > CLIFF_GRAVEL_ABOVE => BlockId::Gravel,
         Seabed::Cliff => named_block("shingle", BlockId::Gravel),
-        Seabed::Cove => BlockId::Sand,
+        Seabed::Cove | Seabed::Atoll => BlockId::Sand,
+        Seabed::Volcano | Seabed::Crater => return volcano_blocks(seabed, ground),
     };
     (block, block)
 }
@@ -885,7 +917,13 @@ fn column_decorations(column: &Column, random: &ColumnRandom) -> Vec<Decoration>
     }
     match column.surface {
         BlockId::Sand | BlockId::RedSand => {
-            if random.unit(SALT_CACTUS_ROLL) < flora.cacti {
+            if let Some(palm) = plant
+                .is_none()
+                .then(|| palm_on_sand(column, random))
+                .flatten()
+            {
+                decorations.push(palm);
+            } else if random.unit(SALT_CACTUS_ROLL) < flora.cacti {
                 decorations.push(Decoration::Cactus);
             } else if column.height <= SEA_LEVEL + REED_REACH
                 && !column.def().ground.frozen
@@ -949,6 +987,29 @@ fn column_decorations(column: &Column, random: &ColumnRandom) -> Vec<Decoration>
         }
     }
     decorations
+}
+
+/// The palm the sand of `column` grows, if its biome's flora has palms (`TreeShape::is_palm`)
+/// and one rolls there, as its trees roll where they root.
+fn palm_on_sand(column: &Column, random: &ColumnRandom) -> Option<Decoration> {
+    let flora = &column.def().flora;
+    let tree_roll = random.unit(SALT_TREE_ROLL);
+    let mut chance = 0.0;
+    for (index, (tree, tree_chance)) in flora.trees.iter().enumerate() {
+        chance += tree_chance.at(column.depth_in_biome);
+        if tree_roll >= chance {
+            continue;
+        }
+        return match tree {
+            Tree::Shape(shape) if shape.is_palm() => Some(Decoration::Shape {
+                tree: u8::try_from(index).expect("a flora of at most 256 trees"),
+                height: shape.height(),
+                wide: shape.wide,
+            }),
+            _ => None,
+        };
+    }
+    None
 }
 
 /// The flowers, the ferns and the grass of `column`, whose surface roots them, added to
@@ -1090,7 +1151,7 @@ pub(super) fn sapling_trees(sapling: BlockId, root: IVec3, seed: u32) -> Vec<Blo
     let shapes: Vec<Blocks> = shared::content::content()
         .trees
         .iter()
-        .filter(|shape| drops_it(shape.leaves))
+        .filter(|shape| drops_it(shape.leaves) && !shape.is_palm())
         .map(|shape| {
             let mut blocks = Blocks::new();
             trees::shape_blocks(shape, root, &random, &mut blocks);

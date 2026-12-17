@@ -5,7 +5,9 @@ pack lacks, 16x16, in its manner:
 - the shingle: rounded grey, brown and blue-grey pebbles packed edge to edge, with dark gaps;
 - the anemone: a pink-violet cushion of tentacles with pale tips, on a short stalk;
 - the posidonia: long, flat, deep-green ribbons, taller than the seagrass;
-- the seashell: a scallop and a spiral shell lying flat on the ground.
+- the seashell: a scallop and a spiral shell lying flat on the ground;
+- the black sand of the volcanic islands (lot L16): our sand darkened to the grey of basalt,
+  with glints of olivine and glassy grains.
 
 Usage: python3 tools/assetgen/generate_sea_blocks.py (needs Pillow)
 """
@@ -60,6 +62,24 @@ def shingle():
                     k = 14 if dx + dy < 0 else (-16 if dx + dy > 1 else 0)
                     px, py = (ox + dx) % 16, (oy + dy) % 16
                     img.putpixel((px, py), tuple(max(0, min(255, c + k)) for c in base) + (255,))
+    return img
+
+
+def black_sand():
+    src = Image.open(BLOCKS / "Sand.png").convert("RGBA")
+    rng = random.Random(3003)
+    img = Image.new("RGBA", (16, 16))
+    for y in range(16):
+        for x in range(16):
+            r, g, b, _ = src.getpixel((x, y))
+            # the grain of our sand kept as light and shade around a dark grey
+            light = (r + g + b) / 3
+            v = round(58 + (light - 173) * 1.3 + rng.randrange(-4, 5))
+            img.putpixel((x, y), (max(12, v), max(12, v + 1), max(14, v + 4), 255))
+    # glints: green olivine and glassy grains catching the light
+    for colour, count in (((74, 92, 52), 5), ((120, 124, 132), 7)):
+        for _ in range(count):
+            img.putpixel((rng.randrange(16), rng.randrange(16)), colour + (255,))
     return img
 
 
@@ -140,3 +160,4 @@ if __name__ == "__main__":
     painted(ANEMONE_ROWS, ANEMONE).save(BLOCKS / "Anemone.png")
     painted(POSIDONIA_ROWS, POSIDONIA).save(BLOCKS / "Posidonia.png")
     painted(SHELL_ROWS, SHELL).save(BLOCKS / "Seashell.png")
+    black_sand().save(BLOCKS / "BlackSand.png")

@@ -523,8 +523,8 @@ Sponge, SeaPickle, Mud and PillowBasalt (`block/brain_coral_block`, `horn_coral_
 `tube_coral`, `fire_coral`, `brain_coral_fan`, `bubble_coral`, `dead_brain_coral_block`, `sponge`,
 `sea_pickle`, `mud`, `smooth_basalt`).
 
-Drawn by `tools/assetgen/generate_sea_blocks.py` (MIT) (5): blocks/SeaIce (our Ice paled), Shingle,
-Anemone, Posidonia and Seashell.
+Drawn by `tools/assetgen/generate_sea_blocks.py` (MIT) (6): blocks/SeaIce (our Ice paled), Shingle,
+Anemone, Posidonia, Seashell and BlackSand (our Sand darkened).
 
 ## Added after the audit, the deer and the elk (12)
 

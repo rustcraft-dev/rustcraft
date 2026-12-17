@@ -354,6 +354,8 @@
                 floor: (surface: "sand", patches: [(surface: "clay", share: 0.04)]),
             ),
             flora: (
+                // palms on the beaches and the islets of the atolls
+                trees: [(Shape("palm"), 0.04)],
                 plants: [(plant: "seashell", chance: 0.08)],
                 sea: [
                     (blocks: ["seagrass"], chance: 0.1, share: 0.5, depth: (2, 24)),
@@ -392,6 +394,8 @@
                 ),
             ),
             flora: (
+                // palms on the beaches and the islets of the atolls
+                trees: [(Shape("palm"), 0.04)],
                 plants: [(plant: "seashell", chance: 0.05)],
                 sea: [
                     (blocks: ["brain_coral", "table_coral", "azure_reef", "rose_reef", "amber_reef"], chance: 0.1, share: 0.55, height: (1, 3), depth: (3, 18)),

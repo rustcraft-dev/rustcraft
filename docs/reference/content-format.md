@@ -593,7 +593,8 @@ default:
             //   Flat(radius, height)          umbrella: layers from the top log up, narrowing
             //   Drooping(radius, height, hang)   round, with strands up to `hang` long hanging
             //                                 from the edge of its lowest layer
-            //   Palm(fronds, length)          1 to 8 fronds out of the top, bending down
+            //   Palm(fronds, length)          1 to 8 fronds out of the top, bending down: a
+            //                                 palm grows on sand too, never from a sapling
             //   Column(radius, height)        narrow and tall, from a tip down
         ),
     },
@@ -605,7 +606,7 @@ branches and crown counted, and within 27 blocks above the ground: the generatio
 structures of a chunk within these bounds, and the check refuses a shape that could grow out of
 them, naming the file and the shape. A pack that defines a shape of the base game replaces it,
 and every biome naming it grows the new one. A sapling grows the first shape, in the order of the
-files, whose leaves drop it (the `sapling` of their block) and whose trunk has room: put the everyday
+files, whose leaves drop it (the `sapling` of their block) but a palm, and whose trunk has room: put the everyday
 tree of a wood first, and give a wood of `wide` trees a shape on a single log too, for a sapling
 between two walls. The leaves of a tree never take the cell of one of
 its logs; the ground, and the logs of other trees, outrank its leaves.

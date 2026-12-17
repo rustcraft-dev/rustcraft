@@ -393,6 +393,7 @@ outputs = [
 kind = "texture"
 outputs = [
     "assets/graphics/base_textures/blocks/Anemone.png",
+    "assets/graphics/base_textures/blocks/BlackSand.png",
     "assets/graphics/base_textures/blocks/Posidonia.png",
     "assets/graphics/base_textures/blocks/SeaIce.png",
     "assets/graphics/base_textures/blocks/Seashell.png",
