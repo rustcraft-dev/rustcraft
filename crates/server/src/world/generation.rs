@@ -20,6 +20,7 @@ mod ores;
 mod structure;
 mod trees;
 pub mod village;
+pub mod wonders;
 
 use bounds::Bounds;
 use dungeon::{DungeonKind, DungeonPlan, Lair};
@@ -331,6 +332,8 @@ impl Column {
             sub_surface: blocks.sub_surface,
             sub_depth: if blocks.own {
                 cover.depth
+            } else if matches!(shape.seabed, Some(Seabed::Reef | Seabed::BlueHole)) {
+                drop.max(0) + SUB_SURFACE_DEPTH
             } else {
                 SUB_SURFACE_DEPTH
             },
@@ -478,7 +481,11 @@ fn ground_blocks(ground: &Ground, random: &ColumnRandom) -> GroundBlocks {
     if let Some(seabed @ (Seabed::Volcano | Seabed::Crater)) = ground.seabed {
         GroundBlocks::of(volcano_blocks(seabed, ground))
     } else if height < SEA_LEVEL {
-        let floor = floor().filter(|_| drop <= BED_STEEP && ground.seabed != Some(Seabed::Cliff));
+        let own = !matches!(
+            ground.seabed,
+            Some(Seabed::Cliff | Seabed::Reef | Seabed::BlueHole)
+        );
+        let floor = floor().filter(|_| drop <= BED_STEEP && own);
         GroundBlocks::of(match (floor, ground.seabed) {
             (Some(floor), _) => floor,
             (None, Some(seabed)) => seabed_blocks(seabed, ground),
@@ -695,8 +702,37 @@ fn seabed_blocks(seabed: Seabed, ground: &Ground) -> (BlockId, BlockId) {
         Seabed::Cliff => named_block("shingle", BlockId::Gravel),
         Seabed::Cove | Seabed::Atoll => BlockId::Sand,
         Seabed::Volcano | Seabed::Crater => return volcano_blocks(seabed, ground),
+        Seabed::Reef | Seabed::BlueHole => return wonder_blocks(seabed, ground),
     };
     (block, block)
+}
+
+/// On the crest of a barrier reef and the rim of a blue hole (`Seabed::Reef`), the patches give
+/// living coral, the reefs of three colours over `REEF_CORAL_ABOVE` and dead coral under
+/// `DEAD_CORAL_BELOW`; in the shaft of a blue hole (`Seabed::BlueHole`), mud over `HOLE_MUD_ABOVE`
+/// in the sand. Their steep faces are bare limestone, as is their rock down to their lowest
+/// neighbour, so that the walls of the shaft are.
+const REEF_CORAL_ABOVE: f64 = -0.05;
+const DEAD_CORAL_BELOW: f64 = -0.55;
+const HOLE_MUD_ABOVE: f64 = -0.2;
+
+/// The ground of a wonder of the sea floor of the Atlas (`Seabed::Reef`, `Seabed::BlueHole`).
+fn wonder_blocks(seabed: Seabed, ground: &Ground) -> (BlockId, BlockId) {
+    let patch = ground.bed_patch;
+    let surface = match seabed {
+        _ if ground.drop > BED_STEEP => BlockId::Limestone,
+        Seabed::Reef if patch < DEAD_CORAL_BELOW => named_block("dead_coral", BlockId::Limestone),
+        Seabed::Reef if patch > REEF_CORAL_ABOVE => {
+            // in patches of a few blocks, by the second decimal of the noise
+            let corals = [BlockId::AzureReef, BlockId::RoseReef, BlockId::AmberReef];
+            corals[((patch * 40.0).rem_euclid(3.0) as usize).min(2)]
+        }
+        Seabed::Reef if patch > -0.3 => named_block("brain_coral", BlockId::AzureReef),
+        Seabed::Reef => named_block("table_coral", BlockId::RoseReef),
+        _ if patch > HOLE_MUD_ABOVE => named_block("mud", BlockId::Clay),
+        _ => BlockId::Sand,
+    };
+    (surface, BlockId::Limestone)
 }
 
 /// The rock of the world of `seed` at `pos`, deep under any surface: the bedrock at the bottom,
@@ -1517,6 +1553,8 @@ pub struct WorldGenerator {
     caverns: caverns::Caverns,
     /// The plants, the reefs, the fish and the wrecks of the seas.
     seas: ocean::Seas,
+    /// The rare wonders of the seas of the Atlas.
+    wonders: wonders::Wonders,
     /// What the packs add to the chunks, after the engine made them.
     mods: Option<Arc<WorldgenMods>>,
     /// Whether the world is a `WorldPreset::Void`: the engine makes nothing, only the mods do.
@@ -1566,6 +1604,7 @@ impl WorldGenerator {
                 .map(|kept| kept.iter().map(|&[x, z]| IVec2::new(x, z)).collect()),
             caverns: caverns::Caverns::new(seed, land, terrain.lowest_surface()),
             seas: ocean::Seas::new(seed, land),
+            wonders: wonders::Wonders::new(seed),
             mods: None,
             void,
             terrain,
@@ -1588,6 +1627,11 @@ impl WorldGenerator {
     /// The wreck of `region`, if it holds one (`ocean::WRECK_REGION`).
     pub fn wreck(&self, region: IVec2) -> Option<Arc<ocean::Wreck>> {
         self.seas.wreck(&self.terrain, region)
+    }
+
+    /// The rare wonders of the seas.
+    pub fn wonders(&self) -> &wonders::Wonders {
+        &self.wonders
     }
 
     /// How deep the world goes.
@@ -1729,6 +1773,12 @@ impl WorldGenerator {
                     .wrecks_near(&self.terrain, chunk_pos.xz())
                     .iter()
                     .flat_map(|wreck| wreck.chunk_containers(chunk_pos).collect::<Vec<_>>()),
+            )
+            .chain(
+                self.wonders
+                    .near(&self.terrain, chunk_pos.xz())
+                    .iter()
+                    .flat_map(|placed| placed.chunk_containers(chunk_pos).collect::<Vec<_>>()),
             )
             .collect()
     }
@@ -1874,6 +1924,7 @@ impl WorldGenerator {
         }
         let mut animals = animals::chunk_animals(self.seed, chunk_pos, &columns);
         animals.extend(self.seas.chunk_fish(chunk_pos, &columns));
+        animals.extend(self.wonders.chunk_fish(&self.terrain, chunk_pos, &columns));
         for plan in &columns.villages {
             animals.extend(plan.chunk_animals(chunk_pos));
         }
@@ -2257,6 +2308,7 @@ impl WorldGenerator {
         .then(|| self.caves.carve(chunk_origin));
 
         let chunk_range = 0..CHUNK_SIZE;
+        let sargasso = self.wonders.sargasso_over(&self.terrain, chunk_pos.xz());
         let in_margin = |d: i32| (-STRUCTURE_MARGIN..CHUNK_SIZE + STRUCTURE_MARGIN).contains(&d);
         // the columns are visited in world coordinate order, the giants of the ring among them
         let reach = if columns.ring_giants.is_empty() {
@@ -2311,6 +2363,8 @@ impl WorldGenerator {
                         }
                     }
                     self.seas.decorate(&mut chunk, chunk_origin, column);
+                    self.wonders
+                        .decorate(sargasso.as_ref(), &mut chunk, chunk_origin, column);
                 }
 
                 // decorations only grow upwards from the surface, but a giant's sunk trunk, and
@@ -2349,6 +2403,9 @@ impl WorldGenerator {
         }
         for wreck in self.seas.wrecks_near(&self.terrain, chunk_pos.xz()) {
             wreck.place_blocks(&mut chunk, chunk_pos);
+        }
+        for placed in self.wonders.near(&self.terrain, chunk_pos.xz()) {
+            placed.place_blocks(&mut chunk, chunk_pos);
         }
         ores::place_ores(seed, chunk_pos, &mut chunk, self.underground);
         // as `underground_chunk`, for a chunk of the deep caves made from its columns

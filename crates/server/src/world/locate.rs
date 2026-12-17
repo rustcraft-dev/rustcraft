@@ -10,12 +10,13 @@ use bevy_renet::renet::ClientId;
 use bevy_renet::RenetServer;
 use shared::messages::{ChatLink, FullChatMessage, LangText, ServerToClientMessage};
 use shared::utils::unix_time_ms;
-use shared::world::{BiomeId, Sheets, SkyWell, TerrainNoises};
+use shared::world::{BiomeId, Sheets, SkyWell, TerrainNoises, SEA_LEVEL};
 
 use super::arrival::Arrivals;
 use super::generation::caverns::CaveBiome;
 use super::generation::dungeon::{self, DungeonKind};
 use super::generation::ocean;
+use super::generation::wonders::WonderKind;
 use super::generation::{village, WorldGenerator};
 use super::pool::generation_pool;
 use crate::agent::AgentBridge;
@@ -233,6 +234,34 @@ impl Locator {
         })
     }
 
+    /// Searches the nearest wonder of the seas of `kind` to `from`, as [`Locator::start_village`]
+    /// does: the middle of a town, a graveyard or a blue hole, the crest of a barrier reef, the
+    /// surface of a sargasso sea.
+    pub fn start_wonder(
+        &self,
+        client: ClientId,
+        generator: Arc<WorldGenerator>,
+        kind: WonderKind,
+        from: Vec3,
+    ) -> String {
+        let name = kind.name().replace('_', " ");
+        if !generator.terrain().has_sea_relief() {
+            return format!("This world has no {name}");
+        }
+        self.search(
+            client,
+            generator,
+            from,
+            move |generator, around| match nearest_wonder(generator, around, kind, GREAT_RADIUS) {
+                Some(at) => Answer {
+                    content: nearest_answer(&name, at, around.distance(at)),
+                    arrival: Arrivals::new(generator).beside(at + IVec3::Y, at.y < SEA_LEVEL),
+                },
+                None => format!("No {name} within {GREAT_RADIUS} blocks").into(),
+            },
+        )
+    }
+
     /// Searches the nearest gallery of the biome of the deep caves `biome` to `from`, in the
     /// world of `generator`, which has them if `deep`, as [`Locator::start_village`] does.
     pub fn start_cave(
@@ -444,6 +473,23 @@ fn nearest_of(
         }
     }
     nearest.map(|(_, at)| at)
+}
+
+/// The nearest wonder of the seas of `kind` to the middle of `around` within `radius`
+/// (`Wonders::site`); of a barrier reef, the column of its crest nearest the place it runs past.
+fn nearest_wonder(
+    generator: &WorldGenerator,
+    around: Around,
+    kind: WonderKind,
+    radius: i32,
+) -> Option<IVec3> {
+    let (wonders, terrain) = (generator.wonders(), generator.terrain());
+    let site_of = |cell| wonders.site(terrain, kind, cell);
+    let at = nearest_of(around, kind.cell(), radius, site_of)?;
+    if kind != WonderKind::BarrierReef {
+        return Some(at);
+    }
+    Some(wonders.reef_crest_near(terrain, at.xz()).unwrap_or(at))
 }
 
 /// The nearest great structure to the middle of `around` within `radius`, of any kind, and its door.

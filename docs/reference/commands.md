@@ -34,7 +34,7 @@ In a usage, `<a|b>` is one of these words, `<name>` a value to type, and `[reaso
 | `/kill` | `/kill <all\|hostiles\|animals\|items\|mob\|id> [radius] [tame]` | operators |
 | `/lightning` | `/lightning <x> <z>` | operators |
 | `/list` | `/list` | every player |
-| `/locate` | `/locate <biome\|village\|ruin\|crypt\|sanctuary\|temple\|fortress\|sunken_city\|shipwreck\|lush_caves\|crystal_caves\|basalt_galleries\|limestone_halls\|glowworm_grottoes> <biome>` | operators |
+| `/locate` | `/locate <biome\|village\|ruin\|crypt\|sanctuary\|temple\|fortress\|sunken_city\|shipwreck\|drowned_town\|ship_graveyard\|blue_hole\|barrier_reef\|sargasso_sea\|lush_caves\|crystal_caves\|basalt_galleries\|limestone_halls\|glowworm_grottoes> <biome>` | operators |
 | `/modules` | `/modules` | operators |
 | `/op` | `/op <player>` | operators |
 | `/orders` | `/orders <list\|take\|drop> <number>` | every player |

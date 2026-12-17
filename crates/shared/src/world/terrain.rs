@@ -14,11 +14,14 @@ use super::{
 
 mod coast;
 mod islands;
+mod wonders;
 
 use coast::{CoastNoises, COAST_GRID, SHELF_BLOCKS, SHORE_OUT};
 #[cfg(test)]
 use islands::SEAMOUNT_CELL;
 use islands::{terrain_number, GREEN_LINE, ISLES_WAVELENGTH};
+use wonders::WonderNoises;
+pub use wonders::{BarrierReef, BlueHole, BARRIER_REEF_CELL, BLUE_HOLE_CELL};
 
 /// Water fills every column up to this height.
 pub const SEA_LEVEL: i32 = 62;
@@ -479,6 +482,10 @@ pub enum Seabed {
     Crater,
     /// An islet of sand on the ring of an atoll.
     Atoll,
+    /// The crest of coral of a barrier reef, or the rim of a blue hole (`wonders`).
+    Reef,
+    /// The shaft of a blue hole, its walls and its floor.
+    BlueHole,
 }
 
 impl Seabed {
@@ -792,6 +799,7 @@ struct SeaRelief {
     canyon_gate: Fractal,
     trenches: Fractal,
     trench_gate: Fractal,
+    wonders: WonderNoises,
 }
 
 impl SeaRelief {
@@ -805,6 +813,7 @@ impl SeaRelief {
             canyon_gate: Fractal::new(seed, SALT_SEA_CANYON_GATE, 2, GATES_WAVELENGTH),
             trenches: Fractal::new(seed, SALT_TRENCHES, 2, TRENCHES_WAVELENGTH),
             trench_gate: Fractal::new(seed, SALT_TRENCH_GATE, 2, GATES_WAVELENGTH),
+            wonders: WonderNoises::new(seed),
         }
     }
 }
@@ -1594,8 +1603,14 @@ impl TerrainNoises {
             Some(_) if coast == 0.0 && cliff.is_none() => (sea, None),
             Some(relief) => {
                 let out = shore.as_ref().map(|shore| -shore.distance);
-                let (floor, seabed) =
-                    self.sea_floor(relief, column, spot, COAST - continentalness, out, hills);
+                let (floor, seabed) = self.sea_floor(
+                    relief,
+                    column,
+                    spot,
+                    climate,
+                    (COAST - continentalness, out),
+                    hills,
+                );
                 (floor, (continentalness < COAST).then_some(seabed))
             }
         };
@@ -1673,8 +1688,8 @@ impl TerrainNoises {
         relief: &SeaRelief,
         (x, z): (i32, i32),
         spot: Spot,
-        under: f64,
-        out: Option<f64>,
+        climate: &ClimatePoint,
+        (under, out): (f64, Option<f64>),
         hills: f64,
     ) -> (f64, Seabed) {
         let sea = SEA_LEVEL as f64;
@@ -1743,7 +1758,7 @@ impl TerrainNoises {
                 }
             }
         }
-        (floor, seabed)
+        self.sea_wonders((x, z), spot, climate, (under, out, edge), floor, seabed)
     }
 
     /// The land `land` of the column `(x, z)`, whose base height is `base`, shaped by the
@@ -3379,5 +3394,125 @@ mod tests {
         defs[DESERT.0 as usize].relief.offset = 150.0;
         let error = Biomes::from_defs(defs).unwrap_err();
         assert!(error.contains("rustcraft:desert"), "{error}");
+    }
+
+    /// The squares of `cell` blocks of the flat world of the Atlas of seed 42 within `reach`
+    /// squares of its middle.
+    fn squares(reach: i32) -> impl Iterator<Item = IVec2> {
+        (-reach..reach).flat_map(move |z| (-reach..reach).map(move |x| IVec2::new(x, z)))
+    }
+
+    /// The bug caught: a blue hole never sunk, or sunk as a mere dip, or into a deep sea where it
+    /// does not show, without its rim of coral near the surface, or its shaft a slope.
+    #[test]
+    fn a_blue_hole_drops_from_a_rim_of_coral_in_the_shallows_into_deep_water() {
+        let terrain = atlas(42);
+        let mut found = 0;
+        for cell in squares(12) {
+            let Some(hole) = terrain.blue_hole_of(cell) else {
+                continue;
+            };
+            found += 1;
+            let column = |distance: f64, angle: f64| {
+                let (x, z) = (
+                    hole.middle.0 + distance * angle.cos(),
+                    hole.middle.1 + distance * angle.sin(),
+                );
+                terrain.column_shape(x.floor() as i32, z.floor() as i32)
+            };
+            let middle = column(0.0, 0.0);
+            let shelf_depth = SHELF_DEPTH as i32;
+            assert_eq!(middle.seabed, Some(Seabed::BlueHole), "{hole:?}");
+            assert!(
+                SEA_LEVEL - middle.height > 3 * shelf_depth,
+                "{hole:?}: {middle:?}"
+            );
+            // out from the shaft, nearly all around, a rim near the surface over a sheer wall
+            let samples = 24;
+            let mut rim = 0;
+            for k in 0..samples {
+                let angle = std::f64::consts::TAU * f64::from(k) / f64::from(samples);
+                let mut distance = hole.radius * 0.5;
+                let mut shaft = column(distance, angle);
+                assert_eq!(shaft.seabed, Some(Seabed::BlueHole), "{hole:?} at {angle}");
+                let mut out = shaft;
+                while out.seabed == Some(Seabed::BlueHole) {
+                    shaft = out;
+                    distance += 1.0;
+                    out = column(distance, angle);
+                }
+                assert!(
+                    out.height - shaft.height > 2 * shelf_depth,
+                    "{hole:?} at {angle}"
+                );
+                if out.seabed == Some(Seabed::Reef) && SEA_LEVEL - out.height < shelf_depth {
+                    rim += 1;
+                }
+            }
+            assert!(
+                rim * 4 >= samples * 3,
+                "{hole:?}: rim at {rim} of {samples}"
+            );
+        }
+        assert!(found > 0);
+    }
+
+    /// The bug caught: barrier reefs never raised, or raised as a few mounds, or standing out of
+    /// the sea, or with no lagoon behind them. A reef here and there is broken by a ragged coast:
+    /// most must be whole.
+    #[test]
+    fn a_barrier_reef_runs_near_the_surface_for_hundreds_of_blocks_before_a_lagoon() {
+        let terrain = atlas(42);
+        let (mut found, mut whole) = (0, 0);
+        for cell in squares(8) {
+            let Some(reef) = terrain.barrier_reef_of(cell) else {
+                continue;
+            };
+            let reach = reef.reach as i32;
+            let low = (reef.anchor.0 as i32 - reach, reef.anchor.1 as i32 - reach);
+            let step = 9;
+            let mut crest: Vec<IVec2> = Vec::new();
+            for j in (0..2 * reach).step_by(step) {
+                for i in (0..2 * reach).step_by(step) {
+                    let at = IVec2::new(low.0 + i, low.1 + j);
+                    let shape = terrain.column_shape(at.x, at.y);
+                    if shape.seabed != Some(Seabed::Reef) {
+                        continue;
+                    }
+                    assert!(shape.height < SEA_LEVEL, "{at}: {shape:?}");
+                    if SEA_LEVEL - shape.height <= 3 {
+                        crest.push(at);
+                    }
+                }
+            }
+            found += 1;
+            let longest = crest
+                .iter()
+                .flat_map(|a| crest.iter().map(move |b| (*a - *b).as_vec2().length()))
+                .fold(0.0, f32::max);
+            // shallower on its shoreward side than on its seaward side, most of the way along
+            let mut lagoons = 0;
+            for &at in &crest {
+                let continentalness = |at: IVec2| terrain.climate_at(at.x, at.y).continentalness;
+                let sides =
+                    [IVec2::X, IVec2::Y, IVec2::NEG_X, IVec2::NEG_Y].map(|way| at + way * 40);
+                let shore = sides
+                    .iter()
+                    .max_by(|a, b| continentalness(**a).total_cmp(&continentalness(**b)));
+                let open = sides
+                    .iter()
+                    .min_by(|a, b| continentalness(**a).total_cmp(&continentalness(**b)));
+                let depth = |at: &IVec2| SEA_LEVEL - terrain.column_shape(at.x, at.y).height;
+                if depth(shore.unwrap()) < depth(open.unwrap()) {
+                    lagoons += 1;
+                }
+            }
+            let long = longest > reef.reach as f32;
+            whole += i32::from(long && lagoons * 3 >= crest.len() * 2);
+        }
+        assert!(
+            found > 0 && whole * 4 >= found * 3,
+            "{whole} whole of {found}"
+        );
     }
 }

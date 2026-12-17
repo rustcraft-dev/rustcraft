@@ -89,6 +89,8 @@ const WRECK_DEPTH: std::ops::RangeInclusive<i32> = 9..=40;
 const WRECK_TRIES: u64 = 6;
 /// How far from its wreck the treasure of its map is buried, in blocks.
 const TREASURE_DISTANCE: std::ops::Range<i32> = 24..72;
+/// The farthest from its wreck a treasure is buried.
+pub(super) const TREASURE_REACH: i32 = TREASURE_DISTANCE.end + 1;
 
 /// The noises and the wrecks of the seas of a world.
 pub struct Seas {
@@ -439,7 +441,7 @@ fn wreck_column(
             WRECK_MARGIN + random.below(salt + 2, span),
         );
     // with the treasure buried around it
-    let reach = TREASURE_DISTANCE.end + 1;
+    let reach = TREASURE_REACH;
     if !terrain.may_build(column - reach, column + reach) {
         return None;
     }
@@ -559,7 +561,7 @@ fn layout(seed: u32, terrain: &TerrainNoises, region: IVec2) -> Option<Wreck> {
 
 /// Where the treasure of the wreck at `origin` is buried: under two blocks of the ground of a
 /// column `TREASURE_DISTANCE` away, on a shore or in shallow water if one of a few tried is.
-fn treasure_of(seed: u32, terrain: &TerrainNoises, origin: IVec3) -> IVec3 {
+pub(super) fn treasure_of(seed: u32, terrain: &TerrainNoises, origin: IVec3) -> IVec3 {
     let random = PositionRandom {
         seed,
         coords: [origin.x, origin.z],

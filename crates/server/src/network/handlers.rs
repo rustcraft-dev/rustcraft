@@ -1064,6 +1064,7 @@ pub(super) fn chat_message(
                         locator.start_village(client_id, (generator(), villages), from)
                     }
                     Place::Wreck => locator.start_wreck(client_id, generator(), from),
+                    Place::Wonder(kind) => locator.start_wonder(client_id, generator(), kind, from),
                     Place::Cave(biome) => {
                         let deep = generation.settings.deep;
                         locator.start_cave(client_id, (generator(), deep), biome, from)

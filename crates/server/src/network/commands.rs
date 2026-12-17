@@ -22,6 +22,7 @@ use crate::network::permissions::{Admin, WhitelistAction};
 use crate::network::world_commands::{self, WorldCommand};
 use crate::world::generation::caverns::CaveBiome;
 use crate::world::generation::dungeon::DungeonKind;
+use crate::world::generation::wonders::WonderKind;
 use crate::world::orders::OrdersAction;
 use crate::world::stations::StationCommand;
 use crate::world::weather::ServerWeather;
@@ -266,6 +267,8 @@ pub enum Place {
     Dungeon(DungeonKind),
     /// The wreck of a ship on the sea floor.
     Wreck,
+    /// A rare wonder of the seas.
+    Wonder(WonderKind),
     /// A biome of the deep caves.
     Cave(CaveBiome),
 }
@@ -417,6 +420,9 @@ pub fn parse_command(line: &str) -> Result<Command, String> {
         ["locate", "biome", biome] => Ok(Command::Locate(Place::Biome(biome.to_string()))),
         ["locate", "village"] => Ok(Command::Locate(Place::Village)),
         ["locate", "shipwreck"] => Ok(Command::Locate(Place::Wreck)),
+        ["locate", place] if WonderKind::from_name(place).is_some() => Ok(Command::Locate(
+            Place::Wonder(WonderKind::from_name(place).unwrap()),
+        )),
         ["locate", place] if CaveBiome::from_name(place).is_some() => Ok(Command::Locate(
             Place::Cave(CaveBiome::from_name(place).unwrap()),
         )),
