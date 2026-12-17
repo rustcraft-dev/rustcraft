@@ -10,6 +10,8 @@ Environment: DISCORD_BOT_TOKEN and DISCORD_ANNOUNCE_CHANNEL; without them it say
 0, so a fork or a missing secret never fails a release. DRY_RUN=1 prints the message only.
 
 A stable version shows its summary (the paragraph that opens its notes); a nightly is one line.
+The words follow the announcements written by hand in the channel: lower case, no mention of
+@everyone.
 Versions are written with two numbers: v0.30, v0.30-nightly.20261218, never 0.30.0.
 """
 import json, os, re, sys, urllib.error, urllib.request
@@ -54,13 +56,13 @@ def summary(notes: str) -> str:
 
 def message(kind: str, version: str, notes: str) -> str:
     """>>> print(message("nightly", "0.30.0-nightly.20261218", ""))
-    nightly **v0.30-nightly.20261218** is out: <https://rustcraft.dev/changelog/>
+    nightly v0.30-nightly.20261218 is out: <https://rustcraft.dev/changelog/>
     """
     v = short(version)
     if kind == "nightly":
-        return f"nightly **{v}** is out: <{SITE}/changelog/>"
-    head = f"**rustcraft {v}**"
-    tail = f"download: <{SITE}/download/>\nnotes: <{SITE}/changelog/>"
+        return f"nightly {v} is out: <{SITE}/changelog/>"
+    head = f"{v} is out."
+    tail = f"download: <{SITE}/download/>\nfull notes: <{SITE}/changelog/>"
     body = summary(notes)
     room = LIMIT - len(head) - len(tail) - 4
     if len(body) > room:
