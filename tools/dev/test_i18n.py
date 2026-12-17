@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+"""The tests of i18n.py, the state of the translations (`just i18n`):
+
+    python3 tools/dev/test_i18n.py
+"""
+
+import contextlib
+import io
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import i18n  # noqa: E402
+
+ENGLISH = """// English
+{
+    "@name": "English",
+    "@plural": "one",
+    "menu.play": "Play",
+    "chat.said": "{name} said {text}",
+    "friends[one]": "{count} friend",
+    "friends[other]": "{count} friends",
+}
+"""
+
+
+class Tree:
+    """A source tree of its own, with the language files `files` (name to text)."""
+
+    def __init__(self, files: dict[str, str]):
+        self.dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.dir.name)
+        lang = self.root / "assets/lang"
+        lang.mkdir(parents=True)
+        (self.root / "assets/codex/guides").mkdir(parents=True)
+        for name, text in files.items():
+            (lang / name).write_text(text, encoding="utf-8")
+        self.patch = mock.patch.multiple(
+            i18n,
+            ROOT=self.root,
+            LANG=lang,
+            GUIDES=self.root / "assets/codex/guides",
+            STAMPS=self.root / "tools/dev/i18n_stamps",
+            LAUNCHER=self.root / "apps/launcher/lang",
+            SITES=self.root / "apps/web/ui/i18n",
+        )
+
+    def __enter__(self):
+        self.patch.start()
+        return self
+
+    def __exit__(self, *_):
+        self.patch.stop()
+        self.dir.cleanup()
+
+    def write(self, name: str, text: str):
+        (self.root / "assets/lang" / name).write_text(text, encoding="utf-8")
+
+    def run(self, *args: str) -> tuple[int, str]:
+        return run(*args)
+
+
+def run(*args: str) -> tuple[int, str]:
+    """The exit code and the output of `i18n.py args`."""
+    out, err = io.StringIO(), io.StringIO()
+    with mock.patch.object(sys, "argv", ["i18n.py", *args]):
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = i18n.main()
+    return code, out.getvalue() + err.getvalue()
+
+
+def language(name: str, plural: str, texts: str) -> str:
+    return f'{{\n    "@name": "{name}",\n    "@plural": "{plural}",\n{texts}}}\n'
+
+
+class TestI18n(unittest.TestCase):
+    def test_a_ron_map_reads_its_comments_and_escapes(self):
+        texts = i18n.parse_ron_map(
+            '// a comment\n{ /* and another */ "a": "say \\"hi\\"\\n", "b": "\\u{e9}t\\u00e9", }',
+            Path("x.ron"),
+        )
+        self.assertEqual(texts, {"a": 'say "hi"\n', "b": "été"})
+        with self.assertRaises(i18n.RonError):
+            i18n.parse_ron_map('{"a": "x", "a": "y"}', Path("twice.ron"))
+
+    def test_an_incomplete_language_passes_and_says_what_it_lacks(self):
+        with Tree({"en.ron": ENGLISH, "es.ron": language("Español", "one", '    "menu.play": "Jugar",\n')}) as tree:
+            code, out = tree.run("es", "--missing")
+            self.assertEqual(code, 0, out)
+            self.assertIn("es missing game chat.said", out)
+            self.assertIn("es missing game friends[one]", out)
+            self.assertNotIn("missing game menu.play", out)
+
+    def test_a_wrong_parameter_fails(self):
+        wrong = language("Español", "one", '    "chat.said": "{nombre} dijo {text}",\n')
+        with Tree({"en.ron": ENGLISH, "es.ron": wrong}) as tree:
+            code, out = tree.run()
+            self.assertEqual(code, 1)
+            self.assertIn("chat.said", out)
+
+    def test_a_key_english_lacks_fails(self):
+        extra = language("Español", "one", '    "menu.nothing": "Nada",\n')
+        with Tree({"en.ron": ENGLISH, "es.ron": extra}) as tree:
+            code, out = tree.run()
+            self.assertEqual(code, 1)
+            self.assertIn("menu.nothing", out)
+
+    def test_the_plural_forms_are_those_of_the_rule_of_the_language(self):
+        polish = language(
+            "Polski",
+            "polish",
+            '    "friends[one]": "{count} przyjaciel",\n'
+            '    "friends[few]": "{count} przyjaciół",\n'
+            '    "friends[many]": "{count} przyjaciół",\n',
+        )
+        with Tree({"en.ron": ENGLISH, "pl.ron": polish}) as tree:
+            code, out = tree.run("pl", "--missing")
+            self.assertEqual(code, 0, out)
+            self.assertNotIn("friends", out)
+            tree.write("pl.ron", polish.replace("friends[few]", "friends[two]"))
+            code, out = tree.run("pl")
+            self.assertEqual(code, 1)
+            self.assertIn("friends[two]", out)
+
+    def test_a_wrong_header_fails(self):
+        with Tree({"en.ron": ENGLISH, "es.ron": language("Español", "slavic", "")}) as tree:
+            code, out = tree.run()
+            self.assertEqual(code, 1)
+            self.assertIn("@plural", out)
+
+    def test_a_translation_is_stale_once_english_changes_until_it_is_translated_again(self):
+        spanish = language("Español", "one", '    "menu.play": "Jugar",\n')
+        with Tree({"en.ron": ENGLISH, "es.ron": spanish}) as tree:
+            code, out = tree.run("--stamp", "es")
+            self.assertEqual(code, 0, out)
+            _, out = tree.run("es", "--stale")
+            self.assertNotIn("stale", out)
+            tree.write("en.ron", ENGLISH.replace('"Play"', '"Play now"'))
+            _, out = tree.run("es", "--stale")
+            self.assertIn("es stale game menu.play", out)
+            # stamping again without a new translation does not hide it
+            tree.run("--stamp", "es")
+            _, out = tree.run("es", "--stale")
+            self.assertIn("es stale game menu.play", out)
+            # translated again, then stamped, it is not stale
+            tree.write("es.ron", spanish.replace('"Jugar"', '"Jugar ya"'))
+            tree.run("--stamp", "es")
+            _, out = tree.run("es", "--stale")
+            self.assertNotIn("stale game menu.play", out)
+
+    def test_the_files_of_the_source_tree_have_no_error(self):
+        code, out = run("--missing")
+        self.assertEqual(code, 0, out)
+
+
+if __name__ == "__main__":
+    unittest.main()

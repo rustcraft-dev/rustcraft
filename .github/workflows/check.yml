@@ -167,6 +167,9 @@ jobs:
     - name: Check the generated tokens of Braise (just tokens)
       run: python3 tools/dev/tokens.py --check
 
+    - name: Check the translations, their parameters and headers (just i18n)
+      run: python3 tools/dev/test_i18n.py && python3 tools/dev/i18n.py
+
     - name: Test the installation of the system packages
       run: .github/actions/apt-install/install-selftest.sh
 

@@ -111,6 +111,13 @@ into the protocol number and hashes their names: a game and a server built from 
 refuse each other as another version. No number is written by hand;
 [docs/reference/protocol.md](./docs/reference/protocol.md) lists the changes.
 
+## Translations
+
+The game, the guides of the Codex, the packs, the launcher and the sites are translated by files,
+one per language, with English as the source: adding a language is adding its files, with no
+code. How to translate, the glossary of the game's words and `just i18n`, which says what each
+language lacks and what English changed since: [docs/how-to/translate-the-game.md](./docs/how-to/translate-the-game.md).
+
 ## Branches
 
 - Use the naming convention `<type>/<name>` for branches introducing new features. Only use

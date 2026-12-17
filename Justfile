@@ -235,6 +235,13 @@ biome-map seed="42" set="atlas" type="default":
 tokens *args:
     python3 tools/dev/tokens.py {{args}}
 
+# The translations (tools/dev/i18n.py, docs/how-to/translate-the-game.md): how much of the game,
+# the guides, the packs, the launcher and the sites each language translates; `just i18n fr
+# --missing` lists what is left, `--stale` what English changed since, `--stamp fr` records the
+# English of what fr translates. Fails on a wrong parameter `{x}` or header, not on a gap.
+i18n *args:
+    python3 tools/dev/i18n.py {{args}}
+
 # The generators of the assets (`tools/assetgen/`, a uv project): `just assetgen list`, `just assetgen
 # run <target>...`, `just assetgen check` (what assets/ and tools/assetgen/assetgen/manifest.toml
 # disagree on, without running anything), `audio-lint`, `sound-master`. Needs uv; uv fetches the

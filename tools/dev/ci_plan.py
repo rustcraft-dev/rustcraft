@@ -92,6 +92,9 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     # what the job test-hygiene tests, on every diff
     ("tools/dev/test-hygiene*", NONE),
     ("tools/dev/tokens.py", NONE),
+    ("tools/dev/i18n.py", NONE),
+    ("tools/dev/test_i18n.py", NONE),
+    ("tools/dev/i18n_stamps/**", NONE),
     ("tools/dev/test_release_scripts.py", NONE),
     ("tools/dev/generate_release.py", NONE),
     ("tools/dev/launcher_version.py", NONE),
