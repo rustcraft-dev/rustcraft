@@ -27,10 +27,18 @@ use crate::world::ClientWorldMap;
 #[cfg(target_os = "linux")]
 const ASYNC_COMPUTE_NICE: i32 = 4;
 
+/// The stack of the threads that load the assets (the IO pool), in bytes: only what is used of it
+/// takes memory. While a model of several textures waits for them, its thread begins the next
+/// model of the queue on top of it, and so on: the models of the mobs, the ships and the giants
+/// may all lie on one stack, at some 20 KiB each, and the 2 MiB of a thread overflow at a hundred.
+#[cfg(not(target_arch = "wasm32"))]
+const IO_STACK: usize = 64 << 20;
+
 /// The threads of the task pools. The chunks are meshed on the async compute pool, which
 /// also compiles the pipelines in the background: Bevy gives it at most 4 threads, where
 /// meshing the chunks of a world that opens keeps many more busy. Its threads give way to the
-/// frame's (`ASYNC_COMPUTE_NICE`).
+/// frame's (`ASYNC_COMPUTE_NICE`). The IO pool is made here, before Bevy would make it, for its
+/// stack (`IO_STACK`), with as many threads.
 pub fn task_pool_plugin() -> TaskPoolPlugin {
     let mut options = TaskPoolOptions::default();
     options.async_compute = TaskPoolThreadAssignmentPolicy {
@@ -39,6 +47,16 @@ pub fn task_pool_plugin() -> TaskPoolPlugin {
         on_thread_spawn: lower_priority(),
         ..options.async_compute
     };
+    #[cfg(not(target_arch = "wasm32"))]
+    bevy::tasks::IoTaskPool::get_or_init(|| {
+        let cores = bevy::tasks::available_parallelism() as f32;
+        let threads = (cores * options.io.percent).round() as usize;
+        bevy::tasks::TaskPoolBuilder::new()
+            .num_threads(threads.clamp(options.io.min_threads, options.io.max_threads))
+            .thread_name("IO Task Pool".to_string())
+            .stack_size(IO_STACK)
+            .build()
+    });
     TaskPoolPlugin {
         task_pool_options: options,
     }
