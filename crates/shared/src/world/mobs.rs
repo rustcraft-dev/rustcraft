@@ -172,10 +172,14 @@ pub enum MobKind {
     /// lines, which plunges straight down into the water onto the fish it spots.
     Gull,
     Gannet,
+    /// The shark of the deep open sea (`is_sea_creature`, `server::mob::sea_life::shark`,
+    /// `docs/rfcs/living-sea.md`, L14, D6): it never comes into the shallows, hunts the fish,
+    /// and circles a swimmer at the surface, its fin out of the water, before it bites.
+    Shark,
 }
 
 impl MobKind {
-    pub const ALL: [MobKind; 74] = [
+    pub const ALL: [MobKind; 75] = [
         MobKind::Fox,
         MobKind::Sheep,
         MobKind::Cow,
@@ -250,6 +254,7 @@ impl MobKind {
         MobKind::Octopus,
         MobKind::Gull,
         MobKind::Gannet,
+        MobKind::Shark,
     ];
 
     /// The number of this kind, that of its numbers in `Content::mobs` and of its name in
@@ -332,6 +337,7 @@ impl MobKind {
             MobKind::Octopus => 71,
             MobKind::Gull => 72,
             MobKind::Gannet => 73,
+            MobKind::Shark => 74,
             MobKind::Pack(n) => Self::ALL.len() + usize::from(n),
         }
     }
@@ -426,6 +432,7 @@ impl MobKind {
                 | MobKind::Jellyfish
                 | MobKind::Crab
                 | MobKind::Octopus
+                | MobKind::Shark
         ) || self.is_sea_bird()
     }
 
@@ -436,8 +443,8 @@ impl MobKind {
         matches!(self, MobKind::Gull | MobKind::Gannet)
     }
 
-    /// Whether mobs of this kind are the small fish the hunters of the sea go after (the gannet):
-    /// those of `server::mob::swim`.
+    /// Whether mobs of this kind are the small fish the hunters of the sea go after (the gannet
+    /// and the shark): those of `server::mob::swim`.
     pub fn is_fish(self) -> bool {
         matches!(self, MobKind::Glintfin | MobKind::Shoalback)
     }
@@ -737,6 +744,7 @@ impl MobKind {
             MobKind::Octopus => "Octopus",
             MobKind::Gull => "Gull",
             MobKind::Gannet => "Gannet",
+            MobKind::Shark => "Shark",
             MobKind::Pack(_) => {
                 let props = self.props();
                 return match props.display.as_ref().and_then(|name| name.en.clone()) {

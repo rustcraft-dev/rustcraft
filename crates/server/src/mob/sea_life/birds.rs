@@ -163,8 +163,8 @@ fn take_off(mob: &mut ServerMob, chunks: &ChunkMap, rng: &mut impl Rng) {
     mob.prey = None;
     match mob.kind {
         MobKind::Gull => {
-            let centre = mob.position
-                + Vec3::new(rng.gen_range(-3.0..3.0), 0.0, rng.gen_range(-3.0..3.0));
+            let centre =
+                mob.position + Vec3::new(rng.gen_range(-3.0..3.0), 0.0, rng.gen_range(-3.0..3.0));
             let centre = at_height(chunks, centre, rng.gen_range(GULL_HEIGHT));
             circle_around(mob, centre, rng);
         }
@@ -270,11 +270,7 @@ fn gull(
 pub fn on_circle(from: Vec3, centre: Vec3, step: f32) -> Vec3 {
     let out = (from - centre).with_y(0.0);
     let radius = out.length();
-    let way = if radius < 1e-3 {
-        Vec3::X
-    } else {
-        out / radius
-    };
+    let way = if radius < 1e-3 { Vec3::X } else { out / radius };
     let held = radius.clamp(CIRCLE_RADIUS.start, CIRCLE_RADIUS.end);
     // along the circle, and toward the radius it keeps
     let along = Vec3::new(-way.z, 0.0, way.x);
@@ -335,7 +331,8 @@ fn landing_spot(
 ) -> Option<Vec3> {
     (0..8).find_map(|_| {
         let angle = rng.gen_range(0.0..TAU);
-        let at = centre + Vec3::new(angle.sin(), 0.0, angle.cos()) * rng.gen_range(0.0..LANDING_REACH);
+        let at =
+            centre + Vec3::new(angle.sin(), 0.0, angle.cos()) * rng.gen_range(0.0..LANDING_REACH);
         let (top, water) = under(chunks, at)?;
         let x = at.x.floor() + 0.5;
         let z = at.z.floor() + 0.5;
@@ -410,7 +407,11 @@ fn next_way(mob: &mut ServerMob, chunks: &ChunkMap, rng: &mut impl Rng) {
             let yaw = yaw + std::f32::consts::PI;
             mob.position + Vec3::new(yaw.sin(), 0.0, yaw.cos()) * GANNET_LEG
         });
-    let way = at_height(chunks, way.with_y(mob.position.y), rng.gen_range(GANNET_HEIGHT));
+    let way = at_height(
+        chunks,
+        way.with_y(mob.position.y),
+        rng.gen_range(GANNET_HEIGHT),
+    );
     head_for(mob, way);
 }
 
@@ -424,7 +425,9 @@ fn start_plunge(mob: &mut ServerMob, chunks: &ChunkMap, depth: Option<f32>, rng:
     let floor = water_column(chunks, mob.position.with_y(surface - 0.5), surface - 0.5)
         .map_or(surface - 1.0, |(_, floor)| floor);
     let lowest = (surface - DIVE_DEPTH).max(floor + mob.height / 2.0 + 0.1);
-    let bottom = depth.unwrap_or(lowest).clamp(lowest, surface - mob.height / 2.0);
+    let bottom = depth
+        .unwrap_or(lowest)
+        .clamp(lowest, surface - mob.height / 2.0);
     mob.action = MobAction::Chase;
     mob.target = MobTarget::Position(mob.position.with_y(bottom));
     mob.action_ticks = ticks(4.0);
@@ -446,7 +449,9 @@ fn plunge(mob: &mut ServerMob, chunks: &ChunkMap, bottom: Vec3, delta: f32, rng:
     };
     // straight down, a little aside to its fish
     let fall = speed * delta;
-    let aside = (bottom - mob.position).with_y(0.0).clamp_length_max(fall * 0.3);
+    let aside = (bottom - mob.position)
+        .with_y(0.0)
+        .clamp_length_max(fall * 0.3);
     let down = (mob.position + aside).with_y((mob.position.y - fall).max(bottom.y));
     let stopped = !may_move_to(mob, chunks, down);
     if !stopped {
@@ -472,7 +477,9 @@ fn sit_and_rise(mob: &mut ServerMob, chunks: &ChunkMap, delta: f32, rng: &mut im
     // it floats with its back out of the water
     let afloat = surface - mob.height * 0.1;
     if mob.position.y < afloat - 1e-3 {
-        let up = mob.position.with_y((mob.position.y + RISE_SPEED * delta).min(afloat));
+        let up = mob
+            .position
+            .with_y((mob.position.y + RISE_SPEED * delta).min(afloat));
         if may_move_to(mob, chunks, up) {
             mob.position = up;
             return;

@@ -2387,10 +2387,13 @@ pub(super) fn apply_wished_direction(
     (in_liquid, in_lava): (bool, bool),
     delta: f32,
 ) {
-    // A running conveyor carries a player standing on it (`logistics::conveyor_push`)
+    // A running conveyor carries a player standing on it (`logistics::conveyor_push`), the
+    // current of the sea a swimmer in it (`world::sea_currents`), which it always beats
     let carried = if player.on_ground && !player.is_flying && !in_liquid {
         let feet = player.position - Vec3::Y * player.height / 2.0;
         world_map.conveyor_push(feet)
+    } else if in_liquid && !in_lava && !player.is_flying && player.gravity == Gravity::Down {
+        world_map.map.sea_current(player.position)
     } else {
         Vec3::ZERO
     };
@@ -4029,6 +4032,54 @@ mod tests {
         assert!(player.is_swimming);
         assert!((player.position.y - start.y).abs() < 1e-3);
         assert!((walked(&player, start) - SWIM_SPEED * 1.6).abs() < 1e-3);
+    }
+
+    #[test]
+    fn the_current_of_the_sea_drifts_a_swimmer_who_still_swims_against_it() {
+        use crate::world::{SeaCurrents, SEA_LEVEL};
+        // a sea deeper than the deepest the currents know, its surface at the level of the sea,
+        // away from the corners of the noise's lattice, where every current is still
+        let (low, high) = (IVec3::new(110, 0, 110), IVec3::new(190, 80, 190));
+        let mut world = ChunkMap::with_loaded_region(low, high);
+        world.fill_box(low.with_y(4), high.with_y(SEA_LEVEL - 1), BlockId::Water);
+        let start = Vec3::new(150.5, 40.0, 150.5);
+        // a seed whose current flows well where the swimmers are
+        let currents = (0..64)
+            .map(SeaCurrents::of)
+            .find(|currents| currents.flow(start.x, start.z).length() > 0.3)
+            .expect("a seed with a current");
+        world.set_sea_currents(Some(currents));
+        let current = world.sea_current(start);
+        assert!(current.length() > 0.2, "{current}");
+        let along = current.normalize();
+        let swimmer = || {
+            let mut player = diver();
+            player.position = start;
+            player
+        };
+
+        // still, it drifts with the current
+        let mut still = swimmer();
+        simulate(&mut still, &world, &[], 120);
+        let drift = (still.position - swimmer().position).with_y(0.0);
+        assert!(drift.length() > 0.1, "drifted {drift}");
+        assert!(
+            drift.normalize().dot(along) > 0.9,
+            "drifted {drift} for {current}"
+        );
+
+        // swimming against it, it still makes its way
+        let mut against = swimmer();
+        let mut input = frame(&[NetworkAction::MoveForward]);
+        input.camera = Transform::default().looking_to(-along, Vec3::Y);
+        for _ in 0..120 {
+            simulate_player_movement(&mut against, &world, &input);
+        }
+        let made = (against.position - swimmer().position).with_y(0.0);
+        assert!(
+            made.dot(-along) > drift.length(),
+            "made {made} against {current}"
+        );
     }
 
     #[test]

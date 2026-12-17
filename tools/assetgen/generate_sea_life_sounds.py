@@ -3,7 +3,7 @@ assets/sounds/mob/<creature>/cry1.ogg, cry2.ogg and hurt.ogg, with the tools of
 `generate_sounds.py` and `generate_feature_sounds.py` (MIT, like the code): the dolphin's clicks
 and whistles, the turtle's huff, the manta's and the stingray's wings and sand, the jellyfish's
 glassy pulse, the crab's clicking claws and the octopus's squelch; the gull's laughing call
-and the gannet's harsh croak (L13).
+and the gannet's harsh croak (L13); the shark's swish of its tail and the snap of its jaws (L14).
 
 Requirements: numpy, scipy, and ffmpeg built with libvorbis.
 Usage: python3 tools/assetgen/generate_sea_life_sounds.py [output_dir] [--only PREFIX]
@@ -216,6 +216,23 @@ def build_gannet_hurt(rng):
     return finish(mix(croak(rng, 0.25, 420, 55), whoosh(rng, d, 400, 2500, 0.01, 0.1) * 0.4), -18)
 
 
+def build_shark_cry(rng, variant):
+    """A shark has no voice: the heavy swish of its tail through the water, low, and a few
+    bubbles."""
+    d = 1.2
+    swish = whoosh(rng, d, 60, 380 + 60 * variant, 0.25, 0.35)
+    second = place_at(d, whoosh(rng, 0.6, 60, 320, 0.15, 0.2), 0.5 + 0.05 * variant)
+    return finish(mix(swish, second * 0.7, bubbles(rng, d, 2, 250, 600) * 0.25), -25)
+
+
+def build_shark_hurt(rng):
+    """A dull thump through the water, a lash of its tail and a burst of bubbles."""
+    d = 0.6
+    hit = thump(rng, d, 160, 50, 0.08)
+    lash = whoosh(rng, d, 120, 1400, 0.01, 0.1)
+    return finish(mix(hit, lash * 0.6, bubbles(rng, d, 6, 300, 900) * 0.4), -18)
+
+
 CREATURES = {
     "dolphin": (build_dolphin_cry, build_dolphin_hurt),
     "sea_turtle": (build_turtle_cry, build_turtle_hurt),
@@ -226,6 +243,7 @@ CREATURES = {
     "octopus": (build_octopus_cry, build_octopus_hurt),
     "gull": (build_gull_cry, build_gull_hurt),
     "gannet": (build_gannet_cry, build_gannet_hurt),
+    "shark": (build_shark_cry, build_shark_hurt),
 }
 
 

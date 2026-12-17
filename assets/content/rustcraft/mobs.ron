@@ -66,6 +66,7 @@
         "octopus_spawn_egg": (spawned_mob: Octopus, category: Mobs),
         "gull_spawn_egg": (spawned_mob: Gull, category: Mobs),
         "gannet_spawn_egg": (spawned_mob: Gannet, category: Mobs),
+        "shark_spawn_egg": (spawned_mob: Shark, category: Mobs),
         // the boss and the guardians: hatched, a guardian fights where it was put and is gone once
         // beaten, its structure untouched; the Ember Mother comes only to a world without a lair
         "ember_mother_spawn_egg": (spawned_mob: EmberMother, category: Mobs),
@@ -366,6 +367,17 @@
             model: "models/animated/Gannet.glb",
             clips: [Idle, Run, Walk],
             sounds: "gannet",
+        ),
+        "shark": (
+            health: 20,
+            // 2.6 blocks from its snout to its tail, which reaches out of the box; its bite is
+            // `sea_life::shark::BITE`
+            size: (1.0, 0.8, 1.0),
+            walk_speed: 0.0,
+            experience: 4,
+            model: "models/animated/Shark.glb",
+            clips: [Attack, Idle, Run, Walk],
+            sounds: "shark",
         ),
         "gnawer": (
             health: 6,

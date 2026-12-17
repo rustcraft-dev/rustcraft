@@ -296,7 +296,16 @@ by themselves around the players to the water that suits them by depth, floor an
 (`MobKind::is_sea_bird`: the gull and the gannet) are of them too, coming by day only, and fly
 without gravity in `crates/server/src/mob/sea_life/birds.rs`: the gulls circle in flocks over the
 coasts and land on them, the gannets fly in lines over the open sea and plunge onto the fish
-(`MobKind::is_fish`) they spot (`sea_life::hunt`, which takes the fish eaten away). `/locate` finds the nearest wreck by region and the
+(`MobKind::is_fish`) they spot (`sea_life::hunt`, which takes the fish eaten away). The shark
+(`crates/server/src/mob/sea_life/shark.rs`) comes only to the deep open sea (`sea_life::offshore`),
+never swims into water `shark::SHALLOW` deep or less, hunts the fish as the gannet does, and circles
+a swimmer at the surface, fin out, before it bites once and swims off; it leaves alone a player in a
+boat. The currents of the sea (`crates/shared/src/world/sea_currents.rs`, `ChunkMap::sea_current`) are
+a pure function of the seed and the position, the curl of a smooth noise, felt from 8 blocks of depth
+and strongest in the deepest water; they carry the swimmers (`apply_wished_direction`, as conveyors
+do), the boats (`riding::simulate_riding`, the `drift` of the boat) and the dropped items
+(`dropped_items.rs`), and the client draws them as streaks of foam and motes
+(`crates/client/src/world/sea_currents.rs`). `/locate` finds the nearest wreck by region and the
 nearest cell of a cave biome on a grid of 16 blocks at three heights.
 
 The hostiles of the biomes (`crates/server/src/mob/bestiary.rs`, handed their kinds by `hostile::act`)

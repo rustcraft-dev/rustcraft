@@ -309,6 +309,7 @@ fn place(depth: i32, floor: BlockId, temperature: f64) -> Place {
         temperature,
         beach: false,
         day: false,
+        offshore: false,
     }
 }
 
@@ -324,12 +325,11 @@ fn places() -> impl Iterator<Item = Place> {
     (0..=40).flat_map(move |depth| {
         floors.into_iter().flat_map(move |floor| {
             (-10..=10).flat_map(move |t| {
-                [(false, false), (false, true), (true, false), (true, true)].map(|(beach, day)| {
-                    Place {
-                        beach: beach && depth == 0,
-                        day,
-                        ..place(depth, floor, f64::from(t) / 10.0)
-                    }
+                (0..8).map(move |bits| Place {
+                    beach: bits & 1 != 0 && depth == 0,
+                    day: bits & 2 != 0,
+                    offshore: bits & 4 != 0 && depth > 0,
+                    ..place(depth, floor, f64::from(t) / 10.0)
                 })
             })
         })
@@ -497,7 +497,9 @@ fn creatures_come_around_a_player_at_sea_only_while_the_rule_lets_them() {
 fn in_the_air(map: &ServerWorldMap, at: Vec3) -> bool {
     map.chunks
         .get_block(at.floor().as_ivec3())
-        .is_none_or(|block| !block.id.is_watery() && matches!(block.id.get_hitbox(), BlockHitbox::None))
+        .is_none_or(|block| {
+            !block.id.is_watery() && matches!(block.id.get_hitbox(), BlockHitbox::None)
+        })
 }
 
 #[test]
@@ -549,7 +551,11 @@ fn a_resting_gull_takes_off_when_a_player_comes_near() {
     gull.action_ticks = seconds(600.0);
     map.mobs.insert(1, gull);
     let map = run(map, seconds(2.0), |map| {
-        assert_eq!(map.mobs[&1].action, MobAction::Idle, "rests while nobody comes");
+        assert_eq!(
+            map.mobs[&1].action,
+            MobAction::Idle,
+            "rests while nobody comes"
+        );
     });
     let mut map = map;
     let near = map.mobs[&1].position + Vec3::X * 1.5;
@@ -577,4 +583,171 @@ fn a_gannet_plunges_into_the_water_onto_a_fish_below_and_eats_it() {
     assert!(under_water, "it plunged");
     assert!(map.mobs.contains_key(&1));
     assert!(!map.mobs.contains_key(&2), "the fish was eaten");
+}
+
+// The shark
+
+/// A basin of water `depth` deep over a sand floor at y 0, within `size` of the origin along x
+/// and z, its surface at `depth + 1`, and, east of `shelf` if given, a shelf of sand under
+/// water only `SHALLOW` deep.
+fn basin(size: i32, depth: i32, shelf: Option<i32>) -> ServerWorldMap {
+    let r = size + 2;
+    let mut map = ServerWorldMap {
+        chunks: ChunkMap::with_loaded_region(IVec3::new(-r, -4, -r), IVec3::new(r, depth + 16, r)),
+        ..Default::default()
+    };
+    let chunks = &mut map.chunks;
+    chunks.fill_box(IVec3::new(-r, -2, -r), IVec3::new(r, 0, r), BlockId::Sand);
+    chunks.fill_box(
+        IVec3::new(-size, 1, -size),
+        IVec3::new(size, depth, size),
+        BlockId::Water,
+    );
+    if let Some(shelf) = shelf {
+        let floor = depth - shark::SHALLOW as i32;
+        chunks.fill_box(
+            IVec3::new(shelf, 1, -size),
+            IVec3::new(size, floor, size),
+            BlockId::Sand,
+        );
+    }
+    map
+}
+
+#[test]
+fn a_shark_never_swims_into_the_shallows_even_after_a_swimmer() {
+    let depth = 24;
+    let mut map = basin(40, depth, Some(4));
+    let surface = (depth + 1) as f32;
+    map.mobs
+        .insert(1, swimmer(MobKind::Shark, -6.5, surface - 4.0, 0.5));
+    // a swimmer on the shelf, just over the edge
+    map.players
+        .insert(7, player_at(7, Vec3::new(9.5, surface - 0.6, 0.5)));
+    let map = run(map, seconds(90.0), |map| {
+        let shark = &map.mobs[&1];
+        assert!(
+            shark::deep_enough(&map.chunks, shark.position),
+            "{}",
+            shark.position
+        );
+    });
+    assert_eq!(map.players[&7].health, MAX_HEALTH);
+}
+
+#[test]
+fn a_shark_circles_a_swimmer_at_the_surface_then_bites_once_and_swims_off() {
+    let depth = 24;
+    let mut map = basin(40, depth, None);
+    let surface = (depth + 1) as f32;
+    map.mobs
+        .insert(1, swimmer(MobKind::Shark, 8.5, surface - 6.0, 0.5));
+    map.players
+        .insert(7, player_at(7, Vec3::new(0.5, surface - 0.6, 0.5)));
+    let (mut circled_at_surface, mut ticks, mut bitten_at) = (0, 0, None);
+    let map = run(map, seconds(45.0), |map| {
+        ticks += 1;
+        let shark = &map.mobs[&1];
+        let fin_out = shark.position.y + shark.height / 2.0 > surface - 0.1;
+        if shark.action == MobAction::Chase && fin_out {
+            circled_at_surface += 1;
+        }
+        if bitten_at.is_none() && map.players[&7].health < MAX_HEALTH {
+            bitten_at = Some(ticks);
+        }
+    });
+    let bitten_at = bitten_at.expect("bitten");
+    // it showed its fin a good while before its bite: the circling it was given
+    assert!(
+        circled_at_surface >= shark::CIRCLING.start / 2,
+        "{circled_at_surface}"
+    );
+    assert!(bitten_at > shark::CIRCLING.start);
+    // one bite, then it rests
+    let after = map.players[&7].health;
+    let map = run(map, seconds(10.0), |_| {});
+    assert_eq!(map.players[&7].health, after);
+    assert!(MAX_HEALTH - after <= shark::BITE.damage);
+}
+
+#[test]
+fn a_shark_leaves_a_player_in_a_boat_and_every_player_in_a_peaceful_world_alone() {
+    for peaceful in [false, true] {
+        let depth = 24;
+        let mut map = basin(40, depth, None);
+        let surface = (depth + 1) as f32;
+        map.mobs
+            .insert(1, swimmer(MobKind::Shark, 6.5, surface - 6.0, 0.5));
+        let mut player = player_at(7, Vec3::new(0.5, surface - 0.6, 0.5));
+        if peaceful {
+            map.difficulty = Difficulty::Peaceful;
+        } else {
+            player.riding = Some(shared::players::riding::Riding::boat(99, 0, 0.0));
+        }
+        map.players.insert(7, player);
+        let map = run(map, seconds(30.0), |map| {
+            let shark = &map.mobs[&1];
+            assert!(
+                !matches!(shark.action, MobAction::Chase | MobAction::Attack),
+                "peaceful {peaceful}"
+            );
+        });
+        assert_eq!(map.players[&7].health, MAX_HEALTH);
+    }
+}
+
+#[test]
+fn a_struck_shark_turns_on_its_striker_until_it_is_hurt_enough_to_flee() {
+    let depth = 24;
+    let surface = (depth + 1) as f32;
+    for hurt in [false, true] {
+        let mut map = basin(40, depth, None);
+        let mut shark = swimmer(MobKind::Shark, 4.5, surface - 6.0, 0.5);
+        if hurt {
+            shark.damage = shark.max_health() - 1;
+        }
+        (shark.action, shark.target, shark.action_ticks) =
+            (MobAction::Flee, MobTarget::Player(7), seconds(5.0));
+        map.mobs.insert(1, shark);
+        let at = Vec3::new(0.5, surface - 6.0, 0.5);
+        map.players.insert(7, player_at(7, at));
+        let start = map.mobs[&1].position.distance(at);
+        let map = run(map, seconds(1.0), |_| {});
+        let shark = &map.mobs[&1];
+        if hurt {
+            assert_eq!(shark.action, MobAction::Flee);
+            assert!(shark.position.distance(at) > start);
+        } else {
+            assert!(
+                shark.action == MobAction::Attack || map.players[&7].health < MAX_HEALTH,
+                "{:?}",
+                shark.action
+            );
+        }
+    }
+}
+
+#[test]
+fn a_shark_eats_a_fish_it_sees() {
+    let depth = 24;
+    let mut map = basin(40, depth, None);
+    map.mobs.insert(1, swimmer(MobKind::Shark, 0.5, 10.5, 0.5));
+    map.mobs
+        .insert(2, swimmer(MobKind::Glintfin, 8.5, 12.5, 3.5));
+    let map = run(map, seconds(20.0), |_| {});
+    assert!(!map.mobs.contains_key(&2));
+}
+
+#[test]
+fn sharks_come_only_to_the_deep_open_sea() {
+    for place in places() {
+        if suited(&place).iter().any(|&(kind, _)| kind == Shark) {
+            assert!(place.offshore && place.depth >= SHARK_DEPTH, "{place:?}");
+        }
+    }
+    // the open sea is far from every shore
+    let map = sea_of(80, BlockId::Sand);
+    assert!(offshore(&map.chunks, 0, DEPTH + 1, 0, DEPTH));
+    let near_shore = 80 - OPEN_SEA_REACH as i32 / 2;
+    assert!(!offshore(&map.chunks, near_shore, DEPTH + 1, 0, DEPTH));
 }

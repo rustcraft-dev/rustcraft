@@ -76,6 +76,7 @@ EGGS = {
     "Octopus": ("#b9522c", "#e7c25a"),
     "Gull": ("#eef0ec", "#a2adb6"),
     "Gannet": ("#f4f2ea", "#e6cd7c"),
+    "Shark": ("#66747f", "#e8ecee"),
 }
 # The giants (`docs/rfcs/giants.md`): an egg of each size, its tier's word before the name
 GIANTS = {

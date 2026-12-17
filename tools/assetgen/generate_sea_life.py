@@ -1,8 +1,8 @@
 """Builds the creatures of the living sea (`docs/rfcs/living-sea.md`, L12),
 assets/models/animated/<Name>.glb, voxel by voxel in Blender, with the parts, palettes and exporter
 of `generate_hostiles.py`: the Dolphin, the SeaTurtle, the MantaRay, the Stingray, the Jellyfish,
-the Crab and the Octopus; and the birds of the sea (L13), the Gull and the Gannet. Each has Idle
-and Walk, and Attack or Run where it strikes or darts;
+the Crab and the Octopus; the birds of the sea (L13), the Gull and the Gannet; and the Shark
+(L14). Each has Idle and Walk, and Attack or Run where it strikes or darts;
 the exporter sorts the clips by name into the glTF animations. Colours marked `*` glow (the
 jellyfish's). The models face -Y in Blender, +Z in glTF, the bottom of their box on the origin.
 
@@ -593,6 +593,97 @@ def clips_gannet():
     return {"Idle": idle, "Run": run, "Walk": walk}
 
 
+# ------------------------------------------------------------------ the shark
+
+def shark():
+    """A grey reef shark, 42 voxels from its snout to its tail: a slate back over a white belly,
+    a tall dorsal fin that breaks the surface when it swims just under it, long pectoral fins,
+    a crescent tail whose upper lobe is the longer, gill slits and a lower jaw that opens."""
+    rng = random.Random(53)
+    back, side, belly, gill = ["#5f6d79", "#66747f", "#58656f"], ["#7b8893", "#83909a"], "#e8ecee", "#3d4850"
+    centre = 6
+    body, tail = {}, {}
+    for j in range(-21, 15):
+        along = (j + 21) / 35
+        r = 5.0 * math.sin(PI * min(1.0, 0.06 + along * 0.9)) ** 0.55
+        if j > 6:
+            r = max(1.4, r * (1 - (j - 6) / 14))
+        for i in range(-6, 6):
+            for k in range(0, 13):
+                x, z = (i + 0.5) / (r * 0.85), (k - centre + 0.5) / r
+                if x * x + z * z > 1:
+                    continue
+                height = k - centre
+                colour = belly if height < -r * 0.2 else rng.choice(back) if height > r * 0.35 else rng.choice(side)
+                (tail if j > 5 else body)[(i, j, k)] = colour
+    # the snout, flat and pale under
+    for j in range(-23, -21):
+        for i in (-2, -1, 0, 1):
+            body[(i, j, centre)] = rng.choice(side)
+            body[(i, j, centre - 1)] = belly
+    for i in (-4, 3):
+        body[(i, -15, centre + 1)] = EYE
+    # the gill slits
+    for side_i in (-5, 4):
+        for j in (-11, -9, -7):
+            for k in (centre - 1, centre, centre + 1):
+                if (side_i + 0.5) ** 2 / 16 + (k - centre + 0.5) ** 2 / 16 <= 1.6:
+                    body[(side_i, j, k)] = gill
+    # the dorsal fin: tall, swept back, its tip over its trailing edge
+    for n, k in enumerate(range(centre + 4, centre + 15)):
+        lead = -5 + n
+        trail = 4 + n // 3 if n < 8 else 6 - (n - 8)
+        for j in range(lead, max(lead + 1, trail)):
+            body[(-1, j, k)] = back[0]
+            body[(0, j, k)] = back[0]
+    # the lower jaw, its mouth a dark line
+    jaw = {}
+    for j in range(-21, -13):
+        for i in range(-3, 3):
+            jaw[(i, j, 1)] = belly
+            jaw[(i, j, 2)] = "#2a2226" if j < -15 else belly
+    for i in range(-3, 3):
+        jaw[(i, -21, 2)] = "#f2f2ea"
+        jaw[(i, -20, 3)] = "#f2f2ea"
+    # the tail: its crescent, the upper lobe long
+    for n in range(10):
+        j = 14 + n // 2 + (1 if n > 6 else 0)
+        for k in range(centre + n, centre + n + 2):
+            tail[(-1, j + 1, k)] = back[1]
+            tail[(0, j + 1, k)] = back[1]
+    for n in range(6):
+        j = 14 + n // 2
+        k = centre - n
+        if k < 0:
+            break
+        tail[(-1, j + 1, k)] = side[0]
+        tail[(0, j + 1, k)] = side[0]
+    fin = {}
+    for n in range(9):
+        for j in range(-8 + n // 2, -4 + n // 2 + (1 if n < 3 else 0)):
+            fin[(-5 - n, j, centre - 2 - n // 3)] = rng.choice(back) if n > 1 else rng.choice(side)
+    # a body without its jaw: the jaw cells are its own
+    for cell in jaw:
+        body.pop(cell, None)
+    parts = {"body": body, "tail": tail, "jaw": jaw, "fin_L": fin, "fin_R": mirror(fin)}
+    pivots = {"body": (0, 0, centre), "tail": (0, 6, centre), "jaw": (0, -13, 2.5),
+              "fin_L": (-4.5, -6, centre - 2), "fin_R": (4.5, -6, centre - 2)}
+    return parts, pivots, {"tail": (0, 0, 14), "jaw": (20, 0, 0)}
+
+
+def clips_shark():
+    def sweep(amp, period, frames):
+        # the tail sweeps side to side, the body against it, the fins steady
+        return {"tail": swing(amp, period=period, frames=frames, axis=2),
+                "body": swing(-amp / 6, period=period, frames=frames, axis=2),
+                "fin_L": swing(4, period=period, frames=frames, axis=1),
+                "fin_R": swing(-4, period=period, frames=frames, axis=1)}
+    attack = {**sweep(26, 12, 16),
+              "jaw": keys((0, (0, 0, 0)), (3, (32, 0, 0)), (9, (32, 0, 0)), (14, (0, 0, 0)), (16, (0, 0, 0))),
+              "body": keys((0, (0, 0, 0)), (3, (-8, 0, 0)), (9, (4, 0, 0)), (16, (0, 0, 0)))}
+    return {"Attack": attack, "Idle": sweep(10, 48, 48), "Run": sweep(26, 12, 24), "Walk": sweep(18, 24, 48)}
+
+
 CREATURES = {
     "Dolphin": ("Dauphin", dolphin, clips_dolphin),
     "SeaTurtle": ("TortueMarine", sea_turtle, clips_turtle),
@@ -603,11 +694,13 @@ CREATURES = {
     "Octopus": ("Poulpe", octopus, clips_octopus),
     "Gull": ("Goeland", gull, clips_gull),
     "Gannet": ("FouDeBassan", gannet, clips_gannet),
+    "Shark": ("Requin", shark, clips_shark),
 }
 # height of the centre of the frame, lift off the ground, and distance of the camera
 FRAMING = {"Dolphin": (0.35, 0.3, 4.0), "SeaTurtle": (0.25, 0.2, 3.2), "MantaRay": (0.25, 0.4, 4.6),
            "Stingray": (0.1, 0, 2.4), "Jellyfish": (0.6, 0.2, 3.0), "Crab": (0.2, 0, 1.8),
-           "Octopus": (0.3, 0, 2.6), "Gull": (0.35, 0.3, 2.6), "Gannet": (0.35, 0.3, 3.0)}
+           "Octopus": (0.3, 0, 2.6), "Gull": (0.35, 0.3, 2.6), "Gannet": (0.35, 0.3, 3.0),
+           "Shark": (0.45, 0.3, 4.6)}
 
 
 def main():

@@ -29,6 +29,7 @@ pub mod precipitation;
 pub mod prediction;
 pub mod rendering;
 pub mod sea;
+pub mod sea_currents;
 pub mod sign_text;
 pub mod solar;
 pub mod time;
@@ -116,6 +117,7 @@ pub fn world_plugin(app: &mut App) {
             (
                 adaptive_quality::adaptive_quality_plugin,
                 video_memory::video_memory_plugin,
+                sea_currents::sea_currents_plugin,
             ),
             wind_rivers::wind_rivers_plugin,
             under_veil::under_veil_plugin,

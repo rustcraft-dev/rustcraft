@@ -63,6 +63,7 @@ pub mod terrain;
 // dev-dependencies would make a second variant of `shared` and `server` for the tests.
 mod test_helpers;
 pub use test_helpers::EarthAndMoonFloors;
+pub mod sea_currents;
 pub mod ticks;
 pub mod track;
 pub mod track_plan;
@@ -102,6 +103,7 @@ pub use portal::*;
 pub use raycast::*;
 pub use reach::*;
 pub use rules::{CombatStyle, ForbiddenMoves, WorldRules};
+pub use sea_currents::SeaCurrents;
 pub use signal::{SignalBlock, SignalKind};
 pub use sky_wells::{
     under_a_veil, well_surface, SkyWell, Veil, WellColumns, SKY_WELL_STEP, WELL_WALL_COLUMNS,

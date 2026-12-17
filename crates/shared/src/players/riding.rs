@@ -380,7 +380,14 @@ pub fn simulate_riding(
             BOAT_LAND_SPEED
         };
         let backwards = if ahead < 0.0 { BACKWARDS } else { 1.0 };
-        look * ahead * backwards * speed
+        // The hook of the currents of the sea (`world::sea_currents`): on the water, a boat
+        // drifts with the one under it
+        let drift = if on_water {
+            world.sea_current(centre - Vec3::Y * (half.y - 0.15))
+        } else {
+            Vec3::ZERO
+        };
+        look * ahead * backwards * speed + drift
     };
     if horse {
         // A horse in the air keeps its run

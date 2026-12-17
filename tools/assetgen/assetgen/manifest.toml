@@ -1314,6 +1314,7 @@ outputs = [
     "assets/models/animated/MantaRay.glb",
     "assets/models/animated/Octopus.glb",
     "assets/models/animated/SeaTurtle.glb",
+    "assets/models/animated/Shark.glb",
     "assets/models/animated/Stingray.glb",
 ]
 
@@ -1328,6 +1329,7 @@ outputs = [
     "assets/sounds/mob/manta_ray/*.ogg",
     "assets/sounds/mob/octopus/*.ogg",
     "assets/sounds/mob/sea_turtle/*.ogg",
+    "assets/sounds/mob/shark/*.ogg",
     "assets/sounds/mob/stingray/*.ogg",
 ]
 
@@ -1735,6 +1737,7 @@ outputs = [
     "assets/graphics/base_textures/items/RollerSpawnEgg.png",
     "assets/graphics/base_textures/items/SeaTurtleSpawnEgg.png",
     "assets/graphics/base_textures/items/ShardlingSpawnEgg.png",
+    "assets/graphics/base_textures/items/SharkSpawnEgg.png",
     "assets/graphics/base_textures/items/SheepSpawnEgg.png",
     "assets/graphics/base_textures/items/ShepherdSpawnEgg.png",
     "assets/graphics/base_textures/items/ShoalbackSpawnEgg.png",

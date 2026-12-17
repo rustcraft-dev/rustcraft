@@ -812,6 +812,9 @@ pub fn establish_authenticated_connection_to_server(
                 world_map
                     .blocks
                     .set_wind_rivers(message.generation.wind_rivers(message.seed));
+                world_map
+                    .blocks
+                    .set_sea_currents(message.generation.sea_currents(message.seed));
                 // the bodies and the vault the server's worldgen mods declare
                 world_map.blocks.set_bodies(
                     shared::world::Bodies::default()

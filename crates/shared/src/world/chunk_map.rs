@@ -86,6 +86,9 @@ pub struct ChunkMap {
     /// The wind rivers of its sky (`wind`), by the seed of the world: none in a void world, nor
     /// until the server or the client sets them.
     wind_rivers: Option<crate::world::WindRivers>,
+    /// The currents of its sea (`sea_currents`), by the seed of the world: none in a void world,
+    /// nor until the server or the client sets them.
+    sea_currents: Option<crate::world::SeaCurrents>,
     /// The natural disasters running in the world (`disasters`), whose fields push the players
     /// in the shared movement step: none until the server or the client starts one.
     pub disasters: crate::world::disasters::ActiveDisasters,
@@ -246,6 +249,22 @@ impl ChunkMap {
 
     pub fn set_wind_rivers(&mut self, rivers: Option<crate::world::WindRivers>) {
         self.wind_rivers = rivers;
+    }
+
+    /// The currents of the sea, if it has any.
+    pub fn sea_currents(&self) -> Option<crate::world::SeaCurrents> {
+        self.sea_currents
+    }
+
+    pub fn set_sea_currents(&mut self, currents: Option<crate::world::SeaCurrents>) {
+        self.sea_currents = currents;
+    }
+
+    /// The current of the sea felt at `at`, in blocks per second along the level
+    /// (`SeaCurrents::at`): none out of the sea, nor in a world without currents.
+    pub fn sea_current(&self, at: Vec3) -> Vec3 {
+        self.sea_currents
+            .map_or(Vec3::ZERO, |currents| currents.at(self, at))
     }
 
     /// The lowest height of the world: a player falls out of it `FALL_MARGIN` blocks under it,

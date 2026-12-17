@@ -55,6 +55,8 @@ const OVERFLOW_SPEED: f32 = 2.0;
 const THROWN_SPEED: f32 = 5.0;
 /// The upward speed of an item that does not burn, in lava, in blocks per second: it floats.
 const LAVA_FLOAT_SPEED: f32 = 1.5;
+/// How fast an item in the sea takes the speed of its current, per second.
+const CURRENT_GRIP: f32 = 2.0;
 /// An item that moved less than this is not sent again.
 const MOVE_EPSILON: f32 = 1.0 / 256.0;
 /// The side of the cells the items are listed by to find those to merge (`DroppedItems::merge`):
@@ -401,6 +403,17 @@ impl DroppedItems {
                     item.on_ground = false;
                 }
                 _ => {}
+            }
+            // The current of the sea drifts what sinks through it (`shared::world::sea_currents`)
+            let current = if item.on_ground {
+                Vec3::ZERO
+            } else {
+                chunks.sea_current(item.position)
+            };
+            if current != Vec3::ZERO {
+                let grip = (CURRENT_GRIP * delta).min(1.0);
+                item.velocity.x += (current.x - item.velocity.x) * grip;
+                item.velocity.z += (current.z - item.velocity.z) * grip;
             }
             step_dropped_item(item, chunks, delta);
             if item.position.distance(before) > MOVE_EPSILON {

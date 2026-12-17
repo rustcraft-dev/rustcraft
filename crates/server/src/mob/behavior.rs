@@ -101,7 +101,8 @@ fn flee_speed(kind: MobKind) -> f32 {
         | MobKind::Jellyfish
         | MobKind::Octopus
         | MobKind::Gull
-        | MobKind::Gannet => 8.0,
+        | MobKind::Gannet
+        | MobKind::Shark => 8.0,
         MobKind::Crab => 2.5,
         MobKind::Mossback => 1.2,
         MobKind::Ember

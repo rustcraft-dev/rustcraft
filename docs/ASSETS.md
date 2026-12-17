@@ -561,6 +561,13 @@ Anemone, Posidonia and Seashell.
   cry1.ogg, cry2.ogg and hurt.ogg.
 - Drawn by `tools/assetgen/generate_spawn_eggs.py` (2): items/GullSpawnEgg and GannetSpawnEgg.
 
+## Added after the audit, the shark (5)
+
+- Built by `tools/assetgen/generate_sea_life.py` (MIT, our own design) (1): models/animated/Shark.
+- Synthesised by `tools/assetgen/generate_sea_life_sounds.py` (3): sounds/mob/shark, cry1.ogg,
+  cry2.ogg and hurt.ogg.
+- Drawn by `tools/assetgen/generate_spawn_eggs.py` (1): items/SharkSpawnEgg.
+
 ## To do before the release
 
 1. Read XSSheep's page, and settle the 79 files of B and C with Nova_Wostra or with XSSheep's originals.

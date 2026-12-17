@@ -350,6 +350,12 @@ impl WorldGenSettings {
         (self.preset != WorldPreset::Void)
             .then(|| crate::world::WindRivers::of(seed).over(self.land()))
     }
+
+    /// The currents of the sea of the world of `seed`: every kind of world has them but the
+    /// void, whose maps have no sea of their own.
+    pub fn sea_currents(&self, seed: u32) -> Option<crate::world::SeaCurrents> {
+        (self.preset != WorldPreset::Void).then(|| crate::world::SeaCurrents::of(seed))
+    }
 }
 
 /// The kinds of worlds.
