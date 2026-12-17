@@ -190,6 +190,10 @@ pub struct ServeArgs {
     /// read (`docs/reference/forge.md`). Read only: the hub never writes there.
     #[arg(long, env = "HUB_FORGE_URL", default_value = crate::ship::forge::DEFAULT_URL)]
     pub forge_url: String,
+    /// Another hub whose accounts this one takes, and makes none of its own
+    /// (`src/upstream.rs`): the test server's is `https://hub.rustcraft.dev`.
+    #[arg(long, env = "HUB_ACCOUNTS_FROM")]
+    pub accounts_from: Option<String>,
     /// The origins (comma-separated) whose pages may read `GET /v1/status`, such as the site's.
     #[arg(
         long,

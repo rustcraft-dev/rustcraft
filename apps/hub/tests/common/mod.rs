@@ -288,6 +288,7 @@ impl TestHub {
             cloud: Arc::new(rustcraft_hub::cloud::Cloud::new(Some(
                 std::env::temp_dir().join(format!("{database}-cloud")),
             ))),
+            upstream: None,
         };
         Self {
             app: router(state.clone()),

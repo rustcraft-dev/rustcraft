@@ -52,6 +52,11 @@ pub fn router(state: AppState) -> Router {
         .merge(account_web::routes(&state))
         // its own pages only, with their cookie
         .merge(admin_web::routes(&state))
+        // a test server's accounts are the official hub's: their routes go there
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            crate::upstream::redirect,
+        ))
         .with_state(state)
         .merge(gateway);
     match admin_ui {

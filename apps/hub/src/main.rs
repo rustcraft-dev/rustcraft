@@ -150,6 +150,10 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
         web_origins,
         gateway,
         cloud: Arc::new(rustcraft_hub::cloud::Cloud::new(args.cloud_dir)),
+        upstream: match &args.accounts_from {
+            Some(url) => Some(Arc::new(rustcraft_hub::upstream::Upstream::new(url)?)),
+            None => None,
+        },
     };
     // the network's configuration: its last version, or the file's as the first one
     network::versions::init(&state).await?;

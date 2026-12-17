@@ -90,7 +90,11 @@ impl FromRequestParts<AppState> for Session {
             .and_then(|value| value.to_str().ok())
             .and_then(|value| value.strip_prefix("Bearer "))
             .ok_or_else(unauthorized)?;
-        Self::from_token(&state.db, token, GameVersion::from_headers(&parts.headers)).await
+        let game = GameVersion::from_headers(&parts.headers);
+        match &state.upstream {
+            Some(upstream) => upstream.session(&state.db, token, game).await,
+            None => Self::from_token(&state.db, token, game).await,
+        }
     }
 }
 

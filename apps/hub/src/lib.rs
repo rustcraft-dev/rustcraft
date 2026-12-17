@@ -34,6 +34,7 @@ pub mod ship;
 pub mod status;
 pub mod telemetry;
 pub mod update;
+pub mod upstream;
 pub mod web;
 
 use std::{sync::Arc, time::Duration};
@@ -111,6 +112,8 @@ pub struct AppState {
     pub gateway: Arc<gateway::Gateway>,
     /// The worlds the accounts keep on the hub (`/v1/cloud`), in `--cloud-dir`.
     pub cloud: Arc<cloud::Cloud>,
+    /// The hub whose accounts this one takes (`--accounts-from`): the test server's.
+    pub upstream: Option<Arc<upstream::Upstream>>,
 }
 
 impl AppState {
