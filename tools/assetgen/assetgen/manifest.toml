@@ -1040,6 +1040,18 @@ outputs = [
     "assets/sounds/portal/hum.ogg",
 ]
 
+[targets.make_sea_sounds]
+script = "make_sea_sounds.py"
+kind = "sound"
+outputs = [
+    "assets/sounds/ambient/surf.ogg",
+    "assets/sounds/ambient/sea_wind.ogg",
+    "assets/sounds/ambient/sea_drone.ogg",
+    "assets/sounds/sea/gull1.ogg",
+    "assets/sounds/sea/gull2.ogg",
+    "assets/sounds/sea/gull3.ogg",
+]
+
 [targets.make_waterfall_sound]
 script = "make_waterfall_sound.py"
 kind = "sound"
