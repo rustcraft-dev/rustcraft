@@ -2,8 +2,9 @@
 
 rustcraft has two channels ([ADR 0008](../adr/0008-nightly-and-stable-channels-first.md)), both
 published to the Forge, rustcraft's own release server (`https://dl.rustcraft.dev`,
-[docs/reference/forge.md](../reference/forge.md)). Nothing is released on GitHub any more: its
-releases up to v0.29 stay there as an archive, and nothing reads or writes them.
+[docs/reference/forge.md](../reference/forge.md)). From v0.30, a stable release also gets a
+release of GitHub for its tag (job `github-release`): its notes under a link to the downloads, with
+no file; the files are on the Forge only, and nothing reads the releases of GitHub.
 
 | Channel | Version | Built | Who plays it |
 |---|---|---|---|

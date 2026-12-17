@@ -1,7 +1,8 @@
 name: Release
 
-# The stable channel (docs/how-to/cut-a-release.md), published to the Forge only
-# (docs/reference/forge.md): no release is made on GitHub any more. Two ways in:
+# The stable channel (docs/how-to/cut-a-release.md), published to the Forge
+# (docs/reference/forge.md), the only source of the files. The job `github-release` then writes a
+# release of GitHub for the tag, with the notes and a link to the downloads but no file. Two ways in:
 #
 # - From a nightly (the web admin's Ship > Releases > New release, which the hub dispatches, or
 #   Actions > Release > Run workflow on main): `nightly` names a nightly of the Forge, whose
@@ -488,3 +489,49 @@ jobs:
         xtask ship upload --out forge --host "$FORGE_SSH_HOST" --ssh-key "$ssh_key" \
           --known-hosts "$known" --prefix "$PREFIX"
         echo "Published $TAG to the Forge's stable channel (${FORGE_URL})" >> "$GITHUB_STEP_SUMMARY"
+
+    # For the job `github-release`
+    - name: Keep the notes
+      uses: actions/upload-artifact@v7
+      with:
+        name: release-notes
+        path: notes.md
+        if-no-files-found: error
+        retention-days: 7
+
+  # A release of GitHub for the tag, once the Forge has it: the version's notes under a link to the
+  # downloads, and no file (the Forge serves them). Never for a try. Run again, it rewrites the
+  # notes of the release it finds instead of failing
+  github-release:
+    needs: [prepare, forge]
+    if: ${{ !cancelled() && !inputs.try && needs.forge.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: write
+
+    steps:
+    - name: Download the notes
+      uses: actions/download-artifact@v8
+      with:
+        name: release-notes
+
+    - name: Write the release of GitHub
+      env:
+        TAG: ${{ needs.prepare.outputs.tag }}
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        {
+          echo "Download: https://rustcraft.dev/download/"
+          echo
+          cat notes.md
+        } > body.md
+        if gh release view "$TAG" > /dev/null 2>&1; then
+          gh release edit "$TAG" --title "rustcraft $TAG" --notes-file body.md
+          echo "Release $TAG of GitHub: notes rewritten" >> "$GITHUB_STEP_SUMMARY"
+        else
+          gh release create "$TAG" --verify-tag --latest --title "rustcraft $TAG" --notes-file body.md
+          echo "Release $TAG of GitHub: written" >> "$GITHUB_STEP_SUMMARY"
+        fi

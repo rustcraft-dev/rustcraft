@@ -3,8 +3,9 @@
 The Forge is rustcraft's own release server: every build of the game and of the rustcraft
 Launcher, and the manifests that describe them, served as static files at
 **https://dl.rustcraft.dev** from the folder `/srv/rustcraft-forge` of the official machine
-(`ops/caddy/README.md`, `ops/cloudflare/README.md`). It is the only source of the releases: the
-releases of GitHub up to v0.29 stay there as an archive, and nothing writes or reads them any more.
+(`ops/caddy/README.md`, `ops/cloudflare/README.md`). It is the only source of the releases' files: the
+releases of GitHub up to v0.29 stay there as an archive, and from v0.30 a stable release of GitHub
+holds only the notes and a link to the downloads (`.github/workflows/release.yml`).
 
 Only the CI publishes there, with `cargo xtask ship` (`tools/xtask/src/ship/`), and only
 adds or replaces files; the collector of the machine removes what is no longer kept
