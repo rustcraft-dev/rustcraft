@@ -22,6 +22,7 @@ use shared::players::hunger::MAX_FOOD;
 use shared::players::{Player, PLAYER_HEIGHT};
 use shared::world::explosion::TNT_POWER;
 use shared::world::hostiles::Difficulty;
+use shared::world::school::School;
 use shared::world::world_edit::{
     is_blueprint_name, EditBox, EditOrder, Fill, Mask, Material, Shape,
 };
@@ -78,6 +79,8 @@ pub struct Traits {
     pub baby: bool,
     pub tame: bool,
     pub still: bool,
+    /// A whole school of the fish (`shared::world::school`), rather than one.
+    pub school: bool,
 }
 
 /// What `/blueprint` does with the blueprints of the game folder, which the Architect mode of a
@@ -303,6 +306,7 @@ fn summon_of(args: &[&str]) -> Result<WorldCommand, String> {
             "baby" => traits.baby = true,
             "tame" => traits.tame = true,
             "still" => traits.still = true,
+            "school" => traits.school = true,
             _ => return Err(usage("summon")),
         }
     }
@@ -320,6 +324,9 @@ fn summon_of(args: &[&str]) -> Result<WorldCommand, String> {
     }
     if traits.tame && !kind.is_tameable() {
         return Err(format!("{mob} cannot be tamed"));
+    }
+    if traits.school && !kind.is_aquatic() {
+        return Err(format!("{mob} swims in no school"));
     }
     Ok(WorldCommand::Summon {
         kind,
@@ -982,6 +989,26 @@ fn summon(
     };
     if !is_loaded(chunks, place) {
         return Err("That place is not loaded".to_string());
+    }
+    if traits.school {
+        // its middle where it was put, its fish around it in the water
+        let mut rng = rand::thread_rng();
+        for _ in 0..count {
+            let school = School {
+                size: rng.gen_range(School::SIZES),
+                seed: rng.gen(),
+                home: place,
+            };
+            let mob = ServerMob::new_school(kind, place, school);
+            crate::mob::add_mob(&mut world_map.mobs, &mut world_map.changed_mobs, mob);
+        }
+        return Ok(format!(
+            "Summoned {count} school of {} at {:.0} {:.0} {:.0}",
+            kind.name(),
+            place.x.floor(),
+            place.y.floor(),
+            place.z.floor()
+        ));
     }
     for index in 0..count {
         // a spiral, each a step from its neighbours; in the middle where a wall stands

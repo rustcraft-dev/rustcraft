@@ -407,7 +407,9 @@ pub fn handle_block_interactions(
         && frame_inputs.0.is_pressed(NetworkAction::LeftClick)
         && mobs
             .iter()
-            .filter(|(mob, _)| !mob.kind.is_projectile() && Some(mob.id) != riding)
+            .filter(|(mob, _)| {
+                !mob.kind.is_projectile() && mob.school.is_none() && Some(mob.id) != riding
+            })
             .map(|(mob, at)| (at.translation, mob.kind.size() * mob.scale))
             .chain(others.iter().filter(|other| !other.is_dead()).map(|other| {
                 let size = Vec3::new(other.width, other.height, other.width);

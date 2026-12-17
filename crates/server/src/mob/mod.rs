@@ -23,6 +23,7 @@ pub mod path;
 pub mod pearl;
 pub mod rewind;
 pub mod riding;
+pub mod school;
 pub mod scripted;
 pub mod sleep;
 pub mod spawning;

@@ -55,7 +55,7 @@ In a usage, `<a|b>` is one of these words, `<name>` a value to type, and `[reaso
 | `/spectator` | `/spectator` | operators |
 | `/stack` | `/stack <x1> <y1> <z1> <x2> <y2> <z2> <north\|south\|east\|west\|up\|down> <count>` | operators |
 | `/station` | `/station <list\|tp\|found> <station>` | operators |
-| `/summon` | `/summon <mob> [count] [x] [y] [z] [baby\|tame\|still] [baby\|tame\|still]` | operators |
+| `/summon` | `/summon <mob> [count] [x] [y] [z] [baby\|tame\|still\|school] [baby\|tame\|still\|school]` | operators |
 | `/time` | `/time <set\|add> <dawn\|day\|noon\|dusk\|night\|midnight\|hours>` | operators |
 | `/title` | `/title <text>` | operators |
 | `/tp` | `/tp <x\|player> <y> <z>` | operators |

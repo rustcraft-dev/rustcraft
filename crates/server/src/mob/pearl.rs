@@ -107,7 +107,7 @@ fn step(pearl: &mut ServerMob, map: &mut ServerWorldMap, delta: f32, damage: u32
         .chain(
             map.mobs
                 .values()
-                .filter(|mob| !mob.kind.is_projectile())
+                .filter(|mob| !mob.kind.is_projectile() && !mob.is_school())
                 .map(|mob| {
                     Aabb3d::new(
                         mob.position,

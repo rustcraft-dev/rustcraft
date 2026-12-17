@@ -13,6 +13,7 @@ mod hurt;
 mod leads;
 mod models;
 mod potions;
+pub mod school;
 pub(crate) mod strikes;
 mod sync;
 
@@ -58,7 +59,7 @@ pub fn mob_plugin(app: &mut App) {
                 hurt::flash_hurt_players,
                 hurt::flash_hurt_replays,
                 dying::fall_corpses,
-                interpolate_mobs,
+                (interpolate_mobs, school::swim_schools).chain(),
                 attitude::tilt_flyers,
                 place_ridden_mount,
                 show_saddles,

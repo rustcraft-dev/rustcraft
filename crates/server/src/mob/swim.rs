@@ -49,7 +49,9 @@ pub fn school(
         .iter(mobs)
         .filter(|(_, mob)| mob.kind.is_aquatic())
         .map(|(id, mob)| {
-            let choosing = mob.action == MobAction::Idle && mob.action_ticks <= 1;
+            // a school draws the fish alone to it, but moves by itself (`super::school`)
+            let choosing =
+                mob.action == MobAction::Idle && mob.action_ticks <= 1 && !mob.is_school();
             (id, mob.kind, mob.position, choosing)
         })
         .collect();

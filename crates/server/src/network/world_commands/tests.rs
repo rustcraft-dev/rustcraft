@@ -170,6 +170,27 @@ fn a_summoned_mob_is_young_tame_or_still_when_asked() {
 }
 
 #[test]
+fn a_summoned_school_is_one_mob_that_carries_its_fish_and_only_a_fish_swims_in_one() {
+    let mut world = World::new();
+    let fish = a_mob(MobKind::is_aquatic);
+    world
+        .run(&format!("summon {} 2 ~ ~ ~ school", fish.name()))
+        .unwrap();
+    let mobs = world.mobs();
+    assert_eq!(mobs.len(), 2);
+    for mob in mobs {
+        let school = mob.school.expect("a school");
+        assert_eq!(mob.kind, fish);
+        assert!(School::SIZES.contains(&school.size), "{school:?}");
+        assert_eq!(school.home, mob.position);
+    }
+    let walker = a_mob(|kind| kind.is_animal() && !kind.is_aquatic());
+    assert!(world
+        .run(&format!("summon {} school", walker.name()))
+        .is_err());
+}
+
+#[test]
 fn neither_a_boss_nor_a_giant_is_summoned() {
     for kind in MobKind::ALL {
         let name = kind.name();

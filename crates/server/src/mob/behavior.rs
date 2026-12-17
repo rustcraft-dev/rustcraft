@@ -559,6 +559,11 @@ fn act(
     if mob.kind.is_vehicle() {
         return None;
     }
+    // A school moves its middle as one, the clients its fish (`school`)
+    if mob.is_school() {
+        super::school::act(mob, chunks, players, delta, rng);
+        return None;
+    }
     if mob.kind.is_aquatic() {
         super::swim::act(mob, chunks, players, delta, rng);
         return None;

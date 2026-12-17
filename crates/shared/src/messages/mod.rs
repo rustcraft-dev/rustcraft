@@ -1112,6 +1112,7 @@ mod tests {
                 splats: 0,
                 touched: None,
                 giant: None,
+                school: None,
             },
         };
         for (message, expected) in [

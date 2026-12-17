@@ -2021,6 +2021,36 @@ mod tests {
     }
 
     #[test]
+    fn a_school_is_sent_once_as_one_mob_with_its_fish_then_only_its_middle_moves() {
+        use shared::world::{school::School, MobKind};
+        let at = sheep(0.3, 0).position;
+        let school = School {
+            size: *School::SIZES.end(),
+            seed: 1,
+            home: at,
+        };
+        let mut mobs = HashMap::from([(1, ServerMob::new_school(MobKind::Shoalback, at, school))]);
+        let mut sent = HashMap::new();
+        let portals = Portals::default();
+        let news = news_of(RENDER_DISTANCE, &portals, &mobs, &[1], &[], &mut sent);
+        let messages = mob_messages(news, &mobs, (&HashSet::new(), &HashMap::new()), 7);
+        let states: Vec<_> = messages
+            .iter()
+            .flat_map(|message| match message {
+                ServerToClientMessage::MobStates(states) => states.mobs.clone(),
+                _ => Vec::new(),
+            })
+            .collect();
+        assert_eq!(states.len(), 1);
+        assert_eq!(states[0].mob.school, Some(school));
+        // it swims on: its motion only
+        mobs.get_mut(&1).unwrap().position += Vec3::X;
+        let news = news_of(RENDER_DISTANCE, &portals, &mobs, &[1], &[], &mut sent);
+        assert!(news.states.is_empty());
+        assert_eq!(news.motions, [1]);
+    }
+
+    #[test]
     fn a_mob_killed_is_told_slain_and_one_gone_otherwise_removed() {
         let mut mobs = HashMap::from([(1, sheep(0.3, 0)), (2, sheep(0.6, 0))]);
         let mut sent = HashMap::new();

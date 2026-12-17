@@ -1361,6 +1361,7 @@ fn sweep_around(
                 && mob.hurt_ticks == 0
                 && mob.owner.is_none()
                 && !mob.kind.is_projectile()
+                && !mob.is_school()
                 && !mob.kind.is_villager()
                 && melee::in_sweep(player.position, forward, at, mob.position)
         })
@@ -1449,6 +1450,7 @@ fn shake_mobs(
             mob.hurt_ticks == 0
                 && mob.owner.is_none()
                 && !mob.kind.is_projectile()
+                && !mob.is_school()
                 && !mob.kind.is_villager()
                 && !mob.kind.is_vehicle()
                 && reaches(Aabb3d::new(
@@ -1672,7 +1674,12 @@ fn blow_away(map: &mut ServerWorldMap, striker: PlayerId, eye: Vec3, look: Vec3)
         }
     }
     for (&id, mob) in map.mobs.iter_mut() {
-        if mob.kind.is_projectile() || mob.kind.is_vehicle() || mob.kind.is_boss() || mob.pinned {
+        if mob.kind.is_projectile()
+            || mob.kind.is_vehicle()
+            || mob.kind.is_boss()
+            || mob.pinned
+            || mob.is_school()
+        {
             continue;
         }
         let half = Vec3::new(mob.width, mob.height, mob.depth) / 2.0;
@@ -1912,7 +1919,7 @@ fn aimed_mob(player: &Player, reach: &Reach, world: &MobWorld) -> Option<(MobId,
     world
         .mobs
         .iter()
-        .filter(|(_, mob)| !mob.kind.is_projectile())
+        .filter(|(_, mob)| !mob.kind.is_projectile() && !mob.is_school())
         // Not the mount it rides
         .filter(|(id, _)| player.riding.is_none_or(|riding| riding.mob != **id))
         .filter(|(_, mob)| {

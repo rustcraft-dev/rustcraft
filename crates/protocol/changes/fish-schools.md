@@ -1,0 +1,1 @@
+The schools of fish: a fish mob that stands for a whole school carries it (`ServerMob::school`, an `Option<shared::world::school::School>` after `touched`: its `size`, its `seed` and its `home`), which the clients animate around the mob's position.

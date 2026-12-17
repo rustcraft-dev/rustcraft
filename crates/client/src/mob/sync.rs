@@ -207,6 +207,8 @@ pub struct Mob {
     pub hex: shared::world::mobs::Hex,
     /// What a giant is and does (`super::giants`): its size, its pose.
     pub giant: Option<shared::world::giants::Giant>,
+    /// The school a fish stands for (`super::school`): its fish are drawn instead of a model.
+    pub school: Option<shared::world::school::School>,
 }
 
 #[cfg(test)]
@@ -313,6 +315,7 @@ impl Mob {
             potion: server.potion,
             hex: server.hex,
             giant: server.giant.clone(),
+            school: server.school,
         }
     }
 
@@ -400,11 +403,11 @@ pub fn apply_mob_updates(
     for (id, removal) in std::mem::take(&mut client_mobs.removed) {
         if let Some(entity) = entities.0.remove(&id) {
             if removal == Removal::Slain {
-                // A boat or a minecart broken does not fall: it is gone at once
+                // A boat or a minecart broken does not fall, nor a school: it is gone at once
                 if let Some((mob, transform)) = mobs
                     .get(entity)
                     .ok()
-                    .filter(|(mob, _)| !mob.kind.is_vehicle())
+                    .filter(|(mob, _)| !mob.kind.is_vehicle() && mob.school.is_none())
                 {
                     // The blow that killed it is heard, as the others
                     hurts.write(MobHurt {
@@ -548,6 +551,7 @@ fn take_update(mob: &mut Mob, tick: u64, server: &ServerMob) -> bool {
     mob.leash.clone_from(&server.leash);
     mob.max_health = server.max_health();
     mob.giant.clone_from(&server.giant);
+    mob.school = server.school;
     mob.passes = server.passes;
     mob.track.push(Placement {
         tick,
@@ -567,18 +571,20 @@ fn spawn_mob(
     server: &ServerMob,
     asset_server: &AssetServer,
 ) -> Entity {
-    let path = scene_path(server.kind, server.horse.map(|traits| traits.coat));
-    let scene = asset_server.load(GltfAssetLabel::Scene(0).from_asset(path));
-    commands
-        .spawn((
-            MobRoot,
-            Mob::seen(id, tick, server),
-            Transform::from_translation(server.position).with_rotation(server.rotation),
-            Visibility::default(),
-            DespawnOnExit(GameState::Game),
-            PendingModel(scene),
-        ))
-        .id()
+    let mut mob = commands.spawn((
+        MobRoot,
+        Mob::seen(id, tick, server),
+        Transform::from_translation(server.position).with_rotation(server.rotation),
+        Visibility::default(),
+        DespawnOnExit(GameState::Game),
+    ));
+    // a school has no model: its fish are drawn around it (`super::school`)
+    if server.school.is_none() {
+        let path = scene_path(server.kind, server.horse.map(|traits| traits.coat));
+        let scene = asset_server.load(GltfAssetLabel::Scene(0).from_asset(path));
+        mob.insert(PendingModel(scene));
+    }
+    mob.id()
 }
 
 /// Puts in the world the models of the mobs whose scenes are loaded, `MODELS_PER_FRAME` at most

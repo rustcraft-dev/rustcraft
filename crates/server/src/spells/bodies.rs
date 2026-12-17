@@ -35,7 +35,10 @@ pub struct Blow {
 
 /// Whether a mob is a body the spells reach.
 fn is_body(mob: &ServerMob) -> bool {
-    !mob.kind.is_projectile() && !mob.kind.is_villager() && !mob.kind.is_vehicle()
+    !mob.kind.is_projectile()
+        && !mob.kind.is_villager()
+        && !mob.kind.is_vehicle()
+        && !mob.is_school()
 }
 
 /// The point where the first body in the way from `from` to `to` is met, but the caster's.

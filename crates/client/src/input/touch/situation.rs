@@ -225,7 +225,9 @@ impl Eyes<'_, '_> {
         let mob = self
             .mobs
             .iter()
-            .filter(|(mob, _)| !mob.kind.is_projectile() && Some(mob.id) != riding)
+            .filter(|(mob, _)| {
+                !mob.kind.is_projectile() && mob.school.is_none() && Some(mob.id) != riding
+            })
             .filter_map(|(mob, at)| {
                 let size = mob.kind.size() * mob.scale;
                 let hit = distance(&Aabb3d::new(at.translation, size / 2.0))?;

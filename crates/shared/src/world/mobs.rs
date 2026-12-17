@@ -1112,6 +1112,12 @@ pub struct ServerMob {
     /// and how many ticks ago: the goals of The Orb are its. Neither saved nor sent.
     #[serde(skip)]
     pub touched: Option<(PlayerId, u32)>,
+    /// The school a fish stands for (`crate::world::school`): its fish, which the clients
+    /// animate around its position, the middle the server moves as one
+    /// (`server::mob::school`). Saved and sent; none for the other mobs, the fish alone and
+    /// those of a save from before the schools.
+    #[serde(default)]
+    pub school: Option<crate::world::school::School>,
 }
 
 /// The engine of a furnace minecart: how long it still pushes itself, and which way.
@@ -1218,7 +1224,23 @@ impl ServerMob {
                 .is_giant()
                 .then(|| crate::world::giants::Giant::new(kind.native_size().unwrap_or(1.0))),
             touched: None,
+            school: None,
         }
+    }
+
+    /// A school of `school.size` fish of `kind` (`crate::world::school`), its middle at
+    /// `middle`.
+    pub fn new_school(kind: MobKind, middle: Vec3, school: crate::world::school::School) -> Self {
+        Self {
+            school: Some(school),
+            ..Self::new(kind, middle)
+        }
+    }
+
+    /// Whether the mob is a school of fish (`ServerMob::school`): no blow, arrow, blast, spell
+    /// nor hunter reaches the fish the clients draw around its middle, and it has no body.
+    pub fn is_school(&self) -> bool {
+        self.school.is_some()
     }
 
     /// A giant of `kind` of `size` blocks (`crate::world::giants::Giant`), standing still on
@@ -1433,5 +1455,24 @@ mod tests {
             MobKind::Stumpling.blow_damage(Some(ItemId::IronSword)),
             ItemId::IronSword.attack_damage()
         );
+    }
+
+    #[test]
+    fn a_fish_saved_before_the_schools_loads_as_a_fish_alone_and_a_school_as_one() {
+        let fish = ServerMob::new(MobKind::Shoalback, Vec3::new(0.5, 50.5, 0.5));
+        let saved = ron::ser::to_string(&fish).unwrap();
+        let before = saved.replace("school:None", "");
+        assert_ne!(saved, before, "{saved}");
+        let loaded: ServerMob = ron::de::from_str(&before).unwrap();
+        assert_eq!(loaded.kind, MobKind::Shoalback);
+        assert!(!loaded.is_school());
+        let school = crate::world::school::School {
+            size: *crate::world::school::School::SIZES.end(),
+            seed: 3,
+            home: fish.position,
+        };
+        let shoal = ServerMob::new_school(MobKind::Shoalback, fish.position, school);
+        let loaded: ServerMob = ron::de::from_str(&ron::ser::to_string(&shoal).unwrap()).unwrap();
+        assert_eq!(loaded.school, Some(school));
     }
 }

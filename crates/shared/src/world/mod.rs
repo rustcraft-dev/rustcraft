@@ -53,6 +53,7 @@ pub mod raycast;
 pub mod reach;
 pub mod rooms;
 pub mod rules;
+pub mod school;
 pub mod signal;
 pub mod sky_wells;
 pub mod solar;

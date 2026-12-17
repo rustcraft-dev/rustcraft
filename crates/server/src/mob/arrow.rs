@@ -328,7 +328,7 @@ fn fly(
     let near: Vec<_> = map
         .mobs
         .iter()
-        .filter(|(_, mob)| !mob.kind.is_projectile())
+        .filter(|(_, mob)| !mob.kind.is_projectile() && !mob.is_school())
         // A piercing bolt goes through what it just hurt
         .filter(|(_, mob)| flight.pierce_left == 0 || mob.hurt_ticks == 0)
         .map(|(id, mob)| (*id, history.seen_mob_box(*id, mob, seen, cap_ticks)))
@@ -485,7 +485,7 @@ fn burst(flight: &ArrowFlight, at: Vec3, map: &mut ServerWorldMap, rng: &mut imp
     let reached: Vec<_> = map
         .mobs
         .iter()
-        .filter(|(_, mob)| !mob.kind.is_projectile() && !mob.kind.is_villager())
+        .filter(|(_, mob)| !mob.kind.is_projectile() && !mob.kind.is_villager() && !mob.is_school())
         .map(|(id, mob)| (*id, alchemy::splash_share(mob.position.distance(at))))
         .filter(|(_, share)| *share > 0.0)
         .collect();

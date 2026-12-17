@@ -179,7 +179,7 @@ fn lift_mobs(map: &mut ServerWorldMap) {
     }
     let lifts = map.spells.lifts.clone();
     for (id, mob) in map.mobs.iter_mut() {
-        if mob.kind.is_projectile() || mob.kind.is_boss() || mob.pinned {
+        if mob.kind.is_projectile() || mob.kind.is_boss() || mob.pinned || mob.is_school() {
             continue;
         }
         let feet = mob.position - Vec3::Y * (mob.height / 2.0);

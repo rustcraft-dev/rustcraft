@@ -542,7 +542,7 @@ fn push_out_bodies(map: &mut ServerWorldMap, cell: IVec3) {
         }
     }
     for (id, mob) in map.mobs.iter_mut() {
-        if mob.kind.is_projectile() || mob.kind.is_boss() {
+        if mob.kind.is_projectile() || mob.kind.is_boss() || mob.is_school() {
             continue;
         }
         let half = Vec3::new(mob.width, mob.height, mob.depth.max(mob.width)) / 2.0;

@@ -1,18 +1,19 @@
 //! The life of the seas, for the chunks generated since it came: seagrass and kelp on the sea
-//! floor, reefs of three colours in patches of the warm shallows, shoals of fish, and the wrecks
-//! of ships on the bottom, each with a chest that holds a treasure map to a chest buried nearby.
+//! floor, reefs of three colours in patches of the warm shallows, schools and shoals of fish,
+//! and the wrecks of ships on the bottom, each with a chest that holds a treasure map to a chest
+//! buried nearby.
 //!
 //! Like the rest of the generation, everything is decided from the seed and the place: a column
-//! decides its plants and its reef, a column of chunks its shoal, and a region of `WRECK_REGION`
-//! blocks its wreck and where its treasure lies.
+//! decides its plants and its reef, a column of chunks its school or its shoal, and a region of
+//! `WRECK_REGION` blocks its wreck and where its treasure lies.
 
 use std::f32::consts::TAU;
 use std::sync::Arc;
 
 use bevy::prelude::*;
 use shared::world::{
-    structure_loot, tags, BlockData, BlockDirection, BlockId, Chunk, Container, ItemId, ItemStack,
-    ItemType, MobKind, ServerMob, Sheets, TerrainNoises, CHEST_SLOTS, SEA_LEVEL,
+    school::School, structure_loot, tags, BlockData, BlockDirection, BlockId, Chunk, Container,
+    ItemId, ItemStack, ItemType, MobKind, ServerMob, Sheets, TerrainNoises, CHEST_SLOTS, SEA_LEVEL,
 };
 use shared::CHUNK_SIZE;
 
@@ -26,6 +27,7 @@ const SALT_KELP: u64 = 0x4202;
 const SALT_REEF_HEIGHT: u64 = 0x4203;
 const SALT_REEF_COLOUR: u64 = 0x4204;
 const SALT_SHOAL: u64 = 0x4210;
+const SALT_SCHOOL: u64 = 0x4250;
 const SALT_WRECK: u64 = 0x4220;
 const SALT_DECAY: u64 = 0x4230;
 const SALT_TREASURE: u64 = 0x4240;
@@ -40,6 +42,22 @@ const REEF_DEPTH: std::ops::RangeInclusive<i32> = 4..=22;
 const KELP_CHANCE: f32 = 0.06;
 const KELP_DEPTH: i32 = 6;
 const SEAGRASS_CHANCE: f32 = 0.2;
+
+/// The share of the columns of chunks of the sea that hold fish, a school or a shoal, and, of
+/// those whose water is `SCHOOL_DEPTH` deep, the share that hold a school and a shoal of fish
+/// alone: most of the fish of deep water are in schools (`School`).
+const SHOAL_CHANCE: f32 = 0.3;
+const SCHOOL_CHANCE: f32 = 0.12;
+const DEEP_SHOAL_CHANCE: f32 = 0.05;
+/// The depth of water a school needs, in blocks from the surface to the floor.
+pub const SCHOOL_DEPTH: i32 = 8;
+/// A school in water shallower than this is of Glintfins, as on a reef.
+const GLINTFIN_DEPTH: i32 = 14;
+/// How far down from three blocks under the surface the middle of a school may be, in blocks.
+const SCHOOL_SPAN: i32 = 20;
+/// The most fish of a school of Glintfins, and the fewest of a school of Shoalbacks.
+const GLINTFINS_MOST: u16 = 160;
+const SHOALBACKS_FEWEST: u16 = 100;
 
 /// The side of the regions that hold a wreck each at most, in blocks, and the chance they do.
 pub const WRECK_REGION: i32 = 320;
@@ -143,14 +161,17 @@ impl Seas {
         }
     }
 
-    /// The fish born with the chunk at `chunk_pos`: a shoal of one kind in a column of chunks
-    /// of the sea now and then, in the chunk that holds the middle of its water.
+    /// The fish born with the chunk at `chunk_pos`, in the chunk that holds them, in a column of
+    /// chunks of the sea now and then: a school (`School`), one mob that stands for its fish,
+    /// where the water is `SCHOOL_DEPTH` deep, a shoal of a few fish alone elsewhere, and now and
+    /// then in deep water too, for those who hunt them.
     pub(super) fn chunk_fish(&self, chunk_pos: IVec3, columns: &ChunkColumns) -> Vec<ServerMob> {
         let random = PositionRandom {
             seed: self.seed,
             coords: [chunk_pos.x, chunk_pos.z],
         };
-        if random.unit(SALT_SHOAL) >= 0.3 {
+        let roll = random.unit(SALT_SHOAL);
+        if roll >= SHOAL_CHANCE {
             return Vec::new();
         }
         let (cx, cz) = (
@@ -162,12 +183,24 @@ impl Seas {
         if !is_ocean(centre) || depth < 4 {
             return Vec::new();
         }
-        let y = centre.height + 1 + random.below(SALT_SHOAL + 3, (depth - 2) as u64);
-        if y.div_euclid(CHUNK_SIZE) != chunk_pos.y {
+        let deep = depth >= SCHOOL_DEPTH;
+        if deep && roll >= SCHOOL_CHANCE + DEEP_SHOAL_CHANCE {
             return Vec::new();
         }
         // Glintfins on the reefs and the warm shallows, Shoalbacks in the open sea
         let reef = self.reefs.get(IVec3::new(centre.x, 0, centre.z)) > REEF_FROM - 0.1;
+        if deep && roll < SCHOOL_CHANCE {
+            let kind = if reef || depth < GLINTFIN_DEPTH {
+                MobKind::Glintfin
+            } else {
+                MobKind::Shoalback
+            };
+            return self.school(chunk_pos, &random, centre, kind);
+        }
+        let y = centre.height + 1 + random.below(SALT_SHOAL + 3, (depth - 2) as u64);
+        if y.div_euclid(CHUNK_SIZE) != chunk_pos.y {
+            return Vec::new();
+        }
         let kind = if reef || depth < 10 {
             MobKind::Glintfin
         } else {
@@ -198,6 +231,42 @@ impl Seas {
                     })
             })
             .collect()
+    }
+
+    /// The school of fish of `kind` over the column `centre`, `SCHOOL_DEPTH` deep at least, if
+    /// its middle falls in the chunk at `chunk_pos`: in the upper water, three blocks under the
+    /// surface and four over the floor at least, its fish more for the Shoalbacks of the open
+    /// sea than for the Glintfins of the reefs.
+    fn school(
+        &self,
+        chunk_pos: IVec3,
+        random: &PositionRandom<2>,
+        centre: &Column,
+        kind: MobKind,
+    ) -> Vec<ServerMob> {
+        let depth = SEA_LEVEL - centre.height;
+        let span = (depth - 6).min(SCHOOL_SPAN);
+        let y = SEA_LEVEL - 3 - random.below(SALT_SCHOOL, span as u64);
+        if y.div_euclid(CHUNK_SIZE) != chunk_pos.y {
+            return Vec::new();
+        }
+        let sizes = match kind {
+            MobKind::Glintfin => *School::SIZES.start()..=GLINTFINS_MOST,
+            _ => SHOALBACKS_FEWEST..=*School::SIZES.end(),
+        };
+        let size = sizes.start()
+            + random.below(SALT_SCHOOL + 1, u64::from(sizes.end() - sizes.start() + 1)) as u16;
+        let middle = Vec3::new(centre.x as f32 + 0.5, y as f32 + 0.5, centre.z as f32 + 0.5);
+        let school = School {
+            size,
+            seed: random.bits(SALT_SCHOOL + 2),
+            home: middle,
+        };
+        vec![ServerMob {
+            rotation: Quat::from_rotation_y(random.unit(SALT_SCHOOL + 3) * TAU),
+            action_ticks: 1,
+            ..ServerMob::new_school(kind, middle, school)
+        }]
     }
 
     /// The wreck of `region`, if it holds one, from the cache or laid out.
@@ -469,6 +538,63 @@ mod tests {
         let chunk = generator.generate_chunk(buried);
         let local = wreck.treasure - buried * CHUNK_SIZE;
         assert_eq!(chunk.get(local).map(|b| b.id), Some(BlockId::Chest));
+    }
+
+    #[test]
+    fn the_schools_are_born_in_deep_water_one_mob_each_and_hold_most_of_its_fish() {
+        let generator = WorldGenerator::flat(3);
+        let terrain = generator.terrain();
+        // the first place of deep sea found, then the chunks around it
+        let sea = (0..64)
+            .flat_map(|x| (0..64).map(move |z| IVec2::new(x, z) * 64 - 2048))
+            .find(|at| {
+                let shape = terrain.column_shape(at.x, at.y);
+                let ocean = terrain
+                    .biomes()
+                    .get(shape.biome)
+                    .tags
+                    .iter()
+                    .any(|tag| tag == tags::OCEAN);
+                ocean && SEA_LEVEL - shape.height > 2 * SCHOOL_DEPTH
+            })
+            .expect("no deep sea within 2048 blocks");
+        let middle = sea.div_euclid(IVec2::splat(CHUNK_SIZE));
+        let (mut schools, mut school_fish, mut lone_deep) = (0, 0, 0);
+        for x in middle.x - 6..middle.x + 6 {
+            for z in middle.y - 6..middle.y + 6 {
+                for y in 0..4 {
+                    for mob in generator.chunk_animals(IVec3::new(x, y, z)) {
+                        if !mob.kind.is_aquatic() {
+                            continue;
+                        }
+                        let column = mob.position.floor().as_ivec3();
+                        let floor = terrain.column_shape(column.x, column.z).height;
+                        let Some(school) = mob.school else {
+                            if SEA_LEVEL - floor >= SCHOOL_DEPTH {
+                                lone_deep += 1;
+                            }
+                            continue;
+                        };
+                        schools += 1;
+                        school_fish += usize::from(school.size);
+                        assert!(School::SIZES.contains(&school.size), "{school:?}");
+                        assert_eq!(school.home, mob.position);
+                        assert!(SEA_LEVEL - floor >= SCHOOL_DEPTH, "{}", mob.position);
+                        // in the water, clear of the floor and the surface
+                        assert!(mob.position.y > (floor + 3) as f32, "{}", mob.position);
+                        assert!(mob.position.y < (SEA_LEVEL - 2) as f32, "{}", mob.position);
+                    }
+                }
+            }
+        }
+        assert!(
+            schools > 0,
+            "no school in 144 columns of chunks around {sea}"
+        );
+        assert!(
+            school_fish > lone_deep,
+            "{school_fish} in schools, {lone_deep} alone"
+        );
     }
 
     #[test]

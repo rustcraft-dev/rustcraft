@@ -372,8 +372,8 @@ fn layout_values(typed: &[&str]) -> &'static [&'static str] {
 pub const WAYS: [&str; 6] = ["north", "south", "east", "west", "up", "down"];
 
 /// What a mob of `/summon` may be, in any order: a young one, one tamed to its author, one that
-/// stays where it stands.
-pub const MOB_TRAITS: [&str; 3] = ["baby", "tame", "still"];
+/// stays where it stands, a whole school of a fish (`crate::world::school`).
+pub const MOB_TRAITS: [&str; 4] = ["baby", "tame", "still", "school"];
 
 /// The kinds of mobs `/summon` puts in the world: not the arrows and their like, nor the bosses
 /// and the giants, which come their own way.

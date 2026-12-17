@@ -235,7 +235,10 @@ fn blow_up(
         .mobs
         .iter()
         .filter(|(_, mob)| {
-            !mob.kind.is_projectile() && !mob.kind.is_villager() && !mob.kind.is_vehicle()
+            !mob.kind.is_projectile()
+                && !mob.kind.is_villager()
+                && !mob.kind.is_vehicle()
+                && !mob.is_school()
         })
         .filter(|(_, mob)| mob.position.distance(centre) < reach)
         .map(|(id, _)| *id)
