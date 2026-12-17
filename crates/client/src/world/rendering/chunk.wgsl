@@ -535,14 +535,51 @@ fn sea_foam(at: vec2<f32>, footprint: f32) -> f32 {
         cover = max(cover, swell::whitecaps(crest, wind) * breaking * deep);
     }
     // the points come first, the newest first (`Wakes::shading`)
+    var wake = 0.0;
     for (var i = 0u; i < WAKE_POINTS; i++) {
         let point = weather.wakes[i];
         if point.w <= 0.0 {
             break;
         }
-        cover = max(cover, swell::wake(distance(at, point.xy), point.z, point.w));
+        wake = max(wake, swell::wake(distance(at, point.xy), point.z, point.w));
     }
-    return foam_lace(at, cover, seconds, footprint);
+    sea_wake = wake;
+    return foam_lace(at, max(cover, wake), seconds, footprint);
+}
+
+// How much of the foam of the top of the sea last shaded (`sea_foam`) is a wake, from 0 to 1.
+var<private> sea_wake: f32 = 0.0;
+
+// The plankton that glows at night (L6 of `docs/rfcs/living-sea.md`): stirred by the surf, the
+// whitecaps and the wakes, it lights their foam a faint blue-green, wherever the water is not cold;
+// in a wake, it sparkles. Its colour, how bright the foam and the sparks glow as a share of the
+// full light of the blocks, and the share of the pixels of a wake that sparkle at a time.
+const PLANKTON_COLOR: vec3<f32> = vec3(0.12, 0.85, 0.78);
+const PLANKTON_GLOW: f32 = 0.45;
+const PLANKTON_SPARK: f32 = 2.2;
+const PLANKTON_SPARKS: f32 = 0.06;
+
+// The light of the plankton in the foam covering `foam` of the top of the sea at `at` of the flat
+// land, from the column `column` of the maps, a pixel of the screen spanning `footprint` blocks
+// there: none by day, nor in cold water (the temperature of the climate map).
+fn plankton_light(at: vec2<f32>, column: vec2<f32>, foam: f32, footprint: f32) -> vec3<f32> {
+    let night = 1.0 - smoothstep(-0.12, 0.06, weather.sun.z);
+    if night <= 0.0 || max(foam, sea_wake) <= 0.0 {
+        return vec3(0.0);
+    }
+    let size = vec2<f32>(textureDimensions(climate_map));
+    let climate = textureLoad(climate_map, vec2<i32>(column - size * floor(column / size)), 0);
+    let warm = select(1.0, smoothstep(0.15, 0.4, climate.r), climate.a > 0.0);
+    if warm <= 0.0 {
+        return vec3(0.0);
+    }
+    // the sparks of a wake: pixels of the blocks that flash and go out, fewer seen from afar
+    let pixel = floor(at * FOAM_PIXELS);
+    let flash = floor(seconds() * 7.0);
+    let spark = hash4(pixel + flash * vec2(17.0, 31.0));
+    let lit = step(1.0 - PLANKTON_SPARKS * sea_wake, spark.x) * (1.0 - smoothstep(0.05, 0.2, footprint));
+    let glow = PLANKTON_GLOW * foam + PLANKTON_SPARK * lit * (0.5 + 0.5 * spark.y);
+    return PLANKTON_COLOR * glow * night * warm * shading.block_light * BASE_EXPOSURE;
 }
 #endif
 #endif
@@ -2314,6 +2351,13 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
             // and mirrors the water out of it
             out.color = vec4(from_below(in, pbr_input.N, pbr_input.V, sky), 1.0);
         }
+    }
+#endif
+#ifdef SEA_SHEET
+    // the plankton glows in the foam at night, seen from above
+    if max(sea_foam_cover, sea_wake) > 0.0 && is_front && (shading.effects & EFFECT_WATER) != 0u {
+        let glow = plankton_light(sea_at, map_column(in), sea_foam_cover, sea_footprint);
+        out.color = vec4(out.color.rgb + glow, out.color.a);
     }
 #endif
     if weather.dust.w > 0.0 {

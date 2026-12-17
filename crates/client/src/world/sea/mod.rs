@@ -14,6 +14,7 @@
 //! Its cells are fine near its middle and coarser in rings farther out, and it moves with the
 //! camera by whole cells of its coarsest ring, so that its vertices never swim over the waves.
 
+mod bubbles;
 mod under;
 mod wakes;
 
@@ -422,11 +423,15 @@ pub fn sea_plugin(app: &mut App) {
     app.add_plugins(under::under_the_sea_plugin);
     app.init_resource::<SeaShading>()
         .init_resource::<Wakes>()
+        .init_resource::<bubbles::Bubbles>()
         .add_systems(
             OnExit(GameState::Game),
-            |mut shading: ResMut<SeaShading>, mut wakes: ResMut<Wakes>| {
+            |mut shading: ResMut<SeaShading>,
+             mut wakes: ResMut<Wakes>,
+             mut bubbles: ResMut<bubbles::Bubbles>| {
                 *shading = SeaShading::default();
                 *wakes = Wakes::default();
+                *bubbles = bubbles::Bubbles::default();
             },
         )
         .add_systems(
@@ -436,6 +441,7 @@ pub fn sea_plugin(app: &mut App) {
                     .after(update_sea_map_system)
                     .after(GameSet::Camera),
                 leave_wakes.after(GameSet::Camera),
+                bubbles::blow_bubbles.after(GameSet::Camera),
                 tell_the_shaders_of_the_sea
                     .after(follow_the_camera_with_the_sheet)
                     .after(leave_wakes),

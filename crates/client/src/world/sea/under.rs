@@ -11,6 +11,11 @@
 //! roof hides the surface from the sky (the occlusion map of the rain, `precipitation/occlusion.rs`),
 //! less the deeper and the farther, more looking toward the sun. Their colour is the water's
 //! around the eye, the fog's (`underwater_fog_system`).
+//!
+//! The same pass then draws, as sprites facing the eye and hidden by the world, the life in the
+//! water (L6): the specks of marine snow drifting down around the eye, more of them the deeper it
+//! is, and the bubbles of the puffs that the swimmers breathe out and the bodies falling into the
+//! water burst out (`bubbles.rs`).
 
 use bevy::anti_alias::taa::temporal_anti_alias;
 use bevy::asset::load_embedded_asset;
@@ -41,6 +46,7 @@ use bevy::shader::Shader;
 use shared::world::liquid::eye_liquid;
 use shared::world::{BlockId, Seam};
 
+use super::bubbles::{Bubbles, BUBBLES, PUFFS};
 use crate::camera::{eye_depth, underwater_fog_system, CameraController};
 use crate::portal::PortalCamera;
 use crate::shader_assets::embed_shader;
@@ -76,6 +82,9 @@ pub fn shaft_light(sun_height: f32, overcast: f32) -> f32 {
     smoothstep(0.02, 0.45, sun_height) * (1.0 - 0.85 * overcast.clamp(0.0, 1.0))
 }
 
+/// The specks of marine snow drifting around the eye under water.
+const SPECKS: u32 = 700;
+
 /// How many steps each pixel marches the shafts in, at `quality`.
 fn shaft_steps(quality: ShaderQuality) -> u32 {
     match quality {
@@ -97,8 +106,13 @@ pub struct UnderSeaParams {
     pub sun: Vec4,
     /// The way to the maps from the land around the camera (`WorldChart::home`).
     pub home: Vec4,
+    /// The puffs of bubbles (`Bubbles::shading`): each one's place and age, then its look.
+    pub puffs: [Vec4; PUFFS],
+    pub puff_looks: [Vec4; PUFFS],
     /// How many steps the shafts are marched in, 0 for none.
     pub steps: u32,
+    /// How many specks of marine snow drift around the eye.
+    pub specks: u32,
 }
 
 /// Marks the camera of the player while its eye is under water with the effects on: the pass
@@ -167,6 +181,7 @@ fn look_under_the_sea(
     weather: Option<Res<ClientWeather>>,
     occlusion: Res<OcclusionMap>,
     chart: Option<Res<WorldChart>>,
+    (bubbles, real): (Res<Bubbles>, Res<Time<Real>>),
     cameras: Query<
         (
             Entity,
@@ -206,6 +221,7 @@ fn look_under_the_sea(
         let sun = sky_rotation(tick) * Vec3::Z;
         let overcast = Overcast::current(weather.as_deref());
         let water = Vec3::from_array(fog.color.to_linear().to_f32_array_no_alpha());
+        let (puffs, puff_looks) = bubbles.shading(real.elapsed_secs_f64());
         sources = Some(UnderSeaSources {
             occlusion: occlusion.image.clone(),
             params: UnderSeaParams {
@@ -213,6 +229,9 @@ fn look_under_the_sea(
                 sun: under_the_surface(sun).extend(shaft_light(sun.y, overcast.level)),
                 home: way(&chart.as_ref().map_or(Seam::IDENTITY, |chart| chart.home())),
                 steps: shaft_steps(graphics.shaders),
+                puffs,
+                puff_looks,
+                specks: SPECKS,
             },
         });
     }
@@ -336,7 +355,16 @@ fn prepare_under_sea_pipelines(
 pub struct UnderSeaUniforms(UniformBuffer<UnderSeaParams>);
 
 #[derive(Component)]
-pub struct UnderSeaBindGroup(BindGroup);
+pub struct UnderSeaBindGroup {
+    bind_group: BindGroup,
+    vertices: u32,
+}
+
+/// The vertices the pass draws for `params`: a triangle over the screen for the shafts, then six
+/// for each speck of marine snow and for each bubble a puff may hold (`under.wgsl`).
+fn vertices(params: &UnderSeaParams) -> u32 {
+    3 + 6 * params.specks + 6 * PUFFS as u32 * BUBBLES
+}
 
 #[allow(clippy::too_many_arguments)]
 fn prepare_under_sea_bind_groups(
@@ -371,6 +399,7 @@ fn prepare_under_sea_bind_groups(
             commands.entity(entity).remove::<UnderSeaBindGroup>();
             continue;
         };
+        let count = vertices(&sources.params);
         uniforms.0.set(sources.params);
         uniforms.0.write_buffer(&render_device, &render_queue);
         let Some(params) = uniforms.0.binding() else {
@@ -393,9 +422,10 @@ fn prepare_under_sea_bind_groups(
                 depth.view(),
             )),
         );
-        commands
-            .entity(entity)
-            .insert(UnderSeaBindGroup(bind_group));
+        commands.entity(entity).insert(UnderSeaBindGroup {
+            bind_group,
+            vertices: count,
+        });
     }
 }
 
@@ -424,12 +454,11 @@ fn draw_under_the_sea(
         multiview_mask: None,
     });
     pass.set_render_pipeline(pipeline);
-    pass.set_bind_group(0, &bind_group.0, &[offset.offset]);
+    pass.set_bind_group(0, &bind_group.bind_group, &[offset.offset]);
     if let Some(viewport) = camera.viewport.as_ref() {
         pass.set_camera_viewport(viewport);
     }
-    // a triangle over the screen
-    pass.draw(0..3, 0..1);
+    pass.draw(0..bind_group.vertices, 0..1);
 }
 
 #[cfg(test)]
@@ -474,6 +503,7 @@ mod tests {
             .init_resource::<GraphicsSettings>()
             .init_resource::<ClientWorldMap>()
             .init_resource::<OcclusionMap>()
+            .init_resource::<Bubbles>()
             .init_resource::<UnderSeaDraw>()
             .add_systems(Update, look_under_the_sea);
         let mut map = app.world_mut().resource_mut::<ClientWorldMap>();
@@ -513,6 +543,7 @@ mod tests {
         assert!(app.world().entity(camera).contains::<UnderSeaView>());
         // at noon the sun shines down through the surface over the eye
         assert!(params.sun.w > 0.0 && params.water.w > 0.0, "{params:?}");
+        assert!(vertices(&params) > 3);
 
         // the effects off, nothing
         app.world_mut().resource_mut::<GraphicsSettings>().effects = false;
