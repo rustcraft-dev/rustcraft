@@ -184,6 +184,13 @@ jobs:
           libwayland-dev libssl-dev libdbus-1-dev cmake libfreetype6-dev libfontconfig1-dev \
           zlib1g-dev clang mold
 
+    # the recipe of the release of v0.9 and after (generate_release.py runs `just`)
+    - name: Install just
+      if: steps.asked.outputs.asked
+      uses: taiki-e/install-action@v2
+      with:
+        tool: just
+
     - name: Build
       if: steps.asked.outputs.asked
       shell: bash
