@@ -29,6 +29,13 @@ and games the official network has. Its look is Braise, the design system of eve
 `src/ui/widgets.rs`, and its font, rustcraft regular (the game's pixel font, with rustcraft accents, in
 `assets/fonts/`), for every text.
 
+Its texts are in `lang/<code>.ron` (`src/i18n.rs`), one map of key to text per language, the
+codes of the game's `assets/lang/`, embedded at the build. English has every text; a language
+takes the English text of a key it lacks, and the selector of the settings offers a language once
+its file has a text. A new text is a key in the `texts!` list of `src/i18n.rs` and a line of
+`lang/en.ron`. The system's language is followed until one is chosen (`zh-CN` gives simplified
+Chinese, `zh-TW` and `zh-HK` traditional).
+
 The account (`src/account.rs`, `src/ui/signin.rs`): the block at the top of the side bar opens a
 sign-in page over the main area, and so does the first start without an account (never in the way:
 "Play without an account" closes it). It logs in (`POST /v1/sessions`) or creates the account

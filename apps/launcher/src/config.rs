@@ -111,15 +111,58 @@ pub enum AfterLaunch {
     Close,
 }
 
+/// A language of the launcher: one of the files of `lang/` (`crate::i18n`). Saved by its English
+/// name, as the first three were.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Language {
     English,
     French,
     Portuguese,
+    Spanish,
+    German,
+    Italian,
+    Dutch,
+    Polish,
+    Turkish,
+    Czech,
+    Swedish,
+    Indonesian,
+    Hungarian,
+    Russian,
+    Ukrainian,
+    Vietnamese,
+    Japanese,
+    ChineseSimplified,
+    ChineseTraditional,
+    Korean,
 }
 
 impl Language {
+    /// Every language, English first, in the order of the selector.
+    pub const ALL: [Self; 20] = [
+        Self::English,
+        Self::French,
+        Self::Portuguese,
+        Self::Spanish,
+        Self::German,
+        Self::Italian,
+        Self::Dutch,
+        Self::Polish,
+        Self::Turkish,
+        Self::Czech,
+        Self::Swedish,
+        Self::Indonesian,
+        Self::Hungarian,
+        Self::Russian,
+        Self::Ukrainian,
+        Self::Vietnamese,
+        Self::Japanese,
+        Self::ChineseSimplified,
+        Self::ChineseTraditional,
+        Self::Korean,
+    ];
+
     pub fn resolve(chosen: Option<Self>) -> Self {
         chosen.unwrap_or_else(|| {
             sys_locale::get_locale()
@@ -128,23 +171,93 @@ impl Language {
         })
     }
 
-    fn of_locale(locale: &str) -> Self {
-        let code = locale.split(['-', '_', '.']).next().unwrap_or("");
-        if code.eq_ignore_ascii_case("fr") {
-            Self::French
-        } else if code.eq_ignore_ascii_case("pt") {
-            Self::Portuguese
-        } else {
-            Self::English
+    /// The language of a locale of the system (`pt-BR`, `fr_CA.UTF-8`, `zh-Hant-TW`), English
+    /// when the launcher has none of its own. Chinese is traditional in Taiwan, Hong Kong and
+    /// Macao, or when the locale says so, simplified elsewhere.
+    pub fn of_locale(locale: &str) -> Self {
+        let locale = locale.split(['.', '@']).next().unwrap_or("");
+        let mut tags = locale.split(['-', '_']);
+        let code = tags.next().unwrap_or("").to_ascii_lowercase();
+        if code == "zh" {
+            let traditional = tags.any(|tag| {
+                ["hant", "tw", "hk", "mo"]
+                    .iter()
+                    .any(|t| tag.eq_ignore_ascii_case(t))
+            });
+            return if traditional {
+                Self::ChineseTraditional
+            } else {
+                Self::ChineseSimplified
+            };
         }
+        Self::ALL
+            .into_iter()
+            .find(|language| language.code() == code)
+            .unwrap_or(Self::English)
     }
 
+    /// The name of its file in `lang/`, as the game's (`assets/lang/`).
     pub fn code(self) -> &'static str {
         match self {
             Self::English => "en",
             Self::French => "fr",
             Self::Portuguese => "pt",
+            Self::Spanish => "es",
+            Self::German => "de",
+            Self::Italian => "it",
+            Self::Dutch => "nl",
+            Self::Polish => "pl",
+            Self::Turkish => "tr",
+            Self::Czech => "cs",
+            Self::Swedish => "sv",
+            Self::Indonesian => "id",
+            Self::Hungarian => "hu",
+            Self::Russian => "ru",
+            Self::Ukrainian => "uk",
+            Self::Vietnamese => "vi",
+            Self::Japanese => "ja",
+            Self::ChineseSimplified => "zh-Hans",
+            Self::ChineseTraditional => "zh-Hant",
+            Self::Korean => "ko",
         }
+    }
+
+    /// Its name in itself, for the selector.
+    pub fn native_name(self) -> &'static str {
+        match self {
+            Self::English => "English",
+            Self::French => "Français",
+            Self::Portuguese => "Português (Brasil)",
+            Self::Spanish => "Español",
+            Self::German => "Deutsch",
+            Self::Italian => "Italiano",
+            Self::Dutch => "Nederlands",
+            Self::Polish => "Polski",
+            Self::Turkish => "Türkçe",
+            Self::Czech => "Čeština",
+            Self::Swedish => "Svenska",
+            Self::Indonesian => "Bahasa Indonesia",
+            Self::Hungarian => "Magyar",
+            Self::Russian => "Русский",
+            Self::Ukrainian => "Українська",
+            Self::Vietnamese => "Tiếng Việt",
+            Self::Japanese => "日本語",
+            Self::ChineseSimplified => "简体中文",
+            Self::ChineseTraditional => "繁體中文",
+            Self::Korean => "한국어",
+        }
+    }
+
+    /// Whether it writes a comma between the units and the decimals (2,5 GB).
+    pub fn decimal_comma(self) -> bool {
+        !matches!(
+            self,
+            Self::English
+                | Self::Japanese
+                | Self::ChineseSimplified
+                | Self::ChineseTraditional
+                | Self::Korean
+        )
     }
 }
 
@@ -756,10 +869,53 @@ mod tests {
         }
         assert_eq!(Language::of_locale("fr_CA.UTF-8"), Language::French);
         assert_eq!(Language::of_locale("en-US"), Language::English);
+        // a language the launcher has no file for
+        assert_eq!(Language::of_locale("xx-YY"), Language::English);
         assert_eq!(
             Language::resolve(Some(Language::Portuguese)),
             Language::Portuguese
         );
+    }
+
+    #[test]
+    fn chinese_locales_select_the_script_of_their_region() {
+        for locale in ["zh", "zh-CN", "zh_SG.UTF-8", "zh-Hans", "zh-Hans-CN"] {
+            assert_eq!(
+                Language::of_locale(locale),
+                Language::ChineseSimplified,
+                "{locale}"
+            );
+        }
+        for locale in ["zh-TW", "zh_HK.UTF-8", "zh-MO", "zh-Hant", "zh-Hant-TW"] {
+            assert_eq!(
+                Language::of_locale(locale),
+                Language::ChineseTraditional,
+                "{locale}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_language_is_found_by_its_own_code() {
+        for language in Language::ALL {
+            assert_eq!(Language::of_locale(language.code()), language);
+        }
+    }
+
+    #[test]
+    fn a_language_saved_by_an_older_launcher_reads_back() {
+        // the first three were saved by their English name
+        for (saved, language) in [
+            ("\"english\"", Language::English),
+            ("\"french\"", Language::French),
+            ("\"portuguese\"", Language::Portuguese),
+        ] {
+            assert_eq!(serde_json::from_str::<Language>(saved).unwrap(), language);
+        }
+        for language in Language::ALL {
+            let saved = serde_json::to_string(&language).unwrap();
+            assert_eq!(serde_json::from_str::<Language>(&saved).unwrap(), language);
+        }
     }
 
     #[test]

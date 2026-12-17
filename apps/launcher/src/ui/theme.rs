@@ -266,7 +266,7 @@ pub fn size(bytes: u64, language: crate::config::Language) -> String {
     } else {
         format!("{value:.0} {mega}")
     };
-    if language != Language::English {
+    if language.decimal_comma() {
         text.replace('.', ",")
     } else {
         text

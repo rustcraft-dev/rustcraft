@@ -1,456 +1,512 @@
-//! The launcher's texts in English, French and Brazilian Portuguese.
-//! Every field of `Texts` has a value in each language.
+//! The launcher's texts, in the files of `lang/` (`<code>.ron`, a map of key to text, as the
+//! game's `assets/lang/`), embedded in the binary. English has every key; a language that lacks
+//! one, or whose file is empty, takes the English text of that key.
+//!
+//! A text is added by naming its key in `texts!` and giving it in `lang/en.ron`.
+
+use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use crate::config::Language;
 
 macro_rules! texts {
-    ($($key:ident: $en:literal, $fr:literal, $pt:literal;)*) => {
+    ($($key:ident,)*) => {
         pub struct Texts {
             $(pub $key: &'static str,)*
         }
 
-        pub static EN: Texts = Texts { $($key: $en,)* };
-        pub static FR: Texts = Texts { $($key: $fr,)* };
+        /// The key of every text.
+        pub const KEYS: &[&str] = &[$(stringify!($key),)*];
 
-        pub static PT: Texts = Texts { $($key: $pt,)* };
-
-        /// Every text in all languages, for the tests.
-        #[cfg(test)]
-        pub fn pairs() -> Vec<(&'static str, &'static str, &'static str, &'static str)> {
-            vec![$((stringify!($key), $en, $fr, $pt),)*]
+        impl Texts {
+            fn build(text: impl Fn(&'static str) -> &'static str) -> Self {
+                Self { $($key: text(stringify!($key)),)* }
+            }
         }
     };
 }
 
 texts! {
-    launcher: "Launcher", "Launcher", "Inicializador";
-    nav_wiki: "Wiki ↗", "Wiki ↗", "Wiki ↗";
-    nav_discord: "Discord ↗", "Discord ↗", "Discord ↗";
-    nav_settings: "Settings", "Réglages", "Configurações";
-    tab_play: "Play", "Jouer", "Jogar";
-    tab_installations: "Installations", "Installations", "Instalações";
-    tab_patch_notes: "Release notes", "Notes de version", "Notas da versão";
-    account_signed_in: "rustcraft account", "Compte rustcraft", "Conta rustcraft";
-    not_signed_in: "Not signed in", "Non connecté", "Você não entrou";
-    friends_open_hint: "Your friends, their requests and the players blocked", "Tes amis, leurs demandes et les joueurs bloqués", "Seus amigos, seus pedidos e os jogadores bloqueados";
-    friend_show: "Show in my friends", "Voir dans mes amis", "Mostrar nos meus amigos";
-    copy_name: "Copy the name", "Copier le pseudo", "Copiar nome";
-    name_copied: "{} copied", "{} copié", "{} copiado";
-    join: "Join", "Rejoindre", "Entrar";
-    join_hint: "Play the official server and join {}", "Jouer au serveur officiel et rejoindre {}", "Jogar no servidor oficial e entrar com {}";
-    join_hint_test: "Play the test server and join {}", "Jouer au serveur de test et rejoindre {}", "Jogar no servidor de teste e entrar com {}";
-    downloading_version: "{} · {} %", "{} · {} %", "{} · {} %";
-    show_download: "Show this download", "Voir ce téléchargement", "Mostrar este download";
-    launcher_update: "Update the launcher to {}", "Mettre à jour le launcher en {}", "Atualizar o inicializador para {}";
-    restart_to_update: "Restart to update", "Redémarrer pour mettre à jour", "Reiniciar para atualizar";
-    restart_after_game: "Close the game first: the launcher restarts only when you ask.", "Ferme d'abord le jeu : le launcher ne redémarre que si tu le demandes.", "Feche o jogo primeiro. O inicializador só reinicia quando você pedir.";
-    download_launcher: "Download the launcher {}", "Télécharger le launcher {}", "Baixar o inicializador {}";
-    download_launcher_hint: "This launcher's folder cannot be written: replace it by hand.", "Le dossier de ce launcher n'est pas modifiable : remplace-le à la main.", "A pasta do inicializador está protegida contra gravação. Substitua-o manualmente.";
-    startup_checking: "Looking for updates…", "Recherche de mises à jour…", "Buscando atualizações…";
-    startup_downloading: "Downloading the update {} · {} %", "Téléchargement de la mise à jour {} · {} %", "Baixando a atualização {} · {} %";
-    startup_verifying: "Checking the update {}", "Vérification de la mise à jour {}", "Verificando a atualização {}";
-    startup_restarting: "Starting the launcher {}", "Démarrage du launcher {}", "Iniciando o inicializador {}";
-    update_rolled_back: "The launcher {} did not start: back to {}", "Le launcher {} n'a pas démarré : retour au {}", "O inicializador {} não abriu. Voltando para a versão {}";
-    auto_update: "Update the launcher automatically", "Mettre à jour le launcher automatiquement", "Atualizar o inicializador automaticamente";
-    auto_update_hint: "At start, a new launcher is downloaded, checked and opened in place of this one. Off, it is only offered.", "Au démarrage, un nouveau launcher est téléchargé, vérifié et ouvert à la place de celui-ci. Désactivé, il est seulement proposé.", "Ao abrir, o inicializador baixa, verifica e aplica a atualização. Com a opção desativada, ele só oferece a atualização.";
-    auto_update_unavailable: "This launcher cannot replace itself (a build of a developer, or a folder it cannot write): new launchers are only offered.", "Ce launcher ne peut pas se remplacer (build de développement, ou dossier non modifiable) : les nouveaux launchers sont seulement proposés.", "Este inicializador não pode se atualizar porque é uma versão de desenvolvimento ou sua pasta está protegida. As novas versões ainda serão oferecidas.";
-    move_to_applications: "Drag rustcraft launcher into Applications, then open it from there: run from here, it cannot update itself.", "Glisse rustcraft launcher dans Applications, puis ouvre-le de là : lancé d'ici, il ne peut pas se mettre à jour.", "Arraste o rustcraft launcher para a pasta Aplicativos e abra-o por lá para receber atualizações.";
-    offline: "Offline: last known versions", "Hors ligne : dernières versions connues", "Offline: últimas versões conhecidas";
-    play: "PLAY", "JOUER", "JOGAR";
-    install: "INSTALL", "INSTALLER", "INSTALAR";
-    update: "UPDATE", "METTRE À JOUR", "ATUALIZAR";
-    playing: "PLAYING", "EN JEU", "JOGANDO";
-    size_to_download: "{} to download", "{} à télécharger", "{} para baixar";
-    downloading_progress: "Downloading {} % · {} / {}", "Téléchargement {} % · {} / {}", "Baixando {} % · {} / {}";
-    stage_verify: "Checking the SHA-256", "Vérification du SHA-256", "Verificando o SHA-256";
-    stage_unpack: "Unpacking", "Décompression", "Descompactando";
-    cancel: "Cancel", "Annuler", "Cancelar";
-    resumes_later: "An interrupted download resumes where it stopped.", "Un téléchargement interrompu reprend où il s'était arrêté.", "Se o download for interrompido, ele continua de onde parou.";
-    read_patch_notes: "Read the release notes", "Lire les notes de version", "Ler as notas da versão";
-    manage_installations: "Manage installations", "Gérer les installations", "Gerenciar instalações";
-    channel_stable: "Stable", "Stable", "Estável";
-    channel_nightly: "Nightly", "Nightly", "Experimental";
-    channel_older: "Older version", "Ancienne version", "Versão antiga";
-    older_versions: "Older versions", "Anciennes versions", "Versões antigas";
-    older_range: "{} to {} · {} versions", "{} à {} · {} versions", "{} a {} · {} versões";
-    older_shortcut_hint: "Every version of the game since the first, played alone, each in its own folder", "Toutes les versions du jeu depuis la première, en solo, chacune dans son propre dossier", "Todas as versões do jogo desde a primeira, para um jogador, cada uma em sua própria pasta";
-    solo: "solo", "solo", "solo";
-    play_older: "PLAY {}", "JOUER À {}", "JOGAR {}";
-    older_solo_only: "An older version plays alone: no official server, no friend to join.", "Une ancienne version se joue en solo : ni serveur officiel, ni ami à rejoindre.", "Uma versão antiga é só para um jogador: sem servidor oficial nem amigos para entrar.";
-    older_banner_before: "Older version: solo only. The official server and friends did not exist yet. Your worlds of this version stay in its folder.", "Ancienne version : solo seulement. Le serveur officiel et les amis n'existaient pas encore. Tes mondes de cette version restent dans son dossier.", "Versão antiga: só para um jogador. O servidor oficial e os amigos ainda não existiam. Seus mundos desta versão ficam na pasta dela.";
-    older_banner_after: "Older version: solo only. Its official server and accounts no longer run. Your worlds of this version stay in its folder.", "Ancienne version : solo seulement. Son serveur officiel et ses comptes ne tournent plus. Tes mondes de cette version restent dans son dossier.", "Versão antiga: só para um jogador. O servidor oficial e as contas dela não funcionam mais. Seus mundos desta versão ficam na pasta dela.";
-    older_back: "← Installations", "← Installations", "← Instalações";
-    older_show_unavailable: "Show the unavailable versions", "Afficher les versions indisponibles", "Mostrar as versões indisponíveis";
-    older_released: "released on {}", "sortie le {}", "lançada em {}";
-    older_signed: "Signed by the Forge · worlds in a folder of its own", "Signée par la Forge · mondes dans un dossier à part", "Assinada pela Forge · mundos numa pasta própria";
-    older_unavailable: "unavailable", "indisponible", "indisponível";
-    older_not_for_system: "No build for this system", "Pas de build pour ce système", "Sem versão para este sistema";
-    older_full_notes: "Full notes", "Notes complètes", "Notas completas";
-    older_none: "No older version is listed yet.", "Aucune ancienne version n'est encore listée.", "Nenhuma versão antiga na lista ainda.";
-    older_folder_apart: "An older version always keeps its worlds apart.", "Une ancienne version garde toujours ses mondes à part.", "Uma versão antiga sempre guarda seus mundos à parte.";
-    older_patched: "Patched to build or start again: {}", "Corrigée pour se construire ou démarrer à nouveau : {}", "Corrigida para compilar ou abrir de novo: {}";
-    reading_index: "Reading the list of versions…", "Lecture de la liste des versions…", "Carregando a lista de versões…";
-    no_version_for_installation: "No version to play for this installation.", "Aucune version à jouer pour cette installation.", "Nenhuma versão para jogar para esta instalação.";
-    search_installations: "Search installations", "Chercher une installation", "Pesquisar instalações";
-    sort_by: "Sort by", "Trier par", "Ordenar por";
-    sort_last_played: "Last played", "Dernière partie", "Última vez que jogou";
-    sort_name: "Name", "Nom", "Nome";
-    new_installation: "New installation", "Nouvelle installation", "Nova instalação";
-    no_installation_found: "No installation matches.", "Aucune installation ne correspond.", "Nenhuma instalação encontrada.";
-    downloading_percent: "downloading {} %", "téléchargement {} %", "baixando {} %";
-    last_played: "played {}", "jouée {}", "Última sessão {}";
-    never_played: "never played", "jamais lancée", "Nunca jogou";
-    no_version_yet: "no version yet", "pas encore de version", "Ainda sem versão";
-    play_short: "Play", "Jouer", "Jogar";
-    playing_short: "Playing", "En jeu", "Jogando";
-    section_shortcuts: "Shortcuts", "Raccourcis", "Atalhos";
-    section_installations: "My installations", "Mes installations", "Minhas instalações";
-    shortcut_hint: "Plays the newest version of its channel. The first game of a version adds an installation of it to My installations.", "Joue la dernière version de son canal. La première partie d'une version en ajoute une installation à Mes installations.", "Abre a versão mais recente do canal. Ao jogar pela primeira vez, a versão aparece em Minhas instalações.";
-    no_installation_yet: "Play a shortcut, or make an installation: it comes here.", "Joue un raccourci, ou crée une installation : elle apparaîtra ici.", "Abra um atalho ou crie uma instalação para vê-la aqui.";
-    remove_old_nightly: "Remove an old nightly", "Retirer une ancienne nightly", "Remover uma versão experimental antiga";
-    remove_old_nightlies: "Remove {} old nightlies", "Retirer {} anciennes nightlies", "Remover {} versões experimentais antigas";
-    remove_old_nightlies_hint: "Not played for more than two weeks", "Pas jouées depuis plus de deux semaines", "Sem jogar há mais de duas semanas";
-    remove_nightlies_title: "Remove the old nightlies?", "Retirer les anciennes nightlies ?", "Remover as versões experimentais antigas?";
-    remove_nightlies_body: "Their worlds stay in the folder they played in. Their versions can then go with Make room.", "Leurs mondes restent dans le dossier où elles jouaient. Leurs versions pourront ensuite partir avec Faire de la place.", "Seus mundos ficam nas pastas onde você jogou. Depois, use Liberar espaço para remover essas versões.";
-    open_folder: "Open the game folder", "Ouvrir le dossier du jeu", "Abrir pasta do jogo";
-    more_actions: "More actions", "Plus d'actions", "Mais ações";
-    edit: "Edit", "Modifier", "Editar";
-    duplicate: "Duplicate", "Dupliquer", "Duplicar";
-    copy_of: "{} (copy)", "{} (copie)", "{} (cópia)";
-    delete: "Delete", "Supprimer", "Excluir";
-    edit_installation: "Edit installation", "Modifier l'installation", "Editar instalação";
-    new_installation_name: "My installation", "Mon installation", "Minha instalação";
-    icon: "Icon", "Icône", "Ícone";
-    name: "Name", "Nom", "Nome";
-    version: "Version", "Version", "Versão";
-    choose_version: "Choose a version", "Choisir une version", "Escolher versão";
-    installed: "installed", "installée", "instalado";
-    game_folder: "Game folder", "Dossier du jeu", "Pasta do jogo";
-    folder_own: "Its own folder", "Un dossier à elle", "Uma pasta própria";
-    folder_copy: "Its own folder, with a copy of the game folder's worlds", "Un dossier à elle, avec une copie des mondes du dossier du jeu", "Uma pasta própria com uma cópia dos mundos";
-    folder_share: "The folder of another installation", "Le dossier d'une autre installation", "Pasta de outra instalação";
-    folder_default: "The game's default folder", "Le dossier par défaut du jeu", "Pasta padrão do jogo";
-    more_options: "More options", "Plus d'options", "Mais opções";
-    game_arguments: "Game arguments", "Arguments du jeu", "Argumentos do jogo";
-    before_older_worlds: "Before this version opens older worlds", "Avant que cette version ouvre des mondes plus anciens", "Antes de abrir mundos de versões anteriores";
-    policy_ask: "Ask", "Demander", "Perguntar";
-    policy_backup: "Back them up", "Les sauvegarder", "Criar backup";
-    policy_play: "Play without a backup", "Jouer sans sauvegarde", "Jogar sem um backup";
-    save: "Save", "Enregistrer", "Salvar";
-    create: "Create", "Créer", "Criar";
-    worlds_copied: "{} worlds copied", "{} mondes copiés", "{} mundos copiados";
-    copy_failed: "Copy failed", "La copie a échoué", "A cópia falhou";
-    all_patch_notes: "← All release notes", "← Toutes les notes", "← Todas as notas da versão";
-    newer: "Newer →", "Plus récente →", "Mais recente →";
-    older: "← Older", "← Plus ancienne", "← Mais antiga";
-    news_of_nightly: "What's new in the nightly of {}", "Nouveautés de la nightly du {}", "Novidades na versão experimental de {}";
-    news_of_version: "What's new in {}", "Nouveautés de la {}", "O que há de novo em {}";
-    release_page: "Release page", "Page de la version", "Página da versão";
-    notes_unreachable: "The notes cannot be read", "Les notes sont illisibles", "Não foi possível carregar as notas";
-    no_notes: "No notes to read yet.", "Pas encore de notes à lire.", "Ainda não há notas para ler.";
-    index_unreachable: "The list of versions cannot be read", "La liste des versions est illisible", "Não foi possível carregar a lista de versões";
-    protocol_changed: "This version changes the network protocol: it only joins servers that speak it too.", "Cette version change le protocole réseau : elle ne rejoint que les serveurs qui le parlent aussi.", "Esta versão altera o protocolo de rede e só se conecta a servidores que usam o mesmo protocolo.";
-    settings_launcher: "Launcher", "Launcher", "Inicializador";
-    settings_folder: "Files", "Fichiers", "Arquivos";
-    settings_about: "About", "À propos", "Sobre";
-    language: "Language", "Langue", "Idioma";
-    language_system: "System", "Système", "Idioma do sistema";
-    show_nightly: "Show nightly builds", "Afficher les nightlies", "Mostrar versões experimentais";
-    reduced_motion: "Reduced animations", "Animations réduites", "Reduzir animações";
-    reduced_motion_hint: "Buttons, pages and windows change at once, without transitions.", "Les boutons, pages et fenêtres changent d'un coup, sans transition.", "Botões, páginas e janelas mudam sem transições.";
-    show_nightly_hint: "In the release notes and the versions of an installation.", "Dans les notes de version et les versions d'une installation.", "Nas notas da versão e na lista de versões de uma instalação.";
-    launcher_folder: "Launcher folder", "Dossier du launcher", "Pasta do inicializador";
-    open: "Open", "Ouvrir", "Abrir";
-    fonts_credit: "Font: rustcraft regular, the game's.", "Police : rustcraft regular, celle du jeu.", "Fonte: rustcraft regular, do jogo.";
-    older_worlds_title: "{} worlds come from an older version", "{} mondes viennent d'une version plus ancienne", "{} mundos são de uma versão anterior";
-    older_worlds_explain: "Before {} opens this folder: the game saves these worlds in its own format as soon as you open them, and older versions then refuse them.", "Avant que {} ouvre ce dossier : le jeu enregistre ces mondes dans son format dès que tu les ouvres, et les versions plus anciennes les refusent ensuite.", "Ao abrir esta pasta com {}, o jogo salva os mundos no formato atual. Versões anteriores do jogo deixarão de abri-los.";
-    format_n: "format {}", "format {}", "formato {}";
-    format_unknown: "format unknown", "format inconnu", "formato desconhecido";
-    backup_then_play: "Back them up, then play (recommended)", "Les sauvegarder, puis jouer (recommandé)", "Fazer backup e jogar (recomendado)";
-    play_without_backup: "Play without a backup", "Jouer sans sauvegarde", "Jogar sem um backup";
-    always_for_installation: "Always do so for this installation", "Toujours faire ainsi pour cette installation", "Sempre fazer isso nesta instalação";
-    backups_kept: "Backups kept: the last 3 of each world, in backups/.", "Sauvegardes gardées : les 3 dernières par monde, dans backups/.", "Os 3 últimos backups de cada mundo ficam em backups/.";
-    backup_and_play: "Back up and play", "Sauvegarder et jouer", "Fazer backup e jogar";
-    game_stopped: "rustcraft stopped", "rustcraft s'est arrêté", "rustcraft foi encerrado";
-    exit_code: "exit code {}", "code {}", "código de saída {}";
-    killed: "killed", "tué", "Processo encerrado";
-    after_minutes: "after {} min of play", "après {} min de jeu", "após {} min de jogo";
-    end_of_log: "End of the log · {}", "Fin du journal · {}", "Fim do log · {}";
-    relaunch: "Relaunch", "Relancer", "Abrir novamente";
-    play_previous: "Play {}", "Jouer la {}", "Jogar {}";
-    same_worlds: "Installed already, same worlds", "Déjà installée, mêmes mondes", "Já instalados, os mesmos mundos";
-    copy_report: "Copy the report", "Copier le rapport", "Copiar relatório";
-    copied: "Copied", "Copié", "Copiado";
-    copy_report_hint: "Version, commit, system and end of the log, ready to paste in an issue", "Version, commit, système et fin du journal, prêts à coller dans une issue", "Copia a versão, o commit, o sistema e o fim do log para um relatório de erro";
-    open_log: "Open the whole log", "Ouvrir le journal complet", "Abrir log completo";
-    report_on_discord: "Report on Discord", "Signaler sur Discord", "Relatar no Discord";
-    community: "The players and the news:", "Les joueurs et les nouvelles :", "Os jogadores e as novidades:";
-    close: "Close", "Fermer", "Fechar";
-    delete_title: "Delete {}?", "Supprimer {} ?", "Excluir {}?";
-    delete_explain: "The installation goes; its version stays on disk until no installation uses it.", "L'installation disparaît ; sa version reste sur le disque tant qu'une autre l'utilise.", "Remove a instalação da lista. A versão fica no disco enquanto outra instalação a usar.";
-    delete_blocked: "{} installations share its folder: point them elsewhere first.", "{} installations partagent son dossier : change-les d'abord.", "As instalações {} usam a mesma pasta. Altere as pastas delas primeiro.";
-    delete_worlds_too: "Delete its worlds too", "Supprimer aussi ses mondes", "Excluir os mundos também";
-    save_failed: "The settings cannot be saved", "Impossible d'enregistrer les réglages", "As configurações não podem ser salvas";
-    unknown_version: "Unknown version", "Version inconnue", "Versão desconhecida";
-    no_build_for_system: "This version has no build for this system.", "Cette version n'a pas de build pour ce système.", "Esta versão não está disponível para este sistema.";
-    already_running: "This installation is in game already.", "Cette installation est déjà en jeu.", "Esta instalação já está em execução.";
-    no_index_yet: "The list of versions is not read yet: check the connection.", "La liste des versions n'est pas encore lue : vérifie la connexion.", "A lista de versões ainda não carregou. Verifique a conexão.";
-    official_plays_stable: "The official server plays the stable: launch Stable to join it.", "Le serveur officiel joue la stable : lance Stable pour le rejoindre.", "O servidor oficial roda a versão estável: abra a Stable para entrar nele.";
-    no_build_for_test: "No nightly speaks the test server's protocol yet.", "Aucune nightly ne parle encore le protocole du serveur de test.", "Nenhuma nightly é compatível com o protocolo do servidor de teste ainda.";
-    nightly_on_test: "The nightly plays on the test server, test.rustcraft.dev: its worlds may be wiped at any time.", "La nightly joue sur le serveur de test, test.rustcraft.dev : ses mondes peuvent être effacés à tout moment.", "A nightly roda no servidor de teste, test.rustcraft.dev: os mundos dele podem ser apagados a qualquer momento.";
-    worlds_too_new: "{} worlds come from a newer version: this one will not open them.", "{} mondes viennent d'une version plus récente : celle-ci ne les ouvrira pas.", "{} mundos são de uma versão mais recente e não podem ser abertos nesta versão.";
-    backup_failed: "Backup failed for", "Sauvegarde impossible pour", "Não foi possível fazer backup de";
-    settings_sync_failed: "The shared settings could not be copied", "Les réglages partagés n'ont pas pu être copiés", "Não foi possível copiar as configurações compartilhadas";
-    launch_failed: "The game cannot start", "Le jeu ne peut pas démarrer", "Não foi possível iniciar o jogo";
-    open_failed: "Cannot open", "Impossible d'ouvrir", "Não é possível abrir";
-    install_failed: "Installation failed for", "Installation impossible pour", "Falha ao instalar";
-    update_failed: "The launcher update failed", "La mise à jour du launcher a échoué", "A atualização do inicializador falhou";
-    join_needs_newer: "This version of the game cannot join a friend at start: it opens on the official server.", "Cette version du jeu ne sait pas rejoindre un ami au lancement : elle ouvre le serveur officiel.", "Esta versão abre no servidor oficial. Atualize o jogo para entrar direto na partida do seu amigo.";
-    just_now: "just now", "à l'instant", "agora mesmo";
-    minutes_ago: "{} min ago", "il y a {} min", "há {} min";
-    hours_ago: "{} h ago", "il y a {} h", "há {} h";
-    days_ago: "{} days ago", "il y a {} jours", "há {} dias";
-    // The rustcraft account: the sign-in screen and the menu of the side bar
-    log_in_hint: "Log in or create an account", "Se connecter ou créer un compte", "Entrar ou criar uma conta";
-    sign_in_title: "Log in", "Connexion", "Entrar";
-    sign_up_title: "Create an account", "Créer un compte", "Criar uma conta";
-    sign_in_intro: "Your account keeps your name and your friends on every server.", "Ton compte garde ton nom et tes amis sur tous les serveurs.", "Sua conta mantém seu nome e sua lista de amigos em todos os servidores.";
-    account_service: "Account service · {}", "Service de comptes · {}", "Serviço de conta · {}";
-    username: "Username", "Nom d'utilisateur", "Nome de usuário";
-    password: "Password", "Mot de passe", "Senha";
-    confirm_password: "Confirm the password", "Confirmer le mot de passe", "Confirmar senha";
-    log_in: "Log in", "Se connecter", "Entrar";
-    create_account: "Create the account", "Créer le compte", "Criar a conta";
-    logging_in: "Logging in…", "Connexion…", "Entrando…";
-    creating_account: "Creating the account…", "Création du compte…", "Criando a conta...";
-    no_account_yet: "No account yet?", "Pas encore de compte ?", "Ainda não tem conta?";
-    create_one: "Create an account", "Créer un compte", "Criar uma conta";
-    have_account: "Already have an account?", "Déjà un compte ?", "Já tem uma conta?";
-    log_in_instead: "Log in", "Se connecter", "Entrar";
-    play_without_account: "Play without an account", "Jouer sans compte", "Jogar sem conta";
-    offline_still_works: "Solo worlds never need an account.", "Les mondes solo n'ont jamais besoin de compte.", "Você pode jogar sozinho sem uma conta.";
-    username_rules: "3 to 20 letters, digits or _", "3 à 20 lettres, chiffres ou _", "De 3 a 20 letras, números ou _";
-    password_rules: "At least {} characters", "Au moins {} caractères", "Pelo menos {} caracteres";
-    password_too_long: "At most {} characters", "Au plus {} caractères", "No máximo {} caracteres";
-    enter_username: "Enter your username", "Entre ton nom d'utilisateur", "Digite seu nome de usuário";
-    enter_password: "Enter your password", "Entre ton mot de passe", "Digite sua senha";
-    passwords_differ: "The passwords differ", "Les mots de passe diffèrent", "As senhas diferem";
-    bad_credentials: "Wrong username or password", "Nom d'utilisateur ou mot de passe incorrect", "Nome de usuário ou senha incorretos";
-    username_taken: "This name is taken", "Ce nom est déjà pris", "Este nome já está em uso";
-    rate_limited: "Too many attempts: try again in a moment", "Trop d'essais : réessaie dans un moment", "Muitas tentativas: tente novamente em um momento";
-    signups_closed: "Account creation is closed for now", "La création de comptes est fermée pour le moment", "A criação de conta está encerrada por enquanto";
-    account_unreachable: "Cannot reach the account service at {}", "Impossible de joindre le service de comptes {}", "Não é possível acessar o serviço de conta no {}";
-    hub_malformed: "The account service sent an unexpected answer", "Le service de comptes a envoyé une réponse inattendue", "O serviço de conta enviou uma resposta inesperada";
-    account_save_failed: "The account could not be saved", "Impossible d'enregistrer le compte", "A conta não pôde ser salva";
-    logged_in_as: "Logged in as {}", "Connecté en tant que {}", "Você entrou como {}";
-    logged_out: "Logged out", "Déconnecté", "Você saiu da conta";
-    log_out: "Log out", "Se déconnecter", "Sair";
-    recovery_title: "Your recovery code", "Ton code de récupération", "Seu código de recuperação";
-    recovery_explain: "It is the only way back into the account if you forget the password. It is shown once: write it down somewhere safe.", "C'est le seul moyen de retrouver le compte si tu oublies le mot de passe. Il n'est affiché qu'une fois : note-le en lieu sûr.", "Você precisa deste código para recuperar a conta se esquecer a senha. Ele só aparece uma vez. Guarde-o em um local seguro.";
-    copy_code: "Copy the code", "Copier le code", "Copiar código";
-    wrote_it_down: "I wrote it down", "Je l'ai noté", "Já anotei";
-    months: "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec", "janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc.", "jan fev mar abr mai jun jul ago set out nov dez";
-    date: "%m %d, %y", "%d %m %y", "%d/%m/%y";
-    // The account page, after rustcraft.dev/account/; the friends in the game's words
-    account_loading: "Loading your account…", "Chargement de ton compte…", "Carregando sua conta…";
-    account_failed: "Cannot read your account", "Impossible de lire ton compte", "Não é possível ler a sua conta";
-    try_again: "Try again", "Réessayer", "Tente novamente";
-    account_signed_out: "Log in to see your account, your friends and your worlds in the cloud.", "Connecte-toi pour voir ton compte, tes amis et tes mondes dans le cloud.", "Faça login para ver sua conta, seus amigos e seus mundos na nuvem.";
-    account_on_web: "Also in a browser: {}", "Aussi dans un navigateur : {}", "Também em um navegador: {}";
-    account_since: "Since {}", "Depuis le {}", "Desde {}";
-    account_skin: "Skin: {}", "Skin : {}", "Skin: {}";
-    stat_played: "Played", "Parties", "Partidas";
-    stat_won: "Won", "Victoires", "Vitórias";
-    stat_coins: "Coins", "Pièces", "Moedas";
-    admin: "Admin", "Admin", "Admin";
-    admin_hint: "Open the web admin in the browser", "Ouvrir l'admin web dans le navigateur", "Abrir o painel de administração no navegador";
-    friends_title: "Friends", "Amis", "Amigos";
-    friends_online_count: "{} online", "{} en ligne", "{} online";
-    add_friend_placeholder: "Add a friend by username", "Ajouter un ami par son pseudo", "Adicionar um amigo por nome de usuário";
-    add_friend: "Add", "Ajouter", "Adicionar";
-    sending: "Sending…", "Envoi…", "Enviando...";
-    tab_friends_count: "Friends ({})", "Amis ({})", "Amigos ({})";
-    tab_requests: "Requests", "Demandes", "Pedidos";
-    tab_requests_count: "Requests ({})", "Demandes ({})", "Pedidos ({})";
-    tab_blocked: "Blocked", "Bloqués", "Bloqueados";
-    group_online: "Online", "En ligne", "Online";
-    group_offline: "Offline", "Hors ligne", "Offline";
-    group_received: "Received", "Reçues", "Recebidos";
-    group_sent: "Sent", "Envoyées", "Enviados";
-    incoming_line: "Wants to be your friend · {}", "Veut devenir ton ami · {}", "Quer ser seu amigo · {}";
-    outgoing_line: "Request sent {}", "Demande envoyée {}", "Pedido enviado · {}";
-    blocked_line: "Blocked", "Bloqué", "Bloqueado";
-    accept: "Accept", "Accepter", "Aceitar";
-    decline: "Decline", "Refuser", "Recusar";
-    block: "Block", "Bloquer", "Bloquear";
-    unblock: "Unblock", "Débloquer", "Desbloquear";
-    remove: "Remove", "Retirer", "Remover";
-    remove_title: "Remove {} from your friends?", "Retirer {} de tes amis ?", "Remover {} de seus amigos?";
-    remove_body: "You can send them a request again later.", "Tu pourras lui renvoyer une demande plus tard.", "Você pode enviar um pedido novamente mais tarde.";
-    block_title: "Block {}?", "Bloquer {} ?", "Bloquear {}?";
-    block_body: "They will no longer be your friend, and cannot send you requests or invites.", "Ce joueur ne sera plus ton ami et ne pourra plus t'envoyer de demandes ni d'invitations.", "Essa pessoa sairá da sua lista de amigos e não poderá enviar pedidos ou convites.";
-    request_sent: "Request sent to {}", "Demande envoyée à {}", "Pedido enviado para {}";
-    now_friends: "You and {} are friends now", "{} et toi êtes maintenant amis", "Você e {} são amigos agora";
-    request_declined: "Request of {} declined", "Demande de {} refusée", "Pedido de {} recusado";
-    request_cancelled: "Request to {} cancelled", "Demande à {} annulée", "Pedido de {} cancelado";
-    friend_removed: "{} is no longer your friend", "{} n'est plus ton ami", "{} não é mais seu amigo";
-    player_blocked: "{} is blocked", "{} est bloqué", "{} está bloqueado";
-    player_unblocked: "{} is no longer blocked", "{} n'est plus bloqué", "{} não está mais bloqueado";
-    saved: "Saved", "Enregistré", "Salvo";
-    yourself: "That is you", "C'est toi", "Esse é você";
-    no_such_player: "No player is called {}", "Aucun joueur ne s'appelle {}", "Nenhum jogador com o nome {}";
-    requests_closed: "This player does not take friend requests", "Ce joueur n'accepte pas les demandes d'ami", "Este jogador não aceita pedidos de amigos";
-    too_many_friends: "Too many friends or requests waiting: remove some first", "Trop d'amis ou de demandes en attente : retires-en d'abord", "Há muitos amigos ou pedidos pendentes. Remova alguns primeiro.";
-    friends_rate_limited: "Too many requests at once: try again in a few minutes", "Trop de demandes d'un coup : réessaie dans quelques minutes", "Muitos pedidos de uma só vez: tente novamente em poucos minutos";
-    not_friends: "You are not friends with this player", "Tu n'es pas ami avec ce joueur", "Você não é amigo deste jogador";
-    friends_failed: "Cannot list your friends", "Impossible d'afficher tes amis", "Não foi possível listar seus amigos";
-    empty_friends: "No friends yet", "Pas encore d'amis", "Ainda não há amigos";
-    empty_friends_line: "Add a friend by their username above: once they accept, you can join each other.", "Ajoute un ami par son pseudo ci-dessus : une fois accepté, vous pourrez vous rejoindre.", "Adicione um amigo pelo nome de usuário. Quando ele aceitar, vocês poderão jogar juntos.";
-    empty_requests: "No requests", "Aucune demande", "Nenhum pedido";
-    empty_requests_line: "Friend requests show here.", "Les demandes d'ami s'affichent ici.", "Os pedidos de amizade aparecem aqui.";
-    empty_blocked: "Nobody is blocked", "Personne n'est bloqué", "Ninguém está bloqueado";
-    empty_blocked_line: "A player you block can no longer send you requests or invites.", "Un joueur bloqué ne peut plus t'envoyer de demandes ni d'invitations.", "Um jogador que você bloqueia não pode mais enviar solicitações ou convites.";
-    friends_since_today: "Friends since today", "Amis depuis aujourd'hui", "Amigos desde hoje";
-    friends_for_a_day: "Friends for a day", "Amis depuis un jour", "Amigos há um dia";
-    friends_for_days: "Friends for {} days", "Amis depuis {} jours", "Amigos há {} dias";
-    friends_foot: "Join your friends from the list at the left, and invite them from the game.", "Rejoins tes amis depuis la liste à gauche, et invite-les depuis le jeu.", "Entre na partida de um amigo pela lista à esquerda. Você pode convidá-lo pelo jogo.";
-    presence_offline: "Offline", "Hors ligne", "Offline";
-    presence_seen: "Offline · seen {}", "Hors ligne · vu {}", "Offline · visto {}";
-    presence_menus: "In the menus", "Dans les menus", "Nos menus";
-    presence_solo: "Playing alone", "Joue en solo", "Jogando sozinho";
-    presence_lobby: "In the lobby of the official server", "Dans le lobby du serveur officiel", "No lobby do servidor oficial";
-    presence_game: "Playing {}", "Joue à {}", "Jogando {}";
-    presence_realm: "In the realm \"{}\"", "Dans le realm « {} »", "No Realm \"{}\"";
-    presence_a_realm: "In a realm", "Dans un realm", "Em um Realm";
-    presence_hosting: "Hosting their world · {}/{}", "Accueille dans son monde · {}/{}", "Hospedando seu mundo · {}/{}";
-    presence_guest: "In {}'s world", "Dans le monde de {}", "No mundo de {}";
-    presence_guest_hidden: "In a friend's world", "Dans le monde d'un ami", "No mundo de um amigo";
-    presence_elsewhere: "On another server", "Sur un autre serveur", "Em outro servidor";
-    presence_sidebar_menus: "In the menus", "Dans le menu", "No menu";
-    presence_sidebar_lobby: "Official server lobby", "Lobby du serveur officiel", "Lobby do servidor oficial";
-    presence_sidebar_realm: "Realm \"{}\"", "Realm « {} »", "Realm \"{}\"";
-    presence_waiting: "{} · waiting", "{} · en attente", "{} · aguardando";
-    presence_online: "Online", "En ligne", "Online";
-    friend_settings: "Friend settings", "Réglages des amis", "Configurações de amizade";
-    accept_requests: "Accept friend requests", "Accepter les demandes d'ami", "Aceitar pedidos de amizade";
-    appear_offline: "Appear offline", "Apparaître hors ligne", "Aparecer offline";
-    appear_offline_note: "Appearing offline, you can still join your friends, but they cannot join you.", "Hors ligne, tu peux toujours rejoindre tes amis, mais eux ne peuvent pas te rejoindre.", "Você ainda pode entrar na partida dos seus amigos, mas eles não podem entrar na sua.";
-    cloud_title: "Worlds in the cloud", "Mondes dans le cloud", "Mundos na nuvem";
-    cloud_count: "{} of {}", "{} sur {}", "{} de {}";
-    cloud_none: "None yet. Turn a world's cloud on in the game, under Singleplayer.", "Aucun pour l'instant. Active le cloud d'un monde dans le jeu, sous Solo.", "Ainda não há mundos na nuvem. Ative a opção de nuvem do mundo no modo Um jogador.";
-    cloud_admins_only: "Only admins can keep worlds in the cloud for now.", "Seuls les admins peuvent garder des mondes dans le cloud pour l'instant.", "Somente administradores podem manter mundos na nuvem por enquanto.";
-    cloud_failed: "Cannot list your worlds in the cloud", "Impossible d'afficher tes mondes dans le cloud", "Não foi possível listar seus mundos na nuvem";
-    cloud_used: "{} of {} used, backups included", "{} sur {} utilisés, sauvegardes comprises", "{} de {} usados, incluindo backups";
-    backup_kept: "backup kept", "sauvegarde gardée", "backup mantido";
-    download: "Download", "Télécharger", "Baixar";
-    downloading_world: "Downloading…", "Téléchargement…", "Baixando…";
-    world_saved: "Saved to {}", "Enregistré dans {}", "Salvo em {}";
-    world_download_failed: "The world could not be downloaded", "Le monde n'a pas pu être téléchargé", "O mundo não pôde ser baixado";
-    delete_world_title: "Delete \"{}\" from the cloud?", "Supprimer « {} » du cloud ?", "Excluir \"{}\" da nuvem?";
-    delete_world_body: "Its backup goes with it.", "Sa sauvegarde part avec lui.", "O backup desse mundo também será excluído.";
-    world_deleted: "\"{}\" deleted from the cloud", "« {} » supprimé du cloud", "\"{}\" excluído da nuvem";
-    // Play, installations, windows (finish pass B1)
-    launching: "LAUNCHING…", "LANCEMENT…", "INICIANDO…";
-    playing_for: "IN GAME · {} MIN", "EN JEU · {} MIN", "EM JOGO · {} MIN";
-    picture: "Picture", "Image", "Imagem";
-    requests_waiting: "{} friend requests", "{} demandes d'ami", "{} pedidos";
-    request_waiting: "1 friend request", "1 demande d'ami", "1 pedido";
-    sort_custom: "Custom", "Personnalisé", "Personalizado";
-    not_downloaded: "to download", "à télécharger", "Não baixado";
-    no_worlds: "no worlds", "aucun monde", "Nenhum mundo";
-    one_world: "1 world", "1 monde", "1 mundo";
-    n_worlds: "{} worlds", "{} mondes", "{} mundos";
-    card_folder_own: "own folder", "dossier à elle", "pasta própria";
-    card_folder_shared_by: "own folder, shared with {} more", "dossier à elle, partagé avec {} autres", "pasta própria, compartilhada com mais {}";
-    card_folder_shared_with: "folder of {}", "dossier de {}", "pasta de {}";
-    card_folder_default: "game's default folder", "dossier par défaut du jeu", "pasta padrão do jogo";
-    storage_versions: "Versions", "Versions", "Versões";
-    storage_worlds: "Worlds", "Mondes", "Mundos";
-    storage_backups: "Backups", "Sauvegardes", "Backups";
-    measuring: "Measuring the space used…", "Mesure de la place prise…", "Calculando o espaço usado…";
-    free_space: "Make room", "Faire de la place", "Liberar espaço";
-    free_space_hint: "Remove the {} versions no installation uses", "Supprimer les {} versions qu'aucune installation n'utilise", "Remover {} versões que nenhuma instalação usa";
-    free_space_title: "Make room", "Faire de la place", "Liberar espaço";
-    free_space_explain: "These versions are on the disk, and no installation runs them. Worlds and backups stay.", "Ces versions sont sur le disque, et aucune installation ne les lance. Les mondes et les sauvegardes restent.", "Nenhuma instalação usa estas versões. A remoção preserva os mundos e os backups.";
-    free_space_nothing: "Every version on the disk is used by an installation.", "Chaque version sur le disque sert à une installation.", "Todas as versões no disco são usadas por alguma instalação.";
-    free_space_button: "Remove · {}", "Supprimer · {}", "Remover · {}";
-    free_space_done: "{} versions removed", "{} versions supprimées", "{} versões removidas";
-    unsaved_changes: "Unsaved changes", "Modifications non enregistrées", "Mudanças não salvas";
-    unsaved_keys: "Enter saves, Escape cancels", "Entrée enregistre, Échap annule", "Enter salva, Esc cancela";
-    new_installation_unsaved: "New installation", "Nouvelle installation", "Nova instalação";
-    create_keys: "Enter creates it, Escape cancels", "Entrée la crée, Échap annule", "Enter cria, Esc cancela";
-    no_worlds_yet: "No worlds in this folder yet.", "Pas encore de monde dans ce dossier.", "Ainda não há mundos nesta pasta.";
-    delete_stays: "Its folder stays on the disk: {}", "Son dossier reste sur le disque : {}", "Sua pasta permanece no disco: {}";
-    delete_stays_measured: "Its folder stays on the disk: {} ({}, {} worlds).", "Son dossier reste sur le disque : {} ({}, {} mondes).", "A pasta fica no disco: {} ({}, {} mundos).";
-    delete_folder_goes: "Its folder goes too, with its worlds.", "Son dossier part aussi, avec ses mondes.", "A pasta e seus mundos também serão excluídos.";
-    keep: "Keep", "Garder", "Manter";
-    report_copied: "Report copied: paste it in an issue", "Rapport copié : colle-le dans une issue", "Relatório copiado. Cole-o no seu relato de erro.";
-    // Notes, news, settings, sign-in (finish pass B2)
-    yesterday: "yesterday", "hier", "Ontem";
-    on_day: "on {}", "le {}", "em {}";
-    at_time: "{}, {} UTC", "{}, {} UTC", "{}, {} UTC";
-    filter_stable: "Stable", "Stable", "Estável";
-    filter_nightly: "Nightly", "Nightly", "Experimental";
-    filter_older: "Older versions", "Anciennes versions", "Versões antigas";
-    search_notes: "Search the notes", "Chercher dans les notes", "Pesquisar as notas";
-    no_match: "No version says \"{}\".", "Aucune version ne parle de « {} ».", "Nenhuma versão diz \"{}\".";
-    searching_notes: "Reading the notes of every version…", "Lecture des notes de chaque version…", "Carregando as notas de todas as versões…";
-    count_new: "{} new", "{} nouveautés", "{} novidades";
-    count_fixes: "{} fixes", "{} corrections", "{} correções";
-    count_other: "{} other changes", "{} autres changements", "{} outras mudanças";
-    count_new_one: "1 new", "1 nouveauté", "1 novidade";
-    count_fix_one: "1 fix", "1 correction", "1 correção";
-    count_other_one: "1 other change", "1 autre changement", "1 outra mudança";
-    version_installed: "Installed", "Installée", "Instalado";
-    not_installed: "Not installed yet", "Pas encore installée", "Ainda não instalado";
-    install_version: "Install", "Installer", "Instalar";
-    play_version: "Play", "Jouer", "Jogar";
-    contents: "Contents", "Sommaire", "Conteúdo";
-    new_badge: "New", "Nouveau", "Novo";
-    official_network: "Official network: {} online, {} games", "Réseau officiel : {} en ligne, {} parties", "Rede oficial: {} online, {} jogos";
-    test_network: "Test server: {} online, {} games", "Serveur de test : {} en ligne, {} parties", "Servidor de teste: {} online, {} jogos";
-    after_launch: "When the game starts", "Au lancement du jeu", "Quando o jogo começa";
-    after_keep: "Stay open", "Rester ouvert", "Manter aberto";
-    after_minimize: "Minimize", "Réduire", "Minimizar";
-    after_close: "Close", "Fermer", "Fechar";
-    reopen_after_game: "Bring the launcher back when the game closes", "Rouvrir le launcher quand le jeu se ferme", "Reabrir o inicializador quando o jogo fechar";
-    reopen_needs_minimize: "Only when the launcher is minimized: closed, it cannot come back.", "Seulement quand le launcher est réduit : fermé, il ne peut pas revenir.", "Disponível quando o inicializador fica minimizado.";
-    settings_updates: "Updates", "Mises à jour", "Atualizações";
-    check_now: "Check now", "Vérifier maintenant", "Verificar agora";
-    checking: "Checking…", "Vérification…", "Verificando...";
-    last_check: "Last checked {}", "Dernière vérification {}", "Última verificação {}";
-    never_checked: "Not checked yet", "Pas encore vérifié", "Nenhuma verificação ainda";
-    launcher_available: "Launcher {} available", "Launcher {} disponible", "Inicializador {} disponível";
-    launcher_up_to_date: "The launcher is up to date", "Le launcher est à jour", "O inicializador está atualizado";
-    latest_game: "Latest game: {}", "Dernier jeu : {}", "Versão mais recente do jogo: {}";
-    settings_storage: "Storage", "Stockage", "Armazenamento";
-    used_by: "Used by {}", "Utilisée par {}", "Usado por {}";
-    used_by_nothing: "Used by no installation", "Utilisée par aucune installation", "Nenhuma instalação usa esta versão";
-    remove_unused: "Remove unused versions", "Supprimer les versions inutilisées", "Remover versões sem uso";
-    remove_unused_none: "Every installed version is used.", "Chaque version installée sert.", "Todas as versões instaladas estão em uso.";
-    cache: "Cache", "Cache", "Cache";
-    cache_hint: "Notes, list of versions and unfinished downloads: read again when needed.", "Notes, liste des versions et téléchargements inachevés : relus au besoin.", "Armazena notas, lista de versões e downloads interrompidos. Esses dados são baixados de novo quando necessário.";
-    clear_cache: "Clear", "Vider", "Limpar";
-    cache_cleared: "Cache cleared", "Cache vidé", "Cache limpo";
-    world_backups: "World backups", "Sauvegardes de mondes", "Backups dos mundos";
-    no_backups: "No backup yet.", "Aucune sauvegarde pour l'instant.", "Ainda não há backups.";
-    backup_copies: "{} · copies: {}", "{} · copies : {}", "{} · cópias: {}";
-    logs_folder: "Logs", "Journaux", "Logs";
-    backups_folder: "Backups", "Sauvegardes", "Backups";
-    settings_appearance: "Appearance", "Apparence", "Aparência";
-    copy_diagnostics: "Copy the diagnostic info", "Copier les infos de diagnostic", "Copiar informações de diagnóstico";
-    diagnostics_copied: "Diagnostic info copied: paste it in your bug report", "Infos de diagnostic copiées : colle-les dans ton rapport de bug", "Informações de diagnóstico copiadas. Cole-as no seu relatório de erro.";
-    show_password: "Show the password", "Afficher le mot de passe", "Mostrar a senha";
-    hide_password: "Hide the password", "Masquer le mot de passe", "Ocultar a senha";
+    launcher,
+    nav_wiki,
+    nav_discord,
+    nav_settings,
+    tab_play,
+    tab_installations,
+    tab_patch_notes,
+    account_signed_in,
+    not_signed_in,
+    friends_open_hint,
+    friend_show,
+    copy_name,
+    name_copied,
+    join,
+    join_hint,
+    join_hint_test,
+    downloading_version,
+    show_download,
+    launcher_update,
+    restart_to_update,
+    restart_after_game,
+    download_launcher,
+    download_launcher_hint,
+    startup_checking,
+    startup_downloading,
+    startup_verifying,
+    startup_restarting,
+    update_rolled_back,
+    auto_update,
+    auto_update_hint,
+    auto_update_unavailable,
+    move_to_applications,
+    offline,
+    play,
+    install,
+    update,
+    playing,
+    size_to_download,
+    downloading_progress,
+    stage_verify,
+    stage_unpack,
+    cancel,
+    resumes_later,
+    read_patch_notes,
+    manage_installations,
+    channel_stable,
+    channel_nightly,
+    channel_older,
+    older_versions,
+    older_range,
+    older_shortcut_hint,
+    solo,
+    play_older,
+    older_solo_only,
+    older_banner_before,
+    older_banner_after,
+    older_back,
+    older_show_unavailable,
+    older_released,
+    older_signed,
+    older_unavailable,
+    older_not_for_system,
+    older_full_notes,
+    older_none,
+    older_folder_apart,
+    older_patched,
+    reading_index,
+    no_version_for_installation,
+    search_installations,
+    sort_by,
+    sort_last_played,
+    sort_name,
+    new_installation,
+    no_installation_found,
+    downloading_percent,
+    last_played,
+    never_played,
+    no_version_yet,
+    play_short,
+    playing_short,
+    section_shortcuts,
+    section_installations,
+    shortcut_hint,
+    no_installation_yet,
+    remove_old_nightly,
+    remove_old_nightlies,
+    remove_old_nightlies_hint,
+    remove_nightlies_title,
+    remove_nightlies_body,
+    open_folder,
+    more_actions,
+    edit,
+    duplicate,
+    copy_of,
+    delete,
+    edit_installation,
+    new_installation_name,
+    icon,
+    name,
+    version,
+    choose_version,
+    installed,
+    game_folder,
+    folder_own,
+    folder_copy,
+    folder_share,
+    folder_default,
+    more_options,
+    game_arguments,
+    before_older_worlds,
+    policy_ask,
+    policy_backup,
+    policy_play,
+    save,
+    create,
+    worlds_copied,
+    copy_failed,
+    all_patch_notes,
+    newer,
+    older,
+    news_of_nightly,
+    news_of_version,
+    release_page,
+    notes_unreachable,
+    no_notes,
+    index_unreachable,
+    protocol_changed,
+    settings_launcher,
+    settings_folder,
+    settings_about,
+    language,
+    language_system,
+    show_nightly,
+    reduced_motion,
+    reduced_motion_hint,
+    show_nightly_hint,
+    launcher_folder,
+    open,
+    fonts_credit,
+    older_worlds_title,
+    older_worlds_explain,
+    format_n,
+    format_unknown,
+    backup_then_play,
+    play_without_backup,
+    always_for_installation,
+    backups_kept,
+    backup_and_play,
+    game_stopped,
+    exit_code,
+    killed,
+    after_minutes,
+    end_of_log,
+    relaunch,
+    play_previous,
+    same_worlds,
+    copy_report,
+    copied,
+    copy_report_hint,
+    open_log,
+    report_on_discord,
+    community,
+    close,
+    delete_title,
+    delete_explain,
+    delete_blocked,
+    delete_worlds_too,
+    save_failed,
+    unknown_version,
+    no_build_for_system,
+    already_running,
+    no_index_yet,
+    official_plays_stable,
+    no_build_for_test,
+    nightly_on_test,
+    worlds_too_new,
+    backup_failed,
+    settings_sync_failed,
+    launch_failed,
+    open_failed,
+    install_failed,
+    update_failed,
+    join_needs_newer,
+    just_now,
+    minutes_ago,
+    hours_ago,
+    days_ago,
+    log_in_hint,
+    sign_in_title,
+    sign_up_title,
+    sign_in_intro,
+    account_service,
+    username,
+    password,
+    confirm_password,
+    log_in,
+    create_account,
+    logging_in,
+    creating_account,
+    no_account_yet,
+    create_one,
+    have_account,
+    log_in_instead,
+    play_without_account,
+    offline_still_works,
+    username_rules,
+    password_rules,
+    password_too_long,
+    enter_username,
+    enter_password,
+    passwords_differ,
+    bad_credentials,
+    username_taken,
+    rate_limited,
+    signups_closed,
+    account_unreachable,
+    hub_malformed,
+    account_save_failed,
+    logged_in_as,
+    logged_out,
+    log_out,
+    recovery_title,
+    recovery_explain,
+    copy_code,
+    wrote_it_down,
+    months,
+    date,
+    account_loading,
+    account_failed,
+    try_again,
+    account_signed_out,
+    account_on_web,
+    account_since,
+    account_skin,
+    stat_played,
+    stat_won,
+    stat_coins,
+    admin,
+    admin_hint,
+    friends_title,
+    friends_online_count,
+    add_friend_placeholder,
+    add_friend,
+    sending,
+    tab_friends_count,
+    tab_requests,
+    tab_requests_count,
+    tab_blocked,
+    group_online,
+    group_offline,
+    group_received,
+    group_sent,
+    incoming_line,
+    outgoing_line,
+    blocked_line,
+    accept,
+    decline,
+    block,
+    unblock,
+    remove,
+    remove_title,
+    remove_body,
+    block_title,
+    block_body,
+    request_sent,
+    now_friends,
+    request_declined,
+    request_cancelled,
+    friend_removed,
+    player_blocked,
+    player_unblocked,
+    saved,
+    yourself,
+    no_such_player,
+    requests_closed,
+    too_many_friends,
+    friends_rate_limited,
+    not_friends,
+    friends_failed,
+    empty_friends,
+    empty_friends_line,
+    empty_requests,
+    empty_requests_line,
+    empty_blocked,
+    empty_blocked_line,
+    friends_since_today,
+    friends_for_a_day,
+    friends_for_days,
+    friends_foot,
+    presence_offline,
+    presence_seen,
+    presence_menus,
+    presence_solo,
+    presence_lobby,
+    presence_game,
+    presence_realm,
+    presence_a_realm,
+    presence_hosting,
+    presence_guest,
+    presence_guest_hidden,
+    presence_elsewhere,
+    presence_sidebar_menus,
+    presence_sidebar_lobby,
+    presence_sidebar_realm,
+    presence_waiting,
+    presence_online,
+    friend_settings,
+    accept_requests,
+    appear_offline,
+    appear_offline_note,
+    cloud_title,
+    cloud_count,
+    cloud_none,
+    cloud_admins_only,
+    cloud_failed,
+    cloud_used,
+    backup_kept,
+    download,
+    downloading_world,
+    world_saved,
+    world_download_failed,
+    delete_world_title,
+    delete_world_body,
+    world_deleted,
+    launching,
+    playing_for,
+    picture,
+    requests_waiting,
+    request_waiting,
+    sort_custom,
+    not_downloaded,
+    no_worlds,
+    one_world,
+    n_worlds,
+    card_folder_own,
+    card_folder_shared_by,
+    card_folder_shared_with,
+    card_folder_default,
+    storage_versions,
+    storage_worlds,
+    storage_backups,
+    measuring,
+    free_space,
+    free_space_hint,
+    free_space_title,
+    free_space_explain,
+    free_space_nothing,
+    free_space_button,
+    free_space_done,
+    unsaved_changes,
+    unsaved_keys,
+    new_installation_unsaved,
+    create_keys,
+    no_worlds_yet,
+    delete_stays,
+    delete_stays_measured,
+    delete_folder_goes,
+    keep,
+    report_copied,
+    yesterday,
+    on_day,
+    at_time,
+    filter_stable,
+    filter_nightly,
+    filter_older,
+    search_notes,
+    no_match,
+    searching_notes,
+    count_new,
+    count_fixes,
+    count_other,
+    count_new_one,
+    count_fix_one,
+    count_other_one,
+    version_installed,
+    not_installed,
+    install_version,
+    play_version,
+    contents,
+    new_badge,
+    official_network,
+    test_network,
+    after_launch,
+    after_keep,
+    after_minimize,
+    after_close,
+    reopen_after_game,
+    reopen_needs_minimize,
+    settings_updates,
+    check_now,
+    checking,
+    last_check,
+    never_checked,
+    launcher_available,
+    launcher_up_to_date,
+    latest_game,
+    settings_storage,
+    used_by,
+    used_by_nothing,
+    remove_unused,
+    remove_unused_none,
+    cache,
+    cache_hint,
+    clear_cache,
+    cache_cleared,
+    world_backups,
+    no_backups,
+    backup_copies,
+    logs_folder,
+    backups_folder,
+    settings_appearance,
+    copy_diagnostics,
+    diagnostics_copied,
+    show_password,
+    hide_password,
+}
+
+/// The lang files, by code: one for each [`Language`].
+pub const FILES: &[(&str, &str)] = &[
+    ("en", include_str!("../lang/en.ron")),
+    ("fr", include_str!("../lang/fr.ron")),
+    ("pt", include_str!("../lang/pt.ron")),
+    ("es", include_str!("../lang/es.ron")),
+    ("de", include_str!("../lang/de.ron")),
+    ("it", include_str!("../lang/it.ron")),
+    ("nl", include_str!("../lang/nl.ron")),
+    ("pl", include_str!("../lang/pl.ron")),
+    ("tr", include_str!("../lang/tr.ron")),
+    ("cs", include_str!("../lang/cs.ron")),
+    ("sv", include_str!("../lang/sv.ron")),
+    ("id", include_str!("../lang/id.ron")),
+    ("hu", include_str!("../lang/hu.ron")),
+    ("ru", include_str!("../lang/ru.ron")),
+    ("uk", include_str!("../lang/uk.ron")),
+    ("vi", include_str!("../lang/vi.ron")),
+    ("ja", include_str!("../lang/ja.ron")),
+    ("zh-Hans", include_str!("../lang/zh-Hans.ron")),
+    ("zh-Hant", include_str!("../lang/zh-Hant.ron")),
+    ("ko", include_str!("../lang/ko.ron")),
+];
+
+/// The texts of the file of `code`, none when it has none or does not read.
+pub fn file(code: &str) -> HashMap<String, String> {
+    FILES
+        .iter()
+        .find(|(name, _)| *name == code)
+        .and_then(|(_, text)| ron::from_str(text).ok())
+        .unwrap_or_default()
+}
+
+/// Whether the file of `language` has a text of its own: the selector offers those only.
+pub fn translated(language: Language) -> bool {
+    language == Language::English || !file(language.code()).is_empty()
+}
+
+/// The texts of `language`, read from its file once, the English one behind it.
+pub fn of(language: Language) -> &'static Texts {
+    static TEXTS: [OnceLock<Texts>; Language::ALL.len()] =
+        [const { OnceLock::new() }; Language::ALL.len()];
+    let index = Language::ALL
+        .iter()
+        .position(|l| *l == language)
+        .unwrap_or_default();
+    TEXTS[index].get_or_init(|| {
+        let english = file("en");
+        let own = if language == Language::English {
+            HashMap::new()
+        } else {
+            file(language.code())
+        };
+        Texts::build(|key| match own.get(key).or_else(|| english.get(key)) {
+            Some(text) => Box::leak(text.clone().into_boxed_str()),
+            None => key,
+        })
+    })
 }
 
 /// The texts of the chosen language, or the system language when none is chosen.
 pub fn texts(language: Option<Language>) -> &'static Texts {
-    match Language::resolve(language) {
-        Language::English => &EN,
-        Language::French => &FR,
-        Language::Portuguese => &PT,
-    }
+    of(Language::resolve(language))
 }
 
 /// `template` with each `{}` replaced by the next of `values`.
@@ -553,7 +609,7 @@ mod tests {
 
     #[test]
     fn a_day_is_written_with_its_month_and_year() {
-        for t in [&EN, &FR, &PT] {
+        for t in Language::ALL.map(of) {
             assert_eq!(t.months.split(' ').count(), 12); // hygiene: twelve months a year, by definition
             let months: Vec<&str> = t.months.split(' ').collect();
             // 2026-09-09 12:00 UTC
@@ -569,7 +625,7 @@ mod tests {
 
     #[test]
     fn a_relative_date_grows_with_its_age_and_gives_way_to_the_day() {
-        for t in [&EN, &FR, &PT] {
+        for t in Language::ALL.map(of) {
             let ages = [0, 120, 7200, 100_000, 5 * 86_400, 90 * 86_400];
             let said: Vec<String> = ages.iter().map(|a| ago_secs(t, *a)).collect();
             // Each age reads differently from the one before it
@@ -589,14 +645,14 @@ mod tests {
     fn a_time_written_by_the_index_reads_back_as_the_same_day() {
         for at in [0, 1_735_646_400, 1_788_955_200 + 3_725] {
             assert_eq!(epoch_of(1970, 1, 1), Some(0));
-            let shown = full_date(&EN, at);
-            assert!(shown.contains(&day(&EN, at)), "{shown}");
+            let shown = full_date(of(Language::English), at);
+            assert!(shown.contains(&day(of(Language::English), at)), "{shown}");
         }
         // 2026-09-09 12:00 UTC, written as the CI writes it
         assert_eq!(parse_time("2026-09-09T12:00:00Z"), Some(1_788_955_200));
         assert_eq!(parse_time("2026-09-09"), Some(1_788_955_200 - 12 * 3600));
         assert_eq!(parse_time("not a date"), None);
-        assert!(full_date(&FR, 1_788_955_200 + 3_725).contains("13:02"));
+        assert!(full_date(of(Language::French), 1_788_955_200 + 3_725).contains("13:02"));
     }
 
     #[test]
@@ -606,15 +662,79 @@ mod tests {
         assert_eq!(fill("{} and {}", &["a"]), "a and ");
     }
 
+    /// Every text of every lang file, by language code.
+    fn files() -> Vec<(&'static str, HashMap<String, String>)> {
+        FILES
+            .iter()
+            .map(|(code, text)| {
+                let texts: HashMap<String, String> =
+                    ron::from_str(text).unwrap_or_else(|error| panic!("lang/{code}.ron: {error}"));
+                (*code, texts)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_language_has_its_file_and_every_file_its_language() {
+        for language in Language::ALL {
+            assert!(
+                FILES.iter().any(|(code, _)| *code == language.code()),
+                "no lang/{}.ron",
+                language.code()
+            );
+        }
+        for (code, _) in FILES {
+            assert!(
+                Language::ALL.iter().any(|l| l.code() == *code),
+                "lang/{code}.ron has no language"
+            );
+        }
+    }
+
+    #[test]
+    fn english_has_every_text_and_no_file_has_a_text_the_launcher_does_not_show() {
+        let english = file("en");
+        for key in KEYS {
+            assert!(english.contains_key(*key), "lang/en.ron lacks {key}");
+        }
+        for (code, texts) in files() {
+            for key in texts.keys() {
+                assert!(
+                    KEYS.contains(&key.as_str()),
+                    "lang/{code}.ron: {key} is no text"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_language_without_a_text_falls_back_on_the_english_one() {
+        let english = file("en");
+        for language in Language::ALL {
+            let own = file(language.code());
+            let texts = of(language);
+            for (key, text) in [
+                ("play", texts.play),
+                ("cancel", texts.cancel),
+                ("language", texts.language),
+            ] {
+                let expected = own.get(key).or_else(|| english.get(key)).unwrap();
+                assert_eq!(text, expected, "{} {key}", language.code());
+            }
+        }
+    }
+
     #[test]
     fn all_languages_have_the_same_places_in_each_text() {
         // A text whose translation lost or gained a `{}` would show a value in the wrong place
-        for (key, en, fr, pt) in pairs() {
-            for translated in [fr, pt] {
+        let english = file("en");
+        for (code, texts) in files() {
+            for (key, translated) in &texts {
+                let Some(en) = english.get(key) else { continue };
                 assert_eq!(
                     en.matches("{}").count(),
                     translated.matches("{}").count(),
-                    "{key}"
+                    "{code} {key}"
                 );
             }
         }
@@ -623,10 +743,19 @@ mod tests {
     #[test]
     fn no_text_is_empty_or_shouts() {
         // The interface is sober: no empty label, no exclamation mark
-        for (key, en, fr, pt) in pairs() {
-            for text in [en, fr, pt] {
-                assert!(!text.trim().is_empty(), "{key}");
-                assert!(!text.contains('!'), "{key}: {text}");
+        for (code, texts) in files() {
+            for (key, text) in &texts {
+                assert!(!text.trim().is_empty(), "{code} {key}");
+                assert!(!text.contains(['!', '！']), "{code} {key}: {text}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_month_list_has_its_twelve_months_in_every_language() {
+        for (code, texts) in files() {
+            if let Some(months) = texts.get("months") {
+                assert_eq!(months.split(' ').count(), 12, "{code}"); // hygiene: twelve months a year, by definition
             }
         }
     }

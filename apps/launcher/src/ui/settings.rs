@@ -101,6 +101,30 @@ fn choice<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, choices: &[(T, &str)]
     changed
 }
 
+/// A choice among many, as a button that opens their list: the languages.
+fn language_menu(ui: &mut Ui, value: &mut Option<Language>, choices: &[(Option<Language>, &str)]) {
+    let shown = choices
+        .iter()
+        .find(|(choice, _)| choice == value)
+        .map_or("", |(_, label)| label);
+    let button = ui.add(Button::new(shown).small().selected(true));
+    let list = egui::Popup::menu(&button)
+        .frame(super::widgets::menu_frame())
+        .show(|ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            egui::ScrollArea::vertical()
+                .max_height(320.0)
+                .show(ui, |ui| {
+                    for (choice, label) in choices {
+                        if super::widgets::menu_item(ui, label, false).clicked() {
+                            *value = *choice;
+                        }
+                    }
+                });
+        });
+    super::widgets::opening(ui.ctx(), list, false);
+}
+
 pub fn page(app: &mut App, ui: &mut Ui) {
     let t = app.t;
     ui.label(theme::heading(t.nav_settings));
@@ -153,16 +177,20 @@ fn launcher_card(app: &mut App, ui: &mut Ui) {
     card(ui, t.settings_launcher, |ui| {
         let s = &mut app.config.settings;
         row(ui, t.language, None, |ui| {
-            choice(
-                ui,
-                &mut s.language,
-                &[
-                    (None, t.language_system),
-                    (Some(Language::English), "English"),
-                    (Some(Language::French), "Français"),
-                    (Some(Language::Portuguese), "Português (Brasil)"),
-                ],
-            );
+            let languages: Vec<(Option<Language>, &str)> =
+                std::iter::once((None, t.language_system))
+                    .chain(
+                        Language::ALL
+                            .into_iter()
+                            .filter(|l| i18n::translated(*l) || s.language == Some(*l))
+                            .map(|l| (Some(l), l.native_name())),
+                    )
+                    .collect();
+            if languages.len() <= 4 {
+                choice(ui, &mut s.language, &languages);
+            } else {
+                language_menu(ui, &mut s.language, &languages);
+            }
         });
         separator(ui);
         row(ui, t.after_launch, None, |ui| {

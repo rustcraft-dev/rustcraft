@@ -1003,7 +1003,7 @@ mod tests {
 
     #[test]
     fn a_refused_change_says_why_in_the_games_words() {
-        let t = &i18n::EN;
+        let t = i18n::of(crate::config::Language::English);
         let refused = |code: &str| Failure::Refused {
             code: code.into(),
             message: "The hub's sentence.".into(),
@@ -1036,7 +1036,12 @@ mod tests {
     #[test]
     fn every_presence_has_a_line_and_a_game_is_named_by_the_build() {
         let view: FriendsView = serde_json::from_str(VIEW).unwrap();
-        for t in [&i18n::EN, &i18n::FR] {
+        for t in [
+            crate::config::Language::English,
+            crate::config::Language::French,
+        ]
+        .map(i18n::of)
+        {
             for friend in &view.friends {
                 let line = presence_line(t, &GameNames::default(), &friend.presence);
                 assert!(!line.trim().is_empty(), "{:?}", friend.presence);
@@ -1045,7 +1050,12 @@ mod tests {
         }
         let bedwars = &view.friends[0].presence;
         // Without the build's names: its id with a capital, as the game falls back
-        assert!(presence_line(&i18n::EN, &GameNames::default(), bedwars).contains("Bedwars"));
+        assert!(presence_line(
+            i18n::of(crate::config::Language::English),
+            &GameNames::default(),
+            bedwars
+        )
+        .contains("Bedwars"));
     }
 
     #[test]
