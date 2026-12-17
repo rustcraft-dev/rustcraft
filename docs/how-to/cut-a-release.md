@@ -110,11 +110,32 @@ of `changelog.d/` it had. It goes straight to the stable channel; the safety net
      <repo>`;
    - `forge` stages the release (`cargo xtask ship stage --channel stable`), lists it first in the
      stable channel, signs, checks and uploads it. Its success is the release's: the launchers
-     offer it at their next start.
+     offer it at their next start;
+   - `web-needed` and `web` build the browser game of the commit `release:` and publish it to the
+     Forge's `v1/web/` (`web.yml`, called), when `v1/web/builds.json` lists no build of the
+     release's protocol yet; a try builds it and publishes nothing. `web.yml` keeps the builds of
+     the two newest stables listed, however far `main` goes.
 5. **After the run**: what the workflow's token pushes starts no other workflow. The hub starts
    Check on `main`'s merge and the rebuild of the site (`apps/hub/README.md`); from a terminal:
    `gh workflow run check.yml --ref main`, then deploy the site. Update the wiki if it says the
    version.
+
+**The official server runs the stable.** From v0.30, `hub.rustcraft.dev` and its worlds follow
+the stable channel, never `main`: within 5 minutes of the job `forge`, the machine's auto-update
+(`AUTO_TRACK=stable`, `apps/hub/README.md`, "Automatic updates") reads the newest stable from the
+Forge, on the machine, and deploys its commit `release:`, waiting for the worlds to stop as for any
+update. `play.rustcraft.dev` then installs the browser game of the stable's protocol, and the
+launchers' Stable joins it. A Deploy from the web admin or `POST /v1/update` goes to the stable too
+(`?target=main` for `main`, by name only). The machine never goes back on its own: a withdrawn
+stable stays deployed until an admin deploys another, and a stable that is not a descendant of
+what runs (made from a nightly older than a `main` deployed by hand) waits for an admin, its log
+naming the migrations it would lack. Release from a nightly that holds every migration of the
+hub that the machine applied (`apps/hub/migrations/`): a hub refuses a database that knows a
+migration it does not.
+
+The nightly and `main` play on the test server, `test.rustcraft.dev`, which deploys each green
+`main` (`AUTO_TRACK=main`; `apps/hub/README.md`, "The test server"): its worlds can be wiped at any
+time.
 
 **Try it first** on the Forge's folder `test/` (`https://dl.rustcraft.dev/test/v1/…`):
 `gh workflow run release.yml --ref main -f nightly=… -f version=0.30 -f try=true`. The whole way

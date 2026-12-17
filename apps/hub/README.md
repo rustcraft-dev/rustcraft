@@ -1884,7 +1884,7 @@ Without the `built` file, the next update builds even when the commit has not ch
 
 ### 13b. Automatic updates
 
-The machine can deploy `main` on its own, with the updater of step 13: `rustcraft-autoupdate.timer`
+The machine deploys on its own, with the updater of step 13: `rustcraft-autoupdate.timer`
 runs `ops/systemd/rustcraft-autoupdate.sh` every 5 minutes, which leaves the same request as Update the
 Hub, naming the commit to deploy (`{"id":…,"commit":…}`); the updater fast-forwards the checkout to
 that commit, which must be one of `main`'s, and goes on as for any update. Ship › Deploys lists
@@ -1892,7 +1892,24 @@ these updates, asked by no one. Nothing is opened to GitHub, and GitHub holds no
 machine: the machine asks (`git fetch`, and GitHub's public API for the CI's results, 4 requests
 a run at most, only when there is something to deploy).
 
-It asks for an update when all of these hold, and says why not otherwise:
+What it follows is `AUTO_TRACK`, in `/etc/default/rustcraft-update`:
+
+- `stable` (the default, the official server's since v0.30): the commit of the newest release of
+  the Forge's stable channel, read on the machine (`FORGE_ROOT/v1/channels/stable.json`,
+  `/srv/rustcraft-forge`), the commit `release:` that `release.yml` merged into `main`. Its CI is
+  the release's: no run of Check is read. It is deployed when it changes something the machine
+  runs since `built` and is a descendant of it: never an older commit (a withdrawn stable stays
+  deployed until an admin decides), and a stable beside what runs waits for an admin, the log
+  naming the migrations it would lack. The worlds and the rejections below hold as for `main`;
+- `main` (the test server's): each green commit of `main`, as below.
+
+The script writes `tracking.json` in the update folder (`{"track","version","commit","checked_at"}`):
+the hub reads it to say on Ship › Pipeline and Deploys that the server follows the stable `v0.N`,
+and an update asked from the game or the web admin (`POST /v1/update`, Deploy) goes to that stable
+too where it follows the stable channel: the hub names its commit, read from the Forge, in the
+request. `POST /v1/update?target=main` (or Deploy's `?target=main`) deploys `main` by name.
+
+With `AUTO_TRACK=main`, it asks for an update when all of these hold, and says why not otherwise:
 
 - `main` changes, since the commit of the running images (`built`), something the machine runs:
   the server, `shared`, `crates/protocol`, `sdk/modapi`, `sdk/minigame-kit`,

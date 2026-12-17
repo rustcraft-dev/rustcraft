@@ -1,7 +1,7 @@
 # Caddy
 
 `rustcraft.caddy` is the configuration of the sites of rustcraft.dev on the official machine,
-one block per name. Four names serve something:
+one block per name.
 
 | Address | What | Served from |
 |---|---|---|
@@ -11,6 +11,7 @@ one block per name. Four names serve something:
 | rustcraft.dev/status/ | the state of the network (`apps/web/status`) | `/srv/rustcraft/apps/web/status/build` |
 | play.rustcraft.dev | the browser game (`apps/web/play`) | `/srv/rustcraft-play/current` |
 | hub.rustcraft.dev | the hub's API, and its web admin at `/admin/` | the hub |
+| test.rustcraft.dev | the test server: its hub's API and admin, and its browser game at `/play/` | the test hub (`apps/hub/README.md`, "The test server"), `/srv/rustcraft-play-test/current` |
 | dl.rustcraft.dev | the Forge: the builds of the game, the launcher and the sites, and their manifests | `/srv/rustcraft-forge` (sent by rsync) |
 
 The wiki, the account and the status are SvelteKit apps of their own, built with their prefix
@@ -34,7 +35,7 @@ it carries no SSH); the public address is the variable `FORGE_URL`. Manifests ar
 launcher's key (`LAUNCHER_SIGNING_KEY`), which every installed launcher already trusts. Blobs (`/v1/blobs/<sha256>`) never change and are cached for a year; every
 other file, the manifests among them, for a minute.
 
-play.rustcraft.dev and hub.rustcraft.dev resolve straight to the machine (no proxy): the game
+play.rustcraft.dev, hub.rustcraft.dev and test.rustcraft.dev resolve straight to the machine (no proxy): the game
 servers listen on UDP at play.rustcraft.dev, and the hub limits requests, the admin's logins
 among them, by the address of the client, which a proxy would hide. The others sit behind
 Cloudflare's proxy. The zone's records and settings are in
@@ -53,6 +54,11 @@ After a change, as root:
 cd /srv/rustcraft && git pull --ff-only
 caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy
 ```
+
+The official server, `hub.rustcraft.dev`, runs the newest stable release, never `main`: its
+auto-update follows the Forge's stable channel (`AUTO_TRACK=stable`, `apps/hub/README.md`,
+"Automatic updates"), and `play.rustcraft.dev` the browser game of its protocol. `main` goes to
+the test server, `test.rustcraft.dev`.
 
 The static sites are built in their checkout on the machine, in the workspace of the sites
 (`apps/web/README.md`): `cd /srv/rustcraft/apps/web && bun install --frozen-lockfile && bun run
