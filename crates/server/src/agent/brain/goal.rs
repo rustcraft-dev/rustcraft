@@ -35,7 +35,7 @@ use super::planner::{plan, Goal, PlanState, PlanStep};
 use super::skill::{Skill, SkillCtx, Step};
 use super::skills::craft::{Craft, Smelt};
 use super::skills::gather::{Gather, REMEMBERED_REACH};
-use super::skills::home::{kept_by_default, Loot, Shelter, Store};
+use super::skills::home::{kept_by_default, Loot, Shelter, Sleep, Store};
 use super::skills::hunt::{Fight, Hunt};
 use super::skills::stairs::Staircase;
 use super::skills::{block_at, count, feet_cell, idle, is_exposed, is_solid};
@@ -58,6 +58,8 @@ const CLIMB_MARGIN: i32 = 12;
 const MOST_CLIMB_SHARE: f32 = 0.5;
 /// The sticks a body takes down with it, for spare tools made from the rock and the ores.
 const KEPT_STICKS: u32 = 8;
+/// How far a body goes to sleep in a bed it knows of, in blocks.
+const BED_REACH: f32 = 32.0;
 /// How far a body goes for the chest of a village, in blocks.
 const LOOT_REACH: f32 = 32.0;
 /// How near a village a chest stands to be one of its chests, in blocks.
@@ -461,7 +463,21 @@ impl Pursue {
                         }
                     }
                 }
-                Need::Shelter => Box::new(Shelter::new(ticks_to_day(day_tick.unwrap_or(0)))),
+                Need::Shelter => {
+                    let night = ticks_to_day(day_tick.unwrap_or(0));
+                    // a bed known near, at the surface: slept in, the night skipped
+                    let bed = ctx
+                        .memory
+                        .near(Some(MemoryKind::Bed), feet, BED_REACH)
+                        .into_iter()
+                        .map(|thing| thing.pos())
+                        .next()
+                        .filter(|_| !underground);
+                    match bed {
+                        Some(bed) => Box::new(Sleep::new(bed, night)),
+                        None => Box::new(Shelter::new(night)),
+                    }
+                }
                 Need::SpareTool(tool) => {
                     // made while the worn one still digs: from underground, back up first if
                     // it wants the surface, the errand knowing where the surface is

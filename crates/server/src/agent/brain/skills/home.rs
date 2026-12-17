@@ -20,6 +20,7 @@ use super::{
 use crate::agent::brain::memory::MemoryKind;
 use crate::agent::brain::needs::gives_light;
 use crate::agent::brain::skill::{Skill, SkillCtx, Step};
+use crate::bots::BotOrders;
 
 /// How long a body tries to lay one block of its shelter before it gives up, in ticks.
 const LAY_TICKS: u32 = 20 * 5;
@@ -59,6 +60,9 @@ pub struct Shelter {
 /// How deep a body under the sky digs for its shelter, and for how long at most, in ticks.
 const SHELTER_DEPTH: i32 = 3;
 const DIG_TICKS: u32 = 20 * 30;
+/// How long a body tries to get to a bed and lie in it, in ticks, and how often it clicks on it.
+const SLEEP_TICKS: u32 = 20 * 45;
+const LIE_EVERY: u32 = 20;
 /// How long it digs and builds in all before it gives the shelter up, in ticks.
 const BUILD_TICKS: u32 = 20 * 60;
 
@@ -481,5 +485,89 @@ impl Skill for Loot {
             "looting the chest at {} {} {}",
             self.chest.x, self.chest.y, self.chest.z
         )
+    }
+}
+
+/// Sleeps the night in the bed at `bed`: walks to it, lies down, and waits to wake; a bed it
+/// cannot reach or lie in leaves it to a shelter for the night instead.
+pub struct Sleep {
+    bed: IVec3,
+    night: u32,
+    ticks: Ticks,
+    lying: Ticks,
+    slept: bool,
+    fallback: Option<Shelter>,
+}
+
+impl Sleep {
+    /// The bed at `bed`, for a night of `night` ticks at most.
+    pub fn new(bed: IVec3, night: u32) -> Self {
+        Self {
+            bed,
+            night,
+            ticks: Ticks::default(),
+            lying: Ticks::default(),
+            slept: false,
+            fallback: None,
+        }
+    }
+}
+
+impl Skill for Sleep {
+    fn name(&self) -> String {
+        "sleep".to_string()
+    }
+
+    fn tick(&mut self, ctx: &SkillCtx) -> Step {
+        if let Some(shelter) = &mut self.fallback {
+            return shelter.tick(ctx);
+        }
+        let Some(player) = ctx.player() else {
+            return Step::Failed("the body is not in the world".to_string());
+        };
+        if player.is_dead() {
+            return Step::Failed("the body died".to_string());
+        }
+        if player.sleeping.is_some() {
+            self.slept = true;
+            return idle();
+        }
+        // woken: the night is over
+        if self.slept {
+            return Step::Done;
+        }
+        let bed = block_at(&ctx.world_map.chunks, self.bed);
+        let tried = self.ticks.tick();
+        if !bed.is_some_and(|bed| bed.is_bedroll()) || tried > SLEEP_TICKS {
+            self.fallback = Some(Shelter::new(self.night.saturating_sub(tried)));
+            return idle();
+        }
+        if !in_reach(player, self.bed) {
+            return Step::Orders(go_orders(
+                walk_near(player, self.bed).unwrap_or(player.position),
+                None,
+            ));
+        }
+        // in reach: a right click on it, again now and then until it lies down
+        let click = self.lying.tick() % LIE_EVERY < LIE_EVERY / 2;
+        Step::Orders(BotOrders {
+            look_at: Some(centre(self.bed)),
+            use_item: click,
+            ..Default::default()
+        })
+    }
+
+    fn progress(&self) -> String {
+        if self.fallback.is_some() {
+            return "no bed to lie in: sheltering".to_string();
+        }
+        if self.slept {
+            "sleeping".to_string()
+        } else {
+            format!(
+                "going to bed at {} {} {}",
+                self.bed.x, self.bed.y, self.bed.z
+            )
+        }
     }
 }

@@ -492,3 +492,44 @@ fn a_body_works_at_the_table_of_a_village_house_rather_than_make_one() {
         "a table was made: {held} held, {standing} standing"
     );
 }
+
+/// The bug caught: a body that knew of a bed lived the night through in a hole it dug, the
+/// night not skipped. At night, a body sent to the bed of a house goes in, its door opened
+/// and shut, and lies down in it.
+#[test]
+fn a_body_sleeps_the_night_in_the_bed_of_a_house() {
+    let door = IVec3::new(0, 1, 6);
+    let mut laid = Vec::new();
+    let chunks = flat(|chunks| {
+        laid = village::stamp(chunks, PieceKind::SmallHouse, VillageStyle::Plains, door);
+    });
+    let beds = cells_of(&laid, BlockId::Bedroll);
+    let bed = *beds
+        .iter()
+        .find(|at| {
+            chunks
+                .get_block(**at)
+                .is_some_and(|block| block.level & shared::world::decor::BED_HEAD != 0)
+        })
+        .expect("a small house holds a bed");
+    let mut chunks = chunks;
+    chunks.take_changed_blocks();
+    let mut world_map = ServerWorldMap {
+        name: "bed".into(),
+        chunks,
+        game_mode: GameMode::Survival,
+        difficulty: Difficulty::Peaceful,
+        ..Default::default()
+    };
+    let id = bots::spawn(&mut world_map, "Claude", Vec3::new(0.5, 1.0, 0.5)).expect("a body");
+    assert!(world_map.bots.give_legs(id));
+    // midnight: half a day after noon
+    let midnight = NOON + shared::DAY_DURATION_IN_TICKS / 2;
+    let mut app = tick_app(world_map, midnight);
+    let mut sleep = super::home::Sleep::new(bed, shared::DAY_DURATION_IN_TICKS as u32 / 2);
+    let mut lay = false;
+    play(&mut app, id, &mut sleep, 60 * SECOND, |world_map| {
+        lay |= world_map.players[&id].sleeping.is_some();
+    });
+    assert!(lay, "never lay in the bed: {}", sleep.progress());
+}
