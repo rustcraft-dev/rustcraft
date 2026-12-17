@@ -99,7 +99,7 @@ pub struct TimerInfo {
 pub const TIMERS: &[TimerInfo] = &[
     TimerInfo {
         id: "autoupdate",
-        what: "deploys main on a green deploy-ok of Check",
+        what: "deploys each new stable version (or main, where AUTO_TRACK=main)",
         timer: true,
     },
     TimerInfo {
@@ -115,6 +115,11 @@ pub const TIMERS: &[TimerInfo] = &[
     TimerInfo {
         id: "web-update",
         what: "the game in the browser, play.rustcraft.dev",
+        timer: true,
+    },
+    TimerInfo {
+        id: "site-update",
+        what: "builds rustcraft.dev again after a release or a push of the site",
         timer: true,
     },
     TimerInfo {

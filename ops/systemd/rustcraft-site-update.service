@@ -1,0 +1,19 @@
+# Builds rustcraft.dev again when the Forge's channels or the site's code changed (see the
+# script). Started by rustcraft-site-update.timer; its settings are in /etc/default/rustcraft-update.
+# Installed by ops/caddy/README.md, "The static sites".
+[Unit]
+Description=rustcraft: build rustcraft.dev again when what it shows changed
+Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/ops/caddy/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/default/rustcraft-update
+ExecStart=/usr/local/sbin/rustcraft-site-update.sh
+TimeoutStartSec=30min
+# It yields to the hub, Caddy and the worlds
+Nice=10
+IOSchedulingClass=idle
+PrivateTmp=yes
+ProtectHome=read-only

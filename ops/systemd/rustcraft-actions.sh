@@ -58,8 +58,8 @@ keep=200
 
 # The lists. Keep them in step with apps/hub/src/actions.rs: a test of the hub reads them here.
 KINDS=(autoupdate.pause autoupdate.resume timer.run timer.pause timer.resume sites.rebuild forge.gc cache.purge container.restart)
-TIMERS=(autoupdate backup forge-gc web-update codebase docker-firewall)
-PAUSABLE=(backup forge-gc web-update codebase)
+TIMERS=(autoupdate backup forge-gc web-update site-update codebase docker-firewall)
+PAUSABLE=(backup forge-gc web-update site-update codebase)
 SITES=(site account status)
 CONTAINERS=(realm-agent)
 PURGED_HOSTS=(rustcraft.dev dl.rustcraft.dev)
@@ -203,10 +203,14 @@ hub_dir() {
 
 rebuild() {
     local site=$1
-    git -c safe.directory="$web_repo" -C "$web_repo" pull --ff-only || return
-    (cd "$web_repo/apps/web" && "$bun" install --frozen-lockfile && "$bun" run "build:$site") || return
-    mkdir -p "$state/sites"
-    git -c safe.directory="$web_repo" -C "$web_repo" rev-parse HEAD > "$state/sites/$site"
+    # never beside a build of rustcraft-site-update.sh, which takes the same lock
+    (
+        flock -w 1200 9 || exit
+        git -c safe.directory="$web_repo" -C "$web_repo" pull --ff-only || exit
+        (cd "$web_repo/apps/web" && "$bun" install --frozen-lockfile && "$bun" run "build:$site") || exit
+        mkdir -p "$state/sites"
+        git -c safe.directory="$web_repo" -C "$web_repo" rev-parse HEAD > "$state/sites/$site"
+    ) 9> "$state/sites.lock"
 }
 
 # Does the action $2 on $3 (both checked) of the request $1.

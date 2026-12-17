@@ -1,0 +1,15 @@
+# Every 3 minutes, rustcraft-site-update.service builds rustcraft.dev again when a nightly, a
+# stable, a withdraw or a push of the site changed what it shows. Pause it by stopping this timer.
+# Installed by ops/caddy/README.md, "The static sites".
+[Unit]
+Description=rustcraft: look whether rustcraft.dev must be built again, every 3 minutes
+Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/ops/caddy/README.md
+
+[Timer]
+OnActiveSec=1min
+OnBootSec=3min
+OnUnitInactiveSec=3min
+RandomizedDelaySec=15s
+
+[Install]
+WantedBy=timers.target

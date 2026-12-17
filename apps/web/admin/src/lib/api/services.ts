@@ -11,6 +11,7 @@ export type TimerId =
 	| 'backup'
 	| 'forge-gc'
 	| 'web-update'
+	| 'site-update'
 	| 'codebase'
 	| 'docker-firewall'
 	| (string & {});
