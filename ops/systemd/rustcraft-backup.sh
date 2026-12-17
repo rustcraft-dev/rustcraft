@@ -29,6 +29,7 @@ docker compose -f "$hub/compose.yaml" exec -T db pg_dump -U hub -Fc \
     --exclude-table-data='telemetry_seconds*' --exclude-table-data='telemetry_minutes' \
     --exclude-table-data='telemetry_events' --exclude-table-data='telemetry_snapshots' \
     --exclude-table-data='telemetry_runs' --exclude-table-data='server_telemetry_*' \
+    --exclude-table-data='claude_*' \
     hub > "$dump.part"
 mv "$dump.part" "$dump"
 echo "rustcraft-backup: wrote $dump ($(stat -c %s "$dump") bytes)"
