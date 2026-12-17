@@ -360,6 +360,20 @@ fn dig_pocket(chunks: &mut ChunkMap, feet: IVec3) {
     }
 }
 
+/// What `player` holds, stack by stack: the items and their counts, the most first.
+fn holding(player: &shared::players::Player) -> String {
+    let mut held = std::collections::BTreeMap::<String, u32>::new();
+    for stack in player.inventory.inner.values() {
+        *held.entry(stack.item_id.name()).or_default() += stack.nb;
+    }
+    let mut held: Vec<_> = held.into_iter().collect();
+    held.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    held.iter()
+        .map(|(item, nb)| format!("{item} {nb}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// How a challenge went.
 #[derive(Debug, Clone, Default)]
 struct Outcome {
@@ -511,6 +525,18 @@ fn play_goals(
         events.extend(lock(&board).take_events());
         events.extend(brain.take_events());
         let board = lock(&board);
+        // what the body holds at the end of each goal, so that a failure further on reads
+        if let Some(player) = app.world().resource::<ServerWorldMap>().players.get(&id) {
+            eprintln!(
+                "{name}: {goal}: ended {}, holding {}",
+                match &end {
+                    End::Done => "done",
+                    End::Failed(_) => "failed",
+                    End::TimedOut => "timed out",
+                },
+                holding(player)
+            );
+        }
         outcome.done.extend(board.done.iter().cloned());
         outcome.replans += board.replans;
         outcome.stuck.extend(stuck);
