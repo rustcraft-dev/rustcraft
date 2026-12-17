@@ -3,7 +3,7 @@
 blank_issues_enabled: false
 contact_links:
   - name: Ask on Discord
-    url: https://discord.gg/JNK8TDWS8j
+    url: https://discord.gg/vfEzMfTK68
     about: Questions, help with the game or a mod, ideas to talk over.
   - name: Security vulnerability
     url: https://github.com/rustcraft-dev/rustcraft/security/advisories/new

@@ -6,13 +6,13 @@ on its official server. Written in Rust with [Bevy](https://bevy.org).
 [![Check](https://github.com/rustcraft-dev/rustcraft/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/rustcraft-dev/rustcraft/actions/workflows/check.yml)
 [![Download](https://img.shields.io/badge/download-rustcraft.dev-orange)](https://rustcraft.dev/download/)
 [![Release](https://img.shields.io/github/v/release/rustcraft-dev/rustcraft?label=release)](https://github.com/rustcraft-dev/rustcraft/releases/latest)
-[![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/JNK8TDWS8j)
+[![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/vfEzMfTK68)
 [![Stars](https://img.shields.io/github/stars/rustcraft-dev/rustcraft?style=flat)](https://github.com/rustcraft-dev/rustcraft/stargazers)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20CC%20BY--SA%204.0-blue)](./LICENSE.txt)
 
 [Download](https://rustcraft.dev/download/) ·
 [Wiki](https://rustcraft.dev/wiki/) ·
-[Discord](https://discord.gg/JNK8TDWS8j) ·
+[Discord](https://discord.gg/vfEzMfTK68) ·
 [Official server](./docs/play/games/lobby.md) ·
 [Mods](./docs/MODS.md)
 
@@ -42,7 +42,7 @@ Download the launcher, or the game for **Windows**, **Linux** or **macOS**, from
 `bin/rustcraft`; keep `data/` beside `bin/`.
 [Install the game](./docs/play/install.md) has the details.
 
-Questions, bugs, ideas: the [Discord](https://discord.gg/JNK8TDWS8j).
+Questions, bugs, ideas: the [Discord](https://discord.gg/vfEzMfTK68).
 
 Run a server with one command:
 
@@ -98,7 +98,7 @@ and how to keep the builds short: [Build the game](./docs/tutorials/first-build.
 - [Issues](https://github.com/rustcraft-dev/rustcraft/issues): bugs, feedback from a game, ideas.
 - [Good first issues](https://github.com/rustcraft-dev/rustcraft/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22):
   a place to start.
-- [Discord](https://discord.gg/JNK8TDWS8j): to ask before starting, or to talk a change over.
+- [Discord](https://discord.gg/vfEzMfTK68): to ask before starting, or to talk a change over.
 - [SECURITY.md](./SECURITY.md): how to report a vulnerability.
 
 The textures, sounds and fonts and where they come from: [docs/ASSETS.md](./docs/ASSETS.md).
