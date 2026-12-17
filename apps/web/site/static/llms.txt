@@ -1,0 +1,31 @@
+# rustcraft
+
+> rustcraft is a free and open-source voxel sandbox game written in Rust with the Bevy engine: survival in generated worlds, the Abyss to go down into, space above the clouds, and the mini-games of an official server.
+
+## The game
+
+- Procedural worlds with biomes, villages, dungeons and caves.
+- Survival with hunger, tools, a furnace, enchantments, alchemy and hostile creatures; creative mode with every block.
+- The Abyss: a shaft 400 blocks across, down to a boss.
+- Multiplayer: open a solo world to friends, play in a realm, join a server or run one (a Docker image), or play the mini-games of the official server, which asks for a free rustcraft account.
+- Mods written in Rust and compiled to WebAssembly, loaded while the server runs; blocks, items, recipes and creatures are data files.
+
+## Platforms
+
+- Windows, Linux and macOS, through the rustcraft launcher, which installs the game and keeps it up to date.
+- Android (an APK), and iPhone and iPad (an app the player signs, not in the App Store).
+- A web browser with WebGPU, at https://play.rustcraft.dev, for servers only.
+
+## Licence
+
+The code and the original assets are under the MIT licence; the textures derived from the Pixel Perfection pack under CC BY-SA 4.0. See https://github.com/rustcraft-dev/rustcraft/blob/main/LICENSE.txt.
+
+## Links
+
+- [Site](https://rustcraft.dev/)
+- [Download](https://rustcraft.dev/download/)
+- [The game and its mini-games](https://rustcraft.dev/game/)
+- [Wiki](https://rustcraft.dev/wiki/): every item, block, recipe, creature and biome, read from the game's code, and the guides for players, modders and hosts
+- [Release notes](https://rustcraft.dev/changelog/)
+- [Source code on GitHub](https://github.com/rustcraft-dev/rustcraft)
+- [Discord](https://discord.gg/JNK8TDWS8j)

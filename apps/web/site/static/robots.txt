@@ -1,3 +1,6 @@
-# allow crawling everything by default
+# Everything may be crawled but the player's account and the downloads' files
 User-agent: *
-Disallow:
+Disallow: /account/
+Disallow: /dl/
+
+Sitemap: https://rustcraft.dev/sitemap.xml
