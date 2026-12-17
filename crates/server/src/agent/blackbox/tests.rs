@@ -238,6 +238,14 @@ fn a_message_follows_soon_after_or_with_words_that_correct() {
     assert!(!is_follow_up(late, "nonante blocs"));
 }
 
+#[test]
+fn the_language_of_a_message_is_guessed_from_its_words() {
+    assert_eq!(request::guess_lang("non, plus haute"), Some("fr"));
+    assert_eq!(request::guess_lang("construis une tour à côté"), Some("fr"));
+    assert_eq!(request::guess_lang("build me a tower"), Some("en"));
+    assert_eq!(request::guess_lang("42"), None);
+}
+
 /// The bug caught: the sessions piled up on the disk with no end.
 #[test]
 fn the_oldest_sessions_are_removed_as_one_opens() {

@@ -338,13 +338,15 @@ pub fn is_follow_up(since: Option<u64>, message: &str) -> bool {
 /// The language of `message`, guessed from a few words and letters: `fr`, `en`, or none. A
 /// heuristic: the server is not told the language of the player's game.
 pub fn guess_lang(message: &str) -> Option<&'static str> {
-    const FR: [&str; 16] = [
+    const FR: [&str; 24] = [
         "le",
         "la",
         "les",
         "un",
         "une",
         "des",
+        "du",
+        "de",
         "je",
         "tu",
         "moi",
@@ -355,6 +357,12 @@ pub fn guess_lang(message: &str) -> Option<&'static str> {
         "pas",
         "avec",
         "pour",
+        "non",
+        "oui",
+        "plus",
+        "ici",
+        "mais",
+        "dans",
     ];
     const EN: [&str; 14] = [
         "the", "a", "an", "is", "me", "make", "build", "and", "with", "for", "it", "you", "my",
