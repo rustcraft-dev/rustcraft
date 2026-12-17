@@ -18,8 +18,9 @@ use shared::world::solar::{PlanetClock, Solar, View};
 use shared::world::BiomeSet;
 use shared::{DAY_DURATION_IN_TICKS, NOON_IN_DAY};
 
-use super::harness::Harness;
+use super::harness::{Harness, SERVER};
 use super::places::{enter_at, settle_frames, shoot};
+use crate::camera::CameraController;
 use crate::player::{CurrentPlayerMarker, PlayerBody};
 use crate::ui::hud::minimap::system_map::{MapView, SystemMap};
 use crate::world::celestial::sky_rotation;
@@ -34,6 +35,8 @@ use crate::world::{ChunkMaterial, ClientWorldMap, GraphicsSettings, MeshBacklog,
 struct Stage {
     h: Harness,
     solar: Arc<Solar>,
+    /// The roots of the UI it hid, and how each was shown.
+    hidden: Vec<(Entity, Display)>,
 }
 
 /// A day's tick: `day` since the full moon of tick 0, `hour` of the clock (12 noon).
@@ -44,7 +47,7 @@ fn tick(day: u64, hour: f32) -> u64 {
 
 impl Stage {
     fn enter(name: &str, stand: Vec3) -> Self {
-        let mut h = enter_at(
+        let h = enter_at(
             name,
             42,
             &["space".to_string()],
@@ -54,6 +57,12 @@ impl Stage {
             stand,
             None,
         );
+        Self::around(h)
+    }
+
+    /// The stage of the client of `h`, once its chunks are meshed: the sky alone, the planets
+    /// holding still.
+    fn around(mut h: Harness) -> Self {
         let solar = h.world().resource::<ClientWorldMap>().blocks.solar();
         let solar = solar.expect("the pack tells its system").clone();
         h.wait_until("the chunks meshed", Duration::from_secs(600), |w| {
@@ -62,18 +71,41 @@ impl Stage {
         settle_frames(&mut h, 4.);
         // the sky alone, without the player
         h.hide_the_view_model();
+        let hidden = Self::hide_the_ui(h.world_mut());
         let world = h.world_mut();
-        let mut nodes = world.query_filtered::<&mut Node, Without<ChildOf>>();
-        for mut node in nodes.iter_mut(world) {
-            node.display = Display::None;
-        }
         let mut bodies = world.query_filtered::<&mut Visibility, With<PlayerBody>>();
         for mut body in bodies.iter_mut(world) {
             *body = Visibility::Hidden;
         }
         // the planets hold still from one picture to the next
         world.insert_resource(DayStill(true));
-        Self { h, solar }
+        Self { h, solar, hidden }
+    }
+
+    /// Hides the roots of the UI, and gives how each was shown.
+    fn hide_the_ui(world: &mut World) -> Vec<(Entity, Display)> {
+        let mut nodes = world.query_filtered::<(Entity, &mut Node), Without<ChildOf>>();
+        nodes
+            .iter_mut(world)
+            .map(|(entity, mut node)| {
+                let shown = node.display;
+                node.display = Display::None;
+                (entity, shown)
+            })
+            .collect()
+    }
+
+    /// Shows the UI again for `run`, which types commands into the chat, then hides it again.
+    fn with_the_ui(&mut self, run: impl FnOnce(&mut Harness)) {
+        let world = self.h.world_mut();
+        for (entity, shown) in self.hidden.drain(..) {
+            if let Some(mut node) = world.get_mut::<Node>(entity) {
+                node.display = shown;
+            }
+        }
+        self.h.frames(2);
+        run(&mut self.h);
+        self.hidden = Self::hide_the_ui(self.h.world_mut());
     }
 
     /// Shows the chunks around the player, or not, where the camera is too far for them.
@@ -667,6 +699,236 @@ fn a_station_from_afar() {
         .iter(world)
         .count();
     assert_eq!(marks, 1, "the station marked on the minimap");
+}
+
+/// The place of the open space where `a_founded_station` founds its station: over the point
+/// `ground` of the Earth at `time`, a little aside, between the lowest and the highest orbits.
+fn a_place_over(solar: &Solar, ground: Vec3, time: f64) -> IVec3 {
+    use shared::world::solar::station::OrbitKind;
+    let view = solar.view(ground, time, Solar::anchor_of(ground.x, ground.z));
+    let over = (view.at - solar.centre).normalize();
+    let (lowest, highest) = solar.station_radii();
+    [0.15, 0.3, 0.05, 0.5]
+        .into_iter()
+        .flat_map(|aside| {
+            let way = (over + view.turn * Vec3::new(aside, 0., aside)).normalize();
+            [0.2, 0.4, 0.6].map(|share| solar.centre + way * (lowest + (highest - lowest) * share))
+        })
+        .map(Vec3::floor)
+        .find(|at| {
+            let figures = solar.orbit_figures(OrbitKind::Fixed, *at + 0.5, time);
+            figures.is_ok()
+        })
+        .expect("a place for a station over the ground")
+        .as_ivec3()
+}
+
+/// Builds by commands around the cell `core` of the open space a station one knows from afar: a
+/// ring of white concrete with two spokes of iron, a hub of glass, a mast and a wing of solar
+/// panels over it, the orbital core in the middle; all joined to the core.
+fn build_a_station(h: &mut Harness, core: IVec3) {
+    let at = |x: i32, y: i32, z: i32| {
+        let at = core + IVec3::new(x, y, z);
+        format!("{} {} {}", at.x, at.y, at.z)
+    };
+    for command in [
+        format!(
+            "/fill {} {} white_concrete walls cylinder",
+            at(-40, -1, -40),
+            at(40, 2, 40)
+        ),
+        format!(
+            "/fill {} {} glass hollow sphere",
+            at(-8, -8, -8),
+            at(8, 8, 8)
+        ),
+        format!("/fill {} {} iron_block", at(-40, -2, -1), at(40, 0, 1)),
+        format!("/fill {} {} iron_block", at(-1, -2, -40), at(1, 0, 40)),
+        format!("/fill {} {} iron_block", at(0, 8, 0), at(0, 20, 0)),
+        format!("/fill {} {} solar_panel", at(-30, 20, -4), at(30, 20, 4)),
+        format!("/fill {} {} copper_block", at(36, -3, -6), at(44, 4, 6)),
+        format!("/fill {} {} copper_block", at(-44, -3, -6), at(-36, 4, 6)),
+        format!("/setblock {} orbital_core", at(0, 0, 0)),
+    ] {
+        h.command(&command);
+        h.frames(5);
+    }
+}
+
+/// A station built by commands in the open space and founded by `/station found`, as a
+/// player's server makes it: on the map of the system, from inside looking at the Earth, from
+/// the open space a few hundred blocks away, and from the ground by day and by night.
+#[test]
+#[ignore = "review pictures: UI_SNAPSHOTS=1 cargo test --release -p client --lib e2e::solar_look::a_founded -- --ignored"]
+fn a_founded_station_from_inside_from_afar_and_from_the_ground() {
+    use shared::world::solar::station::{alcove_cell, alcove_middle};
+    use shared::world::solar::Frame;
+    use shared::world::BlockId;
+
+    use super::places::settle;
+    use super::space_living::{local_player, quiet_chat};
+    use crate::world::solar::SolarClock;
+    use crate::world::vault_look::far_stations::StationPictures;
+
+    let mut h = enter_at(
+        "FoundedStation",
+        42,
+        &["space".to_string()],
+        BiomeSet::Classic,
+        false,
+        16,
+        GROUND,
+        None,
+    );
+    let solar = h.world().resource::<ClientWorldMap>().blocks.solar();
+    let solar = solar.expect("the pack tells its system").clone();
+    let core = a_place_over(&solar, GROUND, h.world().resource::<SolarClock>().time);
+    let core_block = BlockId::from_name("orbital_core");
+    // its feet on the core
+    let feet = core.as_vec3() + Vec3::new(0.5, 1., 0.5);
+    h.command(&format!("/tp {} {} {}", feet.x, feet.y, feet.z));
+    h.wait_until("the player in the open space", SERVER, |w| {
+        local_player(w).position.distance(core.as_vec3()) < 4.
+    });
+    build_a_station(&mut h, core);
+    h.wait_until("the station built", SERVER, |w| {
+        let world = w.resource::<ClientWorldMap>();
+        world.blocks.get_block(core).map(|block| block.id) == core_block
+    });
+    h.command("/station found Anneau fixed");
+    h.wait_until("the founder on its station with its picture", SERVER, |w| {
+        let world = w.resource::<ClientWorldMap>();
+        let Some(solar) = world.blocks.solar() else {
+            return false;
+        };
+        let Some(station) = solar.stations.first() else {
+            return false;
+        };
+        let pictured = w
+            .resource::<StationPictures>()
+            .0
+            .get(&station.id)
+            .is_some_and(|picture| !picture.is_empty());
+        pictured
+            && solar.frame_of(local_player(w).position) == Frame::Station(0)
+            && world
+                .blocks
+                .get_block(alcove_cell(station.alcove))
+                .map(|b| b.id)
+                == core_block
+    });
+    let pictured = h
+        .world()
+        .resource::<StationPictures>()
+        .0
+        .values()
+        .next()
+        .unwrap()
+        .cells
+        .len();
+    eprintln!("the picture of the station has {pictured} cells");
+
+    // the map of the system, near the Earth, the camera the player's for it to show where it is
+    quiet_chat(&mut h);
+    let world = h.world_mut();
+    let camera = world
+        .query_filtered::<Entity, With<Camera3d>>()
+        .iter(world)
+        .next()
+        .unwrap();
+    world.entity_mut(camera).insert(CameraController::default());
+    h.frames(10);
+    h.world_mut().resource_mut::<SystemMap>().view = MapView::System;
+    h.press(KeyCode::KeyM);
+    h.frames(4);
+    let world = h.world_mut();
+    let sight = world
+        .resource::<crate::world::solar::SolarSight>()
+        .0
+        .clone();
+    let sight = sight.expect("a system");
+    world
+        .resource_mut::<SystemMap>()
+        .zoom_on(&sight, Lock::Earth, 12.);
+    h.frames(30);
+    h.snapshot("founded_station_map");
+    h.press(KeyCode::KeyM);
+    h.frames(4);
+    h.world_mut()
+        .entity_mut(camera)
+        .remove::<CameraController>();
+
+    let mut s = Stage::around(h);
+    let station = s.solar.stations[0].clone();
+    let middle = alcove_middle(station.alcove);
+    let morning = tick(1, 9.5);
+    let place = s.solar.station_place(&station, morning as f64);
+    let to_earth = (s.solar.centre - place).normalize();
+    let side = to_earth.any_orthonormal_vector();
+    // from inside: through the glass of the hub, and from beside the ring, the Earth under it
+    s.shoot(
+        "founded_station_inside_hub",
+        morning,
+        middle + Vec3::Y * 1.6,
+        (to_earth + side * 0.6).normalize(),
+        -to_earth,
+    );
+    let eye = middle + side * 75. - to_earth * 30.;
+    s.shoot(
+        "founded_station_inside_beside_the_ring",
+        morning,
+        eye,
+        (middle + to_earth * 60. - eye).normalize(),
+        -to_earth,
+    );
+    // from the open space, a few hundred blocks away
+    let sun = s.sun_in_space(morning);
+    for (name, from, far) in [
+        (
+            "lit",
+            (sun + 0.5 * sun.any_orthonormal_vector()).normalize(),
+            300.,
+        ),
+        ("over_the_earth", -to_earth, 450.),
+    ] {
+        let eye = place + from * far;
+        eprintln!("{name}: {:?}", s.solar.frame_of(eye));
+        s.shoot(
+            &format!("founded_station_from_space_{name}"),
+            morning,
+            eye,
+            -from,
+            if from.y.abs() > 0.9 { Vec3::X } else { Vec3::Y },
+        );
+    }
+    // from the ground, by day and by night
+    s.with_the_ui(|h| {
+        h.command(&format!("/tp {} {} {}", GROUND.x, GROUND.y - 1.6, GROUND.z));
+        h.wait_until("the player on the Earth", SERVER, |w| {
+            let solar = w
+                .resource::<ClientWorldMap>()
+                .blocks
+                .solar()
+                .unwrap()
+                .clone();
+            solar.frame_of(local_player(w).position) == Frame::Earth
+        });
+        settle(h);
+    });
+    s.h.wait_until("the ground meshed", Duration::from_secs(600), |w| {
+        w.resource::<MeshBacklog>().0 == 0
+    });
+    for (name, tick) in [("day", morning), ("night", tick(1, 22.))] {
+        let view = s.ground_view(GROUND, tick);
+        let seen = view.seen(GROUND, s.solar.station_place(&station, tick as f64));
+        s.shoot(
+            &format!("founded_station_from_the_ground_{name}"),
+            tick,
+            GROUND,
+            (seen - GROUND).normalize(),
+            Vec3::Y,
+        );
+    }
 }
 
 /// What the balls and the ring cost the GPU, shown against not: needs it idle.
