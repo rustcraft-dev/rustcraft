@@ -569,6 +569,10 @@ pub enum Sound {
     BoatPaddle,
     /// A boat is struck: its hull knocks.
     BoatHit,
+    /// The sea slaps on the hull of a boat, more often in a swell and under way.
+    HullSlap,
+    /// The planks of a wooden boat creak as it rocks on the swell.
+    HullCreak,
     /// A shield, or a Stumpling's bark, parries a blow or a shot: a dull wooden knock.
     ShieldBlock,
     /// A weapon swung: the air its blade or its head cuts.
@@ -782,7 +786,7 @@ impl Sound {
 
     /// The sounds of the later features (`tools/assetgen/generate_feature_sounds.py`), but those of
     /// the armour put on and off and the voices of the villagers.
-    pub const FEATURES: [Sound; 67] = [
+    pub const FEATURES: [Sound; 69] = [
         Sound::BowLoose,
         Sound::ArmourBreak,
         Sound::BowDraw,
@@ -814,6 +818,8 @@ impl Sound {
         Sound::Saddle,
         Sound::BoatPaddle,
         Sound::BoatHit,
+        Sound::HullSlap,
+        Sound::HullCreak,
         Sound::ShieldBlock,
         Sound::Swing(SwingWeight::Sword),
         Sound::Swing(SwingWeight::Axe),
@@ -1010,6 +1016,12 @@ impl Sound {
             Sound::Saddle => one("mob/saddle"),
             Sound::BoatPaddle => one("boat/paddle"),
             Sound::BoatHit => one("boat/hit"),
+            Sound::HullSlap => (1..=3)
+                .map(|i| format!("sounds/vehicle/slap{i}.ogg"))
+                .collect(),
+            Sound::HullCreak => (1..=3)
+                .map(|i| format!("sounds/vehicle/creak{i}.ogg"))
+                .collect(),
             Sound::ShieldBlock => one("combat/shield_block"),
             Sound::Swing(weight) => one(&format!("combat/swing_{}", weight.file_name())),
             Sound::Impact(armour) => one(&format!("combat/impact_{}", armour.file_name())),

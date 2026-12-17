@@ -1,7 +1,8 @@
 //! What the vehicles throw into the air (`docs/rfcs/vehicles.md`, Client): the smoke of their
 //! engines at work (never of their electric motors), the flame of their thrusters and the bigger
 //! one of their rocket nozzles, the small white one of their maneuvering thrusters, the cyan glow of their ion thrusters fed with power
-//! (`docs/rfcs/electricity-aboard.md`, A10), the spray of a hull going through water, the
+//! (`docs/rfcs/electricity-aboard.md`, A10), the spray off the bow of a hull making way or
+//! plunging into a swell (`sea`), the
 //! dust of their wheels on the ground, their crashes (`VehicleNews::Crashed`), and the dark smoke and the sparks of the modules broken down. Drawn for every vehicle near the camera, from the controls and the
 //! motion the server tells.
 
@@ -17,6 +18,7 @@ use shared::vehicles::{gravity_at, modules, Vehicle, VehicleId, FACES, MAX_VEHIC
 use shared::world::liquid::liquid_height;
 use shared::world::{BlockId, ChunkMap};
 
+use super::sea::{self, Hull, SeaNow};
 use super::{plumes, VehicleNewsSeen};
 use crate::player::CurrentPlayerMarker;
 use crate::portal::particles::spawn_particle;
@@ -41,6 +43,12 @@ const PUFF_SCALE: f32 = 0.6;
 const CLEAR_OF_THE_EYE: f32 = 1.2;
 /// Specks a second of spray, and of dust, at `FULL_SPEED` and over.
 const SPRAY_RATE: f32 = 40.0;
+/// How much more spray a bow throws in the strongest storm than on a calm sea, and how much a
+/// second for each block/s it plunges into the water.
+const ROUGH_SPRAY: f32 = 1.5;
+const PLUNGE_SPRAY: f32 = 30.0;
+/// How far back from its stem a bow throws spray, in blocks.
+const BOW_LENGTH: f32 = 1.5;
 const DUST_RATE: f32 = 20.0;
 const FULL_SPEED: f32 = 12.0;
 /// Puffs a second of a module broken down, the showers of sparks it throws a second, and the
@@ -129,7 +137,8 @@ pub struct Sources {
     /// Its thrusters, nozzles and ion thrusters, and the way each pushes.
     jets: Vec<(Part, Way)>,
     wheels: Vec<Part>,
-    keel: Vec<IVec3>,
+    /// What of its hull the sea meets: spray is thrown off its bow.
+    hull: Hull,
     /// For each module broken down, the middles of the open faces of its cells, and their ways out.
     faults: Vec<Vec<(Vec3, Vec3)>>,
     wreck: bool,
@@ -146,12 +155,6 @@ impl Sources {
                 .copied()
                 .collect()
         };
-        let mut keel: Vec<IVec3> = vehicle
-            .blocks()
-            .map(|(cell, _)| cell)
-            .filter(|cell| vehicle.block(*cell - IVec3::Y).is_none())
-            .collect();
-        keel.sort_by_key(|cell| cell.to_array());
         let axes = Axes::of(&parts);
         Self {
             revision: vehicle.revision(),
@@ -165,7 +168,7 @@ impl Sources {
                 .take(MOST_JETS)
                 .collect(),
             wheels: kind(PartKind::Wheel),
-            keel,
+            hull: Hull::of(vehicle),
             faults: faults_of(vehicle),
             wreck: is_wreck(vehicle),
         }
@@ -221,6 +224,7 @@ pub fn throw_particles(
     world: Res<ClientWorldMap>,
     cameras: Query<&GlobalTransform, With<Camera3d>>,
     colours: Option<Res<MinimapColors>>,
+    sea: Res<SeaNow>,
     mut looks: Local<Looks>,
     mut sources: Local<HashMap<VehicleId, Sources>>,
     (meshes, materials): (
@@ -356,30 +360,49 @@ pub fn throw_particles(
         }
         let speed = vehicle.velocity.length();
         let share = motion_share(speed);
+        // a hull going ahead, not astern nor sideways
+        let making_way = motion_share(vehicle.velocity.dot(pose.dir_to_world(parts.hull.ahead)));
+        // the spray of a hull in the water, off its bow at the waterline: thrown aside as it
+        // makes way, the more the faster and the rougher the sea, and up as it plunges into a
+        // swell
+        if !parts.hull.keel.is_empty() {
+            let ahead = parts.hull.ahead;
+            let (bow, _) = parts.hull.end(ahead, BOW_LENGTH);
+            let stem = bow.iter().map(|cell| cell.as_vec3() + 0.5).sum::<Vec3>() / bow.len() as f32;
+            let stem = pose.to_world(stem - Vec3::Y * 0.5);
+            let amplitude = sea.amplitude_at(&world.blocks, stem);
+            let water = sea::water_surface(&world.blocks, stem)
+                .filter(|surface| (stem.y - surface).abs() < 2.0 + amplitude);
+            if let Some(surface) = water {
+                let rough = sea::roughness(amplitude);
+                let plunge =
+                    (sea.swell_at(stem, amplitude).rise - vehicle.velocity_at(stem).y).max(0.0);
+                let rate =
+                    SPRAY_RATE * making_way * (1.0 + ROUGH_SPRAY * rough) + PLUNGE_SPRAY * plunge;
+                let spray = looks.material(&mut materials, SPRAY, false);
+                let side = pose.dir_to_world(Vec3::Y.cross(ahead).normalize_or(Vec3::X));
+                for _ in 0..count(rate, secs, &mut rng) {
+                    let cell = bow[rng.gen_range(0..bow.len())];
+                    let at = pose.to_world(cell.as_vec3() + Vec3::new(0.5, 0.0, 0.5));
+                    let out = if rng.gen_bool(0.5) { side } else { -side };
+                    let lift = 0.6 + making_way + rough + plunge.min(2.0) * 0.5;
+                    commands.queue(spawn_particle(
+                        cube.clone(),
+                        spray.clone(),
+                        Vec3::new(at.x, surface + 0.1, at.z) + out * 0.4,
+                        rng.gen_range(0.45..0.9),
+                        rng.gen_range(0.08..0.2),
+                        out * rng.gen_range(1.0..2.5) * (0.5 + making_way)
+                            + Vec3::Y * rng.gen_range(1.5..3.0) * lift
+                            + vehicle.velocity * 0.6,
+                    ));
+                }
+            }
+        }
         if share <= 0.0 {
             continue;
         }
         let back = -vehicle.velocity.normalize_or_zero();
-        // the spray of a hull in the water, off the cells of its keel at the surface
-        if !parts.keel.is_empty() {
-            let spray = looks.material(&mut materials, SPRAY, false);
-            for _ in 0..count(SPRAY_RATE * share, secs, &mut rng) {
-                let cell = parts.keel[rng.gen_range(0..parts.keel.len())];
-                let at = pose.to_world(cell.as_vec3() + Vec3::new(0.5, 0.0, 0.5));
-                if !is_liquid(&world.blocks, at - Vec3::Y * 0.3) {
-                    continue;
-                }
-                let aside = Vec3::new(rng.gen_range(-1.0..1.0), 0.0, rng.gen_range(-1.0..1.0));
-                commands.queue(spawn_particle(
-                    cube.clone(),
-                    spray.clone(),
-                    at,
-                    rng.gen_range(0.4..0.8),
-                    rng.gen_range(0.08..0.16),
-                    Vec3::Y * rng.gen_range(1.5..3.5) + aside * 1.5 + back * speed * 0.2,
-                ));
-            }
-        }
         // the dust of the wheels rolling on the ground, of the colour of the ground
         for wheel in &parts.wheels {
             let at = pose.to_world(wheel.centre()) - up * 0.5;

@@ -4,15 +4,16 @@
 //! motions give at the time the others are drawn at (`RemoteClock::render_tick`), between two
 //! of them by a Hermite curve of its centre of mass and a slerp of its rotation (`track`).
 //! Their propellers and wheels turn and their parachutes open (`moving`); their engines
-//! smoke, their thrusters and rocket nozzles flame, their hulls spray and their wheels raise
-//! dust (`effects`); the sea wind streaks the water near the camera (`wind`). Holding a part, the
+//! smoke, their thrusters and rocket nozzles flame, their bows spray and their wheels raise
+//! dust (`effects`); the boats leave foam wakes on the water (`sea`) and the sea wind streaks it
+//! near the camera (`wind`). Holding a part, the
 //! player sees how the vehicle nearest will move (`overlay`).
 
 pub mod cockpit;
 mod effects;
 mod ghost;
-mod livery;
 pub mod holds;
+mod livery;
 mod mesh;
 pub mod modules;
 pub(crate) mod moving;
@@ -21,6 +22,7 @@ pub mod pilot;
 pub mod plumes;
 pub mod power_view;
 mod ring_jets;
+pub mod sea;
 pub mod ships;
 mod smoke;
 mod track;
@@ -70,6 +72,7 @@ pub fn vehicles_plugin(app: &mut App) {
             ghost::ghost_plugin,
             ships::ships_plugin,
             cockpit::cockpit_plugin,
+            sea::sea_plugin,
         ))
         // Read while the world loads too: the vehicles near the player when it joins (one saved
         // with the world) are told then, once

@@ -50,6 +50,8 @@ A dye used on a hull, a wheelhouse, a deckhouse, a funnel or a lifeboat paints i
 
 Under the deck, a boat can have rooms. The 5- and 7-wide hulls have hollow pieces: [[HollowHull|hold sections]], a [[HullBulkhead|bulkhead]] to shut each end of a hold, and a [[HullCompanion|companionway]], whose open hatch and ladder take you down and back up. The hold is 2 blocks high: walk in it, build in it, put bunks, chests or an engine room there. The air it shuts in floats the boat as high as a full hull, and the weighted keel under it keeps the boat upright. No water comes in by the hatch, but a hole under the waterline floods the hold.
 
+Out on the open sea, a swell runs under the boats: they heave, pitch and roll with it, a small boat more than a big ship, and more still in rain and storms; ponds and narrow bays stay calm. A boat under way throws spray off its bow and leaves a wake of foam that fades behind it. You hear the water slap on the hull, and a wooden hull creak as it rocks.
+
 ## Driving
 
 Sit at the helm with the right button, and leave it with **Leave the helm** (F).

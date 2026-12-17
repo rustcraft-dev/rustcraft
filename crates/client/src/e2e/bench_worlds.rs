@@ -284,6 +284,188 @@ fn the_boats_in_the_basin() {
     shot(&mut h, "basin-under-way", eye, middle);
 }
 
+/// Not a check: a motorboat on a sea dug beside the showground, deep and wide enough for the
+/// whole swell, driven round in fair weather then in a thunderstorm: its bow spray and the foam
+/// of its wake seen from beside and from above, the wake left lingering once it stops, and the
+/// boat rocking at rest in the storm.
+#[test]
+#[ignore = "review: UI_SNAPSHOTS=1 cargo test --release -p client --lib the_boats_make_way -- --ignored"]
+fn the_boats_make_way() {
+    use super::mobs::{look_at, right_click};
+    use crate::vehicles::VehicleMeshes;
+    use shared::vehicles::swell::water_top;
+    use shared::world::BlockId;
+
+    let (mut h, boats) = into_the_basin();
+    // the sea: east of the boats, as deep as the swell's open water, cleared above
+    let (east, keel) = boats
+        .iter()
+        .fold((f32::MIN, Vec3::ZERO), |(east, _), boat| {
+            let keel = boat.2 - Vec3::Y * (boat.3.y / 2.0 - 0.5);
+            (east.max(boat.2.x + boat.3.x / 2.0), keel)
+        });
+    // the basin's chunks known about the player
+    h.command(&format!("/tp {} {} {}", keel.x, keel.y + 12.0, keel.z));
+    h.wait_until("the basin's water", SERVER, |w| {
+        let world = w.resource::<ClientWorldMap>();
+        water_top(&world.blocks, keel, 8).is_some()
+    });
+    let top = {
+        let world = h.world().resource::<ClientWorldMap>();
+        let column: Vec<_> = (-10..10)
+            .map(|dy| {
+                let cell = keel.floor().as_ivec3() + IVec3::Y * dy;
+                (dy, world.blocks.get_block(cell).map(|b| b.id))
+            })
+            .collect();
+        water_top(&world.blocks, keel, 8)
+            .unwrap_or_else(|| panic!("the water of the basin at {keel}: {column:?} {boats:?}"))
+    };
+    let centre = IVec3::new(east as i32 + 64, top.y, keel.z as i32);
+    let half = IVec3::new(56, 0, 56);
+    let fill = |h: &mut Harness, a: IVec3, b: IVec3, block: &str| {
+        h.command(&format!(
+            "/fill {} {} {} {} {} {} {block} solid cuboid",
+            a.x, a.y, a.z, b.x, b.y, b.z
+        ));
+    };
+    fill(
+        &mut h,
+        centre - half + IVec3::Y,
+        centre + half + IVec3::Y * 16,
+        "air",
+    );
+    fill(
+        &mut h,
+        centre - half - IVec3::Y * 11,
+        centre + half,
+        "water",
+    );
+    let player = |w: &World| {
+        let mut players = w
+            .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
+            .unwrap();
+        players.single(w).unwrap().clone()
+    };
+    if !player(h.world()).is_flying {
+        h.press(KeyCode::KeyF);
+    }
+    let stand = centre.as_vec3() + Vec3::new(0.5, 4.0, 12.0);
+    h.command(&format!("/tp {} {} {}", stand.x, stand.y, stand.z));
+    h.wait_until("at the sea", SERVER, |w| {
+        player(w).position.distance(stand) < 2.0
+    });
+    h.frames(120);
+    look_at(&mut h, stand + Vec3::new(0.0, -3.0, -10.0));
+    h.frames(5);
+    let before: Vec<_> = {
+        let world = h.world().resource::<ClientWorldMap>();
+        world.blocks.vehicles().ids().collect()
+    };
+    h.command("/vehicle spawn motorboat");
+    let spawned = |w: &World| {
+        let meshes = w.resource::<VehicleMeshes>();
+        let world = w.resource::<ClientWorldMap>();
+        let vehicles = world.blocks.vehicles();
+        vehicles
+            .ids()
+            .find(|id| meshes.root(*id).is_some() && !before.contains(id))
+    };
+    h.wait_until("the motorboat drawn", SERVER, |w| spawned(w).is_some());
+    let id = spawned(h.world()).unwrap();
+    h.frames(120);
+    let of_boat = |w: &World| {
+        let world = w.resource::<ClientWorldMap>();
+        let boat = world.blocks.vehicles().get(id).expect("the motorboat");
+        let (seat, _) = boat
+            .blocks()
+            .find(|(_, block)| block.id == BlockId::HelmSeat)
+            .expect("its helm seat");
+        (
+            boat.pose.to_world(seat.as_vec3() + 0.5),
+            boat.pose,
+            boat.velocity,
+        )
+    };
+    // seated at its helm, as a player boards it: a right click on the seat from beside it
+    for attempt in 0.. {
+        if attempt == 4 {
+            h.snapshot("not-seated");
+            panic!("not seated at the helm");
+        }
+        let (seat, pose, _) = of_boat(h.world());
+        let eye = seat + pose.dir_to_world(Vec3::new(2.0, 1.0, 0.5));
+        h.command(&format!("/tp {:.3} {:.3} {:.3}", eye.x, eye.y, eye.z));
+        h.frames(60);
+        look_at(&mut h, seat);
+        h.frames(3);
+        right_click(&mut h);
+        h.frames(60);
+        if player(h.world()).sitting.is_some() {
+            break;
+        }
+    }
+
+    let sea = centre.as_vec3() + Vec3::new(0.5, 1.0, 0.5);
+    let shots = |h: &mut Harness, name: &str| {
+        // round and round on the sea
+        h.key_down(KeyCode::KeyW);
+        h.key_down(KeyCode::KeyD);
+        h.wait_until("the motorboat under way", SERVER, |w| {
+            of_boat(w).2.length() > 4.0
+        });
+        h.frames(60);
+        let (at, pose, velocity) = of_boat(h.world());
+        let back = -velocity
+            .with_y(0.0)
+            .normalize_or(pose.dir_to_world(Vec3::NEG_Z));
+        let side = Vec3::Y.cross(back).normalize();
+        super::places::shoot(
+            h,
+            &format!("{name}-spray"),
+            at - back * 6.0 + side * 5.0 + Vec3::Y * 1.2,
+            at - back * 2.0,
+            Vec3::Y,
+        );
+        let (at, _, _) = of_boat(h.world());
+        super::places::shoot(
+            h,
+            &format!("{name}-wake"),
+            at + back * 16.0 + side * 4.0 + Vec3::Y * 10.0,
+            at + back * 5.0,
+            Vec3::Y,
+        );
+        h.frames(30);
+        let above = sea + Vec3::Y * 40.0 + Vec3::Z * 0.1;
+        let (at, _, _) = of_boat(h.world());
+        super::places::shoot(h, &format!("{name}-wake-turning"), above, at, Vec3::NEG_Z);
+        h.key_up(KeyCode::KeyD);
+        h.key_up(KeyCode::KeyW);
+        h.frames(90);
+        super::places::shoot(h, &format!("{name}-wake-lingers"), above, at, Vec3::NEG_Z);
+        let (at, pose, _) = of_boat(h.world());
+        let side = pose.dir_to_world(Vec3::X);
+        super::places::shoot(
+            h,
+            &format!("{name}-at-rest"),
+            at + side * 9.0 + Vec3::Y * 1.5,
+            at,
+            Vec3::Y,
+        );
+    };
+    shots(&mut h, "fair");
+    h.command("/weather thunder");
+    h.wait_until("the storm", SERVER, |w| {
+        w.resource::<crate::world::weather::ClientWeather>().thunder > 0.95
+    });
+    // the swell of the server grows over half a minute
+    let start = web_time::Instant::now();
+    h.wait_until("the storm swell", SERVER, |_| {
+        start.elapsed().as_secs() > 30
+    });
+    shots(&mut h, "storm");
+}
+
 /// Not a check: the boats of the basin painted in each livery on the client's copies, two by two
 /// rounds, each seen off its bow and its stern, for a look at the liveries as drawn.
 #[test]

@@ -5,11 +5,15 @@
 //! engine idling under its driver; the whine of the electric motors driving, higher as the
 //! vehicle goes faster, and the hiss of the ion thrusters pushing, both only while the power
 //! aboard feeds them (`docs/rfcs/electricity-aboard.md`, A9, A10); the wind past the vehicle
-//! the player is aboard, with its speed. And the crashes (`VehicleNews::Crashed`).
+//! the player is aboard, with its speed. And the crashes (`VehicleNews::Crashed`). And the sea
+//! on the boats near the player (`vehicles::sea`): the water slapping on their hulls, more often
+//! the rougher the swell and the faster they go, and the planks of the wooden ones creaking as
+//! they rock.
 
 use bevy::audio::Volume;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
+use rand::Rng;
 use shared::messages::vehicle::VehicleNews;
 use shared::players::Player;
 use shared::trains::TrainView;
@@ -26,6 +30,7 @@ use super::weather::{ease, sink_gain};
 use crate::player::CurrentPlayerMarker;
 use crate::state::GameState;
 use crate::trains::Trains;
+use crate::vehicles::sea::{churn, roughness, water_surface, Hull, SeaNow};
 use crate::vehicles::VehicleNewsSeen;
 use crate::world::ClientWorldMap;
 
@@ -180,7 +185,7 @@ pub fn vehicle_sound_plugin(app: &mut App) {
         .add_systems(OnExit(GameState::Game), silence_hums)
         .add_systems(
             Update,
-            (play_hums, crash_sounds).run_if(in_state(GameState::Game)),
+            (play_hums, crash_sounds, sea_sounds).run_if(in_state(GameState::Game)),
         );
 }
 
@@ -489,6 +494,110 @@ fn crash_sounds(
     }
 }
 
+/// How far the sea is heard on a hull, in blocks from its box, and on how many boats at once,
+/// the nearest.
+const SEA_HEARD: f32 = 24.0;
+const SEA_BOATS: usize = 3;
+/// Slaps a second on a hull: on any swell, more in the strongest storm, and more at full speed.
+const SLAP_SWELL: f32 = 0.35;
+const SLAP_ROUGH: f32 = 2.5;
+const SLAP_SPEED: f32 = 2.5;
+/// Creaks a second of a wooden hull rocking at `ROCKING` radians a second or faster.
+const CREAK_RATE: f32 = 1.2;
+const ROCKING: f32 = 0.12;
+
+/// How often a hull at `rough` (`sea::roughness`) of a sea that `swells`, going at `churn`
+/// (`sea::churn`), is slapped by the water, a second.
+fn slaps(swells: bool, rough: f32, churn: f32) -> f32 {
+    if swells {
+        SLAP_SWELL + SLAP_ROUGH * rough + SLAP_SPEED * churn
+    } else {
+        SLAP_SPEED * churn
+    }
+}
+
+/// How often a wooden hull rocking at `rocking` radians a second creaks, a second.
+fn creaks(rocking: f32) -> f32 {
+    CREAK_RATE * (rocking / ROCKING).clamp(0.0, 1.0)
+}
+
+/// The sea on the boats near the local player: the water slapping on their hulls at the
+/// waterline, on the side of the player, and the planks of the wooden ones creaking as they rock.
+fn sea_sounds(
+    time: Res<Time>,
+    sea: Res<SeaNow>,
+    world: Res<ClientWorldMap>,
+    player: Query<&Player, With<CurrentPlayerMarker>>,
+    mut hulls: Local<HashMap<VehicleId, Hull>>,
+    mut sounds: MessageWriter<PlaySound>,
+) {
+    let Some(player) = player.single().ok().filter(|player| !player.is_dead()) else {
+        return;
+    };
+    let vehicles = world.blocks.vehicles();
+    hulls.retain(|id, _| vehicles.contains(*id));
+    let mut near: Vec<(f32, VehicleId, &Vehicle)> = vehicles
+        .near(player.position, SEA_HEARD)
+        .filter_map(|(id, vehicle)| {
+            let (lo, hi) = vehicle.world_box()?;
+            Some((
+                player.position.clamp(lo, hi).distance(player.position),
+                id,
+                vehicle,
+            ))
+        })
+        .filter(|(distance, _, _)| *distance <= SEA_HEARD)
+        .collect();
+    near.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let secs = time.delta_secs();
+    let mut rng = rand::thread_rng();
+    for (_, id, vehicle) in near.into_iter().take(SEA_BOATS) {
+        let hull = Hull::cached(&mut hulls, id, vehicle);
+        if hull.keel.is_empty() {
+            continue;
+        }
+        let centre = vehicle.centre_of_mass();
+        let Some(surface) = water_surface(&world.blocks, centre) else {
+            continue;
+        };
+        // a hull afloat: its keel under the water, its middle over it
+        let keel = vehicle
+            .pose
+            .to_world(hull.keel[hull.keel.len() / 2].as_vec3());
+        if keel.y > surface + 0.5 || centre.y < surface - 3.0 {
+            continue;
+        }
+        let amplitude = sea.amplitude_at(&world.blocks, centre);
+        let rate = slaps(
+            amplitude > 0.0,
+            roughness(amplitude),
+            churn(vehicle.velocity.length()),
+        );
+        if rng.gen_range(0.0..1.0) < rate * secs {
+            // a cell of its keel on the side of the player, where the water meets it
+            let cell = hull.keel[rng.gen_range(0..hull.keel.len())];
+            let at = vehicle
+                .pose
+                .to_world(cell.as_vec3() + Vec3::new(0.5, 0.0, 0.5));
+            let toward = (player.position - centre).with_y(0.0).normalize_or_zero();
+            let side = at - centre;
+            let at = if side.with_y(0.0).dot(toward) < 0.0 {
+                at - 2.0 * toward * side.dot(toward)
+            } else {
+                at
+            };
+            sounds.write(PlaySound::at(Sound::HullSlap, at.with_y(surface)));
+        }
+        if hull.wooden && amplitude > 0.0 {
+            let up = Vec3::Y;
+            let rocking = (vehicle.spin - up * vehicle.spin.dot(up)).length();
+            if rng.gen_range(0.0..1.0) < creaks(rocking) * secs {
+                sounds.write(PlaySound::at(Sound::HullCreak, centre));
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use shared::vehicles::parts::facing_block;
@@ -632,5 +741,20 @@ mod tests {
         assert_eq!(wind_of(0.0), 0.0);
         assert!(wind_of(10.0) < wind_of(30.0));
         assert_eq!(wind_of(400.0), WIND_FULL);
+    }
+
+    /// The bugs caught: a hull the water slaps as often on a calm sea as in a storm, or as often
+    /// at rest as under way; one that a still pond slaps at rest; a wooden hull that creaks at
+    /// rest.
+    #[test]
+    fn the_sea_slaps_a_hull_more_in_a_storm_and_under_way_and_rocking_creaks_it() {
+        assert_eq!(slaps(false, 0.0, 0.0), 0.0);
+        let calm = slaps(true, 0.0, 0.0);
+        assert!(calm > 0.0);
+        assert!(slaps(true, 1.0, 0.0) > calm);
+        assert!(slaps(true, 0.0, 1.0) > calm);
+        assert!(slaps(false, 0.0, 1.0) > 0.0);
+        assert_eq!(creaks(0.0), 0.0);
+        assert!(creaks(ROCKING) > creaks(ROCKING / 2.0));
     }
 }

@@ -50,6 +50,8 @@ Une teinture utilisée sur une coque, une timonerie, un rouf, une cheminée ou u
 
 Sous le pont, un bateau peut avoir des pièces. Les coques de 5 et 7 blocs ont des pièces creuses : des [[HollowHull|sections de cale]], une [[HullBulkhead|cloison étanche]] pour fermer chaque bout d’une cale, et une [[HullCompanion|descente]], dont l’écoutille ouverte et l’échelle te mènent en bas et te ramènent. La cale fait 2 blocs de haut : marches-y, construis-y, mets-y des couchettes, des coffres ou une salle des machines. L’air qu’elle enferme fait flotter le bateau aussi haut qu’une coque pleine, et la quille lestée dessous le garde droit. L’eau n’entre pas par l’écoutille, mais un trou sous la ligne de flottaison noie la cale.
 
+Au large, une houle court sous les bateaux : ils montent, tanguent et roulent avec elle, un petit bateau plus qu’un grand navire, et plus encore sous la pluie et l’orage ; les mares et les baies étroites restent calmes. Un bateau en route jette des embruns par l’étrave et laisse derrière lui un sillage d’écume qui s’efface. On entend l’eau claquer sur la coque, et une coque en bois grincer quand elle roule.
+
 ## Piloter
 
 Assieds-toi à la barre avec le bouton droit, et quitte-la avec **Quitter les commandes** (F).

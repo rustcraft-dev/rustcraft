@@ -28,7 +28,8 @@ hiss of the jetpack, a seamless loop, and the clank of the magnetic boots catchi
 the vehicles: an engine and a propeller, both seamless loops, a crash, a ship breaking
 up, the alarm of its cockpit, and an
 anchor dropped and lifted, and the whine of an electric motor and the hiss of an ion thruster,
-both seamless loops; and the trains: the puffs of their steam, the roll of their wheels, their
+both seamless loops, and the sea on a hull: the water slapping on it and its planks creaking as
+it rocks; and the trains: the puffs of their steam, the roll of their wheels, their
 whistle and their brakes, all three seamless loops, two cars coupled and let go, and a train
 derailed; and electricity: the hum of a machine at work, the swish of a wind
 turbine's blades and the whir of an air regenerator, all seamless loops, the zap of a Tesla
@@ -1516,6 +1517,42 @@ def build_vehicle_ion_thruster(rng):
     return y * 10 ** ((-26 - loudness(y)) / 20)
 
 
+def build_hull_slap(rng):
+    """The sea slapping on a hull: the lip of a wave striking the planks with a hollow knock under
+    the splash, the water running back off them in a short wash, and a few drops."""
+    d = 0.7
+    lip = band(colored(rng, d, 1), 300, 2600) * env(d, 0.004, rng.uniform(0.035, 0.06))
+    knock = thump(rng, d, rng.uniform(95, 130), 55, 0.07)
+    hull = modes(rng, d, [(rng.uniform(170, 230), 0.08, 1.0), (rng.uniform(330, 420), 0.05, 0.45)], 0.02)
+    wash = band(colored(rng, d, 1), 350, 3500) * curve(d, (0, 0), (0.04, 0.5), (0.3, 0.2), (d, 0))
+    parts = [lip * 0.8, knock * 0.6, hull * 0.2, wash * 0.45]
+    for offset in np.sort(rng.uniform(0.12, 0.45, 4)):
+        f0 = rng.uniform(500, 1200)
+        tau = 0.012 * 900 / f0
+        t = t_axis(tau * 8)
+        drop = np.sin(2 * np.pi * np.cumsum(f0 * (1 + 2.0 * t)) / 44100) * env(tau * 8, 0.001, tau)
+        parts.append(place_at(d, drop * rng.uniform(0.05, 0.12), offset))
+    return finish(outdoors(rng, mix(*parts), 0.15), -29)
+
+
+def build_hull_creak(rng):
+    """The planks of a wooden hull creaking as it rocks: a plank rubbing on its frame by
+    stick-slip, a train of small grabs that quickens and eases off, rung by the hollow of the hull."""
+    d = 0.9
+    t = t_axis(d)
+    start, top = rng.uniform(18, 28), rng.uniform(45, 75)
+    rate = curve(d, (0, start), (rng.uniform(0.3, 0.5), top), (d, start * 0.8))
+    phase = np.cumsum(rate) / 44100
+    grabs = np.diff(np.floor(phase), prepend=0.0) * rng.uniform(0.6, 1.0, len(t))
+    body = sum(
+        band(grabs, f * 0.92, f * 1.08) * gain
+        for f, gain in ((rng.uniform(380, 460), 1.0), (rng.uniform(700, 820), 0.6), (rng.uniform(1250, 1450), 0.3))
+    )
+    swell = curve(d, (0, 0), (0.15, 1.0), (0.6, 0.8), (d, 0))
+    groan = band(colored(rng, d, 1), 150, 500) * swell * 0.05
+    return finish(outdoors(rng, body * swell + groan, 0.2), -30)
+
+
 def build_train_chuff(rng, low, high):
     """A puff of a steam locomotive: the steam let out of a cylinder up the chimney, a burst
     that opens sharply and dies over a tenth of a second, with the thump of the piston under it."""
@@ -1834,6 +1871,9 @@ def main():
     write_ogg("vehicle/anchor_lift", build_vehicle_anchor_lift)
     write_ogg("vehicle/motor", build_vehicle_motor)
     write_ogg("vehicle/ion_thruster", build_vehicle_ion_thruster)
+    for i in (1, 2, 3):
+        write_ogg(f"vehicle/slap{i}", build_hull_slap)
+        write_ogg(f"vehicle/creak{i}", build_hull_creak)
     for i, (low, high) in enumerate(((160, 900), (190, 1050), (150, 800)), 1):
         write_ogg(f"train/chuff{i}", build_train_chuff, low, high)
     write_ogg("train/roll", build_train_roll)
