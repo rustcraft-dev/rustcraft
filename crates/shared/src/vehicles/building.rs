@@ -16,6 +16,7 @@ use super::aboard::{Deck, DeckFrame};
 use super::modules::{self, Module};
 use super::naval::Livery;
 use super::parts::PartKind;
+use super::ShipUse;
 use crate::{
     gravity::Gravity,
     messages::{NetworkAction, PlayerFrameInput},
@@ -151,6 +152,29 @@ pub fn interact_on_grid(
         player.place_wait_ms = u64::MAX;
         player.position = world_position;
         return Some(BlockInteractions::default());
+    }
+    // One on a deck crane lifts the cargo ashore into the hold, sneaking the other way, and one
+    // on a stern ramp lowers or raises it, once a press: the server works them (`ShipUse`)
+    let ship_module =
+        module.filter(|(_, core)| matches!(core.id, BlockId::DeckCrane | BlockId::SternRamp));
+    if let Some((at, core)) = ship_module.filter(|_| {
+        action.is_pressed(NetworkAction::RightClick)
+            && !holds_what_places(player, action)
+            && player.game_mode.may_build()
+    }) {
+        let ready = player.place_wait_ms <= action.delta_ms.min(MAX_FRAME_DELTA_MS);
+        player.place_wait_ms = u64::MAX;
+        player.position = world_position;
+        let used = ShipUse {
+            vehicle: frame.vehicle,
+            core: at,
+            unload: core.id == BlockId::DeckCrane
+                && action.is_pressed(NetworkAction::SneakOrFlyDown),
+        };
+        return Some(BlockInteractions {
+            ship_uses: if ready { vec![used] } else { Vec::new() },
+            ..Default::default()
+        });
     }
     // A right click on an engine or a thruster with a fuel in the hand pours one into the tank,
     // once a press; sneaking, the block is placed against it as against any

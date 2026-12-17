@@ -23,7 +23,7 @@ const WIND_TURN_DAYS: f64 = 3.0;
 
 /// Whether `id` is the core of a module of the boats.
 pub fn is_naval(id: BlockId) -> bool {
-    (BlockId::SmallBow.index()..=BlockId::LargeBulkhead.index()).contains(&id.index())
+    (BlockId::SmallBow.index()..=BlockId::SternRamp.index()).contains(&id.index())
 }
 
 /// The paint of a module of a boat, which a dye used on it gives it (`vehicles::building`): its
@@ -109,6 +109,11 @@ pub fn is_painted(id: BlockId) -> bool {
             | BlockId::LargeBow
             | BlockId::LargeHull
             | BlockId::LargeStern
+            | BlockId::GreatBow
+            | BlockId::GreatHull
+            | BlockId::GreatStern
+            | BlockId::PassengerDeck
+            | BlockId::ShipBridge
             | BlockId::Wheelhouse
             | BlockId::Cabin
             | BlockId::ShipFunnel

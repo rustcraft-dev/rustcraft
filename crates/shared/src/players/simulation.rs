@@ -76,6 +76,8 @@ pub struct ActionsOutcome {
     pub shots: Vec<PortalShot>,
     /// The `Scripted` blocks the player clicked (`BlockInteractions::used`).
     pub used: Vec<UsedBlock>,
+    /// The deck cranes and the stern ramps it used (`BlockInteractions::ship_uses`).
+    pub ship_uses: Vec<crate::vehicles::ShipUse>,
     /// The right clicks with the items of the mods (`BlockInteractions::used_items`).
     pub used_items: Vec<UsedItem>,
     /// The arrow the player let fly.
@@ -261,6 +263,7 @@ impl ActionsStarted {
             gusted: movement.gusted,
             shots: interactions.shots,
             used: interactions.used,
+            ship_uses: interactions.ship_uses,
             used_items: interactions.used_items,
             arrow,
             spells: super::spells::SpellOutcome {

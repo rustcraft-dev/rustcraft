@@ -186,6 +186,9 @@ pub struct ServerWorldMap {
     /// What the training dummies told the players who struck them or met their blows this tick
     /// (`mob::dummy`), sent over their hotbars with the blows (`send_strikes_system`).
     pub training_reports: Vec<(shared::messages::PlayerId, shared::messages::LangText)>,
+    /// What the deck cranes and the stern ramps the players used this tick did, told to each
+    /// over its hotbar (`vehicles::decks`).
+    pub ship_notes: Vec<(shared::messages::PlayerId, shared::messages::LangText)>,
     /// The bots of the mods: players with no connection, moved as their mod orders (`bots`).
     /// Not saved.
     pub bots: crate::bots::Bots,

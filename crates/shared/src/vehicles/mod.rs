@@ -11,6 +11,7 @@ pub mod aboard;
 pub mod blueprint;
 pub mod building;
 pub mod cargo;
+pub mod crane;
 pub mod crash;
 pub mod ergol;
 pub mod flight;
@@ -22,6 +23,7 @@ pub mod modules;
 pub mod msg;
 pub mod naval;
 pub mod parts;
+pub mod ramp;
 pub mod stages;
 pub mod swell;
 
@@ -85,6 +87,17 @@ pub fn speed_limit(world: &ChunkMap, at: Vec3, time: f64) -> f32 {
 /// A vehicle's number, given by the server and saved with it.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct VehicleId(pub u64);
+
+/// A deck crane or a stern ramp a player used (`building::interact_on_grid`): the server works
+/// it (`crane::lift`, `ramp::swing`) and tells the player what came of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShipUse {
+    pub vehicle: VehicleId,
+    /// The cell of the module's core.
+    pub core: IVec3,
+    /// A crane used sneaking unloads: from its ship's hold to the container ashore.
+    pub unload: bool,
+}
 
 /// Where a vehicle's grid is: the world position of its frame's origin (the corner of the cell
 /// `(0, 0, 0)`), and its rotation.
@@ -234,6 +247,10 @@ pub struct Vehicle {
     /// The coupler a player used since the train last looked (`building`), by its cell. Only the
     /// server reads it.
     pub coupler_used: Option<IVec3>,
+    /// The ship it is parked on, and its pose in that ship's grid (`docs/rfcs/ship-modules.md`,
+    /// Big ships): it goes where the ship goes, held still, until its driver drives off. Set by
+    /// the server's physics; neither saved nor sent: it is found again on the deck at load.
+    pub carried_by: Option<(VehicleId, VehiclePose)>,
     pub controls: Controls,
     /// The velocity its dampeners keep it at (`flight::reference_velocity`). Only the server
     /// knows it.
@@ -339,6 +356,7 @@ impl Vehicle {
             anchored: false,
             on_rails: false,
             coupler_used: None,
+            carried_by: None,
             controls: Controls::IDLE,
             reference: Vec3::ZERO,
             throttles: [0.0; 6],

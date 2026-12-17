@@ -123,7 +123,8 @@ impl PartKind {
             | BlockId::CockpitNose
             | BlockId::HelmSeat
             | BlockId::Wheelhouse
-            | BlockId::ShipWheel => Self::Helm,
+            | BlockId::ShipWheel
+            | BlockId::ShipBridge => Self::Helm,
             BlockId::OutboardMotor => Self::Outboard,
             BlockId::ShipScrew => Self::Screw,
             BlockId::SailMast | BlockId::Foresail => Self::Sail,
@@ -155,6 +156,15 @@ impl PartKind {
             | BlockId::LargeHollowHull
             | BlockId::LargeCompanion
             | BlockId::LargeBulkhead
+            | BlockId::GreatBow
+            | BlockId::GreatHull
+            | BlockId::GreatStern
+            | BlockId::GreatHollowHull
+            | BlockId::GreatCompanion
+            | BlockId::GreatBulkhead
+            | BlockId::PassengerDeck
+            | BlockId::DeckCrane
+            | BlockId::SternRamp
             | BlockId::Cabin
             | BlockId::Lifeboat => Self::Frame,
             _ => return None,

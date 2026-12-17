@@ -1,4 +1,4 @@
-// The naval modules (`docs/rfcs/ship-modules.md`, Boats): hulls of three widths laid flat, their
+// The naval modules (`docs/rfcs/ship-modules.md`, Boats): hulls of four widths laid flat, their
 // deck at their core's row, and the fittings put on them. Each is the core of a module that spans
 // several blocks of a vehicle (`crates/shared/src/vehicles/modules.rs`), drawn by its model; on the
 // ground, its crate. Their forces are in `crates/server/src/vehicles/forces.rs`: the outboard
@@ -50,6 +50,19 @@
         // shuts in high up, so that its boat stays upright
         "hull_ballast": (look: Decoration, hardness: 2.5, tools: [Axe], density: 1.6, drops: [], faces: (all: "ShipCrate")),
         "companion_ladder": (look: Decoration, climb: true, hardness: 2.5, density: 0.2, drops: [], collision: None, outline: None, faces: (all: "ShipCrate")),
+        // the big ships: a hull 9 wide, its decks of cabins stacked over it and their bridge, a
+        // helm; the deck crane, used empty-handed, lifts cargo between a container ashore and
+        // one aboard, and the stern ramp, used, lowers onto a quay or rises as a door
+        "great_bow": (hardness: 3.0, tools: [Pickaxe], density: 1.0, faces: (all: "ShipCrate")),
+        "great_hull": (hardness: 3.0, tools: [Pickaxe], density: 1.0, faces: (all: "ShipCrate")),
+        "great_stern": (hardness: 3.0, tools: [Pickaxe], density: 1.0, faces: (all: "ShipCrate")),
+        "great_hollow_hull": (hardness: 3.0, tools: [Pickaxe], density: 1.0, faces: (all: "ShipCrate")),
+        "great_companion": (hardness: 3.0, tools: [Pickaxe], density: 1.0, faces: (all: "ShipCrate")),
+        "great_bulkhead": (hardness: 3.0, tools: [Pickaxe], density: 1.0, faces: (all: "ShipCrate")),
+        "passenger_deck": (hardness: 2.5, tools: [Axe], density: 1.0, faces: (all: "ShipCrate")),
+        "ship_bridge": (hardness: 2.5, tools: [Axe], density: 2.0, usable: true, faces: (all: "ShipCrate")),
+        "deck_crane": (hardness: 3.0, tools: [Pickaxe], density: 3.0, usable: true, faces: (all: "ShipCrate")),
+        "stern_ramp": (hardness: 3.0, tools: [Pickaxe], density: 2.0, usable: true, faces: (all: "ShipCrate")),
     },
     items: {
         "small_bow": (category: Stations, name: (en: "Small Bow", fr: "Étrave de canot", pt: "Proa pequena")),
@@ -78,6 +91,16 @@
         "large_hollow_hull": (category: Stations, name: (en: "Ship's Hold Section", fr: "Section de cale de navire", pt: "Seção de porão de navio")),
         "large_companion": (category: Stations, name: (en: "Ship's Companionway", fr: "Descente de navire", pt: "Escotilha com escada de navio")),
         "large_bulkhead": (category: Stations, name: (en: "Ship's Bulkhead", fr: "Cloison étanche de navire", pt: "Antepara de navio")),
+        "great_bow": (category: Stations, name: (en: "Great Bow", fr: "Étrave de grand navire", pt: "Proa de navio grande")),
+        "great_hull": (category: Stations, name: (en: "Great Hull", fr: "Coque de grand navire", pt: "Casco de navio grande")),
+        "great_stern": (category: Stations, name: (en: "Great Stern", fr: "Poupe de grand navire", pt: "Popa de navio grande")),
+        "great_hollow_hull": (category: Stations, name: (en: "Great Hold Section", fr: "Section de cale de grand navire", pt: "Seção de porão de navio grande")),
+        "great_companion": (category: Stations, name: (en: "Great Companionway", fr: "Descente de grand navire", pt: "Escotilha com escada de navio grande")),
+        "great_bulkhead": (category: Stations, name: (en: "Great Bulkhead", fr: "Cloison étanche de grand navire", pt: "Antepara de navio grande")),
+        "passenger_deck": (category: Stations, name: (en: "Passenger Deck", fr: "Pont de cabines", pt: "Convés de cabines")),
+        "ship_bridge": (category: Stations, name: (en: "Bridge", fr: "Passerelle", pt: "Ponte de comando")),
+        "deck_crane": (category: Stations, name: (en: "Deck Crane", fr: "Grue de pont", pt: "Guindaste de convés")),
+        "stern_ramp": (category: Stations, name: (en: "Stern Ramp", fr: "Rampe arrière", pt: "Rampa de popa")),
     },
     recipes: [
         // planks fastened with iron for the small hulls, planks banded with iron for the others,
@@ -113,5 +136,19 @@
         (out: "large_companion", pattern: ["ILI", "PLP", "IPI"], key: {'P': "#planks", 'I': "iron_ingot", 'L': "ladder"}),
         (out: "large_bulkhead", pattern: ["IPI", "PIP", "IPI"], key: {'P': "#planks", 'I': "iron_ingot"}),
         (out: "anchor_winch", pattern: [" R ", "ICI", "III"], key: {'R': "rope", 'I': "iron_ingot", 'C': "copper_ingot"}),
+        // the big ships: planks inside a frame of iron, a block of iron at its heart (D6)
+        (out: "great_bow", pattern: [" B ", "IPI", "PPP"], key: {'P': "#planks", 'I': "iron_ingot", 'B': "iron_block"}),
+        (out: "great_hull", pattern: ["IPI", "PBP", "IPI"], key: {'P': "#planks", 'I': "iron_ingot", 'B': "iron_block"}),
+        (out: "great_stern", pattern: ["IBI", "PPP"], key: {'P': "#planks", 'I': "iron_ingot", 'B': "iron_block"}),
+        (out: "great_hollow_hull", pattern: ["IBI", "P P", "IPI"], key: {'P': "#planks", 'I': "iron_ingot", 'B': "iron_block"}),
+        (out: "great_companion", pattern: ["IBI", "PLP", "IPI"], key: {'P': "#planks", 'I': "iron_ingot", 'B': "iron_block", 'L': "ladder"}),
+        (out: "great_bulkhead", pattern: ["IBI", "PIP", "IPI"], key: {'P': "#planks", 'I': "iron_ingot", 'B': "iron_block"}),
+        // a row of cabins: their windows and their door between planks; the bridge's glass all
+        // round its helm, on iron
+        (out: "passenger_deck", pattern: ["PGP", "GDG", "PIP"], key: {'P': "#planks", 'G': "glass", 'D': "oak_door", 'I': "iron_ingot"}),
+        (out: "ship_bridge", pattern: ["GGG", "GHG", "IBI"], key: {'G': "glass", 'H': "vehicle_helm", 'I': "iron_ingot", 'B': "iron_block"}),
+        // an iron jib on its post, its hook on a rope; a flap of planks on iron hinges
+        (out: "deck_crane", pattern: ["III", "I R", "B R"], key: {'I': "iron_ingot", 'R': "rope", 'B': "iron_block"}),
+        (out: "stern_ramp", pattern: ["PPP", "PPP", "I I"], key: {'P': "#planks", 'I': "iron_ingot"}),
     ],
 )

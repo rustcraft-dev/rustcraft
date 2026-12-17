@@ -35,7 +35,15 @@ const CLEAR: i32 = 64;
 /// keels and the screws of the ships.
 const BASIN_DEPTH: i32 = 7;
 /// The prefabs that float: they are put in the basin, not in the row.
-const BOATS: &[&str] = &["raft", "motorboat", "trawler", "schooner", "coaster"];
+const BOATS: &[&str] = &[
+    "raft",
+    "motorboat",
+    "trawler",
+    "schooner",
+    "coaster",
+    "ferry",
+    "liner",
+];
 /// The blocks between two vehicles side by side.
 const GAP: f32 = 6.0;
 /// How far the field goes north of the noses of the row, for the aircraft to take off.

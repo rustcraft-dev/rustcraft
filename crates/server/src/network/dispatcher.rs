@@ -419,6 +419,7 @@ pub fn register_systems(app: &mut App) {
                             crate::vehicles::ships::refill_docked_system,
                             crate::vehicles::links::links_system,
                             crate::vehicles::cargo::cargo_system,
+                            crate::vehicles::decks::decks_system,
                             crate::vehicles::gantry::gantry_system,
                         )
                             .chain()

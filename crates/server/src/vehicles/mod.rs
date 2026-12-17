@@ -11,6 +11,7 @@ pub mod crash;
 mod crash_tests;
 #[cfg(test)]
 mod crossing_tests;
+pub mod decks;
 pub mod dock;
 #[cfg(test)]
 mod flight_tests;

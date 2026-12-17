@@ -812,6 +812,28 @@ engine_blocks! {
     LargeCompanion,
     /// The end wall of a run of hollow hulls 7 wide.
     LargeBulkhead,
+    // The big ships (`docs/rfcs/ship-modules.md`, Big ships): a hull 9 wide, the decks of
+    // cabins stacked over it, the bridge, the deck crane and the stern ramp
+    /// The bow of a hull 9 wide.
+    GreatBow,
+    /// A section of a hull 9 wide.
+    GreatHull,
+    /// The stern of a hull 9 wide.
+    GreatStern,
+    /// A hollow section of a hull 9 wide, its hold three blocks high under the deck.
+    GreatHollowHull,
+    /// The companionway of a hollow hull 9 wide.
+    GreatCompanion,
+    /// The end wall of a run of hollow hulls 9 wide.
+    GreatBulkhead,
+    /// A deck of cabins, 7 by 2 by 5, that stacks on another.
+    PassengerDeck,
+    /// The bridge of a big ship, its wings out to its sides: a helm.
+    ShipBridge,
+    /// A crane whose jib lifts cargo between a container ashore and one aboard.
+    DeckCrane,
+    /// A ramp at the stern, raised as a door, lowered onto a quay for vehicles to drive aboard.
+    SternRamp,
     /// What fills the other cells of a module.
     ModuleFrame,
     /// A cell of a cargo hold where some of its items are.

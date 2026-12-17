@@ -13,9 +13,9 @@ use shared::vehicles::{
     flight::{self, is_ship},
     modules,
     parts::PartKind,
-    stages,
+    ramp, stages,
     swell::{self, Sea},
-    Alarm, Vehicle, VehicleId, FOLDED_LEGS, FOLDED_WINGS,
+    Alarm, Vehicle, VehicleId, VehiclePose, FOLDED_LEGS, FOLDED_WINGS,
 };
 use shared::world::{
     dropped_items::void_y, global_block_to_chunk_pos, to_global_pos, BlockHitbox, BlockId,
@@ -58,6 +58,8 @@ fn quat_from_r(q: r::Rotation) -> Quat {
 struct Body {
     handle: r::RigidBodyHandle,
     collider: Option<r::ColliderHandle>,
+    /// The flaps of its stern ramps lowered (`ramp`), out of its grid.
+    flaps: Vec<r::ColliderHandle>,
     revision: u64,
     mass_revision: u64,
     anchored: bool,
@@ -323,6 +325,7 @@ pub fn step(physics: &mut VehiclePhysics, chunks: &mut ChunkMap, tick: u64) -> V
     physics.blows.watch(&physics.world, &before, tick);
     cap_speed(physics, chunks, tick);
     read_back(physics, chunks);
+    carry(physics, chunks);
     cross_frames(physics, chunks, tick);
     lose_the_fallen(chunks);
     if tick.is_multiple_of(WARN_EVERY) {
@@ -822,17 +825,21 @@ fn sync_bodies(physics: &mut VehiclePhysics, chunks: &ChunkMap) {
                 rebuild_body(physics, id, vehicle);
                 physics.grids.insert(id, forces::GridForces::of(vehicle));
             }
-            Some(body) if body.anchored != vehicle.anchored => {
+            Some(body) if body.anchored != is_held(vehicle) => {
                 let handle = body.handle;
                 if let Some(rb) = physics.world.bodies.get_mut(handle) {
-                    rb.set_body_type(body_type(vehicle.anchored), true);
-                    if vehicle.anchored {
+                    rb.set_body_type(body_type(is_held(vehicle)), true);
+                    if is_held(vehicle) {
                         rb.set_linvel(r::Vector::ZERO, false);
                         rb.set_angvel(r::Vector::ZERO, false);
+                    } else {
+                        // a car let go by its ship goes on as the deck went
+                        rb.set_linvel(to_r(vehicle.velocity), true);
+                        rb.set_angvel(to_r(vehicle.spin), true);
                     }
                 }
                 if let Some(body) = physics.bodies.get_mut(&id) {
-                    body.anchored = vehicle.anchored;
+                    body.anchored = is_held(vehicle);
                 }
             }
             Some(_) => {}
@@ -847,6 +854,12 @@ fn sync_bodies(physics: &mut VehiclePhysics, chunks: &ChunkMap) {
             }
         }
     }
+}
+
+/// Whether the body of `vehicle` is held where it is put: anchored, or carried by a ship
+/// (`carry`), which puts it.
+fn is_held(vehicle: &Vehicle) -> bool {
+    vehicle.anchored || vehicle.carried_by.is_some()
 }
 
 fn body_type(anchored: bool) -> r::RigidBodyType {
@@ -899,8 +912,34 @@ fn make_collider(vehicle: &Vehicle) -> Option<r::Collider> {
     })
 }
 
+/// The plates of the flaps of the stern ramps of `vehicle` lowered, in its grid
+/// (`shared::vehicles::ramp`): the vehicles drive up them.
+fn make_flaps(vehicle: &Vehicle) -> Vec<r::Collider> {
+    vehicle
+        .blocks()
+        .filter(|(_, block)| ramp::is_lowered(block))
+        .map(|(at, block)| {
+            let flap = ramp::flap(at, &block);
+            let across = flap.up.cross(flap.along);
+            let turn = Quat::from_mat3(&bevy::math::Mat3::from_cols(across, flap.up, flap.along));
+            let centre = flap.hinge + flap.along * (ramp::FLAP_LENGTH / 2.0)
+                - flap.up * (ramp::FLAP_THICKNESS / 2.0);
+            r::ColliderBuilder::cuboid(
+                ramp::FLAP_HALF_WIDTH,
+                ramp::FLAP_THICKNESS / 2.0,
+                ramp::FLAP_LENGTH / 2.0,
+            )
+            .position(r::Pose::from_parts(to_r(centre), quat_to_r(turn)))
+            .density(0.0)
+            .friction(0.7)
+            .restitution(0.05)
+            .build()
+        })
+        .collect()
+}
+
 fn make_body(world: &mut r::PhysicsWorld, id: VehicleId, vehicle: &Vehicle) -> Body {
-    let rb = r::RigidBodyBuilder::new(body_type(vehicle.anchored))
+    let rb = r::RigidBodyBuilder::new(body_type(is_held(vehicle)))
         .pose(r::Pose::from_parts(
             to_r(vehicle.pose.translation),
             quat_to_r(vehicle.pose.rotation),
@@ -914,12 +953,17 @@ fn make_body(world: &mut r::PhysicsWorld, id: VehicleId, vehicle: &Vehicle) -> B
     let handle = world.insert_body(rb);
     let collider =
         make_collider(vehicle).map(|collider| world.insert_collider(collider, Some(handle)));
+    let flaps = make_flaps(vehicle)
+        .into_iter()
+        .map(|flap| world.insert_collider(flap, Some(handle)))
+        .collect();
     Body {
         handle,
         collider,
+        flaps,
         revision: vehicle.revision(),
         mass_revision: vehicle.mass_revision(),
-        anchored: vehicle.anchored,
+        anchored: is_held(vehicle),
         folded: vehicle.folded,
         lit: Vec::new(),
         frozen: false,
@@ -936,15 +980,22 @@ fn rebuild_body(physics: &mut VehiclePhysics, id: VehicleId, vehicle: &Vehicle) 
     if let Some(collider) = body.collider.take() {
         physics.world.remove_collider(collider);
     }
+    for flap in body.flaps.drain(..) {
+        physics.world.remove_collider(flap);
+    }
     body.collider = make_collider(vehicle)
         .map(|collider| physics.world.insert_collider(collider, Some(body.handle)));
+    body.flaps = make_flaps(vehicle)
+        .into_iter()
+        .map(|flap| physics.world.insert_collider(flap, Some(body.handle)))
+        .collect();
     body.revision = vehicle.revision();
     body.mass_revision = vehicle.mass_revision();
-    body.anchored = vehicle.anchored;
+    body.anchored = is_held(vehicle);
     body.folded = vehicle.folded;
     if let Some(rb) = physics.world.bodies.get_mut(body.handle) {
         rb.set_additional_mass_properties(mass_properties(vehicle), true);
-        rb.set_body_type(body_type(vehicle.anchored), true);
+        rb.set_body_type(body_type(is_held(vehicle)), true);
     }
 }
 
@@ -954,7 +1005,7 @@ fn needed_terrain(physics: &VehiclePhysics, chunks: &ChunkMap) -> HashMap<Vehicl
     let mut needed = HashMap::new();
     let floor_chunk = global_block_to_chunk_pos(&IVec3::new(0, chunks.floor(), 0)).y;
     for (id, vehicle) in chunks.vehicles().iter() {
-        if vehicle.anchored || vehicle.on_rails {
+        if vehicle.anchored || vehicle.on_rails || vehicle.carried_by.is_some() {
             continue;
         }
         // a driver about to wake it needs the ground under it
@@ -1176,7 +1227,16 @@ fn apply_forces(
                     true,
                     r::QueryFilter::default().exclude_rigid_body(own),
                 )
-                .map(|(_, hit)| (hit.time_of_impact, from_r(hit.normal)))
+                .map(|(collider, hit)| {
+                    let at = from + dir * hit.time_of_impact;
+                    let ground = world
+                        .colliders
+                        .get(collider)
+                        .and_then(|collider| collider.parent())
+                        .and_then(|body| world.bodies.get(body))
+                        .map_or(Vec3::ZERO, |body| from_r(body.velocity_at_point(to_r(at))));
+                    (hit.time_of_impact, from_r(hit.normal), ground)
+                })
         };
         let push = forces::apply(
             grid,
@@ -1253,6 +1313,132 @@ fn cap_speed(physics: &mut VehiclePhysics, chunks: &ChunkMap, tick: u64) {
             rb.set_linvel(to_r(velocity - out * inward), true);
         }
     }
+}
+
+/// How far under a wheel the deck of a ship is felt for, in blocks, and how slowly a car must go
+/// on it, against the deck, to be parked there.
+const PARKED_REACH: f32 = 1.0;
+const PARKED_SPEED: f32 = 0.3;
+
+/// The cars parked on the decks of ships (`docs/rfcs/ship-modules.md`, Big ships): one at rest,
+/// no one driving it, whose wheels stand on another vehicle, rides with it, put where it was on
+/// its deck at each step (`Vehicle::carried_by`), until its driver drives off or the ship is
+/// gone.
+fn carry(physics: &mut VehiclePhysics, chunks: &mut ChunkMap) {
+    // those carried go where their ships went, or are let go
+    let carried: Vec<(VehicleId, VehicleId, VehiclePose)> = chunks
+        .vehicles()
+        .iter()
+        .filter_map(|(id, vehicle)| Some((id, vehicle.carried_by?.0, vehicle.carried_by?.1)))
+        .collect();
+    for (id, ship_id, on_deck) in carried {
+        let ship = chunks
+            .vehicles()
+            .get(ship_id)
+            .filter(|ship| ship.carried_by.is_none())
+            .map(|ship| (ship.pose, ship.velocity, ship.spin, ship.centre_of_mass()));
+        let Some(vehicle) = chunks.vehicles_mut().get_mut(id) else {
+            continue;
+        };
+        let driven = vehicle.controls.forward != 0.0 || vehicle.controls.turn != 0.0;
+        let Some((pose, velocity, spin, centre)) = ship.filter(|_| !driven) else {
+            vehicle.carried_by = None;
+            continue;
+        };
+        vehicle.pose = VehiclePose {
+            translation: pose.to_world(on_deck.translation),
+            rotation: (pose.rotation * on_deck.rotation).normalize(),
+        };
+        vehicle.velocity = velocity + spin.cross(vehicle.centre_of_mass() - centre);
+        vehicle.spin = spin;
+        let rb = physics
+            .bodies
+            .get(&id)
+            .and_then(|body| physics.world.bodies.get_mut(body.handle));
+        if let Some(rb) = rb {
+            let at = r::Pose::from_parts(
+                to_r(vehicle.pose.translation),
+                quat_to_r(vehicle.pose.rotation),
+            );
+            rb.set_position(at, true);
+        }
+    }
+    // those at rest on the deck of another vehicle are parked there
+    let mut parked = Vec::new();
+    for (id, vehicle) in chunks.vehicles().iter() {
+        if vehicle.anchored || vehicle.on_rails || vehicle.carried_by.is_some() {
+            continue;
+        }
+        if vehicle.controls.forward != 0.0 || vehicle.controls.turn != 0.0 {
+            continue;
+        }
+        let Some((body, grid)) = physics.bodies.get(&id).zip(physics.grids.get(&id)) else {
+            continue;
+        };
+        let Some(ship) = deck_under(physics, body.handle, vehicle, grid) else {
+            continue;
+        };
+        let Some(carrier) = chunks.vehicles().get(ship) else {
+            continue;
+        };
+        let centre = vehicle.centre_of_mass();
+        let against = vehicle.velocity - carrier.velocity_at(centre);
+        if carrier.carried_by.is_some() || against.length() > PARKED_SPEED {
+            continue;
+        }
+        let on_deck = VehiclePose {
+            translation: carrier.pose.to_local(vehicle.pose.translation),
+            rotation: (carrier.pose.rotation.inverse() * vehicle.pose.rotation).normalize(),
+        };
+        parked.push((id, ship, on_deck));
+    }
+    for (id, ship, on_deck) in parked {
+        if let Some(vehicle) = chunks.vehicles_mut().get_mut(id) {
+            vehicle.carried_by = Some((ship, on_deck));
+        }
+    }
+}
+
+/// The vehicle the wheels of `vehicle` stand on, whose body is `own`: one only, under at least
+/// half of them, and none of them on the ground.
+fn deck_under(
+    physics: &VehiclePhysics,
+    own: r::RigidBodyHandle,
+    vehicle: &Vehicle,
+    grid: &forces::GridForces,
+) -> Option<VehicleId> {
+    let wheels: Vec<Vec3> = grid
+        .parts()
+        .iter()
+        .filter(|part| part.kind == PartKind::Wheel)
+        .map(|part| vehicle.pose.to_world(part.centre()))
+        .collect();
+    if wheels.is_empty() {
+        return None;
+    }
+    let down = -vehicle.pose.dir_to_world(grid.frame().up);
+    let world = &physics.world;
+    let mut under = None;
+    let mut on = 0;
+    for at in &wheels {
+        let ray = r::Ray::new(to_r(*at), to_r(down));
+        let filter = r::QueryFilter::default().exclude_rigid_body(own);
+        let Some((collider, _)) = world.cast_ray(&ray, PARKED_REACH, true, filter) else {
+            continue;
+        };
+        let body = world.colliders.get(collider).and_then(|c| c.parent());
+        let ship = body
+            .and_then(|body| world.bodies.get(body))
+            .and_then(|body| body.user_data.checked_sub(1))
+            .map(|id| VehicleId(id as u64));
+        match (ship, under) {
+            (None, _) => return None,
+            (Some(ship), Some(other)) if ship != other => return None,
+            (Some(ship), _) => under = Some(ship),
+        }
+        on += 1;
+    }
+    (on * 2 >= wheels.len()).then_some(under).flatten()
 }
 
 /// Copies the poses and velocities of the bodies back into the vehicles.
@@ -2219,6 +2405,91 @@ mod tests {
             }
         }
         assert!(seen > 0);
+    }
+
+    /// The bugs caught: a car that cannot drive up the lowered stern ramp of a ship moored at a
+    /// quay, that is not taken aboard once stopped on its car deck, that is left behind (or thrown
+    /// off) when the ship sails, or that stays stuck to the deck once its driver drives on.
+    #[test]
+    fn a_car_driven_up_the_stern_ramp_rides_aboard_until_it_drives_off() {
+        let mut chunks = wide_sea();
+        let mut physics = VehiclePhysics::default();
+        let ferry = launch(&mut chunks, prefab("ferry"), Vec3::new(0.0, 12.0, -20.0));
+        run(&mut chunks, &mut physics, 300);
+        chunks.vehicles_mut().get_mut(ferry).unwrap().anchored = true;
+        ticks(&mut chunks, &mut physics, 300, 2);
+        // a quay behind the stern, its top under the deck there
+        let (at, hinge, deck) = {
+            let vehicle = chunks.vehicles().get(ferry).unwrap();
+            let (at, block) = vehicle
+                .blocks()
+                .find(|(_, block)| block.id == BlockId::SternRamp)
+                .expect("a stern ramp");
+            let flap = ramp::flap(at, &block);
+            let hinge = vehicle.pose.to_world(flap.hinge);
+            (at, hinge, hinge.y)
+        };
+        let quay = deck.floor() as i32 - 1;
+        let from = hinge.z.ceil() as i32 + 1;
+        chunks.fill_box(
+            IVec3::new(-8, -4, from),
+            IVec3::new(8, quay, from + 30),
+            BlockId::Stone,
+        );
+        // the changes left in the log: the physics sees the quay
+        assert_eq!(ramp::swing(&mut chunks, ferry, at), Ok(true));
+        let car = launch(
+            &mut chunks,
+            prefab("buggy"),
+            Vec3::new(0.0, quay as f32 + 2.5, from as f32 + 16.0),
+        );
+        ticks(&mut chunks, &mut physics, 302, 120);
+        // up the ramp, then let go once over the car deck
+        let ahead = Controls {
+            forward: 1.0,
+            ..Controls::IDLE
+        };
+        drive(&mut chunks, car, ahead);
+        let mut tick = 422;
+        while chunks.vehicles().get(car).unwrap().centre_of_mass().z > hinge.z - 6.0 {
+            assert!(tick < 1400, "the car got up the ramp");
+            ticks(&mut chunks, &mut physics, tick, 1);
+            tick += 1;
+        }
+        drive(&mut chunks, car, Controls::IDLE);
+        ticks(&mut chunks, &mut physics, tick, 300);
+        tick += 300;
+        let vehicle = chunks.vehicles().get(car).unwrap();
+        assert!(
+            vehicle.centre_of_mass().y > deck - 0.5,
+            "on the deck, not under it"
+        );
+        let (ship, _) = vehicle.carried_by.expect("parked aboard");
+        assert_eq!(ship, ferry);
+        // the ship sails, ramp and all: the car goes with it, where it was on the deck
+        let local = |chunks: &ChunkMap| {
+            let ship = chunks.vehicles().get(ferry).unwrap();
+            ship.pose
+                .to_local(chunks.vehicles().get(car).unwrap().centre_of_mass())
+        };
+        let parked = local(&chunks);
+        let start = chunks.vehicles().get(ferry).unwrap().centre_of_mass();
+        chunks.vehicles_mut().get_mut(ferry).unwrap().anchored = false;
+        drive(&mut chunks, ferry, ahead);
+        ticks(&mut chunks, &mut physics, tick, 400);
+        tick += 400;
+        let went = chunks.vehicles().get(ferry).unwrap().centre_of_mass() - start;
+        assert!(went.length() > 4.0, "the ferry sailed: {went}");
+        assert!(
+            local(&chunks).distance(parked) < 0.5,
+            "the car stayed where it was parked"
+        );
+        assert!(chunks.vehicles().get(car).unwrap().carried_by.is_some());
+        // its driver drives on: it is let go
+        drive(&mut chunks, ferry, Controls::IDLE);
+        drive(&mut chunks, car, ahead);
+        ticks(&mut chunks, &mut physics, tick, 2);
+        assert!(chunks.vehicles().get(car).unwrap().carried_by.is_none());
     }
 
     /// Boats of 5-wide hulls the same length, an anchor windlass at the bow and a helm seat aft:

@@ -606,8 +606,9 @@ impl Push {
 }
 
 /// A ray cast against the world for the wheels: from a point, along a unit direction, up to a
-/// length; the length to the hit and the normal there.
-pub type CastRay<'a> = dyn Fn(Vec3, Vec3, f32) -> Option<(f32, Vec3)> + 'a;
+/// length; the length to the hit, the normal there, and how fast what it hit goes there: the
+/// deck of a ship a car drives on moves under it.
+pub type CastRay<'a> = dyn Fn(Vec3, Vec3, f32) -> Option<(f32, Vec3, Vec3)> + 'a;
 
 /// How deep a block centred at `at` is in a liquid: the share of its height under the surface,
 /// the liquid's density (none without a liquid), and how fast the surface rises there. The
@@ -789,12 +790,12 @@ pub fn apply(
         .iter()
         .filter(|part| part.kind == PartKind::Wheel)
         .count();
-    let wheels: Vec<(&Part, Vec3, f32)> = parts
+    let wheels: Vec<(&Part, Vec3, f32, Vec3)> = parts
         .iter()
         .filter(|part| part.kind == PartKind::Wheel)
         .filter_map(|part| {
             let at = to_world(part.centre());
-            cast(at, -up_w, reach).map(|(distance, _)| (part, at, distance))
+            cast(at, -up_w, reach).map(|(distance, _, ground)| (part, at, distance, ground))
         })
         .collect();
     // how hard a propeller at `at` bites: the air carries it as thick as it is there, the
@@ -1029,9 +1030,10 @@ pub fn apply(
         let stiffness = share * g / SUSPENSION_SAG;
         let damping = SUSPENSION_DAMPING * 2.0 * (stiffness * share).sqrt();
         let speed = state.velocity.length();
-        for &(wheel, at, distance) in &wheels {
+        for &(wheel, at, distance, ground_velocity) in &wheels {
             let compression = reach - distance;
-            let velocity = state.velocity_at(at);
+            // the tyre grips what it rolls on, which may be a moving deck
+            let velocity = state.velocity_at(at) - ground_velocity;
             let load = (stiffness * compression - damping * velocity.dot(up_w)).max(0.0);
             push.at(up_w * load, at, centre);
 
@@ -1782,7 +1784,7 @@ mod tests {
         let fed = [(motor, 1.0)];
         let running = Running { fed: &fed, ..FULL };
         // its wheels on the ground, their springs half pressed
-        let ground = |_: Vec3, _: Vec3, _: f32| Some((WHEEL_RADIUS, Vec3::Y));
+        let ground = |_: Vec3, _: Vec3, _: f32| Some((WHEEL_RADIUS, Vec3::Y, Vec3::ZERO));
         let on_ground = |controls: Controls| {
             apply(
                 &grid,

@@ -240,7 +240,17 @@ impl BlockId {
             | Self::HullBulkhead
             | Self::LargeHollowHull
             | Self::LargeCompanion
-            | Self::LargeBulkhead => K::Frame,
+            | Self::LargeBulkhead
+            | Self::GreatBow
+            | Self::GreatHull
+            | Self::GreatStern
+            | Self::GreatHollowHull
+            | Self::GreatCompanion
+            | Self::GreatBulkhead
+            | Self::PassengerDeck
+            | Self::ShipBridge
+            | Self::DeckCrane
+            | Self::SternRamp => K::Frame,
             _ => return None,
         })
     }

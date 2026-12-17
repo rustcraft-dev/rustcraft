@@ -915,6 +915,7 @@ fn load_world(
         history: Default::default(),
         player_strikes: Vec::new(),
         training_reports: Vec::new(),
+        ship_notes: Vec::new(),
         bots: Default::default(),
         spells: Default::default(),
         day_frozen_at: None,

@@ -227,6 +227,31 @@ const LARGE_COMPANION: Cells = &[
 ];
 const LARGE_LADDER: Cells = &[([-2, 0, -2], [-2, 0, 0])];
 const LARGE_BULKHEAD: Cells = &[([-3, 0, -3], [3, 0, 0])];
+// The hulls of the big ships: 9 wide and 4 deep, 5 for the hollow ones, whose hold is 3 high
+const GREAT_BOW: Cells = &[
+    ([-4, 0, -3], [4, 3, 0]),
+    ([-3, 4, -3], [3, 4, 0]),
+    ([-2, 5, -3], [2, 5, 0]),
+    ([-1, 6, -3], [1, 6, 0]),
+    ([0, 7, -3], [0, 7, 0]),
+];
+const GREAT_HULL: Cells = &[([-4, 0, -3], [4, 3, 0])];
+const GREAT_STERN: Cells = &[([-4, 0, -3], [4, 2, 0])];
+const GREAT_HOLLOW_HULL: Cells = &[
+    ([-4, 0, -4], [4, 3, -4]),
+    ([-4, 0, -3], [-4, 3, -1]),
+    ([4, 0, -3], [4, 3, -1]),
+    ([-4, 0, 0], [4, 3, 0]),
+];
+const GREAT_COMPANION: Cells = &[
+    ([-4, 0, -4], [4, 0, -4]),
+    ([-4, 0, -3], [-4, 0, -1]),
+    ([4, 0, -3], [4, 0, -1]),
+    ([-4, 0, 0], [-4, 0, 0]),
+    ([-2, 0, 0], [4, 0, 0]),
+];
+const GREAT_LADDER: Cells = &[([-3, 0, -3], [-3, 0, 0])];
+const GREAT_BULKHEAD: Cells = &[([-4, 0, -4], [4, 0, 0])];
 // The fittings, put up from a deck or out of a transom
 /// The seat, its console ahead of it.
 const HELM_SEAT: Cells = &[([0, 0, 0], [0, 0, 1])];
@@ -244,10 +269,21 @@ const MAST: Cells = &[([0, 0, 0], [0, 9, 0])];
 const FORESAIL: Cells = &[([0, 0, 0], [0, 7, 0]), ([0, 0, 1], [0, 0, 3])];
 const LIFEBOAT: Cells = &[([0, 0, -1], [0, 0, 1])];
 const ONE: Cells = &[([0, 0, 0], [0, 0, 0])];
+/// A deck of cabins, put up from a deck or from the roof of another: 7 wide, 2 high, 5 long.
+const PASSENGER_DECK: Cells = &[([-3, 0, -2], [3, 1, 2])];
+/// The bridge around its helm, in the middle of its floor, its wings out to 9 wide.
+const SHIP_BRIDGE: Cells = &[([-4, 0, -1], [4, 1, 1])];
+/// The post of the crane: its jib turns over it, and takes no cell.
+const DECK_CRANE: Cells = &[([0, 0, 0], [0, 2, 0])];
+/// A stern ramp, put out of a transom at the deck's row: its hinge plate, and raised, the door
+/// it makes over it. Lowered (`naval::RAMP_LOWERED`), only the plate: the flap lies out on the
+/// quay, drawn and felt by the vehicles (`server::vehicles::physics`), not in the grid.
+const STERN_RAMP: Cells = &[([-3, 0, 0], [3, 0, 4])];
+const STERN_RAMP_LOWERED: Cells = &[([-3, 0, 0], [3, 0, 0])];
 
 use Section::{Ring, Solid};
 
-pub static MODULES: [Module; 55] = [
+pub static MODULES: [Module; 65] = [
     module(
         BlockId::HeavyEngine,
         "heavy_engine",
@@ -414,6 +450,78 @@ pub static MODULES: [Module; 55] = [
         NONE,
         3,
     ),
+    // a great hull's keel is weighted too: the decks of cabins stacked over it are high
+    ballasted(module(
+        BlockId::GreatBow,
+        "great_bow",
+        GREAT_BOW,
+        Solid(4),
+        false,
+    )),
+    ballasted(module(
+        BlockId::GreatHull,
+        "great_hull",
+        GREAT_HULL,
+        Solid(4),
+        true,
+    )),
+    ballasted(module(
+        BlockId::GreatStern,
+        "great_stern",
+        GREAT_STERN,
+        Solid(4),
+        false,
+    )),
+    hollow(
+        BlockId::GreatHollowHull,
+        "great_hollow_hull",
+        GREAT_HOLLOW_HULL,
+        NONE,
+        4,
+    ),
+    hollow(
+        BlockId::GreatCompanion,
+        "great_companion",
+        GREAT_COMPANION,
+        GREAT_LADDER,
+        4,
+    ),
+    hollow(
+        BlockId::GreatBulkhead,
+        "great_bulkhead",
+        GREAT_BULKHEAD,
+        NONE,
+        4,
+    ),
+    // a deck stacks on the roof of the one under it (`aligned`)
+    module(
+        BlockId::PassengerDeck,
+        "passenger_deck",
+        PASSENGER_DECK,
+        Solid(3),
+        true,
+    ),
+    module(
+        BlockId::ShipBridge,
+        "ship_bridge",
+        SHIP_BRIDGE,
+        Solid(4),
+        false,
+    ),
+    module(
+        BlockId::DeckCrane,
+        "deck_crane",
+        DECK_CRANE,
+        Solid(0),
+        false,
+    ),
+    module(
+        BlockId::SternRamp,
+        "stern_ramp",
+        STERN_RAMP,
+        Solid(0),
+        false,
+    ),
 ];
 
 const fn module(
@@ -431,6 +539,14 @@ const fn module(
         section,
         goes_on,
         ballast: false,
+    }
+}
+
+/// `module`, its lowest row a keel weighted with ballast.
+const fn ballasted(module: Module) -> Module {
+    Module {
+        ballast: true,
+        ..module
     }
 }
 
@@ -460,6 +576,16 @@ const fn curtained(
     Module {
         curtains,
         ..module(id, model, cells, Ring, goes_on)
+    }
+}
+
+/// The boxes of the cells of `module` whose core is `block`: a stern ramp lowered keeps only
+/// its plate.
+fn boxes_of(module: &Module, block: &BlockData) -> Cells {
+    if module.id == BlockId::SternRamp && super::ramp::is_lowered(block) {
+        STERN_RAMP_LOWERED
+    } else {
+        module.cells
     }
 }
 
@@ -493,7 +619,7 @@ impl Module {
     /// The cells, in the grid, of one whose core is `block` at `at`, its core's among them and
     /// those of its curtains too.
     pub fn cells_at(&self, at: IVec3, block: &BlockData) -> Vec<IVec3> {
-        let mut cells = cells_of(self.cells, at, block);
+        let mut cells = cells_of(boxes_of(self, block), at, block);
         cells.extend(self.curtains_at(at, block));
         cells
     }
@@ -507,7 +633,9 @@ impl Module {
     fn curtain(&self) -> BlockId {
         match self.id {
             BlockId::CargoHold => BlockId::CargoBay,
-            BlockId::HullCompanion | BlockId::LargeCompanion => BlockId::CompanionLadder,
+            BlockId::HullCompanion | BlockId::LargeCompanion | BlockId::GreatCompanion => {
+                BlockId::CompanionLadder
+            }
             _ => BlockId::AirCurtain,
         }
     }
@@ -823,9 +951,15 @@ pub fn settle(grid: &mut ChunkMap, blocks: &[(IVec3, BlockData)], emptied: &[IVe
     }
     for (at, (frames, fillings, broken)) in missing {
         let at = IVec3::from_array(at);
-        let free = |cell: &IVec3| super::in_grid(*cell) && grid.get_block(*cell).is_none();
+        // A frame left loose by no other module is free too: a module that changes its shape (a
+        // ramp raised) takes back the frames it had.
+        let free = |cell: &IVec3| {
+            super::in_grid(*cell)
+                && (grid.get_block(*cell).is_none() || loose.contains(&cell.to_array()))
+        };
         if !broken && frames.iter().all(free) {
             for (cell, filling) in frames.into_iter().zip(fillings) {
+                loose.remove(&cell.to_array());
                 super::load_chunk(grid, crate::world::global_block_to_chunk_pos(&cell));
                 grid.set_block(cell, BlockData::new(filling, BlockDirection::Front));
                 settled.changed.insert(cell.to_array());

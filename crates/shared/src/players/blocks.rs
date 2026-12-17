@@ -261,6 +261,9 @@ pub struct BlockInteractions {
     pub buckles: Vec<BuckleUse>,
     /// The rift pearl the player threw, which the server makes fly.
     pub pearl: Option<PearlThrow>,
+    /// The deck cranes and the stern ramps of the ships the player used, which the server works
+    /// (`vehicles::crane`, `vehicles::ramp`).
+    pub ship_uses: Vec<crate::vehicles::ShipUse>,
 }
 
 impl BlockInteractions {
@@ -634,6 +637,7 @@ pub fn simulate_player_block_interactions(
         used_items,
         buckles,
         pearl,
+        ship_uses: Vec::new(),
     }
 }
 

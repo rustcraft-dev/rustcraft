@@ -1013,6 +1013,13 @@ pub fn handle_player_inputs_system(
         let placed = &mut world_map.trains.placed;
         placed.extend(cars.map(|&cell| (player.id, cell, look)));
         crate::vehicles::helm::steer(player, &guarded, mob_world.chunks, clock);
+        // the deck cranes and the stern ramps it used
+        for used in &outcome.ship_uses {
+            let note = crate::vehicles::decks::work(mob_world.chunks, used);
+            world_map
+                .ship_notes
+                .extend(note.map(|note| (player.id, note)));
+        }
         // A chain of hits ends once its target is back on the ground and out of its hitstun
         if player.on_ground && player.fencing.hitstun_ms == 0 {
             player.chain_hits = 0;
