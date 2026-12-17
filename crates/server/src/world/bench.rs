@@ -371,6 +371,49 @@ fn bench_ocean_generation() {
     );
 }
 
+/// The chunk at the sea level on the coast of a flat new world of `SEED` nearest to the
+/// origin: where the continentalness crosses the coast among the places tried, which no change
+/// of the coasts moves.
+fn coast_chunk() -> IVec3 {
+    let terrain = shared::world::TerrainNoises::flat(SEED);
+    let mut nearest = (i32::MAX, IVec2::ZERO);
+    for j in -32..32 {
+        for i in -32..32 {
+            let at = IVec2::new(i, j) * 64;
+            let continentalness = terrain.climate_at(at.x, at.y).continentalness;
+            let distance = at.length_squared();
+            if (continentalness - shared::world::COAST).abs() < 0.01 && distance < nearest.0 {
+                nearest = (distance, at);
+            }
+        }
+    }
+    let at = nearest.1.div_euclid(IVec2::splat(CHUNK_SIZE));
+    IVec3::new(at.x, shared::world::SEA_LEVEL.div_euclid(CHUNK_SIZE), at.y)
+}
+
+/// `bench_ocean_generation` on the coast nearest to the origin, where the coasts are shaped.
+#[test]
+#[ignore = "benchmark: run it in release with --ignored"]
+fn bench_coast_generation() {
+    const RUNS: usize = 3;
+    let centre = coast_chunk();
+    let chunks = cube_around(centre, BENCH_RADIUS);
+    let mut samples = Vec::new();
+    for _ in 0..RUNS {
+        let generator = WorldGenerator::flat(SEED);
+        let start = Instant::now();
+        for &chunk_pos in &chunks {
+            black_box(generator.generate_chunk(chunk_pos));
+        }
+        samples.push(micros(start) / chunks.len() as f64);
+    }
+    println!(
+        "coast generation around {centre}: {} chunks, median {:.1} µs a chunk",
+        chunks.len(),
+        median(samples)
+    );
+}
+
 /// One tick of the broadcast for one player who already has every chunk: the work done for
 /// each player on every tick while nobody moves.
 #[test]

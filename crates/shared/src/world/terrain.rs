@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -10,6 +11,10 @@ use super::{
     splitmix64, BiomeId, BiomeSet, Biomes, Carve, ClimatePoint, Pick, Relief, Sheets, Spires,
     SEA_DEPTH_SPAN,
 };
+
+mod coast;
+
+use coast::{CoastNoises, COAST_GRID, SHELF_BLOCKS, SHORE_OUT};
 
 /// Water fills every column up to this height.
 pub const SEA_LEVEL: i32 = 62;
@@ -154,6 +159,12 @@ const SEAMOUNT_RADIUS: (f64, f64) = (40.0, 110.0);
 const SEAMOUNT_RISE: (f64, f64) = (40.0, 110.0);
 /// Its foot reaches out to this many times its radius, in two lobes.
 const SEAMOUNT_FOOT: f64 = 1.25;
+/// The continentalness the land of the islands and the top of the cliffs of the Atlas is given
+/// its biome by: that of the land just behind the shores, whose biomes stand on the water.
+const COAST_LAND: f64 = COAST + 0.05;
+/// And the continentalness the water of the coves cut into the land is given its biome by: that
+/// of the sea just off the coast.
+const COAST_SEA: f64 = COAST - 0.01;
 
 /// No surface of a world of the Atlas biomes lies lower than this: the floor of a trench, with
 /// its bed lowered by the whole roughness. It lies over the lakes of lava of the caves and
@@ -420,8 +431,27 @@ pub struct ColumnShape {
     /// How far the column lies inside its biome, in `[0, 1]`: 0 at its border, 1 at its heart.
     pub depth_in_biome: f32,
     /// The part of the sea floor the column is, on the sea side of the coast of a world of the
-    /// Atlas biomes (`SeaRelief`): its ground and its life follow it. `None` elsewhere.
+    /// Atlas biomes (`SeaRelief`), or of its cliffs on either side: its ground and its life
+    /// follow it. `None` elsewhere.
     pub seabed: Option<Seabed>,
+    /// The cells of the column left open under its surface, if any: an arch through a sea
+    /// stack, a sea cave in a cliff (`Hollow`).
+    pub hollow: Option<Hollow>,
+}
+
+/// The cells of a column from `from` to `to`, both included, left open under its surface: water
+/// up to the sea level, air over it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Hollow {
+    pub from: i16,
+    pub to: i16,
+}
+
+impl Hollow {
+    /// Whether the cell at height `y` is open.
+    pub fn contains(&self, y: i32) -> bool {
+        (i32::from(self.from)..=i32::from(self.to)).contains(&y)
+    }
 }
 
 /// The parts of the sea floor of a world of the Atlas biomes.
@@ -437,6 +467,11 @@ pub enum Seabed {
     Seamount,
     /// A trench sunk into the plain.
     Trench,
+    /// A sea cliff: its top, its face, the shingle at its foot and the rocks under it, its
+    /// stacks and arches.
+    Cliff,
+    /// The beach of a cove between the headlands of the cliffs, and the sand under its water.
+    Cove,
 }
 
 /// Where a noise is read: at a place of flat land, or at a point of the ball of a round world, in
@@ -723,6 +758,8 @@ struct Ground {
     altitude: f64,
     river: bool,
     seabed: Option<Seabed>,
+    /// The cells left open under its surface (`ColumnShape::hollow`).
+    hollow: Option<Hollow>,
     /// How deep the water over its sea floor of the Atlas is (`ClimatePoint::depth`), before the
     /// roughness of its bed, so that the biomes of the sea do not follow its bumps: 0 elsewhere.
     depth: f64,
@@ -730,6 +767,7 @@ struct Ground {
 
 /// The noises of the sea floor of a world of the Atlas biomes (`SHELF_DEPTH` and the rest).
 struct SeaRelief {
+    coast: CoastNoises,
     shelf: Fractal,
     plain: Fractal,
     canyons: Fractal,
@@ -741,6 +779,7 @@ struct SeaRelief {
 impl SeaRelief {
     fn new(seed: u32) -> Self {
         Self {
+            coast: CoastNoises::new(seed),
             shelf: Fractal::new(seed, SALT_SHELF, 3, SHELF_WAVELENGTH),
             plain: Fractal::new(seed, SALT_PLAIN, 2, PLAIN_WAVELENGTH),
             canyons: Fractal::new(seed, SALT_SEA_CANYONS, 2, SEA_CANYONS_WAVELENGTH),
@@ -769,6 +808,45 @@ fn along_zero(noise: f64, wavelength: f64, width: f64, floor: f64) -> f64 {
     let distance = noise.abs() * CANYON_BLOCKS * wavelength / CANYONS_WAVELENGTH;
     let half = width / 2.0;
     smoothstep(half, floor * half, distance)
+}
+
+/// The continentalness of the corners of the grid of `COAST_GRID` blocks the columns of an area
+/// read (`TerrainNoises::coast_corner`), each computed once, when first read; those of a column
+/// read past an edge of the sheets, at its one place, are computed each time.
+struct CoastGrid<'a> {
+    terrain: &'a TerrainNoises,
+    first: IVec2,
+    side: IVec2,
+    corners: Vec<Cell<f64>>,
+}
+
+impl<'a> CoastGrid<'a> {
+    /// The grid of the `width` by `depth` columns from `(x0, z0)` of `terrain`: the corners of
+    /// their squares, and one more around them, which their slopes read.
+    fn new(terrain: &'a TerrainNoises, (x0, z0): (i32, i32), width: i32, depth: i32) -> Self {
+        let first = IVec2::new(x0, z0).div_euclid(IVec2::splat(COAST_GRID)) - 1;
+        let last =
+            IVec2::new(x0 + width - 1, z0 + depth - 1).div_euclid(IVec2::splat(COAST_GRID)) + 2;
+        let side = last - first + 1;
+        Self {
+            terrain,
+            first,
+            side,
+            corners: vec![Cell::new(f64::NAN); (side.x * side.y) as usize],
+        }
+    }
+
+    fn get(&self, i: i32, j: i32) -> f64 {
+        let at = IVec2::new(i, j) - self.first;
+        if at.cmplt(IVec2::ZERO).any() || at.cmpge(self.side).any() {
+            return self.terrain.coast_corner(i, j);
+        }
+        let corner = &self.corners[(at.y * self.side.x + at.x) as usize];
+        if corner.get().is_nan() {
+            corner.set(self.terrain.coast_corner(i, j));
+        }
+        corner.get()
+    }
 }
 
 /// The reliefs that shape a column (by their place in `TerrainNoises::reliefs`, plus one) and
@@ -1168,7 +1246,9 @@ impl TerrainNoises {
         let relief = self
             .corner_window((x, z), 1, 1)
             .map(|window| ReliefMix::of(x, z, self.middle(), |i, j| window.at(i, j)));
-        self.shape(x, z, &climate, relief.as_ref())
+        self.shape(x, z, &climate, relief.as_ref(), &|i, j| {
+            self.coast_corner(i, j)
+        })
     }
 
     /// The shapes of the `width` by `depth` columns from `(x0, z0)`, row by row along x: those
@@ -1187,6 +1267,8 @@ impl TerrainNoises {
             .collect();
         let corner = |gx: i32, gz: i32| corners[((gz - first.y) * side.x + gx - first.x) as usize];
         let window = self.corner_window((x0, z0), width, depth);
+        let coast = CoastGrid::new(self, (x0, z0), width, depth);
+        let coast = |i: i32, j: i32| coast.get(i, j);
         (z0..z0 + depth)
             .flat_map(|z| (x0..x0 + width).map(move |x| (x, z)))
             .map(|(x, z)| {
@@ -1194,7 +1276,7 @@ impl TerrainNoises {
                     .as_ref()
                     .map(|window| ReliefMix::of(x, z, self.middle(), |i, j| window.at(i, j)));
                 let climate = interpolated(x, z, self.middle(), corner);
-                self.shape(x, z, &climate, relief.as_ref())
+                self.shape(x, z, &climate, relief.as_ref(), &coast)
             })
             .collect()
     }
@@ -1275,12 +1357,16 @@ impl TerrainNoises {
         self.climate(f64::from(gx) * cell, f64::from(gz) * cell)
     }
 
+    /// The shape of the column `(x, z)` of climate `climate` and relief `relief`; `coast` gives
+    /// the continentalness of the corners of the grid the coasts are measured on
+    /// (`TerrainNoises::coast_corner`).
     fn shape(
         &self,
         x: i32,
         z: i32,
         climate: &ClimatePoint,
         relief: Option<&ReliefMix>,
+        coast: &dyn Fn(i32, i32) -> f64,
     ) -> ColumnShape {
         let spot = self.column_spot(x, z);
         // the column by its one place, which its hashes are of
@@ -1288,7 +1374,7 @@ impl TerrainNoises {
             .land
             .as_ref()
             .map_or(IVec2::new(x, z), |land| land.column(IVec2::new(x, z)));
-        let ground = self.ground((x, z), spot, climate, relief);
+        let ground = self.ground((x, z), spot, climate, relief, coast);
         let height = ground.height.round() as i32;
         // the same without a relief, as in most columns: not rounded twice
         let altitude = if ground.altitude == ground.height {
@@ -1296,9 +1382,17 @@ impl TerrainNoises {
         } else {
             ground.altitude.round() as i32
         };
-        // the sea floor of the Atlas lies as deep as its water
+        // the sea floor of the Atlas lies as deep as its water; the land of its islands and the
+        // top of its cliffs are of the coast's land, and the water of the coves cut into the
+        // land of the sea
+        let continentalness = match ground.seabed {
+            Some(_) if height >= SEA_LEVEL + 2 => climate.continentalness.max(COAST_LAND),
+            Some(_) if height < SEA_LEVEL => climate.continentalness.min(COAST_SEA),
+            _ => climate.continentalness,
+        };
         let climate = &ClimatePoint {
             depth: ground.depth,
+            continentalness,
             ..*climate
         };
         let (biome, depth_in_biome) = self.biome((x, z), spot, climate, altitude, ground.river);
@@ -1307,6 +1401,7 @@ impl TerrainNoises {
             biome,
             depth_in_biome,
             seabed: ground.seabed,
+            hollow: ground.hollow,
         }
     }
 
@@ -1427,6 +1522,7 @@ impl TerrainNoises {
         spot: Spot,
         climate: &ClimatePoint,
         relief: Option<&ReliefMix>,
+        grid: &dyn Fn(i32, i32) -> f64,
     ) -> Ground {
         let continentalness = climate.continentalness;
         let rough = smoothstep(0.55, -0.55, climate.erosion);
@@ -1469,39 +1565,77 @@ impl TerrainNoises {
                     LAKE_DEEPENING
                 };
         let coast = smoothstep(COAST + COAST_WIDTH, COAST - COAST_WIDTH, continentalness);
+        // how far from the coast, in blocks, and its cliffs, in the worlds of the Atlas
+        let shore = self
+            .sea
+            .as_ref()
+            .and_then(|relief| self.shore(&relief.coast, column, spot, climate, grid));
+        let cliff = shore.as_ref().and_then(|shore| shore.cliff.as_ref());
         let (sea_floor, seabed) = match &self.sea {
             None => {
                 let depth = smoothstep(COAST, -1.0, continentalness);
                 (sea - 2.0 - OCEAN_DEPTH * depth + 3.0 * hills, None)
             }
             // read only where it shapes the column
-            Some(_) if coast == 0.0 => (sea, None),
+            Some(_) if coast == 0.0 && cliff.is_none() => (sea, None),
             Some(relief) => {
+                let out = shore.as_ref().map(|shore| -shore.distance);
                 let (floor, seabed) =
-                    self.sea_floor(relief, column, spot, COAST - continentalness, hills);
+                    self.sea_floor(relief, column, spot, COAST - continentalness, out, hills);
                 (floor, (continentalness < COAST).then_some(seabed))
             }
         };
-        // the land carved by the rivers, the lakes and the sea; the higher the land, the higher
-        // what is left of it: the ground, and the same before the roughness of its bed
+        // the land carved by the rivers, the lakes and the sea, or by the cliffs; the higher the
+        // land, the higher what is left of it: the ground, the same before the roughness of its
+        // bed, and the part of the cliff it is
         let carved = |mut land: f64| {
+            if let Some(cliff) = cliff {
+                land = cliff.raised(land);
+            }
             land = lerp(land, land.min(valley), lowland);
             land = lerp(land, land.min(bowl), lowland);
-            let ground = lerp(land, sea_floor, coast);
+            let mut ground = lerp(land, sea_floor, coast);
+            let mut part = None;
+            if let Some(cliff) = cliff {
+                let (sheer, of_cliff) = cliff.ground(land, sea_floor);
+                ground = lerp(ground, sheer, cliff.weight);
+                part = of_cliff;
+            }
             let depth = sea - ground;
             if depth > 0.0 {
                 let roughness = BED_ROUGHNESS * smoothstep(0.0, BED_ROUGHNESS_FROM, depth);
-                (ground + roughness * self.beds.get(spot), ground)
+                (ground + roughness * self.beds.get(spot), ground, part)
             } else {
-                (ground, ground)
+                (ground, ground, part)
             }
         };
-        let (height, smooth) = carved(land);
+        let (mut height, mut smooth, of_cliff) = carved(land);
+        let mut seabed = of_cliff.or(seabed);
+        let mut altitude = if bare < land { carved(bare).0 } else { height };
+        // the stacks and the arches off the cliffs, and the caves in them
+        let mut hollow = None;
+        if let (Some(shore), Some(cliff)) = (&shore, cliff) {
+            let base = base + hills * lerp(HILLS_FLAT, HILLS_ROUGH, rough);
+            if let Some(stack) = self.stacks(column, shore.inland, cliff, base, height) {
+                (height, smooth, altitude) = (stack.height, stack.height, stack.height);
+                hollow = stack.hollow;
+                seabed = Some(Seabed::Cliff);
+            } else {
+                hollow = self.sea_cave(column, shore.inland, cliff, height);
+            }
+        }
         Ground {
             height,
-            altitude: if bare < land { carved(bare).0 } else { height },
+            altitude,
             river: river < RIVER_BANK && coast < 0.5 && height.round() < sea,
             seabed,
+            hollow: hollow.and_then(|(from, to): (f64, f64)| {
+                let (from, to) = (from.round(), to.round());
+                (from <= to && to < height.round()).then_some(Hollow {
+                    from: from as i16,
+                    to: to as i16,
+                })
+            }),
             depth: if seabed.is_some() {
                 ((sea - smooth) / SEA_DEPTH_SPAN).clamp(0.0, 1.0)
             } else {
@@ -1519,10 +1653,21 @@ impl TerrainNoises {
         (x, z): (i32, i32),
         spot: Spot,
         under: f64,
+        out: Option<f64>,
         hills: f64,
     ) -> (f64, Seabed) {
         let sea = SEA_LEVEL as f64;
         let edge = SHELF_WIDTH + SHELF_WANDER * relief.shelf.get(spot);
+        // at least `SHELF_BLOCKS` of shelf where the continentalness falls fast, as far out as
+        // the coasts are measured
+        let under = match out {
+            Some(out) if under > 0.0 => lerp(
+                under.min(out * edge / SHELF_BLOCKS),
+                under,
+                smoothstep(SHORE_OUT - 0.1, SHORE_OUT, under),
+            ),
+            _ => under,
+        };
         let foot = edge + SLOPE_WIDTH;
         let shelf =
             sea - 2.0 - (SHELF_DEPTH - 2.0) * (under.max(0.0) / edge).min(1.0) + 3.0 * hills;
@@ -2259,6 +2404,129 @@ mod tests {
         assert!(
             islands > 0 && sunk > 0,
             "{islands} islands, {sunk} under the sea"
+        );
+    }
+
+    /// Where the column `(x, z)` of `terrain`, a world of the Atlas, lies from the coast, as
+    /// its shape reads it.
+    fn shore_of(terrain: &TerrainNoises, x: i32, z: i32) -> Option<coast::Shore> {
+        let relief = terrain.sea.as_ref().expect("a world of the Atlas");
+        let climate = terrain.climate_at(x, z);
+        terrain.shore(
+            &relief.coast,
+            (x, z),
+            terrain.column_spot(x, z),
+            &climate,
+            &|i, j| terrain.coast_corner(i, j),
+        )
+    }
+
+    /// The bug caught: a coast falling straight from the beach into the deep, as the shelf
+    /// measured by the continentalness alone does where it falls fast; or the cliffs, which may,
+    /// never doing it.
+    #[test]
+    fn most_coasts_keep_a_shelf_and_only_the_cliffs_drop_deep() {
+        let terrain = atlas(42);
+        let shelf_floor = SEA_LEVEL as f64 - SHELF_DEPTH - BED_ROUGHNESS;
+        let (mut shelves, mut drops, mut cliffs, mut deep_cliffs) = (0, 0, 0, 0);
+        for z in (-8192..8192).step_by(24) {
+            for x in (-8192..8192).step_by(24) {
+                // off the coast, where the land no longer mingles with the sea floor
+                if terrain.climate_at(x, z).continentalness >= COAST - COAST_WIDTH {
+                    continue;
+                }
+                let Some(shore) = shore_of(&terrain, x, z) else {
+                    continue;
+                };
+                let out = -shore.distance;
+                if !(8.0..=SHELF_BLOCKS / 3.0).contains(&out) {
+                    continue;
+                }
+                let height = f64::from(terrain.column_shape(x, z).height);
+                match &shore.cliff {
+                    None => {
+                        shelves += 1;
+                        drops += i32::from(height < shelf_floor);
+                    }
+                    Some(cliff) if cliff.weight >= 1.0 && cliff.beach == 0.0 => {
+                        cliffs += 1;
+                        deep_cliffs += i32::from(height < SEA_LEVEL as f64 - SHELF_DEPTH / 2.0);
+                    }
+                    Some(_) => {}
+                }
+            }
+        }
+        assert!(
+            shelves > 0 && cliffs > 0,
+            "{shelves} shelves, {cliffs} cliffs"
+        );
+        // but where the continentalness falls so fast that the deep comes within the reach of
+        // the coast
+        assert!(
+            f64::from(drops) < 0.02 * f64::from(shelves),
+            "{drops} drops from {shelves} shelves"
+        );
+        assert!(deep_cliffs > 0, "no deep water under {cliffs} cliffs");
+    }
+
+    /// The columns of `terrain` around the column `(x, z)`, `reach` blocks on each side.
+    fn around(
+        terrain: &TerrainNoises,
+        (x, z): (i32, i32),
+        reach: i32,
+    ) -> Vec<(IVec2, ColumnShape)> {
+        let side = 2 * reach + 1;
+        let shapes = terrain.column_shapes((x - reach, z - reach), side, side);
+        (0..side * side)
+            .map(|i| IVec2::new(x - reach + i % side, z - reach + i / side))
+            .zip(shapes)
+            .collect()
+    }
+
+    /// The bug caught: cliffs without their stacks, arches or caves; an arch or a cave closed
+    /// at the waterline or open to the sky; the shapes of an area of the cliffs not those of
+    /// its columns, which the coasts measure on a grid of their own.
+    #[test]
+    fn the_cliffs_have_stacks_and_hollows_open_at_the_waterline_under_rock() {
+        let terrain = atlas(42);
+        let mut tops = Vec::new();
+        for z in (-8192..8192).step_by(32) {
+            for x in (-8192..8192).step_by(32) {
+                let shape = terrain.column_shape(x, z);
+                if shape.seabed == Some(Seabed::Cliff) && shape.height > SEA_LEVEL + 8 {
+                    tops.push((x, z));
+                }
+            }
+        }
+        assert!(!tops.is_empty(), "no cliff");
+        let (mut stacks, mut hollows) = (0, 0);
+        for &(x, z) in tops.iter().step_by(tops.len().div_ceil(24)) {
+            let columns = around(&terrain, (x, z), 40);
+            for (at, shape) in &columns {
+                if at.x % 7 == 0 && at.y % 7 == 0 {
+                    assert_eq!(*shape, terrain.column_shape(at.x, at.y), "{at}");
+                }
+                let Some(hollow) = shape.hollow else {
+                    // a rock over the water, with the sea all around it some way out
+                    let stack = shape.seabed == Some(Seabed::Cliff)
+                        && shape.height > SEA_LEVEL + 4
+                        && [(6, 0), (-6, 0), (0, 6), (0, -6)].iter().all(|(dx, dz)| {
+                            terrain.column_shape(at.x + dx, at.y + dz).height < SEA_LEVEL
+                        });
+                    stacks += i32::from(stack);
+                    continue;
+                };
+                // up to the waterline at least, under rock; from under it but at the dry end of a
+                // cave
+                let (from, to) = (i32::from(hollow.from), i32::from(hollow.to));
+                assert!(to >= SEA_LEVEL, "{at}: {hollow:?}");
+                assert!(to < shape.height, "{at}: {hollow:?} under {}", shape.height);
+                hollows += i32::from(from <= SEA_LEVEL);
+            }
+        }
+        assert!(
+            stacks > 0 && hollows > 0,
+            "{stacks} stacks, {hollows} wet hollows"
         );
     }
 

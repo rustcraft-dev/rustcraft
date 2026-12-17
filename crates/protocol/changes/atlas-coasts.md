@@ -1,0 +1,1 @@
+The worlds of the Atlas biomes shape their coasts in blocks from the coast (a shelf at least `SHELF_BLOCKS` wide, sea cliffs with coves, stacks, arches and sea caves), which the client computes for its columns as the server does; `ColumnShape` gains `hollow` (the cells an arch or a sea cave leaves open under a surface) and `Seabed` the parts `Cliff` and `Cove`.
