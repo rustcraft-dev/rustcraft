@@ -2,7 +2,10 @@
 
 Issues and pull requests are welcome. To know where to help, look at the existing
 [issues](https://github.com/rustcraft-dev/rustcraft/issues); to report a bug, a piece of feedback from
-a game or an idea, open one with its form. A security vulnerability is not reported in an issue:
+a game or an idea, open one with its form. To start, the issues labelled
+[good first issue](https://github.com/rustcraft-dev/rustcraft/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+are small and well bounded; to ask a question or talk a change over before writing it, the
+[Discord](https://discord.gg/JNK8TDWS8j). A security vulnerability is not reported in an issue:
 see [SECURITY.md](./SECURITY.md).
 
 Everything in the repository is in English: code, comments, commits, the changelog.

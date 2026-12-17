@@ -1,7 +1,10 @@
-# The forms of this folder are the ways in. A question goes with the feedback form; a
-# vulnerability never goes in an issue.
+# The forms of this folder are the ways in. A question goes to the Discord or with the feedback
+# form; a vulnerability never goes in an issue.
 blank_issues_enabled: false
 contact_links:
+  - name: Ask on Discord
+    url: https://discord.gg/JNK8TDWS8j
+    about: Questions, help with the game or a mod, ideas to talk over.
   - name: Security vulnerability
     url: https://github.com/rustcraft-dev/rustcraft/security/advisories/new
     about: Report it in private, never in an issue (see SECURITY.md).
