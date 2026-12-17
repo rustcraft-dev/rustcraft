@@ -460,6 +460,9 @@ its default:
                 sub_surface: "sand",
                 frozen: false,               // its water freezes, its shores stay as they are
                 ice: "sea_ice",              // none: ice; the block its water freezes into
+                // none: frozen all over; a pack ice, its frozen water broken into floes that cover
+                // this share of its surface, (edge, heart) or one number, open leads between them
+                floes: (0.35, 0.85),
                 depth: 4,                    // blocks of sub_surface under the surface, from 0
                 // other grounds in patches a dozen columns wide, each over its share of the
                 // columns (the shares add up to 1 at most); sub_surface: the ground's if left out

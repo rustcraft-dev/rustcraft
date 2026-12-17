@@ -187,7 +187,7 @@
         // plain from the open sea where the weirdness says so. A sea without a deep floor lies
         // all at 0.
         //
-        //             below -0.72   north            temperate          hot
+        //             below -0.88   north            temperate          hot
         //   shore     icy shore (all the far north)  tidal flats where flat  mangrove where wet
         //   shelf     sea ice       kelp forest      seagrass meadow    lagoon or coral reef
         //   open      sea ice       high sea         high sea           blue water
@@ -291,7 +291,7 @@
         // Cold shallows under a forest of kelp rising to the surface, over gravel and rocks
         "kelp_forest": (
             name: "KelpForest",
-            climate: [(temperature: (-0.72, -0.1), continentalness: (-1.0, -0.4), depth: (0.0, 0.21))],
+            climate: [(temperature: (-0.88, -0.1), continentalness: (-1.0, -0.4), depth: (0.0, 0.21))],
             tags: ["ocean"],
             ground: (
                 surface: "sand",
@@ -300,8 +300,8 @@
             ),
             flora: (
                 sea: [
-                    (blocks: ["kelp"], chance: 0.45, share: 0.75, height: (5, 24), depth: (5, 30)),
-                    (blocks: ["kelp"], chance: 0.05, height: (2, 8), depth: (4, 30)),
+                    (blocks: ["kelp"], chance: 0.2, share: 0.5, height: (4, 14), depth: (5, 30)),
+                    (blocks: ["kelp"], chance: 0.03, height: (2, 6), depth: (4, 30)),
                     (blocks: ["seagrass"], chance: 0.15, depth: (2, 30)),
                     (blocks: ["anemone"], chance: 0.01, depth: (4, 30)),
                 ],
@@ -409,12 +409,13 @@
                 sea: Some((clarity: 1.5)),
             ),
         ),
-        // The frozen sea of the far north: a floor of sea ice over the water
+        // The pack ice of the coldest seas: floes of sea ice of every size, the open water of leads
+        // between them, scattered thinner towards the edge
         "sea_ice": (
             name: "SeaIce",
-            climate: [(temperature: (-1.0, -0.72), continentalness: (-1.0, -0.4))],
+            climate: [(temperature: (-1.0, -0.88), continentalness: (-1.0, -0.4))],
             tags: ["ocean", "snowy"],
-            ground: (surface: "sand", sub_surface: "sand", frozen: true, ice: "sea_ice"),
+            ground: (surface: "sand", sub_surface: "sand", frozen: true, ice: "sea_ice", floes: (0.35, 0.85)),
             look: (
                 colormap: (0.0, 0.5),
                 precipitation: Snow,
@@ -431,7 +432,7 @@
         // The open sea of the north and the temperate lands, grey-blue under the wind
         "high_sea": (
             name: "HighSea",
-            climate: [(temperature: (-0.72, 0.2), continentalness: (-1.0, -0.4), depth: (0.21, 1.0))],
+            climate: [(temperature: (-0.88, 0.2), continentalness: (-1.0, -0.4), depth: (0.21, 1.0))],
             tags: ["ocean"],
             ground: (surface: "sand", sub_surface: "sand"),
             flora: (
@@ -470,7 +471,7 @@
         "abyssal_plain": (
             name: "AbyssalPlain",
             climate: [(
-                temperature: (-0.72, 1.0),
+                temperature: (-0.88, 1.0),
                 continentalness: (-1.0, -0.4),
                 weirdness: (-1.0, -0.2),
                 depth: (0.6, 1.0),
@@ -498,7 +499,7 @@
         // A rift sunk into the abyssal plain, the deepest water of the world
         "trench": (
             name: "Trench",
-            climate: [(temperature: (-0.72, 1.0), continentalness: (-1.0, -0.4), depth: (0.8, 1.0))],
+            climate: [(temperature: (-0.88, 1.0), continentalness: (-1.0, -0.4), depth: (0.8, 1.0))],
             priority: 2,
             tags: ["ocean"],
             ground: (
@@ -518,7 +519,7 @@
         "hydrothermal_fields": (
             name: "HydrothermalFields",
             climate: [(
-                temperature: (-0.72, 1.0),
+                temperature: (-0.88, 1.0),
                 continentalness: (-1.0, -0.4),
                 weirdness: (0.86, 1.0),
                 depth: (0.6, 1.0),

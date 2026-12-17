@@ -276,6 +276,9 @@ struct Column {
     steep: bool,
     /// The part of the sea floor of the Atlas it is (`ColumnShape::seabed`).
     seabed: Option<Seabed>,
+    /// What its water freezes into at the surface, if it does: its biome's ice where it is
+    /// `frozen`, but in the leads between its floes (`Ground::floes`).
+    ice: Option<BlockId>,
     /// The highest cell of the column caves may carve.
     cave_ceiling: i32,
     /// The part of a giant tree's trunk the column holds, decided with the columns around.
@@ -333,6 +336,7 @@ impl Column {
             banded: shape.height >= SEA_LEVEL && cover.bands.is_some(),
             steep: drop > ROCK_FACE,
             seabed: shape.seabed,
+            ice: cover.frozen.then(|| cover.ice.unwrap_or(BlockId::Ice)),
             cave_ceiling: shape.height,
             giant,
             village: false,
@@ -348,6 +352,17 @@ impl Column {
         if village {
             self.village = true;
             self.cave_ceiling = self.cave_ceiling.min(self.height - VILLAGE_ROOF);
+        }
+        self
+    }
+
+    /// The column, its frozen water opened into leads between the floes of `seas` where its
+    /// biome breaks it into a pack ice (`Ground::floes`).
+    fn in_floes(mut self, seas: &ocean::Seas) -> Self {
+        if let Some(floes) = self.def().ground.floes {
+            if !seas.floe(&self, floes.at(self.depth_in_biome)) {
+                self.ice = None;
+            }
         }
         self
     }
@@ -678,8 +693,8 @@ fn terrain_block(y: i32, column: &Column, seed: u32, underground: Underground) -
         Some(column.sub_surface)
     } else if y == height {
         Some(column.surface)
-    } else if y == SEA_LEVEL && column.def().ground.frozen {
-        Some(column.def().ground.ice.unwrap_or(BlockId::Ice))
+    } else if let Some(ice) = column.ice.filter(|_| y == SEA_LEVEL) {
+        Some(ice)
     } else {
         Some(BlockId::Water)
     }
@@ -1910,7 +1925,8 @@ impl WorldGenerator {
                         giant_trunk(giant_at, x, z),
                         self.terrain.land(),
                     )
-                    .in_village(kept_clear(x, z)),
+                    .in_village(kept_clear(x, z))
+                    .in_floes(&self.seas),
                 );
             }
         }
@@ -2416,6 +2432,7 @@ impl WorldGenerator {
             self.terrain.land(),
         )
         .in_village(self.village_covers(x, z))
+        .in_floes(&self.seas)
     }
 
     fn bed_patch(&self, x: i32, z: i32) -> f64 {
@@ -3502,6 +3519,11 @@ mod tests {
     #[test]
     fn decorations_never_replace_terrain() {
         let generator = WorldGenerator::flat(42);
+        // what the biomes grow on their sea floor (`Flora::sea`)
+        let sea_flora: HashSet<BlockId> = (generator.terrain.biomes().ids())
+            .flat_map(|id| generator.terrain.biomes().get(id).flora.sea.iter())
+            .flat_map(|plant| plant.blocks.iter().copied().chain(plant.top))
+            .collect();
         for chunk_pos in sample_chunks() {
             let chunk = generator.generate_chunk(chunk_pos);
             let caves = generator.caves.carve(chunk_pos * CHUNK_SIZE);
@@ -3549,7 +3571,7 @@ mod tests {
                                             | BlockId::SpruceLog
                                             | BlockId::Chest
                                     )
-                                )
+                                ) || block.is_some_and(|block| sea_flora.contains(&block))
                             }) || actual == Some(BlockId::Water)
                                 && column.height < SEA_LEVEL;
                             // a pillar may reach a roof over the highest cave dressed

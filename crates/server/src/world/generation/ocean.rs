@@ -37,6 +37,8 @@ const SALT_TREASURE: u64 = 0x4240;
 /// Each plant of the sea of a biome (`Flora::sea`) takes 4 salts from here: its roll, its
 /// patches, its block and its height.
 const SALT_SEA_PLANTS: u64 = 0x4300;
+const SALT_FLOES: u64 = 0x4310;
+const SALT_FLOE_DETAIL: u64 = 0x4311;
 
 /// The reefs grow where their noise, of this wavelength, exceeds `REEF_FROM`, in water from
 /// `REEF_DEPTH` deep.
@@ -48,6 +50,14 @@ const REEF_DEPTH: std::ops::RangeInclusive<i32> = 4..=22;
 const KELP_CHANCE: f32 = 0.06;
 const KELP_DEPTH: i32 = 6;
 const SEAGRASS_CHANCE: f32 = 0.2;
+/// The floes of a pack ice (`Ground::floes`) lie where a noise of the first wavelength, frayed
+/// by one of the second, is high: floes of every size, the larger tens of blocks wide.
+const FLOE_WAVELENGTHS: (f64, f64) = (40.0, 9.0);
+const FLOE_DETAIL: f64 = 0.3;
+/// The noise of the floes lies about within this much of 0: the floes cover a share of the
+/// surface as near to the one asked as it is evenly spread there.
+const FLOE_SPREAD: f64 = 0.4;
+
 /// Under the seas of the Atlas, no shoal swims deeper than this.
 const SHOALS_DEEPEST: i32 = 40;
 
@@ -84,6 +94,7 @@ const TREASURE_DISTANCE: std::ops::Range<i32> = 24..72;
 pub struct Seas {
     seed: u32,
     reefs: Noise3,
+    floes: [Noise3; 2],
     wrecks: super::OnceMap<IVec2, Option<Arc<Wreck>>>,
 }
 
@@ -105,6 +116,11 @@ impl Seas {
         Self {
             seed,
             reefs: Noise3::new(seed, SALT_REEFS, (REEF_WAVELENGTH, REEF_WAVELENGTH), land),
+            floes: [
+                (SALT_FLOES, FLOE_WAVELENGTHS.0),
+                (SALT_FLOE_DETAIL, FLOE_WAVELENGTHS.1),
+            ]
+            .map(|(salt, wavelength)| Noise3::new(seed, salt, (wavelength, wavelength), land)),
             wrecks: Default::default(),
         }
     }
@@ -222,6 +238,15 @@ impl Seas {
                 chunk.set(local, BlockData::new(block, BlockDirection::Front));
             }
         }
+    }
+
+    /// Whether a floe of a pack ice that covers about `share` of the surface around `column`
+    /// lies on its water (`Ground::floes`).
+    pub(super) fn floe(&self, column: &Column, share: f32) -> bool {
+        let at = IVec3::new(column.x, 0, column.z);
+        let [floes, detail] = &self.floes;
+        let noise = (1.0 - FLOE_DETAIL) * floes.get(at) + FLOE_DETAIL * detail.get(at);
+        noise > FLOE_SPREAD * (1.0 - 2.0 * f64::from(share))
     }
 
     /// The fish born with the chunk at `chunk_pos`, in the chunk that holds them, in a column of
@@ -747,5 +772,39 @@ mod tests {
         assert_eq!(hull_cell(0, 1, 5), Some(true));
         assert_eq!(hull_cell(3, 1, 0), None);
         assert_eq!(hull_cell(0, 4, 0), None);
+    }
+
+    /// The bug caught: a pack ice frozen into one floor to the horizon, or open all over, or as
+    /// thick at its edge as at its heart; or the frozen water of the other biomes opened.
+    #[test]
+    fn the_pack_ice_breaks_into_floes_thinner_towards_its_edge() {
+        let generator = WorldGenerator::flat(42);
+        let biomes = generator.terrain().biomes().clone();
+        // (columns, frozen ones) near the edge of a pack ice, and deeper inside it
+        let (mut edge, mut inside) = ((0, 0), (0, 0));
+        for z in (-3000..3000).step_by(16) {
+            for x in (-3000..3000).step_by(16) {
+                let column = generator.column(x, z);
+                let ground = &biomes.get(column.biome).ground;
+                if ground.floes.is_none() {
+                    assert_eq!(column.ice.is_some(), ground.frozen, "{x} {z}");
+                    continue;
+                }
+                let count = if column.depth_in_biome < 0.2 {
+                    &mut edge
+                } else {
+                    &mut inside
+                };
+                count.0 += 1;
+                count.1 += u32::from(column.ice.is_some());
+            }
+        }
+        let share = |(columns, frozen): (u32, u32)| f64::from(frozen) / f64::from(columns);
+        assert!(edge.0 > 0 && inside.0 > 0, "{edge:?} {inside:?}");
+        assert!(
+            share(inside) < 1.0 && share(edge) > 0.0,
+            "{edge:?} {inside:?}"
+        );
+        assert!(share(edge) < share(inside), "{edge:?} {inside:?}");
     }
 }

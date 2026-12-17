@@ -141,6 +141,8 @@ pub(super) struct GroundDef {
     pub floor: Option<FloorDef>,
     #[serde(deserialize_with = "present")]
     pub ice: Option<String>,
+    #[serde(deserialize_with = "present")]
+    pub floes: Option<ChanceDef>,
 }
 
 /// A `Floor`: its sub-surface its surface when left out.
@@ -167,6 +169,7 @@ impl Default for GroundDef {
             bands: None,
             floor: None,
             ice: None,
+            floes: None,
         }
     }
 }
@@ -228,6 +231,20 @@ impl GroundDef {
         if self.depth < 0 {
             return Err(format!("ground: depth {} is below 0", self.depth));
         }
+        let floes = self.floes.map(ChanceDef::chance);
+        if let Some(floes) = floes {
+            if !self.frozen {
+                return Err("ground: floes on water that is not frozen".to_string());
+            }
+            if ![floes.edge, floes.heart]
+                .iter()
+                .all(|share| (0.0..=1.0).contains(share))
+            {
+                return Err(format!(
+                    "ground: floes {floes:?} cover a share out of [0, 1]"
+                ));
+            }
+        }
         let ground = Ground {
             surface: names.block("ground: surface", &self.surface)?,
             sub_surface: names.block("ground: sub_surface", &self.sub_surface)?,
@@ -259,6 +276,7 @@ impl GroundDef {
                 .ice
                 .map(|block| names.block("ground: ice", &block))
                 .transpose()?,
+            floes,
         };
         let deep = ground.layers_depth();
         if deep > DEEPEST_GROUND {
@@ -1057,6 +1075,14 @@ mod tests {
                     "look: (water: Some((colour: (1, 2, 3), strength: 1.5)))",
                 ),
                 r#"biome "badlands": look: water: strength 1.5"#,
+            ),
+            (
+                biome("badlands", "ground: (floes: 0.5)"),
+                r#"biome "badlands": ground: floes on water that is not frozen"#,
+            ),
+            (
+                biome("badlands", "ground: (frozen: true, floes: (0.2, 1.5))"),
+                r#"biome "badlands": ground: floes"#,
             ),
             (
                 biome("badlands", "look: (fog_density: Some(0.0))"),

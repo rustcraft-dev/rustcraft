@@ -335,6 +335,11 @@ pub struct Ground {
     /// The block its water freezes into where it is `frozen`: ice when none.
     #[serde(default)]
     pub ice: Option<BlockId>,
+    /// Its frozen water breaks into floes, which cover this share of its surface, from its
+    /// edge to its heart, the open water of leads between them: a pack ice. Frozen all over
+    /// when none.
+    #[serde(default)]
+    pub floes: Option<Chance>,
 }
 
 /// The ground of a biome under its water and on its beach (`Ground::floor`): its surface over
@@ -392,6 +397,7 @@ impl Ground {
             bands: None,
             floor: None,
             ice: None,
+            floes: None,
         }
     }
 
