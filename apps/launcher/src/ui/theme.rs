@@ -104,8 +104,8 @@ pub fn alpha(color: Color32, alpha: f32) -> Color32 {
     color.gamma_multiply(alpha.clamp(0.0, 1.0))
 }
 
-/// rustcraft regular, the game's pixel font, with rustcraft accents behind it: titles, tabs,
-/// buttons.
+/// rustcraft regular, the game's pixel font, with rustcraft accents and rustcraft cjk behind it:
+/// titles, tabs, buttons.
 pub fn display() -> FontFamily {
     FontFamily::Name("display".into())
 }
@@ -133,6 +133,7 @@ pub fn install(ctx: &egui::Context) {
     for (name, bytes) in [
         ("rustcraft", assets::DISPLAY_FONT),
         ("rustcraft-accents", assets::ACCENTS_FONT),
+        ("rustcraft-cjk", assets::CJK_FONT),
     ] {
         fonts
             .font_data
@@ -149,6 +150,7 @@ pub fn install(ctx: &egui::Context) {
     };
     let mut pixel = family("rustcraft");
     pixel.insert(1, "rustcraft-accents".into());
+    pixel.insert(2, "rustcraft-cjk".into());
     fonts
         .families
         .insert(FontFamily::Proportional, pixel.clone());

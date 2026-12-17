@@ -240,6 +240,7 @@ custom_textures/blocks/Left, custom_textures/blocks/Right, custom_textures/block
 |---|---|---|
 | `fonts/rustcraft-regular.otf` (and `apps/launcher/assets/fonts/rustcraft-regular.otf`, `apps/web/ui/assets/fonts/rustcraft-regular.woff2`) | "Minecraft Font" by JDGraphics, [FontSpace](https://www.fontspace.com/minecraft-font-f28180) | FontSpace says "Public Domain"; the file itself says "Copyright 2017 by Jacob Debono" and "Free for Commercial Use". **The two differ: uncertain.** |
 | `fonts/FiraMono-Medium.ttf` | Fira Mono 3.206, by Carrois and Edenspiekermann for Mozilla | Verified in the file: SIL Open Font License 1.1 or later. **`LICENSE.txt` is wrong here: it says that the fonts are in the public domain.** The text of the license is not shipped. |
+| `fonts/rustcraft-cjk.ttf` (and `apps/launcher/assets/fonts/rustcraft-cjk.ttf`, `apps/web/ui/assets/fonts/rustcraft-cjk.woff2`) | Fusion Pixel Font 12 px proportional (zh_hans) by TakWolf, release 2026.11.10 from [GitHub](https://github.com/TakWolf/fusion-pixel-font), with Ark Pixel, Cubic 11 and Galmuri; cut down to the characters of our texts by `tools/assetgen/generate_cjk_font.py` | Verified in the release: SIL Open Font License 1.1, no Reserved Font Name. The licences ship beside it in `fonts/rustcraft-cjk-OFL.txt`. |
 
 ## Sounds, music and models
 

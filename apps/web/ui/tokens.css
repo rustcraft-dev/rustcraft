@@ -82,14 +82,15 @@
 	--size-detail: 12px;
 
 	/* Fonts */
-	--font-display: 'rustcraft', 'rustcraft accents', ui-monospace, monospace;
-	--font-text: 'rustcraft', 'rustcraft accents', ui-monospace, monospace;
+	--font-display: 'rustcraft', 'rustcraft accents', 'rustcraft cjk', ui-monospace, monospace;
+	--font-text: 'rustcraft', 'rustcraft accents', 'rustcraft cjk', ui-monospace, monospace;
 	--font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 }
 /* braise:end */
 
 /* The fonts, served by the sites themselves (apps/web/ui/assets/fonts): rustcraft regular, the game's
- * pixel font, in one weight for all, with rustcraft accents for the letters it lacks */
+ * pixel font, in one weight for all, with rustcraft accents for the letters it lacks and rustcraft
+ * cjk for the Chinese, Japanese and Korean ones */
 @font-face {
 	font-family: 'rustcraft';
 	font-style: normal;
@@ -103,6 +104,18 @@
 	font-display: swap;
 	font-weight: 100 900;
 	src: url('./assets/fonts/rustcraft-accents.woff2') format('woff2');
+}
+/* rustcraft cjk (generate_cjk_font.py): the browser fetches it only for a page with a character of
+ * these blocks (Hangul Jamo, CJK punctuation to the Hangul syllables, compatibility ideographs,
+ * small and fullwidth forms, ideographs beyond the first plane) */
+@font-face {
+	font-family: 'rustcraft cjk';
+	font-style: normal;
+	font-display: swap;
+	font-weight: 100 900;
+	src: url('./assets/fonts/rustcraft-cjk.woff2') format('woff2');
+	unicode-range: U+1100-11FF, U+2E80-2FDF, U+2FF0-9FFF, U+A960-A97F, U+AC00-D7FF, U+F900-FAFF,
+		U+FE10-FE1F, U+FE30-FE6F, U+FF00-FFEF, U+20000-3FFFF;
 }
 
 :root {

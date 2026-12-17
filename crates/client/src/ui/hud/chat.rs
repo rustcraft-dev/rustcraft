@@ -1585,10 +1585,20 @@ mod tests {
     /// display font, or read, in the text font; the accents of the accents font included.
     fn missing_glyphs(text: &str) -> String {
         use crate::ui::fonts::DISPLAY_FONT_CHARS;
+        // and the Chinese, Japanese and Korean ones by the CJK font, cut down to the characters
+        // of the texts: what its file maps
+        static CJK: std::sync::OnceLock<std::collections::BTreeSet<char>> =
+            std::sync::OnceLock::new();
+        let cjk = CJK.get_or_init(|| {
+            std::fs::read(shared::paths::source_assets().join(crate::ui::fonts::CJK_FONT_PATH))
+                .map(|font| mapped_characters(&font))
+                .unwrap()
+        });
         text.chars()
             .filter(|&c| {
                 !c.is_whitespace()
                     && !ACCENTS_FONT_CHARS.contains(c)
+                    && !cjk.contains(&c)
                     && !(DISPLAY_FONT_CHARS.contains(c) && TEXT_FONT_CHARS.contains(c))
             })
             .collect()
@@ -1636,7 +1646,6 @@ mod tests {
 
     /// The settings list every language by its name in itself.
     #[test]
-    #[ignore = "defect: the fonts lack the letters of the names of the new languages (Č, ş, Cyrillic, CJK) until they are drawn"]
     fn the_name_of_every_language_is_drawn_by_the_fonts_of_the_ui() {
         for (language, key, name) in every_text_of_every_language() {
             if key == "@name" {

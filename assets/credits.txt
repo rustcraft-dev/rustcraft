@@ -35,6 +35,9 @@ drawn for rustcraft
 Minecraft Font, by JDGraphics
 Fira Mono, by Carrois and Edenspiekermann
 for Mozilla, under the SIL Open Font License
+Fusion Pixel Font, by TakWolf,
+with Ark Pixel, Cubic 11 and Galmuri,
+under the SIL Open Font License
 
 # Built upon
 Bevy

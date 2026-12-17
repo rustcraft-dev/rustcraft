@@ -331,8 +331,8 @@ impl UiGolden {
             PackTextures::share(golden.world_mut());
             load_guard.active = false;
         }
-        golden.update_until("the accents font", |world| {
-            crate::ui::fonts::accents_registered(world)
+        golden.update_until("the fallback fonts", |world| {
+            crate::ui::fonts::fallbacks_registered(world)
         });
 
         let size = Extent3d {

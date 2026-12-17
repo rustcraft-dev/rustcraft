@@ -117,6 +117,17 @@ outputs = [
     "assets/fonts/rustcraft-accents.ttf",
 ]
 
+[targets.cjk_font]
+kind = "font"
+uses = "the network once: fetches the release of Fusion Pixel Font from GitHub into ~/.cache/rustcraft/assetgen/ (sha256 pinned)"
+note = "keeps only the CJK characters the texts use: run it again after a translation adds some"
+outputs = [
+    "apps/launcher/assets/fonts/rustcraft-cjk.ttf",
+    "apps/web/ui/assets/fonts/rustcraft-cjk.woff2",
+    "assets/fonts/rustcraft-cjk-OFL.txt",
+    "assets/fonts/rustcraft-cjk.ttf",
+]
+
 [targets.accessory_slots]
 kind = "texture"
 outputs = [

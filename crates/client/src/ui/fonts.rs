@@ -5,7 +5,10 @@
 //! (`assets/fonts/rustcraft-accents.ttf`, drawn by `tools/assetgen/generate_accent_font.py`), the
 //! letters the pixel font lacks (the accented Latin letters, Vietnamese included, and the Cyrillic of
 //! Russian and Ukrainian), is given to the text engine as the fallback of every Latin and Cyrillic
-//! text, glyph by glyph: it also draws the narrow no-break space and the crown.
+//! text, glyph by glyph: it also draws the narrow no-break space and the crown. rustcraft cjk
+//! (`assets/fonts/rustcraft-cjk.ttf`, the characters of our texts cut out of Fusion Pixel Font by
+//! `tools/assetgen/generate_cjk_font.py`) is that of the Han, kana and Hangul texts, and of the
+//! CJK punctuation after the accents: a pixel of its glyphs is a pixel of ours.
 
 use bevy::asset::uuid_handle;
 use bevy::prelude::*;
@@ -13,7 +16,23 @@ use bevy::text::FontCx;
 use fontique::Script;
 
 pub const ACCENTS_FONT_PATH: &str = "fonts/rustcraft-accents.ttf";
-const ACCENTS_FAMILY: &str = "rustcraft accents";
+pub const CJK_FONT_PATH: &str = "fonts/rustcraft-cjk.ttf";
+
+/// The fonts the text engine falls back on, glyph by glyph: their file, their family, and the
+/// scripts whose texts take them, in order after the font of the text. `Zyyy` is the script of
+/// the punctuation and the spaces, which is that of no language, `Zinh` that of the combining marks.
+const FALLBACKS: [(&str, &str, &[[u8; 4]]); 2] = [
+    (
+        ACCENTS_FONT_PATH,
+        "rustcraft accents",
+        &[*b"Latn", *b"Cyrl", *b"Zyyy", *b"Zinh"],
+    ),
+    (
+        CJK_FONT_PATH,
+        "rustcraft cjk",
+        &[*b"Hani", *b"Hira", *b"Kana", *b"Hang", *b"Zyyy"],
+    ),
+];
 
 /// Every character rustcraft regular (`FONT_PATH`) draws, read from its character map: the tests
 /// check the texts against it, the chat falls back by the text font's.
@@ -27,11 +46,17 @@ pub const TEXT_FONT_CHARS: &str = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJK
 /// The characters of rustcraft accents.
 pub const ACCENTS_FONT_CHARS: &str = "`\u{a0}°ÀÁÂÃÈÉÊËÌÍÎÏÐÒÓÔÕÖ×ÙÚÛÝÞßãäèéìïðõýþĀāĂăĄąĆćĈĉĊċČčĎďĐđĒēĔĕĖėĘęĚěĜĝĞğĠġĢģĤĥĦħĨĩĪīĬĭĮįİıĲĳĴĵĶķĸĹĺĻļĽľĿŀŁłŃńŅņŇňŉŊŋŌōŎŏŐőŒœŔŕŖŗŘřŚśŜŝŞşŠšŢţŤťŦŧŨũŪūŬŭŮůŰűŲųŴŵŶŷŸŹźŻżŽžſƠơƯưȘșȚțЁЄЅІЇЈЎАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмнопрстуфхцчшщъыьэюяёєѕіїјўҐґẞẠạẢảẤấẦầẨẩẪẫẬậẮắẰằẲẳẴẵẶặẸẹẺẻẼẽẾếỀềỂểỄễỆệỈỉỊịỌọỎỏỐốỒồỔổỖỗỘộỚớỜờỞởỠỡỢợỤụỦủỨứỪừỬửỮữỰựỲỳỴỵỶỷỸỹ‐‑–‘’‚“”„…\u{202f}‹›№−♛";
 
-/// The accents font, kept loaded, and whether the text engine falls back on it yet.
+/// The fonts of `FALLBACKS`, kept loaded, and whether the text engine falls back on each yet.
 #[derive(Resource)]
-struct AccentsFont {
-    _handle: Handle<Font>,
-    registered: bool,
+struct FallbackFonts {
+    _handles: Vec<Handle<Font>>,
+    registered: [bool; FALLBACKS.len()],
+}
+
+impl FallbackFonts {
+    fn all_registered(&self) -> bool {
+        self.registered.iter().all(|&done| done)
+    }
 }
 
 /// The fonts of the UI, kept loaded for the whole game. A font whose last handle
@@ -103,19 +128,23 @@ pub fn plugin(app: &mut App) {
             let _ = fonts.insert(handle.id(), Font::from_bytes(bytes.to_vec()));
         }
     }
-    app.add_systems(Startup, (load_accents, keep_fonts))
+    app.add_systems(Startup, (load_fallbacks, keep_fonts))
         .add_systems(
             Update,
-            register_accents
-                .run_if(|font: Option<Res<AccentsFont>>| font.is_some_and(|f| !f.registered)),
+            register_fallbacks.run_if(|fonts: Option<Res<FallbackFonts>>| {
+                fonts.is_some_and(|f| !f.all_registered())
+            }),
         );
 }
 
-fn load_accents(mut commands: Commands, assets: Option<Res<AssetServer>>) {
+fn load_fallbacks(mut commands: Commands, assets: Option<Res<AssetServer>>) {
     if let Some(assets) = assets {
-        commands.insert_resource(AccentsFont {
-            _handle: assets.load(ACCENTS_FONT_PATH),
-            registered: false,
+        commands.insert_resource(FallbackFonts {
+            _handles: FALLBACKS
+                .iter()
+                .map(|&(path, _, _)| assets.load(path))
+                .collect(),
+            registered: [false; FALLBACKS.len()],
         });
     }
 }
@@ -133,27 +162,37 @@ fn keep_fonts(mut commands: Commands, assets: Option<Res<AssetServer>>) {
     }
 }
 
-/// Once the font is in the collection of the text engine, makes it the fallback of the Latin and
-/// Cyrillic texts, and of the punctuation and the spaces, whose script is that of no language.
-fn register_accents(mut font: ResMut<AccentsFont>, font_cx: Option<ResMut<FontCx>>) {
+/// Once a font of `FALLBACKS` is in the collection of the text engine, makes it the fallback of
+/// its scripts, in the order of `FALLBACKS`: the accents before the CJK font for the punctuation.
+fn register_fallbacks(mut fonts: ResMut<FallbackFonts>, font_cx: Option<ResMut<FontCx>>) {
     let Some(mut font_cx) = font_cx else {
         return;
     };
-    let Some(family) = font_cx.collection.family_id(ACCENTS_FAMILY) else {
-        return;
-    };
-    for script in [*b"Latn", *b"Cyrl", *b"Zyyy", *b"Zinh"] {
-        font_cx
-            .collection
-            .append_fallbacks(Script::from_bytes(script), std::iter::once(family));
+    for (index, &(_, name, scripts)) in FALLBACKS.iter().enumerate() {
+        if fonts.registered[index] {
+            continue;
+        }
+        // a later font waits for those before it, so that the order of a shared script holds
+        if fonts.registered[..index].iter().any(|&done| !done) {
+            return;
+        }
+        let Some(family) = font_cx.collection.family_id(name) else {
+            return;
+        };
+        for &script in scripts {
+            font_cx
+                .collection
+                .append_fallbacks(Script::from_bytes(script), std::iter::once(family));
+        }
+        fonts.registered[index] = true;
     }
-    font.registered = true;
 }
 
-/// Whether the text engine falls back on the accents font yet: a text laid out before does not.
+/// Whether the text engine falls back on the fonts of `FALLBACKS` yet: a text laid out before
+/// does not.
 #[cfg(test)]
-pub fn accents_registered(world: &World) -> bool {
+pub fn fallbacks_registered(world: &World) -> bool {
     world
-        .get_resource::<AccentsFont>()
-        .is_some_and(|font| font.registered)
+        .get_resource::<FallbackFonts>()
+        .is_some_and(FallbackFonts::all_registered)
 }

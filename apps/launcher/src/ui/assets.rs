@@ -2,10 +2,12 @@
 
 pub const ICON: &[u8] = include_bytes!("../../assets/icon.png");
 pub const TITLE: &[u8] = include_bytes!("../../assets/title.png");
-/// rustcraft regular, the game's pixel font, for every text, and rustcraft accents, the letters it
-/// lacks (the game's files, `docs/ASSETS.md`).
+/// rustcraft regular, the game's pixel font, for every text, rustcraft accents, the letters it
+/// lacks, and rustcraft cjk, the Chinese, Japanese and Korean characters of the texts (the game's
+/// files, `docs/ASSETS.md`).
 pub const DISPLAY_FONT: &[u8] = include_bytes!("../../assets/fonts/rustcraft-regular.otf");
 pub const ACCENTS_FONT: &[u8] = include_bytes!("../../assets/fonts/rustcraft-accents.ttf");
+pub const CJK_FONT: &[u8] = include_bytes!("../../assets/fonts/rustcraft-cjk.ttf");
 
 /// The pictures of the game, behind the Play tab and on the cards of the news.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
