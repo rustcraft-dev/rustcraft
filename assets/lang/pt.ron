@@ -5505,7 +5505,7 @@
     "codex.item.GreatBulkhead": "A parede da ponta de uma série de [[GreatHollowHull|seções de porão de navio grande]], de um bloco de comprimento.",
     "summary.GreatBulkhead": "Fecha a ponta do porão de um navio grande.",
     "item.PassengerDeck": "Convés de cabines",
-    "codex.item.PassengerDeck": "Um convés de cabines de 7 blocos de largura, 2 de altura e 5 de comprimento, com janelas e vigias de ponta a ponta e uma grade em volta do teto. Coloque-o num convés, e outro sobre o teto dele: ele se empilha sobre o de baixo, em dois ou três andares para um transatlântico. Ponha vários em fila para uma superestrutura longa, e a [[ShipBridge|ponte de comando]] por cima. Leve, ele mantém o navio aprumado.",
+    "codex.item.PassengerDeck": "Um convés de cabines de 7 blocos de largura, 2 de altura e 5 de comprimento, com uma fileira de janelas em cada lado, duas portas em cada ponta e um convés de teca no teto. Coloque-o num convés, e outro sobre o teto dele: ele se empilha sobre o de baixo, em dois ou três andares para um transatlântico. Ponha vários em fila para uma superestrutura longa, e a [[ShipBridge|ponte de comando]] por cima. Leve, ele mantém o navio aprumado.",
     "summary.PassengerDeck": "Um convés de cabines, empilhado sobre um navio grande.",
     "item.ShipBridge": "Ponte de comando",
     "codex.item.ShipBridge": "A ponte de comando de um navio grande, 9 blocos de largura com as asas, 2 de altura e 3 de comprimento, com janelas em volta e o timão no meio do piso. Coloque-a no alto de um [[PassengerDeck|convés de cabines]] virada para a frente: um clique direito em qualquer parte dela te senta ao leme.",

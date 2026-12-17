@@ -52,6 +52,14 @@ Under the deck, a boat can have rooms. The 5- and 7-wide hulls have hollow piece
 
 Out on the open sea, a swell runs under the boats: they heave, pitch and roll with it, a small boat more than a big ship, and more still in rain and storms; ponds and narrow bays stay calm. A boat under way throws spray off its bow and leaves a wake of foam that fades behind it. You hear the water slap on the hull, and a wooden hull creak as it rocks.
 
+Big ships are built of the 9-wide hulls: a [[GreatBow|great bow]], [[GreatHull|great hull sections]] and a [[GreatStern|great stern]], and below deck [[GreatHollowHull|great hold sections]], a [[GreatBulkhead|great bulkhead]] and a [[GreatCompanion|great companionway]], whose hold is 3 blocks high. On their decks:
+
+- A [[PassengerDeck|deck of cabins]], seven blocks wide and five long, stacks on the roof of the one under it: two or three make the decks of a liner. A [[ShipBridge|bridge]] on top is the helm, its wings out to the ship's sides.
+- A [[DeckCrane|deck crane]]: use it empty-handed and it lifts what the nearest container ashore holds (a chest on the quay, within 10 blocks across and 9 down) into the nearest container aboard, as much as fits; sneak and use it to bring the cargo back ashore. Its jib swings out, its hook goes down for the load and brings it over; it is busy a few seconds.
+- A [[SternRamp|stern ramp]] stands at the stern as a door. Use it to lower it: its end comes down onto the quay or the shore behind, or hangs over the water. Drive a car up it, stop on the deck, and the car rides with the ship, wherever it sails, until you drive it off. Use the ramp again to raise it, if nothing stands in its way.
+
+The `ferry` and the `liner` are built so: `/vehicle spawn ferry`, `/vehicle spawn liner`.
+
 ## Driving
 
 Sit at the helm with the right button, and leave it with **Leave the helm** (F).

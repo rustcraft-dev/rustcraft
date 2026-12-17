@@ -5505,7 +5505,7 @@
     "codex.item.GreatBulkhead": "The end wall of a run of [[GreatHollowHull|great hold sections]], one block long.",
     "summary.GreatBulkhead": "Shuts the end of a great ship's hold.",
     "item.PassengerDeck": "Passenger Deck",
-    "codex.item.PassengerDeck": "A deck of cabins 7 blocks wide, 2 high and 5 long, its windows and portholes all along, a rail round its roof. Put it on a deck, and another on its roof: it stacks on the one under it, two or three high for a liner. Put them end to end for a long superstructure, and the [[ShipBridge|bridge]] on top. Light on its own, it keeps the ship on its feet.",
+    "codex.item.PassengerDeck": "A deck of cabins 7 blocks wide, 2 high and 5 long, a row of windows along each side, two doors at each end, a teak deck on its roof. Put it on a deck, and another on its roof: it stacks on the one under it, two or three high for a liner. Put them end to end for a long superstructure, and the [[ShipBridge|bridge]] on top. Light on its own, it keeps the ship on its feet.",
     "summary.PassengerDeck": "A deck of cabins, stacked over a great ship.",
     "item.ShipBridge": "Bridge",
     "codex.item.ShipBridge": "The bridge of a great ship, 9 blocks wide with its wings, 2 high and 3 long, windows all round, its helm in the middle of its floor. Put it on top of a [[PassengerDeck|passenger deck]] facing ahead: a right click on any of it seats you at the helm.",

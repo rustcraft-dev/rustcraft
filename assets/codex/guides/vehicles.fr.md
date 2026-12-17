@@ -52,6 +52,14 @@ Sous le pont, un bateau peut avoir des pièces. Les coques de 5 et 7 blocs ont d
 
 Au large, une houle court sous les bateaux : ils montent, tanguent et roulent avec elle, un petit bateau plus qu’un grand navire, et plus encore sous la pluie et l’orage ; les mares et les baies étroites restent calmes. Un bateau en route jette des embruns par l’étrave et laisse derrière lui un sillage d’écume qui s’efface. On entend l’eau claquer sur la coque, et une coque en bois grincer quand elle roule.
 
+Les grands navires se construisent avec les coques de 9 blocs : une [[GreatBow|étrave de grand navire]], des [[GreatHull|coques de grand navire]] et une [[GreatStern|poupe de grand navire]], et sous le pont des [[GreatHollowHull|sections de cale de grand navire]], une [[GreatBulkhead|cloison étanche de grand navire]] et une [[GreatCompanion|descente de grand navire]], dont la cale fait 3 blocs de haut. Sur leur pont :
+
+- Un [[PassengerDeck|pont de cabines]], de 7 blocs de large et 5 de long, s’empile sur le toit de celui du dessous : deux ou trois font les ponts d’un paquebot. Une [[ShipBridge|passerelle]] au sommet est la barre, ses ailerons jusqu’aux flancs du navire.
+- Une [[DeckCrane|grue de pont]] : utilise-la la main vide et elle hisse ce que tient le contenant à terre le plus proche (un coffre sur le quai, à 10 blocs autour et 9 en dessous au plus) dans le contenant de bord le plus proche, autant qu’il en tient ; utilise-la accroupi pour ramener la cargaison à terre. Sa flèche pivote, son crochet descend prendre la charge et la porte de l’autre côté ; elle est occupée quelques secondes.
+- Une [[SternRamp|rampe arrière]] se dresse en porte à la poupe. Utilise-la pour l’abaisser : son bout vient se poser sur le quai ou la rive derrière, ou pend au-dessus de l’eau. Monte une voiture dessus, arrête-toi sur le pont, et la voiture voyage avec le navire, où qu’il aille, jusqu’à ce que tu en redescendes. Utilise encore la rampe pour la relever, si rien ne la gêne.
+
+Le `ferry` et le `liner` sont construits ainsi : `/vehicle spawn ferry`, `/vehicle spawn liner`.
+
 ## Piloter
 
 Assieds-toi à la barre avec le bouton droit, et quitte-la avec **Quitter les commandes** (F).

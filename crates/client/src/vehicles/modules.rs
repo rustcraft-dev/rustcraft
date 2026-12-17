@@ -8,7 +8,10 @@
 //! `swivel`), `boom`, `sheet` and `sail` about their `y` (the mast) to the trim the sea wind gives,
 //! `jib` and `staysail` about their stays (`FORESTAY`); a sail furls when it is not set, is
 //! reefed as the wind freshens, bellies to leeward as much as it draws and luffs in irons, and
-//! `pennant` streams downwind at the masthead. Each has a twin of the same name with `_far` after
+//! `pennant` streams downwind at the masthead. The great ships' (`Big ships`): the `flap` of a
+//! stern ramp swings down onto the quay and up again, and a deck crane at work (`crane::BUSY`)
+//! slews its `slew` and its jib (`arm`) over the container it lifts from, lowers its `hook` on its
+//! `cable`, and swings the `load` over to the other one. Each has a twin of the same name with `_far` after
 //! it, of fewer voxels, drawn from far (`swap_meshes`). A module broken down goes dark, smokes and
 //! sparks. A boat's hull or house painted in a livery is drawn with its atlas painted again
 //! (`super::livery`), once a model and a livery.
@@ -23,7 +26,7 @@ use shared::vehicles::naval::{
     self, point_of_sail, reefs, steer_sign, swing, Livery, OUTBOARD_SWIVEL, RUDDER_ANGLE,
 };
 use shared::vehicles::parts::{facing, parts_of, Part, PartKind};
-use shared::vehicles::{stages, Vehicle, VehicleId, Vehicles};
+use shared::vehicles::{crane, ramp, stages, Vehicle, VehicleId, Vehicles};
 use shared::world::{BlockData, BlockHitbox, BlockId, ChunkMap};
 
 use super::effects::push_of;
@@ -80,6 +83,16 @@ const LUFF_SHAKE: f32 = 0.09;
 const LUFF_RATE: f32 = 13.0;
 /// How much of its height a sail keeps with each count of reefs taken (`naval::sail_area`).
 const REEFED_HEIGHT: [f32; naval::MOST_REEFS as usize + 1] = [1.0, 0.8, 0.62];
+/// The deck crane, in its model's axes, in blocks: the height of the heel of its jib, and the
+/// jib's length (`CRANE_HEEL` and `CRANE_JIB` of `tools/assetgen/generate_naval_modules.py`); how
+/// far its hook hangs under the tip of the jib at rest, and how far the bottom of its load hangs
+/// under the hook.
+const CRANE_HEEL: f32 = 46.0 / 16.0;
+const CRANE_JIB: f32 = crane::REACH;
+const HOOK_HANG: f32 = 1.0;
+const LOAD_HANG: f32 = 26.0 / 16.0;
+/// How fast the flap of a stern ramp swings, in radians a second.
+const FLAP_RATE: f32 = 1.2;
 /// The mark of the names of the far models.
 pub(super) const FAR_NAME: &str = "_far";
 
@@ -105,6 +118,17 @@ pub struct ShipModule {
     steer: f32,
     /// The livery it is painted in, none as built.
     livery: Option<Livery>,
+    /// The lift of a deck crane at work.
+    lift: Option<Lift>,
+}
+
+/// A lift of a deck crane, as drawn: how long it has run, in seconds, and where its load is
+/// taken from and put, in the crane's axes from its foot, in blocks.
+#[derive(Clone, Copy, Debug)]
+struct Lift {
+    time: f32,
+    from: Vec3,
+    to: Vec3,
 }
 
 impl ShipModule {
@@ -148,6 +172,25 @@ pub(super) enum ModuleNode {
     },
     /// A pennant at a masthead: which way it streams, in radians about its `y` from aft.
     Pennant(f32),
+    /// The flap of a stern ramp: how far it is swung up about its hinge, in radians, none before
+    /// it is first drawn.
+    Flap(Option<f32>),
+    /// A piece of a deck crane.
+    Crane(Crane),
+}
+
+/// What of a deck crane a node is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Crane {
+    /// The cab, which slews about the post.
+    Slew,
+    /// The jib, slewed and luffed about its heel.
+    Jib,
+    /// The wire from the tip of the jib, as long as the hook hangs.
+    Cable,
+    Hook,
+    /// The load under the hook, seen while it is carried.
+    Load,
 }
 
 /// What of a sail a node is.
@@ -349,6 +392,7 @@ pub(super) fn place_modules(
                         faulty: modules::is_faulty(&block),
                         steer: 0.0,
                         livery: Livery::of(&block),
+                        lift: None,
                     },
                     Bare,
                     at,
@@ -538,6 +582,17 @@ pub(super) fn dress_modules(
                     (material, Some(sail))
                 }
                 "pennant" => (cloth.clone(), Some(ModuleNode::Pennant(0.0))),
+                "flap" => (hull.clone(), Some(ModuleNode::Flap(None))),
+                "slew" | "arm" | "cable" | "hook" | "load" => {
+                    let piece = match name.as_ref() {
+                        "slew" => Crane::Slew,
+                        "arm" => Crane::Jib,
+                        "cable" => Crane::Cable,
+                        "hook" => Crane::Hook,
+                        _ => Crane::Load,
+                    };
+                    (hull.clone(), Some(ModuleNode::Crane(piece)))
+                }
                 fold if fold.starts_with("fold") => {
                     let rank: f32 = fold[4..].parse().unwrap_or(0.0);
                     let at = node.transform.translation;
@@ -632,7 +687,87 @@ pub(super) fn run_modules(
         module.heat = nudge(module.heat, hot, pace * dt);
         let out = !vehicle.is_folded(block.id);
         module.out = nudge(module.out, f32::from(u8::from(out)), dt / FOLD_SECONDS);
+        if block.id == BlockId::DeckCrane {
+            let busy = crane::is_busy(block);
+            match &mut module.lift {
+                Some(lift) if busy => lift.time += dt,
+                _ if busy => {
+                    module.lift = Some(lift_of(&world.blocks, vehicle, module.part.cell, block))
+                }
+                _ => module.lift = None,
+            }
+        }
     }
+}
+
+/// The lift the deck crane `block` at `cell` of `vehicle` is at: from the container ashore to the
+/// nearest aboard, or back; a point at the end of its jib for one it cannot find.
+fn lift_of(world: &ChunkMap, vehicle: &Vehicle, cell: IVec3, block: &BlockData) -> Lift {
+    let foot = placed(cell, block);
+    let local = |grid: Vec3| foot.rotation.inverse() * (grid - foot.translation);
+    let top = Vec3::new(0.5, 1.0, 0.5);
+    let ahead = Vec3::new(0.0, 0.0, CRANE_JIB * 0.7);
+    let ashore = crane::ashore(world, vehicle, cell)
+        .map_or(ahead, |at| local(vehicle.pose.to_local(at.as_vec3() + top)));
+    let aboard = crane::aboard(vehicle, cell).map_or(-ahead, |at| local(at.as_vec3() + top));
+    let (from, to) = if crane::is_unloading(block) {
+        (aboard, ashore)
+    } else {
+        (ashore, aboard)
+    };
+    Lift {
+        time: 0.0,
+        from,
+        to,
+    }
+}
+
+/// Where a deck crane is in its lift, as drawn: how far it is slewed from ahead, in radians
+/// about its `y`, how far its hook reaches out across, how far it hangs under the tip of the
+/// jib, in blocks, and whether it carries the load. At rest without a lift, its jib laid ahead.
+fn crane_pose(lift: Option<&Lift>) -> (f32, f32, f32, bool) {
+    let rest = (0.0, CRANE_JIB, HOOK_HANG);
+    let Some(lift) = lift else {
+        return (rest.0, rest.1, rest.2, false);
+    };
+    // over a point, the hook hanging short, and down to it, its load resting on it
+    let over = |at: Vec3| {
+        let reach = at.with_y(0.0).length().clamp(1.5, CRANE_JIB);
+        (f32::atan2(at.x, at.z), reach, HOOK_HANG)
+    };
+    let down = |at: Vec3| {
+        let (slew, reach, _) = over(at);
+        let tip = CRANE_HEEL + (CRANE_JIB * CRANE_JIB - reach * reach).sqrt();
+        (slew, reach, (tip - at.y - LOAD_HANG).max(HOOK_HANG))
+    };
+    let keys = [
+        (0.0, rest),
+        (0.15, over(lift.from)),
+        (0.3, down(lift.from)),
+        (0.45, over(lift.from)),
+        (0.65, over(lift.to)),
+        (0.8, down(lift.to)),
+        (0.9, over(lift.to)),
+        (1.0, rest),
+    ];
+    let u = (lift.time / crane::LIFT_SECONDS).clamp(0.0, 1.0);
+    let carried = (0.3..0.8).contains(&u);
+    let next = keys
+        .iter()
+        .position(|(at, _)| *at >= u)
+        .unwrap_or(keys.len() - 1)
+        .max(1);
+    let ((t0, a), (t1, b)) = (keys[next - 1], keys[next]);
+    let k = ((u - t0) / (t1 - t0).max(f32::EPSILON)).clamp(0.0, 1.0);
+    let k = k * k * (3.0 - 2.0 * k);
+    let turn =
+        (b.0 - a.0 + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+    (
+        a.0 + turn * k,
+        a.1 + (b.1 - a.1) * k,
+        a.2 + (b.2 - a.2) * k,
+        carried,
+    )
 }
 
 /// Whether `module` is of a boat under way, whose lights are lit: its anchor lifted, or driven.
@@ -797,6 +932,41 @@ pub(super) fn move_nodes(
                 let flutter = (now * rate).sin() * 0.12 + (now * rate * 1.9 + 1.0).sin() * 0.05;
                 transform.rotation =
                     Quat::from_rotation_y(*angle + flutter) * Quat::from_rotation_z(flutter * 0.6);
+            }
+            ModuleNode::Flap(angle) => {
+                let Some(block) = vehicle.block(module.part.cell) else {
+                    continue;
+                };
+                let wanted = ramp::flap_angle(block);
+                let now = angle.map_or(wanted, |angle| nudge(angle, wanted, FLAP_RATE * dt));
+                *angle = Some(now);
+                transform.rotation = Quat::from_rotation_x(now);
+            }
+            ModuleNode::Crane(piece) => {
+                let (slew, reach, hang, carried) = crane_pose(module.lift.as_ref());
+                let luff = (reach / CRANE_JIB).clamp(-1.0, 1.0).acos();
+                let turn = Quat::from_rotation_y(slew);
+                let tip = Vec3::Y * CRANE_HEEL
+                    + turn * Vec3::new(0.0, luff.sin(), luff.cos()) * CRANE_JIB;
+                match piece {
+                    Crane::Slew => transform.rotation = turn,
+                    Crane::Jib => transform.rotation = turn * Quat::from_rotation_x(-luff),
+                    Crane::Cable => {
+                        transform.translation = tip;
+                        transform.scale = Vec3::new(1.0, hang, 1.0);
+                    }
+                    Crane::Hook | Crane::Load => {
+                        transform.translation = tip - Vec3::Y * hang;
+                        transform.rotation = turn;
+                    }
+                }
+                if *piece == Crane::Load {
+                    visibility.set_if_neq(if carried {
+                        Visibility::Inherited
+                    } else {
+                        Visibility::Hidden
+                    });
+                }
             }
             ModuleNode::Curtain => {
                 let on = has_power(vehicle) && !module.faulty;

@@ -450,28 +450,15 @@ pub static MODULES: [Module; 65] = [
         NONE,
         3,
     ),
-    // a great hull's keel is weighted too: the decks of cabins stacked over it are high
-    ballasted(module(
-        BlockId::GreatBow,
-        "great_bow",
-        GREAT_BOW,
-        Solid(4),
-        false,
-    )),
-    ballasted(module(
-        BlockId::GreatHull,
-        "great_hull",
-        GREAT_HULL,
-        Solid(4),
-        true,
-    )),
-    ballasted(module(
+    module(BlockId::GreatBow, "great_bow", GREAT_BOW, Solid(4), false),
+    module(BlockId::GreatHull, "great_hull", GREAT_HULL, Solid(4), true),
+    module(
         BlockId::GreatStern,
         "great_stern",
         GREAT_STERN,
         Solid(4),
         false,
-    )),
+    ),
     hollow(
         BlockId::GreatHollowHull,
         "great_hollow_hull",
@@ -539,14 +526,6 @@ const fn module(
         section,
         goes_on,
         ballast: false,
-    }
-}
-
-/// `module`, its lowest row a keel weighted with ballast.
-const fn ballasted(module: Module) -> Module {
-    Module {
-        ballast: true,
-        ..module
     }
 }
 

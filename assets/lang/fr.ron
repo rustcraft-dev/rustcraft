@@ -5505,7 +5505,7 @@
     "codex.item.GreatBulkhead": "Le mur du bout d’une suite de [[GreatHollowHull|sections de cale de grand navire]], d’un bloc de long.",
     "summary.GreatBulkhead": "Ferme le bout de la cale d’un grand navire.",
     "item.PassengerDeck": "Pont de cabines",
-    "codex.item.PassengerDeck": "Un pont de cabines de 7 blocs de large, 2 de haut et 5 de long, ses fenêtres et ses hublots tout du long, une rambarde autour de son toit. Pose-le sur un pont, et un autre sur son toit : il s’empile sur celui du dessous, sur deux ou trois étages pour un paquebot. Mets-en bout à bout pour un long château, et la [[ShipBridge|passerelle]] dessus. Léger, il garde le navire d’aplomb.",
+    "codex.item.PassengerDeck": "Un pont de cabines de 7 blocs de large, 2 de haut et 5 de long, une rangée de fenêtres sur chaque flanc, deux portes à chaque bout, un pont de teck sur son toit. Pose-le sur un pont, et un autre sur son toit : il s’empile sur celui du dessous, sur deux ou trois étages pour un paquebot. Mets-en bout à bout pour un long château, et la [[ShipBridge|passerelle]] dessus. Léger, il garde le navire d’aplomb.",
     "summary.PassengerDeck": "Un pont de cabines, empilé sur un grand navire.",
     "item.ShipBridge": "Passerelle",
     "codex.item.ShipBridge": "La passerelle d’un grand navire, 9 blocs de large avec ses ailerons, 2 de haut et 3 de long, vitrée tout autour, sa barre au milieu du plancher. Pose-la au sommet d’un [[PassengerDeck|pont de cabines]] tournée vers l’avant : un clic droit n’importe où dessus t’assoit à la barre.",

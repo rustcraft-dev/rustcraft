@@ -107,7 +107,8 @@ for all its cells founds an anchored vehicle, so a station needs no Vehicle Core
 
 The naval modules (`assets/content/rustcraft/naval.ron`, `crates/shared/src/vehicles/naval.rs`)
 build boats as the others build rockets. The prefabs raft, motorboat, trawler, schooner and
-coaster are made of them, and the showground's basin holds all five.
+coaster are made of them, and the showground's basin holds them all, with the great ships (Big
+ships).
 
 | Module | Cells | What it does |
 | --- | --- | --- |
@@ -188,6 +189,54 @@ coaster are made of them, and the showground's basin holds all five.
   dry. `eye_liquid` ignores an eye inside one, so nobody drowns in a hold under the waterline,
   and the client (`vehicles::holds`) hands the 8 nearest boxes, turned with their boat, to the
   chunk shader, which discards the world's water inside them.
+
+## Big ships
+
+The 9-wide family and the fittings of the great ships (`naval.ron`, Big ships), and the prefabs
+`ferry` (33 long, 1424 blocks) and `liner` (43 long, 2262 blocks), both in the showground's
+basin.
+
+| Module | Cells | What it does |
+| --- | --- | --- |
+| Great Bow, Great Hull, Great Stern | 9 wide, 4 deep | a solid hull, unballasted: a liner with three decks of cabins rights itself from a heel of 0.5 rad without one |
+| Great Hold Section, Companionway, Bulkhead | 9 wide, 5 deep | hollow, the hold 7 wide and 3 high, the keel ballasted |
+| Passenger Deck | 7×2×5 | frames; `goes_on`, so a deck put on the roof of another lines up on it and stacks |
+| Bridge | 9×2×3 | a helm (`PartKind::Helm`), its wings to the ship's sides |
+| Deck Crane | 1×3 | `shared::vehicles::crane` |
+| Stern Ramp | 7×1×5 raised, 7×1×1 lowered | `shared::vehicles::ramp` |
+
+- **Use** (`building::interact_on_grid`): a right click on the core of a crane or a ramp, empty
+  handed and allowed to build there, gives a `ShipUse` that only the server carries out
+  (`server::vehicles::decks`): no prediction, the grid comes back with the result, and a refusal
+  is told on the action bar (`crane.*`, `ramp.*`).
+- **Crane** (`crane::lift`): the nearest container of the world within its reach (10 across, 9
+  under its foot, 3 over) and the nearest container aboard within the same reach; all the stacks
+  that fit go at once, from ashore to aboard, or the other way when sneaking. Its core is then
+  `BUSY` (bit 3 of `level`, `UNLOADING` bit 4) for `LIFT_SECONDS`, which the server counts in
+  ticks and clears (`decks::Lifts`); the client draws the lift from those bits alone, finding
+  both ends again with `crane::ashore` and `crane::aboard`: the `slew` turns, the `arm` (jib)
+  luffs so that its tip is over each end, the `cable` stretches to the `hook`, and the `load` is
+  shown while carried.
+- **Ramp** (`ramp::swing`): raised, the ramp is a door of 7×5 cells at the stern; lowered
+  (`LOWERED`, bit 3), only its sill (7×1) stays in the grid, and its flap, 4 long, is a cuboid
+  collider of the ship's body out of the grid (`physics::make_flaps`), sloped down to the top of
+  the ground under its end, found when it is lowered, in quarters of a block up to 1.75 (the
+  three low bits, the livery's, which a ramp has none of); over water it hangs at its steepest.
+  `settle` takes back the frames a module had when it grows again (a ramp raised): a loose frame
+  is free for it. Raising is refused while a block stands in the door's cells. Players walk
+  through the flap (it is not a block); cars drive on it.
+- **Cars aboard** (`physics::carry`): a vehicle with wheels, nobody driving it, whose wheels
+  (half of them at least, none on the ground) rest on another vehicle's body, slower than 0.3
+  against it, is parked there: `Vehicle::carried_by` holds the ship and its pose on the deck,
+  and each step puts it there with the ship's velocity, its body made fixed. Throttle or steering
+  lets it go, with the deck's speed. The wheels' contact uses the velocity of the body under
+  them, so a car on a moving deck is not dragged. `carried_by` is not saved nor sent: a car
+  parked aboard is found again at the next step after a load. Its weight is not added to the
+  ship. Trains are not carried: a train car on rails has no body and rails are curves of the
+  world, not of a grid.
+- **Cost** (`cargo test`, debug, the cores shared with other builds): a step of the physics with
+  the liner alone at sea under way, 1.1 ms (ferry 0.7, coaster 0.43); a block changed on it,
+  which rebuilds its collider, 18 ms once.
 
 ## Holds
 

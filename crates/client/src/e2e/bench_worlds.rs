@@ -175,7 +175,11 @@ fn into_the_basin() -> (Harness, Vec<Boat>) {
     // the boats, named by what they are built of, with their boxes
     let named = |blocks: &[BlockId]| {
         let has = |id| blocks.contains(&id);
-        if has(BlockId::SailMast) {
+        if has(BlockId::SternRamp) {
+            Some("ferry")
+        } else if has(BlockId::GreatBow) {
+            Some("liner")
+        } else if has(BlockId::SailMast) {
             Some("schooner")
         } else if has(BlockId::LargeBow) {
             Some("coaster")
@@ -189,7 +193,7 @@ fn into_the_basin() -> (Harness, Vec<Boat>) {
             None
         }
     };
-    let boats: Vec<Boat> = {
+    let found = |h: &Harness| -> Vec<Boat> {
         let world = h.world().resource::<ClientWorldMap>();
         world
             .blocks
@@ -202,6 +206,18 @@ fn into_the_basin() -> (Harness, Vec<Boat>) {
             })
             .collect()
     };
+    // the row of boats runs east out of the view: along it until no other comes in sight
+    let mut boats = found(&h);
+    while let Some(east) = boats.iter().max_by(|a, b| a.2.x.total_cmp(&b.2.x)) {
+        let at = east.2 + Vec3::new(east.3.x + 32.0, 8.0, 0.0);
+        h.command(&format!("/tp {} {} {}", at.x, at.y, at.z));
+        h.frames(120);
+        let more = found(&h);
+        if more.len() <= boats.len() {
+            break;
+        }
+        boats = more;
+    }
     assert!(!boats.is_empty(), "the boats of the basin");
     (h, boats)
 }
@@ -464,6 +480,55 @@ fn the_boats_make_way() {
         start.elapsed().as_secs() > 30
     });
     shots(&mut h, "storm");
+}
+
+/// Not a check: the great ships of the basin at work on the client's copies: the ferry's stern
+/// ramp lowered, then the liner's deck crane through its lift, seen at moments of it, for a look
+/// at the ramp's flap and the crane's jib, hook and load as drawn.
+#[test]
+#[ignore = "review: UI_SNAPSHOTS=1 cargo test -p client --lib the_big_ships_at_work -- --ignored"]
+fn the_big_ships_at_work() {
+    use shared::vehicles::{crane, ramp};
+    use shared::world::BlockId;
+
+    let (mut h, boats) = into_the_basin();
+    for (name, id, centre, size) in boats {
+        let mut world = h.world_mut().resource_mut::<ClientWorldMap>();
+        let Some(vehicle) = world.blocks.vehicles_mut().get_mut(id) else {
+            continue;
+        };
+        let worked: Vec<_> = vehicle
+            .blocks()
+            .filter(|(_, block)| matches!(block.id, BlockId::SternRamp | BlockId::DeckCrane))
+            .collect();
+        if worked.is_empty() {
+            continue;
+        }
+        for (cell, block) in &worked {
+            let level = if block.id == BlockId::SternRamp {
+                block.level | ramp::LOWERED | 0b11
+            } else {
+                block.level | crane::BUSY
+            };
+            let mut block = *block;
+            block.level = level;
+            vehicle.set_block(*cell, Some(block)).unwrap();
+        }
+        let (cell, _) = worked[0];
+        let at = vehicle.pose.to_world(cell.as_vec3() + Vec3::splat(0.5));
+        let far = size.length() * 0.35 + 4.0;
+        let eye = at + Vec3::new(-0.8, 0.5, 0.9).normalize() * far;
+        // a lift takes `LIFT_SECONDS`: a picture at a few moments of it
+        for (rank, wait) in [30, 90, 150, 150].into_iter().enumerate() {
+            h.frames(wait);
+            boat_shot(
+                &mut h,
+                &format!("at-work-{name}-{rank}"),
+                eye,
+                at.lerp(centre, 0.3),
+            );
+        }
+    }
 }
 
 /// Not a check: the boats of the basin painted in each livery on the client's copies, two by two

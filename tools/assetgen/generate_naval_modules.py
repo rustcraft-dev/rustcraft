@@ -1,7 +1,8 @@
-"""Builds the voxel models of the naval modules (`docs/rfcs/ship-modules.md`, Boats): the hulls of
-three widths (bow, section, stern), the helm seat, the wheelhouse, the cabin, the outboard motor,
-the screw and its rudder, the funnel, the mast and its sail, the bowsprit and its foresails, the
-lifeboat and the windlass, each
+"""Builds the voxel models of the naval modules (`docs/rfcs/ship-modules.md`, Boats and Big
+ships): the hulls of four widths (bow, section, stern), the helm seat, the wheelhouse, the cabin,
+the outboard motor, the screw and its rudder, the funnel, the mast and its sail, the bowsprit and
+its foresails, the lifeboat and the windlass, and the great ships' deck of cabins, bridge, deck
+crane and stern ramp, each
 spanning one block or several, at a sixteenth of a block. Navy topsides over a white boot stripe
 and a red bottom, teak decks with their seams, varnished rails, white superstructures, brass and
 chrome, and the red, green and white lights of a ship under way. Deterministic.
@@ -18,7 +19,9 @@ deck at `z = 8` (the top of the core's row). A fitting is put on a deck, `y` up,
 bow. The nodes are read by name by `crates/client/src/vehicles/modules.rs`: `hull` stands still,
 `glass` is glass, `live` glows, `spin` turns about its `y`, `rudder` and `swivel` about their `z`,
 `boom`, `sheet` and `sail` about its `y` (the mast), the sail bellying toward its `x` and furling
-toward its pivot, `jib` and `staysail` about their stays, and `pennant` streams downwind.
+toward its pivot, `jib` and `staysail` about their stays, `pennant` streams downwind, a ramp's
+`flap` turns about its hinge, and a crane's `slew` and `arm` slew and luff, its `cable` stretches
+down to its `hook`, which carries its `load`.
 
 Usage (from the repository root): just assetgen run naval_modules
 """
@@ -79,10 +82,10 @@ TRIM = Mat("1d3354", 0.04, rough=0.32, wear=0.1, paint=5)
 FUNNEL_BAND = Mat("b8322a", 0.05, rough=0.45, wear=0.12, paint=5)
 
 # the waterline over the keel of each width, in voxels: where the boot stripe is painted
-WATERLINE = {3: 10, 5: 18, 7: 21}
+WATERLINE = {3: 10, 5: 18, 7: 21, 9: 38}
 # how high the bulwark stands over the deck amidships, and how much it rises toward the bow
-BULWARK = {3: 0, 5: 5, 7: 7}
-SHEER = {3: 3, 5: 6, 7: 9}
+BULWARK = {3: 0, 5: 5, 7: 7, 9: 8}
+SHEER = {3: 3, 5: 6, 7: 9, 9: 10}
 
 
 def pivoted(part, pivot):
@@ -191,10 +194,10 @@ def bulwark(p, width, plan, rise, opening=False):
         p.put(inside & (np.abs(p.x) > plan - 1.2) & (p.z >= 8) & (p.z < 8.8), CHROME)
         return
     wall = inside & (np.abs(p.x) > plan - 2) & (p.z >= 8) & (p.z < 8 + h)
-    p.put(wall, HULL_WHITE if width == 7 else TOPSIDES)
+    p.put(wall, HULL_WHITE if width >= 7 else TOPSIDES)
     cap = (np.abs(p.x) < plan + 0.6) & (np.abs(p.x) > plan - 2.6) & (p.z >= 8 + h) & (p.z < 9.5 + h)
     p.put(cap, VARNISH if width == 5 else HULL_WHITE)
-    if width == 7:
+    if width >= 7:
         # a chrome rail over the white bulwark of a ship
         p.put(inside & (np.abs(p.x) > plan - 1.2) & (np.abs(p.z - (14 + h)) < 0.6), CHROME)
         p.put(inside & (np.abs(p.x) > plan - 1.2) & (p.z > 8 + h) & (p.z < 14 + h) & ((np.floor(p.y) % 10) == 4), CHROME)
@@ -285,8 +288,8 @@ def bow(width, length, height, name):
             live.put(light & (p.x * s > 0), STARBOARD if s > 0 else PORT)
         # a fairlead and two bollards on the foredeck
         for s in (-1, 1):
-            cleat(p, s * full * 0.45, n * 0.2, 8, along=False, mat=STEEL if width == 7 else CHROME)
-        if width == 7:
+            cleat(p, s * full * 0.45, n * 0.2, 8, along=False, mat=STEEL if width >= 7 else CHROME)
+        if width >= 7:
             # a jack staff with its flag at the stem
             p.put(p.cyl((0, n - 6, 8), (0, n - 6, 34), 0.8), HULL_WHITE)
             flag = p.box(-0.5, 0.5, n - 5, n + 6, 26, 33)
@@ -321,6 +324,13 @@ def hull_section(width, length, height, name):
         p.paint(hatch & (p.z > 8.5) & ((np.floor(p.y) % 12) == 0), STEEL)
         for s in (-1, 1):
             cleat(p, s * (full - 5), 8, 8, along=False, mat=STEEL)
+    if width == 9:
+        # two rows of portholes over the waterline, a bollard on each side; the deck clear, for
+        # cars and cabins
+        portholes(p, full, -2, 12, 6, r=2.0)
+        portholes(p, full, -11, 12, 12, r=1.8)
+        for s in (-1, 1):
+            cleat(p, s * (full - 5), length * 8, 8, along=False, mat=STEEL)
     p.cut(live.v > 0)
     return name, {"hull": p, "live": live}
 
@@ -338,7 +348,7 @@ def stern(width, length, height, name):
     rake = (p.z - (8 - height * 16)) / (height * 16) * over
     plan = full * (1 - 0.08 * t**2)
     # the quarters are rounded into the transom
-    r = {3: 6.0, 5: 12.0, 7: 16.0}[width]
+    r = {3: 6.0, 5: 12.0, 7: 16.0, 9: 20.0}[width]
     into = p.y - (n + rake - r)
     plan = np.where(into > 0, plan - r + np.sqrt(np.clip(r * r - into**2, 0, None)), plan)
     plan = np.where(p.y < n + rake, plan, 0)
@@ -350,7 +360,7 @@ def stern(width, length, height, name):
     if width > 3:
         h = BULWARK[width]
         aft_wall = (np.abs(p.x) < plan) & (p.y > n + rake - 2) & (p.y < n + rake) & (p.z >= 8) & (p.z < 8 + h)
-        p.put(aft_wall, HULL_WHITE if width == 7 else TOPSIDES)
+        p.put(aft_wall, HULL_WHITE if width >= 7 else TOPSIDES)
         p.put((np.abs(p.x) < plan + 0.6) & (p.y > n + rake - 2.6) & (p.y < n + rake + 0.6) & (p.z >= 8 + h) & (p.z < 9.5 + h), VARNISH if width == 5 else HULL_WHITE)
     # the transom: varnished on the small, its edge banded
     face = solid & (p.y > n + rake - 2)
@@ -383,7 +393,7 @@ def stern(width, length, height, name):
         p.put(flag, ORANGE)
         p.paint(flag & (p.y < n + 6.5) & (p.z > 29.5 + width), NAVY)
         for s in (-1, 1):
-            cleat(p, s * (full - 5), n - 6, 8, along=False, mat=STEEL if width == 7 else CHROME)
+            cleat(p, s * (full - 5), n - 6, 8, along=False, mat=STEEL if width >= 7 else CHROME)
     p.cut(live.v > 0)
     return name, {"hull": p, "live": live}
 
@@ -392,29 +402,31 @@ def stern(width, length, height, name):
 PINE = Mat("c99a5e", 0.1, rough=0.7, wear=0.08)
 PINE_DARK = Mat("a67a45", 0.1, rough=0.72, wear=0.08)
 DECKHEAD = Mat("ece4cf", 0.04, rough=0.6, wear=0.06)
-# how deep a hollow hull is, in blocks, and the height of its hold, from the top of its floor at
-# `z = -40` to the underside of its deck at `z = -8`
-HOLLOW_DEPTH = 4
+# how deep the solid hulls of each width are, and the hollow ones, in blocks; the height of the
+# hold of the narrower ones, from the top of its floor at `z = -40` to the underside of its deck
+# at `z = -8` (a great one's floor is a block lower)
+SOLID_DEPTH = {5: 2, 7: 3, 9: 4}
+HOLLOW_DEPTH = {5: 4, 7: 4, 9: 5}
 HOLD_FLOOR, HOLD_CEILING = -40, -8
 
 
-def hold_inside(p, width, length):
-    """The hold of a hollow hull carved out of its solid, `width` blocks wide: the air of its inner
-    cells, open at both ends; its floor of planks, its lining of pine on ribs, the deck beams over
-    it and the paint of the deckhead between them. Returns the half-width of the hold, in
-    voxels."""
+def hold_inside(p, width, length, floor_at=HOLD_FLOOR):
+    """The hold of a hollow hull carved out of its solid, `width` blocks wide, its floor's top at
+    `floor_at`: the air of its inner cells, open at both ends; its floor of planks, its lining of
+    pine on ribs, the deck beams over it and the paint of the deckhead between them. Returns the
+    half-width of the hold, in voxels."""
     inner = (width - 2) * 8
     n = length * 16
-    room = (np.abs(p.x) < inner) & (p.z > HOLD_FLOOR) & (p.z < HOLD_CEILING) & (p.y >= 0) & (p.y < n)
+    room = (np.abs(p.x) < inner) & (p.z > floor_at) & (p.z < HOLD_CEILING) & (p.y >= 0) & (p.y < n)
     p.cut(room)
     hold = (np.abs(p.x) < inner) & (p.y >= 0) & (p.y < n)
     # the floor: planks along the hull, their seams and butts
-    floor = hold & (p.z > HOLD_FLOOR - 2) & (p.z <= HOLD_FLOOR)
+    floor = hold & (p.z > floor_at - 2) & (p.z <= floor_at)
     p.paint(floor, PINE)
     p.paint(floor & ((np.floor(p.x) % 4) == 0), CAULK)
     p.paint(floor & (((np.floor(p.y) + 5 * np.floor(p.x / 4)) % 29) == 0), CAULK)
     # the lining of the sides, in strakes
-    side = (np.abs(p.x) >= inner) & (np.abs(p.x) < inner + 2) & (p.z > HOLD_FLOOR - 2) & (p.z < HOLD_CEILING + 2)
+    side = (np.abs(p.x) >= inner) & (np.abs(p.x) < inner + 2) & (p.z > floor_at - 2) & (p.z < HOLD_CEILING + 2)
     p.paint(side, PINE)
     p.paint(side & ((np.floor(p.z) % 6) == 0), PINE_DARK)
     # the deckhead, painted, and the beams under it
@@ -423,7 +435,7 @@ def hold_inside(p, width, length):
     every = (np.floor(p.y) % 16 >= 6) & (np.floor(p.y) % 16 < 10)
     p.put(hold & every & (p.z >= HOLD_CEILING - 2) & (p.z < HOLD_CEILING), VARNISH)
     # the ribs up the sides, under each beam
-    rib = (np.abs(p.x) >= inner - 1.5) & (np.abs(p.x) < inner) & (p.z > HOLD_FLOOR) & (p.z < HOLD_CEILING)
+    rib = (np.abs(p.x) >= inner - 1.5) & (np.abs(p.x) < inner) & (p.z > floor_at) & (p.z < HOLD_CEILING)
     p.put(rib & every & (p.y >= 0) & (p.y < n), VARNISH)
     return inner
 
@@ -443,14 +455,15 @@ def hollow(width, length, name, kind="section"):
     `section`, a run of hold `length` blocks long; `companion`, a slice whose deck opens on a
     ladder down against its port side, a lantern hung by it; or `bulkhead`, a slice that is a
     wall, planked on both faces."""
-    height = HOLLOW_DEPTH
+    height = HOLLOW_DEPTH[width]
+    floor_at = 8 - (height - 1) * 16
     p = hull_part(width, length, height)
     live = Part(p.v.shape, p.origin)
     n = length * 16
     plan = np.full(p.v.shape, width * 8.0)
     plan = np.where((p.y >= 0) & (p.y < n), plan, 0)
     solid, keel, depth = section(p, width, height, plan, 0)
-    paint_hull(p, solid, keel, width, height, 0, water=8 - 2 * 16 + WATERLINE[width] if width == 5 else 8 - 3 * 16 + WATERLINE[width])
+    paint_hull(p, solid, keel, width, height, 0, water=8 - SOLID_DEPTH[width] * 16 + WATERLINE[width])
     deck(p, solid, width, plan)
     bulwark(p, width, plan, 0)
     full = width * 8
@@ -462,13 +475,13 @@ def hollow(width, length, name, kind="section"):
         # the wall stands whole: its faces toward the holds on either side are planked, a
         # stiffener up their middle
         inner = (width - 2) * 8
-        wall = (np.abs(p.x) < inner) & (p.z > HOLD_FLOOR) & (p.z < HOLD_CEILING) & solid
+        wall = (np.abs(p.x) < inner) & (p.z > floor_at) & (p.z < HOLD_CEILING) & solid
         face = wall & ((p.y < 1.5) | (p.y > n - 1.5))
         p.paint(face, PINE)
         p.paint(face & ((np.floor(p.x) % 5) == 0), PINE_DARK)
         p.paint(face & (np.abs(p.x) < 1.5), VARNISH)
     elif kind == "companion":
-        inner = hold_inside(p, width, length)
+        inner = hold_inside(p, width, length, floor_at)
         # the hatch over the ladder, in the cell next to the port side
         x0, x1 = -inner, -inner + 16
         hatch = (p.x > x0) & (p.x < x1) & (p.y >= 0) & (p.y < n) & (p.z >= HOLD_CEILING - 2)
@@ -485,18 +498,18 @@ def hollow(width, length, name, kind="section"):
         # the ladder against the side, its stiles up through the hatch to handholds over the deck
         lx = x0 + 3
         for y in (3.5, n - 3.5):
-            p.put(p.box(lx - 1.2, lx + 1.2, y - 1, y + 1, HOLD_FLOOR - 0.5, 19), VARNISH)
+            p.put(p.box(lx - 1.2, lx + 1.2, y - 1, y + 1, floor_at - 0.5, 19), VARNISH)
             p.put(p.box(lx - 1.2, lx + 1.2, y - 1, y + 1, 17, 19) | p.box(lx - 1.2, lx + 3.5, y - 1, y + 1, 17, 19), BRASS)
-        for z in np.arange(HOLD_FLOOR + 4, 8, 5.0):
+        for z in np.arange(floor_at + 4, 8, 5.0):
             p.put(p.box(lx - 0.9, lx + 0.9, 2.5, n - 2.5, z - 0.8, z + 0.8), TEAK)
         # a lamp on the far side, by the foot of the ladder
         wall_lamp(p, inner, n / 2, side=1)
     else:
-        inner = hold_inside(p, width, length)
+        inner = hold_inside(p, width, length, floor_at)
         # a lamp between two ribs, or one on each side of a long hold
         for k, y in enumerate(range(16, n, 32)):
             wall_lamp(p, inner, y, side=1 if k % 2 == 0 else -1)
-        if width == 7:
+        if width >= 7:
             # the hatch covers of the hold over its deck
             hatch = p.box(-18, 18, 6, n - 6, 7, 10)
             p.put(hatch, STEEL)
@@ -987,6 +1000,252 @@ def anchor_winch():
     return "anchor_winch", {"hull": p}
 
 
+def passenger_deck():
+    """A deck of cabins seven blocks wide, two high and five long: white walls on a navy foot,
+    a row of windows on each side, two doors at each end, a varnished band under the eaves and a
+    teak deck on its roof, where the next deck stacks. `y` up, `z` ahead."""
+    p = Part((116, 36, 84), (58, 0, 42))
+    glass = Part(p.v.shape, p.origin)
+    half_x, half_z, top = 55, 39, 30
+    walls = (np.abs(p.x) < half_x) & (np.abs(p.z) < half_z) & (p.y < top)
+    p.put(walls, HOUSE)
+    p.paint(walls & (p.y < 3), TRIM)
+    p.paint(walls & (np.abs(p.y - 3.5) < 0.5), BRASS)
+    p.paint(walls & (p.y > top - 3), VARNISH)
+    # the windows: square, in brass, along the sides and across the ends between the doors
+    band = (p.y > 12) & (p.y < 22)
+    side = walls & (np.abs(p.x) > half_x - 1.5)
+    end = walls & (np.abs(p.z) > half_z - 1.5)
+    on_side = ((np.floor(p.z + 100) % 10) >= 2) & ((np.floor(p.z + 100) % 10) < 8)
+    on_end = ((np.floor(p.x + 100) % 10) >= 2) & ((np.floor(p.x + 100) % 10) < 8) & (np.abs(p.x) < 12)
+    rim = band & ((side & on_side & (np.abs(p.z) < half_z - 4)) | (end & on_end))
+    p.paint(rim, BRASS)
+    pane = rim & (p.y > 13) & (p.y < 21)
+    pane &= (side & ((np.floor(p.z + 100) % 10) >= 3) & ((np.floor(p.z + 100) % 10) < 7)) | (
+        end & ((np.floor(p.x + 100) % 10) >= 3) & ((np.floor(p.x + 100) % 10) < 7)
+    )
+    glass.put(pane, GLASS)
+    p.cut(pane)
+    # the doors at the ends, varnished, a brass handle and a porthole each
+    for s in (-1, 1):
+        for x in (-28, 28):
+            door = end & (p.z * s > 0) & (np.abs(p.x - x) < 5) & (p.y > 3) & (p.y < 24)
+            p.paint(door, VARNISH)
+            p.paint(door & (np.abs(p.x - x - 3) < 0.8) & (np.abs(p.y - 12) < 0.8), BRASS)
+            d = np.hypot(p.x - x, p.y - 18)
+            p.paint(door & (d < 2.6), BRASS)
+            glass.put(end & (p.z * s > 0) & (d < 1.6), GLASS)
+            p.cut(end & (p.z * s > 0) & (d < 1.6))
+    # the roof: a teak deck to its edge, its seams across, its covering board varnished
+    roof = (np.abs(p.x) < half_x + 1) & (np.abs(p.z) < half_z + 1) & (p.y >= top) & (p.y < top + 2)
+    p.put(roof, TEAK)
+    p.paint(roof & ((np.floor(p.x) % 4) == 0), CAULK)
+    p.paint(roof & ((np.abs(p.x) > half_x - 2) | (np.abs(p.z) > half_z - 2)), VARNISH)
+    p.cut(glass.v > 0)
+    return "passenger_deck", {"hull": p, "glass": glass}
+
+
+def ship_bridge():
+    """The bridge of a great ship, nine blocks wide: a white wheelhouse five wide with raked
+    windows all round, its wheel and console inside, and a wing out to each side with a dodger
+    and the side light at its end; on its roof the radar mast with the masthead light, the
+    scanner, the horn and two searchlights. `y` up, `z` ahead. Model `+x` is port."""
+    p = Part((150, 72, 56), (75, 0, 28))
+    live, glass = Part(p.v.shape, p.origin), Part(p.v.shape, p.origin)
+    half, deep, top = 39, 22, 30
+    front = deep + (p.y - 14) * 0.15
+    walls = (np.abs(p.x) < half) & (p.z > -deep) & (p.z < np.minimum(front, deep + 3)) & (p.y < top)
+    inside = (np.abs(p.x) < half - 1.5) & (p.z > -deep + 1.5) & (p.z < np.minimum(front, deep + 3) - 1.5) & (p.y > 1) & (p.y < top - 1.5)
+    shell = walls & ~inside
+    p.put(shell, HOUSE)
+    p.put((np.abs(p.x) < half) & (np.abs(p.z) < deep) & (p.y < 1), TEAK)
+    p.paint(shell & (p.y < 4), TRIM)
+    p.paint(shell & (np.abs(p.y - 4.5) < 0.5), BRASS)
+    # the windows all round, wide ahead, with mullions; a name board under those ahead
+    band = (p.y > 14) & (p.y < 26)
+    front_face = shell & (p.z > deep - 2)
+    side_face = shell & (np.abs(p.x) > half - 2) & (p.z <= deep - 2)
+    back_face = shell & (p.z < -deep + 2)
+    win = band & (
+        (front_face & ((np.abs(p.x) % 10) > 1.4))
+        | (side_face & ((np.abs(p.z) % 11) > 1.4) & (p.z > -deep + 4))
+        | (back_face & (np.abs(p.x) > 10) & ((np.abs(p.x) % 10) > 1.4))
+    )
+    glass.put(win, GLASS)
+    p.cut(win)
+    board = front_face & (np.abs(p.x) < 20) & (p.y > 8) & (p.y < 12.5)
+    p.paint(board, VARNISH)
+    p.paint(board & (np.abs(p.y - 10.2) < 0.8) & ((np.floor(p.x) % 3) != 0), BRASS)
+    # the door aft
+    door = back_face & (np.abs(p.x) < 6) & (p.y < 24)
+    p.paint(door, VARNISH)
+    # the roof overhanging, its visor ahead
+    roof = (np.abs(p.x) < half + 2) & (p.z > -deep - 2) & (p.z < deep + 8) & (p.y >= top) & (p.y < top + 2.5)
+    p.put(roof, HULL_WHITE)
+    p.put((np.abs(p.x) < half + 2.5) & (p.z > deep) & (p.z < deep + 8.5) & (np.abs(p.y - top) < 0.8), TRIM)
+    # the wings: a teak floor, a white dodger ahead and at the end, a rail aft
+    for s in (-1, 1):
+        wing = (p.x * s > half - 1) & (p.x * s < 72) & (p.z > -10) & (p.z < 20)
+        p.put(wing & (p.y < 2), TEAK)
+        p.paint(wing & (p.y < 2) & ((np.floor(p.z) % 4) == 0), CAULK)
+        dodger = wing & (p.y >= 2) & (p.y < 16) & ((p.z > 18) | (p.x * s > 70))
+        p.put(dodger, HULL_WHITE)
+        p.put(wing & (p.y >= 16) & (p.y < 17.5) & ((p.z > 17.5) | (p.x * s > 69.5)), VARNISH)
+        rail = wing & (p.z < -8) & (np.abs(p.y - 15) < 0.7)
+        p.put(rail, CHROME)
+        for x in (48, 60, 70):
+            p.put(p.cyl((s * x, 2, -9), (s * x, 15, -9), 0.6), CHROME)
+        # the side light at the end of the wing, in its black screen: red to port
+        p.put((p.x * s > 66) & (p.x * s < 71) & (np.abs(p.z - 10) < 3) & (p.y > 16) & (p.y < 22), BLACK)
+        live.put((p.x * s > 66.5) & (p.x * s < 70) & (np.abs(p.z - 12.5) < 0.9) & (p.y > 17) & (p.y < 21), PORT if s > 0 else STARBOARD)
+        # a repeater of the compass on the wing
+        p.put(p.cyl((s * 60, 2, 8), (s * 60, 10, 8), 1.6), VARNISH)
+        p.put(p.ball((s * 60, 11, 8), 2.4), BRASS)
+    # inside: the console across, its dials, the wheel at the centre
+    p.put(p.box(-26, 26, 1, 13, 12, 19), VARNISH)
+    p.put(p.box(-25, 25, 11, 14, 13, 18.5), GRAPHITE)
+    for x in (-18, -10, 10, 18):
+        live.put(live.box(x - 1.5, x + 1.5, 13.5, 14.5, 14, 16.5), DIAL if x < 0 else LAMP)
+    centre, r = np.array([0.0, 16.0, 8.0]), 5.5
+    across = np.hypot(p.x, p.y - centre[1])
+    p.put((np.abs(p.z - centre[2]) < 0.9) & (np.abs(across - r) < 0.9), VARNISH)
+    for k in range(4):
+        a = k * np.pi / 4
+        d = np.array([np.cos(a), np.sin(a), 0.0]) * (r + 2.0)
+        p.put(p.tube(tuple(centre - d), tuple(centre + d), 0.6), BRASS)
+    p.put(p.cyl((0, 16, 8), (0, 16, 12), 1.4), BRASS)
+    # the radar mast on the roof: its scanner, the masthead light, the horn, the searchlights
+    p.put(p.box(-2, 2, top + 2.5, top + 30, -6, -2), HULL_WHITE)
+    for s in (-1, 1):
+        p.put(p.tube((s * 10, top + 2.5, -4), (s * 1.5, top + 22, -4), 1.0), HULL_WHITE)
+    p.put(p.box(-14, 14, top + 22, top + 24, -5, -3), GRAPHITE)
+    p.put(p.box(-3, 3, top + 20, top + 22, -6, -2), GRAPHITE)
+    p.put(p.cyl((0, top + 30, -4), (0, top + 36, -4), 0.7), CHROME)
+    live.put(live.box(-1.2, 1.2, top + 36, top + 38, -5.2, -2.8), MASTHEAD)
+    p.put(p.tube((6, top + 26, -4), (6, top + 27, 2), 1.2, 2.4), BRASS)
+    for s in (-1, 1):
+        p.put(p.cyl((s * 30, top + 2.5, 18), (s * 30, top + 5, 18), 1.0), CHROME)
+        p.put(p.cyl((s * 30, top + 6.5, 16), (s * 30, top + 6.5, 21), 2.4), GRAPHITE)
+        live.put(live.cyl((s * 30, top + 6.5, 21), (s * 30, top + 6.5, 21.8), 1.8), MASTHEAD)
+    p.cut(glass.v > 0)
+    p.cut(live.v > 0)
+    return "ship_bridge", {"hull": p, "live": live, "glass": glass}
+
+
+# The deck crane, in voxels: the height of the heel of its jib over the deck, and its length,
+# the crane's reach (`shared::vehicles::crane::REACH`). The client swings and luffs the jib and
+# lowers the hook from its tip (`CRANE_HEEL` and `CRANE_JIB` in
+# `crates/client/src/vehicles/modules.rs`).
+CRANE_HEEL = 46
+CRANE_JIB = 160
+
+
+def deck_crane():
+    """A deck crane: a white post three blocks high on its flange, the cab and its counterweight
+    slewing on top, a lattice jib ten blocks long luffing from the cab, and the hook on its wire
+    with a crate of cargo in its slings. `y` up, `z` ahead, where the jib rests. The `slew` turns
+    about the post, the jib (`arm`: `jib` is a foresail's) about its heel as well, the `cable` hangs from the tip of the jib,
+    stretched down to the `hook`, which carries the `load`."""
+    p = Part((28, 48, 28), (14, 0, 14))
+    p.put(p.cyl((0, 0, 0), (0, 2, 0), 10), GRAPHITE)
+    for k in range(8):
+        a = k * np.pi / 4
+        p.put(p.cyl((8.5 * np.cos(a), 2, 8.5 * np.sin(a)), (8.5 * np.cos(a), 3, 8.5 * np.sin(a)), 0.9), BRASS)
+    post = p.cyl((0, 2, 0), (0, 40, 0), 6)
+    p.put(post, HULL_WHITE)
+    p.paint(post & (p.y > 36), BLACK)
+    p.paint(post & (np.abs(p.y - 6) < 1), TRIM)
+    rungs = (np.abs(p.x) < 2.5) & ((np.floor(p.y) % 4) == 0) & (p.y > 4) & (p.y < 38) & (p.z < -6) & (p.z > -8)
+    p.put(rungs, CHROME)
+    # the cab, on its slewing ring, its counterweight behind it
+    c = Part((30, 22, 40), (15, 0, 22))
+    c.put(c.cyl((0, 0, 0), (0, 2, 0), 8.5), GRAPHITE)
+    cab = c.box(-7, 7, 2, 16, -14, 4)
+    c.put(cab, HULL_WHITE)
+    c.paint(cab & (c.y > 14), TRIM)
+    c.paint(cab & (c.y > 8) & (c.y < 13) & ((c.z > 2.5) | (np.abs(c.x) > 5.5)) & (c.z > -10), GLASS)
+    c.put(c.box(-6, 6, 2, 10, -20, -14), RED_PAINT)
+    c.put(c.box(-6.5, 6.5, 10, 11, -20.5, -13.5), HULL_WHITE)
+    for s in (-1, 1):
+        c.put(c.box(s * 4 - 1.5, s * 4 + 1.5, 4, CRANE_HEEL - 40 + 3, 2, 6), GRAPHITE)
+    # the jib, along `z` from its heel: two chords each side, laced, tapering to its sheave
+    j = Part((16, 16, CRANE_JIB + 8), (8, 8, 2))
+    t = np.clip(j.z / CRANE_JIB, 0, 1)
+    w = 4.5 - 2.5 * t
+    chord = (j.z > 0) & (j.z < CRANE_JIB) & (np.abs(np.abs(j.x) - w) < 0.8) & (np.abs(np.abs(j.y) - w) < 0.8)
+    j.put(chord, HULL_WHITE)
+    lace = (j.z > 0) & (j.z < CRANE_JIB) & (np.abs(j.x) < w + 0.5) & (np.abs(j.y) < w + 0.5)
+    zig = np.abs(((j.z % 8) - 4) - (j.y / np.maximum(w, 0.1)) * 4) < 0.9
+    j.put(lace & zig & (np.abs(np.abs(j.x) - w) < 0.6), HULL_WHITE)
+    j.put(lace & (np.abs(j.y - w) < 0.6) & (np.abs(((j.z % 8) - 4) - (j.x / np.maximum(w, 0.1)) * 4) < 0.9), HULL_WHITE)
+    j.put(lace & ((j.z < 6) | (j.z > CRANE_JIB - 8)) & (np.abs(np.abs(j.x) - w) < 0.9), RED_PAINT)
+    j.put(j.cyl((-2.5, 0, CRANE_JIB), (2.5, 0, CRANE_JIB), 3), BRASS)
+    j.put(j.cyl((-5, 0, 0), (5, 0, 0), 1.2), STEEL)
+    # the wire, a block long down from the tip, which the client stretches
+    w_ = Part((4, 20, 4), (2, 18, 2))
+    w_.put(w_.box(-0.5, 0.5, -16, 0, -0.5, 0.5), STEEL)
+    # the hook block, its hook under it
+    h = Part((12, 16, 12), (6, 14, 6))
+    h.put(h.box(-3, 3, -6, 0, -2, 2), GRAPHITE)
+    h.put(h.box(-3.2, 3.2, -4, -2.5, -2.2, 2.2), ORANGE)
+    h.put(h.cyl((0, -6, 0), (0, -8, 0), 0.8), STEEL)
+    hook = (np.abs(np.hypot(h.x, h.y + 10) - 2.2) < 0.8) & (np.abs(h.z) < 0.8) & ~((h.x < 0) & (h.y > -10))
+    h.put(hook, STEEL)
+    # the load in its slings: a crate of planks, banded
+    ld = Part((20, 30, 20), (10, 28, 10))
+    crate = ld.box(-7, 7, -26, -14, -6, 6)
+    ld.put(crate, PINE)
+    ld.paint(crate & ((np.floor(ld.x) % 4) == 0), PINE_DARK)
+    ld.paint(crate & (np.abs(ld.y + 20) < 0.8), STEEL)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            ld.put(ld.tube((0, -12, 0), (sx * 6.5, -14, sz * 5.5), 0.4), ROPE)
+    return "deck_crane", {
+        "hull": p,
+        "slew": pivoted(c, (0, 40, 0)),
+        "arm": pivoted(j, (0, CRANE_HEEL, 0)),
+        "cable": pivoted(w_, (0, CRANE_HEEL, CRANE_JIB)),
+        "hook": pivoted(h, (0, CRANE_HEEL - 16, CRANE_JIB)),
+        "load": pivoted(ld, (0, CRANE_HEEL - 16, CRANE_JIB)),
+    }
+
+
+# The flap of the stern ramp, in voxels: its length, and where it is hinged, at the outer edge of
+# the sill, level with the deck (`shared::vehicles::ramp::flap`).
+RAMP_FLAP = 64
+RAMP_HINGE = (0, 16, 8)
+
+
+def stern_ramp():
+    """The stern ramp of a ferry: a steel sill level with the deck and, hinged on its outer edge,
+    the flap seven blocks wide and four long, ridged against slipping, kerbs along its sides and
+    toes at its end; raised, it shuts the stern, its navy face out. `y` out of the stern, `z` up.
+    The `flap` turns about its hinge: lying along `y` as drawn, standing up `z` once raised."""
+    half = 56
+    p = Part((116, 20, 20), (58, 0, 10))
+    sill = p.box(-half, half, 0, 16, 2, 8)
+    p.put(sill, GRAPHITE)
+    p.paint(sill & (p.z > 7) & ((np.floor(p.y) % 4) == 0), STEEL)
+    for x in (-40, -14, 14, 40):
+        p.put(p.cyl((x - 5, 16, 6), (x + 5, 16, 6), 2.2), STEEL)
+    p.put(p.box(-half, half, 0, 16, -8, 2), NAVY)
+    f = Part((120, RAMP_FLAP + 4, 12), (60, 2, 8))
+    plate = f.box(-half, half, 0, RAMP_FLAP, -4, 0)
+    f.put(plate, NAVY)
+    top = plate & (f.z > -1)
+    f.paint(top, GRAPHITE)
+    f.put(f.box(-half + 4, half - 4, 0, RAMP_FLAP - 4, 0, 0.8) & ((np.floor(f.y) % 6) == 0), STEEL)
+    for s in (-1, 1):
+        kerb = (f.x * s > half - 3) & (f.x * s < half) & (f.y > 0) & (f.y < RAMP_FLAP) & (f.z >= 0) & (f.z < 3)
+        f.put(kerb, HULL_WHITE)
+        f.paint(kerb & ((np.floor(f.y) % 16) < 8), RED_PAINT)
+    toe = f.box(-half + 2, half - 2, RAMP_FLAP, RAMP_FLAP + 3, -2.5, 0) & (f.z < -(f.y - RAMP_FLAP) * 0.8 + 0.2)
+    f.put(toe, STEEL)
+    for x in (-40, -14, 14, 40):
+        f.put(f.cyl((x - 4, 0, -2), (x + 4, 0, -2), 2.0), STEEL)
+    return "stern_ramp", {"hull": p, "flap": pivoted(f, RAMP_HINGE)}
+
+
 HULLS = [
     (lambda: bow(3, 3, 1, "small_bow"), False),
     (lambda: hull_section(3, 2, 1, "small_hull"), False),
@@ -1025,10 +1284,28 @@ HOLLOWS = [
 ]
 
 
+# the great ships' (`docs/rfcs/ship-modules.md`, Big ships): after the others, which keep their
+# seeds
+GREAT = [
+    lambda: bow(9, 8, 4, "great_bow"),
+    lambda: hull_section(9, 4, 4, "great_hull"),
+    lambda: stern(9, 3, 4, "great_stern"),
+    lambda: hollow(9, 4, "great_hollow_hull"),
+    lambda: hollow(9, 1, "great_companion", "companion"),
+    lambda: hollow(9, 1, "great_bulkhead", "bulkhead"),
+    passenger_deck,
+    ship_bridge,
+    deck_crane,
+    stern_ramp,
+]
+# the great ships' fittings that stand on a deck, the others lying as hulls do
+GREAT_FITTINGS = ("passenger_deck", "ship_bridge", "deck_crane")
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     only = set(sys.argv[1:])
-    makers = [make for make, _ in HULLS] + FITTINGS + HOLLOWS
+    makers = [make for make, _ in HULLS] + FITTINGS + HOLLOWS + GREAT
     for i, make in enumerate(makers):
         name, parts = make()
         if only and name not in only:
@@ -1036,9 +1313,11 @@ def main():
         pascal = "".join(word.capitalize() for word in name.split("_"))
         # all seen from the side: the hulls and what is put on a side lie along `y`, `z` up; the
         # fittings stand up `y`, `z` ahead
-        hull = i < len(HULLS) or i >= len(HULLS) + len(FITTINGS)
+        hull = (i < len(HULLS) or i >= len(HULLS) + len(FITTINGS)) and name not in GREAT_FITTINGS
         lying = hull or name in ("outboard_motor", "ship_screw")
-        order = (0, 1, 2) if name == "ship_wheel" else (1, 2, 0) if lying else (2, 1, 0)
+        # the wheel, the crane (its jib toward the eye) and the ramp (from over its flap) from
+        # ahead
+        order = (0, 1, 2) if name in ("ship_wheel", "deck_crane", "stern_ramp") else (1, 2, 0) if lying else (2, 1, 0)
         side_icon(parts, order).save(TEXTURES / f"items/{pascal}.png")
         triangles, atlas = write_glb(OUT / f"{name}.glb", parts, 101 + i)
         size = (OUT / f"{name}.glb").stat().st_size // 1024
