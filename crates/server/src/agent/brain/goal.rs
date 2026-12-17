@@ -442,10 +442,15 @@ impl Pursue {
                 Need::Eat(_) | Need::Heal => continue,
                 Need::GetFood => {
                     let foods = ItemId::all().filter(|item| item.food_value().is_some());
-                    match cheapest(foods.map(|food| (food, FOOD_WANTED)), &state)
-                        .and_then(from_here)
-                    {
-                        Some(goal) => Box::new(Pursue::errand(goal)),
+                    // food is worth the climb back up, when the tools held can dig it
+                    let goal = cheapest(foods.map(|food| (food, FOOD_WANTED)), &state)
+                        .filter(|goal| climbable || from_here(*goal).is_some());
+                    match goal {
+                        Some(goal) => {
+                            let mut errand = Pursue::errand(goal);
+                            errand.surface_y = self.surface_y;
+                            Box::new(errand)
+                        }
                         None => {
                             self.give_up(kind, ctx.now);
                             continue;

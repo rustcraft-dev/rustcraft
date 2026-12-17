@@ -70,6 +70,8 @@ pub const PACK: usize = 3;
 const LINE_OF_FIRE: f32 = 0.8;
 /// How far a body steps aside to clear its line of fire, in blocks.
 const STEP_ASIDE: f32 = 1.5;
+/// How often a body looks at the armour it holds to put it on, in ticks.
+const DRESS_EVERY: u64 = 20;
 /// The hotbar slot a weapon or a food taken from the backpack goes to.
 const WEAPON_SLOT: u32 = 0;
 const FOOD_SLOT: u32 = HOTBAR_SLOTS - 2;
@@ -448,6 +450,16 @@ impl Instincts {
                 return Reaction::Act(played);
             }
         }
+        // the best armour held is worn, and a shield taken in the off hand
+        if foes.is_empty() && ctx.now.is_multiple_of(DRESS_EVERY) {
+            if let Some(actions) = dress(player) {
+                return Reaction::Act(Played {
+                    orders: BotOrders::default(),
+                    actions,
+                    trades: Vec::new(),
+                });
+            }
+        }
         if doctrine.posture == Posture::Defend {
             if let Some(foe) = foes
                 .iter()
@@ -682,6 +694,35 @@ fn best_weapon(player: &Player, doctrine: &Doctrine) -> Option<u32> {
             )
         })
         .map(|(slot, _)| **slot)
+}
+
+/// The actions that put on a piece of armour held that gives more points than the one worn in
+/// its slot (taking that one off first), or a shield in a free off hand: one piece at a time.
+fn dress(player: &Player) -> Option<Vec<InventoryAction>> {
+    use shared::players::inventory::OFFHAND_SLOT;
+    let inner = &player.inventory.inner;
+    for (slot, stack) in inner
+        .iter()
+        .filter(|(slot, _)| **slot < shared::MAX_INVENTORY_SLOTS)
+    {
+        if let Some(armour) = stack.item_id.armour() {
+            let worn_slot = armour.piece.slot();
+            let worn = inner.get(&worn_slot).and_then(|worn| worn.item_id.armour());
+            match worn {
+                None => return Some(vec![InventoryAction::QuickMoveSlot(*slot)]),
+                Some(worn) if worn.points() < armour.points() => {
+                    return Some(vec![
+                        InventoryAction::QuickMoveSlot(worn_slot),
+                        InventoryAction::QuickMoveSlot(*slot),
+                    ])
+                }
+                Some(_) => {}
+            }
+        } else if stack.item_id == ItemId::Shield && !inner.contains_key(&OFFHAND_SLOT) {
+            return Some(vec![InventoryAction::QuickMoveSlot(*slot)]);
+        }
+    }
+    None
 }
 
 /// The action that puts the weapon on the hotbar, if it is in the backpack.

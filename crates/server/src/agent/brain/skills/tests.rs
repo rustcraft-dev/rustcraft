@@ -865,3 +865,48 @@ fn a_trade_asked_by_a_body_gives_the_goods_and_takes_the_cost() {
         assert!(count(player, cost) < price, "the cost was paid");
     }
 }
+
+/// The bug caught: a body that made or found armour and a shield kept them in its bag and
+/// fought without them. With nothing else to do, it puts on each piece, the stronger of two of
+/// one slot, and takes the shield in its off hand.
+#[test]
+fn a_body_puts_on_the_best_armour_it_holds_and_its_shield() {
+    let (mut app, id) = world(|_| {});
+    let helmets: Vec<ItemId> = ItemId::all()
+        .filter(|item| {
+            item.armour()
+                .is_some_and(|armour| armour.piece == shared::players::armour::ArmourPiece::Helmet)
+        })
+        .collect();
+    let weakest = *helmets
+        .iter()
+        .min_by_key(|item| item.armour().map(|armour| armour.points()))
+        .expect("a helmet");
+    let strongest = *helmets
+        .iter()
+        .max_by_key(|item| item.armour().map(|armour| armour.points()))
+        .expect("a helmet");
+    assert_ne!(
+        weakest.armour().map(|armour| armour.points()),
+        strongest.armour().map(|armour| armour.points())
+    );
+    give(&mut app, id, weakest, 1);
+    give(&mut app, id, strongest, 1);
+    give(&mut app, id, ItemId::Shield, 1);
+    // a task under way: the body dresses between its steps
+    give(&mut app, id, stone_pickaxe(), 1);
+    let mut brain = crate::agent::brain::Brain::default();
+    brain.push_back(Box::new(Staircase::new(feet_of(&app, id).y - 6)));
+    play_brain(&mut app, id, &mut brain, 20 * 10, |_| {});
+    let player = &map(&app).players[&id];
+    let worn = player.inventory.worn().0;
+    assert!(worn.contains(&Some(strongest)), "worn: {worn:?}");
+    assert!(
+        player
+            .inventory
+            .inner
+            .get(&shared::players::inventory::OFFHAND_SLOT)
+            .is_some_and(|stack| stack.item_id == ItemId::Shield),
+        "no shield in the off hand"
+    );
+}
