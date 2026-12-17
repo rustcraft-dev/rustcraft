@@ -14,8 +14,10 @@ use crate::world::celestial::{smoothstep, sun_height};
 use crate::world::time::{local_clock, ClientTime, LocalHour};
 use crate::world::ClientWorldMap;
 
-/// How far from the camera the crests throw spray, in blocks, and the places tried a second for
-/// it in the strongest storm: most fall in the troughs and throw none.
+/// How near and how far from the camera the crests throw spray, in blocks (a drop thrown nearer
+/// would fill the view), and the places tried a second for it in the strongest storm: most fall
+/// in the troughs and throw none.
+const SPRAY_NEAREST: f32 = 5.0;
 const SPRAY_REACH: f32 = 28.0;
 const TRIES: f32 = 1600.0;
 
@@ -29,7 +31,7 @@ const CREST_START: f32 = 0.7;
 const SPRAY_SPEED: std::ops::Range<f32> = 5.0..11.0;
 const SPRAY_LIFT: std::ops::Range<f32> = 1.0..3.0;
 const SPRAY_LIFE: std::ops::Range<f32> = 0.5..1.2;
-const SPRAY_SIZE: std::ops::Range<f32> = 0.05..0.16;
+const SPRAY_SIZE: std::ops::Range<f32> = 0.03..0.09;
 
 /// The colour of the spray, and how much it glows of the grey daylight of a storm, which lights
 /// it from all around rather than from the hidden sun: by day only.
@@ -104,6 +106,9 @@ pub(super) fn throw_spray(
     for _ in 0..tries {
         let angle = rng.gen_range(0.0..std::f32::consts::TAU);
         let away = SPRAY_REACH * rng.gen_range(0.0f32..1.0).sqrt();
+        if away < SPRAY_NEAREST {
+            continue;
+        }
         let at = eye.xz() + Vec2::from_angle(angle) * away;
         let column = at.floor().as_ivec2();
         let Some(depth) = sea::sea_depth(&world.blocks, column) else {
