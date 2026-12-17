@@ -6,6 +6,7 @@ use bevy::math::{IVec3, Quat, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::vehicles::links::Link;
+use crate::vehicles::mooring::Mooring;
 use crate::vehicles::{Alarm, Controls, Vehicle, VehicleId, VehiclePose};
 use crate::world::{BlockData, BlockId, Chunk};
 
@@ -60,6 +61,8 @@ pub struct VehicleView {
     /// What it is locked to, and what it may be (`Vehicle::docked`, `Vehicle::pulled`).
     pub docked: Option<Link>,
     pub pulled: Option<Link>,
+    /// Its mooring lines (`Vehicle::moorings`).
+    pub moorings: Vec<Mooring>,
     /// Whether its motors got what they asked (`Vehicle::powered`).
     pub powered: bool,
     /// What is folded away, how hot it is and whether its engines are held back
@@ -87,6 +90,7 @@ impl VehicleView {
             stowed: vehicle.stowed,
             docked: vehicle.docked,
             pulled: vehicle.pulled,
+            moorings: vehicle.moorings.clone(),
             powered: vehicle.powered,
             folded: vehicle.folded,
             heat: vehicle.heat,
@@ -109,6 +113,7 @@ impl VehicleView {
         vehicle.stowed = self.stowed;
         vehicle.docked = self.docked;
         vehicle.pulled = self.pulled;
+        vehicle.moorings = self.moorings;
         vehicle.powered = self.powered;
         vehicle.folded = self.folded;
         vehicle.heat = self.heat;
@@ -127,7 +132,7 @@ pub struct VehicleMotions {
 }
 
 /// A vehicle's pose, velocities and controls, packed.
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct VehicleMotion {
     pub id: VehicleId,
     pub translation: Vec3,
@@ -155,6 +160,8 @@ pub struct VehicleMotion {
     /// What it is locked to, and what it may be (`Vehicle::docked`, `Vehicle::pulled`).
     pub docked: Option<Link>,
     pub pulled: Option<Link>,
+    /// Its mooring lines (`Vehicle::moorings`), which a boat moves with.
+    pub moorings: Vec<Mooring>,
     /// Whether its electric motors and ion thrusters got at least half of what they asked at
     /// the last world tick (`Vehicle::powered`).
     pub powered: bool,
@@ -192,6 +199,7 @@ impl VehicleMotion {
             stowed: vehicle.stowed,
             docked: vehicle.docked,
             pulled: vehicle.pulled,
+            moorings: vehicle.moorings.clone(),
             powered: vehicle.powered,
             folded: vehicle.folded,
             heat: (vehicle.heat.clamp(0.0, 1.0) * 100.0).round() as u8,

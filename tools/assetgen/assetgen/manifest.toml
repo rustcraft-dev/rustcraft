@@ -963,6 +963,24 @@ outputs = [
     "assets/models/animated/Thornwarden.glb",
 ]
 
+[targets.harbour]
+kind = "texture"
+outputs = [
+    "assets/graphics/base_textures/blocks/Bollard.png",
+    "assets/graphics/base_textures/blocks/LighthouseLantern.png",
+    "assets/graphics/base_textures/blocks/MooringBuoy.png",
+    "assets/graphics/base_textures/blocks/QuayEdge.png",
+    "assets/graphics/base_textures/blocks/QuayEdgeSide.png",
+    "assets/graphics/base_textures/blocks/QuayEdgeTop.png",
+    "assets/graphics/base_textures/blocks/QuayStone.png",
+    "assets/graphics/base_textures/blocks/Slipway.png",
+    "assets/graphics/base_textures/blocks/SlipwaySide.png",
+    "assets/graphics/base_textures/blocks/SlipwayTop.png",
+    "assets/graphics/base_textures/items/Bollard.png",
+    "assets/graphics/base_textures/items/MooringBuoy.png",
+    "assets/graphics/base_textures/items/MooringLine.png",
+]
+
 [targets.hostiles]
 kind = "model"
 runner = "blender"

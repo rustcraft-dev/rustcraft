@@ -421,6 +421,7 @@ pub fn register_systems(app: &mut App) {
                             crate::vehicles::cargo::cargo_system,
                             crate::vehicles::decks::decks_system,
                             crate::vehicles::gantry::gantry_system,
+                            crate::vehicles::mooring::mooring_system,
                         )
                             .chain()
                             .in_set(FeatureSet::Vehicles),

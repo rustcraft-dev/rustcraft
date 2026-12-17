@@ -2,8 +2,8 @@
 //! the numbers of the world, `SavedBlocks`), its pose, how it moves, its fuel, its ergol, the
 //! state of its landing gear and parachutes, the states of its electrical devices (a battery's
 //! charge, `docs/rfcs/electricity-aboard.md`, A2), its Earth (`Vehicle::sky_anchor`), what its
-//! containers and its furnaces hold and what it is docked to. Written whole at each save of the world, before its metadata, which lists the numbers of the blocks. The file starts with
-//! `VERSION`; those written before it (`StoredVehiclesV5`, `StoredVehiclesV4`, `StoredVehiclesV3`, `StoredVehiclesV2`, then
+//! containers and its furnaces hold, what it is docked to and its mooring lines. Written whole at each save of the world, before its metadata, which lists the numbers of the blocks. The file starts with
+//! `VERSION`; those written before it (`StoredVehiclesV6`, `StoredVehiclesV5`, `StoredVehiclesV4`, `StoredVehiclesV3`, `StoredVehiclesV2`, then
 //! `SavedVehicles`) are still read, their devices empty before the third.
 
 use std::collections::HashMap;
@@ -13,6 +13,7 @@ use bevy::log::error;
 use bevy::math::{IVec2, IVec3, Vec3};
 use serde::{Deserialize, Serialize};
 use shared::vehicles::links::Link;
+use shared::vehicles::mooring::Mooring;
 use shared::vehicles::{cargo, Vehicle, VehicleId, VehiclePose};
 use shared::world::power::PowerCell;
 use shared::world::{Chunk, ChunkMap, Container, Furnace, Solar};
@@ -22,10 +23,12 @@ use crate::world::block_numbers::SavedBlocks;
 /// The file of the vehicles in the folder of a world.
 pub const VEHICLES_FILE: &str = "vehicles.bin";
 
-/// The first number of the file since the furnaces aboard: never a count of vehicles of the
+/// The first number of the file since the mooring lines: never a count of vehicles of the
 /// first version, which starts with it, as there are far fewer
 /// (`shared::vehicles::MAX_VEHICLES`).
-const VERSION: u64 = 0x5645_4849_0006;
+const VERSION: u64 = 0x5645_4849_0007;
+/// The first number of the file from the furnaces aboard to the mooring lines.
+const VERSION_6: u64 = 0x5645_4849_0006;
 /// The first number of the file from the containers aboard to the furnaces aboard.
 const VERSION_5: u64 = 0x5645_4849_0005;
 /// The first number of the file from the solar system to the containers aboard.
@@ -46,6 +49,18 @@ struct StoredVehicles {
     loads: Vec<StoredLoad>,
     /// The furnaces of each of `vehicles`, in their order, by cell: those that were used.
     furnaces: Vec<Vec<(IVec3, Furnace)>>,
+    /// The mooring lines of each of `vehicles`, in their order.
+    moorings: Vec<Vec<Mooring>>,
+}
+
+/// The file as written from the furnaces aboard to the mooring lines (`VERSION_6`).
+#[derive(Serialize, Deserialize)]
+struct StoredVehiclesV6 {
+    version: u64,
+    vehicles: Vec<StoredVehicle>,
+    sky_anchors: Vec<IVec2>,
+    loads: Vec<StoredLoad>,
+    furnaces: Vec<Vec<(IVec3, Furnace)>>,
 }
 
 /// The file as written from the containers aboard to the furnaces aboard (`VERSION_5`).
@@ -63,6 +78,10 @@ struct StoredLoad {
     /// What its containers hold, by cell: those that hold something.
     containers: Vec<(IVec3, Container)>,
     docked: Option<Link>,
+    /// Its mooring lines, which the files before `VERSION` lack: written apart
+    /// (`StoredVehicles::moorings`).
+    #[serde(skip)]
+    moorings: Vec<Mooring>,
 }
 
 /// The file as written from the solar system to the containers aboard (`VERSION_4`).
@@ -173,6 +192,7 @@ pub fn save_vehicles(dir: Option<&Path>, chunks: &ChunkMap, blocks: &SavedBlocks
                     .map(|(cell, contents)| (cell, contents.clone()))
                     .collect(),
                 docked: vehicle.docked,
+                moorings: Vec::new(),
             })
             .collect(),
         furnaces: chunks
@@ -184,6 +204,11 @@ pub fn save_vehicles(dir: Option<&Path>, chunks: &ChunkMap, blocks: &SavedBlocks
                     .map(|(cell, furnace)| (cell, furnace.clone()))
                     .collect()
             })
+            .collect(),
+        moorings: chunks
+            .vehicles()
+            .iter()
+            .map(|(_, vehicle)| vehicle.moorings.clone())
             .collect(),
     };
     let part = dir.join(format!("{VEHICLES_FILE}.part"));
@@ -215,6 +240,22 @@ type ReadVehicle = (StoredVehicle, IVec2, StoredLoad, Vec<(IVec3, Furnace)>);
 fn read_stored(bytes: &[u8]) -> Option<Vec<ReadVehicle>> {
     if let Ok(stored) = shared::decode_stored::<StoredVehicles>(bytes) {
         if stored.version == VERSION {
+            return Some(
+                stored
+                    .vehicles
+                    .into_iter()
+                    .zip(stored.sky_anchors)
+                    .zip(stored.loads.into_iter().zip(stored.moorings))
+                    .zip(stored.furnaces)
+                    .map(|(((vehicle, anchor), (load, moorings)), furnaces)| {
+                        (vehicle, anchor, StoredLoad { moorings, ..load }, furnaces)
+                    })
+                    .collect(),
+            );
+        }
+    }
+    if let Ok(stored) = shared::decode_stored::<StoredVehiclesV6>(bytes) {
+        if stored.version == VERSION_6 {
             return Some(
                 stored
                     .vehicles
@@ -342,6 +383,7 @@ pub fn load_vehicles(dir: &Path, chunks: &mut ChunkMap, blocks: &SavedBlocks) {
         }
         vehicle.weigh_cargo();
         vehicle.docked = load.docked;
+        vehicle.moorings = load.moorings;
         if !vehicle.is_empty() {
             chunks.vehicles_mut().insert(saved.id, vehicle);
         }

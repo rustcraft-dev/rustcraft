@@ -572,7 +572,7 @@ impl Replica {
                 for motion in &motions.motions {
                     if self.vehicles.contains_key(&motion.id) {
                         self.vehicle_motions
-                            .insert(motion.id, (motions.tick, *motion));
+                            .insert(motion.id, (motions.tick, motion.clone()));
                     }
                 }
             }
@@ -706,8 +706,8 @@ impl Replica {
             messages.push(M::Vehicles(VehicleNews::Spawned(view.clone())));
         }
         let mut motions: BTreeMap<u64, Vec<VehicleMotion>> = BTreeMap::new();
-        for &(tick, motion) in self.vehicle_motions.values() {
-            motions.entry(tick).or_default().push(motion);
+        for (tick, motion) in self.vehicle_motions.values() {
+            motions.entry(*tick).or_default().push(motion.clone());
         }
         let moved = |(tick, motions)| M::VehicleMotions(VehicleMotions { tick, motions });
         messages.extend(motions.into_iter().map(moved));

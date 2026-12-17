@@ -639,3 +639,107 @@ fn the_boats_in_the_wind() {
         );
     }
 }
+
+/// Not a check: the harbour of the showground's basin: a boat moored at the quay and its lines,
+/// close on a line at its bollard, the buoy, the slipway and its gantry, at noon; then the quay
+/// and the lighthouse by night, its beam sweeping.
+#[test]
+#[ignore = "review: UI_SNAPSHOTS=1 cargo test --release -p client --lib the_harbour -- --ignored"]
+fn the_harbour() {
+    use crate::vehicles::harbour::cells_of;
+    use shared::vehicles::mooring::{bollard_point, cleat_point};
+    use shared::world::BlockId;
+
+    let (mut h, _) = into_the_basin();
+    let moored: Vec<(Vec3, Vec3, Vec3)> = {
+        let world = h.world().resource::<ClientWorldMap>();
+        world
+            .blocks
+            .vehicles()
+            .iter()
+            .filter_map(|(_, vehicle)| {
+                let line = vehicle.moorings.first()?;
+                let (lo, hi) = vehicle.world_box()?;
+                let post = bollard_point(line.post);
+                Some(((lo + hi) / 2.0, post, cleat_point(vehicle, line.cleat)))
+            })
+            .collect()
+    };
+    assert!(!moored.is_empty(), "boats moored at the quay");
+    let (boat, post, cleat) = moored[0];
+    let off = (boat - post).with_y(0.0).normalize_or(Vec3::X);
+    let side = off.cross(Vec3::Y);
+    boat_shot(
+        &mut h,
+        "harbour-quay",
+        boat + off * 16.0 + side * 6.0 + Vec3::Y * 8.0,
+        (boat + post) / 2.0,
+    );
+    let middle = (post + cleat) / 2.0;
+    boat_shot(
+        &mut h,
+        "harbour-line",
+        middle + side * 4.0 + off * 1.5 + Vec3::Y * 2.0,
+        middle,
+    );
+
+    // the buoy, the lighthouse, the slipway and its gantry, found in the chunks near the quay
+    let find = |h: &Harness, id: BlockId| {
+        let world = h.world().resource::<ClientWorldMap>();
+        let mut cells = cells_of(&world.blocks, id, boat, 160.0);
+        cells.sort_by(|a, b| {
+            a.as_vec3()
+                .distance(boat)
+                .total_cmp(&b.as_vec3().distance(boat))
+        });
+        cells.first().map(|cell| cell.as_vec3() + 0.5)
+    };
+    if let Some(buoy) = find(&h, BlockId::MooringBuoy) {
+        boat_shot(
+            &mut h,
+            "harbour-buoy",
+            buoy + Vec3::new(5.0, 3.0, 4.0),
+            buoy,
+        );
+    }
+    let gantry = find(&h, BlockId::ShipGantry).expect("the gantry of the slipway");
+    let slipway = find(&h, BlockId::Slipway).expect("the slipway");
+    let way = (slipway - gantry).with_y(0.0).normalize_or(Vec3::Z);
+    boat_shot(
+        &mut h,
+        "harbour-slipway",
+        gantry - way * 6.0 + way.cross(Vec3::Y) * 10.0 + Vec3::Y * 9.0,
+        gantry + way * 8.0,
+    );
+    let lantern = find(&h, BlockId::LighthouseLantern).expect("the lighthouse");
+    let to_lantern = (lantern - boat).with_y(0.0).normalize_or(Vec3::X);
+    let lighthouse_eye = lantern - to_lantern * 30.0 + to_lantern.cross(Vec3::Y) * 12.0;
+    boat_shot(
+        &mut h,
+        "harbour-lighthouse",
+        lighthouse_eye.with_y(lantern.y - 2.0),
+        lantern - Vec3::Y * 5.0,
+    );
+
+    h.command("/time set midnight");
+    h.frames(60);
+    boat_shot(
+        &mut h,
+        "harbour-lighthouse-night",
+        lighthouse_eye.with_y(lantern.y - 2.0),
+        lantern - Vec3::Y * 5.0,
+    );
+    h.frames(30);
+    boat_shot(
+        &mut h,
+        "harbour-lighthouse-night-later",
+        lighthouse_eye.with_y(lantern.y + 6.0),
+        lantern,
+    );
+    boat_shot(
+        &mut h,
+        "harbour-quay-night",
+        boat + off * 16.0 + side * 6.0 + Vec3::Y * 8.0,
+        (boat + post) / 2.0,
+    );
+}

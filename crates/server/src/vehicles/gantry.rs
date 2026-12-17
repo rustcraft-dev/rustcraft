@@ -2,6 +2,10 @@
 //! front of it, part by part, from what its builder carries and what the chests beside it hold.
 //! The plans are the space ships and stations among the prefabs, and the blueprints the players
 //! saved. A ship already there, built by it and not finished, or damaged since, is gone on with.
+//!
+//! A gantry at the head of a slipway (`slipway::head_of`) is a naval one: its plans are the
+//! boats, it builds them on the slipway, down the way it runs, and once one is built lets it go,
+//! to slide down into the water (`launch`). The rest is the same code as for the ships.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -12,6 +16,7 @@ use shared::vehicles::blueprint::Blueprint;
 use shared::vehicles::flight::Axes;
 use shared::vehicles::modules::Module;
 use shared::vehicles::msg::{GantryWork, Plan, ShipMsg};
+use shared::vehicles::naval;
 use shared::vehicles::parts::{facing_block, parts_of, Part, PartKind};
 use shared::vehicles::{Vehicle, VehicleId, VehiclePose, FACES, MAX_VEHICLES};
 use shared::world::{BlockData, BlockId, ChunkMap, ItemId};
@@ -39,6 +44,8 @@ struct Work {
     left: Vec<(IVec3, BlockData)>,
     of: u32,
     missing: Option<ItemId>,
+    /// Whether it builds on a slipway: the boat is launched once built.
+    on_slipway: bool,
 }
 
 impl Work {
@@ -56,6 +63,23 @@ impl Work {
 /// goes on with what stands there.
 #[derive(Resource, Default)]
 pub struct Gantries(HashMap<IVec3, Work>);
+
+/// The plans of the gantry at `at`: the boats only at the head of a slipway (`plans`).
+fn plans_at(world: &World, at: IVec3) -> Vec<(String, Vec<(IVec3, BlockData)>)> {
+    let on_slipway = world
+        .get_resource::<ServerWorldMap>()
+        .is_some_and(|map| super::slipway::head_of(&map.chunks, at).is_some());
+    let mut plans = plans(world);
+    if on_slipway {
+        plans.retain(|(_, blocks)| is_boat(blocks));
+    }
+    plans
+}
+
+/// Whether the plan of `blocks` is a boat: it has a naval module.
+fn is_boat(blocks: &[(IVec3, BlockData)]) -> bool {
+    blocks.iter().any(|(_, block)| naval::is_naval(block.id))
+}
 
 /// The blueprints players saved and the prefabs a gantry builds, by name: those with a module of
 /// a ship.
@@ -263,7 +287,7 @@ pub fn open(world: &mut World, client_id: u64, at: IVec3) -> Option<ShipMsg> {
     if !is_at(world.get_resource()?, client_id, at, REACH) {
         return None;
     }
-    let plans = plans(world);
+    let plans = plans_at(world, at);
     let plans = plans
         .iter()
         .map(|(name, blocks)| plan_of(name, blocks))
@@ -284,7 +308,9 @@ pub fn build(
     if world.get_resource::<Gantries>()?.0.contains_key(&at) {
         return None;
     }
-    let (_, mut blocks) = plans(world).into_iter().find(|(plan, _)| plan == name)?;
+    let (_, mut blocks) = plans_at(world, at)
+        .into_iter()
+        .find(|(plan, _)| plan == name)?;
     if ring {
         blocks.extend(ring_for(&blocks));
     }
@@ -314,7 +340,11 @@ fn start(
     blocks: Vec<(IVec3, BlockData)>,
     sky_anchor: IVec2,
 ) -> Option<Work> {
-    let look = chunks.get_block(at)?.direction.offset().as_vec3();
+    // down the slipway it heads, or before it
+    let slipway = super::slipway::head_of(chunks, at);
+    let look = slipway
+        .unwrap_or(chunks.get_block(at)?.direction.offset())
+        .as_vec3();
     let order = in_order(&blocks);
     let whole = command::place(
         chunks,
@@ -354,6 +384,7 @@ fn start(
         left,
         of,
         missing: None,
+        on_slipway: slipway.is_some(),
     })
 }
 
@@ -372,6 +403,17 @@ pub fn stop(world: &mut World, client_id: u64, at: IVec3) -> Option<ShipMsg> {
 fn free(chunks: &mut ChunkMap, id: VehicleId) {
     if let Some(vehicle) = chunks.vehicles_mut().get_mut(id) {
         vehicle.gear_held = true;
+    }
+}
+
+/// Lets the vehicle of `work` go, its gantry done with it: a boat built whole on a slipway
+/// slides down into the water; any other waits for its throttle (`free`).
+fn finish(chunks: &mut ChunkMap, work: &Work) {
+    if !(work.on_slipway && work.left.is_empty()) {
+        free(chunks, work.vehicle);
+    } else if let Some(vehicle) = chunks.vehicles_mut().get_mut(work.vehicle) {
+        vehicle.anchored = false;
+        vehicle.gear_held = false;
     }
 }
 
@@ -432,7 +474,7 @@ pub fn gantry_system(
         let goes_on = step(map, at, work);
         let view = work.view();
         if !goes_on {
-            free(&mut map.chunks, work.vehicle);
+            finish(&mut map.chunks, work);
         }
         if !goes_on || view != before {
             // told to those who may look at it
@@ -637,6 +679,95 @@ mod tests {
             assert!(map.players[&1].inventory.inner.get(&3).is_none());
             assert!(map.chunks.container(chest).unwrap().is_empty());
         }
+    }
+
+    /// A yard whose gantry heads a slipway running east down to a basin of water, a chest on
+    /// its other side.
+    fn slipway_yard(mode: GameMode) -> (ServerWorldMap, IVec3) {
+        let mut map = yard(mode);
+        let chunks = &mut map.chunks;
+        let way = BlockData::new(BlockId::Slipway, BlockDirection::Right);
+        for x in 1..=40 {
+            for z in -10..=10 {
+                chunks.set_block(IVec3::new(x, -1, z), way);
+            }
+        }
+        chunks.fill_box(
+            IVec3::new(41, -10, -64),
+            IVec3::new(63, -5, 63),
+            BlockId::Stone,
+        );
+        chunks.fill_box(
+            IVec3::new(41, -4, -64),
+            IVec3::new(63, -1, 63),
+            BlockId::Water,
+        );
+        let chest = AT - IVec3::X;
+        chunks.set_block(chest, BlockData::new(BlockId::Chest, BlockDirection::Front));
+        chunks.insert_container(chest, Default::default());
+        chunks.take_changed_blocks();
+        (map, chest)
+    }
+
+    /// The bugs caught: a gantry on a slipway that builds a boat from nothing in Survival, or off
+    /// its slipway, or that holds it there once built.
+    #[test]
+    fn on_a_slipway_a_gantry_builds_a_boat_from_its_materials_and_lets_it_slide_into_the_water() {
+        use super::super::physics::{step as physics_step, VehiclePhysics};
+        let name = "motorboat";
+        let (mut map, chest) = slipway_yard(GameMode::Survival);
+        let mut work = begin(&mut map, name);
+        assert!(work.on_slipway);
+        assert!(step(&mut map, AT, &mut work));
+        assert!(work.missing.is_some(), "without its materials it waits");
+        assert_eq!(map.chunks.vehicles().len(), 0, "nothing built of nothing");
+
+        let mut needed: HashMap<ItemId, u32> = HashMap::new();
+        for (_, block) in prefab(name) {
+            if let Some(item) = item_of(&block) {
+                *needed.entry(item).or_default() += 1;
+            }
+        }
+        let slots = &mut map.chunks.container_mut(chest).unwrap().slots;
+        assert!(needed.len() <= slots.len(), "the chest holds them all");
+        for (slot, (item, nb)) in slots.iter_mut().zip(needed) {
+            *slot = Some(ItemStack {
+                item_id: item,
+                item_type: item.get_default_type(),
+                nb,
+            });
+        }
+        let parts = work.left.len();
+        for _ in 0..=parts {
+            if !step(&mut map, AT, &mut work) {
+                break;
+            }
+        }
+        assert!(
+            work.left.is_empty() && work.missing.is_none(),
+            "built whole"
+        );
+        assert!(
+            map.chunks.container(chest).unwrap().is_empty(),
+            "of its materials"
+        );
+        finish(&mut map.chunks, &work);
+        let boat = map.chunks.vehicles().get(work.vehicle).unwrap();
+        for (cell, block) in prefab(name) {
+            assert_eq!(boat.block(cell).map(|b| b.id), Some(block.id));
+        }
+        let (lo, _) = boat.world_box().unwrap();
+        assert!(lo.x > AT.x as f32 && lo.y >= 0.0, "built on the slipway");
+
+        let mut physics = VehiclePhysics::default();
+        for tick in 0..1500 {
+            physics_step(&mut physics, &mut map.chunks, tick);
+        }
+        let boat = map.chunks.vehicles().get(work.vehicle).unwrap();
+        let (lo, hi) = boat.world_box().unwrap();
+        assert!(lo.x > 40.0, "slid off the slipway into the basin: {lo}");
+        let surface = -1.0 + shared::world::liquid::surface_height(0);
+        assert!(lo.y < surface && hi.y > surface, "afloat: {lo}..{hi}");
     }
 
     /// The bug caught: a gantry that starts another ship beside, or in, the one it left.

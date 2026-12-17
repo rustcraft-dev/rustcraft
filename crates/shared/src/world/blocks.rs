@@ -866,6 +866,17 @@ engine_blocks! {
     CoachCrate,
     SleepingCarCrate,
     FreightCarCrate,
+    // The harbour (`docs/rfcs/ship-modules.md`, Harbour)
+    /// An iron post on a quay that a boat's mooring line is made fast to.
+    Bollard,
+    /// A buoy moored in the water, which a mooring line is made fast to: its float is drawn on
+    /// the surface over it, riding the swell.
+    MooringBuoy,
+    /// The lantern of a lighthouse, whose beam sweeps round at night.
+    LighthouseLantern,
+    /// A greased timber way down into the water: a boat on it slides away from the shore,
+    /// toward its direction (`BlockDirection::offset`).
+    Slipway,
 }
 
 impl BlockId {

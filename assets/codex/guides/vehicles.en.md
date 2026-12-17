@@ -60,6 +60,18 @@ Big ships are built of the 9-wide hulls: a [[GreatBow|great bow]], [[GreatHull|g
 
 The `ferry` and the `liner` are built so: `/vehicle spawn ferry`, `/vehicle spawn liner`.
 
+## The harbour
+
+A harbour is built of [[QuayStone|quay stone]], edged with [[QuayEdge|quay edge]] along the water, with [[Bollard|bollards]] on it to moor to.
+
+- **Mooring.** Use a [[MooringLine|mooring line]] on a boat, where you want it made fast, then on a bollard or a [[MooringBuoy|mooring buoy]] within 24 blocks: a rope joins them. It hangs slack while the boat lies quiet, and holds it, taut, against the wind, the swell and its own engines. Use it again on the boat, or empty-handed on the post, to cast it off and take it back. A boat takes up to eight lines. Break the bollard or the buoy, and its lines part and fall there.
+- **Buoys** are put in the water: their float rides the swell over them.
+- A [[LighthouseLantern|lighthouse lantern]] shines all the time, and by night it sweeps a beam round over the sea.
+- A [[Slipway|slipway]] is a greased timber way: a boat on it slides along it, the way it was laid, away from who laid it, and off its end into the water.
+- A [[ShipGantry|ship gantry]] at the head of a slipway, beside its first block or a block above it, builds boats only, on the slipway, from what you carry and the chests beside it (in Creative for nothing), then lets them slide down into the water.
+
+The showground of the vehicles has a harbour along its basin: a quay with boats moored to it, a buoy, a lighthouse at its end and a slipway with its gantry.
+
 ## Driving
 
 Sit at the helm with the right button, and leave it with **Leave the helm** (F).

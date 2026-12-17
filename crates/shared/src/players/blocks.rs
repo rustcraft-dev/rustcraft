@@ -2171,6 +2171,8 @@ fn placement(
         // A relay, an inverter or a gauge gives its power away from the player, a conveyor
         // carries away from it
         BlockId::Conveyor => signal::opposite(facing_look(look)),
+        // a slipway runs down away from the player, who lays it from the shore toward the water
+        BlockId::Slipway => signal::opposite(facing_look(look)),
         // A harvester faces the player, as an ejector
         BlockId::Harvester => facing_look(look),
         _ if signal.is_some_and(SignalKind::is_diode) => signal::opposite(facing_look(look)),

@@ -1,0 +1,45 @@
+// The harbour (`docs/rfcs/ship-modules.md`, Harbour): the blocks of the world a boat is moored
+// to, built and launched from. A mooring line used on a boat, then on a bollard or a buoy, moors
+// the boat (`crates/server/src/vehicles/mooring.rs`); used again on either end, or on the post
+// empty-handed, it casts off. A buoy's float is drawn on the water over it, riding the swell, and
+// a lighthouse's lantern sweeps a beam round at night (`crates/client/src/vehicles/harbour.rs`). A
+// boat on a slipway slides down it away from the shore, and a ship gantry at the head of one
+// builds boats on it, which it launches once built (`crates/server/src/vehicles/slipway.rs`).
+// The textures are drawn by `tools/assetgen/generate_harbour.py`.
+(
+    blocks: {
+        // dressed granite, and its coping along the water with a timber fender
+        "quay_stone": (hardness: 2.0, blast: 8.0, tools: [Pickaxe]),
+        "quay_edge": (like: "quay_stone", faces: (top: "QuayEdgeTop", sides: "QuayEdgeSide", bottom: "QuayStone")),
+        // a cast iron post, drawn as its box
+        "bollard": (look: Decoration, shape: Box, hardness: 3.0, tools: [Pickaxe], collision: Aabb((min: (0.25, 0, 0.25), max: (0.75, 0.8125, 0.75)))),
+        // its chain and sinker in the water; the float is drawn on the surface over it
+        "mooring_buoy": (look: Liquid, shape: Flora, submerged: true, hardness: 1.0, tools: [Axe], collision: None, outline: Aabb((min: (0.2, 0, 0.2), max: (0.8, 1, 0.8)))),
+        "lighthouse_lantern": (look: Transparent, glass: true, light: 15, light_color: (255, 226, 160), hardness: 1.5, tools: [Pickaxe]),
+        // turned away from the player who lays it: the way a boat on it slides
+        "slipway": (hardness: 2.0, tools: [Axe], faces: (top: "SlipwayTop", sides: "SlipwaySide", bottom: "SlipwaySide")),
+    },
+    items: {
+        "quay_stone": (category: Blocks, name: (en: "Quay Stone", fr: "Pierre de quai", pt: "Pedra de cais")),
+        "quay_edge": (category: Blocks, name: (en: "Quay Edge", fr: "Bordure de quai", pt: "Borda de cais")),
+        "bollard": (category: Stations, name: (en: "Bollard", fr: "Bollard", pt: "Cabeço de amarração")),
+        "mooring_buoy": (category: Stations, name: (en: "Mooring Buoy", fr: "Bouée de mouillage", pt: "Boia de amarração")),
+        "lighthouse_lantern": (category: Stations, name: (en: "Lighthouse Lantern", fr: "Lanterne de phare", pt: "Lanterna de farol")),
+        "slipway": (category: Stations, name: (en: "Slipway", fr: "Cale de lancement", pt: "Rampa de lançamento")),
+        "mooring_line": (category: Tools, name: (en: "Mooring Line", fr: "Amarre", pt: "Cabo de amarração")),
+    },
+    recipes: [
+        (out: "quay_stone", count: 4, pattern: ["SS", "SS"], key: {'S': "stone"}),
+        (out: "quay_edge", count: 3, pattern: ["PPP", "QQQ"], key: {'P': "#planks", 'Q': "quay_stone"}),
+        (out: "bollard", count: 2, pattern: ["III", " I ", "SSS"], key: {'I': "iron_ingot", 'S': "stone"}),
+        // a barrel for a float, painted, on a chain to its sinker
+        (out: "mooring_buoy", shapeless: ["barrel", "red_dye", "iron_ingot", "rope"]),
+        (out: "lighthouse_lantern", pattern: ["GIG", "ILI", "GIG"], key: {'G': "glass", 'I': "iron_ingot", 'L': "lantern"}),
+        // timber ways on a bed of stone
+        (out: "slipway", count: 6, pattern: ["PPP", "SSS"], key: {'P': "#planks", 'S': "cobblestone"}),
+        // three ropes spliced, with an iron eye
+        (out: "mooring_line", shapeless: ["rope", "rope", "rope", "iron_ingot"]),
+        // rope spun of wool, as of fibre
+        (out: "rope", count: 2, shapeless: ["#wool", "#wool"]),
+    ],
+)

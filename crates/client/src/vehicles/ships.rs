@@ -185,6 +185,14 @@ fn receive(
             }
             Ok(ShipMsg::Work { at, work }) => gantry.told(at, work),
             Ok(ShipMsg::Link(view)) => link.told(view),
+            Ok(ShipMsg::Mooring(note)) => {
+                let kind = if note.refused() {
+                    ToastKind::Error
+                } else {
+                    ToastKind::Info
+                };
+                show_toast(&mut commands, tr(note.key()), kind, assets.load(FONT_PATH));
+            }
             Ok(other) => debug!("ship message not handled: {other:?}"),
             Err(err) => debug!("{err}"),
         }

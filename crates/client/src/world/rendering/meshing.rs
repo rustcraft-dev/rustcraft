@@ -1973,6 +1973,11 @@ fn chunk_faces<O: FaceObserver>(
             let Some(tile) = *tile else {
                 continue;
             };
+            // A mooring buoy is drawn as the water it stands in: its float rides the swell
+            // (`vehicles::harbour`)
+            if block.id == BlockId::MooringBuoy && !VoxelShape::is_water_face(block.id, face) {
+                continue;
+            }
             // The plant of a cell of water is drawn with the blocks, its water with the liquids
             let blended =
                 blended && (!block.id.is_submerged() || VoxelShape::is_water_face(block.id, face));

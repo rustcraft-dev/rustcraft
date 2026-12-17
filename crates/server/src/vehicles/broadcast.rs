@@ -14,6 +14,7 @@ use bevy_renet::RenetServer;
 use shared::messages::vehicle::{VehicleMotion, VehicleMotions, VehicleNews, VehicleView};
 use shared::messages::{PlayerId, ServerToClientMessage};
 use shared::vehicles::links::Link;
+use shared::vehicles::mooring::Mooring;
 use shared::vehicles::parts::PartKind;
 use shared::vehicles::{Vehicle, VehicleId, Vehicles};
 use shared::world::globe::Globes;
@@ -85,8 +86,13 @@ impl VehicleViews {
                 stowed: vehicle.stowed,
                 docked: vehicle.docked,
                 pulled: vehicle.pulled,
+                moorings: vehicle.moorings.clone(),
             };
-            if self.powers.insert(id, now).is_some_and(|was| was != now) {
+            if self
+                .powers
+                .insert(id, now.clone())
+                .is_some_and(|was| was != now)
+            {
                 changed.push(id);
             }
         }
@@ -110,6 +116,7 @@ impl VehicleViews {
                         && (vehicle.charge.is_some()
                             || vehicle.stowed.is_some()
                             || vehicle.docked.is_some()
+                            || !vehicle.moorings.is_empty()
                             || !vehicle.power_fed.is_empty())
                 })
                 .map(|(id, _)| id),
@@ -120,13 +127,15 @@ impl VehicleViews {
 }
 
 /// What of a vehicle changes at rest too (`VehicleViews::powers_changed`).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 struct Powers {
     charge: Option<u8>,
     fed: bool,
     stowed: Option<u8>,
     docked: Option<Link>,
     pulled: Option<Link>,
+    /// Its mooring lines, made fast or cast off at rest (`Vehicle::moorings`).
+    moorings: Vec<Mooring>,
 }
 
 /// Where the vehicle's core is in the world, or its centre of mass when it has none.

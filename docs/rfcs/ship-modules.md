@@ -303,9 +303,45 @@ basin.
   prefab with modules or a saved blueprint, a part every 5 ticks, from its builder's inventory
   within 64 blocks or the chests beside it. It goes on with a ship unfinished or damaged.
 
+## Harbour
+
+World blocks, not modules (`assets/content/rustcraft/harbour.ron`, engine ids for those the code
+names): quay stone and quay edge, the bollard, the mooring buoy, the lighthouse lantern and the
+slipway.
+
+- Mooring lines (`shared::vehicles::mooring`, `crates/server/src/vehicles/mooring.rs`). A
+  `Mooring` is part of its vehicle (`Vehicle::moorings`): a cleat (a cell of its grid), a post (a
+  bollard or a buoy of the world) and a length, saved in `vehicles.bin` (version 7) and sent in
+  `VehicleView` and `VehicleMotion` (a moored vehicle sends its motion once a second at rest).
+  The mooring line item used on a cell of a boat makes it fast there, then on a post within
+  `LONGEST` moors it with `SLACK` over the distance; used again on the cleat, or empty-handed on
+  the post, it casts off and is given back (`use_line`, a right click claimed in
+  `world::simulation` like the leads). A line pulls only once taut, as a damped spring as stiff as
+  its boat is heavy, applied at its cleat with its torque (`physics::apply_forces`); a buoy holds
+  it at the float's rest on the surface over it. A line whose post or cleat is gone, or carried
+  `PARTS_AT` past its length, parts after a few ticks and drops its item there
+  (`mooring_system`).
+- The client (`crates/client/src/vehicles/harbour.rs`) draws each line as rope segments hanging by
+  its slack (`mooring::sag`), the floats of the buoys riding the swell (`SeaNow`; the buoy block
+  itself draws only its water), and the beams of the lanterns, two back to back turning once in
+  eight seconds, as bright as it is dark.
+- Slipways (`crates/server/src/vehicles/slipway.rs`): the terrain colliders of their cells have no
+  friction, and a hull resting on them is pushed along their direction as a slope would, by the
+  share of its bottom on them. A slipway is placed running away from its placer.
+- The naval gantry is the ship gantry at the head of a slipway (`slipway::head_of`): it reuses the
+  rocket gantry whole (its plans, its menu, `command::place`, the order of the parts, `take` from
+  the builder and the chests, `step`), offers the boats only, builds down the slipway's way, and
+  once a boat is whole lets it go unanchored (`gantry::finish`), so that it slides into the water.
+- The showground (`showground::Harbour`) lays a quay along the north of the basin with bollards, a
+  motorboat and a trawler moored bow and stern, a buoy, a lighthouse at the quay's east end and a
+  slipway with its gantry at its west end.
+
 ## Limits
 
 - A module placed in the world without room for its cells stays a crate.
 - The gantries at work are not saved: the same plan built again goes on.
 - Getting out of a capsule standing on its legs is a fall: a right click on a leg takes one up, the
   way down is the jetpack or a ladder.
+- The swell rocks a buoy's float on the client only: the server holds a line at the float's rest.
+- A slipway is flat: it pushes as a slope would, and a boat leaves it at the height it was built.
+- The moored boats of the showground are held by their anchors too until a pilot takes the helm.

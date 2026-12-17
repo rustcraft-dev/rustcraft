@@ -12,6 +12,7 @@
 pub mod cockpit;
 mod effects;
 mod ghost;
+pub(crate) mod harbour;
 pub mod holds;
 mod livery;
 mod mesh;
@@ -73,6 +74,7 @@ pub fn vehicles_plugin(app: &mut App) {
             ships::ships_plugin,
             cockpit::cockpit_plugin,
             sea::sea_plugin,
+            harbour::harbour_plugin,
         ))
         // Read while the world loads too: the vehicles near the player when it joins (one saved
         // with the world) are told then, once
@@ -199,6 +201,7 @@ fn apply_vehicle_news(
                 vehicle.stowed = motion.stowed;
                 vehicle.docked = motion.docked;
                 vehicle.pulled = motion.pulled;
+                vehicle.moorings.clone_from(&motion.moorings);
                 vehicle.powered = motion.powered;
                 vehicle.folded = motion.folded;
                 vehicle.heat = f32::from(motion.heat) / 100.0;

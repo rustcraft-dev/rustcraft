@@ -60,6 +60,18 @@ Les grands navires se construisent avec les coques de 9 blocs : une [[GreatBow|�
 
 Le `ferry` et le `liner` sont construits ainsi : `/vehicle spawn ferry`, `/vehicle spawn liner`.
 
+## Le port
+
+Un port se construit en [[QuayStone|pierre de quai]], bordée de [[QuayEdge|bordure de quai]] le long de l’eau, avec des [[Bollard|bollards]] pour s’y amarrer.
+
+- **S’amarrer.** Utilise une [[MooringLine|amarre]] sur un bateau, là où tu veux la tourner, puis sur un bollard ou une [[MooringBuoy|bouée de mouillage]] à moins de 24 blocs : un cordage les relie. Il pend mou tant que le bateau ne bouge pas, et le retient, tendu, contre le vent, la houle et ses propres moteurs. Utilise-la de nouveau sur le bateau, ou à main nue sur le poste, pour larguer l’amarre et la reprendre. Un bateau prend jusqu’à huit amarres. Casse le bollard ou la bouée, et ses amarres cassent et tombent là.
+- **Les bouées** se posent dans l’eau : leur flotteur monte et descend avec la houle.
+- Une [[LighthouseLantern|lanterne de phare]] éclaire tout le temps, et la nuit elle balaie la mer d’un faisceau qui tourne.
+- Une [[Slipway|cale de lancement]] est un chemin de bois graissé : un bateau posé dessus y glisse, dans le sens où elle a été posée, en s’éloignant de qui l’a posée, et part par son bout dans l’eau.
+- Un [[ShipGantry|portique de montage]] en tête d’une cale de lancement, à côté de son premier bloc ou un bloc au-dessus, n’y construit que des bateaux, avec ce que tu portes et les coffres à côté de lui (en Créatif pour rien), puis les laisse glisser dans l’eau.
+
+L’exposition des véhicules a un port le long de son bassin : un quai où des bateaux sont amarrés, une bouée, un phare à son bout et une cale de lancement avec son portique.
+
 ## Piloter
 
 Assieds-toi à la barre avec le bouton droit, et quitte-la avec **Quitter les commandes** (F).

@@ -59,6 +59,8 @@ pub enum ShipMsg {
     StopCarrying,
     /// Client to server: the way the power, or the ergol, goes.
     SetFlow { of: Flowing, flow: Flow },
+    /// Server to a player who used a mooring line: what it did.
+    Mooring(super::mooring::Note),
 }
 
 impl FeatureCodec for ShipMsg {

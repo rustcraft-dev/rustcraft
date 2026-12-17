@@ -4,7 +4,9 @@
 //! and try them, as far as space. The land vehicles stand in a row, their noses to the north,
 //! before a long field to take off from; the boats float in a basin at the east end of the row; a
 //! train of every ready car stands on a loop of track to the south. A sign before each one gives
-//! its name and the command that launches another.
+//! its name and the command that launches another. On the south shore of the basin is a harbour
+//! (`Harbour`): a quay with bollards and two boats moored to them, a buoy out in the water, a
+//! lighthouse at the quay's east end, and a slipway into the basin with a ship gantry at its head.
 //!
 //! The plateau is a set of saved maps placed in the world (`world::saved_map`), which level the
 //! land: filled under its top, cleared over it. The world is never saved, and a map goes back
@@ -12,11 +14,12 @@
 
 use std::sync::Arc;
 
-use bevy::math::{IVec2, IVec3, Vec3, Vec3Swizzles};
+use bevy::math::{IVec2, IVec3, Quat, Vec3, Vec3Swizzles};
 use shared::messages::SIGN_LINES;
 use shared::players::PLAYER_HEIGHT;
 use shared::trains::READY_CARS;
 use shared::vehicles::blueprint::Blueprint;
+use shared::vehicles::mooring::{bollard_point, cleat_point, Mooring, SLACK};
 use shared::vehicles::{Vehicle, VehiclePose};
 use shared::world::liquid::surface_height;
 use shared::world::{BlockData, BlockDirection, BlockId};
@@ -57,6 +60,19 @@ const VIEW: i32 = 28;
 /// How far south of the row the loop of track starts, and the radius of its two bends.
 const TRACK_AWAY: i32 = 16;
 const TRACK_RADIUS: i32 = 32;
+/// How deep the quay of the harbour is, from the water; how wide its slipway; how far apart the
+/// bollards along its edge; how high its lighthouse's tower.
+const QUAY: i32 = 5;
+const SLIPWAY_WIDTH: i32 = 9;
+const BOLLARD_EVERY: i32 = 8;
+const TOWER: i32 = 8;
+/// How far from its gantry a plan starts on a slipway, in blocks (`command::place`), and some
+/// room.
+const GANTRY_ROOM: i32 = 4;
+/// The boats moored along the quay, their bows to the west.
+const MOORED: &[&str] = &["motorboat", "trawler"];
+/// How far the lines of a moored boat lead beyond its bow and its stern, to their bollards.
+const LEAD: f32 = 2.0;
 /// How far down a new player looks, in radians: at the row, the tops of the rockets in view.
 pub const LOOK_PITCH: f32 = 0.05;
 /// How far before a vehicle its sign stands.
@@ -85,6 +101,153 @@ pub struct Layout {
     pub track: (Vec3, f32),
     /// The signs, each where it stands and its lines.
     pub signs: Vec<(IVec3, [String; SIGN_LINES])>,
+    /// The harbour on the south shore of the basin.
+    pub harbour: Harbour,
+}
+
+/// The harbour of the basin, on its south shore (`docs/rfcs/ship-modules.md`, Harbour): a quay
+/// along the water, bollards on its edge and boats moored to some, a mooring buoy out in the
+/// water, a lighthouse at the quay's east end, and at its west end a slipway that runs north
+/// into the basin, a ship gantry at its head.
+pub struct Harbour {
+    /// The columns of the quay, lowest and highest corners: its north row is its edge.
+    pub quay: (IVec2, IVec2),
+    pub bollards: Vec<IVec3>,
+    pub buoy: IVec3,
+    /// The columns of the lighthouse's tower, and its lantern on top.
+    pub tower: (IVec2, IVec2),
+    pub lantern: IVec3,
+    /// The columns of the slipway, and the gantry at its head.
+    pub slipway: (IVec2, IVec2),
+    pub gantry: IVec3,
+}
+
+/// Whether the column `column` is between the corners `lo` and `hi`, both included.
+fn within(column: IVec2, (lo, hi): (IVec2, IVec2)) -> bool {
+    column.cmpge(lo).all() && column.cmple(hi).all()
+}
+
+impl Harbour {
+    /// The block of the harbour at `at`, on a plateau of top `top`: `Some(None)` for air, `None`
+    /// where the harbour leaves the plateau as it is.
+    fn block(&self, at: IVec3, top: i32) -> Option<Option<BlockData>> {
+        let named = |name: &str| BlockId::from_name(name).unwrap_or(BlockId::Stone);
+        let column = IVec2::new(at.x, at.z);
+        let id = if self.bollards.contains(&at) {
+            BlockId::Bollard
+        } else if at == self.buoy {
+            BlockId::MooringBuoy
+        } else if at == self.gantry {
+            BlockId::ShipGantry
+        } else if at == self.lantern {
+            BlockId::LighthouseLantern
+        } else if at == self.lantern + IVec3::Y {
+            named("black_terracotta")
+        } else if within(column, self.tower) && (top + 1..=top + TOWER).contains(&at.y) {
+            // banded red and white, two blocks a band
+            if (at.y - top - 1) / 2 % 2 == 0 {
+                named("white_terracotta")
+            } else {
+                named("red_terracotta")
+            }
+        } else if within(column, self.slipway) && at.y == top {
+            BlockId::Slipway
+        } else if within(column, self.quay) && at.y == top && at.z == self.quay.0.y {
+            named("quay_edge")
+        } else if within(column, self.quay) && at.y == top {
+            named("quay_stone")
+        } else if within(column, self.quay) && at.z == self.quay.0.y && top - at.y < BASIN_DEPTH {
+            // the wall of the quay down to the floor of the basin
+            named("quay_stone")
+        } else {
+            return None;
+        };
+        // the slipway and the gantry run north, into the basin
+        Some(Some(BlockData::new(id, BlockDirection::Front)))
+    }
+}
+
+/// Lays out the harbour of `basin` on a plateau of top `top`, its slipway long enough for a boat
+/// `longest` blocks long: the harbour, and the boats moored along its quay, with their lines.
+fn harbour(
+    basin: (IVec2, IVec2),
+    top: i32,
+    longest: i32,
+) -> (Harbour, Vec<(&'static str, Vehicle)>) {
+    let (lo, hi) = basin;
+    let edge = hi.y + 1;
+    let slip_west = lo.x + 2;
+    let slip_east = slip_west + SLIPWAY_WIDTH - 1;
+    let gantry_z = edge + longest + GANTRY_ROOM;
+    let quay = (
+        IVec2::new(slip_east + 1, edge),
+        IVec2::new(hi.x + 4, edge + QUAY - 1),
+    );
+    // the boats along the quay, a block off its wall, a line from each end to a bollard beyond
+    let surface = top as f32 + surface_height(0);
+    let mut moored = Vec::new();
+    let mut bollards = Vec::new();
+    let mut x = (slip_east + GAP as i32) as f32;
+    for name in MOORED {
+        let Some((name, text)) = PREFABS.iter().find(|(prefab, _)| prefab == name) else {
+            continue;
+        };
+        let mut boat = prefab(name, text);
+        boat.pose.rotation = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+        let size = footprint(&boat);
+        put(
+            &mut boat,
+            Vec3::new(x, (top + 1) as f32, edge as f32 - 1.0 - size.z),
+        );
+        boat.pose.translation.y += surface - draft(&boat) - (top + 1) as f32;
+        let (box_lo, box_hi) = boat.world_box().expect("a prefab has blocks");
+        for end in [box_lo.x - LEAD, box_hi.x + LEAD] {
+            let post = IVec3::new(end.floor() as i32, top + 1, edge);
+            let held = bollard_point(post);
+            let cleat = boat
+                .blocks()
+                .map(|(cell, _)| cell)
+                .filter(|cell| boat.block(*cell + IVec3::Y).is_none())
+                .min_by(|a, b| {
+                    let far = |cell: &IVec3| cleat_point(&boat, *cell).distance_squared(held);
+                    far(a).total_cmp(&far(b))
+                })
+                .expect("a prefab has blocks");
+            let length = cleat_point(&boat, cleat).distance(held) + SLACK;
+            boat.moorings.push(Mooring {
+                cleat,
+                post,
+                length,
+            });
+            bollards.push(post);
+        }
+        x = box_hi.x + GAP * 2.0;
+        moored.push((*name, boat));
+    }
+    // and more along the rest of its edge
+    for x in (quay.0.x + 2..hi.x - 1).step_by(BOLLARD_EVERY as usize) {
+        let post = IVec3::new(x, top + 1, edge);
+        if bollards
+            .iter()
+            .all(|other| (other.x - x).abs() > BOLLARD_EVERY / 2)
+        {
+            bollards.push(post);
+        }
+    }
+    let tower = (IVec2::new(hi.x + 1, edge), IVec2::new(hi.x + 3, edge + 2));
+    let harbour = Harbour {
+        quay,
+        bollards,
+        buoy: IVec3::new(hi.x - 2 * BOLLARD_EVERY, top - 2, hi.y - 3 * QUAY),
+        tower,
+        lantern: IVec3::new(hi.x + 2, top + TOWER + 1, edge + 1),
+        slipway: (
+            IVec2::new(slip_west, edge),
+            IVec2::new(slip_east, gantry_z - 1),
+        ),
+        gantry: IVec3::new(slip_west + SLIPWAY_WIDTH / 2, top + 1, gantry_z),
+    };
+    (harbour, moored)
 }
 
 /// The vehicle of the prefab `text`, unturned, at the origin, its fuel and power full, and held
@@ -224,7 +387,8 @@ pub fn layout(origin: IVec3) -> Layout {
             origin.z + deepest(&boats) + BASIN_ROOM,
         ),
     );
-    let track_north = row_back.max(basin.1.y) + TRACK_AWAY;
+    let (harbour, moored) = harbour(basin, top, deepest(&boats));
+    let track_north = row_back.max(basin.1.y).max(harbour.gantry.z) + TRACK_AWAY;
     let track = (
         Vec3::new(row_west as f32, ground_y, track_north as f32),
         (row_east - row_west) as f32,
@@ -245,6 +409,8 @@ pub fn layout(origin: IVec3) -> Layout {
             )
         })
         .collect();
+    // the boats of the harbour have no sign: they are boats of the basin moored
+    vehicles.extend(moored);
     Layout {
         vehicles,
         top,
@@ -254,6 +420,7 @@ pub fn layout(origin: IVec3) -> Layout {
         looks_at: origin.xz(),
         track,
         signs,
+        harbour,
     }
 }
 
@@ -266,8 +433,11 @@ impl Layout {
             // its text toward the north, where the players come from
             return Some(BlockData::new(BlockId::Sign, BlockDirection::Front));
         }
+        if let Some(block) = self.harbour.block(at, self.top) {
+            return block;
+        }
         let column = IVec2::new(at.x, at.z);
-        let within = |(lo, hi): (IVec2, IVec2)| column.cmpge(lo).all() && column.cmple(hi).all();
+        let within = |rect| within(column, rect);
         let id = match self.top - at.y {
             ..0 => return None,
             BASIN_DEPTH if within(self.basin) => BlockId::Stone,
@@ -584,5 +754,48 @@ mod tests {
             .filter(|id| world_map.trains.trains[0].holds(*id))
             .count();
         assert_eq!(held, READY_CARS.len());
+    }
+
+    /// The bugs caught: a boat of the harbour moored to nothing, by a line past a line's reach
+    /// or too short for where it lies (jerked as the world starts); a lighthouse without its
+    /// lantern; a gantry off the head of its slipway, which would build off it.
+    #[test]
+    fn the_harbour_moors_its_boats_to_its_bollards_and_its_gantry_heads_its_slipway() {
+        use shared::vehicles::mooring::LONGEST;
+        let layout = layout(ORIGIN);
+        let moored: Vec<&Vehicle> = (layout.vehicles.iter())
+            .map(|(_, vehicle)| vehicle)
+            .filter(|vehicle| !vehicle.moorings.is_empty())
+            .collect();
+        assert!(!moored.is_empty(), "boats moored at the quay");
+        for vehicle in moored {
+            for line in &vehicle.moorings {
+                let post = layout.block(line.post).map(|block| block.id);
+                assert_eq!(post, Some(BlockId::Bollard));
+                assert!(vehicle.block(line.cleat).is_some(), "made fast to the boat");
+                let span = cleat_point(vehicle, line.cleat).distance(bollard_point(line.post));
+                assert!(span <= line.length && line.length <= LONGEST + SLACK);
+            }
+        }
+        let harbour = &layout.harbour;
+        let lantern = layout.block(harbour.lantern).map(|block| block.id);
+        assert_eq!(lantern, Some(BlockId::LighthouseLantern));
+        let gantry = harbour.gantry;
+        let mut chunks = ChunkMap::with_loaded_region(gantry - IVec3::splat(4), gantry + 4);
+        for x in -2..=2 {
+            for y in -2..=2 {
+                for z in -2..=2 {
+                    let at = gantry + IVec3::new(x, y, z);
+                    if let Some(block) = layout.block(at) {
+                        chunks.set_block(at, block);
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            chunks.get_block(gantry).map(|b| b.id),
+            Some(BlockId::ShipGantry)
+        );
+        assert!(crate::vehicles::slipway::head_of(&chunks, gantry).is_some());
     }
 }

@@ -931,6 +931,14 @@ pub fn handle_player_inputs_system(
             mob_world.changed,
             mob_world.chunks,
         );
+        // a mooring line made fast to a boat, to a bollard or a buoy, or cast off
+        taken.right |= crate::vehicles::mooring::use_line(
+            player,
+            &taken.spare(&ev.input),
+            mob_world.chunks,
+            &mut world_map.mooring_lines,
+            mob_world.items,
+        );
         crate::mob::fishing::use_rod(
             &mut world_map.fishing,
             player,

@@ -892,6 +892,9 @@ LocomotiveCrate,
 CoachCrate,
 SleepingCarCrate,
 FreightCarCrate,
+// The harbour (`docs/rfcs/ship-modules.md`, Harbour)
+/// A coil of rope with an eye: used on a boat, then on a bollard or a buoy, it moors the boat.
+MooringLine,
 }
 
 impl ItemId {

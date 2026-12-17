@@ -20,6 +20,7 @@ pub mod holds;
 pub mod links;
 pub mod mass;
 pub mod modules;
+pub mod mooring;
 pub mod msg;
 pub mod naval;
 pub mod parts;
@@ -283,6 +284,9 @@ pub struct Vehicle {
     /// The connector in reach of one of its own, likewise: near enough to be locked to. Set by the
     /// server, and sent; not saved.
     pub pulled: Option<links::Link>,
+    /// Its mooring lines, each from a cell of its grid to a bollard or a buoy of the world
+    /// (`mooring`). Set by the server, saved and sent.
+    pub moorings: Vec<mooring::Mooring>,
     /// Whether its pilot asked for the lock to `pulled`. Only the server knows it.
     pub locking: bool,
     /// How full its batteries are, together, in hundredths: none without a battery. Set by the
@@ -370,6 +374,7 @@ impl Vehicle {
             alarm: Alarm::None,
             docked: None,
             pulled: None,
+            moorings: Vec::new(),
             locking: false,
             charge: None,
             stowed: None,

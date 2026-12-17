@@ -138,6 +138,9 @@ pub struct ServerWorldMap {
     pub photos: crate::photos::Photos,
     /// The floats of the fishing rods cast.
     pub fishing: crate::mob::fishing::Lines,
+    /// The mooring lines being made fast, and what their players are to be told
+    /// (`vehicles::mooring`).
+    pub mooring_lines: crate::vehicles::mooring::Lines,
     /// The ghosts of the races the mods record and play (`ghosts`).
     pub ghosts: crate::ghosts::Ghosts,
     /// The saved maps the mods placed, laid into their chunks as they load (`saved_map`).

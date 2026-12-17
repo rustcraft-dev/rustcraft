@@ -897,6 +897,7 @@ fn load_world(
         paper_maps: Default::default(),
         photos: Default::default(),
         fishing: Default::default(),
+        mooring_lines: Default::default(),
         ghosts: Default::default(),
         placed_maps: Default::default(),
         mod_uses: Vec::new(),

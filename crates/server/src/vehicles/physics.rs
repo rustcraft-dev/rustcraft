@@ -72,9 +72,10 @@ struct Body {
     held: (r::Vector, r::Vector),
 }
 
-/// The solid blocks of a chunk of the world, for the vehicles near it.
+/// The solid blocks of a chunk of the world, for the vehicles near it: those that hold a hull
+/// by their friction, and the slipways, which do not (`slipway`).
 struct Terrain {
-    collider: Option<r::ColliderHandle>,
+    colliders: Vec<r::ColliderHandle>,
     last_needed: u64,
 }
 
@@ -205,7 +206,9 @@ pub fn vehicle_physics_system(
     ),
 ) {
     let tick = tick.map_or(0, |tick| tick.0);
-    let weather_kind = weather.as_ref().map_or(WeatherKind::Clear, |weather| weather.kind);
+    let weather_kind = weather
+        .as_ref()
+        .map_or(WeatherKind::Clear, |weather| weather.kind);
     if physics.weather != weather_kind {
         physics.weather = weather_kind;
     }
@@ -1067,16 +1070,18 @@ fn sync_terrain(
             Some(terrain) if !stale => terrain.last_needed = tick,
             _ => {
                 if let Some(old) = physics.terrain.remove(chunk_pos) {
-                    if let Some(collider) = old.collider {
+                    for collider in old.colliders {
                         physics.world.remove_collider(collider);
                     }
                 }
-                let collider = terrain_collider(chunks, *chunk_pos)
-                    .map(|collider| physics.world.insert_collider(collider, None));
+                let colliders = terrain_colliders(chunks, *chunk_pos)
+                    .into_iter()
+                    .map(|collider| physics.world.insert_collider(collider, None))
+                    .collect();
                 physics.terrain.insert(
                     *chunk_pos,
                     Terrain {
-                        collider,
+                        colliders,
                         last_needed: tick,
                     },
                 );
@@ -1096,35 +1101,59 @@ fn sync_terrain(
         .collect();
     for pos in old {
         if let Some(terrain) = physics.terrain.remove(&pos) {
-            if let Some(collider) = terrain.collider {
+            for collider in terrain.colliders {
                 physics.world.remove_collider(collider);
             }
         }
     }
 }
 
-/// The voxel collider of the blocks of the world chunk at `chunk_pos` that collide: past an edge
-/// of a round world, those of the next sheet where they are seen from this one.
-fn terrain_collider(chunks: &ChunkMap, chunk_pos: IVec3) -> Option<r::Collider> {
-    let (chunk, seam) = chunks.chunk_seen(chunk_pos)?;
-    let cells: Vec<r::IVector> = chunk
-        .iter()
-        .filter(|(_, block)| block.get_hitbox() != BlockHitbox::None)
-        .map(|(local, _)| match seam {
+/// The voxel colliders of the blocks of the world chunk at `chunk_pos` that collide: past an
+/// edge of a round world, those of the next sheet where they are seen from this one. The
+/// slipways are a collider of their own, greased: no friction against what slides on them.
+fn terrain_colliders(chunks: &ChunkMap, chunk_pos: IVec3) -> Vec<r::Collider> {
+    let Some((chunk, seam)) = chunks.chunk_seen(chunk_pos) else {
+        return Vec::new();
+    };
+    let (mut cells, mut greased) = (Vec::new(), Vec::new());
+    for (local, block) in chunk.iter() {
+        if block.get_hitbox() == BlockHitbox::None {
+            continue;
+        }
+        let cell = match seam {
             None => r::IVector::new(local.x, local.y, local.z),
             Some(seam) => {
                 let place = to_global_pos(&seam.chunk(chunk_pos), &local);
                 let seen = seam.inverse().cell(place) - chunk_pos * CHUNK_SIZE;
                 r::IVector::new(seen.x, seen.y, seen.z)
             }
-        })
-        .collect();
-    (!cells.is_empty()).then(|| {
-        r::ColliderBuilder::voxels(r::Vector::ONE, &cells)
-            .translation(to_r((chunk_pos * CHUNK_SIZE).as_vec3()))
-            .friction(0.8)
-            .build()
-    })
+        };
+        if block.id == BlockId::Slipway {
+            greased.push(cell);
+        } else {
+            cells.push(cell);
+        }
+    }
+    let at = to_r((chunk_pos * CHUNK_SIZE).as_vec3());
+    let mut colliders = Vec::new();
+    if !cells.is_empty() {
+        colliders.push(
+            r::ColliderBuilder::voxels(r::Vector::ONE, &cells)
+                .translation(at)
+                .friction(0.8)
+                .build(),
+        );
+    }
+    if !greased.is_empty() {
+        colliders.push(
+            r::ColliderBuilder::voxels(r::Vector::ONE, &greased)
+                .translation(at)
+                .friction(0.0)
+                .friction_combine_rule(r::CoefficientCombineRule::Min)
+                .build(),
+        );
+    }
+    colliders
 }
 
 /// Freezes the vehicles whose terrain is not all known (`ChunkMap::is_chunk_known`), as the mobs
@@ -1255,12 +1284,23 @@ fn apply_forces(
             chunks,
             &cast,
         );
+        // held by its mooring lines, and slid down a slipway
+        let (held, held_turn) = super::mooring::pull(
+            vehicle,
+            chunks,
+            state.pose,
+            state.centre,
+            (state.velocity, state.spin),
+            state.mass,
+        );
+        let slid = super::slipway::slide(vehicle, chunks, state.pose, state.centre, state.mass);
+        let pulled = held != Vec3::ZERO || slid != Vec3::ZERO;
         pushes.push((
             body.handle,
             Some((
-                push.force,
-                push.torque,
-                !vehicle.controls.is_at_rest() || rocked,
+                push.force + held + slid,
+                push.torque + held_turn,
+                !vehicle.controls.is_at_rest() || rocked || pulled,
             )),
         ));
         burnt.push((id, push));
