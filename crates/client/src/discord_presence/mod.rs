@@ -29,11 +29,15 @@ mod worker;
 #[cfg_attr(test, allow(dead_code))]
 pub const APPLICATION_ID: &str = "1581064385202491584";
 /// The site, behind the first button of the status.
+#[cfg_attr(test, allow(dead_code))]
 pub const SITE_URL: &str = "https://rustcraft.dev/";
 /// The invitation behind the second button of the status: its own, to count who comes by it.
+#[cfg_attr(test, allow(dead_code))]
 pub const STATUS_INVITE: &str = "https://discord.gg/NstCRx3dqf";
 /// The labels of the two buttons: names, the same in every language.
+#[cfg_attr(test, allow(dead_code))]
 pub const SITE_BUTTON: &str = "rustcraft.dev";
+#[cfg_attr(test, allow(dead_code))]
 pub const DISCORD_BUTTON: &str = "discord";
 
 /// Whether this build can show a status: a desktop one.
