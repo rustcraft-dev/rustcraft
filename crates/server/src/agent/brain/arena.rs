@@ -659,7 +659,7 @@ fn play_skill(
             outcome.deaths += 1;
             eprintln!(
                 "{name}: died at tick {tick}: {:?}",
-                player.and_then(|player| player.death_cause.clone())
+                player.and_then(|player| player.death_cause)
             );
         }
         was_dead = dead;
