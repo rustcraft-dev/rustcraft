@@ -45,7 +45,7 @@ const EMPTY_TICKS: u32 = 100;
 const BAR_MARGIN: f32 = 6.0;
 /// How far from the middle of the lair she goes, and how near in the first phase, whose ground is
 /// out of the lake.
-const ARENA: f32 = 24.0;
+pub const ARENA: f32 = 24.0;
 const SHORE: f32 = LAKE as f32 + 4.0;
 /// How high she hovers, and how high over the ground she follows a player.
 const HOVER: f32 = 0.5;

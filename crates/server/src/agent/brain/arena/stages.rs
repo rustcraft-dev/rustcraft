@@ -197,8 +197,13 @@ pub(super) const STAGES: [Stage; 10] = [
     Stage {
         name: "potions",
         saved: || {
+            // the iron stages leave ingots and sticks over: a worn pickaxe is made again there
             let mut kit = kit(iron_pickaxe());
-            kit.push((ItemId::DepthsCompass, 1));
+            kit.extend([
+                (ItemId::DepthsCompass, 1),
+                (ItemId::IronIngot, 3),
+                (ItemId::Stick, 2),
+            ]);
             Saved::at(Spot::Origin)
                 .holding(kit)
                 .height(Height::Pocket(top_of(DepthTier::Depths)))
@@ -347,7 +352,7 @@ fn arena_stage_compass_makes_the_compass_of_the_depths() {
 /// The bug caught: a body that goes down into the Furnace without the potions of fire
 /// resistance the guide asks for (an alembic, its ingredients, the brewing).
 #[test]
-#[ignore = "defect: a body put down underground takes its feet for the surface and looks for sand there; the magma on the shore of the lava is seen but not reached: the legs find no way to it, a spare iron pickaxe sends the body up a staircase, and the goal waits for a choice after three tries"]
+#[ignore = "defect: the magma of the shore of the lava is gathered (on the second try, once the arena gives the goal again), but its crafting table is lost on the way and the spare iron pickaxe then wanted is made from logs looked for underground: the body wanders the Depths and never brews"]
 fn arena_stage_potions_brews_two_potions_of_fire_resistance() {
     let (outcome, ..) = play("potions");
     assert!(outcome.reached, "no potions of fire resistance");
@@ -370,7 +375,7 @@ fn arena_stage_lair_follows_the_compass_to_the_door_of_the_lair() {
 /// (drinks no potion, leaves the lair and lets her heal, or strikes her while she cannot be
 /// hurt).
 #[test]
-#[ignore = "defect: with the iron gear of the route and no potion of healing (no gathering the brain plays gives apples or berries), the body blocks with its shield and brings her from 200 to about 50, then dies in her fury: her blows outrun its health"]
+#[ignore = "defect: wins about one fight in four (3 of 13 runs): the fury, entered whole, takes 20 health in a few seconds, and on the ring out of her reach her embers eat what comes back; no potion of healing is brewed yet (apples grow only on trees from a sapling)"]
 fn arena_stage_boss_beats_the_ember_mother() {
     let (outcome, app, id) = play("boss");
     let world_map = app.world().resource::<ServerWorldMap>();

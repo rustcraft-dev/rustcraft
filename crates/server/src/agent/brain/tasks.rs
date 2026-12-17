@@ -196,9 +196,16 @@ impl Brain {
         }
         let mut events = Vec::new();
         let progress = self.current_progress();
-        let reaction = self
-            .instincts
-            .react(ctx, &self.doctrine, progress, &mut events);
+        let leads = self
+            .queue
+            .front()
+            .is_some_and(|skill| skill.leads_the_fight());
+        let reaction = if leads {
+            Reaction::Nothing
+        } else {
+            self.instincts
+                .react(ctx, &self.doctrine, progress, &mut events)
+        };
         for event in events {
             self.emit(event);
         }

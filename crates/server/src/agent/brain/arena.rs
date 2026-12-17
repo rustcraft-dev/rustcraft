@@ -641,7 +641,7 @@ fn play_skill(
                 .collect();
             eprintln!(
                 "{name}: {label}: tick {tick}, shield {:?}, cinderlings at {cinderlings:?}, at {}, health {}, food {}, hit by {:?}, fire resistance {}s, {her}, step {:?}",
-                player.map(|player| (player.shield_ms, player.shield_disabled_ms, player.parries, player.hotbar_slot, super::skills::weapon(player).is_some())),
+                player.map(|player| (player.shield_ms, player.shield_disabled_ms, player.parries, player.hotbar_slot, super::skills::weapon(player).is_some(), player.inventory.inner.get(&shared::players::inventory::OFFHAND_SLOT).map(|stack| stack.item_id))),
                 player.map(super::skills::feet_cell).unwrap_or_default(),
                 player.map_or(0, |player| player.health),
                 player.map_or(0, |player| player.food),

@@ -60,6 +60,12 @@ pub trait Skill: Send + Sync {
     /// Told it is given back the turn after its body died and came back: it starts again the
     /// count of the time its gesture under way may take (the way back is long).
     fn resumed(&mut self) {}
+
+    /// Whether the skill leads the fight itself (the boss's): the instincts then leave the body
+    /// to it, without retreating up a pillar or eating in its stead.
+    fn leads_the_fight(&self) -> bool {
+        false
+    }
     /// The blocks it still lays, in order, for the ghost of a plan in the game: none but for a
     /// build.
     fn remaining_cells(&self) -> Vec<(bevy::math::IVec3, shared::world::BlockId)> {
