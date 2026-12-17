@@ -7,6 +7,11 @@ name: Web
 # once built, and a change of the protocol when the server runs it. Run by hand (Actions > Web >
 # Run workflow) on another branch, it builds the site and keeps it as an artifact of the run, and
 # publishes nothing.
+#
+# Release calls it too (`workflow_call`) for the commit `release:` of each stable, when the Forge
+# has no build of that stable's protocol yet: the official server runs the stable, so its
+# protocol must have a browser game. Called with `publish: false` (a try), it builds and
+# publishes nothing.
 on:
   push:
     branches:
@@ -28,12 +33,27 @@ on:
       - '.github/actions/setup-rust/**'
       - '.github/workflows/web.yml'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      commit:
+        description: The commit to build (a release's)
+        type: string
+        required: true
+      publish:
+        description: Publish the build to the Forge's v1/web/ (never for a try)
+        type: boolean
+        required: true
+    secrets:
+      FORGE_SSH_KEY:
+        required: false
+      FORGE_KNOWN_HOSTS:
+        required: false
 
 # The runs of main wait their turn rather than cancel each other: with a push every few minutes,
 # a build that the next push cancels would never be published (GitHub keeps the newest pending
-# run)
+# run). A release's build has a group of its own, so that no push of main replaces it in the queue
 concurrency:
-  group: web-${{ github.ref }}
+  group: web-${{ inputs.commit || github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -50,6 +70,7 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@v7
       with:
+        ref: ${{ inputs.commit || github.sha }}
         persist-credentials: false
 
     - name: Set up the Rust build
@@ -116,6 +137,8 @@ jobs:
     # the files of crates/protocol/changes/ as the build does: checked here.
     - name: Write version.json and pack the site
       shell: bash
+      env:
+        COMMIT: ${{ inputs.commit || github.sha }}
       run: |
         version=$(cargo xtask protocol --print)
         counted=$(REPO=. ops/systemd/rustcraft-web-update.sh --protocol-of HEAD)
@@ -124,7 +147,7 @@ jobs:
           exit 1
         fi
         read -r id hash <<< "$version"
-        python3 - target/web-site dist "$GITHUB_SHA" "$id" "$hash" "$(git log -1 --format=%ct)" <<'EOF'
+        python3 - target/web-site dist "$COMMIT" "$id" "$hash" "$(git log -1 --format=%ct)" <<'EOF'
         import datetime, hashlib, json, os, sys, tarfile
         site, dist, commit, protocol_id, protocol_hash, commit_time = sys.argv[1:]
         version = {
@@ -157,7 +180,7 @@ jobs:
             json.dump(version, out)
         EOF
         {
-          echo "### Site of ${GITHUB_SHA:0:8}, protocol $id ($hash)"
+          echo "### Site of ${COMMIT:0:8}, protocol $id ($hash)"
           echo '```'
           (cd target/web-site && ls -l)
           (cd dist && ls -l)
@@ -178,7 +201,10 @@ jobs:
   # releases, `web-builds` among them, are an archive written no more.
   publish:
     needs: build
-    if: github.ref == 'refs/heads/main' && vars.FORGE_URL != ''
+    # a push or a run by hand on main, or a release that is not a try
+    if: >-
+      vars.FORGE_URL != '' &&
+      (inputs.commit && inputs.publish || !inputs.commit && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -187,7 +213,9 @@ jobs:
 
     env:
       # The protocols whose newest build stays listed in v1/web/builds.json, the newest first; the
-      # Forge's collector removes the files no listed build names (ops/forge/forge-gc.sh)
+      # Forge's collector removes the files no listed build names (ops/forge/forge-gc.sh). The
+      # builds of the protocols of the stable channel's two newest releases stay listed beyond
+      # them: the official server runs the stable, for weeks of pushes to main
       KEEP: 10
 
     steps:
@@ -227,10 +255,24 @@ jobs:
         fi
         curl -fsS -m 30 -o published/builds.json "$FORGE_URL/v1/web/builds.json" ||
           echo '{"builds": []}' > published/builds.json
-        python3 - published/builds.json "$name" "$KEEP" > dist/builds.json <<'EOF'
+        curl -fsS -m 30 -o published/stable.json "$FORGE_URL/v1/channels/stable.json" ||
+          echo '{"releases": []}' > published/stable.json
+        python3 - published/builds.json published/stable.json "$name" "$KEEP" > dist/builds.json <<'EOF'
         import json, sys
-        builds = [b for b in json.load(open(sys.argv[1])).get("builds", []) if b != sys.argv[2]]
-        print(json.dumps({"builds": [sys.argv[2], *builds][: int(sys.argv[3])]}, indent=1))
+        listed, stable, name, keep = sys.argv[1:]
+        builds = [b for b in json.load(open(listed)).get("builds", []) if b != name]
+        channel = json.load(open(stable))
+        releases = [
+            r for r in channel.get("releases", [])
+            if "-" not in r.get("version", "-") and "protocol" in r
+            and r["version"] not in channel.get("withdrawn", [])
+        ][:2]
+        pinned = {f"rustcraft-web-{r['protocol']['hash'].removeprefix('0x')}.json" for r in releases}
+        pinned = {b for b in pinned if b in builds or b == name}
+        # the stables' kept first among the older ones, so that the order stays the newest first
+        newest = [name, *builds][: int(keep)]
+        kept = newest + [b for b in builds if b in pinned and b not in newest]
+        print(json.dumps({"builds": kept}, indent=1))
         EOF
         send "dist/$archive"
         send "$json"

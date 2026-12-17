@@ -14,7 +14,8 @@ name: Release
 #
 # Then the same jobs build the archives, the .ipa, the APK and the server image of the tagged
 # commit, attest them, and the job `forge` lists the release first in the Forge's stable channel:
-# its success is the release's.
+# its success is the release's. The job `web` builds and publishes the browser game of the
+# release's protocol when the Forge has none (web.yml).
 #
 # What the workflow's own token pushes starts no other workflow: after a release from a nightly,
 # Check does not run on main's merge, and nothing rebuilds the site. The hub starts them
@@ -317,6 +318,60 @@ jobs:
       RUSTCRAFT_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.RUSTCRAFT_ANDROID_KEYSTORE_PASSWORD }}
       RUSTCRAFT_ANDROID_KEY_ALIAS: ${{ secrets.RUSTCRAFT_ANDROID_KEY_ALIAS }}
       RUSTCRAFT_ANDROID_KEY_PASSWORD: ${{ secrets.RUSTCRAFT_ANDROID_KEY_PASSWORD }}
+
+  # The browser game of the stable's protocol (web.yml). The official server runs the stable, and
+  # its machine installs the build of v1/web/ that speaks its protocol
+  # (ops/systemd/rustcraft-web-update.sh): when the Forge's list has none for this protocol yet,
+  # the commit `release:` is built and published there. A try builds it and publishes nothing.
+  # Not required: the release goes out without it, and Actions > Web on main builds one later
+  web-needed:
+    needs: [prepare, check-version]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    outputs:
+      build: ${{ steps.listed.outputs.build }}
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        ref: ${{ needs.prepare.outputs.commit }}
+        persist-credentials: false
+
+    # The protocol counted from git as the machine counts it, and the list of the published builds
+    # of the real Forge (a try reads it as well, and writes nothing)
+    - name: Look for a build of the protocol on the Forge
+      id: listed
+      env:
+        FORGE_URL: ${{ vars.FORGE_URL }}
+      run: |
+        read -r id hash < <(REPO=. ops/systemd/rustcraft-web-update.sh --protocol-of HEAD)
+        name="rustcraft-web-${hash#0x}.json"
+        if [ -z "$FORGE_URL" ]; then
+          echo "::warning::FORGE_URL is not set: the browser game is built, not published"
+          echo "build=true" >> "$GITHUB_OUTPUT"
+        elif ! curl -fsS -m 30 -o builds.json "${FORGE_URL%/}/v1/web/builds.json"; then
+          echo "No v1/web/builds.json on the Forge: the browser game of protocol $id is built"
+          echo "build=true" >> "$GITHUB_OUTPUT"
+        elif python3 -c 'import json, sys; sys.exit(0 if sys.argv[2] in json.load(open(sys.argv[1])).get("builds", []) else 1)' builds.json "$name"; then
+          echo "The Forge has a browser game of protocol $id ($hash): nothing to build" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "build=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "The Forge has no browser game of protocol $id ($hash): built from the release" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "build=true" >> "$GITHUB_OUTPUT"
+        fi
+
+  web:
+    needs: [prepare, web-needed]
+    if: needs.web-needed.outputs.build == 'true'
+    uses: ./.github/workflows/web.yml
+    with:
+      commit: ${{ needs.prepare.outputs.commit }}
+      publish: ${{ !inputs.try }}
+    secrets:
+      FORGE_SSH_KEY: ${{ secrets.FORGE_SSH_KEY }}
+      FORGE_KNOWN_HOSTS: ${{ secrets.FORGE_KNOWN_HOSTS }}
 
   # Pushed at once under the tag's name, `:x.y` and `:latest`: never for a try
   server-image:
