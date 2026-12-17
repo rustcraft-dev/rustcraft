@@ -114,6 +114,7 @@ export const NAV_ORDER: NavGroupDecl[] = [
 			{ href: '/guides/electricity', home: true, icon: 'Battery', blurb: 'Generators, cables, batteries and machines.' },
 			{ href: '/guides/vehicles', home: true, icon: 'RocketNozzle', blurb: 'Boats, carts, airships and ships, built block by block.' },
 			{ href: '/guides/trains', home: true, icon: 'Minecart', blurb: 'Tracks, cars and trains.' },
+			{ href: '/guides/portal-gun', icon: 'PortalGun', blurb: 'A blue portal and an orange one: walk into one, come out of the other.' },
 			{ href: '/guides/weightlessness', icon: 'Jetpack', blurb: 'Drifting, the jetpack and the magnetic boots.' },
 			{ href: '/guides/space', home: true, icon: 'MagneticBoots', blurb: 'Space above the world, the Pâle and the asteroids.' },
 			{ href: '/guides/living-in-space', home: true, icon: 'SpaceHelmet', blurb: 'The air, the space suit, sealed rooms and rockets.' },
