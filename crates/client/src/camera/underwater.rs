@@ -1,5 +1,5 @@
 use bevy::prelude::*;
-use shared::world::{liquid::eye_liquid, BlockId};
+use shared::world::{liquid::eye_liquid, BlockId, ChunkMap};
 use shared::CHUNK_SIZE;
 
 use crate::world::celestial::{smoothstep, sun_height, CelestialBody};
@@ -36,9 +36,49 @@ pub(crate) const LAVA_FOG_COLOR: Color = Color::srgb_u8(210, 70, 10);
 /// Where the fog would start where there is none, in blocks.
 const NO_FOG: f32 = 1e6;
 
-/// The colour of the fog with the eyes under water, in the water of the biomes around `air`.
-fn underwater_color(air: Option<&AirLook>) -> Color {
-    air.map_or(UNDERWATER_COLOR, |air| air.under_water(UNDERWATER_COLOR))
+/// How deep the light of the sky stays as bright as at the surface, in blocks, and how much of it
+/// each block of water takes past it, per channel, as `SEA_ABSORB` in `chunk.wgsl` takes it from
+/// what lies under the water: the deeper the eye, the darker and the bluer the water around it
+/// (D5 of `docs/rfcs/living-sea.md`). The least kept of its brightest channel, so that the deep
+/// is never black, and still bluer the deeper.
+const SUNLIT_DEPTH: f32 = 4.0;
+const WATER_ABSORB: Vec3 = Vec3::new(0.12, 0.06, 0.03);
+const DEEPEST_KEPT: f32 = 0.08;
+
+/// The deepest water above the eye looked for, in blocks.
+const DEEPEST_EYE: i32 = 256;
+
+/// The colour of the fog with the eyes `depth` blocks under water, in the water of the biomes
+/// around `air`.
+fn underwater_color(air: Option<&AirLook>, depth: f32) -> Color {
+    let color = air.map_or(UNDERWATER_COLOR, |air| air.under_water(UNDERWATER_COLOR));
+    let below = depth - SUNLIT_DEPTH;
+    if below <= 0. {
+        return color;
+    }
+    let kept = (-WATER_ABSORB * below).exp();
+    let kept = kept * (DEEPEST_KEPT / kept.max_element()).max(1.0);
+    let linear = color.to_linear();
+    Color::linear_rgba(
+        linear.red * kept.x,
+        linear.green * kept.y,
+        linear.blue * kept.z,
+        linear.alpha,
+    )
+}
+
+/// How deep under the surface of its water an eye at `eye` is, in blocks: up its column through
+/// the water and the plants of the water, to the first cell of neither.
+fn eye_depth(blocks: &ChunkMap, eye: Vec3) -> f32 {
+    let cell = eye.floor().as_ivec3();
+    let above = (1..DEEPEST_EYE)
+        .find(|up| {
+            blocks
+                .get_block(cell + IVec3::Y * *up)
+                .is_none_or(|block| !block.id.is_watery())
+        })
+        .unwrap_or(DEEPEST_EYE);
+    (cell.y + above) as f32 - eye.y
 }
 
 /// Marks the player's camera while its eyes are in water or lava (`underwater_fog_system`),
@@ -204,12 +244,18 @@ pub fn underwater_fog_system(
         }
         let (color, clear, start, end) = match liquid {
             Some(BlockId::Lava) => (LAVA_FOG_COLOR, LAVA_FOG_COLOR, 0.0, 2.0),
-            Some(_) => (
-                underwater_color(air.as_ref()),
-                underwater_color(air.as_ref()),
-                UNDERWATER_FOG_START,
-                UNDERWATER_FOG_END.min(edge),
-            ),
+            Some(_) => {
+                let color = underwater_color(
+                    air.as_ref(),
+                    eye_depth(&world_map.blocks, transform.translation),
+                );
+                (
+                    color,
+                    color,
+                    UNDERWATER_FOG_START,
+                    UNDERWATER_FOG_END.min(edge),
+                )
+            }
             None => {
                 let overcast = Overcast::current(weather.as_deref());
                 let (start, end) = match solar {
@@ -392,6 +438,53 @@ mod tests {
         let (color, end) = fog_of(&app, camera);
         assert_eq!(color, UNDERWATER_COLOR);
         assert!(end <= 2.0 * CHUNK_SIZE as f32, "{end}");
+    }
+
+    #[test]
+    fn the_deeper_the_eye_the_darker_and_bluer_the_water_never_black() {
+        let mut blocks = ChunkMap::with_loaded_region(IVec3::ZERO, IVec3::new(15, 79, 15));
+        blocks.fill_box(IVec3::ZERO, IVec3::new(15, 69, 15), BlockId::Water);
+        let mut app = App::new();
+        app.insert_resource(ClientWorldMap {
+            blocks,
+            ..default()
+        })
+        .insert_resource(ClientTime(NOON_IN_DAY))
+        .insert_resource(RenderDistance { distance: 16 })
+        .add_systems(Update, underwater_fog_system);
+        let camera = app
+            .world_mut()
+            .spawn((
+                Camera::default(),
+                Transform::from_xyz(5.5, 68.5, 5.5),
+                CameraController::default(),
+            ))
+            .id();
+        let mut fogs = Vec::new();
+        for y in [68.5, 50.5, 30.5, 1.5] {
+            app.world_mut()
+                .get_mut::<Transform>(camera)
+                .unwrap()
+                .translation
+                .y = y;
+            app.update();
+            let fog = fog_of(&app, camera).0.to_linear();
+            assert_eq!(clear_color_of(&app, camera), fog_of(&app, camera).0);
+            fogs.push(Vec3::new(fog.red, fog.green, fog.blue));
+        }
+        for pair in fogs.windows(2) {
+            let (above, below) = (pair[0], pair[1]);
+            assert!(
+                below.max_element() < above.max_element(),
+                "{above} then {below}"
+            );
+            // the red goes first, then the green
+            assert!(
+                below.z / below.y >= above.z / above.y,
+                "{above} then {below}"
+            );
+        }
+        assert!(fogs.last().unwrap().z > 0.0, "black");
     }
 
     #[test]

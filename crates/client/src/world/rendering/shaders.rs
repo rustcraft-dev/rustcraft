@@ -1720,6 +1720,7 @@ mod tests {
                             veil_shading: default(),
                             veil_shade_map: default(),
                             water: default(),
+                            sea: default(),
                             chart: default(),
                             ball: None,
                             dissolves: true,

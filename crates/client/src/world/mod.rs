@@ -78,6 +78,7 @@ pub fn world_plugin(app: &mut App) {
         })
         .insert_resource(MaterialResource { ..default() })
         .init_resource::<ClimateMap>()
+        .init_resource::<SeaMap>()
         .add_plugins(climate_writes_plugin)
         // loaded from `video.ron` by `add_client`
         .init_resource::<BiomeBlend>()
@@ -147,7 +148,7 @@ pub fn world_plugin(app: &mut App) {
         .add_systems(
             Update,
             (
-                update_climate_map_system,
+                (update_climate_map_system, sea_map::update_sea_map_system).chain(),
                 (apply_graphics_settings_system, night_vision_system).chain(),
                 apply_vertical_sync_system.run_if(resource_changed::<GraphicsSettings>),
                 (

@@ -306,6 +306,10 @@ pub struct BlockLayers {
     /// that tints nothing in a world whose biomes do not tint their water.
     #[texture(113)]
     pub water: Handle<Image>,
+    /// How deep the water of the columns around the player is and how far from the shore
+    /// (`sea_map.rs`).
+    #[texture(116)]
+    pub sea: Handle<Image>,
     /// How the chunks of a round world are put on its ball (`ChartShading`), written in place as
     /// the camera moves, and the table of the ball: none where the world is not round, whose
     /// chunks are drawn without either (`ChunkKey`).
@@ -485,6 +489,8 @@ pub struct MaterialResource {
     pub climate_map: Handle<Image>,
     /// The tint of the water of those columns (`climate.rs`).
     pub water_map: Handle<Image>,
+    /// How deep their water is and how far from the shore (`sea_map.rs`).
+    pub sea_map: Handle<Image>,
     /// The colours of the grass and of the leaves by climate, from the texture pack.
     pub grass_colors: Handle<Image>,
     pub foliage_colors: Handle<Image>,
@@ -553,11 +559,18 @@ pub fn setup_materials(
     items.extend(block_textures);
     item_atlas_handles.handles = items;
 
-    material_resource.climate_map = kept_climate_map(&mut images, &material_resource.climate_map);
+    material_resource.climate_map =
+        kept_map(&mut images, &material_resource.climate_map, new_climate_map);
     // Made once, of one texel: a world whose biomes tint their water makes it larger
     if material_resource.water_map == Handle::default() {
         material_resource.water_map = images.add(new_water_map(false));
     }
+    // Made once, as large as the climate map: every world has water
+    material_resource.sea_map = kept_map(
+        &mut images,
+        &material_resource.sea_map,
+        super::sea_map::new_sea_map,
+    );
     // Made once: the materials of the chunks, made once, keep it
     if !buffers.contains(&material_resource.weather) {
         material_resource.weather = buffers.add(new_weather_buffer());
@@ -583,17 +596,18 @@ pub fn setup_materials(
         load_colormap(&asset_server, &mut images, &colormaps.join("foliage.png"));
 }
 
-/// The climate map `map`, made once: a world's climate map is cleared once its biomes are known
-/// (`update_climate_map_system`), and a new one of its 17 MB is slow to make and to upload. The
-/// handle starts as the default one, Bevy's white image of a pixel, which is no climate map.
-fn kept_climate_map(images: &mut Assets<Image>, map: &Handle<Image>) -> Handle<Image> {
+/// The climate map or the sea map `map`, made once by `new`: a world's map is cleared once its
+/// biomes are known (`update_climate_map_system`, `update_sea_map_system`), and a new one of its
+/// 17 MB is slow to make and to upload. The handle starts as the default one, Bevy's white image
+/// of a pixel, which is no such map.
+fn kept_map(images: &mut Assets<Image>, map: &Handle<Image>, new: fn() -> Image) -> Handle<Image> {
     let made = images
         .get(map)
         .is_some_and(|image| image.size() == UVec2::splat(CLIMATE_MAP_SIZE));
     if made {
         map.clone()
     } else {
-        images.add(new_climate_map())
+        images.add(new())
     }
 }
 
@@ -870,6 +884,7 @@ pub fn create_all_atlases(
                 layers: blocks.array.clone(),
                 climate: material_resource.climate_map.clone(),
                 water: material_resource.water_map.clone(),
+                sea: material_resource.sea_map.clone(),
                 grass_colors: material_resource.grass_colors.clone(),
                 foliage_colors: material_resource.foliage_colors.clone(),
                 shading: ChunkShading::new(&graphics, false),
@@ -1334,20 +1349,22 @@ mod tests {
     use std::fs;
 
     #[test]
-    fn the_climate_map_is_made_once_and_never_from_the_default_image() {
-        let mut images = Assets::<Image>::default();
-        // Bevy's white image of a pixel, behind the default handle
-        images
-            .insert(&Handle::<Image>::default(), Image::default())
-            .unwrap();
-        let made = kept_climate_map(&mut images, &Handle::default());
-        assert_ne!(made, Handle::default());
-        assert_eq!(
-            images.get(&made).unwrap().size(),
-            UVec2::splat(CLIMATE_MAP_SIZE)
-        );
-        assert_eq!(kept_climate_map(&mut images, &made), made);
-        assert_eq!(images.len(), 2);
+    fn the_climate_and_sea_maps_are_made_once_and_never_from_the_default_image() {
+        for new in [new_climate_map, super::super::sea_map::new_sea_map] {
+            let mut images = Assets::<Image>::default();
+            // Bevy's white image of a pixel, behind the default handle
+            images
+                .insert(&Handle::<Image>::default(), Image::default())
+                .unwrap();
+            let made = kept_map(&mut images, &Handle::default(), new);
+            assert_ne!(made, Handle::default());
+            assert_eq!(
+                images.get(&made).unwrap().size(),
+                UVec2::splat(CLIMATE_MAP_SIZE)
+            );
+            assert_eq!(kept_map(&mut images, &made, new), made);
+            assert_eq!(images.len(), 2);
+        }
     }
     use bevy::ecs::message::Messages;
     use bevy::ecs::system::RunSystemOnce;

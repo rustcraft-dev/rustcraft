@@ -249,7 +249,7 @@ pub fn new_water_map(full: bool) -> Image {
 }
 
 /// Writes the texels of the chunk column `column` into `map`.
-fn write_column(map: &mut Image, column: IVec2, texels: &[[u8; 4]]) {
+pub(super) fn write_column(map: &mut Image, column: IVec2, texels: &[[u8; 4]]) {
     let size = map.width() as i32;
     let Some(data) = map.data.as_mut() else {
         return;
@@ -265,7 +265,8 @@ fn write_column(map: &mut Image, column: IVec2, texels: &[[u8; 4]]) {
 /// The chunk columns written on the climate map this frame, which the render world copies
 /// into the map's texture, 16 by 16 texels each. The map's asset is changed only when it is
 /// made or cleared: a change of it uploads its 17 MB whole, which each frame a column was
-/// computed in, as the player explores, would otherwise pay. The same for the water map.
+/// computed in, as the player explores, would otherwise pay. The same for the water map and for
+/// the sea map (`sea_map.rs`).
 #[derive(Resource, Clone, Default, ExtractResource)]
 pub struct ClimateWrites {
     map: AssetId<Image>,
@@ -274,12 +275,14 @@ pub struct ClimateWrites {
     columns: Vec<(UVec2, Vec<u8>)>,
     water_map: AssetId<Image>,
     water_columns: Vec<(UVec2, Vec<u8>)>,
+    pub(super) sea_map: AssetId<Image>,
+    pub(super) sea_columns: Vec<(UVec2, Vec<u8>)>,
 }
 
 /// The texel of the corner of the chunk column `column` on a map of `size` texels a side, and
 /// the texels of the column (`column_texels`, by `x * 16 + z`) row by row as a texture holds
 /// them.
-fn column_rows(column: IVec2, texels: &[[u8; 4]], size: i32) -> (UVec2, Vec<u8>) {
+pub(super) fn column_rows(column: IVec2, texels: &[[u8; 4]], size: i32) -> (UVec2, Vec<u8>) {
     let corner = (column * CHUNK_SIZE)
         .rem_euclid(IVec2::splat(size))
         .as_uvec2();
@@ -304,6 +307,7 @@ fn write_climate_columns(
     let maps = [
         (writes.map, &writes.columns),
         (writes.water_map, &writes.water_columns),
+        (writes.sea_map, &writes.sea_columns),
     ];
     for (map, columns) in maps {
         // Not uploaded yet: its first upload holds the columns
@@ -414,7 +418,7 @@ impl ClimateMap {
 }
 
 /// The texels `texels` of the chunk column `column`, turned as `way` lays it on the map, and where.
-fn laid(column: IVec2, way: &Seam, texels: Vec<[u8; 4]>) -> (IVec2, Vec<[u8; 4]>) {
+pub(super) fn laid(column: IVec2, way: &Seam, texels: Vec<[u8; 4]>) -> (IVec2, Vec<[u8; 4]>) {
     let place = way.chunk(column.extend(0).xzy()).xz();
     if way.quarters() == 0 || texels.is_empty() {
         return (place, texels);

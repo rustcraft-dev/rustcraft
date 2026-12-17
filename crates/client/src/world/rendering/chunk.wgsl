@@ -167,6 +167,11 @@ struct VeilShading {
 // (`climate.rs`): its colour, and how strong it is in alpha, 0 where nothing tints it. Of one
 // texel, which tints nothing, in a world whose biomes do not tint their water.
 @group(#{MATERIAL_BIND_GROUP}) @binding(113) var water_map: texture_2d<f32>;
+// The sea map of the columns around the player, wrapped around as the climate map
+// (`sea_map.rs`): the blocks of water over the floor in red, how far the shore is in green, and
+// the height of the surface plus `SEA_SURFACE_OFFSET` in blue (high byte) and alpha (low byte),
+// all 0 where the column is not known.
+@group(#{MATERIAL_BIND_GROUP}) @binding(116) var sea_map: texture_2d<f32>;
 
 // The values of `BiomeTint::index`
 const BIOME_TINT_GRASS: u32 = 1u;
@@ -717,6 +722,76 @@ fn water_tint(in: VertexOutput, color: vec3<f32>) -> vec3<f32> {
         return color;
     }
     return mix(color, tint.rgb, tint.a);
+}
+
+// `SURFACE_OFFSET` in `sea_map.rs`
+const SEA_SURFACE_OFFSET: f32 = 32768.0;
+// How much of the light of the sky each block of water takes, per channel, on its way down: the
+// red first, then the green, so that a floor a few blocks down is lit turquoise and one 30
+// blocks down a dim blue (D5 of `docs/rfcs/living-sea.md`). The colour of the water seen from
+// above without the screen's effects, from over its shallowest floor to over the deepest, as
+// factors of its own (`sea_color`), and how many blocks of it take half of what lies under it.
+const SEA_ABSORB: vec3<f32> = vec3(0.12, 0.06, 0.03);
+const SEA_SHALLOW: vec3<f32> = vec3(0.5, 2.2, 0.9);
+const SEA_DEEP: vec3<f32> = vec3(0.35, 0.42, 0.55);
+const SEA_HALF_DEPTH: f32 = 6.0;
+
+// A column of the sea map: the height of its surface, the blocks of water over its floor, how
+// far it lies from the shore, and whether it is known.
+struct SeaColumn {
+    surface: f32,
+    depth: f32,
+    shore: f32,
+    known: bool,
+}
+
+// The column `column` of the sea map.
+fn sea_column(column: vec2<f32>) -> SeaColumn {
+    let size = vec2<f32>(textureDimensions(sea_map));
+    let texel = round(textureLoad(sea_map, vec2<i32>(column - size * floor(column / size)), 0) * 255.0);
+    var sea: SeaColumn;
+    sea.depth = texel.r;
+    sea.shore = texel.g;
+    sea.surface = texel.b * 256.0 + texel.a - SEA_SURFACE_OFFSET;
+    sea.known = texel.b + texel.a > 0.0;
+    return sea;
+}
+
+// The colour of the water at `in` seen from above where the screen is not read (no effects,
+// or shaders too low for them), `color` its own: turquoise over a shallow floor, deep blue over
+// a deep one, as its column of the sea map says; how much it hides what lies under it in `a`,
+// from `alpha`, its own, more the deeper the water.
+fn sea_color(in: VertexOutput, color: vec3<f32>, alpha: f32) -> vec4<f32> {
+    let sea = sea_column(map_column(in));
+    if !sea.known || sea.depth <= 0.0 {
+        return vec4(color, alpha);
+    }
+    let deep = 1.0 - exp2(-sea.depth / SEA_HALF_DEPTH);
+    return vec4(color * mix(SEA_SHALLOW, SEA_DEEP, deep), mix(alpha * 0.85, 1.0, deep * deep));
+}
+
+// How the sky lights a face under the water of the sea map (D5 of `docs/rfcs/living-sea.md`),
+// `sky_level` the light level of the sky of its vertices, which loses a level a block of water:
+// what is left of the light of the sky per channel at its depth under the surface, and the light
+// level to light it by. A face open to the sky through the water of its column, from the floor
+// up, takes the full light of the sky, dimmed by the water above it alone; one under a ledge,
+// what of the sky reaches it around the ledge, the water it went through given back; one sealed
+// from the sky, a cave under the floor, none. The column read is that of the cell in front of the
+// face.
+fn sea_light(in: VertexOutput, sky_level: f32) -> vec4<f32> {
+    let p = map_position(in);
+    let sea = sea_column(floor(p.xz + map_way(flat_normal(in)).xz * 0.5));
+    let depth = sea.surface - p.y;
+    if !sea.known || sea.depth <= 0.0 || depth <= 0.0 {
+        return vec4(vec3(1.0), sky_level);
+    }
+    var level = 0.0;
+    if p.y >= sea.surface - sea.depth - 0.01 {
+        level = MAX_LIGHT;
+    } else if sky_level > 0.0 {
+        level = min(sky_level + depth, MAX_LIGHT);
+    }
+    return vec4(exp(-SEA_ABSORB * depth), level);
 }
 
 // How bright night vision makes what it lights, as a share of the full light of the blocks
@@ -1667,6 +1742,14 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
             pbr_input.material.base_color.a,
         );
     }
+    // Where the screen is not read, the depth of the water of the sea map colours it
+    if shading.liquid != 0u && !screen_water && colouring.color == FACE_WATER && side_normal.y > 0.5 {
+        pbr_input.material.base_color = sea_color(
+            in,
+            pbr_input.material.base_color.rgb,
+            pbr_input.material.base_color.a,
+        );
+    }
     pbr_input.material.base_color = alpha_discard(pbr_input.material, pbr_input.material.base_color);
 
     if weather.planet.w > 0.0 && weather.to_sun.w > 0.0 {
@@ -1697,7 +1780,16 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
     // The light of the sky dims the sun, the moon and the ambient light, and the light of the
     // blocks, an ambient light of its own, shines where it is brighter. Each corner is shaded
     // by the blocks around it.
-    let sky = level_brightness(light.r * MAX_LIGHT);
+    // Under water, the sky lights by the depth (`sea_light`); out of it, at the full light of
+    // the sky, nothing is read
+    var sky_level = light.r * MAX_LIGHT;
+    var sea_tint = vec3(1.0);
+    if light.r < 1.0 && shading.liquid == 0u {
+        let sea = sea_light(in, sky_level);
+        sky_level = sea.w;
+        sea_tint = sea.rgb;
+    }
+    let sky = level_brightness(sky_level);
     // The light of the blocks there, or that of a light a player holds where it is brighter
     let block_level = max(
         light.g * MAX_LIGHT,
@@ -1724,7 +1816,8 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
         );
     }
     out.color = vec4(
-        max(max(out.color.rgb * sky * under_clouds, lit_by_blocks), lit_by_the_dark) * occlusion,
+        max(max(out.color.rgb * sky * under_clouds * sea_tint, lit_by_blocks), lit_by_the_dark)
+            * occlusion,
         out.color.a,
     );
     let aloft = smoothstep(ALOFT_FROM, ALOFT_FULL, flat_position(in).y) * sky;
@@ -1767,7 +1860,7 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
     // A flash of lightning lights what is open to the sky, as its light comes from it
     let flash = flash_light(flat_position(in), side_normal);
     out.color = vec4(
-        out.color.rgb + pbr_input.material.base_color.rgb * flash * sky * occlusion,
+        out.color.rgb + pbr_input.material.base_color.rgb * flash * sky * sea_tint * occlusion,
         out.color.a,
     );
     if wet.amount > 0.0 {
