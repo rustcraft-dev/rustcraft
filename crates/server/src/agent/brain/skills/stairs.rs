@@ -79,8 +79,13 @@ fn work_on(ctx: &SkillCtx, cells: &[IVec3], floor: IVec3) -> Work {
     for cell in cells {
         if is_liquid(chunks, *cell) {
             // a liquid in the way is plugged with a block held, as a player does
+            // a block is laid against a face: in open water there is none in sight
+            let face = crate::bots::sees_a_face_to_lay(chunks, *cell, player.standing_eyes(), None);
             return match filler(player) {
-                Some(_) => Work::Fill(*cell),
+                Some(_) if face => Work::Fill(*cell),
+                Some(_) => Work::Shut(
+                    "a liquid lies ahead, with nothing to lay a block against".to_string(),
+                ),
                 None => Work::Shut("a liquid lies ahead, and no block to plug it".to_string()),
             };
         }
