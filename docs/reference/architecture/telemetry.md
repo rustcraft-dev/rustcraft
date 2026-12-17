@@ -74,3 +74,129 @@ every text. The chat is never in the log.
 The admin's Performance → Crashes page; for an agent, `just crash` (the list) and `just crash
 <run>` (the whole report), or the digest, which names the runs. A test that really kills processes
 each way: `cargo test -p rc_telemetry --test deaths`.
+
+## Claude reports
+
+The black box of `/claude` (`<game folder>/agent/sessions/`) keeps, for each request made to
+Claude, what it was asked, what it did and what came of it. With "Claude reports" on, the game
+sends each finished request to the hub, which keeps it 30 days for the admin's Reports → Claude
+pages. It is the contract between the game (`crates/`) and the hub (`apps/hub/src/telemetry/claude.rs`).
+
+### Who agreed
+
+A second choice of `telemetry.json`, apart from the performance one and with the same values:
+*My account* (the default), *On*, *Off*. Logged out, nothing is sent, whatever the choice.
+
+- The account's switch is the second one of the account page of the website,
+  `PUT /v1/account/claude-reports` with `{"on": true|false}`; it is off for every account until
+  turned on. `GET /v1/account/me` tells it as `claude_reports`.
+- The game reads it where it reads the performance one: `GET /v1/me` answers
+  `"claude_reports": true|false` beside `"telemetry"` (a hub that does not know leaves it out:
+  the game keeps what it was told last).
+- *My account* sends when the last answer was `true`; *On* sends whatever the account says;
+  *Off* never sends.
+
+### `POST /v1/telemetry/claude`
+
+One finished request a call, from the folder the game made of it (`agent/outbox/`).
+
+- `x-rustcraft-telemetry: <installation id>:<key>`, the installation's key, as for
+  `POST /v1/telemetry/runs`; and `Authorization: Bearer <game session>`, the account logged in.
+- The body is always gzip JSON, 4 MiB at most as sent and 16 MiB once decompressed.
+- `200 {"stored": true}`: stored, or stored again over the same request (`session.id`,
+  `request.n`): sending one twice is harmless.
+- `403 forbidden`: no account, or `consent` is `account` and the account's switch is off.
+  The game drops the report and asks `GET /v1/me` again; it never sends it again as it is.
+- `401 unauthorized`: the installation's key is unknown: register again, then send it.
+- `429 rate_limited` (with `Retry-After`): 30 a minute, 500 a day for an installation. Keep it
+  in the outbox and send it later.
+- `400 invalid_request`, `413`: the report is malformed or too large: drop it.
+
+```json
+{
+  "schema": 1,
+  "consent": "account",
+  "session": {
+    "id": "5b1e…",
+    "started_at_ms": 1766000000000,
+    "build": {"version": "0.30", "commit": "aa5e3d6fa", "dirty": false, "profile": "release"},
+    "platform": "linux",
+    "seed": 2640073401,
+    "mode": "survival",
+    "difficulty": "normal",
+    "models": {"main": "opus"}
+  },
+  "request": {
+    "n": 3,
+    "follows": 2,
+    "thread": 0,
+    "origin": "player",
+    "kind": "play",
+    "message": "prends le controle de mon joueur et termine le jeu",
+    "language": "fr",
+    "context": "[Game: {…}]",
+    "outcome": "failed",
+    "started_at_ms": 1766000123000,
+    "duration_ms": 341000,
+    "cost_usd": 1.41,
+    "turns": 7,
+    "model": "opus",
+    "prompt": "v31 3f2a…",
+    "signals": ["hand_taken", "body_stuck", "outlier"],
+    "record": {}
+  },
+  "claude": [],
+  "timeline": [],
+  "effects": [],
+  "incidents": [],
+  "images": [{"kind": "before", "jpeg": "<base64>"}]
+}
+```
+
+- `schema`: 1. `consent`: `account` or `on`, the game's choice that let the report go.
+- `session`: the black box's session (one folder of `agent/sessions/`). `id` is a UUID the
+  game makes for it; `build` as in the performance batches; `seed`, `mode`, `difficulty` and
+  `models` (role → model) from its `session.json`. Never the name of the world.
+- `request`: what the hub lists and counts, from `request.json`.
+  - `n`, the request's number in the session (`req` of the lines); `follows`, the `n` of the
+    one it corrects, or `null`; `thread`, its thread.
+  - `origin`: `player`, `friend`, `routine`, `watch` or `agent` (a child thread).
+  - `kind`, which the game decides from what the request did: `play` when Claude took the
+    player's body (`take_hand`, `body_goal`), else `script` when it ran a script, else `propose`
+    when it proposed, else `build` when it changed the world, else `routine` for a routine or a
+    watch, else `question`. Anything else is kept as `other`.
+  - `message` whole (a friend's is the text `message from a friend`), `language`, and `context`,
+    the whole `[Game: …]` Claude was given.
+  - `outcome`: `succeeded`, `corrected` (a later request follows it), `failed`, `abandoned`
+    (the player stopped it or took the hand back) or `running`.
+  - `started_at_ms`, `duration_ms`, `cost_usd`, `turns`, `model`, `prompt` (the version and
+    fingerprint of the system prompt).
+  - `signals`, by name: `undone`, `rephrased`, `proposal_refused`, `hand_taken`,
+    `repeated_error`, `said_not_done`, `body_stuck`, `outlier`, `no_effect`. 16 at most; an
+    unknown name is kept as it is.
+  - `record`: the whole `request.json`, kept as it is and shown in the admin.
+- `claude`: the lines of the request's `claude.jsonl`, whole, as written (the common schema of
+  the black box: `t_ms`, `tick`, `day`, `req`, `thread`, `src`, `ev`…). The hub reads one kind
+  of line itself, the answers of the tools, for the Tools page:
+  `{"ev": "answered", "tool": "body_break", "ok": false, "ms": 48, "why": "out of reach"}`.
+- `timeline`: the request's lines of `timeline.jsonl` (each 2 KiB at most), for the
+  chronology of its page. `effects`: its `tool/effect` and `world/*` lines (`edits.jsonl`).
+- `incidents`: one object per `incidents/NN-<type>/incident.json` of the request, whole, with
+  at least `type` (`stuck`, `death`), `goal` (what the body was after: `torches`, `stage 2 of
+  9`…) and `reason` (why it stopped, in a few words), and `summary`, a sentence for a person,
+  when the game can say it. The admin groups the incidents by `goal` and `reason`. `cells.ron`
+  and `shot.jpg` stay on the player's machine.
+- `images`: 2 at most, `before` and `after`, JPEG (512 px at most, 512 KiB at most each),
+  base64.
+
+Arrays hold 5000 lines at most each; a line is any JSON object. What leaves the game is
+filtered first (`agent/sent/` keeps a copy of the last report sent): never the chat between
+players, the Claude account or anything like a key (`sk-ant-`…).
+
+### On the hub
+
+`claude_sessions`, `claude_requests` (the request, its lines and incidents as JSON) and
+`claude_images`, kept 30 days (`telemetry::retention`). Deleting the account deletes them; so does
+`DELETE /v1/telemetry/installations/{id}`. There is no button to delete them otherwise, in the game,
+on the account page or in the admin. The admin reads them at `/v1/admin/claude/*`, and
+`just claude-digest` gives an agent the period as text, the failed requests first.
