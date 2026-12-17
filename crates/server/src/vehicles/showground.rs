@@ -7,6 +7,8 @@
 //! its name and the command that launches another. On the south shore of the basin is a harbour
 //! (`Harbour`): a quay with bollards and two boats moored to them, a buoy out in the water, a
 //! lighthouse at the quay's east end, and a slipway into the basin with a ship gantry at its head.
+//! Around the submarine and the diving bell's tender, the basin is dug into a pit deep enough to
+//! dive in.
 //!
 //! The plateau is a set of saved maps placed in the world (`world::saved_map`), which level the
 //! land: filled under its top, cleared over it. The world is never saved, and a map goes back
@@ -46,7 +48,17 @@ const BOATS: &[&str] = &[
     "coaster",
     "ferry",
     "liner",
+    "submarine",
+    "tender",
 ];
+/// The boats that go down: the water is dug deeper around them (`Layout::dive`), for the
+/// submarine to dive in and the tender to lower its bell into.
+const DIVERS: &[&str] = &["submarine", "tender"];
+/// How deep the pit of the divers is under the top of the plateau, its floor below: less than the
+/// land filled under it.
+const DIVE_DEPTH: i32 = FILL - 2;
+/// The water around the divers in their pit, on each side.
+const DIVE_ROOM: i32 = 8;
 /// The blocks between two vehicles side by side.
 const GAP: f32 = 6.0;
 /// How far the field goes north of the noses of the row, for the aircraft to take off.
@@ -93,6 +105,8 @@ pub struct Layout {
     pub ground: (IVec2, IVec2),
     /// The columns of the basin, lowest and highest corners, both included.
     pub basin: (IVec2, IVec2),
+    /// The columns of the pit dug deeper in the basin around the boats that go down.
+    pub dive: (IVec2, IVec2),
     /// Where a new player stands (the block under its feet), and the column it looks at.
     pub stand: IVec3,
     pub looks_at: IVec2,
@@ -390,6 +404,19 @@ pub fn layout(origin: IVec3) -> Layout {
             origin.z + deepest(&boats) + BASIN_ROOM,
         ),
     );
+    let dive = vehicles
+        .iter()
+        .filter(|(name, _)| DIVERS.contains(name))
+        .map(|(_, vehicle)| vehicle.world_box().expect("a prefab has blocks"))
+        .fold(None, |pit: Option<(Vec3, Vec3)>, (lo, hi)| {
+            Some(pit.map_or((lo, hi), |(a, b)| (a.min(lo), b.max(hi))))
+        })
+        .map_or((IVec2::ONE, IVec2::ZERO), |(lo, hi)| {
+            (
+                lo.xz().floor().as_ivec2() - DIVE_ROOM,
+                hi.xz().ceil().as_ivec2() + DIVE_ROOM,
+            )
+        });
     let (harbour, moored) = harbour(basin, top, deepest(&boats));
     let track_north = row_back.max(basin.1.y).max(harbour.gantry.z) + TRACK_AWAY;
     let track = (
@@ -419,6 +446,7 @@ pub fn layout(origin: IVec3) -> Layout {
         top,
         ground,
         basin,
+        dive,
         stand: IVec3::new(origin.x, top, origin.z - VIEW),
         looks_at: origin.xz(),
         track,
@@ -429,8 +457,8 @@ pub fn layout(origin: IVec3) -> Layout {
 
 impl Layout {
     /// The block of the plateau at `at`, in its columns from `FILL` under its top to `CLEAR`
-    /// over it: a sign where one stands, air over the top, the basin's water over its floor,
-    /// grass over dirt over stone elsewhere.
+    /// over it: a sign where one stands, air over the top, the basin's water over its floor and
+    /// over that of the pit of the divers, grass over dirt over stone elsewhere.
     pub fn block(&self, at: IVec3) -> Option<BlockData> {
         if self.signs.iter().any(|(sign, _)| *sign == at) {
             // its text toward the north, where the players come from
@@ -443,6 +471,8 @@ impl Layout {
         let within = |rect| within(column, rect);
         let id = match self.top - at.y {
             ..0 => return None,
+            DIVE_DEPTH if within(self.dive) => BlockId::Stone,
+            ..DIVE_DEPTH if within(self.dive) => BlockId::Water,
             BASIN_DEPTH if within(self.basin) => BlockId::Stone,
             ..BASIN_DEPTH if within(self.basin) => BlockId::Water,
             0 => BlockId::Grass,
@@ -594,6 +624,28 @@ mod tests {
                 let apart = a.0.cmpge(b.1).any() || b.0.cmpge(a.1).any();
                 assert!(apart, "{a:?} and {b:?} meet");
             }
+        }
+    }
+
+    /// The bug caught: a submarine put where the basin is too shallow to dive, or a pit dug
+    /// under the quay.
+    #[test]
+    fn the_divers_float_over_a_pit_deeper_than_they_are_high_inside_the_basin() {
+        let layout = layout(ORIGIN);
+        let (lo, hi) = layout.dive;
+        assert!(within(lo, layout.basin) && within(hi, layout.basin));
+        let quay = layout.harbour.quay;
+        assert!(hi.y < quay.0.y || lo.y > quay.1.y || hi.x < quay.0.x || lo.x > quay.1.x);
+        for (name, vehicle) in layout.vehicles.iter().filter(|(n, _)| DIVERS.contains(n)) {
+            let (lo, hi) = vehicle.world_box().unwrap();
+            let height = (hi.y - lo.y).ceil() as i32;
+            let middle = ((lo + hi) / 2.0).floor().as_ivec3();
+            let deep = IVec3::new(middle.x, lo.y.floor() as i32 - 2 * height, middle.z);
+            assert_eq!(
+                layout.block(deep).map(|block| block.id),
+                Some(BlockId::Water),
+                "{name}"
+            );
         }
     }
 

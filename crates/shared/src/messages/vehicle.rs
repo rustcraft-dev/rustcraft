@@ -70,6 +70,8 @@ pub struct VehicleView {
     pub folded: u8,
     pub heat: f32,
     pub overheated: bool,
+    /// How full its ballast tanks are (`Vehicle::ballast`).
+    pub ballast: f32,
 }
 
 impl VehicleView {
@@ -95,6 +97,7 @@ impl VehicleView {
             folded: vehicle.folded,
             heat: vehicle.heat,
             overheated: vehicle.overheated,
+            ballast: vehicle.ballast,
         }
     }
 
@@ -118,6 +121,7 @@ impl VehicleView {
         vehicle.folded = self.folded;
         vehicle.heat = self.heat;
         vehicle.overheated = self.overheated;
+        vehicle.ballast = self.ballast;
         vehicle
     }
 }
@@ -170,6 +174,8 @@ pub struct VehicleMotion {
     pub heat: u8,
     pub overheated: bool,
     pub alarm: Alarm,
+    /// `Vehicle::ballast`, in 255ths.
+    pub ballast: u8,
 }
 
 const VELOCITY_STEP: f32 = 64.0;
@@ -205,6 +211,7 @@ impl VehicleMotion {
             heat: (vehicle.heat.clamp(0.0, 1.0) * 100.0).round() as u8,
             overheated: vehicle.overheated,
             alarm: vehicle.alarm,
+            ballast: (vehicle.ballast.clamp(0.0, 1.0) * 255.0).round() as u8,
         }
     }
 

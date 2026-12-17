@@ -838,6 +838,24 @@ engine_blocks! {
     /// The gallows and the winch of a trawl at a boat's stern: used, it sets its trawl or hauls it
     /// in (`vehicles::trawl`).
     TrawlWinch,
+    // Under the sea (`docs/rfcs/ship-modules.md`, Under the sea): the pressure hulls of a
+    // submarine, its ballast tanks and its conning tower, a searchlight, and the diving bell
+    /// The rounded bow of a pressure hull 5 wide.
+    PressureBow,
+    /// A section of a pressure hull 5 wide, the crew's room inside it.
+    PressureHull,
+    /// A section of a pressure hull with portholes in its sides.
+    PortholeHull,
+    /// A section of a pressure hull in its ballast tanks, which take the sea in to dive.
+    BallastTank,
+    /// A section of a pressure hull under its conning tower, its hatch in the deck behind it.
+    ConningTower,
+    /// The tapered stern of a pressure hull, its screw and its rudder: an electric drive.
+    PressureStern,
+    /// A lamp that throws a strong beam ahead of it.
+    Searchlight,
+    /// A diving bell on its davit, lowered on its cable into the water, with air inside.
+    DivingBell,
     /// What fills the other cells of a module.
     ModuleFrame,
     /// A cell of a cargo hold where some of its items are.

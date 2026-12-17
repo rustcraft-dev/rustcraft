@@ -319,6 +319,7 @@ pub fn step(physics: &mut VehiclePhysics, chunks: &mut ChunkMap, tick: u64) -> V
     sync_terrain(physics, chunks, &needed, tick);
     freeze_over_unloaded(physics, chunks, &needed);
     open_chutes(physics, chunks);
+    trim_ballast(physics, chunks);
     let burnt = apply_forces(physics, chunks, tick);
     burn_fuel(chunks, &burnt);
     warm(physics, chunks, &burnt, tick);
@@ -1225,7 +1226,9 @@ fn apply_forces(
             },
         };
         let rocked = swelling.amplitude > 0.0;
-        if rb.is_sleeping() && vehicle.controls.is_at_rest() && !rocked {
+        // a submarine with water in its tanks keeps trimming
+        let trimming = vehicle.ballast > 0.0;
+        if rb.is_sleeping() && vehicle.controls.is_at_rest() && !rocked && !trimming {
             pushes.push((body.handle, None));
             continue;
         }
@@ -1300,7 +1303,7 @@ fn apply_forces(
             Some((
                 push.force + held + slid,
                 push.torque + held_turn,
-                !vehicle.controls.is_at_rest() || rocked || pulled,
+                !vehicle.controls.is_at_rest() || rocked || pulled || trimming,
             )),
         ));
         burnt.push((id, push));
@@ -1318,6 +1321,58 @@ fn apply_forces(
         }
     }
     burnt
+}
+
+/// Floods, blows and trims the ballast tanks of the submarines for a step (`submarine::trim`):
+/// their pilots' keys, the sea at their tanks, whether a hatch is open and whether they are
+/// wholly under the surface. A submarine anchored keeps its tanks as they are.
+fn trim_ballast(physics: &VehiclePhysics, chunks: &mut ChunkMap) {
+    use shared::vehicles::submarine::{self, Reading};
+    let mut trimmed = Vec::new();
+    for (id, vehicle) in chunks.vehicles().iter() {
+        let Some(grid) = physics.grids.get(&id) else {
+            continue;
+        };
+        let tanks = grid.tanks();
+        let Some(body) = physics.bodies.get(&id) else {
+            continue;
+        };
+        if tanks.capacity <= 0.0 || body.anchored || body.frozen {
+            continue;
+        }
+        let Some(rb) = physics.world.bodies.get(body.handle) else {
+            continue;
+        };
+        let centre = from_r(rb.center_of_mass());
+        let pose = VehiclePose {
+            translation: from_r(rb.translation()),
+            rotation: quat_from_r(*rb.rotation()),
+        };
+        let up = -shared::vehicles::gravity_at(chunks, centre).normalize_or(Vec3::NEG_Y);
+        let in_sea = chunks
+            .get_block(pose.to_world(tanks.centre).floor().as_ivec3())
+            .is_some_and(|block| block.id.is_watery());
+        // wholly under: its highest point is
+        let under = vehicle.world_box().is_some_and(|(_, hi)| {
+            let top = centre + up * (hi - centre).dot(up).max(0.0);
+            submarine::depth_at(chunks, top).is_some_and(|depth| depth > 0.0)
+        });
+        let reading = Reading {
+            rise: vehicle.controls.rise,
+            may_flood: in_sea && !grid.hatch_open(),
+            under,
+            height: centre.dot(up),
+            climb: from_r(rb.linvel()).dot(up),
+            neutral: grid.neutral_fill(rb.mass()).unwrap_or(0.0),
+        };
+        let (fill, hold) = submarine::trim(vehicle.ballast, vehicle.depth_hold, reading, STEP);
+        trimmed.push((id, fill, hold));
+    }
+    for (id, fill, hold) in trimmed {
+        if let Some(vehicle) = chunks.vehicles_mut().get_mut(id) {
+            (vehicle.ballast, vehicle.depth_hold) = (fill, hold);
+        }
+    }
 }
 
 /// Clamps the velocity of every body to `MAX_VEHICLE_SPEED` (`docs/rfcs/space-living.md`, 5.1),
@@ -3137,6 +3192,247 @@ mod tests {
             speed(&chunks, drifting) >= falling.length() * 0.99,
             "unbraked: {}",
             speed(&chunks, drifting)
+        );
+    }
+
+    /// A sea from `DEEP_BOTTOM` up to `WATER_TOP` over a stone bottom, in a box of 64 by 64: deep
+    /// enough for a submarine to dive in.
+    const DEEP_BOTTOM: i32 = -40;
+    fn deep_sea() -> ChunkMap {
+        let mut chunks =
+            ChunkMap::with_loaded_region(IVec3::new(-32, -48, -32), IVec3::new(31, 47, 31));
+        chunks.fill_box(
+            IVec3::new(-32, DEEP_BOTTOM - 4, -32),
+            IVec3::new(31, DEEP_BOTTOM - 1, 31),
+            BlockId::Stone,
+        );
+        chunks.fill_box(
+            IVec3::new(-32, DEEP_BOTTOM, -32),
+            IVec3::new(31, WATER_TOP, 31),
+            BlockId::Water,
+        );
+        chunks.take_changed_blocks();
+        chunks
+    }
+
+    /// The submarine prefab floated on a deep sea until it settles.
+    fn surfaced_submarine() -> (ChunkMap, VehiclePhysics, VehicleId) {
+        let mut chunks = deep_sea();
+        let mut physics = VehiclePhysics::default();
+        let id = launch(&mut chunks, prefab("submarine"), Vec3::new(0.0, 12.0, 0.0));
+        run(&mut chunks, &mut physics, 600);
+        (chunks, physics, id)
+    }
+
+    /// Holds Sneak (`rise` -1) or Jump (+1) on the submarine `id` for `count` ticks from `from`,
+    /// then lets go.
+    fn hold_key(
+        chunks: &mut ChunkMap,
+        physics: &mut VehiclePhysics,
+        id: VehicleId,
+        rise: f32,
+        from: u64,
+        count: u64,
+    ) {
+        drive(
+            chunks,
+            id,
+            Controls {
+                rise,
+                ..Controls::IDLE
+            },
+        );
+        ticks(chunks, physics, from, count);
+        drive(chunks, id, Controls::IDLE);
+    }
+
+    /// The highest point of the vehicle `id`, in the world.
+    fn top_of(chunks: &ChunkMap, id: VehicleId) -> f32 {
+        heights(chunks, id).1
+    }
+
+    /// The bugs caught: a submarine whose tanks do not take the sea in, or whose water weighs
+    /// nothing, that does not dive with them full; or one that stays down with them blown.
+    #[test]
+    fn a_submarine_dives_on_full_tanks_and_floats_back_up_on_empty_ones() {
+        let (mut chunks, mut physics, id) = surfaced_submarine();
+        assert!(
+            top_of(&chunks, id) > surface(),
+            "it floats with its tanks empty"
+        );
+        let seconds = |s: f32| (s * shared::REALTIME_TICKS_PER_SECOND as f32) as u64;
+        let filling = seconds(1.5 / shared::vehicles::submarine::FLOOD_RATE);
+        hold_key(&mut chunks, &mut physics, id, -1.0, 600, filling);
+        let vehicle = chunks.vehicles().get(id).unwrap();
+        assert_eq!(vehicle.ballast, 1.0, "Sneak fills its tanks");
+        ticks(&mut chunks, &mut physics, 600 + filling, 600);
+        let dived = top_of(&chunks, id);
+        assert!(
+            dived < surface() - 2.0,
+            "full, it goes under: its top at {dived}"
+        );
+        hold_key(&mut chunks, &mut physics, id, 1.0, 1200 + filling, filling);
+        assert_eq!(chunks.vehicles().get(id).unwrap().ballast, 0.0);
+        ticks(&mut chunks, &mut physics, 1200 + 2 * filling, 1800);
+        assert!(
+            lowest_deck(&chunks, id) > surface(),
+            "blown, it comes back up with its deck out: {}",
+            lowest_deck(&chunks, id)
+        );
+    }
+
+    /// The bugs caught: a submarine let go under the surface that sinks to the bottom, pops up,
+    /// or bobs up and down around its depth; and one that drifts off level.
+    #[test]
+    fn let_go_under_the_surface_a_submarine_keeps_its_depth() {
+        let (mut chunks, mut physics, id) = surfaced_submarine();
+        let mut tick = 600;
+        // down until its top is well under, then let go
+        while top_of(&chunks, id) > surface() - 6.0 {
+            hold_key(&mut chunks, &mut physics, id, -1.0, tick, 30);
+            tick += 30;
+            assert!(tick < 6000, "it never dives");
+        }
+        let let_go = chunks.vehicles().get(id).unwrap().centre_of_mass().y;
+        // what it does from then on: how far it wanders, then how far it bobs once trimmed
+        let (mut wander, mut low, mut high, mut tilt) =
+            (0.0_f32, f32::INFINITY, f32::NEG_INFINITY, 0.0_f32);
+        let watched = 40 * shared::REALTIME_TICKS_PER_SECOND;
+        for at in tick..tick + watched {
+            step(&mut physics, &mut chunks, at);
+            let vehicle = chunks.vehicles().get(id).unwrap();
+            let y = vehicle.centre_of_mass().y;
+            wander = wander.max((y - let_go).abs());
+            if at >= tick + watched / 2 {
+                (low, high) = (low.min(y), high.max(y));
+                tilt = tilt.max(vehicle.pose.tilt());
+            }
+        }
+        let vehicle = chunks.vehicles().get(id).unwrap();
+        assert!(wander < 2.5, "let go at {let_go}, it wandered {wander} off");
+        assert!(high - low < 0.25, "it bobs from {low} to {high}");
+        assert!(
+            (low - let_go).abs() < 0.5,
+            "back at {low}, let go at {let_go}"
+        );
+        assert!(tilt < 0.12, "it leans: {tilt}");
+        assert!(
+            vehicle.ballast > 0.0 && vehicle.ballast < 1.0,
+            "trimmed between empty and full: {}",
+            vehicle.ballast
+        );
+        assert!(top_of(&chunks, id) < surface(), "still under");
+    }
+
+    /// The cell over the floor of the room of the submarine `id`, beside its helm seat: where
+    /// the eyes of its pilot are, in the world.
+    fn eyes_in_the_room(chunks: &ChunkMap, id: VehicleId) -> Vec3 {
+        let vehicle = chunks.vehicles().get(id).unwrap();
+        let (seat, _) = vehicle
+            .blocks()
+            .find(|(_, block)| block.id == BlockId::HelmSeat)
+            .expect("a helm seat");
+        let over = seat + IVec3::Y;
+        vehicle.pose.to_world(over.as_vec3() + Vec3::splat(0.5))
+    }
+
+    /// The bug caught: the crew of a submarine that drowns in its shut room once it is under,
+    /// the sea around it taken for the air inside.
+    #[test]
+    fn the_crew_of_a_submarine_under_the_sea_breathes_in_its_room() {
+        use crate::world::simulation::breath_at;
+        use shared::players::air::Breath;
+        let (mut chunks, mut physics, id) = surfaced_submarine();
+        let seconds = (1.5 / shared::vehicles::submarine::FLOOD_RATE) as u64;
+        let filling = seconds * shared::REALTIME_TICKS_PER_SECOND;
+        hold_key(&mut chunks, &mut physics, id, -1.0, 600, filling);
+        ticks(&mut chunks, &mut physics, 600 + filling, 600);
+        let eyes = eyes_in_the_room(&chunks, id);
+        let world_water = chunks
+            .get_block(eyes.floor().as_ivec3())
+            .is_some_and(|block| block.id.is_watery());
+        assert!(world_water && eyes.y < surface() - 1.0, "under: {eyes}");
+        assert_eq!(breath_at(&chunks, false, None, eyes), Breath::Air);
+    }
+
+    /// The bugs caught: a hatch that opens under the sea, which would flood the room, or that
+    /// does not open at the surface; and tanks that take the sea in through an open hatch.
+    #[test]
+    fn the_hatch_of_a_submarine_opens_at_the_surface_only() {
+        use shared::vehicles::submarine::{swing_hatch, HatchRefusal};
+        let (mut chunks, mut physics, id) = surfaced_submarine();
+        let tower = |chunks: &ChunkMap| {
+            chunks
+                .vehicles()
+                .get(id)
+                .unwrap()
+                .blocks()
+                .find(|(_, block)| block.id == BlockId::ConningTower)
+                .expect("a conning tower")
+                .0
+        };
+        let at = tower(&chunks);
+        assert_eq!(
+            swing_hatch(&mut chunks, id, at),
+            Ok(true),
+            "opens at the surface"
+        );
+        hold_key(&mut chunks, &mut physics, id, -1.0, 600, 120);
+        assert_eq!(
+            chunks.vehicles().get(id).unwrap().ballast,
+            0.0,
+            "no sea in its tanks while its hatch is open"
+        );
+        assert_eq!(swing_hatch(&mut chunks, id, at), Ok(false), "shuts");
+        let mut tick = 720;
+        while top_of(&chunks, id) > surface() - 4.0 {
+            hold_key(&mut chunks, &mut physics, id, -1.0, tick, 30);
+            tick += 30;
+            assert!(tick < 6000, "it never dives");
+        }
+        let at = tower(&chunks);
+        assert_eq!(
+            swing_hatch(&mut chunks, id, at),
+            Err(HatchRefusal::UnderWater)
+        );
+        let vehicle = chunks.vehicles().get(id).unwrap();
+        assert!(!shared::vehicles::submarine::hatch_open(vehicle));
+    }
+
+    /// The bugs caught: a diving bell that does not go down, that goes down full of water, or
+    /// whose air a diver drowns in.
+    #[test]
+    fn a_diving_bell_lowered_under_the_sea_keeps_air_a_diver_breathes() {
+        use crate::world::simulation::breath_at;
+        use shared::players::air::Breath;
+        use shared::vehicles::bell;
+        let mut chunks = deep_sea();
+        let mut physics = VehiclePhysics::default();
+        let id = launch(&mut chunks, prefab("tender"), Vec3::new(0.0, 12.0, 0.0));
+        run(&mut chunks, &mut physics, 600);
+        let davit = chunks
+            .vehicles()
+            .get(id)
+            .unwrap()
+            .blocks()
+            .find(|(_, block)| block.id == BlockId::DivingBell)
+            .expect("a davit")
+            .0;
+        let depth = bell::swing(&mut chunks, id, davit).expect("it goes down");
+        assert!(depth > 2, "lowered {depth}");
+        ticks(&mut chunks, &mut physics, 600, 300);
+        let vehicle = chunks.vehicles().get(id).unwrap();
+        let air = bell::air(vehicle);
+        assert!(!air.is_empty(), "air under its crown");
+        for cell in air {
+            let eyes = vehicle.pose.to_world(cell.as_vec3() + Vec3::splat(0.5));
+            assert!(eyes.y < surface() - 2.0, "deep under: {eyes}");
+            assert_eq!(breath_at(&chunks, false, None, eyes), Breath::Air, "{eyes}");
+        }
+        assert_eq!(
+            bell::swing(&mut chunks, id, davit),
+            Ok(0),
+            "and comes back up"
         );
     }
 

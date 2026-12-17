@@ -8,6 +8,7 @@
 //! does it for the world.
 
 pub mod aboard;
+pub mod bell;
 pub mod blueprint;
 pub mod building;
 pub mod cargo;
@@ -27,6 +28,7 @@ pub mod naval;
 pub mod parts;
 pub mod ramp;
 pub mod stages;
+pub mod submarine;
 pub mod swell;
 pub mod trawl;
 
@@ -324,6 +326,12 @@ pub struct Vehicle {
     /// clients sent before they saw it are brought across (`aboard::cross_input`). Only the
     /// server knows it.
     pub crossed: Option<Crossing>,
+    /// How full its ballast tanks are, from 0 to 1 (`submarine`). Set by the server's physics,
+    /// saved and sent.
+    pub ballast: f32,
+    /// The height, along the world's up, its planes hold it at once its pilot let go under the
+    /// surface (`submarine::trim`). Only the server knows it.
+    pub depth_hold: Option<f32>,
     /// The ergol in its tanks (`ergol`), which weighs: `set_ergol`.
     ergol: f32,
     mass: MassReport,
@@ -387,6 +395,8 @@ impl Vehicle {
             power_fed: Vec::new(),
             sky_anchor: Default::default(),
             crossed: None,
+            ballast: 0.0,
+            depth_hold: None,
             ergol: 0.0,
             mass: MassReport::default(),
             mass_revision: 0,

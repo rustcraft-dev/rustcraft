@@ -60,6 +60,21 @@ Big ships are built of the 9-wide hulls: a [[GreatBow|great bow]], [[GreatHull|g
 
 The `ferry` and the `liner` are built so: `/vehicle spawn ferry`, `/vehicle spawn liner`.
 
+## Under the sea
+
+A submarine is built of pressure hulls, 5 wide and 5 deep: a [[PressureBow|submarine bow]], [[PressureHull|pressure hull]] sections, a [[PressureStern|submarine stern and screw]] to close the run, and between them [[BallastTank|ballast tanks]]. Each section holds a room 3 wide and 2 high over a floor of batteries; sections end to end share it, and a tank, the bow or the stern shuts it. [[PortholeHull|Portholes]] let you look out at the sea, a [[ConningTower|conning tower]] carries the sail and the hatch, and a [[HelmSeat|helm seat]] on the floor of the room is the helm. Its windlass, the core, goes on the deck.
+
+- **Diving.** At the helm, Sneak floods the ballast tanks: the boat grows heavier and goes down. Jump blows them, and it rises. Let go of both under the surface and it keeps its depth: its tanks take in or let out what it needs, and its planes hold it at the height you let go at. At the surface, the tanks stay as they are.
+- **The hatch.** Use the conning tower to open or shut its hatch, aft of the sail, over a ladder down into the room. It does not open under the water, and the tanks do not flood while it is open: shut it before you dive.
+- **Breathing.** The air in the shut room stays there: the crew breathes at any depth, and sees the sea through the portholes.
+- **The screw.** The stern's electric motor is worth three engines and burns the boat's fuel; the rudder steers.
+- **The gauge.** At the helm, the line over the hotbar gives the depth under the surface and how full the tanks are.
+- A [[Searchlight|searchlight]] on the deck throws a strong beam ahead while the boat is under way, under the water at any hour and above it by night. Use it to switch it off or on.
+
+A [[DivingBell|diving bell]] hangs from a davit on a boat's transom. Use it to lower the bell on its cable to a block above the bottom, 24 blocks down at most, and again to hoist it. The bell keeps its air at any depth: swim up into it to breathe, or climb down its cable.
+
+The `submarine` and the `tender`, which carries a diving bell, are built so: `/vehicle spawn submarine`, `/vehicle spawn tender`. On the showground, they float over a pit dug deep enough to dive in.
+
 ## The harbour
 
 A harbour is built of [[QuayStone|quay stone]], edged with [[QuayEdge|quay edge]] along the water, with [[Bollard|bollards]] on it to moor to.

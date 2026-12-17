@@ -9,10 +9,10 @@
 // hull, a wheelhouse, a deckhouse, a funnel or a lifeboat aboard paints it
 // (`crates/shared/src/vehicles/naval.rs`, `Livery`). Every recipe takes only what the ground
 // gives: the hulls planks and iron, the sails wool, the screw copper, the wheelhouse and the
-// funnel glass and iron. The trades of the sea (`docs/rfcs/ship-modules.md`): the trawl
-// (`crates/shared/src/vehicles/trawl.rs`), the lifeboat lowered as a launch (`lifeboat.rs`), the
-// crab pots (`crates/shared/src/world/pots.rs`) and the harbour offices and their contracts
-// (`harbour.rs`).
+// funnel glass and iron, the submarine's modules iron, copper and glass. The trades of the sea
+// (`docs/rfcs/ship-modules.md`): the trawl (`crates/shared/src/vehicles/trawl.rs`), the lifeboat
+// lowered as a launch (`lifeboat.rs`), the crab pots (`crates/shared/src/world/pots.rs`) and the
+// harbour offices and their contracts (`harbour.rs`).
 (
     blocks: {
         "small_bow": (hardness: 2.0, tools: [Axe], density: 1.0, faces: (all: "ShipCrate")),
@@ -75,6 +75,20 @@
         "trade_post": (hardness: 2.5, tools: [Axe], usable: true, container: true, faces: (top: "TradePostTop", bottom: "TradePostTop", sides: "TradePostSide", front: "TradePost")),
         "crab_pot": (look: Liquid, hardness: 0.8, tools: [Axe], usable: true, submerged: true, shape: Box, collision: Aabb((min: (0.125, 0, 0.125), max: (0.875, 0.625, 0.875))), faces: (sides: "CrabPotSide", top: "CrabPotTop", bottom: "CrabPotTop")),
         "pot_buoy": (look: Liquid, hardness: 0.0, usable: true, submerged: true, shape: Box, collision: None, outline: Aabb((min: (0.3125, 0.5, 0.3125), max: (0.6875, 1.375, 0.6875))), drops: [], faces: (sides: "PotBuoySide", top: "PotBuoyTop", bottom: "PotBuoyTop")),
+        // under the sea (`crates/shared/src/vehicles/submarine.rs`): the pressure hulls, steel
+        // around the crew's room over a floor of batteries; the ballast tanks the pilot floods to
+        // dive and blows to rise; the conning tower, whose hatch, used, opens above the surface
+        // only; the stern's screw, electric, worth three engines; the searchlight, used, lights
+        // or goes out; the diving bell's davit, used, lowers its bell of air on its cable or
+        // hoists it (`crates/shared/src/vehicles/bell.rs`)
+        "pressure_bow": (hardness: 3.5, tools: [Pickaxe], density: 1.6, faces: (all: "ShipCrate")),
+        "pressure_hull": (hardness: 3.5, tools: [Pickaxe], density: 1.6, faces: (all: "ShipCrate")),
+        "porthole_hull": (hardness: 3.5, tools: [Pickaxe], density: 1.6, faces: (all: "ShipCrate")),
+        "ballast_tank": (hardness: 3.5, tools: [Pickaxe], density: 1.0, faces: (all: "ShipCrate")),
+        "conning_tower": (hardness: 3.5, tools: [Pickaxe], density: 2.0, usable: true, faces: (all: "ShipCrate")),
+        "pressure_stern": (hardness: 3.5, tools: [Pickaxe], density: 3.0, faces: (all: "ShipCrate")),
+        "searchlight": (hardness: 2.0, tools: [Pickaxe], density: 1.0, usable: true, faces: (all: "ShipCrate")),
+        "diving_bell": (hardness: 3.0, tools: [Pickaxe], density: 1.5, usable: true, faces: (all: "ShipCrate")),
     },
     items: {
         "small_bow": (category: Stations, name: (en: "Small Bow", fr: "Étrave de canot", pt: "Proa pequena")),
@@ -127,6 +141,14 @@
         "boiled_crab": (food_value: (6, 7.2), category: Materials, name: (en: "Boiled Crab", fr: "Crabe cuit", pt: "Caranguejo cozido")),
         "lobster": (food_value: (3, 1.2), category: Materials, name: (en: "Lobster", fr: "Homard", pt: "Lagosta")),
         "boiled_lobster": (food_value: (8, 12.8), category: Materials, name: (en: "Boiled Lobster", fr: "Homard cuit", pt: "Lagosta cozida")),
+        "pressure_bow": (category: Stations, name: (en: "Submarine Bow", fr: "Étrave de sous-marin", pt: "Proa de submarino")),
+        "pressure_hull": (category: Stations, name: (en: "Pressure Hull", fr: "Coque épaisse", pt: "Casco resistente")),
+        "porthole_hull": (category: Stations, name: (en: "Pressure Hull with Portholes", fr: "Coque épaisse à hublots", pt: "Casco resistente com vigias")),
+        "ballast_tank": (category: Stations, name: (en: "Ballast Tank", fr: "Caisse de ballast", pt: "Tanque de lastro")),
+        "conning_tower": (category: Stations, name: (en: "Conning Tower", fr: "Kiosque", pt: "Torre de comando")),
+        "pressure_stern": (category: Stations, name: (en: "Submarine Stern and Screw", fr: "Poupe et hélice de sous-marin", pt: "Popa e hélice de submarino")),
+        "searchlight": (category: Stations, name: (en: "Searchlight", fr: "Projecteur", pt: "Holofote")),
+        "diving_bell": (category: Stations, name: (en: "Diving Bell", fr: "Cloche de plongée", pt: "Sino de mergulho")),
     },
     // the fish of the open sea, the commonest first, and those of the pots; the sea fish go into
     // a fish chowder as those of the rivers do
@@ -195,5 +217,16 @@
         (out: "trawl_winch", pattern: ["III", "IRI", "WRW"], key: {'I': "iron_ingot", 'R': "rope", 'W': "#wool"}),
         (out: "trade_post", pattern: ["PBP", "PCP", "PPP"], key: {'P': "#planks", 'B': "book", 'C': "chest"}),
         (out: "crab_pot", count: 2, pattern: ["SRS", "R R", "SPS"], key: {'S': "stick", 'R': "rope", 'P': "#planks"}),
+        // under the sea: iron plates riveted with copper, a block of iron at the heart of the
+        // hulls that carry the batteries; glass in copper rings for the portholes and the
+        // searchlight; a bucket for the tank's water; the stern's motor and its bronze screw
+        (out: "pressure_bow", pattern: [" I ", "ICI", "IBI"], key: {'I': "iron_ingot", 'C': "copper_ingot", 'B': "iron_block"}),
+        (out: "pressure_hull", pattern: ["ICI", "I I", "IBI"], key: {'I': "iron_ingot", 'C': "copper_ingot", 'B': "iron_block"}),
+        (out: "porthole_hull", pattern: ["ICI", "G G", "IBI"], key: {'I': "iron_ingot", 'C': "copper_ingot", 'G': "glass", 'B': "iron_block"}),
+        (out: "ballast_tank", pattern: ["ICI", "IUI", "III"], key: {'I': "iron_ingot", 'C': "copper_ingot", 'U': "bucket"}),
+        (out: "conning_tower", pattern: ["IGI", "ILI", "ICI"], key: {'I': "iron_ingot", 'G': "glass", 'L': "ladder", 'C': "copper_ingot"}),
+        (out: "pressure_stern", pattern: ["IEI", "CRC", " I "], key: {'I': "iron_ingot", 'E': "vehicle_engine", 'C': "copper_ingot", 'R': "vehicle_propeller"}),
+        (out: "searchlight", pattern: ["CGC", "GTG", "CIC"], key: {'C': "copper_ingot", 'G': "glass", 'T': "torch", 'I': "iron_ingot"}),
+        (out: "diving_bell", pattern: ["IRI", "CGC", "I I"], key: {'I': "iron_ingot", 'R': "rope", 'C': "copper_ingot", 'G': "glass"}),
     ],
 )

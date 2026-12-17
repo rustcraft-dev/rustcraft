@@ -1,0 +1,1 @@
+The submarines: new blocks and items (the pressure hulls, the ballast tank, the conning tower, the submarine stern, the searchlight and the diving bell), which shift the numbering of the blocks and items sent over the network, and how full a vehicle's ballast tanks are, sent with its view (`VehicleView::ballast`) and its motion (`VehicleMotion::ballast`).

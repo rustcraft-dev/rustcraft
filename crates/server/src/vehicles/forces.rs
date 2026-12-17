@@ -13,6 +13,7 @@ use shared::vehicles::naval::{
     RUDDER_ANGLE,
 };
 use shared::vehicles::parts::{parts_of, worth, Part, PartKind};
+use shared::vehicles::submarine::{self, Tanks};
 use shared::vehicles::swell::{self, Swell};
 use shared::vehicles::{
     gravity_at, power_share, speed_limit, standard_gravity, Controls, Vehicle, VehiclePose,
@@ -100,6 +101,8 @@ const OUTBOARD_LEG: f32 = 0.5;
 const SCREW_DEMAND: f32 = 3.0;
 const SCREW_THRUST: f32 = 3.5 * PROPELLER_THRUST;
 const SCREW_RUDDER: f32 = 2.5;
+/// How far aft of the core of a submarine's stern its screw turns, in blocks.
+const SUB_SCREW: f32 = 3.0;
 /// The push of a mainsail set full, on a beam reach in a wind of 1 (`naval::sail_drive`), and of
 /// the jib and staysail of a foresail.
 const SAIL_THRUST: f32 = 420.0;
@@ -283,6 +286,10 @@ pub struct GridForces {
     /// elevator, a lifting propeller or thruster, a balloon), so that a plane pulled up on its
     /// run-up does not stand on its nose.
     rise_brakes: bool,
+    /// Its ballast tanks (`submarine`), and whether a hatch of it is open, which lets no sea into
+    /// them.
+    tanks: Tanks,
+    hatch_open: bool,
 }
 
 impl GridForces {
@@ -347,7 +354,7 @@ impl GridForces {
             });
         }
         for part in parts.iter().filter(|part| part.kind == PartKind::Screw) {
-            let rudder = part.centre() + part.facing.as_vec3();
+            let rudder = screw_at(part, centre) + part.facing.as_vec3();
             plates.push(Plate {
                 centre: rudder,
                 normal: frame.right,
@@ -381,6 +388,8 @@ impl GridForces {
                 .map(|part| match part.kind {
                     PartKind::Engine => worth(part.id),
                     PartKind::Outboard => 1.0,
+                    // the electric drive of a submarine, in its stern
+                    PartKind::Screw if part.id == BlockId::PressureStern => worth(part.id),
                     _ => 0.0,
                 })
                 .sum(),
@@ -398,6 +407,8 @@ impl GridForces {
             frame,
             centre,
             rise_brakes,
+            tanks: Tanks::of(blocks.iter().copied()),
+            hatch_open: blocks.iter().any(|(_, block)| submarine::is_open(block)),
         }
     }
 
@@ -420,6 +431,25 @@ impl GridForces {
         self.air.len()
     }
 
+    /// Its ballast tanks.
+    pub fn tanks(&self) -> Tanks {
+        self.tanks
+    }
+
+    /// Whether a hatch of it is open.
+    pub fn hatch_open(&self) -> bool {
+        self.hatch_open
+    }
+
+    /// The fill of its tanks at which it weighs, once wholly under water, what the water it
+    /// displaces weighs, for a body of `mass`: its blocks and its sealed air displace a block of
+    /// water each. None without tanks.
+    pub fn neutral_fill(&self, mass: f32) -> Option<f32> {
+        let capacity = self.tanks.capacity;
+        let displaced = (self.blocks.len() + self.air.len()) as f32 * BlockId::Water.density();
+        (capacity > 0.0).then(|| (displaced - mass) / capacity)
+    }
+
     /// Its parts, in grid coordinates.
     pub fn parts(&self) -> &[Part] {
         &self.parts
@@ -434,6 +464,18 @@ const SIX: [IVec3; 6] = [
     IVec3::Z,
     IVec3::NEG_Z,
 ];
+
+/// Where the screw of `part` turns, in grid coordinates: a ship's at its core, under its stern;
+/// a submarine's past the end of its stern, level with the centre of mass `centre`, so that it
+/// drives it ahead without pitching it.
+fn screw_at(part: &Part, centre: Vec3) -> Vec3 {
+    if part.id == BlockId::PressureStern {
+        let tip = part.centre() + part.facing.as_vec3() * SUB_SCREW;
+        tip.with_y(centre.y)
+    } else {
+        part.centre()
+    }
+}
 
 /// A wing or a flap as a plate, and for a flap the control that turns it, chosen by its place
 /// (`docs/rfcs/vehicles.md`, Flap): a horizontal flap further to the side than ahead or
@@ -551,6 +593,10 @@ pub struct Running<'a> {
     pub height: Option<f32>,
     /// The swell of the water around it (`shared::vehicles::swell`).
     pub swelling: Swelling,
+    /// How full its ballast tanks are, and the height its planes hold it at
+    /// (`Vehicle::ballast`, `Vehicle::depth_hold`).
+    pub ballast: f32,
+    pub depth_hold: Option<f32>,
 }
 
 /// The swell of the water around a vehicle on this step: the time of the swell
@@ -587,6 +633,8 @@ impl<'a> Running<'a> {
             lit: &[],
             height: None,
             swelling: Swelling::STILL,
+            ballast: vehicle.ballast,
+            depth_hold: vehicle.depth_hold,
         }
     }
 
@@ -698,6 +746,26 @@ pub fn apply(
         }
         push.at(force, at, centre);
     }
+    // the sea in the ballast tanks weighs, at its centre of mass: its trim tanks share the water
+    // fore and aft so that it stays level; and the planes hold the depth the pilot let go at
+    let tanks = grid.tanks;
+    if tanks.capacity > 0.0 {
+        let water = tanks.capacity * running.ballast.clamp(0.0, 1.0) * BlockId::Water.density();
+        push.at(gravity * water, centre, centre);
+        if let Some(hold) = running.depth_hold {
+            let up = -down;
+            let lift = submarine::planes(
+                hold,
+                centre.dot(up),
+                state.velocity.dot(up),
+                state.mass,
+                tanks.capacity,
+                g,
+            );
+            push.at(up * lift, centre, centre);
+        }
+    }
+
     // and holds back a hull rolling or pitching in it, as its bilges and its keel do: the more
     // of it is in the water, the harder
     if wet > 0.0 && !grid.blocks.is_empty() {
@@ -815,7 +883,7 @@ pub fn apply(
                 PartKind::Screw => (controls.forward, SCREW_DEMAND),
                 _ => (throttle_of(part)?.0, PROPELLER_DEMAND),
             };
-            let bites = gain_at(to_world(part.centre())) > 0.0;
+            let bites = gain_at(to_world(screw_at(part, grid.centre))) > 0.0;
             bites.then_some(throttle.abs() * per)
         })
         .sum::<f32>()
@@ -961,6 +1029,7 @@ pub fn apply(
                 );
             }
             PartKind::Screw => {
+                let at = to_world(screw_at(part, grid.centre));
                 // it pushes away from its mouth, which faces aft
                 let axis = -part.facing.as_vec3();
                 let throttle = if axis.dot(forward) > 0.5 {
@@ -1382,6 +1451,8 @@ mod tests {
         overheated: false,
         lit: &[],
         swelling: Swelling::STILL,
+        ballast: 0.0,
+        depth_hold: None,
     };
 
     /// The push on a vehicle of `blocks` whose centre of mass is at the height `y` of `world`,

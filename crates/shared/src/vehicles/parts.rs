@@ -126,7 +126,8 @@ impl PartKind {
             | BlockId::ShipWheel
             | BlockId::ShipBridge => Self::Helm,
             BlockId::OutboardMotor => Self::Outboard,
-            BlockId::ShipScrew => Self::Screw,
+            // a submarine's stern turns its screw on its own electric drive (`worth`)
+            BlockId::ShipScrew | BlockId::PressureStern => Self::Screw,
             BlockId::SailMast | BlockId::Foresail => Self::Sail,
             // the marine diesel (`worth`)
             BlockId::ShipFunnel => Self::Engine,
@@ -166,6 +167,13 @@ impl PartKind {
             | BlockId::DeckCrane
             | BlockId::SternRamp
             | BlockId::TrawlWinch
+            | BlockId::PressureBow
+            | BlockId::PressureHull
+            | BlockId::PortholeHull
+            | BlockId::BallastTank
+            | BlockId::ConningTower
+            | BlockId::Searchlight
+            | BlockId::DivingBell
             | BlockId::Cabin
             | BlockId::Lifeboat => Self::Frame,
             _ => return None,
@@ -235,6 +243,8 @@ pub fn worth(id: BlockId) -> f32 {
         BlockId::ServiceSection => 30.0,
         // a ship's diesel drives as three engines, and burns as much
         BlockId::ShipFunnel => 3.0,
+        // and a submarine's drive as many, on its batteries
+        BlockId::PressureStern => 3.0,
         _ => 1.0,
     }
 }

@@ -2,8 +2,9 @@
 //! the numbers of the world, `SavedBlocks`), its pose, how it moves, its fuel, its ergol, the
 //! state of its landing gear and parachutes, the states of its electrical devices (a battery's
 //! charge, `docs/rfcs/electricity-aboard.md`, A2), its Earth (`Vehicle::sky_anchor`), what its
-//! containers and its furnaces hold, what it is docked to and its mooring lines. Written whole at each save of the world, before its metadata, which lists the numbers of the blocks. The file starts with
-//! `VERSION`; those written before it (`StoredVehiclesV6`, `StoredVehiclesV5`, `StoredVehiclesV4`, `StoredVehiclesV3`, `StoredVehiclesV2`, then
+//! containers and its furnaces hold, what it is docked to, its mooring lines and how full its
+//! ballast tanks are. Written whole at each save of the world, before its metadata, which lists the numbers of the blocks. The file starts with
+//! `VERSION`; those written before it (`StoredVehiclesV7`, `StoredVehiclesV6`, `StoredVehiclesV5`, `StoredVehiclesV4`, `StoredVehiclesV3`, `StoredVehiclesV2`, then
 //! `SavedVehicles`) are still read, their devices empty before the third.
 
 use std::collections::HashMap;
@@ -23,10 +24,12 @@ use crate::world::block_numbers::SavedBlocks;
 /// The file of the vehicles in the folder of a world.
 pub const VEHICLES_FILE: &str = "vehicles.bin";
 
-/// The first number of the file since the mooring lines: never a count of vehicles of the
+/// The first number of the file since the ballast tanks: never a count of vehicles of the
 /// first version, which starts with it, as there are far fewer
 /// (`shared::vehicles::MAX_VEHICLES`).
-const VERSION: u64 = 0x5645_4849_0007;
+const VERSION: u64 = 0x5645_4849_0008;
+/// The first number of the file from the mooring lines to the ballast tanks.
+const VERSION_7: u64 = 0x5645_4849_0007;
 /// The first number of the file from the furnaces aboard to the mooring lines.
 const VERSION_6: u64 = 0x5645_4849_0006;
 /// The first number of the file from the containers aboard to the furnaces aboard.
@@ -50,6 +53,19 @@ struct StoredVehicles {
     /// The furnaces of each of `vehicles`, in their order, by cell: those that were used.
     furnaces: Vec<Vec<(IVec3, Furnace)>>,
     /// The mooring lines of each of `vehicles`, in their order.
+    moorings: Vec<Vec<Mooring>>,
+    /// How full the ballast tanks of each of `vehicles` are, in their order.
+    ballasts: Vec<f32>,
+}
+
+/// The file as written from the mooring lines to the ballast tanks (`VERSION_7`).
+#[derive(Serialize, Deserialize)]
+struct StoredVehiclesV7 {
+    version: u64,
+    vehicles: Vec<StoredVehicle>,
+    sky_anchors: Vec<IVec2>,
+    loads: Vec<StoredLoad>,
+    furnaces: Vec<Vec<(IVec3, Furnace)>>,
     moorings: Vec<Vec<Mooring>>,
 }
 
@@ -78,10 +94,14 @@ struct StoredLoad {
     /// What its containers hold, by cell: those that hold something.
     containers: Vec<(IVec3, Container)>,
     docked: Option<Link>,
-    /// Its mooring lines, which the files before `VERSION` lack: written apart
+    /// Its mooring lines, which the files before `VERSION_7` lack: written apart
     /// (`StoredVehicles::moorings`).
     #[serde(skip)]
     moorings: Vec<Mooring>,
+    /// How full its ballast tanks are, which the files before `VERSION` lack: written apart
+    /// (`StoredVehicles::ballasts`).
+    #[serde(skip)]
+    ballast: f32,
 }
 
 /// The file as written from the solar system to the containers aboard (`VERSION_4`).
@@ -193,6 +213,7 @@ pub fn save_vehicles(dir: Option<&Path>, chunks: &ChunkMap, blocks: &SavedBlocks
                     .collect(),
                 docked: vehicle.docked,
                 moorings: Vec::new(),
+                ballast: 0.0,
             })
             .collect(),
         furnaces: chunks
@@ -209,6 +230,11 @@ pub fn save_vehicles(dir: Option<&Path>, chunks: &ChunkMap, blocks: &SavedBlocks
             .vehicles()
             .iter()
             .map(|(_, vehicle)| vehicle.moorings.clone())
+            .collect(),
+        ballasts: chunks
+            .vehicles()
+            .iter()
+            .map(|(_, vehicle)| vehicle.ballast)
             .collect(),
     };
     let part = dir.join(format!("{VEHICLES_FILE}.part"));
@@ -240,6 +266,30 @@ type ReadVehicle = (StoredVehicle, IVec2, StoredLoad, Vec<(IVec3, Furnace)>);
 fn read_stored(bytes: &[u8]) -> Option<Vec<ReadVehicle>> {
     if let Ok(stored) = shared::decode_stored::<StoredVehicles>(bytes) {
         if stored.version == VERSION {
+            let lines = stored.moorings.into_iter().zip(stored.ballasts);
+            return Some(
+                stored
+                    .vehicles
+                    .into_iter()
+                    .zip(stored.sky_anchors)
+                    .zip(stored.loads.into_iter().zip(lines))
+                    .zip(stored.furnaces)
+                    .map(
+                        |(((vehicle, anchor), (load, (moorings, ballast))), furnaces)| {
+                            let load = StoredLoad {
+                                moorings,
+                                ballast,
+                                ..load
+                            };
+                            (vehicle, anchor, load, furnaces)
+                        },
+                    )
+                    .collect(),
+            );
+        }
+    }
+    if let Ok(stored) = shared::decode_stored::<StoredVehiclesV7>(bytes) {
+        if stored.version == VERSION_7 {
             return Some(
                 stored
                     .vehicles
@@ -384,6 +434,7 @@ pub fn load_vehicles(dir: &Path, chunks: &mut ChunkMap, blocks: &SavedBlocks) {
         vehicle.weigh_cargo();
         vehicle.docked = load.docked;
         vehicle.moorings = load.moorings;
+        vehicle.ballast = load.ballast;
         if !vehicle.is_empty() {
             chunks.vehicles_mut().insert(saved.id, vehicle);
         }
@@ -595,6 +646,51 @@ mod tests {
         }
         assert!((back.mass().mass - mass).abs() < 1e-3);
         assert_eq!(back.grid.furnace(FURNACE), Some(&burning));
+    }
+
+    /// The bug caught: a submarine under the water that floats back up at the next load, its
+    /// tanks emptied.
+    #[test]
+    fn a_submarine_keeps_its_tanks_as_full_as_they_were_saved_and_loaded_back() {
+        let tmp = tempfile::tempdir().unwrap();
+        let numbers = SavedNumbers::open(None, None);
+        let tank = facing_block(BlockId::BallastTank, IVec3::Z);
+        let mut vehicle = Vehicle::from_blocks([(IVec3::ZERO, tank)], VehiclePose::default());
+        vehicle.ballast = 0.6;
+        let mut world = ChunkMap::default();
+        world.vehicles_mut().insert(VehicleId(5), vehicle);
+        save_vehicles(Some(tmp.path()), &world, &numbers.blocks);
+        let mut loaded = ChunkMap::default();
+        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks);
+        let back = loaded.vehicles().get(VehicleId(5)).expect("loaded");
+        assert!((back.ballast - 0.6).abs() < 1e-6, "{}", back.ballast);
+    }
+
+    /// The bug caught: the vehicles of a world saved before the ballast tanks lost at its first
+    /// load.
+    #[test]
+    fn the_vehicles_of_a_file_saved_before_the_ballast_tanks_are_still_read() {
+        let tmp = tempfile::tempdir().unwrap();
+        let numbers = SavedNumbers::open(None, None);
+        let planks = BlockData::new(BlockId::OakPlanks, BlockDirection::Front);
+        let vehicle = Vehicle::from_blocks([(IVec3::ZERO, planks)], VehiclePose::default());
+        let mut world = ChunkMap::default();
+        world.vehicles_mut().insert(VehicleId(5), vehicle);
+        save_vehicles(Some(tmp.path()), &world, &numbers.blocks);
+        let path = tmp.path().join(VEHICLES_FILE);
+        let now: StoredVehicles = shared::decode_stored(&std::fs::read(&path).unwrap()).unwrap();
+        let old = StoredVehiclesV7 {
+            version: VERSION_7,
+            vehicles: now.vehicles,
+            sky_anchors: now.sky_anchors,
+            loads: now.loads,
+            furnaces: now.furnaces,
+            moorings: now.moorings,
+        };
+        std::fs::write(&path, shared::encode_stored(&old)).unwrap();
+        let mut loaded = ChunkMap::default();
+        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks);
+        assert!(loaded.vehicles().get(VehicleId(5)).is_some());
     }
 
     /// The bug caught: the vehicles of a world saved before the furnaces aboard lost at its first

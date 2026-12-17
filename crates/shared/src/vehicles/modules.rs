@@ -54,9 +54,10 @@ pub struct Module {
     section: Section,
     /// Whether another goes on at its far end.
     goes_on: bool,
-    /// Whether the lowest row of its cells is a keel weighted with ballast (`BlockId::HullBallast`),
-    /// as a hollow hull's.
-    ballast: bool,
+    /// How many of the lowest rows of its cells are a keel weighted with ballast
+    /// (`BlockId::HullBallast`): one for a hollow hull, two for a pressure hull, whose floor
+    /// holds its batteries.
+    keel: i32,
 }
 
 const WIDE_9: Cells = &[([-2, 0, -2], [2, 8, 2])];
@@ -284,9 +285,46 @@ const STERN_RAMP_LOWERED: Cells = &[([-3, 0, 0], [3, 0, 0])];
 /// foot (`docs/rfcs/ship-modules.md`, Trades of the sea).
 const TRAWL_WINCH: Cells = &[([-1, 0, 0], [1, 1, 0])];
 
+// The pressure hulls of a submarine (`super::submarine`): five wide and five deep, their deck at
+// their core's row and their keel four under it. A section is a shell around the crew's room,
+// three wide and two high over a floor that holds the batteries; the bow and the stern close
+// the run, narrowing to their ends.
+const PRESSURE_BOW: Cells = &[
+    ([-2, 0, -4], [2, 1, 0]),
+    ([-1, 2, -3], [1, 2, -1]),
+    ([0, 3, -2], [0, 3, -2]),
+];
+const PRESSURE_HULL: Cells = &[
+    ([-2, 0, -4], [2, 2, -3]),
+    ([-2, 0, -2], [-2, 2, -1]),
+    ([2, 0, -2], [2, 2, -1]),
+    ([-2, 0, 0], [2, 2, 0]),
+];
+/// A ballast tank: a section of the same run, all of it tank but its keel; it shuts the room
+/// of the sections beside it.
+const BALLAST_TANK: Cells = &[([-2, 0, -4], [2, 2, 0])];
+/// A section under the sail of a conning tower: the sail stands on its deck ahead, its hatch
+/// (`submarine::HATCH`) opens in the deck behind it, over a ladder down into the room.
+const CONNING_TOWER: Cells = &[
+    ([-2, 0, -4], [2, 2, -3]),
+    ([-2, 0, -2], [-2, 2, -1]),
+    ([2, 0, -2], [2, 2, -1]),
+    ([-2, 0, 0], [2, 2, 0]),
+    ([0, 0, 1], [0, 1, 3]),
+];
+const CONNING_LADDER: Cells = &[([-1, 2, -2], [-1, 2, -1])];
+const PRESSURE_STERN: Cells = &[
+    ([-2, 0, -4], [2, 0, 0]),
+    ([-1, 1, -3], [1, 1, -1]),
+    ([0, 2, -2], [0, 2, -2]),
+];
+/// A diving bell's davit, put out of a transom at the deck's row: its post, and its arm out over
+/// the water; the bell hangs under it (`bell`), and its cable down to the bell.
+const BELL_DAVIT: Cells = &[([0, 0, 0], [0, 0, 2]), ([0, 1, 2], [0, 3, 2])];
+
 use Section::{Ring, Solid};
 
-pub static MODULES: [Module; 66] = [
+pub static MODULES: [Module; 74] = [
     module(
         BlockId::HeavyEngine,
         "heavy_engine",
@@ -519,6 +557,30 @@ pub static MODULES: [Module; 66] = [
         Solid(0),
         false,
     ),
+    pressure(BlockId::PressureBow, "pressure_bow", PRESSURE_BOW, false),
+    pressure(BlockId::PressureHull, "pressure_hull", PRESSURE_HULL, true),
+    pressure(BlockId::PortholeHull, "porthole_hull", PRESSURE_HULL, true),
+    // a tank of steel plates flooded and blown, a section of the run with no room in it, over
+    // its keel weights
+    pressure(BlockId::BallastTank, "ballast_tank", BALLAST_TANK, true),
+    Module {
+        curtains: CONNING_LADDER,
+        ..pressure(BlockId::ConningTower, "conning_tower", CONNING_TOWER, true)
+    },
+    pressure(
+        BlockId::PressureStern,
+        "pressure_stern",
+        PRESSURE_STERN,
+        false,
+    ),
+    module(BlockId::Searchlight, "searchlight", ONE, Solid(0), false),
+    module(
+        BlockId::DivingBell,
+        "diving_bell",
+        BELL_DAVIT,
+        Solid(0),
+        false,
+    ),
 ];
 
 const fn module(
@@ -535,7 +597,7 @@ const fn module(
         curtains: NONE,
         section,
         goes_on,
-        ballast: false,
+        keel: 0,
     }
 }
 
@@ -550,8 +612,16 @@ const fn hollow(
 ) -> Module {
     Module {
         curtains: ladder,
-        ballast: true,
+        keel: 1,
         ..module(id, model, cells, Solid(half), true)
+    }
+}
+
+/// A pressure hull: two rows of its keel weighted, under the room of its crew.
+const fn pressure(id: BlockId, model: &'static str, cells: Cells, goes_on: bool) -> Module {
+    Module {
+        keel: 2,
+        ..module(id, model, cells, Solid(2), goes_on)
     }
 }
 
@@ -569,17 +639,24 @@ const fn curtained(
 }
 
 /// The boxes of the cells of `module` whose core is `block`: a stern ramp lowered keeps only
-/// its plate.
-fn boxes_of(module: &Module, block: &BlockData) -> Cells {
+/// its plate; a diving bell hangs as deep as it is lowered (`bell::body`).
+fn boxes_of(module: &Module, block: &BlockData) -> Vec<Box3> {
     if module.id == BlockId::SternRamp && super::ramp::is_lowered(block) {
-        STERN_RAMP_LOWERED
+        STERN_RAMP_LOWERED.to_vec()
+    } else if module.id == BlockId::DivingBell {
+        let mut boxes = module.cells.to_vec();
+        boxes.extend(super::bell::body(super::bell::depth_of(block)));
+        boxes
     } else {
-        module.cells
+        module.cells.to_vec()
     }
 }
 
+/// A box of cells of a module's axes, its corners included.
+pub type Box3 = ([i32; 3], [i32; 3]);
+
 /// The cells, in the grid, of boxes of the axes of a module whose core is `block` at `at`.
-fn cells_of(cells: Cells, at: IVec3, block: &BlockData) -> Vec<IVec3> {
+fn cells_of(cells: &[Box3], at: IVec3, block: &BlockData) -> Vec<IVec3> {
     let turn = axes(block);
     let mut found = Vec::new();
     for (lo, hi) in cells {
@@ -608,13 +685,17 @@ impl Module {
     /// The cells, in the grid, of one whose core is `block` at `at`, its core's among them and
     /// those of its curtains too.
     pub fn cells_at(&self, at: IVec3, block: &BlockData) -> Vec<IVec3> {
-        let mut cells = cells_of(boxes_of(self, block), at, block);
+        let mut cells = cells_of(&boxes_of(self, block), at, block);
         cells.extend(self.curtains_at(at, block));
         cells
     }
 
-    /// The cells of its curtains of air, likewise.
+    /// The cells of its curtains of air, likewise: those of the ladder of a companionway or a
+    /// conning tower, and of the cable of a diving bell.
     pub fn curtains_at(&self, at: IVec3, block: &BlockData) -> Vec<IVec3> {
+        if self.id == BlockId::DivingBell {
+            return cells_of(&super::bell::cable(super::bell::depth_of(block)), at, block);
+        }
         cells_of(self.curtains, at, block)
     }
 
@@ -622,26 +703,36 @@ impl Module {
     fn curtain(&self) -> BlockId {
         match self.id {
             BlockId::CargoHold => BlockId::CargoBay,
-            BlockId::HullCompanion | BlockId::LargeCompanion | BlockId::GreatCompanion => {
-                BlockId::CompanionLadder
-            }
+            // a cable is climbed and walked through, as a ladder
+            BlockId::HullCompanion
+            | BlockId::LargeCompanion
+            | BlockId::GreatCompanion
+            | BlockId::ConningTower
+            | BlockId::DivingBell => BlockId::CompanionLadder,
             _ => BlockId::AirCurtain,
         }
     }
 
     /// The blocks that fill `frames`, its cells but its core's, when its core is `block` at `at`:
-    /// those of its curtains, those of its keel if it is weighted, frames for the rest.
+    /// those of its curtains and of an open hatch, those of its keel if it is weighted and of the
+    /// wall of a diving bell, frames for the rest.
     fn fillings(&self, at: IVec3, block: &BlockData, frames: &[IVec3]) -> Vec<BlockId> {
         let curtains = self.curtains_at(at, block);
         let keel = self.cells.iter().map(|(lo, _)| lo[2]).min().unwrap_or(0);
         let turn = axes(block).transpose();
+        let hatch = super::submarine::open_hatch(at, block);
+        let bell = if self.id == BlockId::DivingBell {
+            cells_of(&super::bell::walls(super::bell::depth_of(block)), at, block)
+        } else {
+            Vec::new()
+        };
         frames
             .iter()
             .map(|cell| {
                 let height = (turn * (*cell - at).as_vec3()).z.round() as i32;
-                if curtains.contains(cell) {
+                if curtains.contains(cell) || hatch == Some(*cell) {
                     self.curtain()
-                } else if self.ballast && height == keel {
+                } else if height < keel + self.keel || bell.contains(cell) {
                     BlockId::HullBallast
                 } else {
                     BlockId::ModuleFrame

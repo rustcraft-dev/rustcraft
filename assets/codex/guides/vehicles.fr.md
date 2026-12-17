@@ -60,6 +60,21 @@ Les grands navires se construisent avec les coques de 9 blocs : une [[GreatBow|�
 
 Le `ferry` et le `liner` sont construits ainsi : `/vehicle spawn ferry`, `/vehicle spawn liner`.
 
+## Sous la mer
+
+Un sous-marin se construit en coques épaisses, de 5 de large et 5 de haut : une [[PressureBow|étrave de sous-marin]], des sections de [[PressureHull|coque épaisse]], une [[PressureStern|poupe et hélice de sous-marin]] pour fermer la coque, et entre elles des [[BallastTank|caisses de ballast]]. Chaque section abrite une pièce de 3 de large et 2 de haut sur un plancher de batteries ; des sections bout à bout la partagent, et une caisse de ballast, l’étrave ou la poupe la ferme. Des [[PortholeHull|hublots]] laissent voir la mer, un [[ConningTower|kiosque]] porte la voile et l’écoutille, et un [[HelmSeat|poste de pilotage]] sur le plancher de la pièce sert de barre. Son guindeau, le cœur, se pose sur le pont.
+
+- **Plonger.** À la barre, s’accroupir remplit les ballasts : le bateau s’alourdit et descend. Sauter les chasse, et il remonte. Lâche les deux sous la surface et il garde sa profondeur : ses ballasts prennent ou rendent ce qu’il faut, et ses barres de plongée le tiennent à la hauteur où tu l’as lâché. En surface, les ballasts restent comme ils sont.
+- **L’écoutille.** Utilise le kiosque pour ouvrir ou fermer son écoutille, derrière la voile, au-dessus d’une échelle qui descend dans la pièce. Elle ne s’ouvre pas sous l’eau, et les ballasts ne se remplissent pas tant qu’elle est ouverte : ferme-la avant de plonger.
+- **Respirer.** L’air de la pièce fermée y reste : l’équipage respire à toute profondeur, et voit la mer par les hublots.
+- **L’hélice.** Le moteur électrique de la poupe vaut trois moteurs et brûle le carburant du bateau ; le safran le dirige.
+- **Le profondimètre.** À la barre, la ligne au-dessus de la barre d’objets donne la profondeur sous la surface et le remplissage des ballasts.
+- Un [[Searchlight|projecteur]] sur le pont jette un faisceau puissant devant le bateau quand il fait route, sous l’eau à toute heure et au-dessus la nuit. Utilise-le pour l’éteindre ou l’allumer.
+
+Une [[DivingBell|cloche de plongée]] pend d’un bossoir au tableau arrière d’un bateau. Utilise-le pour descendre la cloche sur son câble jusqu’à un bloc au-dessus du fond, 24 blocs au plus, et encore pour la remonter. La cloche garde son air à toute profondeur : nage dedans pour respirer, ou descends le long de son câble.
+
+Le `submarine` et le `tender`, qui porte une cloche de plongée, sont construits ainsi : `/vehicle spawn submarine`, `/vehicle spawn tender`. Sur le terrain d’essai, ils flottent au-dessus d’une fosse creusée assez profond pour plonger.
+
 ## Le port
 
 Un port se construit en [[QuayStone|pierre de quai]], bordée de [[QuayEdge|bordure de quai]] le long de l’eau, avec des [[Bollard|bollards]] pour s’y amarrer.

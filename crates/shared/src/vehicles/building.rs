@@ -154,12 +154,18 @@ pub fn interact_on_grid(
         return Some(BlockInteractions::default());
     }
     // One on a deck crane lifts the cargo ashore into the hold, sneaking the other way, one on a
-    // stern ramp lowers or raises it, one on a trawl sets or hauls its net, and one on a lifeboat
-    // lowers it or takes its launch back, once a press: the server works them (`ShipUse`). A
-    // lifeboat used with a dye is painted
+    // stern ramp lowers or raises it, one on a trawl sets or hauls its net, one on a lifeboat
+    // lowers it or takes its launch back, one on a conning tower opens or shuts its hatch, one on
+    // a searchlight switches it, one on a diving bell's davit lowers or raises the bell, once a
+    // press: the server works them (`ShipUse`). A lifeboat used with a dye is painted
     let dyed = held_item(player, action).and_then(Livery::of_dye).is_some();
     let ship_module = module.filter(|(_, core)| match core.id {
-        BlockId::DeckCrane | BlockId::SternRamp | BlockId::TrawlWinch => true,
+        BlockId::DeckCrane
+        | BlockId::SternRamp
+        | BlockId::TrawlWinch
+        | BlockId::ConningTower
+        | BlockId::Searchlight
+        | BlockId::DivingBell => true,
         BlockId::Lifeboat => !dyed,
         _ => false,
     });

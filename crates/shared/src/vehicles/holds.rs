@@ -3,7 +3,8 @@
 //! never pours down into a hold: a hatch on a deck lets none in, a hole under the waterline
 //! does. The server floats a hull on them (`server::vehicles::forces`); the game keeps the water
 //! of the world out of them, for the eyes of who stands there (`liquid::eye_liquid`) and for the
-//! picture (the client's chunk shader).
+//! picture (the client's chunk shader). The air under a diving bell is one too, though the water
+//! comes up under it: it has nowhere to go (`bell::air`).
 
 use std::collections::VecDeque;
 
@@ -44,7 +45,12 @@ impl Holds {
     /// Whether the point `at` of the grid is in the box of a hold: dry, whatever the water of
     /// the world around it.
     pub fn holds(&self, at: Vec3) -> bool {
-        self.boxes.iter().any(|(lo, hi)| {
+        self.box_at(at).is_some()
+    }
+
+    /// The box of the hold the point `at` of the grid is in, if any.
+    pub fn box_at(&self, at: Vec3) -> Option<(IVec3, IVec3)> {
+        self.boxes.iter().copied().find(|(lo, hi)| {
             at.cmpge(lo.as_vec3()).all() && at.cmplt((*hi + IVec3::ONE).as_vec3()).all()
         })
     }
@@ -68,10 +74,15 @@ fn sealed_air(vehicle: &Vehicle) -> Vec<IVec3> {
         (d.x + size.x * (d.y + size.y * d.z)) as usize
     };
     let inside = |cell: IVec3| cell.cmpge(lo).all() && cell.cmple(hi).all();
-    // 0: not reached, 1: a block, 2: reached by the water
+    // 0: not reached, 1: a block, 2: reached by the water, 3: the air of a bell
     let mut state = vec![0u8; count];
     for (cell, _) in vehicle.blocks() {
         state[index(cell)] = 1;
+    }
+    for cell in super::bell::air(vehicle) {
+        if inside(cell) {
+            state[index(cell)] = 3;
+        }
     }
     let mut queue = VecDeque::new();
     for x in lo.x..=hi.x {
@@ -101,7 +112,7 @@ fn sealed_air(vehicle: &Vehicle) -> Vec<IVec3> {
         for y in lo.y..=hi.y {
             for z in lo.z..=hi.z {
                 let cell = IVec3::new(x, y, z);
-                if state[index(cell)] == 0 {
+                if matches!(state[index(cell)], 0 | 3) {
                     air.push(cell);
                 }
             }

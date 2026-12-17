@@ -376,6 +376,48 @@ slipway.
   motorboat and a trawler moored bow and stern, a buoy, a lighthouse at the quay's east end and a
   slipway with its gantry at its west end.
 
+## Under the sea
+
+The submarine's modules (`shared::vehicles::submarine`, `shared::vehicles::bell`), laid flat as the
+hulls are, `z` up, their deck at their core's row:
+
+- Pressure hulls, 5 wide and 5 deep: the bow (4 long, closed), sections 3 long, with portholes or
+  without, and the stern (3 long, closed, `PartKind::Screw`). A section is a shell around a room 3
+  wide and 2 high: its two lowest rows are `HullBallast` (`Module::keel`), the batteries that keep
+  it upright. The room of sections end to end is one hold (`holds`): shut, its air floats the boat
+  and keeps the water out of it, so that `eye_liquid` and the breath read air there; the client
+  draws the sea's fog in a hold under the water (`camera::underwater`).
+- The ballast tank is a section with no room, weighted the same. `Tanks::of` counts a block of
+  water a cell of the tanks aboard. `Vehicle::ballast` is how full they are (0 to 1), saved in
+  `vehicles.bin` (version 8) and sent in `VehicleView` and `VehicleMotion`. Each step,
+  `physics::trim_ballast` reads the pilot's `rise` (Sneak floods at `FLOOD_RATE`, Jump blows), and
+  floods only while the tanks are in the sea and no hatch is open. Let go with water in them and
+  wholly under the surface, `submarine::trim` takes the height it is at as `Vehicle::depth_hold`
+  (server only), brings the fill toward the neutral one (`GridForces::neutral_fill`: its blocks and
+  its sealed air displace a block of water each), and its planes (`submarine::planes`, a bounded
+  damped spring) hold that height. The water in the tanks weighs at the centre of mass: the trim
+  tanks keep it level, wherever the tanks are along the hull.
+- The conning tower is a section under a sail, its hatch in the deck aft of the sail over a ladder
+  (a curtain of `CompanionLadder`). Used (`ShipUse`, `server::vehicles::decks`), it opens or shuts
+  (`HATCH_OPEN` in its core's `level`; its hatch cell is a `CompanionLadder` open, a frame shut); it
+  does not open with water over it (`swing_hatch`).
+- The stern's screw is electric, worth three engines (`parts::worth`), burning the vehicle's fuel;
+  it drives from past the end of the stern, level with the centre of mass (`forces::screw_at`), so
+  that it does not pitch the boat.
+- The searchlight, one cell, used, switches on or off (`LAMP_OFF`). The client gives it a beam
+  ahead (`crates/client/src/vehicles/searchlight.rs`), under the water at any hour and above it by
+  night, and two lights among the held lights (`EngineLights`), at its lens and on the first block
+  it meets.
+- The diving bell is a davit put out of a transom. Used, it lowers its bell to a block over the
+  bottom under it (`bell::MOST_DEPTH` at most) or raises it: the depth is in its core's `level`, the
+  bell's cells in the grid where it hangs (its wall `HullBallast`, so that it hangs about neutral),
+  its cable a column of `CompanionLadder` up to the arm. The two cells under its crown are counted
+  as sealed air by the holds (`bell::air`): a player who swims up into the bell breathes.
+- The helm's line gives the depth of the centre of mass under the surface (`submarine::depth_at`),
+  the fill of the tanks and the keys, or that a hatch is open.
+- The `submarine` and the `tender` (a trawler with a diving bell in place of its lifeboat) are
+  prefabs; the showground digs a pit `FILL - 2` deep around them in its basin.
+
 ## Limits
 
 - A module placed in the world without room for its cells stays a crate.
@@ -385,3 +427,7 @@ slipway.
 - The swell rocks a buoy's float on the client only: the server holds a line at the float's rest.
 - A slipway is flat: it pushes as a slope would, and a boat leaves it at the height it was built.
 - The moored boats of the showground are held by their anchors too until a pilot takes the helm.
+- A submarine has no crush depth and no air to run out of: its shut room stays dry at any depth
+  (a hole in it floods it, as a hold's).
+- A diving bell is part of its boat's grid: lowered, it is carried rigidly, and a boat that drifts
+  drags it along the bottom.

@@ -1,8 +1,10 @@
 //! The deck cranes and the stern ramps of the big ships on the server
-//! (`docs/rfcs/ship-modules.md`, Big ships), and the trawls and the lifeboats (Trades of the sea):
-//! what a player's use of one does (`shared::vehicles::crane`, `shared::vehicles::ramp`,
-//! `shared::vehicles::trawl`, `shared::vehicles::lifeboat`), what the player is told of it over its
-//! hotbar, the cranes set free at the end of their lifts, and the trawls fishing.
+//! (`docs/rfcs/ship-modules.md`, Big ships), the trawls and the lifeboats (Trades of the sea), and
+//! the hatches, searchlights and diving bells (Under the sea): what a player's use of one does
+//! (`shared::vehicles::crane`, `shared::vehicles::ramp`, `shared::vehicles::trawl`,
+//! `shared::vehicles::lifeboat`, `shared::vehicles::submarine`, `shared::vehicles::bell`), what the
+//! player is told of it over its hotbar, the cranes set free at the end of their lifts, and the
+//! trawls fishing.
 
 use std::collections::HashMap;
 
@@ -10,9 +12,11 @@ use bevy::math::IVec3;
 use bevy::prelude::*;
 use bevy_renet::RenetServer;
 use shared::messages::{LangText, ServerToClientMessage};
+use shared::vehicles::bell::{self, BellRefusal};
 use shared::vehicles::crane::{self, CraneRefusal};
 use shared::vehicles::lifeboat::{self, LifeboatRefusal};
 use shared::vehicles::ramp::{self, RampRefusal};
+use shared::vehicles::submarine::{self, HatchRefusal};
 use shared::vehicles::trawl::{self, TrawlRefusal, Trawls};
 use shared::vehicles::{ShipUse, VehicleId};
 use shared::world::{BlockId, ChunkMap};
@@ -20,7 +24,8 @@ use shared::world::{BlockId, ChunkMap};
 use crate::network::extensions::SendGameMessageExtension;
 use crate::world::data::ServerWorldMap;
 
-/// Works the crane or the ramp `used`: what its player is told of it, if anything.
+/// Works the crane, the ramp, the trawl, the lifeboat, the hatch, the searchlight or the bell
+/// `used`: what its player is told of it, if anything.
 pub fn work(chunks: &mut ChunkMap, used: &ShipUse) -> Option<LangText> {
     let core = chunks.vehicles().get(used.vehicle)?.block(used.core)?.id;
     let key = match core {
@@ -79,6 +84,30 @@ pub fn work(chunks: &mut ChunkMap, used: &ShipUse) -> Option<LangText> {
                 Err(LifeboatRefusal::Gone) => return None,
             }
         }
+        BlockId::ConningTower => match submarine::swing_hatch(chunks, used.vehicle, used.core) {
+            Ok(true) => "hatch.opened",
+            Ok(false) => "hatch.shut",
+            Err(HatchRefusal::UnderWater) => "hatch.under_water",
+            Err(HatchRefusal::Broken) => "hatch.broken",
+            Err(HatchRefusal::Gone) => return None,
+        },
+        BlockId::Searchlight => match submarine::switch_lamp(chunks, used.vehicle, used.core)? {
+            true => "searchlight.on",
+            false => "searchlight.off",
+        },
+        BlockId::DivingBell => match bell::swing(chunks, used.vehicle, used.core) {
+            Ok(depth) if depth > 0 => {
+                return Some(LangText {
+                    key: "bell.lowered".to_string(),
+                    args: vec![depth.to_string()],
+                })
+            }
+            Ok(_) => "bell.raised",
+            Err(BellRefusal::NoWater) => "bell.no_water",
+            Err(BellRefusal::InTheWay) => "bell.in_the_way",
+            Err(BellRefusal::Broken) => "bell.broken",
+            Err(BellRefusal::Gone) => return None,
+        },
         _ => return None,
     };
     Some(LangText {

@@ -251,7 +251,15 @@ impl BlockId {
             | Self::ShipBridge
             | Self::DeckCrane
             | Self::SternRamp
-            | Self::TrawlWinch => K::Frame,
+            | Self::TrawlWinch
+            | Self::PressureBow
+            | Self::PressureHull
+            | Self::PortholeHull
+            | Self::BallastTank
+            | Self::ConningTower
+            | Self::PressureStern
+            | Self::Searchlight
+            | Self::DivingBell => K::Frame,
             _ => return None,
         })
     }
