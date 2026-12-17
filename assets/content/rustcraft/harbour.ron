@@ -29,7 +29,8 @@
         "mooring_line": (category: Tools, name: (en: "Mooring Line", fr: "Amarre", pt: "Cabo de amarração")),
     },
     recipes: [
-        (out: "quay_stone", count: 4, pattern: ["SS", "SS"], key: {'S': "stone"}),
+        // dressed: a step past polished stone, whose 2×2 of stone it must not take
+        (out: "quay_stone", count: 4, pattern: ["SS", "SS"], key: {'S': "polished_stone"}),
         (out: "quay_edge", count: 3, pattern: ["PPP", "QQQ"], key: {'P': "#planks", 'Q': "quay_stone"}),
         (out: "bollard", count: 2, pattern: ["III", " I ", "SSS"], key: {'I': "iron_ingot", 'S': "stone"}),
         // a barrel for a float, painted, on a chain to its sinker
@@ -40,6 +41,6 @@
         // three ropes spliced, with an iron eye
         (out: "mooring_line", shapeless: ["rope", "rope", "rope", "iron_ingot"]),
         // rope spun of wool, as of fibre
-        (out: "rope", count: 2, shapeless: ["#wool", "#wool"]),
+        (out: "rope", count: 2, pattern: ["W", "W", "W"], key: {'W': "#wool"}),
     ],
 )
