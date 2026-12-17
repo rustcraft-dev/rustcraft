@@ -412,10 +412,15 @@ fn sea_depth_at(column: vec2<f32>) -> f32 {
 
 // The column of the maps around the player of the point `at` of the flat land.
 fn sea_map_column(at: vec2<f32>) -> vec2<f32> {
+    return floor(sea_map_point(at));
+}
+
+// The point of the maps around the player of the point `at` of the flat land.
+fn sea_map_point(at: vec2<f32>) -> vec2<f32> {
 #ifdef ROUND
-    return floor(chart::home(vec3(at.x, 0.0, at.y)).xz);
+    return chart::home(vec3(at.x, 0.0, at.y)).xz;
 #else
-    return floor(at);
+    return at;
 #endif
 }
 
@@ -456,6 +461,88 @@ fn on_the_swell(ripples: vec3<f32>, rest: vec2<f32>, share: f32, footprint: f32)
     let swell_n = swell::swell_normal(rest, weather.sea.w, amplitude, footprint);
     let slope = ripples.xz / ripples.y + swell_n.xz / swell_n.y;
     return normalize(vec3(slope.x, 1.0, slope.y));
+}
+
+// The foam of the sea (L3 of `docs/rfcs/living-sea.md`): the surf along the shore and around
+// every block standing out of the sea, the whitecaps of a windy sea and the wakes of the boats and
+// the swimmers, on the top faces of the open sea and on the sheet, drawn in the pixels of the
+// blocks. `swell::surf`, `whitecaps` and `wake` mirror `shared::sea`.
+
+// The pixels of a block along a side: the foam lies on the grid of the block textures
+const FOAM_PIXELS: f32 = 16.0;
+// `SHORE_REACH` in `sea_map.rs`: a column not known yet is as far from the shore
+const SEA_SHORE_REACH: f32 = 16.0;
+// `WAKE_POINTS` in `world/sea/wakes.rs`, the length of `weather.wakes`
+const WAKE_POINTS: u32 = 24u;
+
+// How far the column `column` of the maps lies from the shore, in blocks.
+fn shore_of(column: vec2<f32>) -> f32 {
+    let sea = sea_column(column);
+    return select(SEA_SHORE_REACH, sea.shore, sea.known);
+}
+
+// How far the point `p` of the maps lies from the waterline, in blocks: the distances to the
+// shore of the four columns around it, blended, 0 at the edge of the land.
+fn shore_distance(p: vec2<f32>) -> f32 {
+    let q = p - 0.5;
+    let c = floor(q);
+    let f = q - c;
+    let near = mix(shore_of(c), shore_of(c + vec2(1.0, 0.0)), f.x);
+    let far = mix(shore_of(c + vec2(0.0, 1.0)), shore_of(c + vec2(1.0, 1.0)), f.x);
+    return max(mix(near, far, f.y) - 0.5, 0.0);
+}
+
+// The lace of foam covering `cover` of the surface at `at`: a web of thin lines along the ridges
+// of a noise, which thicken into a sheet of white as `cover` grows, on the pixels of the blocks,
+// stirring slowly; far off, where a pixel of the screen spans `footprint` blocks and those of the
+// blocks are too small to be told apart, their mean.
+fn foam_lace(at: vec2<f32>, cover: f32, seconds: f32, footprint: f32) -> f32 {
+    if cover <= 0.0 {
+        return 0.0;
+    }
+    let pixel = (floor(at * FOAM_PIXELS) + 0.5) / FOAM_PIXELS;
+    // back and forth over the loop of the swell, with no jump when it wraps around
+    let turn = swell::TAU * seconds / swell::SWELL_LOOP;
+    let stir = vec2(sin(turn * 7.0), cos(turn * 5.0)) * 0.6;
+    let ridge = 1.0 - 2.0 * abs(value_noise(pixel * 1.4 + stir) - 0.5);
+    let web = 0.75 * ridge + 0.25 * value_noise(pixel * 4.3 - stir.yx * 1.7);
+    // (most of the web lies over 0.3: spread over the whole of 0 to 1)
+    let lace = select(0.0, 1.0, smoothstep(0.3, 1.0, web) > 1.0 - cover);
+    return mix(lace, cover * 0.8, smoothstep(0.08, 0.4, footprint));
+}
+
+// How much of the top of the sea at `at` of the flat land is foam, from 0 to 1, a pixel of the
+// screen spanning `footprint` blocks there: none but on the open sea (`SeaColumn::open`).
+fn sea_foam(at: vec2<f32>, footprint: f32) -> f32 {
+    let p = sea_map_point(at);
+    let column = sea_column(floor(p));
+    if !column.open {
+        return 0.0;
+    }
+    let seconds = weather.sea.w;
+    let wind = weather.swell.x;
+    var cover = 0.0;
+    if column.shore <= swell::SURF_REACH_STORM + swell::SURF_TRAIL + 1.0 {
+        let phase = swell::surf_phase(at, seconds);
+        cover = swell::surf(phase, shore_distance(p), column.depth, wind);
+    }
+    if wind > swell::WHITECAP_WIND {
+        // the height of the swell there, as a share of its whole height; a crest breaks here and
+        // there along its length, not all of it
+        let crest = swell::swell_offset(at, seconds, 1.0, footprint).y;
+        let breaking = smoothstep(0.3, 0.7, value_noise(at / 7.0));
+        let deep = smoothstep(2.0, 6.0, column.depth);
+        cover = max(cover, swell::whitecaps(crest, wind) * breaking * deep);
+    }
+    // the points come first, the newest first (`Wakes::shading`)
+    for (var i = 0u; i < WAKE_POINTS; i++) {
+        let point = weather.wakes[i];
+        if point.w <= 0.0 {
+            break;
+        }
+        cover = max(cover, swell::wake(distance(at, point.xy), point.z, point.w));
+    }
+    return foam_lace(at, cover, seconds, footprint);
 }
 #endif
 #endif
@@ -1116,6 +1203,8 @@ fn hash4(cell: vec2<f32>) -> vec4<f32> {
 const FACE_FALLING: u32 = 3u;
 // `FaceColor::Water`
 const FACE_WATER: u32 = 2u;
+// The colour of the foam of the water
+const FOAM_COLOR: vec3<f32> = vec3(0.92, 0.96, 1.0);
 // How fast falling water slides down, in blocks a second.
 const FALL_SPEED: f32 = 2.2;
 
@@ -1794,9 +1883,20 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
         discard;
     }
 #endif
+    // The foam of the sea on its top faces and on the sheet (whose `uv` is where it rests)
+    var sea_foam_cover = 0.0;
+#ifdef SEA_SHEET
+    let on_sheet = colouring.sway == SWAY_SEA;
+    let sea_at = select(flat_position(in).xz, in.uv, on_sheet);
+    let sea_footprint = length(fwidth(sea_at));
+    if colouring.color == FACE_WATER && (on_sheet
+        || (flat_normal(in).y > 0.5 && abs(flat_position(in).y - weather.swell.y) < 0.01)) {
+        sea_foam_cover = sea_foam(sea_at, sea_footprint);
+    }
+#endif
     var texture = block_color(in);
     // falling water slides down, white with foam where it streaks
-    var foam = 0.0;
+    var foam = sea_foam_cover;
     if colouring.color == FACE_FALLING {
         let falling = falling_water(in);
         foam = falling.a;
@@ -1807,7 +1907,7 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
         color = water_tint(in, color);
     }
     if colouring.overlay == 0u {
-        texture = vec4(mix(texture.rgb * color, vec3(0.92, 0.96, 1.0), foam), mix(texture.a, 0.95, foam));
+        texture = vec4(mix(texture.rgb * color, FOAM_COLOR, foam), mix(texture.a, 0.95, foam));
     } else {
         // Only the overlay is coloured, drawn over the texture of the face
         let overlay = texture_color(colouring.overlay - 1u, in.uv);
@@ -1864,10 +1964,11 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
 #endif
             pbr_input.N = drawn_way(in, ripples);
         }
-        pbr_input.material.perceptual_roughness = 0.12;
+        // the foam is rough and reflects nothing
+        pbr_input.material.perceptual_roughness = mix(0.12, 0.9, sea_foam_cover);
         pbr_input.material.reflectance = vec3(0.5);
         let facing = abs(dot(pbr_input.N, pbr_input.V));
-        fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
+        fresnel = (0.02 + 0.98 * pow(1.0 - facing, 5.0)) * (1.0 - sea_foam_cover);
         pbr_input.material.base_color.a = mix(pbr_input.material.base_color.a, 1.0, fresnel);
         // Under the overcast, the water loses some of its blue to the grey of the sky
         let water_color = pbr_input.material.base_color.rgb;
@@ -1881,10 +1982,10 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
     }
     // Where the screen is not read, the depth of the water of the sea map colours it
     if shading.liquid != 0u && !screen_water && colouring.color == FACE_WATER && side_normal.y > 0.5 {
-        pbr_input.material.base_color = sea_color(
-            in,
-            pbr_input.material.base_color.rgb,
-            pbr_input.material.base_color.a,
+        pbr_input.material.base_color = mix(
+            sea_color(in, pbr_input.material.base_color.rgb, pbr_input.material.base_color.a),
+            vec4(FOAM_COLOR, 0.95),
+            sea_foam_cover,
         );
     }
     pbr_input.material.base_color = alpha_discard(pbr_input.material, pbr_input.material.base_color);
@@ -2023,10 +2124,13 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
 #ifdef DEPTH_PREPASS
     if screen_water {
         if is_front {
-            // (the foam of falling water stays white over what the surface shows)
+            // (the foam of falling water and of the sea stays white over what the surface shows,
+            // grey under an overcast sky rather than in the colour of the hidden sun)
             let lit = out.color.rgb;
             let surface = water_surface(in, pbr_input.N, pbr_input.V, lit * 0.5, sky);
-            out.color = vec4(mix(surface, lit, foam), 1.0);
+            let grey = dot(lit, vec3(0.3, 0.59, 0.11)) * FOAM_COLOR * 1.15;
+            let foam_lit = mix(lit, grey, 0.7 * weather.overcast);
+            out.color = vec4(mix(surface, foam_lit, foam), 1.0);
         } else {
             // From under the water, the surface shows what is above it, dimmed
             let uv = (in.position.xy - view.viewport.xy) / view.viewport.zw;

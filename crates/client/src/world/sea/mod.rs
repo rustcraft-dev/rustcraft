@@ -14,6 +14,8 @@
 //! Its cells are fine near its middle and coarser in rings farther out, and it moves with the
 //! camera by whole cells of its coarsest ring, so that its vertices never swim over the waves.
 
+mod wakes;
+
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
@@ -42,6 +44,8 @@ use crate::world::time::ClientTime;
 use crate::world::voxel::FaceColor;
 use crate::world::weather::ClientWeather;
 use crate::world::{GlobalMaterial, GraphicsSettings, MaterialResource};
+pub use wakes::WAKE_POINTS;
+use wakes::{leave_wakes, Wakes};
 
 /// How far from the camera the sheet is drawn, in blocks.
 pub const SHEET_RADIUS: f32 = 96.0;
@@ -82,14 +86,16 @@ const SHEET_FLOOR: i32 = SEA_LEVEL.div_euclid(TAG_STEP) * TAG_STEP;
 static NO_SWELL: LazyLock<bool> =
     LazyLock::new(|| std::env::var_os("RUSTCRAFT_NO_SWELL").is_some());
 
-/// What the shaders know of the sea sheet (`WeatherShading::sea` and `swell`): where the camera
-/// is on the flat land along x and z, the radius of the sheet, 0 while it is not drawn, and the
-/// time of the swell (`swell_seconds`); the wind over the sea (`wind_of`), the height of the sea
-/// at rest, and the way along x and z its vertices are moved on the ball (`SeaSheet::shift`).
+/// What the shaders know of the sea sheet and of the foam (`WeatherShading::sea`, `swell` and
+/// `wakes`): where the camera is on the flat land along x and z, the radius of the sheet, 0 while
+/// it is not drawn, and the time of the swell (`swell_seconds`); the wind over the sea
+/// (`wind_of`), the height of the sea at rest, and the way along x and z its vertices are moved
+/// on the ball (`SeaSheet::shift`); the points of the wakes (`Wakes::shading`).
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub struct SeaShading {
     pub sea: Vec4,
     pub swell: Vec4,
+    pub wakes: [Vec4; WAKE_POINTS],
 }
 
 /// The sea sheet, placed from the block `origin`, its vertices drawn with the block texture
@@ -146,12 +152,6 @@ fn sea_rest() -> f32 {
 fn follow_the_camera_with_the_sheet(
     mut commands: Commands,
     (graphics, materials, sea_map): (Res<GraphicsSettings>, Res<MaterialResource>, Res<SeaMap>),
-    (weather, clock, time, real): (
-        Option<Res<ClientWeather>>,
-        Option<Res<RemoteClock>>,
-        Res<ClientTime>,
-        Res<Time<Real>>,
-    ),
     cameras: Query<
         (&Transform, Has<CameraController>, Has<EyesInLiquid>),
         (With<Camera3d>, Without<PortalCamera>, Without<SeaSheet>),
@@ -174,13 +174,12 @@ fn follow_the_camera_with_the_sheet(
     };
     let eye = camera.translation;
     let water = ShaderFeatures::of(graphics.shaders).water && graphics.effects && !*NO_SWELL;
-    let on_the_maps = world_chart
-        .on_the_maps(eye.x, eye.z)
-        .cell(eye.floor().as_ivec3())
-        .xz();
-    let sea_near =
-        sea_map.open_sea_near(on_the_maps.div_euclid(IVec2::splat(CHUNK_SIZE)), SEA_REACH);
-    let mut shown = sheet_shown(water, eye.y, eyes_in_liquid, sea_near);
+    let mut shown = sheet_shown(
+        water,
+        eye.y,
+        eyes_in_liquid,
+        open_sea_near(eye, &world_chart, &sea_map),
+    );
     let origin = sheet_origin(eye);
 
     let tile = materials
@@ -262,24 +261,59 @@ fn follow_the_camera_with_the_sheet(
     };
     visibility.set_if_neq(wanted);
 
+    let radius = if shown { SHEET_RADIUS } else { 0.0 };
+    let sea = Vec4::new(eye.x, eye.z, radius, shading.sea.w);
+    let shift = sheet.shift.as_vec2();
+    let swell = Vec4::new(shading.swell.x, shading.swell.y, shift.x, shift.y);
+    if shading.sea != sea || shading.swell != swell {
+        shading.sea = sea;
+        shading.swell = swell;
+    }
+}
+
+/// Tells the shaders the time of the swell, the wind over the sea, the height of the sea at rest
+/// and the points of the wakes near the open sea, the sheet drawn or not: the foam is drawn on the
+/// top faces of the sea too.
+fn tell_the_shaders_of_the_sea(
+    weather: Option<Res<ClientWeather>>,
+    (clock, time, real): (Option<Res<RemoteClock>>, Res<ClientTime>, Res<Time<Real>>),
+    (world_chart, sea_map): (Res<WorldChart>, Res<SeaMap>),
+    cameras: Query<&GlobalTransform, (With<Camera3d>, Without<PortalCamera>)>,
+    wakes: Res<Wakes>,
+    mut shading: ResMut<SeaShading>,
+) {
+    // Far from the open sea there is no foam to move: the time stands still, and the weather is
+    // not written again each frame
+    let near = cameras
+        .iter()
+        .any(|camera| open_sea_near(camera.translation(), &world_chart, &sea_map));
+    if !near {
+        let still = SeaShading {
+            wakes: [Vec4::ZERO; WAKE_POINTS],
+            ..*shading
+        };
+        shading.set_if_neq(still);
+        return;
+    }
     let tick = clock
         .and_then(|clock| clock.render_tick(real.elapsed_secs_f64()))
         .unwrap_or(time.0 as f64);
     let wind = weather.map_or(0.0, |weather| wind_of(weather.rain, weather.thunder));
-    shading.set_if_neq(SeaShading {
-        sea: Vec4::new(
-            eye.x,
-            eye.z,
-            if shown { SHEET_RADIUS } else { 0.0 },
-            swell_seconds(tick),
-        ),
-        swell: Vec4::new(
-            wind,
-            SEA_SURFACE,
-            sheet.shift.x as f32,
-            sheet.shift.y as f32,
-        ),
-    });
+    let told = SeaShading {
+        sea: shading.sea.with_w(swell_seconds(tick)),
+        swell: Vec4::new(wind, SEA_SURFACE, shading.swell.z, shading.swell.w),
+        wakes: wakes.shading(real.elapsed_secs_f64()),
+    };
+    shading.set_if_neq(told);
+}
+
+/// Whether the open sea lies within `SEA_REACH` chunks of `eye`, on the maps of the world.
+fn open_sea_near(eye: Vec3, world_chart: &WorldChart, sea_map: &SeaMap) -> bool {
+    let on_the_maps = world_chart
+        .on_the_maps(eye.x, eye.z)
+        .cell(eye.floor().as_ivec3())
+        .xz();
+    sea_map.open_sea_near(on_the_maps.div_euclid(IVec2::splat(CHUNK_SIZE)), SEA_REACH)
 }
 
 /// The point, in units of `FINEST_CELL` from the middle of the sheet, of the vertex `index`.
@@ -385,17 +419,25 @@ pub fn sea_plugin(app: &mut App) {
     embed_shader!(app, "swell.wgsl");
     std::mem::forget::<Handle<Shader>>(load_embedded_asset!(&*app, "swell.wgsl"));
     app.init_resource::<SeaShading>()
+        .init_resource::<Wakes>()
         .add_systems(
             OnExit(GameState::Game),
-            |mut shading: ResMut<SeaShading>| {
+            |mut shading: ResMut<SeaShading>, mut wakes: ResMut<Wakes>| {
                 *shading = SeaShading::default();
+                *wakes = Wakes::default();
             },
         )
         .add_systems(
             Update,
-            follow_the_camera_with_the_sheet
-                .after(update_sea_map_system)
-                .after(GameSet::Camera)
+            (
+                follow_the_camera_with_the_sheet
+                    .after(update_sea_map_system)
+                    .after(GameSet::Camera),
+                leave_wakes.after(GameSet::Camera),
+                tell_the_shaders_of_the_sea
+                    .after(follow_the_camera_with_the_sheet)
+                    .after(leave_wakes),
+            )
                 .before(weather_shading_system)
                 .run_if(in_state(GameState::Game)),
         );
@@ -406,8 +448,10 @@ mod tests {
     use super::*;
     use crate::world::wgsl_constant;
     use shared::sea::{
-        Wave, CALM_AMPLITUDE, LOOP_SECS, SHOAL_FROM, SHOAL_FULL, SHOAL_LEAST, STEEPNESS,
-        STORM_AMPLITUDE, WAVES,
+        Wave, CALM_AMPLITUDE, FRINGE, FRINGE_WHITE, LOOP_SECS, SHOAL_FROM, SHOAL_FULL, SHOAL_LEAST,
+        STEEPNESS, STORM_AMPLITUDE, SURF_CALM, SURF_DEPTH, SURF_REACH_CALM, SURF_REACH_STORM,
+        SURF_TRAIL, SURF_WAVE, WAKE_SECS, WAKE_SPREAD, WAKE_WIDTH, WAVES, WHITECAP_CREST_GALE,
+        WHITECAP_CREST_LOW, WHITECAP_WIND,
     };
 
     /// The numbers of the vector constant `name` in the WGSL `source`.
@@ -438,6 +482,19 @@ mod tests {
             ("SHOAL_LEAST", SHOAL_LEAST),
             ("SHOAL_FROM", SHOAL_FROM),
             ("SHOAL_FULL", SHOAL_FULL),
+            ("SURF_REACH_CALM", SURF_REACH_CALM),
+            ("SURF_REACH_STORM", SURF_REACH_STORM),
+            ("SURF_TRAIL", SURF_TRAIL),
+            ("SURF_DEPTH", SURF_DEPTH),
+            ("FRINGE", FRINGE),
+            ("FRINGE_WHITE", FRINGE_WHITE),
+            ("SURF_CALM", SURF_CALM),
+            ("WHITECAP_WIND", WHITECAP_WIND),
+            ("WHITECAP_CREST_LOW", WHITECAP_CREST_LOW),
+            ("WHITECAP_CREST_GALE", WHITECAP_CREST_GALE),
+            ("WAKE_SECS", WAKE_SECS),
+            ("WAKE_SPREAD", WAKE_SPREAD),
+            ("WAKE_WIDTH", WAKE_WIDTH),
         ] {
             assert_eq!(wgsl_constant(source, name), value, "{name}");
         }
@@ -462,6 +519,9 @@ mod tests {
         }
         // and no wave of the shader that the game has not
         assert!(!source.contains(&format!("SWELL_WAVE_{}:", WAVES.len())));
+        // the shader times the surf by the wave the game does
+        assert!(source.contains(&format!("let wave = SWELL_WAVE_{SURF_WAVE};")));
+        assert!(source.contains(&format!("SWELL_SHARE_{SURF_WAVE}.y")));
     }
 
     #[test]

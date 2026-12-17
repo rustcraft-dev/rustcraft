@@ -54,6 +54,10 @@ struct Weather {
     // its vertices are moved on the ball of a round world
     sea: vec4<f32>,
     swell: vec4<f32>,
+    // The points the boats and the swimmers left at the surface of the sea (`WAKE_POINTS` in
+    // `world/sea/wakes.rs`): each one's place along x and z on the flat land, its age in seconds
+    // and its strength, 0 for no point
+    wakes: array<vec4<f32>, 24>,
     // A bit for each cell of one period of the pattern, set where the cell holds a cloud under
     // a clear sky: cell (x, z) is bit `x % 32` of word `(z * PERIOD + x) / 32`
     cloud_cells: array<u32, 2048>,

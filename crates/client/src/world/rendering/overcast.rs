@@ -28,7 +28,7 @@ use crate::world::biome_look::{AirLook, BiomeAir};
 use crate::world::celestial::{sky_rotation, smoothstep, sun_height};
 use crate::world::clouds::{field::clear_cells, CloudShadows, CLOUD_WORDS, SPEED};
 use crate::world::lightning::Lightning;
-use crate::world::sea::SeaShading;
+use crate::world::sea::{SeaShading, WAKE_POINTS};
 use crate::world::shaders::ShaderFeatures;
 use crate::world::time::{local_clock, ClientTime, LocalHour};
 use crate::world::under_veil::{sky_tick, UnderVeil};
@@ -287,6 +287,10 @@ pub struct WeatherShading {
     /// over the sea, the height of the sea at rest, and the way its vertices are moved on the ball.
     pub sea: Vec4,
     pub swell: Vec4,
+    /// The points the boats and the swimmers left at the surface of the sea (`world::sea::wakes`):
+    /// each one's place along x and z on the flat land, its age in seconds and its strength, 0 for
+    /// no point.
+    pub wakes: [Vec4; WAKE_POINTS],
     /// The cells of one period of the pattern that hold a cloud under a clear sky, a bit each
     /// (`field::clear_cells`).
     pub cloud_cells: [u32; CLOUD_WORDS],
@@ -318,6 +322,7 @@ impl Default for WeatherShading {
             cloud_shadows: Vec4::ZERO,
             sea: Vec4::ZERO,
             swell: Vec4::ZERO,
+            wakes: [Vec4::ZERO; WAKE_POINTS],
             cloud_cells: [0; CLOUD_WORDS],
         }
     }
@@ -355,6 +360,7 @@ impl WeatherShading {
             cloud_shadows: Vec4::ZERO,
             sea: Vec4::ZERO,
             swell: Vec4::ZERO,
+            wakes: [Vec4::ZERO; WAKE_POINTS],
             cloud_cells: *clear_cells(),
         }
     }
@@ -388,6 +394,7 @@ impl WeatherShading {
         Self {
             sea: sea.sea,
             swell: sea.swell,
+            wakes: sea.wakes,
             ..self
         }
     }

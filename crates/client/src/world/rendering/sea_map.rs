@@ -752,6 +752,10 @@ mod tests {
             crate::world::wgsl_constant(source, "SEA_OPEN"),
             f32::from(OPEN_SEA)
         );
+        assert_eq!(
+            crate::world::wgsl_constant(source, "SEA_SHORE_REACH"),
+            SHORE_REACH as f32
+        );
         // the open sea's bit lies above every distance to the shore
         assert!(SHORE_REACH < i32::from(OPEN_SEA));
     }
