@@ -1,7 +1,6 @@
 # The Living Sea: an ocean overhaul
 
-**Status:** accepted 2026-12-17, being built. Branch `feat/living-sea` (worktree
-`main-worktrees/ocean-study`). The vision (in-game shots of today, six concept arts, the swell
+**Status:** accepted and built 2026-12-17, the eighteen lots of the five waves. The vision (in-game shots of today, six concept arts, the swell
 demonstrator, the sea-floor section, the sea atlas, decisions) is the artifact "La Mer vivante"
 (https://claude.ai/artifact/BVBn9kkumPeWaDfEVP8Cqz, private to the owner).
 
@@ -35,7 +34,8 @@ Today (main 7f2885f31):
    the generation: new worlds only, behind the Atlas biome set (`WorldGenSettings::biomes`), the
    Classic set stays byte-identical.
 3. **Depth tripled** in new worlds: abyssal plain near y −20 (about 80 blocks of water), trenches
-   down to y −100. No cave within 8 blocks of the sea floor, except the sea caves of wave 5.
+   down to y −100 (built: down to about y −48, as bedrock lies at −64). No cave within 8 blocks of
+   the sea floor, except the sea caves of wave 5.
 4. **No tides.** Swell and foam instead.
 5. **Continuous light in water.** The loss of one sky-light level per water cell is replaced by a
    continuous attenuation in the shader. Deep lakes change look too.
