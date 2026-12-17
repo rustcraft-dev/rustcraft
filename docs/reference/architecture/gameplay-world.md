@@ -285,10 +285,14 @@ reaches (`caverns/formations.rs`). It runs after the ores, and a cell is the sam
 generated first. The creatures: the Mossback, an animal, and the Shardling, a hostile, are born with the animals of their chunk
 (`chunk_creatures`, `mob/birth.rs`); the Slagcrawler appears in the dark on basalt and magma (`spawn_kind`), as
 the Shardling on geodestone; its bite burns (`inflicted_effect`), as magma does who stands on it
-without sneaking (`fire::stands_on_magma`). The fish (`MobKind::is_aquatic`) live in
+without sneaking (`fire::stands_on_magma`). The fish (`MobKind::is_aquatic`, Glintfin and Shoalback) live in
 `crates/server/src/mob/swim.rs`: no gravity in water, still a while, then a swim to a spot nearby or back
 to the middle of their kind within 10 blocks (`school`), a dart away from a player within 4
-blocks; out of the water they flop toward it. `/locate` finds the nearest wreck by region and the
+blocks; out of the water they flop toward it. The creatures of the living sea
+(`MobKind::is_sea_creature`: dolphin, sea turtle, manta ray, stingray, jellyfish, octopus, and the
+crab, which walks as the animals do, sideways) live in `crates/server/src/mob/sea_life.rs`, and come
+by themselves around the players to the water that suits them by depth, floor and temperature
+(`sea_life::spawning_system`), going once every player is far. `/locate` finds the nearest wreck by region and the
 nearest cell of a cave biome on a grid of 16 blocks at three heights.
 
 The hostiles of the biomes (`crates/server/src/mob/bestiary.rs`, handed their kinds by `hostile::act`)

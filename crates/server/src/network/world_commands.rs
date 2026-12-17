@@ -1022,8 +1022,9 @@ fn summon(
             true => ServerMob::young(kind, place),
             false => ServerMob::new(kind, place),
         };
-        // a whale summoned stays when no player is near, as no wild one does
-        if kind.is_sea_giant() {
+        // a whale or a creature of the sea summoned stays when no player is near, as no wild one
+        // does
+        if kind.is_sea_giant() || kind.is_sea_creature() {
             mob.hatched = Some(place);
         }
         let stand = |feet: Vec3| feet + Vec3::Y * (mob.height / 2.0 + 0.01);

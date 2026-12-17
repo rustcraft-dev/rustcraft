@@ -47,7 +47,7 @@ pub fn school(
     // What the shoals are made of, not the whole fish
     let fish: Vec<(MobId, MobKind, Vec3, bool)> = awake
         .iter(mobs)
-        .filter(|(_, mob)| mob.kind.is_aquatic())
+        .filter(|(_, mob)| mob.kind.is_aquatic() && !mob.kind.is_sea_creature())
         .map(|(id, mob)| {
             // a school draws the fish alone to it, but moves by itself (`super::school`)
             let choosing =
@@ -166,7 +166,7 @@ fn hover(mob: &mut ServerMob, rng: &mut impl Rng) {
 }
 
 /// Whether a fish's box at `position` lies in the water: its middle, its bottom and its top.
-fn in_water_at(mob: &ServerMob, chunks: &ChunkMap, position: Vec3) -> bool {
+pub(super) fn in_water_at(mob: &ServerMob, chunks: &ChunkMap, position: Vec3) -> bool {
     let half = mob.height / 2.0;
     [-half, 0.0, half]
         .into_iter()
@@ -195,7 +195,7 @@ fn swim_towards(mob: &mut ServerMob, chunks: &ChunkMap, direction: Vec3, distanc
 
 /// A fish out of the water hops, towards the nearest water within `WATER_SEARCH` if there is
 /// some, anywhere else.
-fn flop(mob: &mut ServerMob, chunks: &ChunkMap, rng: &mut impl Rng) {
+pub(super) fn flop(mob: &mut ServerMob, chunks: &ChunkMap, rng: &mut impl Rng) {
     mob.action = MobAction::Idle;
     if !mob.on_ground || !rng.gen_ratio(1, 12) {
         return;

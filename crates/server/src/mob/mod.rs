@@ -25,6 +25,7 @@ pub mod rewind;
 pub mod riding;
 pub mod school;
 pub mod scripted;
+pub mod sea_life;
 pub mod sleep;
 pub mod spawning;
 mod swim;

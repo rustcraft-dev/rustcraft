@@ -151,10 +151,25 @@ pub enum MobKind {
     /// that swims, about 30 blocks long, often with a calf, a smaller whale, at its side. It
     /// never fights, surfaces to breathe and now and then leaps clear of the water.
     Whale,
+    /// The creatures of the living sea (`is_sea_creature`, `server::mob::sea_life`,
+    /// `docs/rfcs/living-sea.md`, L12): the dolphin, in pods near the surface, which leaps out
+    /// of the water and escorts the swimmers and the boats; the sea turtle of the warm
+    /// shallows, which comes up to breathe; the manta ray, gliding in mid water; the stingray,
+    /// flat on the sandy floors; the jellyfish, drifting in groups, which stings who touches it;
+    /// the crab of the beaches and shallow floors, which pinches who strikes it; and the
+    /// octopus of the rocky floors, which takes the colour of the floor and flees in a cloud of
+    /// ink.
+    Dolphin,
+    SeaTurtle,
+    MantaRay,
+    Stingray,
+    Jellyfish,
+    Crab,
+    Octopus,
 }
 
 impl MobKind {
-    pub const ALL: [MobKind; 65] = [
+    pub const ALL: [MobKind; 72] = [
         MobKind::Fox,
         MobKind::Sheep,
         MobKind::Cow,
@@ -220,6 +235,13 @@ impl MobKind {
         MobKind::Deer,
         MobKind::Elk,
         MobKind::Whale,
+        MobKind::Dolphin,
+        MobKind::SeaTurtle,
+        MobKind::MantaRay,
+        MobKind::Stingray,
+        MobKind::Jellyfish,
+        MobKind::Crab,
+        MobKind::Octopus,
     ];
 
     /// The number of this kind, that of its numbers in `Content::mobs` and of its name in
@@ -293,6 +315,13 @@ impl MobKind {
             MobKind::Deer => 62,
             MobKind::Elk => 63,
             MobKind::Whale => 64,
+            MobKind::Dolphin => 65,
+            MobKind::SeaTurtle => 66,
+            MobKind::MantaRay => 67,
+            MobKind::Stingray => 68,
+            MobKind::Jellyfish => 69,
+            MobKind::Crab => 70,
+            MobKind::Octopus => 71,
             MobKind::Pack(n) => Self::ALL.len() + usize::from(n),
         }
     }
@@ -367,9 +396,27 @@ impl MobKind {
     }
 
     /// Whether mobs of this kind live in the water, which they swim in and do not leave: the
-    /// fish (`server::mob::swim`).
+    /// fish (`server::mob::swim`), and the creatures of the sea that swim
+    /// (`server::mob::sea_life`), all but the crab, which walks.
     pub fn is_aquatic(self) -> bool {
         matches!(self, MobKind::Glintfin | MobKind::Shoalback)
+            || self.is_sea_creature() && self != MobKind::Crab
+    }
+
+    /// Whether mobs of this kind are creatures of the living sea (`server::mob::sea_life`):
+    /// animals that come by themselves to the waters and the shores that suit them, around the
+    /// players, and go once no player is near, unless hatched or summoned.
+    pub fn is_sea_creature(self) -> bool {
+        matches!(
+            self,
+            MobKind::Dolphin
+                | MobKind::SeaTurtle
+                | MobKind::MantaRay
+                | MobKind::Stingray
+                | MobKind::Jellyfish
+                | MobKind::Crab
+                | MobKind::Octopus
+        )
     }
 
     /// Whether this kind is a boss: hostile, but neither born, pushed, removed nor saved with the
@@ -658,6 +705,13 @@ impl MobKind {
             MobKind::Deer => "Deer",
             MobKind::Elk => "Elk",
             MobKind::Whale => "Whale",
+            MobKind::Dolphin => "Dolphin",
+            MobKind::SeaTurtle => "Sea Turtle",
+            MobKind::MantaRay => "Manta Ray",
+            MobKind::Stingray => "Stingray",
+            MobKind::Jellyfish => "Jellyfish",
+            MobKind::Crab => "Crab",
+            MobKind::Octopus => "Octopus",
             MobKind::Pack(_) => {
                 let props = self.props();
                 return match props.display.as_ref().and_then(|name| name.en.clone()) {

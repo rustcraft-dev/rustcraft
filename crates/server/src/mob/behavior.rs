@@ -93,6 +93,14 @@ fn flee_speed(kind: MobKind) -> f32 {
         | MobKind::IronCastellan
         | MobKind::Tidecaller => super::hostile::own_speed(kind),
         MobKind::Glintfin | MobKind::Shoalback => super::swim::DART_SPEED,
+        // They swim by themselves (`super::sea_life`); the crab scuttles off
+        MobKind::Dolphin
+        | MobKind::SeaTurtle
+        | MobKind::MantaRay
+        | MobKind::Stingray
+        | MobKind::Jellyfish
+        | MobKind::Octopus => 8.0,
+        MobKind::Crab => 2.5,
         MobKind::Mossback => 1.2,
         MobKind::Ember
         | MobKind::FrostShard
@@ -133,7 +141,9 @@ fn flee_speed(kind: MobKind) -> f32 {
 
 /// Whether a mob eats the grass.
 fn grazes(kind: MobKind) -> bool {
-    !matches!(kind, MobKind::Fox | MobKind::Wolf | MobKind::Cat) && kind.is_animal()
+    !matches!(kind, MobKind::Fox | MobKind::Wolf | MobKind::Cat)
+        && !kind.is_sea_creature()
+        && kind.is_animal()
 }
 
 pub fn mob_behavior_system(mut world_map: ResMut<ServerWorldMap>) {
@@ -154,6 +164,7 @@ pub fn mob_behavior_system(mut world_map: ResMut<ServerWorldMap>) {
     {
         let _span = bevy::log::info_span!("mobs::school").entered();
         super::swim::school(mobs, awake, chunks.globes(), &mut rand::thread_rng());
+        super::sea_life::gather(mobs, awake, chunks.globes());
         super::bestiary::rally(mobs, awake, chunks.globes());
     }
     let mut pack = {
@@ -564,6 +575,10 @@ fn act(
         super::school::act(mob, chunks, players, delta, rng);
         return None;
     }
+    if mob.kind.is_sea_creature() && mob.kind.is_aquatic() {
+        super::sea_life::act(mob, chunks, players, difficulty, delta, rng);
+        return None;
+    }
     if mob.kind.is_aquatic() {
         super::swim::act(mob, chunks, players, delta, rng);
         return None;
@@ -588,6 +603,9 @@ fn act(
         return None;
     }
     wander_or_flee(mob, chunks, players, delta, rng, pathing);
+    if mob.kind == MobKind::Crab {
+        super::sea_life::sidle(mob);
+    }
     None
 }
 
@@ -807,7 +825,7 @@ pub(super) fn rest(mob: &mut ServerMob, rng: &mut impl Rng) {
     mob.velocity.z = 0.0;
 }
 
-/// Sends the mob to a spot nearby it can stand on, on no way through a liquid, or lets it rest again when it finds none. A
+/// Sends the mob to a spot nearby it can stand on, on no way through a liquid (a crab wades), or lets it rest again when it finds none. A
 /// mob that does not walk (`walk_speed` 0) rests.
 fn start_walk(mob: &mut ServerMob, chunks: &ChunkMap, rng: &mut impl Rng) {
     if walk_speed(mob.kind) == 0.0 {
@@ -819,10 +837,17 @@ fn start_walk(mob: &mut ServerMob, chunks: &ChunkMap, rng: &mut impl Rng) {
             .normalize_or_zero()
             * rng.gen_range(WANDER_DISTANCE);
         let spot = mob.position + offset;
-        if goes_over_liquid(chunks, mob.position, spot, feet) {
+        // A crab walks the sea floor as well as the beach
+        let wades = mob.kind == MobKind::Crab;
+        if !wades && goes_over_liquid(chunks, mob.position, spot, feet) {
             continue;
         }
-        if let Some(ground) = ground_under(chunks, spot.x, spot.z, feet) {
+        let ground = if wades {
+            super::sea_life::floor_under(chunks, spot.x, spot.z, feet, WANDER_DROP)
+        } else {
+            ground_under(chunks, spot.x, spot.z, feet)
+        };
+        if let Some(ground) = ground {
             mob.action = MobAction::Walk;
             mob.target = MobTarget::Position(spot.with_y(ground + mob.height / 2.0));
             mob.action_ticks = WALK_TICKS;

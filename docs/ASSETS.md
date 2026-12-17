@@ -544,6 +544,15 @@ Anemone, Posidonia and Seashell.
   cry2.ogg, hurt.ogg and roar.ogg, and sounds/giant spout.ogg and breach.ogg.
 - Drawn by `tools/assetgen/generate_spawn_eggs.py` (2): items/WhaleSpawnEgg and WhaleCalfSpawnEgg.
 
+## Added after the audit, the creatures of the living sea (35)
+
+- Built by `tools/assetgen/generate_sea_life.py` (MIT, our own designs) (7): models/animated/Dolphin,
+  SeaTurtle, MantaRay, Stingray, Jellyfish, Crab and Octopus.
+- Synthesised by `tools/assetgen/generate_sea_life_sounds.py` (21): sounds/mob/dolphin, sea_turtle,
+  manta_ray, stingray, jellyfish, crab and octopus, each cry1.ogg, cry2.ogg and hurt.ogg.
+- Drawn by `tools/assetgen/generate_spawn_eggs.py` (7): items/DolphinSpawnEgg, SeaTurtleSpawnEgg,
+  MantaRaySpawnEgg, StingraySpawnEgg, JellyfishSpawnEgg, CrabSpawnEgg and OctopusSpawnEgg.
+
 ## To do before the release
 
 1. Read XSSheep's page, and settle the 79 files of B and C with Nova_Wostra or with XSSheep's originals.

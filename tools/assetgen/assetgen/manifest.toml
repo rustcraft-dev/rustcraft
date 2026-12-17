@@ -1301,6 +1301,31 @@ outputs = [
     "assets/graphics/base_textures/items/RawMackerel.png",
 ]
 
+[targets.sea_life]
+kind = "model"
+runner = "blender"
+outputs = [
+    "assets/models/animated/Crab.glb",
+    "assets/models/animated/Dolphin.glb",
+    "assets/models/animated/Jellyfish.glb",
+    "assets/models/animated/MantaRay.glb",
+    "assets/models/animated/Octopus.glb",
+    "assets/models/animated/SeaTurtle.glb",
+    "assets/models/animated/Stingray.glb",
+]
+
+[targets.sea_life_sounds]
+kind = "sound"
+outputs = [
+    "assets/sounds/mob/crab/*.ogg",
+    "assets/sounds/mob/dolphin/*.ogg",
+    "assets/sounds/mob/jellyfish/*.ogg",
+    "assets/sounds/mob/manta_ray/*.ogg",
+    "assets/sounds/mob/octopus/*.ogg",
+    "assets/sounds/mob/sea_turtle/*.ogg",
+    "assets/sounds/mob/stingray/*.ogg",
+]
+
 [targets.sheep]
 kind = "model"
 runner = "blender"
@@ -1659,7 +1684,9 @@ outputs = [
     "assets/graphics/base_textures/items/ColossalEmberWyrmSpawnEgg.png",
     "assets/graphics/base_textures/items/ColossalTitanSpawnEgg.png",
     "assets/graphics/base_textures/items/CowSpawnEgg.png",
+    "assets/graphics/base_textures/items/CrabSpawnEgg.png",
     "assets/graphics/base_textures/items/DeerSpawnEgg.png",
+    "assets/graphics/base_textures/items/DolphinSpawnEgg.png",
     "assets/graphics/base_textures/items/DonkeySpawnEgg.png",
     "assets/graphics/base_textures/items/DrownerSpawnEgg.png",
     "assets/graphics/base_textures/items/DunecallerSpawnEgg.png",
@@ -1687,15 +1714,19 @@ outputs = [
     "assets/graphics/base_textures/items/HugeTitanSpawnEgg.png",
     "assets/graphics/base_textures/items/HushstalkerSpawnEgg.png",
     "assets/graphics/base_textures/items/IronCastellanSpawnEgg.png",
+    "assets/graphics/base_textures/items/JellyfishSpawnEgg.png",
     "assets/graphics/base_textures/items/LibrarianSpawnEgg.png",
+    "assets/graphics/base_textures/items/MantaRaySpawnEgg.png",
     "assets/graphics/base_textures/items/MasonSpawnEgg.png",
     "assets/graphics/base_textures/items/MossbackSpawnEgg.png",
     "assets/graphics/base_textures/items/MuleSpawnEgg.png",
     "assets/graphics/base_textures/items/ObsidianSentinelSpawnEgg.png",
+    "assets/graphics/base_textures/items/OctopusSpawnEgg.png",
     "assets/graphics/base_textures/items/PigSpawnEgg.png",
     "assets/graphics/base_textures/items/RabbitSpawnEgg.png",
     "assets/graphics/base_textures/items/RimebackSpawnEgg.png",
     "assets/graphics/base_textures/items/RollerSpawnEgg.png",
+    "assets/graphics/base_textures/items/SeaTurtleSpawnEgg.png",
     "assets/graphics/base_textures/items/ShardlingSpawnEgg.png",
     "assets/graphics/base_textures/items/SheepSpawnEgg.png",
     "assets/graphics/base_textures/items/ShepherdSpawnEgg.png",
@@ -1703,6 +1734,7 @@ outputs = [
     "assets/graphics/base_textures/items/SlagcrawlerSpawnEgg.png",
     "assets/graphics/base_textures/items/SmithSpawnEgg.png",
     "assets/graphics/base_textures/items/SnatchlingSpawnEgg.png",
+    "assets/graphics/base_textures/items/StingraySpawnEgg.png",
     "assets/graphics/base_textures/items/StumplingSpawnEgg.png",
     "assets/graphics/base_textures/items/ThornwardenSpawnEgg.png",
     "assets/graphics/base_textures/items/TidecallerSpawnEgg.png",

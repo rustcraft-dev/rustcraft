@@ -69,7 +69,7 @@ fn water_surface(mob: &ServerMob, chunks: &ChunkMap) -> Option<f32> {
 fn sunk(mob: &ServerMob, chunks: &ChunkMap) -> Option<f32> {
     if matches!(
         mob.kind,
-        MobKind::Drowner | MobKind::Cinderling | MobKind::GustOwl
+        MobKind::Drowner | MobKind::Cinderling | MobKind::GustOwl | MobKind::Crab
     ) || mob.kind.is_aquatic()
     {
         return None;

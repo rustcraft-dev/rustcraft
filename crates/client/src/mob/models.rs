@@ -152,8 +152,10 @@ mod tests {
     #[test]
     fn the_gust_owl_is_drawn_with_its_talons_at_the_bottom_of_its_box() {
         assert_eq!(model_lift(MobKind::GustOwl), 0.4375);
-        for kind in MobKind::ALL.into_iter().filter(|&k| k != MobKind::GustOwl) {
-            assert_eq!(model_lift(kind), 0.0, "{kind:?}");
+        // A lift lowers the model within its box, never out of it
+        for kind in MobKind::ALL {
+            let lift = model_lift(kind);
+            assert!((0.0..kind.size().y).contains(&lift), "{kind:?}");
         }
         assert!(!MobClip::Walk.plays_once());
     }

@@ -57,6 +57,13 @@
         "hushstalker_spawn_egg": (spawned_mob: Hushstalker, category: Mobs),
         "deer_spawn_egg": (spawned_mob: Deer, category: Mobs),
         "elk_spawn_egg": (spawned_mob: Elk, category: Mobs),
+        "dolphin_spawn_egg": (spawned_mob: Dolphin, category: Mobs),
+        "sea_turtle_spawn_egg": (spawned_mob: SeaTurtle, category: Mobs),
+        "manta_ray_spawn_egg": (spawned_mob: MantaRay, category: Mobs),
+        "stingray_spawn_egg": (spawned_mob: Stingray, category: Mobs),
+        "jellyfish_spawn_egg": (spawned_mob: Jellyfish, category: Mobs),
+        "crab_spawn_egg": (spawned_mob: Crab, category: Mobs),
+        "octopus_spawn_egg": (spawned_mob: Octopus, category: Mobs),
         // the boss and the guardians: hatched, a guardian fights where it was put and is gone once
         // beaten, its structure untouched; the Ember Mother comes only to a world without a lair
         "ember_mother_spawn_egg": (spawned_mob: EmberMother, category: Mobs),
@@ -245,6 +252,85 @@
             model: "models/animated/Elk.glb",
             clips: [Attack, Eat, Idle, Run, Walk],
             sounds: "elk",
+        ),
+        // The creatures of the living sea (`server::mob::sea_life`), the models of
+        // `tools/assetgen/generate_sea_life.py`. All but the crab swim by themselves: their walk
+        // speed is unused, their speeds are those of `sea_life`
+        "dolphin": (
+            health: 10,
+            // 2.6 blocks from its beak to its flukes, which reach out of the box
+            size: (0.9, 0.7, 0.9),
+            walk_speed: 0.0,
+            experience: 2,
+            model: "models/animated/Dolphin.glb",
+            clips: [Idle, Run, Walk],
+            sounds: "dolphin",
+        ),
+        "sea_turtle": (
+            health: 16,
+            // its shell; its flippers, 2.2 blocks from tip to tip, reach out of the box
+            size: (1.0, 0.5, 1.0),
+            walk_speed: 0.0,
+            experience: 2,
+            model: "models/animated/SeaTurtle.glb",
+            clips: [Idle, Walk],
+            sounds: "sea_turtle",
+        ),
+        "manta_ray": (
+            health: 14,
+            // its body; its wings, 2.5 blocks from tip to tip, reach out of the box
+            size: (1.5, 0.35, 1.5),
+            walk_speed: 0.0,
+            experience: 2,
+            model: "models/animated/MantaRay.glb",
+            clips: [Idle, Run, Walk],
+            sounds: "manta_ray",
+        ),
+        "stingray": (
+            health: 5,
+            size: (0.8, 0.2, 0.8),
+            walk_speed: 0.0,
+            experience: 1,
+            model: "models/animated/Stingray.glb",
+            clips: [Idle, Run, Walk],
+            sounds: "stingray",
+        ),
+        "jellyfish": (
+            health: 4,
+            // its bell over its tentacles; its sting is `sea_life::STING`
+            size: (0.7, 1.15, 0.7),
+            walk_speed: 0.0,
+            experience: 1,
+            model: "models/animated/Jellyfish.glb",
+            clips: [Attack, Idle, Walk],
+            sounds: "jellyfish",
+        ),
+        "crab": (
+            health: 6,
+            size: (0.6, 0.4, 0.6),
+            walk_speed: 0.8,
+            // It looks for nobody: struck, it scuttles at who struck it and pinches
+            hunt: (sight: 0.0, forget: 8.0, speed: 1.6),
+            strike: (damage: 1, reach: 0.9, cooldown: 20, knock_back: 1.0),
+            experience: 1,
+            model: "models/animated/Crab.glb",
+            clips: [Attack, Idle, Walk],
+            // its legs reach a voxel under its shell
+            lift: 0.0625,
+            sounds: "crab",
+        ),
+        "octopus": (
+            health: 8,
+            size: (0.8, 0.75, 0.8),
+            walk_speed: 0.0,
+            experience: 1,
+            // its ink
+            drops: [
+                (item: "black_dye", count: Odds(1, 2)),
+            ],
+            model: "models/animated/Octopus.glb",
+            clips: [Idle, Run, Walk],
+            sounds: "octopus",
         ),
         "gnawer": (
             health: 6,

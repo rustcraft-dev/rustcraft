@@ -1386,7 +1386,8 @@ pub(crate) fn hatch(chunks: &ChunkMap, mob: &SpawnedMob) -> ServerMob {
     let tier =
         DepthTier::of(chunks, mob.position.floor().as_ivec3()).filter(|_| mob.kind.is_hostile());
     let mut hatched = ServerMob::new(mob.kind, mob.position).in_tier(tier);
-    if mob.kind.is_guardian() || mob.kind.is_scripted() {
+    // a creature of the sea hatched stays when no player is near, as no wild one does
+    if mob.kind.is_guardian() || mob.kind.is_scripted() || mob.kind.is_sea_creature() {
         hatched.hatched = Some(mob.position - Vec3::Y * (mob.kind.size().y / 2.0));
     }
     if mob.kind.is_guardian() {

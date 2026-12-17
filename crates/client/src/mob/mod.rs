@@ -14,6 +14,7 @@ mod leads;
 mod models;
 mod potions;
 pub mod school;
+mod sea_life;
 pub(crate) mod strikes;
 mod sync;
 mod whales;
@@ -48,6 +49,7 @@ pub fn mob_plugin(app: &mut App) {
         .init_resource::<giants::Dust>()
         .init_resource::<giants::BreathLook>()
         .init_resource::<whales::SprayLook>()
+        .init_resource::<sea_life::SeaLook>()
         .add_message::<strikes::PlayerStruckSeen>()
         .add_observer(culling::mark_ready_models)
         .add_systems(
@@ -85,6 +87,13 @@ pub fn mob_plugin(app: &mut App) {
                 ),
             )
                 .chain()
+                .run_if(in_state(GameState::Game)),
+        )
+        .add_systems(
+            Update,
+            (sea_life::camouflage_octopuses, sea_life::ink_and_splashes)
+                .after(hurt::flash_hurt_mobs)
+                .after(interpolate_mobs)
                 .run_if(in_state(GameState::Game)),
         )
         .add_systems(OnExit(GameState::Game), forget_mobs)

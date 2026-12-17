@@ -67,6 +67,13 @@ EGGS = {
     "Elk": ("#5c3f2c", "#d8bf91"),
     "Whale": ("#3a4652", "#d4dade"),
     "WhaleCalf": ("#5a6874", "#e3e8ea"),
+    "Dolphin": ("#5d7383", "#dfe6ea"),
+    "SeaTurtle": ("#6b5a2e", "#86955f"),
+    "MantaRay": ("#22282f", "#e6ebee"),
+    "Stingray": ("#a08866", "#6e5c43"),
+    "Jellyfish": ("#d3c0ea", "#ff8fd0"),
+    "Crab": ("#c4502b", "#e8b48a"),
+    "Octopus": ("#b9522c", "#e7c25a"),
 }
 # The giants (`docs/rfcs/giants.md`): an egg of each size, its tier's word before the name
 GIANTS = {
