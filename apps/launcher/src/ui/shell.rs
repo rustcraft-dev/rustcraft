@@ -211,6 +211,9 @@ fn game(app: &mut App, ui: &mut Ui, body: Rect) {
 
 /// The wiki, at the bottom of the side bar.
 const WIKI_URL: &str = "https://rustcraft.dev/wiki/";
+/// The invitation to the official Discord server that the launcher gives, wherever it shows
+/// one: its own, to count who comes by it.
+pub const DISCORD_URL: &str = "https://discord.gg/sPCaJwppmJ";
 
 /// A row of the side bar: an icon, a name, chosen or not.
 fn nav_row(
@@ -287,7 +290,7 @@ fn sidebar(app: &mut App, ui: &mut Ui, rect: Rect) {
         pos2(rect.right() - 14.0, rect.bottom() - 16.0),
     );
     let foot_height = foot_height(app);
-    let lower = 2.0 * 39.0 + foot_height + 12.0;
+    let lower = 3.0 * 39.0 + foot_height + 12.0;
     let upper = Rect::from_min_max(inner.min, pos2(inner.right(), inner.bottom() - lower));
     let bottom = Rect::from_min_max(pos2(inner.left(), upper.bottom() + 12.0), inner.max);
 
@@ -309,6 +312,16 @@ fn sidebar(app: &mut App, ui: &mut Ui, rect: Rect) {
         );
         if widgets::tip(wiki, WIKI_URL).clicked() {
             let _ = open::that(WIKI_URL);
+        }
+        // and the Discord server, a link too
+        let discord = nav_row(
+            ui,
+            |p, r| widgets::paint_glyph(p, r, &widgets::GLYPH_DISCORD, c::MUTED),
+            t.nav_discord,
+            false,
+        );
+        if widgets::tip(discord, DISCORD_URL).clicked() {
+            let _ = open::that(DISCORD_URL);
         }
         let active = app.page == Page::Settings;
         let settings = nav_row(

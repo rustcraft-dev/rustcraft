@@ -319,6 +319,10 @@ fn crashed(app: &mut App, ctx: &egui::Context, crash: &mut Crash) -> bool {
             if ui.add(Button::new(t.open_log).small()).clicked() {
                 app.reveal(&crash.exit.log);
             }
+            let discord = Button::new(t.report_on_discord).small();
+            if widgets::tip(ui.add(discord), super::shell::DISCORD_URL).clicked() {
+                let _ = open::that(super::shell::DISCORD_URL);
+            }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui.add(Button::new(t.close).small()).clicked() {
                     keep = false;

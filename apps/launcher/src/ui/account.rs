@@ -401,6 +401,7 @@ pub fn page(app: &mut App, ui: &mut Ui) {
                     if let Ok(view) = &page.friends {
                         settings_card(app, ui, right, view.settings);
                     }
+                    discord_link(ui, t);
                 });
             });
         }
@@ -418,6 +419,21 @@ fn signed_out_card(app: &mut App, ui: &mut Ui, width: f32) {
         }
         ui.add_space(12.0);
         web_link(ui, t);
+        ui.add_space(4.0);
+        discord_link(ui, t);
+    });
+}
+
+/// The Discord server, where the players and the news are.
+fn discord_link(ui: &mut Ui, t: &i18n::Texts) {
+    let url = super::shell::DISCORD_URL;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        ui.label(theme::faint(t.community).size(12.5));
+        let link = widgets::link(ui, url.trim_start_matches("https://"), 12.5);
+        if widgets::tip(link, url).clicked() {
+            let _ = open::that(url);
+        }
     });
 }
 

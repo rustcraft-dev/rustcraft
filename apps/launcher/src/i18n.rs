@@ -25,6 +25,7 @@ macro_rules! texts {
 texts! {
     launcher: "Launcher", "Launcher", "Inicializador";
     nav_wiki: "Wiki ↗", "Wiki ↗", "Wiki ↗";
+    nav_discord: "Discord ↗", "Discord ↗", "Discord ↗";
     nav_settings: "Settings", "Réglages", "Configurações";
     tab_play: "Play", "Jouer", "Jogar";
     tab_installations: "Installations", "Installations", "Instalações";
@@ -162,6 +163,8 @@ texts! {
     copied: "Copied", "Copié", "Copiado";
     copy_report_hint: "Version, commit, system and end of the log, ready to paste in an issue", "Version, commit, système et fin du journal, prêts à coller dans une issue", "Copia a versão, o commit, o sistema e o fim do log para um relatório de erro";
     open_log: "Open the whole log", "Ouvrir le journal complet", "Abrir log completo";
+    report_on_discord: "Report on Discord", "Signaler sur Discord", "Relatar no Discord";
+    community: "The players and the news:", "Les joueurs et les nouvelles :", "Os jogadores e as novidades:";
     close: "Close", "Fermer", "Fechar";
     delete_title: "Delete {}?", "Supprimer {} ?", "Excluir {}?";
     delete_explain: "The installation goes; its version stays on disk until no installation uses it.", "L'installation disparaît ; sa version reste sur le disque tant qu'une autre l'utilise.", "Remove a instalação da lista. A versão fica no disco enquanto outra instalação a usar.";
