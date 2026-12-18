@@ -1,7 +1,7 @@
 //! The signal: copper wires that carry a power from 0 to 15, the sources that give it (a lever,
 //! the buttons, a pressure plate, a daylight sensor), the components it goes through (a relay, an
-//! inverter, a gauge) and what it moves (a lamp, the rams, an ejector, and the doors, trapdoors
-//! and fence gates of the palette).
+//! inverter, a gauge) and what it moves (a lamp, the rams, an ejector, the doors, trapdoors
+//! and fence gates of the palette, and the panels of the hangar doors, `super::hangar`).
 //!
 //! The state of each block is in the block itself, in its `BlockData::level` (see `state`): it is
 //! saved with its chunk and reaches the clients as any change of a block. Only the server
@@ -97,6 +97,11 @@ pub enum SignalKind {
     /// puts it out.
     GravityCrystal {
         lit: bool,
+    },
+    /// A panel of a hangar door (`crate::world::hangar`): its door retracts while one of its
+    /// panels receives the signal.
+    HangarPanel {
+        open: bool,
     },
 }
 
@@ -275,6 +280,16 @@ impl BlockId {
                 Self::Glass,
                 Some(ItemId::GravityCrystal),
             ),
+            Self::HangarPanel => (
+                K::HangarPanel { open: false },
+                Self::IronBlock,
+                Some(ItemId::HangarPanel),
+            ),
+            Self::HangarPanelOpen => (
+                K::HangarPanel { open: true },
+                Self::IronBlock,
+                Some(ItemId::HangarPanel),
+            ),
             _ => return None,
         };
         Some(SignalBlock { kind, base, item })
@@ -327,9 +342,12 @@ pub fn support(block: &BlockData) -> Option<IVec3> {
     })
 }
 
-/// Whether `block` holds a block of the signal on it: a whole block.
+/// Whether `block` holds a block of the signal on it: a whole block, or a hangar panel even
+/// retracted, so that the lever of a door stays on it.
 pub fn holds(block: Option<&BlockData>) -> bool {
-    block.is_some_and(|block| matches!(block.get_hitbox(), BlockHitbox::FullBlock))
+    block.is_some_and(|block| {
+        matches!(block.get_hitbox(), BlockHitbox::FullBlock) || super::hangar::is_panel(block.id)
+    })
 }
 
 /// Whether a block passes the power of what charges it to its neighbours: a whole, solid block
@@ -586,7 +604,7 @@ pub fn sensor_power(world: &ChunkMap, pos: IVec3, inverted: bool, daylight: u8) 
 /// doors but those nothing breaks (a vault's, of `server::world::generation::dungeon::great`,
 /// stops a ram), and the blocks of the signal that lie on another.
 fn is_fragile(block: &BlockData) -> bool {
-    matches!(block.get_hitbox(), BlockHitbox::None)
+    (matches!(block.get_hitbox(), BlockHitbox::None) && !super::hangar::is_panel(block.id))
         || (matches!(block.id.form(), Some(Form::Door { .. })) && block.id.get_hardness().is_some())
         || block
             .id
@@ -604,6 +622,8 @@ fn is_pushable(block: &BlockData) -> bool {
         || id.holds_furnace()
         || id.holds_power_cell()
         || matches!(id, BlockId::Sign | BlockId::MapFrame | BlockId::Obsidian)
+        // a door moves as a whole, under the signal
+        || super::hangar::is_panel(id)
         || matches!(
             id.decor_kind(),
             Some(
@@ -659,10 +679,13 @@ pub struct Harvest {
 }
 
 /// What the world around the signal is at a tick: where the players, the mobs and the items
-/// stand, for the plates, and the light of the day, for the sensors.
+/// stand, for the plates, the light of the day, for the sensors, and the boxes of the players,
+/// which a hangar door does not close on.
 #[derive(Debug, Default, Clone)]
 pub struct SignalContext {
     pub feet: Vec<Vec3>,
+    /// The boxes of the players, `(min, max)`.
+    pub bodies: Vec<(Vec3, Vec3)>,
     pub daylight: u8,
     /// The tick of the time of day, where the daylight is that of the hour of each place
     /// (`local_time`): none for the `daylight` everywhere.
@@ -689,6 +712,8 @@ enum Action {
     Retract,
     Eject,
     Harvest,
+    /// A hangar door that could not close looks again.
+    Recheck,
 }
 
 /// The simulation of the signal, which the server keeps: the blocks to evaluate, in order, and
@@ -707,6 +732,9 @@ pub struct SignalSim {
     sensors: BTreeSet<[i32; 3]>,
     /// The plates pressed, and the last tick something stood on each.
     plates: BTreeMap<[i32; 3], u64>,
+    /// The panels of the hangar doors looked at in this tick, with whether each received the
+    /// signal then: another panel of a door already moved is not flooded again.
+    doors: HashMap<IVec3, bool>,
     /// The most updates of a tick.
     pub max_updates: usize,
     /// How many there were in the last tick.
@@ -724,6 +752,7 @@ impl Default for SignalSim {
             next_event: 0,
             sensors: BTreeSet::new(),
             plates: BTreeMap::new(),
+            doors: HashMap::new(),
             max_updates: MAX_SIGNAL_UPDATES,
             updates: 0,
         }
@@ -835,6 +864,7 @@ impl SignalSim {
     /// then the blocks waiting, up to `max_updates` together.
     pub fn step(&mut self, world: &mut ChunkMap, context: &SignalContext) -> SignalEffects {
         self.tick += 1;
+        self.doors.clear();
         let mut effects = SignalEffects::default();
         let mut budget = self.max_updates;
         self.press_plates(world, context);
@@ -1083,6 +1113,7 @@ impl SignalSim {
                     self.set(world, pos, with_level(level));
                 }
             }
+            SignalKind::HangarPanel { .. } => self.move_door(world, pos, context),
             SignalKind::GravityCrystal { lit } => {
                 let powered = power_at(world, pos) > 0;
                 if powered == lit {
@@ -1141,6 +1172,46 @@ impl SignalSim {
         }
     }
 
+    /// Retracts the door of the panel at `pos` while one of its panels receives the signal, and
+    /// brings it back once none does, unless a player or a vehicle stands where a panel would
+    /// close: it then looks again a moment later. The panels change without waking what is
+    /// around them: they give no power, and hold what is fixed on them either way.
+    fn move_door(&mut self, world: &mut ChunkMap, pos: IVec3, context: &SignalContext) {
+        let powered = power_at(world, pos) > 0;
+        if self.doors.get(&pos) == Some(&powered) {
+            // its door was looked at in this tick, and nothing changed for it since
+            return;
+        }
+        let Some(door) = super::hangar::door(world, pos) else {
+            return;
+        };
+        self.doors.extend(door.panels.iter().copied());
+        let open = door.powered();
+        let id = if open {
+            BlockId::HangarPanelOpen
+        } else {
+            BlockId::HangarPanel
+        };
+        let moving: Vec<IVec3> = door
+            .panels
+            .iter()
+            .map(|&(at, _)| at)
+            .filter(|&at| world.get_block(at).is_some_and(|block| block.id != id))
+            .collect();
+        if moving.is_empty() {
+            return;
+        }
+        if !open && super::hangar::blocked(world, &moving, &context.bodies) {
+            self.schedule(pos, super::hangar::CLOSE_RETRY_TICKS, Action::Recheck);
+            return;
+        }
+        for at in moving {
+            if let Some(block) = world.get_block(at).copied() {
+                world.set_block(at, BlockData { id, ..block });
+            }
+        }
+    }
+
     /// Does what the block at `pos` planned, if it is still there to do it.
     fn act(
         &mut self,
@@ -1188,6 +1259,11 @@ impl SignalSim {
                 self.enqueue(pos);
             }
             (SignalKind::Ejector, Action::Eject) => self.eject(world, pos, block, effects),
+            (SignalKind::HangarPanel { .. }, Action::Recheck) => {
+                // looked at again, as if first
+                self.doors.remove(&pos);
+                self.enqueue(pos);
+            }
             (SignalKind::Harvester, Action::Harvest) => {
                 let reaped = super::logistics::harvest(world, pos, &block);
                 for &(at, _) in &reaped {
@@ -2006,6 +2082,7 @@ mod tests {
     #[test]
     fn every_block_of_the_signal_drops_its_item_and_is_placed_by_it() {
         let mut items = 0;
+        let mut distinct = HashSet::new();
         for id in BlockId::ENGINE {
             let Some(signal) = id.signal() else {
                 continue;
@@ -2019,12 +2096,13 @@ mod tests {
                     };
                     assert_eq!(placed.signal().unwrap().item, Some(item));
                     items += usize::from(placed == id);
+                    distinct.insert(item);
                 }
                 None => assert!(id.get_drop_table().is_empty()),
             }
         }
-        // each item of the signal places a block of its own, those of the logistics and the
-        // gravity crystal included
-        assert_eq!(items, 19);
+        // each item of the signal places a block of its own, those of the logistics, the
+        // gravity crystal and the hangar panel included
+        assert_eq!(items, distinct.len());
     }
 }

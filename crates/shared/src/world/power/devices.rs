@@ -518,7 +518,7 @@ pub(super) fn settle_too_big(world: &mut ChunkMap, net: &mut Net, tick: u64) {
                 Some(PowerKind::Drill | PowerKind::Regenerator) => {
                     set_state(world, pos, block, state::WORKING, false)
                 }
-                Some(PowerKind::Plug | PowerKind::Socket) => {
+                Some(PowerKind::Plug | PowerKind::Socket | PowerKind::Field) => {
                     set_state(world, pos, block, state::LIVE, false);
                 }
                 Some(PowerKind::Gravity) => set_fed(world, pos, block, 0),
@@ -561,7 +561,7 @@ fn rest(
         Some(PowerKind::Drill | PowerKind::Regenerator) => {
             set_state(world, pos, block, state::WORKING, false)
         }
-        Some(PowerKind::Plug | PowerKind::Socket) => {
+        Some(PowerKind::Plug | PowerKind::Socket | PowerKind::Field) => {
             set_state(world, pos, block, state::LIVE, false);
         }
         Some(PowerKind::Gravity) => set_fed(world, pos, block, 0),
@@ -747,7 +747,7 @@ pub(super) fn step_net(
                 Some(aboard) if !stopped => aboard.asked(pos, block.id.power_props().rate),
                 _ => 0,
             },
-            Some(PowerKind::Curtain) if !stopped => block.id.power_props().rate,
+            Some(PowerKind::Curtain | PowerKind::Field) if !stopped => block.id.power_props().rate,
             // its rate for each cell of its sealed room, as the rooms last found it
             Some(PowerKind::Gravity) => {
                 let cells = world
@@ -935,6 +935,16 @@ pub(super) fn step_net(
                     block,
                     crate::world::gravity_generator::fed_level(got, want),
                 );
+            }
+            // it holds the air while it gets at least half of what it asks, as a module's
+            Some(PowerKind::Field) => {
+                let device = devices
+                    .entry(pos)
+                    .or_insert_with(|| DeviceState::new(PowerStatus::Idle));
+                let lit = block.level & state::LIVE != 0;
+                let fed = got > 0 && got * 2 >= want;
+                let on = follow_live(&mut device.live, ctx.tick, fed, lit);
+                set_state(world, pos, block, state::LIVE, on);
             }
             // its vehicle's physics drives or pushes with it until the next tick
             Some(PowerKind::Motor | PowerKind::IonThruster | PowerKind::Pumps)
@@ -1833,6 +1843,42 @@ mod tests {
         room(&mut run, RegenRoom::Full);
         run.ticks(LIVE_HOLD_TICKS + LIVE_OFF_TICKS);
         assert!(!working(&run));
+    }
+
+    #[test]
+    fn a_fed_air_curtain_seals_its_room_and_one_without_power_does_not() {
+        use crate::world::rooms::fill;
+        // a hollow box of stone, a curtain in its east wall, a full battery in the wall over it
+        let mut world = world();
+        let (min, max) = (IVec3::new(0, -4, -4), IVec3::new(8, 4, 4));
+        for x in min.x..=max.x {
+            for y in min.y..=max.y {
+                for z in min.z..=max.z {
+                    let pos = IVec3::new(x, y, z);
+                    if pos.cmpeq(min).any() || pos.cmpeq(max).any() {
+                        put(&mut world, pos, BlockId::Stone);
+                    }
+                }
+            }
+        }
+        let curtain = IVec3::new(max.x, 0, 0);
+        let battery = curtain + IVec3::Y;
+        put(&mut world, curtain, BlockId::HangarCurtain);
+        put(&mut world, battery, BlockId::Battery);
+        set_energy(&mut world, battery, props(BlockId::Battery).capacity);
+        let inside = IVec3::new(4, 0, 0);
+        let mut run = Run::new(world);
+
+        run.ticks(2);
+        assert!(live(&run.world, curtain), "fed, it is live at once");
+        assert!(fill(&run.world, inside).sealed);
+        assert!(energy(&run.world, battery) < props(BlockId::Battery).capacity);
+
+        // its battery empty, it goes out by the rule of the cables, and the room is open
+        set_energy(&mut run.world, battery, 0);
+        run.ticks(LIVE_HOLD_TICKS + LIVE_OFF_TICKS);
+        assert!(!live(&run.world, curtain));
+        assert!(!fill(&run.world, inside).sealed);
     }
 
     #[test]

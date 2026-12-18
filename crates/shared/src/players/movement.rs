@@ -5366,6 +5366,36 @@ mod tests {
     }
 
     #[test]
+    fn a_player_walks_through_a_live_air_curtain_and_a_retracted_hangar_door() {
+        use crate::world::power::state::LIVE;
+        use crate::world::{BlockData, BlockDirection};
+        for (id, level) in [
+            (BlockId::HangarCurtain, LIVE),
+            (BlockId::HangarPanelOpen, 0),
+        ] {
+            let mut world = flat_world();
+            // a wall across the way at z = -3, its doorway at x = -1..=1 filled with it
+            world.fill_box(
+                IVec3::new(-5, 64, -3),
+                IVec3::new(5, 67, -3),
+                BlockId::OakPlanks,
+            );
+            for x in -1..=1 {
+                for y in 64..=66 {
+                    let block = BlockData {
+                        level,
+                        ..BlockData::new(id, BlockDirection::Front)
+                    };
+                    world.set_block(IVec3::new(x, y, -3), block);
+                }
+            }
+            let mut player = standing_player();
+            walk_forward(&mut player, &world, Vec3::NEG_Z, 120);
+            assert!(player.position.z < -4.0, "{id:?}: {}", player.position);
+        }
+    }
+
+    #[test]
     fn an_ordinary_fall_speeds_up_as_before_the_terminal_speed() {
         let world = open_air();
         let mut player = faller(Vec3::new(0.5, 126.0, 0.5), Vec3::NEG_Z);

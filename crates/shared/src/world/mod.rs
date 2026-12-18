@@ -26,6 +26,7 @@ pub mod giants;
 pub mod globe;
 pub mod gravity_generator;
 pub mod growth;
+pub mod hangar;
 pub mod harbour;
 pub mod hostiles;
 pub mod item_names;

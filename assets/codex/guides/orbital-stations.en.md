@@ -35,6 +35,15 @@ A [[GravityGenerator|gravity generator]] gives a sealed room the weight of the g
 - The room must be sealed: open a door or break a wall, and the room weighs nothing until it is shut again. In a station a room may be as large as 32 768 cells, eight times what it may be on the ground or in the open space: a hall, a hangar.
 - A [[GravityCrystal|gravity crystal]] near still wins over it. Players, animals and dropped items all feel it; the HUD shows how much you weigh where it is less than the ground's.
 
+## Hangars
+
+A hangar lets ships in and out without losing its air.
+
+- **Hangar panels** ([[HangarPanel|hangar panel]]) make its door. Panels joined face to face are one door, whatever its size, up to 1 024 panels. A signal on any of them, a lever, a button or a wire, retracts them all at once: a retracted panel is a slim frame that players, ships and the air go through. When the signal stops, the door comes back, but never onto a player or a ship: it waits until the way is clear.
+- **Air curtains** ([[HangarCurtain|air curtain]]) hold the air. Join them to a power network as any machine: fed, each block is a faint sheet of light that keeps the air of the room in, while players, ships and items go through it. Without power, or stopped by the signal, a curtain is only an opening. Each block takes 100 W.
+
+Lay a wall of curtains just inside the door: open the panels, and the hangar keeps its air while a ship flies through the curtain. Close them again before the power fails.
+
 ## Coming back
 
 Leave the station by flying out of it, with a jetpack or a ship, far enough from its blocks: you are back in the open space, still moving with the station. From there, go down to the Earth as from any trip to space. To come back to the station, fly to it as to a ship: once close to it, you are aboard again.

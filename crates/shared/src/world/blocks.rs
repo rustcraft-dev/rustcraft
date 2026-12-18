@@ -874,6 +874,15 @@ engine_blocks! {
     Pipe,
     /// A battery of a base, as large as a ship's.
     Accumulator,
+    // The hangars of the stations (`docs/rfcs/orbital-stations.md`, 9, L6)
+    /// A curtain of air laid in the world: walked and flown through, it holds the air while its
+    /// network feeds it (`state::LIVE`).
+    HangarCurtain,
+    /// A panel of a hangar door: joined panels retract together under the signal
+    /// (`crate::world::hangar`).
+    HangarPanel,
+    /// A panel retracted: walked and flown through, it lets the air through.
+    HangarPanelOpen,
     // The trains: see `trains` (`docs/rfcs/trains.md`)
     /// The bed of the tracks.
     Ballast,

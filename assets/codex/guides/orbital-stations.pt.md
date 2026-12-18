@@ -35,6 +35,15 @@ Um [[GravityGenerator|gerador de gravidade]] dá a uma sala selada o peso do ch�
 - A sala precisa estar selada: abra uma porta ou quebre uma parede, e ela não pesa mais nada até ser fechada de novo. Numa estação, uma sala pode ter até 32 768 células, oito vezes o que pode ter no chão ou no espaço aberto: um salão, um hangar.
 - Um [[GravityCrystal|cristal de gravidade]] próximo ainda vence sobre ele. Jogadores, animais e itens soltos o sentem; o HUD mostra quanto você pesa onde é menos que no chão.
 
+## Hangares
+
+Um hangar deixa as naves entrarem e saírem sem perder o ar.
+
+- Os **painéis de hangar** ([[HangarPanel|painel de hangar]]) formam a porta. Painéis unidos face a face são uma só porta, de qualquer tamanho, até 1 024 painéis. Um sinal em qualquer um deles, alavanca, botão ou fio, recolhe todos de uma vez: um painel recolhido é só uma moldura fina que jogadores, naves e o ar atravessam. Quando o sinal para, a porta volta, mas nunca sobre um jogador ou uma nave: ela espera o caminho ficar livre.
+- As **cortinas de ar** ([[HangarCurtain|cortina de ar]]) seguram o ar. Ligue-as a uma rede elétrica como qualquer máquina: alimentado, cada bloco é uma lâmina de luz pálida que mantém o ar do cômodo, enquanto jogadores, naves e itens a atravessam. Sem energia, ou parada pelo sinal, uma cortina é só uma abertura. Cada bloco consome 100 W.
+
+Coloque uma parede de cortinas logo atrás da porta: abra os painéis, e o hangar mantém o ar enquanto uma nave atravessa a cortina. Feche-os de novo antes que a energia acabe.
+
 ## Voltar
 
 Saia da estação voando para fora dela, com uma mochila a jato ou uma nave, para longe o bastante dos seus blocos: você volta ao espaço aberto, ainda se movendo junto com a estação. De lá, desça para a Terra como em qualquer viagem espacial. Para voltar à estação, voe até ela como até uma nave: ao chegar perto, você está a bordo novamente.

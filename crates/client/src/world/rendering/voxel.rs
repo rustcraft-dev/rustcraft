@@ -756,6 +756,8 @@ impl VoxelShape {
             }
             // a whole block with its blades in front, as its faces say
             SignalKind::Harvester => return None,
+            // a whole block, or its slim frame once retracted, as their faces say
+            SignalKind::HangarPanel { .. } => return None,
             // A slate socket on the block holding it, toward the front or down or up. The gem of
             // a lit crystal floats over it, drawn apart (`world::crystals`); the gem of one put
             // out rests on it, of its own dull texture
@@ -910,6 +912,12 @@ impl VoxelShape {
                     front
                 })
             }
+            // a sheet of air running with light while it is fed, its frame alone otherwise
+            PowerKind::Field => Self::full_cube(block).textured(if level & state::LIVE != 0 {
+                "HangarCurtainLive"
+            } else {
+                "HangarCurtain"
+            }),
             PowerKind::Generator
             | PowerKind::Wind
             | PowerKind::WaterWheel

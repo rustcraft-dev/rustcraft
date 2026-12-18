@@ -458,6 +458,7 @@ mod tests {
             feet,
             daylight: 0,
             day: None,
+            ..Default::default()
         };
         let mut all = shared::world::signal::SignalEffects::default();
         for _ in 0..ticks {

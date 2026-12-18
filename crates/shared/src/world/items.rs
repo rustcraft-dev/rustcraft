@@ -845,6 +845,8 @@ CargoHold,
 Connector,
 Pipe,
 Accumulator,
+HangarCurtain,
+HangarPanel,
 // The naval modules (`docs/rfcs/ship-modules.md`, Boats)
 SmallBow,
 SmallHull,

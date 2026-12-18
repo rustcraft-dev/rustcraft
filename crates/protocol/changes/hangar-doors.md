@@ -1,0 +1,1 @@
+The hangars of the stations: a new kind of electrical block, `PowerKind::Field` (the air curtain laid as a block, `BlockId::HangarCurtain`), read in `DeviceReading::kind`; and new engine blocks (`HangarCurtain`, `HangarPanel`, `HangarPanelOpen`) and items (`HangarCurtain`, `HangarPanel`), which shift the numbering of the blocks and items sent over the network.

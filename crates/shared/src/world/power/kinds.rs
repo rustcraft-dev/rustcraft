@@ -53,6 +53,9 @@ pub enum PowerKind {
     /// (`Behaviour::GravityGenerator`): it asks its rate for each cell of the sealed room it
     /// faces, and gives it weight as far as it is fed.
     Gravity,
+    /// An air curtain laid as a block (`BlockId::HangarCurtain`): it holds the air while it gets
+    /// its power (`state::LIVE`), in the world and aboard.
+    Field,
 }
 
 /// What a block does in its network's balance.
@@ -89,6 +92,7 @@ impl PowerKind {
             | Self::IonThruster
             | Self::Pumps
             | Self::Curtain
+            | Self::Field
             | Self::Socket
             | Self::Gravity => Role::Consumer,
         }
@@ -98,7 +102,7 @@ impl PowerKind {
     /// jets last.
     pub fn rank_aboard(self) -> u8 {
         match self {
-            Self::Regenerator | Self::Curtain => 0,
+            Self::Regenerator | Self::Curtain | Self::Field => 0,
             Self::Motor | Self::IonThruster | Self::Pumps => 2,
             _ => 1,
         }
@@ -212,6 +216,7 @@ impl BlockId {
             Self::SolarWing | Self::SolarArray => K::Solar,
             Self::SolidBooster => K::Booster,
             Self::Airlock | Self::DockingPort => K::Curtain,
+            Self::HangarCurtain => K::Field,
             Self::ModuleFrame
             | Self::HullBallast
             | Self::CargoBay
@@ -297,7 +302,7 @@ pub(crate) fn behaviour_power(behaviour: crate::content::Behaviour) -> Option<Po
 /// The meaning of the bits of `BlockData::level` for each kind of electrical block.
 pub mod state {
     /// A cable whose network moved energy in the last seconds; a ship plug or a shore socket
-    /// through which energy flowed.
+    /// through which energy flowed; an air curtain fed (`rooms::seals`).
     pub const LIVE: u8 = 1;
     /// A drill or an air regenerator at work.
     pub const WORKING: u8 = 1;

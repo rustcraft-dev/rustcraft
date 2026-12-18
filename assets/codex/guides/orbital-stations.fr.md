@@ -35,6 +35,15 @@ Un [[GravityGenerator|générateur d'aplomb]] donne à une pièce close le poids
 - La pièce doit être close : ouvrez une porte ou cassez un mur, et elle ne pèse plus rien jusqu'à ce qu'elle soit refermée. Dans une station, une pièce peut compter jusqu'à 32 768 cases, huit fois ce qu'elle peut au sol ou dans l'espace libre : une salle, un hangar.
 - Un [[GravityCrystal|cristal de gravité]] proche l'emporte toujours sur lui. Joueurs, animaux et objets lâchés le sentent tous ; l'interface dit combien vous pesez là où c'est moins qu'au sol.
 
+## Hangars
+
+Un hangar laisse entrer et sortir les vaisseaux sans perdre son air.
+
+- Les **panneaux de hangar** ([[HangarPanel|panneau de hangar]]) font sa porte. Des panneaux joints face à face forment une seule porte, de n'importe quelle taille, jusqu'à 1 024 panneaux. Un signal sur l'un d'eux, levier, bouton ou fil, les rentre tous à la fois : un panneau rentré n'est plus qu'un cadre fin que joueurs, vaisseaux et air traversent. Quand le signal cesse, la porte revient, mais jamais sur un joueur ou un vaisseau : elle attend que la voie soit libre.
+- Les **rideaux d'air** ([[HangarCurtain|rideau d'air]]) gardent l'air. Reliez-les à un réseau électrique comme toute machine : alimenté, chaque bloc est une nappe de lumière pâle qui garde l'air de la pièce, tandis que joueurs, vaisseaux et objets la traversent. Sans courant, ou arrêté par le signal, un rideau n'est qu'une ouverture. Chaque bloc prend 100 W.
+
+Posez un mur de rideaux juste derrière la porte : ouvrez les panneaux, et le hangar garde son air pendant qu'un vaisseau traverse le rideau. Refermez-les avant que le courant ne manque.
+
 ## Revenir
 
 Quittez la station en vous en éloignant, au jetpack ou en vaisseau, assez loin de ses blocs : vous voilà dans l'espace libre, toujours lancé à la vitesse de la station. De là, redescendez vers la Terre comme de tout voyage dans l'espace. Pour revenir à la station, volez jusqu'à elle comme jusqu'à un vaisseau : une fois tout près, vous êtes de nouveau à bord.

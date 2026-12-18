@@ -102,6 +102,8 @@ impl PowerKind {
             Self::Cable | Self::Pole | Self::Breaker | Self::Frame | Self::Booster => (0, 0, 0),
             Self::Pumps => (4000, 0, 0),
             Self::Curtain => (200, 0, 0),
+            // a block of a curtain: a hangar's of 8 by 5 takes 4 kW
+            Self::Field => (100, 0, 0),
             Self::Generator => (1500, 0, 0),
             Self::Solar => (150, 0, 0),
             Self::Wind => (1200, 0, 0),

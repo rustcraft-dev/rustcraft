@@ -109,8 +109,19 @@ pub fn signal_system(
         feet.extend(map.dropped_items.positions());
     }
     let day = map.day_frozen_at.unwrap_or(time.0);
+    // a hangar door does not close on a player (`shared::world::hangar`)
+    let bodies = map
+        .players
+        .values()
+        .filter(|player| player.mode_before_spectator.is_none())
+        .map(|player| {
+            let half = Vec3::new(player.width, player.height, player.width) / 2.0;
+            (player.position - half, player.position + half)
+        })
+        .collect();
     let context = SignalContext {
         feet,
+        bodies,
         daylight: daylight(day),
         day: Some(day),
     };

@@ -62,6 +62,14 @@
         "air_curtain": (look: Decoration, hardness: 3.0, density: 0.01, drops: [], collision: None, outline: None, faces: (all: "ShipCrate")),
         // builds a ship from a plan, in front of it (`crates/server/src/vehicles/gantry.rs`)
         "ship_gantry": (hardness: 3.5, tools: [Pickaxe], usable: true, faces: (sides: "ShipGantry", top: "ShipGantryTop", bottom: "ShipGantryTop", front: "ShipGantryFront")),
+        // the hangars of the stations (`docs/rfcs/orbital-stations.md`, 9, L6)
+        // a curtain of air laid in the world: walked and flown through, it holds the air while
+        // its network feeds it (`crates/shared/src/world/rooms.rs`), drawn lit then by the engine
+        "hangar_curtain": (look: Transparent, hardness: 2.0, tools: [Pickaxe], density: 0.5, collision: None, outline: FullBlock, power: (watts: 100), faces: (all: "HangarCurtain")),
+        // joined panels retract together under the signal (`crates/shared/src/world/hangar.rs`)
+        "hangar_panel": (hardness: 3.0, tools: [Pickaxe], density: 2.0, faces: (all: "HangarPanel")),
+        // retracted: walked and flown through, the air goes through; it breaks once back
+        "hangar_panel_open": (look: Transparent, hardness: 3.0, tools: [Pickaxe], density: 0.5, collision: None, outline: None, drops: [(1, "hangar_panel", 1)], faces: (all: "HangarPanelOpen")),
     },
     items: {
         "rocket_nozzle": (category: Stations, name: (en: "Rocket Nozzle", fr: "Tuyère", pt: "Bocal de foguete")),
@@ -105,6 +113,8 @@
         "accumulator": (category: Stations, name: (en: "Accumulator", fr: "Accumulateur", pt: "Acumulador")),
         "hull_plate": (category: Stations, name: (en: "Hull Plate", fr: "Tôle de coque", pt: "Placa de casco")),
         "ship_gantry": (category: Stations, name: (en: "Ship Gantry", fr: "Portique de montage", pt: "Pórtico de naves")),
+        "hangar_curtain": (category: Stations, name: (en: "Air Curtain", fr: "Rideau d'air", pt: "Cortina de ar")),
+        "hangar_panel": (category: Stations, name: (en: "Hangar Panel", fr: "Panneau de hangar", pt: "Painel de hangar")),
     },
     recipes: [
         // a thruster closed into a bell of iron and copper
@@ -152,6 +162,10 @@
         // what a wreck gives back
         (out: "iron_ingot", pattern: ["PP", "PP"], key: {'P': "hull_plate"}),
         (out: "ship_gantry", pattern: ["BWB", "I I", "BMB"], key: {'B': "iron_block", 'W': "copper_wire", 'I': "iron_ingot", 'M': "electric_motor"}),
+        // the coils of a docking port's curtain, in a frame of iron, around glass
+        (out: "hangar_curtain", count: 4, pattern: ["IKI", "WGW", "IKI"], key: {'I': "iron_ingot", 'K': "copper_coil", 'W': "copper_wire", 'G': "glass"}),
+        // iron slats over a motor that draws them in, a hangar's worth at a time
+        (out: "hangar_panel", count: 8, pattern: ["III", "IMI", "III"], key: {'I': "iron_ingot", 'M': "electric_motor"}),
     ],
     // what the still makes of each item, `count` of it at a time
     distilling: [

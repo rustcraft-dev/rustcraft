@@ -44,8 +44,10 @@ pub fn seals(block: &BlockData) -> bool {
     match block.id.form() {
         Some(Form::Door { open, .. } | Form::Trapdoor { open } | Form::FenceGate { open }) => !open,
         Some(Form::Pane) => true,
-        // a curtain of air, while it has power
-        _ if block.id == BlockId::AirCurtain => block.level & LIVE != 0,
+        // a curtain of air, of a module or laid as a block, while it has power
+        _ if matches!(block.id, BlockId::AirCurtain | BlockId::HangarCurtain) => {
+            block.level & LIVE != 0
+        }
         _ => block.id.get_hitbox() == BlockHitbox::FullBlock,
     }
 }

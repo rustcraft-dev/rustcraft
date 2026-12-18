@@ -329,6 +329,35 @@ As built (L5):
   curtain behind, a hangar holds its air while a ship goes through.
 - Texts en + fr, recipes, Codex.
 
+As built (L6, `crates/shared/src/world/hangar.rs`):
+
+- The curtain laid in the world is a block of its own, `hangar_curtain` (`BlockId::HangarCurtain`,
+  the item "Air Curtain"), not the `AirCurtain` cell of the modules: that one stays a cell of a
+  module, which its module's power drives (`modules::set_curtains`); made an electrical block,
+  each cell of every airlock and docking port would have become a device of its ship's network.
+  `rooms::seals` reads `LIVE` on both. The new kind of electrical block, `PowerKind::Field`, is
+  a consumer of 100 W a block, in the world and aboard (served first aboard, as the air), lit
+  (`state::LIVE`) while it gets half of what it asks, by the rule of the cables: it goes out up
+  to 5 s after its power fails. The signal stops it, as any consumer. No collision; its outline
+  is the whole cell, to break it. Drawn as a cube of the faces `HangarCurtainLive` (lines of
+  cyan light running up, 4 frames) while lit, `HangarCurtain` (its frame only) otherwise
+  (`tools/assetgen/generate_hangar.py`); the blocks' material is cut out, not blended, so the
+  sheet is made faint by its sparse lines rather than by its alpha.
+- A panel is a block of the signal (`SignalKind::HangarPanel { open }`): `HangarPanel` (whole)
+  and `HangarPanelOpen` (no collision and no outline: a ray goes through an open door, and a
+  panel breaks once back). A signal received by any panel of the door (`signal::power_at`)
+  retracts it whole; a door of more than 1 024 panels, or that reaches a chunk not loaded, does
+  not move. A panel neither gives nor carries power, and holds what is fixed on it either way
+  (`signal::holds`), so that the lever of a door stays on it; rams do not push panels. The
+  panels change without waking the signal around them, and a door is flooded once a tick at
+  most (`SignalSim::doors`).
+- A door does not close while a player's box (`SignalContext::bodies`, the server's players
+  but spectators) or a colliding block of a vehicle is in a cell it would close; it looks again
+  every `CLOSE_RETRY_TICKS` (10). Mobs and dropped items do not hold it.
+- Rooms are found again by the server's rooms as for a door: a block whose `seals` changed.
+- Recipes: 4 curtains of iron, copper coils, copper wire and glass; 8 panels of iron round an
+  electric motor. Codex: the section "Hangars" of the guide of the stations, and both items.
+
 ### L7: the shipyard
 
 What wave 1 left untested: vehicles living in a station's frame.

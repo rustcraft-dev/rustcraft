@@ -998,6 +998,16 @@ outputs = [
     "assets/models/animated/Thornwarden.glb",
 ]
 
+[targets.hangar]
+kind = "texture"
+outputs = [
+    "assets/graphics/base_textures/blocks/HangarCurtain.png",
+    "assets/graphics/base_textures/blocks/HangarCurtainLive.anim.ron",
+    "assets/graphics/base_textures/blocks/HangarCurtainLive.png",
+    "assets/graphics/base_textures/blocks/HangarPanel.png",
+    "assets/graphics/base_textures/blocks/HangarPanelOpen.png",
+]
+
 [targets.harbour]
 kind = "texture"
 outputs = [
