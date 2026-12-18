@@ -852,6 +852,14 @@ pub(super) fn move_in_frame(
             ride_wind(player, world_map.map, kind.glide(), delta);
         }
     } else if drifting {
+        // Off a ground where it weighed, as out of the room of a gravity generator through its
+        // door, the player goes on at the pace its keys walked it, which no ground brakes now:
+        // its walk is no velocity, and it stopped dead where its weight left it, touching nothing
+        // to push off
+        if player.on_ground {
+            let walked = wished_direction(player, action).with_y(0.0);
+            player.velocity += walked * speed(player, false, false);
+        }
         jumped = drift(player, world_map, look, delta);
         jetpack(player, action, look, right, roped, delta, delta_ms as u32);
     } else if dash(player, delta, delta_ms as u32) {
@@ -8297,6 +8305,27 @@ mod tests {
                 "{gravity:?}: {moved} against {expected}"
             );
         }
+    }
+
+    /// The bug caught: a player walking out of a weighted place, as a gravity generator's room in
+    /// a station, into one where nothing weighs, stopped dead at its edge, touching nothing to
+    /// push off: its walk was no velocity, which a drifter keeps.
+    #[test]
+    fn a_walker_stepping_where_nothing_weighs_drifts_on_at_its_pace() {
+        let mut world = flat_world();
+        // nothing weighs from 6 blocks north on
+        let zone = crate::world::Zone {
+            centre: bevy::math::IVec2::new(0, -70),
+            bottom: 0,
+            top: 128,
+            ..weightless_zone()
+        };
+        world.set_zones(crate::world::Zones::new(vec![zone]));
+        let mut player = standing_player();
+        walk_forward(&mut player, &world, Vec3::NEG_Z, 240);
+        assert!(player.drifts(), "{}", player.position);
+        assert!(player.velocity.z < 0.0, "{}", player.velocity);
+        assert!(player.position.z < -10.0, "{}", player.position);
     }
 
     #[test]
