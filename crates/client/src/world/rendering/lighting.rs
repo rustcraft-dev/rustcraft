@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex};
 
 use bevy::math::{IVec2, IVec3, Vec3Swizzles};
 use shared::world::{
-    well_surface, BlockData, ChunkMap, Globes, SkyWell, TerrainNoises, HIGHEST_SURFACE,
+    well_surface, BlockData, Chunk, ChunkMap, Globes, Seam, SkyWell, TerrainNoises, HIGHEST_SURFACE,
 };
 use shared::CHUNK_SIZE;
 
@@ -224,6 +224,47 @@ pub(crate) fn chunks_lighting<'a>(
             })
         })
     })
+}
+
+/// The loaded chunks `chunks_lighting` gives for each of `groups`, each once, as `chunk_seen`
+/// gives them. Side by side, the boxes of the groups share most of their chunks, and the groups
+/// of a column climb the same sky: a climb stops where another went, as it goes on the same
+/// from there. Over a round world, where every column is loaded up to its top, 64 groups read
+/// 30 000 chunks for 5 000.
+pub(crate) fn chunks_lighting_each<'a, 'b>(
+    blocks: &'b ChunkMap,
+    groups: impl IntoIterator<Item = &'a [IVec3]>,
+) -> Vec<(IVec3, &'b Chunk, Option<Seam>)> {
+    let mut seen = Vec::new();
+    let mut looked: super::render::fast::HashMap<IVec3, bool> = Default::default();
+    let mut look = |pos: IVec3| {
+        *looked
+            .entry(pos)
+            .or_insert_with(|| match blocks.chunk_seen(pos) {
+                Some((chunk, seam)) => {
+                    seen.push((pos, chunk, seam));
+                    true
+                }
+                None => false,
+            })
+    };
+    let mut climbed: super::render::fast::HashSet<IVec3> = Default::default();
+    for (lowest, highest) in groups.into_iter().filter_map(chunk_bounds) {
+        for x in lowest.x..=highest.x {
+            for z in lowest.z..=highest.z {
+                for y in lowest.y..=highest.y {
+                    look(IVec3::new(x, y, z));
+                }
+                for y in highest.y + 1.. {
+                    let pos = IVec3::new(x, y, z);
+                    if !climbed.insert(pos) || !look(pos) {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    seen
 }
 
 /// The lowest and the highest corners of the box of chunks around `chunks`, one chunk larger
@@ -1198,6 +1239,38 @@ mod tests {
         assert!(read.contains(&IVec3::new(0, 2, 0)));
         assert!(!read.contains(&IVec3::new(0, 4, 0)));
         assert_eq!(chunks_lighting(&world, &[]).count(), 0);
+    }
+
+    /// The bug caught: a chunk some group lights left out of the copy its mesh reads, or one
+    /// read twice, as the groups of a column climb the same sky.
+    #[test]
+    fn the_chunks_lighting_each_group_are_those_of_each_once() {
+        let mut world = world(&[]);
+        // a column loaded up to a gap, then again over it
+        for y in [-1, 0, 1, 2, 3, 5, 6] {
+            for x in -2..=3 {
+                world.insert_chunk(IVec3::new(x, y, 0), Chunk::new());
+            }
+        }
+        let groups: [&[IVec3]; 4] = [
+            &[IVec3::new(0, 0, 0), IVec3::new(1, 0, 0)],
+            &[IVec3::new(0, 1, 0)],
+            &[IVec3::new(1, -1, 0), IVec3::new(2, 0, 0)],
+            &[IVec3::new(0, 5, 0)],
+        ];
+        let mut each: Vec<IVec3> = groups
+            .iter()
+            .flat_map(|chunks| chunks_lighting(&world, chunks))
+            .filter(|pos| world.chunk_seen(*pos).is_some())
+            .collect();
+        each.sort_by_key(|pos| pos.to_array());
+        each.dedup();
+        let mut once: Vec<IVec3> = chunks_lighting_each(&world, groups)
+            .into_iter()
+            .map(|(pos, _, _)| pos)
+            .collect();
+        once.sort_by_key(|pos| pos.to_array());
+        assert_eq!(once, each);
     }
 
     #[test]

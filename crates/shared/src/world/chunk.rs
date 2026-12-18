@@ -324,6 +324,47 @@ impl Chunk {
         Chunk::of(cells)
     }
 
+    /// The chunk with the cell of each position moved to `to(position)` and each block turned
+    /// into `turn(block)`: `to` moves the positions of the chunk onto themselves, as a quarter
+    /// turn does, and `turn` is called once for each kind of cell a palette holds: setting the
+    /// cells one by one took about 150 µs a chunk. `None` if `to` takes a position out of the
+    /// chunk.
+    pub fn moved(
+        &self,
+        to: impl Fn(IVec3) -> IVec3,
+        turn: impl FnMut(BlockData) -> BlockData,
+    ) -> Option<Chunk> {
+        let turned = self.map_data(turn);
+        let mut moved_to = [0u16; CHUNK_VOLUME];
+        if !matches!(turned.cells, Cells::Uniform(_)) {
+            for (from, target) in moved_to.iter_mut().enumerate() {
+                *target = Self::index(to(Self::local_pos(from)))? as u16;
+            }
+        }
+        let cells = match turned.cells {
+            Cells::Uniform(cell) => Cells::Uniform(cell),
+            Cells::Paletted(paletted) => {
+                let mut indices = [0; CHUNK_VOLUME];
+                for (from, &target) in moved_to.iter().enumerate() {
+                    indices[usize::from(target)] = paletted.indices[from];
+                }
+                Cells::Paletted(Arc::new(Paletted {
+                    palette: paletted.palette.clone(),
+                    indices,
+                    last: 0,
+                }))
+            }
+            Cells::Varied(cells) => {
+                let mut moved = vec![None; CHUNK_VOLUME];
+                for (from, &target) in moved_to.iter().enumerate() {
+                    moved[usize::from(target)] = cells[from];
+                }
+                Cells::Varied(moved.into())
+            }
+        };
+        Some(Chunk::of(cells))
+    }
+
     /// Whether the chunk is made of air only.
     pub fn is_empty(&self) -> bool {
         match &self.cells {
@@ -748,6 +789,33 @@ mod tests {
         assert_eq!(chunk.iter().count(), 300);
         let bytes = bincode::serialize(&chunk).unwrap();
         assert_eq!(bincode::deserialize::<Chunk>(&bytes).unwrap(), chunk);
+    }
+
+    /// The bug caught: a chunk turned by `moved` whose cells are not where setting them one by
+    /// one puts them, held with a palette or cell by cell.
+    #[test]
+    fn a_moved_chunk_holds_the_cells_set_one_by_one_where_they_go() {
+        let turn = |local: IVec3| IVec3::new(CHUNK_SIZE - 1 - local.z, local.y, local.x);
+        let turned = |block: BlockData| BlockData {
+            direction: BlockDirection::Back,
+            ..block
+        };
+        for kinds in [3, 300] {
+            let mut chunk = Chunk::new();
+            for i in (0..CHUNK_VOLUME).step_by(7) {
+                chunk.set(Chunk::local_pos(i), kind(i % kinds));
+            }
+            let mut one_by_one = Chunk::new();
+            for (local, block) in chunk.iter() {
+                one_by_one.set(turn(local), turned(*block));
+            }
+            assert_eq!(chunk.moved(turn, turned), Some(one_by_one));
+        }
+        let filled = Chunk::filled(kind(1));
+        assert_eq!(
+            filled.moved(turn, turned),
+            Some(Chunk::filled(turned(kind(1))))
+        );
     }
 
     #[test]

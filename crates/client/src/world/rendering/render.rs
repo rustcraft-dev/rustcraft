@@ -4,7 +4,7 @@ use crate::player::CurrentPlayerMarker;
 use std::collections::HashSet;
 use std::iter;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 use web_time::{Duration, Instant};
 
 /// Hash maps faster than the std ones, for the chunks looked up in each frame, each with a
@@ -29,9 +29,9 @@ use bevy::{
 };
 use shared::world::{
     chunk_in_reach, global_block_to_chunk_pos, lowest_in_reach, vertical_render_distance,
-    world_position_to_chunk_position, BlockData, BlockTransparency, ChunkMap, ChunkReach, Globes,
-    Portals, GROUND_SEEN_FROM, HIGHEST_SURFACE, LOWEST_GROUND_CHUNK, MAX_VERTICAL_RENDER_DISTANCE,
-    SIX_OFFSETS,
+    world_position_to_chunk_position, BlockData, BlockTransparency, Chunk, ChunkMap, ChunkReach,
+    Globes, Portals, Seam, GROUND_SEEN_FROM, HIGHEST_SURFACE, LOWEST_GROUND_CHUNK,
+    MAX_VERTICAL_RENDER_DISTANCE, SIX_OFFSETS,
 };
 use shared::{CHUNK_SIZE, UNLOAD_MARGIN};
 
@@ -55,7 +55,7 @@ use crate::world::{
 };
 
 use super::lighting::{
-    chunks_lighting, stops_the_sky, LightVolume, TerrainPrior, TerrainSurfaces, WorldSurfaces,
+    chunks_lighting_each, stops_the_sky, LightVolume, TerrainPrior, TerrainSurfaces, WorldSurfaces,
     MAX_LIGHT,
 };
 use super::lod;
@@ -88,14 +88,14 @@ pub struct MeshingTask {
 /// few enough that looking at each of them in every frame costs nothing. As many chunks as 128
 /// groups of 4×4 columns held, before the groups were cubes: with 128 cubes, the join at a render
 /// distance of 64 took 26 s to show its chunks instead of 19.
-const MESHES_IN_FLIGHT: usize = 1024;
+pub(super) const MESHES_IN_FLIGHT: usize = 1024;
 
-/// The most group meshes started in a frame. Starting one copies, on the main thread, the
+/// The most group meshes started in a frame. Starting one looks up, on the main thread, the
 /// chunks it reads and those its light reads, up to the sky: with the room of `MESHES_IN_FLIGHT`
 /// taken at once, a frame that finished many meshes started hundreds and stalled
 /// (`client.meshing.system` up to 142 ms in a flight at a render distance of 31). The threads
 /// of the task pool make far fewer in a frame: this keeps them busy all the same.
-const GROUPS_STARTED_PER_FRAME: usize = 64;
+pub(super) const GROUPS_STARTED_PER_FRAME: usize = 64;
 
 impl MeshingTask {
     /// Whether its outdated meshes are shown all the same (`OUTDATED_SHOWN_AFTER`).
@@ -1935,6 +1935,42 @@ pub(crate) static MESHES_STARTED: std::sync::atomic::AtomicUsize =
 pub(crate) static MESHES_SHOWN: std::sync::atomic::AtomicUsize =
     std::sync::atomic::AtomicUsize::new(0);
 
+/// The chunks the tasks of a start read (`spawn_meshing_tasks`), copied: on the main thread,
+/// each as `ChunkMap::chunk_seen` gives it, which shares its cells, with the rest of the map the
+/// meshes read; put into a map of their own by the first of the tasks to run, on its thread,
+/// the others waiting for it. A chunk past an edge of a round world is turned there as it lies
+/// beside this side (`Seam::unfold`): over the Moon, where most groups read such chunks, turning
+/// them and filling the map on the main thread took up to 40 ms of a frame.
+struct ChunkCopy {
+    /// The map without its chunks, and the chunks to put into it, until it is made.
+    parts: Mutex<Option<(ChunkMap, Vec<(IVec3, Chunk, Option<Seam>)>)>>,
+    map: OnceLock<ChunkMap>,
+}
+
+impl ChunkCopy {
+    fn map(&self) -> &ChunkMap {
+        self.map.get_or_init(|| {
+            shared::perf_scope!("client.meshing.copy");
+            let (mut map, chunks) = self
+                .parts
+                .lock()
+                .expect("a copy made once")
+                .take()
+                .expect("a copy made once");
+            for (chunk_pos, chunk, seam) in chunks {
+                let chunk = match seam {
+                    Some(seam) => seam.unfold(&chunk, chunk_pos),
+                    None => Some(chunk),
+                };
+                if let Some(chunk) = chunk {
+                    map.insert_chunk(chunk_pos, chunk);
+                }
+            }
+            map
+        })
+    }
+}
+
 /// A group to mesh (`spawn_meshing_tasks`): its position, its chunks to mesh, its shading, and
 /// the sides it is drawn with a skirt against (`skirts`).
 pub(super) type GroupToMesh = (IVec3, Vec<IVec3>, Shading, u8);
@@ -1949,8 +1985,10 @@ pub(super) type GroupToMesh = (IVec3, Vec<IVec3>, Shading, u8);
 /// of the loaded column over an open sky. Copying the whole world instead would stall the frame
 /// once it is large. One copy for every task: the columns side by side read most of the same
 /// chunks (a box one chunk larger than theirs on every side), and a copy for each read each
-/// chunk up to four times. What each reads is found on every thread of the compute pool: over
-/// the Abyss, the columns read thousands of chunks in a frame. A loaded chunk beside them that
+/// chunk up to four times. Each chunk they read is looked up once (`chunks_lighting_each`): over
+/// the Abyss or a round world, the columns read tens of thousands in a frame, a few thousand of
+/// them different. Only the lookups are made here: the first task to run makes the copy
+/// (`ChunkCopy`). A loaded chunk beside them that
 /// `shown` says is not shown yet is drawn against as air by the solid faces
 /// (`meshing::Unshown`).
 pub(super) fn spawn_meshing_tasks(
@@ -1987,40 +2025,37 @@ pub(super) fn spawn_meshing_tasks(
     }
     let nearby = {
         shared::perf_scope!("client.meshing.start.copy");
-        // The chunks each column reads that are loaded
-        let reads = on_the_compute_pool(&columns, 1, |column| {
-            let read = column.iter().flat_map(|(_, chunks, _, _)| {
-                let around = chunks
-                    .iter()
-                    .flat_map(|chunk_pos| read_by_mesh().map(move |offset| *chunk_pos + offset));
-                around.chain(chunks_lighting(blocks, chunks))
-            });
-            read.filter(|chunk_pos| is_seen(blocks, *chunk_pos))
-                .collect::<Vec<IVec3>>()
-        });
         let mut nearby = ChunkMap::default();
         // with the vault, under whose Void the sky lights from every side
         nearby.set_vault(blocks.vault());
-        for chunk_pos in reads.into_iter().flatten() {
-            if !nearby.is_chunk_loaded(chunk_pos) {
-                // (past an edge of a round world, turned as it lies beside this side)
-                if let Some(chunk) = blocks.chunk_unfolded(chunk_pos) {
-                    nearby.insert_chunk(chunk_pos, chunk);
-                }
-            }
-        }
         // The faces the portals shown cover are not drawn
         *nearby.portals_mut() = portals.clone();
         // and the chests drawn open, as models of their own, not at all
         nearby.open_lids.clone_from(&blocks.open_lids);
         // and the cracks of the blocks being mined over them
         nearby.clone_cracks_from(blocks);
-        Arc::new(nearby)
+        // The chunks the light of each group reads hold those around each chunk that
+        // `read_by_mesh` gives: they are in the box one chunk larger than the group's
+        let read = chunks_lighting_each(
+            blocks,
+            columns
+                .iter()
+                .flatten()
+                .map(|(_, chunks, _, _)| chunks.as_slice()),
+        );
+        let read = read
+            .into_iter()
+            .map(|(chunk_pos, chunk, seam)| (chunk_pos, chunk.clone(), seam))
+            .collect();
+        Arc::new(ChunkCopy {
+            parts: Mutex::new(Some((nearby, read))),
+            map: OnceLock::new(),
+        })
     };
     columns
         .into_iter()
         .map(|column| {
-            let blocks = Arc::clone(&nearby);
+            let copy = Arc::clone(&nearby);
             MESHES_STARTED.fetch_add(column.len(), std::sync::atomic::Ordering::Relaxed);
             let looks = Arc::clone(looks);
             let surfaces = surfaces.clone();
@@ -2033,6 +2068,7 @@ pub(super) fn spawn_meshing_tasks(
                 thread: frame_work::spawn(async move {
                     // with the waits for the chunk tasks it spawned
                     shared::perf_scope!("client.meshing.task");
+                    let blocks = copy.map();
                     let mut prior = TerrainPrior::new(surfaces).on(globes.clone());
                     let every_chunk: Vec<IVec3> = column
                         .iter()
@@ -2040,7 +2076,7 @@ pub(super) fn spawn_meshing_tasks(
                         .collect();
                     let light = {
                         shared::perf_scope!("client.meshing.light");
-                        Arc::new(LightVolume::of_chunks(&blocks, &every_chunk, &mut prior))
+                        Arc::new(LightVolume::of_chunks(blocks, &every_chunk, &mut prior))
                     };
                     frame_work::step().await;
                     let mut group_meshes = Vec::with_capacity(column.len());
@@ -2049,7 +2085,7 @@ pub(super) fn spawn_meshing_tasks(
                         let coarseness = shading.coarseness();
                         if coarseness > 1 {
                             let coarse =
-                                lod::coarse_group(&blocks, &light, group, coarseness, skirts);
+                                lod::coarse_group(blocks, &light, group, coarseness, skirts);
                             group_meshes.push(world::meshing::coarse_group_mesh(
                                 &coarse, coarseness, &looks, longest,
                             ));
@@ -2063,14 +2099,18 @@ pub(super) fn spawn_meshing_tasks(
                             let faces: Vec<_> = chunks
                                 .into_iter()
                                 .map(|chunk_pos| {
-                                    let blocks = Arc::clone(&blocks);
+                                    let copy = Arc::clone(&copy);
                                     let looks = Arc::clone(&looks);
                                     let light = Arc::clone(&light);
                                     let unshown = Arc::clone(&unshown);
                                     pool.spawn(async move {
                                         let lighting = shading.lighting(&light, smooth, longest);
                                         world::meshing::chunk_faces_at(
-                                            &blocks, chunk_pos, &looks, lighting, &unshown,
+                                            copy.map(),
+                                            chunk_pos,
+                                            &looks,
+                                            lighting,
+                                            &unshown,
                                         )
                                         .map(|faces| (chunk_pos, faces))
                                     })
@@ -2085,7 +2125,7 @@ pub(super) fn spawn_meshing_tasks(
                             let lighting = shading.lighting(&light, smooth, longest);
                             for chunk_pos in chunks {
                                 let faces = world::meshing::chunk_faces_at(
-                                    &blocks, chunk_pos, &looks, lighting, &unshown,
+                                    blocks, chunk_pos, &looks, lighting, &unshown,
                                 );
                                 meshed.extend(faces.map(|faces| (chunk_pos, faces)));
                                 frame_work::step().await;

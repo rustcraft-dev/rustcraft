@@ -21,7 +21,7 @@ use bevy::math::{DMat3, DQuat, DVec2, DVec3, IVec2, IVec3, Quat, Vec2, Vec3, Vec
 use serde::{Deserialize, Serialize};
 
 use crate::world::solar::Crossing;
-use crate::world::{BlockData, BlockDirection, SignalKind, Solar};
+use crate::world::{BlockData, BlockDirection, Chunk, SignalKind, Solar};
 use crate::CHUNK_SIZE;
 
 /// The side of a sheet of the Earth, in blocks.
@@ -198,6 +198,21 @@ impl Seam {
 
     pub fn direction(&self, direction: BlockDirection) -> BlockDirection {
         BlockDirection::toward(self.step(direction.offset())).unwrap_or(direction)
+    }
+
+    /// `chunk`, which lies where this way carries the chunk at `chunk_pos`, as it stands at
+    /// `chunk_pos`: its cells and its blocks turned (`ChunkMap::chunk_unfolded`).
+    pub fn unfold(&self, chunk: &Chunk, chunk_pos: IVec3) -> Option<Chunk> {
+        let back = self.inverse();
+        if let Some(block) = chunk.uniform() {
+            return Some(block.map_or_else(Chunk::new, |block| Chunk::filled(back.block(*block))));
+        }
+        let (there, here) = (self.chunk(chunk_pos) * CHUNK_SIZE, chunk_pos * CHUNK_SIZE);
+        // a seam carries a whole chunk onto a whole chunk: the edges of the sheets are on theirs
+        chunk.moved(
+            |local| back.cell(there + local) - here,
+            |block| back.block(block),
+        )
     }
 
     /// `block` as it stands on the other side: what is turned in it turned.

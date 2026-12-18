@@ -1616,3 +1616,190 @@ fn bench_light_of_the_void() {
         json!({ "label": label(), "scenes": results }),
     );
 }
+
+/// The start of the group meshes on a small round world, the Moon's (sheets of 320 blocks, all
+/// of it loaded at a render distance of 32), where most groups read chunks past an edge, turned
+/// as they lie beside it: the groups are started nearest to a player by an edge first, as many
+/// in a frame as the game starts, each frame paced to 60 a second while the tasks mesh them. It
+/// gives the main thread's time of each start (`client.meshing.start.copy` and around), and how
+/// long the groups within 4 chunks of the player take to be meshed, then all of them.
+#[test]
+#[ignore = "benchmark: run it in release with --ignored"]
+fn bench_meshing_start() {
+    use super::render::{group_distance, is_buried, GROUPS_STARTED_PER_FRAME, MESHES_IN_FLIGHT};
+    use bevy::tasks::futures_lite::future;
+    use shared::world::Sheets;
+    use std::collections::VecDeque;
+
+    let looks = Arc::new(BlockLooks::new(&tiles()));
+    AsyncComputeTaskPool::get_or_init(TaskPool::default);
+    ComputeTaskPool::get_or_init(TaskPool::default);
+    // The Moon's sheets (`round_test_system`), at the heights of the generated ground
+    let sheets = Sheets {
+        side: 320,
+        pitch: 576,
+        middle: IVec2::ZERO,
+        sea: 64,
+        bottom: 0,
+        top: 352,
+        corner: 5.0,
+    };
+    let layers = sheets.bottom / CHUNK_SIZE..sheets.top / CHUNK_SIZE;
+    let mut positions = Vec::new();
+    for face in 0..6 {
+        let first = (sheets.centre(face) - sheets.half()) / CHUNK_SIZE;
+        for x in 0..sheets.side / CHUNK_SIZE {
+            for z in 0..sheets.side / CHUNK_SIZE {
+                for y in layers.clone() {
+                    positions.push(IVec3::new(first.x + x, y, first.y + z));
+                }
+            }
+        }
+    }
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let generator = &server::WorldGenerator::flat(SEED);
+    let chunks: Vec<(IVec3, Chunk)> = std::thread::scope(|scope| {
+        let workers: Vec<_> = positions
+            .chunks(positions.len().div_ceil(threads))
+            .map(|part| {
+                scope.spawn(move || {
+                    part.iter()
+                        .map(|pos| (*pos, generator.generate_chunk(*pos)))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .flat_map(|worker| worker.join().unwrap())
+            .collect()
+    });
+    let mut world = ChunkMap::default();
+    for (pos, chunk) in chunks {
+        world.insert_chunk(pos, chunk);
+    }
+    world.set_earth(Some(sheets));
+    assert!(positions
+        .iter()
+        .all(|pos| world.globes().chunk(*pos) == *pos));
+
+    // Standing on the first sheet, 2 chunks from its edge
+    let centre = sheets.centre(0);
+    let player = IVec3::new(
+        (centre.x + sheets.half()) / CHUNK_SIZE - 2,
+        4,
+        centre.y / CHUNK_SIZE,
+    );
+    let centres = [player];
+    let mut by_group: HashMap<IVec3, Vec<IVec3>> = HashMap::new();
+    for pos in &positions {
+        by_group.entry(group_of(*pos)).or_default().push(*pos);
+    }
+    let mut groups: Vec<GroupToMesh> = by_group
+        .into_iter()
+        .filter_map(|(group, chunks)| {
+            let shading = Shading::of(group_distance(group, &centres), None, false);
+            let chunks: Vec<IVec3> = chunks
+                .into_iter()
+                .filter(|pos| world.chunk(*pos).is_some_and(|chunk| !chunk.is_empty()))
+                .filter(|pos| shading.coarseness() > 1 || !is_buried(&world, *pos))
+                .collect();
+            (!chunks.is_empty()).then_some((group, chunks, shading, 0))
+        })
+        .collect();
+    let player_group = group_of(player);
+    groups.sort_by_key(|(group, _, _, _)| {
+        (
+            group.xz().distance_squared(player_group.xz()),
+            (group.y - player_group.y).abs(),
+            group.to_array(),
+        )
+    });
+    let near: HashSet<IVec3> = groups
+        .iter()
+        .map(|(group, _, _, _)| *group)
+        .filter(|group| group_distance(*group, &centres) <= 4)
+        .collect();
+    println!(
+        "{} chunks, {} groups to mesh, {} near",
+        positions.len(),
+        groups.len(),
+        near.len()
+    );
+
+    let frame_time = Duration::from_secs_f64(1. / 60.);
+    let mut rounds = Vec::new();
+    for round in 0..3 {
+        let mut queue: VecDeque<GroupToMesh> = groups.iter().cloned().collect();
+        let mut near_left = near.clone();
+        let mut tasks: Vec<super::render::MeshingTask> = Vec::new();
+        let mut starts = Vec::new();
+        let (mut near_ms, mut started) = (None, 0);
+        let begin = Instant::now();
+        while !queue.is_empty() || !tasks.is_empty() {
+            let frame = Instant::now();
+            let in_flight: usize = tasks.iter().map(|task| task.groups.len()).sum();
+            let room = MESHES_IN_FLIGHT
+                .saturating_sub(in_flight)
+                .min(GROUPS_STARTED_PER_FRAME)
+                .min(queue.len());
+            if room > 0 {
+                started += room;
+                let start = Instant::now();
+                tasks.extend(spawn_meshing_tasks(
+                    &world,
+                    world.portals(),
+                    &looks,
+                    queue.drain(..room).collect(),
+                    (None, true, false),
+                    |_| true,
+                ));
+                starts.push(millis(start));
+            }
+            tasks.retain_mut(|task| match block_on(future::poll_once(&mut task.thread)) {
+                Some(meshes) => {
+                    for group in &task.groups {
+                        near_left.remove(group);
+                    }
+                    black_box(meshes);
+                    false
+                }
+                None => true,
+            });
+            if near_left.is_empty() && near_ms.is_none() {
+                near_ms = Some(millis(begin));
+            }
+            if let Some(rest) = frame_time.checked_sub(frame.elapsed()) {
+                std::thread::sleep(rest);
+            }
+        }
+        let all_ms = millis(begin);
+        let mut sorted = starts.clone();
+        sorted.sort_by(f64::total_cmp);
+        let p99 = sorted[((sorted.len() - 1) as f64 * 0.99).round() as usize];
+        println!(
+            "round {round}: {started} groups in {} starts, start max {:.2} ms p99 {:.2} ms mean \
+             {:.3} ms, near meshed in {:.0} ms, all in {all_ms:.0} ms",
+            starts.len(),
+            sorted[sorted.len() - 1],
+            p99,
+            starts.iter().sum::<f64>() / starts.len() as f64,
+            near_ms.unwrap_or(f64::NAN),
+        );
+        rounds.push(json!({
+            "start_ms": summary(starts),
+            "start_p99_ms": p99,
+            "near_meshed_ms": near_ms,
+            "all_meshed_ms": all_ms,
+        }));
+    }
+    write_results(
+        "meshing_start",
+        json!({
+            "label": label(),
+            "threads": AsyncComputeTaskPool::get().thread_num(),
+            "groups": groups.len(),
+            "rounds": rounds,
+        }),
+    );
+}

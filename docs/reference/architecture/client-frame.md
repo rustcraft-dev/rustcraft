@@ -48,8 +48,11 @@ Part of the [architecture reference](README.md); the map of the repository is
    in, from the layer under it up (`WaitingChunks`; around the player and around each twin,
    `ChunkReach::areas`), which would each mesh it again, so that a group is meshed once; a
    chunk that arrives wakes the groups waiting under it (`WaitingChunks::woken_by`); at most
-   1024 groups are meshed at once, the nearest columns to the player first, and about 200 000
-   vertices are shown a frame. A vertex of a liquid or a dropped block holds its normal and colour in bytes and its
+   1024 groups are meshed at once, 64 started a frame, the nearest columns to the player first,
+   and about 200 000 vertices are shown a frame. Starting them only looks up, on the main
+   thread, each chunk they read once (`chunks_lighting_each`); the first of their tasks to run
+   copies those chunks into a map of their own, turning those past an edge of a round world
+   (`ChunkCopy`). A vertex of a liquid or a dropped block holds its normal and colour in bytes and its
    atlas tile in a `u16` (`meshing.rs`), 32 bytes in all; a vertex of the solid faces of a group
    is packed in 16 (`meshing::PACKED`, `pack_vertex`: position and UV in 14 bits a coordinate,
    the UVs of each face shifted by whole blocks to start near 0, the light bytes as they are, an
