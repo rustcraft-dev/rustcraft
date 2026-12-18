@@ -239,8 +239,55 @@ Limits found (L4):
 - The far picture of the station is drawn from the camera's frame: in a test that detaches the
   camera from the player (`enter_at`), the map and the sky follow the camera, not the player.
 
-## 9. Left for later waves
+## 9. Wave 2: Living (ordered 2026-12-18)
 
-Large rooms of air (32 768) and the gravity generator (wave 2), the hangar door, the shipyard, the
-space elevator (wave 3), satellites (wave 4), weightless crafts (wave 5). A fixed station that
+The owner's word after wave 1: "implémente la vague 2". What makes a station a place to live in
+and to build ships at. Three lots.
+
+### L5: large rooms and the gravity generator
+
+- **Large rooms.** In a station's frame a sealed room holds up to 32 768 cells (`MAX_ROOM` stays
+  4 096 elsewhere: a room's limit is a function of where it is). The server's fill is spread over
+  ticks (a budget of cells a tick, resumed the next), so a hangar does not cost a frame; the air
+  of a large room fills at the same rate per generator as a small one (more generators, sooner).
+- **The gravity generator** (*générateur d'aplomb*, `gravity_generator`, pack `space`): a powered
+  block. Fed, it gives its sealed room the weight of the Earth, **always toward -Y of the map**:
+  gravity never turns (owner's rule). It takes 2 kW per 1 000 cells of the room; short of power,
+  the weight falls in proportion; unfed, unsealed (a breach) or past 32 768 cells, none.
+  Players, mobs, dropped items and falling blocks feel it. Vehicles inside are out of this wave.
+- **Prediction.** The client must find the same weight as the server, from what it has: the
+  generators' state (power, from the block's `level` as power blocks already do) and the room,
+  filled on the client from the generator by `rooms::fill` like the generator's screen does, kept
+  until a block of the room or its walls changes. The pull is chosen with the crystals' rule
+  (`crystals::select_pull`): a crystal near still wins over a generator.
+- Recipe in survival (iron, copper, a battery; no crystal). Codex guide section.
+
+### L6: hangar doors
+
+- **Air curtain in the world**: the `AirCurtain` of the docking ports, made a block one can craft
+  and place. Powered, it seals the room (`rooms::seals` already says so) and lets players,
+  vehicles, items through; unpowered, it is an opening.
+- **Hangar panel** (`hangar_panel`): a full block that, under the signal, retracts (no collision,
+  drawn as a slim frame, lets the air through) and comes back when the signal stops; joined panels
+  move together, as one door of any size (a flood of joined panels, at most 1 024). With an air
+  curtain behind, a hangar holds its air while a ship goes through.
+- Texts en + fr, recipes, Codex.
+
+### L7: the shipyard
+
+What wave 1 left untested: vehicles living in a station's frame.
+
+- A vehicle built, spawned or parked in a station is weightless there (no pull, dampeners hold
+  it), crosses out of the station into space and back with its velocity (the crossing of
+  `solar.rs`), docks at a connector or a docking port placed in the station's blocks, and is
+  saved and loaded back in the station.
+- The gantry builds a plan inside a station from the chests beside it.
+- The cockpit's flight lock takes the station one is in by default when one takes the helm inside
+  it.
+- Fix what fails. The asteroid tug of the study is moved to wave 5 (the belt port), with the
+  crafts of the weightless.
+
+## 10. Left for later waves
+
+The space elevator (wave 3), satellites (wave 4), weightless crafts (wave 5). A fixed station that
 turns with its ground; moving or renaming a station from the game; a station's owner.
