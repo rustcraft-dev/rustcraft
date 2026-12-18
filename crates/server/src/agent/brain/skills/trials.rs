@@ -373,6 +373,7 @@ fn play_remembering(
                 memory,
                 now,
                 horizon: None,
+                notes: None,
             };
             skill.tick(&ctx)
         };

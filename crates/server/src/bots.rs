@@ -164,6 +164,10 @@ pub struct BotStatus {
     pub no_path: bool,
     /// Where the legs of a body of Claude (`legs`) are stuck, once they tried all they know.
     pub stuck_at: Option<IVec3>,
+    /// The cell those legs were going to when they got stuck there.
+    pub stuck_goal: Option<IVec3>,
+    /// The rule that refused the way to that goal, if one did (for the black box).
+    pub refused: Option<&'static str>,
 }
 
 /// Whether `to` is a change of mind from `from`, which waits for the bot's reaction: another
@@ -1048,6 +1052,8 @@ pub(crate) fn input_of(
         // the legs try harder themselves, and say when they are stuck
         bot.status.stuck_at = legs.stuck_at.filter(|_| goal.is_some());
         bot.status.stuck = bot.status.stuck_at.is_some();
+        bot.status.stuck_goal = bot.status.stuck_at.and(legs.goal());
+        bot.status.refused = bot.status.stuck_at.and(legs.refused);
         bot.still_ticks = 0;
     } else if wish.is_some() && moved < 0.02 {
         bot.still_ticks += 1;

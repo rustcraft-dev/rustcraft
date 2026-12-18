@@ -103,6 +103,7 @@ pub(crate) fn play(
                 memory: &memory,
                 now,
                 horizon: generator.map(|generator| generator.0.terrain().as_ref()),
+                notes: None,
             };
             skill.tick(&ctx)
         };
@@ -171,6 +172,7 @@ pub(crate) fn play_brain_watched(
                 memory: &memory,
                 now,
                 horizon: generator.map(|generator| generator.0.terrain().as_ref()),
+                notes: None,
             };
             brain.play(&ctx)
         };

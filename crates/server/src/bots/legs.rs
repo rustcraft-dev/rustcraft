@@ -796,6 +796,8 @@ pub struct Legs {
     best_left: f32,
     /// The nodes the searches of these legs expanded, in all (for the tests and the reports).
     pub expanded: usize,
+    /// The rule that refused the last way searched to its goal, if one did (for the black box).
+    pub refused: Option<&'static str>,
 }
 
 /// What the legs do this tick, for the pilot to make into its input.
@@ -863,6 +865,11 @@ fn breakable_here(chunks: &ChunkMap, at: IVec3) -> bool {
 }
 
 impl Legs {
+    /// The cell of the goal the way goes to.
+    pub fn goal(&self) -> Option<IVec3> {
+        self.path_to
+    }
+
     /// The way still to go.
     pub fn path(&self) -> &[Leg] {
         &self.path

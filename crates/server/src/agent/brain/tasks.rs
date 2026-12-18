@@ -4,12 +4,13 @@
 //! (`push_back`); a skill put on hold keeps where it was, and picks up from there once it is the
 //! first again.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
 use serde_json::{json, Value};
 use shared::players::inventory::InventoryAction;
 use shared::TICKS_PER_SECOND;
 
+use super::super::blackbox::{Note, Src};
 use super::events::BodyEvent;
 use super::instincts::{After, Doctrine, Instincts, Reaction};
 use super::skill::{Skill, SkillCtx, Step};
@@ -71,7 +72,15 @@ pub struct Brain {
     pub doctrine: Doctrine,
     /// Its instincts, which put the queue on hold.
     pub instincts: Instincts,
+    /// What it noted for the black box, until it is taken (`take_notes`).
+    notes: Vec<Note>,
+    /// The cells it was stuck at, and how many times, for the black box to tell a body stuck
+    /// again and again at the same place.
+    stuck_points: BTreeMap<[i32; 3], u32>,
 }
+
+/// The most notes a brain keeps for the black box, when nothing takes them.
+const MOST_NOTES: usize = 256;
 
 impl Brain {
     /// Puts `skill` in front of the queue: it plays at once, the one it puts on hold after.
@@ -146,10 +155,25 @@ impl Brain {
 
     /// Keeps `event` until it is taken.
     pub fn emit(&mut self, event: BodyEvent) {
+        let line = serde_json::json!({ "line": event.line() });
+        self.note((Src::Body, event.kind(), line));
         if self.events.len() >= MOST_EVENTS {
             self.events.pop_front();
         }
         self.events.push_back(event);
+    }
+
+    /// Notes `note` for the black box.
+    pub fn note(&mut self, note: Note) {
+        if self.notes.len() >= MOST_NOTES {
+            self.notes.remove(0);
+        }
+        self.notes.push(note);
+    }
+
+    /// What it noted for the black box since the last call.
+    pub fn take_notes(&mut self) -> Vec<Note> {
+        std::mem::take(&mut self.notes)
     }
 
     /// Whether events wait to be taken.
@@ -322,15 +346,46 @@ impl Brain {
         if self.is_busy() && status.stuck && !status.arrived {
             self.stuck += 1;
             if self.stuck == STUCK_TICKS {
-                let mut what = self.current_progress().unwrap_or_default();
-                // the legs of a body of Claude say where, having tried all they know
+                let task = self.current_progress().unwrap_or_default();
+                let mut what = task.clone();
+                // the legs of a body of Claude say where, having tried all they know, toward
+                // what and why
+                let mut times = 1;
                 if let Some(at) = status.stuck_at {
+                    let toward = match status.stuck_goal {
+                        Some(goal) => format!(" toward [{}, {}, {}]", goal.x, goal.y, goal.z),
+                        None => String::new(),
+                    };
+                    let why = match status.refused {
+                        Some(rule) => format!(", the way refused: {}", rule.replace('_', " ")),
+                        None => String::new(),
+                    };
+                    let count = self.stuck_points.entry(at.to_array()).or_default();
+                    *count += 1;
+                    times = *count;
+                    let again = match times {
+                        1 => String::new(),
+                        n => format!(", stuck here {n} times"),
+                    };
                     what = format!(
-                        "{what}: no way on at [{}, {}, {}] (searched again, stepped aside, broke \
-                         the block ahead, laid one under its feet)",
+                        "{what}: no way on at [{}, {}, {}]{toward}{why}{again} (searched again, \
+                         stepped aside, broke the block ahead, laid one under its feet)",
                         at.x, at.y, at.z
                     );
                 }
+                let seconds = STUCK_TICKS / TICKS_PER_SECOND as u32;
+                self.note((
+                    Src::Body,
+                    "stuck",
+                    json!({
+                        "task": task,
+                        "at": status.stuck_at.map(|at| at.to_array()),
+                        "goal": status.stuck_goal.map(|at| at.to_array()),
+                        "rule": status.refused,
+                        "seconds": seconds,
+                        "times": times,
+                    }),
+                ));
                 self.emit(BodyEvent::Stuck { what });
             }
         } else {

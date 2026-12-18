@@ -32,6 +32,22 @@ pub enum BodyEvent {
 }
 
 impl BodyEvent {
+    /// Its name in the black box (`super::super::blackbox`).
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Done { .. } => "done",
+            Self::Failed { .. } => "failed",
+            Self::Stuck { .. } => "stuck_told",
+            Self::Attacked { .. } => "attacked",
+            Self::LowHealth { .. } => "low_health",
+            Self::Died { .. } => "died",
+            Self::ItemLost { .. } => "item_lost",
+            Self::NeedsChoice { .. } => "needs_choice",
+            Self::Fought { .. } => "fought",
+            Self::Goal { .. } => "goal",
+        }
+    }
+
     /// The line Claude reads.
     pub fn line(&self) -> String {
         match self {

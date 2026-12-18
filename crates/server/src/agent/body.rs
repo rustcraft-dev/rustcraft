@@ -1471,6 +1471,7 @@ impl Bodies {
             memory: &self.memory,
             now: self.now,
             horizon: self.horizon.as_deref(),
+            notes: None,
         };
         let played = self.minds.entry(body).or_default().brain.play(&ctx);
         if !played.actions.is_empty() {

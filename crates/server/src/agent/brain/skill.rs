@@ -6,6 +6,9 @@
 use shared::messages::PlayerId;
 use shared::players::inventory::InventoryAction;
 
+use std::cell::RefCell;
+
+use super::super::blackbox::{Note, Src};
 use super::memory::WorldMemory;
 use crate::bots::BotOrders;
 use crate::world::data::ServerWorldMap;
@@ -22,9 +25,19 @@ pub struct SkillCtx<'a> {
     /// The lie of the land the world is generated from, to see the land far off
     /// (`super::horizon`): none in a world made by hand.
     pub horizon: Option<&'a shared::world::TerrainNoises>,
+    /// Where what the skill decides is noted for the black box (`super::super::blackbox`): none
+    /// out of a world with bodies of Claude.
+    pub notes: Option<&'a RefCell<Vec<Note>>>,
 }
 
 impl SkillCtx<'_> {
+    /// Notes the line `ev` of `src` for the black box, if it is kept.
+    pub fn note(&self, src: Src, ev: &'static str, fields: serde_json::Value) {
+        if let Some(notes) = self.notes {
+            notes.borrow_mut().push((src, ev, fields));
+        }
+    }
+
     /// The player the body is, if it is in the world.
     pub fn player(&self) -> Option<&shared::players::Player> {
         self.world_map.players.get(&self.id)

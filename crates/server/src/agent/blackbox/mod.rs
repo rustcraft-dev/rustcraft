@@ -106,6 +106,10 @@ impl Src {
     }
 }
 
+/// A line noted where no black box is at hand (a skill, the legs of a body), for the bridge to
+/// write under the thread of its body: its source, its event and its fields.
+pub type Note = (Src, &'static str, Value);
+
 /// What a session tells of its world, set by the server before it opens.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct WorldInfo {
