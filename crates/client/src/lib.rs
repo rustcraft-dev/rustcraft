@@ -18,6 +18,8 @@ mod dropped_items;
 #[cfg(test)]
 mod e2e;
 pub mod features;
+#[cfg(not(target_arch = "wasm32"))]
+mod file_assets;
 #[cfg(feature = "dev")]
 mod file_watch;
 mod frame_work;
@@ -246,17 +248,12 @@ pub fn run() -> AppExit {
     // before the `AssetPlugin`
     #[cfg(target_arch = "wasm32")]
     web::register_pack_source(&mut app);
-    // Android: the assets come from the data folder, as on the desktop (`crates/android` writes
-    // it out of the APK), not from the APK's assets, which Bevy reads there by default
-    #[cfg(target_os = "android")]
-    app.register_asset_source(
-        bevy::asset::io::AssetSourceId::Default,
-        bevy::asset::io::AssetSourceBuilder::new(|| {
-            Box::new(bevy::asset::io::file::FileAssetReader::new(data_folder(
-                &shader_assets::asset_base_path(),
-            )))
-        }),
-    );
+    // Native platforms (desktop, Android, iOS): direct `std::fs` reader on `IoTaskPool` instead of
+    // Bevy's `async_fs`/`blocking` reader, whose 8 MiB pipe per concurrent open file exhausts
+    // Windows's commit limit when launch queues ~1,700 texture and sound loads at once. On Android
+    // it also reads the unpacked `data/` folder rather than the APK's assets.
+    #[cfg(not(target_arch = "wasm32"))]
+    file_assets::register_default_source(&mut app, data_folder(&shader_assets::asset_base_path()));
     app.add_plugins(plugins);
     set_mesh_slabs(&mut app);
     app.add_plugins(window_icon::plugin);

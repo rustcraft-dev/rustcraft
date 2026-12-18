@@ -324,6 +324,7 @@ impl Harness {
         // in the background as the game does
         let gpu = std::env::var_os("BENCH_GPU").is_some();
         let mut app = App::new();
+        crate::file_assets::register_default_source(&mut app, data.to_string_lossy().into_owned());
         let plugins = DefaultPlugins
             .set(crate::app::task_pool_plugin())
             .set(ImagePlugin::default_nearest())

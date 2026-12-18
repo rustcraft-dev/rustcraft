@@ -621,6 +621,7 @@ impl Drawing {
     fn with_shaders(lavapipe: bool, quality: ShaderQuality) -> Self {
         let data = shared::paths::source_assets();
         let mut app = App::new();
+        crate::file_assets::register_default_source(&mut app, data.to_string_lossy().into_owned());
         app.add_plugins((
             DefaultPlugins
                 .set(ImagePlugin::default_nearest())

@@ -251,6 +251,7 @@ impl UiGolden {
     pub fn with_size(width: u32, height: u32) -> Self {
         let data = shared::paths::source_assets();
         let mut app = App::new();
+        crate::file_assets::register_default_source(&mut app, data.to_string_lossy().into_owned());
         // The Vulkan instance of the renderer is made while the plugins are added, one test at a
         // time (`RENDERER_CREATION`)
         let creating_the_renderer = RENDERER_CREATION
