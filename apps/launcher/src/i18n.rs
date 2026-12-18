@@ -16,6 +16,7 @@ macro_rules! texts {
         }
 
         /// The key of every text.
+        #[cfg(test)]
         pub const KEYS: &[&str] = &[$(stringify!($key),)*];
 
         impl Texts {

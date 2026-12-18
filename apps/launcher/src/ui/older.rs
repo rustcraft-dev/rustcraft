@@ -469,7 +469,7 @@ mod tests {
 
     #[test]
     fn the_band_of_a_version_before_the_network_says_it_never_had_one() {
-        for t in [&crate::i18n::EN, &crate::i18n::FR, &crate::i18n::PT] {
+        for t in crate::config::Language::ALL.map(crate::i18n::of) {
             assert_eq!(banner(t, "0.7.0"), t.older_banner_before);
             assert_eq!(banner(t, "0.28.0"), t.older_banner_after);
             assert_ne!(t.older_banner_before, t.older_banner_after);
