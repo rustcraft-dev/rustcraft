@@ -82,6 +82,9 @@ pub struct Options {
     /// Where the render world writes, each frame, why each pipeline it refused was refused: the
     /// logger, which would say it, is off.
     pub refused_pipelines: Option<RefusedPipelines>,
+    /// Where the render world writes what it draws (`bench::view_census`), on the frame after
+    /// the test asks for it by setting it to `Some(Value::Null)`.
+    pub view_census: Option<ViewCensus>,
     /// The hub of accounts, the `--hub` flag; `None` keeps the default one, which a test must
     /// not reach.
     pub hub: Option<String>,
@@ -110,6 +113,9 @@ pub type TexturesBound = std::sync::Arc<std::sync::Mutex<Vec<(String, usize)>>>;
 
 /// Why each pipeline the render world refused was refused.
 pub type RefusedPipelines = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
+
+/// What the render world draws, as `bench::view_census` counts it.
+pub type ViewCensus = std::sync::Arc<std::sync::Mutex<Option<serde_json::Value>>>;
 
 fn textures_of(pipeline: &CachedPipeline) -> Option<(String, usize)> {
     let PipelineDescriptor::RenderPipelineDescriptor(pipeline) = &pipeline.descriptor else {
@@ -141,6 +147,7 @@ impl Default for Options {
             count_volume_views: false,
             textures_bound: None,
             refused_pipelines: None,
+            view_census: None,
             hub: None,
             preload: Some(false),
             real_panorama: false,
@@ -312,6 +319,7 @@ impl Harness {
             count_volume_views,
             textures_bound,
             refused_pipelines,
+            view_census,
             hub,
             preload,
             real_panorama,
@@ -525,6 +533,18 @@ impl Harness {
                 bevy::render::Render,
                 (move |pipelines: Res<PipelineCache>| {
                     *bound.lock().unwrap() = pipelines.pipelines().filter_map(textures_of).collect()
+                })
+                .after(bevy::render::RenderSystems::PrepareBindGroups),
+            );
+        }
+        if let Some(census) = view_census {
+            app.sub_app_mut(bevy::render::RenderApp).add_systems(
+                bevy::render::Render,
+                (move |world: &mut World| {
+                    let mut census = census.lock().unwrap();
+                    if census.as_ref().is_some_and(serde_json::Value::is_null) {
+                        *census = Some(super::bench::view_census(world));
+                    }
                 })
                 .after(bevy::render::RenderSystems::PrepareBindGroups),
             );

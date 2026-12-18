@@ -887,6 +887,7 @@ fn bench_render_thread() {
         });
     let hub = crate::account::test_hub::TestHub::routes(Vec::new());
     let refused = super::harness::RefusedPipelines::default();
+    let census = super::harness::ViewCensus::default();
     let mut h = Harness::start(
         folder,
         Options {
@@ -895,6 +896,7 @@ fn bench_render_thread() {
             shaders: Some(ShaderQuality::High),
             hub: Some(hub.url.clone()),
             refused_pipelines: Some(refused.clone()),
+            view_census: Some(census.clone()),
             ..Options::default()
         },
     );
@@ -906,6 +908,9 @@ fn bench_render_thread() {
     // between two frames for the map of the sky to be made again on each, which at 60 FPS it
     // turns in a hundred
     h.command("/gamerule daylight_cycle false");
+    // At the hour the world starts at, whatever the time the join took: at dusk the light fades
+    // and the clouds move on with each second, so two runs would not show the same picture
+    h.command("/time set dusk");
 
     // The chunks around the player arrive and are shown
     let start = Instant::now();
@@ -945,6 +950,7 @@ fn bench_render_thread() {
         "chunks": h.world().resource::<ClientWorldMap>().blocks.chunk_count(),
         "drawn": scene_stats(&mut h),
         "frames": percentiles(&mut frames),
+        "views": census_of_the_views(&mut h, &census),
     });
     println!("BENCH_RESULT {result}");
     // The numbers are worth nothing if a pipeline was refused: what it draws is missing
@@ -985,6 +991,89 @@ fn bench_render_thread() {
         }
         println!("report: {}", copy.display());
     }
+    // The picture, to compare the frames of two builds
+    let shot = out.join(format!("render-{label}.png"));
+    h.screenshot().save(&shot).unwrap();
+    println!("picture: {}", shot.display());
+}
+
+/// What the render world draws, counted in one of its frames after the frames timed.
+fn census_of_the_views(
+    h: &mut super::harness::Harness,
+    census: &super::harness::ViewCensus,
+) -> serde_json::Value {
+    *census.lock().unwrap() = Some(serde_json::Value::Null);
+    h.frames(3);
+    census.lock().unwrap().take().unwrap_or_default()
+}
+
+/// The views of the render world in the last frame (the cameras, the shadow maps' views, the
+/// others), and for each binned phase the views it was drawn in and its draws: the batch sets
+/// drawn by one multi-draw each, and the bins drawn one by one.
+pub(super) fn view_census(world: &mut World) -> serde_json::Value {
+    use bevy::core_pipeline::core_3d::{AlphaMask3d, Opaque3d};
+    use bevy::core_pipeline::prepass::{AlphaMask3dPrepass, Opaque3dPrepass};
+    use bevy::pbr::{Shadow, ShadowView};
+    use bevy::render::camera::ExtractedCamera;
+    use bevy::render::render_phase::{BinnedPhaseItem, ViewBinnedRenderPhases};
+    use bevy::render::view::ExtractedView;
+
+    fn phase<P: BinnedPhaseItem>(world: &World) -> serde_json::Value {
+        let Some(phases) = world.get_resource::<ViewBinnedRenderPhases<P>>() else {
+            return serde_json::Value::Null;
+        };
+        let drawn: Vec<_> = phases
+            .values()
+            .filter(|phase| !phase.is_empty())
+            .map(|phase| {
+                phase.multidrawable_meshes.len()
+                    + phase.batchable_meshes.len()
+                    + phase.unbatchable_meshes.len()
+                    + phase.non_mesh_items.len()
+            })
+            .collect();
+        serde_json::json!({ "views": drawn.len(), "draws": drawn })
+    }
+    let views = world.query::<&ExtractedView>().iter(world).count();
+    let cameras = world
+        .query_filtered::<(), (With<ExtractedView>, With<ExtractedCamera>)>()
+        .iter(world)
+        .count();
+    let shadows = world
+        .query_filtered::<(), (With<ExtractedView>, With<ShadowView>)>()
+        .iter(world)
+        .count();
+    let images = world
+        .resource::<bevy::render::render_asset::RenderAssets<bevy::render::texture::GpuImage>>()
+        .iter()
+        .count();
+    // The GPU's objects alive: wgpu tracks every buffer and texture of each pass and command
+    // buffer in tables as long as their count
+    let live = world
+        .resource::<bevy::render::renderer::RenderInstance>()
+        .0
+        .generate_report()
+        .map(|report| {
+            let hub = report.hub;
+            serde_json::json!({
+                "buffers": hub.buffers.num_kept_from_user,
+                "textures": hub.textures.num_kept_from_user,
+                "texture_views": hub.texture_views.num_kept_from_user,
+                "bind_groups": hub.bind_groups.num_kept_from_user,
+            })
+        });
+    serde_json::json!({
+        "gpu_objects": live,
+        "images": images,
+        "views": views,
+        "cameras": cameras,
+        "shadow_views": shadows,
+        "opaque": phase::<Opaque3d>(world),
+        "alpha_mask": phase::<AlphaMask3d>(world),
+        "opaque_prepass": phase::<Opaque3dPrepass>(world),
+        "alpha_mask_prepass": phase::<AlphaMask3dPrepass>(world),
+        "shadow": phase::<Shadow>(world),
+    })
 }
 
 /// The spread of `samples` (ms): their count, mean, median, 90th and 99th percentiles, longest.
