@@ -26,6 +26,7 @@ use crate::ui::widgets::shortened::Shortened;
 
 pub mod ask;
 pub mod badges;
+pub mod blackbox;
 pub mod builders;
 pub mod button;
 pub mod chips;
@@ -74,6 +75,7 @@ pub fn claude_threads_plugin(app: &mut App) {
     panel::plugin(app);
     picture::plugin(app);
     pilot::plugin(app);
+    blackbox::plugin(app);
     proposal::plugin(app);
     quest::plugin(app);
     scene::plugin(app);

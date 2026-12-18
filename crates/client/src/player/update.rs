@@ -583,6 +583,9 @@ fn reconcile_prediction(
             "Player position mismatch: Client({predicted:?}) != Server({:?}) at input {acknowledged} (id={})",
             own.movement, player.id
         );
+        crate::ui::hud::claude::blackbox::note_correction(
+            predicted.position.distance(own.movement.position),
+        );
     }
 
     // Replay the inputs the server has not simulated yet, those not uploaded yet included, and

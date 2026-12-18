@@ -76,6 +76,35 @@ pub struct ClaudePilot {
     once: Once,
     /// The steps played since the last frame came.
     idle_steps: u32,
+    /// Whether the last frame came after the last step: no step played it yet.
+    unplayed: bool,
+    /// Whether the player took the hand back (`take_back`), rather than Claude giving it.
+    taken_back: bool,
+    /// What the frames did since the black box last read it (`take_counts`).
+    counts: FrameCounts,
+}
+
+/// What came of Claude's frames over a while: the black box of the client writes them once a
+/// second while Claude holds the hand (`blackbox`).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct FrameCounts {
+    /// The frames that came while Claude held the hand.
+    pub received: u32,
+    /// The steps that played a frame for the first time.
+    pub played: u32,
+    /// The steps that played a frame again, none newer having come.
+    pub replayed: u32,
+    /// The steps that stood still, no frame having come for `STALE_STEPS` steps.
+    pub stale: u32,
+    /// The frames that a newer one replaced before any step played them: their held keys and
+    /// look were never played (what they did once was).
+    pub lost: u32,
+}
+
+impl FrameCounts {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 /// What the frames of Claude do once, until a step plays it.
@@ -108,8 +137,23 @@ impl ClaudePilot {
     /// Claude takes the hand (`true`) or gives it back.
     pub fn set(&mut self, holds: bool) {
         if holds != self.holds {
-            *self = Self { holds, ..default() };
+            let counts = self.counts;
+            *self = Self {
+                holds,
+                counts,
+                ..default()
+            };
         }
+    }
+
+    /// Whether the player took the hand back, the last time Claude stopped holding it.
+    pub fn taken_back(&self) -> bool {
+        self.taken_back
+    }
+
+    /// What the frames did since the last call.
+    pub fn take_counts(&mut self) -> FrameCounts {
+        std::mem::take(&mut self.counts)
     }
 
     /// Takes a frame of Claude's, ignored unless it holds the hand.
@@ -129,11 +173,17 @@ impl ClaudePilot {
         self.once.cast = self.once.cast.take().or(frame.cast.take());
         self.last = Some(frame);
         self.idle_steps = 0;
+        self.counts.received += 1;
+        if self.unplayed {
+            self.counts.lost += 1;
+        }
+        self.unplayed = true;
     }
 
     /// The player takes the hand back: the frames are no longer played, from now.
     pub fn take_back(&mut self) {
         self.set(false);
+        self.taken_back = true;
     }
 
     /// What the frame of the game, which runs `steps` fixed steps, plays of Claude's hand; none
@@ -150,7 +200,16 @@ impl ClaudePilot {
             _ => HashSet::default(),
         };
         inputs.extend(once.presses);
-        self.idle_steps = self.idle_steps.saturating_add(steps.max(1));
+        let steps = steps.max(1);
+        match (&self.last, fresh) {
+            (Some(_), true) => {
+                let first = u32::from(std::mem::take(&mut self.unplayed));
+                self.counts.played += first;
+                self.counts.replayed += steps - first;
+            }
+            _ => self.counts.stale += steps,
+        }
+        self.idle_steps = self.idle_steps.saturating_add(steps);
         Some(Piloted {
             inputs,
             look: self.last.as_ref().map(|last| last.camera.rotation),
@@ -564,5 +623,46 @@ mod tests {
                 "{action:?} is bound to a key of movement"
             );
         }
+    }
+
+    #[test]
+    fn the_frames_are_counted_as_played_replayed_lost_and_stale() {
+        let mut pilot = holding();
+        // two frames before a step: the first is lost
+        pilot.receive(frame(&[NetworkAction::MoveForward], 0.0, 0));
+        pilot.receive(frame(&[NetworkAction::MoveForward], 0.0, 0));
+        pilot.step(1);
+        // a frame of the game that runs two steps plays it, then plays it again
+        pilot.receive(frame(&[NetworkAction::MoveForward], 0.0, 0));
+        pilot.step(2);
+        for _ in 0..STALE_STEPS {
+            pilot.step(1);
+        }
+        let counts = pilot.take_counts();
+        assert_eq!(counts.received, 3);
+        assert_eq!(counts.lost, 1);
+        assert_eq!(counts.played, 2);
+        assert_eq!(
+            counts.played + counts.replayed + counts.stale,
+            1 + 2 + STALE_STEPS,
+            "each step counted once"
+        );
+        assert!(counts.stale >= 1, "the frames stopped");
+        assert!(pilot.take_counts().is_empty(), "read once");
+    }
+
+    #[test]
+    fn the_counts_outlive_the_hand_given_back_and_say_who_ended_it() {
+        let mut pilot = holding();
+        pilot.receive(frame(&[], 0.0, 0));
+        pilot.take_back();
+        assert!(pilot.taken_back());
+        assert_eq!(pilot.take_counts().received, 1);
+        pilot.set(true);
+        pilot.set(false);
+        assert!(!pilot.taken_back(), "Claude gave it back");
+        // frames after the hand went are not counted
+        pilot.receive(frame(&[], 0.0, 0));
+        assert!(pilot.take_counts().is_empty());
     }
 }
