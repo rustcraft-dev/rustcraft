@@ -189,3 +189,6 @@ tempfile.workspace = true
 wgpu.workspace = true
 # The version Bevy uses, to read and write the clipboard of the system in the tests
 arboard = { workspace = true, features = ["wayland-data-control"] }
+# The time the main thread spent on the CPU, in the benchmark of the schedule's steps: under the
+# load of other processes, its wall time says little
+libc.workspace = true

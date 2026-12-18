@@ -1556,6 +1556,7 @@ fn bench_schedule_steps() {
     use std::collections::HashMap;
 
     use bevy::app::MainScheduleOrder;
+    use bevy::ecs::schedule::ScheduleLabel;
 
     use super::game::enter_world_with;
     use super::harness::Options;
@@ -1576,22 +1577,60 @@ fn bench_schedule_steps() {
     shared::perf::set_enabled(timed);
     crate::perf_report::systems::take_seconds();
 
-    let frames = 1000;
-    let mut steps: Vec<(String, Vec<f64>)> = Vec::new();
+    // `BENCH_SPANS_MODES` (with `BENCH_SYSTEMS`): the systems' spans are timed apart from the log's
+    // stack, apart with `Instant` for clock, through the log's stack, or not at all, in turns of ten
+    // frames (`systems::BENCH_MODE`, `BENCH_INSTANT`), and the main schedule's steps are told by
+    // mode: the cost of each in one run, under the same load
+    use crate::perf_report::systems::{
+        BENCH_APART, BENCH_INSTANT, BENCH_LOG, BENCH_MODE, BENCH_NONE,
+    };
+    const APART_INSTANT: u8 = 3;
+    let modes = timed && std::env::var_os("BENCH_SPANS_MODES").is_some();
+    let frames = if modes { 4000 } else { 1000 };
+    // by mode: the Update step's and all the steps' wall and CPU times (ms)
+    let mut by_mode: HashMap<u8, [Vec<f64>; 4]> = HashMap::new();
+    // each step's wall time and the main thread's time on the CPU (ms)
+    let mut steps: Vec<(String, Vec<f64>, Vec<f64>)> = Vec::new();
     let mut calls: HashMap<(String, Place), (u64, f64)> = HashMap::new();
-    for _ in 0..frames {
+    for frame in 0..frames {
+        let mode = [BENCH_APART, BENCH_LOG, BENCH_NONE, APART_INSTANT][frame / 10 % 4];
+        if modes {
+            let relaxed = std::sync::atomic::Ordering::Relaxed;
+            let apart = if mode == APART_INSTANT {
+                BENCH_APART
+            } else {
+                mode
+            };
+            BENCH_MODE.store(apart, relaxed);
+            BENCH_INSTANT.store(mode == APART_INSTANT, relaxed);
+        }
+        let (mut update, mut all) = ((0.0, 0.0), (0.0, 0.0));
         let world = h.app.world_mut();
         world.resource_scope(|world, order: Mut<MainScheduleOrder>| {
             for (index, &label) in order.labels.iter().enumerate() {
                 let start = Instant::now();
+                let cpu = thread_cpu_ms();
                 let _ = world.try_run_schedule(label);
+                let cpu = thread_cpu_ms() - cpu;
                 let ms = start.elapsed().as_secs_f64() * 1e3;
                 if steps.len() <= index {
-                    steps.push((format!("{label:?}"), Vec::new()));
+                    steps.push((format!("{label:?}"), Vec::new(), Vec::new()));
                 }
                 steps[index].1.push(ms);
+                steps[index].2.push(cpu);
+                if label == Update.intern() {
+                    update = (ms, cpu);
+                }
+                all = (all.0 + ms, all.1 + cpu);
             }
         });
+        // the first frame of a turn is left out: the mode changed on its way
+        if modes && frame % 10 != 0 {
+            let times = by_mode.entry(mode).or_default();
+            for (times, value) in times.iter_mut().zip([update.0, update.1, all.0, all.1]) {
+                times.push(value);
+            }
+        }
         let apps = h.app.sub_apps_mut();
         for sub_app in apps.sub_apps.values_mut() {
             sub_app.extract(apps.main.world_mut());
@@ -1610,15 +1649,35 @@ fn bench_schedule_steps() {
         times[times.len() / 2]
     };
     let mut total = 0.0;
-    for (label, times) in &mut steps {
+    for (label, times, cpu) in &mut steps {
         let mean = times.iter().sum::<f64>() / times.len() as f64;
         total += mean;
         println!(
-            "step {label:<20} median {:.3} ms, mean {mean:.3} ms",
-            median(times)
+            "step {label:<20} median {:.3} ms, mean {mean:.3} ms, main thread's CPU median {:.3} ms",
+            median(times),
+            median(cpu)
         );
     }
     println!("steps: mean {total:.3} ms per frame in all");
+    if modes {
+        BENCH_MODE.store(BENCH_APART, std::sync::atomic::Ordering::Relaxed);
+        BENCH_INSTANT.store(false, std::sync::atomic::Ordering::Relaxed);
+        for (mode, name) in [
+            (BENCH_NONE, "none"),
+            (BENCH_LOG, "log"),
+            (APART_INSTANT, "apart, Instant"),
+            (BENCH_APART, "apart"),
+        ] {
+            let [update, update_cpu, all, all_cpu] = by_mode.get_mut(&mode).unwrap();
+            println!(
+                "spans {name:<14}: Update median {:.3} ms, CPU {:.3} ms; all steps median {:.3} ms, CPU {:.3} ms",
+                median(update),
+                median(update_cpu),
+                median(all),
+                median(all_cpu)
+            );
+        }
+    }
     if !timed {
         println!("Systems not counted: set BENCH_SYSTEMS=1");
         return;
@@ -1659,6 +1718,18 @@ fn bench_schedule_steps() {
             per_frame(*n)
         );
     }
+}
+
+/// The time this thread spent on the CPU (ms): that of a serial schedule, which the other
+/// processes of a busy machine stretch less than its wall time.
+fn thread_cpu_ms() -> f64 {
+    let mut time = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: `time` is a valid `timespec` for the call to write
+    unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut time) };
+    time.tv_sec as f64 * 1e3 + time.tv_nsec as f64 / 1e6
 }
 
 /// What a system that has nothing to do costs a serial schedule (`SingleThreadedExecutor`, as

@@ -382,16 +382,18 @@ impl Harness {
         }
         app.add_plugins(match (std::env::var_os("BENCH_TRACE"), timed_systems) {
             (Some(_), _) => plugins,
-            (None, true) => plugins.set(LogPlugin {
-                custom_layer: |_| Some(Box::new(crate::perf_report::systems::SystemTimes)),
-                fmt_layer: |_| {
-                    Some(Box::new(
-                        bevy::log::tracing_subscriber::fmt::Layer::default()
-                            .with_writer(std::io::sink),
-                    ))
-                },
-                ..default()
-            }),
+            (None, true) => plugins
+                .set(LogPlugin {
+                    custom_layer: |_| Some(Box::new(crate::perf_report::systems::SystemTimes)),
+                    fmt_layer: |_| {
+                        Some(Box::new(
+                            bevy::log::tracing_subscriber::fmt::Layer::default()
+                                .with_writer(std::io::sink),
+                        ))
+                    },
+                    ..default()
+                })
+                .add_after::<LogPlugin>(crate::perf_report::systems::SystemSpansPlugin),
             (None, false) => plugins.disable::<LogPlugin>(),
         });
         drop(creating_the_renderer);
