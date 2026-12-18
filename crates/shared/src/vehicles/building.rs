@@ -354,8 +354,12 @@ pub fn interact_on_grid(
         player.velocity = world_velocity;
     }
     // The cell aimed at and the one before it are told again, whatever was done there: a
-    // client's prediction refused by the server is undone
-    if let Some(hit) = aimed {
+    // client's prediction refused by the server is undone. Only a click edits the grid, so only
+    // a click is told again: a look with no click told the vehicle's blocks at every input and
+    // meshed it again at every frame
+    let clicked =
+        action.is_pressed(NetworkAction::LeftClick) || action.is_pressed(NetworkAction::RightClick);
+    if let Some(hit) = aimed.filter(|_| clicked) {
         vehicle.touch(hit.position);
         vehicle.touch(hit.position + hit.face.to_ivec3());
     }
@@ -619,6 +623,49 @@ mod tests {
                 assert_eq!(vehicle.len(), 1);
             }
         }
+    }
+
+    /// The bugs caught: a player who only looks at a vehicle having its aimed cells told again at
+    /// every input, which sent its blocks to every client and meshed it again at every frame;
+    /// and a click no longer telling them again, which left a refused prediction standing.
+    #[test]
+    fn only_a_click_on_a_vehicle_tells_the_aimed_cells_again() {
+        let mut world = ChunkMap::default();
+        let stone = BlockData::new(BlockId::Stone, BlockDirection::Front);
+        let vehicle = Vehicle::from_blocks([(IVec3::ZERO, stone)], VehiclePose::at(Vec3::Y * 64.0));
+        let id = VehicleId(1);
+        world.vehicles_mut().insert(id, vehicle);
+        // in front of its south face, looking at it, empty-handed
+        let target = Vec3::new(0.5, 64.5, 0.5);
+        let position = target + Vec3::Z * 2.5;
+        let camera = Transform::from_translation(position).looking_at(target, Vec3::Y);
+        let mut player = Player::new(1, "tester".to_string(), position, camera);
+        player.game_mode = GameMode::Creative;
+        let frame = DeckFrame::of(id, world.vehicles().get(id).unwrap());
+        let mut told = |inputs| {
+            let input = PlayerFrameInput {
+                inputs,
+                camera,
+                deck_frame: Some(frame),
+                ..Default::default()
+            };
+            assert_eq!(aims_at_grid(&player, &world, &input), Some(frame));
+            interact_on_grid(&mut player, &mut world, &input, frame, |p, grid, a| {
+                simulate_player_block_interactions(p, grid, a, CallerType::Server)
+            });
+            world
+                .vehicles_mut()
+                .get_mut(id)
+                .unwrap()
+                .take_changed_cells()
+        };
+        for _ in 0..3 {
+            assert_eq!(told(Default::default()), Vec::<IVec3>::new(), "a look");
+        }
+        assert!(
+            told([NetworkAction::RightClick].into()).contains(&IVec3::ZERO),
+            "a click on it"
+        );
     }
 
     /// A boat of a Vehicle Core and the module `id` put up on it, a player in `mode` some blocks
