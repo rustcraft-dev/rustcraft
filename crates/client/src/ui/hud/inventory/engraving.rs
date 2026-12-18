@@ -229,7 +229,8 @@ pub fn display_engraving(
         .zip(world_map.as_deref())
         .map_or(0, |(table, world)| shelves_around(&world.blocks, table));
     let reach = table_level(shelves);
-    let set = |text: &mut Text, shown: &str| {
+    // Through `Mut`, so that a text left as it was is not marked changed, which lays it out again
+    let set = |text: &mut Mut<Text>, shown: &str| {
         if text.0 != shown {
             text.0 = shown.to_string();
         }

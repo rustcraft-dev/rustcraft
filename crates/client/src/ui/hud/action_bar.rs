@@ -123,11 +123,18 @@ pub fn fade_action_bar(
             Visibility::Hidden
         });
         let alpha = ((SHOWN_SECONDS - line.age) / FADE_SECONDS).clamp(0.0, 1.0);
-        color.0.set_alpha(alpha);
-        shadow.color.set_alpha(alpha);
+        // Written only when it changes: a colour written marks the text changed every frame
+        if color.0.alpha() != alpha {
+            color.0.set_alpha(alpha);
+        }
+        if shadow.color.alpha() != alpha {
+            shadow.color.set_alpha(alpha);
+        }
         for &part in children.into_iter().flatten() {
             if let Ok(mut color) = spans.get_mut(part) {
-                color.0.set_alpha(alpha);
+                if color.0.alpha() != alpha {
+                    color.0.set_alpha(alpha);
+                }
             }
         }
     }

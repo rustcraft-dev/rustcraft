@@ -6,6 +6,7 @@
 use accesskit::Role;
 use bevy::{
     a11y::AccessibilityNode,
+    ecs::change_detection::Tick,
     input::{
         keyboard::{Key, KeyboardInput},
         ButtonState,
@@ -228,13 +229,58 @@ pub fn spawn_text_field(commands: &mut Commands, field: &TextField) -> TextField
 pub(crate) struct TextFieldSystems;
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_systems(
-        PostUpdate,
-        (emit_requests, show_placeholders, show_errors)
-            .in_set(TextFieldSystems)
-            .after(EditableTextSystems)
-            .before(UiSystems::Layout),
+    use bevy::ui::widget::{scroll_editable_text, update_editable_text_layout};
+    app.init_resource::<FieldsChanged>()
+        .add_systems(
+            PostUpdate,
+            (emit_requests, show_placeholders, show_errors)
+                .in_set(TextFieldSystems)
+                .after(EditableTextSystems)
+                .before(UiSystems::Layout),
+        )
+        .add_systems(
+            PostUpdate,
+            (
+                note_when_fields_changed.before(update_editable_text_layout),
+                forget_the_layout_refresh
+                    .after(update_editable_text_layout)
+                    .before(scroll_editable_text),
+            )
+                .in_set(UiSystems::PostLayout),
+        );
+}
+
+/// When each `EditableText` was last changed before Bevy refreshes its layout
+/// (`forget_the_layout_refresh`).
+#[derive(Resource, Default)]
+struct FieldsChanged(Vec<(Entity, Tick)>);
+
+fn note_when_fields_changed(
+    fields: Query<(Entity, Ref<EditableText>)>,
+    mut changed: ResMut<FieldsChanged>,
+) {
+    changed.0.clear();
+    changed.0.extend(
+        fields
+            .iter()
+            .map(|(entity, text)| (entity, text.last_changed())),
     );
+}
+
+/// Bevy's `update_editable_text_layout` takes every `EditableText` mutably to refresh its layout,
+/// which marks each one changed in every frame, edited or not: `update_editable_text_content_size`
+/// then sets its `ContentSize` again in the next frame, which lays its whole tree out anew. The
+/// HUD holds three fields (the chat's, the anvil's, the item browser's search), shown or not, so
+/// that the layout of the HUD was computed again in every frame. The refresh changes what the
+/// field shows only through `EditableTextGeneration` and `TextLayoutInfo`, which it marks
+/// themselves: the mark it puts on the `EditableText` is put back as it was. An edit, a move of
+/// the caret or a change of the field by a system keeps its own mark, made before.
+fn forget_the_layout_refresh(mut fields: Query<&mut EditableText>, changed: Res<FieldsChanged>) {
+    for &(entity, tick) in &changed.0 {
+        if let Ok(mut text) = fields.get_mut(entity) {
+            text.set_last_changed(tick);
+        }
+    }
 }
 
 /// Whether the focus is in a text field: it takes Escape for itself, so the Escape handlers of the
