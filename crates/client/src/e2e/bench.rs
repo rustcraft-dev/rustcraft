@@ -845,6 +845,148 @@ fn bench_flight() {
     }
 }
 
+/// The render thread of a player standing still, once the chunks of its render distance are all
+/// shown, with the shaders High as the owner plays: the performance report records the systems
+/// of the render world (`BENCH_SYSTEMS`) for `BENCH_SECONDS` (20 s) and is copied to `BENCH_OUT`
+/// (`target/bench`) as `render-<BENCH_LABEL>.txt` and `.json`; the render world's heaviest
+/// systems are printed.
+///
+/// ```sh
+/// BENCH_SYSTEMS=1 BENCH_RD=24 cargo test -p client --release --lib \
+///     e2e::bench::bench_render_thread -- --ignored --nocapture --test-threads 1
+/// ```
+#[test]
+#[ignore = "benchmark: run it in release with --ignored"]
+fn bench_render_thread() {
+    use super::harness::{Harness, Options};
+    use crate::perf_report::{WriteReport, REPORTS_FOLDER};
+    use crate::world::ClientWorldMap;
+    use crate::world::ShaderQuality;
+    use shared::players::game_mode::GameMode;
+    use web_time::Duration;
+
+    let env = |name: &str, default: f64| {
+        std::env::var(name)
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(default)
+    };
+    let render = env("BENCH_RD", 24.) as u32;
+    let seconds = env("BENCH_SECONDS", 20.);
+    let folder = GameFolder::new()
+        .with_file(
+            "video.ron",
+            &format!("(render_distance: {render}, perf_data: true)"),
+        )
+        .with_seeded_world("Still", 7, 0, Duration::ZERO)
+        .with_player("Still", "Tester", |player| {
+            player.position = Vec3::new(0., 140., 0.);
+            player.camera_transform = Transform::from_rotation(Quat::from_rotation_x(-0.3));
+            player.game_mode = GameMode::Creative;
+            player.is_flying = true;
+        });
+    let hub = crate::account::test_hub::TestHub::routes(Vec::new());
+    let refused = super::harness::RefusedPipelines::default();
+    let mut h = Harness::start(
+        folder,
+        Options {
+            width: 640,
+            height: 360,
+            shaders: Some(ShaderQuality::High),
+            hub: Some(hub.url.clone()),
+            refused_pipelines: Some(refused.clone()),
+            ..Options::default()
+        },
+    );
+    h.wait_for(&L::lang("home.singleplayer"), super::harness::STARTUP);
+    h.click(&L::lang("home.singleplayer"));
+    h.play_world("Still");
+    h.wait_for_game_state(GameState::Game, SERVER);
+    // The sun stands still: at the second a frame lavapipe takes, it would turn far enough
+    // between two frames for the map of the sky to be made again on each, which at 60 FPS it
+    // turns in a hundred
+    h.command("/gamerule daylight_cycle false");
+
+    // The chunks around the player arrive and are shown
+    let start = Instant::now();
+    let mut last = (usize::MAX, Instant::now());
+    while last.1.elapsed().as_secs_f64() < 5. && start.elapsed().as_secs() < 300 {
+        h.frames(1);
+        let held = h.world().resource::<ClientWorldMap>().blocks.chunk_count();
+        if held != last.0 {
+            last = (held, Instant::now());
+        }
+    }
+    let settled = start.elapsed().as_secs_f64();
+    // The player's camera draws into the image of the screen: a window without a surface draws
+    // nothing
+    let image = bevy::camera::RenderTarget::Image(h.target.clone().into());
+    h.set_camera_targets(image);
+    h.frames(20);
+    // The report covers only the frames standing still
+    {
+        let mut recorder = h
+            .world_mut()
+            .resource_mut::<crate::perf_report::recorder::Recorder>();
+        recorder.seconds.clear();
+        recorder.frames.clear();
+        recorder.events.clear();
+    }
+    let still = Instant::now();
+    let mut frames = Vec::new();
+    while still.elapsed().as_secs_f64() < seconds {
+        let frame = Instant::now();
+        h.frames(1);
+        frames.push(frame.elapsed().as_secs_f64() * 1e3);
+    }
+    let result = serde_json::json!({
+        "render_distance": render,
+        "settled_s": settled,
+        "chunks": h.world().resource::<ClientWorldMap>().blocks.chunk_count(),
+        "drawn": scene_stats(&mut h),
+        "frames": percentiles(&mut frames),
+    });
+    println!("BENCH_RESULT {result}");
+    // The numbers are worth nothing if a pipeline was refused: what it draws is missing
+    let refused = refused.lock().unwrap().clone();
+    assert!(refused.is_empty(), "pipelines refused: {refused:?}");
+
+    h.world_mut().trigger(WriteReport("standing still ended"));
+    let written = h.folder().join(REPORTS_FOLDER);
+    h.wait_until("the report written", SERVER, |_| {
+        std::fs::read_dir(&written).is_ok_and(|d| {
+            d.filter_map(Result::ok)
+                .any(|e| e.path().extension().is_some_and(|e| e == "json"))
+        })
+    });
+    h.frames(30);
+    let out = std::env::var("BENCH_OUT").map_or_else(
+        |_| std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/bench"),
+        std::path::PathBuf::from,
+    );
+    std::fs::create_dir_all(&out).unwrap();
+    let label = std::env::var("BENCH_LABEL").unwrap_or_else(|_| "run".into());
+    for report in std::fs::read_dir(&written)
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+    {
+        let extension = report.extension().unwrap().to_string_lossy();
+        let copy = out.join(format!("render-{label}.{extension}"));
+        std::fs::copy(&report, &copy).unwrap();
+        if extension == "txt" {
+            let text = std::fs::read_to_string(&copy).unwrap();
+            for line in text
+                .lines()
+                .filter(|l| l.contains("render world") || l.contains("run_render_schedule"))
+            {
+                println!("{line}");
+            }
+        }
+        println!("report: {}", copy.display());
+    }
+}
+
 /// The spread of `samples` (ms): their count, mean, median, 90th and 99th percentiles, longest.
 fn spread(samples: &mut [f64]) -> serde_json::Value {
     if samples.is_empty() {
