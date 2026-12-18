@@ -1251,35 +1251,6 @@ fn bench_hud_ui() {
         }
     }
 
-    /// The entity's `Name`, else that of its nearest named ancestor, with the first component of
-    /// ours on the entity or an ancestor.
-    fn label(world: &World, entity: Entity) -> String {
-        let mut name = None;
-        let mut ours = None;
-        let mut at = Some(entity);
-        while let Some(e) = at {
-            if name.is_none() {
-                name = world.get::<Name>(e).map(|n| n.as_str().to_string());
-            }
-            if ours.is_none() {
-                ours = world.inspect_entity(e).ok().and_then(|mut infos| {
-                    infos
-                        .find(|info| info.name().to_string().starts_with("client::"))
-                        .map(|info| info.name().shortname().to_string())
-                });
-            }
-            if name.is_some() && ours.is_some() {
-                break;
-            }
-            at = world.get::<ChildOf>(e).map(ChildOf::parent);
-        }
-        format!(
-            "{} / {}",
-            name.unwrap_or_else(|| "?".into()),
-            ours.unwrap_or_else(|| "?".into())
-        )
-    }
-
     let mut h = enter_world_with(
         GameFolder::new().with_world("Ui"),
         "Ui",
@@ -1562,17 +1533,46 @@ fn bench_schedule_steps() {
     use super::harness::Options;
     use crate::perf_report::systems::Place;
 
+    // `BENCH_WORLD`: a copy of that saved world instead of a new one, joined as `BENCH_PLAYER`;
+    // `BENCH_RD`: the render distance, with the shadows and the minimap on, as the owner plays; `BENCH_SETTLE`: the frames before
+    // the measure (900); `BENCH_FRAMES`: the frames measured (1000)
+    let env = |name: &str| std::env::var(name).ok();
+    let mut folder = GameFolder::new();
+    if let Some(render) = env("BENCH_RD") {
+        folder = folder
+            .with_file(
+                "video.ron",
+                &format!("(render_distance: {render}, shadows: true)"),
+            )
+            .with_file(
+                "interface.ron",
+                "(hints: Off, minimap: On, fps_counter: Number)",
+            );
+    }
+    let folder = match env("BENCH_WORLD") {
+        Some(source) => folder.with_world_copy("Steps", std::path::Path::new(&source)),
+        None => folder.with_world("Steps"),
+    };
     let mut h = enter_world_with(
-        GameFolder::new().with_world("Steps"),
+        folder,
         "Steps",
         Options {
             width: 1920,
             height: 1080,
+            player_name: env("BENCH_PLAYER"),
             ..Options::default()
         },
     );
     // The render distance arrives, is meshed, and the HUD settles
-    h.frames(900);
+    h.frames(env("BENCH_SETTLE").map_or(900, |frames| frames.parse().unwrap()));
+    // `BENCH_FLY`: a flying player flies straight on at sprint, a little upward, while measured
+    let flying = env("BENCH_FLY").is_some();
+    if flying {
+        super::portal_far_shot::look_along(&mut h, Vec3::new(1.0, 0.1, 0.0).normalize());
+        h.key_down(KeyCode::ControlLeft);
+        h.key_down(KeyCode::KeyW);
+        h.frames(60);
+    }
     let timed = std::env::var_os("BENCH_SYSTEMS").is_some();
     shared::perf::set_enabled(timed);
     crate::perf_report::systems::take_seconds();
@@ -1586,7 +1586,11 @@ fn bench_schedule_steps() {
     };
     const APART_INSTANT: u8 = 3;
     let modes = timed && std::env::var_os("BENCH_SPANS_MODES").is_some();
-    let frames = if modes { 4000 } else { 1000 };
+    let frames = if modes {
+        4000
+    } else {
+        env("BENCH_FRAMES").map_or(1000, |frames| frames.parse().unwrap())
+    };
     // by mode: the Update step's and all the steps' wall and CPU times (ms)
     let mut by_mode: HashMap<u8, [Vec<f64>; 4]> = HashMap::new();
     // each step's wall time and the main thread's time on the CPU (ms)
@@ -1644,6 +1648,10 @@ fn bench_schedule_steps() {
         }
     }
 
+    if flying {
+        h.key_up(KeyCode::KeyW);
+        h.key_up(KeyCode::ControlLeft);
+    }
     let median = |times: &mut Vec<f64>| {
         times.sort_by(f64::total_cmp);
         times[times.len() / 2]
@@ -1706,18 +1714,211 @@ fn bench_schedule_steps() {
         println!("  {:>7.2}  {place:?}  {name}", per_frame(*n));
     }
     names.sort_by(|a, b| b.1 .1.total_cmp(&a.1 .1));
-    println!("The longest in Update, ms per frame:");
-    for ((name, _), (n, ms)) in names
-        .iter()
-        .filter(|((_, place), _)| *place == Place::Update)
-        .take(40)
-    {
+    for (step, place) in [("Update", Place::Update), ("PostUpdate", Place::Post)] {
+        println!("The longest in {step}, ms per frame:");
+        for ((name, _), (n, ms)) in names.iter().filter(|((_, at), _)| *at == place).take(40) {
+            println!(
+                "  {:>7.3}  {:>5.2} calls  {name}",
+                ms / frames as f64,
+                per_frame(*n)
+            );
+        }
+    }
+    let world = h.app.world_mut();
+    let entities = world.entities().len();
+    let meshes = world.query::<&Mesh3d>().iter(world).count();
+    let casters = world
+        .query_filtered::<(), (With<Mesh3d>, Without<bevy::light::NotShadowCaster>)>()
+        .iter(world)
+        .count();
+    let transforms = world.query::<&Transform>().iter(world).count();
+    let archetypes = world.archetypes().len();
+    println!(
+        "{entities} entities, {archetypes} archetypes, {meshes} meshes ({casters} cast shadows), \
+         {transforms} transforms"
+    );
+    print_world_changes(&mut h, 100);
+}
+
+/// What the game changes in each frame that Bevy's `PostUpdate` reads, counted over `frames`
+/// frames: the transforms and visibilities written (which the propagations walk), and the meshes
+/// and materials added or modified (each such frame, every specialization check looks up the
+/// mesh and material of every entity that draws one).
+fn print_world_changes(h: &mut super::harness::Harness, frames: usize) {
+    use std::collections::HashMap;
+
+    use bevy::asset::AssetEvent;
+
+    use crate::world::ChunkMaterial;
+
+    #[derive(Resource, Default)]
+    struct WorldChanges {
+        by_kind: HashMap<&'static str, HashMap<Entity, u32>>,
+        /// Frames with a mesh, a standard material, a chunk material added or modified.
+        assets: [u32; 3],
+        /// The meshes and the standard materials added or modified.
+        meshes: HashMap<AssetId<Mesh>, u32>,
+        standard: HashMap<AssetId<StandardMaterial>, u32>,
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn count_world_changes(
+        mut changes: ResMut<WorldChanges>,
+        transform: Query<Entity, Changed<Transform>>,
+        global: Query<Entity, Changed<GlobalTransform>>,
+        visibility: Query<Entity, Changed<Visibility>>,
+        mesh: Query<Entity, Changed<Mesh3d>>,
+        mut meshes: MessageReader<AssetEvent<Mesh>>,
+        mut standard: MessageReader<AssetEvent<StandardMaterial>>,
+        mut chunk: MessageReader<AssetEvent<ChunkMaterial>>,
+    ) {
+        fn changed<A: Asset>(event: &AssetEvent<A>) -> bool {
+            matches!(
+                event,
+                AssetEvent::Added { .. } | AssetEvent::Modified { .. }
+            )
+        }
+        for (kind, entities) in [
+            ("Transform", transform.iter().collect::<Vec<_>>()),
+            ("GlobalTransform", global.iter().collect()),
+            ("Visibility", visibility.iter().collect()),
+            ("Mesh3d", mesh.iter().collect()),
+        ] {
+            let counts = changes.by_kind.entry(kind).or_default();
+            for entity in entities {
+                *counts.entry(entity).or_default() += 1;
+            }
+        }
+        let mut any_mesh = false;
+        for event in meshes.read() {
+            if let AssetEvent::Added { id } | AssetEvent::Modified { id } = event {
+                any_mesh = true;
+                *changes.meshes.entry(*id).or_default() += 1;
+            }
+        }
+        changes.assets[0] += any_mesh as u32;
+        let mut any_standard = false;
+        for event in standard.read() {
+            if let AssetEvent::Added { id } | AssetEvent::Modified { id } = event {
+                any_standard = true;
+                *changes.standard.entry(*id).or_default() += 1;
+            }
+        }
+        changes.assets[1] += any_standard as u32;
+        changes.assets[2] += chunk.read().any(changed) as u32;
+    }
+
+    h.world_mut().init_resource::<WorldChanges>();
+    h.world_mut()
+        .resource_mut::<Schedules>()
+        .add_systems(Last, count_world_changes);
+    h.frames(2);
+    *h.world_mut().resource_mut::<WorldChanges>() = WorldChanges::default();
+    h.frames(frames);
+    let changes = std::mem::take(&mut *h.world_mut().resource_mut::<WorldChanges>());
+    let world = h.world_mut();
+    let [meshes, standard, chunk] = changes.assets;
+    println!(
+        "Frames of {frames} with an asset added or modified: meshes {meshes}, standard materials \
+         {standard}, chunk materials {chunk}"
+    );
+    // the entities that draw the meshes changed the most often
+    let mut drawn: HashMap<AssetId<Mesh>, Entity> = HashMap::new();
+    for (entity, mesh) in world.query::<(Entity, &Mesh3d)>().iter(world) {
+        drawn.insert(mesh.id(), entity);
+    }
+    let mut by_label: HashMap<String, u32> = HashMap::new();
+    for (id, count) in &changes.meshes {
+        let what = drawn
+            .get(id)
+            .map_or_else(|| "not drawn".to_string(), |e| label(world, *e));
+        *by_label.entry(what).or_default() += count;
+    }
+    let mut by_label: Vec<_> = by_label.into_iter().collect();
+    by_label.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+    for (what, count) in by_label.into_iter().take(12) {
         println!(
-            "  {:>7.3}  {:>5.2} calls  {name}",
-            ms / frames as f64,
-            per_frame(*n)
+            "    {:>8.2} meshes per frame  {what}",
+            count as f64 / frames as f64
         );
     }
+    // the entities drawn with the standard materials changed the most often
+    let mut drawn: HashMap<AssetId<StandardMaterial>, (Entity, u32)> = HashMap::new();
+    for (entity, material) in world
+        .query::<(Entity, &MeshMaterial3d<StandardMaterial>)>()
+        .iter(world)
+    {
+        let entry = drawn.entry(material.id()).or_insert((entity, 0));
+        entry.1 += 1;
+    }
+    let mut standard: Vec<_> = changes.standard.iter().collect();
+    standard.sort_by_key(|(_, count)| std::cmp::Reverse(**count));
+    for (id, count) in standard.into_iter().take(12) {
+        let (what, users) = drawn.get(id).map_or_else(
+            || ("not drawn".to_string(), 0),
+            |(entity, users)| (label(world, *entity), *users),
+        );
+        println!(
+            "    {:>8.2} standard materials per frame  {what} ({users} entities draw it)",
+            *count as f64 / frames as f64
+        );
+    }
+    let bodies = world
+        .query_filtered::<(), (Without<ChildOf>, With<Transform>, With<Visibility>)>()
+        .iter(world)
+        .count();
+    println!("{bodies} roots with a transform and a visibility (bodies bent over a round world)");
+    let mut kinds: Vec<_> = changes.by_kind.iter().collect();
+    kinds.sort_by_key(|(kind, _)| *kind);
+    for (kind, counts) in kinds {
+        let total: u32 = counts.values().sum();
+        println!(
+            "  {kind:<16} {:.1} changed per frame ({} entities)",
+            total as f64 / frames as f64,
+            counts.len()
+        );
+        let mut by_label: HashMap<String, u32> = HashMap::new();
+        for (entity, count) in counts {
+            *by_label.entry(label(world, *entity)).or_default() += count;
+        }
+        let mut by_label: Vec<_> = by_label.into_iter().collect();
+        by_label.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+        for (label, count) in by_label.into_iter().take(12) {
+            println!(
+                "    {:>8.2} per frame  {label}",
+                count as f64 / frames as f64
+            );
+        }
+    }
+}
+
+/// The entity's `Name`, else that of its nearest named ancestor, with the first component of ours
+/// on the entity or an ancestor.
+fn label(world: &World, entity: Entity) -> String {
+    let mut name = None;
+    let mut ours = None;
+    let mut at = Some(entity);
+    while let Some(e) = at {
+        if name.is_none() {
+            name = world.get::<Name>(e).map(|n| n.as_str().to_string());
+        }
+        if ours.is_none() {
+            ours = world.inspect_entity(e).ok().and_then(|mut infos| {
+                infos
+                    .find(|info| info.name().to_string().starts_with("client::"))
+                    .map(|info| info.name().shortname().to_string())
+            });
+        }
+        if name.is_some() && ours.is_some() {
+            break;
+        }
+        at = world.get::<ChildOf>(e).map(ChildOf::parent);
+    }
+    format!(
+        "{} / {}",
+        name.unwrap_or_else(|| "?".into()),
+        ours.unwrap_or_else(|| "?".into())
+    )
 }
 
 /// The time this thread spent on the CPU (ms): that of a serial schedule, which the other
