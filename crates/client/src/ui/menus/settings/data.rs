@@ -222,6 +222,15 @@ pub(super) fn show_states(
 
 /// Opens the folder of the last Claude report sent, `agent/sent/`, made when there is none yet.
 fn open_sent(_: On<Activate>, paths: Res<GameFolderPaths>) {
+    // a page keeps no folder, and has no black box to send (`rc_telemetry::claude`)
+    #[cfg(target_arch = "wasm32")]
+    let _ = paths;
+    #[cfg(not(target_arch = "wasm32"))]
+    open_folder(&paths);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn open_folder(paths: &GameFolderPaths) {
     let folder = paths
         .game_folder_path
         .join(rc_telemetry::claude::AGENT_DIR)
