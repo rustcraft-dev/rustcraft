@@ -55,7 +55,7 @@
 
 	<h2>{t('wiki.tools.which')}</h2>
 	{#each data.needs as ids, level (level)}
-		<h3>{t('wiki.tools.need', { level, tier: tierLevel(level) })}</h3>
+		<h3>{t('wiki.tools.need', { level, tier: tierLevel(level), tier_lower: tierLevel(level).toLowerCase() })}</h3>
 		<p class="slots">{#each ids as id (id)}<Slot {id} />{/each}</p>
 	{/each}
 

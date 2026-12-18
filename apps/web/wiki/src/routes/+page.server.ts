@@ -7,6 +7,9 @@ import { GAMES, textIn } from '#lib/server/games.ts';
 import { langOf } from '#lib/server/lang.ts';
 import { DEFAULT_LANG } from '@rustcraft/ui/i18n/index.ts';
 
+// A language's home is served at /wiki/<code>/, like the other folders of the wiki.
+export const trailingSlash = 'always';
+
 const read = (glob: Record<string, string>) => Object.values(glob)[0] ?? '';
 const CHANGELOG = read(
 	import.meta.glob('../../../../../CHANGELOG.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>

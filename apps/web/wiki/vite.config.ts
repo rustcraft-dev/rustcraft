@@ -9,7 +9,7 @@ const langs = readdirSync(folder)
 	.filter((file) => file.endsWith('.json') && file !== 'en.json')
 	.filter((file) => Object.keys(JSON.parse(readFileSync(folder + file, 'utf8'))).some((key) => key.startsWith('wiki.')))
 	.map((file) => file.slice(0, -'.json'.length));
-const entries: (`/${string}` | '*')[] = ['*', ...langs.map((lang) => `/wiki/${lang}/search.json` as const)];
+const entries: (`/${string}` | '*')[] = ['*', ...langs.map((lang) => `/${lang}/search.json` as const)];
 
 // The shared configuration of the apps of apps/web (apps/web/README.md)
 export default app({
