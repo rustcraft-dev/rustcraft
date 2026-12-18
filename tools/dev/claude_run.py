@@ -42,6 +42,8 @@ from pathlib import Path
 DEFAULT_DIR = Path(".run/client-1/agent/sessions")
 SESSION_FILE = "session.json"
 TIMELINE_FILE = "timeline.jsonl"
+# what the game's client wrote of the session, beside the server's timeline
+CLIENT_FILE = "client.jsonl"
 REQUEST_FILE = "request.json"
 SUMMARY_FILE = "summary.md"
 INCIDENT_FILE = "incident.json"
@@ -199,9 +201,11 @@ def load_session(folder: Path) -> dict:
             requests[request["req"]] = request
     timeline = read_jsonl(folder / TIMELINE_FILE)
     if not timeline:
-        # no timeline: the lines of the requests, in order
+        # no timeline: the lines of the requests
         timeline = [line for r in requests.values() for lines in r["sources"].values() for line in lines]
-        timeline.sort(key=lambda line: number(line.get("t_ms"), 0))
+    # the client's lines, which tell their request by `req`
+    timeline += read_jsonl(folder / CLIENT_FILE)
+    timeline.sort(key=lambda line: number(line.get("t_ms"), 0))
     # incidents kept beside the requests, which tell theirs by `req`
     if (folder / "incidents").is_dir():
         for place in sorted((folder / "incidents").glob("*")):
@@ -371,7 +375,7 @@ def derive_signals(incidents, sources, record, calls, answers, effects, ends, ch
     for effect in effects:
         if tool_of(effect) == "propose" and (effect.get("refused") is True or effect.get("chosen") is False):
             add("proposal_refused")
-    taken = any(l.get("ev") == "hand" and l.get("held") is False and l.get("by") == "player" for l in claude)
+    taken = any(l.get("ev") == "hand" and l.get("held") is False and l.get("by") == "player" for l in claude + sources["client"])
     taken = taken or any("hand" in str(l.get("ev")) or l.get("ev") == "stop" for l in player)
     taken = taken or any(l.get("end") == "stopped" for l in ends)
     if taken:
@@ -523,7 +527,7 @@ def what(line: dict) -> str:
         return f"answer ended: {plural(line.get('turns'), 'turn')}, {usd(line.get('cost_usd'))}"
     if src == "claude" and ev == "failed":
         return f"FAILED: {one_line(line.get('why'), 120)}"
-    if src == "claude" and ev == "hand":
+    if src in ("claude", "client") and ev == "hand":
         if line.get("held"):
             return f"{line.get('by', '?')} takes the hand of the player's body"
         if line.get("by") == "player":
@@ -533,10 +537,10 @@ def what(line: dict) -> str:
     return compact(rest) if rest else ""
 
 
-def chronology(lines: list[dict], noise=True) -> list[str]:
+def chronology(lines: list[dict], noise=True, keep=frozenset()) -> list[str]:
     out = []
     for line in lines:
-        if noise and (line.get("src"), line.get("ev")) in NOISE:
+        if noise and (line.get("src"), line.get("ev")) in NOISE - keep:
             continue
         req = f"#{line['req']}" if line.get("req") is not None else "  "
         out.append(f"{clock(line.get('t_ms')):>7}  {req:>4}  {line.get('src', '?')}/{line.get('ev', '?')}  {what(line)}".rstrip())
@@ -771,7 +775,7 @@ def request_markdown(r: dict) -> str:
             out += [f"- {clock(l.get('t_ms'))} {l.get('ev')}: {compact(fields_of(l), 200)}" for l in lines] or ["None."]
             out.append("")
         piloting = sorted(brain + legs + body + r["sources"]["client"], key=lambda l: number(l.get("t_ms"), 0))
-        out += ["### Body, brain and legs", "", "```text"] + chronology(piloting) + ["```", ""]
+        out += ["### Body, brain and legs", "", "```text"] + chronology(piloting, keep={("client", "frames")}) + ["```", ""]
         if r["incidents"]:
             out += ["### Incidents", ""]
         for incident in r["incidents"]:

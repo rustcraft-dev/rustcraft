@@ -118,6 +118,24 @@ class Example(unittest.TestCase):
             self.assertTrue(all(len(row) == cells["size"][0] for row in rows))
             self.assertEqual(sum(row.count("@") for row in rows), 1)
 
+    def test_the_lines_of_the_client_are_told_in_the_request_they_name_frames_included(self):
+        client = claude_run.read_jsonl(self.dir / claude_run.CLIENT_FILE)
+        self.assertTrue(client, "the example has lines of the client")
+        for req in {l["req"] for l in client}:
+            piloting = run("--dir", self.root, req).split("### Body, brain and legs")[1].split("###")[0]
+            for l in (l for l in client if l["req"] == req):
+                self.assertIn(f"client/{l['ev']}", piloting)
+        # every line of the client once in the session's chronology, the frames left out
+        chronology = run("--dir", self.root, "--no-summary").split("## Chronology")[1]
+        self.assertNotIn("client/frames", chronology)
+        self.assertIn("client/position_corrected", chronology)
+
+    def test_the_client_saying_the_player_took_the_hand_back_is_a_signal(self):
+        write_lines(self.dir / "requests/0001/claude.jsonl", [line(4200, "claude", "ev")])
+        write_lines(self.dir / claude_run.CLIENT_FILE, [{"t_ms": 4300, "req": 1, "src": "client", "ev": "hand", "held": False, "by": "player"}])
+        request = claude_run.load_session(self.dir)["requests"][0]
+        self.assertIn("hand_taken", request["signals"])
+
     def test_a_request_shows_the_arguments_and_answers_of_its_tools_whole(self):
         for request in self.session["requests"]:
             text = run("--dir", self.root, request["req"])

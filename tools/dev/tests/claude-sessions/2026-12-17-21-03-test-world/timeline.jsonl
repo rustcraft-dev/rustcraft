@@ -46,8 +46,6 @@
 {"t_ms": 136500, "tick": 122730, "day": 3.364, "req": 4, "thread": 0, "src": "claude", "ev": "hand", "held": false, "by": "player"}
 {"t_ms": 136510, "tick": 122730, "day": 3.364, "req": 4, "thread": 0, "src": "player", "ev": "hand_taken", "key": "move"}
 {"t_ms": 136600, "tick": 122732, "day": 3.364, "req": 4, "thread": 0, "src": "brain", "ev": "give_up", "target": "coal_ore", "at": [385, 64, 263], "why": "unreachable"}
-{"t_ms": 137000, "tick": 122740, "day": 3.364, "thread": 0, "src": "client", "ev": "frames", "received": 20, "replayed": 19, "lost": 1}
-{"t_ms": 137100, "tick": 122742, "day": 3.364, "thread": 0, "src": "client", "ev": "position_corrected", "by": 0.62}
 {"t_ms": 137200, "tick": 122744, "day": 3.364, "req": 4, "thread": 0, "src": "claude", "ev": "spent", "message": "msg_04", "input_tokens": 15000, "cache_read_tokens": 70000, "cache_write_tokens": 2000, "output_tokens": 1200}
 {"t_ms": 137300, "tick": 122746, "day": 3.364, "req": 4, "thread": 0, "src": "request", "ev": "turn_ended", "end": "stopped", "outcome": "abandoned"}
 {"t_ms": 150000, "tick": 123000, "day": 3.375, "thread": 0, "src": "thread", "ev": "not_sent", "why": "the world closed"}

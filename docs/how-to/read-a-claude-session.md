@@ -55,7 +55,10 @@ writes this text beside it in `summary.md`, and leaves a `summary.md` it finds a
   reaction (an undo, a refused proposal, the hand taken back, the next message that corrects it);
 - for a request that piloted a body: the needs raised with the values that raised them, the
   targets chosen and where they came from, the paths refused with the rule that refused them,
-  the lines of the brain, the legs and the body in order, and each incident
+  the lines of the brain, the legs, the body and the client in order (the client's are in the
+  session's `client.jsonl`: each second of a pilot, the frames of Claude received, played,
+  replayed, stale and lost, and the corrections of the position by the server; when the hand is
+  taken and given back, and by whom), and each incident
   (`incidents/NN-<type>/`): its `incident.json`, its picture, and the blocks around it from
   `cells.ron`, in horizontal slices from the top (`@` the body's feet, `X` its target, a legend
   of the blocks).

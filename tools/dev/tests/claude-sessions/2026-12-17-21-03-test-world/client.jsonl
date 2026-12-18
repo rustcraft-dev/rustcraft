@@ -1,0 +1,6 @@
+{"t_ms":121200,"req":4,"src":"client","ev":"hand","held":true,"by":"claude"}
+{"t_ms":122200,"req":4,"src":"client","ev":"frames","received":20,"played":20,"replayed":40,"stale":0,"lost":0}
+{"t_ms":123200,"req":4,"src":"client","ev":"frames","received":20,"played":19,"replayed":41,"stale":0,"lost":1}
+{"t_ms":123200,"req":4,"src":"client","ev":"position_corrected","count":2,"max":0.62,"last":0.08}
+{"t_ms":124200,"req":4,"src":"client","ev":"frames","received":4,"played":4,"replayed":12,"stale":44,"lost":0}
+{"t_ms":136520,"req":4,"src":"client","ev":"hand","held":false,"by":"player"}
