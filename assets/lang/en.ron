@@ -3911,6 +3911,8 @@
     "station.refused.too_large": "Too large: the blocks joined to the core must be at most 50 000, within 256 blocks of it.",
     "codex.item.OrbitalCore": "Used in the open space, it founds an orbital station of every block joined to it.",
     "summary.OrbitalCore": "Founds an orbital station in the open space.",
+    "codex.item.GravityGenerator": "Powered, it gives the sealed room its face is turned to the weight of the ground, always downward: 2 kW for every 1 000 cells of the room, and less weight when it gets less. A room open to the void, or larger than a room can be, weighs nothing. See [[guide:orbital-stations|Orbital stations]].",
+    "summary.GravityGenerator": "Gives a sealed room the weight of the ground.",
     "way.ahead": "Ahead",
     "way.back": "Back",
     "way.right": "Right",

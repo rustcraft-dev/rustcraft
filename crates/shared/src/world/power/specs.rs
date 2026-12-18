@@ -119,6 +119,8 @@ impl PowerKind {
             // a plug's buffer
             Self::Plug => (4000, 8, 0),
             Self::Socket => (4000, 0, 0),
+            // a cell of its room: 2 kW for 1 000 cells
+            Self::Gravity => (2, 0, 0),
         };
         PowerProps {
             rate: watts * MJ_PER_TICK_PER_WATT,

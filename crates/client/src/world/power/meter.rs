@@ -764,6 +764,9 @@ fn item_of(kind: PowerKind) -> ItemId {
         PowerKind::Frame => ItemId::TankSection,
         PowerKind::Curtain => ItemId::Airlock,
         PowerKind::Booster => ItemId::SolidBooster,
+        // a block of the pack space: a battery's name where the pack is not loaded, which no
+        // generator can be
+        PowerKind::Gravity => ItemId::from_name("gravity_generator").unwrap_or(ItemId::Battery),
     }
 }
 

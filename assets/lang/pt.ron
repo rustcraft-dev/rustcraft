@@ -3909,6 +3909,8 @@
     "station.refused.too_large": "Grande demais: no máximo 50 000 blocos ligados ao núcleo, a menos de 256 blocos dele.",
     "codex.item.OrbitalCore": "Usado no espaço aberto, funda uma estação orbital com todos os blocos ligados a ele.",
     "summary.OrbitalCore": "Funda uma estação orbital no espaço aberto.",
+    "codex.item.GravityGenerator": "Alimentado, dá à sala selada para onde sua face está voltada o peso do chão, sempre para baixo: 2 kW para cada 1 000 células da sala, e menos peso quando recebe menos. Uma sala aberta para o vácuo, ou maior do que uma sala pode ser, não pesa nada. Veja [[guide:orbital-stations|Estações orbitais]].",
+    "summary.GravityGenerator": "Dá a uma sala selada o peso do chão.",
     "way.ahead": "À frente",
     "way.back": "Atrás",
     "way.right": "Direita",

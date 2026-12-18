@@ -100,6 +100,9 @@ pub enum Behaviour {
     /// A mod gives it its use (`docs/rfcs/wasm-mods.md`, 6): a right click on it is taken,
     /// changes nothing where it is predicted, and is handed to the mod on the server.
     Scripted,
+    /// An electrical consumer that gives the sealed room it faces the weight of the world, toward
+    /// -Y, as far as it is fed (`world::gravity_generator`, `docs/rfcs/orbital-stations.md`, 9).
+    GravityGenerator,
 }
 
 /// The yes-or-no properties of a block, a bit each.

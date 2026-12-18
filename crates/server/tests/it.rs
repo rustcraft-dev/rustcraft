@@ -58,6 +58,8 @@ mod fair_hits;
 mod flight_bench;
 #[path = "floor_pack.rs"]
 mod floor_pack;
+#[path = "gravity_generator.rs"]
+mod gravity_generator;
 #[path = "mobs_live.rs"]
 mod mobs_live;
 #[path = "mods_commands.rs"]

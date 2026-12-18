@@ -495,6 +495,16 @@ fn set_state(world: &mut ChunkMap, pos: IVec3, block: BlockData, bit: u8, on: bo
     }
 }
 
+/// Writes in the block of the gravity generator at `pos` how fed it is, `fed`
+/// (`gravity_generator::FED`), if it does not say so already.
+fn set_fed(world: &mut ChunkMap, pos: IVec3, block: BlockData, fed: u8) {
+    use crate::world::gravity_generator::FED;
+    let level = (block.level & !FED) | (fed & FED);
+    if level != block.level {
+        world.set_block(pos, BlockData { level, ..block });
+    }
+}
+
 /// A network too big moves nothing: its cables, its induction furnaces, its drills, its air
 /// regenerators, its plugs and its sockets go out, once.
 pub(super) fn settle_too_big(world: &mut ChunkMap, net: &mut Net, tick: u64) {
@@ -511,6 +521,7 @@ pub(super) fn settle_too_big(world: &mut ChunkMap, net: &mut Net, tick: u64) {
                 Some(PowerKind::Plug | PowerKind::Socket) => {
                     set_state(world, pos, block, state::LIVE, false);
                 }
+                Some(PowerKind::Gravity) => set_fed(world, pos, block, 0),
                 _ => {}
             }
         }
@@ -553,6 +564,7 @@ fn rest(
         Some(PowerKind::Plug | PowerKind::Socket) => {
             set_state(world, pos, block, state::LIVE, false);
         }
+        Some(PowerKind::Gravity) => set_fed(world, pos, block, 0),
         _ => {}
     }
     record(devices, pos, why, 0);
@@ -736,6 +748,20 @@ pub(super) fn step_net(
                 _ => 0,
             },
             Some(PowerKind::Curtain) if !stopped => block.id.power_props().rate,
+            // its rate for each cell of its sealed room, as the rooms last found it
+            Some(PowerKind::Gravity) => {
+                let cells = world
+                    .power_cell(pos)
+                    .map_or(0, crate::world::gravity_generator::room_cells);
+                if cells == 0 {
+                    job = Some(Err(PowerStatus::NotSealed));
+                }
+                if stopped {
+                    0
+                } else {
+                    crate::world::gravity_generator::demand(block.id.power_props().rate, cells)
+                }
+            }
             _ => 0,
         };
         consumers.push((pos, block, stopped, job));
@@ -900,6 +926,15 @@ pub(super) fn step_net(
                     set_state(world, pos, block, state::WORKING, on);
                     crate::vehicles::modules::set_curtains(world, pos, &block, on);
                 }
+            }
+            // it weighs its room as far as it is fed (`gravity_generator::fed_level`)
+            Some(PowerKind::Gravity) => {
+                set_fed(
+                    world,
+                    pos,
+                    block,
+                    crate::world::gravity_generator::fed_level(got, want),
+                );
             }
             // its vehicle's physics drives or pushes with it until the next tick
             Some(PowerKind::Motor | PowerKind::IonThruster | PowerKind::Pumps)

@@ -1357,7 +1357,14 @@ impl BlockDef {
             },
             ambience,
             power: power
-                .map(|def| props_of(&def, names.block("name", name)?.power()))
+                .map(|def| {
+                    // the kind of a block of a pack is its behaviour's: its content is not
+                    // installed yet
+                    let kind =
+                        crate::world::power::kinds::behaviour_power(behaviour.unwrap_or_default())
+                            .or(names.block("name", name)?.engine_power());
+                    props_of(&def, kind)
+                })
                 .transpose()?,
         })
     }
@@ -2169,7 +2176,7 @@ pub(super) mod tests {
             .into_iter()
             .filter_map(|id| match game.block(id).behaviour {
                 Behaviour::Furnace { lit } => Some((id, lit)),
-                Behaviour::None | Behaviour::Scripted => None,
+                Behaviour::None | Behaviour::Scripted | Behaviour::GravityGenerator => None,
             })
             .collect();
         assert_eq!(

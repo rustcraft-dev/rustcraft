@@ -157,12 +157,18 @@ const GLOW_BIT: u32 = 1 << 4;
 
 /// Whether the block texture called `name` glows of its own light, brighter than any light
 /// shines on it: molten rock and flames, which the bloom of the shaders makes radiant, and the
-/// live power, a cable carrying it and a rod hot from a strike. A texture glows whole: only those
-/// whose other pixels are dark, or all hot, glow.
+/// live power, a cable carrying it, a rod hot from a strike and the face of a gravity generator
+/// fed. A texture glows whole: only those whose other pixels are dark, or all hot, glow.
 fn glows(name: &str) -> bool {
     matches!(
         name,
-        "Lava" | "Magma" | "Fire" | "CampfireFlame" | "PowerCableLive" | "HotLightningRod"
+        "Lava"
+            | "Magma"
+            | "Fire"
+            | "CampfireFlame"
+            | "PowerCableLive"
+            | "HotLightningRod"
+            | "GravityGeneratorFrontLive"
     )
 }
 
@@ -1907,6 +1913,7 @@ mod tests {
         for (live, rest) in [
             ("PowerCableLive", "PowerCable"),
             ("HotLightningRod", "LightningRod"),
+            ("GravityGeneratorFrontLive", "GravityGeneratorFront"),
         ] {
             assert!(glows(live), "{live}");
             assert!(!glows(rest), "{rest}");

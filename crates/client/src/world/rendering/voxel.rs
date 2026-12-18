@@ -785,7 +785,8 @@ impl VoxelShape {
     /// with an arm to each of its six sides, live or not; the pole a post under a crossarm
     /// with its insulators; the breaker closed or open; the battery with its bars; the solar
     /// panel a slab; the rod a thin stem under a ball; the Tesla coil a base, a coil and a
-    /// toroid; the ship plug and the shore socket their connector, lit or not. `None` for the
+    /// toroid; the ship plug and the shore socket their connector, lit or not; the gravity
+    /// generator its face, lit while it is fed. `None` for the
     /// whole blocks whose content faces suffice.
     fn of_power(block: &BlockData, kind: PowerKind) -> Option<VoxelShape> {
         use shared::world::power::{is_open, state};
@@ -895,6 +896,15 @@ impl VoxelShape {
             PowerKind::Plug | PowerKind::Socket => {
                 let front = format!("{:?}Front", block.id);
                 cube_with_front(if level & state::LIVE != 0 {
+                    front + "Live"
+                } else {
+                    front
+                })
+            }
+            // its face lit while it is fed (`gravity_generator::FED`)
+            PowerKind::Gravity => {
+                let front = format!("{:?}Front", block.id);
+                cube_with_front(if level & shared::world::gravity_generator::FED != 0 {
                     front + "Live"
                 } else {
                     front

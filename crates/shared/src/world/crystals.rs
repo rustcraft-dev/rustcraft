@@ -111,11 +111,26 @@ pub fn crystals_near(map: &ChunkMap, point: Vec3) -> impl Iterator<Item = Crysta
 /// rounded cube or a planet (`Bodies::pull`: toward its dominant face, with its
 /// strength fading out to its reach); else the zone it is in (`Zones::pull`, which may weigh
 /// nothing); else the world's at its height (`ChunkMap::world_pull`: down, whole, or lighter in
-/// the vault).
+/// the vault). In the sealed room of a fed gravity generator, outside a crystal's field, the
+/// generator's pull, down, replaces the others where it is heavier than they
+/// (`gravity_generator`): in a station, where nothing else weighs.
 pub fn select_pull(map: &ChunkMap, point: Vec3, current: Gravity) -> Pull {
     if let Some(gravity) = crystal_gravity(map, point, current) {
         return Pull::full(gravity);
     }
+    let pull = place_pull(map, point, current);
+    match map.gravity_rooms().weight_at(point) {
+        Some(weight) if weight > pull.weight => Pull {
+            gravity: Gravity::Down,
+            weight,
+        },
+        _ => pull,
+    }
+}
+
+/// What pulls at `point`, crystals and generators aside: a body's field, else the zone, else the
+/// world's.
+fn place_pull(map: &ChunkMap, point: Vec3, current: Gravity) -> Pull {
     if let Some(pull) = map.bodies().pull(point, current) {
         return pull;
     }
@@ -168,6 +183,7 @@ pub fn body_pull(map: &ChunkMap, centre: Vec3, half_size: Vec3) -> Pull {
     let pull = if !map.may_have_crystals_near(centre.floor().as_ivec3())
         && map.zones().is_empty()
         && !map.bodies().may_reach(centre)
+        && map.gravity_rooms().weight_at(centre).is_none()
     {
         map.world_pull(centre.y)
     } else {

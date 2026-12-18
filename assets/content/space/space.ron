@@ -2,7 +2,8 @@
 // declares the vault, where the world's weight fades from y 400 to nothing at y 1 500, and the
 // solar system: the Pâle, the moon, and the planets Rouille and Givre on their orbits around the
 // Earth. It lays their ground and the asteroids of the Éboulis, the ring around the Earth. A
-// block's texture is the one of its name. The orbital core founds the stations.
+// block's texture is the one of its name. The orbital core founds the stations; the gravity
+// generator weighs their rooms.
 (
     blocks: {
         // the Pâle's loose grey skin, a few blocks deep
@@ -45,12 +46,20 @@
         // used in the open space, it founds an orbital station of the blocks joined to it
         // (`docs/rfcs/orbital-stations.md`, 6; `crates/server/src/world/stations/found.rs`)
         "orbital_core": (hardness: 3.5, tools: [Pickaxe], usable: true),
+        // gives the sealed room its face is turned to the weight of the world, toward -Y, as far
+        // as it is fed; its watts are per cell of that room, 2 kW for 1 000 cells
+        // (`docs/rfcs/orbital-stations.md`, 9; `crates/shared/src/world/gravity_generator.rs`).
+        // The engine draws its front lit while it is fed
+        "gravity_generator": (hardness: 3.5, tools: [Pickaxe], power: (watts: 2), behaviour: GravityGenerator, faces: (all: "GravityGenerator", front: "GravityGeneratorFront")),
     },
     items: {
         "orbital_core": (category: Stations, name: (en: "Orbital Core", fr: "Noyau orbital", pt: "Núcleo orbital")),
+        "gravity_generator": (category: Stations, name: (en: "Gravity Generator", fr: "Générateur d'aplomb", pt: "Gerador de gravidade")),
     },
     recipes: [
         // iron, glass and copper, nothing of the weightless: it is made on the ground
         (out: "orbital_core", pattern: ["IGI", "GCG", "IGI"], key: {'I': "iron_ingot", 'G': "glass", 'C': "copper_ingot"}),
+        // iron, copper and a battery, nothing of the weightless either
+        (out: "gravity_generator", pattern: ["III", "CBC", "III"], key: {'I': "iron_ingot", 'C': "copper_ingot", 'B': "battery"}),
     ],
 )

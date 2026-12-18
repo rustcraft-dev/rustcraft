@@ -3909,6 +3909,8 @@
     "station.refused.too_large": "Trop grand : au plus 50 000 blocs reliés au noyau, à moins de 256 blocs de lui.",
     "codex.item.OrbitalCore": "Utilisé dans l’espace libre, il fonde une station orbitale de tous les blocs reliés à lui.",
     "summary.OrbitalCore": "Fonde une station orbitale dans l’espace libre.",
+    "codex.item.GravityGenerator": "Alimenté, il donne à la pièce close vers laquelle sa face est tournée le poids du sol, toujours vers le bas : 2 kW pour 1 000 cases de la pièce, et moins de poids quand il reçoit moins. Une pièce ouverte sur le vide, ou plus grande qu’une pièce ne peut l’être, ne pèse rien. Voir [[guide:orbital-stations|Stations orbitales]].",
+    "summary.GravityGenerator": "Donne à une pièce close le poids du sol.",
     "way.ahead": "Avant",
     "way.back": "Arrière",
     "way.right": "Droite",

@@ -22,6 +22,7 @@ pub mod data;
 pub mod decor;
 pub mod disasters;
 pub mod flock;
+pub mod gravity_rooms;
 pub mod lightning;
 pub mod movers;
 pub mod power;
@@ -132,7 +133,7 @@ pub fn world_plugin(app: &mut App) {
             power::power_plugin,
             vault_look::vault_look_plugin,
             solar::solar_plugin,
-            chart::chart_plugin,
+            (chart::chart_plugin, gravity_rooms::gravity_rooms_plugin),
         ))
         .add_plugins(sea::sea_plugin)
         .add_message::<WorldRenderRequestUpdateEvent>()

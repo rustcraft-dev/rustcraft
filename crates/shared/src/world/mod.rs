@@ -24,6 +24,7 @@ pub mod fishing;
 pub mod furnace;
 pub mod giants;
 pub mod globe;
+pub mod gravity_generator;
 pub mod growth;
 pub mod harbour;
 pub mod hostiles;

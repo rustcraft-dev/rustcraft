@@ -26,6 +26,15 @@ La part d'ombre compte pour les [[SolarPanel|panneaux solaires]] : une station d
 
 Casser le noyau ne défait pas la station : elle reste sur son orbite.
 
+## Le poids à bord : le générateur d'aplomb
+
+Un [[GravityGenerator|générateur d'aplomb]] donne à une pièce close le poids du sol. Fabriquez-le avec du fer, du cuivre et une [[Battery|batterie]], posez-le dans un mur de la pièce, sa face tournée vers l'intérieur, et alimentez-le.
+
+- Son poids tire toujours vers le bas, où que la station aille : bâtissez des planchers, pas des murs où se tenir.
+- Il prend 2 kW pour 1 000 cases de sa pièce. Mal alimentée, la pièce pèse moins, en proportion ; sans courant, rien.
+- La pièce doit être close : ouvrez une porte ou cassez un mur, et elle ne pèse plus rien jusqu'à ce qu'elle soit refermée. Dans une station, une pièce peut compter jusqu'à 32 768 cases, huit fois ce qu'elle peut au sol ou dans l'espace libre : une salle, un hangar.
+- Un [[GravityCrystal|cristal de gravité]] proche l'emporte toujours sur lui. Joueurs, animaux et objets lâchés le sentent tous ; l'interface dit combien vous pesez là où c'est moins qu'au sol.
+
 ## Revenir
 
 Quittez la station en vous en éloignant, au jetpack ou en vaisseau, assez loin de ses blocs : vous voilà dans l'espace libre, toujours lancé à la vitesse de la station. De là, redescendez vers la Terre comme de tout voyage dans l'espace. Pour revenir à la station, volez jusqu'à elle comme jusqu'à un vaisseau : une fois tout près, vous êtes de nouveau à bord.

@@ -26,6 +26,15 @@ Dentro de si mesma, uma estação funciona como o mundo comum: baús, fornalhas,
 
 Quebrar o núcleo não desfaz a estação: ela continua em sua órbita.
 
+## Peso a bordo: o gerador de gravidade
+
+Um [[GravityGenerator|gerador de gravidade]] dá a uma sala selada o peso do chão. Fabrique-o com ferro, cobre e uma [[Battery|bateria]], coloque-o numa parede da sala, com a face voltada para dentro, e alimente-o com energia.
+
+- Seu peso puxa sempre para baixo, para onde quer que a estação vá: construa pisos, não paredes onde ficar de pé.
+- Ele consome 2 kW para cada 1 000 células da sala. Mal alimentada, a sala pesa menos, na mesma proporção; sem energia, nada.
+- A sala precisa estar selada: abra uma porta ou quebre uma parede, e ela não pesa mais nada até ser fechada de novo. Numa estação, uma sala pode ter até 32 768 células, oito vezes o que pode ter no chão ou no espaço aberto: um salão, um hangar.
+- Um [[GravityCrystal|cristal de gravidade]] próximo ainda vence sobre ele. Jogadores, animais e itens soltos o sentem; o HUD mostra quanto você pesa onde é menos que no chão.
+
 ## Voltar
 
 Saia da estação voando para fora dela, com uma mochila a jato ou uma nave, para longe o bastante dos seus blocos: você volta ao espaço aberto, ainda se movendo junto com a estação. De lá, desça para a Terra como em qualquer viagem espacial. Para voltar à estação, voe até ela como até uma nave: ao chegar perto, você está a bordo novamente.

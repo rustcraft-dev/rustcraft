@@ -970,6 +970,14 @@ outputs = [
     "assets/graphics/base_textures/items/GravityCrystal.png",
 ]
 
+[targets.gravity_generator]
+kind = "texture"
+outputs = [
+    "assets/graphics/base_textures/blocks/GravityGenerator.png",
+    "assets/graphics/base_textures/blocks/GravityGeneratorFront.png",
+    "assets/graphics/base_textures/blocks/GravityGeneratorFrontLive.png",
+]
+
 [targets.guardian_sounds]
 kind = "sound"
 outputs = [

@@ -21,8 +21,8 @@ use shared::{
         Player,
     },
     world::{
-        crystals::body_gravity, BlockHitbox, BlockId, BlockTransparency, ChunkMap, MobAction,
-        MobId, MobKind, MobTarget, Passage, Passer, ServerMob, Shy,
+        crystals::body_pull, BlockHitbox, BlockId, BlockTransparency, ChunkMap, MobAction, MobId,
+        MobKind, MobTarget, Passage, Passer, ServerMob, Shy,
     },
     TICKS_PER_SECOND,
 };
@@ -962,17 +962,19 @@ pub(super) fn may_move_to(mob: &ServerMob, chunks: &ChunkMap, position: Vec3) ->
 /// make, and a step into a portal that lets it through is made, and ends the move
 /// (`Portals::goes_into`).
 ///
-/// In the field of a gravity crystal (`crystals::body_gravity` of its centre) it falls along the
-/// field's pull instead (`fall_along`).
+/// In the field of a gravity crystal (`crystals::body_pull` of its centre) it falls along the
+/// field's pull instead (`fall_along`). Down, it falls with the weight of where it is: that of
+/// the world, or of a gravity generator's room in a station, and none where nothing weighs.
 pub(super) fn apply_gravity(mob: &mut ServerMob, chunks: &ChunkMap, delta: f32) {
     let half = Vec3::new(mob.width, mob.height, mob.depth) / 2.0;
-    let gravity = body_gravity(chunks, mob.position, half);
-    if gravity != Gravity::Down {
-        fall_along(mob, chunks, gravity, delta);
+    let pull = body_pull(chunks, mob.position, half);
+    if pull.gravity != Gravity::Down {
+        fall_along(mob, chunks, pull.gravity, delta);
         return;
     }
+    let gravity = GRAVITY * pull.weight;
     if !mob.on_ground {
-        mob.velocity.y = (mob.velocity.y + GRAVITY * delta / 2.0).max(-TERMINAL_VELOCITY);
+        mob.velocity.y = (mob.velocity.y + gravity * delta / 2.0).max(-TERMINAL_VELOCITY);
     }
     let distance = mob.velocity.y * delta;
     mob.velocity.y = mob.velocity.y.min(MAX_UPWARD_VELOCITY);
@@ -993,7 +995,7 @@ pub(super) fn apply_gravity(mob: &mut ServerMob, chunks: &ChunkMap, delta: f32) 
         mob.position = moved;
     }
     mob.on_ground = false;
-    mob.velocity.y = (mob.velocity.y + GRAVITY * delta / 2.0).max(-TERMINAL_VELOCITY);
+    mob.velocity.y = (mob.velocity.y + gravity * delta / 2.0).max(-TERMINAL_VELOCITY);
 }
 
 /// `apply_gravity` in the field of a crystal pulling along `gravity`, not `Down`: the mob does

@@ -26,6 +26,15 @@ Inside its station, a station is the ordinary world: chests, furnaces, crops, po
 
 Breaking the core does not undo the station: it stays on its orbit.
 
+## Weight aboard: the gravity generator
+
+A [[GravityGenerator|gravity generator]] gives a sealed room the weight of the ground. Craft it from iron, copper and a [[Battery|battery]], place it in a wall of the room, its face turned inside, and feed it with power.
+
+- Its weight always pulls downward, whichever way the station goes: build floors, not walls to stand on.
+- It takes 2 kW for every 1 000 cells of its room. Fed short, the room weighs less, in proportion; unfed, nothing.
+- The room must be sealed: open a door or break a wall, and the room weighs nothing until it is shut again. In a station a room may be as large as 32 768 cells, eight times what it may be on the ground or in the open space: a hall, a hangar.
+- A [[GravityCrystal|gravity crystal]] near still wins over it. Players, animals and dropped items all feel it; the HUD shows how much you weigh where it is less than the ground's.
+
 ## Coming back
 
 Leave the station by flying out of it, with a jetpack or a ship, far enough from its blocks: you are back in the open space, still moving with the station. From there, go down to the Earth as from any trip to space. To come back to the station, fly to it as to a ship: once close to it, you are aboard again.

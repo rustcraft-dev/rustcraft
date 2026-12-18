@@ -453,6 +453,9 @@ pub fn register_systems(app: &mut App) {
                     // the rooms the blocks changed of the tick cut, join or open, and their air,
                     // which the players breathe at the next tick
                     world::rooms::rooms_system.in_set(FeatureSet::Rooms),
+                    // the rooms of the gravity generators, which weigh the next tick's moves,
+                    // and what each generator asks for its room at the next power step
+                    world::gravity_rooms::gravity_rooms_system.in_set(FeatureSet::Power),
                 )
                     .chain()
                     .in_set(SimulateStage::AfterBlockChanges),

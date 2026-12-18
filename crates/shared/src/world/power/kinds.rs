@@ -49,6 +49,10 @@ pub enum PowerKind {
     /// A solid booster of a vehicle, which carries power and counts in its cell what it burnt
     /// (`vehicles::stages`).
     Booster,
+    /// The gravity generator (`world::gravity_generator`), a block of a pack
+    /// (`Behaviour::GravityGenerator`): it asks its rate for each cell of the sealed room it
+    /// faces, and gives it weight as far as it is fed.
+    Gravity,
 }
 
 /// What a block does in its network's balance.
@@ -85,7 +89,8 @@ impl PowerKind {
             | Self::IonThruster
             | Self::Pumps
             | Self::Curtain
-            | Self::Socket => Role::Consumer,
+            | Self::Socket
+            | Self::Gravity => Role::Consumer,
         }
     }
 
@@ -119,6 +124,7 @@ impl PowerKind {
                 | Self::Tesla
                 | Self::Induction
                 | Self::Socket
+                | Self::Gravity
         )
     }
 
@@ -133,7 +139,8 @@ impl PowerKind {
 
     /// Whether a block of it is turned toward the player who places it, as a furnace: it has a
     /// front (bars, a fire, a lever, a regenerator's vent, which breathes into the room of the
-    /// player, a socket's outlet), or a rotor or a wheel that must face the wind or the water.
+    /// player, a socket's outlet, a gravity generator's face, toward the room it weighs), or a
+    /// rotor or a wheel that must face the wind or the water.
     pub fn faces_placer(self) -> bool {
         matches!(
             self,
@@ -145,6 +152,7 @@ impl PowerKind {
                 | Self::WaterWheel
                 | Self::Regenerator
                 | Self::Socket
+                | Self::Gravity
         )
     }
 
@@ -162,6 +170,7 @@ impl PowerKind {
                 | Self::Regenerator
                 | Self::Plug
                 | Self::Booster
+                | Self::Gravity
         )
     }
 }
@@ -170,6 +179,13 @@ impl BlockId {
     /// What the block is, if it is an electrical one. The drill pipe is none: the drill's hole,
     /// not part of a network.
     pub fn power(self) -> Option<PowerKind> {
+        self.engine_power()
+            .or_else(|| behaviour_power(self.behaviour()))
+    }
+
+    /// What the block is, if it is an electrical one of the engine's, which its constant names:
+    /// `power` but for the blocks of packs, known by their behaviour (`behaviour_power`).
+    pub(crate) fn engine_power(self) -> Option<PowerKind> {
         use PowerKind as K;
         Some(match self {
             Self::PowerCable | Self::Pipe => K::Cable,
@@ -267,6 +283,14 @@ impl BlockId {
     /// Whether a block of it keeps a `PowerCell` (`PowerKind::holds_cell`).
     pub fn holds_power_cell(self) -> bool {
         self.power().is_some_and(PowerKind::holds_cell)
+    }
+}
+
+/// What a block of a pack whose content gives it `behaviour` is, if it is an electrical one.
+pub(crate) fn behaviour_power(behaviour: crate::content::Behaviour) -> Option<PowerKind> {
+    match behaviour {
+        crate::content::Behaviour::GravityGenerator => Some(PowerKind::Gravity),
+        _ => None,
     }
 }
 

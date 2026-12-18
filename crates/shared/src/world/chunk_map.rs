@@ -81,6 +81,10 @@ pub struct ChunkMap {
     /// The chunks of `crystals` and their neighbours: those whose cells may lie less than a
     /// chunk away from a crystal (`may_have_crystals_near`).
     crystal_reach: HashSet<IVec3>,
+    /// The gravity generators and the weight they give their sealed rooms
+    /// (`gravity_generator`), read by `crystals::select_pull`: kept by the server and by a
+    /// client alike (`update_gravity_rooms`).
+    gravity_rooms: crate::world::gravity_generator::GravityRooms,
     /// How deep the world goes, which sets its depth tiers (`depths::DepthTier::of`).
     underground: Underground,
     /// The wind rivers of its sky (`wind`), by the seed of the world: none in a void world, nor
@@ -504,6 +508,29 @@ impl ChunkMap {
             pull.gravity = current;
         }
         pull
+    }
+
+    /// The gravity generators and the weight they give (`gravity_generator`).
+    pub fn gravity_rooms(&self) -> &crate::world::gravity_generator::GravityRooms {
+        &self.gravity_rooms
+    }
+
+    /// Brings the gravity generators and their rooms up to date (`GravityRooms`): takes in the
+    /// blocks `changed` since the last update and the generators `found` among the loaded
+    /// chunks, if they were looked for, then goes on with their fills, `budget` cells at most.
+    pub fn update_gravity_rooms(
+        &mut self,
+        changed: impl IntoIterator<Item = IVec3>,
+        found: Option<Vec<IVec3>>,
+        budget: usize,
+    ) {
+        let mut rooms = std::mem::take(&mut self.gravity_rooms);
+        rooms.notice(self, changed);
+        if let Some(found) = found {
+            rooms.found(self, found);
+        }
+        rooms.step(self, budget);
+        self.gravity_rooms = rooms;
     }
 
     /// The solar system over the world, if a pack declares one (`world::solar`).
