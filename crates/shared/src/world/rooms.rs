@@ -1,8 +1,10 @@
 //! Sealed rooms (`docs/rfcs/space-living.md`, 3): the space a flood fill reaches from a cell of
 //! air through the cells that let air through, and whether it ends shut in. The server keeps the
 //! rooms that matter and their air (`server::world::rooms`); the screen of an air generator
-//! fills its room again on the client to show it. Here: what seals, the fill, the fuel of the
-//! air generator and the cells the air generator and the pump work on.
+//! fills its room again on the client to show it. Here: what seals, the fill (at once, or a
+//! budget of cells at a time, `Filling`), the most cells a room holds where it is (`room_limit`:
+//! more in a station), the fuel of the air generator and the cells the air generator and the
+//! pump work on.
 
 use std::collections::{HashSet, VecDeque};
 
@@ -13,8 +15,13 @@ use super::palette::Form;
 use super::power::state::LIVE;
 use super::{global_block_to_chunk_pos, BlockData, BlockId, ChunkMap, ItemId};
 
-/// The most cells a room holds: a fill that reaches more is open (`Fill::sealed`).
+/// The most cells a room holds out of a station (`room_limit`): a fill that reaches more is
+/// open (`Fill::sealed`).
 pub const MAX_ROOM: usize = 4096;
+
+/// The most cells a room holds in a station's frame (`docs/rfcs/orbital-stations.md`, 9, L5): a
+/// hall or a hangar.
+pub const MAX_STATION_ROOM: usize = 32_768;
 
 /// The cells' worth of air an air generator adds to its room per tick while it burns, and a
 /// pump moves per tick while the signal powers it: 40 a second.
@@ -43,73 +50,142 @@ pub fn seals(block: &BlockData) -> bool {
     }
 }
 
+/// The most cells a room filled from `cell` holds: `MAX_STATION_ROOM` in the frame of an
+/// orbital station, `MAX_ROOM` anywhere else.
+pub fn room_limit(chunks: &ChunkMap, cell: IVec3) -> usize {
+    let in_station = chunks.solar().is_some_and(|solar| {
+        matches!(
+            solar.frame_of(cell.as_vec3() + 0.5),
+            super::solar::Frame::Station(_)
+        )
+    });
+    if in_station {
+        MAX_STATION_ROOM
+    } else {
+        MAX_ROOM
+    }
+}
+
 /// What a fill found from a cell.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Fill {
     /// The cells reached, the first one first: all those of the room when it is sealed, the
-    /// first `MAX_ROOM` or so otherwise.
+    /// first `room_limit` or so otherwise.
     pub cells: Vec<IVec3>,
-    /// Whether the fill ended shut in: never past `MAX_ROOM` cells, never at a chunk not
+    /// Whether the fill ended shut in: never past `room_limit` cells, never at a chunk not
     /// loaded.
     pub sealed: bool,
     /// Where the fill went out, when it did at a chunk not loaded: a cell of that chunk.
     pub breach: Option<IVec3>,
 }
 
-/// Fills the room from `start`, a cell that lets the air through (`seals` false, or empty).
-/// A `start` that seals makes a room of no cell, sealed.
+/// Fills the room from `start`, a cell that lets the air through (`seals` false, or empty),
+/// at once. A `start` that seals makes a room of no cell, sealed.
 pub fn fill(chunks: &ChunkMap, start: IVec3) -> Fill {
-    let start = chunks.place_of(start);
-    let loaded = |pos: IVec3| chunks.is_chunk_loaded(global_block_to_chunk_pos(&pos));
-    if !loaded(start) {
-        return Fill {
-            cells: Vec::new(),
-            sealed: false,
-            breach: Some(start),
-        };
-    }
-    if chunks.get_block(start).is_some_and(seals) {
-        return Fill {
-            sealed: true,
-            ..Fill::default()
-        };
-    }
-    let mut seen = HashSet::from([start]);
-    let mut cells = vec![start];
-    let mut queue = VecDeque::from([start]);
-    while let Some(cell) = queue.pop_front() {
-        for step in SIDES {
-            // a cell past an edge of a round world is one of another sheet, met once
-            let next = chunks.place_of(cell + step);
-            if seen.contains(&next) {
-                continue;
-            }
-            if !loaded(next) {
-                return Fill {
-                    cells,
-                    sealed: false,
-                    breach: Some(next),
-                };
-            }
-            if chunks.get_block(next).is_some_and(seals) {
-                continue;
-            }
-            if cells.len() >= MAX_ROOM {
-                return Fill {
-                    cells,
-                    sealed: false,
-                    breach: None,
-                };
-            }
-            seen.insert(next);
-            cells.push(next);
-            queue.push_back(next);
+    let mut filling = Filling::new(chunks, start);
+    let mut budget = usize::MAX;
+    loop {
+        if let Some(fill) = filling.step(chunks, &mut budget) {
+            return fill;
         }
     }
-    Fill {
-        cells,
-        sealed: true,
-        breach: None,
+}
+
+/// A fill under way, which may be made over several ticks, a budget of cells at a time
+/// (`step`), so that a room of `MAX_STATION_ROOM` cells never costs one tick. It reads the map
+/// as it is at each step: a block changed under a fill not finished may be met or not, as the
+/// fill had gone past it or not, and the one who fills hears of the change as of any other.
+#[derive(Debug, Clone)]
+pub struct Filling {
+    /// The most cells the room holds, from where it started (`room_limit`).
+    limit: usize,
+    seen: HashSet<IVec3>,
+    cells: Vec<IVec3>,
+    queue: VecDeque<IVec3>,
+    /// The fill found at the start already, or at the end of a step, not taken yet.
+    done: Option<Fill>,
+}
+
+impl Filling {
+    /// A fill of the room from `start`, as `fill` makes it.
+    pub fn new(chunks: &ChunkMap, start: IVec3) -> Self {
+        let start = chunks.place_of(start);
+        let mut filling = Self {
+            limit: room_limit(chunks, start),
+            seen: HashSet::from([start]),
+            cells: Vec::new(),
+            queue: VecDeque::new(),
+            done: None,
+        };
+        if !chunks.is_chunk_loaded(global_block_to_chunk_pos(&start)) {
+            filling.done = Some(Fill {
+                cells: Vec::new(),
+                sealed: false,
+                breach: Some(start),
+            });
+        } else if chunks.get_block(start).is_some_and(seals) {
+            filling.done = Some(Fill {
+                sealed: true,
+                ..Fill::default()
+            });
+        } else {
+            filling.cells.push(start);
+            filling.queue.push_back(start);
+        }
+        filling
+    }
+
+    /// Whether the fill has reached `cell` so far.
+    pub fn reached(&self, cell: IVec3) -> bool {
+        self.seen.contains(&cell)
+    }
+
+    /// Goes on with the fill, a cell taken out of the queue for each unit of `budget`, which it
+    /// spends: the room found once the fill ends, `None` while it goes on (the budget spent).
+    pub fn step(&mut self, chunks: &ChunkMap, budget: &mut usize) -> Option<Fill> {
+        if let Some(done) = self.done.take() {
+            return Some(done);
+        }
+        let loaded = |pos: IVec3| chunks.is_chunk_loaded(global_block_to_chunk_pos(&pos));
+        while *budget > 0 {
+            let Some(cell) = self.queue.pop_front() else {
+                return Some(self.end(true, None));
+            };
+            *budget -= 1;
+            for step in SIDES {
+                // a cell past an edge of a round world is one of another sheet, met once
+                let next = chunks.place_of(cell + step);
+                if self.seen.contains(&next) {
+                    continue;
+                }
+                if !loaded(next) {
+                    return Some(self.end(false, Some(next)));
+                }
+                if chunks.get_block(next).is_some_and(seals) {
+                    continue;
+                }
+                if self.cells.len() >= self.limit {
+                    return Some(self.end(false, None));
+                }
+                self.seen.insert(next);
+                self.cells.push(next);
+                self.queue.push_back(next);
+            }
+        }
+        if self.queue.is_empty() {
+            return Some(self.end(true, None));
+        }
+        None
+    }
+
+    /// The fill ended, sealed or not, at `breach` if it went out there.
+    fn end(&mut self, sealed: bool, breach: Option<IVec3>) -> Fill {
+        self.queue.clear();
+        Fill {
+            cells: std::mem::take(&mut self.cells),
+            sealed,
+            breach,
+        }
     }
 }
 

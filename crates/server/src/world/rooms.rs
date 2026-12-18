@@ -4,8 +4,11 @@
 //! shared (`shared::world::rooms`).
 //!
 //! Once a world tick, after every block change of the tick: a block that changed whether it
-//! seals, in a room or beside one, makes that room stale, and a stale room is filled again (at
-//! most `MAX_FILLS_PER_TICK` fills a tick, the rest wait). A room found again keeps its air,
+//! seals, in a room or beside one, makes that room stale, and a stale room is filled again. The
+//! fills are made `ROOM_CELLS_PER_TICK` cells a tick at most, all rooms together, one after the
+//! other (`Job`): a hall of a station (`rooms::MAX_STATION_ROOM`) takes a few ticks, the rest
+//! wait. A room filled again is not known meanwhile (`Room::pending`): it keeps its air, and is
+//! breathed as it was, but leaks none and takes none from its machines. A room found again keeps its air,
 //! shared by its cells when it was cut in two; two rooms joined add up theirs; a room no longer
 //! sealed leaks: its air goes out, a hiss is heard at the breach and the dropped items in it are
 //! pushed toward it for a second. A room whose fill goes into a chunk not loaded is not known:
@@ -27,7 +30,8 @@ use shared::messages::ServerToClientMessage;
 use shared::world::power::regen::{self, RegenRoom};
 use shared::world::power::PowerKind;
 use shared::world::rooms::{
-    air_fuel_ticks, fill, generator_cell, is_air_generator, pump_cells, seals, AIR_PER_TICK,
+    air_fuel_ticks, generator_cell, is_air_generator, pump_cells, seals, Fill, Filling,
+    AIR_PER_TICK,
 };
 use shared::world::{signal, BlockData, BlockId, ChunkMap, WorldRules};
 use shared::TICKS_PER_SECOND;
@@ -35,8 +39,9 @@ use shared::TICKS_PER_SECOND;
 use super::data::ServerWorldMap;
 use crate::network::extensions::SendGameMessageExtension;
 
-/// The most rooms filled in a tick: a fill costs up to a few hundred microseconds.
-pub const MAX_FILLS_PER_TICK: usize = 8;
+/// The most cells the fills of the rooms take in a tick, all of them together: a fill costs a
+/// few hundred microseconds a thousand cells.
+pub const ROOM_CELLS_PER_TICK: usize = 8192;
 /// The ticks a leak pushes the dropped items of its room toward its breach: about a second.
 const LEAK_TICKS: u32 = TICKS_PER_SECOND as u32;
 /// The speed, in blocks a second, a leak pushes the dropped items at.
@@ -63,11 +68,20 @@ pub struct Room {
     /// it had, leaks none, takes none from its machines (which keep what they saved) and none
     /// from its pumps.
     unloaded: Option<IVec3>,
+    /// Being filled again (`Job`): as one whose fill went into a chunk not loaded, it is not
+    /// known until the fill ends, but it is breathed as it was.
+    pending: bool,
 }
 
 impl Room {
-    /// Whether its fill ended in loaded chunks: it is sealed or open for sure.
+    /// Whether its fill ended in loaded chunks and it is not being filled again: it is sealed or
+    /// open for sure.
     fn known(&self) -> bool {
+        self.found() && !self.pending
+    }
+
+    /// Whether its fill ended in loaded chunks.
+    fn found(&self) -> bool {
         self.unloaded.is_none()
     }
 
@@ -93,6 +107,62 @@ struct Leak {
     ticks_left: u32,
 }
 
+/// A fill of rooms under way, made over as many ticks as it takes (`ROOM_CELLS_PER_TICK`): the
+/// rooms `old` filled again from `seeds`, each room it meets taken in. The rooms it replaces are
+/// kept, `pending`, until it ends.
+#[derive(Debug, Default)]
+struct Job {
+    seeds: Vec<IVec3>,
+    /// The cells it was asked to fill from.
+    origin: HashSet<IVec3>,
+    old: Vec<RoomId>,
+    /// The blocks whose change made the old rooms stale.
+    changes: Vec<IVec3>,
+    assigned: HashSet<IVec3>,
+    parts: Vec<Fill>,
+    current: Option<Filling>,
+    /// The blocks changed in or beside what it filled since it started: its rooms are filled
+    /// again once it ends.
+    dirty: Vec<IVec3>,
+}
+
+impl Job {
+    fn new(seeds: Vec<IVec3>, old: Vec<RoomId>, changes: Vec<IVec3>) -> Self {
+        Self {
+            origin: seeds.iter().copied().collect(),
+            seeds,
+            old,
+            changes,
+            ..Self::default()
+        }
+    }
+
+    /// Whether it fills `cell`, or will.
+    fn covers(&self, cell: IVec3) -> bool {
+        self.origin.contains(&cell)
+            || self.assigned.contains(&cell)
+            || self
+                .current
+                .as_ref()
+                .is_some_and(|filling| filling.reached(cell))
+    }
+
+    /// Whether a change at `pos` may change what it filled so far.
+    fn touched_by(&self, chunks: &ChunkMap, pos: IVec3) -> bool {
+        let filled = |cell: IVec3| {
+            self.assigned.contains(&cell)
+                || self
+                    .current
+                    .as_ref()
+                    .is_some_and(|filling| filling.reached(cell))
+        };
+        filled(pos)
+            || SIDES
+                .iter()
+                .any(|&step| filled(chunks.place_of(pos + step)))
+    }
+}
+
 /// The rooms the server keeps, and the work they wait for.
 #[derive(Resource, Default)]
 pub struct Rooms {
@@ -109,6 +179,8 @@ pub struct Rooms {
     leaks: Vec<Leak>,
     /// The breaches that hissed this tick, for the clients.
     hisses: Vec<Vec3>,
+    /// The fills under way, the first one going on.
+    jobs: std::collections::VecDeque<Job>,
 }
 
 impl Rooms {
@@ -153,6 +225,11 @@ impl Rooms {
         for id in stale {
             self.stale.entry(id).or_default().push(pos);
         }
+        for job in &mut self.jobs {
+            if job.touched_by(chunks, pos) {
+                job.dirty.push(pos);
+            }
+        }
     }
 
     /// Takes the room `id` out, with its cells.
@@ -176,45 +253,88 @@ impl Rooms {
         id
     }
 
-    /// Fills the rooms from `seeds`, taking in the rooms `old` (already taken out) and every room
-    /// a fill reaches: each new room gets the air of the old ones by the cells it took of
-    /// them. A room that opened with air leaks toward the first of `changes` beside it; one whose
-    /// fill went into a chunk not loaded is not known yet (`Room::unloaded`) and leaks nothing.
-    /// Returns the fills made.
-    fn refill(
-        &mut self,
-        chunks: &ChunkMap,
-        mut seeds: Vec<IVec3>,
-        mut old: Vec<Room>,
-        changes: &[IVec3],
-    ) -> usize {
-        let mut assigned: HashSet<IVec3> = HashSet::new();
-        let mut parts = Vec::new();
-        while let Some(seed) = seeds.pop() {
-            if assigned.contains(&seed) || chunks.get_block(seed).is_some_and(seals) {
-                continue;
+    /// Whether the room `id` is being filled again, or waits to be.
+    fn in_job(&self, id: RoomId) -> bool {
+        self.jobs.iter().any(|job| job.old.contains(&id))
+    }
+
+    /// Queues the fill of the room `id` again, after `changes`: it is not known until it ends.
+    fn queue_refill(&mut self, id: RoomId, changes: Vec<IVec3>) {
+        let Some(room) = self.rooms.get_mut(&id) else {
+            return;
+        };
+        room.pending = true;
+        let seeds = room.cells.iter().copied().collect();
+        self.jobs.push_back(Job::new(seeds, vec![id], changes));
+    }
+
+    /// Goes on with the fills under way, in their order, until `budget` (cells) is spent.
+    fn run_jobs(&mut self, chunks: &ChunkMap, budget: &mut usize) {
+        while let Some(mut job) = self.jobs.pop_front() {
+            if self.advance(chunks, &mut job, budget) {
+                self.finish(chunks, job);
+            } else {
+                self.jobs.push_front(job);
+                return;
             }
-            let part = fill(chunks, seed);
+        }
+    }
+
+    /// Goes on with the fill `job` from its seeds, each room it meets taken in: whether it ended,
+    /// else `budget` is spent.
+    fn advance(&mut self, chunks: &ChunkMap, job: &mut Job, budget: &mut usize) -> bool {
+        loop {
+            if job.current.is_none() {
+                let Some(seed) = job.seeds.pop() else {
+                    return true;
+                };
+                if job.assigned.contains(&seed) || chunks.get_block(seed).is_some_and(seals) {
+                    continue;
+                }
+                job.current = Some(Filling::new(chunks, seed));
+            }
+            let Some(part) = job
+                .current
+                .as_mut()
+                .and_then(|filling| filling.step(chunks, budget))
+            else {
+                return false;
+            };
+            job.current = None;
             if part.cells.is_empty() {
                 continue;
             }
             // the rooms it reaches join it
-            let met: HashSet<RoomId> = part
+            let mut met: Vec<RoomId> = part
                 .cells
                 .iter()
                 .filter_map(|cell| self.by_cell.get(cell).copied())
+                .filter(|id| !job.old.contains(id))
                 .collect();
+            met.sort_unstable();
+            met.dedup();
             for id in met {
-                if let Some(room) = self.take(id) {
-                    seeds.extend(room.cells.iter().copied());
-                    old.push(room);
+                if let Some(room) = self.rooms.get_mut(&id) {
+                    room.pending = true;
+                    job.seeds.extend(room.cells.iter().copied());
+                    job.old.push(id);
                 }
             }
-            assigned.extend(part.cells.iter().copied());
-            parts.push(part);
+            job.assigned.extend(part.cells.iter().copied());
+            job.parts.push(part);
         }
-        let fills = parts.len();
-        for part in parts {
+    }
+
+    /// Ends the fill `job`: its old rooms taken out, and its rooms kept, each with the air of the
+    /// old ones by the cells it took of them. A room that opened with air leaks toward the first
+    /// of its changes beside it; one whose fill went into a chunk not loaded is not known yet
+    /// (`Room::unloaded`) and leaks nothing. A block changed under it meanwhile makes its rooms
+    /// stale.
+    fn finish(&mut self, chunks: &ChunkMap, job: Job) {
+        let old: Vec<Room> = job.old.iter().filter_map(|&id| self.take(id)).collect();
+        let changes = &job.changes;
+        let mut made = Vec::new();
+        for part in job.parts {
             let cells: HashSet<IVec3> = part.cells.iter().copied().collect();
             // the pumps in its walls, those of a world loaded among them
             for cell in &part.cells {
@@ -236,18 +356,21 @@ impl Rooms {
                     room.air * shared as f32 / room.cells.len() as f32
                 })
                 .sum();
-            let fresh = !old.iter().any(Room::known);
+            let fresh = !old.iter().any(Room::found);
             if part.sealed || part.breach.is_some() {
                 let air = air.min(cells.len() as f32);
-                self.keep(Room {
-                    cells,
-                    sealed: part.sealed,
-                    air,
-                    fresh,
-                    unloaded: part
-                        .breach
-                        .map(|at| shared::world::global_block_to_chunk_pos(&at)),
-                });
+                made.push(
+                    self.keep(Room {
+                        cells,
+                        sealed: part.sealed,
+                        air,
+                        fresh,
+                        unloaded: part
+                            .breach
+                            .map(|at| shared::world::global_block_to_chunk_pos(&at)),
+                        pending: false,
+                    }),
+                );
                 continue;
             }
             if air >= HISS_AIR {
@@ -270,29 +393,38 @@ impl Rooms {
                     ticks_left: LEAK_TICKS,
                 });
             }
-            self.keep(Room {
+            made.push(self.keep(Room {
                 cells,
                 sealed: false,
                 air: 0.0,
                 fresh,
                 unloaded: None,
-            });
+                pending: false,
+            }));
         }
-        fills
+        if !job.dirty.is_empty() {
+            for id in made {
+                self.stale.entry(id).or_default().extend(&job.dirty);
+            }
+        }
     }
 
     /// Makes sure a room holds `cell`, a cell that lets the air through: fills it when none
-    /// does and `budget` allows. Returns the room.
+    /// does, as far as `budget` (cells) allows; a fill not ended goes on at the next ticks.
+    /// Returns the room, if one is kept already or the fill ended.
     fn ensure(&mut self, chunks: &ChunkMap, cell: IVec3, budget: &mut usize) -> Option<RoomId> {
         let cell = chunks.place_of(cell);
         if let Some(&id) = self.by_cell.get(&cell) {
             return Some(id);
         }
-        if *budget == 0 || chunks.get_block(cell).is_some_and(seals) {
+        if chunks.get_block(cell).is_some_and(seals) {
             return None;
         }
-        *budget -= 1;
-        self.refill(chunks, vec![cell], Vec::new(), &[]);
+        if !self.jobs.iter().any(|job| job.covers(cell)) {
+            self.jobs
+                .push_back(Job::new(vec![cell], Vec::new(), Vec::new()));
+        }
+        self.run_jobs(chunks, budget);
         self.by_cell.get(&cell).copied()
     }
 }
@@ -386,21 +518,17 @@ pub fn tick_rooms(rooms: &mut Rooms, world_map: &mut ServerWorldMap, check_unloa
     for id in loaded {
         rooms.stale.entry(id).or_default();
     }
-    let mut budget = MAX_FILLS_PER_TICK;
-    // the stale rooms first, in a fixed order
+    let mut budget = ROOM_CELLS_PER_TICK;
+    // the stale rooms first, in a fixed order; one being filled again already has its change
+    // noted by its fill (`Job::dirty`), or is not filled that far yet
     let mut stale: Vec<(RoomId, Vec<IVec3>)> = rooms.stale.drain().collect();
     stale.sort_by_key(|(id, _)| *id);
     for (id, changes) in stale {
-        if budget == 0 {
-            rooms.stale.insert(id, changes);
-            continue;
+        if !rooms.in_job(id) {
+            rooms.queue_refill(id, changes);
         }
-        let Some(room) = rooms.take(id) else {
-            continue;
-        };
-        let seeds = room.cells.iter().copied().collect();
-        budget = budget.saturating_sub(rooms.refill(chunks, seeds, vec![room], &changes).max(1));
     }
+    rooms.run_jobs(chunks, &mut budget);
 
     let mut anchored: HashSet<RoomId> = HashSet::new();
     // the players where the open air cannot be breathed
@@ -918,6 +1046,72 @@ mod tests {
         run(&mut rooms, &mut world_map, 40);
         assert!(air(&rooms, beyond) > outside, "the room in front fills");
         assert!(rooms.room_at(beyond).is_some_and(|room| room.sealed));
+    }
+
+    /// The bugs caught: a hall of a station filled in one tick, which costs the server a frame, or
+    /// never known; and one filled again that leaks or is no longer breathed meanwhile.
+    #[test]
+    fn a_fill_larger_than_a_ticks_budget_ends_over_several_ticks_and_its_room_is_then_known() {
+        use shared::world::solar::station::{alcove_cell, OrbitKind};
+        use shared::world::solar::test_system;
+        use shared::world::Bodies;
+        let mut solar = test_system();
+        let (lowest, highest) = solar.station_radii();
+        let at = solar.centre + Vec3::X * (lowest + highest) / 2.0;
+        let station = solar
+            .found_station((0, "Halo"), OrbitKind::Fixed, at, (1000.0, 1000))
+            .expect("founded");
+        let middle = alcove_cell(station.alcove);
+        solar.stations.push(station);
+        let side = 22;
+        let min = middle - IVec3::splat(side / 2);
+        let mut world_map = world(min, min + IVec3::splat(side + 1));
+        world_map
+            .chunks
+            .set_bodies(Bodies::default().with_solar(Some(solar)));
+        generator(&mut world_map.chunks, min + IVec3::ONE, 64);
+        // the hall, less the generator's cell
+        let cells = (side * side * side) as usize - 1;
+        assert!(cells > ROOM_CELLS_PER_TICK);
+
+        let mut rooms = Rooms::default();
+        run(&mut rooms, &mut world_map, 1);
+        assert!(rooms.room_at(middle).is_none(), "not filled in one tick");
+        let mut ticks = 1;
+        while rooms.room_at(middle).is_none() && ticks < SOON {
+            run(&mut rooms, &mut world_map, 1);
+            ticks += 1;
+        }
+        let room = rooms.room_at(middle).expect("known after a few ticks");
+        assert!(room.sealed && room.known());
+        assert_eq!(room.cells.len(), cells);
+
+        // the generator fills it a while; then a block cuts a corner of it: it is filled again
+        // over ticks, and keeps its air and leaks none meanwhile
+        run(&mut rooms, &mut world_map, SOON);
+        let air = rooms.room_at(middle).unwrap().air;
+        assert!(air > 0.0);
+        put(
+            &mut world_map.chunks,
+            middle + IVec3::splat(4),
+            BlockId::Stone,
+        );
+        run(&mut rooms, &mut world_map, 1);
+        let room = rooms
+            .room_at(middle)
+            .expect("kept while it is filled again");
+        assert!(!room.known());
+        assert!(room.air >= air);
+        assert!(rooms.leaks.is_empty() && rooms.hisses.is_empty());
+        let mut ticks = 1;
+        while !rooms.room_at(middle).unwrap().known() && ticks < SOON {
+            run(&mut rooms, &mut world_map, 1);
+            ticks += 1;
+        }
+        let room = rooms.room_at(middle).unwrap();
+        assert!(room.known() && room.sealed);
+        assert_eq!(room.cells.len(), cells - 1);
+        assert!(rooms.leaks.is_empty());
     }
 
     use shared::world::global_block_to_chunk_pos;
