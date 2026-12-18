@@ -142,7 +142,7 @@ jobs:
     # changes with the toolchain and the dependencies; an older cache is taken to start from
     - name: Cache the Rust build (macOS, nightly)
       if: runner.os == 'macOS' && github.ref == 'refs/heads/main'
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: |
           ~/.cargo/registry/index
