@@ -408,3 +408,57 @@ fn the_bytes_of_a_day_are_bounded_and_the_next_day_sends_again() {
     assert_eq!(send(&game.folders(), &link(&url), tomorrow), Sent::Empty);
     assert!(game.outbox().is_empty());
 }
+
+/// Copies the folder `from` into `to`, files and folders.
+fn copy_dir(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.path().is_dir() {
+            copy_dir(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+#[test]
+fn every_finished_request_of_the_reader_s_example_session_packs_to_the_contract() {
+    let example =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/dev/tests/claude-sessions");
+    let game = tempfile::tempdir().unwrap();
+    copy_dir(&example, &game.path().join("agent/sessions"));
+    let folders = Folders::new(game.path());
+    let packed = pack(
+        &folders,
+        "account",
+        &build(),
+        NOW + 365 * 24 * 60 * 60 * 1000,
+    )
+    .unwrap();
+    let records: Vec<Value> =
+        std::fs::read_dir(example.join("2026-12-17-21-03-test-world/requests"))
+            .unwrap()
+            .map(|entry| read_json(&entry.unwrap().path().join("request.json")))
+            .filter(|record| record["outcome"] != "running")
+            .collect();
+    assert_eq!(packed, records.len());
+    let game = Game { dir: game };
+    for report in game.outbox() {
+        for key in [
+            "session",
+            "request",
+            "claude",
+            "timeline",
+            "effects",
+            "incidents",
+            "images",
+        ] {
+            assert!(!report[key].is_null(), "{key}");
+        }
+        if std::env::var_os("SHOW_REPORT").is_some() {
+            println!("{}", serde_json::to_string_pretty(&report).unwrap());
+        }
+    }
+}

@@ -167,7 +167,10 @@ mod tests {
             claude_account,
             ..Default::default()
         };
-        assert!(!Consent::default().claude_on(Some("a")), "nothing goes unasked");
+        assert!(
+            !Consent::default().claude_on(Some("a")),
+            "nothing goes unasked"
+        );
         assert!(consent(Choice::Account, says(true)).claude_on(Some("a")));
         assert!(!consent(Choice::Account, says(false)).claude_on(Some("a")));
         assert!(!consent(Choice::Account, says(true)).claude_on(Some("b")));

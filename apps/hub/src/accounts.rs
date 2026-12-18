@@ -415,10 +415,7 @@ struct AccountRow {
     claude_reports: bool,
 }
 
-async fn me(
-    State(state): State<AppState>,
-    session: Session,
-) -> Result<Json<Me>, AppError> {
+async fn me(State(state): State<AppState>, session: Session) -> Result<Json<Me>, AppError> {
     let account: AccountRow = sqlx::query_as(
         "SELECT id, username::text AS username, realm_quota, created_at, telemetry, \
              claude_reports \
