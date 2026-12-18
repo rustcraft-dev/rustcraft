@@ -57,10 +57,11 @@ fn body(kind: Kind, version: &str, platform: &str) -> String {
     serde_json::json!({ "kind": kind.word(), "version": version, "platform": platform }).to_string()
 }
 
-/// Whether the hub's answer settles it: told (2xx) or refused for good (4xx but 429). A 429, a
-/// 5xx or no answer leave it to a later start.
+/// Whether the hub's answer settles it: told (2xx) or refused for good (4xx but 404 and 429). A
+/// 404 (a hub older than the route, such as the official one until the stable that brings it),
+/// a 429, a 5xx or no answer leave it to a later start.
 fn settled(status: u16) -> bool {
-    (200..300).contains(&status) || ((400..500).contains(&status) && status != 429)
+    (200..300).contains(&status) || ((400..500).contains(&status) && !matches!(status, 404 | 429))
 }
 
 fn announced_file(layout: &Layout) -> PathBuf {
@@ -221,7 +222,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         // the first start had no answer; the later ones find the settings written by then
         let mut ran_before = false;
-        for failing in [hub(None), hub(Some(503)), hub(Some(429))] {
+        for failing in [hub(None), hub(Some(503)), hub(Some(429)), hub(Some(404))] {
             assert!(announce_with(
                 &failing,
                 "http://hub",
