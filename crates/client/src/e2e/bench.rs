@@ -1540,3 +1540,230 @@ fn bench_hud_ui() {
         println!("  {:.3} / {:.3}  {name}", mean(times), median(times));
     }
 }
+
+/// The main schedule's steps in a world, standing still with the HUD shown and no menu open: the
+/// median time of each step (`First`, `PreUpdate`, `Update`...) over the frames, and, with the
+/// systems timed (`BENCH_SYSTEMS`), how many systems ran in a frame in each step and which ran
+/// the most often (the run conditions are counted under `Elsewhere`, out of every step). A frame runs the steps of `Main` one by one, as Bevy's `Main::run_main`
+/// does, then the render world. `cargo test` skips it; run it in release:
+///
+/// ```sh
+/// cargo test -p client --release --lib e2e::bench::bench_schedule_steps -- --ignored --nocapture
+/// ```
+#[test]
+#[ignore = "benchmark: run it in release with --ignored"]
+fn bench_schedule_steps() {
+    use std::collections::HashMap;
+
+    use bevy::app::MainScheduleOrder;
+
+    use super::game::enter_world_with;
+    use super::harness::Options;
+    use crate::perf_report::systems::Place;
+
+    let mut h = enter_world_with(
+        GameFolder::new().with_world("Steps"),
+        "Steps",
+        Options {
+            width: 1920,
+            height: 1080,
+            ..Options::default()
+        },
+    );
+    // The render distance arrives, is meshed, and the HUD settles
+    h.frames(900);
+    let timed = std::env::var_os("BENCH_SYSTEMS").is_some();
+    shared::perf::set_enabled(timed);
+    crate::perf_report::systems::take_seconds();
+
+    let frames = 1000;
+    let mut steps: Vec<(String, Vec<f64>)> = Vec::new();
+    let mut calls: HashMap<(String, Place), (u64, f64)> = HashMap::new();
+    for _ in 0..frames {
+        let world = h.app.world_mut();
+        world.resource_scope(|world, order: Mut<MainScheduleOrder>| {
+            for (index, &label) in order.labels.iter().enumerate() {
+                let start = Instant::now();
+                let _ = world.try_run_schedule(label);
+                let ms = start.elapsed().as_secs_f64() * 1e3;
+                if steps.len() <= index {
+                    steps.push((format!("{label:?}"), Vec::new()));
+                }
+                steps[index].1.push(ms);
+            }
+        });
+        let apps = h.app.sub_apps_mut();
+        for sub_app in apps.sub_apps.values_mut() {
+            sub_app.extract(apps.main.world_mut());
+            sub_app.update();
+        }
+        apps.main.world_mut().clear_trackers();
+        for second in crate::perf_report::systems::take_seconds() {
+            let entry = calls.entry((second.name, second.place)).or_default();
+            entry.0 += u64::from(second.calls);
+            entry.1 += second.total_ms;
+        }
+    }
+
+    let median = |times: &mut Vec<f64>| {
+        times.sort_by(f64::total_cmp);
+        times[times.len() / 2]
+    };
+    let mut total = 0.0;
+    for (label, times) in &mut steps {
+        let mean = times.iter().sum::<f64>() / times.len() as f64;
+        total += mean;
+        println!(
+            "step {label:<20} median {:.3} ms, mean {mean:.3} ms",
+            median(times)
+        );
+    }
+    println!("steps: mean {total:.3} ms per frame in all");
+    if !timed {
+        println!("Systems not counted: set BENCH_SYSTEMS=1");
+        return;
+    }
+    let per_frame = |n: u64| n as f64 / frames as f64;
+    let mut by_place: HashMap<Place, (u64, usize, f64)> = HashMap::new();
+    for ((_, place), (n, ms)) in &calls {
+        let entry = by_place.entry(*place).or_default();
+        entry.0 += n;
+        entry.1 += 1;
+        entry.2 += ms;
+    }
+    let mut places: Vec<_> = by_place.into_iter().collect();
+    places.sort_by_key(|(place, _)| *place);
+    for (place, (n, names, ms)) in places {
+        println!(
+            "ran in {place:?}: {:.1} calls per frame, {names} names, {:.3} ms per frame",
+            per_frame(n),
+            ms / frames as f64
+        );
+    }
+    let mut names: Vec<_> = calls.into_iter().collect();
+    names.sort_by_key(|(_, (n, _))| std::cmp::Reverse(*n));
+    println!("The names that ran the most, calls per frame:");
+    for ((name, place), (n, _)) in names.iter().take(40) {
+        println!("  {:>7.2}  {place:?}  {name}", per_frame(*n));
+    }
+    names.sort_by(|a, b| b.1 .1.total_cmp(&a.1 .1));
+    println!("The longest in Update, ms per frame:");
+    for ((name, _), (n, ms)) in names
+        .iter()
+        .filter(|((_, place), _)| *place == Place::Update)
+        .take(40)
+    {
+        println!(
+            "  {:>7.3}  {:>5.2} calls  {name}",
+            ms / frames as f64,
+            per_frame(*n)
+        );
+    }
+}
+
+/// What a system that has nothing to do costs a serial schedule (`SingleThreadedExecutor`, as
+/// `Update` runs on, `app.rs`), with no span: run, skipped by a condition of its own, or skipped
+/// by the condition of its set, evaluated once for all. `cargo test` skips it; run it in release:
+///
+/// ```sh
+/// cargo test -p client --release --lib e2e::bench::bench_system_dispatch -- --ignored --nocapture
+/// ```
+#[test]
+#[ignore = "benchmark: run it in release with --ignored"]
+fn bench_system_dispatch() {
+    use bevy::ecs::schedule::{Schedule, ScheduleLabel, SingleThreadedExecutor, SystemSet};
+
+    #[derive(ScheduleLabel, Debug, Clone, PartialEq, Eq, Hash)]
+    struct Bench;
+    #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+    struct Gated;
+    #[derive(Component)]
+    struct Absent;
+    #[derive(Resource)]
+    struct On(bool);
+
+    fn idle(query: Query<&Absent>) {
+        black_box(query.iter().count());
+    }
+    fn idle_with_commands(query: Query<&Absent>, mut commands: Commands) {
+        for _ in &query {
+            commands.spawn_empty();
+        }
+    }
+    fn on(on: Res<On>) -> bool {
+        on.0
+    }
+
+    const SYSTEMS: usize = 500;
+    let time = |name: &str, build: &dyn Fn(&mut Schedule), on_value: bool| {
+        let mut world = World::new();
+        world.insert_resource(On(on_value));
+        let mut schedule = Schedule::new(Bench);
+        schedule.set_executor(SingleThreadedExecutor::new());
+        build(&mut schedule);
+        schedule.run(&mut world);
+        let rounds = 2000;
+        let start = Instant::now();
+        for _ in 0..rounds {
+            schedule.run(&mut world);
+        }
+        let ns = start.elapsed().as_secs_f64() * 1e9 / (rounds * SYSTEMS) as f64;
+        println!("{name:<48} {ns:>6.1} ns a system");
+    };
+    time(
+        "run, a query",
+        &|s| {
+            for _ in 0..SYSTEMS {
+                s.add_systems(idle);
+            }
+        },
+        true,
+    );
+    time(
+        "run, a query and commands",
+        &|s| {
+            for _ in 0..SYSTEMS {
+                s.add_systems(idle_with_commands);
+            }
+        },
+        true,
+    );
+    time(
+        "run, a condition of its own (true)",
+        &|s| {
+            for _ in 0..SYSTEMS {
+                s.add_systems(idle.run_if(on));
+            }
+        },
+        true,
+    );
+    time(
+        "skipped by a condition of its own",
+        &|s| {
+            for _ in 0..SYSTEMS {
+                s.add_systems(idle.run_if(on));
+            }
+        },
+        false,
+    );
+    time(
+        "run, in a set whose condition is true",
+        &|s| {
+            s.configure_sets(Gated.run_if(on));
+            for _ in 0..SYSTEMS {
+                s.add_systems(idle.in_set(Gated));
+            }
+        },
+        true,
+    );
+    time(
+        "skipped by its set's condition",
+        &|s| {
+            s.configure_sets(Gated.run_if(on));
+            for _ in 0..SYSTEMS {
+                s.add_systems(idle_with_commands.in_set(Gated));
+            }
+        },
+        false,
+    );
+}
