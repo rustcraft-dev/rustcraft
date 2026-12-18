@@ -75,13 +75,9 @@ if [ -f scripts/generate_release.py ]; then
   fi
   python=python3
   [ "$PLATFORM" = windows ] && python=python
-  # its recipe builds `--release --no-default-features` to leave Bevy linked statically; the
-  # features unified over the whole workspace (.cargo/config.toml of v0.12 and after) turn the
-  # `dev` of the other members on again, and the binary would want libbevy_dylib: the release
-  # resolves the packages it builds only
-  if grep -q 'feature-unification *= *"workspace"' .cargo/config.toml 2>/dev/null; then
-    export CARGO_RESOLVER_FEATURE_UNIFICATION=selected
-  fi
+  # its recipe builds `--release --no-default-features` to leave Bevy linked statically; v0.12 to
+  # v0.16 depended on the server with its default features, `dev` and Bevy linked dynamically,
+  # which v0.17 mended and their patches take back (the probe below catches it)
   # its recipe builds without --locked: the lockfile is checked first, and must come out of the
   # build as it went in
   cargo fetch $locked
