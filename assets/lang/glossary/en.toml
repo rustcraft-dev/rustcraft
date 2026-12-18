@@ -24,6 +24,7 @@ uk = "Завіса"
 cs = "Závoj"
 sv = "Slöjan"
 id = "Selubung"
+vi = "Màn Che"
 
 [[term]]
 en = "the Abyss"
@@ -46,6 +47,7 @@ uk = "Безодня"
 cs = "Propast"
 sv = "Avgrunden"
 id = "Jurang"
+vi = "Vực Thẳm"
 
 [[term]]
 en = "the Void"
@@ -68,6 +70,7 @@ uk = "Порожнеча"
 cs = "Prázdnota"
 sv = "Tomrummet"
 id = "Hampa"
+vi = "Hư Không"
 
 [[term]]
 en = "the depths"
@@ -89,6 +92,7 @@ uk = "глибини"
 cs = "hlubiny"
 sv = "djupen"
 id = "kedalaman"
+vi = "vùng sâu"
 
 [[term]]
 en = "the Skyway"
@@ -111,6 +115,7 @@ uk = "Небесний шлях"
 cs = "Nebeská stezka"
 sv = "Himlavägen"
 id = "Jalur Langit"
+vi = "Thiên Lộ"
 
 [[term]]
 en = "the Orb"
@@ -133,6 +138,7 @@ uk = "Сфера"
 cs = "Koule"
 sv = "Klotet"
 id = "Orb"
+vi = "Quả Cầu"
 
 [[term]]
 en = "Bed Wars"
@@ -155,6 +161,7 @@ uk = "Bed Wars"
 cs = "Bed Wars"
 sv = "Bed Wars"
 id = "Bed Wars"
+vi = "Bed Wars"
 
 [[term]]
 en = "Skyblock"
@@ -177,6 +184,7 @@ uk = "Skyblock"
 cs = "Skyblock"
 sv = "Skyblock"
 id = "Skyblock"
+vi = "Skyblock"
 
 [[term]]
 en = "Lobby"
@@ -199,6 +207,7 @@ uk = "Лобі"
 cs = "Lobby"
 sv = "Lobby"
 id = "Lobi"
+vi = "Lobby"
 
 [[term]]
 en = "Hub"
@@ -221,6 +230,7 @@ uk = "Хаб"
 cs = "Hub"
 sv = "Hub"
 id = "Hub"
+vi = "Hub"
 
 [[term]]
 en = "Village"
@@ -243,6 +253,7 @@ uk = "Село"
 cs = "Vesnice"
 sv = "By"
 id = "Desa"
+vi = "Làng"
 
 [[term]]
 en = "Codex"
@@ -265,6 +276,7 @@ uk = "Кодекс"
 cs = "Kodex"
 sv = "Codex"
 id = "Kodeks"
+vi = "Codex"
 
 [[term]]
 en = "Journal"
@@ -287,6 +299,7 @@ uk = "Журнал"
 cs = "Deník"
 sv = "Journal"
 id = "Jurnal"
+vi = "Nhật ký"
 
 [[term]]
 en = "Singleplayer"
@@ -309,6 +322,7 @@ uk = "Одиночна гра"
 cs = "Jeden hráč"
 sv = "Enspelare"
 id = "Main Sendiri"
+vi = "Chơi đơn"
 
 [[term]]
 en = "Multiplayer"
@@ -331,6 +345,7 @@ uk = "Мультиплеєр"
 cs = "Více hráčů"
 sv = "Flerspelare"
 id = "Multipemain"
+vi = "Nhiều người"
 
 [[term]]
 en = "Official server"
@@ -353,6 +368,7 @@ uk = "Офіційний сервер"
 cs = "Oficiální server"
 sv = "Officiell server"
 id = "Server resmi"
+vi = "Máy chủ chính thức"
 
 [[term]]
 en = "Content & Mods"
@@ -375,6 +391,7 @@ uk = "Вміст і моди"
 cs = "Obsah a mody"
 sv = "Innehåll & moddar"
 id = "Konten & Mod"
+vi = "Nội dung & Mod"
 
 [[term]]
 en = "Replays"
@@ -397,6 +414,7 @@ uk = "Повтори"
 cs = "Záznamy"
 sv = "Repriser"
 id = "Rekaman"
+vi = "Phát lại"
 
 [[term]]
 en = "Mini-game bench"
@@ -419,6 +437,7 @@ uk = "Стенд міні-ігор"
 cs = "Zkušebna"
 sv = "Minispelsbänk"
 id = "Meja uji"
+vi = "Bàn thử"
 
 [[term]]
 en = "Settings"
@@ -441,6 +460,7 @@ uk = "Налаштування"
 cs = "Nastavení"
 sv = "Inställningar"
 id = "Pengaturan"
+vi = "Cài đặt"
 
 [[term]]
 en = "Friends"
@@ -463,6 +483,7 @@ uk = "Друзі"
 cs = "Přátelé"
 sv = "Vänner"
 id = "Teman"
+vi = "Bạn bè"
 
 [[term]]
 en = "Achievements"
@@ -485,6 +506,7 @@ uk = "Досягнення"
 cs = "Úspěchy"
 sv = "Prestationer"
 id = "Pencapaian"
+vi = "Thành tựu"
 
 [[term]]
 en = "Shards"
@@ -507,6 +529,7 @@ uk = "Уламки"
 cs = "Střepy"
 sv = "Skärvor"
 id = "Serpihan"
+vi = "Mảnh"
 
 [[term]]
 en = "Architect"
@@ -529,6 +552,7 @@ uk = "Архітектор"
 cs = "Architekt"
 sv = "Arkitekt"
 id = "Arsitek"
+vi = "Kiến trúc sư"
 
 [[term]]
 en = "Survival"
@@ -550,6 +574,7 @@ uk = "Виживання"
 cs = "Přežití"
 sv = "Överlevnad"
 id = "Bertahan Hidup"
+vi = "Sinh tồn"
 
 [[term]]
 en = "Creative"
@@ -572,6 +597,7 @@ uk = "Творчий"
 cs = "Tvořivý"
 sv = "Kreativ"
 id = "Kreatif"
+vi = "Sáng tạo"
 
 [[term]]
 en = "Adventure"
@@ -594,6 +620,7 @@ uk = "Пригоди"
 cs = "Dobrodružství"
 sv = "Äventyr"
 id = "Petualangan"
+vi = "Phiêu lưu"
 
 [[term]]
 en = "Spectator"
@@ -616,6 +643,7 @@ uk = "Глядач"
 cs = "Divák"
 sv = "Åskådare"
 id = "Penonton"
+vi = "Khán giả"
 
 [[term]]
 en = "Claude"
@@ -637,6 +665,7 @@ uk = "Claude"
 cs = "Claude"
 sv = "Claude"
 id = "Claude"
+vi = "Claude"
 
 [[term]]
 en = "rustcraft"
@@ -658,6 +687,7 @@ uk = "rustcraft"
 cs = "rustcraft"
 sv = "rustcraft"
 id = "rustcraft"
+vi = "rustcraft"
 
 [[term]]
 en = "Ember Mother"
@@ -680,6 +710,7 @@ uk = "Мати Жару"
 cs = "Matka žhavců"
 sv = "Glödmodern"
 id = "Induk Bara"
+vi = "Mẹ Than Hồng"
 
 [[term]]
 en = "Mother's Ember"
@@ -702,6 +733,7 @@ uk = "Жар Матері"
 cs = "Mateřský žár"
 sv = "Moderglöd"
 id = "Bara Induk"
+vi = "Than Hồng Mẹ"
 
 [[term]]
 en = "Ember"
@@ -724,6 +756,7 @@ uk = "Жарик"
 cs = "Žhavec"
 sv = "Glöd"
 id = "Bara"
+vi = "Than Hồng"
 
 [[term]]
 en = "Ember Wings"
@@ -746,6 +779,7 @@ uk = "Крила Жару"
 cs = "Žhavá křídla"
 sv = "Glödvingar"
 id = "Sayap Bara"
+vi = "Cánh Than Hồng"
 
 [[term]]
 en = "Emberforged"
@@ -767,6 +801,7 @@ uk = "жарокований"
 cs = "žárokovaný"
 sv = "glödsmidd"
 id = "tempa bara"
+vi = "rèn than hồng"
 
 [[term]]
 en = "Ember Buckle"
@@ -789,6 +824,7 @@ uk = "Жарова пряжка"
 cs = "Žhavá spona"
 sv = "Glödspänne"
 id = "Gesper Bara"
+vi = "Khóa Than Hồng"
 
 [[term]]
 en = "Ember Wyrm"
@@ -811,6 +847,7 @@ uk = "Змій Жару"
 cs = "Žhavý drak"
 sv = "Glödlindorm"
 id = "Naga Bara"
+vi = "Rồng Than Hồng"
 
 [[term]]
 en = "Cairn Titan"
@@ -833,6 +870,7 @@ uk = "Титан Курганів"
 cs = "Mohylový titán"
 sv = "Rösetitan"
 id = "Titan Tugu"
+vi = "Khổng Lồ Gò Đá"
 
 [[term]]
 en = "Stone Behemoth"
@@ -855,6 +893,7 @@ uk = "Кам’яний Бегемот"
 cs = "Kamenný behemot"
 sv = "Stenbehemot"
 id = "Behemot Batu"
+vi = "Cự Thú Đá"
 
 [[term]]
 en = "Hollow King"
@@ -877,6 +916,7 @@ uk = "Порожній Король"
 cs = "Dutý král"
 sv = "Ihålige kungen"
 id = "Raja Rongga"
+vi = "Vua Rỗng"
 
 [[term]]
 en = "Obsidian Sentinel"
@@ -899,6 +939,7 @@ uk = "Обсидіановий Вартовий"
 cs = "Obsidiánový strážce"
 sv = "Obsidianväktare"
 id = "Penjaga Obsidian"
+vi = "Lính Gác Hắc Diện"
 
 [[term]]
 en = "Iron Castellan"
@@ -921,6 +962,7 @@ uk = "Залізний Каштелян"
 cs = "Železný kastelán"
 sv = "Järnkastellan"
 id = "Kastelan Besi"
+vi = "Thành Chủ Sắt"
 
 [[term]]
 en = "Tidecaller"
@@ -943,6 +985,7 @@ uk = "Закликачка Припливів"
 cs = "Vyvolávačka přílivu"
 sv = "Tidvattenkallerska"
 id = "Pemanggil Pasang"
+vi = "Kẻ Gọi Triều"
 
 [[term]]
 en = "Dunecaller"
@@ -965,6 +1008,7 @@ uk = "Закликач Дюн"
 cs = "Vyvolávač dun"
 sv = "Dynkallare"
 id = "Pemanggil Pasir"
+vi = "Kẻ Gọi Cát"
 
 [[term]]
 en = "Thornwarden"
@@ -987,6 +1031,7 @@ uk = "Страж Терену"
 cs = "Strážce trnů"
 sv = "Törnväktare"
 id = "Penjaga Duri"
+vi = "Vệ Binh Gai"
 
 [[term]]
 en = "Veil Serpent"
@@ -1008,6 +1053,7 @@ uk = "Змій Завіси"
 cs = "Had Závoje"
 sv = "Slöjorm"
 id = "Ular Selubung"
+vi = "Rắn Màn Che"
 
 [[term]]
 en = "wyvern"
@@ -1029,6 +1075,7 @@ uk = "віверна"
 cs = "wyverna"
 sv = "wyvern"
 id = "wyvern"
+vi = "rồng hai chân"
 
 [[term]]
 en = "Cinderling"
@@ -1051,6 +1098,7 @@ uk = "Іскрик"
 cs = "Škvárek"
 sv = "Askling"
 id = "Percik"
+vi = "Tàn Lửa"
 
 [[term]]
 en = "Drowner"
@@ -1073,6 +1121,7 @@ uk = "Утопленик"
 cs = "Utopenec"
 sv = "Dränkare"
 id = "Penenggelam"
+vi = "Kẻ Dìm Nước"
 
 [[term]]
 en = "Gnawer"
@@ -1095,6 +1144,7 @@ uk = "Гризун"
 cs = "Hryzal"
 sv = "Gnagare"
 id = "Pengerat"
+vi = "Kẻ Gặm"
 
 [[term]]
 en = "Gust Owl"
@@ -1117,6 +1167,7 @@ uk = "Сова поривів"
 cs = "Sova poryvů"
 sv = "Byuggla"
 id = "Burung Hantu Angin"
+vi = "Cú Gió"
 
 [[term]]
 en = "Roller"
@@ -1139,6 +1190,7 @@ uk = "Котун"
 cs = "Kutálec"
 sv = "Rullare"
 id = "Penggelinding"
+vi = "Kẻ Lăn"
 
 [[term]]
 en = "Stumpling"
@@ -1161,6 +1213,7 @@ uk = "Пеньок"
 cs = "Pařízek"
 sv = "Stubbling"
 id = "Tunggulan"
+vi = "Gốc Cây Con"
 
 [[term]]
 en = "Bramble"
@@ -1183,6 +1236,7 @@ uk = "Ожинник"
 cs = "Ostružiník"
 sv = "Taggranka"
 id = "Semak Duri"
+vi = "Bụi Gai"
 
 [[term]]
 en = "Glintfin"
@@ -1205,6 +1259,7 @@ uk = "Блископер"
 cs = "Třpytploutvec"
 sv = "Glittfena"
 id = "Sirip Kilau"
+vi = "Vây Lấp Lánh"
 
 [[term]]
 en = "Shoalback"
@@ -1227,6 +1282,7 @@ uk = "Зграєспин"
 cs = "Hejnohřbet"
 sv = "Stimrygg"
 id = "Punggung Perak"
+vi = "Lưng Bạc"
 
 [[term]]
 en = "Mossback"
@@ -1249,6 +1305,7 @@ uk = "Мохоспин"
 cs = "Mechohřbet"
 sv = "Mossrygg"
 id = "Punggung Lumut"
+vi = "Lưng Rêu"
 
 [[term]]
 en = "Shardling"
@@ -1271,6 +1328,7 @@ uk = "Уламчик"
 cs = "Střípek"
 sv = "Skärvling"
 id = "Kepingan"
+vi = "Mảnh Tinh Thể"
 
 [[term]]
 en = "Slagcrawler"
@@ -1293,6 +1351,7 @@ uk = "Шлакоповз"
 cs = "Struskolez"
 sv = "Slaggkrypare"
 id = "Perayap Terak"
+vi = "Bò Xỉ"
 
 [[term]]
 en = "Dunelurker"
@@ -1315,6 +1374,7 @@ uk = "Дюнник"
 cs = "Dunočíhal"
 sv = "Dynlurare"
 id = "Pengintai Pasir"
+vi = "Rình Cồn Cát"
 
 [[term]]
 en = "Snatchling"
@@ -1337,6 +1397,7 @@ uk = "Хапунець"
 cs = "Zlodějíček"
 sv = "Snappling"
 id = "Penjambret"
+vi = "Kẻ Trộm Vặt"
 
 [[term]]
 en = "Rimeback"
@@ -1359,6 +1420,7 @@ uk = "Інеєспин"
 cs = "Námrazohřbet"
 sv = "Rimrygg"
 id = "Punggung Beku"
+vi = "Lưng Sương"
 
 [[term]]
 en = "Frost Shard"
@@ -1381,6 +1443,7 @@ uk = "Уламок морозу"
 cs = "Mrazivý střep"
 sv = "Frostskärva"
 id = "Kristal Beku"
+vi = "Mảnh Băng Giá"
 
 [[term]]
 en = "Brinefang"
@@ -1403,6 +1466,7 @@ uk = "Солезуб"
 cs = "Slanozub"
 sv = "Salttand"
 id = "Taring Asin"
+vi = "Nanh Mặn"
 
 [[term]]
 en = "Gloomborer"
@@ -1425,6 +1489,7 @@ uk = "Мракосвердл"
 cs = "Šerovrt"
 sv = "Mörkerborr"
 id = "Pengebor Kelam"
+vi = "Đục Bóng Tối"
 
 [[term]]
 en = "Hushstalker"
@@ -1447,6 +1512,7 @@ uk = "Тихолов"
 cs = "Tichošlap"
 sv = "Tystsmygare"
 id = "Pemburu Senyap"
+vi = "Kẻ Rình Lặng"
 
 [[term]]
 en = "Ether Orb"
@@ -1469,6 +1535,7 @@ uk = "Сфера етеру"
 cs = "Éterová koule"
 sv = "Eterklot"
 id = "Orb Eter"
+vi = "Cầu Ê-te"
 
 [[term]]
 en = "Training Dummy"
@@ -1491,6 +1558,7 @@ uk = "Тренувальне опудало"
 cs = "Cvičná figurína"
 sv = "Träningsdocka"
 id = "Boneka Latihan"
+vi = "Hình Nộm Tập"
 
 [[term]]
 en = "Furnace"
@@ -1513,6 +1581,7 @@ uk = "Піч"
 cs = "Pec"
 sv = "Ugn"
 id = "Tungku"
+vi = "Lò nung"
 
 [[term]]
 en = "Crafting Table"
@@ -1535,6 +1604,7 @@ uk = "Верстак"
 cs = "Pracovní stůl"
 sv = "Arbetsbänk"
 id = "Meja Kerajinan"
+vi = "Bàn chế tạo"
 
 [[term]]
 en = "Anvil"
@@ -1557,6 +1627,7 @@ uk = "Ковадло"
 cs = "Kovadlina"
 sv = "Städ"
 id = "Landasan"
+vi = "Đe"
 
 [[term]]
 en = "Chest"
@@ -1579,6 +1650,7 @@ uk = "Скриня"
 cs = "Truhla"
 sv = "Kista"
 id = "Peti"
+vi = "Rương"
 
 [[term]]
 en = "Bedroll"
@@ -1601,6 +1673,7 @@ uk = "Спальник"
 cs = "Spacák"
 sv = "Sovsäck"
 id = "Kasur Gulung"
+vi = "Túi ngủ"
 
 [[term]]
 en = "Alembic"
@@ -1623,6 +1696,7 @@ uk = "Алембік"
 cs = "Alembik"
 sv = "Destillerkolv"
 id = "Alembik"
+vi = "Nồi chưng cất"
 
 [[term]]
 en = "Engraving Table"
@@ -1645,6 +1719,7 @@ uk = "Гравірувальний стіл"
 cs = "Rytecký stůl"
 sv = "Gravyrbord"
 id = "Meja Ukir"
+vi = "Bàn khắc"
 
 [[term]]
 en = "Rune Stone"
@@ -1667,6 +1742,7 @@ uk = "Руновий камінь"
 cs = "Runový kámen"
 sv = "Runsten"
 id = "Batu Rune"
+vi = "Đá rune"
 
 [[term]]
 en = "Rune Crown"
@@ -1689,6 +1765,7 @@ uk = "Рунова корона"
 cs = "Runová koruna"
 sv = "Runkrona"
 id = "Mahkota Rune"
+vi = "Vương miện rune"
 
 [[term]]
 en = "Depths Compass"
@@ -1711,6 +1788,7 @@ uk = "Компас глибин"
 cs = "Kompas hlubin"
 sv = "Djupkompass"
 id = "Kompas Kedalaman"
+vi = "La bàn vùng sâu"
 
 [[term]]
 en = "Rift Pearl"
@@ -1733,6 +1811,7 @@ uk = "Перлина розлому"
 cs = "Perla trhliny"
 sv = "Sprickpärla"
 id = "Mutiara Celah"
+vi = "Ngọc Khe Nứt"
 
 [[term]]
 en = "Portal Gun"
@@ -1755,6 +1834,7 @@ uk = "Портальна гармата"
 cs = "Portálová pistole"
 sv = "Portalpistol"
 id = "Pistol Portal"
+vi = "Súng cổng"
 
 [[term]]
 en = "Ice Axe"
@@ -1777,6 +1857,7 @@ uk = "Льодоруб"
 cs = "Cepín"
 sv = "Isyxa"
 id = "Kapak Es"
+vi = "Rìu băng"
 
 [[term]]
 en = "grappling hook"
@@ -1799,6 +1880,7 @@ uk = "гак-кішка"
 cs = "vrhací hák"
 sv = "änterhake"
 id = "kait tali"
+vi = "móc câu"
 
 [[term]]
 en = "Funnel"
@@ -1821,6 +1903,7 @@ uk = "Лійка"
 cs = "Trychtýř"
 sv = "Tratt"
 id = "Corong"
+vi = "Phễu"
 
 [[term]]
 en = "Multimeter"
@@ -1843,6 +1926,7 @@ uk = "Мультиметр"
 cs = "Multimetr"
 sv = "Multimeter"
 id = "Multimeter"
+vi = "Đồng hồ vạn năng"
 
 [[term]]
 en = "Ergol"
@@ -1865,6 +1949,7 @@ uk = "Ергол"
 cs = "Ergol"
 sv = "Ergol"
 id = "Ergol"
+vi = "Ergol"
 
 [[term]]
 en = "Ion Thruster"
@@ -1887,6 +1972,7 @@ uk = "Іонний двигун"
 cs = "Iontový motor"
 sv = "Jonmotor"
 id = "Pendorong Ion"
+vi = "Động cơ ion"
 
 [[term]]
 en = "Air Generator"
@@ -1909,6 +1995,7 @@ uk = "Генератор повітря"
 cs = "Generátor vzduchu"
 sv = "Luftgenerator"
 id = "Generator Udara"
+vi = "Máy tạo khí"
 
 [[term]]
 en = "Combustion Generator"
@@ -1931,6 +2018,7 @@ uk = "Генератор згоряння"
 cs = "Spalovací generátor"
 sv = "Förbränningsgenerator"
 id = "Generator Pembakaran"
+vi = "Máy phát đốt"
 
 [[term]]
 en = "Steam Boiler"
@@ -1953,6 +2041,7 @@ uk = "Паровий котел"
 cs = "Parní kotel"
 sv = "Ångpanna"
 id = "Ketel Uap"
+vi = "Nồi hơi"
 
 [[term]]
 en = "Space Suit"
@@ -1975,6 +2064,7 @@ uk = "Скафандр"
 cs = "Skafandr"
 sv = "Rymddräkt"
 id = "Baju Antariksa"
+vi = "Bộ đồ vũ trụ"
 
 [[term]]
 en = "Lifeboat"
@@ -1997,6 +2087,7 @@ uk = "Рятувальна шлюпка"
 cs = "Záchranný člun"
 sv = "Livbåt"
 id = "Sekoci"
+vi = "Xuồng cứu sinh"
 
 [[term]]
 en = "Bronze Ingot"
@@ -2019,3 +2110,4 @@ uk = "Бронзовий зливок"
 cs = "Bronzový ingot"
 sv = "Bronstacka"
 id = "Batangan Perunggu"
+vi = "Thỏi đồng thiếc"
