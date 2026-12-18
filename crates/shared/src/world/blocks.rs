@@ -1071,6 +1071,7 @@ impl BlockDirection {
 
     /// The horizontal vector `(x, z)` turned from the front to this direction, by quarter turns
     /// about the vertical axis: `Right` turns the front, -Z, toward +X.
+    #[inline]
     pub fn turn(self, [x, z]: [f32; 2]) -> [f32; 2] {
         match self {
             Self::Front => [x, z],

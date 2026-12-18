@@ -1870,3 +1870,293 @@ fn bench_terrain_surfaces_in_flight() {
         }),
     );
 }
+
+/// The CPU time this thread has run, in nanoseconds: the work done, whoever else runs on the
+/// machine.
+fn thread_cpu_ns() -> u64 {
+    let mut time = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: `time` is a valid timespec to write into.
+    unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut time) };
+    time.tv_sec as u64 * 1_000_000_000 + time.tv_nsec as u64
+}
+
+/// The world of a scene of `bench_meshing_tasks`, the groups the game meshes in it, and the
+/// surfaces of its terrain.
+struct TaskScene {
+    name: String,
+    world: ChunkMap,
+    groups: Vec<GroupToMesh>,
+}
+
+/// The groups of `positions` as the game asks for them: the chunks that hold a block and are not
+/// buried (`is_buried`).
+fn groups_to_mesh(world: &ChunkMap, positions: &[IVec3]) -> Vec<GroupToMesh> {
+    use super::render::is_buried;
+    let mut groups = by_group(positions);
+    for (_, chunks, _, _) in &mut groups {
+        chunks.retain(|pos| {
+            world.chunk(*pos).is_some_and(|chunk| !chunk.is_empty()) && !is_buried(world, *pos)
+        });
+    }
+    groups.retain(|(_, chunks, _, _)| !chunks.is_empty());
+    groups
+}
+
+/// The CPU a meshing task takes for each group it meshes (`spawn_meshing_tasks`), stage by stage:
+/// the light of the column of groups (`LightVolume::of_chunks`, `client.meshing.light`), the
+/// faces of each chunk (`chunk_faces_at`), then the meshes of the group (`group_mesh`). Over the
+/// ground of the flat scenes and the caves under it, from the bottom of the world, of two seeds,
+/// and over an edge of the Moon, lit as near, dark-merged and far groups are, as in a flight at
+/// the render distance 32. Its checksum is of every mesh made: a change that only goes faster
+/// keeps it.
+#[test]
+#[ignore = "benchmark: run it in release with --ignored"]
+fn bench_meshing_tasks() {
+    use super::lighting::{LightVolume, TerrainPrior, TerrainSurfaces};
+    use super::meshing::{chunk_faces_at, group_mesh, longest_rectangle, Unshown};
+    use crate::world::group_origin;
+    use shared::world::Sheets;
+
+    let looks = BlockLooks::new(&tiles());
+    let mut scenes = Vec::new();
+    // The ground and the caves, from the bottom of the world
+    for seed in [SEED, 7] {
+        for scene in &SCENES[..4] {
+            let center = scene.center_chunk();
+            let mut positions = Vec::new();
+            for x in -2..=2 {
+                for z in -2..=2 {
+                    for y in -4..8 {
+                        positions.push(IVec3::new(center.x + x, y, center.z + z));
+                    }
+                }
+            }
+            let generator = server::WorldGenerator::flat(seed);
+            let mut world = ChunkMap::default();
+            let chunks: Vec<_> = std::thread::scope(|scope| {
+                let workers: Vec<_> = positions
+                    .chunks(positions.len().div_ceil(8))
+                    .map(|part| {
+                        let generator = &generator;
+                        scope.spawn(move || {
+                            part.iter()
+                                .map(|pos| (*pos, generator.generate_chunk(*pos)))
+                                .collect::<Vec<_>>()
+                        })
+                    })
+                    .collect();
+                workers
+                    .into_iter()
+                    .flat_map(|worker| worker.join().unwrap())
+                    .collect()
+            });
+            for (pos, chunk) in chunks {
+                world.insert_chunk(pos, chunk);
+            }
+            // The groups inside, read with a chunk around them
+            let inner: Vec<IVec3> = positions
+                .iter()
+                .copied()
+                .filter(|pos| (pos.x - center.x).abs() <= 1 && (pos.z - center.z).abs() <= 1)
+                .collect();
+            let groups = groups_to_mesh(&world, &inner);
+            scenes.push((
+                TaskScene {
+                    name: format!("{} {seed}", scene.name),
+                    world,
+                    groups,
+                },
+                seed,
+            ));
+        }
+    }
+    // An edge of the Moon (`bench_meshing_start`)
+    {
+        let sheets = Sheets {
+            side: 320,
+            pitch: 576,
+            middle: IVec2::ZERO,
+            sea: 64,
+            bottom: 0,
+            top: 352,
+            corner: 5.0,
+        };
+        let mut positions = Vec::new();
+        for face in 0..6 {
+            let first = (sheets.centre(face) - sheets.half()) / CHUNK_SIZE;
+            for x in 0..sheets.side / CHUNK_SIZE {
+                for z in 0..sheets.side / CHUNK_SIZE {
+                    for y in 0..8 {
+                        positions.push(IVec3::new(first.x + x, y, first.y + z));
+                    }
+                }
+            }
+        }
+        let generator = server::WorldGenerator::flat(SEED);
+        let chunks: Vec<_> = std::thread::scope(|scope| {
+            let workers: Vec<_> = positions
+                .chunks(positions.len().div_ceil(8))
+                .map(|part| {
+                    let generator = &generator;
+                    scope.spawn(move || {
+                        part.iter()
+                            .map(|pos| (*pos, generator.generate_chunk(*pos)))
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            workers
+                .into_iter()
+                .flat_map(|worker| worker.join().unwrap())
+                .collect()
+        });
+        let mut world = ChunkMap::default();
+        for (pos, chunk) in chunks {
+            world.insert_chunk(pos, chunk);
+        }
+        world.set_earth(Some(sheets));
+        // The groups by the edge of the first sheet, and its corner
+        let centre = sheets.centre(0);
+        let edge = (centre.x + sheets.half()) / CHUNK_SIZE;
+        let corner = (centre.y + sheets.half()) / CHUNK_SIZE;
+        let near_edge: Vec<IVec3> = positions
+            .iter()
+            .copied()
+            .filter(|pos| {
+                (pos.x - edge).abs() <= 2
+                    && ((pos.z - centre.y / CHUNK_SIZE).abs() <= 2 || (pos.z - corner).abs() <= 2)
+            })
+            .collect();
+        let groups = groups_to_mesh(&world, &near_edge);
+        scenes.push((
+            TaskScene {
+                name: "moon edge".into(),
+                world,
+                groups,
+            },
+            SEED,
+        ));
+    }
+
+    let shadings = [Shading::Near, Shading::Dark, Shading::Far];
+    let mut results = Vec::new();
+    let mut checksum = DefaultHasher::new();
+    let (mut all_light, mut all_faces, mut all_mesh, mut all_groups) = (0., 0., 0., 0usize);
+    for (scene, seed) in &scenes {
+        let surfaces = TerrainSurfaces::new(Arc::new(TerrainNoises::new(*seed)), Arc::from([]));
+        let world = &scene.world;
+        // The groups of a column are lit at once, as in the game; the copy of the chunks a
+        // task meshes from, with the chunks past an edge unfolded
+        let mut columns: Vec<Vec<GroupToMesh>> = Vec::new();
+        for group in &scene.groups {
+            match columns.iter_mut().find(|c| c[0].0.xz() == group.0.xz()) {
+                Some(column) => column.push(group.clone()),
+                None => columns.push(vec![group.clone()]),
+            }
+        }
+        let mut copy = ChunkMap::default();
+        for (pos, chunk, seam) in super::lighting::chunks_lighting_each(
+            world,
+            columns.iter().flatten().map(|(_, c, _, _)| c.as_slice()),
+        ) {
+            let chunk = match seam {
+                Some(seam) => seam.unfold(chunk, pos),
+                None => Some(chunk.clone()),
+            };
+            if let Some(chunk) = chunk {
+                copy.insert_chunk(pos, chunk);
+            }
+        }
+        let globes = world.globes().clone();
+        let unshown = Unshown::new();
+        for shading in shadings {
+            let (mut light_ms, mut faces_ms, mut mesh_ms) = (Vec::new(), Vec::new(), Vec::new());
+            for round in 0..ROUNDS {
+                let (mut light_ns, mut faces_ns, mut mesh_ns) = (0, 0, 0);
+                for column in &columns {
+                    let start = thread_cpu_ns();
+                    let mut prior = TerrainPrior::new(Some(surfaces.clone())).on(globes.clone());
+                    let chunks: Vec<IVec3> = column
+                        .iter()
+                        .flat_map(|(_, chunks, _, _)| chunks.iter().copied())
+                        .collect();
+                    let light = LightVolume::of_chunks(&copy, &chunks, &mut prior);
+                    let lit = thread_cpu_ns();
+                    light_ns += lit - start;
+                    for (group, chunks, _, _) in column {
+                        let start = thread_cpu_ns();
+                        let longest =
+                            longest_rectangle(&globes, *group * crate::world::GROUP_WIDTH);
+                        let lighting = shading.lighting(&light, true, longest);
+                        let faces: Vec<_> = chunks
+                            .iter()
+                            .filter_map(|pos| {
+                                chunk_faces_at(&copy, *pos, &looks, lighting, &unshown)
+                                    .map(|faces| (*pos, faces))
+                            })
+                            .collect();
+                        let faced = thread_cpu_ns();
+                        let meshes = group_mesh(faces, group_origin(*group), &looks);
+                        mesh_ns += thread_cpu_ns() - faced;
+                        faces_ns += faced - start;
+                        if round == 0 {
+                            format!("{meshes:?}").hash(&mut checksum);
+                        }
+                        black_box(meshes);
+                    }
+                }
+                if round > 0 {
+                    let per_group = |ns: u64| ns as f64 / 1e6 / scene.groups.len() as f64;
+                    light_ms.push(per_group(light_ns));
+                    faces_ms.push(per_group(faces_ns));
+                    mesh_ms.push(per_group(mesh_ns));
+                }
+            }
+            let mean = |samples: &[f64]| samples.iter().sum::<f64>() / samples.len() as f64;
+            let (light, faces, mesh) = (mean(&light_ms), mean(&faces_ms), mean(&mesh_ms));
+            all_light += light * scene.groups.len() as f64;
+            all_faces += faces * scene.groups.len() as f64;
+            all_mesh += mesh * scene.groups.len() as f64;
+            all_groups += scene.groups.len();
+            println!(
+                "{:>16} {shading:?}: {} groups, per group {:.3} ms = light {light:.3} + faces \
+                 {faces:.3} + mesh {mesh:.3}",
+                scene.name,
+                scene.groups.len(),
+                light + faces + mesh,
+            );
+            results.push(json!({
+                "scene": scene.name,
+                "shading": format!("{shading:?}"),
+                "groups": scene.groups.len(),
+                "light_ms": summary(light_ms),
+                "faces_ms": summary(faces_ms),
+                "mesh_ms": summary(mesh_ms),
+            }));
+        }
+    }
+    let per_group = |total: f64| total / all_groups as f64;
+    let checksum = format!("{:016x}", checksum.finish());
+    println!(
+        "all: per group {:.3} ms = light {:.3} + faces {:.3} + mesh {:.3}; checksum {checksum}",
+        per_group(all_light + all_faces + all_mesh),
+        per_group(all_light),
+        per_group(all_faces),
+        per_group(all_mesh),
+    );
+    write_results(
+        "meshing_tasks",
+        json!({
+            "label": label(),
+            "per_group_ms": per_group(all_light + all_faces + all_mesh),
+            "light_ms": per_group(all_light),
+            "faces_ms": per_group(all_faces),
+            "mesh_ms": per_group(all_mesh),
+            "checksum": checksum,
+            "scenes": results,
+        }),
+    );
+}

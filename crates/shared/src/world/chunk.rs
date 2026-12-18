@@ -178,12 +178,14 @@ impl Chunk {
     }
 
     /// Whether a local position is inside the chunk: every coordinate is in `0..CHUNK_SIZE`.
+    #[inline]
     pub fn contains(local: IVec3) -> bool {
         local.cmpge(IVec3::ZERO).all() && local.cmplt(IVec3::splat(CHUNK_SIZE)).all()
     }
 
     /// The index of a local position among the cells (`cells_mut`), `None` if it is outside
     /// the chunk.
+    #[inline]
     pub fn index(local: IVec3) -> Option<usize> {
         Self::contains(local)
             .then(|| ((local.x * CHUNK_SIZE + local.y) * CHUNK_SIZE + local.z) as usize)
@@ -200,6 +202,7 @@ impl Chunk {
     }
 
     /// The cell at an index below `CHUNK_VOLUME`.
+    #[inline]
     fn cell(&self, index: usize) -> &Option<BlockData> {
         match &self.cells {
             Cells::Uniform(cell) => cell,
@@ -234,6 +237,7 @@ impl Chunk {
     }
 
     /// The block at a local position, `None` for air and for a position outside the chunk.
+    #[inline]
     pub fn get(&self, local: IVec3) -> Option<&BlockData> {
         self.cell(Self::index(local)?).as_ref()
     }

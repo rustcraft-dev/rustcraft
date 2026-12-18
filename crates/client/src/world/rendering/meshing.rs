@@ -13,7 +13,7 @@ use shared::{
     world::{
         liquid::{corner_heights_by, FALLING_LEVEL, WATER},
         to_global_pos, BlockData, BlockDirection, BlockId, BlockTransparency, Chunk, ChunkMap,
-        Globes, MAX_BREAKING_LEVEL, SIX_OFFSETS,
+        Globes, HeldCells, MAX_BREAKING_LEVEL, SIX_OFFSETS,
     },
     CHUNK_SIZE,
 };
@@ -79,12 +79,31 @@ const UV_STEPS: f32 = 1024.;
 
 /// The 14 bits of a coordinate packed with `steps` steps a block from `offset`.
 fn pack_coordinate(value: f32, offset: f32, steps: f32) -> u32 {
-    let packed = ((value + offset) * steps).round();
+    let packed = round((value + offset) * steps);
     debug_assert!(
         (0. ..16384.).contains(&packed),
         "{value} out of the packed range"
     );
     packed.clamp(0., 16383.) as u32
+}
+
+/// `x.round()`, half away from zero, without the call to the C library `f32::round` makes on
+/// the CPUs the game is built for, several times a vertex. Exact: below 2^23 the part
+/// after the point is `x` less its whole part, both of about the same size; from there, `x` is
+/// whole.
+fn round(x: f32) -> f32 {
+    if x.is_nan() || x.abs() >= 8_388_608. {
+        return x;
+    }
+    let whole = x as i32 as f32;
+    let fraction = x - whole;
+    if fraction >= 0.5 {
+        whole + 1.
+    } else if fraction <= -0.5 {
+        whole - 1.
+    } else {
+        whole
+    }
 }
 
 /// `normal` (`NORMAL`) in 14 bits, octahedral, 7 a coordinate: the axes are exact, the other
@@ -98,7 +117,7 @@ fn pack_normal(normal: [i8; 4]) -> u32 {
     } else {
         Vec2::new((1. - n.y.abs()) * sign(n.x), (1. - n.x.abs()) * sign(n.y))
     };
-    let [x, y] = folded.to_array().map(|c| ((c * 63.).round() + 63.) as u32);
+    let [x, y] = folded.to_array().map(|c| (round(c * 63.) + 63.) as u32);
     x | y << 7
 }
 
@@ -110,9 +129,11 @@ fn pack_normal(normal: [i8; 4]) -> u32 {
 /// - the UV in 14 bits each (`UV_STEPS`, from 0), then bits 4-7 of the block texture;
 /// - the normal in 14 bits (`pack_normal`), then the colouring (`Colouring::code`), then bits
 ///   8-9 of the block texture.
+///
+/// The normal comes packed (`pack_normal`): the vertices of a face share it.
 fn pack_vertex(
     position: [f32; 3],
-    normal: [i8; 4],
+    normal: u32,
     uv: [f32; 2],
     tile: [u16; 2],
     light: [u8; 4],
@@ -129,7 +150,7 @@ fn pack_vertex(
         x | y << 14 | occlusion << 28 | (texture & 3) << 30,
         z | sky << 14 | block << 22 | (texture >> 2 & 3) << 30,
         u | v << 14 | (texture >> 4 & 15) << 28,
-        pack_normal(normal) | code << 14 | (texture >> 8) << 30,
+        normal | code << 14 | (texture >> 8) << 30,
     ]
 }
 
@@ -138,7 +159,7 @@ fn pack_vertex(
 const FULL_LIGHT: [u8; 4] = [u8::MAX, 0, u8::MAX, u8::MAX];
 
 fn normal(normal: &[f32; 3]) -> [i8; 4] {
-    let [x, y, z] = normal.map(|c| (c.clamp(-1., 1.) * 127.).round() as i8);
+    let [x, y, z] = normal.map(|c| round(c.clamp(-1., 1.) * 127.) as i8);
     [x, y, z, 0]
 }
 
@@ -441,12 +462,22 @@ impl MeshCreator {
         let mut min = Vec3::MAX;
         let mut max = Vec3::MIN;
         let mut packed = Vec::with_capacity(self.vertices.len());
+        // The normal packed last: the vertices of a face follow one another
+        let mut normal = None;
         for vertex in 0..self.vertices.len() {
             let face = root(&mut parents, vertex as u32) as usize;
             let uv = Vec2::from(self.uvs[vertex]) - lowest[face].floor();
+            let packed_normal = match normal {
+                Some((unpacked, packed)) if unpacked == self.normals[vertex] => packed,
+                _ => {
+                    let packed = pack_normal(self.normals[vertex]);
+                    normal = Some((self.normals[vertex], packed));
+                    packed
+                }
+            };
             let words = pack_vertex(
                 self.vertices[vertex],
-                self.normals[vertex],
+                packed_normal,
                 uv.into(),
                 self.tiles[vertex],
                 self.lights[vertex],
@@ -666,10 +697,35 @@ impl Neighbourhood {
         });
         // A row along z of the chunk is a row of the neighbourhood
         let size = CHUNK_SIZE as usize;
-        let ours = chunk.map_cells(|block| block.map(kind));
-        for (row, kinds) in ours.chunks_exact(size).enumerate() {
+        let held = chunk.held_cells();
+        // The kind of block of each kind of cell a palette holds, worked out once
+        let mut kinds = [None; 256];
+        match &held {
+            HeldCells::Paletted { palette, .. } => {
+                for (slot, cell) in kinds.iter_mut().zip(*palette) {
+                    *slot = cell.as_ref().map(kind);
+                }
+            }
+            HeldCells::Uniform(cell) => kinds[0] = cell.as_ref().map(kind),
+            HeldCells::Cells(_) => {}
+        }
+        for row in 0..size * size {
             let start = Self::index(IVec3::new((row / size) as i32, (row % size) as i32, 0));
-            cells[start..start + size].copy_from_slice(kinds);
+            let row_cells = row * size..(row + 1) * size;
+            let into = &mut cells[start..start + size];
+            match &held {
+                HeldCells::Paletted { indices, .. } => {
+                    for (cell, index) in into.iter_mut().zip(&indices[row_cells]) {
+                        *cell = kinds[usize::from(*index)];
+                    }
+                }
+                HeldCells::Uniform(_) => into.fill(kinds[0]),
+                HeldCells::Cells(held) => {
+                    for (cell, block) in into.iter_mut().zip(&held[row_cells]) {
+                        *cell = block.as_ref().map(kind);
+                    }
+                }
+            }
         }
         for offset in SIX_OFFSETS {
             let Some(neighbour) = world_map.chunk(chunk_pos + offset) else {
@@ -2295,16 +2351,7 @@ impl Lighting<'_> {
     /// The cells of the plane of the cell `front` across `normal`, the face of a block looks to:
     /// by step along the two other axes, in their order after the axis of `normal`, from -1.
     fn front_cells(&self, front: IVec3, normal: IVec3) -> FrontCells {
-        let across = normal.abs().max_position();
-        let (axis_a, axis_b) = ((across + 1) % 3, (across + 2) % 3);
-        std::array::from_fn(|a| {
-            std::array::from_fn(|b| {
-                let mut cell = front;
-                cell[axis_a] += a as i32 - 1;
-                cell[axis_b] += b as i32 - 1;
-                self.volume.cell(cell)
-            })
-        })
+        self.volume.plane(front, normal.abs().max_position())
     }
 }
 
@@ -2356,9 +2403,10 @@ fn on_side(vertex: &[f32; 3], normal: IVec3) -> bool {
 
 /// The local positions of a chunk, in the order of their indices in the chunk.
 fn chunk_positions() -> impl Iterator<Item = IVec3> {
-    (0..CHUNK_SIZE).flat_map(|x| {
-        (0..CHUNK_SIZE).flat_map(move |y| (0..CHUNK_SIZE).map(move |z| IVec3::new(x, y, z)))
-    })
+    // One range rather than three nested: the meshing walks every cell of every chunk
+    let side = CHUNK_SIZE;
+    (0..side * side * side)
+        .map(move |at| IVec3::new(at / (side * side), at / side % side, at % side))
 }
 
 /// Whether every face of the block of `kind` at the index `index` of `blocks` is hidden by the
@@ -3214,7 +3262,7 @@ mod tests {
         for texture in [0, 511, 512, MAX_TILES - 1] {
             let words = pack_vertex(
                 [1., 2., 3.],
-                normal(&[0., 1., 0.]),
+                pack_normal(normal(&[0., 1., 0.])),
                 [0.5, 0.5],
                 [texture as u16, u16::MAX],
                 FULL_LIGHT,
@@ -3267,7 +3315,13 @@ mod tests {
             (0..=255).flat_map(|sky| (0..=255).map(move |b| (sky, b, sky % 4)))
         {
             let light = [sky, block, occlusion * 85, u8::MAX];
-            let words = pack_vertex([0.; 3], [0, 127, 0, 0], [0.5; 2], [511, u16::MAX], light);
+            let words = pack_vertex(
+                [0.; 3],
+                pack_normal([0, 127, 0, 0]),
+                [0.5; 2],
+                [511, u16::MAX],
+                light,
+            );
             let (_, normal, _, tile, unpacked) = unpack_vertex(words);
             assert_eq!((unpacked, tile, normal), (light, [511, u16::MAX], Vec3::Y));
         }
@@ -4673,5 +4727,59 @@ mod tests {
     #[test]
     fn a_block_without_any_texture_is_not_drawn_instead_of_panicking() {
         assert_eq!(cracked_stone_mesh(&HashMap::new(), 0), 0);
+    }
+
+    /// The bug caught: the rounding of the packed vertices, done without the C library, is not
+    /// that of `f32::round`, on the halves and either side of them, below zero and far past the
+    /// packed range.
+    #[test]
+    fn the_rounding_of_a_packed_coordinate_is_that_of_f32() {
+        let mut values = vec![
+            0.5,
+            -0.5,
+            1.5,
+            -1.5,
+            2.5,
+            8388607.5,
+            1e9,
+            -1e9,
+            f32::MAX,
+            f32::MIN,
+        ];
+        for whole in -70_000..70_000 {
+            for fraction in [0., 0.25, 0.5, 0.75] {
+                let value = whole as f32 / 4. + fraction / 4.;
+                values.extend([value, value.next_up(), value.next_down()]);
+            }
+        }
+        for value in values {
+            assert_eq!(round(value), value.round(), "{value}");
+        }
+    }
+
+    /// The bug caught: the blocks of a chunk read from its palette into its neighbourhood are
+    /// not those it holds, for a chunk of generated ground, of one block, or of more kinds of
+    /// cells than a palette holds.
+    #[test]
+    fn the_neighbourhood_of_a_chunk_holds_its_blocks() {
+        let generated = server::WorldGenerator::flat(42).generate_chunk(IVec3::new(0, 4, 0));
+        let mut varied = Chunk::new();
+        for (at, local) in chunk_positions().take(300).enumerate() {
+            let mut block = BlockData::new(BlockId::Water, BlockDirection::Front);
+            block.level = (at % 256) as u8;
+            if at >= 256 {
+                block.id = BlockId::Stone;
+            }
+            varied.set(local, block);
+        }
+        let stone = Chunk::filled(BlockData::new(BlockId::Stone, BlockDirection::Front));
+        for chunk in [generated, varied, stone] {
+            let mut world = ChunkMap::default();
+            world.insert_chunk(IVec3::ZERO, chunk.clone());
+            let blocks = Neighbourhood::new(&world, &chunk, IVec3::ZERO, &Unshown::new(), vec![]);
+            for local in chunk_positions() {
+                assert_eq!(blocks.get(local), chunk.get(local).map(kind), "{local}");
+            }
+        }
     }
 }
