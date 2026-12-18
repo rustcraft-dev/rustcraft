@@ -1,6 +1,8 @@
-import { game, withRefs } from '#lib/server/game.ts';
+import { enchantmentLevels, enchantmentName, game, withRefs } from '#lib/server/game.ts';
+import { langOf } from '#lib/server/lang.ts';
 
-export function load() {
+export function load({ url }) {
+	const lang = langOf(url);
 	const repairs = Object.entries(
 		game.items
 			.filter((i) => i.repair)
@@ -11,11 +13,16 @@ export function load() {
 	);
 	return withRefs(
 		{
-			enchantments: game.enchantments,
+			enchantments: game.enchantments.map((e) => ({
+				...e,
+				name: enchantmentName(e, lang),
+				levels: enchantmentLevels(e, lang)
+			})),
 			repairs,
 			table: game.recipes.find((r) => r.output === 'EngravingTable') ?? null,
 			anvil: game.recipes.find((r) => r.output === 'Anvil') ?? null
 		},
-		['EngravingTable', 'Anvil']
+		['EngravingTable', 'Anvil'],
+		lang
 	);
 }

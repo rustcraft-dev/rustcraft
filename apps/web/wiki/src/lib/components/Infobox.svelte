@@ -2,10 +2,12 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 
+	import { t } from '@rustcraft/ui/i18n/page.ts';
+
 	let { title, picture, children }: { title: string; picture?: Snippet; children: Snippet } = $props();
 </script>
 
-<aside class="infobox" aria-label="{title} at a glance">
+<aside class="infobox" aria-label={t('wiki.infobox.label', { title })}>
 	<h2>{title}</h2>
 	{#if picture}<div class="picture">{@render picture()}</div>{/if}
 	<dl>{@render children()}</dl>

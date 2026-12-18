@@ -5,6 +5,7 @@
 	import Blocks from '#lib/components/markup/Blocks.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
 	import type { Block } from '#lib/markup.ts';
+	import { t } from '@rustcraft/ui/i18n/page.ts';
 	import type { PageProps } from './$types';
 
 	type RecipeData = Parameters<typeof Recipe>[1]['recipe'];
@@ -13,12 +14,28 @@
 </script>
 
 {#if data.kind === 'doc'}
-	<Page title={data.title} seo="{data.title}: rustcraft guide" description={data.description} kicker="Player guide">
-		<Markdown html={data.html} />
+	<Page title={data.title} seo={t('wiki.guide.seo', { title: data.title })} description={data.description} kicker={t('wiki.guide.kicker')}>
+		{#if data.english}
+			<p class="untranslated">{t('wiki.page.untranslated')}</p>
+			<div lang="en"><Markdown html={data.html} /></div>
+		{:else}
+			<Markdown html={data.html} />
+		{/if}
 	</Page>
 {:else}
-	<Page title={data.title} seo="{data.title}: rustcraft guide" description={data.description}>
+	<Page title={data.title} seo={t('wiki.guide.seo', { title: data.title })} description={data.description}>
 		{#snippet icon()}{#if data.icon}<Slot id={data.icon} big link={false} />{/if}{/snippet}
+		{#if data.english}
+			<p class="untranslated">{t('wiki.page.untranslated')}</p>
+			<div lang="en">{@render body()}</div>
+		{:else}
+			{@render body()}
+		{/if}
+	</Page>
+{/if}
+
+{#snippet body()}
+	{#if data.kind === 'codex'}
 		<Blocks blocks={data.blocks as Block[]}>
 			{#snippet extra(b)}
 				{@const group = b as unknown as { type: string; recipes?: RecipeData[] }}
@@ -27,6 +44,13 @@
 				{/if}
 			{/snippet}
 		</Blocks>
-	</Page>
-{/if}
+	{/if}
+{/snippet}
+
+<style>
+	.untranslated {
+		color: var(--muted);
+		font-size: 0.9rem;
+	}
+</style>
 

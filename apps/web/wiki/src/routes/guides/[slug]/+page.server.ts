@@ -3,8 +3,9 @@
 import { error, redirect } from '@sveltejs/kit';
 import { game, recipesFor, withRefs } from '#lib/server/game.ts';
 import { MOVED_PAGES, PLAY } from '#lib/server/docs.ts';
-import { inWiki } from '#lib/paths.ts';
-import { langOfPath } from '@rustcraft/ui/i18n/index.ts';
+import { BASE, inWiki } from '#lib/paths.ts';
+import { DEFAULT_LANG, inLang } from '@rustcraft/ui/i18n/index.ts';
+import { langOf } from '#lib/server/lang.ts';
 
 type Recipe = ReturnType<typeof recipesFor>[number];
 import { linkOf } from '#lib/server/nav.ts';
@@ -23,20 +24,21 @@ export const entries: EntryGenerator = () => [
 ];
 
 export function load({ params, url }) {
+	const lang = langOf(url);
 	const moved = MOVED_PAGES.find((m) => m.slug === params.slug);
-	if (moved) redirect(308, inWiki(moved.to));
+	if (moved) redirect(308, inLang('wiki', inWiki(moved.to), lang, BASE));
 	const guide = game.guides.find((g) => g.slug === params.slug);
 	if (!guide) {
 		const doc = PLAY.find((p) => p.slug === params.slug);
 		if (!doc) error(404, 'No guide has this name');
-		return { kind: 'doc' as const, ...doc };
+		// The pages of docs/play are written in English only
+		return { kind: 'doc' as const, ...doc, english: lang !== DEFAULT_LANG };
 	}
 	// The guide in the language of the page, in English when the Codex has it in no other
-	const lang = langOfPath('wiki', url.pathname, '/wiki');
 	const own = (guide as unknown as Record<string, Block[] | null | undefined>)[lang];
 	const [head, ...blocks] = (own ?? guide.en) as Block[];
 	const title = head?.type === 'heading' ? plain(head.text) : params.slug;
-	const link = linkOf(`/guides/${params.slug}`);
+	const link = linkOf(`/guides/${params.slug}`, lang);
 	// The recipes in a row are shown side by side: the first recipe of each item
 	const shown: (Block | { type: 'recipes'; recipes: Recipe[] })[] = [];
 	for (const b of blocks) {
@@ -50,13 +52,19 @@ export function load({ params, url }) {
 		if (last?.type === 'recipes') last.recipes.push(recipe);
 		else shown.push({ type: 'recipes', recipes: [recipe] });
 	}
-	return withRefs({
-		kind: 'codex' as const,
-		title,
-		description: link?.blurb ?? opening(blocks) ?? title,
-		icon: link?.icon ?? null,
-		blocks: shown
-	});
+	return withRefs(
+		{
+			kind: 'codex' as const,
+			title,
+			description: link?.blurb ?? opening(blocks) ?? title,
+			icon: link?.icon ?? null,
+			blocks: shown,
+			// Shown in English: the Codex has it in no other language yet
+			english: lang !== DEFAULT_LANG && !own
+		},
+		[],
+		lang
+	);
 }
 
 /** The first paragraph of a guide, cut at a word past 160 characters, for its description. */

@@ -2,6 +2,7 @@
 // line from `games/<id>/pack.toml`, the players a round takes from `apps/hub/network.example.toml` (the
 // hub's built-in catalogue), and their page, `docs/play/games/<id>.md`, written by hand. The three
 // games the Codex has a guide for keep that guide as their page (`GUIDE`).
+import { DEFAULT_LANG, translate, type Lang } from '@rustcraft/ui/i18n/index.ts';
 import { renderDoc, type Rendered } from '#lib/server/docs.ts';
 
 const ROOT = '../../../../../../';
@@ -101,11 +102,11 @@ const contentPacks = import.meta.glob('../../../../../../assets/content/*/pack.t
 }) as Record<string, string>;
 
 /** Where a creature of a pack comes from: its game, or the content pack (the Abyss). */
-export function packOrigin(pack: string): { name: string; href: string | null; folder: string } | null {
+export function packOrigin(pack: string, lang = 'en'): { name: string; href: string | null; folder: string } | null {
 	const game = GAMES.find((g) => g.id === pack);
-	if (game) return { name: game.name.en, href: game.href, folder: `games/${pack}` };
+	if (game) return { name: textIn(game.name, lang), href: game.href, folder: `games/${pack}` };
 	const toml = Object.entries(contentPacks).find(([path]) => path.endsWith(`/assets/content/${pack}/pack.toml`))?.[1];
-	return toml ? { name: text(toml, 'name').en, href: null, folder: `assets/content/${pack}` } : null;
+	return toml ? { name: textIn(text(toml, 'name'), lang), href: null, folder: `assets/content/${pack}` } : null;
 }
 
 /** The games themselves, without the lobby. */
@@ -119,7 +120,9 @@ if (missing.length)
 	);
 
 /** "1 to 8 players", "2 players". */
-export function playersText(p: Game['players']): string | null {
+export function playersText(p: Game['players'], lang: Lang = DEFAULT_LANG): string | null {
 	if (!p) return null;
-	return p.min === p.max ? `${p.max} players` : `${p.min} to ${p.max} players`;
+	return p.min === p.max
+		? translate(lang, 'wiki.games.players', { n: p.max })
+		: translate(lang, 'wiki.games.players_range', { min: p.min, max: p.max });
 }

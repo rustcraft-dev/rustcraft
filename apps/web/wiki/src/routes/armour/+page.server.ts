@@ -1,9 +1,10 @@
 import { game, withRefs } from '#lib/server/game.ts';
+import { langOf } from '#lib/server/lang.ts';
 
 const PIECES = ['Helmet', 'Chestplate', 'Leggings', 'Boots'];
 const MATERIALS = ['Leather', 'Bronze', 'Iron', 'Diamond'];
 
-export function load() {
+export function load({ url }) {
 	const armour = game.items.filter((i) => i.armour);
 	const sets = MATERIALS.map((material) => {
 		const pieces = PIECES.map((p) => armour.find((a) => a.armour!.material === material && a.armour!.piece === p)!);
@@ -14,5 +15,5 @@ export function load() {
 		};
 	});
 	const horse = game.items.filter((i) => i.horseArmour).map((i) => ({ id: i.id, points: i.horseArmour! }));
-	return withRefs({ sets, pieces: PIECES, horse }, ['Anvil', 'Leather', 'BronzeIngot', 'IronIngot', 'Diamond']);
+	return withRefs({ sets, pieces: PIECES, horse }, ['Anvil', 'Leather', 'BronzeIngot', 'IronIngot', 'Diamond'], langOf(url));
 }

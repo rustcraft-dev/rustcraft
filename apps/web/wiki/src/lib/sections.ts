@@ -1,29 +1,32 @@
 // The sections for those who build on the game: write mods, run a server, work on the code.
 // Their pages are documents of the repository (#lib/server/docs.ts), at /<key>/ and under it;
-// they are the last group of the side bar (#lib/nav.ts).
+// they are the last group of the side bar (#lib/nav.ts). Their title and their line are keys of
+// the dictionaries (@rustcraft/ui/i18n); their documents are in English, as the repository is.
+
+import type { Key } from '@rustcraft/ui/i18n/index.ts';
 
 export type SectionKey = 'mods' | 'server' | 'reference' | 'contribute';
 
-export const SECTIONS: { key: SectionKey; title: string; text: string }[] = [
+export const SECTIONS: { key: SectionKey; title: Key; text: Key }[] = [
 	{
 		key: 'mods',
-		title: 'Mods and content',
-		text: 'Packs, mods in WebAssembly, mini-games, and blocks added as data.'
+		title: 'wiki.section.mods',
+		text: 'wiki.section.mods_text'
 	},
 	{
 		key: 'server',
-		title: 'Servers',
-		text: 'Run a dedicated server, or a realm on the hub.'
+		title: 'wiki.section.server',
+		text: 'wiki.section.server_text'
 	},
 	{
 		key: 'reference',
-		title: 'Reference',
-		text: 'The architecture, the command line, the chat commands, the mod API, the protocol and the content format.'
+		title: 'wiki.section.reference',
+		text: 'wiki.section.reference_text'
 	},
 	{
 		key: 'contribute',
-		title: 'Contribute',
-		text: 'Build the game, run the tests, write commits, cut a release; the decisions taken.'
+		title: 'wiki.section.contribute',
+		text: 'wiki.section.contribute_text'
 	}
 ];
 

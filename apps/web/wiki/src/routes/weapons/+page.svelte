@@ -1,5 +1,8 @@
 <script lang="ts">
-	import { inWiki } from '#lib/paths.ts';
+	import { href } from '#lib/paths.ts';
+	import { t } from '@rustcraft/ui/i18n/page.ts';
+	import Words from '#lib/components/Words.svelte';
+	import { decimal } from '#lib/i18n.ts';
 	import Page from '#lib/components/Page.svelte';
 	import Slot from '#lib/components/Slot.svelte';
 	import ItemLink from '#lib/components/ItemLink.svelte';
@@ -9,32 +12,36 @@
 </script>
 
 <Page
-	title="Weapons"
-	description="Every weapon of rustcraft: damage, recharge and damage per second, and the bow, crossbow, shield and spear."
-	kicker="A bare hand does 1 damage. A blow struck before the weapon has recharged does less."
+	title={t('wiki.weapons.title')}
+	description={t('wiki.weapons.description')}
+	kicker={t('wiki.weapons.kicker')}
 >
 	{#snippet icon()}<Slot id="IronSword" big link={false} />{/snippet}
 
 	<p>
-		A weapon hits hardest once it has recharged: a blow struck too soon does as little as a fifth of its
-		damage. Swords are quick, axes and the mace slow and heavy. Hold the attack button to strike again the
-		moment the weapon is ready. See <a href={inWiki('/guides/combat')}>combat</a> for criticals, sweeps and armour.
+		<Words text={t('wiki.weapons.intro')}
+			>{#snippet combat()}<a href={href('/guides/combat')}>{t('wiki.weapons.combat')}</a>{/snippet}</Words
+		>
 	</p>
 
-	<h2>Melee weapons</h2>
-	<p>Sorted by damage per second when you wait for each full recharge.</p>
+	<h2>{t('wiki.weapons.melee')}</h2>
+	<p>{t('wiki.weapons.sorted')}</p>
 	<div class="wide">
 		<table>
 			<thead>
-				<tr><th>Weapon</th><th class="n">Damage</th><th class="n">Recharge</th><th class="n">Per second</th><th class="n">Durability</th></tr>
+				<tr
+					><th>{t('wiki.weapons.weapon')}</th><th class="n">{t('wiki.weapons.damage')}</th><th class="n">{t('wiki.weapons.recharge')}</th><th
+						class="n">{t('wiki.weapons.per_second')}</th
+					><th class="n">{t('wiki.tools.durability')}</th></tr
+				>
 			</thead>
 			<tbody>
 				{#each data.weapons as w (w.id)}
 					<tr>
 						<td><ItemLink id={w.id} /></td>
 						<td class="n">{w.damage}</td>
-						<td class="n">{w.recharge} s</td>
-						<td class="n">{(w.damage / w.recharge).toFixed(1)}</td>
+						<td class="n">{decimal(w.recharge)} s</td>
+						<td class="n">{decimal((w.damage / w.recharge).toFixed(1))}</td>
 						<td class="n">{w.durability ?? '–'}</td>
 					</tr>
 				{/each}
@@ -42,28 +49,29 @@
 		</table>
 	</div>
 	<ul>
-		<li>Swords sweep: a full blow on the ground also hits the creatures within 2 blocks of the target, in front of you, for a third of the damage.</li>
-		<li>The <ItemLink id="Spear" /> reaches 5 blocks instead of 3.</li>
-		<li>The <ItemLink id="Mace" /> knocks creatures back more than twice as far.</li>
-		<li>Axes do half again their damage to Stumplings, and knock their guard aside for four seconds.</li>
+		<li>{t('wiki.weapons.sweep')}</li>
+		<li><Words text={t('wiki.weapons.spear')}>{#snippet item()}<ItemLink id="Spear" />{/snippet}</Words></li>
+		<li><Words text={t('wiki.weapons.mace')}>{#snippet item()}<ItemLink id="Mace" />{/snippet}</Words></li>
+		<li>{t('wiki.weapons.axes')}</li>
 	</ul>
 
-	<h2>Ranged weapons</h2>
+	<h2>{t('wiki.weapons.ranged')}</h2>
 	<dl class="ranged">
 		<dt><ItemLink id="Bow" /></dt>
 		<dd>
-			Hold to draw, up to one second, then release. A full draw does 9 damage, a quick one as little as 2;
-			<a href={inWiki('/enchanting')}>Bow Power</a> adds 1 per level. Each shot uses an <ItemLink id="Arrow" />, and
-			you walk slower while drawing.
+			<Words text={t('wiki.weapons.bow')}
+				>{#snippet power()}<a href={href('/enchanting')}>{t('wiki.weapons.bow_power')}</a>{/snippet}{#snippet arrow()}<ItemLink
+						id="Arrow"
+					/>{/snippet}</Words
+			>
 		</dd>
 		<dt><ItemLink id="Crossbow" /></dt>
-		<dd>Loads in 1.25 s and shoots a <ItemLink id="Bolt" /> for 11 damage, which pierces two creatures.</dd>
+		<dd><Words text={t('wiki.weapons.crossbow')}>{#snippet bolt()}<ItemLink id="Bolt" />{/snippet}</Words></dd>
 		<dt><ItemLink id="ThrowingAxe" /></dt>
-		<dd>Wind up for 0.6 s and throw it for 4 to 8 damage; pick it up where it lands.</dd>
+		<dd>{t('wiki.weapons.throwing')}</dd>
 		<dt><ItemLink id="Shield" /></dt>
 		<dd>
-			Raised with the use button, it stops the blows and arrows that come from the front. It wears by the
-			damage it stops, and a Roller's charge or the Ember Mother's blow knocks it down for five seconds.
+			{t('wiki.weapons.shield')}
 		</dd>
 	</dl>
 </Page>

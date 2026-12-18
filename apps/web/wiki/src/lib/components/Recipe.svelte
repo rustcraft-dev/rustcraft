@@ -1,6 +1,7 @@
 <!-- A crafting recipe as the grid of the game shows it: the cells, an arrow, what it makes. -->
 <script lang="ts">
 	import Slot from './Slot.svelte';
+	import { t } from '@rustcraft/ui/i18n/page.ts';
 
 	type Recipe = {
 		output: string;
@@ -28,13 +29,13 @@
 			<Slot id={cell} />
 		{/each}
 	</div>
-	<span class="arrow" aria-label="makes">
+	<span class="arrow" aria-label={t('wiki.recipe.makes')}>
 		<svg viewBox="0 0 22 16" width="33" height="24" aria-hidden="true"
 			><path d="M0 6h12V2h2v2h2v2h2v2h2v0h-2v2h-2v2h-2v2h-2v-4H0z" fill="currentColor" /></svg
 		>
 	</span>
 	<Slot id={recipe.output} count={recipe.count} big />
-	<figcaption>{recipe.table ? 'Crafting table' : 'Inventory or crafting table'}</figcaption>
+	<figcaption>{recipe.table ? t('wiki.recipe.table') : t('wiki.recipe.anywhere')}</figcaption>
 </figure>
 
 <style>

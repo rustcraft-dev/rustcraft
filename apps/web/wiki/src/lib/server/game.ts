@@ -6,12 +6,18 @@ import { join } from 'node:path';
 import raw from '#lib/data/game.json';
 import { plain, type Block as TextBlock, type Line } from '#lib/markup.ts';
 import type { Ref } from '#lib/refs.ts';
+import { DEFAULT_LANG, isKey, tagOf, translate, type Lang, type Params } from '@rustcraft/ui/i18n/index.ts';
+import { own, ownLine } from '#lib/server/lang.ts';
+
+/** A text of the wiki's dictionary in `lang`, by a key built at run time; `fallback` when it has none. */
+export const tr = (lang: Lang, key: string, params?: Params, fallback = key) =>
+	isKey(key) ? translate(lang, key, params) : fallback;
 
 /** A text of the game in each language the export gives, by code: `en` and `fr` at least. */
 export type Text = { en: string | null; fr: string | null; [lang: string]: string | null | undefined };
 
 /** `text` in `lang`, or in English when the game has it in no other. */
-export const inLanguage = (text: Text, lang: string): string | null => text[lang] ?? text.en;
+export const inLanguage = (text: Text, lang: string): string | null => text[lang] || text.en;
 
 export type Item = {
 	id: string;
@@ -166,11 +172,42 @@ export const slugOf = (id: string) =>
 /// `IcePlain` reads `Ice Plain`.
 export const spaced = (name: string) => name.replace(/([a-z])([A-Z])/g, '$1 $2');
 
-export const itemName = (id: string) => items.get(id)?.name.en ?? spaced(id);
-export const mobName = (id: string) => mobs.get(id)?.name.en ?? spaced(id);
+export const itemName = (id: string, lang: Lang = DEFAULT_LANG) => {
+	const item = items.get(id);
+	return (item && inLanguage(item.name, lang)) ?? spaced(id);
+};
+export const mobName = (id: string, lang: Lang = DEFAULT_LANG) => {
+	const mob = mobs.get(id);
+	return (mob && inLanguage(mob.name, lang)) ?? spaced(id);
+};
 
 export const biomeSlug = (key: string) => key.replace(/^rustcraft:/, '').replace(/_/g, '-');
-export const biomeName = (biome: Biome) => spaced(biome.name);
+export const biomeName = (biome: Biome, lang: Lang = DEFAULT_LANG) =>
+	own(lang, `biome.${biome.key.replace(/^rustcraft:/, '')}`) ?? spaced(biome.name);
+
+/** The name of an effect (`Poison`) in `lang`. */
+export const effectName = (id: string, lang: Lang = DEFAULT_LANG) => {
+	const effect = game.effects.find((e) => e.id === id);
+	return (effect && inLanguage(effect.name, lang)) ?? id;
+};
+
+type Enchantment = Game['enchantments'][number];
+
+/** The name of an enchantment in `lang` (`enchantment.<Id>` of the game's files). */
+export const enchantmentName = (e: Enchantment, lang: Lang = DEFAULT_LANG) => own(lang, `enchantment.${e.id}`) ?? e.name;
+
+/**
+ * What each level of an enchantment does, in `lang`: the number of the English line put in the
+ * game's line of that language (`enchantment.<Id>.effect`, `+{n} % de vitesse de minage`).
+ */
+export function enchantmentLevels(e: Enchantment, lang: Lang = DEFAULT_LANG): string[] {
+	const line = own(lang, `enchantment.${e.id}.effect`);
+	if (!line) return e.levels;
+	return e.levels.map((level) => {
+		const n = /\d+(?:\.\d+)?/.exec(level)?.[0];
+		return n ? line.replace('{n}', new Intl.NumberFormat(tagOf(lang)).format(+n)) : level;
+	});
+}
 export const biomeByKey = new Map(game.biomes.map((b) => [b.key, b]));
 
 /// The creatures the wiki has a page for: not the boat, which is an item.
@@ -192,12 +229,12 @@ const TINTS: Record<string, string> = {
 	Grass: GRASS
 };
 
-export function itemRef(item: Item): Ref {
+export function itemRef(item: Item, lang: Lang = DEFAULT_LANG): Ref {
 	return {
 		kind: 'item',
 		id: item.id,
 		href: `/items/${slugOf(item.id)}`,
-		name: item.name.en ?? spaced(item.id),
+		name: inLanguage(item.name, lang) ?? spaced(item.id),
 		icon: item.icon,
 		top: item.iconTop,
 		tint: TINTS[item.id] ?? null,
@@ -217,13 +254,13 @@ const PORTRAITS = new Set(
 
 export const hasPortrait = (id: string) => PORTRAITS.has(id);
 
-export function mobRef(mob: Mob): Ref {
+export function mobRef(mob: Mob, lang: Lang = DEFAULT_LANG): Ref {
 	const egg = mob.egg ? items.get(mob.egg) : undefined;
 	return {
 		kind: 'mob',
 		id: mob.id,
 		href: `/creatures/${slugOf(mob.id)}`,
-		name: mob.name.en ?? spaced(mob.id),
+		name: inLanguage(mob.name, lang) ?? spaced(mob.id),
 		icon: egg?.icon ?? null,
 		top: null,
 		tint: null,
@@ -243,11 +280,22 @@ function isCube(block: string): boolean {
 const FLAT =
 	/(Sapling|Flower|Dandelion|Poppy|Tulip|TallGrass|Fern|Vine|Torch|Door|Trapdoor|Pane|Rail|Ladder|Mushroom|Sprout|Bush|Reef|Kelp|Seagrass|Rye|Wheat|Carrot|Potato|Heather|Lavender|LeafLitter|Cocoa|Fire|Banner|Lantern|Lily|Cactus$|Sugar|Shrub|Chair|Table$|Bedroll|Carpet|CaveVine|Cluster|Pod)/;
 
-/// Every ref, for the links of every page: small enough to send once.
-export const refs: Record<string, Ref> = Object.fromEntries([
-	...game.items.map((i) => [i.id, itemRef(i)] as const),
-	...creatures.map((m) => [`mob:${m.id}`, mobRef(m)] as const)
-]);
+/// Every ref in `lang`, for the links of every page: small enough to send once.
+const refsByLang = new Map<Lang, Record<string, Ref>>();
+export function refsIn(lang: Lang): Record<string, Ref> {
+	let found = refsByLang.get(lang);
+	if (!found) {
+		found = Object.fromEntries([
+			...game.items.map((i) => [i.id, itemRef(i, lang)] as const),
+			...creatures.map((m) => [`mob:${m.id}`, mobRef(m, lang)] as const)
+		]);
+		refsByLang.set(lang, found);
+	}
+	return found;
+}
+
+/// Every ref, in English.
+export const refs: Record<string, Ref> = refsIn(DEFAULT_LANG);
 
 /// The items a recipe cell takes.
 export const members = (cell: string) =>
@@ -277,47 +325,56 @@ export const itemFor = (block: string) => game.items.find((i) => i.block === blo
 export type LootEntry = { item: string; min: number; max: number; chance?: number; note?: string };
 
 /// What a creature drops (`MobKind::loot`), and what it may wear.
-export function lootOf(id: string): LootEntry[] {
+export function lootOf(id: string, lang: Lang = DEFAULT_LANG): LootEntry[] {
 	const mob = mobs.get(id);
 	if (!mob) return [];
 	const lines: LootEntry[] = mob.loot.map((l, i) => {
 		const entry: LootEntry =
 			'min' in l.count ? { item: l.item, min: l.count.min, max: l.count.max } : { item: l.item, min: 1, max: 1, chance: l.count.chance };
-		if (l.when === 'NotSheared') entry.note = 'unless sheared';
-		if (l.when === 'Saddled') entry.note = 'if saddled';
+		if (l.when === 'NotSheared') entry.note = translate(lang, 'wiki.loot.unless_sheared');
+		if (l.when === 'Saddled') entry.note = translate(lang, 'wiki.loot.if_saddled');
 		// The line before failed: its chance's complement
 		const before = mob.loot[i - 1]?.count;
 		if (l.when === 'Otherwise' && before && 'chance' in before) entry.chance = 1 - before.chance;
 		return entry;
 	});
-	if (mob.carriesChest) lines.push({ item: 'Chest', min: 1, max: 1, note: 'if it carries one' });
+	if (mob.carriesChest) lines.push({ item: 'Chest', min: 1, max: 1, note: translate(lang, 'wiki.loot.if_it_carries_one') });
 	return lines;
 }
 
-export function mobSources(id: string) {
-	return creatures.flatMap((m) => lootOf(m.id).filter((l) => l.item === id).map((l) => ({ mob: m.id, ...l })));
+export function mobSources(id: string, lang: Lang = DEFAULT_LANG) {
+	return creatures.flatMap((m) => lootOf(m.id, lang).filter((l) => l.item === id).map((l) => ({ mob: m.id, ...l })));
 }
 
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
 
-/// What the creature pages say of a creature, its texts in markup.
-export function factsOf(mob: Mob) {
+/// What the creature pages say of a creature in `lang`, its texts in markup.
+export function factsOf(mob: Mob, lang: Lang = DEFAULT_LANG) {
 	const effect = mob.effect;
-	const effectName = effect ? (game.effects.find((e) => e.id === effect.effect)?.name.en ?? effect.effect) : null;
+	const line = (field: keyof Mob['codex']) => ownLine(lang, `codex.mob.${mob.id}.${field}`, mob.codex[field]);
 	return {
-		summary: plain(mob.codex.summary),
-		spawns: mob.codex.spawns,
-		behaviour: mob.codex.behaviour,
-		speed: plain(mob.codex.speed),
+		summary: plain(line('summary')),
+		spawns: line('spawns'),
+		behaviour: line('behaviour'),
+		speed: plain(line('speed')),
 		damage: mob.damage,
-		effect: effect ? `${effectName} ${ROMAN[effect.level] ?? effect.level} for ${effect.seconds} s` : null,
+		effect: effect
+			? translate(lang, 'wiki.creature.blow_effect', {
+					effect: effectName(effect.effect, lang),
+					level: ROMAN[effect.level] ?? effect.level,
+					seconds: effect.seconds
+				})
+			: null,
 		xp: mob.xp,
 		sight: mob.sight ? (mob.sight.sight === mob.sight.forget ? `${mob.sight.sight}` : `${mob.sight.sight} / ${mob.sight.forget}`) : null
 	};
 }
 
-/// A biome's few words.
-export const biomeNote = (key: string) => plain(game.biomeNotes[key.replace(/^rustcraft:/, '')]);
+/// A biome's few words, in `lang`.
+export const biomeNote = (key: string, lang: Lang = DEFAULT_LANG) => {
+	const bare = key.replace(/^rustcraft:/, '');
+	return plain(ownLine(lang, `codex.biome.${bare}`, game.biomeNotes[bare]));
+};
 
 export function tradesWith(id: string) {
 	return creatures.flatMap((m) =>
@@ -329,12 +386,17 @@ export function tradesWith(id: string) {
 
 /// `data` with the refs of every item and creature it names, for the links and icons its page
 /// draws: a page sends those it shows, not all of them.
-export function withRefs<T extends object>(data: T, extra: string[] = []): T & { refs: Record<string, Ref> } {
+export function withRefs<T extends object>(
+	data: T,
+	extra: string[] = [],
+	lang: Lang = DEFAULT_LANG
+): T & { refs: Record<string, Ref> } {
+	const refs = refsIn(lang);
 	const picked: Record<string, Ref> = {};
 	const add = (s: string) => {
 		if (s.startsWith('#')) {
 			for (const m of game.tags[s.slice(1)] ?? []) add(m);
-			picked[s] = tagRef(s.slice(1));
+			picked[s] = tagRef(s.slice(1), lang);
 			return;
 		}
 		if (refs[s]) picked[s] = refs[s];
@@ -350,20 +412,22 @@ export function withRefs<T extends object>(data: T, extra: string[] = []): T & {
 	return { ...data, refs: picked };
 }
 
+/// The name of a family of items: the game's (`browser.any`, `tag.<Tag>`) in a language that has
+/// it, `Any planks` of the wiki's dictionary (`wiki.tag.<Tag>`) otherwise.
+export function tagName(tag: string, lang: Lang = DEFAULT_LANG): string {
+	const any = own(lang, 'browser.any');
+	const family = own(lang, `tag.${tag}`);
+	if (any && family) return any.replace('{tag}', family);
+	return translate(lang, 'wiki.tag.any', { family: tr(lang, `wiki.tag.${tag}`, undefined, tag) });
+}
+
 /// A family of items, drawn with its first member's icon.
-function tagRef(tag: string): Ref {
-	const first = refs[game.tags[tag]?.[0] ?? ''];
+function tagRef(tag: string, lang: Lang): Ref {
+	const first = refsIn(lang)[game.tags[tag]?.[0] ?? ''];
 	return {
-		...(first ?? itemRef(game.items[0])),
+		...(first ?? itemRef(game.items[0], lang)),
 		id: `#${tag}`,
 		href: `/items?tag=${tag}`,
-		name: `Any ${TAG_NAMES[tag] ?? tag}`
+		name: tagName(tag, lang)
 	};
 }
-const TAG_NAMES: Record<string, string> = {
-	Planks: 'planks',
-	Cobble: 'cobblestone',
-	Wool: 'wool',
-	RawFish: 'raw fish',
-	RoastMeat: 'roast meat'
-};

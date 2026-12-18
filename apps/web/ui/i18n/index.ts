@@ -108,7 +108,7 @@ export function withoutLang(app: App, pathname: string, base = ''): string {
  */
 const ENGLISH_ONLY: Record<App, string[]> = {
 	site: ['/codebase/', '/repo/', '/code/'],
-	wiki: [],
+	wiki: ['/mods/', '/server/', '/reference/', '/contribute/'],
 	account: [],
 	status: []
 };

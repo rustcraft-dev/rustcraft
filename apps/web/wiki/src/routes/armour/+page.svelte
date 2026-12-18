@@ -1,5 +1,8 @@
 <script lang="ts">
-	import { inWiki } from '#lib/paths.ts';
+	import { href } from '#lib/paths.ts';
+	import { t } from '@rustcraft/ui/i18n/page.ts';
+	import Words from '#lib/components/Words.svelte';
+	import { tx } from '#lib/i18n.ts';
 	import Page from '#lib/components/Page.svelte';
 	import Slot from '#lib/components/Slot.svelte';
 	import ItemLink from '#lib/components/ItemLink.svelte';
@@ -9,63 +12,70 @@
 </script>
 
 <Page
-	title="Armour"
-	description="rustcraft armour: the points of each piece, how much damage a suit absorbs, durability, and horse armour."
-	kicker="Each point of armour absorbs 4 % of the damage you take."
+	title={t('wiki.armour.title')}
+	description={t('wiki.armour.description')}
+	kicker={t('wiki.armour.kicker')}
 >
 	{#snippet icon()}<Slot id="IronChestplate" big link={false} />{/snippet}
 
 	<p>
-		Put armour on in the four armour slots of your inventory. Each point absorbs 4 % of a blow, up to 20
-		points; with <a href={inWiki('/enchanting')}>Protection</a> on top, no more than 90 % is ever absorbed. Every
-		blow it softens wears each piece you wear by 1.
+		<Words text={t('wiki.armour.intro')}
+			>{#snippet protection()}<a href={href('/enchanting')}>{t('wiki.armour.protection')}</a>{/snippet}</Words
+		>
 	</p>
 	<p>
-		Armour softens the blows of creatures, arrows, fire and lava. It does nothing against falls, the void,
-		drowning, hunger or poison.
+		{t('wiki.armour.softens')}
 	</p>
 
-	<h2>Suits</h2>
+	<h2>{t('wiki.armour.suits')}</h2>
 	<div class="wide">
 		<table>
 			<thead>
 				<tr>
-					<th>Material</th>
-					{#each data.pieces as p (p)}<th>{p}</th>{/each}
-					<th class="n">Full suit</th>
+					<th>{t('wiki.enchanting.material')}</th>
+					{#each data.pieces as p (p)}<th>{tx(`wiki.piece.${p}`, undefined, p)}</th>{/each}
+					<th class="n">{t('wiki.armour.full')}</th>
 				</tr>
 			</thead>
 			<tbody>
 				{#each data.sets as s (s.material)}
 					<tr>
-						<td><strong>{s.material}</strong></td>
+						<td><strong>{tx(`wiki.material.${s.material}`, undefined, s.material)}</strong></td>
 						{#each s.pieces as p (p.id)}
 							<td>
-								<span class="piece"><Slot id={p.id} /><span>{p.points} pts<br /><small>{p.durability} hits</small></span></span>
+								<span class="piece"><Slot id={p.id} /><span
+										>{t('wiki.armour.pts', { n: p.points })}<br /><small>{t('wiki.armour.hits', { n: p.durability })}</small></span
+									></span>
 							</td>
 						{/each}
-						<td class="n">{s.total} pts, {s.total * 4} %</td>
+						<td class="n">{t('wiki.armour.pts', { n: s.total })}, {s.total * 4} %</td>
 					</tr>
 				{/each}
 			</tbody>
 		</table>
 	</div>
 	<p>
-		An <ItemLink id="Anvil" /> repairs each piece with its material: <ItemLink id="Leather" />,
-		<ItemLink id="BronzeIngot" />, <ItemLink id="IronIngot" /> or <ItemLink id="Diamond" />.
+		<Words text={t('wiki.armour.repair')}
+			>{#snippet anvil()}<ItemLink id="Anvil" />{/snippet}{#snippet leather()}<ItemLink id="Leather" />{/snippet}{#snippet
+				bronze()}<ItemLink id="BronzeIngot" />{/snippet}{#snippet iron()}<ItemLink id="IronIngot" />{/snippet}{#snippet
+				diamond()}<ItemLink id="Diamond" />{/snippet}</Words
+		>
 	</p>
 
-	<h2>Horse armour</h2>
-	<p>Use it on a horse you tamed to put it on. Each point absorbs 4 % of the damage it takes.</p>
+	<h2>{t('wiki.armour.horse')}</h2>
+	<p>{t('wiki.armour.horse_text')}</p>
 	<table>
-		<thead><tr><th>Armour</th><th class="n">Points</th><th class="n">Absorbs</th></tr></thead>
+		<thead
+			><tr><th>{t('wiki.armour.armour')}</th><th class="n">{t('wiki.armour.points')}</th><th class="n">{t('wiki.armour.absorbs')}</th></tr
+			></thead
+		>
 		<tbody>
 			{#each data.horse as h (h.id)}
 				<tr><td><ItemLink id={h.id} /></td><td class="n">{h.points}</td><td class="n">{h.points * 4} %</td></tr>
 			{/each}
 		</tbody>
 	</table>
-	<p>Horse armour is crafted, and some is found in the chests of dungeons.</p>
+	<p>{t('wiki.armour.horse_found')}</p>
 </Page>
 
 <style>

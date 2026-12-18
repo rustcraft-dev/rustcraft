@@ -1,6 +1,6 @@
 <!-- A link to an item or a creature in running text, its small icon before its name. -->
 <script lang="ts">
-	import { inWiki } from '#lib/paths.ts';
+	import { href } from '#lib/paths.ts';
 	import { ref } from '#lib/refs.ts';
 	import Icon from './Icon.svelte';
 
@@ -9,7 +9,7 @@
 </script>
 
 {#if r}
-	<a class="link" href={inWiki(r.href)}
+	<a class="link" href={href(r.href)}
 		><Icon {r} size={20} /><span>{label ?? r.name}</span>{#if count && count > 1}<span class="times">×{count}</span>{/if}</a
 	>
 {:else}

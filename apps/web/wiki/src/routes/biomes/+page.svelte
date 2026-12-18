@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { inWiki } from '#lib/paths.ts';
+	import { href } from '#lib/paths.ts';
+	import { t } from '@rustcraft/ui/i18n/page.ts';
+	import Words from '#lib/components/Words.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Slot from '#lib/components/Slot.svelte';
 	import type { PageProps } from './$types';
@@ -7,20 +9,16 @@
 	let { data }: PageProps = $props();
 </script>
 
-<Page
-	title="Biomes"
-	description="The eighteen biomes of rustcraft: their ground, their trees, their animals and their villages."
-	kicker="Each colour is the biome's colour on the map."
->
+<Page title={t('wiki.biomes.title')} description={t('wiki.biomes.description')} kicker={t('wiki.biomes.kicker')}>
 	<p>
-		The world is cut into biomes by its climate: how hot, how wet, how far inland, how high. Every land
-		turns to mountain above height 84 and to high mountain above 100, whatever its climate. Use
-		<code>/locate biome &lt;name&gt;</code> to find the nearest one.
+		<Words text={t('wiki.biomes.intro')}
+			>{#snippet command()}<code>{t('wiki.biomes.locate')}</code>{/snippet}</Words
+		>
 	</p>
 	<ul class="biomes">
 		{#each data.biomes as b (b.href)}
 			<li>
-				<a href={inWiki(b.href)}>
+				<a href={href(b.href)}>
 					<span class="swatch" style:background={b.colour}><Slot id={b.surface} link={false} /></span>
 					<span class="text">
 						<strong>{b.name}</strong>

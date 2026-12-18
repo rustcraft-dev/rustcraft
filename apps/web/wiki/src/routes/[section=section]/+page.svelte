@@ -1,6 +1,7 @@
 <!-- The page of a section: its documents by group, with the first words of each. -->
 <script lang="ts">
 	import { inWiki } from '#lib/paths.ts';
+	import { t } from '@rustcraft/ui/i18n/page.ts';
 	import Page from '#lib/components/Page.svelte';
 	import type { PageProps } from './$types';
 
@@ -12,9 +13,9 @@
 </script>
 
 <Page
-	title={data.section.title}
-	description={data.section.text}
-	kicker={data.section.text}
+	title={t(data.section.title)}
+	description={t(data.section.text)}
+	kicker={t(data.section.text)}
 >
 	{#each groups as group (group.title)}
 		<h2>{group.title}</h2>

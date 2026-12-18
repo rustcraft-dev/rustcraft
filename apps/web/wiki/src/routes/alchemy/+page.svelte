@@ -1,38 +1,31 @@
 <script lang="ts">
-	import { inWiki } from '#lib/paths.ts';
+	import { href } from '#lib/paths.ts';
+	import { t } from '@rustcraft/ui/i18n/page.ts';
+	import Words from '#lib/components/Words.svelte';
+	import { decimal, duration, tx } from '#lib/i18n.ts';
 	import Page from '#lib/components/Page.svelte';
 	import Slot from '#lib/components/Slot.svelte';
 	import Recipe from '#lib/components/Recipe.svelte';
 	import ItemLink from '#lib/components/ItemLink.svelte';
-	import { duration } from '#lib/format.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
-	const EFFECT: Record<string, string> = {
-		Healing: '4 health at once',
-		NightVision: 'See in the dark',
-		WaterBreathing: 'Your air never runs out',
-		FireResistance: 'Fire, lava and magma do not hurt',
-		Swiftness: '20 % faster',
-		Strength: '+3 damage to your blows',
-		Regeneration: '1 health every 2.5 s',
-		Poison: '1 health every 1.25 s, never the last',
-		Slowness: '15 % slower',
-		Weakness: '−2 damage to the blows'
-	};
+	// What each potion's effect does, in a few words (`wiki.alchemy.effect.<Effect>`)
+	const effect = (p: { potion: { effect: string }; effectName: string }) =>
+		tx(`wiki.alchemy.effect.${p.potion.effect}`, undefined, p.effectName);
 </script>
 
 <Page
-	title="Alchemy"
-	description="Brewing potions in rustcraft: the alembic, the neutral base, every potion, and how moss and crystal shards change them."
-	kicker="Each distillation at the alembic takes {data.seconds} seconds."
+	title={t('wiki.alchemy.title')}
+	description={t('wiki.alchemy.description')}
+	kicker={t('wiki.alchemy.kicker', { n: decimal(data.seconds) })}
 >
 	{#snippet icon()}<Slot id="Alembic" big link={false} />{/snippet}
 
 	<p>
-		Potions are distilled at an <ItemLink id="Alembic" />. It works like a furnace: the ingredient goes on
-		top, fuel below, and the vial in the slot on the right, which the ingredient is distilled into. Each
-		step takes {data.seconds} seconds and burns fuel like smelting does.
+		<Words text={t('wiki.alchemy.intro', { n: decimal(data.seconds) })}
+			>{#snippet alembic()}<ItemLink id="Alembic" />{/snippet}</Words
+		>
 	</p>
 
 	<div class="recipes">
@@ -40,36 +33,47 @@
 		<Recipe recipe={data.vial} />
 	</div>
 
-	<h2>Step by step</h2>
+	<h2>{t('wiki.alchemy.steps')}</h2>
 	<ol>
-		<li>Craft <ItemLink id="GlassVial" />s and fill them at a water source: you get <ItemLink id="WaterVial" />s.</li>
 		<li>
-			Distil a <ItemLink id={data.base.ingredient} /> into a water vial: it becomes a <ItemLink
-				id={data.base.result}
-			/>, the start of every potion.
+			<Words text={t('wiki.alchemy.step_vials')}
+				>{#snippet vial()}<ItemLink id="GlassVial" />{/snippet}{#snippet water()}<ItemLink id="WaterVial" />{/snippet}</Words
+			>
 		</li>
-		<li>Distil an ingredient from the table below into the neutral base to make a potion.</li>
 		<li>
-			Optionally, distil <ItemLink id={data.longer} /> into it to make it last twice as long, or a <ItemLink
-				id={data.stronger}
-			/> to make it a level stronger for half the time. Each modifier works once per potion; both together
-			give level II for the full time.
+			<Words text={t('wiki.alchemy.step_base')}
+				>{#snippet ingredient()}<ItemLink id={data.base.ingredient} />{/snippet}{#snippet base()}<ItemLink
+						id={data.base.result}
+					/>{/snippet}</Words
+			>
+		</li>
+		<li>{t('wiki.alchemy.step_potion')}</li>
+		<li>
+			<Words text={t('wiki.alchemy.step_modifiers')}
+				>{#snippet longer()}<ItemLink id={data.longer} />{/snippet}{#snippet stronger()}<ItemLink
+						id={data.stronger}
+					/>{/snippet}</Words
+			>
 		</li>
 	</ol>
 
-	<h2>Potions</h2>
+	<h2>{t('wiki.alchemy.potions')}</h2>
 	<div class="wide">
 		<table>
 			<thead>
-				<tr><th>Potion</th><th>Ingredient</th><th>Effect</th><th class="n">Lasts</th><th>Longer</th><th>Stronger</th></tr>
+				<tr
+					><th>{t('wiki.seo.kind.potion')}</th><th>{t('wiki.alchemy.ingredient')}</th><th>{t('wiki.item.effect')}</th><th class="n"
+						>{t('wiki.alchemy.lasts')}</th
+					><th>{t('wiki.alchemy.longer')}</th><th>{t('wiki.alchemy.stronger')}</th></tr
+				>
 			</thead>
 			<tbody>
 				{#each data.potions as p (p.result)}
 					<tr>
 						<td><ItemLink id={p.result} /></td>
 						<td><ItemLink id={p.ingredient} /></td>
-						<td><a href={inWiki(`/effects#${p.potion.effect}`)}>{EFFECT[p.potion.effect] ?? p.potion.effect}</a></td>
-						<td class="n">{p.potion.seconds ? duration(p.potion.seconds) : 'Instant'}</td>
+						<td><a href={href(`/effects#${p.potion.effect}`)}>{effect(p)}</a></td>
+						<td class="n">{p.potion.seconds ? duration(p.potion.seconds) : t('wiki.alchemy.instant')}</td>
 						<td>{p.potion.longer ? duration(p.potion.seconds * 2) : '–'}</td>
 						<td>{p.potion.stronger ? (p.potion.seconds ? `II, ${duration(p.potion.seconds / 2)}` : 'II') : '–'}</td>
 					</tr>
@@ -78,17 +82,17 @@
 		</table>
 	</div>
 
-	<h2>Splash potions</h2>
+	<h2>{t('wiki.alchemy.splash')}</h2>
 	<p>
-		Poison, slowness and weakness are thrown, not drunk: hold the use button to wind up, release to
-		throw. The potion bursts where it lands, over 4 blocks: a player at the heart of the burst gets the
-		whole effect, one at its edge half its time. Of the creatures, only poison hurts them, at once.
+		{t('wiki.alchemy.splash_text')}
 	</p>
 
-	<h2>Effects that meet</h2>
+	<h2>{t('wiki.alchemy.meet')}</h2>
 	<p>
-		A stronger effect replaces a weaker one; at the same level, the longer time is kept. A <ItemLink
-			id="MilkBucket"
-		/> clears every effect, and so does death. See <a href={inWiki('/effects')}>status effects</a>.
+		<Words text={t('wiki.alchemy.meet_text')}
+			>{#snippet milk()}<ItemLink id="MilkBucket" />{/snippet}{#snippet effects()}<a href={href('/effects')}
+					>{t('wiki.alchemy.status_effects')}</a
+				>{/snippet}</Words
+		>
 	</p>
 </Page>

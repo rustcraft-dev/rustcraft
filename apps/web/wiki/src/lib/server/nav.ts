@@ -7,8 +7,9 @@ import { NAV_ORDER, type NavSection } from '#lib/nav.ts';
 import { SECTIONS } from '#lib/sections.ts';
 import { game, refs } from '#lib/server/game.ts';
 import { PLAY } from '#lib/server/docs.ts';
-import { GAMES } from '#lib/server/games.ts';
+import { GAMES, textIn } from '#lib/server/games.ts';
 import { plain, type Block } from '#lib/markup.ts';
+import { DEFAULT_LANG, translate, type Lang } from '@rustcraft/ui/i18n/index.ts';
 
 /** The title of each guide of the Codex: its first heading. */
 const guideTitle = (blocks: Block[], slug: string) => {
@@ -22,14 +23,22 @@ const ROUTES = Object.keys(import.meta.glob('../../routes/*/+page.svelte'))
 	.filter((name): name is string => !!name && !name.startsWith('[') && !name.startsWith('('))
 	.map((name) => `/${name}`);
 
+/** A guide of the Codex in `lang`, or in English when it has none in that language. */
+export const guideIn = (guide: (typeof game.guides)[number], lang: Lang) =>
+	((guide as unknown as Record<string, Block[] | null | undefined>)[lang] ?? guide.en) as Block[];
+
+/** Every page that must be in the side bar, and its own title in `lang`. */
+const pagesIn = (lang: Lang): Map<string, string> =>
+	new Map([
+		...game.guides.map((g) => [`/guides/${g.slug}`, guideTitle(guideIn(g, lang), g.slug)] as const),
+		...PLAY.map((p) => [`/guides/${p.slug}`, p.title] as const),
+		...GAMES.filter((g) => g.page).map((g) => [`/games/${g.id}`, textIn(g.name, lang)] as const),
+		...ROUTES.map((href) => [href, href.slice(1)] as const),
+		...SECTIONS.map((s) => [`/${s.key}/`, translate(lang, s.title)] as const)
+	]);
+
 /** Every page that must be in the side bar, and its own title. */
-export const PAGES: Map<string, string> = new Map([
-	...game.guides.map((g) => [`/guides/${g.slug}`, guideTitle(g.en as Block[], g.slug)] as const),
-	...PLAY.map((p) => [`/guides/${p.slug}`, p.title] as const),
-	...GAMES.filter((g) => g.page).map((g) => [`/games/${g.id}`, g.name.en] as const),
-	...ROUTES.map((href) => [href, href.slice(1)] as const),
-	...SECTIONS.map((s) => [`/${s.key}/`, s.title] as const)
-]);
+export const PAGES = pagesIn(DEFAULT_LANG);
 
 // The check: run when the wiki is built, so that a page left out stops the build.
 {
@@ -60,22 +69,35 @@ export const COUNTS = {
 	guides: game.guides.length + PLAY.length
 };
 
-const fill = (text: string) =>
-	text.replace(/\{(\w+)\}/g, (all, key: string) => String(COUNTS[key as keyof typeof COUNTS] ?? all));
+/** The groups with their titles in `lang`: the side bar, and the paths of the home page. */
+function build(lang: Lang): NavSection[] {
+	const pages = pagesIn(lang);
+	return NAV_ORDER.map((g) => ({
+		title: translate(lang, g.title),
+		blurb: translate(lang, g.blurb, COUNTS),
+		icon: g.icon,
+		links: g.entries.map((e) => ({
+			href: e.href,
+			title: e.title ? translate(lang, e.title) : (pages.get(e.href) ?? e.href),
+			...(e.icon ? { icon: e.icon } : {}),
+			...(e.blurb ? { blurb: translate(lang, e.blurb) } : {}),
+			...(e.home ? { home: true } : {})
+		}))
+	}));
+}
 
-/** The groups with their titles: the side bar, and the paths of the home page. */
-export const NAV: NavSection[] = NAV_ORDER.map((g) => ({
-	title: g.title,
-	blurb: fill(g.blurb),
-	icon: g.icon,
-	links: g.entries.map((e) => ({
-		href: e.href,
-		title: e.title ?? PAGES.get(e.href) ?? e.href,
-		...(e.icon ? { icon: e.icon } : {}),
-		...(e.blurb ? { blurb: e.blurb } : {}),
-		...(e.home ? { home: true } : {})
-	}))
-}));
+const navs = new Map<Lang, NavSection[]>();
+/** The side bar in `lang`. */
+export function navIn(lang: Lang): NavSection[] {
+	if (!navs.has(lang)) navs.set(lang, build(lang));
+	return navs.get(lang)!;
+}
 
-/** The link of the side bar to a page, for its icon and its few words. */
-export const linkOf = (href: string) => NAV.flatMap((s) => s.links).find((l) => l.href === href);
+/** The groups with their titles, in English. */
+export const NAV: NavSection[] = navIn(DEFAULT_LANG);
+
+/** The link of the side bar to a page, in `lang`, for its icon and its few words. */
+export const linkOf = (href: string, lang: Lang = DEFAULT_LANG) =>
+	navIn(lang)
+		.flatMap((s) => s.links)
+		.find((l) => l.href === href);

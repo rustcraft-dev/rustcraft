@@ -1,6 +1,7 @@
 <!-- A document of a section, written in the Markdown of the repository. -->
 <script lang="ts">
 	import { REPO } from '@rustcraft/ui/links.ts';
+	import { t } from '@rustcraft/ui/i18n/page.ts';
 	import Page from '#lib/components/Page.svelte';
 	import Markdown from '#lib/components/Markdown.svelte';
 	import type { PageProps } from './$types';
@@ -12,8 +13,8 @@
 <Page
 	title={doc.title}
 	description={doc.description}
-	kicker="{data.section.title} · {doc.group}"
-	crumbs={[{ name: data.section.title, path: `/${data.section.key}/` }]}
+	kicker="{t(data.section.title)} · {doc.group}"
+	crumbs={[{ name: t(data.section.title), path: `/${data.section.key}/` }]}
 >
 	<Markdown html={doc.html} />
 	<p class="source">

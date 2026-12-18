@@ -1,6 +1,9 @@
 <!-- The games of the official server, from their manifests (games/*/pack.toml). -->
 <script lang="ts">
-	import { inWiki } from '#lib/paths.ts';
+	import { DEFAULT_LANG } from '@rustcraft/ui/i18n/index.ts';
+	import { lang, t } from '@rustcraft/ui/i18n/page.ts';
+	import { href } from '#lib/paths.ts';
+	import Words from '#lib/components/Words.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import type { PageProps } from './$types';
 
@@ -10,37 +13,45 @@
 </script>
 
 <Page
-	title="Mini-games"
-	description="The {games.length} mini-games of rustcraft's official server, and The Lobby they are played from."
-	kicker="The official server"
+	title={t('wiki.games.title')}
+	description={t('wiki.games.description', { n: games.length })}
+	kicker={t('wiki.games.kicker')}
 >
 	<p class="lede">
-		The official server is a network of {games.length} mini-games, played from
-		{#if lobby}<a href={inWiki(lobby.href)}>{lobby.name.en}</a>{/if}. Join it from
-		<b>Multiplayer</b>, at the top of the <i>Servers</i> tab, logged in to a rustcraft account: see
-		<a href={inWiki('/guides/multiplayer')}>Multiplayer</a>. Walk into the portal of a game, or type
-		<code>/play &lt;game&gt;</code>.
+		<Words text={t('wiki.games.lede', { n: games.length })}
+			>{#snippet lobby_()}{#if lobby}<a href={href(lobby.href)}>{lobby.name}</a>{/if}{/snippet}{#snippet multiplayer()}<b
+					>{t('wiki.games.multiplayer')}</b
+				>{/snippet}{#snippet servers()}<i>{t('wiki.games.servers')}</i>{/snippet}{#snippet guide()}<a
+					href={href('/guides/multiplayer')}>{t('wiki.games.multiplayer_guide')}</a
+				>{/snippet}{#snippet play()}<code>/play &lt;{t('wiki.games.game_arg')}&gt;</code>{/snippet}</Words
+		>
 	</p>
 
 	<div class="wide">
 		<table>
-			<thead><tr><th>Game</th><th>In French</th><th>What you do</th><th class="n">Players</th></tr></thead>
+			<thead
+				><tr
+					><th>{t('wiki.games.game')}</th><th
+						>{t(lang() === DEFAULT_LANG ? 'wiki.creature.in_french' : 'wiki.creature.in_english')}</th
+					><th>{t('wiki.games.what')}</th><th class="n">{t('wiki.games.players_head')}</th></tr
+				></thead
+			>
 			<tbody>
 				{#each data.games as g (g.id)}
 					<tr>
-						<td><a href={inWiki(g.href)}>{g.name.en}</a></td>
-						<td>{g.name.fr}</td>
+						<td><a href={href(g.href)}>{g.name}</a></td>
+						<td>{g.other}</td>
 						<td>{g.summary}</td>
-						<td class="n">{g.players ?? (g.lobby ? 'everyone' : '')}</td>
+						<td class="n">{g.players ?? (g.lobby ? t('wiki.games.everyone') : '')}</td>
 					</tr>
 				{/each}
 			</tbody>
 		</table>
 	</div>
 	<p class="src">
-		The names and the lines come from each game's <code>pack.toml</code>, the players from the hub's
-		catalogue (<code>hub/network.example.toml</code>), which the admins of the official server may
-		change.
+		<Words text={t('wiki.games.source')}
+			>{#snippet pack()}<code>pack.toml</code>{/snippet}{#snippet network()}<code>hub/network.example.toml</code>{/snippet}</Words
+		>
 	</p>
 </Page>
 

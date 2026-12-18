@@ -1,5 +1,8 @@
 <script lang="ts">
-	import { inWiki } from '#lib/paths.ts';
+	import { href } from '#lib/paths.ts';
+	import { t } from '@rustcraft/ui/i18n/page.ts';
+	import { tx } from '#lib/i18n.ts';
+	import Words from '#lib/components/Words.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Slot from '#lib/components/Slot.svelte';
 	import { ref } from '#lib/refs.ts';
@@ -9,16 +12,8 @@
 
 	let { data }: PageProps = $props();
 
-	const LABELS: Record<string, string> = {
-		Blocks: 'Building blocks',
-		Wood: 'Wood',
-		Nature: 'Nature',
-		Ores: 'Ores',
-		Materials: 'Materials and food',
-		Stations: 'Stations and furniture',
-		Tools: 'Tools, weapons and armour',
-		Mobs: 'Spawn eggs'
-	};
+	// The title of each category's group (`wiki.items.group.<category>`)
+	const label = (c: string) => tx(`wiki.items.group.${c}`, undefined, c);
 
 	// Read once the page runs in the browser: a prerendered page has no query
 	let category = $state<string | null>(null);
@@ -61,29 +56,32 @@
 </script>
 
 <Page
-	title="Items"
-	description="Every block and item of rustcraft, by category: click one for its recipes, its uses and where to find it."
-	kicker="{data.items.length} blocks and items. Click one for its recipes, its uses and where to find it."
+	title={t('wiki.items.title')}
+	description={t('wiki.items.description')}
+	kicker={t('wiki.items.kicker', { n: data.items.length })}
 >
 	<div class="filters">
-		<input type="search" bind:value={query} placeholder="Filter by name, in English or French" aria-label="Filter items" />
-		<div class="chips" role="group" aria-label="Category">
-			<button aria-pressed={category === null && !tag} onclick={() => choose(null)}>All</button>
+		<input type="search" bind:value={query} placeholder={t('wiki.items.filter')} aria-label={t('wiki.items.filter_label')} />
+		<div class="chips" role="group" aria-label={t('wiki.items.category')}>
+			<button aria-pressed={category === null && !tag} onclick={() => choose(null)}>{t('wiki.items.all')}</button>
 			{#each data.categories as c (c)}
-				<button aria-pressed={category === c} onclick={() => choose(c)}>{LABELS[c] ?? c}</button>
+				<button aria-pressed={category === c} onclick={() => choose(c)}>{label(c)}</button>
 			{/each}
 		</div>
 		{#if tag}
-			<p class="tagged">Showing the items any recipe cell of <strong>{tag}</strong> takes. <button class="link" onclick={() => choose(null)}>Show all</button></p>
+			<p class="tagged">
+				<Words text={t('wiki.items.tagged')}>{#snippet family()}<strong>{tag}</strong>{/snippet}</Words>
+				<button class="link" onclick={() => choose(null)}>{t('wiki.items.show_all')}</button>
+			</p>
 		{/if}
 	</div>
 
 	{#each groups as g (g.c)}
-		<h2>{LABELS[g.c] ?? g.c} <span class="count">{g.items.length}</span></h2>
+		<h2>{label(g.c)} <span class="count">{g.items.length}</span></h2>
 		<ul class="grid">
 			{#each g.items as i (i.id)}
 				<li>
-					<a href={inWiki(ref(i.id)?.href ?? '#')}>
+					<a href={href(ref(i.id)?.href ?? '#')}>
 						<Slot id={i.id} link={false} />
 						<span>{ref(i.id)?.name}</span>
 					</a>
@@ -91,7 +89,7 @@
 			{/each}
 		</ul>
 	{:else}
-		<p>No item is called “{query}”. Check the spelling, or search in French.</p>
+		<p>{t('wiki.items.none', { query })}</p>
 	{/each}
 </Page>
 

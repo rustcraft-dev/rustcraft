@@ -4,19 +4,14 @@
 	import ItemLink from '#lib/components/ItemLink.svelte';
 	import Slot from '#lib/components/Slot.svelte';
 	import { ref } from '#lib/refs.ts';
+	import { t } from '@rustcraft/ui/i18n/page.ts';
+	import Words from '#lib/components/Words.svelte';
+	import { tx } from '#lib/i18n.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
-	const LABELS: Record<string, string> = {
-		Stations: 'Stations and furniture',
-		Tools: 'Tools, weapons and armour',
-		Materials: 'Materials and food',
-		Wood: 'Wood',
-		Blocks: 'Building blocks',
-		Nature: 'Nature',
-		Ores: 'Ores',
-		Mobs: 'Spawn eggs'
-	};
+	// The title of each category's group, as the page of the items names it
+	const label = (c: string) => tx(`wiki.items.group.${c}`, undefined, c);
 	let query = $state('');
 	let small = $state(false);
 	const fold = (s: string) =>
@@ -36,43 +31,42 @@
 </script>
 
 <Page
-	title="Crafting"
-	description="How crafting works in rustcraft, and all {data.recipes.length} recipes, searchable by result or ingredient."
-	kicker="{data.recipes.length} recipes. Search by what you want, or by what you have."
+	title={t('wiki.crafting.title')}
+	description={t('wiki.crafting.description', { n: data.recipes.length })}
+	kicker={t('wiki.crafting.kicker', { n: data.recipes.length })}
 >
 	<p>
-		Open your inventory with <kbd>E</kbd>: its 2 × 2 grid makes the small recipes. The bigger ones need the
-		3 × 3 grid of a <ItemLink id="CraftingTable" />, which you make from four planks. Put the ingredients in
-		the shape shown, anywhere in the grid; a recipe also works mirrored left to right. Take the result
-		from the slot on the right; shift-click takes as many as the grid allows.
+		<Words text={t('wiki.crafting.intro')}
+			>{#snippet key()}<kbd>E</kbd>{/snippet}{#snippet table()}<ItemLink id="CraftingTable" />{/snippet}</Words
+		>
 	</p>
 	<p>
-		The <strong>item browser</strong> of the inventory lists every recipe too: click a recipe there and it
-		fills the grid from your inventory. A cell marked “Any planks” takes planks of any wood, and the
-		same goes for cobblestone, wool, raw fish and roast meat.
+		<Words text={t('wiki.crafting.browser', { any: ref('#Planks')?.name ?? 'Any planks' })}
+			>{#snippet browser()}<strong>{t('wiki.crafting.item_browser')}</strong>{/snippet}</Words
+		>
 	</p>
 
-	<h2>Recipes</h2>
+	<h2>{t('wiki.crafting.recipes')}</h2>
 	<div class="filters">
-		<input type="search" bind:value={query} placeholder="An item to make or an ingredient" aria-label="Filter recipes" />
-		<label><input type="checkbox" bind:checked={small} /> Only those of the inventory's 2 × 2 grid</label>
+		<input type="search" bind:value={query} placeholder={t('wiki.crafting.filter')} aria-label={t('wiki.crafting.filter_label')} />
+		<label><input type="checkbox" bind:checked={small} /> {t('wiki.crafting.small')}</label>
 	</div>
 
 	{#each data.order as c (c)}
 		{@const list = shown.filter((r) => r.category === c)}
 		{#if list.length}
-			<h3>{LABELS[c] ?? c} <span class="count">{list.length}</span></h3>
+			<h3>{label(c)} <span class="count">{list.length}</span></h3>
 			<div class="recipes">
 				{#each list as recipe, i (i)}<Recipe {recipe} />{/each}
 			</div>
 		{/if}
 	{:else}
-		<p>No recipe.</p>
+		<p>{t('wiki.crafting.none')}</p>
 	{/each}
-	{#if !shown.length}<p>No recipe makes or uses “{query}”.</p>{/if}
+	{#if !shown.length}<p>{t('wiki.crafting.none_for', { query })}</p>{/if}
 
-	<h2>Families of items</h2>
-	<p>Some cells take any item of a family:</p>
+	<h2>{t('wiki.crafting.families')}</h2>
+	<p>{t('wiki.crafting.families_text')}</p>
 	<ul class="families">
 		{#each Object.entries(data.tags) as [tag, members] (tag)}
 			<li>

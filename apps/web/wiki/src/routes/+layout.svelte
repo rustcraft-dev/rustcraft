@@ -1,5 +1,8 @@
 <script lang="ts">
-	import { fromWiki, inWiki } from '#lib/paths.ts';
+	import { fromWiki, href } from '#lib/paths.ts';
+	import { withoutLang } from '@rustcraft/ui/i18n/index.ts';
+	import { t } from '@rustcraft/ui/i18n/page.ts';
+	import Words from '#lib/components/Words.svelte';
 	import '@rustcraft/ui/tokens.css';
 	import SiteHeader from '@rustcraft/ui/SiteHeader.svelte';
 	import SiteFooter from '@rustcraft/ui/SiteFooter.svelte';
@@ -11,15 +14,16 @@
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
-	// The home page has its own search in its hero, which takes the / key
-	const home = $derived(fromWiki(page.url.pathname) === '/' || fromWiki(page.url.pathname) === '');
 	let menuOpen = $state(false);
 	afterNavigate(() => (menuOpen = false));
 
-	// The open page's address from the root of the wiki, as the links of NAV are written
-	const here = $derived(fromWiki(page.url.pathname));
-	const current = (href: string) =>
-		here === href || (href !== '/' && here.startsWith(href.replace(/\/$/, '') + '/'));
+	// The open page's address from the root of the wiki, without its language, as the links of NAV
+	// are written
+	const here = $derived(fromWiki(withoutLang('wiki', page.url.pathname, '/wiki')));
+	// The home page has its own search in its hero, which takes the / key
+	const home = $derived(here === '/' || here === '');
+	const current = (path: string) =>
+		here === path || (path !== '/' && here.startsWith(path.replace(/\/$/, '') + '/'));
 
 	// Under a section (src/routes/[section=section]): its documents, and the headings of the open one
 	type Group = { title: string; links: { title: string; href: string }[] };
@@ -35,7 +39,7 @@
 	<meta name="theme-color" content="#100d0b" />
 </svelte:head>
 
-<a class="skip" href="#content">Skip to the article</a>
+<a class="skip" href="#content">{t('wiki.layout.skip')}</a>
 
 <SiteHeader origin={SITE} current="wiki" />
 
@@ -45,13 +49,13 @@
 		class="btn menu"
 		aria-expanded={menuOpen}
 		aria-controls="sidebar"
-		onclick={() => (menuOpen = !menuOpen)}>Contents</button
+		onclick={() => (menuOpen = !menuOpen)}>{t('wiki.layout.contents')}</button
 	>
 	<div class="search"><Search id="search-narrow" hotkey={!home} /></div>
 </div>
 
 <div class="frame">
-	<nav id="sidebar" class:open={menuOpen} aria-label="Wiki">
+	<nav id="sidebar" class:open={menuOpen} aria-label={t('wiki.layout.sidebar')}>
 		<div class="search"><Search id="search" hotkey={!home} /></div>
 		{#each data.wikiNav as section (section.title)}
 			<h2>{section.title}</h2>
@@ -59,7 +63,7 @@
 				{#each section.links as link (link.href)}
 					<li>
 						<a
-							href={inWiki(link.href)}
+							href={href(link.href)}
 							aria-current={here === link.href || (current(link.href) && !openSection)
 								? 'page'
 								: undefined}>{link.title}</a
@@ -70,7 +74,7 @@
 								<ul class="docs">
 									{#each group.links as doc (doc.href)}
 										<li>
-											<a href={inWiki(doc.href)} aria-current={here === doc.href ? 'page' : undefined}
+											<a href={href(doc.href)} aria-current={here === doc.href ? 'page' : undefined}
 												>{doc.title}</a
 											>
 											{#if here === doc.href && headings.length > 1}
@@ -97,8 +101,7 @@
 </div>
 
 <p class="note">
-	The numbers on this wiki are read from the game's code: if one is wrong, the game changed. The wiki
-	is open source, like <a href={REPO}>rustcraft</a>.
+	<Words text={t('wiki.layout.note')}>{#snippet repo()}<a href={REPO}>rustcraft</a>{/snippet}</Words>
 </p>
 <SiteFooter origin={SITE} />
 

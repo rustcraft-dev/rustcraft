@@ -7,6 +7,7 @@
 	import Seo from '@rustcraft/ui/Seo.svelte';
 	import { WIKI } from '@rustcraft/ui/links.ts';
 	import { inWiki } from '#lib/paths.ts';
+	import { localize, t } from '@rustcraft/ui/i18n/page.ts';
 
 	let {
 		title,
@@ -40,11 +41,11 @@
 			? [
 					{
 						'@type': 'BreadcrumbList',
-						itemListElement: [{ name: 'Wiki', path: '/' }, ...crumbs, { name: title, path: null }].map((c, i) => ({
+						itemListElement: [{ name: t('wiki.page.crumb_root'), path: '/' }, ...crumbs, { name: title, path: null }].map((c, i) => ({
 							'@type': 'ListItem',
 							position: i + 1,
 							name: c.name,
-							...(c.path ? { item: c.path === '/' ? `${WIKI}/` : `${WIKI}${c.path}` } : {})
+							...(c.path ? { item: localize(c.path === '/' ? `${WIKI}/` : `${WIKI}${c.path}`) } : {})
 						}))
 					}
 				]
@@ -53,12 +54,12 @@
 </script>
 
 <Seo
-	title="{seo ?? title} – rustcraft wiki"
+	title={t('wiki.page.title', { title: seo ?? title })}
 	{description}
 	siteName="rustcraft wiki"
 	type="article"
 	image={inWiki(image)}
-	imageAlt={imageAlt ?? (image === '/og/wiki.png' ? 'The rustcraft wiki' : title)}
+	imageAlt={imageAlt ?? (image === '/og/wiki.png' ? t('wiki.page.image_alt') : title)}
 	jsonLd={[...breadcrumb, ...jsonLd]}
 />
 

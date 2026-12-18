@@ -1,6 +1,10 @@
 <script lang="ts">
-	import { inWiki } from '#lib/paths.ts';
+	import { href, inWiki } from '#lib/paths.ts';
 	import Seo from '@rustcraft/ui/Seo.svelte';
+	import { DEFAULT_LANG, tagOf } from '@rustcraft/ui/i18n/index.ts';
+	import { lang, localize, t } from '@rustcraft/ui/i18n/page.ts';
+	import Words from '#lib/components/Words.svelte';
+	import { tx } from '#lib/i18n.ts';
 	import { PLAY, SITE, WIKI } from '@rustcraft/ui/links.ts';
 	import Slot from '#lib/components/Slot.svelte';
 	import Search from '#lib/components/Search.svelte';
@@ -9,27 +13,35 @@
 	let { data }: PageProps = $props();
 	const count = (what: string) => data.counts.find((c) => c.what === what)?.n ?? 0;
 	const description = $derived(
-		`The players’ wiki of rustcraft: ${count('items')} items, ${count('recipes')} recipes, ${count('creatures')} creatures and ${count('biomes')} biomes read from the game itself, guides from the first night to orbit, and the ${count('mini-games')} mini-games of the official server.`
+		t('wiki.home.description', {
+			items: count('items'),
+			recipes: count('recipes'),
+			creatures: count('creatures'),
+			biomes: count('biomes'),
+			games: count('games')
+		})
 	);
 	const games = $derived(data.games.filter((g) => !g.lobby));
 	const lobby = $derived(data.games.find((g) => g.lobby));
 	// Where each platform is played from, and its page
-	const PLATFORMS = [
-		{ tag: 'Windows', line: 'The launcher, with its installer', href: '/guides/install#the-launcher' },
-		{ tag: 'Linux', line: 'The launcher as an AppImage', href: '/guides/install#the-launcher' },
-		{ tag: 'macOS', line: 'The launcher, Apple silicon, macOS 11 or later', href: '/guides/install#the-launcher' },
-		{ tag: 'iPhone', line: 'The app from your own Apple ID, or Safari', href: '/guides/iphone' },
-		{ tag: 'Android', line: 'An APK, Android 10 or later', href: '/guides/install#android' },
-		{ tag: 'Browser', line: 'play.rustcraft.dev: the official server and servers, no solo', href: '/guides/iphone#in-safari' }
-	];
+	const PLATFORMS = $derived([
+		{ tag: 'Windows', line: t('wiki.home.windows'), href: '/guides/install#the-launcher' },
+		{ tag: 'Linux', line: t('wiki.home.linux'), href: '/guides/install#the-launcher' },
+		{ tag: 'macOS', line: t('wiki.home.macos'), href: '/guides/install#the-launcher' },
+		{ tag: 'iPhone', line: t('wiki.home.iphone'), href: '/guides/iphone' },
+		{ tag: 'Android', line: t('wiki.home.android'), href: '/guides/install#android' },
+		{ tag: t('wiki.home.browser_tag'), line: t('wiki.home.browser'), href: '/guides/iphone#in-safari' }
+	]);
+	// The release notes are written in English: shown as such on a page in another language
+	const english = $derived(lang() === DEFAULT_LANG ? undefined : 'en');
 </script>
 
 <Seo
-	title="rustcraft wiki: items, recipes, creatures, biomes and guides"
+	title={t('wiki.home.title')}
 	{description}
 	siteName="rustcraft wiki"
 	image={inWiki('/og/wiki.png')}
-	imageAlt="The rustcraft wiki"
+	imageAlt={t('wiki.page.image_alt')}
 	jsonLd={[
 		{
 			'@type': 'WebSite',
@@ -37,7 +49,7 @@
 			name: 'rustcraft wiki',
 			url: `${WIKI}/`,
 			description,
-			inLanguage: 'en',
+			inLanguage: tagOf(lang()),
 			isPartOf: { '@type': 'WebSite', name: 'rustcraft', url: `${SITE}/` },
 			about: { '@type': 'VideoGame', name: 'rustcraft', url: `${SITE}/` }
 		}
@@ -45,19 +57,18 @@
 />
 
 <section class="hero">
-	<img src={inWiki('/images/world.webp')} alt="An autumn forest, a lake and a snowy mountain in rustcraft" width="1600" height="621" />
+	<img src={inWiki('/images/world.webp')} alt={t('wiki.home.picture')} width="1600" height="621" />
 	<div class="text">
-		<p class="pill"><i></i>Read from the game · latest release v{data.version}</p>
-		<h1>The rustcraft wiki</h1>
+		<p class="pill"><i></i>{t('wiki.home.pill', { version: data.version })}</p>
+		<h1>{t('wiki.home.heading')}</h1>
 		<p class="lede">
-			Every block, recipe, creature and biome, read straight from the game. Guides from your first night
-			to your first orbit, and every mini-game of the official server.
+			{t('wiki.home.lede')}
 		</p>
 		<div class="search">
 			<Search
 				id="search-home"
 				big
-				placeholder="Search {count('items')} items, {count('creatures')} creatures, {count('guides')} guides…  /"
+				placeholder={t('wiki.home.search', { items: count('items'), creatures: count('creatures'), guides: count('guides') })}
 			/>
 		</div>
 	</div>
@@ -65,12 +76,12 @@
 
 <ul class="facts">
 	{#each data.counts as c (c.what)}
-		<li><a href={inWiki(c.href)}><b>{c.n}</b><span>{c.what}</span></a></li>
+		<li><a href={href(c.href)}><b>{c.n}</b><span>{tx(`wiki.home.count.${c.what}`, undefined, c.what)}</span></a></li>
 	{/each}
 </ul>
 
 <section>
-	<h2>Where do you want to go?</h2>
+	<h2>{t('wiki.home.paths')}</h2>
 	<ul class="paths">
 		{#each data.paths as p (p.title)}
 			<li class="path">
@@ -78,7 +89,7 @@
 				<h3>{p.title}</h3>
 				<p>{p.blurb}</p>
 				<ul>
-					{#each p.links as l (l.href)}<li><a href={inWiki(l.href)}>{l.title}</a></li>{/each}
+					{#each p.links as l (l.href)}<li><a href={href(l.href)}>{l.title}</a></li>{/each}
 				</ul>
 			</li>
 		{/each}
@@ -87,35 +98,48 @@
 
 <section class="cols">
 	<div class="panel">
-		<h2>New in v{data.version}</h2>
-		<p class="cap">The first line of each part of the <a href="{SITE}/changelog/">release notes</a>.</p>
-		<ul class="rows">
+		<h2>{t('wiki.home.news', { version: data.version })}</h2>
+		<p class="cap">
+			<Words text={t('wiki.home.news_cap')}
+				>{#snippet notes()}<a href={localize(`${SITE}/changelog/`)}>{t('wiki.home.news_notes')}</a>{/snippet}</Words
+			>
+		</p>
+		<ul class="rows" lang={english}>
 			{#each data.news as n (n.part)}
 				<li><span class="tag">{n.part}</span><span>{n.line}</span></li>
 			{/each}
 		</ul>
 	</div>
 	<div class="panel">
-		<h2>The {games.length} mini-games</h2>
+		<h2>{t('wiki.home.games', { n: games.length })}</h2>
 		<p class="cap">
-			One page each, played from {#if lobby}<a href={inWiki(lobby.href)}>{lobby.name}</a>{/if}:
-			<a href={inWiki('/games')}>all of them</a>.
+			<Words text={t('wiki.home.games_cap')}
+				>{#snippet lobby_()}{#if lobby}<a href={href(lobby.href)}>{lobby.name}</a>{/if}{/snippet}{#snippet all()}<a
+						href={href('/games')}>{t('wiki.home.games_all')}</a
+					>{/snippet}</Words
+			>
 		</p>
 		<ul class="rows">
 			{#each games as g (g.href)}
-				<li><a href={inWiki(g.href)}>{g.name}</a>{#if g.fr !== g.name}<span class="fr">{g.fr}</span>{/if}</li>
+				<li><a href={href(g.href)}>{g.name}</a>{#if g.other !== g.name}<span class="fr">{g.other}</span>{/if}</li>
 			{/each}
 		</ul>
 	</div>
 	<div class="panel">
-		<h2>Play on any screen</h2>
-		<p class="cap">The same account everywhere: <a href={inWiki('/guides/accounts')}>accounts</a>.</p>
+		<h2>{t('wiki.home.screens')}</h2>
+		<p class="cap">
+			<Words text={t('wiki.home.screens_cap')}
+				>{#snippet accounts()}<a href={href('/guides/accounts')}>{t('wiki.home.screens_accounts')}</a>{/snippet}</Words
+			>
+		</p>
 		<ul class="rows">
 			{#each PLATFORMS as p (p.tag)}
-				<li><span class="tag">{p.tag}</span><a href={p.href.startsWith('/') ? inWiki(p.href) : p.href}>{p.line}</a></li>
+				<li><span class="tag">{p.tag}</span><a href={href(p.href)}>{p.line}</a></li>
 			{/each}
 		</ul>
-		<p class="cap"><a href={PLAY}>play.rustcraft.dev</a> opens the game in a browser with WebGPU.</p>
+		<p class="cap">
+			<Words text={t('wiki.home.play')}>{#snippet play()}<a href={PLAY}>play.rustcraft.dev</a>{/snippet}</Words>
+		</p>
 	</div>
 </section>
 

@@ -1,9 +1,10 @@
 import { game, withRefs } from '#lib/server/game.ts';
+import { langOf } from '#lib/server/lang.ts';
 
 const TIERS = ['Wood', 'Gold', 'Stone', 'Bronze', 'Iron', 'Diamond'];
 const KINDS = ['Pickaxe', 'Axe', 'Shovel', 'Hoe', 'Sword'];
 
-export function load() {
+export function load({ url }) {
 	const tools = game.items.filter((i) => i.tool);
 	const tiers = TIERS.map((tier) => {
 		const of = tools.filter((t) => t.tool!.tier === tier);
@@ -23,5 +24,5 @@ export function load() {
 			.map((b) => b.id)
 			.slice(0, 14)
 	);
-	return withRefs({ tiers, kinds: KINDS, needs }, ['FlintAndSteel', 'Shears', 'FishingRod', 'PortalGun', 'Bucket', 'Compass', 'DepthsCompass']);
+	return withRefs({ tiers, kinds: KINDS, needs }, ['FlintAndSteel', 'Shears', 'FishingRod', 'PortalGun', 'Bucket', 'Compass', 'DepthsCompass'], langOf(url));
 }

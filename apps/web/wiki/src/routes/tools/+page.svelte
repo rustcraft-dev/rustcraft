@@ -1,73 +1,81 @@
 <script lang="ts">
-	import { inWiki } from '#lib/paths.ts';
+	import { href } from '#lib/paths.ts';
+	import { t } from '@rustcraft/ui/i18n/page.ts';
+	import Words from '#lib/components/Words.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Slot from '#lib/components/Slot.svelte';
 	import ItemLink from '#lib/components/ItemLink.svelte';
-	import { TIER_LEVEL } from '#lib/format.ts';
+	import { decimal, tierLevel, tx } from '#lib/i18n.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 </script>
 
 <Page
-	title="Tools"
-	description="rustcraft's tool tiers from wood to diamond: mining speed, durability, which blocks each pickaxe harvests."
-	kicker="A tool breaks the blocks it is made for faster, and wears with each block it breaks."
+	title={t('wiki.tools.title')}
+	description={t('wiki.tools.description')}
+	kicker={t('wiki.tools.kicker')}
 >
 	{#snippet icon()}<Slot id="IronPickaxe" big link={false} />{/snippet}
 
 	<p>
-		Each kind of tool is made for some blocks: the pickaxe for stone and ores, the axe for wood, the shovel
-		for dirt, sand and gravel, the hoe for leaves and plants. On those blocks it multiplies your speed;
-		on the others it is no better than a hand. Stone, ores and metal blocks <strong>drop nothing</strong>
-		unless broken with a pickaxe of a high enough tier.
+		<Words text={t('wiki.tools.intro')}>{#snippet nothing()}<strong>{t('wiki.tools.drop_nothing')}</strong>{/snippet}</Words>
 	</p>
 
-	<h2>Tiers</h2>
+	<h2>{t('wiki.tools.tiers')}</h2>
 	<div class="wide">
 		<table>
 			<thead>
 				<tr>
-					<th>Tier</th>
-					{#each data.kinds as k (k)}<th>{k}</th>{/each}
-					<th class="n">Speed</th>
-					<th class="n">Durability</th>
-					<th>Harvests</th>
+					<th>{t('wiki.tools.tier')}</th>
+					{#each data.kinds as k (k)}<th>{tx(`wiki.tool_kind.${k}`, undefined, k)}</th>{/each}
+					<th class="n">{t('wiki.tools.speed')}</th>
+					<th class="n">{t('wiki.tools.durability')}</th>
+					<th>{t('wiki.tools.harvests')}</th>
 				</tr>
 			</thead>
 			<tbody>
-				{#each data.tiers as t (t.tier)}
+				{#each data.tiers as tier (tier.tier)}
 					<tr>
-						<td><strong>{t.tier}</strong></td>
-						{#each t.kinds as id, i (i)}<td>{#if id}<Slot {id} />{/if}</td>{/each}
-						<td class="n">×{t.speed}</td>
-						<td class="n">{t.durability}</td>
-						<td>Level {t.level}</td>
+						<td><strong>{tx(`wiki.tier.${tier.tier}`, undefined, tier.tier)}</strong></td>
+						{#each tier.kinds as id, i (i)}<td>{#if id}<Slot {id} />{/if}</td>{/each}
+						<td class="n">×{decimal(tier.speed)}</td>
+						<td class="n">{tier.durability}</td>
+						<td>{t('wiki.tools.level', { level: tier.level })}</td>
 					</tr>
 				{/each}
 			</tbody>
 		</table>
 	</div>
 	<p>
-		Gold is the fastest of all, but lasts 32 blocks and harvests no more than wood. Bronze, made from
-		copper and tin, sits between stone and iron: it lasts longer than stone and harvests the same.
-		<a href={inWiki('/enchanting')}>Efficiency</a> adds half the speed again per level, and Durability half the
-		durability.
+		<Words text={t('wiki.tools.gold')}
+			>{#snippet efficiency()}<a href={href('/enchanting')}>{t('wiki.tools.efficiency')}</a>{/snippet}</Words
+		>
 	</p>
 
-	<h2>Which pickaxe for which block</h2>
+	<h2>{t('wiki.tools.which')}</h2>
 	{#each data.needs as ids, level (level)}
-		<h3>Level {level}: {TIER_LEVEL[level]} pickaxe or better</h3>
+		<h3>{t('wiki.tools.need', { level, tier: tierLevel(level) })}</h3>
 		<p class="slots">{#each ids as id (id)}<Slot {id} />{/each}</p>
 	{/each}
 
-	<h2>Other tools</h2>
+	<h2>{t('wiki.tools.other')}</h2>
 	<ul>
-		<li><ItemLink id="FlintAndSteel" /> lights fires and campfires.</li>
-		<li><ItemLink id="FishingRod" />: see <a href={inWiki('/guides/fishing')}>fishing</a>.</li>
-		<li><ItemLink id="Bucket" /> carries water and lava, and milks cows.</li>
-		<li><ItemLink id="Compass" /> points to your bedroll; the <ItemLink id="DepthsCompass" /> to the Ember Mother's lair.</li>
-		<li><ItemLink id="PortalGun" /> opens a pair of portals on any flat wall, floor or ceiling, up to 32 blocks away.</li>
+		<li><Words text={t('wiki.tools.flint')}>{#snippet item()}<ItemLink id="FlintAndSteel" />{/snippet}</Words></li>
+		<li>
+			<Words text={t('wiki.tools.rod')}
+				>{#snippet item()}<ItemLink id="FishingRod" />{/snippet}{#snippet fishing()}<a href={href('/guides/fishing')}
+						>{t('wiki.tools.fishing')}</a
+					>{/snippet}</Words
+			>
+		</li>
+		<li><Words text={t('wiki.tools.bucket')}>{#snippet item()}<ItemLink id="Bucket" />{/snippet}</Words></li>
+		<li>
+			<Words text={t('wiki.tools.compass')}
+				>{#snippet item()}<ItemLink id="Compass" />{/snippet}{#snippet depths()}<ItemLink id="DepthsCompass" />{/snippet}</Words
+			>
+		</li>
+		<li><Words text={t('wiki.tools.portal')}>{#snippet item()}<ItemLink id="PortalGun" />{/snippet}</Words></li>
 	</ul>
 </Page>
 

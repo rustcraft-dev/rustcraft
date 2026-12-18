@@ -1,8 +1,11 @@
-<!-- The search box: it fetches the index on first use, then matches as you type. "/" focuses
-     it, the arrows choose, Enter opens. -->
+<!-- The search box: it fetches the index of the page's language on first use (`/search.json` in
+     English, `/<code>/search.json` in another), then matches as you type. "/" focuses it, the
+     arrows choose, Enter opens. -->
 <script lang="ts">
-	import { inWiki } from '#lib/paths.ts';
+	import { href, inWiki } from '#lib/paths.ts';
 	import { goto } from '$app/navigation';
+	import { DEFAULT_LANG } from '@rustcraft/ui/i18n/index.ts';
+	import { lang, t } from '@rustcraft/ui/i18n/page.ts';
 
 	// The prefix of its ids: the layout draws one in the header and one over the article on
 	// narrow screens.
@@ -11,12 +14,14 @@
 	let {
 		id = 'search',
 		hotkey = true,
-		placeholder = 'Search the wiki  /',
+		placeholder,
 		big = false
 	}: { id?: string; hotkey?: boolean; placeholder?: string; big?: boolean } = $props();
+	// The index read, and its language: a page in another language reads its own
 
 	type Entry = { t: string; f?: string; h: string; k: string; i?: string; sub?: boolean; p?: boolean };
 	let index = $state<Entry[] | null>(null);
+	let indexLang = '';
 	let query = $state('');
 	let results = $state<Entry[]>([]);
 	let active = $state(0);
@@ -24,7 +29,11 @@
 	let input: HTMLInputElement;
 
 	async function load() {
-		index ??= await (await fetch(inWiki('/search.json'))).json();
+		const own = lang();
+		if (!index || indexLang !== own) {
+			index = await (await fetch(inWiki(own === DEFAULT_LANG ? '/search.json' : `/${own}/search.json`))).json();
+			indexLang = own;
+		}
 		run();
 	}
 
@@ -70,7 +79,7 @@
 		results = [];
 		open = false;
 		input.blur();
-		goto(inWiki(e.h));
+		goto(href(e.h));
 	}
 
 	function keydown(ev: KeyboardEvent) {
@@ -114,8 +123,8 @@
 		onblur={() => setTimeout(() => (open = false), 150)}
 		onkeydown={keydown}
 		type="search"
-		{placeholder}
-		aria-label="Search the wiki"
+		placeholder={placeholder ?? t('wiki.search.placeholder')}
+		aria-label={t('wiki.search.label')}
 		aria-autocomplete="list"
 		aria-activedescendant={results.length ? `${id}-result-${active}` : undefined}
 		autocomplete="off"
@@ -126,7 +135,7 @@
 			{#each results as e, i (i)}
 				<li id="{id}-result-{i}" role="option" aria-selected={i === active}>
 					<a
-						href={inWiki(e.h)}
+						href={href(e.h)}
 						onmousedown={(ev) => {
 							ev.preventDefault();
 							choose(e);
@@ -139,7 +148,7 @@
 					</a>
 				</li>
 			{:else}
-				<li class="none">{index ? `Nothing is called "${query.trim()}".` : 'Loading…'}</li>
+				<li class="none">{index ? t('wiki.search.nothing', { query: query.trim() }) : t('wiki.search.loading')}</li>
 			{/each}
 		</ul>
 	{/if}
