@@ -15,6 +15,7 @@ type Release = {
 	launcher?: { version: string; files?: Record<string, File>; installers?: Record<string, File> } | null;
 };
 type Channel = { releases?: { version: string }[] };
+type ChannelName = 'stable' | 'nightly';
 
 /** A link for a browser to `file`: its blob stored whole, or its whole copy (`whole`, the Forge
  * writes one for a compressed file a browser downloads); else null. */
@@ -35,7 +36,7 @@ async function json<T>(fetch: typeof globalThis.fetch, path: string): Promise<T 
 }
 
 /** The newest release of `channel`, whole. */
-async function newest(fetch: typeof globalThis.fetch, channel: string): Promise<Release | null> {
+async function newest(fetch: typeof globalThis.fetch, channel: ChannelName): Promise<Release | null> {
 	const listed = await json<Channel>(fetch, `v1/channels/${channel}.json`);
 	const version = listed?.releases?.[0]?.version;
 	if (!version || !/^[0-9A-Za-z][0-9A-Za-z.-]{0,63}$/.test(version)) return null;
@@ -52,11 +53,40 @@ function newer(a: string, b: string): boolean {
 }
 
 /** The archive of `key` in the stable release, else in the nightly; whether it is the nightly's. */
-function app(stable: Release | null, nightly: Release | null, key: string) {
+async function app(
+	fetch: typeof globalThis.fetch,
+	stable: Release | null,
+	nightly: Release | null,
+	key: string
+) {
 	const fromStable = fileLink(stable?.platforms?.[key]?.archive);
-	if (fromStable) return { href: fromStable, nightly: false };
+	if (fromStable) return { href: await countedLink(fetch, 'stable', key, fromStable), nightly: false };
 	const fromNightly = fileLink(nightly?.platforms?.[key]?.archive);
-	return fromNightly ? { href: fromNightly, nightly: true } : null;
+	return fromNightly
+		? { href: await countedLink(fetch, 'nightly', key, fromNightly), nightly: true }
+		: null;
+}
+
+/** Use the counter only if the hub serves the same file. HEAD leaves Reach's counts untouched. */
+async function countedLink(
+	fetch: typeof globalThis.fetch,
+	channel: ChannelName,
+	key: string,
+	direct: string | null
+): Promise<string | null> {
+	if (!direct) return null;
+	const url = `https://hub.rustcraft.dev/get/${channel}/${key}`;
+	try {
+		const response = await fetch(url, {
+			method: 'HEAD',
+			redirect: 'manual',
+			signal: AbortSignal.timeout(5_000)
+		});
+		if (response.status === 302 && response.headers.get('location') === direct) return url;
+	} catch {
+		// The static site still has a direct link when the hub cannot answer during the build.
+	}
+	return direct;
 }
 
 export type Downloads = Awaited<ReturnType<typeof readDownloads>>;
@@ -74,29 +104,46 @@ export function readDownloads(fetch: typeof globalThis.fetch) {
 async function readForge(fetch: typeof globalThis.fetch) {
 	const [stable, nightly] = await Promise.all([newest(fetch, 'stable'), newest(fetch, 'nightly')]);
 	// the newest launcher of the two: every launcher updates itself, whichever channel it plays
-	const launchers = [stable?.launcher, nightly?.launcher].filter((l) => !!l);
-	const launcher = launchers.reduce<(typeof launchers)[number] | undefined>(
-		(best, l) => (!best || newer(l.version, best.version) ? l : best),
-		undefined
-	);
-	const nightlyArchive = (key: string) => fileLink(nightly?.platforms?.[key]?.archive);
+	const useNightlyLauncher =
+		nightly?.launcher && (!stable?.launcher || newer(nightly.launcher.version, stable.launcher.version));
+	const launcherChannel = useNightlyLauncher ? 'nightly' : 'stable';
+	const launcher = (launcherChannel === 'nightly' ? nightly : stable)?.launcher;
+	const launcherFile = (key: string) =>
+		countedLink(fetch, launcherChannel, `launcher-${key}`, fileLink(launcher?.files?.[key]));
+	const installer = (key: string) =>
+		countedLink(fetch, launcherChannel, `installer-${key}`, fileLink(launcher?.installers?.[key]));
+	const nightlyArchive = (key: string) =>
+		countedLink(fetch, 'nightly', key, fileLink(nightly?.platforms?.[key]?.archive));
+	const [[windowsSetup, windows, appImage, linux, mac], ipa, apk, nightlyFiles] = await Promise.all([
+		Promise.all([
+			installer('windows-x86_64'),
+			launcherFile('windows-x86_64'),
+			launcherFile('linux-x86_64-appimage'),
+			launcherFile('linux-x86_64'),
+			installer('macos-aarch64')
+		]),
+		app(fetch, stable, nightly, 'ios-aarch64'),
+		app(fetch, stable, nightly, 'android-aarch64'),
+		Promise.all([
+			nightlyArchive('windows-x86_64'),
+			nightlyArchive('linux-x86_64'),
+			nightlyArchive('macos-aarch64'),
+			nightlyArchive('ios-aarch64'),
+			nightlyArchive('android-aarch64')
+		])
+	]);
+	const [nightlyWindows, nightlyLinux, nightlyMac, nightlyIos, nightlyAndroid] = nightlyFiles;
 	return {
 		release: latest ? { version: latest.version, date: latest.date, when: longDate(latest.date) } : null,
-		launcher: {
-			windowsSetup: fileLink(launcher?.installers?.['windows-x86_64']),
-			windows: fileLink(launcher?.files?.['windows-x86_64']),
-			appImage: fileLink(launcher?.files?.['linux-x86_64-appimage']),
-			linux: fileLink(launcher?.files?.['linux-x86_64']),
-			mac: fileLink(launcher?.installers?.['macos-aarch64'])
-		},
-		ipa: app(stable, nightly, 'ios-aarch64'),
-		apk: app(stable, nightly, 'android-aarch64'),
+		launcher: { windowsSetup, windows, appImage, linux, mac },
+		ipa,
+		apk,
 		nightly: {
-			windows: nightlyArchive('windows-x86_64'),
-			linux: nightlyArchive('linux-x86_64'),
-			mac: nightlyArchive('macos-aarch64'),
-			ios: nightlyArchive('ios-aarch64'),
-			android: nightlyArchive('android-aarch64')
+			windows: nightlyWindows,
+			linux: nightlyLinux,
+			mac: nightlyMac,
+			ios: nightlyIos,
+			android: nightlyAndroid
 		}
 	};
 }
