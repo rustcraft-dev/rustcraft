@@ -6,15 +6,18 @@
 //! well the brain plays a real world. How to run them: `docs/how-to/run-the-arena.md`.
 //!
 //! A challenge starts from a saved state ([`Saved`]): the world (a seed, a world built for it,
-//! or a seed with something built over it), where the body stands and how high, what it holds,
-//! the hour. [`run`] plays goals from there to a cap of ticks and tells how it went
+//! a seed with something built over it, or a region saved by a game), where the body stands and
+//! how high, what it holds, its life, the hour. [`run`] plays goals from there to a cap of ticks and tells how it went
 //! ([`Outcome`]): reached or not, the ticks, the deaths, the times the body got stuck and where,
 //! the steps played. The stages of the route to the Ember Mother are challenges of their own
-//! (`stages`), and the whole game from nothing, stage after stage (`finish`).
+//! (`stages`), and the whole game from nothing, stage after stage (`finish`). A moment of a real
+//! game that went wrong is replayed as a trial (`trials`), written in a `trial.ron`.
 
 mod finish;
 mod stages;
+mod trials;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -48,7 +51,7 @@ const DUSK: u64 = 0;
 const NOON: u64 = DAY_DURATION_IN_TICKS * 3 / 4;
 
 /// The world of a saved state.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum World {
     /// Generated from a seed around a column (`Spot`); `build`, if any, done over it before the
     /// body arrives, given the cell of its feet.
@@ -59,6 +62,14 @@ enum World {
     /// Built for the challenge, with nothing generated: a loaded region the function fills, and
     /// the cell the feet of the body stand in.
     Built(fn() -> (ChunkMap, IVec3)),
+    /// The chunks a game saved (the `chunks/` of a world, its regions or its files) around
+    /// `feet`, those it did not save generated from `seed`, as the rest of the world as the body
+    /// walks; with no seed, only what was saved.
+    Region {
+        chunks: PathBuf,
+        seed: Option<u32>,
+        feet: IVec3,
+    },
 }
 
 /// Where the body stands in a generated world: a column, and a ceiling to look for its ground
@@ -73,6 +84,8 @@ enum Spot {
     /// Off the middle of the lair of the Ember Mother of the world of `SEED`, by `off` blocks
     /// across, the ground looked for under its roof.
     Lair { off: (i32, i32) },
+    /// A column of the world of any seed: where a player stood in a game.
+    At { seed: u32, column: (i32, i32) },
 }
 
 /// How high the body stands in its column.
@@ -85,6 +98,9 @@ enum Height {
     /// In a pocket of air dug for it at this height, on rock, shut in from what flows: a body
     /// left underground as by a mine.
     Pocket(i32),
+    /// Its feet in the cell at this height, as it stood in a game: nothing dug, nothing looked
+    /// for.
+    Feet(i32),
 }
 
 /// How far under the surface of its column a body must be put for it to come back at the
@@ -101,6 +117,9 @@ struct Saved {
     difficulty: Difficulty,
     /// The tick of the world at the start.
     time: u64,
+    /// Its health and its food, full for none.
+    health: Option<u32>,
+    food: Option<u8>,
 }
 
 impl Saved {
@@ -112,6 +131,8 @@ impl Saved {
             inventory: Vec::new(),
             difficulty: Difficulty::Normal,
             time: NOON,
+            health: None,
+            food: None,
         }
     }
 
@@ -136,9 +157,9 @@ impl Saved {
 /// holding what it says.
 fn arena(saved: &Saved) -> (App, PlayerId) {
     crate::testing::generation_at_full_priority();
-    let (mut chunks, feet, generated) = match saved.world {
+    let (mut chunks, feet, generated) = match &saved.world {
         World::Seed { spot, build } => {
-            let (seed, chunks, column, ceiling) = generated(spot);
+            let (seed, chunks, column, ceiling) = generated(*spot);
             let mut chunks = chunks;
             let feet = feet_in(&mut chunks, column, ceiling, saved.height);
             if let Some(build) = build {
@@ -152,10 +173,22 @@ fn arena(saved: &Saved) -> (App, PlayerId) {
                 dig_pocket(&mut chunks, feet.with_y(y));
             }
             let feet = match saved.height {
-                Height::Pocket(y) => feet.with_y(y),
+                Height::Pocket(y) | Height::Feet(y) => feet.with_y(y),
                 Height::Ground | Height::Top => feet,
             };
             (chunks, feet, None)
+        }
+        World::Region { chunks, seed, feet } => {
+            let mut chunks = region(chunks, *seed, *feet);
+            let feet = match saved.height {
+                Height::Pocket(y) => {
+                    dig_pocket(&mut chunks, feet.with_y(y));
+                    feet.with_y(y)
+                }
+                Height::Feet(y) => feet.with_y(y),
+                Height::Ground | Height::Top => *feet,
+            };
+            (chunks, feet, *seed)
         }
     };
     chunks.take_changed_blocks();
@@ -192,6 +225,12 @@ fn arena(saved: &Saved) -> (App, PlayerId) {
     let player = world_map.players.get_mut(&id).expect("the bot");
     for (item, count) in &saved.inventory {
         hold(&mut player.inventory, *item, *count);
+    }
+    if let Some(health) = saved.health {
+        player.health = health;
+    }
+    if let Some(food) = saved.food {
+        player.food = food;
     }
     let mut app = tick_app(world_map, saved.time);
     if let Some(seed) = generated {
@@ -233,6 +272,7 @@ fn generated(spot: Spot) -> (u32, ChunkMap, (i32, i32), Option<i32>) {
             let (cx, cz) = crate::agent::bench::dry_spot(&WorldGenerator::new(seed));
             (seed, (cx * CHUNK_SIZE, cz * CHUNK_SIZE), None)
         }
+        Spot::At { seed, column } => (seed, column, None),
         Spot::Lair { off: (dx, dz) } => {
             let centre = lair_of(SEED);
             (
@@ -259,6 +299,32 @@ fn generated(spot: Spot) -> (u32, ChunkMap, (i32, i32), Option<i32>) {
         }
     }
     (seed, chunks, column, ceiling)
+}
+
+/// The chunks saved in `dir` around `feet`, as many as `generated` makes ready; those not saved
+/// generated from `seed`, if any.
+fn region(dir: &std::path::Path, seed: Option<u32>, feet: IVec3) -> ChunkMap {
+    let generator = seed.map(WorldGenerator::new);
+    let mut chunks = ChunkMap::default();
+    let bottom = shared::world::depths::WORLD_BOTTOM.div_euclid(CHUNK_SIZE);
+    let top = 160 / CHUNK_SIZE;
+    let (cx, cz) = (feet.x.div_euclid(CHUNK_SIZE), feet.z.div_euclid(CHUNK_SIZE));
+    for x in cx - READY_CHUNKS..cx + READY_CHUNKS {
+        for z in cz - READY_CHUNKS..cz + READY_CHUNKS {
+            for y in bottom..=top {
+                let at = IVec3::new(x, y, z);
+                let chunk = crate::world::chunk_files::read_chunk(dir, at).or_else(|| {
+                    generator
+                        .as_ref()
+                        .map(|generator| generator.generate_chunk(at))
+                });
+                if let Some(chunk) = chunk {
+                    chunks.insert_chunk(at, chunk);
+                }
+            }
+        }
+    }
+    chunks
 }
 
 /// The middle block of the ground of the lair of the world of `seed`.
@@ -326,6 +392,7 @@ fn feet_in(
             dig_pocket(chunks, feet);
             feet
         }
+        Height::Feet(y) => IVec3::new(x, y, z),
     }
 }
 
@@ -827,6 +894,8 @@ fn a_saved_state_is_played_from_where_it_stands_and_what_it_holds() {
         inventory: vec![(pickaxe, 1)],
         difficulty: Difficulty::Peaceful,
         time: NOON,
+        health: None,
+        food: None,
     };
     let stone = BlockId::Stone.get_drop_table()[0].1;
     let (outcome, ..) = run(

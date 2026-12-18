@@ -136,6 +136,56 @@ class Example(unittest.TestCase):
         request = claude_run.load_session(self.dir)["requests"][0]
         self.assertIn("hand_taken", request["signals"])
 
+    def test_a_case_replays_the_message_as_it_is_in_the_world_and_place_of_the_game(self):
+        head = json.loads((self.dir / "session.json").read_text())
+        for request in self.session["requests"]:
+            case = run("--dir", self.root, request["req"], "--case")
+            self.assertIn(f"prompt: {json.dumps(request['message'], ensure_ascii=False)},", case)
+            self.assertIn(f"seed: {head['seed']},", case)
+            self.assertRegex(case, r"start: At\(-?\d+, -?\d+, -?\d+\),")
+            # one check held, the others proposed in comments, to read before keeping them
+            checks = case.split("checks: [")[1].split("],")[0]
+            active = [l.strip() for l in checks.splitlines() if l.strip() and not l.strip().startswith("//")]
+            self.assertEqual(active, ["Answered,"])
+            self.assertEqual(case.count("("), case.count(")"), case)
+
+    def test_the_checks_proposed_follow_what_the_request_did(self):
+        built = next(r for r in self.session["requests"] if r["kind"] == "build")
+        self.assertIn("// Changed(min: ", run("--dir", self.root, built["req"], "--case"))
+        question = next(r for r in self.session["requests"] if r["kind"] == "question")
+        self.assertIn("// Unchanged,", run("--dir", self.root, question["req"], "--case"))
+
+    def test_a_case_the_game_made_is_given_as_it_is(self):
+        record = self.dir / "requests/0001/request.json"
+        written = json.loads(record.read_text())
+        written["case"] = '(id: "made", prompt: "x", checks: [Answered])'
+        record.write_text(json.dumps(written))
+        self.assertEqual(run("--dir", self.root, 1, "--case"), written["case"] + "\n")
+
+    def test_a_trial_starts_from_the_incident_where_the_body_stood(self):
+        piloted = next(r for r in self.session["requests"] if r["incidents"])
+        incident = piloted["incidents"][0]["incident"]
+        trial = run("--dir", self.root, piloted["req"], "--trial")
+        feet = incident["body"]["feet"]
+        self.assertIn(f"feet: ({feet[0]}, {feet[1]}, {feet[2]}),", trial)
+        self.assertIn(f"world: Seed({json.loads((self.dir / 'session.json').read_text())['seed']}),", trial)
+        self.assertIn(f"health: {incident['body']['health']},", trial)
+        self.assertIn("expect: (ticks: ", trial)
+        self.assertEqual(trial.count("("), trial.count(")"), trial)
+        # the trial the game wrote beside its incident is given as it is
+        (piloted["incidents"][0]["dir"] / "trial.ron").write_text("(name: \"made\")\n")
+        self.assertEqual(run("--dir", self.root, piloted["req"], "--trial"), "(name: \"made\")\n")
+
+    def test_a_trial_of_the_goal_finish_names_its_stage(self):
+        piloted = next(r for r in self.session["requests"] if r["incidents"])
+        place = piloted["incidents"][0]["dir"] / "incident.json"
+        incident = json.loads(place.read_text())
+        incident["goal"] = "stage 2 of 9"
+        place.write_text(json.dumps(incident))
+        trial = run("--dir", self.root, piloted["req"], "--trial")
+        self.assertIn("goal: Finish,", trial)
+        self.assertIn("stage: 2,", trial)
+
     def test_a_request_shows_the_arguments_and_answers_of_its_tools_whole(self):
         for request in self.session["requests"]:
             text = run("--dir", self.root, request["req"])

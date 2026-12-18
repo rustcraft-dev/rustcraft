@@ -1,0 +1,20 @@
+// A trial of the arena (`crates/server/src/agent/brain/arena/trials.rs`), replayed by
+// `cargo test -p server --lib -- --ignored arena_trial_stuck_coal_under_feet`.
+(
+    name: "stuck-coal-under-feet",
+    from: "The game of 2026-12-17 (world adsfsdfasdf), request \"prends le controle de mon joueur et termine le jeu\": stage 1 passed in 30 s, then stage 2 stuck at 385 79 263, \"no way on\", the detour for torches going for coal 15 blocks under the feet; given again three times, the hand taken back after 5 min 41.",
+    world: Seed(2640073401),
+    feet: (388, 78, 268),
+    inventory: [],
+    health: 20,
+    food: 20,
+    difficulty: Normal,
+    // 7.5 h at the place of the player
+    time: 13747,
+    goal: Finish,
+    // the stone tools and a furnace
+    stage: 2,
+    // the time of the stage of the stone in the arena, from its own saved state
+    // (`arena_stage_stone_makes_the_stone_pickaxe_and_a_furnace`: 3042 ticks on 2026-12-18)
+    expect: (ticks: 3000, times: 3.0),
+)

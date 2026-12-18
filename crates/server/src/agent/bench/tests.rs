@@ -118,6 +118,7 @@ fn a_request_of_the_bench_is_checked_on_the_world_judged_and_reported() {
         mode: Mode::Creative,
         time: TimeOfDay::Noon,
         start: Start::Dry,
+        seed: None,
         checks: vec![
             Check::Laid {
                 block: "planks".into(),
@@ -131,6 +132,7 @@ fn a_request_of_the_bench_is_checked_on_the_world_judged_and_reported() {
         ticks: 0,
         until_checks: false,
     };
+    let case_prompt = case.prompt.clone();
     let outcomes = run(&[case], &options);
     let outcome = &outcomes[0];
     assert!(outcome.error.is_none(), "{outcome:?}");
@@ -156,6 +158,22 @@ fn a_request_of_the_bench_is_checked_on_the_world_judged_and_reported() {
     ] {
         assert!(out.join(file).exists(), "{file}");
     }
+    // the bench writes the session of the black box the game writes, closed, with its request
+    let session = outcome
+        .session
+        .as_ref()
+        .expect("a session of the black box");
+    let head: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(session.join("session.json")).unwrap())
+            .unwrap();
+    assert!(
+        head["ended_at"].is_string(),
+        "the session is closed: {head}"
+    );
+    let request = session.join("requests/0001/request.json");
+    let request: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(request).unwrap()).unwrap();
+    assert_eq!(request["message"], case_prompt);
     let report: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(out.join("report.json")).unwrap()).unwrap();
     assert_eq!(report["cases"][0]["id"], "box");
@@ -208,6 +226,7 @@ fn each_part_of_the_bench_gets_the_model_named_for_it_and_the_others_the_common_
         mode: Mode::Creative,
         time: TimeOfDay::Noon,
         start: Start::Dry,
+        seed: None,
         checks: vec![Check::Answered],
         minutes: 1.0,
         ticks: 0,
@@ -267,4 +286,50 @@ fn a_request_started_in_the_woods_stands_on_dry_ground_with_a_tree_in_sight() {
         crate::agent::brain::horizon::of_tree(block)
     });
     assert!(!tree.is_empty(), "no tree in sight of {feet}");
+}
+
+/// The bug caught: a case made from a game (`just claude-run <N> --case`) played in the world of
+/// the bench rather than in that of the game, or from another place: the player stands where it
+/// stood, in the world of its seed.
+#[test]
+fn a_case_from_a_game_starts_where_its_player_stood_in_the_world_of_its_seed() {
+    let at = IVec3::new(388, 78, 268);
+    let case = Case {
+        start: Start::At(at.x, at.y, at.z),
+        seed: Some(2_640_073_401),
+        mode: Mode::Survival,
+        time: TimeOfDay::Tick(13_747),
+        ..cases()
+            .expect("cases.ron reads")
+            .into_iter()
+            .next()
+            .expect("a case")
+    };
+    let options = Options {
+        program: None,
+        models: Models::default(),
+        judge_model: None,
+        judge: false,
+        inspection: false,
+        inspect_from: None,
+        direct_cells: None,
+        speed: 0.0,
+        land: Land::Generated,
+        out: PathBuf::new(),
+        assets: PathBuf::new(),
+    };
+    let (world_map, generator) = world(&case, &options);
+    let player = &world_map.players[&HOST];
+    let feet = (player.position - bevy::math::Vec3::Y * PLAYER_HEIGHT / 2.0)
+        .floor()
+        .as_ivec3();
+    assert_eq!(feet, at);
+    let seed = case.seed.unwrap();
+    let column = |generator: &WorldGenerator| generator.terrain().column_shape(at.x, at.z).height;
+    assert_eq!(
+        generator.map(|generator| column(&generator)),
+        Some(column(&WorldGenerator::new(seed))),
+        "not the world of the seed of the case"
+    );
+    assert_eq!(case.time.tick(), 13_747);
 }

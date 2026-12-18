@@ -63,6 +63,25 @@ writes this text beside it in `summary.md`, and leaves a `summary.md` it finds a
   `cells.ron`, in horizontal slices from the top (`@` the body's feet, `X` its target, a legend
   of the blocks).
 
+## Replaying a request
+
+- `just claude-run <N> --case` prints the request `N` as a case of the bench
+  (`crates/server/src/agent/bench/cases.ron`, [Run the bench of /claude](./run-the-claude-bench.md)):
+  its message as it is, the seed of the world, where the player stood (`start: At(x, y, z)`) and
+  the tick (`time: Tick(n)`). One check is held (`Answered`); the others are proposed in comments
+  from what the request did (the blocks it changed, the size of its work, its signals), to read
+  before keeping them. When the game wrote the case itself (`record.case` of `request.json`), it
+  is printed as it is.
+- `just claude-run <N> --trial [INCIDENT]` prints an incident of the body of the request (the
+  first, or the one named, as `01-stuck`) as a trial of the arena ([Run the arena](./run-the-arena.md),
+  "Trials"): the seed, the cell of the feet, the health and the food at the incident, the tick,
+  the goal (`Finish` and its stage, or `Have`), what the player held when it asked, and the
+  expectation, the stage passed in less than 3 times its time in the arena. A `trial.ron` the game
+  wrote beside the incident is printed as it is.
+
+The same texts are the admin's "Copy as bench case" and "Copy as arena trial" of a report sent
+to the hub.
+
 ## The kinds, outcomes and signals
 
 They are named as in the reports sent to the hub (`docs/reference/architecture/telemetry.md`,

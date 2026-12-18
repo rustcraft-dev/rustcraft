@@ -65,6 +65,48 @@ The challenges are ignored by the CI and freeze nothing: they tell how well the 
 world, and a change of the planner, the skills or the instincts is measured by running them before
 and after. A challenge that is not met fails its test, with its line printed above.
 
+## Trials: a moment of a game replayed
+
+A trial (`arena/trials.rs`) replays what went wrong in a real game: a folder of
+`crates/server/src/agent/brain/arena/trials/`, named as the trial, with its `trial.ron`:
+
+```ron
+(
+    name: "stuck-coal-under-feet",
+    from: "the game, the request, what went wrong",
+    world: Seed(2640073401),     // or Region(chunks: "chunks", seed: …), a region saved by a game
+    feet: (388, 78, 268),        // the cell of the feet of the body
+    inventory: [],               // ("oak_planks", 12), by the names of the items
+    health: 20,
+    food: 20,
+    difficulty: Normal,
+    time: 13747,                 // the tick of the world
+    goal: Finish,                // or Have(item: "coal", count: 8), ReachY(y)
+    stage: 2,                    // for Finish: the stage under way, from 1
+    expect: (ticks: 12000, times: 3.0),
+)
+```
+
+The body starts with its feet in that cell, holding that, in the world of the seed (or in the
+chunks saved beside the file, those not saved generated from the seed). Its goal is played as
+Claude plays it: a question of the body is answered by giving the goal again, twice at most.
+With `Finish`, the stages before the trial's are played first, each in half a day at most; the
+trial passes when its stage passes in less than `times` × `ticks`, its time in the arena.
+`ARENA trial <name>: …` lines tell how it went. `just claude-run <N> --trial` writes a `trial.ron` from an
+incident of the black box.
+
+A trial is a test of `trials.rs` (`arena_trial_<name>`), ignored: as a defect it replays
+(`#[ignore = "defect: …"]`) while it fails, and it stays ignored once it passes, since the arena
+varies with the load of the machine. `every_trial_reads_and_starts_from_what_it_says` reads every `trial.ron` with the other
+tests.
+
+```sh
+just arena arena_trial_          # every trial
+```
+
+`stuck-coal-under-feet` is the game of the 17/12: the body stuck at stage 2 under the coal 15
+blocks under its feet. On the 18/12 the arena got stuck once at the same place, then passed.
+
 The quick tests of the same code, in small worlds built for them, run with the others:
 `cargo test -p server --lib brain::`. `brain::goal::tests::a_body_from_nothing_mines_a_diamond`
 (ignored too) plays the diamond in a built world, with ore in every layer.

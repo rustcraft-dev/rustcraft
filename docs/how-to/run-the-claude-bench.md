@@ -54,7 +54,12 @@ It writes `target/claude-bench/<date>/`:
   pictures. The cost of a request is that of its threads; the judge's is counted apart;
 - `report.json`: the same, for a script that compares two runs;
 - `<request>/`: `top.jpg`, `south-east.jpg`, `north-west.jpg`, `trace.jsonl` (every call, answer and
-  end of each thread), `outcome.json`.
+  end of each thread), `outcome.json`, and `game/agent/sessions/<session>/`, the session of the
+  black box of /claude the game writes, which `just claude-run --dir <request>/game` reads
+  (`outcome.json` gives its folder, `session`).
+
+A case made from a request of a game (`just claude-run <N> --case`) starts where its player
+stood, `start: At(x, y, z)`, in the world of its `seed`, at its tick, `time: Tick(n)`.
 
 The report is written after each request: a run cut short keeps what it did.
 

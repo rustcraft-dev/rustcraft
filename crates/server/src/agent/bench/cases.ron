@@ -11,7 +11,10 @@
 // - `mode` (Creative, Survival), `time` (Morning, Noon, Dusk, Midnight): the world at the start.
 // - `start`: where the player stands, `Dry` (the default: the dry land nearest the origin, a sandy
 //   islet out at sea on this seed) or `Woods` (the nearest dry land in a wood: the survival, so
-//   that it tests the play and not a crossing of the sea; `pickaxe-islet` keeps the islet).
+//   that it tests the play and not a crossing of the sea; `pickaxe-islet` keeps the islet), or
+//   `At(x, y, z)`, the cell of the feet of the player in a game; `seed`, the seed of the world of
+//   that game; `time: Tick(n)`, its tick. `just claude-run <N> --case` writes such a case from a
+//   request of the black box of /claude, its checks proposed in comments.
 // - `minutes`: the longest it runs, in real time. `ticks`: the least it runs, in ticks of the world
 //   (20 a second), after Claude ended (to see a night through). `until_checks`: it runs on after
 //   Claude ended until its checks hold (a body that plays a goal by itself).

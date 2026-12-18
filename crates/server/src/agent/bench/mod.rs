@@ -79,6 +79,9 @@ pub struct Case {
     /// Where the player stands at the start, in a generated world.
     #[serde(default)]
     pub start: Start,
+    /// The seed of the world, `SEED` for none: that of a game a case was made from.
+    #[serde(default)]
+    pub seed: Option<u32>,
     pub checks: Vec<Check>,
     /// The longest it runs, in minutes of real time.
     #[serde(default = "default_minutes")]
@@ -113,6 +116,8 @@ pub enum Start {
     /// Dry land in a wood, the nearest to the origin: a request of survival tests the play, not
     /// a crossing of the sea.
     Woods,
+    /// The cell of the feet of the player, as it stood in a game (`just claude-run <N> --case`).
+    At(i32, i32, i32),
 }
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -122,6 +127,8 @@ pub enum TimeOfDay {
     Noon,
     Dusk,
     Midnight,
+    /// The tick of the world of a game.
+    Tick(u64),
 }
 
 impl TimeOfDay {
@@ -132,6 +139,7 @@ impl TimeOfDay {
             Self::Midnight => DAY_DURATION_IN_TICKS / 4,
             Self::Morning => DAY_DURATION_IN_TICKS / 2,
             Self::Noon => DAY_DURATION_IN_TICKS * 3 / 4,
+            Self::Tick(tick) => tick,
         }
     }
 }
@@ -244,6 +252,9 @@ pub struct Outcome {
     pub said: Vec<String>,
     /// The skills its scripts gave the library, once it reached its goal.
     pub skills: Vec<String>,
+    /// The folder of its session of the black box of /claude (`agent::blackbox`), which
+    /// `just claude-run --dir <its parent>` reads.
+    pub session: Option<PathBuf>,
 }
 
 /// Runs `cases`, writes the report in `options.out`, and returns how each went.
@@ -382,8 +393,13 @@ fn world(case: &Case, options: &Options) -> (ServerWorldMap, Option<Arc<WorldGen
         }
         Land::Generated => {
             crate::testing::generation_at_full_priority();
-            let generator = Arc::new(WorldGenerator::new(SEED));
+            let generator = Arc::new(WorldGenerator::new(case.seed.unwrap_or(SEED)));
             let (dry_x, dry_z, at) = match case.start {
+                Start::At(x, y, z) => (
+                    x.div_euclid(CHUNK_SIZE),
+                    z.div_euclid(CHUNK_SIZE),
+                    IVec3::new(x, y, z),
+                ),
                 Start::Dry => {
                     let (x, z) = dry_spot(&generator);
                     (x, z, IVec3::new(x * CHUNK_SIZE, 0, z * CHUNK_SIZE))
@@ -411,7 +427,11 @@ fn world(case: &Case, options: &Options) -> (ServerWorldMap, Option<Arc<WorldGen
             (chunks, Some(generator))
         }
     };
-    let ground = top_block(&chunks, corner.x, corner.z, 200).map_or(0, |(y, _)| y);
+    let ground = match case.start {
+        // where the player stood, whatever is under it
+        Start::At(_, y, _) if options.land == Land::Generated => y - 1,
+        _ => top_block(&chunks, corner.x, corner.z, 200).map_or(0, |(y, _)| y),
+    };
     let game_mode = match case.mode {
         Mode::Creative => GameMode::Creative,
         Mode::Survival => GameMode::Survival,
@@ -611,7 +631,7 @@ fn run_case(case: &Case, options: &Options, palette: &Palette) -> Outcome {
     let before = Before::read(&world_map.chunks, origin);
     let mut app = tick_app(world_map, case.time.tick());
     if let Some(generator) = generator {
-        app.insert_resource(WorldSeed(SEED))
+        app.insert_resource(WorldSeed(case.seed.unwrap_or(SEED)))
             .insert_resource(LoadedGenerator(generator));
     }
     {
@@ -758,6 +778,7 @@ fn run_case(case: &Case, options: &Options, palette: &Palette) -> Outcome {
     if let Some(file) = file {
         let _ = std::fs::copy(file, dir.join("trace.jsonl"));
     }
+    outcome.session = newest_session(&game_folder.join(super::AGENT_DIR));
     drop(game);
     if let (true, Some(brief), false) = (options.judge, &case.brief, pictures.is_empty()) {
         match judge::judge(options, &case.prompt, brief, &pictures) {
@@ -773,6 +794,19 @@ fn run_case(case: &Case, options: &Options, palette: &Palette) -> Outcome {
     // the world itself is not kept: it is big, and the pictures show it
     let _ = std::fs::remove_dir_all(dir.join("game").join("saves"));
     outcome
+}
+
+/// The newest session of the black box in the folder `agent_dir` of the bridge.
+fn newest_session(agent_dir: &Path) -> Option<PathBuf> {
+    let root = agent_dir.join(super::blackbox::SESSIONS_DIR);
+    let mut sessions: Vec<PathBuf> = std::fs::read_dir(root)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.is_dir())
+        .collect();
+    sessions.sort();
+    sessions.pop()
 }
 
 /// What Claude wrote in the chat.
