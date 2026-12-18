@@ -9,6 +9,9 @@ en = "Veil"
 note = "The bottomless fog under the Abyss; a proper name, capitalised."
 fr = "Voile"
 pt = "Véu"
+es = "Velo"
+de = "Schleier"
+ru = "Пелена"
 
 [[term]]
 en = "the Abyss"
@@ -16,6 +19,9 @@ key = "bench.world.abyss"
 note = "The pack and the world of the deep shaft; a proper name."
 fr = "L'Abîme"
 pt = "O Abismo"
+es = "el Abismo"
+de = "der Abgrund"
+ru = "Бездна"
 
 [[term]]
 en = "the Void"
@@ -23,12 +29,18 @@ key = "minimap.void"
 note = "Space, where there is no air; a proper name."
 fr = "Le Vide"
 pt = "O Vazio"
+es = "el Vacío"
+de = "die Leere"
+ru = "Пустота"
 
 [[term]]
 en = "the depths"
 note = "Underground below the caves (guide depths); a common noun."
 fr = "les profondeurs"
 pt = "as profundezas"
+es = "las profundidades"
+de = "die Tiefen"
+ru = "глубины"
 
 [[term]]
 en = "the Skyway"
@@ -36,6 +48,9 @@ key = "skyway.name"
 note = "A game of the official network; a proper name."
 fr = "La Haute Voie"
 pt = "The Skyway"
+es = "la Vía Alta"
+de = "der Himmelspfad"
+ru = "Небесный путь"
 
 [[term]]
 en = "the Orb"
@@ -43,6 +58,9 @@ key = "orb.name"
 note = "A game of the official network; a proper name."
 fr = "L’Orbe"
 pt = "O Orbe"
+es = "el Orbe"
+de = "der Orb"
+ru = "Сфера"
 
 [[term]]
 en = "Bed Wars"
@@ -50,6 +68,9 @@ key = "bedwars.name"
 note = "A game of the official network."
 fr = "Guerre des lits"
 pt = "Bedwars"
+es = "Bed Wars"
+de = "Bed Wars"
+ru = "Bed Wars"
 
 [[term]]
 en = "Skyblock"
@@ -57,6 +78,9 @@ key = "skyblock.name"
 note = "A game of the official network; kept as it is."
 fr = "Skyblock"
 pt = "Skyblock"
+es = "Skyblock"
+de = "Skyblock"
+ru = "Skyblock"
 
 [[term]]
 en = "Lobby"
@@ -64,6 +88,9 @@ key = "lobby.name"
 note = "The hub world of the official network."
 fr = "Lobby"
 pt = "Lobby"
+es = "Lobby"
+de = "Lobby"
+ru = "Лобби"
 
 [[term]]
 en = "Hub"
@@ -71,6 +98,9 @@ key = "hub_update.hub"
 note = "The service that runs the official network and the accounts."
 fr = "Hub"
 pt = "Hub"
+es = "Hub"
+de = "Hub"
+ru = "Хаб"
 
 [[term]]
 en = "Village"
@@ -78,6 +108,9 @@ key = "waypoint.Village"
 note = ""
 fr = "Village"
 pt = "Aldeia"
+es = "Aldea"
+de = "Dorf"
+ru = "Деревня"
 
 [[term]]
 en = "Codex"
@@ -85,6 +118,9 @@ key = "codex.title"
 note = "The game's own wiki, opened in game."
 fr = "Codex"
 pt = "Códice"
+es = "Códex"
+de = "Codex"
+ru = "Кодекс"
 
 [[term]]
 en = "Journal"
@@ -92,6 +128,9 @@ key = "journal.title"
 note = "The screen of the news of the world."
 fr = "Journal"
 pt = "Diário"
+es = "Diario"
+de = "Journal"
+ru = "Журнал"
 
 [[term]]
 en = "Singleplayer"
@@ -99,6 +138,9 @@ key = "home.singleplayer"
 note = "A button of the main menu."
 fr = "Solo"
 pt = "Um jogador"
+es = "Un jugador"
+de = "Einzelspieler"
+ru = "Одиночная игра"
 
 [[term]]
 en = "Multiplayer"
@@ -106,6 +148,9 @@ key = "home.multiplayer"
 note = "A button of the main menu."
 fr = "Multijoueur"
 pt = "Multijogador"
+es = "Multijugador"
+de = "Mehrspieler"
+ru = "Сетевая игра"
 
 [[term]]
 en = "Official server"
@@ -113,6 +158,9 @@ key = "home.official"
 note = "The server of rustcraft's network."
 fr = "Serveur officiel"
 pt = "Servidor oficial"
+es = "Servidor oficial"
+de = "Offizieller Server"
+ru = "Официальный сервер"
 
 [[term]]
 en = "Content & Mods"
@@ -120,6 +168,9 @@ key = "home.content"
 note = "A button of the main menu."
 fr = "Contenu & Mods"
 pt = "Conteúdo e mods"
+es = "Contenido y mods"
+de = "Inhalte & Mods"
+ru = "Контент и моды"
 
 [[term]]
 en = "Replays"
@@ -127,6 +178,9 @@ key = "home.replays"
 note = "The recordings of the games played."
 fr = "Replays"
 pt = "Replays"
+es = "Repeticiones"
+de = "Replays"
+ru = "Повторы"
 
 [[term]]
 en = "Mini-game bench"
@@ -134,6 +188,9 @@ key = "home.bench"
 note = "A tool of the developer mode."
 fr = "Banc d'essai"
 pt = "Bancada de minijogos"
+es = "Banco de pruebas"
+de = "Minispiel-Testbank"
+ru = "Стенд мини-игр"
 
 [[term]]
 en = "Settings"
@@ -141,6 +198,9 @@ key = "home.settings"
 note = ""
 fr = "Réglages"
 pt = "Configurações"
+es = "Ajustes"
+de = "Einstellungen"
+ru = "Настройки"
 
 [[term]]
 en = "Friends"
@@ -148,6 +208,9 @@ key = "home.friends"
 note = ""
 fr = "Amis"
 pt = "Amigos"
+es = "Amigos"
+de = "Freunde"
+ru = "Друзья"
 
 [[term]]
 en = "Achievements"
@@ -155,6 +218,9 @@ key = "progress.achievements"
 note = ""
 fr = "Succès"
 pt = "Conquistas"
+es = "Logros"
+de = "Erfolge"
+ru = "Достижения"
 
 [[term]]
 en = "Shards"
@@ -162,6 +228,9 @@ key = "profile.shards"
 note = "The currency won in the games of the network."
 fr = "Éclats"
 pt = "Fragmentos"
+es = "Esquirlas"
+de = "Splitter"
+ru = "Осколки"
 
 [[term]]
 en = "Architect"
@@ -169,12 +238,18 @@ key = "world_edit.title"
 note = "The mode that builds and edits the world in shapes."
 fr = "Architecte"
 pt = "Arquiteto"
+es = "Arquitecto"
+de = "Architekt"
+ru = "Архитектор"
 
 [[term]]
 en = "Survival"
 note = "A game mode."
 fr = "Survie"
 pt = "Sobrevivência"
+es = "Supervivencia"
+de = "Überleben"
+ru = "Выживание"
 
 [[term]]
 en = "Creative"
@@ -182,6 +257,9 @@ key = "photo.paper_free"
 note = "A game mode."
 fr = "Créatif"
 pt = "Criativo"
+es = "Creativo"
+de = "Kreativ"
+ru = "Творчество"
 
 [[term]]
 en = "Adventure"
@@ -189,6 +267,9 @@ key = "pause.mode.adventure"
 note = "A game mode."
 fr = "Aventure"
 pt = "Aventura"
+es = "Aventura"
+de = "Abenteuer"
+ru = "Приключение"
 
 [[term]]
 en = "Spectator"
@@ -196,18 +277,27 @@ key = "pause.mode.spectator"
 note = "A game mode."
 fr = "Spectateur"
 pt = "Espectador"
+es = "Espectador"
+de = "Zuschauer"
+ru = "Наблюдатель"
 
 [[term]]
 en = "Claude"
 note = "The AI that plays and builds with the player: a name, never translated."
 fr = "Claude"
 pt = "Claude"
+es = "Claude"
+de = "Claude"
+ru = "Claude"
 
 [[term]]
 en = "rustcraft"
 note = "The game: always in lowercase, never translated."
 fr = "rustcraft"
 pt = "rustcraft"
+es = "rustcraft"
+de = "rustcraft"
+ru = "rustcraft"
 
 [[term]]
 en = "Ember Mother"
@@ -215,6 +305,9 @@ key = "mob.EmberMother"
 note = "The final boss; a proper name, capitalised."
 fr = "Mère des Braises"
 pt = "Mãe das Brasas"
+es = "Madre de las Brasas"
+de = "Glutmutter"
+ru = "Мать Углей"
 
 [[term]]
 en = "Mother's Ember"
@@ -222,6 +315,9 @@ key = "item.MotherEmber"
 note = "What the Ember Mother leaves."
 fr = "Braise mère"
 pt = "Brasa da Mãe"
+es = "Brasa madre"
+de = "Mutterglut"
+ru = "Уголь Матери"
 
 [[term]]
 en = "Ember"
@@ -229,6 +325,9 @@ key = "mob.Ember"
 note = "The fire spirit the Ember Mother calls."
 fr = "Braise"
 pt = "Brasa"
+es = "Brasa"
+de = "Glut"
+ru = "Уголёк"
 
 [[term]]
 en = "Ember Wings"
@@ -236,12 +335,18 @@ key = "item.Elytra"
 note = "The wings to glide."
 fr = "Ailes de Braise"
 pt = "Asas de brasa"
+es = "Alas de Brasa"
+de = "Glutschwingen"
+ru = "Крылья Углей"
 
 [[term]]
 en = "Emberforged"
 note = "Diamond gear tempered with a Mother's Ember (Emberforged Helmet)."
 fr = "forgebraise"
 pt = "forjado em brasa"
+es = "forjabrasa"
+de = "glutgeschmiedet"
+ru = "углекованый"
 
 [[term]]
 en = "Ember Buckle"
@@ -249,6 +354,9 @@ key = "item.EmberBuckle"
 note = ""
 fr = "Boucle de braise"
 pt = "Fivela de brasa"
+es = "Hebilla de brasa"
+de = "Glutschnalle"
+ru = "Пряжка углей"
 
 [[term]]
 en = "Ember Wyrm"
@@ -256,6 +364,9 @@ key = "mob.EmberWyrm"
 note = "A giant that flies."
 fr = "Wyrm de Braise"
 pt = "Serpente de brasa"
+es = "Sierpe de Brasa"
+de = "Glutwyrm"
+ru = "Змий Углей"
 
 [[term]]
 en = "Cairn Titan"
@@ -263,6 +374,9 @@ key = "mob.Titan"
 note = "A giant."
 fr = "Titan des Tertres"
 pt = "Titã de pedras"
+es = "Titán de los Túmulos"
+de = "Hügelgrab-Titan"
+ru = "Курганный титан"
 
 [[term]]
 en = "Stone Behemoth"
@@ -270,6 +384,9 @@ key = "mob.Behemoth"
 note = "A giant."
 fr = "Béhémoth de Pierre"
 pt = "Colosso de pedra"
+es = "Behemot de Piedra"
+de = "Steinbehemoth"
+ru = "Каменный бегемот"
 
 [[term]]
 en = "Hollow King"
@@ -277,6 +394,9 @@ key = "mob.HollowKing"
 note = "The boss of a dungeon."
 fr = "Roi creux"
 pt = "Rei Oco"
+es = "Rey Hueco"
+de = "Hohler König"
+ru = "Полый король"
 
 [[term]]
 en = "Obsidian Sentinel"
@@ -284,6 +404,9 @@ key = "mob.ObsidianSentinel"
 note = "The boss of a dungeon."
 fr = "Sentinelle d’obsidienne"
 pt = "Sentinela de obsidiana"
+es = "Centinela de obsidiana"
+de = "Obsidianwächter"
+ru = "Обсидиановый страж"
 
 [[term]]
 en = "Iron Castellan"
@@ -291,6 +414,9 @@ key = "mob.IronCastellan"
 note = "The boss of a dungeon."
 fr = "Châtelain de fer"
 pt = "Castelão de ferro"
+es = "Castellano de hierro"
+de = "Eiserner Kastellan"
+ru = "Железный кастелян"
 
 [[term]]
 en = "Tidecaller"
@@ -298,6 +424,9 @@ key = "mob.Tidecaller"
 note = "The boss of a dungeon."
 fr = "Appeleuse des marées"
 pt = "Invocador das marés"
+es = "Llamamareas"
+de = "Gezeitenruferin"
+ru = "Зовущая приливы"
 
 [[term]]
 en = "Dunecaller"
@@ -305,6 +434,9 @@ key = "mob.Dunecaller"
 note = "The boss of a dungeon."
 fr = "Héraut des sables"
 pt = "Invocador das dunas"
+es = "Heraldo de las dunas"
+de = "Dünenrufer"
+ru = "Зовущий барханы"
 
 [[term]]
 en = "Thornwarden"
@@ -312,18 +444,27 @@ key = "mob.Thornwarden"
 note = "The boss of a dungeon."
 fr = "Gardien des ronces"
 pt = "Guardião dos espinhos"
+es = "Guardián de las zarzas"
+de = "Dornenwächter"
+ru = "Терновый страж"
 
 [[term]]
 en = "Veil Serpent"
 note = "The serpent of the Abyss that catches a player falling into the Veil."
 fr = "Fendeur"
 pt = "Serpente do Véu"
+es = "Hendedor"
+de = "Schleierschlange"
+ru = "Змей Пелены"
 
 [[term]]
 en = "wyvern"
 note = "The tameable flying mount of the Abyss; a common noun."
 fr = "vouivre"
 pt = "serpe"
+es = "guiverno"
+de = "Wyvern"
+ru = "виверна"
 
 [[term]]
 en = "Cinderling"
@@ -331,6 +472,9 @@ key = "mob.Cinderling"
 note = "An invented creature: give it a name of the same kind."
 fr = "Escarbille"
 pt = "Filhote de brasa"
+es = "Pavesa"
+de = "Aschling"
+ru = "Искрень"
 
 [[term]]
 en = "Drowner"
@@ -338,6 +482,9 @@ key = "mob.Drowner"
 note = ""
 fr = "Noyeur"
 pt = "Afogador"
+es = "Ahogador"
+de = "Ertränker"
+ru = "Утопец"
 
 [[term]]
 en = "Gnawer"
@@ -345,6 +492,9 @@ key = "mob.Gnawer"
 note = ""
 fr = "Rongeur"
 pt = "Roedor"
+es = "Roedor"
+de = "Nager"
+ru = "Грызун"
 
 [[term]]
 en = "Gust Owl"
@@ -352,6 +502,9 @@ key = "mob.GustOwl"
 note = ""
 fr = "Hibou des rafales"
 pt = "Coruja da rajada"
+es = "Búho de las ráfagas"
+de = "Böeneule"
+ru = "Вихревая сова"
 
 [[term]]
 en = "Roller"
@@ -359,6 +512,9 @@ key = "mob.Roller"
 note = ""
 fr = "Rouleur"
 pt = "Rolador"
+es = "Rodador"
+de = "Roller"
+ru = "Катун"
 
 [[term]]
 en = "Stumpling"
@@ -366,6 +522,9 @@ key = "mob.Stumpling"
 note = ""
 fr = "Souchon"
 pt = "Toco-vivo"
+es = "Toconcillo"
+de = "Stümpfling"
+ru = "Пенёчек"
 
 [[term]]
 en = "Bramble"
@@ -373,6 +532,9 @@ key = "mob.Bramble"
 note = ""
 fr = "Ronce"
 pt = "Espinheiro"
+es = "Zarza"
+de = "Dornranke"
+ru = "Колючник"
 
 [[term]]
 en = "Glintfin"
@@ -380,6 +542,9 @@ key = "mob.Glintfin"
 note = ""
 fr = "Lueurine"
 pt = "Barbatana-luz"
+es = "Destellín"
+de = "Glitzerflosse"
+ru = "Блескопёр"
 
 [[term]]
 en = "Shoalback"
@@ -387,6 +552,9 @@ key = "mob.Shoalback"
 note = ""
 fr = "Dos-d’argent"
 pt = "Dorso-de-cardume"
+es = "Lomo de plata"
+de = "Schwarmrücken"
+ru = "Отмельник"
 
 [[term]]
 en = "Mossback"
@@ -394,6 +562,9 @@ key = "mob.Mossback"
 note = ""
 fr = "Moussecaille"
 pt = "Dorso-musgoso"
+es = "Lomo de musgo"
+de = "Moosrücken"
+ru = "Мохоспин"
 
 [[term]]
 en = "Shardling"
@@ -401,6 +572,9 @@ key = "mob.Shardling"
 note = ""
 fr = "Éclatin"
 pt = "Filhote de cristal"
+es = "Esquirlín"
+de = "Splitterling"
+ru = "Осколыш"
 
 [[term]]
 en = "Slagcrawler"
@@ -408,6 +582,9 @@ key = "mob.Slagcrawler"
 note = ""
 fr = "Rampe-scorie"
 pt = "Rastejante de escória"
+es = "Repta-escoria"
+de = "Schlackenkriecher"
+ru = "Шлакополз"
 
 [[term]]
 en = "Dunelurker"
@@ -415,6 +592,9 @@ key = "mob.Dunelurker"
 note = ""
 fr = "Guette-dune"
 pt = "Espreitador das dunas"
+es = "Acecha-dunas"
+de = "Dünenlauerer"
+ru = "Барханник"
 
 [[term]]
 en = "Snatchling"
@@ -422,6 +602,9 @@ key = "mob.Snatchling"
 note = ""
 fr = "Chapardeur"
 pt = "Agarrador"
+es = "Ratero"
+de = "Schnappling"
+ru = "Хватайка"
 
 [[term]]
 en = "Rimeback"
@@ -429,6 +612,9 @@ key = "mob.Rimeback"
 note = ""
 fr = "Dos-de-givre"
 pt = "Dorso-de-geada"
+es = "Lomo de escarcha"
+de = "Raureifrücken"
+ru = "Инеспин"
 
 [[term]]
 en = "Frost Shard"
@@ -436,6 +622,9 @@ key = "mob.FrostShard"
 note = ""
 fr = "Éclat de givre"
 pt = "Fragmento de gelo"
+es = "Esquirla de escarcha"
+de = "Frostsplitter"
+ru = "Ледяной осколок"
 
 [[term]]
 en = "Brinefang"
@@ -443,6 +632,9 @@ key = "mob.Brinefang"
 note = ""
 fr = "Croc-saumure"
 pt = "Presa salina"
+es = "Colmillo salobre"
+de = "Salzzahn"
+ru = "Солезуб"
 
 [[term]]
 en = "Gloomborer"
@@ -450,6 +642,9 @@ key = "mob.Gloomborer"
 note = ""
 fr = "Fore-ténèbres"
 pt = "Broca sombria"
+es = "Horada-tinieblas"
+de = "Düsterbohrer"
+ru = "Мракобур"
 
 [[term]]
 en = "Hushstalker"
@@ -457,6 +652,9 @@ key = "mob.Hushstalker"
 note = ""
 fr = "Traque-silence"
 pt = "Caçador silencioso"
+es = "Acecha-silencio"
+de = "Stillpirscher"
+ru = "Беззвучник"
 
 [[term]]
 en = "Ether Orb"
@@ -464,6 +662,9 @@ key = "mob.EtherOrb"
 note = ""
 fr = "Orbe d’éther"
 pt = "Orbe de éter"
+es = "Orbe de éter"
+de = "Ätherkugel"
+ru = "Эфирная сфера"
 
 [[term]]
 en = "Training Dummy"
@@ -471,6 +672,9 @@ key = "mob.TrainingDummy"
 note = ""
 fr = "Mannequin d’entraînement"
 pt = "Boneco de treino"
+es = "Muñeco de entrenamiento"
+de = "Trainingspuppe"
+ru = "Тренировочный манекен"
 
 [[term]]
 en = "Furnace"
@@ -478,6 +682,9 @@ key = "item.Furnace"
 note = ""
 fr = "Four"
 pt = "Fornalha"
+es = "Horno"
+de = "Ofen"
+ru = "Печь"
 
 [[term]]
 en = "Crafting Table"
@@ -485,6 +692,9 @@ key = "item.CraftingTable"
 note = ""
 fr = "Établi"
 pt = "Bancada de trabalho"
+es = "Mesa de trabajo"
+de = "Werkbank"
+ru = "Верстак"
 
 [[term]]
 en = "Anvil"
@@ -492,6 +702,9 @@ key = "item.Anvil"
 note = ""
 fr = "Enclume"
 pt = "Bigorna"
+es = "Yunque"
+de = "Amboss"
+ru = "Наковальня"
 
 [[term]]
 en = "Chest"
@@ -499,6 +712,9 @@ key = "item.Chest"
 note = ""
 fr = "Coffre"
 pt = "Baú"
+es = "Cofre"
+de = "Truhe"
+ru = "Сундук"
 
 [[term]]
 en = "Bedroll"
@@ -506,6 +722,9 @@ key = "item.Bedroll"
 note = ""
 fr = "Couchage"
 pt = "Saco de dormir"
+es = "Petate"
+de = "Schlafsack"
+ru = "Спальник"
 
 [[term]]
 en = "Alembic"
@@ -513,6 +732,9 @@ key = "item.Alembic"
 note = "The station of the potions."
 fr = "Alambic"
 pt = "Alambique"
+es = "Alambique"
+de = "Destille"
+ru = "Перегонный куб"
 
 [[term]]
 en = "Engraving Table"
@@ -520,6 +742,9 @@ key = "item.EngravingTable"
 note = "The station of the runes."
 fr = "Table de gravure"
 pt = "Mesa de gravação"
+es = "Mesa de grabado"
+de = "Gravurtisch"
+ru = "Гравировальный стол"
 
 [[term]]
 en = "Rune Stone"
@@ -527,6 +752,9 @@ key = "item.RuneStone"
 note = ""
 fr = "Pierre runique"
 pt = "Pedra rúnica"
+es = "Piedra rúnica"
+de = "Runenstein"
+ru = "Рунный камень"
 
 [[term]]
 en = "Rune Crown"
@@ -534,6 +762,9 @@ key = "item.RuneCrown"
 note = ""
 fr = "Couronne runique"
 pt = "Coroa rúnica"
+es = "Corona rúnica"
+de = "Runenkrone"
+ru = "Рунная корона"
 
 [[term]]
 en = "Depths Compass"
@@ -541,6 +772,9 @@ key = "item.DepthsCompass"
 note = ""
 fr = "Boussole des profondeurs"
 pt = "Bússola das profundezas"
+es = "Brújula de las profundidades"
+de = "Tiefenkompass"
+ru = "Компас глубин"
 
 [[term]]
 en = "Rift Pearl"
@@ -548,6 +782,9 @@ key = "item.RiftPearl"
 note = "Thrown, it carries the player where it lands."
 fr = "Perle de faille"
 pt = "Pérola da fenda"
+es = "Perla de grieta"
+de = "Rissperle"
+ru = "Жемчужина разлома"
 
 [[term]]
 en = "Portal Gun"
@@ -555,6 +792,9 @@ key = "item.PortalGun"
 note = ""
 fr = "Pistolet à portails"
 pt = "Arma de portais"
+es = "Pistola de portales"
+de = "Portalkanone"
+ru = "Портальная пушка"
 
 [[term]]
 en = "Ice Axe"
@@ -562,6 +802,9 @@ key = "item.IceAxe"
 note = ""
 fr = "Piolet"
 pt = "Piolet"
+es = "Piolet"
+de = "Eispickel"
+ru = "Ледоруб"
 
 [[term]]
 en = "grappling hook"
@@ -569,6 +812,9 @@ key = "rules.key.grappling"
 note = ""
 fr = "Grappin"
 pt = "Gancho"
+es = "Gancho"
+de = "Enterhaken"
+ru = "крюк-кошка"
 
 [[term]]
 en = "Funnel"
@@ -576,6 +822,9 @@ key = "item.Funnel"
 note = ""
 fr = "Entonnoir"
 pt = "Funil"
+es = "Embudo"
+de = "Trichter"
+ru = "Воронка"
 
 [[term]]
 en = "Multimeter"
@@ -583,6 +832,9 @@ key = "item.Multimeter"
 note = ""
 fr = "Multimètre"
 pt = "Multímetro"
+es = "Multímetro"
+de = "Multimeter"
+ru = "Мультиметр"
 
 [[term]]
 en = "Ergol"
@@ -590,6 +842,9 @@ key = "item.Ergol"
 note = "The fuel of the rockets."
 fr = "Ergol"
 pt = "Propelente"
+es = "Ergol"
+de = "Ergol"
+ru = "Эргол"
 
 [[term]]
 en = "Ion Thruster"
@@ -597,6 +852,9 @@ key = "item.IonThruster"
 note = ""
 fr = "Propulseur ionique"
 pt = "Propulsor iônico"
+es = "Propulsor iónico"
+de = "Ionentriebwerk"
+ru = "Ионный двигатель"
 
 [[term]]
 en = "Air Generator"
@@ -604,6 +862,9 @@ key = "item.AirGenerator"
 note = ""
 fr = "Générateur d’air"
 pt = "Gerador de ar"
+es = "Generador de aire"
+de = "Luftgenerator"
+ru = "Генератор воздуха"
 
 [[term]]
 en = "Combustion Generator"
@@ -611,6 +872,9 @@ key = "item.CombustionGenerator"
 note = ""
 fr = "Génératrice à braise"
 pt = "Gerador a combustão"
+es = "Generador de combustión"
+de = "Verbrennungsgenerator"
+ru = "Топливный генератор"
 
 [[term]]
 en = "Steam Boiler"
@@ -618,6 +882,9 @@ key = "item.SteamBoiler"
 note = ""
 fr = "Chaudière à vapeur"
 pt = "Caldeira a vapor"
+es = "Caldera de vapor"
+de = "Dampfkessel"
+ru = "Паровой котёл"
 
 [[term]]
 en = "Space Suit"
@@ -625,6 +892,9 @@ key = "item.SpaceSuit"
 note = ""
 fr = "Combinaison spatiale"
 pt = "Traje espacial"
+es = "Traje espacial"
+de = "Raumanzug"
+ru = "Скафандр"
 
 [[term]]
 en = "Lifeboat"
@@ -632,6 +902,9 @@ key = "item.Lifeboat"
 note = ""
 fr = "Canot de sauvetage"
 pt = "Bote salva-vidas"
+es = "Bote salvavidas"
+de = "Rettungsboot"
+ru = "Спасательная шлюпка"
 
 [[term]]
 en = "Bronze Ingot"
@@ -639,3 +912,6 @@ key = "item.BronzeIngot"
 note = "Bronze comes before iron."
 fr = "Lingot de bronze"
 pt = "Lingote de bronze"
+es = "Lingote de bronce"
+de = "Bronzebarren"
+ru = "Бронзовый слиток"
