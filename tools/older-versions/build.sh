@@ -63,9 +63,10 @@ for patch in "$older/patches/$short"/*.patch; do
 done
 
 locked=--locked
-# a version without its lockfile (v0.1) is given one by a patch: cargo trims it to its crates
-git diff --quiet HEAD -- Cargo.lock 2>/dev/null || locked=
+# a version without its lockfile (v0.1) is given one by a patch: cargo trims it to its crates. A
+# lockfile that a patch mends (v0.11) stays locked, to what the patch made of it
 git ls-files --error-unmatch Cargo.lock > /dev/null 2>&1 || locked=
+[ -z "$locked" ] || cp Cargo.lock "$tag_dir/.older-Cargo.lock"
 
 if [ -f scripts/generate_release.py ]; then
   if ! command -v just > /dev/null; then
@@ -85,7 +86,7 @@ if [ -f scripts/generate_release.py ]; then
   # build as it went in
   cargo fetch $locked
   "$python" scripts/generate_release.py "$TAG"
-  if [ -n "$locked" ] && ! git diff --quiet HEAD -- Cargo.lock; then
+  if [ -n "$locked" ] && ! cmp -s Cargo.lock "$tag_dir/.older-Cargo.lock"; then
     log "the build changed Cargo.lock: not the crates of its time"
     exit 1
   fi

@@ -1,0 +1,13 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 312c0f0..6586c30 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -3282,7 +3282,7 @@ dependencies = [
+  "log",
+  "presser",
+  "thiserror 2.0.12",
+- "windows 0.61.3",
++ "windows 0.62.2",
+ ]
+ 
+ [[package]]
