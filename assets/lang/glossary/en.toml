@@ -22,6 +22,7 @@ tr = "Peçe"
 nl = "Sluier"
 uk = "Завіса"
 cs = "Závoj"
+sv = "Slöjan"
 
 [[term]]
 en = "the Abyss"
@@ -42,6 +43,7 @@ tr = "Uçurum"
 nl = "de Afgrond"
 uk = "Безодня"
 cs = "Propast"
+sv = "Avgrunden"
 
 [[term]]
 en = "the Void"
@@ -62,6 +64,7 @@ tr = "Boşluk"
 nl = "de Leegte"
 uk = "Порожнеча"
 cs = "Prázdnota"
+sv = "Tomrummet"
 
 [[term]]
 en = "the depths"
@@ -81,6 +84,7 @@ tr = "derinlikler"
 nl = "de diepten"
 uk = "глибини"
 cs = "hlubiny"
+sv = "djupen"
 
 [[term]]
 en = "the Skyway"
@@ -101,6 +105,7 @@ tr = "Gökyolu"
 nl = "de Hemelweg"
 uk = "Небесний шлях"
 cs = "Nebeská stezka"
+sv = "Himlavägen"
 
 [[term]]
 en = "the Orb"
@@ -121,6 +126,7 @@ tr = "Küre"
 nl = "de Bol"
 uk = "Сфера"
 cs = "Koule"
+sv = "Klotet"
 
 [[term]]
 en = "Bed Wars"
@@ -141,6 +147,7 @@ tr = "Bed Wars"
 nl = "Bed Wars"
 uk = "Bed Wars"
 cs = "Bed Wars"
+sv = "Bed Wars"
 
 [[term]]
 en = "Skyblock"
@@ -161,6 +168,7 @@ tr = "Skyblock"
 nl = "Skyblock"
 uk = "Skyblock"
 cs = "Skyblock"
+sv = "Skyblock"
 
 [[term]]
 en = "Lobby"
@@ -181,6 +189,7 @@ tr = "Lobi"
 nl = "Lobby"
 uk = "Лобі"
 cs = "Lobby"
+sv = "Lobby"
 
 [[term]]
 en = "Hub"
@@ -201,6 +210,7 @@ tr = "Hub"
 nl = "Hub"
 uk = "Хаб"
 cs = "Hub"
+sv = "Hub"
 
 [[term]]
 en = "Village"
@@ -221,6 +231,7 @@ tr = "Köy"
 nl = "Dorp"
 uk = "Село"
 cs = "Vesnice"
+sv = "By"
 
 [[term]]
 en = "Codex"
@@ -241,6 +252,7 @@ tr = "Kodeks"
 nl = "Codex"
 uk = "Кодекс"
 cs = "Kodex"
+sv = "Codex"
 
 [[term]]
 en = "Journal"
@@ -261,6 +273,7 @@ tr = "Günlük"
 nl = "Journaal"
 uk = "Журнал"
 cs = "Deník"
+sv = "Journal"
 
 [[term]]
 en = "Singleplayer"
@@ -281,6 +294,7 @@ tr = "Tek oyunculu"
 nl = "Singleplayer"
 uk = "Одиночна гра"
 cs = "Jeden hráč"
+sv = "Enspelare"
 
 [[term]]
 en = "Multiplayer"
@@ -301,6 +315,7 @@ tr = "Çok oyunculu"
 nl = "Multiplayer"
 uk = "Мультиплеєр"
 cs = "Více hráčů"
+sv = "Flerspelare"
 
 [[term]]
 en = "Official server"
@@ -321,6 +336,7 @@ tr = "Resmî sunucu"
 nl = "Officiële server"
 uk = "Офіційний сервер"
 cs = "Oficiální server"
+sv = "Officiell server"
 
 [[term]]
 en = "Content & Mods"
@@ -341,6 +357,7 @@ tr = "İçerik ve modlar"
 nl = "Inhoud & mods"
 uk = "Вміст і моди"
 cs = "Obsah a mody"
+sv = "Innehåll & moddar"
 
 [[term]]
 en = "Replays"
@@ -361,6 +378,7 @@ tr = "Tekrarlar"
 nl = "Replays"
 uk = "Повтори"
 cs = "Záznamy"
+sv = "Repriser"
 
 [[term]]
 en = "Mini-game bench"
@@ -381,6 +399,7 @@ tr = "Mini oyun tezgâhı"
 nl = "Minigame-testbank"
 uk = "Стенд міні-ігор"
 cs = "Zkušebna"
+sv = "Minispelsbänk"
 
 [[term]]
 en = "Settings"
@@ -401,6 +420,7 @@ tr = "Ayarlar"
 nl = "Instellingen"
 uk = "Налаштування"
 cs = "Nastavení"
+sv = "Inställningar"
 
 [[term]]
 en = "Friends"
@@ -421,6 +441,7 @@ tr = "Arkadaşlar"
 nl = "Vrienden"
 uk = "Друзі"
 cs = "Přátelé"
+sv = "Vänner"
 
 [[term]]
 en = "Achievements"
@@ -441,6 +462,7 @@ tr = "Başarımlar"
 nl = "Prestaties"
 uk = "Досягнення"
 cs = "Úspěchy"
+sv = "Prestationer"
 
 [[term]]
 en = "Shards"
@@ -461,6 +483,7 @@ tr = "Kırıklar"
 nl = "Scherven"
 uk = "Уламки"
 cs = "Střepy"
+sv = "Skärvor"
 
 [[term]]
 en = "Architect"
@@ -481,6 +504,7 @@ tr = "Mimar"
 nl = "Architect"
 uk = "Архітектор"
 cs = "Architekt"
+sv = "Arkitekt"
 
 [[term]]
 en = "Survival"
@@ -500,6 +524,7 @@ tr = "Hayatta kalma"
 nl = "Overleven"
 uk = "Виживання"
 cs = "Přežití"
+sv = "Överlevnad"
 
 [[term]]
 en = "Creative"
@@ -520,6 +545,7 @@ tr = "Yaratıcı"
 nl = "Creatief"
 uk = "Творчий"
 cs = "Tvořivý"
+sv = "Kreativ"
 
 [[term]]
 en = "Adventure"
@@ -540,6 +566,7 @@ tr = "Macera"
 nl = "Avontuur"
 uk = "Пригоди"
 cs = "Dobrodružství"
+sv = "Äventyr"
 
 [[term]]
 en = "Spectator"
@@ -560,6 +587,7 @@ tr = "İzleyici"
 nl = "Toeschouwer"
 uk = "Глядач"
 cs = "Divák"
+sv = "Åskådare"
 
 [[term]]
 en = "Claude"
@@ -579,6 +607,7 @@ tr = "Claude"
 nl = "Claude"
 uk = "Claude"
 cs = "Claude"
+sv = "Claude"
 
 [[term]]
 en = "rustcraft"
@@ -598,6 +627,7 @@ tr = "rustcraft"
 nl = "rustcraft"
 uk = "rustcraft"
 cs = "rustcraft"
+sv = "rustcraft"
 
 [[term]]
 en = "Ember Mother"
@@ -618,6 +648,7 @@ tr = "Köz Ana"
 nl = "Gloedmoeder"
 uk = "Мати Жару"
 cs = "Matka žhavců"
+sv = "Glödmodern"
 
 [[term]]
 en = "Mother's Ember"
@@ -638,6 +669,7 @@ tr = "Ana Közü"
 nl = "Moedergloed"
 uk = "Жар Матері"
 cs = "Mateřský žár"
+sv = "Moderglöd"
 
 [[term]]
 en = "Ember"
@@ -658,6 +690,7 @@ tr = "Köz"
 nl = "Gloed"
 uk = "Жарик"
 cs = "Žhavec"
+sv = "Glöd"
 
 [[term]]
 en = "Ember Wings"
@@ -678,6 +711,7 @@ tr = "Köz Kanatları"
 nl = "Gloedvleugels"
 uk = "Крила Жару"
 cs = "Žhavá křídla"
+sv = "Glödvingar"
 
 [[term]]
 en = "Emberforged"
@@ -697,6 +731,7 @@ tr = "köz dövme"
 nl = "gloedgesmeed"
 uk = "жарокований"
 cs = "žárokovaný"
+sv = "glödsmidd"
 
 [[term]]
 en = "Ember Buckle"
@@ -717,6 +752,7 @@ tr = "Köz Tokası"
 nl = "Gloedgesp"
 uk = "Жарова пряжка"
 cs = "Žhavá spona"
+sv = "Glödspänne"
 
 [[term]]
 en = "Ember Wyrm"
@@ -737,6 +773,7 @@ tr = "Köz Ejderi"
 nl = "Gloedwyrm"
 uk = "Змій Жару"
 cs = "Žhavý drak"
+sv = "Glödlindorm"
 
 [[term]]
 en = "Cairn Titan"
@@ -757,6 +794,7 @@ tr = "Höyük Titanı"
 nl = "Grafheuveltitan"
 uk = "Титан Курганів"
 cs = "Mohylový titán"
+sv = "Rösetitan"
 
 [[term]]
 en = "Stone Behemoth"
@@ -777,6 +815,7 @@ tr = "Taş Dev"
 nl = "Stenen Behemoth"
 uk = "Кам’яний Бегемот"
 cs = "Kamenný behemot"
+sv = "Stenbehemot"
 
 [[term]]
 en = "Hollow King"
@@ -797,6 +836,7 @@ tr = "Kof Kral"
 nl = "Holle Koning"
 uk = "Порожній Король"
 cs = "Dutý král"
+sv = "Ihålige kungen"
 
 [[term]]
 en = "Obsidian Sentinel"
@@ -817,6 +857,7 @@ tr = "Obsidyen Nöbetçi"
 nl = "Obsidiaanwachter"
 uk = "Обсидіановий Вартовий"
 cs = "Obsidiánový strážce"
+sv = "Obsidianväktare"
 
 [[term]]
 en = "Iron Castellan"
@@ -837,6 +878,7 @@ tr = "Demir Kale Ağası"
 nl = "IJzeren Slotvoogd"
 uk = "Залізний Каштелян"
 cs = "Železný kastelán"
+sv = "Järnkastellan"
 
 [[term]]
 en = "Tidecaller"
@@ -857,6 +899,7 @@ tr = "Gelgit Çağıran"
 nl = "Getijroepster"
 uk = "Закликачка Припливів"
 cs = "Vyvolávačka přílivu"
+sv = "Tidvattenkallerska"
 
 [[term]]
 en = "Dunecaller"
@@ -877,6 +920,7 @@ tr = "Kumul Çağıran"
 nl = "Duinroeper"
 uk = "Закликач Дюн"
 cs = "Vyvolávač dun"
+sv = "Dynkallare"
 
 [[term]]
 en = "Thornwarden"
@@ -897,6 +941,7 @@ tr = "Diken Bekçisi"
 nl = "Doornhoeder"
 uk = "Страж Терену"
 cs = "Strážce trnů"
+sv = "Törnväktare"
 
 [[term]]
 en = "Veil Serpent"
@@ -916,6 +961,7 @@ tr = "Peçe Yılanı"
 nl = "Sluierslang"
 uk = "Змій Завіси"
 cs = "Had Závoje"
+sv = "Slöjorm"
 
 [[term]]
 en = "wyvern"
@@ -935,6 +981,7 @@ tr = "vivern"
 nl = "wyvern"
 uk = "віверна"
 cs = "wyverna"
+sv = "wyvern"
 
 [[term]]
 en = "Cinderling"
@@ -955,6 +1002,7 @@ tr = "Kıvılcık"
 nl = "Sintelling"
 uk = "Іскрик"
 cs = "Škvárek"
+sv = "Askling"
 
 [[term]]
 en = "Drowner"
@@ -975,6 +1023,7 @@ tr = "Boğucu"
 nl = "Verdrinker"
 uk = "Утопленик"
 cs = "Utopenec"
+sv = "Dränkare"
 
 [[term]]
 en = "Gnawer"
@@ -995,6 +1044,7 @@ tr = "Kemirgen"
 nl = "Knager"
 uk = "Гризун"
 cs = "Hryzal"
+sv = "Gnagare"
 
 [[term]]
 en = "Gust Owl"
@@ -1015,6 +1065,7 @@ tr = "Bora Baykuşu"
 nl = "Windstootuil"
 uk = "Сова поривів"
 cs = "Sova poryvů"
+sv = "Byuggla"
 
 [[term]]
 en = "Roller"
@@ -1035,6 +1086,7 @@ tr = "Yuvarlak"
 nl = "Roller"
 uk = "Котун"
 cs = "Kutálec"
+sv = "Rullare"
 
 [[term]]
 en = "Stumpling"
@@ -1055,6 +1107,7 @@ tr = "Kütükçük"
 nl = "Stompeling"
 uk = "Пеньок"
 cs = "Pařízek"
+sv = "Stubbling"
 
 [[term]]
 en = "Bramble"
@@ -1075,6 +1128,7 @@ tr = "Böğürtlen"
 nl = "Braamrank"
 uk = "Ожинник"
 cs = "Ostružiník"
+sv = "Taggranka"
 
 [[term]]
 en = "Glintfin"
@@ -1095,6 +1149,7 @@ tr = "Parıltıyüzgeç"
 nl = "Glinstervin"
 uk = "Блископер"
 cs = "Třpytploutvec"
+sv = "Glittfena"
 
 [[term]]
 en = "Shoalback"
@@ -1115,6 +1170,7 @@ tr = "Sürüsırt"
 nl = "Scholrug"
 uk = "Зграєспин"
 cs = "Hejnohřbet"
+sv = "Stimrygg"
 
 [[term]]
 en = "Mossback"
@@ -1135,6 +1191,7 @@ tr = "Yosunsırt"
 nl = "Mosrug"
 uk = "Мохоспин"
 cs = "Mechohřbet"
+sv = "Mossrygg"
 
 [[term]]
 en = "Shardling"
@@ -1155,6 +1212,7 @@ tr = "Kırıkçık"
 nl = "Scherfling"
 uk = "Уламчик"
 cs = "Střípek"
+sv = "Skärvling"
 
 [[term]]
 en = "Slagcrawler"
@@ -1175,6 +1233,7 @@ tr = "Cürufsürüngen"
 nl = "Slakkenkruiper"
 uk = "Шлакоповз"
 cs = "Struskolez"
+sv = "Slaggkrypare"
 
 [[term]]
 en = "Dunelurker"
@@ -1195,6 +1254,7 @@ tr = "Kumulpusucu"
 nl = "Duinloerder"
 uk = "Дюнник"
 cs = "Dunočíhal"
+sv = "Dynlurare"
 
 [[term]]
 en = "Snatchling"
@@ -1215,6 +1275,7 @@ tr = "Kapkaççı"
 nl = "Grijpling"
 uk = "Хапунець"
 cs = "Zlodějíček"
+sv = "Snappling"
 
 [[term]]
 en = "Rimeback"
@@ -1235,6 +1296,7 @@ tr = "Kırağısırt"
 nl = "Rijprug"
 uk = "Інеєспин"
 cs = "Námrazohřbet"
+sv = "Rimrygg"
 
 [[term]]
 en = "Frost Shard"
@@ -1255,6 +1317,7 @@ tr = "Ayaz Kırığı"
 nl = "Vorstscherf"
 uk = "Уламок морозу"
 cs = "Mrazivý střep"
+sv = "Frostskärva"
 
 [[term]]
 en = "Brinefang"
@@ -1275,6 +1338,7 @@ tr = "Tuzludiş"
 nl = "Pekeltand"
 uk = "Солезуб"
 cs = "Slanozub"
+sv = "Salttand"
 
 [[term]]
 en = "Gloomborer"
@@ -1295,6 +1359,7 @@ tr = "Karanlıkdelen"
 nl = "Duisterboorder"
 uk = "Мракосвердл"
 cs = "Šerovrt"
+sv = "Mörkerborr"
 
 [[term]]
 en = "Hushstalker"
@@ -1315,6 +1380,7 @@ tr = "Sessizavcı"
 nl = "Stilsluiper"
 uk = "Тихолов"
 cs = "Tichošlap"
+sv = "Tystsmygare"
 
 [[term]]
 en = "Ether Orb"
@@ -1335,6 +1401,7 @@ tr = "Esir Küresi"
 nl = "Etherbol"
 uk = "Сфера етеру"
 cs = "Éterová koule"
+sv = "Eterklot"
 
 [[term]]
 en = "Training Dummy"
@@ -1355,6 +1422,7 @@ tr = "Antrenman Mankeni"
 nl = "Oefenpop"
 uk = "Тренувальне опудало"
 cs = "Cvičná figurína"
+sv = "Träningsdocka"
 
 [[term]]
 en = "Furnace"
@@ -1375,6 +1443,7 @@ tr = "Ocak"
 nl = "Oven"
 uk = "Піч"
 cs = "Pec"
+sv = "Ugn"
 
 [[term]]
 en = "Crafting Table"
@@ -1395,6 +1464,7 @@ tr = "Üretim Masası"
 nl = "Werkbank"
 uk = "Верстак"
 cs = "Pracovní stůl"
+sv = "Arbetsbänk"
 
 [[term]]
 en = "Anvil"
@@ -1415,6 +1485,7 @@ tr = "Örs"
 nl = "Aambeeld"
 uk = "Ковадло"
 cs = "Kovadlina"
+sv = "Städ"
 
 [[term]]
 en = "Chest"
@@ -1435,6 +1506,7 @@ tr = "Sandık"
 nl = "Kist"
 uk = "Скриня"
 cs = "Truhla"
+sv = "Kista"
 
 [[term]]
 en = "Bedroll"
@@ -1455,6 +1527,7 @@ tr = "Uyku Tulumu"
 nl = "Slaapmat"
 uk = "Спальник"
 cs = "Spacák"
+sv = "Sovsäck"
 
 [[term]]
 en = "Alembic"
@@ -1475,6 +1548,7 @@ tr = "İmbik"
 nl = "Distilleerkolf"
 uk = "Алембік"
 cs = "Alembik"
+sv = "Destillerkolv"
 
 [[term]]
 en = "Engraving Table"
@@ -1495,6 +1569,7 @@ tr = "Oyma Masası"
 nl = "Graveertafel"
 uk = "Гравірувальний стіл"
 cs = "Rytecký stůl"
+sv = "Gravyrbord"
 
 [[term]]
 en = "Rune Stone"
@@ -1515,6 +1590,7 @@ tr = "Rün Taşı"
 nl = "Runensteen"
 uk = "Руновий камінь"
 cs = "Runový kámen"
+sv = "Runsten"
 
 [[term]]
 en = "Rune Crown"
@@ -1535,6 +1611,7 @@ tr = "Rün Tacı"
 nl = "Runenkroon"
 uk = "Рунова корона"
 cs = "Runová koruna"
+sv = "Runkrona"
 
 [[term]]
 en = "Depths Compass"
@@ -1555,6 +1632,7 @@ tr = "Derinlik Pusulası"
 nl = "Dieptekompas"
 uk = "Компас глибин"
 cs = "Kompas hlubin"
+sv = "Djupkompass"
 
 [[term]]
 en = "Rift Pearl"
@@ -1575,6 +1653,7 @@ tr = "Yarık İncisi"
 nl = "Scheurparel"
 uk = "Перлина розлому"
 cs = "Perla trhliny"
+sv = "Sprickpärla"
 
 [[term]]
 en = "Portal Gun"
@@ -1595,6 +1674,7 @@ tr = "Portal Tabancası"
 nl = "Portaalgeweer"
 uk = "Портальна гармата"
 cs = "Portálová pistole"
+sv = "Portalpistol"
 
 [[term]]
 en = "Ice Axe"
@@ -1615,6 +1695,7 @@ tr = "Buz Kazması"
 nl = "IJsbijl"
 uk = "Льодоруб"
 cs = "Cepín"
+sv = "Isyxa"
 
 [[term]]
 en = "grappling hook"
@@ -1635,6 +1716,7 @@ tr = "kanca"
 nl = "enterhaak"
 uk = "гак-кішка"
 cs = "vrhací hák"
+sv = "änterhake"
 
 [[term]]
 en = "Funnel"
@@ -1655,6 +1737,7 @@ tr = "Huni"
 nl = "Trechter"
 uk = "Лійка"
 cs = "Trychtýř"
+sv = "Tratt"
 
 [[term]]
 en = "Multimeter"
@@ -1675,6 +1758,7 @@ tr = "Multimetre"
 nl = "Multimeter"
 uk = "Мультиметр"
 cs = "Multimetr"
+sv = "Multimeter"
 
 [[term]]
 en = "Ergol"
@@ -1695,6 +1779,7 @@ tr = "Ergol"
 nl = "Ergol"
 uk = "Ергол"
 cs = "Ergol"
+sv = "Ergol"
 
 [[term]]
 en = "Ion Thruster"
@@ -1715,6 +1800,7 @@ tr = "İyon İticisi"
 nl = "Ionenmotor"
 uk = "Іонний двигун"
 cs = "Iontový motor"
+sv = "Jonmotor"
 
 [[term]]
 en = "Air Generator"
@@ -1735,6 +1821,7 @@ tr = "Hava Jeneratörü"
 nl = "Luchtgenerator"
 uk = "Генератор повітря"
 cs = "Generátor vzduchu"
+sv = "Luftgenerator"
 
 [[term]]
 en = "Combustion Generator"
@@ -1755,6 +1842,7 @@ tr = "Yanmalı Jeneratör"
 nl = "Verbrandingsgenerator"
 uk = "Генератор згоряння"
 cs = "Spalovací generátor"
+sv = "Förbränningsgenerator"
 
 [[term]]
 en = "Steam Boiler"
@@ -1775,6 +1863,7 @@ tr = "Buhar Kazanı"
 nl = "Stoomketel"
 uk = "Паровий котел"
 cs = "Parní kotel"
+sv = "Ångpanna"
 
 [[term]]
 en = "Space Suit"
@@ -1795,6 +1884,7 @@ tr = "Uzay Giysisi"
 nl = "Ruimtepak"
 uk = "Скафандр"
 cs = "Skafandr"
+sv = "Rymddräkt"
 
 [[term]]
 en = "Lifeboat"
@@ -1815,6 +1905,7 @@ tr = "Cankurtaran Sandalı"
 nl = "Reddingsboot"
 uk = "Рятувальна шлюпка"
 cs = "Záchranný člun"
+sv = "Livbåt"
 
 [[term]]
 en = "Bronze Ingot"
@@ -1835,3 +1926,4 @@ tr = "Bronz Külçe"
 nl = "Bronzen staaf"
 uk = "Бронзовий зливок"
 cs = "Bronzový ingot"
+sv = "Bronstacka"
