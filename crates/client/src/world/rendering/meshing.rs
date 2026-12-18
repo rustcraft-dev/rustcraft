@@ -815,10 +815,9 @@ impl BlockLooks {
             .into_iter()
             .filter(|id| id.signal().is_some())
             .flat_map(|id| (1..32).map(move |level| (id, level)))
-            // and those of electricity
+            // and those of electricity, the packs' blocks too (the gravity generator)
             .chain(
-                BlockId::ENGINE
-                    .into_iter()
+                BlockId::all()
                     .filter(|id| id.power().is_some())
                     .flat_map(|id| (1..shared::world::power::state::LEVELS).map(move |l| (id, l))),
             )
@@ -2014,7 +2013,7 @@ fn chunk_faces<O: FaceObserver>(
             }
             // A side of a turned block lies on the side it is turned to
             let side = face_normal(&face.direction).map(|normal| turn(normal, &block.direction));
-            if !should_render_face(&blocks, local_block_pos, side, &visibility) {
+            if !should_render_face(&blocks, local_block_pos, side, (block.id, visibility)) {
                 continue;
             }
             if covered_by_portal(world_map, chunk_pos, local_block_pos, side) {
@@ -2420,13 +2419,15 @@ fn covered_by_portal(
             .covers(to_global_pos(chunk_pos, &local_block_pos), side)
 }
 
-/// Whether the face of a block lying on its side `side` (`None` inside it) is seen: a
-/// neighbouring block there may hide it.
+/// Whether the face of a block of `kind` lying on its side `side` (`None` inside it) is seen: a
+/// neighbouring block there may hide it. A transparent block hides the faces of the same block
+/// only, as `is_block_surrounded` says: an air curtain is seen through the retracted hangar
+/// panels before it, glass against ice.
 fn should_render_face(
     blocks: &Neighbourhood,
     local_block_pos: IVec3,
     side: Option<IVec3>,
-    block_visibility: &BlockTransparency,
+    (block_id, block_visibility): Kind,
 ) -> bool {
     let Some(offset) = side else {
         return true;
@@ -2434,16 +2435,16 @@ fn should_render_face(
     // Against a chunk not shown yet, a solid face is drawn: hidden by the chunk once it shows,
     // never a hole through which the inside of the terrain is seen while it does not (#185).
     // Only a solid one: any other would lie on a face of the chunk, or inside its liquid.
-    if *block_visibility == BlockTransparency::Solid && blocks.is_unshown(local_block_pos + offset)
-    {
+    if block_visibility == BlockTransparency::Solid && blocks.is_unshown(local_block_pos + offset) {
         return true;
     }
 
-    if let Some((_, vis)) = blocks.get(local_block_pos + offset) {
+    if let Some((id, vis)) = blocks.get(local_block_pos + offset) {
         match vis {
             BlockTransparency::Solid => false,
             BlockTransparency::Decoration => true,
-            BlockTransparency::Transparent | BlockTransparency::Liquid => *block_visibility != vis,
+            BlockTransparency::Transparent => block_visibility != vis || block_id != id,
+            BlockTransparency::Liquid => block_visibility != vis,
         }
     } else {
         true
@@ -2818,6 +2819,55 @@ mod tests {
         assert_ne!(closed, 6 * 4);
     }
 
+    /// The bug caught: a live air curtain behind a retracted hangar door, unseen from the hall
+    /// through the door: a transparent block hid the faces of any other beside it.
+    #[test]
+    fn a_curtain_of_air_beside_a_retracted_hangar_panel_shows_its_face_to_it() {
+        let tiles: HashMap<String, u32> = ["HangarCurtainLive", "HangarPanelOpen"]
+            .into_iter()
+            .map(String::from)
+            .zip(0..)
+            .collect();
+        let looks = BlockLooks::new(&tiles);
+        let curtain = BlockData {
+            level: shared::world::power::state::LIVE,
+            ..BlockData::new(BlockId::HangarCurtain, BlockDirection::Front)
+        };
+        let panel = BlockData::new(BlockId::HangarPanelOpen, BlockDirection::Front);
+        let at = IVec3::new(5, 4, 4);
+        let vertices = |blocks: &[(IVec3, BlockData)]| {
+            let mut chunk = Chunk::new();
+            for &(pos, block) in blocks {
+                chunk.set(pos, block);
+            }
+            let mut world = ChunkMap::default();
+            world.insert_chunk(IVec3::ZERO, chunk.clone());
+            generate_chunk_mesh(&world, &chunk, &IVec3::ZERO, &looks)
+                .solid_mesh
+                .map_or(0, |mesh| mesh.count_vertices())
+        };
+        let alone = vertices(&[(at, curtain)]) + vertices(&[(at - IVec3::X, panel)]);
+        assert!(alone > 0);
+        assert_eq!(
+            vertices(&[(at, curtain), (at - IVec3::X, panel)]),
+            alone,
+            "each draws its face toward the other"
+        );
+        // as glass hides the faces of glass
+        let glass = BlockData::new(BlockId::Glass, BlockDirection::Front);
+        let tiles = HashMap::from([("Glass".to_string(), 0)]);
+        let looks = BlockLooks::new(&tiles);
+        let mut chunk = Chunk::new();
+        chunk.set(at, glass);
+        chunk.set(at - IVec3::X, glass);
+        let mut world = ChunkMap::default();
+        world.insert_chunk(IVec3::ZERO, chunk.clone());
+        let joined = generate_chunk_mesh(&world, &chunk, &IVec3::ZERO, &looks)
+            .solid_mesh
+            .map_or(0, |mesh| mesh.count_vertices());
+        assert!(joined < 2 * 6 * 4, "{joined}");
+    }
+
     fn cracked_stone_mesh(tiles: &HashMap<String, u32>, progress: u8) -> usize {
         let mut chunk = Chunk::new();
         let block = BlockData::new(BlockId::Stone, BlockDirection::Front);
@@ -2828,6 +2878,44 @@ mod tests {
         generate_chunk_mesh(&world, &chunk, &IVec3::ZERO, &BlockLooks::new(tiles))
             .solid_mesh
             .map_or(0, |mesh| mesh.count_vertices())
+    }
+
+    /// The bug caught: a block of electricity of a pack, as the gravity generator of the pack
+    /// space, drawn at rest whatever its state, its front never lit once fed: the looks of the
+    /// states were made for the engine's blocks only.
+    #[test]
+    fn every_block_of_electricity_is_drawn_in_each_of_its_states() {
+        use shared::world::power::state::LEVELS;
+        let looks = engine_looks();
+        let names = |shape: &VoxelShape| {
+            shape
+                .faces
+                .iter()
+                .map(|f| f.texture.clone())
+                .collect::<Vec<_>>()
+        };
+        let generator = BlockId::from_name("gravity_generator").expect("the pack space");
+        assert!(!BlockId::ENGINE.contains(&generator));
+        let state = |id, level| BlockData {
+            level,
+            ..BlockData::new(id, BlockDirection::Front)
+        };
+        let fed = state(generator, shared::world::gravity_generator::FED);
+        assert_ne!(
+            names(&looks.of(&fed).shape),
+            names(&looks.of(&state(generator, 0)).shape),
+            "a fed generator is drawn otherwise than an unfed one"
+        );
+        for id in BlockId::all().filter(|id| id.power().is_some()) {
+            for level in 1..LEVELS {
+                let block = state(id, level);
+                assert_eq!(
+                    names(&looks.of(&block).shape),
+                    names(&VoxelShape::create_from_block(&block)),
+                    "{id:?} at {level}"
+                );
+            }
+        }
     }
 
     /// The looks of the blocks of the engine, a texture each, every texture wholly opaque.
