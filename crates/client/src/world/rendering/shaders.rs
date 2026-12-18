@@ -416,10 +416,15 @@ pub fn shaders_plugin(app: &mut App) {
                     drop_stale_background_motion_vectors,
                 )
                     .in_set(bevy::render::RenderSystems::PrepareAssets),
-                // Once Bevy made the bind groups of the frame, before it filters the map
+                // Before Bevy makes the bind groups of the frame, which it would make for nothing
+                // on a frame that does not filter the map
                 pace_the_sky_map_render
+                    .after(bevy::render::RenderSystems::PrepareResourcesFlush)
+                    .before(bevy::render::RenderSystems::PrepareBindGroups),
+                // Once Bevy made them, before the render graph draws the map
+                skip_the_sky_map_draw
+                    .after(pace_the_sky_map_render)
                     .after(bevy::render::RenderSystems::PrepareBindGroups)
-                    .before(bevy::pbr::generate::downsampling_system)
                     .before(bevy::render::RenderSystems::Render),
             ),
         );
@@ -1128,13 +1133,19 @@ impl SkyMapPacer {
 /// every frame (`bevy_pbr::atmosphere::environment`, private).
 const PROBE_BIND_GROUPS: &str = "bevy_pbr::atmosphere::environment::AtmosphereProbeBindGroups";
 
-/// Bevy 0.19.1: in the render world, once the bind groups of the frame are made and before the
-/// map of the sky is filtered, takes from the cameras of the sky's map the bind groups of what
-/// `SkyMapPacer` skips this frame: the map's (`AtmosphereProbeBindGroups`, private, found by
-/// its name, which Bevy's `debug` feature keeps), which `atmosphere_environment` draws it with
-/// in the render graph of each camera with an atmosphere, and the filtering's
-/// (`GeneratorBindGroups`). Bevy makes both again on the next frame. Without the first, found
-/// no more, the map is drawn on every frame and only its filtering is paced.
+/// Whether the map of the sky is drawn this frame, as `pace_the_sky_map_render` decided for
+/// `skip_the_sky_map_draw`.
+#[derive(Resource, Default)]
+struct SkyMapDraw(bool);
+
+/// Bevy 0.19.1: in the render world, once the textures of the frame are made and before its bind
+/// groups are, decides with `SkyMapPacer` whether the map of the sky is drawn and filtered this
+/// frame. On a frame that does not filter it, takes from the cameras of the sky's map the
+/// texture the filtering works in (`IntermediateTextures`, which Bevy gives them again on each
+/// frame), so that Bevy makes none of the filtering's bind groups, views and buffers
+/// (`prepare_generated_environment_map_bind_groups`), and the filtering's bind groups of the
+/// last frame that filtered (`GeneratorBindGroups`), so that `downsampling_system` and
+/// `filtering_system` do nothing.
 #[allow(clippy::type_complexity)]
 fn pace_the_sky_map_render(
     world: &mut World,
@@ -1145,9 +1156,6 @@ fn pace_the_sky_map_render(
     )>,
     lights: &mut QueryState<&bevy::pbr::ExtractedDirectionalLight>,
     mut pacer: Local<SkyMapPacer>,
-    mut probe_groups: Local<Option<bevy::ecs::component::ComponentId>>,
-    mut looked_among: Local<usize>,
-    mut frames_without: Local<u32>,
 ) {
     let found: Vec<(Entity, TextureId, f32)> = maps
         .iter(world)
@@ -1158,25 +1166,8 @@ fn pace_the_sky_map_render(
         .collect();
     if found.is_empty() {
         pacer.forget();
+        world.insert_resource(SkyMapDraw(true));
         return;
-    }
-    let known = world.components().len();
-    if probe_groups.is_none() && known != *looked_among {
-        *looked_among = known;
-        *probe_groups = world
-            .components()
-            .iter_registered()
-            .find(|info| info.name().to_string() == PROBE_BIND_GROUPS)
-            .map(|info| info.id());
-    }
-    if probe_groups.is_none() {
-        *frames_without += 1;
-        if *frames_without == 60 {
-            error!(
-                "No {PROBE_BIND_GROUPS} in the render world: the map of the sky is drawn on every \
-                 frame"
-            );
-        }
     }
     let sky_lights: Vec<(Vec3, Vec3)> = lights
         .iter(world)
@@ -1200,13 +1191,53 @@ fn pace_the_sky_map_render(
         },
     };
     let (draw, filter) = pacer.frame(frame);
-    for (entity, ..) in found {
-        let mut camera = world.entity_mut(entity);
-        if let Some(groups) = probe_groups.filter(|_| !draw) {
-            camera.remove_by_id(groups);
+    world.insert_resource(SkyMapDraw(draw));
+    if !filter {
+        for (entity, ..) in found {
+            world.entity_mut(entity).remove::<(
+                bevy::pbr::generate::IntermediateTextures,
+                bevy::pbr::generate::GeneratorBindGroups,
+            )>();
         }
-        if !filter {
-            camera.remove::<bevy::pbr::generate::GeneratorBindGroups>();
+    }
+}
+
+/// Bevy 0.19.1: once the bind groups of the frame are made, takes from the cameras of the sky's
+/// map the bind groups of the map (`AtmosphereProbeBindGroups`, private, found by its name,
+/// which Bevy's `debug` feature keeps) on a frame `pace_the_sky_map_render` does not draw it:
+/// `atmosphere_environment` draws it with them in the render graph of each camera with an
+/// atmosphere. Bevy makes them again on the next frame. Without them, found no more, the map is
+/// drawn on every frame and only its filtering is paced.
+fn skip_the_sky_map_draw(
+    world: &mut World,
+    maps: &mut QueryState<Entity, With<bevy::pbr::generate::RenderEnvironmentMap>>,
+    mut probe_groups: Local<Option<bevy::ecs::component::ComponentId>>,
+    mut looked_among: Local<usize>,
+    mut frames_without: Local<u32>,
+) {
+    let known = world.components().len();
+    if probe_groups.is_none() && known != *looked_among {
+        *looked_among = known;
+        *probe_groups = world
+            .components()
+            .iter_registered()
+            .find(|info| info.name().to_string() == PROBE_BIND_GROUPS)
+            .map(|info| info.id());
+    }
+    let found: Vec<Entity> = maps.iter(world).collect();
+    if probe_groups.is_none() && !found.is_empty() {
+        *frames_without += 1;
+        if *frames_without == 60 {
+            error!(
+                "No {PROBE_BIND_GROUPS} in the render world: the map of the sky is drawn on every \
+                 frame"
+            );
+        }
+    }
+    let draw = world.get_resource::<SkyMapDraw>().is_none_or(|draw| draw.0);
+    if let Some(groups) = probe_groups.filter(|_| !draw) {
+        for entity in found {
+            world.entity_mut(entity).remove_by_id(groups);
         }
     }
 }
@@ -2196,8 +2227,10 @@ mod tests {
              order, and that `{PROBE_TEXTURES}` is still the name of what it takes; that \
              `atmosphere_environment` still draws the sky's map with `{PROBE_BIND_GROUPS}`, \
              made again each frame, and that `downsampling_system` and `filtering_system` still \
-             filter it before the render graph with `GeneratorBindGroups` \
-             (`pace_the_sky_map_render`), then update this test"
+             filter it before the render graph with `GeneratorBindGroups`, which \
+             `prepare_generated_environment_map_bind_groups` makes only for a camera with the \
+             `IntermediateTextures` given again each frame (`pace_the_sky_map_render`), then \
+             update this test"
         );
         // Its name is found only with Bevy's `debug` feature, which names the components
         let mut world = World::new();
