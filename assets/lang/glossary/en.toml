@@ -16,6 +16,7 @@ ja = "ヴェール"
 it = "Velo"
 "zh-Hans" = "帷幕"
 "zh-Hant" = "帷幕"
+pl = "Zasłona"
 
 [[term]]
 en = "the Abyss"
@@ -30,6 +31,7 @@ ja = "深淵"
 it = "l'Abisso"
 "zh-Hans" = "深渊"
 "zh-Hant" = "深淵"
+pl = "Otchłań"
 
 [[term]]
 en = "the Void"
@@ -44,6 +46,7 @@ ja = "虚空"
 it = "il Vuoto"
 "zh-Hans" = "虚空"
 "zh-Hant" = "虛空"
+pl = "Pustka"
 
 [[term]]
 en = "the depths"
@@ -57,6 +60,7 @@ ja = "深層"
 it = "le profondità"
 "zh-Hans" = "深层"
 "zh-Hant" = "深層"
+pl = "głębiny"
 
 [[term]]
 en = "the Skyway"
@@ -71,6 +75,7 @@ ja = "スカイウェイ"
 it = "la Via Celeste"
 "zh-Hans" = "天空之路"
 "zh-Hant" = "天空之路"
+pl = "Niebiański Szlak"
 
 [[term]]
 en = "the Orb"
@@ -85,6 +90,7 @@ ja = "オーブ"
 it = "l'Orbe"
 "zh-Hans" = "宝珠"
 "zh-Hant" = "寶珠"
+pl = "Kula"
 
 [[term]]
 en = "Bed Wars"
@@ -99,6 +105,7 @@ ja = "ベッドウォーズ"
 it = "Bed Wars"
 "zh-Hans" = "起床战争"
 "zh-Hant" = "起床戰爭"
+pl = "Bed Wars"
 
 [[term]]
 en = "Skyblock"
@@ -113,6 +120,7 @@ ja = "Skyblock"
 it = "Skyblock"
 "zh-Hans" = "Skyblock"
 "zh-Hant" = "Skyblock"
+pl = "Skyblock"
 
 [[term]]
 en = "Lobby"
@@ -127,6 +135,7 @@ ja = "ロビー"
 it = "Lobby"
 "zh-Hans" = "大厅"
 "zh-Hant" = "大廳"
+pl = "Lobby"
 
 [[term]]
 en = "Hub"
@@ -141,6 +150,7 @@ ja = "ハブ"
 it = "Hub"
 "zh-Hans" = "Hub"
 "zh-Hant" = "Hub"
+pl = "Hub"
 
 [[term]]
 en = "Village"
@@ -155,6 +165,7 @@ ja = "村"
 it = "Villaggio"
 "zh-Hans" = "村庄"
 "zh-Hant" = "村莊"
+pl = "Wioska"
 
 [[term]]
 en = "Codex"
@@ -169,6 +180,7 @@ ja = "コデックス"
 it = "Codex"
 "zh-Hans" = "图鉴"
 "zh-Hant" = "圖鑑"
+pl = "Kodeks"
 
 [[term]]
 en = "Journal"
@@ -183,6 +195,7 @@ ja = "ジャーナル"
 it = "Diario"
 "zh-Hans" = "日志"
 "zh-Hant" = "日誌"
+pl = "Dziennik"
 
 [[term]]
 en = "Singleplayer"
@@ -197,6 +210,7 @@ ja = "シングルプレイ"
 it = "Giocatore singolo"
 "zh-Hans" = "单人游戏"
 "zh-Hant" = "單人遊戲"
+pl = "Jeden gracz"
 
 [[term]]
 en = "Multiplayer"
@@ -211,6 +225,7 @@ ja = "マルチプレイ"
 it = "Multigiocatore"
 "zh-Hans" = "多人游戏"
 "zh-Hant" = "多人遊戲"
+pl = "Wielu graczy"
 
 [[term]]
 en = "Official server"
@@ -225,6 +240,7 @@ ja = "公式サーバー"
 it = "Server ufficiale"
 "zh-Hans" = "官方服务器"
 "zh-Hant" = "官方伺服器"
+pl = "Serwer oficjalny"
 
 [[term]]
 en = "Content & Mods"
@@ -239,6 +255,7 @@ ja = "コンテンツとMod"
 it = "Contenuti e mod"
 "zh-Hans" = "内容与模组"
 "zh-Hant" = "內容與模組"
+pl = "Treści i mody"
 
 [[term]]
 en = "Replays"
@@ -253,6 +270,7 @@ ja = "リプレイ"
 it = "Replay"
 "zh-Hans" = "回放"
 "zh-Hant" = "回放"
+pl = "Powtórki"
 
 [[term]]
 en = "Mini-game bench"
@@ -267,6 +285,7 @@ ja = "ミニゲーム試験台"
 it = "Banco di prova"
 "zh-Hans" = "小游戏试验台"
 "zh-Hant" = "小遊戲試驗檯"
+pl = "Stanowisko testowe"
 
 [[term]]
 en = "Settings"
@@ -281,6 +300,7 @@ ja = "設定"
 it = "Impostazioni"
 "zh-Hans" = "设置"
 "zh-Hant" = "設定"
+pl = "Ustawienia"
 
 [[term]]
 en = "Friends"
@@ -295,6 +315,7 @@ ja = "フレンド"
 it = "Amici"
 "zh-Hans" = "好友"
 "zh-Hant" = "好友"
+pl = "Znajomi"
 
 [[term]]
 en = "Achievements"
@@ -309,6 +330,7 @@ ja = "実績"
 it = "Obiettivi"
 "zh-Hans" = "成就"
 "zh-Hant" = "成就"
+pl = "Osiągnięcia"
 
 [[term]]
 en = "Shards"
@@ -323,6 +345,7 @@ ja = "シャード"
 it = "Schegge"
 "zh-Hans" = "碎晶"
 "zh-Hant" = "碎晶"
+pl = "Odłamki"
 
 [[term]]
 en = "Architect"
@@ -337,6 +360,7 @@ ja = "建築家"
 it = "Architetto"
 "zh-Hans" = "建筑师"
 "zh-Hant" = "建築師"
+pl = "Architekt"
 
 [[term]]
 en = "Survival"
@@ -350,6 +374,7 @@ ja = "サバイバル"
 it = "Sopravvivenza"
 "zh-Hans" = "生存"
 "zh-Hant" = "生存"
+pl = "Przetrwanie"
 
 [[term]]
 en = "Creative"
@@ -364,6 +389,7 @@ ja = "クリエイティブ"
 it = "Creativa"
 "zh-Hans" = "创造"
 "zh-Hant" = "創造"
+pl = "Kreatywny"
 
 [[term]]
 en = "Adventure"
@@ -378,6 +404,7 @@ ja = "アドベンチャー"
 it = "Avventura"
 "zh-Hans" = "冒险"
 "zh-Hant" = "冒險"
+pl = "Przygoda"
 
 [[term]]
 en = "Spectator"
@@ -392,6 +419,7 @@ ja = "スペクテイター"
 it = "Spettatore"
 "zh-Hans" = "旁观"
 "zh-Hant" = "旁觀"
+pl = "Obserwator"
 
 [[term]]
 en = "Claude"
@@ -405,6 +433,7 @@ ja = "Claude"
 it = "Claude"
 "zh-Hans" = "Claude"
 "zh-Hant" = "Claude"
+pl = "Claude"
 
 [[term]]
 en = "rustcraft"
@@ -418,6 +447,7 @@ ja = "rustcraft"
 it = "rustcraft"
 "zh-Hans" = "rustcraft"
 "zh-Hant" = "rustcraft"
+pl = "rustcraft"
 
 [[term]]
 en = "Ember Mother"
@@ -432,6 +462,7 @@ ja = "残り火の母"
 it = "Madre delle Braci"
 "zh-Hans" = "余烬之母"
 "zh-Hant" = "餘燼之母"
+pl = "Matka Żaru"
 
 [[term]]
 en = "Mother's Ember"
@@ -446,6 +477,7 @@ ja = "母の残り火"
 it = "Brace madre"
 "zh-Hans" = "母亲的余烬"
 "zh-Hant" = "母親的餘燼"
+pl = "Żar Matki"
 
 [[term]]
 en = "Ember"
@@ -460,6 +492,7 @@ ja = "残り火"
 it = "Brace"
 "zh-Hans" = "余烬"
 "zh-Hant" = "餘燼"
+pl = "Żar"
 
 [[term]]
 en = "Ember Wings"
@@ -474,6 +507,7 @@ ja = "残り火の翼"
 it = "Ali di Brace"
 "zh-Hans" = "余烬之翼"
 "zh-Hant" = "餘燼之翼"
+pl = "Skrzydła Żaru"
 
 [[term]]
 en = "Emberforged"
@@ -487,6 +521,7 @@ ja = "残り火鍛え"
 it = "forgiabrace"
 "zh-Hans" = "余烬锻造"
 "zh-Hant" = "餘燼鍛造"
+pl = "żarokuty"
 
 [[term]]
 en = "Ember Buckle"
@@ -501,6 +536,7 @@ ja = "残り火のバックル"
 it = "Fibbia di brace"
 "zh-Hans" = "余烬扣环"
 "zh-Hant" = "餘燼釦環"
+pl = "Klamra żaru"
 
 [[term]]
 en = "Ember Wyrm"
@@ -515,6 +551,7 @@ ja = "残り火のワーム"
 it = "Wyrm di Brace"
 "zh-Hans" = "余烬飞龙"
 "zh-Hant" = "餘燼飛龍"
+pl = "Smok Żaru"
 
 [[term]]
 en = "Cairn Titan"
@@ -529,6 +566,7 @@ ja = "ケルンの巨人"
 it = "Titano dei Tumuli"
 "zh-Hans" = "石冢泰坦"
 "zh-Hant" = "石冢泰坦"
+pl = "Tytan Kurhanów"
 
 [[term]]
 en = "Stone Behemoth"
@@ -543,6 +581,7 @@ ja = "石のベヒモス"
 it = "Behemoth di Pietra"
 "zh-Hans" = "石之巨兽"
 "zh-Hant" = "石之巨獸"
+pl = "Kamienny Behemot"
 
 [[term]]
 en = "Hollow King"
@@ -557,6 +596,7 @@ ja = "虚ろの王"
 it = "Re Cavo"
 "zh-Hans" = "空洞之王"
 "zh-Hant" = "空洞之王"
+pl = "Pusty Król"
 
 [[term]]
 en = "Obsidian Sentinel"
@@ -571,6 +611,7 @@ ja = "黒曜石の番兵"
 it = "Sentinella d'ossidiana"
 "zh-Hans" = "黑曜石哨兵"
 "zh-Hant" = "黑曜石哨兵"
+pl = "Obsydianowy Strażnik"
 
 [[term]]
 en = "Iron Castellan"
@@ -585,6 +626,7 @@ ja = "鉄の城代"
 it = "Castellano di ferro"
 "zh-Hans" = "钢铁城主"
 "zh-Hant" = "鋼鐵城主"
+pl = "Żelazny Kasztelan"
 
 [[term]]
 en = "Tidecaller"
@@ -599,6 +641,7 @@ ja = "潮呼び"
 it = "Richiamamaree"
 "zh-Hans" = "唤潮者"
 "zh-Hant" = "喚潮者"
+pl = "Zaklinaczka Fal"
 
 [[term]]
 en = "Dunecaller"
@@ -613,6 +656,7 @@ ja = "砂丘呼び"
 it = "Richiamadune"
 "zh-Hans" = "唤沙者"
 "zh-Hant" = "喚沙者"
+pl = "Zaklinacz Wydm"
 
 [[term]]
 en = "Thornwarden"
@@ -627,6 +671,7 @@ ja = "茨の番人"
 it = "Guardiano dei rovi"
 "zh-Hans" = "荆棘守卫"
 "zh-Hant" = "荊棘守衛"
+pl = "Strażnik Cierni"
 
 [[term]]
 en = "Veil Serpent"
@@ -640,6 +685,7 @@ ja = "ヴェールの大蛇"
 it = "Fenditore"
 "zh-Hans" = "帷幕巨蛇"
 "zh-Hant" = "帷幕巨蛇"
+pl = "Wąż Zasłony"
 
 [[term]]
 en = "wyvern"
@@ -653,6 +699,7 @@ ja = "ワイバーン"
 it = "viverna"
 "zh-Hans" = "双足飞龙"
 "zh-Hant" = "雙足飛龍"
+pl = "wiwerna"
 
 [[term]]
 en = "Cinderling"
@@ -667,6 +714,7 @@ ja = "燃えかす"
 it = "Favilla"
 "zh-Hans" = "灰烬精"
 "zh-Hant" = "灰燼精"
+pl = "Iskrzak"
 
 [[term]]
 en = "Drowner"
@@ -681,6 +729,7 @@ ja = "溺れ人"
 it = "Annegatore"
 "zh-Hans" = "溺尸"
 "zh-Hant" = "溺屍"
+pl = "Topielec"
 
 [[term]]
 en = "Gnawer"
@@ -695,6 +744,7 @@ ja = "かじり虫"
 it = "Rosicchiatore"
 "zh-Hans" = "啃噬者"
 "zh-Hant" = "啃噬者"
+pl = "Gryzoń"
 
 [[term]]
 en = "Gust Owl"
@@ -709,6 +759,7 @@ ja = "突風フクロウ"
 it = "Gufo delle raffiche"
 "zh-Hans" = "疾风鸮"
 "zh-Hant" = "疾風鴞"
+pl = "Sowa wichrów"
 
 [[term]]
 en = "Roller"
@@ -723,6 +774,7 @@ ja = "ころがり"
 it = "Rotolone"
 "zh-Hans" = "滚滚虫"
 "zh-Hant" = "滾滾蟲"
+pl = "Turlak"
 
 [[term]]
 en = "Stumpling"
@@ -737,6 +789,7 @@ ja = "切り株っ子"
 it = "Ceppetto"
 "zh-Hans" = "树桩怪"
 "zh-Hant" = "樹樁怪"
+pl = "Pniaczek"
 
 [[term]]
 en = "Bramble"
@@ -751,6 +804,7 @@ ja = "イバラ"
 it = "Rovo"
 "zh-Hans" = "荆棘怪"
 "zh-Hant" = "荊棘怪"
+pl = "Jeżyniec"
 
 [[term]]
 en = "Glintfin"
@@ -765,6 +819,7 @@ ja = "きらめきビレ"
 it = "Lucipinna"
 "zh-Hans" = "闪鳍鱼"
 "zh-Hant" = "閃鰭魚"
+pl = "Błyskopłetwiec"
 
 [[term]]
 en = "Shoalback"
@@ -779,6 +834,7 @@ ja = "群れ背"
 it = "Dorso d'argento"
 "zh-Hans" = "群背鱼"
 "zh-Hant" = "群背魚"
+pl = "Ławicowiec"
 
 [[term]]
 en = "Mossback"
@@ -793,6 +849,7 @@ ja = "コケ背"
 it = "Dorsomuschio"
 "zh-Hans" = "苔背龟"
 "zh-Hant" = "苔背龜"
+pl = "Mchogrzbiet"
 
 [[term]]
 en = "Shardling"
@@ -807,6 +864,7 @@ ja = "かけらっ子"
 it = "Scheggetta"
 "zh-Hans" = "碎晶怪"
 "zh-Hant" = "碎晶怪"
+pl = "Okruszek"
 
 [[term]]
 en = "Slagcrawler"
@@ -821,6 +879,7 @@ ja = "スラグ這い"
 it = "Striscia-scorie"
 "zh-Hans" = "熔渣爬虫"
 "zh-Hant" = "熔渣爬蟲"
+pl = "Żużlopełz"
 
 [[term]]
 en = "Dunelurker"
@@ -835,6 +894,7 @@ ja = "砂丘潜み"
 it = "Spia-dune"
 "zh-Hans" = "潜沙者"
 "zh-Hant" = "潛沙者"
+pl = "Wydmiak"
 
 [[term]]
 en = "Snatchling"
@@ -849,6 +909,7 @@ ja = "ひったくり"
 it = "Arraffino"
 "zh-Hans" = "窃贼怪"
 "zh-Hant" = "竊賊怪"
+pl = "Złodziejek"
 
 [[term]]
 en = "Rimeback"
@@ -863,6 +924,7 @@ ja = "霜背"
 it = "Dorsogelo"
 "zh-Hans" = "霜背兽"
 "zh-Hant" = "霜背獸"
+pl = "Szronogrzbiet"
 
 [[term]]
 en = "Frost Shard"
@@ -877,6 +939,7 @@ ja = "霜のかけら"
 it = "Scheggia di gelo"
 "zh-Hans" = "霜晶碎片"
 "zh-Hant" = "霜晶碎片"
+pl = "Odłamek mrozu"
 
 [[term]]
 en = "Brinefang"
@@ -891,6 +954,7 @@ ja = "潮牙"
 it = "Zannasalsa"
 "zh-Hans" = "咸牙鱼"
 "zh-Hant" = "鹹牙魚"
+pl = "Solokieł"
 
 [[term]]
 en = "Gloomborer"
@@ -905,6 +969,7 @@ ja = "闇穿ち"
 it = "Scavatenebre"
 "zh-Hans" = "幽钻虫"
 "zh-Hant" = "幽鑽蟲"
+pl = "Mrokowiert"
 
 [[term]]
 en = "Hushstalker"
@@ -919,6 +984,7 @@ ja = "忍び寄り"
 it = "Silenziatore"
 "zh-Hans" = "无声潜行者"
 "zh-Hant" = "無聲潛行者"
+pl = "Cichołaz"
 
 [[term]]
 en = "Ether Orb"
@@ -933,6 +999,7 @@ ja = "エーテルオーブ"
 it = "Orbe d'etere"
 "zh-Hans" = "以太宝珠"
 "zh-Hant" = "以太寶珠"
+pl = "Kula eteru"
 
 [[term]]
 en = "Training Dummy"
@@ -947,6 +1014,7 @@ ja = "練習用カカシ"
 it = "Manichino d'allenamento"
 "zh-Hans" = "训练假人"
 "zh-Hant" = "訓練假人"
+pl = "Manekin treningowy"
 
 [[term]]
 en = "Furnace"
@@ -961,6 +1029,7 @@ ja = "かまど"
 it = "Fornace"
 "zh-Hans" = "熔炉"
 "zh-Hant" = "熔爐"
+pl = "Piec"
 
 [[term]]
 en = "Crafting Table"
@@ -975,6 +1044,7 @@ ja = "作業台"
 it = "Banco da lavoro"
 "zh-Hans" = "工作台"
 "zh-Hant" = "工作臺"
+pl = "Stół warsztatowy"
 
 [[term]]
 en = "Anvil"
@@ -989,6 +1059,7 @@ ja = "金床"
 it = "Incudine"
 "zh-Hans" = "铁砧"
 "zh-Hant" = "鐵砧"
+pl = "Kowadło"
 
 [[term]]
 en = "Chest"
@@ -1003,6 +1074,7 @@ ja = "チェスト"
 it = "Baule"
 "zh-Hans" = "箱子"
 "zh-Hant" = "箱子"
+pl = "Skrzynia"
 
 [[term]]
 en = "Bedroll"
@@ -1017,6 +1089,7 @@ ja = "寝袋"
 it = "Giaciglio"
 "zh-Hans" = "铺盖"
 "zh-Hant" = "鋪蓋"
+pl = "Śpiwór"
 
 [[term]]
 en = "Alembic"
@@ -1031,6 +1104,7 @@ ja = "蒸留器"
 it = "Alambicco"
 "zh-Hans" = "蒸馏器"
 "zh-Hant" = "蒸餾器"
+pl = "Alembik"
 
 [[term]]
 en = "Engraving Table"
@@ -1045,6 +1119,7 @@ ja = "彫刻台"
 it = "Tavolo d'incisione"
 "zh-Hans" = "雕刻台"
 "zh-Hant" = "雕刻臺"
+pl = "Stół grawerski"
 
 [[term]]
 en = "Rune Stone"
@@ -1059,6 +1134,7 @@ ja = "ルーン石"
 it = "Pietra runica"
 "zh-Hans" = "符文石"
 "zh-Hant" = "符文石"
+pl = "Kamień runiczny"
 
 [[term]]
 en = "Rune Crown"
@@ -1073,6 +1149,7 @@ ja = "ルーンの冠"
 it = "Corona runica"
 "zh-Hans" = "符文王冠"
 "zh-Hant" = "符文王冠"
+pl = "Korona runiczna"
 
 [[term]]
 en = "Depths Compass"
@@ -1087,6 +1164,7 @@ ja = "深層コンパス"
 it = "Bussola delle profondità"
 "zh-Hans" = "深层罗盘"
 "zh-Hant" = "深層羅盤"
+pl = "Kompas głębin"
 
 [[term]]
 en = "Rift Pearl"
@@ -1101,6 +1179,7 @@ ja = "裂け目の真珠"
 it = "Perla della faglia"
 "zh-Hans" = "裂隙珍珠"
 "zh-Hant" = "裂隙珍珠"
+pl = "Perła szczeliny"
 
 [[term]]
 en = "Portal Gun"
@@ -1115,6 +1194,7 @@ ja = "ポータルガン"
 it = "Pistola a portali"
 "zh-Hans" = "传送门枪"
 "zh-Hant" = "傳送門槍"
+pl = "Pistolet portalowy"
 
 [[term]]
 en = "Ice Axe"
@@ -1129,6 +1209,7 @@ ja = "ピッケル"
 it = "Piccozza"
 "zh-Hans" = "冰镐"
 "zh-Hant" = "冰鎬"
+pl = "Czekan"
 
 [[term]]
 en = "grappling hook"
@@ -1143,6 +1224,7 @@ ja = "グラップリングフック"
 it = "rampino"
 "zh-Hans" = "抓钩"
 "zh-Hant" = "抓鉤"
+pl = "kotwiczka"
 
 [[term]]
 en = "Funnel"
@@ -1157,6 +1239,7 @@ ja = "じょうご"
 it = "Imbuto"
 "zh-Hans" = "漏斗"
 "zh-Hant" = "漏斗"
+pl = "Lejek"
 
 [[term]]
 en = "Multimeter"
@@ -1171,6 +1254,7 @@ ja = "マルチメーター"
 it = "Multimetro"
 "zh-Hans" = "万用表"
 "zh-Hant" = "萬用表"
+pl = "Multimetr"
 
 [[term]]
 en = "Ergol"
@@ -1185,6 +1269,7 @@ ja = "エルゴール"
 it = "Ergol"
 "zh-Hans" = "推进剂"
 "zh-Hant" = "推進劑"
+pl = "Ergol"
 
 [[term]]
 en = "Ion Thruster"
@@ -1199,6 +1284,7 @@ ja = "イオンスラスター"
 it = "Propulsore ionico"
 "zh-Hans" = "离子推进器"
 "zh-Hant" = "離子推進器"
+pl = "Silnik jonowy"
 
 [[term]]
 en = "Air Generator"
@@ -1213,6 +1299,7 @@ ja = "空気発生器"
 it = "Generatore d'aria"
 "zh-Hans" = "空气发生器"
 "zh-Hant" = "空氣發生器"
+pl = "Generator powietrza"
 
 [[term]]
 en = "Combustion Generator"
@@ -1227,6 +1314,7 @@ ja = "燃焼発電機"
 it = "Generatore a combustione"
 "zh-Hans" = "燃烧发电机"
 "zh-Hant" = "燃燒發電機"
+pl = "Generator spalinowy"
 
 [[term]]
 en = "Steam Boiler"
@@ -1241,6 +1329,7 @@ ja = "蒸気ボイラー"
 it = "Caldaia a vapore"
 "zh-Hans" = "蒸汽锅炉"
 "zh-Hant" = "蒸汽鍋爐"
+pl = "Kocioł parowy"
 
 [[term]]
 en = "Space Suit"
@@ -1255,6 +1344,7 @@ ja = "宇宙服"
 it = "Tuta spaziale"
 "zh-Hans" = "宇航服"
 "zh-Hant" = "宇航服"
+pl = "Skafander"
 
 [[term]]
 en = "Lifeboat"
@@ -1269,6 +1359,7 @@ ja = "救命ボート"
 it = "Scialuppa"
 "zh-Hans" = "救生艇"
 "zh-Hant" = "救生艇"
+pl = "Szalupa"
 
 [[term]]
 en = "Bronze Ingot"
@@ -1283,3 +1374,4 @@ ja = "青銅インゴット"
 it = "Lingotto di bronzo"
 "zh-Hans" = "青铜锭"
 "zh-Hant" = "青銅錠"
+pl = "Sztabka brązu"
