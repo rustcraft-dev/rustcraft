@@ -1,26 +1,30 @@
 //! The wind rivers of the sky (`shared::world::wind`), as they are seen: flowing streaks along
 //! each river near the camera. Each river is one static mesh of long ribbons ("lanes") around
 //! its axis, a dashed texture on them that one shared material slides along at the speed of the
-//! wind (`StandardMaterial::uv_transform`): no work on the CPU per frame but that offset. Two
+//! wind, on the GPU from the time of the frame (`streaks.wgsl`): no work on the CPU per frame,
+//! and the material is never changed, which would make Bevy prepare it, its bind group and the
+//! streaks' pipelines again on every frame. Two
 //! levels of detail by distance (`VisibilityRange`): many thin lanes near, a few broad ones far.
 //! The rivers are looked up again only when the camera has gone `RELOOK` blocks; those beyond
 //! `FAR_END` are let go. Their sound is `audio::glide`'s.
 
 use std::collections::HashMap;
 
-use bevy::asset::RenderAssetUsages;
+use bevy::asset::{embedded_path, RenderAssetUsages};
 use bevy::camera::visibility::VisibilityRange;
 use bevy::image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
-use bevy::math::Affine2;
 use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use bevy::render::render_resource::{AsBindGroup, Extent3d, TextureDimension, TextureFormat};
+use bevy::shader::ShaderRef;
 use shared::players::constants::WIND_SPEED;
 use shared::world::WindRiver;
 
 use super::ClientWorldMap;
 use crate::camera::CameraController;
+use crate::shader_assets::{embed_shader, embedded_shader};
 use crate::state::{GameSet, GameState};
 
 /// How often the streaks repeat along a lane, in blocks: a dash and a gap.
@@ -48,22 +52,49 @@ const END_FADE: f32 = 16.0;
 #[derive(Component)]
 pub struct WindRiverStreaks;
 
+/// What `streaks.wgsl` adds to the standard material of the streaks: the dashes slid along the
+/// lanes at the speed of the wind.
+#[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
+pub struct StreakFlow {
+    /// x: how many dash periods (`DASH_PERIOD`) the dashes slide by in a second.
+    #[uniform(100)]
+    pub flow: Vec4,
+}
+
+impl Default for StreakFlow {
+    fn default() -> Self {
+        Self {
+            flow: Vec4::new(WIND_SPEED / DASH_PERIOD, 0.0, 0.0, 0.0),
+        }
+    }
+}
+
+impl MaterialExtension for StreakFlow {
+    fn fragment_shader() -> ShaderRef {
+        embedded_shader(embedded_path!("streaks.wgsl"))
+    }
+}
+
+/// The material of the streaks.
+pub type StreakMaterial = ExtendedMaterial<StandardMaterial, StreakFlow>;
+
 /// The material the streaks share, and the rivers drawn, by `key`.
 #[derive(Resource, Default)]
 pub struct DrawnRivers {
-    material: Option<Handle<StandardMaterial>>,
+    material: Option<Handle<StreakMaterial>>,
     drawn: HashMap<[u32; 3], Entity>,
     /// Where the camera was when the rivers were last looked up.
     looked_from: Option<Vec3>,
 }
 
 pub fn wind_rivers_plugin(app: &mut App) {
-    app.init_resource::<DrawnRivers>()
+    embed_shader!(app, "streaks.wgsl");
+    app.add_plugins(MaterialPlugin::<StreakMaterial>::default())
+        .init_resource::<DrawnRivers>()
         .add_systems(OnExit(GameState::Game), forget_rivers)
         .add_systems(
             Update,
-            (draw_wind_rivers, flow_streaks)
-                .chain()
+            draw_wind_rivers
                 .after(GameSet::Camera)
                 .run_if(in_state(GameState::Game))
                 .run_if(crate::features::feature_enabled(
@@ -192,7 +223,7 @@ pub fn draw_wind_rivers(
     cameras: Query<&GlobalTransform, With<CameraController>>,
     mut drawn: ResMut<DrawnRivers>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut materials: ResMut<Assets<StreakMaterial>>,
     mut images: ResMut<Assets<Image>>,
 ) {
     let Some(rivers) = world_map.blocks.wind_rivers() else {
@@ -216,14 +247,17 @@ pub fn draw_wind_rivers(
     let material = drawn
         .material
         .get_or_insert_with(|| {
-            materials.add(StandardMaterial {
-                base_color: STREAK,
-                base_color_texture: Some(images.add(streak_image())),
-                unlit: true,
-                alpha_mode: AlphaMode::Add,
-                cull_mode: None,
-                fog_enabled: false,
-                ..default()
+            materials.add(StreakMaterial {
+                base: StandardMaterial {
+                    base_color: STREAK,
+                    base_color_texture: Some(images.add(streak_image())),
+                    unlit: true,
+                    alpha_mode: AlphaMode::Add,
+                    cull_mode: None,
+                    fog_enabled: false,
+                    ..default()
+                },
+                extension: StreakFlow::default(),
             })
         })
         .clone();
@@ -287,25 +321,6 @@ pub fn draw_wind_rivers(
     }
 }
 
-/// Slides the dashes of every streak along at the speed of the wind.
-fn flow_streaks(
-    time: Res<Time>,
-    drawn: Res<DrawnRivers>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-) {
-    let Some(material) = drawn.material.as_ref() else {
-        return;
-    };
-    if drawn.drawn.is_empty() {
-        return;
-    }
-    let Some(mut material) = materials.get_mut(material) else {
-        return;
-    };
-    let offset = (time.elapsed_secs_wrapped() * WIND_SPEED / DASH_PERIOD).fract();
-    material.uv_transform = Affine2::from_translation(Vec2::new(-offset, 0.0));
-}
-
 /// Forgets the rivers drawn when the game is left: their entities go with it.
 fn forget_rivers(mut drawn: ResMut<DrawnRivers>) {
     drawn.drawn.clear();
@@ -350,10 +365,10 @@ mod tests {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, AssetPlugin::default()))
             .init_asset::<Mesh>()
-            .init_asset::<StandardMaterial>()
+            .init_asset::<StreakMaterial>()
             .init_asset::<Image>()
             .init_resource::<DrawnRivers>()
-            .add_systems(Update, (draw_wind_rivers, flow_streaks).chain());
+            .add_systems(Update, draw_wind_rivers);
         let rivers = WindRivers::of(3);
         let mut world_map = ClientWorldMap::default();
         world_map.blocks.set_wind_rivers(Some(rivers));
