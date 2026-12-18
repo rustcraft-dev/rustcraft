@@ -12,6 +12,7 @@ use rustcraft_hub::{
     live,
     machine::Probe,
     maintenance, network, presence,
+    reach::{self, Reach},
     realms::{
         agent::SocketAgent,
         monitor::{self, Timings},
@@ -46,6 +47,11 @@ async fn main() -> anyhow::Result<()> {
         Command::Admin { database, command } => {
             let db = connect(&database.database_url()?).await?;
             println!("{}", admin::run(&db, command).await?);
+            Ok(())
+        }
+        Command::ReachImport { database, folder } => {
+            let db = connect(&database.database_url()?).await?;
+            println!("{}", rustcraft_hub::reach::import::run(&db, &folder).await?);
             Ok(())
         }
         Command::GenerateKey { path } => {
@@ -154,6 +160,16 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
             Some(url) => Some(Arc::new(rustcraft_hub::upstream::Upstream::new(url)?)),
             None => None,
         },
+        reach: Arc::new(Reach::new(
+            reach::Endpoints::online(),
+            Reach::read_tokens(
+                args.github_token_file.as_deref(),
+                args.discord_token_file.as_deref(),
+                args.cloudflare_token_file.as_deref(),
+            ),
+            args.discord_guild,
+            args.cloudflare_zone,
+        )),
     };
     // the network's configuration: its last version, or the file's as the first one
     network::versions::init(&state).await?;
@@ -165,6 +181,7 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
     monitor::spawn(state.clone(), Timings::default());
     presence::spawn(state.clone());
     telemetry::spawn(state.clone());
+    reach::spawn(state.clone());
     live::spawn_update_watch(state.clone());
     rustcraft_hub::actions::spawn_watch(state.clone());
     rustcraft_hub::actions::spawn_release_watch(state.clone());

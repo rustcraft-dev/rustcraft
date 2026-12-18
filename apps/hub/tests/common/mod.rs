@@ -289,6 +289,8 @@ impl TestHub {
                 std::env::temp_dir().join(format!("{database}-cloud")),
             ))),
             upstream: None,
+            // never an API: the tests run offline
+            reach: Default::default(),
         };
         Self {
             app: router(state.clone()),

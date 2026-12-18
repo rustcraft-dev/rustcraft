@@ -1,0 +1,8 @@
+{"data": {"viewer": {"zones": [{"httpRequests1dGroups": [
+  {"dimensions": {"date": "2026-12-16"}, "uniq": {"uniques": 310},
+   "sum": {"requests": 5200, "pageViews": 900,
+           "countryMap": [{"clientCountryName": "FR", "requests": 3000}, {"clientCountryName": "US", "requests": 1500}]}},
+  {"dimensions": {"date": "2026-12-17"}, "uniq": {"uniques": 280},
+   "sum": {"requests": 4800, "pageViews": 850,
+           "countryMap": [{"clientCountryName": "FR", "requests": 2900}, {"clientCountryName": "BR", "requests": 400}]}}
+]}]}}, "errors": null}

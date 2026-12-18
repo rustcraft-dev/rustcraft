@@ -30,6 +30,14 @@ pub enum Command {
         /// The file to create; it must not exist.
         path: PathBuf,
     },
+    /// Pours answers of GitHub's traffic saved by hand (`<folder>/<YYYY-MM-DD>/traffic_*.json`)
+    /// into the Reach page's numbers; running it again changes nothing.
+    ReachImport {
+        #[command(flatten)]
+        database: DatabaseArgs,
+        /// The folder of the days.
+        folder: PathBuf,
+    },
     /// Administers accounts, on the database of the hub.
     Admin {
         #[command(flatten)]
@@ -186,6 +194,21 @@ pub struct ServeArgs {
     /// GitHub is read without a token.
     #[arg(long, env = "HUB_GITHUB_TOKEN_FILE")]
     pub github_token_file: Option<PathBuf>,
+    /// A file holding the token of rustcraft's Discord bot, for the Reach page: the hub reads
+    /// the server's counts and invites with it, by GET only. Without it, or with an empty file,
+    /// Discord is not read.
+    #[arg(long, env = "HUB_DISCORD_TOKEN_FILE")]
+    pub discord_token_file: Option<PathBuf>,
+    /// The Discord server the Reach page reads.
+    #[arg(long, env = "HUB_DISCORD_GUILD", default_value = crate::reach::DEFAULT_DISCORD_GUILD)]
+    pub discord_guild: String,
+    /// A file holding a Cloudflare token with Zone Analytics Read, for the Reach page's
+    /// visitors of the site. Without it, or with an empty file, Cloudflare is not read.
+    #[arg(long, env = "HUB_CLOUDFLARE_TOKEN_FILE")]
+    pub cloudflare_token_file: Option<PathBuf>,
+    /// The Cloudflare zone of the site, whose visitors the Reach page reads.
+    #[arg(long, env = "HUB_CLOUDFLARE_ZONE", default_value = crate::reach::DEFAULT_CLOUDFLARE_ZONE)]
+    pub cloudflare_zone: String,
     /// The Forge, rustcraft's release server, whose public manifests the web admin's Ship pages
     /// read (`docs/reference/forge.md`). Read only: the hub never writes there.
     #[arg(long, env = "HUB_FORGE_URL", default_value = crate::ship::forge::DEFAULT_URL)]

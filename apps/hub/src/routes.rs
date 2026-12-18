@@ -48,6 +48,9 @@ pub fn router(state: AppState) -> Router {
         // its own origins, `--status-origins`
         .merge(status::routes())
         .merge(packs::routes())
+        // the downloads of the Forge and the launcher's launches, counted by day (no CORS: a
+        // browser follows /get/ as a link)
+        .merge(crate::reach::routes::routes())
         // the site's account pages, with their cookie (CORS with credentials)
         .merge(account_web::routes(&state))
         // its own pages only, with their cookie

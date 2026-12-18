@@ -45,6 +45,7 @@ async fn hourly(state: &AppState) -> Result<(), sqlx::Error> {
     state.certificates.prune(Instant::now());
     state.friends.prune(Instant::now());
     state.realms.starts.prune(Instant::now());
+    state.reach.limits.prune(Instant::now());
     tracing::info!(
         signups,
         sessions,

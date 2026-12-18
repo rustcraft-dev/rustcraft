@@ -498,6 +498,57 @@ impl HostingJoinLimiter {
     }
 }
 
+/// The downloads of `/get/` one address may have counted in [`REACH_WINDOW`].
+pub const REACH_DOWNLOADS: usize = 30;
+/// The launches of the launcher one address may have counted in [`REACH_WINDOW`].
+pub const REACH_LAUNCHES: usize = 10;
+/// The window of [`ReachLimiter`].
+pub const REACH_WINDOW: Duration = Duration::from_secs(10 * 60);
+
+/// What the Reach page counts per address (`crate::reach::routes`), in memory only, by the keyed
+/// hash of the address's [`subnet`] ([`ip_key`]): never the address itself, forgotten after
+/// [`REACH_WINDOW`].
+pub struct ReachLimiter {
+    downloads: Mutex<SlidingWindow<[u8; 32]>>,
+    launches: Mutex<SlidingWindow<[u8; 32]>>,
+}
+
+impl Default for ReachLimiter {
+    fn default() -> Self {
+        Self {
+            downloads: Mutex::new(SlidingWindow::new(REACH_DOWNLOADS, REACH_WINDOW)),
+            launches: Mutex::new(SlidingWindow::new(REACH_LAUNCHES, REACH_WINDOW)),
+        }
+    }
+}
+
+impl ReachLimiter {
+    /// Whether a download of the address of `key` at `now` is counted.
+    pub fn download(&self, key: [u8; 32], now: Instant) -> bool {
+        Self::take(&self.downloads, key, now)
+    }
+
+    /// Whether a launch of the address of `key` at `now` is counted.
+    pub fn launch(&self, key: [u8; 32], now: Instant) -> bool {
+        Self::take(&self.launches, key, now)
+    }
+
+    fn take(window: &Mutex<SlidingWindow<[u8; 32]>>, key: [u8; 32], now: Instant) -> bool {
+        let mut window = window.lock().unwrap();
+        if window.retry_after(&key, now).is_some() {
+            return false;
+        }
+        window.record(key, now);
+        true
+    }
+
+    /// Forgets the addresses with nothing in the window.
+    pub fn prune(&self, now: Instant) {
+        self.downloads.lock().unwrap().prune(now);
+        self.launches.lock().unwrap().prune(now);
+    }
+}
+
 /// Friend requests an account sends in [`FRIEND_WINDOW`].
 pub const FRIEND_REQUESTS: usize = 20;
 /// Invites to play an account sends in [`FRIEND_WINDOW`].

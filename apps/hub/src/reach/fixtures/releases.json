@@ -1,0 +1,12 @@
+[
+  {"tag_name": "v0.28", "name": "v0.28", "published_at": "2026-12-12T20:00:00Z",
+   "assets": [
+     {"name": "rustcraft-linux-x86_64.tar.gz", "download_count": 41, "size": 150000000},
+     {"name": "rustcraft-windows-x86_64.zip", "download_count": 63, "size": 160000000}
+   ]},
+  {"tag_name": "v0.27", "name": "v0.27", "published_at": "2026-12-05T20:00:00Z",
+   "assets": [
+     {"name": "rustcraft-linux-x86_64.tar.gz", "download_count": 30, "size": 149000000}
+   ]},
+  {"tag_name": "launcher-v0.3", "name": "launcher v0.3", "published_at": "2026-12-12T21:00:00Z", "assets": []}
+]

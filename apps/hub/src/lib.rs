@@ -26,6 +26,7 @@ pub mod packs;
 pub mod password;
 pub mod presence;
 pub mod ratelimit;
+pub mod reach;
 pub mod realms;
 pub mod routes;
 pub mod services;
@@ -114,6 +115,9 @@ pub struct AppState {
     pub cloud: Arc<cloud::Cloud>,
     /// The hub whose accounts this one takes (`--accounts-from`): the test server's.
     pub upstream: Option<Arc<upstream::Upstream>>,
+    /// Where the players come from: the collectors of the Reach page and the limits of its
+    /// counters (`crate::reach`).
+    pub reach: Arc<reach::Reach>,
 }
 
 impl AppState {

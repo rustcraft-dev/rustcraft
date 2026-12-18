@@ -1,0 +1,2 @@
+{"data": null, "errors": [{"message": "not authorized for that account", "path": ["viewer", "zones", "0", "httpRequests1dGroups"],
+  "extensions": {"code": "authz", "timestamp": "2026-12-17T21:00:00Z"}}]}

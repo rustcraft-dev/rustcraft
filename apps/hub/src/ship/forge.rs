@@ -163,6 +163,8 @@ struct Kept {
     notes: Option<String>,
     /// `(platform, name, sha256, size, served whole)` of each archive.
     archives: Vec<(String, String, String, u64, bool)>,
+    /// As `archives`, the launcher's files (`launcher-<key>`) and installers (`installer-<key>`).
+    launcher_files: Vec<(String, String, String, u64, bool)>,
 }
 
 /// Reads the Forge.
@@ -180,16 +182,21 @@ struct Silent;
 
 impl Forge {
     pub fn new(url: Option<String>) -> Self {
-        let client = reqwest::Client::builder()
-            .user_agent(concat!("rustcraft-hub/", env!("CARGO_PKG_VERSION")))
-            .timeout(TIMEOUT)
-            .build()
-            .expect("a client of default TLS builds");
         let key = hex::decode(PUBLIC_KEY_HEX)
             .ok()
             .and_then(|bytes| <[u8; 32]>::try_from(bytes).ok())
             .and_then(|bytes| VerifyingKey::from_bytes(&bytes).ok())
             .expect("the launcher's public key is a key");
+        Self::with_key(url, key)
+    }
+
+    /// As [`Forge::new`], whose manifests are signed with `key`: a test's Forge.
+    pub fn with_key(url: Option<String>, key: VerifyingKey) -> Self {
+        let client = reqwest::Client::builder()
+            .user_agent(concat!("rustcraft-hub/", env!("CARGO_PKG_VERSION")))
+            .timeout(TIMEOUT)
+            .build()
+            .expect("a client of default TLS builds");
         Self {
             url: url.map(|url| url.trim_end_matches('/').to_owned()),
             client,
@@ -247,8 +254,13 @@ impl Forge {
     /// The release `version`, read once and kept: a release never changes. One whose signature
     /// does not hold is not kept, and read again next time.
     async fn release(&self, version: &str) -> Option<Kept> {
+        self.signed_release(version).await.map(|(kept, _)| kept)
+    }
+
+    /// As [`Forge::release`], with whether its signature holds.
+    async fn signed_release(&self, version: &str) -> Option<(Kept, bool)> {
         if let Some(kept) = self.releases.lock().await.get(version) {
-            return Some(kept.clone());
+            return Some((kept.clone(), true));
         }
         let (bytes, signed) = self
             .manifest(&format!("releases/{version}.json"))
@@ -263,7 +275,26 @@ impl Forge {
                 releases.insert(version.to_owned(), kept.clone());
             }
         }
-        Some(kept)
+        Some((kept, signed))
+    }
+
+    /// The link of the file of `platform` in the release `version` (`docs/reference/forge.md`):
+    /// the game's archive by the platform's key (`linux-x86_64`), a launcher's file by
+    /// `launcher-<key>`, an installer by `installer-<key>`. None when the release does not have
+    /// it, or not as a browser can take it, or when its signature does not hold.
+    pub async fn link(&self, version: &str, platform: &str) -> Option<String> {
+        if !valid_version(version) {
+            return None;
+        }
+        let (kept, signed) = self.signed_release(version).await?;
+        if !signed {
+            return None;
+        }
+        downloads(self.url(), &kept.archives)
+            .into_iter()
+            .chain(downloads(self.url(), &kept.launcher_files))
+            .find(|download| download.platform == platform)
+            .and_then(|download| download.url)
     }
 
     /// What the Forge holds now, at `now` (Unix seconds).
@@ -572,6 +603,29 @@ impl ReleaseJson {
                 )
             })
             .collect();
+        let whole = |prefix: &str, files: &BTreeMap<String, BlobJson>| {
+            files
+                .iter()
+                .filter_map(|(key, blob)| {
+                    Some((
+                        format!("{prefix}-{key}"),
+                        blob.name.clone()?,
+                        blob.sha256.clone(),
+                        blob.size,
+                        blob.served_whole(),
+                    ))
+                })
+                .collect::<Vec<_>>()
+        };
+        let launcher_files = self
+            .launcher
+            .as_ref()
+            .map(|launcher| {
+                let mut files = whole("launcher", &launcher.files);
+                files.extend(whole("installer", &launcher.installers));
+                files
+            })
+            .unwrap_or_default();
         Some(Kept {
             commit: self.commit,
             built_at: seconds(&self.built_at)?,
@@ -582,6 +636,7 @@ impl ReleaseJson {
             launcher: self.launcher.and_then(|launcher| launcher.version),
             notes: self.notes,
             archives,
+            launcher_files,
         })
     }
 }

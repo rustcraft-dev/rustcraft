@@ -127,6 +127,7 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .merge(realms::routes())
         .merge(releases::routes())
         .merge(crate::telemetry::admin::routes())
+        .merge(crate::reach::admin::routes())
         .layer(DefaultBodyLimit::max(16 * 1024))
         // Inside the guard, so that an unknown path is checked and marked like the others.
         .fallback(|| async { AppError::new(ErrorCode::NotFound, "There is no such endpoint.") })

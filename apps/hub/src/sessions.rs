@@ -116,15 +116,22 @@ impl Session {
             .ok()
             .and_then(|bytes| <[u8; 32]>::try_from(bytes).ok())
             .ok_or_else(unauthorized)?;
+        // the account is seen today (the Reach page's `signins_daily`), in the same request
         let session = sqlx::query_as(
-            "UPDATE sessions s SET last_used_at = now(), \
-                 expires_at = now() + make_interval(days => $2), \
-                 game_protocol = COALESCE($3, s.game_protocol), \
-                 game_commit = CASE WHEN $3::bigint IS NULL THEN s.game_commit ELSE $4 END \
-             FROM accounts a \
-             WHERE s.token_hash = $1 AND s.kind = 'game' AND s.expires_at > now() \
-                 AND a.id = s.account_id AND a.status = 'active' \
-             RETURNING s.id, s.account_id",
+            "WITH used AS ( \
+                 UPDATE sessions s SET last_used_at = now(), \
+                     expires_at = now() + make_interval(days => $2), \
+                     game_protocol = COALESCE($3, s.game_protocol), \
+                     game_commit = CASE WHEN $3::bigint IS NULL THEN s.game_commit ELSE $4 END \
+                 FROM accounts a \
+                 WHERE s.token_hash = $1 AND s.kind = 'game' AND s.expires_at > now() \
+                     AND a.id = s.account_id AND a.status = 'active' \
+                 RETURNING s.id, s.account_id), \
+             seen AS ( \
+                 INSERT INTO signins_daily (day, account) \
+                 SELECT (now() AT TIME ZONE 'UTC')::date, account_id FROM used \
+                 ON CONFLICT DO NOTHING) \
+             SELECT id, account_id FROM used",
         )
         .bind(&token_hash(&token)[..])
         .bind(SESSION_DAYS)
@@ -312,8 +319,10 @@ pub async fn create(
     .bind(&token_hash(&token)[..])
     .bind(device_name)
     .bind(SESSION_DAYS)
-    .execute(conn)
+    .execute(&mut *conn)
     .await?;
+    // a sign-up, a login or a recovery: the account is seen today (the Reach page)
+    crate::reach::hub::record_signin(conn, account_id).await?;
     Ok(URL_SAFE_NO_PAD.encode(token))
 }
 

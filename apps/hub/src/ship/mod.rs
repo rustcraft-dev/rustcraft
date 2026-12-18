@@ -71,9 +71,14 @@ pub struct Ship {
 impl Ship {
     /// `forge_url`: the Forge to read; none reads nothing (tests).
     pub fn new(forge_url: Option<String>) -> Self {
+        Self::with_forge(Forge::new(forge_url))
+    }
+
+    /// As [`Ship::new`], reading `forge`: a test's.
+    pub fn with_forge(forge: Forge) -> Self {
         mark_started();
         Self {
-            forge: Forge::new(forge_url),
+            forge,
             repo: Mutex::new(None),
             forge_view: Mutex::new(None),
             releases: Mutex::new((None, HashMap::new())),

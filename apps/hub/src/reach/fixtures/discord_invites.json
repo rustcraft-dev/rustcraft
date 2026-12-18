@@ -1,0 +1,10 @@
+[
+  {"type": 0, "code": "examplecode1", "uses": 12, "max_uses": 0, "max_age": 0, "temporary": false,
+   "created_at": "2026-12-01T12:00:00+00:00",
+   "guild": {"id": "1000000000000000001", "name": "rustcraft"},
+   "channel": {"id": "1000000000000000003", "name": "welcome", "type": 0}},
+  {"type": 0, "code": "examplecode2", "uses": 3, "max_uses": 0, "max_age": 604800, "temporary": false,
+   "created_at": "2026-12-10T12:00:00+00:00",
+   "guild": {"id": "1000000000000000001", "name": "rustcraft"},
+   "channel": {"id": "1000000000000000003", "name": "welcome", "type": 0}}
+]

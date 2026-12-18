@@ -1,0 +1,6 @@
+[
+  {"starred_at": "2024-03-02T10:11:12Z", "user": {"login": "someone", "id": 1, "type": "User"}},
+  {"starred_at": "2024-03-02T22:00:00Z", "user": {"login": "another", "id": 2, "type": "User"}},
+  {"starred_at": "2025-07-14T08:00:00Z", "user": {"login": "a-third", "id": 3, "type": "User"}},
+  {"starred_at": "2026-12-03T17:45:01Z", "user": {"login": "a-fourth", "id": 4, "type": "User"}}
+]
