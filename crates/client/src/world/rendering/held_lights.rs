@@ -10,7 +10,8 @@
 //! place as the players move: it lights each face it is turned toward by its distance, through
 //! the blocks between them, which a light carried by a player crosses for a moment only.
 //!
-//! The buffer carries the holds of the vehicles too (`vehicles::holds`), which the liquids read.
+//! The buffer carries the holds of the vehicles too (`vehicles::holds`), which the liquids read,
+//! and the look of the chunks (`ChunkLook`), which changes in play.
 
 use bevy::prelude::*;
 use bevy::render::render_resource::ShaderType;
@@ -26,7 +27,7 @@ use crate::vehicles::holds::{DryHold, DryHolds, MAX_HOLDS};
 use crate::vehicles::plumes::EngineLights;
 use crate::world::light_hues::LightHues;
 use crate::world::lighting::MAX_LIGHT;
-use crate::world::MaterialResource;
+use crate::world::{ChunkLook, MaterialResource};
 
 /// How many held lights the shader reads: those nearest the camera. Keep it in sync with
 /// `HeldLights` in `chunk.wgsl`.
@@ -44,8 +45,9 @@ pub struct HeldLightsShading {
 }
 
 /// What the buffer holds: the held lights, then the colours of the light of the blocks around
-/// the camera (`light_hues`), which would otherwise take a binding of their own, and the holds of
-/// the vehicles the water is not drawn in (`vehicles::holds`), which the liquids read.
+/// the camera (`light_hues`), which would otherwise take a binding of their own, the holds of
+/// the vehicles the water is not drawn in (`vehicles::holds`), which the liquids read, and the
+/// look of the chunks (`ChunkLook`), which would otherwise be in their materials.
 #[derive(ShaderType)]
 struct LightsBuffer {
     held: HeldLightsShading,
@@ -54,12 +56,13 @@ struct LightsBuffer {
     /// The holds, `DryHold` after `DryHold`; the first `hold_count` only.
     holds: [Vec4; 5 * MAX_HOLDS],
     hold_count: u32,
+    look: ChunkLook,
     #[shader(size(runtime))]
     hues: Vec<u32>,
 }
 
 impl LightsBuffer {
-    fn new(held: HeldLightsShading, hues: &LightHues, dry: &[DryHold]) -> Self {
+    fn new(held: HeldLightsShading, hues: &LightHues, dry: &[DryHold], look: ChunkLook) -> Self {
         let mut holds = [Vec4::ZERO; 5 * MAX_HOLDS];
         for (slot, hold) in holds.chunks_mut(5).zip(dry) {
             slot.copy_from_slice(hold);
@@ -69,6 +72,7 @@ impl LightsBuffer {
             hues_corner: hues.corner.extend(0),
             holds,
             hold_count: dry.len().min(MAX_HOLDS) as u32,
+            look,
             hues: hues.cells.clone(),
         }
     }
@@ -80,6 +84,7 @@ pub fn new_held_lights_buffer() -> ShaderBuffer {
         HeldLightsShading::default(),
         &LightHues::default(),
         &[],
+        ChunkLook::default(),
     ))
 }
 
@@ -127,25 +132,27 @@ fn shading_of(
     shading
 }
 
-/// Writes the held lights in the buffer of the chunk materials.
+/// Writes the held lights in the buffer of the chunk materials, and the look of the chunks
+/// whenever it changes, in the menus too.
 pub fn held_lights_plugin(app: &mut App) {
-    app.add_systems(
+    app.init_resource::<ChunkLook>().add_systems(
         PostUpdate,
         held_lights_system
             .after(TransformSystems::Propagate)
-            .run_if(in_state(GameState::Game)),
+            .run_if(in_state(GameState::Game).or_else(resource_changed::<ChunkLook>)),
     );
 }
 
-/// Tells the chunk shader where the players holding a light are, when that changes.
+/// Tells the chunk shader where the players holding a light are, and the look of the chunks,
+/// when that changes.
 pub fn held_lights_system(
     players: Query<(&GlobalTransform, &HeldItem, Option<&OffHandItem>), With<Player>>,
     cameras: Query<&GlobalTransform, (With<Camera3d>, Without<PortalCamera>)>,
     engines: Option<Res<EngineLights>>,
-    (hues, holds): (Res<LightHues>, Option<Res<DryHolds>>),
+    (hues, holds, look): (Res<LightHues>, Option<Res<DryHolds>>, Res<ChunkLook>),
     materials: Res<MaterialResource>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
-    mut written: Local<Option<(HeldLightsShading, u32, Vec<DryHold>)>>,
+    mut written: Local<Option<(HeldLightsShading, u32, Vec<DryHold>, ChunkLook)>>,
 ) {
     let eye = cameras
         .iter()
@@ -166,15 +173,18 @@ pub fn held_lights_system(
         shading.count = shading.count.max(slot as u32 + 1);
     }
     let dry = holds.as_ref().map_or(&[][..], |holds| &holds.0[..]);
-    if written.as_ref().is_some_and(|(held, version, was)| {
-        (*held, *version) == (shading, hues.version) && was == dry
-    }) {
+    if written
+        .as_ref()
+        .is_some_and(|(held, version, was, looked)| {
+            (*held, *version, *looked) == (shading, hues.version, *look) && was == dry
+        })
+    {
         return;
     }
     if let Some(mut buffer) = buffers.get_mut(&materials.held_lights) {
         // The same size: the buffer on the GPU is written in place, and stays bound
-        buffer.set_data(LightsBuffer::new(shading, &hues, dry));
-        *written = Some((shading, hues.version, dry.to_vec()));
+        buffer.set_data(LightsBuffer::new(shading, &hues, dry, *look));
+        *written = Some((shading, hues.version, dry.to_vec(), *look));
     }
 }
 
@@ -229,6 +239,54 @@ mod tests {
             shading.sources[MAX_HELD_LIGHTS - 1].x,
             (MAX_HELD_LIGHTS - 1) as f32
         );
+    }
+
+    /// The look of the chunks changes in play (the zone's light, night vision) and in the menus
+    /// (the brightness) without a change of their materials, which would prepare every chunk
+    /// drawn again: it must reach the shader through this buffer, whatever the state.
+    #[test]
+    fn a_change_of_the_look_of_the_chunks_is_written_in_the_buffer_in_the_menus_too() {
+        use bevy::state::app::StatesPlugin;
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default(), StatesPlugin))
+            .init_state::<GameState>()
+            .init_asset::<ShaderBuffer>()
+            .init_resource::<LightHues>()
+            .add_plugins(held_lights_plugin);
+        let buffer = app
+            .world_mut()
+            .resource_mut::<Assets<ShaderBuffer>>()
+            .add(new_held_lights_buffer());
+        app.insert_resource(MaterialResource {
+            held_lights: buffer.clone(),
+            ..default()
+        });
+        let written = |app: &App| {
+            let buffers = app.world().resource::<Assets<ShaderBuffer>>();
+            buffers.get(&buffer).unwrap().data.clone()
+        };
+        let buffer_of = |look| {
+            ShaderBuffer::from(LightsBuffer::new(
+                HeldLightsShading::default(),
+                &LightHues::default(),
+                &[],
+                look,
+            ))
+            .data
+        };
+        app.update();
+        assert_eq!(written(&app), buffer_of(ChunkLook::default()));
+
+        let look = ChunkLook {
+            night_vision: 1.0,
+            dark_light: Vec4::new(0.2, 0.3, 0.4, 1.0),
+            ..default()
+        };
+        *app.world_mut().resource_mut::<ChunkLook>() = look;
+        app.update();
+        assert_eq!(*app.world().resource::<State<GameState>>(), GameState::Menu);
+        assert_eq!(written(&app), buffer_of(look));
     }
 
     #[test]

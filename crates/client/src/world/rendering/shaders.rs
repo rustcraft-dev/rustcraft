@@ -1722,6 +1722,7 @@ mod tests {
             let mut app = App::new();
             app.add_plugins(MinimalPlugins)
                 .init_resource::<Assets<ChunkMaterial>>()
+                .init_resource::<crate::world::ChunkLook>()
                 .init_resource::<ClientWorldMap>()
                 .add_message::<WorldRenderRequestUpdateEvent>()
                 .insert_resource(GraphicsSettings::default());

@@ -116,20 +116,12 @@ var<private> round_normal: vec3<f32>;
 struct ChunkShading {
     // The colours of `FaceColor`, by index
     palette: array<vec4<f32>, 4>,
-    // From 0 to 1, how much the dim light is brightened
-    brightness: f32,
     // How bright the full light of the blocks is, as an ambient light
     block_light: f32,
     // `EFFECT_SWAY` and `EFFECT_WATER`
     effects: u32,
     // 1 for the material of the liquids
     liquid: u32,
-    // From 0 to 1, how much night vision lights what is dark (`EffectKind::NightVision`)
-    night_vision: f32,
-    // The light of what nothing lights, as a factor of a cave's per channel, and the tint of
-    // the light of the blocks: the zone's around the camera (`zone_look.rs`)
-    dark_light: vec4<f32>,
-    block_tint: vec4<f32>,
 }
 @group(#{MATERIAL_BIND_GROUP}) @binding(106) var<uniform> shading: ChunkShading;
 // At 107, the weather of the sky, `weather` of `rustcraft::sky`
@@ -142,14 +134,27 @@ struct ChunkShading {
 // view.
 // Then the colours of the light of the blocks around the camera, from the block `hues_corner`
 // (`light_hues.rs`). Then the holds of the vehicles, where no water is drawn (`DryHold` in
-// `vehicles/holds.rs`, five vectors each), the first `hold_count` only.
+// `vehicles/holds.rs`, five vectors each), the first `hold_count` only. Then the look of the
+// chunks, which changes in play (`ChunkLook` in `materials.rs`).
 struct HeldLights {
     sources: array<vec4<f32>, 8>,
     count: u32,
     hues_corner: vec4<i32>,
     holds: array<vec4<f32>, 40>,
     hold_count: u32,
+    look: ChunkLook,
     hues: array<u32>,
+}
+// `ChunkLook` in `materials.rs`
+struct ChunkLook {
+    // The light of what nothing lights, as a factor of a cave's per channel, and the tint of
+    // the light of the blocks: the zone's around the camera (`zone_look.rs`)
+    dark_light: vec4<f32>,
+    block_tint: vec4<f32>,
+    // From 0 to 1, how much the dim light is brightened
+    brightness: f32,
+    // From 0 to 1, how much night vision lights what is dark (`EffectKind::NightVision`)
+    night_vision: f32,
 }
 @group(#{MATERIAL_BIND_GROUP}) @binding(109) var<storage, read> held_lights: HeldLights;
 // How the veil around the camera shades what lies under it, `VeilShading` in `clouds/veil.rs`,
@@ -1181,13 +1186,13 @@ const GROUND_BOUNCE: vec3<f32> = vec3(0.16, 0.19, 0.2);
 const SUN_RIM: vec3<f32> = vec3(0.55, 0.48, 0.38);
 
 // How bright a light level looks, from 0 to 1, as Minecraft's lightmap: it falls slowly from the
-// full level, then fast, to never quite black, and `shading.brightness` brightens the whole of
-// it, the darkest level included (#195). `level_brightness` in `dropped_items/mesh.rs`.
+// full level, then fast, to never quite black, and `held_lights.look.brightness` brightens the
+// whole of it, the darkest level included (#195). `level_brightness` in `dropped_items/mesh.rs`.
 fn level_brightness(level: f32) -> f32 {
     let fraction = clamp(level / MAX_LIGHT, 0.0, 1.0);
     let dim = 0.03 + 0.97 * fraction / (4.0 - 3.0 * fraction);
     let bright = 1.0 - pow(1.0 - dim, 4.0);
-    return mix(dim, bright, shading.brightness);
+    return mix(dim, bright, held_lights.look.brightness);
 }
 
 // The light level the lights the players hold give the face at `at` of normal `N`: as a placed
@@ -2279,13 +2284,13 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
     let occlusion = 0.55 + 0.15 * light.b * 3.0;
     // in the colour of what shines around, and in that of a flame for the rest
     let hue = light_hue(flat_position(in) + side_normal * 0.5);
-    let block_tint = shading.block_tint.rgb * (1.0 - hue.a) + hue.rgb;
+    let block_tint = held_lights.look.block_tint.rgb * (1.0 - hue.a) + hue.rgb;
     let shade = mix(side_shade(side_normal), 1.0, sky);
     let lit_by_blocks = pbr_input.material.base_color.rgb * block * block_tint * shade
         * shading.block_light * BASE_EXPOSURE;
     // and nothing is darker than the darkest level under the light of a cave, by night too
     let lit_by_the_dark = pbr_input.material.base_color.rgb * level_brightness(0.0)
-        * shading.dark_light.rgb * CAVE_LIGHT * BASE_EXPOSURE * shade
+        * held_lights.look.dark_light.rgb * CAVE_LIGHT * BASE_EXPOSURE * shade
         * (1.0 - hue.a * DARK_HUE + hue.rgb * (DARK_HUE + DARK_LIFT));
     // The clouds of a clear sky cast their shadows, which drift with them
     var under_clouds = 1.0;
@@ -2317,16 +2322,16 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
     }
     // Night vision: nothing is darker than under a light of the blocks a little dimmer than
     // their full light
-    let seen = pbr_input.material.base_color.rgb * NIGHT_VISION_LIGHT * shading.night_vision
-        * shading.block_light * BASE_EXPOSURE * occlusion;
+    let seen = pbr_input.material.base_color.rgb * NIGHT_VISION_LIGHT
+        * held_lights.look.night_vision * shading.block_light * BASE_EXPOSURE * occlusion;
     out.color = vec4(max(out.color.rgb, seen), out.color.a);
     // Molten rock and flames glow of their own light, by day as by night
     if lava {
         let white = out.color.rgb / max(pbr_input.material.base_color.rgb, vec3(0.02));
         out.color = vec4(lava_surface(in, side_normal, min(white, vec3(1.0))), 1.0);
     } else if (block_textures[index_of(in.uv_b.x)].w & GLOW_BIT) != 0u {
-        let glow = pbr_input.material.base_color.rgb * shading.block_tint.rgb * shading.block_light
-            * BASE_EXPOSURE * GLOW_GAIN;
+        let glow = pbr_input.material.base_color.rgb * held_lights.look.block_tint.rgb
+            * shading.block_light * BASE_EXPOSURE * GLOW_GAIN;
         out.color = vec4(max(out.color.rgb, glow), out.color.a);
     }
     // The bright parts of a crystal or of a glowing plant shine, in their own colours

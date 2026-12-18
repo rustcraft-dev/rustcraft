@@ -1,6 +1,6 @@
 //! The look of the zones the worldgen mods declare (`shared::world::Zones`): inside one, the
-//! light of what nothing lights is the zone's (`ChunkShading::dark_light`), the light of the
-//! blocks takes its tint (`ChunkShading::block_tint`, one tint per zone rather than a colour per
+//! light of what nothing lights is the zone's (`ChunkLook::dark_light`), the light of the
+//! blocks takes its tint (`ChunkLook::block_tint`, one tint per zone rather than a colour per
 //! block), the fog is its colour, and where no chunk is drawn a backdrop of its colours shows,
 //! from `above` toward +y to `below` toward -y. It eases in over the zone's last blocks
 //! (`ZoneAmbience::amount`), as the camera goes in.
@@ -11,7 +11,7 @@ use bevy::prelude::*;
 use shared::world::ZoneLook;
 
 use crate::world::celestial::smoothstep;
-use crate::world::{ChunkMaterial, ClientWorldMap, GlobalMaterial, MaterialResource};
+use crate::world::{ChunkLook, ClientWorldMap};
 
 /// Over how many blocks inside a zone its look eases in.
 pub const EASE_BLOCKS: f32 = 6.0;
@@ -100,38 +100,15 @@ pub fn zone_ambience_system(
 }
 
 /// Shades the chunks with the look of the zone: the light of what nothing lights and the tint
-/// of the light of the blocks (`ChunkShading`), only when they change, as a change prepares
-/// every chunk drawn again.
-pub fn zone_shading_system(
-    ambience: Res<ZoneAmbience>,
-    materials: Option<Res<MaterialResource>>,
-    chunk_materials: Option<ResMut<Assets<ChunkMaterial>>>,
-) {
-    let (Some(materials), Some(mut chunk_materials)) = (materials, chunk_materials) else {
-        return;
-    };
-    let dark = ambience.dark_light().extend(1.0);
-    let tint = ambience.block_tint().extend(1.0);
-    for material in [
-        GlobalMaterial::Blocks,
-        GlobalMaterial::OpaqueBlocks,
-        GlobalMaterial::Liquids,
-    ] {
-        let Some(handle) = materials.chunk_materials.get(&material) else {
-            continue;
-        };
-        let same = chunk_materials.get(handle).is_some_and(|material| {
-            material.extension.shading.dark_light == dark
-                && material.extension.shading.block_tint == tint
-        });
-        if same {
-            continue;
-        }
-        if let Some(mut material) = chunk_materials.get_mut(handle) {
-            material.extension.shading.dark_light = dark;
-            material.extension.shading.block_tint = tint;
-        }
-    }
+/// of the light of the blocks (`ChunkLook`), only when they change.
+pub fn zone_shading_system(ambience: Res<ZoneAmbience>, mut look: ResMut<ChunkLook>) {
+    let dark_light = ambience.dark_light().extend(1.0);
+    let block_tint = ambience.block_tint().extend(1.0);
+    look.set_if_neq(ChunkLook {
+        dark_light,
+        block_tint,
+        ..*look
+    });
 }
 
 /// The backdrop of a zone: a sphere round the camera, past the chunks, of the zone's colours

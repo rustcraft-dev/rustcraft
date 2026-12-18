@@ -15,8 +15,8 @@ use bevy::{
     prelude::*,
     render::{
         render_resource::{
-            BindingType, CachedPipeline, Extent3d, PipelineCache, PipelineDescriptor, ShaderStages,
-            TextureDimension, TextureFormat, TextureUsages,
+            BindingType, CachedPipeline, CachedPipelineState, Extent3d, PipelineCache,
+            PipelineDescriptor, ShaderStages, TextureDimension, TextureFormat, TextureUsages,
         },
         settings::{InstanceFlags, RenderCreation, WgpuFeatures, WgpuSettings},
         RenderPlugin,
@@ -79,6 +79,9 @@ pub struct Options {
     /// Where the render world writes, each frame, the textures the fragment shader of each of its
     /// pipelines binds.
     pub textures_bound: Option<TexturesBound>,
+    /// Where the render world writes, each frame, why each pipeline it refused was refused: the
+    /// logger, which would say it, is off.
+    pub refused_pipelines: Option<RefusedPipelines>,
     /// The hub of accounts, the `--hub` flag; `None` keeps the default one, which a test must
     /// not reach.
     pub hub: Option<String>,
@@ -104,6 +107,9 @@ pub struct Options {
 
 /// The label of each render pipeline, and how many textures its fragment shader binds.
 pub type TexturesBound = std::sync::Arc<std::sync::Mutex<Vec<(String, usize)>>>;
+
+/// Why each pipeline the render world refused was refused.
+pub type RefusedPipelines = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
 
 fn textures_of(pipeline: &CachedPipeline) -> Option<(String, usize)> {
     let PipelineDescriptor::RenderPipelineDescriptor(pipeline) = &pipeline.descriptor else {
@@ -134,6 +140,7 @@ impl Default for Options {
             count_bolt_views: false,
             count_volume_views: false,
             textures_bound: None,
+            refused_pipelines: None,
             hub: None,
             preload: Some(false),
             real_panorama: false,
@@ -304,6 +311,7 @@ impl Harness {
             count_bolt_views,
             count_volume_views,
             textures_bound,
+            refused_pipelines,
             hub,
             preload,
             real_panorama,
@@ -514,6 +522,21 @@ impl Harness {
                 bevy::render::Render,
                 (move |pipelines: Res<PipelineCache>| {
                     *bound.lock().unwrap() = pipelines.pipelines().filter_map(textures_of).collect()
+                })
+                .after(bevy::render::RenderSystems::PrepareBindGroups),
+            );
+        }
+        if let Some(refused) = refused_pipelines {
+            app.sub_app_mut(bevy::render::RenderApp).add_systems(
+                bevy::render::Render,
+                (move |pipelines: Res<PipelineCache>| {
+                    *refused.lock().unwrap() = pipelines
+                        .pipelines()
+                        .filter_map(|pipeline| match &pipeline.state {
+                            CachedPipelineState::Err(err) => Some(err.to_string()),
+                            _ => None,
+                        })
+                        .collect();
                 })
                 .after(bevy::render::RenderSystems::PrepareBindGroups),
             );

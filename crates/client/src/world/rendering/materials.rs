@@ -363,28 +363,19 @@ impl From<&BlockLayers> for ChunkKey {
 pub const EFFECT_SWAY: u32 = 1;
 pub const EFFECT_WATER: u32 = 2;
 
-/// How `chunk.wgsl` shades the faces, from the graphics settings (`GraphicsSettings`). Changing
-/// it makes Bevy prepare every chunk drawn again: it only changes with a setting.
+/// How `chunk.wgsl` shades the faces of a material, from the graphics settings
+/// (`GraphicsSettings`). Changing it makes Bevy prepare every chunk drawn again: it only changes
+/// with a setting that needs it, and what changes in play is `ChunkLook`.
 #[derive(ShaderType, Clone, Copy, Debug, PartialEq)]
 pub struct ChunkShading {
     /// The colours of `FaceColor`, by index.
     pub palette: [Vec4; 4],
-    /// `GraphicsSettings::brightness`.
-    pub brightness: f32,
     /// How bright the full light of the blocks is, as the brightness of an ambient light.
     pub block_light: f32,
     /// `EFFECT_SWAY` and `EFFECT_WATER`, as the settings turn them on.
     pub effects: u32,
     /// 1 for the material of the liquids, whose surface the water effect draws.
     pub liquid: u32,
-    /// From 0 to 1, how much the night vision of the local player lights what is dark
-    /// (`night_vision_system`).
-    pub night_vision: f32,
-    /// The colour of the light of what nothing lights, as a factor of a cave's light per
-    /// channel, and the tint of the light of the blocks: those of the zone around the camera
-    /// (`zone_look`), a cave's and a flame's out of them.
-    pub dark_light: Vec4,
-    pub block_tint: Vec4,
 }
 
 impl ChunkShading {
@@ -401,13 +392,37 @@ impl ChunkShading {
         };
         Self {
             palette,
-            brightness: settings.brightness,
             block_light: BLOCK_LIGHT,
             effects,
             liquid: liquid as u32,
-            night_vision: 0.0,
+        }
+    }
+}
+
+/// How `chunk.wgsl` shades the faces of every chunk material with what changes in play: written
+/// in the buffer of the held lights (`held_lights.rs`) rather than in the materials, as a change
+/// of a material prepares every chunk drawn again.
+#[derive(Resource, ShaderType, Clone, Copy, Debug, PartialEq)]
+pub struct ChunkLook {
+    /// The colour of the light of what nothing lights, as a factor of a cave's light per
+    /// channel, and the tint of the light of the blocks: those of the zone around the camera
+    /// (`zone_look`), a cave's and a flame's out of them.
+    pub dark_light: Vec4,
+    pub block_tint: Vec4,
+    /// `GraphicsSettings::brightness`.
+    pub brightness: f32,
+    /// From 0 to 1, how much the night vision of the local player lights what is dark
+    /// (`night_vision_system`).
+    pub night_vision: f32,
+}
+
+impl Default for ChunkLook {
+    fn default() -> Self {
+        Self {
             dark_light: crate::world::zone_look::CAVE.extend(1.0),
             block_tint: crate::world::zone_look::FLAME.extend(1.0),
+            brightness: GraphicsSettings::default().brightness,
+            night_vision: 0.0,
         }
     }
 }

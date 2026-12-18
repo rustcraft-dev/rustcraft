@@ -13,7 +13,9 @@ use crate::world::time::{local_clock, ClientTime, LocalHour};
 use crate::world::under_veil::{sky_tick, UnderVeil};
 use crate::world::vault_look::solar::sky::{Sky, SolarSky};
 use crate::world::weather::ClientWeather;
-use crate::world::{ChunkShading, GlobalMaterial, MaterialResource, WorldRenderRequestUpdateEvent};
+use crate::world::{
+    ChunkLook, ChunkShading, GlobalMaterial, MaterialResource, WorldRenderRequestUpdateEvent,
+};
 
 use super::adaptive_quality::TargetFps;
 use super::render::respawn_every_group;
@@ -182,15 +184,16 @@ impl GraphicsSettings {
     }
 }
 
-/// Shades the chunks as the settings say once they change, and meshes every chunk again when
-/// the lighting goes from smooth to flat or back. When the shadows are turned on again, the
-/// chunks are drawn into new entities: Bevy 0.19 never again draws the shadows of a mesh once
-/// they were turned off.
+/// Shades the chunks as the settings say once they change (the brightness through `ChunkLook`,
+/// which prepares no chunk again), and meshes every chunk again when the lighting goes from
+/// smooth to flat or back. When the shadows are turned on again, the chunks are drawn into new
+/// entities: Bevy 0.19 never again draws the shadows of a mesh once they were turned off.
 pub fn apply_graphics_settings_system(
     settings: Res<GraphicsSettings>,
     mut applied: Local<Option<GraphicsSettings>>,
     materials: Res<MaterialResource>,
     mut chunk_materials: ResMut<Assets<ChunkMaterial>>,
+    mut look: ResMut<ChunkLook>,
     mut world_map: ResMut<ClientWorldMap>,
     mut ev_render: MessageWriter<WorldRenderRequestUpdateEvent>,
     mut commands: Commands,
@@ -198,6 +201,10 @@ pub fn apply_graphics_settings_system(
     if applied.as_ref() == Some(&*settings) {
         return;
     }
+    look.set_if_neq(ChunkLook {
+        brightness: settings.brightness,
+        ..*look
+    });
     for (material, liquid) in [
         (GlobalMaterial::Blocks, false),
         (GlobalMaterial::OpaqueBlocks, false),
@@ -210,13 +217,7 @@ pub fn apply_graphics_settings_system(
         let Some(current) = chunk_materials.get(handle).map(|m| m.extension.shading) else {
             continue;
         };
-        // The night vision is the player's, the light of the dark the zone's, not a setting's
-        let shading = ChunkShading {
-            night_vision: current.night_vision,
-            dark_light: current.dark_light,
-            block_tint: current.block_tint,
-            ..ChunkShading::new(&settings, liquid)
-        };
+        let shading = ChunkShading::new(&settings, liquid);
         if current != shading {
             if let Some(mut material) = chunk_materials.get_mut(handle) {
                 material.extension.shading = shading;
@@ -237,18 +238,14 @@ pub fn apply_graphics_settings_system(
 }
 
 /// Lights what is dark while the local player is under night vision
-/// (`EffectKind::NightVision`), as `chunk.wgsl` reads `ChunkShading::night_vision`; it fades in
+/// (`EffectKind::NightVision`), as `chunk.wgsl` reads `ChunkLook::night_vision`; it fades in
 /// and out over a second, and flickers in its last seconds, as Minecraft's.
 pub fn night_vision_system(
     time: Option<Res<Time>>,
     players: Query<&shared::players::Player, With<crate::player::CurrentPlayerMarker>>,
-    materials: Option<Res<MaterialResource>>,
-    chunk_materials: Option<ResMut<Assets<ChunkMaterial>>>,
+    mut look: ResMut<ChunkLook>,
     mut level: Local<f32>,
 ) {
-    let (Some(materials), Some(mut chunk_materials)) = (materials, chunk_materials) else {
-        return;
-    };
     let effect = players.single().ok().and_then(|player| {
         player
             .effects
@@ -267,24 +264,13 @@ pub fn night_vision_system(
     } else {
         *level + step * (wanted - *level).signum()
     };
-    // Only a change: a change of the shading prepares every chunk drawn again
+    // Only a change, in twentieths
     let now = (now * 20.0).round() / 20.0;
     if now == *level {
         return;
     }
     *level = now;
-    for material in [
-        GlobalMaterial::Blocks,
-        GlobalMaterial::OpaqueBlocks,
-        GlobalMaterial::Liquids,
-    ] {
-        let Some(handle) = materials.chunk_materials.get(&material) else {
-            continue;
-        };
-        if let Some(mut material) = chunk_materials.get_mut(handle) {
-            material.extension.shading.night_vision = now;
-        }
-    }
+    look.night_vision = now;
 }
 
 /// The seconds of night vision left from which it flickers.
@@ -410,6 +396,7 @@ mod tests {
         app.init_resource::<GraphicsSettings>()
             .init_resource::<MaterialResource>()
             .init_resource::<Assets<ChunkMaterial>>()
+            .init_resource::<ChunkLook>()
             .init_resource::<ClientWorldMap>()
             .add_message::<WorldRenderRequestUpdateEvent>()
             .add_systems(

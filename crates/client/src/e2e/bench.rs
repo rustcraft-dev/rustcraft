@@ -423,6 +423,144 @@ fn scene_stats(h: &mut super::harness::Harness) -> serde_json::Value {
     })
 }
 
+/// What a change of the look of the chunks costs the frames that draw it, at the render distance
+/// `BENCH_RD` (default 8), once every chunk is drawn: a change of their materials, as the zones,
+/// the night vision and the brightness made before (Bevy prepares, specializes and bins every
+/// chunk drawn again), against a change of `ChunkLook`, as they make now, and frames with no
+/// change. Each sample is the time of the `AFTER` frames that follow the change.
+///
+/// ```sh
+/// BENCH_RD=8 cargo test -p client --release e2e::bench::bench_chunk_look_change -- --ignored \
+///     --nocapture
+/// ```
+#[test]
+#[ignore = "benchmark: run it in release with --ignored"]
+fn bench_chunk_look_change() {
+    use crate::world::rendering::render::MeshTriangles;
+    use crate::world::{ChunkLook, ChunkMaterial, ClientWorldMap, MaterialResource};
+
+    const AFTER: usize = 3;
+    const SAMPLES: usize = 40;
+    let radius: u32 = std::env::var("BENCH_RD")
+        .ok()
+        .and_then(|rd| rd.parse().ok())
+        .unwrap_or(8);
+    let folder = GameFolder::new()
+        .with_file("video.ron", &format!("(render_distance: {radius})"))
+        .with_world("Look");
+    let refused = super::harness::RefusedPipelines::default();
+    let mut h = super::game::enter_world_with(
+        folder,
+        "Look",
+        super::harness::Options {
+            refused_pipelines: Some(refused.clone()),
+            ..default()
+        },
+    );
+    // Drawn once the chunks held did not change for two seconds
+    let mut last = (usize::MAX, Instant::now());
+    while last.1.elapsed().as_secs_f64() < 2. {
+        h.frames(1);
+        let held = h
+            .world()
+            .resource::<ClientWorldMap>()
+            .blocks
+            .chunk_positions()
+            .count();
+        if held != last.0 {
+            last = (held, Instant::now());
+        }
+    }
+    // As many entities drawn with the chunk materials as the owner's render distance of 32
+    // has (`BENCH_ENTITIES`, 15,700 by default): copies of the smallest mesh of a chunk, shrunk
+    // to cover few pixels, the software renderer's cost being the pixels it fills
+    let entities: usize = std::env::var("BENCH_ENTITIES")
+        .ok()
+        .and_then(|count| count.parse().ok())
+        .unwrap_or(15_700);
+    let world = h.world_mut();
+    let smallest = {
+        let mut chunks = world.query::<(
+            &Mesh3d,
+            &MeshMaterial3d<ChunkMaterial>,
+            &GlobalTransform,
+            &MeshTriangles,
+        )>();
+        chunks
+            .iter(world)
+            .min_by_key(|(.., triangles)| triangles.0)
+            .map(|(mesh, material, at, _)| (mesh.clone(), material.clone(), at.translation()))
+    };
+    let (mesh, material, at) = smallest.expect("a chunk drawn");
+    let shown = world
+        .query::<&MeshMaterial3d<ChunkMaterial>>()
+        .iter(world)
+        .count();
+    for i in 0..entities.saturating_sub(shown) {
+        let step = Vec3::new(
+            (i % 100) as f32,
+            (i / 100 % 100) as f32,
+            (i / 10_000) as f32,
+        );
+        world.spawn((
+            mesh.clone(),
+            material.clone(),
+            Transform::from_translation(at + step * 0.2).with_scale(Vec3::splat(0.01)),
+        ));
+    }
+    h.frames(30);
+    let mut drawn = scene_stats(&mut h);
+    let world = h.world_mut();
+    drawn["chunk_material_entities"] = world
+        .query::<&MeshMaterial3d<ChunkMaterial>>()
+        .iter(world)
+        .count()
+        .into();
+    // The numbers are worth nothing if the chunks' pipelines were refused
+    let refused = refused.lock().unwrap().clone();
+    assert!(refused.is_empty(), "pipelines refused: {refused:#?}");
+
+    // The three in turn, so that a drift of the machine weighs on each alike
+    let mut times = [Vec::new(), Vec::new(), Vec::new()];
+    for i in 0..SAMPLES {
+        for (kind, times) in times.iter_mut().enumerate() {
+            let world = h.world_mut();
+            match kind {
+                0 => {}
+                1 => {
+                    let handles: Vec<_> = world
+                        .resource::<MaterialResource>()
+                        .chunk_materials
+                        .values()
+                        .cloned()
+                        .collect();
+                    let mut materials = world.resource_mut::<Assets<ChunkMaterial>>();
+                    for handle in handles {
+                        if let Some(material) = materials.get_mut(&handle) {
+                            material.into_inner();
+                        }
+                    }
+                }
+                _ => world.resource_mut::<ChunkLook>().night_vision = (i % 2) as f32,
+            }
+            let start = Instant::now();
+            h.frames(AFTER);
+            times.push(start.elapsed().as_secs_f64() * 1e3);
+        }
+    }
+    let [quiet, material, look] = times.map(|mut times| percentiles(&mut times));
+
+    let result = serde_json::json!({
+        "radius": radius,
+        "drawn": drawn,
+        "frames_per_sample": AFTER,
+        "quiet": quiet,
+        "material_changed": material,
+        "look_changed": look,
+    });
+    println!("BENCH_RESULT {result}");
+}
+
 /// A picture of the horizon at the render distance `BENCH_RD` (default 8), for a human to look
 /// at: the player of a new world flies up to y = 150 and looks ahead and a little down, once
 /// every chunk is drawn. Saved with `UI_SNAPSHOTS=1`, as `horizon_rd{distance}`.
