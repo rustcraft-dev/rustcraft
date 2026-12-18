@@ -1441,8 +1441,8 @@ again and nothing changes. It takes the database options of `serve`.
   or a platform the current release lacks (or whose file a browser cannot take as it is stored);
   `503` while the Forge does not answer or its channel is not signed: the site keeps its direct
   link as a fallback. More than 30 downloads in 10 minutes from one address are not counted
-  (still redirected); the address is kept in memory only, as a keyed hash of its /24 or /64, for
-  those 10 minutes.
+  (still redirected); the address is kept in memory only, as a keyed hash of it (of its /64 for
+  IPv6), for those 10 minutes.
 - `POST /v1/reach/launch` `{"kind": "first"|"update", "version": "0.30", "platform":
   "linux-x86_64"}`: the launcher tells a first launch after an install, or after an update of
   itself. `204`, counted by day; `400` for a kind outside the two, a version longer than 32 or
@@ -1591,6 +1591,10 @@ Migrations (`migrations/`) are applied at start. Every option has an environment
 | `--relay-public` | `HUB_RELAY_PUBLIC` | (none: no relay; `host:port` where players reach it, "Friends' worlds") |
 | `--relay-port` | `HUB_RELAY_PORT` | `24000` (the UDP port the relay listens on, on `0.0.0.0`) |
 | `--relay-max-sessions` | `HUB_RELAY_MAX_SESSIONS` | `50` (sessions of the relay at once) |
+| `--discord-token-file` | `HUB_DISCORD_TOKEN_FILE` | (none: Discord is not read; the bot's token, for the Reach page, "Reach") |
+| `--discord-guild` | `HUB_DISCORD_GUILD` | `1581064187537268768` (the Discord server the Reach page reads) |
+| `--cloudflare-token-file` | `HUB_CLOUDFLARE_TOKEN_FILE` | (none: Cloudflare is not read; a token with Zone Analytics Read, for the Reach page) |
+| `--cloudflare-zone` | `HUB_CLOUDFLARE_ZONE` | `66ea58c0c15a6ef159799d578d99062e` (the zone of rustcraft.dev) |
 | `--telemetry-dir` | `HUB_TELEMETRY_DIR` | (none: no snapshot taken; the folder of the telemetry's snapshots, "Performance telemetry") |
 | `--web-origins` | `HUB_WEB_ORIGINS` | `https://rustcraft.dev` (comma-separated: the pages of the browser game, "The browser game") |
 | `--gateway-allow` | `HUB_GATEWAY_ALLOW` | (none; comma-separated `ip:port` or `ip:port-port` the gateway also reaches, for local tests) |
@@ -2328,6 +2332,52 @@ docker compose up -d hub
 A release, a withdrawal and a restore run in the CI (`release.yml`, `forge-channel.yml` and
 `cargo xtask ship`), which holds the signing key and the Forge's SSH key: the machine signs
 nothing.
+
+### 16. The Reach page's tokens
+
+The Reach page (README.md, "Reach") reads GitHub, Discord and Cloudflare every 6 hours with a
+token each, all optional: a source without its token is `blocked` on the page, and the others are
+read still. They are files of `apps/hub/secrets/`, which `compose.yaml` mounts read only, as the
+GitHub token (a missing file is mounted as an empty folder, which the hub reads as no token):
+
+| file | mounted at | variable | what it needs |
+|---|---|---|---|
+| `secrets/github-token` | `/run/secrets/github_token` | `HUB_GITHUB_TOKEN_FILE` | step 15's token, with **Administration: Read** added on the repository for the traffic (views, clones, referrers, paths); the stars and the releases need no right |
+| `secrets/discord-token` | `/run/secrets/discord_token` | `HUB_DISCORD_TOKEN_FILE` | the token of rustcraft's bot (`outils/discord/`'s), a member of the server; Manage Server for the uses of the invites |
+| `secrets/cloudflare-analytics-token` | `/run/secrets/cloudflare_analytics_token` | `HUB_CLOUDFLARE_TOKEN_FILE` | a token of the zone `rustcraft.dev` with Zone → Analytics → Read; the cache-purge token of step 15 if it has that right too, else one of its own |
+
+The server and the zone are `HUB_DISCORD_GUILD` and `HUB_CLOUDFLARE_ZONE`, whose defaults are
+rustcraft's. The hub never writes with them: Discord by GET, Cloudflare by a GraphQL query that
+reads. None is ever logged.
+
+```sh
+cd /srv/rustcraft-hub/apps/hub
+for name in discord-token cloudflare-analytics-token; do
+    [ -d secrets/$name ] && rmdir secrets/$name
+    (umask 077 && read -rsp "$name: " token && printf '%s\n' "$token" > secrets/$name)
+    chown 65532 secrets/$name     # the hub's user reads it
+done
+docker compose up -d hub
+docker compose logs hub | grep reach      # "reach: blocked" names a source and why
+```
+
+To check the GitHub token's right without showing it (an HTTP code only: 200 reads the traffic,
+403 lacks Administration read):
+
+```sh
+curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $(cat secrets/github-token)" \
+    https://api.github.com/repos/rustcraft-dev/rustcraft/traffic/views
+```
+
+GitHub keeps 14 days of traffic: answers saved by hand before the first run (the files of
+`traffic/views`, `traffic/clones`, `traffic/popular/referrers` and `traffic/popular/paths`, in
+folders named by the day they were read) go into the page with `rustcraft-hub reach-import`,
+which takes the database options of `serve` and can run again without doubling anything:
+
+```sh
+docker compose cp /path/to/reach hub:/tmp/reach
+docker compose exec hub rustcraft-hub reach-import --database-url-file /run/secrets/database_url /tmp/reach
+```
 
 ### Update and roll back by hand
 

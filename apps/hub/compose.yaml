@@ -87,6 +87,10 @@ services:
       # starts without it. A missing file is mounted as an empty folder, which the hub reads as
       # no token: those actions answer 503 and GitHub is read without a token.
       HUB_GITHUB_TOKEN_FILE: /run/secrets/github_token
+      # The tokens of the Reach page (README.md, "The Reach page's tokens"), bind mounts as the
+      # GitHub token's, optional: without one, its source is blocked on the page
+      HUB_DISCORD_TOKEN_FILE: /run/secrets/discord_token
+      HUB_CLOUDFLARE_TOKEN_FILE: /run/secrets/cloudflare_analytics_token
       # The relay of worlds opened from solo to friends (README.md, "Friends' worlds"): it
       # listens on HUB_RELAY_PORT (24000) and is announced at this address; without it, there is
       # no relay. The port published below and the firewall's RELAY_PORTS must match it.
@@ -121,6 +125,9 @@ services:
       - /run/rustcraft-probe:/run/rustcraft-probe:ro
       # the GitHub token, optional (above)
       - ./secrets/github-token:/run/secrets/github_token:ro
+      # the Reach page's tokens, optional (above)
+      - ./secrets/discord-token:/run/secrets/discord_token:ro
+      - ./secrets/cloudflare-analytics-token:/run/secrets/cloudflare_analytics_token:ro
       # the telemetry's snapshots; the image's folder gives the volume to the hub's user
       - telemetry-snapshots:/var/lib/rustcraft-hub/telemetry
       # the worlds of the cloud, likewise
