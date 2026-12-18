@@ -183,6 +183,15 @@ export const NAV: NavGroup[] = [
 				keywords: ['accounts', 'users', 'roles', 'file']
 			},
 			{
+				id: 'reach',
+				label: 'Reach',
+				href: resolve('/reach'),
+				mode: 'reach',
+				match: exactly('/reach'),
+				keywords: ['acquisition', 'visitors', 'downloads', 'stars', 'discord', 'retention', 'funnel'],
+				adminOnly: true
+			},
+			{
 				id: 'moderation',
 				label: 'Moderation',
 				href: resolve('/moderation'),

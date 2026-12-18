@@ -128,6 +128,9 @@
 	--mode-claude: #ffb46b;
 	--mode-claude-bg: #3a2410;
 	--mode-plain: #6b5e53;
+	/* Reach (where players come from): a lime of its own */
+	--mode-reach: #cbe86b;
+	--mode-reach-bg: #232c10;
 	/* Ship (from a commit to what players run) and Machine (the VPS): the accent and the link's cyan */
 	--mode-ship: var(--accent);
 	--mode-ship-bg: var(--warn-bg);

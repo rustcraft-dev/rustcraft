@@ -16,6 +16,7 @@
 // - `withdrawn`: the newest stable is withdrawn, the one before is current again;
 // - `paused`: nightly.yml is disabled;
 // - `silent`: the Forge answers but GitHub does not: no runs, no number, no notes.
+// For Reach (reach-fixtures.ts), `null`: no source collected anything yet.
 
 import { ApiError } from './client.ts';
 import { live } from '../live.svelte.ts';
@@ -27,6 +28,7 @@ import type { Action, ActionRequest } from './requests.ts';
 import type { MachinePage } from './machine.ts';
 import type { Me } from './session.ts';
 import { claudeAnswer } from './claude-fixtures.ts';
+import { reachDetails, reachSummary } from './reach-fixtures.ts';
 
 type Variant =
 	| 'stale'
@@ -441,6 +443,10 @@ export function devAnswer(method: string, path: string, body: unknown): Promise<
 				return delay(services(v));
 			case '/machine':
 				return delay(machine());
+			case '/reach/summary':
+				return delay(reachSummary(path, v));
+			case '/reach/details':
+				return delay(reachDetails(v));
 		}
 		if (v === 'moderator' && /^\/(claude|telemetry)/.test(route)) return refused();
 		const claude = claudeAnswer(route, new URLSearchParams(path.split('?')[1] ?? ''));
