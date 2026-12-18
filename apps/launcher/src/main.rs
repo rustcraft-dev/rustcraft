@@ -19,6 +19,7 @@ mod net;
 mod notes;
 mod official;
 mod paths;
+mod ping;
 mod profile;
 mod reveal;
 mod selfupdate;
@@ -32,6 +33,8 @@ fn main() -> eframe::Result {
         paths::keep_inherited_descriptors();
     }
     let layout = paths::Layout::new(paths::launcher_home());
+    // Before the settings are written: whether the launcher ran here before tells an install
+    ping::spawn(&layout);
     // The window comes back at the size and place it had when the launcher closed
     let window = config::Config::load(&layout).window;
     let mut viewport = egui::ViewportBuilder::default()
