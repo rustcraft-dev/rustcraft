@@ -5,8 +5,8 @@
 //! movement of the local player reads it from the map (`crystals::select_pull`), as the server's
 //! does from its own, by the same rule: a client finds the weight its server gives.
 //!
-//! The generators are told by the blocks changed, and looked for among the loaded chunks every
-//! `SCAN_SECONDS`, as nothing tells of a chunk that arrived.
+//! The generators are told by the blocks changed, and looked for in each chunk inserted into the
+//! map (`ChunkMap::take_loaded_chunks`): among all its chunks when the map did not keep them.
 
 use bevy::prelude::*;
 use shared::world::gravity_generator::is_gravity_generator;
@@ -16,17 +16,8 @@ use shared::CHUNK_SIZE;
 use super::{BlockChanged, ClientWorldMap};
 use crate::state::{GameSet, GameState};
 
-/// How often the generators are looked for among the loaded chunks, in seconds.
-const SCAN_SECONDS: f32 = 0.5;
-
-/// The time since the generators were last looked for.
-#[derive(Resource, Default)]
-struct GeneratorScan {
-    since: f32,
-}
-
 pub fn gravity_rooms_plugin(app: &mut App) {
-    app.init_resource::<GeneratorScan>().add_systems(
+    app.add_systems(
         Update,
         update_gravity_rooms
             .before(GameSet::Simulation)
@@ -37,11 +28,17 @@ pub fn gravity_rooms_plugin(app: &mut App) {
 /// The gravity generators of the chunks of `chunks`, in no order: only the chunks whose palette
 /// may hold one are looked at.
 pub fn find_generators(chunks: &ChunkMap) -> Vec<IVec3> {
+    find_generators_in(chunks, chunks.chunk_positions())
+}
+
+/// The gravity generators of the chunks of `chunks` at `positions`, in no order: only the chunks
+/// loaded whose palette may hold one are looked at.
+fn find_generators_in(chunks: &ChunkMap, positions: impl IntoIterator<Item = IVec3>) -> Vec<IVec3> {
     let generator = |block: Option<&shared::world::BlockData>| {
         block.is_some_and(|block| is_gravity_generator(block.id))
     };
     let mut found = Vec::new();
-    for chunk_pos in chunks.chunk_positions() {
+    for chunk_pos in positions {
         let Some(chunk) = chunks
             .chunk(chunk_pos)
             .filter(|chunk| chunk.may_hold(generator))
@@ -63,24 +60,24 @@ pub fn find_generators(chunks: &ChunkMap) -> Vec<IVec3> {
 fn update_gravity_rooms(
     mut world: ResMut<ClientWorldMap>,
     mut changes: MessageReader<BlockChanged>,
-    time: Res<Time>,
-    mut scan: ResMut<GeneratorScan>,
 ) {
     let changed: Vec<IVec3> = changes.read().map(|change| change.position).collect();
-    scan.since += time.delta_secs();
-    let look = scan.since >= SCAN_SECONDS;
-    if changed.is_empty() && !look {
+    // the map changes no block: what is drawn of it waits for nothing
+    let blocks = &mut world.bypass_change_detection().blocks;
+    // a map new since the last frame (a world joined) logged none of its chunks yet
+    let kept = blocks.keeps_loaded_chunks();
+    blocks.keep_loaded_chunks();
+    let loaded = blocks.take_loaded_chunks();
+    let found = if kept {
+        (!loaded.is_empty()).then(|| find_generators_in(blocks, loaded))
+    } else {
+        Some(find_generators(blocks))
+    };
+    // a generator waiting for a chunk gets it among those inserted
+    if changed.is_empty() && found.is_none() {
         return;
     }
-    // the map changes no block: what is drawn of it waits for nothing
-    let world = world.bypass_change_detection();
-    let found = look.then(|| {
-        scan.since = 0.0;
-        find_generators(&world.blocks)
-    });
-    world
-        .blocks
-        .update_gravity_rooms(changed, found, usize::MAX);
+    blocks.update_gravity_rooms(changed, found, usize::MAX);
 }
 
 #[cfg(test)]
@@ -180,5 +177,25 @@ mod tests {
             }
             assert_eq!(weighed, !open, "fed {fed}, open {open}");
         }
+    }
+
+    /// The bug caught: a generator in a chunk that arrives after the client last looked is never
+    /// found, or only when the whole map is looked through again.
+    #[test]
+    fn a_generator_in_a_chunk_that_arrives_later_is_found_the_next_frame() {
+        use bevy::ecs::system::RunSystemOnce;
+        let mut app = World::new();
+        app.init_resource::<ClientWorldMap>();
+        app.init_resource::<Messages<BlockChanged>>();
+        app.run_system_once(update_gravity_rooms).unwrap();
+        let (hall, _) = station_hall(FED, false);
+        let map = &mut app.resource_mut::<ClientWorldMap>().blocks;
+        for pos in hall.chunk_positions() {
+            map.insert_chunk(pos, hall.chunk(pos).unwrap().clone());
+        }
+        app.run_system_once(update_gravity_rooms).unwrap();
+
+        let rooms = app.resource::<ClientWorldMap>().blocks.gravity_rooms();
+        assert_eq!(rooms.generators(), find_generators(&hall));
     }
 }
