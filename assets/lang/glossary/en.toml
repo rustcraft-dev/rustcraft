@@ -12,6 +12,8 @@ pt = "Véu"
 es = "Velo"
 de = "Schleier"
 ru = "Пелена"
+ja = "ヴェール"
+it = "Velo"
 
 [[term]]
 en = "the Abyss"
@@ -22,6 +24,8 @@ pt = "O Abismo"
 es = "el Abismo"
 de = "der Abgrund"
 ru = "Бездна"
+ja = "深淵"
+it = "l'Abisso"
 
 [[term]]
 en = "the Void"
@@ -32,6 +36,8 @@ pt = "O Vazio"
 es = "el Vacío"
 de = "die Leere"
 ru = "Пустота"
+ja = "虚空"
+it = "il Vuoto"
 
 [[term]]
 en = "the depths"
@@ -41,6 +47,8 @@ pt = "as profundezas"
 es = "las profundidades"
 de = "die Tiefen"
 ru = "глубины"
+ja = "深層"
+it = "le profondità"
 
 [[term]]
 en = "the Skyway"
@@ -51,6 +59,8 @@ pt = "The Skyway"
 es = "la Vía Alta"
 de = "der Himmelspfad"
 ru = "Небесный путь"
+ja = "スカイウェイ"
+it = "la Via Celeste"
 
 [[term]]
 en = "the Orb"
@@ -61,6 +71,8 @@ pt = "O Orbe"
 es = "el Orbe"
 de = "der Orb"
 ru = "Сфера"
+ja = "オーブ"
+it = "l'Orbe"
 
 [[term]]
 en = "Bed Wars"
@@ -71,6 +83,8 @@ pt = "Bedwars"
 es = "Bed Wars"
 de = "Bed Wars"
 ru = "Bed Wars"
+ja = "ベッドウォーズ"
+it = "Bed Wars"
 
 [[term]]
 en = "Skyblock"
@@ -81,6 +95,8 @@ pt = "Skyblock"
 es = "Skyblock"
 de = "Skyblock"
 ru = "Skyblock"
+ja = "Skyblock"
+it = "Skyblock"
 
 [[term]]
 en = "Lobby"
@@ -91,6 +107,8 @@ pt = "Lobby"
 es = "Lobby"
 de = "Lobby"
 ru = "Лобби"
+ja = "ロビー"
+it = "Lobby"
 
 [[term]]
 en = "Hub"
@@ -101,6 +119,8 @@ pt = "Hub"
 es = "Hub"
 de = "Hub"
 ru = "Хаб"
+ja = "ハブ"
+it = "Hub"
 
 [[term]]
 en = "Village"
@@ -111,6 +131,8 @@ pt = "Aldeia"
 es = "Aldea"
 de = "Dorf"
 ru = "Деревня"
+ja = "村"
+it = "Villaggio"
 
 [[term]]
 en = "Codex"
@@ -121,6 +143,8 @@ pt = "Códice"
 es = "Códex"
 de = "Codex"
 ru = "Кодекс"
+ja = "コデックス"
+it = "Codex"
 
 [[term]]
 en = "Journal"
@@ -131,6 +155,8 @@ pt = "Diário"
 es = "Diario"
 de = "Journal"
 ru = "Журнал"
+ja = "ジャーナル"
+it = "Diario"
 
 [[term]]
 en = "Singleplayer"
@@ -141,6 +167,8 @@ pt = "Um jogador"
 es = "Un jugador"
 de = "Einzelspieler"
 ru = "Одиночная игра"
+ja = "シングルプレイ"
+it = "Giocatore singolo"
 
 [[term]]
 en = "Multiplayer"
@@ -151,6 +179,8 @@ pt = "Multijogador"
 es = "Multijugador"
 de = "Mehrspieler"
 ru = "Сетевая игра"
+ja = "マルチプレイ"
+it = "Multigiocatore"
 
 [[term]]
 en = "Official server"
@@ -161,6 +191,8 @@ pt = "Servidor oficial"
 es = "Servidor oficial"
 de = "Offizieller Server"
 ru = "Официальный сервер"
+ja = "公式サーバー"
+it = "Server ufficiale"
 
 [[term]]
 en = "Content & Mods"
@@ -171,6 +203,8 @@ pt = "Conteúdo e mods"
 es = "Contenido y mods"
 de = "Inhalte & Mods"
 ru = "Контент и моды"
+ja = "コンテンツとMod"
+it = "Contenuti e mod"
 
 [[term]]
 en = "Replays"
@@ -181,6 +215,8 @@ pt = "Replays"
 es = "Repeticiones"
 de = "Replays"
 ru = "Повторы"
+ja = "リプレイ"
+it = "Replay"
 
 [[term]]
 en = "Mini-game bench"
@@ -191,6 +227,8 @@ pt = "Bancada de minijogos"
 es = "Banco de pruebas"
 de = "Minispiel-Testbank"
 ru = "Стенд мини-игр"
+ja = "ミニゲーム試験台"
+it = "Banco di prova"
 
 [[term]]
 en = "Settings"
@@ -201,6 +239,8 @@ pt = "Configurações"
 es = "Ajustes"
 de = "Einstellungen"
 ru = "Настройки"
+ja = "設定"
+it = "Impostazioni"
 
 [[term]]
 en = "Friends"
@@ -211,6 +251,8 @@ pt = "Amigos"
 es = "Amigos"
 de = "Freunde"
 ru = "Друзья"
+ja = "フレンド"
+it = "Amici"
 
 [[term]]
 en = "Achievements"
@@ -221,6 +263,8 @@ pt = "Conquistas"
 es = "Logros"
 de = "Erfolge"
 ru = "Достижения"
+ja = "実績"
+it = "Obiettivi"
 
 [[term]]
 en = "Shards"
@@ -231,6 +275,8 @@ pt = "Fragmentos"
 es = "Esquirlas"
 de = "Splitter"
 ru = "Осколки"
+ja = "シャード"
+it = "Schegge"
 
 [[term]]
 en = "Architect"
@@ -241,6 +287,8 @@ pt = "Arquiteto"
 es = "Arquitecto"
 de = "Architekt"
 ru = "Архитектор"
+ja = "建築家"
+it = "Architetto"
 
 [[term]]
 en = "Survival"
@@ -250,6 +298,8 @@ pt = "Sobrevivência"
 es = "Supervivencia"
 de = "Überleben"
 ru = "Выживание"
+ja = "サバイバル"
+it = "Sopravvivenza"
 
 [[term]]
 en = "Creative"
@@ -260,6 +310,8 @@ pt = "Criativo"
 es = "Creativo"
 de = "Kreativ"
 ru = "Творчество"
+ja = "クリエイティブ"
+it = "Creativa"
 
 [[term]]
 en = "Adventure"
@@ -270,6 +322,8 @@ pt = "Aventura"
 es = "Aventura"
 de = "Abenteuer"
 ru = "Приключение"
+ja = "アドベンチャー"
+it = "Avventura"
 
 [[term]]
 en = "Spectator"
@@ -280,6 +334,8 @@ pt = "Espectador"
 es = "Espectador"
 de = "Zuschauer"
 ru = "Наблюдатель"
+ja = "スペクテイター"
+it = "Spettatore"
 
 [[term]]
 en = "Claude"
@@ -289,6 +345,8 @@ pt = "Claude"
 es = "Claude"
 de = "Claude"
 ru = "Claude"
+ja = "Claude"
+it = "Claude"
 
 [[term]]
 en = "rustcraft"
@@ -298,6 +356,8 @@ pt = "rustcraft"
 es = "rustcraft"
 de = "rustcraft"
 ru = "rustcraft"
+ja = "rustcraft"
+it = "rustcraft"
 
 [[term]]
 en = "Ember Mother"
@@ -308,6 +368,8 @@ pt = "Mãe das Brasas"
 es = "Madre de las Brasas"
 de = "Glutmutter"
 ru = "Мать Углей"
+ja = "残り火の母"
+it = "Madre delle Braci"
 
 [[term]]
 en = "Mother's Ember"
@@ -318,6 +380,8 @@ pt = "Brasa da Mãe"
 es = "Brasa madre"
 de = "Mutterglut"
 ru = "Уголь Матери"
+ja = "母の残り火"
+it = "Brace madre"
 
 [[term]]
 en = "Ember"
@@ -328,6 +392,8 @@ pt = "Brasa"
 es = "Brasa"
 de = "Glut"
 ru = "Уголёк"
+ja = "残り火"
+it = "Brace"
 
 [[term]]
 en = "Ember Wings"
@@ -338,6 +404,8 @@ pt = "Asas de brasa"
 es = "Alas de Brasa"
 de = "Glutschwingen"
 ru = "Крылья Углей"
+ja = "残り火の翼"
+it = "Ali di Brace"
 
 [[term]]
 en = "Emberforged"
@@ -347,6 +415,8 @@ pt = "forjado em brasa"
 es = "forjabrasa"
 de = "glutgeschmiedet"
 ru = "углекованый"
+ja = "残り火鍛え"
+it = "forgiabrace"
 
 [[term]]
 en = "Ember Buckle"
@@ -357,6 +427,8 @@ pt = "Fivela de brasa"
 es = "Hebilla de brasa"
 de = "Glutschnalle"
 ru = "Пряжка углей"
+ja = "残り火のバックル"
+it = "Fibbia di brace"
 
 [[term]]
 en = "Ember Wyrm"
@@ -367,6 +439,8 @@ pt = "Serpente de brasa"
 es = "Sierpe de Brasa"
 de = "Glutwyrm"
 ru = "Змий Углей"
+ja = "残り火のワーム"
+it = "Wyrm di Brace"
 
 [[term]]
 en = "Cairn Titan"
@@ -377,6 +451,8 @@ pt = "Titã de pedras"
 es = "Titán de los Túmulos"
 de = "Hügelgrab-Titan"
 ru = "Курганный титан"
+ja = "ケルンの巨人"
+it = "Titano dei Tumuli"
 
 [[term]]
 en = "Stone Behemoth"
@@ -387,6 +463,8 @@ pt = "Colosso de pedra"
 es = "Behemot de Piedra"
 de = "Steinbehemoth"
 ru = "Каменный бегемот"
+ja = "石のベヒモス"
+it = "Behemoth di Pietra"
 
 [[term]]
 en = "Hollow King"
@@ -397,6 +475,8 @@ pt = "Rei Oco"
 es = "Rey Hueco"
 de = "Hohler König"
 ru = "Полый король"
+ja = "虚ろの王"
+it = "Re Cavo"
 
 [[term]]
 en = "Obsidian Sentinel"
@@ -407,6 +487,8 @@ pt = "Sentinela de obsidiana"
 es = "Centinela de obsidiana"
 de = "Obsidianwächter"
 ru = "Обсидиановый страж"
+ja = "黒曜石の番兵"
+it = "Sentinella d'ossidiana"
 
 [[term]]
 en = "Iron Castellan"
@@ -417,6 +499,8 @@ pt = "Castelão de ferro"
 es = "Castellano de hierro"
 de = "Eiserner Kastellan"
 ru = "Железный кастелян"
+ja = "鉄の城代"
+it = "Castellano di ferro"
 
 [[term]]
 en = "Tidecaller"
@@ -427,6 +511,8 @@ pt = "Invocador das marés"
 es = "Llamamareas"
 de = "Gezeitenruferin"
 ru = "Зовущая приливы"
+ja = "潮呼び"
+it = "Richiamamaree"
 
 [[term]]
 en = "Dunecaller"
@@ -437,6 +523,8 @@ pt = "Invocador das dunas"
 es = "Heraldo de las dunas"
 de = "Dünenrufer"
 ru = "Зовущий барханы"
+ja = "砂丘呼び"
+it = "Richiamadune"
 
 [[term]]
 en = "Thornwarden"
@@ -447,6 +535,8 @@ pt = "Guardião dos espinhos"
 es = "Guardián de las zarzas"
 de = "Dornenwächter"
 ru = "Терновый страж"
+ja = "茨の番人"
+it = "Guardiano dei rovi"
 
 [[term]]
 en = "Veil Serpent"
@@ -456,6 +546,8 @@ pt = "Serpente do Véu"
 es = "Hendedor"
 de = "Schleierschlange"
 ru = "Змей Пелены"
+ja = "ヴェールの大蛇"
+it = "Fenditore"
 
 [[term]]
 en = "wyvern"
@@ -465,6 +557,8 @@ pt = "serpe"
 es = "guiverno"
 de = "Wyvern"
 ru = "виверна"
+ja = "ワイバーン"
+it = "viverna"
 
 [[term]]
 en = "Cinderling"
@@ -475,6 +569,8 @@ pt = "Filhote de brasa"
 es = "Pavesa"
 de = "Aschling"
 ru = "Искрень"
+ja = "燃えかす"
+it = "Favilla"
 
 [[term]]
 en = "Drowner"
@@ -485,6 +581,8 @@ pt = "Afogador"
 es = "Ahogador"
 de = "Ertränker"
 ru = "Утопец"
+ja = "溺れ人"
+it = "Annegatore"
 
 [[term]]
 en = "Gnawer"
@@ -495,6 +593,8 @@ pt = "Roedor"
 es = "Roedor"
 de = "Nager"
 ru = "Грызун"
+ja = "かじり虫"
+it = "Rosicchiatore"
 
 [[term]]
 en = "Gust Owl"
@@ -505,6 +605,8 @@ pt = "Coruja da rajada"
 es = "Búho de las ráfagas"
 de = "Böeneule"
 ru = "Вихревая сова"
+ja = "突風フクロウ"
+it = "Gufo delle raffiche"
 
 [[term]]
 en = "Roller"
@@ -515,6 +617,8 @@ pt = "Rolador"
 es = "Rodador"
 de = "Roller"
 ru = "Катун"
+ja = "ころがり"
+it = "Rotolone"
 
 [[term]]
 en = "Stumpling"
@@ -525,6 +629,8 @@ pt = "Toco-vivo"
 es = "Toconcillo"
 de = "Stümpfling"
 ru = "Пенёчек"
+ja = "切り株っ子"
+it = "Ceppetto"
 
 [[term]]
 en = "Bramble"
@@ -535,6 +641,8 @@ pt = "Espinheiro"
 es = "Zarza"
 de = "Dornranke"
 ru = "Колючник"
+ja = "イバラ"
+it = "Rovo"
 
 [[term]]
 en = "Glintfin"
@@ -545,6 +653,8 @@ pt = "Barbatana-luz"
 es = "Destellín"
 de = "Glitzerflosse"
 ru = "Блескопёр"
+ja = "きらめきビレ"
+it = "Lucipinna"
 
 [[term]]
 en = "Shoalback"
@@ -555,6 +665,8 @@ pt = "Dorso-de-cardume"
 es = "Lomo de plata"
 de = "Schwarmrücken"
 ru = "Отмельник"
+ja = "群れ背"
+it = "Dorso d'argento"
 
 [[term]]
 en = "Mossback"
@@ -565,6 +677,8 @@ pt = "Dorso-musgoso"
 es = "Lomo de musgo"
 de = "Moosrücken"
 ru = "Мохоспин"
+ja = "コケ背"
+it = "Dorsomuschio"
 
 [[term]]
 en = "Shardling"
@@ -575,6 +689,8 @@ pt = "Filhote de cristal"
 es = "Esquirlín"
 de = "Splitterling"
 ru = "Осколыш"
+ja = "かけらっ子"
+it = "Scheggetta"
 
 [[term]]
 en = "Slagcrawler"
@@ -585,6 +701,8 @@ pt = "Rastejante de escória"
 es = "Repta-escoria"
 de = "Schlackenkriecher"
 ru = "Шлакополз"
+ja = "スラグ這い"
+it = "Striscia-scorie"
 
 [[term]]
 en = "Dunelurker"
@@ -595,6 +713,8 @@ pt = "Espreitador das dunas"
 es = "Acecha-dunas"
 de = "Dünenlauerer"
 ru = "Барханник"
+ja = "砂丘潜み"
+it = "Spia-dune"
 
 [[term]]
 en = "Snatchling"
@@ -605,6 +725,8 @@ pt = "Agarrador"
 es = "Ratero"
 de = "Schnappling"
 ru = "Хватайка"
+ja = "ひったくり"
+it = "Arraffino"
 
 [[term]]
 en = "Rimeback"
@@ -615,6 +737,8 @@ pt = "Dorso-de-geada"
 es = "Lomo de escarcha"
 de = "Raureifrücken"
 ru = "Инеспин"
+ja = "霜背"
+it = "Dorsogelo"
 
 [[term]]
 en = "Frost Shard"
@@ -625,6 +749,8 @@ pt = "Fragmento de gelo"
 es = "Esquirla de escarcha"
 de = "Frostsplitter"
 ru = "Ледяной осколок"
+ja = "霜のかけら"
+it = "Scheggia di gelo"
 
 [[term]]
 en = "Brinefang"
@@ -635,6 +761,8 @@ pt = "Presa salina"
 es = "Colmillo salobre"
 de = "Salzzahn"
 ru = "Солезуб"
+ja = "潮牙"
+it = "Zannasalsa"
 
 [[term]]
 en = "Gloomborer"
@@ -645,6 +773,8 @@ pt = "Broca sombria"
 es = "Horada-tinieblas"
 de = "Düsterbohrer"
 ru = "Мракобур"
+ja = "闇穿ち"
+it = "Scavatenebre"
 
 [[term]]
 en = "Hushstalker"
@@ -655,6 +785,8 @@ pt = "Caçador silencioso"
 es = "Acecha-silencio"
 de = "Stillpirscher"
 ru = "Беззвучник"
+ja = "忍び寄り"
+it = "Silenziatore"
 
 [[term]]
 en = "Ether Orb"
@@ -665,6 +797,8 @@ pt = "Orbe de éter"
 es = "Orbe de éter"
 de = "Ätherkugel"
 ru = "Эфирная сфера"
+ja = "エーテルオーブ"
+it = "Orbe d'etere"
 
 [[term]]
 en = "Training Dummy"
@@ -675,6 +809,8 @@ pt = "Boneco de treino"
 es = "Muñeco de entrenamiento"
 de = "Trainingspuppe"
 ru = "Тренировочный манекен"
+ja = "練習用カカシ"
+it = "Manichino d'allenamento"
 
 [[term]]
 en = "Furnace"
@@ -685,6 +821,8 @@ pt = "Fornalha"
 es = "Horno"
 de = "Ofen"
 ru = "Печь"
+ja = "かまど"
+it = "Fornace"
 
 [[term]]
 en = "Crafting Table"
@@ -695,6 +833,8 @@ pt = "Bancada de trabalho"
 es = "Mesa de trabajo"
 de = "Werkbank"
 ru = "Верстак"
+ja = "作業台"
+it = "Banco da lavoro"
 
 [[term]]
 en = "Anvil"
@@ -705,6 +845,8 @@ pt = "Bigorna"
 es = "Yunque"
 de = "Amboss"
 ru = "Наковальня"
+ja = "金床"
+it = "Incudine"
 
 [[term]]
 en = "Chest"
@@ -715,6 +857,8 @@ pt = "Baú"
 es = "Cofre"
 de = "Truhe"
 ru = "Сундук"
+ja = "チェスト"
+it = "Baule"
 
 [[term]]
 en = "Bedroll"
@@ -725,6 +869,8 @@ pt = "Saco de dormir"
 es = "Petate"
 de = "Schlafsack"
 ru = "Спальник"
+ja = "寝袋"
+it = "Giaciglio"
 
 [[term]]
 en = "Alembic"
@@ -735,6 +881,8 @@ pt = "Alambique"
 es = "Alambique"
 de = "Destille"
 ru = "Перегонный куб"
+ja = "蒸留器"
+it = "Alambicco"
 
 [[term]]
 en = "Engraving Table"
@@ -745,6 +893,8 @@ pt = "Mesa de gravação"
 es = "Mesa de grabado"
 de = "Gravurtisch"
 ru = "Гравировальный стол"
+ja = "彫刻台"
+it = "Tavolo d'incisione"
 
 [[term]]
 en = "Rune Stone"
@@ -755,6 +905,8 @@ pt = "Pedra rúnica"
 es = "Piedra rúnica"
 de = "Runenstein"
 ru = "Рунный камень"
+ja = "ルーン石"
+it = "Pietra runica"
 
 [[term]]
 en = "Rune Crown"
@@ -765,6 +917,8 @@ pt = "Coroa rúnica"
 es = "Corona rúnica"
 de = "Runenkrone"
 ru = "Рунная корона"
+ja = "ルーンの冠"
+it = "Corona runica"
 
 [[term]]
 en = "Depths Compass"
@@ -775,6 +929,8 @@ pt = "Bússola das profundezas"
 es = "Brújula de las profundidades"
 de = "Tiefenkompass"
 ru = "Компас глубин"
+ja = "深層コンパス"
+it = "Bussola delle profondità"
 
 [[term]]
 en = "Rift Pearl"
@@ -785,6 +941,8 @@ pt = "Pérola da fenda"
 es = "Perla de grieta"
 de = "Rissperle"
 ru = "Жемчужина разлома"
+ja = "裂け目の真珠"
+it = "Perla della faglia"
 
 [[term]]
 en = "Portal Gun"
@@ -795,6 +953,8 @@ pt = "Arma de portais"
 es = "Pistola de portales"
 de = "Portalkanone"
 ru = "Портальная пушка"
+ja = "ポータルガン"
+it = "Pistola a portali"
 
 [[term]]
 en = "Ice Axe"
@@ -805,6 +965,8 @@ pt = "Piolet"
 es = "Piolet"
 de = "Eispickel"
 ru = "Ледоруб"
+ja = "ピッケル"
+it = "Piccozza"
 
 [[term]]
 en = "grappling hook"
@@ -815,6 +977,8 @@ pt = "Gancho"
 es = "Gancho"
 de = "Enterhaken"
 ru = "крюк-кошка"
+ja = "グラップリングフック"
+it = "rampino"
 
 [[term]]
 en = "Funnel"
@@ -825,6 +989,8 @@ pt = "Funil"
 es = "Embudo"
 de = "Trichter"
 ru = "Воронка"
+ja = "じょうご"
+it = "Imbuto"
 
 [[term]]
 en = "Multimeter"
@@ -835,6 +1001,8 @@ pt = "Multímetro"
 es = "Multímetro"
 de = "Multimeter"
 ru = "Мультиметр"
+ja = "マルチメーター"
+it = "Multimetro"
 
 [[term]]
 en = "Ergol"
@@ -845,6 +1013,8 @@ pt = "Propelente"
 es = "Ergol"
 de = "Ergol"
 ru = "Эргол"
+ja = "エルゴール"
+it = "Ergol"
 
 [[term]]
 en = "Ion Thruster"
@@ -855,6 +1025,8 @@ pt = "Propulsor iônico"
 es = "Propulsor iónico"
 de = "Ionentriebwerk"
 ru = "Ионный двигатель"
+ja = "イオンスラスター"
+it = "Propulsore ionico"
 
 [[term]]
 en = "Air Generator"
@@ -865,6 +1037,8 @@ pt = "Gerador de ar"
 es = "Generador de aire"
 de = "Luftgenerator"
 ru = "Генератор воздуха"
+ja = "空気発生器"
+it = "Generatore d'aria"
 
 [[term]]
 en = "Combustion Generator"
@@ -875,6 +1049,8 @@ pt = "Gerador a combustão"
 es = "Generador de combustión"
 de = "Verbrennungsgenerator"
 ru = "Топливный генератор"
+ja = "燃焼発電機"
+it = "Generatore a combustione"
 
 [[term]]
 en = "Steam Boiler"
@@ -885,6 +1061,8 @@ pt = "Caldeira a vapor"
 es = "Caldera de vapor"
 de = "Dampfkessel"
 ru = "Паровой котёл"
+ja = "蒸気ボイラー"
+it = "Caldaia a vapore"
 
 [[term]]
 en = "Space Suit"
@@ -895,6 +1073,8 @@ pt = "Traje espacial"
 es = "Traje espacial"
 de = "Raumanzug"
 ru = "Скафандр"
+ja = "宇宙服"
+it = "Tuta spaziale"
 
 [[term]]
 en = "Lifeboat"
@@ -905,6 +1085,8 @@ pt = "Bote salva-vidas"
 es = "Bote salvavidas"
 de = "Rettungsboot"
 ru = "Спасательная шлюпка"
+ja = "救命ボート"
+it = "Scialuppa"
 
 [[term]]
 en = "Bronze Ingot"
@@ -915,3 +1097,5 @@ pt = "Lingote de bronze"
 es = "Lingote de bronce"
 de = "Bronzebarren"
 ru = "Бронзовый слиток"
+ja = "青銅インゴット"
+it = "Lingotto di bronzo"
