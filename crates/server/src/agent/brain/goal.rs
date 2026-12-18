@@ -40,6 +40,7 @@ use super::skills::hunt::{Fight, Hunt};
 use super::skills::stairs::Staircase;
 use super::skills::{block_at, count, feet_cell, idle, is_exposed, is_solid};
 use crate::agent::api::{error, ok};
+use crate::agent::blackbox::Src;
 use crate::agent::body::{Bodies, Body, DoctrineChange};
 use crate::world::data::ServerWorldMap;
 
@@ -228,6 +229,8 @@ pub struct Pursue {
     waiting: bool,
     /// The chests it looted, or tried to.
     looted: BTreeSet<[i32; 3]>,
+    /// What the last check of the needs read, for the black box to tell why a need rose.
+    check: Value,
 }
 
 impl Pursue {
@@ -255,6 +258,7 @@ impl Pursue {
             missing: BTreeSet::new(),
             waiting: false,
             looted: BTreeSet::new(),
+            check: Value::Null,
         }
     }
 
@@ -315,6 +319,17 @@ impl Pursue {
             steps.iter().map(PlanStep::describe).collect::<Vec<_>>()
         };
         let changed = told(&plan.steps) != told(&self.steps);
+        if !self.planned_once || changed {
+            let ev = if self.planned_once {
+                "replanned"
+            } else {
+                "goal_started"
+            };
+            let why = self.why.clone();
+            let fields =
+                json!({ "goal": self.goal.to_string(), "plan": told(&plan.steps), "why": why });
+            ctx.note(Src::Brain, ev, fields);
+        }
         if self.planned_once && changed {
             let why = self
                 .why
@@ -380,6 +395,35 @@ impl Pursue {
             thresholds.worn = thresholds.worn.max(share);
         }
         let mut needs = self.needs.check(&snapshot, &thresholds);
+        let open_sky = sees_sky(chunks, feet);
+        let roof = under_a_roof(chunks, feet);
+        self.check = json!({
+            "underground": underground,
+            // the test that made it true, the deep one first
+            "by": match underground {
+                false => None,
+                true if !open_sky && self.surface_y.is_some_and(|y| feet.y < y - UNDERGROUND) => {
+                    Some("sees_sky")
+                }
+                true => Some("under_a_roof"),
+            },
+            "sees_sky": open_sky,
+            "under_a_roof": roof,
+            "roofed": roofed,
+            "surface_y": self.surface_y,
+            "feet_y": feet.y,
+            "torches": snapshot.torches(),
+            "health": player.health,
+            "food": player.food,
+            "thresholds": {
+                "few_torches": thresholds.few_torches,
+                "torches": thresholds.torches,
+                "underground": UNDERGROUND,
+                "hungry": thresholds.hungry,
+                "hurt": thresholds.hurt,
+                "worn": thresholds.worn,
+            },
+        });
         // before a way down, sticks for the spare tools: there is no wood in the rock
         let descends = match self.steps.first() {
             Some(PlanStep::Reach { y }) => *y < feet.y - UNDERGROUND,
@@ -635,7 +679,10 @@ impl Pursue {
         };
         if self.step.is_none() {
             match skill_for(next, ctx) {
-                Ok(skill) => self.step = Some(skill),
+                Ok(skill) => {
+                    ctx.note(Src::Brain, "step_started", json!({ "step": what }));
+                    self.step = Some(skill)
+                }
                 Err(why) => return self.step_failed(what, why),
             }
         }
@@ -648,6 +695,7 @@ impl Pursue {
                 }
                 self.step = None;
                 self.failed = None;
+                ctx.note(Src::Brain, "step_done", json!({ "step": what }));
                 // the next step follows what the body holds now
                 self.planned = false;
                 let mut board = lock(&self.board);
@@ -663,6 +711,8 @@ impl Pursue {
             }
             Step::Failed(why) => {
                 self.step = None;
+                let fields = json!({ "step": what, "why": why });
+                ctx.note(Src::Brain, "step_failed", fields);
                 // a block not found: the next plan takes its item from another
                 self.missing.extend(looked_for);
                 self.step_failed(what, why)
@@ -753,15 +803,26 @@ impl Skill for Pursue {
         }
         if self.detour.is_none() {
             self.detour = self.detour_for(ctx, player);
+            if let Some((kind, need, _)) = &self.detour {
+                let mut fields = json!({ "need": need_name(*kind), "what": need });
+                if let (Value::Object(fields), Value::Object(check)) = (&mut fields, &self.check) {
+                    fields.extend(check.clone());
+                }
+                ctx.note(Src::Brain, "need_raised", fields);
+            }
         }
         if let Some((kind, need, mut skill)) = self.detour.take() {
             match skill.tick(ctx) {
                 Step::Done => {
+                    let fields = json!({ "need": need_name(kind), "what": need });
+                    ctx.note(Src::Brain, "need_released", fields);
                     self.needs.settle(kind);
                     self.why = Some(format!("after: {need}"));
                     self.planned = false;
                 }
-                Step::Failed(_) => {
+                Step::Failed(why) => {
+                    let fields = json!({ "need": need_name(kind), "what": need, "why": why });
+                    ctx.note(Src::Brain, "give_up", fields);
                     self.give_up(kind, ctx.now);
                     self.planned = false;
                 }
@@ -913,6 +974,20 @@ fn blocks_seen(chunks: &ChunkMap, feet: IVec3) -> BTreeSet<BlockId> {
 }
 
 /// Whether nothing solid stands over the head of a body whose feet are in `feet`.
+/// The name of the need `kind` in the black box.
+fn need_name(kind: NeedKind) -> &'static str {
+    match kind {
+        NeedKind::Hunger => "hunger",
+        NeedKind::Health => "health",
+        NeedKind::Night => "night",
+        NeedKind::Tool => "tool",
+        NeedKind::Light => "torches",
+        NeedKind::Room => "room",
+        NeedKind::Loot => "loot",
+        NeedKind::Kit => "kit",
+    }
+}
+
 fn sees_sky(chunks: &ChunkMap, feet: IVec3) -> bool {
     (2..2 + SKY_REACH).all(|up| !is_solid(chunks, feet + IVec3::Y * up))
 }

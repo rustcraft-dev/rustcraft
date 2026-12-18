@@ -30,6 +30,10 @@ use shared::world::{
 };
 use shared::HOTBAR_SLOTS;
 
+use serde_json::json;
+
+use crate::agent::blackbox::{Note, Src};
+
 /// The most nodes one search expands.
 pub const NODES: usize = 4000;
 /// The most nodes one search expands in a tick.
@@ -696,6 +700,66 @@ impl Search {
     }
 }
 
+impl Search {
+    /// Why a search that may break and lay blocks met no way to its goal, read from the cell
+    /// nearest to it: the rule of the legs that stopped it, and that cell. A rule is a word for
+    /// the black box (`crate::agent::blackbox`), never read by the legs.
+    fn refusal(&self, reader: &Reader) -> (&'static str, IVec3) {
+        let nearest = self.nodes[self.best.1].leg.to;
+        let Target::Cell(goal) = self.target else {
+            return ("no_way_on", nearest);
+        };
+        if self.expanded >= NODES {
+            return ("search_budget", nearest);
+        }
+        if (goal - self.start).abs().max_element() > RANGE {
+            return ("out_of_range", nearest);
+        }
+        let across = IVec3::new(goal.x - nearest.x, 0, goal.z - nearest.z);
+        if across.abs().max_element() <= 1 {
+            // right above or below: the legs dig no shaft down, and rise only on pillars
+            if goal.y < nearest.y {
+                return ("vertical_shaft", nearest);
+            }
+            if goal.y > nearest.y + 1 {
+                return match self.fillers {
+                    false => ("no_block_to_pillar", nearest),
+                    true => ("no_room_to_rise", nearest),
+                };
+            }
+        }
+        // the cell the next step toward the goal would go through
+        let step = across.clamp(IVec3::NEG_ONE, IVec3::ONE);
+        let ahead = nearest
+            + if step == IVec3::ZERO {
+                IVec3::NEG_Y
+            } else {
+                step
+            };
+        let rule = match [reader.cell(ahead), reader.cell(ahead + IVec3::Y)] {
+            [Cell::Hazard, _] | [_, Cell::Hazard] => "hazard",
+            [Cell::Unknown, _] | [_, Cell::Unknown] => "unloaded",
+            [Cell::Solid { breaks: None }, _] | [_, Cell::Solid { breaks: None }] => "unbreakable",
+            [Cell::Tall, _] | [_, Cell::Tall] => "too_tall",
+            [Cell::Water, _] => "water",
+            [Cell::Open, _] if !self.fillers => "gap_without_blocks",
+            _ => "no_way_on",
+        };
+        (rule, nearest)
+    }
+}
+
+/// The most lines the legs keep for the black box, when nothing takes them.
+const MOST_NOTES: usize = 64;
+
+/// Notes the line `ev` of the legs in `notes`, for the black box.
+fn note(notes: &mut Vec<Note>, ev: &'static str, fields: serde_json::Value) {
+    if notes.len() >= MOST_NOTES {
+        notes.remove(0);
+    }
+    notes.push((Src::Legs, ev, fields));
+}
+
 /// The way from `start` to `goal` over `chunks` for `player`, keeping out of `protected`, in
 /// one go: for the tests and the tools that want it at once.
 pub fn find(
@@ -798,6 +862,10 @@ pub struct Legs {
     pub expanded: usize,
     /// The rule that refused the last way searched to its goal, if one did (for the black box).
     pub refused: Option<&'static str>,
+    /// What the legs noted for the black box, until it is taken (`take_notes`), and whether
+    /// they told the way to this goal was found.
+    notes: Vec<Note>,
+    found_told: bool,
 }
 
 /// What the legs do this tick, for the pilot to make into its input.
@@ -870,6 +938,16 @@ impl Legs {
         self.path_to
     }
 
+    /// Notes the line `ev` of the legs for the black box.
+    fn note(&mut self, ev: &'static str, fields: serde_json::Value) {
+        note(&mut self.notes, ev, fields);
+    }
+
+    /// What the legs noted for the black box since the last call.
+    pub fn take_notes(&mut self) -> Vec<Note> {
+        std::mem::take(&mut self.notes)
+    }
+
     /// The way still to go.
     pub fn path(&self) -> &[Leg] {
         &self.path
@@ -929,6 +1007,12 @@ impl Legs {
                 .path_to
                 .is_some_and(|old| (old - goal_cell).abs().max_element() <= 2);
             if !near {
+                self.refused = None;
+                self.found_told = false;
+                self.note(
+                    "path_asked",
+                    json!({ "start": feet_cell.to_array(), "goal": goal_cell.to_array() }),
+                );
                 self.best_left = f32::MAX;
                 self.path.clear();
                 self.search = None;
@@ -973,6 +1057,46 @@ impl Legs {
                     // no way round: one that breaks and lays blocks, at once
                     if !found.reaches && !search.works {
                         retry = Some(search.target);
+                    }
+                    let seen = search.expanded;
+                    let refusal = (!found.reaches && search.works && !column)
+                        .then(|| search.refusal(&reader));
+                    match refusal {
+                        Some((rule, nearest)) => {
+                            let fresh = self.refused != Some(rule);
+                            self.refused = Some(rule);
+                            if fresh {
+                                let cut = found.legs.len();
+                                note(
+                                    &mut self.notes,
+                                    "path_refused",
+                                    json!({
+                                        "start": feet_cell.to_array(),
+                                        "goal": goal_cell.to_array(),
+                                        "rule": rule,
+                                        "at": nearest.to_array(),
+                                        "nearest": nearest.to_array(),
+                                        "seen": seen,
+                                        "cut": cut,
+                                    }),
+                                );
+                            }
+                        }
+                        None if found.reaches && !self.found_told => {
+                            self.refused = None;
+                            self.found_told = true;
+                            note(
+                                &mut self.notes,
+                                "path_found",
+                                json!({
+                                    "goal": goal_cell.to_array(),
+                                    "length": found.legs.len(),
+                                    "seen": seen,
+                                    "works": search.works,
+                                }),
+                            );
+                        }
+                        None => {}
                     }
                     self.reaches = found.reaches || column;
                     // a stretch that got nowhere is no way either
@@ -1291,6 +1415,11 @@ impl Legs {
                 self.still = 0;
                 if self.stuck_at.is_none() {
                     self.told_left = left;
+                    let goal = self.path_to.map(|goal| goal.to_array());
+                    self.note(
+                        "stuck",
+                        json!({ "at": feet_cell.to_array(), "goal": goal, "why": "no_way" }),
+                    );
                 }
                 self.stuck_at = Some(feet_cell);
             }
@@ -1320,11 +1449,13 @@ impl Legs {
                 }
             })
             .unwrap_or(IVec3::X);
-        match self.tier {
-            Tier::Walking => {}
+        let attempt = self.tier;
+        let effect = match self.tier {
+            Tier::Walking => return,
             Tier::Search => {
                 self.forget();
                 stride.jump = true;
+                "searched_again"
             }
             Tier::Aside => {
                 let way = stride.wish.unwrap_or(Vec2::X);
@@ -1335,6 +1466,7 @@ impl Legs {
                     way.perp()
                 };
                 self.aside = ASIDE_TICKS;
+                "stepped_aside"
             }
             Tier::Break => {
                 let reader = Reader {
@@ -1347,7 +1479,9 @@ impl Legs {
                     .into_iter()
                     .filter(|&cell| matches!(reader.cell(cell), Cell::Solid { breaks: Some(_) }))
                     .collect();
-                if !breaks.is_empty() {
+                if breaks.is_empty() {
+                    "nothing_to_break"
+                } else {
                     self.path.insert(
                         0,
                         Leg {
@@ -1356,6 +1490,7 @@ impl Legs {
                         },
                     );
                     self.repath_in = REPATH_TICKS;
+                    "broke_ahead"
                 }
             }
             Tier::Pillar => {
@@ -1364,18 +1499,33 @@ impl Legs {
                     self.path
                         .insert(0, Leg::new(feet_cell + IVec3::Y, Move::Pillar));
                     self.repath_in = REPATH_TICKS;
+                    "laid_a_pillar"
+                } else {
+                    "no_pillar"
                 }
             }
             Tier::Told => {
                 if self.stuck_at.is_none() {
                     self.told_left = left;
+                    let goal = self.path_to.map(|goal| goal.to_array());
+                    self.note(
+                        "stuck",
+                        json!({ "at": feet_cell.to_array(), "goal": goal, "why": "tried_all" }),
+                    );
                 }
                 self.stuck_at = Some(feet_cell);
                 // and round the tiers again
                 self.tier = Tier::Walking;
                 self.forget();
+                "told"
             }
-        }
+        };
+        let attempt = format!("{attempt:?}").to_lowercase();
+        let at = feet_cell.to_array();
+        self.note(
+            "unstick",
+            json!({ "attempt": attempt, "effect": effect, "at": at }),
+        );
     }
 }
 
@@ -1593,5 +1743,43 @@ mod tests {
             .legs
             .iter()
             .all(|leg| leg.breaks.is_empty() && leg.how != Move::Pillar));
+    }
+
+    /// The bug caught: a body stuck over a goal in the rock under its feet, with nothing in the
+    /// black box to say which rule of the legs refused the way. The legs dig no shaft down: the
+    /// way to a cell right under the body is refused by that rule, and the line says it.
+    #[test]
+    fn a_way_refused_notes_the_rule_that_refused_it() {
+        let (mut chunks, mut player) = floor();
+        chunks.fill_box(
+            IVec3::new(-20, -12, -20),
+            IVec3::new(20, 0, 20),
+            BlockId::Stone,
+        );
+        give(&mut player, pickaxe(), 1);
+        let goal = Vec3::new(0.5, -8.0, 0.5);
+        let mut legs = Legs::default();
+        let mut notes = Vec::new();
+        for _ in 0..40 {
+            let mut nodes = ALL_TICK_NODES;
+            legs.stride(&player, &chunks, goal, &mut nodes);
+            notes.extend(legs.take_notes());
+        }
+        assert!(
+            notes.iter().any(|(_, ev, _)| *ev == "path_asked"),
+            "{notes:?}"
+        );
+        let refused = notes
+            .iter()
+            .find(|(_, ev, _)| *ev == "path_refused")
+            .unwrap_or_else(|| panic!("no way refused: {notes:?}"));
+        assert_eq!(refused.2["rule"], "vertical_shaft", "{:?}", refused.2);
+        assert_eq!(legs.refused, Some("vertical_shaft"));
+        // told once, not at each search again
+        let told = notes
+            .iter()
+            .filter(|(_, ev, _)| *ev == "path_refused")
+            .count();
+        assert_eq!(told, 1, "{notes:?}");
     }
 }

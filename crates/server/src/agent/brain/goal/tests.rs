@@ -272,3 +272,70 @@ fn the_leaves_of_a_tree_over_a_body_are_no_roof() {
     chunks.fill_box(IVec3::new(4, 4, 4), IVec3::new(6, 4, 6), BlockId::Stone);
     assert!(super::under_a_roof(&chunks, IVec3::new(5, 1, 5)));
 }
+
+/// The bug caught: a black box that says a body made torches without saying why, so a body
+/// taken for one underground under the open sky cannot be told from one rightly deep in the
+/// rock. A body deep in a chamber of rock with no torch raises the need of torches, and the line
+/// it notes holds what made it underground and the torches it held.
+#[test]
+fn a_need_raised_notes_the_values_that_raised_it() {
+    use crate::agent::brain::memory::WorldMemory;
+    use crate::agent::brain::skill::SkillCtx;
+    use crate::agent::brain::skills::tests::give;
+
+    // a chamber of rock, its floor 12 blocks under the surface
+    let (mut app, id) = surface_world(0, |chunks| {
+        for x in -3..=3 {
+            for z in -3..=3 {
+                for y in -12..=-10 {
+                    chunks.remove_block(IVec3::new(x, y, z));
+                }
+            }
+        }
+    });
+    {
+        let mut world_map = app.world_mut().resource_mut::<ServerWorldMap>();
+        let player = world_map.players.get_mut(&id).expect("the body");
+        player.position = Vec3::new(0.5, -12.0 + shared::players::PLAYER_HEIGHT / 2.0, 0.5);
+    }
+    give(&mut app, id, stone_pickaxe(), 1);
+    // what torches are made of, for the need to have a way to be met
+    give(&mut app, id, shared::world::ItemId::Coal, 4);
+    give(&mut app, id, shared::world::ItemId::Stick, 4);
+    let mut goal = Pursue::new(
+        Goal::Have {
+            item: stone_pickaxe(),
+            count: 2,
+        },
+        board(),
+    );
+    // the surface it last saw under the sky, before it went down
+    goal.surface_y = Some(0);
+    let memory = WorldMemory::default();
+    let noted = std::cell::RefCell::new(Vec::new());
+    for now in 0..4 {
+        let ctx = SkillCtx {
+            world_map: map(&app),
+            id,
+            memory: &memory,
+            now,
+            horizon: None,
+            notes: Some(&noted),
+        };
+        goal.tick(&ctx);
+    }
+    let noted = noted.into_inner();
+    let raised = noted
+        .iter()
+        .find(|(_, ev, fields)| *ev == "need_raised" && fields["need"] == "torches")
+        .unwrap_or_else(|| panic!("no need of torches raised: {noted:?}"));
+    let fields = &raised.2;
+    assert_eq!(fields["underground"], true, "{fields}");
+    assert!(fields["by"].is_string(), "{fields}");
+    assert!(
+        fields["feet_y"].as_i64() < fields["surface_y"].as_i64(),
+        "{fields}"
+    );
+    assert_eq!(fields["torches"], 0, "{fields}");
+    assert!(fields["thresholds"]["few_torches"].is_number(), "{fields}");
+}

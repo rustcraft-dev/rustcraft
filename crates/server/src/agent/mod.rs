@@ -2740,6 +2740,18 @@ pub fn agent_replies_system(
         });
     let bridge_ref = &mut *bridge;
     bridge_ref.goals.tick(&mut bridge_ref.bodies, day_tick);
+    // what the bodies decided and met, in the black box under the thread each plays for
+    let blackbox = bridge_ref.blackbox().clone();
+    for (body, (src, ev, mut fields)) in bridge_ref.bodies.take_notes() {
+        let thread = match body {
+            body::Body::Agent(thread) => thread,
+            _ => MAIN_THREAD,
+        };
+        if let Value::Object(fields) = &mut fields {
+            fields.insert("body".into(), json!(body.name()));
+        }
+        blackbox.record(src, ev, Some(thread), fields);
+    }
     bridge_ref
         .goals
         .restore(&mut bridge_ref.bodies, &mut world_map, host);

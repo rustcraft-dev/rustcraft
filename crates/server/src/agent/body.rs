@@ -28,6 +28,7 @@ use shared::world::{recipes_for, BlockHitbox, ChunkMap, ItemId, MobId};
 use shared::{HOTBAR_SLOTS, TICKS_PER_SECOND};
 
 use super::api::{self, error, ok};
+use super::blackbox::{Note, Src};
 use super::brain::build::{self, BuildSkill};
 use super::brain::instincts::{After, Doctrine, Posture};
 use super::brain::memory::{MemoryKind, WorldMemory};
@@ -52,6 +53,8 @@ const LOOK_SECONDS: u64 = 2;
 const MOST_USE_SECONDS: f32 = 10.0;
 /// How often a body looks around for what it remembers, in ticks.
 pub(crate) const LOOK_TICKS: u64 = TICKS_PER_SECOND / 2;
+/// The ticks between two samples of a body in the black box: where, its health, its food.
+const SAMPLE_TICKS: u64 = TICKS_PER_SECOND * 5;
 /// How often the memory of the bodies is saved, if it changed, in ticks.
 const SAVE_TICKS: u64 = TICKS_PER_SECOND * 30;
 /// How long after a hurt another one is the same attack, untold, in ticks.
@@ -1446,7 +1449,22 @@ impl Bodies {
                 });
             }
         }
+        if in_hand.map(|(_, item)| item) != mind.in_hand.map(|(_, item)| item) {
+            let item = in_hand.map(|(_, item)| api::item_name(item));
+            mind.brain
+                .note((Src::Body, "held", json!({ "item": item })));
+        }
         mind.in_hand = in_hand;
+        if now.is_multiple_of(SAMPLE_TICKS) {
+            let fields = json!({
+                "pos": player.position.floor().as_ivec3().to_array(),
+                "health": player.health,
+                "food": player.food,
+                "held": in_hand.map(|(_, item)| api::item_name(item)),
+                "on_ground": player.on_ground,
+            });
+            mind.brain.note((Src::Body, "sample", fields));
+        }
         if now.is_multiple_of(LOOK_TICKS) {
             mind.held = held_items(player);
             let honest = !player.game_mode.is_creative();
@@ -1465,20 +1483,43 @@ impl Bodies {
         if !world_map.players.contains_key(&id) {
             return;
         }
+        let noted = std::cell::RefCell::new(Vec::new());
         let ctx = SkillCtx {
             world_map,
             id,
             memory: &self.memory,
             now: self.now,
             horizon: self.horizon.as_deref(),
-            notes: None,
+            notes: Some(&noted),
         };
-        let played = self.minds.entry(body).or_default().brain.play(&ctx);
+        let brain = &mut self.minds.entry(body).or_default().brain;
+        let played = brain.play(&ctx);
+        for note in noted.into_inner() {
+            brain.note(note);
+        }
         if !played.actions.is_empty() {
             world_map.bots.queue_actions(id, played.actions);
         }
         take_offers(world_map, id, &played.trades);
         world_map.bots.drive(id, played.orders);
+        for note in world_map.bots.take_leg_notes(id) {
+            brain.note(note);
+        }
+    }
+
+    /// What the bodies noted for the black box since the last call (`crate::agent::blackbox`),
+    /// by body: the brain, its skills and its legs.
+    pub fn take_notes(&mut self) -> Vec<(Body, Note)> {
+        let mut notes = Vec::new();
+        for (body, mind) in &mut self.minds {
+            notes.extend(
+                mind.brain
+                    .take_notes()
+                    .into_iter()
+                    .map(|note| (*body, note)),
+            );
+        }
+        notes
     }
 }
 

@@ -127,7 +127,7 @@ impl Snapshot {
     }
 
     /// The torches held: the items that lay a block giving light.
-    fn torches(&self) -> u32 {
+    pub fn torches(&self) -> u32 {
         self.held
             .iter()
             .filter(|(item, ..)| gives_light(*item))

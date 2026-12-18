@@ -20,6 +20,9 @@ use super::{
     opens_onto_danger, place_orders, seen_blocks, slot_of, support_cells, tool_for, ActionGate,
     Hold, Ticks, ACROSS, SIGHT,
 };
+use serde_json::json;
+
+use crate::agent::blackbox::Src;
 use crate::agent::brain::horizon;
 use crate::agent::brain::memory::MemoryKind;
 use crate::agent::brain::skill::{Skill, SkillCtx, Step};
@@ -187,6 +190,31 @@ impl Gather {
         found.into_iter().next()
     }
 
+    /// Where the block at `cell` was known from: the memory of the body, or its sight.
+    fn origin(&self, ctx: &SkillCtx, from: IVec3, cell: IVec3) -> &'static str {
+        let name = self.block.name().unwrap_or_default();
+        let remembered = ctx
+            .memory
+            .near(Some(MemoryKind::Ore), from, REMEMBERED_REACH)
+            .into_iter()
+            .any(|thing| thing.what == name && thing.pos() == cell);
+        if remembered {
+            "memory"
+        } else {
+            "seen"
+        }
+    }
+
+    /// Notes for the black box that the block at `cell` is left, for `why`.
+    fn note_give_up(&self, ctx: &SkillCtx, cell: IVec3, why: &str) {
+        let fields = json!({
+            "target": self.block.name().unwrap_or_default(),
+            "at": cell.to_array(),
+            "why": why,
+        });
+        ctx.note(Src::Brain, "give_up", fields);
+    }
+
     /// Plants the sapling at the foot of the trunk felled, if one is held: `None` once done.
     fn plant(&mut self, ctx: &SkillCtx) -> Option<Step> {
         let foot = self.trunk_foot?;
@@ -306,6 +334,7 @@ impl Skill for Gather {
                 return idle();
             }
             if self.working.tick() > GIVE_UP_TICKS {
+                self.note_give_up(ctx, cell, "unreachable");
                 self.refused.insert(cell);
                 self.cell = None;
                 self.working.reset();
@@ -322,8 +351,15 @@ impl Skill for Gather {
         if self.cell.is_none() {
             self.cell = self.find(ctx, from);
             self.working.reset();
-            if self.cell.is_some() {
+            if let Some(cell) = self.cell {
                 self.searching = None;
+                let fields = json!({
+                    "target": self.block.name().unwrap_or_default(),
+                    "at": cell.to_array(),
+                    "origin": self.origin(ctx, from, cell),
+                    "from": from.to_array(),
+                });
+                ctx.note(Src::Brain, "target_chosen", fields);
             }
         }
         let Some(cell) = self.cell else {
@@ -399,6 +435,7 @@ impl Skill for Gather {
             return idle();
         }
         if opens_onto_danger(chunks, cell) {
+            self.note_give_up(ctx, cell, "opens_onto_danger");
             self.refused.insert(cell);
             self.cell = None;
             return idle();

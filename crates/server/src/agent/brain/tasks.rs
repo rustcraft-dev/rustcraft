@@ -77,6 +77,8 @@ pub struct Brain {
     /// The cells it was stuck at, and how many times, for the black box to tell a body stuck
     /// again and again at the same place.
     stuck_points: BTreeMap<[i32; 3], u32>,
+    /// Whether its instincts acted at the last tick, the queue on hold.
+    instinct_acts: bool,
 }
 
 /// The most notes a brain keeps for the black box, when nothing takes them.
@@ -233,6 +235,20 @@ impl Brain {
         for event in events {
             self.emit(event);
         }
+        let acts = matches!(reaction, Reaction::Act(_));
+        if acts && !self.instinct_acts {
+            let instinct = match self.instincts.fighting() {
+                true => "fight",
+                false => "survive",
+            };
+            let task = self.current_progress();
+            self.note((
+                Src::Brain,
+                "instinct_took_over",
+                json!({ "instinct": instinct, "task": task }),
+            ));
+        }
+        self.instinct_acts = acts;
         let mut played = match reaction {
             Reaction::Act(mut played) => {
                 played.orders.slot = played.orders.slot.or(self.slot);

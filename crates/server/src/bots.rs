@@ -454,6 +454,14 @@ impl Bots {
         self.driver(id)?.legs.as_deref()
     }
 
+    /// What the legs of `id` noted for the black box since the last call.
+    pub fn take_leg_notes(&mut self, id: PlayerId) -> Vec<crate::agent::blackbox::Note> {
+        self.driver_mut(id)
+            .and_then(|bot| bot.legs.as_deref_mut())
+            .map(legs::Legs::take_notes)
+            .unwrap_or_default()
+    }
+
     /// Tells the legs of `id` the zones they never break a block in: false when it has none.
     pub fn protect(&mut self, id: PlayerId, zones: Vec<legs::Zone>) -> bool {
         match self.driver_mut(id).and_then(|bot| bot.legs.as_mut()) {
