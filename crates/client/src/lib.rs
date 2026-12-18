@@ -468,6 +468,9 @@ fn engine_plugins(spans_wanted: bool) -> PluginGroupBuilder {
             close_when_requested: false,
             ..default()
         });
+    // the systems' spans timed apart from the log's stack, from the first system made: a
+    // thousand runs a frame (`SystemSpansPlugin`)
+    let plugins = plugins.add_after::<LogPlugin>(perf_report::systems::SystemSpansPlugin);
     // a page's panic hook is the page's own, which shows the panic over it (`crates/web`):
     // Bevy's would replace it
     #[cfg(target_arch = "wasm32")]

@@ -6,14 +6,18 @@
 //! Every other span is refused when its call site registers: Bevy's spans of schedules, of
 //! conditions cost nothing then. A system's span is made once, when the system is added, and
 //! only if the report was on when the game started (`want_spans`, from `main`): otherwise Bevy
-//! holds an empty span, which costs nothing. Made, a run costs its enter and exit in the registry, about
-//! 50 ns while the measures are off and 180 ns while they are on (`span_cost`).
+//! holds an empty span, which costs nothing. Made, a run costs its enter and exit (`span_cost`).
 //!
-//! A thousand systems run on the main thread each frame: entering and leaving their spans must
-//! not look each one up in the registry, whose slab and locks miss the caches between two
-//! systems. Each thread keeps the timing of the systems' spans it entered by span id (`Known`),
-//! and the timing of a span entered rides with it until it is left (`Entered`):
-//! `frame_span_cost` measures a frame's worth.
+//! A thousand systems run on the main thread each frame, and a run's enter and exit missed the
+//! caches several times: their spans must not be looked up in the registry, whose slab and locks
+//! miss the caches between two systems. Each thread keeps the timing of the systems' spans it
+//! entered by span id, side by side (`Known`), and the timing of a span entered rides with it
+//! until it is left (`Entered`). Nor do they go through the log's stack (the registry, the
+//! filter, each layer): the app's systems are made under a dispatcher of ours (`SystemSpans`)
+//! that times their enters and exits itself and hands everything else to the log's stack. And
+//! the clock is the processor's counter where it can be (`clock`). `frame_span_cost` measures a
+//! frame's worth; `bench_schedule_steps` with `BENCH_SPANS_MODES` (the client's) what the
+//! spans cost the main schedule's steps, against none, in one run (`BENCH_MODE`).
 //!
 //! The commands a system queued are timed when they are applied, as `<system> [commands]`.
 //! A system that runs a schedule (`run_fixed_main_schedule`, the state transitions) includes
@@ -25,22 +29,23 @@
 //! are told by step. A system of the main schedule tells `rc_core::perf` while it runs, so that
 //! the zones it runs count as the main schedule's.
 
+use std::any::TypeId;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::fmt::Debug;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::Mutex;
-use web_time::Instant;
 
+use bevy::app::{App, Plugin};
 use bevy::ecs::schedule::Schedules;
 use bevy::ecs::world::World;
 use bevy::log::tracing::field::{Field, Visit};
+use bevy::log::tracing::level_filters::LevelFilter;
 use bevy::log::tracing::subscriber::Interest;
-use bevy::log::tracing::{span, Metadata, Subscriber};
+use bevy::log::tracing::{dispatcher, span, Dispatch, Event, Metadata, Subscriber};
 use bevy::log::tracing_subscriber::layer::Context;
 use bevy::log::tracing_subscriber::registry::LookupSpan;
-use bevy::log::tracing_subscriber::Layer;
-use bevy::platform::hash::FixedHasher;
+use bevy::log::tracing_subscriber::{Layer, Registry};
 
 use super::recorder::PHASE_NAMES;
 
@@ -177,7 +182,92 @@ static SPANS_WANTED: AtomicBool = AtomicBool::new(false);
 pub fn want_spans(on: bool) {
     SPANS_WANTED.store(on, Ordering::Relaxed);
     MAIN_THREAD.with(|main| main.set(true));
+    // the clock is chosen before any span is timed, not in a system's first run
+    if on {
+        clock::ns(0);
+    }
 }
+
+/// The clock of the spans' runs: the processor's time stamp counter where the system keeps time
+/// with it, and `Instant` elsewhere. A thousand systems a frame read it twice each: `Instant` on
+/// Linux waits for the loads before it to complete (a fenced read of the counter, then the
+/// kernel's page of time), about 20 ns and the misses of the system's last loads.
+mod clock {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::OnceLock;
+    use web_time::Instant;
+
+    /// Nanoseconds per tick of the counter with 32 bits of fraction, when it is read; chosen once.
+    static SCALE: OnceLock<Option<u64>> = OnceLock::new();
+    /// Since when `Instant` counts, where the counter is not read.
+    static EPOCH: OnceLock<Instant> = OnceLock::new();
+    /// `Instant` even where the counter is read: a benchmark's comparison of the two.
+    #[doc(hidden)]
+    pub static BENCH_INSTANT: AtomicBool = AtomicBool::new(false);
+
+    /// The scale of the counter where it can stand for the time: invariant (its rate does not
+    /// follow the cores' frequency) and the kernel's own clock source, which it is only where it
+    /// found the counters of the cores in step. Measured against `Instant` over 2 ms.
+    fn counter_scale() -> Option<u64> {
+        #[cfg(all(target_arch = "x86_64", target_os = "linux"))]
+        #[allow(unused_unsafe)]
+        {
+            use std::arch::x86_64::{__cpuid, _rdtsc};
+            // SAFETY: every x86_64 processor has `cpuid`, and leaves past its last read as zeros
+            let invariant = unsafe {
+                __cpuid(0x8000_0000).eax >= 0x8000_0007 && __cpuid(0x8000_0007).edx & (1 << 8) != 0
+            };
+            let source = std::fs::read_to_string(
+                "/sys/devices/system/clocksource/clocksource0/current_clocksource",
+            )
+            .ok()?;
+            if !invariant || source.trim() != "tsc" {
+                return None;
+            }
+            let start = Instant::now();
+            // SAFETY: reading the counter has no requirement
+            let first = unsafe { _rdtsc() };
+            while start.elapsed().as_micros() < 2_000 {
+                std::hint::spin_loop();
+            }
+            let ns = start.elapsed().as_nanos();
+            let ticks = unsafe { _rdtsc() }.wrapping_sub(first);
+            (ticks > 0).then(|| ((ns << 32) / u128::from(ticks)) as u64)
+        }
+        #[cfg(not(all(target_arch = "x86_64", target_os = "linux")))]
+        None
+    }
+
+    fn scale() -> Option<u64> {
+        *SCALE.get_or_init(counter_scale)
+    }
+
+    /// Now, in ticks of the clock.
+    #[inline]
+    pub(super) fn now() -> u64 {
+        #[cfg(all(target_arch = "x86_64", target_os = "linux"))]
+        if scale().is_some() && !BENCH_INSTANT.load(Ordering::Relaxed) {
+            // SAFETY: reading the counter has no requirement
+            #[allow(unused_unsafe)]
+            return unsafe { std::arch::x86_64::_rdtsc() };
+        }
+        EPOCH.get_or_init(Instant::now).elapsed().as_nanos() as u64
+    }
+
+    /// `ticks` of the clock in nanoseconds.
+    #[inline]
+    pub(super) fn ns(ticks: u64) -> u64 {
+        match scale() {
+            Some(scale) if !BENCH_INSTANT.load(Ordering::Relaxed) => {
+                ((u128::from(ticks) * u128::from(scale)) >> 32) as u64
+            }
+            _ => ticks,
+        }
+    }
+}
+
+#[doc(hidden)]
+pub use clock::BENCH_INSTANT;
 
 thread_local! {
     /// Whether this thread builds the app, its main and render worlds (the one that called
@@ -214,7 +304,7 @@ thread_local! {
         RefCell::new((
             Vec::new(),
             Known {
-                by_id: bevy::platform::collections::HashMap::with_hasher(FixedHasher),
+                by_id: Vec::new(),
                 closed: 0,
             },
         ))
@@ -225,7 +315,8 @@ thread_local! {
 struct Entered {
     id: u64,
     timed: Option<Timed>,
-    at: Instant,
+    /// When, in ticks of the clock (`clock`).
+    at: u64,
     nested_ns: u64,
 }
 
@@ -242,13 +333,27 @@ static CLOSED_COUNT: AtomicU64 = AtomicU64::new(0);
 /// again once its span closed: the thread forgets the ids of those closed (`CLOSED`) before it
 /// reads one. The zones of ours and the stages of the render trace, made and closed at each
 /// run, are looked up each time.
+///
+/// They are kept by the low bits of their ids (`KNOWN_BITS`), one span each, as a cache: the
+/// registry counts the ids of the spans made on a thread up from 1 in their low bits, so the
+/// systems' spans, all made on the main thread, each find their own entry, beside those of the
+/// systems added with them, in a line of memory or two where a table of hashes missed the caches
+/// twice a run. Another span of the same low bits takes the entry; the full id tells them apart.
 struct Known {
-    by_id: bevy::platform::collections::HashMap<u64, Timed>,
+    /// The id of each span known and its timing (an id is never 0), by `KNOWN_BITS` of the id.
+    by_id: Vec<(u64, Option<&'static Timing>)>,
     /// `CLOSED_COUNT` when the ids of the spans closed were last forgotten.
     closed: u64,
 }
 
+/// The low bits of a span's id that place it in `Known`: up to 16,384 spans, half a MiB.
+const KNOWN_BITS: u32 = 14;
+
 impl Known {
+    fn entry(id: u64) -> usize {
+        (id & ((1 << KNOWN_BITS) - 1)) as usize
+    }
+
     fn get(&mut self, id: u64) -> Option<Timed> {
         if CLOSED_COUNT.load(Ordering::Acquire) != self.closed {
             let ring = CLOSED.lock().unwrap();
@@ -257,12 +362,37 @@ impl Known {
                 self.by_id.clear();
             } else {
                 for closed in self.closed..count {
-                    self.by_id.remove(&ring[closed as usize % CLOSED_RING]);
+                    self.forget(ring[closed as usize % CLOSED_RING]);
                 }
             }
             self.closed = count;
         }
-        self.by_id.get(&id).copied()
+        match self.by_id.get(Self::entry(id)) {
+            Some(&(known, Some(timing))) if known == id => Some(Timed {
+                timing,
+                system: true,
+            }),
+            _ => None,
+        }
+    }
+
+    /// Keeps a system's span.
+    fn insert(&mut self, id: u64, timed: Timed) {
+        let entry = Self::entry(id);
+        if self.by_id.len() <= entry {
+            self.by_id.resize(entry + 1, (0, None));
+        }
+        self.by_id[entry] = (id, Some(timed.timing));
+    }
+
+    fn forget(&mut self, id: u64) {
+        if let Some(known) = self
+            .by_id
+            .get_mut(Self::entry(id))
+            .filter(|known| known.0 == id)
+        {
+            *known = (0, None);
+        }
     }
 }
 
@@ -471,57 +601,250 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for SystemTimes {
                     .span(id)
                     .and_then(|span| span.extensions().get::<Timed>().copied());
                 if let Some(timed) = timed.filter(|timed| timed.system) {
-                    known.by_id.insert(id_bits, timed);
+                    known.insert(id_bits, timed);
                 }
                 timed
             });
-            let main = timed.is_some_and(|timed| {
-                Place::from_u8(timed.timing.place.load(Ordering::Relaxed)).is_main()
-            });
-            rc_core::perf::enter_system(main);
-            entered.push(Entered {
-                id: id_bits,
-                timed,
-                at: Instant::now(),
-                nested_ns: 0,
-            });
+            enter(entered, id_bits, timed);
         });
     }
 
     fn on_exit(&self, id: &span::Id, _: Context<'_, S>) {
         let id_bits = id.into_u64();
-        // A system that waits on a task pool (a `scope`) runs other systems' tasks on its thread
-        // meanwhile: their time is theirs, not the waiting system's, nor that of the spans it is
-        // in. So a span's time is its own, and the span around it is told what to take off.
         let left = THREAD.with_borrow_mut(|(entered, _)| {
-            let at = match entered.last() {
-                Some(last) if last.id == id_bits => entered.len() - 1,
-                _ => entered.iter().rposition(|entered| entered.id == id_bits)?,
-            };
-            let left = entered.remove(at);
-            let elapsed = left.at.elapsed().as_nanos() as u64;
-            let own = elapsed.saturating_sub(left.nested_ns);
-            let system = left.timed.is_some_and(|timed| timed.system);
-            if let Some(around) = at.checked_sub(1).and_then(|at| entered.get_mut(at)) {
-                around.nested_ns += if system { elapsed } else { left.nested_ns };
-            }
-            Some((own, left.timed))
+            let at = entered_at(entered, id_bits)?;
+            Some(leave(entered, at))
         });
-        let Some((ns, timed)) = left else {
+        if let Some((ns, timed)) = left {
+            account(ns, timed);
+        }
+    }
+}
+
+/// Starts the timing of the span `id_bits`, timed as `timed`, entered on this thread.
+fn enter(entered: &mut Vec<Entered>, id_bits: u64, timed: Option<Timed>) {
+    let main = timed
+        .is_some_and(|timed| Place::from_u8(timed.timing.place.load(Ordering::Relaxed)).is_main());
+    rc_core::perf::enter_system(main);
+    entered.push(Entered {
+        id: id_bits,
+        timed,
+        at: clock::now(),
+        nested_ns: 0,
+    });
+}
+
+/// Where the span `id_bits` is in the spans entered on this thread, the latest first.
+fn entered_at(entered: &[Entered], id_bits: u64) -> Option<usize> {
+    match entered.last() {
+        Some(last) if last.id == id_bits => Some(entered.len() - 1),
+        _ => entered.iter().rposition(|entered| entered.id == id_bits),
+    }
+}
+
+/// Leaves the span entered at `at` on this thread: its own time (ns) and what it is timed as.
+fn leave(entered: &mut Vec<Entered>, at: usize) -> (u64, Option<Timed>) {
+    // A system that waits on a task pool (a `scope`) runs other systems' tasks on its thread
+    // meanwhile: their time is theirs, not the waiting system's, nor that of the spans it is
+    // in. So a span's time is its own, and the span around it is told what to take off.
+    let left = entered.remove(at);
+    let elapsed = clock::ns(clock::now().saturating_sub(left.at));
+    let own = elapsed.saturating_sub(left.nested_ns);
+    let system = left.timed.is_some_and(|timed| timed.system);
+    if let Some(around) = at.checked_sub(1).and_then(|at| entered.get_mut(at)) {
+        around.nested_ns += if system { elapsed } else { left.nested_ns };
+    }
+    (own, left.timed)
+}
+
+/// Adds a run of `ns` to what the span left is timed as.
+fn account(ns: u64, timed: Option<Timed>) {
+    rc_core::perf::leave_system();
+    if let Some(Timed { timing, .. }) = timed {
+        if let Some(stage) = timing.render_stage {
+            super::render_trace::add_call(stage, ns);
+        }
+        timing.total_ns.fetch_add(ns, Ordering::Relaxed);
+        timing.calls.fetch_add(1, Ordering::Relaxed);
+        // a run seldom the longest: no write then
+        if ns > timing.max_ns.load(Ordering::Relaxed) {
+            timing.max_ns.fetch_max(ns, Ordering::Relaxed);
+        }
+        timing.frame_ns.fetch_add(ns, Ordering::Relaxed);
+    }
+}
+
+/// The dispatcher of the thread that makes the app while the systems are timed, in front of the
+/// log's (`SystemSpansPlugin`). Bevy makes a system's span with the dispatcher of the thread that
+/// makes the system, and each run enters and leaves it through that dispatcher, on whatever thread
+/// the system runs. Through the log's stack a run cost about 0.6 µs in a world (the registry's
+/// stack of spans and its counts, the filter's lock, each layer in turn): a thousand systems a
+/// frame, 1 ms of the main thread. This one times the enters and exits of the systems' spans
+/// itself, and hands everything else to the log's stack as it is: every span is made, recorded,
+/// cloned and closed there, with its ids, so their names, places and the forgetting of the closed
+/// ones (`SystemTimes`) are as before. Only the log's stack no longer sees a system entered: a
+/// line of the log does not name the system it was written in.
+struct SystemSpans {
+    log: Dispatch,
+    max_level: LevelFilter,
+}
+
+impl SystemSpans {
+    /// What the span `id` is timed as when it is a system's: known on this thread, or read once
+    /// from the registry.
+    fn system(&self, id: &span::Id, known: &mut Known) -> Option<Timed> {
+        let id_bits = id.into_u64();
+        known.get(id_bits).or_else(|| {
+            let timed = self
+                .log
+                .downcast_ref::<Registry>()?
+                .span(id)?
+                .extensions()
+                .get::<Timed>()
+                .copied()
+                .filter(|timed| timed.system)?;
+            known.insert(id_bits, timed);
+            Some(timed)
+        })
+    }
+}
+
+impl Subscriber for SystemSpans {
+    fn register_callsite(&self, meta: &'static Metadata<'static>) -> Interest {
+        self.log.register_callsite(meta)
+    }
+
+    fn max_level_hint(&self) -> Option<LevelFilter> {
+        Some(self.max_level)
+    }
+
+    fn enabled(&self, meta: &Metadata<'_>) -> bool {
+        self.log.enabled(meta)
+    }
+
+    fn new_span(&self, span: &span::Attributes<'_>) -> span::Id {
+        self.log.new_span(span)
+    }
+
+    fn record(&self, span: &span::Id, values: &span::Record<'_>) {
+        self.log.record(span, values);
+    }
+
+    fn record_follows_from(&self, span: &span::Id, follows: &span::Id) {
+        self.log.record_follows_from(span, follows);
+    }
+
+    fn event(&self, event: &Event<'_>) {
+        self.log.event(event);
+    }
+
+    fn enter(&self, id: &span::Id) {
+        match BENCH_MODE.load(Ordering::Relaxed) {
+            BENCH_APART => {}
+            BENCH_LOG => return self.log.enter(id),
+            _ => return,
+        }
+        let system = THREAD.with_borrow_mut(|(entered, known)| {
+            let timed = self.system(id, known)?;
+            if rc_core::perf::enabled() {
+                enter(entered, id.into_u64(), Some(timed));
+            }
+            Some(())
+        });
+        if system.is_none() {
+            self.log.enter(id);
+        }
+    }
+
+    fn exit(&self, id: &span::Id) {
+        match BENCH_MODE.load(Ordering::Relaxed) {
+            BENCH_APART => {}
+            BENCH_LOG => return self.log.exit(id),
+            _ => return,
+        }
+        let id_bits = id.into_u64();
+        let system =
+            THREAD.with_borrow_mut(|(entered, known)| match entered_at(entered, id_bits) {
+                Some(at) if entered[at].timed.is_some_and(|timed| timed.system) => {
+                    Some(Some(leave(entered, at)))
+                }
+                // another span, which the log's stack entered
+                Some(_) => None,
+                // a system's span entered while the measures were off
+                None => self.system(id, known).map(|_| None),
+            });
+        match system {
+            Some(Some((ns, timed))) => account(ns, timed),
+            Some(None) => {}
+            None => self.log.exit(id),
+        }
+    }
+
+    fn clone_span(&self, id: &span::Id) -> span::Id {
+        self.log.clone_span(id)
+    }
+
+    fn try_close(&self, id: span::Id) -> bool {
+        self.log.try_close(id)
+    }
+
+    fn current_span(&self) -> tracing_core::span::Current {
+        self.log.current_span()
+    }
+
+    unsafe fn downcast_raw(&self, id: TypeId) -> Option<*const ()> {
+        if id == TypeId::of::<Self>() {
+            Some(self as *const Self as *const ())
+        } else if id == TypeId::of::<Registry>() {
+            let registry = self.log.downcast_ref::<Registry>()?;
+            Some(registry as *const Registry as *const ())
+        } else {
+            None
+        }
+    }
+}
+
+/// How `SystemSpans` treats the enters and exits of the spans, which a benchmark switches between
+/// frames to compare them in one run (`bench_schedule_steps`): apart (the game's), through the
+/// log's stack (as without `SystemSpans`), or not at all (none is timed, as without spans).
+#[doc(hidden)]
+pub static BENCH_MODE: AtomicU8 = AtomicU8::new(BENCH_APART);
+#[doc(hidden)]
+pub const BENCH_APART: u8 = 0;
+#[doc(hidden)]
+pub const BENCH_LOG: u8 = 1;
+#[doc(hidden)]
+pub const BENCH_NONE: u8 = 2;
+
+/// `SystemSpans` in front of this thread's dispatcher, when the systems are timed (`want_spans`)
+/// and that dispatcher is the log's stack, not one already behind it.
+fn systems_apart() -> Option<Dispatch> {
+    if !SPANS_WANTED.load(Ordering::Relaxed) {
+        return None;
+    }
+    let log = dispatcher::get_default(Dispatch::clone);
+    if log.is::<SystemSpans>() || log.downcast_ref::<Registry>().is_none() {
+        return None;
+    }
+    Some(Dispatch::new(SystemSpans {
+        log,
+        max_level: LevelFilter::current(),
+    }))
+}
+
+/// Times the systems' spans apart from the log's stack (`SystemSpans`), on the thread that makes
+/// the app: added right after Bevy's `LogPlugin`, which sets the stack, and before the plugins
+/// that make the systems. It stays the thread's dispatcher for the rest of the run.
+pub struct SystemSpansPlugin;
+
+impl Plugin for SystemSpansPlugin {
+    fn build(&self, _: &mut App) {
+        // `RUSTCRAFT_EXP_SPANS_IN_LOG` leaves them to the log's stack, for an A/B of one binary
+        if std::env::var_os("RUSTCRAFT_EXP_SPANS_IN_LOG").is_some() {
             return;
-        };
-        rc_core::perf::leave_system();
-        if let Some(Timed { timing, .. }) = timed {
-            if let Some(stage) = timing.render_stage {
-                super::render_trace::add_call(stage, ns);
-            }
-            timing.total_ns.fetch_add(ns, Ordering::Relaxed);
-            timing.calls.fetch_add(1, Ordering::Relaxed);
-            // a run seldom the longest: no write then
-            if ns > timing.max_ns.load(Ordering::Relaxed) {
-                timing.max_ns.fetch_max(ns, Ordering::Relaxed);
-            }
-            timing.frame_ns.fetch_add(ns, Ordering::Relaxed);
+        }
+        if let Some(apart) = systems_apart() {
+            std::mem::forget(dispatcher::set_default(&apart));
         }
     }
 }
@@ -593,6 +916,7 @@ mod tests {
     use bevy::log::tracing;
     use bevy::log::tracing_subscriber::layer::SubscriberExt;
     use bevy::log::tracing_subscriber::Registry;
+    use web_time::Instant;
 
     // Running a report drains the process-wide counters. Exercise the real collector in a
     // separate process so neither this test nor a concurrent client can drain the other's data.
@@ -619,13 +943,72 @@ mod tests {
         a_system_run_inside_another_counts_for_itself_alone();
         the_zones_of_a_system_of_main_count_for_the_main_schedule();
         a_closed_system_span_is_forgotten_by_the_threads_that_knew_it();
+        a_system_span_apart_is_timed_without_the_log_stack();
+    }
+
+    /// Two spans whose ids share the low bits that place them in `Known` are told apart.
+    #[test]
+    fn spans_of_the_same_entry_are_told_apart() {
+        let timing = timing_named("known_entry".into(), false, None);
+        let timed = Timed {
+            timing,
+            system: true,
+        };
+        let mut known = Known {
+            by_id: Vec::new(),
+            closed: CLOSED_COUNT.load(Ordering::Relaxed),
+        };
+        let (first, second) = (5, 5 + (1 << KNOWN_BITS));
+        known.insert(first, timed);
+        assert!(known.get(second).is_none());
+        known.insert(second, timed);
+        assert!(known.get(first).is_none());
+        assert!(known.get(second).is_some());
+        known.forget(first);
+        assert!(known.get(second).is_some());
+    }
+
+    /// Runs `test` in the log's stack, then with the systems' spans apart from it
+    /// (`SystemSpans`), which must time them the same.
+    fn in_both_stacks(test: impl Fn()) {
+        let log = tracing::Dispatch::new(Registry::default().with(SystemTimes));
+        tracing::dispatcher::with_default(&log, || {
+            want_spans(true);
+            rc_core::perf::set_enabled(true);
+            test();
+            let apart = systems_apart().expect("the systems' spans apart");
+            assert!(tracing::dispatcher::with_default(&apart, systems_apart).is_none());
+            tracing::dispatcher::with_default(&apart, &test);
+        });
+    }
+
+    /// With the systems' spans apart, the log's stack never enters them, and they are timed.
+    fn a_system_span_apart_is_timed_without_the_log_stack() {
+        let log = tracing::Dispatch::new(Registry::default().with(SystemTimes));
+        tracing::dispatcher::with_default(&log, || {
+            want_spans(true);
+            rc_core::perf::set_enabled(true);
+            let apart = systems_apart().expect("the systems' spans apart");
+            tracing::dispatcher::with_default(&apart, || {
+                take_seconds();
+                let system = tracing::info_span!(target: "bevy_ecs::system::function_system", "system", name = "apart_system");
+                let ours = tracing::info_span!(target: "client::test", "apart_zone");
+                for _ in 0..2 {
+                    let _system = system.enter();
+                    assert!(tracing::Span::current().is_none());
+                    let _ours = ours.enter();
+                    assert_eq!(tracing::Span::current().id(), ours.id());
+                }
+                let seconds = take_seconds();
+                let calls = |name: &str| seconds.iter().find(|s| s.name == name).map(|s| s.calls);
+                assert_eq!(calls("apart_system"), Some(2));
+                assert_eq!(calls("client::test::apart_zone"), Some(2));
+            });
+        });
     }
 
     fn a_span_of_ours_is_timed_and_another_is_refused() {
-        let subscriber = Registry::default().with(SystemTimes);
-        tracing::subscriber::with_default(subscriber, || {
-            want_spans(true);
-            rc_core::perf::set_enabled(true);
+        in_both_stacks(|| {
             take_seconds();
             for _ in 0..3 {
                 let _ours = tracing::info_span!(target: "client::test", "timed").entered();
@@ -646,10 +1029,7 @@ mod tests {
     /// A system waiting on a task pool runs other systems on its thread: their time is theirs
     /// alone, not that of the waiting system nor of the span of ours it waits in.
     fn a_system_run_inside_another_counts_for_itself_alone() {
-        let subscriber = Registry::default().with(SystemTimes);
-        tracing::subscriber::with_default(subscriber, || {
-            want_spans(true);
-            rc_core::perf::set_enabled(true);
+        in_both_stacks(|| {
             take_seconds();
             let system = |name: &str| tracing::info_span!(target: "bevy_ecs::system::function_system", "system", name = name);
             {
@@ -726,10 +1106,7 @@ mod tests {
     /// A zone run in a system of the main schedule counts as the main schedule's; one in a span
     /// of another place does not.
     fn the_zones_of_a_system_of_main_count_for_the_main_schedule() {
-        let subscriber = Registry::default().with(SystemTimes);
-        tracing::subscriber::with_default(subscriber, || {
-            want_spans(true);
-            rc_core::perf::set_enabled(true);
+        in_both_stacks(|| {
             learn_places(HashMap::from([
                 ("main_system".to_string(), Place::Update),
                 ("render_system".to_string(), Place::Render),
@@ -757,10 +1134,7 @@ mod tests {
     /// A thread finds the timing of a system's span it entered again by its id: once the span
     /// closed, the id may be given to another span, which must not be timed under its name.
     fn a_closed_system_span_is_forgotten_by_the_threads_that_knew_it() {
-        let subscriber = Registry::default().with(SystemTimes);
-        tracing::subscriber::with_default(subscriber, || {
-            want_spans(true);
-            rc_core::perf::set_enabled(true);
+        in_both_stacks(|| {
             let span = tracing::info_span!(target: "bevy_ecs::system::function_system", "system", name = "closed_system");
             let id = span.id().unwrap().into_u64();
             span.in_scope(|| {});
@@ -918,6 +1292,21 @@ mod tests {
                     "game, measures off"
                 },
                 Dispatch::new(Registry::default().with(ours()).with(filter()).with(sink())),
+                on,
+            );
+        }
+        // the game's stack with the systems' spans apart from it (`SystemSpansPlugin`)
+        for on in [false, true] {
+            let log = Dispatch::new(Registry::default().with(ours()).with(filter()).with(sink()));
+            want_spans(true);
+            let apart = tracing::dispatcher::with_default(&log, systems_apart).unwrap();
+            measure(
+                if on {
+                    "game apart, on"
+                } else {
+                    "game apart, off"
+                },
+                apart,
                 on,
             );
         }

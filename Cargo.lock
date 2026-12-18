@@ -6424,6 +6424,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tracing-core",
  "uuid",
  "web-time",
  "wgpu",

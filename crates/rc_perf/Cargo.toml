@@ -16,6 +16,9 @@ rc_telemetry = { path = "../rc_telemetry" }
 # The features of the client, for one build of Bevy. `trace`: the spans around each system, which
 # `systems.rs` times
 bevy = { workspace = true, default-features = true, features = ["serialize", "trace"] }
+# The span the log's stack is in (`span::Current`), which `systems.rs` hands on and `tracing` does
+# not re-export; Bevy's `tracing` turns its features on
+tracing-core = { version = "0.1", default-features = false }
 # The GPU frame timer (`timing.rs`) and the modes of the surface (`surface_modes.rs`)
 wgpu.workspace = true
 chrono = { workspace = true, features = ["clock"] }
