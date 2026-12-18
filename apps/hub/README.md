@@ -1508,8 +1508,9 @@ the 7 days that ended yesterday, and `previous` the 7 before them.
 ```json
 {
   "days": 30,
-  "referrers": {"day": "2026-12-17", "items": [{"referrer": "Google", "views": 192, "uniques": 150}]},
-  "paths": {"day": "2026-12-17", "items": [{"path": "/rustcraft-dev/rustcraft", "views": 216, "uniques": 141}]},
+  "traffic_day": "2026-12-17",
+  "referrers": [{"referrer": "Google", "views": 192, "uniques": 150}],
+  "paths": [{"path": "/rustcraft-dev/rustcraft", "views": 216, "uniques": 141}],
   "countries": [{"country": "FR", "requests": 1200}],
   "downloads_by": {
     "platform": [{"key": "linux-x86_64", "value": 40}],
@@ -1527,8 +1528,8 @@ the 7 days that ended yesterday, and `previous` the 7 before them.
 }
 ```
 
-- `referrers` and `paths`: the last day GitHub's traffic was read (`day` and `items` empty when
-  never), the most viewed first; `countries`: Cloudflare's requests by country over the `days`, the
+- `referrers` and `paths`: as read the last day GitHub's traffic was (`traffic_day`, `null` and
+  both empty when never), the most viewed first; `countries`: Cloudflare's requests by country over the `days`, the
   most first.
 - `downloads_by`: the downloads of `/get/` over the `days`, by platform, version and channel, the
   most first; `github_releases`: each file's total on GitHub, as last read.
