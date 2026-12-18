@@ -279,11 +279,40 @@ pub(super) fn integrated_gpu(adapter: Option<&RenderAdapterInfo>) -> bool {
     })
 }
 
+/// Whether the GPU can filter 32-bit float textures (`FLOAT32_FILTERABLE`).
+///
+/// Some mobile GPUs lack this feature (the PowerVR of the Pixel 10, the Adreno 720). Without it,
+/// wgpu refuses both Bevy's physical sky tables and Bevy's GPU occlusion culling depth pyramid
+/// (`R32Float` bound with `filterable: true` in `bevy_pbr::render::gpu_preprocess`).
+fn supports_float32_filterable(features: Features) -> bool {
+    features.contains(Features::FLOAT32_FILTERABLE)
+}
+
 /// Whether the GPU cannot draw the physical sky: Bevy's atmosphere reads its tables of the air,
 /// 32-bit floats, with a linear filter, which some GPUs of phones lack (the PowerVR of the Pixel
-/// 10). Drawn there, wgpu refuses its bind groups, and Bevy quits the game.
+/// 10, the Adreno 720). Drawn there, wgpu refuses its bind groups, and Bevy quits the game.
 pub(crate) fn cannot_draw_the_sky(device: Option<&RenderDevice>) -> bool {
-    device.is_some_and(|device| !device.features().contains(Features::FLOAT32_FILTERABLE))
+    device.is_some_and(|device| !supports_float32_filterable(device.features()))
+}
+
+/// Whether the GPU can run Bevy's GPU occlusion culling (`OcclusionCulling`): Bevy's depth
+/// pyramid uses `R32Float` with a filterable texture binding. On GPUs that support GPU
+/// preprocessing without `FLOAT32_FILTERABLE` (e.g. Adreno 720), wgpu rejects the bind group and
+/// fails `Queue::submit` on every frame.
+fn can_occlusion_cull(device: Option<&RenderDevice>) -> bool {
+    !cannot_draw_the_sky(device)
+}
+
+/// Whether a camera should get `DepthPrepass` and `OcclusionCulling`.
+fn camera_depth_and_occlusion(
+    features: &ShaderFeatures,
+    portal: bool,
+    use_msaa: bool,
+    occlusion_culling: bool,
+) -> (bool, bool) {
+    let use_occlusion = !portal && occlusion_culling;
+    let depth_prepass = features.depth_prepass() || (use_occlusion && !use_msaa);
+    (depth_prepass, depth_prepass && use_occlusion)
 }
 
 /// The exposure of the camera without the shaders, `Exposure::BLENDER`, for which the lights of
@@ -418,14 +447,21 @@ fn apply_camera_features(
     all: Query<(Entity, Option<&PortalCamera>), With<Camera3d>>,
     added: Query<(Entity, Option<&PortalCamera>), Added<Camera3d>>,
     shown: Res<SkyShown>,
-    adapter: Option<Res<RenderAdapterInfo>>,
-    mut applied: Local<Option<(ShaderQuality, bool, bool, bool)>>,
+    (adapter, device): (Option<Res<RenderAdapterInfo>>, Option<Res<RenderDevice>>),
+    mut applied: Local<Option<(ShaderQuality, bool, bool, bool, bool)>>,
     mut commands: Commands,
 ) {
     let integrated = integrated_gpu(adapter.as_deref());
     let msaa = graphics.msaa.enabled(integrated);
+    let occlusion_culling = can_occlusion_cull(device.as_deref());
     // Each camera, and the level of a portal camera
-    let now = Some((graphics.shaders, shown.0, msaa, integrated));
+    let now = Some((
+        graphics.shaders,
+        shown.0,
+        msaa,
+        integrated,
+        occlusion_culling,
+    ));
     let cameras: Vec<(Entity, Option<usize>)> = if *applied != now {
         all.iter()
             .map(|(camera, portal)| (camera, portal.map(|portal| portal.level)))
@@ -518,15 +554,18 @@ fn apply_camera_features(
             }
         }
         let use_msaa = features.antialiasing == Antialiasing::Msaa && msaa;
-        if features.depth_prepass() || (!portal && !use_msaa) {
+        let (depth_prepass, use_occlusion) =
+            camera_depth_and_occlusion(&features, portal, use_msaa, occlusion_culling);
+        if depth_prepass {
             entity.insert(DepthPrepass);
             // The GPU tests the box of each mesh against the depth of the meshes drawn in front
             // of it in the frame before (then the rest against this frame's, so a turn drops
             // nothing), and draws only those it cannot prove hidden: on the rim at a render
             // distance of 64 the prepass shades 40 % fewer vertices, facing a wall 80 % fewer.
-            // Not for the portal cameras, whose views move with the portals. The sun's cascades
+            // Not for the portal cameras, whose views move with the portals, nor for GPUs that
+            // lack `FLOAT32_FILTERABLE` for Bevy's `R32Float` depth pyramid. The sun's cascades
             // would cull too, but their own test cost more than it saved (lot T4 bench)
-            if !portal {
+            if use_occlusion {
                 entity.insert(OcclusionCulling);
             }
         }
@@ -2899,5 +2938,41 @@ mod tests {
             assert!(close(wet_environment, overcast.environment_light()));
             assert!(close(wet_saturation, overcast.saturation(SATURATION)));
         }
+    }
+
+    #[test]
+    fn a_gpu_without_float32_filterable_skips_occlusion_culling() {
+        assert!(!supports_float32_filterable(Features::empty()));
+        assert!(supports_float32_filterable(Features::FLOAT32_FILTERABLE));
+
+        let off = ShaderFeatures::on(ShaderQuality::Off, true);
+        let low = ShaderFeatures::on(ShaderQuality::Low, true);
+
+        // Without `FLOAT32_FILTERABLE`, neither `OcclusionCulling` nor an extra `DepthPrepass`
+        // is attached when shaders are off; even if a depth prepass is needed, occlusion culling
+        // stays off.
+        assert_eq!(
+            camera_depth_and_occlusion(&off, false, false, false),
+            (false, false)
+        );
+        assert_eq!(
+            camera_depth_and_occlusion(&low, false, false, false),
+            (true, false)
+        );
+
+        // With `FLOAT32_FILTERABLE`, non-portal cameras without MSAA get both; portal cameras
+        // never get occlusion culling.
+        assert_eq!(
+            camera_depth_and_occlusion(&off, false, false, true),
+            (true, true)
+        );
+        assert_eq!(
+            camera_depth_and_occlusion(&off, false, true, true),
+            (false, false)
+        );
+        assert_eq!(
+            camera_depth_and_occlusion(&low, true, false, true),
+            (true, false)
+        );
     }
 }

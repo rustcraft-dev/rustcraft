@@ -66,9 +66,9 @@ const USERNAME_LENGTHS: std::ops::RangeInclusive<usize> = 3..=20;
 /// The longest a recovery code is typed: `RCV-` and 3 groups of 5, with room for spaces.
 const MAX_RECOVERY_CODE: usize = 32;
 
-/// How long the answer of the hub is waited for. The hub client gives up after 10 s, so a call
+/// How long the answer of the hub is waited for. The hub client gives up after 20 s, so a call
 /// still there after this one has lost its thread.
-const CALL_DEADLINE: Duration = Duration::from_secs(30);
+const CALL_DEADLINE: Duration = Duration::from_secs(45);
 
 const FORM_HINTS: [Hint; 3] = [
     Hint {

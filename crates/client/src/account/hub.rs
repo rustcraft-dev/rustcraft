@@ -28,8 +28,14 @@ use uuid::Uuid;
 
 use crate::network::status::InFlight;
 
+/// How long connecting to a hub (TCP + TLS) may take before giving up. Set separately from
+/// [`TIMEOUT`] so that a host with both IPv6 and IPv4 records does not spend most of the global
+/// request budget waiting on a blackholed address family, and so long calls
+/// ([`START_CALL_TIMEOUT`], [`CLOUD_CALL_TIMEOUT`]) fail over to another address promptly.
+#[cfg(not(target_arch = "wasm32"))]
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long a call to the hub may take in all.
-const TIMEOUT: Duration = Duration::from_secs(10);
+const TIMEOUT: Duration = Duration::from_secs(20);
 /// How long the start of a world may take: the hub waits up to 3 minutes for its agent to start
 /// the container, so a slow start is not taken for a hub that cannot be reached.
 pub const START_CALL_TIMEOUT: Duration = Duration::from_secs(200);
@@ -277,6 +283,7 @@ impl HubClient {
         let version = ureq::http::HeaderValue::from_str(&game_version())
             .expect("a protocol and a commit make a header value");
         let agent = ureq::Agent::config_builder()
+            .timeout_connect(Some(CONNECT_TIMEOUT))
             .timeout_global(Some(TIMEOUT))
             .max_idle_age(KEEP_ALIVE)
             // The error status codes carry an `ErrorBody` that is read like any answer

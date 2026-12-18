@@ -220,12 +220,6 @@ pub fn run() -> AppExit {
     let spans_wanted = report_on || perf_report::forced() || perf_probe::enabled();
     perf_report::systems::want_spans(spans_wanted);
 
-    // The noises of the terrain measure their spread once per process, about 70 ms the first
-    // entry into a world would wait for in a frame: measured here, on a thread of their own
-    // (a page has no thread: there the first entry measures them)
-    #[cfg(not(target_arch = "wasm32"))]
-    std::thread::spawn(|| drop(shared::world::TerrainNoises::new(0)));
-
     let mut app = App::new();
     let mut plugins = engine_plugins(spans_wanted);
     if perf_probe::enabled() {
@@ -292,6 +286,14 @@ pub fn run() -> AppExit {
             return AppExit::error();
         }
     }
+
+    // The noises of the terrain measure their spread once per process, about 70 ms the first
+    // entry into a world would wait for in a frame: measured here, on a thread of their own,
+    // after `shared::content::start` loaded the content files (otherwise `TerrainNoises::new`
+    // would read `Biomes` before content is loaded and fall back to the build machine's source
+    // tree). A page has no thread: there the first entry measures them.
+    #[cfg(not(target_arch = "wasm32"))]
+    std::thread::spawn(|| drop(shared::world::TerrainNoises::new(0)));
 
     // `--bench abyss` names the world of the pack
     let bench =
