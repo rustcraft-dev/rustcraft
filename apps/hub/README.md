@@ -1212,7 +1212,7 @@ cargo test -p rustcraft-realm-agent --test docker -- --ignored
 
 ## Performance telemetry
 
-The games whose player agreed, in Video → "Performance and crash data" or for all their games by
+The games whose player agreed, in Data → "Performance and crash data" or for all their games by
 the switch of their account page (`PUT /v1/account/telemetry {"on": bool}`, 204, kept in
 `accounts.telemetry`, which `GET /v1/me` gives the game), and the servers of the hub, send what the performance report measures to the hub each minute (the design:
 `docs/rfcs/2026-12-03-perf-telemetry-design.md`; the shared types:

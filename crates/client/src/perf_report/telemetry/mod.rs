@@ -1,4 +1,4 @@
-//! Performance telemetry: with Video → "Performance data" on, the report's recorder runs, and
+//! Performance telemetry: with Data → "Performance and crash data" on, the report's recorder runs, and
 //! each minute of a stay in a world (a session, from loading it to leaving it) goes to the hub
 //! as a batch: the seconds in short, the minute's times of the systems, zones and passes, and
 //! the events (hitches and what made them, states, settings, the window, the log's warnings and
@@ -8,8 +8,7 @@
 //! few microseconds a frame). A thread of its own serialises and compresses each batch into the
 //! spool (`spool`), another sends the spool (`send`); neither ever holds a frame back, and a hub
 //! that is down only makes them wait. Off, or while the bench probe runs, nothing is recorded
-//! for it, and the spool waits for the setting to be on again. "Erase my sent data" asks the hub
-//! to forget the installation, then forgets the spool and the installation's key.
+//! for it, and the spool waits for the setting to be on again.
 //!
 //! When the game struggles (a frame over 250 ms, 30 s under 30 FPS) the whole report of the
 //! moment goes too, as a snapshot (`snapshot`), and the report of every stay when it ends; a
@@ -18,6 +17,8 @@
 //! `run` keeps what the report of a crash tells, and `consent` whether the player agreed. The
 //! whole of it: `docs/reference/architecture/telemetry.md`.
 
+#[cfg(not(target_arch = "wasm32"))]
+pub mod claude;
 pub mod consent;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod run;
@@ -27,7 +28,7 @@ use rc_perf::telemetry::mirror;
 pub use rc_perf::telemetry::{batch, snapshot};
 use rc_telemetry::spool::{Item, Spool};
 pub use rc_telemetry::FOLDER;
-use rc_telemetry::{hub, hub::HubLink, scrub};
+use rc_telemetry::{hub::HubLink, scrub};
 
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -48,13 +49,9 @@ use super::recorder::Recorder;
 use super::{info, report, settings_words};
 use crate::account::{Account, HubUrl};
 use crate::camera::ViewSettings;
-use crate::i18n::{tr, trf};
 use crate::network::friends::FriendBridge;
 use crate::network::session::SessionOrigin;
-use crate::network::status::InFlight;
 use crate::state::GameState;
-use crate::ui::assets::FONT_PATH;
-use crate::ui::widgets::toast::{show_toast, ToastKind};
 use crate::world::clouds::mesh::CloudStyle;
 use crate::world::rendering::render_distance::ServerRenderDistanceLimit;
 use crate::world::{BiomeBlend, GraphicsSettings, RenderDistance};
@@ -145,10 +142,6 @@ impl Threads {
     }
 }
 
-/// A request to erase the data sent, under way.
-#[derive(Resource)]
-struct Erasing(InFlight<Result<(), String>>);
-
 /// Whether telemetry records and sends: on in the settings, and the bench probe not running,
 /// which drains the same clocks. `RUSTCRAFT_PERF_REPORT` alone sends nothing.
 pub fn active(graphics: &GraphicsSettings) -> bool {
@@ -159,6 +152,8 @@ pub fn plugin(app: &mut App) {
     consent::plugin(app);
     #[cfg(not(target_arch = "wasm32"))]
     run::plugin(app);
+    #[cfg(not(target_arch = "wasm32"))]
+    claude::plugin(app);
     app.init_resource::<TelemetryConfig>()
         .add_systems(
             PreUpdate,
@@ -166,13 +161,10 @@ pub fn plugin(app: &mut App) {
         )
         .add_systems(
             Update,
-            (
-                tell_hub.run_if(
-                    resource_exists::<Threads>
-                        .and_then(resource_changed::<Account>.or_else(resource_changed::<HubUrl>)),
-                ),
-                tell_erased.run_if(resource_exists::<Erasing>),
-            ),
+            (tell_hub.run_if(
+                resource_exists::<Threads>
+                    .and_then(resource_changed::<Account>.or_else(resource_changed::<HubUrl>)),
+            ),),
         )
         .add_systems(
             Last,
@@ -761,41 +753,6 @@ fn end_on_exit(
     let _ = threads.spool.send(ToSpool::Stop);
     if let Some(spooler) = threads.spooler.take() {
         let _ = spooler.join();
-    }
-}
-
-/// "Erase my sent data": asks the hub to forget this installation, on a thread.
-pub fn erase_sent_data(commands: &mut Commands, paths: &GameFolderPaths, hub: &HubUrl) {
-    let folder = paths.game_folder_path.join(FOLDER);
-    let hub = hub.0.clone();
-    commands.insert_resource(Erasing(InFlight::spawn(
-        Err("no thread".into()),
-        move || hub::erase(&folder, &hub),
-    )));
-}
-
-/// Says how the erasing went.
-fn tell_erased(erasing: Res<Erasing>, assets: Res<AssetServer>, mut commands: Commands) {
-    let Some(result) = erasing.0.take() else {
-        return;
-    };
-    commands.remove_resource::<Erasing>();
-    let font = assets.load(FONT_PATH);
-    match result {
-        Ok(()) => {
-            info!("Telemetry: the data sent was erased from the hub");
-            show_toast(
-                &mut commands,
-                tr("video.telemetry.erased"),
-                ToastKind::Info,
-                font,
-            );
-        }
-        Err(error) => {
-            warn!("Telemetry: the data sent could not be erased: {error}");
-            let text = trf("video.telemetry.erase_failed", &[("error", &error)]);
-            show_toast(&mut commands, &text, ToastKind::Error, font);
-        }
     }
 }
 

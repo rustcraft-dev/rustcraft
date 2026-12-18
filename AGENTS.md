@@ -44,10 +44,10 @@ files above the root of the repository reads it before anything else, if it exis
   `crates/server/src/world/bench.rs`, run in release with `--ignored`. The rim bench (A/B of client
   binaries): `just bench-build PATH`, then `just bench-rim`; see `tools/bench-rim/run.sh`.
 - Performance reports: `<game folder>/perf-reports/<date>.txt` (`crates/rc_perf/`, fed by
-  `crates/client/src/perf_report/`), written on leaving a world or quitting with Video → "Performance
+  `crates/client/src/perf_report/`), written on leaving a world or quitting with Data → "Performance
   and crash data" on (or `RUSTCRAFT_PERF_REPORT` set), drawn by `just perf-viewer`. A report given to you
   says how to read it. Time a span of code for it with `shared::perf_scope!("client.name")`.
-- Telemetry (Video → "Performance and crash data", or the switch of the player's account page):
+- Telemetry (Data → "Performance and crash data", or the switch of the player's account page):
   the game sends each minute of a stay in a world to the hub (`crates/client/src/perf_report/telemetry/`,
   types in `crates/protocol/src/telemetry.rs`, the hub's side in `apps/hub/src/telemetry/`), and the
   report of every crash, by a second process that outlives it

@@ -27,11 +27,18 @@ pub struct TelemetryConsent(pub Consent);
 #[derive(Resource)]
 pub struct NoAccountAsked;
 
+/// What an account said of each consent: none for one its hub does not tell.
+#[derive(Clone, Debug, PartialEq)]
+struct Heard {
+    performance: Option<AccountSays>,
+    claude: Option<AccountSays>,
+}
+
 /// The answer waited for, with the account it is about.
 #[derive(Resource, Default)]
 struct Asking {
     last: Option<Instant>,
-    answer: Option<InFlight<Option<AccountSays>>>,
+    answer: Option<InFlight<Option<Heard>>>,
 }
 
 pub fn plugin(app: &mut App) {
@@ -84,9 +91,15 @@ pub fn account_id(account: &Account) -> Option<String> {
 }
 
 impl TelemetryConsent {
-    /// Keeps what the player chose in this game.
+    /// Keeps what the player chose in this game for the performance data.
     pub fn choose(&mut self, choice: Choice, paths: &GameFolderPaths) {
         self.0.choice = choice;
+        self.save(paths);
+    }
+
+    /// Keeps what the player chose in this game for the reports of `/claude`.
+    pub fn choose_claude(&mut self, choice: Choice, paths: &GameFolderPaths) {
+        self.0.claude = choice;
         self.save(paths);
     }
 
@@ -114,12 +127,31 @@ fn ask_account(
     if let Some(answer) = asking.answer.as_ref().and_then(InFlight::take) {
         asking.answer = None;
         // one that does not answer, or is older than this, changes nothing
-        if let Some(says) = answer.filter(|says| consent.account.as_ref() != Some(says)) {
+        let Heard {
+            performance,
+            claude,
+        } = answer.unwrap_or(Heard {
+            performance: None,
+            claude: None,
+        });
+        let mut changed = false;
+        if let Some(says) = performance.filter(|says| consent.account.as_ref() != Some(says)) {
             info!(
                 "Telemetry: the account has it {}",
                 if says.on { "on" } else { "off" }
             );
             consent.0.account = Some(says);
+            changed = true;
+        }
+        if let Some(says) = claude.filter(|says| consent.claude_account.as_ref() != Some(says)) {
+            info!(
+                "Telemetry: the account has its Claude reports {}",
+                if says.on { "on" } else { "off" }
+            );
+            consent.0.claude_account = Some(says);
+            changed = true;
+        }
+        if changed {
             consent.save(&paths);
         }
     }
@@ -141,9 +173,15 @@ fn ask_account(
     );
     asking.answer = Some(InFlight::spawn_async(None, async move {
         let me = client.me(&session).await.ok()?;
-        Some(AccountSays {
-            account: id.to_string(),
-            on: me.telemetry?,
+        let says = |on: Option<bool>| {
+            on.map(|on| AccountSays {
+                account: id.to_string(),
+                on,
+            })
+        };
+        Some(Heard {
+            performance: says(me.telemetry),
+            claude: says(me.claude_reports),
         })
     }));
 }

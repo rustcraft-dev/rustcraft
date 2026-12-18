@@ -1,10 +1,11 @@
 //! The settings screen: one panel with a tab per kind of setting, Controls, Video, Audio,
-//! Interface and HUD, and the About tab, which says the version and opens the credits. Every
+//! Interface, HUD and Data (what is sent to the hub), and the About tab, which says the version and opens the credits. Every
 //! change applies and is saved at once.
 
 pub mod about;
 pub mod audio;
 pub mod controls;
+pub mod data;
 pub mod hud;
 pub mod interface;
 pub mod touch;
@@ -45,6 +46,7 @@ use audio::spawn_audio_tab;
 use controls::{
     spawn_controls_tab, ControlsView, KeyCapture, KeySearch, KeySearchField, CONTROLS_HINTS,
 };
+use data::spawn_data_tab;
 use hud::spawn_hud_tab;
 use interface::{show_scale_limit, spawn_interface_tab};
 use touch::spawn_touch_tab;
@@ -81,6 +83,8 @@ pub enum SettingsTab {
     Audio,
     Interface,
     Hud,
+    /// What the game sends to the hub.
+    Data,
     /// The game, its version and its credits.
     About,
 }
@@ -90,12 +94,13 @@ pub enum SettingsTab {
 pub struct OpenSettingsOn(pub SettingsTab);
 
 impl SettingsTab {
-    pub const ALL: [SettingsTab; 6] = [
+    pub const ALL: [SettingsTab; 7] = [
         SettingsTab::Controls,
         SettingsTab::Video,
         SettingsTab::Audio,
         SettingsTab::Interface,
         SettingsTab::Hud,
+        SettingsTab::Data,
         SettingsTab::About,
     ];
 
@@ -114,6 +119,7 @@ impl SettingsTab {
             SettingsTab::Audio => tr("settings.audio"),
             SettingsTab::Interface => tr("settings.interface"),
             SettingsTab::Hud => tr("settings.tab.hud"),
+            SettingsTab::Data => tr("settings.tab.data"),
             SettingsTab::About => tr("settings.tab.about"),
         }
     }
@@ -179,7 +185,7 @@ pub fn settings_plugin(app: &mut App) {
                 show_shaders_note.run_if(any_with_component::<video::ShadersNote>),
                 show_fullscreen.run_if(any_with_component::<video::FullscreenControl>),
                 show_target_fps_note.run_if(any_with_component::<video::TargetFpsNote>),
-                video::show_perf_data_note.run_if(any_with_component::<video::PerfDataNote>),
+                data::show_states.run_if(any_with_component::<data::SentState>),
                 about::fill_release_notes.run_if(any_with_component::<about::ReleaseNotesHost>),
             ),
         )
@@ -402,9 +408,11 @@ fn show_tab(
     let hints: &[Hint] = match tab {
         SettingsTab::Controls if active.is_touch() => &SETTINGS_HINTS,
         SettingsTab::Controls => &CONTROLS_HINTS,
-        SettingsTab::Video | SettingsTab::Audio | SettingsTab::Interface | SettingsTab::Hud => {
-            &SETTINGS_HINTS
-        }
+        SettingsTab::Video
+        | SettingsTab::Audio
+        | SettingsTab::Interface
+        | SettingsTab::Hud
+        | SettingsTab::Data => &SETTINGS_HINTS,
         SettingsTab::About => &ABOUT_HINTS,
     };
     spawn_hints(&mut commands, root, hints, &assets);
@@ -421,13 +429,7 @@ fn show_tab(
         ),
         SettingsTab::Video => {
             let (ceiling, biome_blend, view) = &video;
-            spawn_video_tab(
-                &mut commands,
-                panel,
-                (ceiling, biome_blend, view),
-                (consent.as_deref(), account.as_deref()),
-                font,
-            )
+            spawn_video_tab(&mut commands, panel, (ceiling, biome_blend, view), font)
         }
         SettingsTab::Audio => spawn_audio_tab(&mut commands, panel, &audio, font),
         SettingsTab::Interface => spawn_interface_tab(&mut commands, panel, &interface, font),
@@ -436,6 +438,12 @@ fn show_tab(
             (panel, *footer),
             &interface,
             features.as_deref(),
+            font,
+        ),
+        SettingsTab::Data => spawn_data_tab(
+            &mut commands,
+            panel,
+            (consent.as_deref(), account.as_deref()),
             font,
         ),
         SettingsTab::About => spawn_about_tab(&mut commands, panel, context, font),

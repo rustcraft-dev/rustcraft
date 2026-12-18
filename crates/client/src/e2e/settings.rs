@@ -211,6 +211,41 @@ fn the_tabs_show_their_content_and_back_returns_to_the_menu() {
 
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn the_data_tab_keeps_the_claude_reports_apart_from_the_performance_data() {
+    let mut h = settings();
+    // the performance data left the Video tab
+    h.open_tab_showing("Video", &render_distance());
+    assert!(!h.is_visible(&L::lang("data.perf")));
+    let claude = || L::role_lang(Role::RadioGroup, "data.claude");
+    h.click(&L::role_lang(Role::Tab, "settings.tab.data"));
+    h.wait_for(&claude(), SCREEN);
+    h.frames(3);
+    h.assert_layout_sane();
+    assert!(h.is_visible(&L::role_lang(Role::RadioGroup, "data.perf")));
+    assert!(h.is_visible(&L::role_lang(Role::Button, "data.see_sent")));
+    // logged out, nothing goes, whatever is chosen
+    assert!(h.is_visible(&L::lang("data.state.no_account")));
+
+    h.click(&L::role_lang(Role::RadioButton, "common.on").within(claude()));
+    h.frames(2);
+    let saved: rc_telemetry::consent::Consent = serde_json::from_slice(
+        &fs::read(h.folder().join(rc_telemetry::consent::FILE)).expect("the choice is saved"),
+    )
+    .unwrap();
+    assert_eq!(saved.claude, rc_telemetry::consent::Choice::On);
+    assert_eq!(
+        saved.choice,
+        rc_telemetry::consent::Choice::Account,
+        "the other choice stays"
+    );
+    assert!(
+        h.is_visible(&L::lang("data.state.no_account")),
+        "still logged out"
+    );
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_keyboard_alone_walks_the_tabs() {
     let mut h = controls();
     // the hover under the pointer settles first: picking's insert of `Hovered` on a row that the

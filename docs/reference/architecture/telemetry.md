@@ -6,7 +6,7 @@ limits, retention, admin pages): `apps/hub/README.md`, "Performance telemetry" a
 
 ## Who agreed
 
-`rc_telemetry::consent`. The choice of a game (Video → "Performance and crash data") is *My
+`rc_telemetry::consent`. The choice of a game (Data → "Performance and crash data") is *My
 account*, *On* or *Off*. *My account*, the default, follows the switch of the account page of the
 website (`PUT /v1/account/telemetry`), which the game reads at its start, at a login and every 5
 minutes (`GET /v1/me`, `crates/client/src/perf_report/telemetry/consent.rs`). The choice and the last
@@ -95,6 +95,23 @@ A second choice of `telemetry.json`, apart from the performance one and with the
   the game keeps what it was told last).
 - *My account* sends when the last answer was `true`; *On* sends whatever the account says;
   *Off* never sends.
+
+### In the game
+
+The settings' Data tab holds both choices, each with a line that says what goes now and a note
+that says what it is, and "See what was sent", which opens `agent/sent/`. There is no button to
+erase what was sent (the one of the performance data went with it).
+`crates/client/src/perf_report/telemetry/claude.rs` runs a thread that, once a minute while the
+choice and the account say yes, packs and sends (`rc_telemetry::claude`):
+
+- a request is packed into `agent/outbox/<session id>-<n>.json.gz` once its `outcome` is no
+  longer `running` and no message may follow it any more (2 minutes after its end, or its
+  session closed), and again when its `request.json` changes after; `agent/outbox/state.json`
+  keeps the id of each session, the fingerprint of each request packed and the bytes sent today;
+- what leaves is filtered first: a friend's message is replaced wherever it is written, what
+  looks like a key (`sk-ant-…`) and the player's folders and session are taken out;
+- the outbox goes oldest first, 20 MB a day (UTC) at most; a refusal (403) drops the report and
+  waits, a failure keeps it and waits longer, up to an hour.
 
 ### `POST /v1/telemetry/claude`
 
