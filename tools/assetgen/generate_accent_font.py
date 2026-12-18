@@ -354,6 +354,12 @@ PUNCTUATION = {
     "›": g("#..", ".#.", "..#", ".#.", "#.."),
     "…": g("#.#.#"),
     "°": g(".#.", "#.#", ".#.", bottom=4),
+    # the ordinals of Spanish, Italian and Portuguese (1.º, 2.ª), and the small figures of units
+    "º": g(".#.", "#.#", ".#.", "...", "###", bottom=2),
+    "ª": g(".##", "#.#", ".##", "...", "###", bottom=2),
+    "¹": g(".#", "##", ".#", ".#", bottom=3),
+    "²": g("##.", "..#", ".#.", "###", bottom=3),
+    "³": g("##.", "..#", ".#.", "..#", "##.", bottom=3),
     "×": g("#...#", ".#.#.", "..#..", ".#.#.", "#...#"),
     # the hyphens and the minus, as the hyphen of the pixel font, and the en dash between two
     # parts of a line
