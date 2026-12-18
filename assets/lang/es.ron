@@ -2056,6 +2056,7 @@
     "interface.hints": "Primeras pistas",
     "interface.grapple_preview": "Trayectoria del gancho",
     "interface.language": "Idioma",
+    "interface.language.machine": "Traducido por una máquina: las correcciones son bienvenidas en Discord o GitHub.",
     "planet.sun": "El Sol",
     "planet.earth": "La Tierra",
     "planet.pale": "La Pâle",

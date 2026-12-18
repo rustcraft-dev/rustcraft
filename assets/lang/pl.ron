@@ -2065,6 +2065,7 @@
     "interface.hints": "Pierwsze wskazówki",
     "interface.grapple_preview": "Tor kotwiczki",
     "interface.language": "Język",
+    "interface.language.machine": "Przetłumaczone maszynowo: poprawki mile widziane na Discordzie lub GitHubie.",
     "planet.sun": "Słońce",
     "planet.earth": "Ziemia",
     "planet.pale": "Pâle",

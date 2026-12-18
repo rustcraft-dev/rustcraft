@@ -132,6 +132,7 @@
     "settings_about": "Acerca de",
     "language": "Idioma",
     "language_system": "Sistema",
+    "language_machine": "Traducido por una máquina: las correcciones son bienvenidas en Discord o GitHub.",
     "show_nightly": "Mostrar las versiones nightly",
     "reduced_motion": "Animaciones reducidas",
     "reduced_motion_hint": "Los botones, las páginas y las ventanas cambian al instante, sin transiciones.",

@@ -132,6 +132,7 @@
     "settings_about": "Про програму",
     "language": "Мова",
     "language_system": "Система",
+    "language_machine": "Перекладено машиною: виправлення чекаємо в Discord або на GitHub.",
     "show_nightly": "Показувати нічні збірки",
     "reduced_motion": "Менше анімацій",
     "reduced_motion_hint": "Кнопки, сторінки й вікна змінюються одразу, без переходів.",

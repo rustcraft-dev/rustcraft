@@ -132,6 +132,7 @@
     "settings_about": "Hakkında",
     "language": "Dil",
     "language_system": "Sistem",
+    "language_machine": "Makine çevirisi: düzeltmelerini Discord'da veya GitHub'da bekliyoruz.",
     "show_nightly": "Nightly derlemeleri göster",
     "reduced_motion": "Azaltılmış animasyonlar",
     "reduced_motion_hint": "Düğmeler, sayfalar ve pencereler geçişsiz, anında değişir.",

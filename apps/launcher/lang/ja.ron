@@ -132,6 +132,7 @@
     "settings_about": "情報",
     "language": "言語",
     "language_system": "システム",
+    "language_machine": "機械翻訳です。修正は Discord か GitHub で受け付けています。",
     "show_nightly": "ナイトリービルドを表示",
     "reduced_motion": "アニメーションを減らす",
     "reduced_motion_hint": "ボタン、ページ、ウィンドウが切り替え効果なしで即座に変わる。",

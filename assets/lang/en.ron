@@ -2059,6 +2059,7 @@
     "interface.hints": "First hints",
     "interface.grapple_preview": "Grapple path",
     "interface.language": "Language",
+    "interface.language.machine": "Translated by machine: corrections are welcome on Discord or GitHub.",
     "planet.sun": "The Sun",
     "planet.earth": "The Earth",
     "planet.pale": "The Pâle",

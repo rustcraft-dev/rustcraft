@@ -2048,6 +2048,7 @@
     "interface.hints": "Petunjuk awal",
     "interface.grapple_preview": "Jalur kait",
     "interface.language": "Bahasa",
+    "interface.language.machine": "Diterjemahkan oleh mesin: koreksi diterima di Discord atau GitHub.",
     "planet.sun": "Matahari",
     "planet.earth": "Bumi",
     "planet.pale": "Pâle",

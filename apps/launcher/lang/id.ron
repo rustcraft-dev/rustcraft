@@ -132,6 +132,7 @@
     "settings_about": "Tentang",
     "language": "Bahasa",
     "language_system": "Sistem",
+    "language_machine": "Diterjemahkan oleh mesin: koreksi diterima di Discord atau GitHub.",
     "show_nightly": "Tampilkan build nightly",
     "reduced_motion": "Animasi dikurangi",
     "reduced_motion_hint": "Tombol, halaman, dan jendela langsung berganti, tanpa transisi.",

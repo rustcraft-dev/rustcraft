@@ -2056,6 +2056,7 @@
     "interface.hints": "Första tipsen",
     "interface.grapple_preview": "Änterhakens bana",
     "interface.language": "Språk",
+    "interface.language.machine": "Maskinöversatt: rättelser är välkomna på Discord eller GitHub.",
     "planet.sun": "Solen",
     "planet.earth": "Jorden",
     "planet.pale": "Pâle",

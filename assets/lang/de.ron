@@ -2056,6 +2056,7 @@
     "interface.hints": "Erste Tipps",
     "interface.grapple_preview": "Enterhakenbahn",
     "interface.language": "Sprache",
+    "interface.language.machine": "Maschinell übersetzt: Korrekturen sind auf Discord oder GitHub willkommen.",
     "planet.sun": "Die Sonne",
     "planet.earth": "Die Erde",
     "planet.pale": "Der Pâle",

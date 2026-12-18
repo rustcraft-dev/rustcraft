@@ -2048,6 +2048,7 @@
     "interface.hints": "첫 도움말",
     "interface.grapple_preview": "갈고리 경로",
     "interface.language": "언어",
+    "interface.language.machine": "기계 번역이에요. 수정은 Discord나 GitHub에서 받아요.",
     "planet.sun": "태양",
     "planet.earth": "지구",
     "planet.pale": "팔",

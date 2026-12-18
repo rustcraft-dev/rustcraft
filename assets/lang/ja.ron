@@ -2048,6 +2048,7 @@
     "interface.hints": "最初のヒント",
     "interface.grapple_preview": "グラップルの軌道",
     "interface.language": "言語",
+    "interface.language.machine": "機械翻訳です。修正は Discord か GitHub で受け付けています。",
     "planet.sun": "太陽",
     "planet.earth": "地球",
     "planet.pale": "ペール",

@@ -2064,6 +2064,7 @@
     "interface.hints": "Первые подсказки",
     "interface.grapple_preview": "Траектория крюка",
     "interface.language": "Язык",
+    "interface.language.machine": "Переведено машиной: исправления ждём в Discord или на GitHub.",
     "planet.sun": "Солнце",
     "planet.earth": "Земля",
     "planet.pale": "Pâle",

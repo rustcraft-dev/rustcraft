@@ -132,6 +132,7 @@
     "settings_about": "정보",
     "language": "언어",
     "language_system": "시스템",
+    "language_machine": "기계 번역이에요. 수정은 Discord나 GitHub에서 받아요.",
     "show_nightly": "나이틀리 빌드 보기",
     "reduced_motion": "애니메이션 줄이기",
     "reduced_motion_hint": "버튼, 페이지, 창이 전환 효과 없이 바로 바뀌어요.",

@@ -96,7 +96,30 @@ pub fn spawn_interface_tab(
             ChildOf(page),
         ))
         .id();
-    let row = spawn_row(commands, panel, tr("interface.language"), &font);
+    // the control, and under it, for a language translated by machine, where to correct it
+    let column = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: px(theme::space_xs()),
+                ..default()
+            },
+            ChildOf(panel),
+        ))
+        .id();
+    let row = spawn_row(commands, column, tr("interface.language"), &font);
+    if settings.language().is_translated_by_machine() {
+        commands.spawn((
+            Text::new(tr("interface.language.machine")),
+            text_font(&font, theme::font_s()),
+            TextColor(theme::muted()),
+            Node {
+                margin: UiRect::left(px(LABEL_WIDTH + theme::space_m())),
+                ..default()
+            },
+            ChildOf(column),
+        ));
+    }
     // every language with a file, translated in full or not: their options wrap into rows
     let languages = Language::all();
     let labels: Vec<&str> = languages.iter().map(|l| l.native_name()).collect();

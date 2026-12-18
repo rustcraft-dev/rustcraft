@@ -77,6 +77,12 @@ impl Language {
         self.table().map_or(self.0, |table| table.name)
     }
 
+    /// Whether its texts were translated by machine, not by a person: all but English, French and
+    /// Portuguese. The settings say so under the selector, and where to correct them.
+    pub fn is_translated_by_machine(self) -> bool {
+        ![Language::ENGLISH, Language::FRENCH, Language::PORTUGUESE].contains(&self)
+    }
+
     /// Whether it writes `1,5`: the `@decimal_comma` of its file.
     pub fn uses_decimal_comma(self) -> bool {
         self.table().is_some_and(|table| table.header.decimal_comma)

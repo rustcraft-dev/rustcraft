@@ -132,6 +132,7 @@
     "settings_about": "Over",
     "language": "Taal",
     "language_system": "Systeem",
+    "language_machine": "Machinaal vertaald: verbeteringen zijn welkom op Discord of GitHub.",
     "show_nightly": "Nightly-builds tonen",
     "reduced_motion": "Minder animaties",
     "reduced_motion_hint": "Knoppen, pagina's en vensters veranderen meteen, zonder overgangen.",

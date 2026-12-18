@@ -132,6 +132,7 @@
     "settings_about": "O aplikaci",
     "language": "Jazyk",
     "language_system": "Systém",
+    "language_machine": "Přeloženo strojově: opravy uvítáme na Discordu nebo GitHubu.",
     "show_nightly": "Zobrazit nightly sestavení",
     "reduced_motion": "Omezené animace",
     "reduced_motion_hint": "Tlačítka, stránky a okna se mění okamžitě, bez přechodů.",

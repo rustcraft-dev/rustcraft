@@ -2056,6 +2056,7 @@
     "interface.hints": "İlk ipuçları",
     "interface.grapple_preview": "Kanca yolu",
     "interface.language": "Dil",
+    "interface.language.machine": "Makine çevirisi: düzeltmelerini Discord'da veya GitHub'da bekliyoruz.",
     "planet.sun": "Güneş",
     "planet.earth": "Dünya",
     "planet.pale": "Pâle",

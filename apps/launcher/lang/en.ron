@@ -132,6 +132,7 @@
     "settings_about": "About",
     "language": "Language",
     "language_system": "System",
+    "language_machine": "Translated by machine: corrections are welcome on Discord or GitHub.",
     "show_nightly": "Show nightly builds",
     "reduced_motion": "Reduced animations",
     "reduced_motion_hint": "Buttons, pages and windows change at once, without transitions.",

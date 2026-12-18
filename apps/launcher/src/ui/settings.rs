@@ -176,7 +176,13 @@ fn launcher_card(app: &mut App, ui: &mut Ui) {
     let t = app.t;
     card(ui, t.settings_launcher, |ui| {
         let s = &mut app.config.settings;
-        row(ui, t.language, None, |ui| {
+        // a language translated by machine says where to correct it
+        let machine = !matches!(
+            Language::resolve(s.language),
+            Language::English | Language::French | Language::Portuguese
+        );
+        let line = machine.then(|| theme::faint(t.language_machine));
+        row(ui, t.language, line, |ui| {
             let languages: Vec<(Option<Language>, &str)> =
                 std::iter::once((None, t.language_system))
                     .chain(

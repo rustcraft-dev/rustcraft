@@ -160,6 +160,7 @@ texts! {
     settings_about,
     language,
     language_system,
+    language_machine,
     show_nightly,
     reduced_motion,
     reduced_motion_hint,

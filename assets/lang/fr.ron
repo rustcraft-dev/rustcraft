@@ -2057,6 +2057,7 @@
     "interface.hints": "Premiers conseils",
     "interface.grapple_preview": "Trajet du grappin",
     "interface.language": "Langue",
+    "interface.language.machine": "Traduit par une machine : les corrections sont bienvenues sur Discord ou GitHub.",
     "planet.sun": "Le Soleil",
     "planet.earth": "La Terre",
     "planet.pale": "La Pâle",

@@ -2057,6 +2057,7 @@
     "interface.hints": "Primi suggerimenti",
     "interface.grapple_preview": "Traiettoria del rampino",
     "interface.language": "Lingua",
+    "interface.language.machine": "Tradotto da una macchina: le correzioni sono benvenute su Discord o GitHub.",
     "planet.sun": "Il Sole",
     "planet.earth": "La Terra",
     "planet.pale": "Il Pâle",

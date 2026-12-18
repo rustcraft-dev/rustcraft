@@ -132,6 +132,7 @@
     "settings_about": "關於",
     "language": "語言",
     "language_system": "跟隨系統",
+    "language_machine": "機器翻譯：歡迎在 Discord 或 GitHub 上提出修正。",
     "show_nightly": "顯示每夜版",
     "reduced_motion": "減少動畫",
     "reduced_motion_hint": "按鈕、頁面和視窗立即切換，沒有過渡效果。",

@@ -132,6 +132,7 @@
     "settings_about": "О лаунчере",
     "language": "Язык",
     "language_system": "Системный",
+    "language_machine": "Переведено машиной: исправления ждём в Discord или на GitHub.",
     "show_nightly": "Показывать nightly-сборки",
     "reduced_motion": "Меньше анимаций",
     "reduced_motion_hint": "Кнопки, страницы и окна меняются сразу, без переходов.",

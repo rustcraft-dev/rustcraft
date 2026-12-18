@@ -16,6 +16,8 @@
 
 	const langs = $derived(LANGS.filter((l) => siteLangs().includes(l.code)));
 	const credits = $derived(around(t('ui.footer.credits'), 'pack'));
+	// the languages a person translated; the others say where to correct them
+	const HUMAN: string[] = ['en', 'fr', 'pt'];
 </script>
 
 <footer class="site-footer">
@@ -52,6 +54,9 @@
 				>
 			{/each}
 		</nav>
+		{#if !HUMAN.includes(lang())}
+			<p class="machine">{t('ui.footer.machine')}</p>
+		{/if}
 	{/if}
 </footer>
 
@@ -99,6 +104,11 @@
 		flex-wrap: wrap;
 		gap: 4px 16px;
 		padding: 0 max(5vw, 16px) 24px;
+	}
+	.machine {
+		margin: -16px 0 0;
+		padding: 0 max(5vw, 16px) 24px;
+		color: var(--faint);
 	}
 	.langs a {
 		color: var(--faint);

@@ -132,6 +132,7 @@
     "settings_about": "Om",
     "language": "Språk",
     "language_system": "System",
+    "language_machine": "Maskinöversatt: rättelser är välkomna på Discord eller GitHub.",
     "show_nightly": "Visa nightly-byggen",
     "reduced_motion": "Färre animationer",
     "reduced_motion_hint": "Knappar, sidor och fönster byts direkt, utan övergångar.",

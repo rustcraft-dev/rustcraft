@@ -2064,6 +2064,7 @@
     "interface.hints": "Перші підказки",
     "interface.grapple_preview": "Траєкторія гака",
     "interface.language": "Мова",
+    "interface.language.machine": "Перекладено машиною: виправлення чекаємо в Discord або на GitHub.",
     "planet.sun": "Сонце",
     "planet.earth": "Земля",
     "planet.pale": "Pâle",

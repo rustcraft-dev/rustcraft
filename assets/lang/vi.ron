@@ -2048,6 +2048,7 @@
     "interface.hints": "Gợi ý ban đầu",
     "interface.grapple_preview": "Đường móc câu",
     "interface.language": "Ngôn ngữ",
+    "interface.language.machine": "Dịch bằng máy: mọi góp ý sửa lỗi xin gửi qua Discord hoặc GitHub.",
     "planet.sun": "Mặt Trời",
     "planet.earth": "Trái Đất",
     "planet.pale": "Pâle",

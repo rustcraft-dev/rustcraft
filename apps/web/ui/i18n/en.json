@@ -28,6 +28,7 @@
 	"ui.footer.about": "A free game, under the MIT licence. The pictures come from the game.",
 	"ui.footer.credits": "Textures from the {pack} pack by XSSheep and Nova_Wostra. Not affiliated with Mojang or Microsoft.",
 	"ui.footer.languages": "Languages",
+	"ui.footer.machine": "Translated by machine: corrections are welcome on Discord or GitHub.",
 	"ui.error.not_found_title": "Page not found",
 	"ui.error.title": "Error",
 	"ui.error.nothing": "Nothing here",

@@ -2057,6 +2057,7 @@
     "interface.hints": "Dicas iniciais",
     "interface.grapple_preview": "Arco do gancho",
     "interface.language": "Idioma",
+    "interface.language.machine": "Traduzido por máquina: correções são bem-vindas no Discord ou no GitHub.",
     "planet.sun": "O Sol",
     "planet.earth": "A Terra",
     "planet.pale": "O Pâle",

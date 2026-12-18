@@ -2048,6 +2048,7 @@
     "interface.hints": "新手提示",
     "interface.grapple_preview": "抓鉤路徑",
     "interface.language": "語言",
+    "interface.language.machine": "機器翻譯：歡迎在 Discord 或 GitHub 上提出修正。",
     "planet.sun": "太陽",
     "planet.earth": "地球",
     "planet.pale": "蒼白星",

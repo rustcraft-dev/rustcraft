@@ -28,6 +28,7 @@
 	"ui.footer.about": "Un jeu gratuit, sous licence MIT. Les images viennent du jeu.",
 	"ui.footer.credits": "Textures du pack {pack} de XSSheep et Nova_Wostra. Sans lien avec Mojang ni Microsoft.",
 	"ui.footer.languages": "Langues",
+	"ui.footer.machine": "Traduit par une machine : les corrections sont bienvenues sur Discord ou GitHub.",
 	"ui.error.not_found_title": "Page introuvable",
 	"ui.error.title": "Erreur",
 	"ui.error.nothing": "Rien ici",

@@ -132,6 +132,7 @@
     "settings_about": "O programie",
     "language": "Język",
     "language_system": "System",
+    "language_machine": "Przetłumaczone maszynowo: poprawki mile widziane na Discordzie lub GitHubie.",
     "show_nightly": "Pokaż wersje nightly",
     "reduced_motion": "Ograniczone animacje",
     "reduced_motion_hint": "Przyciski, strony i okna zmieniają się od razu, bez przejść.",
