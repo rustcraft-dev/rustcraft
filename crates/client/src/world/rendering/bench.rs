@@ -1803,3 +1803,69 @@ fn bench_meshing_start() {
         }),
     );
 }
+
+/// The terrain surfaces the light of the meshing guesses the chunks not loaded from
+/// (`TerrainSurfaces`), over a flight in a straight line at a render distance of 32: at each
+/// chunk flown, the groups of the row of chunk columns coming into sight read the surfaces of
+/// their box, one chunk column wider on every side, and as many groups anywhere in sight are
+/// meshed again (their neighbours came, their detail changed). Then the columns a square of the
+/// land around the player of a round Earth paints as it moves along (`near::paint`): 64 rows of
+/// 512 columns, 4 blocks apart. Each round reads a new world, its caches empty.
+#[test]
+#[ignore = "benchmark: run it in release with --ignored"]
+fn bench_terrain_surfaces_in_flight() {
+    use super::lighting::TerrainSurfaces;
+    const DISTANCE: i32 = 32;
+    const FLOWN: i32 = 400;
+    let mut flights = Vec::new();
+    let mut strips = Vec::new();
+    for round in 0..ROUNDS {
+        let noises = Arc::new(TerrainNoises::new(SEED + round as u32));
+        let surfaces = TerrainSurfaces::new(noises.clone(), Arc::from([]));
+        let start = Instant::now();
+        for flown in 0..FLOWN {
+            let mut groups: Vec<IVec2> = (-DISTANCE..=DISTANCE)
+                .map(|z| IVec2::new(flown + DISTANCE, z))
+                .collect();
+            groups.extend((0..2 * DISTANCE + 1).map(|i| {
+                let mut hasher = DefaultHasher::new();
+                (flown, i).hash(&mut hasher);
+                let hash = hasher.finish();
+                let side = (2 * DISTANCE + 1) as u64;
+                IVec2::new(
+                    flown + (hash % side) as i32 - DISTANCE,
+                    ((hash >> 32) % side) as i32 - DISTANCE,
+                )
+            }));
+            for group in groups {
+                for x in -1..=1 {
+                    for z in -1..=1 {
+                        black_box(surfaces.of(group + IVec2::new(x, z)));
+                    }
+                }
+            }
+        }
+        flights.push(millis(start) / f64::from(FLOWN));
+        let start = Instant::now();
+        for row in 0..64 {
+            for column in 0..512 {
+                black_box(surfaces.column(4 * column, 4 * row + 8192));
+            }
+        }
+        strips.push(millis(start));
+    }
+    let mean = |samples: &[f64]| samples.iter().sum::<f64>() / samples.len() as f64;
+    println!(
+        "surfaces in flight: {:.2} ms a chunk flown; near land strip: {:.1} ms",
+        mean(&flights),
+        mean(&strips)
+    );
+    write_results(
+        "terrain_surfaces_in_flight",
+        json!({
+            "label": label(),
+            "per_chunk_flown_ms": summary(flights),
+            "near_land_strip_ms": summary(strips),
+        }),
+    );
+}

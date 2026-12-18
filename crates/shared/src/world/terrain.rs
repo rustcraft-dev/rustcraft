@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -999,6 +999,50 @@ pub fn relief_fits(relief: &Relief) -> Result<(), String> {
     Ok(())
 }
 
+/// How many corners of the climate and of the coast each thread keeps for `column_shape`, by the
+/// slot their place hashes to. A column reads 4 corners of the climate and 12 of the coast, which
+/// its neighbours read too: the land painted around the player of a round Earth reads them a
+/// row of columns after the other, and the light of the meshing a chunk column after the other.
+const KEPT_CORNERS: usize = 4096;
+
+thread_local! {
+    /// The climate of the corners read last, by terrain and corner (`corner_climate`).
+    static CLIMATE_CORNERS: RefCell<Vec<(u64, i32, i32, ClimatePoint)>> =
+        const { RefCell::new(Vec::new()) };
+    /// The continentalness of the corners of the coast read last (`coast_corner`).
+    static COAST_CORNERS: RefCell<Vec<(u64, i32, i32, f64)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The value of the corner `(i, j)` of the terrain numbered `number`, kept in `kept` by this
+/// thread, or `make` gives it and it is kept. Every value kept is a pure function of the terrain
+/// and the corner, so a column reads the same as without them.
+fn kept_corner<T: Copy>(
+    kept: &'static std::thread::LocalKey<RefCell<Vec<(u64, i32, i32, T)>>>,
+    number: u64,
+    (i, j): (i32, i32),
+    make: impl FnOnce() -> T,
+) -> T {
+    let place = (i as u32 as u64) << 32 | j as u32 as u64;
+    let slot = (splitmix64(number ^ splitmix64(place)) % KEPT_CORNERS as u64) as usize;
+    let found = kept.with(|kept| {
+        kept.borrow()
+            .get(slot)
+            .filter(|(of, x, z, _)| (*of, *x, *z) == (number, i, j))
+            .map(|(.., value)| *value)
+    });
+    found.unwrap_or_else(|| {
+        let value = make();
+        kept.with(|kept| {
+            let mut kept = kept.borrow_mut();
+            if kept.is_empty() {
+                kept.resize(KEPT_CORNERS, (u64::MAX, 0, 0, value));
+            }
+            kept[slot] = (number, i, j, value);
+        });
+        value
+    })
+}
+
 /// Every noise the shape of a world depends on, built once from its seed, its settings and its
 /// biomes. The server generates the terrain with them; the client, given the same, finds the
 /// biome the player is in and the colour of the grass.
@@ -1263,18 +1307,46 @@ impl TerrainNoises {
     /// biomes and the coordinates. `column_shapes` gives the same for many columns at once,
     /// faster.
     pub fn column_shape(&self, x: i32, z: i32) -> ColumnShape {
-        let climate = self.climate_at(x, z);
+        let climate = interpolated(x, z, self.middle(), |gx, gz| {
+            kept_corner(&CLIMATE_CORNERS, self.number, (gx, gz), || {
+                self.corner_climate(gx, gz)
+            })
+        });
         let relief = self
             .corner_window((x, z), 1, 1)
             .map(|window| ReliefMix::of(x, z, self.middle(), |i, j| window.at(i, j)));
         self.shape(x, z, &climate, relief.as_ref(), &|i, j| {
-            self.coast_corner(i, j)
+            kept_corner(&COAST_CORNERS, self.number, (i, j), || {
+                self.coast_corner(i, j)
+            })
         })
     }
 
     /// The shapes of the `width` by `depth` columns from `(x0, z0)`, row by row along x: those
     /// `column_shape` gives, the climate of the corners of their cells computed once.
     pub fn column_shapes(&self, (x0, z0): (i32, i32), width: i32, depth: i32) -> Vec<ColumnShape> {
+        self.over_area((x0, z0), width, depth, |x, z, climate, relief, coast| {
+            self.shape(x, z, climate, relief, coast)
+        })
+    }
+
+    /// The heights of the surfaces of the same columns, as `column_shapes` gives them, without
+    /// their biomes.
+    pub fn column_heights(&self, (x0, z0): (i32, i32), width: i32, depth: i32) -> Vec<i32> {
+        self.over_area((x0, z0), width, depth, |x, z, climate, relief, coast| {
+            self.height(x, z, climate, relief, coast)
+        })
+    }
+
+    /// `each` of the `width` by `depth` columns from `(x0, z0)`, row by row along x, given their
+    /// climate, relief and coast as `column_shapes` reads them.
+    fn over_area<T>(
+        &self,
+        (x0, z0): (i32, i32),
+        width: i32,
+        depth: i32,
+        each: impl Fn(i32, i32, &ClimatePoint, Option<&ReliefMix>, &dyn Fn(i32, i32) -> f64) -> T,
+    ) -> Vec<T> {
         if width <= 0 || depth <= 0 {
             return Vec::new();
         }
@@ -1297,7 +1369,7 @@ impl TerrainNoises {
                     .as_ref()
                     .map(|window| ReliefMix::of(x, z, self.middle(), |i, j| window.at(i, j)));
                 let climate = interpolated(x, z, self.middle(), corner);
-                self.shape(x, z, &climate, relief.as_ref(), &coast)
+                each(x, z, &climate, relief.as_ref(), &coast)
             })
             .collect()
     }
@@ -1376,6 +1448,24 @@ impl TerrainNoises {
     fn corner_climate(&self, gx: i32, gz: i32) -> ClimatePoint {
         let cell = f64::from(CLIMATE_CELL);
         self.climate(f64::from(gx) * cell, f64::from(gz) * cell)
+    }
+
+    /// The height of the surface of the column `(x, z)`, as `shape` gives it.
+    fn height(
+        &self,
+        x: i32,
+        z: i32,
+        climate: &ClimatePoint,
+        relief: Option<&ReliefMix>,
+        coast: &dyn Fn(i32, i32) -> f64,
+    ) -> i32 {
+        let spot = self.column_spot(x, z);
+        let IVec2 { x, y: z } = self
+            .land
+            .as_ref()
+            .map_or(IVec2::new(x, z), |land| land.column(IVec2::new(x, z)));
+        let ground = self.ground((x, z), spot, climate, relief, coast);
+        ground.height.round() as i32
     }
 
     /// The shape of the column `(x, z)` of climate `climate` and relief `relief`; `coast` gives
@@ -2050,6 +2140,29 @@ mod tests {
             assert_eq!(*shape, terrain.column_shape(x, z), "({x}, {z})");
         }
         assert!(terrain.column_shapes((0, 0), 0, 5).is_empty());
+    }
+
+    /// The bug caught: the heights read without the biomes are not those of the shapes, on a
+    /// flat world or on a round one, across the edges of its sheets.
+    #[test]
+    fn the_heights_of_an_area_are_those_of_its_columns() {
+        for seed in [1, 42, 77] {
+            for terrain in [atlas(seed), TerrainNoises::new(seed)] {
+                let mut corners = vec![IVec2::new(-7, -10), IVec2::new(1000, -3000)];
+                if let Some(land) = terrain.land() {
+                    let edges = edges(land, 2000).into_iter().map(|(edge, _)| edge - 8);
+                    corners.extend(edges.step_by(5));
+                }
+                for corner in corners {
+                    let heights = terrain.column_heights((corner.x, corner.y), 16, 16);
+                    for (i, height) in heights.iter().enumerate() {
+                        let at = corner + IVec2::new(i as i32 % 16, i as i32 / 16);
+                        let shape = terrain.column_shape(at.x, at.y);
+                        assert_eq!(*height, shape.height, "seed {seed} at {at}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]

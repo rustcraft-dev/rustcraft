@@ -15,7 +15,7 @@
 //! ground under it are lit by the open sky around, as they would be by the light it scatters.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use bevy::math::{IVec2, IVec3, Vec3Swizzles};
 use shared::world::{
@@ -56,13 +56,45 @@ pub(crate) struct TerrainSurfaces {
     pub noises: Arc<TerrainNoises>,
     pub wells: Arc<[SkyWell]>,
     /// The height of the surface of each column of a chunk column, by `x * CHUNK_SIZE + z`.
-    columns: Mutex<HashMap<IVec2, Arc<ChunkSurface>>>,
+    columns: Mutex<KeptSurfaces>,
 }
 
 type ChunkSurface = [i32; (CHUNK_SIZE * CHUNK_SIZE) as usize];
 
-/// How many chunk columns `TerrainSurfaces` keeps before it starts again, about 8 MB.
+/// The surface of a chunk column, worked out by the first task that asks for it: the others wait
+/// for it rather than work it out again.
+type SurfaceOnce = Arc<OnceLock<Arc<ChunkSurface>>>;
+
+/// How many chunk columns `TerrainSurfaces` keeps, about 8 MB. Then the quarter read the longest
+/// ago goes: in a flight, those left behind, while those around the player stay.
 const MAX_SURFACES: usize = 8192;
+
+/// The surfaces kept, and when each was last read, by the count of reads.
+#[derive(Default)]
+struct KeptSurfaces {
+    surfaces: HashMap<IVec2, (SurfaceOnce, u64)>,
+    reads: u64,
+}
+
+impl KeptSurfaces {
+    /// The surface of `chunk_column`, kept, or a new one to work out, which is kept.
+    fn read(&mut self, chunk_column: IVec2) -> SurfaceOnce {
+        self.reads += 1;
+        if let Some((surface, read)) = self.surfaces.get_mut(&chunk_column) {
+            *read = self.reads;
+            return surface.clone();
+        }
+        if self.surfaces.len() >= MAX_SURFACES {
+            let mut reads: Vec<u64> = self.surfaces.values().map(|(_, read)| *read).collect();
+            let (_, oldest, _) = reads.select_nth_unstable(MAX_SURFACES / 4);
+            let oldest = *oldest;
+            self.surfaces.retain(|_, (_, read)| *read > oldest);
+        }
+        let surface = SurfaceOnce::default();
+        (self.surfaces).insert(chunk_column, (surface.clone(), self.reads));
+        surface
+    }
+}
 
 impl TerrainSurfaces {
     pub fn new(noises: Arc<TerrainNoises>, wells: Arc<[SkyWell]>) -> Arc<Self> {
@@ -89,25 +121,19 @@ impl TerrainSurfaces {
     }
 
     /// The surface of the chunk column `chunk_column`.
-    fn of(&self, chunk_column: IVec2) -> Arc<ChunkSurface> {
-        if let Some(surface) = self.columns.lock().unwrap().get(&chunk_column) {
-            return surface.clone();
-        }
-        // Worked out without the lock: another task may do the same meanwhile
-        let first = chunk_column * CHUNK_SIZE;
-        let surface: Arc<ChunkSurface> = Arc::new(std::array::from_fn(|at| {
-            let (x, z) = (
-                first.x + at as i32 / CHUNK_SIZE,
-                first.y + at as i32 % CHUNK_SIZE,
-            );
-            well_surface(&self.wells, x, z).unwrap_or_else(|| self.noises.column_shape(x, z).height)
-        }));
-        let mut columns = self.columns.lock().unwrap();
-        if columns.len() >= MAX_SURFACES {
-            columns.clear();
-        }
-        columns.insert(chunk_column, surface.clone());
-        surface
+    pub(super) fn of(&self, chunk_column: IVec2) -> Arc<ChunkSurface> {
+        let surface = self.columns.lock().unwrap().read(chunk_column);
+        // Worked out without the lock: a task that asks for it meanwhile waits for this one
+        let surface = surface.get_or_init(|| {
+            let first = chunk_column * CHUNK_SIZE;
+            let heights = (self.noises).column_heights((first.x, first.y), CHUNK_SIZE, CHUNK_SIZE);
+            Arc::new(std::array::from_fn(|at| {
+                let (x, z) = (at as i32 / CHUNK_SIZE, at as i32 % CHUNK_SIZE);
+                well_surface(&self.wells, first.x + x, first.y + z)
+                    .unwrap_or(heights[(z * CHUNK_SIZE + x) as usize])
+            }))
+        });
+        surface.clone()
     }
 }
 
@@ -855,6 +881,53 @@ mod tests {
 
     fn block(id: BlockId) -> BlockData {
         BlockData::new(id, BlockDirection::Front)
+    }
+
+    /// The bug caught: a long flight fills the surfaces kept, which then forget those around the
+    /// player, read again and again, or grow without end.
+    #[test]
+    fn a_long_flight_keeps_the_surfaces_read_last() {
+        let mut kept = KeptSurfaces::default();
+        let near = IVec2::new(0, -1);
+        let first = kept.read(near);
+        for x in 0..3 * MAX_SURFACES as i32 {
+            kept.read(IVec2::new(x, 0));
+            assert!(kept.surfaces.len() <= MAX_SURFACES);
+            if x % 64 == 0 {
+                assert!(Arc::ptr_eq(&kept.read(near), &first), "forgotten at {x}");
+            }
+        }
+        assert!(!kept.surfaces.contains_key(&IVec2::ZERO));
+    }
+
+    /// The bug caught: the surfaces worked out a chunk column at a time, the corners of the
+    /// climate and of the coast shared, are not those of the columns read one by one, on a flat
+    /// world or on a round one, across the edges of its sheets.
+    #[test]
+    fn the_surface_of_a_chunk_column_is_that_of_each_of_its_columns() {
+        for noises in [TerrainNoises::flat(7), TerrainNoises::new(42)] {
+            let noises = Arc::new(noises);
+            let mut chunk_columns: Vec<IVec2> = (0..6)
+                .map(|i| IVec2::new(i * 37 - 90, 51 - i * 29))
+                .collect();
+            if let Some(land) = noises.land() {
+                for face in 0..6 {
+                    let edge = land.centre(face) + IVec2::X * land.half();
+                    let chunk_column = edge.div_euclid(IVec2::splat(CHUNK_SIZE));
+                    chunk_columns.extend([chunk_column - IVec2::X, chunk_column]);
+                }
+            }
+            let surfaces = TerrainSurfaces::new(noises.clone(), Arc::from([]));
+            for chunk_column in chunk_columns {
+                let surface = surfaces.of(chunk_column);
+                for (at, height) in surface.iter().enumerate() {
+                    let (x, z) = (at as i32 / CHUNK_SIZE, at as i32 % CHUNK_SIZE);
+                    let column = chunk_column * CHUNK_SIZE + IVec2::new(x, z);
+                    let shape = noises.column_shape(column.x, column.y);
+                    assert_eq!(*height, shape.height, "{column}");
+                }
+            }
+        }
     }
 
     #[test]
