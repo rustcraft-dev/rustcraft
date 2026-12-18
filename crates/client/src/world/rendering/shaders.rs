@@ -403,6 +403,7 @@ pub fn shaders_plugin(app: &mut App) {
             PostUpdate,
             follow_cameras_with_haze.after(bevy::transform::TransformSystems::Propagate),
         );
+    app.add_systems(Startup, cluster_lights_on_the_cpu);
     app.init_resource::<SkyMapPace>()
         .add_plugins(ExtractResourcePlugin::<SkyMapPace>::default())
         .add_systems(Update, pace_the_sky_map.after(settle_the_sky));
@@ -428,6 +429,21 @@ pub fn shaders_plugin(app: &mut App) {
                     .before(bevy::render::RenderSystems::Render),
             ),
         );
+    }
+}
+
+/// Has Bevy sort the point and spot lights into the clusters of each view on the CPU, as it does
+/// on phones and in WebGL, rather than on the GPU. Bevy 0.19.1's GPU clustering makes, for each
+/// camera on every frame, five new buffers and four bind groups, encodes five passes and maps a
+/// buffer to read it back, all of which the render thread then frees, even with no light to
+/// sort, which is most of the time (the sun is not clustered): about 0.4 ms of the render
+/// thread per frame. The CPU clustering, Bevy's own path, fills two buffers per camera from the
+/// few lights there are, which the main thread sorts (`assign_objects_to_clusters`).
+fn cluster_lights_on_the_cpu(
+    settings: Option<ResMut<bevy::light::cluster::GlobalClusterSettings>>,
+) {
+    if let Some(mut settings) = settings {
+        settings.gpu_clustering = None;
     }
 }
 
