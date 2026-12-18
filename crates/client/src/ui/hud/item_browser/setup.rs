@@ -563,7 +563,8 @@ pub fn keep_catalog_slots(
     let open = matches!(inventory_root.single(), Ok(&Visibility::Visible));
     let shown = browser_shown(open, &layout, &state);
     let textures = rebuilt.read().count() > 0;
-    // `Some(false)` once emptied while hidden, `Some(true)` once full while shown
+    // `Some(false)` once emptied while hidden, `Some(true)` once full while shown, `None` while
+    // the slots still come: a browser hidden before they all came must still be emptied
     if *done == Some(shown) && !content.is_changed() && !textures {
         return;
     }
@@ -598,7 +599,7 @@ pub fn keep_catalog_slots(
     for &item in missing.iter().take(SLOTS_PER_FRAME) {
         spawn_catalog_slot(&mut commands, *grid, item, atlas, &font);
     }
-    *done = Some(missing.len() <= SLOTS_PER_FRAME);
+    *done = (missing.len() <= SLOTS_PER_FRAME).then_some(true);
 }
 
 /// The bookmarks, hidden until there is one: a label over a row of slots, which wraps as the

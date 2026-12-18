@@ -158,6 +158,16 @@ fn in_category(category: ItemCategory) -> usize {
         .count()
 }
 
+/// How many slots the grid of the catalog holds.
+fn catalog_grid_slots(w: &World) -> usize {
+    w.try_query_filtered::<(), (
+        With<CatalogSlot>,
+        Without<BookmarkSlot>,
+        Without<RecentSlot>,
+    )>()
+    .map_or(0, |mut slots| slots.iter(w).count())
+}
+
 impl Harness {
     /// Waits for the catalog to hold a slot per item: they come a few a frame as the browser
     /// shows (`keep_catalog_slots`), then two frames for them to be filtered and laid out. Some
@@ -262,6 +272,17 @@ fn the_item_browser_lists_searches_and_filters_the_items() {
         slot(w, 0) == Some((ItemId::Dirt, 5))
     });
     assert!(!h.is_visible(&L::marker::<ItemBrowser>()));
+
+    // Closed while its slots still come, the browser keeps none of them: hidden, they would
+    // weigh on the layout of the HUD in every frame
+    h.press(KeyCode::KeyE);
+    h.wait_until("a first slot of the catalog", SCREEN, |w| {
+        catalog_grid_slots(w) > 0
+    });
+    assert!(catalog_grid_slots(h.world()) < catalog::catalog().len());
+    h.press(KeyCode::KeyE);
+    h.frames(2);
+    assert_eq!(catalog_grid_slots(h.world()), 0);
 
     // Beside the open inventory, every item, in 8 columns at 1280x720
     h.press(KeyCode::KeyE);
