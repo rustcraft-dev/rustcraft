@@ -195,7 +195,10 @@ fn a_message_that_corrects_the_last_follows_it_and_marks_it_corrected() {
     let blackbox = opened(dir.path());
     let first = blackbox.begin(0, asked("build a tower")).unwrap();
     blackbox.turn_end(0, TurnEnd::Done, false);
-    assert_eq!(blackbox.request(first).unwrap().outcome(), Outcome::Done);
+    assert_eq!(
+        blackbox.request(first).unwrap().outcome(),
+        Outcome::Succeeded
+    );
     let second = blackbox.begin(0, asked("non, plus haute")).unwrap();
     let request = blackbox.request(second).unwrap();
     assert_eq!(request.follows, Some(first));
@@ -247,6 +250,270 @@ fn the_language_of_a_message_is_guessed_from_its_words() {
 }
 
 /// The bug caught: the sessions piled up on the disk with no end.
+/// The signals `request.json` of a request on the thread 0 tells once `lines` were written under
+/// it and its turn ended as `end`.
+fn signals_of(lines: impl FnOnce(&BlackBox), end: TurnEnd) -> Vec<String> {
+    let dir = tempfile::tempdir().unwrap();
+    let blackbox = opened(dir.path());
+    let req = blackbox.begin(0, asked("build a tower")).unwrap();
+    lines(&blackbox);
+    blackbox.turn_end(0, end, false);
+    let written = read_json(&request_file(&blackbox, req, REQUEST_FILE));
+    serde_json::from_value(written["signals"].clone()).unwrap()
+}
+
+fn call(blackbox: &BlackBox, tool: &str, input: Value, ok: bool, text: &str) {
+    let called = Event::Called {
+        tool: format!("mcp__rustcraft__{tool}"),
+        input,
+    };
+    blackbox.claude(0, &called, None);
+    let answered = Event::Answered {
+        ok,
+        text: text.into(),
+    };
+    blackbox.claude(0, &answered, None);
+}
+
+/// The bug caught: a request that went wrong for the player told as one that went well, the
+/// signal that says so missing from `request.json`; or a request that went well marked. Each
+/// signal is raised by the lines that tell it, and by nothing else.
+#[test]
+fn each_signal_of_a_request_is_raised_by_the_lines_that_tell_it() {
+    let line = |src: Src, ev: &'static str, fields: Value| {
+        move |blackbox: &BlackBox| blackbox.record(src, ev, Some(0), fields)
+    };
+    let cases: Vec<(&str, Box<dyn FnOnce(&BlackBox)>, TurnEnd)> = vec![
+        (
+            "undone",
+            Box::new(line(Src::World, "edit_undone", json!({ "by": "player" }))),
+            TurnEnd::Done,
+        ),
+        (
+            "proposal_refused",
+            Box::new(line(Src::Player, "proposal_refused", json!({}))),
+            TurnEnd::Done,
+        ),
+        (
+            "hand_taken",
+            Box::new(line(
+                Src::Player,
+                "hand_taken",
+                json!({ "how": "take_back" }),
+            )),
+            TurnEnd::Done,
+        ),
+        (
+            "hand_taken",
+            Box::new(|_: &BlackBox| {}),
+            TurnEnd::Stopped { cost_usd: None },
+        ),
+        (
+            "repeated_error",
+            Box::new(|blackbox: &BlackBox| {
+                for _ in 0..2 {
+                    call(
+                        blackbox,
+                        "look",
+                        json!({ "at": [1, 2, 3] }),
+                        false,
+                        "out of reach",
+                    );
+                }
+            }),
+            TurnEnd::Done,
+        ),
+        (
+            "said_not_done",
+            Box::new(|blackbox: &BlackBox| {
+                call(
+                    blackbox,
+                    "build",
+                    json!({ "shape": "tower" }),
+                    false,
+                    "no room",
+                );
+                blackbox.claude(0, &Event::Text("I built the tower.".into()), None);
+            }),
+            TurnEnd::Done,
+        ),
+        (
+            "body_stuck",
+            Box::new(line(Src::Body, "stuck", json!({ "times": 1 }))),
+            TurnEnd::Done,
+        ),
+        (
+            "no_effect",
+            Box::new(|blackbox: &BlackBox| {
+                call(
+                    blackbox,
+                    "build",
+                    json!({ "shape": "tower" }),
+                    true,
+                    "ordered",
+                );
+            }),
+            TurnEnd::Done,
+        ),
+    ];
+    for (signal, lines, end) in cases {
+        let signals = signals_of(lines, end);
+        assert!(signals.iter().any(|s| s == signal), "{signal}: {signals:?}");
+    }
+    // a request whose build laid its blocks, said done, and was left alone has none
+    let fine = signals_of(
+        |blackbox| {
+            call(
+                blackbox,
+                "build",
+                json!({ "shape": "tower" }),
+                true,
+                "ordered",
+            );
+            blackbox.record(
+                Src::Tool,
+                "effect",
+                Some(0),
+                json!({ "tool": "build", "laid": 30 }),
+            );
+            blackbox.record(Src::World, "changed", Some(0), json!({ "blocks": 30 }));
+            blackbox.claude(0, &Event::Text("I built the tower.".into()), None);
+        },
+        TurnEnd::Done,
+    );
+    assert!(fine.is_empty(), "{fine:?}");
+    // a different failure each time is no repeated error
+    let varied = signals_of(
+        |blackbox| {
+            call(
+                blackbox,
+                "look",
+                json!({ "at": [1, 2, 3] }),
+                false,
+                "out of reach",
+            );
+            call(
+                blackbox,
+                "look",
+                json!({ "at": [4, 5, 6] }),
+                false,
+                "out of reach",
+            );
+        },
+        TurnEnd::Done,
+    );
+    assert!(!varied.iter().any(|s| s == "repeated_error"), "{varied:?}");
+}
+
+/// The bug caught: a request corrected by the next message, or undone after it ended, still
+/// told clean: its `request.json` is written again with the signal.
+#[test]
+fn a_signal_raised_after_a_request_ended_is_written_in_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let blackbox = opened(dir.path());
+    let first = blackbox.begin(0, asked("build a tower")).unwrap();
+    blackbox.turn_end(0, TurnEnd::Done, false);
+    let signals = |req| read_json(&request_file(&blackbox, req, REQUEST_FILE))["signals"].clone();
+    assert_eq!(signals(first), json!([]));
+    blackbox.record_in(Src::World, "edit_undone", (Some(first), Some(0)), json!({}));
+    assert!(signals(first)
+        .as_array()
+        .unwrap()
+        .contains(&json!("undone")));
+    blackbox.begin(0, asked("non, plus haute")).unwrap();
+    assert!(signals(first)
+        .as_array()
+        .unwrap()
+        .contains(&json!("rephrased")));
+}
+
+/// The bug caught: a request far longer or dearer than those of its kind left unmarked, or one
+/// marked with too few to compare it to. Its cost over three times the median of the others of
+/// its kind marks it.
+#[test]
+fn a_request_far_dearer_than_those_of_its_kind_is_an_outlier() {
+    let dir = tempfile::tempdir().unwrap();
+    let blackbox = opened(dir.path());
+    let ask = |message: &str, cost: f64| {
+        // each follows the last, which marks that one corrected, not this one
+        let req = blackbox.begin(0, asked(message)).unwrap();
+        blackbox.claude(0, &ended(cost), None);
+        blackbox.turn_end(0, TurnEnd::Done, false);
+        read_json(&request_file(&blackbox, req, REQUEST_FILE))["signals"].clone()
+    };
+    let cheap = 0.01;
+    // with nothing to compare to, none is
+    assert_eq!(ask("what time is it", cheap), json!([]));
+    ask("where am I", cheap);
+    ask("what is this", cheap);
+    let dear = ask("how far is the village", cheap * 10.0);
+    assert!(
+        dear.as_array().unwrap().contains(&json!("outlier")),
+        "{dear}"
+    );
+}
+
+/// The bug caught: an incident without the blocks around it, or with blocks a reader cannot put
+/// back in place. `cells.ron` holds the cell of the body at the index its order says, x first,
+/// then z, then y, and the incident goes under its request with its type.
+#[test]
+fn an_incident_keeps_the_blocks_around_the_body_in_their_order() {
+    use bevy::math::IVec3;
+    use shared::world::{BlockId, ChunkMap};
+
+    let mut chunks = ChunkMap::with_loaded_region(IVec3::splat(-32), IVec3::splat(31));
+    chunks.fill_box(
+        IVec3::new(-20, -20, -20),
+        IVec3::new(20, 0, 20),
+        BlockId::Stone,
+    );
+    let feet = IVec3::new(2, 1, -3);
+    let cells = incident::cells_ron(&chunks, feet, Some(feet + IVec3::X));
+    let field = |name: &str| {
+        let start = cells.find(&format!("{name}: ")).unwrap() + name.len() + 2;
+        cells[start..]
+            .split('\n')
+            .next()
+            .unwrap()
+            .trim_end_matches(',')
+            .to_string()
+    };
+    let size = 2 * incident::REACH + 1;
+    assert_eq!(field("size"), format!("({size}, {size}, {size})"));
+    let palette: Vec<String> = field("palette")
+        .trim_matches(['[', ']'])
+        .split(", ")
+        .map(|name| name.trim_matches('"').to_string())
+        .collect();
+    let numbers: Vec<usize> = cells[cells.find("cells: [").unwrap() + 8..]
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|n| !n.is_empty())
+        .map(|n| n.parse().unwrap())
+        .collect();
+    assert_eq!(numbers.len(), (size * size * size) as usize);
+    let at = |cell: IVec3| {
+        let d = cell - (feet - IVec3::splat(incident::REACH));
+        palette[numbers[(d.x + size * (d.z + size * d.y)) as usize]].clone()
+    };
+    // the body stands in the air on the stone
+    assert_eq!(at(feet), "air");
+    assert_ne!(at(feet - IVec3::Y), "air");
+    assert_ne!(at(feet + IVec3::new(3, -4, 5)), "air");
+
+    let dir = tempfile::tempdir().unwrap();
+    let blackbox = opened(dir.path());
+    let req = blackbox.begin(0, asked("dig to the coal")).unwrap();
+    blackbox.incident(0, "stuck", json!({ "type": "stuck" }), &cells);
+    let folder = blackbox
+        .request_dir(req)
+        .unwrap()
+        .join("incidents")
+        .join("01-stuck");
+    let incident = read_json(&folder.join("incident.json"));
+    assert_eq!(incident["req"], json!(req));
+    assert!(folder.join("cells.ron").exists());
+}
+
 #[test]
 fn the_oldest_sessions_are_removed_as_one_opens() {
     let dir = tempfile::tempdir().unwrap();

@@ -944,6 +944,10 @@ impl Threads {
         self.set_state(id, ThreadState::Stopped);
         self.blackbox
             .record(Src::Claude, "stopped", Some(id), fields);
+        if by_player {
+            self.blackbox
+                .record(Src::Player, "stop", Some(id), json!({}));
+        }
         let busy = self.request_busy(id);
         self.blackbox.turn_end(id, end, busy);
         true

@@ -212,6 +212,10 @@ pub struct AgentBridge {
     effects: blackbox::effects::Effects,
     /// The tool of the call being taken (`Request::op`), which the edit it orders is told by.
     acting: &'static str,
+    /// The host as it was at the last tick, for the black box to tell when they leave.
+    last_host: Option<PlayerId>,
+    /// What each body noted last that its incidents tell (`blackbox::incident`).
+    witnesses: HashMap<body::Body, blackbox::incident::Witness>,
 }
 
 /// A picture asked of the game of the player: the call it answers, since when, and what it shows,
@@ -680,6 +684,13 @@ pub fn claude_system(
                     let fields = json!({ "held": false, "by": "player" });
                     let blackbox = bridge.threads.blackbox();
                     blackbox.record(blackbox::Src::Claude, "hand", Some(MAIN_THREAD), fields);
+                    let fields = json!({ "how": "take_back" });
+                    blackbox.record(
+                        blackbox::Src::Player,
+                        "hand_taken",
+                        Some(MAIN_THREAD),
+                        fields,
+                    );
                 }
             }
             ClaudeOrder::TakeBack => {}
@@ -2731,6 +2742,11 @@ pub fn agent_replies_system(
         .bodies
         .retire_agents(&mut world_map, |thread| threads.is_working(thread));
     bridge.bodies.tick(&mut world_map, host);
+    if bridge.last_host.is_some() && host.is_none() {
+        let blackbox = bridge.blackbox();
+        blackbox.record(blackbox::Src::Player, "left", Some(MAIN_THREAD), json!({}));
+    }
+    bridge.last_host = host;
     // the hour of where the player the bodies serve is
     let now = time.map_or(0, |time| time.0);
     let day_tick = host
@@ -2742,11 +2758,37 @@ pub fn agent_replies_system(
     bridge_ref.goals.tick(&mut bridge_ref.bodies, day_tick);
     // what the bodies decided and met, in the black box under the thread each plays for
     let blackbox = bridge_ref.blackbox().clone();
-    for (body, (src, ev, mut fields)) in bridge_ref.bodies.take_notes() {
+    for (body, note) in bridge_ref.bodies.take_notes() {
         let thread = match body {
             body::Body::Agent(thread) => thread,
             _ => MAIN_THREAD,
         };
+        let witness = bridge_ref.witnesses.entry(body).or_default();
+        witness.read(&note);
+        // a body stuck or dead: an incident, with the blocks around it
+        let incident = blackbox::incident::Witness::incident_of(&note)
+            .zip(host.and_then(|host| bridge_ref.bodies.player_of(body, host).ok()))
+            .and_then(|(kind, id)| Some((kind, world_map.players.get(&id)?)));
+        if let Some((kind, player)) = incident.filter(|_| blackbox.is_open()) {
+            let feet = (player.position - Vec3::Y * player.height / 2.0 + Vec3::Y * 0.01)
+                .floor()
+                .as_ivec3();
+            let held = player
+                .inventory
+                .inner
+                .get(&player.hotbar_slot)
+                .map(|stack| api::item_name(stack.item_id));
+            let state = json!({
+                "feet": feet.to_array(),
+                "health": player.health,
+                "food": player.food,
+                "held": held,
+            });
+            let told = witness.incident(kind, None, 0, &note.2, state);
+            let cells = blackbox::incident::cells_ron(&world_map.chunks, feet, witness.target());
+            blackbox.incident(thread, kind, told, &cells);
+        }
+        let (src, ev, mut fields) = note;
         if let Value::Object(fields) = &mut fields {
             fields.insert("body".into(), json!(body.name()));
         }

@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 use shared::claude::ThreadId;
 
 use super::super::claude::{Event, Usage};
+use super::signals::Signs;
 
 /// Where a request comes from.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -109,26 +110,23 @@ pub enum Outcome {
     /// A thread still works on it.
     Running,
     /// Its threads ended their answers.
-    Done,
+    Succeeded,
     /// The next message of the same asker followed it (`is_follow_up`).
     Corrected,
     /// Claude Code failed on it.
     Failed,
-    /// The player stopped it.
+    /// The player stopped it, or the world closed while it ran.
     Abandoned,
-    /// The world closed while it ran.
-    Interrupted,
 }
 
 impl Outcome {
     pub fn name(self) -> &'static str {
         match self {
             Self::Running => "running",
-            Self::Done => "done",
+            Self::Succeeded => "succeeded",
             Self::Corrected => "corrected",
             Self::Failed => "failed",
             Self::Abandoned => "abandoned",
-            Self::Interrupted => "interrupted",
         }
     }
 }
@@ -161,6 +159,10 @@ pub struct Request {
     /// The calls of its threads, and those refused.
     pub calls: u32,
     pub refused: u32,
+    /// What its lines showed, for its signals, and whether its time or cost is far over those
+    /// of its kind (`signals`).
+    pub signs: Signs,
+    pub outlier: bool,
 }
 
 impl Request {
@@ -193,6 +195,8 @@ impl Request {
             estimated: false,
             calls: 0,
             refused: 0,
+            signs: Signs::default(),
+            outlier: false,
         }
     }
 
@@ -211,9 +215,9 @@ impl Request {
         } else if self.running {
             Outcome::Running
         } else if self.closed {
-            Outcome::Interrupted
+            Outcome::Abandoned
         } else {
-            Outcome::Done
+            Outcome::Succeeded
         }
     }
 
@@ -259,6 +263,23 @@ impl Request {
         }
     }
 
+    /// The names of its signals (`signals`).
+    pub fn signals(&self) -> Vec<&'static str> {
+        let ended = !self.running && self.failed.is_none() && !self.closed && !self.stopped;
+        self.signs.names(
+            &self.origin,
+            self.corrected_by.is_some(),
+            self.stopped,
+            ended,
+            self.outlier,
+        )
+    }
+
+    /// Its kind, as the reports name it (`Signs::kind`).
+    pub fn kind(&self) -> &'static str {
+        self.signs.kind(&self.origin)
+    }
+
     /// What `request.json` tells.
     pub fn view(&self) -> Value {
         let setup = &self.setup;
@@ -297,7 +318,7 @@ impl Request {
             "output_tokens": self.usage.output,
             "cost_usd": self.cost_usd,
             "cost_estimated": self.estimated,
-            "signals": [],
+            "signals": self.signals(),
         })
     }
 }

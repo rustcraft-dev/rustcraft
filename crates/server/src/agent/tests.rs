@@ -4932,7 +4932,7 @@ done
         desk.tell(MAIN_THREAD, "non, plus haute, finish");
         let second = u64::from(blackbox.request_of(MAIN_THREAD).unwrap());
         assert_ne!(second, first);
-        desk.until(|_| request(&session, second)["outcome"] == "done");
+        desk.until(|_| request(&session, second)["outcome"] == "succeeded");
         let second_request = request(&session, second);
         assert_eq!(second_request["follows"], first);
         assert!(

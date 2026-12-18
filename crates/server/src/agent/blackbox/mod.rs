@@ -25,7 +25,9 @@
 //! and a session that cannot write says so once in the log and writes nothing more.
 
 pub mod effects;
+pub mod incident;
 pub mod request;
+pub mod signals;
 
 #[cfg(test)]
 mod tests;
@@ -323,12 +325,18 @@ impl BlackBox {
                 calls.push_back((tool.clone(), input.clone()));
                 None
             }
-            Event::Answered { ok, text } => session
-                .calls
-                .get_mut(&thread)
-                .and_then(VecDeque::pop_front)
-                .filter(|(tool, _)| request::ANSWER_EFFECTS.contains(&tool.as_str()))
-                .map(|(tool, input)| request::answer_effect(&tool, input, *ok, text)),
+            Event::Answered { ok, text } => {
+                let call = session.calls.get_mut(&thread).and_then(VecDeque::pop_front);
+                let request = session
+                    .current
+                    .get(&thread)
+                    .and_then(|req| session.requests.get_mut(req));
+                if let (Some((tool, input)), Some(request), false) = (&call, request, *ok) {
+                    request.signs.failed(tool, input, text);
+                }
+                call.filter(|(tool, _)| request::ANSWER_EFFECTS.contains(&tool.as_str()))
+                    .map(|(tool, input)| request::answer_effect(&tool, input, *ok, text))
+            }
             Event::Ended { .. } | Event::Failed(_) => {
                 session.calls.remove(&thread);
                 None
@@ -356,6 +364,43 @@ impl BlackBox {
         let mut fields = fields;
         fields["build"] = json!(build);
         recorder.record(Src::World, "build_kept", None, Some(thread), fields);
+    }
+
+    /// Keeps the incident `kind` of the request of the thread `thread` in
+    /// `incidents/NN-<kind>/`: `incident.json` from `incident`, which it completes with the
+    /// request and the time, and `cells.ron` (`incident::cells_ron`). None past
+    /// `incident::MOST` incidents of a request, or with no request.
+    pub fn incident(&self, thread: ThreadId, kind: &str, incident: Value, cells: &str) {
+        let mut recorder = self.lock();
+        let Some(session) = recorder.session.as_mut() else {
+            return;
+        };
+        let Some(&req) = session.current.get(&thread) else {
+            return;
+        };
+        let t_ms = session.t_ms();
+        let Some(request) = session.requests.get_mut(&req) else {
+            return;
+        };
+        if request.signs.incidents >= incident::MOST {
+            return;
+        }
+        request.signs.incidents += 1;
+        let name = format!("{:02}-{kind}", request.signs.incidents);
+        let dir = session.request_dir(req).join("incidents").join(&name);
+        let mut incident = incident;
+        incident["req"] = json!(req);
+        incident["t_ms"] = json!(t_ms);
+        let text = serde_json::to_string_pretty(&incident).unwrap_or_default();
+        let bytes = (text.len() + cells.len()) as u64;
+        recorder.writing(|session| {
+            write_whole(&dir.join("incident.json"), &text)?;
+            write_whole(&dir.join("cells.ron"), cells)?;
+            session.cost.bytes += bytes;
+            Ok(())
+        });
+        let fields = json!({ "type": kind, "dir": format!("incidents/{name}") });
+        recorder.record(Src::Request, "incident", None, Some(thread), fields);
     }
 
     /// The request that kept the build `build`, if it was kept in this session.
@@ -490,10 +535,20 @@ impl Session {
     /// cut; flushed at once, for a crash to lose nothing.
     fn write(&mut self, line: &Value, req: Option<u32>, src: Src) -> std::io::Result<()> {
         let text = line.to_string();
+        // a signal raised after the request ended (an undo, a later stop) rewrites it
+        let mut raised = false;
+        if let Some(request) = req.and_then(|req| self.requests.get_mut(&req)) {
+            let before = request.signals();
+            request.signs.observe(src, line);
+            raised = !request.running && request.signals() != before;
+        }
         if let Some(req) = req {
             let file = self.file(req, src)?;
             writeln!(file, "{text}")?;
             file.flush()?;
+            if raised {
+                self.write_request(req)?;
+            }
         }
         let short = cut_strings(line.clone(), TIMELINE_STRING).to_string();
         let timeline = self.timeline()?;
@@ -505,6 +560,7 @@ impl Session {
     }
 
     fn write_request(&mut self, req: u32) -> std::io::Result<()> {
+        self.weigh(req);
         let Some(request) = self.requests.get(&req) else {
             return Ok(());
         };
@@ -513,6 +569,37 @@ impl Session {
         write_whole(&dir.join(REQUEST_FILE), &text)?;
         self.cost.bytes += text.len() as u64;
         Ok(())
+    }
+}
+
+impl Session {
+    /// Tells whether the time or the cost of the request `req`, once ended, is far over those of
+    /// the other ended requests of its kind (`signals::over_median`).
+    fn weigh(&mut self, req: u32) {
+        let Some(request) = self.requests.get(&req).filter(|request| !request.running) else {
+            return;
+        };
+        let kind = request.kind();
+        let ms = request
+            .end_ms
+            .map(|end| end.saturating_sub(request.start_ms));
+        let cost = request.cost_usd;
+        let others: Vec<&Request> = self
+            .requests
+            .values()
+            .filter(|other| other.req != req && !other.running && other.kind() == kind)
+            .collect();
+        let times = others
+            .iter()
+            .filter_map(|other| other.end_ms.map(|end| end.saturating_sub(other.start_ms)))
+            .map(|ms| ms as f64)
+            .collect();
+        let costs = others.iter().map(|other| other.cost_usd).collect();
+        let outlier = ms.is_some_and(|ms| signals::over_median(ms as f64, times))
+            || signals::over_median(cost, costs);
+        if let Some(request) = self.requests.get_mut(&req) {
+            request.outlier = outlier;
+        }
     }
 }
 
