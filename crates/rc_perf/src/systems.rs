@@ -9,6 +9,12 @@
 //! holds an empty span, which costs nothing. Made, a run costs its enter and exit in the registry, about
 //! 50 ns while the measures are off and 180 ns while they are on (`span_cost`).
 //!
+//! A thousand systems run on the main thread each frame: entering and leaving their spans must
+//! not look each one up in the registry, whose slab and locks miss the caches between two
+//! systems. Each thread keeps the timing of the systems' spans it entered by span id (`Known`),
+//! and the timing of a span entered rides with it until it is left (`Entered`):
+//! `frame_span_cost` measures a frame's worth.
+//!
 //! The commands a system queued are timed when they are applied, as `<system> [commands]`.
 //! A system that runs a schedule (`run_fixed_main_schedule`, the state transitions) includes
 //! the systems it runs.
@@ -23,7 +29,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::fmt::Debug;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use web_time::Instant;
 
 use bevy::ecs::schedule::Schedules;
@@ -34,6 +40,7 @@ use bevy::log::tracing::{span, Metadata, Subscriber};
 use bevy::log::tracing_subscriber::layer::Context;
 use bevy::log::tracing_subscriber::registry::LookupSpan;
 use bevy::log::tracing_subscriber::Layer;
+use bevy::platform::hash::FixedHasher;
 
 use super::recorder::PHASE_NAMES;
 
@@ -148,7 +155,7 @@ pub fn is_wrapper(name: &str) -> bool {
     WRAPPERS.iter().any(|w| name.contains(w))
 }
 
-/// The runs of one name.
+/// The runs of one name. Made once per name and kept for the whole run (`timing_named`).
 #[derive(Default)]
 struct Timing {
     name: String,
@@ -184,23 +191,79 @@ fn on_main_thread() -> bool {
 }
 
 /// Every name timed so far, and the same by name (two spans of one name share it).
-static TIMINGS: Mutex<Vec<Arc<Timing>>> = Mutex::new(Vec::new());
+static TIMINGS: Mutex<Vec<&'static Timing>> = Mutex::new(Vec::new());
 /// By name, and whether made off the main thread (`on_main_thread`).
-static BY_NAME: Mutex<Option<HashMap<(String, bool), Arc<Timing>>>> = Mutex::new(None);
+static BY_NAME: Mutex<Option<HashMap<(String, bool), &'static Timing>>> = Mutex::new(None);
 /// The place of each system seen in a schedule (`learn_places`).
 static PLACES: Mutex<Option<HashMap<String, Place>>> = Mutex::new(None);
 
-thread_local! {
-    /// The spans entered on this thread and not yet left, with when, and the time of the systems
-    /// run inside them (ns), which is not theirs (`on_exit`).
-    static ENTERED: RefCell<Vec<Entered>> = const { RefCell::new(Vec::new()) };
+/// What a span is timed as: kept in its extensions, and by the threads that enter it (`Known`).
+#[derive(Clone, Copy)]
+struct Timed {
+    timing: &'static Timing,
+    /// A system's span (`system`, `system_commands`), rather than a zone of ours or a stage of
+    /// the render trace.
+    system: bool,
 }
 
-/// A span entered on this thread (`ENTERED`).
+thread_local! {
+    /// The spans entered on this thread and not yet left, with when, and the time of the systems
+    /// run inside them (ns), which is not theirs (`on_exit`); and the systems' spans this thread
+    /// entered (`Known`).
+    static THREAD: RefCell<(Vec<Entered>, Known)> = const {
+        RefCell::new((
+            Vec::new(),
+            Known {
+                by_id: bevy::platform::collections::HashMap::with_hasher(FixedHasher),
+                closed: 0,
+            },
+        ))
+    };
+}
+
+/// A span entered on this thread (`THREAD`), with what it is timed as.
 struct Entered {
     id: u64,
+    timed: Option<Timed>,
     at: Instant,
     nested_ns: u64,
+}
+
+/// How many of the last systems' spans closed are remembered (`CLOSED`): a thread that missed
+/// more forgets every span it knew.
+const CLOSED_RING: usize = 256;
+/// The ids of the last systems' spans closed, the latest at `CLOSED_COUNT - 1` modulo the ring.
+static CLOSED: Mutex<[u64; CLOSED_RING]> = Mutex::new([0; CLOSED_RING]);
+/// How many systems' spans closed since the start, written with `CLOSED` held.
+static CLOSED_COUNT: AtomicU64 = AtomicU64::new(0);
+
+/// The systems' spans a thread entered, by id: a system's span lives as long as its system, so
+/// its timing is found again on each run without a look in the registry. A span id is given
+/// again once its span closed: the thread forgets the ids of those closed (`CLOSED`) before it
+/// reads one. The zones of ours and the stages of the render trace, made and closed at each
+/// run, are looked up each time.
+struct Known {
+    by_id: bevy::platform::collections::HashMap<u64, Timed>,
+    /// `CLOSED_COUNT` when the ids of the spans closed were last forgotten.
+    closed: u64,
+}
+
+impl Known {
+    fn get(&mut self, id: u64) -> Option<Timed> {
+        if CLOSED_COUNT.load(Ordering::Acquire) != self.closed {
+            let ring = CLOSED.lock().unwrap();
+            let count = CLOSED_COUNT.load(Ordering::Relaxed);
+            if count - self.closed > CLOSED_RING as u64 {
+                self.by_id.clear();
+            } else {
+                for closed in self.closed..count {
+                    self.by_id.remove(&ring[closed as usize % CLOSED_RING]);
+                }
+            }
+            self.closed = count;
+        }
+        self.by_id.get(&id).copied()
+    }
 }
 
 /// A name's time over a second: total, runs, longest run (ms).
@@ -237,12 +300,12 @@ fn place_in(places: &HashMap<String, Place>, name: &str) -> Place {
 }
 
 /// The timing of the spans named `name`, those of another app (`elsewhere`) apart.
-fn timing_named(name: String, elsewhere: bool, render_stage: Option<usize>) -> Arc<Timing> {
+fn timing_named(name: String, elsewhere: bool, render_stage: Option<usize>) -> &'static Timing {
     let mut by_name = BY_NAME.lock().unwrap();
     let by_name = by_name.get_or_insert_with(HashMap::new);
     let key = (name, elsewhere);
     if let Some(timing) = by_name.get(&key) {
-        return timing.clone();
+        return timing;
     }
     let name = key.0.clone();
     let place = match elsewhere {
@@ -254,15 +317,15 @@ fn timing_named(name: String, elsewhere: bool, render_stage: Option<usize>) -> A
             .as_ref()
             .map_or(Place::Elsewhere, |places| place_in(places, &name)),
     };
-    let timing = Arc::new(Timing {
+    let timing: &'static Timing = Box::leak(Box::new(Timing {
         name,
         place: AtomicU8::new(place as u8),
         elsewhere,
         render_stage,
         ..Default::default()
-    });
-    by_name.insert(key, timing.clone());
-    TIMINGS.lock().unwrap().push(timing.clone());
+    }));
+    by_name.insert(key, timing);
+    TIMINGS.lock().unwrap().push(timing);
     timing
 }
 
@@ -375,8 +438,25 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for SystemTimes {
             // a system is made with its app: off the main thread, in another app
             let system = matches!(meta.name(), "system" | "system_commands");
             let elsewhere = system && !on_main_thread();
-            span.extensions_mut()
-                .insert(timing_named(name, elsewhere, render_stage));
+            span.extensions_mut().insert(Timed {
+                timing: timing_named(name, elsewhere, render_stage),
+                system,
+            });
+        }
+    }
+
+    fn on_close(&self, id: span::Id, ctx: Context<'_, S>) {
+        let system = ctx.span(&id).is_some_and(|span| {
+            span.extensions()
+                .get::<Timed>()
+                .is_some_and(|timed| timed.system)
+        });
+        if system {
+            // the threads that knew it forget it before its id is given again (`Known`)
+            let mut ring = CLOSED.lock().unwrap();
+            let count = CLOSED_COUNT.load(Ordering::Relaxed);
+            ring[count as usize % CLOSED_RING] = id.into_u64();
+            CLOSED_COUNT.store(count + 1, Ordering::Release);
         }
     }
 
@@ -384,56 +464,64 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for SystemTimes {
         if !rc_core::perf::enabled() {
             return;
         }
-        let main = ctx.span(id).is_some_and(|span| {
-            span.extensions()
-                .get::<Arc<Timing>>()
-                .is_some_and(|timing| {
-                    Place::from_u8(timing.place.load(Ordering::Relaxed)).is_main()
-                })
-        });
-        rc_core::perf::enter_system(main);
-        ENTERED.with(|entered| {
-            entered.borrow_mut().push(Entered {
-                id: id.into_u64(),
+        let id_bits = id.into_u64();
+        THREAD.with_borrow_mut(|(entered, known)| {
+            let timed = known.get(id_bits).or_else(|| {
+                let timed = ctx
+                    .span(id)
+                    .and_then(|span| span.extensions().get::<Timed>().copied());
+                if let Some(timed) = timed.filter(|timed| timed.system) {
+                    known.by_id.insert(id_bits, timed);
+                }
+                timed
+            });
+            let main = timed.is_some_and(|timed| {
+                Place::from_u8(timed.timing.place.load(Ordering::Relaxed)).is_main()
+            });
+            rc_core::perf::enter_system(main);
+            entered.push(Entered {
+                id: id_bits,
+                timed,
                 at: Instant::now(),
                 nested_ns: 0,
-            })
+            });
         });
     }
 
-    fn on_exit(&self, id: &span::Id, ctx: Context<'_, S>) {
+    fn on_exit(&self, id: &span::Id, _: Context<'_, S>) {
         let id_bits = id.into_u64();
         // A system that waits on a task pool (a `scope`) runs other systems' tasks on its thread
         // meanwhile: their time is theirs, not the waiting system's, nor that of the spans it is
         // in. So a span's time is its own, and the span around it is told what to take off.
-        let system = ctx
-            .span(id)
-            .is_some_and(|span| matches!(span.name(), "system" | "system_commands"));
-        let ns = ENTERED.with(|entered| {
-            let mut entered = entered.borrow_mut();
-            let at = entered.iter().rposition(|entered| entered.id == id_bits)?;
+        let left = THREAD.with_borrow_mut(|(entered, _)| {
+            let at = match entered.last() {
+                Some(last) if last.id == id_bits => entered.len() - 1,
+                _ => entered.iter().rposition(|entered| entered.id == id_bits)?,
+            };
             let left = entered.remove(at);
             let elapsed = left.at.elapsed().as_nanos() as u64;
             let own = elapsed.saturating_sub(left.nested_ns);
+            let system = left.timed.is_some_and(|timed| timed.system);
             if let Some(around) = at.checked_sub(1).and_then(|at| entered.get_mut(at)) {
                 around.nested_ns += if system { elapsed } else { left.nested_ns };
             }
-            Some(own)
+            Some((own, left.timed))
         });
-        let Some(ns) = ns else {
+        let Some((ns, timed)) = left else {
             return;
         };
         rc_core::perf::leave_system();
-        if let Some(span) = ctx.span(id) {
-            if let Some(timing) = span.extensions().get::<Arc<Timing>>() {
-                if let Some(stage) = timing.render_stage {
-                    super::render_trace::add_call(stage, ns);
-                }
-                timing.total_ns.fetch_add(ns, Ordering::Relaxed);
-                timing.calls.fetch_add(1, Ordering::Relaxed);
-                timing.max_ns.fetch_max(ns, Ordering::Relaxed);
-                timing.frame_ns.fetch_add(ns, Ordering::Relaxed);
+        if let Some(Timed { timing, .. }) = timed {
+            if let Some(stage) = timing.render_stage {
+                super::render_trace::add_call(stage, ns);
             }
+            timing.total_ns.fetch_add(ns, Ordering::Relaxed);
+            timing.calls.fetch_add(1, Ordering::Relaxed);
+            // a run seldom the longest: no write then
+            if ns > timing.max_ns.load(Ordering::Relaxed) {
+                timing.max_ns.fetch_max(ns, Ordering::Relaxed);
+            }
+            timing.frame_ns.fetch_add(ns, Ordering::Relaxed);
         }
     }
 }
@@ -530,6 +618,7 @@ mod tests {
         a_span_of_ours_is_timed_and_another_is_refused();
         a_system_run_inside_another_counts_for_itself_alone();
         the_zones_of_a_system_of_main_count_for_the_main_schedule();
+        a_closed_system_span_is_forgotten_by_the_threads_that_knew_it();
     }
 
     fn a_span_of_ours_is_timed_and_another_is_refused() {
@@ -662,6 +751,23 @@ mod tests {
             let placed = |name: &str| frame.iter().find(|s| s.0 == name).map(|s| s.2);
             assert_eq!(placed("main_system"), Some(Place::Update));
             assert_eq!(placed("render_system"), Some(Place::Render));
+        });
+    }
+
+    /// A thread finds the timing of a system's span it entered again by its id: once the span
+    /// closed, the id may be given to another span, which must not be timed under its name.
+    fn a_closed_system_span_is_forgotten_by_the_threads_that_knew_it() {
+        let subscriber = Registry::default().with(SystemTimes);
+        tracing::subscriber::with_default(subscriber, || {
+            want_spans(true);
+            rc_core::perf::set_enabled(true);
+            let span = tracing::info_span!(target: "bevy_ecs::system::function_system", "system", name = "closed_system");
+            let id = span.id().unwrap().into_u64();
+            span.in_scope(|| {});
+            let known = |id| THREAD.with_borrow_mut(|(_, known)| known.get(id).is_some());
+            assert!(known(id));
+            drop(span);
+            assert!(!known(id));
         });
     }
 
