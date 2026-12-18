@@ -855,8 +855,9 @@ pub(super) fn move_in_frame(
         // Off a ground where it weighed, as out of the room of a gravity generator through its
         // door, the player goes on at the pace its keys walked it, which no ground brakes now:
         // its walk is no velocity, and it stopped dead where its weight left it, touching nothing
-        // to push off
-        if player.on_ground {
+        // to push off. Only off a block it still stands on: a player marked on the ground in
+        // the void, as one just put there, has none to walk off
+        if player.on_ground && touches_a_block(player, world_map) {
             let walked = wished_direction(player, action).with_y(0.0);
             player.velocity += walked * speed(player, false, false);
         }
