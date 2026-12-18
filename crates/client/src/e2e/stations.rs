@@ -1,17 +1,20 @@
 //! The orbital stations (`docs/rfcs/orbital-stations.md`): a station founded from the screen of
 //! its orbital core in the open space, whose frame its founder ends in, on its blocks; left for
-//! the open space, and come back to with `/station tp`.
+//! the open space, and come back to with `/station tp`. Then a hall built in a station (wave 2):
+//! weighed down by its gravity generator, left through its hangar door.
 
 use std::sync::Arc;
 
 use accesskit::Role;
 use bevy::prelude::*;
 use shared::players::game_mode::GameMode;
+use shared::players::PLAYER_HEIGHT;
+use shared::world::power::state::LIVE;
 use shared::world::solar::station::{alcove_cell, alcove_middle, OrbitKind, STATION_DOMAIN};
 use shared::world::solar::{Frame, Solar};
 use shared::world::{BiomeSet, BlockId};
 
-use super::harness::{SCREEN, SERVER};
+use super::harness::{Harness, SCREEN, SERVER};
 use super::locator::Locator as L;
 use super::mobs::{look_at, right_click};
 use super::places::{enter_as, settle};
@@ -21,9 +24,9 @@ use crate::world::solar::SolarClock;
 use crate::world::ClientWorldMap;
 
 /// A place of the open space, far over the Earth, where the game starts.
-const IN_SPACE: Vec3 = Vec3::new(2600.0, 11400.0, 1800.0);
+pub(super) const IN_SPACE: Vec3 = Vec3::new(2600.0, 11400.0, 1800.0);
 
-fn solar(w: &World) -> Arc<Solar> {
+pub(super) fn solar(w: &World) -> Arc<Solar> {
     let world = w.resource::<ClientWorldMap>();
     world
         .blocks
@@ -37,7 +40,7 @@ fn frame(w: &World) -> Frame {
     solar(w).frame_of(local_player(w).position)
 }
 
-fn block_at(w: &World, at: IVec3) -> Option<BlockId> {
+pub(super) fn block_at(w: &World, at: IVec3) -> Option<BlockId> {
     let world = w.resource::<ClientWorldMap>();
     world.blocks.get_block(at).map(|block| block.id)
 }
@@ -61,7 +64,7 @@ fn a_place_for_a_station(w: &World) -> IVec3 {
 
 /// Whether the local player is in the frame of the first station, on the block in the middle of
 /// its alcove.
-fn on_the_station(w: &World) -> bool {
+pub(super) fn on_the_station(w: &World) -> bool {
     let solar = solar(w);
     let Some(station) = solar.stations.first() else {
         return false;
@@ -139,4 +142,281 @@ fn a_station_founded_from_its_core_is_left_and_come_back_to() {
     // and back by its name
     h.command(&format!("/station tp {}", station.name));
     h.wait_until("the player back on the station", SERVER, on_the_station);
+}
+
+/// A cell of the open space where a station can be founded now on the orbit that turns with the
+/// Earth, in the sun, which its solar panels need: between the lowest and the highest orbits, on
+/// the side of the Earth toward the sun, or a little aside.
+pub(super) fn a_sunlit_place(w: &World) -> IVec3 {
+    let solar = solar(w);
+    let time = w.resource::<SolarClock>().time;
+    let (lowest, highest) = solar.station_radii();
+    let sun = solar.sun_way(solar.centre, time);
+    let aside = sun.any_orthonormal_vector();
+    [0.0, 0.3, -0.3, 0.6]
+        .into_iter()
+        .map(|share| {
+            let way = (sun + aside * share).normalize();
+            (solar.centre + way * (lowest + highest) / 2.0).floor()
+        })
+        .find(|at| {
+            let figures = solar.orbit_figures(OrbitKind::Fixed, *at + 0.5, time);
+            figures.is_ok() && solar.sunlight(*at + 0.5, time) > 0.0
+        })
+        .expect("a sunlit place of the open space for a station")
+        .as_ivec3()
+}
+
+/// Founds a station by `/station found` at `a_sunlit_place`, its core laid under the feet of the
+/// player, who ends on it: the cell of its core.
+pub(super) fn found_a_sunlit_station(h: &mut Harness, name: &str) -> IVec3 {
+    let place = a_sunlit_place(h.world());
+    let over = place.as_vec3() + Vec3::new(0.5, 1.0, 0.5);
+    h.command(&format!("/tp {} {} {}", over.x, over.y, over.z));
+    h.wait_until("the player at the place of the station", SERVER, |w| {
+        local_player(w).position.distance(over) < 3.0
+    });
+    settle(h);
+    h.command(&format!("/station found {name} fixed"));
+    h.wait_until("the founder on its station", SERVER, on_the_station);
+    alcove_cell(solar(h.world()).stations[0].alcove)
+}
+
+/// A hall of a station, as `build_a_hall` lays it.
+pub(super) struct Hall {
+    /// The lowest cell inside, and the highest.
+    pub(super) lo: IVec3,
+    pub(super) hi: IVec3,
+    /// The panels of its door, in its +x wall, and the cells of the curtain of air outside them.
+    pub(super) door: Vec<IVec3>,
+    pub(super) curtain: Vec<IVec3>,
+    /// The lever inside, on the floor beside the door, that opens it.
+    pub(super) lever: IVec3,
+    /// The cell of its gravity generator, in its -x wall, laid by `feed`.
+    pub(super) generator: IVec3,
+}
+
+impl Hall {
+    /// The middle of the floor, along z.
+    pub(super) fn middle_z(&self) -> i32 {
+        (self.lo.z + self.hi.z) / 2
+    }
+
+    /// Lays its gravity generator, facing in.
+    pub(super) fn feed(&self, h: &mut Harness) {
+        let at = self.generator;
+        h.command(&format!(
+            "/setblock {} {} {} gravity_generator@east",
+            at.x, at.y, at.z
+        ));
+    }
+}
+
+/// Builds by commands, as a player would, a hall of `size` cells inside from `lo` in a station: a
+/// shell of white concrete on a floor of iron, a roof of solar panels over it, lanterns along
+/// its long walls and hung from its ceiling; a door of hangar panels `door` wide and high in the middle of its +x wall,
+/// from its floor, a curtain of air over it outside, both joined to the panels by cables, and a
+/// lever inside beside the door. Its gravity generator is left for `Hall::feed`.
+pub(super) fn build_a_hall(h: &mut Harness, lo: IVec3, size: IVec3, door: IVec2) -> Hall {
+    let hi = lo + size - 1;
+    let wall = hi.x + 1;
+    let middle = (lo.z + hi.z) / 2;
+    let (left, right) = (middle - door.x / 2, middle - door.x / 2 + door.x - 1);
+    let top = lo.y + door.y - 1;
+    let roof = hi.y + 2;
+    let generator = IVec3::new(lo.x - 1, lo.y + 1, middle);
+    let lever = IVec3::new(hi.x, lo.y, left);
+    let cells = |a: IVec3, b: IVec3| format!("{} {} {} {} {} {}", a.x, a.y, a.z, b.x, b.y, b.z);
+    let mut commands = vec![
+        format!("/fill {} white_concrete hollow", cells(lo - 1, hi + 1)),
+        format!(
+            "/fill {} iron_block",
+            cells(lo.with_y(lo.y - 1), hi.with_y(lo.y - 1))
+        ),
+        format!(
+            "/fill {} solar_panel",
+            cells((lo - 1).with_y(roof), (hi + 1).with_y(roof))
+        ),
+        // from behind the generator up to the panels
+        format!(
+            "/fill {} power_cable",
+            cells(generator - IVec3::X, IVec3::new(lo.x - 2, roof, middle))
+        ),
+        format!(
+            "/fill {} hangar_panel",
+            cells(IVec3::new(wall, lo.y, left), IVec3::new(wall, top, right))
+        ),
+        format!(
+            "/fill {} hangar_curtain",
+            cells(
+                IVec3::new(wall + 1, lo.y, left),
+                IVec3::new(wall + 1, top, right)
+            )
+        ),
+        // from the panels down to the curtain
+        format!(
+            "/fill {} power_cable",
+            cells(
+                IVec3::new(wall + 1, top + 1, middle),
+                IVec3::new(wall + 1, roof, middle)
+            )
+        ),
+        format!("/setblock {} {} {} lever", lever.x, lever.y, lever.z),
+    ];
+    // lanterns along its long walls
+    for x in (lo.x + 1..hi.x).step_by(4) {
+        for z in [lo.z, hi.z] {
+            commands.push(format!("/setblock {x} {} {z} lantern", lo.y));
+        }
+    }
+    for x in (lo.x + 3..hi.x - 1).step_by(8) {
+        for z in (lo.z + 3..hi.z - 1).step_by(8) {
+            commands.push(format!("/setblock {x} {} {z} hanging_lantern", hi.y));
+        }
+    }
+    for command in commands {
+        h.command(&command);
+        h.frames(5);
+    }
+    let sheet = |x: i32| {
+        (lo.y..=top)
+            .flat_map(move |y| (left..=right).map(move |z| IVec3::new(x, y, z)))
+            .collect::<Vec<_>>()
+    };
+    let hall = Hall {
+        lo,
+        hi,
+        door: sheet(wall),
+        curtain: sheet(wall + 1),
+        lever,
+        generator,
+    };
+    h.wait_until("the hall built", SERVER, |w| {
+        block_at(w, hall.lever) == Some(BlockId::Lever)
+            && hall
+                .door
+                .iter()
+                .all(|&at| block_at(w, at) == Some(BlockId::HangarPanel))
+    });
+    hall
+}
+
+/// Whether every cell of `cells` holds a block that is live.
+pub(super) fn all_live(w: &World, cells: &[IVec3]) -> bool {
+    let world = w.resource::<ClientWorldMap>();
+    cells.iter().all(|&at| {
+        world
+            .blocks
+            .get_block(at)
+            .is_some_and(|block| block.level & LIVE != 0)
+    })
+}
+
+/// Whether every panel of the door of `hall` is retracted.
+pub(super) fn door_open(w: &World, hall: &Hall) -> bool {
+    hall.door
+        .iter()
+        .all(|&at| block_at(w, at) == Some(BlockId::HangarPanelOpen))
+}
+
+/// The bugs caught: a station's hall larger than a room on the ground that its gravity
+/// generator, fed by solar panels, does not weigh, or weighs without its generator; a hangar door
+/// whose lever does not retract all its panels, or that a player cannot walk out through, its
+/// curtain of air and all; a body that keeps the hall's weight out in the open space.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn a_station_hall_weighs_under_its_gravity_generator_and_is_left_through_its_hangar_door() {
+    let mut h = enter_as(
+        "StationHall",
+        SEED,
+        &packs(),
+        BiomeSet::Classic,
+        4,
+        None,
+        |p| {
+            p.position = IN_SPACE;
+            p.game_mode = GameMode::Creative;
+            p.is_flying = false;
+        },
+    );
+    h.wait_until("the solar system", SERVER, |w| {
+        w.resource::<ClientWorldMap>().blocks.solar().is_some()
+    });
+    settle(&mut h);
+    let core = found_a_sunlit_station(&mut h, "Hall");
+
+    // a hall of more cells than a room on the ground may hold, its door of 3 by 3 panels
+    let size = IVec3::new(20, 6, 36);
+    assert!(
+        (size.x * size.y * size.z) as usize > shared::world::rooms::MAX_ROOM,
+        "a hall larger than a room on the ground"
+    );
+    let hall = build_a_hall(&mut h, core + IVec3::new(5, 0, -18), size, IVec2::new(3, 3));
+    h.wait_until("the curtain live on the sun", SERVER, |w| {
+        all_live(w, &hall.curtain)
+    });
+
+    // in the air of the hall, near its door: it floats without its generator
+    let start = Vec3::new(
+        hall.hi.x as f32 - 2.5,
+        hall.lo.y as f32 + 3.0,
+        hall.middle_z() as f32 + 0.5,
+    );
+    h.command(&format!("/tp {} {} {}", start.x, start.y, start.z));
+    h.wait_until("the player in the hall", SERVER, |w| {
+        local_player(w).position.distance(start) < 1.5
+    });
+    let floating = local_player(h.world());
+    h.frames(60);
+    let unfed = local_player(h.world());
+    assert!(!unfed.on_ground, "it floats: {}", unfed.position);
+    assert!(
+        (unfed.position.y - floating.position.y).abs() < 0.05,
+        "it does not fall: from {} to {}",
+        floating.position,
+        unfed.position
+    );
+
+    // fed, the generator weighs it down to the floor
+    hall.feed(&mut h);
+    h.wait_until("the player on the floor of the hall", SERVER, |w| {
+        let me = local_player(w);
+        me.on_ground && me.position.y < unfed.position.y
+    });
+    let standing = local_player(h.world());
+    let feet = standing.position.y - PLAYER_HEIGHT / 2.0;
+    assert!(
+        (feet - hall.lo.y as f32).abs() < 0.1,
+        "its feet at {feet}, on the floor at {}",
+        hall.lo.y
+    );
+    assert!(
+        standing.weight > unfed.weight,
+        "it weighs {} standing, {} unfed",
+        standing.weight,
+        unfed.weight
+    );
+
+    // the lever retracts the whole door
+    look_at(&mut h, hall.lever.as_vec3() + Vec3::new(0.5, 0.3, 0.5));
+    h.frames(3);
+    right_click(&mut h);
+    h.wait_until("the door open", SERVER, |w| door_open(w, &hall));
+
+    // and the player walks out through it and its curtain, weightless beyond
+    let out = hall.curtain[0].x as f32 + 1.0;
+    look_at(
+        &mut h,
+        standing.position + Vec3::new(20.0, PLAYER_HEIGHT / 2.0, 0.0),
+    );
+    h.frames(3);
+    h.key_down(KeyCode::KeyW);
+    h.wait_until("the player out of the hall", SERVER, |w| {
+        local_player(w).position.x > out
+    });
+    h.key_up(KeyCode::KeyW);
+    h.wait_until("the player weightless out of the hall", SERVER, |w| {
+        local_player(w).weight < standing.weight
+    });
+    assert!(!local_player(h.world()).on_ground);
 }

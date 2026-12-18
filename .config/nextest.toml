@@ -52,7 +52,7 @@ threads-required = 2
 filter = "test(/^e2e::portals::/) | test(/^e2e::shaders::/) | test(/^e2e::weather::no_bolt/) | test(/^e2e::scenery::/) | test(/^e2e::veil::/) | test(/^e2e::netcode::/) | test(/^e2e::spells::/)"
 priority = 100
 
-# The smoke tests (`--profile smoke`, `just test-smoke`): 102 of the end-to-end tests, at least
+# The smoke tests (`--profile smoke`, `just test-smoke`): 103 of the end-to-end tests, at least
 # one per screen and per mode of the game, the shortest and widest of each: the harness itself,
 # the main menu, singleplayer, multiplayer and connecting, accounts, hosted worlds, the official
 # network and its hub, the friends, the mini-games and the bench, the settings, the pause menu, the HUD, the
@@ -160,6 +160,7 @@ test(=e2e::skins::a_skin_chosen_on_the_skin_screen_is_kept_and_turns_in_the_prev
 test(=e2e::wings::the_wings_show_their_flaps_spread_to_glide_and_beat_on_a_flap) |
 test(=e2e::portals::walking_through_a_portal_is_seamless) |
 test(=e2e::stations::a_station_founded_from_its_core_is_left_and_come_back_to) |
+test(=e2e::stations::a_station_hall_weighs_under_its_gravity_generator_and_is_left_through_its_hangar_door) |
 test(=e2e::veil::a_sea_is_drawn_over_a_multisampled_view) |
 test(=e2e::widgets::tab_and_shift_tab_move_the_focus_in_order) |
 test(=e2e::widgets::a_dialog_focuses_its_chosen_button_and_keeps_the_focus_inside) |

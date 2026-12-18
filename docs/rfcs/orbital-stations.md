@@ -387,6 +387,22 @@ As built (L7):
 - No end-to-end smoke test: the server tests cover the frame, and the lock's default is a unit
   test of the client.
 
+The wave's smoke test (`e2e::stations::a_station_hall_weighs_…`, in the profile `smoke`): in a
+station founded in the sun, a hall of more cells than a room on the ground, under a roof of solar
+panels, floats its player until its generator is laid, then holds it on its floor; a lever
+retracts its door of panels, and the player walks out through it and the curtain before it,
+weightless beyond. Its review pictures: `e2e::solar_look::a_station_hall_…` (ignored). What they
+found and fixed:
+
+- A player walking out of a room that weighs into one where nothing does stopped dead at the
+  curtain, touching nothing to push off: a walk is no velocity, which a drifter keeps. The first
+  step adrift now goes on at the pace the keys walked it (`movement`, `drift`).
+- The front of a fed generator was drawn unlit: the looks of the states of electrical blocks were
+  made for the engine's blocks only, not those of packs (`meshing::BlockLooks`).
+- A live curtain behind a retracted door was not seen from the hall: a transparent block hid the
+  faces of any other one beside it, where `is_block_surrounded` already said the same block only.
+  The live curtain's lines of light now glow, as a live cable does.
+
 ## 10. Left for later waves
 
 The space elevator (wave 3), satellites (wave 4), weightless crafts (wave 5). A fixed station that

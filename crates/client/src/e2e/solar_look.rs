@@ -931,6 +931,157 @@ fn a_founded_station_from_inside_from_afar_and_from_the_ground() {
     }
 }
 
+/// A hall built in a station founded in the sun as the smoke test of wave 2 builds it
+/// (`e2e::stations`), larger: from the eyes of the player standing in it under its fed gravity
+/// generator, the HUD shown; its hangar door open on its live curtain of air, from inside; a
+/// Swift in it, from inside and through the door; and the hall from the open space.
+#[test]
+#[ignore = "review pictures: UI_SNAPSHOTS=1 cargo test --release -p client --lib e2e::solar_look::a_station_hall -- --ignored"]
+fn a_station_hall_with_its_gravity_generator_and_its_hangar() {
+    use super::mobs::{look_at, right_click};
+    use super::places::{enter_as, settle};
+    use super::space_living::{local_player, packs, quiet_chat};
+    use super::stations::{all_live, build_a_hall, door_open, found_a_sunlit_station, IN_SPACE};
+    use shared::players::game_mode::GameMode;
+
+    let mut h = enter_as(
+        "StationHangar",
+        42,
+        &packs(),
+        BiomeSet::Classic,
+        8,
+        None,
+        |p| {
+            p.position = IN_SPACE;
+            p.game_mode = GameMode::Creative;
+            p.is_flying = false;
+        },
+    );
+    h.wait_until("the solar system", SERVER, |w| {
+        w.resource::<ClientWorldMap>().blocks.solar().is_some()
+    });
+    settle(&mut h);
+    let core = found_a_sunlit_station(&mut h, "Hangar");
+    let hall = build_a_hall(
+        &mut h,
+        core + IVec3::new(5, 0, -12),
+        IVec3::new(34, 12, 24),
+        IVec2::new(15, 9),
+    );
+    h.wait_until("the curtain live", SERVER, |w| all_live(w, &hall.curtain));
+    // a band of grey along the foot of its walls, and a stripe of cyan above
+    for (y, block) in [
+        (0, "light_gray_concrete"),
+        (1, "light_gray_concrete"),
+        (5, "cyan_concrete"),
+    ] {
+        let (a, b) = (hall.lo - 1, hall.hi + 1);
+        h.command(&format!(
+            "/replace {} {} {} {} {} {} white_concrete {block}",
+            a.x,
+            hall.lo.y + y,
+            a.z,
+            b.x,
+            hall.lo.y + y,
+            b.z
+        ));
+        h.frames(5);
+    }
+    let (lo, hi) = (hall.lo.as_vec3(), hall.hi.as_vec3() + 1.);
+    let middle = hall.middle_z() as f32 + 0.5;
+    let door = Vec3::new(hi.x, lo.y + 4.5, middle);
+
+    // fed, the player stands in the hall, looking at its generator
+    hall.feed(&mut h);
+    let stand = Vec3::new(lo.x + 7.5, lo.y + 2., middle - 5.5);
+    h.command(&format!("/tp {} {} {}", stand.x, stand.y, stand.z));
+    h.wait_until("the player on the floor of the hall", SERVER, |w| {
+        let me = local_player(w);
+        me.on_ground && me.position.distance(stand) < 3.
+    });
+    settle(&mut h);
+    quiet_chat(&mut h);
+    look_at(&mut h, hall.generator.as_vec3() + Vec3::new(0.5, 1.2, 0.5));
+    h.draw_off_screen();
+    h.frames(40);
+    h.snapshot("hall_gravity_generator");
+
+    // the lever opens the door, within reach; a Swift launched in the hall, its nose to the door
+    let reach = hall.lever.as_vec3() + Vec3::new(-2., 2., 2.);
+    h.command(&format!("/tp {} {} {}", reach.x, reach.y, reach.z));
+    h.wait_until("the player by the lever", SERVER, |w| {
+        let me = local_player(w);
+        me.on_ground && me.position.distance(reach) < 3.
+    });
+    look_at(&mut h, hall.lever.as_vec3() + Vec3::new(0.5, 0.3, 0.5));
+    h.frames(3);
+    right_click(&mut h);
+    h.wait_until("the door open", SERVER, |w| door_open(w, &hall));
+    let back = Vec3::new(lo.x + 1.5, lo.y + 2., middle);
+    h.command(&format!("/tp {} {} {}", back.x, back.y, back.z));
+    h.wait_until("the player at the back of the hall", SERVER, |w| {
+        let me = local_player(w);
+        me.on_ground && me.position.distance(back) < 3.
+    });
+    look_at(&mut h, back + Vec3::new(20., 1., 0.));
+    h.frames(20);
+    h.command("/vehicle spawn swift");
+    h.wait_until("the Swift in the hall", SERVER, |w| {
+        let world = w.resource::<ClientWorldMap>();
+        world.blocks.vehicles().ids().next().is_some()
+    });
+    let now = h.world().resource::<crate::world::solar::SolarClock>().time as u64;
+    let world = h.world_mut();
+    let camera = world
+        .query_filtered::<Entity, With<CameraController>>()
+        .single(world)
+        .unwrap();
+    world.entity_mut(camera).remove::<CameraController>();
+
+    let mut s = Stage::around(h);
+    let station = s.solar.stations[0].clone();
+    // at the hour it was founded at, in the sun; the way to it
+    let place = s.solar.station_place(&station, now as f64);
+    let sun = s.solar.sun_way(place, now as f64);
+    // the open door from inside, aside of the Swift
+    let eye = Vec3::new(hi.x - 7., lo.y + 6., hi.z - 2.);
+    s.shoot(
+        "hangar_door_open",
+        now,
+        eye,
+        (door - eye).normalize(),
+        Vec3::Y,
+    );
+    // the Swift in the hall, from beside the door, and through the door from outside
+    let ship = Vec3::new(lo.x + 11., lo.y + 3., middle);
+    let eye = Vec3::new(hi.x - 2., lo.y + 9., lo.z + 2.);
+    s.shoot(
+        "hangar_swift_inside",
+        now,
+        eye,
+        (ship - eye).normalize(),
+        Vec3::Y,
+    );
+    let eye = door + Vec3::new(14., 2., 3.);
+    s.shoot(
+        "hangar_swift_through_the_door",
+        now,
+        eye,
+        (ship - eye).normalize(),
+        Vec3::Y,
+    );
+    // the hall from the open space, its door open, the sun behind the eye and the Earth beyond
+    let centre = (lo + hi) / 2.;
+    let eye = centre + (sun + Vec3::Y * 0.35).normalize() * 55.;
+    s.shoot(
+        "hall_from_space",
+        now,
+        eye,
+        (centre - eye).normalize(),
+        Vec3::Y,
+    );
+}
+
 /// What the balls and the ring cost the GPU, shown against not: needs it idle.
 #[test]
 #[ignore = "measure: BENCH_GPU=1 BENCH_GPU_TIMES=1 cargo test --profile play -p client --lib e2e::solar_look -- --ignored --nocapture"]
