@@ -18,6 +18,7 @@ it = "Velo"
 "zh-Hant" = "帷幕"
 pl = "Zasłona"
 ko = "장막"
+tr = "Peçe"
 
 [[term]]
 en = "the Abyss"
@@ -34,6 +35,7 @@ it = "l'Abisso"
 "zh-Hant" = "深淵"
 pl = "Otchłań"
 ko = "심연"
+tr = "Uçurum"
 
 [[term]]
 en = "the Void"
@@ -50,6 +52,7 @@ it = "il Vuoto"
 "zh-Hant" = "虛空"
 pl = "Pustka"
 ko = "공허"
+tr = "Boşluk"
 
 [[term]]
 en = "the depths"
@@ -65,6 +68,7 @@ it = "le profondità"
 "zh-Hant" = "深層"
 pl = "głębiny"
 ko = "심층"
+tr = "derinlikler"
 
 [[term]]
 en = "the Skyway"
@@ -81,6 +85,7 @@ it = "la Via Celeste"
 "zh-Hant" = "天空之路"
 pl = "Niebiański Szlak"
 ko = "스카이웨이"
+tr = "Gökyolu"
 
 [[term]]
 en = "the Orb"
@@ -97,6 +102,7 @@ it = "l'Orbe"
 "zh-Hant" = "寶珠"
 pl = "Kula"
 ko = "오브"
+tr = "Küre"
 
 [[term]]
 en = "Bed Wars"
@@ -113,6 +119,7 @@ it = "Bed Wars"
 "zh-Hant" = "起床戰爭"
 pl = "Bed Wars"
 ko = "베드워즈"
+tr = "Bed Wars"
 
 [[term]]
 en = "Skyblock"
@@ -129,6 +136,7 @@ it = "Skyblock"
 "zh-Hant" = "Skyblock"
 pl = "Skyblock"
 ko = "스카이블록"
+tr = "Skyblock"
 
 [[term]]
 en = "Lobby"
@@ -145,6 +153,7 @@ it = "Lobby"
 "zh-Hant" = "大廳"
 pl = "Lobby"
 ko = "로비"
+tr = "Lobi"
 
 [[term]]
 en = "Hub"
@@ -161,6 +170,7 @@ it = "Hub"
 "zh-Hant" = "Hub"
 pl = "Hub"
 ko = "허브"
+tr = "Hub"
 
 [[term]]
 en = "Village"
@@ -177,6 +187,7 @@ it = "Villaggio"
 "zh-Hant" = "村莊"
 pl = "Wioska"
 ko = "마을"
+tr = "Köy"
 
 [[term]]
 en = "Codex"
@@ -193,6 +204,7 @@ it = "Codex"
 "zh-Hant" = "圖鑑"
 pl = "Kodeks"
 ko = "도감"
+tr = "Kodeks"
 
 [[term]]
 en = "Journal"
@@ -209,6 +221,7 @@ it = "Diario"
 "zh-Hant" = "日誌"
 pl = "Dziennik"
 ko = "일지"
+tr = "Günlük"
 
 [[term]]
 en = "Singleplayer"
@@ -225,6 +238,7 @@ it = "Giocatore singolo"
 "zh-Hant" = "單人遊戲"
 pl = "Jeden gracz"
 ko = "싱글플레이"
+tr = "Tek oyunculu"
 
 [[term]]
 en = "Multiplayer"
@@ -241,6 +255,7 @@ it = "Multigiocatore"
 "zh-Hant" = "多人遊戲"
 pl = "Wielu graczy"
 ko = "멀티플레이"
+tr = "Çok oyunculu"
 
 [[term]]
 en = "Official server"
@@ -257,6 +272,7 @@ it = "Server ufficiale"
 "zh-Hant" = "官方伺服器"
 pl = "Serwer oficjalny"
 ko = "공식 서버"
+tr = "Resmî sunucu"
 
 [[term]]
 en = "Content & Mods"
@@ -273,6 +289,7 @@ it = "Contenuti e mod"
 "zh-Hant" = "內容與模組"
 pl = "Treści i mody"
 ko = "콘텐츠와 모드"
+tr = "İçerik ve modlar"
 
 [[term]]
 en = "Replays"
@@ -289,6 +306,7 @@ it = "Replay"
 "zh-Hant" = "回放"
 pl = "Powtórki"
 ko = "리플레이"
+tr = "Tekrarlar"
 
 [[term]]
 en = "Mini-game bench"
@@ -305,6 +323,7 @@ it = "Banco di prova"
 "zh-Hant" = "小遊戲試驗檯"
 pl = "Stanowisko testowe"
 ko = "미니게임 시험대"
+tr = "Mini oyun tezgâhı"
 
 [[term]]
 en = "Settings"
@@ -321,6 +340,7 @@ it = "Impostazioni"
 "zh-Hant" = "設定"
 pl = "Ustawienia"
 ko = "설정"
+tr = "Ayarlar"
 
 [[term]]
 en = "Friends"
@@ -337,6 +357,7 @@ it = "Amici"
 "zh-Hant" = "好友"
 pl = "Znajomi"
 ko = "친구"
+tr = "Arkadaşlar"
 
 [[term]]
 en = "Achievements"
@@ -353,6 +374,7 @@ it = "Obiettivi"
 "zh-Hant" = "成就"
 pl = "Osiągnięcia"
 ko = "업적"
+tr = "Başarımlar"
 
 [[term]]
 en = "Shards"
@@ -369,6 +391,7 @@ it = "Schegge"
 "zh-Hant" = "碎晶"
 pl = "Odłamki"
 ko = "파편"
+tr = "Kırıklar"
 
 [[term]]
 en = "Architect"
@@ -385,6 +408,7 @@ it = "Architetto"
 "zh-Hant" = "建築師"
 pl = "Architekt"
 ko = "건축가"
+tr = "Mimar"
 
 [[term]]
 en = "Survival"
@@ -400,6 +424,7 @@ it = "Sopravvivenza"
 "zh-Hant" = "生存"
 pl = "Przetrwanie"
 ko = "서바이벌"
+tr = "Hayatta kalma"
 
 [[term]]
 en = "Creative"
@@ -416,6 +441,7 @@ it = "Creativa"
 "zh-Hant" = "創造"
 pl = "Kreatywny"
 ko = "크리에이티브"
+tr = "Yaratıcı"
 
 [[term]]
 en = "Adventure"
@@ -432,6 +458,7 @@ it = "Avventura"
 "zh-Hant" = "冒險"
 pl = "Przygoda"
 ko = "모험"
+tr = "Macera"
 
 [[term]]
 en = "Spectator"
@@ -448,6 +475,7 @@ it = "Spettatore"
 "zh-Hant" = "旁觀"
 pl = "Obserwator"
 ko = "관전"
+tr = "İzleyici"
 
 [[term]]
 en = "Claude"
@@ -463,6 +491,7 @@ it = "Claude"
 "zh-Hant" = "Claude"
 pl = "Claude"
 ko = "Claude"
+tr = "Claude"
 
 [[term]]
 en = "rustcraft"
@@ -478,6 +507,7 @@ it = "rustcraft"
 "zh-Hant" = "rustcraft"
 pl = "rustcraft"
 ko = "rustcraft"
+tr = "rustcraft"
 
 [[term]]
 en = "Ember Mother"
@@ -494,6 +524,7 @@ it = "Madre delle Braci"
 "zh-Hant" = "餘燼之母"
 pl = "Matka Żaru"
 ko = "잿불의 어머니"
+tr = "Köz Ana"
 
 [[term]]
 en = "Mother's Ember"
@@ -510,6 +541,7 @@ it = "Brace madre"
 "zh-Hant" = "母親的餘燼"
 pl = "Żar Matki"
 ko = "어머니의 잿불"
+tr = "Ana Közü"
 
 [[term]]
 en = "Ember"
@@ -526,6 +558,7 @@ it = "Brace"
 "zh-Hant" = "餘燼"
 pl = "Żar"
 ko = "잿불"
+tr = "Köz"
 
 [[term]]
 en = "Ember Wings"
@@ -542,6 +575,7 @@ it = "Ali di Brace"
 "zh-Hant" = "餘燼之翼"
 pl = "Skrzydła Żaru"
 ko = "잿불 날개"
+tr = "Köz Kanatları"
 
 [[term]]
 en = "Emberforged"
@@ -557,6 +591,7 @@ it = "forgiabrace"
 "zh-Hant" = "餘燼鍛造"
 pl = "żarokuty"
 ko = "잿불 단조"
+tr = "köz dövme"
 
 [[term]]
 en = "Ember Buckle"
@@ -573,6 +608,7 @@ it = "Fibbia di brace"
 "zh-Hant" = "餘燼釦環"
 pl = "Klamra żaru"
 ko = "잿불 버클"
+tr = "Köz Tokası"
 
 [[term]]
 en = "Ember Wyrm"
@@ -589,6 +625,7 @@ it = "Wyrm di Brace"
 "zh-Hant" = "餘燼飛龍"
 pl = "Smok Żaru"
 ko = "잿불 비룡"
+tr = "Köz Ejderi"
 
 [[term]]
 en = "Cairn Titan"
@@ -605,6 +642,7 @@ it = "Titano dei Tumuli"
 "zh-Hant" = "石冢泰坦"
 pl = "Tytan Kurhanów"
 ko = "돌무덤 거인"
+tr = "Höyük Titanı"
 
 [[term]]
 en = "Stone Behemoth"
@@ -621,6 +659,7 @@ it = "Behemoth di Pietra"
 "zh-Hant" = "石之巨獸"
 pl = "Kamienny Behemot"
 ko = "바위 거수"
+tr = "Taş Dev"
 
 [[term]]
 en = "Hollow King"
@@ -637,6 +676,7 @@ it = "Re Cavo"
 "zh-Hant" = "空洞之王"
 pl = "Pusty Król"
 ko = "텅 빈 왕"
+tr = "Kof Kral"
 
 [[term]]
 en = "Obsidian Sentinel"
@@ -653,6 +693,7 @@ it = "Sentinella d'ossidiana"
 "zh-Hant" = "黑曜石哨兵"
 pl = "Obsydianowy Strażnik"
 ko = "흑요석 파수꾼"
+tr = "Obsidyen Nöbetçi"
 
 [[term]]
 en = "Iron Castellan"
@@ -669,6 +710,7 @@ it = "Castellano di ferro"
 "zh-Hant" = "鋼鐵城主"
 pl = "Żelazny Kasztelan"
 ko = "강철 성주"
+tr = "Demir Kale Ağası"
 
 [[term]]
 en = "Tidecaller"
@@ -685,6 +727,7 @@ it = "Richiamamaree"
 "zh-Hant" = "喚潮者"
 pl = "Zaklinaczka Fal"
 ko = "조류술사"
+tr = "Gelgit Çağıran"
 
 [[term]]
 en = "Dunecaller"
@@ -701,6 +744,7 @@ it = "Richiamadune"
 "zh-Hant" = "喚沙者"
 pl = "Zaklinacz Wydm"
 ko = "모래술사"
+tr = "Kumul Çağıran"
 
 [[term]]
 en = "Thornwarden"
@@ -717,6 +761,7 @@ it = "Guardiano dei rovi"
 "zh-Hant" = "荊棘守衛"
 pl = "Strażnik Cierni"
 ko = "가시 수호자"
+tr = "Diken Bekçisi"
 
 [[term]]
 en = "Veil Serpent"
@@ -732,6 +777,7 @@ it = "Fenditore"
 "zh-Hant" = "帷幕巨蛇"
 pl = "Wąż Zasłony"
 ko = "장막 뱀"
+tr = "Peçe Yılanı"
 
 [[term]]
 en = "wyvern"
@@ -747,6 +793,7 @@ it = "viverna"
 "zh-Hant" = "雙足飛龍"
 pl = "wiwerna"
 ko = "와이번"
+tr = "vivern"
 
 [[term]]
 en = "Cinderling"
@@ -763,6 +810,7 @@ it = "Favilla"
 "zh-Hant" = "灰燼精"
 pl = "Iskrzak"
 ko = "불씨꼬마"
+tr = "Kıvılcık"
 
 [[term]]
 en = "Drowner"
@@ -779,6 +827,7 @@ it = "Annegatore"
 "zh-Hant" = "溺屍"
 pl = "Topielec"
 ko = "익사체"
+tr = "Boğucu"
 
 [[term]]
 en = "Gnawer"
@@ -795,6 +844,7 @@ it = "Rosicchiatore"
 "zh-Hant" = "啃噬者"
 pl = "Gryzoń"
 ko = "갉작이"
+tr = "Kemirgen"
 
 [[term]]
 en = "Gust Owl"
@@ -811,6 +861,7 @@ it = "Gufo delle raffiche"
 "zh-Hant" = "疾風鴞"
 pl = "Sowa wichrów"
 ko = "돌풍 올빼미"
+tr = "Bora Baykuşu"
 
 [[term]]
 en = "Roller"
@@ -827,6 +878,7 @@ it = "Rotolone"
 "zh-Hant" = "滾滾蟲"
 pl = "Turlak"
 ko = "데굴이"
+tr = "Yuvarlak"
 
 [[term]]
 en = "Stumpling"
@@ -843,6 +895,7 @@ it = "Ceppetto"
 "zh-Hant" = "樹樁怪"
 pl = "Pniaczek"
 ko = "그루터기"
+tr = "Kütükçük"
 
 [[term]]
 en = "Bramble"
@@ -859,6 +912,7 @@ it = "Rovo"
 "zh-Hant" = "荊棘怪"
 pl = "Jeżyniec"
 ko = "가시덤불"
+tr = "Böğürtlen"
 
 [[term]]
 en = "Glintfin"
@@ -875,6 +929,7 @@ it = "Lucipinna"
 "zh-Hant" = "閃鰭魚"
 pl = "Błyskopłetwiec"
 ko = "반짝지느러미"
+tr = "Parıltıyüzgeç"
 
 [[term]]
 en = "Shoalback"
@@ -891,6 +946,7 @@ it = "Dorso d'argento"
 "zh-Hant" = "群背魚"
 pl = "Ławicowiec"
 ko = "여울등"
+tr = "Sürüsırt"
 
 [[term]]
 en = "Mossback"
@@ -907,6 +963,7 @@ it = "Dorsomuschio"
 "zh-Hant" = "苔背龜"
 pl = "Mchogrzbiet"
 ko = "이끼등"
+tr = "Yosunsırt"
 
 [[term]]
 en = "Shardling"
@@ -923,6 +980,7 @@ it = "Scheggetta"
 "zh-Hant" = "碎晶怪"
 pl = "Okruszek"
 ko = "파편꼬마"
+tr = "Kırıkçık"
 
 [[term]]
 en = "Slagcrawler"
@@ -939,6 +997,7 @@ it = "Striscia-scorie"
 "zh-Hant" = "熔渣爬蟲"
 pl = "Żużlopełz"
 ko = "광재벌레"
+tr = "Cürufsürüngen"
 
 [[term]]
 en = "Dunelurker"
@@ -955,6 +1014,7 @@ it = "Spia-dune"
 "zh-Hant" = "潛沙者"
 pl = "Wydmiak"
 ko = "모래잠복자"
+tr = "Kumulpusucu"
 
 [[term]]
 en = "Snatchling"
@@ -971,6 +1031,7 @@ it = "Arraffino"
 "zh-Hant" = "竊賊怪"
 pl = "Złodziejek"
 ko = "날치기"
+tr = "Kapkaççı"
 
 [[term]]
 en = "Rimeback"
@@ -987,6 +1048,7 @@ it = "Dorsogelo"
 "zh-Hant" = "霜背獸"
 pl = "Szronogrzbiet"
 ko = "서리등"
+tr = "Kırağısırt"
 
 [[term]]
 en = "Frost Shard"
@@ -1003,6 +1065,7 @@ it = "Scheggia di gelo"
 "zh-Hant" = "霜晶碎片"
 pl = "Odłamek mrozu"
 ko = "서리 파편"
+tr = "Ayaz Kırığı"
 
 [[term]]
 en = "Brinefang"
@@ -1019,6 +1082,7 @@ it = "Zannasalsa"
 "zh-Hant" = "鹹牙魚"
 pl = "Solokieł"
 ko = "소금이빨"
+tr = "Tuzludiş"
 
 [[term]]
 en = "Gloomborer"
@@ -1035,6 +1099,7 @@ it = "Scavatenebre"
 "zh-Hant" = "幽鑽蟲"
 pl = "Mrokowiert"
 ko = "어둠굴착충"
+tr = "Karanlıkdelen"
 
 [[term]]
 en = "Hushstalker"
@@ -1051,6 +1116,7 @@ it = "Silenziatore"
 "zh-Hant" = "無聲潛行者"
 pl = "Cichołaz"
 ko = "침묵 추적자"
+tr = "Sessizavcı"
 
 [[term]]
 en = "Ether Orb"
@@ -1067,6 +1133,7 @@ it = "Orbe d'etere"
 "zh-Hant" = "以太寶珠"
 pl = "Kula eteru"
 ko = "에테르 구체"
+tr = "Esir Küresi"
 
 [[term]]
 en = "Training Dummy"
@@ -1083,6 +1150,7 @@ it = "Manichino d'allenamento"
 "zh-Hant" = "訓練假人"
 pl = "Manekin treningowy"
 ko = "훈련용 허수아비"
+tr = "Antrenman Mankeni"
 
 [[term]]
 en = "Furnace"
@@ -1099,6 +1167,7 @@ it = "Fornace"
 "zh-Hant" = "熔爐"
 pl = "Piec"
 ko = "화로"
+tr = "Ocak"
 
 [[term]]
 en = "Crafting Table"
@@ -1115,6 +1184,7 @@ it = "Banco da lavoro"
 "zh-Hant" = "工作臺"
 pl = "Stół warsztatowy"
 ko = "제작대"
+tr = "Üretim Masası"
 
 [[term]]
 en = "Anvil"
@@ -1131,6 +1201,7 @@ it = "Incudine"
 "zh-Hant" = "鐵砧"
 pl = "Kowadło"
 ko = "모루"
+tr = "Örs"
 
 [[term]]
 en = "Chest"
@@ -1147,6 +1218,7 @@ it = "Baule"
 "zh-Hant" = "箱子"
 pl = "Skrzynia"
 ko = "상자"
+tr = "Sandık"
 
 [[term]]
 en = "Bedroll"
@@ -1163,6 +1235,7 @@ it = "Giaciglio"
 "zh-Hant" = "鋪蓋"
 pl = "Śpiwór"
 ko = "침낭"
+tr = "Uyku Tulumu"
 
 [[term]]
 en = "Alembic"
@@ -1179,6 +1252,7 @@ it = "Alambicco"
 "zh-Hant" = "蒸餾器"
 pl = "Alembik"
 ko = "증류기"
+tr = "İmbik"
 
 [[term]]
 en = "Engraving Table"
@@ -1195,6 +1269,7 @@ it = "Tavolo d'incisione"
 "zh-Hant" = "雕刻臺"
 pl = "Stół grawerski"
 ko = "조각대"
+tr = "Oyma Masası"
 
 [[term]]
 en = "Rune Stone"
@@ -1211,6 +1286,7 @@ it = "Pietra runica"
 "zh-Hant" = "符文石"
 pl = "Kamień runiczny"
 ko = "룬석"
+tr = "Rün Taşı"
 
 [[term]]
 en = "Rune Crown"
@@ -1227,6 +1303,7 @@ it = "Corona runica"
 "zh-Hant" = "符文王冠"
 pl = "Korona runiczna"
 ko = "룬 왕관"
+tr = "Rün Tacı"
 
 [[term]]
 en = "Depths Compass"
@@ -1243,6 +1320,7 @@ it = "Bussola delle profondità"
 "zh-Hant" = "深層羅盤"
 pl = "Kompas głębin"
 ko = "심층 나침반"
+tr = "Derinlik Pusulası"
 
 [[term]]
 en = "Rift Pearl"
@@ -1259,6 +1337,7 @@ it = "Perla della faglia"
 "zh-Hant" = "裂隙珍珠"
 pl = "Perła szczeliny"
 ko = "균열 진주"
+tr = "Yarık İncisi"
 
 [[term]]
 en = "Portal Gun"
@@ -1275,6 +1354,7 @@ it = "Pistola a portali"
 "zh-Hant" = "傳送門槍"
 pl = "Pistolet portalowy"
 ko = "포털 건"
+tr = "Portal Tabancası"
 
 [[term]]
 en = "Ice Axe"
@@ -1291,6 +1371,7 @@ it = "Piccozza"
 "zh-Hant" = "冰鎬"
 pl = "Czekan"
 ko = "얼음 도끼"
+tr = "Buz Kazması"
 
 [[term]]
 en = "grappling hook"
@@ -1307,6 +1388,7 @@ it = "rampino"
 "zh-Hant" = "抓鉤"
 pl = "kotwiczka"
 ko = "갈고리"
+tr = "kanca"
 
 [[term]]
 en = "Funnel"
@@ -1323,6 +1405,7 @@ it = "Imbuto"
 "zh-Hant" = "漏斗"
 pl = "Lejek"
 ko = "깔때기"
+tr = "Huni"
 
 [[term]]
 en = "Multimeter"
@@ -1339,6 +1422,7 @@ it = "Multimetro"
 "zh-Hant" = "萬用表"
 pl = "Multimetr"
 ko = "멀티미터"
+tr = "Multimetre"
 
 [[term]]
 en = "Ergol"
@@ -1355,6 +1439,7 @@ it = "Ergol"
 "zh-Hant" = "推進劑"
 pl = "Ergol"
 ko = "추진제"
+tr = "Ergol"
 
 [[term]]
 en = "Ion Thruster"
@@ -1371,6 +1456,7 @@ it = "Propulsore ionico"
 "zh-Hant" = "離子推進器"
 pl = "Silnik jonowy"
 ko = "이온 추진기"
+tr = "İyon İticisi"
 
 [[term]]
 en = "Air Generator"
@@ -1387,6 +1473,7 @@ it = "Generatore d'aria"
 "zh-Hant" = "空氣發生器"
 pl = "Generator powietrza"
 ko = "공기 발생기"
+tr = "Hava Jeneratörü"
 
 [[term]]
 en = "Combustion Generator"
@@ -1403,6 +1490,7 @@ it = "Generatore a combustione"
 "zh-Hant" = "燃燒發電機"
 pl = "Generator spalinowy"
 ko = "연소 발전기"
+tr = "Yanmalı Jeneratör"
 
 [[term]]
 en = "Steam Boiler"
@@ -1419,6 +1507,7 @@ it = "Caldaia a vapore"
 "zh-Hant" = "蒸汽鍋爐"
 pl = "Kocioł parowy"
 ko = "증기 보일러"
+tr = "Buhar Kazanı"
 
 [[term]]
 en = "Space Suit"
@@ -1435,6 +1524,7 @@ it = "Tuta spaziale"
 "zh-Hant" = "宇航服"
 pl = "Skafander"
 ko = "우주복"
+tr = "Uzay Giysisi"
 
 [[term]]
 en = "Lifeboat"
@@ -1451,6 +1541,7 @@ it = "Scialuppa"
 "zh-Hant" = "救生艇"
 pl = "Szalupa"
 ko = "구명정"
+tr = "Cankurtaran Sandalı"
 
 [[term]]
 en = "Bronze Ingot"
@@ -1467,3 +1558,4 @@ it = "Lingotto di bronzo"
 "zh-Hant" = "青銅錠"
 pl = "Sztabka brązu"
 ko = "청동 주괴"
+tr = "Bronz Külçe"
