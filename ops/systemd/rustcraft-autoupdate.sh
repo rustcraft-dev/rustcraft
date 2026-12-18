@@ -24,6 +24,8 @@
 #   - main (`git fetch` in the checkout) changes nothing of `VPS_PATHS` since `built`, the
 #     commit of the running images: a push of the client, the docs or the goldens alone deploys
 #     nothing;
+#   - AUTO_CI=0 (the test server's): the candidate is main itself, with no CI read: it goes on
+#     to the rejections and the worlds below, and the lines on Check and ci.yml do not apply;
 #   - the candidate is the commit of the newest run of the workflow Check (check.yml) on main
 #     that ended (cancelled runs, never started, are passed over); it must be newer than `built`
 #     and change something of `VPS_PATHS` since;
@@ -51,7 +53,8 @@
 # Pause: `touch /var/lib/rustcraft-update/autoupdate.paused` (resume: `rm` it), or stop the
 # timer. Environment (/etc/default/rustcraft-update, as the updater's): AUTO_TRACK (stable or
 # main; stable when unset), FORGE_ROOT (/srv/rustcraft-forge), REPO, BRANCH, REMOTE, STATE,
-# AUTO_MAX_DEFER_HOURS, AUTO_DEFER (0: never wait for the worlds, the test server's), STACK (the
+# AUTO_MAX_DEFER_HOURS, AUTO_DEFER (0: never wait for the worlds, the test server's), AUTO_CI (0:
+# deploy main without waiting for its CI, the test server's; 1 when unset), STACK (the
 # stack whose worlds are counted, as the updater's: empty for the official server), GITHUB_REPO (rustcraft-dev/rustcraft), GITHUB_TOKEN (optional: the
 # API's 60 requests an hour without one are enough, a run asks 2 at most, 5 before check.yml).
 set -euo pipefail
@@ -62,6 +65,7 @@ remote=${REMOTE:-origin}
 state=${STATE:-/var/lib/rustcraft-update}
 max_defer_hours=${AUTO_MAX_DEFER_HOURS:-6}
 defer=${AUTO_DEFER:-1}
+wait_ci=${AUTO_CI:-1}
 stack=${STACK:-}
 github_repo=${GITHUB_REPO:-rustcraft-dev/rustcraft}
 track=${AUTO_TRACK:-stable}
@@ -530,6 +534,15 @@ main() {
     head=$(git_ rev-parse FETCH_HEAD)
     if [[ -z $(vps_files "$built" "$head") ]]; then
         once "idle $head" idle "$head" "nothing the machine runs changed since ${built:0:8}"
+        return
+    fi
+
+    if [[ $wait_ci == 0 ]]; then
+        if is_rejected "$head"; then
+            once "rejected $head" skipped "$head" "a failed update or a rollback named it or a newer commit ($rejected)"
+            return
+        fi
+        deploy_when_free "$head"
         return
     fi
 

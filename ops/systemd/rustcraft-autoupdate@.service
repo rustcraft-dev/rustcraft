@@ -11,8 +11,9 @@ Wants=network-online.target
 Type=oneshot
 EnvironmentFile=/etc/default/rustcraft-update-%i
 # Waits while the machine has less than 1.5 GB of memory available: the build of a second stack
-# never squeezes the official server
-ExecCondition=/bin/sh -c 'exec awk "/^MemAvailable:/ { exit !($$2 >= 1536 * 1024) }" /proc/meminfo'
+# never squeezes the official server. awk is run with no shell: in `sh -c '… "…$2…"'`, the shell
+# took `$2` for its own (empty), awk saw `!( >= …)` and every run was skipped
+ExecCondition=/usr/bin/awk "/^MemAvailable:/ { exit !($$2 >= 1536 * 1024) }" /proc/meminfo
 ExecStart=/usr/local/sbin/rustcraft-autoupdate.sh
 TimeoutStartSec=5min
 Nice=15

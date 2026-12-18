@@ -175,6 +175,19 @@ echo "$C2 update 1 failed" > "$STATE/autoupdate.rejected"
 expect "a commit an update failed on is not deployed again" "skipped ${C2:0:8}"
 
 fresh
+runs check.yml "20:$C2:completed:failure"
+jobs 20 shared-server:failure deploy-ok:failure ok:failure
+AUTO_CI=0 expect "AUTO_CI=0 deploys main at once, even with a red Check" "would ask for update .* of ${C2:0:8}"
+
+fresh
+runs check.yml "20:$C2:queued:-"
+AUTO_CI=0 expect "AUTO_CI=0 does not wait for a Check still queued" "would ask for update .* of ${C2:0:8}"
+
+fresh
+echo "$C2 update 1 failed" > "$STATE/autoupdate.rejected"
+AUTO_CI=0 expect "AUTO_CI=0 still passes over a commit an update failed on" "skipped ${C2:0:8}"
+
+fresh
 touch "$STATE/autoupdate.paused"
 expect "paused, it does nothing" "^paused "
 

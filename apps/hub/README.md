@@ -2105,6 +2105,8 @@ With `AUTO_TRACK=main`, it asks for an update when all of these hold, and says w
   examples of configuration, nor the units of `ops/` installed by hand. A push of the client,
   the docs, the wiki or the goldens alone deploys nothing. `VPS_PATHS` in the script lists them;
   `rustcraft-autoupdate.sh --paths A B` prints the files of `A..B` that would deploy;
+- with `AUTO_CI=0` (the test server), the commit is `main` itself, with no CI read, and the next
+  item does not apply;
 - the commit is that of the newest run of the workflow Check (`.github/workflows/check.yml`) on
   `main` that ended, and its job `deploy-ok` passed: the jobs of what the machine runs that the
   commit's diff called for (`fmt`, `clippy`, `shared-server`, `native-mods`, `hub`, `hub-admin`),
@@ -2162,7 +2164,7 @@ What keeps it apart from the official stack, and small beside it:
 | Update folder | `/var/lib/rustcraft-update` | `/var/lib/rustcraft-update-test` |
 | Settings | `/etc/default/rustcraft-update` | `/etc/default/rustcraft-update-test` (`ops/systemd/rustcraft-update-test.env`) |
 | Units | `rustcraft-update`, `rustcraft-autoupdate`, `rustcraft-web-update` | the same with `@test` |
-| Follows | the stable (`AUTO_TRACK=stable`) | `main` (`AUTO_TRACK=main`, `AUTO_DEFER=0`: at once, worlds or not) |
+| Follows | the stable (`AUTO_TRACK=stable`) | `main` (`AUTO_TRACK=main`, `AUTO_CI=0`, `AUTO_DEFER=0`: each commit at once, CI or not, worlds or not) |
 | Hub | `127.0.0.1:8080`, network `172.30.80.0/24` | `127.0.0.1:8180`, network `172.30.82.0/24` |
 | Relay, worlds (UDP) | `24000`, `25000-25039` | `24100`, `26000-26007` (4 slots) |
 | Limits | | hub 512 MB, database 384 MB, worlds 1 GB (`realm-agent.toml`), 1 hosted world and 2 realms of the network, builds with 1 job at `nice 15`, no auto-update under 1.5 GB of available memory |
