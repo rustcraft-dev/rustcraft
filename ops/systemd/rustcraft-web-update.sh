@@ -4,9 +4,13 @@
 # (.github/workflows/web.yml) and publishes it to the Forge, dl.rustcraft.dev/v1/web/,
 # one build per network protocol: `rustcraft-web-<hash>.json` (the build's version.json, with
 # the name, size and SHA-256 of its archive) names the newest build of main whose PROTOCOL_HASH
-# is <hash>. This script installs the build of the protocol the official server speaks, so that
-# the page always joins it: a change of the client alone goes out once built, a change of the
-# protocol waits until the server runs it, and a rollback of the server takes the page back too.
+# is <hash>; a release's build is published under its commit as well,
+# `rustcraft-web-<hash>-<commit's 12 first digits>.json`. This script installs the build of the
+# official server's own commit when there is one, or else the newest of the protocol it speaks,
+# so that the page always joins it: the official server runs the stable, and the page is then
+# the stable's, not main's code of the same protocol. On a machine that runs main, a change of
+# the client alone goes out once built, a change of the protocol waits until the server runs
+# it, and a rollback of the server takes the page back too.
 #
 # Each run, in order (the first that stops it ends the run):
 #   - paused: the file `paused` exists in WEB_ROOT;
@@ -14,7 +18,8 @@
 #     (rustcraft-update.sh writes it at the end of each update and rollback), counted from the
 #     `crates/protocol/changes/` of that commit in the checkout, as the build counts
 #     PROTOCOL_ID and PROTOCOL_HASH (`crates/protocol/src/version.rs`);
-#   - the build of that protocol: `rustcraft-web-<hash>.json`. When none is published (it was
+#   - the build of that commit, `rustcraft-web-<hash>-<commit>.json`, or else of that protocol,
+#     `rustcraft-web-<hash>.json`. When neither is published (it was
 #     never built, or pruned), the newest release of that protocol kept in `releases/` is used,
 #     if any; the one already installed ends the run;
 #   - a release of that commit kept in `releases/` is switched to at once. Otherwise its archive
@@ -259,16 +264,20 @@ main() {
     current=$(readlink "$root/current" 2> /dev/null || true)
     current=${current##*/}
 
-    local tmp commit= p_hash archive= sha size
+    local tmp commit= p_hash archive= sha size name
     tmp=$(mktemp -d)
     cleanup+=("$tmp")
-    if fetch "rustcraft-web-${protocol#0x}.json" "$tmp/build.json" 30 2> "$tmp/error"; then
+    # the build of the server's own commit (a release's), or else main's newest of its protocol
+    for name in "rustcraft-web-${protocol#0x}-${built:0:12}.json" "rustcraft-web-${protocol#0x}.json" ''; do
+        [[ -z $name ]] || ! fetch "$name" "$tmp/build.json" 30 2> "$tmp/error" || break
+    done
+    if [[ -n $name ]]; then
         if ! read -r commit p_hash archive sha size < <(read_build "$tmp/build.json" 2> "$tmp/error"); then
-            once "unreadable $protocol" failed - "rustcraft-web-${protocol#0x}.json: $(tail -n 1 "$tmp/error")"
+            once "unreadable $protocol" failed - "$name: $(tail -n 1 "$tmp/error")"
             return 1
         fi
         if [[ $p_hash != "$protocol" ]]; then
-            once "mismatch $protocol" failed "$commit" "rustcraft-web-${protocol#0x}.json is of the protocol $p_hash"
+            once "mismatch $protocol" failed "$commit" "$name is of the protocol $p_hash"
             return 1
         fi
     else

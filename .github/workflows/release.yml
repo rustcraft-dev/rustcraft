@@ -319,11 +319,12 @@ jobs:
       RUSTCRAFT_ANDROID_KEY_ALIAS: ${{ secrets.RUSTCRAFT_ANDROID_KEY_ALIAS }}
       RUSTCRAFT_ANDROID_KEY_PASSWORD: ${{ secrets.RUSTCRAFT_ANDROID_KEY_PASSWORD }}
 
-  # The browser game of the stable's protocol (web.yml). The official server runs the stable, and
-  # its machine installs the build of v1/web/ that speaks its protocol
-  # (ops/systemd/rustcraft-web-update.sh): when the Forge's list has none for this protocol yet,
-  # the commit `release:` is built and published there. A try builds it and publishes nothing.
-  # Not required: the release goes out without it, and Actions > Web on main builds one later
+  # The browser game of the stable (web.yml). The official server runs the stable, and its
+  # machine installs the build of v1/web/ of that very commit, or else main's newest of its
+  # protocol (ops/systemd/rustcraft-web-update.sh): when the Forge's list has none of the commit
+  # `release:` yet, it is built and published there. A try builds it and publishes nothing.
+  # Not required: the release goes out without it, and Actions > Web, run with the commit, builds it
+  # later
   web-needed:
     needs: [prepare, check-version]
     runs-on: ubuntu-latest
@@ -347,7 +348,8 @@ jobs:
         FORGE_URL: ${{ vars.FORGE_URL }}
       run: |
         read -r id hash < <(REPO=. ops/systemd/rustcraft-web-update.sh --protocol-of HEAD)
-        name="rustcraft-web-${hash#0x}.json"
+        commit=$(git rev-parse HEAD)
+        name="rustcraft-web-${hash#0x}-${commit:0:12}.json"
         if [ -z "$FORGE_URL" ]; then
           echo "::warning::FORGE_URL is not set: the browser game is built, not published"
           echo "build=true" >> "$GITHUB_OUTPUT"
@@ -355,10 +357,10 @@ jobs:
           echo "No v1/web/builds.json on the Forge: the browser game of protocol $id is built"
           echo "build=true" >> "$GITHUB_OUTPUT"
         elif python3 -c 'import json, sys; sys.exit(0 if sys.argv[2] in json.load(open(sys.argv[1])).get("builds", []) else 1)' builds.json "$name"; then
-          echo "The Forge has a browser game of protocol $id ($hash): nothing to build" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "The Forge has the browser game of ${commit:0:8}: nothing to build" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "build=false" >> "$GITHUB_OUTPUT"
         else
-          echo "The Forge has no browser game of protocol $id ($hash): built from the release" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "The Forge has no browser game of ${commit:0:8}, protocol $id ($hash): built from the release" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "build=true" >> "$GITHUB_OUTPUT"
         fi
 

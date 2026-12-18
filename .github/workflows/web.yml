@@ -32,7 +32,18 @@ on:
       - 'rust-toolchain.toml'
       - '.github/actions/setup-rust/**'
       - '.github/workflows/web.yml'
+  # By hand: main's newest commit, or a release's commit (Actions > Web > Run workflow, `commit`)
+  # when its build was not published by release.yml
   workflow_dispatch:
+    inputs:
+      commit:
+        description: A release's commit to build and publish under its own name (empty for main)
+        type: string
+        default: ''
+      publish:
+        description: Publish the build of that commit to the Forge
+        type: boolean
+        default: true
   workflow_call:
     inputs:
       commit:
@@ -139,6 +150,7 @@ jobs:
       shell: bash
       env:
         COMMIT: ${{ inputs.commit || github.sha }}
+        RELEASE: ${{ inputs.commit }}
       run: |
         version=$(cargo xtask protocol --print)
         counted=$(REPO=. ops/systemd/rustcraft-web-update.sh --protocol-of HEAD)
@@ -178,6 +190,12 @@ jobs:
         )
         with open(os.path.join(dist, f"rustcraft-web-{key}.json"), "w") as out:
             json.dump(version, out)
+        # a release's build is published under its commit too: the official server runs the
+        # stable, and its machine installs the build of that very commit when there is one, not
+        # main's newest of the same protocol (ops/systemd/rustcraft-web-update.sh)
+        if os.environ.get("RELEASE"):
+            with open(os.path.join(dist, f"rustcraft-web-{key}-{commit[:12]}.json"), "w") as out:
+                json.dump(version, out)
         EOF
         {
           echo "### Site of ${COMMIT:0:8}, protocol $id ($hash)"
@@ -242,39 +260,49 @@ jobs:
         rsh="ssh -o BatchMode=yes -i $ssh_key -o IdentitiesOnly=yes -o UserKnownHostsFile=$known -o StrictHostKeyChecking=yes"
         send() { rsync --perms --chmod=F644 --itemize-changes --rsh="$rsh" "$@" "forge@$FORGE_SSH_HOST:./v1/web/"; }
 
-        json=$(ls dist/rustcraft-web-*.json)
+        # the JSON of the protocol, and that of the commit for a release's build
+        json=$(find dist -maxdepth 1 -regex '.*/rustcraft-web-[0-9a-f]*\.json')
         name=${json#dist/}
+        own=$(find dist -maxdepth 1 -regex '.*/rustcraft-web-[0-9a-f]*-[0-9a-f]*\.json')
+        own=${own#dist/}
         archive=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["archive"])' "$json")
         mkdir published
-        # a run of an older commit (by hand, or run again) leaves a newer build as it is
+        # a run of an older commit (by hand, or run again, or a release's) leaves a newer build of
+        # the protocol as it is; a release's is still published under its commit
         if curl -fsS -m 30 -o "published/$name" "$FORGE_URL/v1/web/$name" &&
           python3 -c 'import json, sys; old, new = (json.load(open(p)) for p in sys.argv[1:]); sys.exit(0 if old.get("commit_time", 0) > new["commit_time"] else 1)' \
             "published/$name" "$json"; then
           echo "A build of a newer commit of this protocol is published: left as it is"
-          exit 0
+          [ -n "$own" ] || exit 0
+          rm "$json"
+          json= name=
         fi
         curl -fsS -m 30 -o published/builds.json "$FORGE_URL/v1/web/builds.json" ||
           echo '{"builds": []}' > published/builds.json
         curl -fsS -m 30 -o published/stable.json "$FORGE_URL/v1/channels/stable.json" ||
           echo '{"releases": []}' > published/stable.json
-        python3 - published/builds.json published/stable.json "$name" "$KEEP" > dist/builds.json <<'EOF'
+        python3 - published/builds.json published/stable.json "$name" "$own" "$KEEP" > dist/builds.json <<'EOF'
         import json, sys
-        listed, stable, name, keep = sys.argv[1:]
-        builds = [b for b in json.load(open(listed)).get("builds", []) if b != name]
+        listed, stable, name, own, keep = sys.argv[1:]
+        fresh = [n for n in (name, own) if n]
+        builds = [b for b in json.load(open(listed)).get("builds", []) if b not in fresh]
         channel = json.load(open(stable))
         releases = [
             r for r in channel.get("releases", [])
             if "-" not in r.get("version", "-") and "protocol" in r
             and r["version"] not in channel.get("withdrawn", [])
         ][:2]
-        pinned = {f"rustcraft-web-{r['protocol']['hash'].removeprefix('0x')}.json" for r in releases}
-        pinned = {b for b in pinned if b in builds or b == name}
+        pinned = set()
+        for r in releases:
+            key = r["protocol"]["hash"].removeprefix("0x")
+            pinned |= {f"rustcraft-web-{key}.json", f"rustcraft-web-{key}-{r.get('commit', '')[:12]}.json"}
         # the stables' kept first among the older ones, so that the order stays the newest first
-        newest = [name, *builds][: int(keep)]
+        newest = [*fresh, *builds][: int(keep)]
         kept = newest + [b for b in builds if b in pinned and b not in newest]
         print(json.dumps({"builds": kept}, indent=1))
         EOF
         send "dist/$archive"
-        send "$json"
+        [ -z "$own" ] || send "dist/$own"
+        [ -z "$json" ] || send "$json"
         send dist/builds.json
 
