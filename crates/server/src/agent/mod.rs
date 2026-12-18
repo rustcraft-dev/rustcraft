@@ -208,6 +208,10 @@ pub struct AgentBridge {
     pub(crate) friends: friends::Friends,
     /// The friends in the world as the host was last told of them.
     friends_told: Option<Vec<String>>,
+    /// What the edits of the threads did, for the black box.
+    effects: blackbox::effects::Effects,
+    /// The tool of the call being taken (`Request::op`), which the edit it orders is told by.
+    acting: &'static str,
 }
 
 /// A picture asked of the game of the player: the call it answers, since when, and what it shows,
@@ -486,6 +490,7 @@ impl AgentBridge {
         self.proposals.clear();
         self.box_looks.clear();
         self.undoing.clear();
+        self.effects.clear();
     }
 
     /// Stops the thread `id` where it is, and what it does with the hands of its player;
@@ -1339,6 +1344,7 @@ pub fn agent_requests_system(
         script: from_script,
     } in calls
     {
+        bridge.acting = request.op();
         // the last call of a thread stopped meanwhile
         if thread.is_some_and(|id| !bridge.threads.is_working(id)) {
             reply.send(error("this thread was stopped"));
@@ -1882,6 +1888,11 @@ pub fn agent_requests_system(
                 };
                 let ticket = bridge.ticket();
                 bridge.edits.insert(ticket, (reply, json!({})));
+                let blackbox = bridge.threads.blackbox().clone();
+                let order_of = (ticket, thread, bridge.acting);
+                bridge
+                    .effects
+                    .ordered(&blackbox, order_of, (0, None), blackbox.tick());
                 world_map
                     .world_edit
                     .order(host, order, Origin::Agent(ticket));
@@ -1976,6 +1987,14 @@ pub fn agent_requests_system(
                 bridge.hands.order(ticket, host, steps);
             }
         }
+    }
+    // the pictures of the black box: before the edits of the tick are laid
+    let blackbox = bridge.threads.blackbox().clone();
+    if bridge.effects.pictures_due(&blackbox) {
+        let palette = bridge
+            .palette
+            .get_or_insert_with(|| sketch::Palette::load(&paths.assets_folder_path));
+        bridge.effects.draw(&blackbox, &world_map.chunks, palette);
     }
 }
 
@@ -2314,6 +2333,17 @@ fn order_edit(
     }
     let ticket = bridge.ticket();
     bridge.edits.insert(ticket, (reply, told));
+    // the undo of a build by name is Claude's, from its conversation
+    let by = thread.or((bridge.acting == "undo_build").then_some(MAIN_THREAD));
+    let blackbox = bridge.threads.blackbox().clone();
+    let area = edit.area().map(|area| (area.min, area.max));
+    let tick = blackbox.tick();
+    bridge.effects.ordered(
+        &blackbox,
+        (ticket, by, bridge.acting),
+        (edit.len() as u64, area),
+        tick,
+    );
     let edit = match thread {
         Some(id) => {
             let area = edit.area().map(|area| (area.min, area.max));
@@ -2371,6 +2401,10 @@ fn undo_build(
     };
     let (edit, restored, kept) = record.undo_edit(&world_map.chunks);
     let told = json!({ "build": name, "restored": restored, "kept_changed": kept });
+    let blackbox = bridge.threads.blackbox().clone();
+    bridge
+        .effects
+        .build_undone(&blackbox, &build.id, Some(MAIN_THREAD));
     if edit.is_empty() {
         forget_build(&store, &build.id);
     } else {
@@ -2415,9 +2449,23 @@ fn choose(
     let waited = reply.is_some();
     // a call no longer waiting is told by a line: its answer goes nowhere
     let reply = reply.unwrap_or_else(|| Reply::new().0);
+    let blackbox = bridge.threads.blackbox().clone();
+    let fields = json!({
+        "tool": "propose",
+        "proposal": id,
+        "chosen": accepted.as_ref().map_or(json!(false), |(label, _)| json!(label)),
+        "refused": accepted.is_none(),
+        "waited": waited,
+    });
+    blackbox.record(blackbox::Src::Tool, "effect", thread, fields);
+    if accepted.is_none() {
+        let fields = json!({ "proposal": id });
+        blackbox.record(blackbox::Src::Player, "proposal_refused", thread, fields);
+    }
     match accepted {
         Some((label, edit)) => {
             let told = json!({ "proposal": id, "accepted": label });
+            bridge.acting = "propose";
             order_edit(bridge, world_map, (host, thread), reply, (edit, told));
         }
         None => reply.send(ok(json!({
@@ -2711,6 +2759,9 @@ pub fn agent_replies_system(
         // a command's edit counts in what the agent built too
         if building.is_none() {
             bridge.threads.built(id, record.area(), record.blocks());
+            let blackbox = bridge.threads.blackbox().clone();
+            let done = (record.area(), record.blocks());
+            bridge.effects.command_edit(&blackbox, id, done);
         }
         bridge.threads.record(id, record);
     }
@@ -2724,7 +2775,25 @@ pub fn agent_replies_system(
             bridge.threads.activity(id, place);
         }
     }
+    let blackbox = bridge.threads.blackbox().clone();
+    // the undos of the player take back the last edit, which may be a request's
+    for (player, kind, _) in std::mem::take(&mut world_map.world_edit.player_undos) {
+        if Some(player) != host {
+            continue;
+        }
+        let ev = match kind {
+            shared::world::world_edit::EditKind::Undo => "undo",
+            _ => "redo",
+        };
+        blackbox.record(blackbox::Src::Player, ev, Some(MAIN_THREAD), json!({}));
+        if ev == "undo" {
+            bridge.effects.undone(&blackbox, "player", None);
+        }
+    }
     for (ticket, news) in std::mem::take(&mut world_map.world_edit.agent_news) {
+        bridge
+            .effects
+            .ended(&blackbox, ticket, &news, blackbox.tick());
         if let Some(build) = bridge.undoing.remove(&ticket) {
             let store = bridge.link.as_ref().and_then(|link| link.memory.as_ref());
             if let (Some(store), EditNews::Done { .. }) = (store, &news) {

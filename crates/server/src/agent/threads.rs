@@ -489,7 +489,17 @@ impl Threads {
             model: thread.model.clone(),
             settings: serde_json::to_value(Settings::load(desk.dir)).unwrap_or_default(),
         };
+        let before = self.blackbox.request_of(id);
         self.blackbox.begin(id, setup);
+        // the request the thread worked on ends there, unless another thread still works on it
+        if let Some(before) = before {
+            let busy = self.threads.iter().any(|thread| {
+                thread.head.id != id
+                    && thread.talk.is_busy()
+                    && self.blackbox.request_of(thread.head.id) == Some(before)
+            });
+            self.blackbox.superseded(before, busy);
+        }
     }
 
     /// The black box of the session (`super::blackbox`), for whatever else writes to it.
@@ -1383,7 +1393,11 @@ impl Threads {
                 builds::save(&store.dir, &id, &whole).map(|()| id)
             });
             match kept {
-                Ok(Ok(build)) => self.threads[id as usize].build_id = Some(build),
+                Ok(Ok(build)) => {
+                    let fields = json!({ "title": title });
+                    self.blackbox.note_build(&build, id, fields);
+                    self.threads[id as usize].build_id = Some(build);
+                }
                 Ok(Err(err)) | Err(err) => bevy::log::warn!("The build {title} is not kept: {err}"),
             }
         }

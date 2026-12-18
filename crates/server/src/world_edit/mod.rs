@@ -396,6 +396,9 @@ pub struct WorldEdits {
     /// The outcomes of the agent's orders, by ticket, for the agent bridge to take
     /// (`crate::agent`): each order's last news, done or refused.
     pub agent_news: Vec<(u32, EditNews)>,
+    /// The undos and redos of the players themselves that ended in the last tick, with the
+    /// blocks they changed, for the black box of `/claude` to tell (`crate::agent::blackbox`).
+    pub player_undos: Vec<(PlayerId, EditKind, u64)>,
     /// The layers of the agent's rising builds laid, by ticket, for the agent bridge to take:
     /// the box of the layer and that of the whole build.
     pub agent_layers: Vec<(u32, EditBox, EditBox)>,
@@ -1213,6 +1216,7 @@ pub fn world_edit_system(
     let world_map = world_map.as_mut();
     let edits = &mut world_map.world_edit;
     edits.forget_gone(|id| world_map.players.contains_key(&id));
+    edits.player_undos.clear();
     if edits.orders.is_empty() && edits.jobs.is_empty() {
         return;
     }
@@ -1232,6 +1236,12 @@ pub fn world_edit_system(
                 EditNews::Done { .. } | EditNews::BlueprintLoaded { .. } | EditNews::Refused(_)
             ) {
                 edits.agent_news.push((*ticket, news.clone()));
+            }
+        }
+        if let (Origin::Chat | Origin::Tool, EditNews::Done { kind, changed, .. }) = (origin, news)
+        {
+            if matches!(kind, EditKind::Undo | EditKind::Redo) {
+                edits.player_undos.push((*id, *kind, *changed));
             }
         }
         if *origin == Origin::Chat {

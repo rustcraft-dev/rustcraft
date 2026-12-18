@@ -557,6 +557,68 @@ impl Request {
             )
     }
 
+    /// Its kind, as `op` names it: the tool called.
+    pub fn op(&self) -> &'static str {
+        match self {
+            Self::Ping { .. } => "ping",
+            Self::Here { .. } => "here",
+            Self::Blocks { .. } => "blocks",
+            Self::CopyStyle { .. } => "copy_style",
+            Self::Build { .. } => "build",
+            Self::Propose { .. } => "propose",
+            Self::Terraform { .. } => "terraform",
+            Self::Path { .. } => "path",
+            Self::Scatter { .. } => "scatter",
+            Self::Undo { .. } => "undo",
+            Self::Redo { .. } => "redo",
+            Self::Command { .. } => "command",
+            Self::Teleport { .. } => "teleport",
+            Self::Terrain { .. } => "terrain",
+            Self::LookBox { .. } => "look_box",
+            Self::Find { .. } => "find",
+            Self::Mobs { .. } => "mobs",
+            Self::Inspect { .. } => "inspect",
+            Self::Search { .. } => "search",
+            Self::Recipe { .. } => "recipe",
+            Self::Look { .. } => "look",
+            Self::Furnish { .. } => "furnish",
+            Self::Wait { .. } => "wait",
+            Self::Say { .. } => "say",
+            Self::Inventory { .. } => "inventory",
+            Self::Act { .. } => "act",
+            Self::StartAgent { .. } => "start_agent",
+            Self::UndoBuild { .. } => "undo_build",
+            Self::Invent { .. } => "invent",
+            Self::Uninvent { .. } => "uninvent",
+            Self::Routine { .. } => "routine",
+            Self::Watch { .. } => "watch",
+            Self::TeamBoard { .. } => "team_board",
+            Self::TellAgent { .. } => "tell_agent",
+            Self::StopAgent { .. } => "stop_agent",
+            Self::Remember { .. } => "remember",
+            Self::Plan { .. } => "plan",
+            Self::RunScript { .. } => "run_script",
+            Self::StopScript { .. } => "stop_script",
+            Self::SkillSearch { .. } => "skill_search",
+            Self::SkillRead { .. } => "skill_read",
+            Self::BodyControl { .. } => "body_control",
+            Self::BodyGo { .. } => "body_go",
+            Self::BodyLook { .. } => "body_look",
+            Self::BodyBreak { .. } => "body_break",
+            Self::BodyPlace { .. } => "body_place",
+            Self::BodyStrike { .. } => "body_strike",
+            Self::BodyUse { .. } => "body_use",
+            Self::BodyInventory { .. } => "body_inventory",
+            Self::BodyBuild { .. } => "body_build",
+            Self::BodyDoctrine { .. } => "body_doctrine",
+            Self::BodySay { .. } => "body_say",
+            Self::BodyMemory { .. } => "body_memory",
+            Self::BodyGoal { .. } => "body_goal",
+            Self::BodyPlan { .. } => "body_plan",
+            Self::BodyState { .. } => "body_state",
+        }
+    }
+
     /// Whether it only reads the world or the game, and changes nothing: what an inspector may
     /// ask.
     pub fn only_reads(&self) -> bool {

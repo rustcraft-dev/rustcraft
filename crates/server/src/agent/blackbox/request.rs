@@ -446,3 +446,29 @@ pub fn claude_line(event: &Event, answered: Option<(&str, u64)>) -> (&'static st
         }
     }
 }
+
+/// The tools that act whose effect is told by their answer (those that edit the world are told
+/// by their edit, `effects`).
+pub const ANSWER_EFFECTS: [&str; 7] = [
+    "command",
+    "teleport",
+    "run_script",
+    "invent",
+    "uninvent",
+    "remember",
+    "act",
+];
+
+/// The effect of a call of `tool` with `input`, answered `ok` with `text`: the call and its
+/// answer whole, and for a script its error and the line of it, when its answer tells them.
+pub fn answer_effect(tool: &str, input: Value, ok: bool, text: &str) -> Value {
+    let mut fields = json!({ "tool": tool, "ok": ok, "input": input, "output": text });
+    if let Ok(Value::Object(answer)) = serde_json::from_str::<Value>(text) {
+        for key in ["error", "line", "created", "removed", "done"] {
+            if let Some(value) = answer.get(key) {
+                fields[key] = value.clone();
+            }
+        }
+    }
+    fields
+}

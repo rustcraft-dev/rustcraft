@@ -4835,9 +4835,10 @@ mod black_box {
     use serde_json::Value;
     use shared::claude::{ThreadId, MAIN_THREAD};
 
+    use super::super::blackbox::effects::{AFTER, BEFORE};
     use super::super::blackbox::{BlackBox, REQUESTS_DIR, REQUEST_FILE, SESSION_FILE};
     use super::super::AgentBridge;
-    use super::at_work::Desk;
+    use super::at_work::{feet_block, Desk};
 
     /// A stand-in for `claude` that tells back each message it reads and, to one that says
     /// "finish", says a word, calls `here`, is answered, and ends its answer with a cost.
@@ -4961,5 +4962,46 @@ done
         // the old traces are still written
         let traces = _folder.path().join("game/agent/traces");
         assert!(std::fs::read_dir(traces).unwrap().next().is_some());
+    }
+
+    /// The lines of `file` of the request `req`.
+    fn of(session: &Path, req: u64, file: &str) -> Vec<Value> {
+        lines(&request_dir(session, req).join(file))
+    }
+
+    /// The bugs caught: a build of Claude told no effect, or not the blocks and the box it laid;
+    /// the player's undo of it was not tied to the request that made it; the request had no
+    /// pictures of the world before and after.
+    #[test]
+    fn a_build_tells_what_it_laid_and_an_undo_of_the_player_goes_to_its_request() {
+        let dir = tempfile::tempdir().unwrap();
+        let program = talking_claude(dir.path());
+        let mut desk = Desk::open(dir, program, "a glass block");
+        let blackbox = blackbox(&desk);
+        let session = blackbox.session_dir().unwrap();
+        let req = u64::from(blackbox.request_of(MAIN_THREAD).unwrap());
+        let at = feet_block(desk.player()) + bevy::math::IVec3::new(2, 0, 0);
+        desk.done(
+            MAIN_THREAD,
+            serde_json::json!({ "op": "build", "palette": ["glass"], "cells": [at.x, at.y, at.z, 0] }),
+        );
+        let effect = of(&session, req, "tool.jsonl")
+            .into_iter()
+            .find(|line| line["ev"] == "effect" && line["tool"] == "build")
+            .expect("the effect of the build");
+        assert!(effect["laid"].as_u64() > Some(0), "{effect}");
+        assert_eq!(effect["bbox"][0], serde_json::json!([at.x, at.y, at.z]));
+        assert!(request_dir(&session, req).join(BEFORE).exists());
+
+        desk.types("/undo");
+        let undone = |session: &Path| {
+            of(session, req, "world.jsonl")
+                .into_iter()
+                .any(|line| line["ev"] == "edit_undone" && line["by"] == "player")
+        };
+        desk.until(|_| undone(&session));
+        // the next message ends the request: the world after it is drawn
+        desk.tell(MAIN_THREAD, "thanks, finish");
+        desk.until(|_| request_dir(&session, req).join(AFTER).exists());
     }
 }

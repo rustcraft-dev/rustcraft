@@ -24,6 +24,7 @@
 //! [`BlackBox::request_of`] tells that request. Nothing is written while no session is open,
 //! and a session that cannot write says so once in the log and writes nothing more.
 
+pub mod effects;
 pub mod request;
 
 #[cfg(test)]
@@ -199,6 +200,11 @@ impl BlackBox {
         recorder.clock = (tick, day);
     }
 
+    /// The world tick of the next lines.
+    pub fn tick(&self) -> u64 {
+        self.lock().clock.0
+    }
+
     /// Whether the world of the next session is known.
     pub fn knows_world(&self) -> bool {
         self.lock().world.is_some()
@@ -306,8 +312,78 @@ impl BlackBox {
         {
             request.take(event);
         }
+        // what a tool that acts did, beside its answer: the call and the answer together
+        let acted = match event {
+            Event::Called { tool, input } => {
+                let calls = session.calls.entry(thread).or_default();
+                calls.push_back((tool.clone(), input.clone()));
+                None
+            }
+            Event::Answered { ok, text } => session
+                .calls
+                .get_mut(&thread)
+                .and_then(VecDeque::pop_front)
+                .filter(|(tool, _)| request::ANSWER_EFFECTS.contains(&tool.as_str()))
+                .map(|(tool, input)| request::answer_effect(&tool, input, *ok, text)),
+            Event::Ended { .. } | Event::Failed(_) => {
+                session.calls.remove(&thread);
+                None
+            }
+            _ => None,
+        };
         let (ev, fields) = request::claude_line(event, answered);
         recorder.record(Src::Claude, ev, None, Some(thread), fields);
+        if let Some(fields) = acted {
+            recorder.record(Src::Tool, "effect", None, Some(thread), fields);
+        }
+    }
+
+    /// The build `build` of the memory was kept for the request of the thread `thread`, which
+    /// its undo later belongs to.
+    pub fn note_build(&self, build: &str, thread: ThreadId, fields: Value) {
+        let mut recorder = self.lock();
+        let Some(session) = recorder.session.as_mut() else {
+            return;
+        };
+        let Some(&req) = session.current.get(&thread) else {
+            return;
+        };
+        session.builds.insert(build.to_string(), req);
+        let mut fields = fields;
+        fields["build"] = json!(build);
+        recorder.record(Src::World, "build_kept", None, Some(thread), fields);
+    }
+
+    /// The request that kept the build `build`, if it was kept in this session.
+    pub fn build_request(&self, build: &str) -> Option<u32> {
+        self.lock().session.as_ref()?.builds.get(build).copied()
+    }
+
+    /// Whether the request `req` still runs, and when a turn of it last ended: what `request`
+    /// tells, without its copy.
+    pub fn request_end(&self, req: u32) -> Option<(bool, Option<u64>)> {
+        let recorder = self.lock();
+        let request = recorder.session.as_ref()?.requests.get(&req)?;
+        Some((request.running, request.end_ms))
+    }
+
+    /// A new request took the thread off the request `req`, which ends there unless `busy`, a
+    /// thread still at work on it.
+    pub fn superseded(&self, req: u32, busy: bool) {
+        let mut recorder = self.lock();
+        let Some(session) = recorder.session.as_mut() else {
+            return;
+        };
+        let t_ms = session.t_ms();
+        let Some(request) = session.requests.get_mut(&req) else {
+            return;
+        };
+        if !request.running || busy {
+            return;
+        }
+        request.running = false;
+        request.end_ms = Some(t_ms);
+        recorder.writing(|session| session.write_request(req));
     }
 
     /// The turn of the thread `thread` ended as `end`; `busy` whether a thread still works on its
@@ -341,6 +417,10 @@ struct Session {
     current: BTreeMap<ThreadId, u32>,
     requests: BTreeMap<u32, Request>,
     cost: Cost,
+    /// The request that kept each build of the memory, by its id.
+    builds: BTreeMap<String, u32>,
+    /// The calls of each thread not answered yet, the oldest first: their tools and arguments.
+    calls: BTreeMap<ThreadId, VecDeque<(String, Value)>>,
 }
 
 impl Session {
@@ -355,6 +435,8 @@ impl Session {
             current: BTreeMap::new(),
             requests: BTreeMap::new(),
             cost: Cost::default(),
+            builds: BTreeMap::new(),
+            calls: BTreeMap::new(),
         }
     }
 
