@@ -258,7 +258,21 @@ jobs:
         (umask 077 && printf '%s\n' "$FORGE_SSH_KEY" > "$ssh_key" && printf '%s\n' "$FORGE_KNOWN_HOSTS" > "$known")
         unset FORGE_SSH_KEY
         rsh="ssh -o BatchMode=yes -i $ssh_key -o IdentitiesOnly=yes -o UserKnownHostsFile=$known -o StrictHostKeyChecking=yes"
-        send() { rsync --perms --chmod=F644 --itemize-changes --rsh="$rsh" "$@" "forge@$FORGE_SSH_HOST:./v1/web/"; }
+        # rrsync lets one sender at a time into the Forge (the releases, the older versions send
+        # there too): a busy Forge is waited for, a minute at a time
+        send() {
+          local attempt
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            if rsync --perms --chmod=F644 --itemize-changes --rsh="$rsh" "$@" "forge@$FORGE_SSH_HOST:./v1/web/" 2>&1 | tee "$RUNNER_TEMP/send.log"; then
+              return
+            fi
+            if ! grep -q "Another instance of rrsync" "$RUNNER_TEMP/send.log" || [ "$attempt" = 10 ]; then
+              return 1
+            fi
+            echo "::notice::the Forge is busy with another upload: again in a minute ($attempt)"
+            sleep 60
+          done
+        }
 
         # the JSON of the protocol, and that of the commit for a release's build
         json=$(find dist -maxdepth 1 -regex '.*/rustcraft-web-[0-9a-f]*\.json')
