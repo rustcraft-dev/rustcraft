@@ -19,9 +19,14 @@
 //! once at the window's scale: Bevy measures a text again in every frame while its node's scale
 //! differs from its window's, which a text never laid out (spawned hidden) would. It is given
 //! back, before the layout, in the frame the panel is shown, which lays it out and stacks it in
-//! that frame as before.
+//! that frame as before. A node spawned into a panel already parked (the anvil's name field) is
+//! never laid out while it stays parked: it is given its window's scale as the layout would
+//! (`scale_nodes_out_of_layout`).
 
-use bevy::{prelude::*, ui::ComputedStackIndex, ui::UiSystems};
+use bevy::{
+    prelude::*,
+    ui::{ComputedStackIndex, ComputedUiRenderTargetInfo, UiSystems},
+};
 
 /// A panel taken out of Bevy's walks of the UI while it is hidden.
 #[derive(Component, Default)]
@@ -44,6 +49,7 @@ pub(super) fn plugin(app: &mut App) {
         (
             unpark_shown_panels.in_set(ParkSystems),
             park_hidden_panels.after(UiSystems::Layout),
+            scale_nodes_out_of_layout.after(UiSystems::Layout),
         ),
     );
 }
@@ -70,6 +76,26 @@ fn park_hidden_panels(
             commands
                 .entity(entity)
                 .remove::<(ComputedNode, ComputedStackIndex)>();
+        }
+    }
+}
+
+/// Gives the nodes the layout did not reach (spawned into a parked panel) the scale of their
+/// window, which the layout gives every node it reaches. A text whose node's scale differs from
+/// its window's is measured again in every frame (Bevy's `measure_text_system`), and its measure
+/// set again, which lays the whole UI out again in every frame (`layout_gate`). The scale of a
+/// node the layout reached is already its window's: this changes nothing there.
+#[allow(clippy::type_complexity)]
+fn scale_nodes_out_of_layout(
+    mut nodes: Query<
+        (&mut ComputedNode, &ComputedUiRenderTargetInfo),
+        Or<(Added<ComputedNode>, Changed<ComputedUiRenderTargetInfo>)>,
+    >,
+) {
+    for (mut node, target) in &mut nodes {
+        let inverse_scale_factor = target.scale_factor().recip();
+        if node.inverse_scale_factor != inverse_scale_factor {
+            node.inverse_scale_factor = inverse_scale_factor;
         }
     }
 }

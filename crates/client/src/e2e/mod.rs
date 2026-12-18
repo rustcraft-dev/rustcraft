@@ -48,6 +48,7 @@ mod journal;
 mod lair;
 mod languages;
 mod layout;
+mod layout_gate;
 mod locator;
 mod main_menu;
 mod minigame_shots;

@@ -1901,6 +1901,8 @@ fn print_world_changes(h: &mut super::harness::Harness, frames: usize) {
         /// The meshes and the standard materials added or modified.
         meshes: HashMap<AssetId<Mesh>, u32>,
         standard: HashMap<AssetId<StandardMaterial>, u32>,
+        /// Frames with a change of something Bevy's walks of the UI read.
+        ui_frames: u32,
     }
 
     #[allow(clippy::type_complexity)]
@@ -1950,10 +1952,67 @@ fn print_world_changes(h: &mut super::harness::Harness, frames: usize) {
         changes.assets[2] += chunk.read().any(changed) as u32;
     }
 
+    // what Bevy's walks of the UI read (`ui_layout_system`, `ui_stack_system`,
+    // `measure_text_system`): a change of any of them in a frame makes the UI's layout work
+    #[allow(clippy::type_complexity)]
+    fn count_ui_changes(
+        mut changes: ResMut<WorldChanges>,
+        node: Query<Entity, Changed<Node>>,
+        added: Query<Entity, Added<Node>>,
+        content: Query<Entity, Changed<bevy::ui::ContentSize>>,
+        target: Query<Entity, Changed<bevy::ui::ComputedUiRenderTargetInfo>>,
+        transform: Query<Entity, Changed<UiTransform>>,
+        children: Query<Entity, (Changed<Children>, With<Node>)>,
+        parent: Query<Entity, (Changed<ChildOf>, With<Node>)>,
+        z: Query<Entity, Or<(Changed<ZIndex>, Changed<GlobalZIndex>)>>,
+        text: Query<Entity, Changed<Text>>,
+        scroll: Query<Entity, Changed<ScrollPosition>>,
+        mut removed: RemovedComponents<Node>,
+        parents: Query<&ChildOf>,
+    ) {
+        let mut any = false;
+        // the roots whose trees hold a change, which their layout walks
+        let mut roots: Vec<Entity> = node
+            .iter()
+            .chain(&content)
+            .chain(&target)
+            .chain(&transform)
+            .chain(&children)
+            .chain(&parent)
+            .map(|e| parents.iter_ancestors(e).last().unwrap_or(e))
+            .collect();
+        roots.sort();
+        roots.dedup();
+        let counts = changes.by_kind.entry("ui roots dirtied").or_default();
+        for root in roots {
+            *counts.entry(root).or_default() += 1;
+        }
+        for (kind, entities) in [
+            ("ui Node", node.iter().collect::<Vec<_>>()),
+            ("ui Node added", added.iter().collect()),
+            ("ui ContentSize", content.iter().collect()),
+            ("ui target info", target.iter().collect()),
+            ("ui UiTransform", transform.iter().collect()),
+            ("ui Children", children.iter().collect()),
+            ("ui ChildOf", parent.iter().collect()),
+            ("ui ZIndex", z.iter().collect()),
+            ("ui Text", text.iter().collect()),
+            ("ui ScrollPosition", scroll.iter().collect()),
+            ("ui Node removed", removed.read().collect()),
+        ] {
+            any |= !entities.is_empty();
+            let counts = changes.by_kind.entry(kind).or_default();
+            for entity in entities {
+                *counts.entry(entity).or_default() += 1;
+            }
+        }
+        changes.ui_frames += any as u32;
+    }
+
     h.world_mut().init_resource::<WorldChanges>();
     h.world_mut()
         .resource_mut::<Schedules>()
-        .add_systems(Last, count_world_changes);
+        .add_systems(Last, (count_world_changes, count_ui_changes));
     h.frames(2);
     *h.world_mut().resource_mut::<WorldChanges>() = WorldChanges::default();
     h.frames(frames);
@@ -1963,6 +2022,10 @@ fn print_world_changes(h: &mut super::harness::Harness, frames: usize) {
     println!(
         "Frames of {frames} with an asset added or modified: meshes {meshes}, standard materials \
          {standard}, chunk materials {chunk}"
+    );
+    println!(
+        "Frames of {frames} with a change Bevy's layout or stack of the UI reads: {}",
+        changes.ui_frames
     );
     // the entities that draw the meshes changed the most often
     let mut drawn: HashMap<AssetId<Mesh>, Entity> = HashMap::new();

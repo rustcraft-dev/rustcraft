@@ -14,6 +14,7 @@ pub mod drawer;
 pub mod focus;
 pub mod friends_button;
 pub mod hints;
+pub mod layout_gate;
 pub mod list;
 pub mod parked;
 pub mod progress;
@@ -52,6 +53,7 @@ pub fn widgets_plugin(app: &mut App) {
     drawer::plugin(app);
     focus::plugin(app);
     friends_button::plugin(app);
+    layout_gate::plugin(app);
     list::plugin(app);
     parked::plugin(app);
     progress::plugin(app);
