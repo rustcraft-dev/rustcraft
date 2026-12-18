@@ -1,8 +1,9 @@
 #!/bin/bash
 # Empties the test server (apps/hub/README.md, "The test server"): stops its stack and removes
 # its containers, worlds, volumes (its database among them) and images, to give the disk back to
-# the official server and the Forge. Nothing of the official stack is touched. The next update
-# of the test server (`rustcraft-autoupdate@test`, or a push of main) builds it again, empty.
+# the official server and the Forge. Nothing of the official stack is touched. The next manual
+# update of the test server (from the game's "Update the Hub", the web admin, or a request file)
+# builds it again, empty.
 #
 #   rustcraft-test-reset.sh            asks first
 #   rustcraft-test-reset.sh --yes      does it
@@ -62,5 +63,5 @@ done
 # built gone: the next update builds everything again
 rm -f "$state/built" "$state/previous"
 
-systemctl start rustcraft-update@test.path rustcraft-autoupdate@test.timer 2> /dev/null || true
+systemctl start rustcraft-update@test.path 2> /dev/null || true
 df -h /

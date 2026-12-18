@@ -2163,8 +2163,8 @@ What keeps it apart from the official stack, and small beside it:
 | Images | `rustcraft-hub`, `rustcraft-realm-agent`, `rustcraft-server:hub` | `test-` before each, no `:previous` |
 | Update folder | `/var/lib/rustcraft-update` | `/var/lib/rustcraft-update-test` |
 | Settings | `/etc/default/rustcraft-update` | `/etc/default/rustcraft-update-test` (`ops/systemd/rustcraft-update-test.env`) |
-| Units | `rustcraft-update`, `rustcraft-autoupdate`, `rustcraft-web-update` | the same with `@test` |
-| Follows | the stable (`AUTO_TRACK=stable`) | `main` (`AUTO_TRACK=main`, `AUTO_CI=0`, `AUTO_DEFER=0`: each commit at once, CI or not, worlds or not) |
+| Units | `rustcraft-update`, `rustcraft-autoupdate`, `rustcraft-web-update` | `rustcraft-update@test`, `rustcraft-web-update@test` (`rustcraft-autoupdate@test.timer` is left disabled) |
+| Follows | the stable (`AUTO_TRACK=stable`) | `main`, by hand (no auto-update: updated from the game's "Update the Hub" on a protocol mismatch, or the web admin) |
 | Hub | `127.0.0.1:8080`, network `172.30.80.0/24` | `127.0.0.1:8180`, network `172.30.82.0/24` |
 | Relay, worlds (UDP) | `24000`, `25000-25039` | `24100`, `26000-26007` (4 slots) |
 | Limits | | hub 512 MB, database 384 MB, worlds 1 GB (`realm-agent.toml`), 1 hosted world and 2 realms of the network, builds with 1 job at `nice 15`, no auto-update under 1.5 GB of available memory |
@@ -2196,7 +2196,7 @@ install -d /var/lib/rustcraft-update-test/request /srv/rustcraft-play-test
 install -m 644 ../../ops/systemd/rustcraft-*@.* /etc/systemd/system/
 install -m 755 ../../ops/systemd/rustcraft-test-reset.sh /usr/local/sbin/
 systemctl daemon-reload
-systemctl enable --now rustcraft-update@test.path rustcraft-autoupdate@test.timer rustcraft-web-update@test.timer
+systemctl enable --now rustcraft-update@test.path rustcraft-web-update@test.timer
 echo '{"id":"0000000000000000"}' > /var/lib/rustcraft-update-test/request/update   # the first build
 ```
 
