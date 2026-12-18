@@ -104,6 +104,9 @@ erase what was sent (the one of the performance data went with it).
 `crates/client/src/perf_report/telemetry/claude.rs` runs a thread that, once a minute while the
 choice and the account say yes, packs and sends (`rc_telemetry::claude`):
 
+- only the requests begun after the reports were turned on go: `agent/outbox/state.json` keeps
+  that moment (`active_since`), the first turn the choice and the account say yes, and forgets
+  it when they no longer do, so that turning them on never sends the past;
 - a request is packed into `agent/outbox/<session id>-<n>.json.gz` once its `outcome` is no
   longer `running` and no message may follow it any more (2 minutes after its end, or its
   session closed), and again when its `request.json` changes after; `agent/outbox/state.json`

@@ -5,7 +5,8 @@
 //! in `agent/sent/` for the curious player. The contract: `docs/reference/architecture/
 //! telemetry.md`, "Claude reports".
 //!
-//! A request is packed once it ended (its `outcome` is no longer `running`) and no message may
+//! Only the requests begun after the reports were turned on go (`State::active_since`), and a
+//! request is packed once it ended (its `outcome` is no longer `running`) and no message may
 //! follow it any more (`FOLLOW_MS` after its end, or its session closed), and again when its
 //! `request.json` changes after (a later lot of the black box writes its signals): the hub keeps
 //! the last report of a request.
@@ -98,6 +99,10 @@ pub struct State {
     pub day: i64,
     /// The bytes sent that day.
     pub sent_bytes: u64,
+    /// Since when the reports go (ms since the epoch): the first packing after the player and
+    /// the account agreed, forgotten when they no longer do (`turned_off`). Only the requests
+    /// begun since go: turning them on never sends the past.
+    pub active_since: Option<i64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -159,6 +164,7 @@ pub fn pack(folders: &Folders, consent: &str, build: &Build, now_ms: i64) -> io:
         .collect();
     sessions.sort();
     let mut state = State::load(folders);
+    let since = *state.active_since.get_or_insert(now_ms);
     let private = scrub::private(&folders.game);
     let mut packed = 0;
     for dir in sessions {
@@ -186,7 +192,8 @@ pub fn pack(folders: &Folders, consent: &str, build: &Build, now_ms: i64) -> io:
             let Ok(record) = serde_json::from_slice::<Value>(&text) else {
                 continue;
             };
-            if !finished(&record, closed, started, now_ms) {
+            if !finished(&record, closed, started, now_ms) || !begun_since(&record, started, since)
+            {
                 continue;
             }
             let Some(n) = record.get("req").and_then(Value::as_u64) else {
@@ -216,6 +223,25 @@ pub fn pack(folders: &Folders, consent: &str, build: &Build, now_ms: i64) -> io:
     }
     state.save(folders)?;
     Ok(packed)
+}
+
+/// Forgets since when the reports go, the player or the account no longer agreeing: the next
+/// time they do, only the requests begun after go.
+pub fn turned_off(folders: &Folders) -> io::Result<()> {
+    let mut state = State::load(folders);
+    if state.active_since.take().is_none() {
+        return Ok(());
+    }
+    state.save(folders)
+}
+
+/// Whether the request of `record` began at `since` or after; one whose session tells not when
+/// it began never goes.
+fn begun_since(record: &Value, started: Option<i64>, since: i64) -> bool {
+    let start = record.get("start_ms").and_then(Value::as_i64);
+    started
+        .zip(start)
+        .is_some_and(|(started, start)| started + start >= since)
 }
 
 /// Whether the request of `record` ended and its outcome is known: no message may correct it

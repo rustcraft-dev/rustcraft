@@ -2,7 +2,8 @@
 //! reports" on: a thread of its own packs each finished request of the black box into
 //! `agent/outbox/` and sends the outbox, then waits a minute, longer when the hub does not take
 //! them. It reads the player's choice and account from their files at each turn, so that a
-//! change in the settings or a log out counts at the next one; without a yes nothing is packed.
+//! change in the settings or a log out counts at the next one; without a yes nothing is packed,
+//! and a yes sends only the requests begun after it.
 
 use std::path::Path;
 use std::time::Duration;
@@ -70,6 +71,10 @@ fn run(game_folder: &Path) {
         std::thread::sleep(wait);
         wait = EVERY;
         let Some((consent, link)) = agreed(game_folder) else {
+            // turned on again later, the reports start from then
+            if let Err(error) = claude::turned_off(&folders) {
+                warn!("Claude reports: {error}");
+            }
             continue;
         };
         if let Err(error) = claude::pack(&folders, consent, &build, rc_telemetry::now_ms()) {

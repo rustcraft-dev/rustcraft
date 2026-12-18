@@ -36,7 +36,14 @@ impl Game {
             head["ended_at"] = json!("2026-12-17 21:30 UTC");
         }
         std::fs::write(session.join("session.json"), head.to_string()).unwrap();
-        Self { dir }
+        let game = Self { dir };
+        // on since before the session: what it asked goes
+        let on = State {
+            active_since: Some(STARTED),
+            ..State::default()
+        };
+        on.save(&game.folders()).unwrap();
+        game
     }
 
     fn folders(&self) -> Folders {
@@ -430,6 +437,11 @@ fn every_finished_request_of_the_reader_s_example_session_packs_to_the_contract(
     let game = tempfile::tempdir().unwrap();
     copy_dir(&example, &game.path().join("agent/sessions"));
     let folders = Folders::new(game.path());
+    let on = State {
+        active_since: Some(0),
+        ..State::default()
+    };
+    on.save(&folders).unwrap();
     let packed = pack(
         &folders,
         "account",
@@ -461,4 +473,38 @@ fn every_finished_request_of_the_reader_s_example_session_packs_to_the_contract(
             println!("{}", serde_json::to_string_pretty(&report).unwrap());
         }
     }
+}
+
+#[test]
+fn turned_on_the_reports_never_send_a_request_begun_before() {
+    let game = Game::new(true);
+    std::fs::remove_file(game.folders().outbox().join(STATE_FILE)).unwrap();
+    // begun 10 s into the session, then turned on at 20 s
+    game.request(record(1, "done", 15_000), &[]);
+    let turned_on = STARTED + 20_000;
+    assert_eq!(
+        pack(&game.folders(), "account", &build(), turned_on).unwrap(),
+        0
+    );
+    let mut after = record(2, "done", 40_000);
+    after["start_ms"] = json!(25_000);
+    game.request(after, &[]);
+    assert_eq!(pack(&game.folders(), "account", &build(), NOW).unwrap(), 1);
+    let packed = game.outbox();
+    assert_eq!(packed.len(), 1);
+    assert_eq!(packed[0]["request"]["n"], 2);
+
+    // turned off, then on again: from the new date
+    turned_off(&game.folders()).unwrap();
+    let mut meanwhile = record(3, "done", 60_000);
+    meanwhile["start_ms"] = json!(50_000);
+    game.request(meanwhile, &[]);
+    assert_eq!(
+        pack(&game.folders(), "account", &build(), STARTED + 70_000).unwrap(),
+        0
+    );
+    assert_eq!(
+        State::load(&game.folders()).active_since,
+        Some(STARTED + 70_000)
+    );
 }
