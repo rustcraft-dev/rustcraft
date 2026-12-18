@@ -74,8 +74,15 @@ if [ -f scripts/generate_release.py ]; then
   fi
   python=python3
   [ "$PLATFORM" = windows ] && python=python
-  # its recipe builds `--release` without --locked: the lockfile is checked first, and must
-  # come out of the build as it went in
+  # its recipe builds `--release --no-default-features` to leave Bevy linked statically; the
+  # features unified over the whole workspace (.cargo/config.toml of v0.12 and after) turn the
+  # `dev` of the other members on again, and the binary would want libbevy_dylib: the release
+  # resolves the packages it builds only
+  if grep -q 'feature-unification *= *"workspace"' .cargo/config.toml 2>/dev/null; then
+    export CARGO_RESOLVER_FEATURE_UNIFICATION=selected
+  fi
+  # its recipe builds without --locked: the lockfile is checked first, and must come out of the
+  # build as it went in
   cargo fetch $locked
   "$python" scripts/generate_release.py "$TAG"
   if [ -n "$locked" ] && ! git diff --quiet HEAD -- Cargo.lock; then
@@ -118,4 +125,15 @@ case "$PLATFORM" in
   windows) 7z l -ba -slt "$dist"/*.zip | sed -n 's/^Path = //p' | tr '\\' / > "$dist/../listing.txt" ;;
 esac
 grep -qxE "(\./)?$BINARY$exe" "$dist/../listing.txt" || { log "the archive has no $BINARY$exe"; exit 1; }
+# a binary that wants a library the archive does not hold does not start
+if [ "$PLATFORM" = linux ]; then
+  probe=$dist/../probe
+  rm -rf "$probe" && mkdir -p "$probe"
+  tar -xzf "$dist"/*.tar.gz -C "$probe"
+  if readelf -d "$probe/$BINARY" | grep -E 'NEEDED.*(bevy_dylib|libstd-)'; then
+    log "$BINARY is linked to a library of the build, not in the archive"
+    exit 1
+  fi
+  rm -rf "$probe"
+fi
 log "built $TAG for $PLATFORM"
