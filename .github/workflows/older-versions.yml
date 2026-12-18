@@ -216,9 +216,11 @@ jobs:
   # is a version that runs
   smoke:
     needs: [prepare, import, build]
+    # after an import, or a build of one system at least
     if: >-
       !cancelled() && needs.prepare.result == 'success' &&
-      (needs.import.result == 'success' || needs.build.result == 'success')
+      (needs.import.result == 'success' || needs.build.result == 'success' ||
+       needs.build.result == 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -273,10 +275,11 @@ jobs:
 
   forge:
     needs: [prepare, import, build, smoke]
+    # a version whose build failed on every system is listed too, as unavailable
     if: >-
       !cancelled() && needs.prepare.result == 'success' &&
       (needs.import.result == 'success' || needs.build.result == 'success' ||
-       needs.prepare.outputs.state == 'unavailable' || needs.build.result == 'failure')
+       needs.build.result == 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -306,7 +309,9 @@ jobs:
     - name: Set up cargo xtask
       uses: ./.github/actions/setup-xtask
 
+    # none for a version that built on no system
     - name: Download the archives
+      continue-on-error: true
       uses: actions/download-artifact@v8
       with:
         pattern: older-archive*
@@ -325,7 +330,6 @@ jobs:
         ASSETS_FOLDER: ${{ needs.prepare.outputs.assets_folder }}
         LISTED_STATE: ${{ needs.prepare.outputs.state }}
         LISTED_REASON: ${{ needs.prepare.outputs.reason }}
-        BUILD: ${{ needs.build.result }}
         SMOKE_STATE: ${{ needs.smoke.outputs.state }}
         SMOKE_REASON: ${{ needs.smoke.outputs.reason }}
         LAUNCHER_SIGNING_KEY: ${{ secrets.LAUNCHER_SIGNING_KEY }}
@@ -336,11 +340,12 @@ jobs:
         PREFIX: ${{ needs.prepare.outputs.prefix }}
       run: |
         mkdir -p dist
-        # what versions.json says first, then the build, then the try at starting it
+        # what versions.json says first, then the build (the systems built are kept, and one
+        # that did not build is left out), then the try at starting it
         state=ok reason=
         if [ "$LISTED_STATE" = unavailable ]; then
           state=unavailable reason=$LISTED_REASON
-        elif [ "$BUILD" = failure ]; then
+        elif [ -z "$(ls dist)" ]; then
           state=unavailable reason="does not build any more"
         elif [ "$SMOKE_STATE" = unavailable ]; then
           state=unavailable reason=$SMOKE_REASON

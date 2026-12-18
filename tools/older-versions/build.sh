@@ -112,8 +112,10 @@ else
 fi
 
 ls -la "$dist"
+# the whole listing first: `grep -q` on a pipe would stop tar halfway, a failure under pipefail
 case "$PLATFORM" in
-  linux) tar -tzf "$dist"/*.tar.gz | grep -qxE "(\./)?$BINARY" ;;
-  windows) 7z l -ba -slt "$dist"/*.zip | sed -n 's/^Path = //p' | tr '\\' / | grep -qxE "(\./)?$BINARY.exe" ;;
-esac || { log "the archive has no $BINARY$exe"; exit 1; }
+  linux) tar -tzf "$dist"/*.tar.gz > "$dist/../listing.txt" ;;
+  windows) 7z l -ba -slt "$dist"/*.zip | sed -n 's/^Path = //p' | tr '\\' / > "$dist/../listing.txt" ;;
+esac
+grep -qxE "(\./)?$BINARY$exe" "$dist/../listing.txt" || { log "the archive has no $BINARY$exe"; exit 1; }
 log "built $TAG for $PLATFORM"
