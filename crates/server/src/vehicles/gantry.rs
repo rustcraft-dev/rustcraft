@@ -782,4 +782,67 @@ mod tests {
         assert_eq!(again.vehicle, work.vehicle);
         assert_eq!(again.left.len(), work.left.len());
     }
+
+    /// The bug caught: a gantry laid in an orbital station that builds nothing there from its
+    /// chests, or a ship it built that is not in the station's frame.
+    #[test]
+    fn in_a_station_a_gantry_builds_a_ship_from_the_chests_beside_it() {
+        use shared::world::solar::Frame;
+        let name = "sparrow";
+        let (solar, chunks) = super::super::station_tests::station_world(3);
+        let at = solar.stations[0].middle().floor().as_ivec3();
+        let mut map = ServerWorldMap {
+            chunks,
+            ..Default::default()
+        };
+        map.chunks.set_block(
+            at,
+            BlockData::new(BlockId::ShipGantry, BlockDirection::Front),
+        );
+        // its builder far away, in survival: all comes from the chests
+        let mut player = Player::new(1, "Ann".into(), Vec3::ZERO, Transform::default());
+        player.game_mode = GameMode::Survival;
+        map.players.insert(1, player);
+        let mut stacks = plan_of(name, &prefab(name))
+            .parts
+            .into_iter()
+            .flat_map(|(item, count)| {
+                let most = item.get_max_stack().max(1);
+                (0..count.div_ceil(most)).map(move |stack| ItemStack {
+                    item_id: item,
+                    item_type: item.get_default_type(),
+                    nb: (count - stack * most).min(most),
+                })
+            })
+            .collect::<Vec<_>>();
+        let chests = [IVec3::NEG_X, IVec3::X, IVec3::NEG_Y, IVec3::Y].map(|side| at + side);
+        for chest in chests {
+            map.chunks
+                .set_block(chest, BlockData::new(BlockId::Chest, BlockDirection::Front));
+            let mut container = shared::world::container::Container::default();
+            for slot in &mut container.slots {
+                *slot = stacks.pop();
+            }
+            map.chunks.insert_container(chest, container);
+        }
+        assert!(stacks.is_empty(), "the chests hold the whole ship");
+
+        let mut work = start(&mut map.chunks, 1, at, name, prefab(name), IVec2::ZERO)
+            .expect("room in the station");
+        let mut steps = 0;
+        while step(&mut map, at, &mut work) {
+            assert_eq!(work.missing, None, "a part not found in the chests");
+            steps += 1;
+            assert!(steps <= prefab(name).len(), "it never ends");
+        }
+        assert!(work.left.is_empty(), "built whole");
+        let built = map.chunks.vehicles().get(work.vehicle).expect("the ship");
+        for (cell, block) in prefab(name) {
+            assert_eq!(built.block(cell).map(|b| b.id), Some(block.id), "{cell}");
+        }
+        assert_eq!(solar.frame_of(built.centre_of_mass()), Frame::Station(0));
+        assert!(chests
+            .iter()
+            .all(|&chest| map.chunks.container(chest).unwrap().is_empty()));
+    }
 }

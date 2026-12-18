@@ -247,6 +247,10 @@ pub fn ride_ships(
                 |ride| ride.view(),
             );
             turn.begin();
+            // a pilot who takes the helm in a station flies in its frame
+            if let Some(lock) = station_lock(blocks, vehicle.centre_of_mass()).filter(|_| steers) {
+                pilot.lock = Some(lock);
+            }
             Ride::new(id, vehicle, steers, view)
         }
     };
@@ -279,6 +283,14 @@ pub fn ride_ships(
             Some(_) => None,
             None => nearest_to(&targets, player.position, ride.view() * Vec3::NEG_Z),
         };
+    }
+}
+
+/// The lock of the station whose frame holds `at`, if one does.
+fn station_lock(world: &ChunkMap, at: Vec3) -> Option<Lock> {
+    match world.solar()?.frame_of(at) {
+        Frame::Station(rank) => Some(Lock::Station(rank as u16)),
+        _ => None,
     }
 }
 
@@ -539,5 +551,35 @@ mod tests {
         let seen = sight.0.as_ref().unwrap().view.seen(eye, place(clock.time));
         assert!(target.at.distance(seen) < 0.1);
         assert_eq!(body_of(Frame::Station(0)), Lock::Station(0));
+    }
+
+    /// The bug caught: a pilot who takes the helm in a station with no lock, whose dampeners
+    /// then stop the ship beside nothing, or one locked to a station it is not in.
+    #[test]
+    fn a_helm_taken_in_a_station_locks_that_station() {
+        use shared::world::solar::station::STATION_DOMAIN;
+        use shared::world::solar::{test_system, OrbitKind};
+        use shared::world::Bodies;
+
+        let mut solar = test_system();
+        let (lowest, highest) = solar.station_radii();
+        let at = solar.centre + Vec3::new(0.0, 0.6, 0.8) * (lowest + highest) / 2.0;
+        let station = solar
+            .found_station((7, "Halo"), OrbitKind::Polar, at, (0.0, 0))
+            .unwrap();
+        solar.stations.push(station.clone());
+        let mut world = ChunkMap::default();
+        assert_eq!(
+            station_lock(&world, station.middle()),
+            None,
+            "no solar system"
+        );
+        world.set_bodies(Bodies::default().with_solar(Some(solar)));
+        assert_eq!(
+            station_lock(&world, station.middle()),
+            Some(Lock::Station(0))
+        );
+        let beyond = station.middle() + Vec3::X * STATION_DOMAIN * 2.0;
+        assert_eq!(station_lock(&world, beyond), None);
     }
 }

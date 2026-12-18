@@ -372,6 +372,21 @@ What wave 1 left untested: vehicles living in a station's frame.
 - Fix what fails. The asteroid tug of the study is moved to wave 5 (the belt port), with the
   crafts of the weightless.
 
+As built (L7):
+
+- Nothing in the server failed: server tests now hold each point
+  (`crates/server/src/vehicles/station_tests.rs`: weightless and stopped by the dampeners locked
+  to the station; out into space with the station's motion added and back in at its own speed;
+  docked at a docking port and at a connector, each laid in the station's blocks and founded as
+  its anchored vehicle; saved and loaded back in the station's frame; and, in the gantry's tests,
+  a Sparrow built in a station from four chests beside the gantry, its builder far away).
+- A connector docks only once its pilot locks it (`links::couple`, the key) while it draws the
+  ship: a lock asked before it draws is let go, as it was on the ground.
+- The client: taking the helm of a ship in a station's frame sets the cockpit's lock to that
+  station (`pilot::station_lock`); one can still let it go or lock another body.
+- No end-to-end smoke test: the server tests cover the frame, and the lock's default is a unit
+  test of the client.
+
 ## 10. Left for later waves
 
 The space elevator (wave 3), satellites (wave 4), weightless crafts (wave 5). A fixed station that
