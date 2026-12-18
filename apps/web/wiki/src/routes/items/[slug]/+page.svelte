@@ -10,7 +10,7 @@
 	import ItemLink from '#lib/components/ItemLink.svelte';
 	import Words from '#lib/components/Words.svelte';
 	import Blocks from '#lib/components/markup/Blocks.svelte';
-	import { range } from '#lib/format.ts';
+	import { num, range } from '#lib/format.ts';
 	import { decimal, duration, percent, sep, tierLevel, tx } from '#lib/i18n.ts';
 	import type { PageProps } from './$types';
 
@@ -111,7 +111,7 @@
 		{/if}
 		{#if item.food}
 			<dt>{t('wiki.item.food')}</dt>
-			<dd>{t('wiki.item.food_value', { hunger: item.food.hunger, saturation: decimal(item.food.saturation) })}</dd>
+			<dd>{t('wiki.item.food_value', { hunger: item.food.hunger, saturation: decimal(num(item.food.saturation)) })}</dd>
 		{/if}
 		{#if item.foodEffect}
 			<dt>{t('wiki.item.effect')}</dt>
