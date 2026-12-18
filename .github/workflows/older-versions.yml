@@ -30,9 +30,17 @@ on:
         description: Publish at all (off, it only builds and tries to start it)
         type: boolean
         default: true
+      from_run:
+        description: >-
+          Publish the archives of an earlier run of this workflow for the same tag (its id), built
+          and tried already, instead of building them again
+        type: string
+        default: ''
 
 permissions:
   contents: read
+  # the archives of an earlier run (from_run)
+  actions: read
 
 jobs:
   # What the version is, from versions.json, and where it goes
@@ -70,6 +78,7 @@ jobs:
         TAG: ${{ inputs.tag }}
         PLATFORMS: ${{ inputs.platforms }}
         TRY: ${{ inputs.try }}
+        FROM_RUN: ${{ inputs.from_run }}
         FORGE_URL: ${{ vars.FORGE_URL }}
         GH_TOKEN: ${{ github.token }}
         GH_REPO: ${{ github.repository }}
@@ -77,6 +86,12 @@ jobs:
         fail() { echo "::error::$1"; exit 1; }
         [ -n "$FORGE_URL" ] || fail "the variable FORGE_URL is not set: where is the Forge?"
         [[ $TAG =~ ^v0\.([1-9]|1[0-9]|2[0-8])$ ]] || fail "not an older version: $TAG (v0.1 to v0.28)"
+        if [ -n "$FROM_RUN" ]; then
+          [[ $FROM_RUN =~ ^[0-9]+$ ]] || fail "from_run is the id of a run: $FROM_RUN"
+          title=$(gh run view "$FROM_RUN" --json displayTitle,workflowName --jq '.workflowName + ": " + .displayTitle')
+          [[ $title == "Older versions: Older version $TAG "* || $title == "Older versions: Older version $TAG" ]] ||
+            fail "the run $FROM_RUN is not one of this workflow for $TAG: $title"
+        fi
         python3 -I tools/older-versions/read.py "${TAG#v}" "$PLATFORMS" >> "$GITHUB_OUTPUT"
         commit=$(gh api "repos/{owner}/{repo}/commits/$TAG" --jq .sha)
         [[ $commit =~ ^[0-9a-f]{40}$ ]] || fail "no commit for the tag $TAG"
@@ -99,7 +114,7 @@ jobs:
   # The files of its release on GitHub, each checked against SHA256SUMS.txt when it has one
   import:
     needs: prepare
-    if: needs.prepare.outputs.source == 'github'
+    if: needs.prepare.outputs.source == 'github' && inputs.from_run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -141,7 +156,7 @@ jobs:
   # Built from its tag, with the patches of main, and packed as its time packed it
   build:
     needs: prepare
-    if: needs.prepare.outputs.source == 'build'
+    if: needs.prepare.outputs.source == 'build' && inputs.from_run == ''
     strategy:
       fail-fast: false
       matrix:
@@ -224,7 +239,7 @@ jobs:
     if: >-
       !cancelled() && needs.prepare.result == 'success' &&
       (needs.import.result == 'success' || needs.build.result == 'success' ||
-       needs.build.result == 'failure')
+       needs.build.result == 'failure' || inputs.from_run != '')
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -245,6 +260,8 @@ jobs:
         pattern: older-archive*
         path: dist
         merge-multiple: true
+        run-id: ${{ inputs.from_run || github.run_id }}
+        github-token: ${{ github.token }}
 
     - name: Install a virtual display and a GPU of software
       if: needs.prepare.outputs.smoke == 'true'
@@ -283,7 +300,7 @@ jobs:
     if: >-
       !cancelled() && inputs.publish && needs.prepare.result == 'success' &&
       (needs.import.result == 'success' || needs.build.result == 'success' ||
-       needs.build.result == 'failure')
+       needs.build.result == 'failure' || inputs.from_run != '')
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -321,6 +338,8 @@ jobs:
         pattern: older-archive*
         path: dist
         merge-multiple: true
+        run-id: ${{ inputs.from_run || github.run_id }}
+        github-token: ${{ github.token }}
 
     # The keys are written to files of the runner for this step only, removed whatever happens
     - name: Publish to the Forge
