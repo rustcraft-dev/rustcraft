@@ -706,4 +706,124 @@ mod tests {
             rc_core::perf::set_enabled(false);
         });
     }
+
+    /// The cost of a frame's spans: a thousand systems of the main schedule, each entered and
+    /// left once, in the game's stack of layers and in parts of it, with the caches warm and with
+    /// work between the systems that evicts them, as a frame's systems do:
+    /// `cargo test -p rc_perf --release --lib frame_span_cost -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "a measure, not a test"]
+    fn frame_span_cost() {
+        use bevy::log::tracing_subscriber::{fmt, EnvFilter, Layer as _};
+        use std::hint::black_box;
+        const SYSTEMS: usize = 1_000;
+        const ROUNDS: usize = 300;
+        let names: Vec<String> = (0..SYSTEMS)
+            .map(|i| format!("game::module::system_{i}"))
+            .collect();
+        learn_places(names.iter().map(|n| (n.clone(), Place::Update)).collect());
+        // the filter LogPlugin builds from the client's (`log_filter` with the spans wanted)
+        let filter = || {
+            EnvFilter::builder().parse_lossy(format!(
+                "info,{},bevy_input_focus::tab_navigation=error,\
+                 bevy_ecs::system::function_system=info,wgpu_core=info,wgpu_hal=info",
+                bevy::log::DEFAULT_FILTER
+            ))
+        };
+        // the game's custom layer: its two layers of lines (`KeepLines`, `RunLog`), then ours
+        let ours = || -> Option<bevy::log::BoxedLayer> {
+            Some(Box::new(
+                vec![crate::log::layer(), crate::log::layer()].and_then(SystemTimes),
+            ))
+        };
+        let sink = || fmt::layer().with_writer(std::io::sink);
+        // A system's work between two spans: 32 KiB of a 16 MiB buffer, enough to evict L1 and L2
+        let mut buffer = vec![0u8; 16 << 20];
+        let mut offset = 0;
+        let mut work = || {
+            for at in (offset..offset + (32 << 10)).step_by(64) {
+                buffer[at] = buffer[at].wrapping_add(1);
+            }
+            offset = (offset + (32 << 10)) % buffer.len();
+            black_box(&buffer);
+        };
+        // ns per frame of a thousand systems, the caches warm then cold
+        let mut frame = |cold: bool| {
+            let spans: Vec<_> = names
+                .iter()
+                .map(|name| tracing::info_span!(target: "bevy_ecs::system::function_system", "system", name = name.as_str()))
+                .collect();
+            let mut frames: Vec<f64> = (0..ROUNDS)
+                .map(|_| {
+                    // cold, each pair is timed alone: the work between them is left out
+                    let mut ns = 0;
+                    let start = Instant::now();
+                    for span in &spans {
+                        let pair = Instant::now();
+                        let entered = span.enter();
+                        black_box(&entered);
+                        drop(entered);
+                        if cold {
+                            ns += pair.elapsed().as_nanos();
+                            work();
+                        }
+                    }
+                    if cold {
+                        ns as f64
+                    } else {
+                        start.elapsed().as_nanos() as f64
+                    }
+                })
+                .collect();
+            frames.sort_by(f64::total_cmp);
+            frames[ROUNDS / 2]
+        };
+        let mut rows = Vec::new();
+        let mut measure = |label: &str, dispatch: bevy::log::tracing::Dispatch, on: bool| {
+            tracing::dispatcher::with_default(&dispatch, || {
+                want_spans(label != "no spans");
+                rc_core::perf::set_enabled(on);
+                rows.push((label.to_string(), frame(false), frame(true)));
+                rc_core::perf::set_enabled(false);
+            });
+        };
+        use bevy::log::tracing::Dispatch;
+        measure(
+            "no spans",
+            Dispatch::new(Registry::default().with(ours()).with(filter())),
+            false,
+        );
+        measure("registry", Dispatch::new(Registry::default()), false);
+        measure(
+            "registry + filter",
+            Dispatch::new(Registry::default().with(filter())),
+            false,
+        );
+        measure(
+            "registry + ours, on",
+            Dispatch::new(Registry::default().with(SystemTimes)),
+            true,
+        );
+        for on in [false, true] {
+            measure(
+                if on {
+                    "game, measures on"
+                } else {
+                    "game, measures off"
+                },
+                Dispatch::new(Registry::default().with(ours()).with(filter()).with(sink())),
+                on,
+            );
+        }
+        let (_, warm0, cold0) = rows[0].clone();
+        println!("ns per enter/exit pair, over the frame without spans (median of {ROUNDS} frames of {SYSTEMS}):");
+        for (label, warm, cold) in &rows {
+            println!(
+                "{label:>22}: warm {:6.1} ns, cold {:6.1} ns  (cold, 2,000 pairs: {:.3} ms)",
+                (warm - warm0) / SYSTEMS as f64,
+                (cold - cold0) / SYSTEMS as f64,
+                (cold - cold0) / SYSTEMS as f64 * 2_000. / 1e6,
+            );
+        }
+    }
 }
