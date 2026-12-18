@@ -492,7 +492,7 @@ async fn the_reach_page_is_an_admins_and_invents_no_number() {
     // nothing collected: every source but the hub's accounts says why it has no number
     let summary =
         body(admin_get(&hub, "/v1/admin/reach/summary?days=90", Some(&cookie)).await).await;
-    assert_eq!(summary["daily"].as_array().unwrap().len(), 90);
+    assert_eq!(summary["daily"].as_array().unwrap().len(), 90); // hygiene: the 90 days the request asked for, not content
     for kpi in summary["week"]["kpis"].as_array().unwrap() {
         if kpi["value"].is_null() {
             assert_ne!(kpi["status"], "ok", "{kpi}");
