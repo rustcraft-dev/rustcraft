@@ -14,6 +14,9 @@ EnvironmentFile=/etc/default/rustcraft-update-%i
 # never squeezes the official server. awk is run with no shell: in `sh -c '… "…$2…"'`, the shell
 # took `$2` for its own (empty), awk saw `!( >= …)` and every run was skipped
 ExecCondition=/usr/bin/awk "/^MemAvailable:/ { exit !($$2 >= 1536 * 1024) }" /proc/meminfo
-ExecStart=/usr/local/sbin/rustcraft-autoupdate.sh
+# the script of the stack's own checkout (main, for the test server), not /usr/local/sbin's: the
+# official server's updates install there the script of the stable, which can lack a setting of
+# this stack (AUTO_CI)
+ExecStart=/bin/bash ${REPO}/ops/systemd/rustcraft-autoupdate.sh
 TimeoutStartSec=5min
 Nice=15
