@@ -5541,7 +5541,7 @@
     "item.ShipGantry": "Portique de montage",
     "codex.item.ShipGantry": "Construit un vaisseau entier devant lui, d’après un plan du jeu ou un plan que tu as enregistré. Clic droit pour en choisir un. Il prend les pièces sur toi et dans les coffres à côté.",
     "summary.ShipGantry": "Construit un vaisseau d’après un plan.",
-    "item.HangarCurtain": "Rideau d'air",
+    "item.HangarCurtain": "Rideau d’air",
     "codex.item.HangarCurtain": "Une nappe d’air tenue dans un cadre. Alimenté par un réseau électrique, il garde l’air d’une pièce tandis que joueurs, vaisseaux et objets le traversent, comme le rideau d’un [[Airlock|sas]] ; sans courant, ce n’est qu’une ouverture. Il prend 100 W par bloc, et le signal l’éteint. Pose-en un mur derrière les [[HangarPanel|panneaux]] d’une porte de hangar. Voir le [[guide:orbital-stations|guide des stations]].",
     "summary.HangarCurtain": "Garde l’air d’une pièce tant qu’il a du courant ; les vaisseaux le traversent.",
     "item.HangarPanel": "Panneau de hangar",
