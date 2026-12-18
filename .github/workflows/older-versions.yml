@@ -8,7 +8,7 @@ name: Older versions
 # starts. A try at starting it on Linux, under a virtual display, says whether it runs. Started by
 # hand (Actions > Older versions > Run workflow), on main only: the xtask, the patches and the list
 # are main's, the code built the tag's.
-run-name: Older version ${{ inputs.tag }}${{ inputs.try && ' (try)' || '' }}
+run-name: Older version ${{ inputs.tag }}${{ !inputs.publish && ' (build only)' || inputs.try && ' (try)' || '' }}
 
 on:
   workflow_dispatch:
@@ -24,6 +24,10 @@ on:
         default: linux windows
       try:
         description: Publish under test/ of the Forge, not in the real list
+        type: boolean
+        default: true
+      publish:
+        description: Publish at all (off, it only builds and tries to start it)
         type: boolean
         default: true
 
@@ -277,7 +281,7 @@ jobs:
     needs: [prepare, import, build, smoke]
     # a version whose build failed on every system is listed too, as unavailable
     if: >-
-      !cancelled() && needs.prepare.result == 'success' &&
+      !cancelled() && inputs.publish && needs.prepare.result == 'success' &&
       (needs.import.result == 'success' || needs.build.result == 'success' ||
        needs.build.result == 'failure')
     runs-on: ubuntu-latest
@@ -339,6 +343,7 @@ jobs:
         FORGE_URL: ${{ needs.prepare.outputs.forge_url }}
         PREFIX: ${{ needs.prepare.outputs.prefix }}
       run: |
+        set -o pipefail
         mkdir -p dist
         # what versions.json says first, then the build (the systems built are kept, and one
         # that did not build is left out), then the try at starting it
@@ -382,6 +387,19 @@ jobs:
         cargo xtask ship sign --out forge --key-env LAUNCHER_SIGNING_KEY --check-embedded
         unset LAUNCHER_SIGNING_KEY
         cargo xtask ship verify --out forge
-        cargo xtask ship upload --out forge --host "$FORGE_SSH_HOST" --ssh-key "$ssh_key" \
-          --known-hosts "$known" --prefix "$PREFIX"
+        # rrsync lets one sender at a time into the Forge, and others than the channels' jobs send
+        # there (the builds of the web): wait for its turn. Sending again is safe: what is there
+        # already is skipped
+        for attempt in 1 2 3 4 5 6 7 8 9 10; do
+          if cargo xtask ship upload --out forge --host "$FORGE_SSH_HOST" --ssh-key "$ssh_key" \
+            --known-hosts "$known" --prefix "$PREFIX" 2>&1 | tee upload.log; then
+            break
+          fi
+          if ! grep -q "Another instance of rrsync" upload.log || [ "$attempt" = 10 ]; then
+            echo "::error::the upload failed"
+            exit 1
+          fi
+          echo "::notice::the Forge is busy with another upload: again in a minute ($attempt)"
+          sleep 60
+        done
         echo "Published $TAG ($state${reason:+: $reason}) to the older versions of ${FORGE_URL}" >> "$GITHUB_STEP_SUMMARY"
