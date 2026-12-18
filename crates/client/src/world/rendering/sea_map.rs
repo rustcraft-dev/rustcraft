@@ -34,9 +34,7 @@ use shared::world::{
 };
 use shared::CHUNK_SIZE;
 
-use super::climate::{
-    column_rows, laid, write_column, ClimateWrites, WorldBiomes, CLIMATE_MAP_SIZE,
-};
+use super::climate::{column_rows, laid, ClimateWrites, WorldBiomes, CLIMATE_MAP_SIZE};
 use crate::frame_work::{self, Work};
 use crate::portal::PortalCamera;
 use crate::world::chart::WorldChart;
@@ -82,6 +80,10 @@ pub struct SeaColumn {
 
 impl SeaColumn {
     /// Whether the column is water at its top.
+    #[allow(
+        dead_code,
+        reason = "for the foam and the sound of the sea (lots L3, L4)"
+    )]
     pub fn is_water(&self) -> bool {
         self.depth > 0
     }
@@ -150,10 +152,6 @@ pub fn new_sea_map() -> Image {
 }
 
 /// The start of the texel of the column `(x, z)` in the data of `map`, wrapped around.
-#[allow(
-    dead_code,
-    reason = "for the foam and the sound of the sea (lots L3, L4)"
-)]
 fn texel_start(map: &Image, x: i32, z: i32) -> usize {
     let size = map.width() as i32;
     ((z.rem_euclid(size) * size + x.rem_euclid(size)) * 4) as usize
@@ -298,63 +296,141 @@ fn scan_chunk_column(chunks: &[(i32, Chunk)]) -> Vec<[u8; 4]> {
         .collect()
 }
 
+/// The columns along a side of the window `shore_distances` reads: those of a chunk column and
+/// those within `SHORE_REACH` of it.
+const WINDOW: usize = (CHUNK_SIZE + 2 * SHORE_REACH) as usize;
+
 /// Works out again the distances to the shore of the columns of the chunk column `place` of
 /// `map`, from the columns of `map` within `SHORE_REACH` of them: the straight distance to the
-/// nearest known column of land, at least 1 in the water. Returns its texels, by `x * 16 + z`.
-fn shore_distances(map: &mut Image, place: IVec2) -> Vec<[u8; 4]> {
+/// nearest known column of land, at least 1 in the water. Returns its texels, by `x * 16 + z`,
+/// if one of them changed. A column that is not water keeps 0, which it always holds.
+fn shore_distances(map: &mut Image, place: IVec2) -> Option<Vec<[u8; 4]>> {
     let reach = SHORE_REACH as usize;
-    let window = CHUNK_SIZE as usize + 2 * reach;
+    let side = CHUNK_SIZE as usize;
     let corner = place * CHUNK_SIZE - SHORE_REACH;
-    let Some(data) = map.data.as_ref() else {
-        return Vec::new();
-    };
     let size = map.texture_descriptor.size.width as i32;
-    let at = |x: i32, z: i32| ((z.rem_euclid(size) * size + x.rem_euclid(size)) * 4) as usize;
-    let land: Vec<bool> = (0..window * window)
-        .map(|index| {
-            let (i, j) = ((index / window) as i32, (index % window) as i32);
-            let start = at(corner.x + i, corner.y + j);
-            column_of(data[start..start + 4].try_into().unwrap())
-                .is_some_and(|column| !column.is_water())
-        })
-        .collect();
+    let data = map.data.as_mut()?;
+    // The start of the texel of the column (i, j) of the window, wrapped around
+    let xs: [usize; WINDOW] =
+        std::array::from_fn(|i| ((corner.x + i as i32).rem_euclid(size) * 4) as usize);
+    let zs: [usize; WINDOW] =
+        std::array::from_fn(|j| ((corner.y + j as i32).rem_euclid(size) * size * 4) as usize);
+    let at = |i: usize, j: usize| zs[j] + xs[i];
+    let water = |data: &[u8], i: usize, j: usize| data[at(i, j)] > 0;
+    if !(reach..reach + side).any(|i| (reach..reach + side).any(|j| water(data, i, j))) {
+        return None;
+    }
+    let mut land = [false; WINDOW * WINDOW];
+    for i in 0..WINDOW {
+        for j in 0..WINDOW {
+            let start = at(i, j);
+            // known (a height) and not water
+            land[i * WINDOW + j] = data[start] == 0 && (data[start + 2] | data[start + 3]) != 0;
+        }
+    }
     // For each row of the window along z, and each column of the chunk along x, the square of
     // the distance to the nearest land along x
     let far = (SHORE_REACH * SHORE_REACH + 1) as u32;
-    let side = CHUNK_SIZE as usize;
-    let mut along_x = vec![far; window * side];
-    for j in 0..window {
-        for x in 0..side {
-            let i = x + reach;
-            along_x[j * side + x] = (0..=reach)
-                .find(|&d| land[(i - d) * window + j] || land[(i + d) * window + j])
-                .map_or(far, |d| (d * d) as u32);
+    let mut along_x = [far; WINDOW * CHUNK_SIZE as usize];
+    if land.contains(&true) {
+        for j in 0..WINDOW {
+            for x in 0..side {
+                let i = x + reach;
+                along_x[j * side + x] = (0..=reach)
+                    .find(|&d| land[(i - d) * WINDOW + j] || land[(i + d) * WINDOW + j])
+                    .map_or(far, |d| (d * d) as u32);
+            }
         }
     }
+    let mut changed = false;
     let mut texels = Vec::with_capacity(side * side);
-    let data = map.data.as_mut().unwrap();
     for x in 0..side {
         for z in 0..side {
             let j = z + reach;
-            let squared = (0..=2 * reach)
-                .map(|k| {
-                    along_x[(j + k - reach) * side + x] + ((k as i32 - SHORE_REACH).pow(2) as u32)
-                })
-                .min()
-                .unwrap_or(far);
-            let start = at(corner.x + (x + reach) as i32, corner.y + j as i32);
+            let start = at(x + reach, j);
             let texel = &mut data[start..start + 4];
-            let is_water = texel[0] > 0;
-            let shore = if is_water {
-                ((squared as f32).sqrt().round() as i32).clamp(1, SHORE_REACH) as u8
-            } else {
-                0
-            };
-            texel[1] = shore | (texel[1] & OPEN_SEA);
+            if texel[0] > 0 {
+                let squared = (0..=2 * reach)
+                    .map(|k| {
+                        along_x[(j + k - reach) * side + x]
+                            + ((k as i32 - SHORE_REACH).pow(2) as u32)
+                    })
+                    .min()
+                    .unwrap_or(far);
+                let shore = ((squared as f32).sqrt().round() as i32).clamp(1, SHORE_REACH) as u8;
+                let green = shore | (texel[1] & OPEN_SEA);
+                changed |= texel[1] != green;
+                texel[1] = green;
+            }
             texels.push(<[u8; 4]>::try_from(&*texel).unwrap());
         }
     }
-    texels
+    changed.then_some(texels)
+}
+
+/// What laying a scan on the map changed of a chunk column (`lay_scan`), the least first.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Change {
+    Nothing,
+    /// Depths, surfaces or the open sea, which leave every distance to the shore as it was.
+    Texels,
+    /// Which columns are water, but not which are land: its own distances to the shore.
+    Water,
+    /// Which columns are land: the distances of the chunk columns around it as well.
+    Land,
+}
+
+/// Writes the texels of a scan of the chunk column `place` on `map`, by `x * 16 + z`, keeping
+/// the distance to the shore of each column that was water and still is, and says what changed.
+fn lay_scan(map: &mut Image, place: IVec2, texels: &[[u8; 4]]) -> Change {
+    let size = map.width() as i32;
+    let Some(data) = map.data.as_mut() else {
+        return Change::Nothing;
+    };
+    // (the depth of a column known is never 0 in the water, nor its height anywhere)
+    let water = |texel: [u8; 4]| texel[0] > 0;
+    let land = |texel: [u8; 4]| texel[0] == 0 && (texel[2] | texel[3]) != 0;
+    // the map's side is a number of chunk columns
+    let corner = (place * CHUNK_SIZE).rem_euclid(IVec2::splat(size));
+    let mut change = Change::Nothing;
+    for (index, texel) in texels.iter().enumerate() {
+        let local = IVec2::new(index as i32 / CHUNK_SIZE, index as i32 % CHUNK_SIZE);
+        let at = corner + local;
+        let start = ((at.y * size + at.x) * 4) as usize;
+        let old: [u8; 4] = data[start..start + 4].try_into().unwrap();
+        let mut new = *texel;
+        if water(old) && water(new) {
+            new[1] |= old[1] & !OPEN_SEA;
+        }
+        if new != old {
+            change = change.max(if land(old) != land(new) {
+                Change::Land
+            } else if water(old) != water(new) {
+                Change::Water
+            } else {
+                Change::Texels
+            });
+            data[start..start + 4].copy_from_slice(&new);
+        }
+    }
+    change
+}
+
+/// The texels of the chunk column `place` of `map`, by `x * 16 + z`.
+fn column_texels(map: &Image, place: IVec2) -> Vec<[u8; 4]> {
+    (0..CHUNK_SIZE * CHUNK_SIZE)
+        .map(|index| {
+            let local = IVec2::new(index / CHUNK_SIZE, index % CHUNK_SIZE);
+            let start = texel_start(
+                map,
+                place.x * CHUNK_SIZE + local.x,
+                place.y * CHUNK_SIZE + local.y,
+            );
+            map.data.as_ref().unwrap()[start..start + 4]
+                .try_into()
+                .unwrap()
+        })
+        .collect()
 }
 
 /// The chunk columns being scanned, and those whose shore is to be worked out again.
@@ -448,37 +524,12 @@ pub fn update_sea_map_system(
     if let Some(image) = images.get_mut_untracked(&materials.sea_map) {
         if image.width() == CLIMATE_MAP_SIZE {
             let size = image.width() as i32;
-            for (place, texels) in &done {
-                write_column(image, *place, texels);
-                if texels.iter().any(|texel| texel[1] & OPEN_SEA != 0) {
-                    sea.open.insert(*place);
-                } else {
-                    sea.open.remove(place);
-                }
-            }
-            // their shores at once, those around them after
-            for (place, _) in &done {
-                let texels = shore_distances(image, *place);
-                writes.sea_map = materials.sea_map.id();
-                writes.sea_columns.push(column_rows(*place, &texels, size));
-                for dx in -1..=1 {
-                    for dz in -1..=1 {
-                        if (dx, dz) != (0, 0) {
-                            sea.shores.insert(*place + IVec2::new(dx, dz));
-                        }
-                    }
-                }
-            }
             // the nearest to the camera first
             let centre = cameras.iter().next().map_or(IVec2::ZERO, |camera| {
                 let at = camera.translation().floor().as_ivec3();
                 at.xz().div_euclid(IVec2::splat(CHUNK_SIZE))
             });
-            let mut shores: Vec<IVec2> = sea.shores.iter().copied().collect();
-            shores.sort_by_key(|place| (*place - centre).length_squared());
-            for place in shores.into_iter().take(SHORES_PER_FRAME) {
-                sea.shores.remove(&place);
-                let texels = shore_distances(image, place);
+            for (place, texels) in lay_scans(sea, image, done, centre) {
                 writes.sea_map = materials.sea_map.id();
                 writes.sea_columns.push(column_rows(place, &texels, size));
             }
@@ -497,8 +548,14 @@ pub fn update_sea_map_system(
         return;
     }
     let mut nearest: Vec<IVec2> = sea.dirty.iter().copied().collect();
-    nearest.sort_by_key(|column| (*column - centre).length_squared());
-    for column in nearest.into_iter().take(free) {
+    let count = nearest.len().min(free);
+    let distance = |column: &IVec2| (*column - centre).length_squared();
+    if count < nearest.len() {
+        nearest.select_nth_unstable_by_key(count - 1, distance);
+    }
+    nearest.truncate(count);
+    nearest.sort_unstable_by_key(distance);
+    for column in nearest {
         sea.dirty.remove(&column);
         let chunks = column_chunks(
             &world_map.blocks,
@@ -510,6 +567,66 @@ pub fn update_sea_map_system(
         let task = frame_work::spawn(async move { scan_chunk_column(&chunks) });
         sea.tasks.insert(column, (way_of(column), task));
     }
+}
+
+/// Lays the scans `done` on `image`, works out the distances to the shore around them, and
+/// those of the chunk columns waiting nearest to `centre`. Returns the chunk columns of the maps
+/// written, with their texels, for the texture.
+fn lay_scans(
+    sea: &mut SeaMap,
+    image: &mut Image,
+    done: Vec<(IVec2, Vec<[u8; 4]>)>,
+    centre: IVec2,
+) -> Vec<(IVec2, Vec<[u8; 4]>)> {
+    let mut written = Vec::new();
+    let mut changes = Vec::with_capacity(done.len());
+    for (place, texels) in &done {
+        changes.push((*place, lay_scan(image, *place, texels)));
+        if texels.iter().any(|texel| texel[1] & OPEN_SEA != 0) {
+            sea.open.insert(*place);
+        } else {
+            sea.open.remove(place);
+        }
+    }
+    // Their shores at once, after every scan is laid, those around a change of the land after:
+    // the window of a chunk column's distances (`shore_distances`) holds the chunk columns
+    // around it and no more.
+    for (place, change) in &changes {
+        if *change == Change::Land {
+            for dx in -1..=1 {
+                for dz in -1..=1 {
+                    if (dx, dz) != (0, 0) {
+                        sea.shores.insert(*place + IVec2::new(dx, dz));
+                    }
+                }
+            }
+        }
+    }
+    for (place, change) in changes {
+        if change >= Change::Water {
+            sea.shores.remove(&place);
+            shore_distances(image, place);
+        }
+        if change > Change::Nothing {
+            written.push((place, column_texels(image, place)));
+        }
+    }
+    // the nearest to the camera first
+    if !sea.shores.is_empty() {
+        let mut shores: Vec<IVec2> = sea.shores.iter().copied().collect();
+        let count = shores.len().min(SHORES_PER_FRAME);
+        if count < shores.len() {
+            shores
+                .select_nth_unstable_by_key(count - 1, |place| (*place - centre).length_squared());
+        }
+        for place in &shores[..count] {
+            sea.shores.remove(place);
+            if let Some(texels) = shore_distances(image, *place) {
+                written.push((*place, texels));
+            }
+        }
+    }
+    written
 }
 
 /// The chunks of the chunk column `column` held in `map` from `top` down to `bottom`, with their
@@ -524,6 +641,7 @@ fn column_chunks(map: &ChunkMap, column: IVec2, top: i32, bottom: i32) -> Vec<(i
 
 #[cfg(test)]
 mod tests {
+    use super::super::climate::write_column;
     use super::*;
     use shared::world::BlockDirection;
 
@@ -758,5 +876,198 @@ mod tests {
         );
         // the open sea's bit lies above every distance to the shore
         assert!(SHORE_REACH < i32::from(OPEN_SEA));
+    }
+
+    /// The distances to the shore worked out again only where a scan changed which columns are
+    /// land or water must end, once every chunk column waiting is worked out, as they are worked
+    /// out from nothing over the last scans of every column: the land rising and sinking, the
+    /// water seen deeper, chunk columns dropped, several in a frame or one.
+    #[test]
+    fn the_shores_worked_out_where_scans_change_them_are_those_worked_out_from_nothing() {
+        let mut sea = SeaMap::default();
+        let mut image = new_sea_map();
+        let mut last: HashMap<IVec2, Vec<[u8; 4]>> = HashMap::default();
+        let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+        let mut random = |below: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % below
+        };
+        let side = 6;
+        for frame in 0..400 {
+            let batch: Vec<(IVec2, Vec<[u8; 4]>)> = (0..random(8))
+                .map(|_| {
+                    let place = IVec2::new(random(side) as i32 - 2, random(side) as i32 - 2);
+                    let texels = match random(6) {
+                        0 => vec![[0; 4]; (CHUNK_SIZE * CHUNK_SIZE) as usize],
+                        kind => coast_scan(place, 4 * kind as u32, random(9) as i32 * 4 - 16),
+                    };
+                    last.insert(place, texels.clone());
+                    (place, texels)
+                })
+                .collect();
+            let centre = IVec2::new(frame % 5, 0);
+            lay_scans(&mut sea, &mut image, batch, centre);
+        }
+        while !sea.shores.is_empty() {
+            lay_scans(&mut sea, &mut image, Vec::new(), IVec2::ZERO);
+        }
+
+        let scanned = |x: i32, z: i32| {
+            let place = IVec2::new(x, z).div_euclid(IVec2::splat(CHUNK_SIZE));
+            let local = IVec2::new(x, z) - place * CHUNK_SIZE;
+            last.get(&place).map_or([0; 4], |texels| {
+                texels[(local.x * CHUNK_SIZE + local.y) as usize]
+            })
+        };
+        let land = |x: i32, z: i32| column_of(scanned(x, z)).is_some_and(|c| !c.is_water());
+        let blocks = -3 * CHUNK_SIZE..(side as i32 - 1) * CHUNK_SIZE;
+        for x in blocks.clone() {
+            for z in blocks.clone() {
+                let mut expected = scanned(x, z);
+                if expected[0] > 0 {
+                    let reach = -SHORE_REACH..=SHORE_REACH;
+                    let squared = reach
+                        .clone()
+                        .flat_map(|dx| reach.clone().map(move |dz| (dx, dz)))
+                        .filter(|(dx, dz)| land(x + dx, z + dz))
+                        .map(|(dx, dz)| dx * dx + dz * dz)
+                        .min()
+                        .unwrap_or(SHORE_REACH * SHORE_REACH + 1);
+                    expected[1] |=
+                        ((squared as f32).sqrt().round() as i32).clamp(1, SHORE_REACH) as u8;
+                }
+                let start = texel_start(&image, x, z);
+                assert_eq!(
+                    image.data.as_ref().unwrap()[start..start + 4],
+                    expected,
+                    "{x} {z}"
+                );
+            }
+        }
+    }
+
+    /// The texels of a scan of the chunk column `column` of a world of coasts and islands: the
+    /// ground at `ground(x, z)` raised by `rise`, the sea up to `SEA_LEVEL` over it, its water
+    /// seen `seen` blocks deep at most (the chunks under it not loaded yet).
+    fn coast_scan(column: IVec2, seen: u32, rise: i32) -> Vec<[u8; 4]> {
+        let ground = |x: i32, z: i32| {
+            let (x, z) = (x as f32, z as f32);
+            rise + (SEA_LEVEL as f32 - 12.0
+                + 30.0 * (x / 37.0).sin() * (z / 53.0).cos()
+                + 8.0 * ((x + z) / 11.0).sin()) as i32
+        };
+        (0..CHUNK_SIZE * CHUNK_SIZE)
+            .map(|index| {
+                let (x, z) = (
+                    column.x * CHUNK_SIZE + index / CHUNK_SIZE,
+                    column.y * CHUNK_SIZE + index % CHUNK_SIZE,
+                );
+                let top = ground(x, z);
+                let surface = SEA_LEVEL + 1;
+                texel(Some(if top < surface {
+                    Scanned {
+                        surface,
+                        depth: ((surface - top) as u32).min(seen),
+                        open: true,
+                    }
+                } else {
+                    Scanned {
+                        surface: top,
+                        depth: 0,
+                        open: false,
+                    }
+                }))
+            })
+            .collect()
+    }
+
+    /// The time `update_sea_map_system` spends on the main thread laying scans and working out
+    /// shores, at a render distance of 32 over a coast: scans of columns already known (chunks
+    /// coming under or over them), then a flight where each new chunk column is scanned as its
+    /// chunks arrive and the columns left behind are dropped.
+    ///
+    /// ```sh
+    /// cargo test -p client --lib --release -- --ignored --nocapture bench_sea_map
+    /// ```
+    #[test]
+    #[ignore = "a benchmark: run it in release"]
+    fn bench_sea_map_lay_scans() {
+        use std::time::{Duration, Instant};
+        const RD: i32 = 32;
+        let mut sea = SeaMap::default();
+        let mut image = new_sea_map();
+        let around = |centre: IVec2| {
+            (-RD..=RD).flat_map(move |dx| (-RD..=RD).map(move |dz| centre + IVec2::new(dx, dz)))
+        };
+        let mut centre = IVec2::ZERO;
+        // settled
+        let all: Vec<(IVec2, Vec<[u8; 4]>)> =
+            around(centre).map(|c| (c, coast_scan(c, 255, 0))).collect();
+        for batch in all.chunks(SCANS_IN_FLIGHT) {
+            lay_scans(&mut sea, &mut image, batch.to_vec(), centre);
+        }
+        while !sea.shores.is_empty() {
+            lay_scans(&mut sea, &mut image, Vec::new(), centre);
+        }
+
+        // known columns scanned again, 64 a frame
+        let frames = 200;
+        let mut spent = Duration::ZERO;
+        let mut written = 0;
+        for frame in 0..frames {
+            let batch: Vec<_> = all
+                .iter()
+                .cycle()
+                .skip(frame * SCANS_IN_FLIGHT)
+                .take(SCANS_IN_FLIGHT)
+                .cloned()
+                .collect();
+            let start = Instant::now();
+            written += lay_scans(&mut sea, &mut image, batch, centre).len();
+            spent += start.elapsed();
+        }
+        let rescans = spent.as_secs_f64() * 1e3 / frames as f64;
+        println!(
+            "rescans of known columns: {rescans:.3} ms/frame, {:.1} columns written/frame",
+            written as f64 / frames as f64
+        );
+        while !sea.shores.is_empty() {
+            lay_scans(&mut sea, &mut image, Vec::new(), centre);
+        }
+
+        // a flight along x, a chunk column each 32 frames (30 blocks/s at 60 frames/s): the new
+        // columns scanned 6 times as their chunks come, deeper each time, those behind dropped
+        let mut waiting: std::collections::VecDeque<(IVec2, Vec<[u8; 4]>)> = default();
+        let steps = 12;
+        let mut spent = Duration::ZERO;
+        let mut written = 0;
+        let mut frames = 0;
+        for _ in 0..steps {
+            centre.x += 1;
+            for dz in -RD..=RD {
+                waiting.push_back((centre + IVec2::new(-RD - 1, dz), vec![[0; 4]; 256]));
+            }
+            for pass in 0..6 {
+                for dz in -RD..=RD {
+                    let column = centre + IVec2::new(RD, dz);
+                    waiting.push_back((column, coast_scan(column, 4 + 16 * pass, 0)));
+                }
+            }
+            for _ in 0..32 {
+                let take = waiting.len().min(SCANS_IN_FLIGHT);
+                let batch: Vec<_> = waiting.drain(..take).collect();
+                let start = Instant::now();
+                written += lay_scans(&mut sea, &mut image, batch, centre).len();
+                spent += start.elapsed();
+                frames += 1;
+            }
+        }
+        let flight = spent.as_secs_f64() * 1e3 / frames as f64;
+        println!(
+            "flight: {flight:.3} ms/frame, {:.1} columns written/frame",
+            written as f64 / frames as f64
+        );
     }
 }
