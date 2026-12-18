@@ -1049,3 +1049,301 @@ fn bench_portal_far() {
     }
     println!("BENCH_RESULT {}", serde_json::Value::Object(results));
 }
+
+/// The cost of the UI in a world with no menu open: the UI nodes (all, those under
+/// `Display::None`, which Bevy still visits, and those hidden by `Visibility` only, which it lays
+/// out), the nodes whose `Node`, text or colours some system wrote in each frame, and the time of
+/// Bevy's UI systems and of the HUD's. `cargo test` skips it; run it in release, with the systems
+/// timed:
+///
+/// ```sh
+/// BENCH_SYSTEMS=1 cargo test -p client --release --lib e2e::bench::bench_hud_ui -- --ignored --nocapture
+/// ```
+#[test]
+#[ignore = "benchmark: run it in release with --ignored"]
+fn bench_hud_ui() {
+    use std::collections::HashMap;
+
+    use bevy::ecs::schedule::Schedules;
+    use bevy::text::{EditableText, TextColor, TextSpan};
+    use bevy::ui::{ComputedUiRenderTargetInfo, ContentSize};
+
+    use super::game::enter_world_with;
+    use super::harness::Options;
+
+    /// The nodes changed in each frame, by kind, counted by `count_changes`.
+    #[derive(Resource, Default)]
+    struct Changes {
+        frames: u32,
+        by_kind: HashMap<&'static str, HashMap<Entity, u32>>,
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn count_changes(
+        mut changes: ResMut<Changes>,
+        node: Query<Entity, (Changed<Node>, With<Node>)>,
+        content: Query<Entity, (Changed<ContentSize>, With<Node>)>,
+        text: Query<Entity, Or<(Changed<Text>, Changed<TextSpan>)>>,
+        color: Query<Entity, (Changed<TextColor>, With<Node>)>,
+        background: Query<Entity, (Changed<BackgroundColor>, With<Node>)>,
+        image: Query<Entity, (Changed<ImageNode>, With<Node>)>,
+        visibility: Query<Entity, (Changed<Visibility>, With<Node>)>,
+        transform: Query<Entity, (Changed<UiTransform>, With<Node>)>,
+        editable: Query<Entity, Or<(Changed<EditableText>, Changed<TextFont>)>>,
+        target: Query<Entity, (Changed<ComputedUiRenderTargetInfo>, With<Node>)>,
+    ) {
+        changes.frames += 1;
+        let kinds = [
+            ("Node", node.iter().collect::<Vec<_>>()),
+            ("ContentSize", content.iter().collect()),
+            ("Text", text.iter().collect()),
+            ("TextColor", color.iter().collect()),
+            ("BackgroundColor", background.iter().collect()),
+            ("ImageNode", image.iter().collect()),
+            ("Visibility", visibility.iter().collect()),
+            ("UiTransform", transform.iter().collect()),
+            ("EditableText/TextFont", editable.iter().collect()),
+            ("RenderTargetInfo", target.iter().collect()),
+        ];
+        for (kind, entities) in kinds {
+            let counts = changes.by_kind.entry(kind).or_default();
+            for entity in entities {
+                *counts.entry(entity).or_default() += 1;
+            }
+        }
+    }
+
+    /// The entity's `Name`, else that of its nearest named ancestor, with the first component of
+    /// ours on the entity or an ancestor.
+    fn label(world: &World, entity: Entity) -> String {
+        let mut name = None;
+        let mut ours = None;
+        let mut at = Some(entity);
+        while let Some(e) = at {
+            if name.is_none() {
+                name = world.get::<Name>(e).map(|n| n.as_str().to_string());
+            }
+            if ours.is_none() {
+                ours = world.inspect_entity(e).ok().and_then(|mut infos| {
+                    infos
+                        .find(|info| info.name().to_string().starts_with("client::"))
+                        .map(|info| info.name().shortname().to_string())
+                });
+            }
+            if name.is_some() && ours.is_some() {
+                break;
+            }
+            at = world.get::<ChildOf>(e).map(ChildOf::parent);
+        }
+        format!(
+            "{} / {}",
+            name.unwrap_or_else(|| "?".into()),
+            ours.unwrap_or_else(|| "?".into())
+        )
+    }
+
+    let mut h = enter_world_with(
+        GameFolder::new().with_world("Ui"),
+        "Ui",
+        Options {
+            width: 1920,
+            height: 1080,
+            ..Options::default()
+        },
+    );
+    // The render distance arrives and the HUD settles
+    h.frames(300);
+    // Review pictures of the HUD (`UI_SNAPSHOTS=1`); each panel is closed again before measuring
+    h.snapshot("hud");
+    for (key, name) in [(KeyCode::KeyE, "inventory"), (KeyCode::F3, "debug")] {
+        h.press(key);
+        h.frames(10);
+        h.snapshot(name);
+        h.press(key);
+        h.frames(10);
+    }
+
+    // The nodes, by root
+    let world = h.world_mut();
+    let mut nodes = world.query_filtered::<Entity, With<Node>>();
+    let nodes: Vec<Entity> = nodes.iter(world).collect();
+    let world = h.world();
+    let is_node = |e: Entity| world.get::<Node>(e).is_some();
+    let parent = |e: Entity| {
+        world
+            .get::<ChildOf>(e)
+            .map(ChildOf::parent)
+            .filter(|p| is_node(*p))
+    };
+    let mut roots: HashMap<Entity, (usize, usize, usize)> = HashMap::new();
+    let (mut under_none, mut hidden_laid_out) = (0, 0);
+    for &entity in &nodes {
+        let mut root = entity;
+        let mut none = false;
+        let mut at = Some(entity);
+        while let Some(e) = at {
+            none |= world.get::<Node>(e).unwrap().display == Display::None;
+            root = e;
+            at = parent(e);
+        }
+        let hidden = !none
+            && world
+                .get::<InheritedVisibility>(entity)
+                .is_some_and(|v| !v.get());
+        under_none += none as usize;
+        hidden_laid_out += hidden as usize;
+        let counts = roots.entry(root).or_default();
+        counts.0 += 1;
+        counts.1 += none as usize;
+        counts.2 += hidden as usize;
+    }
+    println!(
+        "UI nodes: {} in {} roots; {under_none} under Display::None, {hidden_laid_out} hidden by \
+         Visibility only (laid out)",
+        nodes.len(),
+        roots.len()
+    );
+    let mut roots: Vec<_> = roots.into_iter().collect();
+    roots.sort_by_key(|(_, (all, ..))| std::cmp::Reverse(*all));
+    for (root, (all, none, hidden)) in roots.iter().take(30) {
+        println!(
+            "  root {:<50} {all:>5} nodes, {none:>5} under None, {hidden:>5} hidden laid out",
+            label(world, *root)
+        );
+    }
+
+    // The largest subtrees out of the layout: the topmost nodes with `Display::None`
+    let mut parked: Vec<(Entity, usize)> = Vec::new();
+    for &entity in &nodes {
+        let none = |e: Entity| world.get::<Node>(e).unwrap().display == Display::None;
+        let mut above = parent(entity);
+        let mut under_none = false;
+        while let Some(e) = above {
+            under_none |= none(e);
+            above = parent(e);
+        }
+        if none(entity) && !under_none {
+            let mut size = 0;
+            let mut stack = vec![entity];
+            while let Some(e) = stack.pop() {
+                size += 1;
+                if let Some(children) = world.get::<Children>(e) {
+                    stack.extend(children.iter().filter(|c| is_node(*c)));
+                }
+            }
+            parked.push((entity, size));
+        }
+    }
+    parked.sort_by_key(|(_, size)| std::cmp::Reverse(*size));
+    println!("The largest subtrees under Display::None:");
+    for (entity, size) in parked.iter().take(15) {
+        println!(
+            "  {size:>5} nodes  {} ({:?})",
+            label(world, *entity),
+            world.get::<Visibility>(*entity)
+        );
+    }
+
+    // The nodes written in each frame
+    h.world_mut().init_resource::<Changes>();
+    h.world_mut()
+        .resource_mut::<Schedules>()
+        .add_systems(Last, count_changes);
+    h.frames(2);
+    *h.world_mut().resource_mut::<Changes>() = Changes::default();
+    shared::perf::set_enabled(true);
+    crate::perf_report::systems::take_seconds();
+    // The time of each system in each frame, when timed (`BENCH_SYSTEMS`): its median over the
+    // frames is little moved by the other work of a busy machine
+    let frames = 600;
+    let mut samples: HashMap<String, Vec<f64>> = HashMap::new();
+    let start = Instant::now();
+    for frame in 0..frames {
+        h.frames(1);
+        for second in crate::perf_report::systems::take_seconds() {
+            let times = samples.entry(second.name).or_default();
+            times.resize(frame, 0.0);
+            times.push(second.total_ms);
+        }
+    }
+    let wall = start.elapsed().as_secs_f64() * 1e3 / frames as f64;
+    let changes = std::mem::take(&mut *h.world_mut().resource_mut::<Changes>());
+    let world = h.world();
+    println!("Changed nodes per frame, over {} frames:", changes.frames);
+    let mut kinds: Vec<_> = changes.by_kind.iter().collect();
+    kinds.sort_by_key(|(kind, _)| *kind);
+    for (kind, counts) in kinds {
+        let total: u32 = counts.values().sum();
+        println!(
+            "  {kind:<16} {:.1} per frame ({} entities)",
+            total as f64 / changes.frames as f64,
+            counts.len()
+        );
+        let mut by_label: HashMap<String, u32> = HashMap::new();
+        for (entity, count) in counts {
+            *by_label.entry(label(world, *entity)).or_default() += count;
+        }
+        let mut by_label: Vec<_> = by_label.into_iter().collect();
+        by_label.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+        for (label, count) in by_label.into_iter().take(12) {
+            println!(
+                "    {:>6.2} per frame  {label}",
+                count as f64 / changes.frames as f64
+            );
+        }
+    }
+
+    // The time of the systems: the mean and the median of each frame
+    println!("Frame: {wall:.2} ms of wall time");
+    if samples.is_empty() {
+        println!("Systems not timed: set BENCH_SYSTEMS=1");
+        return;
+    }
+    let median = |times: &[f64]| {
+        let mut times = times.to_vec();
+        times.resize(frames, 0.0);
+        times.sort_by(f64::total_cmp);
+        times[frames / 2]
+    };
+    let mean = |times: &[f64]| times.iter().sum::<f64>() / frames as f64;
+    let sum_of = |keep: &dyn Fn(&str) -> bool| {
+        let mut sum = vec![0.0; frames];
+        for (_, times) in samples.iter().filter(|(name, _)| keep(name)) {
+            for (frame, time) in times.iter().enumerate() {
+                sum[frame] += time;
+            }
+        }
+        sum
+    };
+    let is_ui = |name: &str| {
+        name.starts_with("bevy_ui::")
+            || name.starts_with("bevy_text::")
+            || name.contains("extract_ui")
+    };
+    let is_hud = |name: &str| name.starts_with("client::ui::");
+    for (what, keep) in [
+        (
+            "bevy_ui + bevy_text + UI extract",
+            &is_ui as &dyn Fn(&str) -> bool,
+        ),
+        ("client::ui", &is_hud),
+    ] {
+        let sum = sum_of(keep);
+        println!(
+            "{what}: mean {:.3}, median {:.3} ms/frame in {} systems",
+            mean(&sum),
+            median(&sum),
+            samples.keys().filter(|name| keep(name)).count()
+        );
+    }
+    let mut systems: Vec<_> = samples.iter().collect();
+    systems.sort_by(|a, b| mean(b.1).total_cmp(&mean(a.1)));
+    println!("UI systems, mean / median ms per frame:");
+    for (name, times) in systems.iter().filter(|(name, _)| is_ui(name)).take(20) {
+        println!("  {:.3} / {:.3}  {name}", mean(times), median(times));
+    }
+    println!("client::ui, the longest, mean / median ms per frame:");
+    for (name, times) in systems.iter().filter(|(name, _)| is_hud(name)).take(25) {
+        println!("  {:.3} / {:.3}  {name}", mean(times), median(times));
+    }
+}
