@@ -19,6 +19,7 @@ pub mod render_distance;
 pub mod render_scale;
 pub mod sea_map;
 pub mod shaders;
+pub mod sun_casters;
 pub mod video_memory;
 pub mod volumetric_fog;
 pub mod voxel;

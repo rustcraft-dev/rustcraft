@@ -161,6 +161,7 @@ pub fn add_client(app: &mut App, settings: ClientSettings) {
             crate::perf_report::plugin,
             crate::friends::plugin,
             crate::discord_presence::plugin,
+            crate::world::rendering::sun_casters::sun_casters_plugin,
         ));
     run_serial_schedules_on_one_thread(app);
 }

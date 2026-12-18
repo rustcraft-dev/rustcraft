@@ -29,6 +29,7 @@ use crate::state::{GameState, KeyMap};
 use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::UIMode;
 use crate::ui::theme;
+use crate::ui::widgets::parked::ParkWhileHidden;
 
 /// The distance of the middles of the tiles from the crosshair, and their side, in logical px.
 const RADIUS: f32 = 176.0;
@@ -253,6 +254,8 @@ pub fn spawn_spell_wheel(mut commands: Commands, assets: Res<AssetServer>, icons
             anchor(),
             UiTransform::IDENTITY,
             Visibility::Hidden,
+            // Hidden, its hundred nodes are out of Bevy's walks of the UI
+            ParkWhileHidden,
             Pickable::IGNORE,
             ChildOf(root),
         ))

@@ -880,9 +880,18 @@ fn cut_the_chunks_that_dissolve(
 }
 
 /// The transforms the world knows of what is drawn in the chart, while Bevy reads them, and how
-/// each was drawn.
+/// each was drawn; those of the frame before, kept for their room; and where the charts were
+/// when they were drawn.
 #[derive(Resource, Default)]
-struct Bent(EntityHashMap<(Transform, Transform)>);
+struct Bent {
+    now: EntityHashMap<(Transform, Transform)>,
+    before: EntityHashMap<(Transform, Transform)>,
+    charts: Charted,
+}
+
+/// Where the camera of each chart is and the ball it is over (`Chart::new`), by slot: a body
+/// that stays where it is through the same charts is drawn where it was.
+type Charted = [Option<(Vec3, Sheets)>; CHART_SLOTS];
 
 /// (the camera of the player is where it is, and that of a portal beside its twin as it is drawn)
 type Bendable = (
@@ -902,7 +911,8 @@ fn bend_the_bodies(
 ) {
     if world_chart.charts().next().is_none() {
         // once, for them to be read again where they are
-        for (entity, _) in bent.0.drain() {
+        bent.charts = Charted::default();
+        for (entity, _) in bent.now.drain() {
             if let Ok((_, mut transform, _)) = bodies.get_mut(entity) {
                 transform.set_changed();
             }
@@ -910,28 +920,47 @@ fn bend_the_bodies(
         return;
     }
     shared::perf_scope!("client.chart.bodies");
-    let before = std::mem::take(&mut bent.0);
+    let mut charts = Charted::default();
+    for (slot, chart) in world_chart.charts() {
+        charts[slot] = Some((chart.centre, *chart.sheets()));
+    }
+    let Bent {
+        now,
+        before,
+        charts: charted,
+    } = &mut *bent;
+    let same_charts = std::mem::replace(charted, charts) == charts;
+    std::mem::swap(now, before);
+    now.clear();
     for (entity, mut transform, is_camera) in &mut bodies {
         let known = *transform;
-        // through the chart of the ball it stands on: no other camera sees it
-        let mut drawn = world_chart
-            .holding(known.translation)
-            .map_or(known, |(_, chart)| chart.transform(&known));
-        if is_camera {
-            drawn.scale = known.scale;
-        }
-        if before.get(&entity).is_some_and(|(_, was)| *was == drawn) {
+        let was = before.get(&entity);
+        // what stays where it was through the same charts is drawn where it was
+        let drawn = match was {
+            Some((was_known, was_drawn)) if same_charts && *was_known == known => *was_drawn,
+            _ => {
+                // through the chart of the ball it stands on: no other camera sees it
+                let mut drawn = world_chart
+                    .holding(known.translation)
+                    .map_or(known, |(_, chart)| chart.transform(&known));
+                if is_camera {
+                    drawn.scale = known.scale;
+                }
+                drawn
+            }
+        };
+        if was.is_some_and(|(_, was)| *was == drawn) {
             *transform.bypass_change_detection() = drawn;
         } else {
             *transform = drawn;
         }
-        bent.0.insert(entity, (known, drawn));
+        now.insert(entity, (known, drawn));
     }
 }
 
 /// Gives the bodies back to where they are in the map, once Bevy read where they are drawn.
 fn give_the_bodies_back(bent: Res<Bent>, mut bodies: Query<&mut Transform, Bendable>) {
-    for (entity, (known, _)) in &bent.0 {
+    for (entity, (known, _)) in &bent.now {
         if let Ok(mut transform) = bodies.get_mut(*entity) {
             *transform.bypass_change_detection() = *known;
         }
@@ -1267,6 +1296,44 @@ mod tests {
             );
             assert!(drawn.distance(known.translation) > 5.0);
         }
+    }
+
+    /// The bug caught: a body drawn where it was in the frame before, though it moved or the
+    /// camera did (what stays where it was through the same charts is not bent again).
+    #[test]
+    fn a_body_that_moves_or_is_seen_from_elsewhere_is_drawn_anew() {
+        let mut app = App::new();
+        let ball = Arc::new(Ball::new(SMALL));
+        let eye = Vec3::new(20.0, 70.0, 10.0);
+        app.add_plugins(bevy::transform::TransformPlugin);
+        bend_from(&mut app, ball.clone(), eye);
+        let body = app
+            .world_mut()
+            .spawn((
+                Transform::from_xyz(120.0, 66.0, -90.0),
+                Visibility::default(),
+            ))
+            .id();
+        app.update();
+        let drawn_at = |app: &App| {
+            app.world()
+                .get::<GlobalTransform>(body)
+                .unwrap()
+                .translation()
+        };
+        // the body moves, then the camera
+        let moved = Vec3::new(140.0, 66.0, -70.0);
+        app.world_mut()
+            .get_mut::<Transform>(body)
+            .unwrap()
+            .translation = moved;
+        app.update();
+        assert_eq!(drawn_at(&app), Chart::new(ball.clone(), eye).point(moved));
+        let elsewhere = Vec3::new(-60.0, 70.0, 40.0);
+        app.world_mut().resource_mut::<WorldChart>().chart =
+            Some(Chart::new(ball.clone(), elsewhere));
+        app.update();
+        assert_eq!(drawn_at(&app), Chart::new(ball, elsewhere).point(moved));
     }
 
     /// The bug caught: below 100 % of render scale, the picture of the world lay tilted and off
