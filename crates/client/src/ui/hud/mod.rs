@@ -47,6 +47,7 @@ pub mod fps_counter;
 pub mod gauges;
 pub mod grapple_mark;
 pub mod health;
+pub mod helm_parts;
 pub mod highlights;
 pub mod hit_marker;
 pub mod hotbar;
@@ -102,6 +103,7 @@ pub fn hud_plugin(app: &mut App) {
         .insert_resource(DebugOptions::default())
         .init_resource::<DebugMode>()
         .init_resource::<flight::ribbon::FlightDetails>()
+        .init_resource::<helm_parts::HelmParts>()
         .init_resource::<FrameTimes>()
         .init_resource::<FrameRate>()
         .init_resource::<CellGestures>()
@@ -233,12 +235,15 @@ pub fn hud_plugin(app: &mut App) {
             (
                 mount::update_mount_line,
                 flight::ribbon::toggle_flight_details.before(flight::update_flight_panel),
-                flight::update_flight_panel,
-                flight::ribbon::update_flight_ribbon.after(flight::update_flight_panel),
-                flight::schematic::update_schematic,
-                flight::sight::update_sight,
-                flight::screens::update_key_help,
-                flight::alarm::update_ground_alarm,
+                (
+                    flight::update_flight_panel,
+                    flight::ribbon::update_flight_ribbon.after(flight::update_flight_panel),
+                    flight::schematic::update_schematic,
+                    flight::sight::update_sight,
+                    flight::screens::update_key_help,
+                    flight::alarm::update_ground_alarm,
+                )
+                    .run_if(flight::instruments_awake),
                 wind_rose::update_wind_rose,
             )
                 .after(GameSet::Reconciliation)
@@ -304,7 +309,9 @@ pub fn hud_plugin(app: &mut App) {
                 // before Bevy reads the font of the field and applies its edits
                 match_the_field_font.before(UiSystems::Content),
                 // the inventory opened or closed after `style_inventory_panel`
-                lay_out_inventory_root.before(UiSystems::Layout),
+                lay_out_inventory_root
+                    .before(UiSystems::Layout)
+                    .before(crate::ui::widgets::parked::ParkSystems),
                 fit_chat_width.before(UiSystems::Layout),
                 settle_chat_scroll.after(UiSystems::Layout),
                 // after Bevy lays the lines out, which empties their selection
@@ -373,6 +380,7 @@ pub fn hud_plugin(app: &mut App) {
             PostUpdate,
             lay_out_debug_overlay
                 .before(UiSystems::Layout)
+                .before(crate::ui::widgets::parked::ParkSystems)
                 .run_if(in_state(GameState::Game)),
         );
     app.add_systems(

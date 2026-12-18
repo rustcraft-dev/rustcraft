@@ -22,7 +22,8 @@ use shared::world::BlockId;
 use super::mesh::VehicleMeshes;
 use crate::player::CurrentPlayerMarker;
 use crate::state::GameState;
-use crate::ui::hud::flight::{has_jets, screens};
+use crate::ui::hud::flight::screens;
+use crate::ui::hud::helm_parts::HelmParts;
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::UIMode;
 use crate::ui::theme;
@@ -59,6 +60,7 @@ pub struct ScreenPart;
 
 pub(super) fn cockpit_plugin(app: &mut App) {
     app.init_resource::<Cockpit>()
+        .init_resource::<HelmParts>()
         .add_systems(
             Update,
             (sit_down, light_the_screens, scale_the_screens)
@@ -87,11 +89,14 @@ fn sit_down(
     (view, ui_mode): (Res<ViewMode>, Res<UIMode>),
     mut cockpit: ResMut<Cockpit>,
     mut hotbars: Query<&mut Visibility, With<Hotbar>>,
+    mut helm_parts: ResMut<HelmParts>,
 ) {
     let vehicles = world.blocks.vehicles();
     let flown = player.single().ok().and_then(|player| {
         let id = helm_of(player, &world.blocks).filter(|_| !player.is_dead())?;
-        let ship = vehicles.get(id).filter(|ship| has_jets(ship))?;
+        let ship = vehicles
+            .get(id)
+            .filter(|ship| helm_parts.of(id, ship).jets)?;
         let seat = player.sitting?.at;
         let sees = *view == ViewMode::FirstPerson
             && ship

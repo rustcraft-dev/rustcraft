@@ -18,6 +18,7 @@ use crate::ui::hud::{
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::focus::ArrowNav;
+use crate::ui::widgets::parked::ParkWhileHidden;
 use crate::ui::widgets::slot::{
     slot, slot_count, slot_durability, slot_gem, slot_icon, slot_node, SLOT_SIZE,
 };
@@ -147,6 +148,8 @@ pub fn setup_inventory(
                             UiDialog,
                             InventoryRoot,
                             Visibility::Hidden,
+                            // Closed, its hundreds of nodes are out of Bevy's walks of the UI
+                            ParkWhileHidden,
                             Node {
                                 // Out of the layout while closed (`lay_out_inventory_root`)
                                 display: Display::None,

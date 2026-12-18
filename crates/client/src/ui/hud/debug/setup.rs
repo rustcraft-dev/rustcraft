@@ -6,6 +6,7 @@ use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
 use crate::ui::hud::corner::TopLeftColumn;
 use crate::ui::hud::UIMode;
 use crate::ui::theme;
+use crate::ui::widgets::parked::ParkWhileHidden;
 use bevy::prelude::*;
 
 /// Marker to find the container entity so we can show/hide the FPS counter
@@ -332,6 +333,8 @@ pub fn setup_hud(
             // Hidden until F3, and under the HUD panel (1), the held stack (3), the pause menu
             // (5) and the chat
             Visibility::Hidden,
+            // Hidden, out of Bevy's walks of the UI
+            ParkWhileHidden,
             GlobalZIndex(-1),
             // First in the column, above the effects and the first-step hint
             ChildOf(*column),

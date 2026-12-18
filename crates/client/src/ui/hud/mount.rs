@@ -15,11 +15,9 @@ use shared::players::{riding::Riding, Player};
 use shared::trains::helm_way;
 use shared::vehicles::{
     aboard::{helm_of, in_sealed_cockpit},
-    ergol, fuel, gravity_at, links,
-    parts::PartKind,
-    standard_gravity, submarine, Vehicle, VehicleId,
+    fuel, gravity_at, links, standard_gravity, submarine, Vehicle, VehicleId,
 };
-use shared::world::{BlockId, ChunkMap, MobKind};
+use shared::world::{ChunkMap, MobKind};
 
 use crate::i18n::{mob_name, tr, trf};
 use crate::input::data::GameAction;
@@ -29,8 +27,8 @@ use crate::state::{GameState, KeyMap};
 use crate::trains::{hud::train_text, layer::Layer, Trains};
 use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::armour::armour_band;
-use crate::ui::hud::flight::has_jets;
 use crate::ui::hud::health::health_band;
+use crate::ui::hud::helm_parts::{HelmParts, Parts};
 use crate::ui::hud::hotbar::item_name_band;
 use crate::ui::hud::inventory::{bound_key, hotbar_top};
 use crate::ui::theme;
@@ -143,9 +141,10 @@ pub fn mount_text(riding: &Riding, mob: Option<&Mob>) -> String {
 /// when `dragging`, how high, in a `cockpit` how fast it climbs and the weight felt in g, the
 /// charge of its batteries if it has any, whether its motors and ion thrusters lack power, the
 /// fuel in its tank and the ergol in its tanks when `fuel_shown` and it has any, and how to
-/// leave the helm.
+/// leave the helm. `aboard` are the parts of `vehicle` (`Parts::of`).
 pub fn vehicle_text(
     vehicle: &Vehicle,
+    aboard: &Parts,
     world: &ChunkMap,
     cockpit: bool,
     fuel_shown: bool,
@@ -159,7 +158,7 @@ pub fn vehicle_text(
         parts.push(tr("hud.vehicle.dragging").to_string());
     }
     parts.push(trf("hud.vehicle.altitude", &[("height", &height)]));
-    if submarine::has_tanks(vehicle) {
+    if aboard.ballast {
         parts.extend(submarine_parts(vehicle, world, key_map));
     }
     if cockpit {
@@ -178,10 +177,10 @@ pub fn vehicle_text(
             tr("hud.vehicle.no_charge").to_string()
         });
     }
-    if lacks_power(vehicle) {
+    if aboard.lacks_power(vehicle) {
         parts.push(tr("hud.vehicle.no_power").to_string());
     }
-    let capacity = ergol::capacity(vehicle);
+    let capacity = aboard.ergol_capacity;
     if fuel_shown && capacity > 0.0 {
         parts.push(if vehicle.ergol() > 0.0 {
             let percent = (vehicle.ergol() / capacity * 100.0).ceil() as u32;
@@ -190,7 +189,7 @@ pub fn vehicle_text(
             tr("hud.vehicle.no_ergol").to_string()
         });
     }
-    if fuel_shown && fuel::burns_fuel(vehicle) {
+    if fuel_shown && aboard.burner {
         parts.push(if vehicle.fuel > 0.0 {
             let percent = (vehicle.fuel / fuel::MAX_FUEL * 100.0).ceil() as u32;
             trf("hud.vehicle.fuel", &[("percent", &percent)])
@@ -232,15 +231,6 @@ fn submarine_parts(vehicle: &Vehicle, world: &ChunkMap, key_map: Option<&KeyMap>
 pub fn leave_text(key_map: Option<&KeyMap>) -> String {
     let key = bound_key(key_map, GameAction::LeaveHelm);
     trf("hud.vehicle.leave", &[("key", &key)])
-}
-
-/// Whether `vehicle` has an electric motor or an ion thruster short of power: they got less than
-/// half of what they asked at the last world tick (`Vehicle::powered`).
-pub fn lacks_power(vehicle: &Vehicle) -> bool {
-    !vehicle.powered
-        && vehicle.blocks().any(|(_, block)| {
-            PartKind::of(block.id).is_some_and(|kind| kind == PartKind::Motor || kind.is_fed())
-        })
 }
 
 /// The keys a ship flies with in space, as `key_map` has them.
@@ -289,6 +279,7 @@ pub fn update_mount_line(
     mut lines: Query<(&mut Text, &ChildOf), With<MountLine>>,
     mut places: Query<&mut Node>,
     mut told: Local<f32>,
+    mut helm_parts: ResMut<HelmParts>,
 ) {
     let Ok((mut line, place)) = lines.single_mut() else {
         return;
@@ -318,10 +309,10 @@ pub fn update_mount_line(
             mount_text(&riding, mob)
         }
         (None, Some(vehicle)) => {
+            let aboard = helm_of(player, &world.blocks)
+                .map_or_else(|| Parts::of(vehicle), |id| helm_parts.of(id, vehicle));
             // a car built badly rests on its hull, which its wheels cannot drive
-            let wheeled = vehicle
-                .blocks()
-                .any(|(_, block)| block.id == BlockId::VehicleWheel);
+            let wheeled = aboard.wheels;
             let dragging = wheeled && vehicle.hull_on_ground(&world.blocks);
             let leave = leave_text(key_map.as_deref());
             // the screens of a cockpit say it themselves
@@ -330,7 +321,7 @@ pub fn update_mount_line(
                 flown.and_then(|id| connector_text(&world.blocks, id, key_map.as_deref()));
             if let Some(connector) = connector {
                 connector
-            } else if has_jets(vehicle) {
+            } else if aboard.jets {
                 if pilot.steering().is_none() {
                     leave
                 } else if *told < KEYS_TOLD {
@@ -347,6 +338,7 @@ pub fn update_mount_line(
                 let cockpit = in_sealed_cockpit(player, &world.blocks);
                 vehicle_text(
                     vehicle,
+                    &aboard,
                     &world.blocks,
                     cockpit,
                     !player.game_mode.is_creative(),
@@ -404,7 +396,17 @@ mod tests {
         use shared::vehicles::VehiclePose;
         let world = ChunkMap::default();
         let mut vehicle = Vehicle::new(VehiclePose::default());
-        let line = |vehicle: &Vehicle| vehicle_text(vehicle, &world, false, true, false, None);
+        let line = |vehicle: &Vehicle| {
+            vehicle_text(
+                vehicle,
+                &Parts::of(vehicle),
+                &world,
+                false,
+                true,
+                false,
+                None,
+            )
+        };
         let without = line(&vehicle);
         vehicle.charge = Some(37);
         let charged = line(&vehicle);
@@ -422,9 +424,19 @@ mod tests {
     #[test]
     fn the_driver_of_an_electric_vehicle_is_told_when_it_lacks_power_and_never_of_fuel() {
         use shared::vehicles::VehiclePose;
-        use shared::world::{BlockData, BlockDirection};
+        use shared::world::{BlockData, BlockDirection, BlockId};
         let world = ChunkMap::default();
-        let line = |vehicle: &Vehicle| vehicle_text(vehicle, &world, false, true, false, None);
+        let line = |vehicle: &Vehicle| {
+            vehicle_text(
+                vehicle,
+                &Parts::of(vehicle),
+                &world,
+                false,
+                true,
+                false,
+                None,
+            )
+        };
         let one = |id: BlockId| {
             let block = BlockData::new(id, BlockDirection::Front);
             Vehicle::from_blocks([(IVec3::ZERO, block)], VehiclePose::default())

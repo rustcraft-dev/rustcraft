@@ -20,7 +20,7 @@ use shared::players::Player;
 use shared::vehicles::aboard::helm_of;
 use shared::vehicles::flight::Lock;
 use shared::vehicles::parts::PartKind;
-use shared::vehicles::{ergol, fuel, gravity_at, stages, standard_gravity, Vehicle, VehicleId};
+use shared::vehicles::{fuel, gravity_at, stages, standard_gravity, Vehicle, VehicleId};
 use shared::world::solar::Frame;
 use shared::world::ChunkMap;
 
@@ -31,11 +31,13 @@ use crate::player::CurrentPlayerMarker;
 use crate::state::{GameState, KeyMap};
 use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::corner::{foot_of, TopLeftColumn};
+use crate::ui::hud::helm_parts::{HelmParts, Parts};
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::inventory::bound_key;
-use crate::ui::hud::mount::{clear_of_the_bars, decimal, lacks_power};
+use crate::ui::hud::mount::{clear_of_the_bars, decimal};
 use crate::ui::hud::InventoryRoot;
 use crate::ui::theme;
+use crate::ui::widgets::parked::ParkWhileHidden;
 use crate::ui::widgets::safe_area::KeepClear;
 use crate::vehicles::cockpit::Cockpit;
 use crate::vehicles::pilot::{targets, Pilot, Target};
@@ -110,6 +112,24 @@ pub struct LineLabel(Line);
 pub struct LineValue(Line);
 #[derive(Component)]
 pub struct LineGauge(Line);
+
+/// Whether the instruments of a ship may have something to show or to hide: while the local
+/// player is at a helm, in the frame after it left one, which hides them, and in the frame the
+/// HUD is spawned. Else their systems would only find again, in each frame, that there is
+/// nothing to show.
+pub fn instruments_awake(
+    player: Query<&Player, With<CurrentPlayerMarker>>,
+    world: Res<ClientWorldMap>,
+    spawned: Query<(), Added<FlightPanel>>,
+    mut was_at_helm: Local<bool>,
+) -> bool {
+    let at_helm = player
+        .single()
+        .is_ok_and(|player| helm_of(player, &world.blocks).is_some());
+    let awake = at_helm || *was_at_helm || !spawned.is_empty();
+    *was_at_helm = at_helm;
+    awake
+}
 
 /// Whether the instruments show for `vehicle`: it has a thruster, a nozzle, a maneuvering
 /// thruster or an ion thruster.
@@ -255,6 +275,8 @@ struct Shown {
 struct Reading<'a> {
     world: &'a ChunkMap,
     vehicle: &'a Vehicle,
+    /// The parts of `vehicle` (`Parts::of`).
+    aboard: Parts,
     /// The body the ship is measured against, and whether the pilot locked it.
     body: Lock,
     locked: bool,
@@ -337,14 +359,14 @@ impl Reading<'_> {
                 plain("hud.flight.weight", format!("{g} g"))
             }
             Line::Ergol => {
-                let capacity = ergol::capacity(self.vehicle);
+                let capacity = self.aboard.ergol_capacity;
                 if !self.burns || capacity <= 0.0 {
                     return None;
                 }
                 tank("hud.flight.ergol", self.vehicle.ergol() / capacity)
             }
             Line::Fuel => {
-                if !self.burns || !fuel::burns_fuel(self.vehicle) {
+                if !self.burns || !self.aboard.burner {
                     return None;
                 }
                 tank("hud.flight.fuel", self.vehicle.fuel / fuel::MAX_FUEL)
@@ -352,7 +374,7 @@ impl Reading<'_> {
             // Creative's batteries run out as any
             Line::Battery => {
                 let charge = self.vehicle.charge;
-                let short = lacks_power(self.vehicle);
+                let short = self.aboard.lacks_power(self.vehicle);
                 if charge.is_none() && !short {
                     return None;
                 }
@@ -469,6 +491,8 @@ pub fn spawn_flight_panel(mut commands: Commands, assets: Res<AssetServer>) {
             BackgroundColor(theme::panel()),
             BorderColor::all(theme::bevel_lo()),
             Visibility::Hidden,
+            // Hidden, its nodes are out of Bevy's walks of the UI
+            ParkWhileHidden,
             Pickable::IGNORE,
         ))
         .with_children(|panel| {
@@ -571,6 +595,7 @@ pub fn update_flight_panel(
         (&LineGauge, &mut Node, &mut BackgroundColor),
         (Without<FlightPanel>, Without<Line>),
     >,
+    mut helm_parts: ResMut<HelmParts>,
 ) {
     let Ok((mut node, mut visibility)) = panel.single_mut() else {
         return;
@@ -581,10 +606,11 @@ pub fn update_flight_panel(
         .is_ok_and(|inventory| *inventory == Visibility::Visible);
     let flown = player.single().ok().and_then(|player| {
         let id = helm_of(player, blocks).filter(|_| !open && !player.is_dead())?;
-        let vehicle = blocks.vehicles().get(id).filter(|v| has_jets(v))?;
-        Some((player, id, vehicle))
+        let vehicle = blocks.vehicles().get(id)?;
+        let aboard = helm_parts.of(id, vehicle);
+        aboard.jets.then_some((player, id, vehicle, aboard))
     });
-    let Some((player, id, vehicle)) = flown else {
+    let Some((player, id, vehicle, aboard)) = flown else {
         visibility.set_if_neq(Visibility::Hidden);
         return;
     };
@@ -607,6 +633,7 @@ pub fn update_flight_panel(
     let reading = Reading {
         world: blocks,
         vehicle,
+        aboard,
         body: measure.body,
         locked: measure.locked,
         motion: measure.motion,

@@ -15,6 +15,7 @@ pub mod focus;
 pub mod friends_button;
 pub mod hints;
 pub mod list;
+pub mod parked;
 pub mod progress;
 pub mod safe_area;
 pub mod scale;
@@ -52,6 +53,7 @@ pub fn widgets_plugin(app: &mut App) {
     focus::plugin(app);
     friends_button::plugin(app);
     list::plugin(app);
+    parked::plugin(app);
     progress::plugin(app);
     safe_area::plugin(app);
     scale::plugin(app);

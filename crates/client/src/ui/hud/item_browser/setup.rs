@@ -27,6 +27,7 @@ use crate::ui::theme;
 use crate::ui::widgets::focus::{ArrowNav, FocusRing};
 use crate::ui::widgets::hints::key_cap;
 use crate::ui::widgets::list::{ring_room, spawn_scroll_list, ScrollListParts, WheelStep};
+use crate::ui::widgets::parked::ParkWhileHidden;
 use crate::ui::widgets::safe_area::KeepClear;
 use crate::ui::widgets::slot::{slot, SlotIcon, SLOT_SIZE};
 use crate::ui::widgets::text_field::{set_text, spawn_text_field, TextField};
@@ -120,6 +121,8 @@ pub fn setup_item_browser(
             // The arrows move between its chips and its slots as they lie
             ArrowNav,
             Visibility::Hidden,
+            // Hidden, its catalog is out of Bevy's walks of the UI
+            ParkWhileHidden,
             ChildOf(*bottom),
         ))
         .id();

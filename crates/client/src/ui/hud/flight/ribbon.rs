@@ -15,7 +15,7 @@ use shared::world::solar::Frame;
 use shared::world::terrain::SEA_LEVEL;
 use shared::world::ChunkMap;
 
-use super::{has_jets, name_of, speed_number, text, FlightPanel, Measure};
+use super::{name_of, speed_number, text, FlightPanel, Measure};
 use crate::i18n::{tr, trf};
 use crate::input::data::GameAction;
 use crate::input::keyboard::is_action_just_pressed;
@@ -24,7 +24,8 @@ use crate::player::CurrentPlayerMarker;
 use crate::state::{GameState, KeyMap};
 use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::corner::{foot_of, TopRightColumn};
-use crate::ui::hud::mount::{decimal, lacks_power};
+use crate::ui::hud::helm_parts::HelmParts;
+use crate::ui::hud::mount::decimal;
 use crate::ui::hud::{InventoryRoot, UIMode};
 use crate::ui::theme;
 use crate::ui::widgets::safe_area::KeepClear;
@@ -437,6 +438,7 @@ pub fn update_flight_ribbon(
             Without<ShipMark>,
         ),
     >,
+    mut helm_parts: ResMut<HelmParts>,
 ) {
     let (Ok((mut row_node, mut row_shown)), Ok((mut tape_node, mut tape_shown))) =
         (row.single_mut(), tape.single_mut())
@@ -453,10 +455,11 @@ pub fn update_flight_ribbon(
     let flown = player.single().ok().and_then(|player| {
         let id = helm_of(player, blocks)
             .filter(|_| !open && !player.is_dead() && !on_screens && *ui_mode != UIMode::Opened)?;
-        let vehicle = blocks.vehicles().get(id).filter(|v| has_jets(v))?;
-        Some((id, vehicle))
+        let vehicle = blocks.vehicles().get(id)?;
+        let aboard = helm_parts.of(id, vehicle);
+        aboard.jets.then_some((id, vehicle, aboard))
     });
-    let Some((id, vehicle)) = flown else {
+    let Some((id, vehicle, aboard)) = flown else {
         row_shown.set_if_neq(Visibility::Hidden);
         tape_shown.set_if_neq(Visibility::Hidden);
         return;
@@ -547,7 +550,7 @@ pub fn update_flight_ribbon(
         theme::ok()
     };
     // Creative's batteries run out as any
-    let short = lacks_power(vehicle);
+    let short = aboard.lacks_power(vehicle);
     let charge = vehicle
         .charge
         .map(|charge| f32::from(charge) / 100.0)

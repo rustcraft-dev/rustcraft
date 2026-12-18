@@ -32,6 +32,7 @@ use crate::ui::hud::fps_counter::spawn_fps_counter;
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::{SpawnHud, UIMode};
 use crate::ui::theme;
+use crate::ui::widgets::parked::ParkWhileHidden;
 use crate::world::ClientWorldMap;
 
 /// How often a multimeter aimed at a device asks for its reading: every 10 world ticks.
@@ -298,6 +299,7 @@ fn spawn_meter_card(
             MeterCard,
             // Shown by `show_meter_card`
             Visibility::Hidden,
+            ParkWhileHidden,
             Node {
                 display: Display::None,
                 flex_direction: FlexDirection::Column,
