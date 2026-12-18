@@ -3,8 +3,8 @@
 schema = 1
 id = "redline"
 version = "1.0.0"
-name = { en = "The Red Line", fr = "La Ligne Rouge", pt = "A Linha Vermelha" }
-summary = { en = "Strike every target to open the line, and never slow down.", fr = "Abattez chaque cible pour ouvrir la ligne, sans jamais ralentir.", pt = "Acerte cada alvo para abrir a linha e nunca desacelere." }
+name = { en = "The Red Line", fr = "La Ligne Rouge", pt = "A Linha Vermelha", es = "La Línea Roja", de = "Die rote Linie", it = "La Linea Rossa", nl = "De Rode Lijn", pl = "Czerwona Linia", tr = "Kırmızı Çizgi", cs = "Rudá linie", sv = "Röda linjen", id = "Garis Merah", hu = "A Vörös Vonal", ru = "Красная линия", uk = "Червона лінія", vi = "Vạch Đỏ", ja = "レッドライン", zh-Hans = "红线", zh-Hant = "紅線", ko = "레드 라인" }
+summary = { en = "Strike every target to open the line, and never slow down.", fr = "Abattez chaque cible pour ouvrir la ligne, sans jamais ralentir.", pt = "Acerte cada alvo para abrir a linha e nunca desacelere.", es = "Acierta en cada diana para abrir la línea, y no frenes nunca.", de = "Triff jedes Ziel, um die Linie zu öffnen, und werde nie langsamer.", it = "Colpisci ogni bersaglio per aprire la linea, e non rallentare mai.", nl = "Raak elk doelwit om de lijn te openen, en rem nooit af.", pl = "Traf każdy cel, by otworzyć linię, i nigdy nie zwalniaj.", tr = "Çizgiyi açmak için her hedefi vur ve asla yavaşlama.", cs = "Zasáhni každý terč, aby se linie otevřela, a nikdy nezpomaluj.", sv = "Träffa varje mål för att öppna linjen, och sakta aldrig ner.", id = "Kenai setiap sasaran untuk membuka garis, dan jangan pernah melambat.", hu = "Találd el az összes célt, hogy megnyíljon a vonal, és sose lassíts.", ru = "Порази каждую мишень, чтобы открыть линию, и никогда не сбавляй ход.", uk = "Влуч у кожну мішень, щоб відкрити лінію, і ніколи не гальмуй.", vi = "Bắn trúng mọi mục tiêu để mở vạch, và đừng bao giờ chậm lại.", ja = "すべての的を射抜いてラインを開け、決して減速するな。", zh-Hans = "击中每个靶子打开红线，永远不要减速。", zh-Hant = "擊中每個靶子打開紅線，永遠不要減速。", ko = "모든 표적을 맞혀 라인을 열고, 절대 속도를 줄이지 마세요." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

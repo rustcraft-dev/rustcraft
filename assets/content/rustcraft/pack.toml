@@ -5,8 +5,8 @@
 schema = 1
 id = "rustcraft"
 version = "1.0.0"
-name = { en = "rustcraft", fr = "rustcraft", pt = "rustcraft" }
-summary = { en = "The base game.", fr = "Le jeu de base.", pt = "O jogo base." }
+name = { en = "rustcraft", fr = "rustcraft", pt = "rustcraft", es = "rustcraft", de = "rustcraft", it = "rustcraft", nl = "rustcraft", pl = "rustcraft", tr = "rustcraft", cs = "rustcraft", sv = "rustcraft", id = "rustcraft", hu = "rustcraft", ru = "rustcraft", uk = "rustcraft", vi = "rustcraft", ja = "rustcraft", zh-Hans = "rustcraft", zh-Hant = "rustcraft", ko = "rustcraft" }
+summary = { en = "The base game.", fr = "Le jeu de base.", pt = "O jogo base.", es = "El juego base.", de = "Das Grundspiel.", it = "Il gioco base.", nl = "Het basisspel.", pl = "Gra podstawowa.", tr = "Temel oyun.", cs = "Základní hra.", sv = "Grundspelet.", id = "Permainan dasar.", hu = "Az alapjáték.", ru = "Базовая игра.", uk = "Базова гра.", vi = "Trò chơi gốc.", ja = "基本ゲーム。", zh-Hans = "基础游戏。", zh-Hant = "基礎遊戲。", ko = "기본 게임." }
 category = "Core"
 modapi = ">=0.3"
 default_enabled = true
@@ -26,8 +26,8 @@ codex = "../../codex"
 
 [[modules]]
 id = "rustcraft:core"
-name = { en = "Core", fr = "Base", pt = "Base" }
-summary = { en = "The blocks, items, mobs and recipes of the base game.", fr = "Les blocs, objets, créatures et recettes du jeu de base.", pt = "Os blocos, itens, criaturas e receitas do jogo base." }
+name = { en = "Core", fr = "Base", pt = "Base", es = "Base", de = "Kern", it = "Base", nl = "Kern", pl = "Rdzeń", tr = "Çekirdek", cs = "Jádro", sv = "Kärna", id = "Inti", hu = "Alap", ru = "Ядро", uk = "Ядро", vi = "Lõi", ja = "コア", zh-Hans = "核心", zh-Hant = "核心", ko = "핵심" }
+summary = { en = "The blocks, items, mobs and recipes of the base game.", fr = "Les blocs, objets, créatures et recettes du jeu de base.", pt = "Os blocos, itens, criaturas e receitas do jogo base.", es = "Los bloques, objetos, criaturas y recetas del juego base.", de = "Die Blöcke, Gegenstände, Mobs und Rezepte des Grundspiels.", it = "I blocchi, gli oggetti, le creature e le ricette del gioco base.", nl = "De blokken, voorwerpen, wezens en recepten van het basisspel.", pl = "Bloki, przedmioty, stworzenia i przepisy gry podstawowej.", tr = "Temel oyunun blokları, eşyaları, yaratıkları ve tarifleri.", cs = "Bloky, předměty, tvorové a recepty základní hry.", sv = "Grundspelets block, föremål, varelser och recept.", id = "Blok, barang, makhluk, dan resep permainan dasar.", hu = "Az alapjáték blokkjai, tárgyai, lényei és receptjei.", ru = "Блоки, предметы, мобы и рецепты базовой игры.", uk = "Блоки, предмети, істоти й рецепти базової гри.", vi = "Khối, vật phẩm, sinh vật và công thức của trò chơi gốc.", ja = "基本ゲームのブロック、アイテム、モブ、レシピ。", zh-Hans = "基础游戏的方块、物品、生物和配方。", zh-Hant = "基礎遊戲的方塊、物品、生物和配方。", ko = "기본 게임의 블록, 아이템, 몹, 레시피." }
 files = ["blocks.ron", "crafting.ron", "materials.ron", "mobs.ron", "naval.ron", "nature.ron", "ores.ron", "palette.ron", "palette_dyes.ron", "photography.ron", "recipes.ron", "stations.ron", "structures.ron", "tools.ron", "vehicles.ron"]
 features = ["terrain", "crafting", "mobs", "structures"]
 requires = []
@@ -40,90 +40,90 @@ extra_hud_gauges = 0
 key = "pvp"
 kind = { Bool = true }
 rule = "pvp"
-label = { en = "Player versus player", fr = "Joueur contre joueur", pt = "Jogador contra jogador" }
-help = { en = "Players may hurt each other.", fr = "Les joueurs peuvent se blesser entre eux.", pt = "Jogadores podem causar dano uns aos outros." }
+label = { en = "Player versus player", fr = "Joueur contre joueur", pt = "Jogador contra jogador", es = "Jugador contra jugador", de = "Spieler gegen Spieler", it = "Giocatore contro giocatore", nl = "Speler tegen speler", pl = "Gracz przeciw graczowi", tr = "Oyuncuya karşı oyuncu", cs = "Hráč proti hráči", sv = "Spelare mot spelare", id = "Pemain lawan pemain", hu = "Játékos a játékos ellen", ru = "Игрок против игрока", uk = "Гравець проти гравця", vi = "Người chơi đấu người chơi", ja = "プレイヤー対プレイヤー", zh-Hans = "玩家对战", zh-Hant = "玩家對戰", ko = "플레이어 간 전투" }
+help = { en = "Players may hurt each other.", fr = "Les joueurs peuvent se blesser entre eux.", pt = "Jogadores podem causar dano uns aos outros.", es = "Los jugadores pueden herirse entre sí.", de = "Spieler können sich gegenseitig verletzen.", it = "I giocatori possono ferirsi a vicenda.", nl = "Spelers kunnen elkaar verwonden.", pl = "Gracze mogą się nawzajem ranić.", tr = "Oyuncular birbirine zarar verebilir.", cs = "Hráči se mohou navzájem zranit.", sv = "Spelare kan skada varandra.", id = "Pemain bisa saling melukai.", hu = "A játékosok megsebezhetik egymást.", ru = "Игроки могут ранить друг друга.", uk = "Гравці можуть ранити одне одного.", vi = "Người chơi có thể gây sát thương cho nhau.", ja = "プレイヤー同士がダメージを与えられる。", zh-Hans = "玩家之间可以互相伤害。", zh-Hant = "玩家之間可以互相傷害。", ko = "플레이어끼리 서로 피해를 줄 수 있어요." }
 
 [[modules.settings]]
 key = "mob_spawning"
 kind = { Bool = true }
 rule = "mob_spawning"
-label = { en = "Mob spawning", fr = "Apparition des créatures", pt = "Surgimento de criaturas" }
-help = { en = "Mobs come by themselves.", fr = "Les créatures apparaissent d'elles-mêmes.", pt = "As criaturas surgem sozinhas." }
+label = { en = "Mob spawning", fr = "Apparition des créatures", pt = "Surgimento de criaturas", es = "Aparición de criaturas", de = "Mob-Spawning", it = "Comparsa delle creature", nl = "Wezens verschijnen", pl = "Pojawianie się stworzeń", tr = "Yaratık doğması", cs = "Objevování tvorů", sv = "Varelser dyker upp", id = "Kemunculan makhluk", hu = "Lények megjelenése", ru = "Появление мобов", uk = "Поява істот", vi = "Sinh vật xuất hiện", ja = "モブの出現", zh-Hans = "生物生成", zh-Hant = "生物生成", ko = "몹 생성" }
+help = { en = "Mobs come by themselves.", fr = "Les créatures apparaissent d'elles-mêmes.", pt = "As criaturas surgem sozinhas.", es = "Las criaturas aparecen solas.", de = "Mobs erscheinen von selbst.", it = "Le creature compaiono da sole.", nl = "Wezens verschijnen vanzelf.", pl = "Stworzenia pojawiają się same.", tr = "Yaratıklar kendiliğinden gelir.", cs = "Tvorové se objevují sami.", sv = "Varelser dyker upp av sig själva.", id = "Makhluk muncul sendiri.", hu = "A lények maguktól jönnek.", ru = "Мобы появляются сами.", uk = "Істоти з’являються самі.", vi = "Sinh vật tự xuất hiện.", ja = "モブが自然に現れる。", zh-Hans = "生物会自行出现。", zh-Hant = "生物會自行出現。", ko = "몹이 저절로 나타나요." }
 
 [[modules.settings]]
 key = "daylight_cycle"
 kind = { Bool = true }
 rule = "daylight_cycle"
-label = { en = "Day and night", fr = "Jour et nuit", pt = "Dia e noite" }
-help = { en = "The day goes by.", fr = "Le jour passe.", pt = "O dia passa normalmente." }
+label = { en = "Day and night", fr = "Jour et nuit", pt = "Dia e noite", es = "Día y noche", de = "Tag und Nacht", it = "Giorno e notte", nl = "Dag en nacht", pl = "Dzień i noc", tr = "Gece ve gündüz", cs = "Den a noc", sv = "Dag och natt", id = "Siang dan malam", hu = "Nappal és éjszaka", ru = "День и ночь", uk = "День і ніч", vi = "Ngày và đêm", ja = "昼と夜", zh-Hans = "昼夜", zh-Hant = "晝夜", ko = "낮과 밤" }
+help = { en = "The day goes by.", fr = "Le jour passe.", pt = "O dia passa normalmente.", es = "El día pasa.", de = "Der Tag vergeht.", it = "Il giorno passa.", nl = "De dag gaat voorbij.", pl = "Dzień mija.", tr = "Gün geçer.", cs = "Den plyne.", sv = "Dagen går.", id = "Hari berganti.", hu = "Telik a nap.", ru = "День идёт своим чередом.", uk = "День минає.", vi = "Ngày trôi qua.", ja = "時間が流れる。", zh-Hans = "时间流逝。", zh-Hant = "時間流逝。", ko = "시간이 흘러가요." }
 
 [[modules.settings]]
 key = "weather"
 kind = { Bool = true }
 rule = "weather"
-label = { en = "Weather", fr = "Météo", pt = "Clima" }
-help = { en = "The weather changes by itself.", fr = "La météo change d'elle-même.", pt = "O clima muda sozinho." }
+label = { en = "Weather", fr = "Météo", pt = "Clima", es = "Clima", de = "Wetter", it = "Meteo", nl = "Weer", pl = "Pogoda", tr = "Hava durumu", cs = "Počasí", sv = "Väder", id = "Cuaca", hu = "Időjárás", ru = "Погода", uk = "Погода", vi = "Thời tiết", ja = "天候", zh-Hans = "天气", zh-Hant = "天氣", ko = "날씨" }
+help = { en = "The weather changes by itself.", fr = "La météo change d'elle-même.", pt = "O clima muda sozinho.", es = "El tiempo cambia solo.", de = "Das Wetter ändert sich von selbst.", it = "Il meteo cambia da solo.", nl = "Het weer verandert vanzelf.", pl = "Pogoda zmienia się sama.", tr = "Hava kendiliğinden değişir.", cs = "Počasí se mění samo.", sv = "Vädret växlar av sig självt.", id = "Cuaca berubah sendiri.", hu = "Az időjárás magától változik.", ru = "Погода меняется сама.", uk = "Погода змінюється сама.", vi = "Thời tiết tự thay đổi.", ja = "天候が自然に変わる。", zh-Hans = "天气会自行变化。", zh-Hant = "天氣會自行變化。", ko = "날씨가 저절로 바뀌어요." }
 
 [[modules.settings]]
 key = "sliding"
 kind = { Bool = true }
 rule = "sliding"
-label = { en = "Sliding", fr = "Glissade", pt = "Deslize" }
-help = { en = "Slide, long jump and roll.", fr = "Glisser, sauter loin et rouler.", pt = "Deslizar, dar salto longo e rolar." }
+label = { en = "Sliding", fr = "Glissade", pt = "Deslize", es = "Deslizamiento", de = "Rutschen", it = "Scivolata", nl = "Glijden", pl = "Ślizg", tr = "Kayma", cs = "Klouzání", sv = "Glidning", id = "Meluncur", hu = "Csúszás", ru = "Подкаты", uk = "Ковзання", vi = "Trượt", ja = "スライディング", zh-Hans = "滑铲", zh-Hant = "滑鏟", ko = "슬라이딩" }
+help = { en = "Slide, long jump and roll.", fr = "Glisser, sauter loin et rouler.", pt = "Deslizar, dar salto longo e rolar.", es = "Deslizarse, saltar lejos y rodar.", de = "Rutschen, weit springen und abrollen.", it = "Scivola, salta lontano e rotola.", nl = "Glijden, ver springen en rollen.", pl = "Ślizg, daleki skok i przewrót.", tr = "Kay, uzağa zıpla ve yuvarlan.", cs = "Klouzej, skákej daleko a kutálej se.", sv = "Glid, hoppa långt och rulla.", id = "Meluncur, lompat jauh, dan berguling.", hu = "Csússz, ugorj messzire és gurulj.", ru = "Подкаты, дальние прыжки и перекаты.", uk = "Ковзай, стрибай далеко й перекочуйся.", vi = "Trượt, nhảy xa và lăn.", ja = "スライディング、幅跳び、受け身。", zh-Hans = "滑铲、跳远和翻滚。", zh-Hant = "滑鏟、跳遠和翻滾。", ko = "미끄러지고, 멀리 뛰고, 구르세요." }
 
 [[modules.settings]]
 key = "mantling"
 kind = { Bool = true }
 rule = "mantling"
-label = { en = "Mantling", fr = "Escalade de rebords", pt = "Escalada de bordas" }
-help = { en = "Climb onto the ledges you run into.", fr = "Se hisser sur les rebords.", pt = "Subir nas bordas ao correr contra elas." }
+label = { en = "Mantling", fr = "Escalade de rebords", pt = "Escalada de bordas", es = "Encaramarse", de = "Hochziehen", it = "Aggrappo alle sporgenze", nl = "Optrekken", pl = "Podciąganie", tr = "Kenara tutunma", cs = "Vytahování na římsy", sv = "Klättra upp på kanter", id = "Memanjat tepian", hu = "Felhúzódzkodás", ru = "Подтягивание", uk = "Підтягування", vi = "Trèo gờ", ja = "よじ登り", zh-Hans = "攀上", zh-Hant = "攀上", ko = "턱 오르기" }
+help = { en = "Climb onto the ledges you run into.", fr = "Se hisser sur les rebords.", pt = "Subir nas bordas ao correr contra elas.", es = "Súbete a los salientes con los que te topas.", de = "Zieh dich auf die Kanten hoch, auf die du zuläufst.", it = "Aggrappati alle sporgenze contro cui corri.", nl = "Trek je op aan de randen waar je tegenaan loopt.", pl = "Podciągaj się na krawędzie, na które wbiegasz.", tr = "Önüne çıkan kenarlara tırman.", cs = "Vytáhni se na římsy, do kterých vběhneš.", sv = "Häv dig upp på kanterna du springer mot.", id = "Panjat tepian yang kamu tabrak.", hu = "Húzd fel magad a peremekre, amelyekbe beleszaladsz.", ru = "Подтягивайся на уступы, в которые упираешься.", uk = "Підтягуйся на уступи, в які впираєшся.", vi = "Trèo lên các gờ mà bạn chạy tới.", ja = "ぶつかった段差によじ登る。", zh-Hans = "攀上迎面遇到的边沿。", zh-Hant = "攀上迎面遇到的邊沿。", ko = "부딪힌 턱 위로 올라가세요." }
 
 [[modules.settings]]
 key = "wall_kicking"
 kind = { Bool = true }
 rule = "wall_kicking"
-label = { en = "Wall kicks", fr = "Rebonds muraux", pt = "Chutes na parede" }
-help = { en = "Kick off a wall with a jump in the air.", fr = "Rebondir sur un mur en sautant.", pt = "Impulsionar-se em uma parede pulando no ar." }
+label = { en = "Wall kicks", fr = "Rebonds muraux", pt = "Chutes na parede", es = "Patadas en pared", de = "Wandsprünge", it = "Salti dal muro", nl = "Muursprongen", pl = "Odbicia od ścian", tr = "Duvar tekmeleri", cs = "Odrazy od zdí", sv = "Väggsparkar", id = "Tendangan dinding", hu = "Falról rúgás", ru = "Отскоки от стен", uk = "Відштовх від стін", vi = "Đạp tường", ja = "壁蹴り", zh-Hans = "蹬墙跳", zh-Hant = "蹬牆跳", ko = "벽 차기" }
+help = { en = "Kick off a wall with a jump in the air.", fr = "Rebondir sur un mur en sautant.", pt = "Impulsionar-se em uma parede pulando no ar.", es = "Rebota en una pared saltando en el aire.", de = "Stoß dich mit einem Sprung in der Luft von einer Wand ab.", it = "Rimbalza su un muro con un salto in aria.", nl = "Zet je af tegen een muur met een sprong in de lucht.", pl = "Odbij się od ściany skokiem w powietrzu.", tr = "Havada zıplayarak duvardan sekip kurtul.", cs = "Odraz se od zdi skokem ve vzduchu.", sv = "Sparka ifrån mot en vägg med ett hopp i luften.", id = "Tolakkan diri dari dinding dengan lompatan di udara.", hu = "Rúgd el magad a faltól egy levegőben tett ugrással.", ru = "Оттолкнись от стены прыжком в воздухе.", uk = "Відштовхнися від стіни стрибком у повітрі.", vi = "Đạp vào tường bằng một cú nhảy trên không.", ja = "空中でジャンプして壁を蹴る。", zh-Hans = "在空中起跳，蹬墙借力。", zh-Hant = "在空中起跳，蹬牆借力。", ko = "공중에서 점프해 벽을 차고 튀어 나가세요." }
 
 [[modules.settings]]
 key = "auto_stepping"
 kind = { Bool = true }
 rule = "auto_stepping"
-label = { en = "Climbing blocks (touch)", fr = "Montée des blocs (tactile)", pt = "Subir blocos (toque)" }
-help = { en = "With the touch controls, walk up a block without jumping.", fr = "Au tactile, monter un bloc en marchant, sans sauter.", pt = "Nos controles por toque, subir um bloco andando, sem pular." }
+label = { en = "Climbing blocks (touch)", fr = "Montée des blocs (tactile)", pt = "Subir blocos (toque)", es = "Subir bloques (táctil)", de = "Blöcke hochsteigen (Touch)", it = "Salire sui blocchi (touch)", nl = "Blokken opstappen (aanraak)", pl = "Wchodzenie na bloki (dotyk)", tr = "Blok çıkma (dokunmatik)", cs = "Výstup na bloky (dotyk)", sv = "Kliva upp på block (pekskärm)", id = "Naik blok (sentuh)", hu = "Blokkra lépés (érintés)", ru = "Подъём на блоки (сенсор)", uk = "Підйом на блоки (сенсор)", vi = "Bước lên khối (cảm ứng)", ja = "ブロックを登る（タッチ）", zh-Hans = "登上方块（触屏）", zh-Hant = "登上方塊（觸控）", ko = "블록 오르기 (터치)" }
+help = { en = "With the touch controls, walk up a block without jumping.", fr = "Au tactile, monter un bloc en marchant, sans sauter.", pt = "Nos controles por toque, subir um bloco andando, sem pular.", es = "Con los controles táctiles, sube un bloque andando, sin saltar.", de = "Mit der Touch-Steuerung einen Block hochgehen, ohne zu springen.", it = "Con i comandi touch, sali su un blocco camminando, senza saltare.", nl = "Met de aanraakbediening loop je een blok op zonder te springen.", pl = "Przy sterowaniu dotykowym wchodzisz na blok bez skakania.", tr = "Dokunmatik kontrollerle zıplamadan bir blok yukarı yürü.", cs = "S dotykovým ovládáním vyjdeš na blok bez skoku.", sv = "Med pekskärmskontrollerna går du upp på ett block utan att hoppa.", id = "Dengan kontrol sentuh, naiki satu blok sambil berjalan tanpa melompat.", hu = "Érintéses irányítással ugrás nélkül sétálsz fel egy blokkra.", ru = "С сенсорным управлением заходи на блок шагом, без прыжка.", uk = "Із сенсорним керуванням заходь на блок кроком, без стрибка.", vi = "Với điều khiển cảm ứng, bước lên một khối mà không cần nhảy.", ja = "タッチ操作では、ジャンプせずに歩いて1ブロック登れる。", zh-Hans = "使用触屏操作时，无需跳跃即可走上一格方块。", zh-Hant = "使用觸控操作時，無需跳躍即可走上一格方塊。", ko = "터치 조작에서는 점프 없이 걸어서 블록 하나를 올라가요." }
 
 [[modules.settings]]
 key = "finger_aiming"
 kind = { Bool = true }
 rule = "finger_aiming"
-label = { en = "Aiming with a finger (touch)", fr = "Visée au doigt (tactile)", pt = "Mirar com o dedo (toque)" }
-help = { en = "With the touch controls, the blocks can be aimed at with a finger.", fr = "Au tactile, viser les blocs du doigt.", pt = "Nos controles por toque, os blocos podem ser mirados com o dedo." }
+label = { en = "Aiming with a finger (touch)", fr = "Visée au doigt (tactile)", pt = "Mirar com o dedo (toque)", es = "Apuntar con el dedo (táctil)", de = "Mit dem Finger zielen (Touch)", it = "Mirare col dito (touch)", nl = "Richten met een vinger (aanraak)", pl = "Celowanie palcem (dotyk)", tr = "Parmakla nişan (dokunmatik)", cs = "Míření prstem (dotyk)", sv = "Sikta med fingret (pekskärm)", id = "Membidik dengan jari (sentuh)", hu = "Célzás ujjal (érintés)", ru = "Прицел пальцем (сенсор)", uk = "Приціл пальцем (сенсор)", vi = "Ngắm bằng ngón tay (cảm ứng)", ja = "指で狙う（タッチ）", zh-Hans = "手指瞄准（触屏）", zh-Hant = "手指瞄準（觸控）", ko = "손가락 조준 (터치)" }
+help = { en = "With the touch controls, the blocks can be aimed at with a finger.", fr = "Au tactile, viser les blocs du doigt.", pt = "Nos controles por toque, os blocos podem ser mirados com o dedo.", es = "Con los controles táctiles, apunta a los bloques con el dedo.", de = "Mit der Touch-Steuerung zielst du mit dem Finger auf die Blöcke.", it = "Con i comandi touch, miri ai blocchi col dito.", nl = "Met de aanraakbediening richt je met een vinger op de blokken.", pl = "Przy sterowaniu dotykowym celujesz w bloki palcem.", tr = "Dokunmatik kontrollerle bloklara parmağınla nişan al.", cs = "S dotykovým ovládáním míříš na bloky prstem.", sv = "Med pekskärmskontrollerna siktar du på blocken med fingret.", id = "Dengan kontrol sentuh, bidik blok dengan jari.", hu = "Érintéses irányítással az ujjaddal célzol a blokkokra.", ru = "С сенсорным управлением целься в блоки пальцем.", uk = "Із сенсорним керуванням цілься в блоки пальцем.", vi = "Với điều khiển cảm ứng, ngắm khối bằng ngón tay.", ja = "タッチ操作では、指でブロックを狙える。", zh-Hans = "使用触屏操作时，用手指瞄准方块。", zh-Hant = "使用觸控操作時，用手指瞄準方塊。", ko = "터치 조작에서는 손가락으로 블록을 조준해요." }
 
 [[modules.settings]]
 key = "giant_breaking"
 kind = { Bool = true }
 rule = "giant_breaking"
-label = { en = "Giants break blocks", fr = "Les géants cassent", pt = "Gigantes quebram blocos" }
-help = { en = "The giants crush what they tread on.", fr = "Les géants écrasent ce qu'ils piétinent.", pt = "Os gigantes esmagam o que pisam." }
+label = { en = "Giants break blocks", fr = "Les géants cassent", pt = "Gigantes quebram blocos", es = "Los gigantes rompen bloques", de = "Riesen zerstören Blöcke", it = "I giganti rompono i blocchi", nl = "Reuzen breken blokken", pl = "Giganty niszczą bloki", tr = "Devler blok kırar", cs = "Obři ničí bloky", sv = "Jättar bryter block", id = "Raksasa menghancurkan blok", hu = "Az óriások blokkokat törnek", ru = "Великаны ломают блоки", uk = "Велетні ламають блоки", vi = "Người khổng lồ phá khối", ja = "巨人がブロックを壊す", zh-Hans = "巨人破坏方块", zh-Hant = "巨人破壞方塊", ko = "거인이 블록 파괴" }
+help = { en = "The giants crush what they tread on.", fr = "Les géants écrasent ce qu'ils piétinent.", pt = "Os gigantes esmagam o que pisam.", es = "Los gigantes aplastan lo que pisan.", de = "Die Riesen zertreten, worauf sie steigen.", it = "I giganti schiacciano ciò che calpestano.", nl = "De reuzen verpletteren waar ze op stappen.", pl = "Giganty miażdżą to, po czym stąpają.", tr = "Devler bastıkları şeyi ezer.", cs = "Obři rozdrtí, na co šlápnou.", sv = "Jättarna krossar det de trampar på.", id = "Raksasa meremukkan apa yang mereka injak.", hu = "Az óriások szétlapítják, amire rálépnek.", ru = "Великаны давят то, на что наступают.", uk = "Велетні чавлять те, на що ступають.", vi = "Người khổng lồ nghiền nát những gì họ giẫm lên.", ja = "巨人は踏んだものを押しつぶす。", zh-Hans = "巨人会踩碎脚下的东西。", zh-Hant = "巨人會踩碎腳下的東西。", ko = "거인은 밟은 것을 짓뭉개요." }
 
 [[modules.settings]]
 key = "derailing"
 kind = { Bool = true }
 rule = "derailing"
-label = { en = "Trains derail", fr = "Les trains déraillent", pt = "Trens descarrilam" }
-help = { en = "A train driven too fast into a curve leaves the rails.", fr = "Un train mené trop vite dans une courbe quitte les rails.", pt = "Um trem rápido demais em uma curva sai dos trilhos." }
+label = { en = "Trains derail", fr = "Les trains déraillent", pt = "Trens descarrilam", es = "Los trenes descarrilan", de = "Züge entgleisen", it = "I treni deragliano", nl = "Treinen ontsporen", pl = "Pociągi się wykolejają", tr = "Trenler raydan çıkar", cs = "Vlaky vykolejují", sv = "Tåg spårar ur", id = "Kereta tergelincir", hu = "A vonatok kisiklanak", ru = "Поезда сходят с рельсов", uk = "Потяги сходять з рейок", vi = "Tàu trật bánh", ja = "列車が脱線する", zh-Hans = "火车脱轨", zh-Hant = "火車脫軌", ko = "열차 탈선" }
+help = { en = "A train driven too fast into a curve leaves the rails.", fr = "Un train mené trop vite dans une courbe quitte les rails.", pt = "Um trem rápido demais em uma curva sai dos trilhos.", es = "Un tren que entra demasiado rápido en una curva se sale de los raíles.", de = "Ein Zug, der zu schnell in eine Kurve fährt, springt aus den Schienen.", it = "Un treno che entra troppo veloce in curva esce dai binari.", nl = "Een trein die te snel een bocht in rijdt, vliegt uit de rails.", pl = "Pociąg, który wjedzie za szybko w zakręt, wypada z szyn.", tr = "Virajı çok hızlı alan bir tren raydan çıkar.", cs = "Vlak, který vjede do zatáčky moc rychle, vyjede z kolejí.", sv = "Ett tåg som körs för fort in i en kurva spårar ur.", id = "Kereta yang terlalu cepat masuk tikungan keluar dari rel.", hu = "A túl gyorsan kanyarba hajtott vonat kiugrik a sínekből.", ru = "Поезд, слишком быстро вошедший в поворот, сходит с рельсов.", uk = "Потяг, що надто швидко входить у поворот, сходить з рейок.", vi = "Tàu vào khúc cua quá nhanh sẽ trật khỏi đường ray.", ja = "速すぎるままカーブに入った列車はレールを外れる。", zh-Hans = "火车过弯太快会冲出铁轨。", zh-Hant = "火車過彎太快會衝出鐵軌。", ko = "너무 빠르게 커브에 들어간 열차는 레일을 벗어나요." }
 
 [[modules.settings]]
 key = "photography"
 kind = { Bool = true }
 rule = "photography"
-label = { en = "Photography", fr = "Photographie", pt = "Fotografia" }
-help = { en = "Cameras print their shots.", fr = "Les appareils photo tirent leurs clichés.", pt = "As câmeras imprimem suas fotos." }
+label = { en = "Photography", fr = "Photographie", pt = "Fotografia", es = "Fotografía", de = "Fotografie", it = "Fotografia", nl = "Fotografie", pl = "Fotografia", tr = "Fotoğrafçılık", cs = "Fotografování", sv = "Fotografering", id = "Fotografi", hu = "Fényképezés", ru = "Фотография", uk = "Фотографія", vi = "Nhiếp ảnh", ja = "写真撮影", zh-Hans = "摄影", zh-Hant = "攝影", ko = "사진" }
+help = { en = "Cameras print their shots.", fr = "Les appareils photo tirent leurs clichés.", pt = "As câmeras imprimem suas fotos.", es = "Las cámaras imprimen sus fotos.", de = "Kameras drucken ihre Aufnahmen.", it = "Le fotocamere stampano i loro scatti.", nl = "Camera's drukken hun foto's af.", pl = "Aparaty drukują swoje zdjęcia.", tr = "Kameralar çektiklerini basar.", cs = "Fotoaparáty tisknou své snímky.", sv = "Kameror skriver ut sina bilder.", id = "Kamera mencetak hasil jepretannya.", hu = "A fényképezőgépek kinyomtatják a felvételeiket.", ru = "Фотоаппараты печатают свои снимки.", uk = "Фотоапарати друкують свої знімки.", vi = "Máy ảnh in ra những tấm ảnh đã chụp.", ja = "カメラが撮った写真を印刷する。", zh-Hans = "相机会把拍下的照片打印出来。", zh-Hant = "相機會把拍下的照片列印出來。", ko = "카메라가 찍은 사진을 인화해요." }
 
 [[modules]]
 id = "rustcraft:survival"
-name = { en = "Survival", fr = "Survie", pt = "Sobrevivência" }
-summary = { en = "Hunger, health that comes back with food, falls that hurt.", fr = "La faim, la santé qui revient en mangeant, les chutes qui blessent.", pt = "Fome, vida que se recupera com comida e quedas que causam dano." }
+name = { en = "Survival", fr = "Survie", pt = "Sobrevivência", es = "Supervivencia", de = "Überleben", it = "Sopravvivenza", nl = "Overleven", pl = "Przetrwanie", tr = "Hayatta kalma", cs = "Přežití", sv = "Överlevnad", id = "Bertahan Hidup", hu = "Túlélés", ru = "Выживание", uk = "Виживання", vi = "Sinh tồn", ja = "サバイバル", zh-Hans = "生存", zh-Hant = "生存", ko = "생존" }
+summary = { en = "Hunger, health that comes back with food, falls that hurt.", fr = "La faim, la santé qui revient en mangeant, les chutes qui blessent.", pt = "Fome, vida que se recupera com comida e quedas que causam dano.", es = "El hambre, la salud que vuelve al comer, las caídas que hacen daño.", de = "Hunger, Gesundheit, die mit Essen zurückkommt, Stürze, die wehtun.", it = "La fame, la salute che torna mangiando, le cadute che fanno male.", nl = "Honger, gezondheid die terugkomt met eten, vallen die pijn doen.", pl = "Głód, zdrowie, które wraca z jedzeniem, upadki, które bolą.", tr = "Açlık, yemekle geri gelen sağlık, can yakan düşüşler.", cs = "Hlad, zdraví, které se vrací s jídlem, pády, které bolí.", sv = "Hunger, hälsa som kommer tillbaka med mat, fall som gör ont.", id = "Lapar, kesehatan yang pulih dengan makan, jatuh yang melukai.", hu = "Éhség, evéssel visszatérő életerő, fájó esések.", ru = "Голод, здоровье, которое возвращается с едой, падения, которые ранят.", uk = "Голод, здоров’я, що повертається з їжею, падіння, що ранять.", vi = "Cơn đói, máu hồi lại khi ăn, cú rơi gây đau.", ja = "空腹、食べると戻る体力、ダメージを受ける落下。", zh-Hans = "饥饿、进食后恢复的生命、会受伤的摔落。", zh-Hant = "飢餓、進食後恢復的生命、會受傷的摔落。", ko = "허기, 먹으면 돌아오는 체력, 다치는 낙하." }
 files = []
 features = ["hunger", "regeneration"]
 requires = []
@@ -136,48 +136,48 @@ extra_hud_gauges = 1
 key = "hunger"
 kind = { Bool = true }
 rule = "hunger"
-label = { en = "Hunger", fr = "Faim", pt = "Fome" }
-help = { en = "Players get hungry.", fr = "Les joueurs ont faim.", pt = "Os jogadores sentem fome." }
+label = { en = "Hunger", fr = "Faim", pt = "Fome", es = "Hambre", de = "Hunger", it = "Fame", nl = "Honger", pl = "Głód", tr = "Açlık", cs = "Hlad", sv = "Hunger", id = "Lapar", hu = "Éhség", ru = "Голод", uk = "Голод", vi = "Cơn đói", ja = "空腹", zh-Hans = "饥饿", zh-Hant = "飢餓", ko = "허기" }
+help = { en = "Players get hungry.", fr = "Les joueurs ont faim.", pt = "Os jogadores sentem fome.", es = "Los jugadores tienen hambre.", de = "Spieler bekommen Hunger.", it = "I giocatori hanno fame.", nl = "Spelers krijgen honger.", pl = "Gracze odczuwają głód.", tr = "Oyuncular acıkır.", cs = "Hráči dostávají hlad.", sv = "Spelare blir hungriga.", id = "Pemain merasa lapar.", hu = "A játékosok megéheznek.", ru = "Игроки голодают.", uk = "Гравці голоднішають.", vi = "Người chơi bị đói.", ja = "プレイヤーがお腹を空かせる。", zh-Hans = "玩家会饥饿。", zh-Hant = "玩家會飢餓。", ko = "플레이어가 배고파져요." }
 
 [[modules.settings]]
 key = "natural_regen"
 kind = { Bool = true }
 rule = "natural_regen"
-label = { en = "Natural regeneration", fr = "Régénération naturelle", pt = "Regeneração natural" }
-help = { en = "Health comes back with food.", fr = "La santé revient avec la nourriture.", pt = "A vida se recupera com comida." }
+label = { en = "Natural regeneration", fr = "Régénération naturelle", pt = "Regeneração natural", es = "Regeneración natural", de = "Natürliche Regeneration", it = "Rigenerazione naturale", nl = "Natuurlijk herstel", pl = "Naturalna regeneracja", tr = "Doğal yenilenme", cs = "Přirozená regenerace", sv = "Naturlig läkning", id = "Pemulihan alami", hu = "Természetes regeneráció", ru = "Естественная регенерация", uk = "Природна регенерація", vi = "Hồi máu tự nhiên", ja = "自然回復", zh-Hans = "自然恢复", zh-Hant = "自然恢復", ko = "자연 회복" }
+help = { en = "Health comes back with food.", fr = "La santé revient avec la nourriture.", pt = "A vida se recupera com comida.", es = "La salud vuelve con la comida.", de = "Die Gesundheit kommt mit Essen zurück.", it = "La salute torna con il cibo.", nl = "Gezondheid komt terug met eten.", pl = "Zdrowie wraca z jedzeniem.", tr = "Sağlık yemekle geri gelir.", cs = "Zdraví se vrací s jídlem.", sv = "Hälsan kommer tillbaka med mat.", id = "Kesehatan pulih dengan makanan.", hu = "Az életerő étellel tér vissza.", ru = "Здоровье возвращается с едой.", uk = "Здоров’я повертається з їжею.", vi = "Máu hồi lại nhờ thức ăn.", ja = "食べ物で体力が戻る。", zh-Hans = "进食会恢复生命。", zh-Hant = "進食會恢復生命。", ko = "음식을 먹으면 체력이 돌아와요." }
 
 [[modules.settings]]
 key = "fall_damage"
 kind = { Bool = true }
 rule = "fall_damage"
-label = { en = "Fall damage", fr = "Dégâts de chute", pt = "Dano de queda" }
-help = { en = "A fall hurts.", fr = "Une chute blesse.", pt = "Cair causa dano." }
+label = { en = "Fall damage", fr = "Dégâts de chute", pt = "Dano de queda", es = "Daño por caída", de = "Fallschaden", it = "Danni da caduta", nl = "Valschade", pl = "Obrażenia od upadku", tr = "Düşme hasarı", cs = "Poškození pádem", sv = "Fallskada", id = "Kerusakan jatuh", hu = "Esési sebzés", ru = "Урон от падения", uk = "Шкода від падіння", vi = "Sát thương rơi", ja = "落下ダメージ", zh-Hans = "摔落伤害", zh-Hant = "摔落傷害", ko = "낙하 피해" }
+help = { en = "A fall hurts.", fr = "Une chute blesse.", pt = "Cair causa dano.", es = "Una caída hace daño.", de = "Ein Sturz tut weh.", it = "Una caduta fa male.", nl = "Een val doet pijn.", pl = "Upadek rani.", tr = "Düşmek can yakar.", cs = "Pád zraňuje.", sv = "Ett fall gör ont.", id = "Jatuh itu melukai.", hu = "Az esés fáj.", ru = "Падение ранит.", uk = "Падіння ранить.", vi = "Rơi sẽ bị thương.", ja = "落下でダメージを受ける。", zh-Hans = "摔落会受伤。", zh-Hant = "摔落會受傷。", ko = "떨어지면 다쳐요." }
 
 [[modules.settings]]
 key = "fall_damage_percent"
 kind = { Range = { min = 0, max = 500, step = 25, default = 100 } }
 rule = "fall_damage_percent"
-label = { en = "Fall damage (%)", fr = "Dégâts de chute (%)", pt = "Dano de queda (%)" }
-help = { en = "How much a fall hurts, in percent.", fr = "Ce qu'une chute blesse, en pourcentage.", pt = "Quanto dano uma queda causa, em porcentagem." }
+label = { en = "Fall damage (%)", fr = "Dégâts de chute (%)", pt = "Dano de queda (%)", es = "Daño por caída (%)", de = "Fallschaden (%)", it = "Danni da caduta (%)", nl = "Valschade (%)", pl = "Obrażenia od upadku (%)", tr = "Düşme hasarı (%)", cs = "Poškození pádem (%)", sv = "Fallskada (%)", id = "Kerusakan jatuh (%)", hu = "Esési sebzés (%)", ru = "Урон от падения (%)", uk = "Шкода від падіння (%)", vi = "Sát thương rơi (%)", ja = "落下ダメージ（%）", zh-Hans = "摔落伤害（%）", zh-Hant = "摔落傷害（%）", ko = "낙하 피해 (%)" }
+help = { en = "How much a fall hurts, in percent.", fr = "Ce qu'une chute blesse, en pourcentage.", pt = "Quanto dano uma queda causa, em porcentagem.", es = "Cuánto daño hace una caída, en porcentaje.", de = "Wie sehr ein Sturz wehtut, in Prozent.", it = "Quanto fa male una caduta, in percentuale.", nl = "Hoeveel pijn een val doet, in procent.", pl = "Jak bardzo rani upadek, w procentach.", tr = "Bir düşüşün ne kadar can yaktığı, yüzde olarak.", cs = "Jak moc pád zraňuje, v procentech.", sv = "Hur ont ett fall gör, i procent.", id = "Seberapa parah jatuh melukai, dalam persen.", hu = "Mennyire fáj egy esés, százalékban.", ru = "Насколько сильно ранит падение, в процентах.", uk = "Наскільки ранить падіння, у відсотках.", vi = "Mức sát thương của cú rơi, tính theo phần trăm.", ja = "落下ダメージの大きさ（パーセント）。", zh-Hans = "摔落伤害的大小，以百分比计。", zh-Hant = "摔落傷害的大小，以百分比計。", ko = "낙하로 받는 피해의 크기(퍼센트)." }
 
 [[modules.settings]]
 key = "item_drops"
 kind = { Bool = true }
 rule = "item_drops"
-label = { en = "Item drops", fr = "Objets lâchés", pt = "Queda de itens" }
-help = { en = "What is broken or killed drops its items.", fr = "Ce qui est cassé ou tué lâche ses objets.", pt = "O que é quebrado ou abatido larga seus itens." }
+label = { en = "Item drops", fr = "Objets lâchés", pt = "Queda de itens", es = "Objetos soltados", de = "Gegenstände fallen lassen", it = "Oggetti lasciati", nl = "Voorwerpen laten vallen", pl = "Wypadanie przedmiotów", tr = "Eşya düşmesi", cs = "Padání předmětů", sv = "Föremål tappas", id = "Barang jatuh", hu = "Tárgyak elejtése", ru = "Выпадение предметов", uk = "Випадання предметів", vi = "Rơi vật phẩm", ja = "アイテムのドロップ", zh-Hans = "物品掉落", zh-Hant = "物品掉落", ko = "아이템 드롭" }
+help = { en = "What is broken or killed drops its items.", fr = "Ce qui est cassé ou tué lâche ses objets.", pt = "O que é quebrado ou abatido larga seus itens.", es = "Lo que se rompe o se mata suelta sus objetos.", de = "Was zerstört oder getötet wird, lässt seine Gegenstände fallen.", it = "Ciò che viene rotto o ucciso lascia cadere i suoi oggetti.", nl = "Wat gebroken of gedood wordt, laat zijn voorwerpen vallen.", pl = "To, co zniszczone lub zabite, upuszcza swoje przedmioty.", tr = "Kırılan ya da öldürülen şey eşyalarını düşürür.", cs = "Co se rozbije nebo zabije, upustí své předměty.", sv = "Det som bryts eller dödas tappar sina föremål.", id = "Yang dihancurkan atau dibunuh menjatuhkan barangnya.", hu = "Ami eltörik vagy meghal, elejti a tárgyait.", ru = "Сломанное или убитое роняет свои предметы.", uk = "Зламане чи вбите кидає свої предмети.", vi = "Thứ bị phá hoặc bị giết sẽ rơi vật phẩm.", ja = "壊したものや倒したものがアイテムを落とす。", zh-Hans = "被破坏或被击杀的东西会掉落物品。", zh-Hant = "被破壞或被擊殺的東西會掉落物品。", ko = "부서지거나 죽은 것은 아이템을 떨어뜨려요." }
 
 [[modules.settings]]
 key = "keep_inventory"
 kind = { Bool = false }
 rule = "keep_inventory"
-label = { en = "Keep inventory", fr = "Garder l'inventaire", pt = "Manter inventário" }
-help = { en = "The dead keep their inventory and experience.", fr = "Les morts gardent leur inventaire et leur expérience.", pt = "Quem morre mantém seu inventário e sua experiência." }
+label = { en = "Keep inventory", fr = "Garder l'inventaire", pt = "Manter inventário", es = "Conservar el inventario", de = "Inventar behalten", it = "Conserva l'inventario", nl = "Inventaris behouden", pl = "Zachowaj ekwipunek", tr = "Envanteri koru", cs = "Ponechat inventář", sv = "Behåll förrådet", id = "Simpan inventaris", hu = "Leltár megtartása", ru = "Сохранять инвентарь", uk = "Зберігати інвентар", vi = "Giữ túi đồ", ja = "インベントリ保持", zh-Hans = "保留物品栏", zh-Hant = "保留物品欄", ko = "인벤토리 유지" }
+help = { en = "The dead keep their inventory and experience.", fr = "Les morts gardent leur inventaire et leur expérience.", pt = "Quem morre mantém seu inventário e sua experiência.", es = "Los muertos conservan su inventario y su experiencia.", de = "Tote behalten ihr Inventar und ihre Erfahrung.", it = "I morti conservano inventario ed esperienza.", nl = "Doden houden hun inventaris en ervaring.", pl = "Zmarli zachowują ekwipunek i doświadczenie.", tr = "Ölenler envanterlerini ve deneyimlerini korur.", cs = "Mrtví si ponechají inventář i zkušenosti.", sv = "De döda behåller sitt förråd och sin erfarenhet.", id = "Yang mati tetap menyimpan inventaris dan pengalamannya.", hu = "A halottak megtartják a leltárukat és a tapasztalatukat.", ru = "Погибшие сохраняют инвентарь и опыт.", uk = "Загиблі зберігають інвентар і досвід.", vi = "Người chết giữ lại túi đồ và kinh nghiệm.", ja = "死んでもインベントリと経験値を失わない。", zh-Hans = "死亡后保留物品栏和经验。", zh-Hant = "死亡後保留物品欄和經驗。", ko = "죽어도 인벤토리와 경험치를 잃지 않아요." }
 
 [[modules]]
 id = "rustcraft:magic"
-name = { en = "Magic", fr = "Magie", pt = "Magia" }
-summary = { en = "The wizards' staffs, glyphs and spells, and the ether runes.", fr = "Les bâtons, glyphes et sorts des sorciers, et les runes d'éther.", pt = "Cajados, glifos e feitiços dos magos, além das runas de éter." }
+name = { en = "Magic", fr = "Magie", pt = "Magia", es = "Magia", de = "Magie", it = "Magia", nl = "Magie", pl = "Magia", tr = "Büyü", cs = "Magie", sv = "Magi", id = "Sihir", hu = "Mágia", ru = "Магия", uk = "Магія", vi = "Phép thuật", ja = "魔法", zh-Hans = "魔法", zh-Hant = "魔法", ko = "마법" }
+summary = { en = "The wizards' staffs, glyphs and spells, and the ether runes.", fr = "Les bâtons, glyphes et sorts des sorciers, et les runes d'éther.", pt = "Cajados, glifos e feitiços dos magos, além das runas de éter.", es = "Los bastones, glifos y hechizos de los magos, y las runas de éter.", de = "Die Stäbe, Glyphen und Zauber der Magier und die Ätherrunen.", it = "I bastoni, i glifi e gli incantesimi dei maghi, e le rune d'etere.", nl = "De staven, glyphs en spreuken van de tovenaars, en de etherrunen.", pl = "Kostury, glify i zaklęcia czarodziejów oraz runy eteru.", tr = "Büyücülerin asaları, glifleri ve büyüleri, bir de esir rünleri.", cs = "Hole, glyfy a kouzla kouzelníků a éterové runy.", sv = "Trollkarlarnas stavar, glyfer och trollformler, och eterrunorna.", id = "Tongkat, glif, dan mantra para penyihir, serta rune eter.", hu = "A varázslók botjai, glifái és varázslatai, meg az éterrúnák.", ru = "Посохи, глифы и заклинания волшебников, а также руны эфира.", uk = "Посохи, гліфи й чари чарівників, а також руни етеру.", vi = "Gậy, ký hiệu và phép của phù thủy, cùng các rune ê-te.", ja = "魔法使いの杖、グリフ、呪文、そしてエーテルのルーン。", zh-Hans = "巫师的法杖、符文字和法术，以及以太符石。", zh-Hant = "巫師的法杖、符文字和法術，以及以太符石。", ko = "마법사의 지팡이, 문양, 주문, 그리고 에테르 룬." }
 files = ["spells.ron", "runes.ron"]
 features = ["spells", "ether_runes"]
 requires = []
@@ -190,13 +190,13 @@ extra_hud_gauges = 1
 key = "blinking"
 kind = { Bool = true }
 rule = "blinking"
-label = { en = "Ether runes", fr = "Runes d'éther", pt = "Runas de éter" }
-help = { en = "Cast the passage spells of the ether runes.", fr = "Lancer les sorts de passage des runes d'éther.", pt = "Lançar os feitiços de passagem das runas de éter." }
+label = { en = "Ether runes", fr = "Runes d'éther", pt = "Runas de éter", es = "Runas de éter", de = "Ätherrunen", it = "Rune d'etere", nl = "Etherrunen", pl = "Runy eteru", tr = "Esir rünleri", cs = "Éterové runy", sv = "Eterrunor", id = "Rune eter", hu = "Éterrúnák", ru = "Руны эфира", uk = "Руни етеру", vi = "Rune ê-te", ja = "エーテルのルーン", zh-Hans = "以太符石", zh-Hant = "以太符石", ko = "에테르 룬" }
+help = { en = "Cast the passage spells of the ether runes.", fr = "Lancer les sorts de passage des runes d'éther.", pt = "Lançar os feitiços de passagem das runas de éter.", es = "Lanza los hechizos de paso de las runas de éter.", de = "Wirke die Durchgangszauber der Ätherrunen.", it = "Lancia gli incantesimi di passaggio delle rune d'etere.", nl = "Spreek de doorgangsspreuken van de etherrunen uit.", pl = "Rzucaj zaklęcia przejścia z run eteru.", tr = "Esir rünlerinin geçiş büyülerini yap.", cs = "Sesílej průchodová kouzla éterových run.", sv = "Kasta eterrunornas passageformler.", id = "Rapalkan mantra lintasan dari rune eter.", hu = "Mondd ki az éterrúnák átjáró-varázslatait.", ru = "Произноси заклинания перехода с рун эфира.", uk = "Твори чари переходу з рун етеру.", vi = "Thi triển phép đi qua của các rune ê-te.", ja = "エーテルのルーンの通過の呪文を唱える。", zh-Hans = "施放以太符石的通行法术。", zh-Hant = "施放以太符石的通行法術。", ko = "에테르 룬의 통과 주문을 시전하세요." }
 
 [[modules]]
 id = "rustcraft:air_mobility"
-name = { en = "Air Mobility", fr = "Mobilité aérienne", pt = "Mobilidade aérea" }
-summary = { en = "Wings and the air accessories: air jumps, rockets, slow falls, slams, gusts, dashes, the jetpack and the magnetic boots.", fr = "Les ailes et les accessoires aériens : sauts en l'air, fusées, chutes lentes, écrasements, bourrasques, élans, le réacteur dorsal et les bottes magnétiques.", pt = "Asas e acessórios aéreos: saltos no ar, foguetes, quedas lentas, esmagamentos, rajadas, arrancadas, mochila a jato e botas magnéticas." }
+name = { en = "Air Mobility", fr = "Mobilité aérienne", pt = "Mobilidade aérea", es = "Movilidad aérea", de = "Luftmobilität", it = "Mobilità aerea", nl = "Luchtmobiliteit", pl = "Ruch w powietrzu", tr = "Hava hareketi", cs = "Pohyb vzduchem", sv = "Luftrörlighet", id = "Gerak Udara", hu = "Légi mozgás", ru = "Воздушная мобильность", uk = "Повітряна мобільність", vi = "Di chuyển trên không", ja = "空中機動", zh-Hans = "空中机动", zh-Hant = "空中機動", ko = "공중 기동" }
+summary = { en = "Wings and the air accessories: air jumps, rockets, slow falls, slams, gusts, dashes, the jetpack and the magnetic boots.", fr = "Les ailes et les accessoires aériens : sauts en l'air, fusées, chutes lentes, écrasements, bourrasques, élans, le réacteur dorsal et les bottes magnétiques.", pt = "Asas e acessórios aéreos: saltos no ar, foguetes, quedas lentas, esmagamentos, rajadas, arrancadas, mochila a jato e botas magnéticas.", es = "Las alas y los accesorios aéreos: saltos en el aire, cohetes, caídas lentas, golpes al suelo, ráfagas, embestidas, el jetpack y las botas magnéticas.", de = "Flügel und Luftaccessoires: Luftsprünge, Raketen, langsames Fallen, Stampfer, Böen, Sprints, das Jetpack und die Magnetstiefel.", it = "Le ali e gli accessori aerei: salti in aria, razzi, cadute lente, schianti, raffiche, scatti, il jetpack e gli stivali magnetici.", nl = "Vleugels en de luchtaccessoires: luchtsprongen, raketten, langzaam vallen, grondsmakken, windstoten, uitvallen, de jetpack en de magneetlaarzen.", pl = "Skrzydła i akcesoria powietrzne: skoki w powietrzu, rakiety, powolne opadanie, uderzenia o ziemię, podmuchy, zrywy, plecak odrzutowy i buty magnetyczne.", tr = "Kanatlar ve hava aksesuarları: havada zıplamalar, roketler, yavaş düşüşler, yere çakılmalar, esintiler, atılmalar, jetpack ve manyetik botlar.", cs = "Křídla a vzdušné doplňky: skoky ve vzduchu, rakety, pomalé padání, dopady na zem, poryvy, výpady, jetpack a magnetické boty.", sv = "Vingar och lufttillbehör: lufthopp, raketer, långsamma fall, markslag, vindstötar, rusningar, jetpacken och magnetkängorna.", id = "Sayap dan aksesori udara: lompatan udara, roket, jatuh pelan, hantaman tanah, embusan, lesatan, jetpack, dan sepatu magnet.", hu = "Szárnyak és légi kiegészítők: légi ugrások, rakéták, lassú esés, földbe csapás, széllökések, kitörések, a jetpack és a mágneses csizma.", ru = "Крылья и воздушные аксессуары: прыжки в воздухе, ракеты, медленное падение, удары о землю, порывы, рывки, реактивный ранец и магнитные ботинки.", uk = "Крила й повітряні аксесуари: стрибки в повітрі, ракети, повільні падіння, удари згори, пориви, ривки, реактивний ранець і магнітні чоботи.", vi = "Đôi cánh và phụ kiện bay: nhảy trên không, tên lửa, rơi chậm, giáng xuống đất, luồng gió, lướt, ba lô phản lực và giày từ tính.", ja = "翼と空の装身具：空中ジャンプ、ロケット、ゆっくり落下、叩きつけ、突風、ダッシュ、ジェットパック、磁気ブーツ。", zh-Hans = "翅膀和空中饰品：空中跳、火箭、缓降、重砸、疾风、冲刺、喷气背包和磁力靴。", zh-Hant = "翅膀和空中飾品：空中跳、火箭、緩降、重砸、疾風、衝刺、噴氣揹包和磁力靴。", ko = "날개와 공중 장신구: 공중 점프, 로켓, 천천히 떨어지기, 내려찍기, 돌풍, 돌진, 제트팩, 자석 부츠." }
 files = []
 features = ["wings", "air_accessories"]
 requires = []
@@ -209,83 +209,83 @@ extra_hud_gauges = 2
 key = "gliding"
 kind = { Bool = true }
 rule = "gliding"
-label = { en = "Gliding", fr = "Vol plané", pt = "Planar" }
-help = { en = "Wings glide.", fr = "Les ailes planent.", pt = "As asas planam." }
+label = { en = "Gliding", fr = "Vol plané", pt = "Planar", es = "Planeo", de = "Gleiten", it = "Planata", nl = "Zweven", pl = "Szybowanie", tr = "Süzülme", cs = "Plachtění", sv = "Glidflykt", id = "Melayang", hu = "Siklás", ru = "Планирование", uk = "Планування", vi = "Lượn", ja = "滑空", zh-Hans = "滑翔", zh-Hant = "滑翔", ko = "활공" }
+help = { en = "Wings glide.", fr = "Les ailes planent.", pt = "As asas planam.", es = "Las alas planean.", de = "Flügel gleiten.", it = "Le ali planano.", nl = "Vleugels zweven.", pl = "Skrzydła szybują.", tr = "Kanatlar süzülür.", cs = "Křídla plachtí.", sv = "Vingar glider.", id = "Sayap melayang.", hu = "A szárnyak siklanak.", ru = "Крылья планируют.", uk = "Крила планують.", vi = "Đôi cánh lượn.", ja = "翼で滑空する。", zh-Hans = "翅膀可以滑翔。", zh-Hant = "翅膀可以滑翔。", ko = "날개로 활공해요." }
 
 [[modules.settings]]
 key = "flapping"
 kind = { Bool = true }
 rule = "flapping"
-label = { en = "Wing powers", fr = "Pouvoirs des ailes", pt = "Poderes das asas" }
-help = { en = "Flaps, dashes and hovers of the wings.", fr = "Battements, élans et vol stationnaire des ailes.", pt = "Batidas, arrancadas e pairar das asas." }
+label = { en = "Wing powers", fr = "Pouvoirs des ailes", pt = "Poderes das asas", es = "Poderes de las alas", de = "Flügelkräfte", it = "Poteri delle ali", nl = "Vleugelkrachten", pl = "Moce skrzydeł", tr = "Kanat güçleri", cs = "Síly křídel", sv = "Vingkrafter", id = "Kekuatan sayap", hu = "Szárnyerők", ru = "Силы крыльев", uk = "Сили крил", vi = "Sức mạnh đôi cánh", ja = "翼の力", zh-Hans = "翅膀之力", zh-Hant = "翅膀之力", ko = "날개의 힘" }
+help = { en = "Flaps, dashes and hovers of the wings.", fr = "Battements, élans et vol stationnaire des ailes.", pt = "Batidas, arrancadas e pairar das asas.", es = "Aleteos, embestidas y vuelo estático de las alas.", de = "Flügelschläge, Sprints und Schweben der Flügel.", it = "Battiti, scatti e volo stazionario delle ali.", nl = "Slagen, uitvallen en stilhangen van de vleugels.", pl = "Uderzenia, zrywy i zawis skrzydeł.", tr = "Kanatların çırpışları, atılmaları ve havada asılı kalışı.", cs = "Mávání, výpady a vznášení křídel.", sv = "Vingarnas slag, rusningar och svävande.", id = "Kepakan, lesatan, dan melayang diam dengan sayap.", hu = "A szárnyak csapásai, kitörései és lebegése.", ru = "Взмахи, рывки и зависание на крыльях.", uk = "Помахи, ривки й зависання крил.", vi = "Vỗ cánh, lướt và bay lơ lửng bằng cánh.", ja = "翼の羽ばたき、ダッシュ、ホバリング。", zh-Hans = "翅膀的振翅、冲刺和悬停。", zh-Hant = "翅膀的振翅、衝刺和懸停。", ko = "날개의 날갯짓, 돌진, 정지 비행." }
 
 [[modules.settings]]
 key = "air_jumping"
 kind = { Bool = true }
 rule = "air_jumping"
-label = { en = "Air jumps", fr = "Sauts en l'air", pt = "Saltos no ar" }
-help = { en = "The Gust Anklet's extra jump.", fr = "Le saut en plus de la Chevillière des rafales.", pt = "O salto extra da Tornozeleira de rajada." }
+label = { en = "Air jumps", fr = "Sauts en l'air", pt = "Saltos no ar", es = "Saltos en el aire", de = "Luftsprünge", it = "Salti in aria", nl = "Luchtsprongen", pl = "Skoki w powietrzu", tr = "Havada zıplamalar", cs = "Skoky ve vzduchu", sv = "Lufthopp", id = "Lompatan udara", hu = "Légi ugrások", ru = "Прыжки в воздухе", uk = "Стрибки в повітрі", vi = "Nhảy trên không", ja = "空中ジャンプ", zh-Hans = "空中跳", zh-Hant = "空中跳", ko = "공중 점프" }
+help = { en = "The Gust Anklet's extra jump.", fr = "Le saut en plus de la Chevillière des rafales.", pt = "O salto extra da Tornozeleira de rajada.", es = "El salto extra de la Tobillera de ráfaga.", de = "Der Extrasprung des Böenfußreifs.", it = "Il salto in più della Cavigliera della raffica.", nl = "De extra sprong van de Windstootenkelband.", pl = "Dodatkowy skok Bransolety podmuchu.", tr = "Esinti halhalının fazladan zıplaması.", cs = "Skok navíc z Nákotníku poryvů.", sv = "Vindstötsfotringens extra hopp.", id = "Lompatan tambahan Gelang Kaki Embusan.", hu = "A Széllökés-bokaperec plusz ugrása.", ru = "Дополнительный прыжок Браслета порывов.", uk = "Додатковий стрибок Браслета поривів.", vi = "Cú nhảy thêm của Vòng chân gió.", ja = "突風のアンクレットの追加ジャンプ。", zh-Hans = "疾风脚环的额外一跳。", zh-Hant = "疾風腳環的額外一跳。", ko = "돌풍 발찌의 추가 점프." }
 
 [[modules.settings]]
 key = "rocketing"
 kind = { Bool = true }
 rule = "rocketing"
-label = { en = "Rocket Boots", fr = "Bottes-fusées", pt = "Botas-foguete" }
-help = { en = "The Rocket Boots' thrust.", fr = "La poussée des Bottes-fusées.", pt = "O empuxo das Botas-foguete." }
+label = { en = "Rocket Boots", fr = "Bottes-fusées", pt = "Botas-foguete", es = "Botas cohete", de = "Raketenstiefel", it = "Stivali a razzo", nl = "Raketlaarzen", pl = "Buty rakietowe", tr = "Roket botlar", cs = "Raketové boty", sv = "Raketkängor", id = "Sepatu Roket", hu = "Rakétacsizma", ru = "Ракетные ботинки", uk = "Ракетні чоботи", vi = "Giày tên lửa", ja = "ロケットブーツ", zh-Hans = "火箭靴", zh-Hant = "火箭靴", ko = "로켓 부츠" }
+help = { en = "The Rocket Boots' thrust.", fr = "La poussée des Bottes-fusées.", pt = "O empuxo das Botas-foguete.", es = "El empuje de las Botas cohete.", de = "Der Schub der Raketenstiefel.", it = "La spinta degli Stivali a razzo.", nl = "De stuwkracht van de Raketlaarzen.", pl = "Ciąg Butów rakietowych.", tr = "Roket botların itişi.", cs = "Tah Raketových bot.", sv = "Raketkängornas dragkraft.", id = "Dorongan Sepatu Roket.", hu = "A Rakétacsizma tolóereje.", ru = "Тяга Ракетных ботинок.", uk = "Тяга Ракетних чобіт.", vi = "Lực đẩy của Giày tên lửa.", ja = "ロケットブーツの推進力。", zh-Hans = "火箭靴的推力。", zh-Hant = "火箭靴的推力。", ko = "로켓 부츠의 추진력." }
 
 [[modules.settings]]
 key = "slow_falling"
 kind = { Bool = true }
 rule = "slow_falling"
-label = { en = "Slow fall", fr = "Chute lente", pt = "Queda lenta" }
-help = { en = "The Down Cape's slow fall.", fr = "La chute lente de la Cape de duvet.", pt = "A queda lenta da Capa de plumas." }
+label = { en = "Slow fall", fr = "Chute lente", pt = "Queda lenta", es = "Caída lenta", de = "Langsamer Fall", it = "Caduta lenta", nl = "Langzaam vallen", pl = "Powolne opadanie", tr = "Yavaş düşme", cs = "Pomalé padání", sv = "Långsamt fall", id = "Jatuh pelan", hu = "Lassú esés", ru = "Медленное падение", uk = "Повільне падіння", vi = "Rơi chậm", ja = "ゆっくり落下", zh-Hans = "缓降", zh-Hant = "緩降", ko = "천천히 떨어지기" }
+help = { en = "The Down Cape's slow fall.", fr = "La chute lente de la Cape de duvet.", pt = "A queda lenta da Capa de plumas.", es = "La caída lenta de la Capa de plumón.", de = "Der langsame Fall des Daunenumhangs.", it = "La caduta lenta del Mantello di piuma.", nl = "Het langzame vallen van de Donzen cape.", pl = "Powolne opadanie Puchowej peleryny.", tr = "Kuş tüyü pelerinin yavaş düşüşü.", cs = "Pomalé padání Prachového pláště.", sv = "Dunmantelns långsamma fall.", id = "Jatuh pelan Jubah Bulu Halus.", hu = "A Pehelyköpeny lassú esése.", ru = "Медленное падение Пухового плаща.", uk = "Повільне падіння Пухової накидки.", vi = "Rơi chậm nhờ Áo choàng lông tơ.", ja = "羽毛のマントのゆっくり落下。", zh-Hans = "羽绒披风的缓降。", zh-Hant = "羽絨披風的緩降。", ko = "깃털 망토의 느린 낙하." }
 
 [[modules.settings]]
 key = "charged_jumping"
 kind = { Bool = true }
 rule = "charged_jumping"
-label = { en = "Charged jumps", fr = "Sauts chargés", pt = "Saltos carregados" }
-help = { en = "The Spring Soles' charged jump.", fr = "Le saut chargé des Semelles à ressort.", pt = "O salto carregado das Solas de mola." }
+label = { en = "Charged jumps", fr = "Sauts chargés", pt = "Saltos carregados", es = "Saltos cargados", de = "Aufgeladene Sprünge", it = "Salti caricati", nl = "Opgeladen sprongen", pl = "Naładowane skoki", tr = "Yüklü zıplamalar", cs = "Nabité skoky", sv = "Laddade hopp", id = "Lompatan berisi", hu = "Feltöltött ugrások", ru = "Заряженные прыжки", uk = "Заряджені стрибки", vi = "Nhảy nạp lực", ja = "溜めジャンプ", zh-Hans = "蓄力跳", zh-Hant = "蓄力跳", ko = "충전 점프" }
+help = { en = "The Spring Soles' charged jump.", fr = "Le saut chargé des Semelles à ressort.", pt = "O salto carregado das Solas de mola.", es = "El salto cargado de las Suelas de muelle.", de = "Der aufgeladene Sprung der Federsohlen.", it = "Il salto caricato delle Suole a molla.", nl = "De opgeladen sprong van de Veerzolen.", pl = "Naładowany skok Podeszew sprężynowych.", tr = "Yaylı tabanın yüklü zıplaması.", cs = "Nabitý skok Pérových podrážek.", sv = "Fjädersulornas laddade hopp.", id = "Lompatan berisi Sol Pegas.", hu = "A Rugós talp feltöltött ugrása.", ru = "Заряженный прыжок Пружинных подошв.", uk = "Заряджений стрибок Пружинних підошов.", vi = "Cú nhảy nạp lực của Đế lò xo.", ja = "バネの靴底の溜めジャンプ。", zh-Hans = "弹簧鞋底的蓄力跳。", zh-Hant = "彈簧鞋底的蓄力跳。", ko = "용수철 밑창의 충전 점프." }
 
 [[modules.settings]]
 key = "slamming"
 kind = { Bool = true }
 rule = "slamming"
-label = { en = "Slams", fr = "Écrasements", pt = "Esmagamentos" }
-help = { en = "The Anvil Heels' slam.", fr = "L'écrasement des Talons d'enclume.", pt = "O esmagamento das Calcanheiras de bigorna." }
+label = { en = "Slams", fr = "Écrasements", pt = "Esmagamentos", es = "Golpes al suelo", de = "Stampfer", it = "Schianti a terra", nl = "Grondsmakken", pl = "Uderzenia o ziemię", tr = "Yere çakılmalar", cs = "Dopady na zem", sv = "Markslag", id = "Hantaman tanah", hu = "Földbe csapás", ru = "Удары о землю", uk = "Удари згори", vi = "Giáng xuống đất", ja = "叩きつけ", zh-Hans = "重砸", zh-Hant = "重砸", ko = "내려찍기" }
+help = { en = "The Anvil Heels' slam.", fr = "L'écrasement des Talons d'enclume.", pt = "O esmagamento das Calcanheiras de bigorna.", es = "El golpe al suelo de los Tacones de yunque.", de = "Der Stampfer der Ambossabsätze.", it = "Lo schianto dei Tacchi d'incudine.", nl = "De grondsmak van de Aambeeldhakken.", pl = "Uderzenie o ziemię Obcasów kowadła.", tr = "Örs topukların yere çakılması.", cs = "Dopad Kovadlinových podpatků.", sv = "Städklackarnas markslag.", id = "Hantaman Tumit Landasan.", hu = "Az Üllősarok földbe csapása.", ru = "Удар о землю Каблуков-наковален.", uk = "Удар згори Ковадлових підборів.", vi = "Cú giáng của Gót đe.", ja = "金床のかかとの叩きつけ。", zh-Hans = "铁砧鞋跟的重砸。", zh-Hant = "鐵砧鞋跟的重砸。", ko = "모루 굽의 내려찍기." }
 
 [[modules.settings]]
 key = "gusting"
 kind = { Bool = true }
 rule = "gusting"
-label = { en = "Gusts", fr = "Bourrasques", pt = "Rajadas" }
-help = { en = "The Gust Bellows' blow.", fr = "Le souffle du Soufflet des rafales.", pt = "O sopro do Fole de rajada." }
+label = { en = "Gusts", fr = "Bourrasques", pt = "Rajadas", es = "Ráfagas", de = "Böen", it = "Raffiche", nl = "Windstoten", pl = "Podmuchy", tr = "Esintiler", cs = "Poryvy", sv = "Vindstötar", id = "Embusan", hu = "Széllökések", ru = "Порывы", uk = "Пориви", vi = "Luồng gió", ja = "突風", zh-Hans = "疾风", zh-Hant = "疾風", ko = "돌풍" }
+help = { en = "The Gust Bellows' blow.", fr = "Le souffle du Soufflet des rafales.", pt = "O sopro do Fole de rajada.", es = "El soplo del Fuelle de ráfaga.", de = "Der Stoß des Böenbalgs.", it = "Il soffio del Mantice della raffica.", nl = "De luchtstoot van de Windstootblaasbalg.", pl = "Podmuch Miecha podmuchu.", tr = "Esinti körüğünün üfleyişi.", cs = "Závan Měchu poryvů.", sv = "Vindstötsbälgens blås.", id = "Tiupan Puputan Embusan.", hu = "A Széllökés-fújtató fuvallata.", ru = "Дуновение Мехов порывов.", uk = "Подув Міха поривів.", vi = "Luồng thổi của Ống bễ gió.", ja = "突風のふいごの一吹き。", zh-Hans = "疾风风箱的一阵风。", zh-Hant = "疾風風箱的一陣風。", ko = "돌풍 풀무의 바람." }
 
 [[modules.settings]]
 key = "dashing"
 kind = { Bool = true }
 rule = "dashing"
-label = { en = "Dashes", fr = "Élans", pt = "Arrancadas" }
-help = { en = "The Dash Bracer's dash.", fr = "L'élan du Brassard d'élan.", pt = "A arrancada da Braçadeira de arrancada." }
+label = { en = "Dashes", fr = "Élans", pt = "Arrancadas", es = "Impulsos", de = "Sprints", it = "Scatti", nl = "Uitvallen", pl = "Zrywy", tr = "Atılmalar", cs = "Výpady", sv = "Rusningar", id = "Lesatan", hu = "Kitörések", ru = "Рывки", uk = "Ривки", vi = "Lướt", ja = "ダッシュ", zh-Hans = "冲刺", zh-Hant = "衝刺", ko = "돌진" }
+help = { en = "The Dash Bracer's dash.", fr = "L'élan du Brassard d'élan.", pt = "A arrancada da Braçadeira de arrancada.", es = "La embestida del Brazal de embestida.", de = "Der Sprint der Sprintarmschiene.", it = "Lo scatto del Bracciale dello scatto.", nl = "De uitval van de Uitvalarmband.", pl = "Zryw Karwasza zrywu.", tr = "Atılma bilekliğinin atılması.", cs = "Výpad Náramku výpadu.", sv = "Rusningsarmskyddets rusning.", id = "Lesatan Pelindung Lengan Lesat.", hu = "A Kitörő karvédő kitörése.", ru = "Рывок Наруча рывка.", uk = "Ривок Наруча ривка.", vi = "Cú lướt của Vòng tay lướt.", ja = "ダッシュの腕当てのダッシュ。", zh-Hans = "冲刺护腕的冲刺。", zh-Hant = "衝刺護腕的衝刺。", ko = "돌진 팔찌의 돌진." }
 
 [[modules.settings]]
 key = "jetpacking"
 kind = { Bool = true }
 rule = "jetpacking"
-label = { en = "Jetpack", fr = "Réacteur dorsal", pt = "Mochila a jato" }
-help = { en = "The jetpack's thrust and dampeners, where one weighs little.", fr = "La poussée et les amortisseurs du réacteur dorsal, là où l'on pèse peu.", pt = "O empuxo e os amortecedores da mochila a jato onde há pouca gravidade." }
+label = { en = "Jetpack", fr = "Réacteur dorsal", pt = "Mochila a jato", es = "Jetpack", de = "Jetpack", it = "Jetpack", nl = "Jetpack", pl = "Plecak odrzutowy", tr = "Jetpack", cs = "Jetpack", sv = "Jetpack", id = "Jetpack", hu = "Jetpack", ru = "Реактивный ранец", uk = "Реактивний ранець", vi = "Ba lô phản lực", ja = "ジェットパック", zh-Hans = "喷气背包", zh-Hant = "噴氣揹包", ko = "제트팩" }
+help = { en = "The jetpack's thrust and dampeners, where one weighs little.", fr = "La poussée et les amortisseurs du réacteur dorsal, là où l'on pèse peu.", pt = "O empuxo e os amortecedores da mochila a jato onde há pouca gravidade.", es = "El empuje y los amortiguadores del jetpack, donde se pesa poco.", de = "Schub und Dämpfer des Jetpacks, wo man wenig wiegt.", it = "La spinta e gli ammortizzatori del jetpack, dove si pesa poco.", nl = "De stuwkracht en dempers van de jetpack, waar je weinig weegt.", pl = "Ciąg i amortyzatory plecaka odrzutowego tam, gdzie waży się mało.", tr = "Jetpack'in itişi ve sönümleyicileri, insanın az geldiği yerlerde.", cs = "Tah a tlumiče jetpacku tam, kde se váží málo.", sv = "Jetpackens dragkraft och dämpare, där man väger lite.", id = "Dorongan dan peredam jetpack, di tempat bobot terasa ringan.", hu = "A jetpack tolóereje és fékezői, ott, ahol keveset nyomsz.", ru = "Тяга и демпферы реактивного ранца там, где почти ничего не весишь.", uk = "Тяга й демпфери реактивного ранця там, де важиш мало.", vi = "Lực đẩy và bộ giảm chấn của ba lô phản lực, nơi cơ thể nhẹ đi.", ja = "体が軽くなる場所での、ジェットパックの推進力と制動。", zh-Hans = "在身体变轻的地方，喷气背包的推力和减速。", zh-Hant = "在身體變輕的地方，噴氣揹包的推力和減速。", ko = "몸이 가벼워지는 곳에서 제트팩의 추진력과 감속 장치." }
 
 [[modules.settings]]
 key = "magnetising"
 kind = { Bool = true }
 rule = "magnetising"
-label = { en = "Magnetic boots", fr = "Bottes magnétiques", pt = "Botas magnéticas" }
-help = { en = "The magnetic boots hold a drifter to the walls.", fr = "Les bottes magnétiques retiennent aux parois qui flotte.", pt = "As botas magnéticas prendem quem flutua às paredes." }
+label = { en = "Magnetic boots", fr = "Bottes magnétiques", pt = "Botas magnéticas", es = "Botas magnéticas", de = "Magnetstiefel", it = "Stivali magnetici", nl = "Magneetlaarzen", pl = "Buty magnetyczne", tr = "Manyetik botlar", cs = "Magnetické boty", sv = "Magnetstövlar", id = "Sepatu magnet", hu = "Mágneses csizma", ru = "Магнитные сапоги", uk = "Магнітні чоботи", vi = "Giày từ tính", ja = "磁気ブーツ", zh-Hans = "磁力靴", zh-Hant = "磁力靴", ko = "자석 부츠" }
+help = { en = "The magnetic boots hold a drifter to the walls.", fr = "Les bottes magnétiques retiennent aux parois qui flotte.", pt = "As botas magnéticas prendem quem flutua às paredes.", es = "Las botas magnéticas sujetan a las paredes a quien flota.", de = "Die Magnetstiefel halten Schwebende an den Wänden fest.", it = "Gli stivali magnetici tengono alle pareti chi fluttua.", nl = "De magneetlaarzen houden wie zweeft tegen de wanden.", pl = "Buty magnetyczne trzymają przy ścianach tego, kto dryfuje.", tr = "Manyetik botlar süzüleni duvarlara tutar.", cs = "Magnetické boty drží u stěn toho, kdo se vznáší.", sv = "Magnetkängorna håller den som svävar fast vid väggarna.", id = "Sepatu magnet menahan yang melayang di dinding.", hu = "A mágneses csizma a falakhoz tartja azt, aki lebeg.", ru = "Магнитные ботинки держат парящего у стен.", uk = "Магнітні чоботи тримають того, хто ширяє, біля стін.", vi = "Giày từ tính giữ người đang trôi dính vào tường.", ja = "磁気ブーツが漂う者を壁に留める。", zh-Hans = "磁力靴把漂浮的人吸附在墙上。", zh-Hant = "磁力靴把漂浮的人吸附在牆上。", ko = "자석 부츠가 떠다니는 사람을 벽에 붙잡아 둬요." }
 
 [[modules]]
 id = "rustcraft:traversal"
-name = { en = "Traversal", fr = "Déplacements", pt = "Travessia" }
-summary = { en = "Grapples, ziplines, bounce mushrooms, ice axes and rift pearls.", fr = "Grappins, tyroliennes, champignons rebondissants, piolets et perles de faille.", pt = "Arpéus, tirolesas, cogumelos elásticos, picaretas de gelo e pérolas de fenda." }
+name = { en = "Traversal", fr = "Déplacements", pt = "Travessia", es = "Desplazamientos", de = "Fortbewegung", it = "Spostamenti", nl = "Verplaatsing", pl = "Przemieszczanie", tr = "Yer değiştirme", cs = "Přesuny", sv = "Förflyttning", id = "Penjelajahan", hu = "Közlekedés", ru = "Перемещение", uk = "Пересування", vi = "Băng đường", ja = "移動手段", zh-Hans = "移动道具", zh-Hant = "移動道具", ko = "이동 도구" }
+summary = { en = "Grapples, ziplines, bounce mushrooms, ice axes and rift pearls.", fr = "Grappins, tyroliennes, champignons rebondissants, piolets et perles de faille.", pt = "Arpéus, tirolesas, cogumelos elásticos, picaretas de gelo e pérolas de fenda.", es = "Ganchos, tirolinas, setas saltarinas, piolets y perlas de grieta.", de = "Enterhaken, Seilrutschen, Sprungpilze, Eispickel und Rissperlen.", it = "Rampini, teleferiche, funghi rimbalzanti, piccozze e perle della faglia.", nl = "Enterhaken, kabelbanen, stuiterpaddenstoelen, ijsbijlen en scheurparels.", pl = "Kotwiczki, tyrolki, grzyby-trampoliny, czekany i perły szczeliny.", tr = "Kancalar, teleferikler, zıplatan mantarlar, buz kazmaları ve yarık incileri.", cs = "Háky, lanovky, skákací houby, cepíny a perly trhliny.", sv = "Änterhakar, linbanor, studssvampar, isyxor och sprickpärlor.", id = "Kait, luncur tali, jamur pantul, kapak es, dan mutiara celah.", hu = "Csáklyák, csúszópályák, ugrógombák, jégcsákányok és hasadékgyöngyök.", ru = "Крюки, тросы, прыгучие грибы, ледорубы и жемчужины разлома.", uk = "Гаки, тролеї, гриби-стрибуни, льодоруби й перлини розлому.", vi = "Móc câu, dây trượt, nấm nảy, rìu băng và ngọc khe nứt.", ja = "グラップル、ジップライン、跳ねキノコ、ピッケル、裂け目の真珠。", zh-Hans = "抓钩、滑索、弹跳蘑菇、冰镐和裂隙珍珠。", zh-Hant = "抓鉤、滑索、彈跳蘑菇、冰鎬和裂隙珍珠。", ko = "갈고리, 짚라인, 튕김 버섯, 얼음 도끼, 균열 진주." }
 files = ["ziplines.ron"]
 features = ["grapple", "ziplines", "ice_axes", "rift_pearls"]
 requires = []
@@ -298,55 +298,55 @@ extra_hud_gauges = 0
 key = "grappling"
 kind = { Bool = true }
 rule = "grappling"
-label = { en = "Grappling", fr = "Grappin", pt = "Arpéu" }
-help = { en = "Throw grapples and tethers.", fr = "Lancer grappins et attaches.", pt = "Lançar arpéus e amarras." }
+label = { en = "Grappling", fr = "Grappin", pt = "Arpéu", es = "Gancho", de = "Enterhaken", it = "Rampino", nl = "Enterhaak", pl = "Kotwiczka", tr = "Kanca", cs = "Vrhací hák", sv = "Änterhake", id = "Kait tali", hu = "Csáklya", ru = "Крюк-кошка", uk = "Гак-кішка", vi = "Móc câu", ja = "グラップリングフック", zh-Hans = "抓钩", zh-Hant = "抓鉤", ko = "갈고리" }
+help = { en = "Throw grapples and tethers.", fr = "Lancer grappins et attaches.", pt = "Lançar arpéus e amarras.", es = "Lanza ganchos y amarres.", de = "Wirf Enterhaken und Fesseln.", it = "Lancia rampini e lacci.", nl = "Gooi enterhaken en lichtlijnen.", pl = "Rzucaj kotwiczki i liny.", tr = "Kanca ve ışık bağları fırlat.", cs = "Vrhej háky a poutka.", sv = "Kasta änterhakar och ljuslinor.", id = "Lempar kait dan tambatan.", hu = "Dobj csáklyákat és fénykötelet.", ru = "Бросай крюки и световые тросы.", uk = "Кидай гаки й прив’язі.", vi = "Ném móc câu và dây sáng.", ja = "グラップルと光の命綱を投げる。", zh-Hans = "投出抓钩和光索。", zh-Hant = "擲出抓鉤和光索。", ko = "갈고리와 빛의 끈을 던지세요." }
 
 [[modules.settings]]
 key = "ziplining"
 kind = { Bool = true }
 rule = "ziplining"
-label = { en = "Ziplines", fr = "Tyroliennes", pt = "Tirolesas" }
-help = { en = "Hang from the ziplines.", fr = "Se suspendre aux tyroliennes.", pt = "Pendurar-se nas tirolesas." }
+label = { en = "Ziplines", fr = "Tyroliennes", pt = "Tirolesas", es = "Tirolinas", de = "Seilrutschen", it = "Teleferiche", nl = "Kabelbanen", pl = "Tyrolki", tr = "Teleferikler", cs = "Lanovky", sv = "Linbanor", id = "Luncur tali", hu = "Csúszópályák", ru = "Тросы", uk = "Тролеї", vi = "Dây trượt", ja = "ジップライン", zh-Hans = "滑索", zh-Hant = "滑索", ko = "짚라인" }
+help = { en = "Hang from the ziplines.", fr = "Se suspendre aux tyroliennes.", pt = "Pendurar-se nas tirolesas.", es = "Cuélgate de las tirolinas.", de = "Häng dich an die Seilrutschen.", it = "Appenditi alle teleferiche.", nl = "Hang aan de kabelbanen.", pl = "Zawiśnij na tyrolkach.", tr = "Teleferiklere asıl.", cs = "Zavěs se na lanovky.", sv = "Häng i linbanorna.", id = "Bergantung di luncur tali.", hu = "Kapaszkodj a csúszópályákba.", ru = "Повисай на тросах.", uk = "Чіпляйся за тролеї.", vi = "Treo mình trên dây trượt.", ja = "ジップラインにぶら下がる。", zh-Hans = "挂在滑索上滑行。", zh-Hant = "掛在滑索上滑行。", ko = "짚라인에 매달리세요." }
 
 [[modules.settings]]
 key = "climbing"
 kind = { Bool = true }
 rule = "climbing"
-label = { en = "Ice axes", fr = "Piolets", pt = "Picaretas de gelo" }
-help = { en = "Climb any wall with the ice axes.", fr = "Grimper aux murs avec les piolets.", pt = "Escalar qualquer parede com as picaretas de gelo." }
+label = { en = "Ice axes", fr = "Piolets", pt = "Picaretas de gelo", es = "Piolets", de = "Eispickel", it = "Piccozze", nl = "IJsbijlen", pl = "Czekany", tr = "Buz kazmaları", cs = "Cepíny", sv = "Isyxor", id = "Kapak es", hu = "Jégcsákányok", ru = "Ледорубы", uk = "Льодоруби", vi = "Rìu băng", ja = "ピッケル", zh-Hans = "冰镐", zh-Hant = "冰鎬", ko = "얼음 도끼" }
+help = { en = "Climb any wall with the ice axes.", fr = "Grimper aux murs avec les piolets.", pt = "Escalar qualquer parede com as picaretas de gelo.", es = "Escala cualquier pared con los piolets.", de = "Klettere mit den Eispickeln jede Wand hoch.", it = "Arrampicati su qualsiasi muro con le piccozze.", nl = "Klim elke muur op met de ijsbijlen.", pl = "Wspinaj się na każdą ścianę z czekanami.", tr = "Buz kazmalarıyla her duvara tırman.", cs = "Vyšplhej na jakoukoli zeď s cepíny.", sv = "Klättra uppför alla väggar med isyxorna.", id = "Panjat dinding mana pun dengan kapak es.", hu = "Mássz meg bármilyen falat a jégcsákányokkal.", ru = "Взбирайся на любую стену с ледорубами.", uk = "Видирайся на будь-яку стіну з льодорубами.", vi = "Leo mọi bức tường bằng rìu băng.", ja = "ピッケルでどんな壁も登る。", zh-Hans = "用冰镐攀上任何墙壁。", zh-Hant = "用冰鎬攀上任何牆壁。", ko = "얼음 도끼로 어떤 벽이든 오르세요." }
 
 [[modules.settings]]
 key = "bouncing"
 kind = { Bool = true }
 rule = "bouncing"
-label = { en = "Bounce mushrooms", fr = "Champignons rebondissants", pt = "Cogumelos elásticos" }
-help = { en = "Bounce mushrooms throw players up.", fr = "Les champignons rebondissants projettent les joueurs.", pt = "Cogumelos elásticos arremessam jogadores para cima." }
+label = { en = "Bounce mushrooms", fr = "Champignons rebondissants", pt = "Cogumelos elásticos", es = "Setas saltarinas", de = "Sprungpilze", it = "Funghi rimbalzanti", nl = "Stuiterpaddenstoelen", pl = "Grzyby-trampoliny", tr = "Zıplatan mantarlar", cs = "Skákací houby", sv = "Studssvampar", id = "Jamur pantul", hu = "Ugrógombák", ru = "Прыгучие грибы", uk = "Гриби-стрибуни", vi = "Nấm nảy", ja = "跳ねキノコ", zh-Hans = "弹跳蘑菇", zh-Hant = "彈跳蘑菇", ko = "튕김 버섯" }
+help = { en = "Bounce mushrooms throw players up.", fr = "Les champignons rebondissants projettent les joueurs.", pt = "Cogumelos elásticos arremessam jogadores para cima.", es = "Las setas saltarinas lanzan a los jugadores hacia arriba.", de = "Sprungpilze schleudern Spieler nach oben.", it = "I funghi rimbalzanti lanciano in alto i giocatori.", nl = "Stuiterpaddenstoelen schieten spelers omhoog.", pl = "Grzyby-trampoliny wyrzucają graczy w górę.", tr = "Zıplatan mantarlar oyuncuları yukarı fırlatır.", cs = "Skákací houby vymrští hráče nahoru.", sv = "Studssvampar kastar spelare uppåt.", id = "Jamur pantul melontarkan pemain ke atas.", hu = "Az ugrógombák felrepítik a játékosokat.", ru = "Прыгучие грибы подбрасывают игроков вверх.", uk = "Гриби-стрибуни підкидають гравців угору.", vi = "Nấm nảy hất người chơi lên cao.", ja = "跳ねキノコがプレイヤーを上へ跳ね上げる。", zh-Hans = "弹跳蘑菇会把玩家弹上高处。", zh-Hant = "彈跳蘑菇會把玩家彈上高處。", ko = "튕김 버섯이 플레이어를 위로 튕겨 올려요." }
 
 [[modules.settings]]
 key = "rift_pearls"
 kind = { Bool = true }
 rule = "rift_pearls"
-label = { en = "Rift pearls", fr = "Perles de faille", pt = "Pérolas de fenda" }
-help = { en = "Throw the rift pearls.", fr = "Lancer les perles de faille.", pt = "Lançar as pérolas de fenda." }
+label = { en = "Rift pearls", fr = "Perles de faille", pt = "Pérolas de fenda", es = "Perlas de grieta", de = "Rissperlen", it = "Perle della faglia", nl = "Scheurparels", pl = "Perły szczeliny", tr = "Yarık İncileri", cs = "Perly trhliny", sv = "Sprickpärlor", id = "Mutiara Celah", hu = "Hasadékgyöngyök", ru = "Жемчужины разлома", uk = "Перлини розлому", vi = "Ngọc Khe Nứt", ja = "裂け目の真珠", zh-Hans = "裂隙珍珠", zh-Hant = "裂隙珍珠", ko = "균열 진주" }
+help = { en = "Throw the rift pearls.", fr = "Lancer les perles de faille.", pt = "Lançar as pérolas de fenda.", es = "Lanza las perlas de grieta.", de = "Wirf die Rissperlen.", it = "Lancia le perle della faglia.", nl = "Gooi de scheurparels.", pl = "Rzucaj perły szczeliny.", tr = "Yarık incilerini fırlat.", cs = "Vrhej perly trhliny.", sv = "Kasta sprickpärlorna.", id = "Lempar mutiara celah.", hu = "Dobd el a hasadékgyöngyöket.", ru = "Бросай жемчужины разлома.", uk = "Кидай перлини розлому.", vi = "Ném ngọc khe nứt.", ja = "裂け目の真珠を投げる。", zh-Hans = "投掷裂隙珍珠。", zh-Hant = "投擲裂隙珍珠。", ko = "균열 진주를 던지세요." }
 
 [[modules.settings]]
 key = "rift_pearl_damage"
 kind = { Range = { min = 0, max = 20, step = 1, default = 5 } }
 rule = "rift_pearl_damage"
-label = { en = "Rift pearl damage", fr = "Dégâts des perles de faille", pt = "Dano da pérola de fenda" }
-help = { en = "Health a pearl takes from its thrower.", fr = "Santé qu'une perle retire à son lanceur.", pt = "Vida que uma pérola tira de quem a lança." }
+label = { en = "Rift pearl damage", fr = "Dégâts des perles de faille", pt = "Dano da pérola de fenda", es = "Daño de las perlas de grieta", de = "Rissperlen-Schaden", it = "Danni della perla della faglia", nl = "Schade van scheurparels", pl = "Obrażenia od perły szczeliny", tr = "Yarık İncisi hasarı", cs = "Poškození perlou trhliny", sv = "Sprickpärlans skada", id = "Kerusakan Mutiara Celah", hu = "Hasadékgyöngy-sebzés", ru = "Урон жемчужин разлома", uk = "Шкода від перлини розлому", vi = "Sát thương Ngọc Khe Nứt", ja = "裂け目の真珠のダメージ", zh-Hans = "裂隙珍珠伤害", zh-Hant = "裂隙珍珠傷害", ko = "균열 진주 피해" }
+help = { en = "Health a pearl takes from its thrower.", fr = "Santé qu'une perle retire à son lanceur.", pt = "Vida que uma pérola tira de quem a lança.", es = "Salud que una perla quita a quien la lanza.", de = "Gesundheit, die eine Perle ihrem Werfer abzieht.", it = "Salute che una perla toglie a chi la lancia.", nl = "Gezondheid die een parel van de werper afneemt.", pl = "Zdrowie, które perła odbiera rzucającemu.", tr = "Bir incinin fırlatanından aldığı sağlık.", cs = "Zdraví, které perla vezme tomu, kdo ji hodí.", sv = "Hälsa som en pärla tar från den som kastar den.", id = "Kesehatan yang diambil mutiara dari pelemparnya.", hu = "Az életerő, amit egy gyöngy elvesz a dobójától.", ru = "Здоровье, которое жемчужина отнимает у бросившего.", uk = "Здоров’я, яке перлина забирає в того, хто її кинув.", vi = "Lượng máu mà viên ngọc lấy đi của người ném.", ja = "真珠が投げた人から奪う体力。", zh-Hans = "珍珠从投掷者身上扣除的生命。", zh-Hant = "珍珠從投擲者身上扣除的生命。", ko = "진주가 던진 사람에게서 빼앗는 체력." }
 
 [[modules.settings]]
 key = "rift_pearl_cooldown"
 kind = { Range = { min = 0, max = 200, step = 5, default = 20 } }
 rule = "rift_pearl_cooldown"
-label = { en = "Rift pearl cooldown", fr = "Délai des perles de faille", pt = "Recarga da pérola de fenda" }
-help = { en = "Ticks between two pearls.", fr = "Ticks entre deux perles.", pt = "Ticks entre duas pérolas." }
+label = { en = "Rift pearl cooldown", fr = "Délai des perles de faille", pt = "Recarga da pérola de fenda", es = "Espera de las perlas de grieta", de = "Rissperlen-Abklingzeit", it = "Ricarica della perla della faglia", nl = "Wachttijd van scheurparels", pl = "Odnowienie perły szczeliny", tr = "Yarık İncisi bekleme süresi", cs = "Prodleva perly trhliny", sv = "Sprickpärlans nedkylning", id = "Jeda Mutiara Celah", hu = "Hasadékgyöngy-várakozás", ru = "Перезарядка жемчужин разлома", uk = "Перезаряд перлини розлому", vi = "Hồi chiêu Ngọc Khe Nứt", ja = "裂け目の真珠のクールダウン", zh-Hans = "裂隙珍珠冷却", zh-Hant = "裂隙珍珠冷卻", ko = "균열 진주 재사용 대기" }
+help = { en = "Ticks between two pearls.", fr = "Ticks entre deux perles.", pt = "Ticks entre duas pérolas.", es = "Ticks entre dos perlas.", de = "Ticks zwischen zwei Perlen.", it = "Tick tra due perle.", nl = "Ticks tussen twee parels.", pl = "Ticki między dwiema perłami.", tr = "İki inci arasındaki tick.", cs = "Ticky mezi dvěma perlami.", sv = "Ticks mellan två pärlor.", id = "Tick di antara dua mutiara.", hu = "Tickek két gyöngy között.", ru = "Тики между двумя жемчужинами.", uk = "Тіки між двома перлинами.", vi = "Số tick giữa hai viên ngọc.", ja = "真珠2つの間のティック数。", zh-Hans = "两颗珍珠之间的刻数。", zh-Hant = "兩顆珍珠之間的刻數。", ko = "진주 두 개 사이의 틱 수." }
 
 [[modules]]
 id = "rustcraft:combat"
-name = { en = "Crossing Blades", fr = "Croiser le fer", pt = "Cruzar lâminas" }
-summary = { en = "The fencing combat: held blows, guard, posture and lunges.", fr = "Le combat d'escrime : coups tenus, garde, posture et fentes.", pt = "Combate de esgrima: golpes carregados, guarda, postura e estocadas." }
+name = { en = "Crossing Blades", fr = "Croiser le fer", pt = "Cruzar lâminas", es = "Hojas cruzadas", de = "Gekreuzte Klingen", it = "Lame incrociate", nl = "Gekruiste klingen", pl = "Skrzyżowane ostrza", tr = "Çapraz kılıçlar", cs = "Zkřížené čepele", sv = "Korsade klingor", id = "Pedang Bersilang", hu = "Keresztezett pengék", ru = "Скрещённые клинки", uk = "Схрещені клинки", vi = "Kiếm Giao Nhau", ja = "交差する刃", zh-Hans = "刀光交错", zh-Hant = "刀光交錯", ko = "엇갈리는 칼날" }
+summary = { en = "The fencing combat: held blows, guard, posture and lunges.", fr = "Le combat d'escrime : coups tenus, garde, posture et fentes.", pt = "Combate de esgrima: golpes carregados, guarda, postura e estocadas.", es = "El combate de esgrima: golpes cargados, guardia, postura y estocadas.", de = "Der Fechtkampf: gehaltene Schläge, Deckung, Haltung und Ausfälle.", it = "Il combattimento di scherma: colpi trattenuti, guardia, postura e affondi.", nl = "Het schermgevecht: vastgehouden slagen, dekking, houding en uitvallen.", pl = "Walka szermiercza: przytrzymane ciosy, garda, postawa i wypady.", tr = "Eskrim dövüşü: tutulan darbeler, savunma, duruş ve hamleler.", cs = "Šermířský boj: držené údery, kryt, postoj a výpady.", sv = "Fäktstriden: hållna hugg, garde, hållning och utfall.", id = "Pertarungan anggar: pukulan tahan, tangkisan, sikap, dan tusukan.", hu = "A vívóharc: kitartott csapások, védés, tartás és kitörések.", ru = "Фехтовальный бой: удержанные удары, защита, стойка и выпады.", uk = "Фехтувальний бій: утримані удари, захист, стійка й випади.", vi = "Kiếm thuật: đòn giữ, thủ thế, tư thế và đâm tới.", ja = "剣術の戦い：溜め打ち、ガード、体勢、突き。", zh-Hans = "剑术战斗：蓄力攻击、格挡、架势和突刺。", zh-Hant = "劍術戰鬥：蓄力攻擊、格擋、架勢和突刺。", ko = "검술 전투: 모아 치기, 방어, 자세, 찌르기." }
 files = []
 features = ["fencing"]
 requires = []
@@ -359,13 +359,13 @@ extra_hud_gauges = 1
 key = "combat"
 kind = { Enum = { options = ["classic", "crossed"], default = "crossed" } }
 rule = "combat"
-label = { en = "Combat style", fr = "Style de combat", pt = "Estilo de combate" }
-help = { en = "Crossing blades, or the classic blows.", fr = "Croiser le fer, ou les coups classiques.", pt = "Cruzar lâminas ou golpes clássicos." }
+label = { en = "Combat style", fr = "Style de combat", pt = "Estilo de combate", es = "Estilo de combate", de = "Kampfstil", it = "Stile di combattimento", nl = "Gevechtsstijl", pl = "Styl walki", tr = "Dövüş tarzı", cs = "Styl boje", sv = "Stridsstil", id = "Gaya bertarung", hu = "Harcstílus", ru = "Стиль боя", uk = "Стиль бою", vi = "Lối đánh", ja = "戦闘スタイル", zh-Hans = "战斗风格", zh-Hant = "戰鬥風格", ko = "전투 방식" }
+help = { en = "Crossing blades, or the classic blows.", fr = "Croiser le fer, ou les coups classiques.", pt = "Cruzar lâminas ou golpes clássicos.", es = "Hojas cruzadas, o los golpes clásicos.", de = "Gekreuzte Klingen oder die klassischen Schläge.", it = "Lame incrociate, o i colpi classici.", nl = "Gekruiste klingen, of de klassieke slagen.", pl = "Skrzyżowane ostrza albo klasyczne ciosy.", tr = "Çapraz kılıçlar ya da klasik darbeler.", cs = "Zkřížené čepele, nebo klasické údery.", sv = "Korsade klingor, eller de klassiska huggen.", id = "Pedang bersilang, atau pukulan klasik.", hu = "Keresztezett pengék vagy a klasszikus csapások.", ru = "Скрещённые клинки или классические удары.", uk = "Схрещені клинки або класичні удари.", vi = "Kiếm giao nhau, hoặc những đòn cổ điển.", ja = "交差する刃か、従来の攻撃か。", zh-Hans = "刀光交错，或是经典攻击。", zh-Hant = "刀光交錯，或是經典攻擊。", ko = "엇갈리는 칼날, 또는 기존의 공격." }
 
 [[modules]]
 id = "rustcraft:engineering"
-name = { en = "Engineering", fr = "Ingénierie", pt = "Engenharia" }
-summary = { en = "The signal, logistics, rails, minecarts and TNT.", fr = "Le signal, la logistique, les rails, les wagonnets et la TNT.", pt = "Sinais, logística, trilhos, carrinhos e TNT." }
+name = { en = "Engineering", fr = "Ingénierie", pt = "Engenharia", es = "Ingeniería", de = "Technik", it = "Ingegneria", nl = "Techniek", pl = "Inżynieria", tr = "Mühendislik", cs = "Strojírenství", sv = "Teknik", id = "Teknik", hu = "Gépészet", ru = "Инженерия", uk = "Інженерія", vi = "Kỹ thuật", ja = "工学", zh-Hans = "工程", zh-Hant = "工程", ko = "공학" }
+summary = { en = "The signal, logistics, rails, minecarts and TNT.", fr = "Le signal, la logistique, les rails, les wagonnets et la TNT.", pt = "Sinais, logística, trilhos, carrinhos e TNT.", es = "La señal, la logística, los raíles, las vagonetas y la TNT.", de = "Das Signal, die Logistik, Schienen, Loren und TNT.", it = "Il segnale, la logistica, le rotaie, i carrelli da miniera e il TNT.", nl = "Het signaal, de logistiek, rails, mijnkarren en TNT.", pl = "Sygnał, logistyka, szyny, wagoniki i TNT.", tr = "Sinyal, lojistik, raylar, maden arabaları ve TNT.", cs = "Signál, logistika, koleje, důlní vozíky a TNT.", sv = "Signalen, logistiken, räls, gruvvagnar och TNT.", id = "Sinyal, logistik, rel, kereta tambang, dan TNT.", hu = "A jel, a logisztika, a sínek, a csillék és a TNT.", ru = "Сигнал, логистика, рельсы, вагонетки и динамит.", uk = "Сигнал, логістика, рейки, вагонетки й TNT.", vi = "Tín hiệu, hậu cần, đường ray, xe goòng và TNT.", ja = "信号、物流、レール、トロッコ、TNT。", zh-Hans = "信号、物流、铁轨、矿车和 TNT。", zh-Hant = "訊號、物流、鐵軌、礦車和 TNT。", ko = "신호, 물류, 레일, 광산 수레, TNT." }
 files = ["signal.ron", "logistics.ron", "rails.ron", "tnt.ron"]
 features = ["signal", "logistics", "rails", "explosives"]
 requires = []
@@ -378,13 +378,13 @@ extra_hud_gauges = 0
 key = "blast_breaking"
 kind = { Bool = true }
 rule = "blast_breaking"
-label = { en = "Blasts break blocks", fr = "Les explosions cassent", pt = "Explosões quebram blocos" }
-help = { en = "A blast breaks the blocks around it.", fr = "Une explosion casse les blocs autour.", pt = "Uma explosão quebra os blocos ao redor." }
+label = { en = "Blasts break blocks", fr = "Les explosions cassent", pt = "Explosões quebram blocos", es = "Las explosiones rompen bloques", de = "Explosionen zerstören Blöcke", it = "Le esplosioni rompono i blocchi", nl = "Explosies breken blokken", pl = "Wybuchy niszczą bloki", tr = "Patlamalar blok kırar", cs = "Výbuchy ničí bloky", sv = "Explosioner bryter block", id = "Ledakan menghancurkan blok", hu = "A robbanások blokkokat törnek", ru = "Взрывы ломают блоки", uk = "Вибухи ламають блоки", vi = "Vụ nổ phá khối", ja = "爆発でブロックが壊れる", zh-Hans = "爆炸破坏方块", zh-Hant = "爆炸破壞方塊", ko = "폭발로 블록 파괴" }
+help = { en = "A blast breaks the blocks around it.", fr = "Une explosion casse les blocs autour.", pt = "Uma explosão quebra os blocos ao redor.", es = "Una explosión rompe los bloques de alrededor.", de = "Eine Explosion zerstört die Blöcke um sie herum.", it = "Un'esplosione rompe i blocchi intorno.", nl = "Een explosie breekt de blokken eromheen.", pl = "Wybuch niszczy bloki wokół siebie.", tr = "Bir patlama çevresindeki blokları kırar.", cs = "Výbuch zničí bloky kolem sebe.", sv = "En explosion bryter blocken runt omkring.", id = "Ledakan menghancurkan blok di sekitarnya.", hu = "Egy robbanás széttöri a körülötte lévő blokkokat.", ru = "Взрыв ломает блоки вокруг себя.", uk = "Вибух ламає блоки навколо.", vi = "Vụ nổ phá các khối xung quanh.", ja = "爆発で周りのブロックが壊れる。", zh-Hans = "爆炸会破坏周围的方块。", zh-Hant = "爆炸會破壞周圍的方塊。", ko = "폭발이 주변 블록을 부숴요." }
 
 [[modules]]
 id = "rustcraft:enchanting"
-name = { en = "Enchanting", fr = "Enchantement", pt = "Encantamento" }
-summary = { en = "The engraving table and the scrolls of the rare enchantments.", fr = "La table de gravure et les parchemins des enchantements rares.", pt = "A mesa de gravação e os pergaminhos dos encantamentos raros." }
+name = { en = "Enchanting", fr = "Enchantement", pt = "Encantamento", es = "Encantamiento", de = "Verzaubern", it = "Incantamento", nl = "Betoveren", pl = "Zaklinanie", tr = "Büyüleme", cs = "Očarování", sv = "Förtrollning", id = "Pesona", hu = "Varázslás", ru = "Зачарование", uk = "Зачарування", vi = "Phù phép", ja = "エンチャント", zh-Hans = "附魔", zh-Hant = "附魔", ko = "마법 부여" }
+summary = { en = "The engraving table and the scrolls of the rare enchantments.", fr = "La table de gravure et les parchemins des enchantements rares.", pt = "A mesa de gravação e os pergaminhos dos encantamentos raros.", es = "La mesa de grabado y los pergaminos de los encantamientos raros.", de = "Der Gravurtisch und die Schriftrollen der seltenen Verzauberungen.", it = "Il tavolo d'incisione e le pergamene degli incantamenti rari.", nl = "De graveertafel en de perkamentrollen van de zeldzame betoveringen.", pl = "Stół grawerski i zwoje rzadkich zaklęć.", tr = "Oyma masası ve nadir büyülerin parşömenleri.", cs = "Rytecký stůl a svitky vzácných očarování.", sv = "Gravyrbordet och de sällsynta förtrollningarnas skriftrullar.", id = "Meja ukir dan gulungan pesona langka.", hu = "A gravírozóasztal és a ritka varázslatok tekercsei.", ru = "Гравировальный стол и свитки редких чар.", uk = "Гравірувальний стіл і сувої рідкісних чарів.", vi = "Bàn khắc và cuộn giấy của các phù phép hiếm.", ja = "彫刻台と、レアなエンチャントの巻物。", zh-Hans = "雕刻台和稀有附魔的卷轴。", zh-Hant = "雕刻臺和稀有附魔的卷軸。", ko = "조각대와 희귀한 마법 부여의 두루마리." }
 files = ["enchanting.ron"]
 features = ["enchanting"]
 requires = []
@@ -396,8 +396,8 @@ extra_hud_gauges = 0
 
 [[modules]]
 id = "rustcraft:villages"
-name = { en = "Villages", fr = "Villages", pt = "Vilas" }
-summary = { en = "Living villages: professions, trades and order boards.", fr = "Des villages vivants : métiers, échanges et tableaux de commandes.", pt = "Vilas vivas: profissões, trocas e quadros de encomendas." }
+name = { en = "Villages", fr = "Villages", pt = "Vilas", es = "Aldeas", de = "Dörfer", it = "Villaggi", nl = "Dorpen", pl = "Wioski", tr = "Köyler", cs = "Vesnice", sv = "Byar", id = "Desa", hu = "Falvak", ru = "Деревни", uk = "Села", vi = "Làng", ja = "村", zh-Hans = "村庄", zh-Hant = "村莊", ko = "마을" }
+summary = { en = "Living villages: professions, trades and order boards.", fr = "Des villages vivants : métiers, échanges et tableaux de commandes.", pt = "Vilas vivas: profissões, trocas e quadros de encomendas.", es = "Aldeas vivas: oficios, intercambios y tablones de encargos.", de = "Lebendige Dörfer: Berufe, Handel und Auftragstafeln.", it = "Villaggi vivi: mestieri, scambi e bacheche degli ordini.", nl = "Levende dorpen: beroepen, ruilhandel en opdrachtenborden.", pl = "Żywe wioski: zawody, handel i tablice zamówień.", tr = "Canlı köyler: meslekler, takaslar ve sipariş panoları.", cs = "Živé vesnice: řemesla, obchody a tabule zakázek.", sv = "Levande byar: yrken, byteshandel och beställningstavlor.", id = "Desa yang hidup: profesi, perdagangan, dan papan pesanan.", hu = "Élő falvak: mesterségek, cserék és rendelési táblák.", ru = "Живые деревни: профессии, обмен и доски заказов.", uk = "Живі села: ремесла, обмін і дошки замовлень.", vi = "Làng sống động: nghề nghiệp, trao đổi và bảng đơn hàng.", ja = "生きた村：職業、取引、依頼掲示板。", zh-Hans = "有生气的村庄：职业、交易和订单板。", zh-Hant = "有生氣的村莊：職業、交易和訂單板。", ko = "살아 있는 마을: 직업, 거래, 주문 게시판." }
 files = ["villages.ron"]
 features = ["villages", "trades"]
 requires = []
@@ -409,8 +409,8 @@ extra_hud_gauges = 0
 
 [[modules]]
 id = "rustcraft:bosses"
-name = { en = "Bosses", fr = "Boss", pt = "Chefes" }
-summary = { en = "The guardians, the Ember Mother and the emberforged gear.", fr = "Les gardiens, la Mère des braises et l'équipement forgé-braise.", pt = "Os guardiões, a Mãe das Brasas e o equipamento forjado em brasa." }
+name = { en = "Bosses", fr = "Boss", pt = "Chefes", es = "Jefes", de = "Bosse", it = "Boss", nl = "Eindbazen", pl = "Bossowie", tr = "Patronlar", cs = "Bossové", sv = "Bossar", id = "Bos", hu = "Főellenségek", ru = "Боссы", uk = "Боси", vi = "Trùm", ja = "ボス", zh-Hans = "首领", zh-Hant = "首領", ko = "보스" }
+summary = { en = "The guardians, the Ember Mother and the emberforged gear.", fr = "Les gardiens, la Mère des braises et l'équipement forgé-braise.", pt = "Os guardiões, a Mãe das Brasas e o equipamento forjado em brasa.", es = "Los guardianes, la Madre de las Brasas y el equipo forjabrasa.", de = "Die Wächter, die Glutmutter und die glutgeschmiedete Ausrüstung.", it = "I guardiani, la Madre delle Braci e l'equipaggiamento forgiabrace.", nl = "De bewakers, de Gloedmoeder en de gloedgesmede uitrusting.", pl = "Strażnicy, Matka Żaru i żarokuty ekwipunek.", tr = "Muhafızlar, Köz Ana ve köz dövme teçhizat.", cs = "Strážci, Matka žhavců a žárokovaná výstroj.", sv = "Väktarna, Glödmodern och den glödsmidda utrustningen.", id = "Para penjaga, Induk Bara, dan perlengkapan tempa bara.", hu = "Az őrzők, a Parázsanya és a parázskovácsolt felszerelés.", ru = "Стражи, Мать Углей и углекованое снаряжение.", uk = "Вартові, Мати Жару й жарокована екіпіровка.", vi = "Các vệ binh, Mẹ Than Hồng và trang bị rèn than hồng.", ja = "守護者、残り火の母、そして残り火鍛えの装備。", zh-Hans = "守护者、余烬之母和余烬锻造装备。", zh-Hant = "守護者、餘燼之母和餘燼鍛造裝備。", ko = "수호자, 잿불의 어머니, 잿불 단조 장비." }
 files = ["guardians.ron", "emberforged.ron"]
 features = ["guardians", "ember_mother"]
 requires = []
@@ -422,8 +422,8 @@ extra_hud_gauges = 1
 
 [[modules]]
 id = "rustcraft:portals"
-name = { en = "Portals", fr = "Portails", pt = "Portais" }
-summary = { en = "The portal gun and its portals.", fr = "Le pistolet à portails et ses portails.", pt = "A arma de portais e seus portais." }
+name = { en = "Portals", fr = "Portails", pt = "Portais", es = "Portales", de = "Portale", it = "Portali", nl = "Portalen", pl = "Portale", tr = "Portallar", cs = "Portály", sv = "Portaler", id = "Portal", hu = "Portálok", ru = "Порталы", uk = "Портали", vi = "Cổng", ja = "ポータル", zh-Hans = "传送门", zh-Hant = "傳送門", ko = "포털" }
+summary = { en = "The portal gun and its portals.", fr = "Le pistolet à portails et ses portails.", pt = "A arma de portais e seus portais.", es = "La pistola de portales y sus portales.", de = "Die Portalkanone und ihre Portale.", it = "La pistola a portali e i suoi portali.", nl = "Het portaalgeweer en zijn portalen.", pl = "Pistolet portalowy i jego portale.", tr = "Portal tabancası ve portalları.", cs = "Portálová pistole a její portály.", sv = "Portalpistolen och dess portaler.", id = "Pistol portal dan portal-portalnya.", hu = "A portálpisztoly és a portáljai.", ru = "Портальная пушка и её порталы.", uk = "Портальна гармата та її портали.", vi = "Súng cổng và các cổng của nó.", ja = "ポータルガンとそのポータル。", zh-Hans = "传送门枪和它的传送门。", zh-Hant = "傳送門槍和它的傳送門。", ko = "포털 건과 그 포털." }
 files = []
 features = ["portals"]
 requires = []
@@ -436,13 +436,13 @@ extra_hud_gauges = 0
 key = "portal_gun_reach"
 kind = { Range = { min = 0, max = 16384, step = 128, default = 0 } }
 rule = "portal_gun_reach"
-label = { en = "Portal gun reach", fr = "Portée du pistolet à portails", pt = "Alcance da arma de portais" }
-help = { en = "How far its far shots reach, in blocks: 0 for no limit, 128 for near shots only.", fr = "Jusqu'où portent ses tirs lointains, en blocs : 0 sans limite, 128 pour les tirs proches seuls.", pt = "Até onde alcançam os disparos longos, em blocos: 0 para sem limite, 128 apenas para disparos curtos." }
+label = { en = "Portal gun reach", fr = "Portée du pistolet à portails", pt = "Alcance da arma de portais", es = "Alcance de la pistola de portales", de = "Reichweite der Portalkanone", it = "Portata della pistola a portali", nl = "Bereik van het portaalgeweer", pl = "Zasięg pistoletu portalowego", tr = "Portal tabancası menzili", cs = "Dosah portálové pistole", sv = "Portalpistolens räckvidd", id = "Jangkauan Pistol Portal", hu = "A portálpisztoly hatótávja", ru = "Дальность портальной пушки", uk = "Досяжність портальної гармати", vi = "Tầm của súng cổng", ja = "ポータルガンの射程", zh-Hans = "传送门枪射程", zh-Hant = "傳送門槍射程", ko = "포털 건 사거리" }
+help = { en = "How far its far shots reach, in blocks: 0 for no limit, 128 for near shots only.", fr = "Jusqu'où portent ses tirs lointains, en blocs : 0 sans limite, 128 pour les tirs proches seuls.", pt = "Até onde alcançam os disparos longos, em blocos: 0 para sem limite, 128 apenas para disparos curtos.", es = "Hasta dónde llegan sus disparos lejanos, en bloques: 0 sin límite, 128 solo para los disparos cercanos.", de = "Wie weit ihre fernen Schüsse reichen, in Blöcken: 0 ohne Grenze, 128 nur für nahe Schüsse.", it = "Fin dove arrivano i suoi colpi lontani, in blocchi: 0 senza limite, 128 solo per i colpi vicini.", nl = "Hoe ver de verre schoten reiken, in blokken: 0 zonder grens, 128 alleen voor schoten dichtbij.", pl = "Jak daleko sięgają jego dalekie strzały, w blokach: 0 bez limitu, 128 tylko dla bliskich strzałów.", tr = "Uzak atışlarının blok cinsinden menzili: 0 sınırsız, 128 yalnızca yakın atışlar.", cs = "Jak daleko sahají její dalekonosné výstřely, v blocích: 0 bez omezení, 128 jen pro blízké výstřely.", sv = "Hur långt dess långa skott når, i block: 0 utan gräns, 128 för bara korta skott.", id = "Seberapa jauh tembakan jauhnya menjangkau, dalam blok: 0 tanpa batas, 128 hanya untuk tembakan dekat.", hu = "Meddig érnek el a távoli lövései, blokkban: 0 korlát nélkül, 128 csak a közeli lövésekhez.", ru = "Как далеко бьют её дальние выстрелы, в блоках: 0 без ограничения, 128 только ближние выстрелы.", uk = "Як далеко сягають її далекі постріли, у блоках: 0 без обмеження, 128 лише для близьких пострілів.", vi = "Tầm bắn xa của nó, tính bằng khối: 0 là không giới hạn, 128 là chỉ bắn gần.", ja = "遠距離射撃が届く距離（ブロック）：0で無制限、128で近距離射撃のみ。", zh-Hans = "远距离射击的射程，以格计：0 为无限制，128 为仅限近距离射击。", zh-Hant = "遠距離射擊的射程，以格計：0 為無限制，128 為僅限近距離射擊。", ko = "먼 거리 사격이 닿는 거리(블록): 0은 제한 없음, 128은 가까운 사격만." }
 
 [[modules]]
 id = "rustcraft:gravity"
-name = { en = "Gravity", fr = "Gravité", pt = "Gravidade" }
-summary = { en = "Gravity crystals and walking on walls.", fr = "Les cristaux de gravité et la marche sur les murs.", pt = "Cristais de gravidade e caminhada em paredes." }
+name = { en = "Gravity", fr = "Gravité", pt = "Gravidade", es = "Gravedad", de = "Schwerkraft", it = "Gravità", nl = "Zwaartekracht", pl = "Grawitacja", tr = "Yerçekimi", cs = "Gravitace", sv = "Gravitation", id = "Gravitasi", hu = "Gravitáció", ru = "Гравитация", uk = "Гравітація", vi = "Trọng lực", ja = "重力", zh-Hans = "重力", zh-Hant = "重力", ko = "중력" }
+summary = { en = "Gravity crystals and walking on walls.", fr = "Les cristaux de gravité et la marche sur les murs.", pt = "Cristais de gravidade e caminhada em paredes.", es = "Los cristales de gravedad y caminar por las paredes.", de = "Schwerkraftkristalle und das Gehen an Wänden.", it = "I cristalli di gravità e il camminare sui muri.", nl = "Zwaartekrachtkristallen en lopen over muren.", pl = "Kryształy grawitacji i chodzenie po ścianach.", tr = "Yerçekimi kristalleri ve duvarlarda yürümek.", cs = "Gravitační krystaly a chůze po stěnách.", sv = "Gravitationskristaller och att gå på väggar.", id = "Kristal gravitasi dan berjalan di dinding.", hu = "A gravitációs kristályok és a falon járás.", ru = "Кристаллы гравитации и ходьба по стенам.", uk = "Кристали гравітації та ходіння стінами.", vi = "Pha lê trọng lực và đi trên tường.", ja = "重力水晶と壁歩き。", zh-Hans = "重力晶体和在墙上行走。", zh-Hant = "重力晶體和在牆上行走。", ko = "중력 수정과 벽 걷기." }
 files = []
 features = ["gravity_crystals", "gravity_zones"]
 requires = []
@@ -454,8 +454,8 @@ extra_hud_gauges = 0
 
 [[modules]]
 id = "rustcraft:minigames"
-name = { en = "Mini-games", fr = "Mini-jeux", pt = "Minijogos" }
-summary = { en = "The wares of the mini-games of the network.", fr = "Les marchandises des mini-jeux du réseau.", pt = "Os itens dos minijogos da rede." }
+name = { en = "Mini-games", fr = "Mini-jeux", pt = "Minijogos", es = "Minijuegos", de = "Minispiele", it = "Minigiochi", nl = "Minigames", pl = "Minigry", tr = "Mini oyunlar", cs = "Minihry", sv = "Minispel", id = "Minigim", hu = "Minijátékok", ru = "Мини-игры", uk = "Міні-ігри", vi = "Trò chơi nhỏ", ja = "ミニゲーム", zh-Hans = "小游戏", zh-Hant = "小遊戲", ko = "미니게임" }
+summary = { en = "The wares of the mini-games of the network.", fr = "Les marchandises des mini-jeux du réseau.", pt = "Os itens dos minijogos da rede.", es = "La mercancía de los minijuegos de la red.", de = "Die Waren der Minispiele des Netzwerks.", it = "Le merci dei minigiochi della rete.", nl = "De waren van de minigames van het netwerk.", pl = "Towary minigier sieci.", tr = "Ağın mini oyunlarının malları.", cs = "Zboží miniher sítě.", sv = "Varorna i nätverkets minispel.", id = "Barang dagangan minigim di jaringan.", hu = "A hálózat minijátékainak árui.", ru = "Товары мини-игр сети.", uk = "Товари міні-ігор мережі.", vi = "Hàng hóa của các trò chơi nhỏ trong mạng.", ja = "ネットワークのミニゲームの品々。", zh-Hans = "网络小游戏中的商品。", zh-Hant = "網路小遊戲中的商品。", ko = "네트워크 미니게임의 상품." }
 files = ["minigames.ron"]
 features = ["minigame_items"]
 requires = []
@@ -467,8 +467,8 @@ extra_hud_gauges = 0
 
 [[modules]]
 id = "rustcraft:disasters"
-name = { en = "Natural disasters", fr = "Catastrophes naturelles", pt = "Desastres naturais" }
-summary = { en = "Tornadoes, eruptions and tsunamis an operator unleashes with /disaster.", fr = "Tornades, éruptions et raz-de-marée qu'un opérateur déchaîne avec /disaster.", pt = "Tornados, erupções e tsunamis que um operador desencadeia com /disaster." }
+name = { en = "Natural disasters", fr = "Catastrophes naturelles", pt = "Desastres naturais", es = "Desastres naturales", de = "Naturkatastrophen", it = "Disastri naturali", nl = "Natuurrampen", pl = "Klęski żywiołowe", tr = "Doğal afetler", cs = "Přírodní katastrofy", sv = "Naturkatastrofer", id = "Bencana alam", hu = "Természeti katasztrófák", ru = "Стихийные бедствия", uk = "Стихійні лиха", vi = "Thiên tai", ja = "自然災害", zh-Hans = "自然灾害", zh-Hant = "自然災害", ko = "자연재해" }
+summary = { en = "Tornadoes, eruptions and tsunamis an operator unleashes with /disaster.", fr = "Tornades, éruptions et raz-de-marée qu'un opérateur déchaîne avec /disaster.", pt = "Tornados, erupções e tsunamis que um operador desencadeia com /disaster.", es = "Tornados, erupciones y tsunamis que un operador desata con /disaster.", de = "Tornados, Ausbrüche und Tsunamis, die ein Operator mit /disaster entfesselt.", it = "Tornado, eruzioni e tsunami che un operatore scatena con /disaster.", nl = "Tornado's, uitbarstingen en tsunami's die een beheerder ontketent met /disaster.", pl = "Tornada, erupcje i tsunami, które operator rozpętuje komendą /disaster.", tr = "Bir operatörün /disaster ile saldığı hortumlar, patlamalar ve tsunamiler.", cs = "Tornáda, erupce a tsunami, které operátor rozpoutá příkazem /disaster.", sv = "Tornados, utbrott och tsunamier som en operatör släpper lös med /disaster.", id = "Tornado, letusan, dan tsunami yang dilepaskan operator dengan /disaster.", hu = "Tornádók, kitörések és cunamik, amelyeket egy operátor szabadít el a /disaster paranccsal.", ru = "Торнадо, извержения и цунами, которые оператор насылает командой /disaster.", uk = "Торнадо, виверження й цунамі, які оператор насилає командою /disaster.", vi = "Lốc xoáy, núi lửa phun và sóng thần mà người điều hành gây ra bằng /disaster.", ja = "オペレーターが /disaster で起こす竜巻、噴火、津波。", zh-Hans = "管理员用 /disaster 释放的龙卷风、火山喷发和海啸。", zh-Hant = "管理員用 /disaster 釋放的龍捲風、火山噴發和海嘯。", ko = "운영자가 /disaster로 일으키는 토네이도, 분화, 쓰나미." }
 files = []
 features = ["disasters"]
 requires = []
@@ -480,8 +480,8 @@ extra_hud_gauges = 0
 
 [[modules]]
 id = "rustcraft:electricity"
-name = { en = "Electricity", fr = "Électricité", pt = "Eletricidade" }
-summary = { en = "Generators, batteries, cables, overhead lines and the machines they run.", fr = "Génératrices, batteries, câbles, lignes aériennes et les machines qu'ils font tourner.", pt = "Geradores, baterias, cabos, linhas aéreas e as máquinas que alimentam." }
+name = { en = "Electricity", fr = "Électricité", pt = "Eletricidade", es = "Electricidad", de = "Elektrizität", it = "Elettricità", nl = "Elektriciteit", pl = "Elektryczność", tr = "Elektrik", cs = "Elektřina", sv = "Elektricitet", id = "Listrik", hu = "Elektromosság", ru = "Электричество", uk = "Електрика", vi = "Điện", ja = "電気", zh-Hans = "电力", zh-Hant = "電力", ko = "전기" }
+summary = { en = "Generators, batteries, cables, overhead lines and the machines they run.", fr = "Génératrices, batteries, câbles, lignes aériennes et les machines qu'ils font tourner.", pt = "Geradores, baterias, cabos, linhas aéreas e as máquinas que alimentam.", es = "Generadores, baterías, cables, líneas aéreas y las máquinas que alimentan.", de = "Generatoren, Batterien, Kabel, Freileitungen und die Maschinen, die sie antreiben.", it = "Generatori, batterie, cavi, linee aeree e le macchine che alimentano.", nl = "Generatoren, batterijen, kabels, bovenleidingen en de machines die ze aandrijven.", pl = "Generatory, baterie, kable, linie napowietrzne i maszyny, które zasilają.", tr = "Jeneratörler, bataryalar, kablolar, havai hatlar ve çalıştırdıkları makineler.", cs = "Generátory, baterie, kabely, venkovní vedení a stroje, které pohánějí.", sv = "Generatorer, batterier, kablar, luftledningar och maskinerna de driver.", id = "Generator, baterai, kabel, saluran udara, dan mesin yang mereka jalankan.", hu = "Generátorok, akkumulátorok, kábelek, légvezetékek és a gépek, amelyeket hajtanak.", ru = "Генераторы, батареи, кабели, воздушные линии и машины, которые они питают.", uk = "Генератори, батареї, кабелі, повітряні лінії та машини, які вони живлять.", vi = "Máy phát điện, pin, dây cáp, đường dây trên cao và các máy móc chúng vận hành.", ja = "発電機、バッテリー、ケーブル、架空線、そしてそれらが動かす機械。", zh-Hans = "发电机、电池、电缆、架空线路以及它们驱动的机器。", zh-Hant = "發電機、電池、電纜、架空線路以及它們驅動的機器。", ko = "발전기, 배터리, 케이블, 가공선, 그리고 그것들이 돌리는 기계." }
 files = ["electricity.ron"]
 features = ["electricity"]
 requires = ["rustcraft:engineering"]
@@ -494,13 +494,13 @@ extra_hud_gauges = 0
 key = "drilling"
 kind = { Bool = true }
 rule = "drilling"
-label = { en = "Drills dig", fr = "Les foreuses creusent", pt = "Brocas escavam" }
-help = { en = "The drills dig the ground under them.", fr = "Les foreuses creusent le sol sous elles.", pt = "As brocas escavam o solo abaixo delas." }
+label = { en = "Drills dig", fr = "Les foreuses creusent", pt = "Brocas escavam", es = "Las perforadoras excavan", de = "Bohrer graben", it = "Le trivelle scavano", nl = "Boren graven", pl = "Wiertła kopią", tr = "Matkaplar kazar", cs = "Vrtáky kopou", sv = "Borrar gräver", id = "Bor menggali", hu = "A fúrók ásnak", ru = "Буры копают", uk = "Бури копають", vi = "Máy khoan đào", ja = "ドリルが掘る", zh-Hans = "钻头挖掘", zh-Hant = "鑽頭挖掘", ko = "드릴 굴착" }
+help = { en = "The drills dig the ground under them.", fr = "Les foreuses creusent le sol sous elles.", pt = "As brocas escavam o solo abaixo delas.", es = "Los taladros cavan el suelo bajo ellos.", de = "Die Bohrer graben den Boden unter sich ab.", it = "Le trivelle scavano il terreno sotto di sé.", nl = "De boren graven de grond onder zich weg.", pl = "Wiertła kopią ziemię pod sobą.", tr = "Matkaplar altlarındaki zemini kazar.", cs = "Vrtáky kopou zem pod sebou.", sv = "Borrarna gräver marken under sig.", id = "Bor menggali tanah di bawahnya.", hu = "A fúrók kiássák az alattuk lévő talajt.", ru = "Буры копают землю под собой.", uk = "Бури копають землю під собою.", vi = "Máy khoan đào đất bên dưới chúng.", ja = "ドリルが真下の地面を掘る。", zh-Hans = "钻头会挖掘下方的地面。", zh-Hant = "鑽頭會挖掘下方的地面。", ko = "드릴이 아래의 땅을 파요." }
 
 [[modules]]
 id = "rustcraft:space_living"
-name = { en = "Living in space", fr = "Vivre dans l'espace", pt = "Viver no espaço" }
-summary = { en = "The air that thins up in the sky, the space suit and its bottle of air, sealed rooms, air generators and pumps, and the respawn beacon.", fr = "L'air qui se raréfie dans le ciel, la combinaison spatiale et sa bouteille d'air, les pièces étanches, les générateurs et pompes à air, et la balise de réapparition.", pt = "O ar que se rarefaz no céu, o traje espacial e seu cilindro de ar, salas vedadas, geradores e bombas de ar e o farol de renascimento." }
+name = { en = "Living in space", fr = "Vivre dans l'espace", pt = "Viver no espaço", es = "Vivir en el espacio", de = "Leben im All", it = "Vivere nello spazio", nl = "Leven in de ruimte", pl = "Życie w kosmosie", tr = "Uzayda yaşam", cs = "Život ve vesmíru", sv = "Leva i rymden", id = "Hidup di antariksa", hu = "Élet az űrben", ru = "Жизнь в космосе", uk = "Життя в космосі", vi = "Sống ngoài vũ trụ", ja = "宇宙での生活", zh-Hans = "太空生活", zh-Hant = "太空生活", ko = "우주 생활" }
+summary = { en = "The air that thins up in the sky, the space suit and its bottle of air, sealed rooms, air generators and pumps, and the respawn beacon.", fr = "L'air qui se raréfie dans le ciel, la combinaison spatiale et sa bouteille d'air, les pièces étanches, les générateurs et pompes à air, et la balise de réapparition.", pt = "O ar que se rarefaz no céu, o traje espacial e seu cilindro de ar, salas vedadas, geradores e bombas de ar e o farol de renascimento.", es = "El aire que escasea en lo alto del cielo, el traje espacial y su botella de aire, las salas estancas, los generadores y bombas de aire, y la baliza de reaparición.", de = "Die Luft, die oben im Himmel dünner wird, der Raumanzug und seine Luftflasche, dichte Räume, Luftgeneratoren und -pumpen und die Wiedereinstiegsbake.", it = "L'aria che si fa rara in alto nel cielo, la tuta spaziale e la sua bombola d'aria, le stanze stagne, i generatori e le pompe d'aria, e il faro di rinascita.", nl = "De lucht die hoog in de hemel ijler wordt, het ruimtepak en zijn luchtfles, afgesloten ruimtes, luchtgeneratoren en -pompen, en het respawnbaken.", pl = "Powietrze, które rzednie wysoko na niebie, skafander i jego butla z powietrzem, szczelne pomieszczenia, generatory i pompy powietrza oraz latarnia odrodzenia.", tr = "Gökyüzünde yukarı çıktıkça seyrelen hava, uzay giysisi ve hava tüpü, sızdırmaz odalar, hava jeneratörleri ve pompaları, ve yeniden doğma işareti.", cs = "Vzduch, který vysoko na nebi řídne, skafandr a jeho láhev se vzduchem, utěsněné místnosti, generátory a čerpadla vzduchu a maják oživení.", sv = "Luften som tunnas ut högt upp på himlen, rymddräkten och dess luftflaska, täta rum, luftgeneratorer och luftpumpar, och återuppståndelsefyren.", id = "Udara yang menipis tinggi di langit, baju antariksa dan tabung udaranya, ruang kedap, generator dan pompa udara, serta suar muncul.", hu = "A magasan az égen ritkuló levegő, az űrruha és a légpalackja, a zárt helyiségek, a levegőgenerátorok és -szivattyúk, meg az újraéledési jelzőfény.", ru = "Воздух, который редеет высоко в небе, скафандр и его баллон с воздухом, герметичные комнаты, генераторы и насосы воздуха, а также маяк возрождения.", uk = "Повітря, що рідшає високо в небі, скафандр і його балон повітря, герметичні кімнати, генератори й насоси повітря, а також маяк відродження.", vi = "Không khí loãng dần trên cao, bộ đồ vũ trụ và bình khí, phòng kín, máy tạo khí và bơm khí, cùng đèn hồi sinh.", ja = "空の高みで薄くなる空気、宇宙服とその空気ボンベ、密閉された部屋、空気発生器とポンプ、そしてリスポーンビーコン。", zh-Hans = "高空中变得稀薄的空气、宇航服和它的气瓶、密封房间、空气发生器和气泵，以及重生信标。", zh-Hant = "高空中變得稀薄的空氣、宇航服和它的氣瓶、密封房間、空氣發生器和氣泵，以及重生信標。", ko = "하늘 높이 올라갈수록 희박해지는 공기, 우주복과 공기통, 밀폐된 방, 공기 발생기와 펌프, 그리고 부활 신호기." }
 files = ["space_living.ron"]
 features = ["vacuum", "sealed_rooms"]
 requires = []
@@ -513,13 +513,13 @@ extra_hud_gauges = 1
 key = "vacuum"
 kind = { Bool = true }
 rule = "vacuum"
-label = { en = "Vacuum", fr = "Vide", pt = "Vácuo" }
-help = { en = "Nobody breathes the open air high up in the sky.", fr = "Personne ne respire l'air libre haut dans le ciel.", pt = "Ninguém respira ao ar livre no alto do céu." }
+label = { en = "Vacuum", fr = "Vide", pt = "Vácuo", es = "Vacío", de = "Vakuum", it = "Vuoto", nl = "Vacuüm", pl = "Próżnia", tr = "Vakum", cs = "Vakuum", sv = "Vakuum", id = "Vakum", hu = "Vákuum", ru = "Вакуум", uk = "Вакуум", vi = "Chân không", ja = "真空", zh-Hans = "真空", zh-Hant = "真空", ko = "진공" }
+help = { en = "Nobody breathes the open air high up in the sky.", fr = "Personne ne respire l'air libre haut dans le ciel.", pt = "Ninguém respira ao ar livre no alto do céu.", es = "Nadie respira al aire libre en lo alto del cielo.", de = "Hoch oben im Himmel atmet niemand die freie Luft.", it = "Nessuno respira all'aria aperta in alto nel cielo.", nl = "Hoog in de hemel ademt niemand de open lucht.", pl = "Wysoko na niebie nikt nie oddycha wolnym powietrzem.", tr = "Gökyüzünün yükseklerinde kimse açık havayı soluyamaz.", cs = "Vysoko na nebi nikdo nedýchá volný vzduch.", sv = "Ingen andas den fria luften högt uppe på himlen.", id = "Tak ada yang bisa bernapas di udara terbuka tinggi di langit.", hu = "Magasan az égen senki sem lélegzi a szabad levegőt.", ru = "Высоко в небе никто не дышит открытым воздухом.", uk = "Високо в небі ніхто не дихає відкритим повітрям.", vi = "Không ai thở được không khí ngoài trời ở trên cao.", ja = "空の高みでは、誰も外の空気を吸えない。", zh-Hans = "在高空中，没有人能呼吸外面的空气。", zh-Hant = "在高空中，沒有人能呼吸外面的空氣。", ko = "하늘 높은 곳에서는 아무도 바깥 공기를 숨 쉴 수 없어요." }
 
 [[modules]]
 id = "rustcraft:space_ships"
-name = { en = "Spaceflight", fr = "Vol spatial", pt = "Voo espacial" }
-summary = { en = "Rockets: nozzles burning ergol, tanks, the still, the cockpit, the magnetic landing gear and the parachute.", fr = "Les fusées : tuyères brûlant l'ergol, réservoirs, distillateur, cockpit, train magnétique et parachute.", pt = "Foguetes: bocais queimando ergol, tanques, destilador, cabine, trem de pouso magnético e paraquedas." }
+name = { en = "Spaceflight", fr = "Vol spatial", pt = "Voo espacial", es = "Vuelo espacial", de = "Raumfahrt", it = "Volo spaziale", nl = "Ruimtevaart", pl = "Loty kosmiczne", tr = "Uzay uçuşu", cs = "Kosmické lety", sv = "Rymdfärd", id = "Penerbangan antariksa", hu = "Űrrepülés", ru = "Космические полёты", uk = "Космічні польоти", vi = "Bay vũ trụ", ja = "宇宙飛行", zh-Hans = "太空飞行", zh-Hant = "太空飛行", ko = "우주 비행" }
+summary = { en = "Rockets: nozzles burning ergol, tanks, the still, the cockpit, the magnetic landing gear and the parachute.", fr = "Les fusées : tuyères brûlant l'ergol, réservoirs, distillateur, cockpit, train magnétique et parachute.", pt = "Foguetes: bocais queimando ergol, tanques, destilador, cabine, trem de pouso magnético e paraquedas.", es = "Cohetes: toberas que queman ergol, depósitos, la destilería, la cabina, el tren de aterrizaje magnético y el paracaídas.", de = "Raketen: Düsen, die Ergol verbrennen, Tanks, die Brennblase, das Cockpit, das magnetische Fahrwerk und der Fallschirm.", it = "Razzi: ugelli che bruciano ergol, serbatoi, la distilleria, la cabina, il carrello magnetico e il paracadute.", nl = "Raketten: straalpijpen die ergol verbranden, tanks, de distilleerketel, de cockpit, het magnetische landingsgestel en de parachute.", pl = "Rakiety: dysze spalające ergol, zbiorniki, destylator, kokpit, magnetyczne podwozie i spadochron.", tr = "Roketler: ergol yakan nozullar, tanklar, damıtıcı, kokpit, manyetik iniş takımı ve paraşüt.", cs = "Rakety: trysky spalující ergol, nádrže, destilátor, kokpit, magnetický podvozek a padák.", sv = "Raketer: munstycken som bränner ergol, tankar, destillatorn, cockpiten, det magnetiska landstället och fallskärmen.", id = "Roket: nosel pembakar ergol, tangki, penyulingan, kokpit, roda pendarat magnet, dan parasut.", hu = "Rakéták: ergolt égető fúvókák, tartályok, a lepárló, a pilótafülke, a mágneses futómű és az ejtőernyő.", ru = "Ракеты: сопла, сжигающие эргол, баки, дистиллятор, кабина, магнитное шасси и парашют.", uk = "Ракети: сопла, що спалюють ергол, баки, перегінний куб, кабіна, магнітне шасі й парашут.", vi = "Tên lửa: vòi phun đốt ergol, thùng chứa, nồi cất, buồng lái, càng đáp từ tính và dù.", ja = "ロケット：エルゴールを燃やすノズル、タンク、蒸留装置、コックピット、磁気着陸脚、パラシュート。", zh-Hans = "火箭：燃烧推进剂的喷口、燃料罐、蒸馏器、驾驶舱、磁力起落架和降落伞。", zh-Hant = "火箭：燃燒推進劑的噴口、燃料槽、蒸餾器、駕駛艙、磁力起落架和降落傘。", ko = "로켓: 추진제를 태우는 노즐, 탱크, 증류 장치, 조종석, 자석 착륙 장치, 낙하산." }
 files = ["space_ships.ron"]
 features = ["rockets"]
 requires = []

@@ -3,8 +3,8 @@
 schema = 1
 id = "skyway"
 version = "1.0.0"
-name = { en = "The Skyway", fr = "La Haute Voie", pt = "O Skyway" }
-summary = { en = "A course that asks for every move of the mobility.", fr = "Un parcours qui demande chaque mouvement de la mobilité.", pt = "Um percurso que exige cada movimento de mobilidade." }
+name = { en = "The Skyway", fr = "La Haute Voie", pt = "O Skyway", es = "La Vía Alta", de = "Der Himmelspfad", it = "La Via Celeste", nl = "De Hemelweg", pl = "Niebiański Szlak", tr = "Gökyolu", cs = "Nebeská stezka", sv = "Himlavägen", id = "Jalur Langit", hu = "Az Égi Út", ru = "Небесный путь", uk = "Небесний шлях", vi = "Thiên Lộ", ja = "スカイウェイ", zh-Hans = "天空之路", zh-Hant = "天空之路", ko = "스카이웨이" }
+summary = { en = "A course that asks for every move of the mobility.", fr = "Un parcours qui demande chaque mouvement de la mobilité.", pt = "Um percurso que exige cada movimento de mobilidade.", es = "Un recorrido que pide cada movimiento de la movilidad.", de = "Ein Parcours, der jede Bewegung der Mobilität verlangt.", it = "Un percorso che chiede ogni mossa del movimento.", nl = "Een parcours dat elke beweging van de mobiliteit vraagt.", pl = "Trasa, która wymaga każdego ruchu.", tr = "Hareketin her becerisini isteyen bir parkur.", cs = "Trasa, která chce každý pohyb.", sv = "En bana som kräver varje rörelse.", id = "Lintasan yang menuntut setiap gerakan.", hu = "Egy pálya, amely a mozgás minden fogását megkívánja.", ru = "Трасса, которая требует каждого движения.", uk = "Траса, що вимагає кожного руху.", vi = "Một đường đua đòi hỏi mọi động tác di chuyển.", ja = "機動のすべての動きを求めるコース。", zh-Hans = "一条需要用上每种机动动作的赛道。", zh-Hant = "一條需要用上每種機動動作的賽道。", ko = "기동의 모든 동작을 요구하는 코스." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

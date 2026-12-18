@@ -3,8 +3,8 @@
 schema = 1
 id = "orb"
 version = "1.0.0"
-name = { en = "The Orb", fr = "L'Orbe", pt = "O Orbe" }
-summary = { en = "Spell football: push the orb of ether into the other goal.", fr = "Football de sorts : poussez l'orbe d'éther dans le but adverse.", pt = "Futebol de feitiços: empurre o orbe de éter até o gol adversário." }
+name = { en = "The Orb", fr = "L'Orbe", pt = "O Orbe", es = "El Orbe", de = "Der Orb", it = "L'Orbe", nl = "De Bol", pl = "Kula", tr = "Küre", cs = "Koule", sv = "Klotet", id = "Orb", hu = "A Gömb", ru = "Сфера", uk = "Сфера", vi = "Quả Cầu", ja = "オーブ", zh-Hans = "宝珠", zh-Hant = "寶珠", ko = "오브" }
+summary = { en = "Spell football: push the orb of ether into the other goal.", fr = "Football de sorts : poussez l'orbe d'éther dans le but adverse.", pt = "Futebol de feitiços: empurre o orbe de éter até o gol adversário.", es = "Fútbol de hechizos: empuja el orbe de éter a la otra portería.", de = "Zauberfußball: Schieb die Ätherkugel ins andere Tor.", it = "Calcio di incantesimi: spingi l'orbe d'etere nella porta avversaria.", nl = "Spreukenvoetbal: duw de etherbol in het andere doel.", pl = "Piłka zaklęć: wepchnij kulę eteru do drugiej bramki.", tr = "Büyü futbolu: esir küresini öbür kaleye it.", cs = "Kouzelný fotbal: dostaň éterovou kouli do druhé branky.", sv = "Trollformelsfotboll: knuffa eterklotet in i det andra målet.", id = "Sepak bola mantra: dorong orb eter ke gawang lawan.", hu = "Varázsfoci: lökd az étergömböt a másik kapuba.", ru = "Футбол заклинаний: закати сферу эфира в чужие ворота.", uk = "Футбол чарів: заштовхни сферу етеру в інші ворота.", vi = "Bóng đá phép thuật: đẩy quả cầu ê-te vào khung thành bên kia.", ja = "呪文サッカー：エーテルのオーブを相手のゴールに押し込め。", zh-Hans = "法术足球：把以太宝珠推进对方球门。", zh-Hant = "法術足球：把以太寶珠推進對方球門。", ko = "주문 축구: 에테르 오브를 상대 골대에 밀어 넣으세요." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

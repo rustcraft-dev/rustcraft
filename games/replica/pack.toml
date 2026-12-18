@@ -3,8 +3,8 @@
 schema = 1
 id = "replica"
 version = "1.0.0"
-name = { en = "Replica", fr = "Réplique", pt = "Réplica" }
-summary = { en = "Build the model again, fastest wins.", fr = "Reconstruisez le modèle, le plus rapide gagne.", pt = "Reconstrua o modelo; quem terminar mais rápido vence." }
+name = { en = "Replica", fr = "Réplique", pt = "Réplica", es = "Réplica", de = "Replik", it = "Replica", nl = "Replica", pl = "Replika", tr = "Replika", cs = "Replika", sv = "Replika", id = "Replika", hu = "Másolat", ru = "Реплика", uk = "Репліка", vi = "Bản Sao", ja = "レプリカ", zh-Hans = "复刻", zh-Hant = "復刻", ko = "레플리카" }
+summary = { en = "Build the model again, fastest wins.", fr = "Reconstruisez le modèle, le plus rapide gagne.", pt = "Reconstrua o modelo; quem terminar mais rápido vence.", es = "Vuelve a construir el modelo, gana el más rápido.", de = "Bau das Modell nach, der Schnellste gewinnt.", it = "Ricostruisci il modello, vince il più veloce.", nl = "Bouw het model na, de snelste wint.", pl = "Odbuduj model, wygrywa najszybszy.", tr = "Modeli yeniden inşa et, en hızlı kazanır.", cs = "Postav model znovu, vyhrává nejrychlejší.", sv = "Bygg modellen igen, snabbast vinner.", id = "Bangun ulang modelnya, yang tercepat menang.", hu = "Építsd újra a makettet, a leggyorsabb nyer.", ru = "Построй модель заново, побеждает самый быстрый.", uk = "Збудуй модель знову, перемагає найшвидший.", vi = "Xây lại mô hình, ai nhanh nhất thắng.", ja = "模型をもう一度建てろ、最速の者が勝つ。", zh-Hans = "重建模型，最快的人获胜。", zh-Hant = "重建模型，最快的人獲勝。", ko = "모형을 다시 지으세요, 가장 빠른 사람이 이겨요." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

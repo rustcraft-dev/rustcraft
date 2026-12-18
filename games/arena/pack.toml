@@ -3,8 +3,8 @@
 schema = 1
 id = "arena"
 version = "1.0.0"
-name = { en = "The Cage", fr = "La Cage", pt = "A Gaiola" }
-summary = { en = "Capture the centre of the cage, kit against kit.", fr = "Capturez le centre de la cage, kit contre kit.", pt = "Capture o centro da gaiola, kit contra kit." }
+name = { en = "The Cage", fr = "La Cage", pt = "A Gaiola", es = "La Jaula", de = "Der Käfig", it = "La Gabbia", nl = "De Kooi", pl = "Klatka", tr = "Kafes", cs = "Klec", sv = "Buren", id = "Kandang", hu = "A Ketrec", ru = "Клетка", uk = "Клітка", vi = "Cái Lồng", ja = "檻", zh-Hans = "笼斗", zh-Hant = "籠鬥", ko = "케이지" }
+summary = { en = "Capture the centre of the cage, kit against kit.", fr = "Capturez le centre de la cage, kit contre kit.", pt = "Capture o centro da gaiola, kit contra kit.", es = "Captura el centro de la jaula, kit contra kit.", de = "Erobere die Mitte des Käfigs, Kit gegen Kit.", it = "Conquista il centro della gabbia, kit contro kit.", nl = "Verover het midden van de kooi, kit tegen kit.", pl = "Zdobądź środek klatki, zestaw na zestaw.", tr = "Kafesin ortasını ele geçir, kit kite karşı.", cs = "Obsaď střed klece, výbava proti výbavě.", sv = "Ta mitten av buren, kit mot kit.", id = "Rebut tengah kandang, kit lawan kit.", hu = "Foglald el a ketrec közepét, felszerelés felszerelés ellen.", ru = "Захвати центр клетки, набор против набора.", uk = "Захопи центр клітки, набір проти набору.", vi = "Chiếm trung tâm cái lồng, bộ đồ đấu bộ đồ.", ja = "キット対キットで、檻の中央を奪い取れ。", zh-Hans = "夺取笼子的中心，装备对装备。", zh-Hant = "奪取籠子的中心，裝備對裝備。", ko = "케이지의 중앙을 차지하세요, 키트 대 키트." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

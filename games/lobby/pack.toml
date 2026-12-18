@@ -3,8 +3,8 @@
 schema = 1
 id = "lobby"
 version = "1.0.0"
-name = { en = "The Lobby", fr = "Le Hall", pt = "O Saguão" }
-summary = { en = "The archipelago of Le Brasier and its portals to the games.", fr = "L'archipel du Brasier et ses portails vers les jeux.", pt = "O arquipélago de O Braseiro e seus portais para os jogos." }
+name = { en = "The Lobby", fr = "Le Hall", pt = "O Saguão", es = "Lobby", de = "Lobby", it = "Lobby", nl = "Lobby", pl = "Lobby", tr = "Lobi", cs = "Lobby", sv = "Lobby", id = "Lobi", hu = "Lobby", ru = "Лобби", uk = "Лобі", vi = "Lobby", ja = "ロビー", zh-Hans = "大厅", zh-Hant = "大廳", ko = "로비" }
+summary = { en = "The archipelago of Le Brasier and its portals to the games.", fr = "L'archipel du Brasier et ses portails vers les jeux.", pt = "O arquipélago de O Braseiro e seus portais para os jogos.", es = "El archipiélago de Le Brasier y sus portales a los juegos.", de = "Der Archipel von Le Brasier und seine Portale zu den Spielen.", it = "L'arcipelago di Le Brasier e i suoi portali verso i giochi.", nl = "De archipel van Le Brasier en zijn portalen naar de spellen.", pl = "Archipelag Le Brasier i jego portale do gier.", tr = "Le Brasier takımadası ve oyunlara açılan portalları.", cs = "Souostroví Le Brasier a jeho portály do her.", sv = "Le Brasiers ögrupp och dess portaler till spelen.", id = "Kepulauan Le Brasier dan portal-portalnya ke permainan.", hu = "Le Brasier szigetvilága és a játékokba vezető portáljai.", ru = "Архипелаг Le Brasier и его порталы в игры.", uk = "Архіпелаг Le Brasier і його портали до ігор.", vi = "Quần đảo Le Brasier và các cổng dẫn đến trò chơi.", ja = "ル・ブラジエの群島と、ゲームへ続くポータル。", zh-Hans = "炽火群岛和通往各个游戏的传送门。", zh-Hant = "熾火群島和通往各個遊戲的傳送門。", ko = "브라지에 군도와 게임으로 이어지는 포털." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

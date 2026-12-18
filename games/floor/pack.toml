@@ -3,8 +3,8 @@
 schema = 1
 id = "floor"
 version = "1.0.0"
-name = { en = "Collapse", fr = "Effondrement", pt = "Colapso" }
-summary = { en = "Stay on the floor while it falls apart.", fr = "Restez sur le sol pendant qu'il s'effondre.", pt = "Fique no chão enquanto ele desaba." }
+name = { en = "Collapse", fr = "Effondrement", pt = "Colapso", es = "Derrumbe", de = "Einsturz", it = "Crollo", nl = "Instorting", pl = "Zawalisko", tr = "Çöküş", cs = "Zřícení", sv = "Ras", id = "Runtuh", hu = "Omlás", ru = "Обвал", uk = "Обвал", vi = "Sụp Đổ", ja = "崩落", zh-Hans = "坍塌", zh-Hant = "坍塌", ko = "붕괴" }
+summary = { en = "Stay on the floor while it falls apart.", fr = "Restez sur le sol pendant qu'il s'effondre.", pt = "Fique no chão enquanto ele desaba.", es = "Mantente sobre el suelo mientras se desmorona.", de = "Bleib auf dem Boden, während er zerfällt.", it = "Resta sul pavimento mentre crolla.", nl = "Blijf op de vloer terwijl die uit elkaar valt.", pl = "Utrzymaj się na podłodze, gdy się rozpada.", tr = "Zemin dağılırken üstünde kal.", cs = "Zůstaň na podlaze, zatímco se rozpadá.", sv = "Stanna på golvet medan det faller sönder.", id = "Tetap di lantai selagi lantai runtuh.", hu = "Maradj a padlón, miközben szétesik.", ru = "Удержись на полу, пока он рассыпается.", uk = "Втримайся на підлозі, поки вона розсипається.", vi = "Đứng vững trên sàn khi nó sụp dần.", ja = "崩れていく床の上に立ち続けろ。", zh-Hans = "在地板崩塌时站稳。", zh-Hant = "在地板崩塌時站穩。", ko = "무너지는 바닥 위에서 버티세요." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

@@ -3,8 +3,8 @@
 schema = 1
 id = "pass"
 version = "1.0.0"
-name = { en = "The Pass", fr = "Le Col", pt = "O Passe" }
-summary = { en = "Build across the corridor and score at the goals.", fr = "Construisez à travers le couloir et marquez aux buts.", pt = "Construa pelo corredor e marque nos gols." }
+name = { en = "The Pass", fr = "Le Col", pt = "O Passe", es = "El Paso", de = "Der Pass", it = "Il Passo", nl = "De Pas", pl = "Przełęcz", tr = "Geçit", cs = "Průsmyk", sv = "Passet", id = "Celah", hu = "A Hágó", ru = "Перевал", uk = "Перевал", vi = "Con Đèo", ja = "峠", zh-Hans = "关隘", zh-Hant = "關隘", ko = "패스" }
+summary = { en = "Build across the corridor and score at the goals.", fr = "Construisez à travers le couloir et marquez aux buts.", pt = "Construa pelo corredor e marque nos gols.", es = "Construye a través del pasillo y marca en las porterías.", de = "Bau quer durch den Korridor und triff die Tore.", it = "Costruisci attraverso il corridoio e segna alle porte.", nl = "Bouw dwars door de gang en scoor bij de doelen.", pl = "Buduj w poprzek korytarza i strzelaj gole.", tr = "Koridor boyunca inşa et ve kalelere gol at.", cs = "Stav napříč chodbou a dávej góly.", sv = "Bygg tvärs över korridoren och gör mål.", id = "Bangun melintasi koridor dan cetak gol.", hu = "Építs át a folyosón, és lőj gólt a kapukba.", ru = "Строй поперёк коридора и забивай в ворота.", uk = "Будуй упоперек коридору й забивай у ворота.", vi = "Xây ngang qua hành lang và ghi bàn.", ja = "通路を横切って建築し、ゴールを決めろ。", zh-Hans = "横穿走廊搭建，在球门得分。", zh-Hant = "橫穿走廊搭建，在球門得分。", ko = "복도를 가로질러 짓고 골을 넣으세요." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

@@ -3,8 +3,8 @@
 schema = 1
 id = "course"
 version = "1.0.0"
-name = { en = "The Maze", fr = "Le Dédale", pt = "O Labirinto" }
-summary = { en = "Race through the maze.", fr = "Courez à travers le dédale.", pt = "Corra pelo labirinto." }
+name = { en = "The Maze", fr = "Le Dédale", pt = "O Labirinto", es = "El Laberinto", de = "Das Labyrinth", it = "Il Labirinto", nl = "Het Doolhof", pl = "Labirynt", tr = "Labirent", cs = "Bludiště", sv = "Labyrinten", id = "Labirin", hu = "Az Útvesztő", ru = "Лабиринт", uk = "Лабіринт", vi = "Mê Cung", ja = "迷路", zh-Hans = "迷宫", zh-Hant = "迷宮", ko = "미로" }
+summary = { en = "Race through the maze.", fr = "Courez à travers le dédale.", pt = "Corra pelo labirinto.", es = "Recorre el laberinto a toda prisa.", de = "Renn durch das Labyrinth.", it = "Corri attraverso il labirinto.", nl = "Race door het doolhof.", pl = "Przebiegnij przez labirynt.", tr = "Labirentte yarış.", cs = "Proběhni bludištěm.", sv = "Spring genom labyrinten.", id = "Berlomba menembus labirin.", hu = "Száguldj át az útvesztőn.", ru = "Пробеги лабиринт.", uk = "Пробіжи лабіринт.", vi = "Chạy đua qua mê cung.", ja = "迷路を駆け抜けろ。", zh-Hans = "冲过迷宫。", zh-Hant = "衝過迷宮。", ko = "미로를 달려 통과하세요." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

@@ -3,8 +3,8 @@
 schema = 1
 id = "wall"
 version = "1.0.0"
-name = { en = "The Wall", fr = "Le Mur", pt = "O Muro" }
-summary = { en = "Fit through the holes of the walls that come.", fr = "Passez par les trous des murs qui arrivent.", pt = "Passe pelos buracos dos muros que se aproximam." }
+name = { en = "The Wall", fr = "Le Mur", pt = "O Muro", es = "El Muro", de = "Die Wand", it = "Il Muro", nl = "De Muur", pl = "Mur", tr = "Duvar", cs = "Zeď", sv = "Muren", id = "Tembok", hu = "A Fal", ru = "Стена", uk = "Стіна", vi = "Bức Tường", ja = "壁", zh-Hans = "墙", zh-Hant = "牆", ko = "장벽" }
+summary = { en = "Fit through the holes of the walls that come.", fr = "Passez par les trous des murs qui arrivent.", pt = "Passe pelos buracos dos muros que se aproximam.", es = "Pasa por los huecos de los muros que llegan.", de = "Pass durch die Löcher der Wände, die kommen.", it = "Passa dai buchi dei muri che arrivano.", nl = "Pas door de gaten van de muren die eraan komen.", pl = "Przejdź przez otwory nadciągających ścian.", tr = "Gelen duvarların deliklerinden geç.", cs = "Projdi otvory zdí, které přijíždějí.", sv = "Ta dig genom hålen i väggarna som kommer.", id = "Lewati lubang di dinding yang datang.", hu = "Bújj át a közeledő falak lyukain.", ru = "Проходи сквозь дыры надвигающихся стен.", uk = "Проходь крізь отвори стін, що насуваються.", vi = "Chui qua lỗ của những bức tường đang tới.", ja = "迫りくる壁の穴をくぐり抜けろ。", zh-Hans = "穿过迎面而来的墙上的洞。", zh-Hant = "穿過迎面而來的牆上的洞。", ko = "다가오는 벽의 구멍으로 빠져나가세요." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

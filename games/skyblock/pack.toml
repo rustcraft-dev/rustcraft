@@ -3,8 +3,8 @@
 schema = 1
 id = "skyblock"
 version = "1.0.0"
-name = { en = "Skyblock", fr = "Skyblock", pt = "Skyblock" }
-summary = { en = "Grow your island in the sky, the highest level wins.", fr = "Faites grandir votre île dans le ciel, le plus haut niveau gagne.", pt = "Expanda sua ilha no céu; o nível mais alto vence." }
+name = { en = "Skyblock", fr = "Skyblock", pt = "Skyblock", es = "Skyblock", de = "Skyblock", it = "Skyblock", nl = "Skyblock", pl = "Skyblock", tr = "Skyblock", cs = "Skyblock", sv = "Skyblock", id = "Skyblock", hu = "Skyblock", ru = "Skyblock", uk = "Skyblock", vi = "Skyblock", ja = "Skyblock", zh-Hans = "Skyblock", zh-Hant = "Skyblock", ko = "스카이블록" }
+summary = { en = "Grow your island in the sky, the highest level wins.", fr = "Faites grandir votre île dans le ciel, le plus haut niveau gagne.", pt = "Expanda sua ilha no céu; o nível mais alto vence.", es = "Haz crecer tu isla en el cielo, gana el nivel más alto.", de = "Lass deine Insel im Himmel wachsen, die höchste Stufe gewinnt.", it = "Fai crescere la tua isola nel cielo, vince il livello più alto.", nl = "Laat je eiland in de lucht groeien, het hoogste niveau wint.", pl = "Rozbuduj swoją wyspę na niebie, wygrywa najwyższy poziom.", tr = "Gökteki adanı büyüt, en yüksek seviye kazanır.", cs = "Nech svůj ostrov na nebi růst, vyhrává nejvyšší úroveň.", sv = "Låt din ö på himlen växa, högsta nivån vinner.", id = "Kembangkan pulaumu di langit, level tertinggi menang.", hu = "Növeszd a szigeted az égen, a legmagasabb szint nyer.", ru = "Расти свой остров в небе, побеждает самый высокий уровень.", uk = "Рости свій острів у небі, перемагає найвищий рівень.", vi = "Phát triển hòn đảo trên trời, cấp cao nhất thắng.", ja = "空の島を育てろ、最も高いレベルが勝つ。", zh-Hans = "让你的空岛成长，最高等级获胜。", zh-Hant = "讓你的空島成長，最高等級獲勝。", ko = "하늘의 섬을 키우세요, 가장 높은 레벨이 이겨요." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false

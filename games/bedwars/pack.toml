@@ -3,8 +3,8 @@
 schema = 1
 id = "bedwars"
 version = "1.0.0"
-name = { en = "Bed Wars", fr = "Bed Wars", pt = "Bedwars" }
-summary = { en = "Defend your bed, buy at the shop, break the others'.", fr = "Défendez votre lit, achetez à la boutique, cassez ceux des autres.", pt = "Defenda sua cama, compre na loja e quebre as dos outros." }
+name = { en = "Bed Wars", fr = "Bed Wars", pt = "Bedwars", es = "Bed Wars", de = "Bed Wars", it = "Bed Wars", nl = "Bed Wars", pl = "Bed Wars", tr = "Bed Wars", cs = "Bed Wars", sv = "Bed Wars", id = "Bed Wars", hu = "Bed Wars", ru = "Bed Wars", uk = "Bed Wars", vi = "Bed Wars", ja = "ベッドウォーズ", zh-Hans = "起床战争", zh-Hant = "起床戰爭", ko = "베드워즈" }
+summary = { en = "Defend your bed, buy at the shop, break the others'.", fr = "Défendez votre lit, achetez à la boutique, cassez ceux des autres.", pt = "Defenda sua cama, compre na loja e quebre as dos outros.", es = "Defiende tu cama, compra en la tienda, rompe las de los demás.", de = "Verteidige dein Bett, kauf im Laden ein, zerstör die der anderen.", it = "Difendi il tuo letto, compra al negozio, rompi quelli degli altri.", nl = "Verdedig je bed, koop in de winkel, breek die van de anderen.", pl = "Broń swojego łóżka, kupuj w sklepie, niszcz łóżka innych.", tr = "Yatağını savun, dükkândan al, ötekilerinkini kır.", cs = "Braň svou postel, nakupuj v obchodě, rozbíjej postele ostatních.", sv = "Försvara din säng, handla i butiken, förstör de andras.", id = "Pertahankan kasurmu, belanja di toko, hancurkan kasur lawan.", hu = "Védd meg az ágyadat, vásárolj a boltban, törd össze a többiekét.", ru = "Защищай свою кровать, закупайся в магазине, ломай чужие.", uk = "Захищай своє ліжко, купуй у крамниці, ламай чужі.", vi = "Bảo vệ giường, mua ở cửa hàng, phá giường của người khác.", ja = "自分のベッドを守り、ショップで買い、相手のベッドを壊せ。", zh-Hans = "守住你的床，在商店购物，破坏别人的床。", zh-Hant = "守住你的床，在商店購物，破壞別人的床。", ko = "침대를 지키고, 상점에서 사고, 다른 침대를 부수세요." }
 category = "Minigame"
 modapi = ">=0.3"
 default_enabled = false
