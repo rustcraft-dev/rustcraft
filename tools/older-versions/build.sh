@@ -122,7 +122,12 @@ case "$PLATFORM" in
   windows) 7z l -ba -slt "$dist"/*.zip | sed -n 's/^Path = //p' | tr '\\' / > "$dist/../listing.txt" ;;
 esac
 grep -qxE "(\./)?$BINARY$exe" "$dist/../listing.txt" || { log "the archive has no $BINARY$exe"; exit 1; }
-# a binary that wants a library the archive does not hold does not start
+# a binary that wants a library the archive does not hold does not start: Bevy linked dynamically
+# leaves its library in the build, on Windows too (bevy_dylib.dll), where nothing reads the binary
+if ls target/release/deps 2>/dev/null | grep -qE '^(lib)?bevy_dylib([-.].*)?\.(so|dll)$'; then
+  log "the build linked Bevy dynamically: $BINARY$exe would want a library not in the archive"
+  exit 1
+fi
 if [ "$PLATFORM" = linux ]; then
   probe=$dist/../probe
   rm -rf "$probe" && mkdir -p "$probe"
