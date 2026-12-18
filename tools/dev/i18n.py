@@ -400,6 +400,19 @@ def missing_keys(part: Part, code: str, plural_rule: str) -> list[str]:
     return out
 
 
+def site_extra_parameters() -> dict[str, set[str]]:
+    """The parameters a page of the sites passes beyond those of a text's English
+    (`tools/dev/i18n_site_parameters.json`: a key and the names), which a translation may use in
+    place of the English ones, such as a value already lowercased."""
+    path = ROOT / "tools/dev/i18n_site_parameters.json"
+    if not path.exists():
+        return {}
+    return {key: set(names) for key, names in json.loads(path.read_text()).items()}
+
+
+SITE_EXTRA_PARAMETERS: dict[str, set[str]] = site_extra_parameters()
+
+
 def parameter_errors(part: Part, code: str, plural_rule: str) -> list[str]:
     errors = []
     for key, forms in part.translations.get(code, {}).items():
@@ -413,6 +426,10 @@ def parameter_errors(part: Part, code: str, plural_rule: str) -> list[str]:
             continue
         if not unit.plural:
             want, have = parameters(unit.english), parameters(forms[""])
+            extra = SITE_EXTRA_PARAMETERS.get(key, set()) if part.name == "sites" else set()
+            if extra and have <= want | extra:
+                # the page passes these too, for a language that writes a value otherwise
+                continue
             if want != have:
                 errors.append(f"{part.name} {key}: parameters {sorted(have)}, English {sorted(want)}")
             continue

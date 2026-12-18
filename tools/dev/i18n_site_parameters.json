@@ -1,0 +1,6 @@
+{
+	"wiki.creature.picture_alt": ["Name"],
+	"wiki.crafting.browser": ["any"],
+	"wiki.item.tool_value": ["Kind", "tier_lower"],
+	"wiki.tools.need": ["tier_lower"]
+}
