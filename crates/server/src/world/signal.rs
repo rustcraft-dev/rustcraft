@@ -4,6 +4,7 @@
 //! the light of the day) and acts upon what it did: the items of the blocks that broke, what the
 //! ejectors threw, and the players and mobs a ram lifted.
 
+use bevy::platform::collections::HashSet;
 use bevy::prelude::*;
 use rand::Rng;
 use shared::{
@@ -96,17 +97,17 @@ pub fn signal_system(
     // What stands where, for the plates only: none to press, none looked for
     let mut feet = Vec::new();
     if !map.plate_chunks.is_empty() {
+        let chunks = &*chunks;
+        let plate_chunks = &map.plate_chunks;
         feet.extend(
-            map.players
-                .values()
-                .map(|player| player.position - Vec3::Y * player.height / 2.0),
+            (map.players.values())
+                .map(|player| player.position - Vec3::Y * player.height / 2.0)
+                .chain(
+                    (map.mobs.values()).map(|mob| mob.position - Vec3::Y * mob.kind.size().y / 2.0),
+                )
+                .chain(map.dropped_items.positions())
+                .filter(|&foot| may_stand_on_plate(chunks, plate_chunks, foot)),
         );
-        feet.extend(
-            map.mobs
-                .values()
-                .map(|mob| mob.position - Vec3::Y * mob.kind.size().y / 2.0),
-        );
-        feet.extend(map.dropped_items.positions());
     }
     let day = map.day_frozen_at.unwrap_or(time.0);
     // a hangar door does not close on a player (`shared::world::hangar`)
@@ -127,6 +128,26 @@ pub fn signal_system(
     };
     let effects = signal.sim.step(chunks, &context);
     apply_effects(map, effects);
+}
+
+/// Whether a body whose feet are at `foot` may stand on a pressure plate, the plates lying in
+/// `plate_chunks` alone: its cell, as the signal finds it (`SignalSim::press_plates`), lies in
+/// one of them, or over an edge of a round world in one of them. A world of thousands of mobs
+/// looked up the block under each of them every tick, for a few plates.
+fn may_stand_on_plate(chunks: &ChunkMap, plate_chunks: &HashSet<IVec3>, foot: Vec3) -> bool {
+    let globes = chunks.globes();
+    let cell = (foot + Vec3::Y * 0.01).floor().as_ivec3();
+    let seam = globes.seam_of_cell(cell);
+    let cell = seam.map_or(cell, |seam| seam.cell(cell));
+    if plate_chunks.contains(&global_block_to_chunk_pos(&cell)) {
+        return true;
+    }
+    // the cell, if its chunk is not loaded, is read over the edge (`ChunkMap::get_block`); one
+    // on a sheet has no seam (`seam` is none, the cell is where it was)
+    seam.is_some()
+        && globes
+            .seam_of_cell(cell)
+            .is_some_and(|seam| plate_chunks.contains(&global_block_to_chunk_pos(&seam.cell(cell))))
 }
 
 /// Whether `block` is a pressure plate, pressed or not.
@@ -347,6 +368,33 @@ mod tests {
         assert_eq!(map.dropped_items.ids().len(), 1);
         assert!(map.mobs[&7].in_love > 0);
         assert!(map.changed_mobs.contains(&7));
+    }
+
+    /// The bug caught: the feet looked for in the chunks of the plates only, a body past an
+    /// edge of a round world, on a plate over it, was not.
+    #[test]
+    fn a_body_past_an_edge_of_a_round_world_is_looked_for_on_the_plate_over_it() {
+        use super::super::edge_tests::{edges, foot, round_land};
+        let mut chunks = round_land();
+        for (within, out) in edges() {
+            let beyond = within + out;
+            let placed = chunks.place_of(beyond);
+            assert_ne!(placed, beyond, "past the edge");
+            chunks.set_block(
+                placed,
+                BlockData::new(BlockId::PressurePlate, BlockDirection::Front),
+            );
+            let plate_chunks: HashSet<IVec3> = [global_block_to_chunk_pos(&placed)].into();
+            for at in [beyond, placed] {
+                // the plate the signal finds under it (`SignalSim::press_plates`)
+                assert!(is_plate(chunks.get_block(chunks.place_of(at))));
+                assert!(may_stand_on_plate(&chunks, &plate_chunks, foot(at)));
+            }
+            // and on the sheet, far from it, none
+            let far = within - out * 40;
+            assert!(!is_plate(chunks.get_block(chunks.place_of(far))));
+            assert!(!may_stand_on_plate(&chunks, &plate_chunks, foot(far)));
+        }
     }
 
     #[test]

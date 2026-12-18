@@ -461,7 +461,7 @@ fn frame_end(
     if matches!(probe.phase, Phase::Measuring(_)) {
         probe.measure_gpu.extend(gpu_frames.iter().copied());
     }
-    let server = crate::local_server::take_perf();
+    let server = crate::local_server::take_probe_perf();
     if matches!(probe.phase, Phase::Measuring(_)) {
         probe.measure_server.extend(server.runs.iter().copied());
         probe.measure_mob_messages += server.mob_messages;

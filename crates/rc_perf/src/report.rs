@@ -1466,8 +1466,10 @@ pub fn render(rec: &Recording) -> String {
         let last = servers.last().unwrap();
         let _ = writeln!(
             out,
-            "{:.1} ticks/s (20 expected), busy {:.0} % of the time, fixed tick time p99 by second: {}",
+            "{:.1} ticks/s ({} expected, one in {} a world tick), busy {:.0} % of the time, fixed tick time p99 by second: {}",
             ticks as f32 / servers.len() as f32,
+            rc_core::constants::REALTIME_TICKS_PER_SECOND,
+            rc_core::constants::WORLD_TICK_RATIO,
             busy * 100.,
             short_stats(Stats::of(&mut tick_p99))
         );
@@ -1741,8 +1743,9 @@ How to read this report:
 - render: the render thread, which works on the previous frame in parallel: prepare (extract to
   before the render graph) and graph (encoding and submitting the GPU's work). gpu: the GPU's own
   time for a frame, from timestamps.
-- server: the integrated server of a solo world, which runs in this process at 20 ticks a second
-  (a fixed tick over 50 ms can make the world lag behind). The server loop can run no tick,
+- server: the integrated server of a solo world, which runs in this process at 60 fixed
+  (real-time) ticks a second, one in 3 of them also a world tick, 20 a second (a fixed tick over
+  50 ms can make the world lag behind). The server loop can run no tick,
   one tick, or several catch-up ticks, and also runs the network transport.
 - A hitch is a frame over 33.3 ms and over twice the typical (p50) frame of the second before.
 - A player mark is a moment the player pressed the key that says \"this lags\": start there.

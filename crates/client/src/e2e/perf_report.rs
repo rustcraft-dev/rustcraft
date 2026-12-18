@@ -99,7 +99,7 @@ fn the_report_records_the_game_and_is_written_on_leaving() {
         );
     }
     // the integrated server's loop is measured, and some messages came from it
-    assert!(text.contains("ticks/s (20 expected)"), "{text}");
+    assert!(text.contains(" ticks/s ("), "{text}");
     assert!(text.contains("Messages received by kind:"), "{text}");
 }
 

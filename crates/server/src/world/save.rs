@@ -215,10 +215,15 @@ fn queue_save(
 /// that a load never finds one, the boss, asleep again after a load (`mob::boss`), and the
 /// guardians, which come back whole where they are not beaten (`mob::guardians`).
 fn saved_mobs(mobs: &HashMap<MobId, ServerMob>) -> std::collections::HashMap<MobId, ServerMob> {
-    mobs.iter()
-        .filter(|(_, mob)| !mob.kind.is_projectile() && !mob.kind.is_unique())
-        .map(|(id, mob)| (*id, mob.clone()))
-        .collect()
+    // sized once: the filter hides the count, and a world of thousands of mobs grew it a dozen
+    // times on the tick of each save
+    let mut saved = std::collections::HashMap::with_capacity(mobs.len());
+    saved.extend(
+        mobs.iter()
+            .filter(|(_, mob)| !mob.kind.is_projectile() && !mob.kind.is_unique())
+            .map(|(id, mob)| (*id, mob.clone())),
+    );
+    saved
 }
 
 /// What the blocks of one kind of a chunk hold, given by global position, by local position

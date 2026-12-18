@@ -173,19 +173,14 @@ pub fn cross_edges_system(mut world_map: ResMut<ServerWorldMap>, tick: Option<Re
     let globes = chunks.globes();
     // only the projectiles fly between the ticks of the world
     let all = tick.is_none_or(|tick| tick.is_world_tick());
-    let ids: Vec<MobId> = if all {
-        mobs.keys().copied().collect()
-    } else {
-        moved_projectiles.iter().copied().collect()
-    };
-    for id in ids {
-        let Some(mob) = mobs.get_mut(&id).filter(|mob| mob.position.is_finite()) else {
-            continue;
-        };
+    let mut cross = |id: MobId, mob: &mut ServerMob| {
+        if !mob.position.is_finite() {
+            return;
+        }
         // a giant, whose feet stand far apart, stays on its sheet
         if mob.kind.is_giant() {
             mob.position = globes.held_to_sheet(mob.position);
-            continue;
+            return;
         }
         let out = globes.out_of_corners(mob.position);
         let way = globes.seam_at(out);
@@ -195,6 +190,19 @@ pub fn cross_edges_system(mut world_map: ResMut<ServerWorldMap>, tick: Option<Re
                 mob.carry(&way);
             }
             changed_mobs.insert(id);
+        }
+    };
+    // Each mob crosses on its own: at a world tick, all of them in place, not looked up again
+    // one by one (thousands of them, every world tick)
+    if all {
+        for (&id, mob) in mobs.iter_mut() {
+            cross(id, mob);
+        }
+    } else {
+        for &id in moved_projectiles.iter() {
+            if let Some(mob) = mobs.get_mut(&id) {
+                cross(id, mob);
+            }
         }
     }
     if all {

@@ -422,3 +422,190 @@ fn bench_abyss_chunks() {
         std::hash::Hasher::finish(&checksum)
     );
 }
+
+/// A benchmark of the server of a saved world, a solo player standing still at render distance
+/// 64 (`BENCH_RD`): the ticks and the time of each part of them once the chunks around the
+/// player are loaded. `BENCH_GAME` is a game folder whose `saves/` holds the world `BENCH_WORLD`
+/// (`Bench`) with the file of its player (`BENCH_PLAYER`, the first one by default), copied
+/// before the run. The packs' mods are not loaded, as in the integrator's bench. `BENCH_SETTLE`
+/// and `BENCH_MEASURE` are the seconds of the two phases (90 and 30). Run it as
+/// `bench_flight`, `--exact flight_bench::bench_standing`.
+#[test]
+#[ignore = "benchmark: run it in release with --ignored"]
+fn bench_standing() {
+    let Some(game) = std::env::var_os("BENCH_GAME").map(std::path::PathBuf::from) else {
+        panic!("BENCH_GAME: the game folder that holds the world");
+    };
+    let world = std::env::var("BENCH_WORLD").unwrap_or_else(|_| "Bench".into());
+    let distance = env_or("BENCH_RD", 64) as u32;
+    let settle = env_or("BENCH_SETTLE", 90);
+    let measure = env_or("BENCH_MEASURE", 30);
+
+    let tmp = tempfile::tempdir().unwrap();
+    let paths = GameFolderPaths {
+        game_folder_path: tmp.path().to_path_buf(),
+        assets_folder_path: shared::paths::source_assets(),
+    };
+    let saves = tmp.path().join("saves");
+    std::fs::create_dir_all(&saves).unwrap();
+    let copied = std::process::Command::new("cp")
+        .args(["-a", "--reflink=auto"])
+        .arg(game.join("saves").join(&world))
+        .arg(&saves)
+        .status()
+        .unwrap();
+    assert!(copied.success());
+    // the player of the save, as the client of the tests
+    let players = saves.join(&world).join("players");
+    let player = match std::env::var_os("BENCH_PLAYER") {
+        Some(file) => players.join(file),
+        None => std::fs::read_dir(&players)
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.path())
+            .next()
+            .expect("a player in the world"),
+    };
+    let text = std::fs::read_to_string(&player).unwrap();
+    let id = player.file_stem().unwrap().to_string_lossy().to_string();
+    std::fs::write(
+        players.join(format!("{CLIENT_ID}.ron")),
+        text.replacen(&format!("id: {id}"), &format!("id: {CLIENT_ID}"), 1),
+    )
+    .unwrap();
+
+    shared::perf::set_enabled(true);
+    let socket =
+        server::acquire_local_ephemeral_udp_socket(IpAddr::V4(Ipv4Addr::LOCALHOST)).unwrap();
+    let addr = socket.local_addr().unwrap();
+    let config = GameServerConfig {
+        world_name: world.clone(),
+        is_solo: true,
+        solo_host: None,
+        saves: None,
+        max_render_distance: 64,
+        max_players: shared::MAX_PLAYERS,
+        new_world: NewWorldSettings::default(),
+        auth: Default::default(),
+        content: ContentSource::WatchedFiles,
+        mods: ModSource::Packs,
+    };
+    let server = {
+        let paths = paths.clone();
+        thread::spawn(move || server::init(socket, config, paths).unwrap())
+    };
+    let mut client = TestClient::join(addr, "Spirit");
+    client.send(ClientToServerMessage::SetRenderDistance(distance));
+    println!("pid {}", std::process::id());
+
+    let start = Instant::now();
+    let mut second_start = Instant::now();
+    let mut last_input = Instant::now();
+    let mut camera = Transform::default();
+    let (mut ticks, mut runs, mut busy) = (Vec::new(), 0u64, 0.);
+    let mut seconds = 0.;
+    let mut tick_count = 0u64;
+    let mut parts = [0f64; 4];
+    let mut zones: std::collections::HashMap<String, (f64, f64)> = Default::default();
+    let mut measure_cpu = 0.;
+    let mut slow = 0;
+    while start.elapsed().as_secs() < settle + measure {
+        let measuring = start.elapsed().as_secs() >= settle;
+        while last_input.elapsed() >= Duration::from_micros(16_667) {
+            last_input += Duration::from_micros(16_667);
+            client.input(PlayerFrameInput {
+                delta_ms: 17,
+                camera,
+                ..Default::default()
+            });
+        }
+        let dt = client.last_pump.elapsed();
+        client.last_pump = Instant::now();
+        client.client.update(dt);
+        if client.transport.update(dt, &mut client.client).is_ok() {
+            for channel in server::testing::STC_READ_ORDER {
+                while let Some(payload) = client.client.receive_message(channel) {
+                    let message: ServerToClientMessage = payload_to_game_message(&payload).unwrap();
+                    if let ServerToClientMessage::PlayerSnapshot(snapshot) = message {
+                        if let Some(own) = snapshot.own {
+                            camera = Transform::from_translation(own.movement.position)
+                                .with_rotation(camera.rotation);
+                        }
+                    }
+                }
+            }
+            let _ = client.transport.send_packets(&mut client.client);
+        }
+        if second_start.elapsed() >= Duration::from_secs(1) {
+            second_start += Duration::from_secs(1);
+            let perf = server::perf::take();
+            let scopes = shared::perf::take_scopes();
+            let second_ticks: u32 = perf.runs.iter().map(|r| r.1).sum();
+            let second_busy: f64 = perf.runs.iter().map(|r| r.0).sum();
+            println!(
+                "t {:3} {}: {} ticks, busy {:4.1} %, tick max {:6.1}, {} loaded, {} in flight, {} mobs ({} awake), rss {:.0} MiB",
+                start.elapsed().as_secs(),
+                if measuring { "measure" } else { "settle " },
+                second_ticks,
+                second_busy / 10.,
+                perf.fixed_ticks_ms.iter().copied().fold(0f32, f32::max),
+                perf.chunks_loaded,
+                perf.generation_in_flight,
+                perf.mobs,
+                perf.awake_mobs,
+                rss_mib(),
+            );
+            if measuring {
+                if seconds == 0. {
+                    measure_cpu = cpu_seconds();
+                }
+                seconds += 1.;
+                runs += perf.runs.len() as u64;
+                tick_count += u64::from(second_ticks);
+                busy += second_busy;
+                ticks.extend(perf.fixed_ticks_ms.iter().map(|&t| t as f64));
+                slow += perf.slow_ticks_count;
+                for (part, sum) in parts.iter_mut().zip(&perf.tick_work) {
+                    *part += sum.total_ms as f64;
+                }
+                for scope in scopes.iter().filter(|s| s.name.starts_with("server.")) {
+                    let zone = zones.entry(scope.name.to_string()).or_default();
+                    zone.0 += scope.total_ms;
+                    zone.1 = zone.1.max(scope.max_ms);
+                }
+            }
+        }
+        thread::sleep(Duration::from_millis(2));
+    }
+    let cpu = cpu_seconds() - measure_cpu;
+    println!("== standing still at render distance {distance}, {seconds:.0} s measured");
+    println!(
+        "  ticks/s               {:.1} (loop runs/s {:.0})",
+        tick_count as f64 / seconds,
+        runs as f64 / seconds
+    );
+    println!("  busy                  {:.1} %", busy / seconds / 10.);
+    println!("  fixed tick ms         {}", spread(&ticks));
+    println!("  ticks over 50 ms      {slow}");
+    let per_tick = |ms: f64| ms / tick_count.max(1) as f64;
+    println!(
+        "  ms per tick           receive {:.3}, simulate {:.3}, broadcast {:.3}, save/end {:.3}",
+        per_tick(parts[0]),
+        per_tick(parts[1]),
+        per_tick(parts[2]),
+        per_tick(parts[3])
+    );
+    let mut zones: Vec<_> = zones.into_iter().collect();
+    zones.sort_by(|a, b| b.1 .0.total_cmp(&a.1 .0));
+    for (name, (total, max)) in zones.iter().take(20) {
+        println!(
+            "  zone {name:<40} {:.3} ms/s, max {max:.2}",
+            total / seconds
+        );
+    }
+    println!(
+        "  CPU                   {:.2} cores busy on average",
+        cpu / seconds
+    );
+    client.exit(server);
+}
