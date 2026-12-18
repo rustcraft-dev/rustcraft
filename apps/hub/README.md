@@ -197,6 +197,8 @@ commands still can.
   it has (active accounts only, as its game shows them), how many accounts blocked it
   (`blocked_by`, suspended ones included) and its settings; `lists` names those players, the 200
   first of each, for an admin only (none for a moderator, who sees no one's friends).
+- The Reach page (`/reach`, `src/reach/admin.rs`, admins only): where the players come from, kept
+  for good. `GET /v1/admin/reach/summary` and `/details`, in "Reach" below.
 - The Realms page (`/realms`, `src/admin_web/realms.rs`, admins only). `GET
   /v1/admin/realms?state=` lists the hosted worlds of a state (all but the archived ones without
   one), each with its owner, state, players, `member_count` (the owner included), `disk` (its
@@ -1380,6 +1382,166 @@ admin does. The admin reads them at `/v1/admin/claude/overview`, `requests` (`?k
 `incidents` and `digest?since=`, the pages of Reports › Claude; `/v1/admin/telemetry/senders`
 (admins only) says who sends what. `just claude-digest [day|id]` reads the digest with a token
 of the telemetry.
+
+## Reach
+
+Where the players come from, day after day, kept for good (`src/reach/`, the web admin's Reach
+page). Counters by day only: never an address, a cookie, an id of a device or a user agent.
+
+### What is collected
+
+`reach_daily (day, source, metric, key, value)` holds every number, one row per day, source,
+metric and key (`''` when there is none). A collector writes the numbers of a day again each time
+it reads them (an upsert: running it twice changes nothing); the hub's own counters add one at
+each event. `reach_sources` keeps the state of each source: `ok`, `blocked` with why, or `error`,
+and when it last ran. A background task runs every collector at start, then every 6 hours, each
+one on its own: one that fails or is blocked stops none of the others.
+
+| source | metric | key | from |
+|---|---|---|---|
+| `github` | `stars` (new stars of the day) | | `GET /repos/…/stargazers` with the dates (`application/vnd.github.star+json`), all of them at each run, so the days before the first run are filled too |
+| `github` | `stars_total` | | the repository's `stargazers_count`, the day it was read |
+| `github` | `release_downloads` (the total so far) | `<tag>/<file>` | the releases on GitHub, before the Forge; the page takes the differences |
+| `github_traffic` | `views`, `view_uniques`, `clones`, `clone_uniques` | | `traffic/views`, `traffic/clones` (the 14 last days) |
+| `github_traffic` | `referrer_views`, `referrer_uniques` | the referrer | `traffic/popular/referrers` (the 14 last days, written on the day read) |
+| `github_traffic` | `path_views`, `path_uniques` | the path | `traffic/popular/paths`, likewise |
+| `discord` | `members`, `online` | | `GET /guilds/<id>?with_counts=true` |
+| `discord` | `invite_uses` (the total so far) | the code | `GET /guilds/<id>/invites` (the bot needs Manage Server) |
+| `cloudflare` | `visitors`, `requests`, `page_views` | | GraphQL `httpRequests1dGroups` of the zone, its 30 last days |
+| `cloudflare` | `country_requests` | the country (ISO code) | its `countryMap` |
+| `hub` | `new_accounts`, `players` | | the accounts made each day, and the accounts seen each day (`signins_daily`), the last 8 days at each run, so that they outlive the 400 days of `signins_daily` and the deleted accounts |
+| `forge` | `download` | `<channel>/<platform>/<version>` | `GET /get/<channel>/<platform>`, below |
+| `launcher` | `launch` | `<first\|update>/<platform>/<version>` | `POST /v1/reach/launch`, below |
+
+GitHub's traffic needs a token with **Administration: read** on the repository (on top of the
+`actions: write` of `--github-token-file`); without it, `github_traffic` is `blocked: the token
+lacks Administration read` and the stars and releases, which are public, are read still. Discord
+needs `--discord-token-file`, Cloudflare `--cloudflare-token-file` (a token with Zone Analytics
+Read): without one, the source is `blocked`. A token is never logged. The hub only reads: Discord
+by GET alone, Cloudflare by its GraphQL API (a POST that reads).
+
+`signins_daily (day, account)` holds one row per account and day it was seen: a game session made
+(sign-up, login, recovery) or used (any request of the game with its token). It is kept 400 days,
+then purged by the same task.
+
+`rustcraft-hub reach-import <folder>` pours the files of the traffic of GitHub saved by hand (the
+answers of the API as they are, `traffic_views.json`, `traffic_clones.json`,
+`traffic_popular_referrers.json`, `traffic_popular_paths.json`, in folders named by the day they
+were read, `<folder>/2026-12-17/…`) into `reach_daily`, with the parser of the collector: run it
+again and nothing changes. It takes the database options of `serve`.
+
+### The public routes
+
+- `GET /get/<channel>/<platform>` (`stable` or `nightly`): counts one download of the channel's
+  current release for the platform and answers `302` to its file on the Forge, read from the
+  channel's signed manifest (kept a minute). `<platform>` is a key of the release's manifest
+  (`docs/reference/forge.md`): `linux-x86_64`, `windows-x86_64`, `macos-aarch64`, `ios-aarch64`…
+  for the game's archive; `launcher-<key>` for a launcher's file (`launcher-linux-x86_64-appimage`);
+  `installer-<key>` for a launcher's installer (`installer-windows-x86_64`). `404` for a channel,
+  or a platform the current release lacks (or whose file a browser cannot take as it is stored);
+  `503` while the Forge does not answer or its channel is not signed: the site keeps its direct
+  link as a fallback. More than 30 downloads in 10 minutes from one address are not counted
+  (still redirected); the address is kept in memory only, as a keyed hash of its /24 or /64, for
+  those 10 minutes.
+- `POST /v1/reach/launch` `{"kind": "first"|"update", "version": "0.30", "platform":
+  "linux-x86_64"}`: the launcher tells a first launch after an install, or after an update of
+  itself. `204`, counted by day; `400` for a kind outside the two, a version longer than 32 or
+  with other characters than letters, digits, `.`, `-` and `+`, or a platform longer than 48 or
+  other than lower case letters, digits, `-` and `_`. Nothing else is kept: no id, no address.
+  More than 10 in 10 minutes from one address answer `429`, not counted.
+
+### The admin routes
+
+Admins only (a moderator gets 403), as the other routes of `/v1/admin`. A number the hub does not
+have is `null` with a `status`, never a made-up value. Days are UTC, `YYYY-MM-DD`; "the week" is
+the 7 days that ended yesterday, and `previous` the 7 before them.
+
+`GET /v1/admin/reach/summary?days=30|90` (30 by default):
+
+```json
+{
+  "days": 30,
+  "week": {
+    "from": "2026-12-11", "to": "2026-12-17",
+    "kpis": [
+      {"id": "github_visitors", "value": 312, "previous": 280, "status": "ok", "source": "github_traffic"},
+      {"id": "site_visitors", "value": null, "previous": null, "status": "blocked",
+       "reason": "no token (--cloudflare-token-file)", "source": "cloudflare"}
+    ]
+  },
+  "daily": [
+    {"day": "2026-11-18", "site_visitors": null, "github_visitors": 46, "downloads": 12,
+     "new_accounts": 3, "players": null}
+  ],
+  "funnel": [{"step": "site", "value": null, "status": "blocked"}, {"step": "github", "value": 312, "status": "ok"}],
+  "sources": [
+    {"source": "github_traffic", "status": "blocked", "reason": "the token lacks Administration read",
+     "last_run": "2026-12-18T03:00:00Z", "last_ok": null, "kept_since": "2026-12-03", "keeps": "forever"}
+  ]
+}
+```
+
+- `week.kpis`: one per `id`, in this order: `site_visitors` (Cloudflare's unique visitors, the
+  sum of the days), `github_visitors` (the unique views of the repository, summed likewise),
+  `downloads` (those of `/get/` and the new downloads of GitHub's releases), `new_accounts`,
+  `played_30d` (the accounts seen in the 30 days that end the week, and those that end the week
+  before), `return_d7` (in percent, one decimal: of the accounts made in the 7 days that end a
+  week before the week's end, those seen again 7 days or more after their day; `null` until
+  `signins_daily` covers them), `stars` (all stars given by the week's end), `discord_members`
+  (the last count of the week). `status` is `ok` when the source has a number for the week, else
+  `blocked` (with `reason`) when the source is, else `not_collected`. `source` names the row of
+  `sources` it comes from; `partial: true` when the source started within the window.
+- `daily`: one row per day of the `days` that end today, oldest first. `site_visitors`,
+  `github_visitors` and `downloads` are `null` on a day the source has nothing for (the page
+  hatches those days as "before collection"); `new_accounts` is always a number (the accounts
+  table); `players` is `null` before `signins_daily` began.
+- `funnel`: the week, step by step, in this order: `site`, `github`, `download`, `first_launch`
+  (the launcher's first launches), `account`, `d1` and `d7` (the accounts of the week seen again a
+  day, a week or more after their day, so far).
+- `sources`: `github`, `github_traffic`, `discord`, `cloudflare`, `forge`, `launcher`, `hub`,
+  `signins`, each with `status` (`ok`, `blocked`, `error`, or `not_collected` before its first
+  run), `reason` when not `ok`, `last_run` and `last_ok` (RFC 3339, `null` before), `kept_since`
+  (its oldest day kept, `null` when none) and `keeps` (`forever`, or `400 days` for `signins`).
+
+`GET /v1/admin/reach/details?days=30|90` (30 by default):
+
+```json
+{
+  "days": 30,
+  "referrers": {"day": "2026-12-17", "items": [{"referrer": "Google", "views": 192, "uniques": 150}]},
+  "paths": {"day": "2026-12-17", "items": [{"path": "/rustcraft-dev/rustcraft", "views": 216, "uniques": 141}]},
+  "countries": [{"country": "FR", "requests": 1200}],
+  "downloads_by": {
+    "platform": [{"key": "linux-x86_64", "value": 40}],
+    "version": [{"key": "0.29", "value": 31}],
+    "channel": [{"key": "stable", "value": 52}]
+  },
+  "github_releases": [{"key": "v0.28/rustcraft-linux-x86_64.tar.gz", "total": 210, "day": "2026-12-18"}],
+  "launches": [{"kind": "first", "platform": "linux-x86_64", "version": "0.30", "value": 4}],
+  "protocols": [{"protocol": 213, "accounts": 12, "last_seen_at": 1766000000}],
+  "retention": [{"week": "2026-12-07", "accounts": 9, "d1": 55.6, "d7": 22.2, "d30": null}],
+  "stars": [{"day": "2024-03-02", "total": 1}],
+  "discord": [{"day": "2026-12-18", "members": 40, "online": 7}],
+  "discord_invites": [{"code": "abcd", "uses": 12, "day": "2026-12-18"}],
+  "sources": []
+}
+```
+
+- `referrers` and `paths`: the last day GitHub's traffic was read (`day` and `items` empty when
+  never), the most viewed first; `countries`: Cloudflare's requests by country over the `days`, the
+  most first.
+- `downloads_by`: the downloads of `/get/` over the `days`, by platform, version and channel, the
+  most first; `github_releases`: each file's total on GitHub, as last read.
+- `launches`: the launcher's launches over the `days`, by kind, platform and version.
+- `protocols`: the accounts seen in 30 days by the protocol of their game (the Releases page's
+  `protocols.games`): the highest first, `null` (games too old to tell) last.
+- `retention`: one row per week of sign-up (its Monday), the 26 last, newest first: the accounts
+  made then, and in percent those seen again 1, 7 and 30 days or more after their day; `null` for
+  a step not reached yet by every account of the week, or before `signins_daily` covered it.
+- `stars`: the total of stars at the end of each day a star was given, oldest first, from the
+  first; `discord`: each day read, oldest first, over the `days`; `discord_invites`: the uses of
+  each invite as last read, the most first.
+- `sources`: as in the summary.
 
 ## Running it locally
 
