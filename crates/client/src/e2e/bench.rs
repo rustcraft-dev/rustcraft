@@ -1069,7 +1069,7 @@ fn bench_hud_ui() {
     use bevy::ui::{ComputedUiRenderTargetInfo, ContentSize};
 
     use super::game::enter_world_with;
-    use super::harness::Options;
+    use super::harness::{Harness, Options};
 
     /// The nodes changed in each frame, by kind, counted by `count_changes`.
     #[derive(Resource, Default)]
@@ -1151,8 +1151,45 @@ fn bench_hud_ui() {
             ..Options::default()
         },
     );
+    /// Whether a timed system is one of the UI's: Bevy's UI and text, and the UI's extraction.
+    fn is_ui(name: &str) -> bool {
+        name.starts_with("bevy_ui::")
+            || name.starts_with("bevy_text::")
+            || name.contains("extract_ui")
+    }
+
+    /// Runs `step` and returns its wall time and that of the UI's systems in it, in ms (the
+    /// latter 0 unless the systems are timed, `BENCH_SYSTEMS`).
+    fn time_step(h: &mut Harness, step: impl FnOnce(&mut Harness)) -> (f64, f64) {
+        crate::perf_report::systems::take_seconds();
+        let start = Instant::now();
+        step(h);
+        let wall = start.elapsed().as_secs_f64() * 1e3;
+        let ui = crate::perf_report::systems::take_seconds()
+            .into_iter()
+            .filter(|second| is_ui(&second.name))
+            .map(|second| second.total_ms)
+            .sum();
+        (wall, ui)
+    }
+
+    /// Prints the UI nodes and the medians of the wall and UI times of `frames` frames.
+    fn print_steady(h: &mut Harness, what: &str, frames: usize) {
+        let world = h.world_mut();
+        let nodes = world.query_filtered::<(), With<Node>>().iter(world).count();
+        let mut times: Vec<(f64, f64)> =
+            (0..frames).map(|_| time_step(h, |h| h.frames(1))).collect();
+        times.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let wall = times[frames / 2].0;
+        times.sort_by(|a, b| a.1.total_cmp(&b.1));
+        let ui = times[frames / 2].1;
+        println!("{what}: {nodes} UI nodes; median frame {wall:.2} ms, UI systems {ui:.3} ms");
+    }
+
     // The render distance arrives and the HUD settles
     h.frames(300);
+    shared::perf::set_enabled(true);
+    print_steady(&mut h, "HUD before the inventory ever opened", 300);
     // Review pictures of the HUD (`UI_SNAPSHOTS=1`); each panel is closed again before measuring
     h.snapshot("hud");
     for (key, name) in [(KeyCode::KeyE, "inventory"), (KeyCode::F3, "debug")] {
@@ -1251,7 +1288,6 @@ fn bench_hud_ui() {
         .add_systems(Last, count_changes);
     h.frames(2);
     *h.world_mut().resource_mut::<Changes>() = Changes::default();
-    shared::perf::set_enabled(true);
     crate::perf_report::systems::take_seconds();
     // The time of each system in each frame, when timed (`BENCH_SYSTEMS`): its median over the
     // frames is little moved by the other work of a busy machine
@@ -1293,6 +1329,30 @@ fn bench_hud_ui() {
         }
     }
 
+    // The frames of an opening of the inventory, until its catalog is full, then the HUD once it
+    // closed again
+    let mut opening = vec![time_step(&mut h, |h| h.key_down(KeyCode::KeyE))];
+    opening.push(time_step(&mut h, |h| h.key_up(KeyCode::KeyE)));
+    opening.extend((0..60).map(|_| time_step(&mut h, |h| h.frames(1))));
+    h.snapshot("inventory_full");
+    let (worst, (worst_wall, worst_ui)) = opening
+        .iter()
+        .copied()
+        .enumerate()
+        .max_by(|a, b| a.1 .0.total_cmp(&b.1 .0))
+        .unwrap();
+    println!(
+        "Opening the inventory: first frame {:.2} ms (UI {:.3}), longest frame {worst_wall:.2} ms \
+         (UI {worst_ui:.3}) at frame {worst}, {:.1} ms over {} frames",
+        opening[0].0,
+        opening[0].1,
+        opening.iter().map(|t| t.0).sum::<f64>(),
+        opening.len()
+    );
+    h.press(KeyCode::KeyE);
+    h.frames(10);
+    print_steady(&mut h, "HUD after a full opening", 300);
+
     // The time of the systems: the mean and the median of each frame
     println!("Frame: {wall:.2} ms of wall time");
     if samples.is_empty() {
@@ -1314,11 +1374,6 @@ fn bench_hud_ui() {
             }
         }
         sum
-    };
-    let is_ui = |name: &str| {
-        name.starts_with("bevy_ui::")
-            || name.starts_with("bevy_text::")
-            || name.contains("extract_ui")
     };
     let is_hud = |name: &str| name.starts_with("client::ui::");
     for (what, keep) in [
