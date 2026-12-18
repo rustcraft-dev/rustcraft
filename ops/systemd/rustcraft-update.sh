@@ -358,7 +358,7 @@ rollback() {
     fail_with "Going back to the previous version failed."
     swapped=1
     swap_previous
-    compose up -d --no-build hub realm-agent >> "$log" 2>&1
+    compose up -d --no-build db hub realm-agent >> "$log" 2>&1
 
     step checking
     fail_with "The previous hub did not answer."
@@ -623,7 +623,12 @@ main() {
     retag current previous
     retag next current
     keep_previous_commit
-    compose up -d --no-build hub realm-agent >> "$log" 2>&1
+    # the database too: `up` of the hub only starts it as it is, and a container keeps the paths
+    # it was made with. After the move of hub/ to apps/hub/, the database's still named the
+    # secrets of hub/, which were gone: it ran until the machine's reboot of 18/12, then could
+    # not start again, nor the official server with it. Compose recreates it only when its
+    # configuration changed, a few seconds of a server that is closed for the update anyway
+    compose up -d --no-build db hub realm-agent >> "$log" 2>&1
 
     step checking
     fail_with "The new hub did not answer."
