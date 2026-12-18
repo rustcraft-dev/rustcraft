@@ -262,6 +262,62 @@ and to build ships at. Three lots.
   (`crystals::select_pull`): a crystal near still wins over a generator.
 - Recipe in survival (iron, copper, a battery; no crystal). Codex guide section.
 
+As built (L5):
+
+- **Large rooms.** `rooms::room_limit` gives the most cells of a room filled from a cell:
+  `MAX_STATION_ROOM` (32 768) in a station's frame (`Frame::Station`), `MAX_ROOM` (4 096)
+  elsewhere, so the air generator's screen and a vehicle's air follow it too. `rooms::Filling` is a
+  fill that goes on a budget of cells at a time; `rooms::fill` runs one to its end. The server's
+  rooms (`server::world::rooms`) fill `ROOM_CELLS_PER_TICK` (8 192) cells a tick, all rooms
+  together, one fill after the other (`Job`), in place of the 8 fills a tick before: a hall of
+  32 768 cells takes four ticks. A room being filled again is kept, `pending`: not known (it leaks
+  none, takes and gives no air), but breathed as it was; a block changed under a fill not ended
+  makes its rooms stale once it ends.
+- **The block.** `gravity_generator` (pack `space`) is a block of a pack, so it is known by a new
+  behaviour of the content, `behaviour: GravityGenerator`, which gives it the power kind
+  `PowerKind::Gravity` (a protocol change: the content and the multimeter's readings carry them).
+  Its `power: (watts: 2)` is per cell of its room: 2 kW for 1 000 cells. It faces the player who
+  places it; its room is filled from the cell it faces (`rooms::generator_cell`, as an air
+  generator's). It does nothing aboard a vehicle (`NotOnVehicles`), and says `NotSealed` on the
+  multimeter without a sealed room.
+- **How fed.** The power step writes in the three bits `gravity_generator::FED` of its `level`
+  how fed it is, in sevenths (`fed_level`: got over asked, rounded down); its weight is that
+  share (`weight_of`), on the server as on the clients, which have the block. Its room's cells
+  are kept in its power cell (`work`), saved, which its next power step asks for.
+- **One rule on both sides.** `gravity_generator::GravityRooms`, in the `ChunkMap`
+  (`update_gravity_rooms`), keeps the generators, their rooms and the weight of each cell; it is
+  told of the blocks changed (a room is filled again only when a block of it or of its walls
+  changes whether it seals, or a side of the generator opens), finds the generators the sides
+  look for, and fills with a budget: `CELLS_PER_TICK` (8 192) on the server
+  (`server::world::gravity_rooms`, after the rooms, in the module `electricity`), all at once on
+  a client (`client::world::gravity_rooms`, which looks for them in the palettes of its chunks
+  twice a second). A room filled again keeps its weight until known; one whose fill went into a
+  chunk not loaded is not known and keeps the room before, or none.
+- **The pull.** `crystals::select_pull`: a lit crystal near wins; else the generator's room, down,
+  wherever its weight is heavier than the pull of the place (a body's field, a zone, the world's):
+  in a station, where nothing weighs, always. Deviation: not a plain replacement of the world's
+  pull, so that a generator short of power on the ground, or near a planet, never makes a body
+  lighter there, and the gravity never turns where something pulls another way whole. Two
+  generators in one room: the heavier counts, not the sum. `body_pull` (dropped items, arrows,
+  mobs) reads it too.
+- **Mobs.** Mobs fell with the whole weight of the world everywhere; they now fall with the
+  weight of `body_pull` where they stand: in a generator's room as it is fed, and they float where
+  nothing weighs (a station, the void of the vault, a weightless zone), as players and items do.
+  The game has no falling blocks.
+- **Crossing a boundary.** The weight is read at the centre of the body at each step, as in the
+  vault, which is enough to change it smoothly in time, but in space it changes at once at the
+  boundary of the room (an air curtain of L6, for one walks through no other sealing block),
+  where the vault fades over a thousand blocks.
+- **Seen.** The generator's front is lit amber while it is fed (`GravityGeneratorFrontLive`, which
+  glows); the weight chip of the HUD reads the player's weight, so it shows a half fed room, and
+  hides in a room fed whole. Textures drawn by `tools/assetgen/generate_gravity_generator.py`.
+- **Tests.** `shared`: `gravity_generator::tests` (a hall of 10 648 cells sealed in a station and
+  open on the ground; down and whole when fed, none breached, less half fed; a crystal wins; a
+  budgeted fill and one at once agree, the weight kept meanwhile); server:
+  `rooms::tests::a_fill_larger_than_a_ticks_budget_…`, `tests/gravity_generator.rs` (what it asks
+  grows with its room; a player falls to the floor of a fed room and floats in an unfed one);
+  client: `gravity_rooms::tests` (the client's pull is the server's, fed whole, half, breached).
+
 ### L6: hangar doors
 
 - **Air curtain in the world**: the `AirCurtain` of the docking ports, made a block one can craft
