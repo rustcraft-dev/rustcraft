@@ -2,7 +2,7 @@
 //! world and interpolated in between, as those that carve the caves (`Caves`), so that a cell reads
 //! the same whichever chunk asks, from past an edge of a round world too. The samples asked for
 //! lately are kept by each thread: the cells next to each other and the chunks next to each other
-//! read the same ones.
+//! read the same ones; and the corners of the last cube of the grid each field was read in.
 
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -23,10 +23,29 @@ struct Sample {
     value: f32,
 }
 
+/// The eight corners of a cube of the grid, its lowest `low`, as `Field::get` reads them.
+#[derive(Clone, Copy)]
+struct Cube {
+    /// The field it is of; 0 is none.
+    field: u32,
+    low: IVec3,
+    corners: [f32; 8],
+}
+
+/// How many fields a thread keeps the last cube of, by their numbers: more than a world has.
+const CUBES: usize = 8;
+
+struct Kept {
+    samples: Box<[Sample]>,
+    cubes: [Cube; CUBES],
+}
+
 thread_local! {
-    static SAMPLES: RefCell<Box<[Sample]>> = RefCell::new(
-        vec![Sample { field: 0, corner: IVec3::ZERO, value: 0. }; KEPT].into_boxed_slice(),
-    );
+    static KEPT_SAMPLES: RefCell<Kept> = RefCell::new(Kept {
+        samples: vec![Sample { field: 0, corner: IVec3::ZERO, value: 0. }; KEPT]
+            .into_boxed_slice(),
+        cubes: [Cube { field: 0, low: IVec3::ZERO, corners: [0.; 8] }; CUBES],
+    });
 }
 
 pub struct Field {
@@ -53,13 +72,32 @@ impl Field {
         );
         let middle = self.noise.middle();
         let t = ((pos - low * STEP).as_vec3() + Vec3::new(middle, 0., middle)) / STEP as f32;
-        SAMPLES.with_borrow_mut(|samples| {
-            let mut at = |x, y, z| self.sample(samples, low + IVec3::new(x, y, z));
+        KEPT_SAMPLES.with_borrow_mut(|kept| {
+            let cube = &mut kept.cubes[self.id as usize % CUBES];
+            if cube.field != self.id || cube.low != low {
+                let samples = &mut kept.samples;
+                let mut at = |x, y, z| self.sample(samples, low + IVec3::new(x, y, z));
+                *cube = Cube {
+                    field: self.id,
+                    low,
+                    corners: [
+                        at(0, 0, 0),
+                        at(1, 0, 0),
+                        at(0, 1, 0),
+                        at(1, 1, 0),
+                        at(0, 0, 1),
+                        at(1, 0, 1),
+                        at(0, 1, 1),
+                        at(1, 1, 1),
+                    ],
+                };
+            }
+            let [c000, c100, c010, c110, c001, c101, c011, c111] = cube.corners;
             let along_x = [
-                at(0, 0, 0).lerp(at(1, 0, 0), t.x),
-                at(0, 1, 0).lerp(at(1, 1, 0), t.x),
-                at(0, 0, 1).lerp(at(1, 0, 1), t.x),
-                at(0, 1, 1).lerp(at(1, 1, 1), t.x),
+                c000.lerp(c100, t.x),
+                c010.lerp(c110, t.x),
+                c001.lerp(c101, t.x),
+                c011.lerp(c111, t.x),
             ];
             let near = along_x[0].lerp(along_x[1], t.y);
             let far = along_x[2].lerp(along_x[3], t.y);

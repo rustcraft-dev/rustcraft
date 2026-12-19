@@ -122,21 +122,21 @@ fn attempts_cells(
 /// `size` cells of the 3x3x3 cube around `start`: its centre, then the cells the nearest to
 /// it, shuffled.
 fn cluster(random: &ChunkRandom, salt: u64, start: IVec3, size: u64, cells: &mut Vec<IVec3>) {
-    let bytes: Vec<u8> = (0..4)
-        .flat_map(|i| random.bits(salt + SALT_CLUSTER_CELLS + i).to_le_bytes())
-        .collect();
-    let mut cube: Vec<(f32, IVec3)> = (0..27)
-        .map(|i| {
-            let offset = IVec3::new(i % 3, i / 3 % 3, i / 9) - IVec3::ONE;
-            let key = bytes[i as usize] as f32 / 256.0 + 0.3 * offset.length_squared() as f32;
-            (key, offset)
-        })
-        .collect();
-    cube.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let words: [u64; 4] =
+        std::array::from_fn(|i| random.bits(salt + SALT_CLUSTER_CELLS + i as u64));
+    let offset = |i: u64| IVec3::new(i as i32 % 3, i as i32 / 3 % 3, i as i32 / 9) - IVec3::ONE;
+    // Sorted by their keys, the first of equal keys first: each key is at least +0, whose bits
+    // order as its value, followed by the number of the cell, which tells equal keys apart.
+    let mut cube: [u64; 27] = std::array::from_fn(|i| {
+        let byte = (words[i / 8] >> (i % 8 * 8)) as u8;
+        let key = byte as f32 / 256.0 + 0.3 * offset(i as u64).length_squared() as f32;
+        u64::from(key.to_bits()) << 8 | i as u64
+    });
+    cube.sort_unstable();
     cells.extend(
         cube.iter()
             .take(size as usize)
-            .map(|(_, offset)| start + *offset),
+            .map(|key| start + offset(key & 0xff)),
     );
 }
 

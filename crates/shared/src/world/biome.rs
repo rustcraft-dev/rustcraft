@@ -169,13 +169,21 @@ impl ClimateBox {
 
     /// The weighted distance of `point` to the box, 0 inside it.
     pub fn distance(&self, point: &ClimatePoint) -> f64 {
+        self.squared_distance(point).sqrt()
+    }
+
+    fn squared_distance(&self, point: &ClimatePoint) -> f64 {
         self.spans()
             .iter()
             .zip(point.axes())
             .zip(AXIS_WEIGHTS)
             .map(|((span, value), weight)| weight * span.gap(value).powi(2))
             .sum::<f64>()
-            .sqrt()
+    }
+
+    /// Whether the box holds `point`: whether its `distance` is 0, without the root.
+    fn holds(&self, point: &ClimatePoint) -> bool {
+        self.squared_distance(point) == 0.0
     }
 
     /// How far `point`, inside the box, lies from its nearest border, on the axes `axes` only:
@@ -880,13 +888,20 @@ impl Biomes {
     /// 4. none does: the nearest box, its biome's offset added to its distance, the higher
     ///    priority then the lower id breaking ties.
     pub fn pick(&self, point: &ClimatePoint, selector: f64) -> Pick {
-        let holding = self.boxes.iter().filter(|(_, b)| b.distance(point) == 0.0);
-        let Some(priority) = holding.clone().map(|(id, _)| self.get(*id).priority).max() else {
-            return self.nearest(point);
-        };
-        // each biome once, with the margin of the box that holds the point the deepest
+        // each biome of the highest priority once, in one pass over the boxes that hold the
+        // point, with the margin of its box that holds it the deepest
+        let mut priority = None;
         let mut candidates: Vec<(BiomeId, f64, f64)> = Vec::new();
-        for (id, climate) in holding.filter(|(id, _)| self.get(*id).priority == priority) {
+        for (id, climate) in self.boxes.iter().filter(|(_, b)| b.holds(point)) {
+            let own = self.get(*id).priority;
+            match priority {
+                Some(highest) if own < highest => continue,
+                Some(highest) if own == highest => {}
+                _ => {
+                    priority = Some(own);
+                    candidates.clear();
+                }
+            }
             let margins = (
                 climate.margin(point, &ALL_AXES),
                 climate.margin(point, &LAND_AXES),
@@ -898,6 +913,9 @@ impl Biomes {
                 }
                 None => candidates.push((*id, margins.0, margins.1)),
             }
+        }
+        if priority.is_none() {
+            return self.nearest(point);
         }
         candidates.sort_by_key(|(id, ..)| *id);
         if let [(biome, margin, border_margin)] = candidates[..] {
