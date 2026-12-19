@@ -16,7 +16,7 @@ use crate::world::{
 };
 use bevy::asset::{embedded_path, load_embedded_asset, RenderAssetUsages};
 use bevy::ecs::system::SystemParam;
-use bevy::image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor};
+use bevy::image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor};
 use bevy::mesh::MeshVertexBufferLayoutRef;
 use bevy::pbr::{
     ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline,
@@ -739,7 +739,8 @@ pub fn add_pack_textures_system(
             CompressedImageFormats::NONE,
             true,
             ImageSampler::Default,
-            RenderAssetUsages::default(),
+            // read on the CPU only, as the files of the pack (`load_textures`)
+            RenderAssetUsages::MAIN_WORLD,
         );
         let image = match image {
             Ok(image) => image,
@@ -827,7 +828,10 @@ fn load_colormap(
 }
 
 /// Starts loading every PNG texture of `folder`, each with the name of its file without the
-/// extension, which is the name of the block or the item it shows.
+/// extension, which is the name of the block or the item it shows. They are read on the CPU
+/// only, to build the block textures and the item atlas, which go to the GPU: a texture alive on
+/// the GPU costs every render pass and command buffer of every frame, as wgpu sizes their
+/// tracking to the textures alive, and these are about 1,400.
 fn load_textures(asset_server: &AssetServer, folder: &Path) -> Vec<(Handle<Image>, String)> {
     let files = match shared::web_files::read_dir(folder) {
         Ok(files) => files,
@@ -850,7 +854,13 @@ fn load_textures(asset_server: &AssetServer, folder: &Path) -> Vec<(Handle<Image
             }
             // A file whose name is not valid UTF-8 cannot name a block or an item
             let name = path.file_stem()?.to_str()?.to_owned();
-            Some((asset_server.load(path.to_string_lossy().into_owned()), name))
+            let texture = asset_server
+                .load_builder()
+                .with_settings(|settings: &mut ImageLoaderSettings| {
+                    settings.asset_usage = RenderAssetUsages::MAIN_WORLD;
+                })
+                .load(path.to_string_lossy().into_owned());
+            Some((texture, name))
         })
         .collect();
     info!(
