@@ -475,16 +475,23 @@ fn engine_plugins(spans_wanted: bool) -> PluginGroupBuilder {
     plugins
 }
 
-/// How large the GPU buffers Bevy packs the meshes into (its slabs) are: 32 MiB each, from the
-/// start and for good. Bevy's slabs start at 1 MiB and grow by half each time they are full,
-/// up to 512 MiB, and each growth copies the whole slab into a new buffer: in a flight at a
-/// large render distance, the frames that grew the slab of the chunks' vertices took up to
-/// 41 ms. A full slab of 32 MiB is left as it is and another is made beside it. A group's mesh
-/// is far smaller (tens of KiB), and a mesh as large as a slab gets one of its own.
+/// How large the GPU buffers Bevy packs the meshes into (its slabs) are made: 32 MiB. Bevy's
+/// slabs start at 1 MiB and grow by half each time they are full, up to 512 MiB, and each growth
+/// copies the whole slab into a new buffer: in a flight at a large render distance, the frames
+/// that grew the slab of the chunks' vertices took up to 41 ms. A group's mesh is far smaller
+/// (tens of KiB), and a mesh as large as a slab gets one of its own.
 const MESH_SLAB_SIZE: u64 = 32 << 20;
 
-/// Sets the size of the slabs of the meshes (`MESH_SLAB_SIZE`), once the render plugins are
-/// added, before the allocator is made from it (`MeshAllocatorPlugin::finish`).
+/// How large a slab grows, doubling, once it is full: 128 MiB, so twice at most, copying 32 then
+/// 64 MiB; a full slab is then left as it is and another is made beside it. Each slab of a
+/// layout is drawn apart in each view (its batch set): fixed slabs of 32 MiB cut the chunks of
+/// render distance 32 into about 20 batch sets per view, each with its buffers written and its
+/// bind group made again on every frame; slabs of 128 MiB make about 4 times fewer. The layouts
+/// with few meshes (the mobs', the items') keep a slab of 32 MiB.
+const MESH_SLAB_MAX: u64 = 128 << 20;
+
+/// Sets the size of the slabs of the meshes (`MESH_SLAB_SIZE`, `MESH_SLAB_MAX`), once the render
+/// plugins are added, before the allocator is made from it (`MeshAllocatorPlugin::finish`).
 pub(crate) fn set_mesh_slabs(app: &mut App) {
     use bevy::render::{
         mesh::allocator::MeshAllocatorSettings, slab_allocator::SlabAllocatorSettings, RenderApp,
@@ -495,7 +502,8 @@ pub(crate) fn set_mesh_slabs(app: &mut App) {
     render_app.insert_resource(MeshAllocatorSettings {
         slab_allocator_settings: SlabAllocatorSettings {
             min_slab_size: MESH_SLAB_SIZE,
-            max_slab_size: MESH_SLAB_SIZE,
+            max_slab_size: MESH_SLAB_MAX,
+            growth_factor: 2.,
             ..default()
         },
         ..default()
