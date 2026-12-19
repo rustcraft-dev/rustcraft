@@ -2231,7 +2231,9 @@ impl WorldGenerator {
     fn underground_chunk(&self, chunk_pos: IVec3) -> Chunk {
         shared::perf_scope!("server.worldgen.underground");
         let chunk_origin = chunk_pos * CHUNK_SIZE;
-        let caves = self.caves.carve(chunk_origin);
+        let caves = self
+            .caverns
+            .mask_of(&self.caves, self.underground, chunk_pos);
         let uniform = uniform_rock(
             self.underground,
             chunk_origin.y,
@@ -2270,7 +2272,7 @@ impl WorldGenerator {
             &self.caves,
             self.underground,
             chunk_pos,
-            caves,
+            Some(caves),
             &|column| self.chunk_columns(column),
             &mut chunk,
         );
@@ -2303,9 +2305,12 @@ impl WorldGenerator {
         let mut chunk = Chunk::new();
 
         // only a chunk that holds ground above the floor of the caves may be carved
-        let caves: Option<CaveMask> = (chunk_origin.y <= columns.top
+        let caves: Option<Arc<CaveMask>> = (chunk_origin.y <= columns.top
             && chunk_origin.y + CHUNK_SIZE > self.underground.cave_floor())
-        .then(|| self.caves.carve(chunk_origin));
+        .then(|| {
+            self.caverns
+                .mask_of(&self.caves, self.underground, chunk_pos)
+        });
 
         let chunk_range = 0..CHUNK_SIZE;
         let sargasso = self.wonders.sargasso_over(&self.terrain, chunk_pos.xz());
@@ -2409,13 +2414,12 @@ impl WorldGenerator {
         }
         ores::place_ores(seed, chunk_pos, &mut chunk, self.underground);
         // as `underground_chunk`, for a chunk of the deep caves made from its columns
-        let mask = caves.unwrap_or_else(|| self.caves.carve(chunk_origin));
         self.caverns.decorate(
             seed,
             &self.caves,
             self.underground,
             chunk_pos,
-            mask,
+            caves,
             &|column| self.chunk_columns(column),
             &mut chunk,
         );
@@ -4938,7 +4942,10 @@ mod tests {
             };
             let mut down: Vec<u64> = ys.clone().rev().map(|y| made(&fresh, y)).collect();
             down.reverse();
-            assert_eq!(up, down, "{name}: the chunks depend on the order they are made in");
+            assert_eq!(
+                up, down,
+                "{name}: the chunks depend on the order they are made in"
+            );
             let mut hash = 0_u64;
             for chunk in up {
                 hash = hash.rotate_left(7) ^ chunk;

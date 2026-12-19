@@ -182,6 +182,13 @@ impl CaveMask {
         self.0[index / 64] & (1 << (index % 64)) != 0
     }
 
+    /// The cells carved of the row along x at the height `y` and the depth `z` of the chunk:
+    /// bit `x` for the cell at `x`.
+    pub fn row(&self, y: i32, z: i32) -> u16 {
+        let index = Self::index(IVec3::new(0, y, z));
+        (self.0[index / 64] >> (index % 64)) as u16
+    }
+
     /// Whether the caves carve nothing of the chunk.
     pub fn is_empty(&self) -> bool {
         self.0.iter().all(|&word| word == 0)

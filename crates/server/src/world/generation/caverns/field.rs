@@ -45,7 +45,12 @@ impl Field {
     }
 
     pub fn get(&self, pos: IVec3) -> f64 {
-        let low = pos.div_euclid(IVec3::splat(STEP));
+        // by the axis: a division of vectors (`IVec3::div_euclid`) is not inlined
+        let low = IVec3::new(
+            pos.x.div_euclid(STEP),
+            pos.y.div_euclid(STEP),
+            pos.z.div_euclid(STEP),
+        );
         let middle = self.noise.middle();
         let t = ((pos - low * STEP).as_vec3() + Vec3::new(middle, 0., middle)) / STEP as f32;
         SAMPLES.with_borrow_mut(|samples| {

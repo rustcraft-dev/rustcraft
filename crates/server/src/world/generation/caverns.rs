@@ -19,6 +19,7 @@ mod formations;
 mod region;
 
 use std::f32::consts::TAU;
+use std::sync::Arc;
 
 use bevy::prelude::*;
 use shared::world::depths::Underground;
@@ -333,9 +334,25 @@ impl Caverns {
             && bottom + CHUNK_SIZE > underground.lava_level()
     }
 
-    /// Changes the rock around the caves of the chunk at `chunk_pos`, carved as `mask`, and the
-    /// air in them, by the biome of each cell. `ceiling` gives the columns of the chunks around,
-    /// asked only where the caves are near the surface.
+    /// What the caves carve of the chunk at `chunk_pos` (`Caves::carve`): kept for the chunks
+    /// around where the caverns dress it, which read it, so that it is carved once.
+    pub(super) fn mask_of(
+        &self,
+        caves: &Caves,
+        underground: Underground,
+        chunk_pos: IVec3,
+    ) -> Arc<CaveMask> {
+        if Self::reaches(chunk_pos, underground) {
+            self.masks.of(caves, chunk_pos)
+        } else {
+            Arc::new(caves.carve(chunk_pos * CHUNK_SIZE))
+        }
+    }
+
+    /// Changes the rock around the caves of the chunk at `chunk_pos`, carved as `mask` (from
+    /// `mask_of`, or carved here if not given), and the air in them, by the biome of each cell.
+    /// `ceiling` gives the columns of the chunks around, asked only where the caves are near the
+    /// surface.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn decorate(
         &self,
@@ -343,7 +360,7 @@ impl Caverns {
         caves: &Caves,
         underground: Underground,
         chunk_pos: IVec3,
-        mask: CaveMask,
+        mask: Option<Arc<CaveMask>>,
         ceiling: &CeilingOf,
         chunk: &mut Chunk,
     ) {
@@ -351,6 +368,7 @@ impl Caverns {
             return;
         }
         shared::perf_scope!("server.worldgen.caverns");
+        let mask = mask.unwrap_or_else(|| self.masks.of(caves, chunk_pos));
         let mut region = self.region(caves, underground, ceiling, chunk_pos, mask);
         if region.is_solid() {
             return;
@@ -361,7 +379,19 @@ impl Caverns {
                 break;
             }
             for z in 0..CHUNK_SIZE {
-                for x in 0..CHUNK_SIZE {
+                // Only a cell carved, next to one or two under one (the bed of a pool) may
+                // change: the rock with none of them around stays, as `skin` tells. The masks
+                // hold every cell carved, so the others are skipped by the row.
+                let own = region.row(chunk_pos, y, z);
+                let near = [(1, 0), (-1, 0), (0, 1), (0, -1), (2, 0)]
+                    .into_iter()
+                    .fold(own | own << 1 | own >> 1, |near, (dy, dz)| {
+                        near | region.row(chunk_pos, y + dy, z + dz)
+                    });
+                let mut cells = (near >> 1) & ((1 << CHUNK_SIZE) - 1);
+                while cells != 0 {
+                    let x = cells.trailing_zeros() as i32;
+                    cells &= cells - 1;
                     let local = IVec3::new(x, y, z);
                     let pos = origin + local;
                     if region.carved(pos) {
@@ -681,7 +711,7 @@ impl Caverns {
         underground: Underground,
         ceiling: &'a CeilingOf<'a>,
         chunk_pos: IVec3,
-        mask: CaveMask,
+        mask: Arc<CaveMask>,
     ) -> Region<'a> {
         let kept = &self.masks;
         Region::new(caves, underground, kept, ceiling, chunk_pos, mask).under(self.lowest_surface)
@@ -707,7 +737,7 @@ impl Caverns {
             seed,
             coords: chunk_pos.to_array(),
         };
-        let own = caves.carve(origin);
+        let own = self.masks.of(caves, chunk_pos);
         let mut region = self.region(caves, underground, ceiling, chunk_pos, own);
         let mut creatures = Vec::new();
         for attempt in 0..3u64 {

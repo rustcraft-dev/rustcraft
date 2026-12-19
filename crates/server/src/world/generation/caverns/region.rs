@@ -30,7 +30,9 @@ const MAX_MASKS: usize = 8192;
 pub struct Masks(Mutex<HashMap<IVec3, Arc<CaveMask>>>);
 
 impl Masks {
-    fn of(&self, caves: &Caves, chunk: IVec3) -> Arc<CaveMask> {
+    /// Kept out of the cells' path (`Region::carved`), which asks it once per chunk.
+    #[inline(never)]
+    pub(super) fn of(&self, caves: &Caves, chunk: IVec3) -> Arc<CaveMask> {
         let kept = |masks: &HashMap<IVec3, Arc<CaveMask>>| masks.get(&chunk).cloned();
         if let Some(mask) = kept(&self.0.lock().unwrap_or_else(PoisonError::into_inner)) {
             return mask;
@@ -75,9 +77,8 @@ impl<'a> Region<'a> {
         kept: &'a Masks,
         ceiling: &'a CeilingOf<'a>,
         chunk: IVec3,
-        mask: CaveMask,
+        mask: Arc<CaveMask>,
     ) -> Self {
-        let mask = Arc::new(mask);
         kept.keep(chunk, mask.clone());
         let mut region = Self {
             caves,
@@ -110,7 +111,34 @@ impl<'a> Region<'a> {
         let (caves, kept) = (self.caves, self.kept);
         let at = chunk - self.first;
         debug_assert!(at.cmpge(IVec3::ZERO).all() && at.cmplt(SPAN).all(), "{at}");
-        self.masks[Self::index(at)].get_or_insert_with(|| kept.of(caves, chunk))
+        let slot = &mut self.masks[Self::index(at)];
+        if slot.is_none() {
+            *slot = Some(kept.of(caves, chunk));
+        }
+        slot.as_deref().expect("just filled")
+    }
+
+    /// The chunk of `pos` and its place in it, by the axis: the cells' path, which a division of
+    /// vectors (`IVec3::div_euclid`, not inlined) slows.
+    fn split(pos: IVec3) -> (IVec3, IVec3) {
+        let chunk = IVec3::new(
+            pos.x.div_euclid(CHUNK_SIZE),
+            pos.y.div_euclid(CHUNK_SIZE),
+            pos.z.div_euclid(CHUNK_SIZE),
+        );
+        (chunk, pos - chunk * CHUNK_SIZE)
+    }
+
+    /// The cells the masks carve of the row along x at the height `y` and the depth `z` of the
+    /// chunk `chunk`, which may lie a cell or two out of it, from x = -1 to x = 16: bit x + 1.
+    /// They hold every cell `carved` and `air` tell, and more: those the surface keeps whole.
+    pub fn row(&mut self, chunk: IVec3, y: i32, z: i32) -> u32 {
+        let at = chunk + IVec3::new(0, y.div_euclid(CHUNK_SIZE), z.div_euclid(CHUNK_SIZE));
+        let (y, z) = (y.rem_euclid(CHUNK_SIZE), z.rem_euclid(CHUNK_SIZE));
+        let before = self.mask(at - IVec3::X).row(y, z) >> (CHUNK_SIZE - 1);
+        let after = self.mask(at + IVec3::X).row(y, z) & 1;
+        let own = self.mask(at).row(y, z);
+        u32::from(before) | u32::from(own) << 1 | u32::from(after) << (CHUNK_SIZE + 1)
     }
 
     /// Whether nothing is carved in the chunk nor in those around: nothing to dress.
@@ -123,7 +151,7 @@ impl<'a> Region<'a> {
 
     /// The ceiling of the caves in the column of `pos`, and its surface.
     fn column(&mut self, pos: IVec3) -> (i32, i32) {
-        let chunk = pos.xz().div_euclid(IVec2::splat(CHUNK_SIZE));
+        let chunk = Self::split(pos).0.xz();
         let at = chunk - self.first.xz();
         let ceiling = self.ceiling;
         let columns =
@@ -135,8 +163,8 @@ impl<'a> Region<'a> {
 
     /// Whether the caves carve the cell `pos`, for air or for lava.
     pub fn carved(&mut self, pos: IVec3) -> bool {
-        let chunk = pos.div_euclid(IVec3::splat(CHUNK_SIZE));
-        self.mask(chunk).contains(pos - chunk * CHUNK_SIZE)
+        let (chunk, local) = Self::split(pos);
+        self.mask(chunk).contains(local)
             && (pos.y < self.near_surface || pos.y <= self.column(pos).0)
     }
 
