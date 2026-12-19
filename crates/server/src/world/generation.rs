@@ -4848,4 +4848,104 @@ mod tests {
             assert!(!low.blocks.contains(&block), "{y}: {block:?}");
         }
     }
+
+    /// The columns of chunks of the world of seed 42 that `the_generator_makes_the_same_chunks`
+    /// generates whole: on flat land the plains, the jungle, the deepest sea and the highest
+    /// land of an area; on the round Earth its middle and a column at an edge of a sheet. Each
+    /// with the generator of its world.
+    fn fixed_columns() -> Vec<(&'static str, WorldGenerator, IVec2)> {
+        let flat = WorldGenerator::flat(42);
+        let terrain = flat.terrain().clone();
+        let places = (-16..16).flat_map(|j| (-16..16).map(move |i| IVec2::new(i, j) * 128));
+        let deepest = places
+            .clone()
+            .min_by(|a, b| {
+                let depth = |at: &IVec2| terrain.climate_at(at.x, at.y).continentalness;
+                depth(a).total_cmp(&depth(b))
+            })
+            .unwrap();
+        let highest = places
+            .max_by_key(|at| terrain.column_shape(at.x, at.y).height)
+            .unwrap();
+        let chunk_of = |at: IVec2| at.div_euclid(IVec2::splat(CHUNK_SIZE));
+        let round = WorldGenerator::new(42);
+        let edge = round.terrain().land().unwrap().half() - 8;
+        vec![
+            ("plains", WorldGenerator::flat(42), IVec2::new(-27, 27)),
+            ("jungle", WorldGenerator::flat(42), IVec2::new(-77, -5)),
+            ("deep sea", WorldGenerator::flat(42), chunk_of(deepest)),
+            ("mountain", flat, chunk_of(highest)),
+            ("round middle", WorldGenerator::new(42), IVec2::ZERO),
+            ("round edge", round, chunk_of(IVec2::new(edge, 40))),
+        ]
+    }
+
+    /// The FNV-1a hash of `bytes`, from `hash`.
+    fn fnv(mut hash: u64, bytes: &[u8]) -> u64 {
+        for &byte in bytes {
+            hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+        }
+        hash
+    }
+
+    fn text_hash(text: &str) -> u64 {
+        fnv(0xcbf2_9ce4_8422_2325, text.as_bytes())
+    }
+
+    /// A hash of the blocks of `chunk` that names them as the content does, so that a block
+    /// added to the content changes none.
+    fn chunk_hash(chunk: &Chunk) -> u64 {
+        let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+        for (pos, block) in chunk.iter() {
+            hash = fnv(hash, &(Chunk::index(pos).unwrap() as u32).to_le_bytes());
+            hash = fnv(hash, block.id.name().unwrap_or("?").as_bytes());
+            hash = fnv(hash, &[block.direction as u8, block.level]);
+        }
+        hash
+    }
+
+    /// The bug caught: a change made to generate the chunks faster that changes them or the
+    /// animals born with them, or that makes them depend on the chunks generated before. The whole columns of
+    /// `fixed_columns`, bottom up then top down by a new generator, hash as the generator made
+    /// them when the hashes were written. A deliberate change of the generator writes them
+    /// again: the message of the failure gives the new ones. Ignored: any deliberate change of
+    /// the generator fails it, so it is run by hand before and after a change meant to make the
+    /// generation faster only.
+    #[test]
+    #[ignore = "run by hand around a change meant to speed the generator up: any change of the worldgen fails it"]
+    fn the_generator_makes_the_same_chunks() {
+        // hygiene: the hashes check that the generator stays the same, they list no content
+        const EXPECTED: [u64; 6] = [
+            0x84992f58fe3be246,
+            0xff40a5ad049bb3c2,
+            0x2883d9d886368563,
+            0x1100be00d3fc08f5,
+            0x3e9472f0cc85c3ae,
+            0x2d90c9149da603f4,
+        ];
+        let ys = -4..=12;
+        let mut hashes = Vec::new();
+        for (name, generator, column) in fixed_columns() {
+            let at = |y: i32| IVec3::new(column.x, y, column.y);
+            let made = |generator: &WorldGenerator, y: i32| {
+                let animals = format!("{:?}", generator.chunk_animals(at(y)));
+                chunk_hash(&generator.generate_chunk(at(y))) ^ text_hash(&animals)
+            };
+            let up: Vec<u64> = ys.clone().map(|y| made(&generator, y)).collect();
+            let fresh = match name {
+                "round middle" | "round edge" => WorldGenerator::new(42),
+                _ => WorldGenerator::flat(42),
+            };
+            let mut down: Vec<u64> = ys.clone().rev().map(|y| made(&fresh, y)).collect();
+            down.reverse();
+            assert_eq!(up, down, "{name}: the chunks depend on the order they are made in");
+            let mut hash = 0_u64;
+            for chunk in up {
+                hash = hash.rotate_left(7) ^ chunk;
+            }
+            hashes.push((name, hash));
+        }
+        let got: Vec<u64> = hashes.iter().map(|&(_, hash)| hash).collect();
+        assert_eq!(got, EXPECTED, "{hashes:#x?}");
+    }
 }

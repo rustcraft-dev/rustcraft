@@ -170,6 +170,71 @@ fn generation_around(name: &str, centre: IVec3) {
     }
 }
 
+/// What the server's generation costs as a player flying over the land makes it: whole columns
+/// of chunks of an area, by one generator, as one thread of the generation pool does, on flat
+/// land around `PLAYER_CHUNK` and on the round Earth of a new world, each chunk with its animals
+/// and its containers as `simulation::make_chunk` makes it. Prints the time per chunk and, by zone of the performance report (`server.worldgen.*`), the time per chunk generated.
+/// `BENCH_SIDE` sets the side of the area, in columns of chunks (12).
+#[test]
+#[ignore = "benchmark: run it in release with --ignored"]
+fn bench_flight_generation() {
+    use shared::world::{Biomes, WorldGenSettings};
+    let side: i32 = std::env::var("BENCH_SIDE")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(12);
+    shared::perf::set_enabled(true);
+    for (name, settings, centre) in [
+        ("flat", WorldGenSettings::flat(), PLAYER_CHUNK.xz()),
+        ("round", WorldGenSettings::default(), IVec2::new(5, -7)),
+        ("flat", WorldGenSettings::flat(), PLAYER_CHUNK.xz()),
+        ("round", WorldGenSettings::default(), IVec2::new(5, -7)),
+    ] {
+        let generator = WorldGenerator::with(SEED, &settings, Biomes::of(settings.biomes));
+        shared::perf::take_scopes();
+        let mut checksum = DefaultHasher::new();
+        let (mut count, mut besides) = (0, Duration::ZERO);
+        let start = Instant::now();
+        for j in 0..side {
+            for i in 0..side {
+                let column = centre + IVec2::new(i, j) - side / 2;
+                for y in -4..=12 {
+                    let chunk_pos = IVec3::new(column.x, y, column.y);
+                    let chunk = generator.generate_chunk(chunk_pos);
+                    let after = Instant::now();
+                    let animals = generator.chunk_animals(chunk_pos);
+                    black_box(generator.chunk_containers(chunk_pos));
+                    besides += after.elapsed();
+                    for (pos, block) in chunk.iter() {
+                        (chunk_pos, pos, block.id.index() as u32).hash(&mut checksum);
+                    }
+                    animals.len().hash(&mut checksum);
+                    count += 1;
+                }
+            }
+        }
+        let total = start.elapsed().as_secs_f64() * 1e3;
+        println!(
+            "{name}: {count} chunks in {total:.0} ms, {:.0} us a chunk, of which {:.0} us for \
+             their animals and containers, checksum {:016x}",
+            total * 1e3 / count as f64,
+            besides.as_secs_f64() * 1e6 / count as f64,
+            checksum.finish()
+        );
+        for zone in shared::perf::take_scopes() {
+            if zone.name.starts_with("server.worldgen") {
+                println!(
+                    "  {:30} {:6.0} us a chunk, {:6} calls, longest {:5.1} ms",
+                    zone.name,
+                    zone.total_ms * 1e3 / count as f64,
+                    zone.calls,
+                    zone.max_ms
+                );
+            }
+        }
+    }
+}
+
 /// What a round world costs against a flat one: whole columns of chunks over the same places of
 /// each, whose shares of sea, plains and mountains are alike.
 #[test]
