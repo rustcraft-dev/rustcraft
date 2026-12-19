@@ -485,7 +485,7 @@ const MESH_SLAB_SIZE: u64 = 32 << 20;
 
 /// Sets the size of the slabs of the meshes (`MESH_SLAB_SIZE`), once the render plugins are
 /// added, before the allocator is made from it (`MeshAllocatorPlugin::finish`).
-fn set_mesh_slabs(app: &mut App) {
+pub(crate) fn set_mesh_slabs(app: &mut App) {
     use bevy::render::{
         mesh::allocator::MeshAllocatorSettings, slab_allocator::SlabAllocatorSettings, RenderApp,
     };

@@ -948,6 +948,7 @@ fn bench_render_thread() {
             hub: Some(hub.url.clone()),
             refused_pipelines: Some(refused.clone()),
             view_census: Some(census.clone()),
+            game_mesh_slabs: true,
             ..Options::default()
         },
     );
@@ -1127,6 +1128,7 @@ pub(super) fn view_census(world: &mut World) -> serde_json::Value {
         });
     serde_json::json!({
         "gpu_objects": live,
+        "mesh_slabs": mesh_slabs(world),
         "images": images,
         "views": views,
         "cameras": cameras,
@@ -1136,6 +1138,56 @@ pub(super) fn view_census(world: &mut World) -> serde_json::Value {
         "opaque_prepass": phase::<Opaque3dPrepass>(world),
         "alpha_mask_prepass": phase::<AlphaMask3dPrepass>(world),
         "shadow": phase::<Shadow>(world),
+    })
+}
+
+/// The buffers Bevy packs the meshes into (its slabs), by layout of their elements: for each, the
+/// slabs, their MiB and the meshes in them, the most used first. A binned phase draws the meshes
+/// of each slab apart, in each view: each slab of a layout drawn is a batch set more, with the
+/// buffers written and the bind group made for it on every frame.
+fn mesh_slabs(world: &World) -> serde_json::Value {
+    use bevy::platform::collections::HashMap;
+    use bevy::render::mesh::allocator::{ElementClass, MeshAllocator};
+
+    let allocator = world.resource::<MeshAllocator>();
+    let mut meshes = HashMap::<_, usize>::default();
+    for slab in allocator.key_to_slab.values() {
+        *meshes.entry(*slab).or_default() += 1;
+    }
+    let mut layouts = HashMap::<_, (&str, usize, u64, usize)>::default();
+    for (id, slab) in &allocator.slabs {
+        let class = allocator
+            .key_to_slab
+            .iter()
+            .find(|(_, s)| *s == id)
+            .map_or("", |(key, _)| match key.class {
+                ElementClass::Vertex => "vertex",
+                ElementClass::Index => "index",
+                _ => "other",
+            });
+        let entry = layouts
+            .entry(*slab.element_layout())
+            .or_insert((class, 0, 0, 0));
+        entry.1 += 1;
+        entry.2 += slab.buffer_size();
+        entry.3 += meshes.get(id).copied().unwrap_or(0);
+    }
+    let mut layouts: Vec<_> = layouts.into_values().collect();
+    layouts.sort_by_key(|(_, _, _, meshes)| std::cmp::Reverse(*meshes));
+    serde_json::json!({
+        "slabs": allocator.slabs.len(),
+        "mib": allocator.slabs_size() >> 20,
+        "layouts": layouts
+            .iter()
+            .map(|(class, slabs, bytes, meshes)| {
+                serde_json::json!({
+                    "class": class,
+                    "slabs": slabs,
+                    "mib": bytes >> 20,
+                    "meshes": meshes,
+                })
+            })
+            .collect::<Vec<_>>(),
     })
 }
 

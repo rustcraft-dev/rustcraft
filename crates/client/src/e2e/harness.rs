@@ -106,6 +106,10 @@ pub struct Options {
     /// Whether the game was started with `--official`, as the launcher starts its installation
     /// of the official server.
     pub official_at_start: bool,
+    /// Whether the meshes are packed into the game's slabs (`crate::set_mesh_slabs`), as for a
+    /// benchmark of the render world; off by default, Bevy's small slabs, for the memory of the
+    /// tests run side by side.
+    pub game_mesh_slabs: bool,
 }
 
 /// The label of each render pipeline, and how many textures its fragment shader binds.
@@ -153,6 +157,7 @@ impl Default for Options {
             real_panorama: false,
             friends: false,
             account_telemetry: false,
+            game_mesh_slabs: false,
             official_at_start: false,
         }
     }
@@ -326,6 +331,7 @@ impl Harness {
             friends,
             account_telemetry,
             official_at_start,
+            game_mesh_slabs,
         } = options;
         let data = shared::paths::source_assets();
         // `BENCH_GPU` renders a benchmark on the GPU of the machine, compiling the pipelines
@@ -406,6 +412,9 @@ impl Harness {
             (None, false) => plugins.disable::<LogPlugin>(),
         });
         drop(creating_the_renderer);
+        if game_mesh_slabs {
+            crate::set_mesh_slabs(&mut app);
+        }
 
         let mut image = Image::new_fill(
             Extent3d {
