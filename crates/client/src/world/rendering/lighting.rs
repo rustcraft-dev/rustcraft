@@ -145,6 +145,9 @@ pub(crate) struct TerrainPrior {
     surfaces: Option<Arc<TerrainSurfaces>>,
     /// The surfaces of the chunk columns asked for, kept to be read without the lock.
     read: HashMap<IVec2, Arc<ChunkSurface>>,
+    /// The chunk column read last, and its surface: the columns are read a chunk after the
+    /// other, each of its cells in turn, which then looks nothing up.
+    last: Option<(IVec2, Arc<ChunkSurface>)>,
     /// The round worlds of the map: what is past an edge is read where it is.
     globes: Globes,
 }
@@ -154,6 +157,7 @@ impl TerrainPrior {
         Self {
             surfaces,
             read: HashMap::new(),
+            last: None,
             globes: Globes::default(),
         }
     }
@@ -175,7 +179,12 @@ impl TerrainPrior {
         let Some(surfaces) = &self.surfaces else {
             return 0;
         };
-        let column = self.globes.cell(column.extend(bottom).xzy()).xz();
+        // on flat land, as most worlds are, the cell is where it is
+        let column = if self.globes.is_empty() {
+            column
+        } else {
+            self.globes.cell(column.extend(bottom).xzy()).xz()
+        };
         let lowest = surfaces.noises.lowest_surface();
         let top = if bottom > HIGHEST_SURFACE {
             return 0;
@@ -186,10 +195,16 @@ impl TerrainPrior {
         } else {
             let chunk_column = column.div_euclid(IVec2::splat(CHUNK_SIZE));
             let local = column.rem_euclid(IVec2::splat(CHUNK_SIZE));
-            let surface = self
-                .read
-                .entry(chunk_column)
-                .or_insert_with(|| surfaces.of(chunk_column));
+            let surface = match &self.last {
+                Some((last, surface)) if *last == chunk_column => surface,
+                _ => {
+                    let surface = self
+                        .read
+                        .entry(chunk_column)
+                        .or_insert_with(|| surfaces.of(chunk_column));
+                    &self.last.insert((chunk_column, Arc::clone(surface))).1
+                }
+            };
             surface[(local.x * CHUNK_SIZE + local.y) as usize].clamp(lowest, HIGHEST_SURFACE)
         };
         (top - bottom + 1).clamp(0, count) as usize
@@ -570,9 +585,18 @@ impl LightVolume {
                             for (kind, cell) in kinds.iter_mut().zip(palette) {
                                 *kind = lights(cell.as_ref());
                             }
-                            self.fill_chunk(corner, &mut emitters, |at| {
-                                kinds[usize::from(indices[at])]
-                            });
+                            // Most chunks hold no block that gives light: their cells are not
+                            // looked at for one
+                            if kinds.iter().all(|(_, level)| *level == 0) {
+                                let opacities = kinds.map(|(cell_opacity, _)| cell_opacity);
+                                self.fill_chunk(corner, &mut emitters, |at| {
+                                    (opacities[usize::from(indices[at])], 0)
+                                });
+                            } else {
+                                self.fill_chunk(corner, &mut emitters, |at| {
+                                    kinds[usize::from(indices[at])]
+                                });
+                            }
                         }
                         HeldCells::Cells(cells) => {
                             self.fill_chunk(corner, &mut emitters, |at| lights(cells[at].as_ref()));
@@ -591,6 +615,7 @@ impl LightVolume {
     /// Writes the opacity of each cell of the chunk whose lowest cell is at `corner` from `min`,
     /// as `cell` gives it with its light by `(x * side + y) * side + z` in the chunk, and adds
     /// the cells that give light to `emitters`.
+    #[inline(always)]
     fn fill_chunk(
         &mut self,
         corner: IVec3,
@@ -637,6 +662,35 @@ impl LightVolume {
                     let mut level = level;
                     let mut full = level == MAX_LIGHT;
                     let lowest = shadows.lowest(self.min.xz() + local);
+                    // Under no body, as almost every column: the cells the whole light goes
+                    // through, then those it dims, without looking for a body
+                    if lowest.is_none() {
+                        let cells = &mut self.cells[start..start + height];
+                        let mut y = height;
+                        if full {
+                            while y > 0 && cells[y - 1].opacity == 0 {
+                                y -= 1;
+                                cells[y].sky = MAX_LIGHT;
+                            }
+                            if y < height {
+                                full_from[column] = y;
+                            }
+                        }
+                        while y > 0 {
+                            y -= 1;
+                            let cell = &mut cells[y];
+                            level = match cell.opacity {
+                                OPAQUE => 0,
+                                cell_opacity => level.saturating_sub(cell_opacity),
+                            };
+                            cell.sky = level;
+                            if level == 0 {
+                                lit_from[column] = y;
+                                break;
+                            }
+                        }
+                        continue;
+                    }
                     for y in (0..height).rev() {
                         if lowest == Some(self.min.y + y as i32 + 1) {
                             level = MAX_LIGHT;
@@ -770,20 +824,28 @@ impl LightVolume {
         }
     }
 
-    /// Lights the cells from the blocks that give light, `emitters`.
+    /// Lights the cells from the blocks that give light, `emitters`. Only those next to a cell
+    /// they would light more spread their light, once all are lit: inside a lake of lava, none.
+    /// A cell lit more later takes no more from them, so the light is the same.
     fn light_blocks(&mut self, emitters: Vec<(usize, u8)>) {
         if emitters.is_empty() {
             return;
         }
-        let mut buckets = vec![Vec::new(); MAX_LIGHT as usize + 1];
-        for (index, level) in emitters {
+        for &(index, level) in &emitters {
             let cell = &mut self.cells[index];
-            if level > cell.block {
-                cell.block = level;
+            cell.block = cell.block.max(level);
+        }
+        let mut buckets = vec![Vec::new(); MAX_LIGHT as usize + 1];
+        let strides = self.strides();
+        for (index, level) in emitters {
+            if self.cells[index].block == level
+                && neighbours(index, strides)
+                    .iter()
+                    .any(|&next| takes_more::<false>(&self.cells[next], level))
+            {
                 buckets[level as usize].push(index as u32);
             }
         }
-        let strides = self.strides();
         spread::<false>(&mut self.cells, strides, buckets);
     }
 }

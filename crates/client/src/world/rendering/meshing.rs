@@ -78,31 +78,45 @@ const POSITION_OFFSET: f32 = 16.;
 const UV_STEPS: f32 = 1024.;
 
 /// The 14 bits of a coordinate packed with `steps` steps a block from `offset`.
+#[inline(always)]
 fn pack_coordinate(value: f32, offset: f32, steps: f32) -> u32 {
-    let packed = round((value + offset) * steps);
+    let scaled = (value + offset) * steps;
+    let packed = round_to_int(scaled);
     debug_assert!(
-        (0. ..16384.).contains(&packed),
+        !scaled.is_nan() && (0..16384).contains(&packed),
         "{value} out of the packed range"
     );
-    packed.clamp(0., 16383.) as u32
+    packed.clamp(0, 16383) as u32
+}
+
+/// `round(x) as i32`, for any `x`, without going back to a float: the whole part and the part
+/// after the point of `x` are those `round` reads; past the integers of an `i32`, the
+/// conversion saturates, as `as i32` does.
+#[inline(always)]
+fn round_to_int(x: f32) -> i32 {
+    let whole = x as i32;
+    let fraction = x - whole as f32;
+    whole
+        .saturating_add(i32::from(fraction >= 0.5))
+        .saturating_sub(i32::from(fraction <= -0.5))
 }
 
 /// `x.round()`, half away from zero, without the call to the C library `f32::round` makes on
 /// the CPUs the game is built for, several times a vertex. Exact: below 2^23 the part
 /// after the point is `x` less its whole part, both of about the same size; from there, `x` is
-/// whole.
+/// whole. Without a branch, and inlined: it runs for each coordinate of each vertex, whose
+/// halves fall either way.
+#[inline(always)]
 fn round(x: f32) -> f32 {
-    if x.is_nan() || x.abs() >= 8_388_608. {
-        return x;
-    }
     let whole = x as i32 as f32;
     let fraction = x - whole;
-    if fraction >= 0.5 {
-        whole + 1.
-    } else if fraction <= -0.5 {
-        whole - 1.
+    let rounded =
+        whole + f32::from(u8::from(fraction >= 0.5)) - f32::from(u8::from(fraction <= -0.5));
+    // NaN fails the test too
+    if x.abs() < 8_388_608. {
+        rounded
     } else {
-        whole
+        x
     }
 }
 
@@ -117,8 +131,8 @@ fn pack_normal(normal: [i8; 4]) -> u32 {
     } else {
         Vec2::new((1. - n.y.abs()) * sign(n.x), (1. - n.x.abs()) * sign(n.y))
     };
-    let [x, y] = folded.to_array().map(|c| (round(c * 63.) + 63.) as u32);
-    x | y << 7
+    let pack = |c: f32| (round(c * 63.) + 63.) as u32;
+    pack(folded.x) | pack(folded.y) << 7
 }
 
 /// The vertex packed in four words, from the lowest bits:
@@ -138,8 +152,17 @@ fn pack_vertex(
     tile: [u16; 2],
     light: [u8; 4],
 ) -> [u32; 4] {
-    let [x, y, z] = position.map(|c| pack_coordinate(c, POSITION_OFFSET, POSITION_STEPS));
-    let [u, v] = uv.map(|c| pack_coordinate(c, 0., UV_STEPS));
+    // Written out rather than mapped: the maps of arrays are not always inlined
+    let coordinate = |c| pack_coordinate(c, POSITION_OFFSET, POSITION_STEPS);
+    let [x, y, z] = [
+        coordinate(position[0]),
+        coordinate(position[1]),
+        coordinate(position[2]),
+    ];
+    let [u, v] = [
+        pack_coordinate(uv[0], 0., UV_STEPS),
+        pack_coordinate(uv[1], 0., UV_STEPS),
+    ];
     let [sky, block] = [light[0], light[1]].map(u32::from);
     let occlusion = u32::from(light[2]) / 85;
     let [texture, code] = tile.map(u32::from);
@@ -158,9 +181,10 @@ fn pack_vertex(
 #[cfg(test)]
 const FULL_LIGHT: [u8; 4] = [u8::MAX, 0, u8::MAX, u8::MAX];
 
+#[inline]
 fn normal(normal: &[f32; 3]) -> [i8; 4] {
-    let [x, y, z] = normal.map(|c| round(c.clamp(-1., 1.) * 127.) as i8);
-    [x, y, z, 0]
+    let axis = |c: f32| round(c.clamp(-1., 1.) * 127.) as i8;
+    [axis(normal[0]), axis(normal[1]), axis(normal[2]), 0]
 }
 
 fn tile(tile: u32, colouring: u16) -> [u16; 2] {
@@ -249,9 +273,21 @@ impl MeshCreator {
                 vertex[2] + origin.z,
             ]
         }));
-        self.normals.extend(face.normals.iter().map(|n| {
-            let [x, z] = direction.turn([n[0], n[2]]);
-            normal(&[x, n[1], z])
+        // The corners of a flat face share their normal: turned and converted once
+        let mut last: Option<(&[f32; 3], [i8; 4])> = None;
+        self.normals.extend(face.normals.iter().map(|n| match last {
+            // by coordinate: the comparison of arrays of floats is not always inlined
+            Some((previous, converted))
+                if previous[0] == n[0] && previous[1] == n[1] && previous[2] == n[2] =>
+            {
+                converted
+            }
+            _ => {
+                let [x, z] = direction.turn([n[0], n[2]]);
+                let converted = normal(&[x, n[1], z]);
+                last = Some((n, converted));
+                converted
+            }
         }));
         self.lights.extend_from_slice(lights);
         self.uvs
@@ -283,11 +319,23 @@ impl MeshCreator {
             let uv = origin + step_u * vertex[along_u] * size.x + step_v * vertex[along_v] * size.y;
             self.uvs.push(inset_uv(uv.into(), centre.into()));
         }
-        self.normals.extend(face.normals.iter().map(normal));
+        self.normals.extend_from_slice(&CUBE.normals[face_index]);
         self.lights.extend(face.vertices.iter().map(|_| look.light));
         let code = look.colouring.code();
         self.tiles
             .extend(face.vertices.iter().map(|_| tile(look.tile, code)));
+    }
+
+    /// No face, with room for `vertices` vertices and `indices` indices.
+    fn with_capacity(vertices: usize, indices: usize) -> Self {
+        Self {
+            vertices: Vec::with_capacity(vertices),
+            indices: Vec::with_capacity(indices),
+            normals: Vec::with_capacity(vertices),
+            uvs: Vec::with_capacity(vertices),
+            tiles: Vec::with_capacity(vertices),
+            lights: Vec::with_capacity(vertices),
+        }
     }
 
     /// Makes room for the faces of each of `others`.
@@ -340,17 +388,40 @@ impl MeshCreator {
         // Where each vertex went first: its bucket and its index there
         let mut placed = vec![(u8::MAX, 0u32); self.vertices.len()];
         let under_overlays = self.under_overlays(looks);
-        for triangle in self.indices.as_chunks::<3>().0 {
-            let corners =
-                [0, 1, 2].map(|corner| Vec3::from(self.vertices[triangle[corner] as usize]));
-            let tile = self.tiles[triangle[0] as usize][0];
-            let under_overlay =
-                !under_overlays.is_empty() && under_overlays.contains(&bounds(corners));
-            let bucket = if looks.has_holes(tile) || under_overlay {
-                CUTOUT_BUCKET
-            } else {
-                self.bucket_of(triangle, corners, size)
-            };
+        let triangles = self.indices.as_chunks::<3>().0;
+        let bucket_of: Vec<u8> = triangles
+            .iter()
+            .map(|triangle| {
+                let corners =
+                    [0, 1, 2].map(|corner| Vec3::from(self.vertices[triangle[corner] as usize]));
+                let tile = self.tiles[triangle[0] as usize][0];
+                let under_overlay =
+                    !under_overlays.is_empty() && under_overlays.contains(&bounds(corners));
+                let bucket = if looks.has_holes(tile) || under_overlay {
+                    CUTOUT_BUCKET
+                } else {
+                    self.bucket_of(triangle, corners, size)
+                };
+                bucket as u8
+            })
+            .collect();
+        // Room for the triangles of each bucket, and for as many vertices as squares of them
+        // have, rather than grown as they come
+        let mut counts = [0; BUCKETS];
+        for bucket in &bucket_of {
+            counts[usize::from(*bucket)] += 1;
+        }
+        for (creator, triangles) in buckets.iter_mut().zip(counts) {
+            creator.indices.reserve(triangles * 3);
+            let vertices = triangles * 2;
+            creator.vertices.reserve(vertices);
+            creator.normals.reserve(vertices);
+            creator.uvs.reserve(vertices);
+            creator.tiles.reserve(vertices);
+            creator.lights.reserve(vertices);
+        }
+        for (triangle, bucket) in triangles.iter().zip(bucket_of) {
+            let bucket = usize::from(bucket);
             let creator = &mut buckets[bucket];
             for &index in triangle {
                 let index = index as usize;
@@ -456,16 +527,20 @@ impl MeshCreator {
         }
         let mut lowest = vec![Vec2::MAX; self.vertices.len()];
         for (vertex, uv) in self.uvs.iter().enumerate() {
-            let face = root(&mut parents, vertex as u32) as usize;
-            lowest[face] = lowest[face].min(Vec2::from(*uv));
+            let face = root(&mut parents, vertex as u32);
+            // Each vertex points at its face's root from now on
+            parents[vertex] = face;
+            lowest[face as usize] = lowest[face as usize].min(Vec2::from(*uv));
         }
-        let mut min = Vec3::MAX;
-        let mut max = Vec3::MIN;
+        // The bounds of the packed coordinates: a position grows with its packed coordinate, so
+        // the bounds of the positions are those of the packed coordinates, unpacked once
+        let mut min = UVec3::MAX;
+        let mut max = UVec3::MIN;
         let mut packed = Vec::with_capacity(self.vertices.len());
         // The normal packed last: the vertices of a face follow one another
         let mut normal = None;
         for vertex in 0..self.vertices.len() {
-            let face = root(&mut parents, vertex as u32) as usize;
+            let face = parents[vertex] as usize;
             let uv = Vec2::from(self.uvs[vertex]) - lowest[face].floor();
             let packed_normal = match normal {
                 Some((unpacked, packed)) if unpacked == self.normals[vertex] => packed,
@@ -482,16 +557,17 @@ impl MeshCreator {
                 self.tiles[vertex],
                 self.lights[vertex],
             );
-            let position = Vec3::new(
-                (words[0] & 0x3fff) as f32,
-                (words[0] >> 14 & 0x3fff) as f32,
-                (words[1] & 0x3fff) as f32,
-            ) / POSITION_STEPS
-                - POSITION_OFFSET;
+            let position = UVec3::new(
+                words[0] & 0x3fff,
+                words[0] >> 14 & 0x3fff,
+                words[1] & 0x3fff,
+            );
             min = min.min(position);
             max = max.max(position);
             packed.push(words);
         }
+        let unpack = |position: UVec3| position.as_vec3() / POSITION_STEPS - POSITION_OFFSET;
+        let (min, max) = (unpack(min), unpack(max));
         let mut mesh = Mesh::new(
             PrimitiveTopology::TriangleList,
             RenderAssetUsages::RENDER_WORLD,
@@ -667,15 +743,39 @@ fn kind(block: &BlockData) -> Kind {
     (block.id, block.id.get_visibility())
 }
 
+/// The kind of block of each kind of cell a palette of `held` holds, worked out once: of its one
+/// cell if it is uniform, none if it holds each cell.
+fn kinds_of(held: &HeldCells) -> [Option<Kind>; 256] {
+    let mut kinds = [None; 256];
+    match held {
+        HeldCells::Paletted { palette, .. } => {
+            for (slot, cell) in kinds.iter_mut().zip(*palette) {
+                *slot = cell.as_ref().map(kind);
+            }
+        }
+        HeldCells::Uniform(cell) => kinds[0] = cell.as_ref().map(kind),
+        HeldCells::Cells(_) => {}
+    }
+    kinds
+}
+
 /// The blocks a chunk mesh depends on: those of the chunk, and those of the neighbouring chunks
 /// that touch its faces, by local position from -1 to `CHUNK_SIZE`. Reading one does not look
 /// its chunk up.
 struct Neighbourhood {
     cells: Vec<Option<Kind>>,
+    /// By row along z (`row`), the cells that hold a block, bit `z + 1` for `z` from -1 to
+    /// `CHUNK_SIZE`.
+    occupied: [u32; ROWS],
+    /// Likewise, the cells of a solid block, which hide every face against them.
+    solid: [u32; ROWS],
     /// Whether the neighbouring chunk across each side (`SIX_OFFSETS`) is loaded but not shown
     /// yet (`unshown`): a solid face against it is drawn (`should_render_face`).
     unshown: [bool; 6],
 }
+
+/// Rows along z in a `Neighbourhood`.
+const ROWS: usize = (SIDE * SIDE) as usize;
 
 /// How far apart in a `Neighbourhood` the cells next to one another are, along x, y and z.
 const STRIDES: [usize; 3] = [(SIDE * SIDE) as usize, SIDE as usize, 1];
@@ -695,43 +795,63 @@ impl Neighbourhood {
             let neighbour = chunk_pos + offset;
             group_of(neighbour) != group_of(chunk_pos) && unshown.contains(&neighbour)
         });
+        // The bits of the rows (`occupied`, `solid`), set as their cells are written: each cell
+        // is written once
+        let mut occupied = [0; ROWS];
+        let mut solid = [0; ROWS];
+        let bits = |cell: Option<Kind>| {
+            (
+                u32::from(cell.is_some()),
+                u32::from(matches!(cell, Some((_, BlockTransparency::Solid)))),
+            )
+        };
         // A row along z of the chunk is a row of the neighbourhood
         let size = CHUNK_SIZE as usize;
         let held = chunk.held_cells();
-        // The kind of block of each kind of cell a palette holds, worked out once
-        let mut kinds = [None; 256];
-        match &held {
-            HeldCells::Paletted { palette, .. } => {
-                for (slot, cell) in kinds.iter_mut().zip(*palette) {
-                    *slot = cell.as_ref().map(kind);
-                }
-            }
-            HeldCells::Uniform(cell) => kinds[0] = cell.as_ref().map(kind),
-            HeldCells::Cells(_) => {}
-        }
+        let kinds = kinds_of(&held);
+        let kind_bits = kinds.map(bits);
         for row in 0..size * size {
-            let start = Self::index(IVec3::new((row / size) as i32, (row % size) as i32, 0));
+            let (x, y) = ((row / size) as i32, (row % size) as i32);
+            let start = Self::index(IVec3::new(x, y, 0));
             let row_cells = row * size..(row + 1) * size;
             let into = &mut cells[start..start + size];
+            let (mut row_occupied, mut row_solid) = (0, 0);
             match &held {
                 HeldCells::Paletted { indices, .. } => {
-                    for (cell, index) in into.iter_mut().zip(&indices[row_cells]) {
-                        *cell = kinds[usize::from(*index)];
+                    for (z, (cell, index)) in into.iter_mut().zip(&indices[row_cells]).enumerate() {
+                        let index = usize::from(*index);
+                        *cell = kinds[index];
+                        let (is_occupied, is_solid) = kind_bits[index];
+                        row_occupied |= is_occupied << (z + 1);
+                        row_solid |= is_solid << (z + 1);
                     }
                 }
-                HeldCells::Uniform(_) => into.fill(kinds[0]),
+                HeldCells::Uniform(_) => {
+                    into.fill(kinds[0]);
+                    // bits 1 to `CHUNK_SIZE`
+                    let whole = ((1 << size) - 1) << 1;
+                    row_occupied = whole * kind_bits[0].0;
+                    row_solid = whole * kind_bits[0].1;
+                }
                 HeldCells::Cells(held) => {
-                    for (cell, block) in into.iter_mut().zip(&held[row_cells]) {
+                    for (z, (cell, block)) in into.iter_mut().zip(&held[row_cells]).enumerate() {
                         *cell = block.as_ref().map(kind);
+                        let (is_occupied, is_solid) = bits(*cell);
+                        row_occupied |= is_occupied << (z + 1);
+                        row_solid |= is_solid << (z + 1);
                     }
                 }
             }
+            occupied[Self::row(x, y)] = row_occupied;
+            solid[Self::row(x, y)] = row_solid;
         }
         for offset in SIX_OFFSETS {
             let Some(neighbour) = world_map.chunk(chunk_pos + offset) else {
                 continue;
             };
-            let uniform = neighbour.uniform().map(|block| block.map(kind));
+            // Its cells read through its palette too
+            let held = neighbour.held_cells();
+            let kinds = kinds_of(&held);
             let axis = offset.abs().max_position();
             // The layer of the neighbour against the chunk, and where it lies around the chunk
             let (theirs, ours) = if offset[axis] > 0 {
@@ -745,9 +865,17 @@ impl Neighbourhood {
                     local[(axis + 1) % 3] = a;
                     local[(axis + 2) % 3] = b;
                     local[axis] = theirs;
-                    let block = uniform.unwrap_or_else(|| neighbour.get(local).map(kind));
+                    let at = ((local.x * CHUNK_SIZE + local.y) * CHUNK_SIZE + local.z) as usize;
+                    let block = match &held {
+                        HeldCells::Paletted { indices, .. } => kinds[usize::from(indices[at])],
+                        HeldCells::Uniform(_) => kinds[0],
+                        HeldCells::Cells(cells) => cells[at].as_ref().map(kind),
+                    };
                     local[axis] = ours;
                     cells[Self::index(local)] = block;
+                    let (is_occupied, is_solid) = bits(block);
+                    occupied[Self::row(local.x, local.y)] |= is_occupied << (local.z + 1);
+                    solid[Self::row(local.x, local.y)] |= is_solid << (local.z + 1);
                 }
             }
         }
@@ -760,9 +888,20 @@ impl Neighbourhood {
             }
             if let Some(cell) = &mut cells[Self::index(local)] {
                 cell.1 = BlockTransparency::Decoration;
+                solid[Self::row(local.x, local.y)] &= !(1 << (local.z + 1));
             }
         }
-        Self { cells, unshown }
+        Self {
+            cells,
+            occupied,
+            solid,
+            unshown,
+        }
+    }
+
+    /// The row along z of the cells at `x` and `y`, from -1 to `CHUNK_SIZE`.
+    fn row(x: i32, y: i32) -> usize {
+        ((x + 1) * SIDE + y + 1) as usize
     }
 
     /// Whether the cell at `local`, around the chunk, is in a neighbouring chunk not shown yet.
@@ -846,6 +985,8 @@ pub(crate) struct BlockLooks {
     states: HashMap<(BlockId, u8), BlockLook>,
     /// The block texture of the cracks of each breaking stage, `None` where the pack lacks it.
     cracks: [Option<u32>; MAX_BREAKING_LEVEL as usize + 1],
+    /// By block texture: whether it is one of `cracks`, read for each triangle of each group.
+    overlays: Vec<bool>,
     /// By `BlockId::index`: whether the block is heard by a loop (`BlockProps::ambience`), which
     /// the meshing counts (`AmbientBlocks`).
     ambient: Vec<bool>,
@@ -864,8 +1005,13 @@ impl BlockLooks {
         let looks = BlockId::all()
             .map(|id| BlockLook::new(&BlockData::new(id, BlockDirection::Front), tiles))
             .collect();
-        let cracks =
+        let cracks: [Option<u32>; MAX_BREAKING_LEVEL as usize + 1] =
             std::array::from_fn(|stage| tiles.get(&format!("DestroyStage{stage}")).copied());
+        let mut overlays =
+            vec![false; cracks.iter().flatten().max().map_or(0, |tile| *tile + 1) as usize];
+        for tile in cracks.iter().flatten() {
+            overlays[*tile as usize] = true;
+        }
         // a gauge's mode is its fifth bit, the highest any of them uses
         let states = BlockId::ENGINE
             .into_iter()
@@ -929,6 +1075,7 @@ impl BlockLooks {
             looks,
             states,
             cracks,
+            overlays,
             ambient,
             opaque: Vec::new(),
             chest_insides,
@@ -948,8 +1095,9 @@ impl BlockLooks {
     }
 
     /// Whether the block texture `tile` is drawn over other faces: the cracks.
+    #[inline]
     fn is_overlay(&self, tile: u16) -> bool {
-        self.cracks.contains(&Some(tile as u32))
+        self.overlays.get(tile as usize).copied().unwrap_or(false)
     }
 
     /// Whether `id` is heard by a loop: none for a block these looks were not made with.
@@ -1127,6 +1275,8 @@ const CUBE_FACES: usize = 6;
 /// The faces of a whole block, which merged faces stretch, with their axes.
 struct Cube {
     faces: Vec<Face>,
+    /// The normals of the corners of each face, as `NORMAL` holds them (`normal`).
+    normals: [Vec<[i8; 4]>; CUBE_FACES],
     /// For each face, the axis across it, then the two axes along it, u and v.
     axes: [[usize; 3]; CUBE_FACES],
     /// For each face, its UV where u and v are 0, then how the UV changes along u and along v.
@@ -1153,6 +1303,7 @@ static CUBE: LazyLock<Cube> = LazyLock::new(|| {
         [origin, uv_at(1., 0.) - origin, uv_at(0., 1.) - origin]
     });
     Cube {
+        normals: std::array::from_fn(|index| faces[index].normals.iter().map(normal).collect()),
         faces,
         axes,
         uv_steps,
@@ -1940,207 +2091,248 @@ fn chunk_faces<O: FaceObserver>(
         lowered_shapes,
         layers,
         lights,
+        sizes,
     } = &mut *scratch;
     let blocks = Neighbourhood::new(world_map, chunk, *chunk_pos, unshown, std::mem::take(cells));
     lowered_shapes.clear();
     layers.clear();
-    let mut solid = MeshCreator::default();
-    let mut liquid = MeshCreator::default();
+    // As much room as the faces of the chunk meshed before took, rather than grown face after
+    // face: the chunks side by side have about as many
+    let [solid_vertices, solid_indices, liquid_vertices, liquid_indices] = *sizes;
+    let mut solid = MeshCreator::with_capacity(solid_vertices, solid_indices);
+    let mut liquid = MeshCreator::with_capacity(liquid_vertices, liquid_indices);
     let mut ambient = AmbientCount::default();
     // Read once a liquid of the chunk is drawn
     let mut around: Option<AroundLiquid> = None;
 
-    for local_block_pos in chunk_positions() {
-        if local_block_pos.cmplt(first).any() || local_block_pos.cmpge(end).any() {
+    // The cells of the region, row by row along z, in the order of their indices: of each row,
+    // only those that hold a block, found by their bits (`Neighbourhood::occupied`)
+    let (lowest, highest) = (first.max(IVec3::ZERO), end.min(IVec3::splat(CHUNK_SIZE)));
+    let region = (lowest.z..highest.z).fold(0u32, |bits, z| bits | 1 << (z + 1));
+    let mut last_kind: Option<(BlockId, bool, bool)> = None;
+    for (x, y) in (lowest.x..highest.x).flat_map(|x| (lowest.y..highest.y).map(move |y| (x, y))) {
+        let row = Neighbourhood::row(x, y);
+        let mut todo = blocks.occupied[row] & region;
+        if todo == 0 {
             continue;
         }
-        let index = Neighbourhood::index(local_block_pos);
-        let Some(kind) = blocks.cells[index] else {
-            continue;
-        };
-        // A chest drawn open as a model of its own (`chest_lids`)
-        if !world_map.open_lids.is_empty()
-            && world_map
-                .open_lids
-                .contains(&to_global_pos(chunk_pos, &local_block_pos))
-        {
-            continue;
-        }
-        // a liquid is heard where it falls only
-        if looks.is_ambient(kind.0)
-            && (kind.1 != BlockTransparency::Liquid
-                || chunk.get(local_block_pos).is_some_and(is_falling_water))
-        {
-            ambient.add(kind.0, local_block_pos);
-        }
-        // A plant of the sea is seen through the water around it
-        if !kind.0.is_submerged() && is_block_surrounded(&blocks, index, kind) {
-            continue;
-        }
-        let Some(block) = chunk.get(local_block_pos) else {
-            continue;
-        };
-        let visibility = kind.1;
-
-        let origin = local_block_pos.as_vec3();
-        // How much a liquid is seen through is the alpha of its texture. Lava is not seen
-        // through, and the material of the liquids draws the waves and the mirror of water:
-        // it goes with the solid faces, sloping as water
-        let blended = visibility == BlockTransparency::Liquid && block.id != BlockId::Lava;
-        // The cracks of a block being broken (stages 0 to 9), an overlay of the blocks
-        // (`ChunkMap::cracks`), are drawn over each of its faces. A custom texture folder may
-        // lack the texture: no cracks then.
-        let progress = if world_map.cracks().is_empty() {
-            0
-        } else {
-            world_map
-                .cracks()
-                .progress(to_global_pos(chunk_pos, &local_block_pos))
-        };
-        let cracks = (progress > 0)
-            .then(|| looks.cracks[shared::world::breaking_level(block.id, progress) as usize])
-            .flatten();
-
-        let look = looks.of(block);
-        // The water around a plant of the sea is under more water: whole
-        let corners = (visibility == BlockTransparency::Liquid && !block.id.is_submerged())
-            .then(|| {
-                let around = around.get_or_insert_with(|| AroundLiquid::new(world_map, *chunk_pos));
-                corner_heights_by(
-                    |pos| around.cell(pos),
-                    to_global_pos(chunk_pos, &local_block_pos),
-                )
-            })
-            .flatten();
-        // Most of the surface of a liquid is level: its blocks share a few shapes
-        let shape = match corners {
-            Some(corners) => &*lowered_shapes
-                .entry((block.id, is_falling_water(block), corners.map(f32::to_bits)))
-                .or_insert_with(|| look.shape.clone().with_top_corners(corners)),
-            None => &look.shape,
-        };
-        // A face that is not drawn the same everywhere stays one square, as do the faces of
-        // the shapes that are not whole blocks
-        let turned = block.direction != BlockDirection::Front;
-        // a part facing up or down shows other textures on its sides than the others of its id
-        let vertical = faces_up_or_down(block);
-        let mergeable = merge != Merge::Off && !turned && !vertical && cracks.is_none();
-        let block_pos = to_global_pos(chunk_pos, &local_block_pos);
-        // Where the top of the block is when it is level, `None` on a sloping liquid
-        let level_top = match corners {
-            Some(corners) => corners
-                .iter()
-                .all(|c| *c == corners[0])
-                .then_some(corners[0]),
-            None => Some(1.),
-        };
-        let faces = shape.faces.iter().zip(&look.tiles).zip(&look.overlays);
-        for (face_index, ((face, tile), overlay)) in faces.enumerate() {
-            let Some(tile) = *tile else {
+        // The cells whose six neighbours are solid, which hide all their faces
+        // (`is_block_surrounded`)
+        let solid_row = |x, y| blocks.solid[Neighbourhood::row(x, y)];
+        let buried = solid_row(x - 1, y)
+            & solid_row(x + 1, y)
+            & solid_row(x, y - 1)
+            & solid_row(x, y + 1)
+            & solid_row(x, y) << 1
+            & solid_row(x, y) >> 1;
+        while todo != 0 {
+            let bit = todo.trailing_zeros();
+            todo &= todo - 1;
+            let local_block_pos = IVec3::new(x, y, bit as i32 - 1);
+            let index = Neighbourhood::index(local_block_pos);
+            let Some(kind) = blocks.cells[index] else {
                 continue;
             };
-            // A mooring buoy is drawn as the water it stands in: its float rides the swell
-            // (`vehicles::harbour`)
-            if block.id == BlockId::MooringBuoy && !VoxelShape::is_water_face(block.id, face) {
+            // A chest drawn open as a model of its own (`chest_lids`)
+            if !world_map.open_lids.is_empty()
+                && world_map
+                    .open_lids
+                    .contains(&to_global_pos(chunk_pos, &local_block_pos))
+            {
                 continue;
             }
-            // The plant of a cell of water is drawn with the blocks, its water with the liquids
-            let blended =
-                blended && (!block.id.is_submerged() || VoxelShape::is_water_face(block.id, face));
-            let mesh_creator = if blended { &mut liquid } else { &mut solid };
-            // An arm of a fence only reaches to what it connects to. The arms are drawn turned
-            // with the block, as a pane of a building turned by the generation: the side the
-            // arm reaches to is turned likewise
-            if let Some(step) = VoxelShape::arm_side(block.id, face_index) {
-                let step = turn(step, &block.direction);
-                let reaches = if block.id == BlockId::CopperWire {
-                    shared::world::signal::wire_reaches(world_map, block_pos, step)
-                } else if block.id == BlockId::Pipe {
-                    shared::vehicles::links::pipe_reaches(world_map, block_pos, step)
-                } else if block.id == BlockId::PowerCable {
-                    shared::world::power::cable_reaches(world_map, block_pos, step)
-                } else {
-                    let next = world_map.get_block(block_pos + step);
-                    next.is_some_and(|next| block.id.connects_to(next.id))
+            // Whether the block is heard by a loop, and whether it is a plant of the sea: those
+            // of the kind of the cell before, mostly, as buried stone follows buried stone
+            let (heard, submerged) = match last_kind {
+                Some((id, heard, submerged)) if id == kind.0 => (heard, submerged),
+                _ => {
+                    let (heard, submerged) = (looks.is_ambient(kind.0), kind.0.is_submerged());
+                    last_kind = Some((kind.0, heard, submerged));
+                    (heard, submerged)
+                }
+            };
+            // a liquid is heard where it falls only
+            if heard
+                && (kind.1 != BlockTransparency::Liquid
+                    || chunk.get(local_block_pos).is_some_and(is_falling_water))
+            {
+                ambient.add(kind.0, local_block_pos);
+            }
+            // A plant of the sea is seen through the water around it
+            if !submerged && (buried >> bit & 1 != 0 || is_block_surrounded(&blocks, index, kind)) {
+                continue;
+            }
+            let Some(block) = chunk.get(local_block_pos) else {
+                continue;
+            };
+            let visibility = kind.1;
+
+            let origin = local_block_pos.as_vec3();
+            // How much a liquid is seen through is the alpha of its texture. Lava is not seen
+            // through, and the material of the liquids draws the waves and the mirror of water:
+            // it goes with the solid faces, sloping as water
+            let blended = visibility == BlockTransparency::Liquid && block.id != BlockId::Lava;
+            // The cracks of a block being broken (stages 0 to 9), an overlay of the blocks
+            // (`ChunkMap::cracks`), are drawn over each of its faces. A custom texture folder may
+            // lack the texture: no cracks then.
+            let progress = if world_map.cracks().is_empty() {
+                0
+            } else {
+                world_map
+                    .cracks()
+                    .progress(to_global_pos(chunk_pos, &local_block_pos))
+            };
+            let cracks = (progress > 0)
+                .then(|| looks.cracks[shared::world::breaking_level(block.id, progress) as usize])
+                .flatten();
+
+            let look = looks.of(block);
+            // The water around a plant of the sea is under more water: whole
+            let corners = (visibility == BlockTransparency::Liquid && !block.id.is_submerged())
+                .then(|| {
+                    let around =
+                        around.get_or_insert_with(|| AroundLiquid::new(world_map, *chunk_pos));
+                    corner_heights_by(
+                        |pos| around.cell(pos),
+                        to_global_pos(chunk_pos, &local_block_pos),
+                    )
+                })
+                .flatten();
+            // Most of the surface of a liquid is level: its blocks share a few shapes
+            let shape = match corners {
+                Some(corners) => &*lowered_shapes
+                    .entry((block.id, is_falling_water(block), corners.map(f32::to_bits)))
+                    .or_insert_with(|| look.shape.clone().with_top_corners(corners)),
+                None => &look.shape,
+            };
+            // A face that is not drawn the same everywhere stays one square, as do the faces of
+            // the shapes that are not whole blocks
+            let turned = block.direction != BlockDirection::Front;
+            // a part facing up or down shows other textures on its sides than the others of its id
+            let vertical = faces_up_or_down(block);
+            let mergeable = merge != Merge::Off && !turned && !vertical && cracks.is_none();
+            let block_pos = to_global_pos(chunk_pos, &local_block_pos);
+            // Where the top of the block is when it is level, `None` on a sloping liquid
+            let level_top = match corners {
+                Some(corners) => corners
+                    .iter()
+                    .all(|c| *c == corners[0])
+                    .then_some(corners[0]),
+                None => Some(1.),
+            };
+            let faces = shape.faces.iter().zip(&look.tiles).zip(&look.overlays);
+            for (face_index, ((face, tile), overlay)) in faces.enumerate() {
+                let Some(tile) = *tile else {
+                    continue;
                 };
-                if !reaches {
+                // A mooring buoy is drawn as the water it stands in: its float rides the swell
+                // (`vehicles::harbour`)
+                if block.id == BlockId::MooringBuoy && !VoxelShape::is_water_face(block.id, face) {
                     continue;
                 }
-            }
-            // A side of a turned block lies on the side it is turned to
-            let side = face_normal(&face.direction).map(|normal| turn(normal, &block.direction));
-            if !should_render_face(&blocks, local_block_pos, side, (block.id, visibility)) {
-                continue;
-            }
-            if covered_by_portal(world_map, chunk_pos, local_block_pos, side) {
-                continue;
-            }
-            lighting.light_face(face, block_pos, side, turned, lights);
-            // A swaying face moves at each of its corners: it cannot stretch over several
-            let lit_alike = face.sway == Sway::None
-                && (matches!(merge, Merge::IgnoreLight | Merge::GeometryOnly)
-                    || lights.iter().all(|l| *l == lights[0])
-                    || merge == Merge::DarkAlike && lights.iter().all(|l| is_dark(*l)));
-            let (merges, face_height) = match face.direction {
-                FaceDirection::Inset => (false, 1.),
-                FaceDirection::Top => (mergeable && level_top.is_some(), level_top.unwrap_or(1.)),
-                FaceDirection::Bottom => (mergeable, 1.),
-                // Below the surface of a liquid, a side is shorter than a block
-                _ => (mergeable && level_top == Some(1.), 1.),
-            };
-            if O::WATCHES {
-                let level = match face.direction {
-                    FaceDirection::Top => level_top.is_some(),
-                    FaceDirection::Bottom | FaceDirection::Inset => true,
-                    _ => level_top == Some(1.),
+                // The plant of a cell of water is drawn with the blocks, its water with the liquids
+                let blended = blended
+                    && (!block.id.is_submerged() || VoxelShape::is_water_face(block.id, face));
+                let mesh_creator = if blended { &mut liquid } else { &mut solid };
+                // A side of a turned block lies on the side it is turned to. Hidden faces, most
+                // of them, are left first: the checks below cost more
+                let side =
+                    face_normal(&face.direction).map(|normal| turn(normal, &block.direction));
+                if !should_render_face(&blocks, local_block_pos, side, (block.id, visibility)) {
+                    continue;
+                }
+                // An arm of a fence only reaches to what it connects to. The arms are drawn turned
+                // with the block, as a pane of a building turned by the generation: the side the
+                // arm reaches to is turned likewise
+                if let Some(step) = VoxelShape::arm_side(block.id, face_index) {
+                    let step = turn(step, &block.direction);
+                    let reaches = if block.id == BlockId::CopperWire {
+                        shared::world::signal::wire_reaches(world_map, block_pos, step)
+                    } else if block.id == BlockId::Pipe {
+                        shared::vehicles::links::pipe_reaches(world_map, block_pos, step)
+                    } else if block.id == BlockId::PowerCable {
+                        shared::world::power::cable_reaches(world_map, block_pos, step)
+                    } else {
+                        let next = world_map.get_block(block_pos + step);
+                        next.is_some_and(|next| block.id.connects_to(next.id))
+                    };
+                    if !reaches {
+                        continue;
+                    }
+                }
+                if covered_by_portal(world_map, chunk_pos, local_block_pos, side) {
+                    continue;
+                }
+                lighting.light_face(face, block_pos, side, turned, lights);
+                // A swaying face moves at each of its corners: it cannot stretch over several
+                let lit_alike = face.sway == Sway::None
+                    && (matches!(merge, Merge::IgnoreLight | Merge::GeometryOnly)
+                        || lights.iter().all(|l| *l == lights[0])
+                        || merge == Merge::DarkAlike && lights.iter().all(|l| is_dark(*l)));
+                let (merges, face_height) = match face.direction {
+                    FaceDirection::Inset => (false, 1.),
+                    FaceDirection::Top => {
+                        (mergeable && level_top.is_some(), level_top.unwrap_or(1.))
+                    }
+                    FaceDirection::Bottom => (mergeable, 1.),
+                    // Below the surface of a liquid, a side is shorter than a block
+                    _ => (mergeable && level_top == Some(1.), 1.),
                 };
-                let unmerged = if matches!(face.direction, FaceDirection::Inset) {
-                    Some(Unmerged::Inset)
-                } else if merge == Merge::Off {
-                    Some(Unmerged::Off)
-                } else if turned || vertical {
-                    Some(Unmerged::Turned)
-                } else if cracks.is_some() {
-                    Some(Unmerged::Cracked)
-                } else if !level {
-                    Some(Unmerged::SlopedLiquid)
-                } else if face.sway != Sway::None {
-                    Some(Unmerged::Sway)
-                } else if !lit_alike {
-                    Some(Unmerged::UnevenLight)
-                } else {
-                    None
-                };
-                let copies = 1 + cracks.is_some() as usize;
-                observer.face(&FaceEvent {
-                    block: block_pos,
-                    side,
-                    block_id: block.id,
-                    triangles: face.indices.len() / 3 * copies,
-                    vertices: face.vertices.len() * copies,
-                    lights,
-                    blended,
-                    unmerged,
-                    covers_side: side.is_some_and(|normal| {
-                        face.vertices.iter().all(|vertex| on_side(vertex, normal))
-                    }),
-                });
-            }
-            // The face of the cube it is: the faces of a shape need not come in its order
-            if let Some(cube_face) = cube_face(&face.direction).filter(|_| merges && lit_alike) {
-                let look = FaceLook {
-                    tile,
-                    colouring: Colouring::of(face, *overlay),
-                    liquid: blended,
-                    height: face_height,
-                    light: lights[0],
-                };
-                layers.add(cube_face, local_block_pos, block.id, look, merge);
-                continue;
-            }
-            mesh_creator.push_face(face, tile, *overlay, origin, &block.direction, lights);
-            if let Some(cracks) = cracks {
-                mesh_creator.push_face(face, cracks, None, origin, &block.direction, lights);
+                if O::WATCHES {
+                    let level = match face.direction {
+                        FaceDirection::Top => level_top.is_some(),
+                        FaceDirection::Bottom | FaceDirection::Inset => true,
+                        _ => level_top == Some(1.),
+                    };
+                    let unmerged = if matches!(face.direction, FaceDirection::Inset) {
+                        Some(Unmerged::Inset)
+                    } else if merge == Merge::Off {
+                        Some(Unmerged::Off)
+                    } else if turned || vertical {
+                        Some(Unmerged::Turned)
+                    } else if cracks.is_some() {
+                        Some(Unmerged::Cracked)
+                    } else if !level {
+                        Some(Unmerged::SlopedLiquid)
+                    } else if face.sway != Sway::None {
+                        Some(Unmerged::Sway)
+                    } else if !lit_alike {
+                        Some(Unmerged::UnevenLight)
+                    } else {
+                        None
+                    };
+                    let copies = 1 + cracks.is_some() as usize;
+                    observer.face(&FaceEvent {
+                        block: block_pos,
+                        side,
+                        block_id: block.id,
+                        triangles: face.indices.len() / 3 * copies,
+                        vertices: face.vertices.len() * copies,
+                        lights,
+                        blended,
+                        unmerged,
+                        covers_side: side.is_some_and(|normal| {
+                            face.vertices.iter().all(|vertex| on_side(vertex, normal))
+                        }),
+                    });
+                }
+                // The face of the cube it is: the faces of a shape need not come in its order
+                if let Some(cube_face) = cube_face(&face.direction).filter(|_| merges && lit_alike)
+                {
+                    let look = FaceLook {
+                        tile,
+                        colouring: Colouring::of(face, *overlay),
+                        liquid: blended,
+                        height: face_height,
+                        light: lights[0],
+                    };
+                    layers.add(cube_face, local_block_pos, block.id, look, merge);
+                    continue;
+                }
+                mesh_creator.push_face(face, tile, *overlay, origin, &block.direction, lights);
+                if let Some(cracks) = cracks {
+                    mesh_creator.push_face(face, cracks, None, origin, &block.direction, lights);
+                }
             }
         }
     }
@@ -2153,6 +2345,12 @@ fn chunk_faces<O: FaceObserver>(
         observer,
     );
     *cells = blocks.cells;
+    *sizes = [
+        solid.vertices.len(),
+        solid.indices.len(),
+        liquid.vertices.len(),
+        liquid.indices.len(),
+    ];
     SCRATCH.set(Some(scratch));
     (solid, liquid, ambient)
 }
@@ -2169,6 +2367,8 @@ struct Scratch {
     layers: FaceLayers,
     /// Of the face being lit.
     lights: Vec<[u8; 4]>,
+    /// The vertices and the indices of the solid then the liquid faces of the chunk meshed last.
+    sizes: [usize; 4],
 }
 
 impl Default for Scratch {
@@ -2178,6 +2378,7 @@ impl Default for Scratch {
             lowered_shapes: default(),
             layers: FaceLayers::new(),
             lights: Vec::new(),
+            sizes: [0; 4],
         }
     }
 }
@@ -2263,10 +2464,40 @@ fn shade(light: [u8; 4]) -> u32 {
 /// `LIGHT` of `light`, the sums of the light of the sky and of the blocks of `count` cells, in
 /// a corner of ambient occlusion `occlusion`.
 fn light_bytes(light: [u32; 2], count: u32, occlusion: u8) -> [u8; 4] {
-    let full = count * u32::from(MAX_LIGHT);
-    let [sky, block] = light.map(|sum| ((sum * 255 + full / 2) / full) as u8);
-    [sky, block, occlusion * 85, u8::MAX]
+    let byte = |sum: u32| {
+        if (1..=4).contains(&count) && (sum as usize) < MOST_LIGHT_SUM {
+            MEAN_LIGHT_BYTES[count as usize * MOST_LIGHT_SUM + sum as usize]
+        } else {
+            mean_light_byte(sum, count)
+        }
+    };
+    [byte(light[0]), byte(light[1]), occlusion * 85, u8::MAX]
 }
+
+/// The byte of the mean of light levels that sum to `sum` over `count` cells, from 0 to 255.
+const fn mean_light_byte(sum: u32, count: u32) -> u8 {
+    let full = count * MAX_LIGHT as u32;
+    ((sum * 255 + full / 2) / full) as u8
+}
+
+/// The sums of the light of 4 cells or fewer are below this.
+const MOST_LIGHT_SUM: usize = 4 * MAX_LIGHT as usize + 1;
+
+/// `mean_light_byte` of each sum below `MOST_LIGHT_SUM` (`count * MOST_LIGHT_SUM + sum`), of 1
+/// to 4 cells: read rather than divided twice for each corner of each face.
+static MEAN_LIGHT_BYTES: [u8; 5 * MOST_LIGHT_SUM] = {
+    let mut bytes = [0; 5 * MOST_LIGHT_SUM];
+    let mut count = 1;
+    while count <= 4 {
+        let mut sum = 0;
+        while sum < MOST_LIGHT_SUM {
+            bytes[count * MOST_LIGHT_SUM + sum] = mean_light_byte(sum as u32, count as u32);
+            sum += 1;
+        }
+        count += 1;
+    }
+    bytes
+};
 
 /// `step`, a step from a block turned to the front, turned to `direction` with the block.
 fn turn(step: IVec3, direction: &BlockDirection) -> IVec3 {
@@ -2321,11 +2552,13 @@ impl Lighting<'_> {
         });
         match covers_side {
             Some(normal) if self.smooth => {
-                let front = self.front_cells(block + normal, normal);
+                // the axis of the normal, worked out once a face
+                let across = normal.abs().max_position();
+                let front = self.front_cells(block + normal, across);
                 lights.extend(
                     face.vertices
                         .iter()
-                        .map(|vertex| corner(&front, normal, vertex)),
+                        .map(|vertex| corner(&front, across, vertex)),
                 );
             }
             Some(normal) => lights.resize(face.vertices.len(), self.brightest(&[block + normal])),
@@ -2348,10 +2581,11 @@ impl Lighting<'_> {
         light_bytes(light.map(u32::from), 1, 3)
     }
 
-    /// The cells of the plane of the cell `front` across `normal`, the face of a block looks to:
-    /// by step along the two other axes, in their order after the axis of `normal`, from -1.
-    fn front_cells(&self, front: IVec3, normal: IVec3) -> FrontCells {
-        self.volume.plane(front, normal.abs().max_position())
+    /// The cells of the plane of the cell `front` across the axis `across` of its normal, the
+    /// face of a block looks to: by step along the two other axes, in their order after
+    /// `across`, from -1.
+    fn front_cells(&self, front: IVec3, across: usize) -> FrontCells {
+        self.volume.plane(front, across)
     }
 }
 
@@ -2359,12 +2593,11 @@ impl Lighting<'_> {
 /// `Lighting::front_cells` reads them.
 type FrontCells = [[(Light, bool); 3]; 3];
 
-/// `LIGHT` of the corner `vertex` of a face that looks along `normal` to the cells `front`:
-/// the mean light of the four cells around the corner in front of the face, but for those no
-/// light goes through, which shade it instead (ambient occlusion). With both cells along the
-/// sides blocked, the one across the corner is hidden.
-fn corner(front: &FrontCells, normal: IVec3, vertex: &[f32; 3]) -> [u8; 4] {
-    let across = normal.abs().max_position();
+/// `LIGHT` of the corner `vertex` of a face that looks along the axis `across` to the cells
+/// `front`: the mean light of the four cells around the corner in front of the face, but for
+/// those no light goes through, which shade it instead (ambient occlusion). With both cells
+/// along the sides blocked, the one across the corner is hidden.
+fn corner(front: &FrontCells, across: usize, vertex: &[f32; 3]) -> [u8; 4] {
     let toward = |axis: usize| if vertex[axis] > 0.5 { 2 } else { 0 };
     let (a, b) = (toward((across + 1) % 3), toward((across + 2) % 3));
     let side_a = front[a][1].1;
@@ -2402,8 +2635,8 @@ fn on_side(vertex: &[f32; 3], normal: IVec3) -> bool {
 }
 
 /// The local positions of a chunk, in the order of their indices in the chunk.
+#[cfg(test)]
 fn chunk_positions() -> impl Iterator<Item = IVec3> {
-    // One range rather than three nested: the meshing walks every cell of every chunk
     let side = CHUNK_SIZE;
     (0..side * side * side)
         .map(move |at| IVec3::new(at / (side * side), at / side % side, at % side))
@@ -4752,14 +4985,28 @@ mod tests {
                 values.extend([value, value.next_up(), value.next_down()]);
             }
         }
+        // and those an integer is rounded to (`round_to_int`) as it saturates
+        values.extend([
+            2_147_483_520.,
+            2_147_483_648.,
+            -2_147_483_648.,
+            -2_147_483_904.,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+        ]);
         for value in values {
             assert_eq!(round(value), value.round(), "{value}");
+            assert_eq!(round_to_int(value), value.round() as i32, "{value}");
         }
+        assert!(round(f32::NAN).is_nan());
+        assert_eq!(round_to_int(f32::NAN), f32::NAN.round() as i32);
     }
 
-    /// The bug caught: the blocks of a chunk read from its palette into its neighbourhood are
-    /// not those it holds, for a chunk of generated ground, of one block, or of more kinds of
-    /// cells than a palette holds.
+    /// The bug caught: the blocks of a chunk, or of the layers of its neighbours against it,
+    /// read from their palettes into its neighbourhood are not those they hold, for chunks of
+    /// generated ground, of one block, or of more kinds of cells than a palette holds, a side
+    /// not loaded; or the bits of its rows (`occupied`, `solid`), which the faces are found by,
+    /// are not those of its cells, a chest drawn open among them.
     #[test]
     fn the_neighbourhood_of_a_chunk_holds_its_blocks() {
         let generated = server::WorldGenerator::flat(42).generate_chunk(IVec3::new(0, 4, 0));
@@ -4773,12 +5020,56 @@ mod tests {
             varied.set(local, block);
         }
         let stone = Chunk::filled(BlockData::new(BlockId::Stone, BlockDirection::Front));
-        for chunk in [generated, varied, stone] {
+        let chunks = [generated, varied, stone];
+        // A chest drawn open, on a cell of the chunk and on one of a neighbour
+        let lids = [IVec3::new(5, 6, 7), IVec3::new(3, CHUNK_SIZE, 9)];
+        for turn in 0..chunks.len() {
             let mut world = ChunkMap::default();
+            let mut chunk = chunks[turn].clone();
+            chunk.set(
+                lids[0],
+                BlockData::new(BlockId::Chest, BlockDirection::Front),
+            );
             world.insert_chunk(IVec3::ZERO, chunk.clone());
+            // its neighbours of each kind, the first side not loaded
+            for (side, offset) in SIX_OFFSETS.into_iter().enumerate().skip(1) {
+                let mut neighbour = chunks[(turn + side) % chunks.len()].clone();
+                if offset == IVec3::Y {
+                    let chest = BlockData::new(BlockId::Chest, BlockDirection::Front);
+                    neighbour.set(lids[1] - offset * CHUNK_SIZE, chest);
+                }
+                world.insert_chunk(offset, neighbour);
+            }
+            world.open_lids.extend(lids);
             let blocks = Neighbourhood::new(&world, &chunk, IVec3::ZERO, &Unshown::new(), vec![]);
-            for local in chunk_positions() {
-                assert_eq!(blocks.get(local), chunk.get(local).map(kind), "{local}");
+            let range = -1..=CHUNK_SIZE;
+            for x in range.clone() {
+                for y in range.clone() {
+                    for z in range.clone() {
+                        let local = IVec3::new(x, y, z);
+                        let outside =
+                            local.cmplt(IVec3::ZERO) | local.cmpge(IVec3::splat(CHUNK_SIZE));
+                        // the cells no face touches, on the edges and the corners, are left out
+                        let expected = match outside.bitmask().count_ones() {
+                            0 | 1 => {
+                                world
+                                    .get_block(local)
+                                    .map(kind)
+                                    .map(|(id, visibility)| match lids.contains(&local) {
+                                        true => (id, BlockTransparency::Decoration),
+                                        false => (id, visibility),
+                                    })
+                            }
+                            _ => None,
+                        };
+                        assert_eq!(blocks.get(local), expected, "{local}");
+                        let bit =
+                            |rows: &[u32; ROWS]| rows[Neighbourhood::row(x, y)] >> (z + 1) & 1;
+                        assert_eq!(bit(&blocks.occupied), u32::from(expected.is_some()));
+                        let solid = matches!(expected, Some((_, BlockTransparency::Solid)));
+                        assert_eq!(bit(&blocks.solid), u32::from(solid), "{local}");
+                    }
+                }
             }
         }
     }
