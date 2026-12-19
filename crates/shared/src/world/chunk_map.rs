@@ -13,6 +13,44 @@ use crate::world::{
     BlockTransparency, Chunk, Container, Furnace, Portals, WellColumns, Ziplines,
 };
 
+/// A set of chunk positions, as bits in bricks of 4 × 4 × 4 chunks. A lookup reads a map of a
+/// few thousand bricks, which stays in the cache, rather than the map of the hundreds of
+/// thousands of chunks themselves: the server's loader looks up every chunk of a player's reach
+/// again each time a player in flight crosses into the next chunk (`ChunkLoader::ask_beyond`):
+/// the 72 000 chunks of a render distance of 32 took 3.3 ms in the map of the chunks, 0.6 ms
+/// here, and the 283 000 of 64, 15 ms and 2.5 ms (`bench_step_ask`).
+#[derive(Default, Clone, Debug)]
+struct ChunkBits(HashMap<IVec3, u64>);
+
+impl ChunkBits {
+    /// The brick of `chunk`, and its bit in it.
+    fn bit(chunk: IVec3) -> (IVec3, u64) {
+        let brick = chunk >> 2;
+        let local = chunk & 3;
+        (brick, 1 << (local.x | local.y << 2 | local.z << 4))
+    }
+
+    fn contains(&self, chunk: IVec3) -> bool {
+        let (brick, bit) = Self::bit(chunk);
+        self.0.get(&brick).is_some_and(|bits| bits & bit != 0)
+    }
+
+    fn insert(&mut self, chunk: IVec3) {
+        let (brick, bit) = Self::bit(chunk);
+        *self.0.entry(brick).or_default() |= bit;
+    }
+
+    fn remove(&mut self, chunk: IVec3) {
+        let (brick, bit) = Self::bit(chunk);
+        if let Some(bits) = self.0.get_mut(&brick) {
+            *bits &= !bit;
+            if *bits == 0 {
+                self.0.remove(&brick);
+            }
+        }
+    }
+}
+
 /// The blocks of a world, on the server as on the client: the loaded chunks, and the global
 /// positions of the blocks that changed since the last `take_changed_blocks`, which the systems
 /// of the server's world tick read, and since the last `take_unsent_blocks`, which its clients
@@ -39,6 +77,8 @@ use crate::world::{
 #[derive(Default, Clone, Debug)]
 pub struct ChunkMap {
     chunks: HashMap<IVec3, Chunk>,
+    /// The positions of `chunks`, which `is_chunk_loaded` looks up (`ChunkBits`).
+    present: ChunkBits,
     changed: HashSet<IVec3>,
     unsent: HashSet<IVec3>,
     containers: Held<Container>,
@@ -283,11 +323,11 @@ impl ChunkMap {
 
     /// Whether the chunk at `chunk_pos` is present in this map.
     pub fn is_chunk_loaded(&self, chunk_pos: IVec3) -> bool {
-        self.chunks.contains_key(&chunk_pos)
+        self.present.contains(chunk_pos)
             || self
                 .globes
                 .seam_of_chunk(chunk_pos)
-                .is_some_and(|seam| self.chunks.contains_key(&seam.chunk(chunk_pos)))
+                .is_some_and(|seam| self.present.contains(seam.chunk(chunk_pos)))
     }
 
     /// Adds a chunk, replacing the one already at `chunk_pos`. This is not a block change, but the
@@ -327,12 +367,14 @@ impl ChunkMap {
             }));
         }
         self.chunks.insert(chunk_pos, chunk);
+        self.present.insert(chunk_pos);
     }
 
     /// Removes the chunk at `chunk_pos`, and the changes logged for its blocks: nobody is to
     /// hear about the blocks of a chunk that is gone. This is not a block change.
     pub fn remove_chunk(&mut self, chunk_pos: IVec3) -> Option<Chunk> {
         let chunk = self.chunks.remove(&chunk_pos)?;
+        self.present.remove(chunk_pos);
         let cracks = (self.removed.is_some()).then(|| self.cracks_of(chunk_pos));
         if let (Some(removed), Some(cracks)) = (&mut self.removed, cracks) {
             removed.push(RemovedChunk {
@@ -1330,6 +1372,38 @@ fn cells_overlapped(hitbox: &Aabb3d) -> impl Iterator<Item = IVec3> {
 mod tests {
     use super::*;
     use crate::world::{BlockDirection, BlockId, Furnace};
+
+    #[test]
+    fn a_chunk_is_loaded_from_its_insertion_to_its_removal_and_its_neighbours_are_not() {
+        let mut map = ChunkMap::default();
+        let mut present = HashSet::new();
+        // Positions on both sides of zero, across bricks, each inserted or removed in turn
+        let mut seed = 7_u32;
+        let span = IVec3::new(9, 6, 9);
+        for _ in 0..1000 {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let at = IVec3::new(
+                (seed >> 8) as i32 % span.x,
+                (seed >> 14) as i32 % span.y,
+                (seed >> 20) as i32 % span.z,
+            ) - span / 2;
+            if (seed >> 30) & 1 == 0 {
+                map.insert_chunk(at, Chunk::new());
+                present.insert(at);
+            } else {
+                map.remove_chunk(at);
+                present.remove(&at);
+            }
+            for x in -span.x..span.x {
+                for y in -span.y..span.y {
+                    for z in -span.z..span.z {
+                        let chunk = IVec3::new(x, y, z);
+                        assert_eq!(map.is_chunk_loaded(chunk), present.contains(&chunk));
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn the_floor_is_the_deepest_bottom_until_set() {
