@@ -2160,3 +2160,101 @@ fn bench_meshing_tasks() {
         }),
     );
 }
+
+/// What the textures alive on the device cost each frame's encoding, apart from the textures
+/// drawn: wgpu sizes the tables of each render pass's and each command buffer's tracking to
+/// the highest texture index alive (`wgpu_core::track`, `set_size`). Times `finish` and
+/// `submit` of frames of `PASSES` render passes each, in one command encoder or in one each as
+/// Bevy's render systems record them, with 200 to 8,000 textures alive that no pass uses, on
+/// lavapipe (the CPU's device: the numbers are wgpu's own work, not a GPU's).
+///
+/// ```sh
+/// cargo test -p client --release --lib world::rendering::bench::bench_texture_tracking -- \
+///     --ignored --nocapture --test-threads 1
+/// ```
+#[test]
+#[ignore = "benchmark: run it in release with --ignored"]
+fn bench_texture_tracking() {
+    const PASSES: usize = 60;
+    const FRAMES: usize = 300;
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.enumerate_adapters(wgpu::Backends::VULKAN))
+        .into_iter()
+        .find(|adapter| adapter.get_info().device_type == wgpu::DeviceType::Cpu)
+        .expect("lavapipe");
+    let (device, queue) =
+        block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+    let texture = |size: u32, usage| {
+        device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width: size,
+                height: size,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage,
+            view_formats: &[],
+        })
+    };
+    let targets: Vec<_> = (0..PASSES)
+        .map(|_| {
+            texture(8, wgpu::TextureUsages::RENDER_ATTACHMENT)
+                .create_view(&wgpu::TextureViewDescriptor::default())
+        })
+        .collect();
+    let mut idle = Vec::new();
+    let mut results = Vec::new();
+    for alive in [200, 1_800, 4_000, 8_000] {
+        idle.resize_with(alive.max(idle.len()), || {
+            texture(8, wgpu::TextureUsages::TEXTURE_BINDING)
+        });
+        idle.truncate(alive);
+        for encoders in [1, PASSES] {
+            let (mut finish, mut submit) = (Vec::new(), Vec::new());
+            for frame in 0..FRAMES + 20 {
+                let mut commands = Vec::new();
+                let mut finishing = Duration::ZERO;
+                for targets in targets.chunks(PASSES / encoders) {
+                    let mut encoder = device.create_command_encoder(&Default::default());
+                    for target in targets {
+                        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                                view: target,
+                                depth_slice: None,
+                                resolve_target: None,
+                                ops: wgpu::Operations::default(),
+                            })],
+                            ..Default::default()
+                        });
+                    }
+                    let start = Instant::now();
+                    commands.push(encoder.finish());
+                    finishing += start.elapsed();
+                }
+                let start = Instant::now();
+                queue.submit(commands);
+                let submitting = start.elapsed();
+                device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+                // the first frames warm the pools of wgpu up
+                if frame >= 20 {
+                    finish.push(finishing.as_secs_f64() * 1e3);
+                    submit.push(submitting.as_secs_f64() * 1e3);
+                }
+            }
+            let result = json!({
+                "textures_alive": alive,
+                "passes": PASSES,
+                "encoders": encoders,
+                "finish_ms": summary(finish),
+                "submit_ms": summary(submit),
+            });
+            println!("BENCH_RESULT {result}");
+            results.push(result);
+        }
+    }
+    write_results("texture_tracking", Value::Array(results));
+}

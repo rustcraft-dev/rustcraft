@@ -423,6 +423,57 @@ fn scene_stats(h: &mut super::harness::Harness) -> serde_json::Value {
     })
 }
 
+/// The images of the main world that go to the GPU, by owner: the folder of the file loaded, or
+/// for an image made at run time its label, else its size and format. Each is one texture of
+/// wgpu once uploaded. Those read on the CPU only are counted apart.
+fn texture_census(h: &mut super::harness::Harness) -> serde_json::Value {
+    use bevy::asset::RenderAssetUsages;
+    use std::collections::BTreeMap;
+
+    let world = h.world();
+    let server = world.resource::<AssetServer>();
+    let mut owners: BTreeMap<String, usize> = BTreeMap::new();
+    let mut cpu_only = 0;
+    for (id, image) in world.resource::<Assets<Image>>().iter() {
+        if !image.asset_usage.contains(RenderAssetUsages::RENDER_WORLD) {
+            cpu_only += 1;
+            continue;
+        }
+        let descriptor = &image.texture_descriptor;
+        let owner = match server.get_path(id) {
+            Some(path) => {
+                let path = path.path().to_string_lossy().into_owned();
+                match path.rsplit_once('/') {
+                    Some((folder, _)) => format!("file {folder}/"),
+                    None => format!("file {path}"),
+                }
+            }
+            None => match descriptor.label {
+                Some(label) => format!("label {label}"),
+                None => format!(
+                    "made {}x{}x{} {:?} mips {}",
+                    descriptor.size.width,
+                    descriptor.size.height,
+                    descriptor.size.depth_or_array_layers,
+                    descriptor.format,
+                    descriptor.mip_level_count,
+                ),
+            },
+        };
+        *owners.entry(owner).or_default() += 1;
+    }
+    let mut owners: Vec<_> = owners.into_iter().collect();
+    owners.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+    serde_json::json!({
+        "images": owners.iter().map(|(_, count)| count).sum::<usize>(),
+        "cpu_only": cpu_only,
+        "owners": owners
+            .into_iter()
+            .map(|(owner, count)| serde_json::json!([owner, count]))
+            .collect::<Vec<_>>(),
+    })
+}
+
 /// What a change of the look of the chunks costs the frames that draw it, at the render distance
 /// `BENCH_RD` (default 8), once every chunk is drawn: a change of their materials, as the zones,
 /// the night vision and the brightness made before (Bevy prepares, specializes and bins every
@@ -923,6 +974,16 @@ fn bench_render_thread() {
         }
     }
     let settled = start.elapsed().as_secs_f64();
+    // `BENCH_EXTRA_TEXTURES` textures more, alive but never drawn: what the count of textures
+    // alone costs the render thread
+    let extra = env("BENCH_EXTRA_TEXTURES", 0.) as usize;
+    let _extra: Vec<Handle<Image>> = (0..extra)
+        .map(|_| {
+            h.world_mut()
+                .resource_mut::<Assets<Image>>()
+                .add(Image::default())
+        })
+        .collect();
     // The player's camera draws into the image of the screen: a window without a surface draws
     // nothing
     let image = bevy::camera::RenderTarget::Image(h.target.clone().into());
@@ -947,10 +1008,12 @@ fn bench_render_thread() {
     let result = serde_json::json!({
         "render_distance": render,
         "settled_s": settled,
+        "extra_textures": extra,
         "chunks": h.world().resource::<ClientWorldMap>().blocks.chunk_count(),
         "drawn": scene_stats(&mut h),
         "frames": percentiles(&mut frames),
         "views": census_of_the_views(&mut h, &census),
+        "textures": texture_census(&mut h),
     });
     println!("BENCH_RESULT {result}");
     // The numbers are worth nothing if a pipeline was refused: what it draws is missing
