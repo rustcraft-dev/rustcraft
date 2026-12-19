@@ -896,6 +896,290 @@ fn bench_flight() {
     }
 }
 
+/// What a chunk mesh shown costs the main thread. The player jumps far (`/tp`) and stands still
+/// while the chunks of the new place arrive and are shown, `BENCH_JUMPS` times (4), with the
+/// minimap on and the shadows as the owner plays; each frame's main schedule is timed, and, with
+/// the systems timed (`BENCH_SYSTEMS`), each main-world system's time in a frame is regressed on
+/// the chunk meshes shown in it: the systems whose time grows with them are printed, with the ms
+/// per 100 meshes shown in one frame. The UI's changes that would force Bevy's layout
+/// (`ui::widgets::layout_gate`) are counted in the frames with and without meshes shown.
+///
+/// ```sh
+/// BENCH_SYSTEMS=1 BENCH_RD=16 cargo test -p client --release --lib \
+///     e2e::bench::bench_mesh_shown -- --ignored --nocapture --test-threads 1
+/// ```
+#[test]
+#[ignore = "benchmark: run it in release with --ignored"]
+fn bench_mesh_shown() {
+    use std::collections::HashMap;
+
+    use bevy::app::MainScheduleOrder;
+    use bevy::ecs::schedule::Schedules;
+    use bevy::ui::{ComputedUiRenderTargetInfo, ContentSize};
+
+    use super::harness::{Harness, Options};
+    use crate::perf_report::systems::Place;
+    use crate::world::{ClientWorldMap, MeshTriangles};
+    use shared::players::game_mode::GameMode;
+
+    /// The chunk meshes shown in the frame, and the UI's entities whose change forces a layout.
+    #[derive(Resource, Default)]
+    struct Shown {
+        meshes: u32,
+        laid_out: Vec<(&'static str, Entity)>,
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn count_shown(
+        mut shown: ResMut<Shown>,
+        meshes: Query<(), (With<MeshTriangles>, Changed<Mesh3d>)>,
+        node: Query<Entity, (With<Node>, Changed<Node>)>,
+        added: Query<Entity, (With<Node>, Added<ComputedNode>)>,
+        parent: Query<Entity, (With<Node>, Changed<ChildOf>)>,
+        children: Query<Entity, (With<Node>, Changed<Children>)>,
+        content: Query<Entity, (With<Node>, Changed<ContentSize>)>,
+        scroll: Query<Entity, (With<Node>, Changed<ScrollPosition>)>,
+        transform: Query<Entity, (With<Node>, Changed<UiTransform>)>,
+        target: Query<Entity, (With<Node>, Changed<ComputedUiRenderTargetInfo>)>,
+        mut removed: RemovedComponents<Node>,
+    ) {
+        shown.meshes = meshes.iter().count() as u32;
+        let mut laid_out = Vec::new();
+        for (kind, entities) in [
+            ("Node", node.iter().collect::<Vec<_>>()),
+            ("ComputedNode added", added.iter().collect()),
+            ("ChildOf", parent.iter().collect()),
+            ("Children", children.iter().collect()),
+            ("ContentSize", content.iter().collect()),
+            ("ScrollPosition", scroll.iter().collect()),
+            ("UiTransform", transform.iter().collect()),
+            ("render target", target.iter().collect()),
+            ("Node removed", removed.read().collect()),
+        ] {
+            laid_out.extend(entities.into_iter().map(|e| (kind, e)));
+        }
+        shown.laid_out = laid_out;
+    }
+
+    let env = |name: &str, default: f64| {
+        std::env::var(name)
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(default)
+    };
+    let render = env("BENCH_RD", 16.) as u32;
+    let jumps = env("BENCH_JUMPS", 4.) as u32;
+    let fly = env("BENCH_FLY", 0.);
+    let folder = GameFolder::new()
+        .with_file(
+            "video.ron",
+            &format!("(render_distance: {render}, shadows: true)"),
+        )
+        .with_file(
+            "interface.ron",
+            "(hints: Off, minimap: On, fps_counter: Number)",
+        );
+    // `BENCH_WORLD`: a copy of that saved world (a round one), joined as `BENCH_PLAYER`, flying
+    let source = std::env::var("BENCH_WORLD").ok();
+    let folder = match &source {
+        Some(source) => folder.with_world_copy("Shown", std::path::Path::new(source)),
+        None => folder
+            .with_seeded_world("Shown", 7, 0, web_time::Duration::ZERO)
+            .with_player("Shown", "Tester", |player| {
+                player.position = Vec3::new(0., 140., 0.);
+                player.game_mode = GameMode::Creative;
+                player.is_flying = true;
+            }),
+    };
+    let mut h = Harness::start(
+        folder,
+        Options {
+            width: 1280,
+            height: 720,
+            player_name: source.and(std::env::var("BENCH_PLAYER").ok()),
+            ..Options::default()
+        },
+    );
+    h.wait_for(&L::lang("home.singleplayer"), super::harness::STARTUP);
+    h.click(&L::lang("home.singleplayer"));
+    h.play_world("Shown");
+    h.wait_for_game_state(GameState::Game, SERVER);
+
+    /// Runs frames until the chunks held stop changing for 3 s, at most `limit` s.
+    fn settle(h: &mut Harness, limit: f64, mut each: impl FnMut(&mut Harness)) {
+        let start = Instant::now();
+        let mut last = (usize::MAX, Instant::now());
+        while last.1.elapsed().as_secs_f64() < 3. && start.elapsed().as_secs_f64() < limit {
+            each(h);
+            let held = h.world().resource::<ClientWorldMap>().blocks.chunk_count();
+            if held != last.0 {
+                last = (held, Instant::now());
+            }
+        }
+    }
+    settle(&mut h, 180., |h| h.frames(1));
+    h.world_mut().init_resource::<Shown>();
+    h.world_mut()
+        .resource_mut::<Schedules>()
+        .add_systems(Last, count_shown);
+    h.frames(2);
+
+    let timed = std::env::var_os("BENCH_SYSTEMS").is_some();
+    shared::perf::set_enabled(timed);
+    crate::perf_report::systems::take_seconds();
+    // by frame: the meshes shown, the main schedule's wall time (ms), each system's time (ms)
+    let mut frames: Vec<(u32, f64, HashMap<String, f64>)> = Vec::new();
+    // the UI's changes forcing a layout, by kind and entity, in frames with and without meshes
+    let mut ui: [HashMap<(&'static str, String), u32>; 2] = Default::default();
+    // by frames with and without meshes: the frames, those the UI was laid out in (with the
+    // systems timed), those the player moved in
+    let mut ui_frames = [[0u32; 3]; 2];
+    let mut was = None;
+    let mut frame = |h: &mut Harness| {
+        let world = h.app.world_mut();
+        let start = Instant::now();
+        world.resource_scope(|world, order: Mut<MainScheduleOrder>| {
+            for &label in &order.labels {
+                let _ = world.try_run_schedule(label);
+            }
+        });
+        let main = start.elapsed().as_secs_f64() * 1e3;
+        let apps = h.app.sub_apps_mut();
+        for sub_app in apps.sub_apps.values_mut() {
+            sub_app.extract(apps.main.world_mut());
+            sub_app.update();
+        }
+        apps.main.world_mut().clear_trackers();
+        let shown = std::mem::take(&mut *h.world_mut().resource_mut::<Shown>());
+        let with = (shown.meshes > 0) as usize;
+        let world = h.world_mut();
+        let at = world
+            .query_filtered::<&Transform, With<crate::player::CurrentPlayerMarker>>()
+            .single(world)
+            .ok()
+            .map(|t| t.translation);
+        let moved = std::mem::replace(&mut was, at) != at;
+        for (kind, entity) in shown.laid_out {
+            let what = describe(h.world(), entity);
+            *ui[with].entry((kind, what)).or_default() += 1;
+        }
+        let systems: HashMap<String, f64> = crate::perf_report::systems::take_seconds()
+            .into_iter()
+            .filter(|s| !matches!(s.place, Place::Render | Place::Wrapper | Place::Elsewhere))
+            .map(|s| (format!("{:?} {}", s.place, s.name), s.total_ms))
+            .collect();
+        let laid_out = systems
+            .keys()
+            .any(|name| name.ends_with("ui_layout_system"));
+        for (count, add) in ui_frames[with].iter_mut().zip([true, laid_out, moved]) {
+            *count += add as u32;
+        }
+        frames.push((shown.meshes, main, systems));
+    };
+    if fly > 0. {
+        // `BENCH_FLY`: seconds of a flight straight on at sprint, the chunks streaming in
+        super::portal_far_shot::look_along(&mut h, Vec3::new(1.0, 0.0, 0.0));
+        h.key_down(KeyCode::ControlLeft);
+        h.key_down(KeyCode::KeyW);
+        let start = Instant::now();
+        while start.elapsed().as_secs_f64() < fly {
+            frame(&mut h);
+        }
+        h.key_up(KeyCode::KeyW);
+        h.key_up(KeyCode::ControlLeft);
+    } else {
+        for jump in 0..jumps {
+            let x = 3000. * (jump + 1) as f32;
+            h.command(&format!("/tp {x} 140 0"));
+            settle(&mut h, 120., &mut frame);
+        }
+    }
+
+    // The main schedule's time by the meshes shown in the frame
+    let n = frames.len() as f64;
+    println!("{} frames at RD {render}", frames.len());
+    for (lo, hi) in [(0, 0), (1, 9), (10, 29), (30, 99), (100, u32::MAX)] {
+        let mut times: Vec<f64> = frames
+            .iter()
+            .filter(|(m, ..)| (lo..=hi).contains(m))
+            .map(|(_, t, _)| *t)
+            .collect();
+        if times.is_empty() {
+            continue;
+        }
+        let mean = times.iter().sum::<f64>() / times.len() as f64;
+        let meshes: f64 = frames
+            .iter()
+            .filter(|(m, ..)| (lo..=hi).contains(m))
+            .map(|(m, ..)| *m as f64)
+            .sum::<f64>()
+            / times.len() as f64;
+        println!(
+            "  {lo:>3}..{hi:<10} meshes shown: {:>5} frames, {meshes:>6.1} meshes, main schedule \
+             mean {mean:.2} ms, {}",
+            times.len(),
+            percentiles(&mut times)
+        );
+    }
+    let regress = |ys: &dyn Fn(usize) -> f64| {
+        let mx = frames.iter().map(|f| f.0 as f64).sum::<f64>() / n;
+        let my = (0..frames.len()).map(ys).sum::<f64>() / n;
+        let (mut sxy, mut sxx) = (0.0, 0.0);
+        for (i, f) in frames.iter().enumerate() {
+            let dx = f.0 as f64 - mx;
+            sxy += dx * (ys(i) - my);
+            sxx += dx * dx;
+        }
+        (sxy / sxx.max(1e-9), my)
+    };
+    let (slope, mean) = regress(&|i| frames[i].1);
+    println!(
+        "Main schedule: {:.3} ms per 100 meshes shown in a frame (mean {mean:.2} ms per frame)",
+        slope * 100.
+    );
+
+    // The UI's changes that force a layout, with and without meshes shown in the frame
+    for (with, what) in [(1, "with meshes shown"), (0, "without")] {
+        let [all, laid, moved] = ui_frames[with];
+        println!(
+            "UI laid out in {laid} of {all} frames {what} (the player moved in {moved}); the \
+             changes the layout reads, per frame:"
+        );
+        let mut by_label: HashMap<String, u32> = HashMap::new();
+        for ((kind, entity), count) in &ui[with] {
+            *by_label.entry(format!("{kind:<18} {entity}")).or_default() += count;
+        }
+        let mut by_label: Vec<_> = by_label.into_iter().collect();
+        by_label.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+        for (what, count) in by_label.into_iter().take(15) {
+            println!("  {:>6.3}  {what}", count as f64 / all.max(1) as f64);
+        }
+    }
+    if !timed {
+        println!("Systems not timed: set BENCH_SYSTEMS=1");
+        return;
+    }
+    let mut names: Vec<String> = frames
+        .iter()
+        .flat_map(|f| f.2.keys().cloned())
+        .collect::<std::collections::HashSet<_>>()
+        .into_iter()
+        .collect();
+    names.sort();
+    let mut slopes: Vec<(f64, f64, &String)> = names
+        .iter()
+        .map(|name| {
+            let (slope, mean) = regress(&|i| frames[i].2.get(name).copied().unwrap_or(0.0));
+            (slope * 100., mean, name)
+        })
+        .collect();
+    slopes.sort_by(|a, b| b.0.total_cmp(&a.0));
+    println!("Main-world systems, ms per 100 meshes shown in a frame / mean ms per frame:");
+    for (slope, mean, name) in slopes.iter().take(30) {
+        println!("  {slope:>7.3} / {mean:>6.3}  {name}");
+    }
+}
+
 /// The render thread of a player standing still, once the chunks of its render distance are all
 /// shown, with the shaders High as the owner plays: the performance report records the systems
 /// of the render world (`BENCH_SYSTEMS`) for `BENCH_SECONDS` (20 s) and is copied to `BENCH_OUT`
@@ -2327,6 +2611,25 @@ fn label(world: &World, entity: Entity) -> String {
         "{} / {}",
         name.unwrap_or_else(|| "?".into()),
         ours.unwrap_or_else(|| "?".into())
+    )
+}
+
+/// The entity's `label`, or, with no name and no component of ours on it or above, its components.
+fn describe(world: &World, entity: Entity) -> String {
+    let named = label(world, entity);
+    if named != "? / ?" {
+        return named;
+    }
+    world.inspect_entity(entity).map_or_else(
+        |_| "despawned".to_string(),
+        |infos| {
+            let names: Vec<String> = infos
+                .map(|info| info.name().shortname().to_string())
+                .filter(|name| !name.starts_with("Computed") && !name.contains("Transform"))
+                .take(8)
+                .collect();
+            names.join(", ")
+        },
     )
 }
 

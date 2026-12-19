@@ -16,6 +16,24 @@ struct Output {
     stacked: Vec<Entity>,
 }
 
+impl Output {
+    /// Whether `self` is `other`, the transforms within a thousandth of a pixel: one composed
+    /// without the layout (a move by a `UiTransform` alone) rounds otherwise than the layout.
+    fn matches(&self, other: &Output) -> bool {
+        let near = |a: &Option<UiGlobalTransform>, b: &Option<UiGlobalTransform>| match (a, b) {
+            (Some(a), Some(b)) => a.affine().abs_diff_eq(b.affine(), 1e-3),
+            (a, b) => a == b,
+        };
+        self.stacked == other.stacked
+            && self.nodes.len() == other.nodes.len()
+            && self
+                .nodes
+                .iter()
+                .zip(&other.nodes)
+                .all(|(a, b)| a.0 == b.0 && a.1 == b.1 && near(&a.2, &b.2))
+    }
+}
+
 fn output(world: &World, tree: &[Entity]) -> Output {
     let alive: Vec<Entity> = tree
         .iter()
@@ -54,6 +72,15 @@ fn full_pass(h: &mut Harness, tree: &[Entity]) {
         }
     }
     h.frames(1);
+}
+
+/// Writes `size` on the computed node of `entity`, unseen by the layout.
+fn set_size(world: &mut World, entity: Entity, size: Vec2) {
+    world
+        .get_mut::<ComputedNode>(entity)
+        .unwrap()
+        .bypass_change_detection()
+        .size = size;
 }
 
 #[test]
@@ -108,13 +135,14 @@ fn the_ui_laid_out_only_on_a_change_matches_a_full_layout_after_each_kind_of_cha
     ));
     let inner = spawn((fixed(10, 10), ZIndex(0)));
     let label = world.spawn((Text::new("one"), ZIndex(0))).id();
+    let digits = world.spawn((Text::new("1234"), ZIndex(0))).id();
     world.entity_mut(panel).insert(ParkWhileHidden);
     world
         .entity_mut(root)
-        .add_children(&[a, label, scroll, panel, b]);
+        .add_children(&[a, label, digits, scroll, panel, b]);
     world.entity_mut(scroll).add_child(tall);
     world.entity_mut(panel).add_child(inner);
-    let mut tree = vec![root, a, b, scroll, tall, panel, inner, label];
+    let mut tree = vec![root, a, b, scroll, tall, panel, inner, label, digits];
     h.frames(3);
 
     // a still frame lays nothing out again: what the layout wrote is left as it is
@@ -148,10 +176,45 @@ fn the_ui_laid_out_only_on_a_change_matches_a_full_layout_after_each_kind_of_cha
             }),
         ),
         (
+            "a text kept to its size",
+            Box::new(move |w, _| {
+                // (the default font is monospace)
+                w.get_mut::<Text>(digits).unwrap().0 = "5678".into();
+            }),
+        ),
+        (
+            "a text of another size",
+            Box::new(move |w, _| {
+                w.get_mut::<Text>(digits).unwrap().0 = "-56789".into();
+            }),
+        ),
+        (
             "a transform",
             Box::new(move |w, _| {
                 *w.get_mut::<UiTransform>(b).unwrap() =
                     UiTransform::from_translation(Val2::px(5.0, 7.0));
+            }),
+        ),
+        (
+            "a transform of a node and of its child",
+            Box::new(move |w, _| {
+                *w.get_mut::<UiTransform>(scroll).unwrap() = UiTransform {
+                    translation: Val2::px(3.0, -4.0),
+                    scale: Vec2::new(1.5, 0.8),
+                    rotation: Rot2::degrees(30.0),
+                };
+                *w.get_mut::<UiTransform>(tall).unwrap() =
+                    UiTransform::from_translation(Val2::percent(10.0, 5.0));
+            }),
+        ),
+        (
+            "a transform of a node with a child",
+            Box::new(move |w, _| {
+                *w.get_mut::<UiTransform>(scroll).unwrap() = UiTransform {
+                    translation: Val2::px(-6.0, 2.0),
+                    rotation: Rot2::degrees(-15.0),
+                    ..UiTransform::IDENTITY
+                };
             }),
         ),
         (
@@ -221,15 +284,29 @@ fn the_ui_laid_out_only_on_a_change_matches_a_full_layout_after_each_kind_of_cha
         ),
     ];
     for (change, step) in steps {
+        // a node moved by its transform alone, or a text kept to its size, needs no layout
+        let unlaid = change.starts_with("a transform") || change.ends_with("to its size");
+        let size = h.world().get::<ComputedNode>(a).unwrap().size;
+        if unlaid {
+            set_size(h.world_mut(), a, stale);
+        }
         step(h.world_mut(), &mut tree);
         // a panel is parked after the layout of the frame that hides it
         h.frames(2);
+        if unlaid {
+            assert_eq!(
+                h.world().get::<ComputedNode>(a).unwrap().size(),
+                stale,
+                "after {change}, the UI was laid out again"
+            );
+            set_size(h.world_mut(), a, size);
+        }
         let gated = output(h.world(), &tree);
         full_pass(&mut h, &tree);
-        assert_eq!(
-            gated,
-            output(h.world(), &tree),
-            "after {change}, the layout or the stack differs from a full one"
+        let full = output(h.world(), &tree);
+        assert!(
+            gated.matches(&full),
+            "after {change}, the layout or the stack differs from a full one:\n{gated:?}\n{full:?}"
         );
         if change == "a text spawned into a parked panel" {
             // a text never laid out is not measured again in each frame, which would lay the

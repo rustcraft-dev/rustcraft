@@ -13,13 +13,29 @@
 //! once added: `ui_layout_system` is taken out of `PostUpdate` and added back, at the same place,
 //! with one; `ui_stack_system`, private to Bevy, is alone in its set `UiSystems::Stack`, which
 //! takes the condition, and runs after the scan.
+//!
+//! A node moved by its `UiTransform` alone (a mark of the minimap, in every frame of a flight among
+//! mobs) changes nothing Taffy computes: the layout reads the transform only to compose the
+//! `UiGlobalTransform` of the node and of its descendants. When nothing else changed, the scan
+//! composes them itself (`move_by_transforms`), as the layout would, and the layout does not run.
+//!
+//! A text written again is measured again, which changes its `ContentSize`, the measure Taffy
+//! reads, even when the text keeps its size (the coordinates under the minimap, in every frame of
+//! a flight). Bevy keeps the measure to itself: it is measured once more here (`note_text_sizes`),
+//! as Bevy does, and a text whose measure gives one size at any width, the same as before, changes
+//! nothing Taffy computes.
 
 use bevy::{
-    ecs::schedule::ScheduleCleanupPolicy,
+    ecs::{
+        entity::{EntityHashMap, EntityHashSet},
+        schedule::ScheduleCleanupPolicy,
+    },
+    math::Affine2,
     prelude::*,
+    text::{ComputedTextBlock, FontCx, LayoutCx, LineBreak, RemSize, TextPipeline},
     ui::{
-        ui_layout_system, ComputedStackIndex, ComputedUiRenderTargetInfo, ContentSize,
-        IgnoreScroll, LayoutConfig, UiSystems,
+        ui_layout_system, widget::TextUiReader, ComputedStackIndex, ComputedUiRenderTargetInfo,
+        ContentSize, IgnoreScroll, LayoutConfig, UiGlobalTransform, UiSystems,
     },
 };
 
@@ -40,9 +56,15 @@ pub(super) fn plugin(app: &mut App) {
     // `ui_layout_system` as `bevy_ui::UiPlugin` adds it, with a condition; the scan in the same
     // set runs after every system ordered before the layout, as a condition would
     app.init_resource::<UiChanges>()
+        .init_resource::<Placed>()
+        .init_resource::<TextSizes>()
         .add_systems(
             PostUpdate,
             (
+                // after Bevy's measures (`UiSystems::Content`)
+                note_text_sizes
+                    .in_set(UiSystems::Layout)
+                    .before(note_ui_changes),
                 note_ui_changes
                     .in_set(UiSystems::Layout)
                     .before(ui_layout_system),
@@ -73,13 +95,105 @@ struct UiChanges {
 // all nodes, each term once for both; those few nodes have in queries of their own, which visit
 // their few archetypes only.
 
+/// The `UiTransform` each node's `UiGlobalTransform` was last composed with, by the layout or by
+/// `move_by_transforms`: what a transform changed since is undone from it.
+#[derive(Resource, Default)]
+struct Placed(EntityHashMap<UiTransform>);
+
+/// What `move_by_transforms` reads and writes: the nodes, their global transforms and children.
+type Movable<'w, 's> = (
+    Query<
+        'w,
+        's,
+        (
+            Option<&'static ComputedNode>,
+            &'static ComputedUiRenderTargetInfo,
+        ),
+        With<Node>,
+    >,
+    Query<'w, 's, &'static mut UiGlobalTransform, With<Node>>,
+    Query<'w, 's, &'static Children, With<Node>>,
+);
+
+/// The size of each text whose measure gives one size whatever the width it is given, as last
+/// measured, and the texts measured again in this frame to the same such size.
+#[derive(Resource, Default)]
+struct TextSizes {
+    fixed: EntityHashMap<Vec2>,
+    same: EntityHashSet,
+}
+
+/// Measures again, as Bevy's `measure_text_system` did in this frame, each text it measured (whose
+/// `ContentSize` changed), and notes those measured to the same size as before, at any width.
+/// Taffy asks a text measured `min` wide at least and `max` wide at most (`TextMeasure`) for a
+/// width between, at which it is laid out: when `min` and `max` are the same, nothing in it can
+/// break (its least width is its whole line), and it is that size at any width. A text that
+/// does not wrap is `max` at any width (`FixedMeasure`).
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+fn note_text_sizes(
+    mut sizes: ResMut<TextSizes>,
+    mut texts: Query<
+        (
+            Entity,
+            &TextLayout,
+            &mut ComputedTextBlock,
+            &ComputedUiRenderTargetInfo,
+        ),
+        (With<Node>, With<Text>, Changed<ContentSize>),
+    >,
+    fonts: Res<Assets<Font>>,
+    mut reader: TextUiReader,
+    mut pipeline: ResMut<TextPipeline>,
+    mut font_system: ResMut<FontCx>,
+    mut layout_cx: ResMut<LayoutCx>,
+    rem_size: Res<RemSize>,
+) {
+    sizes.same.clear();
+    for (entity, layout, mut computed, target) in &mut texts {
+        // the same call as Bevy's, on the same text: it leaves the block as Bevy's left it
+        let measured = pipeline.create_text_measure(
+            entity,
+            &fonts,
+            reader.iter(entity),
+            target.scale_factor(),
+            layout,
+            computed.bypass_change_detection(),
+            &mut font_system,
+            &mut layout_cx,
+            target.logical_size(),
+            rem_size.0,
+        );
+        let fixed = measured.ok().and_then(|measure| {
+            (layout.linebreak == LineBreak::NoWrap || measure.min == measure.max)
+                .then_some(measure.max)
+        });
+        let before = match fixed {
+            Some(size) => sizes.fixed.insert(entity, size),
+            None => sizes.fixed.remove(&entity),
+        };
+        if fixed.is_some() && before == fixed {
+            sizes.same.insert(entity);
+        }
+    }
+}
+
+/// The nodes whose `UiTransform` changed since the last scan.
+type Moved<'w, 's> =
+    Query<'w, 's, (Entity, &'static UiTransform), (With<Node>, Changed<UiTransform>)>;
+
 /// Notes what changed since the last scan. The layout reads a node's style, measure, scroll or
 /// target (window size, scale), its transform, outline or rounding, its children, its parent, a
 /// node added, given back its `ComputedNode` (`ParkWhileHidden`) or removed. The stack reads the
-/// z-indices and the trees: a node added, parked or removed, moved, its children changed.
+/// z-indices and the trees: a node added, parked or removed, moved, its children changed. A
+/// change of transforms alone is applied here, without the layout (`move_by_transforms`).
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn note_ui_changes(
     mut changes: ResMut<UiChanges>,
+    (mut placed, transformed, mut movable): (ResMut<Placed>, Moved, Movable),
+    (mut sizes, measured): (
+        ResMut<TextSizes>,
+        Query<Entity, (With<Node>, Changed<ContentSize>)>,
+    ),
     // read by both
     trees: Query<(), (With<Node>, Or<(Changed<ChildOf>, Added<ComputedNode>)>)>,
     parents: Query<(), (With<Node>, Changed<Children>)>,
@@ -90,9 +204,7 @@ fn note_ui_changes(
             With<Node>,
             Or<(
                 Changed<Node>,
-                Changed<ContentSize>,
                 Changed<ScrollPosition>,
-                Changed<UiTransform>,
                 Changed<ComputedUiRenderTargetInfo>,
             )>,
         ),
@@ -130,10 +242,83 @@ fn note_ui_changes(
         .count()
         > 0;
     let both = moved || !trees.is_empty() || !parents.is_empty();
-    let removed_node = removed_nodes.read().count() > 0;
+    let mut removed_node = false;
+    for entity in removed_nodes.read() {
+        removed_node = true;
+        placed.0.remove(&entity);
+        sizes.fixed.remove(&entity);
+    }
+    // a text measured again to the same size changes nothing the layout computes
+    let measured = measured.iter().any(|e| !sizes.same.contains(&e));
     let removed_stacked =
         removed_stacked.read().count() + removed_z.read().count() + removed_global_z.read().count()
             > 0;
-    changes.layout = both || removed_node || !laid_out.is_empty() || !styled.is_empty();
+    changes.layout = both || removed_node || measured || !laid_out.is_empty() || !styled.is_empty();
     changes.stack = both || removed_stacked || !stacked.is_empty() || !global.is_empty();
+    if !transformed.is_empty() {
+        // the layout composes the moves of the frames it runs in; the others are composed here,
+        // if each node moved was placed before
+        changes.layout = changes.layout || !move_by_transforms(&transformed, &placed, &mut movable);
+        for (entity, transform) in &transformed {
+            placed.0.insert(entity, *transform);
+        }
+    }
+}
+
+/// Composes the `UiGlobalTransform` of each node `moved` by its `UiTransform`, and those of its
+/// descendants, as `ui_layout_system` would: it places a node at `parent * local_centre *
+/// transform`, and its descendants from it. The transform the node was placed with is taken off
+/// on the right and the new one put on, and the change of the node is put on its descendants on
+/// the left. Returns false, writing nothing, if a node moved was never placed or is not laid out
+/// (parked), for the layout to place it.
+fn move_by_transforms(
+    moved: &Moved,
+    placed: &Placed,
+    (nodes, globals, children): &mut Movable,
+) -> bool {
+    // as the layout resolves a transform: in physical px, against the node's size and the target's
+    let affine =
+        |transform: &UiTransform, node: &ComputedNode, target: &ComputedUiRenderTargetInfo| {
+            transform.compute_affine(
+                node.inverse_scale_factor.recip(),
+                node.size,
+                target.physical_size().as_vec2(),
+            )
+        };
+    let mut moves: Vec<(Entity, Affine2, Affine2)> = Vec::new();
+    for (entity, transform) in moved {
+        let (Some(before), Ok((Some(node), target))) = (placed.0.get(&entity), nodes.get(entity))
+        else {
+            return false;
+        };
+        let undone = affine(before, node, target);
+        if undone.matrix2.determinant() == 0.0 {
+            return false;
+        }
+        moves.push((entity, undone.inverse(), affine(transform, node, target)));
+    }
+    // (the moves of a node and of one of its descendants compose in any order: one is put on
+    // the right of the descendant's transform, the other on its left)
+    for (entity, undo, redo) in moves {
+        let Ok(mut global) = globals.get_mut(entity) else {
+            continue;
+        };
+        let was = global.affine();
+        let now = was * undo * redo;
+        *global = now.into();
+        let change = now * was.inverse();
+        let mut below: Vec<Entity> = children
+            .get(entity)
+            .map_or_else(|_| Vec::new(), |c| c.iter().collect());
+        while let Some(child) = below.pop() {
+            let Ok(mut global) = globals.get_mut(child) else {
+                continue;
+            };
+            *global = (change * global.affine()).into();
+            if let Ok(grandchildren) = children.get(child) {
+                below.extend(grandchildren.iter());
+            }
+        }
+    }
+    true
 }
