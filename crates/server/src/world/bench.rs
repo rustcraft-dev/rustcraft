@@ -1263,6 +1263,7 @@ fn bench_combat_aim() {
                 seen: Some(tick as f64 - 5.0),
                 cap_ticks: rewind_cap_ticks(None, 0),
             },
+            near: None,
         };
         let start = Instant::now();
         for _ in 0..INPUTS_PER_TICK {

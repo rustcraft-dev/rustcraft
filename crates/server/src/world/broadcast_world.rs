@@ -1,4 +1,5 @@
 use crate::init::{RealtimeTick, ServerTime};
+use crate::mob::grid::MobGrid;
 use crate::network::extensions::SendGameMessageExtension;
 use crate::world::data::{KeptChunks, SentChunks, ServerWorldMap};
 use crate::world::dropped_items::dropped_items_update;
@@ -254,6 +255,8 @@ pub fn broadcast_world_state(
     let (moved_items, rested_items) = world_map.dropped_items.take_moves();
     changed_items.extend(rested_items);
     let changed_mobs = std::mem::take(&mut world_map.changed_mobs);
+    // The mobs that may have moved, filed again in the grid, after every move of the tick
+    (world_map.awake_mobs).file_restless(&world_map.mobs, &changed_mobs, chunks.globes());
     let slain_mobs = std::mem::take(&mut world_map.slain_mobs);
     // The projectiles' motions of this tick go with the other mobs', their ends with their
     // removals (`broadcast_projectiles_system` sends those of the other real-time ticks)
@@ -269,7 +272,8 @@ pub fn broadcast_world_state(
         HashSet::new()
     };
     let mut looks = HashMap::new();
-    // The mobs and the items by where they lie, listed on the first client, once for all
+    // The mobs and the items by where they lie, listed on the first client, once for all: the
+    // mobs' kept by `mob::sleep`, listed here only while every mob is awake
     let mut columns = None;
     let mut item_chunks = None;
 
@@ -284,7 +288,10 @@ pub fn broadcast_world_state(
             .wells(chunks.wells())
             .bodies(chunks.bodies());
         let mobs_scope = shared::perf::scope("server.broadcast.mobs");
-        let columns = columns.get_or_insert_with(|| MobColumns::of(&world_map.mobs));
+        let columns = match world_map.awake_mobs.grid() {
+            Some(grid) => grid,
+            None => &*columns.get_or_insert_with(|| MobGrid::of(&world_map.mobs, chunks.globes())),
+        };
         let news = mob_news(
             &reach,
             &world_map.mobs,
@@ -509,11 +516,11 @@ const MAX_MOTIONS_PER_TICK: usize = 32 * MOTIONS_PER_MESSAGE;
 /// (`MobOutOfView`), and one gone from the world is removed (`MobRemoved`).
 ///
 /// The mobs it holds are looked at one by one, the others only in the chunk columns of its view
-/// (`MobColumns`): not every mob of the world for every client.
+/// (`MobGrid`): not every mob of the world for every client.
 fn mob_news(
     reach: &ChunkReach,
     mobs: &HashMap<MobId, ServerMob>,
-    columns: &MobColumns,
+    columns: &MobGrid,
     changes: MobChanges,
     sent: &mut HashMap<MobId, SentMob>,
 ) -> MobNews {
@@ -542,14 +549,17 @@ fn mob_news(
     });
     let mut newcomers = Vec::new();
     let mut come = |id: MobId| {
-        let mob = &mobs[&id];
+        // the grid forgets a mob gone only once every mob is filed again
+        let Some(mob) = mobs.get(&id) else {
+            return;
+        };
         if !sent.contains_key(&id) && view.holds_mob(mob, 0) {
             newcomers.push((view.distance(mob.position), id));
         }
     };
-    columns.within(&view, &mut come);
+    within(columns, &view, &mut come);
     // the giants are seen from beyond the columns of the view
-    for &id in &columns.giants {
+    for &id in columns.giants() {
         come(id);
     }
     // the others come on the next ticks
@@ -579,110 +589,65 @@ fn mob_news(
     news
 }
 
-/// The mobs of the world by chunk column (x and z), listed once per broadcast for all the
-/// clients: each client looks only at the columns of its view (`MobView`) for the mobs that
-/// come into it, not at every mob of the world.
-struct MobColumns {
-    /// The column of each mob, and its id, sorted by column: all but the giants.
-    mobs: Vec<(IVec2, MobId)>,
-    /// The giants, seen from farther than the columns of a view (`MobView::holds_mob`).
-    giants: Vec<MobId>,
-    /// Where the mobs of each column lie in `mobs`.
-    columns: bevy::platform::collections::HashMap<IVec2, std::ops::Range<usize>>,
-}
-
-impl MobColumns {
-    fn of(mobs: &HashMap<MobId, ServerMob>) -> Self {
-        let giants = mobs
-            .iter()
-            .filter(|(_, mob)| mob.kind.is_giant())
-            .map(|(&id, _)| id)
-            .collect();
-        let mut listed: Vec<(IVec2, MobId)> = mobs
-            .iter()
-            .filter(|(_, mob)| !mob.kind.is_giant())
-            .map(|(&id, mob)| (world_position_to_chunk_position(mob.position).xz(), id))
-            .collect();
-        listed.sort_unstable_by_key(|&(column, _)| (column.x, column.y));
-        let mut columns = bevy::platform::collections::HashMap::default();
-        let mut start = 0;
-        for end in 1..=listed.len() {
-            if end == listed.len() || listed[end].0 != listed[start].0 {
-                columns.insert(listed[start].0, start..end);
-                start = end;
+/// Calls `f` once with each mob of `grid` in the columns `view` may hold without its margin: its
+/// own and those of the twins of its portals. Some outside it, too: `MobView::holds` tells. Each
+/// client looks only at the columns of its view for the mobs that come into it, not at every mob
+/// of the world.
+fn within(grid: &MobGrid, view: &MobView, mut f: impl FnMut(MobId)) {
+    // Over the edges of a round world the columns are not in boxes: each is looked at
+    if view.reach.is_unfolded() || view.twins.iter().any(|twin| twin.land.is_some()) {
+        let reach = view.radius.ceil() as i32 + 1;
+        for (&column, ids) in grid.columns() {
+            let chunk = IVec3::new(column.x, view.level, column.y);
+            let gap = (view.reach.nearest(chunk) - view.reach.center).abs();
+            let by_twin =
+                |area: &TwinArea| area.contains(IVec3::new(column.x, area.twin.y, column.y), 0);
+            if gap.x.max(gap.z) <= reach || view.twins.iter().any(by_twin) {
+                ids.iter().copied().for_each(&mut f);
             }
         }
-        Self {
-            mobs: listed,
-            giants,
-            columns,
-        }
+        return;
     }
-
-    /// Calls `f` once with each mob in the columns `view` may hold without its margin: its own
-    /// and those of the twins of its portals. Some outside it, too: `MobView::holds` tells.
-    fn within(&self, view: &MobView, mut f: impl FnMut(MobId)) {
-        // Over the edges of a round world the columns are not in boxes: each is looked at
-        if view.reach.is_unfolded() || view.twins.iter().any(|twin| twin.land.is_some()) {
-            let reach = view.radius.ceil() as i32 + 1;
-            for (&column, range) in &self.columns {
-                let chunk = IVec3::new(column.x, view.level, column.y);
-                let gap = (view.reach.nearest(chunk) - view.reach.center).abs();
-                let by_twin =
-                    |area: &TwinArea| area.contains(IVec3::new(column.x, area.twin.y, column.y), 0);
-                if gap.x.max(gap.z) <= reach || view.twins.iter().any(by_twin) {
-                    for &(_, id) in &self.mobs[range.clone()] {
-                        f(id);
-                    }
-                }
+    // The boxes of columns, corners included: one more column around the player's disc,
+    // whose centre is that of its chunk
+    let mut boxes = vec![(
+        view.column - IVec2::splat(view.radius.ceil() as i32 + 1),
+        view.column + IVec2::splat(view.radius.ceil() as i32 + 1),
+    )];
+    boxes.extend(view.twins.iter().map(|area| {
+        let twin = area.twin.xz();
+        (twin - area.radius, twin + area.radius)
+    }));
+    let inside = |(low, high): (IVec2, IVec2), column: IVec2| {
+        column.cmpge(low).all() && column.cmple(high).all()
+    };
+    let area: i64 = boxes
+        .iter()
+        .map(|(low, high)| {
+            let side = (*high - *low + 1).max(IVec2::ZERO).as_i64vec2();
+            side.x * side.y
+        })
+        .sum();
+    let mut visit = |ids: &Vec<MobId>| ids.iter().copied().for_each(&mut f);
+    // Fewer columns hold mobs than the boxes have: each is looked at once
+    if area > grid.columns().len() as i64 {
+        for (&column, ids) in grid.columns() {
+            if boxes.iter().any(|&bounds| inside(bounds, column)) {
+                visit(ids);
             }
-            return;
         }
-        // The boxes of columns, corners included: one more column around the player's disc,
-        // whose centre is that of its chunk
-        let mut boxes = vec![(
-            view.column - IVec2::splat(view.radius.ceil() as i32 + 1),
-            view.column + IVec2::splat(view.radius.ceil() as i32 + 1),
-        )];
-        boxes.extend(view.twins.iter().map(|area| {
-            let twin = area.twin.xz();
-            (twin - area.radius, twin + area.radius)
-        }));
-        let inside = |(low, high): (IVec2, IVec2), column: IVec2| {
-            column.cmpge(low).all() && column.cmple(high).all()
-        };
-        let area: i64 = boxes
-            .iter()
-            .map(|(low, high)| {
-                let side = (*high - *low + 1).max(IVec2::ZERO).as_i64vec2();
-                side.x * side.y
-            })
-            .sum();
-        let mut visit = |range: &std::ops::Range<usize>| {
-            for &(_, id) in &self.mobs[range.clone()] {
-                f(id);
-            }
-        };
-        // Fewer columns hold mobs than the boxes have: each is looked at once
-        if area > self.columns.len() as i64 {
-            for (&column, range) in &self.columns {
-                if boxes.iter().any(|&bounds| inside(bounds, column)) {
-                    visit(range);
+        return;
+    }
+    for (index, &(low, high)) in boxes.iter().enumerate() {
+        for x in low.x..=high.x {
+            for z in low.y..=high.y {
+                let column = IVec2::new(x, z);
+                // A column of two boxes is looked at with the first
+                if boxes[..index].iter().any(|&bounds| inside(bounds, column)) {
+                    continue;
                 }
-            }
-            return;
-        }
-        for (index, &(low, high)) in boxes.iter().enumerate() {
-            for x in low.x..=high.x {
-                for z in low.y..=high.y {
-                    let column = IVec2::new(x, z);
-                    // A column of two boxes is looked at with the first
-                    if boxes[..index].iter().any(|&bounds| inside(bounds, column)) {
-                        continue;
-                    }
-                    if let Some(range) = self.columns.get(&column) {
-                        visit(range);
-                    }
+                if let Some(ids) = grid.columns().get(&column) {
+                    visit(ids);
                 }
             }
         }
@@ -781,7 +746,7 @@ pub(super) fn mobs_in_view(reach: &ChunkReach, mobs: &HashMap<MobId, ServerMob>)
     mob_news(
         reach,
         mobs,
-        &MobColumns::of(mobs),
+        &MobGrid::of(mobs, &Default::default()),
         changes,
         &mut HashMap::new(),
     )
@@ -1965,7 +1930,13 @@ mod tests {
             rested: &rested,
             looks: &mut HashMap::new(),
         };
-        mob_news(&reach, mobs, &MobColumns::of(mobs), changes, sent)
+        mob_news(
+            &reach,
+            mobs,
+            &MobGrid::of(mobs, &Default::default()),
+            changes,
+            sent,
+        )
     }
 
     #[test]

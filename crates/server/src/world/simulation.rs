@@ -898,6 +898,10 @@ pub fn handle_player_inputs_system(
         };
         // How the player fights, which its input's blow already follows
         player.combat = rules.combat;
+        // The mobs near the player in the grid of the mobs, and those that may have moved since
+        // it filed them: those brought beside the player among them
+        let near = (world_map.awake_mobs.near(&world_map.changed_mobs))
+            .map(|near| near.and(brought_mobs.ids()));
         let mut mob_world = MobWorld {
             mobs: &mut world_map.mobs,
             changed: &mut world_map.changed_mobs,
@@ -919,6 +923,7 @@ pub fn handle_player_inputs_system(
                 seen,
                 cap_ticks,
             },
+            near: near.as_ref(),
         };
         // What the input aims at is judged as it comes; its clicks there are not for the block
         // behind, and the rest of the input sees them all, as the client's prediction does

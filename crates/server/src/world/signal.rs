@@ -99,12 +99,25 @@ pub fn signal_system(
     if !map.plate_chunks.is_empty() {
         let chunks = &*chunks;
         let plate_chunks = &map.plate_chunks;
+        let mob_foot = |mob: &ServerMob| mob.position - Vec3::Y * mob.kind.size().y / 2.0;
+        // The mobs whose feet may be in the columns of the plates, in the order of their ids
+        // (`MobsNear::in_columns`), rather than every mob of the world
+        let near = (map.awake_mobs.near(&map.changed_mobs)).map(|near| {
+            let columns: HashSet<IVec2> = plate_chunks.iter().map(|chunk| chunk.xz()).collect();
+            near.in_columns(columns)
+        });
+        let mobs: Box<dyn Iterator<Item = Vec3>> = match near {
+            Some(ids) => Box::new(
+                ids.into_iter()
+                    .filter_map(|id| map.mobs.get(&id))
+                    .map(mob_foot),
+            ),
+            None => Box::new(map.mobs.values().map(mob_foot)),
+        };
         feet.extend(
             (map.players.values())
                 .map(|player| player.position - Vec3::Y * player.height / 2.0)
-                .chain(
-                    (map.mobs.values()).map(|mob| mob.position - Vec3::Y * mob.kind.size().y / 2.0),
-                )
+                .chain(mobs)
                 .chain(map.dropped_items.positions())
                 .filter(|&foot| may_stand_on_plate(chunks, plate_chunks, foot)),
         );

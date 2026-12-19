@@ -21,10 +21,11 @@ use bevy::math::{IVec2, Vec2, Vec3};
 use bevy::prelude::*;
 use shared::{
     players::movement::is_terrain_loaded,
-    world::{world_position_to_chunk_position, ChunkReach, MobId, ServerMob, TwinArea},
+    world::{world_position_to_chunk_position, ChunkReach, Globes, MobId, ServerMob, TwinArea},
     MOB_SIMULATION_DISTANCE,
 };
 
+use super::grid::{MobGrid, MobsNear};
 use crate::init::ServerTime;
 use crate::world::data::ServerWorldMap;
 
@@ -44,6 +45,10 @@ pub struct AwakeMobs {
     /// Those of `touched` when the ids were listed: the mobs changed between the last two
     /// broadcasts, which a system may have to look at even asleep (`ids_with_changed`).
     noted: Vec<MobId>,
+    /// The mobs by chunk column (`super::grid`), filed whole on a slow tick, when every mob is
+    /// looked at, and for those that may have moved in between at each broadcast
+    /// (`file_restless`).
+    grid: MobGrid,
 }
 
 impl AwakeMobs {
@@ -129,6 +134,55 @@ impl AwakeMobs {
             ids: Some(ids),
             ..Default::default()
         }
+    }
+
+    /// Where to look for the mobs near a place (`MobsNear`): the grid, and the mobs that may
+    /// have moved since it filed them, `changed` (`ServerWorldMap::changed_mobs`) among them.
+    /// None while every mob is awake, when the systems look at every mob as well.
+    pub fn near(&self, changed: &HashSet<MobId>) -> Option<MobsNear<'_>> {
+        Some(MobsNear::new(&self.grid, self.restless(changed)?))
+    }
+
+    /// The mobs that may have moved since the grid filed them: those awake, those changed since
+    /// the broadcast before the last, and `changed`. None while every mob is awake.
+    fn restless(&self, changed: &HashSet<MobId>) -> Option<Vec<MobId>> {
+        let ids = self.ids.as_ref().filter(|_| self.grid.is_built())?;
+        Some(
+            (ids.iter())
+                .chain(&self.touched)
+                .chain(&self.noted)
+                .chain(changed)
+                .copied()
+                .collect(),
+        )
+    }
+
+    /// Files again in the grid the mobs that may have moved since it filed them, `changed`
+    /// among them: at the broadcast, after every move of the tick.
+    pub fn file_restless(
+        &mut self,
+        mobs: &HashMap<MobId, ServerMob>,
+        changed: &HashSet<MobId>,
+        globes: &Globes,
+    ) {
+        if let Some(restless) = self.restless(changed) {
+            self.grid.file_again(mobs, globes, restless);
+        }
+    }
+
+    /// The grid, filed for the mobs that did not move since the last `file_restless`; none
+    /// while every mob is awake.
+    pub fn grid(&self) -> Option<&MobGrid> {
+        self.ids
+            .as_ref()
+            .and(Some(&self.grid))
+            .filter(|grid| grid.is_built())
+    }
+
+    /// Notes that every mob was taken over the edges of a round world once since the grid was
+    /// built (`MobGrid::crossed`).
+    pub fn note_crossed(&mut self) {
+        self.grid.crossed = true;
     }
 
     /// How many mobs are awake, all of `mobs` when every one is.
@@ -255,6 +309,7 @@ pub(crate) fn wake(world_map: &mut ServerWorldMap, slow_tick: bool) {
     } = world_map;
     let key = area.key();
     let touched = std::mem::take(&mut awake_mobs.touched);
+    let mut grid = std::mem::take(&mut awake_mobs.grid);
     let mut awake = Vec::new();
     match awake_mobs.ids.take() {
         Some(previous) if !slow_tick && awake_mobs.key.as_ref() == Some(&key) => {
@@ -270,6 +325,12 @@ pub(crate) fn wake(world_map: &mut ServerWorldMap, slow_tick: bool) {
             }
         }
         _ => {
+            // As every mob is looked at on a slow tick, the grid files them all again, and
+            // forgets those gone; at once when there is no grid
+            let file_all = slow_tick || !grid.is_built();
+            if file_all {
+                grid.start_all();
+            }
             for (&id, mob) in mobs.iter_mut() {
                 if area.wakes(mob) {
                     awake.push(id);
@@ -285,6 +346,12 @@ pub(crate) fn wake(world_map: &mut ServerWorldMap, slow_tick: bool) {
                         |mob, at| !super::behavior::collides_at(mob, chunks, at),
                     );
                 }
+                if file_all {
+                    grid.file(id, mob, chunks.globes());
+                }
+            }
+            if file_all {
+                grid.end_all();
             }
         }
     }
@@ -293,6 +360,7 @@ pub(crate) fn wake(world_map: &mut ServerWorldMap, slow_tick: bool) {
         key: Some(key),
         touched: Vec::new(),
         noted: touched,
+        grid,
     };
 }
 
@@ -383,6 +451,69 @@ mod tests {
             assert_eq!(map.changed_mobs.contains(id), moved.contains(id), "{id}");
         }
         moved
+    }
+
+    /// The bug caught: a mob filed in the grid of the mobs (`MobGrid`) where it was, and not
+    /// again once it moved, was born or was put elsewhere, missed by the blows, the plates and
+    /// the broadcast, which ask the grid for the mobs near a place rather than walk every mob.
+    #[test]
+    fn the_grid_finds_near_a_place_every_mob_there_as_they_move_die_and_are_born() {
+        let last = 2 * MOB_SIMULATION_DISTANCE + 4;
+        let mut map = world(last, &[0], (0..=last).map(sheep).collect());
+        let check = |map: &ServerWorldMap| {
+            let near = map.awake_mobs.near(&map.changed_mobs).expect("a grid");
+            for chunks in 0..=last {
+                let at = Vec3::new(x_of(chunks), 24.0, 8.0);
+                let radius = CHUNK_SIZE as f32 * 1.5;
+                let column = world_position_to_chunk_position(at).xz();
+                let around = near.around(at, radius);
+                let in_column = near.in_columns([column]);
+                for (id, mob) in &map.mobs {
+                    let gap = (mob.position - at).xz().abs().max_element();
+                    assert!(gap > radius || around.contains(id), "{id} near {chunks}");
+                    let there = world_position_to_chunk_position(mob.position).xz() == column;
+                    assert!(!there || in_column.contains(id), "{id} in {chunks}");
+                }
+            }
+        };
+        // `wake`, what moves in the tick, then the broadcast, which files again those that may
+        // have moved
+        let tick = |map: &mut ServerWorldMap, slow: bool, act: &dyn Fn(&mut ServerWorldMap)| {
+            wake(map, slow);
+            check(map);
+            act(map);
+            check(map);
+            let changed = std::mem::take(&mut map.changed_mobs);
+            let globes = map.chunks.globes().clone();
+            map.awake_mobs.file_restless(&map.mobs, &changed, &globes);
+            map.awake_mobs.note_changed(&changed);
+            check(map);
+        };
+        let still = |_: &mut ServerWorldMap| {};
+        tick(&mut map, true, &still);
+        // a sheep asleep far away put beside the player, as a command does
+        let far = last as MobId;
+        tick(&mut map, false, &|map| {
+            map.mobs.get_mut(&far).unwrap().position.x = x_of(1);
+            map.changed_mobs.insert(far);
+        });
+        // an awake one that walks far away, where it falls asleep
+        tick(&mut map, false, &|map| {
+            map.mobs.get_mut(&2).unwrap().position.x = x_of(last - 1);
+        });
+        // one dies, another is born far away
+        tick(&mut map, false, &|map| {
+            map.mobs.remove(&3);
+            crate::mob::add_mob(&mut map.mobs, &mut map.changed_mobs, sheep(last - 2));
+        });
+        for _ in 0..3 {
+            tick(&mut map, false, &still);
+        }
+        assert!(!map.awake_mobs.iter(&map.mobs).any(|(id, _)| id == 2));
+        // filed whole again, the dead one forgotten
+        tick(&mut map, true, &still);
+        let near = map.awake_mobs.near(&map.changed_mobs).unwrap();
+        assert!(!near.around(Vec3::new(x_of(3), 24.0, 8.0), 1.0).contains(&3));
     }
 
     #[test]

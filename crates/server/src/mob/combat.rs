@@ -43,6 +43,7 @@ use shared::players::melee::StruckKind;
 use shared::world::hostiles::line_of_sight;
 use shared::world::{roll_loot, ChunkMap, LootState};
 
+use super::grid::MobsNear;
 use super::villager::Trades;
 use crate::world::dropped_items::DroppedItems;
 
@@ -100,6 +101,8 @@ pub struct MobWorld<'a> {
     pub reports: &'a mut Vec<(PlayerId, shared::messages::LangText)>,
     /// Where the striker saw the mobs it aims at (`Rewind`).
     pub rewind: Rewind<'a>,
+    /// Where to look for the mobs it aims at (`sleep::AwakeMobs::near`); none, every mob.
+    pub near: Option<&'a MobsNear<'a>>,
 }
 
 /// Where the blow of an input meets the mobs: in the boxes they had when its striker drew them
@@ -1916,10 +1919,19 @@ fn aimed_mob(player: &Player, reach: &Reach, world: &MobWorld) -> Option<(MobId,
             history.widest_mob(),
         )
     });
-    world
-        .mobs
-        .iter()
-        .filter(|(_, mob)| !mob.kind.is_projectile() && !mob.is_school())
+    // Those of the columns within the farthest reach of any, rather than every mob of the world
+    let mobs: Box<dyn Iterator<Item = (&MobId, &ServerMob)>> = match world.near {
+        Some(near) => {
+            // and a block more, for the rounding of the distances
+            let farthest = reach.reach + drift + near.widest().max(widest) + 2.0;
+            Box::new(
+                (near.around(reach.origin, farthest).into_iter())
+                    .filter_map(|id| world.mobs.get_key_value(&id)),
+            )
+        }
+        None => Box::new(world.mobs.iter()),
+    };
+    mobs.filter(|(_, mob)| !mob.kind.is_projectile() && !mob.is_school())
         // Not the mount it rides
         .filter(|(id, _)| player.riding.is_none_or(|riding| riding.mob != **id))
         .filter(|(_, mob)| {
@@ -2069,6 +2081,7 @@ mod tests {
                         seen: Some(now - f64::from(back)),
                         cap_ticks,
                     },
+                    near: None,
                 };
                 let reach = Reach::of(&player, &input, None, world.chunks).unwrap();
                 let aimed = aimed_mob(&player, &reach, &world);
@@ -2158,6 +2171,7 @@ mod tests {
                     seen: self.seen,
                     cap_ticks: super::super::rewind::rewind_cap_ticks(None, 0),
                 },
+                near: None,
             };
             let aim = Aim::of(player, &input, &world);
             interact(player, &input, &aim, &mut world, &mut self.rng);

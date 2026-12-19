@@ -12,6 +12,7 @@ pub mod fireball;
 pub mod fishing;
 mod float;
 pub mod giants;
+pub mod grid;
 pub mod guardians;
 pub mod guards;
 pub mod hostile;

@@ -14,6 +14,7 @@ use shared::players::Player;
 use shared::world::{Globes, MobId, Seam, ServerMob};
 
 use crate::init::RealtimeTick;
+use crate::mob::grid::MobsNear;
 use crate::world::data::ServerWorldMap;
 
 /// How far from a body those over an edge are brought beside it, in blocks: farther than any
@@ -102,6 +103,11 @@ pub fn bring<K: Copy + Eq + Hash, B: Body>(
 }
 
 impl<K: Copy + Eq + Hash> Brought<K> {
+    /// Those brought.
+    pub fn ids(&self) -> impl Iterator<Item = K> + '_ {
+        self.0.iter().map(|(id, _, _)| *id)
+    }
+
     /// Puts them back among `bodies`, with what was done to their motion meanwhile. One taken
     /// meanwhile to a place of its own (a pearl, the spawn) stays there.
     pub fn back<B: Body>(self, globes: &Globes, bodies: &mut HashMap<K, B>) {
@@ -168,11 +174,20 @@ pub fn cross_edges_system(mut world_map: ResMut<ServerWorldMap>, tick: Option<Re
         changed_mobs,
         moved_projectiles,
         dropped_items,
+        awake_mobs,
         ..
     } = world_map.as_mut();
     let globes = chunks.globes();
     // only the projectiles fly between the ticks of the world
     let all = tick.is_none_or(|tick| tick.is_world_tick());
+    // Each mob crosses on its own. At a world tick, those that may have moved since the grid
+    // filed them (`AwakeMobs::near`): the others were looked at once they last moved, and did
+    // not cross; all of them in place, not looked up again one by one, while every mob is awake
+    // or before the first world tick of the grid, after the mobs of the save were loaded
+    let restless = (awake_mobs.grid())
+        .filter(|grid| all && grid.crossed)
+        .and_then(|_| awake_mobs.near(changed_mobs))
+        .map(MobsNear::into_restless);
     let mut cross = |id: MobId, mob: &mut ServerMob| {
         if !mob.position.is_finite() {
             return;
@@ -192,11 +207,18 @@ pub fn cross_edges_system(mut world_map: ResMut<ServerWorldMap>, tick: Option<Re
             changed_mobs.insert(id);
         }
     };
-    // Each mob crosses on its own: at a world tick, all of them in place, not looked up again
-    // one by one (thousands of them, every world tick)
-    if all {
+    if let (true, Some(restless)) = (all, &restless) {
+        for &id in restless {
+            if let Some(mob) = mobs.get_mut(&id) {
+                cross(id, mob);
+            }
+        }
+    } else if all {
         for (&id, mob) in mobs.iter_mut() {
             cross(id, mob);
+        }
+        if awake_mobs.grid().is_some() {
+            awake_mobs.note_crossed();
         }
     } else {
         for &id in moved_projectiles.iter() {
@@ -508,6 +530,50 @@ mod tests {
             assert!(rider.riding.is_some());
             assert!(globes.distance(rider.position, cart.position) < 2.0);
         }
+    }
+
+    /// The bug caught: `cross_edges_system` takes over the edges only the mobs that may have
+    /// moved since the grid of the mobs filed them (`AwakeMobs::near`); one asleep far from
+    /// every player, left past an edge by the save or put there since, stayed there.
+    #[test]
+    fn a_mob_past_an_edge_far_from_every_player_crosses_it_loaded_or_put_there() {
+        let mut w = world(edges()[0].0);
+        // two sheets away, past the edge of the third, away from its corners
+        let far = SHEETS.centre(3).as_vec2();
+        let past = |along: f32| Vec3::new(far.x + SHEETS.half() as f32 + 1.5, 65.0, far.y + along);
+        let loaded = mob(MobKind::Sheep, past(9.0));
+        map(&mut w).mobs.insert(1, loaded);
+        map(&mut w)
+            .mobs
+            .insert(2, mob(MobKind::Sheep, foot(edges()[0].0) + Vec3::X * 2.0));
+        let tick = |w: &mut World, slow: bool| {
+            crate::mob::sleep::wake(&mut map(w), slow);
+            cross(w);
+            let mut map = map(w);
+            let changed = std::mem::take(&mut map.changed_mobs);
+            let globes = map.chunks.globes().clone();
+            let map = &mut *map;
+            map.awake_mobs.file_restless(&map.mobs, &changed, &globes);
+            map.awake_mobs.note_changed(&changed);
+        };
+        tick(&mut w, true);
+        let asleep = |w: &mut World, id| {
+            let map = map(w);
+            let awake = map.awake_mobs.iter(&map.mobs).any(|(awake, _)| awake == id);
+            !awake
+        };
+        assert!(asleep(&mut w, 1));
+        assert!(on_a_sheet(map(&mut w).mobs[&1].position));
+        // the grid built, a mob put past an edge as a command puts it, asleep where it lands
+        tick(&mut w, false);
+        {
+            let mut map = map(&mut w);
+            map.mobs.get_mut(&1).unwrap().position = past(-9.0);
+            map.changed_mobs.insert(1);
+        }
+        tick(&mut w, false);
+        assert!(asleep(&mut w, 1));
+        assert!(on_a_sheet(map(&mut w).mobs[&1].position));
     }
 
     #[test]
