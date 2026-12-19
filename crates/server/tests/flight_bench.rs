@@ -428,8 +428,10 @@ fn bench_abyss_chunks() {
 /// player are loaded. `BENCH_GAME` is a game folder whose `saves/` holds the world `BENCH_WORLD`
 /// (`Bench`) with the file of its player (`BENCH_PLAYER`, the first one by default), copied
 /// before the run. The packs' mods are not loaded, as in the integrator's bench. `BENCH_SETTLE`
-/// and `BENCH_MEASURE` are the seconds of the two phases (90 and 30). Run it as
-/// `bench_flight`, `--exact flight_bench::bench_standing`.
+/// and `BENCH_MEASURE` are the seconds of the two phases (90 and 30). `BENCH_FLY=LOW,HIGH` flies
+/// the player through the measure instead, east at a sprint, diving and climbing between the
+/// two heights, as the integrator's flight (`RUSTCRAFT_PERF_FLY`) does: the player of the save
+/// must be flying already. Run it as `bench_flight`, `--exact flight_bench::bench_standing`.
 #[test]
 #[ignore = "benchmark: run it in release with --ignored"]
 fn bench_standing() {
@@ -440,6 +442,10 @@ fn bench_standing() {
     let distance = env_or("BENCH_RD", 64) as u32;
     let settle = env_or("BENCH_SETTLE", 90);
     let measure = env_or("BENCH_MEASURE", 30);
+    let fly: Option<(f32, f32)> = std::env::var("BENCH_FLY").ok().map(|heights| {
+        let (low, high) = heights.split_once(',').expect("BENCH_FLY=LOW,HIGH");
+        (low.parse().unwrap(), high.parse().unwrap())
+    });
 
     let tmp = tempfile::tempdir().unwrap();
     let paths = GameFolderPaths {
@@ -509,12 +515,32 @@ fn bench_standing() {
     let mut zones: std::collections::HashMap<String, (f64, f64)> = Default::default();
     let mut measure_cpu = 0.;
     let mut slow = 0;
+    let mut diving = false;
     while start.elapsed().as_secs() < settle + measure {
         let measuring = start.elapsed().as_secs() >= settle;
         while last_input.elapsed() >= Duration::from_micros(16_667) {
             last_input += Duration::from_micros(16_667);
+            let inputs = match fly.filter(|_| measuring) {
+                Some((low, high)) => {
+                    let y = camera.translation.y;
+                    if y <= low {
+                        diving = false;
+                    } else if y >= high {
+                        diving = true;
+                    }
+                    let vertical = if diving {
+                        NetworkAction::SneakOrFlyDown
+                    } else {
+                        NetworkAction::JumpOrFlyUp
+                    };
+                    camera.rotation = Transform::default().looking_to(Vec3::X, Vec3::Y).rotation;
+                    [NetworkAction::MoveForward, NetworkAction::Sprint, vertical].into()
+                }
+                None => Default::default(),
+            };
             client.input(PlayerFrameInput {
                 delta_ms: 17,
+                inputs,
                 camera,
                 ..Default::default()
             });
@@ -543,9 +569,10 @@ fn bench_standing() {
             let second_ticks: u32 = perf.runs.iter().map(|r| r.1).sum();
             let second_busy: f64 = perf.runs.iter().map(|r| r.0).sum();
             println!(
-                "t {:3} {}: {} ticks, busy {:4.1} %, tick max {:6.1}, {} loaded, {} in flight, {} mobs ({} awake), rss {:.0} MiB",
+                "t {:3} {}: at {:.0}, {} ticks, busy {:4.1} %, tick max {:6.1}, {} loaded, {} in flight, {} mobs ({} awake), rss {:.0} MiB",
                 start.elapsed().as_secs(),
                 if measuring { "measure" } else { "settle " },
+                camera.translation,
                 second_ticks,
                 second_busy / 10.,
                 perf.fixed_ticks_ms.iter().copied().fold(0f32, f32::max),

@@ -35,7 +35,56 @@ pub struct Unborn {
     /// What the area of the last `approached` was made from: while it is the same, only the
     /// fresh chunks are looked at.
     key: Option<AreaKey>,
+    /// The animals of the unborn chunks made last, as the generator made them with the chunk on
+    /// the generation pool, generated (`insert_with`) or read from its file (`keep_animals`),
+    /// which are born as they are rather than made again. The columns of those chunks are long
+    /// gone from the generator's cache by the time a player comes near, and making them again
+    /// on the tick took up to 22 ms of a tick of a flight over a saved world at a render
+    /// distance of 32, as a row of chunks came within the birth distance.
+    animals: KeptAnimals,
 }
+
+/// The animals kept by `Unborn`, of the chunks of `recent`, and of `older` before it filled up:
+/// the chunks a player flew away from are never approached, and those of a chunk no longer
+/// kept are made again when it is. They are those of the content of the process `content` (its
+/// address): a reload of the content may change the herds and the mobs, which are then made
+/// again.
+#[derive(Default, Debug)]
+struct KeptAnimals {
+    recent: HashMap<IVec3, Vec<ServerMob>>,
+    older: HashMap<IVec3, Vec<ServerMob>>,
+    content: usize,
+}
+
+/// The address of the content of the process, which a reload changes.
+fn content_now() -> usize {
+    std::ptr::from_ref(shared::content::content()) as usize
+}
+
+/// The animals of a chunk as its generator makes them, with the content they were made of.
+pub struct ChunkAnimals {
+    content: usize,
+    animals: Vec<ServerMob>,
+}
+
+impl ChunkAnimals {
+    /// The animals of the chunk `chunk` as `generator` makes them.
+    pub fn of(generator: &WorldGenerator, chunk: IVec3) -> Self {
+        // the content first: animals made while it was reloaded are not kept
+        let content = content_now();
+        Self {
+            content,
+            animals: generator.chunk_animals(chunk),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.animals.is_empty()
+    }
+}
+
+/// The unborn chunks whose animals `KeptAnimals::recent` keeps at most, and `older` as many.
+const KEPT_ANIMALS: usize = 8192;
 
 /// The chunk columns of the players, sorted, and the twin areas.
 type AreaKey = (Vec<IVec2>, Vec<TwinArea>);
@@ -48,6 +97,56 @@ impl Unborn {
             unborn.insert(chunk);
         }
         unborn
+    }
+
+    /// `insert`, keeping the animals of the chunk, `animals`, as its generator made them.
+    pub fn insert_with(&mut self, chunk: IVec3, animals: ChunkAnimals) {
+        self.insert(chunk);
+        self.keep_animals(chunk, animals);
+    }
+
+    /// Keeps the animals of the chunk `chunk`, `animals`, as its generator made them, if it is
+    /// unborn (a chunk read from its file whose animals were made with it) and they were made of
+    /// the content of the process.
+    pub fn keep_animals(&mut self, chunk: IVec3, animals: ChunkAnimals) {
+        if !self.contains(chunk) || animals.content != content_now() {
+            return;
+        }
+        let kept = &mut self.animals;
+        if kept.content != content_now() {
+            *kept = KeptAnimals {
+                content: content_now(),
+                ..Default::default()
+            };
+        }
+        if kept.recent.len() >= KEPT_ANIMALS {
+            kept.older = std::mem::take(&mut kept.recent);
+        }
+        kept.older.remove(&chunk);
+        kept.recent.insert(chunk, animals.animals);
+    }
+
+    /// Forgets the animals kept, which another generator made.
+    pub fn forget_animals(&mut self) {
+        self.animals = KeptAnimals::default();
+    }
+
+    /// How many chunks have their animals kept.
+    #[cfg(test)]
+    pub fn kept_animals(&self) -> usize {
+        self.animals.recent.len() + self.animals.older.len()
+    }
+
+    /// Takes the animals kept of the chunk `chunk`, if they are.
+    fn take_animals(&mut self, chunk: IVec3) -> Option<Vec<ServerMob>> {
+        let kept = &mut self.animals;
+        if kept.content != content_now() {
+            self.forget_animals();
+            return None;
+        }
+        kept.recent
+            .remove(&chunk)
+            .or_else(|| kept.older.remove(&chunk))
     }
 
     /// Notes that the animals of the chunk `chunk`, just generated, are not born yet.
@@ -178,6 +277,7 @@ pub fn bear(world_map: &mut ServerWorldMap, generator: &WorldGenerator, born: &m
     if world_map.unborn.is_empty() && world_map.unborn.fresh.is_empty() {
         return;
     }
+    shared::perf_scope!("server.mobs.birth");
     let reaches: Vec<ChunkReach> = world_map
         .players
         .values()
@@ -187,7 +287,10 @@ pub fn bear(world_map: &mut ServerWorldMap, generator: &WorldGenerator, born: &m
         })
         .collect();
     for chunk in world_map.unborn.approached(&reaches) {
-        born.extend(generator.chunk_animals(chunk));
+        match world_map.unborn.take_animals(chunk) {
+            Some(animals) => born.extend(animals),
+            None => born.extend(generator.chunk_animals(chunk)),
+        }
     }
 }
 

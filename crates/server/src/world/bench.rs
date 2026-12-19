@@ -99,7 +99,14 @@ fn bench_step_ask() {
             }
             black_box(&flush);
             let start = Instant::now();
-            let complete = loader.ask_beyond(&active, &loaded, None, &chunks, &mut asked);
+            let complete = loader.ask_beyond(
+                &active,
+                &loaded,
+                None,
+                &chunks,
+                &Default::default(),
+                &mut asked,
+            );
             samples.push(micros(start) / 1e3);
             assert!(complete);
         }
