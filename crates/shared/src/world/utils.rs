@@ -1,5 +1,5 @@
-use std::collections::HashMap;
-use std::sync::{Arc, LazyLock, Mutex};
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 
 use bevy::math::{IVec3, Vec3};
 
@@ -141,33 +141,74 @@ pub fn heading_direction(heading: u8) -> bevy::math::Vec2 {
 /// `heading` needs them: those within `HEADING_NEAR` first, nearest first, then the others by
 /// their distance scaled for the heading (`HEADING_LEAD`), the nearest first at equal weight.
 /// The same chunks, in another order; with no heading, `render_distance_offsets`'. Each
-/// distance and heading is sorted once.
+/// distance and heading is sorted once: on the caller's thread if not already sorted, so that
+/// a tick asks for a heading only once `heading_offsets_ready` says so.
 pub fn heading_offsets(distance: i32, heading: Option<u8>) -> Arc<[IVec3]> {
     let Some(heading) = heading else {
         return render_distance_offsets(distance);
     };
-    static OFFSETS: LazyLock<Mutex<HashMap<(i32, u8), Arc<[IVec3]>>>> =
-        LazyLock::new(Default::default);
     let key = (distance, heading % HEADINGS);
-    if let Some(offsets) = OFFSETS
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .get(&key)
-    {
+    if let Some(offsets) = sorted_headings().get(&key) {
         return offsets.clone();
     }
-    // sorted outside the lock: 130 000 offsets at 31
-    let mut chunks = render_distance_offsets(distance).to_vec();
-    // stable: at equal weight, the order of `render_distance_offsets`, nearest first
-    let direction = Some(heading_direction(key.1));
-    chunks.sort_by_cached_key(|c| heading_key_along(*c, direction));
-    let chunks: Arc<[IVec3]> = chunks.into();
+    keep_sorted(key, sort_heading(key))
+}
+
+/// Whether the offsets of `heading_offsets(distance, Some(heading))` are sorted, so that asking
+/// for them costs nothing. If not, they are sorted on a thread of their own (`spawn_sort`): 24 ms
+/// at a render distance of 64, too long for a tick of the server, which keeps the order with no
+/// heading until then. Where no thread can be spawned, they are sorted here.
+pub fn heading_offsets_ready(distance: i32, heading: u8) -> bool {
+    static SORTING: LazyLock<Mutex<HashSet<(i32, u8)>>> = LazyLock::new(Default::default);
+    let key = (distance, heading % HEADINGS);
+    if sorted_headings().contains_key(&key) {
+        return true;
+    }
+    if !SORTING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .insert(key)
+    {
+        return false;
+    }
+    if spawn_sort(key).is_err() {
+        keep_sorted(key, sort_heading(key));
+        return true;
+    }
+    false
+}
+
+/// Sorts the offsets of the distance and heading `key` (`heading_offsets`) on a thread of its
+/// own, and keeps them.
+fn spawn_sort(key: (i32, u8)) -> std::io::Result<std::thread::JoinHandle<Arc<[IVec3]>>> {
+    std::thread::Builder::new()
+        .name("heading-sort".into())
+        .spawn(move || keep_sorted(key, sort_heading(key)))
+}
+
+/// The offsets of `heading_offsets` sorted so far, by distance and heading.
+fn sorted_headings() -> MutexGuard<'static, HashMap<(i32, u8), Arc<[IVec3]>>> {
+    static OFFSETS: LazyLock<Mutex<HashMap<(i32, u8), Arc<[IVec3]>>>> =
+        LazyLock::new(Default::default);
     OFFSETS
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .entry(key)
-        .or_insert(chunks)
-        .clone()
+}
+
+/// The offsets of the distance and heading `key`, in the order of `heading_offsets`: sorted
+/// outside the lock, 283 000 offsets at 64.
+fn sort_heading((distance, heading): (i32, u8)) -> Arc<[IVec3]> {
+    let mut chunks = render_distance_offsets(distance).to_vec();
+    // stable: at equal weight, the order of `render_distance_offsets`, nearest first
+    let direction = Some(heading_direction(heading));
+    chunks.sort_by_cached_key(|c| heading_key_along(*c, direction));
+    chunks.into()
+}
+
+/// Keeps `chunks`, the offsets of the distance and heading `key`, unless sorted already: the
+/// offsets kept.
+fn keep_sorted(key: (i32, u8), chunks: Arc<[IVec3]>) -> Arc<[IVec3]> {
+    sorted_headings().entry(key).or_insert(chunks).clone()
 }
 
 /// The weight of the offset `c` in the order of `heading_offsets(_, heading)`, which it sorts
@@ -232,6 +273,25 @@ pub fn splitmix64(value: u64) -> u64 {
 mod tests {
     use super::*;
     use bevy::math::Vec2;
+
+    #[test]
+    fn offsets_sorted_off_the_tick_are_in_the_order_of_a_sort_on_it() {
+        // a distance no other test asks for, so that the thread sorts it first
+        let distance = 17;
+        for heading in [0, 3, 6] {
+            // the old way, on the caller's thread
+            let mut on_tick = render_distance_offsets(distance).to_vec();
+            let direction = Some(heading_direction(heading));
+            on_tick.sort_by_key(|c| heading_key_along(*c, direction));
+            let off_tick = spawn_sort((distance, heading)).unwrap().join().unwrap();
+            assert_eq!(&*off_tick, &on_tick[..]);
+            assert!(heading_offsets_ready(distance, heading));
+            assert!(Arc::ptr_eq(
+                &heading_offsets(distance, Some(heading)),
+                &off_tick
+            ));
+        }
+    }
 
     #[test]
     fn a_heading_orders_the_same_chunks_the_near_ones_first_then_those_ahead() {

@@ -761,7 +761,7 @@ pub fn handle_player_inputs_system(
                 (
                     player.id,
                     ChunkReach::of_player(player, distance, chunks)
-                        .heading(headings.of(player.id))
+                        .heading(headings.sorted(player.id, distance))
                         .wells(chunks.wells())
                         .bodies(chunks.bodies()),
                 )

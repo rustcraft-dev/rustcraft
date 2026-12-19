@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use bevy::math::{Vec3, Vec3Swizzles};
 use shared::messages::PlayerId;
 use shared::players::Player;
-use shared::world::heading_of;
+use shared::world::{heading_of, heading_offsets_ready};
 
 /// How often a heading is worked out anew.
 const SAMPLE: Duration = Duration::from_millis(500);
@@ -52,6 +52,14 @@ impl Headings {
     /// The heading of `player`: none until it moves fast enough.
     pub fn of(&self, player: PlayerId) -> Option<u8> {
         self.0.get(&player).and_then(|track| track.heading)
+    }
+
+    /// The heading of `player` (`of`) once the chunks of its render distance `distance` are
+    /// sorted for it (`shared::world::heading_offsets_ready`): none until then, the order with
+    /// no heading, so that no tick waits for the sort.
+    pub fn sorted(&self, player: PlayerId, distance: i32) -> Option<u8> {
+        self.of(player)
+            .filter(|&heading| heading_offsets_ready(distance, heading))
     }
 }
 
