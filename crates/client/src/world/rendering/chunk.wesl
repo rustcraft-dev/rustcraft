@@ -31,13 +31,16 @@ import bevy_render::globals::Globals;
 import bevy_pbr::render::{
     forward_io::{Vertex, VertexOutput, FragmentOutput},
     pbr_bindings,
-    pbr_fragment::pbr_input_from_vertex_output,
     mesh_view_bindings::{
         globals, lights, view,
     },
-    pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
+    pbr_functions::{
+        apply_pbr_lighting, main_pass_post_lighting_processing, calculate_view,
+        prepare_world_normal,
+    },
     pbr_types::{
-        PbrInput, STANDARD_MATERIAL_FLAGS_DOUBLE_SIDED_BIT, STANDARD_MATERIAL_FLAGS_UNLIT_BIT,
+        PbrInput, pbr_input_new, STANDARD_MATERIAL_FLAGS_DOUBLE_SIDED_BIT,
+        STANDARD_MATERIAL_FLAGS_UNLIT_BIT,
     },
     mesh_view_types::DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT,
     mesh_types::MESH_FLAGS_SHADOW_RECEIVER_BIT,
@@ -60,6 +63,8 @@ import package::world::rendering::sky::{
 import package::world::rendering::weather::FLASH_COLOR;
 @if(!PREPASS_PIPELINE && DEPTH_PREPASS)
 import bevy_pbr::prepass::utils::prepass_depth;
+@if(!PREPASS_PIPELINE && LOAD_PREPASS_NORMALS)
+import bevy_pbr::prepass::utils::prepass_normal;
 @if(!PREPASS_PIPELINE && SCREEN_SPACE_AMBIENT_OCCLUSION)
 import bevy_pbr::{
     render::{
@@ -194,6 +199,12 @@ const SWAY_WHOLE: u32 = 1u;
 const SWAY_TOP: u32 = 2u;
 // The sway no block has, of the vertices of the sea sheet (`SEA_SWAY` in `world/sea`)
 const SWAY_SEA: u32 = 3u;
+// Whether the pipeline draws the liquids (`SEA_SHEET`, set from `shading.liquid`): a constant, so
+// that the compiler drops the code of the liquids from the solid faces, and their registers
+@if(SEA_SHEET)
+const LIQUID: bool = true;
+@if(!SEA_SHEET)
+const LIQUID: bool = false;
 // The bits of `ChunkShading::effects`
 const EFFECT_SWAY: u32 = 1u;
 const EFFECT_WATER: u32 = 2u;
@@ -820,7 +831,7 @@ const PREMULTIPLIED_ALPHA_CUTOFF: f32 = 0.05;
 // What `prepass_alpha_discard` does, with the colour of the block texture: the standard
 // material has no texture of its own.
 fn block_alpha_discard(in: VertexOutput) {
-    if shading.liquid != 0u && in_a_hold(in.world_position.xyz) {
+    if LIQUID && in_a_hold(in.world_position.xyz) {
         discard;
     }
 @if(DISSOLVES) {
@@ -2046,7 +2057,23 @@ fn from_below(in: VertexOutput, N: vec3<f32>, V: vec3<f32>, sky: f32) -> vec3<f3
 fn surface_input(in: VertexOutput, is_front: bool) -> PbrInput {
     let surface = pbr_bindings::material;
     let double_sided = (surface.flags & STANDARD_MATERIAL_FLAGS_DOUBLE_SIDED_BIT) != 0u;
-    var pbr_input = pbr_input_from_vertex_output(in, is_front, double_sided);
+    // What `pbr_input_from_vertex_output` does, without reading the mesh's flags for every
+    // fragment: a mesh of this material is never mirrored, which Bevy 0.20 turns `is_front` by
+    // (`winding_corrected_front_facing`), and always receives the shadows (no
+    // `NotShadowReceiver`, nor `TransmittedShadowReceiver`)
+    var pbr_input = pbr_input_new();
+    pbr_input.flags = MESH_FLAGS_SHADOW_RECEIVER_BIT;
+    pbr_input.is_orthographic = view.clip_from_view[3].w == 1.0;
+    pbr_input.V = calculate_view(in.world_position, pbr_input.is_orthographic);
+    pbr_input.frag_coord = in.position;
+    pbr_input.world_position = in.world_position;
+@if(VERTEX_COLORS)
+    pbr_input.material.base_color = in.color;
+    pbr_input.world_normal = prepare_world_normal(in.world_normal, double_sided, is_front);
+@if(LOAD_PREPASS_NORMALS)
+    pbr_input.N = prepass_normal(in.position, 0u);
+@else
+    pbr_input.N = normalize(pbr_input.world_normal);
     pbr_input.material.flags = surface.flags;
     pbr_input.material.base_color *= surface.base_color;
     pbr_input.material.alpha_cutoff = surface.alpha_cutoff;
@@ -2104,7 +2131,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput {
     var in = vertex_output;
     // no water in the hold of a boat
-    if shading.liquid != 0u && in_a_hold(in.world_position.xyz) {
+    if LIQUID && in_a_hold(in.world_position.xyz) {
         discard;
     }
 @if(DISSOLVES) {
@@ -2175,7 +2202,7 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
 
     // The rain darkens what it wets, the more so in a puddle
     var wet = Wet(0.0, 0.0, 0.0, 0.0, vec4(1.0, 1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0));
-    if shading.liquid == 0u && weather.wetness > 0.0 {
+    if !LIQUID && weather.wetness > 0.0 {
         let surface = (block_textures[index_of(in.uv_b.x)].w >> 1u) & 7u;
         wet = wet_surface(in, side_normal, light.r, surface);
         let under_water = wet.puddle * mix(0.6, 1.0, wet.deep);
@@ -2187,7 +2214,7 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
     }
 
     let lava = (block_textures[index_of(in.uv_b.x)].w & MOLTEN_BIT) != 0u;
-    let water = shading.liquid != 0u && (shading.effects & EFFECT_WATER) != 0u;
+    let water = LIQUID && (shading.effects & EFFECT_WATER) != 0u;
     let screen_water = water && (shading.effects & EFFECT_SSR) != 0u;
     // The water shades itself (`water_surface`), not as seen through
     pbr_input.material.specular_transmission = 0.0;
@@ -2230,7 +2257,7 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
         );
     }
     // Where the screen is not read, the depth of the water of the sea map colours it
-    if shading.liquid != 0u && !screen_water && colouring.color == FACE_WATER && side_normal.y > 0.5 {
+    if LIQUID && !screen_water && colouring.color == FACE_WATER && side_normal.y > 0.5 {
         pbr_input.material.base_color = mix(
             sea_color(in, pbr_input.material.base_color.rgb, pbr_input.material.base_color.a),
             vec4(FOAM_COLOR, 0.95),
@@ -2277,7 +2304,7 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
     var sea_tint = vec3(1.0);
     // the light the caustics gather on what lies under the sea, or take from it
     var caustic = vec3(0.0);
-    if light.r < 1.0 && shading.liquid == 0u {
+    if light.r < 1.0 && !LIQUID {
         let sea = sea_light(in, sky_level);
         sky_level = sea.w;
         sea_tint = sea.rgb;
