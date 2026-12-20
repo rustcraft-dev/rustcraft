@@ -572,7 +572,7 @@ dependencies = [
  "egui",
  "fuzzy-matcher",
  "image",
- "opener 0.9.0",
+ "opener",
  "smallvec",
  "uuid",
  "winit",
@@ -2352,17 +2352,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bstr"
-version = "1.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a680398c10c7bc0488067c4612226ea905a85f607134b69f3068d505d58c4214"
-dependencies = [
- "memchr",
- "regex-automata",
- "serde_core",
-]
-
-[[package]]
 name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2629,7 +2618,7 @@ dependencies = [
  "libc",
  "log",
  "notify",
- "opener 0.8.5",
+ "opener",
  "parley",
  "profiling",
  "rand 0.8.8",
@@ -5976,17 +5965,6 @@ name = "opaque-debug"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
-
-[[package]]
-name = "opener"
-version = "0.8.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b2b03ff07a220d0d0ec9a1f0f238951b7967a5a2e96aefcd21a117b1083415e9"
-dependencies = [
- "bstr",
- "normpath",
- "windows-sys 0.61.2",
-]
 
 [[package]]
 name = "opener"
