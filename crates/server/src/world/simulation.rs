@@ -854,6 +854,8 @@ pub fn handle_player_inputs_system(
     let mut slams = Vec::new();
     let mut plunges = Vec::new();
     let mut gusts = Vec::new();
+    // the anchors whose cabins left, which take the players standing by along
+    let mut boarded = Vec::new();
     let globes = chunks.globes().clone();
     for (ev, made_up) in &tick_inputs {
         // An input already simulated, sent again with the next ones (`INPUT_REDUNDANCY`), is not
@@ -1060,6 +1062,7 @@ pub fn handle_player_inputs_system(
                 .thread_notes
                 .push((ev.client_id, StationMsg::ThreadRefused(refusal)));
         }
+        boarded.extend(outcome.boarded.map(|at| (ev.client_id, at)));
         // and a bogie or the crate of a car, by a track, a train
         let cars = outcome.placed_at.iter().filter(|&&cell| {
             let block = mob_world.chunks.get_block(cell);
@@ -1313,6 +1316,10 @@ pub fn handle_player_inputs_system(
         );
     }
 
+    for (rider, at) in boarded {
+        super::stations::board_companions(players, chunks, rider, at, clock.0);
+    }
+
     for blow in &blows {
         let from = players
             .get(&blow.striker)
@@ -1461,7 +1468,8 @@ pub fn tick_damage_timers_system(mut world_map: ResMut<ServerWorldMap>) {
 /// Each player breathes for a tick: it loses air while its eyes are in a liquid or in the
 /// vacuum, and drowns or suffocates with none left. Runs once the inputs of the tick moved the
 /// players; the rooms it breathes in are those of the last tick (`rooms`). The pilot of a sealed
-/// cockpit breathes whatever the air outside (`aboard::in_sealed_cockpit`).
+/// cockpit breathes whatever the air outside (`aboard::in_sealed_cockpit`), and so does the rider
+/// of the cabin of a thread (`cabin`).
 pub fn breathe_system(
     mut world_map: ResMut<ServerWorldMap>,
     rules: Option<Res<WorldRules>>,
@@ -1481,7 +1489,9 @@ pub fn breathe_system(
                     .as_ref()
                     .is_some_and(|air| air.breathable_at(chunks, eyes))
         };
+        // and the cabin of a thread its riders
         let breath = if shared::vehicles::aboard::in_sealed_cockpit(player, chunks)
+            || player.footwork.cabin.is_some()
             || aboard(player.eye_position())
         {
             Breath::Air
@@ -1523,7 +1533,7 @@ fn sun_burns(chunks: &ChunkMap, player: &Player, time: f64) -> (bool, bool) {
         return (false, false);
     };
     let heat = solar.heat_at(player.position, time);
-    let stands = if player.deck.is_some() {
+    let stands = if player.deck.is_some() || player.footwork.cabin.is_some() {
         HULL_STANDS
     } else if player.inventory.wears_space_suit() {
         SUIT_STANDS

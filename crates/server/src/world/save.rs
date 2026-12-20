@@ -261,12 +261,22 @@ pub fn queue_player_save(
 }
 
 /// What the file of `player` holds: its own accessories, never those a game lent it, which
-/// last while it is connected (`Inventory::lock_accessories`).
+/// last while it is connected (`Inventory::lock_accessories`); and riding the cabin of a thread,
+/// which is not saved, it stands on the anchor its ride ends at (`Cabin::arrival`), not midway
+/// in the air.
 pub(super) fn player_file(player: &Player) -> Result<String, ron::Error> {
     let owned;
-    let player = if player.inventory.accessories_locked() {
+    let player = if player.inventory.accessories_locked() || player.footwork.cabin.is_some() {
         let mut own = player.clone();
         own.inventory.unlock_accessories();
+        if let Some(cabin) = own.footwork.cabin.take() {
+            let at = cabin.arrival(own.height);
+            own.set_gravity(shared::gravity::Gravity::Down, at);
+            own.velocity = Vec3::ZERO;
+            if !cabin.up {
+                own.sky_anchor = shared::world::Solar::anchor_of(at.x, at.z);
+            }
+        }
         owned = own;
         &owned
     } else {

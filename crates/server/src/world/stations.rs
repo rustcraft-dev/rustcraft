@@ -18,9 +18,13 @@ use crate::init::ServerLobby;
 use crate::network::extensions::SendGameMessageExtension;
 use crate::world::data::ServerWorldMap;
 
+mod cabin;
+mod docks;
 mod found;
 mod thread;
 
+pub use cabin::board_companions;
+pub use docks::{docks_system, ship_along_threads};
 pub use found::{
     found, found_stations_system, orbital_core, refusal_text, station_name, FoundOrder,
     StationsModule,

@@ -305,8 +305,11 @@ pub fn register_systems(app: &mut App) {
                     // the stations founded since the last tick, then all of them, whose
                     // frames they may be in
                     world::stations::found_stations_system.run_if(world_runs),
-                    // the anchors of threads laid or broken
+                    // the anchors of threads laid or broken, and the cargo of their docks
                     world::stations::threads_system.run_if(world_runs),
+                    world::stations::docks_system
+                        .run_if(world_runs)
+                        .run_if(on_world_tick),
                     world::stations::stations_system.run_if(world_runs),
                     handle_player_inputs_system,
                     (
