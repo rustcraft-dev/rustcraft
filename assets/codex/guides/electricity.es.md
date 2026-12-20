@@ -114,9 +114,9 @@ Un [[PowerPole|poste eléctrico]] conduce energía igual que un cable y sostiene
 
 {{recipe WireSpool}}
 
-### Rompedores
+### Disyuntores
 
-Un [[Breaker]] conduce energía como un cable mientras está cerrado. Úsalo (botón derecho) para abrirlo o cerrarlo. Una señal lo abre mientras dura; vuelve a cerrarse cuando la señal desaparece, salvo que lo hayas abierto a mano. Mientras la señal lo mantiene abierto, usarlo solo revierte una apertura manual. Un rompedor abierto no conecta nada: divide su red en dos y cada lado funciona por su cuenta. Pon uno entre una parte de tu base y el resto, y una palanca al lado apagará esa zona.
+Un [[Breaker]] conduce energía como un cable mientras está cerrado. Úsalo (botón derecho) para abrirlo o cerrarlo. Una señal lo abre mientras dura; vuelve a cerrarse cuando la señal desaparece, salvo que lo hayas abierto a mano. Mientras la señal lo mantiene abierto, usarlo solo revierte una apertura manual. Un disyuntor abierto no conecta nada: divide su red en dos y cada lado funciona por su cuenta. Pon uno entre una parte de tu base y el resto, y una palanca al lado apagará esa zona.
 
 {{recipe Breaker}}
 
@@ -125,7 +125,7 @@ Un [[Breaker]] conduce energía como un cable mientras está cerrado. Úsalo (bo
 La electricidad y la señal trabajan juntas:
 
 - Un productor o una máquina que recibe la señal se detiene: un generador deja de quemar, un panel, aerogenerador o rueda no producen nada, un pararrayos no atrapa rayos, un horno de inducción deja de fundir, un taladro deja de cavar y una bobina de Tesla deja de cargar y golpear. Una [[Lever|palanca]] junto a un generador lo apaga.
-- Un rompedor que recibe la señal se abre.
+- Un disyuntor que recibe la señal se abre.
 - Una batería no se detiene. Un [[Gauge|indicador de señal]] con una batería detrás lee cuánta carga tiene, igual que lee un cofre: 0 cuando está vacía, hasta 15 cuando está llena.
 
 ## El multímetro
@@ -140,7 +140,7 @@ Lleva un [[Multimeter]] y apunta a un bloque eléctrico a tu alcance: una ficha 
 
 ## A bordo
 
-Un [[guide:vehicles|vehículo]] tiene sus propias redes. Sus bloques eléctricos que se tocan se conectan igual que en el mundo, y funcionan mientras navega, rueda o vuela: cables, rompedores, baterías, paneles solares, generadores de combustión y las piezas siguientes. Las redes de un vehículo nunca se unen a las del mundo ni a las de otro vehículo, ni siquiera si sus cables se tocan: solo un enchufe de nave pasa energía, en un sentido, de la orilla a la nave.
+Un [[guide:vehicles|vehículo]] tiene sus propias redes. Sus bloques eléctricos que se tocan se conectan igual que en el mundo, y funcionan mientras navega, rueda o vuela: cables, disyuntores, baterías, paneles solares, generadores de combustión y las piezas siguientes. Las redes de un vehículo nunca se unen a las del mundo ni a las de otro vehículo, ni siquiera si sus cables se tocan: solo un enchufe de nave pasa energía, en un sentido, de la orilla a la nave.
 
 - Aerogeneradores, ruedas hidráulicas, pararrayos, taladros, bobinas de Tesla, hornos de inducción, regeneradores de aire y tomas de muelle necesitan el mundo a su alrededor: en un vehículo no hacen nada y dicen *No en vehículos*. Una bobina de cable no tiende líneas ahí.
 - Un panel solar a bordo necesita cielo encima, en el vehículo y en el mundo. Da menos al inclinarse el vehículo y nada boca abajo; en el Vacío da el doble de su potencia de mediodía, mire hacia donde mire el vehículo, y nada a la sombra de un planeta.
@@ -183,7 +183,7 @@ El [[Multimeter|multímetro]] lee los bloques de un vehículo igual que los del 
 
 | Estado | Significado |
 |---|---|
-| Funcionando | Marcha bien: un productor aporta, una máquina recibe todo lo que pide, un cable o rompedor lleva energía. |
+| Funcionando | Marcha bien: un productor aporta, una máquina recibe todo lo que pide, un cable o disyuntor lleva energía. |
 | En reposo | No tiene nada que hacer: nada que fundir, una bobina de Tesla cargada esperando, un productor cuya energía nadie necesita, una batería que ni carga ni descarga, un pararrayos esperando un rayo. |
 | Sin suministro | Una máquina que recibe menos de lo que pide y trabaja así de más despacio. |
 | Parado por la señal | Recibe la señal. |
@@ -201,7 +201,7 @@ El [[Multimeter|multímetro]] lee los bloques de un vehículo igual que los del 
 | Ha llegado al fondo | Un taladro en el fondo del mundo. |
 | Cargando | Una batería tomando energía. |
 | Descargando | Una batería entregando energía. |
-| Abierto | Un rompedor abierto. |
+| Abierto | Un disyuntor abierto. |
 | Sin conectar | No toca ningún otro bloque eléctrico. |
 | Red demasiado grande | Su red supera el límite: no circula nada. |
 | No en vehículos | Un aerogenerador, rueda hidráulica, pararrayos, taladro, bobina de Tesla, horno de inducción, regenerador de aire o toma de muelle en un vehículo: necesita el mundo a su alrededor y ahí no hace nada. |
