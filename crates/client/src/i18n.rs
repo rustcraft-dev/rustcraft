@@ -1070,6 +1070,15 @@ mod tests {
     /// A language may lack texts, shown in English (`just i18n` says which), but none of its
     /// own: each is a key of English, or a form its plural rule has of a counting text of
     /// English, with the parameters of the English text.
+    /// The English name a content file gives the item of the text `item.<Ident>`.
+    fn content_item_name(key: &str) -> Option<&'static str> {
+        let ident = key.strip_prefix("item.")?;
+        ItemId::all()
+            .find(|item| format!("{item:?}") == ident)?
+            .display_name()?
+            .get(shared::lang::ENGLISH)
+    }
+
     #[test]
     fn every_text_of_a_language_is_one_of_english_with_its_parameters() {
         let english = keys(Language::ENGLISH);
@@ -1089,6 +1098,14 @@ mod tests {
                         );
                         let other = plural_key(base, PluralCategory::Other);
                         &table(Language::ENGLISH).texts[&other]
+                    }
+                    // the name of an item only a content file names, in English there
+                    _ if !english.contains(key) && content_item_name(key).is_some() => {
+                        assert!(
+                            parameters(text).is_empty(),
+                            "{language:?}: the name {key} has parameters"
+                        );
+                        continue;
                     }
                     _ => {
                         assert!(
