@@ -537,7 +537,7 @@ with no loading screen.
   station's, crossing from one to the next as any traveller does (`Solar::crossing`). It slows
   before each change of frame and as it comes in, and waits at its end until the chunks there
   are known. The players standing on or by the anchor, up to the seats of the cabin, ride along.
-  At the other end everyone is set down standing on the far anchor's top (or on the floor by it),
+  At the other end everyone is set down standing on the floor by the far anchor (or on its top),
   unhurt: the ride counts no fall. Nobody leaves midway: no key moves a rider, who flies,
   glides, swims and climbs nothing on the way, touches no block and breathes the air of the
   cabin.
@@ -582,12 +582,13 @@ As built (L9, `crates/shared/src/players/cabin.rs`, `crates/server/src/world/sta
   `cabin::board` takes the rider into the first seat, from the top of the ground anchor or from
   2 blocks short of the orbital anchor's middle. The server then takes the players by the anchor
   (feet within 2.5 blocks across of its top, 1 under, 3 over, the nearest first) into the other
-  four seats (`stations::board_companions`), each 0.7 block from the middle of the cabin.
+  four seats (`stations::board_companions`). The five seats are evenly around the cable, which
+  runs through the middle of the cabin, each 0.7 block from it: nobody stands in the cable.
 - `ride_cabin` holds the rider (no flight, glide, swim, sneak, sprint, fall, rope, zipline...),
   moves it along by its speed at each input and sets its velocity along the thread. At the end,
   `set_down` waits while the chunks of the far anchor are not known (an open-space chunk is), then
   sets each rider down: each seat first on its own side of the anchor top where a floor holds it,
-  else on the top itself (players pass through each other), velocity and fall cleared, its
+  out of the cable, else on the top itself (players pass through each other), velocity and fall cleared, its
   gravity down. A path lost on the way (the station gone, the thread cut) sets the rider down
   at once at the far anchor.
 - `MovementState::approx_eq` compares `along` within its epsilon, as it does a position.

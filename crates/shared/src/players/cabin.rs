@@ -38,7 +38,8 @@ pub const CABIN_SLOW: f32 = 15.0;
 const CRAWL: f32 = 2.0;
 /// How many players a cabin takes: its seats.
 pub const MAX_RIDERS: u8 = 5;
-/// How far from the middle of the cabin a rider of a seat but the first stands, in blocks.
+/// How far from the middle of the cabin, which the cable runs through, the rider of each seat
+/// stands, in blocks: the seats around the cable, none on it.
 const SEAT_SPREAD: f32 = 0.7;
 /// How far short of the middle of the orbital anchor the middle of a rider stops, in blocks:
 /// out of its block.
@@ -178,14 +179,12 @@ impl<'a> Route<'a> {
         self.legs.iter().position(|leg| leg.frame == frame)
     }
 
-    /// Where the seat `seat` is from the middle of the cabin on the leg `leg`.
+    /// Where the seat `seat` is from the middle of the cabin on the leg `leg`: the seats evenly
+    /// around the cable, the first toward the first way across.
     fn seat(&self, leg: usize, seat: u8) -> Vec3 {
         let (a, b) = self.across[leg];
-        let way = match seat {
-            0 => return Vec3::ZERO,
-            _ => [a, b, -a, -b][usize::from(seat - 1) % 4],
-        };
-        way * SEAT_SPREAD
+        let angle = std::f32::consts::TAU * f32::from(seat % MAX_RIDERS) / f32::from(MAX_RIDERS);
+        (a * angle.cos() + b * angle.sin()) * SEAT_SPREAD
     }
 
     /// Where the middle of the cabin is in space at `along`: straight up the column of the
@@ -359,9 +358,9 @@ pub fn ride_cabin(
     Some(MovementOutcome::default())
 }
 
-/// Sets the rider of `cabin` down standing on its far anchor, the riders of the other seats
-/// beside its top, or wherever there is room around it, once the chunks there are in: whether
-/// it did. Where it is not in the frame of that anchor (`lost`, the path gone), it is taken
+/// Sets the rider of `cabin` down standing beside the top of its far anchor, out of the cable
+/// that rises from it, or on the top where nothing beside holds it, once the chunks there are
+/// in: whether it did. Where it is not in the frame of that anchor (`lost`, the path gone), it is taken
 /// there as by a teleport.
 fn set_down(player: &mut Player, world: &ChunkMap, cabin: &Cabin, lost: bool) -> bool {
     let top = cabin.far_anchor() + IVec3::Y;
@@ -371,9 +370,9 @@ fn set_down(player: &mut Player, world: &ChunkMap, cabin: &Cabin, lost: bool) ->
         return false;
     }
     let half = Vec3::new(player.width, player.height, player.width) / 2.0;
-    // each seat first on its own side of the top where a floor holds it there, the first on
-    // the top, which holds them all if no floor does (players pass through each other)
-    let sides = [IVec3::ZERO, IVec3::X, IVec3::Z, IVec3::NEG_X, IVec3::NEG_Z];
+    // each seat first on its own side of the top where a floor holds it there, else on the
+    // top, which holds them all if no floor does (players pass through each other)
+    let sides = [IVec3::X, IVec3::Z, IVec3::NEG_X, IVec3::NEG_Z];
     let first = usize::from(cabin.seat) % sides.len();
     let free = |spot: Vec3| !world.check_collision_box(&Aabb3d::new(spot, half));
     let floored = |spot: Vec3| {
@@ -382,6 +381,7 @@ fn set_down(player: &mut Player, world: &ChunkMap, cabin: &Cabin, lost: bool) ->
     };
     let on = |step: IVec3| standing_on(top + step, player.height);
     let spot = (sides[first..].iter().chain(&sides[..first]))
+        .chain(&[IVec3::ZERO])
         .map(|&step| on(step))
         .find(|&spot| free(spot) && floored(spot))
         .or_else(|| {

@@ -1133,7 +1133,7 @@ fn follow_the_cabin(h: &mut Harness, name: &str) {
     };
     let (side, up, ahead) = (turn * Vec3::X, turn * Vec3::Y, turn * Vec3::Z);
     world.insert_resource(HeldBeside {
-        off: side * 3.6 + ahead * 1.6 + up * 0.4,
+        off: ahead * 3.6 + side * 1.6 + up * 0.4,
         up,
     });
     h.draw_off_screen();

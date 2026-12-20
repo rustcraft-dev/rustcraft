@@ -6,7 +6,7 @@ use crate::messages::NetworkAction;
 use crate::players::movement::simulate_player_movement;
 use crate::world::solar::station::{alcove_cell, OrbitKind, Thread};
 use crate::world::solar::{round_test_system, test_system, PlanetClock};
-use crate::world::{BlockData, BlockDirection, Bodies};
+use crate::world::{BlockData, BlockDirection, BlockId, Bodies};
 
 /// The cell of the ground anchor of the tests, in the middle of the first sheet of a round
 /// Earth.
@@ -196,6 +196,59 @@ fn a_cabin_rides_unbroken_through_the_frames_and_sets_its_rider_down_on_the_far_
         let slowest = length / CABIN_SLOW * crate::REALTIME_TICKS_PER_SECOND as f32;
         assert!((up.inputs as f32) < slowest, "{} inputs", up.inputs);
     }
+}
+
+/// The bug caught: a rider drawn through the cable, which runs up the middle of the cabin, or
+/// two riders of one cabin in each other.
+#[test]
+fn no_seat_of_a_cabin_is_on_its_cable_nor_on_another_seat() {
+    let player = standing_on_anchor(GROUND);
+    for solar in [test_system(), round_test_system()] {
+        let (world, orbital) = world(solar);
+        let solar = world.solar().expect("a solar system").clone();
+        let time = world.planet_clock().at(START as f64);
+        let route = Route::of(&solar, &player_cabin(GROUND, orbital), time).expect("a path");
+        for leg in 0..3 {
+            let seats: Vec<Vec3> = (0..MAX_RIDERS).map(|seat| route.seat(leg, seat)).collect();
+            for (rank, seat) in seats.iter().enumerate() {
+                // across the cable, clear of it by the half of a body
+                assert!(
+                    seat.dot(route.ways[leg]).abs() < 1e-4,
+                    "seat {rank} of leg {leg}"
+                );
+                assert!(
+                    seat.length() > player.width / 2.0,
+                    "seat {rank} of leg {leg}"
+                );
+                // and of every other seat by a whole body
+                for other in &seats[rank + 1..] {
+                    assert!(
+                        seat.distance(*other) > player.width,
+                        "seat {rank} of leg {leg}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// The bug caught: a rider set down on the top of the far anchor, in the cable that rises from
+/// it, when there is a floor beside it to stand on.
+#[test]
+fn a_rider_is_set_down_beside_the_far_anchor_where_a_floor_holds_it() {
+    let (mut world, orbital) = world(test_system());
+    let floor = orbital + IVec3::X;
+    world.set_block(floor, BlockData::new(BlockId::Stone, BlockDirection::Front));
+    let time = world.planet_clock().at(START as f64);
+    let mut player = standing_on_anchor(GROUND);
+    board(&mut player, &world, GROUND, 0, time).expect("a linked thread");
+    ride(&mut player, &world);
+    let beside = standing_on(floor + IVec3::Y, player.height);
+    assert!(
+        player.position.distance(beside) < 1e-3,
+        "{}",
+        player.position
+    );
 }
 
 fn player_cabin(ground: IVec3, orbital: IVec3) -> Cabin {

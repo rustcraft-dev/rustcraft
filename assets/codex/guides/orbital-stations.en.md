@@ -57,7 +57,7 @@ A fixed station hangs over the same place of the ground, all day: a cable can jo
 Once the cable is stretched, it carries:
 
 - Right-click either anchor and a cabin climbs the Thread to the station, or goes down it to the ground, in about half a minute, through the sky and space with no loading screen. The players standing on or right by the anchor ride along, up to five in a cabin.
-- Nobody leaves midway: the cabin holds you and gives you air. It slows where the sky gives way to space and as it comes in, and everyone is set down standing on the far anchor, unhurt.
+- Nobody leaves midway: the cabin holds you and gives you air. It slows where the sky gives way to space and as it comes in, and everyone is set down standing by the far anchor, or on it where nothing beside holds them, unhurt.
 - A [[ThreadDock|thread dock]] laid against an anchor (sneak to place a block against it) is a chest of two parts. What its top two rows hold goes along the Thread, up to 64 items a second, into the last row of the docks against the anchor at the other end, where it stays: nothing in that row is sent back. While the far dock is full, or has none, the goods wait.
 
 ## Coming back
