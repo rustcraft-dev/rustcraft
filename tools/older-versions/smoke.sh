@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # A try at starting an older version on Linux, as the launcher starts it (apps/launcher/src/launch.rs
 # plan_with): unpacked into a folder of its own, run on an empty game folder, under a virtual display
-# and a GPU of software (lavapipe). Alive after SECONDS, with something in its log, is a version
-# that runs. Prints `state=` and `reason=` for $GITHUB_OUTPUT; the log goes to smoke/.
+# and a GPU of software (lavapipe). Alive after SECONDS, with something in its log and no panic
+# of its main thread, is a version that runs. Prints `state=` and `reason=` for $GITHUB_OUTPUT; the log goes to smoke/.
 #
 # smoke.sh <archive.tar.gz>, with BINARY, GAME_FOLDER (cwd or --game-folder-path) and ASSETS_FOLDER
 # (empty or --assets-folder-path) in the environment.
@@ -42,7 +42,13 @@ set -e
 echo "exit $code after at most $seconds s; the end of its log:" >&2
 tail -n 40 "$log" >&2 || true
 
-if [ "$code" = 124 ] && [ -s "$log" ] && ! grep -q "panicked at" "$log"; then
+# Alive at the end is what counts: a thread of its own that panics while the game goes on is no
+# stop. v0.28 warms up the terrain's noises on a thread that reads the content before the game has
+# loaded it: that thread dies, the first entry into a world measures them instead, the game plays
+if [ "$code" = 124 ] && [ -s "$log" ] && ! grep -q "^thread 'main'.* panicked at" "$log"; then
+  if grep -q "panicked at" "$log"; then
+    echo "::warning::a thread other than the main one panicked, and the game went on: $(grep -m 1 "panicked at" "$log")" >&2
+  fi
   echo "state=ok"
   echo "reason="
 elif grep -q "panicked at" "$log"; then
