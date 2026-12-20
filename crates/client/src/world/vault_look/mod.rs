@@ -23,6 +23,7 @@ pub mod far_bodies;
 pub mod far_stations;
 pub mod globe;
 pub mod solar;
+pub mod threads;
 
 /// How far up the vault the camera of the world is, from 0 up to `fade_bottom` (or without a
 /// vault) to 1 from `void_bottom` up: how much of the look of space is drawn.
@@ -357,6 +358,7 @@ pub fn vault_look_plugin(app: &mut App) {
             globe::globe_plugin,
             far_bodies::far_bodies_plugin,
             far_stations::far_stations_plugin,
+            threads::threads_plugin,
             solar::solar_look_plugin,
         ));
 }

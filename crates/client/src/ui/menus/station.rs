@@ -8,7 +8,7 @@ use bevy_renet::RenetClient;
 use shared::features::FeatureCodec;
 use shared::messages::ClientToServerMessage;
 use shared::world::solar::station::{
-    OrbitFigures, Refusal, StationMsg, MAX_STATION_NAME, STATION_FEATURE,
+    OrbitFigures, Refusal, StationMsg, ThreadRefusal, MAX_STATION_NAME, STATION_FEATURE,
 };
 use shared::world::solar::OrbitKind;
 use shared::TICKS_PER_SECOND;
@@ -115,6 +115,37 @@ pub fn refusal_key(refusal: Refusal) -> &'static str {
         Refusal::TooHigh => "station.refused.too_high",
         Refusal::NoAlcove => "station.refused.no_alcove",
         Refusal::TooLarge => "station.refused.too_large",
+    }
+}
+
+/// The lang key of what `refusal` of an anchor of a thread says to the player.
+fn thread_refusal_key(refusal: ThreadRefusal) -> &'static str {
+    match refusal {
+        ThreadRefusal::NoSystem => "station.thread.refused.no_system",
+        ThreadRefusal::NotInStation => "station.thread.refused.not_in_station",
+        ThreadRefusal::NotFixed => "station.thread.refused.not_fixed",
+        ThreadRefusal::NotOnEarth => "station.thread.refused.not_on_earth",
+        ThreadRefusal::NoStationOver { nearest: None } => "station.thread.refused.no_station_over",
+        ThreadRefusal::NoStationOver { nearest: Some(_) } => {
+            "station.thread.refused.no_station_over_near"
+        }
+        ThreadRefusal::Roofed => "station.thread.refused.roofed",
+        ThreadRefusal::Taken => "station.thread.refused.taken",
+    }
+}
+
+/// What `refusal` of an anchor of a thread says to the player: where the nearest fixed station
+/// hangs, if it was named.
+fn thread_refusal_text(refusal: ThreadRefusal) -> String {
+    let key = thread_refusal_key(refusal);
+    match refusal {
+        ThreadRefusal::NoStationOver {
+            nearest: Some(column),
+        } => trf(
+            key,
+            &[("x", &column.x.to_string()), ("z", &column.y.to_string())],
+        ),
+        _ => tr(key).to_string(),
     }
 }
 
@@ -358,6 +389,17 @@ fn receive(
             Ok(StationMsg::Refused(refusal)) => {
                 (tr(refusal_key(refusal)).to_string(), ToastKind::Error)
             }
+            Ok(StationMsg::Anchored { name, linked }) => {
+                let key = if linked {
+                    "station.thread.linked"
+                } else {
+                    "station.thread.anchored"
+                };
+                (trf(key, &[("name", &name)]), ToastKind::Info)
+            }
+            Ok(StationMsg::ThreadRefused(refusal)) => {
+                (thread_refusal_text(refusal), ToastKind::Error)
+            }
             Ok(StationMsg::Found { .. }) => continue,
             Err(err) => {
                 warn!("{err}");
@@ -388,6 +430,31 @@ mod tests {
             .map(refusal_key)
             .into_iter()
             .chain(OrbitKind::ALL.map(orbit_key));
+        for key in keys {
+            assert!(crate::i18n::tr_known(key).is_some(), "{key} has no text");
+        }
+    }
+
+    /// The bug caught: a refusal of an anchor, or a word of a thread, that has no text, which
+    /// would show the bare key.
+    #[test]
+    fn every_refusal_and_word_of_a_thread_has_a_text() {
+        let refusals = [
+            ThreadRefusal::NoSystem,
+            ThreadRefusal::NotInStation,
+            ThreadRefusal::NotFixed,
+            ThreadRefusal::NotOnEarth,
+            ThreadRefusal::NoStationOver { nearest: None },
+            ThreadRefusal::NoStationOver {
+                nearest: Some(IVec2::new(3, -4)),
+            },
+            ThreadRefusal::Roofed,
+            ThreadRefusal::Taken,
+        ];
+        let keys = refusals
+            .map(thread_refusal_key)
+            .into_iter()
+            .chain(["station.thread.anchored", "station.thread.linked"]);
         for key in keys {
             assert!(crate::i18n::tr_known(key).is_some(), "{key} has no text");
         }
