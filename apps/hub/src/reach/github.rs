@@ -66,8 +66,10 @@ pub async fn collect(db: &PgPool, reach: &Reach, now: OffsetDateTime) -> Outcome
             outcome = found;
         }
     };
+    let mut total = None;
     match reach.github_json::<RepoJson>("").await {
         Ok(repo) => {
+            total = Some(repo.stargazers_count);
             let rows = [Row::new(today, "stars_total", "", repo.stargazers_count)];
             if let Err(error) = store(db, GITHUB, &rows).await {
                 return Outcome::Error(format!("the database: {error}"));
@@ -79,6 +81,15 @@ pub async fn collect(db: &PgPool, reach: &Reach, now: OffsetDateTime) -> Outcome
         Ok((stars, whole)) => {
             if let Err(error) = store_stars(db, &stars, whole).await {
                 return Outcome::Error(format!("the database: {error}"));
+            }
+        }
+        // GitHub lists the stargazers to a signed-in user only, and refuses a fine-grained token
+        // (the hub's): the day's new stars are then what the total gained over those kept
+        Err(Fetch::Refused(401 | 403, _)) => {
+            if let Some(total) = total {
+                if let Err(error) = stars_from_total(db, today, total).await {
+                    return Outcome::Error(format!("the database: {error}"));
+                }
             }
         }
         Err(fetch) => fail(fetch),
@@ -150,6 +161,21 @@ async fn store_stars(db: &PgPool, days: &[Date], whole: bool) -> Result<(), sqlx
         .await?;
     }
     store(db, GITHUB, &rows).await
+}
+
+/// Writes as `today`'s new stars what `total` has more than the stars of the days before (fewer:
+/// stars taken back). With none kept before, every star is counted on `today`: the days of the
+/// stars before are poured in once from a list read by a person signed in (README, Reach).
+async fn stars_from_total(db: &PgPool, today: Date, total: i64) -> Result<(), sqlx::Error> {
+    let before: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(sum(value), 0)::bigint FROM reach_daily \
+         WHERE source = $1 AND metric = 'stars' AND day < $2",
+    )
+    .bind(GITHUB)
+    .bind(today)
+    .fetch_one(db)
+    .await?;
+    store(db, GITHUB, &[Row::new(today, "stars", "", total - before)]).await
 }
 
 /// The total downloads of each file of the releases, on `day`.

@@ -584,3 +584,70 @@ async fn the_reach_page_is_an_admins_and_invents_no_number() {
         .iter()
         .all(|week| week["week"].is_string()));
 }
+
+/// A GitHub that refuses the list of its stargazers to the token, as it does to a fine-grained
+/// one, and shows the rest.
+async fn github_without_stargazers(total: i64) -> String {
+    let releases = fixture("releases.json");
+    serve(
+        Router::new()
+            .route(
+                "/repos/rustcraft-dev/rustcraft",
+                get(move || async move { Json(json!({"stargazers_count": total})) }),
+            )
+            .route(
+                "/repos/rustcraft-dev/rustcraft/stargazers",
+                get(|| async {
+                    (
+                        StatusCode::FORBIDDEN,
+                        Json(
+                            json!({"message": "Resource not accessible by personal access token"}),
+                        ),
+                    )
+                }),
+            )
+            .route(
+                "/repos/rustcraft-dev/rustcraft/releases",
+                get(move || async move { Json(releases) }),
+            ),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn stargazers_refused_count_the_new_stars_from_the_total() {
+    let hub = TestHub::start().await;
+    let db = &hub.state.db;
+    let now = OffsetDateTime::now_utc();
+    let today = now.date();
+    // stars kept from before, as a list read once by hand leaves them
+    let kept = [Row::new(today - Duration::days(3), "stars", "", 2)];
+    reach::store(db, reach::GITHUB, &kept).await.unwrap();
+    let reach_with = |api: String| {
+        Reach::new(
+            Endpoints {
+                github: Some(api),
+                ..Default::default()
+            },
+            Tokens {
+                github: Some("a-token-of-the-test".into()),
+                ..Default::default()
+            },
+            reach::DEFAULT_DISCORD_GUILD.into(),
+            reach::DEFAULT_CLOUDFLARE_ZONE.into(),
+        )
+    };
+    let total = 5;
+    let reach = reach_with(github_without_stargazers(total).await);
+    let outcomes = reach::run_once(db, &reach, now).await;
+    let github = outcomes.iter().find(|(s, _)| *s == reach::GITHUB).unwrap();
+    assert_eq!(github.1, reach::Outcome::Ok);
+    // the days add up to the total, and a second run the same day doubles nothing
+    assert_eq!(value(db, "github", "stars", "").await, Some(total));
+    reach::run_once(db, &reach, now).await;
+    assert_eq!(value(db, "github", "stars", "").await, Some(total));
+    // a star taken back the same day lowers the day, never the days before
+    let reach = reach_with(github_without_stargazers(total - 1).await);
+    reach::run_once(db, &reach, now).await;
+    assert_eq!(value(db, "github", "stars", "").await, Some(total - 1));
+}

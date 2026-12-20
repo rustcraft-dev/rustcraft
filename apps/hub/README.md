@@ -1399,7 +1399,7 @@ one on its own: one that fails or is blocked stops none of the others.
 
 | source | metric | key | from |
 |---|---|---|---|
-| `github` | `stars` (new stars of the day) | | `GET /repos/…/stargazers` with the dates (`application/vnd.github.star+json`), all of them at each run, so the days before the first run are filled too |
+| `github` | `stars` (new stars of the day) | | `GET /repos/…/stargazers` with the dates (`application/vnd.github.star+json`), all of them at each run, so the days before the first run are filled too. GitHub shows that list to a signed-in person only and refuses it to a fine-grained token (401 or 403): the day's new stars are then what `stars_total` has more than the days kept, and the days before are poured in once by hand from the list read with `gh api --paginate` |
 | `github` | `stars_total` | | the repository's `stargazers_count`, the day it was read |
 | `github` | `release_downloads` (the total so far) | `<tag>/<file>` | the releases on GitHub, before the Forge; the page takes the differences |
 | `github_traffic` | `views`, `view_uniques`, `clones`, `clone_uniques` | | `traffic/views`, `traffic/clones` (the 14 last days) |
@@ -2344,7 +2344,7 @@ GitHub token (a missing file is mounted as an empty folder, which the hub reads 
 
 | file | mounted at | variable | what it needs |
 |---|---|---|---|
-| `secrets/github-token` | `/run/secrets/github_token` | `HUB_GITHUB_TOKEN_FILE` | step 15's token, with **Administration: Read** added on the repository for the traffic (views, clones, referrers, paths); the stars and the releases need no right |
+| `secrets/github-token` | `/run/secrets/github_token` | `HUB_GITHUB_TOKEN_FILE` | step 15's token, with **Administration: Read** added on the repository for the traffic (views, clones, referrers, paths); the releases need no right, and the stars come from the total (table of Reach) |
 | `secrets/discord-token` | `/run/secrets/discord_token` | `HUB_DISCORD_TOKEN_FILE` | the token of rustcraft's bot (`outils/discord/`'s), a member of the server; Manage Server for the uses of the invites |
 | `secrets/cloudflare-analytics-token` | `/run/secrets/cloudflare_analytics_token` | `HUB_CLOUDFLARE_TOKEN_FILE` | a token of the zone `rustcraft.dev` with Zone → Analytics → Read; the cache-purge token of step 15 if it has that right too, else one of its own |
 
