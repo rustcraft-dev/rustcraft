@@ -3,7 +3,7 @@
 // build here, clear, copy the style, variants, undo the build), sent to Claude with the box.
 (
     items: {
-        "claude_wand": (stack: 1, category: Tools, name: (en: "Claude's wand", fr: "Bâton de Claude")),
+        "claude_wand": (stack: 1, category: Tools, name: (en: "Claude's wand", fr: "Bâton de Claude", pt: "Cajado de Claude")),
     },
     recipes: [
         (out: "claude_wand", pattern: [" C", "S "], key: {'C': "crystal_shard", 'S': "stick"}),
