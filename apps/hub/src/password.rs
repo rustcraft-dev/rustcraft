@@ -3,10 +3,10 @@
 use std::sync::Arc;
 
 use argon2::{
-    password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString},
+    password_hash::{phc::PasswordHash, PasswordHasher, PasswordVerifier},
     Algorithm, Argon2, Params, Version,
 };
-use rand::{rngs::OsRng, Rng};
+use rand::{rand_core::UnwrapErr, rngs::SysRng, RngExt};
 use rustcraft_protocol::api::ErrorCode;
 use tokio::sync::Semaphore;
 
@@ -87,7 +87,7 @@ fn argon2() -> Argon2<'static> {
 
 fn hash_now(secret: &str) -> String {
     argon2()
-        .hash_password(secret.as_bytes(), &SaltString::generate(&mut OsRng))
+        .hash_password(secret.as_bytes())
         .expect("Argon2 hashes any input")
         .to_string()
 }
@@ -181,9 +181,9 @@ pub struct RecoveryCode {
 }
 
 pub fn new_recovery_code() -> RecoveryCode {
-    let mut rng = OsRng;
+    let mut rng = UnwrapErr(SysRng);
     let body: String = (0..15)
-        .map(|_| CROCKFORD[rng.gen_range(0..CROCKFORD.len())] as char)
+        .map(|_| CROCKFORD[rng.random_range(0..CROCKFORD.len())] as char)
         .collect();
     RecoveryCode {
         display: format!("RCV-{}-{}-{}", &body[..5], &body[5..10], &body[10..]),
@@ -193,9 +193,9 @@ pub fn new_recovery_code() -> RecoveryCode {
 
 /// A temporary password for an admin to hand over: 16 characters of the recovery alphabet.
 pub fn new_temporary_password() -> String {
-    let mut rng = OsRng;
+    let mut rng = UnwrapErr(SysRng);
     (0..16)
-        .map(|_| CROCKFORD[rng.gen_range(0..CROCKFORD.len())] as char)
+        .map(|_| CROCKFORD[rng.random_range(0..CROCKFORD.len())] as char)
         .collect()
 }
 
@@ -312,5 +312,18 @@ mod tests {
             .await
             .unwrap());
         assert!(!hasher.verify("correct horse".into(), None).await.unwrap());
+    }
+
+    /// A hash argon2 0.5 wrote, as the accounts in the database hold them: a newer argon2
+    /// must still verify it, and hash the same secret and salt to the very same string.
+    #[test]
+    fn a_hash_written_by_an_older_argon2_still_verifies() {
+        const OLD: &str = "$argon2id$v=19$m=19456,t=2,p=1$cnVzdGNyYWZ0LXNhbHQxNg$cEYZrmfflWQQfTWQCXJp5fgasJWKBuke2oCYWX69uLE";
+        assert!(verify_now("correct horse", OLD));
+        assert!(!verify_now("wrong horse", OLD));
+        let again = argon2()
+            .hash_password_with_salt(b"correct horse", b"rustcraft-salt16")
+            .unwrap();
+        assert_eq!(again.to_string(), OLD);
     }
 }

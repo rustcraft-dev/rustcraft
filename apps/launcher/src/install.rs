@@ -663,9 +663,13 @@ fn open_part(part: &Path, keep: u64) -> io::Result<fs::File> {
 
 pub fn sha256_of(path: &Path) -> io::Result<String> {
     let mut file = fs::File::open(path)?;
-    let mut hasher = Sha256::new();
-    io::copy(&mut file, &mut hasher)?;
-    Ok(hex::encode(hasher.finalize()))
+    let mut hashing = HashingWriter {
+        inner: io::sink(),
+        hasher: Sha256::new(),
+        written: 0,
+    };
+    io::copy(&mut file, &mut hashing)?;
+    Ok(hex::encode(hashing.hasher.finalize()))
 }
 
 /// On macOS, removes `com.apple.quarantine` from `folder` and all it holds. The launcher's

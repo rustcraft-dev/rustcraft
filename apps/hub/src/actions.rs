@@ -27,7 +27,7 @@ use std::{
     time::Duration,
 };
 
-use rand::RngCore;
+use rand::Rng;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
@@ -710,7 +710,7 @@ async fn vps_busy(state: &AppState, family: &str) -> Result<bool, sqlx::Error> {
 
 fn new_id() -> String {
     let mut bytes = [0u8; 8];
-    rand::thread_rng().fill_bytes(&mut bytes);
+    rand::rng().fill_bytes(&mut bytes);
     hex::encode(bytes)
 }
 

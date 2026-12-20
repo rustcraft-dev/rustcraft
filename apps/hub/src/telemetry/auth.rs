@@ -6,7 +6,7 @@ use axum::{
     http::{header::AUTHORIZATION, request::Parts},
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use rand::{rngs::OsRng, RngCore};
+use rand::{rand_core::UnwrapErr, rngs::SysRng, Rng};
 use rustcraft_protocol::{api::ErrorCode, telemetry::TELEMETRY_HEADER, REALM_AUTH_SCHEME};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -16,7 +16,7 @@ use crate::{error::AppError, realms::token_hash, sessions::Session, AppState};
 /// A new installation key: 32 random bytes, base64url, and the SHA-256 the hub keeps of it.
 pub fn new_key() -> (String, [u8; 32]) {
     let mut bytes = [0u8; 32];
-    OsRng.fill_bytes(&mut bytes);
+    UnwrapErr(SysRng).fill_bytes(&mut bytes);
     let key = URL_SAFE_NO_PAD.encode(bytes);
     let hash = key_hash(&key);
     (key, hash)

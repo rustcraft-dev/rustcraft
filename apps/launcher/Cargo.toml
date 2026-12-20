@@ -29,7 +29,7 @@ ron = "0.12"
 # The seed of the device key of an account.ron the launcher writes
 getrandom = "0.4"
 ureq = "3"
-sha2 = "0.10"
+sha2 = "0.11"
 hex = "0.4"
 flate2 = "1"
 # The blobs of the Forge, compressed by zstd: pure Rust, built alike for every system
@@ -37,7 +37,7 @@ ruzstd = "0.9"
 tar = "0.4"
 zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 # The signature of a new launcher; sha2 is the one it uses already
-ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
+ed25519-dalek = { version = "3", default-features = false }
 sys-locale = "0.3"
 # The report of a game that crashed, sent to the hub when the player agreed to telemetry
 rc_telemetry = { path = "../../crates/rc_telemetry" }

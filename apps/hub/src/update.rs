@@ -21,7 +21,7 @@ use std::{
 };
 
 use axum::{extract::State, http::StatusCode, routing::get, Json, Router};
-use rand::RngCore;
+use rand::Rng;
 use rustcraft_protocol::api::{ErrorCode, StartUpdateResponse, UpdateState, UpdateStatus};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -479,7 +479,7 @@ pub async fn ask(
         }
     }
     let mut bytes = [0u8; 8];
-    rand::thread_rng().fill_bytes(&mut bytes);
+    rand::rng().fill_bytes(&mut bytes);
     let id = hex::encode(bytes);
     details.insert("id".into(), id.clone().into());
     updates

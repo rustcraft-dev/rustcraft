@@ -504,7 +504,7 @@ async fn a_friend_hosting_through_the_relay_is_joined_without_a_code() {
         .with_sessions(|s| {
             s.open(
                 bea.id,
-                &mut rand::rngs::OsRng,
+                &mut rand::rand_core::UnwrapErr(rand::rngs::SysRng),
                 Instant::now(),
                 &mut Vec::new(),
             )
@@ -737,7 +737,14 @@ fn hosts_with_guest(hub: &TestHub, host: Uuid, guest: Uuid) {
     let relay = &hub.state.relay;
     let now = Instant::now();
     let (code, host_token) = relay
-        .with_sessions(|s| s.open(host, &mut rand::rngs::OsRng, now, &mut Vec::new()))
+        .with_sessions(|s| {
+            s.open(
+                host,
+                &mut rand::rand_core::UnwrapErr(rand::rngs::SysRng),
+                now,
+                &mut Vec::new(),
+            )
+        })
         .unwrap();
     let from = |port| std::net::SocketAddr::from(([203, 0, 113, 9], port));
     let hello = Packet::control(host_token, PacketKind::Hello)
@@ -745,7 +752,14 @@ fn hosts_with_guest(hub: &TestHub, host: Uuid, guest: Uuid) {
         .unwrap();
     relay.with_sessions(|s| s.route(from(1000), &hello, now));
     let token = relay
-        .with_sessions(|s| s.join(&code, guest, &mut rand::rngs::OsRng, now))
+        .with_sessions(|s| {
+            s.join(
+                &code,
+                guest,
+                &mut rand::rand_core::UnwrapErr(rand::rngs::SysRng),
+                now,
+            )
+        })
         .unwrap();
     let data = Packet::data(token, &[1]).encode().unwrap();
     relay.with_sessions(|s| s.route(from(2000), &data, now));

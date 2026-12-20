@@ -14,7 +14,7 @@ use std::{sync::Arc, time::Instant};
 
 use anyhow::bail;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use rand::{rngs::OsRng, RngCore};
+use rand::{rand_core::UnwrapErr, rngs::SysRng, Rng};
 use rustcraft_agent_protocol::Request;
 use rustcraft_protocol::api::{
     ErrorCode, RealmKind, RealmSettings, RealmState, StartRealmResponse,
@@ -194,7 +194,7 @@ pub(crate) async fn claim(
         .ok_or_else(no_free_slot)?;
     hosting.starts.start(id, Instant::now())?;
     let mut token = [0u8; 32];
-    OsRng.fill_bytes(&mut token);
+    UnwrapErr(SysRng).fill_bytes(&mut token);
     let now = OffsetDateTime::now_utc();
     sqlx::query(
         "UPDATE realms SET state = 'starting', slot = $2, token_hash = $3, players = 0, \

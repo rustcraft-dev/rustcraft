@@ -104,10 +104,24 @@ mod tests {
         let address = relay.socket.get().unwrap().local_addr().unwrap();
         let now = Instant::now();
         let (code, host_token) = relay
-            .with_sessions(|s| s.open(Uuid::from_u128(1), &mut rand::rngs::OsRng, now, &mut vec![]))
+            .with_sessions(|s| {
+                s.open(
+                    Uuid::from_u128(1),
+                    &mut rand::rand_core::UnwrapErr(rand::rngs::SysRng),
+                    now,
+                    &mut vec![],
+                )
+            })
             .unwrap();
         let guest_token = relay
-            .with_sessions(|s| s.join(&code, Uuid::from_u128(2), &mut rand::rngs::OsRng, now))
+            .with_sessions(|s| {
+                s.join(
+                    &code,
+                    Uuid::from_u128(2),
+                    &mut rand::rand_core::UnwrapErr(rand::rngs::SysRng),
+                    now,
+                )
+            })
             .unwrap();
 
         let host = UdpSocket::bind("127.0.0.1:0").await.unwrap();
@@ -188,11 +202,23 @@ mod tests {
             let now = Instant::now();
             let (code, host_token) = relay
                 .with_sessions(|s| {
-                    s.open(Uuid::from_u128(1), &mut rand::rngs::OsRng, now, &mut vec![])
+                    s.open(
+                        Uuid::from_u128(1),
+                        &mut rand::rand_core::UnwrapErr(rand::rngs::SysRng),
+                        now,
+                        &mut vec![],
+                    )
                 })
                 .unwrap();
             let guest_token = relay
-                .with_sessions(|s| s.join(&code, Uuid::from_u128(2), &mut rand::rngs::OsRng, now))
+                .with_sessions(|s| {
+                    s.join(
+                        &code,
+                        Uuid::from_u128(2),
+                        &mut rand::rand_core::UnwrapErr(rand::rngs::SysRng),
+                        now,
+                    )
+                })
                 .unwrap();
             let server = StdSocket::bind("127.0.0.1:0").unwrap();
             server

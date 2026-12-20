@@ -13,7 +13,7 @@ use axum::{
     },
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use rand::{rngs::OsRng, RngCore};
+use rand::{rand_core::UnwrapErr, rngs::SysRng, Rng};
 use rustcraft_protocol::api::{ErrorCode, GAME_HEADER};
 use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, PgPool};
@@ -309,7 +309,7 @@ pub async fn create(
     device_name: Option<&str>,
 ) -> Result<String, sqlx::Error> {
     let mut token = [0u8; 32];
-    OsRng.fill_bytes(&mut token);
+    UnwrapErr(SysRng).fill_bytes(&mut token);
     sqlx::query(
         "INSERT INTO sessions (id, account_id, token_hash, device_name, expires_at) \
          VALUES ($1, $2, $3, $4, now() + make_interval(days => $5))",
@@ -329,7 +329,7 @@ pub async fn create(
 /// Opens a web admin session of [`ADMIN_IDLE_HOURS`] and returns its token.
 pub async fn create_admin(conn: &mut PgConnection, account_id: Uuid) -> Result<Token, sqlx::Error> {
     let mut token = [0u8; 32];
-    OsRng.fill_bytes(&mut token);
+    UnwrapErr(SysRng).fill_bytes(&mut token);
     sqlx::query(
         "INSERT INTO sessions (id, account_id, token_hash, kind, expires_at) \
          VALUES ($1, $2, $3, 'admin_web', now() + make_interval(hours => $4))",

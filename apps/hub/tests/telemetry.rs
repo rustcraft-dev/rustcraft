@@ -11,7 +11,7 @@ use axum::{
 };
 use common::TestHub;
 use http_body_util::BodyExt;
-use rand::RngCore;
+use rand::Rng;
 use rustcraft_agent_protocol::Request as AgentRequest;
 use rustcraft_hub::{admin, config::RoleArg, telemetry};
 use rustcraft_protocol::telemetry::{
@@ -603,7 +603,7 @@ async fn snapshots_are_stored_on_disk_within_their_caps() {
 
     // 9 MiB is too much
     let mut noise = vec![0u8; 9 * 1024 * 1024];
-    rand::thread_rng().fill_bytes(&mut noise);
+    rand::rng().fill_bytes(&mut noise);
     let response = send_snapshot(&hub, &installation, session, noise).await;
     assert_eq!(response.status(), 413);
     // not gzip

@@ -3,7 +3,7 @@
 use std::time::Instant;
 
 use axum::{extract::State, http::StatusCode, routing::post, Json, Router};
-use rand::rngs::OsRng;
+use rand::{rand_core::UnwrapErr, rngs::SysRng};
 use rustcraft_protocol::{
     api::{ErrorCode, HostingGuest, HostingSession, JoinHostingRequest},
     relay::{format_code, parse_code},
@@ -37,7 +37,12 @@ async fn open(
     let mut out = Vec::new();
     let (paused, opened) = state.relay.with_sessions(|sessions| {
         let paused = sessions.limits().paused;
-        let opened = sessions.open(session.account_id, &mut OsRng, Instant::now(), &mut out);
+        let opened = sessions.open(
+            session.account_id,
+            &mut UnwrapErr(SysRng),
+            Instant::now(),
+            &mut out,
+        );
         (paused, opened)
     });
     state.relay.send_now(&out);
@@ -87,9 +92,9 @@ async fn join(
             .with_sessions(|sessions| sessions.refuse(Refusal::UnknownCode));
         return Err(unknown());
     };
-    let joined = state
-        .relay
-        .with_sessions(|sessions| sessions.join(&code, session.account_id, &mut OsRng, now));
+    let joined = state.relay.with_sessions(|sessions| {
+        sessions.join(&code, session.account_id, &mut UnwrapErr(SysRng), now)
+    });
     match joined {
         Err(JoinError::UnknownCode | JoinError::NotHosting) => Err(unknown()),
         // The code was right: only wrong codes count.

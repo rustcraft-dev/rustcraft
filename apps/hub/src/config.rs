@@ -12,7 +12,7 @@ use anyhow::{bail, Context};
 use clap::{Args, Parser, Subcommand};
 use ed25519_dalek::SigningKey;
 use ipnet::IpNet;
-use rand::rngs::OsRng;
+use rand::{rand_core::UnwrapErr, rngs::SysRng, Rng};
 
 #[derive(Parser)]
 #[command(name = "rustcraft-hub", about = "The rustcraft hub", version)]
@@ -285,7 +285,9 @@ pub fn read_ip_secret(path: &Path) -> anyhow::Result<Vec<u8>> {
 
 /// Creates `path` with a new random key, mode 0600. It fails when the file exists.
 pub fn generate_key(path: &Path) -> anyhow::Result<()> {
-    let key = SigningKey::generate(&mut OsRng);
+    let mut seed = [0u8; 32];
+    UnwrapErr(SysRng).fill_bytes(&mut seed);
+    let key = SigningKey::from_bytes(&seed);
     let mut file = fs::OpenOptions::new()
         .write(true)
         .create_new(true)

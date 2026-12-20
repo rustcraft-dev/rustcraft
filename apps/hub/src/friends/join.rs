@@ -19,7 +19,7 @@
 
 use std::time::Instant;
 
-use rand::rngs::OsRng;
+use rand::{rand_core::UnwrapErr, rngs::SysRng};
 use rustcraft_protocol::{
     api::{ErrorCode, HostingGuest, RealmAddress},
     friends::{JoinTicket, INVITE_SECS},
@@ -170,7 +170,13 @@ fn guest_of(
     })?;
     let mut out = Vec::new();
     let joined = state.relay.with_sessions(|sessions| {
-        sessions.join_host(host, account, &mut OsRng, Instant::now(), &mut out)
+        sessions.join_host(
+            host,
+            account,
+            &mut UnwrapErr(SysRng),
+            Instant::now(),
+            &mut out,
+        )
     });
     // the token it had before dies
     state.relay.send_now(&out);

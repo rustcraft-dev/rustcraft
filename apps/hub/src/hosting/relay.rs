@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use rand::{rngs::StdRng, Rng, RngCore, SeedableRng};
+use rand::{rngs::StdRng, Rng, RngExt};
 use rustcraft_protocol::relay::{
     decode_candidates, Candidates, Packet, PacketKind, PeerInfo, RelayToken, CODE_ALPHABET,
     CODE_LENGTH, IDLE_TIMEOUT_SECS, TOKEN_BYTES,
@@ -388,7 +388,7 @@ impl Session {
     fn pair(
         &mut self,
         token: RelayToken,
-        rng: &mut impl RngCore,
+        rng: &mut impl Rng,
         now: Instant,
         out: &mut Vec<Outgoing>,
     ) {
@@ -502,7 +502,7 @@ impl Sessions {
             tokens: HashMap::new(),
             totals: Totals::default(),
             closed: Vec::new(),
-            rng: StdRng::from_entropy(),
+            rng: rand::make_rng(),
         }
     }
 
@@ -619,7 +619,7 @@ impl Sessions {
     pub fn open(
         &mut self,
         account: Uuid,
-        rng: &mut impl RngCore,
+        rng: &mut impl Rng,
         now: Instant,
         out: &mut Vec<Outgoing>,
     ) -> Result<(String, RelayToken), TooManySessions> {
@@ -634,7 +634,7 @@ impl Sessions {
         }
         let code = loop {
             let code: String = (0..CODE_LENGTH)
-                .map(|_| CODE_ALPHABET[rng.gen_range(0..CODE_ALPHABET.len())] as char)
+                .map(|_| CODE_ALPHABET[rng.random_range(0..CODE_ALPHABET.len())] as char)
                 .collect();
             if !self.codes.contains_key(&code) {
                 break code;
@@ -672,7 +672,7 @@ impl Sessions {
         &mut self,
         code: &str,
         guest: Uuid,
-        rng: &mut impl RngCore,
+        rng: &mut impl Rng,
         now: Instant,
     ) -> Result<RelayToken, JoinError> {
         let Some(&account) = self.codes.get(code) else {
@@ -690,7 +690,7 @@ impl Sessions {
         &mut self,
         host: Uuid,
         guest: Uuid,
-        rng: &mut impl RngCore,
+        rng: &mut impl Rng,
         now: Instant,
         out: &mut Vec<Outgoing>,
     ) -> Result<RelayToken, JoinError> {
@@ -746,7 +746,7 @@ impl Sessions {
         &mut self,
         account: Uuid,
         guest: Uuid,
-        rng: &mut impl RngCore,
+        rng: &mut impl Rng,
         now: Instant,
     ) -> Result<RelayToken, JoinError> {
         if self.sessions[&account].guests.len() >= self.limits.max_guests {
@@ -947,7 +947,7 @@ impl Sessions {
     }
 
     /// A token no session uses.
-    fn new_token(&self, rng: &mut impl RngCore) -> RelayToken {
+    fn new_token(&self, rng: &mut impl Rng) -> RelayToken {
         loop {
             let mut bytes = [0; TOKEN_BYTES];
             rng.fill_bytes(&mut bytes);

@@ -152,7 +152,14 @@ fn invite(hub: &TestHub, host: Uuid, guests: &[Uuid]) {
     let relay = &hub.state.relay;
     let now = Instant::now();
     let (code, host_token) = relay
-        .with_sessions(|s| s.open(host, &mut rand::rngs::OsRng, now, &mut Vec::new()))
+        .with_sessions(|s| {
+            s.open(
+                host,
+                &mut rand::rand_core::UnwrapErr(rand::rngs::SysRng),
+                now,
+                &mut Vec::new(),
+            )
+        })
         .unwrap();
     let hello = Packet::control(host_token, PacketKind::Hello)
         .encode()
@@ -160,7 +167,14 @@ fn invite(hub: &TestHub, host: Uuid, guests: &[Uuid]) {
     relay.with_sessions(|s| s.route(addr(1000), &hello, now));
     for (n, &guest) in guests.iter().enumerate() {
         let token = relay
-            .with_sessions(|s| s.join(&code, guest, &mut rand::rngs::OsRng, now))
+            .with_sessions(|s| {
+                s.join(
+                    &code,
+                    guest,
+                    &mut rand::rand_core::UnwrapErr(rand::rngs::SysRng),
+                    now,
+                )
+            })
             .unwrap();
         let data = Packet::data(token, &[1, 2, 3]).encode().unwrap();
         let out = relay.with_sessions(|s| s.route(addr(2000 + n as u16), &data, now));

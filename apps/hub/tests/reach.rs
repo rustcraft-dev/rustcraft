@@ -16,7 +16,6 @@ use axum::{
 use common::TestHub;
 use ed25519_dalek::{Signer, SigningKey};
 use http_body_util::BodyExt;
-use rand::rngs::OsRng;
 use rustcraft_hub::{
     admin,
     config::RoleArg,
@@ -374,7 +373,7 @@ async fn get_from(app: &Router, path: &str) -> Response<Body> {
 #[tokio::test]
 async fn a_download_is_counted_and_sent_to_its_file_on_the_forge() {
     let hub = TestHub::start().await;
-    let key = SigningKey::generate(&mut OsRng);
+    let key = SigningKey::from_bytes(&rand::random());
     let (url, version) = forge(&key).await;
     let mut state = hub.state.clone();
     state.ship = Arc::new(Ship::with_forge(Forge::with_key(
@@ -423,7 +422,7 @@ async fn a_download_is_counted_and_sent_to_its_file_on_the_forge() {
     let mut forged = hub.state.clone();
     forged.ship = Arc::new(Ship::with_forge(Forge::with_key(
         Some(url),
-        SigningKey::generate(&mut OsRng).verifying_key(),
+        SigningKey::from_bytes(&rand::random()).verifying_key(),
     )));
     let response = get_from(&router(forged), "/get/stable/linux-x86_64").await;
     assert_eq!(response.status(), 503);

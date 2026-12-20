@@ -29,7 +29,7 @@ use axum::{
     Form,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use rand::{rngs::OsRng, RngCore};
+use rand::{rand_core::UnwrapErr, rngs::SysRng, Rng};
 use rustcraft_protocol::api::ErrorCode;
 use serde::Deserialize;
 use serde_json::json;
@@ -67,7 +67,7 @@ impl AdminTickets {
     /// A new ticket of `account`, base64url: the one it held before, if any, is no longer good.
     pub fn issue(&self, account: Uuid, now: Instant) -> Token {
         let mut bytes = [0u8; 32];
-        OsRng.fill_bytes(&mut bytes);
+        UnwrapErr(SysRng).fill_bytes(&mut bytes);
         let mut tickets = self
             .0
             .lock()

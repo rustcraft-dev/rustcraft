@@ -24,7 +24,6 @@ use axum::{
     Router,
 };
 use ed25519_dalek::SigningKey;
-use rand::rngs::OsRng;
 use rustcraft_agent_protocol::{RealmState, Request as AgentRequest, Response as AgentResponse};
 use rustcraft_hub::{
     gateway::{Gateway, Targets},
@@ -252,7 +251,7 @@ impl TestHub {
             public_url: "https://hub.example".into(),
             admin_url: "https://admin.hub.example/admin/".into(),
             admin_tickets: Default::default(),
-            signing_key: Arc::new(SigningKey::generate(&mut OsRng)),
+            signing_key: Arc::new(SigningKey::from_bytes(&rand::random())),
             ip_secret: Arc::from(vec![7u8; 32]),
             trusted_ranges: Arc::from([]),
             trusted_proxies: Arc::from([

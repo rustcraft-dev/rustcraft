@@ -12,7 +12,7 @@ use axum::{
     extract::{ConnectInfo, FromRequestParts},
     http::{request::Parts, HeaderMap},
 };
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use ipnet::IpNet;
 use rustcraft_protocol::api::ErrorCode;
 use sha2::Sha256;

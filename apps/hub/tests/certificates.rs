@@ -4,7 +4,6 @@ use axum::{body::Body, http::Response};
 use common::TestHub;
 use ed25519_dalek::SigningKey;
 use http_body_util::BodyExt;
-use rand::rngs::OsRng;
 use rustcraft_hub::{admin, SIGNING_KEY_ID};
 use rustcraft_protocol::{
     api::{CertificateResponse, Profile, Revoked, WellKnown},
@@ -42,7 +41,11 @@ fn token(account: &Value) -> &str {
 }
 
 fn device_key() -> String {
-    key_to_hex(&SigningKey::generate(&mut OsRng).verifying_key().to_bytes())
+    key_to_hex(
+        &SigningKey::from_bytes(&rand::random())
+            .verifying_key()
+            .to_bytes(),
+    )
 }
 
 async fn certify(hub: &TestHub, token: &str, device_key: &str) -> Response<Body> {

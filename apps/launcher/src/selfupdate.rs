@@ -732,6 +732,27 @@ mod tests {
     }
 
     #[test]
+    fn a_manifest_signed_before_the_crypto_crates_moved_still_holds() {
+        // Made with ed25519-dalek 2 and sha2 0.10 from the seed [42; 32], over the manifest
+        // `launcher.json` whose bytes are `{"builds":[]}`
+        let signature = "53f66ae7df6eafc735668568e63aa4f7a01fd4aa73eab94f849c293229fe6f1245ecf39a201d199b7eb002981bd1f92419ab6b3fde72b33bae6b3508de893406";
+        let key = key_from_hex("197f6b23e16c8532c6abc838facd5ea789be0c76b2920334039bfa8b3d368d61")
+            .unwrap();
+        assert_eq!(key, SigningKey::from_bytes(&[42; 32]).verifying_key());
+        let bytes = br#"{"builds":[]}"#;
+        assert!(manifest_holds(&key, "launcher.json", bytes, signature));
+        assert!(!manifest_holds(&key, "launcher.json", b"{}", signature));
+        assert_eq!(
+            hex::encode(
+                SigningKey::from_bytes(&[42; 32])
+                    .sign(&manifest_message("launcher.json", bytes))
+                    .to_bytes()
+            ),
+            signature
+        );
+    }
+
+    #[test]
     fn a_prepared_launcher_is_put_in_place_at_the_next_start_without_downloading_again() {
         let dir = tempfile::tempdir().unwrap();
         let updater = updater(dir.path(), "0.2");

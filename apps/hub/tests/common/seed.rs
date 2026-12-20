@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 
-use rand::{rngs::StdRng, Rng, SeedableRng};
+use rand::{rngs::StdRng, RngExt, SeedableRng};
 use rustcraft_hub::{
     error::AppError,
     telemetry::{self, ServerRealm},
@@ -241,16 +241,16 @@ fn session_data(
             let p50 = if loading {
                 player.frame * 2.5
             } else {
-                player.frame * rng.gen_range(0.9..1.12)
+                player.frame * rng.random_range(0.9..1.12)
             };
             let frames = (1000. / p50).min(240.) as u32;
             SecondSample {
                 t: t as f32,
                 frames,
                 frame_p50: p50,
-                frame_p95: p50 * rng.gen_range(1.15..1.45),
-                frame_p99: p50 * rng.gen_range(1.5..1.9),
-                frame_max: p50 * rng.gen_range(1.9..2.6),
+                frame_p95: p50 * rng.random_range(1.15..1.45),
+                frame_p99: p50 * rng.random_range(1.5..1.9),
+                frame_max: p50 * rng.random_range(1.9..2.6),
                 main_p50: p50 * 0.55,
                 main_p95: p50 * 0.75,
                 phases: [0.3, 0.6, p50 * 0.25, p50 * 0.2, 0.2],
@@ -259,7 +259,11 @@ fn session_data(
                 gpu: Some(p50 * 0.7),
                 hitches: 0,
                 chunks: 9000 + t * 3,
-                backlog: if loading { 400 } else { rng.gen_range(0..20) },
+                backlog: if loading {
+                    400
+                } else {
+                    rng.random_range(0..20)
+                },
                 entities: 21_000,
                 visible_meshes: 1200,
                 visible_triangles: 4_200_000,
@@ -314,7 +318,7 @@ fn session_data(
     let first = (seconds / 3).max(10);
     for i in 0..portal {
         let t = (first + i as u32 * 4).min(seconds);
-        let ms = rng.gen_range(80.0..212.0);
+        let ms = rng.random_range(80.0..212.0);
         events.push(hitch(&mut samples, t, ms, Culprit::System(PORTAL.into())));
         if i == 2 {
             events.push(EventSample {
@@ -325,12 +329,12 @@ fn session_data(
     }
     // scattered hitches of other causes
     for _ in 0..(seconds / 90) {
-        let t = rng.gen_range(10..=seconds);
-        let (ms, culprit) = match rng.gen_range(0..4) {
-            0 => (rng.gen_range(40.0..70.0), Culprit::Zone(MESHING.into())),
-            1 => (rng.gen_range(36.0..48.0), Culprit::Render),
-            2 => (rng.gen_range(34.0..45.0), Culprit::System(CLOUDS.into())),
-            _ => (rng.gen_range(34.0..40.0), Culprit::Unknown),
+        let t = rng.random_range(10..=seconds);
+        let (ms, culprit) = match rng.random_range(0..4) {
+            0 => (rng.random_range(40.0..70.0), Culprit::Zone(MESHING.into())),
+            1 => (rng.random_range(36.0..48.0), Culprit::Render),
+            2 => (rng.random_range(34.0..45.0), Culprit::System(CLOUDS.into())),
+            _ => (rng.random_range(34.0..40.0), Culprit::Unknown),
         };
         events.push(hitch(&mut samples, t, ms, culprit));
     }
@@ -480,7 +484,7 @@ fn server_batches(
             let slow_ticks: Vec<SlowTickSample> = if m as usize == cluster {
                 (0..slow)
                     .map(|i| {
-                        let ms = rng.gen_range(60.0..68.0);
+                        let ms = rng.random_range(60.0..68.0);
                         SlowTickSample {
                             t: (m * 60 + 5 + i as u32 * 2) as f32,
                             ms,
@@ -495,7 +499,7 @@ fn server_batches(
             } else if m % 10 == 5 {
                 vec![SlowTickSample {
                     t: (m * 60 + 30) as f32,
-                    ms: rng.gen_range(52.0..58.0),
+                    ms: rng.random_range(52.0..58.0),
                     work: vec![("save".into(), 41.), ("broadcast_world".into(), 4.)],
                 }]
             } else {
@@ -507,8 +511,8 @@ fn server_batches(
                     ServerSecondSample {
                         t: t as f32,
                         ticks: 20,
-                        tick_p50: rng.gen_range(5.0..8.0),
-                        tick_p95: rng.gen_range(9.0..14.0),
+                        tick_p50: rng.random_range(5.0..8.0),
+                        tick_p95: rng.random_range(9.0..14.0),
                         tick_max: if slow_here > 0 { 66. } else { 18. },
                         busy: 0.18,
                         slow_ticks: slow_here,

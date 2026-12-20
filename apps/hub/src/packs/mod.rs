@@ -137,7 +137,6 @@ mod tests {
     };
     use ed25519_dalek::SigningKey;
     use http_body_util::BodyExt;
-    use rand::rngs::OsRng;
     use rustcraft_protocol::identity::key_to_hex;
     use tower::ServiceExt;
 
@@ -192,7 +191,7 @@ mod tests {
 
     #[test]
     fn verify_accepts_a_good_signature_and_tells_why_it_refuses() {
-        let key = SigningKey::generate(&mut OsRng);
+        let key = SigningKey::from_bytes(&rand::random());
         let public_key = key_to_hex(&key.verifying_key().to_bytes());
         let good = PackVerifyRequest {
             entry: signed(&key, "abyss"),
@@ -234,7 +233,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_routes_list_get_and_verify() {
-        let key = SigningKey::generate(&mut OsRng);
+        let key = SigningKey::from_bytes(&rand::random());
         let registry = Arc::new(PackRegistry::default());
         registry.register(signed(&key, "abyss"));
 

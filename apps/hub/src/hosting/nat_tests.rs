@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use rand::rngs::OsRng;
+use rand::{rand_core::UnwrapErr, rngs::SysRng};
 use rustcraft_protocol::relay::{
     decode_peer, encode_candidates,
     punch::{Punch, Route, PUNCH_TIMEOUT},
@@ -117,10 +117,15 @@ impl World {
         let mut sessions = Sessions::new(MAX_SESSIONS);
         let clock = Instant::now();
         let (code, host_token) = sessions
-            .open(Uuid::from_u128(1), &mut OsRng, clock, &mut Vec::new())
+            .open(
+                Uuid::from_u128(1),
+                &mut UnwrapErr(SysRng),
+                clock,
+                &mut Vec::new(),
+            )
             .unwrap();
         let guest_token = sessions
-            .join(&code, Uuid::from_u128(2), &mut OsRng, clock)
+            .join(&code, Uuid::from_u128(2), &mut UnwrapErr(SysRng), clock)
             .unwrap();
         let side = |kind, public, socket: &str, token| Side {
             nat: Nat::new(kind, public),

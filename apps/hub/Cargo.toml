@@ -10,21 +10,21 @@ description = "The rustcraft hub: accounts, device certificates and hosted world
 
 [dependencies]
 anyhow = "1"
-argon2 = "0.5"
+argon2 = "0.6"
 # `ws`: the gateway of the browser game (`src/gateway/`)
 axum = { version = "0.8", features = ["ws"] }
-base64 = "0.22"
+base64 = "0.23"
 # The gateway's datagrams on their way to the browser, without a copy each.
 bytes = "1"
 # Checking the snapshots of the performance telemetry, gzip, without holding them decompressed.
 flate2 = "1"
 clap = { version = "4", features = ["derive", "env"] }
-ed25519-dalek = { version = "2", default-features = false, features = ["std", "rand_core"] }
+ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 futures-util = "0.3"
 hex = "0.4"
-hmac = "0.12"
+hmac = "0.13"
 ipnet = "2"
-rand = "0.8"
+rand = "0.10"
 # The public API of GitHub, for the state of main and of its CI on the admin's pulse.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 rustcraft-agent-protocol = { path = "agent-protocol" }
@@ -35,7 +35,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # The query of a log, passed on to the machine's probe.
 serde_urlencoded = "0.7"
-sha2 = "0.10"
+sha2 = "0.11"
 # `macros` is on only for `sqlx::migrate!`; the queries are checked at runtime.
 sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls", "uuid", "time", "json", "migrate", "macros"] }
 time = { version = "0.3", features = ["formatting", "parsing"] }

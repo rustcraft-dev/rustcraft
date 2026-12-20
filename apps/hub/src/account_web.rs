@@ -27,7 +27,7 @@ use axum::{
     Json, Router,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use rand::{rngs::OsRng, RngCore};
+use rand::{rand_core::UnwrapErr, rngs::SysRng, Rng};
 use rustcraft_protocol::{
     api::ErrorCode,
     cloud::CloudWorldList,
@@ -231,7 +231,7 @@ pub(crate) async fn create_session(
     account_id: Uuid,
 ) -> Result<String, AppError> {
     let mut token = [0u8; 32];
-    OsRng.fill_bytes(&mut token);
+    UnwrapErr(SysRng).fill_bytes(&mut token);
     sqlx::query(
         "INSERT INTO sessions (id, account_id, token_hash, kind, device_name, expires_at) \
          VALUES ($1, $2, $3, 'account_web', 'web', now() + make_interval(hours => $4))",
