@@ -3627,7 +3627,7 @@
     "pass.results.goals": "goles",
     "pass.sidebar.first_to": "Gana quien llegue a {0} goles",
     "pass.sidebar.header": "Jugador          Goles Bajas",
-    "pass.sidebar.header.breach": "Jugador          Goles Bajas  Fuego",
+    "pass.sidebar.header.breach": "Jugador          Goles Bajas Fuego",
     "pass.sidebar.time_left": "Tiempo restante: {0}",
     "pass.sidebar.you": "Tú: {0}{1}",
     "pass.you_braise": "Juegas con Braise: marca en la portería de Givre, al este",

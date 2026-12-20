@@ -1040,6 +1040,10 @@ mod tests {
         let mut checked = 0;
         for file in std::fs::read_dir(dir).unwrap() {
             let path = file.unwrap().path();
+            // the languages only, not the folder of the glossary
+            if path.extension().is_none_or(|ext| ext != "ron") {
+                continue;
+            }
             let text = std::fs::read_to_string(&path).unwrap();
             for (key, count) in [
                 ("pass.sidebar.header", columns.len() - 1),
