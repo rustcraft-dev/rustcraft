@@ -44,6 +44,22 @@ Hangar wpuszcza i wypuszcza statki bez utraty powietrza.
 
 Postaw ścianę kurtyn tuż za wrotami: otwórz panele, a hangar zachowa powietrze, gdy statek przelatuje przez kurtynę. Zamknij je, zanim zabraknie prądu.
 
+## Nić
+
+Stała stacja wisi przez cały dzień nad tym samym miejscem ziemi: może je połączyć kabel, Nić, widoczna z ziemi, z kosmosu i ze stacji.
+
+- Postaw [[OrbitalAnchor|kotwicę orbitalną]] wewnątrz stałej stacji, a [[GroundAnchor|kotwicę naziemną]] na ziemi tuż pod nią, nie dalej niż 32 bloki w poziomie od miejsca, nad którym wisi. Każda może być pierwsza: ta, którą postawisz jako drugą, napina kabel, linię światła od ziemi do stacji.
+- Kotwica naziemna potrzebuje otwartego nieba: żadnego bloku nad nią aż po szczyt świata, bo kabel biegnie prosto w górę przez powietrze. Trzyma się tylko na powierzchni Ziemi, ani na niebie, ani na innym świecie.
+- Stacja trzyma jedną nić, a kotwica naziemna jedną stację. Stacja, która krąży wokół Ziemi, nie trzyma żadnej: jej kabel zamiatałby ziemię.
+- Postawiona tam, gdzie nie wisi żadna stała stacja, kotwica naziemna mówi, gdzie wisi najbliższa. Zniszcz którąkolwiek kotwicę, a nić znika, dopóki nie zostanie napięta na nowo.
+- Kotwica orbitalna kosztuje cały kabel: rdzeń orbitalny, bloki diamentu i bloki żelaza.
+
+Gdy kabel jest napięty, przewozi:
+
+- Prawy klik na którąkolwiek kotwicę, a kabina wjeżdża po Nici do stacji albo zjeżdża po niej na ziemię, w mniej więcej pół minuty, przez niebo i kosmos, bez ekranu ładowania. Gracze stojący na kotwicy albo tuż obok jadą razem z nią, do pięciu w kabinie.
+- Nikt nie wysiada w połowie drogi: kabina cię trzyma i daje ci powietrze. Zwalnia tam, gdzie niebo ustępuje kosmosowi, i przy dojeździe, a wszyscy zostają postawieni cali i zdrowi obok kotwicy na drugim końcu albo na niej, gdy obok nic ich nie utrzyma.
+- [[ThreadDock|Dok Nici]] postawiony przy kotwicy (skradaj się, by postawić blok przy niej) to skrzynia z dwóch części. To, co mieszczą jego dwa górne rzędy, jedzie po Nici, do 64 przedmiotów na sekundę, do ostatniego rzędu doków przy kotwicy na drugim końcu, gdzie zostaje: nic z tego rzędu nie jest odsyłane. Dopóki dok na drugim końcu jest pełny albo go nie ma, towar czeka.
+
 ## Powrót
 
 Opuść stację, wylatując z niej, z plecakiem odrzutowym albo statkiem, wystarczająco daleko od jej bloków: jesteś z powrotem w otwartym kosmosie, nadal poruszając się razem ze stacją. Stamtąd zejdź na Ziemię jak z każdej podróży w kosmos. Żeby wrócić na stację, leć do niej jak do statku: kiedy znajdziesz się blisko, znowu jesteś na pokładzie.

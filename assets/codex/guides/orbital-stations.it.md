@@ -44,6 +44,22 @@ Un hangar fa entrare e uscire le navi senza perdere la sua aria.
 
 Metti una parete di tende appena dentro la porta: apri i pannelli e l'hangar conserva la sua aria mentre una nave attraversa la tenda. Richiudili prima che manchi l'energia.
 
+## Il Filo
+
+Una stazione fissa resta sopra lo stesso punto del suolo, tutto il giorno: un cavo può unirli, il Filo, visibile dal suolo, dallo spazio e dalla stazione.
+
+- Posa un'[[OrbitalAnchor|ancora orbitale]] dentro una stazione fissa, e un'[[GroundAnchor|ancora a terra]] sul suolo proprio sotto di essa, entro 32 blocchi in orizzontale dal punto sopra cui resta. L'una o l'altra può venire prima: la seconda che posi tende il cavo, una linea di luce dal suolo alla stazione.
+- L'ancora a terra ha bisogno del cielo aperto: nessun blocco sopra di essa fino alla cima del mondo, perché il cavo sale dritto nell'aria. Tiene solo sul suolo della Terra, né nel cielo né su un altro mondo.
+- Una stazione tiene un solo filo, e un'ancora a terra una sola stazione. Una stazione che gira intorno alla Terra non ne tiene nessuno: il suo cavo spazzerebbe il suolo.
+- Posata dove non resta alcuna stazione fissa, un'ancora a terra dice dove si trova la più vicina. Rompi l'una o l'altra ancora e il filo sparisce finché non viene teso di nuovo.
+- L'ancora orbitale costa tutto il cavo: un nucleo orbitale, blocchi di diamante e blocchi di ferro.
+
+Una volta teso il cavo, trasporta:
+
+- Fai clic destro su una delle due ancore e una cabina sale lungo il Filo fino alla stazione, o scende fino al suolo, in circa mezzo minuto, attraverso il cielo e lo spazio senza schermata di caricamento. I giocatori in piedi sull'ancora o proprio accanto viaggiano con lei, fino a cinque per cabina.
+- Nessuno scende a metà strada: la cabina ti tiene e ti dà aria. Rallenta dove il cielo lascia il posto allo spazio e all'arrivo, e tutti vengono posati in piedi accanto all'ancora dell'altro capo, o sopra di essa se accanto nulla li regge, illesi.
+- Un [[ThreadDock|molo del Filo]] posato contro un'ancora (accovacciati per mettere un blocco contro di essa) è una cassa in due parti. Ciò che contengono le sue due file superiori viaggia lungo il Filo, fino a 64 oggetti al secondo, nell'ultima fila dei moli contro l'ancora dell'altro capo, dove resta: nulla di quella fila viene rimandato indietro. Finché il molo dell'altro capo è pieno, o non ce n'è nessuno, la merce aspetta.
+
 ## Tornare
 
 Lascia la stazione volando fuori da essa, con un jetpack o una nave, abbastanza lontano dai suoi blocchi: torni nello spazio aperto, continuando a muoverti con la stazione. Da lì, scendi verso la Terra come da qualsiasi viaggio spaziale. Per tornare alla stazione, vola verso di essa come verso una nave: una volta vicino, sei di nuovo a bordo.

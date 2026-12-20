@@ -44,6 +44,22 @@ Ein Hangar lässt Schiffe hinein und hinaus, ohne seine Luft zu verlieren.
 
 Setz eine Wand aus Vorhängen direkt innen vor das Tor: Öffne die Platten, und der Hangar behält seine Luft, während ein Schiff durch den Vorhang fliegt. Schließ sie wieder, bevor der Strom ausfällt.
 
+## Der Faden
+
+Eine feste Station steht den ganzen Tag über demselben Ort am Boden: Ein Kabel kann die beiden verbinden, der Faden, zu sehen vom Boden, aus dem Weltraum und von der Station aus.
+
+- Setz einen [[OrbitalAnchor|Orbitalanker]] in eine feste Station und einen [[GroundAnchor|Bodenanker]] auf den Boden direkt darunter, höchstens 32 Blöcke seitlich von dem Ort, über dem sie steht. Welcher zuerst kommt, ist egal: Der zweite, den du setzt, spannt das Kabel, eine Linie aus Licht vom Boden bis zur Station.
+- Der Bodenanker braucht freien Himmel: kein Block über ihm bis zum oberen Rand der Welt, denn das Kabel geht senkrecht durch die Luft nach oben. Er hält nur auf dem Boden der Erde, weder im Himmel noch auf einer anderen Welt.
+- Eine Station hält einen einzigen Faden, und ein Bodenanker eine einzige Station. Eine Station, die um die Erde kreist, hält keinen: Ihr Kabel würde über den Boden fegen.
+- Wo keine feste Station steht, sagt ein gesetzter Bodenanker, wo die nächste steht. Bau einen der beiden Anker ab, und der Faden ist weg, bis er wieder gespannt wird.
+- Der Orbitalanker kostet das ganze Kabel: einen Orbitalkern, Diamantblöcke und Eisenblöcke.
+
+Ist das Kabel gespannt, trägt es:
+
+- Ein Rechtsklick auf einen der beiden Anker, und eine Kabine steigt den Faden hinauf zur Station oder an ihm hinab zum Boden, in etwa einer halben Minute, durch Himmel und Weltraum ohne Ladebildschirm. Die Spieler, die auf dem Anker oder direkt daneben stehen, fahren mit, bis zu fünf in einer Kabine.
+- Niemand steigt unterwegs aus: Die Kabine hält dich fest und gibt dir Luft. Sie bremst, wo der Himmel in den Weltraum übergeht, und bei der Ankunft, und alle werden unverletzt neben dem Anker am anderen Ende abgesetzt, oder auf ihm, wo daneben nichts sie trägt.
+- Ein [[ThreadDock|Fadendock]], an einen Anker gesetzt (schleich, um einen Block an ihn zu setzen), ist eine Truhe aus zwei Teilen. Was seine oberen zwei Reihen enthalten, geht den Faden entlang, bis zu 64 Gegenstände pro Sekunde, in die letzte Reihe der Docks am Anker am anderen Ende, wo es bleibt: Aus dieser Reihe wird nichts zurückgeschickt. Solange das Dock am anderen Ende voll ist oder es keines gibt, warten die Waren.
+
 ## Zurückkehren
 
 Verlass die Station, indem du mit Jetpack oder Schiff weit genug von ihren Blöcken wegfliegst: Du bist wieder im freien All und bewegst dich noch mit ihr mit. Von dort fliegst du wie von jeder Raumfahrt zurück zur Erde. Um zur Station zurückzukehren, flieg auf sie zu wie auf ein Schiff: Nah genug bist du wieder an Bord.

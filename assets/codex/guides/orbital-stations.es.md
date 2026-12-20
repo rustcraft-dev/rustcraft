@@ -44,6 +44,22 @@ Un hangar deja entrar y salir naves sin perder su aire.
 
 Pon una pared de cortinas justo por dentro de la puerta: abre los paneles y el hangar conserva su aire mientras una nave cruza la cortina. Ciérralos de nuevo antes de que falle la energía.
 
+## El Hilo
+
+Una estación fija se mantiene sobre el mismo lugar del suelo, todo el día: un cable puede unirlos, el Hilo, visible desde el suelo, desde el espacio y desde la estación.
+
+- Coloca un [[OrbitalAnchor|ancla orbital]] dentro de una estación fija, y un [[GroundAnchor|ancla de suelo]] en el suelo justo debajo, a menos de 32 bloques en horizontal del lugar sobre el que se mantiene. Cualquiera de las dos puede ir primero: la segunda que colocas tiende el cable, una línea de luz del suelo a la estación.
+- El ancla de suelo necesita el cielo abierto: ningún bloque encima hasta lo alto del mundo, porque el cable sube recto por el aire. Solo se sujeta en el suelo de la Tierra, ni en el cielo ni en otro mundo.
+- Una estación sujeta un solo hilo, y un ancla de suelo una sola estación. Una estación que gira alrededor de la Tierra no sujeta ninguno: su cable barrería el suelo.
+- Colocada donde no se mantiene ninguna estación fija, un ancla de suelo dice dónde está la más cercana. Rompe cualquiera de las dos anclas y el hilo desaparece hasta que se vuelva a tender.
+- El ancla orbital cuesta todo el cable: un núcleo orbital, bloques de diamante y bloques de hierro.
+
+Una vez tendido el cable, transporta:
+
+- Haz clic derecho en cualquiera de las anclas y una cabina sube por el Hilo hasta la estación, o baja por él hasta el suelo, en medio minuto, a través del cielo y del espacio sin pantalla de carga. Los jugadores que están sobre el ancla o justo al lado viajan con ella, hasta cinco por cabina.
+- Nadie sale a medio camino: la cabina te sujeta y te da aire. Frena donde el cielo deja paso al espacio y al llegar, y todos quedan de pie junto al ancla del otro extremo, o sobre ella si nada a su lado los sostiene, sin daño.
+- Un [[ThreadDock|muelle del Hilo]] colocado contra un ancla (agáchate para poner un bloque contra ella) es un cofre de dos partes. Lo que guardan sus dos filas de arriba viaja por el Hilo, hasta 64 objetos por segundo, a la última fila de los muelles colocados contra el ancla del otro extremo, donde se queda: nada de esa fila se devuelve. Mientras el muelle del otro extremo está lleno, o no hay ninguno, la carga espera.
+
 ## Volver
 
 Sal de la estación volando lejos de sus bloques, con un jetpack o una nave: vuelves al espacio abierto, moviéndote aún con la estación. Desde ahí baja a la Tierra como en cualquier viaje espacial. Para regresar a la estación, vuela hacia ella igual que hacia una nave: en cuanto te acerques, vuelves a estar a bordo.
