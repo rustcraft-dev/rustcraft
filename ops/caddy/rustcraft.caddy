@@ -223,6 +223,16 @@ dl.rustcraft.dev {
 	# The site links only files a manifest marks `whole` or stores `identity` (docs/reference/forge.md)
 	@file path_regexp file ^/v1/files/([0-9a-f]{64})/([A-Za-z0-9][A-Za-z0-9._-]{0,127})$
 	header @file Content-Disposition "attachment; filename=\"{re.file.2}\""
+	# The rewritten path is a SHA-256 with no extension, so file_server sends no Content-Type;
+	# without one, mobile browsers sniff PK\x03\x04 on an APK or IPA and save it as .apk.zip
+	header @file X-Content-Type-Options nosniff
+	@file_apk path_regexp ^/v1/files/[0-9a-f]{64}/[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.apk$
+	header @file_apk Content-Type application/vnd.android.package-archive
+	@file_other {
+		path_regexp ^/v1/files/[0-9a-f]{64}/[A-Za-z0-9][A-Za-z0-9._-]{0,127}$
+		not path *.apk
+	}
+	header @file_other Content-Type application/octet-stream
 	try_files @file /v1/whole/{re.file.1} /v1/blobs/{re.file.1}
 	@blobs path /v1/blobs/* /v1/whole/* /v1/files/*
 	header @blobs Cache-Control "public, max-age=31536000, immutable"
