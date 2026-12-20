@@ -1015,7 +1015,7 @@
 	"wiki.effects.food": "{food} (niveau {level}, {time})",
 	"wiki.effects.blow": "de klap van {mob} ({text})",
 	"wiki.food.title": "Voedsel",
-	"wiki.food.description": "Al het voedsel in rustcraft: hoeveel honger en verzadiging het herstelt, hoe je het bereidt en welk voedsel effecten geeft.",
+	"wiki.food.description": "Al het voedsel in rustcraft: hoeveel honger- en verzadigingspunten het herstelt, hoe je het bereidt en welk voedsel effecten geeft.",
 	"wiki.food.kicker": "Je hongerbalk heeft 20 punten: tien kippenpootjes.",
 	"wiki.food.intro": "Eet door voedsel in je hand te gebruiken: het wordt meteen opgegeten. {hunger} is de balk die je ziet; {saturation} is een verborgen reserve die eerst opraakt, zodat voedsel met veel verzadiging je langer vol houdt. Je geneest alleen bij 18 honger of meer, kunt niet sprinten bij 6 of minder, en verhongert bij 0. Met een volle balk kun je niet eten, tenzij het voedsel een effect geeft. Zie {health}.",
 	"wiki.food.hunger_word": "Honger",

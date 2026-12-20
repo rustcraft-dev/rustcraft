@@ -3,7 +3,7 @@
 //! alchemy, the creatures, the biomes, the enchantments, the effects and the trades.
 //!
 //! ```sh
-//! cargo run -p shared --example wiki_export -- apps/web/wiki/src/lib/data/game.json
+//! cargo run -p codex --example wiki_export -- apps/web/wiki/src/lib/data/game.json
 //! ```
 
 use std::collections::BTreeMap;
@@ -34,11 +34,32 @@ fn main() {
         .nth(1)
         .expect("usage: wiki_export <out.json>");
     let assets = shared::paths::source_assets();
-    let en = lang(&assets.join("lang/en.ron"));
-    let fr = lang(&assets.join("lang/fr.ron"));
+    let languages: BTreeMap<_, _> = std::fs::read_dir(assets.join("lang"))
+        .expect("the language folder exists")
+        .map(|entry| entry.expect("a language entry").path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "ron"))
+        .map(|path| {
+            let code = path
+                .file_stem()
+                .and_then(|code| code.to_str())
+                .expect("a language code");
+            (code.to_owned(), lang(&path))
+        })
+        .collect();
+    let en = &languages["en"];
     let textures = assets.join("graphics/base_textures");
     let has = |folder: &str, name: &str| textures.join(format!("{folder}/{name}.png")).is_file();
-    let tr = |key: String| -> Value { json!({ "en": en.get(&key), "fr": fr.get(&key) }) };
+    let tr = |key: String| -> Value {
+        let translations: serde_json::Map<String, Value> = languages
+            .iter()
+            .filter_map(|(code, texts)| {
+                let text = texts.get(&key);
+                (text.is_some() || code == "en" || code == "fr")
+                    .then(|| (code.clone(), json!(text)))
+            })
+            .collect();
+        Value::Object(translations)
+    };
     let seconds = |ticks: u32| ticks as f64 / TICKS_PER_SECOND as f64;
     // The texts of the Codex, in markup: a note of blocks, a line of runs
     let note = |key: String| -> Value {
@@ -184,10 +205,11 @@ fn main() {
             let key = mob_id(kind);
             let size = kind.size();
             let pack = kind.is_scripted();
-            let name = match kind.props().display.as_ref() {
-                Some(display) if pack => json!({ "en": display.en, "fr": display.fr }),
-                _ => tr(format!("mob.{key}")),
-            };
+            let mut name = tr(format!("mob.{key}"));
+            if let Some(display) = kind.props().display.as_ref().filter(|_| pack) {
+                name["en"] = json!(display.en);
+                name["fr"] = json!(display.fr);
+            }
             json!({
                 "id": key,
                 "name": name,
@@ -326,16 +348,20 @@ fn main() {
                 block => vec![block],
             })
             .collect();
-        json!(expanded)
+        let mut expanded = json!(expanded);
+        name_links(&mut expanded, language);
+        expanded
     };
     let guides: Vec<Value> = codex::guides::all()
         .iter()
         .map(|g| {
-            json!({
-                "slug": g.slug,
-                "en": guide(g.slug, "en"),
-                "fr": g.own("fr").map(|_| guide(g.slug, "fr")),
-            })
+            let mut translations: serde_json::Map<String, Value> = g
+                .languages()
+                .filter(|(code, _)| g.own(code).is_some())
+                .map(|(code, _)| (code.to_owned(), guide(g.slug, code)))
+                .collect();
+            translations.insert("slug".into(), json!(g.slug));
+            Value::Object(translations)
         })
         .collect();
 
@@ -367,8 +393,7 @@ fn main() {
 }
 
 /// Gives the links to a biome or a guide without words of their own the name the game shows,
-/// in `language`: the wiki has no names of its own for them. The French texts of the guides
-/// get the French names.
+/// in `language`: the wiki has no names of its own for them.
 fn name_links(value: &mut Value, language: &str) {
     match value {
         Value::Object(map) => {

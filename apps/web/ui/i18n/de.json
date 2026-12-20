@@ -1015,7 +1015,7 @@
 	"wiki.effects.food": "{food} (Stufe {level}, {time})",
 	"wiki.effects.blow": "der Schlag von {mob} ({text})",
 	"wiki.food.title": "Nahrung",
-	"wiki.food.description": "Jede Nahrung in rustcraft: wie viel Hunger und Sättigung sie herstellt, wie man sie gart und welche Effekte sie gibt.",
+	"wiki.food.description": "Jedes Lebensmittel in rustcraft: wie viele Hunger- und Sättigungspunkte es wiederherstellt, wie man es gart und welche Effekte es gibt.",
 	"wiki.food.kicker": "Deine Hungerleiste fasst 20 Punkte: zehn Keulen.",
 	"wiki.food.intro": "Iss, indem du Nahrung in deiner Hand benutzt: Sie wird sofort gegessen. {hunger} ist die Leiste, die du siehst; {saturation} ist eine verborgene Reserve, die zuerst schwindet, sodass stark sättigende Nahrung dich länger satt hält. Du heilst nur bei 18 oder mehr Hunger, kannst ab 6 oder weniger nicht mehr sprinten und verhungerst bei 0. Mit voller Leiste kannst du nicht essen, es sei denn, die Nahrung gibt einen Effekt. Siehe {health}.",
 	"wiki.food.hunger_word": "Hunger",

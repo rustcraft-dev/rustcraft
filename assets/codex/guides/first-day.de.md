@@ -18,7 +18,7 @@ Bau unterwegs auch hohes Gras ab. Etwa jedes dritte Mal gibt es [[Fiber]], die d
 {{recipe Stick}}
 {{recipe CraftingTable}}
 
-Stell die Werkbank mit der rechten Maustaste auf und klick sie mit rechts an, um ihr 3×3-Raster zu öffnen. Jedes Werkzeug braucht es. Wo ein Rezept „Beliebig Bretter“ verlangt, funktioniert jede Holzart.
+Stell die Werkbank mit der rechten Maustaste auf und klick sie mit rechts an, um ihr 3×3-Raster zu öffnen. Jedes Werkzeug braucht es. Wo ein Rezept „beliebige Bretter“ verlangt, funktioniert jede Holzart.
 
 ## 3. Holzwerkzeuge
 
@@ -44,7 +44,7 @@ Steinwerkzeuge halten 131 Benutzungen und arbeiten doppelt so schnell wie Holz. 
 
 Feindliche Kreaturen erscheinen nur im Dunkeln: nachts unter freiem Himmel oder unter einem Dach und in Höhlen zu jeder Zeit. Im Umkreis von 8 Blöcken um eine Lichtquelle — in jede Richtung — erscheint kein Feind. Fackel, Laterne, Lagerfeuer, brennender Ofen, Feuer, Lava und einige leuchtende Blöcke zählen alle.
 
-Eine Kohle oder eine Holzkohle und ein Stock ergeben 4 Fackeln.
+Ein Stück Kohle oder Holzkohle und ein Stock ergeben 4 Fackeln.
 
 {{recipe Torch}}
 
@@ -100,7 +100,7 @@ Du hast drei Wege durch die Nacht:
 
 - **Schlafen** auf deinem Schlafsack. Das ist am sichersten, aber eine durchschlafene Nacht zählt nicht für den Erfolg *Noch da im Morgengrauen*.
 - **Wach bleiben** in deinem beleuchteten Unterschlupf und etwas Sinnvolles tun: schmelzen, herstellen oder von drinnen eine Mine graben. Von Einbruch der Nacht bis zum Morgengrauen am Leben zu bleiben bringt *Noch da im Morgengrauen*.
-- **Kämpfen** mit deinem Steinschwert. Dein erster Sieg bringt *Standhaft*. Siehe [[guide:combat|Kampf]].
+- **Kämpfen** mit deinem Steinschwert. Der erste Feind, den du tötest, bringt dir *Standhaft*. Siehe [[guide:combat|Kampf]].
 
 Stirbst du, fällt alles, was du trägst, dort zu Boden, wo du gefallen bist, und dein Todespunkt wird auf deiner Karte gespeichert. Gegenstände am Boden verschwinden nach 5 Minuten, lauf also schnell zurück.
 

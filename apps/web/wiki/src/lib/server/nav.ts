@@ -25,7 +25,7 @@ const ROUTES = Object.keys(import.meta.glob('../../routes/*/+page.svelte'))
 
 /** A guide of the Codex in `lang`, or in English when it has none in that language. */
 export const guideIn = (guide: (typeof game.guides)[number], lang: Lang) =>
-	((guide as unknown as Record<string, Block[] | null | undefined>)[lang] ?? guide.en) as Block[];
+	guide[lang] ?? guide.en;
 
 /** Every page that must be in the side bar, and its own title in `lang`. */
 const pagesIn = (lang: Lang): Map<string, string> =>

@@ -1,9 +1,8 @@
 // The game's data, as `crates/codex/examples/wiki_export.rs` writes it, and the relations between its
 // tables that the pages show: what makes an item, what it goes into, where it drops. Server-only:
 // a page receives what it shows from its load, never the whole file.
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import raw from '#lib/data/game.json';
 import { plain, type Block as TextBlock, type Line } from '#lib/markup.ts';
 import type { Ref } from '#lib/refs.ts';
 import { DEFAULT_LANG, isKey, tagOf, translate, type Lang, type Params } from '@rustcraft/ui/i18n/index.ts';
@@ -152,10 +151,12 @@ export type Game = {
 	/// What a fishing rod brings back (`crates/shared/src/world/fishing.rs`): first the kind of catch,
 	/// by its share, then an entry of its pool by weight.
 	fishing: { name: string; share: number; entries: { item: string; weight: number; count: number; night: boolean }[] }[];
-	guides: { slug: string; en: TextBlock[]; fr: TextBlock[] | null }[];
+	guides: ({ slug: string; en: TextBlock[] } & Partial<Record<Exclude<Lang, 'en'>, TextBlock[]>>)[];
 };
 
-export const game = raw as unknown as Game;
+// The data includes the Codex in every language. Read it at prerender time instead of
+// letting the bundler and the TypeScript checker load it as a module.
+export const game = JSON.parse(readFileSync(join(process.cwd(), 'src/lib/data/game.json'), 'utf8')) as Game;
 
 const byId = <T extends { id: string }>(list: T[]) => new Map(list.map((x) => [x.id, x]));
 export const items = byId(game.items);

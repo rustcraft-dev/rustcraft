@@ -35,8 +35,8 @@ export function load({ params, url }) {
 		return { kind: 'doc' as const, ...doc, english: lang !== DEFAULT_LANG };
 	}
 	// The guide in the language of the page, in English when the Codex has it in no other
-	const own = (guide as unknown as Record<string, Block[] | null | undefined>)[lang];
-	const [head, ...blocks] = (own ?? guide.en) as Block[];
+	const own = guide[lang];
+	const [head, ...blocks] = own ?? guide.en;
 	const title = head?.type === 'heading' ? plain(head.text) : params.slug;
 	const link = linkOf(`/guides/${params.slug}`, lang);
 	// The recipes in a row are shown side by side: the first recipe of each item

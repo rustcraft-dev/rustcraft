@@ -44,7 +44,7 @@ Gli attrezzi di pietra durano 131 utilizzi e lavorano il doppio più in fretta d
 
 Le creature ostili compaiono solo al buio: di notte a cielo aperto, oppure sotto un tetto o in una grotta a qualsiasi ora. Nessun ostile compare entro 8 blocchi da una luce, in qualsiasi direzione. Contano una torcia, una lanterna, un falò, una fornace accesa, il fuoco, la lava e alcuni blocchi luminosi.
 
-Un carbone o una carbonella e un bastone fanno 4 torce.
+Un pezzo di carbone o carbonella e un bastone fanno 4 torce.
 
 {{recipe Torch}}
 
@@ -54,7 +54,7 @@ Ancora niente carbone? Metti dei tronchi nella fornace: ogni tronco diventa [[Ch
 
 La tua barra della fame ha 20 punti. La salute torna da sola solo mentre la fame è a 18 o più, e a 6 o meno non puoi scattare. A 0 subisci 1 danno ogni 4 secondi, e morire di fame è possibile.
 
-Il cibo più facile il primo giorno viene dagli animali: un [[mob:Pig]] lascia da 1 a 3 maiali crudi, una [[mob:Cow]] da 1 a 3 manzi crudi, una [[mob:Sheep]] 1 o 2 montoni crudi, una [[mob:Chicken]] 1 pollo crudo. La carne cruda rende poco; cotta vale molto di più:
+Il cibo più facile il primo giorno viene dagli animali: un [[mob:Pig]] lascia da 1 a 3 pezzi di carne cruda di maiale, una [[mob:Cow]] da 1 a 3 di manzo, una [[mob:Sheep]] 1 o 2 di montone, una [[mob:Chicken]] 1 di pollo. La carne cruda rende poco; cotta vale molto di più:
 
 | Cibo | Crudo | Cotto |
 |---|---:|---:|

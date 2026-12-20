@@ -1015,7 +1015,7 @@
 	"wiki.effects.food": "{food} (nivel {level}, {time})",
 	"wiki.effects.blow": "el golpe de {mob} ({text})",
 	"wiki.food.title": "Comida",
-	"wiki.food.description": "Cada alimento de rustcraft: cuánta hambre y saturación recupera, cómo cocinarlo y qué alimentos dan efectos.",
+	"wiki.food.description": "Cada alimento de rustcraft: cuántos puntos de hambre y saturación recupera, cómo cocinarlo y qué alimentos dan efectos.",
 	"wiki.food.kicker": "Tu barra de hambre tiene 20 puntos: diez muslos.",
 	"wiki.food.intro": "Come usando la comida en tu mano: se consume al instante. El {hunger} es la barra que ves; la {saturation} es una reserva oculta que se gasta primero, así que la comida rica en saturación te mantiene lleno más tiempo. Solo te curas con el hambre en 18 o más, no puedes esprintar con 6 o menos, y pasas hambre en 0. No puedes comer con la barra llena, salvo que el alimento dé un efecto. Consulta {health}.",
 	"wiki.food.hunger_word": "hambre",

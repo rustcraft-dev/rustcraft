@@ -1015,7 +1015,7 @@
 	"wiki.effects.food": "{food} (livello {level}, {time})",
 	"wiki.effects.blow": "il colpo di {mob} ({text})",
 	"wiki.food.title": "Cibo",
-	"wiki.food.description": "Ogni cibo di rustcraft: quanta fame e saturazione ripristina, come cuocerlo e quali cibi danno effetti.",
+	"wiki.food.description": "Ogni cibo di rustcraft: quanti punti di fame e saturazione ripristina, come cuocerlo e quali cibi danno effetti.",
 	"wiki.food.kicker": "La barra della fame tiene 20 punti: dieci cosciotti.",
 	"wiki.food.intro": "Mangia usando il cibo che tieni in mano: viene mangiato subito. La {hunger} è la barra che vedi; la {saturation} è una riserva nascosta che si esaurisce per prima, quindi i cibi ricchi di saturazione ti tengono sazio più a lungo. Guarisci solo con la fame a 18 o più, non puoi scattare a 6 o meno e muori di fame a 0. Non puoi mangiare con la barra piena, a meno che il cibo dia un effetto. Vedi {health}.",
 	"wiki.food.hunger_word": "fame",

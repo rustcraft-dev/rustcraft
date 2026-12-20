@@ -52,7 +52,7 @@ Un carbón o carbón vegetal y un palo hacen 4 antorchas.
 
 ## 6. Comida
 
-Tu barra de comida tiene 20 puntos. La salud solo vuelve sola mientras la comida está en 18 o más, y no puedes correr con 6 o menos. A 0 recibes 1 de daño cada 4 segundos, y morir de hambre es posible.
+Tu barra de comida tiene 20 puntos. La salud solo vuelve sola mientras la comida está en 18 o más, y no puedes esprintar con 6 o menos. A 0 recibes 1 de daño cada 4 segundos, y el hambre puede matarte.
 
 La comida fácil el primer día viene de los animales: un [[mob:Pig]] suelta de 1 a 3 de cerdo crudo, una [[mob:Cow]] de 1 a 3 de ternera cruda, una [[mob:Sheep]] 1 o 2 de cordero crudo y una [[mob:Chicken]] 1 pollo crudo. La carne cruda recupera poco; cocinada vale mucho más:
 
@@ -100,7 +100,7 @@ Tienes tres maneras de pasarla:
 
 - **Dormir** en tu petate. Es lo más seguro, pero una noche dormida no cuenta para el logro *Aún aquí al alba*.
 - **Quedarte despierto** en tu refugio iluminado y hacer algo útil: fundir, fabricar o excavar una mina desde dentro. Seguir vivo del anochecer al amanecer te da *Aún aquí al alba*.
-- **Luchar** con tu espada de piedra. Tu primera victoria te da *Sin retroceder*. Mira [[guide:combat|Combate]].
+- **Luchar** con tu espada de piedra. El primer enemigo que mates te da *Sin retroceder*. Mira [[guide:combat|Combate]].
 
 Si mueres, sueltas todo lo que llevas donde caíste y tu punto de muerte queda guardado en el mapa. Los objetos en el suelo desaparecen a los 5 minutos, así que vuelve rápido.
 
