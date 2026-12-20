@@ -25,6 +25,11 @@ async fn main() -> anyhow::Result<()> {
     let config = Config::read(&Cli::parse().config)?;
     let docker =
         bollard::Docker::connect_with_local_defaults().context("could not connect to Docker")?;
+    // bollard asks for the newest API it knows; an older daemon is spoken to in its own
+    let docker = docker
+        .negotiate_version()
+        .await
+        .context("Docker does not answer")?;
     docker.ping().await.context("Docker does not answer")?;
     let listener = socket::bind(&config.socket)?;
     tracing::info!(socket = %config.socket.display(), "the realm agent is up");

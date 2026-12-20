@@ -161,11 +161,8 @@ impl Agent {
         let grace = i32::try_from(self.config.stop_grace_seconds).unwrap_or(i32::MAX);
         let options = StopContainerOptionsBuilder::default().t(grace).build();
         match self.docker.stop_container(&name, Some(options)).await {
-            // 304: it was not running
-            Ok(())
-            | Err(DockerError::DockerResponseServerError {
-                status_code: 304, ..
-            }) => {}
+            // `AlreadyStopped` (304): it was not running
+            Ok(_) => {}
             Err(err) => return Err(failed("stop the container")(err)),
         }
         self.remove_server(&name).await?;

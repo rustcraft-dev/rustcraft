@@ -10,7 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1"
-bollard = "0.21"
+bollard = "0.22"
 clap = { version = "4", features = ["derive", "env"] }
 futures = "0.3"
 rustcraft-agent-protocol = { path = "../agent-protocol" }
