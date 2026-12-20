@@ -44,6 +44,16 @@ Un hangar laisse entrer et sortir les vaisseaux sans perdre son air.
 
 Posez un mur de rideaux juste derrière la porte : ouvrez les panneaux, et le hangar garde son air pendant qu'un vaisseau traverse le rideau. Refermez-les avant que le courant ne manque.
 
+## Le Fil
+
+Une station fixe se tient au-dessus du même endroit du sol, tout le jour : un câble peut les joindre, le Fil, qu’on voit du sol, de l’espace et de la station.
+
+- Pose une [[OrbitalAnchor|ancre orbitale]] dans une station fixe, et une [[GroundAnchor|ancre au sol]] sur le sol juste en dessous, à moins de 32 blocs de l’endroit au-dessus duquel elle se tient. L’une ou l’autre peut venir d’abord : la seconde posée tend le câble, une ligne de lumière du sol à la station.
+- L’ancre au sol veut le ciel ouvert : aucun bloc au-dessus d’elle jusqu’en haut du monde, car le câble monte tout droit dans l’air. Elle ne tient que sur le sol de la Terre, ni dans le ciel ni sur un autre monde.
+- Une station tient un seul fil, et une ancre au sol une seule station. Une station qui tourne autour de la Terre n’en tient aucun : son câble balaierait le sol.
+- Posée là où aucune station fixe ne se tient, une ancre au sol dit où se tient la plus proche. Casse l’une des ancres et le fil disparaît jusqu’à ce qu’on la repose.
+- L’ancre orbitale coûte tout le câble : un noyau orbital, des blocs de diamant et des blocs de fer.
+
 ## Revenir
 
 Quittez la station en vous en éloignant, au jetpack ou en vaisseau, assez loin de ses blocs : vous voilà dans l'espace libre, toujours lancé à la vitesse de la station. De là, redescendez vers la Terre comme de tout voyage dans l'espace. Pour revenir à la station, volez jusqu'à elle comme jusqu'à un vaisseau : une fois tout près, vous êtes de nouveau à bord.

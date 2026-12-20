@@ -44,6 +44,16 @@ A hangar lets ships in and out without losing its air.
 
 Lay a wall of curtains just inside the door: open the panels, and the hangar keeps its air while a ship flies through the curtain. Close them again before the power fails.
 
+## The Thread
+
+A fixed station hangs over the same place of the ground, all day: a cable can join them, the Thread, seen from the ground, from space and from the station.
+
+- Lay an [[OrbitalAnchor|orbital anchor]] inside a fixed station, and a [[GroundAnchor|ground anchor]] on the ground right under it, within 32 blocks across of the place it hangs over. Either one may come first: the second one laid stretches the cable, a line of light from the ground to the station.
+- The ground anchor needs the open sky: no block over it up to the top of the world, for the cable goes straight up through the air. It holds on the ground of the Earth only, not in the sky nor on another world.
+- A station holds one thread, and a ground anchor one station. A station that goes around the Earth holds none: its cable would sweep the ground.
+- Laid where no fixed station hangs, a ground anchor says where the nearest one does. Break either anchor and the thread is gone until it is laid again.
+- The orbital anchor costs the whole cable: an orbital core, diamond blocks and iron blocks.
+
 ## Coming back
 
 Leave the station by flying out of it, with a jetpack or a ship, far enough from its blocks: you are back in the open space, still moving with the station. From there, go down to the Earth as from any trip to space. To come back to the station, fly to it as to a ship: once close to it, you are aboard again.

@@ -44,6 +44,16 @@ Um hangar deixa as naves entrarem e saírem sem perder o ar.
 
 Coloque uma parede de cortinas logo atrás da porta: abra os painéis, e o hangar mantém o ar enquanto uma nave atravessa a cortina. Feche-os de novo antes que a energia acabe.
 
+## O Fio
+
+Uma estação fixa paira sobre o mesmo lugar do chão o dia todo: um cabo pode uni-los, o Fio, visto do chão, do espaço e da estação.
+
+- Coloque uma [[OrbitalAnchor|âncora orbital]] dentro de uma estação fixa e uma [[GroundAnchor|âncora de solo]] no chão bem debaixo dela, a menos de 32 blocos do lugar sobre o qual ela paira. Qualquer uma pode vir primeiro: a segunda colocada estica o cabo, uma linha de luz do chão até a estação.
+- A âncora de solo precisa do céu aberto: nenhum bloco acima dela até o topo do mundo, pois o cabo sobe reto pelo ar. Ela só segura no chão da Terra, nem no céu nem em outro mundo.
+- Uma estação segura um só fio, e uma âncora de solo uma só estação. Uma estação que gira em torno da Terra não segura nenhum: seu cabo varreria o chão.
+- Colocada onde nenhuma estação fixa paira, uma âncora de solo diz onde paira a mais próxima. Quebre qualquer âncora e o fio some até ser colocado de novo.
+- A âncora orbital custa o cabo inteiro: um núcleo orbital, blocos de diamante e blocos de ferro.
+
 ## Voltar
 
 Saia da estação voando para fora dela, com uma mochila a jato ou uma nave, para longe o bastante dos seus blocos: você volta ao espaço aberto, ainda se movendo junto com a estação. De lá, desça para a Terra como em qualquer viagem espacial. Para voltar à estação, voe até ela como até uma nave: ao chegar perto, você está a bordo novamente.

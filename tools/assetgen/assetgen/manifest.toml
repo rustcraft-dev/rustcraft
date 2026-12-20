@@ -1830,6 +1830,14 @@ outputs = [
     "assets/models/animated/Tidecaller.glb",
 ]
 
+[targets.thread_anchors]
+kind = "texture"
+outputs = [
+    "assets/graphics/base_textures/blocks/GroundAnchor.png",
+    "assets/graphics/base_textures/blocks/GroundAnchorTop.png",
+    "assets/graphics/base_textures/blocks/OrbitalAnchor.png",
+]
+
 [targets.thrown_pearl]
 kind = "model"
 runner = "blender"

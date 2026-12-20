@@ -405,5 +405,114 @@ found and fixed:
 
 ## 10. Left for later waves
 
-The space elevator (wave 3), satellites (wave 4), weightless crafts (wave 5). A fixed station that
-turns with its ground; moving or renaming a station from the game; a station's owner.
+Satellites (wave 4), weightless crafts (wave 5). A fixed station that turns with its ground;
+moving or renaming a station from the game; a station's owner. The space elevator is wave 3,
+section 11.
+
+## 11. Wave 3: The Thread (*le Fil*)
+
+The space elevator of the study, in two lots: **L8**, the thread itself (anchors, the link, its
+drawing); **L9**, the cabin that rides it and the cargo docks at its ends.
+
+### L8: the anchors and the cable
+
+A fixed station (`Motion::Fixed`) stays over one place of the ground. An **orbital anchor** is
+laid in it, a **ground anchor** on the ground under it, and a cable, the thread, joins them.
+
+- **Two blocks** of the pack `space`: `orbital_anchor` and `ground_anchor`, in the white, orange
+  and graphite of the ship modules (`tools/assetgen/generate_thread_anchors.py`). Recipes: the
+  ground anchor of iron blocks, obsidian and a diamond; the orbital anchor of an orbital core,
+  four diamond blocks and four iron blocks, the price of the whole cable. The study weaves the
+  cable of crystal fibre made weightless: wave 5 (the crafts of the weightless) moves that price
+  to the fibre, and the anchor costs then what a block costs.
+- **One thread per station, one station per ground anchor.** A station keeps its thread,
+  `Station::thread: Thread { orbital: Option<IVec3>, ground: Option<IVec3> }`: either end may be
+  laid first, and the second one laid **links** the pair. Breaking either end (or anything that
+  takes its block away) clears that end: the thread is unlinked until an anchor is laid again.
+- **Where an orbital anchor holds**: in the frame of a station (`Frame::Station`), whose motion
+  is fixed, which has no orbital anchor yet.
+- **Where a ground anchor holds**: in the frame of the Earth, under its ceiling, under the open
+  sky (no block with a collision box over it up to the ceiling: the cable crosses no block; a
+  chunk not loaded counts as open), within `GROUND_REACH` (32 blocks) across of the column a
+  fixed station hangs over (the column under the middle of its alcove), whose station has no
+  ground anchor yet. The column under a station is `Solar::ground_under`: on a round Earth the
+  column under its way from the middle of the ball (`Sheets::column_under`), the distance taken
+  across the edges of the sheets; on a flat one (worlds made before the round Earth) the land is
+  wrapped from the square of the ground anchor's own column (`Solar::anchor_of`), as a traveller
+  who climbs from there leaves.
+- **Refusals** are judged where the block is placed (`players::blocks::place_block`), on the
+  client as on the server, so that a refused anchor is never laid nor its item used: the server
+  tells the player why (`StationMsg::ThreadRefused(ThreadRefusal)`, lang keys
+  `station.thread.refused.*`), at most once a second; without a station over it, the refusal
+  names the column under the nearest fixed station. An anchor laid is told
+  (`StationMsg::Anchored { name, linked }`). An anchor put by `/setblock`, `/fill` or a mod is a
+  block and nothing more: only one a player places is laid.
+- **Saved and sent**: the thread is a field of the station, in `stations.ron`
+  (`#[serde(default)]`: a file of before has stations without threads) and in the
+  `Stations` message (a protocol change). The server writes the file and tells the list at each
+  link or unlink.
+- **The path** (`Solar::thread_path`), what the cabin of L9 rides: three legs, each in its frame
+  and in its map's points, joined end to end where a traveller crosses from one frame to the next
+  (`Solar::crossing`): in the Earth's, from the top of the ground anchor straight up to the height
+  where one leaves the Earth (`ceiling + HYSTERESIS`); in the open space, from where that climber
+  comes out to where the straight line to the orbital anchor enters the station's domain; in the
+  station's, from there to the middle of the orbital anchor. Its places in space at a time are
+  `Solar::thread_in_space`: the ground anchor's point of the ball, the way out, the orbital
+  anchor.
+- **Drawn** by every client (`client::world::thread`) as a glowing cable of a few stretched
+  boxes, nothing meshed again in a frame: from the Earth's frame, its leg there straight up from
+  the ground anchor, then the rest seen as the stations are seen from there (`View::seen`); from
+  the open space, a planet or a station, from the point of the ball of the ground anchor to the
+  orbital anchor. Each box is as wide as a few pixels at its distance, never less than its
+  thickness near, so that the thread reads from afar as a line of light.
+- **Commands**: `/station list` tells, for a fixed station, the column it hangs over and its
+  thread's ends; `/station unlink <station>` (operators) clears both ends of its thread, its
+  anchors left as blocks.
+
+As built (L8, `crates/shared/src/world/solar/station/thread.rs`,
+`crates/server/src/world/stations/thread.rs`, `crates/client/src/world/vault_look/threads.rs`):
+
+- The rule is `thread::may_lay(chunks, end, cell)`, read by `place_block` for a block whose name
+  is an anchor's (`End::of`): refused, the block is not placed, and `BlockInteractions` (then
+  `ActionsOutcome`) carries the refusal, which the server queues for its player
+  (`ServerWorldMap::thread_notes`). A placed anchor is queued too (`anchors_laid`); at the next
+  world tick `threads_system` (before `stations_system`, which tells the list) judges it again,
+  holds its end and tells `Anchored`, or tells why not and leaves a lone block; then it lets go of
+  each end whose cell, in a loaded chunk, no longer holds its anchor (`cut_threads`). A refusal
+  is told again to its player only after 20 world ticks: an anchor held against the ground is
+  placed again at each input.
+- `stations.ron` is written at each change of a thread; a thread a station may not keep (on a
+  station that goes round, its orbital end out of its cube) is let go when the file is read
+  (`Thread::fits`).
+- On a flat Earth every square of 2 048 blocks is wrapped from its own middle, so the column a
+  station hangs over is the one its founder rose from, in the square it rose from: a station
+  founded far round the ball from where its founder left has no column under it within reach.
+  New worlds are round, where the column is one.
+- On a flat Earth a station's middle is at most a hundred blocks over where one leaves the Earth
+  (its orbits from 3 153 to 3 250 blocks from the Earth's middle, against about 3 154), well
+  within its domain: a cabin leaves the Earth already inside the station's domain, the leg in the
+  open space is of no length, and the station's starts where it leaves.
+- The cable: one cuboid mesh and one emissive material (`fog_enabled: false`), 16 boxes for the
+  leg in the Earth's frame (cut at the squares of the shares, short near the ground) and 16 for
+  each stretch through space, placed again each frame (`draw_threads`), not culled; those placed
+  as seen are `Unbent`, those of the leg in the map are bent by the chart. A box is `CORE`
+  (0.3 block) thick near, and 0.0035 of its distance to the camera far off.
+
+Limits (L8):
+
+- Seen from the ground, the part of the cable through space is drawn as the stations are seen
+  from there, at the size of space (one of its blocks is 3.5 of the land), and the leg in the
+  map at the size of the land: from right under, both rise along one line; from afar, they part.
+- Only the roof is judged as the anchor is laid: a block built later across the cable does not
+  cut it. Mobs, players and ships go through the cable: it is light, and nothing collides with
+  it.
+- The fixed station's frame does not turn with its ground (section 3): seen from inside it, the
+  cable leaves the orbital anchor toward the Earth, a way that goes round once a sidereal day.
+- No end-to-end test: the server and the shared tests hold the rules, the save, the sending and
+  the path; a client test holds the boxes of the cable.
+
+For L9: the cabin rides `Solar::thread_path(rank, time)`, three `ThreadLeg { frame, from, to }`
+in map points, joined where `Solar::crossing` takes a traveller from one frame to the next;
+`Solar::thread_in_space` gives the same line in space, and `Solar::earth_point` the place in space
+of any point of the land.
+
