@@ -7,7 +7,7 @@
 		"./*": "./*"
 	},
 	"peerDependencies": {
-		"@sveltejs/kit": "^3.5.2",
+		"@sveltejs/kit": "^3.5.3",
 		"svelte": "^5.60.2"
 	}
 }

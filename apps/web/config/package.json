@@ -9,7 +9,7 @@
 	},
 	"peerDependencies": {
 		"@sveltejs/adapter-static": "^4.0.1",
-		"@sveltejs/kit": "^3.5.2",
-		"vite": "^8.4.2"
+		"@sveltejs/kit": "^3.5.3",
+		"vite": "^8.4.4"
 	}
 }
