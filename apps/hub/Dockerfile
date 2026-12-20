@@ -4,7 +4,7 @@
 # and the machine's probe, which runs outside Docker (README.md, "The machine's probe"):
 #   docker build --file apps/hub/Dockerfile --target probe --output type=local,dest=out .
 # The web admin (apps/web/admin), served by the hub under /admin/
-FROM oven/bun:1.4.4 AS admin-ui
+FROM oven/bun:1.5.0 AS admin-ui
 
 # The workspace of the sites (apps/web/README.md), laid out as in the repository: its manifests
 # first, so that the install's layer survives changes to the sources; then the admin, the
@@ -26,7 +26,7 @@ COPY apps/web/admin admin
 RUN bun run build:admin
 
 
-FROM debian:bookworm-slim AS builder
+FROM debian:trixie-slim AS builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
@@ -75,7 +75,7 @@ COPY --from=builder /rustcraft-probe /rustcraft-probe
 
 
 # Before `hub`, which stays the image of a build without --target
-FROM gcr.io/distroless/cc-debian12 AS realm-agent
+FROM gcr.io/distroless/cc-debian13 AS realm-agent
 
 COPY --from=builder /rustcraft-realm-agent /usr/local/bin/rustcraft-realm-agent
 
@@ -86,7 +86,7 @@ USER 0:65532
 ENTRYPOINT ["rustcraft-realm-agent", "--config", "/etc/rustcraft/realm-agent.toml"]
 
 
-FROM gcr.io/distroless/cc-debian12 AS hub
+FROM gcr.io/distroless/cc-debian13 AS hub
 
 COPY --from=builder /rustcraft-hub /usr/local/bin/rustcraft-hub
 COPY --from=admin-ui /web/admin/build /usr/share/rustcraft-hub/admin

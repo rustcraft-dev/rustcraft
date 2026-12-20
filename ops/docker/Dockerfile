@@ -2,7 +2,7 @@
 # root:
 #   docker build --file ops/docker/Dockerfile --tag rustcraft-server .
 #   docker run --read-only -v rustcraft-data:/data -p 8000:8000/udp -p 8001:8001/udp rustcraft-server
-FROM debian:bookworm-slim AS builder
+FROM debian:trixie-slim AS builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
@@ -66,10 +66,10 @@ RUN --mount=type=cache,target=/root/.cargo/registry \
     done
 
 
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libasound2 \
+    libasound2t64 \
     libudev1 \
     libwayland-client0 \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
