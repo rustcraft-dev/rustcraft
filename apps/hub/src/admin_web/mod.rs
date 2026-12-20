@@ -732,9 +732,9 @@ async fn accounts(
         return Err(invalid("The offset cannot be negative."));
     }
     let online = online_accounts(&state, session.admin).await?;
-    let total: i64 = sqlx::query_scalar(&format!(
+    let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) FROM accounts a {ACCOUNTS_FILTER}"
-    ))
+    )))
     .bind(&pattern)
     .bind(&status)
     .bind(&role)
@@ -742,11 +742,11 @@ async fn accounts(
     .bind(&online)
     .fetch_one(&state.db)
     .await?;
-    let rows: Vec<AccountRow> = sqlx::query_as(&format!(
+    let rows: Vec<AccountRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{ACCOUNT_ROW} {ACCOUNTS_FILTER} \
          ORDER BY a.id = ANY($5) DESC, a.created_at DESC, a.id DESC \
          LIMIT $6 OFFSET $7"
-    ))
+    )))
     .bind(&pattern)
     .bind(&status)
     .bind(&role)
@@ -929,11 +929,13 @@ async fn account(
 ) -> Result<Json<AccountDetail>, AppError> {
     let id = account_id(&id)?;
     let db = &state.db;
-    let row: AccountRow = sqlx::query_as(&format!("{ACCOUNT_ROW} WHERE a.id = $1"))
-        .bind(id)
-        .fetch_optional(db)
-        .await?
-        .ok_or_else(|| AppError::new(ErrorCode::NotFound, "There is no such account."))?;
+    let row: AccountRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{ACCOUNT_ROW} WHERE a.id = $1"
+    )))
+    .bind(id)
+    .fetch_optional(db)
+    .await?
+    .ok_or_else(|| AppError::new(ErrorCode::NotFound, "There is no such account."))?;
     let deleted_at = row.deleted_at.map(unix);
     let sessions_total: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM sessions WHERE account_id = $1 AND expires_at > now()",
@@ -984,16 +986,16 @@ async fn account(
     .bind(id)
     .fetch_one(db)
     .await?;
-    let realms = sqlx::query_as(&format!(
+    let realms = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{REALM_ROW} WHERE r.owner_id = $1 ORDER BY r.created_at, r.id"
-    ))
+    )))
     .bind(id)
     .fetch_all(db)
     .await?;
-    let audit: Vec<AuditRow> = sqlx::query_as(&format!(
+    let audit: Vec<AuditRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{AUDIT_ROW} WHERE l.account_id = $1 AND ($3 OR {NOT_INVITES}) \
          ORDER BY l.id DESC LIMIT $2"
-    ))
+    )))
     .bind(id)
     .bind(ACCOUNT_AUDIT)
     .bind(session.admin)
@@ -1439,18 +1441,19 @@ async fn audit_log(
              AND ($2::text IS NULL OR l.action = $2) \
              AND ($3::text IS NULL OR l.actor = $3) \
              AND ($4::text[] IS NULL OR l.action = ANY($4))";
-    let matching: i64 =
-        sqlx::query_scalar(&format!("SELECT count(*) FROM audit_log l {AUDIT_FILTER}"))
-            .bind(account)
-            .bind(&action)
-            .bind(&actor)
-            .bind(&area)
-            .fetch_one(&state.db)
-            .await?;
-    let rows: Vec<AuditRow> = sqlx::query_as(&format!(
+    let matching: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT count(*) FROM audit_log l {AUDIT_FILTER}"
+    )))
+    .bind(account)
+    .bind(&action)
+    .bind(&actor)
+    .bind(&area)
+    .fetch_one(&state.db)
+    .await?;
+    let rows: Vec<AuditRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{AUDIT_ROW} {AUDIT_FILTER} AND ($5::bigint IS NULL OR l.id < $5) \
          ORDER BY l.id DESC LIMIT $6"
-    ))
+    )))
     .bind(account)
     .bind(&action)
     .bind(&actor)

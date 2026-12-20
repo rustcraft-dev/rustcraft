@@ -47,10 +47,10 @@ pub async fn roll_up_day(db: &PgPool, day: Date) -> Result<u64, sqlx::Error> {
         .bind(day)
         .execute(&mut *tx)
         .await?;
-    let rows = sqlx::query(&format!(
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO telemetry_daily (day, build_commit, gpu, kind, hours, sessions, players, \
              frame_p50, frame_p95, under30_share, hitches_per_min) {DAILY_SELECT}"
-    ))
+    )))
     .bind(day)
     .bind(from)
     .bind(to)

@@ -112,9 +112,11 @@ async fn lock(tx: &mut Transaction<'_, Postgres>) -> Result<(), sqlx::Error> {
 }
 
 async fn latest_row(conn: &mut PgConnection) -> Result<Option<VersionRow>, sqlx::Error> {
-    sqlx::query_as(&format!("{VERSION_ROW} ORDER BY version DESC LIMIT 1"))
-        .fetch_optional(conn)
-        .await
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{VERSION_ROW} ORDER BY version DESC LIMIT 1"
+    )))
+    .fetch_optional(conn)
+    .await
 }
 
 /// The last version, made from the catalogue in use when there is none yet, in `tx`, which
@@ -196,10 +198,12 @@ pub async fn history(db: &PgPool) -> Result<Vec<VersionSummary>, sqlx::Error> {
 
 /// The version `number`.
 pub async fn version(db: &PgPool, number: i32) -> Result<Option<Version>, AppError> {
-    let row: Option<VersionRow> = sqlx::query_as(&format!("{VERSION_ROW} WHERE version = $1"))
-        .bind(number)
-        .fetch_optional(db)
-        .await?;
+    let row: Option<VersionRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{VERSION_ROW} WHERE version = $1"
+    )))
+    .bind(number)
+    .fetch_optional(db)
+    .await?;
     row.map(version_of).transpose()
 }
 

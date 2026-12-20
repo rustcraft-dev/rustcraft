@@ -80,7 +80,7 @@ pub async fn run_retention(
         .await?;
         for name in partitions {
             if partition_day(table, &name).is_some_and(|day| day < oldest - Duration::days(1)) {
-                sqlx::query(&format!("DROP TABLE IF EXISTS {name}"))
+                sqlx::query(sqlx::AssertSqlSafe(format!("DROP TABLE IF EXISTS {name}")))
                     .execute(db)
                     .await?;
                 dropped += 1;

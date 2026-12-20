@@ -209,10 +209,12 @@ impl TestHub {
             drop_stale_databases(&mut admin, &process).await;
         }
         let template = migrated_template(&mut admin, &admin_options).await;
-        sqlx::query(&format!("CREATE DATABASE {database} TEMPLATE {template}"))
-            .execute(&mut admin)
-            .await
-            .unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "CREATE DATABASE {database} TEMPLATE {template}"
+        )))
+        .execute(&mut admin)
+        .await
+        .unwrap();
         let db = PgPoolOptions::new()
             .max_connections(2)
             .connect_with(admin_options.clone().database(&database))
@@ -309,14 +311,16 @@ impl TestHub {
         let mut admin = PgConnection::connect_with(&self.admin_options)
             .await
             .unwrap();
-        sqlx::query(&format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
-            .execute(&mut admin)
-            .await
-            .unwrap();
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DROP DATABASE IF EXISTS {name} WITH (FORCE)"
+        )))
+        .execute(&mut admin)
+        .await
+        .unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "ALTER DATABASE {} RENAME TO {name}",
             self.database
-        ))
+        )))
         .execute(&mut admin)
         .await
         .unwrap();
@@ -405,11 +409,13 @@ async fn migrated_template(admin: &mut PgConnection, options: &PgConnectOptions)
         .await
         .unwrap();
     if prepared != Some(true) {
-        sqlx::query(&format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
-            .execute(&mut *admin)
-            .await
-            .unwrap();
-        sqlx::query(&format!("CREATE DATABASE {name}"))
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DROP DATABASE IF EXISTS {name} WITH (FORCE)"
+        )))
+        .execute(&mut *admin)
+        .await
+        .unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!("CREATE DATABASE {name}")))
             .execute(&mut *admin)
             .await
             .unwrap();
@@ -420,10 +426,12 @@ async fn migrated_template(admin: &mut PgConnection, options: &PgConnectOptions)
             .unwrap();
         migrate(&db).await.unwrap();
         db.close().await;
-        sqlx::query(&format!("ALTER DATABASE {name} ALLOW_CONNECTIONS false"))
-            .execute(&mut *admin)
-            .await
-            .unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "ALTER DATABASE {name} ALLOW_CONNECTIONS false"
+        )))
+        .execute(&mut *admin)
+        .await
+        .unwrap();
     }
     sqlx::query("SELECT pg_advisory_unlock($1)")
         .bind(key)
@@ -447,9 +455,11 @@ async fn drop_stale_databases(admin: &mut PgConnection, ours: &str) {
     .unwrap();
     for database in stale {
         // Another run may have connected to it since: then it stays.
-        let _ = sqlx::query(&format!("DROP DATABASE IF EXISTS \"{database}\""))
-            .execute(&mut *admin)
-            .await;
+        let _ = sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DROP DATABASE IF EXISTS \"{database}\""
+        )))
+        .execute(&mut *admin)
+        .await;
     }
 }
 
@@ -468,7 +478,10 @@ impl Drop for TestHub {
                 .unwrap()
                 .block_on(async {
                     let mut admin = PgConnection::connect_with(&options).await.unwrap();
-                    sqlx::query(&sql).execute(&mut admin).await.unwrap();
+                    sqlx::query(sqlx::AssertSqlSafe(sql))
+                        .execute(&mut admin)
+                        .await
+                        .unwrap();
                 })
         })
         .join();

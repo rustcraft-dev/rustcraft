@@ -34,7 +34,7 @@ pub async fn hall(db: &mut PgConnection, games: &[String]) -> Result<HallView, s
         ("s.wins::bigint", "DESC", "s.wins > 0"),
     ];
     for (kind, (value, order, kept)) in kinds.into_iter().enumerate() {
-        let rows: Vec<HolderRow> = sqlx::query_as(&holders(value, order, kept))
+        let rows: Vec<HolderRow> = sqlx::query_as(sqlx::AssertSqlSafe(holders(value, order, kept)))
             .bind(games)
             .fetch_all(&mut *db)
             .await?;
@@ -84,10 +84,10 @@ pub async fn remove_best(
         Best::Time => "best_time_ms",
         Best::Score => "best_score",
     };
-    let value: Option<i64> = sqlx::query_scalar(&format!(
+    let value: Option<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT {column} FROM network_stats \
          WHERE account_id = $1 AND game = $2 AND {column} IS NOT NULL FOR UPDATE"
-    ))
+    )))
     .bind(account)
     .bind(game)
     .fetch_optional(&mut *conn)
@@ -95,9 +95,9 @@ pub async fn remove_best(
     let Some(value) = value else {
         return Ok(None);
     };
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE network_stats SET {column} = NULL WHERE account_id = $1 AND game = $2"
-    ))
+    )))
     .bind(account)
     .bind(game)
     .execute(&mut *conn)

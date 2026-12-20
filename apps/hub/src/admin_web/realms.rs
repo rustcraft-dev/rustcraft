@@ -285,11 +285,11 @@ async fn list(
             "The state is stopped, starting, running, stopping, failed or archived.",
         ));
     }
-    let rows: Vec<RealmRow> = sqlx::query_as(&format!(
+    let rows: Vec<RealmRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{REALM_ROW} WHERE r.kind = 'hosted' AND CASE WHEN $1::text IS NULL THEN r.state <> 'archived' \
              ELSE r.state = $1 END \
          ORDER BY r.created_at, r.id"
-    ))
+    )))
     .bind(&wanted)
     .fetch_all(&state.db)
     .await?;
@@ -421,9 +421,9 @@ async fn detail(
 ) -> Result<Json<RealmDetail>, AppError> {
     let id = realm_id(&id)?;
     let no_such = || AppError::new(ErrorCode::NotFound, "There is no such world.");
-    let row: RealmRow = sqlx::query_as(&format!(
+    let row: RealmRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{REALM_ROW} WHERE r.id = $1 AND r.kind = 'hosted'"
-    ))
+    )))
     .bind(id)
     .fetch_optional(&state.db)
     .await?

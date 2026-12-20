@@ -178,7 +178,7 @@ pub async fn create_partition(
         "CREATE TABLE IF NOT EXISTS {name} PARTITION OF {table} \
          FOR VALUES FROM ('{day} 00:00:00+00') TO ('{next} 00:00:00+00')"
     );
-    if let Err(error) = sqlx::query(&sql).execute(db).await {
+    if let Err(error) = sqlx::query(sqlx::AssertSqlSafe(sql)).execute(db).await {
         // two batches of a new day may make it together: one of them fails, and it is there
         if !exists().await? {
             return Err(error);

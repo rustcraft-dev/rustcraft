@@ -33,9 +33,9 @@ const MUTE_HOLDS: &str = "(m.expires_at IS NULL OR m.expires_at > now())";
 /// The accounts muted on the network now, for the config of its realms: a mute past its end is
 /// left out, so that the servers, which read it every minute, let the account chat again.
 pub async fn muted(db: &PgPool) -> Result<Vec<Uuid>, sqlx::Error> {
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT m.account_id FROM network_mutes m WHERE {MUTE_HOLDS} ORDER BY m.account_id"
-    ))
+    )))
     .fetch_all(db)
     .await
 }
@@ -187,7 +187,7 @@ pub async fn reports_where(
         Reports::About(account) => (true, Some(account), None),
         Reports::By(account) => (true, None, Some(account)),
     };
-    let rows: Vec<ReportRow> = sqlx::query_as(&format!(
+    let rows: Vec<ReportRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT n.id, n.reporter_id, a.username::text, n.reported_id, b.username::text, \
              EXISTS (SELECT 1 FROM network_mutes m \
                  WHERE m.account_id = n.reported_id AND {MUTE_HOLDS}), \
@@ -201,7 +201,7 @@ pub async fn reports_where(
              AND ($2::uuid IS NULL OR n.reported_id = $2) \
              AND ($3::uuid IS NULL OR n.reporter_id = $3) \
          ORDER BY n.id DESC LIMIT $4"
-    ))
+    )))
     .bind(all)
     .bind(about)
     .bind(by)
@@ -353,13 +353,13 @@ type MuteRow = (
 
 /// The accounts muted now, `account` only when given, the latest first.
 pub async fn mutes_of(db: &PgPool, account: Option<Uuid>) -> Result<Vec<MuteItem>, sqlx::Error> {
-    let rows: Vec<MuteRow> = sqlx::query_as(&format!(
+    let rows: Vec<MuteRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT m.account_id, a.username::text, m.reason, m.muted_by, m.created_at, \
              m.expires_at \
          FROM network_mutes m JOIN accounts a ON a.id = m.account_id \
          WHERE {MUTE_HOLDS} AND ($1::uuid IS NULL OR m.account_id = $1) \
          ORDER BY m.created_at DESC, a.username"
-    ))
+    )))
     .bind(account)
     .fetch_all(db)
     .await?;
@@ -471,9 +471,9 @@ pub async fn mute(
 /// Lets `account` chat on the network again. Writes `network_unmuted`.
 pub async fn unmute(db: &PgPool, actor: &Actor, account: Uuid) -> Result<(), AdminError> {
     let mut tx = db.begin().await?;
-    let removed = sqlx::query(&format!(
+    let removed = sqlx::query(sqlx::AssertSqlSafe(format!(
         "DELETE FROM network_mutes m WHERE m.account_id = $1 AND {MUTE_HOLDS}"
-    ))
+    )))
     .bind(account)
     .execute(&mut *tx)
     .await?;

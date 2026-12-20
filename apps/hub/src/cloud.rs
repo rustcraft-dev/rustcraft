@@ -275,10 +275,10 @@ pub(crate) async fn is_admin(db: &PgPool, account: Uuid) -> Result<bool, sqlx::E
 
 /// The worlds of `account`, last uploaded first, and what it may still keep.
 pub(crate) async fn list(state: &AppState, account: Uuid) -> Result<CloudWorldList, AppError> {
-    let rows: Vec<Row> = sqlx::query_as(&format!(
+    let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM cloud_worlds WHERE account_id = $1 \
          ORDER BY uploaded_at DESC, world_id"
-    ))
+    )))
     .bind(account)
     .fetch_all(&state.db)
     .await?;
@@ -659,9 +659,9 @@ async fn place(
     }
     // the same archive again: nothing to keep, and the backup stays
     if let Some(row) = current.filter(|row| row.4 == fingerprint) {
-        let kept: Row = sqlx::query_as(&format!(
+        let kept: Row = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {COLUMNS} FROM cloud_worlds WHERE account_id = $1 AND world_id = $2"
-        ))
+        )))
         .bind(account)
         .bind(row.0)
         .fetch_one(&mut *tx)
@@ -692,7 +692,7 @@ async fn place(
         .await
         .map_err(internal)?;
     let size = i64::try_from(size).unwrap_or(i64::MAX);
-    let row: Row = sqlx::query_as(&format!(
+    let row: Row = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO cloud_worlds (account_id, world_id, name, size, fingerprint, revision, \
              game_version, device) \
          VALUES ($1, $2, $3, $4, $5, 1, $6, $7) \
@@ -702,7 +702,7 @@ async fn place(
              fingerprint = EXCLUDED.fingerprint, revision = cloud_worlds.revision + 1, \
              game_version = EXCLUDED.game_version, device = EXCLUDED.device, uploaded_at = now() \
          RETURNING {COLUMNS}"
-    ))
+    )))
     .bind(account)
     .bind(world)
     .bind(name)

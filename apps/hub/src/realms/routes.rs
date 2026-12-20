@@ -85,10 +85,10 @@ const REALM_ROW: &str = "SELECT r.id, r.name, r.state, r.slot, r.owner_id, \
 
 /// The world `id`, when `account` owns it or is one of its members.
 async fn visible(db: &PgPool, id: Uuid, account: Uuid) -> Result<RealmRow, AppError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{REALM_ROW} AND r.id = $1 AND (r.owner_id = $2 OR EXISTS \
              (SELECT 1 FROM realm_members m WHERE m.realm_id = r.id AND m.account_id = $2))"
-    ))
+    )))
     .bind(id)
     .bind(account)
     .fetch_optional(db)
@@ -167,11 +167,11 @@ async fn list(
     State(state): State<AppState>,
     session: Session,
 ) -> Result<Json<RealmList>, AppError> {
-    let rows = sqlx::query_as(&format!(
+    let rows = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{REALM_ROW} AND (r.owner_id = $1 OR EXISTS \
              (SELECT 1 FROM realm_members m WHERE m.realm_id = r.id AND m.account_id = $1)) \
          ORDER BY r.created_at, r.id"
-    ))
+    )))
     .bind(session.account_id)
     .fetch_all(&state.db)
     .await?;
@@ -292,9 +292,9 @@ async fn archive(
     let id = owned(&state.db, realm_id(&id)?, session.account_id)
         .await?
         .id;
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "{MARK_ARCHIVED} WHERE id = $1 AND state <> 'archived'"
-    ))
+    )))
     .bind(id)
     .execute(&state.db)
     .await?;

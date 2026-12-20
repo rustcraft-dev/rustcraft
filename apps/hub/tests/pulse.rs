@@ -390,10 +390,10 @@ async fn the_map_tells_an_admin_the_machine_relay_and_day_and_a_moderator_less()
         .execute(&hub.state.db)
         .await
         .unwrap();
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "INSERT INTO realm_runs (realm_id, started_by, started_at, running_at, ended_at, outcome) \
              VALUES ($1, $2, {run})"
-        ))
+        )))
         .bind(realm)
         .bind(owner)
         .execute(&hub.state.db)

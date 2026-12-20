@@ -731,9 +731,9 @@ pub async fn stop_realm(state: &AppState, actor: &Actor, id: Uuid) -> Result<(),
 /// volume aside. Writes `realm_archived` on its owner.
 pub async fn archive_realm(state: &AppState, actor: &Actor, id: Uuid) -> Result<(), AdminError> {
     let mut tx = state.db.begin().await?;
-    let (owner, name): (Option<Uuid>, String) = sqlx::query_as(&format!(
+    let (owner, name): (Option<Uuid>, String) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{MARK_ARCHIVED} WHERE id = $1 AND state <> 'archived' RETURNING owner_id, name"
-    ))
+    )))
     .bind(id)
     .fetch_optional(&mut *tx)
     .await?

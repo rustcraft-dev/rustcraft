@@ -68,7 +68,7 @@ const BLOCKED: &str = "FROM friend_blocks b JOIN accounts a ON a.id = b.blocked_
      WHERE b.blocker_id = $1 AND a.status = 'active'";
 
 async fn count(db: &PgPool, from: &str, account: Uuid) -> Result<i64, sqlx::Error> {
-    sqlx::query_scalar(&format!("SELECT count(*) {from}"))
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) {from}")))
         .bind(account)
         .fetch_one(db)
         .await
@@ -81,9 +81,9 @@ async fn list(
     order: &str,
     account: Uuid,
 ) -> Result<Vec<FriendItem>, sqlx::Error> {
-    let rows: Vec<(Uuid, String, OffsetDateTime)> = sqlx::query_as(&format!(
+    let rows: Vec<(Uuid, String, OffsetDateTime)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT a.id, a.username::text, {since} {from} ORDER BY {order}, a.id LIMIT $2"
-    ))
+    )))
     .bind(account)
     .bind(LIST)
     .fetch_all(db)

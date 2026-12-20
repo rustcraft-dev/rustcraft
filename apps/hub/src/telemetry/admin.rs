@@ -250,7 +250,7 @@ async fn sessions(
     let now = OffsetDateTime::now_utc();
     let (days, from) = period(query.days, now)?;
     let blank = |value: Option<String>| value.filter(|value| !value.trim().is_empty());
-    let rows: Vec<SessionRow> = sqlx::query_as(&format!(
+    let rows: Vec<SessionRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{SESSION_ROW} WHERE s.last_at >= $1 \
              AND ($2::text IS NULL OR a.username = $2::citext \
                  OR s.installation_id::text LIKE lower($2) || '%') \
@@ -258,7 +258,7 @@ async fn sessions(
              AND ($4::text IS NULL OR s.build_commit = $4) \
              AND ($5::text IS NULL OR s.kind = $5) \
          ORDER BY s.started_at DESC LIMIT $6"
-    ))
+    )))
     .bind(from)
     .bind(blank(query.player))
     .bind(blank(query.gpu))
@@ -281,7 +281,7 @@ async fn sessions(
         ("kinds", "s.kind"),
         ("players", "a.username::text"),
     ] {
-        let values: Vec<String> = sqlx::query_scalar(&facet(column))
+        let values: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(facet(column)))
             .bind(from)
             .fetch_all(&state.db)
             .await?;
@@ -360,11 +360,13 @@ async fn session(
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>, AppError> {
     let db = &state.db;
-    let row: SessionRow = sqlx::query_as(&format!("{SESSION_ROW} WHERE s.id = $1"))
-        .bind(id)
-        .fetch_optional(db)
-        .await?
-        .ok_or_else(not_found)?;
+    let row: SessionRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{SESSION_ROW} WHERE s.id = $1"
+    )))
+    .bind(id)
+    .fetch_optional(db)
+    .await?
+    .ok_or_else(not_found)?;
     let header: Header = sqlx::query_as(
         "SELECT s.kind, s.realm_id, r.name AS realm_name, s.game, s.account_id, \
              s.build_version, s.os, s.cpu, s.cores, s.ram_mib, s.driver, s.backend, s.display, \

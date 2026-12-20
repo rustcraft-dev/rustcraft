@@ -91,14 +91,16 @@ pub(crate) async fn credentials_by_name(
     db: &PgPool,
     username: &str,
 ) -> Result<Option<Credentials>, sqlx::Error> {
-    sqlx::query_as(&format!("{CREDENTIALS} AND a.username = $1::citext"))
-        .bind(username)
-        .fetch_optional(db)
-        .await
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{CREDENTIALS} AND a.username = $1::citext"
+    )))
+    .bind(username)
+    .fetch_optional(db)
+    .await
 }
 
 async fn credentials_by_id(db: &PgPool, id: Uuid) -> Result<Credentials, AppError> {
-    sqlx::query_as(&format!("{CREDENTIALS} AND a.id = $1"))
+    sqlx::query_as(sqlx::AssertSqlSafe(format!("{CREDENTIALS} AND a.id = $1")))
         .bind(id)
         .fetch_optional(db)
         .await?
@@ -528,9 +530,9 @@ async fn delete_account(
         .execute(&mut *tx)
         .await?;
     revoke_access(&mut tx, account.id, None).await?;
-    let archived: Vec<Uuid> = sqlx::query_scalar(&format!(
+    let archived: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "{MARK_ARCHIVED} WHERE owner_id = $1 AND state <> 'archived' RETURNING id"
-    ))
+    )))
     .bind(account.id)
     .fetch_all(&mut *tx)
     .await?;

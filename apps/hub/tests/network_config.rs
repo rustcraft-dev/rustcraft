@@ -1106,7 +1106,7 @@ fn example_with_bed_wars_at(max_players: u32) -> String {
 
 /// Runs the migration `migration` twice on a database whose last version and draft have Bed
 /// Wars at `from`, and checks that it has a new version and a draft at `to`, the rest kept.
-async fn bed_wars_migrates(migration: &str, from: u32, to: u32) {
+async fn bed_wars_migrates(migration: &'static str, from: u32, to: u32) {
     let hub = TestHub::start().await;
     let db = &hub.state.db;
     sqlx::query("DELETE FROM network_config_versions")

@@ -298,14 +298,14 @@ async fn upsert(db: &PgPool, source: &str, rows: &[Row], value: &str) -> Result<
     let keys: Vec<String> = rows.iter().map(|row| key(&row.key)).collect();
     let values: Vec<i64> = rows.iter().map(|row| row.value).collect();
     // the last of two rows of one day, metric and key wins, as if written one after the other
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO reach_daily (day, source, metric, key, value) \
          SELECT DISTINCT ON (day, metric, key) day, $1, metric, key, value \
          FROM unnest($2::date[], $3::text[], $4::text[], $5::bigint[]) \
              WITH ORDINALITY AS r(day, metric, key, value, n) \
          ORDER BY day, metric, key, n DESC \
          ON CONFLICT (day, source, metric, key) DO UPDATE SET value = {value}"
-    ))
+    )))
     .bind(source)
     .bind(&days)
     .bind(&metrics)

@@ -603,9 +603,9 @@ impl Row {
 }
 
 async fn rows_since(db: &PgPool, from: OffsetDateTime) -> Result<Vec<Row>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{ROW} WHERE r.started_at >= $1 ORDER BY r.started_at DESC, r.id DESC"
-    ))
+    )))
     .bind(from)
     .fetch_all(db)
     .await
@@ -726,11 +726,11 @@ async fn requests(
 ) -> Result<Json<Value>, AppError> {
     let (days, from) = period(query.days.or(Some(14)), OffsetDateTime::now_utc())?;
     let kind = query.kind.filter(|kind| !kind.is_empty() && kind != "all");
-    let rows: Vec<Row> = sqlx::query_as(&format!(
+    let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{ROW} WHERE r.started_at >= $1 AND ($2::text IS NULL OR r.kind = $2) \
          AND (NOT $3 OR cardinality(r.signals) > 0) \
          ORDER BY r.started_at DESC, r.id DESC LIMIT $4"
-    ))
+    )))
     .bind(from)
     .bind(kind)
     .bind(query.signals.unwrap_or(false))

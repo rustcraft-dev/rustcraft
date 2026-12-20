@@ -704,10 +704,10 @@ async fn file(
     let warnings = moderation::warnings(db, id).await?;
     let reports_received = moderation::reports_where(db, Reports::About(id), FILE_REPORTS).await?;
     let reports_sent = moderation::reports_where(db, Reports::By(id), FILE_REPORTS).await?;
-    let audit: Vec<AuditRow> = sqlx::query_as(&format!(
+    let audit: Vec<AuditRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{AUDIT_ROW} WHERE l.account_id = $1 AND ($3 OR {NOT_INVITES}) \
          ORDER BY l.id DESC LIMIT $2"
-    ))
+    )))
     .bind(id)
     .bind(TIMELINE as i64)
     .bind(session.admin)

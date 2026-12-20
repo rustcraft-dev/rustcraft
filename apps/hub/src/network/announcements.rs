@@ -25,9 +25,9 @@ const RUNS: &str = "starts_at <= now() AND (ends_at IS NULL OR ends_at > now())"
 
 /// The announcements running now, for the config of the network's realms.
 pub async fn running(db: &PgPool) -> Result<Vec<Announcement>, sqlx::Error> {
-    let rows: Vec<(i64, String)> = sqlx::query_as(&format!(
+    let rows: Vec<(i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT id, text FROM network_announcements WHERE {RUNS} ORDER BY starts_at, id LIMIT $1"
-    ))
+    )))
     .bind(MAX_RUNNING)
     .fetch_all(db)
     .await?;
@@ -85,10 +85,10 @@ fn item(row: Row) -> AnnouncementItem {
 
 /// Those running or to come, then those over, the latest to start first: [`LISTED`] at most.
 pub async fn list(db: &PgPool) -> Result<Vec<AnnouncementItem>, sqlx::Error> {
-    let rows: Vec<Row> = sqlx::query_as(&format!(
+    let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM network_announcements \
          ORDER BY (ends_at IS NULL OR ends_at > now()) DESC, starts_at DESC, id DESC LIMIT $1"
-    ))
+    )))
     .bind(LISTED)
     .fetch_all(db)
     .await?;
@@ -159,10 +159,10 @@ pub async fn create(
     let (starts, ends) = schedule(OffsetDateTime::now_utc(), starts_at, ends_at)?;
     let mut tx = db.begin().await?;
     // a start of now is the database's, as the realms' config reads it
-    let row: Row = sqlx::query_as(&format!(
+    let row: Row = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO network_announcements (text, starts_at, ends_at, created_by) \
          VALUES ($1, COALESCE($2, now()), $3, $4) RETURNING {COLUMNS}"
-    ))
+    )))
     .bind(&text)
     .bind(starts)
     .bind(ends)

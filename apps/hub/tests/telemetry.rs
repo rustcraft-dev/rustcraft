@@ -187,7 +187,7 @@ fn batch(session: Uuid, seq: u32, seconds: u32) -> ClientBatch {
     }
 }
 
-async fn count(hub: &TestHub, sql: &str, session: Uuid) -> i64 {
+async fn count(hub: &TestHub, sql: &'static str, session: Uuid) -> i64 {
     sqlx::query_scalar(sql)
         .bind(session)
         .fetch_one(&hub.state.db)
