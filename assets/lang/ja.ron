@@ -327,7 +327,7 @@
     "arena.round_over": "ラウンド終了",
     "arena.round_won": "ラウンド勝利！",
     "arena.sidebar.duels_won": "{0}：決闘{1}勝",
-    "arena.sidebar.header": "プレイヤー キット       % 脱落",
+    "arena.sidebar.header": "プレイヤー     キット        %   脱落",
     "arena.sidebar.round": "ラウンド{0}、{1}ラウンド先取",
     "arena.sidebar.row": "{0}{1:<10}{/}{2:<7}{3:>4}%{4:>5}",
     "arena.sidebar.your_kit": "あなたのキット：{0}",

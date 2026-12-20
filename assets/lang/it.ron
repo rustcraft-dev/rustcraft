@@ -329,7 +329,7 @@
     "arena.sidebar.duels_won": "{0}: {1} duelli vinti",
     "arena.sidebar.header": "Giocatore Kit        % Fuori",
     "arena.sidebar.round": "Round {0}, vince chi arriva a {1}",
-    "arena.sidebar.row": "{0}{1:<10}{/}{2:<7}{3:>4}%{4:>5}",
+    "arena.sidebar.row": "{0}{1:<10}{/}{2:<7}{3:>4}%{4:>6}",
     "arena.sidebar.your_kit": "Il tuo kit: {0}",
     "armour.Boots": "Stivali",
     "armour.Chestplate": "Corazza",

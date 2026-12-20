@@ -329,7 +329,7 @@
     "arena.sidebar.duels_won": "{0}: {1} duel dimenangkan",
     "arena.sidebar.header": "Pemain    Kit        % Jatuh",
     "arena.sidebar.round": "Ronde {0}, pertama menang {1}",
-    "arena.sidebar.row": "{0}{1:<10}{/}{2:<7}{3:>4}%{4:>5}",
+    "arena.sidebar.row": "{0}{1:<10}{/}{2:<7}{3:>4}%{4:>6}",
     "arena.sidebar.your_kit": "Kitmu: {0}",
     "armour.Boots": "Sepatu bot",
     "armour.Chestplate": "Pelindung dada",

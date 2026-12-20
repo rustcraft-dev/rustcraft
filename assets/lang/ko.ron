@@ -327,7 +327,7 @@
     "arena.round_over": "라운드 종료",
     "arena.round_won": "라운드 승리!",
     "arena.sidebar.duels_won": "{0}: 결투 {1}승",
-    "arena.sidebar.header": "플레이어  키트      %  탈락",
+    "arena.sidebar.header": "플레이어      키트         %   탈락",
     "arena.sidebar.round": "{0}라운드, {1}승 먼저 하면 승리",
     "arena.sidebar.row": "{0}{1:<10}{/}{2:<7}{3:>4}%{4:>5}",
     "arena.sidebar.your_kit": "내 키트: {0}",

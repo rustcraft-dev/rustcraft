@@ -327,7 +327,7 @@
     "arena.round_over": "Konec kola",
     "arena.round_won": "Kolo vyhráno!",
     "arena.sidebar.duels_won": "{0}: vyhrané souboje: {1}",
-    "arena.sidebar.header": "Hráč     Sada        % Pády",
+    "arena.sidebar.header": "Hráč      Sada       % Pády",
     "arena.sidebar.round": "Kolo {0}, vítězných kol k výhře: {1}",
     "arena.sidebar.row": "{0}{1:<10}{/}{2:<7}{3:>4}%{4:>5}",
     "arena.sidebar.your_kit": "Tvoje sada: {0}",

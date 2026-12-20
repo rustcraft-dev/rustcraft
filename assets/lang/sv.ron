@@ -327,7 +327,7 @@
     "arena.round_over": "Rundan är slut",
     "arena.round_won": "Rundan vunnen!",
     "arena.sidebar.duels_won": "{0}: {1} vunna dueller",
-    "arena.sidebar.header": "Spelare   Kit        % Ute",
+    "arena.sidebar.header": "Spelare   Kit        %  Ute",
     "arena.sidebar.round": "Runda {0}, först till {1} vinner",
     "arena.sidebar.row": "{0}{1:<10}{/}{2:<7}{3:>4}%{4:>5}",
     "arena.sidebar.your_kit": "Ditt kit: {0}",

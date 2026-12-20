@@ -346,6 +346,12 @@ mod tests {
                 assert_eq!(ends.len(), 1, "{language:?}: {ends:?}");
                 // The Cage: each row as wide as the header, whatever the kit
                 let header = plain(&shown_line(&lang_line("arena.sidebar.header", &[])));
+                // the column, in characters, of the header's second title: the kit's, in its
+                // language
+                let title = header
+                    .find(' ')
+                    .and_then(|end| header[end..].find(|c| c != ' ').map(|start| end + start))
+                    .map(|at| header[..at].chars().count());
                 for kit in ["blade", "bow", "ember", "frost", "shield"] {
                     let row = lang_line(
                         "arena.sidebar.row",
@@ -359,8 +365,10 @@ mod tests {
                     );
                     // the column of the kit starts under its title
                     assert_eq!(
-                        row.find(tr(&format!("arena.kit.{kit}"))),
-                        header.find("Kit")
+                        row.find(tr(&format!("arena.kit.{kit}")))
+                            .map(|at| row[..at].chars().count()),
+                        title,
+                        "{language:?}: {row:?} under {header:?}"
                     );
                 }
             });

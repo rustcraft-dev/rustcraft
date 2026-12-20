@@ -327,7 +327,7 @@
     "arena.round_over": "回合結束",
     "arena.round_won": "回合勝利！",
     "arena.sidebar.duels_won": "{0}：贏了 {1} 場決鬥",
-    "arena.sidebar.header": "玩家      裝備       % 出局",
+    "arena.sidebar.header": "玩家        裝備         %   出局",
     "arena.sidebar.round": "第 {0} 回合，先贏 {1} 回合者勝",
     "arena.sidebar.row": "{0}{1:<10}{/}{2:<7}{3:>4}%{4:>5}",
     "arena.sidebar.your_kit": "你的裝備：{0}",
