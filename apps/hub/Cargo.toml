@@ -19,7 +19,7 @@ bytes = "1"
 # Checking the snapshots of the performance telemetry, gzip, without holding them decompressed.
 flate2 = "1"
 clap = { version = "4", features = ["derive", "env"] }
-ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
+ed25519-dalek = { version = "3", default-features = false }
 futures-util = "0.3"
 hex = "0.4"
 hmac = "0.13"

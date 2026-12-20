@@ -6,7 +6,7 @@ license.workspace = true
 
 [dependencies]
 serde = { workspace = true, features = ["derive"] }
-ed25519-dalek = { workspace = true, features = ["std", "rand_core"] }
+ed25519-dalek.workspace = true
 postcard = { workspace = true, features = ["alloc"] }
 uuid = { workspace = true, features = ["serde", "v4"] }
 base64.workspace = true

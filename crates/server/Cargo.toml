@@ -29,7 +29,7 @@ rc_modhost = { path = "../rc_modhost" }
 # netcode: the hub's connect tokens, which the tests issue. On in every build, so that builds and
 # tests share one variant of the crate (and so of `server`).
 rustcraft-protocol = { path = "../protocol", features = ["netcode"] }
-ed25519-dalek = { workspace = true, features = ["std"] }
+ed25519-dalek.workspace = true
 uuid = { workspace = true, features = ["serde"] }
 # The Docker image has no CA bundle: the roots of webpki come with rustls
 ureq = { workspace = true, features = ["rustls", "json"] }

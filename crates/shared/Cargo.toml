@@ -23,7 +23,7 @@ bevy_platform.workspace = true
 # std::time on the desktop, the clock of the page in a browser (where std's `Instant::now` panics)
 web-time.workspace = true
 noise.workspace = true
-ed25519-dalek = { workspace = true, features = ["std"] }
+ed25519-dalek.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]

@@ -158,7 +158,6 @@ pub struct RealmPacksReport {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rand::rngs::OsRng;
 
     fn entry() -> PackCatalogEntry {
         PackCatalogEntry {
@@ -185,7 +184,7 @@ mod tests {
 
     #[test]
     fn a_signed_entry_verifies() {
-        let key = SigningKey::generate(&mut OsRng);
+        let key = SigningKey::from_bytes(&rand::random());
         let entry = signed(&key);
         assert!(entry.verify_signature(&key.verifying_key()));
         assert_eq!(entry.check_signature(&key.verifying_key()), Ok(()));
@@ -193,7 +192,7 @@ mod tests {
 
     #[test]
     fn the_signature_does_not_cover_itself() {
-        let key = SigningKey::generate(&mut OsRng);
+        let key = SigningKey::from_bytes(&rand::random());
         let entry = signed(&key);
         let mut unsigned = entry.clone();
         unsigned.signature = None;
@@ -202,7 +201,7 @@ mod tests {
 
     #[test]
     fn a_tampered_hash_is_refused() {
-        let key = SigningKey::generate(&mut OsRng);
+        let key = SigningKey::from_bytes(&rand::random());
         let mut entry = signed(&key);
         entry.sha256 = "cd".repeat(32);
         assert_eq!(
@@ -213,7 +212,7 @@ mod tests {
 
     #[test]
     fn a_tampered_version_is_refused() {
-        let key = SigningKey::generate(&mut OsRng);
+        let key = SigningKey::from_bytes(&rand::random());
         let mut entry = signed(&key);
         entry.version = "1.2.1".into();
         assert!(!entry.verify_signature(&key.verifying_key()));
@@ -221,8 +220,8 @@ mod tests {
 
     #[test]
     fn a_tampered_size_url_or_modapi_is_refused() {
-        let other = SigningKey::generate(&mut OsRng).verifying_key();
-        let signing = SigningKey::generate(&mut OsRng);
+        let other = SigningKey::from_bytes(&rand::random()).verifying_key();
+        let signing = SigningKey::from_bytes(&rand::random());
         let verifying = signing.verifying_key();
         let base = signed(&signing);
         let mut size = base.clone();
@@ -240,7 +239,7 @@ mod tests {
 
     #[test]
     fn a_missing_or_malformed_signature_is_refused() {
-        let key = SigningKey::generate(&mut OsRng).verifying_key();
+        let key = SigningKey::from_bytes(&rand::random()).verifying_key();
         let mut entry = entry();
         assert_eq!(
             entry.check_signature(&key),
@@ -271,7 +270,7 @@ mod tests {
 
     #[test]
     fn the_types_round_trip_in_json_and_postcard() {
-        let key = SigningKey::generate(&mut OsRng);
+        let key = SigningKey::from_bytes(&rand::random());
         let catalog = PackCatalogResponse {
             packs: vec![signed(&key), entry()],
         };

@@ -68,11 +68,11 @@ flate2.workspace = true
 # builds for Bevy's audio, so turning it on builds nothing more of it
 cpal = { version = "0.17.3", optional = true }
 hex.workspace = true
-sha2 = "0.10"
+sha2 = "0.11"
 # std::time on the desktop, the clock of the page in a browser (where std's `Instant::now` panics)
 web-time.workspace = true
 uuid = { workspace = true, features = ["serde"] }
-ed25519-dalek = { workspace = true, features = ["std"] }
+ed25519-dalek.workspace = true
 # The pages of the wiki, opened in the web browser from the Codex
 opener.workspace = true
 # The watcher of the language files, in a dev build

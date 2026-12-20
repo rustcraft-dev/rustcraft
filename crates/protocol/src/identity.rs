@@ -175,12 +175,11 @@ pub fn key_from_hex(text: &str) -> Option<[u8; 32]> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rand::rngs::OsRng;
 
     const NOW: u64 = 1_000_000;
 
     fn key() -> SigningKey {
-        SigningKey::generate(&mut OsRng)
+        SigningKey::from_bytes(&rand::random())
     }
 
     fn certificate(device: &SigningKey) -> Certificate {
