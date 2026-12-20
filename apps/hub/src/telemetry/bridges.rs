@@ -214,7 +214,7 @@ async fn health(State(state): State<AppState>, _reader: Reader) -> Result<Json<H
     let first = now.date() - time::Duration::days(WEEK_DAYS - 1);
     let rows = daily_rows(db, first, now).await?;
     let total = figures(&rows);
-    let week = (total.hours > 0. && total.frame_p50 > 0.).then(|| Week {
+    let week = (total.hours > 0. && total.frame_p50 > 0.).then_some(Week {
         hours: total.hours,
         fps: 1000. / total.frame_p50,
         under30_share: total.under30_share,

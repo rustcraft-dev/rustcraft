@@ -1219,7 +1219,7 @@ mod tests {
         assert_eq!(stale, ["old"]);
         // Two weeks later, the recent one is offered too
         let later = config.stale_nightlies(now + STALE_NIGHTLY);
-        assert!(later.contains(&"recent".to_string()));
+        assert!(later.iter().any(|i: &String| i == "recent"));
         assert!(!later
             .iter()
             .any(|id| ["never", "old-release", "host", "nightly"].contains(&id.as_str())));

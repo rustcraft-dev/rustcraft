@@ -1317,7 +1317,7 @@ mod tests {
         assert!(unused.contains(&stray), "what nothing uses goes");
         // Offline, an installation keeps what it ran last
         let offline = unused_versions(&config, None, &[], &installed);
-        assert!(!offline.contains(&"0.1.0-nightly.1".to_string()));
+        assert!(!offline.iter().any(|i| i == "0.1.0-nightly.1"));
     }
 
     #[test]
