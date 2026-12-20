@@ -4,10 +4,13 @@
 //!
 //! From the frame of the Earth, its leg there rises straight from the ground anchor in the map
 //! (bent onto the ball by the chart, as all that stands in the world), and the rest of it is seen
-//! as the stations are seen from there (`View::seen`); from the open space, a planet or a station,
-//! it goes from the point of the ball of the ground anchor to the orbital anchor. Each thread is
-//! a few stretched boxes of one mesh, placed again at each frame and never meshed again, each as
-//! wide as a few pixels at its distance, never thinner than `CORE`: a line of light from afar.
+//! as the stations are seen from there (`View::seen`), joined to the top of the leg: the land and
+//! the open space are not drawn at one size (a block of space is 3.5 of the land), so that from
+//! afar the leg and the rest would part, the cable ending in the sky under its station. From the
+//! open space, a planet or a station, it goes from the point of the ball of the ground anchor to
+//! the orbital anchor. Each thread is a few stretched boxes of one mesh, placed again at each
+//! frame and never meshed again, each as wide as a few pixels at its distance, never thinner than
+//! `CORE`: a line of light from afar.
 
 use bevy::camera::visibility::NoFrustumCulling;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
@@ -15,7 +18,7 @@ use bevy::prelude::*;
 use shared::world::solar::Frame;
 
 use crate::state::{GameSet, GameState};
-use crate::world::chart::Unbent;
+use crate::world::chart::{Unbent, WorldChart};
 use crate::world::solar::{Sight, SolarSight};
 
 /// How thick the cable is drawn near, in blocks.
@@ -69,8 +72,9 @@ fn cut_line(points: &[Vec3], count: usize, cut: impl Fn(f32) -> f32, in_map: boo
     pieces
 }
 
-/// The pieces of every linked thread of the solar system of the camera of `sight`.
-pub fn thread_pieces(sight: &Sight) -> Vec<Piece> {
+/// The pieces of every linked thread of the solar system of the camera of `sight`, `drawn` the
+/// place a point of the map is drawn at (the chart of a round Earth).
+pub fn thread_pieces(sight: &Sight, drawn: impl Fn(Vec3) -> Vec3) -> Vec<Piece> {
     let solar = &sight.solar;
     let seen = |place: Vec3| sight.view.seen(sight.eye, place);
     let mut pieces = Vec::new();
@@ -85,8 +89,10 @@ pub fn thread_pieces(sight: &Sight) -> Vec<Piece> {
             // shorter near the ground, where the chart bends the most around the camera
             let leg = [earth.from, earth.to];
             pieces.extend(cut_line(&leg, EARTH_PIECES, |t| t * t, true));
+            // on from the top of the leg as it is drawn: right under, it meets the rest where it
+            // is seen; from afar, the cable bends there rather than ending in the sky
             pieces.extend(cut_line(
-                &[seen(out), seen(hold)],
+                &[drawn(earth.to), seen(out), seen(hold)],
                 SPACE_PIECES,
                 |t| t,
                 false,
@@ -117,6 +123,7 @@ fn placed(piece: &Piece, eye: Vec3) -> Transform {
 fn draw_threads(
     mut commands: Commands,
     sight: Res<SolarSight>,
+    chart: Option<Res<WorldChart>>,
     mut look: ResMut<ThreadLook>,
     mut drawn: Query<(&mut Transform, &mut Visibility, Has<Unbent>), With<ThreadPiece>>,
     meshes: Option<ResMut<Assets<Mesh>>>,
@@ -128,7 +135,11 @@ fn draw_threads(
         }
         return;
     };
-    let (mut in_map, mut seen): (Vec<Piece>, Vec<Piece>) = thread_pieces(sight)
+    let bent = |at: Vec3| {
+        let chart = chart.as_deref().and_then(|chart| chart.holding(at));
+        chart.map_or(at, |(_, chart)| chart.point(at))
+    };
+    let (mut in_map, mut seen): (Vec<Piece>, Vec<Piece>) = thread_pieces(sight, bent)
         .into_iter()
         .partition(|piece| piece.in_map);
     for (mut transform, mut visibility, unbent) in &mut drawn {
@@ -247,7 +258,7 @@ mod tests {
         let (solar, orbital) = threaded();
         let foot = GROUND.as_vec3() + Vec3::new(0.5, 1.0, 0.5);
         // from the ground beside the ground anchor
-        let pieces = thread_pieces(&sight(&solar, foot + Vec3::new(6.0, 1.0, 2.0)));
+        let pieces = thread_pieces(&sight(&solar, foot + Vec3::new(6.0, 1.0, 2.0)), |at| at);
         let in_map: Vec<&Piece> = pieces.iter().filter(|p| p.in_map).collect();
         assert!(in_map.first().is_some_and(|p| p.from.distance(foot) < 1e-3));
         assert!(in_map
@@ -257,7 +268,7 @@ mod tests {
         assert!(pieces.iter().any(|p| !p.in_map), "and on into the sky");
         // from inside the station, ending on its orbital anchor
         let hold = orbital.as_vec3() + 0.5;
-        let pieces = thread_pieces(&sight(&solar, hold + Vec3::new(-3.0, 2.0, 5.0)));
+        let pieces = thread_pieces(&sight(&solar, hold + Vec3::new(-3.0, 2.0, 5.0)), |at| at);
         assert!(!pieces.is_empty() && pieces.iter().all(|p| !p.in_map));
         assert!(pieces.last().is_some_and(|p| p.to.distance(hold) < 0.5));
         assert!(pieces
@@ -266,7 +277,40 @@ mod tests {
         // unlinked, nothing
         let mut cut = solar.clone();
         cut.stations[0].thread.ground = None;
-        assert!(thread_pieces(&sight(&cut, foot)).is_empty());
+        assert!(thread_pieces(&sight(&cut, foot), |at| at).is_empty());
+    }
+
+    /// The bug caught: the cable seen from the land far from its ground anchor ending in the
+    /// sky, its part through space seen elsewhere, at the size of space: on a flat Earth, whose
+    /// sky is seen from the top of the ball wherever one stands, far aside.
+    #[test]
+    fn the_cable_seen_from_afar_on_the_land_is_one_line_from_its_anchor_to_its_station() {
+        let (round, _) = threaded();
+        let flat = Solar {
+            land: None,
+            ..round.clone()
+        };
+        let foot = GROUND.as_vec3() + Vec3::new(0.5, 1.0, 0.5);
+        for (solar, far) in [&round, &flat]
+            .into_iter()
+            .flat_map(|solar| [50.0, 400.0, 1500.0].map(|far| (solar, far)))
+        {
+            let eye = foot + Vec3::new(far, 20.0, far / 3.0);
+            let sight = sight(solar, eye);
+            assert_eq!(sight.frame, Frame::Earth);
+            let pieces = thread_pieces(&sight, |at| at);
+            assert!(pieces.first().is_some_and(|p| p.from.distance(foot) < 1e-3));
+            assert!(
+                pieces
+                    .windows(2)
+                    .all(|w| w[0].to.distance(w[1].from) < 1e-2),
+                "from {far} blocks: {pieces:?}"
+            );
+            let station = sight
+                .view
+                .seen(eye, solar.thread_in_space(0, TIME).unwrap()[2]);
+            assert!(pieces.last().is_some_and(|p| p.to.distance(station) < 1e-2));
+        }
     }
 
     /// The bug caught: a thread with no box to show it, or boxes left shown once it is gone.
