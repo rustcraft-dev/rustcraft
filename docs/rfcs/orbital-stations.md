@@ -495,14 +495,21 @@ As built (L8, `crates/shared/src/world/solar/station/thread.rs`,
 - The cable: one cuboid mesh and one emissive material (`fog_enabled: false`), 16 boxes for the
   leg in the Earth's frame (cut at the squares of the shares, short near the ground) and 16 for
   each stretch through space, placed again each frame (`draw_threads`), not culled; those placed
-  as seen are `Unbent`, those of the leg in the map are bent by the chart. A box is `CORE`
-  (0.3 block) thick near, and 0.0035 of its distance to the camera far off.
+  as seen are `Unbent`, those of the leg in the map are bent by the chart. In the Earth's frame,
+  16 more join the top of the leg, where the chart draws it, to where the part through space is
+  seen. A box is `CORE` (0.3 block) thick near, and 0.0035 of its distance to the camera far off.
 
 Limits (L8):
 
 - Seen from the ground, the part of the cable through space is drawn as the stations are seen
   from there, at the size of space (one of its blocks is 3.5 of the land), and the leg in the
-  map at the size of the land: from right under, both rise along one line; from afar, they part.
+  map at the size of the land, the two joined. On a round Earth both lie in the upright plane of
+  the eye and the anchor, so that from anywhere they show as one line, from the anchor up to the
+  station; the stretch that joins them goes back down along it, unseen. On a flat Earth, whose
+  sky is seen from the top of the ball wherever one stands, the station is seen aside of the
+  leg: the cable bends at the top of the leg toward it, the farther the land from its anchor of
+  the sky (`Solar::anchor_of`), the more. The review pictures:
+  `e2e::solar_look::the_thread_from_the_ground_from_space_and_from_its_cabin` (ignored).
 - Only the roof is judged as the anchor is laid: a block built later across the cable does not
   cut it. Mobs, players and ships go through the cable: it is light, and nothing collides with
   it.
@@ -584,6 +591,10 @@ As built (L9, `crates/shared/src/players/cabin.rs`, `crates/server/src/world/sta
   gravity down. A path lost on the way (the station gone, the thread cut) sets the rider down
   at once at the far anchor.
 - `MovementState::approx_eq` compares `along` within its epsilon, as it does a position.
+- The client draws each cabin where its rider is drawn (`cabin::draw_cabins`, in `PostUpdate`
+  after the smoothing has drawn the local player back by its last step), and the rider standing
+  along it, turned as the thread (`stance::turn_bodies_to_their_gravity`): inside a station its
+  gravity is not that way.
 - The server: a rider breathes (`breathe_system`) and is shaded as under a hull (`sun_burns`); a
   player saved while riding (a disconnect, the server stopping) is saved standing on the far
   anchor (`save::player_file`).
