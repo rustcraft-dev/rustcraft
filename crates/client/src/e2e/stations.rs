@@ -1,7 +1,8 @@
 //! The orbital stations (`docs/rfcs/orbital-stations.md`): a station founded from the screen of
 //! its orbital core in the open space, whose frame its founder ends in, on its blocks; left for
 //! the open space, and come back to with `/station tp`. Then a hall built in a station (wave 2):
-//! weighed down by its gravity generator, left through its hangar door.
+//! weighed down by its gravity generator, left through its hangar door. Then the thread of a
+//! fixed station (wave 3): its two anchors laid, ridden up and down, and goods sent up it.
 
 use std::sync::Arc;
 
@@ -10,15 +11,18 @@ use bevy::prelude::*;
 use shared::players::game_mode::GameMode;
 use shared::players::PLAYER_HEIGHT;
 use shared::world::power::state::LIVE;
+use shared::world::solar::station::dock::{DOCK, RECEIVED_SLOTS};
+use shared::world::solar::station::thread::{End, Thread};
 use shared::world::solar::station::{alcove_cell, alcove_middle, OrbitKind, STATION_DOMAIN};
 use shared::world::solar::{Frame, Solar};
-use shared::world::{BiomeSet, BlockId};
+use shared::world::{BiomeSet, BlockId, ItemId};
 
 use super::harness::{Harness, SCREEN, SERVER};
 use super::locator::Locator as L;
 use super::mobs::{look_at, right_click};
 use super::places::{enter_as, settle};
 use super::space_living::{local_player, packs, SEED};
+use crate::ui::hud::DOCK_TITLE;
 use crate::ui::menus::station::StationForm;
 use crate::world::solar::SolarClock;
 use crate::world::ClientWorldMap;
@@ -419,4 +423,286 @@ fn a_station_hall_weighs_under_its_gravity_generator_and_is_left_through_its_han
         local_player(w).weight < standing.weight
     });
     assert!(!local_player(h.world()).on_ground);
+}
+
+/// Founds by `/station found` a fixed station straight over the point `ground` of the land,
+/// halfway between the lowest and the highest orbits, its core laid under the feet of the
+/// player, who ends on it: the cell of its core.
+pub(super) fn found_a_station_over(h: &mut Harness, ground: Vec3, name: &str) -> IVec3 {
+    let solar = solar(h.world());
+    let time = h.world().resource::<SolarClock>().time;
+    let (lowest, highest) = solar.station_radii();
+    let way = (solar.earth_point(ground, time) - solar.centre).normalize();
+    let place = (solar.centre + way * (lowest + highest) / 2.0).floor();
+    assert!(
+        solar
+            .orbit_figures(OrbitKind::Fixed, place + 0.5, time)
+            .is_ok(),
+        "a fixed station may hang at {place}"
+    );
+    let over = place + Vec3::new(0.5, 1.0, 0.5);
+    h.command(&format!("/tp {} {} {}", over.x, over.y, over.z));
+    h.wait_until("the player at the place of the station", SERVER, |w| {
+        local_player(w).position.distance(over) < 3.0
+    });
+    settle(h);
+    h.command(&format!("/station found {name} fixed"));
+    h.wait_until("the founder on its station", SERVER, on_the_station);
+    alcove_cell(solar_of_station(h.world()).alcove)
+}
+
+fn solar_of_station(w: &World) -> shared::world::solar::Station {
+    solar(w).stations[0].clone()
+}
+
+/// The highest cell of the column `(x, z)` under `top` that holds a block with a collision box
+/// with nothing over it, as the client knows it: none while its chunk is not loaded, or when
+/// water or a plant lies on it.
+pub(super) fn open_top(w: &World, x: i32, z: i32, top: i32) -> Option<IVec3> {
+    let world = w.resource::<ClientWorldMap>();
+    let at = (0..top)
+        .rev()
+        .map(|y| IVec3::new(x, y, z))
+        .find(|at| world.blocks.get_block(*at).is_some())?;
+    let loaded = world
+        .blocks
+        .chunk(shared::world::global_block_to_chunk_pos(&at))
+        .is_some();
+    let block = world.blocks.get_block(at)?;
+    (loaded && !matches!(block.id.get_hitbox(), shared::world::BlockHitbox::None)).then_some(at)
+}
+
+/// The nearest open top (`open_top`) to the column `column`, within 8 blocks across.
+pub(super) fn open_ground_near(w: &World, column: IVec2, top: i32) -> Option<IVec3> {
+    (0..=8).find_map(|ring: i32| {
+        (-ring..=ring)
+            .flat_map(|x| (-ring..=ring).map(move |z| IVec2::new(x, z)))
+            .filter(|off| off.abs().max_element() == ring)
+            .find_map(|off| open_top(w, column.x + off.x, column.y + off.y, top))
+    })
+}
+
+/// The thread of the first station, as the client knows it.
+pub(super) fn thread(w: &World) -> Thread {
+    solar(w)
+        .stations
+        .first()
+        .map(|station| station.thread)
+        .unwrap_or_default()
+}
+
+/// Gives the player one `item` in the first slot of its hotbar, held.
+pub(super) fn hold(h: &mut Harness, item: &str) {
+    let id = ItemId::from_name(item).unwrap_or_else(|| panic!("the item {item}"));
+    h.command("/clear all");
+    h.command(&format!("/give {item} 1"));
+    h.press(KeyCode::Digit1);
+    h.wait_until("the item held", SERVER, |w| {
+        local_player(w)
+            .inventory
+            .inner
+            .get(&0)
+            .is_some_and(|stack| stack.item_id == id)
+    });
+}
+
+/// Places the block of `item` held, as a player does, on the top of the block at `support`,
+/// which the camera of the player looks at: the cell it takes, once there.
+pub(super) fn place_on(h: &mut Harness, item: &str, support: IVec3) -> IVec3 {
+    hold(h, item);
+    let at = support + IVec3::Y;
+    look_at(h, support.as_vec3() + Vec3::new(0.5, 1.0, 0.5));
+    h.frames(3);
+    right_click(h);
+    let block = BlockId::from_name(item);
+    h.wait_until(&format!("the {item} placed at {at}"), SERVER, |w| {
+        block_at(w, at) == block
+    });
+    at
+}
+
+/// Lays the anchor `end` as `place_on` places it: its cell, once its end of the thread holds.
+pub(super) fn lay_anchor(h: &mut Harness, end: End, support: IVec3) -> IVec3 {
+    let at = place_on(h, end.block_name(), support);
+    h.wait_until("the anchor holding its end of the thread", SERVER, |w| {
+        thread(w).end(end) == Some(at)
+    });
+    at
+}
+
+/// Lays a block of iron at `at` by command, and waits for it.
+fn iron_at(h: &mut Harness, at: IVec3) {
+    h.command(&format!("/setblock {} {} {} iron_block", at.x, at.y, at.z));
+    h.wait_until("the block of iron", SERVER, |w| {
+        block_at(w, at) == Some(BlockId::IronBlock)
+    });
+}
+
+/// Whether the local player rides the cabin of a thread.
+fn riding(w: &World) -> bool {
+    local_player(w).footwork.cabin.is_some()
+}
+
+/// Calls the cabin at the anchor `anchor`, as a player does: a right click at its top. Once it
+/// took the player along.
+fn call_the_cabin(h: &mut Harness, anchor: IVec3) {
+    look_at(h, anchor.as_vec3() + Vec3::new(0.5, 1.0, 0.5));
+    h.frames(3);
+    right_click(h);
+    h.wait_until("the player in the cabin", SERVER, riding);
+}
+
+/// Whether the local player stands at the end of a ride on the anchor `anchor`, in `frame`: out
+/// of the cabin, within a few blocks of the anchor's top.
+fn set_down_at(w: &World, anchor: IVec3, frame_at: Frame) -> bool {
+    let me = local_player(w);
+    let top = anchor.as_vec3() + Vec3::new(0.5, 1.0 + PLAYER_HEIGHT / 2.0, 0.5);
+    !riding(w) && frame(w) == frame_at && me.position.distance(top) < 3.0
+}
+
+/// Opens the chest-like block at `at` with a right click on its top, and waits for its slots.
+fn open_dock(h: &mut Harness, at: IVec3) {
+    look_at(h, at.as_vec3() + Vec3::new(0.5, 1.0, 0.5));
+    h.frames(3);
+    right_click(h);
+    h.wait_for(&L::lang(DOCK_TITLE), SCREEN);
+    h.wait_until("the slots of the dock", SERVER, |w| {
+        w.resource::<ClientWorldMap>()
+            .blocks
+            .container(at)
+            .is_some()
+    });
+}
+
+/// The bugs caught: an anchor laid in a fixed station, or on the ground under it, that links no
+/// thread; a cabin that does not take its rider up through the frames to the orbital anchor, or
+/// down to the ground anchor, or that sets it down hurt or away from the anchor; goods put in a
+/// dock by the ground anchor that never come into the dock by the orbital anchor.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn a_thread_laid_under_a_fixed_station_carries_its_rider_up_and_down_and_its_goods_up() {
+    let mut h = enter_as("Thread", SEED, &packs(), BiomeSet::Classic, 4, None, |p| {
+        // at the spawn, on the land
+        p.game_mode = GameMode::Creative;
+        p.is_flying = true;
+    });
+    h.wait_until("the solar system", SERVER, |w| {
+        w.resource::<ClientWorldMap>().blocks.solar().is_some()
+    });
+    settle(&mut h);
+    let ceiling = solar(h.world()).ceiling.min(320);
+    let spawn = local_player(h.world()).position.floor().as_ivec3().xz();
+    let start = open_ground_near(h.world(), spawn, ceiling);
+    let start = start.unwrap_or_else(|| panic!("open ground under the player, under {ceiling}"));
+    let core = found_a_station_over(&mut h, start.as_vec3() + Vec3::new(0.5, 1.0, 0.5), "Fil");
+
+    // the orbital anchor on a block beside the core, a dock placed against it
+    let support = core + IVec3::new(2, 0, 0);
+    iron_at(&mut h, support);
+    let orbital = lay_anchor(&mut h, End::Orbital, support);
+    assert!(!thread(h.world()).is_linked(), "one end laid");
+    // aside of the way from the player to the anchor, which a click on would call its cabin
+    iron_at(&mut h, support + IVec3::Z);
+    let up_dock = place_on(&mut h, DOCK, support + IVec3::Z);
+
+    // down to the column the station hangs over, found from its data
+    let station = solar_of_station(h.world());
+    let column = solar(h.world())
+        .ground_under(&station, Vec2::new(start.x as f32, start.z as f32))
+        .expect("a fixed station hangs over a column")
+        .floor()
+        .as_ivec2();
+    // over it, at the height of the land the station was founded over, whose chunks come
+    let high = Vec3::new(
+        column.x as f32 + 0.5,
+        start.y as f32 + 12.0,
+        column.y as f32 + 0.5,
+    );
+    h.command(&format!("/tp {} {} {}", high.x, high.y, high.z));
+    h.wait_until("the player back on the Earth", SERVER, |w| {
+        frame(w) == Frame::Earth && local_player(w).position.distance(high) < 3.0
+    });
+    settle(&mut h);
+    let under = open_ground_near(h.world(), column, ceiling).expect("the ground of the column");
+    let column = under.xz();
+    let stand = under.as_vec3() + Vec3::new(0.5, 1.0, 0.5);
+    h.command(&format!("/tp {} {} {}", stand.x, stand.y, stand.z));
+    h.wait_until("the player on the column", SERVER, |w| {
+        local_player(w).position.distance(stand) < 2.5
+    });
+    h.frames(30);
+    // the ground anchor two blocks aside, under the open sky, no higher than the player's feet
+    let (support, aside) = [IVec2::X, IVec2::NEG_X, IVec2::Y, IVec2::NEG_Y]
+        .into_iter()
+        .find_map(|way| {
+            let at = column + way * 2;
+            let top = open_top(h.world(), at.x, at.y, ceiling)?;
+            (top.y <= under.y && top.y >= under.y - 2).then_some((top, way))
+        })
+        .expect("an open column beside the player");
+    let ground = lay_anchor(&mut h, End::Ground, support);
+    assert!(thread(h.world()).is_linked(), "both ends laid link it");
+
+    // a stack put in a dock placed against the ground anchor, aside of the way to it
+    let beside = support + IVec3::new(aside.y, 0, aside.x);
+    iron_at(&mut h, beside);
+    let down_dock = place_on(&mut h, DOCK, beside);
+    h.command("/clear all");
+    h.command("/give stone 5");
+    let stone_slot = |w: &World| {
+        local_player(w)
+            .inventory
+            .inner
+            .iter()
+            .find(|(_, stack)| stack.item_id == ItemId::Stone)
+            .map(|(slot, _)| *slot)
+    };
+    h.wait_until("the stone given", SERVER, |w| stone_slot(w).is_some());
+    let stone = stone_slot(h.world()).unwrap();
+    open_dock(&mut h, down_dock);
+    h.key_down(KeyCode::ShiftLeft);
+    h.click(&L::cell(stone));
+    h.key_up(KeyCode::ShiftLeft);
+    h.wait_until("the stone in the dock", SERVER, |w| stone_slot(w).is_none());
+    h.press(KeyCode::KeyE);
+    h.frames(3);
+
+    // up, a survival player, unhurt
+    h.set_game_mode(GameMode::Survival);
+    let health = local_player(h.world()).health;
+    call_the_cabin(&mut h, ground);
+    h.wait_until("the rider set down on the orbital anchor", SERVER, |w| {
+        set_down_at(w, orbital, Frame::Station(0))
+    });
+    assert!(local_player(h.world()).health >= health, "unhurt up");
+    // its view come back to its eyes
+    h.frames(20);
+
+    // the stone came into the part received of the dock up there
+    open_dock(&mut h, up_dock);
+    h.wait_until("the stone come up the thread", SERVER, |w| {
+        let world = w.resource::<ClientWorldMap>();
+        world.blocks.container(up_dock).is_some_and(|dock| {
+            dock.slots[RECEIVED_SLOTS]
+                .iter()
+                .flatten()
+                .any(|stack| stack.item_id == ItemId::Stone)
+        })
+    });
+    h.press(KeyCode::KeyE);
+    h.frames(3);
+
+    // and down again, standing on the ground, unhurt by the way down
+    call_the_cabin(&mut h, orbital);
+    h.wait_until("the rider set down on the ground anchor", SERVER, |w| {
+        set_down_at(w, ground, Frame::Earth) && local_player(w).on_ground
+    });
+    h.frames(20);
+    let me = local_player(h.world());
+    assert!(
+        me.health >= health,
+        "unhurt down: {} of {health}",
+        me.health
+    );
+    assert!(me.on_ground, "standing at {}", me.position);
 }

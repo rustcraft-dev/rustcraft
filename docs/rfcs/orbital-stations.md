@@ -508,8 +508,9 @@ Limits (L8):
   it.
 - The fixed station's frame does not turn with its ground (section 3): seen from inside it, the
   cable leaves the orbital anchor toward the Earth, a way that goes round once a sidereal day.
-- No end-to-end test: the server and the shared tests hold the rules, the save, the sending and
-  the path; a client test holds the boxes of the cable.
+- The server and the shared tests hold the rules, the save, the sending and the path; a client
+  test holds the boxes of the cable; the end-to-end test of the Thread (L9) lays both anchors as
+  a player does.
 
 For L9: the cabin rides `Solar::thread_path(rank, time)`, three `ThreadLeg { frame, from, to }`
 in map points, joined where `Solar::crossing` takes a traveller from one frame to the next;
@@ -603,5 +604,11 @@ Limits (L9):
   second while something waits to go, and may be dropped again in between.
 - A dock is told apart by its block: the dialog names its two parts in its title only, the slots
   themselves look as a chest's.
-- No end-to-end test: the shared tests hold the path, the speed and the prediction; the server
-  tests the boarding, the companions, the refusals, the docks and their save.
+- The shared tests hold the path, the speed and the prediction; the server tests the boarding,
+  the companions, the refusals, the docks and their save. One end-to-end test
+  (`e2e::stations::a_thread_laid_under_a_fixed_station_carries_its_rider_up_and_down_and_its_goods_up`,
+  in the smoke tests) founds a fixed station, lays its two anchors and two docks as a player does,
+  sends a stack up, and rides up and down as a survival player, set down unhurt.
+- A dock laid by a command (`/setblock`, `/fill`) holds nothing until a player opens it, as a
+  chest so laid: until then it receives nothing. The docks that send are those of loaded chunks:
+  what waits in a dock whose chunk is unloaded goes once a player is near it again.

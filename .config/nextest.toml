@@ -161,6 +161,7 @@ test(=e2e::wings::the_wings_show_their_flaps_spread_to_glide_and_beat_on_a_flap)
 test(=e2e::portals::walking_through_a_portal_is_seamless) |
 test(=e2e::stations::a_station_founded_from_its_core_is_left_and_come_back_to) |
 test(=e2e::stations::a_station_hall_weighs_under_its_gravity_generator_and_is_left_through_its_hangar_door) |
+test(=e2e::stations::a_thread_laid_under_a_fixed_station_carries_its_rider_up_and_down_and_its_goods_up) |
 test(=e2e::veil::a_sea_is_drawn_over_a_multisampled_view) |
 test(=e2e::widgets::tab_and_shift_tab_move_the_focus_in_order) |
 test(=e2e::widgets::a_dialog_focuses_its_chosen_button_and_keeps_the_focus_inside) |
