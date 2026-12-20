@@ -1,7 +1,7 @@
 use super::gestures::{planned_drag, CellGestures};
 use super::setup::hud_bottom_padding;
 use super::{
-    ANVIL_TITLE, CHEST_TITLE, CRAFTING_TABLE_TITLE, ENDER_CHEST_TITLE, ENGRAVING_TITLE,
+    ANVIL_TITLE, CHEST_TITLE, CRAFTING_TABLE_TITLE, DOCK_TITLE, ENDER_CHEST_TITLE, ENGRAVING_TITLE,
     HARBOUR_TITLE, HOLD_TITLE, INVENTORY_TITLE, LARGE_CHEST_TITLE, PACK_TITLE,
 };
 use crate::constants::MAX_HOTBAR_SLOTS;
@@ -808,6 +808,11 @@ pub fn display_crafting_system(
         }
         (Some(at), _, _) if opened_block(at) == Some(shared::world::BlockId::TradePost) => {
             crate::i18n::tr(HARBOUR_TITLE)
+        }
+        (Some(at), _, _)
+            if opened_block(at).is_some_and(shared::world::solar::station::dock::is_dock) =>
+        {
+            crate::i18n::tr(DOCK_TITLE)
         }
         (Some(at), _, _)
             if chest_map.is_some_and(|map| shared::world::large_chest(map, at).is_some()) =>

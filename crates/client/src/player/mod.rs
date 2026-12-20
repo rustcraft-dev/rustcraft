@@ -11,6 +11,7 @@ mod air_moves;
 pub mod armour;
 pub mod blows;
 pub mod burst;
+mod cabin;
 pub mod compass;
 mod controller;
 pub mod cosmetics;
@@ -358,6 +359,7 @@ pub fn player_plugin(app: &mut App) {
                 air_moves::show_air_moves.run_if(feature_enabled(ids::AIR_MOBILITY)),
                 trails::draw_trails,
                 trails::glow_charges,
+                cabin::draw_cabins,
             )
                 .after(GameSet::Camera)
                 .run_if(in_state(GameState::Game)),
