@@ -230,6 +230,8 @@ pub struct Footwork {
     pub zip: Option<super::zipline::Zip>,
     /// Whether the press of use still held caught a cable: it catches none again until let go.
     pub zip_spent: bool,
+    /// The cabin of a thread the player rides (`cabin`), from one anchor to the other.
+    pub cabin: Option<super::cabin::Cabin>,
     /// Left of the last bounce off a bounce mushroom (`BOUNCE_SHOW_MS`): the client shows it.
     pub bounce_ms: u32,
     /// Whether sneak was held in the last input: a press of it dashes on the Storm Wings.
@@ -487,6 +489,7 @@ fn move_player(
         player.footwork.zip = None;
         player.footwork.cling = None;
         player.footwork.magnetised = false;
+        player.footwork.cabin = None;
         return MovementOutcome::default();
     }
     draw_bow(player, action);
@@ -499,6 +502,11 @@ fn move_player(
     super::space_moves::keep_hold(player, world_map);
     // How strongly the gravity pulls it where it is, which tells whether it drifts
     player.weight = weight_at(player, world_map);
+    // A rider of a cabin goes along its thread, through chunks loaded or not: it neither falls
+    // nor collides
+    if let Some(outcome) = super::cabin::ride_cabin(player, world_map, action) {
+        return outcome;
+    }
     // Hold the player still until its terrain has arrived
     if !is_player_terrain_loaded(player, world_map) {
         log::trace!(

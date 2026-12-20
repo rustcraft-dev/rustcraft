@@ -131,6 +131,8 @@ fn thread_refusal_key(refusal: ThreadRefusal) -> &'static str {
         }
         ThreadRefusal::Roofed => "station.thread.refused.roofed",
         ThreadRefusal::Taken => "station.thread.refused.taken",
+        ThreadRefusal::Unlinked => "station.thread.refused.unlinked",
+        ThreadRefusal::NoThread => "station.thread.refused.no_thread",
     }
 }
 
@@ -450,6 +452,8 @@ mod tests {
             },
             ThreadRefusal::Roofed,
             ThreadRefusal::Taken,
+            ThreadRefusal::Unlinked,
+            ThreadRefusal::NoThread,
         ];
         let keys = refusals
             .map(thread_refusal_key)

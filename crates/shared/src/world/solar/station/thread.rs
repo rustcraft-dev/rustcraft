@@ -7,7 +7,7 @@
 //! A station keeps its thread (`Station::thread`): either end may be laid first, the second one
 //! links the pair, and breaking either clears its end.
 
-use bevy::math::{IVec2, IVec3, Vec2, Vec3};
+use bevy::math::{IVec2, IVec3, Quat, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
 use super::{build_cube, Motion, Station, STATION_DOMAIN};
@@ -107,6 +107,10 @@ pub enum ThreadRefusal {
     Roofed,
     /// The station already has that end of its thread.
     Taken,
+    /// A cabin called at an anchor whose thread has no other end yet.
+    Unlinked,
+    /// A cabin called at an anchor that holds no thread: laid by a command or a mod, or refused.
+    NoThread,
 }
 
 /// A leg of the path of a thread: from `from` to `to`, points of the map of `frame`.
@@ -258,10 +262,20 @@ impl Solar {
     /// that climber comes out to where the straight line to the orbital anchor comes into the
     /// station's domain; in the station's frame, from there to the middle of the orbital anchor.
     pub fn thread_path(&self, rank: usize, time: f64) -> Option<[ThreadLeg; 3]> {
+        let thread = self.stations.get(rank)?.thread;
+        self.thread_path_between(rank, thread.ground?, thread.orbital?, time)
+    }
+
+    /// `thread_path` for the anchors at `ground` and `orbital`, whether the station still holds
+    /// them or not: the path a cabin that left on it rides to its end (`players::cabin`).
+    pub fn thread_path_between(
+        &self,
+        rank: usize,
+        ground: IVec3,
+        orbital: IVec3,
+        time: f64,
+    ) -> Option<[ThreadLeg; 3]> {
         let station = self.stations.get(rank)?;
-        let (Some(ground), Some(orbital)) = (station.thread.ground, station.thread.orbital) else {
-            return None;
-        };
         let foot = ground.as_vec3() + Vec3::new(0.5, 1.0, 0.5);
         let top = foot.with_y(self.ceiling as f32 + HYSTERESIS);
         let out = self.earth_point(top, time);
@@ -290,6 +304,16 @@ impl Solar {
                 to: hold,
             },
         ])
+    }
+
+    /// How the axes of the land at its point `at` lie in space at `time`: those a climber
+    /// leaving the Earth there takes along (`Solar::crossing`), as `earth_point` places it.
+    pub fn earth_axes(&self, at: Vec3, time: f64) -> Quat {
+        let turn = match &self.land {
+            Some(land) => on_ball(land, self.earth, at).1,
+            None => self.wrapped(Vec2::new(at.x, at.z), Self::anchor_of(at.x, at.z), 1.0),
+        };
+        self.earth_turn(time) * turn
     }
 
     /// The thread of the station of rank `rank` in space at `time`, if it is linked: where the

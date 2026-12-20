@@ -270,6 +270,9 @@ pub struct BlockInteractions {
     /// Why an anchor of a thread the player tried to lay was refused, which the server tells it
     /// (`world::solar::station::thread`).
     pub thread_refused: Option<ThreadRefusal>,
+    /// The anchor whose cabin the player took (`cabin::board`): the server takes the players
+    /// standing by it along.
+    pub boarded: Option<IVec3>,
 }
 
 impl BlockInteractions {
@@ -319,8 +322,11 @@ pub fn simulate_player_block_interactions(
     if let (Some(cell), CallerType::Server) = (action.predicted_block, caller_type) {
         world_map.touch_block(cell);
     }
-    // A sleeper and a spectator touch nothing
-    if player.sleeping.is_some() || player.game_mode.is_spectator() {
+    // A sleeper, a spectator and the rider of a cabin touch nothing
+    if player.sleeping.is_some()
+        || player.game_mode.is_spectator()
+        || player.footwork.cabin.is_some()
+    {
         return BlockInteractions::default();
     }
     let shots = portal_shots(player, action);
@@ -364,6 +370,7 @@ pub fn simulate_player_block_interactions(
     let mut placed = Vec::new();
     let mut placed_at = Vec::new();
     let mut thread_refused = None;
+    let mut boarded = None;
     let (mut signs, mut bedrolls, mut fertilized) = (Vec::new(), Vec::new(), Vec::new());
     let (mut frames, mut drawn_maps) = (Vec::new(), Vec::new());
     let mut photo_frames = Vec::new();
@@ -425,6 +432,11 @@ pub fn simulate_player_block_interactions(
                 player.hand_uses.count(Hand::Main);
                 continue;
             }
+            // A linked anchor of a thread calls its cabin, which takes the player along it
+            NetworkAction::RightClick if aims_at_anchor(player, world_map, action) => (
+                "ride a thread",
+                ride_thread(player, world_map, action).map(|at| boarded = Some(at)),
+            ),
             NetworkAction::RightClick
                 if use_block(
                     player,
@@ -655,7 +667,40 @@ pub fn simulate_player_block_interactions(
         pearl,
         ship_uses: Vec::new(),
         thread_refused,
+        boarded,
     }
+}
+
+/// Whether `player` aims at an anchor of a thread to call its cabin: not sneaking, which places
+/// a block against it, and free to ride (`cabin::may_board`).
+fn aims_at_anchor(player: &Player, world_map: &ChunkMap, action: &PlayerFrameInput) -> bool {
+    if action.is_pressed(NetworkAction::SneakOrFlyDown) || !super::cabin::may_board(player) {
+        return false;
+    }
+    aimed_block(player, world_map, action, INTERACTION_DISTANCE, |target| {
+        target.position
+    })
+    .is_ok_and(|target| End::of(target.block.id).is_some())
+}
+
+/// Takes `player` into the cabin of the thread of the anchor it aims at, in the first seat
+/// (`cabin::board`): the anchor's cell, or why not, which the server tells it. Once per press.
+fn ride_thread(
+    player: &mut Player,
+    world_map: &ChunkMap,
+    action: &PlayerFrameInput,
+) -> Result<IVec3, Refused> {
+    player.place_wait_ms = UNTIL_RELEASED_MS;
+    let target = aimed_block(player, world_map, action, INTERACTION_DISTANCE, |target| {
+        target.position
+    })?;
+    let time = (world_map.planet_clock()).at(action.sim_tick.unwrap_or(0) as f64);
+    super::cabin::board(player, world_map, target.position, 0, time)
+        .map(|()| target.position)
+        .map_err(|reason| Refused {
+            reason: Refusal::Thread(reason),
+            predicted_at: None,
+        })
 }
 
 /// Throws the rift pearl in the selected slot where the player looks, with its own speed

@@ -719,7 +719,7 @@ pub const STATE_EPSILON: f32 = 1e-3;
 impl MovementState {
     /// Whether `self` and `other` are the same state: their continuous values (the position, the
     /// velocity, the fall, the ether, the posture, the push of the jetpack, the length of the
-    /// chain of a grapple) within
+    /// chain of a grapple, how far a cabin is along its thread) within
     /// `STATE_EPSILON` of each other, and every other field (the flags, the timers, the states of
     /// the moves, `teleport_epoch`) equal, but `sky_anchor`, which the server tells. The
     /// reconciliation compares the prediction with the server's state by it.
@@ -741,6 +741,10 @@ impl MovementState {
             (Some(mine), Some(theirs)) => near(mine.length, theirs.length),
             (mine, theirs) => mine.is_none() && theirs.is_none(),
         };
+        let cabins_near = match (self.footwork.cabin, other.footwork.cabin) {
+            (Some(mine), Some(theirs)) => near(mine.along, theirs.along),
+            (mine, theirs) => mine.is_none() && theirs.is_none(),
+        };
         let continuous_near = mine.0.abs_diff_eq(theirs.0, STATE_EPSILON)
             && mine.1.abs_diff_eq(theirs.1, STATE_EPSILON)
             && near(self.fall_distance, other.fall_distance)
@@ -750,7 +754,8 @@ impl MovementState {
                 .footwork
                 .jet_thrust
                 .abs_diff_eq(other.footwork.jet_thrust, STATE_EPSILON)
-            && ropes_near;
+            && ropes_near
+            && cabins_near;
         if !continuous_near {
             return false;
         }
@@ -771,6 +776,9 @@ impl MovementState {
         aligned.footwork.jet_thrust = self.footwork.jet_thrust;
         if let (Some(mine), Some(theirs)) = (self.footwork.rope, aligned.footwork.rope.as_mut()) {
             theirs.length = mine.length;
+        }
+        if let (Some(mine), Some(theirs)) = (self.footwork.cabin, aligned.footwork.cabin.as_mut()) {
+            theirs.along = mine.along;
         }
         *self == aligned
     }

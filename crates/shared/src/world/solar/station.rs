@@ -438,6 +438,7 @@ fn circle_through(out: Vec3, axis: Vec3, period: i64, time: f64) -> Orbit {
     }
 }
 
+pub mod dock;
 pub mod picture;
 pub mod thread;
 

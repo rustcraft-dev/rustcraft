@@ -1,0 +1,1 @@
+`Footwork` (in `MovementState` and `RemotePose`) gains `cabin: Option<Cabin>`, the cabin of a thread a player rides (`shared::players::cabin`: its station, its two anchors, its way, its leg, its seat and how far along the path it is), and `ThreadRefusal` gains `Unlinked` and `NoThread`, why a cabin called at an anchor does not leave.

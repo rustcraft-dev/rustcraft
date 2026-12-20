@@ -88,6 +88,8 @@ pub struct ActionsOutcome {
     pub pearl: Option<crate::world::pearl::PearlThrow>,
     /// Why the anchor of a thread it tried to lay was refused (`BlockInteractions::thread_refused`).
     pub thread_refused: Option<crate::world::solar::station::ThreadRefusal>,
+    /// The anchor whose cabin the player took (`BlockInteractions::boarded`).
+    pub boarded: Option<bevy::math::IVec3>,
     /// How much the move and the broken blocks tired the player, for the server to apply
     /// (`Player::exhaust`).
     pub exhaustion: f32,
@@ -268,6 +270,7 @@ impl ActionsStarted {
             ship_uses: interactions.ship_uses,
             used_items: interactions.used_items,
             thread_refused: interactions.thread_refused,
+            boarded: interactions.boarded,
             arrow,
             spells: super::spells::SpellOutcome {
                 cast: movement.spell,

@@ -5,6 +5,7 @@ pub mod anvil;
 pub mod armour;
 pub mod blocks;
 pub mod bow;
+pub mod cabin;
 pub mod collision;
 pub mod constants;
 pub mod consumption;

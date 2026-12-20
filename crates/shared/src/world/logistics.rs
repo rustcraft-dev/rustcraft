@@ -60,7 +60,7 @@ pub fn funnel_output(block: &BlockData) -> IVec3 {
 
 /// Adds as much of `stack` as fits to `slot`: an empty slot takes it, a slot of the same item
 /// fills up. Returns what is left, if any.
-fn add_to(slot: &mut Option<ItemStack>, stack: ItemStack) -> Option<ItemStack> {
+pub(crate) fn add_to(slot: &mut Option<ItemStack>, stack: ItemStack) -> Option<ItemStack> {
     match slot {
         None => {
             let max = stack.item_id.get_max_stack().max(1);
@@ -85,7 +85,7 @@ fn add_to(slot: &mut Option<ItemStack>, stack: ItemStack) -> Option<ItemStack> {
 }
 
 /// How many of `stack` `slots` would take.
-fn room_in(slots: &[Option<ItemStack>], stack: &ItemStack) -> u32 {
+pub(crate) fn room_in(slots: &[Option<ItemStack>], stack: &ItemStack) -> u32 {
     slots
         .iter()
         .map(|slot| match slot {
