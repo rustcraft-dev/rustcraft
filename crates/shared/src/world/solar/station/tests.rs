@@ -203,6 +203,7 @@ fn the_frames_of_the_alcoves_meet_no_other_frame() {
                 alcove,
                 motion: Motion::Fixed { from: Vec3::X },
                 founded: 0,
+                thread: Thread::default(),
             });
             for i in 0..125 {
                 let step = |k: i32| (k as f32 / 2.0 - 1.0) * reach;

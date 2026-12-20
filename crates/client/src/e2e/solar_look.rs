@@ -591,6 +591,7 @@ fn a_station_over(h: &mut Harness, eye: Vec3, tick: u64, high: f32) -> Vec3 {
         alcove: solar.free_alcove().unwrap(),
         motion: solar.station_motion(OrbitKind::Fixed, place, time),
         founded: 0,
+        thread: Default::default(),
     };
     let mut map = world.resource_mut::<ClientWorldMap>();
     map.blocks.set_stations(std::slice::from_ref(&station));

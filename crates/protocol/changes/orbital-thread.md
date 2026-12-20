@@ -1,0 +1,1 @@
+`Station` gains `thread: Thread { orbital: Option<IVec3>, ground: Option<IVec3> }`, the anchors of its space elevator (in `ServerToClientMessage::Stations` and `AuthRegisterResponse::solar`), and `StationMsg` gains `Anchored { name, linked }` and `ThreadRefused(ThreadRefusal)`, which tell a player the anchor it placed holds an end of a station's thread, or why not.

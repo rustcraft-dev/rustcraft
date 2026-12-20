@@ -86,6 +86,8 @@ pub struct ActionsOutcome {
     pub spells: super::spells::SpellOutcome,
     /// The rift pearl the player threw (`world::pearl`).
     pub pearl: Option<crate::world::pearl::PearlThrow>,
+    /// Why the anchor of a thread it tried to lay was refused (`BlockInteractions::thread_refused`).
+    pub thread_refused: Option<crate::world::solar::station::ThreadRefusal>,
     /// How much the move and the broken blocks tired the player, for the server to apply
     /// (`Player::exhaust`).
     pub exhaustion: f32,
@@ -265,6 +267,7 @@ impl ActionsStarted {
             used: interactions.used,
             ship_uses: interactions.ship_uses,
             used_items: interactions.used_items,
+            thread_refused: interactions.thread_refused,
             arrow,
             spells: super::spells::SpellOutcome {
                 cast: movement.spell,

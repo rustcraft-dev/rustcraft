@@ -30,6 +30,7 @@ use crate::{
         },
         rails, raycast,
         signal::{self, state},
+        solar::station::thread::{self, End, ThreadRefusal},
         zipline::{self, LinkRefusal},
         BannerPatterns, BlockData, BlockDirection, BlockHitbox, BlockId, BlockTransparency,
         ChunkMap, Container, DecorKind, Enchantment, FaceDirectionExt, Form, Furnace, ItemId,
@@ -131,6 +132,8 @@ enum Refusal {
     Recharging,
     /// The rules of the world forbid it (`WorldRules::rift_pearls`).
     Forbidden,
+    /// An anchor of a thread laid where it holds none (`thread::may_lay`).
+    Thread(ThreadRefusal),
 }
 
 /// A refused interaction, and the block a client may have predicted a change at.
@@ -264,6 +267,9 @@ pub struct BlockInteractions {
     /// The deck cranes and the stern ramps of the ships the player used, which the server works
     /// (`vehicles::crane`, `vehicles::ramp`).
     pub ship_uses: Vec<crate::vehicles::ShipUse>,
+    /// Why an anchor of a thread the player tried to lay was refused, which the server tells it
+    /// (`world::solar::station::thread`).
+    pub thread_refused: Option<ThreadRefusal>,
 }
 
 impl BlockInteractions {
@@ -357,6 +363,7 @@ pub fn simulate_player_block_interactions(
     let mut dropped = Vec::new();
     let mut placed = Vec::new();
     let mut placed_at = Vec::new();
+    let mut thread_refused = None;
     let (mut signs, mut bedrolls, mut fertilized) = (Vec::new(), Vec::new(), Vec::new());
     let (mut frames, mut drawn_maps) = (Vec::new(), Vec::new());
     let mut photo_frames = Vec::new();
@@ -617,6 +624,9 @@ pub fn simulate_player_block_interactions(
             player.id,
             refused.reason
         );
+        if let Refusal::Thread(reason) = refused.reason {
+            thread_refused = Some(reason);
+        }
         // The server re-states the block to the clients, which corrects whatever one of them
         // predicted there. A client has nobody to correct, so it does nothing.
         if let (Some(position), CallerType::Server) = (refused.predicted_at, caller_type) {
@@ -644,6 +654,7 @@ pub fn simulate_player_block_interactions(
         buckles,
         pearl,
         ship_uses: Vec::new(),
+        thread_refused,
     }
 }
 
@@ -1787,6 +1798,13 @@ fn place_block(
     } else {
         block_id
     };
+
+    // An anchor of a thread holds only where a station's thread may hang from it
+    if let Some(end) = End::of(block_id) {
+        if let Err(reason) = thread::may_lay(world_map, end, position) {
+            return refused(Refusal::Thread(reason));
+        }
+    }
 
     let (direction, level) = match placement(block_id, face, action.camera.forward().into(), hinge)
     {

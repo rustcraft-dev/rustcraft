@@ -88,6 +88,9 @@ pub struct Station {
     pub motion: Motion,
     /// The world tick it was founded at.
     pub founded: u64,
+    /// The ends of its thread, the space elevator (`thread`): none in a file of before.
+    #[serde(default)]
+    pub thread: Thread,
 }
 
 /// Why a station cannot be founded at a place.
@@ -126,6 +129,11 @@ pub enum StationMsg {
     Founded { name: String },
     /// Server to client: why it was not.
     Refused(Refusal),
+    /// Server to client: the anchor the player placed holds its end of the thread of the station
+    /// `name` (`thread`); `linked` once both ends are laid.
+    Anchored { name: String, linked: bool },
+    /// Server to client: why the anchor the player tried to place holds no thread.
+    ThreadRefused(ThreadRefusal),
 }
 
 impl FeatureCodec for StationMsg {
@@ -378,6 +386,7 @@ impl Solar {
             alcove,
             motion: self.station_motion(kind, place, time),
             founded,
+            thread: Thread::default(),
         })
     }
 }
@@ -430,6 +439,9 @@ fn circle_through(out: Vec3, axis: Vec3, period: i64, time: f64) -> Orbit {
 }
 
 pub mod picture;
+pub mod thread;
+
+pub use thread::{End, Thread, ThreadLeg, ThreadRefusal};
 
 #[cfg(test)]
 mod tests;
