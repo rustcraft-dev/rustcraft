@@ -4852,7 +4852,7 @@
     "inventory.sort.hint": "Regroupe et range les piles du coffre ouvert, ou du sac",
     "codex.item.Ejector": "À chaque signal, éjecte la première pile de ses neuf cases : une flèche est tirée, un seau versé ou rempli, une graine ou une pousse plantée sur la terre devant lui, une nourriture donnée à l’animal devant lui qui la mange, et tout le reste lancé.",
     "inventory.hold": "Soute",
-    "inventory.thread_dock": "Quai du Fil : les deux rangées du haut partent le long du fil, la dernière en est arrivée",
+    "inventory.thread_dock": "Quai du Fil : départ haut, arrivée bas",
     "inventory.harbour": "Capitainerie",
     "inventory.cargo": "À livrer à la capitainerie en {to}, depuis {from}",
     "inventory.large_chest": "Grand coffre",

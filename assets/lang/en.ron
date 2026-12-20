@@ -4854,7 +4854,7 @@
     "inventory.sort.hint": "Gather and line up the stacks of the open chest, or of the backpack",
     "codex.item.Ejector": "At each signal, throws out the first stack of its nine slots: an arrow is shot, a bucket poured or filled, a seed or a sapling planted on the soil in front of it, a food an animal in front of it eats fed to it, and anything else thrown.",
     "inventory.hold": "Cargo Hold",
-    "inventory.thread_dock": "Thread Dock: the top two rows go along the thread, the last row came from it",
+    "inventory.thread_dock": "Thread Dock: send above, receive below",
     "inventory.harbour": "Harbour Office",
     "inventory.cargo": "Bound for the harbour office at {to}, from {from}",
     "inventory.large_chest": "Large Chest",

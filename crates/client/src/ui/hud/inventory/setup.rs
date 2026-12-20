@@ -162,11 +162,26 @@ pub fn setup_inventory(
                             },
                         ))
                         .with_children(|inventory| {
-                            inventory.spawn((
-                                InventoryTitle,
-                                panel_text(crate::i18n::tr(INVENTORY_TITLE), &font, theme::text()),
-                            ));
-                            spawn_sort_button(inventory, &font);
+                            // the title, and the button to sort at the right of its line: a long
+                            // title widens the panel rather than running under the button
+                            inventory
+                                .spawn(Node {
+                                    justify_content: JustifyContent::SpaceBetween,
+                                    align_items: AlignItems::Center,
+                                    column_gap: px(theme::space_m()),
+                                    ..default()
+                                })
+                                .with_children(|line| {
+                                    line.spawn((
+                                        InventoryTitle,
+                                        panel_text(
+                                            crate::i18n::tr(INVENTORY_TITLE),
+                                            &font,
+                                            theme::text(),
+                                        ),
+                                    ));
+                                    spawn_sort_button(line, &font);
+                                });
                             spawn_crafting_row(inventory, atlas, &font, &asset_server);
                             spawn_chest_grid(inventory, atlas, &font);
                             spawn_furnace_row(inventory, atlas, &font, &asset_server);
@@ -203,17 +218,15 @@ pub fn setup_inventory(
     ));
 }
 
-/// The button that sorts the open chest, or the backpack: at the top right of the panel, over
-/// the line of the title.
+/// The button that sorts the open chest, or the backpack: at the top right of the panel, at the
+/// end of the line of the title.
 #[derive(Component)]
 pub struct SortButton;
 
 fn spawn_sort_button(parent: &mut ChildSpawnerCommands, font: &Handle<Font>) {
     parent
         .spawn(Node {
-            position_type: PositionType::Absolute,
-            top: px(0.),
-            right: px(0.),
+            flex_shrink: 0.,
             ..default()
         })
         .with_children(|holder| {

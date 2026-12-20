@@ -4852,7 +4852,7 @@
     "inventory.sort.hint": "Junta e organiza as pilhas do baú aberto ou da mochila",
     "codex.item.Ejector": "A cada sinal, lança a primeira pilha dos seus nove espaços: uma flecha é disparada, um balde é esvaziado ou enchido, uma semente ou muda é plantada no solo à frente, uma comida que o animal à frente come é dada a ele, e qualquer outra coisa é arremessada.",
     "inventory.hold": "Porão de carga",
-    "inventory.thread_dock": "Doca do Fio: as duas fileiras de cima partem pelo fio, a última chegou por ele",
+    "inventory.thread_dock": "Doca do Fio: envio acima, chegada abaixo",
     "inventory.harbour": "Capitania do porto",
     "inventory.cargo": "Destinada à capitania em {to}, desde {from}",
     "inventory.large_chest": "Baú grande",
