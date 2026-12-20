@@ -583,7 +583,7 @@ pub(super) fn set_down_at(w: &World, anchor: IVec3, frame_at: Frame) -> bool {
 pub(super) fn open_dock(h: &mut Harness, at: IVec3) {
     aim_at(h, at.as_vec3() + Vec3::new(0.5, 1.0, 0.5));
     right_click(h);
-    h.wait_for(&L::lang(DOCK_TITLE), SCREEN);
+    h.wait_for(&L::lang(DOCK_TITLE), SERVER);
     h.wait_until("the slots of the dock", SERVER, |w| {
         w.resource::<ClientWorldMap>()
             .blocks
