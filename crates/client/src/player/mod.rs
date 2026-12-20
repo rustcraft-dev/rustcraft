@@ -132,6 +132,12 @@ pub fn player_plugin(app: &mut App) {
                 blows::draw_the_held_view
                     .after(tilt_camera)
                     .run_if(in_state(GameState::Game)),
+                // around each rider where it is drawn, its last step drawn back with it: a
+                // cabin placed in `Update` was a step ahead, its floor up to the knees of a
+                // rider going up at full speed
+                cabin::draw_cabins
+                    .after(smoothing::draw_the_visual_error)
+                    .run_if(in_state(GameState::Game)),
             )
                 .before(bevy::transform::TransformSystems::Propagate),
         )
@@ -359,7 +365,6 @@ pub fn player_plugin(app: &mut App) {
                 air_moves::show_air_moves.run_if(feature_enabled(ids::AIR_MOBILITY)),
                 trails::draw_trails,
                 trails::glow_charges,
-                cabin::draw_cabins,
             )
                 .after(GameSet::Camera)
                 .run_if(in_state(GameState::Game)),

@@ -114,11 +114,14 @@ fn deck_under(player: &Player, position: Vec3, world: &shared::world::ChunkMap) 
 /// Turns the body of each player to its gravity, the others' to the one of the state they are
 /// drawn at (`interpolation`). When the gravity changes, the body turns from where it was over
 /// the view's turn (`ViewSettings::gravity_turn_ms`), at once after a teleport or a respawn, and
-/// the first time it is placed.
+/// the first time it is placed. The rider of a thread stands along its cabin, which is turned
+/// along the thread (`cabin::draw_cabins`): in a station, whose frame does not turn with the
+/// ground, that is not its gravity.
 pub fn turn_bodies_to_their_gravity(
     time: Res<Time>,
     settings: Res<ViewSettings>,
     world: Option<Res<crate::world::ClientWorldMap>>,
+    clock: Option<Res<crate::world::solar::SolarClock>>,
     mut players: Query<(
         &Player,
         Option<&RemoteMotion>,
@@ -145,9 +148,16 @@ pub fn turn_bodies_to_their_gravity(
         } else {
             turn.elapsed += time.delta_secs();
         }
+        let along_the_thread = || {
+            let solar = world.as_deref()?.blocks.solar()?;
+            let cabin = player.footwork.cabin?;
+            let time = clock.as_deref()?.time;
+            Some(cabin.pose(solar, position, player.height, time)?.1)
+        };
         let target = world
             .as_deref()
             .and_then(|world| deck_under(player, position, &world.blocks))
+            .or_else(along_the_thread)
             .unwrap_or_else(|| gravity.rotation());
         let rotation = if duration > 0.0 && turn.elapsed < duration {
             turn.from
