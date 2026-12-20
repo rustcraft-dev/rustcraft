@@ -19,11 +19,13 @@ use crate::network::extensions::SendGameMessageExtension;
 use crate::world::data::ServerWorldMap;
 
 mod found;
+mod thread;
 
 pub use found::{
     found, found_stations_system, orbital_core, refusal_text, station_name, FoundOrder,
     StationsModule,
 };
+pub use thread::{cut_threads, lay_anchors, threads_system, unlink};
 
 /// The file of the folder of a world that keeps its stations; none without one.
 pub const STATIONS_FILE: &str = "stations.ron";
@@ -53,6 +55,13 @@ impl Stations {
                 return Self::default();
             }
         };
+        // a thread a station may not keep is let go, the station kept
+        for station in &mut stations.list {
+            if !station.thread.fits(station) {
+                error!("The thread of the station {} is let go", station.name);
+                station.thread = Default::default();
+            }
+        }
         let mut alcoves = HashSet::new();
         stations.list.retain(|station| {
             let kept = station.is_sound() && alcoves.insert(station.alcove);
@@ -129,6 +138,9 @@ pub enum StationCommand {
     /// `/station found <name> <low|polar|fixed>`: founds a station at the author's place, with a
     /// core laid under its feet where there is no block (`FoundOrder::by_command`).
     Found { name: String, kind: OrbitKind },
+    /// `/station unlink <name>`: clears both ends of the thread of the station, its anchors left
+    /// as blocks (`thread::unlink`).
+    Unlink(String),
 }
 
 /// Runs `command` for the player `id`, and what it answers: a founding answers at the next
@@ -143,17 +155,12 @@ pub fn run_command(
             "No station has been founded".to_string()
         }
         StationCommand::List => {
+            let solar = world_map.chunks.solar();
             let names: Vec<String> = world_map
                 .stations
                 .list
                 .iter()
-                .map(|station| {
-                    let kind = match station.motion {
-                        shared::world::solar::station::Motion::Circle(_) => "on its orbit",
-                        shared::world::solar::station::Motion::Fixed { .. } => "fixed",
-                    };
-                    format!("{} ({kind})", station.name)
-                })
+                .map(|station| describe(station, solar.map(|solar| &**solar)))
                 .collect();
             format!("Stations: {}", names.join(", "))
         }
@@ -179,6 +186,7 @@ pub fn run_command(
             );
             format!("Teleported to the station {name}")
         }
+        StationCommand::Unlink(name) => unlink(world_map, &name),
         StationCommand::Found { name, kind } => {
             world_map.station_orders.push(FoundOrder {
                 player: id,
@@ -190,6 +198,38 @@ pub fn run_command(
             String::new()
         }
     }
+}
+
+/// How `/station list` tells `station`: its motion, and for a fixed one the column it hangs
+/// over (from that of its ground anchor, or the origin's, on a flat Earth) and the ends of its
+/// thread.
+fn describe(station: &Station, solar: Option<&shared::world::solar::Solar>) -> String {
+    use shared::world::solar::station::Motion;
+    let Motion::Fixed { .. } = station.motion else {
+        return format!("{} (on its orbit)", station.name);
+    };
+    let thread = station.thread;
+    let near = thread
+        .ground
+        .map_or(Vec2::ZERO, |at| Vec2::new(at.x as f32, at.z as f32));
+    let over = solar
+        .and_then(|solar| solar.ground_under(station, near))
+        .map(|column| column.floor().as_ivec2())
+        .map_or(String::new(), |column| {
+            format!(", over x {} z {}", column.x, column.y)
+        });
+    let end = |at: Option<IVec3>| at.map_or("none".to_string(), |at| format!("{at}"));
+    let state = if thread.is_linked() {
+        "linked"
+    } else {
+        "unlinked"
+    };
+    format!(
+        "{} (fixed{over}, thread {state}: ground {}, station {})",
+        station.name,
+        end(thread.ground),
+        end(thread.orbital)
+    )
 }
 
 /// Sets the stations into the solar system of the map where it does not have them (the world

@@ -873,6 +873,8 @@ fn load_world(
             crate::world::stations::Stations::load(&world_dir)
         },
         station_orders: Vec::new(),
+        anchors_laid: Vec::new(),
+        thread_notes: Vec::new(),
         disasters: {
             let mut disasters = crate::world::disasters::Disasters::default();
             if !ephemeral {

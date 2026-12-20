@@ -109,6 +109,11 @@ pub struct ServerWorldMap {
     pub stations: super::stations::Stations,
     /// The stations to found at the next world tick (`stations::found_stations_system`).
     pub station_orders: Vec<super::stations::FoundOrder>,
+    /// The anchors of threads players placed since the last world tick, which then hold their
+    /// ends (`stations::threads_system`).
+    pub anchors_laid: Vec<(PlayerId, IVec3)>,
+    /// What the threads tell the players at the next world tick: an anchor laid, or refused.
+    pub thread_notes: Vec<(PlayerId, shared::world::solar::station::StationMsg)>,
     pub home: HomeEvents,
     /// The recharge of the blows of each player (`mob::combat::interact`).
     pub recharges: Recharges,

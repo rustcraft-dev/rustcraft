@@ -48,6 +48,7 @@ use super::broadcast_world::{self, active_chunks, active_chunks_of};
 use super::pool::generation_pool;
 use crate::mob::birth::{self, ChunkAnimals, Unborn};
 use crate::mods::{floor_of, reserved_of, ModEvent, Mods};
+use shared::world::solar::station::{End, StationMsg};
 
 #[derive(Message, Debug)]
 pub struct PlayerInputsEvent {
@@ -1045,6 +1046,19 @@ pub fn handle_player_inputs_system(
             if block.is_some_and(|block| block.id == shared::world::BlockId::TradePost) {
                 world_map.harbours.register(cell);
             }
+        }
+        // an anchor of a thread laid holds its end at the next tick, and one refused says why
+        // (`stations::thread`)
+        for &cell in &outcome.placed_at {
+            let block = mob_world.chunks.get_block(cell);
+            if block.is_some_and(|block| End::of(block.id).is_some()) {
+                world_map.anchors_laid.push((ev.client_id, cell));
+            }
+        }
+        if let Some(refusal) = outcome.thread_refused {
+            world_map
+                .thread_notes
+                .push((ev.client_id, StationMsg::ThreadRefused(refusal)));
         }
         // and a bogie or the crate of a car, by a track, a train
         let cars = outcome.placed_at.iter().filter(|&&cell| {

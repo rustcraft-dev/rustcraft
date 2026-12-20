@@ -243,3 +243,67 @@ fn a_joining_player_is_sent_the_stations_its_world_kept() {
     assert!(picture.is_empty(), "{picture:?}");
     client.exit(server);
 }
+
+/// The bug caught: the thread of a station lost when its world opens, or not told to a joining
+/// client, which would draw no cable and let its player lay a second one.
+#[test]
+fn a_joining_player_is_sent_the_thread_its_world_kept() {
+    use server::stations::{found_station, lay_anchors, Stations};
+    use shared::messages::ServerToClientMessage;
+    use shared::world::solar::station::{alcove_cell, End, OrbitKind, StationMsg};
+    use shared::world::Bodies;
+    let (_tmp, paths) = space();
+    let (_, mods) = generator_and_mods(&paths, SEED);
+    let world = paths.game_folder_path.join("saves").join(WORLD);
+    let mut chunks = ChunkMap::default();
+    chunks.set_bodies(Bodies::default().with_solar(mods.solar()));
+    let mut world_map = server::ServerWorldMap {
+        saved: Some(world.clone()),
+        chunks,
+        ..Default::default()
+    };
+    // founded straight over the ground anchor to be
+    let ground = IVec3::new(100, 80, -50);
+    let solar = world_map.chunks.solar().unwrap().clone();
+    let (lowest, highest) = solar.station_radii();
+    let time = world_map
+        .chunks
+        .planet_clock()
+        .at(world_map.realtime as f64);
+    let way = (solar.earth_point(ground.as_vec3() + 0.5, time) - solar.centre).normalize();
+    let at = solar.centre + way * (lowest + highest) / 2.0;
+    let station = found_station(&mut world_map, "Spire", OrbitKind::Fixed, at).expect("founded");
+    let aboard = alcove_cell(station.alcove) + IVec3::new(3, -4, 6);
+    for (end, cell) in [(End::Ground, ground), (End::Orbital, aboard)] {
+        world_map.chunks.load_region(cell, cell);
+        let block = end.block().expect("the anchors of the pack");
+        world_map
+            .chunks
+            .set_block(cell, BlockData::new(block, BlockDirection::Front));
+        world_map.anchors_laid.push((1, cell));
+    }
+    let told = lay_anchors(&mut world_map);
+    assert!(
+        matches!(
+            told.last(),
+            Some((1, StationMsg::Anchored { linked: true, .. }))
+        ),
+        "{told:?}"
+    );
+    let kept = Stations::load(&world).list()[0].thread;
+    assert!(kept.is_linked());
+    assert_eq!((kept.ground, kept.orbital), (Some(ground), Some(aboard)));
+
+    let (mut client, server) = join_at(&paths, SEED, Vec3::new(0.5, 300.0, 0.5));
+    let given = client.wait_for("the answer to the join", |m| match m {
+        ServerToClientMessage::AuthRegisterResponse(answer) => answer.solar.clone(),
+        _ => None,
+    });
+    assert_eq!(given.stations[0].thread, kept);
+    let sent = client.wait_for("the stations", |m| match m {
+        ServerToClientMessage::Stations(stations) => Some(stations.clone()),
+        _ => None,
+    });
+    assert_eq!(sent[0].thread, kept);
+    client.exit(server);
+}

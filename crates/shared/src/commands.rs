@@ -724,7 +724,7 @@ impl CommandSyntax {
             ("party", "kick") => &[Arg::Member],
             ("time", "add") => &[Arg::WordOr(&[], "hours")],
             ("station", "list") => &[],
-            ("station", "tp") => &[Arg::Station],
+            ("station", "tp" | "unlink") => &[Arg::Station],
             ("station", "found") => &[
                 Arg::NewStation,
                 Arg::Word(&crate::world::solar::station::OrbitKind::NAMES),
@@ -1154,9 +1154,9 @@ pub const COMMANDS: &[CommandSyntax] = &[
     },
     CommandSyntax {
         name: "station",
-        // `/station list` stops after its first word, `tp` after the name of a station, and
-        // `found` takes a new name and an orbit
-        args: &[Arg::Word(&["list", "tp", "found"]), Arg::Station],
+        // `/station list` stops after its first word, `tp` and `unlink` after the name of a
+        // station, and `found` takes a new name and an orbit
+        args: &[Arg::Word(&["list", "tp", "found", "unlink"]), Arg::Station],
     },
     CommandSyntax {
         name: "summon",

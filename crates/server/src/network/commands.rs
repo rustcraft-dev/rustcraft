@@ -521,6 +521,9 @@ pub fn parse_command(line: &str) -> Result<Command, String> {
                 Some(Command::Station(StationCommand::Found { name, kind }))
             })
             .ok_or_else(|| usage("station")),
+        ["station", "unlink", _, ..] => only_player(after_words(line, 2))
+            .map(|name| Command::Station(StationCommand::Unlink(name)))
+            .ok_or_else(|| usage("station")),
         ["station", ..] => Err(usage("station")),
         ["track", ref rest @ ..] => match crate::world::tracks::parse(rest) {
             Some(command) => command.map(Command::Track),
@@ -919,6 +922,10 @@ mod tests {
                 }))
             );
         }
+        assert_eq!(
+            parse_command("station unlink \"Deep Ring\""),
+            Ok(Command::Station(StationCommand::Unlink("Deep Ring".into())))
+        );
         for wrong in [
             "station found Halo",
             "station found Halo nowhere",
