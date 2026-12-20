@@ -272,7 +272,36 @@ def read_game(languages: dict[str, Language], fail: list[str]) -> Part:
     english = maps.pop(ENGLISH, {})
     if not english:
         fail.append(f"{LANG / 'en.ron'} cannot be read")
+    # The blocks and items only a content file names: their English, French and Portuguese names
+    # are in the file, and the other languages give theirs as `item.<Ident>`
+    for key, names in content_names().items():
+        if key in english or "en" not in names:
+            continue
+        english[key] = names["en"]
+        for code, name in names.items():
+            if code in maps and key not in maps[code]:
+                maps[code][key] = name
     return map_part("game", english, maps)
+
+
+CONTENT_SECTION = re.compile(r"^    (\w+): [{\[(]")
+CONTENT_NAME = re.compile(r'^        "([a-z0-9_]+)": \(.*?\bname: \(([^)]*)\)')
+CONTENT_FIELD = re.compile(r'(\w+): "((?:[^"\\]|\\.)*)"')
+
+
+def content_names() -> dict[str, dict[str, str]]:
+    """The names the content files give their blocks and items, by the key of their text."""
+    names: dict[str, dict[str, str]] = {}
+    for path in sorted((ROOT / "assets/content").glob("*/*.ron")):
+        section = None
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if m := CONTENT_SECTION.match(line):
+                section = m.group(1)
+            elif section in ("blocks", "items") and (m := CONTENT_NAME.match(line)):
+                ident = "".join(word.capitalize() for word in m.group(1).split("_"))
+                fields = dict(CONTENT_FIELD.findall(m.group(2)))
+                names.setdefault(f"item.{ident}", fields)
+    return names
 
 
 def pack_folders() -> list[Path]:

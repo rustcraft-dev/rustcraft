@@ -88,10 +88,20 @@ fn main() {
                 None
             };
             let top = format!("{key}Top");
+            // An item only a content file defines takes its English, French and Portuguese
+            // names from the file, its others from the language files
+            let mut name = tr(format!("item.{key}"));
+            if let Some(display) = id.display_name() {
+                for code in ["en", "fr", "pt"] {
+                    if let Some(text) = display.get(code) {
+                        name[code] = json!(text);
+                    }
+                }
+            }
             json!({
                 "id": key,
                 "slug": id.name(),
-                "name": tr(format!("item.{key}")),
+                "name": name,
                 "category": category(id.category()),
                 "icon": icon,
                 // A block with its own top, drawn on the cube of the icon
