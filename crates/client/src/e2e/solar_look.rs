@@ -1083,6 +1083,292 @@ fn a_station_hall_with_its_gravity_generator_and_its_hangar() {
     );
 }
 
+/// Where `follow_the_cabin` holds the camera: this far from the player as it is drawn, its up
+/// that one, looking at it.
+#[derive(Resource)]
+struct HeldBeside {
+    off: Vec3,
+    up: Vec3,
+}
+
+/// Holds the camera beside the player as it is drawn in the frame, once it is placed: the sight
+/// of the solar system reads it at the next.
+fn hold_beside(
+    held: Option<Res<HeldBeside>>,
+    players: Query<&Transform, (With<CurrentPlayerMarker>, Without<Camera3d>)>,
+    mut cameras: Query<&mut Transform, With<Camera3d>>,
+) {
+    let (Some(held), Ok(player)) = (held, players.single()) else {
+        return;
+    };
+    let at = player.translation;
+    for mut camera in &mut cameras {
+        *camera =
+            Transform::from_translation(at + held.off).looking_at(at + held.up * 0.1, held.up);
+    }
+}
+
+/// Frames the local player riding the cabin of a thread from beside it, outside, and saves the
+/// picture `name`: the camera is held beside the player, which goes on riding meanwhile.
+fn follow_the_cabin(h: &mut Harness, name: &str) {
+    use super::space_living::local_player;
+    let world = h.world_mut();
+    let drawn = world
+        .query_filtered::<&Transform, With<CurrentPlayerMarker>>()
+        .single(world)
+        .unwrap()
+        .translation;
+    let me = local_player(world);
+    let solar = world
+        .resource::<ClientWorldMap>()
+        .blocks
+        .solar()
+        .unwrap()
+        .clone();
+    let time = world.resource::<crate::world::solar::SolarClock>().time;
+    let Some((_, turn)) =
+        (me.footwork.cabin).and_then(|cabin| cabin.pose(&solar, drawn, me.height, time))
+    else {
+        panic!("{name}: no cabin ridden at {drawn}");
+    };
+    let (side, up, ahead) = (turn * Vec3::X, turn * Vec3::Y, turn * Vec3::Z);
+    world.insert_resource(HeldBeside {
+        off: side * 3.6 + ahead * 1.6 + up * 0.4,
+        up,
+    });
+    h.draw_off_screen();
+    h.frames(10);
+    h.snapshot(name);
+    h.set_camera_targets(RenderTarget::Window(WindowRef::Primary));
+    h.world_mut().remove_resource::<HeldBeside>();
+}
+
+/// The Thread (wave 3) of a fixed station founded over the land by the spawn, its anchors and
+/// docks laid as the smoke test lays them (`e2e::stations`): its cabin leaving the ground and
+/// coming into the station, a rider in it; the dialog of the dock by the orbital anchor; the
+/// cable from the open space with the Earth, from the station down to the Earth, from the ground
+/// by its anchor, and from the land some hundreds of blocks away.
+#[test]
+#[ignore = "review pictures: UI_SNAPSHOTS=1 cargo test -p client --lib e2e::solar_look::the_thread -- --ignored"]
+fn the_thread_from_the_ground_from_space_and_from_its_cabin() {
+    use super::places::{enter_generated, flat_world, settle};
+    use super::space_living::{local_player, packs, quiet_chat};
+    use super::stations::{
+        call_the_cabin, frame, lay_a_thread, open_dock, riding, set_down_at, LaidThread,
+    };
+    use crate::ui::hud::DOCK_TITLE;
+    use crate::world::time::ClientTime;
+    use shared::players::game_mode::GameMode;
+    use shared::players::ViewMode;
+    use shared::world::solar::Frame;
+
+    // round, as a new world is
+    let round = shared::world::WorldGenSettings {
+        round: true,
+        ..flat_world(BiomeSet::Classic)
+    };
+    let mut h = enter_generated("TheThread", 42, &packs(), round, 8, None, &[], |p| {
+        p.game_mode = GameMode::Creative;
+        p.is_flying = true;
+    });
+    let LaidThread {
+        orbital,
+        ground,
+        up_dock,
+        down_dock,
+    } = lay_a_thread(&mut h);
+
+    // goods sent up from the dock by the ground anchor
+    let given = ["stone", "iron_ingot", "copper_ingot", "oak_planks"];
+    h.command("/clear all");
+    for item in given {
+        h.command(&format!("/give {item} 32"));
+        h.frames(5);
+    }
+    h.wait_until("the goods given", SERVER, |w| {
+        local_player(w).inventory.inner.len() >= given.len()
+    });
+    let mut slots: Vec<u32> = local_player(h.world())
+        .inventory
+        .inner
+        .keys()
+        .copied()
+        .collect();
+    slots.sort();
+    open_dock(&mut h, down_dock);
+    for slot in slots {
+        h.key_down(KeyCode::ShiftLeft);
+        h.click(&super::locator::Locator::cell(slot));
+        h.key_up(KeyCode::ShiftLeft);
+        h.frames(3);
+    }
+    h.wait_until("the goods in the dock", SERVER, |w| {
+        local_player(w).inventory.inner.is_empty()
+    });
+    h.press(KeyCode::KeyE);
+    h.frames(3);
+
+    // the cabin, seen from outside following it: leaving the ground, and coming into the station
+    quiet_chat(&mut h);
+    h.hide_the_view_model();
+    call_the_cabin(&mut h, ground);
+    h.world_mut().insert_resource(ViewMode::ThirdPerson);
+    h.app
+        .add_systems(Update, hold_beside.after(crate::state::GameSet::Camera));
+    let world = h.world_mut();
+    let camera = world
+        .query_filtered::<Entity, With<CameraController>>()
+        .single(world)
+        .unwrap();
+    world.entity_mut(camera).remove::<CameraController>();
+    let shown = Stage::hide_the_ui(h.world_mut());
+    follow_the_cabin(&mut h, "thread_cabin_leaving_the_ground");
+    h.wait_until("the cabin in the station", SERVER, |w| {
+        riding(w) && frame(w) == Frame::Station(0)
+    });
+    follow_the_cabin(&mut h, "thread_cabin_crossing_into_the_station");
+    h.wait_until("the rider set down on the orbital anchor", SERVER, |w| {
+        set_down_at(w, orbital, Frame::Station(0))
+    });
+
+    // the dock up there, what came up in its last row
+    let world = h.world_mut();
+    for (entity, display) in shown {
+        if let Some(mut node) = world.get_mut::<Node>(entity) {
+            node.display = display;
+        }
+    }
+    world.insert_resource(ViewMode::FirstPerson);
+    world.entity_mut(camera).insert(CameraController::default());
+    h.frames(20);
+    open_dock(&mut h, up_dock);
+    h.wait_until("the goods come up", SERVER, |w| {
+        let world = w.resource::<ClientWorldMap>();
+        world.blocks.container(up_dock).is_some_and(|dock| {
+            dock.slots[shared::world::solar::station::dock::RECEIVED_SLOTS]
+                .iter()
+                .flatten()
+                .count()
+                >= given.len()
+        })
+    });
+    assert!(h.is_visible(&super::locator::Locator::lang(DOCK_TITLE)));
+    h.frames(10);
+    h.snapshot("thread_dock_dialog");
+    h.press(KeyCode::KeyE);
+    h.frames(3);
+    let world = h.world_mut();
+    world.entity_mut(camera).remove::<CameraController>();
+    let now = h.world().resource::<ClientTime>().0;
+
+    let mut s = Stage::around(h);
+    let [ball, _, hold] = s
+        .solar
+        .thread_in_space(0, now as f64)
+        .expect("a linked thread");
+    let station = s.solar.stations[0].clone();
+    let place = s.solar.station_place(&station, now as f64);
+    let to_earth = (ball - hold).normalize();
+    let sun = s.sun_in_space(now);
+    let lit = (sun - to_earth * sun.dot(to_earth)).normalize_or(to_earth.any_orthonormal_vector());
+    let side = to_earth.cross(lit).normalize();
+    eprintln!(
+        "the thread in space: from {ball} to {hold}, {} long; the station at {place}; ceiling {}",
+        ball.distance(hold),
+        s.solar.ceiling
+    );
+    // from the open space, the sun behind the eye: the Earth, the line from its ball to the
+    // station
+    let middle = (ball + hold) / 2.0;
+    let far = ball.distance(hold).max(60.0) * 2.5;
+    let eye = middle + (lit * 0.8 + side * 0.6).normalize() * far - to_earth * far * 0.25;
+    s.shoot(
+        "thread_from_space",
+        now,
+        eye,
+        (middle - eye).normalize(),
+        -to_earth,
+    );
+    // from beside the orbital anchor, down along the cable to the Earth
+    let hold_map = orbital.as_vec3() + 0.5;
+    let eye = hold_map - to_earth * 3.0 + side * 2.5 + lit * 1.0;
+    s.shoot(
+        "thread_from_the_station_down_to_the_earth",
+        now,
+        eye,
+        (hold_map + to_earth * 60.0 - eye).normalize(),
+        lit,
+    );
+
+    // from the ground by the ground anchor
+    let foot = ground.as_vec3() + Vec3::new(0.5, 1.0, 0.5);
+    let stand = foot + Vec3::new(5.0, 0.0, 3.0);
+    s.with_the_ui(|h| {
+        h.command(&format!("/tp {} {} {}", stand.x, stand.y + 1.0, stand.z));
+        h.wait_until("the player by the ground anchor", SERVER, |w| {
+            frame(w) == Frame::Earth && local_player(w).position.distance(stand) < 4.0
+        });
+        settle(h);
+    });
+    s.h.wait_until("the ground meshed", Duration::from_secs(600), |w| {
+        w.resource::<MeshBacklog>().0 == 0
+    });
+    // each eye over the ground of its column, a hill there or not, looking as high over the foot
+    // as it was lifted
+    let ceiling = s.solar.ceiling;
+    let lifted = move |w: &World, eye: Vec3| {
+        let world = w.resource::<ClientWorldMap>();
+        let column = eye.floor().as_ivec3();
+        let top = (0..ceiling)
+            .rev()
+            .find(|&y| world.blocks.get_block(column.with_y(y)).is_some());
+        top.map_or(eye, |top| eye.with_y(eye.y.max(top as f32 + 2.5)))
+    };
+    for (name, from, high) in [
+        (
+            "thread_from_the_ground_by_its_anchor",
+            Vec3::new(6.0, 2.5, 4.0),
+            5.0,
+        ),
+        (
+            "thread_from_the_ground_rising",
+            Vec3::new(14.0, 1.5, 9.0),
+            40.0,
+        ),
+        (
+            "thread_from_a_hundred_blocks",
+            Vec3::new(90.0, 20.0, 40.0),
+            110.0,
+        ),
+    ] {
+        let eye = lifted(s.h.world(), foot + from);
+        let at = foot + Vec3::Y * (high + eye.y - foot.y - from.y);
+        s.shoot(name, now, eye, (at - eye).normalize(), Vec3::Y);
+    }
+
+    // from the land some hundreds of blocks away: its foot, and where it leaves the Earth
+    let away = foot + Vec3::new(400.0, 30.0, 0.0);
+    s.with_the_ui(|h| {
+        h.command(&format!("/tp {} {} {}", away.x, away.y, away.z));
+        h.wait_until("the player far from the thread", SERVER, |w| {
+            frame(w) == Frame::Earth && local_player(w).position.xz().distance(away.xz()) < 3.0
+        });
+        settle(h);
+    });
+    s.h.wait_until("the far ground meshed", Duration::from_secs(600), |w| {
+        w.resource::<MeshBacklog>().0 == 0
+    });
+    // over the land or the sea there
+    let eye = lifted(s.h.world(), away);
+    let leaves = foot.with_y(ceiling as f32);
+    for (name, at) in [
+        ("thread_from_afar", foot + Vec3::Y * 150.0),
+        ("thread_from_afar_where_it_leaves_the_earth", leaves),
+    ] {
+        s.shoot(name, now, eye, (at - eye).normalize(), Vec3::Y);
+    }
+}
+
 /// What the balls and the ring cost the GPU, shown against not: needs it idle.
 #[test]
 #[ignore = "measure: BENCH_GPU=1 BENCH_GPU_TIMES=1 cargo test --profile play -p client --lib e2e::solar_look -- --ignored --nocapture"]

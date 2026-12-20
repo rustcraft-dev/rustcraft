@@ -22,6 +22,7 @@ use super::locator::Locator as L;
 use super::mobs::{look_at, right_click};
 use super::places::{enter_as, settle};
 use super::space_living::{local_player, packs, SEED};
+use crate::camera::CameraController;
 use crate::ui::hud::DOCK_TITLE;
 use crate::ui::menus::station::StationForm;
 use crate::world::solar::SolarClock;
@@ -40,7 +41,7 @@ pub(super) fn solar(w: &World) -> Arc<Solar> {
 }
 
 /// The frame the local player is in, as its client finds it.
-fn frame(w: &World) -> Frame {
+pub(super) fn frame(w: &World) -> Frame {
     solar(w).frame_of(local_player(w).position)
 }
 
@@ -506,13 +507,32 @@ pub(super) fn hold(h: &mut Harness, item: &str) {
     });
 }
 
+/// Turns the camera of the player toward `point`, until it looks there or for a second of
+/// frames: the camera may take a few frames to turn, and a click before aims at what it crosses
+/// on the way. Out of the gravity of the ground, its angles need not be those of the map.
+fn aim_at(h: &mut Harness, point: Vec3) {
+    for _ in 0..60 {
+        look_at(h, point);
+        h.frames(1);
+        let w = h.world_mut();
+        let mut cameras = w.query_filtered::<&Transform, With<CameraController>>();
+        let aimed = cameras.single(w).is_ok_and(|camera| {
+            let way = (point - camera.translation).normalize_or_zero();
+            camera.forward().dot(way) > 0.9999
+        });
+        if aimed {
+            break;
+        }
+    }
+    h.frames(2);
+}
+
 /// Places the block of `item` held, as a player does, on the top of the block at `support`,
 /// which the camera of the player looks at: the cell it takes, once there.
 pub(super) fn place_on(h: &mut Harness, item: &str, support: IVec3) -> IVec3 {
     hold(h, item);
     let at = support + IVec3::Y;
-    look_at(h, support.as_vec3() + Vec3::new(0.5, 1.0, 0.5));
-    h.frames(3);
+    aim_at(h, support.as_vec3() + Vec3::new(0.5, 1.0, 0.5));
     right_click(h);
     let block = BlockId::from_name(item);
     h.wait_until(&format!("the {item} placed at {at}"), SERVER, |w| {
@@ -531,7 +551,7 @@ pub(super) fn lay_anchor(h: &mut Harness, end: End, support: IVec3) -> IVec3 {
 }
 
 /// Lays a block of iron at `at` by command, and waits for it.
-fn iron_at(h: &mut Harness, at: IVec3) {
+pub(super) fn iron_at(h: &mut Harness, at: IVec3) {
     h.command(&format!("/setblock {} {} {} iron_block", at.x, at.y, at.z));
     h.wait_until("the block of iron", SERVER, |w| {
         block_at(w, at) == Some(BlockId::IronBlock)
@@ -539,31 +559,29 @@ fn iron_at(h: &mut Harness, at: IVec3) {
 }
 
 /// Whether the local player rides the cabin of a thread.
-fn riding(w: &World) -> bool {
+pub(super) fn riding(w: &World) -> bool {
     local_player(w).footwork.cabin.is_some()
 }
 
 /// Calls the cabin at the anchor `anchor`, as a player does: a right click at its top. Once it
 /// took the player along.
-fn call_the_cabin(h: &mut Harness, anchor: IVec3) {
-    look_at(h, anchor.as_vec3() + Vec3::new(0.5, 1.0, 0.5));
-    h.frames(3);
+pub(super) fn call_the_cabin(h: &mut Harness, anchor: IVec3) {
+    aim_at(h, anchor.as_vec3() + Vec3::new(0.5, 1.0, 0.5));
     right_click(h);
     h.wait_until("the player in the cabin", SERVER, riding);
 }
 
 /// Whether the local player stands at the end of a ride on the anchor `anchor`, in `frame`: out
 /// of the cabin, within a few blocks of the anchor's top.
-fn set_down_at(w: &World, anchor: IVec3, frame_at: Frame) -> bool {
+pub(super) fn set_down_at(w: &World, anchor: IVec3, frame_at: Frame) -> bool {
     let me = local_player(w);
     let top = anchor.as_vec3() + Vec3::new(0.5, 1.0 + PLAYER_HEIGHT / 2.0, 0.5);
     !riding(w) && frame(w) == frame_at && me.position.distance(top) < 3.0
 }
 
 /// Opens the chest-like block at `at` with a right click on its top, and waits for its slots.
-fn open_dock(h: &mut Harness, at: IVec3) {
-    look_at(h, at.as_vec3() + Vec3::new(0.5, 1.0, 0.5));
-    h.frames(3);
+pub(super) fn open_dock(h: &mut Harness, at: IVec3) {
+    aim_at(h, at.as_vec3() + Vec3::new(0.5, 1.0, 0.5));
     right_click(h);
     h.wait_for(&L::lang(DOCK_TITLE), SCREEN);
     h.wait_until("the slots of the dock", SERVER, |w| {
@@ -574,36 +592,36 @@ fn open_dock(h: &mut Harness, at: IVec3) {
     });
 }
 
-/// The bugs caught: an anchor laid in a fixed station, or on the ground under it, that links no
-/// thread; a cabin that does not take its rider up through the frames to the orbital anchor, or
-/// down to the ground anchor, or that sets it down hurt or away from the anchor; goods put in a
-/// dock by the ground anchor that never come into the dock by the orbital anchor.
-#[test]
-#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
-fn a_thread_laid_under_a_fixed_station_carries_its_rider_up_and_down_and_its_goods_up() {
-    let mut h = enter_as("Thread", SEED, &packs(), BiomeSet::Classic, 4, None, |p| {
-        // at the spawn, on the land
-        p.game_mode = GameMode::Creative;
-        p.is_flying = true;
-    });
+/// A thread laid by `lay_a_thread`: the cells of its anchors and of a dock against each.
+pub(super) struct LaidThread {
+    pub(super) orbital: IVec3,
+    pub(super) ground: IVec3,
+    pub(super) up_dock: IVec3,
+    pub(super) down_dock: IVec3,
+}
+
+/// Founds a fixed station over the land by the spawn, lays its orbital anchor and a dock against
+/// it, then its ground anchor under it and a dock against that one, all as a player places
+/// them, its player in creative. The player ends on the ground, by the ground anchor.
+pub(super) fn lay_a_thread(h: &mut Harness) -> LaidThread {
     h.wait_until("the solar system", SERVER, |w| {
         w.resource::<ClientWorldMap>().blocks.solar().is_some()
     });
-    settle(&mut h);
+    settle(h);
     let ceiling = solar(h.world()).ceiling.min(320);
     let spawn = local_player(h.world()).position.floor().as_ivec3().xz();
     let start = open_ground_near(h.world(), spawn, ceiling);
     let start = start.unwrap_or_else(|| panic!("open ground under the player, under {ceiling}"));
-    let core = found_a_station_over(&mut h, start.as_vec3() + Vec3::new(0.5, 1.0, 0.5), "Fil");
+    let core = found_a_station_over(h, start.as_vec3() + Vec3::new(0.5, 1.0, 0.5), "Fil");
 
     // the orbital anchor on a block beside the core, a dock placed against it
     let support = core + IVec3::new(2, 0, 0);
-    iron_at(&mut h, support);
-    let orbital = lay_anchor(&mut h, End::Orbital, support);
+    iron_at(h, support);
+    let orbital = lay_anchor(h, End::Orbital, support);
     assert!(!thread(h.world()).is_linked(), "one end laid");
     // aside of the way from the player to the anchor, which a click on would call its cabin
-    iron_at(&mut h, support + IVec3::Z);
-    let up_dock = place_on(&mut h, DOCK, support + IVec3::Z);
+    iron_at(h, support + IVec3::Z);
+    let up_dock = place_on(h, DOCK, support + IVec3::Z);
 
     // down to the column the station hangs over, found from its data
     let station = solar_of_station(h.world());
@@ -622,7 +640,7 @@ fn a_thread_laid_under_a_fixed_station_carries_its_rider_up_and_down_and_its_goo
     h.wait_until("the player back on the Earth", SERVER, |w| {
         frame(w) == Frame::Earth && local_player(w).position.distance(high) < 3.0
     });
-    settle(&mut h);
+    settle(h);
     let under = open_ground_near(h.world(), column, ceiling).expect("the ground of the column");
     let column = under.xz();
     let stand = under.as_vec3() + Vec3::new(0.5, 1.0, 0.5);
@@ -640,13 +658,48 @@ fn a_thread_laid_under_a_fixed_station_carries_its_rider_up_and_down_and_its_goo
             (top.y <= under.y && top.y >= under.y - 2).then_some((top, way))
         })
         .expect("an open column beside the player");
-    let ground = lay_anchor(&mut h, End::Ground, support);
-    assert!(thread(h.world()).is_linked(), "both ends laid link it");
-
-    // a stack put in a dock placed against the ground anchor, aside of the way to it
+    // a dock against the ground anchor, aside of the way to it: placed first, so that the way to
+    // it never passes by the anchor, which a click on would call its cabin
     let beside = support + IVec3::new(aside.y, 0, aside.x);
-    iron_at(&mut h, beside);
-    let down_dock = place_on(&mut h, DOCK, beside);
+    // the air cleared over them up to the player, whose sight of them no hill hides
+    let (low, high) = (
+        support + IVec3::new(-3, 1, -3),
+        support + IVec3::new(3, 5, 3),
+    );
+    h.command(&format!(
+        "/fill {} {} {} {} {} {} air",
+        low.x, low.y, low.z, high.x, high.y, high.z
+    ));
+    iron_at(h, beside);
+    let down_dock = place_on(h, DOCK, beside);
+    let ground = lay_anchor(h, End::Ground, support);
+    assert!(thread(h.world()).is_linked(), "both ends laid link it");
+    LaidThread {
+        orbital,
+        ground,
+        up_dock,
+        down_dock,
+    }
+}
+
+/// The bugs caught: an anchor laid in a fixed station, or on the ground under it, that links no
+/// thread; a cabin that does not take its rider up through the frames to the orbital anchor, or
+/// down to the ground anchor, or that sets it down hurt or away from the anchor; goods put in a
+/// dock by the ground anchor that never come into the dock by the orbital anchor.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn a_thread_laid_under_a_fixed_station_carries_its_rider_up_and_down_and_its_goods_up() {
+    let mut h = enter_as("Thread", SEED, &packs(), BiomeSet::Classic, 4, None, |p| {
+        // at the spawn, on the land
+        p.game_mode = GameMode::Creative;
+        p.is_flying = true;
+    });
+    let LaidThread {
+        orbital,
+        ground,
+        up_dock,
+        down_dock,
+    } = lay_a_thread(&mut h);
     h.command("/clear all");
     h.command("/give stone 5");
     let stone_slot = |w: &World| {
