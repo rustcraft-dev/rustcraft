@@ -1146,7 +1146,7 @@ mod tests {
 
         let world = open_world(WORLD, &paths, &NewWorldSettings::default()).unwrap();
         let listed = world.block_names.clone().unwrap();
-        assert!(listed.contains(&"wooden_slab".to_string()));
+        assert!(listed.iter().any(|i| i == "wooden_slab"));
         let numbers = Arc::new(SavedNumbers::open(
             world.block_names.clone(),
             world.item_names.clone(),

@@ -783,7 +783,7 @@ fn gust(map: &mut ServerWorldMap, casting: Casting, rng: &mut impl Rng) {
         let offset = body - from;
         let along = offset.dot(toward);
         (along > 0.0 && along < reach && offset.normalize_or_zero().dot(toward) > 0.55)
-            .then(|| along / reach)
+            .then_some(along / reach)
     };
     strike_where(map, caster, from - toward * 2.0, blow, rng, within);
     // the fires, and for a grand gust the leaves and the plants, along it

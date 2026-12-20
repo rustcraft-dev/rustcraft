@@ -127,10 +127,11 @@ pub struct ShipMark;
 
 /// The height the tape goes up to in `world`, in blocks.
 fn tape_top(world: &ChunkMap) -> f32 {
-    TapeMark::Space.height(world).map_or_else(
-        || clouds::ALTITUDE as f32 * WITHOUT_SPACE,
-        |space| space * OVER_SPACE,
-    )
+    TapeMark::Space
+        .height(world)
+        .map_or(clouds::ALTITUDE as f32 * WITHOUT_SPACE, |space| {
+            space * OVER_SPACE
+        })
 }
 
 /// Where `height` is on a tape that goes up to `top`, from 0 at its foot to 1 at its top: the

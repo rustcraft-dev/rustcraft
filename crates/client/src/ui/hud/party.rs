@@ -285,7 +285,9 @@ mod tests {
         app.insert_resource(PartyPanel(Some(led)));
         app.update();
         let texts = shown(&mut app);
-        assert!(texts.contains(&"Take a portal: the group follows".to_string()));
+        assert!(texts
+            .iter()
+            .any(|i| i == "Take a portal: the group follows"));
         let invited = PartyPanelView {
             members: vec![],
             invited_by: vec!["Eden".to_string()],

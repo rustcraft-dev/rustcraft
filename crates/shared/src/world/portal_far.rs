@@ -608,7 +608,7 @@ impl<'a> Tracer<'a> {
                 let top = solar.map(|solar| f64::from(solar.ceiling));
                 let bottom = f64::from(self.world.floor()) - f64::from(CHUNK_SIZE);
                 let up = top.filter(|_| way.y > 0.0).map(|top| (top - eye.y) / way.y);
-                let down = (way.y < 0.0).then(|| (eye.y - bottom) / -way.y);
+                let down = (way.y < 0.0).then_some((eye.y - bottom) / -way.y);
                 match (up, down) {
                     (Some(up), _) if up <= MAX_GAP => (up.max(0.0), true),
                     (_, Some(down)) => (down.clamp(0.0, MAX_GAP), false),

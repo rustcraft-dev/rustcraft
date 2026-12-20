@@ -1421,7 +1421,7 @@ mod tests {
             .iter(world)
             .map(|text| text.0.clone())
             .collect();
-        assert!(texts.contains(&a_world().name().to_string()), "{texts:?}");
+        assert!(texts.iter().any(|i| i == a_world().name()), "{texts:?}");
         let label = world
             .query_filtered::<&AccessibleLabel, With<PauseMenu>>()
             .single(world)

@@ -687,7 +687,7 @@ impl Fencing {
             return None;
         }
         let past = u32::from(self.rest_ms) - u32::from(self.recharge_ms);
-        (past <= GOLDEN_MS).then(|| 1.0 - past as f32 / GOLDEN_MS as f32)
+        (past <= GOLDEN_MS).then_some(1.0 - past as f32 / GOLDEN_MS as f32)
     }
 
     /// Whether a blow may strike in the next input although its button is up: one kept, wound

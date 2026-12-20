@@ -448,7 +448,7 @@ impl GridForces {
     pub fn neutral_fill(&self, mass: f32) -> Option<f32> {
         let capacity = self.tanks.capacity;
         let displaced = (self.blocks.len() + self.air.len()) as f32 * BlockId::Water.density();
-        (capacity > 0.0).then(|| (displaced - mass) / capacity)
+        (capacity > 0.0).then_some((displaced - mass) / capacity)
     }
 
     /// Its parts, in grid coordinates.

@@ -105,7 +105,7 @@ pub fn strike_area(
 ) -> usize {
     strike_where(map, caster, centre, blow, rng, |body| {
         let distance = body.distance(centre);
-        (distance < reach).then(|| distance / reach)
+        (distance < reach).then_some(distance / reach)
     })
 }
 

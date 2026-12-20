@@ -243,7 +243,9 @@ fn a_block_only_a_content_file_defines_is_placed_saved_and_loaded_back() {
     // after them, the moss, beside the blocks of the content files that the world generated
     // around (the workstations of a village, by the seed)
     assert!(
-        names[LEGACY_BLOCK_NAMES.len()..].contains(&"glow_moss".to_string()),
+        names[LEGACY_BLOCK_NAMES.len()..]
+            .iter()
+            .any(|i| i == "glow_moss"),
         "{:?}",
         &names[LEGACY_BLOCK_NAMES.len()..]
     );

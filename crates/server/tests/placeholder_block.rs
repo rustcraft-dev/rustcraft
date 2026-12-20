@@ -262,7 +262,9 @@ fn a_block_whose_file_is_gone_is_kept_under_its_name() {
     // 4. Saved back under its name, in the chunk written again
     let names = read_meta(&world_dir).block_names.unwrap();
     assert!(
-        names[LEGACY_BLOCK_NAMES.len()..].contains(&"glow_moss".to_string()),
+        names[LEGACY_BLOCK_NAMES.len()..]
+            .iter()
+            .any(|i| i == "glow_moss"),
         "{:?}",
         &names[LEGACY_BLOCK_NAMES.len()..]
     );

@@ -409,7 +409,6 @@ mod tests {
     }
 
     /// The look of a camera, unpacked as `ONE_CAMERA_FILTER` unpacks it.
-
     #[test]
     fn the_look_of_a_camera_is_written_exactly_within_a_tenth_of_a_degree() {
         for yaw in (-180..=180).step_by(5) {

@@ -263,7 +263,7 @@ fn the_upload_sends_the_blobs_then_the_releases_then_the_channels() {
     assert_eq!(folders, ["blobs", "whole", "releases", "channels"]);
     for command in &commands[..3] {
         assert!(
-            command.contains(&"--ignore-existing".to_string()),
+            command.iter().any(|i: &String| i == "--ignore-existing"),
             "blobs, whole copies and releases never change"
         );
     }
@@ -290,7 +290,7 @@ fn the_upload_sends_the_blobs_then_the_releases_then_the_channels() {
     });
     assert!(dry
         .iter()
-        .all(|command| command.contains(&"--dry-run".to_string())));
+        .all(|command| command.iter().any(|i: &String| i == "--dry-run")));
 }
 
 #[test]

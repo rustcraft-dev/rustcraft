@@ -1366,7 +1366,7 @@ mod tests {
             !names.contains(&format!("{:016x}.cwasm", 3)),
             "the oldest are gone"
         );
-        assert!(names.contains(&"ffffffffffffffff.cwasm".to_string()));
+        assert!(names.iter().any(|i| i == "ffffffffffffffff.cwasm"));
     }
 
     #[test]

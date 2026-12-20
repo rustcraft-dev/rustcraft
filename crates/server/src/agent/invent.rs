@@ -624,11 +624,11 @@ mod tests {
         dust.kind = GridKind::Item;
         let grids = [grid("InventedTestGlow", checker()), dust];
         let invented = try_invent(&folders, "glow", ron, &grids).unwrap();
-        assert!(invented.blocks.contains(&"invented_test_glow".to_string()));
+        assert!(invented.blocks.iter().any(|i| i == "invented_test_glow"));
         let pack = folders.pack();
         let names: Vec<String> = pack_textures(&pack).into_iter().map(|t| t.name).collect();
-        assert!(names.contains(&"InventedTestGlow".to_string()), "{names:?}");
-        assert!(names.contains(&"InventedTestDust".to_string()), "{names:?}");
+        assert!(names.iter().any(|i| i == "InventedTestGlow"), "{names:?}");
+        assert!(names.iter().any(|i| i == "InventedTestDust"), "{names:?}");
         // read with the game's content, as the server reloads it
         let folders_read = [pack.clone()];
         let (loaded, ..) =

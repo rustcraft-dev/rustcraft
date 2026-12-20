@@ -1995,7 +1995,7 @@ mod tests {
         };
         let completion = complete("/give LOG", &ModNames::default()).unwrap();
         assert_eq!(of_base(&completion), expected("log"));
-        assert!(of_base(&completion).contains(&"oak_log".to_string()));
+        assert!(of_base(&completion).iter().any(|i: &String| i == "oak_log"));
         // a pack's item may come first (the Abyss's `abyss_leaning_log`): the first of the base's
         let first = completion
             .suggestions

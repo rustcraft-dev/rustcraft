@@ -532,7 +532,7 @@ fn the_oldest_sessions_are_removed_as_one_opens() {
         .collect();
     kept.sort();
     assert!(kept.len() <= KEPT_SESSIONS, "{kept:?}");
-    assert!(!kept.contains(&"2000-01-01-00-00-old".to_string()));
+    assert!(!kept.iter().any(|i| i == "2000-01-01-00-00-old"));
     let newest = format!("2000-01-01-00-{:02}-old", KEPT_SESSIONS + extra - 1);
     assert!(kept.contains(&newest), "{kept:?}");
     assert!(blackbox.session_dir().unwrap().exists());

@@ -519,7 +519,7 @@ mod tests {
         );
         assert_eq!(fuel_ticks_in(&content, amber_item), Some(50));
         // an alias is no block of its own
-        assert!(!content.block_names.contains(&"amber_brick".to_string()));
+        assert!(!content.block_names.iter().any(|i| i == "amber_brick"));
     }
 
     #[test]

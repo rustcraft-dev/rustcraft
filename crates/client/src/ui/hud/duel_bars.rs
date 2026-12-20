@@ -62,7 +62,7 @@ pub fn fighter_view(player: &Player, chain: u32) -> FighterView {
         name: player.name.clone(),
         health: player.health as f32 / MAX_HEALTH as f32,
         posture: (player.combat == CombatStyle::Crossed)
-            .then(|| player.fencing.posture / MAX_POSTURE),
+            .then_some(player.fencing.posture / MAX_POSTURE),
         chain,
     }
 }

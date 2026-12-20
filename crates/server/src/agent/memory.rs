@@ -750,7 +750,7 @@ mod tests {
             gone.extend(memory.add_build("Tower", a_build(&format!("b{n}"))));
         }
         assert!(memory.builds.len() <= MOST_ENTRIES);
-        assert!(gone.contains(&"b0".to_string()), "{gone:?}");
+        assert!(gone.iter().any(|i: &String| i == "b0"), "{gone:?}");
         assert!(gone
             .iter()
             .all(|id| memory.builds.iter().all(|(_, b)| &b.id != id)));
@@ -798,7 +798,7 @@ mod tests {
         assert!(memory.journal.len() <= JOURNAL_LINES);
         let last = format!("line {}", lines - 1);
         assert_eq!(memory.journal.back(), Some(&last));
-        assert!(!memory.journal.contains(&"line 0".to_string()));
+        assert!(!memory.journal.iter().any(|i: &String| i == "line 0"));
 
         // a file the player made longer is read back within the bound too
         let mut text = memory.render("w");

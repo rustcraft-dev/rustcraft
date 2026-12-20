@@ -792,7 +792,7 @@ pub(crate) mod tests {
         app.insert_resource(RoundResults(Some(with_progress())));
         app.update();
         let texts = shown(&mut app);
-        assert!(texts.contains(&"♦ Level 9".to_string()), "{texts:?}");
+        assert!(texts.iter().any(|i| i == "♦ Level 9"), "{texts:?}");
         // every source of the experience, on one line
         let progress = with_progress().progress.unwrap();
         assert!(texts.contains(&xp_lines(&progress)), "{texts:?}");
@@ -800,7 +800,7 @@ pub(crate) mod tests {
         app.update();
         let texts = shown(&mut app);
         for line in ["♦ Level 10", "Level up!", "+130 XP", "+22 shards"] {
-            assert!(texts.contains(&line.to_string()), "{line}: {texts:?}");
+            assert!(texts.iter().any(|i| i == line), "{line}: {texts:?}");
         }
         let level_ups = app
             .world()
@@ -857,13 +857,10 @@ pub(crate) mod tests {
         app.update();
         app.update();
         let texts = shown(&mut app);
-        assert!(texts.contains(&"+12 shards".to_string()), "{texts:?}");
+        assert!(texts.iter().any(|i| i == "+12 shards"), "{texts:?}");
+        assert!(texts.iter().any(|i| i == "Next round in 12 s"), "{texts:?}");
         assert!(
-            texts.contains(&"Next round in 12 s".to_string()),
-            "{texts:?}"
-        );
-        assert!(
-            texts.contains(&"[G] √ Play again (1/2)".to_string()),
+            texts.iter().any(|i| i == "[G] √ Play again (1/2)"),
             "{texts:?}"
         );
         let world = app.world_mut();
@@ -975,13 +972,10 @@ pub(crate) mod tests {
         app.insert_resource(RoundResults(Some(results(Some(12), 0, false))));
         app.update();
         let texts = shown(&mut app);
-        assert!(
-            texts.contains(&"Best of 3 · game 2".to_string()),
-            "{texts:?}"
-        );
-        assert!(texts.contains(&"Game 3 in 12 s".to_string()), "{texts:?}");
+        assert!(texts.iter().any(|i| i == "Best of 3 · game 2"), "{texts:?}");
+        assert!(texts.iter().any(|i| i == "Game 3 in 12 s"), "{texts:?}");
         assert!(!texts.iter().any(|text| text.contains("Play again")));
-        assert!(texts.contains(&"[L] Back to lobby".to_string()));
+        assert!(texts.iter().any(|i| i == "[L] Back to lobby"));
         // the other side left: the series is over, and the results tell it with Play again
         let mut over = series(true);
         over.sides[0].won = true;
@@ -989,14 +983,16 @@ pub(crate) mod tests {
         app.update();
         let texts = shown(&mut app);
         assert!(
-            texts.contains(&"Best of 3 · Audran takes the series".to_string()),
+            texts
+                .iter()
+                .any(|i| i == "Best of 3 · Audran takes the series"),
             "{texts:?}"
         );
         assert!(
-            texts.contains(&"[G] Play again (0/2)".to_string()),
+            texts.iter().any(|i| i == "[G] Play again (0/2)"),
             "{texts:?}"
         );
-        assert!(texts.contains(&"Back to the lobby in 12 s".to_string()));
+        assert!(texts.iter().any(|i| i == "Back to the lobby in 12 s"));
         // as the next second comes, the same panel
         let roots = |app: &mut App| {
             let world = app.world_mut();

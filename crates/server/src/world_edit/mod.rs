@@ -1332,7 +1332,7 @@ impl ServerModule for WorldEditModule {
                 if let EditOrder::LoadBlueprint { parts, text, .. } = &mut order {
                     if !may_edit_in(world, client_id) {
                         *parts = 0;
-                        *text = String::new();
+                        text.clear();
                     }
                 }
                 if let Some(mut world_map) = world.get_resource_mut::<ServerWorldMap>() {

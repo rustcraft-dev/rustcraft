@@ -338,7 +338,7 @@ impl Content {
             biome_defs.push((file.as_path(), defs.biomes));
             tree_defs.push((file.as_path(), defs.trees));
             for (name, mut def) in defs.blocks.0 {
-                let id = names.block("name", &name).map_err(&fail)?;
+                let id = names.block("name", &name).map_err(fail)?;
                 if let Some(display) = def.name.take() {
                     block_display.insert(name.clone(), display.into());
                 }
@@ -354,7 +354,7 @@ impl Content {
                 }
             }
             for (name, mut def) in defs.items.0 {
-                let id = names.item("name", &name).map_err(&fail)?;
+                let id = names.item("name", &name).map_err(fail)?;
                 if let Some(display) = def.name.take() {
                     item_display.insert(id.index() as u16, display.into());
                 }

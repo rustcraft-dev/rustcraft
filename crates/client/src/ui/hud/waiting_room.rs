@@ -547,7 +547,7 @@ mod tests {
         app.update();
         let texts = shown(&mut app);
         assert_eq!(texts[1..4], ["2/2 ready", "3", "√ Alice"]);
-        assert!(texts.contains(&"[G] Not ready".to_string()), "{texts:?}");
+        assert!(texts.iter().any(|i| i == "[G] Not ready"), "{texts:?}");
         app.insert_resource(WaitingRoom(None));
         app.update();
         assert!(shown(&mut app).is_empty());

@@ -897,7 +897,7 @@ fn mean_without_hitches(times: impl Iterator<Item = f32>) -> Option<f32> {
         .iter()
         .filter(|&&time| time <= limit)
         .fold((0.0, 0), |(sum, count), time| (sum + time, count + 1));
-    (count > 0).then(|| sum / count as f32)
+    (count > 0).then_some(sum / count as f32)
 }
 
 impl RungTiming {
