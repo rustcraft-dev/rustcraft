@@ -19,9 +19,9 @@ use crate::{
     world::{
         copies_a_map, fuel_ticks, grid_slot, lacking_cells, large_chest,
         logistics::container_slots, match_recipe, plan_fill, power::PowerKind, recipes,
-        smelting_result, BlockId, ChunkMap, Container, CraftingGrid, Enchantment, FillPlan,
-        ForgeRefusal, Furnace, ItemCategory, ItemId, ItemName, ItemStack, ItemType, RecipeView,
-        CHEST_SLOTS, CRAFTING_GRID_SIZE, CRAFTING_GRID_START,
+        smelting_result, solar::station::dock, BlockId, ChunkMap, Container, CraftingGrid,
+        Enchantment, FillPlan, ForgeRefusal, Furnace, ItemCategory, ItemId, ItemName, ItemStack,
+        ItemType, RecipeView, CHEST_SLOTS, CRAFTING_GRID_SIZE, CRAFTING_GRID_START,
     },
     HALF_BLOCK, HOTBAR_SLOTS, MAX_INVENTORY_ACTIONS_PER_INPUT, MAX_INVENTORY_SLOTS,
 };
@@ -317,6 +317,7 @@ fn container_in_reach(in_reach: impl Fn(IVec3, BlockId) -> bool, pos: IVec3) -> 
         || in_reach(pos, BlockId::Ejector)
         || in_reach(pos, BlockId::Funnel)
         || in_reach(pos, BlockId::TradePost)
+        || BlockId::from_name(dock::DOCK).is_some_and(|dock| in_reach(pos, dock))
 }
 
 /// Whether `pos` holds a furnace, lit or out, an alembic, a combustion generator, an induction
@@ -3046,6 +3047,20 @@ mod tests {
         );
         assert_eq!(player.inventory.open_chest, Some(CHEST));
         assert_eq!(player.inventory.open_table, None);
+    }
+
+    /// The bug caught: the dock of a thread, a chest of the pack `space`, that no player could
+    /// open to put in what goes along the thread.
+    #[test]
+    fn a_thread_dock_opens_as_a_chest() {
+        let dock = BlockId::from_name(dock::DOCK).expect("the dock of the pack space");
+        let (mut player, mut world) = player_by(dock, NEAR);
+        act(
+            &mut player,
+            &mut world,
+            vec![InventoryAction::OpenChest(CHEST)],
+        );
+        assert_eq!(player.inventory.open_chest, Some(CHEST));
     }
 
     #[test]

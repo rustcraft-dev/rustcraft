@@ -577,6 +577,10 @@ fn opened(
             | BlockId::Funnel
             | BlockId::TradePost,
         ) => Some(InventoryAction::OpenChest(position)),
+        // the dock of a thread, a block of the pack `space`
+        Some(id) if shared::world::solar::station::dock::is_dock(id) => {
+            Some(InventoryAction::OpenChest(position))
+        }
         Some(
             BlockId::Furnace
             | BlockId::LitFurnace
@@ -749,6 +753,11 @@ mod tests {
             (BlockId::AirGenerator, InventoryAction::OpenFurnace(at)),
             (BlockId::LitAirGenerator, InventoryAction::OpenFurnace(at)),
             (BlockId::Still, InventoryAction::OpenFurnace(at)),
+            (
+                BlockId::from_name(shared::world::solar::station::dock::DOCK)
+                    .expect("the dock of the pack space"),
+                InventoryAction::OpenChest(at),
+            ),
         ] {
             for held in [None, Some(ItemId::Dirt), Some(ItemId::WaterBucket)] {
                 assert_eq!(opened(Some(block), at, held), Some(open), "{block:?}");
