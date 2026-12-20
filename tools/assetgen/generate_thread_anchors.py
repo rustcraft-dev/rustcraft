@@ -1,4 +1,4 @@
-"""Draws the textures of the two anchors of the thread, the space elevator (assets/content/space,
+"""Draws the textures of the two anchors of the thread and of its dock, the space elevator (assets/content/space,
 `docs/rfcs/orbital-stations.md`, 11), 16x16, in the look of the ship modules
 (`generate_ship_modules.py`) and of the orbital core (`generate_orbital_core.py`): white thermal
 panels in graphite frames, burnt orange, and the cyan light of the cable.
@@ -7,6 +7,9 @@ panels in graphite frames, burnt orange, and the cyan light of the cable.
   orange clamps on its four sides.
 - GroundAnchor: the sides of a heavy graphite foot, white bolted plates and an orange band.
 - GroundAnchorTop: its top, a ring of orange around the cyan eye the cable leaves from.
+- ThreadDock: the sides of a crate in a graphite frame, two white rows of hatches over an
+  orange one, the part to send over the part received, a cyan arrow up its middle.
+- ThreadDockTop: its lid, a white hatch crossed by graphite bars.
 
 Pixel Perfection has nothing like them. Deterministic.
 
@@ -83,11 +86,39 @@ def ground_anchor_top():
     return finish(img, 33)
 
 
+def thread_dock():
+    img = np.zeros((16, 16, 3)) + DARK
+    img[EDGE == 0] = INK
+    # two rows of white hatches over a row of orange: what goes, over what came
+    for top, colour_ in [(2, WHITE * 0.9), (6, WHITE * 0.9), (11, ORANGE)]:
+        row = (ROWS >= top) & (ROWS <= top + 2) & (EDGE >= 2)
+        img[row] = colour_
+        img[row & ((COLS == 7) | (COLS == 8))] = DARK
+    img[(ROWS == 9) & (EDGE >= 1)] = STEEL
+    # the arrow of light up its middle, where the cargo leaves
+    arrow = (np.abs(COLS - 7.5) < 1) & (ROWS >= 3) & (ROWS <= 8)
+    img[arrow] = CYAN * 0.85
+    img[(ROWS == 3) & (np.abs(COLS - 7.5) < 2.5) & (EDGE >= 2)] = CYAN * 0.85
+    return finish(img, 34)
+
+
+def thread_dock_top():
+    img = np.zeros((16, 16, 3)) + WHITE * 0.88
+    img[EDGE == 0] = DARK
+    img[EDGE == 1] = STEEL * 0.85
+    img[(np.abs(ROWS - 7.5) < 1) | (np.abs(COLS - 7.5) < 1)] = DARK * 1.1
+    img[(OFF < 2.2)] = ORANGE
+    img[(OFF < 1.0)] = CYAN * 0.7 + WHITE * 0.3
+    return finish(img, 35)
+
+
 def main():
     for name, draw in [
         ("OrbitalAnchor", orbital_anchor),
         ("GroundAnchor", ground_anchor),
         ("GroundAnchorTop", ground_anchor_top),
+        ("ThreadDock", thread_dock),
+        ("ThreadDockTop", thread_dock_top),
     ]:
         out = BLOCKS / f"{name}.png"
         draw().save(out)

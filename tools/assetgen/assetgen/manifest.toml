@@ -1836,6 +1836,8 @@ outputs = [
     "assets/graphics/base_textures/blocks/GroundAnchor.png",
     "assets/graphics/base_textures/blocks/GroundAnchorTop.png",
     "assets/graphics/base_textures/blocks/OrbitalAnchor.png",
+    "assets/graphics/base_textures/blocks/ThreadDock.png",
+    "assets/graphics/base_textures/blocks/ThreadDockTop.png",
 ]
 
 [targets.thrown_pearl]

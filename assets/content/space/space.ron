@@ -3,7 +3,8 @@
 // solar system: the Pâle, the moon, and the planets Rouille and Givre on their orbits around the
 // Earth. It lays their ground and the asteroids of the Éboulis, the ring around the Earth. A
 // block's texture is the one of its name. The orbital core founds the stations; the gravity
-// generator weighs their rooms; the two anchors hold the thread from the ground to a fixed one.
+// generator weighs their rooms; the two anchors hold the thread from the ground to a fixed one,
+// and a dock laid against an anchor ships its cargo along it.
 (
     blocks: {
         // the Pâle's loose grey skin, a few blocks deep
@@ -57,12 +58,17 @@
         // them by their names
         "orbital_anchor": (hardness: 5.0, tools: [Pickaxe], light: 9, light_color: (150, 230, 255), faces: (all: "OrbitalAnchor")),
         "ground_anchor": (hardness: 5.0, tools: [Pickaxe], light: 9, light_color: (150, 230, 255), faces: (all: "GroundAnchor", top: "GroundAnchorTop")),
+        // a chest of two parts laid against an anchor: its first two rows go along the thread
+        // into the last row of a dock against the other anchor
+        // (`crates/shared/src/world/solar/station/dock.rs`). The engine knows it by its name
+        "thread_dock": (hardness: 3.5, tools: [Pickaxe], usable: true, container: true, faces: (all: "ThreadDock", top: "ThreadDockTop")),
     },
     items: {
         "orbital_core": (category: Stations, name: (en: "Orbital Core", fr: "Noyau orbital", pt: "Núcleo orbital")),
         "gravity_generator": (category: Stations, name: (en: "Gravity Generator", fr: "Générateur d'aplomb", pt: "Gerador de gravidade")),
         "orbital_anchor": (category: Stations, name: (en: "Orbital Anchor", fr: "Ancre orbitale", pt: "Âncora orbital")),
         "ground_anchor": (category: Stations, name: (en: "Ground Anchor", fr: "Ancre au sol", pt: "Âncora de solo")),
+        "thread_dock": (category: Stations, name: (en: "Thread Dock", fr: "Quai du Fil", pt: "Doca do Fio")),
     },
     recipes: [
         // iron, glass and copper, nothing of the weightless: it is made on the ground
@@ -73,5 +79,7 @@
         // weightless weave it of crystal fibre (wave 5)
         (out: "orbital_anchor", pattern: ["DID", "ICI", "DID"], key: {'D': "diamond_block", 'I': "iron_block", 'C': "orbital_core"}),
         (out: "ground_anchor", pattern: ["III", "OXO", "OOO"], key: {'I': "iron_block", 'O': "obsidian", 'X': "diamond"}),
+        // a chest in an iron and copper case, as the cargo hold of the ships
+        (out: "thread_dock", pattern: ["ICI", "CHC", "ICI"], key: {'I': "iron_ingot", 'C': "copper_ingot", 'H': "chest"}),
     ],
 )
