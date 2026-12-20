@@ -26,7 +26,7 @@ libc.workspace = true
 # Pinned: it builds GameActivity's C sources into the library, which must be the version of the
 # Java library of `apps/android/app/build.gradle.kts` (games-activity 2.0.2), or the activity aborts at
 # its start (`RegisterNatives failed`). 0.6.1 brings GameActivity 4.4.0's: move both together.
-android-activity = "=0.6.0"
+android-activity = "=0.6.1"
 
 [lints]
 workspace = true
