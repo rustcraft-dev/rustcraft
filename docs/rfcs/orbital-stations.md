@@ -516,3 +516,92 @@ in map points, joined where `Solar::crossing` takes a traveller from one frame t
 `Solar::thread_in_space` gives the same line in space, and `Solar::earth_point` the place in space
 of any point of the land.
 
+
+### L9: the cabin and the cargo docks
+
+The thread carries players and goods between the ground and the station, through the frames,
+with no loading screen.
+
+- **The cabin.** Right-clicking an anchor whose thread is linked (without sneaking: sneaking
+  places a block against it, a dock for one) calls a cabin there, which climbs from the ground
+  anchor to the orbital anchor or goes down from the orbital anchor to the ground one, along
+  `Solar::thread_path`, at about 60 blocks/s: through the Earth's frame, the open space and the
+  station's, crossing from one to the next as any traveller does (`Solar::crossing`). It slows
+  before each change of frame and as it comes in, and waits at its end until the chunks there
+  are known. The players standing on or by the anchor, up to the seats of the cabin, ride along.
+  At the other end everyone is set down standing on the far anchor's top (or on the floor by it),
+  unhurt: the ride counts no fall. Nobody leaves midway: no key moves a rider, who flies,
+  glides, swims and climbs nothing on the way, touches no block and breathes the air of the
+  cabin.
+- **Prediction.** The ride is a movement (`shared::players::cabin::ride_cabin`, run by
+  `move_player` before the hold on missing terrain): the client predicts it as it predicts a
+  walk, from the cabin in `Footwork` (`Footwork::cabin`, part of the `MovementState` the server
+  sends, a protocol change), and the server, which runs the same code, stays authoritative.
+- **Seen by everyone.** Each rider is drawn inside a cabin of the colours of the anchors (white
+  posts and roof, an orange band, a graphite floor), turned along the thread; the riders of one
+  cabin share one.
+- **Refusals**: an anchor whose thread has no other end yet (`ThreadRefusal::Unlinked`), or one
+  that holds no thread (`ThreadRefusal::NoThread`), takes nobody and tells why (lang keys
+  `station.thread.refused.unlinked` and `.no_thread`).
+- **The cargo docks.** A block of the pack `space`, `thread_dock` (iron, copper and a chest),
+  laid touching an anchor, is a chest of two parts: what its top two rows hold goes along the
+  thread, up to 64 items a second each way, into the last row of the docks touching the anchor
+  at the other end, which is never sent back. What finds no room there, or no dock, waits. Its
+  chunks are saved as any chest's.
+- **Out of scope**: vehicles riding the thread. A ship, a car or a rover is not taken into the
+  cabin; its driver is not either (`may_board`).
+
+As built (L9, `crates/shared/src/players/cabin.rs`, `crates/server/src/world/stations/cabin.rs`,
+`crates/shared/src/world/solar/station/dock.rs`, `crates/server/src/world/stations/docks.rs`,
+`crates/client/src/player/cabin.rs`):
+
+- `Cabin { station, ground, orbital, up, leg, seat, along }`: `along` is how far the middle of the
+  rider is along the whole path, in blocks of the frames it goes through. Each point of the path
+  is one point of space (`Route::in_space`): below the way out, the point of the land
+  (`Solar::earth_point`) straight over the ground anchor; above it, the straight line to the
+  orbital anchor. It is seen in the map of the frame the rider is in: in the Earth's, the leg up
+  from the ground anchor; in the open space, the point itself; in the station's, the point moved
+  by where the station is (`middle + point - place`). So a crossing that takes the rider a little
+  past the end of a leg (the margin the frames keep) finds the path going on in the next, with no
+  jump: the shared test checks that each step of a ride, up and down, on a flat and on a round
+  Earth, moves the rider no farther than its speed allows.
+- The speed is one function of `along` (`Route::speed`), the same both ways, so that up takes as
+  long as down: up to `CABIN_SPEED` (60 blocks/s), at most `CABIN_SLOW` (15 blocks/s) at a change
+  of frame and rising from there at `CABIN_ACCEL` (20 blocks/s²), from 2 blocks/s at the ends.
+  A ride on the flat test system (about 1 600 blocks) takes about 31 s each way, on the round one
+  (about 2 160 blocks) about 41 s.
+- Boarding is judged where blocks are used (`players::blocks`, as anchors are laid in L8):
+  `cabin::board` takes the rider into the first seat, from the top of the ground anchor or from
+  2 blocks short of the orbital anchor's middle. The server then takes the players by the anchor
+  (feet within 2.5 blocks across of its top, 1 under, 3 over, the nearest first) into the other
+  four seats (`stations::board_companions`), each 0.7 block from the middle of the cabin.
+- `ride_cabin` holds the rider (no flight, glide, swim, sneak, sprint, fall, rope, zipline...),
+  moves it along by its speed at each input and sets its velocity along the thread. At the end,
+  `set_down` waits while the chunks of the far anchor are not known (an open-space chunk is), then
+  sets each rider down: each seat first on its own side of the anchor top where a floor holds it,
+  else on the top itself (players pass through each other), velocity and fall cleared, its
+  gravity down. A path lost on the way (the station gone, the thread cut) sets the rider down
+  at once at the far anchor.
+- `MovementState::approx_eq` compares `along` within its epsilon, as it does a position.
+- The server: a rider breathes (`breathe_system`) and is shaded as under a hull (`sun_burns`); a
+  player saved while riding (a disconnect, the server stopping) is saved standing on the far
+  anchor (`save::player_file`).
+- Docks: `dock::ship` moves stacks from the send slots (0 to 17) of the docks touching an anchor
+  into the received slots (18 to 26) of the docks touching the other one, merging into stacks of
+  the same item first; `docks_system` runs it once a second of world ticks for each linked
+  thread both ways, loading the far chunks for it when the server has a generator.
+
+Limits (L9):
+
+- Boarding is predicted once per frame, as any use of a block, so a rider's client may be
+  corrected once as it boards; a companion's client learns of its ride from the server and is
+  corrected once.
+- The ride slows at each change of frame by a fixed profile, whether or not the chunks there are
+  late: it waits for chunks only at its end. The rider sees what the chunks of its frame show on
+  the way.
+- Cargo goes across at once, once a second, not along the cable; the far chunks are loaded each
+  second while something waits to go, and may be dropped again in between.
+- A dock is told apart by its block: the dialog names its two parts in its title only, the slots
+  themselves look as a chest's.
+- No end-to-end test: the shared tests hold the path, the speed and the prediction; the server
+  tests the boarding, the companions, the refusals, the docks and their save.

@@ -54,6 +54,12 @@ Uma estação fixa paira sobre o mesmo lugar do chão o dia todo: um cabo pode u
 - Colocada onde nenhuma estação fixa paira, uma âncora de solo diz onde paira a mais próxima. Quebre qualquer âncora e o fio some até ser colocado de novo.
 - A âncora orbital custa o cabo inteiro: um núcleo orbital, blocos de diamante e blocos de ferro.
 
+Com o cabo esticado, ele transporta:
+
+- Clique com o botão direito em qualquer âncora e uma cabine sobe o Fio até a estação, ou desce até o chão, em cerca de meio minuto, pelo céu e pelo espaço sem tela de carregamento. Os jogadores de pé sobre a âncora ou bem ao lado dela vão junto, até cinco por cabine.
+- Ninguém desce no meio do caminho: a cabine segura você e lhe dá ar. Ela desacelera onde o céu dá lugar ao espaço e ao chegar, e todos são deixados de pé sobre a âncora do outro lado, sem um arranhão.
+- Uma [[ThreadDock|doca do Fio]] colocada encostada numa âncora (agache para colocar um bloco encostado nela) é um baú de duas partes. O que as duas fileiras de cima guardam segue pelo Fio, até 64 itens por segundo, para a última fileira das docas encostadas na âncora da outra ponta, onde fica: nada dessa fileira é mandado de volta. Enquanto a doca de lá estiver cheia, ou não houver nenhuma, a carga espera.
+
 ## Voltar
 
 Saia da estação voando para fora dela, com uma mochila a jato ou uma nave, para longe o bastante dos seus blocos: você volta ao espaço aberto, ainda se movendo junto com a estação. De lá, desça para a Terra como em qualquer viagem espacial. Para voltar à estação, voe até ela como até uma nave: ao chegar perto, você está a bordo novamente.

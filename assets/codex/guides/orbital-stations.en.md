@@ -54,6 +54,12 @@ A fixed station hangs over the same place of the ground, all day: a cable can jo
 - Laid where no fixed station hangs, a ground anchor says where the nearest one does. Break either anchor and the thread is gone until it is laid again.
 - The orbital anchor costs the whole cable: an orbital core, diamond blocks and iron blocks.
 
+Once the cable is stretched, it carries:
+
+- Right-click either anchor and a cabin climbs the Thread to the station, or goes down it to the ground, in about half a minute, through the sky and space with no loading screen. The players standing on or right by the anchor ride along, up to five in a cabin.
+- Nobody leaves midway: the cabin holds you and gives you air. It slows where the sky gives way to space and as it comes in, and everyone is set down standing on the far anchor, unhurt.
+- A [[ThreadDock|thread dock]] laid against an anchor (sneak to place a block against it) is a chest of two parts. What its top two rows hold goes along the Thread, up to 64 items a second, into the last row of the docks against the anchor at the other end, where it stays: nothing in that row is sent back. While the far dock is full, or has none, the goods wait.
+
 ## Coming back
 
 Leave the station by flying out of it, with a jetpack or a ship, far enough from its blocks: you are back in the open space, still moving with the station. From there, go down to the Earth as from any trip to space. To come back to the station, fly to it as to a ship: once close to it, you are aboard again.

@@ -54,6 +54,12 @@ Une station fixe se tient au-dessus du même endroit du sol, tout le jour : un c
 - Posée là où aucune station fixe ne se tient, une ancre au sol dit où se tient la plus proche. Casse l’une des ancres et le fil disparaît jusqu’à ce qu’on la repose.
 - L’ancre orbitale coûte tout le câble : un noyau orbital, des blocs de diamant et des blocs de fer.
 
+Une fois le câble tendu, il porte :
+
+- Clic droit sur l’une des ancres, et une cabine monte le Fil jusqu’à la station, ou le descend jusqu’au sol, en une demi-minute environ, à travers le ciel et l’espace sans écran de chargement. Les joueurs debout sur l’ancre ou tout contre elle montent aussi, jusqu’à cinq par cabine.
+- Personne ne descend en route : la cabine te tient et te donne de l’air. Elle ralentit là où le ciel laisse place à l’espace et en arrivant, et tout le monde est posé debout sur l’ancre d’en face, sans un bleu.
+- Un [[ThreadDock|quai du Fil]] posé contre une ancre (accroupis-toi pour poser un bloc contre elle) est un coffre en deux parties. Ce que tiennent ses deux rangées du haut part le long du Fil, jusqu’à 64 objets par seconde, dans la dernière rangée des quais contre l’ancre de l’autre bout, où il reste : rien de cette rangée n’est renvoyé. Tant que le quai d’en face est plein, ou qu’il n’y en a pas, les marchandises attendent.
+
 ## Revenir
 
 Quittez la station en vous en éloignant, au jetpack ou en vaisseau, assez loin de ses blocs : vous voilà dans l'espace libre, toujours lancé à la vitesse de la station. De là, redescendez vers la Terre comme de tout voyage dans l'espace. Pour revenir à la station, volez jusqu'à elle comme jusqu'à un vaisseau : une fois tout près, vous êtes de nouveau à bord.
