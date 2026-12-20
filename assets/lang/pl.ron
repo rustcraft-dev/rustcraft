@@ -3762,7 +3762,7 @@
     "server.not_op": "{name} nie jest operatorem",
     "server.not_whitelisted": "Nie jesteś na białej liście tego serwera.",
     "server.online[one]": "{count} gracz online: {names}",
-    "server.online[few]": "{count} graczy online: {names}",
+    "server.online[few]": "{count} gracze online: {names}",
     "server.online[many]": "{count} graczy online: {names}",
     "server.op": "{name} jest teraz operatorem",
     "server.operator_only": "Musisz być operatorem, by użyć /{command}",

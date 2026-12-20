@@ -197,7 +197,7 @@ Te są otwarte dla wszystkich i działają tylko na serwerze oficjalnym.
 
 ## /list
 
-*/list* odpowiada graczami online, w kolejności alfabetycznej: „2 graczy online: Alex, Steve”. Może ją uruchomić każdy.
+*/list* odpowiada graczami online, w kolejności alfabetycznej: „2 gracze online: Alex, Steve”. Może ją uruchomić każdy.
 
 ## /report
 
