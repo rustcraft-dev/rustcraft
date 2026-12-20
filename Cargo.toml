@@ -153,3 +153,6 @@ too_many_arguments = "allow"
 # The server follows a player whose public address changes (vendor/renetcode/README.rustcraft.md)
 [patch.crates-io]
 renetcode = { path = "vendor/renetcode" }
+# The GPU preprocessing reuses its bind groups, and the shadows skip a pass they do not need
+# (vendor/bevy_pbr/README.rustcraft.md)
+bevy_pbr = { path = "vendor/bevy_pbr" }

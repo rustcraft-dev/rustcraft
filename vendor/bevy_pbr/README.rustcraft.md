@@ -1,0 +1,20 @@
+# bevy_pbr 0.20.1, patched
+
+The sources of [bevy_pbr 0.20.1](https://crates.io/crates/bevy_pbr/0.20.1), put in its place by
+`[patch.crates-io]` in the root `Cargo.toml`. Three changes, each marked `Rustcraft` in the code:
+
+- `src/render/bind_group_cache.rs`, used by `src/render/gpu_preprocess.rs`: the bind groups of the
+  GPU preprocessing are reused from frame to frame while their layout and resources stay the same,
+  instead of being made again for every view and phase each frame (more than half a millisecond of
+  the render thread a frame in the bench, `target/bench-bevy`). The crate depends on `wgpu` for it,
+  the version `bevy_render` uses.
+- `src/render/light.rs` (`shadow_pass`): without occlusion culling, the late shadow phase builds no
+  indirect parameters, as it draws nothing.
+- `src/atmosphere/resources.rs` and `src/atmosphere/node.rs`: the transmittance and
+  multiple-scattering tables of the sky depend only on the atmosphere and its settings, not on
+  the sun or the view, so they are drawn once and again only when one of those (or one of their
+  textures) changes, or after a frame without them (`AtmosphereStaticLuts`), instead of every
+  frame.
+
+To update it, copy the sources of the new version (without `Cargo.toml.orig`), apply the changes
+again, and drop each one Bevy makes itself.
