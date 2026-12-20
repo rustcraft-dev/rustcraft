@@ -62,7 +62,7 @@ renetcode = "2.0"
 jpeg-decoder = { version = "0.3.1", default-features = false }
 
 backtrace = "0.3"
-base64 = "0.22"
+base64 = "0.23"
 bincode = "1.3.3"
 chrono = { version = "0.4", default-features = false }
 clap = "4.5.19"
@@ -95,7 +95,7 @@ sys-locale = "0.3"
 tempfile = "3"
 # Read and written without `display`: the manifests of the packs (`pack.toml`)
 toml = { version = "1.1", default-features = false, features = ["std", "parse", "serde"] }
-ulid = "1.1.4"
+ulid = "3"
 ureq = { version = "3", default-features = false }
 uuid = { version = "1", default-features = false }
 wasmtime = { version = "51", default-features = false }

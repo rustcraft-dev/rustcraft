@@ -45,7 +45,7 @@ use crate::init::ServerTime;
 use crate::world::data::ServerWorldMap;
 
 pub(crate) fn create_new_mob_id() -> u128 {
-    Ulid::new().0
+    Ulid::generate().0
 }
 
 /// Adds `mob` to the world under a new id, which it returns. The clients that have it within
