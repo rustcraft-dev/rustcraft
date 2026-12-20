@@ -99,7 +99,7 @@ jobs:
     # on an error starts again from where it was once it is fixed
     - name: Restore the Rust build
       id: cache
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: |
           ~/.cargo/registry/index
@@ -135,7 +135,7 @@ jobs:
     - name: Save the Rust build
       if: always() && steps.cache.outcome == 'success'
       continue-on-error: true
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: |
           ~/.cargo/registry/index

@@ -68,7 +68,7 @@ runs:
   # from the 10 GB repo quota.
   - name: Cache the mods' compiled code
     if: inputs.wasm-cache == 'true' && inputs.save-cache == 'true' && github.ref == 'refs/heads/main'
-    uses: actions/cache@v4
+    uses: actions/cache@v6
     with:
       path: ~/.cache/rustcraft/wasm
       key: >-
@@ -78,7 +78,7 @@ runs:
 
   - name: Restore the mods' compiled code
     if: inputs.wasm-cache == 'true' && !(inputs.save-cache == 'true' && github.ref == 'refs/heads/main')
-    uses: actions/cache/restore@v4
+    uses: actions/cache/restore@v6
     with:
       path: ~/.cache/rustcraft/wasm
       key: >-
@@ -107,7 +107,7 @@ runs:
 
   - name: Cache the shaders compiled by lavapipe
     if: inputs.shader-cache != '' && github.ref == 'refs/heads/main'
-    uses: actions/cache@v4
+    uses: actions/cache@v6
     with:
       path: |
         ~/.cache/mesa_shader_cache
@@ -119,7 +119,7 @@ runs:
 
   - name: Restore the shaders compiled by lavapipe
     if: inputs.shader-cache != '' && github.ref != 'refs/heads/main'
-    uses: actions/cache/restore@v4
+    uses: actions/cache/restore@v6
     with:
       path: |
         ~/.cache/mesa_shader_cache
