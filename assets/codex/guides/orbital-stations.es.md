@@ -26,6 +26,24 @@ Dentro de una estación, todo funciona como en el mundo normal: cofres, hornos, 
 
 Romper el núcleo no deshace la estación: sigue en su órbita.
 
+## Peso a bordo: el generador de gravedad
+
+Un [[GravityGenerator|generador de gravedad]] da a una sala cerrada el peso del suelo. Fabrícalo con hierro, cobre y una [[Battery|batería]], colócalo en una pared de la sala, con la cara hacia dentro, y aliméntalo con energía.
+
+- Su peso tira siempre hacia abajo, vaya hacia donde vaya la estación: construye suelos, no paredes para estar de pie.
+- Gasta 2 kW por cada 1 000 casillas de su sala. Si le llega menos, la sala pesa menos, en proporción; sin energía, nada.
+- La sala tiene que estar cerrada: abre una puerta o rompe una pared, y la sala no pesa nada hasta que vuelva a cerrarse. En una estación, una sala puede tener hasta 32 768 casillas, ocho veces más que en el suelo o en el espacio abierto: una nave, un hangar.
+- Un [[GravityCrystal|cristal de gravedad]] cercano sigue mandando sobre él. Jugadores, animales y objetos tirados lo notan todos; el HUD muestra cuánto pesas donde pesas menos que en el suelo.
+
+## Hangares
+
+Un hangar deja entrar y salir naves sin perder su aire.
+
+- **Los paneles de hangar** ([[HangarPanel|panel de hangar]]) forman su puerta. Los paneles unidos cara a cara son una sola puerta, sea cual sea su tamaño, hasta 1 024 paneles. Una señal en cualquiera de ellos, una palanca, un botón o un cable, los recoge todos a la vez: un panel recogido es un marco fino que atraviesan jugadores, naves y aire. Cuando la señal se apaga, la puerta vuelve, pero nunca sobre un jugador ni una nave: espera a que el paso esté libre.
+- **Las cortinas de aire** ([[HangarCurtain|cortina de aire]]) retienen el aire. Conéctalas a una red eléctrica como cualquier máquina: alimentado, cada bloque es una tenue lámina de luz que mantiene el aire de la sala dentro, mientras jugadores, naves y objetos la atraviesan. Sin energía, o apagada por la señal, una cortina no es más que una abertura. Cada bloque gasta 100 W.
+
+Pon una pared de cortinas justo por dentro de la puerta: abre los paneles y el hangar conserva su aire mientras una nave cruza la cortina. Ciérralos de nuevo antes de que falle la energía.
+
 ## Volver
 
 Sal de la estación volando lejos de sus bloques, con un jetpack o una nave: vuelves al espacio abierto, moviéndote aún con la estación. Desde ahí baja a la Tierra como en cualquier viaje espacial. Para regresar a la estación, vuela hacia ella igual que hacia una nave: en cuanto te acerques, vuelves a estar a bordo.

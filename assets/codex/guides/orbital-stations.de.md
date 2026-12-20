@@ -26,6 +26,24 @@ In ihrem Inneren verhält sich eine Station wie die normale Welt: Truhen, Öfen,
 
 Den Kern abzubauen hebt die Station nicht auf: Sie bleibt auf ihrer Umlaufbahn.
 
+## Gewicht an Bord: der Schwerkraftgenerator
+
+Ein [[GravityGenerator|Schwerkraftgenerator]] gibt einem abgeschlossenen Raum das Gewicht des Bodens. Stell ihn aus Eisen, Kupfer und einer [[Battery|Batterie]] her, setz ihn in eine Wand des Raums, die Vorderseite nach innen, und versorg ihn mit Strom.
+
+- Sein Gewicht zieht immer nach unten, wohin die Station auch fliegt: Bau Böden, keine Wände zum Stehen.
+- Er braucht 2 kW je 1 000 Felder seines Raums. Bekommt er weniger, wiegt der Raum anteilig weniger; ohne Strom gar nichts.
+- Der Raum muss dicht sein: Öffnest du eine Tür oder brichst eine Wand ab, wiegt der Raum nichts, bis er wieder geschlossen ist. In einer Station darf ein Raum bis zu 32 768 Felder groß sein, achtmal so groß wie am Boden oder im offenen All: eine Halle, ein Hangar.
+- Ein [[GravityCrystal|Schwerkraftkristall]] in der Nähe hat weiter Vorrang. Spieler, Tiere und fallengelassene Gegenstände spüren ihn alle; das HUD zeigt, wie viel du wiegst, wo es weniger ist als am Boden.
+
+## Hangars
+
+Ein Hangar lässt Schiffe hinein und hinaus, ohne seine Luft zu verlieren.
+
+- **Hangarplatten** ([[HangarPanel|Hangarplatte]]) bilden sein Tor. Platten, die Seite an Seite liegen, sind ein Tor, egal wie groß, bis zu 1 024 Platten. Ein Signal an einer davon, ein Hebel, ein Knopf oder ein Kabel, zieht sie alle auf einmal ein: Eine eingezogene Platte ist ein schmaler Rahmen, durch den Spieler, Schiffe und die Luft gehen. Endet das Signal, kommt das Tor zurück, aber nie auf einen Spieler oder ein Schiff: Es wartet, bis der Weg frei ist.
+- **Luftvorhänge** ([[HangarCurtain|Luftvorhang]]) halten die Luft. Schließ sie wie jede Maschine an ein Stromnetz an: Versorgt ist jeder Block ein schwacher Lichtschleier, der die Luft des Raums drinnen hält, während Spieler, Schiffe und Gegenstände hindurchgehen. Ohne Strom oder vom Signal abgeschaltet ist ein Vorhang nur eine Öffnung. Jeder Block braucht 100 W.
+
+Setz eine Wand aus Vorhängen direkt innen vor das Tor: Öffne die Platten, und der Hangar behält seine Luft, während ein Schiff durch den Vorhang fliegt. Schließ sie wieder, bevor der Strom ausfällt.
+
 ## Zurückkehren
 
 Verlass die Station, indem du mit Jetpack oder Schiff weit genug von ihren Blöcken wegfliegst: Du bist wieder im freien All und bewegst dich noch mit ihr mit. Von dort fliegst du wie von jeder Raumfahrt zurück zur Erde. Um zur Station zurückzukehren, flieg auf sie zu wie auf ein Schiff: Nah genug bist du wieder an Bord.

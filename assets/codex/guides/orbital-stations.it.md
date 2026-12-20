@@ -26,6 +26,24 @@ All'interno della sua stazione, una stazione è il mondo normale: bauli, fornaci
 
 Rompere il nucleo non annulla la stazione: resta sulla sua orbita.
 
+## Peso a bordo: il generatore di gravità
+
+Un [[GravityGenerator|generatore di gravità]] dà a una stanza sigillata il peso del suolo. Fabbricalo con ferro, rame e una [[Battery|batteria]], mettilo in una parete della stanza, con la faccia verso l'interno, e alimentalo.
+
+- Il suo peso tira sempre verso il basso, ovunque vada la stazione: costruisci pavimenti, non pareti su cui stare in piedi.
+- Consuma 2 kW ogni 1 000 caselle della sua stanza. Se riceve meno, la stanza pesa meno, in proporzione; senza energia, niente.
+- La stanza deve essere sigillata: apri una porta o rompi una parete, e la stanza non pesa nulla finché non viene richiusa. In una stazione una stanza può arrivare a 32 768 caselle, otto volte quanto può essere a terra o nello spazio aperto: una sala, un hangar.
+- Un [[GravityCrystal|cristallo di gravità]] vicino ha ancora la meglio su di esso. Giocatori, animali e oggetti a terra lo sentono tutti; l'HUD mostra quanto pesi dove pesi meno che a terra.
+
+## Hangar
+
+Un hangar fa entrare e uscire le navi senza perdere la sua aria.
+
+- **I pannelli da hangar** ([[HangarPanel|pannello da hangar]]) formano la sua porta. I pannelli uniti faccia a faccia sono una sola porta, di qualunque dimensione, fino a 1 024 pannelli. Un segnale su uno qualsiasi, una leva, un pulsante o un cavo, li ritrae tutti insieme: un pannello ritratto è una cornice sottile che giocatori, navi e aria attraversano. Quando il segnale cessa, la porta torna, ma mai su un giocatore o una nave: aspetta che il passaggio sia libero.
+- **Le tende d'aria** ([[HangarCurtain|tenda d'aria]]) trattengono l'aria. Collegale a una rete elettrica come qualsiasi macchina: alimentato, ogni blocco è un velo di luce tenue che tiene dentro l'aria della stanza, mentre giocatori, navi e oggetti lo attraversano. Senza energia, o spenta dal segnale, una tenda è solo un'apertura. Ogni blocco consuma 100 W.
+
+Metti una parete di tende appena dentro la porta: apri i pannelli e l'hangar conserva la sua aria mentre una nave attraversa la tenda. Richiudili prima che manchi l'energia.
+
 ## Tornare
 
 Lascia la stazione volando fuori da essa, con un jetpack o una nave, abbastanza lontano dai suoi blocchi: torni nello spazio aperto, continuando a muoverti con la stazione. Da lì, scendi verso la Terra come da qualsiasi viaggio spaziale. Per tornare alla stazione, vola verso di essa come verso una nave: una volta vicino, sei di nuovo a bordo.
