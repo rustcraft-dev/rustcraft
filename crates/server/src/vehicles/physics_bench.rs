@@ -26,9 +26,20 @@ use crate::world::data::world_dir;
 /// distance of a player standing among them loads them.
 const LOADED_AROUND: i32 = 3;
 
-/// The world named by the environment, its chunks around its vehicles loaded from its files, and
-/// one player standing beside its first vehicle, or far from them all when `player_far`.
-fn saved_world(player_far: bool) -> Option<ServerWorldMap> {
+/// Where the player of a benchmark is.
+#[derive(Clone, Copy, Debug)]
+enum Stand {
+    /// Beside the first vehicle, the chunks around every vehicle loaded.
+    Among,
+    /// Far from them all, the chunks around every vehicle loaded all the same.
+    FarLoaded,
+    /// Far from them all, none of their chunks loaded: as a player who went away leaves them.
+    Away,
+}
+
+/// The world named by the environment, its chunks around its vehicles loaded from its files
+/// (but `Stand::Away`), and one player standing as `stand` says.
+fn saved_world(stand: Stand) -> Option<ServerWorldMap> {
     let game = std::env::var("RUSTCRAFT_BENCH_GAME").ok()?;
     let world = std::env::var("RUSTCRAFT_BENCH_WORLD").ok()?;
     let paths = shared::paths::GameFolderPaths {
@@ -56,6 +67,9 @@ fn saved_world(player_far: bool) -> Option<ServerWorldMap> {
             }
         }
     }
+    if matches!(stand, Stand::Away) {
+        wanted.clear();
+    }
     for pos in wanted {
         let pos = IVec3::from_array(pos);
         if let Some(chunk) = read_chunk(&chunks_dir, pos) {
@@ -63,10 +77,9 @@ fn saved_world(player_far: bool) -> Option<ServerWorldMap> {
         }
     }
     map.chunks.take_changed_blocks();
-    let at = if player_far {
-        Vec3::new(100_000.0, 80.0, 100_000.0)
-    } else {
-        centres.first().copied().unwrap_or_default() + Vec3::new(4.0, 2.0, 4.0)
+    let at = match stand {
+        Stand::Among => centres.first().copied().unwrap_or_default() + Vec3::new(4.0, 2.0, 4.0),
+        Stand::FarLoaded | Stand::Away => Vec3::new(100_000.0, 80.0, 100_000.0),
     };
     let id = PlayerId::default();
     map.players.insert(
@@ -85,9 +98,16 @@ fn print_world(map: &ServerWorldMap, physics: &VehiclePhysics) {
         .iter()
         .filter(|(id, _)| physics.is_resting(*id))
         .count();
+    let frozen = physics.bodies.values().filter(|body| body.frozen).count();
+    let asleep = physics
+        .bodies
+        .values()
+        .filter_map(|body| physics.world.bodies.get(body.handle))
+        .filter(|rb| rb.is_sleeping())
+        .count();
     println!(
-        "{} vehicles ({blocks} blocks, {anchored} anchored, {rails} on rails, {resting} resting), \
-         {} terrain chunks solid",
+        "{} vehicles ({blocks} blocks, {anchored} anchored, {rails} on rails, {resting} resting: \
+         {frozen} frozen, {asleep} asleep), {} terrain chunks solid",
         vehicles.len(),
         physics.terrain_chunks()
     );
@@ -98,8 +118,8 @@ fn print_world(map: &ServerWorldMap, physics: &VehiclePhysics) {
 #[test]
 #[ignore = "benchmark: run it in release with --ignored"]
 fn bench_resting_vehicles() {
-    for player_far in [false, true] {
-        let Some(map) = saved_world(player_far) else {
+    for stand in [Stand::Among, Stand::FarLoaded, Stand::Away] {
+        let Some(map) = saved_world(stand) else {
             println!("set RUSTCRAFT_BENCH_GAME and RUSTCRAFT_BENCH_WORLD");
             return;
         };
@@ -117,9 +137,9 @@ fn bench_resting_vehicles() {
             app.world().resource::<ServerWorldMap>(),
             app.world().resource::<VehiclePhysics>(),
         );
-        let ticks = 600;
+        let ticks = 1800;
         let mut samples = Vec::new();
-        for tick in 600..600 + ticks {
+        for tick in 600..600 + ticks as u64 {
             app.world_mut().resource_mut::<RealtimeTick>().0 = tick;
             let start = Instant::now();
             app.update();
@@ -127,9 +147,10 @@ fn bench_resting_vehicles() {
         }
         let total: f64 = samples.iter().sum();
         samples.sort_by(f64::total_cmp);
+        // a mean, not a median: some of the work is done once in 6 or 10 ticks
         println!(
-            "player {}: {:.3} ms a tick on average (median {:.3}, max {:.3}): {:.1} ms a second at 60 Hz",
-            if player_far { "far" } else { "among them" },
+            "{stand:?}: {:.3} ms a tick on average (median {:.3}, max {:.3}): {:.1} ms a second \
+             at 60 Hz",
             total / ticks as f64,
             samples[samples.len() / 2],
             samples[samples.len() - 1],
