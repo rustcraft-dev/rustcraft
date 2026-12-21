@@ -77,11 +77,20 @@ export const isKey = (key: string): key is Key => key in en;
 
 export const hasText = (lang: Lang, key: string) => lang === DEFAULT_LANG || key in (dictionaries[lang] ?? {});
 
-/** The languages of a site: English, and every one with a text under its prefix. */
+const langsByApp = new Map<App, Lang[]>();
+/**
+ * The languages of a site: English, and every one with a text under its prefix. Kept once
+ * counted: every link of every page asks, and the dictionaries do not change.
+ */
 export function langsOf(app: App): Lang[] {
-	return LANGS.map((l) => l.code).filter(
-		(code) => code === DEFAULT_LANG || Object.keys(dictionaries[code] ?? {}).some((key) => key.startsWith(`${app}.`))
-	);
+	let found = langsByApp.get(app);
+	if (!found) {
+		found = LANGS.map((l) => l.code).filter(
+			(code) => code === DEFAULT_LANG || Object.keys(dictionaries[code] ?? {}).some((key) => key.startsWith(`${app}.`))
+		);
+		langsByApp.set(app, found);
+	}
+	return found;
 }
 
 /**
