@@ -377,6 +377,20 @@ impl Chunk {
         }
     }
 
+    /// Whether a block of the chunk is one `wanted` takes. A palette that holds no such kind
+    /// answers without walking the cells (it may keep kinds no cell holds any more, which are
+    /// walked for).
+    pub fn holds_any(&self, wanted: impl Fn(&BlockData) -> bool) -> bool {
+        match &self.cells {
+            Cells::Uniform(cell) => cell.as_ref().is_some_and(wanted),
+            Cells::Paletted(paletted) => {
+                paletted.palette.iter().flatten().any(&wanted)
+                    && self.iter().any(|(_, block)| wanted(block))
+            }
+            Cells::Varied(_) => self.iter().any(|(_, block)| wanted(block)),
+        }
+    }
+
     /// The blocks of the chunk with their local position, in ascending order of `x`, then `y`,
     /// then `z`.
     pub fn iter(&self) -> impl Iterator<Item = (IVec3, &BlockData)> {
@@ -831,6 +845,39 @@ mod tests {
         assert!(matches!(chunk.cells, Cells::Paletted(_)));
         assert_eq!(chunk.get(IVec3::ONE), Some(&kind(399)));
         assert_eq!(chunk.iter().count(), 1);
+    }
+
+    /// The bug caught: `holds_any` answering from the palette alone, which keeps the kinds no
+    /// cell holds any more, or missing a block held uniform, by palette or cell by cell.
+    #[test]
+    fn holds_any_answers_as_a_walk_of_the_blocks() {
+        let wanted = |chunk: &Chunk, id: BlockId| {
+            let walked = chunk.iter().any(|(_, block)| block.id == id);
+            assert_eq!(chunk.holds_any(|block| block.id == id), walked);
+            walked
+        };
+        assert!(!wanted(&Chunk::new(), BlockId::Stone));
+        assert!(wanted(
+            &Chunk::filled(block(BlockId::Stone)),
+            BlockId::Stone
+        ));
+        let mut chunk = Chunk::filled(block(BlockId::Stone));
+        chunk.set(IVec3::ONE, block(BlockId::Glass));
+        assert!(wanted(&chunk, BlockId::Glass));
+        // the palette keeps the glass gone
+        chunk.set(IVec3::ONE, block(BlockId::Stone));
+        assert!(matches!(chunk.cells, Cells::Paletted(_)));
+        assert!(!wanted(&chunk, BlockId::Glass));
+        assert!(wanted(&chunk, BlockId::Stone));
+        let mut varied = Chunk::new();
+        for i in 0..300 {
+            varied.set(Chunk::local_pos(i), kind(i));
+        }
+        varied.set(Chunk::local_pos(300), block(BlockId::Glass));
+        assert!(matches!(varied.cells, Cells::Varied(_)));
+        assert!(wanted(&varied, BlockId::Glass));
+        varied.remove(Chunk::local_pos(300));
+        assert!(!wanted(&varied, BlockId::Glass));
     }
 
     #[test]

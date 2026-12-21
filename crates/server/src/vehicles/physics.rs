@@ -517,7 +517,7 @@ fn fold(chunks: &mut ChunkMap) {
     let mut folded = Vec::new();
     for (id, vehicle) in chunks.vehicles().iter() {
         let has = |legs: bool| {
-            vehicle.blocks().any(|(_, block)| {
+            vehicle.holds_any(|block| {
                 if legs {
                     block.id == BlockId::LandingLeg
                 } else {
@@ -3633,3 +3633,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "physics_bench.rs"]
+mod bench;

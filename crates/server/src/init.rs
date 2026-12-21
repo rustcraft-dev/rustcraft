@@ -783,7 +783,7 @@ fn warn_missing_packs(manifest: &shared::WorldManifest, paths: &GameFolderPaths)
 /// The world saved under `world_name`, or a new one when nothing was saved yet, with its
 /// seed, how it is generated, its time in ticks, its weather and its format version. Its chunks are read from their files as the
 /// players need them.
-fn load_world(
+pub(crate) fn load_world(
     world_name: &str,
     game_folder_paths: &GameFolderPaths,
     new_world: &NewWorldSettings,

@@ -711,6 +711,15 @@ impl Vehicle {
         })
     }
 
+    /// Whether one of its blocks is one `wanted` takes: as `blocks().any(..)`, without walking
+    /// the cells of the chunks that hold no such kind (`Chunk::holds_any`).
+    pub fn holds_any(&self, wanted: impl Fn(&BlockData) -> bool) -> bool {
+        self.grid
+            .chunk_positions()
+            .filter_map(|chunk_pos| self.grid.chunk(chunk_pos))
+            .any(|chunk| chunk.holds_any(&wanted))
+    }
+
     /// The chunks that hold blocks, to send or save.
     pub fn chunks(&self) -> std::collections::HashMap<IVec3, Chunk> {
         self.grid
