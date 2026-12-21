@@ -409,6 +409,11 @@ impl WorldWriter {
         let thread = std::thread::Builder::new()
             .name("world-writer".into())
             .spawn(move || {
+                // In a solo world, its threads made the client's frames a third longer while
+                // they encoded the regions of a save, competing with them at the same priority:
+                // they give way as the generation's do, the threads that write the regions of a
+                // job, which this thread starts, with it
+                super::pool::give_way_if_integrated("the world writer");
                 // Ends once the sender is dropped and the queue is empty
                 for job in queue {
                     // The tick thread may be gone already

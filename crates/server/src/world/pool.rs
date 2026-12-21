@@ -80,26 +80,46 @@ pub(crate) fn generation_pool() -> &'static TaskPool {
         let builder = TaskPoolBuilder::new()
             .num_threads(pool_threads())
             .thread_name("Server Generation Pool".to_string());
-        // Not in the tests, which have no player to give way to: on a machine loaded at the
-        // normal priority, threads at 10 were left without a turn for minutes
         #[cfg(target_os = "linux")]
-        let full_priority = cfg!(test) || FULL_PRIORITY.load(Ordering::Relaxed);
-        #[cfg(target_os = "linux")]
-        let builder = if integrated() && !full_priority {
-            builder.on_thread_spawn(|| {
-                // this thread only: on Linux, a thread is a process of its own to setpriority
-                let thread = rustix::thread::gettid();
-                if let Err(err) =
-                    rustix::process::setpriority_process(Some(thread), INTEGRATED_GENERATION_NICE)
-                {
-                    bevy::log::debug!("Could not lower the priority of a generation thread: {err}");
-                }
-            })
+        let builder = if gives_way() {
+            builder.on_thread_spawn(|| give_way("a generation thread"))
         } else {
             builder
         };
         builder.build()
     })
+}
+
+/// Whether the background threads of the server give way to the client's: in an integrated
+/// server, but not in the tests, which have no player to give way to: on a machine loaded at
+/// the normal priority, threads at 10 were left without a turn for minutes.
+#[cfg(target_os = "linux")]
+fn gives_way() -> bool {
+    integrated() && !cfg!(test) && !FULL_PRIORITY.load(Ordering::Relaxed)
+}
+
+/// Lowers the priority of the calling thread, `what`, to that of the generation threads
+/// (`INTEGRATED_GENERATION_NICE`), and the threads it starts later with it.
+#[cfg(target_os = "linux")]
+fn give_way(what: &str) {
+    // this thread only: on Linux, a thread is a process of its own to setpriority
+    let thread = rustix::thread::gettid();
+    if let Err(err) = rustix::process::setpriority_process(Some(thread), INTEGRATED_GENERATION_NICE)
+    {
+        bevy::log::debug!("Could not lower the priority of {what}: {err}");
+    }
+}
+
+/// In an integrated server, lowers the priority of the calling thread of the background work
+/// `what`, and of the threads it starts later, to that of the generation threads: the client's
+/// frames run first. Elsewhere, does nothing.
+pub(crate) fn give_way_if_integrated(what: &str) {
+    #[cfg(target_os = "linux")]
+    if gives_way() {
+        give_way(what);
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = what;
 }
 
 static GENERATION_POOL: OnceLock<TaskPool> = OnceLock::new();
