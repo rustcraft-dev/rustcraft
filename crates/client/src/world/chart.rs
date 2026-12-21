@@ -23,7 +23,6 @@ use std::sync::Arc;
 use bevy::asset::{load_embedded_asset, RenderAssetUsages};
 use bevy::camera::primitives::{Aabb, MeshAabb};
 use bevy::camera::visibility::NoAutoAabb;
-use bevy::ecs::entity::EntityHashMap;
 use bevy::gizmos::{GizmoAsset, GizmoHandles, GizmoMeshSystems};
 use bevy::math::{DMat3, DQuat, DVec3, Vec3A};
 use bevy::mesh::MeshTag;
@@ -1064,14 +1063,25 @@ fn cut_the_chunks_that_dissolve(
     }
 }
 
-/// The transforms the world knows of what is drawn in the chart, while Bevy reads them, and how
-/// each was drawn; those of the frame before, kept for their room; and where the charts were
-/// when they were drawn.
+/// The frames `bend_the_bodies` bent the bodies in, counted, and whether it did in the last one
+/// (there was a chart); where the charts were when it did; and the bodies it bent for the first
+/// time in this frame, whose `Bend` its commands add later, with where they are in the map.
 #[derive(Resource, Default)]
 struct Bent {
-    now: EntityHashMap<(Transform, Transform)>,
-    before: EntityHashMap<(Transform, Transform)>,
+    frame: u32,
+    bending: bool,
     charts: Charted,
+    new: Vec<(Entity, Transform)>,
+}
+
+/// Where a body is in the map and where it was drawn, in the frame `frame` of `Bent`: kept with
+/// the body, as its transform is read each frame beside it, where a map of the bodies was looked
+/// up twice a body in every frame (0.2 ms a frame for some 2,000 bodies, 2026-12-21).
+#[derive(Component, Clone, Copy)]
+struct Bend {
+    known: Transform,
+    drawn: Transform,
+    frame: u32,
 }
 
 /// Where the camera of each chart is and the ball it is over (`Chart::new`), by slot: a body
@@ -1092,14 +1102,25 @@ type Bendable = (
 fn bend_the_bodies(
     world_chart: Res<WorldChart>,
     mut bent: ResMut<Bent>,
-    mut bodies: Query<(Entity, &mut Transform, Has<Camera>), Bendable>,
+    mut bodies: Query<(Entity, &mut Transform, Has<Camera>, Option<&mut Bend>), Bendable>,
+    mut commands: Commands,
 ) {
+    let last = bent.frame;
+    let was_bending = std::mem::take(&mut bent.bending);
     if world_chart.charts().next().is_none() {
         // once, for them to be read again where they are
         bent.charts = Charted::default();
-        for (entity, _) in bent.now.drain() {
-            if let Ok((_, mut transform, _)) = bodies.get_mut(entity) {
-                transform.set_changed();
+        if was_bending {
+            let new = std::mem::take(&mut bent.new);
+            for (_, mut transform, _, bend) in &mut bodies {
+                if bend.is_some_and(|bend| bend.frame == last) {
+                    transform.set_changed();
+                }
+            }
+            for (entity, _) in new {
+                if let Ok((_, mut transform, _, _)) = bodies.get_mut(entity) {
+                    transform.set_changed();
+                }
             }
         }
         return;
@@ -1109,20 +1130,24 @@ fn bend_the_bodies(
     for (slot, chart) in world_chart.charts() {
         charts[slot] = Some((chart.centre, *chart.sheets()));
     }
+    let frame = last.wrapping_add(1);
     let Bent {
-        now,
-        before,
         charts: charted,
+        new,
+        ..
     } = &mut *bent;
     let same_charts = std::mem::replace(charted, charts) == charts;
-    std::mem::swap(now, before);
-    now.clear();
-    for (entity, mut transform, is_camera) in &mut bodies {
+    // those bent the frame before for the first time have their `Bend` now
+    new.clear();
+    for (entity, mut transform, is_camera, bend) in &mut bodies {
         let known = *transform;
-        let was = before.get(&entity);
+        let was = bend
+            .as_deref()
+            .filter(|bend| was_bending && bend.frame == last)
+            .map(|bend| (bend.known, bend.drawn));
         // what stays where it was through the same charts is drawn where it was
         let drawn = match was {
-            Some((was_known, was_drawn)) if same_charts && *was_known == known => *was_drawn,
+            Some((was_known, was_drawn)) if same_charts && was_known == known => was_drawn,
             _ => {
                 // through the chart of the ball it stands on: no other camera sees it
                 let mut drawn = world_chart
@@ -1134,19 +1159,43 @@ fn bend_the_bodies(
                 drawn
             }
         };
-        if was.is_some_and(|(_, was)| *was == drawn) {
+        if was.is_some_and(|(_, was)| was == drawn) {
             *transform.bypass_change_detection() = drawn;
         } else {
             *transform = drawn;
         }
-        now.insert(entity, (known, drawn));
+        let now = Bend {
+            known,
+            drawn,
+            frame,
+        };
+        match bend {
+            Some(mut bend) => *bend.bypass_change_detection() = now,
+            None => {
+                commands.entity(entity).try_insert(now);
+                new.push((entity, known));
+            }
+        }
     }
+    bent.frame = frame;
+    bent.bending = true;
 }
 
 /// Gives the bodies back to where they are in the map, once Bevy read where they are drawn.
-fn give_the_bodies_back(bent: Res<Bent>, mut bodies: Query<&mut Transform, Bendable>) {
-    for (entity, (known, _)) in &bent.now {
-        if let Ok(mut transform) = bodies.get_mut(*entity) {
+fn give_the_bodies_back(
+    bent: Res<Bent>,
+    mut bodies: Query<(&mut Transform, Option<&Bend>), Bendable>,
+) {
+    if !bent.bending {
+        return;
+    }
+    for (mut transform, bend) in &mut bodies {
+        if let Some(bend) = bend.filter(|bend| bend.frame == bent.frame) {
+            *transform.bypass_change_detection() = bend.known;
+        }
+    }
+    for (entity, known) in &bent.new {
+        if let Ok((mut transform, _)) = bodies.get_mut(*entity) {
             *transform.bypass_change_detection() = *known;
         }
     }
@@ -1680,5 +1729,57 @@ mod bench {
         timed("ball_layers(earth) (render world)", 10, || {
             std::hint::black_box(ball_layers(&earth, 1));
         });
+    }
+
+    /// What the bend of the bodies (`bend_the_bodies`, `give_the_bodies_back`) costs a frame
+    /// with 2,000 bodies standing still under the chart of the Earth: the median frame with them,
+    /// less that without them.
+    #[test]
+    #[ignore = "benchmark: run it in release with --ignored"]
+    fn bench_chart_bodies() {
+        let earth = Arc::new(Ball::new(Sheets::earth()));
+        let frame = |bend: bool| {
+            let mut app = App::new();
+            app.add_plugins(bevy::transform::TransformPlugin);
+            if bend {
+                app.insert_resource(WorldChart {
+                    chart: Some(Chart::new(earth.clone(), Vec3::new(20.0, 70.0, 10.0))),
+                    ..default()
+                })
+                .init_resource::<Bent>()
+                .add_systems(
+                    PostUpdate,
+                    (
+                        bend_the_bodies.before(bevy::transform::systems::mark_dirty_trees),
+                        give_the_bodies_back
+                            .after(bevy::transform::systems::sync_simple_transforms),
+                    )
+                        .in_set(TransformSystems::Propagate),
+                );
+            }
+            for i in 0..2_000 {
+                let (x, z) = ((i % 50) as f32 * 7.0 - 175.0, (i / 50) as f32 * 7.0 - 140.0);
+                app.world_mut()
+                    .spawn((Transform::from_xyz(x, 66.0, z), Visibility::default()));
+            }
+            for _ in 0..20 {
+                app.update();
+            }
+            // the median frame: the machine's other work stretches some
+            let mut frames: Vec<f64> = (0..1_000)
+                .map(|_| {
+                    let start = Instant::now();
+                    app.update();
+                    start.elapsed().as_secs_f64() * 1000.0
+                })
+                .collect();
+            frames.sort_by(f64::total_cmp);
+            frames[frames.len() / 2]
+        };
+        let (with, without) = (frame(true), frame(false));
+        println!(
+            "bench_chart bend of 2,000 still bodies: {:.3} ms a frame ({with:.3} - {without:.3})",
+            with - without
+        );
     }
 }
