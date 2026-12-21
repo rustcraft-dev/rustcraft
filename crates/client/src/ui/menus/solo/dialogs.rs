@@ -3,6 +3,7 @@
 
 use crate::i18n::{tr, trf};
 use std::io;
+use std::path::Path;
 
 use bevy::{
     ecs::component::Mutable,
@@ -17,8 +18,9 @@ use shared::world::{hostiles::Difficulty, WorldPreset};
 use shared::GameFolderPaths;
 
 use super::super::worlds::{
-    check_world_name, create_world, delete_world, elapsed_since, format_size, free_world_name,
-    parse_seed, played_ago, rename_world, NewWorldOptions, WorldSummary, MAX_WORLD_NAME_LENGTH,
+    check_world_name, create_world, delete_world, elapsed_since, folder_size, format_size,
+    free_world_name, parse_seed, played_ago, rename_world, NewWorldOptions, WorldSummary,
+    MAX_WORLD_NAME_LENGTH,
 };
 use super::super::MenuState;
 use super::WorldCard;
@@ -573,17 +575,20 @@ fn rename_world_on_submit(
     }
 }
 
-/// Asks before deleting `world`, Cancel focused. Delete deletes it and lists the worlds again,
+/// Asks before deleting `world`, of the folder `saves`, Cancel focused. Delete deletes it and lists the worlds again,
 /// the focus on the card of `next`; a failure shows under the buttons of the detail pane.
 pub fn open_delete_world_dialog(
     commands: &mut Commands,
     assets: &AssetServer,
     focus: &InputFocus,
+    saves: &Path,
     world: &WorldSummary,
     next: Option<String>,
 ) -> Entity {
     let title = trf("worlds.delete_title", &[("world", &world.name)]);
-    let body = trf("worlds.delete_body", &[("size", &format_size(world.size))]);
+    // not measured yet when the player is quick: this world alone is, then
+    let size = (world.size).unwrap_or_else(|| folder_size(&saves.join(&world.name)));
+    let body = trf("worlds.delete_body", &[("size", &format_size(size))]);
     let dialog = Dialog {
         title: &title,
         body: &body,

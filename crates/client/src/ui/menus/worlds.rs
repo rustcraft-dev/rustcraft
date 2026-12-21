@@ -34,14 +34,15 @@ pub struct WorldSummary {
     pub day: Option<u64>,
     /// When the world was last saved.
     pub played: SystemTime,
-    /// The bytes of every file of the world's folder.
-    pub size: u64,
+    /// The bytes of every file of the world's folder (`folder_size`), `None` until measured: a
+    /// first reading of thousands of files takes the disk hundreds of milliseconds.
+    pub size: Option<u64>,
 }
 
 /// The folders of `saves` holding a `world.ron`, newest `world.ron` first, ties by name
 /// ascending. `name` is the folder name (what Play loads); seed and day come from `world.ron`,
 /// and are `None` when it cannot be read. Names that are not UTF-8 are skipped; a missing or
-/// unreadable `saves` gives none. Creates nothing.
+/// unreadable `saves` gives none. Creates nothing, and leaves the sizes to `folder_size`.
 pub fn list_worlds(saves: &Path) -> Vec<WorldSummary> {
     let Ok(entries) = fs::read_dir(saves) else {
         return Vec::new();
@@ -64,7 +65,7 @@ pub fn list_worlds(saves: &Path) -> Vec<WorldSummary> {
                 seed: meta.map(|(seed, _)| seed.0),
                 day: meta.map(|(_, time)| day_of(time)),
                 played,
-                size: folder_size(&folder),
+                size: None,
             })
         })
         .collect();
@@ -163,7 +164,7 @@ fn read_meta(folder: &Path) -> Option<WorldMeta> {
 
 /// The bytes of every file under `folder`. Links are not followed, and what cannot be read
 /// counts for nothing.
-fn folder_size(folder: &Path) -> u64 {
+pub fn folder_size(folder: &Path) -> u64 {
     let Ok(entries) = fs::read_dir(folder) else {
         return 0;
     };
@@ -790,7 +791,7 @@ mod tests {
         fs::create_dir_all(world.join("players")).unwrap();
         fs::write(world.join("players/1.ron"), "x".repeat(30)).unwrap();
 
-        assert_eq!(list_worlds(saves.path())[0].size, 2040);
+        assert_eq!(folder_size(&world), 2040);
     }
 
     #[test]

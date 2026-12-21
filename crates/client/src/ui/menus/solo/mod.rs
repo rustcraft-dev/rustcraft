@@ -8,6 +8,7 @@
 
 pub mod dialogs;
 pub mod new_world;
+mod sizes;
 
 use crate::i18n::{tr, trf};
 
@@ -29,8 +30,7 @@ use shared::GameFolderPaths;
 use super::background::menu_background;
 use super::packs::PacksScreenContext;
 use super::worlds::{
-    elapsed_since, format_size, list_worlds, played_ago, thumbnail_color, world_manifest,
-    WorldSummary,
+    elapsed_since, list_worlds, played_ago, thumbnail_color, world_manifest, WorldSummary,
 };
 use super::{
     follow_focus_with_hints, list_hint_bar, neighbour, returning_card, text, ListFocus, ListHints,
@@ -57,6 +57,7 @@ use dialogs::{
 };
 use rustcraft_protocol::cloud::CloudWorld;
 use shared::WorldManifest;
+use sizes::{size_label, SizeText, WorldSizes};
 use uuid::Uuid;
 
 /// The world the game plays, set when the player chooses one.
@@ -200,6 +201,7 @@ const DETAIL_THUMBNAIL: f32 = 64.0;
 pub fn solo_plugin(app: &mut App) {
     dialogs::plugin(app);
     new_world::plugin(app);
+    sizes::plugin(app);
     app.add_systems(OnEnter(MenuState::Solo), solo_setup)
         .add_systems(
             Update,
@@ -562,11 +564,17 @@ fn show_worlds(
                 theme::muted(),
                 font,
             );
-            let size = text(
-                &format_size(world.size),
-                theme::font_s(),
-                theme::muted(),
-                font,
+            let size = (
+                text(
+                    &size_label(world.size, false),
+                    theme::font_s(),
+                    theme::muted(),
+                    font,
+                ),
+                SizeText {
+                    world: world.name.clone(),
+                    on_disk: false,
+                },
             );
             // two lines, each with its fact on the right: the short size leaves the day and
             // the seed the width the age takes from the name
@@ -606,7 +614,7 @@ fn show_worlds(
                 font,
             );
             let size = text(
-                &format_size(summary.size),
+                &size_label(summary.size, false),
                 theme::font_s(),
                 theme::muted(),
                 font,
@@ -648,7 +656,7 @@ fn cloud_summary(world: &CloudWorld) -> WorldSummary {
         day: None,
         played: std::time::SystemTime::UNIX_EPOCH
             + std::time::Duration::from_secs(world.uploaded_at),
-        size: world.size,
+        size: Some(world.size),
     }
 }
 
@@ -742,7 +750,11 @@ fn show_detail(
             theme::font_s(),
             theme::muted(),
         );
-        line(&format_size(world.size), theme::font_s(), theme::muted());
+        line(
+            &size_label(world.size, false),
+            theme::font_s(),
+            theme::muted(),
+        );
         return;
     }
     if let Shown::Local { cloud: true, .. } = shown {
@@ -768,11 +780,19 @@ fn show_detail(
         theme::font_s(),
         theme::muted(),
     );
-    line(
-        &trf("worlds.on_disk", &[("size", &format_size(world.size))]),
-        theme::font_s(),
-        theme::muted(),
-    );
+    commands.spawn((
+        text(
+            &size_label(world.size, true),
+            theme::font_s(),
+            theme::muted(),
+            font,
+        ),
+        SizeText {
+            world: world.name.clone(),
+            on_disk: true,
+        },
+        ChildOf(facts),
+    ));
 }
 
 /// Shows `message` under the buttons of the detail pane, or hides the line for `None`.
@@ -821,7 +841,7 @@ fn show_changed_worlds(
         (With<WorldError>, Without<WorldDetail>, Without<WorldAction>),
     >,
     mut list_focus: ListFocus,
-    paths: Res<GameFolderPaths>,
+    (paths, mut sizes): (Res<GameFolderPaths>, ResMut<WorldSizes>),
     cloud: Res<CloudWorlds>,
     assets: Res<AssetServer>,
     mut commands: Commands,
@@ -831,7 +851,8 @@ fn show_changed_worlds(
     };
     let font: Handle<Font> = assets.load(FONT_PATH);
     let saves = paths.game_folder_path.join(SAVE_PATH);
-    let worlds = list_worlds(&saves);
+    let mut worlds = list_worlds(&saves);
+    sizes.measure(saves.clone(), &mut worlds);
     let in_cloud = cloud.missing_from(&saves);
     let cards = show_worlds(
         &mut commands,
@@ -915,7 +936,7 @@ fn play_or_delete_on_key(
     children: Query<&Children>,
     keys: Res<ButtonInput<KeyCode>>,
     focus: Res<InputFocus>,
-    assets: Res<AssetServer>,
+    (assets, paths): (Res<AssetServer>, Res<GameFolderPaths>),
     (backstage, state): (Option<Res<Backstage>>, Res<State<GameState>>),
     mut selected: ResMut<SelectedWorld>,
     mut game: ResMut<NextState<GameState>>,
@@ -952,8 +973,9 @@ fn play_or_delete_on_key(
             );
         }
         KeyCode::Delete => {
+            let saves = paths.game_folder_path.join(SAVE_PATH);
             let next = neighbour(&card_names(&lists, &children, &cards), &card.0.name);
-            open_delete_world_dialog(&mut commands, &assets, &focus, &card.0, next);
+            open_delete_world_dialog(&mut commands, &assets, &focus, &saves, &card.0, next);
         }
         _ => return,
     }
@@ -1035,7 +1057,7 @@ fn act_on_selected_world(
         }
         WorldAction::Delete => {
             let next = neighbour(&card_names(&lists, &children, &cards), &card.0.name);
-            open_delete_world_dialog(&mut commands, &assets, &focus, &card.0, next);
+            open_delete_world_dialog(&mut commands, &assets, &focus, &saves, &card.0, next);
         }
         WorldAction::CloudOn | WorldAction::CloudOff | WorldAction::Download => {}
         WorldAction::Configure => {
