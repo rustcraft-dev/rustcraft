@@ -13,6 +13,7 @@ use bevy::{
         CameraProjection, Hdr, RenderTarget, SubCameraView, Viewport,
     },
     core_pipeline::tonemapping::Tonemapping,
+    light::{cluster::ClusterConfig, ClusteredDecal, LightProbe, RectLight},
     prelude::*,
     render::{
         extract_component::ExtractComponent,
@@ -581,6 +582,37 @@ pub(super) fn place_portal_cameras(
             // and, seeing another world, its sky (`elsewhere`)
             let own = camera_layers(drawn.slot, own, slots.iter().copied());
             layers.set_if_neq(with_sky_layer(&own, elsewhere.copied()));
+        }
+    }
+}
+
+/// Has the portal cameras sort nothing into the clusters of their views (`ClusterConfig::None`)
+/// while the world has nothing Bevy clusters: no point, spot or rect light, light probe or
+/// decal (the sun is not clustered, nor the environment map a camera holds). The 4,096
+/// clusters of each portal camera's view were made empty, extracted and written to the GPU
+/// every frame, for nothing. Once a point light is about (an explosion's flash, a spell, an
+/// engine's glow), they cluster again as Bevy's default does.
+#[allow(clippy::type_complexity)]
+pub(super) fn cluster_portal_views_with_lights(
+    lights: Query<
+        (),
+        Or<(
+            With<PointLight>,
+            With<SpotLight>,
+            With<RectLight>,
+            With<LightProbe>,
+            With<ClusteredDecal>,
+        )>,
+    >,
+    cameras: Query<(Entity, Has<ClusterConfig>), With<PortalCamera>>,
+    mut commands: Commands,
+) {
+    let lit = !lights.is_empty();
+    for (camera, unclustered) in &cameras {
+        if lit && unclustered {
+            commands.entity(camera).remove::<ClusterConfig>();
+        } else if !lit && !unclustered {
+            commands.entity(camera).insert(ClusterConfig::None);
         }
     }
 }

@@ -264,9 +264,13 @@ fn portal_systems(app: &mut App) {
         )
         .add_systems(
             PostUpdate,
-            shadows::cull_portal_cascades
-                .after(bevy::light::SimulationLightSystems::UpdateLightFrusta)
-                .before(bevy::light::SimulationLightSystems::CheckLightVisibility)
+            (
+                shadows::cull_portal_cascades
+                    .after(bevy::light::SimulationLightSystems::UpdateLightFrusta)
+                    .before(bevy::light::SimulationLightSystems::CheckLightVisibility),
+                camera::cluster_portal_views_with_lights
+                    .before(bevy::light::SimulationLightSystems::AssignLightsToClusters),
+            )
                 .run_if(in_state(GameState::Game))
                 .run_if(feature_enabled(ids::PORTALS)),
         )
