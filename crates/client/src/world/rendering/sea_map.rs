@@ -225,8 +225,9 @@ fn meets(id: Option<BlockId>) -> Meets {
 /// The surface and the water of the column `local` (x, z in its chunk) looking down through
 /// `chunks`, the loaded chunks of its column from the top, with their heights: the first water
 /// or block not seen through from the top, then the water down to the first block under it that
-/// is neither water nor seen through. `None` where nothing is loaded but air.
-fn scan_column(chunks: &[(i32, Chunk)], local: IVec2) -> Option<Scanned> {
+/// is neither water nor seen through. `None` where nothing is loaded but air. With it, the height
+/// of the floor it stopped at, the lowest block it read, `None` if it read every chunk.
+fn scan_column(chunks: &[(i32, Chunk)], local: IVec2) -> (Option<Scanned>, Option<i32>) {
     let mut surface = None;
     let mut lowest = None;
     // whether the top is the open sea, once a block the sky does not pass is met
@@ -249,7 +250,10 @@ fn scan_column(chunks: &[(i32, Chunk)], local: IVec2) -> Option<Scanned> {
         if let Some(cell) = chunk.uniform() {
             open = open.or_else(|| open_sea(cell.copied(), bottom + CHUNK_SIZE - 1));
             match meets(cell.map(|block| block.id)) {
-                Meets::Floor => return Some(floor(surface, bottom + CHUNK_SIZE, open)),
+                Meets::Floor => {
+                    let top = bottom + CHUNK_SIZE;
+                    return (Some(floor(surface, top, open)), Some(top - 1));
+                }
                 Meets::Water => {
                     surface.get_or_insert(bottom + CHUNK_SIZE);
                 }
@@ -265,7 +269,7 @@ fn scan_column(chunks: &[(i32, Chunk)], local: IVec2) -> Option<Scanned> {
             let block = chunk.get(IVec3::new(local.x, local_y, local.y)).copied();
             open = open.or_else(|| open_sea(block, y));
             match meets(block.map(|block| block.id)) {
-                Meets::Floor => return Some(floor(surface, y + 1, open)),
+                Meets::Floor => return (Some(floor(surface, y + 1, open)), Some(y)),
                 Meets::Water => {
                     surface.get_or_insert(y + 1);
                 }
@@ -277,23 +281,28 @@ fn scan_column(chunks: &[(i32, Chunk)], local: IVec2) -> Option<Scanned> {
         }
     }
     // Water over chunks that are not loaded: as deep as it is seen
-    let surface = surface?;
-    Some(Scanned {
+    let scanned = surface.map(|surface| Scanned {
         surface,
         depth: (surface - lowest.unwrap_or(surface)) as u32,
         open: open == Some(true),
-    })
+    });
+    (scanned, None)
 }
 
 /// The texels of the chunk column whose loaded chunks are `chunks`, from the top, by `x * 16 +
-/// z`, their distances to the shore not known yet.
-fn scan_chunk_column(chunks: &[(i32, Chunk)]) -> Vec<[u8; 4]> {
-    (0..CHUNK_SIZE * CHUNK_SIZE)
+/// z`, their distances to the shore not known yet; and the lowest floor its columns stopped at,
+/// `None` if one of them read every chunk (`Read::floor`).
+fn scan_chunk_column(chunks: &[(i32, Chunk)]) -> (Vec<[u8; 4]>, Option<i32>) {
+    let mut floor = Some(i32::MAX);
+    let texels = (0..CHUNK_SIZE * CHUNK_SIZE)
         .map(|index| {
             let local = IVec2::new(index / CHUNK_SIZE, index % CHUNK_SIZE);
-            texel(scan_column(chunks, local))
+            let (scanned, stopped_at) = scan_column(chunks, local);
+            floor = floor.zip(stopped_at).map(|(lowest, y)| lowest.min(y));
+            texel(scanned)
         })
-        .collect()
+        .collect();
+    (texels, floor)
 }
 
 /// The columns along a side of the window `shore_distances` reads: those of a chunk column and
@@ -438,8 +447,11 @@ fn column_texels(map: &Image, place: IVec2) -> Vec<[u8; 4]> {
 pub struct SeaMap {
     /// The chunk columns to scan, of the world's chunks (not of the maps).
     dirty: HashSet<IVec2>,
-    /// The scans being done, with the way their column goes on the maps.
-    tasks: HashMap<IVec2, (Seam, Work<Vec<[u8; 4]>>)>,
+    /// The scans being done, with the way their column goes on the maps and what they read.
+    tasks: HashMap<IVec2, (Seam, Read, Work<(Vec<[u8; 4]>, Option<i32>)>)>,
+    /// What the last scan laid of each chunk column read, while it is neither dirty nor being
+    /// scanned: a chunk coming or going that it did not read leaves it as it is (`Read`).
+    read: HashMap<IVec2, Read>,
     /// The chunk columns of the maps whose distances to the shore are to be worked out again.
     shores: HashSet<IVec2>,
     /// The way to the maps from each sheet of the round world around, if any.
@@ -448,7 +460,78 @@ pub struct SeaMap {
     open: HashSet<IVec2>,
 }
 
+/// The chunks a scan of a chunk column read: in a flight, most chunks that come and go lie in
+/// the sky (air, which `column_chunks` leaves out) or under the sea floor and the ground, where
+/// no scan of their column reads, and scanning each column again for each of its chunks cost
+/// 0.26 ms of every frame of the main thread at a render distance of 32.
+#[derive(Clone, Copy, Debug)]
+struct Read {
+    /// The chunk the camera was in, whose height sets the chunks looked down through
+    /// (`VERTICAL_REACH`).
+    eye_chunk: i32,
+    /// The chunks it read, by height from `eye_chunk - VERTICAL_REACH`, a bit each: those of
+    /// `column_chunks`.
+    chunks: u32,
+    /// The lowest floor its columns stopped at: under it, no block was read. `None` if a column
+    /// found no floor in the chunks loaded, which a chunk under them may give it.
+    floor: Option<i32>,
+}
+
+impl Read {
+    fn new(eye_chunk: i32, chunks: &[(i32, Chunk)]) -> Self {
+        let bottom = eye_chunk - VERTICAL_REACH;
+        Self {
+            eye_chunk,
+            chunks: chunks
+                .iter()
+                .fold(0, |bits, (y, _)| bits | (1 << (y - bottom))),
+            floor: None,
+        }
+    }
+
+    /// Whether a scan of the column made now, the camera in the chunk `eye_chunk`, could find
+    /// another thing than this one did after `chunk` of its column came or went, `map` holding
+    /// it now or not: the chunks over its floor that it read must be those a scan would read.
+    /// (A block changed marks the column apart.)
+    fn changed_by(&self, map: &ChunkMap, chunk: IVec3, eye_chunk: i32) -> bool {
+        if eye_chunk != self.eye_chunk {
+            return true;
+        }
+        let bottom = eye_chunk - VERTICAL_REACH;
+        if !(bottom..=eye_chunk + VERTICAL_REACH).contains(&chunk.y) {
+            return false;
+        }
+        if self
+            .floor
+            .is_some_and(|floor| (chunk.y + 1) * CHUNK_SIZE <= floor)
+        {
+            return false;
+        }
+        let read = self.chunks & (1 << (chunk.y - bottom)) != 0;
+        // (`column_chunks` reads it if it is held and not of air)
+        let readable = map
+            .chunk(chunk)
+            .is_some_and(|chunk| chunk.uniform() != Some(None));
+        read || readable
+    }
+}
+
 impl SeaMap {
+    /// Marks the chunk column of `chunk` to scan again as the chunk came or went, unless the
+    /// last scan laid of it read nothing it changed (`Read::changed_by`).
+    fn chunk_moved(&mut self, map: &ChunkMap, chunk: IVec3, eye_chunk: Option<i32>) {
+        let column = chunk.xz();
+        if !self.dirty.contains(&column) && !self.tasks.contains_key(&column) {
+            if let (Some(read), Some(eye_chunk)) = (self.read.get(&column), eye_chunk) {
+                if !read.changed_by(map, chunk, eye_chunk) {
+                    return;
+                }
+            }
+        }
+        self.read.remove(&column);
+        self.dirty.insert(column);
+    }
+
     /// Whether a column of the open sea lies within `reach` chunk columns of the chunk column
     /// `place` of the maps, along x and z.
     pub fn open_sea_near(&self, place: IVec2, reach: i32) -> bool {
@@ -495,13 +578,19 @@ pub fn update_sea_map_system(
         sea.dirty
             .extend(world_map.blocks.chunk_positions().map(|chunk| chunk.xz()));
     }
+    let eye_chunk = |camera: &GlobalTransform| {
+        let eye = camera.translation().floor().as_ivec3();
+        eye.y.div_euclid(CHUNK_SIZE)
+    };
+    let eye = cameras.iter().next().map(eye_chunk);
     for load in chunk_loads.read() {
         let (ChunkLoadEvent::Loaded(chunk) | ChunkLoadEvent::Unloaded { chunk, .. }) = *load;
-        sea.dirty.insert(chunk.xz());
+        sea.chunk_moved(&world_map.blocks, chunk, eye);
     }
     for change in block_changes.read() {
-        sea.dirty
-            .insert(change.position.xz().div_euclid(IVec2::splat(CHUNK_SIZE)));
+        let column = change.position.xz().div_euclid(IVec2::splat(CHUNK_SIZE));
+        sea.read.remove(&column);
+        sea.dirty.insert(column);
     }
     let way_of = |column: IVec2| {
         let middle = (column.as_vec2() + 0.5) * CHUNK_SIZE as f32;
@@ -512,9 +601,14 @@ pub fn update_sea_map_system(
 
     // The scans done go on the map
     let mut done = Vec::new();
-    sea.tasks.retain(
-        |column, (way, task)| match block_on(future::poll_once(task)) {
-            Some(texels) => {
+    let SeaMap { tasks, read, .. } = &mut *sea;
+    tasks.retain(
+        |column, (way, chunks, task)| match block_on(future::poll_once(task)) {
+            Some((texels, floor)) => {
+                // (a column of no chunk held keeps nothing: those of a flight go behind it)
+                if chunks.chunks != 0 {
+                    read.insert(*column, Read { floor, ..*chunks });
+                }
                 done.push(laid(*column, way, texels));
                 false
             }
@@ -540,9 +634,13 @@ pub fn update_sea_map_system(
     let Some(camera) = cameras.iter().next() else {
         return;
     };
-    let eye = camera.translation().floor().as_ivec3();
-    let centre = eye.xz().div_euclid(IVec2::splat(CHUNK_SIZE));
-    let eye_chunk = eye.y.div_euclid(CHUNK_SIZE);
+    let centre = camera
+        .translation()
+        .floor()
+        .as_ivec3()
+        .xz()
+        .div_euclid(IVec2::splat(CHUNK_SIZE));
+    let eye_chunk = eye_chunk(camera);
     let free = SCANS_IN_FLIGHT.saturating_sub(sea.tasks.len());
     if free == 0 || sea.dirty.is_empty() {
         return;
@@ -557,15 +655,17 @@ pub fn update_sea_map_system(
     nearest.sort_unstable_by_key(distance);
     for column in nearest {
         sea.dirty.remove(&column);
+        sea.read.remove(&column);
         let chunks = column_chunks(
             &world_map.blocks,
             column,
             eye_chunk + VERTICAL_REACH,
             eye_chunk - VERTICAL_REACH,
         );
+        let read = Read::new(eye_chunk, &chunks);
         // (a scan of it under way is dropped, which cancels it)
         let task = frame_work::spawn(async move { scan_chunk_column(&chunks) });
-        sea.tasks.insert(column, (way_of(column), task));
+        sea.tasks.insert(column, (way_of(column), read, task));
     }
 }
 
@@ -673,7 +773,7 @@ mod tests {
 
     fn scanned(map: &ChunkMap, x: i32, z: i32) -> Option<SeaColumn> {
         let chunks = column_chunks(map, IVec2::ZERO, 6, -2);
-        let texels = scan_chunk_column(&chunks);
+        let (texels, _) = scan_chunk_column(&chunks);
         column_of(texels[(x * CHUNK_SIZE + z) as usize])
     }
 
@@ -788,6 +888,95 @@ mod tests {
         // the distances leave alone whether the water is the open sea
         assert!((4..32).all(|x| sea_column_at(&image, x, 7).unwrap().open));
         assert!(!sea_column_at(&image, 2, 7).unwrap().open);
+    }
+
+    /// A chunk coming or going that the last scan of its column did not read, as `Read` tells,
+    /// leaves the column as a new scan finds it: chunks of air, of stone, of water, of a sea
+    /// floor with plants at any height, loaded, replaced and unloaded at random, under a camera
+    /// moving up and down.
+    #[test]
+    fn a_chunk_the_last_scan_did_not_read_changes_nothing_a_scan_finds() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut random = |below: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % below
+        };
+        let chunk_of = |random: &mut dyn FnMut(u64) -> u64| match random(5) {
+            0 => Chunk::new(),
+            1 => Chunk::filled(block(BlockId::Stone)),
+            2 => Chunk::filled(block(BlockId::Water)),
+            kind => {
+                // a floor at a height of its own in each column, water over it
+                let mut chunk = Chunk::new();
+                for x in 0..CHUNK_SIZE {
+                    for z in 0..CHUNK_SIZE {
+                        let floor = random(CHUNK_SIZE as u64) as i32;
+                        for y in 0..CHUNK_SIZE {
+                            let id = match y.cmp(&floor) {
+                                std::cmp::Ordering::Less => BlockId::Stone,
+                                std::cmp::Ordering::Equal if kind == 3 => BlockId::Seagrass,
+                                _ if kind == 4 && y > floor + 4 => continue,
+                                _ => BlockId::Water,
+                            };
+                            chunk.set(IVec3::new(x, y, z), block(id));
+                        }
+                    }
+                }
+                chunk
+            }
+        };
+        let (mut skipped, mut events) = (0, 0);
+        for _ in 0..60 {
+            let mut map = ChunkMap::default();
+            for y in -14..14 {
+                if random(3) > 0 {
+                    map.insert_chunk(IVec3::new(0, y, 0), chunk_of(&mut random));
+                }
+            }
+            let mut eye = random(10) as i32 - 5;
+            let scan = |map: &ChunkMap, eye: i32| {
+                let chunks =
+                    column_chunks(map, IVec2::ZERO, eye + VERTICAL_REACH, eye - VERTICAL_REACH);
+                let (texels, floor) = scan_chunk_column(&chunks);
+                (
+                    texels,
+                    Read {
+                        floor,
+                        ..Read::new(eye, &chunks)
+                    },
+                )
+            };
+            let (mut texels, mut read) = scan(&map, eye);
+            for _ in 0..40 {
+                if random(8) == 0 {
+                    eye += random(3) as i32 - 1;
+                }
+                let at = IVec3::new(0, random(28) as i32 - 14, 0);
+                if random(3) == 0 {
+                    map.remove_chunk(at);
+                } else {
+                    map.insert_chunk(at, chunk_of(&mut random));
+                }
+                events += 1;
+                if read.changed_by(&map, at, eye) {
+                    (texels, read) = scan(&map, eye);
+                } else {
+                    skipped += 1;
+                    assert_eq!(
+                        scan(&map, eye).0,
+                        texels,
+                        "chunk {at} under the camera at {eye}"
+                    );
+                }
+            }
+        }
+        // (the test sees both)
+        assert!(
+            skipped > events / 10 && skipped < events,
+            "{skipped} of {events}"
+        );
     }
 
     #[test]
