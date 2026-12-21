@@ -27,6 +27,10 @@
 //! (`shoot_portals`), and every frame of the measure over 25 ms is written as a line;
 //! `RUSTCRAFT_PERF_PORTALS_STOP=SHOTS` stops after SHOTS shots and from then on looks at the
 //! blue portal, the pair open (SHOTS of 2 or more), for a steady phase with it in view.
+//!
+//! `RUSTCRAFT_PERF_INVENTORY=SECS` opens the inventory, then closes it, one or the other every
+//! SECS seconds of the measure (`toggle_inventory`), with the frame times of each phase as a
+//! line; the item browser is docked beside it in a window wide enough (`RUSTCRAFT_WINDOW`).
 
 use std::io::Write;
 use web_time::Instant;
@@ -157,6 +161,7 @@ pub fn plugin(app: &mut App) {
     app.add_systems(First, frame_start);
     app.add_systems(PreUpdate, fly.after(bevy::input::InputSystems));
     app.add_systems(PreUpdate, shoot_portals.after(bevy::input::InputSystems));
+    app.add_systems(PreUpdate, toggle_inventory.after(bevy::input::InputSystems));
     app.add_systems(
         Update,
         (
@@ -1068,4 +1073,51 @@ fn shoot_portals(
         }
         _ => {}
     }
+}
+
+/// `RUSTCRAFT_PERF_INVENTORY=SECS`: while the measure lasts, presses the key of the inventory
+/// every SECS seconds, first to open it. Each press writes a line: whether the inventory was open
+/// until then, whether the item browser is docked beside it, and the frame and main-thread times
+/// since the press before (since the start of the measure for the first one).
+fn toggle_inventory(
+    mut probe: ResMut<Probe>,
+    mut last: Local<(Option<Instant>, usize, usize)>,
+    mut keys: ResMut<ButtonInput<KeyCode>>,
+    key_map: Res<crate::state::KeyMap>,
+    root: Query<&Visibility, With<crate::ui::hud::InventoryRoot>>,
+    layout: Option<Res<crate::ui::hud::item_browser::layout::BrowserLayout>>,
+) {
+    use crate::input::data::GameAction;
+    let Some(secs) = env_secs("RUSTCRAFT_PERF_INVENTORY") else {
+        return;
+    };
+    let key = key_map
+        .map
+        .get(&GameAction::ToggleInventory)
+        .and_then(|keys| keys.first().copied());
+    let (Some(key), Ok(root)) = (key, root.single()) else {
+        return;
+    };
+    keys.release(key);
+    if !matches!(probe.phase, Phase::Measuring(_)) {
+        return;
+    }
+    let (at, frames, mains) = &mut *last;
+    if at.get_or_insert_with(Instant::now).elapsed().as_secs_f64() < secs {
+        return;
+    }
+    let line = json!({
+        "inventory_was_open": *root == Visibility::Visible,
+        "browser_docked": layout.is_some_and(|layout| !layout.compact),
+        "t": probe.started.elapsed().as_secs_f64(),
+        "frame_ms": stats(&probe.measure_frames[*frames..]),
+        "main_ms": stats(&probe.measure_mains[*mains..]),
+    });
+    probe.out.write_all(format!("{line}\n").as_bytes()).unwrap();
+    *last = (
+        Some(Instant::now()),
+        probe.measure_frames.len(),
+        probe.measure_mains.len(),
+    );
+    keys.press(key);
 }
