@@ -99,6 +99,8 @@ pub fn add_client(app: &mut App, settings: ClientSettings) {
         player_name,
         hub,
     } = settings;
+    // first, while Bevy's systems they replace are not built into their schedules
+    crate::cleanups::replace_bevys_cleanups(app);
     let account = Account::load(&game_folder_paths);
     // The name given on the command line, then the account's: nothing is asked at launch, an
     // account only when something needs one (`ui::menus::account::require_account`)
@@ -154,6 +156,7 @@ pub fn add_client(app: &mut App, settings: ClientSettings) {
             menus::menu_plugin,
             game::game_plugin,
             audio::audio_plugin,
+            crate::cleanups::replace_mix_cleanup,
             quit_plugin,
             account_plugin,
             crate::cloud::cloud_plugin,
