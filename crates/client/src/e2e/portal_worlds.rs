@@ -149,10 +149,15 @@ pub(super) fn look_through(h: &mut Harness, color: PortalColor) -> Frame {
     let seeing = |w: &World| {
         let main = frame(w)?;
         let mut cameras = w
-            .try_query::<(&PortalCamera, &Camera, &Elsewhere)>()
+            .try_query::<(
+                &PortalCamera,
+                &Camera,
+                &Elsewhere,
+                Has<crate::portal::camera::Dormant>,
+            )>()
             .unwrap();
-        let (_, _, view) = cameras.iter(w).find(|(portal, camera, _)| {
-            portal.level == 1 && portal.color == color && camera.is_active
+        let (_, _, view, _) = cameras.iter(w).find(|(portal, camera, _, dormant)| {
+            portal.level == 1 && portal.color == color && camera.is_active && !dormant
         })?;
         let seen = w.resource::<OtherViews>().0[view.0].as_ref()?.sight.frame;
         (seen != main).then_some(seen)
@@ -174,10 +179,13 @@ pub(super) fn look_through(h: &mut Harness, color: PortalColor) -> Frame {
         &Elsewhere,
         &RenderLayers,
         &VisibleEntities,
+        Has<crate::portal::camera::Dormant>,
     )>();
-    let (_, _, view, layers, visible) = cameras
+    let (_, _, view, layers, visible, _) = cameras
         .iter(w)
-        .find(|(portal, camera, ..)| portal.level == 1 && portal.color == color && camera.is_active)
+        .find(|(portal, camera, .., dormant)| {
+            portal.level == 1 && portal.color == color && camera.is_active && !dormant
+        })
         .unwrap();
     let own = RenderLayers::layer(sky_layer(view.0));
     assert!(layers.intersects(&own));

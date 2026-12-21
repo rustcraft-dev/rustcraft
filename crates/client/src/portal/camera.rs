@@ -1,13 +1,24 @@
 //! The camera of an open portal: it stands where the player's camera would be if the space in
 //! front of the portal went on behind its twin (`Portals::through`), and draws into an image the
-//! size of the window, which the portal shows where it is on the screen.
+//! size of the window, which the portal shows where it is on the screen. It draws only the part
+//! of the image its opening covers on the screen (`opening_rect`, `draw_only`), and stays ready,
+//! drawing nothing, for a few seconds after the opening leaves the screen (`Dormant`), so that
+//! looking back at it costs no new pipelines, bins or textures.
 
 use bevy::{
     asset::RenderAssetUsages,
-    camera::{primitives::Aabb, visibility::RenderLayers, Hdr, RenderTarget},
+    camera::{
+        primitives::{Aabb, Frustum},
+        visibility::RenderLayers,
+        CameraProjection, Hdr, RenderTarget, SubCameraView, Viewport,
+    },
     core_pipeline::tonemapping::Tonemapping,
     prelude::*,
-    render::render_resource::{Extent3d, TextureDimension, TextureFormat, TextureUsages},
+    render::{
+        extract_component::ExtractComponent,
+        render_resource::{Extent3d, TextureDimension, TextureFormat, TextureUsages},
+    },
+    shape::ViewFrustum,
     window::PrimaryWindow,
 };
 use shared::world::{
@@ -114,6 +125,7 @@ pub(super) fn spawn_portal_camera(
                 level,
             },
             FogReach::default(),
+            DrawnAt::default(),
             DespawnOnExit(GameState::Game),
         ))
         .id()
@@ -146,6 +158,136 @@ pub(super) fn in_front_of_twin(portal: &Portal, twin: &Portal) -> bool {
                 .transform_point3(Vec3::new(x * half.x, y * half.y, 0.0))
         })
         .any(|corner| twin.signed_distance(corner) > 0.0)
+}
+
+/// How many pixels a portal camera draws past the opening of its portal on every side: the
+/// surface showing its image reads it with linear filtering, and the player's camera jitters
+/// its view by under a pixel with TAA.
+const OPENING_MARGIN: f32 = 4.0;
+
+/// The grid a portal camera's part of its image is rounded out to, in pixels, so that it changes
+/// only every few pixels the portal moves on the screen.
+const OPENING_GRID: u32 = 16;
+
+/// The part of an image of `size` pixels in which the camera at `transform`, of projection
+/// `projection`, drawing into an image of that size, can show `portal`: the bounds of its box
+/// on the screen, with `OPENING_MARGIN` around, rounded out to `OPENING_GRID`, within `within`
+/// (the part the camera itself draws). The box is all a camera sees of a portal's view: the wall
+/// hides the rest. `None` when it is not on the screen; `within` whole when a corner of the box
+/// is not in front of the camera, which then stands in the opening or beside it.
+pub(super) fn opening_rect(
+    transform: &Transform,
+    projection: &Projection,
+    portal: &Portal,
+    size: UVec2,
+    within: URect,
+) -> Option<URect> {
+    let clip_from_world = projection.get_clip_from_view() * transform.compute_affine().inverse();
+    let half = Vec2::new(PORTAL_WIDTH as f32, PORTAL_HEIGHT as f32) / 2.0;
+    let frame = portal.frame();
+    let mut low = Vec2::INFINITY;
+    let mut high = Vec2::NEG_INFINITY;
+    for (x, y, z) in [-1.0, 1.0]
+        .into_iter()
+        .flat_map(|x| [-1.0, 1.0].map(|y| (x, y)))
+        .flat_map(|(x, y)| [0.0, -super::BOX_DEPTH].map(|z| (x, y, z)))
+    {
+        let corner = frame.transform_point3(Vec3::new(x * half.x, y * half.y, z));
+        let clip = clip_from_world * corner.extend(1.0);
+        if clip.w < 1e-3 {
+            return Some(within);
+        }
+        let ndc = clip.xy() / clip.w;
+        // Pixels from the top left
+        let pixel = Vec2::new(ndc.x + 1.0, 1.0 - ndc.y) * 0.5 * size.as_vec2();
+        low = low.min(pixel);
+        high = high.max(pixel);
+    }
+    let grid = OPENING_GRID as f32;
+    let low = ((low - OPENING_MARGIN) / grid).floor() * grid;
+    let high = ((high + OPENING_MARGIN) / grid).ceil() * grid;
+    let rect = URect::from_corners(
+        low.clamp(Vec2::ZERO, size.as_vec2()).as_uvec2(),
+        high.clamp(Vec2::ZERO, size.as_vec2()).as_uvec2(),
+    )
+    .intersect(within);
+    (!rect.is_empty()).then_some(rect)
+}
+
+/// Draws the camera of a portal only in `rect` of its image of `size` pixels, as it would draw
+/// it into the whole image (`opening_rect`): its viewport, and the same part of its view.
+fn draw_only(camera: &mut Camera, size: UVec2, rect: URect) {
+    let (viewport, sub_view) = if rect == URect::from_corners(UVec2::ZERO, size) {
+        (None, None)
+    } else {
+        (
+            Some(Viewport {
+                physical_position: rect.min,
+                physical_size: rect.size(),
+                ..default()
+            }),
+            Some(SubCameraView {
+                full_size: size,
+                offset: rect.min.as_vec2(),
+                size: rect.size(),
+            }),
+        )
+    };
+    let place = |viewport: &Option<Viewport>| {
+        viewport
+            .as_ref()
+            .map(|viewport| (viewport.physical_position, viewport.physical_size))
+    };
+    if place(&camera.viewport) != place(&viewport) {
+        camera.viewport = viewport;
+    }
+    if camera.sub_camera_view != sub_view {
+        camera.sub_camera_view = sub_view;
+    }
+}
+
+/// Puts back what Bevy changes of a portal camera that draws only a part of its image
+/// (`draw_only`), once it computed its projection, and before its frustum and the sun's
+/// cascades are used: Bevy gives its projection the shape of the part, as if the camera drew a
+/// view of that shape, which would cut the cascades of the sun's shadows to it, centred; they
+/// keep those of the whole view. Its matrix becomes the whole view's cropped to the part
+/// (`cropped_clip_from_view`). The frustum it culls with is that of the part.
+pub(super) fn fit_portal_views(
+    mut cameras: Query<
+        (&mut Camera, &GlobalTransform, &mut Projection, &mut Frustum),
+        With<PortalCamera>,
+    >,
+) {
+    for (mut camera, transform, mut projection, mut frustum) in &mut cameras {
+        let Some(sub_view) = camera.sub_camera_view.filter(|_| camera.is_active) else {
+            continue;
+        };
+        if let Projection::Perspective(perspective) = &mut *projection {
+            perspective.aspect_ratio = sub_view.full_size.x as f32 / sub_view.full_size.y as f32;
+            camera.computed.clip_from_view = cropped_clip_from_view(perspective, &sub_view);
+        }
+        let clip_from_world = camera.clip_from_view() * transform.affine().inverse();
+        *frustum = Frustum(ViewFrustum::from_clip_from_world_custom_far(
+            &clip_from_world,
+            &transform.translation(),
+            &transform.back(),
+            projection.far(),
+        ));
+    }
+}
+
+/// The matrix of the whole view of `perspective`, its oblique near plane included, cropped to
+/// the part `sub_view`: a pixel of the part gets the depth and the ray it has in the whole view.
+/// Bevy's own matrix for a part tilts the far plane of an oblique projection (Lengyel's) through
+/// a corner of the part rather than of the whole view, which changes the depths of the part,
+/// and with them the rays of the haze (`volumetric_fog.rs`) through the portal.
+fn cropped_clip_from_view(perspective: &PerspectiveProjection, sub_view: &SubCameraView) -> Mat4 {
+    let plain = PerspectiveProjection {
+        near_clip_plane: Vec4::new(0.0, 0.0, -1.0, -perspective.near),
+        ..perspective.clone()
+    };
+    let crop = plain.get_clip_from_view_for_sub(sub_view) * plain.get_clip_from_view().inverse();
+    crop * perspective.get_clip_from_view()
 }
 
 /// How far from its centre a portal's opening reaches: half its diagonal.
@@ -192,7 +334,28 @@ struct Eye {
     fog: Option<DistanceFog>,
     /// Whether its near plane is the twin's plane: a portal camera's is.
     behind_twin: bool,
+    /// The part of its image it draws (`opening_rect`), in pixels.
+    rect: URect,
 }
+
+/// How long the camera of a portal that went out of sight stays ready to draw again, in
+/// seconds: active, but not drawn (`Dormant`).
+pub(super) const DORMANT_FOR: f32 = 3.0;
+
+/// A portal camera that does not draw, kept active for `DORMANT_FOR` seconds after it last drew
+/// (`DrawnAt`), so that a portal coming back into sight is drawn at once. Bevy keeps everything
+/// it prepared for an active camera's view, its shadows' views and its textures, and throws it
+/// all away when the camera turns inactive: a portal coming back into sight had all of it made
+/// again, every mesh in view specialized and sorted for the view and its four cascades, a hitch
+/// of tens of milliseconds of the render thread. The render world prepares a dormant camera's
+/// view as any other's but does not draw it (`skip_dormant_portal_views`).
+#[derive(Component, Clone, Copy, Debug, Default, ExtractComponent)]
+#[extract_app(bevy::render::RenderApp)]
+pub struct Dormant;
+
+/// When the portal camera last drew, in seconds of the game's clock.
+#[derive(Component, Default)]
+pub(super) struct DrawnAt(f32);
 
 /// Places the cameras of each open portal, level after level, each behind the twin of the
 /// portal, where the camera of the level above would be through the portal (the player's
@@ -230,9 +393,12 @@ pub(super) fn place_portal_cameras(
             &mut RenderLayers,
             &mut FogReach,
             Option<&Elsewhere>,
+            &mut DrawnAt,
+            Has<Dormant>,
         ),
         (With<PortalCamera>, Without<CameraController>),
     >,
+    images: Res<Assets<Image>>,
     held: Res<HeldAreas>,
     time: Res<Time>,
     player: Query<&Transform, (With<CurrentPlayerMarker>, Without<PortalCamera>)>,
@@ -268,6 +434,10 @@ pub(super) fn place_portal_cameras(
         let Some(views) = &drawn.views else {
             continue;
         };
+        // The size of the images, the player's camera's picture's
+        let Some(size) = images.get(&views.images[0]).map(Image::size) else {
+            continue;
+        };
         let open = portals
             .get(drawn.portal.owner, drawn.portal.color)
             .and_then(|portal| Some((portal, portals.twin(portal)?, portals.through(portal)?)));
@@ -277,6 +447,7 @@ pub(super) fn place_portal_cameras(
             projection: main_projection.clone(),
             fog: main_fog.cloned(),
             behind_twin: false,
+            rect: URect::from_corners(UVec2::ZERO, size),
         })];
         for (index, entity) in views.cameras.iter().enumerate() {
             let level = index + 1;
@@ -290,6 +461,8 @@ pub(super) fn place_portal_cameras(
                 _,
                 mut fog_reach,
                 _,
+                mut drawn_at,
+                dormant,
             )) = cameras.get_mut(*entity)
             else {
                 eyes.push(None);
@@ -304,15 +477,40 @@ pub(super) fn place_portal_cameras(
                 }
                 _ => None,
             };
-            let active = seen.is_some();
+            // and only where its portal is on the screen of the camera above, within what that
+            // one draws: a portal seen through another only through a part of its opening off
+            // that one's is not drawn
+            let seen = seen.and_then(|(eye, portal, twin, through)| {
+                let rect = opening_rect(&eye.transform, &eye.projection, portal, size, eye.rect)?;
+                Some((eye, portal, twin, through, rect))
+            });
+            let now = time.elapsed_secs();
+            if seen.is_some() {
+                drawn_at.0 = now;
+            }
+            // Out of sight, it stays ready to draw a while, its portal still open at a level drawn
+            let ready = seen.is_none()
+                && camera.is_active
+                && open.is_some()
+                && level <= depth
+                && now - drawn_at.0 < DORMANT_FOR;
+            let active = seen.is_some() || ready;
             if camera.is_active != active {
                 camera.is_active = active;
             }
-            let Some((above, portal, twin, through)) = seen else {
+            if ready != dormant {
+                if ready {
+                    commands.entity(entity).insert(Dormant);
+                } else {
+                    commands.entity(entity).remove::<Dormant>();
+                }
+            }
+            let Some((above, portal, twin, through, rect)) = seen else {
                 fog_reach.0 = None;
                 eyes.push(None);
                 continue;
             };
+            draw_only(&mut camera, size, rect);
             *transform =
                 Transform::from_matrix(Mat4::from(through * above.transform.compute_affine()));
             if let Projection::Perspective(perspective) = main_projection {
@@ -360,13 +558,14 @@ pub(super) fn place_portal_cameras(
                 projection: projection.clone(),
                 fog: new_fog,
                 behind_twin: true,
+                rect,
             }));
         }
 
         // What each camera that draws sees of its own portal: the level below if it draws
         for (index, entity) in views.cameras.iter().enumerate() {
             let level = index + 1;
-            let (Some(eye), Ok((.., mut layers, _, elsewhere))) =
+            let (Some(eye), Ok((.., mut layers, _, elsewhere, _, _))) =
                 (&eyes[level], cameras.get_mut(*entity))
             else {
                 continue;
@@ -644,6 +843,128 @@ mod tests {
 
     fn assert_near(a: f32, b: f32) {
         assert!((a - b).abs() < 1e-3, "{a} against {b}");
+    }
+
+    /// The player's camera looking north (-Z) from `eye`, on a 16:9 screen.
+    fn looking_north(eye: Vec3) -> (Transform, Projection) {
+        (
+            Transform::from_translation(eye),
+            Projection::Perspective(PerspectiveProjection {
+                fov: 60f32.to_radians(),
+                aspect_ratio: 16.0 / 9.0,
+                ..default()
+            }),
+        )
+    }
+
+    /// A portal facing south (+Z) on a wall at z = 0, its middle at (1, 11.5, 0).
+    fn facing_south() -> Portal {
+        Portal {
+            owner: 1,
+            color: PortalColor::Blue,
+            anchor: IVec3::new(0, 10, -1),
+            face: FaceDirection::PlusZ,
+            up: FaceDirection::PlusY,
+        }
+    }
+
+    const SCREEN: UVec2 = UVec2::new(1600, 900);
+
+    fn screen() -> URect {
+        URect::from_corners(UVec2::ZERO, SCREEN)
+    }
+
+    #[test]
+    fn a_portal_camera_draws_the_part_of_the_screen_its_opening_covers() {
+        let portal = facing_south();
+        let middle = Vec3::from(portal.frame().translation);
+        let (transform, projection) = looking_north(middle + Vec3::new(0.0, 0.0, 20.0));
+        let rect = opening_rect(&transform, &projection, &portal, SCREEN, screen()).unwrap();
+        // Straight ahead, in the middle of the screen, far smaller than it
+        assert!(rect.contains(SCREEN / 2), "{rect:?}");
+        assert!(
+            rect.size().x * rect.size().y * 10 < SCREEN.x * SCREEN.y,
+            "{rect:?}"
+        );
+        // Every corner of the opening, seen from there, is inside it
+        let clip_from_world =
+            projection.get_clip_from_view() * transform.compute_affine().inverse();
+        for (x, y) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+            let corner = portal.frame().transform_point3(Vec3::new(
+                x * PORTAL_WIDTH as f32 / 2.0,
+                y * PORTAL_HEIGHT as f32 / 2.0,
+                0.0,
+            ));
+            let clip = clip_from_world * corner.extend(1.0);
+            let ndc = clip.xy() / clip.w;
+            let pixel = Vec2::new(ndc.x + 1.0, 1.0 - ndc.y) * 0.5 * SCREEN.as_vec2();
+            assert!(rect.as_rect().contains(pixel), "{pixel} out of {rect:?}");
+        }
+        // Within the part the camera above draws, if it draws only a part
+        let left = URect::from_corners(UVec2::ZERO, UVec2::new(800, 900));
+        let within = opening_rect(&transform, &projection, &portal, SCREEN, left).unwrap();
+        assert_eq!(within, rect.intersect(left));
+        // and not at all if that part is off the opening
+        let corner = URect::from_corners(UVec2::ZERO, UVec2::new(100, 100));
+        assert_eq!(
+            opening_rect(&transform, &projection, &portal, SCREEN, corner),
+            None
+        );
+    }
+
+    #[test]
+    fn a_portal_off_the_screen_is_drawn_nowhere_and_one_around_the_eye_everywhere() {
+        let portal = facing_south();
+        let middle = Vec3::from(portal.frame().translation);
+        // Far to the side of the view
+        let (transform, projection) = looking_north(middle + Vec3::new(60.0, 0.0, 20.0));
+        assert_eq!(
+            opening_rect(&transform, &projection, &portal, SCREEN, screen()),
+            None
+        );
+        // The eye in the opening, passing through: the whole of what the camera above draws
+        let (transform, projection) = looking_north(middle + Vec3::new(0.0, 0.0, 0.05));
+        assert_eq!(
+            opening_rect(&transform, &projection, &portal, SCREEN, screen()),
+            Some(screen())
+        );
+    }
+
+    /// A camera that draws a part of its view under an oblique near plane, a portal camera's,
+    /// gives each point of the part the depth and the pixel the whole view gives it.
+    #[test]
+    fn a_part_of_an_oblique_view_has_the_depths_of_the_whole() {
+        let perspective = PerspectiveProjection {
+            fov: 60f32.to_radians(),
+            aspect_ratio: 16.0 / 9.0,
+            near_clip_plane: Vec3::new(0.3, -0.2, -1.0).normalize().extend(-2.0),
+            near: 2.0,
+            ..default()
+        };
+        let sub_view = SubCameraView {
+            full_size: SCREEN,
+            offset: Vec2::new(400.0, 200.0),
+            size: UVec2::new(480, 320),
+        };
+        let whole = perspective.get_clip_from_view();
+        let part = cropped_clip_from_view(&perspective, &sub_view);
+        let pixel = |ndc: Vec3, size: Vec2| Vec2::new(ndc.x + 1.0, 1.0 - ndc.y) * 0.5 * size;
+        for point in [
+            Vec3::new(0.5, 0.2, -10.0),
+            Vec3::new(-1.0, 0.8, -40.0),
+            Vec3::new(2.0, -0.5, -300.0),
+        ] {
+            let (whole, part) = (whole.project_point3(point), part.project_point3(point));
+            assert!((whole.z - part.z).abs() < 1e-6, "{whole} against {part}");
+            let (in_whole, in_part) = (
+                pixel(whole, SCREEN.as_vec2()),
+                sub_view.offset + pixel(part, sub_view.size.as_vec2()),
+            );
+            assert!(
+                in_whole.distance(in_part) < 1e-2,
+                "{in_whole} against {in_part}"
+            );
+        }
     }
 
     #[test]

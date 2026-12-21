@@ -1783,9 +1783,9 @@ fn bench_portal_far() {
     };
     let active_portal_cameras = |h: &mut super::harness::Harness| {
         let w = h.world_mut();
-        w.query::<(&PortalCamera, &Camera)>()
+        w.query::<(&PortalCamera, &Camera, Has<crate::portal::camera::Dormant>)>()
             .iter(w)
-            .filter(|(_, camera)| camera.is_active)
+            .filter(|(_, camera, dormant)| camera.is_active && !dormant)
             .count()
     };
     for (name, away) in [("same_world_through", false), ("same_world_away", true)] {

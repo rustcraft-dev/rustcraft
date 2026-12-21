@@ -6,6 +6,8 @@ use bevy::{
     pbr::{MaterialPipeline, MaterialPipelineKey},
     prelude::*,
     render::{
+        camera::SortedCameras,
+        extract_component::ExtractComponentPlugin,
         render_resource::{
             AsBindGroup, BlendState, Face, PipelineCache, RenderPipelineDescriptor, ShaderType,
             SpecializedMeshPipelineError, SpecializedRenderPipelines, TextureFormat,
@@ -16,6 +18,7 @@ use bevy::{
 };
 use shared::world::Portal;
 
+use super::camera::Dormant;
 use crate::shader_assets::{embed_shader, embedded_shader};
 
 /// How a `PortalMaterial` draws. Keep in sync with `portal.wesl`.
@@ -52,18 +55,28 @@ impl PortalMaterial {
         color: Color,
         image: Option<Handle<Image>>,
     ) -> Self {
-        let normal = portal.normal();
-        let center = Vec3::from(portal.frame().translation);
         Self {
             params: PortalParams {
                 color: LinearRgba::from(color).to_vec4(),
-                plane: normal.extend(-normal.dot(center)),
+                plane: plane_of(portal),
                 look: look as u32,
             },
             image,
             look,
         }
     }
+
+    /// Makes the material that of `portal`, its portal moved there.
+    pub fn place(&mut self, portal: &Portal) {
+        self.params.plane = plane_of(portal);
+    }
+}
+
+/// The plane of `portal`, as `PortalParams::plane` holds it.
+fn plane_of(portal: &Portal) -> Vec4 {
+    let normal = portal.normal();
+    let center = Vec3::from(portal.frame().translation);
+    normal.extend(-normal.dot(center))
 }
 
 /// What makes the pipelines of two portal materials differ.
@@ -132,10 +145,31 @@ impl Material for PortalMaterial {
 /// Makes `PortalMaterial` drawable.
 pub fn portal_material_plugin(app: &mut App) {
     embed_shader!(app, "portal.wesl");
-    app.add_plugins(MaterialPlugin::<PortalMaterial>::default());
+    app.add_plugins((
+        MaterialPlugin::<PortalMaterial>::default(),
+        ExtractComponentPlugin::<Dormant>::default(),
+    ));
     if let Some(render_app) = app.get_sub_app_mut(RenderApp) {
-        render_app.add_systems(Render, warm_up_portal_blits.in_set(RenderSystems::Prepare));
+        render_app.add_systems(
+            Render,
+            (
+                warm_up_portal_blits.in_set(RenderSystems::Prepare),
+                skip_dormant_portal_views
+                    .after(RenderSystems::PrepareBindGroups)
+                    .before(RenderSystems::Render),
+            ),
+        );
     }
+}
+
+/// Leaves the views of the dormant portal cameras (`Dormant`) out of those drawn this frame,
+/// once everything of them was prepared, their shadows' views too, as for a camera that draws:
+/// nothing of them is drawn, and nothing of them is thrown away.
+fn skip_dormant_portal_views(
+    mut cameras: ResMut<SortedCameras>,
+    dormant: Query<(), With<Dormant>>,
+) {
+    cameras.0.retain(|camera| !dormant.contains(camera.entity));
 }
 
 /// Queues, once, the pipelines that copy the frame of a portal camera into its image (Bevy's

@@ -216,10 +216,10 @@ fn the_view_through_a_portal_is_the_other_side() {
 
     let world = h.world_mut();
     let active: Vec<PortalColor> = world
-        .query::<(&PortalCamera, &Camera)>()
+        .query::<(&PortalCamera, &Camera, Has<crate::portal::camera::Dormant>)>()
         .iter(world)
-        .filter(|(_, camera)| camera.is_active)
-        .map(|(portal, _)| portal.color)
+        .filter(|(_, camera, dormant)| camera.is_active && !dormant)
+        .map(|(portal, ..)| portal.color)
         .collect();
     // The orange portal is seen from behind
     assert_eq!(active, [PortalColor::Blue]);
@@ -561,10 +561,10 @@ const FACING: Vec3 = Vec3::new(0.0, 0.0, 15.0);
 /// The levels of the cameras of each colour that draw.
 fn drawing(w: &mut World) -> Vec<(PortalColor, usize)> {
     let mut drawing: Vec<_> = w
-        .query::<(&PortalCamera, &Camera)>()
+        .query::<(&PortalCamera, &Camera, Has<crate::portal::camera::Dormant>)>()
         .iter(w)
-        .filter(|(_, camera)| camera.is_active)
-        .map(|(portal, _)| (portal.color, portal.level))
+        .filter(|(_, camera, dormant)| camera.is_active && !dormant)
+        .map(|(portal, ..)| (portal.color, portal.level))
         .collect();
     drawing.sort_by_key(|(color, level)| (*color as u8, *level));
     drawing
@@ -1495,10 +1495,10 @@ fn the_view_through_a_portal_reaches_a_far_place() {
     h.snapshot("through_the_blue_portal_to_a_far_place");
     let world = h.world_mut();
     let active: Vec<PortalColor> = world
-        .query::<(&PortalCamera, &Camera)>()
+        .query::<(&PortalCamera, &Camera, Has<crate::portal::camera::Dormant>)>()
         .iter(world)
-        .filter(|(_, camera)| camera.is_active)
-        .map(|(portal, _)| portal.color)
+        .filter(|(_, camera, dormant)| camera.is_active && !dormant)
+        .map(|(portal, ..)| portal.color)
         .collect();
     // The orange portal, 10 chunks away, faces the player too, but beyond its fog
     assert_eq!(active, [PortalColor::Blue]);

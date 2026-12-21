@@ -791,9 +791,10 @@ fn describe_cameras(h: &mut Harness) {
         Option<&bevy::camera::Exposure>,
         Option<&EnvironmentMapLight>,
         Option<&DistanceFog>,
+        Has<crate::portal::camera::Dormant>,
     )>();
-    for (camera, main, portal, exposure, map, fog) in cameras.iter(world) {
-        if !main && !camera.is_active {
+    for (camera, main, portal, exposure, map, fog, dormant) in cameras.iter(world) {
+        if !main && (!camera.is_active || dormant) {
             continue;
         }
         println!(
@@ -2424,9 +2425,9 @@ fn bench_far_twin_shadows() {
             h.frames(warm);
             let world = h.world_mut();
             views[index] = world
-                .query_filtered::<&Camera, With<PortalCamera>>()
+                .query_filtered::<(&Camera, Has<crate::portal::camera::Dormant>), With<PortalCamera>>()
                 .iter(world)
-                .filter(|camera| camera.is_active)
+                .filter(|(camera, dormant)| camera.is_active && !dormant)
                 .count();
             GPU_FRAMES_MS.lock().unwrap().clear();
             h.frames(frames);
@@ -2696,9 +2697,14 @@ fn own_view_high_dusk_is_unchanged_by_a_stacked_floor_and_ceiling_pair() {
     let above: Vec<Vec3> = {
         let world = h.world_mut();
         world
-            .query::<(&GlobalTransform, &Camera, &PortalCamera)>()
+            .query::<(
+                &GlobalTransform,
+                &Camera,
+                &PortalCamera,
+                Has<crate::portal::camera::Dormant>,
+            )>()
             .iter(world)
-            .filter(|(_, camera, _)| camera.is_active)
+            .filter(|(_, camera, _, dormant)| camera.is_active && !dormant)
             .map(|(at, ..)| at.translation())
             .collect()
     };

@@ -22,7 +22,7 @@ use std::collections::HashMap;
 
 use bevy::{
     asset::RenderAssetUsages,
-    camera::visibility::RenderLayers,
+    camera::visibility::{RenderLayers, VisibilitySystems},
     mesh::{Indices, PrimitiveTopology},
     prelude::*,
     transform::TransformSystems,
@@ -130,6 +130,9 @@ struct DrawnPortal {
     slot: usize,
     /// The frame of the portal, parent of its surfaces, its stand-in and its rim.
     root: Entity,
+    /// The materials of its stand-in and of its rim.
+    stand_in: Handle<PortalMaterial>,
+    rim: Handle<PortalMaterial>,
     /// What an open portal shows.
     views: Option<PortalViews>,
 }
@@ -249,6 +252,16 @@ fn portal_systems(app: &mut App) {
                 .run_if(feature_enabled(ids::PORTALS)),
         )
         .add_systems(
+            PostUpdate,
+            camera::fit_portal_views
+                .after(bevy::camera::CameraUpdateSystems)
+                .after(VisibilitySystems::UpdateFrusta)
+                .before(VisibilitySystems::CheckVisibility)
+                .before(bevy::light::SimulationLightSystems::UpdateDirectionalLightCascades)
+                .run_if(in_state(GameState::Game))
+                .run_if(feature_enabled(ids::PORTALS)),
+        )
+        .add_systems(
             OnExit(GameState::Game),
             |mut drawn: ResMut<DrawnPortals>,
              mut seen: ResMut<PortalsSeen>,
@@ -268,10 +281,13 @@ fn portal_systems(app: &mut App) {
 }
 
 /// Draws the portals of the client map as they are, but those whose shot is still flying
-/// (`ShownPortals`): a portal that appeared, moved, or opened or closed is drawn anew, one that
-/// is gone is no longer drawn, and the wall cells of both are meshed again, the face a portal
-/// covers being left out. A portal drawn open is heard (`PortalOpened`), but for the first
-/// portals of the game, open before the player joined.
+/// (`ShownPortals`): a portal that appeared, or opened or closed is drawn anew, one that is gone
+/// is no longer drawn, and the wall cells of both are meshed again, the face a portal covers
+/// being left out. An open portal that moved and stays open is moved with its cameras, images
+/// and materials: drawing it anew made them all again, and the render world all it had
+/// prepared for its cameras' views, a hitch at each shot. A portal drawn open, or moved open,
+/// is heard (`PortalOpened`), but for the first portals of the game, open before the player
+/// joined.
 fn sync_portals(
     world_map: Res<ClientWorldMap>,
     shown: Res<ShownPortals>,
@@ -295,6 +311,29 @@ fn sync_portals(
         let unchanged = current.is_some_and(|portal| {
             *portal == drawn.portal && portals.twin(portal).is_some() == drawn.open
         });
+        let moved_open = current
+            .filter(|portal| drawn.open && portals.twin(portal).is_some())
+            .filter(|portal| **portal != drawn.portal);
+        if let Some(portal) = moved_open {
+            walls.extend(drawn.portal.cells());
+            walls.extend(portal.cells());
+            drawn.portal = *portal;
+            commands
+                .entity(drawn.root)
+                .insert(Transform::from_matrix(Mat4::from(portal.frame())));
+            let handles = drawn.views.iter().flat_map(|views| views.materials.iter());
+            for handle in [&drawn.stand_in, &drawn.rim].into_iter().chain(handles) {
+                if let Some(mut material) = materials.get_mut(handle) {
+                    material.place(portal);
+                }
+            }
+            if heard {
+                opened.write(PortalOpened {
+                    at: portal.frame().translation.into(),
+                });
+            }
+            return true;
+        }
         if !unchanged {
             commands.entity(drawn.root).despawn();
             for camera in drawn.views.iter().flat_map(|views| views.cameras) {
@@ -335,7 +374,7 @@ fn sync_portals(
                 DespawnOnExit(GameState::Game),
                 children![
                     surface(stand_in.clone(), stand_in_layer(slot)),
-                    (Mesh3d(meshes.add(rim_mesh())), MeshMaterial3d(rim)),
+                    (Mesh3d(meshes.add(rim_mesh())), MeshMaterial3d(rim.clone())),
                 ],
             ))
             .id();
@@ -379,7 +418,7 @@ fn sync_portals(
         } else {
             commands
                 .entity(root)
-                .with_child(surface(stand_in, SURFACE_LAYER));
+                .with_child(surface(stand_in.clone(), SURFACE_LAYER));
             None
         };
         drawn.0.insert(
@@ -389,6 +428,8 @@ fn sync_portals(
                 open,
                 slot,
                 root,
+                stand_in,
+                rim,
                 views,
             },
         );
@@ -468,6 +509,7 @@ mod tests {
     use shared::players::blocks::PortalShot;
     use shared::world::FaceDirection;
 
+    use super::camera::Dormant;
     use super::*;
     use crate::camera::CameraController;
 
@@ -583,14 +625,24 @@ mod tests {
         looks
     }
 
+    /// The camera of level 1 of the portal of `color`, its `is_active` telling whether it
+    /// draws: active, and not dormant (`camera::Dormant`).
     fn camera_of(app: &mut App, color: PortalColor) -> Option<(Transform, Camera, Projection)> {
         let world = app.world_mut();
         world
-            .query::<(&PortalCamera, &Transform, &Camera, &Projection)>()
+            .query::<(
+                &PortalCamera,
+                &Transform,
+                &Camera,
+                &Projection,
+                Has<Dormant>,
+            )>()
             .iter(world)
             .find(|(camera, ..)| camera.color == color && camera.level == 1)
-            .map(|(_, transform, camera, projection)| {
-                (*transform, camera.clone(), projection.clone())
+            .map(|(_, transform, camera, projection, dormant)| {
+                let mut camera = camera.clone();
+                camera.is_active &= !dormant;
+                (*transform, camera, projection.clone())
             })
     }
 
@@ -878,6 +930,106 @@ mod tests {
         assert!(camera_of(&mut app, PortalColor::Blue).unwrap().1.is_active);
     }
 
+    /// Whether the camera of level 1 of the portal of `color` is active, drawing or dormant.
+    fn active(app: &mut App, color: PortalColor) -> bool {
+        let world = app.world_mut();
+        world
+            .query::<(&PortalCamera, &Camera)>()
+            .iter(world)
+            .any(|(portal, camera)| portal.color == color && portal.level == 1 && camera.is_active)
+    }
+
+    #[test]
+    fn a_portal_camera_out_of_sight_stays_ready_a_while_then_turns_inactive() {
+        let mut app = app();
+        insert(&mut app, blue());
+        insert(&mut app, orange());
+        app.update();
+        assert!(camera_of(&mut app, PortalColor::Blue).unwrap().1.is_active);
+        // Turned away: it no longer draws, but stays active, so that Bevy keeps its views
+        place_player_camera(
+            &mut app,
+            Transform::from_xyz(1.0, 11.5, 6.0).looking_to(Vec3::Z, Vec3::Y),
+        );
+        app.update();
+        assert!(!camera_of(&mut app, PortalColor::Blue).unwrap().1.is_active);
+        assert!(active(&mut app, PortalColor::Blue));
+        // Back before long, it draws at once
+        place_player_camera(&mut app, Transform::from_xyz(1.0, 11.5, 6.0));
+        app.update();
+        assert!(camera_of(&mut app, PortalColor::Blue).unwrap().1.is_active);
+        // Away for longer, it turns inactive: a camera out of sight costs nothing for good
+        place_player_camera(
+            &mut app,
+            Transform::from_xyz(1.0, 11.5, 6.0).looking_to(Vec3::Z, Vec3::Y),
+        );
+        let frames = (camera::DORMANT_FOR / FRAME.as_secs_f32()).ceil() as usize + 2;
+        for _ in 0..frames {
+            app.update();
+        }
+        assert!(!active(&mut app, PortalColor::Blue));
+        assert!(!camera_of(&mut app, PortalColor::Blue).unwrap().1.is_active);
+        // and still draws once back in sight
+        place_player_camera(&mut app, Transform::from_xyz(1.0, 11.5, 6.0));
+        app.update();
+        assert!(camera_of(&mut app, PortalColor::Blue).unwrap().1.is_active);
+    }
+
+    #[test]
+    fn an_open_portal_moved_keeps_its_cameras_and_images_and_shows_where_it_is() {
+        let mut app = app();
+        insert(&mut app, blue());
+        insert(&mut app, orange());
+        app.update();
+        let cameras_of = |app: &mut App| {
+            let world = app.world_mut();
+            let mut cameras: Vec<Entity> = world
+                .query::<(Entity, &PortalCamera)>()
+                .iter(world)
+                .filter(|(_, camera)| camera.color == PortalColor::Blue)
+                .map(|(entity, _)| entity)
+                .collect();
+            cameras.sort();
+            cameras
+        };
+        let (cameras, images) = (cameras_of(&mut app), targets(&mut app, PortalColor::Blue));
+        let moved = Portal {
+            anchor: IVec3::new(1, 10, 0),
+            ..blue()
+        };
+        insert(&mut app, moved);
+        app.update();
+        assert_eq!(cameras_of(&mut app), cameras);
+        assert_eq!(targets(&mut app, PortalColor::Blue), images);
+        // Its frame and the plane its materials know are where it is now
+        let drawn = &app.world().resource::<DrawnPortals>().0[&(OWNER, PortalColor::Blue)];
+        let (root, stand_in) = (drawn.root, drawn.stand_in.clone());
+        assert_eq!(
+            app.world().get::<Transform>(root).unwrap().translation,
+            Vec3::from(moved.frame().translation)
+        );
+        let materials = app.world().resource::<Assets<PortalMaterial>>();
+        let plane = materials.get(&stand_in).unwrap().params.plane;
+        assert!(
+            plane
+                .dot(Vec3::from(moved.frame().translation).extend(1.0))
+                .abs()
+                < 1e-4
+        );
+        // The camera of the blue portal draws, seeing it through the orange one
+        let (transform, camera, _) = camera_of(&mut app, PortalColor::Blue).unwrap();
+        assert!(camera.is_active);
+        let through = app
+            .world()
+            .resource::<ClientWorldMap>()
+            .blocks
+            .portals()
+            .through(&moved)
+            .unwrap();
+        let expected = through.transform_point3(Vec3::new(1.0, 11.5, 6.0));
+        assert!(transform.translation.distance(expected) < 1e-3);
+    }
+
     /// The fog of the camera of the blue portal, by its colour.
     fn fog_of_blue_camera(app: &mut App) -> Option<Color> {
         let world = app.world_mut();
@@ -1112,10 +1264,12 @@ mod tests {
     fn drawing(app: &mut App, color: PortalColor) -> Vec<(usize, isize, Vec3)> {
         let world = app.world_mut();
         let mut drawing: Vec<_> = world
-            .query::<(&PortalCamera, &Camera, &Transform)>()
+            .query::<(&PortalCamera, &Camera, &Transform, Has<Dormant>)>()
             .iter(world)
-            .filter(|(camera, view, _)| camera.color == color && view.is_active)
-            .map(|(camera, view, transform)| (camera.level, view.order, transform.translation))
+            .filter(|(camera, view, _, dormant)| {
+                camera.color == color && view.is_active && !dormant
+            })
+            .map(|(camera, view, transform, _)| (camera.level, view.order, transform.translation))
             .collect();
         drawing.sort_by_key(|(level, ..)| *level);
         drawing

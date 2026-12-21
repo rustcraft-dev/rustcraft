@@ -25,8 +25,10 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // the shaders, it holds colours as they are shown, tonemapped by the materials of its camera
     // as by those of this one, which tonemapping again would wash out. With them (HDR), it holds
     // colours before the tonemapping, which this camera then gives the whole screen at once.
+    // The image is the size of this camera's own, and is read at the same pixel: a portal
+    // camera draws only a part of its own (its viewport), at the place it has in the whole.
     if params.look == VIEW {
-        let uv = (in.position.xy - view.viewport.xy) / view.viewport.zw;
+        let uv = in.position.xy / vec2<f32>(textureDimensions(portal_image));
         return vec4(textureSample(portal_image, portal_sampler, uv).rgb, 1.0);
     }
     // The front of a portal, its colour and its rim, is only seen from in front of it. A portal

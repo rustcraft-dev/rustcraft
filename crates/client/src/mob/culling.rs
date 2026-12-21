@@ -11,6 +11,7 @@ use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
 
 use super::{Mob, MobAnimator, MobModel};
+use crate::portal::camera::Dormant;
 
 /// Past this distance from every camera, in blocks, a mob's clip is frozen.
 const ANIMATION_DISTANCE: f32 = 44.0;
@@ -48,8 +49,18 @@ pub fn mark_ready_models(
     }
 }
 
-/// The cameras that draw: where each is and what it sees, as of the frame before.
-type Cameras<'w, 's> = Query<'w, 's, (&'static Camera, &'static GlobalTransform, &'static Frustum)>;
+/// The cameras that draw: where each is and what it sees, as of the frame before. A dormant
+/// portal camera does not draw (`Dormant`).
+type Cameras<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static Camera,
+        &'static GlobalTransform,
+        &'static Frustum,
+        Has<Dormant>,
+    ),
+>;
 
 /// The distance from the nearest camera drawing to `at`, and whether a camera within `distance`
 /// of it sees a sphere of `radius` around it.
@@ -60,8 +71,8 @@ fn seen(cameras: &Cameras, at: Vec3, radius: f32, distance: f32) -> (f32, bool) 
     };
     let mut nearest = f32::INFINITY;
     let mut seen = false;
-    for (camera, transform, frustum) in cameras {
-        if !camera.is_active {
+    for (camera, transform, frustum, dormant) in cameras {
+        if !camera.is_active || dormant {
             continue;
         }
         let away = transform.translation().distance(at);

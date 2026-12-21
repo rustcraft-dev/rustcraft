@@ -1,7 +1,7 @@
 # bevy_pbr 0.20.1, patched
 
 The sources of [bevy_pbr 0.20.1](https://crates.io/crates/bevy_pbr/0.20.1), put in its place by
-`[patch.crates-io]` in the root `Cargo.toml`. Four changes, each marked `Rustcraft` in the code:
+`[patch.crates-io]` in the root `Cargo.toml`. Six changes, each marked `Rustcraft` in the code:
 
 - `src/render/bind_group_cache.rs`, used by `src/render/gpu_preprocess.rs`: the bind groups of the
   GPU preprocessing are reused from frame to frame while their layout and resources stay the same,
@@ -27,6 +27,10 @@ The sources of [bevy_pbr 0.20.1](https://crates.io/crates/bevy_pbr/0.20.1), put 
   material, the scan for those to specialize again runs on its own thread instead of as a
   parallel iteration, whose task and wait cost each of the ~23 materials about 0.05 ms of the main
   thread a frame in flight although most have a handful of entities.
+- `src/volumetric_fog/render.rs` (`volumetric_fog`): the fog volumes are drawn in the camera's
+  viewport, as the meshes of the view are. A portal camera draws only the part of its image its
+  portal shows (`crates/client/src/portal/camera.rs`, `draw_only`), with the projection of that
+  part: drawn over the whole target, the volumes were out of place.
 
 To update it, copy the sources of the new version (without `Cargo.toml.orig`), apply the changes
 again, and drop each one Bevy makes itself.

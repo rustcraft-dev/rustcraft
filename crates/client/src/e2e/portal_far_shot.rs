@@ -234,10 +234,15 @@ fn look_at(h: &mut Harness, at: Vec3) {
 fn seen_through(w: &World, color: PortalColor) -> Option<Frame> {
     let main = frame(w)?;
     let mut cameras = w
-        .try_query::<(&PortalCamera, &Camera, &Elsewhere)>()
+        .try_query::<(
+            &PortalCamera,
+            &Camera,
+            &Elsewhere,
+            Has<crate::portal::camera::Dormant>,
+        )>()
         .unwrap();
-    let (_, _, view) = cameras.iter(w).find(|(portal, camera, _)| {
-        portal.level == 1 && portal.color == color && camera.is_active
+    let (_, _, view, _) = cameras.iter(w).find(|(portal, camera, _, dormant)| {
+        portal.level == 1 && portal.color == color && camera.is_active && !dormant
     })?;
     let seen = w.resource::<OtherViews>().0[view.0].as_ref()?.sight.frame;
     (seen != main).then_some(seen)
