@@ -21,6 +21,10 @@ The sources of [bevy_pbr 0.20.1](https://crates.io/crates/bevy_pbr/0.20.1), put 
   the up to 4,096 clusters of each view it lies in; a light not found is told of once a frame,
   not once a cluster. 4 views with 24 lights over every cluster: 9.3 ms a frame before, in the
   bench `bench_cluster_extract` (`crates/client/src/world/rendering/shaders.rs`).
+- `src/material.rs` (`check_entities_needing_specialization`): below 1,024 entities with a
+  material, the scan for those to specialize again runs on its own thread instead of as a
+  parallel iteration, whose task and wait cost each of the ~23 materials about 0.05 ms of the main
+  thread a frame in flight although most have a handful of entities.
 
 To update it, copy the sources of the new version (without `Cargo.toml.orig`), apply the changes
 again, and drop each one Bevy makes itself.

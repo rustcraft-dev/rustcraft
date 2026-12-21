@@ -907,6 +907,10 @@ pub struct SpecializedMaterialViewPipelineCache {
     map: MainEntityHashMap<CachedRenderPipelineId>,
 }
 
+/// Rustcraft: below this many entities with a material, `check_entities_needing_specialization`
+/// scans them on its own thread rather than in parallel.
+const SERIAL_SPECIALIZATION_CHECKS: usize = 1024;
+
 /// Finds 3D entities that have changed in such a way as to potentially require
 /// specialization and adds them to the [`EntitiesNeedingSpecialization`] list.
 pub fn check_entities_needing_specialization<M>(
@@ -933,10 +937,26 @@ pub fn check_entities_needing_specialization<M>(
     entities_needing_specialization.removed.clear();
 
     // Gather all entities that need their specializations regenerated.
-    needs_specialization
-        .par_iter()
-        .for_each(|entity| par_local.borrow_local_mut().push(entity));
-    par_local.drain_into(&mut entities_needing_specialization.changed);
+    //
+    // Rustcraft: most materials have a handful of entities. A parallel iteration hands them to
+    // tasks of the compute pool and waits for them, which cost each of the ~23 materials about
+    // 0.05 ms of the main thread a frame in flight; on this thread, below about a thousand
+    // entities, the scan costs less than that wait. Measured in flight at render distance 12
+    // (2026-12-21): the standard material, a few hundred entities spread over many archetypes,
+    // took 0.02 ms here against 0.08 to 0.16 ms in parallel, while the block surfaces, some
+    // 1,500 chunk meshes, took 0.16 ms here against 0.07 ms in parallel. The bound is the number
+    // of entities that have the material, from the archetypes the query matches.
+    let entities = needs_specialization.iter().size_hint().1.unwrap_or(usize::MAX);
+    if entities < SERIAL_SPECIALIZATION_CHECKS {
+        entities_needing_specialization
+            .changed
+            .extend(needs_specialization.iter());
+    } else {
+        needs_specialization
+            .par_iter()
+            .for_each(|entity| par_local.borrow_local_mut().push(entity));
+        par_local.drain_into(&mut entities_needing_specialization.changed);
+    }
 
     // All entities that removed their `Mesh3d` or `MeshMaterial3d` components
     // need to have their specializations removed as well.
