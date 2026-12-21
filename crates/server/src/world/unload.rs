@@ -384,6 +384,7 @@ mod tests {
                 mods: Vec::new(),
                 chunks: Vec::new(),
                 numbers: Default::default(),
+                copied: Default::default(),
             })
             .is_ok());
         app.insert_resource(writer);

@@ -166,12 +166,48 @@ struct SavedVehicle {
 /// numbers of the world `blocks`, which the metadata written next lists. A world that never
 /// had a vehicle writes nothing.
 pub fn save_vehicles(dir: Option<&Path>, chunks: &ChunkMap, blocks: &SavedBlocks) {
-    let Some(dir) = dir else {
-        return;
-    };
+    if let Some(file) = copy_vehicles(dir, chunks, blocks) {
+        file.write();
+    }
+}
+
+/// The file of the vehicles of a world, copied to be written later (`VehiclesFile::write`),
+/// off the tick.
+pub struct VehiclesFile {
+    path: std::path::PathBuf,
+    saved: StoredVehicles,
+}
+
+impl VehiclesFile {
+    /// Writes the file in place of the one there, through a file aside.
+    pub fn write(&self) {
+        let Some(dir) = self.path.parent() else {
+            return;
+        };
+        let part = dir.join(format!("{VEHICLES_FILE}.part"));
+        let written = std::fs::create_dir_all(dir)
+            .and_then(|()| std::fs::write(&part, shared::encode_stored(&self.saved)))
+            .and_then(|()| std::fs::rename(&part, &self.path));
+        if let Err(err) = written {
+            error!(
+                "Could not save the vehicles in {}: {err}",
+                self.path.display()
+            );
+        }
+    }
+}
+
+/// A copy of every vehicle of `chunks`, to be written into the folder of the world `dir`
+/// (`save_vehicles`), or `None` for a world that never had a vehicle.
+pub fn copy_vehicles(
+    dir: Option<&Path>,
+    chunks: &ChunkMap,
+    blocks: &SavedBlocks,
+) -> Option<VehiclesFile> {
+    let dir = dir?;
     let path = dir.join(VEHICLES_FILE);
     if chunks.vehicles().is_empty() && !path.exists() {
-        return;
+        return None;
     }
     let saved = StoredVehicles {
         version: VERSION,
@@ -237,13 +273,7 @@ pub fn save_vehicles(dir: Option<&Path>, chunks: &ChunkMap, blocks: &SavedBlocks
             .map(|(_, vehicle)| vehicle.ballast)
             .collect(),
     };
-    let part = dir.join(format!("{VEHICLES_FILE}.part"));
-    let written = std::fs::create_dir_all(dir)
-        .and_then(|()| std::fs::write(&part, shared::encode_stored(&saved)))
-        .and_then(|()| std::fs::rename(&part, &path));
-    if let Err(err) = written {
-        error!("Could not save the vehicles in {}: {err}", path.display());
-    }
+    Some(VehiclesFile { path, saved })
 }
 
 /// The states of the electrical devices of `vehicle`, by cell, in order.

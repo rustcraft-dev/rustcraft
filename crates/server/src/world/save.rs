@@ -4,7 +4,7 @@ use crate::world::container_files::{ChunkContainers, ChunkContents};
 use crate::world::format::{SavedWeather, WorldMeta};
 use crate::world::generation::WorldGeneration;
 use crate::world::weather::ServerWeather;
-use crate::world::writer::{SaveJob, WorldWriter};
+use crate::world::writer::{Copied, SaveJob, WorldWriter};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use ron::ser::PrettyConfig;
@@ -137,7 +137,7 @@ fn queue_save(
     world_map
         .paper_maps
         .save(dir.as_deref(), &world_map.numbers.blocks);
-    crate::vehicles::save::save_vehicles(
+    let vehicles = crate::vehicles::save::copy_vehicles(
         dir.as_deref(),
         &world_map.chunks,
         &world_map.numbers.blocks,
@@ -178,7 +178,8 @@ fn queue_save(
             game_mode: world_map.game_mode,
             boss_defeated: world_map.boss.defeated,
             guardians_defeated: world_map.guardians.to_saved(),
-            unborn: world_map.unborn.to_saved(),
+            // sorted by the writer
+            unborn: world_map.unborn.to_unsorted(),
             ziplines: world_map.chunks.ziplines().iter().copied().collect(),
             power_lines: world_map.chunks.power_lines().iter().copied().collect(),
             tracks: world_map.chunks.tracks().to_map(),
@@ -187,17 +188,17 @@ fn queue_save(
             mob_names: Some(world_map.saved_mob_names.clone()),
             orphaned_mobs: world_map.orphaned_mobs.clone(),
             manifest: world_map.manifest.clone(),
-            ..WorldMeta::new(
-                world_map.name.clone(),
-                seed,
-                tick,
-                saved_mobs(&world_map.mobs),
-            )
+            // put in by the writer, from `copied`
+            ..WorldMeta::new(world_map.name.clone(), seed, tick, Default::default())
         },
         players: std::mem::take(&mut world_map.players_to_save),
         mods,
         chunks,
         numbers: Arc::clone(&world_map.numbers),
+        copied: Copied {
+            mobs: saved_mobs(&world_map.mobs),
+            vehicles,
+        },
     };
 
     if let Err(job) = writer.submit(job) {
@@ -208,16 +209,22 @@ fn queue_save(
         world_map
             .dirty_chunks
             .extend(job.chunks.into_iter().map(|(pos, ..)| pos));
+        // without a writer, the vehicles are written here, as they were before it wrote them
+        if let Some(vehicles) = job.copied.vehicles {
+            vehicles.write();
+        }
     }
 }
 
 /// The mobs a save keeps: all but the projectiles in flight (`MobKind::is_projectile`), so
 /// that a load never finds one, the boss, asleep again after a load (`mob::boss`), and the
 /// guardians, which come back whole where they are not beaten (`mob::guardians`).
-fn saved_mobs(mobs: &HashMap<MobId, ServerMob>) -> std::collections::HashMap<MobId, ServerMob> {
-    // sized once: the filter hides the count, and a world of thousands of mobs grew it a dozen
-    // times on the tick of each save
-    let mut saved = std::collections::HashMap::with_capacity(mobs.len());
+///
+/// In a list, which the writer makes the map of the metadata of, off the tick: hashing them
+/// into a map on the tick took it 10 to 20 ms in a world of 17 000 mobs.
+fn saved_mobs(mobs: &HashMap<MobId, ServerMob>) -> Vec<(MobId, ServerMob)> {
+    // sized once: the filter hides the count
+    let mut saved = Vec::with_capacity(mobs.len());
     saved.extend(
         mobs.iter()
             .filter(|(_, mob)| !mob.kind.is_projectile() && !mob.kind.is_unique())

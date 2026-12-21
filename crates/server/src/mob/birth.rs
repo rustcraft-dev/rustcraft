@@ -174,13 +174,23 @@ impl Unborn {
 
     /// The unborn chunks, sorted, as `world.ron` lists them.
     pub fn to_saved(&self) -> Vec<IVec3> {
-        let mut chunks: Vec<IVec3> = self
-            .columns
+        let mut chunks = self.to_unsorted();
+        Self::sort_saved(&mut chunks);
+        chunks
+    }
+
+    /// The unborn chunks, in no order: `sort_saved` puts them in that of `to_saved`, off the
+    /// tick of a save.
+    pub fn to_unsorted(&self) -> Vec<IVec3> {
+        self.columns
             .iter()
             .flat_map(|(column, ys)| ys.iter().map(|&y| IVec3::new(column.x, y, column.y)))
-            .collect();
+            .collect()
+    }
+
+    /// Sorts `chunks` as `to_saved` lists them.
+    pub fn sort_saved(chunks: &mut [IVec3]) {
         chunks.sort_by_key(|chunk| (chunk.x, chunk.z, chunk.y));
-        chunks
     }
 
     /// Takes the unborn chunks within the area of `reaches`, those of the players.

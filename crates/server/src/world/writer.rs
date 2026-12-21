@@ -16,10 +16,11 @@ use bevy::{
 };
 use shared::content::content;
 use shared::players::Player;
-use shared::world::Chunk;
+use shared::world::{Chunk, MobId, ServerMob};
 use shared::SaveCounter;
 
 use crate::mods::STATES_DIR;
+use crate::vehicles::save::VehiclesFile;
 
 use super::block_numbers::SavedNumbers;
 use super::chunk_files::{
@@ -51,6 +52,18 @@ pub struct SaveJob {
     /// The numbers the world saves its blocks and its items as: the chunks and what their
     /// blocks hold are written in them, and the metadata lists them.
     pub numbers: Arc<SavedNumbers>,
+    pub copied: Copied,
+}
+
+/// What the tick copied of the world for a save, which this thread, not the tick, puts into
+/// the files: hashing the mobs and encoding and writing the vehicles took the tick of a save
+/// tens of milliseconds.
+#[derive(Default)]
+pub struct Copied {
+    /// The mobs the metadata holds, put into `WorldMeta::mobs` here.
+    pub mobs: Vec<(MobId, ServerMob)>,
+    /// The file of the vehicles, written before the metadata, as the tick did.
+    pub vehicles: Option<VehiclesFile>,
 }
 
 /// What writing one job did.
@@ -107,6 +120,11 @@ pub fn write_job(world_dir: &std::path::Path, mut job: SaveJob) -> JobOutcome {
     // `WRITER_THREADS` compete with the frames: a suspect of the periodic drops of the frame
     // rate (#182), each autosave being a job
     shared::perf_scope!("server.save.write");
+    if let Some(vehicles) = job.copied.vehicles.take() {
+        vehicles.write();
+    }
+    job.meta.mobs.extend(std::mem::take(&mut job.copied.mobs));
+    crate::mob::birth::Unborn::sort_saved(&mut job.meta.unborn);
     // every block and item written has its number before the metadata lists them
     job.numbers
         .blocks
@@ -521,6 +539,7 @@ mod tests {
                 .map(|&p| (p, stone_chunk(), ChunkContents::default()))
                 .collect(),
             numbers: Default::default(),
+            copied: Default::default(),
         }
     }
 
@@ -582,6 +601,7 @@ mod tests {
                 },
             )],
             numbers: Default::default(),
+            copied: Default::default(),
         };
         let outcome = write_job(tmp.path(), with_chest);
         assert!(outcome.is_complete());
@@ -625,6 +645,7 @@ mod tests {
                 },
             )],
             numbers: Default::default(),
+            copied: Default::default(),
         };
         assert!(write_job(tmp.path(), with_furnace).is_complete());
         assert_eq!(
@@ -663,6 +684,7 @@ mod tests {
                 },
             )],
             numbers: Default::default(),
+            copied: Default::default(),
         };
         assert!(write_job(tmp.path(), with_cell).is_complete());
         assert_eq!(
@@ -698,6 +720,7 @@ mod tests {
                 },
             )],
             numbers: Default::default(),
+            copied: Default::default(),
         };
 
         let outcome = write_job(tmp.path(), with_both);
@@ -752,6 +775,7 @@ mod tests {
             mods: Vec::new(),
             chunks: vec![(IVec3::ZERO, Chunk::new(), ChunkContents::default())],
             numbers: Default::default(),
+            copied: Default::default(),
         };
         assert!(writer.submit(old).is_ok());
         assert!(writer.submit(job(&[IVec3::ZERO])).is_ok());

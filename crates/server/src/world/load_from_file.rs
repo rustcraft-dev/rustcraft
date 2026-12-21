@@ -1084,6 +1084,7 @@ mod tests {
             mods: Vec::new(),
             chunks: vec![(IVec3::new(0, 4, 0), chunk.clone(), contents.clone())],
             numbers,
+            copied: Default::default(),
         };
         assert!(write_job(&dir, job).is_complete());
         let again = open_world(WORLD, &paths, &NewWorldSettings::default()).unwrap();
@@ -1161,6 +1162,7 @@ mod tests {
             mods: Vec::new(),
             chunks: vec![(pos, chunk.clone(), Default::default())],
             numbers,
+            copied: Default::default(),
         };
         assert!(write_job(&dir, job).is_complete());
 
