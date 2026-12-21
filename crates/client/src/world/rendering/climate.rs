@@ -81,6 +81,13 @@ impl BiomeBlend {
 /// and one more on each side for the chunks that are left behind as the player walks away.
 const MAP_CHUNKS: i32 = 2 * MAX_CHUNK_RENDER_DISTANCE_RADIUS as i32 + 3;
 
+/// The tasks of columns `update_climate_map_system` starts in a frame, and the columns done it
+/// writes in a frame, at the most: when every column held is asked for again (a new world, a new
+/// biome blend, an edge of a round world crossed), the thousands of them took one frame 50 to
+/// 85 ms. The task pool does fewer than these in a frame; 256 tasks took 2 to 3 ms to start.
+const STARTS_PER_FRAME: usize = 64;
+const WRITES_PER_FRAME: usize = 256;
+
 /// Texels along each side of the climate map.
 pub const CLIMATE_MAP_SIZE: u32 = (MAP_CHUNKS * CHUNK_SIZE) as u32;
 
@@ -217,16 +224,26 @@ fn column_texels(
 
 /// A new climate map, where no column is known yet.
 pub fn new_climate_map() -> Image {
-    Image::new_fill(
+    zeroed_map(
+        CLIMATE_MAP_SIZE,
+        // Not sRGB: the texels are numbers, not colours
+        TextureFormat::Rgba8Unorm,
+    )
+}
+
+/// A map of `size` by `size` texels of 4 bytes, all zero: allocated zeroed, where
+/// `Image::new_fill` copied the texel into each of the 4.4 million of a full map, which took a
+/// join 50 to 60 ms when it made the water map of a world whose biomes tint their water.
+fn zeroed_map(size: u32, format: TextureFormat) -> Image {
+    Image::new(
         Extent3d {
-            width: CLIMATE_MAP_SIZE,
-            height: CLIMATE_MAP_SIZE,
+            width: size,
+            height: size,
             depth_or_array_layers: 1,
         },
         TextureDimension::D2,
-        &[0; 4],
-        // Not sRGB: the texels are numbers, not colours
-        TextureFormat::Rgba8Unorm,
+        vec![0; (size * size * 4) as usize],
+        format,
         RenderAssetUsages::default(),
     )
 }
@@ -235,17 +252,7 @@ pub fn new_climate_map() -> Image {
 /// is tinted. Its colours are sRGB, which the shader reads as linear.
 pub fn new_water_map(full: bool) -> Image {
     let size = if full { CLIMATE_MAP_SIZE } else { 1 };
-    Image::new_fill(
-        Extent3d {
-            width: size,
-            height: size,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        &[0; 4],
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::default(),
-    )
+    zeroed_map(size, TextureFormat::Rgba8UnormSrgb)
 }
 
 /// Writes the texels of the chunk column `column` into `map`.
@@ -386,6 +393,12 @@ pub struct ClimateMap {
     /// it is there (`WorldChart::on_the_maps`).
     slots: HashMap<IVec2, (IVec2, Seam)>,
     tasks: Vec<(IVec2, Work<ColumnTexels>)>,
+    /// The columns of `tasks` and of `asked`, found at once: the tasks were searched for each
+    /// column asked for, thousands of times thousands when every column was asked for again.
+    pending: HashSet<IVec2>,
+    /// The columns asked for whose task is not started yet, the next last: at most
+    /// `STARTS_PER_FRAME` are started a frame.
+    asked: Vec<IVec2>,
     /// Whether the biomes of the world tint their water: the water map is written then.
     water: bool,
     /// The way to the map from each sheet of the round world around, if any.
@@ -397,24 +410,28 @@ impl ClimateMap {
         column.rem_euclid(IVec2::splat(MAP_CHUNKS))
     }
 
-    /// Starts computing the climate of `column`, which goes on the map by `way`, unless it is
-    /// there or on its way.
-    fn request(
-        &mut self,
-        (column, way): (IVec2, Seam),
-        noises: &Arc<TerrainNoises>,
-        blend: BiomeBlend,
-    ) {
+    /// Asks for the climate of `column`, which goes on the map by `way`, unless it is there or
+    /// on its way: its task starts in this frame or a later one (`start`).
+    fn request(&mut self, (column, way): (IVec2, Seam)) {
         let place = way.chunk(column.extend(0).xzy()).xz();
         if self.slots.get(&Self::slot(place)) == Some(&(column, way))
-            || self.tasks.iter().any(|(pending, _)| *pending == column)
+            || !self.pending.insert(column)
         {
             return;
         }
-        let noises = Arc::clone(noises);
+        self.asked.push(column);
+    }
+
+    /// Starts the tasks of the columns asked for, `STARTS_PER_FRAME` at the most.
+    fn start(&mut self, noises: &Arc<TerrainNoises>, blend: BiomeBlend) {
+        let from = self.asked.len().saturating_sub(STARTS_PER_FRAME);
         let water = self.water;
-        let task = frame_work::spawn(async move { column_texels(&noises, column, blend, water) });
-        self.tasks.push((column, task));
+        for column in self.asked.drain(from..).rev() {
+            let noises = Arc::clone(noises);
+            let task =
+                frame_work::spawn(async move { column_texels(&noises, column, blend, water) });
+            self.tasks.push((column, task));
+        }
     }
 }
 
@@ -501,29 +518,36 @@ pub fn update_climate_map_system(
             .map(|chunk| chunk.xz())
             .collect();
         for column in columns {
-            map.request((column, way_of(column)), &biomes.0, *blend);
+            map.request((column, way_of(column)));
         }
     }
     for load in chunk_loads.read() {
         if let ChunkLoadEvent::Loaded(chunk) = load {
-            map.request((chunk.xz(), way_of(chunk.xz())), &biomes.0, *blend);
+            map.request((chunk.xz(), way_of(chunk.xz())));
         }
     }
 
+    map.start(&biomes.0, *blend);
+
     let mut done = Vec::new();
     let map = &mut *map;
-    map.tasks
-        .retain_mut(|(column, task)| match block_on(future::poll_once(task)) {
+    map.tasks.retain_mut(|(column, task)| {
+        if done.len() == WRITES_PER_FRAME {
+            return true;
+        }
+        match block_on(future::poll_once(task)) {
             Some(texels) => {
                 let way = way_of(*column);
                 let (place, climate) = laid(*column, &way, texels.climate);
                 let (_, water) = laid(*column, &way, texels.water);
                 map.slots.insert(ClimateMap::slot(place), (*column, way));
+                map.pending.remove(column);
                 done.push((place, ColumnTexels { climate, water }));
                 false
             }
             None => true,
-        });
+        }
+    });
     if done.is_empty() {
         return;
     }
@@ -725,7 +749,8 @@ mod tests {
         let start = web_time::Instant::now();
         while start.elapsed() < web_time::Duration::from_secs(10) {
             app.update();
-            if app.world().resource::<ClimateMap>().tasks.is_empty() {
+            let map = app.world().resource::<ClimateMap>();
+            if map.tasks.is_empty() && map.asked.is_empty() {
                 let handle = app
                     .world()
                     .resource::<MaterialResource>()
@@ -1031,5 +1056,113 @@ mod tests {
         assert_eq!(blend.side(), 15);
         blend.set(0);
         assert_eq!(blend.side(), 1);
+    }
+
+    /// What the main thread spends on the climate map when every column held is asked for again,
+    /// as at a join (new biomes) or when a new biome blend, or a crossing of an edge of a round
+    /// world, lays them elsewhere: the longest frame, and the frames until every column is
+    /// written. Run it in an optimised build:
+    /// `cargo test -p client --profile play --lib bench_climate -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "benchmark: run it in release with --ignored"]
+    fn bench_climate_every_column_again() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>()
+            .add_message::<ChunkLoadEvent>()
+            .insert_resource(WorldBiomes(Arc::new(TerrainNoises::flat(42))))
+            .insert_resource(BiomeBlend { radius: 2 })
+            .init_resource::<ClimateMap>()
+            .init_resource::<ClimateWrites>()
+            .init_resource::<ClientWorldMap>()
+            .add_systems(Update, update_climate_map_system);
+        let climate_map = app
+            .world_mut()
+            .resource_mut::<Assets<Image>>()
+            .add(new_climate_map());
+        let water_map = app
+            .world_mut()
+            .resource_mut::<Assets<Image>>()
+            .add(new_water_map(false));
+        app.insert_resource(MaterialResource {
+            climate_map,
+            water_map,
+            ..default()
+        });
+        // the chunks of render distance 32, six layers deep
+        let reach = 32;
+        {
+            let mut map = app.world_mut().resource_mut::<ClientWorldMap>();
+            for x in -reach..=reach {
+                for z in -reach..=reach {
+                    for y in 0..6 {
+                        map.blocks
+                            .insert_chunk(IVec3::new(x, y, z), shared::world::Chunk::new());
+                    }
+                }
+            }
+        }
+        // the system on this thread, whose own time is measured: the task pool's threads take
+        // the cores from it
+        app.edit_schedule(Update, |schedule| {
+            schedule.set_executor(bevy::ecs::schedule::SingleThreadedExecutor::new());
+        });
+        let cpu_ms = || {
+            let mut time = libc::timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            };
+            // SAFETY: a valid pointer to a timespec
+            unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut time) };
+            time.tv_sec as f64 * 1000.0 + time.tv_nsec as f64 / 1e6
+        };
+        let run = |name: &str, app: &mut App| {
+            let start = web_time::Instant::now();
+            let (mut first, mut longest, mut frames) = (0.0f64, 0.0f64, 0);
+            loop {
+                let frame = cpu_ms();
+                app.update();
+                let ms = cpu_ms() - frame;
+                if frames == 0 {
+                    first = ms;
+                } else {
+                    longest = longest.max(ms);
+                }
+                frames += 1;
+                let map = app.world().resource::<ClimateMap>();
+                if map.tasks.is_empty() && map.asked.is_empty() {
+                    break;
+                }
+            }
+            println!(
+                "bench_climate {name}: main thread's time: first frame {first:.2} ms, longest after {longest:.2} ms, \
+                 {frames} frames, {:.0} ms in all",
+                start.elapsed().as_secs_f64() * 1000.0
+            );
+        };
+        // (the schedule is built in the first frame)
+        let biomes = app.world_mut().remove_resource::<WorldBiomes>().unwrap();
+        app.update();
+        app.insert_resource(biomes);
+        run("new biomes", &mut app);
+        app.world_mut().resource_mut::<BiomeBlend>().radius = 3;
+        run("new blend", &mut app);
+        // over a small round world, then from one of its sheets to another, which lays the
+        // columns of the others elsewhere on the map
+        let solar = shared::world::solar::round_test_system();
+        let ground = solar.planets[0].sheets.unwrap();
+        let globes = shared::world::Globes::of(None, Some(&solar));
+        let eye = |face: usize| {
+            let middle = ground.centre(face).as_vec2();
+            Vec3::new(middle.x, (ground.sea + 10) as f32, middle.y)
+        };
+        let mut chart = WorldChart::default();
+        chart.look_over(&globes, Some(eye(0)));
+        app.insert_resource(chart);
+        run("over a ball", &mut app);
+        app.world_mut()
+            .resource_mut::<WorldChart>()
+            .look_over(&globes, Some(eye(1)));
+        run("to another sheet", &mut app);
     }
 }
