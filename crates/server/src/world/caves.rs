@@ -8,10 +8,14 @@
 //! carved or not whichever chunk asks. Under height 0 of a deep world the chambers open wider
 //! the deeper they are, into caverns. A finer noise and the beds of the rock roughen the walls.
 
+use std::sync::{Mutex, PoisonError};
+
 use bevy::math::DVec3;
+use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
-use noise::{NoiseFn, SuperSimplex};
+use noise::NoiseFn;
 use shared::world::depths::Underground;
+use shared::world::simplex::SuperSimplex;
 use shared::{
     world::{splitmix64, Sheets},
     CHUNK_SIZE,
@@ -157,6 +161,21 @@ impl Noise3 {
     }
 }
 
+/// The samples of the noises of the caves at a point of their grid.
+#[derive(Clone, Copy)]
+struct Point {
+    floors: f64,
+    walls: f64,
+    tunnel_size: f64,
+    rough: f64,
+    /// Sampled only for the chunks that may hold chambers.
+    chambers: Option<f64>,
+}
+
+/// How many points of the grid are kept before they are all let go: those of a couple of
+/// thousand chunks, 64 bytes or so each.
+const KEPT_POINTS: usize = 1 << 17;
+
 /// The noises of the caves of a world, built once from its seed.
 pub struct Caves {
     land: Option<Sheets>,
@@ -167,6 +186,9 @@ pub struct Caves {
     chambers: Noise3,
     rough: Noise3,
     beds: u64,
+    /// The samples at the points of the grid asked for lately, by the point: the chunks next to
+    /// each other share those of their faces.
+    kept: Mutex<HashMap<IVec3, Point>>,
 }
 
 /// The cells of a chunk that the caves carve out.
@@ -236,6 +258,7 @@ impl Caves {
                 land,
             ),
             beds: splitmix64(u64::from(seed) ^ SALT_BEDS),
+            kept: Mutex::default(),
         }
     }
 
@@ -248,6 +271,11 @@ impl Caves {
     /// The cells the caves carve out of the chunk whose lowest corner is `chunk_origin`,
     /// whatever is there: the caller keeps what must stay whole.
     pub fn carve(&self, chunk_origin: IVec3) -> CaveMask {
+        self.carve_culled(chunk_origin, true)
+    }
+
+    /// `carve`, looking at every cell if not `cull`.
+    fn carve_culled(&self, chunk_origin: IVec3, cull: bool) -> CaveMask {
         let mut mask = CaveMask([0; (CHUNK_SIZE * CHUNK_SIZE * CHUNK_SIZE / 64) as usize]);
         let cave_floor = self.underground.cave_floor();
         if chunk_origin.y + CHUNK_SIZE <= cave_floor {
@@ -270,35 +298,73 @@ impl Caves {
             Some((land, grounds)) => noise.on_ball(land, grounds[i][k], pos.y),
             None => noise.on_flat(pos),
         };
-        let sample_with = |f: &dyn Fn(IVec3, (usize, usize)) -> f64| {
-            let mut samples = [[[0.0; SAMPLES]; SAMPLES]; SAMPLES];
-            for (i, plane) in samples.iter_mut().enumerate() {
+        // The samples at the points of the grid of the chunk: those kept, and the others
+        // computed and kept for the chunks around, which share the points of their faces.
+        let lowest = chunk_origin / STEP;
+        let at = |i: usize, j: usize, k: usize| lowest + IVec3::new(i as i32, j as i32, k as i32);
+        let mut points = [[[None; SAMPLES]; SAMPLES]; SAMPLES];
+        {
+            let kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+            for (i, plane) in points.iter_mut().enumerate() {
                 for (j, row) in plane.iter_mut().enumerate() {
-                    for (k, value) in row.iter_mut().enumerate() {
-                        let step = IVec3::new(i as i32, j as i32, k as i32) * STEP;
-                        *value = f(chunk_origin + step, (i, k));
+                    for (k, point) in row.iter_mut().enumerate() {
+                        *point = kept
+                            .get(&at(i, j, k))
+                            .filter(|point: &&Point| !deep || point.chambers.is_some())
+                            .copied();
                     }
                 }
             }
-            samples
-        };
-        let sample = |noise: &Noise3| sample_with(&|pos, column| value(noise, pos, column));
-        let floors = sample_with(&|pos, column| {
-            let shift = value(&self.level_shift, pos, column);
-            let level = pos.y as f64 + LEVEL_SHIFT * shift;
-            FLOORS_SCALE * (std::f64::consts::TAU * level / LEVEL_SPACING).sin()
-        });
-        let floors = AlongZ::new(&floors, middle);
-        let walls = AlongZ::new(&sample(&self.walls), middle);
-        let tunnel_size = AlongZ::new(&sample(&self.tunnel_size), middle);
-        let rough = AlongZ::new(&sample(&self.rough), middle);
-        let chambers = deep.then(|| AlongZ::new(&sample(&self.chambers), middle));
-
-        for y in 0..CHUNK_SIZE {
-            let world_y = chunk_origin.y + y;
-            if world_y < cave_floor {
-                continue;
+        }
+        let mut made = Vec::new();
+        for (i, plane) in points.iter_mut().enumerate() {
+            for (j, row) in plane.iter_mut().enumerate() {
+                for (k, point) in row.iter_mut().enumerate() {
+                    if point.is_some() {
+                        continue;
+                    }
+                    let pos = chunk_origin + IVec3::new(i as i32, j as i32, k as i32) * STEP;
+                    let shift = value(&self.level_shift, pos, (i, k));
+                    let level = pos.y as f64 + LEVEL_SHIFT * shift;
+                    let sampled = Point {
+                        floors: FLOORS_SCALE
+                            * (std::f64::consts::TAU * level / LEVEL_SPACING).sin(),
+                        walls: value(&self.walls, pos, (i, k)),
+                        tunnel_size: value(&self.tunnel_size, pos, (i, k)),
+                        rough: value(&self.rough, pos, (i, k)),
+                        chambers: deep.then(|| value(&self.chambers, pos, (i, k))),
+                    };
+                    *point = Some(sampled);
+                    made.push((at(i, j, k), sampled));
+                }
             }
+        }
+        if !made.is_empty() {
+            let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+            if kept.len() + made.len() > KEPT_POINTS {
+                kept.clear();
+            }
+            kept.extend(made);
+        }
+        let sample = |of: fn(&Point) -> Option<f64>| -> Samples {
+            std::array::from_fn(|i| {
+                std::array::from_fn(|j| {
+                    std::array::from_fn(|k| {
+                        points[i][j][k]
+                            .as_ref()
+                            .and_then(of)
+                            .expect("sampled above")
+                    })
+                })
+            })
+        };
+        let floors = sample(|point| Some(point.floors));
+        let walls = sample(|point| Some(point.walls));
+        let tunnel_size = sample(|point| Some(point.tunnel_size));
+        let rough = sample(|point| Some(point.rough));
+        let chambers = deep.then(|| sample(|point| point.chambers));
+        // the threshold of the chambers at the height `world_y`, and how rough they are there
+        let chamber_from = |world_y: i32| {
             let chamber_from = CHAMBER_FROM
                 + (1.0 - CHAMBER_FROM)
                     * ((world_y - (CHAMBERS_BELOW - CHAMBER_FADE)).max(0) as f64
@@ -314,7 +380,65 @@ impl Caves {
             } else {
                 0.5
             };
-            let chamber_from = chamber_from + roughness * BEDS * self.bed(world_y);
+            (
+                chamber_from + roughness * BEDS * self.bed(world_y),
+                roughness,
+            )
+        };
+        let chamber_from: [(f64, f64); CHUNK_SIZE as usize] =
+            std::array::from_fn(|y| chamber_from(chunk_origin.y + y as i32));
+        // The cubes of the grid that may hold a carved cell, by `[j][k]` then bit `i`: the
+        // values interpolated in a cube lie between those at its corners, so where these keep
+        // the floors or the walls too far from zero for the widest tunnel the others allow,
+        // and the chambers under their threshold, no cell of the cube is carved, and none is
+        // looked at. `SLACK` covers the rounding of the interpolation, far smaller.
+        let mut open = [[0_u8; SAMPLES - 1]; SAMPLES - 1];
+        for (j, plane) in open.iter_mut().enumerate() {
+            for (k, row) in plane.iter_mut().enumerate() {
+                for i in 0..SAMPLES - 1 {
+                    let range = |samples: &Samples| corner_range(samples, i, j, k);
+                    let gap = |(low, high): (f64, f64)| low.max(-high).max(0.0);
+                    let (floor, wall) = (gap(range(&floors)), gap(range(&walls)));
+                    let (smallest, largest) = range(&tunnel_size);
+                    let shut = |size: f64| {
+                        TUNNEL_SHUT + (TUNNEL_WIDE - TUNNEL_SHUT) * smoothstep(-0.4, 0.5, size)
+                    };
+                    let (rough_low, rough_high) = range(&rough);
+                    let grain = |rough: f64| 1.0 + ROUGH_TUNNELS * rough;
+                    let widest = [shut(smallest), shut(largest)]
+                        .into_iter()
+                        .flat_map(|a| [grain(rough_low), grain(rough_high)].map(|b| a * b))
+                        .fold(f64::NEG_INFINITY, f64::max)
+                        * TUNNEL_WIDTH;
+                    let tunnel = floor * floor + wall * wall < widest + SLACK;
+                    let chamber = chambers.as_ref().is_some_and(|chambers| {
+                        let highest = range(chambers).1;
+                        (0..STEP).any(|dy| {
+                            let y = j as i32 * STEP + dy;
+                            let (from, roughness) = chamber_from[y as usize];
+                            chunk_origin.y + y < CHAMBERS_BELOW
+                                && highest + roughness * ROUGH_CHAMBERS * rough_high + SLACK > from
+                        })
+                    });
+                    if tunnel || chamber || !cull {
+                        *row |= 1 << i;
+                    }
+                }
+            }
+        }
+        let floors = AlongZ::new(&floors, middle);
+        let walls = AlongZ::new(&walls, middle);
+        let tunnel_size = AlongZ::new(&tunnel_size, middle);
+        let rough = AlongZ::new(&rough, middle);
+        let chambers = chambers.map(|chambers| AlongZ::new(&chambers, middle));
+
+        for y in 0..CHUNK_SIZE {
+            let world_y = chunk_origin.y + y;
+            let open = &open[(y / STEP) as usize];
+            if world_y < cave_floor || open.iter().all(|&row| row == 0) {
+                continue;
+            }
+            let (chamber_from, roughness) = chamber_from[y as usize];
             let rough = rough.layer(y);
             let floors = floors.layer(y);
             let walls = walls.layer(y);
@@ -324,7 +448,11 @@ impl Caves {
                 .filter(|_| world_y < CHAMBERS_BELOW)
                 .map(|c| c.layer(y));
             for z in 0..CHUNK_SIZE {
+                let open = open[(z / STEP) as usize];
                 for x in 0..CHUNK_SIZE {
+                    if open & 1 << (x / STEP) == 0 {
+                        continue;
+                    }
                     let local = IVec3::new(x, y, z);
                     let floor = along_x(&floors, x, z, middle);
                     let wall = along_x(&walls, x, z, middle);
@@ -355,6 +483,24 @@ fn smoothstep(edge0: f64, edge1: f64, value: f64) -> f64 {
 
 /// Noise samples taken every `STEP` blocks, `Samples`.
 type Samples = [[[f64; SAMPLES]; SAMPLES]; SAMPLES];
+
+/// How much the values interpolated in a cube of the grid may stray out of the range of its
+/// corners, by rounding, at most: much more than they do.
+const SLACK: f64 = 1e-9;
+
+/// The least and the greatest of `samples` at the corners of the cube `(i, j, k)` of the grid,
+/// between which every value interpolated in it lies (but for rounding: `SLACK`).
+fn corner_range(samples: &Samples, i: usize, j: usize, k: usize) -> (f64, f64) {
+    let mut range = (f64::INFINITY, f64::NEG_INFINITY);
+    for plane in &samples[i..i + 2] {
+        for row in &plane[j..j + 2] {
+            for &value in &row[k..k + 2] {
+                range = (range.0.min(value), range.1.max(value));
+            }
+        }
+    }
+    range
+}
 
 /// How far a coordinate read at `middle` of its block is between two samples, from 0 to 1.
 fn between_samples(v: i32, middle: f64) -> f64 {
@@ -459,6 +605,31 @@ mod tests {
             })
             .filter(|local| mask.contains(*local))
             .collect()
+    }
+
+    /// The bug caught: a cube of the grid skipped (`carve`) although it holds a carved cell.
+    #[test]
+    fn the_cubes_skipped_hold_no_carved_cell() {
+        let land = Sheets::earth();
+        let mut carved = 0;
+        for (underground, land) in [
+            (Underground::Deep, None),
+            (Underground::Shallow, None),
+            (Underground::Deep, Some(&land)),
+        ] {
+            let caves = Caves::new(42, underground, land);
+            for x in -3..3 {
+                for z in -3..3 {
+                    for y in -5..5 {
+                        let origin = IVec3::new(x * 5, y, z * 7) * CHUNK_SIZE;
+                        let culled = caves.carve_culled(origin, true);
+                        assert!(culled.0 == caves.carve_culled(origin, false).0, "{origin}");
+                        carved += culled.0.iter().map(|w| w.count_ones()).sum::<u32>();
+                    }
+                }
+            }
+        }
+        assert!(carved > 0);
     }
 
     #[test]
