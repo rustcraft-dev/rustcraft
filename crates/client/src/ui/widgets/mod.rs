@@ -31,6 +31,7 @@ pub mod tabs;
 pub mod text_field;
 pub mod toast;
 pub mod tooltip;
+pub mod ui_targets;
 pub mod web_link;
 
 /// The border of a raised surface, a panel: `theme::panel_border`.
@@ -54,6 +55,7 @@ pub fn widgets_plugin(app: &mut App) {
     focus::plugin(app);
     friends_button::plugin(app);
     layout_gate::plugin(app);
+    ui_targets::plugin(app);
     list::plugin(app);
     parked::plugin(app);
     progress::plugin(app);
