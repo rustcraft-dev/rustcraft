@@ -7,6 +7,9 @@ use bevy_ecs::{
 use bevy_image::ImageSamplerDescriptor;
 use bevy_utils::define_atomic_id;
 use core::ops::Deref;
+// Rustcraft: the views kept by a texture (`Texture::create_view`)
+use alloc::{string::String, sync::Arc, vec::Vec};
+use std::sync::{Mutex, PoisonError};
 
 define_atomic_id!(TextureId);
 
@@ -32,6 +35,22 @@ wgpu_wrapper! {
 pub struct Texture {
     id: TextureId,
     value: WgpuTexture,
+    /// Rustcraft: the views made of this texture, one for each descriptor, given back by
+    /// [`Texture::create_view`] (shared by the clones of the texture).
+    views: Arc<Mutex<Vec<(OwnedTextureViewDescriptor, TextureView)>>>,
+}
+
+/// Rustcraft: a [`wgpu::TextureViewDescriptor`] that owns its label.
+type OwnedTextureViewDescriptor = wgpu_types::TextureViewDescriptor<Option<String>>;
+
+/// Rustcraft: the views a texture keeps at most; past them, a view is made each time as before.
+const MAX_KEPT_VIEWS: usize = 64;
+
+/// Rustcraft: whether a texture keeps its views: `RUSTCRAFT_VIEW_CACHE=0` makes a view at each
+/// call as Bevy did, for an A/B bench in one build.
+fn keep_views() -> bool {
+    static KEEP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *KEEP.get_or_init(|| std::env::var_os("RUSTCRAFT_VIEW_CACHE").is_none_or(|v| v != "0"))
 }
 
 impl Texture {
@@ -42,8 +61,31 @@ impl Texture {
     }
 
     /// Creates a view of this texture.
+    ///
+    /// Rustcraft: a view is made once for each descriptor and given back to the next call with
+    /// the same, rather than made again: shadow maps, depth textures and their mips had new views
+    /// each frame (some 45 a frame in the flight bench), and each new view made the bind groups that bind it new too,
+    /// as the bind group caches of `bevy_pbr` compare views by identity. A view is immutable, so
+    /// one view serves every caller.
     pub fn create_view(&self, desc: &wgpu::TextureViewDescriptor) -> TextureView {
-        TextureView::from(self.value.create_view(desc))
+        if !keep_views() {
+            return TextureView::from(self.value.create_view(desc));
+        }
+        let mut views = self.views.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, view)) = views
+            .iter()
+            .find(|(kept, _)| kept.map_label(|label| label.as_deref()) == *desc)
+        {
+            return view.clone();
+        }
+        let view = TextureView::from(self.value.create_view(desc));
+        if views.len() < MAX_KEPT_VIEWS {
+            views.push((
+                desc.map_label(|label| label.map(String::from)),
+                view.clone(),
+            ));
+        }
+        view
     }
 }
 
@@ -52,6 +94,7 @@ impl From<wgpu::Texture> for Texture {
         Texture {
             id: TextureId::new(),
             value: WgpuTexture::new(value),
+            views: Arc::default(),
         }
     }
 }

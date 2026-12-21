@@ -530,6 +530,9 @@ pub struct ScreenSpaceAmbientOcclusionResources {
     pub screen_space_ambient_occlusion_texture: CachedTexture, // Spatially denoised texture
     depth_differences_texture: CachedTexture,
     settings_buffer: Buffer,
+    /// Rustcraft: the bytes written into `settings_buffer`, which is kept while they stay the
+    /// same.
+    settings_bytes: Vec<u8>,
 }
 
 fn prepare_ssao_textures(
@@ -537,9 +540,14 @@ fn prepare_ssao_textures(
     mut texture_cache: ResMut<TextureCache>,
     render_device: Res<RenderDevice>,
     pipelines: Res<SsaoPipelines>,
-    views: Query<(Entity, &ExtractedCamera, &ScreenSpaceAmbientOcclusion)>,
+    views: Query<(
+        Entity,
+        &ExtractedCamera,
+        &ScreenSpaceAmbientOcclusion,
+        Option<&ScreenSpaceAmbientOcclusionResources>,
+    )>,
 ) {
-    for (entity, camera, ssao_settings) in &views {
+    for (entity, camera, ssao_settings, previous) in &views {
         let Some(physical_viewport_size) = camera.physical_viewport_size else {
             continue;
         };
@@ -609,11 +617,19 @@ fn prepare_ssao_textures(
             })
             .unwrap();
 
-        let settings_buffer = render_device.create_buffer_with_data(&BufferInitDescriptor {
-            label: Some("ssao_settings_buffer"),
-            contents: settings_uniform_buffer.as_ref(),
-            usage: BufferUsages::UNIFORM,
-        });
+        // Rustcraft: the buffer of the frame before while the settings are the same, rather than a
+        // new one each frame, which made the SSAO's bind group new each frame too
+        let settings_bytes = settings_uniform_buffer.into_inner();
+        let settings_buffer = match previous {
+            Some(previous) if previous.settings_bytes == settings_bytes => {
+                previous.settings_buffer.clone()
+            }
+            _ => render_device.create_buffer_with_data(&BufferInitDescriptor {
+                label: Some("ssao_settings_buffer"),
+                contents: &settings_bytes,
+                usage: BufferUsages::UNIFORM,
+            }),
+        };
 
         commands
             .entity(entity)
@@ -623,6 +639,7 @@ fn prepare_ssao_textures(
                 screen_space_ambient_occlusion_texture: ssao_texture,
                 depth_differences_texture,
                 settings_buffer,
+                settings_bytes,
             });
     }
 }
@@ -712,7 +729,9 @@ fn prepare_ssao_bind_groups(
                 })
         };
 
-        let preprocess_depth_bind_group = render_device.create_bind_group(
+        // Rustcraft: cached, as its views are now the same from frame to frame
+        // (`bevy_render`'s `Texture::create_view`)
+        let preprocess_depth_bind_group = render_device.create_cached_bind_group(
             "ssao_preprocess_depth_bind_group",
             &pipeline_cache.get_bind_group_layout(&pipelines.preprocess_depth_bind_group_layout),
             &BindGroupEntries::sequential((

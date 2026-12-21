@@ -1,7 +1,7 @@
 # bevy_pbr 0.20.1, patched
 
 The sources of [bevy_pbr 0.20.1](https://crates.io/crates/bevy_pbr/0.20.1), put in its place by
-`[patch.crates-io]` in the root `Cargo.toml`. Six changes, each marked `Rustcraft` in the code:
+`[patch.crates-io]` in the root `Cargo.toml`. Ten changes, each marked `Rustcraft` in the code:
 
 - `src/render/bind_group_cache.rs`, used by `src/render/gpu_preprocess.rs`: the bind groups of the
   GPU preprocessing are reused from frame to frame while their layout and resources stay the same,
@@ -40,6 +40,14 @@ The sources of [bevy_pbr 0.20.1](https://crates.io/crates/bevy_pbr/0.20.1), put 
   viewport, as the meshes of the view are. A portal camera draws only the part of its image its
   portal shows (`crates/client/src/portal/camera.rs`, `draw_only`), with the projection of that
   part: drawn over the whole target, the volumes were out of place.
+- `src/transmission/texture.rs` (`prepare_core_3d_transmission_textures`): the sampler of the
+  view's transmission texture is made once, not each frame: a new one each frame made the view's
+  bind group (`prepare_mesh_view_bind_groups`) new each frame too.
+- `src/ssao/mod.rs` (`prepare_ssao_textures`, `prepare_ssao_bind_groups`): the SSAO's settings
+  buffer is kept while the settings stay the same, rather than made again each frame, which made
+  its bind group new each frame; and the bind group of the depth's preprocessing goes through the
+  cache, as its mips' views are now the same from frame to frame
+  (`vendor/bevy_render/README.rustcraft.md`).
 
 To update it, copy the sources of the new version (without `Cargo.toml.orig`), apply the changes
 again, and drop each one Bevy makes itself.

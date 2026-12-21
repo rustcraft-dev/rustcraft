@@ -2,7 +2,7 @@ use bevy_core_pipeline::core_3d::{AlphaMask3d, Opaque3d, Transparent3d};
 use bevy_ecs::{
     component::Component,
     entity::Entity,
-    system::{Commands, Query, Res, ResMut},
+    system::{Commands, Local, Query, Res, ResMut},
 };
 use bevy_image::ToExtents;
 use bevy_platform::collections::HashMap;
@@ -35,6 +35,8 @@ pub fn prepare_core_3d_transmission_textures(
     alpha_mask_3d_phases: Res<ViewBinnedRenderPhases<AlphaMask3d>>,
     transmissive_3d_phases: Res<ViewSortedRenderPhases<Transmissive3d>>,
     transparent_3d_phases: Res<ViewSortedRenderPhases<Transparent3d>>,
+    // Rustcraft: the sampler, made once (see below)
+    mut sampler: Local<Option<Sampler>>,
     views_3d: Query<(
         Entity,
         &ExtractedCamera,
@@ -91,12 +93,18 @@ pub fn prepare_core_3d_transmission_textures(
             })
             .clone();
 
-        let sampler = render_device.create_sampler(&SamplerDescriptor {
-            label: Some("view_transmission_sampler"),
-            mag_filter: FilterMode::Linear,
-            min_filter: FilterMode::Linear,
-            ..Default::default()
-        });
+        // Rustcraft: the sampler is made once rather than each frame, which made the view's bind
+        // group (`prepare_mesh_view_bind_groups`) new each frame too
+        let sampler = sampler
+            .get_or_insert_with(|| {
+                render_device.create_sampler(&SamplerDescriptor {
+                    label: Some("view_transmission_sampler"),
+                    mag_filter: FilterMode::Linear,
+                    min_filter: FilterMode::Linear,
+                    ..Default::default()
+                })
+            })
+            .clone();
 
         commands.entity(entity).insert(ViewTransmissionTexture {
             texture: cached_texture.texture,
