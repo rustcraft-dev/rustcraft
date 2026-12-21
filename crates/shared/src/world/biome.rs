@@ -181,9 +181,15 @@ impl ClimateBox {
             .sum::<f64>()
     }
 
-    /// Whether the box holds `point`: whether its `distance` is 0, without the root.
+    /// Whether the box holds `point`: whether its `distance` is 0, without the root. The terms
+    /// of `squared_distance` are at least 0, so their sum is 0 when each of them is: the first
+    /// that is not tells.
     fn holds(&self, point: &ClimatePoint) -> bool {
-        self.squared_distance(point) == 0.0
+        self.spans()
+            .iter()
+            .zip(point.axes())
+            .zip(AXIS_WEIGHTS)
+            .all(|((span, value), weight)| weight * span.gap(value).powi(2) == 0.0)
     }
 
     /// How far `point`, inside the box, lies from its nearest border, on the axes `axes` only:
@@ -694,6 +700,69 @@ pub struct Biomes {
     by_key: HashMap<String, BiomeId>,
     /// Every box, with its biome.
     boxes: Vec<(BiomeId, ClimateBox)>,
+    /// The boxes that may hold a point, by the value of one of its axes.
+    nearby: BoxIndex,
+}
+
+/// How many slices `BoxIndex` cuts `[-1, 1]` into.
+const SLICES: usize = 32;
+
+/// The boxes whose span of the axis `axis` reaches each slice of `[-1, 1]`, in their order: a
+/// point needs only look at those of its own slice. The axis is the one that keeps the fewest.
+/// After the slices, every box, for a point whose axis is not a number.
+#[derive(Debug, Clone)]
+struct BoxIndex {
+    axis: usize,
+    slices: Vec<Vec<u32>>,
+}
+
+impl BoxIndex {
+    /// Far more than the rounding of `slice`, and than the gap a box holding a point may leave
+    /// on an axis (`ClimateBox::holds`: its square, weighed, rounds to 0).
+    const SLACK: f64 = 1e-6;
+
+    fn new(boxes: &[(BiomeId, ClimateBox)]) -> Self {
+        let slices_of = |axis: usize| -> Vec<Vec<u32>> {
+            (0..SLICES)
+                .map(|slice| {
+                    let width = 2.0 / SLICES as f64;
+                    let low = if slice == 0 {
+                        f64::NEG_INFINITY
+                    } else {
+                        -1.0 + slice as f64 * width
+                    };
+                    let high = if slice == SLICES - 1 {
+                        f64::INFINITY
+                    } else {
+                        -1.0 + (slice + 1) as f64 * width
+                    };
+                    (0..boxes.len() as u32)
+                        .filter(|&i| {
+                            let span = boxes[i as usize].1.spans()[axis];
+                            span.min - Self::SLACK <= high && span.max + Self::SLACK >= low
+                        })
+                        .collect()
+                })
+                .chain([(0..boxes.len() as u32).collect()])
+                .collect()
+        };
+        let kept = |slices: &Vec<Vec<u32>>| slices.iter().map(Vec::len).sum::<usize>();
+        let (axis, slices) = (0..6)
+            .map(|axis| (axis, slices_of(axis)))
+            .min_by_key(|(_, slices)| kept(slices))
+            .expect("six axes");
+        Self { axis, slices }
+    }
+
+    /// The boxes that may hold `point`, by their index.
+    fn of(&self, point: &ClimatePoint) -> &[u32] {
+        let value = point.axes()[self.axis];
+        if !value.is_finite() {
+            return &self.slices[SLICES];
+        }
+        let slice = ((value + 1.0) * (SLICES as f64 / 2.0)).floor();
+        &self.slices[slice.clamp(0.0, (SLICES - 1) as f64) as usize]
+    }
 }
 
 impl Biomes {
@@ -794,11 +863,12 @@ impl Biomes {
             .iter()
             .enumerate()
             .flat_map(|(i, def)| def.climate.iter().map(move |b| (BiomeId(i as u16), *b)))
-            .collect();
+            .collect::<Vec<_>>();
         Ok(Self {
             defs,
             links,
             by_key,
+            nearby: BoxIndex::new(&boxes),
             boxes,
         })
     }
@@ -892,7 +962,12 @@ impl Biomes {
         // point, with the margin of its box that holds it the deepest
         let mut priority = None;
         let mut candidates: Vec<(BiomeId, f64, f64)> = Vec::new();
-        for (id, climate) in self.boxes.iter().filter(|(_, b)| b.holds(point)) {
+        let nearby = self
+            .nearby
+            .of(point)
+            .iter()
+            .map(|&i| &self.boxes[i as usize]);
+        for (id, climate) in nearby.filter(|(_, b)| b.holds(point)) {
             let own = self.get(*id).priority;
             match priority {
                 Some(highest) if own < highest => continue,
@@ -966,6 +1041,53 @@ impl Biomes {
 mod tests {
     use super::vanilla::*;
     use super::*;
+
+    /// The bug caught: a point given another biome, or another margin, because the boxes
+    /// `BoxIndex` keeps for it miss one that holds it.
+    #[test]
+    fn the_boxes_looked_at_hold_every_pick() {
+        for biomes in [Biomes::classic(), Biomes::atlas()] {
+            let mut every = (*biomes).clone();
+            let all = (0..biomes.boxes.len() as u32).collect::<Vec<_>>();
+            every.nearby.slices = vec![all; SLICES + 1];
+            // the ends of the spans, a hair on either side, and values anywhere
+            let ends = biomes.boxes.iter().flat_map(|(_, b)| b.spans());
+            let ends = ends.flat_map(|span| [span.min, span.max]);
+            let ends = ends.flat_map(|end| [end, end.next_down(), end.next_up()]);
+            let mut values = ends.collect::<Vec<_>>();
+            values.extend([-1.3, 1.3, f64::NAN]);
+            let mut hash = 0;
+            let mut pick = || {
+                hash = crate::world::utils::splitmix64(hash);
+                hash
+            };
+            for _ in 0..200_000 {
+                let mut axis = || {
+                    let roll = pick();
+                    if roll % 3 == 0 {
+                        values[(roll >> 8) as usize % values.len()]
+                    } else {
+                        (roll >> 11) as f64 / (1_u64 << 53) as f64 * 2.4 - 1.2
+                    }
+                };
+                let point = ClimatePoint {
+                    temperature: axis(),
+                    humidity: axis(),
+                    continentalness: axis(),
+                    erosion: axis(),
+                    weirdness: axis(),
+                    depth: axis(),
+                };
+                let selector = (pick() >> 11) as f64 / (1_u64 << 53) as f64;
+                let (picked, expected) =
+                    (biomes.pick(&point, selector), every.pick(&point, selector));
+                assert!(
+                    format!("{picked:?}") == format!("{expected:?}"),
+                    "{point:?}: {picked:?}, not {expected:?}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn biomes_whose_columns_could_never_be_found_are_refused() {
