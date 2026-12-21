@@ -1,7 +1,9 @@
 //! Bevy's layout and stacking of the UI run only in the frames where something they read
 //! changed (`ui::widgets::layout_gate`): what they leave is what a full layout would.
 
+use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::ui::{ContentSize, UiGlobalTransform, UiStack};
 
 use super::harness::{Harness, Options};
@@ -83,6 +85,21 @@ fn set_size(world: &mut World, entity: Entity, size: Vec2) {
         .size = size;
 }
 
+/// A white image of `width` by `height` px.
+fn image(width: u32, height: u32) -> Image {
+    Image::new_fill(
+        Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        &[255, 255, 255, 255],
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::default(),
+    )
+}
+
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_ui_laid_out_only_on_a_change_matches_a_full_layout_after_each_kind_of_change() {
@@ -136,13 +153,20 @@ fn the_ui_laid_out_only_on_a_change_matches_a_full_layout_after_each_kind_of_cha
     let inner = spawn((fixed(10, 10), ZIndex(0)));
     let label = world.spawn((Text::new("one"), ZIndex(0))).id();
     let digits = world.spawn((Text::new("1234"), ZIndex(0))).id();
+    // an image sized by its texture, drawn into as the minimap is
+    let texture = world.resource_mut::<Assets<Image>>().add(image(24, 12));
+    let picture = world
+        .spawn((ImageNode::new(texture.clone()), ZIndex(0)))
+        .id();
     world.entity_mut(panel).insert(ParkWhileHidden);
     world
         .entity_mut(root)
-        .add_children(&[a, label, digits, scroll, panel, b]);
+        .add_children(&[a, label, digits, picture, scroll, panel, b]);
     world.entity_mut(scroll).add_child(tall);
     world.entity_mut(panel).add_child(inner);
-    let mut tree = vec![root, a, b, scroll, tall, panel, inner, label, digits];
+    let mut tree = vec![
+        root, a, b, scroll, tall, panel, inner, label, digits, picture,
+    ];
     h.frames(3);
 
     // a still frame lays nothing out again: what the layout wrote is left as it is
@@ -186,6 +210,28 @@ fn the_ui_laid_out_only_on_a_change_matches_a_full_layout_after_each_kind_of_cha
             "a text of another size",
             Box::new(move |w, _| {
                 w.get_mut::<Text>(digits).unwrap().0 = "-56789".into();
+            }),
+        ),
+        (
+            "an image drawn again kept to its size",
+            Box::new({
+                let texture = texture.clone();
+                move |w, _| {
+                    let mut images = w.resource_mut::<Assets<Image>>();
+                    let mut drawn = images.get_mut(&texture).unwrap();
+                    drawn.data.as_mut().unwrap()[0] = 0;
+                }
+            }),
+        ),
+        (
+            "an image of another size",
+            Box::new({
+                let texture = texture.clone();
+                move |w, _| {
+                    let _ = w
+                        .resource_mut::<Assets<Image>>()
+                        .insert(&texture, image(40, 30));
+                }
             }),
         ),
         (

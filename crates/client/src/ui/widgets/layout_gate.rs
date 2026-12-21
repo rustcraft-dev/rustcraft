@@ -24,18 +24,27 @@
 //! a flight). Bevy keeps the measure to itself: it is measured once more here (`note_text_sizes`),
 //! as Bevy does, and a text whose measure gives one size at any width, the same as before, changes
 //! nothing Taffy computes.
+//!
+//! An image node is measured again whenever its image changes (`bevy_ui_render` marks the node
+//! changed when its asset is written: the minimap, drawn again at each column the player crosses,
+//! about 30 times a second in a fast flight), with the same measure while the image keeps its
+//! size. Its measure is made again here (`note_image_sizes`), as Bevy makes it, and one the same
+//! as before changes nothing Taffy computes.
 
 use bevy::{
     ecs::{
         entity::{EntityHashMap, EntityHashSet},
         schedule::ScheduleCleanupPolicy,
     },
+    image::TRANSPARENT_IMAGE_HANDLE,
     math::Affine2,
     prelude::*,
     text::{ComputedTextBlock, FontCx, LayoutCx, LineBreak, RemSize, TextPipeline},
     ui::{
-        ui_layout_system, widget::TextUiReader, ComputedStackIndex, ComputedUiRenderTargetInfo,
-        ContentSize, IgnoreScroll, LayoutConfig, UiGlobalTransform, UiSystems,
+        ui_layout_system,
+        widget::{NodeImageMode, TextUiReader},
+        ComputedStackIndex, ComputedUiRenderTargetInfo, ContentSize, IgnoreScroll, LayoutConfig,
+        UiGlobalTransform, UiSystems, VisualBox,
     },
 };
 
@@ -64,6 +73,10 @@ pub(super) fn plugin(app: &mut App) {
                 // after Bevy's measures (`UiSystems::Content`)
                 note_text_sizes
                     .in_set(UiSystems::Layout)
+                    .before(note_ui_changes),
+                note_image_sizes
+                    .in_set(UiSystems::Layout)
+                    .after(note_text_sizes)
                     .before(note_ui_changes),
                 note_ui_changes
                     .in_set(UiSystems::Layout)
@@ -116,12 +129,18 @@ type Movable<'w, 's> = (
 );
 
 /// The size of each text whose measure gives one size whatever the width it is given, as last
-/// measured, and the texts measured again in this frame to the same such size.
+/// measured, the measure of each image node, as last made (`None`: none), and the texts and
+/// images measured again in this frame the same as before.
 #[derive(Resource, Default)]
 struct TextSizes {
     fixed: EntityHashMap<Vec2>,
+    images: EntityHashMap<Option<ImageMeasured>>,
     same: EntityHashSet,
 }
+
+/// What Bevy's measure of an image node is made of: the image's size in physical px and the box
+/// it fills (`ImageMeasure`).
+type ImageMeasured = (Vec2, VisualBox);
 
 /// Measures again, as Bevy's `measure_text_system` did in this frame, each text it measured (whose
 /// `ContentSize` changed), and notes those measured to the same size as before, at any width.
@@ -172,6 +191,46 @@ fn note_text_sizes(
             None => sizes.fixed.remove(&entity),
         };
         if fixed.is_some() && before == fixed {
+            sizes.same.insert(entity);
+        }
+    }
+}
+
+/// Makes again, as Bevy's `update_image_content_size_system` did in this frame, the measure of
+/// each image node it measured (whose `ContentSize` changed), and notes those measured the same
+/// as before: an image of the same size, in the same box, at the same scale. Bevy sets the
+/// measure of an image in `NodeImageMode::Auto` from its rect, its atlas' or its texture's size,
+/// and takes it off any other (and off the transparent default).
+#[allow(clippy::type_complexity)]
+fn note_image_sizes(
+    mut sizes: ResMut<TextSizes>,
+    images: Query<
+        (Entity, &ImageNode, &ComputedUiRenderTargetInfo),
+        (With<Node>, Without<Text>, Changed<ContentSize>),
+    >,
+    textures: Res<Assets<Image>>,
+    atlases: Res<Assets<TextureAtlasLayout>>,
+) {
+    for (entity, image, target) in &images {
+        let measured = if matches!(image.image_mode, NodeImageMode::Auto)
+            && image.image.id() != TRANSPARENT_IMAGE_HANDLE.id()
+        {
+            let size = image.rect.map(|rect| rect.size().as_uvec2()).or_else(|| {
+                match &image.texture_atlas {
+                    Some(atlas) => atlas.texture_rect(&atlases).map(|rect| rect.size()),
+                    None => textures.get(&image.image).map(Image::size),
+                }
+            });
+            // without a size, Bevy leaves the measure as it was: unknown here
+            let Some(size) = size else {
+                sizes.images.remove(&entity);
+                continue;
+            };
+            Some((size.as_vec2() * target.scale_factor(), image.visual_box))
+        } else {
+            None
+        };
+        if sizes.images.insert(entity, measured) == Some(measured) {
             sizes.same.insert(entity);
         }
     }
@@ -247,8 +306,9 @@ fn note_ui_changes(
         removed_node = true;
         placed.0.remove(&entity);
         sizes.fixed.remove(&entity);
+        sizes.images.remove(&entity);
     }
-    // a text measured again to the same size changes nothing the layout computes
+    // a text or an image measured again the same changes nothing the layout computes
     let measured = measured.iter().any(|e| !sizes.same.contains(&e));
     let removed_stacked =
         removed_stacked.read().count() + removed_z.read().count() + removed_global_z.read().count()
