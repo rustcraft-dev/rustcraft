@@ -18,9 +18,14 @@ use bevy_render::{
 use core::num::NonZeroU64;
 
 /// What a bind group binds: its layout, and each resource with its binding.
+///
+/// The layout is Bevy's, compared by its id, unique in the process: wgpu compares its handles by
+/// an id that each instance counts on its own, so that the layouts of two apps' devices (the
+/// tests run many in one process) could be taken for one another and a bind group of one device
+/// given to the other. The resources bound with a layout are of its device.
 #[derive(PartialEq, Eq, Hash)]
 struct Key {
-    layout: wgpu::BindGroupLayout,
+    layout: BindGroupLayout,
     resources: Vec<(u32, Resource)>,
 }
 
@@ -106,7 +111,7 @@ fn key(layout: &BindGroupLayout, entries: &[BindGroupEntry]) -> Option<Key> {
         })
         .collect::<Option<Vec<_>>>()?;
     Some(Key {
-        layout: (**layout).clone(),
+        layout: layout.clone(),
         resources,
     })
 }

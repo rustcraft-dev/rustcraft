@@ -7,7 +7,9 @@ The sources of [bevy_pbr 0.20.1](https://crates.io/crates/bevy_pbr/0.20.1), put 
   GPU preprocessing are reused from frame to frame while their layout and resources stay the same,
   instead of being made again for every view and phase each frame (more than half a millisecond of
   the render thread a frame in the bench, `target/bench-bevy`). The crate depends on `wgpu` for it,
-  the version `bevy_render` uses.
+  the version `bevy_render` uses. The layout of a bind group is told apart by Bevy's id, unique in
+  the process, not by wgpu's, which each instance counts on its own: the tests run many apps in
+  one process, and a bind group of one app's device was given to another's.
 - `src/render/light.rs` (`shadow_pass`): without occlusion culling, the late shadow phase builds no
   indirect parameters, as it draws nothing.
 - `src/atmosphere/resources.rs` and `src/atmosphere/node.rs`: the transmittance and
