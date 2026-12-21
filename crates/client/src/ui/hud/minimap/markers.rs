@@ -95,6 +95,12 @@ pub struct MinimapDot {
     pub look: MarkLook,
 }
 
+/// The mark of a mob that left the map, hidden and kept to mark the next mob of its look: a node
+/// spawned or despawned lays the whole interface out again, which mobs coming onto the map and
+/// leaving it in a flight did several times a second.
+#[derive(Component)]
+pub struct SpareDot(MarkLook);
+
 /// The name of a player by its mark, and its distance when it is beyond the map.
 #[derive(Component)]
 pub struct MinimapDotLabel;
@@ -529,9 +535,10 @@ fn spawn_mark(
 }
 
 /// Puts a mark on the map for every other player, held at its edge, and for every mob within it,
-/// and takes away the marks of those gone or beyond the map. Only what the map shows has a node,
-/// and none while the minimap is off. A mark moves by its `UiTransform`, not by its `Node`: a
-/// node written lays the whole interface out again, in every frame of a walk among mobs.
+/// and takes away the marks of those gone or beyond the map. Only what the map shows has a
+/// visible node (a mob's mark taken away is kept hidden for the next one, `SpareDot`), and none
+/// while the minimap is off. A mark moves by its `UiTransform`, not by its `Node`: a node written
+/// lays the whole interface out again, in every frame of a walk among mobs.
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn place_minimap_dots(
     mut commands: Commands,
@@ -548,6 +555,7 @@ pub fn place_minimap_dots(
     others: Query<(Entity, &GlobalTransform, &Player), Without<CurrentPlayerMarker>>,
     mobs: Query<(Entity, &GlobalTransform, Option<&Mob>), With<MobRoot>>,
     mut dots: Query<(Entity, &MinimapDot, &mut UiTransform, Option<&Children>)>,
+    spares: Query<(Entity, &SpareDot)>,
     mut chevrons: Query<&mut UiTransform, (With<MinimapChevron>, Without<MinimapDot>)>,
     mut labels: Query<(&mut Text, &mut Node), (With<MinimapDotLabel>, Without<MinimapDot>)>,
     mut shown: Local<EntityHashMap<Shown>>,
@@ -560,7 +568,11 @@ pub fn place_minimap_dots(
     // a logical px, in the tests where nothing was laid out
     let pixel = view_node.map_or(1.0, |node| node.inverse_scale_factor());
     if settings.minimap == MinimapChoice::Off {
-        for (dot, ..) in &dots {
+        for dot in dots
+            .iter()
+            .map(|(dot, ..)| dot)
+            .chain(spares.iter().map(|(dot, _)| dot))
+        {
             commands.entity(dot).despawn();
         }
         return;
@@ -634,15 +646,28 @@ pub fn place_minimap_dots(
         }
     }
 
+    // the marks of mobs taken away, by look, for those that come onto the map
+    let mut spare: Vec<(Entity, MarkLook)> =
+        spares.iter().map(|(dot, spare)| (dot, spare.0)).collect();
+    let mut take_away = |commands: &mut Commands, dot: Entity, look: MarkLook| match look {
+        MarkLook::Passive | MarkLook::Hostile => {
+            commands
+                .entity(dot)
+                .remove::<MinimapDot>()
+                .insert((SpareDot(look), Visibility::Hidden));
+            spare.push((dot, look));
+        }
+        MarkLook::Player | MarkLook::Held => commands.entity(dot).despawn(),
+    };
     for (dot, mark, mut transform, children) in &mut dots {
         // taken out, so that what is left has no mark yet; a mark that changes its look goes,
         // and comes again
         let Some(here) = shown.remove(&mark.target) else {
-            commands.entity(dot).despawn();
+            take_away(&mut commands, dot, mark.look);
             continue;
         };
         if here.look != mark.look {
-            commands.entity(dot).despawn();
+            take_away(&mut commands, dot, mark.look);
             shown.insert(mark.target, here);
             continue;
         }
@@ -690,7 +715,21 @@ pub fn place_minimap_dots(
     for target in targets {
         if let Some(mut here) = shown.remove(&target) {
             here.corner = snapped(here.corner, pixel);
-            spawn_mark(&mut commands, target, &here, view, &font, chevron);
+            let kept = spare.iter().position(|(_, look)| *look == here.look);
+            match kept.map(|at| spare.swap_remove(at).0) {
+                // shown again where the mob is, as `spawn_mark` would make it
+                Some(dot) => {
+                    commands.entity(dot).remove::<SpareDot>().insert((
+                        MinimapDot {
+                            target,
+                            look: here.look,
+                        },
+                        mark_transform(here.look, here.corner),
+                        Visibility::Inherited,
+                    ));
+                }
+                None => spawn_mark(&mut commands, target, &here, view, &font, chevron),
+            }
         }
     }
 }
@@ -947,6 +986,19 @@ mod tests {
             .insert(GlobalTransform::from_xyz(30.0, 64.0, -30.0));
         place(&mut world);
         assert_eq!(dotted(&mut world), vec![mobs[2]]);
+        // the mark of a mob gone is kept hidden and marks the one that came: no node spawned,
+        // which would lay the interface out again
+        let visibilities = |world: &mut World, spare: bool| -> Vec<Visibility> {
+            if spare {
+                let mut query = world.query_filtered::<&Visibility, With<SpareDot>>();
+                query.iter(world).copied().collect()
+            } else {
+                let mut query = world.query_filtered::<&Visibility, With<MinimapDot>>();
+                query.iter(world).copied().collect()
+            }
+        };
+        assert_eq!(visibilities(&mut world, false), vec![Visibility::Inherited]);
+        assert_eq!(visibilities(&mut world, true), vec![Visibility::Hidden]);
         let transform = *world
             .query::<(&MinimapDot, &UiTransform)>()
             .single(&world)
