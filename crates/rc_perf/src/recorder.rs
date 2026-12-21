@@ -41,6 +41,9 @@ pub struct Frame {
     pub render: f32,
     pub minimap: super::minimap::MinimapWork,
     pub preceding_render_id: Option<u64>,
+    /// The time the main thread waited for a core in the frame: ready to run, while the OS ran
+    /// another thread on its core (Linux only, ms).
+    pub main_waited: Option<f32>,
 }
 
 /// Percentiles of some times (ms).
@@ -157,6 +160,8 @@ pub struct Second {
     pub main: Option<Stats>,
     pub phases_mean: [f32; PHASES],
     pub outside_mean: [f32; OUTSIDE],
+    /// The mean of the frames' `Frame::main_waited`, where known.
+    pub main_waited_mean: Option<f32>,
     pub render_prepare: Option<Stats>,
     pub render_graph: Option<Stats>,
     pub render_total: Option<Stats>,
@@ -278,6 +283,8 @@ pub struct Recorder {
     pub second_mains: Vec<f32>,
     pub second_phases: [f32; PHASES],
     pub second_outside: [f32; OUTSIDE],
+    /// The sum of the frames' `Frame::main_waited` and how many frames knew it.
+    pub second_main_waited: (f32, u32),
     pub second_hitches: u32,
     pub second_minimap: super::minimap::MinimapWork,
     pub second_started: Instant,
@@ -305,6 +312,7 @@ impl Recorder {
             second_mains: Vec::new(),
             second_phases: [0.; PHASES],
             second_outside: [0.; OUTSIDE],
+            second_main_waited: (0., 0),
             second_hitches: 0,
             second_minimap: Default::default(),
             second_started: now,
@@ -329,6 +337,10 @@ impl Recorder {
         }
         for (sum, part) in self.second_outside.iter_mut().zip(frame.outside) {
             *sum += part;
+        }
+        if let Some(waited) = frame.main_waited {
+            self.second_main_waited.0 += waited;
+            self.second_main_waited.1 += 1;
         }
         let hitch = is_hitch(frame.frame, self.typical_frame);
         self.second_hitches += u32::from(hitch);

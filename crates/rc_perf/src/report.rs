@@ -1083,6 +1083,15 @@ pub fn render(rec: &Recording) -> String {
             "Outside main, mean ms per frame: {}.",
             outside_text(&outside)
         );
+        let waited: Vec<f32> = game.iter().filter_map(|s| s.main_waited_mean).collect();
+        if !waited.is_empty() {
+            let _ = writeln!(
+                out,
+                "Main thread waiting for a core (ready to run while the OS ran another thread on \
+                 its core), mean ms per frame: {:.2}.",
+                waited.iter().sum::<f32>() / waited.len() as f32
+            );
+        }
     }
     if let Some((busy, own)) = cpu_means(&game) {
         let _ = writeln!(
@@ -1163,6 +1172,13 @@ pub fn render(rec: &Recording) -> String {
             outside_text(outside)
         );
         if let Some(sample) = rec.frames.iter().find(|f| f.t == hitch.t) {
+            if let Some(waited) = sample.main_waited {
+                let _ = writeln!(
+                    out,
+                    "   main thread waiting for a core in that frame: {waited:.1} (its systems' \
+                     times include it)"
+                );
+            }
             if sample.minimap.frames > 0 {
                 let _ = writeln!(out, "   minimap: {}", minimap_text(sample.minimap));
             }

@@ -51,6 +51,7 @@ fn second(s: &Second) -> Value {
         "main": stats(&s.main),
         "phases": floats(&s.phases_mean),
         "outside": floats(&s.outside_mean),
+        "main_waited": s.main_waited_mean.map(r),
         "render_prepare": stats(&s.render_prepare),
         "render_graph": stats(&s.render_graph),
         "render": stats(&s.render_total),
@@ -218,6 +219,7 @@ pub fn json(rec: &Recording) -> Value {
         "frame_diagnostics": rec.frames.iter().filter(|f| f.frame >= 33.3).map(|f| json!({
             "t": r(f.t),
             "preceding_render_id": f.preceding_render_id,
+            "main_waited": f.main_waited.map(r),
             "minimap": (f.minimap.frames > 0).then_some(f.minimap),
         })).collect::<Value>(),
         "render_call_columns": crate::render_trace::STAGES,

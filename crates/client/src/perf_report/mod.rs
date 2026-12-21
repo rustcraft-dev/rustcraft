@@ -191,15 +191,60 @@ fn switch_recording(
     }
 }
 
+/// The time the thread that reads it waited for a core so far, from Linux's `schedstat` of that
+/// thread: ready to run while the OS ran another thread on its core. A system that takes
+/// milliseconds in one frame and microseconds in the others may have waited so: the time of a
+/// system is its wall time.
+#[derive(Default)]
+struct CoreWaits {
+    #[cfg(target_os = "linux")]
+    file: Option<std::fs::File>,
+    last_ns: Option<u64>,
+}
+
+impl CoreWaits {
+    /// The time waited since the last call (ms): none off Linux, or at the first call.
+    fn since_last(&mut self) -> Option<f32> {
+        let now = self.read()?;
+        let before = self.last_ns.replace(now)?;
+        Some(now.saturating_sub(before) as f32 / 1e6)
+    }
+
+    /// The second field of the thread's `schedstat`: the time it waited on a run queue (ns).
+    #[cfg(target_os = "linux")]
+    fn read(&mut self) -> Option<u64> {
+        use std::os::unix::fs::FileExt;
+        if self.file.is_none() {
+            // `thread-self` is the thread that opens it, the one that reads it at each frame
+            self.file = std::fs::File::open("/proc/thread-self/schedstat").ok();
+        }
+        let mut text = [0u8; 64];
+        let read = self.file.as_ref()?.read_at(&mut text, 0).ok()?;
+        std::str::from_utf8(&text[..read])
+            .ok()?
+            .split_whitespace()
+            .nth(1)?
+            .parse()
+            .ok()
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn read(&mut self) -> Option<u64> {
+        None
+    }
+}
+
 /// Ends the frame before, which ends where this one begins, and starts this one.
 fn frame_start(
     mut recorder: ResMut<Recorder>,
     mut stamps: ResMut<FrameStamps>,
     mut minimap: ResMut<minimap::MinimapWork>,
     state: Res<State<GameState>>,
+    (mut core_waits, _on_the_main_thread): (Local<CoreWaits>, bevy::ecs::system::NonSendMarker),
 ) {
     shared::perf_scope!("report.frame");
     let now = Instant::now();
+    let main_waited = core_waits.since_last();
     let scopes: Vec<(&'static str, f32)> = shared::perf::take_frame_scopes(3)
         .into_iter()
         .map(|(name, ms)| (name, ms as f32))
@@ -232,6 +277,7 @@ fn frame_start(
             render: timing::last_render_ms(),
             minimap,
             preceding_render_id: stamps.preceding_render_id.take(),
+            main_waited,
         };
         if recorder.push_frame(frame) {
             systems_read = true;
@@ -450,6 +496,8 @@ fn sample_second(
         std::mem::replace(&mut recorder.second_phases, [0.; PHASES]).map(|p| p / count);
     let outside_mean =
         std::mem::replace(&mut recorder.second_outside, [0.; OUTSIDE]).map(|p| p / count);
+    let (waited, waits) = std::mem::take(&mut recorder.second_main_waited);
+    let main_waited_mean = (waits > 0).then_some(waited / waits as f32);
     let hitches = std::mem::take(&mut recorder.second_hitches);
     let minimap = std::mem::take(&mut recorder.second_minimap);
 
@@ -612,6 +660,7 @@ fn sample_second(
         main: Stats::of(&mut mains),
         phases_mean,
         outside_mean,
+        main_waited_mean,
         render_prepare: Stats::of(&mut column(0)),
         render_graph: Stats::of(&mut column(1)),
         render_total: Stats::of(&mut column(2)),
