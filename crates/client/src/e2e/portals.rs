@@ -787,9 +787,11 @@ fn bench_portal_recursion_frame_time() {
 /// What a portal costs at the moments it can drop a frame, against the frames around them, with
 /// the shaders High as the owner plays, the screen drawn into an image: the views of the blue
 /// portal starting, after `BENCH_AWAY` frames (10) looking away; the blue portal moved one block
-/// while in view, as a shot moves it; and the frames looking through it and away. For each, the
-/// systems of both worlds that take more than in the frames looking through it, summed over the
-/// `WINDOW` frames from the event, and the views and the GPU's objects of the render world.
+/// while in view, as a shot moves it; the frames looking through it and away; and the same view
+/// with no portal, what the pair costs is measured against. For each, the systems of both
+/// worlds that take more than in the frames looking through it, summed over the `WINDOW` frames
+/// from the event, and the views and the GPU's objects of the render world, and the meshes the
+/// cascades of the sun draw for the player's camera and for the portal cameras.
 /// `BENCH_SYSTEMS=1` times the systems; `BENCH_RD` sets the render distance (6).
 ///
 /// ```sh
@@ -875,7 +877,9 @@ fn bench_portal_spikes() {
         let through = window(&mut h);
         cases.entry("through").or_default().push(through);
         if round == 0 {
-            censuses.insert("through".into(), census_now(&mut h));
+            let mut census = census_now(&mut h);
+            census["casters"] = cascade_casters(h.world_mut());
+            censuses.insert("through".into(), census);
         }
         // Steady, away
         look(&mut h, PI);
@@ -904,6 +908,28 @@ fn bench_portal_spikes() {
             cases.entry("moved").or_default().push(moved_window);
             h.frames(10);
         }
+        // The same view without the portals, once their cameras are gone
+        let portals = |h: &mut Harness, on: bool| {
+            let mut map = h.world_mut().resource_mut::<ClientWorldMap>();
+            for portal in [scene.blue, scene.orange] {
+                if on {
+                    map.blocks.portals_mut().insert(portal);
+                } else {
+                    map.blocks.portals_mut().remove(portal.owner, portal.color);
+                }
+            }
+        };
+        portals(&mut h, false);
+        h.frames(10);
+        let none = window(&mut h);
+        cases.entry("none").or_default().push(none);
+        if round == 0 {
+            let mut census = census_now(&mut h);
+            census["casters"] = cascade_casters(h.world_mut());
+            censuses.insert("none".into(), census);
+        }
+        portals(&mut h, true);
+        h.frames(10);
     }
 
     let through_systems = {
@@ -916,7 +942,7 @@ fn bench_portal_spikes() {
         }
         sum
     };
-    for case in ["through", "away", "enter", "moved"] {
+    for case in ["through", "away", "enter", "moved", "none"] {
         let windows = &cases[case];
         let n = windows.len() as f64;
         let mut frames: Vec<f64> = windows
@@ -966,6 +992,30 @@ fn bench_portal_spikes() {
         "BENCH_PORTAL census {}",
         serde_json::Value::Object(censuses)
     );
+}
+
+/// The meshes the cascades of the sun draw for the player's camera and for the portal cameras
+/// that draw, summed over their cascades: `{"player": n, "portals": n}`.
+fn cascade_casters(w: &mut World) -> serde_json::Value {
+    use bevy::camera::visibility::CascadesVisibleEntities;
+    let portal_cameras: Vec<Entity> = w
+        .query_filtered::<(Entity, &Camera), With<PortalCamera>>()
+        .iter(w)
+        .filter(|(_, camera)| camera.is_active)
+        .map(|(entity, _)| entity)
+        .collect();
+    let (mut player, mut portals) = (0, 0);
+    for visible in w.query::<&CascadesVisibleEntities>().iter(w) {
+        for (view, cascades) in &visible.entities {
+            let casters: usize = cascades.iter().map(|cascade| cascade.entities.len()).sum();
+            if portal_cameras.contains(view) {
+                portals += casters;
+            } else {
+                player += casters;
+            }
+        }
+    }
+    serde_json::json!({"player": player, "portals": portals})
 }
 
 /// Two commands of the probe's mod (`e2e::seed::GameFolder::with_probe`): `WALLS` builds two
