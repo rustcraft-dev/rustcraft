@@ -208,8 +208,9 @@ fn frame_start(
         .into_iter()
         .map(|(name, ms)| (name, ms as f32))
         .collect();
-    let systems = systems::take_frame(5);
     let minimap = std::mem::take(&mut *minimap);
+    // the systems of the frame, read for a hitch only: thousands of names
+    let mut systems_read = false;
     if let Some(start) = recorder.frame_start.take() {
         let (main, phases) = recorder.frame_main.take().unwrap_or((0., [0.; PHASES]));
         let frame_ms = now.saturating_duration_since(start).as_secs_f32() * 1e3;
@@ -233,6 +234,7 @@ fn frame_start(
             preceding_render_id: stamps.preceding_render_id.take(),
         };
         if recorder.push_frame(frame) {
+            systems_read = true;
             recorder.push_event(
                 frame.t,
                 EventKind::Hitch {
@@ -243,13 +245,16 @@ fn frame_start(
                     render: frame.render,
                     scopes,
                     main_scopes,
-                    systems,
+                    systems: systems::take_frame(5),
                 },
             );
         }
         if *state.get() == GameState::Game {
             recorder.dirty = true;
         }
+    }
+    if !systems_read {
+        systems::next_frame();
     }
     recorder.frame_start = Some(now);
     stamps.start = Some(now);

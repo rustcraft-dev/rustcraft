@@ -171,8 +171,49 @@ struct Timing {
     total_ns: AtomicU64,
     calls: AtomicU32,
     max_ns: AtomicU64,
+    /// The time of the frame numbered in its high bits (`FrameNs`).
     frame_ns: AtomicU64,
     render_stage: Option<usize>,
+}
+
+/// The number of the frame being timed, in the low `FrameNs::FRAME_BITS` bits: a name's time in a
+/// frame is kept with the frame's number, so that a new frame starts over without a write to
+/// each of the thousands of names (`next_frame`), and is read only for a slow frame
+/// (`take_frame`).
+static FRAME: AtomicU64 = AtomicU64::new(0);
+
+/// A name's time in a frame: the frame's number in the high bits, its ns in the low ones.
+struct FrameNs;
+
+impl FrameNs {
+    /// 16.7 million frames (77 hours at 60 FPS) before a number comes again, and up to 18
+    /// minutes of a name's time in one frame.
+    const FRAME_BITS: u32 = 24;
+    const NS_BITS: u32 = 64 - Self::FRAME_BITS;
+    const NS: u64 = (1 << Self::NS_BITS) - 1;
+
+    fn current() -> u64 {
+        FRAME.load(Ordering::Relaxed) & ((1 << Self::FRAME_BITS) - 1)
+    }
+
+    /// `kept` with `ns` more in `frame`: the time of another frame is dropped.
+    fn add(kept: u64, frame: u64, ns: u64) -> u64 {
+        let before = if kept >> Self::NS_BITS == frame {
+            kept & Self::NS
+        } else {
+            0
+        };
+        frame << Self::NS_BITS | before.saturating_add(ns).min(Self::NS)
+    }
+
+    /// The ns of `frame` in `kept`.
+    fn of(kept: u64, frame: u64) -> u64 {
+        if kept >> Self::NS_BITS == frame {
+            kept & Self::NS
+        } else {
+            0
+        }
+    }
 }
 
 /// Whether the spans of the systems are made: set before the systems are added.
@@ -670,7 +711,12 @@ fn account(ns: u64, timed: Option<Timed>) {
         if ns > timing.max_ns.load(Ordering::Relaxed) {
             timing.max_ns.fetch_max(ns, Ordering::Relaxed);
         }
-        timing.frame_ns.fetch_add(ns, Ordering::Relaxed);
+        let frame = FrameNs::current();
+        let _ = timing
+            .frame_ns
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |kept| {
+                Some(FrameNs::add(kept, frame, ns))
+            });
     }
 }
 
@@ -869,16 +915,24 @@ pub fn take_seconds() -> Vec<SystemSecond> {
         .collect()
 }
 
-/// The names that took the most time since the last call, at most `count` of each place, the
-/// longest first (name, ms, place), and starts over. Those that run schedules are left out.
+/// Starts a new frame: the time of the names since the last call (or `take_frame`) is dropped.
+pub fn next_frame() {
+    FRAME.fetch_add(1, Ordering::Relaxed);
+}
+
+/// The names that took the most time since the last call (or `next_frame`), at most `count` of
+/// each place, the longest first (name, ms, place), and starts over. Those that run schedules
+/// are left out.
 pub fn take_frame(count: usize) -> Vec<FrameSystem> {
+    let frame = FrameNs::current();
+    next_frame();
     let timings = TIMINGS.lock().unwrap();
     // The longest `count` of each place, the longest first, kept as the names are read: no list
-    // of every name that ran, no sort of it, and only the names kept are cloned. Called on each
-    // frame of a recording, which times thousands of names.
+    // of every name that ran, no sort of it, and only the names kept are cloned. Called for the
+    // slow frames of a recording, which times thousands of names.
     let mut longest: [Vec<(u64, usize)>; 16] = Default::default();
     for (index, t) in timings.iter().enumerate() {
-        let ns = t.frame_ns.swap(0, Ordering::Relaxed);
+        let ns = FrameNs::of(t.frame_ns.load(Ordering::Relaxed), frame);
         if ns == 0 || count == 0 {
             continue;
         }
@@ -1102,6 +1156,23 @@ mod tests {
 
     #[derive(bevy::ecs::schedule::ScheduleLabel, Debug, Clone, PartialEq, Eq, Hash)]
     struct TestSchedule;
+
+    /// The bug caught: the time a name took in an earlier frame counted in a slow frame it did
+    /// not run in, now that frames start over without zeroing each name.
+    #[test]
+    fn a_frame_counts_the_time_of_its_own_runs_only() {
+        let wrap = 1 << FrameNs::FRAME_BITS;
+        let kept = FrameNs::add(FrameNs::add(0, 7, 300), 7, 200);
+        assert_eq!(FrameNs::of(kept, 7), 500);
+        assert_eq!(FrameNs::of(kept, 8), 0);
+        let later = FrameNs::add(kept, 9, 40);
+        assert_eq!(FrameNs::of(later, 9), 40);
+        assert_eq!(FrameNs::of(later, 7), 0);
+        // the last frame number before they come again
+        let last = FrameNs::add(0, wrap - 1, 1);
+        assert_eq!(FrameNs::of(last, wrap - 1), 1);
+        assert_eq!(FrameNs::of(last, 0), 0);
+    }
 
     /// A zone run in a system of the main schedule counts as the main schedule's; one in a span
     /// of another place does not.
