@@ -154,6 +154,7 @@
     "account.username_rules": "3 ile 20 arası harf, rakam ya da _",
     "account.password_short": "En az 10 karakter",
     "account.passwords_differ": "Şifreler eşleşmiyor",
+    "account.no_account_yet": "Hesabın yok mu? Yukarıdan “{tab}” seç.",
     "account.unreachable": "{host} adresindeki rustcraft hesap hizmetine ulaşılamıyor.",
     "account.save_failed": "Hesabın bu bilgisayara kaydedilemedi.",
     "account.logged_in": "{name} olarak giriş yapıldı.",

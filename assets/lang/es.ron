@@ -154,6 +154,7 @@
     "account.username_rules": "De 3 a 20 letras, cifras o _",
     "account.password_short": "Al menos 10 caracteres",
     "account.passwords_differ": "Las contraseñas no coinciden",
+    "account.no_account_yet": "¿Aún no tienes cuenta? Elige «{tab}» arriba.",
     "account.unreachable": "No se puede contactar con el servicio de cuentas de rustcraft en {host}.",
     "account.save_failed": "No se ha podido guardar tu cuenta en este ordenador.",
     "account.logged_in": "Sesión iniciada como {name}.",

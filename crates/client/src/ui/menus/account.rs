@@ -736,6 +736,21 @@ fn failure(error: &HubError, kind: FormKind, host: &str) -> Failure {
     }
 }
 
+/// What the username field says beside a refusal of the hub: after a log-in refused, that an
+/// account may not exist yet. Players who never made one type the name they want in the log-in
+/// form, which opens first; the hub does not say whether the name exists.
+fn hint_beside(error: &HubError, kind: FormKind) -> Option<String> {
+    let refused = matches!(
+        error,
+        HubError::Api {
+            code: rustcraft_protocol::api::ErrorCode::BadCredentials,
+            ..
+        }
+    );
+    (refused && kind == FormKind::LogIn)
+        .then(|| trf("account.no_account_yet", &[("tab", &tr(CREATE_ACCOUNT))]))
+}
+
 /// Takes the answer of the hub when it came: the account is logged in, or the failure is shown.
 #[allow(clippy::too_many_arguments)]
 fn poll_call(
@@ -773,6 +788,11 @@ fn poll_call(
     match result {
         Err(error) => {
             warn!("The hub refused or did not answer: {error}");
+            if let (Some(hint), Ok(form)) = (hint_beside(&error, kind), forms.get(form)) {
+                commands
+                    .entity(form.inputs[0])
+                    .insert(FieldError(Some(hint)));
+            }
             match failure(&error, kind, host_of(&hub)) {
                 Failure::Field(index, message) if open => {
                     let input = forms.get(form).map(|f| f.inputs[index]);
@@ -1284,5 +1304,18 @@ mod tests {
             panic!("an unreachable hub is said in a toast");
         };
         assert!(unreachable.contains("hub.example"), "{unreachable}");
+    }
+
+    #[test]
+    fn a_refused_log_in_points_to_the_creation_of_an_account() {
+        let refused = api(ErrorCode::BadCredentials);
+        let hint = hint_beside(&refused, FormKind::LogIn).expect("a hint after a refused log-in");
+        assert!(hint.contains(tr(CREATE_ACCOUNT)), "{hint}");
+        // the other forms, and the other refusals, have no such hint
+        assert_eq!(hint_beside(&refused, FormKind::Recover), None);
+        assert_eq!(
+            hint_beside(&api(ErrorCode::RateLimited), FormKind::LogIn),
+            None
+        );
     }
 }

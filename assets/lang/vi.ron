@@ -154,6 +154,7 @@
     "account.username_rules": "3 đến 20 chữ cái, chữ số hoặc _",
     "account.password_short": "Ít nhất 10 ký tự",
     "account.passwords_differ": "Mật khẩu không khớp",
+    "account.no_account_yet": "Chưa có tài khoản? Hãy chọn “{tab}” ở trên.",
     "account.unreachable": "Không kết nối được dịch vụ tài khoản rustcraft tại {host}.",
     "account.save_failed": "Không lưu được tài khoản của bạn trên máy này.",
     "account.logged_in": "Đã đăng nhập: {name}.",

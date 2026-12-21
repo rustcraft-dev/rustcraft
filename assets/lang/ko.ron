@@ -154,6 +154,7 @@
     "account.username_rules": "문자, 숫자, _ 3~20자",
     "account.password_short": "10자 이상",
     "account.passwords_differ": "비밀번호가 달라요",
+    "account.no_account_yet": "아직 계정이 없나요? 위에서 “{tab}”를 고르세요.",
     "account.unreachable": "{host}의 rustcraft 계정 서비스에 연결할 수 없어요.",
     "account.save_failed": "이 컴퓨터에 계정을 저장하지 못했어요.",
     "account.logged_in": "{name}(으)로 로그인했어요.",

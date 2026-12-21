@@ -154,6 +154,7 @@
     "account.username_rules": "3 到 20 个字母、数字或 _",
     "account.password_short": "至少 10 个字符",
     "account.passwords_differ": "两次密码不一致",
+    "account.no_account_yet": "还没有账号？请选择上方的“{tab}”。",
     "account.unreachable": "无法连接 {host} 上的 rustcraft 账号服务。",
     "account.save_failed": "无法在这台电脑上保存你的账号。",
     "account.logged_in": "已登录为 {name}。",

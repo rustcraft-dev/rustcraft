@@ -154,6 +154,7 @@
     "account.username_rules": "3 till 20 bokstäver, siffror eller _",
     "account.password_short": "Minst 10 tecken",
     "account.passwords_differ": "Lösenorden skiljer sig åt",
+    "account.no_account_yet": "Inget konto än? Välj ”{tab}” ovanför.",
     "account.unreachable": "Kan inte nå rustcrafts kontotjänst på {host}.",
     "account.save_failed": "Kunde inte spara ditt konto på den här datorn.",
     "account.logged_in": "Inloggad som {name}.",

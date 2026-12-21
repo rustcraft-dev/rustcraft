@@ -154,6 +154,7 @@
     "account.username_rules": "3 až 20 písmen, číslic nebo _",
     "account.password_short": "Aspoň 10 znaků",
     "account.passwords_differ": "Hesla se liší",
+    "account.no_account_yet": "Ještě nemáš účet? Vyber nahoře „{tab}“.",
     "account.unreachable": "Služba účtů rustcraft na {host} je nedostupná.",
     "account.save_failed": "Účet se nepodařilo uložit na tento počítač.",
     "account.logged_in": "Přihlášen jako {name}.",

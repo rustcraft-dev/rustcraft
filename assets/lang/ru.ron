@@ -154,6 +154,7 @@
     "account.username_rules": "От 3 до 20 букв, цифр или _",
     "account.password_short": "Не меньше 10 символов",
     "account.passwords_differ": "Пароли не совпадают",
+    "account.no_account_yet": "Ещё нет аккаунта? Выбери вверху «{tab}».",
     "account.unreachable": "Сервис аккаунтов rustcraft на {host} недоступен.",
     "account.save_failed": "Не удалось сохранить аккаунт на этом компьютере.",
     "account.logged_in": "Ты вошёл как {name}.",

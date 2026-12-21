@@ -154,6 +154,7 @@
     "account.username_rules": "3 sampai 20 huruf, angka, atau _",
     "account.password_short": "Minimal 10 karakter",
     "account.passwords_differ": "Kata sandi tidak sama",
+    "account.no_account_yet": "Belum punya akun? Pilih “{tab}” di atas.",
     "account.unreachable": "Layanan akun rustcraft di {host} tidak terjangkau.",
     "account.save_failed": "Akunmu tidak bisa disimpan di komputer ini.",
     "account.logged_in": "Masuk sebagai {name}.",

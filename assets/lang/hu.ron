@@ -154,6 +154,7 @@
     "account.username_rules": "3–20 betű, számjegy vagy _",
     "account.password_short": "Legalább 10 karakter",
     "account.passwords_differ": "A jelszavak nem egyeznek",
+    "account.no_account_yet": "Még nincs fiókod? Válaszd fent: „{tab}”.",
     "account.unreachable": "A rustcraft fiókszolgáltatás nem érhető el: {host}.",
     "account.save_failed": "Nem sikerült menteni a fiókodat ezen a gépen.",
     "account.logged_in": "Belépve mint {name}.",

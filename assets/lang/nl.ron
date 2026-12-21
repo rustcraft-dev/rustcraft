@@ -154,6 +154,7 @@
     "account.username_rules": "3 tot 20 letters, cijfers of _",
     "account.password_short": "Minstens 10 tekens",
     "account.passwords_differ": "Wachtwoorden verschillen",
+    "account.no_account_yet": "Nog geen account? Kies hierboven “{tab}”.",
     "account.unreachable": "Kan de rustcraft-accountdienst op {host} niet bereiken.",
     "account.save_failed": "Kon je account niet op deze computer opslaan.",
     "account.logged_in": "Ingelogd als {name}.",

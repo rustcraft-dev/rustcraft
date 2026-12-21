@@ -154,6 +154,7 @@
     "account.username_rules": "Від 3 до 20 літер, цифр або _",
     "account.password_short": "Щонайменше 10 символів",
     "account.passwords_differ": "Паролі різняться",
+    "account.no_account_yet": "Ще немає запису? Обери вгорі «{tab}».",
     "account.unreachable": "Не вдається зв’язатися зі службою облікових записів rustcraft на {host}.",
     "account.save_failed": "Не вдалося зберегти обліковий запис на цьому комп’ютері.",
     "account.logged_in": "Ти в системі як {name}.",

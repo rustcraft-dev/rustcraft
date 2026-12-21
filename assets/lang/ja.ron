@@ -154,6 +154,7 @@
     "account.username_rules": "3〜20文字の英字、数字、_",
     "account.password_short": "10文字以上",
     "account.passwords_differ": "パスワードが一致しない",
+    "account.no_account_yet": "アカウントがまだない？上の「{tab}」を選んで。",
     "account.unreachable": "{host}のrustcraftアカウントサービスに接続できない。",
     "account.save_failed": "このコンピューターにアカウントを保存できなかった。",
     "account.logged_in": "{name}としてログインした。",

@@ -223,6 +223,7 @@ fn a_wrong_password_is_said_under_the_field_and_the_dialog_stays() {
     h.press(KeyCode::Enter);
 
     h.wait_for(&L::text("Wrong username or password."), SCREEN);
+    h.snapshot("refused");
     assert!(h.is_visible(&dialog(ACCOUNT_TITLE)));
     assert_eq!(account(&h), Account::LoggedOut);
     assert!(!h.folder().join(ACCOUNT_PATH).exists());
