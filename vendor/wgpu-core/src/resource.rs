@@ -1256,6 +1256,9 @@ pub struct StagingBuffer {
     raw: Box<dyn hal::DynBuffer>,
     device: Arc<Device>,
     pub(crate) size: wgt::BufferSize,
+    /// Rustcraft: the size it was made with for the staging pool (`crate::staging_pool`), at least
+    /// `size`, or `None` for a buffer of its own size, destroyed after use.
+    capacity: Option<u64>,
     is_coherent: bool,
     ptr: NonNull<u8>,
 }
@@ -1263,15 +1266,22 @@ pub struct StagingBuffer {
 impl StagingBuffer {
     pub(crate) fn new(device: &Arc<Device>, size: wgt::BufferSize) -> Result<Self, DeviceError> {
         profiling::scope!("StagingBuffer::new");
-        let stage_desc = hal::BufferDescriptor {
-            label: hal_label(Some("(wgpu internal) Staging"), device.instance_flags),
-            size: size.get(),
-            usage: wgt::BufferUses::MAP_WRITE | wgt::BufferUses::COPY_SRC,
-            memory_flags: hal::MemoryFlags::TRANSIENT,
+        // Rustcraft: a buffer of the pool when one the GPU is done with is there
+        // (`crate::staging_pool`)
+        let capacity = crate::staging_pool::pooled_capacity(size.get());
+        let raw = match capacity.and_then(|capacity| device.staging_pool.take(capacity)) {
+            Some(raw) => raw,
+            None => {
+                let stage_desc = hal::BufferDescriptor {
+                    label: hal_label(Some("(wgpu internal) Staging"), device.instance_flags),
+                    size: capacity.unwrap_or(size.get()),
+                    usage: wgt::BufferUses::MAP_WRITE | wgt::BufferUses::COPY_SRC,
+                    memory_flags: hal::MemoryFlags::TRANSIENT,
+                };
+                unsafe { device.raw().create_buffer(&stage_desc) }
+                    .map_err(|e| device.handle_hal_error(e))?
+            }
         };
-
-        let raw = unsafe { device.raw().create_buffer(&stage_desc) }
-            .map_err(|e| device.handle_hal_error(e))?;
         let mapping = unsafe { device.raw().map_buffer(raw.as_ref(), 0..size.get()) }
             .map_err(|e| device.handle_hal_error(e))?;
 
@@ -1279,6 +1289,7 @@ impl StagingBuffer {
             raw,
             device: device.clone(),
             size,
+            capacity,
             is_coherent: mapping.is_coherent,
             ptr: mapping.ptr,
         };
@@ -1349,13 +1360,18 @@ impl StagingBuffer {
         unsafe { device.unmap_buffer(self.raw.as_ref()) };
 
         let StagingBuffer {
-            raw, device, size, ..
+            raw,
+            device,
+            size,
+            capacity,
+            ..
         } = self;
 
         FlushedStagingBuffer {
             raw: ManuallyDrop::new(raw),
             device,
             size,
+            capacity,
         }
     }
 }
@@ -1368,6 +1384,8 @@ pub struct FlushedStagingBuffer {
     raw: ManuallyDrop<Box<dyn hal::DynBuffer>>,
     device: Arc<Device>,
     pub(crate) size: wgt::BufferSize,
+    /// Rustcraft: see [`StagingBuffer`]'s.
+    capacity: Option<u64>,
 }
 
 impl FlushedStagingBuffer {
@@ -1381,7 +1399,11 @@ impl Drop for FlushedStagingBuffer {
         resource_log!("Destroy raw StagingBuffer");
         // SAFETY: We are in the Drop impl and we don't use self.raw anymore after this point.
         let raw = unsafe { ManuallyDrop::take(&mut self.raw) };
-        unsafe { self.device.raw().destroy_buffer(raw) };
+        // Rustcraft: the GPU is done with it, the next writes may take it
+        // (`crate::staging_pool`)
+        self.device
+            .staging_pool
+            .give_back(raw, self.capacity, self.device.raw());
     }
 }
 

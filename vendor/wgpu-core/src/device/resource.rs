@@ -273,6 +273,8 @@ pub struct Device {
     pub(crate) instance_flags: wgt::InstanceFlags,
     pub(crate) deferred_destroy: Mutex<Vec<DeferredDestroy>>,
     pub(crate) usage_scopes: UsageScopePool,
+    /// Rustcraft: the staging buffers the GPU is done with, kept for the next writes.
+    pub(crate) staging_pool: crate::staging_pool::StagingPool,
     pub(crate) indirect_validation: Option<crate::indirect_validation::IndirectValidation>,
     // Optional so that we can late-initialize this after the queue is created.
     pub(crate) timestamp_normalizer:
@@ -324,6 +326,8 @@ impl Drop for Device {
         if let Some(timestamp_normalizer) = self.timestamp_normalizer.take() {
             timestamp_normalizer.dispose(self.raw.as_ref());
         }
+        // Rustcraft: the staging buffers kept for reuse go with the device
+        self.staging_pool.dispose(self.raw.as_ref());
         unsafe {
             self.raw.destroy_buffer(zero_buffer);
             self.raw.destroy_bind_group_layout(empty_bgl);
@@ -558,6 +562,7 @@ impl Device {
             instance_flags,
             deferred_destroy: Mutex::new(rank::DEVICE_DEFERRED_DESTROY, Vec::new()),
             usage_scopes: Mutex::new(rank::DEVICE_USAGE_SCOPES, Default::default()),
+            staging_pool: Default::default(),
             timestamp_normalizer: OnceCellOrLock::new(),
             indirect_validation,
         })
