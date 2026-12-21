@@ -432,7 +432,7 @@ mod tests {
         surface.chunk_unloaded(IVec3::new(2, 0, 1), IVec2::ZERO, i32::MAX);
         map.insert_chunk(IVec3::ONE.with_y(0), Chunk::new());
         map.set_block(IVec3::new(20, 3, 20), block(BlockId::Sand));
-        surface.chunk_loaded(IVec3::ONE.with_y(0));
+        surface.chunk_loaded(&map, IVec3::ONE.with_y(0));
         surface.scan_dirty(&map, IVec2::ZERO, i32::MAX, usize::MAX);
         assert_eq!(surface.bounds(), Some((IVec2::ZERO, IVec2::splat(2))));
 

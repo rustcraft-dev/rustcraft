@@ -737,7 +737,7 @@ fn follow_the_world(
         match *change {
             ChunkLoadEvent::Loaded(chunk) => {
                 work.loads += u32::from(measuring);
-                surface.chunk_loaded(chunk);
+                surface.chunk_loaded(&world_map.blocks, chunk);
             }
             ChunkLoadEvent::Unloaded { chunk, .. } => {
                 work.unloads += u32::from(measuring);

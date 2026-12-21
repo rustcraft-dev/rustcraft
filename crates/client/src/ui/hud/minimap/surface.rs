@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 pub use shared::world::cartography::{scan_cell, Surface, MAX_WATER_DEPTH};
-use shared::world::{Chunk, ChunkMap, Globes, Seam};
+use shared::world::{BlockId, Chunk, ChunkMap, Globes, Seam};
 use shared::CHUNK_SIZE;
 
 /// The columns of chunks scanned in a frame at most, so that entering a world, which brings
@@ -35,6 +35,42 @@ struct ColumnTile {
     /// The `revision` its cells last changed at, or past the revision it came at: what the world
     /// map draws again (`compose_changes`).
     changed: u64,
+    /// What its last scan read, while it is not dirty: the heights of the chunks it read
+    /// (`column_chunks`), and the lowest floor its columns stopped at, `None` if one of them
+    /// found none (`floor_read`). A chunk coming or going that it did not read leaves its cells
+    /// as they are (`reads_the_same`): in a flight, most chunks lie in the sky or under the
+    /// ground, and each one scanned its whole column again.
+    read: Vec<i32>,
+    floor: Option<i32>,
+}
+
+impl ColumnTile {
+    /// Whether a scan of its column would find its cells as they are after its chunk at the
+    /// height `chunk_y` came or went, `readable()` if a scan would read it now (`column_chunks`
+    /// reads a chunk held that is not of air), asked last, as it looks the chunk up in the map.
+    fn reads_the_same(&self, chunk_y: i32, readable: impl FnOnce() -> bool) -> bool {
+        let under_the_floor = self
+            .floor
+            .is_some_and(|floor| (chunk_y + 1) * CHUNK_SIZE <= floor);
+        under_the_floor || (!self.read.contains(&chunk_y) && !readable())
+    }
+}
+
+/// The lowest block the scan of a column read, from what it found (`scan_cell`): its floor, or
+/// `None` where it read every chunk, finding water without a floor (as deep as the map tells,
+/// or at the depth it gives up at) or nothing.
+fn floor_read(surface: Option<Surface>) -> Option<i32> {
+    surface
+        .filter(|surface| surface.block != BlockId::Water)
+        .map(|surface| surface.y - i32::from(surface.water_depth))
+}
+
+/// The lowest of the floors read in the columns `cells` (`floor_read`), `None` if one of them
+/// has none.
+fn lowest_floor(cells: &[Option<Surface>]) -> Option<i32> {
+    cells.iter().try_fold(i32::MAX, |lowest, cell| {
+        Some(lowest.min(floor_read(*cell)?))
+    })
 }
 
 /// The surface of every column of chunks the client holds.
@@ -96,7 +132,7 @@ impl MinimapSurface {
             ..default()
         };
         for chunk in map.chunk_positions() {
-            surface.chunk_loaded(chunk);
+            surface.chunk_loaded(map, chunk);
         }
         surface
     }
@@ -136,6 +172,8 @@ impl MinimapSurface {
                 chunks: tile.chunks,
                 cells,
                 changed: self.revision,
+                read: tile.read,
+                floor: tile.floor,
             };
             self.tiles.insert(column, moved);
         }
@@ -210,25 +248,36 @@ impl MinimapSurface {
         }))
     }
 
-    /// A chunk came in: its column is scanned again.
-    pub fn chunk_loaded(&mut self, chunk: IVec3) {
+    /// A chunk came into `map`: its column is scanned again, unless its last scan read nothing
+    /// it changed (`ColumnTile::reads_the_same`).
+    pub fn chunk_loaded(&mut self, map: &ChunkMap, chunk: IVec3) {
         let (column, seam) = self.place(chunk);
-        self.tiles
-            .entry(column)
-            .or_insert_with(|| ColumnTile {
+        let mut new = false;
+        let tile = self.tiles.entry(column).or_insert_with(|| {
+            new = true;
+            ColumnTile {
                 from: chunk.xz(),
                 seam,
                 chunks: BTreeSet::new(),
                 cells: Box::new([None; TILE_CELLS]),
                 changed: self.revision + 1,
-            })
-            .chunks
-            .insert(chunk.y);
-        self.dirty.insert(column);
+                read: Vec::new(),
+                floor: None,
+            }
+        });
+        tile.chunks.insert(chunk.y);
+        let readable = || {
+            map.chunk(chunk)
+                .is_some_and(|chunk| chunk.uniform() != Some(None))
+        };
+        if new || !tile.reads_the_same(chunk.y, readable) {
+            self.dirty.insert(column);
+        }
     }
 
-    /// A chunk went: its column is scanned again, or forgotten with its last chunk. A column
-    /// forgotten within `reach` columns of the column `near` moves `near_revision` too.
+    /// A chunk went: its column is scanned again, unless its last scan did not read it, or
+    /// forgotten with its last chunk. A column forgotten within `reach` columns of the column
+    /// `near` moves `near_revision` too.
     pub fn chunk_unloaded(&mut self, chunk: IVec3, near: IVec2, reach: i32) {
         let (column, _) = self.place(chunk);
         let Some(tile) = self.tiles.get_mut(&column) else {
@@ -242,7 +291,7 @@ impl MinimapSurface {
             if (column - near).abs().max_element() <= reach {
                 self.near_revision += 1;
             }
-        } else {
+        } else if !tile.reads_the_same(chunk.y, || false) {
             self.dirty.insert(column);
         }
     }
@@ -268,6 +317,9 @@ impl MinimapSurface {
         };
         let chunks = column_chunks(map, tile.from, &tile.chunks);
         let surface = scan_cell(&chunks, position.x, position.z);
+        // the cell may read deeper, and through chunks the last scan of the column did not
+        tile.read = chunks.iter().map(|(y, _)| *y).collect();
+        tile.floor = tile.floor.zip(floor_read(surface)).map(|(a, b)| a.min(b));
         if tile.cells[cell] != surface {
             tile.cells[cell] = surface;
             self.revision += 1;
@@ -325,6 +377,8 @@ impl MinimapSurface {
                 changed |= *surface != scanned;
                 *surface = scanned;
             }
+            tile.floor = lowest_floor(&*tile.cells);
+            tile.read = chunks.iter().map(|(y, _)| *y).collect();
             if changed {
                 self.revision += 1;
                 tile.changed = self.revision;
@@ -556,6 +610,86 @@ mod tests {
         assert!(!surface.has_dirty());
     }
 
+    /// A chunk coming or going that the last scan of its column did not read, as the tile tells,
+    /// leaves the column as a new scan finds it: chunks of air, of stone, of water, of land and
+    /// shallow water at any height, loaded, replaced and unloaded at random, and blocks changed.
+    #[test]
+    fn a_chunk_the_last_scan_did_not_read_changes_nothing_a_scan_finds() {
+        let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+        let mut random = |below: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % below
+        };
+        let chunk_of = |random: &mut dyn FnMut(u64) -> u64| match random(5) {
+            0 => Chunk::new(),
+            1 => Chunk::filled(block(BlockId::Stone)),
+            2 => Chunk::filled(block(BlockId::Water)),
+            kind => {
+                let mut chunk = Chunk::new();
+                for x in 0..CHUNK_SIZE {
+                    for z in 0..CHUNK_SIZE {
+                        let floor = random(CHUNK_SIZE as u64) as i32;
+                        for y in 0..CHUNK_SIZE {
+                            let id = match y.cmp(&floor) {
+                                std::cmp::Ordering::Less => BlockId::Stone,
+                                std::cmp::Ordering::Equal if kind == 3 => BlockId::Glass,
+                                _ if kind == 4 && y > floor + 4 => continue,
+                                _ => BlockId::Water,
+                            };
+                            chunk.set(IVec3::new(x, y, z), block(id));
+                        }
+                    }
+                }
+                chunk
+            }
+        };
+        let cells = |surface: &MinimapSurface| *surface.tile(IVec2::ZERO).unwrap();
+        let (mut kept, mut events) = (0, 0);
+        for _ in 0..60 {
+            let mut map = ChunkMap::default();
+            map.insert_chunk(IVec3::ZERO, chunk_of(&mut random));
+            for y in -6..6 {
+                if random(3) > 0 {
+                    map.insert_chunk(IVec3::new(0, y, 0), chunk_of(&mut random));
+                }
+            }
+            let mut surface = scanned(&map);
+            for _ in 0..40 {
+                let at = IVec3::new(0, random(12) as i32 - 6, 0);
+                match random(4) {
+                    // (one chunk stays, for the column to)
+                    0 if at.y != 0 => {
+                        map.remove_chunk(at);
+                        surface.chunk_unloaded(at, IVec2::ZERO, i32::MAX);
+                    }
+                    1 if map.is_chunk_loaded(at) => {
+                        let cell = at * CHUNK_SIZE
+                            + IVec3::new(random(16) as i32, random(16) as i32, random(16) as i32);
+                        let id =
+                            [BlockId::Stone, BlockId::Water, BlockId::Glass][random(3) as usize];
+                        map.set_block(cell, block(id));
+                        surface.block_changed(&map, cell, IVec2::ZERO, i32::MAX);
+                    }
+                    _ => {
+                        map.insert_chunk(at, chunk_of(&mut random));
+                        surface.chunk_loaded(&map, at);
+                    }
+                }
+                events += 1;
+                if surface.has_dirty() {
+                    surface.scan_dirty(&map, IVec2::ZERO, i32::MAX, usize::MAX);
+                } else {
+                    kept += 1;
+                    assert_eq!(cells(&scanned(&map)), cells(&surface), "after chunk {at}");
+                }
+            }
+        }
+        // (the test sees both)
+        assert!(kept > events / 10 && kept < events, "{kept} of {events}");
+    }
+
     #[test]
     fn the_dirty_columns_nearest_to_the_player_are_scanned_first_within_the_budget() {
         let far = IVec3::new(5 * CHUNK_SIZE, 0, 0);
@@ -626,16 +760,17 @@ mod tests {
             worst = worst.max(spent);
             total += spent;
         };
+        let map = ChunkMap::default();
         for _ in 0..ROUNDS {
             let mut surface = MinimapSurface::default();
             for x in -RADIUS..=RADIUS {
                 for z in -RADIUS..=RADIUS {
-                    timed(&mut || surface.chunk_loaded(IVec3::new(x, 0, z)));
+                    timed(&mut || surface.chunk_loaded(&map, IVec3::new(x, 0, z)));
                 }
             }
             for step in 0..STEPS {
                 for z in -RADIUS..=RADIUS {
-                    timed(&mut || surface.chunk_loaded(IVec3::new(step + RADIUS + 1, 0, z)));
+                    timed(&mut || surface.chunk_loaded(&map, IVec3::new(step + RADIUS + 1, 0, z)));
                     timed(&mut || {
                         surface.chunk_unloaded(IVec3::new(step - RADIUS, 0, z), IVec2::ZERO, 0)
                     });
