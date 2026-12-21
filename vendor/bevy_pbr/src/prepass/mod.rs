@@ -12,6 +12,8 @@ use crate::{
     ShadowView,
 };
 use bevy_app::{App, Plugin, PreUpdate};
+// Rustcraft: bind groups reused from frame to frame (`bind_group_cache`)
+use crate::render::bind_group_cache::CachedBindGroups;
 use bevy_asset::{embedded_asset, load_embedded_asset, AssetServer, Handle};
 use bevy_camera::{Camera, Camera3d, MainPassResolutionOverride};
 use bevy_core_pipeline::{core_3d::CORE_3D_DEPTH_FORMAT, deferred::*, prepass::*};
@@ -868,7 +870,7 @@ pub fn prepare_prepass_view_bind_group(
         globals_buffer.buffer.binding(),
         visibility_ranges.buffer().buffer(),
     ) {
-        prepass_view_bind_group.no_motion_vectors = Some(render_device.create_bind_group(
+        prepass_view_bind_group.no_motion_vectors = Some(render_device.create_cached_bind_group(
             "prepass_view_no_motion_vectors_bind_group",
             &pipeline_cache.get_bind_group_layout(&prepass_pipeline.view_layout_no_motion_vectors),
             &BindGroupEntries::with_indices((
@@ -879,7 +881,7 @@ pub fn prepare_prepass_view_bind_group(
         ));
 
         if let Some(previous_view_uniforms_binding) = previous_view_uniforms.uniforms.binding() {
-            prepass_view_bind_group.motion_vectors = Some(render_device.create_bind_group(
+            prepass_view_bind_group.motion_vectors = Some(render_device.create_cached_bind_group(
                 "prepass_view_motion_vectors_bind_group",
                 &pipeline_cache.get_bind_group_layout(&prepass_pipeline.view_layout_motion_vectors),
                 &BindGroupEntries::with_indices((

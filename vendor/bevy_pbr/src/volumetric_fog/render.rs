@@ -1,5 +1,7 @@
 //! Rendering of fog volumes.
 
+// Rustcraft: bind groups reused from frame to frame (`bind_group_cache`)
+use crate::render::bind_group_cache::CachedBindGroups;
 use core::array;
 
 use bevy_asset::{load_embedded_asset, AssetId, AssetServer, Handle};
@@ -400,7 +402,7 @@ pub fn volumetric_fog(
         let volumetric_view_bind_group_layout = &volumetric_lighting_pipeline
             .volumetric_view_bind_group_layouts[bind_group_layout_key.bits() as usize];
 
-        let volumetric_view_bind_group = ctx.render_device().create_bind_group(
+        let volumetric_view_bind_group = ctx.render_device().create_cached_bind_group(
             None,
             &pipeline_cache.get_bind_group_layout(volumetric_view_bind_group_layout),
             &bind_group_entries,

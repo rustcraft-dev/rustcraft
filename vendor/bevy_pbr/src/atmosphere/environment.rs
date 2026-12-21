@@ -33,6 +33,8 @@ use bevy_render::{
 };
 use bevy_utils::default;
 use tracing::warn;
+// Rustcraft: bind groups reused from frame to frame (`bind_group_cache`)
+use crate::render::bind_group_cache::CachedBindGroups;
 
 // Render world representation of an environment map light for the atmosphere
 #[derive(Component, ExtractComponent, Clone, FromTemplate)]
@@ -114,7 +116,7 @@ pub(super) fn prepare_atmosphere_probe_bind_groups(
     mut commands: Commands,
 ) {
     for (entity, textures) in &probes {
-        let environment = render_device.create_bind_group(
+        let environment = render_device.create_cached_bind_group(
             "environment_bind_group",
             &pipeline_cache.get_bind_group_layout(&layouts.environment),
             &BindGroupEntries::with_indices((

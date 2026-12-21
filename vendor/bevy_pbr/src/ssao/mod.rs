@@ -1,4 +1,6 @@
 use bevy_app::{App, Plugin};
+// Rustcraft: bind groups reused from frame to frame (`bind_group_cache`)
+use crate::render::bind_group_cache::CachedBindGroups;
 use bevy_asset::{embedded_asset, load_embedded_asset, Handle};
 use bevy_camera::{Camera, Camera3d};
 use bevy_core_pipeline::{
@@ -686,7 +688,7 @@ fn prepare_ssao_bind_groups(
         let Some(depth_view) = prepass_textures.depth_only_view() else {
             continue;
         };
-        let common_bind_group = render_device.create_bind_group(
+        let common_bind_group = render_device.create_cached_bind_group(
             "ssao_common_bind_group",
             &pipeline_cache.get_bind_group_layout(&pipelines.common_bind_group_layout),
             &BindGroupEntries::sequential((
@@ -723,7 +725,7 @@ fn prepare_ssao_bind_groups(
             )),
         );
 
-        let ssao_bind_group = render_device.create_bind_group(
+        let ssao_bind_group = render_device.create_cached_bind_group(
             "ssao_ssao_bind_group",
             &pipeline_cache.get_bind_group_layout(&pipelines.ssao_bind_group_layout),
             &BindGroupEntries::sequential((
@@ -737,7 +739,7 @@ fn prepare_ssao_bind_groups(
             )),
         );
 
-        let spatial_denoise_bind_group = render_device.create_bind_group(
+        let spatial_denoise_bind_group = render_device.create_cached_bind_group(
             "ssao_spatial_denoise_bind_group",
             &pipeline_cache.get_bind_group_layout(&pipelines.spatial_denoise_bind_group_layout),
             &BindGroupEntries::sequential((

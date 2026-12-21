@@ -10,6 +10,15 @@ The sources of [bevy_pbr 0.20.1](https://crates.io/crates/bevy_pbr/0.20.1), put 
   the version `bevy_render` uses. The layout of a bind group is told apart by Bevy's id, unique in
   the process, not by wgpu's, which each instance counts on its own: the tests run many apps in
   one process, and a bind group of one app's device was given to another's.
+- The same cache for the bind groups of the meshes (`src/render/mesh_bindings.rs`, one per phase
+  and slab of the meshes' metadata, 21 a frame at render distance 12), of the view
+  (`src/render/mesh_view_bindings.rs`), of the prepass's view (`src/prepass/mod.rs`), of the sky
+  (`src/atmosphere/resources.rs`, `src/atmosphere/environment.rs`), of the SSAO
+  (`src/ssao/mod.rs`) and of the volumetric fog (`src/volumetric_fog/render.rs`): each bind group
+  made in a frame is destroyed by wgpu in a later `Queue::submit`, once that frame's work is done.
+- `src/cluster/mod.rs` (`prepare_clusters_for_cpu_clustering`): the lists of lights of each view's
+  clusters are written into the buffers of the frame before, rather than into two new GPU buffers
+  each frame, which also kept the view's bind group from being reused.
 - `src/render/light.rs` (`shadow_pass`): without occlusion culling, the late shadow phase builds no
   indirect parameters, as it draws nothing.
 - `src/atmosphere/resources.rs` and `src/atmosphere/node.rs`: the transmittance and

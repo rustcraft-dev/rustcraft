@@ -1,4 +1,4 @@
-mod bind_group_cache;
+pub(crate) mod bind_group_cache;
 mod fog;
 mod gpu_preprocess;
 mod light;

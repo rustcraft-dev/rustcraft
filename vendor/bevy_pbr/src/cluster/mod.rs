@@ -524,11 +524,12 @@ pub fn prepare_clusters_for_cpu_clustering(
     render_queue: Res<RenderQueue>,
     mesh_pipeline: Res<MeshPipeline>,
     global_clusterable_object_meta: Res<GlobalClusterableObjectMeta>,
-    views: Query<(
+    mut views: Query<(
         Entity,
         &ExtractedClusterableObjects,
         Option<&RenderViewLightProbes<EnvironmentMapLight>>,
         Option<&RenderViewLightProbes<IrradianceVolume>>,
+        Option<&mut ViewClusterBindings>,
     )>,
 ) {
     let render_device = render_device.into_inner();
@@ -536,9 +537,31 @@ pub fn prepare_clusters_for_cpu_clustering(
         mesh_pipeline.clustered_forward_buffer_binding_type,
         BufferBindingType::Storage { .. }
     );
-    for (entity, extracted_clusters, maybe_environment_maps, maybe_irradiance_volumes) in &views {
-        let mut view_clusters_bindings =
-            ViewClusterBindings::new(mesh_pipeline.clustered_forward_buffer_binding_type);
+    for (
+        entity,
+        extracted_clusters,
+        maybe_environment_maps,
+        maybe_irradiance_volumes,
+        previous_bindings,
+    ) in &mut views
+    {
+        // Rustcraft: the view's bindings of the frame before are filled again, their buffers
+        // written in place, rather than new ones made: two GPU buffers made and destroyed a
+        // frame, and the view's mesh bind group made again with them (`bind_group_cache`)
+        let mut made = None;
+        let view_clusters_bindings = match previous_bindings {
+            Some(previous)
+                if matches!(previous.buffers, ViewClusterBuffers::Storage { .. })
+                    == supports_storage_buffers =>
+            {
+                previous.into_inner()
+            }
+            _ => made.insert(ViewClusterBindings::new(
+                mesh_pipeline.clustered_forward_buffer_binding_type,
+            )),
+        };
+        view_clusters_bindings.n_indices = 0;
+        view_clusters_bindings.n_offsets = 0;
         view_clusters_bindings.clear();
 
         for record in &extracted_clusters.data {
@@ -620,7 +643,9 @@ pub fn prepare_clusters_for_cpu_clustering(
 
         view_clusters_bindings.write_buffers(render_device, &render_queue);
 
-        commands.entity(entity).insert(view_clusters_bindings);
+        if let Some(made) = made {
+            commands.entity(entity).insert(made);
+        }
     }
 }
 

@@ -10,6 +10,8 @@ use bevy_render::{
 };
 
 use crate::{binding_arrays_are_usable, render::skin::MAX_JOINTS, skin, LightmapSlab};
+// Rustcraft: bind groups reused from frame to frame (`bind_group_cache`)
+use crate::render::bind_group_cache::CachedBindGroups;
 
 const MORPH_WEIGHT_SIZE: usize = size_of::<f32>();
 
@@ -463,7 +465,7 @@ impl MeshLayouts {
         model: &BindingResource,
         metadata: &Buffer,
     ) -> BindGroup {
-        render_device.create_bind_group(
+        render_device.create_cached_bind_group(
             "model_only_mesh_bind_group",
             &pipeline_cache.get_bind_group_layout(&self.model_only),
             &[entry::model(0, model.clone()), entry::metadata(9, metadata)],
@@ -481,7 +483,7 @@ impl MeshLayouts {
     ) -> BindGroup {
         if bindless_lightmaps {
             let (texture_views, samplers) = lightmap_slab.build_binding_arrays();
-            render_device.create_bind_group(
+            render_device.create_cached_bind_group(
                 "lightmapped_mesh_bind_group",
                 &pipeline_cache.get_bind_group_layout(&self.lightmapped),
                 &[
@@ -493,7 +495,7 @@ impl MeshLayouts {
             )
         } else {
             let (texture_view, sampler) = lightmap_slab.bindings_for_first_lightmap();
-            render_device.create_bind_group(
+            render_device.create_cached_bind_group(
                 "lightmapped_mesh_bind_group",
                 &pipeline_cache.get_bind_group_layout(&self.lightmapped),
                 &[
@@ -515,7 +517,7 @@ impl MeshLayouts {
         metadata: &Buffer,
         current_skin: &Buffer,
     ) -> BindGroup {
-        render_device.create_bind_group(
+        render_device.create_cached_bind_group(
             "skinned_mesh_bind_group",
             &pipeline_cache.get_bind_group_layout(&self.skinned),
             &[
@@ -542,7 +544,7 @@ impl MeshLayouts {
         current_skin: &Buffer,
         prev_skin: &Buffer,
     ) -> BindGroup {
-        render_device.create_bind_group(
+        render_device.create_cached_bind_group(
             "skinned_motion_mesh_bind_group",
             &pipeline_cache.get_bind_group_layout(&self.skinned_motion),
             &[
@@ -578,7 +580,7 @@ impl MeshLayouts {
             entries.push(entry::morph_descriptors(8, morph_descriptors));
         }
 
-        render_device.create_bind_group(
+        render_device.create_cached_bind_group(
             "morphed_mesh_bind_group",
             &pipeline_cache.get_bind_group_layout(&self.morphed),
             &entries,
@@ -617,7 +619,7 @@ impl MeshLayouts {
             entries.push(entry::morph_descriptors(8, morph_descriptors));
         }
 
-        render_device.create_bind_group(
+        render_device.create_cached_bind_group(
             "morphed_motion_mesh_bind_group",
             &pipeline_cache.get_bind_group_layout(&self.morphed_motion),
             &entries,
@@ -650,7 +652,7 @@ impl MeshLayouts {
             entries.push(entry::morph_descriptors(8, morph_descriptors));
         }
 
-        render_device.create_bind_group(
+        render_device.create_cached_bind_group(
             "morphed_skinned_mesh_bind_group",
             &pipeline_cache.get_bind_group_layout(&self.morphed_skinned),
             &entries,
@@ -693,7 +695,7 @@ impl MeshLayouts {
             entries.push(entry::morph_descriptors(8, morph_descriptors));
         }
 
-        render_device.create_bind_group(
+        render_device.create_cached_bind_group(
             "morphed_skinned_motion_mesh_bind_group",
             &pipeline_cache.get_bind_group_layout(&self.morphed_skinned_motion),
             &entries,

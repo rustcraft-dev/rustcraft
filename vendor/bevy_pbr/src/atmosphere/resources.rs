@@ -29,6 +29,8 @@ use bevy_shader::Shader;
 use bevy_utils::default;
 
 use super::GpuAtmosphereSettings;
+// Rustcraft: bind groups reused from frame to frame (`bind_group_cache`)
+use crate::render::bind_group_cache::CachedBindGroups;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 #[derive(Resource)]
@@ -742,7 +744,7 @@ pub(super) fn prepare_atmosphere_bind_groups(
             made: AtomicBool::new(made),
         });
 
-        let transmittance_lut = render_device.create_bind_group(
+        let transmittance_lut = render_device.create_cached_bind_group(
             "transmittance_lut_bind_group",
             &pipeline_cache.get_bind_group_layout(&layouts.transmittance_lut),
             &BindGroupEntries::with_indices((
@@ -758,7 +760,7 @@ pub(super) fn prepare_atmosphere_bind_groups(
             )),
         );
 
-        let multiscattering_lut = render_device.create_bind_group(
+        let multiscattering_lut = render_device.create_cached_bind_group(
             "multiscattering_lut_bind_group",
             &pipeline_cache.get_bind_group_layout(&layouts.multiscattering_lut),
             &BindGroupEntries::with_indices((
@@ -777,7 +779,7 @@ pub(super) fn prepare_atmosphere_bind_groups(
             )),
         );
 
-        let sky_view_lut = render_device.create_bind_group(
+        let sky_view_lut = render_device.create_cached_bind_group(
             "sky_view_lut_bind_group",
             &pipeline_cache.get_bind_group_layout(&layouts.sky_view_lut),
             &BindGroupEntries::with_indices((
@@ -800,7 +802,7 @@ pub(super) fn prepare_atmosphere_bind_groups(
             )),
         );
 
-        let aerial_view_lut = render_device.create_bind_group(
+        let aerial_view_lut = render_device.create_cached_bind_group(
             "sky_view_lut_bind_group",
             &pipeline_cache.get_bind_group_layout(&layouts.aerial_view_lut),
             &BindGroupEntries::with_indices((
@@ -822,7 +824,7 @@ pub(super) fn prepare_atmosphere_bind_groups(
             )),
         );
 
-        let render_sky = render_device.create_bind_group(
+        let render_sky = render_device.create_cached_bind_group(
             "render_sky_bind_group",
             &pipeline_cache.get_bind_group_layout(if *msaa == Msaa::Off {
                 &render_sky_layouts.render_sky

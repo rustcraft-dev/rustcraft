@@ -36,6 +36,8 @@ use bevy_render::{
     },
 };
 use core::fmt::Write;
+// Rustcraft: bind groups reused from frame to frame (`bind_group_cache`)
+use crate::render::bind_group_cache::CachedBindGroups;
 use core::num::NonZero;
 
 use crate::{
@@ -1019,17 +1021,17 @@ pub fn prepare_mesh_view_bind_groups(
             let layout = mesh_pipeline.get_view_layout(layout_key);
             commands.entity(entity).insert((MeshViewBindGroup {
                 main_offsets: offsets,
-                main: render_device.create_bind_group(
+                main: render_device.create_cached_bind_group(
                     "mesh_view_bind_group",
                     &pipeline_cache.get_bind_group_layout(&layout.main_layout),
                     &entries,
                 ),
-                binding_array: render_device.create_bind_group(
+                binding_array: render_device.create_cached_bind_group(
                     "mesh_view_bind_group_binding_array",
                     &pipeline_cache.get_bind_group_layout(&layout.binding_array_layout),
                     &entries_binding_array,
                 ),
-                empty: render_device.create_bind_group(
+                empty: render_device.create_cached_bind_group(
                     "mesh_view_bind_group_empty",
                     &pipeline_cache.get_bind_group_layout(&layout.empty_layout),
                     &[],
