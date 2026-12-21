@@ -159,3 +159,5 @@ renetcode = { path = "vendor/renetcode" }
 bevy_pbr = { path = "vendor/bevy_pbr" }
 # The staging buffers of the queue's writes are reused (vendor/wgpu-core/README.rustcraft.md)
 wgpu-core = { path = "vendor/wgpu-core" }
+# A texture's views are made once for each descriptor (vendor/bevy_render/README.rustcraft.md)
+bevy_render = { path = "vendor/bevy_render" }
