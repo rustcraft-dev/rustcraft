@@ -279,10 +279,121 @@ const CHANGES: [Change; 5] = [
     },
 ];
 
+/// What the steps of a ray share, worked out once, before them: how much one dims, and how much
+/// light one scatters toward the camera, in the sun. The haze is as dense everywhere, and the air
+/// between the sun and the ray hardly changes along it, a few hundred blocks beside a planet: the
+/// light the air lets through, which Bevy looked up at each step, is that of the middle of the
+/// ray. The haze on screen is then at most 0.3 of a step of an 8-bit channel away, whatever the
+/// shadows: with the sun at its lowest (`TWILIGHT_LIGHT_HEIGHT` in `shaders.rs`), and on the
+/// round Earth too, whose sky has a far smaller planet (`VaultSky`). With a density texture, which
+/// no haze of the game has, the steps share only that light.
+const SHARED_BY_THE_STEPS: &str = "background_alpha = 1.0;
+
+        // What every step of the ray shares (rustcraft)
+        var sky_light = vec3(1.0);
+        @if(ATMOSPHERE) {
+            let middle = Ro_world + Rd_world * (0.5 * ray_length_view) + depth_offset;
+            let middle_as = (atmosphere.world_to_atmosphere * vec4(middle, 1.0)).xyz;
+            let middle_clamped = clamp_to_surface(atmosphere, middle_as);
+            let r = length(middle_clamped);
+            let mu_light = dot(L, normalize(middle_clamped));
+            sky_light = sample_transmittance_lut(r, mu_light) *
+                calculate_visible_sun_ratio(atmosphere, r, mu_light, (*light).sun_disk_angular_size);
+        }
+        @if(!DENSITY_TEXTURE)
+        let step_attenuation = exp(-step_size_world * density_factor * (absorption + scattering));
+        @if(!DENSITY_TEXTURE)
+        let step_light = fog_color * light_tint * sky_light *
+            exp(-density_factor * bounding_radius * (absorption + scattering)) *
+            scattering * density_factor * step_size_world * light_intensity * exposure;
+        var cascade_index = 0u;
+
+        // Start raymarching.
+        for (";
+
+/// The changes that make the march of the sun's rays cheaper and draw the same picture, after
+/// `CHANGES`. Without them if `AS_BEFORE` is set.
+const CHEAPER_MARCH: [Change; 4] = [
+    // What the steps share
+    Change {
+        old: "background_alpha = 1.0;\n\n        // Start raymarching.\n        for (",
+        new: SHARED_BY_THE_STEPS,
+        reads: &[
+            "let ray_length_view =",
+            "let step_size_world =",
+            "let Rd_world =",
+            "let depth_offset =",
+            "let L =",
+        ],
+    },
+    // How much a step dims
+    Change {
+        old: "\n            let sample_attenuation = \
+              exp(-step_size_world * density * (absorption + scattering));",
+        new: "
+            @if(DENSITY_TEXTURE)
+            let sample_attenuation = exp(-step_size_world * density * (absorption + scattering));
+            @if(!DENSITY_TEXTURE)
+            let sample_attenuation = step_attenuation;",
+        reads: &["let step_attenuation ="],
+    },
+    // The cascade of a step: that of the step before or one farther, as the ray goes away from
+    // the camera, rather than looked for from the first
+    Change {
+        old: "let cascade_index = get_cascade_index(light_index, P_view.z);",
+        new: "while (cascade_index < (*light).num_cascades
+                && -P_view.z >= (*light).cascades[cascade_index].far_bound) {
+                cascade_index += 1u;
+            }",
+        reads: &["var cascade_index = 0u;"],
+    },
+    // The light a step scatters
+    Change {
+        old: "                let light_attenuation = \
+              exp(-density * bounding_radius * (absorption + scattering));
+                var light_factors_per_step = fog_color * light_tint * light_attenuation *
+                    scattering * density * step_size_world * light_intensity * exposure;
+
+@if(ATMOSPHERE) {
+                // attenuate by atmospheric scattering
+                let P = P_world + depth_offset;
+                let P_as = (atmosphere.world_to_atmosphere * vec4(P, 1.0)).xyz;
+                let P_clamped = clamp_to_surface(atmosphere, P_as);
+                let r = length(P_clamped);
+                let local_up = normalize(P_clamped);
+                let mu_light = dot(L, local_up);
+
+                let transmittance = sample_transmittance_lut(r, mu_light);
+                let sun_visibility = calculate_visible_sun_ratio(atmosphere, r, mu_light, \
+              (*light).sun_disk_angular_size);
+                light_factors_per_step *= transmittance * sun_visibility;
+}
+",
+        new: "                @if(DENSITY_TEXTURE)
+                let light_factors_per_step = fog_color * light_tint * sky_light *
+                    exp(-density * bounding_radius * (absorption + scattering)) *
+                    scattering * density * step_size_world * light_intensity * exposure;
+                @if(!DENSITY_TEXTURE)
+                let light_factors_per_step = step_light;
+",
+        reads: &["let step_light =", "var sky_light ="],
+    },
+];
+
+/// Set, the rays are marched as they were before `CHEAPER_MARCH`, to compare both in one binary.
+/// Read once, at startup (`patch`).
+const AS_BEFORE: &str = "RUSTCRAFT_SHAFTS_AS_BEFORE";
+
 /// `source`, Bevy's shader of the volumetric fog, with its rays right under an oblique near
-/// plane, or what it lacks: each line to change, once, after the lines it depends on.
+/// plane, or what it lacks.
 fn for_oblique_near_planes(source: &str) -> Result<String, String> {
-    CHANGES
+    changed(source, &CHANGES)
+}
+
+/// `source`, with each line of `changes` changed, once, after the lines it depends on, or what
+/// it lacks.
+fn changed(source: &str, changes: &[Change]) -> Result<String, String> {
+    changes
         .iter()
         .try_fold(source.to_string(), |source, change| {
             let found: Vec<usize> = source.match_indices(change.old).map(|(at, _)| at).collect();
@@ -340,7 +451,14 @@ fn patch(app: &App) -> Result<(), String> {
         .ok_or("no such embedded asset")?;
     let changed = std::str::from_utf8(original.value())
         .map_err(|error| error.to_string())
-        .and_then(for_oblique_near_planes);
+        .and_then(for_oblique_near_planes)
+        .and_then(|source| {
+            if std::env::var_os(AS_BEFORE).is_some() {
+                Ok(source)
+            } else {
+                changed(&source, &CHEAPER_MARCH)
+            }
+        });
     let bytes = match &changed {
         Ok(changed) => changed.as_bytes().to_vec(),
         Err(_) => original.value().to_vec(),
@@ -718,7 +836,7 @@ mod tests {
             source.find("if (ndc_end_depth_from_buffer > 0.0)").unwrap()
                 < source.find("end_depth_view = far;").unwrap()
         );
-        for change in CHANGES {
+        for change in CHANGES.iter().chain(&CHEAPER_MARCH) {
             let at = source
                 .find(change.new)
                 .unwrap_or_else(|| panic!("not changed: {}", change.old));
