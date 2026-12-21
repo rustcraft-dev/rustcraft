@@ -104,9 +104,33 @@ struct UiChanges {
 
 // The scan looks at every node of the UI, and its ~1,900 nodes lie in ~1,300 archetypes
 // (2026-12-18): a query costs mostly per archetype and per term of its filter, about 0.1 ms for
-// the terms below. The components every node has (`Node` requires them) are tested in queries over
-// all nodes, each term once for both; those few nodes have in queries of their own, which visit
-// their few archetypes only.
+// the terms below. The components most nodes have (`Node` requires most of them) are tested in
+// one query over all nodes (`Touched`), which visits each archetype once (a third less than one
+// query for each thing read, 2026-12-21); the few nodes it finds are then told apart by the
+// queries of each thing, entity by entity. The components few nodes have are in queries of their
+// own, which visit their few archetypes only.
+
+/// The nodes that changed, since the last scan, any of the components most nodes have that the
+/// layout or the stack reads.
+type Touched<'w, 's> = Query<
+    'w,
+    's,
+    Entity,
+    (
+        With<Node>,
+        Or<(
+            Changed<Node>,
+            Changed<ScrollPosition>,
+            Changed<ComputedUiRenderTargetInfo>,
+            Changed<ContentSize>,
+            Changed<UiTransform>,
+            Changed<ZIndex>,
+            Changed<ChildOf>,
+            Changed<Children>,
+            Added<ComputedNode>,
+        )>,
+    ),
+>;
 
 /// The `UiTransform` each node's `UiGlobalTransform` was last composed with, by the layout or by
 /// `move_by_transforms`: what a transform changed since is undone from it.
@@ -247,7 +271,7 @@ type Moved<'w, 's> =
 /// change of transforms alone is applied here, without the layout (`move_by_transforms`).
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn note_ui_changes(
-    mut changes: ResMut<UiChanges>,
+    (mut changes, touched): (ResMut<UiChanges>, Touched),
     (mut placed, transformed, mut movable): (ResMut<Placed>, Moved, Movable),
     (mut sizes, measured): (
         ResMut<TextSizes>,
@@ -300,7 +324,20 @@ fn note_ui_changes(
         .filter(|e| ui_nodes.contains(*e))
         .count()
         > 0;
-    let both = moved || !trees.is_empty() || !parents.is_empty();
+    // what the nodes found changed, each thing read by both, by the layout, by the stack
+    let (mut tree, mut layout, mut stack) = (moved, false, false);
+    let mut transforms: Vec<(Entity, UiTransform)> = Vec::new();
+    for entity in &touched {
+        tree = tree || trees.contains(entity) || parents.contains(entity);
+        // a text or an image measured again the same changes nothing the layout computes
+        layout = layout
+            || laid_out.contains(entity)
+            || (measured.contains(entity) && !sizes.same.contains(&entity));
+        stack = stack || stacked.contains(entity);
+        if let Ok((entity, transform)) = transformed.get(entity) {
+            transforms.push((entity, *transform));
+        }
+    }
     let mut removed_node = false;
     for entity in removed_nodes.read() {
         removed_node = true;
@@ -308,19 +345,17 @@ fn note_ui_changes(
         sizes.fixed.remove(&entity);
         sizes.images.remove(&entity);
     }
-    // a text or an image measured again the same changes nothing the layout computes
-    let measured = measured.iter().any(|e| !sizes.same.contains(&e));
     let removed_stacked =
         removed_stacked.read().count() + removed_z.read().count() + removed_global_z.read().count()
             > 0;
-    changes.layout = both || removed_node || measured || !laid_out.is_empty() || !styled.is_empty();
-    changes.stack = both || removed_stacked || !stacked.is_empty() || !global.is_empty();
-    if !transformed.is_empty() {
+    changes.layout = tree || removed_node || layout || !styled.is_empty();
+    changes.stack = tree || removed_stacked || stack || !global.is_empty();
+    if !transforms.is_empty() {
         // the layout composes the moves of the frames it runs in; the others are composed here,
         // if each node moved was placed before
-        changes.layout = changes.layout || !move_by_transforms(&transformed, &placed, &mut movable);
-        for (entity, transform) in &transformed {
-            placed.0.insert(entity, *transform);
+        changes.layout = changes.layout || !move_by_transforms(&transforms, &placed, &mut movable);
+        for (entity, transform) in transforms {
+            placed.0.insert(entity, transform);
         }
     }
 }
@@ -332,7 +367,7 @@ fn note_ui_changes(
 /// the left. Returns false, writing nothing, if a node moved was never placed or is not laid out
 /// (parked), for the layout to place it.
 fn move_by_transforms(
-    moved: &Moved,
+    moved: &[(Entity, UiTransform)],
     placed: &Placed,
     (nodes, globals, children): &mut Movable,
 ) -> bool {
@@ -349,7 +384,7 @@ fn move_by_transforms(
             )
         };
     let mut moves: Vec<(Entity, Affine2, Affine2)> = Vec::new();
-    for (entity, transform) in moved {
+    for &(entity, ref transform) in moved {
         let (Some(before), Ok((Some(node), target))) = (placed.0.get(&entity), nodes.get(entity))
         else {
             return false;
