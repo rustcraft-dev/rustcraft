@@ -6,7 +6,7 @@
 //! out and up with a blob of leaves at their tip; and its crown around the top log. A leaf never
 //! takes the cell of a log of its tree, nor goes under its root.
 
-use std::collections::HashSet;
+use bevy::platform::collections::HashSet;
 
 use bevy::prelude::*;
 use shared::world::tree::{in_ring, WIDE_TRUNK_SINK};

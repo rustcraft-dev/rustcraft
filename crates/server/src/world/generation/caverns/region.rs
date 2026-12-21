@@ -67,8 +67,12 @@ pub struct Region<'a> {
     /// `near_surface` of the world.
     near_surface: i32,
     masks: [Option<Arc<CaveMask>>; (SPAN.x * SPAN.y * SPAN.z) as usize],
-    columns: [Option<Arc<ChunkColumns>>; (SPAN.x * SPAN.z) as usize],
+    columns: [Option<Box<Ceilings>>; (SPAN.x * SPAN.z) as usize],
 }
+
+/// The ceiling of the caves (`Column::cave_ceiling`) and the surface of each column of a chunk
+/// column, by `z * CHUNK_SIZE + x`: read cell after cell, out of the large columns.
+type Ceilings = [(i32, i32); (CHUNK_SIZE * CHUNK_SIZE) as usize];
 
 impl<'a> Region<'a> {
     pub fn new(
@@ -150,18 +154,30 @@ impl<'a> Region<'a> {
     }
 
     /// The ceiling of the caves in the column of `pos`, and its surface.
+    #[inline]
     fn column(&mut self, pos: IVec3) -> (i32, i32) {
         let chunk = Self::split(pos).0.xz();
         let at = chunk - self.first.xz();
         let ceiling = self.ceiling;
-        let columns =
-            self.columns[(at.y * SPAN.x + at.x) as usize].get_or_insert_with(|| ceiling(chunk));
+        let ceilings = self.columns[(at.y * SPAN.x + at.x) as usize]
+            .get_or_insert_with(|| Self::ceilings(ceiling, chunk));
         let local = pos.xz() - chunk * CHUNK_SIZE;
-        let column = columns.at(local.x, local.y);
-        (column.cave_ceiling, column.height)
+        ceilings[(local.y * CHUNK_SIZE + local.x) as usize]
+    }
+
+    /// The `Ceilings` of the chunk column `chunk`: once per region, out of the cells' path.
+    #[cold]
+    #[inline(never)]
+    fn ceilings(ceiling: &CeilingOf, chunk: IVec2) -> Box<Ceilings> {
+        let columns = ceiling(chunk);
+        Box::new(std::array::from_fn(|i| {
+            let column = columns.at(i as i32 % CHUNK_SIZE, i as i32 / CHUNK_SIZE);
+            (column.cave_ceiling, column.height)
+        }))
     }
 
     /// Whether the caves carve the cell `pos`, for air or for lava.
+    #[inline]
     pub fn carved(&mut self, pos: IVec3) -> bool {
         let (chunk, local) = Self::split(pos);
         self.mask(chunk).contains(local)
@@ -169,6 +185,7 @@ impl<'a> Region<'a> {
     }
 
     /// Whether the cell `pos` is the air of a cave: carved, and above the lava.
+    #[inline]
     pub fn air(&mut self, pos: IVec3) -> bool {
         pos.y > self.underground.lava_level() && self.carved(pos)
     }

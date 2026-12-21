@@ -2,7 +2,7 @@
 //! world and interpolated in between, as those that carve the caves (`Caves`), so that a cell reads
 //! the same whichever chunk asks, from past an edge of a round world too. The samples asked for
 //! lately are kept by each thread: the cells next to each other and the chunks next to each other
-//! read the same ones; and the corners of the last cube of the grid each field was read in.
+//! read the same ones; and the corners of the last cubes of the grid each field was read in.
 
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -32,19 +32,23 @@ struct Cube {
     corners: [f32; 8],
 }
 
-/// How many fields a thread keeps the last cube of, by their numbers: more than a world has.
+/// How many fields a thread keeps the last cubes of, by their numbers: more than a world has.
 const CUBES: usize = 8;
+/// How many cubes a thread keeps of each field, by their place: a cell and those a few blocks
+/// away that it reads too (`Caverns::skin_biome`) do not take each other's.
+const CUBES_PER_FIELD: usize = 32;
 
 struct Kept {
     samples: Box<[Sample]>,
-    cubes: [Cube; CUBES],
+    cubes: Box<[Cube]>,
 }
 
 thread_local! {
     static KEPT_SAMPLES: RefCell<Kept> = RefCell::new(Kept {
         samples: vec![Sample { field: 0, corner: IVec3::ZERO, value: 0. }; KEPT]
             .into_boxed_slice(),
-        cubes: [Cube { field: 0, low: IVec3::ZERO, corners: [0.; 8] }; CUBES],
+        cubes: vec![Cube { field: 0, low: IVec3::ZERO, corners: [0.; 8] }; CUBES * CUBES_PER_FIELD]
+            .into_boxed_slice(),
     });
 }
 
@@ -73,7 +77,8 @@ impl Field {
         let middle = self.noise.middle();
         let t = ((pos - low * STEP).as_vec3() + Vec3::new(middle, 0., middle)) / STEP as f32;
         KEPT_SAMPLES.with_borrow_mut(|kept| {
-            let cube = &mut kept.cubes[self.id as usize % CUBES];
+            let place = (low.x & 3 | (low.z & 3) << 2 | (low.y & 1) << 4) as usize;
+            let cube = &mut kept.cubes[self.id as usize % CUBES * CUBES_PER_FIELD + place];
             if cube.field != self.id || cube.low != low {
                 let samples = &mut kept.samples;
                 let mut at = |x, y, z| self.sample(samples, low + IVec3::new(x, y, z));
