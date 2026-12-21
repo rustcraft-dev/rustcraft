@@ -184,6 +184,7 @@ impl<'a> From<&'a Clusters> for ExtractedClusterConfig {
 
 /// A single command in the stream that [`extract_clusters_for_cpu_clustering`]
 /// produces.
+#[derive(Clone, Copy)]
 enum ExtractedClusterableObjectElement {
     /// Marks the beginning of a new cluster.
     ClusterHeader(ClusterableObjectCounts),
@@ -391,6 +392,12 @@ pub fn gpu_clustering_is_enabled(global_cluster_settings: Res<GlobalClusterSetti
 }
 
 /// Extracts the clusters that the CPU produced into the render world.
+///
+/// Rustcraft: the list of each view is filled again in place, in the component of the frame
+/// before, rather than in a new one, and each clusterable object is looked up in the main world
+/// once a frame, rather than once for each cluster it lies in (up to 4,096 for each view): the
+/// work is the length of the lists, with no lookup and no allocation in it, and an object that
+/// is not found is told of once, not once a cluster.
 pub fn extract_clusters_for_cpu_clustering(
     mut commands: Commands,
     views: Extract<Query<(RenderEntity, &Clusters, &Camera)>>,
@@ -401,7 +408,11 @@ pub fn extract_clusters_for_cpu_clustering(
         >,
     >,
     global_cluster_settings: Extract<Res<GlobalClusterSettings>>,
+    mut extracted: Query<&mut ExtractedClusterableObjects>,
+    mut elements: Local<ClusterableObjectsFound>,
 ) {
+    let elements = &mut elements.0;
+    elements.clear();
     for (entity, clusters, camera) in &views {
         let mut entity_commands = commands
             .get_entity(entity)
@@ -419,58 +430,90 @@ pub fn extract_clusters_for_cpu_clustering(
             }
         };
 
-        let mut data = vec![];
+        let mut before = extracted.get_mut(entity).ok();
+        let mut data = before
+            .as_mut()
+            .map(|before| core::mem::take(&mut before.data))
+            .unwrap_or_default();
+        data.clear();
         for cluster_objects in clusterable_objects {
             data.push(ExtractedClusterableObjectElement::ClusterHeader(
                 cluster_objects.counts,
             ));
             for clusterable_entity in cluster_objects.iter() {
-                let Ok((
-                    maybe_render_entity,
-                    (
-                        is_point_light,
-                        is_spot_light,
-                        is_rect_light,
-                        is_reflection_probe,
-                        is_irradiance_volume,
-                        is_clustered_decal,
-                    ),
-                )) = mapper.get(*clusterable_entity)
-                else {
-                    error!(
-                        "Couldn't find clustered object {:?} in the main world",
-                        clusterable_entity
-                    );
-                    continue;
-                };
-
-                if let Some(render_entity) = maybe_render_entity {
-                    if is_clustered_decal {
-                        data.push(ExtractedClusterableObjectElement::Decal(**render_entity));
-                    } else if is_point_light || is_spot_light || is_rect_light {
-                        data.push(ExtractedClusterableObjectElement::Light(**render_entity));
-                    }
-                }
-                if is_reflection_probe {
-                    data.push(ExtractedClusterableObjectElement::ReflectionProbe(
-                        MainEntity::from(*clusterable_entity),
-                    ));
-                }
-                if is_irradiance_volume {
-                    data.push(ExtractedClusterableObjectElement::IrradianceVolume(
-                        MainEntity::from(*clusterable_entity),
-                    ));
-                }
+                let found = elements
+                    .entry(*clusterable_entity)
+                    .or_insert_with(|| clusterable_elements(&mapper, *clusterable_entity));
+                data.extend(found.iter().flatten().copied());
             }
         }
 
-        entity_commands.insert((
-            ExtractedClusterableObjects { data },
-            ExtractedClusterConfig::from(clusters),
-        ));
+        match before {
+            Some(mut before) => {
+                before.data = data;
+                entity_commands.insert(ExtractedClusterConfig::from(clusters));
+            }
+            None => {
+                entity_commands.insert((
+                    ExtractedClusterableObjects { data },
+                    ExtractedClusterConfig::from(clusters),
+                ));
+            }
+        }
     }
 
     commands.insert_resource(global_cluster_settings.clone());
+}
+
+/// Rustcraft: what [`extract_clusters_for_cpu_clustering`] puts in the lists for each clusterable
+/// object of the main world, looked up once a frame.
+#[derive(Default)]
+pub struct ClusterableObjectsFound(EntityHashMap<[Option<ExtractedClusterableObjectElement>; 3]>);
+
+/// Rustcraft: what [`extract_clusters_for_cpu_clustering`] puts in the list of a cluster for the
+/// clusterable object `clusterable_entity` of the main world.
+fn clusterable_elements(
+    mapper: &Query<
+        (Option<&RenderEntity>, ClusterExtractionMapperQueryFlags),
+        ClusterExtractionMapperQueryFilter,
+    >,
+    clusterable_entity: Entity,
+) -> [Option<ExtractedClusterableObjectElement>; 3] {
+    let Ok((
+        maybe_render_entity,
+        (
+            is_point_light,
+            is_spot_light,
+            is_rect_light,
+            is_reflection_probe,
+            is_irradiance_volume,
+            is_clustered_decal,
+        ),
+    )) = mapper.get(clusterable_entity)
+    else {
+        error!(
+            "Couldn't find clustered object {:?} in the main world",
+            clusterable_entity
+        );
+        return [None; 3];
+    };
+
+    let light_or_decal = maybe_render_entity.and_then(|render_entity| {
+        if is_clustered_decal {
+            Some(ExtractedClusterableObjectElement::Decal(**render_entity))
+        } else if is_point_light || is_spot_light || is_rect_light {
+            Some(ExtractedClusterableObjectElement::Light(**render_entity))
+        } else {
+            None
+        }
+    });
+    let reflection_probe = is_reflection_probe.then(|| {
+        ExtractedClusterableObjectElement::ReflectionProbe(MainEntity::from(clusterable_entity))
+    });
+    let irradiance_volume = is_irradiance_volume.then(|| {
+        ExtractedClusterableObjectElement::IrradianceVolume(MainEntity::from(clusterable_entity))
+    });
+    [light_or_decal, reflection_probe, irradiance_volume]
 }
 
 /// Creates and populates the GPU buffers that store clusters when CPU

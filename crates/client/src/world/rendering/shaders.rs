@@ -2834,3 +2834,72 @@ mod tests {
         );
     }
 }
+
+/// What extracting the clusters of the lights costs (`cluster_lights_on_the_cpu`), with as many
+/// views as an open portal pair makes and a handful of point lights over every cluster. Run it in
+/// an optimised build:
+/// `cargo test -p client --profile play --lib bench_cluster -- --ignored --nocapture`.
+#[cfg(test)]
+mod cluster_bench {
+    use bevy::light::cluster::{ClusterableObjects, Clusters, ObjectsInClusterCpu};
+    use bevy::prelude::*;
+    use bevy::render::sync_world::RenderEntity;
+    use bevy::render::MainWorld;
+
+    #[test]
+    #[ignore = "benchmark: run it in release with --ignored"]
+    fn bench_cluster_extract() {
+        let (views, lights, clusters) = (4, 24, 4096);
+        let mut main = World::new();
+        let mut render = World::new();
+        let lights: Vec<Entity> = (0..lights)
+            .map(|_| {
+                let in_render = render.spawn_empty().id();
+                main.spawn((PointLight::default(), RenderEntity::from(in_render)))
+                    .id()
+            })
+            .collect();
+        for _ in 0..views {
+            let mut cluster = ObjectsInClusterCpu::default();
+            for light in &lights {
+                cluster.add_point_light(*light);
+            }
+            let in_render = render.spawn_empty().id();
+            main.spawn((
+                Camera::default(),
+                Clusters {
+                    clusterable_objects: ClusterableObjects::Cpu(vec![cluster; clusters]),
+                    ..default()
+                },
+                RenderEntity::from(in_render),
+            ));
+        }
+        main.insert_resource(bevy::light::cluster::GlobalClusterSettings {
+            supports_storage_buffers: true,
+            clustered_decals_are_usable: false,
+            gpu_clustering: None,
+            max_uniform_buffer_clusterable_objects: 204,
+            view_cluster_bindings_max_indices: 16384,
+        });
+        let mut world = MainWorld::default();
+        *world = main;
+        render.insert_resource(world);
+        let mut schedule = Schedule::default();
+        schedule.add_systems(bevy::pbr::extract_clusters_for_cpu_clustering);
+        schedule.run(&mut render);
+        let rounds = 50;
+        let start = web_time::Instant::now();
+        let mut longest = 0.0f64;
+        for _ in 0..rounds {
+            let frame = web_time::Instant::now();
+            schedule.run(&mut render);
+            longest = longest.max(frame.elapsed().as_secs_f64() * 1000.0);
+        }
+        println!(
+            "bench_cluster extract, {views} views, {} lights in each of {clusters} clusters: \
+             {:.2} ms a frame, longest {longest:.2} ms",
+            lights.len(),
+            start.elapsed().as_secs_f64() * 1000.0 / f64::from(rounds),
+        );
+    }
+}

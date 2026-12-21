@@ -1,7 +1,7 @@
 # bevy_pbr 0.20.1, patched
 
 The sources of [bevy_pbr 0.20.1](https://crates.io/crates/bevy_pbr/0.20.1), put in its place by
-`[patch.crates-io]` in the root `Cargo.toml`. Three changes, each marked `Rustcraft` in the code:
+`[patch.crates-io]` in the root `Cargo.toml`. Four changes, each marked `Rustcraft` in the code:
 
 - `src/render/bind_group_cache.rs`, used by `src/render/gpu_preprocess.rs`: the bind groups of the
   GPU preprocessing are reused from frame to frame while their layout and resources stay the same,
@@ -15,6 +15,12 @@ The sources of [bevy_pbr 0.20.1](https://crates.io/crates/bevy_pbr/0.20.1), put 
   the sun or the view, so they are drawn once and again only when one of those (or one of their
   textures) changes, or after a frame without them (`AtmosphereStaticLuts`), instead of every
   frame.
+- `src/cluster/mod.rs` (`extract_clusters_for_cpu_clustering`, the CPU clustering the game uses):
+  the list of each view is filled again in the component of the frame before rather than in a new
+  one, and each light is looked up in the main world once a frame rather than once for each of
+  the up to 4,096 clusters of each view it lies in; a light not found is told of once a frame,
+  not once a cluster. 4 views with 24 lights over every cluster: 9.3 ms a frame before, in the
+  bench `bench_cluster_extract` (`crates/client/src/world/rendering/shaders.rs`).
 
 To update it, copy the sources of the new version (without `Cargo.toml.orig`), apply the changes
 again, and drop each one Bevy makes itself.
