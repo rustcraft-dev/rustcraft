@@ -206,27 +206,37 @@ pub fn marks_of(view: &WaypointsView) -> Vec<Mark> {
 
 /// The node of a mark: a square for home, a diamond for the others, of its colour.
 fn mark_node(mark: &Mark) -> impl Bundle {
-    let turned = !matches!(mark.kind, MarkKind::Home);
     (
         Node {
             position_type: PositionType::Absolute,
             width: px(MARK_SIZE),
             height: px(MARK_SIZE),
+            left: px(0),
+            top: px(0),
             border: UiRect::all(px(1)),
             ..default()
         },
-        UiTransform {
-            translation: Val2::percent(-50., -50.),
-            rotation: if turned {
-                Rot2::degrees(45.0)
-            } else {
-                Rot2::IDENTITY
-            },
-            ..default()
-        },
+        mark_transform(mark, Vec2::ZERO),
         BackgroundColor(mark.color),
         BorderColor::all(theme::bevel_lo()),
     )
+}
+
+/// The transform of the mark of a waypoint on the minimap whose centre is at `centre`, already on
+/// the grid of the physical pixels: it moves by its transform, which lays nothing out again, not
+/// by its `Node`, which would lay the whole interface out at each column the player crosses.
+fn mark_transform(mark: &Mark, centre: Vec2) -> UiTransform {
+    let turned = !matches!(mark.kind, MarkKind::Home);
+    let corner = centre - Vec2::splat(MARK_SIZE / 2.0);
+    UiTransform {
+        translation: Val2::px(corner.x, corner.y),
+        rotation: if turned {
+            Rot2::degrees(45.0)
+        } else {
+            Rot2::IDENTITY
+        },
+        ..default()
+    }
 }
 
 pub fn cartography_plugin(app: &mut App) {
@@ -485,14 +495,17 @@ fn place_minimap_marks(
     cartography: Res<Cartography>,
     (image, surface): (Option<Res<MinimapImage>>, Option<Res<MinimapSurface>>),
     (face, sight): (Option<Res<MinimapFace>>, Option<Res<SolarSight>>),
-    view: Query<Entity, With<MinimapView>>,
+    view: Query<(Entity, Option<&ComputedNode>), With<MinimapView>>,
     player: Query<&Transform, With<CurrentPlayerMarker>>,
-    mut marks: Query<(Entity, &mut Node, &mut Visibility), With<MinimapMark>>,
+    mut marks: Query<(Entity, &mut UiTransform, &mut Visibility), With<MinimapMark>>,
     mut spawned: Local<(u64, Vec<Mark>)>,
 ) {
-    let (Some(image), Ok(view), Ok(player)) = (image, view.single(), player.single()) else {
+    let (Some(image), Ok((view, view_node)), Ok(player)) = (image, view.single(), player.single())
+    else {
         return;
     };
+    // a logical px, in the tests where nothing was laid out
+    let pixel = view_node.map_or(1.0, |node| node.inverse_scale_factor());
     let wanted = cartography
         .waypoints
         .as_ref()
@@ -515,7 +528,7 @@ fn place_minimap_marks(
     }
     let center = column_of(player.translation);
     let zoom = image.blocks_per_pixel();
-    for ((_, mut node, mut visibility), mark) in marks.iter_mut().zip(&spawned.1) {
+    for ((_, mut transform, mut visibility), mark) in marks.iter_mut().zip(&spawned.1) {
         let at = surface.as_ref().map_or(mark.at, |s| s.shown(mark.at));
         let face = face.as_deref();
         // those of another body are nowhere here
@@ -528,11 +541,12 @@ fn place_minimap_marks(
         let held = mark.held() && face.is_none_or(|face| face.kind == Kind::Plan);
         match offset.and_then(|at| dot_corner(at, super::markers::DOT_SIZE, held)) {
             Some(corner) => {
-                // the corner of a dot, and a mark is placed by its centre
+                // the corner of a dot, and a mark is placed by its centre, rounded to the
+                // physical pixels as the layout rounded it when it was placed by its `Node`
                 let centre = corner + Vec2::splat(super::markers::DOT_SIZE / 2.0);
-                if node.left != px(centre.x) || node.top != px(centre.y) {
-                    node.left = px(centre.x);
-                    node.top = px(centre.y);
+                let wanted = mark_transform(mark, super::markers::snapped(centre, pixel));
+                if *transform != wanted {
+                    *transform = wanted;
                 }
                 visibility.set_if_neq(Visibility::Inherited);
             }

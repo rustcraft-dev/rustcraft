@@ -455,7 +455,7 @@ fn mark_transform(look: MarkLook, corner: Vec2) -> UiTransform {
 /// `corner` on the grid of the physical pixels, `pixel` logical px wide: where the layout would
 /// have put a node placed there (it rounds every position to the physical pixels), and the mark
 /// is written again only once it moves by a pixel.
-fn snapped(corner: Vec2, pixel: f32) -> Vec2 {
+pub(super) fn snapped(corner: Vec2, pixel: f32) -> Vec2 {
     (corner / pixel).round() * pixel
 }
 /// Spawns the mark of `target` as `shown` says, in `view`.
