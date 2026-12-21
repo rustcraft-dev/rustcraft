@@ -15,6 +15,7 @@ pub mod held;
 pub mod material;
 pub mod particles;
 pub mod projection;
+pub mod shadows;
 pub mod shot;
 pub mod weather;
 
@@ -258,6 +259,14 @@ fn portal_systems(app: &mut App) {
                 .after(VisibilitySystems::UpdateFrusta)
                 .before(VisibilitySystems::CheckVisibility)
                 .before(bevy::light::SimulationLightSystems::UpdateDirectionalLightCascades)
+                .run_if(in_state(GameState::Game))
+                .run_if(feature_enabled(ids::PORTALS)),
+        )
+        .add_systems(
+            PostUpdate,
+            shadows::cull_portal_cascades
+                .after(bevy::light::SimulationLightSystems::UpdateLightFrusta)
+                .before(bevy::light::SimulationLightSystems::CheckLightVisibility)
                 .run_if(in_state(GameState::Game))
                 .run_if(feature_enabled(ids::PORTALS)),
         )
