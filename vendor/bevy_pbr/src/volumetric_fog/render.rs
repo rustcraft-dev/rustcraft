@@ -659,9 +659,13 @@ pub fn prepare_volumetric_fog_uniforms(
 
         let mut view_fog_volumes = vec![];
 
-        for ((_, fog_volume, _), local_from_world) in
+        for ((_, fog_volume, fog_transform), local_from_world) in
             fog_volumes.iter().zip(local_from_world_matrices.iter())
         {
+            // Rustcraft: a volume of another view is not drawn in this one
+            if !drawn_in_view(fog_volume, fog_transform, &extracted_view.world_from_view) {
+                continue;
+            }
             // Calculate the transforms to and from 1×1×1 local space.
             let local_from_view = *local_from_world * world_from_view;
             let view_from_local = local_from_view.inverse();
@@ -712,6 +716,43 @@ pub fn prepare_volumetric_fog_uniforms(
             .entity(view_entity)
             .insert(ViewVolumetricFog(view_fog_volumes));
     }
+}
+
+/// The `density_texture_offset.y` of a fog volume that belongs to one view, as Rustcraft's
+/// shader reads it (`crates/client/src/world/rendering/volumetric_fog.rs`, `one_camera_offset`):
+/// it is drawn only by the view whose camera stands within half a block of the volume's centre
+/// along x and z and of the height in `density_texture_offset.x` (and looks the way its `.z`
+/// says).
+const ONE_VIEW_TAGS: [f32; 2] = [-4096.0, -8192.0];
+
+/// How far, in blocks, a view may stand from where a volume of one view says for this to still
+/// hand it the volume: the shader's half a block, with room for the rounding of the two.
+const ONE_VIEW_REACH: f32 = 1.0;
+
+/// Rustcraft: whether the view at `world_from_view` may draw `fog_volume`. A volume of one view
+/// (`ONE_VIEW_TAGS`) far from where it says its view stands is left out here: the shader would
+/// draw it and give every pixel nothing, a pass over the whole view (the volume holds the
+/// camera of the view it belongs to, and mostly the others too) blended into the screen for
+/// nothing, for each portal camera's volume in the player's view and in every other portal
+/// camera's. Within `ONE_VIEW_REACH` of it, the shader decides as before.
+/// `RUSTCRAFT_HAZE_ALL_VIEWS` set hands every view every volume, as Bevy does.
+fn drawn_in_view(
+    fog_volume: &FogVolume,
+    fog_transform: &GlobalTransform,
+    world_from_view: &GlobalTransform,
+) -> bool {
+    static ALL_VIEWS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let offset = fog_volume.density_texture_offset;
+    if !ONE_VIEW_TAGS.contains(&offset.y)
+        || *ALL_VIEWS.get_or_init(|| std::env::var_os("RUSTCRAFT_HAZE_ALL_VIEWS").is_some())
+    {
+        return true;
+    }
+    let view = world_from_view.translation();
+    let centre = fog_transform.translation();
+    (view.x - centre.x).abs() <= ONE_VIEW_REACH
+        && (view.z - centre.z).abs() <= ONE_VIEW_REACH
+        && (view.y - offset.x).abs() <= ONE_VIEW_REACH
 }
 
 /// A system that marks all view depth textures as readable in shaders.

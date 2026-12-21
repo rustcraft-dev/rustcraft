@@ -1,7 +1,7 @@
 # bevy_pbr 0.20.1, patched
 
 The sources of [bevy_pbr 0.20.1](https://crates.io/crates/bevy_pbr/0.20.1), put in its place by
-`[patch.crates-io]` in the root `Cargo.toml`. Ten changes, each marked `Rustcraft` in the code:
+`[patch.crates-io]` in the root `Cargo.toml`. Eleven changes, each marked `Rustcraft` in the code:
 
 - `src/render/bind_group_cache.rs`, used by `src/render/gpu_preprocess.rs`: the bind groups of the
   GPU preprocessing are reused from frame to frame while their layout and resources stay the same,
@@ -48,6 +48,13 @@ The sources of [bevy_pbr 0.20.1](https://crates.io/crates/bevy_pbr/0.20.1), put 
   its bind group new each frame; and the bind group of the depth's preprocessing goes through the
   cache, as its mips' views are now the same from frame to frame
   (`vendor/bevy_render/README.rustcraft.md`).
+
+- `src/volumetric_fog/render.rs` (`prepare_volumetric_fog_uniforms`, `drawn_in_view`): a fog
+  volume that belongs to one view (its `density_texture_offset.y` is one of the game's tags,
+  `crates/client/src/world/rendering/volumetric_fog.rs`) is not handed to a view whose camera
+  stands more than a block from where the volume says: the game's shader would draw it there over
+  the whole view and blend nothing into every pixel. `RUSTCRAFT_HAZE_ALL_VIEWS` set hands every
+  volume to every view, as Bevy does.
 
 To update it, copy the sources of the new version (without `Cargo.toml.orig`), apply the changes
 again, and drop each one Bevy makes itself.
