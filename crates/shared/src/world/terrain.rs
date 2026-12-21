@@ -2,8 +2,9 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
+use crate::world::simplex::SuperSimplex;
 use bevy::math::{DVec3, IVec2};
-use noise::{NoiseFn, SuperSimplex};
+use noise::NoiseFn;
 use serde::{Deserialize, Serialize};
 
 pub use super::biome::vanilla::{COAST, HIGH_MOUNTAIN_FROM, MOUNTAIN_FROM};

@@ -17,7 +17,8 @@ use std::f32::consts::TAU;
 use std::sync::Arc;
 
 use bevy::prelude::*;
-use noise::{NoiseFn, SuperSimplex};
+use noise::NoiseFn;
+use shared::world::simplex::SuperSimplex;
 use shared::world::{
     splitmix64, structure_loot, tags, BlockData, BlockDirection, BlockId, Chunk, ColumnShape,
     Container, ItemId, ItemStack, ItemType, MobKind, Seabed, ServerMob, TerrainNoises,

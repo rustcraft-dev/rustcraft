@@ -57,6 +57,7 @@ pub mod rooms;
 pub mod rules;
 pub mod school;
 pub mod signal;
+pub mod simplex;
 pub mod sky_wells;
 pub mod solar;
 pub mod structure_loot;
