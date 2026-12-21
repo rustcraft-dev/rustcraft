@@ -1154,7 +1154,8 @@ pub fn world_render_system(
     let distance = granted_render_distance(Some(&render_distance), server_limit.as_deref()) as i32;
     let edges_within = distance + UNLOAD_MARGIN;
     let player_chunks = seen_from_the_sheets(world_map.blocks.globes(), player_chunk, edges_within);
-    let kept_areas = if chunk_loads.is_empty() {
+    let loads_came = !chunk_loads.is_empty();
+    let kept_areas = if !loads_came {
         Vec::new()
     } else {
         approach
@@ -1221,7 +1222,24 @@ pub fn world_render_system(
     if !to_reshade.is_empty() {
         let reshade_zone = shared::perf::scope("client.meshing.reshade");
         let busy = !queued_meshes.pending.is_empty() || queued_meshes.in_flight() > 0;
-        let reshaded = reshade_among(&mut world_map, to_reshade, &centres, night_vision, busy);
+        // The groups the client no longer keeps are not meshed again
+        let reshade_areas;
+        let areas = if loads_came {
+            &kept_areas
+        } else {
+            reshade_areas = approach
+                .reach(player_chunk, distance, &world_map)
+                .areas_within(UNLOAD_MARGIN);
+            &reshade_areas
+        };
+        let kept = kept_chunks(&player_chunks, distance, areas);
+        let reshaded = reshade_among(
+            &mut world_map,
+            to_reshade,
+            &centres,
+            (night_vision, busy),
+            kept,
+        );
         queued_meshes.request(reshaded);
         drop(reshade_zone);
     }
@@ -1506,7 +1524,8 @@ static DETAIL_FROM: LazyLock<[i32; 2]> = LazyLock::new(|| {
 /// to and fro across the border of a chunk does not have the groups there meshed again.
 pub const SHADING_HYSTERESIS: i32 = 2;
 
-/// The most groups asked to be meshed again in a frame because their shading changed.
+/// The most groups asked to be meshed again in a frame because their shading changed, but for
+/// the other groups of the column of the last one, which are lit with it (`reshade_among`).
 const SHADING_REMESHES_PER_FRAME: usize = 8;
 
 impl Shading {
@@ -1635,7 +1654,13 @@ fn reshaded_groups(
     night_vision: bool,
 ) -> (Vec<IVec3>, bool) {
     let mut candidates: Vec<IVec3> = world_map.render.keys().copied().collect();
-    let groups = reshade_among(world_map, &mut candidates, centres, night_vision, false);
+    let groups = reshade_among(
+        world_map,
+        &mut candidates,
+        centres,
+        (night_vision, false),
+        |_| true,
+    );
     (groups, !candidates.is_empty())
 }
 
@@ -1644,19 +1669,38 @@ fn reshaded_groups(
 /// being meshed, a group that goes from `Shading::Near` to `Shading::Dark` waits, kept among
 /// the candidates: its mesh is right at any distance, only heavier, and in a flight the
 /// threads are to mesh the chunks coming in ahead rather than those left behind.
+///
+/// A group none of whose chunks `kept` keeps (`kept_chunks`) is not meshed again: the server
+/// unloads it, and it goes with them. At the trailing edge of a flight, the groups past the kept
+/// ones, waiting to be unloaded, turned `Shading::Half` a moment before going: a third of the
+/// shading changes of a flight at a render distance of 32. The groups of a column whose shading
+/// changes are taken together, nearest first, even past `SHADING_REMESHES_PER_FRAME`, to be lit
+/// at once (`spawn_meshing_tasks`): as the player moves, the groups of a whole row of columns
+/// change at the same distance, and taken by their distance alone, those of a column were most
+/// often lit one by one, and a coarse one meshed again with a skirt against the one under it,
+/// then again for its own shading.
 fn reshade_among(
     world_map: &mut ClientWorldMap,
     candidates: &mut Vec<IVec3>,
     centres: &[IVec3],
-    night_vision: bool,
-    busy: bool,
+    (night_vision, busy): (bool, bool),
+    kept: impl Fn(IVec3) -> bool,
 ) -> Vec<IVec3> {
     let shows = |render: &ChunkRender| render.has_solid() || render.liquid.is_some();
+    let held = |group: IVec3| {
+        let first = group * GROUP_WIDTH;
+        (0..GROUP_WIDTH).any(|x| {
+            (0..GROUP_WIDTH).any(|y| (0..GROUP_WIDTH).any(|z| kept(first + IVec3::new(x, y, z))))
+        })
+    };
     let mut deferred = Vec::new();
     let mut changed: Vec<(i32, IVec3, Shading)> = candidates
         .iter()
         .filter_map(|group| {
             let render = world_map.render.get(group).filter(|render| shows(render))?;
+            if !held(*group) {
+                return None;
+            }
             let distance = group_distance(*group, centres);
             let shading = Shading::of(distance, render.shading, night_vision);
             if busy && render.shading == Some(Shading::Near) && shading == Shading::Dark {
@@ -1667,12 +1711,20 @@ fn reshade_among(
         })
         .collect();
     if changed.len() > SHADING_REMESHES_PER_FRAME {
-        changed.select_nth_unstable_by_key(SHADING_REMESHES_PER_FRAME - 1, |c| c.0);
-        *candidates = changed[SHADING_REMESHES_PER_FRAME..]
-            .iter()
-            .map(|c| c.1)
-            .collect();
-        changed.truncate(SHADING_REMESHES_PER_FRAME);
+        // By distance, then by column: those before the last taken are whole columns, and the
+        // rest of its column, of the same key, is taken with it
+        let key = |(distance, group, _): &(i32, IVec3, Shading)| (*distance, group.x, group.z);
+        changed.select_nth_unstable_by_key(SHADING_REMESHES_PER_FRAME - 1, key);
+        let last = key(&changed[SHADING_REMESHES_PER_FRAME - 1]);
+        let mut taken = SHADING_REMESHES_PER_FRAME;
+        for at in SHADING_REMESHES_PER_FRAME..changed.len() {
+            if key(&changed[at]) == last {
+                changed.swap(at, taken);
+                taken += 1;
+            }
+        }
+        *candidates = changed[taken..].iter().map(|c| c.1).collect();
+        changed.truncate(taken);
     } else {
         candidates.clear();
     }
@@ -1698,7 +1750,7 @@ fn reshade_among(
             let coarser = world_map.render.get(&neighbour).is_some_and(|render| {
                 shows(render) && render.shading.map_or(1, Shading::coarseness) > coarseness
             });
-            if coarser && !groups.contains(&neighbour) {
+            if coarser && held(neighbour) && !groups.contains(&neighbour) {
                 groups.push(neighbour);
             }
         }
@@ -2938,15 +2990,97 @@ mod tests {
         // the one ahead no longer
         let centre = [IVec3::new(8 * GROUP_WIDTH, 0, 0)];
         let mut candidates = vec![behind, ahead];
-        let groups = reshade_among(&mut map, &mut candidates, &centre, false, true);
+        let groups = reshade_among(&mut map, &mut candidates, &centre, (false, true), |_| true);
         assert_eq!(groups, vec![ahead]);
         assert_eq!(map.render[&behind].shading, Some(Shading::Near));
         // it waits among the candidates until no mesh does
         assert_eq!(candidates, vec![behind]);
-        let groups = reshade_among(&mut map, &mut candidates, &centre, false, false);
+        let groups = reshade_among(&mut map, &mut candidates, &centre, (false, false), |_| true);
         assert_eq!(groups, vec![behind]);
         assert_eq!(map.render[&behind].shading, Some(Shading::Dark));
         assert!(candidates.is_empty());
+    }
+
+    #[test]
+    fn a_group_the_client_no_longer_keeps_is_not_meshed_again_for_its_shading() {
+        let mut map = ClientWorldMap::default();
+        let mut world = World::new();
+        const DISTANCE: i32 = 32;
+        // Left behind by a player at the origin: a group past the chunks it keeps, about to go,
+        // which would turn half, and a kept one, which turns far
+        let (gone, kept) = (IVec3::new(17, 0, 0), IVec3::new(13, 0, 0));
+        assert!(group_distance(gone, &[IVec3::ZERO]) > DISTANCE + UNLOAD_MARGIN);
+        for (group, shading) in [(gone, Shading::Far), (kept, Shading::Dark)] {
+            map.render.insert(
+                group,
+                ChunkRender {
+                    entities: any_entity(world.spawn_empty().id()),
+                    shading: Some(shading),
+                    ..ChunkRender::new()
+                },
+            );
+        }
+        let centres = [IVec3::ZERO];
+        let mut candidates = vec![gone, kept];
+        let groups = reshade_among(
+            &mut map,
+            &mut candidates,
+            &centres,
+            (false, false),
+            kept_chunks(&centres, DISTANCE, &[]),
+        );
+        assert_eq!(groups, vec![kept]);
+        assert_eq!(map.render[&kept].shading, Some(Shading::Far));
+        assert_eq!(map.render[&gone].shading, Some(Shading::Far));
+        // nor asked about again until the view changes
+        assert!(candidates.is_empty());
+    }
+
+    #[test]
+    fn the_groups_of_a_column_are_meshed_again_together_for_their_shading() {
+        let mut map = ClientWorldMap::default();
+        let mut world = World::new();
+        // A row of columns as far from the player at the origin, three groups high, all far
+        // and coming into the dark merge: more than are meshed again in a frame
+        let row: Vec<IVec3> = (-6..6)
+            .flat_map(|z| (0..3).map(move |y| IVec3::new(11, y, z)))
+            .collect();
+        assert!(row.len() > SHADING_REMESHES_PER_FRAME);
+        for group in &row {
+            map.render.insert(
+                *group,
+                ChunkRender {
+                    entities: any_entity(world.spawn_empty().id()),
+                    shading: Some(Shading::Far),
+                    ..ChunkRender::new()
+                },
+            );
+        }
+        let mut candidates = row.clone();
+        let mut reshaded = Vec::new();
+        while !candidates.is_empty() {
+            let groups = reshade_among(
+                &mut map,
+                &mut candidates,
+                &[IVec3::ZERO],
+                (false, false),
+                |_| true,
+            );
+            assert!(groups.len() < SHADING_REMESHES_PER_FRAME + 3);
+            // Each column whole in one frame
+            for group in &groups {
+                let column = row.iter().filter(|g| g.xz() == group.xz());
+                assert!(column.clone().all(|g| groups.contains(g)));
+            }
+            reshaded.extend(groups);
+        }
+        reshaded.sort_by_key(|g| (g.x, g.y, g.z));
+        let mut expected = row.clone();
+        expected.sort_by_key(|g| (g.x, g.y, g.z));
+        assert_eq!(reshaded, expected);
+        assert!(row
+            .iter()
+            .all(|g| map.render[g].shading == Some(Shading::Dark)));
     }
 
     #[test]
