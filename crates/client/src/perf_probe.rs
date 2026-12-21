@@ -24,7 +24,9 @@
 //! `RUSTCRAFT_PERF_TP=X,Y,Z` takes the player there as the flight begins.
 //!
 //! `RUSTCRAFT_PERF_PORTALS=SECS` shoots the portal gun every SECS seconds of the measure
-//! (`shoot_portals`), and every frame of the measure over 25 ms is written as a line.
+//! (`shoot_portals`), and every frame of the measure over 25 ms is written as a line;
+//! `RUSTCRAFT_PERF_PORTALS_STOP=SHOTS` stops after SHOTS shots and from then on looks at the
+//! blue portal, the pair open (SHOTS of 2 or more), for a steady phase with it in view.
 
 use std::io::Write;
 use web_time::Instant;
@@ -943,7 +945,9 @@ fn archetypes(world: &mut World, mut last: Local<Option<Instant>>) {
 /// `RUSTCRAFT_PERF_PORTALS=SECS`: 3 s into the game, turns creative and gives the player a
 /// portal gun (`/give portal_gun 1`), selects it, then, while the measure lasts, shoots it every
 /// SECS seconds, blue and orange in turn, each shot at the ground 40° down and 50° further
-/// round than the one before: each shot moves a portal, the first two open the pair.
+/// round than the one before: each shot moves a portal, the first two open the pair. With
+/// `RUSTCRAFT_PERF_PORTALS_STOP=SHOTS`, it stops after SHOTS shots, and then looks at the
+/// middle of the player's blue portal on every frame, writing the time it began as a line.
 fn shoot_portals(
     game: Res<State<GameState>>,
     mut probe: ResMut<Probe>,
@@ -954,12 +958,15 @@ fn shoot_portals(
     client: Option<ResMut<bevy_renet::RenetClient>>,
     player: Query<&shared::players::Player, With<crate::player::CurrentPlayerMarker>>,
     mut controllers: Query<&mut crate::camera::CameraController>,
+    eyes: Query<&GlobalTransform, With<crate::camera::CameraController>>,
+    world_map: Res<ClientWorldMap>,
 ) {
     use crate::network::SendGameMessageExtension;
-    use shared::world::ItemId;
+    use shared::world::{ItemId, PortalColor};
     let Some(secs) = env_secs("RUSTCRAFT_PERF_PORTALS") else {
         return;
     };
+    let stop = env_secs("RUSTCRAFT_PERF_PORTALS_STOP").map(|shots| shots as u32);
     let (Some(mut client), Ok(player)) = (client, player.single()) else {
         return;
     };
@@ -1010,6 +1017,25 @@ fn shoot_portals(
             if let Some(slot) = slot {
                 keys.press(DIGITS[slot as usize]);
                 *stage = 2;
+            }
+        }
+        2 if stop.is_some_and(|stop| *shots >= stop)
+            && last.is_none_or(|last| last.elapsed().as_secs_f64() >= secs) =>
+        {
+            let at = probe.started.elapsed().as_secs_f64();
+            let line = json!({"portal_steady": *shots, "t": at});
+            probe.out.write_all(format!("{line}\n").as_bytes()).unwrap();
+            *stage = 4;
+        }
+        4 => {
+            let blue = world_map.blocks.portals().get(player.id, PortalColor::Blue);
+            if let (Some(blue), Ok(eye)) = (blue, eyes.single()) {
+                let way = (Vec3::from(blue.frame().translation) - eye.translation()).normalize();
+                for mut c in &mut controllers {
+                    // as `e2e::portals::Harness::aim_at` turns it
+                    c.angle_x = (-way.x).atan2(-way.z);
+                    c.angle_y = -way.y.asin();
+                }
             }
         }
         2 if matches!(probe.phase, Phase::Measuring(_)) => {

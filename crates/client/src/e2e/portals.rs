@@ -784,6 +784,190 @@ fn bench_portal_recursion_frame_time() {
     println!("the frame after: {}", summary(after));
 }
 
+/// What a portal costs at the moments it can drop a frame, against the frames around them, with
+/// the shaders High as the owner plays, the screen drawn into an image: the views of the blue
+/// portal starting, after `BENCH_AWAY` frames (10) looking away; the blue portal moved one block
+/// while in view, as a shot moves it; and the frames looking through it and away. For each, the
+/// systems of both worlds that take more than in the frames looking through it, summed over the
+/// `WINDOW` frames from the event, and the views and the GPU's objects of the render world.
+/// `BENCH_SYSTEMS=1` times the systems; `BENCH_RD` sets the render distance (6).
+///
+/// ```sh
+/// BENCH_SYSTEMS=1 cargo test -p client --release --lib \
+///     e2e::portals::bench_portal_spikes -- --ignored --nocapture --test-threads 1
+/// ```
+#[test]
+#[ignore = "benchmark: run it in release with --ignored"]
+fn bench_portal_spikes() {
+    use crate::perf_report::systems::take_seconds;
+    use std::collections::HashMap;
+
+    /// The frames summed after each event.
+    const WINDOW: usize = 4;
+    let env = |name: &str, default: usize| {
+        std::env::var(name)
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(default)
+    };
+    let (distance, away, rounds) = (
+        env("BENCH_RD", 6),
+        env("BENCH_AWAY", 10),
+        env("BENCH_ROUNDS", 6),
+    );
+    let census = super::harness::ViewCensus::default();
+    let folder = GameFolder::new()
+        .with_file("video.ron", &format!("(render_distance: {distance})"))
+        .with_peaceful_world("Spikes");
+    let options = Options {
+        shaders: Some(ShaderQuality::High),
+        view_census: Some(census.clone()),
+        ..default()
+    };
+    let mut h = enter_world_with(folder, "Spikes", options);
+    let scene = build_scene(&mut h);
+    let target = h.target.clone();
+    h.set_camera_targets(RenderTarget::Image(target.into()));
+    shared::perf::set_enabled(std::env::var_os("BENCH_SYSTEMS").is_some());
+    h.frames(30);
+
+    // The wall time of `WINDOW` frames, and each system's time in them (ms)
+    type Window = (Vec<f64>, HashMap<String, f64>);
+    let window = |h: &mut Harness| -> Window {
+        take_seconds();
+        let mut times = Vec::new();
+        for _ in 0..WINDOW {
+            let start = Instant::now();
+            h.frames(1);
+            times.push(start.elapsed().as_secs_f64() * 1e3);
+        }
+        // The render world's frame ends a frame later
+        h.frames(1);
+        let systems = take_seconds()
+            .into_iter()
+            .filter(|s| {
+                !matches!(
+                    s.place,
+                    crate::perf_report::systems::Place::Wrapper
+                        | crate::perf_report::systems::Place::Elsewhere
+                )
+            })
+            .map(|s| (format!("{:?} {}", s.place, s.name), s.total_ms))
+            .collect();
+        (times, systems)
+    };
+    let census_now = |h: &mut Harness| {
+        *census.lock().unwrap() = Some(serde_json::Value::Null);
+        h.frames(2);
+        census.lock().unwrap().take().unwrap_or_default()
+    };
+    let moved = |portal: Portal, by: i32| Portal {
+        anchor: portal.anchor + IVec3::new(by, 0, 0),
+        ..portal
+    };
+
+    let mut cases: HashMap<&str, Vec<Window>> = HashMap::new();
+    let mut censuses = serde_json::Map::new();
+    for round in 0..rounds {
+        // Steady, through it
+        look(&mut h, 0.0);
+        h.frames(10);
+        let through = window(&mut h);
+        cases.entry("through").or_default().push(through);
+        if round == 0 {
+            censuses.insert("through".into(), census_now(&mut h));
+        }
+        // Steady, away
+        look(&mut h, PI);
+        h.frames(away);
+        if round == 0 {
+            censuses.insert("away".into(), census_now(&mut h));
+        }
+        let away_window = window(&mut h);
+        cases.entry("away").or_default().push(away_window);
+        // Back to it: its views start
+        look(&mut h, 0.0);
+        let enter = window(&mut h);
+        cases.entry("enter").or_default().push(enter);
+        if round == 0 {
+            censuses.insert("entered".into(), census_now(&mut h));
+        }
+        // Moved one block and back, in view
+        h.frames(10);
+        for by in [1, 0] {
+            h.world_mut()
+                .resource_mut::<ClientWorldMap>()
+                .blocks
+                .portals_mut()
+                .insert(moved(scene.blue, by));
+            let moved_window = window(&mut h);
+            cases.entry("moved").or_default().push(moved_window);
+            h.frames(10);
+        }
+    }
+
+    let through_systems = {
+        let mut sum: HashMap<String, f64> = HashMap::new();
+        let windows = &cases["through"];
+        for (_, systems) in windows {
+            for (name, ms) in systems {
+                *sum.entry(name.clone()).or_default() += ms / windows.len() as f64;
+            }
+        }
+        sum
+    };
+    for case in ["through", "away", "enter", "moved"] {
+        let windows = &cases[case];
+        let n = windows.len() as f64;
+        let mut frames: Vec<f64> = windows
+            .iter()
+            .flat_map(|(t, _)| t.iter().copied())
+            .collect();
+        let first: Vec<f64> = windows.iter().map(|(t, _)| t[0]).collect();
+        let second: Vec<f64> = windows.iter().map(|(t, _)| t[1]).collect();
+        frames.sort_by(f64::total_cmp);
+        let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+        println!(
+            "BENCH_PORTAL {case}: frame median {:.2} ms, max {:.2}; first frame mean {:.2}, second {:.2}",
+            frames[frames.len() / 2],
+            frames[frames.len() - 1],
+            mean(&first),
+            mean(&second),
+        );
+        let mut sum: HashMap<String, f64> = HashMap::new();
+        for (_, systems) in windows {
+            for (name, ms) in systems {
+                *sum.entry(name.clone()).or_default() += ms / n;
+            }
+        }
+        let mut more: Vec<(f64, f64, String)> = sum
+            .into_iter()
+            .map(|(name, ms)| {
+                let base = through_systems.get(&name).copied().unwrap_or(0.0);
+                (ms - base, ms, name)
+            })
+            .collect();
+        more.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (extra, ms, name) in more.iter().take(if case == "through" { 0 } else { 25 }) {
+            println!("    {extra:>+8.3} ms ({ms:>8.3} in {WINDOW} frames)  {name}");
+        }
+        let mut all: Vec<(f64, String)> = through_systems
+            .iter()
+            .map(|(name, ms)| (*ms, name.clone()))
+            .collect();
+        all.sort_by(|a, b| b.0.total_cmp(&a.0));
+        if case == "through" {
+            for (ms, name) in all.iter().take(25) {
+                println!("    {ms:>8.3} ms in {WINDOW} frames  {name}");
+            }
+        }
+    }
+    println!(
+        "BENCH_PORTAL census {}",
+        serde_json::Value::Object(censuses)
+    );
+}
+
 /// Two commands of the probe's mod (`e2e::seed::GameFolder::with_probe`): `WALLS` builds two
 /// stone walls 4 wide and 4 high, from 10 blocks above the centre of its author, 8 blocks north
 /// of it facing south and 8 blocks south facing north; `PLUG` puts a block in front of the north
