@@ -302,6 +302,10 @@ pub fn save_player_data(
 }
 
 #[cfg(test)]
+#[path = "save_bench.rs"]
+mod bench;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
