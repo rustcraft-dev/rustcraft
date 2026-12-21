@@ -13,6 +13,10 @@
 //!
 //! In landscape the keyboard covers the lower half of the screen: the screen of the field slides
 //! up until the field shows above it (`keep_the_field_in_sight`).
+//!
+//! A field says what it holds with [`Keyboard`]: a password or a name gets a keyboard that
+//! neither corrects nor completes it. Under the bullets of a password the player would never
+//! see that the keyboard changed a word, and the hub would refuse it.
 
 use bevy::input_focus::InputFocus;
 use bevy::prelude::*;
@@ -38,6 +42,30 @@ pub struct SoftKeyboard {
     asked: u32,
     /// What the keyboard covers of the foot of the window, in physical pixels.
     pub height: f32,
+}
+
+/// What a text field holds, which picks the soft keyboard it opens (`MainActivity.keyboardKind`).
+/// A field without it takes text: words, with the keyboard's suggestions and corrections.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Keyboard {
+    #[default]
+    Text,
+    /// A password: no suggestion, no correction, nothing learnt.
+    Secret,
+    /// A name, a code: no suggestion, no correction, no capital letter added.
+    Name,
+}
+
+impl Keyboard {
+    /// The number `MainActivity.keyboardKind` takes for it.
+    #[cfg(any(test, target_os = "android"))]
+    fn code(self) -> i32 {
+        match self {
+            Keyboard::Text => 0,
+            Keyboard::Secret => 1,
+            Keyboard::Name => 2,
+        }
+    }
 }
 
 /// The last finger that landed, and the frames since.
@@ -194,7 +222,7 @@ mod android {
     use bevy::text::EditableText;
     use bevy::window::PrimaryWindow;
 
-    use super::SoftKeyboard;
+    use super::{Keyboard, SoftKeyboard};
     use crate::ui::widgets::text_field::set_text;
 
     /// A real Enter within this many frames of the keyboard's new line already submitted it.
@@ -209,6 +237,8 @@ mod android {
         asked: u32,
         /// The text the keyboard holds, as last read or written.
         keyboard: String,
+        /// The kind of keyboard the activity was last told of.
+        kind: Keyboard,
         /// The frames since an Enter key came, a hardware keyboard's.
         since_enter: u32,
         keys: MessageCursor<KeyboardInput>,
@@ -275,6 +305,7 @@ mod android {
         _main_thread: NonSendMarker,
         focus: Res<InputFocus>,
         mut fields: Query<&mut EditableText>,
+        kinds: Query<&Keyboard>,
         window: Query<Entity, With<PrimaryWindow>>,
         soft_keyboard: Res<SoftKeyboard>,
         mut keys: ResMut<Messages<KeyboardInput>>,
@@ -301,6 +332,12 @@ mod android {
             mirror.field = focused;
             match focused {
                 Some(field) => {
+                    // before the text, so that the keyboard opens as the field wants it
+                    let kind = kinds.get(field).copied().unwrap_or_default();
+                    if kind != mirror.kind {
+                        mirror.kind = kind;
+                        crate::platform::activity::tell("keyboardKind", kind.code());
+                    }
                     let value = fields
                         .get(field)
                         .map(|text| text.value().to_string())
@@ -398,6 +435,18 @@ mod tests {
         assert_eq!(value, "New world 2Rec");
         assert!(!submitted);
         assert!(crate::ui::menus::worlds::check_world_name(&value, &[]).is_ok());
+    }
+
+    #[test]
+    fn each_kind_of_keyboard_has_its_own_code_and_text_is_the_activitys_default() {
+        let kinds = [Keyboard::Text, Keyboard::Secret, Keyboard::Name];
+        for (i, a) in kinds.iter().enumerate() {
+            for b in &kinds[i + 1..] {
+                assert_ne!(a.code(), b.code(), "{a:?} and {b:?}");
+            }
+        }
+        // MainActivity starts with the keyboard of text, before any field says otherwise
+        assert_eq!(Keyboard::default().code(), 0);
     }
 
     #[test]

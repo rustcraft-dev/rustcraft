@@ -39,6 +39,7 @@ use crate::ui::widgets::dialog::{
     spawn_form_dialog, CloseRequest, Dialog, DialogClosed, DialogPanel, DialogSubmit, FormChanged,
 };
 use crate::ui::widgets::hints::Hint;
+use crate::ui::widgets::soft_keyboard::Keyboard;
 use crate::ui::widgets::tabs::{spawn_tabs, TabChange, Tabs};
 use crate::ui::widgets::text_field::{
     set_text, spawn_text_field, value_of, FieldError, TextField, TextFieldParts,
@@ -332,7 +333,7 @@ fn field(
     commands: &mut Commands,
     label: &str,
     max_characters: usize,
-    masked: bool,
+    keyboard: Keyboard,
 ) -> TextFieldParts {
     let parts = spawn_text_field(
         commands,
@@ -345,7 +346,8 @@ fn field(
             reserve_error: true,
         },
     );
-    if masked {
+    commands.entity(parts.input).insert(keyboard);
+    if keyboard == Keyboard::Secret {
         // the real text is there, but invisible, with its cursor and selection
         let overlay = commands
             .spawn((
@@ -396,16 +398,16 @@ fn open_form(commands: &mut Commands, kind: FormKind, font: Handle<Font>, focus:
         ["account.username", "account.password", "account.confirm"]
     }
     .map(tr);
-    let username = field(commands, labels[0], *USERNAME_LENGTHS.end(), false);
+    let username = field(commands, labels[0], *USERNAME_LENGTHS.end(), Keyboard::Name);
     let (second, third) = if recover {
         (
-            field(commands, labels[1], MAX_RECOVERY_CODE, false),
-            field(commands, labels[2], MAX_PASSWORD, true),
+            field(commands, labels[1], MAX_RECOVERY_CODE, Keyboard::Name),
+            field(commands, labels[2], MAX_PASSWORD, Keyboard::Secret),
         )
     } else {
         (
-            field(commands, labels[1], MAX_PASSWORD, true),
-            field(commands, labels[2], MAX_PASSWORD, true),
+            field(commands, labels[1], MAX_PASSWORD, Keyboard::Secret),
+            field(commands, labels[2], MAX_PASSWORD, Keyboard::Secret),
         )
     };
     let (title, body, actions): (_, _, &[(&str, ButtonVariant)]) = if recover {

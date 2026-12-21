@@ -11,6 +11,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.window.OnBackInvokedDispatcher;
 
 import androidx.core.graphics.Insets;
@@ -40,10 +41,7 @@ public class MainActivity extends GameActivity {
         writeLaunchArguments();
         super.onCreate(savedInstanceState);
         hideSystemBars();
-        // The soft keyboard leaves the game in sight above it, not a line of text of its own
-        // over the whole screen: the game shows the text typed (`soft_keyboard.rs`)
-        setImeEditorInfoFields(InputType.TYPE_CLASS_TEXT, 0, EditorInfo.IME_ACTION_DONE
-                | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN);
+        setImeEditorInfoFields(inputTypeOf(KEYBOARD_TEXT), 0, imeOptionsOf(KEYBOARD_TEXT));
         // Back pauses the game or closes a menu, as Escape does on a keyboard, instead of
         // leaving the game. From Android 13 on, Back comes here and no longer as a key.
         if (Build.VERSION.SDK_INT >= 33) {
@@ -136,6 +134,63 @@ public class MainActivity extends GameActivity {
     /** The height of the soft keyboard in pixels, 0 while it is closed. */
     public int keyboardHeight() {
         return keyboard;
+    }
+
+    /** The kinds of soft keyboard a text field asks for (`Keyboard` in `soft_keyboard.rs`). */
+    private static final int KEYBOARD_TEXT = 0;
+    private static final int KEYBOARD_SECRET = 1;
+    private static final int KEYBOARD_NAME = 2;
+
+    /** The kind of keyboard the fields last asked for. */
+    private volatile int keyboardKind = KEYBOARD_TEXT;
+
+    private static int inputTypeOf(int kind) {
+        switch (kind) {
+            // a password: no suggestion and no correction, which the player could not see under
+            // the bullets, and nothing learnt of it
+            case KEYBOARD_SECRET:
+                return InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD;
+            // a name or a code, typed as it is: no suggestion, no correction, no capital added.
+            // Keyboards that ignore NO_SUGGESTIONS still honour a visible password
+            case KEYBOARD_NAME:
+                return InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                        | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+            default:
+                return InputType.TYPE_CLASS_TEXT;
+        }
+    }
+
+    /**
+     * The soft keyboard leaves the game in sight above it, not a line of text of its own over the
+     * whole screen: the game shows the text typed (`soft_keyboard.rs`).
+     */
+    private static int imeOptionsOf(int kind) {
+        int options = EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI
+                | EditorInfo.IME_FLAG_NO_FULLSCREEN;
+        if (kind != KEYBOARD_TEXT) {
+            options |= EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
+        }
+        return options;
+    }
+
+    /**
+     * The keyboard for the text field that takes the focus, as the game says it
+     * (`soft_keyboard.rs`), before it gives the keyboard the field's text. GameActivity keeps one
+     * input connection, with its text, for the whole run: the keyboard is only told to read its
+     * settings again.
+     */
+    public void keyboardKind(int kind) {
+        if (kind == keyboardKind) {
+            return;
+        }
+        keyboardKind = kind;
+        runOnUiThread(() -> {
+            setImeEditorInfoFields(inputTypeOf(kind), 0, imeOptionsOf(kind));
+            InputMethodManager input = getSystemService(InputMethodManager.class);
+            if (input != null && mSurfaceView != null) {
+                input.restartInput(mSurfaceView);
+            }
+        });
     }
 
     /**
