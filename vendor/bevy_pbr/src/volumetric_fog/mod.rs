@@ -63,6 +63,7 @@ pub struct FogAssets {
 impl Plugin for VolumetricFogPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "volumetric_fog.wesl");
+        embedded_asset!(app, "upscale_shafts.wesl");
 
         let mut meshes = app.world_mut().resource_mut::<Assets<Mesh>>();
         let plane_mesh = meshes.add(Plane3d::new(Vec3::Z, Vec2::ONE).mesh());
@@ -81,9 +82,13 @@ impl Plugin for VolumetricFogPlugin {
             })
             .init_gpu_resource::<SpecializedRenderPipelines<VolumetricFogPipeline>>()
             .init_gpu_resource::<VolumetricFogUniformBuffer>()
+            .init_gpu_resource::<SpecializedRenderPipelines<render::UpscaleShaftsPipeline>>()
             .add_systems(
                 RenderStartup,
-                init_volumetric_fog_pipeline.after(MeshPipelineSystems),
+                (
+                    init_volumetric_fog_pipeline.after(MeshPipelineSystems),
+                    render::init_upscale_shafts_pipeline,
+                ),
             )
             .add_systems(ExtractSchedule, render::extract_volumetric_fog)
             .add_systems(
@@ -91,6 +96,7 @@ impl Plugin for VolumetricFogPlugin {
                 (
                     render::prepare_volumetric_fog_pipelines.in_set(RenderSystems::Prepare),
                     render::prepare_volumetric_fog_uniforms.in_set(RenderSystems::Prepare),
+                    render::prepare_half_shafts.in_set(RenderSystems::PrepareResources),
                     render::prepare_view_depth_textures_for_volumetric_fog
                         .in_set(RenderSystems::Prepare)
                         .before(prepare_core_3d_depth_textures),

@@ -1,7 +1,7 @@
 # bevy_pbr 0.20.1, patched
 
 The sources of [bevy_pbr 0.20.1](https://crates.io/crates/bevy_pbr/0.20.1), put in its place by
-`[patch.crates-io]` in the root `Cargo.toml`. Eleven changes, each marked `Rustcraft` in the code:
+`[patch.crates-io]` in the root `Cargo.toml`. Twelve changes, each marked `Rustcraft` in the code:
 
 - `src/render/bind_group_cache.rs`, used by `src/render/gpu_preprocess.rs`: the bind groups of the
   GPU preprocessing are reused from frame to frame while their layout and resources stay the same,
@@ -55,6 +55,12 @@ The sources of [bevy_pbr 0.20.1](https://crates.io/crates/bevy_pbr/0.20.1), put 
   stands more than a block from where the volume says: the game's shader would draw it there over
   the whole view and blend nothing into every pixel. `RUSTCRAFT_HAZE_ALL_VIEWS` set hands every
   volume to every view, as Bevy does.
+- `src/volumetric_fog` (`HalfShafts`, `upscale_shafts.wesl`): the fog of a view whose rays are
+  jittered, which the game asks only where TAA blends the frames (`apply_camera_features`,
+  `crates/client/src/world/rendering/shaders.rs`), is marched into a texture of half its
+  resolution each way, the ray of one pixel in four, then blended over the view, each pixel
+  taking the rays around it that end about as far as it does. `RUSTCRAFT_FULL_SHAFTS` set marches
+  the ray of every pixel, as Bevy does.
 
 To update it, copy the sources of the new version (without `Cargo.toml.orig`), apply the changes
 again, and drop each one Bevy makes itself.

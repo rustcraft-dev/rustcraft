@@ -109,7 +109,13 @@ fn henyey_greenstein(neg_LdotV: f32) -> f32 {
 }
 
 @fragment
-fn fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
+fn fragment(@builtin(position) drawn_at: vec4<f32>) -> @location(0) vec4<f32> {
+    // Rustcraft: at half the resolution, the ray of the first of the four pixels of the view
+    @if(HALF_SHAFTS)
+    let position = vec4(floor(drawn_at.xy) * 2.0 + 0.5, drawn_at.zw);
+    @else
+    let position = drawn_at;
+
     // Unpack the `volumetric_fog` settings.
     let uvw_from_world = volumetric_fog.uvw_from_world;
     let fog_color = volumetric_fog.fog_color;

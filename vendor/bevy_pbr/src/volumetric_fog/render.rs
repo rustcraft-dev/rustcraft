@@ -7,11 +7,11 @@ use core::array;
 use bevy_asset::{load_embedded_asset, AssetId, AssetServer, Handle};
 use bevy_camera::Camera3d;
 use bevy_color::ColorToComponents as _;
+use bevy_core_pipeline::FullscreenShader;
 use bevy_derive::{Deref, DerefMut};
 use bevy_ecs::{
     component::Component,
     entity::Entity,
-    query::With,
     resource::Resource,
     system::{Commands, Local, Query, Res, ResMut},
 };
@@ -26,19 +26,20 @@ use bevy_render::{
     render_asset::RenderAssets,
     render_resource::{
         binding_types::{
-            sampler, texture_3d, texture_depth_2d, texture_depth_2d_multisampled, uniform_buffer,
+            sampler, texture_2d, texture_3d, texture_depth_2d, texture_depth_2d_multisampled,
+            uniform_buffer,
         },
-        BindGroupLayoutDescriptor, BindGroupLayoutEntries, BindingResource, BlendComponent,
+        BindGroupEntries, BindGroupLayoutDescriptor, BindGroupLayoutEntries, BindingResource, BlendComponent,
         BlendFactor, BlendOperation, BlendState, CachedRenderPipelineId, ColorTargetState,
-        ColorWrites, DynamicBindGroupEntries, DynamicUniformBuffer, Face, FragmentState, LoadOp,
+        ColorWrites, DynamicBindGroupEntries, DynamicUniformBuffer, Extent3d, Face, FragmentState, LoadOp,
         Operations, PipelineCache, PrimitiveState, RenderPassColorAttachment, RenderPassDescriptor,
         RenderPipelineDescriptor, SamplerBindingType, ShaderStages, ShaderType,
-        SpecializedRenderPipeline, SpecializedRenderPipelines, StoreOp, TextureFormat,
+        SpecializedRenderPipeline, SpecializedRenderPipelines, StoreOp, TextureDescriptor, TextureDimension, TextureFormat,
         TextureSampleType, TextureUsages, VertexState,
     },
     renderer::{RenderContext, RenderDevice, RenderQueue, ViewQuery},
     sync_world::RenderEntity,
-    texture::GpuImage,
+    texture::{CachedTexture, GpuImage, TextureCache},
     view::{ExtractedView, Msaa, ViewDepthStencilTexture, ViewTarget},
     Extract,
 };
@@ -123,6 +124,145 @@ pub struct VolumetricFogPipelineKey {
 
     /// The volumetric fog has a 3D voxel density texture.
     has_density_texture: bool,
+
+    /// Rustcraft: the fog is marched at half the resolution of the view ([`HalfShafts`]).
+    half: bool,
+}
+
+/// Rustcraft: what the fog is marched into at half the resolution of the view, then blended over
+/// the view by `upscale_shafts.wesl` ([`at_half_resolution`]).
+#[derive(Component)]
+pub struct HalfShafts {
+    texture: CachedTexture,
+    upscale: CachedRenderPipelineId,
+}
+
+const HALF_SHAFTS_FORMAT: TextureFormat = TextureFormat::Rgba16Float;
+
+/// Whether the fog of a view is marched at half its resolution: a view whose rays are jittered,
+/// which the game asks only where TAA blends the frames, and which draws its whole target. With
+/// `RUSTCRAFT_FULL_SHAFTS` set, none is, to compare.
+fn at_half_resolution(fog: &VolumetricFog, msaa: &Msaa, camera: Option<&ExtractedCamera>) -> bool {
+    static FULL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    !*FULL.get_or_init(|| std::env::var_os("RUSTCRAFT_FULL_SHAFTS").is_some())
+        && fog.jitter > 0.0
+        && *msaa == Msaa::Off
+        && camera.is_some_and(|camera| {
+            camera.viewport.is_none() && camera.physical_target_size.is_some()
+        })
+}
+
+/// The pipeline that blends [`HalfShafts`] over the view.
+#[derive(Resource)]
+pub struct UpscaleShaftsPipeline {
+    layout: BindGroupLayoutDescriptor,
+    fullscreen_shader: FullscreenShader,
+    shader: Handle<Shader>,
+}
+
+pub fn init_upscale_shafts_pipeline(
+    mut commands: Commands,
+    fullscreen_shader: Res<FullscreenShader>,
+    asset_server: Res<AssetServer>,
+) {
+    commands.insert_resource(UpscaleShaftsPipeline {
+        layout: BindGroupLayoutDescriptor::new(
+            "upscale shafts bind group layout",
+            &BindGroupLayoutEntries::sequential(
+                ShaderStages::FRAGMENT,
+                (
+                    texture_2d(TextureSampleType::Float { filterable: false }),
+                    texture_depth_2d(),
+                ),
+            ),
+        ),
+        fullscreen_shader: fullscreen_shader.clone(),
+        shader: load_embedded_asset!(asset_server.as_ref(), "upscale_shafts.wesl"),
+    });
+}
+
+impl SpecializedRenderPipeline for UpscaleShaftsPipeline {
+    type Key = TextureFormat;
+
+    fn specialize(&self, format: Self::Key) -> RenderPipelineDescriptor {
+        RenderPipelineDescriptor {
+            label: Some("upscale shafts pipeline".into()),
+            layout: vec![self.layout.clone()],
+            vertex: self.fullscreen_shader.to_vertex_state(),
+            fragment: Some(FragmentState {
+                shader: self.shader.clone(),
+                targets: vec![Some(ColorTargetState {
+                    format,
+                    blend: Some(over_the_view()),
+                    write_mask: ColorWrites::ALL,
+                })],
+                ..default()
+            }),
+            ..default()
+        }
+    }
+}
+
+/// Makes the texture and the pipeline of the views whose fog is marched at half resolution.
+pub fn prepare_half_shafts(
+    mut commands: Commands,
+    pipeline_cache: Res<PipelineCache>,
+    mut pipelines: ResMut<SpecializedRenderPipelines<UpscaleShaftsPipeline>>,
+    pipeline: Res<UpscaleShaftsPipeline>,
+    render_device: Res<RenderDevice>,
+    mut texture_cache: ResMut<TextureCache>,
+    views: Query<(
+        Entity,
+        &ExtractedView,
+        &VolumetricFog,
+        &Msaa,
+        Option<&ExtractedCamera>,
+    )>,
+) {
+    for (entity, view, fog, msaa, camera) in &views {
+        let size = camera.and_then(|camera| camera.physical_target_size);
+        let Some(size) = size.filter(|_| at_half_resolution(fog, msaa, camera)) else {
+            commands.entity(entity).remove::<HalfShafts>();
+            continue;
+        };
+        let texture = texture_cache.get(
+            &render_device,
+            TextureDescriptor {
+                label: Some("half shafts texture"),
+                size: Extent3d {
+                    width: size.x.div_ceil(2),
+                    height: size.y.div_ceil(2),
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: TextureDimension::D2,
+                format: HALF_SHAFTS_FORMAT,
+                usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            },
+        );
+        let upscale = pipelines.specialize(&pipeline_cache, &pipeline, view.target_format);
+        commands
+            .entity(entity)
+            .insert(HalfShafts { texture, upscale });
+    }
+}
+
+/// Blends on top of what's already in the framebuffer, whose alpha is kept.
+fn over_the_view() -> BlendState {
+    BlendState {
+        color: BlendComponent {
+            src_factor: BlendFactor::One,
+            dst_factor: BlendFactor::OneMinusSrcAlpha,
+            operation: BlendOperation::Add,
+        },
+        alpha: BlendComponent {
+            src_factor: BlendFactor::Zero,
+            dst_factor: BlendFactor::One,
+            operation: BlendOperation::Add,
+        },
+    }
 }
 
 /// The same as [`VolumetricFog`] and [`FogVolume`], but formatted for
@@ -292,8 +432,10 @@ pub fn volumetric_fog(
         &MeshViewBindGroup,
         &Msaa,
         Option<&ExtractedCamera>,
+        Option<&HalfShafts>,
     )>,
     pipeline_cache: Res<PipelineCache>,
+    upscale_shafts_pipeline: Res<UpscaleShaftsPipeline>,
     volumetric_lighting_pipeline: Res<VolumetricFogPipeline>,
     volumetric_lighting_uniform_buffers: Res<VolumetricFogUniformBuffer>,
     image_assets: Res<RenderAssets<GpuImage>>,
@@ -310,6 +452,7 @@ pub fn volumetric_fog(
         view_bind_group,
         msaa,
         camera,
+        half,
     ) = view.into_inner();
 
     // Fetch the uniform buffer and binding.
@@ -325,6 +468,15 @@ pub fn volumetric_fog(
     else {
         return;
     };
+    // Rustcraft: marched at half the resolution, once what blends it over the view is ready
+    let half = match half {
+        Some(half) => match pipeline_cache.get_render_pipeline(half.upscale) {
+            Some(upscale) => Some((half, upscale)),
+            None => return,
+        },
+        None => None,
+    };
+    let mut marched = false;
 
     let diagnostics = ctx.diagnostic_recorder();
     let diagnostics = diagnostics.as_deref();
@@ -411,11 +563,17 @@ pub fn volumetric_fog(
         let render_pass_descriptor = RenderPassDescriptor {
             label: Some("volumetric lighting pass"),
             color_attachments: &[Some(RenderPassColorAttachment {
-                view: view_target.main_texture_view(),
+                view: half.map_or(view_target.main_texture_view(), |(half, _)| {
+                    &half.texture.default_view
+                }),
                 depth_slice: None,
                 resolve_target: None,
                 ops: Operations {
-                    load: LoadOp::Load,
+                    load: if half.is_some() && !marched {
+                        LoadOp::Clear(Default::default())
+                    } else {
+                        LoadOp::Load
+                    },
                     store: StoreOp::Store,
                 },
             })],
@@ -427,6 +585,7 @@ pub fn volumetric_fog(
 
         let command_encoder = ctx.command_encoder();
         let mut render_pass = command_encoder.begin_render_pass(&render_pass_descriptor);
+        marched = true;
 
         // Rustcraft: the volume is drawn in the camera's viewport, as the meshes of the view
         // are: a camera that draws only a part of its target (a portal camera, which draws the
@@ -474,6 +633,42 @@ pub fn volumetric_fog(
                 render_pass.draw(vertex_buffer_slice.range, 0..1);
             }
         }
+    }
+
+    if let (Some((half, upscale)), true, Some(depth_view)) = (
+        half,
+        marched,
+        view_depth_texture
+            .attachment
+            .depth_stencil_views()
+            .depth_only_view(),
+    ) {
+        let bind_group = ctx.render_device().create_bind_group(
+            "upscale shafts bind group",
+            &pipeline_cache.get_bind_group_layout(&upscale_shafts_pipeline.layout),
+            &BindGroupEntries::sequential((&half.texture.default_view, depth_view)),
+        );
+        let mut render_pass = ctx
+            .command_encoder()
+            .begin_render_pass(&RenderPassDescriptor {
+                label: Some("upscale shafts pass"),
+                color_attachments: &[Some(RenderPassColorAttachment {
+                    view: view_target.main_texture_view(),
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: Operations {
+                        load: LoadOp::Load,
+                        store: StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+        render_pass.set_pipeline(upscale);
+        render_pass.set_bind_group(0, &bind_group, &[]);
+        render_pass.draw(0..3, 0..1);
     }
 
     ctx.command_encoder().pop_debug_group();
@@ -531,6 +726,10 @@ impl SpecializedRenderPipeline for VolumetricFogPipeline {
             shader_defs.push("DENSITY_TEXTURE".into());
         }
 
+        if key.half {
+            shader_defs.push("HALF_SHAFTS".into());
+        }
+
         let layout = self
             .mesh_view_layouts
             .get_view_layout(key.mesh_pipeline_view_key);
@@ -556,21 +755,18 @@ impl SpecializedRenderPipeline for VolumetricFogPipeline {
                 shader: self.shader.clone(),
                 shader_defs,
                 targets: vec![Some(ColorTargetState {
-                    format: key.target_format,
+                    format: if key.half {
+                        HALF_SHAFTS_FORMAT
+                    } else {
+                        key.target_format
+                    },
                     // Blend on top of what's already in the framebuffer. Doing
                     // the alpha blending with the hardware blender allows us to
                     // avoid having to use intermediate render targets.
-                    blend: Some(BlendState {
-                        color: BlendComponent {
-                            src_factor: BlendFactor::One,
-                            dst_factor: BlendFactor::OneMinusSrcAlpha,
-                            operation: BlendOperation::Add,
-                        },
-                        alpha: BlendComponent {
-                            src_factor: BlendFactor::Zero,
-                            dst_factor: BlendFactor::One,
-                            operation: BlendOperation::Add,
-                        },
+                    blend: Some(if key.half {
+                        BlendState::PREMULTIPLIED_ALPHA_BLENDING
+                    } else {
+                        over_the_view()
                     }),
                     write_mask: ColorWrites::ALL,
                 })],
@@ -588,7 +784,13 @@ pub fn prepare_volumetric_fog_pipelines(
     mut pipelines: ResMut<SpecializedRenderPipelines<VolumetricFogPipeline>>,
     volumetric_lighting_pipeline: Res<VolumetricFogPipeline>,
     fog_assets: Res<FogAssets>,
-    view_targets: Query<(Entity, &ExtractedView), With<VolumetricFog>>,
+    view_targets: Query<(
+        Entity,
+        &ExtractedView,
+        &VolumetricFog,
+        &Msaa,
+        Option<&ExtractedCamera>,
+    )>,
     meshes: Res<RenderAssets<RenderMesh>>,
     view_key_cache: Res<ViewKeyCache>,
 ) {
@@ -597,7 +799,7 @@ pub fn prepare_volumetric_fog_pipelines(
         return;
     };
 
-    for (entity, view) in view_targets.iter() {
+    for (entity, view, fog, msaa, camera) in view_targets.iter() {
         let Some(mesh_pipeline_key) = view_key_cache.get(&view.retained_view_entity) else {
             continue;
         };
@@ -608,6 +810,7 @@ pub fn prepare_volumetric_fog_pipelines(
             vertex_buffer_layout: plane_mesh.layout.clone(),
             target_format: view.target_format,
             has_density_texture: false,
+            half: at_half_resolution(fog, msaa, camera),
         };
         let textureless_pipeline_id = pipelines.specialize(
             &pipeline_cache,
