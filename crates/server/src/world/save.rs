@@ -1,4 +1,4 @@
-use crate::init::ServerTime;
+use crate::init::{RealtimeTick, ServerTime};
 use crate::mods::Mods;
 use crate::world::container_files::{ChunkContainers, ChunkContents};
 use crate::world::format::{SavedWeather, WorldMeta};
@@ -57,6 +57,7 @@ pub fn save_world_system(
     // none in the apps of the tests that set up no mods
     mods: Option<ResMut<Mods>>,
     rules: Option<Res<WorldRules>>,
+    realtime: Option<Res<RealtimeTick>>,
 ) {
     shared::perf_scope!("server.save");
     // A chunk the writer could not write is dirty again, so that this save retries it
@@ -81,8 +82,12 @@ pub fn save_world_system(
         }
     }
 
-    let autosave_due = time.0.saturating_sub(autosave.last_save_tick) >= AUTOSAVE_INTERVAL_TICKS
-        || (world_map.dirty_chunks.len() >= MOST_DIRTY_CHUNKS && writer.is_idle());
+    // An autosave waits for a real-time tick that is not a world tick, at most two: the work
+    // of a world tick and the copy a save makes of a world of thousands of mobs made one tick
+    // of 40 to 60 ms in a flight
+    let autosave_due = (time.0.saturating_sub(autosave.last_save_tick) >= AUTOSAVE_INTERVAL_TICKS
+        || (world_map.dirty_chunks.len() >= MOST_DIRTY_CHUNKS && writer.is_idle()))
+        && realtime.is_none_or(|tick| !tick.is_world_tick());
     if autosave_due {
         // A crash must not revert the connected players to their state at join
         let world_map = world_map.as_mut();
@@ -689,6 +694,38 @@ mod tests {
                 ron::de::from_str(&std::fs::read_to_string(players_dir.join("7.ron")).unwrap())
                     .unwrap();
             assert_eq!(saved.position, Vec3::new(12.0, 34.0, 56.0));
+        }
+
+        /// An autosave due on a world tick waits for the next real-time tick that is not one,
+        /// and is not forgotten meanwhile.
+        #[test]
+        fn an_autosave_due_on_a_world_tick_is_queued_at_the_next_tick_that_is_not_one() {
+            let saves = Arc::new(Mutex::new(0));
+            let counted = saves.clone();
+            let writer = WorldWriter::spawn_with(move |_| {
+                *counted.lock().unwrap() += 1;
+                Vec::new()
+            })
+            .unwrap();
+            let mut app = app(world_map(1), writer, AUTOSAVE_INTERVAL_TICKS);
+            let world_tick = RealtimeTick(shared::WORLD_TICK_RATIO * 10);
+            assert!(world_tick.is_world_tick());
+            app.insert_resource(world_tick);
+            app.update();
+            let mut ticks = 0;
+            while app.world().resource::<Autosave>().last_save_tick == 0 {
+                ticks += 1;
+                assert!(
+                    ticks < shared::WORLD_TICK_RATIO,
+                    "the autosave was never queued"
+                );
+                app.world_mut().resource_mut::<RealtimeTick>().0 += 1;
+                app.update();
+            }
+            assert!(ticks > 0, "the autosave was queued on a world tick");
+            assert!(!app.world().resource::<RealtimeTick>().is_world_tick());
+            flush(&mut app);
+            assert_eq!(*saves.lock().unwrap(), 1);
         }
 
         #[test]
