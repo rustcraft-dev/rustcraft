@@ -86,6 +86,19 @@ pub fn pearl_charge(player: &Player, held: Option<ItemId>) -> f32 {
     1.0 - player.pearl_wait_ms as f32 / cooldown
 }
 
+/// Shows `fraction` of a fill `width` logical px wide, from its left end, by its transform: a
+/// change of the fill's `Node` lays the whole UI out again, every frame while a gauge fills,
+/// where a transform is composed without it (`layout_gate`). Never quite 0, which the transform
+/// could not be undone from.
+fn fill_to(transform: &mut Mut<UiTransform>, fraction: f32, width: f32) {
+    let fraction = fraction.clamp(1e-3, 1.0);
+    transform.set_if_neq(UiTransform {
+        translation: Val2::px(-(1.0 - fraction) * width / 2.0, 0.0),
+        scale: Vec2::new(fraction, 1.0),
+        ..UiTransform::IDENTITY
+    });
+}
+
 /// The gauge, and its fill.
 #[derive(Component)]
 pub struct RechargeGauge;
@@ -252,7 +265,7 @@ pub fn update_recharge_gauge(
     (recharge, cooldowns, time): (Res<LocalRecharge>, Res<ModCooldowns>, Res<Time>),
     reticle: Query<&Visibility, (With<Reticle>, Without<RechargeGauge>)>,
     mut gauge: Query<(Entity, &mut Visibility), With<RechargeGauge>>,
-    mut fill: Query<(&mut Node, &mut BackgroundColor), With<RechargeFill>>,
+    mut fill: Query<(&mut UiTransform, &mut BackgroundColor), With<RechargeFill>>,
     mut shown: Local<Option<(Entity, u32, GaugeShows)>>,
     mut commands: Commands,
 ) {
@@ -282,8 +295,8 @@ pub fn update_recharge_gauge(
         return;
     }
     *shown = Some((entity, percent_full, shows));
-    if let Ok((mut node, mut colour)) = fill.single_mut() {
-        node.width = percent(percent_full as f32);
+    if let Ok((mut transform, mut colour)) = fill.single_mut() {
+        fill_to(&mut transform, percent_full as f32 / 100.0, GAUGE_WIDTH);
         colour.0 = match shows {
             GaugeShows::Recharge => theme::reticle(),
             GaugeShows::Charging => CHARGING,
@@ -305,7 +318,7 @@ pub fn update_posture_gauge(
     player: Query<&Player, With<CurrentPlayerMarker>>,
     reticle: Query<&Visibility, (With<Reticle>, Without<PostureGauge>)>,
     mut gauge: Query<(Entity, &mut Visibility), With<PostureGauge>>,
-    mut fill: Query<(&mut Node, &mut BackgroundColor), With<PostureFill>>,
+    mut fill: Query<(&mut UiTransform, &mut BackgroundColor), With<PostureFill>>,
     gate: HudGate,
     mut shown: Local<Option<(Entity, u32)>>,
     mut commands: Commands,
@@ -330,8 +343,8 @@ pub fn update_posture_gauge(
         return;
     }
     *shown = Some((entity, percent_full));
-    if let Ok((mut node, mut colour)) = fill.single_mut() {
-        node.width = percent(percent_full as f32);
+    if let Ok((mut transform, mut colour)) = fill.single_mut() {
+        fill_to(&mut transform, percent_full as f32 / 100.0, POSTURE_WIDTH);
         colour.0 = if posture < LOW_POSTURE {
             POSTURE_LOW
         } else {
