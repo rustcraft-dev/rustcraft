@@ -76,9 +76,13 @@ pub(super) fn unload_far_chunks(world_map: &mut ServerWorldMap) -> usize {
         .filter(|chunk| !world_map.dirty_chunks.contains(chunk))
         .filter(|chunk| !kept.iter().any(|kept| kept.contains(*chunk)))
         .collect();
-    for chunk in &far {
-        world_map.chunks.remove_chunk(*chunk);
-    }
+    let removed = world_map.chunks.remove_chunks(&far);
+    // Freeing their cells took the tick most of the time of an unload, 10 to 20 ms after each
+    // autosave of a flight: a thread of the generation pool frees them, which gives way to the
+    // client's in a solo world
+    super::pool::generation_pool()
+        .spawn(async move { drop(removed) })
+        .detach();
     // nothing of an ephemeral world is read back: its saved maps go into its chunks again
     if world_map.ephemeral {
         world_map.placed_maps.forgotten(&far);

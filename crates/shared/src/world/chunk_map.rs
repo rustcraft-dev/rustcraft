@@ -374,6 +374,35 @@ impl ChunkMap {
     /// Removes the chunk at `chunk_pos`, and the changes logged for its blocks: nobody is to
     /// hear about the blocks of a chunk that is gone. This is not a block change.
     pub fn remove_chunk(&mut self, chunk_pos: IVec3) -> Option<Chunk> {
+        let (chunk, had_crystals) = self.take_chunk(chunk_pos)?;
+        if had_crystals {
+            self.reach_crystals();
+        }
+        Some(chunk)
+    }
+
+    /// `remove_chunk` of each of `chunks`, the reach of the crystals worked out once at the
+    /// end rather than after each chunk that had some: unloading the thousands of chunks a
+    /// flight left behind spent a fifth of its time there. The chunks removed.
+    pub fn remove_chunks(&mut self, chunks: &[IVec3]) -> Vec<Chunk> {
+        let mut crystals_gone = false;
+        let removed = chunks
+            .iter()
+            .filter_map(|&chunk_pos| {
+                let (chunk, had_crystals) = self.take_chunk(chunk_pos)?;
+                crystals_gone |= had_crystals;
+                Some(chunk)
+            })
+            .collect();
+        if crystals_gone {
+            self.reach_crystals();
+        }
+        removed
+    }
+
+    /// `remove_chunk` but the reach of the crystals, and whether the chunk had crystals, which
+    /// that reach is to forget.
+    fn take_chunk(&mut self, chunk_pos: IVec3) -> Option<(Chunk, bool)> {
         let chunk = self.chunks.remove(&chunk_pos)?;
         self.present.remove(chunk_pos);
         let cracks = (self.removed.is_some()).then(|| self.cracks_of(chunk_pos));
@@ -398,11 +427,9 @@ impl ChunkMap {
         self.containers.remove_chunk(chunk_pos);
         self.furnaces.remove_chunk(chunk_pos);
         self.power_cells.remove_chunk(chunk_pos);
-        if self.crystals.remove(&chunk_pos).is_some() {
-            self.reach_crystals();
-        }
+        let had_crystals = self.crystals.remove(&chunk_pos).is_some();
         self.cracks.remove_chunk(chunk_pos);
-        Some(chunk)
+        Some((chunk, had_crystals))
     }
 
     pub fn chunk(&self, chunk_pos: IVec3) -> Option<&Chunk> {
@@ -2066,6 +2093,27 @@ mod tests {
         assert_eq!(indexed(&map, IVec3::new(-1, 0, 2)).len(), 1);
         map.remove_chunk(IVec3::new(-1, 0, 2));
         assert!(indexed(&map, IVec3::new(-1, 0, 2)).is_empty());
+    }
+
+    #[test]
+    fn chunks_removed_together_take_their_crystals_out_of_the_reach_as_one_by_one() {
+        let (gone, kept, plain) = (IVec3::new(-1, 0, 2), IVec3::new(6, 0, 2), IVec3::ZERO);
+        let mut map = ChunkMap::default();
+        for chunk_pos in [gone, kept] {
+            let mut chunk = Chunk::new();
+            chunk.set(IVec3::new(1, 2, 3), crystal(BlockId::GravityCrystal));
+            map.insert_chunk(chunk_pos, chunk);
+        }
+        map.insert_chunk(plain, Chunk::new());
+        let near = |chunk_pos: IVec3| chunk_pos * crate::CHUNK_SIZE + IVec3::splat(8);
+        assert!(map.may_have_crystals_near(near(gone)));
+
+        assert_eq!(map.remove_chunks(&[gone, plain, IVec3::Y]).len(), 2);
+
+        assert!(!map.may_have_crystals_near(near(gone)));
+        assert!(indexed(&map, gone).is_empty());
+        assert!(map.may_have_crystals_near(near(kept)));
+        assert_eq!(indexed(&map, kept).len(), 1);
     }
 
     #[test]
