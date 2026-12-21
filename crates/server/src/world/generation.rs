@@ -1551,6 +1551,8 @@ pub struct WorldGenerator {
     underground: Underground,
     /// The biomes of the deep caves.
     caverns: caverns::Caverns,
+    /// The cells of the attempts of the ores, by the chunk they start in.
+    ores: ores::Attempts,
     /// The plants, the reefs, the fish and the wrecks of the seas.
     seas: ocean::Seas,
     /// The rare wonders of the seas of the Atlas.
@@ -1603,6 +1605,7 @@ impl WorldGenerator {
                 .as_ref()
                 .map(|kept| kept.iter().map(|&[x, z]| IVec2::new(x, z)).collect()),
             caverns: caverns::Caverns::new(seed, land, terrain.lowest_surface()),
+            ores: ores::Attempts::default(),
             seas: ocean::Seas::new(seed, land),
             wonders: wonders::Wonders::new(seed),
             mods: None,
@@ -2266,7 +2269,13 @@ impl WorldGenerator {
                 }
             }
         }
-        ores::place_ores(self.seed, chunk_pos, &mut chunk, self.underground);
+        ores::place_ores(
+            self.seed,
+            chunk_pos,
+            &mut chunk,
+            self.underground,
+            &self.ores,
+        );
         self.caverns.decorate(
             self.seed,
             &self.caves,
@@ -2412,7 +2421,7 @@ impl WorldGenerator {
         for placed in self.wonders.near(&self.terrain, chunk_pos.xz()) {
             placed.place_blocks(&mut chunk, chunk_pos);
         }
-        ores::place_ores(seed, chunk_pos, &mut chunk, self.underground);
+        ores::place_ores(seed, chunk_pos, &mut chunk, self.underground, &self.ores);
         // as `underground_chunk`, for a chunk of the deep caves made from its columns
         self.caverns.decorate(
             seed,

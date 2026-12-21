@@ -2,6 +2,9 @@
 //! ore, hashed from its position; an attempt may reach `ORE_REACH` blocks out of its chunk, so
 //! a chunk replays the attempts of its 26 neighbours too and keeps the cells that fall in it.
 
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+
 use bevy::prelude::*;
 use shared::world::depths::Underground;
 use shared::world::ores::{ores, Ore};
@@ -30,9 +33,44 @@ const SALT_CHANCE: u64 = 7;
 /// here.
 const SALT_CLUSTER_CELLS: u64 = 0x10;
 
+/// How many chunks the cells of the attempts are kept of before they are all let go: a few
+/// kilobytes each.
+const KEPT_ATTEMPTS: usize = 4096;
+
+/// The cells of the attempts of each ore started in the chunks asked for lately, by the rank of
+/// the ore: each chunk reads those of its 26 neighbours, which read them again.
+#[derive(Default)]
+pub(super) struct Attempts(Mutex<HashMap<IVec3, Arc<[Vec<IVec3>]>>>);
+
+impl Attempts {
+    /// The cells of every attempt of each ore of `table` started in the chunk `chunk_pos`.
+    fn of(&self, seed: u32, table: &[Ore], chunk_pos: IVec3) -> Arc<[Vec<IVec3>]> {
+        let lock = || self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(cells) = lock().get(&chunk_pos) {
+            return cells.clone();
+        }
+        // made without the lock: another thread may do the same meanwhile
+        let cells: Arc<[Vec<IVec3>]> = (0..table.len())
+            .map(|rank| attempts_cells(seed, table, chunk_pos, rank))
+            .collect();
+        let mut kept = lock();
+        if kept.len() >= KEPT_ATTEMPTS {
+            kept.clear();
+        }
+        kept.insert(chunk_pos, cells.clone());
+        cells
+    }
+}
+
 /// Turns into ore the rock (stone, gloomrock) of `chunk` that the attempts of it and of its
-/// neighbours reach, in a world of `underground`.
-pub(super) fn place_ores(seed: u32, chunk_pos: IVec3, chunk: &mut Chunk, underground: Underground) {
+/// neighbours reach, in a world of `underground`, those of each chunk made once (`kept`).
+pub(super) fn place_ores(
+    seed: u32,
+    chunk_pos: IVec3,
+    chunk: &mut Chunk,
+    underground: Underground,
+    kept: &Attempts,
+) {
     let table = ores(underground);
     let origin = chunk_pos * CHUNK_SIZE;
     let lowest = table.iter().map(|ore| ore.lowest).min().unwrap();
@@ -40,10 +78,13 @@ pub(super) fn place_ores(seed: u32, chunk_pos: IVec3, chunk: &mut Chunk, undergr
     if origin.y > highest + ORE_REACH || origin.y + CHUNK_SIZE + ORE_REACH <= lowest {
         return;
     }
+    let around: Vec<Arc<[Vec<IVec3>]>> = neighbours(chunk_pos)
+        .map(|neighbour| kept.of(seed, table, neighbour))
+        .collect();
     for (rank, ore) in table.iter().enumerate() {
         let lower_ranks = &table[..rank];
-        for neighbour in neighbours(chunk_pos) {
-            for cell in attempts_cells(seed, table, neighbour, rank, Some(chunk_pos)) {
+        for cells in &around {
+            for &cell in &cells[rank] {
                 let local = cell - origin;
                 if !Chunk::contains(local) {
                     continue;
@@ -67,15 +108,8 @@ fn neighbours(chunk_pos: IVec3) -> impl Iterator<Item = IVec3> {
     })
 }
 
-/// The cells of every attempt of the ore `rank` started in the chunk `chunk_pos`; only of
-/// those that may reach the chunk `reaching`, if given.
-fn attempts_cells(
-    seed: u32,
-    table: &[Ore],
-    chunk_pos: IVec3,
-    rank: usize,
-    reaching: Option<IVec3>,
-) -> Vec<IVec3> {
+/// The cells of every attempt of the ore `rank` started in the chunk `chunk_pos`.
+fn attempts_cells(seed: u32, table: &[Ore], chunk_pos: IVec3, rank: usize) -> Vec<IVec3> {
     let ore = &table[rank];
     let bottom = chunk_pos.y * CHUNK_SIZE;
     if bottom > ore.highest || bottom + CHUNK_SIZE <= ore.lowest {
@@ -97,14 +131,6 @@ fn attempts_cells(
         }
         let chance = ore.chance.at(start.y);
         if chance < 1.0 && random.unit(salt + SALT_CHANCE) >= chance {
-            continue;
-        }
-        let out_of_reach = reaching.is_some_and(|target| {
-            let near = target * CHUNK_SIZE - IVec3::splat(ORE_REACH);
-            let far = (target + IVec3::ONE) * CHUNK_SIZE + IVec3::splat(ORE_REACH);
-            start.cmplt(near).any() || start.cmpge(far).any()
-        });
-        if out_of_reach {
             continue;
         }
         let size = |(least, most): (u64, u64)| {
@@ -186,7 +212,7 @@ mod tests {
                         let box_min = chunk_pos * CHUNK_SIZE - IVec3::splat(ORE_REACH);
                         let box_max =
                             (chunk_pos + IVec3::ONE) * CHUNK_SIZE + IVec3::splat(ORE_REACH);
-                        for cell in attempts_cells(seed, table, chunk_pos, rank, None) {
+                        for cell in attempts_cells(seed, table, chunk_pos, rank) {
                             assert!(
                                 cell.cmpge(box_min).all() && cell.cmplt(box_max).all(),
                                 "{cell}"
@@ -208,7 +234,7 @@ mod tests {
             let table = ores(underground);
             let mut crossing = 0;
             for (rank, ore) in table.iter().enumerate() {
-                for cell in attempts_cells(42, table, source, rank, None) {
+                for cell in attempts_cells(42, table, source, rank) {
                     let chunk_pos = cell.div_euclid(IVec3::splat(CHUNK_SIZE));
                     if chunk_pos == source {
                         continue;
