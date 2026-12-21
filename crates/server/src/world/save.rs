@@ -225,17 +225,28 @@ fn queue_save(
 /// that a load never finds one, the boss, asleep again after a load (`mob::boss`), and the
 /// guardians, which come back whole where they are not beaten (`mob::guardians`).
 ///
-/// In a list, which the writer makes the map of the metadata of, off the tick: hashing them
-/// into a map on the tick took it 10 to 20 ms in a world of 17 000 mobs.
-fn saved_mobs(mobs: &HashMap<MobId, ServerMob>) -> Vec<(MobId, ServerMob)> {
-    // sized once: the filter hides the count
-    let mut saved = Vec::with_capacity(mobs.len());
-    saved.extend(
-        mobs.iter()
-            .filter(|(_, mob)| !mob.kind.is_projectile() && !mob.kind.is_unique())
-            .map(|(id, mob)| (*id, mob.clone())),
-    );
-    saved
+/// In lists, which the writer makes the map of the metadata of, off the tick: hashing them
+/// into a map on the tick took it 10 to 20 ms in a world of 17 000 mobs. The threads of the
+/// server's pool copy a part each: copying them all on the tick's thread took it 7 to 17 ms.
+fn saved_mobs(mobs: &HashMap<MobId, ServerMob>) -> Vec<Vec<(MobId, ServerMob)>> {
+    let kept: Vec<(&MobId, &ServerMob)> = mobs
+        .iter()
+        .filter(|(_, mob)| !mob.kind.is_projectile() && !mob.kind.is_unique())
+        .collect();
+    let copy = |part: &[(&MobId, &ServerMob)]| -> Vec<(MobId, ServerMob)> {
+        part.iter().map(|&(id, mob)| (*id, mob.clone())).collect()
+    };
+    let pool = super::pool::server_pool();
+    // fewer are copied at once rather than waiting for threads
+    let per_part = kept.len().div_ceil(pool.thread_num().max(1)).max(2048);
+    if kept.len() <= per_part {
+        return vec![copy(&kept)];
+    }
+    pool.scope(|scope| {
+        for part in kept.chunks(per_part) {
+            scope.spawn(async move { copy(part) });
+        }
+    })
 }
 
 /// What the blocks of one kind of a chunk hold, given by global position, by local position
@@ -694,6 +705,34 @@ mod tests {
                 ron::de::from_str(&std::fs::read_to_string(players_dir.join("7.ron")).unwrap())
                     .unwrap();
             assert_eq!(saved.position, Vec3::new(12.0, 34.0, 56.0));
+        }
+
+        #[test]
+        fn the_mobs_copied_in_parts_are_every_mob_saved_once() {
+            use shared::world::MobKind;
+            // more than a part holds, a projectile one in ten
+            let mobs: HashMap<MobId, ServerMob> = (0..10_000u128)
+                .map(|id| {
+                    let kind = if id % 10 == 0 {
+                        MobKind::Ember
+                    } else {
+                        MobKind::Cinderling
+                    };
+                    (id, ServerMob::new(kind, Vec3::splat(id as f32)))
+                })
+                .collect();
+            let parts = saved_mobs(&mobs);
+            let threads = crate::world::pool::server_pool().thread_num();
+            assert!(parts.len() > 1 || threads == 1, "copied in one part");
+            let mut saved: Vec<MobId> = parts.into_iter().flatten().map(|(id, _)| id).collect();
+            saved.sort();
+            let mut expected: Vec<MobId> = mobs
+                .iter()
+                .filter(|(_, mob)| !mob.kind.is_projectile())
+                .map(|(id, _)| *id)
+                .collect();
+            expected.sort();
+            assert_eq!(saved, expected);
         }
 
         /// An autosave due on a world tick waits for the next real-time tick that is not one,

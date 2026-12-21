@@ -60,8 +60,8 @@ pub struct SaveJob {
 /// tens of milliseconds.
 #[derive(Default)]
 pub struct Copied {
-    /// The mobs the metadata holds, put into `WorldMeta::mobs` here.
-    pub mobs: Vec<(MobId, ServerMob)>,
+    /// The mobs the metadata holds, in parts, put into `WorldMeta::mobs` here.
+    pub mobs: Vec<Vec<(MobId, ServerMob)>>,
     /// The file of the vehicles, written before the metadata, as the tick did.
     pub vehicles: Option<VehiclesFile>,
 }
@@ -123,7 +123,9 @@ pub fn write_job(world_dir: &std::path::Path, mut job: SaveJob) -> JobOutcome {
     if let Some(vehicles) = job.copied.vehicles.take() {
         vehicles.write();
     }
-    job.meta.mobs.extend(std::mem::take(&mut job.copied.mobs));
+    let mobs = std::mem::take(&mut job.copied.mobs);
+    job.meta.mobs.reserve(mobs.iter().map(Vec::len).sum());
+    job.meta.mobs.extend(mobs.into_iter().flatten());
     crate::mob::birth::Unborn::sort_saved(&mut job.meta.unborn);
     // every block and item written has its number before the metadata lists them
     job.numbers
