@@ -1,18 +1,21 @@
-//! Bevy's layout and stacking of the UI, only in the frames where something they read changed.
+//! Bevy's layout, stacking and clipping of the UI, only in the frames where something they read
+//! changed.
 //!
-//! Bevy lays out the UI (`ui_layout_system`) and stacks it (`ui_stack_system`) by walking every
-//! node of every tree in each frame, about 1.2 and 0.3 ms for the ~1,900 nodes of the HUD,
-//! although a still frame changes none: the walks then write back what they found the frame
-//! before. Each runs here only when one of its inputs changed since it last looked, and its
-//! output (the nodes' `ComputedNode` and `UiGlobalTransform`, the `UiStack`) stays as the last run
-//! left it otherwise, which is what a run would have written again.
+//! Bevy lays out the UI (`ui_layout_system`), stacks it (`ui_stack_system`) and clips it
+//! (`update_clipping_system`) by walking every node of every tree in each frame, about 1.2, 0.3
+//! and 0.2 ms for the ~1,900 nodes of the HUD, although a still frame changes none: the walks
+//! then write back what they found the frame before. Each runs here only when one of its inputs
+//! changed since it last looked, and its output (the nodes' `ComputedNode`, `UiGlobalTransform`
+//! and `CalculatedClip`, the `UiStack`) stays as the last run left it otherwise, which is what a
+//! run would have written again.
 //!
-//! The inputs are those the systems read, from `bevy_ui` 0.19.1 (`layout/mod.rs`, `stack.rs`):
+//! The inputs are those the systems read, from `bevy_ui` 0.19.1 (`layout/mod.rs`, `stack.rs`,
+//! `update.rs`):
 //! check them again on an update of Bevy. One scan of the nodes, just before the layout, notes for
-//! both whether they have to run (`note_ui_changes`). Bevy does not allow a condition on a system
-//! once added: `ui_layout_system` is taken out of `PostUpdate` and added back, at the same place,
-//! with one; `ui_stack_system`, private to Bevy, is alone in its set `UiSystems::Stack`, which
-//! takes the condition, and runs after the scan.
+//! each whether it has to run (`note_ui_changes`). Bevy does not allow a condition on a system
+//! once added: `ui_layout_system` and `update_clipping_system` are taken out of `PostUpdate` and
+//! added back, at the same place, with one; `ui_stack_system`, private to Bevy, is alone in its
+//! set `UiSystems::Stack`, which takes the condition, and runs after the scan.
 //!
 //! A node moved by its `UiTransform` alone (a mark of the minimap, in every frame of a flight among
 //! mobs) changes nothing Taffy computes: the layout reads the transform only to compose the
@@ -42,9 +45,10 @@ use bevy::{
     text::{ComputedTextBlock, FontCx, LayoutCx, LineBreak, RemSize, TextPipeline},
     ui::{
         ui_layout_system,
+        update::update_clipping_system,
         widget::{NodeImageMode, TextUiReader},
-        ComputedStackIndex, ComputedUiRenderTargetInfo, ContentSize, IgnoreScroll, LayoutConfig,
-        UiGlobalTransform, UiSystems, VisualBox,
+        ComputedStackIndex, ComputedUiRenderTargetInfo, ContentSize, FixedNode, IgnoreScroll,
+        LayoutConfig, OverrideClip, UiGlobalTransform, UiSystems, VisualBox,
     },
 };
 
@@ -61,6 +65,15 @@ pub(super) fn plugin(app: &mut App) {
     assert!(
         matches!(removed, Ok(1)),
         "Bevy's ui_layout_system has moved: {removed:?}"
+    );
+    let removed = app.remove_systems_in_set(
+        PostUpdate,
+        update_clipping_system,
+        ScheduleCleanupPolicy::RemoveSystemsOnly,
+    );
+    assert!(
+        matches!(removed, Ok(1)),
+        "Bevy's update_clipping_system has moved: {removed:?}"
     );
     // `ui_layout_system` as `bevy_ui::UiPlugin` adds it, with a condition; the scan in the same
     // set runs after every system ordered before the layout, as a condition would
@@ -84,6 +97,10 @@ pub(super) fn plugin(app: &mut App) {
                 ui_layout_system
                     .in_set(UiSystems::Layout)
                     .run_if(|changes: Res<UiChanges>| changes.layout),
+                // as `bevy_ui::UiPlugin` adds it
+                update_clipping_system
+                    .in_set(UiSystems::PostLayout)
+                    .run_if(|changes: Res<UiChanges>| changes.clip),
             ),
         )
         .configure_sets(
@@ -94,12 +111,19 @@ pub(super) fn plugin(app: &mut App) {
         );
 }
 
-/// Whether the layout and the stack have to run in this frame: something each reads changed since
-/// the last scan.
+/// Whether the layout, the stack and the clipping have to run in this frame: something each
+/// reads changed since the last scan.
+///
+/// The clipping (`update_clipping_system`, 0.18 ms a frame in a flight at a render distance of
+/// 32, 2026-12-21) walks every tree as the layout does, and reads of each node its style, its
+/// `ComputedNode` and `UiGlobalTransform`, which only the layout and the moves composed here
+/// write, its children, and whether it has an `OverrideClip` or a `FixedNode`. Its output, the
+/// nodes' `CalculatedClip`, is what a run would write again while none of those changed.
 #[derive(Resource, Default)]
 struct UiChanges {
     layout: bool,
     stack: bool,
+    clip: bool,
 }
 
 // The scan looks at every node of the UI, and its ~1,900 nodes lie in ~1,300 archetypes
@@ -311,8 +335,16 @@ fn note_ui_changes(
     mut removed_stacked: RemovedComponents<ComputedStackIndex>,
     mut removed_z: RemovedComponents<ZIndex>,
     mut removed_global_z: RemovedComponents<GlobalZIndex>,
-    mut removed_parents: RemovedComponents<ChildOf>,
-    mut removed_children: RemovedComponents<Children>,
+    (mut removed_parents, mut removed_children): (
+        RemovedComponents<ChildOf>,
+        RemovedComponents<Children>,
+    ),
+    // by the clipping
+    (clip_contexts, mut removed_overrides, mut removed_fixed): (
+        Query<(), Or<(Added<OverrideClip>, Added<FixedNode>)>>,
+        RemovedComponents<OverrideClip>,
+        RemovedComponents<FixedNode>,
+    ),
 ) {
     // The readers are read to the end, so that a removal counts in one frame only. A node
     // despawned is a `Node` removed, and a node despawned or parked a `ComputedStackIndex`;
@@ -350,6 +382,9 @@ fn note_ui_changes(
             > 0;
     changes.layout = tree || removed_node || layout || !styled.is_empty();
     changes.stack = tree || removed_stacked || stack || !global.is_empty();
+    let clip_contexts = removed_overrides.read().count() + removed_fixed.read().count() > 0
+        || !clip_contexts.is_empty();
+    changes.clip = changes.layout || clip_contexts || !transforms.is_empty();
     if !transforms.is_empty() {
         // the layout composes the moves of the frames it runs in; the others are composed here,
         // if each node moved was placed before
