@@ -311,6 +311,22 @@ const SHARED_BY_THE_STEPS: &str = "background_alpha = 1.0;
         // Start raymarching.
         for (";
 
+/// The cascade of a step: that of the step before or one farther, as the ray goes away from the
+/// camera, rather than looked for from the first. Past the last one, `shadow_distance` blocks
+/// away, no step is in the sun: Bevy read its cascade past the end of the light's, which never
+/// lit it, and marched on only to dim the ray. The march ends there, the ray dimmed along its
+/// whole length at once, which the haze, as dense everywhere, allows. With the shadows off, a
+/// light has no cascade, and no step is marched.
+const CASCADE_OF_THE_STEP: &str = "while (cascade_index < (*light).num_cascades
+                && -P_view.z >= (*light).cascades[cascade_index].far_bound) {
+                cascade_index += 1u;
+            }
+            @if(!DENSITY_TEXTURE)
+            if (cascade_index == (*light).num_cascades) {
+                background_alpha = exp(-ray_length_view * density_factor * (absorption + scattering));
+                break;
+            }";
+
 /// The changes that make the march of the sun's rays cheaper and draw the same picture, after
 /// `CHANGES`. Without them if `AS_BEFORE` is set.
 const CHEAPER_MARCH: [Change; 4] = [
@@ -337,15 +353,14 @@ const CHEAPER_MARCH: [Change; 4] = [
             let sample_attenuation = step_attenuation;",
         reads: &["let step_attenuation ="],
     },
-    // The cascade of a step: that of the step before or one farther, as the ray goes away from
-    // the camera, rather than looked for from the first
+    // The cascade of a step, and the end of the march past the last one
     Change {
         old: "let cascade_index = get_cascade_index(light_index, P_view.z);",
-        new: "while (cascade_index < (*light).num_cascades
-                && -P_view.z >= (*light).cascades[cascade_index].far_bound) {
-                cascade_index += 1u;
-            }",
-        reads: &["var cascade_index = 0u;"],
+        new: CASCADE_OF_THE_STEP,
+        reads: &[
+            "var cascade_index = 0u;",
+            "background_alpha *= sample_attenuation;",
+        ],
     },
     // The light a step scatters
     Change {
