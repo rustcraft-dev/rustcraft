@@ -18,6 +18,8 @@ accesskit.workspace = true
 rand.workspace = true
 bevy_renet.workspace = true
 bincode.workspace = true
+# The nodes of the table of a ball as the bytes of its texture (`world/chart.rs`)
+bytemuck.workspace = true
 serde = { workspace = true, features = ["derive"] }
 ron.workspace = true
 # The language of the system, the default one of the game

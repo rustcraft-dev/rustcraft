@@ -28,11 +28,19 @@ use bevy::gizmos::{GizmoAsset, GizmoHandles, GizmoMeshSystems};
 use bevy::math::{DMat3, DQuat, DVec3, Vec3A};
 use bevy::mesh::MeshTag;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, ShaderType, TextureDimension, TextureFormat};
+use bevy::render::render_asset::RenderAssets;
+use bevy::render::render_resource::{
+    Extent3d, Origin3d, ShaderType, TexelCopyBufferLayout, TextureDimension, TextureFormat,
+};
+use bevy::render::renderer::RenderQueue;
 use bevy::render::storage::ShaderBuffer;
+use bevy::render::texture::GpuImage;
+use bevy::render::{Extract, ExtractSchedule, Render, RenderApp, RenderSystems};
+use bevy::tasks::{block_on, futures_lite::future};
 use shared::world::{Globes, Seam, Sheets};
 
 use crate::camera::CameraController;
+use crate::frame_work::{self, Work};
 use crate::portal::PortalCamera;
 use crate::shader_assets::embed_shader;
 use crate::state::{GameSet, GameState};
@@ -88,15 +96,25 @@ impl Place {
     }
 }
 
+/// How wide the squares of the table of the ball of `sheets` are, in blocks.
+fn ball_step(sheets: &Sheets) -> i32 {
+    if sheets.side < FINE_UNDER {
+        FINE_STEP
+    } else {
+        WIDE_STEP
+    }
+}
+
+/// The squares along a side of a sheet in the table of the ball of `sheets`.
+fn ball_cells(sheets: &Sheets) -> i32 {
+    sheets.side / ball_step(sheets)
+}
+
 impl Ball {
     pub fn new(sheets: Sheets) -> Self {
         shared::perf_scope!("client.chart.table");
-        let step = if sheets.side < FINE_UNDER {
-            FINE_STEP
-        } else {
-            WIDE_STEP
-        };
-        let cells = sheets.side / step;
+        let step = ball_step(&sheets);
+        let cells = ball_cells(&sheets);
         Self {
             sheets,
             cells,
@@ -132,49 +150,164 @@ impl Ball {
     }
 }
 
-/// The tables of the balls of the charts, as the shader reads them: a texel a node, a layer a face,
-/// six layers a slot of chart (`CHART_SLOTS`), each as wide as the widest of them. A slot without
-/// a chart, before the last one with a chart, has its layers empty.
-fn tables(balls: &[Option<Arc<Ball>>]) -> Image {
-    let used = balls
-        .iter()
-        .rposition(Option::is_some)
-        .map_or(1, |last| last + 1);
-    let side = balls
-        .iter()
-        .flatten()
-        .map(|ball| ball.cells + 1)
-        .max()
-        .unwrap_or(1) as usize;
-    let mut data = vec![0u8; side * side * 6 * used * 16];
-    for (slot, ball) in balls.iter().enumerate().take(used) {
-        let Some(ball) = ball else {
-            continue;
+/// The texture of the tables of the balls of the charts, as the shader reads them (`ball_table`
+/// in `chart.wesl`): a texel a node, a layer a face, six layers a slot of chart (`CHART_SLOTS`),
+/// as wide as the widest ball of the world. It is made once for the world, and a slot is written
+/// in place by the render world (`BallWrites`) when the ball of its chart changes: a texture made
+/// anew changed the materials of the chunks, which makes Bevy prepare every chunk drawn again, and
+/// laying out the 6 MB of the Earth's table took the main thread 10 to 30 ms each time a portal
+/// was crossed or a view through one came or went.
+#[derive(Default)]
+struct BallTable {
+    /// The texture, its side and its layers.
+    image: Option<(Handle<Image>, UVec2)>,
+    /// The ball each slot of the texture holds.
+    held: [Option<Arc<Ball>>; CHART_SLOTS],
+    /// The balls of the charts the frame before, by slot.
+    shown: [Option<Arc<Ball>>; CHART_SLOTS],
+}
+
+impl BallTable {
+    /// Has the slots of the texture hold the balls `balls` of the charts, by slot, over the
+    /// round worlds `globes`: a slot without a chart keeps what it held, which nothing reads. The
+    /// texture is made again, and every chart's slot written again, only when the world has a
+    /// wider ball, or a view into another world takes a slot past its layers for the first time.
+    fn lay(
+        &mut self,
+        balls: &[Option<Arc<Ball>>; CHART_SLOTS],
+        globes: &Globes,
+        images: &mut Assets<Image>,
+        writes: &mut BallWrites,
+    ) {
+        let widest = globes
+            .iter()
+            .map(|sheets| ball_cells(sheets) + 1)
+            .chain(balls.iter().flatten().map(|ball| ball.cells + 1))
+            .max();
+        let Some(side) = widest else {
+            self.image = None;
+            self.held = default();
+            return;
         };
-        let width = (ball.cells + 1) as usize;
-        for (index, node) in ball.nodes.iter().enumerate() {
-            let (layer, row, column) = (
-                index / (width * width),
-                index / width % width,
-                index % width,
+        let used = balls
+            .iter()
+            .rposition(Option::is_some)
+            .map_or(1, |last| last + 1);
+        let layers = self
+            .image
+            .as_ref()
+            .map_or(0, |(_, size)| size.y as usize)
+            .max(6 * used);
+        let size = UVec2::new(side as u32, layers as u32);
+        if self.image.as_ref().map(|(_, size)| *size) != Some(size) {
+            let image = Image::new_uninit(
+                Extent3d {
+                    width: size.x,
+                    height: size.x,
+                    depth_or_array_layers: size.y,
+                },
+                TextureDimension::D2,
+                TextureFormat::Rgba32Float,
+                RenderAssetUsages::RENDER_WORLD,
             );
-            let at = (((slot * 6 + layer) * side + row) * side + column) * 16;
-            for (i, value) in node.to_array().into_iter().enumerate() {
-                data[at + i * 4..at + i * 4 + 4].copy_from_slice(&value.to_le_bytes());
+            self.image = Some((images.add(image), size));
+            self.held = default();
+        }
+        let Some((image, _)) = &self.image else {
+            return;
+        };
+        for (slot, ball) in balls.iter().enumerate() {
+            let Some(ball) = ball else {
+                continue;
+            };
+            let held = &mut self.held[slot];
+            if held.as_ref().is_some_and(|held| Arc::ptr_eq(held, ball)) {
+                continue;
             }
+            *held = Some(ball.clone());
+            writes.image = image.id();
+            writes.slots.push((slot, ball.clone()));
         }
     }
-    Image::new(
-        Extent3d {
-            width: side as u32,
-            height: side as u32,
-            depth_or_array_layers: (6 * used) as u32,
+}
+
+/// The slots of the texture of the tables (`BallTable`) to write this frame, with the ball each
+/// holds now, which the render world copies into it.
+#[derive(Resource, Default)]
+pub struct BallWrites {
+    image: AssetId<Image>,
+    slots: Vec<(usize, Arc<Ball>)>,
+}
+
+/// The writes of `BallWrites` the render world has not done yet: the texture may be made in the
+/// frame it is written.
+#[derive(Resource, Default)]
+struct PendingBallWrites {
+    image: AssetId<Image>,
+    slots: Vec<(usize, Arc<Ball>)>,
+}
+
+fn extract_ball_writes(writes: Extract<Res<BallWrites>>, mut pending: ResMut<PendingBallWrites>) {
+    if !writes.is_changed() || writes.slots.is_empty() {
+        return;
+    }
+    if pending.image != writes.image {
+        pending.image = writes.image;
+        pending.slots.clear();
+    }
+    for (slot, ball) in &writes.slots {
+        // (the last ball of a slot is the one it holds)
+        pending.slots.retain(|(pending, _)| pending != slot);
+        pending.slots.push((*slot, ball.clone()));
+    }
+}
+
+/// The nodes of `ball` as the texture holds them, row by row, and the place and size of the
+/// layers of its slot `slot`.
+fn ball_layers(ball: &Ball, slot: usize) -> (&[u8], Origin3d, Extent3d) {
+    let width = (ball.cells + 1) as u32;
+    (
+        bytemuck::cast_slice(&ball.nodes),
+        Origin3d {
+            x: 0,
+            y: 0,
+            z: (slot * 6) as u32,
         },
-        TextureDimension::D2,
-        data,
-        TextureFormat::Rgba32Float,
-        RenderAssetUsages::RENDER_WORLD,
+        Extent3d {
+            width,
+            height: width,
+            depth_or_array_layers: 6,
+        },
     )
+}
+
+/// Copies the slots of `PendingBallWrites` into the texture of the tables, once it is made.
+fn write_ball_tables(
+    mut pending: ResMut<PendingBallWrites>,
+    images: Res<RenderAssets<GpuImage>>,
+    queue: Res<RenderQueue>,
+) {
+    if pending.slots.is_empty() {
+        return;
+    }
+    let Some(image) = images.get(pending.image) else {
+        return;
+    };
+    for (slot, ball) in pending.slots.drain(..) {
+        let (bytes, origin, size) = ball_layers(&ball, slot);
+        let mut target = image.texture.as_image_copy();
+        target.origin = origin;
+        queue.write_texture(
+            target,
+            bytes,
+            TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(size.width * 16),
+                rows_per_image: Some(size.height),
+            },
+            size,
+        );
+    }
 }
 
 /// The chart of a camera over a round world.
@@ -308,6 +441,8 @@ pub struct WorldChart {
     chart: Option<Chart>,
     twins: [Option<Chart>; TWIN_CHARTS],
     balls: Vec<Arc<Ball>>,
+    /// The tables of the balls of the world being made beside the frames (`make_balls`).
+    making: Vec<(Sheets, Work<Ball>)>,
     /// The way from the sheet of each face to the land the maps of the ground are painted on
     /// (`on_the_maps`).
     maps: [Seam; 6],
@@ -366,18 +501,56 @@ impl WorldChart {
         self.charts().find(|(_, chart)| chart.sheets().holds(at))
     }
 
-    /// The table of the ball of `sheets`, made once.
+    /// The table of the ball of `sheets`, made once: here, if it is not made yet beside the
+    /// frames (`make_balls`).
     fn ball_of(&mut self, globes: &Globes, sheets: Sheets) -> Arc<Ball> {
         match self.balls.iter().find(|ball| ball.sheets == sheets) {
             Some(ball) => ball.clone(),
             None => {
+                let made = self
+                    .making
+                    .iter()
+                    .position(|(making, _)| *making == sheets)
+                    .and_then(|at| block_on(future::poll_once(&mut self.making.remove(at).1)));
                 // (of a world left, they would pile up)
                 self.balls
                     .retain(|ball| globes.iter().any(|of| *of == ball.sheets));
-                self.balls.push(Arc::new(Ball::new(sheets)));
+                self.balls
+                    .push(Arc::new(made.unwrap_or_else(|| Ball::new(sheets))));
                 self.balls[self.balls.len() - 1].clone()
             }
         }
+    }
+
+    /// Starts making beside the frames the tables of the balls of `globes` that are neither made
+    /// nor being made, and keeps those made: that of the Earth takes about 20 ms, which the
+    /// first frame over it, or the first view of it through a portal, would wait for.
+    fn make_balls(&mut self, globes: &Globes) {
+        let Self { balls, making, .. } = self;
+        making.retain_mut(|(sheets, work)| {
+            if !globes.iter().any(|of| of == sheets) {
+                return false;
+            }
+            match block_on(future::poll_once(work)) {
+                Some(ball) => {
+                    balls.push(Arc::new(ball));
+                    false
+                }
+                None => true,
+            }
+        });
+        for sheets in globes.iter() {
+            let made = balls.iter().any(|ball| ball.sheets == *sheets);
+            if !made && !making.iter().any(|(making, _)| making == sheets) {
+                let sheets = *sheets;
+                making.push((sheets, frame_work::spawn(async move { Ball::new(sheets) })));
+            }
+        }
+    }
+
+    /// Whether the table of the ball of `sheets` is being made beside the frames.
+    fn making(&self, sheets: &Sheets) -> bool {
+        self.making.iter().any(|(making, _)| making == sheets)
     }
 
     /// Looks from the cameras of the views into other worlds at `eyes`, over the round worlds
@@ -395,6 +568,12 @@ impl WorldChart {
         }
     }
 
+    /// `look`, for the tests of what reads the charts.
+    #[cfg(test)]
+    pub(crate) fn look_over(&mut self, globes: &Globes, eye: Option<Vec3>) {
+        self.look(globes, eye);
+    }
+
     /// Looks from `eye` over the round worlds `globes`.
     fn look(&mut self, globes: &Globes, eye: Option<Vec3>) {
         let here = eye.and_then(|eye| Some((eye, *globes.at(eye)?)));
@@ -405,6 +584,7 @@ impl WorldChart {
             }
             if globes.is_empty() {
                 self.balls.clear();
+                self.making.clear();
                 self.twins = default();
             }
             return;
@@ -680,43 +860,48 @@ fn look_at_the_ball(
     (materials, near): (Res<MaterialResource>, Option<Res<NearLand>>),
     mut chunk_materials: ResMut<Assets<ChunkMaterial>>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
-    mut images: ResMut<Assets<Image>>,
+    (mut images, mut writes): (ResMut<Assets<Image>>, ResMut<BallWrites>),
     mut told: Local<Option<Shadings>>,
-    mut table: Local<Option<(Vec<Option<Arc<Ball>>>, Handle<Image>)>>,
+    mut table: Local<BallTable>,
 ) {
+    if !writes.slots.is_empty() {
+        writes.slots.clear();
+    }
+    let globes = map.blocks.globes();
     let charted = world_chart.charts().next().is_some();
-    if map.blocks.globes().is_empty() && !charted && table.is_none() {
+    if globes.is_empty() && !charted && table.image.is_none() {
         return;
     }
+    world_chart.make_balls(globes);
     let eye = cameras
         .iter()
         .max_by_key(|(_, controlled)| *controlled)
         .map(|(camera, _)| camera.translation);
-    world_chart.look(map.blocks.globes(), eye);
-    let mut balls = vec![None; CHART_SLOTS];
+    // A camera that comes over a round world from none, as on joining it, is drawn as before
+    // until the table of its ball is made beside the frames: the world is hidden while it loads.
+    let coming = world_chart.get().is_none()
+        && eye
+            .and_then(|eye| globes.at(eye))
+            .is_some_and(|sheets| world_chart.making(sheets));
+    if !coming {
+        world_chart.look(globes, eye);
+    }
+    let mut balls: [Option<Arc<Ball>>; CHART_SLOTS] = default();
     for (slot, chart) in world_chart.charts() {
         balls[slot] = Some(chart.ball.clone());
     }
     let any = balls.iter().any(Option::is_some);
-    let shown = table.as_ref().map(|(balls, _)| balls);
-    let same = match shown {
-        Some(shown) => {
-            any && shown.iter().zip(&balls).all(|pair| match pair {
-                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-                (a, b) => a.is_none() && b.is_none(),
-            })
-        }
-        None => !any,
-    };
+    let same = table.shown.iter().zip(&balls).all(|pair| match pair {
+        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+        (a, b) => a.is_none() && b.is_none(),
+    });
     if !same {
         *told = None;
-        *table = any.then(|| {
-            let image = images.add(tables(&balls));
-            (balls, image)
-        });
     }
+    table.lay(&balls, globes, &mut images, &mut writes);
+    table.shown = balls;
     // every chunk is drawn with other pipelines once the world is round, or no longer
-    let wanted = table.as_ref().map(|(_, image)| image);
+    let wanted = table.image.as_ref().filter(|_| any).map(|(image, _)| image);
     for handle in materials.chunk_materials.values() {
         let Some(material) = chunk_materials.get(handle) else {
             continue;
@@ -998,6 +1183,7 @@ pub fn chart_plugin(app: &mut App) {
     let shown = in_state(GameState::Game).or_else(in_state(GameState::PreGameLoading));
     app.init_resource::<WorldChart>()
         .init_resource::<Bent>()
+        .init_resource::<BallWrites>()
         .add_systems(
             PostUpdate,
             (
@@ -1023,6 +1209,15 @@ pub fn chart_plugin(app: &mut App) {
                 .run_if(resource_exists::<Assets<GizmoAsset>>)
                 .run_if(shown),
         );
+    if let Some(render_app) = app.get_sub_app_mut(RenderApp) {
+        render_app
+            .init_resource::<PendingBallWrites>()
+            .add_systems(ExtractSchedule, extract_ball_writes)
+            .add_systems(
+                Render,
+                write_ball_tables.in_set(RenderSystems::PrepareResources),
+            );
+    }
 }
 
 #[cfg(test)]
@@ -1196,24 +1391,62 @@ mod tests {
         }
     }
 
+    /// The texture of the tables as the render world fills it from the writes `writes`
+    /// (`write_ball_tables`): `layers` layers of `side` by `side` texels.
+    fn written(writes: &BallWrites, side: usize, layers: usize) -> Vec<Vec4> {
+        let mut texels = vec![Vec4::ZERO; side * side * layers];
+        for (slot, ball) in &writes.slots {
+            let (bytes, origin, size) = ball_layers(ball, *slot);
+            let nodes: &[Vec4] = bytemuck::cast_slice(bytes);
+            let width = size.width as usize;
+            for (index, node) in nodes.iter().enumerate() {
+                let (layer, row, column) = (
+                    index / (width * width),
+                    index / width % width,
+                    index % width,
+                );
+                texels[((origin.z as usize + layer) * side + row) * side + column] = *node;
+            }
+        }
+        texels
+    }
+
     #[test]
     fn the_tables_of_the_charts_hold_each_ball_in_the_layers_of_its_slot() {
         let small = Arc::new(Ball::new(SMALL));
         let other = Arc::new(Ball::new(OTHER));
-        let node = |image: &Image, layer: usize, row: usize, column: usize| {
-            let side = image.width() as usize;
-            let at = ((layer * side + row) * side + column) * 16;
-            let data = image.data.as_ref().unwrap();
-            Vec4::from_array(std::array::from_fn(|i| {
-                f32::from_le_bytes(data[at + i * 4..at + i * 4 + 4].try_into().unwrap())
-            }))
-        };
-        // the player's ball alone: its six faces
-        let alone = tables(&[Some(small.clone()), None, None]);
-        assert_eq!(alone.texture_descriptor.size.depth_or_array_layers, 6);
-        // and a view into the other, in slot 2: twelve layers empty or not before its six
-        let both = tables(&[Some(small.clone()), None, Some(other.clone())]);
-        assert_eq!(both.texture_descriptor.size.depth_or_array_layers, 18);
+        let mut solar = shared::world::solar::test_system();
+        solar.planets[0].sheets = Some(OTHER);
+        let globes = Globes::of(Some(SMALL), Some(&solar));
+        let mut images = Assets::<Image>::default();
+        let (mut table, mut writes) = (BallTable::default(), BallWrites::default());
+        // the player's ball alone: its six faces, in a texture as wide as the widest ball
+        table.lay(
+            &[Some(small.clone()), None, None],
+            &globes,
+            &mut images,
+            &mut writes,
+        );
+        let (image, size) = table.image.clone().unwrap();
+        let side = (ball_cells(&OTHER) + 1) as usize;
+        assert_eq!(size, UVec2::new(side as u32, 6));
+        // and a view into the other, in slot 2: the texture made again with its layers, both
+        // written in it
+        writes.slots.clear();
+        table.lay(
+            &[Some(small.clone()), None, Some(other.clone())],
+            &globes,
+            &mut images,
+            &mut writes,
+        );
+        let (image, size) = table
+            .image
+            .clone()
+            .filter(|(again, _)| *again != image)
+            .unwrap();
+        assert_eq!(size.y, 18);
+        assert_eq!(writes.image, image.id());
+        let texels = written(&writes, side, 18);
         for (slot, ball) in [(0, &small), (2, &other)] {
             let width = (ball.cells + 1) as usize;
             for (index, wanted) in ball.nodes.iter().enumerate().step_by(97) {
@@ -1222,10 +1455,26 @@ mod tests {
                     index / width % width,
                     index % width,
                 );
-                assert_eq!(node(&both, slot * 6 + face, row, column), *wanted);
+                let at = (((slot * 6 + face) * side) + row) * side + column;
+                assert_eq!(texels[at], *wanted);
             }
         }
-        assert_eq!(node(&both, 6, 0, 0), Vec4::ZERO);
+        // the view gone and back, then the player through the portal: the same texture, and
+        // only the slots whose ball changed written again
+        for (balls, slots) in [
+            ([Some(small.clone()), None, None], vec![]),
+            ([Some(small.clone()), None, Some(other.clone())], vec![]),
+            ([Some(other.clone()), Some(small.clone()), None], vec![0, 1]),
+        ] {
+            writes.slots.clear();
+            table.lay(&balls, &globes, &mut images, &mut writes);
+            assert_eq!(table.image.as_ref().unwrap().0, image);
+            let written: Vec<_> = writes.slots.iter().map(|(slot, _)| *slot).collect();
+            assert_eq!(written, slots);
+        }
+        // no round world left: no texture
+        table.lay(&default(), &Globes::default(), &mut images, &mut writes);
+        assert!(table.image.is_none());
     }
 
     #[test]
@@ -1372,5 +1621,64 @@ mod tests {
             .query_filtered::<&GlobalTransform, With<Sprite>>();
         let picture = pictures.single(app.world()).unwrap();
         assert_eq!(*picture, GlobalTransform::IDENTITY);
+    }
+}
+
+/// What the main thread spends on the tables of the balls (`look_at_the_ball`): the Earth's made,
+/// then laid out for the shader as the charts change. Run it in an optimised build:
+/// `cargo test -p client --profile play --lib bench_chart -- --ignored --nocapture`.
+#[cfg(test)]
+mod bench {
+    use super::*;
+    use web_time::Instant;
+
+    fn timed(name: &str, rounds: u32, mut work: impl FnMut()) {
+        let start = Instant::now();
+        for _ in 0..rounds {
+            work();
+        }
+        let each = start.elapsed().as_secs_f64() * 1000.0 / f64::from(rounds);
+        println!("bench_chart {name}: {each:.2} ms");
+    }
+
+    #[test]
+    #[ignore = "benchmark: run it in release with --ignored"]
+    fn bench_chart_tables() {
+        let mut earth = None;
+        timed("Ball::new(earth)", 5, || {
+            earth = Some(Arc::new(Ball::new(Sheets::earth())));
+        });
+        let earth = earth.unwrap();
+        let moon = Arc::new(Ball::new(
+            shared::world::solar::round_test_system().planets[0]
+                .sheets
+                .unwrap(),
+        ));
+        let solar = shared::world::solar::round_test_system();
+        let globes = Globes::of(solar.land, Some(&solar));
+        let mut images = Assets::<Image>::default();
+        let (mut table, mut writes) = (BallTable::default(), BallWrites::default());
+        table.lay(
+            &[Some(earth.clone()), None, None],
+            &globes,
+            &mut images,
+            &mut writes,
+        );
+        // through a portal to the moon and back, the view through it coming and going
+        let charts = [
+            [Some(earth.clone()), Some(moon.clone()), None],
+            [Some(moon.clone()), Some(earth.clone()), None],
+            [Some(moon.clone()), None, None],
+            [Some(earth.clone()), Some(moon.clone()), None],
+        ];
+        timed("BallTable::lay (a portal crossed)", 40, || {
+            for balls in &charts {
+                writes.slots.clear();
+                table.lay(balls, &globes, &mut images, &mut writes);
+            }
+        });
+        timed("ball_layers(earth) (render world)", 10, || {
+            std::hint::black_box(ball_layers(&earth, 1));
+        });
     }
 }

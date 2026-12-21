@@ -2596,6 +2596,7 @@ dependencies = [
  "bevy_renet",
  "bevy_utils",
  "bincode",
+ "bytemuck",
  "chrono",
  "clap",
  "codex",
