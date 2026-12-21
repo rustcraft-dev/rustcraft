@@ -41,7 +41,9 @@ use bevy::window::{PresentMode, PrimaryWindow, WindowResolution};
 use serde_json::json;
 use shared::world::world_position_to_chunk_position;
 
-use crate::perf_report::timing::{GPU_FRAMES, RENDER_TIMES, RING_COUNTS};
+use crate::perf_report::timing::{
+    copy_for_the_probe, PROBE_GPU_FRAMES, PROBE_RENDER_TIMES, RING_COUNTS,
+};
 use crate::state::GameState;
 use crate::ui::menus::solo::SelectedWorld;
 use crate::ui::menus::MenuState;
@@ -114,6 +116,8 @@ pub fn plugin(app: &mut App) {
     let out = std::fs::File::create(&path).expect("the probe's file");
     // the render thread's and the GPU's clocks are `perf_report::timing`'s, on with the measures
     shared::perf::set_enabled(true);
+    // its own copies of the render thread's and the GPU's times: the report drains its own
+    copy_for_the_probe();
     // the performance report may have added them (`RUSTCRAFT_PERF_REPORT`)
     if !app.is_plugin_added::<RenderDiagnosticsPlugin>() {
         app.add_plugins(RenderDiagnosticsPlugin);
@@ -454,12 +458,12 @@ fn frame_end(
             "group_buckets": buckets,
         });
     }
-    let render_times: Vec<[f64; 3]> = std::mem::take(&mut *RENDER_TIMES.lock().unwrap());
+    let render_times: Vec<[f64; 3]> = std::mem::take(&mut *PROBE_RENDER_TIMES.lock().unwrap());
     let col = |i: usize| render_times.iter().map(|r| r[i]).collect::<Vec<_>>();
     if matches!(probe.phase, Phase::Measuring(_)) {
         probe.measure_render.extend(render_times.iter().copied());
     }
-    let gpu_frames: Vec<f64> = std::mem::take(&mut *GPU_FRAMES.lock().unwrap());
+    let gpu_frames: Vec<f64> = std::mem::take(&mut *PROBE_GPU_FRAMES.lock().unwrap());
     if matches!(probe.phase, Phase::Measuring(_)) {
         probe.measure_gpu.extend(gpu_frames.iter().copied());
     }

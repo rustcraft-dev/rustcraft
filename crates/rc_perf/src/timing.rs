@@ -61,6 +61,28 @@ static LAST_GPU: AtomicU64 = AtomicU64::new(0);
 /// Beyond this many times not drained, the oldest go.
 const MAX_KEPT: usize = 4_096;
 
+/// The same times as `RENDER_TIMES` and `GPU_FRAMES`, for the bench probe (`perf_probe.rs`),
+/// kept while it asks for them (`copy_for_the_probe`). The report and the probe each drain the
+/// times once a second: from the same lists, each second's times went to whichever drained
+/// first, and the probe had the GPU's time of a few frames in about half of the bench's runs.
+pub static PROBE_RENDER_TIMES: Mutex<Vec<[f64; 3]>> = Mutex::new(Vec::new());
+pub static PROBE_GPU_FRAMES: Mutex<Vec<f64>> = Mutex::new(Vec::new());
+static PROBE_COPIES: AtomicBool = AtomicBool::new(false);
+
+/// Keeps a copy of each time of the render thread and of the GPU for the probe, from now on.
+pub fn copy_for_the_probe() {
+    PROBE_COPIES.store(true, Ordering::Relaxed);
+}
+
+/// Adds `value` to the times `list`, dropping them all first beyond `MAX_KEPT` not drained.
+fn keep<T>(list: &Mutex<Vec<T>>, value: T) {
+    let mut list = list.lock().unwrap();
+    if list.len() >= MAX_KEPT {
+        list.clear();
+    }
+    list.push(value);
+}
+
 /// Whether the GPU's time can be measured (the adapter has timestamp queries).
 pub fn gpu_timing() -> bool {
     GPU_TIMING.load(Ordering::Relaxed)
@@ -193,14 +215,13 @@ fn stamp_render_end(frame: Res<RenderFrame>) {
     let graph = RENDER_GRAPH.lock().unwrap().take();
     if let (Some(start), Some(graph)) = (start, graph) {
         let ms = |a: Instant, b: Instant| (b - a).as_secs_f64() * 1e3;
-        let mut times = RENDER_TIMES.lock().unwrap();
-        if times.len() >= MAX_KEPT {
-            times.clear();
+        let times = [ms(start, graph), ms(graph, now), ms(start, now)];
+        keep(&RENDER_TIMES, times);
+        if PROBE_COPIES.load(Ordering::Relaxed) {
+            keep(&PROBE_RENDER_TIMES, times);
         }
-        times.push([ms(start, graph), ms(graph, now), ms(start, now)]);
         let total = ms(start, now) as f32;
         LAST_RENDER_MS.store(total.to_bits(), Ordering::Relaxed);
-        drop(times);
         render_trace::end(*frame, start, total);
     }
 }
@@ -387,12 +408,10 @@ fn ring_begin(
                 Ordering::Relaxed,
             );
             if measuring() {
-                let mut frames = GPU_FRAMES.lock().unwrap();
-                if frames.len() >= MAX_KEPT {
-                    frames.clear();
+                keep(&GPU_FRAMES, ms);
+                if PROBE_COPIES.load(Ordering::Relaxed) {
+                    keep(&PROBE_GPU_FRAMES, ms);
                 }
-                frames.push(ms);
-                drop(frames);
                 if slot.render_id != 0 {
                     render_trace::finish_gpu(slot.render_id, ms as f32);
                 }
