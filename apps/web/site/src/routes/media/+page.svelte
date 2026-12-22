@@ -116,7 +116,7 @@
 					{#each SIDES as side (side)}
 						<li>
 							<a href="/game/panorama/{place}/{side}.png"
-								><img src="/game/panorama/{place}/{side}.png" alt="" width="512" height="512" loading="lazy" /></a
+								><img src="/game/panorama/{place}/{side}.png" alt={side} width="512" height="512" loading="lazy" /></a
 							>
 							<span>{side}</span>
 						</li>

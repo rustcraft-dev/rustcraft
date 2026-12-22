@@ -98,6 +98,7 @@
 <PageHead
 	title={t('status.title')}
 	description={t('status.description')}
+	seo={{ image: '/og.jpg' }}
 />
 
 <section class="band">

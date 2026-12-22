@@ -11,7 +11,7 @@
 	import mark from './assets/mark.svg';
 	import title from './assets/title.png';
 	import Icon from './Icon.svelte';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { FACE_CHANGED, fetchFace, type Face } from './face.ts';
 	import { ACCOUNT, DISCORD, NAV, REPO, linkHref, sitePath, type NavKey } from './links.ts';
 	import { localize, t } from './i18n/page.ts';
@@ -32,6 +32,14 @@
 	} = $props();
 
 	let open = $state(false);
+	let nav = $state<HTMLElement>();
+	// The links are before the button in the page: the keyboard goes to them once they show
+	async function toggle() {
+		open = !open;
+		if (!open) return;
+		await tick();
+		nav?.querySelector('a')?.focus();
+	}
 	// The player signed in, whose head stands for the account; a frame with an icon until then.
 	let face = $state<Face | null>(null);
 	onMount(() => {
@@ -51,7 +59,7 @@
 			<img class="logo pixel" src={title} alt="rustcraft" width="152" height="25" />
 		</a>
 
-		<nav id="site-nav" class:open aria-label={t('ui.header.main')}>
+		<nav id="site-nav" bind:this={nav} class:open aria-label={t('ui.header.main')}>
 			{#each NAV as link (link.key)}
 				<a
 					href={localize(linkHref(origin, link))}
@@ -92,7 +100,7 @@
 				aria-expanded={open}
 				aria-controls="site-nav"
 				aria-label={t('ui.header.menu')}
-				onclick={() => (open = !open)}><Icon name="menu" size={22} /></button
+				onclick={toggle}><Icon name="menu" size={22} /></button
 			>
 		</div>
 	</div>
