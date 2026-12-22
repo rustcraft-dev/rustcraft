@@ -1136,6 +1136,5 @@
 	"wiki.game.source": "Zapisano w {file}; nazwa i opis pochodzą z {pack}.",
 	"wiki.page.untranslated": "Ta strona jest dostępna wyłącznie po angielsku.",
 	"wiki.guide.seo": "{title}: poradnik rustcraft",
-	"wiki.guide.upcoming.orbital-stations": "Generator grawitacji, hangary i Nić są w wersji nightly, a do stabilnej gry trafią z jej następną wersją.",
 	"wiki.guide.kicker": "Poradnik gracza"
 }

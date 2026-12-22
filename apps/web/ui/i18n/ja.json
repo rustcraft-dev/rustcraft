@@ -1136,6 +1136,5 @@
 	"wiki.game.source": "{file}に記述。名称と説明は{pack}から取得。",
 	"wiki.page.untranslated": "このページは英語のみで書かれている。",
 	"wiki.guide.seo": "{title}：rustcraftガイド",
-	"wiki.guide.upcoming.orbital-stations": "重力発生器、格納庫、天糸はnightlyにあり、安定版には次のバージョンで登場する。",
 	"wiki.guide.kicker": "プレイヤーガイド"
 }

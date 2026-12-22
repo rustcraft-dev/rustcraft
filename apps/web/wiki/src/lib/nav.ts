@@ -204,9 +204,7 @@ export const NAV_ORDER: NavGroupDecl[] = [
  * The guides that tell of what is on main and in the nightly but not yet in a stable version, with
  * the line that says so at their top: take a guide out once its features are released.
  */
-export const UPCOMING: Record<string, Key> = {
-	'orbital-stations': 'wiki.guide.upcoming.orbital-stations'
-};
+export const UPCOMING: Record<string, Key> = {};
 
 /** A group as the layout and the home page draw it: every title resolved. */
 export type NavLink = { href: string; title: string; icon?: string; blurb?: string; home?: boolean };

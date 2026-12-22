@@ -1136,6 +1136,5 @@
 	"wiki.game.source": "Geschrieben in {file}; Name und Zeile stammen aus {pack}.",
 	"wiki.page.untranslated": "Diese Seite ist nur auf Englisch verfügbar.",
 	"wiki.guide.seo": "{title}: rustcraft-Guide",
-	"wiki.guide.upcoming.orbital-stations": "Der Schwerkraftgenerator, die Hangars und der Faden sind in der Nightly und kommen mit der nächsten Version ins stabile Spiel.",
 	"wiki.guide.kicker": "Spieler-Guide"
 }

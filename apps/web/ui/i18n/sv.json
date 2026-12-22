@@ -1136,6 +1136,5 @@
 	"wiki.game.source": "Skrivet i {file}; namnet och raden kommer från {pack}.",
 	"wiki.page.untranslated": "Den här sidan är bara skriven på engelska.",
 	"wiki.guide.seo": "{title}: rustcraft-guide",
-	"wiki.guide.upcoming.orbital-stations": "Gravitationsgeneratorn, hangarerna och Tråden finns i nightly och kommer till det stabila spelet med nästa version.",
 	"wiki.guide.kicker": "Spelarguide"
 }

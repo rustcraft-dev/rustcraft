@@ -1136,6 +1136,5 @@
 	"wiki.game.source": "{file}에 작성되었으며, 이름과 소개는 {pack}에서 가져와요.",
 	"wiki.page.untranslated": "이 페이지는 영어로만 작성되어 있어요.",
 	"wiki.guide.seo": "{title}: rustcraft 가이드",
-	"wiki.guide.upcoming.orbital-stations": "중력 발생기, 격납고, 실은 nightly에 있으며 다음 버전에서 안정판에 들어와요.",
 	"wiki.guide.kicker": "플레이어 가이드"
 }

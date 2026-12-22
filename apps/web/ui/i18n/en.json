@@ -1136,6 +1136,5 @@
 	"wiki.game.source": "Written in {file}; the name and the line come from {pack}.",
 	"wiki.page.untranslated": "This page is written in English only.",
 	"wiki.guide.seo": "{title}: rustcraft guide",
-	"wiki.guide.upcoming.orbital-stations": "The gravity generator, the hangars and the Thread are in the nightly, and come to the stable game with its next version.",
 	"wiki.guide.kicker": "Player guide"
 }

@@ -1136,6 +1136,5 @@
 	"wiki.game.source": "Записано у {file}; назва й опис беруться з {pack}.",
 	"wiki.page.untranslated": "Ця сторінка написана лише англійською.",
 	"wiki.guide.seo": "{title}: посібник rustcraft",
-	"wiki.guide.upcoming.orbital-stations": "Генератор гравітації, ангари й Нитка вже є в nightly, а в стабільній грі з’являться з наступною версією.",
 	"wiki.guide.kicker": "Посібник гравця"
 }

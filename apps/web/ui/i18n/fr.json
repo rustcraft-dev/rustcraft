@@ -1047,7 +1047,6 @@
 	"wiki.game.source": "Écrit dans {file} ; le nom et la ligne viennent de {pack}.",
 	"wiki.page.untranslated": "Cette page n’existe qu’en anglais.",
 	"wiki.guide.seo": "{title} : guide de rustcraft",
-	"wiki.guide.upcoming.orbital-stations": "Le générateur d’aplomb, les hangars et le Fil sont dans la nightly, et arriveront dans le jeu stable avec sa prochaine version.",
 	"wiki.guide.kicker": "Guide du joueur",
 	"wiki.nav.start": "Pour commencer",
 	"wiki.nav.start_blurb": "Ta première nuit, les touches, et ce que tu peux viser.",

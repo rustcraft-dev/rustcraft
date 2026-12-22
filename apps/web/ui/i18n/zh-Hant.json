@@ -1136,6 +1136,5 @@
 	"wiki.game.source": "編寫於 {file}；名稱與簡介取自 {pack}。",
 	"wiki.page.untranslated": "此頁面目前僅有英文版本。",
 	"wiki.guide.seo": "{title}：rustcraft 指南",
-	"wiki.guide.upcoming.orbital-stations": "重力產生器、機庫和天絲已在 nightly 中，將隨下一個版本進入穩定版。",
 	"wiki.guide.kicker": "玩家指南"
 }

@@ -1136,6 +1136,5 @@
 	"wiki.game.source": "Zapsáno ve {file}; název a popis pocházejí z {pack}.",
 	"wiki.page.untranslated": "Tato stránka je napsaná jen anglicky.",
 	"wiki.guide.seo": "{title}: průvodce rustcraft",
-	"wiki.guide.upcoming.orbital-stations": "Generátor gravitace, hangáry a Vlákno jsou v nightly a do stabilní hry přijdou s příští verzí.",
 	"wiki.guide.kicker": "Hráčský průvodce"
 }

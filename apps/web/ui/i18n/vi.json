@@ -1136,6 +1136,5 @@
 	"wiki.game.source": "Viết trong {file}; tên và mô tả lấy từ {pack}.",
 	"wiki.page.untranslated": "Trang này chỉ được viết bằng tiếng Anh.",
 	"wiki.guide.seo": "{title}: hướng dẫn rustcraft",
-	"wiki.guide.upcoming.orbital-stations": "Máy tạo trọng lực, nhà chứa tàu và Sợi Chỉ đã có trong bản nightly, và sẽ vào bản ổn định ở phiên bản tiếp theo.",
 	"wiki.guide.kicker": "Hướng dẫn người chơi"
 }
