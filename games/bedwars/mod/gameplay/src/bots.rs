@@ -3,7 +3,8 @@
 //! (`bot_team::deal_roles`); a lone bot of its team, beside a human or not, does it all in turn.
 //! What each does now, by priority:
 //!
-//! - it runs from a lit TNT, and climbs before the rising void;
+//! - it runs from a lit TNT and from an enemy dragon, and climbs before the rising void, on a
+//!   column of its own blocks at last;
 //! - low, it eats a golden apple, or falls back to its base;
 //! - with a TNT to set at the base it raids, it runs for the bed, who strikes it or not;
 //! - else it goes after a foe at hand, one on its base while its bed stands, or the one who strikes a
@@ -47,7 +48,8 @@ use rustcraft_minigame_kit::Ctx;
 use rustcraft_modapi::bots::{standing, Orders};
 use rustcraft_modapi::prelude::*;
 
-use crate::{arr, far, pos, BedWars};
+use crate::wares::Called;
+use crate::{arr, far, mob_id, pos, BedWars};
 
 /// The ticks between two thoughts of a bot, and of one that fights, bridges or breaks.
 const THINK: u64 = 5;
@@ -74,6 +76,10 @@ const BUY_TICKS: u64 = 10;
 const OPENING_SECS: u64 = 75;
 /// The ticks a bot waits at the forge for what it must have before it makes do.
 const PATIENCE: u64 = 45 * 20;
+/// The second of the round from which none waits at a forge: the dragons are near.
+const LATE_SECS: u64 = 600;
+/// How near an enemy dragon is for a bot to get out of its way.
+const DRAGON_NEAR: f32 = 7.0;
 /// The ticks a bot tries a brick, and leaves alone one that does not go.
 const BRICK_TICKS: u64 = 4 * 20;
 const SKIP_TICKS: u64 = 20 * 20;
@@ -592,6 +598,10 @@ impl BedWars {
                 })
             })
             .collect();
+        if let Some(orders) = self.dodge_dragon(team, feet, &foes) {
+            mind.brick = None;
+            return orders;
+        }
         if let Some(orders) = self.heal(ctx, index, feet, mind, &kit, &foes, now) {
             return orders;
         }
@@ -647,7 +657,27 @@ impl BedWars {
         Some(bot_ai::go_to(in_cell(stand), true))
     }
 
-    /// Up, before the rising void: on its instant tower, or the highest it can walk to.
+    /// Out of the way of an enemy dragon that comes at it, unless a foe is upon it.
+    fn dodge_dragon(&self, team: usize, feet: Vec3, foes: &[FoeSeen]) -> Option<Orders> {
+        if foes.iter().any(|foe| foe.far < 4.0) {
+            return None;
+        }
+        let danger = self
+            .extras
+            .creatures
+            .iter()
+            .filter(|c| c.called == Called::Dragon && c.team != team)
+            .filter_map(|c| mobs::position(mob_id(c.mob)))
+            .filter(|&at| bot_ai::distance(feet, at) < DRAGON_NEAR)
+            .min_by(|a, b| bot_ai::distance(feet, *a).total_cmp(&bot_ai::distance(feet, *b)))?;
+        let stand = stand_away(cell_of(feet), arr(danger), DRAGON_NEAR + 3.0, 300, |at| {
+            self.footing(at)
+        });
+        Some(bot_ai::go_to(in_cell(stand), true))
+    }
+
+    /// Up, before the rising void: on its instant tower, the highest it can walk to, then on a
+    /// column of what it has to lay.
     #[allow(clippy::too_many_arguments)]
     fn climb(
         &mut self,
@@ -682,7 +712,33 @@ impl BedWars {
                 false
             },
         );
-        (best[1] > from[1]).then(|| bot_ai::go_to(in_cell(best), true))
+        if best[1] > from[1] {
+            return Some(bot_ai::go_to(in_cell(best), true));
+        }
+        // no higher ground: it jumps, and lays a block where its feet were
+        let team = self.fighters[index].team;
+        let stuff = match (kit.wool, kit.clay) {
+            (0, 0) => return None,
+            (0, _) => item(TEAMS[team].clay),
+            _ => wool_of(team),
+        };
+        let grounded = self.footing([from[0], from[1] - 1, from[2]]) != Footing::Open;
+        let under = match grounded {
+            true => from,
+            false => [from[0], from[1] - 1, from[2]],
+        };
+        let free = !common::protected(self.map(), under)
+            && self.footing([from[0], from[1] + 2, from[2]]) == Footing::Open;
+        if !free || !self.hold(ctx, bot, mind, stuff) {
+            return None;
+        }
+        mind.watch.rest(ctx.now());
+        Some(Orders {
+            goal: Some(in_cell(from)),
+            place: Some(pos(under)),
+            jump: true,
+            ..standing()
+        })
     }
 
     /// Low: a golden apple, else back to its base when a foe is near and it is not there.
@@ -1647,7 +1703,9 @@ impl BedWars {
                     let waits = mind.and_then(|mind| mind.waits);
                     f.team == team && f.player != bot && waits.is_some_and(|w| now < w.1 + 20)
                 });
-            let enough = goes && now >= since + PATIENCE;
+            // the dragons near, it goes with what it has
+            let patience = if secs >= LATE_SECS { 5 * 20 } else { PATIENCE };
+            let enough = goes && now >= since + patience;
             // the raider is off: along with it, with what it has
             let along = role == Role::Escort
                 && goes
