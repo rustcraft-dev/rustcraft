@@ -1796,8 +1796,6 @@ mod tests {
         assert!((at.y - 1.0).abs() < 0.1 && at.z > 5.5, "over the gap: {at}");
     }
 
-    /// A bot in the player it attacks steps back out of it, but never off a ledge: at the edge
-    /// of the floor, with its target on the inside, it steps aside and stays on the floor.
     /// Told to go to a point up in the air where nothing weighs, a bot flies there by its jetpack
     /// and stops; without one it cannot.
     #[test]
@@ -1853,6 +1851,8 @@ mod tests {
         }
     }
 
+    /// A bot in the player it attacks steps back out of it, but never off a ledge: at the edge
+    /// of the floor, with its target on the inside, it steps aside and stays on the floor.
     #[test]
     fn a_bot_too_close_to_its_target_steps_back_but_not_off_a_ledge() {
         // the floor ends at x = 13: the bot stands on its last block, its target just inside
