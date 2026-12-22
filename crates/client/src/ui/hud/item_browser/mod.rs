@@ -27,10 +27,12 @@ pub mod recent;
 pub mod recipes;
 mod setup;
 mod view;
+mod window;
 
 pub use display::*;
 pub use setup::*;
 pub use view::*;
+pub use window::{keep_catalog_slots, CatalogShown, InGrid};
 
 /// The title of the panel.
 pub const ITEM_BROWSER_TITLE: &str = "browser.title";
@@ -285,6 +287,7 @@ pub fn item_browser_plugin(app: &mut App) {
         .init_resource::<layout::BrowserLayout>()
         .init_resource::<CraftableNow>()
         .init_resource::<BrowserRequests>()
+        .init_resource::<CatalogShown>()
         .init_resource::<bookmarks::Bookmarks>()
         .init_resource::<recent::RecentCrafts>()
         .add_systems(
@@ -305,24 +308,9 @@ pub fn item_browser_plugin(app: &mut App) {
             Update,
             (
                 read_search,
-                setup::keep_catalog_slots,
                 layout_item_browser,
-                show_item_icons,
                 update_craftable_now,
-                filter_catalog.run_if(
-                    resource_changed::<ItemBrowserState>
-                        .or_else(resource_changed::<CraftableNow>)
-                        .or_else(any_match_filter::<Added<CatalogSlot>>)
-                        .or_else(|features: Option<Res<shared::ActiveFeatures>>| {
-                            features.is_some_and(|features| features.is_changed())
-                        }),
-                ),
-                (mark_craftable_items, show_mode_footer).run_if(
-                    resource_changed::<CraftableNow>
-                        .or_else(resource_changed::<bookmarks::Bookmarks>)
-                        .or_else(any_match_filter::<Added<CatalogSlot>>)
-                        .or_else(any_match_filter::<Changed<RecipeSlot>>),
-                ),
+                filter_catalog,
                 show_view.run_if(
                     resource_changed::<ItemBrowserState>
                         .or_else(resource_changed::<bookmarks::Bookmarks>)
@@ -339,6 +327,15 @@ pub fn item_browser_plugin(app: &mut App) {
                     resource_changed::<ItemBrowserState>
                         .or_else(resource_changed::<recent::RecentCrafts>)
                         .or_else(any_match_filter::<Added<RecentRow>>),
+                ),
+                // after what gives the focus back to an item of the grid, whose slot it makes
+                keep_catalog_slots,
+                show_item_icons,
+                (mark_craftable_items, show_mode_footer).run_if(
+                    resource_changed::<CraftableNow>
+                        .or_else(resource_changed::<bookmarks::Bookmarks>)
+                        .or_else(any_match_filter::<Added<CatalogSlot>>)
+                        .or_else(any_match_filter::<Changed<RecipeSlot>>),
                 ),
                 style_recipe_cards.run_if(
                     resource_changed::<shared::players::Inventory>

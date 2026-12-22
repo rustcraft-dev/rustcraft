@@ -12,10 +12,9 @@ use shared::world::ItemId;
 use shared::GameFolderPaths;
 
 use super::setup::spawn_catalog_slot;
-use super::{BookmarkBar, BookmarkRow, BookmarkSlot, CatalogSlot, ItemBrowserState, RecentSlot};
+use super::{BookmarkBar, BookmarkRow, BookmarkSlot, CatalogShown, CatalogSlot, ItemBrowserState};
 use crate::constants::ITEM_BROWSER_PATH;
 use crate::network::session::SessionOrigin;
-use crate::ui::assets::load_font;
 use crate::ui::hud::item_name;
 use crate::world::MaterialResource;
 use bevy::input_focus::{FocusCause, InputFocus};
@@ -173,14 +172,10 @@ pub fn show_shelf<S: Shelf>(
     shelf: Res<S>,
     state: Res<ItemBrowserState>,
     materials: Res<MaterialResource>,
-    asset_server: Res<AssetServer>,
     mut bar: Single<&mut Node, With<S::Bar>>,
     row: Single<(Entity, Option<&Children>), With<S::Row>>,
     shown: Query<&CatalogSlot, With<S::Slot>>,
-    grid: Query<
-        (Entity, &CatalogSlot, &Node),
-        (Without<BookmarkSlot>, Without<RecentSlot>, Without<S::Bar>),
-    >,
+    mut catalog: ResMut<CatalogShown>,
     mut focus: ResMut<InputFocus>,
     mut commands: Commands,
 ) {
@@ -210,7 +205,6 @@ pub fn show_shelf<S: Shelf>(
     let Some(atlas) = materials.items.as_ref() else {
         return;
     };
-    let font = load_font(&asset_server);
     let focused = focus
         .get()
         .and_then(|focused| slots.iter().find(|&&(slot, _)| slot == focused))
@@ -218,7 +212,7 @@ pub fn show_shelf<S: Shelf>(
     commands.entity(row).despawn_related::<Children>();
     let mut refocus = None;
     for &item in items {
-        let slot = spawn_catalog_slot(&mut commands, row, item, atlas, &font);
+        let slot = spawn_catalog_slot(&mut commands, row, item, atlas);
         commands.entity(slot).insert(S::Slot::default());
         if focused == Some(item) {
             refocus = Some(slot);
@@ -227,13 +221,9 @@ pub fn show_shelf<S: Shelf>(
     let Some(item) = focused else {
         return;
     };
-    let in_grid = || {
-        grid.iter().find_map(|(slot, shown, node)| {
-            (shown.0 == item && node.display != Display::None).then_some(slot)
-        })
-    };
-    match refocus.or_else(in_grid) {
+    match refocus {
         Some(slot) => focus.set(slot, FocusCause::Navigated),
+        None if catalog.items.contains(&item) => catalog.refocus = Some(item),
         None => focus.clear(),
     }
 }

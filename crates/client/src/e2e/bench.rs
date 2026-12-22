@@ -2750,3 +2750,81 @@ fn bench_system_dispatch() {
         false,
     );
 }
+
+/// The inventory opened with the item browser docked beside it, held open and closed, over the
+/// whole catalog. For each phase, the time of the main thread's frame (from `First` to `Last`,
+/// the drawing left out): its median, mean and longest, and the most UI nodes there were.
+/// `closed` is the game with the inventory closed, `alone` the inventory with the browser put
+/// away as a closed drawer, in a narrower window.
+#[test]
+#[ignore = "benchmark: run it in release with --ignored"]
+fn bench_item_browser() {
+    use super::harness::Harness;
+    use crate::ui::hud::item_browser::layout::BrowserLayout;
+
+    #[derive(Resource, Default)]
+    struct MainFrame {
+        start: Option<Instant>,
+        ms: f64,
+    }
+
+    fn run(h: &mut Harness, frames: usize) -> (Vec<f64>, usize) {
+        let (mut times, mut nodes) = (Vec::new(), 0);
+        for _ in 0..frames {
+            h.frames(1);
+            let world = h.world_mut();
+            times.push(world.resource::<MainFrame>().ms);
+            nodes = nodes.max(world.query::<&Node>().iter(world).count());
+        }
+        (times, nodes)
+    }
+    fn say(phase: &str, (mut times, nodes): (Vec<f64>, usize)) {
+        times.sort_by(f64::total_cmp);
+        println!(
+            "BENCH_RESULT {phase:>8}: median {:5.2} ms, mean {:5.2}, longest {:5.2}, {nodes} nodes",
+            times[times.len() / 2],
+            times.iter().sum::<f64>() / times.len() as f64,
+            times[times.len() - 1],
+        );
+    }
+    /// Toggles the inventory: the frame of the press, then `frames` more. Says the first four.
+    fn toggle(h: &mut Harness, frames: usize) -> (Vec<f64>, usize) {
+        h.key_down(KeyCode::KeyE);
+        let pressed = h.world().resource::<MainFrame>().ms;
+        let (mut times, nodes) = run(h, frames);
+        times.insert(0, pressed);
+        println!("BENCH_RESULT    first frames: {:.2?} ms", &times[..4]);
+        h.key_up(KeyCode::KeyE);
+        (times, nodes)
+    }
+
+    let mut h = enter_world(GameFolder::new().with_world("Browser"), "Browser");
+    let world = h.world_mut();
+    world.init_resource::<MainFrame>();
+    let mut schedules = world.resource_mut::<Schedules>();
+    schedules.add_systems(First, |mut frame: ResMut<MainFrame>| {
+        frame.start = Some(Instant::now());
+    });
+    schedules.add_systems(Last, |mut frame: ResMut<MainFrame>| {
+        frame.ms = frame
+            .start
+            .map_or(0.0, |start| start.elapsed().as_secs_f64() * 1e3);
+    });
+    // Alone first: the first opening of the inventory's own panel is not the browser's
+    h.resize(700, 1080);
+    h.frames(200);
+    say("alone", toggle(&mut h, 25));
+    assert!(h.world().resource::<BrowserLayout>().compact);
+    say("alone", run(&mut h, 60));
+    toggle(&mut h, 10);
+    h.resize(1920, 1080);
+    h.frames(20);
+    say("closed", run(&mut h, 100));
+    for _ in 0..4 {
+        say("opening", toggle(&mut h, 25));
+        assert!(!h.world().resource::<BrowserLayout>().compact);
+        say("held", run(&mut h, 60));
+        say("closing", toggle(&mut h, 10));
+        h.frames(20);
+    }
+}

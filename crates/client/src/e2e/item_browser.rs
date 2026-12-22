@@ -2,6 +2,7 @@
 //! by window size and its drawer, the keyboard, its recipes, its Creative gestures, its
 //! bookmarks, and the express recipe book: Ctrl+click, the ghost of a recipe, the recent crafts.
 
+use std::collections::HashSet;
 use web_time::Duration;
 
 use accesskit::Role;
@@ -34,10 +35,10 @@ use crate::ui::hud::item_browser::recipes::{
 };
 use crate::ui::hud::item_browser::FILL_GRID;
 use crate::ui::hud::item_browser::{
-    BookmarkBar, BookmarkRow, BookmarkSlot, CatalogGrid, CatalogList, CatalogSlot, DrawerHandle,
-    ItemBrowser, ItemBrowserState, ItemCount, ItemSearchField, ItemView, RecentBar, RecentRow,
-    RecentSlot, RecipeCard, RecipeCards, RecipePanel, RecipeSlot, RecipeTab, TrashSlot,
-    ITEM_BROWSER_TITLE, SEARCH_LABEL,
+    BookmarkBar, BookmarkRow, BookmarkSlot, CatalogGrid, CatalogList, CatalogShown, CatalogSlot,
+    DrawerHandle, InGrid, ItemBrowser, ItemBrowserState, ItemCount, ItemSearchField, ItemView,
+    RecentBar, RecentRow, RecentSlot, RecipeCard, RecipeCards, RecipePanel, RecipeSlot, RecipeTab,
+    TrashSlot, ITEM_BROWSER_TITLE, SEARCH_LABEL,
 };
 use crate::ui::hud::{
     CraftResultCell, CraftingGridCell, GhostIcon, GhostTint, GridGhost, HudBottom, InventoryCell,
@@ -160,31 +161,33 @@ fn in_category(category: ItemCategory) -> usize {
 
 /// How many slots the grid of the catalog holds.
 fn catalog_grid_slots(w: &World) -> usize {
-    w.try_query_filtered::<(), (
-        With<CatalogSlot>,
-        Without<BookmarkSlot>,
-        Without<RecentSlot>,
-    )>()
-    .map_or(0, |mut slots| slots.iter(w).count())
+    w.try_query_filtered::<(), InGrid>()
+        .map_or(0, |mut slots| slots.iter(w).count())
 }
 
 impl Harness {
-    /// Waits for the catalog to hold a slot per item: they come a few a frame as the browser
-    /// shows (`keep_catalog_slots`), then two frames for them to be filtered and laid out. Some
-    /// ten frames, which under the load of the full suite took longer than `SCREEN`.
+    /// Waits for the slots of the rows in view of the catalog, which come as the browser shows
+    /// (`keep_catalog_slots`), then two frames for them to be laid out.
     fn wait_for_catalog(&mut self) {
-        let every = catalog::catalog().len();
-        self.wait_until("every slot of the catalog", SERVER, |w| {
-            let Some(mut slots) = w.try_query_filtered::<(), (
-                With<CatalogSlot>,
-                Without<BookmarkSlot>,
-                Without<RecentSlot>,
-            )>() else {
-                return false;
-            };
-            slots.iter(w).count() == every
+        self.wait_until("the slots of the catalog", SCREEN, |w| {
+            catalog_grid_slots(w) > 0
         });
         self.frames(2);
+    }
+
+    /// The items of the slots of the grid that are wholly in sight.
+    fn items_in_sight(&mut self) -> Vec<ItemId> {
+        let list = self.rect_of(&L::marker::<CatalogList>());
+        let world = self.world_mut();
+        world
+            .query_filtered::<(&CatalogSlot, &UiGlobalTransform, &ComputedNode), InGrid>()
+            .iter(world)
+            .filter(|(_, at, node)| {
+                let slot = Rect::from_center_size(at.translation, node.size());
+                slot.min.y >= list.min.y && slot.max.y <= list.max.y
+            })
+            .map(|(slot, ..)| slot.0)
+            .collect()
     }
 
     /// The first slot of `name` in the cards of the recipe view.
@@ -210,13 +213,9 @@ impl Harness {
         self.text_of(&L::marker::<ItemCount>())
     }
 
-    /// The items the catalog shows.
+    /// The items the catalog shows, in view or not.
     fn shown_items(&mut self) -> Vec<ItemId> {
-        let found = self.find(&L::marker::<CatalogSlot>());
-        found
-            .into_iter()
-            .map(|entity| self.world().get::<CatalogSlot>(entity).unwrap().0)
-            .collect()
+        self.world().resource::<CatalogShown>().items.clone()
     }
 
     /// How many columns the catalog shows: the distinct lefts of its slots.
@@ -237,10 +236,19 @@ impl Harness {
     }
 
     /// Scrolls the catalog with the wheel until the slot `slot` finds is wholly in sight: the
-    /// catalog holds more items than it shows, and a slot out of sight takes no click.
+    /// catalog holds more items than it shows, and a slot out of sight takes no click, or is not
+    /// made. The list then goes to its top, and down from there.
     fn reveal(&mut self, slot: &L) {
         let list = self.rect_of(&L::marker::<CatalogList>());
-        for _ in 0..100 {
+        if self.find(slot).is_empty() {
+            self.hover_at(list.center());
+            self.scroll(1000.0);
+        }
+        for _ in 0..200 {
+            if self.find(slot).is_empty() {
+                self.scroll(-3.0);
+                continue;
+            }
             let rect = self.rect_of(slot);
             if rect.min.y >= list.min.y && rect.max.y <= list.max.y {
                 return;
@@ -273,13 +281,11 @@ fn the_item_browser_lists_searches_and_filters_the_items() {
     });
     assert!(!h.is_visible(&L::marker::<ItemBrowser>()));
 
-    // Closed while its slots still come, the browser keeps none of them: hidden, they would
+    // Open, the browser has the slots of the rows in view only, and closed, none: they would
     // weigh on the layout of the HUD in every frame
     h.press(KeyCode::KeyE);
-    h.wait_until("a first slot of the catalog", SCREEN, |w| {
-        catalog_grid_slots(w) > 0
-    });
-    assert!(catalog_grid_slots(h.world()) < catalog::catalog().len());
+    h.wait_for_catalog();
+    assert!(catalog_grid_slots(h.world()) < catalog::catalog().len() / 2);
     h.press(KeyCode::KeyE);
     h.frames(2);
     assert_eq!(catalog_grid_slots(h.world()), 0);
@@ -363,8 +369,8 @@ fn the_item_browser_lists_searches_and_filters_the_items() {
 
     // In Survival, a click on an item opens its recipes, and takes nothing; Escape goes back to
     // it
-    let oak_log = h.get(&catalog_slot(ItemId::OakLog));
     h.reveal(&catalog_slot(ItemId::OakLog));
+    let oak_log = h.get(&catalog_slot(ItemId::OakLog));
     h.click(&catalog_slot(ItemId::OakLog));
     h.wait_for(&L::text(&gathered(ItemId::OakLog)), SCREEN);
     h.frames(10);
@@ -389,6 +395,62 @@ fn the_item_browser_lists_searches_and_filters_the_items() {
     h.wait_for_catalog();
     assert_eq!(h.value_of::<ItemSearchField>(), "oak");
     assert_eq!(h.item_count(), of_every_item(matching("oak")));
+}
+
+/// The bug: a hole in the catalog, which has the slots of the rows in view only: an item that
+/// neither the arrows nor the wheel bring in sight, or a focus lost once scrolled away.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn the_arrows_and_the_wheel_reach_every_item_of_the_catalog() {
+    let mut h = enter_world(GameFolder::new().with_world("Rows"), "Rows");
+    h.press(KeyCode::KeyE);
+    h.wait_for(&L::lang(ITEM_BROWSER_TITLE), SCREEN);
+    h.wait_for_catalog();
+    let items = h.shown_items();
+    let columns = h.catalog_columns();
+    let rows = items.len().div_ceil(columns);
+    let focused = |h: &Harness| {
+        let focus = h.world().resource::<InputFocus>().get()?;
+        h.world().get::<CatalogSlot>(focus).map(|slot| slot.0)
+    };
+
+    // Down from the search, row by row to the last one
+    h.type_on(KeyCode::Slash, '/');
+    let mut seen = HashSet::new();
+    for row in 0..rows {
+        h.press(KeyCode::ArrowDown);
+        assert_eq!(focused(&h), Some(items[row * columns]), "row {row}");
+        let in_sight = h.items_in_sight();
+        assert!(in_sight.contains(&items[row * columns]), "row {row}");
+        seen.extend(in_sight);
+    }
+    assert!(items.iter().all(|item| seen.contains(item)));
+
+    // Tab goes on to the next item of the row
+    h.press(KeyCode::ArrowUp);
+    h.press(KeyCode::Tab);
+    assert_eq!(focused(&h), Some(items[(rows - 2) * columns + 1]));
+
+    // The wheel back to the top, a few rows at a time
+    let list = h.rect_of(&L::marker::<CatalogList>());
+    h.hover_at(list.center());
+    seen.clear();
+    for _ in 0..rows {
+        let in_sight = h.items_in_sight();
+        let top = in_sight.contains(&items[0]);
+        seen.extend(in_sight);
+        if top {
+            break;
+        }
+        h.scroll(3.0);
+    }
+    assert!(items.iter().all(|item| seen.contains(item)));
+
+    // The arrows go on from the focus, scrolled far away, and bring it back in sight
+    h.press(KeyCode::ArrowRight);
+    let next = items[(rows - 2) * columns + 2];
+    assert_eq!(focused(&h), Some(next));
+    assert!(h.items_in_sight().contains(&next));
 }
 
 #[test]
@@ -1328,8 +1390,8 @@ fn ctrl_click_fills_the_grid_from_the_browser() {
         .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
             20,
         )));
-    let dirt = h.get(&catalog_slot(ItemId::Dirt));
     h.reveal(&catalog_slot(ItemId::Dirt));
+    let dirt = h.get(&catalog_slot(ItemId::Dirt));
     h.click_holding(&ctrl, &catalog_slot(ItemId::Dirt));
     h.wait_until("the dirt shaking", SCREEN, |w| {
         w.get::<RefusalShake>(dirt).is_some()

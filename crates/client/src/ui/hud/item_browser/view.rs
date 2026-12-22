@@ -23,10 +23,11 @@ use super::recipes::{
     smelting_note, station_label, tab_label, view_title, BrowserCard,
 };
 use super::{
-    BackButton, BookmarkBar, BrowserRequests, BrowserTitle, CatalogPart, CatalogSlot, CraftableNow,
-    FillGridButton, ItemBrowserState, ItemCount, ItemView, MissingTint, RecentBar, RecipeCard,
-    RecipeCards, RecipeNote, RecipePanel, RecipeSlot, RecipeStop, RecipeTab, RecipeTabChip,
-    TagCell, ViewedItem, ViewedItemCategory, ViewedItemName,
+    BackButton, BookmarkBar, BookmarkSlot, BrowserRequests, BrowserTitle, CatalogPart,
+    CatalogShown, CatalogSlot, CraftableNow, FillGridButton, ItemBrowserState, ItemCount, ItemView,
+    MissingTint, RecentBar, RecentSlot, RecipeCard, RecipeCards, RecipeNote, RecipePanel,
+    RecipeSlot, RecipeStop, RecipeTab, RecipeTabChip, TagCell, ViewedItem, ViewedItemCategory,
+    ViewedItemName,
 };
 use crate::ui::hud::codex::pages::{spawn_page, PageContext};
 use crate::ui::hud::codex::text::LinkHost;
@@ -687,12 +688,8 @@ pub struct ViewParts<'w, 's> {
     back: Single<'w, 's, Entity, With<BackButton>>,
     tabs: Query<'w, 's, (Entity, &'static RecipeTabChip)>,
     cards: Single<'w, 's, (Entity, &'static mut RecipeCards)>,
-    catalog_slots: Query<
-        'w,
-        's,
-        (Entity, &'static CatalogSlot, &'static Node),
-        (Without<CatalogPart>, Without<RecipePanel>),
-    >,
+    shelf_slots:
+        Query<'w, 's, (Entity, &'static CatalogSlot), Or<(With<BookmarkSlot>, With<RecentSlot>)>>,
     parents: Query<'w, 's, &'static ChildOf>,
     scrolls: Query<'w, 's, &'static mut ScrollPosition>,
 }
@@ -708,6 +705,7 @@ pub fn show_view(
     asset_server: Res<AssetServer>,
     features: Option<Res<shared::ActiveFeatures>>,
     mut parts: ViewParts,
+    mut catalog: ResMut<CatalogShown>,
     mut focus: ResMut<InputFocus>,
     mut commands: Commands,
 ) {
@@ -769,14 +767,18 @@ pub fn show_view(
     let Some(view) = view else {
         // Back to the catalog: the focus goes back to the item it was on
         if inside(panel) {
-            let slot = built.0.and_then(|last| {
-                parts.catalog_slots.iter().find_map(|(entity, slot, node)| {
-                    (slot.0 == last.item && node.display != Display::None).then_some(entity)
-                })
-            });
-            match slot {
-                Some(slot) => focus.set(slot, FocusCause::Navigated),
-                None => focus.clear(),
+            let last = built.0.map(|last| last.item);
+            let in_grid = last.filter(|item| catalog.items.contains(item));
+            let on_shelf = || {
+                let mut slots = parts.shelf_slots.iter();
+                slots.find_map(|(entity, slot)| (Some(slot.0) == last).then_some(entity))
+            };
+            if in_grid.is_some() {
+                catalog.refocus = in_grid;
+            } else if let Some(slot) = on_shelf() {
+                focus.set(slot, FocusCause::Navigated);
+            } else {
+                focus.clear();
             }
         }
         if built.0.is_some() {

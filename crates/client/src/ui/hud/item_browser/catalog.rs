@@ -75,6 +75,10 @@ impl CatalogItems {
 /// other word matches when the name of the item holds it, which covers a word of the name starting
 /// with it.
 pub fn matches(query: &str, item: ItemId) -> bool {
+    // nothing to match, as the browser opens: no name to fold for each item
+    if query.trim().is_empty() {
+        return true;
+    }
     let name = folded(&item_name(item));
     let category = folded(category_name(item.category()));
     folded(query)

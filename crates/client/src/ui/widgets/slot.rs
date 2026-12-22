@@ -185,9 +185,30 @@ pub fn count_label(nb: u32) -> String {
     }
 }
 
+/// A slot named `label` without its children: `slot` and `icon_slot` give it theirs.
+fn empty_slot(label: &str) -> impl Bundle {
+    let (background, border) = slot_colors(false, false);
+    (
+        Slot,
+        // the role before the label: the label's default node must not win
+        AccessibilityNode(accesskit::Node::new(Role::GridCell)),
+        AccessibleLabel::new(label),
+        TabIndex(0),
+        FocusRing,
+        slot_node(),
+        BackgroundColor(background),
+        border,
+    )
+}
+
+/// A slot named `label` that only ever shows an icon, no stack: without the nodes of a count, of
+/// a durability and of a gem, which a grid of many slots would lay out for nothing.
+pub fn icon_slot(label: &str, icon: ImageNode) -> impl Bundle {
+    (empty_slot(label), Children::spawn(Spawn(slot_icon(icon))))
+}
+
 /// A slot named `label`, with its number in the top-left corner when it has one.
 pub fn slot(label: &str, number: Option<u32>, icon: ImageNode, font: Handle<Font>) -> impl Bundle {
-    let (background, border) = slot_colors(false, false);
     let number = number.map(|number| {
         (
             SlotNumber,
@@ -213,15 +234,7 @@ pub fn slot(label: &str, number: Option<u32>, icon: ImageNode, font: Handle<Font
         )
     });
     (
-        Slot,
-        // the role before the label: the label's default node must not win
-        AccessibilityNode(accesskit::Node::new(Role::GridCell)),
-        AccessibleLabel::new(label),
-        TabIndex(0),
-        FocusRing,
-        slot_node(),
-        BackgroundColor(background),
-        border,
+        empty_slot(label),
         Children::spawn((
             Spawn(slot_icon(icon)),
             Spawn(slot_durability()),

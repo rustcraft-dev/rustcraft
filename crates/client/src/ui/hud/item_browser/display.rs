@@ -26,10 +26,10 @@ use super::creative::{creative_action, creative_hint, destroyed_message, Gesture
 use super::layout::{browser_layout, BrowserLayout};
 use super::recipes::{catalog_keys_hint, craftable_now, item_keys_hint, CRAFTABLE_NOTE};
 use super::{
-    BackButton, BookmarkSlot, BrowserRequests, CatalogGrid, CatalogList, CatalogSlot, CategoryChip,
-    CraftableChip, CraftableDot, CraftableNow, DrawerHandle, ItemBrowser, ItemBrowserState,
+    BackButton, BrowserRequests, CatalogGrid, CatalogList, CatalogShown, CatalogSlot, CategoryChip,
+    CraftableChip, CraftableDot, CraftableNow, DrawerHandle, InGrid, ItemBrowser, ItemBrowserState,
     ItemCount, ItemSearchField, ItemView, ModeFooter, NoMatch, NoMatchHint, NoMatchMessage,
-    PackChip, RecentSlot, RecipeSlot, RecipeStop, RecipeTab, RecipeTabChip, TagCell, TrashSlot,
+    PackChip, RecipeSlot, RecipeStop, RecipeTab, RecipeTabChip, TagCell, TrashSlot,
 };
 use crate::network::buffered_client::CurrentFrameInputs;
 use crate::player::CurrentPlayerMarker;
@@ -175,17 +175,26 @@ pub fn browser_shown(
     inventory_open && (!layout.compact || state.drawer_open)
 }
 
-/// Shows the slots of the items the search, the category and the pack keep, and in Survival the
-/// Craftable chip, how many they are, and what the catalog says when there is none. The items of
-/// the modules and the packs off in the world are neither shown nor counted. The bookmarks and
-/// the recent crafts are neither searched nor counted.
-#[allow(clippy::type_complexity)]
+/// Lists the items the search, the category and the pack keep, and in Survival the Craftable
+/// chip, for the grid (`CatalogShown`), and says how many they are, and what the catalog says when
+/// there is none. The items of the modules and the packs off in the world are neither shown nor
+/// counted. The bookmarks and the recent crafts are neither searched nor counted.
+///
+/// Only while the browser shows: what changed while it was hidden is `stale` until it opens. The
+/// items are those of `CatalogItems` when there is one, as in the goldens.
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn filter_catalog(
     state: Res<ItemBrowserState>,
     craftable: Res<CraftableNow>,
     features: Option<Res<shared::ActiveFeatures>>,
-    mut slots: Query<(&CatalogSlot, &mut Node), (Without<BookmarkSlot>, Without<RecentSlot>)>,
-    mut no_match: Query<&mut Node, (With<NoMatch>, Without<CatalogSlot>)>,
+    content: Option<Res<crate::world::content::ContentGeneration>>,
+    fixed: Option<Res<CatalogItems>>,
+    layout: Res<BrowserLayout>,
+    inventory_root: Query<&Visibility, With<InventoryRoot>>,
+    new_grid: Query<(), Added<CatalogGrid>>,
+    mut stale: Local<bool>,
+    mut catalog_shown: ResMut<CatalogShown>,
+    mut no_match: Query<&mut Node, With<NoMatch>>,
     mut count: Query<&mut Text, With<ItemCount>>,
     mut message: Query<&mut Text, (With<NoMatchMessage>, Without<ItemCount>)>,
     mut hint: Query<
@@ -197,26 +206,31 @@ pub fn filter_catalog(
         ),
     >,
 ) {
+    *stale |= state.is_changed()
+        || craftable.is_changed()
+        || features
+            .as_ref()
+            .is_some_and(|features| features.is_changed())
+        || content.is_some_and(|content| content.is_changed())
+        // the HUD spawned again, in another language perhaps
+        || !new_grid.is_empty();
+    let open = matches!(inventory_root.single(), Ok(&Visibility::Visible));
+    if !*stale || !browser_shown(open, &layout, &state) {
+        return;
+    }
+    *stale = false;
     let only_craftable = state.craftable && craftable.survival;
-    let (mut shown, mut total) = (0, 0);
-    for (slot, mut node) in &mut slots {
-        let on = item_on(slot.0, features.as_deref());
-        if on {
-            total += 1;
-        }
-        let kept = on
-            && in_pack(state.pack.as_deref(), slot.0)
-            && shown_in(&state.query, state.category, slot.0)
-            && (!only_craftable || craftable.items.contains(&slot.0));
-        let display = if kept {
-            shown += 1;
-            Display::Flex
-        } else {
-            Display::None
-        };
-        if node.display != display {
-            node.display = display;
-        }
+    let mut items = fixed.map_or_else(catalog, |fixed| fixed.0.clone());
+    items.retain(|&item| item_on(item, features.as_deref()));
+    let total = items.len();
+    items.retain(|&item| {
+        in_pack(state.pack.as_deref(), item)
+            && shown_in(&state.query, state.category, item)
+            && (!only_craftable || craftable.items.contains(&item))
+    });
+    let shown = items.len();
+    if catalog_shown.items != items {
+        catalog_shown.items = items;
     }
     for mut text in &mut count {
         text.0 = count_label(shown, total);
@@ -542,19 +556,19 @@ pub fn focus_search(
     focus_visible.0 = true;
 }
 
-/// Puts the focus, with its ring, on the first item the catalog shows, if any.
+/// Puts the focus, with its ring, on the first item the catalog shows, if any: its row always has
+/// its slots.
 pub fn focus_first_result(
-    grid: Single<&Children, With<CatalogGrid>>,
-    slots: Query<&Node, With<CatalogSlot>>,
+    catalog: Res<CatalogShown>,
+    slots: Query<(Entity, &CatalogSlot), InGrid>,
     mut focus: ResMut<InputFocus>,
     mut focus_visible: ResMut<InputFocusVisible>,
 ) {
-    let first = grid.iter().find(|&slot| {
-        slots
-            .get(slot)
-            .is_ok_and(|node| node.display != Display::None)
-    });
-    if let Some(first) = first {
+    let first = catalog
+        .items
+        .first()
+        .and_then(|&item| slots.iter().find(|(_, slot)| slot.0 == item));
+    if let Some((first, _)) = first {
         focus.set(first, FocusCause::Navigated);
         focus_visible.0 = true;
     }
@@ -594,8 +608,8 @@ pub fn catalog_actions(
     inventory: Res<Inventory>,
     asset_server: Res<AssetServer>,
     inventory_root: Query<&Visibility, With<InventoryRoot>>,
-    grid: Single<&Children, With<CatalogGrid>>,
-    catalog: Query<(Entity, &Hovered, &CatalogSlot, &Node)>,
+    shown: Res<CatalogShown>,
+    catalog: Query<(Entity, &Hovered, &CatalogSlot)>,
     list: Query<&Hovered, With<CatalogList>>,
     trash: Query<(Entity, &Hovered), With<TrashSlot>>,
     mut requests: ResMut<BrowserRequests>,
@@ -608,12 +622,7 @@ pub fn catalog_actions(
     if !matches!(inventory_root.single(), Ok(&Visibility::Visible)) {
         return;
     }
-    let first_result = || {
-        grid.iter().find_map(|entity| {
-            let (_, _, slot, node) = catalog.get(entity).ok()?;
-            (node.display != Display::None).then_some(slot.0)
-        })
-    };
+    let first_result = || shown.items.first().copied();
     let shift_gesture = |shift: bool| {
         if shift {
             Gesture::ShiftClick
@@ -664,7 +673,7 @@ pub fn catalog_actions(
     };
     let on_item = catalog
         .iter()
-        .find_map(|(entity, hovered, slot, _)| Some((slot.0, gesture(entity, hovered)?)))
+        .find_map(|(entity, hovered, slot)| Some((slot.0, gesture(entity, hovered)?)))
         .or_else(|| Some((first_result()?, shift_gesture(submit?))));
     let held = inventory.floating;
     let on_trash = trash
@@ -836,11 +845,11 @@ fn chip_look(chosen: bool, green: bool, hovered: bool) -> (Color, BorderColor, C
     }
 }
 
-/// Brings a chip, a slot of the catalog or of a card into view when it takes the focus, from the arrows or
-/// Tab.
+/// Brings a chip or a slot of a card into view when it takes the focus, from the arrows or Tab. A
+/// slot of the grid is brought by `keep_catalog_slots`, with the rows around it.
 pub fn scroll_focused_into_view(
     gained: On<FocusGained>,
-    targets: Query<(), Or<(With<CatalogSlot>, With<CategoryChip>, With<RecipeSlot>)>>,
+    targets: Query<(), Or<(With<CategoryChip>, With<RecipeSlot>)>>,
     mut commands: Commands,
 ) {
     // the event bubbles up from the focused entity: handle it once, on its first step
@@ -857,7 +866,9 @@ mod tests {
 
     use super::*;
     use crate::player::CurrentPlayerMarker;
-    use crate::ui::hud::item_browser::{browser_takes_escape, ItemView, RecipeTab, TagCell};
+    use crate::ui::hud::item_browser::{
+        browser_takes_escape, BookmarkSlot, ItemView, RecentSlot, RecipeTab, TagCell,
+    };
     use crate::ui::widgets::tooltip::Tooltip;
     use shared::players::{game_mode::GameMode, Inventory, Player};
     use shared::world::ItemStack;
@@ -867,6 +878,7 @@ mod tests {
         let mut world = World::new();
         world.init_resource::<ItemBrowserState>();
         world.init_resource::<CraftableNow>();
+        world.init_resource::<CatalogShown>();
         world.init_resource::<Bookmarks>();
         world.init_resource::<Inventory>();
         world.insert_resource(browser_layout(Vec2::new(1280.0, 720.0), 502.0));
@@ -910,13 +922,8 @@ mod tests {
         world.run_system_once(filter_catalog).unwrap();
     }
 
-    fn shown_slots(world: &mut World) -> Vec<ItemId> {
-        let mut slots = world.query::<(&CatalogSlot, &Node)>();
-        slots
-            .iter(world)
-            .filter(|(_, node)| node.display != Display::None)
-            .map(|(slot, _)| slot.0)
-            .collect()
+    fn shown_items(world: &World) -> Vec<ItemId> {
+        world.resource::<CatalogShown>().items.clone()
     }
 
     fn single<C: Component + Clone, M: Component>(world: &mut World) -> C {
@@ -933,13 +940,13 @@ mod tests {
     }
 
     #[test]
-    fn the_search_and_the_category_filter_the_slots_and_the_count() {
+    fn the_search_and_the_category_filter_the_items_and_the_count() {
         let mut world = browser(Visibility::Visible);
         set_search(&mut world, "oak", None);
         let oak = answering("oak", None);
         assert!(oak.contains(&ItemId::OakLog) && oak.contains(&ItemId::OakTable));
         assert!(!oak.contains(&ItemId::Stone));
-        assert_eq!(shown_slots(&mut world), oak);
+        assert_eq!(shown_items(&world), oak);
         assert_eq!(
             single::<Text, ItemCount>(&mut world).0,
             count_label(oak.len(), ItemId::all().count())
@@ -949,14 +956,14 @@ mod tests {
         set_search(&mut world, "oak", Some(ItemCategory::Wood));
         let oak_wood = answering("oak", Some(ItemCategory::Wood));
         assert!(oak_wood.contains(&ItemId::OakLog) && !oak_wood.contains(&ItemId::OakTable));
-        assert_eq!(shown_slots(&mut world), oak_wood);
+        assert_eq!(shown_items(&world), oak_wood);
         assert_eq!(
             single::<Text, ItemCount>(&mut world).0,
             count_label(oak_wood.len(), ItemId::all().count())
         );
 
         set_search(&mut world, "zzz", Some(ItemCategory::Wood));
-        assert!(shown_slots(&mut world).is_empty());
+        assert!(shown_items(&world).is_empty());
         assert_eq!(single::<Node, NoMatch>(&mut world).display, Display::Flex);
         assert_eq!(
             single::<Text, NoMatchMessage>(&mut world).0,
@@ -992,6 +999,22 @@ mod tests {
         assert_eq!(world.get::<Node>(recent).unwrap().display, Display::Flex);
     }
 
+    /// The bug: a change made while the browser was closed (a craft, another world's packs) lost
+    /// once it opens, or the whole catalog searched at each item picked up while it is closed.
+    #[test]
+    fn a_change_made_while_the_browser_is_hidden_is_shown_when_it_opens() {
+        let mut world = browser(Visibility::Hidden);
+        let filter = world.register_system(filter_catalog);
+        world.resource_mut::<ItemBrowserState>().query = "oak".to_string();
+        world.run_system(filter).unwrap();
+        assert!(shown_items(&world).is_empty());
+
+        let mut root = world.query_filtered::<&mut Visibility, With<InventoryRoot>>();
+        *root.single_mut(&mut world).unwrap() = Visibility::Visible;
+        world.run_system(filter).unwrap();
+        assert_eq!(shown_items(&world), answering("oak", None));
+    }
+
     /// The tab indices of the field, the chip and the slots, in that order.
     fn tab_indices(world: &mut World) -> Vec<i32> {
         let mut stops = world.query_filtered::<&TabIndex, Or<(
@@ -1023,10 +1046,7 @@ mod tests {
             Visibility::Inherited
         );
         let indices = tab_indices(&mut world);
-        assert_eq!(
-            indices.iter().filter(|&&index| index == 0).count(),
-            2 + answering("oak", None).len()
-        );
+        assert!(!indices.is_empty() && indices.iter().all(|&index| index == 0));
         // Centred, the panel would be at 389: it slides to 276
         assert_eq!(
             single::<Node, InventoryDialog>(&mut world).left,
@@ -1076,7 +1096,7 @@ mod tests {
         );
         world.resource_mut::<ItemBrowserState>().craftable = true;
         world.run_system_once(filter_catalog).unwrap();
-        assert_eq!(shown_slots(&mut world), [ItemId::OakPlanks]);
+        assert_eq!(shown_items(&world), [ItemId::OakPlanks]);
         assert_eq!(
             single::<Text, ItemCount>(&mut world).0,
             count_label(1, ItemId::all().count())
@@ -1084,7 +1104,7 @@ mod tests {
 
         // Nothing craftable: the empty state says so
         give(&mut world, ItemId::Dirt, 1);
-        assert!(shown_slots(&mut world).is_empty());
+        assert!(shown_items(&world).is_empty());
         assert_eq!(
             single::<Text, NoMatchMessage>(&mut world).0,
             "No craftable item."
@@ -1092,7 +1112,7 @@ mod tests {
 
         // Creative has no such filter
         set_mode(&mut world, GameMode::Creative);
-        assert_eq!(shown_slots(&mut world).len(), ItemId::all().count());
+        assert_eq!(shown_items(&world).len(), ItemId::all().count());
         assert!(!world.resource::<CraftableNow>().survival);
     }
 
