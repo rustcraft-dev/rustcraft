@@ -7,8 +7,8 @@
 # Each run it reads a fingerprint of what the site depends on:
 #   - the sha256 of the Forge's channels, `FORGE_ROOT/v1/channels/{stable,nightly,older}.json`,
 #     read on this machine (a channel absent is part of the fingerprint too);
-#   - the newest commit of main that changes `apps/web/` or `docs/releases/` (`git fetch` in the
-#     checkout of the sites, WEB_REPO).
+#   - the newest commit of main that changes `apps/web/` or what its pages read (READS below;
+#     `git fetch` in the checkout of the sites, WEB_REPO).
 # When it differs from the one of the last build that succeeded (`STATE/sites/site.stamp`), it
 # pulls the checkout and builds the site as the web admin's `sites.rebuild` does (bun install
 # --frozen-lockfile, bun run build:site), in place: Caddy serves `apps/web/site/build`. The
@@ -36,6 +36,12 @@ failed=$state/sites/site.failed
 retry_seconds=1800
 lock=$state/sites.lock
 
+# What the pages of the site read outside apps/web: the notes of the versions, the games of the
+# network, the pictures (apps/web/site/scripts/pictures.ts). Not changelog.d, which changes with
+# most pushes: the notes of the next version are those of the nightly, and follow its channel
+READS=(docs/releases 'games/*/pack.toml' apps/hub/network.example.toml
+    assets/graphics/panorama assets/graphics/creatures apps/launcher/assets)
+
 git_() { git -c safe.directory="$web_repo" -C "$web_repo" "$@"; }
 
 fingerprint() {
@@ -48,7 +54,7 @@ fingerprint() {
             printf '%s absent\n' "$channel"
         fi
     done
-    printf 'code %s\n' "$(git_ log -1 --format=%H FETCH_HEAD -- apps/web docs/releases)"
+    printf 'code %s\n' "$(git_ log -1 --format=%H FETCH_HEAD -- apps/web "${READS[@]}")"
 }
 
 # Pulls the checkout and builds the site, and the account and the status when the pull changed
