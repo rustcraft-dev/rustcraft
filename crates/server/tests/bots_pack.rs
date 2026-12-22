@@ -817,6 +817,43 @@ fn descent_alone_with_a_bot() {
     until(&mut app, 5 * 20, "the bot gone", |app| bots(app).is_empty());
 }
 
+/// A bot fallen in The Descent waits in the cairn, where it cannot move: another bot goes to
+/// the brazier and brings it back, Ann doing nothing.
+#[test]
+fn a_bot_of_the_descent_brings_a_fallen_partner_back() {
+    let content = content();
+    let hub = hub();
+    let mut app = game_server(
+        "descent",
+        content.path(),
+        &hub,
+        (IVec3::new(-1, 1, -2), IVec3::new(0, 6, 1)),
+        Vec3::new(0.5, 97.0, 5.5),
+    );
+    fill_and_start(&mut app, "max", 3);
+    let fallen = bots(&app)[0];
+    until(&mut app, 20 * 20, "the cordée in the hall", |app| {
+        feet(app, fallen).y < 90.0
+    });
+    ticks(&mut app, 20);
+    app.world_mut()
+        .resource_mut::<ServerWorldMap>()
+        .players
+        .get_mut(&fallen)
+        .unwrap()
+        .health = 0;
+    ticks(&mut app, 2);
+    until(&mut app, 20 * 20, "the bot in the cairn", |app| {
+        map(app).players[&fallen].health > 0
+    });
+    ticks(&mut app, 5);
+    let cairn = feet(&app, fallen);
+    until(&mut app, 90 * 20, "the bot brought back", |app| {
+        feet(app, fallen).distance(cairn) > 2.5
+    });
+    assert!(map(&app).players[&fallen].health > 0);
+}
+
 /// A race down The Pit: the bots slam through the glass and steer clear of the magma well
 /// enough that one of them at least comes to the bottom, long before the ceiling.
 #[test]
