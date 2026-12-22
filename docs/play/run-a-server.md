@@ -64,7 +64,7 @@ same as the game's by default ([Saves](./saves.md#the-game-folder)).
 | `--game-mode <mode>` | `survival` | The game mode of the players, when the world is created: `survival` or `creative`. |
 | `--difficulty <level>` | `normal` | The difficulty, when the world is created: `peaceful`, `easy`, `normal` or `hard`. |
 | `--op <name>` | | Makes this player an operator, in `ops.ron` of the game folder, before the server starts: how a server gets its first operator. May be given several times. |
-| `--auth <mode>` | `offline` | Who may join: `offline` takes anyone under the name they give; `hub` takes only the players logged in to an account of the hub, under its name. |
+| `--auth <mode>` | `offline` | Who may join: `offline` takes anyone under the name they give, an operator's included; `hub` takes only the players logged in to an account of the hub, under its name. |
 | `--hub <url>` | `https://hub.rustcraft.dev` | The hub whose accounts join with `--auth hub`: an `https://` URL, or `http://` to this computer only. |
 | `--public-address <host[:port]>` | | An address players join this server at, as they type it (port 8000 when left out). Needed with `--auth hub`, may be given several times: a player's proof is made for the address they dialed, and one made for another is refused. |
 | `--realm <uuid>` | | Runs the realm of this id of the hub, with `--auth hub`; its token is read from the environment variable `RUSTCRAFT_REALM_TOKEN`, never from an option. Not with `--op`. |
@@ -83,6 +83,11 @@ accounts. List such an address only for a server reached on its own network; the
 warning when local and public addresses are mixed.
 
 ## Operators, bans and the whitelist
+
+**Without `--auth hub`, the server does not check who a player is.** Anyone can join under any
+name, an operator's included, and then has its commands; a banned player comes back under
+another name, and the whitelist lets in whoever gives a name on it. That is fine among people
+who trust each other. Start a server open to anyone with `--auth hub`.
 
 On a dedicated server, the commands are its operators': `/gamemode`, `/give`, `/time`,
 `/weather`, `/difficulty`, `/locate`, `/tp`, the commands of the mods and those below. Any other
