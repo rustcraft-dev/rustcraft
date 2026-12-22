@@ -11,6 +11,7 @@ use std::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         Mutex,
     },
+    time::Duration,
 };
 
 use sha2::{Digest, Sha256};
@@ -38,6 +39,11 @@ const JOIN_FRIEND_FLAG: &str = ".join-friend-flag";
 /// The SHA-256 of every file of a version installed from the Forge, one a line: what the store
 /// keeps for it.
 const FILES: &str = ".files";
+
+/// How many times a file of a version is asked for before its archive is taken instead, and how
+/// long to wait before asking again, longer each time.
+const TRIES: u32 = 3;
+const TRY_AGAIN: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Stage {
@@ -125,7 +131,7 @@ impl From<io::Error> for Error {
 impl From<ureq::Error> for Error {
     fn from(e: ureq::Error) -> Self {
         match e {
-            ureq::Error::Io(e) => Error::Io(e),
+            ureq::Error::Io(e) => Error::Network(e.to_string()),
             e => Error::Network(e.to_string()),
         }
     }
@@ -458,7 +464,7 @@ fn install_files(
             stored_size: Some(file.stored_size),
         };
         let part = layout.downloads().join("blobs").join(&blob.sha256);
-        fetch_blob(&blob, &part, &store.join(&blob.sha256), progress)?;
+        fetch_blob_again(&blob, &part, &store.join(&blob.sha256), progress)?;
     }
 
     // the blobs kept before are checked too: a link of an installed version may have been
@@ -523,6 +529,32 @@ fn safe_path(path: &str) -> Option<PathBuf> {
         safe.push(part);
     }
     (!safe.as_os_str().is_empty()).then_some(safe)
+}
+
+/// `fetch_blob`, tried again when the network failed: one cut among thousands of files does not
+/// cost the whole archive. What was received of the file is kept from one try to the next.
+fn fetch_blob_again(
+    file: &File,
+    part: &Path,
+    destination: &Path,
+    progress: &Progress,
+) -> Result<(), Error> {
+    let before = progress.done.load(Ordering::Relaxed);
+    let mut tries = 1;
+    loop {
+        match fetch_blob(file, part, destination, progress) {
+            Err(Error::Network(_)) if tries < TRIES => {}
+            ended => return ended,
+        }
+        for _ in 0..5 {
+            if progress.cancelled() {
+                return Err(Error::Cancelled);
+            }
+            std::thread::sleep(TRY_AGAIN * tries / 5);
+        }
+        progress.done.store(before, Ordering::Relaxed);
+        tries += 1;
+    }
 }
 
 /// The blob `file` into the store at `destination`, through its download `part`: decoded,
@@ -678,7 +710,8 @@ fn fetch_counted(
         have = 0;
     }
     if have < size || size == 0 {
-        let mut output = if url.starts_with("http://") || url.starts_with("https://") {
+        let remote = url.starts_with("http://") || url.starts_with("https://");
+        let mut output = if remote {
             let mut request = net::agent().get(url);
             if have > 0 {
                 request = request.header("Range", format!("bytes={have}-"));
@@ -704,7 +737,10 @@ fn fetch_counted(
             if progress.cancelled() {
                 return Err(Error::Cancelled);
             }
-            let read = output.0.read(&mut buffer)?;
+            let read = match output.0.read(&mut buffer) {
+                Err(e) if remote => return Err(Error::Network(e.to_string())),
+                read => read?,
+            };
             if read == 0 {
                 break;
             }
@@ -1203,6 +1239,43 @@ pub(crate) mod tests {
         build.files.clear();
         let folder = install(&layout, &build, &Progress::default()).unwrap();
         assert!(folder.join("data/items.ron").is_file());
+    }
+
+    #[test]
+    fn a_cut_of_the_network_does_not_cost_the_whole_archive() {
+        let dir = tempfile::tempdir().unwrap();
+        let test = crate::forge::tests::TestForge::new(&dir.path().join("forge"));
+        let version = "0.29.0-nightly.20261213";
+        let data = b"blocks".repeat(1000);
+        test.release(
+            "nightly",
+            version,
+            &[
+                ("bin/rustcraft", b"#!/bin/sh\n", false, true),
+                ("data/blocks.ron", &data, false, false),
+            ],
+        );
+        let layout = Layout::new(dir.path().join("launcher"));
+        let mut build = forge_build(&test, version);
+        // no archive to fall back on: file by file, or not at all
+        build.files.clear();
+        // the server hangs up the first time each file is asked for
+        let asked = Mutex::new(HashSet::new());
+        build.forge = Some(serve_forge(&test, move |path, body| {
+            let cut = path.contains("/blobs/") && asked.lock().unwrap().insert(path.to_string());
+            (!cut).then_some(body)
+        }));
+        let progress = Progress::default();
+        let folder = install(&layout, &build, &progress).unwrap();
+        assert_eq!(fs::read(folder.join("data/blocks.ron")).unwrap(), data);
+        assert_eq!(progress.fraction(), 1.0, "what was asked twice counts once");
+
+        // a server that never answers is given up on
+        remove(&layout, version).unwrap();
+        build.forge = Some(serve_forge(&test, |path, body| {
+            (!path.contains("/blobs/")).then_some(body)
+        }));
+        assert!(install(&layout, &build, &Progress::default()).is_err());
     }
 
     #[test]
