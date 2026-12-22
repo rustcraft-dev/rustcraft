@@ -9,12 +9,12 @@ use shared::players::air::MAX_AIR;
 use shared::players::game_mode::{GameMode, MAX_HEALTH};
 use shared::players::hunger::MAX_FOOD;
 use shared::players::{Player, PLAYER_HEIGHT};
-use shared::world::{BlockId, ItemId, SEA_LEVEL};
-use shared::CHUNK_SIZE;
+use shared::world::{ItemId, SEA_LEVEL};
 
-use super::game::{enter_game, enter_world, hold_click, slot};
-use super::harness::{Harness, Options, SCREEN, SERVER};
+use super::game::{enter_world, hold_click, slot};
+use super::harness::{Harness, SCREEN, SERVER};
 use super::locator::Locator as L;
+use super::netcode::Session;
 use super::seed::GameFolder;
 use crate::camera::{CameraController, FOV_DEGREES, LAVA_FOG_COLOR, ZOOM_SCALE};
 use crate::player::{CurrentPlayerMarker, HurtVignette, PlayerBody, SNEAK_BODY_SCALE};
@@ -297,71 +297,39 @@ fn holding_c_zooms_and_slows_the_mouse() {
     });
 }
 
-/// Where a player stands at the bottom of a lava lake two blocks deep or more, at the bottom of
-/// a cave of the world of the seed 42, near its spawn. That world has no generation settings in
-/// its `world.ron`, so it is generated as a world saved before them: shallow, its lava at 10.
-fn lava_lake_bottom() -> Vec3 {
-    let generator = WorldGenerator::with(
-        42,
-        &shared::world::WorldGenSettings::legacy(),
-        shared::world::Biomes::classic(),
-    );
-    let centre = generator
-        .spawn_position()
-        .as_ivec3()
-        .div_euclid(IVec3::splat(CHUNK_SIZE));
-    let is_lava = |chunk: &shared::world::Chunk, local: IVec3| {
-        chunk
-            .get(local)
-            .is_some_and(|block| block.id == BlockId::Lava)
-    };
-    for ring in 0..16 {
-        for i in -ring..=ring {
-            for (dx, dz) in [(i, -ring), (i, ring), (-ring, i), (ring, i)] {
-                let chunk_pos = IVec3::new(centre.x + dx, 0, centre.z + dz);
-                let chunk = generator.generate_chunk(chunk_pos);
-                for (local, _) in chunk.iter() {
-                    let deep = (0..2).all(|dy| is_lava(&chunk, local + IVec3::Y * dy));
-                    let floor = local.y > 0
-                        && chunk
-                            .get(local - IVec3::Y)
-                            .is_some_and(|block| block.id != BlockId::Lava);
-                    if deep && floor {
-                        let cell = chunk_pos * CHUNK_SIZE + local;
-                        return Vec3::new(
-                            cell.x as f32 + 0.5,
-                            cell.y as f32 + PLAYER_HEIGHT / 2.0 + 0.01,
-                            cell.z as f32 + 0.5,
-                        );
-                    }
-                }
-            }
-        }
-    }
-    panic!("no lava lake near the spawn");
-}
-
+/// Lava kills in 2.5 s of the server's clock, and a dead player no longer burns: a client slow to
+/// draw would find the player dead without having seen it burn. So the client enters in creative,
+/// which lava spares, and the hits come with the two clocks in lockstep.
 #[test]
-#[ignore = "flaky/broken: #232"]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn a_player_in_lava_burns_loses_health_and_sees_an_orange_fog() {
-    let folder =
-        GameFolder::new()
-            .with_world("Lava")
-            .with_player_at("Lava", "Tester", lava_lake_bottom());
-    // It may die before its hotbar shows
-    let mut h = enter_game(folder, "Lava", Options::default());
-    h.wait_until("the player on fire", SERVER, |w| player(w).is_burning());
-    h.wait_until("a hit of the lava", SERVER, |w| {
-        player(w).health < MAX_HEALTH
-    });
-    // The fog does not wait for the player to live: the lava kills in 2.5 s, which a client
-    // slow to start may spend before its first frames (the flames of the hotbar, which hide
-    // with it at the death, are the fire test's)
+    let mut s = Session::start(false);
+    let h = &mut s.h;
+    h.set_game_mode(GameMode::Creative);
+    // Lava over the head, wide enough for the player to stay in it
+    let body = player(h.world()).position;
+    let feet = (body - Vec3::Y * (PLAYER_HEIGHT / 2.0 - 0.01))
+        .floor()
+        .as_ivec3();
+    let (min, max) = (feet - IVec3::new(2, 0, 2), feet + IVec3::new(2, 3, 2));
+    h.command(&format!(
+        "/fill {} {} {} {} {} {} lava",
+        min.x, min.y, min.z, max.x, max.y, max.z
+    ));
     h.wait_until("the orange fog", SERVER, |w| {
         let mut fogs = w.try_query::<&DistanceFog>().unwrap();
         fogs.iter(w).any(|fog| fog.color == LAVA_FOG_COLOR)
     });
+    assert!(!player(h.world()).is_burning(), "creative burns");
     h.snapshot("lava");
+
+    s.lockstep();
+    let h = &mut s.h;
+    h.command("/gamemode survival");
+    h.wait_until("the player on fire", SERVER, |w| player(w).is_burning());
+    h.wait_until("a hit of the lava", SERVER, |w| {
+        player(w).health < MAX_HEALTH
+    });
     h.wait_for(&L::lang(DEATH_TITLE), SERVER);
     assert!(h.is_visible(&L::lang("death.Lava")));
 }

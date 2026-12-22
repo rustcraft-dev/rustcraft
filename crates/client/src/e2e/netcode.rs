@@ -163,15 +163,15 @@ fn latch_struck(mut seen: MessageReader<PlayerStruckSeen>, mut struck: ResMut<St
 /// The player of the test in the game on a server of its own, with `FRIEND` there too when
 /// `friend`, both standing on the ground, the creatures of the world off. The server's clock is
 /// not held yet.
-struct Session {
-    h: Harness,
+pub(super) struct Session {
+    pub(super) h: Harness,
     clock: server::ServerClock,
     friend: Option<RawClient>,
 }
 
 impl Session {
     #[track_caller]
-    fn start(friend: bool) -> Self {
+    pub(super) fn start(friend: bool) -> Self {
         let clock = server::ServerClock::default();
         let addr = spawn_server(clock.clone());
         let folder = GameFolder::new()
@@ -203,7 +203,7 @@ impl Session {
 
     /// Holds the server's clock, and runs the client's frames in lockstep with it, a tick a
     /// frame from now on.
-    fn lockstep(&mut self) {
+    pub(super) fn lockstep(&mut self) {
         self.clock.hold();
         let h = &mut self.h;
         h.world_mut().insert_resource(Lockstep {
