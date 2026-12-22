@@ -179,6 +179,71 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+    fn a_refusal_before_the_first_frame_does_not_leave_the_renderer_unprepared() {
+        use bevy::app::PluginsState;
+        use bevy::render::pipelined_rendering::PipelinedRenderingPlugin;
+        use bevy::render::render_resource::{BufferDescriptor, BufferUsages};
+        use bevy::render::renderer::RenderDevice;
+        use bevy::render::settings::{InstanceFlags, RenderCreation, WgpuSettings};
+        use bevy::render::{RenderApp, RenderPlugin, RenderStartup};
+
+        #[derive(Resource)]
+        struct Prepared;
+
+        let mut app = App::new();
+        app.insert_resource(render_error_handler());
+        let creating_the_renderer = crate::ui::golden::RENDERER_CREATION
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        app.add_plugins(
+            DefaultPlugins
+                .set(RenderPlugin {
+                    render_creation: RenderCreation::Automatic(Box::new(WgpuSettings {
+                        force_fallback_adapter: true,
+                        instance_flags: InstanceFlags::empty(),
+                        ..default()
+                    })),
+                    ..default()
+                })
+                .set(WindowPlugin {
+                    primary_window: None,
+                    exit_condition: bevy::window::ExitCondition::DontExit,
+                    ..default()
+                })
+                .disable::<bevy::winit::WinitPlugin>()
+                .disable::<bevy::audio::AudioPlugin>()
+                .disable::<bevy::gilrs::GilrsPlugin>()
+                .disable::<bevy::log::LogPlugin>()
+                .disable::<PipelinedRenderingPlugin>(),
+        );
+        drop(creating_the_renderer);
+        app.sub_app_mut(RenderApp)
+            .add_systems(RenderStartup, |mut commands: Commands| {
+                commands.insert_resource(Prepared);
+            });
+        while app.plugins_state() == PluginsState::Adding {
+            std::thread::yield_now();
+        }
+        app.finish();
+        app.cleanup();
+        let device = app.world().resource::<RenderDevice>();
+        // more than it can hold
+        let _ = device.create_buffer(&BufferDescriptor {
+            label: None,
+            size: device.limits().max_buffer_size + 4,
+            usage: BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        app.update();
+        app.update();
+        assert!(app
+            .sub_app(RenderApp)
+            .world()
+            .contains_resource::<Prepared>());
+    }
+
+    #[test]
     fn a_gpu_that_holds_nothing_is_told_from_the_others() {
         assert!(!holds_nothing(&WgpuLimits::downlevel_defaults()));
         for limits in [

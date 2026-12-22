@@ -52,6 +52,10 @@ impl RenderErrorHandler {
     fn handle(&self, error: &RenderError, main_world: &mut World, render_world: &mut World) {
         match self.0(error, main_world, render_world) {
             RenderErrorPolicy::Ignore => {
+                // Rustcraft: the frames need what the startup makes, whatever was ignored before it
+                if render_world.remove_resource::<StartupPending>().is_some() {
+                    render_world.run_schedule(RenderStartup);
+                }
                 // Pretend that didn't happen.
                 render_world.insert_resource(RenderState::Ready);
             }
@@ -109,6 +113,11 @@ pub(crate) enum RenderState {
     /// We are recreating the render context after an error to recover.
     Reinitializing,
 }
+
+/// Rustcraft: an error was caught before [`crate::RenderStartup`] ran, which is still to run if the
+/// error is ignored.
+#[derive(Resource)]
+struct StartupPending;
 
 wgpu_wrapper!(struct WgpuError(wgpu::Error));
 
@@ -188,6 +197,12 @@ impl DeviceErrorHandler {
 /// We need both the main and render world to properly handle errors, so we wedge ourselves into [extract](bevy_app::SubApp::set_extract).
 pub(crate) fn update_state(main_world: &mut World, render_world: &mut World) {
     if let Some(error) = render_world.resource::<DeviceErrorHandler>().poll() {
+        if matches!(
+            render_world.resource::<RenderState>(),
+            RenderState::Initializing
+        ) {
+            render_world.insert_resource(StartupPending);
+        }
         render_world.insert_resource(RenderState::Errored(error));
     };
 
