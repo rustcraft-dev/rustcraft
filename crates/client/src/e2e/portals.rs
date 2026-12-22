@@ -45,7 +45,7 @@ const THROUGH: Vec3 = Vec3::new(12.0, 0.0, -5.0);
 
 /// Waits for the player to stand on the ground with every chunk of the scenes loaded around it,
 /// and returns the cell of its feet.
-fn settle(h: &mut Harness) -> IVec3 {
+pub(super) fn settle(h: &mut Harness) -> IVec3 {
     h.wait_until("the player on the ground", SERVER, |w| {
         let mut players = w
             .try_query_filtered::<&Transform, With<CurrentPlayerMarker>>()
@@ -192,7 +192,7 @@ fn on_screen(h: &mut Harness, point: Vec3) -> Vec2 {
 }
 
 /// The mean colour of the 7 by 7 pixels of `shot` around `at`.
-fn mean_color(shot: &RgbImage, at: Vec2) -> Vec3 {
+pub(super) fn mean_color(shot: &RgbImage, at: Vec2) -> Vec3 {
     let mut sum = Vec3::ZERO;
     for dx in -3..=3 {
         for dy in -3..=3 {

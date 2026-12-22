@@ -3,19 +3,21 @@
 use std::sync::Arc;
 
 use bevy::prelude::*;
-use shared::world::{SkyWell, Veil, SKY_WELL_STEP};
+use shared::world::{BlockData, BlockDirection, BlockId, SkyWell, Veil, SKY_WELL_STEP};
 
 use shared::{DAY_DURATION_IN_TICKS, NOON_IN_DAY};
 
 use super::game::enter_world_with;
 use super::harness::Options;
+use super::portals::{mean_color, settle};
 use super::seed::GameFolder;
 use super::shaders::looking;
 use crate::camera::CameraController;
 use crate::player::CurrentPlayerMarker;
+use crate::world::celestial::SkyLight;
 use crate::world::rendering::climate::WorldSkyWells;
 use crate::world::time::ClientTime;
-use crate::world::ShaderQuality;
+use crate::world::{ClientWorldMap, ShaderQuality};
 
 /// A sea laid over the ground around the player is drawn with the shaders off, whose camera
 /// smooths the edges with four samples a pixel: the pass copies a multisampled depth then
@@ -25,7 +27,7 @@ use crate::world::ShaderQuality;
 fn a_sea_is_drawn_over_a_multisampled_view() {
     let folder = GameFolder::new()
         .with_file("video.ron", "(render_distance: 4)")
-        .with_world("Veil");
+        .with_peaceful_world("Veil");
     let mut h = enter_world_with(folder, "Veil", small_screen());
     let world = h.world_mut();
     let camera = world
@@ -89,7 +91,7 @@ fn small_screen() -> Options {
 fn at_noon(options: Options) -> (super::harness::Harness, Vec3) {
     let folder = GameFolder::new()
         .with_file("video.ron", "(render_distance: 6)")
-        .with_world("Veil");
+        .with_peaceful_world("Veil");
     let mut h = enter_world_with(folder, "Veil", options);
     let world = h.world_mut();
     let camera = world
@@ -169,38 +171,100 @@ fn mean_luma(shot: &image::RgbImage) -> f32 {
     (sum / f64::from(shot.width() * shot.height())) as f32
 }
 
-/// Under a thick sea at noon with the shaders at High, the ground is lit by a dimmer light than
-/// without it, but never black: the sky and the clouds still light it, and the thickest clouds
-/// let 0.65 of the sun through (`SHADE_LEAST`), so the view is about 5 % dimmer (the shaders off
-/// keep it within 2 %). Looking up, the player sees the underside of the clouds, grey, not the
-/// blue sky through them (it was the colour of the sky's light on the deck, which reads as the
-/// sky), and shaped, not one flat colour (it was a deck cut flat at the veil's bottom, lit the
-/// same all over).
+/// Lays a stone floor before the player, cleared of the terrain, with a slab hung `SLAB_HEIGHT`
+/// over it, and returns the middle of the slab, on its underside.
+fn build_slab(h: &mut super::harness::Harness) -> Vec3 {
+    let feet = settle(h);
+    let world = h.world_mut();
+    let blocks = &mut world.resource_mut::<ClientWorldMap>().blocks;
+    for (x, z) in (-10..=10).flat_map(|x| (4..=24).map(move |z| (x, z))) {
+        for y in 0..=SLAB_HEIGHT {
+            blocks.remove_block(feet + IVec3::new(x, y, z));
+        }
+        let stone = BlockData::new(BlockId::Stone, BlockDirection::Front);
+        blocks.set_block(feet + IVec3::new(x, -1, z), stone);
+        if x.abs() <= 2 && (z - 14).abs() <= 2 {
+            blocks.set_block(feet + IVec3::new(x, SLAB_HEIGHT, z), stone);
+        }
+    }
+    // Meshed and drawn
+    h.frames(60);
+    feet.as_vec3() + Vec3::new(0.5, SLAB_HEIGHT as f32, 14.5)
+}
+
+/// How high the slab of `build_slab` hangs over its floor, in blocks.
+const SLAB_HEIGHT: i32 = 6;
+
+/// How bright the floor under `slab` is in the sun and in the shadow of the slab, looked at from
+/// `eye`: both in one picture, so that the hour and the clouds that drift by are the same.
+fn sun_and_shadow(h: &mut super::harness::Harness, eye: Vec3, slab: Vec3) -> (f32, f32) {
+    look(h, eye, slab - Vec3::Y * SLAB_HEIGHT as f32);
+    // The view never holds still under drifting clouds: the sea only has to be drawn
+    h.frames(40);
+    let world = h.world_mut();
+    let to_sun = world
+        .query_filtered::<&GlobalTransform, With<SkyLight>>()
+        .single(world)
+        .unwrap()
+        .back();
+    // Where the slab's shadow falls, and beside it, out of it, as far from the camera
+    let shadow = slab - to_sun * (SLAB_HEIGHT as f32 / to_sun.y);
+    let points = [shadow + Vec3::X * 6., shadow - Vec3::X * 6., shadow];
+    let (camera, transform) = world
+        .query_filtered::<(&Camera, &GlobalTransform), With<Camera3d>>()
+        .iter(world)
+        .next()
+        .unwrap();
+    let [left, right, shadow] =
+        points.map(|point| camera.world_to_viewport(transform, point).unwrap());
+    let shot = h.screenshot();
+    let luma = |at| mean_color(&shot, at).dot(Vec3::new(0.3, 0.59, 0.11));
+    ((luma(left) + luma(right)) / 2., luma(shadow))
+}
+
+/// Under a thick sea at noon with the shaders at High, the sun comes through the clouds dimmed
+/// (`SHADE_LEAST`), and the light of the clouds fills the shadows (`UNDER_VEIL_AMBIENT`): the
+/// shadow of a slab stands out less from the floor beside it than under the open sky, and the
+/// floor is never black. How bright the floor is as a whole is not tested: the two lights are
+/// tuned one against the other. Looking up, the player sees the underside of the clouds, grey,
+/// not the blue sky through them (it was the colour of the sky's light on the deck, which reads
+/// as the sky), and shaped, not one flat colour (it was a deck cut flat at the veil's bottom, lit
+/// the same all over).
 #[test]
-#[ignore = "flaky/broken: #233"]
-fn a_sea_shades_the_ground_under_it_and_shows_its_underside_from_below() {
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn a_sea_softens_the_shadows_under_it_and_shows_its_underside_from_below() {
     let (mut h, player) = at_noon(Options {
         shaders: Some(ShaderQuality::High),
         ..Options::default()
     });
-    let eye = player + Vec3::Y * 30.;
-    let ground = player + Vec3::new(0., 0., 40.);
-    look(&mut h, eye, ground);
-    let open = steady_luma(&mut h);
+    let slab = build_slab(&mut h);
+    // Over the floor, beside the slab, which hides neither the shadow nor the sun
+    let eye = player + Vec3::new(0., 24., -4.);
+    let (sun, shadow) = sun_and_shadow(&mut h, eye, slab);
+    h.snapshot("open");
+    assert!(sun > shadow, "a shadow under the open sky: {sun}, {shadow}");
     h.world_mut().insert_resource(veiled_wells(player));
-    look(&mut h, eye, ground);
-    let veiled = steady_luma(&mut h);
+    let (veiled_sun, veiled_shadow) = sun_and_shadow(&mut h, eye, slab);
+    h.snapshot("veiled");
     assert!(!h.has_exited(), "the game stopped while drawing the sea");
     assert!(
-        veiled < open * 0.97 && veiled > open * 0.3,
-        "the ground under the sea is dimmer, not black: {veiled} against {open}"
+        veiled_sun / veiled_shadow < sun / shadow,
+        "the sea softens the shadow: {veiled_sun} beside {veiled_shadow} under it, {sun} beside \
+         {shadow} under the open sky"
+    );
+    assert!(
+        veiled_sun > sun * 0.3,
+        "the ground under the sea is not black: {veiled_sun} against {sun}"
     );
     look(&mut h, eye, eye + Vec3::new(0., 40., 1.));
     let shot = h.screenshot();
+    h.snapshot("underside");
+    // Around the middle of the view, not on it: the reticle is there
     let (w, height) = shot.dimensions();
-    let [r, g, b] = shot.get_pixel(w / 2, height / 2).0.map(i32::from);
+    let middle = Vec2::new(w as f32, height as f32) / 2.;
+    let [r, g, b] = mean_color(&shot, middle + Vec2::splat(40.)).to_array();
     assert!(
-        r.min(g).min(b) > 60 && b - r < 30,
+        r.min(g).min(b) > 60. && b - r < 30.,
         "the underside of the clouds is grey, not the sky: {r},{g},{b}"
     );
     let spread = luma_spread(&shot);
