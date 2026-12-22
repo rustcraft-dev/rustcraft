@@ -566,7 +566,7 @@
 			border-top: 0;
 		}
 		.versions ol {
-			display: flex;
+			flex-direction: row;
 			gap: 4px;
 			width: max-content;
 			padding: 6px var(--gutter);
