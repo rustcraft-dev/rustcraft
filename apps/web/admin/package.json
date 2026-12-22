@@ -20,15 +20,15 @@
 		"@sveltejs/adapter-static": "^4.0.1",
 		"@sveltejs/kit": "^3.5.3",
 		"@sveltejs/vite-plugin-svelte": "^7.3.3",
-		"svelte": "^5.60.2",
+		"svelte": "^5.61.1",
 		"svelte-check": "^4.8.1",
 		"typescript": "^6.0.3",
 		"vite": "^8.4.4"
 	},
 	"dependencies": {
 		"@rustcraft/ui": "workspace:*",
-		"@ui-sdk/core": "0.1.0-beta.17",
-		"@ui-sdk/svelte": "0.1.0-beta.17",
+		"@ui-sdk/core": "0.1.0-beta.26",
+		"@ui-sdk/svelte": "0.1.0-beta.26",
 		"uplot": "^1.6.32"
 	}
 }
