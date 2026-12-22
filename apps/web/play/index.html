@@ -332,6 +332,8 @@
       $("loading").hidden = true;
       $("no-webgpu").hidden = true;
       $("error").hidden = false;
+      // the game held the mouse: its buttons need it
+      document.exitPointerLock?.();
       $("error-copy").onclick = () => navigator.clipboard?.writeText(
         `${message}\n\nbuild ${rustcraftBuild?.commit ?? "?"}\n${navigator.userAgent}`);
     }
@@ -395,6 +397,19 @@
         for (const name in device.limits) limits[name] = device.limits[name];
         Object.defineProperty(device, "limits", { value: Object.freeze(limits) });
         Object.defineProperty(device, "features", { value: new Set(device.features) });
+        // A device lost (the driver restarted, the browser took it back from a page left in the
+        // background) draws nothing any more, and the game keeps its last frame: say it. One the
+        // game destroys itself is not lost; Chrome gives the reason "destroyed" to others too.
+        let destroyed = false;
+        device.destroy = () => {
+          destroyed = true;
+          GPUDevice.prototype.destroy.call(device);
+        };
+        device.lost.then(({ message }) => {
+          if (!destroyed) {
+            showFatal(`The browser took the graphics card back from the game. ${message}`.trim());
+          }
+        });
         return device;
       };
       // The browser only says a pipeline is invalid: log each module it refused with the lines

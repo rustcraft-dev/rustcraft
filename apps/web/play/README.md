@@ -34,7 +34,7 @@ logs in with a hub account. No solo world: a page cannot run the server.
   and starts the game; the game calls `rustcraftReady()` after its first frames, and the screen
   goes. Before anything, it checks WebGPU (`navigator.gpu`, `requestAdapter`) and says which
   browsers work when it is missing. A panic calls `rustcraftFatal(message)`, which shows an
-  error card and sends the crash. It logs each WGSL module the browser refuses, with the lines around the error, as
+  error card and sends the crash; so does the loss of the GPU device. It logs each WGSL module the browser refuses, with the lines around the error, as
   `WGSL error`.
 - **The game folder** is the empty path in a page (`client::web::game_folder`), and its files
   are entries of the page's `localStorage` under their path, `rustcraft:<path>`
