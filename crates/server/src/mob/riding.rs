@@ -196,6 +196,8 @@ pub fn riding_system(mut world_map: ResMut<ServerWorldMap>, mut seated: Local<Op
             mob.rotation = Quat::from_rotation_y(riding.heading);
             mob.velocity = player.velocity;
             mob.on_ground = player.on_ground;
+            // Its fall is its rider's (`movement::MovementOutcome::fallen`)
+            mob.fall_distance = 0.0;
             let speed = player.velocity.with_y(0.0).length();
             mob.action = ridden_action(&riding, speed, player.on_ground);
             mob.target = shared::world::MobTarget::None;

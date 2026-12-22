@@ -56,6 +56,7 @@ Upadek z 3 bloków lub mniej nie szkodzi. Powyżej tego odnosisz **1 punkt na bl
 
 - Lądowanie w wodzie, wspinanie się po [[Ladder|drabinie]] albo latanie zeruje upadek.
 - Jazda na [[mob:Horse|koniu]] odejmuje 3 bloki od twojego upadku.
+- Upadek rani zwierzęta i wrogie stworzenia tak samo jak ciebie, z wyjątkiem: [[mob:Cat]] i [[mob:Chicken]]. Twój wierzchowiec otrzymuje takie same obrażenia jak ty.
 - Z [[KneePads|nakolannikami]] naciśnięcie Ślizg / przewrót dokładnie w chwili lądowania, trochę przed albo po, robi **przewrót** do przodu: bloki ponad bezpieczne 3 liczą się w połowie, a przewrót zamienia część upadku w prędkość. Zobacz [[guide:controls|Sterowanie]].
 - Śmiertelny upadek w ciągu 3 sekund od trafienia przez stworzenie jest przypisywany temu stworzeniu: „zrzucił cię z krawędzi”.
 

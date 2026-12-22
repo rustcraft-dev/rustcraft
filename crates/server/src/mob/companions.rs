@@ -70,7 +70,8 @@ pub fn nearest_cat(cats: &[Vec3], position: Vec3, flat: bool) -> Option<Vec3> {
 }
 
 /// What the mobs of a step know of one another: where the tamed cats are, the box of each mob,
-/// and the bites of the wolves, which `apply_bites` lands once every mob moved.
+/// and the bites of the wolves and the landings, applied once every mob moved (`apply_bites`,
+/// `falls::apply_falls`).
 #[derive(Default)]
 pub struct Pack {
     pub cats: Vec<Vec3>,
@@ -78,6 +79,8 @@ pub struct Pack {
     pub boxes: HashMap<MobId, (Vec3, Vec3)>,
     /// The wolf that bites, and its prey.
     pub bites: Vec<(MobId, MobId)>,
+    /// The mobs that landed, and the blocks each fell, which `falls::apply_falls` hurts them by.
+    pub falls: Vec<(MobId, f32)>,
 }
 
 impl Pack {
@@ -97,6 +100,7 @@ impl Pack {
                 })
                 .collect(),
             bites: Vec::new(),
+            falls: Vec::new(),
         }
     }
 }

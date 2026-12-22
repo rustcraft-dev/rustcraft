@@ -56,6 +56,7 @@ Ein Sturz von 3 Blöcken oder weniger schadet nicht. Darüber verlierst du **1 P
 
 - Im Wasser zu landen, eine [[Ladder]] zu greifen oder zu fliegen setzt den Fall zurück.
 - Auf einem [[mob:Horse]] zu reiten zieht 3 Blöcke vom Fall ab.
+- Ein Sturz verletzt Tiere und feindliche Kreaturen genauso wie dich, außer [[mob:Cat]] und [[mob:Chicken]]. Dein Reittier erleidet denselben Schaden wie du.
 - Mit den [[KneePads]] drückst du bei der Landung (kurz davor oder danach) Rutschen / Rollen und **rollst** vorwärts: Die Blöcke jenseits der sicheren 3 zählen halb, und das Abrollen wandelt einen Teil des Sturzes in Tempo um. Siehe [[guide:controls|Steuerung]].
 - Ein tödlicher Sturz innerhalb von 3 Sekunden nach dem Treffer einer Kreatur geht auf deren Konto: „Von einem Vorsprung gestoßen“.
 

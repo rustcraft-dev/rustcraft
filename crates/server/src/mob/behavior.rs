@@ -9,7 +9,7 @@ use std::ops::Range;
 
 use bevy::math::{ops::atan2, IVec2, IVec3, Quat, Vec3};
 use bevy::shape::Aabb3d;
-use bevy_ecs::system::ResMut;
+use bevy_ecs::system::{Res, ResMut};
 use rand::Rng;
 use shared::world::hostiles::Difficulty;
 use shared::{
@@ -23,7 +23,7 @@ use shared::{
     },
     world::{
         crystals::body_pull, BlockHitbox, BlockId, BlockTransparency, ChunkMap, MobAction, MobId,
-        MobKind, MobTarget, Passage, Passer, ServerMob, Shy,
+        MobKind, MobTarget, Passage, Passer, ServerMob, Shy, WorldRules,
     },
     TICKS_PER_SECOND,
 };
@@ -150,7 +150,7 @@ fn grazes(kind: MobKind) -> bool {
         && kind.is_animal()
 }
 
-pub fn mob_behavior_system(mut world_map: ResMut<ServerWorldMap>) {
+pub fn mob_behavior_system(mut world_map: ResMut<ServerWorldMap>, rules: Option<Res<WorldRules>>) {
     shared::perf_scope!("server.mobs.behavior");
     // a system of the world rate (`dispatcher::on_world_tick`)
     let delta = shared::WORLD_TICK_SECS;
@@ -194,6 +194,15 @@ pub fn mob_behavior_system(mut world_map: ResMut<ServerWorldMap>) {
     );
     drop(step_span);
     let rng = &mut rand::thread_rng();
+    super::falls::apply_falls(
+        std::mem::take(&mut pack.falls),
+        &rules.map_or_else(WorldRules::default, |rules| *rules),
+        mobs,
+        changed_mobs,
+        slain_mobs,
+        dropped_items,
+        rng,
+    );
     super::companions::apply_bites(
         pack.bites,
         mobs,
@@ -384,8 +393,14 @@ fn step_mob(
         // Water brakes a swimmer at once, as it does a player's knock back
         mob.velocity = Vec3::ZERO;
         mob.on_ground = false;
-    } else if !float(mob, chunks, delta) {
-        apply_gravity(mob, chunks, delta);
+        mob.fall_distance = 0.0;
+    } else if float(mob, chunks, delta) {
+        mob.fall_distance = 0.0;
+    } else {
+        let fallen = apply_gravity(mob, chunks, delta);
+        if fallen > 0.0 {
+            pack.falls.push((id, fallen));
+        }
     }
     if pass_through_portal(mob, chunks, start) {
         return None;
@@ -698,6 +713,7 @@ fn follow_owner(
         let feet = owner.position - Vec3::Y * (owner.height / 2.0);
         mob.position = beside(mob, chunks, feet).unwrap_or(feet + Vec3::Y * (mob.height / 2.0));
         mob.velocity = Vec3::ZERO;
+        mob.fall_distance = 0.0;
         // The clients show it there at once, as through a portal
         mob.passes = mob.passes.wrapping_add(1);
         rest(mob, rng);
@@ -966,12 +982,13 @@ pub(super) fn may_move_to(mob: &ServerMob, chunks: &ChunkMap, position: Vec3) ->
 /// In the field of a gravity crystal (`crystals::body_pull` of its centre) it falls along the
 /// field's pull instead (`fall_along`). Down, it falls with the weight of where it is: that of
 /// the world, or of a gravity generator's room in a station, and none where nothing weighs.
-pub(super) fn apply_gravity(mob: &mut ServerMob, chunks: &ChunkMap, delta: f32) {
+///
+/// Returns the blocks it fell when it lands (`ServerMob::fall_distance`), 0 otherwise.
+pub(super) fn apply_gravity(mob: &mut ServerMob, chunks: &ChunkMap, delta: f32) -> f32 {
     let half = Vec3::new(mob.width, mob.height, mob.depth) / 2.0;
     let pull = body_pull(chunks, mob.position, half);
     if pull.gravity != Gravity::Down {
-        fall_along(mob, chunks, pull.gravity, delta);
-        return;
+        return fall_along(mob, chunks, pull.gravity, delta);
     }
     let gravity = GRAVITY * pull.weight;
     if !mob.on_ground {
@@ -991,12 +1008,14 @@ pub(super) fn apply_gravity(mob: &mut ServerMob, chunks: &ChunkMap, delta: f32) 
             // Bumping into a ceiling is not landing
             mob.on_ground = mob.velocity.y <= 0.0;
             mob.velocity.y = 0.0;
-            return;
+            return super::falls::land(mob, chunks, moved);
         }
         mob.position = moved;
+        super::falls::count(mob, distance / steps, pull.weight);
     }
     mob.on_ground = false;
     mob.velocity.y = (mob.velocity.y + gravity * delta / 2.0).max(-TERMINAL_VELOCITY);
+    0.0
 }
 
 /// `apply_gravity` in the field of a crystal pulling along `gravity`, not `Down`: the mob does
@@ -1005,7 +1024,7 @@ pub(super) fn apply_gravity(mob: &mut ServerMob, chunks: &ChunkMap, delta: f32) 
 /// jumps and the hop of a blow take it off that wall; its box is tested by steps of
 /// `MAX_FLIGHT_STEP` at most, as for its fall, so it goes into no block. A mob resting there
 /// is pulled again at each step, and lands again: it stays on the ground.
-fn fall_along(mob: &mut ServerMob, chunks: &ChunkMap, gravity: Gravity, delta: f32) {
+fn fall_along(mob: &mut ServerMob, chunks: &ChunkMap, gravity: Gravity, delta: f32) -> f32 {
     mob.velocity.y = (mob.velocity.y + GRAVITY * delta).max(-TERMINAL_VELOCITY);
     mob.velocity.y = mob.velocity.y.min(MAX_UPWARD_VELOCITY);
     let distance = mob.velocity.y * delta;
@@ -1016,11 +1035,13 @@ fn fall_along(mob: &mut ServerMob, chunks: &ChunkMap, gravity: Gravity, delta: f
             // Bumping into what is over it is not landing
             mob.on_ground = mob.velocity.y <= 0.0;
             mob.velocity.y = 0.0;
-            return;
+            return super::falls::land(mob, chunks, moved);
         }
         mob.position = moved;
+        super::falls::count(mob, distance / steps, 1.0);
     }
     mob.on_ground = false;
+    0.0
 }
 
 pub(super) fn jump(mob: &mut ServerMob) {

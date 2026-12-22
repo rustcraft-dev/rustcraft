@@ -1252,7 +1252,12 @@ pub fn handle_player_inputs_system(
             let damage = player
                 .inventory
                 .cushioned_fall(landing_damage(fallen, player.jump_boost));
-            player.hurt(rules.fall_hurt(damage), DamageSource::Fall);
+            let damage = rules.fall_hurt(damage);
+            player.hurt(damage, DamageSource::Fall);
+            // Its steed lands as hard (`companions::bear_mount_blows`)
+            if player.riding.is_some_and(|riding| riding.kind.is_steed()) {
+                player.mount_blows += damage;
+            }
         }
         if let Some(speed) = outcome.crashed.filter(|_| rules.fall_damage) {
             player.hurt(impact_damage(speed), DamageSource::Crash);

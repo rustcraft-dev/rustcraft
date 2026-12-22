@@ -56,6 +56,7 @@ Una caída de 3 bloques o menos no hace daño. A partir de ahí recibes **1 punt
 
 - Caer en el agua, subir a una [[Ladder]] o volar reinicia la caída.
 - Montar un [[mob:Horse]] resta 3 bloques a tu caída.
+- Una caída hiere a los animales y a las criaturas hostiles igual que a ti, salvo [[mob:Cat]] y [[mob:Chicken]]. Tu montura recibe el mismo daño que tú.
 - Con las [[KneePads]], pulsar Deslizarse / rodar justo al aterrizar, un poco antes o después, te hace **rodar** hacia delante: los bloques más allá de los 3 seguros cuentan la mitad, y la voltereta convierte parte de la caída en velocidad. Mira [[guide:controls|Controles]].
 - Una caída mortal en los 3 segundos tras un golpe de una criatura se atribuye a esa criatura: “te ha tirado por un borde”.
 

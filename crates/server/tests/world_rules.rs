@@ -10,8 +10,12 @@ use shared::messages::{NetworkAction, PlayerFrameInput};
 use shared::players::blocks::HIT_MS;
 use shared::players::constants::EYE_HEIGHT;
 use shared::players::game_mode::{DamageSource, GameMode, MAX_HEALTH, REGENERATION_TICKS};
+use shared::players::riding::Riding;
 use shared::players::{Player, PLAYER_HEIGHT};
-use shared::world::{BlockId, ChunkMap, ItemId, ItemStack, WeatherKind, WorldRules};
+use shared::world::{
+    BlockId, ChunkMap, HorseTraits, ItemId, ItemStack, MobId, MobKind, ServerMob, WeatherKind,
+    WorldRules,
+};
 use shared::DAY_DURATION_IN_TICKS;
 
 const ID: u64 = 1;
@@ -202,6 +206,33 @@ fn without_fall_damage_a_fall_hurts_nothing() {
         assert!(player(&app).position.y < 3.0, "it fell");
         let health = player(&app).health;
         assert_eq!(health == MAX_HEALTH, !rules.fall_damage, "{health}");
+    }
+}
+
+#[test]
+fn a_steed_that_lands_with_its_rider_is_hurt_with_it() {
+    for rules in [WorldRules::default(), rules_without("fall_damage")] {
+        const STEED: MobId = 7;
+        let kind = MobKind::Horse;
+        let mut world = world(BlockId::Stone, GameMode::Survival);
+        let traits = HorseTraits::of_kind(kind, &mut rand::thread_rng());
+        // 10 blocks over the floor: neither dies of it
+        let at = ServerMob::standing_at(kind, 0.5, 11.0, 0.5);
+        let mut steed = ServerMob::new(kind, at);
+        steed.horse = Some(traits);
+        steed.saddled = true;
+        steed.riders[0] = Some(ID);
+        world.mobs.insert(STEED, steed);
+        let riding = Riding::steed(STEED, kind, &traits, 0.0);
+        let rider = world.players.get_mut(&ID).unwrap();
+        rider.riding = Some(riding);
+        rider.position = at + riding.seat_offset();
+        let mut app = app_with(world, rules);
+        hold(&mut app, &[], 60);
+        let steed = &map(&app).mobs[&STEED];
+        assert!(player(&app).riding.is_some() && steed.position.y < 3.0);
+        assert_eq!(steed.damage > 0, rules.fall_damage, "{}", steed.damage);
+        assert_eq!(player(&app).health < MAX_HEALTH, rules.fall_damage);
     }
 }
 

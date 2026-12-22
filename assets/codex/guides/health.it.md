@@ -56,6 +56,7 @@ Una caduta di 3 blocchi o meno non fa alcun male. Oltre, subisci **1 punto per b
 
 - Atterrare in acqua, salire una [[Ladder]] o volare azzera la caduta.
 - Cavalcare un [[mob:Horse]] toglie 3 blocchi alla tua caduta.
+- Una caduta ferisce gli animali e le creature ostili come te, tranne [[mob:Cat]] e [[mob:Chicken]]. La tua cavalcatura subisce gli stessi danni che subisci tu.
 - Indossando le [[KneePads]], premere Scivolata / capriola appena atterri, poco prima o subito dopo, ti fa fare una **capriola** in avanti: i blocchi oltre i 3 sicuri contano metà, e la capriola trasforma parte della caduta in velocità. Vedi [[guide:controls|Controlli]].
 - Una caduta mortale entro 3 secondi dal colpo di una creatura viene attribuita a quella creatura: “ti ha spinto giù da una sporgenza”.
 

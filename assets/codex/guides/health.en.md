@@ -56,6 +56,7 @@ A fall of 3 blocks or less does no harm. Beyond that you take **1 point per bloc
 
 - Landing in water, climbing a [[Ladder]] or flying resets the fall.
 - Riding a [[mob:Horse]] takes 3 blocks off your fall.
+- The animals and the hostile creatures are hurt by a fall as you are, but the [[mob:Cat]] and the [[mob:Chicken]]. The steed you ride takes the same damage as you.
 - Wearing the [[KneePads]], pressing Slide / roll just as you land, a little before or after, **rolls** you forward: the blocks beyond the safe 3 count half, and the roll turns part of the fall into speed. See [[guide:controls|Controls]].
 - A fatal fall within 3 seconds of a hit by a creature is blamed on that creature: "threw you off a ledge".
 

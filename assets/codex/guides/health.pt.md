@@ -56,6 +56,7 @@ Uma queda de 3 blocos ou menos não faz mal. Além disso, você sofre **1 ponto 
 
 - Cair na água, subir em uma [[Ladder]] ou voar zera a queda.
 - Montar um [[mob:Horse]] reduz em 3 blocos a sua queda.
+- Uma queda fere os animais e as criaturas hostis como fere você, exceto [[mob:Cat]] e [[mob:Chicken]]. Sua montaria sofre o mesmo dano que você.
 - Usando as [[KneePads]], pressionar Deslizar / rolar bem na hora de pousar, um pouco antes ou depois, faz você **rolar** para a frente: os blocos além dos 3 seguros contam metade, e o rolamento transforma parte da queda em velocidade. Veja [[guide:controls|Controles]].
 - Uma queda fatal dentro de 3 segundos após um golpe de uma criatura é atribuída a ela: "jogou você de um penhasco".
 

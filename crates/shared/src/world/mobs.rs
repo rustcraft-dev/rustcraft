@@ -636,6 +636,17 @@ impl MobKind {
             && !self.is_scripted()
     }
 
+    /// Whether a fall hurts mobs of this kind, as it does a player: the animals and the
+    /// hostiles, but the cat, which lands on its feet, the chicken, which flaps down, and the
+    /// boss and the guardians, which fight in their halls. A pack kind's mod decides what hurts
+    /// it.
+    pub fn is_hurt_by_falls(self) -> bool {
+        (self.is_animal() || self.is_hostile())
+            && !self.is_unique()
+            && !self.is_scripted()
+            && !matches!(self, MobKind::Cat | MobKind::Chicken)
+    }
+
     /// Whether an animal of this kind goes at the player who strikes it, instead of running away:
     /// one the files give a hunt and a strike.
     pub fn strikes_back(self) -> bool {
@@ -1219,6 +1230,10 @@ pub struct ServerMob {
     /// those of a save from before the schools.
     #[serde(default)]
     pub school: Option<crate::world::school::School>,
+    /// The blocks the mob fell since it last stood, swam, flew or rose, counted by its weight as
+    /// a player's (`Player::fall_distance`). Neither saved nor sent.
+    #[serde(skip)]
+    pub fall_distance: f32,
 }
 
 /// The engine of a furnace minecart: how long it still pushes itself, and which way.
@@ -1326,6 +1341,7 @@ impl ServerMob {
                 .then(|| crate::world::giants::Giant::new(kind.native_size().unwrap_or(1.0))),
             touched: None,
             school: None,
+            fall_distance: 0.0,
         }
     }
 

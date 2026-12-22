@@ -1113,6 +1113,7 @@ mod tests {
                 touched: None,
                 giant: None,
                 school: None,
+                fall_distance: 0.0,
             },
         };
         for (message, expected) in [
