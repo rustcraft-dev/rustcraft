@@ -3225,8 +3225,10 @@ fn a_shot_reaches_every_other_player_before_its_portal() {
     alice.send(shoot(45, NetworkAction::LeftClick, far));
     let nowhere = Transform::from_translation(Vec3::NAN).looking_to(Vec3::Y, Vec3::Z);
     alice.send(shoot(46, NetworkAction::RightClick, nowhere));
-    alice.send(shoot(47, NetworkAction::LeftClick, up));
-    sync_with_server(&mut alice, 48);
+    // the button goes up before the next click: the input from nowhere is dropped whole
+    sync_with_server(&mut alice, 47);
+    alice.send(shoot(48, NetworkAction::LeftClick, up));
+    sync_with_server(&mut alice, 49);
     let told = bob.wait_for("the honest shot", |m| match m {
         ServerToClientMessage::PortalShot { from, color, .. } => Some((*from, *color)),
         _ => None,
