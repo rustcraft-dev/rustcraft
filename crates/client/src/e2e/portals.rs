@@ -1250,9 +1250,10 @@ fn difference(a: &RgbImage, b: &RgbImage) -> f32 {
     total as f32 / a.as_raw().len() as f32
 }
 
-/// Whether the pixel `(x, y)` of a shot of the window is under the minimap, at its top-right.
+/// Whether the pixel `(x, y)` of a shot of the window is under the minimap, at its top-right, or
+/// under the count of the frames a second below it, whose digits change from a shot to the next.
 fn under_the_minimap(x: f32, y: f32) -> bool {
-    x >= 1090.0 && y <= 240.0
+    x >= 1090.0 && y <= 264.0
 }
 
 /// Whether the pixel `(x, y)` of a shot of the window is over the chat, at its bottom-left, where
@@ -2219,9 +2220,13 @@ fn falling_out_of_a_ceiling_portal_the_eye_is_never_drawn_in_the_ceiling() {
     // again
     for fall in 0..10 {
         if fall > 0 {
+            let landed = local_player(h.world()).unwrap().position.y;
             h.command(&format!("/tp {} {} {}", feet.x, feet.y, feet.z));
+            // Or out of the ceiling already, higher than it was: a slow frame falls through at once
             h.wait_until("the player back on the blue portal", SERVER, |w| {
-                local_player(w).is_some_and(|player| player.position.x < start.x as f32 + 2.0)
+                local_player(w).is_some_and(|player| {
+                    player.position.x < start.x as f32 + 2.0 || player.position.y > landed + 0.5
+                })
             });
         }
         let mut passed = None;
