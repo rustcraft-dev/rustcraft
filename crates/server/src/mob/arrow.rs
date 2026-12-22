@@ -27,7 +27,7 @@ use shared::{
     TICKS_PER_SECOND,
 };
 
-use super::combat::{drop_loot, loot, wound};
+use super::combat::{drop_remains, wound};
 use crate::edges::beside;
 use crate::init::RealtimeTick;
 use crate::world::{data::ServerWorldMap, dropped_items::within_reach};
@@ -407,10 +407,9 @@ fn fly(
                         if let Some(shooter) = map.players.get_mut(&flight.shooter) {
                             shooter.beat(mob.kind);
                         }
-                        let (drops, position) = (loot(mob, rng), mob.position);
-                        drop_loot(&mut map.dropped_items, drops, position);
-                        let points = mob.experience();
-                        map.dropped_items.drop_orb(points, position, rng);
+                        drop_remains(&mut map.dropped_items, mob, rng);
+                        map.dropped_items
+                            .drop_orb(mob.experience(), mob.position, rng);
                         map.mobs.remove(id);
                         map.changed_mobs.remove(id);
                         map.slain_mobs.insert(*id);
@@ -497,10 +496,9 @@ fn burst(flight: &ArrowFlight, at: Vec3, map: &mut ServerWorldMap, rng: &mut imp
             if let Some(shooter) = map.players.get_mut(&flight.shooter) {
                 shooter.beat(mob.kind);
             }
-            let (drops, position) = (loot(mob, rng), mob.position);
-            drop_loot(&mut map.dropped_items, drops, position);
-            let points = mob.experience();
-            map.dropped_items.drop_orb(points, position, rng);
+            drop_remains(&mut map.dropped_items, mob, rng);
+            map.dropped_items
+                .drop_orb(mob.experience(), mob.position, rng);
             map.mobs.remove(&id);
             map.changed_mobs.remove(&id);
             map.slain_mobs.insert(id);

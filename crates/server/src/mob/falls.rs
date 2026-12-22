@@ -82,7 +82,7 @@ pub(super) fn apply_falls(
             let dead = mobs.remove(&id).expect("the mob that landed");
             changed.remove(&id);
             slain.insert(id);
-            super::combat::drop_loot(items, super::combat::loot(&dead, rng), dead.position);
+            super::combat::drop_remains(items, &dead, rng);
             items.drop_orb(dead.experience(), dead.position, rng);
         }
     }

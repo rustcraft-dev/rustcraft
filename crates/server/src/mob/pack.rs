@@ -72,7 +72,8 @@ pub fn take_back(
 }
 
 /// Drops what the pack of `mob`, dead, held where it was: the stacks as they are, enchanted or
-/// worn. The chest itself is of its loot (`combat::loot`).
+/// worn. The chest itself is of its loot (`combat::loot`), with which it falls
+/// (`combat::drop_remains`).
 pub fn drop_pack(items: &mut DroppedItems, mob: &ServerMob) {
     let Some(pack) = &mob.pack else {
         return;
@@ -85,7 +86,13 @@ pub fn drop_pack(items: &mut DroppedItems, mob: &ServerMob) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shared::world::{Container, ItemId, ItemStack};
+    use crate::mob::{arrow, combat, companions, falls};
+    use crate::world::data::ServerWorldMap;
+    use crate::world::explosion::{explode, Blast};
+    use bevy::ecs::system::RunSystemOnce;
+    use rand::{rngs::StdRng, SeedableRng};
+    use shared::players::{bow::BowShot, riding::Riding};
+    use shared::world::{Container, ItemId, ItemStack, WorldRules};
 
     #[test]
     fn a_pack_is_lent_to_its_owner_near_it_and_taken_back_with_what_it_put_in() {
@@ -121,5 +128,141 @@ mod tests {
 
         ann.position = Vec3::X * 20.0;
         assert_eq!(lend(&ann, &input, &mobs, &mut chunks), None, "out of reach");
+    }
+
+    const DONKEY: MobId = 9;
+
+    /// A donkey about to die, at the origin of a world of air, with a diamond in its chest.
+    fn dying_donkey() -> ServerWorldMap {
+        let mut donkey = ServerMob::new(MobKind::Donkey, Vec3::ZERO);
+        let mut pack = Container::default();
+        pack.slots[5] = Some(ItemStack {
+            item_id: ItemId::Diamond,
+            item_type: ItemId::Diamond.get_default_type(),
+            nb: 3,
+        });
+        donkey.pack = Some(Box::new(pack));
+        donkey.damage = donkey.max_health() - 1;
+        let mut map = ServerWorldMap {
+            chunks: ChunkMap::with_loaded_region(
+                bevy::math::IVec3::splat(-32),
+                bevy::math::IVec3::splat(31),
+            ),
+            ..Default::default()
+        };
+        map.mobs.insert(DONKEY, donkey);
+        let ann = Player {
+            id: 1,
+            name: "Ann".into(),
+            position: Vec3::new(-20.0, 0.0, 0.0),
+            ..Default::default()
+        };
+        map.players.insert(1, ann);
+        map
+    }
+
+    /// Lets `shot` fly at the donkey until it is gone.
+    fn shoot(map: &mut ServerWorldMap, shot: BowShot) {
+        let arrow = arrow::arrow(1, Vec3::new(-3.0, 0.3, 0.0), Vec3::X, shot);
+        map.mobs.insert(20, arrow);
+        let mut world = bevy::prelude::World::new();
+        world.insert_resource(std::mem::take(map));
+        let mut time = bevy::time::Time::<bevy::time::Fixed>::default();
+        time.advance_by(std::time::Duration::from_secs(1) / shared::TICKS_PER_SECOND as u32);
+        world.insert_resource(time);
+        for _ in 0..20 {
+            world.run_system_once(arrow::arrow_system).unwrap();
+        }
+        *map = world.remove_resource().unwrap();
+    }
+
+    fn one(item_id: ItemId) -> ItemStack {
+        ItemStack {
+            item_id,
+            item_type: item_id.get_default_type(),
+            nb: 1,
+        }
+    }
+
+    #[test]
+    fn what_a_mob_carries_falls_whatever_kills_it() {
+        type Death = fn(&mut ServerWorldMap, &mut StdRng);
+        let deaths: [(&str, Death); 8] = [
+            ("the bite of a wolf", |map, rng| {
+                let mut wolf = ServerMob::new(MobKind::Wolf, Vec3::X);
+                wolf.owner = Some("Ann".into());
+                map.mobs.insert(20, wolf);
+                companions::apply_bites(
+                    vec![(20, DONKEY)],
+                    &mut map.mobs,
+                    &mut map.changed_mobs,
+                    &mut map.slain_mobs,
+                    &mut map.players,
+                    &mut map.dropped_items,
+                    &Default::default(),
+                    rng,
+                );
+            }),
+            ("a blow its rider was spared", |map, rng| {
+                let rider = map.players.get_mut(&1).unwrap();
+                let traits = shared::world::HorseTraits::of_kind(MobKind::Donkey, rng);
+                rider.riding = Some(Riding::steed(DONKEY, MobKind::Donkey, &traits, 0.0));
+                rider.mount_blows = 5;
+                companions::bear_mount_blows(
+                    &mut map.players,
+                    &mut map.mobs,
+                    &mut map.changed_mobs,
+                    &mut map.slain_mobs,
+                    &mut map.dropped_items,
+                    rng,
+                );
+            }),
+            ("a fall", |map, rng| {
+                falls::apply_falls(
+                    vec![(DONKEY, 40.0)],
+                    &WorldRules::default(),
+                    &mut map.mobs,
+                    &mut map.changed_mobs,
+                    &mut map.slain_mobs,
+                    &mut map.dropped_items,
+                    rng,
+                );
+            }),
+            ("a blast", |map, rng| {
+                explode(map, &WorldRules::default(), &Blast::tnt(Vec3::X), rng);
+            }),
+            ("an arrow", |map, _| {
+                let shot = BowShot {
+                    power: 1.0,
+                    damage: 9,
+                    ..BowShot::splash(&one(ItemId::Arrow), 600)
+                };
+                shoot(map, shot);
+            }),
+            ("a splash of poison", |map, _| {
+                shoot(map, BowShot::splash(&one(ItemId::SplashPoisonPotion), 600));
+            }),
+            ("a slam", |map, rng| {
+                combat::slam(map, 1, Vec3::ZERO, rng);
+            }),
+            ("a spell", |map, rng| {
+                crate::spells::hurt_mob(map, DONKEY, 1, 5, Vec3::ZERO, rng);
+            }),
+        ];
+        let mut lost = Vec::new();
+        for (death, kill) in deaths {
+            let mut map = dying_donkey();
+            kill(&mut map, &mut StdRng::seed_from_u64(1));
+            assert!(!map.mobs.contains_key(&DONKEY), "{death} spares it");
+            let dropped = map.dropped_items.ids();
+            let fell = dropped
+                .iter()
+                .filter_map(|id| map.dropped_items.get(*id))
+                .any(|item| (item.stack.item_id, item.stack.nb) == (ItemId::Diamond, 3));
+            if !fell {
+                lost.push(death);
+            }
+        }
+        assert!(lost.is_empty(), "what it carried is lost by {lost:?}");
     }
 }

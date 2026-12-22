@@ -267,7 +267,7 @@ fn fall(mob: ServerMob, owner: Option<&mut Player>, items: &mut DroppedItems, rn
     if let Some(owner) = owner {
         owner.beat(mob.kind);
     }
-    super::combat::drop_loot(items, super::combat::loot(&mob, rng), mob.position);
+    super::combat::drop_remains(items, &mob, rng);
     items.drop_orb(mob.experience(), mob.position, rng);
 }
 
@@ -380,7 +380,7 @@ pub fn bear_mount_blows(
             let dead = mobs.remove(&riding.mob).expect("the steed");
             changed.remove(&riding.mob);
             slain.insert(riding.mob);
-            super::combat::drop_loot(items, super::combat::loot(&dead, rng), dead.position);
+            super::combat::drop_remains(items, &dead, rng);
         }
     }
 }

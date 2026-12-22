@@ -11,7 +11,7 @@ use shared::players::effects::EffectKind;
 use shared::players::game_mode::DamageSource;
 use shared::world::{hostiles::is_prey, MobId, ServerMob};
 
-use crate::mob::combat::{drop_loot, loot, wound};
+use crate::mob::combat::{drop_remains, wound};
 use crate::world::data::ServerWorldMap;
 
 /// What a spell does to each body it reaches.
@@ -268,7 +268,7 @@ fn kill(map: &mut ServerWorldMap, id: MobId, caster: PlayerId, rng: &mut impl Rn
     if let Some(player) = map.players.get_mut(&caster) {
         player.beat(mob.kind);
     }
-    drop_loot(&mut map.dropped_items, loot(&mob, rng), mob.position);
+    drop_remains(&mut map.dropped_items, &mob, rng);
     map.dropped_items
         .drop_orb(mob.experience(), mob.position, rng);
     map.changed_mobs.remove(&id);

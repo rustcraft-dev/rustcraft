@@ -1478,7 +1478,7 @@ fn shake_mobs(
         if let Some(player) = map.players.get_mut(&striker) {
             player.beat(mob.kind);
         }
-        drop_loot(&mut map.dropped_items, loot(&mob, rng), mob.position);
+        drop_remains(&mut map.dropped_items, &mob, rng);
         map.dropped_items
             .drop_orb(mob.experience(), mob.position, rng);
         map.changed_mobs.remove(&id);
@@ -1747,6 +1747,14 @@ pub fn wound(mob: &mut ServerMob, striker: PlayerId, damage: u32, push: Vec3) ->
         mob.target = MobTarget::Player(striker);
     }
     mob.damage >= mob.max_health() && !mob.kind.is_unique() && !mob.kind.is_giant()
+}
+
+/// Drops what `mob`, dead, leaves where it was, but its experience: its loot, and what its pack
+/// held. Every death goes through it, but that of a blow of a player, whose Plunder counts
+/// (`defeat`).
+pub fn drop_remains(items: &mut DroppedItems, mob: &ServerMob, rng: &mut impl Rng) {
+    drop_loot(items, loot(mob, rng), mob.position);
+    super::pack::drop_pack(items, mob);
 }
 
 /// Drops `drops` where a mob was.
