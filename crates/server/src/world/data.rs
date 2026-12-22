@@ -354,9 +354,46 @@ pub struct KeptChunks {
     /// Those the last broadcast found unchanged: sent as their positions
     /// (`ChunksUnchanged`).
     pub unchanged: Vec<IVec3>,
+    /// Those it was told are unchanged, which it may ask whole, once each, when it cannot read
+    /// them back (`SentChunks::send_again`).
+    pub told: HashSet<IVec3>,
+    /// Whether it said which it holds, which a client does once, as it joins.
+    pub said: bool,
+}
+
+impl SentChunks {
+    /// Has the chunks at `positions` sent whole, which the client could not read back
+    /// (`ClientToServerMessage::ResendChunks`): those it was told are unchanged alone, the others
+    /// being sent already. Says how many.
+    pub fn send_again(&mut self, positions: impl IntoIterator<Item = IVec3>) -> usize {
+        let mut again = 0;
+        for position in positions {
+            if self.kept.told.remove(&position) {
+                self.chunks.remove(&position);
+                self.kept.held.remove(&position);
+                again += 1;
+            }
+        }
+        if again > 0 {
+            // looked at again from the nearest
+            self.progress = None;
+            self.portal_progress = None;
+        }
+        again
+    }
 }
 
 impl KeptChunks {
+    /// Keeps what the client says it holds, `held`, the first time it does. Says whether it was.
+    pub fn say(&mut self, held: impl Iterator<Item = (IVec3, u64)>) -> bool {
+        if std::mem::replace(&mut self.said, true) {
+            return false;
+        }
+        self.held = held.collect();
+        self.waiting_until = None;
+        true
+    }
+
     /// Whether no chunk may be sent yet, at `now`: forgets the wait once it is over.
     pub fn waits(&mut self, now: Instant) -> bool {
         match self.waiting_until {

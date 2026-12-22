@@ -1139,6 +1139,7 @@ fn add_chunks_to_send<'a>(
                 .is_some_and(|hash| hash == chunk.content_hash())
             {
                 kept.unchanged.push(c);
+                kept.told.insert(c);
                 generations.insert(c, 0);
                 uniform += 1;
                 continue;
@@ -1452,6 +1453,36 @@ mod tests {
         // all are the client's now
         assert_eq!(sent.len(), 3);
         assert!(kept.held.is_empty());
+
+        // one it cannot read back is sent whole, once, however often it asks; the one sent
+        // whole is not sent again
+        let mut client = SentChunks {
+            chunks: sent,
+            kept,
+            ..Default::default()
+        };
+        let asked = [IVec3::new(0, 0, 0), IVec3::new(2, 0, 0)];
+        assert_eq!(client.send_again(asked), 1);
+        let mut resent = || {
+            let mut map = NewChunks::new();
+            add_chunks_to_send(
+                &chunks,
+                active_row(3),
+                &mut client.chunks,
+                MAX_CHUNKS_PER_BROADCAST,
+                (&mut map, &mut client.kept),
+                (&mut generations, 6),
+            );
+            let resent: Vec<_> = map.keys().copied().collect();
+            // what it says it holds now changes nothing, as it joined already
+            let all = active_row(3).into_iter().map(|c| (c, 0));
+            client.kept.say(all.clone());
+            assert!(!client.kept.say(all));
+            client.send_again(asked);
+            resent
+        };
+        assert_eq!(resent(), [IVec3::new(0, 0, 0)]);
+        assert!(resent().is_empty());
     }
 
     #[test]

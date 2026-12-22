@@ -1036,8 +1036,9 @@ fn handle_client_messages_system(
                 }
                 ClientToServerMessage::CachedChunks(held) => {
                     let kept = &mut world_map.sent_chunks.entry(client_id).or_default().kept;
-                    kept.held = held.into_iter().take(MAX_CACHED_CHUNKS).collect();
-                    kept.waiting_until = None;
+                    if !kept.say(held.into_iter().take(MAX_CACHED_CHUNKS)) {
+                        continue;
+                    }
                     debug!(
                         "Client {client_id} keeps {} chunks of the world",
                         kept.held.len()
@@ -1045,13 +1046,13 @@ fn handle_client_messages_system(
                 }
                 ClientToServerMessage::ResendChunks(positions) => {
                     let sent = world_map.sent_chunks.entry(client_id).or_default();
-                    for position in positions.into_iter().take(MAX_CACHED_CHUNKS) {
-                        sent.chunks.remove(&position);
-                        sent.kept.held.remove(&position);
+                    let again = sent.send_again(positions);
+                    if again > 0 {
+                        warn!(
+                            "Client {client_id} could not read back {again} chunks it keeps, \
+                             sending them"
+                        );
                     }
-                    // looked at again from the nearest
-                    sent.progress = None;
-                    sent.portal_progress = None;
                 }
                 ClientToServerMessage::Feature(msg) => {
                     handlers::feature_message(&mut commands, client_id, msg);
