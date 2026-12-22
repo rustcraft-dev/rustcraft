@@ -162,6 +162,8 @@ impl Floor {
             }
         }
         let goal = mind.cell.map(bot_ai::on_top);
+        // whom it digs at, for the other bots to read (`bot_ai::may_engage`)
+        mind.target = None;
         let orders = match (mind.step, mind.cell) {
             (DOWN, Some(cell)) => {
                 // over it: it looks down and digs; a floor already red falls by itself
@@ -179,20 +181,31 @@ impl Floor {
                 use_item: bot_ai::across(feet, bot_ai::on_top(cell)) > 1.5,
                 ..standing()
             },
-            _ => Orders {
-                goal,
-                sprint: true,
-                jump: mind.step == PANIC && now < mind.until,
-                mine: self.trap(ctx, bot, feet, floor).map(pos),
-                ..standing()
-            },
+            _ => {
+                let trap = self.trap(ctx, bot, feet, floor);
+                mind.target = trap.map(|(prey, _)| prey);
+                Orders {
+                    goal,
+                    sprint: true,
+                    jump: mind.step == PANIC && now < mind.until,
+                    mine: trap.map(|(_, cell)| pos(cell)),
+                    ..standing()
+                }
+            }
         };
         ctx.host.order_bot(bot, &orders);
         ctx.set_mind(bot, mind);
     }
 
-    /// The snow the bot `bot` digs to drop a player near it, once in a while.
-    fn trap(&self, ctx: &Ctx, bot: PlayerId, feet: Vec3, floor: i32) -> Option<[i32; 3]> {
+    /// The snow the bot `bot` digs to drop a player near it, once in a while, and that player:
+    /// one it may go at (`bot_ai::may_engage`).
+    fn trap(
+        &self,
+        ctx: &Ctx,
+        bot: PlayerId,
+        feet: Vec3,
+        floor: i32,
+    ) -> Option<(PlayerId, [i32; 3])> {
         // some dig whenever they can, some never, most one time in two
         let digger = bot_ai::leaning(bot, DIGGER);
         let now = ctx.elapsed_ticks();
@@ -203,7 +216,7 @@ impl Floor {
         let others = self
             .runners
             .iter()
-            .filter(|r| !r.out && r.player != bot)
+            .filter(|r| !r.out && r.player != bot && bot_ai::may_engage(ctx, bot, r.player))
             .map(|r| r.player);
         let (prey, _) = bot_ai::nearest(ctx, eyes, others.collect::<Vec<_>>(), bot)?;
         let at = bot_ai::feet(ctx, prey)?;
@@ -223,5 +236,6 @@ impl Floor {
                 world::get_block(pos(cell)) == self.blocks.snow
                     && bot_ai::distance(eyes, bot_ai::on_top(cell)) <= DIG_REACH
             })
+            .map(|cell| (prey, cell))
     }
 }
