@@ -26,7 +26,8 @@ use crate::network::CachedChatConversation;
 use crate::player::CurrentPlayerMarker;
 use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
 use crate::ui::hud::chat::{
-    chat_line_height, ChatInput, ChatLine, ChatLines, ChatLinkSpan, ChatLog, ChatRoot, CHAT_WIDTH,
+    chat_line_height, font_for, ChatInput, ChatLine, ChatLines, ChatLinkSpan, ChatLog, ChatRoot,
+    CHAT_WIDTH,
 };
 use crate::ui::hud::chat_completion::{Ghost, ModCommands, ServerNames, SuggestionPanel};
 use crate::ui::hud::debug::{DebugOptions, HudRoot};
@@ -396,9 +397,13 @@ fn the_chat_keeps_its_history_with_times_and_scrolls() {
     assert!(!h.is_visible(&L::text("<Tester> one")));
     assert_eq!(h.center_of(&L::text(&kept)), before);
 
-    // a letter the pixel font lacks has the text being written drawn in Fira Mono
+    // a letter the pixel fonts lack, whichever they draw today, has the text being written drawn
+    // in Fira Mono
+    let lacked = ('\u{100}'..)
+        .find(|&c| c.is_alphabetic() && font_for(&c.to_string()) == MONO_FONT_PATH)
+        .expect("a letter the pixel fonts lack");
     assert_eq!(h.field_font(), FONT_PATH);
-    h.type_text("não");
+    h.type_text(&format!("n{lacked}o"));
     assert_eq!(h.field_font(), MONO_FONT_PATH);
     h.press(KeyCode::Escape);
 }
