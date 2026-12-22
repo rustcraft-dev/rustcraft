@@ -34,6 +34,8 @@ const ENDING: u64 = 15 * 20;
 #[derive(Default)]
 struct FakeHost {
     online: Vec<PlayerId>,
+    /// The health of the players hurt; the others have it all.
+    healths: HashMap<PlayerId, u32>,
     positions: HashMap<PlayerId, (f32, f32, f32)>,
     spawns: HashMap<PlayerId, Option<(f32, f32, f32)>>,
     modes: HashMap<PlayerId, GameMode>,
@@ -244,6 +246,9 @@ impl Host for FakeHost {
     }
 
     fn set_health(&mut self, _: PlayerId, _: u32) {}
+    fn health(&self, player: PlayerId) -> Option<u32> {
+        Some(self.healths.get(&player).copied().unwrap_or(20))
+    }
 
     fn set_hunger(&mut self, _: PlayerId, _: u32) {}
 
@@ -3872,6 +3877,80 @@ fn no_more_bots_than_the_difficulty_allows_go_at_one_person() {
         };
         assert!(BOTS.skip(1).all(|bot| may_engage(&ctx, bot, BOTS.start)));
     }
+}
+
+/// A bot fights as a person: it strikes in flurries, steps out of reach between them without
+/// leaving the fight, and runs at low health, to its refuge unless its foe is in the way, but
+/// strikes back when it is caught.
+#[test]
+fn a_bot_strikes_in_flurries_and_runs_when_it_is_hurt() {
+    use crate::bot_ai::{across, distance, fight, keep_range, Difficulty};
+    const FOE: PlayerId = 1;
+    const BOT: PlayerId = 10;
+    let settings = Last::default().settings();
+    let options = [(
+        crate::DIFFICULTY.to_string(),
+        Difficulty::Normal.id().to_string(),
+    )];
+    let mut host = FakeHost::default();
+    let mut roster = crate::Roster::default();
+    let orders = |host: &mut FakeHost, roster: &mut crate::Roster, tick: u64, refuge| {
+        roster.elapsed = tick;
+        let ctx = Ctx {
+            host,
+            roster,
+            settings: &settings,
+            phase: Phase::Playing,
+            now: tick,
+            paused: 0,
+            replay: &mut None,
+            options: &options,
+        };
+        fight(&ctx, BOT, FOE, refuge)
+    };
+    host.positions.insert(FOE, (0.0, 64.0, 0.0));
+    host.positions.insert(BOT, (2.0, 64.0, 0.0));
+    let (mut strikes, mut pauses) = (0, 0);
+    for tick in 0..600 {
+        let now = orders(&mut host, &mut roster, tick, None);
+        match now.attack {
+            Some(foe) => {
+                assert_eq!(foe, FOE);
+                strikes += 1;
+            }
+            None => {
+                // out of reach of a sword, still facing its foe
+                let goal = now.goal.expect("it steps out");
+                assert!(across(goal, v(0.0, 0.0, 0.0)) > 3.0);
+                assert!(now.look_at.is_some());
+                pauses += 1;
+            }
+        }
+    }
+    assert!(strikes > pauses && pauses > 0, "{strikes} and {pauses}");
+    // hurt, it runs away, or to its refuge on its side of the foe
+    host.healths.insert(BOT, 1);
+    host.positions.insert(BOT, (5.0, 64.0, 0.0));
+    let bot = v(5.0, 63.1, 0.0);
+    let foe = v(0.0, 63.1, 0.0);
+    let behind_foe = v(-20.0, 63.1, 0.0);
+    for refuge in [None, Some(behind_foe)] {
+        let run = orders(&mut host, &mut roster, 1, refuge);
+        assert_eq!(run.attack, None);
+        assert!(distance(run.goal.unwrap(), foe) > distance(bot, foe));
+    }
+    let home = v(12.0, 63.1, 6.0);
+    let run = orders(&mut host, &mut roster, 1, Some(home));
+    assert_eq!(run.goal.map(|goal| distance(goal, home) < 0.1), Some(true));
+    host.positions.insert(BOT, (1.5, 64.0, 0.0));
+    let caught = orders(&mut host, &mut roster, 1, Some(home));
+    assert_eq!(caught.attack, Some(FOE));
+    // a range is kept from both sides, and held once in it
+    let goal = |from| keep_range(from, foe, 5.0, 9.0).goal;
+    let kept = |at: Vec3| (5.0..=9.0).contains(&across(at, foe));
+    assert!(goal(v(2.0, 63.1, 0.0)).is_some_and(kept));
+    assert!(goal(v(15.0, 63.1, 0.0)).is_some_and(kept));
+    assert_eq!(goal(v(7.0, 63.1, 0.0)).map(|_| ()), None);
 }
 
 /// The players choose how hard the bots are: Normal unless they say, and the harder the better

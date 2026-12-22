@@ -39,6 +39,11 @@ pub trait Host {
     fn teleport(&mut self, player: PlayerId, to: Vec3) -> bool;
     /// Sets the health of `player`, at most 20.
     fn set_health(&mut self, player: PlayerId, health: u32);
+    /// The health of `player`, 20 at most (`players::health`); none by default.
+    fn health(&self, player: PlayerId) -> Option<u32> {
+        let _ = player;
+        None
+    }
     /// Shields `player` from the blows of the others, or no more (`players::set_damage_immune`).
     /// Nothing by default.
     fn set_damage_immune(&mut self, player: PlayerId, immune: bool) {
@@ -648,6 +653,10 @@ impl Host for ModHost {
 
     fn set_health(&mut self, player: PlayerId, health: u32) {
         rustcraft_modapi::players::set_health(player, health);
+    }
+
+    fn health(&self, player: PlayerId) -> Option<u32> {
+        rustcraft_modapi::players::health(player)
     }
 
     fn set_damage_immune(&mut self, player: PlayerId, immune: bool) {

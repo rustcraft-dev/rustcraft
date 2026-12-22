@@ -409,3 +409,79 @@ pub fn backs_off(ctx: &Ctx, bot: PlayerId, health: u32) -> bool {
     let caution = ctx.temper(bot).caution;
     (health as f32) < 20.0 * (0.05 + 0.35 * caution)
 }
+
+/// How far a foe reaches, with a little room: nearer, a bot that runs turns to strike back.
+const CORNERED: f32 = 2.5;
+
+/// A point `far` blocks away from `foe` on the ground, on the side `from` is of it.
+pub fn away_from(from: Vec3, foe: Vec3, far: f32) -> Vec3 {
+    let gap = across(from, foe);
+    // one in the other: any way out
+    let (x, z) = match gap > 0.01 {
+        true => ((from.x - foe.x) / gap, (from.z - foe.z) / gap),
+        false => (1.0, 0.0),
+    };
+    v(foe.x + x * far, from.y, foe.z + z * far)
+}
+
+/// Orders that run from `foe` at `foe_at`, to `refuge` when it is not past the foe (its base, a
+/// mate, the middle), else straight away; caught up with, it strikes back.
+pub fn retreat(from: Vec3, foe: PlayerId, foe_at: Vec3, refuge: Option<Vec3>) -> Orders {
+    let gap = across(from, foe_at);
+    if gap < CORNERED {
+        return hunt(foe);
+    }
+    let refuge = refuge.filter(|&refuge| across(from, refuge) < across(foe_at, refuge));
+    go_to(
+        refuge.unwrap_or_else(|| away_from(from, foe_at, gap + 6.0)),
+        true,
+    )
+}
+
+/// Orders that keep between `near` and `far` blocks from a foe whose feet are at `foe_at`, facing it: for a bow or a
+/// fireball, or to wait out of reach of a sword. The caller adds what the hand does.
+pub fn keep_range(from: Vec3, foe_at: Vec3, near: f32, far: f32) -> Orders {
+    let gap = across(from, foe_at);
+    let goal = (gap < near || gap > far).then(|| away_from(from, foe_at, (near + far) / 2.0));
+    Orders {
+        goal,
+        // it runs to come nearer, and steps back facing its foe
+        sprint: gap > far,
+        look_at: Some(v(foe_at.x, foe_at.y + 1.5, foe_at.z)),
+        ..standing()
+    }
+}
+
+/// How long a flurry and the pause after it last together, in ticks.
+const FLURRY_TICKS: u64 = 64;
+
+/// Whether the bot catches its breath now, rather than striking: a person does not strike without
+/// end, but steps out between two flurries, the longer the more careful and the more tired, a
+/// tilted one hardly. Each bot has its own beat.
+pub fn catches_breath(ctx: &Ctx, bot: PlayerId) -> bool {
+    let temper = ctx.temper(bot);
+    let beat = ctx.elapsed_ticks() + noise(bot) % FLURRY_TICKS;
+    let flurry = chance(noise(bot) ^ noise(beat / FLURRY_TICKS));
+    let rest =
+        (0.1 + 0.25 * temper.caution + 0.15 * temper.fatigue - 0.15 * temper.tilt).clamp(0.05, 0.5);
+    // now a short one, now a long one
+    let pause = FLURRY_TICKS as f32 * rest * (0.5 + flurry);
+    ((beat % FLURRY_TICKS) as f32) < pause
+}
+
+/// The orders of a fight as a person fights it, against `foe`: it goes at them and strikes, steps
+/// out of reach between two flurries ([`catches_breath`]), and runs, to `refuge` if there is one,
+/// at low health ([`backs_off`]). A foe gone, it stands.
+pub fn fight(ctx: &Ctx, bot: PlayerId, foe: PlayerId, refuge: Option<Vec3>) -> Orders {
+    let (Some(from), Some(foe_at)) = (feet(ctx, bot), feet(ctx, foe)) else {
+        return standing();
+    };
+    let health = ctx.host.health(bot).unwrap_or(20);
+    if backs_off(ctx, bot, health) {
+        retreat(from, foe, foe_at, refuge)
+    } else if across(from, foe_at) < 5.0 && catches_breath(ctx, bot) {
+        keep_range(from, foe_at, 3.6, 5.0)
+    } else {
+        hunt(foe)
+    }
+}
