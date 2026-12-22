@@ -35,6 +35,7 @@ use crate::ui::widgets::dialog::{
 };
 use crate::ui::widgets::hints::Hint;
 use crate::ui::widgets::segmented::{spawn_segmented, SegmentChange, Segmented};
+use crate::ui::widgets::soft_keyboard::Keyboard;
 use crate::ui::widgets::text_field::{
     set_text, spawn_text_field, text_field_focused, value_of, FieldError, TextField,
 };
@@ -264,6 +265,7 @@ pub fn open_new_world_dialog(
     commands.entity(seed.input).insert((
         WorldSeedInput,
         EditableTextFilter::new(|c: char| c.is_ascii_digit()),
+        Keyboard::Number,
     ));
     let dialog = Dialog {
         title: tr(NEW_WORLD_TITLE),

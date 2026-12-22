@@ -32,6 +32,7 @@ use crate::ui::widgets::dialog::{
     DialogClosed, DialogSubmit, FormChanged,
 };
 use crate::ui::widgets::hints::Hint;
+use crate::ui::widgets::soft_keyboard::Keyboard;
 use crate::ui::widgets::text_field::{set_text, spawn_text_field, value_of, FieldError, TextField};
 use crate::ui::widgets::toast::{show_toast, ToastKind};
 
@@ -197,9 +198,10 @@ pub fn open_create_dialog(commands: &mut Commands, assets: &AssetServer, focus: 
     };
     let name = field("Name", "", NAME_LENGTH);
     let seed = field("Seed (optional)", "Random", SEED_DIGITS);
-    commands
-        .entity(seed.input)
-        .insert(EditableTextFilter::new(|c: char| c.is_ascii_digit()));
+    commands.entity(seed.input).insert((
+        EditableTextFilter::new(|c: char| c.is_ascii_digit()),
+        Keyboard::Number,
+    ));
     let dialog = Dialog {
         title: CREATE_TITLE,
         body: "rustcraft keeps it running: your friends join it even when you are away.",
@@ -420,6 +422,7 @@ pub fn open_members_dialog(
                 reserve_error: true,
             },
         );
+        commands.entity(field.input).insert(Keyboard::Name);
         let dialog = Dialog {
             title: &title,
             body: "",

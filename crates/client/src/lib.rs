@@ -367,6 +367,11 @@ fn log_layers(app: &mut App) -> Option<bevy::log::BoxedLayer> {
 /// `RUST_LOG` is added after: only a directive for that very target would undo it.
 fn log_filter(spans_wanted: bool) -> String {
     let mut filter = format!("{DEFAULT_FILTER},bevy_input_focus::tab_navigation=error");
+    // winit warns of each change of the soft keyboard's text with the text itself, passwords
+    // included (`soft_keyboard` reads it, not winit), and the log goes with a crash's report
+    if platform::IS_ANDROID {
+        filter += ",winit::platform_impl=error";
+    }
     if spans_wanted {
         filter += ",bevy_ecs::system::function_system=info,wgpu_core=info,wgpu_hal=info";
     }

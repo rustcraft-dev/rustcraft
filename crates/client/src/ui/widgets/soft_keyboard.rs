@@ -8,11 +8,15 @@
 //! On Android the text typed on it reaches the game neither as keys nor as IME events:
 //! GameActivity keeps it in the state of its text input (GameTextInput), which winit leaves
 //! unread. `mirror_soft_keyboard` mirrors that state and the focused field into one another, each
-//! frame: what the player types goes into the field, what the game writes into the field (a sent
-//! message clears it) goes back to the keyboard, and the keyboard's Enter submits.
+//! frame (`mirror`): what the player types goes into the field, what the game writes into the
+//! field (a sent message clears it) goes back to the keyboard, the caret and the selection too,
+//! and the keyboard's Enter submits, or goes to the next field of a form ([`NextField`]).
 //!
 //! In landscape the keyboard covers the lower half of the screen: the screen of the field slides
 //! up until the field shows above it (`keep_the_field_in_sight`).
+//!
+//! A finger held on the field brings Android's own menu to paste ([`Held`]): most keyboards hide
+//! their clipboard from a password or a code, which are what a player pastes.
 //!
 //! A field says what it holds with [`Keyboard`]: a password or a name gets a keyboard that
 //! neither corrects nor completes it. Under the bullets of a password the player would never
@@ -26,6 +30,9 @@ use bevy::window::PrimaryWindow;
 
 use crate::input::touch::ActiveInput;
 use crate::ui::theme;
+
+#[cfg(any(test, target_os = "android"))]
+mod mirror;
 
 /// The frames after a finger landed in which the focus it gives counts as asked by it: picking
 /// gives it a frame later.
@@ -52,8 +59,10 @@ pub enum Keyboard {
     Text,
     /// A password: no suggestion, no correction, nothing learnt.
     Secret,
-    /// A name, a code: no suggestion, no correction, no capital letter added.
+    /// A name, a code, an address: no suggestion, no correction, no capital letter added.
     Name,
+    /// A whole number: the digits alone.
+    Number,
 }
 
 impl Keyboard {
@@ -64,7 +73,57 @@ impl Keyboard {
             Keyboard::Text => 0,
             Keyboard::Secret => 1,
             Keyboard::Name => 2,
+            Keyboard::Number => 3,
         }
+    }
+
+    /// Whether a field of this kind takes `c`.
+    #[cfg(any(test, target_os = "android"))]
+    fn takes(self, c: char) -> bool {
+        self != Keyboard::Number || c.is_ascii_digit()
+    }
+}
+
+/// The field that comes after this one in its form: the soft keyboard's Enter goes to it while it
+/// shows, instead of submitting a form half filled.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct NextField(#[cfg_attr(not(target_os = "android"), allow(dead_code))] pub Entity);
+
+/// How long a finger is held on a field for the menu, in seconds, as Android's long press.
+#[cfg(any(test, target_os = "android"))]
+const HOLD: f32 = 0.5;
+/// How far it may slip meanwhile, in logical pixels.
+#[cfg(any(test, target_os = "android"))]
+const SLIP: f32 = 12.0;
+
+/// A finger held on the field typed in.
+#[cfg(any(test, target_os = "android"))]
+#[derive(Default)]
+struct Held {
+    finger: Option<u64>,
+    seconds: f32,
+    slipped: bool,
+}
+
+#[cfg(any(test, target_os = "android"))]
+impl Held {
+    /// One frame of `seconds`, with the finger on the field and how far it is from where it
+    /// landed. Says once a press that it has been held long enough.
+    fn update(&mut self, finger: Option<(u64, f32)>, seconds: f32) -> bool {
+        let Some((id, slip)) = finger else {
+            *self = Self::default();
+            return false;
+        };
+        if self.finger != Some(id) {
+            *self = Self {
+                finger: Some(id),
+                ..Default::default()
+            };
+        }
+        self.slipped |= slip > SLIP;
+        let before = self.seconds;
+        self.seconds += seconds;
+        !self.slipped && before < HOLD && self.seconds >= HOLD
     }
 }
 
@@ -81,6 +140,7 @@ pub(super) fn plugin(app: &mut App) {
         android::mirror_soft_keyboard.after(bevy::input_focus::InputFocusSystems::Dispatch),
     )
     .add_systems(Update, android::read_keyboard_height.before(ask_by_touch))
+    .add_systems(Update, android::offer_to_paste.after(ask_by_touch))
     // after Bevy asked for winit's keyboard at a change of the focus, before winit reads it
     .add_systems(PostUpdate, android::leave_the_keyboard_to_the_mirror);
 }
@@ -139,6 +199,7 @@ fn slide_for(foot: f32, field_height: f32, window: f32, keyboard: f32, margin: f
 fn keep_the_field_in_sight(
     keyboard: Res<SoftKeyboard>,
     (time, ui_scale, active): (Res<Time<Real>>, Res<UiScale>, Option<Res<ActiveInput>>),
+    touches: Option<Res<Touches>>,
     window: Query<&Window, With<PrimaryWindow>>,
     parents: Query<&ChildOf>,
     nodes: Query<(&ComputedNode, &UiGlobalTransform)>,
@@ -159,6 +220,11 @@ fn keep_the_field_in_sight(
             transform.translation = Val2::ZERO;
         }
         *slid = None;
+    }
+    // under a finger nothing moves: the press on a button takes the focus of the field, and the
+    // screen sliding back would take the button from under it (Send, in the chat)
+    if touches.is_some_and(|touches| touches.iter().next().is_some()) {
+        return;
     }
     let Some(root) = root.or(slid.map(|(root, _)| root)) else {
         return;
@@ -195,65 +261,93 @@ const INVISIBLE: [char; 6] = [
     '\u{200B}', '\u{200C}', '\u{200D}', '\u{2060}', '\u{FEFF}', '\u{00AD}',
 ];
 
-/// The text of the soft keyboard as a field takes it, and whether it holds a new line, which is
-/// the keyboard's Enter. GameTextInput writes into its text the character of every key event it
-/// is sent: `\n` for Enter, `\t` for Tab, `\0` for a key that has none (End, Ctrl, Escape...).
-/// Control characters and invisible ones are left out: no field shows them, and some refuse
-/// them (a world's name), with nothing to see of why.
-#[cfg(any(test, target_os = "android"))]
-fn from_keyboard(text: &str) -> (String, bool) {
-    let submitted = text.contains(['\n', '\r']);
-    let value = text
-        .chars()
-        .filter(|c| !c.is_control() && !INVISIBLE.contains(c))
-        .collect();
-    (value, submitted)
-}
-
 #[cfg(target_os = "android")]
 mod android {
     use bevy::android::android_activity::input::{TextInputState, TextSpan};
+    use bevy::android::android_activity::AndroidApp;
     use bevy::ecs::message::MessageCursor;
     use bevy::ecs::system::NonSendMarker;
     use bevy::input::keyboard::{Key, KeyboardInput};
     use bevy::input::ButtonState;
-    use bevy::input_focus::InputFocus;
+    use bevy::input_focus::{FocusCause, InputFocus};
     use bevy::prelude::*;
-    use bevy::text::EditableText;
+    use bevy::text::{EditableText, FontCx, LayoutCx, TextEdit};
+    use bevy::ui::UiGlobalTransform;
     use bevy::window::PrimaryWindow;
 
-    use super::{Keyboard, SoftKeyboard};
-    use crate::ui::widgets::text_field::set_text;
+    use super::mirror::{Mirror, Takes, Typed};
+    use super::{Held, Keyboard, NextField, SoftKeyboard};
 
     /// A real Enter within this many frames of the keyboard's new line already submitted it.
     const ENTER_FRAMES: u32 = 3;
+    /// What `MainActivity.keyboardKind` takes when no text field has the focus.
+    const NO_FIELD: i32 = -1;
+    /// Added to the kind of a field that another follows: the keyboard's Enter reads Next.
+    const NEXT: i32 = 16;
 
     /// What the mirror last saw.
     #[derive(Default)]
-    pub(super) struct Mirror {
-        /// The text field it mirrors, the focused one.
+    pub(super) struct Mirrored {
+        /// The text field mirrored, the focused one.
         field: Option<Entity>,
+        mirror: Mirror,
         /// The touches of the field the keyboard was opened for (`SoftKeyboard::asked`).
         asked: u32,
-        /// The text the keyboard holds, as last read or written.
-        keyboard: String,
-        /// The kind of keyboard the activity was last told of.
-        kind: Keyboard,
         /// The frames since an Enter key came, a hardware keyboard's.
         since_enter: u32,
         keys: MessageCursor<KeyboardInput>,
     }
 
-    /// The keyboard's state for `text`, the caret at its end.
-    fn state_of(text: &str) -> TextInputState {
-        TextInputState {
-            text: text.to_string(),
+    fn read_keyboard(app: &AndroidApp) -> Typed {
+        let state = app.text_input_state();
+        // no selection is -1, past any text once unsigned
+        let selection = (state.selection.start, state.selection.end);
+        let units = state.text.encode_utf16().count();
+        Typed {
+            text: state.text,
+            selection: (selection.0.min(units), selection.1.min(units)),
+        }
+    }
+
+    fn write_keyboard(app: &AndroidApp, typed: &Typed) {
+        app.set_text_input_state(TextInputState {
+            text: typed.text.clone(),
             selection: TextSpan {
-                start: text.len(),
-                end: text.len(),
+                start: typed.selection.0,
+                end: typed.selection.1,
             },
             compose_region: None,
+        });
+    }
+
+    fn read_field(text: &EditableText) -> Typed {
+        let selection = text.editor.raw_selection();
+        let (anchor, focus) = (selection.anchor().index(), selection.focus().index());
+        // Java's selections go forward
+        Typed::from_bytes(
+            text.value().to_string(),
+            anchor.min(focus),
+            anchor.max(focus),
+        )
+    }
+
+    /// Writes the field at once, not as edits: no edit selects a range, and the field refuses
+    /// a text whole.
+    fn write_field(
+        text: &mut EditableText,
+        typed: &Typed,
+        fonts: &mut FontCx,
+        layouts: &mut LayoutCx,
+    ) {
+        if text.value().to_string() != typed.text {
+            text.editor.set_text(&typed.text);
         }
+        let (start, end) = typed.selected_bytes();
+        text.editor
+            .driver(fonts, &mut layouts.0)
+            .select_byte_range(start, end);
+        // changes nothing, and scrolls the field to its caret
+        text.queue_edit(TextEdit::clear_ime_compose());
     }
 
     /// winit asks for no keyboard of its own.
@@ -296,29 +390,53 @@ mod android {
         }
     }
 
+    /// A finger held on the field typed in brings the menu that pastes: what it pastes comes as
+    /// text typed.
+    pub(super) fn offer_to_paste(
+        (keyboard, time): (Res<SoftKeyboard>, Res<Time<Real>>),
+        touches: Option<Res<Touches>>,
+        window: Query<&Window, With<PrimaryWindow>>,
+        parents: Query<&ChildOf>,
+        nodes: Query<(&ComputedNode, &UiGlobalTransform)>,
+        mut held: Local<Held>,
+    ) {
+        let finger = keyboard.field.and_then(|field| {
+            let touch = touches.as_ref()?.iter().next()?;
+            let point = touch.position() * window.single().ok()?.scale_factor();
+            let (node, transform) = nodes.get(parents.get(field).ok()?.parent()).ok()?;
+            node.contains_point(*transform, point)
+                .then(|| (touch.id(), touch.distance().length()))
+        });
+        if held.update(finger, time.delta_secs()) {
+            crate::platform::activity::tell("pasteMenu", 0);
+        }
+    }
+
     /// Mirrors the soft keyboard and the focused text field (see the module). On the main
-    /// thread (`NonSendMarker`), the one winit reads the activity's input on: GameTextInput's
-    /// state has no lock. After the focused keys are dispatched, so that an edit Bevy made of a
-    /// key this frame (a hardware keyboard's Backspace) comes before the keyboard's text, which
-    /// already holds it.
+    /// thread (`NonSendMarker`), the one winit reads the activity's input on. After the focused
+    /// keys are dispatched, which queue edits of the field: it is read once they are applied.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn mirror_soft_keyboard(
         _main_thread: NonSendMarker,
-        focus: Res<InputFocus>,
-        mut fields: Query<&mut EditableText>,
-        kinds: Query<&Keyboard>,
+        mut focus: ResMut<InputFocus>,
+        mut fields: Query<(&mut EditableText, Option<&Keyboard>, Option<&NextField>)>,
+        shown: Query<(&ComputedNode, &InheritedVisibility)>,
         window: Query<Entity, With<PrimaryWindow>>,
-        soft_keyboard: Res<SoftKeyboard>,
+        mut soft_keyboard: ResMut<SoftKeyboard>,
         mut keys: ResMut<Messages<KeyboardInput>>,
-        mut mirror: Local<Mirror>,
+        (mut fonts, mut layouts): (ResMut<FontCx>, ResMut<LayoutCx>),
+        mut mirrored: Local<Mirrored>,
     ) {
         let Some(app) = bevy::android::ANDROID_APP.get() else {
             return;
         };
-        let Mirror {
-            keys: cursor,
+        let Mirrored {
+            field: mirrored_field,
+            mirror,
+            asked,
             since_enter,
-            ..
-        } = &mut *mirror;
+            keys: cursor,
+        } = &mut *mirrored;
         *since_enter = since_enter.saturating_add(1);
         if cursor
             .read(&keys)
@@ -328,69 +446,69 @@ mod android {
         }
 
         let focused = focus.get().filter(|entity| fields.contains(*entity));
-        if focused != mirror.field {
-            mirror.field = focused;
-            match focused {
-                Some(field) => {
-                    // before the text, so that the keyboard opens as the field wants it
-                    let kind = kinds.get(field).copied().unwrap_or_default();
-                    if kind != mirror.kind {
-                        mirror.kind = kind;
-                        crate::platform::activity::tell("keyboardKind", kind.code());
-                    }
-                    let value = fields
-                        .get(field)
-                        .map(|text| text.value().to_string())
-                        .unwrap_or_default();
-                    app.set_text_input_state(state_of(&value));
-                    mirror.keyboard = value;
-                }
-                None => app.hide_soft_input(false),
+        let Some(field) = focused else {
+            if mirrored_field.take().is_some() {
+                app.hide_soft_input(false);
+                crate::platform::activity::tell("keyboardKind", NO_FIELD);
             }
             return;
-        }
-        let Some(field) = focused else {
+        };
+        let Ok((mut text, kind, next)) = fields.get_mut(field) else {
             return;
         };
-        // each touch of the field opens the keyboard, which Back may have closed
-        if soft_keyboard.field == Some(field) && soft_keyboard.asked != mirror.asked {
-            mirror.asked = soft_keyboard.asked;
+        // about to change: read next frame, with what the edits make of it
+        if !text.pending_edits.is_empty() || text.pending_paste.is_some() {
+            return;
+        }
+        let kind = kind.copied().unwrap_or_default();
+        let next = next.map(|next| next.0).filter(|next| {
+            shown
+                .get(*next)
+                .is_ok_and(|(node, visible)| visible.get() && node.size().min_element() > 0.0)
+        });
+        let keyboard = read_keyboard(app);
+        let update = if *mirrored_field != Some(field) {
+            *mirrored_field = Some(field);
+            mirror.open(&keyboard, read_field(&text))
+        } else {
+            let takes = Takes {
+                keyboard: kind,
+                max_characters: text.max_characters,
+            };
+            mirror.update(keyboard, read_field(&text), takes)
+        };
+        if let Some(typed) = &update.to_keyboard {
+            write_keyboard(app, typed);
+        }
+        if let Some(typed) = &update.to_field {
+            write_field(&mut text, typed, &mut fonts, &mut layouts);
+        }
+        if update.restart {
+            let code = kind.code() + if next.is_some() { NEXT } else { 0 };
+            crate::platform::activity::tell("keyboardKind", code);
+        }
+        // each touch of the field opens the keyboard, which Back may have closed, once it holds
+        // the field's text
+        if soft_keyboard.field == Some(field)
+            && soft_keyboard.asked != *asked
+            && mirror.is_settled()
+        {
+            *asked = soft_keyboard.asked;
             app.show_soft_input(false);
         }
-        let Ok(mut text) = fields.get_mut(field) else {
-            return;
-        };
-        let keyboard = app.text_input_state().text;
-        if keyboard != mirror.keyboard {
-            // the player typed: the field takes the keyboard's text, less what no field holds
-            // (`from_keyboard`)
-            let (value, submitted) = super::from_keyboard(&keyboard);
-            if text.value().to_string() != value {
-                set_text(&mut text, &value);
+        if update.submitted {
+            if let Some(next) = next {
+                focus.set(next, FocusCause::Navigated);
+                soft_keyboard.field = Some(next);
+                soft_keyboard.asked = soft_keyboard.asked.wrapping_add(1);
+                return;
             }
-            if value == keyboard {
-                mirror.keyboard = keyboard;
-            } else {
-                // the keyboard drops it too, or its next edit would bring it back
-                app.set_text_input_state(state_of(&value));
-                mirror.keyboard = value;
-            }
-            if submitted {
-                // Done closes the keyboard, as in any app; a touch opens it again
-                app.hide_soft_input(false);
-                if mirror.since_enter > ENTER_FRAMES {
-                    if let Ok(window) = window.single() {
-                        press_enter(&mut keys, window);
-                    }
+            // Done closes the keyboard, as in any app; a touch opens it again
+            app.hide_soft_input(false);
+            if *since_enter > ENTER_FRAMES {
+                if let Ok(window) = window.single() {
+                    press_enter(&mut keys, window);
                 }
-            }
-        } else {
-            // the game wrote the field (a message sent clears it, a completion fills it): the
-            // keyboard takes it, or its next edit would bring the old text back
-            let value = text.value().to_string();
-            if value != mirror.keyboard {
-                app.set_text_input_state(state_of(&value));
-                mirror.keyboard = value;
             }
         }
     }
@@ -428,18 +546,31 @@ mod tests {
     }
 
     #[test]
-    fn what_a_key_writes_into_the_keyboards_text_stays_out_of_the_field() {
-        // End or Ctrl before the letters typed, as `adb shell input` or a hardware keyboard sends
-        // them: GameTextInput writes a `\0` for a key with no character
-        let (value, submitted) = from_keyboard("New world 2\u{0}Rec\t\u{200B}");
-        assert_eq!(value, "New world 2Rec");
-        assert!(!submitted);
-        assert!(crate::ui::menus::worlds::check_world_name(&value, &[]).is_ok());
+    fn a_finger_held_still_asks_for_the_menu_once_and_a_slide_never_does() {
+        let hold = |slip: f32| {
+            let mut held = Held::default();
+            let frames = (4.0 * HOLD / 0.1) as usize;
+            (0..frames)
+                .filter(|_| held.update(Some((7, slip)), 0.1))
+                .count()
+        };
+        assert_eq!(hold(SLIP / 2.0), 1);
+        assert_eq!(hold(SLIP * 2.0), 0);
+        // two short touches are not a long one
+        let mut held = Held::default();
+        assert!(!held.update(Some((1, 0.0)), HOLD * 0.8));
+        assert!(!held.update(None, 0.1));
+        assert!(!held.update(Some((2, 0.0)), HOLD * 0.8));
     }
 
     #[test]
     fn each_kind_of_keyboard_has_its_own_code_and_text_is_the_activitys_default() {
-        let kinds = [Keyboard::Text, Keyboard::Secret, Keyboard::Name];
+        let kinds = [
+            Keyboard::Text,
+            Keyboard::Secret,
+            Keyboard::Name,
+            Keyboard::Number,
+        ];
         for (i, a) in kinds.iter().enumerate() {
             for b in &kinds[i + 1..] {
                 assert_ne!(a.code(), b.code(), "{a:?} and {b:?}");
@@ -447,14 +578,5 @@ mod tests {
         }
         // MainActivity starts with the keyboard of text, before any field says otherwise
         assert_eq!(Keyboard::default().code(), 0);
-    }
-
-    #[test]
-    fn the_keyboards_enter_submits_the_text_without_its_new_line() {
-        let (value, submitted) = from_keyboard("Alex\n");
-        assert_eq!(value, "Alex");
-        assert!(submitted);
-        // letters of every script stay
-        assert_eq!(from_keyboard("Élise 李").0, "Élise 李");
     }
 }

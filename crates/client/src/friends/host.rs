@@ -58,10 +58,7 @@ impl HostingControls<'_> {
                 close_to_friends(friends, self.solo.as_deref(), self.account.as_deref());
             }
             (HostingAction::CopyCode, FriendsHosting::Open { code, .. }) => {
-                let copied = self
-                    .clipboard
-                    .as_deref_mut()
-                    .is_some_and(|clipboard| clipboard.set_text(code.clone()).is_ok());
+                let copied = crate::platform::copy(self.clipboard.as_deref_mut(), code);
                 if copied {
                     toast(commands, tr("friends.copied"), ToastKind::Info);
                 } else {

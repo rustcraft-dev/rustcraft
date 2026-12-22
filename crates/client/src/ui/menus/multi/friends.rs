@@ -26,6 +26,7 @@ use crate::ui::widgets::dialog::{
     FormChanged,
 };
 use crate::ui::widgets::hints::Hint;
+use crate::ui::widgets::soft_keyboard::Keyboard;
 use crate::ui::widgets::text_field::{spawn_text_field, value_of, FieldError, TextField};
 use crate::ui::widgets::toast::{show_toast, ToastKind};
 
@@ -86,6 +87,7 @@ pub(super) fn open_join_code_dialog(
         },
     );
     let input = field.input;
+    commands.entity(input).insert(Keyboard::Name);
     let dialog = Dialog {
         title: tr("friends.join"),
         body: tr("friends.join_body"),

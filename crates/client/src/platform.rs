@@ -15,6 +15,18 @@ pub const IS_MOBILE: bool = IS_ANDROID || IS_IOS;
 /// from the start, before any touch, and the hints of keyboard keys are left out.
 pub const TOUCH_FIRST: bool = IS_MOBILE;
 
+/// Puts `text` on the clipboard of the system, and says whether it is there. Bevy's own clipboard
+/// has none on Android: it would keep the text to the game.
+pub fn copy(clipboard: Option<&mut bevy::clipboard::Clipboard>, text: &str) -> bool {
+    #[cfg(target_os = "android")]
+    {
+        let _ = clipboard;
+        activity::tell_text("copy", text)
+    }
+    #[cfg(not(target_os = "android"))]
+    clipboard.is_some_and(|clipboard| clipboard.set_text(text.to_string()).is_ok())
+}
+
 /// What only the Java side of Android can do, asked of the game's activity (`MainActivity`).
 #[cfg(target_os = "android")]
 pub mod activity {
@@ -28,6 +40,23 @@ pub mod activity {
             env.call_method(activity, method, "(I)V", &[JValue::Int(argument)])
                 .map(|_| ())
         });
+    }
+
+    /// Calls `method` of the activity, which takes `text` and returns nothing, and says whether it
+    /// was called.
+    pub fn tell_text(method: &str, text: &str) -> bool {
+        with_activity(|env, activity| {
+            // the thread stays attached: its local references are its own to free
+            let text = env.auto_local(env.new_string(text)?);
+            env.call_method(
+                activity,
+                method,
+                "(Ljava/lang/String;)V",
+                &[JValue::Object(&text)],
+            )
+            .map(|_| ())
+        })
+        .is_some()
     }
 
     /// The number `method` of the activity returns, 0 when it cannot be asked.

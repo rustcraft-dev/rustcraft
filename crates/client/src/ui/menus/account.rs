@@ -900,11 +900,10 @@ fn open_recovery_code(
         .spawn(button(tr("account.copy"), ButtonVariant::Default, font))
         .observe(
             move |_: On<Activate>,
-                  clipboard: Option<ResMut<Clipboard>>,
+                  mut clipboard: Option<ResMut<Clipboard>>,
                   assets: Res<AssetServer>,
                   mut commands: Commands| {
-                let done = clipboard
-                    .is_some_and(|mut clipboard| clipboard.set_text(copied.clone()).is_ok());
+                let done = crate::platform::copy(clipboard.as_deref_mut(), &copied);
                 let (message, kind) = if done {
                     (tr("account.copied"), ToastKind::Info)
                 } else {

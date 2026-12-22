@@ -25,8 +25,10 @@ use bevy::{
         touch::{TouchInput, TouchPhase},
         ButtonState, InputSystems,
     },
+    input_focus::InputFocus,
     picking::PickingSystems,
     prelude::*,
+    text::EditableText,
 };
 
 use crate::platform::TOUCH_FIRST;
@@ -133,8 +135,8 @@ pub fn force_touch(app: &mut App) {
 }
 
 /// The fingers play from their first touch, the keyboard and the mouse from a key or a button
-/// pressed. Not the keys typed into a text field, which a phone's keyboard on screen types, nor
-/// Escape and the Back key, which a phone's back button sends.
+/// pressed. Not the keys typed into a text field, in the game or in a menu, which a phone's
+/// keyboard on screen types, nor Escape and the Back key, which a phone's back button sends.
 fn switch_active_input(
     mut active: ResMut<ActiveInput>,
     forced: Option<Res<TouchForced>>,
@@ -142,12 +144,15 @@ fn switch_active_input(
     mut keys: MessageReader<KeyboardInput>,
     mut buttons: MessageReader<MouseButtonInput>,
     ui_mode: Option<Res<UIMode>>,
+    focus: Option<Res<InputFocus>>,
+    fields: Query<(), With<EditableText>>,
     mut cursor: ResMut<TouchCursor>,
 ) {
     let touched = touches
         .read()
         .any(|touch| touch.phase == TouchPhase::Started);
-    let typing = ui_mode.is_some_and(|mode| *mode == UIMode::Typing);
+    let typing = ui_mode.is_some_and(|mode| *mode == UIMode::Typing)
+        || focus.is_some_and(|focus| focus.get().is_some_and(|field| fields.contains(field)));
     let key = keys.read().any(|key| {
         key.state == ButtonState::Pressed
             && !key.repeat

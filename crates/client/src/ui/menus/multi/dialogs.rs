@@ -27,6 +27,7 @@ use crate::ui::widgets::dialog::{
     DialogClosed, DialogSubmit, FormChanged,
 };
 use crate::ui::widgets::hints::Hint;
+use crate::ui::widgets::soft_keyboard::Keyboard;
 use crate::ui::widgets::text_field::{
     set_text, spawn_text_field, text_field_focused, value_of, FieldError, TextField,
 };
@@ -201,7 +202,7 @@ fn open_server_dialog(
         .and_modify(move |mut text| set_text(&mut text, &name_value));
     commands
         .entity(address.input)
-        .insert(ServerAddressInput)
+        .insert((ServerAddressInput, Keyboard::Name))
         .entry::<EditableText>()
         .and_modify(move |mut text| set_text(&mut text, &address_value));
     let dialog = Dialog {

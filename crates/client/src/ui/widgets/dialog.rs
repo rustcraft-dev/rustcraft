@@ -28,6 +28,7 @@ use bevy::{
 use super::button::{button, ButtonVariant};
 use super::focus::keep_focus_inside;
 use super::hints::{hint_bar, Hint, HintBar};
+use super::soft_keyboard::NextField;
 use super::text_field::{Cancel, FieldError, Submit, TextFieldParts};
 use crate::ui::theme;
 
@@ -483,6 +484,11 @@ fn build_dialog(
             .observe(move |_: On<Cancel>, mut commands: Commands| {
                 commands.entity(root).insert(CloseRequest::new(None));
             });
+    }
+    for pair in fields.windows(2) {
+        commands
+            .entity(pair[0].1.input)
+            .insert(NextField(pair[1].1.input));
     }
     keep_focus_inside(commands, root, first);
     DialogParts {

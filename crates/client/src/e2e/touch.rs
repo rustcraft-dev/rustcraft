@@ -533,6 +533,27 @@ fn the_chat_is_used_without_a_keyboard_and_stays_in_sight_over_it() {
             .unwrap();
         (fields.single(w).unwrap().translation.y - rest).abs() < 1.0
     });
+
+    // A press on Send takes the focus of the field, and the screen waits for the finger to leave
+    // before it slides back: Send stays under it
+    h.tap(&field);
+    h.world_mut().resource_mut::<SoftKeyboard>().height = window.y * 0.6;
+    h.frames(30);
+    let send = L::role_lang(Role::Button, "chat.send");
+    let at = h.center_of(&send);
+    h.touch_down(1, at);
+    h.frames(10);
+    assert!((h.center_of(&send) - at).length() < 1.0);
+    h.touch_up(1, at);
+    h.wait_until("the chat sent and closed", SCREEN, |w| {
+        w.try_query_filtered::<&Visibility, With<ChatRoot>>()
+            .and_then(|mut root| root.single(w).ok())
+            == Some(&Visibility::Hidden)
+    });
+    h.world_mut().resource_mut::<SoftKeyboard>().height = 0.0;
+    h.tap(&L::role_lang(Role::Button, "touch.chat"));
+    h.wait_for(&field, SCREEN);
+    h.frames(3);
     h.tap(&L::role_lang(Role::Button, "touch.close"));
     h.frames(2);
     assert!(!h.is_visible(&field));

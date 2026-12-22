@@ -74,6 +74,7 @@ use crate::ui::widgets::list::{
 };
 use crate::ui::widgets::segmented::{spawn_segmented, SegmentChange, Segmented};
 use crate::ui::widgets::shortened::Shortened;
+use crate::ui::widgets::soft_keyboard::Keyboard;
 use crate::ui::widgets::sunken_bevel;
 use crate::ui::widgets::switch::{switch, Switch, SwitchChange};
 use crate::ui::widgets::tabs::{spawn_tabs, TabButton, TabChange, Tabs};
@@ -739,7 +740,7 @@ fn build_board(
         });
     commands
         .entity(field.input)
-        .insert(AddFriendField)
+        .insert((AddFriendField, Keyboard::Name))
         .observe(|submit: On<Submit>, mut adding: Adding| {
             adding.send(submit.entity, &submit.value);
         })

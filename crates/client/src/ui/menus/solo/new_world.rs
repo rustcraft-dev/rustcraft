@@ -44,6 +44,7 @@ use crate::ui::widgets::hints::HINT_BAR_HEIGHT;
 use crate::ui::widgets::list::{
     spawn_list_card, spawn_scroll_list, spawn_scroll_page, CardSelected, WheelStep,
 };
+use crate::ui::widgets::soft_keyboard::{Keyboard, NextField};
 use crate::ui::widgets::tabs::Tabs;
 use crate::ui::widgets::text_field::{
     set_text, spawn_text_field, text_field_focused, value_of, Cancel, FieldError, TextField,
@@ -353,12 +354,13 @@ fn spawn_general(
     let free = free_world_name(others);
     commands
         .entity(name)
-        .insert((SelectAllOnFocus, AutoFocus))
+        .insert((SelectAllOnFocus, AutoFocus, NextField(seed)))
         .entry::<EditableText>()
         .and_modify(move |mut text| set_text(&mut text, &free));
-    commands
-        .entity(seed)
-        .insert(EditableTextFilter::new(|c: char| c.is_ascii_digit()));
+    commands.entity(seed).insert((
+        EditableTextFilter::new(|c: char| c.is_ascii_digit()),
+        Keyboard::Number,
+    ));
     // Escape in a field leaves the screen, as it closes a dialog
     for input in [name, seed] {
         commands
