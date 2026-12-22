@@ -303,6 +303,15 @@ impl Instincts {
         }
     }
 
+    /// Forgets the life that ended: its fight, its meal and its pillar, which the body that comes
+    /// back elsewhere does not stand on (over its foot, it would dig down to it).
+    pub fn died(&mut self) {
+        *self = Self {
+            held: self.held,
+            ..Default::default()
+        };
+    }
+
     /// Lets the queue go on after a fight Claude was asked about.
     pub fn release(&mut self) {
         self.held = false;

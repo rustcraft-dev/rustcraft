@@ -3066,6 +3066,64 @@ mod bodies {
         }
     }
 
+    /// The bug caught: a body killed on its pillar still thought it stood on it once back higher
+    /// up (it died in a mine, it came back at the surface), and dug the ground under its feet
+    /// down to the height of the foot of that pillar, a shaft it never got out of.
+    #[test]
+    fn a_body_killed_on_its_pillar_leaves_the_ground_it_comes_back_on() {
+        use crate::agent::brain::build::item_of;
+        use crate::agent::brain::instincts::Doctrine;
+        let mut desk = desk();
+        spawn(&mut desk);
+        let id = desk
+            .app
+            .world()
+            .resource::<AgentBridge>()
+            .bodies
+            .claude()
+            .unwrap();
+        let block = a_cheap_block(BlockId::Cobblestone);
+        put_stack(&mut desk, id, 1, item_of(block).unwrap(), 16);
+        let ground = {
+            let mut world_map = desk.app.world_mut().resource_mut::<ServerWorldMap>();
+            let player = world_map.players.get_mut(&id).unwrap();
+            player.health = Doctrine::default().retreat - 2;
+            feet_of(player).y
+        };
+        a_hunter_at(&mut desk, id, a_melee_hunter(), Vec3::new(5.0, 0.0, 0.0));
+        desk.until(|desk| {
+            let player = claude_player(desk);
+            player.is_dead() || feet_of(&player).y >= ground + 2.0
+        });
+        assert!(!claude_player(&desk).is_dead(), "the body died going up");
+
+        // it comes back on a hill, higher than the foot of its pillar
+        let foot = IVec3::new(-10, ground as i32, 10);
+        let top = foot + IVec3::Y * 7;
+        {
+            let mut world_map = desk.app.world_mut().resource_mut::<ServerWorldMap>();
+            world_map.mobs.clear();
+            world_map
+                .chunks
+                .fill_box(foot - IVec3::new(2, 0, 2), top + IVec3::new(2, 0, 2), block);
+            let height = world_map.players[&id].height;
+            world_map.spawn = top.as_vec3() + Vec3::new(0.5, 1.0 + height / 2.0, 0.5);
+        }
+        kill(&mut desk, id);
+        desk.until(|desk| !claude_player(desk).is_dead());
+        let back = feet_of(&claude_player(&desk));
+        assert!(back.y > top.y as f32, "back on the hill, not at {back}");
+        for _ in 0..shared::TICKS_PER_SECOND * 20 {
+            desk.app.update();
+        }
+        let under = back.floor().as_ivec3() - IVec3::Y;
+        assert_eq!(
+            desk.block(under),
+            Some(block),
+            "it dug the ground at {under}"
+        );
+    }
+
     /// The bug caught: a body before a pack fought it down to its threshold of retreat, and the
     /// blows of a pack, falling faster than it could climb, killed it there. Before a pack it
     /// cannot beat, with health over that threshold but not much, the Claude player goes up a

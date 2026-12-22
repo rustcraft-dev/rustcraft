@@ -208,6 +208,7 @@ impl Brain {
             }
             self.dead = true;
             self.stuck = 0;
+            self.instincts.died();
             return Played::default();
         }
         if std::mem::take(&mut self.dead) {
