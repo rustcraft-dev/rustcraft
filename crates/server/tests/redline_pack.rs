@@ -636,3 +636,28 @@ fn alone_a_run_the_clock_ends_short_of_the_finish_is_a_defeat_not_a_draw() {
     let results: serde_json::Value = serde_json::from_str(results).unwrap();
     assert_eq!(results["results"][0]["won"].as_bool(), Some(false));
 }
+
+/// The panel of a full round, with its gate, still has the viewer's targets: the server drops the
+/// lines past the most a panel takes.
+#[test]
+fn the_panel_of_a_full_round_keeps_the_targets_of_its_viewer() {
+    let content = content();
+    let hub = hub();
+    let names = ["ann", "bob", "cid", "dan", "eve", "fay", "gus", "hal"];
+    let players: Vec<(u64, &str)> = (1..).zip(names).collect();
+    let mut game = Game::start(content.path(), &hub, &players);
+    let start = game.world_map.mod_spawns[&1];
+    game.lay_lane(start);
+    game.mods.take_sidebars();
+    game.tick(40);
+    let panels = game.mods.take_sidebars();
+    let (_, lines) = panels
+        .iter()
+        .rev()
+        .find(|(player, _)| *player == 1)
+        .expect("Ann's panel");
+    let has = |key: &str| lines.iter().any(|line| line.contains(key));
+    assert!(has("minigame.race.sidebar.gate"), "a gate: {lines:?}");
+    assert!(has("minigame.race.sidebar.you"), "her place: {lines:?}");
+    assert!(has("redline.sidebar.targets"), "her targets: {lines:?}");
+}

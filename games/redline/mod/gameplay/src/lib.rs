@@ -591,6 +591,11 @@ impl Game for Redline {
                 "redline.sidebar.targets",
                 &[&down.to_string(), &all.to_string()],
             ));
+            // 15 lines at most: the last row of the ranking less, over the blank line, the
+            // viewer's place and its targets
+            if lines.len() > 15 {
+                lines.remove(lines.len() - 4);
+            }
         }
         lines
     }

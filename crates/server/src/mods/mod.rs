@@ -1177,6 +1177,15 @@ impl Mods {
             .collect()
     }
 
+    /// The lines of the side panels the mods set since the last call, in order, for the tests of a
+    /// pack. Taken out of what the server's flush would send.
+    pub fn take_sidebars(&mut self) -> Vec<(PlayerId, Vec<String>)> {
+        self.packs
+            .iter_mut()
+            .flat_map(Pack::take_sidebars)
+            .collect()
+    }
+
     /// What is to be told, in the order it happened.
     pub fn take_notices(&mut self) -> Vec<Notice> {
         let mut notices = std::mem::take(&mut self.notices);

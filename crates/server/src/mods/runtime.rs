@@ -1045,6 +1045,20 @@ impl Pack {
         verdicts
     }
 
+    /// The side panels waiting in the outbox, taken out of it (`Mods::take_sidebars`).
+    pub(super) fn take_sidebars(&mut self) -> Vec<(PlayerId, Vec<String>)> {
+        let outbox = &mut self.store.get().data_mut().outbox;
+        let mut sidebars = Vec::new();
+        outbox.retain_mut(|outgoing| match outgoing {
+            Outgoing::Sidebar { player, lines, .. } => {
+                sidebars.push((*player, std::mem::take(lines)));
+                false
+            }
+            _ => true,
+        });
+        sidebars
+    }
+
     /// The changes of the rules the mod asked for since the last call, in order.
     pub(super) fn take_rule_sets(&mut self) -> Vec<(&'static str, bool)> {
         std::mem::take(&mut self.store.get().data_mut().rule_sets)
