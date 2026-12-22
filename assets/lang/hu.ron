@@ -6240,4 +6240,5 @@
     "mob.RedlineTarget": "Vörös Vonal-célpont",
     "renderer.closed": "A rustcraftnak be kellett zárnia: a videokártya nem válaszol. Lehet, hogy frissült vagy újraindult az illesztőprogramja. Indítsd újra a játékot; ha ez megismétlődik, frissítsd a videokártyád illesztőprogramját.",
     "renderer.closed.title": "rustcraft: a videokártya nem elérhető",
+    "renderer.stopped": "A rustcraft leállt. A folytatáshoz nyisd meg újra: a világaid játék közben mentődnek.",
 }

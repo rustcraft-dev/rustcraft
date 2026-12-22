@@ -6226,4 +6226,5 @@
     "mob.RedlineTarget": "Sasaran Garis Merah",
     "renderer.closed": "rustcraft harus ditutup: kartu grafis berhenti merespons. Driver-nya mungkin baru diperbarui atau dimulai ulang. Mulai game lagi; jika ini terulang, perbarui driver kartu grafismu.",
     "renderer.closed.title": "rustcraft: kartu grafis terputus",
+    "renderer.stopped": "rustcraft berhenti. Buka lagi untuk melanjutkan: duniamu disimpan selama bermain.",
 }

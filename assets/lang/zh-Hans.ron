@@ -6228,4 +6228,5 @@
     "mob.RedlineTarget": "红线靶子",
     "renderer.closed": "rustcraft 不得不关闭：显卡停止响应。它的驱动程序可能刚更新或重启过。请重新启动游戏；如果再次发生，请更新显卡驱动程序。",
     "renderer.closed.title": "rustcraft：显卡失去响应",
+    "renderer.stopped": "rustcraft 已停止。重新打开即可继续：你的世界会在游玩时保存。",
 }

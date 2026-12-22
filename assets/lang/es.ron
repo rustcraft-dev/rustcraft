@@ -6240,4 +6240,5 @@
     "mob.RedlineTarget": "Diana de la Línea Roja",
     "renderer.closed": "rustcraft ha tenido que cerrarse: la tarjeta gráfica ha dejado de responder. Puede que su controlador se haya actualizado o reiniciado. Vuelve a abrir el juego; si se repite, actualiza el controlador de tu tarjeta gráfica.",
     "renderer.closed.title": "rustcraft: tarjeta gráfica perdida",
+    "renderer.stopped": "rustcraft se ha detenido. Ábrelo de nuevo para seguir: tus mundos se guardan mientras juegas.",
 }

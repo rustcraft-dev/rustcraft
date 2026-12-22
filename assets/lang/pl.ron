@@ -6253,4 +6253,5 @@
     "mob.RedlineTarget": "Cel Czerwonej Linii",
     "renderer.closed": "rustcraft musiał się zamknąć: karta graficzna przestała odpowiadać. Jej sterownik mógł zostać zaktualizowany lub uruchomiony ponownie. Uruchom grę ponownie; jeśli to się powtórzy, zaktualizuj sterownik karty graficznej.",
     "renderer.closed.title": "rustcraft: utracono kartę graficzną",
+    "renderer.stopped": "rustcraft przestał działać. Otwórz go ponownie, aby kontynuować: światy są zapisywane podczas gry.",
 }

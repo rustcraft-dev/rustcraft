@@ -6228,4 +6228,5 @@
     "mob.RedlineTarget": "紅線靶子",
     "renderer.closed": "rustcraft 不得不關閉：顯示卡停止回應。它的驅動程式可能剛更新或重新啟動過。請重新啟動遊戲；如果再次發生，請更新顯示卡驅動程式。",
     "renderer.closed.title": "rustcraft：顯示卡沒有回應",
+    "renderer.stopped": "rustcraft 已停止。重新開啟即可繼續：你的世界會在遊玩時儲存。",
 }

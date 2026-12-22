@@ -6228,4 +6228,5 @@
     "mob.RedlineTarget": "レッドラインの的",
     "renderer.closed": "rustcraftを閉じる必要があった：グラフィックカードが応答しなくなった。ドライバーが更新か再起動されたのかもしれない。もう一度起動しよう。また起きるなら、グラフィックカードのドライバーを更新しよう。",
     "renderer.closed.title": "rustcraft：グラフィックカードが応答しない",
+    "renderer.stopped": "rustcraftが停止した。もう一度開けば続けられる。ワールドはプレイ中に保存されている。",
 }

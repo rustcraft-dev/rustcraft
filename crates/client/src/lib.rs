@@ -238,12 +238,14 @@ pub fn run() -> AppExit {
             ..default()
         });
     }
-    // In a page and on a phone, whose GPUs vary more than the game is tried on, what the GPU
-    // refuses is logged and left out (Bevy logs each error it catches), not the end of the game
-    #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
+    // In a page, whose GPUs vary more than the game is tried on, what the GPU refuses is logged and
+    // left out (Bevy logs each error it catches), not the end of the game
+    #[cfg(target_arch = "wasm32")]
     app.insert_resource(bevy::render::error_handler::RenderErrorHandler(
         |_, _, _| bevy::render::error_handler::RenderErrorPolicy::Ignore,
     ));
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    app.insert_resource(lifecycle::render_error_handler());
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     app.insert_resource(perf_report::telemetry::run::render_error_handler());
     // before the `AssetPlugin`

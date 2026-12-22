@@ -85,3 +85,51 @@ pub mod activity {
             .ok()
     }
 }
+
+/// An alert of iOS itself, for when the game can draw nothing any more.
+#[cfg(target_os = "ios")]
+pub mod alert {
+    use block2::RcBlock;
+    use objc2_foundation::{MainThreadMarker, NSString};
+    use objc2_ui_kit::{
+        UIAlertAction, UIAlertActionStyle, UIAlertController, UIAlertControllerStyle, UIApplication,
+    };
+
+    /// Shows `text` over the game with one button, `quit`, which ends the process: winit cannot
+    /// leave its event loop on iOS. To be called from the main thread.
+    pub fn close_with(text: &str, quit: &str) {
+        let Some(main_thread) = MainThreadMarker::new() else {
+            log::error!("The alert is not shown: this is not the main thread");
+            return;
+        };
+        #[expect(deprecated, reason = "winit makes its window without a scene")]
+        let windows = UIApplication::sharedApplication(main_thread).windows();
+        let Some(screen) = windows
+            .iter()
+            .find_map(|window| window.rootViewController())
+        else {
+            log::error!("The alert is not shown: the game has no window");
+            return;
+        };
+        let title = NSString::from_str("rustcraft"); // i18n: the name of the game
+        let text = NSString::from_str(text);
+        let quit = NSString::from_str(quit);
+        let leave = RcBlock::new(|_| std::process::exit(1));
+        // SAFETY: calls of UIKit from its main thread, with objects that it retains
+        unsafe {
+            let alert = UIAlertController::alertControllerWithTitle_message_preferredStyle(
+                Some(&title),
+                Some(&text),
+                UIAlertControllerStyle::Alert,
+                main_thread,
+            );
+            alert.addAction(&UIAlertAction::actionWithTitle_style_handler(
+                Some(&quit),
+                UIAlertActionStyle::Default,
+                Some(&leave),
+                main_thread,
+            ));
+            screen.presentViewController_animated_completion(&alert, true, None);
+        }
+    }
+}

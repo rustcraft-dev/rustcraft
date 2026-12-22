@@ -6087,4 +6087,5 @@
     "discord.presence.official": "on the official server",
     "renderer.closed": "rustcraft had to close: the graphics card stopped answering. Its driver may have been updated or restarted. Start the game again; if this comes back, update the driver of your graphics card.",
     "renderer.closed.title": "rustcraft: graphics card lost",
+    "renderer.stopped": "rustcraft has stopped. Open it again to go on: your worlds are saved as you play.",
 }

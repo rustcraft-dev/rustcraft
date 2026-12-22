@@ -178,6 +178,20 @@ bevy = { workspace = true, default-features = true, features = ["system_clipboar
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.21"
 
+# iOS: the alert that says why the game closes (`platform::alert`), in the versions winit brings
+[target.'cfg(target_os = "ios")'.dependencies]
+block2 = "0.5.1"
+objc2-foundation = { version = "0.2.2", features = ["NSArray", "NSString", "NSThread"] }
+objc2-ui-kit = { version = "0.2.2", features = [
+    "block2",
+    "UIAlertController",
+    "UIApplication",
+    "UIResponder",
+    "UIView",
+    "UIViewController",
+    "UIWindow",
+] }
+
 [lints]
 workspace = true
 

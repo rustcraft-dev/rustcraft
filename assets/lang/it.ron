@@ -6241,4 +6241,5 @@
     "mob.RedlineTarget": "Bersaglio della Linea Rossa",
     "renderer.closed": "rustcraft ha dovuto chiudersi: la scheda grafica non risponde più. Forse il suo driver è stato aggiornato o riavviato. Riavvia il gioco; se succede di nuovo, aggiorna il driver della scheda grafica.",
     "renderer.closed.title": "rustcraft: scheda grafica persa",
+    "renderer.stopped": "rustcraft si è fermato. Riaprilo per continuare: i tuoi mondi vengono salvati mentre giochi.",
 }

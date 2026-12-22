@@ -6240,4 +6240,5 @@
     "mob.RedlineTarget": "Ziel der Roten Linie",
     "renderer.closed": "rustcraft musste sich schließen: Die Grafikkarte antwortet nicht mehr. Vielleicht wurde ihr Treiber aktualisiert oder neu gestartet. Starte das Spiel neu; wenn es wieder passiert, aktualisiere den Treiber deiner Grafikkarte.",
     "renderer.closed.title": "rustcraft: Grafikkarte verloren",
+    "renderer.stopped": "rustcraft wurde beendet. Öffne es erneut, um weiterzuspielen: Deine Welten werden beim Spielen gespeichert.",
 }

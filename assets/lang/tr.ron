@@ -6240,4 +6240,5 @@
     "mob.RedlineTarget": "Kırmızı Çizgi Hedefi",
     "renderer.closed": "rustcraft kapanmak zorunda kaldı: ekran kartı yanıt vermeyi bıraktı. Sürücüsü güncellenmiş ya da yeniden başlatılmış olabilir. Oyunu yeniden başlat; tekrar olursa ekran kartının sürücüsünü güncelle.",
     "renderer.closed.title": "rustcraft: ekran kartı yanıt vermiyor",
+    "renderer.stopped": "rustcraft durdu. Devam etmek için yeniden aç: dünyaların oynarken kaydedilir.",
 }

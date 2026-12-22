@@ -6225,4 +6225,5 @@
     "mob.RedlineTarget": "Mục tiêu Vạch Đỏ",
     "renderer.closed": "rustcraft phải đóng lại: card đồ họa ngừng phản hồi. Có thể trình điều khiển của nó vừa được cập nhật hoặc khởi động lại. Hãy mở lại trò chơi; nếu vẫn bị, hãy cập nhật trình điều khiển card đồ họa.",
     "renderer.closed.title": "rustcraft: mất card đồ họa",
+    "renderer.stopped": "rustcraft đã dừng. Hãy mở lại để tiếp tục: các thế giới của bạn được lưu trong khi chơi.",
 }
