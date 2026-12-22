@@ -22,6 +22,11 @@ use crate::{
     paths::Layout,
 };
 
+/// Locked in `versions/`, shared by every install under way, of this launcher and of another one
+/// open beside it: the system frees it when a launcher stops, however it stops.
+const INSTALLING: &str = ".installing";
+/// The end of the name of the folder a version is put together in.
+const PARTIAL: &str = ".partial";
 /// Written in a version's folder once it is whole: a folder without it is removed and redone.
 const COMPLETE: &str = ".complete";
 /// The index's entry of the version, kept beside it: what the launcher knows of it offline.
@@ -222,22 +227,67 @@ pub fn remove(layout: &Layout, version: &str) -> io::Result<()> {
     Ok(())
 }
 
-/// Removes from the store the blobs no installed version lists. Not while a version is being
-/// installed: its blobs are not listed yet.
-pub fn prune_store(layout: &Layout) {
-    let entries: Vec<_> = fs::read_dir(layout.versions())
+/// The file `INSTALLING`, opened to be locked.
+fn installing_file(layout: &Layout) -> io::Result<fs::File> {
+    fs::create_dir_all(layout.versions())?;
+    fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(layout.versions().join(INSTALLING))
+}
+
+/// Says that a version is being installed, from its first download to its end, until the file is
+/// dropped. A folder that cannot be locked does not stop the install.
+fn installing(layout: &Layout) -> Option<fs::File> {
+    let file = installing_file(layout).ok()?;
+    file.lock_shared().ok()?;
+    Some(file)
+}
+
+/// Runs `clean` unless a version is being installed; none starts before it ends.
+fn unless_installing(layout: &Layout, clean: impl FnOnce()) {
+    let file = installing_file(layout);
+    if let Ok(file) = &file {
+        if matches!(file.try_lock(), Err(fs::TryLockError::WouldBlock)) {
+            return;
+        }
+    }
+    clean();
+}
+
+/// Removes what the installs that never ended left in `versions/` (a full disk, a launcher
+/// stopped halfway): at start. The blobs they received stay in the store, for the next try.
+pub fn remove_unfinished(layout: &Layout) {
+    unless_installing(layout, || remove_partials(layout));
+}
+
+fn remove_partials(layout: &Layout) {
+    for entry in fs::read_dir(layout.versions())
         .into_iter()
         .flatten()
         .flatten()
-        .collect();
-    if entries
-        .iter()
-        .any(|e| e.file_name().to_string_lossy().ends_with(".partial"))
     {
-        return;
+        if entry.file_name().to_string_lossy().ends_with(PARTIAL) {
+            let _ = fs::remove_dir_all(entry.path());
+        }
     }
-    let kept: HashSet<String> = entries
-        .iter()
+}
+
+/// Removes from the store the blobs no installed version lists. Not while a version is being
+/// installed: its blobs are not listed yet.
+pub fn prune_store(layout: &Layout) {
+    unless_installing(layout, || {
+        remove_partials(layout);
+        remove_unlisted_blobs(layout);
+    });
+}
+
+fn remove_unlisted_blobs(layout: &Layout) {
+    let kept: HashSet<String> = fs::read_dir(layout.versions())
+        .into_iter()
+        .flatten()
+        .flatten()
         .filter_map(|entry| fs::read_to_string(entry.path().join(FILES)).ok())
         .flat_map(|text| text.lines().map(str::to_string).collect::<Vec<_>>())
         .collect();
@@ -288,56 +338,72 @@ pub fn install(layout: &Layout, build: &Build, progress: &Progress) -> Result<Pa
         progress.set(Stage::Done);
         return Ok(target);
     }
-    if let Some(forge) = Forge::of(build, &layout.cache()) {
-        match install_files(layout, build, &forge, progress) {
-            Ok(folder) => {
-                progress.set(Stage::Done);
-                return Ok(folder);
-            }
-            Err(Error::Cancelled) => {
-                progress.set(Stage::Cancelled);
-                return Err(Error::Cancelled);
-            }
-            Err(e) => eprintln!("{} file by file: {e}; its archive instead", build.version),
-        }
-        progress.done.store(0, Ordering::Relaxed);
+    let lock = installing(layout);
+    let partial = layout
+        .versions()
+        .join(format!("{}{PARTIAL}", build.version));
+    let result = install_somehow(layout, build, &target, &partial, progress);
+    if result.is_err() {
+        // What it put together takes room, and the blobs it received are in the store
+        let _ = fs::remove_dir_all(&partial);
     }
-    let file = build.file().ok_or(Error::NoBuildForThisSystem)?;
-    let result = (|| {
-        let name = file.url.rsplit('/').next().unwrap_or("archive");
-        let archive = layout.downloads().join(format!("{}-{name}", build.version));
-        download(file, &archive, progress)?;
-
-        progress.set(Stage::Unpacking);
-        let partial = layout.versions().join(format!("{}.partial", build.version));
-        if partial.exists() {
-            fs::remove_dir_all(&partial)?;
-        }
-        fs::create_dir_all(&partial)?;
-        unpack(&archive, &partial)?;
-        let root = game_root(&partial).ok_or(Error::NoGameInArchive)?;
-        if target.exists() {
-            fs::remove_dir_all(&target)?;
-        }
-        fs::rename(&root, &target)?;
-        clear_quarantine(&target);
-        if partial.exists() {
-            fs::remove_dir_all(&partial)?;
-        }
-        fs::write(
-            target.join(BUILD),
-            serde_json::to_string_pretty(build).unwrap_or_default(),
-        )?;
-        fs::write(target.join(COMPLETE), &file.sha256)?;
-        let _ = fs::remove_file(&archive);
-        Ok(target.clone())
-    })();
+    drop(lock);
+    if result.is_ok() {
+        prune_store(layout);
+    }
     progress.set(match &result {
         Ok(_) => Stage::Done,
         Err(Error::Cancelled) => Stage::Cancelled,
         Err(e) => Stage::Failed(e.to_string()),
     });
     result
+}
+
+/// `install`, file by file then from the archive, the version put together in `partial`.
+fn install_somehow(
+    layout: &Layout,
+    build: &Build,
+    target: &Path,
+    partial: &Path,
+    progress: &Progress,
+) -> Result<PathBuf, Error> {
+    if let Some(forge) = Forge::of(build, &layout.cache()) {
+        match install_files(layout, build, &forge, target, partial, progress) {
+            Err(e) if !matches!(e, Error::Cancelled) => {
+                eprintln!("{} file by file: {e}; its archive instead", build.version);
+            }
+            ended => return ended,
+        }
+        let _ = fs::remove_dir_all(partial);
+        progress.done.store(0, Ordering::Relaxed);
+    }
+    let file = build.file().ok_or(Error::NoBuildForThisSystem)?;
+    let name = file.url.rsplit('/').next().unwrap_or("archive");
+    let archive = layout.downloads().join(format!("{}-{name}", build.version));
+    download(file, &archive, progress)?;
+
+    progress.set(Stage::Unpacking);
+    if partial.exists() {
+        fs::remove_dir_all(partial)?;
+    }
+    fs::create_dir_all(partial)?;
+    unpack(&archive, partial)?;
+    let root = game_root(partial).ok_or(Error::NoGameInArchive)?;
+    if target.exists() {
+        fs::remove_dir_all(target)?;
+    }
+    fs::rename(&root, target)?;
+    clear_quarantine(target);
+    if partial.exists() {
+        fs::remove_dir_all(partial)?;
+    }
+    fs::write(
+        target.join(BUILD),
+        serde_json::to_string_pretty(build).unwrap_or_default(),
+    )?;
+    fs::write(target.join(COMPLETE), &file.sha256)?;
+    let _ = fs::remove_file(&archive);
+    Ok(target.to_path_buf())
 }
 
 /// The version's files from the Forge: the blobs the store lacks are downloaded, decoded and
@@ -347,6 +413,8 @@ fn install_files(
     layout: &Layout,
     build: &Build,
     forge: &Forge,
+    target: &Path,
+    partial: &Path,
     progress: &Progress,
 ) -> Result<PathBuf, Error> {
     let release = forge
@@ -408,12 +476,10 @@ fn install_files(
     }
 
     progress.set(Stage::Unpacking);
-    let target = layout.version(&build.version);
-    let partial = layout.versions().join(format!("{}.partial", build.version));
     if partial.exists() {
-        fs::remove_dir_all(&partial)?;
+        fs::remove_dir_all(partial)?;
     }
-    fs::create_dir_all(&partial)?;
+    fs::create_dir_all(partial)?;
     let mut listed = HashSet::new();
     for file in &files {
         let relative = safe_path(&file.path).ok_or(Error::NoGameInArchive)?;
@@ -428,12 +494,12 @@ fn install_files(
         )?;
         listed.insert(relative);
     }
-    remove_unlisted(&partial, &partial, &listed)?;
+    remove_unlisted(partial, partial, &listed)?;
     if target.exists() {
-        fs::remove_dir_all(&target)?;
+        fs::remove_dir_all(target)?;
     }
-    fs::rename(&partial, &target)?;
-    clear_quarantine(&target);
+    fs::rename(partial, target)?;
+    clear_quarantine(target);
     fs::write(
         target.join(BUILD),
         serde_json::to_string_pretty(build).unwrap_or_default(),
@@ -444,8 +510,7 @@ fn install_files(
         .collect();
     fs::write(target.join(FILES), shas)?;
     fs::write(target.join(COMPLETE), &release.version)?;
-    prune_store(layout);
-    Ok(target)
+    Ok(target.to_path_buf())
 }
 
 /// `path` of a manifest as a path under a folder, or None when it would leave it.
@@ -1068,6 +1133,123 @@ pub(crate) mod tests {
         remove(&layout, &first.version).unwrap();
         assert_eq!(fs::read_dir(layout.blobs()).unwrap().count(), 2);
         assert!(layout.blobs().join(&data_sha).is_file());
+    }
+
+    /// What `test`'s Forge serves over HTTP at the address returned, on a thread: `answer` is
+    /// told the path of each request and gives the bytes to send, `None` to hang up.
+    fn serve_forge(
+        test: &crate::forge::tests::TestForge,
+        answer: impl Fn(&str, Vec<u8>) -> Option<Vec<u8>> + Send + 'static,
+    ) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let root = test.root.clone();
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut request = String::new();
+                reader.read_line(&mut request).unwrap();
+                let mut line = String::new();
+                while reader.read_line(&mut line).unwrap() > 2 {
+                    line.clear();
+                }
+                let path = request.split(' ').nth(1).unwrap().to_string();
+                let Ok(body) = fs::read(root.join(path.trim_start_matches('/'))) else {
+                    let _ = write!(
+                        stream,
+                        "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    );
+                    continue;
+                };
+                if let Some(body) = answer(&path, body) {
+                    let _ = write!(
+                        stream,
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    let _ = stream.write_all(&body);
+                }
+            }
+        });
+        address
+    }
+
+    #[test]
+    fn making_room_during_a_download_keeps_the_files_received() {
+        let dir = tempfile::tempdir().unwrap();
+        let test = crate::forge::tests::TestForge::new(&dir.path().join("forge"));
+        let version = "0.29.0-nightly.20261213";
+        test.release(
+            "nightly",
+            version,
+            &[
+                ("bin/rustcraft", b"#!/bin/sh\n", false, true),
+                ("data/blocks.ron", b"blocks", false, false),
+                ("data/items.ron", b"items", false, false),
+            ],
+        );
+        let layout = Layout::new(dir.path().join("launcher"));
+        let mut build = forge_build(&test, version);
+        // each file asked for, a version is removed: what a game launched meanwhile does
+        let store = layout.clone();
+        build.forge = Some(serve_forge(&test, move |path, body| {
+            if path.contains("/blobs/") {
+                remove(&store, "0.1.0").unwrap();
+            }
+            Some(body)
+        }));
+        // no archive to fall back on: file by file, or not at all
+        build.files.clear();
+        let folder = install(&layout, &build, &Progress::default()).unwrap();
+        assert!(folder.join("data/items.ron").is_file());
+    }
+
+    #[test]
+    fn an_install_that_failed_or_never_ended_keeps_no_room() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = Layout::new(dir.path().join("launcher"));
+        let left = |layout: &Layout| {
+            fs::read_dir(layout.versions())
+                .unwrap()
+                .flatten()
+                .any(|e| e.file_name().to_string_lossy().ends_with(PARTIAL))
+        };
+        // an archive without a game: it fails once unpacked
+        let archive = dir.path().join("rustcraft.tar.gz");
+        let encoder =
+            flate2::write::GzEncoder::new(fs::File::create(&archive).unwrap(), Default::default());
+        let mut tar = tar::Builder::new(encoder);
+        let mut header = tar::Header::new_gnu();
+        header.set_size(4);
+        header.set_cksum();
+        tar.append_data(&mut header, "readme.txt", &b"none"[..])
+            .unwrap();
+        tar.into_inner().unwrap().finish().unwrap();
+        let build = build_for(&archive, archive.to_string_lossy().into_owned());
+        assert!(matches!(
+            install(&layout, &build, &Progress::default()),
+            Err(Error::NoGameInArchive)
+        ));
+        assert!(!left(&layout));
+
+        // a launcher stopped halfway: what it left goes at the next start, or with a version
+        // removed, and the blobs nothing lists with it, but never those of an install under way
+        let stopped = layout.versions().join(format!("0.1.0{PARTIAL}"));
+        fs::create_dir_all(stopped.join("bin")).unwrap();
+        fs::create_dir_all(layout.blobs()).unwrap();
+        fs::write(layout.blobs().join("aa"), "blob").unwrap();
+        let other = installing(&layout);
+        remove_unfinished(&layout);
+        prune_store(&layout);
+        assert!(stopped.exists() && layout.blobs().join("aa").exists());
+        drop(other);
+        remove_unfinished(&layout);
+        assert!(!left(&layout));
+        assert!(layout.blobs().join("aa").exists(), "kept for the next try");
+        fs::create_dir_all(&stopped).unwrap();
+        prune_store(&layout);
+        assert!(!left(&layout) && !layout.blobs().join("aa").exists());
     }
 
     #[test]

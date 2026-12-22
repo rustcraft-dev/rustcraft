@@ -228,6 +228,8 @@ impl App {
             let _ = config.save(&layout);
         }
         let _ = crate::desktop::install_entry(first_run);
+        let swept = layout.clone();
+        std::thread::spawn(move || install::remove_unfinished(&swept));
         let mut app = Self::idle(layout, config);
         // An old launcher that put this one in place waits for its sign of life; the games it
         // starts need not know
