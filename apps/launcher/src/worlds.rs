@@ -63,7 +63,8 @@ pub fn newer_than(worlds: &[World], format: u32) -> Vec<&World> {
 }
 
 /// Copies `world` into `backups/<installation>/<world>/<time>` and keeps the `keep` newest
-/// copies of that world. Returns the copy.
+/// copies of that world. Returns the copy. A copy that fails leaves nothing behind, and no older
+/// copy is removed for it.
 pub fn backup(
     backups: &Path,
     installation: &str,
@@ -79,7 +80,13 @@ pub fn backup(
         target = folder.join(format!("{stamp}-{n}"));
         n += 1;
     }
-    copy_dir(&world.path, &target)?;
+    // Under another name until it is whole: a launcher stopped halfway leaves no copy that looks
+    // good, and the next copies remove what it left first
+    let partial = target.with_extension("partial");
+    if let Err(e) = copy_dir(&world.path, &partial).and_then(|()| fs::rename(&partial, &target)) {
+        let _ = fs::remove_dir_all(&partial);
+        return Err(e);
+    }
 
     let mut copies: Vec<PathBuf> = fs::read_dir(&folder)?.flatten().map(|e| e.path()).collect();
     // `<time>` and `<time>-<n>` order as they were made
@@ -183,6 +190,27 @@ mod tests {
         let left = fs::read_dir(backups.join("nightly/Home")).unwrap().count();
         assert_eq!(left, 3);
         assert!(!made[0].exists());
+    }
+
+    #[test]
+    fn a_copy_that_fails_leaves_nothing_and_costs_no_older_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        world(dir.path(), "Home", Some(8));
+        let mut home = scan(dir.path()).remove(0);
+        let backups = dir.path().join("backups");
+        let good = backup(&backups, "nightly", &home, 1).unwrap();
+        // a world that cannot be read whole
+        fs::remove_dir_all(&home.path).unwrap();
+        assert!(backup(&backups, "nightly", &home, 1).is_err());
+        home.path = dir.path().join("a file");
+        fs::write(&home.path, "").unwrap();
+        assert!(backup(&backups, "nightly", &home, 1).is_err());
+        let left: Vec<_> = fs::read_dir(backups.join("nightly/Home"))
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .collect();
+        assert_eq!(left, [good]);
     }
 
     #[test]

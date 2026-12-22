@@ -233,12 +233,14 @@ fn worlds(app: &mut App, ctx: &egui::Context, check: &mut WorldsCheck) -> bool {
                     }
                     app.save();
                 }
-                if check.backup {
-                    let worlds = std::mem::take(&mut check.worlds);
-                    app.backup(&check.installation, &worlds);
-                }
                 let (id, version) = (check.installation.clone(), check.version.clone());
-                app.launch_now(ui.ctx(), &id, &version);
+                if check.backup {
+                    // A copy that fails opens this window again, on the worlds left
+                    let worlds = std::mem::take(&mut check.worlds);
+                    app.back_up_then_launch(ui.ctx(), &id, &version, worlds);
+                } else {
+                    app.launch_now(ui.ctx(), &id, &version);
+                }
                 keep = false;
             }
             if ui.add(Button::new(t.cancel)).clicked() {

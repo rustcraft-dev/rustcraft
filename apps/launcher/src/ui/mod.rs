@@ -228,12 +228,30 @@ impl App {
             let _ = config.save(&layout);
         }
         let _ = crate::desktop::install_entry(first_run);
+        let mut app = Self::idle(layout, config);
         // An old launcher that put this one in place waits for its sign of life; the games it
         // starts need not know
-        let ready = std::env::var_os(selfupdate::READY_VARIABLE).map(PathBuf::from);
+        app.ready = std::env::var_os(selfupdate::READY_VARIABLE).map(PathBuf::from);
         std::env::remove_var(selfupdate::READY_VARIABLE);
+        // The game's default folder too: an account made in the game before the launcher
+        let mut folders = crate::account::folders(&app.config, &app.layout);
+        folders.push(paths::default_game_folder());
+        if app.snapshots.is_some() {
+            snapshots::sample_account(&mut app);
+        } else if first_run && friends::read_account(&folders).is_none() {
+            // The first start offers the account; "Play without an account" closes it
+            signin::open(&mut app, crate::account::Form::LogIn);
+        }
+        app.refresh_index(&cc.egui_ctx);
+        app.refresh_official(&cc.egui_ctx);
+        startup::begin(&mut app, &cc.egui_ctx);
+        app
+    }
+
+    /// The launcher on `layout` before it reads or asks anything: no thread, no request.
+    fn idle(layout: Layout, config: Config) -> Self {
         let updater = selfupdate::Updater::new(&layout);
-        let mut app = Self {
+        Self {
             t: i18n::texts(config.settings.language),
             installed: install::installed(&layout),
             layout,
@@ -261,7 +279,7 @@ impl App {
             startup: None,
             update: None,
             update_failed: HashSet::new(),
-            ready,
+            ready: None,
             frames: 0,
             search: String::new(),
             list_stable: true,
@@ -285,20 +303,7 @@ impl App {
             account: account::AccountPage::default(),
             disk: disk::Disk::default(),
             snapshots: snapshots::Snapshots::from_env(),
-        };
-        // The game's default folder too: an account made in the game before the launcher
-        let mut folders = crate::account::folders(&app.config, &app.layout);
-        folders.push(paths::default_game_folder());
-        if app.snapshots.is_some() {
-            snapshots::sample_account(&mut app);
-        } else if first_run && friends::read_account(&folders).is_none() {
-            // The first start offers the account; "Play without an account" closes it
-            signin::open(&mut app, crate::account::Form::LogIn);
         }
-        app.refresh_index(&cc.egui_ctx);
-        app.refresh_official(&cc.egui_ctx);
-        startup::begin(&mut app, &cc.egui_ctx);
-        app
     }
 
     /// Whether this launcher replaces itself with new ones, at start and for the next start.
@@ -663,19 +668,33 @@ impl App {
                     id, version, older,
                 )))
             }
-            WorldPolicy::Backup => {
-                self.backup(&installation.id, &older);
-                self.launch_now(ctx, id, version);
-            }
+            WorldPolicy::Backup => self.back_up_then_launch(ctx, id, version, older),
             WorldPolicy::Play => self.launch_now(ctx, id, version),
         }
     }
 
-    pub fn backup(&mut self, id: &str, older: &[worlds::World]) {
+    /// Copies the worlds `older` of installation `id`, then runs `version`. When a copy fails, the
+    /// game does not start, as it would rewrite a world nothing keeps: the player is asked about
+    /// the worlds not copied, to try again or to play without.
+    pub fn back_up_then_launch(
+        &mut self,
+        ctx: &egui::Context,
+        id: &str,
+        version: &str,
+        older: Vec<worlds::World>,
+    ) {
+        let backups = self.layout.backups();
+        let mut left = Vec::new();
         for world in older {
-            if let Err(e) = worlds::backup(&self.layout.backups(), id, world, 3) {
+            if let Err(e) = worlds::backup(&backups, id, &world, 3) {
                 self.error(format!("{} {}: {e}", self.t.backup_failed, world.name));
+                left.push(world);
             }
+        }
+        if left.is_empty() {
+            self.launch_now(ctx, id, version);
+        } else {
+            self.dialog = Some(Dialog::Worlds(dialogs::WorldsCheck::new(id, version, left)));
         }
     }
 
@@ -1318,6 +1337,71 @@ mod tests {
         // Offline, an installation keeps what it ran last
         let offline = unused_versions(&config, None, &[], &installed);
         assert!(!offline.iter().any(|i| i == "0.1.0-nightly.1"));
+    }
+
+    /// The launcher on a folder of its own, where the installation `nightly` copies its worlds
+    /// before a newer version, with a world older than the version `9.0.0` installed.
+    #[cfg(unix)]
+    fn with_an_older_world(dir: &std::path::Path) -> App {
+        use std::{fs, os::unix::fs::PermissionsExt};
+        let layout = Layout::new(dir.join("launcher"));
+        let archive = install::tests::game_archive(dir, "");
+        let build = Build {
+            version: "9.0.0".into(),
+            world_format: Some(9),
+            ..install::tests::build_for(&archive, String::new())
+        };
+        let version = layout.version(&build.version);
+        let game = paths::game_binary(&version);
+        fs::create_dir_all(game.parent().unwrap()).unwrap();
+        fs::write(&game, "#!/bin/sh\n").unwrap();
+        fs::set_permissions(&game, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::write(
+            version.join("build.json"),
+            serde_json::to_string(&build).unwrap(),
+        )
+        .unwrap();
+        fs::write(version.join(".complete"), "").unwrap();
+        let mut config = Config::default();
+        config.settings.share_settings = false;
+        let nightly = config.get_mut("nightly").unwrap();
+        nightly.world_policy = WorldPolicy::Backup;
+        nightly.worlds = config::Worlds::Own;
+        let folder = config.game_folder(&layout, config.get("nightly").unwrap());
+        assert!(folder.starts_with(dir), "a folder of the test");
+        let world = folder.join("saves/Home");
+        fs::create_dir_all(&world).unwrap();
+        fs::write(world.join("world.ron"), "(format_version: 8)").unwrap();
+        App::idle(layout, config)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_world_is_never_opened_by_a_newer_version_when_its_copy_failed() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = with_an_older_world(dir.path());
+        let ctx = egui::Context::default();
+        // a file where the copies go: none can be made
+        std::fs::write(app.layout.backups(), "").unwrap();
+        app.check_worlds(&ctx, "nightly", "9.0.0");
+        assert!(app.games.is_empty(), "the game started without a copy");
+        assert!(app.toast.as_ref().is_some_and(|toast| toast.error));
+        let Some(Dialog::Worlds(check)) = app.dialog.take() else {
+            panic!("the player is not asked");
+        };
+        // the button of the window goes the same way: asked again, not launched
+        app.back_up_then_launch(&ctx, "nightly", "9.0.0", check.worlds);
+        assert!(app.games.is_empty());
+        let Some(Dialog::Worlds(check)) = app.dialog.take() else {
+            panic!("the player is not asked again");
+        };
+
+        // room made for the copies, the world is copied and the game starts
+        std::fs::remove_file(app.layout.backups()).unwrap();
+        app.back_up_then_launch(&ctx, "nightly", "9.0.0", check.worlds);
+        assert_eq!(app.games.len(), 1);
+        assert!(app.dialog.is_none());
+        assert_eq!(storage::backups(&app.layout.backups()).len(), 1);
     }
 
     #[test]
