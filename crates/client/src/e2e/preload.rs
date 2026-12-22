@@ -296,8 +296,9 @@ fn a_world_its_cloud_replaces_is_preloaded_after_and_played_as_the_cloud_has_it(
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn a_world_loaded_behind_the_screen_is_left_before_the_copy_chosen_replaces_it() {
     let (hub, folder, release) = behind_the_cloud();
-    // changed here too: the player is asked which copy to keep
-    let folder = folder.with_seeded_world("First", 3, 7, DAY);
+    // changed here too: the player is asked which copy to keep. Of another size: written in the
+    // same millisecond as the first, it would pass for it (`cloud::local::stamp`)
+    let folder = folder.with_seeded_world("First", 3, 7_000, DAY);
     let mut h = solo_of(folder, &hub.url, true);
     let keep_cloud = L::role_lang(Role::Button, "cloud.keep_cloud");
     h.wait_for(&keep_cloud, SERVER);
