@@ -18,6 +18,7 @@ use shared::content::{install, Content};
 use shared::messages::{NetworkAction, PlayerFrameInput};
 use shared::players::game_mode::GameMode;
 use shared::players::{Player, PLAYER_HEIGHT};
+use shared::world::sky_wells::zones_of;
 use shared::world::{
     Biomes, BlockData, BlockDirection, BlockId, ChunkMap, ItemId, WorldGenSettings, WorldPreset,
 };
@@ -129,6 +130,8 @@ fn game_server(
         ephemeral: true,
         ..Default::default()
     };
+    // the zones the pack declared, as the server sets them at load
+    world_map.chunks.set_zones(zones_of(&mods.sky_wells()));
     for x in from.x..=to.x {
         for y in from.y..=to.y {
             for z in from.z..=to.z {
@@ -877,6 +880,30 @@ fn a_bot_of_the_pit_comes_to_the_bottom() {
         deepest = deepest.min(feet(&app, bot).y);
     }
     assert!(deepest < feet(&app, ANN).y, "Ann did nothing");
+}
+
+/// The bots of The Room Without Up hit a foe who holds still, sooner or later: Ann is frozen,
+/// her accessories taken.
+#[test]
+fn a_bot_of_the_room_without_up_freezes_a_still_foe() {
+    let content = content();
+    let hub = hub();
+    let mut app = game_server(
+        "weightless",
+        content.path(),
+        &hub,
+        (IVec3::new(-3, 3, -3), IVec3::new(2, 8, 2)),
+        Vec3::new(0.0, 65.0, 0.0),
+    );
+    // a duel: with more, a side may win before Ann is hit
+    fill_and_start(&mut app, "min", 1);
+    let armed = |app: &App| {
+        let bow = ItemId::from_name("bow").unwrap();
+        let inventory = &map(app).players[&ANN].inventory;
+        inventory.inner.values().any(|stack| stack.item_id == bow)
+    };
+    until(&mut app, 30 * 20, "the match", armed);
+    until(&mut app, 300 * 20, "Ann frozen", |app| !armed(app));
 }
 
 #[test]

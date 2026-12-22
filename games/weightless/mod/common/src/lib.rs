@@ -15,6 +15,8 @@
 //!
 //! A plain library with no import of the game, tested natively.
 
+pub mod tactics;
+
 /// The inner cells of the room: `-HALF..HALF` on x and on z, `INNER_LOW..=INNER_HIGH` on y; the
 /// walls are the cells just past them.
 pub const HALF: i32 = 20;

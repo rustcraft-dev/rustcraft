@@ -269,10 +269,33 @@ impl Room {
         client::play_sound("ui/boss_bar", MIDDLE, 1.0);
     }
 
+    /// The player of the other side than `side` the bot `bot`, at `at`, draws at: the better it
+    /// is, the more it looks for those coming back.
+    fn prey(&self, ctx: &Ctx, bot: PlayerId, side: usize, at: Vec3) -> Option<usize> {
+        let now = ctx.now();
+        let foes: Vec<(usize, common::tactics::Foe)> = self
+            .fighters
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.side != side && ctx.is_alive(f.player))
+            .filter_map(|(k, f)| {
+                let p = ctx.host.position(f.player)?;
+                let foe = common::tactics::Foe {
+                    at: [p.x, p.y, p.z],
+                    thaws_in: f.until.map_or(0, |until| until.saturating_sub(now)),
+                };
+                Some((k, foe))
+            })
+            .collect();
+        let seen: Vec<common::tactics::Foe> = foes.iter().map(|&(_, foe)| foe).collect();
+        let press = ctx.temper(bot).skill.clamp(0.0, 1.0);
+        common::tactics::prey([at.x, at.y, at.z], &seen, press).map(|i| foes[i].0)
+    }
+
     /// The orders of the bot `bot`: from where its boots hold it, or where it drifts, it shoots
-    /// the nearest foe not frozen with its bow, drawing and letting go in turn, aimed where the
-    /// foe was as it began to draw and off it by the error of the shot (`common::bot_aim`), and
-    /// strikes it with its dagger once it is near.
+    /// a foe in sight with its bow, or one about to thaw (`common::tactics::prey`), drawing and
+    /// letting go in turn, aimed where the foe was as it began to draw and off it by the error
+    /// of the shot (`common::bot_aim`), and strikes the nearest with its dagger once it is near.
     fn drive_bot(&self, ctx: &mut Ctx, bot: PlayerId) {
         let mut mind = ctx.mind(bot);
         let seen = mind.goal.take();
@@ -282,7 +305,17 @@ impl Room {
         };
         let fighter = &self.fighters[index];
         let at = ctx.host.position(bot);
-        let foe = at.and_then(|at| self.nearest_foe(ctx, fighter.side, at));
+        // whom it strikes at hand, else whom it shoots, kept while it draws
+        let near = at
+            .and_then(|at| self.nearest_foe(ctx, fighter.side, at))
+            .filter(|&(_, p)| at.is_some_and(|at| distance(at, p) <= MELEE_REACH));
+        let kept = mind.target.filter(|_| seen.is_some());
+        let foe = near.or_else(|| {
+            let shot = kept.and_then(|player| self.index_of(player));
+            let k = shot.or_else(|| self.prey(ctx, bot, fighter.side, at?))?;
+            Some((k, ctx.host.position(self.fighters[k].player)?))
+        });
+        mind.target = foe.map(|(k, _)| self.fighters[k].player);
         let orders = match (self.step, fighter.until, at, foe) {
             (Step::Play, None, Some(at), Some((k, p))) => {
                 if distance(at, p) <= MELEE_REACH {

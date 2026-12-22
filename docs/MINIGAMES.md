@@ -1799,7 +1799,8 @@ health is held whole (arrows ignore immunity), and the player is launched away f
 nearest foe not frozen (the health tells no killer); a death (a blow through, if one ever does)
 freezes too and respawns on the wall. The rules: the fight, the jetpack and the boots; no
 hunger, mobs, drops, fall damage, day cycle or weather, and none of the other moves. Bots
-(`has_bots`) are turrets: they keep their wall, draw at the nearest foe every 6 s, aiming where it was
+(`has_bots`) are turrets: they keep their wall, draw every 6 s at the nearest foe in sight or at
+one about to thaw (`common::tactics::prey`), aiming where it was
 as they began to draw (a foe that moves meanwhile is missed) and off it by an angle that
 changes shot after shot (`common::bot_aim`, `AIM_ERRORS`: most go wide across the room), and
 stab one within reach. Its ceremony: the card's goal and
