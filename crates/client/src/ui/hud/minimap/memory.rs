@@ -33,6 +33,9 @@ const MOST_BYTES: usize = 32 * 1024 * 1024;
 /// How often what changed is remembered, and how often it is written to disk, in seconds.
 const REMEMBER_EVERY: f32 = 1.0;
 const KEEP_EVERY: f32 = 120.0;
+/// The columns of chunks remembered in a frame at most: a flight brings hundreds a second, some
+/// 20 µs each.
+const COLUMNS_PER_FRAME: usize = 32;
 /// How often the open map shows what was remembered since, and how far around the player, in
 /// cells.
 const SHOW_EVERY: Duration = Duration::from_secs(4);
@@ -85,8 +88,10 @@ pub struct LandMemory {
     /// The revision on disk, and where that is.
     kept: u64,
     file: Option<PathBuf>,
-    /// The revision of the surface remembered.
+    /// The revision of the surface remembered, but for the columns of `pending`.
     seen: u64,
+    /// The columns shown on the map still to remember, and the land they are of.
+    pending: (u32, Vec<IVec2>),
     since: f32,
     since_kept: f32,
 }
@@ -121,14 +126,22 @@ impl LandMemory {
         }
     }
 
-    /// Remembers what `surface` shows of the land `land` that changed since the last time.
-    fn remember(&mut self, surface: &MinimapSurface, colors: &MinimapColors, land: u32) {
+    /// Has what `surface` shows of the land `land` that changed since the last time remembered
+    /// (`remember`).
+    fn look_at(&mut self, surface: &MinimapSurface, land: u32) {
         let since = std::mem::replace(&mut self.seen, surface.revision);
+        let changes = surface.changes();
+        let changed = changes.filter(|(_, at)| *at > since || since == 0);
+        self.pending = (land, changed.map(|(shown, _)| shown).collect());
+    }
+
+    /// Remembers at most `budget` of the columns that wait for it, as `surface` shows them.
+    fn remember(&mut self, surface: &MinimapSurface, colors: &MinimapColors, budget: usize) {
+        let (land, waiting) = &mut self.pending;
+        let land = *land;
+        let left = waiting.len().saturating_sub(budget);
         let mut changed = false;
-        for (shown, at) in surface.changes() {
-            if at <= since && since != 0 {
-                continue;
-            }
+        for shown in waiting.drain(left..) {
             let Some((column, cells)) = seen_column(surface, colors, shown) else {
                 continue;
             };
@@ -234,7 +247,8 @@ pub fn recall_the_land(
     memory.file = Some(file);
 }
 
-/// Remembers what changed of the land around the player, and writes it now and then.
+/// Remembers what changed of the land around the player, a few columns a frame, and writes it now
+/// and then.
 pub fn remember_the_land(
     time: Res<Time>,
     surface: Option<Res<MinimapSurface>>,
@@ -245,15 +259,20 @@ pub fn remember_the_land(
 ) {
     memory.since += time.delta_secs();
     memory.since_kept += time.delta_secs();
-    if memory.since < REMEMBER_EVERY {
+    let due = memory.since >= REMEMBER_EVERY;
+    if !due && memory.pending.1.is_empty() {
         return;
     }
-    memory.since = 0.0;
     let (Some(surface), Some(colors), Ok(player)) = (surface, colors, player.single()) else {
         return;
     };
+    if !memory.pending.1.is_empty() {
+        memory.remember(&surface, &colors, COLUMNS_PER_FRAME);
+        return;
+    }
+    memory.since = 0.0;
     if let Some(land) = face.land().filter(|_| memory.seen != surface.revision) {
-        memory.remember(&surface, &colors, land);
+        memory.look_at(&surface, land);
     }
     if memory.since_kept > KEEP_EVERY && memory.kept != memory.revision {
         let near = player.translation.xz().as_ivec2() / CHUNK_SIZE;
@@ -495,7 +514,9 @@ mod tests {
         let there = IVec2::new(-3, 5);
         lay(&mut map, there);
         let mut memory = LandMemory::default();
-        memory.remember(&surface_of(&map, Vec3::ZERO), &colors(), 0);
+        let surface = surface_of(&map, Vec3::ZERO);
+        memory.look_at(&surface, 0);
+        memory.remember(&surface, &colors(), usize::MAX);
         let mut back = LandMemory {
             columns: LandMemory::read(&encode_stored(memory.stored())),
             ..default()
@@ -506,7 +527,8 @@ mod tests {
         lay(&mut map, IVec2::ZERO);
         let surface = surface_of(&map, Vec3::ZERO);
         back.seen = 0;
-        back.remember(&surface, &colors(), 0);
+        back.look_at(&surface, 0);
+        back.remember(&surface, &colors(), usize::MAX);
         let shown = |land| FarLand::of(&back, &surface, Some(land), Vec3::ZERO, Duration::ZERO);
         let far = shown(0);
         let corner = there * CHUNK_SIZE;
@@ -524,6 +546,28 @@ mod tests {
         let mut pixels = vec![255; (size.x * size.y * 4) as usize];
         far.let_through(&surface, IVec2::ZERO, size, &mut pixels);
         assert!(pixels.iter().all(|byte| *byte == 255), "what is loaded");
+    }
+
+    /// The bug caught: columns left out as the land is remembered a few at a time.
+    #[test]
+    fn the_land_remembered_a_few_columns_at_a_time_is_all_there() {
+        let mut map = ChunkMap::default();
+        let columns: Vec<IVec2> = (-2..=2)
+            .flat_map(|x| (-2..=2).map(move |z| IVec2::new(x, z)))
+            .collect();
+        for &column in &columns {
+            lay(&mut map, column);
+        }
+        let surface = surface_of(&map, Vec3::ZERO);
+        let mut memory = LandMemory::default();
+        memory.look_at(&surface, 0);
+        while !memory.pending.1.is_empty() {
+            let before = memory.columns.len();
+            memory.remember(&surface, &colors(), 3);
+            assert!(memory.columns.len() <= before + 3, "a few at a time");
+        }
+        let kept = |column: &IVec2| memory.columns.contains_key(&(0, *column));
+        assert!(columns.iter().all(kept));
     }
 
     /// The bug caught: the land past the edge of a sheet of a round world shown elsewhere, or
@@ -555,7 +599,8 @@ mod tests {
             let from = Vec3::new(centre.x, 70.0, centre.y);
             let surface = surface_of(&map, from);
             if face == 0 {
-                memory.remember(&surface, &colors(), 0);
+                memory.look_at(&surface, 0);
+                memory.remember(&surface, &colors(), usize::MAX);
             }
             let far = FarLand::of(&memory, &surface, Some(0), from, Duration::ZERO);
             for (shown, cells) in surface.tiles() {
