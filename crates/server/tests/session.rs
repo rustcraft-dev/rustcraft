@@ -1921,12 +1921,22 @@ fn start_with_inventory(inventory: Inventory) -> TestServer {
     TestServer::start_in(tmp, WORLD_NAME)
 }
 
-/// Sends one input holding `actions` and returns the inventory the server acknowledges it with.
+/// How many ticks after the snapshot that acknowledges an input the inventory it changed may still
+/// come: it goes on another channel, which the chunks of a join hold back on a loaded machine.
+const LATE_INVENTORY_TICKS: u64 = 40;
+
+/// Sends one input holding `actions` and returns the inventory they left: the one that changed
+/// once the server acknowledged the input, or the same when none came for `LATE_INVENTORY_TICKS`
+/// (every action refused).
 fn send_inventory_actions(
     client: &mut TestClient,
     time_ms: u64,
     actions: Vec<InventoryAction>,
 ) -> Inventory {
+    let id = client.id;
+    let before = client.wait_for_player("the inventory before the actions", |u| {
+        u.inventory.clone().filter(|_| u.id == id)
+    });
     client.send(ClientToServerMessage::PlayerInputs(vec![
         PlayerFrameInput {
             time_ms,
@@ -1935,10 +1945,15 @@ fn send_inventory_actions(
             ..Default::default()
         },
     ]));
-    let id = client.id;
-    client.wait_for_player("PlayerUpdate acknowledging the actions", |m| match m {
-        u if u.id == id && u.last_ack_time == time_ms => u.inventory.clone(),
-        _ => None,
+    let mut acknowledged = None;
+    client.wait_for_player("the inventory after the actions", |u| {
+        if u.id != id || u.last_ack_time != time_ms {
+            return None;
+        }
+        let since = u.tick - *acknowledged.get_or_insert(u.tick);
+        u.inventory
+            .clone()
+            .filter(|now| *now != before || since > LATE_INVENTORY_TICKS)
     })
 }
 

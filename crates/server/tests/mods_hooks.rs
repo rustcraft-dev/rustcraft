@@ -700,17 +700,28 @@ fn the_boss_bar_of_a_mod_is_sent_only_when_it_changed_and_a_map_it_lacks_is_refu
     client.exit(server);
 }
 
-/// The changes of the scenery a client was sent since the last call, in order.
-fn scenery_changes(client: &mut TestClient) -> Vec<SceneryChange> {
+/// Takes the changes of the scenery sent to `client`, once `count` came at least: they go with
+/// the chunks, on a channel the answer to a command may overtake (`round_trip`).
+fn scenery_changes(client: &mut TestClient, count: usize) -> Vec<SceneryChange> {
     let mut sent = Vec::new();
-    client.inbox.retain(|m| match m {
-        ServerToClientMessage::Scenery(changes) => {
-            sent.extend(changes.iter().cloned());
-            false
+    let start = Instant::now();
+    loop {
+        client.inbox.retain(|m| match m {
+            ServerToClientMessage::Scenery(changes) => {
+                sent.extend(changes.iter().cloned());
+                false
+            }
+            _ => true,
+        });
+        if sent.len() >= count {
+            return sent;
         }
-        _ => true,
-    });
-    sent
+        assert!(
+            start.elapsed() < WAIT_TIMEOUT,
+            "{count} changes of the scenery never came: {sent:?}"
+        );
+        client.pump();
+    }
 }
 
 /// Pumps `client` until a round trip went by: what the server sent before it has come.
@@ -733,7 +744,7 @@ fn the_scenery_of_a_mod_reaches_every_player_those_who_join_later_too_and_goes_w
     assert_eq!(client.ask("/probe film gate 10 64 4 0 300 4.2 frost"), "ok");
     assert_eq!(client.ask("/probe mark-block 3 64 -2 probe.use"), "ok");
     round_trip(&mut client);
-    let sent = scenery_changes(&mut client);
+    let sent = scenery_changes(&mut client, 3);
     assert_eq!(sent.len(), 3, "{sent:?}");
     let SceneryChange::Label {
         id,
@@ -779,7 +790,7 @@ fn the_scenery_of_a_mod_reaches_every_player_those_who_join_later_too_and_goes_w
     // a player who joins later is sent all of it at once
     let mut late = TestClient::join_as(addr, "late", 8);
     round_trip(&mut late);
-    let mut joined = scenery_changes(&mut late);
+    let mut joined = scenery_changes(&mut late, 3);
     joined.sort_by_key(|change| format!("{change:?}"));
     let mut expected = sent.clone();
     expected.sort_by_key(|change| format!("{change:?}"));
@@ -799,7 +810,7 @@ fn the_scenery_of_a_mod_reaches_every_player_those_who_join_later_too_and_goes_w
         label: None,
     };
     for client in [&mut client, &mut late] {
-        let sent = scenery_changes(client);
+        let sent = scenery_changes(client, 3);
         assert_eq!(sent.len(), 3, "{sent:?}");
         assert_eq!(sent[0], label_gone);
         assert!(matches!(&sent[1], SceneryChange::MobMark { mob, mark: Some(_) } if *mob == id));
@@ -819,7 +830,7 @@ fn the_scenery_of_a_mod_reaches_every_player_those_who_join_later_too_and_goes_w
     let notice = client.wait_for_chat();
     assert!(notice.starts_with("Mod probe disabled: "), "{notice}");
     round_trip(&mut late);
-    let mut gone = scenery_changes(&mut late);
+    let mut gone = scenery_changes(&mut late, 2);
     gone.sort_by_key(|change| format!("{change:?}"));
     assert_eq!(
         gone,
