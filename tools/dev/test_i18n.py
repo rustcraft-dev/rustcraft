@@ -47,6 +47,7 @@ class Tree:
             STAMPS=self.root / "tools/dev/i18n_stamps",
             LAUNCHER=self.root / "apps/launcher/lang",
             SITES=self.root / "apps/web/ui/i18n",
+            CLIENT=self.root / "crates/client/src",
         )
 
     def __enter__(self):
@@ -125,6 +126,36 @@ class TestI18n(unittest.TestCase):
             code, out = tree.run("pl")
             self.assertEqual(code, 1)
             self.assertIn("friends[two]", out)
+
+    def test_a_text_empty_in_english_is_not_left_to_translate(self):
+        english = ENGLISH.replace("{\n", '{\n    "event.sub": "",\n', 1)
+        spanish = ENGLISH.replace("English", "Español").replace("{\n", '{\n    "event.sub": "",\n', 1)
+        for text in (spanish, spanish.replace('    "event.sub": "",\n', "")):
+            with Tree({"en.ron": english, "es.ron": text}) as tree:
+                code, out = tree.run("--missing")
+                self.assertEqual(code, 0, out)
+                self.assertNotIn("event.sub", out)
+                self.assertIn("100.0%", out)
+
+    def test_a_text_of_a_screen_written_in_the_code_fails(self):
+        with Tree({"en.ron": ENGLISH}) as tree:
+            client = tree.root / "crates/client/src"
+            client.mkdir(parents=True)
+            screen = client / "screen.rs"
+            screen.write_text(
+                'button(commands, "menu.play");\n'
+                'text("{}: {}");\n'
+                'text("rustcraft"); // i18n: the name of the game\n'
+                '#[cfg(test)]\nmod tests {\n    fn a() { text("Only a test"); }\n}\n'
+            )
+            code, out = tree.run()
+            self.assertEqual(code, 0, out)
+            screen.write_text('text(\n    "Log in first",\n);\nHint { action: "Submit" };\n')
+            code, out = tree.run()
+            self.assertEqual(code, 1)
+            self.assertIn("screen.rs:2: ", out)
+            self.assertIn("Log in first", out)
+            self.assertIn("hint.Submit", out)
 
     def test_a_wrong_header_fails(self):
         with Tree({"en.ron": ENGLISH, "es.ron": language("Español", "slavic", "")}) as tree:

@@ -79,7 +79,7 @@ pub(super) fn open_join_code_dialog(
         &mut commands,
         &TextField {
             label: tr("friends.code_field"),
-            placeholder: "XXX-XXX",
+            placeholder: "XXX-XXX", // i18n: the shape of a code
             max_characters: Some(MAX_CODE_LENGTH),
             font: crate::ui::fonts::TEXT_FONT,
             font_size: theme::font_m(),

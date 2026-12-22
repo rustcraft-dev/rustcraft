@@ -227,7 +227,7 @@ pub fn run() -> AppExit {
     let mut plugins = engine_plugins(spans_wanted);
     if perf_probe::enabled() {
         let mut window = Window {
-            title: "rustcraft".to_string(),
+            title: "rustcraft".to_string(), // i18n: the name of the game
             name: Some(window_icon::APP_ID.to_string()),
             ..default()
         };
@@ -454,7 +454,7 @@ fn engine_plugins(spans_wanted: bool) -> PluginGroupBuilder {
         })
         .set(WindowPlugin {
             primary_window: Some(Window {
-                title: "rustcraft".to_string(),
+                title: "rustcraft".to_string(), // i18n: the name of the game
                 name: Some(window_icon::APP_ID.to_string()),
                 present_mode: PresentMode::AutoVsync,
                 // in a page: its canvas, the size of the page, and the keys and the clicks for

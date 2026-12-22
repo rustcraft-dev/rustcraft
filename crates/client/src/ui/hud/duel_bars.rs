@@ -133,7 +133,7 @@ pub fn spawn_duel_bars(
     for (side, fighter) in fighters.iter().enumerate() {
         if side == 1 {
             commands.spawn((
-                text("VS".to_string(), theme::font_m(), theme::muted()),
+                text("VS".to_string(), theme::font_m(), theme::muted()), // i18n: the same in every language
                 ChildOf(panel),
             ));
         }

@@ -112,6 +112,10 @@ just i18n --stamp es     # after translating: record the English of what Spanish
 It fails (exit code 1) on a wrong parameter, a key English does not have, a plural form the
 language's rule does not have, or a wrong header, never on a translation left incomplete.
 
+It fails too on a text of the client's screens written in the code (`button("Log in")`) rather than
+in `assets/lang/`, and on a key hint without its `hint.<action>` text. A name that no language
+translates ends its line with `// i18n: <reason>`.
+
 ### Stale translations
 
 When an English text changes, its translations are out of date, and nothing in the file says

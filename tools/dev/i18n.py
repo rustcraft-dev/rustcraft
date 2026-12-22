@@ -16,6 +16,10 @@ its `{count}` out, and write `{count}` though English does not), that no transla
 English lacks, and that the header of each language file is sound: the exit code is 1 when one
 of them is wrong, never for a translation left incomplete.
 
+It also reports the texts of the client's screens written in the code instead of the language
+files, and the key hints without a `hint.<action>` text (`hardcoded_texts`): they too make the
+exit code 1. A line that ends in `// i18n: <reason>` passes.
+
 Stale translations: `--stamp <code>`, after translating, records for each text translated the
 fingerprint of its English text (`tools/dev/i18n_stamps/<code>.json`). When the English text
 changes, `--stale` lists the translation as stale until it is translated again and stamped. A
@@ -42,6 +46,7 @@ GUIDES = ROOT / "assets/codex/guides"
 STAMPS = ROOT / "tools/dev/i18n_stamps"
 LAUNCHER = ROOT / "apps/launcher/lang"
 SITES = ROOT / "apps/web/ui/i18n"
+CLIENT = ROOT / "crates/client/src"
 ENGLISH = "en"
 
 # The plural rules of `crates/shared/src/lang.rs`: the forms a language of each one writes.
@@ -225,8 +230,12 @@ def group_forms(texts: dict[str, str]) -> dict[str, dict[str, str]]:
 def map_part(name: str, english: dict[str, str], languages: dict[str, dict[str, str]]) -> Part:
     """A part made of maps from a key to a text, the game's or alike."""
     part = Part(name)
+    # a text left empty on purpose in English: nothing to translate, but no unknown key either
+    empty = set()
     for unit, forms in group_forms(english).items():
-        if "" in forms:
+        if not any(forms.values()):
+            empty.add(unit)
+        elif "" in forms:
             part.english[unit] = Unit(forms[""])
         else:
             joined = "\n".join(f"[{c}] {forms[c]}" for c in sorted(forms))
@@ -234,6 +243,8 @@ def map_part(name: str, english: dict[str, str], languages: dict[str, dict[str, 
     for code, texts in languages.items():
         done: dict[str, dict[str, str]] = {}
         for unit, forms in group_forms(texts).items():
+            if unit in empty:
+                continue
             if unit not in part.english or (part.english[unit].plural != ("" not in forms)):
                 part.unknown.setdefault(code, []).extend(
                     unit if form == "" else f"{unit}[{form}]" for form in forms
@@ -283,6 +294,15 @@ def read_game(languages: dict[str, Language], fail: list[str]) -> Part:
             if code in maps and key not in maps[code]:
                 maps[code][key] = name
     return map_part("game", english, maps)
+
+
+def english_keys() -> set[str]:
+    path = LANG / f"{ENGLISH}.ron"
+    try:
+        return set(parse_ron_map(path.read_text(encoding="utf-8"), path))
+    except RonError:
+        # said by read_game
+        return set()
 
 
 RON_TOKEN = re.compile(
@@ -565,6 +585,51 @@ def parameter_errors(part: Part, code: str, plural_rule: str) -> list[str]:
     return errors
 
 
+# Where a literal text reaches a screen of the client: the helpers that write one, the fields of
+# the dialogs and the forms, the toasts, the names read aloud.
+LITERAL = r'"((?:[^"\\]|\\.)*)"'
+SHOWN = re.compile(
+    rf"\b(?:small_button|button|text)\(\s*(?:(?:&mut\s+)?commands,\s*)?{LITERAL}"
+    rf"|\b(?:title|body|label|placeholder):\s*{LITERAL}"
+    rf"|\(\s*{LITERAL},\s*ButtonVariant::"
+    rf"|show_toast\(\s*[^;\"]{{0,60}}{LITERAL}"
+    rf"|\b(?:AccessibleLabel|Text)::new\(\s*{LITERAL}"
+)
+HINT = re.compile(r'\baction:\s*"([^"]+)"')
+TESTS = re.compile(r"\n#\[cfg\((?:all\()?test\b[^\n]*\n(?:#\[[^\n]*\n)*mod \w+ \{")
+WORD = re.compile(r"[^\W\d_]{2}")
+# titles only the code reads
+NOT_SHOWN = {"features.rs"}
+
+
+def hardcoded_texts(keys: set[str]) -> list[str]:
+    """The texts the client shows that are in its code and not in `keys`, the English ones."""
+    errors = []
+    for path in sorted(CLIENT.rglob("*.rs")):
+        inside = path.relative_to(CLIENT)
+        if "e2e" in inside.parts or path.name == "tests.rs" or inside.as_posix() in NOT_SHOWN:
+            continue
+        source = path.read_text(encoding="utf-8")
+        if tests := TESTS.search(source):
+            source = source[: tests.start()]
+        lines = source.split("\n")
+
+        def report(at: int, what: str) -> None:
+            line = source.count("\n", 0, at)
+            if "// i18n: " not in lines[line]:
+                errors.append(f"{path.relative_to(ROOT)}:{line + 1}: {what}")
+
+        for match in SHOWN.finditer(source):
+            group = match.lastindex
+            text = match.group(group)
+            if text not in keys and WORD.search(PARAMETER.sub("", text)):
+                report(match.start(group), f'"{text}" is not in the language files')
+        for match in HINT.finditer(source):
+            if f"hint.{match.group(1)}" not in keys:
+                report(match.start(1), f"the key hint has no text hint.{match.group(1)}")
+    return errors
+
+
 def translation_text(forms: dict[str, str]) -> str:
     return "\n".join(f"[{c}] {forms[c]}" for c in sorted(forms))
 
@@ -671,6 +736,8 @@ def main() -> int:
         codes = [args.code]
 
     errors = list(fail)
+    if (LANG / f"{ENGLISH}.ron").is_file() and CLIENT.is_dir():
+        errors.extend(hardcoded_texts(english_keys()))
     for code in languages:
         errors.extend(languages[code].errors)
     names = [p.name for p in parts]
