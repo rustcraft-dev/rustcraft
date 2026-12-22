@@ -57,7 +57,9 @@
 #                 the hub and the agent on them
 #   checking      the hub must answer /healthz within 2 minutes
 # A failure trades them back. The database is left as it is: a migration of the newer version
-# stays (README.md, "Updates from the game"). `built` and `previous` hold the commits of the
+# stays (README.md, "Updates from the game"). A hub starts on such a database when its image says
+# so (the label `dev.rustcraft.hub-newer-schema`); a rollback to one that would not is refused
+# before anything stops. `built` and `previous` hold the commits of the
 # current and the `:previous` images; a second rollback goes forward again.
 #
 # Environment (/etc/default/rustcraft-update): REPO (/srv/rustcraft-hub), BRANCH (main), REMOTE
@@ -271,12 +273,36 @@ hub_files() {
         git -C "$repo" diff --name-only "$from" "$1" -- crates/protocol/changes
 }
 
+# The names of the migrations of the commit $1, sorted.
+migrations_of() {
+    git -C "$repo" ls-tree -r --name-only "$1" -- hub/migrations apps/hub/migrations |
+        sed 's|.*/||' | LC_ALL=C sort
+}
+
 # Whether the checkout brings migrations since `built`; yes when that commit is not known.
 brings_migrations() {
     local from
     from=$(cat "$state/built" 2> /dev/null || true)
     [[ $from =~ ^[0-9a-f]{40}$ ]] || return 0
     ! git -C "$repo" diff --quiet "$from" HEAD -- hub/migrations apps/hub/migrations 2> /dev/null
+}
+
+# Whether the `:previous` hub starts on the database as the current one left it: it knows all of
+# its migrations, or its image says that it accepts newer ones. Yes when the commits are not
+# known: the rollback then finds out, and trades the images back.
+previous_reads_database() {
+    local built previous label missing
+    label=$(docker image inspect -f '{{index .Config.Labels "dev.rustcraft.hub-newer-schema"}}' \
+        "${images[1]%%:*}:previous" 2> /dev/null || true)
+    [[ $label != accepted ]] || return 0
+    built=$(cat "$state/built" 2> /dev/null || true)
+    previous=$(cat "$state/previous" 2> /dev/null || true)
+    git -C "$repo" cat-file -e "$built^{commit}" 2> /dev/null || return 0
+    git -C "$repo" cat-file -e "$previous^{commit}" 2> /dev/null || return 0
+    missing=$(LC_ALL=C comm -23 <(migrations_of "$built") <(migrations_of "$previous"))
+    [[ -n $missing ]] || return 0
+    echo "== the previous hub does not know these migrations: ${missing//$'\n'/ }"
+    return 1
 }
 
 # Whether the last update was cut off while it switched the images: `switching` holds the commit
@@ -423,6 +449,8 @@ rollback() {
     fi
     short_commit "$state/built" > "$run/from"
     short_commit "$state/previous" > "$run/to"
+    fail_with "The previous version does not know the migrations of this one, and would not start: update to a fixed version, or restore a dump by hand."
+    previous_reads_database >> "$log" 2>&1
     fail_with "Going back to the previous version failed."
     swapped=1
     swap_previous

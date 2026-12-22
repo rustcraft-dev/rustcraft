@@ -1,6 +1,6 @@
 #!/bin/bash
-# The tests of ops/systemd/rustcraft-update.sh: what an update that fails and one cut off
-# leave in the database. The database is a real Postgres, in a throwaway container with
+# The tests of ops/systemd/rustcraft-update.sh: what an update that fails, one cut off and a
+# rollback leave in the database. The database is a real Postgres, in a throwaway container with
 # no network; the images, Compose and the hub are stand-ins put first on the PATH, in a
 # repository and an update folder of a temporary directory. It needs Docker, and takes a minute.
 #
@@ -210,7 +210,30 @@ scenario_cut() {
         "$(cat "$work/images/rustcraft-hub:previous")"
 }
 
-(($#)) || set -- failure restore ahead cut
+scenario_rollback_refused() {
+    fresh
+    second && commit second
+    ask update
+    echo untouched > "$work/hub"
+    ask rollback
+    check "a rollback to a hub that would not start is refused" failed "$(state)"
+    check "the hub never stopped" untouched "$(running)"
+}
+
+scenario_rollback_accepted() {
+    fresh
+    touch "$hub/accepts-newer" && commit accepts
+    ask update
+    ACCEPTS=$COMMIT
+    second && commit second
+    ask update
+    ask rollback
+    check "a rollback to a hub that accepts newer migrations ends" done "$(state)"
+    check "that hub runs" "$ACCEPTS" "$(running)"
+    check "the database is left as it was" Alex "$(sql 'SELECT name FROM accounts WHERE NOT claimed')"
+}
+
+(($#)) || set -- failure restore ahead cut rollback_refused rollback_accepted
 for scenario; do
     "scenario_$scenario"
 done

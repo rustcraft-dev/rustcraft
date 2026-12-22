@@ -144,8 +144,12 @@ pub async fn connect(database_url: &str) -> anyhow::Result<PgPool> {
     Ok(db)
 }
 
-/// Applies the migrations of `apps/hub/migrations`.
+/// Applies the migrations of `apps/hub/migrations`. Those of a newer hub, which a rollback leaves
+/// in the database, are accepted: a migration keeps the hub before it working (README.md,
+/// "Updates from the game"). The image says so to the updater (`hub-newer-schema`, Dockerfile).
 pub async fn migrate(db: &PgPool) -> anyhow::Result<()> {
-    sqlx::migrate!("./migrations").run(db).await?;
+    let mut migrator = sqlx::migrate!("./migrations");
+    migrator.set_ignore_missing(true);
+    migrator.run(db).await?;
     Ok(())
 }

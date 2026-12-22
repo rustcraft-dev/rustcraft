@@ -2070,8 +2070,13 @@ The web admin's Ship › Deploys asks for the same update (**Deploy main**), and
 the hub leaves `request/rollback`, which `rustcraft-update.path` watches too, and the updater
 trades the `:previous` images for the current ones (`rolling_back`), restarts the hub and the
 agent on them, and checks the hub answers (`checking`); a failure trades them back. The
-database is left as it is: a migration the newer version applied stays, so roll back only to a
-version that works with it, or restore a dump as in step 12. Each update writes the commit of
+database is left as it is: a migration the newer version applied stays. The hub starts on a
+database that a newer one migrated, and its image says so (the label
+`dev.rustcraft.hub-newer-schema`). A hub from before that label (up to v0.30) does not start on
+one: the updater refuses to roll back to it when it lacks a migration, before anything stops;
+update to a fixed version instead, or restore a dump as in step 12. A migration therefore keeps
+the hub before it working: it adds tables, and columns that are nullable or have a default; what
+the hub before it still reads is removed one version later. Each update writes the commit of
 the images it keeps as `:previous` to `/var/lib/rustcraft-update/previous` (and of the running
 ones to `built`); a rollback trades the two files as well, so a second one goes forward again,
 and the next update rebuilds `main`. There is nothing to roll back to before the first update
@@ -2424,7 +2429,8 @@ docker build -t rustcraft-server:hub .
 cd hub && docker compose up -d --build
 ```
 
-A migration is not undone by this. If the update applied one the old hub cannot work with, also
+A migration is not undone by this. If the update applied one the old hub cannot work with, or if
+that hub is v0.30 or older, which starts on no migration it does not know, also
 restore the dump taken before the update (as in step 12; the accounts made since are lost), and
 `git checkout feat/hub` again once fixed (with a push as in step 2, `git checkout feat/hub`
 follows the branch back).
@@ -2449,6 +2455,6 @@ scripts/test-db.sh stop
 ```
 
 The updater has a test of its own, against a Postgres it starts and removes:
-`scripts/test-update.sh` (an update that fails after its migrations, one cut off).
+`scripts/test-update.sh` (an update that fails after its migrations, one cut off, a rollback).
 
 Queries are plain `sqlx::query` calls checked at run time, so building needs no database.

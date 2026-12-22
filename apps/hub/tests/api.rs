@@ -146,3 +146,17 @@ async fn keys_and_hashes_must_be_32_bytes() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn a_hub_starts_on_a_database_that_a_newer_hub_migrated() {
+    let hub = TestHub::start().await;
+    // as a rollback leaves it: a migration this hub does not know
+    sqlx::query(
+        "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time) \
+         SELECT max(version) + 1, 'newer', true, 'newer', 0 FROM _sqlx_migrations",
+    )
+    .execute(&hub.state.db)
+    .await
+    .unwrap();
+    rustcraft_hub::migrate(&hub.state.db).await.unwrap();
+}

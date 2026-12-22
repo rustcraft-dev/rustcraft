@@ -103,6 +103,9 @@ COPY --from=builder --chown=65532:65532 /cloud /var/lib/rustcraft-hub/cloud
 # from one commit to the next as long as its binary does.
 ARG RUSTCRAFT_HUB_COMMIT
 LABEL dev.rustcraft.hub-commit="${RUSTCRAFT_HUB_COMMIT}"
+# This hub starts on a database that a newer one migrated (`migrate` in src/lib.rs): the updater
+# reads it before a rollback
+LABEL dev.rustcraft.hub-newer-schema="accepted"
 
 USER nonroot
 ENTRYPOINT ["rustcraft-hub", "serve"]
