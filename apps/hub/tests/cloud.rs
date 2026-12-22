@@ -204,6 +204,48 @@ async fn a_world_goes_up_and_comes_back_and_its_last_archive_stays_as_a_backup()
 }
 
 #[tokio::test]
+async fn an_upload_cut_off_between_its_files_loses_no_archive() {
+    let hub = TestHub::start().await;
+    let (account, session) = new_account(&hub, "Alex").await;
+    admin::grant(&hub.state.db, "Alex", RoleArg::Admin, None)
+        .await
+        .unwrap();
+    let folder = hub.state.cloud.dir().unwrap().join(account.to_string());
+    let first = archive(b"the first state of the world");
+    // what a stop of the hub leaves at the world's path: nothing, or an archive with no row
+    for left in [None, Some(archive(b"cut off"))] {
+        let world = Uuid::new_v4();
+        let response = upload(&hub, &session, world, "", first.clone()).await;
+        assert_eq!(response.status(), 201);
+        let path = folder.join(format!("{world}.rcw"));
+        std::fs::rename(&path, folder.join(format!("{world}.backup.rcw"))).unwrap();
+        if let Some(left) = left {
+            std::fs::write(&path, left).unwrap();
+        }
+        let second = archive(b"the world, played some more");
+        let response = upload(&hub, &session, world, "&base=1", second.clone()).await;
+        assert_eq!(response.status(), 200);
+        assert_eq!(
+            bytes(download(&hub, &session, world, false).await).await,
+            second
+        );
+        assert_eq!(
+            bytes(download(&hub, &session, world, true).await).await,
+            first
+        );
+    }
+    // the files of the uploads themselves are gone
+    let hidden = std::fs::read_dir(&folder)
+        .unwrap()
+        .filter(|file| {
+            let name = file.as_ref().unwrap().file_name();
+            name.to_string_lossy().starts_with('.')
+        })
+        .count();
+    assert_eq!(hidden, 0);
+}
+
+#[tokio::test]
 async fn an_upload_over_another_revision_is_a_conflict_until_the_player_chooses() {
     let hub = TestHub::start().await;
     let session = new_admin(&hub, "Alex").await;

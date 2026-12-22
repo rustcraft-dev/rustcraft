@@ -116,7 +116,7 @@ impl Cloud {
         *self.limits.lock().unwrap() = limits;
     }
 
-    fn dir(&self) -> Result<&Path, AppError> {
+    pub fn dir(&self) -> Result<&Path, AppError> {
         self.dir.as_deref().ok_or_else(|| {
             let mut error = AppError::new(ErrorCode::Forbidden, "This hub keeps no worlds.");
             error.status = Some(StatusCode::SERVICE_UNAVAILABLE);
@@ -618,6 +618,33 @@ async fn receive(body: Body, path: &Path, max: u64) -> Result<(u64, String), App
     Ok((size, hex::encode(hasher.finalize())))
 }
 
+/// Makes the archive at `path`, of `size` bytes in its row, the world's backup. It stays at `path`
+/// too, until the new one is renamed over it: a hub that stops in between loses neither. When
+/// `path` is not the archive of the row (absent, or of another size), an upload was cut off
+/// before its row was written: the backup already is the row's archive, and stays.
+async fn keep_as_backup(
+    path: &Path,
+    backup: &Path,
+    temporary: &Path,
+    size: u64,
+) -> std::io::Result<()> {
+    let kept = match tokio::fs::metadata(path).await {
+        Ok(file) => file.len() == size,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        Err(error) => return Err(error),
+    };
+    if !kept {
+        tracing::warn!(path = %path.display(), "an upload to the cloud was cut off: its backup stays");
+        return Ok(());
+    }
+    let link = temporary.with_extension("link");
+    tokio::fs::hard_link(path, &link).await?;
+    let renamed = tokio::fs::rename(&link, backup).await;
+    // left when the rename failed, or when both names already were the same file
+    remove_file(&link).await;
+    renamed
+}
+
 /// Puts the archive at `temporary` in place of the world's, under the lock of its row, the
 /// archive before it becoming its backup.
 #[allow(clippy::too_many_arguments)]
@@ -684,9 +711,11 @@ async fn place(
         ));
     }
     let path = archive_path(dir, account, world, false);
-    let backup = archive_path(dir, account, world, true);
-    if current.is_some() {
-        tokio::fs::rename(&path, &backup).await.map_err(internal)?;
+    if let Some(row) = current {
+        let backup = archive_path(dir, account, world, true);
+        keep_as_backup(&path, &backup, temporary, unsigned(row.1))
+            .await
+            .map_err(internal)?;
     }
     tokio::fs::rename(temporary, &path)
         .await
