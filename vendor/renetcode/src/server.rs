@@ -475,11 +475,17 @@ impl NetcodeServer {
                 } => {
                     let challenge_token = ChallengeToken::decode(token_data, token_sequence, &self.challenge_key)?;
                     let mut pending = self.pending_clients.remove(&addr).unwrap();
-                    if find_client_slot_by_id(&self.clients, challenge_token.client_id).is_some() {
+                    // rustcraft's patch: the pending connection is the one that gets connected
+                    if challenge_token.client_id != pending.client_id {
                         log::debug!(
-                            "Ignored connection response for Client {}, already connected.",
-                            challenge_token.client_id
+                            "Ignored connection response for Client {}, expected one for Client {}.",
+                            challenge_token.client_id,
+                            pending.client_id
                         );
+                        return Ok(ServerResult::None);
+                    }
+                    if find_client_slot_by_id(&self.clients, pending.client_id).is_some() {
+                        log::debug!("Ignored connection response for Client {}, already connected.", pending.client_id);
                         return Ok(ServerResult::None);
                     }
                     match self.clients.iter().position(|c| c.is_none()) {
@@ -970,5 +976,79 @@ mod tests {
         *forged.last_mut().unwrap() ^= 1;
         assert_eq!(server.process_packet(thief, &mut forged), ServerResult::None);
         assert_eq!(server.client_addr(4), Some(home));
+    }
+
+    /// The first packet of a client whose token has `keys` and `expire_seconds`: its connection
+    /// request.
+    fn request(client_id: u64, keys: [u8; NETCODE_KEY_BYTES], expire_seconds: u64) -> (NetcodeClient, Vec<u8>) {
+        let mut connect_token = ConnectToken::generate(
+            Duration::ZERO,
+            TEST_PROTOCOL_ID,
+            expire_seconds,
+            client_id,
+            15,
+            vec!["127.0.0.1:5000".parse().unwrap()],
+            None,
+            TEST_KEY,
+        )
+        .unwrap();
+        connect_token.client_to_server_key = keys;
+        connect_token.server_to_client_key = keys;
+        let private = PrivateConnectToken {
+            client_id,
+            timeout_seconds: 15,
+            server_addresses: connect_token.server_addresses,
+            client_to_server_key: keys,
+            server_to_client_key: keys,
+            user_data: [0; NETCODE_USER_DATA_BYTES],
+        };
+        private
+            .encode(
+                &mut connect_token.private_data,
+                TEST_PROTOCOL_ID,
+                connect_token.expire_timestamp,
+                &connect_token.xnonce,
+                TEST_KEY,
+            )
+            .unwrap();
+        let mut client = NetcodeClient::new(Duration::ZERO, ClientAuthentication::Secure { connect_token }).unwrap();
+        let packet = client.update(Duration::ZERO).unwrap().0.to_vec();
+        (client, packet)
+    }
+
+    /// The answer of `client` to the challenge the server sent back to its request.
+    fn response(client: &mut NetcodeClient, result: ServerResult) -> Vec<u8> {
+        let ServerResult::PacketToSend { payload, .. } = result else {
+            panic!("no challenge: {result:?}");
+        };
+        client.process_packet(payload);
+        client.update(NETCODE_SEND_RATE).unwrap().0.to_vec()
+    }
+
+    #[test]
+    fn a_response_connects_only_the_client_it_was_asked_of() {
+        let mut server = new_server();
+        connected_client(&mut server, 4, "127.0.0.1:3000".parse().unwrap());
+        let addr: SocketAddr = "127.0.0.2:4000".parse().unwrap();
+        let keys = generate_random_bytes();
+
+        // two requests of one address, then the answer to the challenge of the second
+        let (_, mut first) = request(5, keys, 300);
+        assert!(matches!(server.process_packet(addr, &mut first), ServerResult::PacketToSend { .. }));
+        let (mut client, mut second) = request(6, keys, 300);
+        let mut answer = response(&mut client, server.process_packet(addr, &mut second));
+        assert_eq!(server.process_packet(addr, &mut answer), ServerResult::None);
+        assert_eq!(server.clients_id(), vec![4]);
+    }
+
+    #[test]
+    fn a_client_connected_meanwhile_is_not_connected_twice() {
+        let mut server = new_server();
+        let addr: SocketAddr = "127.0.0.2:4000".parse().unwrap();
+        let (mut client, mut packet) = request(4, generate_random_bytes(), 300);
+        let mut answer = response(&mut client, server.process_packet(addr, &mut packet));
+        connected_client(&mut server, 4, "127.0.0.1:3000".parse().unwrap());
+        assert_eq!(server.process_packet(addr, &mut answer), ServerResult::None);
+        assert_eq!(server.clients_id(), vec![4]);
     }
 }
