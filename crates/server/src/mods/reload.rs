@@ -121,7 +121,7 @@ impl Mods {
     /// of the same file, nor a disabled one of the same file unless `restart_disabled`. On a
     /// failure, the running instance stays, untouched, unless its `save-state` failed, which
     /// disabled it.
-    fn reload_pack(
+    pub(super) fn reload_pack(
         &mut self,
         name: &str,
         dir: &Path,

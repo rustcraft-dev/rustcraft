@@ -2808,3 +2808,103 @@ fn a_mod_records_the_last_ticks_of_a_player_and_plays_them_in_slow_motion() {
         "fast is no speed"
     );
 }
+
+/// A server of the network, `instance`, whose own pack is the probe, its player with its account.
+fn probe_as_the_pack_of(
+    hub: &testing::FakeHub,
+    instance: NetworkInstance,
+) -> (tempfile::TempDir, Mods, ServerWorldMap) {
+    let (tmp, _, mut world_map) = probe_and_world();
+    let probe = tmp.path().join("assets/content/probe");
+    let link = RealmLink::new(&hub.url, uuid::Uuid::nil(), "s3cret".into());
+    let mods = Mods::start_on_network(
+        None,
+        &[("probe".to_string(), probe)],
+        Some(NetworkHandle::new(
+            link,
+            instance,
+            Duration::from_millis(20),
+        )),
+        Default::default(),
+        0,
+        &WorldGenSettings::default(),
+    )
+    .unwrap();
+    world_map.accounts.insert(1, STEVE);
+    (tmp, mods, world_map)
+}
+
+/// The mod of a game traps: the hub is told, once, that the round ends, so that it sends no one
+/// more, and the players go to a lobby, asked for again when there was none.
+#[test]
+fn the_players_of_a_game_whose_mod_traps_go_to_a_lobby() {
+    let asked = std::sync::atomic::AtomicU32::new(0);
+    let hub = testing::FakeHub::start(move |route| match route {
+        "PUT /v1/network/phase" => (204, String::new()),
+        "POST /v1/network/lobby"
+            if asked.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 0 =>
+        {
+            (503, r#"{"error":"full","message":"Full."}"#.into())
+        }
+        "POST /v1/network/lobby" => {
+            let token = rustcraft_protocol::netcode::encode_token(&[1, 2, 3]);
+            (
+                200,
+                format!(r#"{{"host":"203.0.113.5","port":25002,"connect_token":"{token}"}}"#),
+            )
+        }
+        _ => (404, r#"{"error":"not_found","message":"No."}"#.into()),
+    });
+    let (_tmp, mut mods, mut world_map) =
+        probe_as_the_pack_of(&hub, NetworkInstance::Game("floor".into()));
+    let mut transfers = PendingTransfers::with_tokens();
+    mods.rescue(&mut world_map);
+    assert!(hub.requests("POST /v1/network/lobby").is_empty(), "it runs");
+
+    mods.run_command("probe panic", 1, &mut world_map);
+    assert!(mods.is_disabled("probe"));
+    let start = Instant::now();
+    let mut now = 0;
+    while transfers.pending().is_empty() {
+        now += 1;
+        mods.set_now(now);
+        mods.network_answers(&mut world_map, &mut transfers);
+        mods.rescue(&mut world_map);
+        assert!(start.elapsed() < WAIT_TIMEOUT, "never sent to a lobby");
+        thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(transfers.pending()[0].client, 1);
+    let phases = hub.requests("PUT /v1/network/phase");
+    assert_eq!(phases.len(), 1, "told once: {phases:?}");
+    assert!(compact(&phases[0]).contains(r#""phase":"ending""#));
+}
+
+/// The mod of a lobby traps: it starts again, without the bots and the mobs it had, which it no
+/// longer knows, and is told of the players there; one that traps each time is left disabled for
+/// a while.
+#[test]
+fn the_mod_of_a_lobby_that_traps_starts_again_a_few_times_at_most() {
+    let hub = network_hub();
+    let (_tmp, mut mods, mut world_map) = probe_as_the_pack_of(&hub, NetworkInstance::Lobby);
+    let mob = mods.run_command("probe spawn", 1, &mut world_map);
+    let bot = server::bots::spawn(&mut world_map, "Bot 1", Vec3::new(1.5, 2.0, 1.5)).unwrap();
+    assert!(!world_map.mobs.is_empty(), "{mob:?}");
+    let trap = |mods: &mut Mods, world_map: &mut ServerWorldMap| {
+        mods.run_command("probe panic", 1, world_map);
+        mods.rescue(world_map);
+        !mods.is_disabled("probe")
+    };
+    assert!(trap(&mut mods, &mut world_map), "started again");
+    assert!(world_map.mobs.is_empty() && !world_map.players.contains_key(&bot));
+    mods.events(&mut world_map);
+    let told = heard(&mut mods, &mut world_map);
+    assert!(told.contains("joined 1"), "{told}");
+
+    let started = (0..100)
+        .take_while(|_| trap(&mut mods, &mut world_map))
+        .count();
+    assert!(started < 100, "not without end");
+    mods.set_now(60 * 60 * shared::TICKS_PER_SECOND);
+    mods.rescue(&mut world_map);
+    assert!(!mods.is_disabled("probe"), "tried again later");
+}

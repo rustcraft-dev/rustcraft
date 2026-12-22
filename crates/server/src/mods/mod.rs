@@ -25,6 +25,7 @@ mod maps;
 mod movers;
 mod network;
 mod reload;
+mod rescue;
 mod runtime;
 pub use runtime::warm_compiled;
 mod scenery;
@@ -256,6 +257,8 @@ pub struct Mods {
     /// The messages of the chat since the last `events`, by their author, for the packs that
     /// asked for them (`registry.on-chat`).
     heard: Vec<(PlayerId, String)>,
+    /// What is done for the players of a server of the network whose mod was disabled.
+    rescue: rescue::Rescue,
 }
 
 /// A plinth of the Hall of Records: where the feet of its statue stand, the way it looks (in
@@ -374,6 +377,7 @@ impl Mods {
             hall: None,
             scenery: scenery::Scenery::default(),
             heard: Vec::new(),
+            rescue: Default::default(),
             hub,
         };
         for (name, dir) in mods.folders() {
@@ -1484,7 +1488,8 @@ fn wit_game(game: NetworkGameInfo) -> WitGameInfo {
 }
 
 /// Hands the answers of the hub to the mods of a server of the official network
-/// (`Mods::network_answers`), and sends the players placed. Runs at the end of
+/// (`Mods::network_answers`), and sends the players placed; then looks after those a disabled mod
+/// left (`Mods::rescue`). Runs at the end of
 /// `ServerSet::Simulate`, before the transfers are sent.
 pub fn network_system(
     mut mods: ResMut<Mods>,
@@ -1493,6 +1498,7 @@ pub fn network_system(
 ) {
     if mods.hub.is_some() {
         mods.network_answers(&mut world_map, &mut transfers);
+        mods.rescue(&mut world_map);
     }
 }
 

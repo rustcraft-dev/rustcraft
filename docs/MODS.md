@@ -887,6 +887,10 @@ The rest of the server goes on. `/reload`, or a save of its own `.wasm` with oth
 starts it again.
 The limits are the fields of `ModLimits` (`crates/server/src/mods/runtime.rs`), which the tests tighten.
 
+On a server of the official network, the mod of its own pack is not left so (`Mods::rescue`): a
+game tells the hub its round ends and sends its players to a lobby; a lobby's mod starts again,
+from `init`, three times in ten minutes at most.
+
 ## What the operators read
 
 The lines go to the server's log and to the chat of the operators only, but `Mod <pack>
