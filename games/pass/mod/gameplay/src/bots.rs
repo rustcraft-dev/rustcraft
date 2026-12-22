@@ -40,6 +40,7 @@ use crate::{Passes, Step};
 /// How near a player of the other side must be for a bot to strike it rather than build; how
 /// often it looks at the point again to choose what it does, in ticks.
 const STRIKE_REACH: f32 = 2.8;
+const FIGHT_REACH: f32 = 5.5;
 const THINK_TICKS: u64 = 15;
 /// The ticks between two arrows of a bot, and more drawn on top.
 const BOW_REST: u64 = 40;
@@ -125,7 +126,13 @@ impl Passes {
                 far: bot_ai::distance(feet, at),
             })
             .min_by(|a, b| a.far.total_cmp(&b.far));
-        let at_hand = foe.is_some_and(|foe| foe.far <= STRIKE_REACH);
+        // a fight begun on its base goes on past the reach of its sword: it steps out of it
+        // between two flurries (`bot_ai::fight`)
+        let fought = ctx.mind(bot).target;
+        let at_hand = foe.is_some_and(|foe| {
+            let holds = fought == Some(foe.player) && to_edge(side, feet) <= 0.0;
+            foe.far <= if holds { FIGHT_REACH } else { STRIKE_REACH }
+        });
         if ctx.now() >= self.fighters[index].plan.think {
             self.think(ctx, index, feet);
         }
@@ -144,7 +151,8 @@ impl Passes {
             self.fighters[index].plan.draw = None;
             engage(ctx, bot, Some(foe.player));
             ctx.host.select_slot(bot, 0);
-            ctx.host.order_bot(bot, &bot_ai::hunt(foe.player));
+            let orders = strike(ctx, bot, side, feet, foe.player);
+            ctx.host.order_bot(bot, &orders);
             return;
         }
         // Breach: a fireball at a foe out on the corridor, at its feet, rather than a walk to it
@@ -463,7 +471,7 @@ impl Passes {
         Some(match tactics::guard(threat) {
             // enough of them at it: it holds its post
             Guard::Meet if !bot_ai::may_engage(ctx, bot, foe) => (0, watch),
-            Guard::Meet => (0, bot_ai::hunt(foe)),
+            Guard::Meet => (0, strike(ctx, bot, side, feet, foe)),
             Guard::Wall => match wall.into_iter().find(|&cell| !full(cell)) {
                 Some([x, y, z]) => (
                     WOOL_SLOT,
@@ -615,6 +623,16 @@ impl Passes {
                 let y = at.y + 0.3;
                 (foe, Vec3 { y, ..at })
             })
+    }
+}
+
+/// The orders of the bot `bot` of `side`, its feet at `feet`, against `foe`: a whole fight on its
+/// base, where there is room to step back (`bot_ai::fight`); out on a bridge it only strikes.
+fn strike(ctx: &Ctx, bot: PlayerId, side: usize, feet: Vec3, foe: PlayerId) -> Orders {
+    if to_edge(side, feet) <= 0.0 {
+        bot_ai::fight(ctx, bot, foe, None)
+    } else {
+        bot_ai::hunt(foe)
     }
 }
 
