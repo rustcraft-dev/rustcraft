@@ -1,8 +1,8 @@
 //! What the server tells the local player of its maps (`shared::world::cartography`): its
 //! waypoints, drawn on the minimap and on the world map; the paper maps, drawn into images, the
 //! one in hand shown in a corner of the screen; and the frames of maps, which show theirs on
-//! their front. A click on the world map names a place there, a right click on a marker takes
-//! it away.
+//! their front. A click on the world map names a place there, a right click on a marker, or a long
+//! press of a finger, takes it away.
 
 use std::collections::{HashMap, HashSet};
 
@@ -13,6 +13,7 @@ use bevy::picking::pointer::PointerButton;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::ui::UiGlobalTransform;
+use bevy::window::PrimaryWindow;
 use bevy_renet::RenetClient;
 use shared::messages::ClientToServerMessage;
 use shared::players::Inventory;
@@ -29,6 +30,7 @@ use super::surface::MinimapSurface;
 use super::world_map::{from_view_centre, WorldMap, WorldMapPicture, WorldMapView};
 use super::{column_of, MinimapImage, MinimapView};
 use crate::i18n::tr;
+use crate::input::touch::{ActiveInput, TouchCursor};
 use crate::network::SendGameMessageExtension;
 use crate::player::CurrentPlayerMarker;
 use crate::state::GameState;
@@ -54,6 +56,8 @@ const PAPER_SHARE: f32 = 0.3;
 const HELD_SCALE: f32 = 1.5;
 /// The side of the mark of a waypoint, in logical px.
 const MARK_SIZE: f32 = 8.0;
+/// How far from the middle of a marker a finger may land to press it, in logical px.
+const FINGER_REACH: f32 = 24.0;
 /// The side of the picture of a framed map, in blocks.
 const FRAMED_SIDE: f32 = 14.0 / 16.0;
 
@@ -253,6 +257,7 @@ pub fn cartography_plugin(app: &mut App) {
                 place_framed_maps,
                 place_minimap_marks,
                 place_world_map_marks,
+                remove_marker_on_long_press,
                 open_marker_editor,
             )
                 .chain()
@@ -559,8 +564,8 @@ fn place_minimap_marks(
 
 /// The mark of a waypoint on the world map, with its name.
 #[derive(Component)]
-struct WorldMapMark {
-    kind: MarkKind,
+pub struct WorldMapMark {
+    pub kind: MarkKind,
 }
 
 /// Puts the marks of the waypoints on the world map, again when they change or when it opens.
@@ -645,6 +650,54 @@ fn click_mark(
     };
     if let (PointerButton::Secondary, MarkKind::Named(index)) = (click.button, mark.kind) {
         client.send_game_message(ClientToServerMessage::RemoveMarker(index as u16));
+    }
+}
+
+/// A long press of a finger, which holds the right button of the mouse where it is
+/// (`input::touch`) but clicks nothing with it, takes away the nearest marker within its reach.
+#[allow(clippy::type_complexity)]
+fn remove_marker_on_long_press(
+    (active, finger): (Option<Res<ActiveInput>>, Option<Res<TouchCursor>>),
+    mouse: Res<ButtonInput<MouseButton>>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    views: Query<(&ComputedNode, &UiGlobalTransform), With<WorldMapView>>,
+    marks: Query<(&WorldMapMark, &ComputedNode, &UiGlobalTransform)>,
+    editors: Query<(), With<MarkerEditor>>,
+    map: Option<ResMut<WorldMap>>,
+    mut client: ResMut<RenetClient>,
+) {
+    if !mouse.just_pressed(MouseButton::Right)
+        || !active.is_some_and(|active| active.is_touch())
+        || !editors.is_empty()
+    {
+        return;
+    }
+    let (Some(at), Ok(window), Some(mut map)) =
+        (finger.and_then(|finger| finger.0), windows.single(), map)
+    else {
+        return;
+    };
+    let at = at * window.scale_factor();
+    if !views
+        .iter()
+        .any(|(node, place)| node.contains_point(*place, at))
+    {
+        return;
+    }
+    let nearest = marks
+        .iter()
+        .filter_map(|(mark, node, place)| {
+            let MarkKind::Named(index) = mark.kind else {
+                return None;
+            };
+            let far = place.translation.distance(at) * node.inverse_scale_factor();
+            (far <= FINGER_REACH).then_some((far, index))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0));
+    if let Some((_, index)) = nearest {
+        client.send_game_message(ClientToServerMessage::RemoveMarker(index as u16));
+        // the finger that lifts clicks the map: it names no place either
+        map.dragged = true;
     }
 }
 

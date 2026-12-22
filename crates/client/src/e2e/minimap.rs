@@ -2,15 +2,19 @@
 //! FPS counter and the toasts, hidden under the pause menu, and zoomed. Its key opens the world
 //! map in the Journal, which drags, zooms and closes.
 
-use bevy::{ecs::system::RunSystemOnce, prelude::*, window::PrimaryWindow};
+use bevy::{ecs::system::RunSystemOnce, prelude::*, ui::UiGlobalTransform, window::PrimaryWindow};
+use shared::messages::ClientToServerMessage;
 
 use super::game::enter_world;
 use super::harness::{Harness, SCREEN, SERVER};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
+use crate::network::pump::NetworkPump;
+use crate::network::SendGameMessageExtension;
 use crate::player::CurrentPlayerMarker;
 use crate::ui::hud::chat::ChatRoot;
 use crate::ui::hud::fps_counter::FpsCounter;
+use crate::ui::hud::minimap::cartography::{MarkKind, MarkerEditor, WorldMapMark};
 use crate::ui::hud::minimap::compose::{MAP_SIZE, UNLOADED};
 use crate::ui::hud::minimap::world_map::{
     WorldMap, WorldMapArrow, WorldMapRoot, WorldMapView, SCALES,
@@ -197,4 +201,60 @@ fn the_minimap_draws_the_world_top_right_and_its_key_opens_the_world_map() {
     assert!(!h.is_visible(&world_map));
     assert!(!h.is_visible(&L::marker::<PauseMenu>()));
     assert!(h.is_visible(&minimap));
+}
+
+/// The bug caught: on a phone, a marker of the world map that no finger takes away, as its
+/// removal asked for the right button of a mouse. A tap on it leaves it, a long press beside it,
+/// within a finger's width, takes it away, and the finger that lifts names no other place.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn a_long_press_of_a_finger_takes_a_marker_off_the_world_map() {
+    let mut h = enter_world(GameFolder::new().with_world("Marks"), "Marks");
+    let player = h
+        .world_mut()
+        .query_filtered::<&Transform, With<CurrentPlayerMarker>>()
+        .single(h.world())
+        .unwrap()
+        .translation;
+    h.press(KeyCode::KeyM);
+    h.wait_for(&L::marker::<WorldMapView>(), SCREEN);
+    let marks = |w: &World| {
+        w.try_query::<&WorldMapMark>()
+            .map_or(0, |mut marks| marks.iter(w).count())
+    };
+    h.frames(10);
+    // home, and what the player found
+    let others = marks(h.world());
+    let at = player.floor().as_ivec3() + IVec3::new(24, 0, 24);
+    // between two frames, the connection is lent to the pump
+    h.world().resource::<NetworkPump>().with_lent(|client| {
+        let client = client.expect("connected");
+        client.send_game_message(ClientToServerMessage::PlaceMarker {
+            at,
+            name: "Mine".into(),
+            color: 0,
+        });
+    });
+    h.wait_until("the marker on the map", SERVER, |w| marks(w) == others + 1);
+    h.use_touch();
+    h.frames(3);
+    let marker = h
+        .world_mut()
+        .query::<(&WorldMapMark, &UiGlobalTransform)>()
+        .iter(h.world())
+        .find(|(mark, _)| matches!(mark.kind, MarkKind::Named(_)))
+        .map(|(_, place)| place.translation)
+        .unwrap();
+
+    h.tap_at(marker);
+    h.frames(20);
+    assert_eq!(marks(h.world()), others + 1, "a tap takes nothing away");
+
+    // under the diamond, off its drawing
+    let finger = marker + Vec2::new(0.0, 14.0);
+    h.touch_down(1, finger);
+    h.wait_until("the marker gone", SERVER, |w| marks(w) == others);
+    h.touch_up(1, finger);
+    h.frames(5);
+    assert_eq!(h.count::<MarkerEditor>(), 0, "no other place is named");
 }
