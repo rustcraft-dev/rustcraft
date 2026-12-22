@@ -20,26 +20,26 @@ To publish it, copy `build/` to the server and serve it as the root of `rustcraf
 without its title, description or canonical address and writes `sitemap.xml`
 (`../ui/og/README.md`). `static/robots.txt` names the sitemap, `static/llms.txt` sums the game up
 for language models, and `static/<key>.txt` is the key of `tools/dev/indexnow.sh`. The pages read the rest of the repository when they are built: the release notes
-(`docs/releases/`), the games of the network (`games/*/pack.toml`, `hub/network.example.toml`) and
-the wiki's export of the game (`web/wiki/src/lib/data/game.json`).
+(`docs/releases/`), the games of the network (`games/*/pack.toml`, `apps/hub/network.example.toml`) and
+the wiki's export of the game (`apps/web/wiki/src/lib/data/game.json`).
 
 ## Its neighbours
 
-The other sites have their own folders, in the same look (`web/ui`): the wiki (`web/wiki`,
+The other sites have their own folders, in the same look (`apps/web/ui`): the wiki (`apps/web/wiki`,
 `rustcraft.dev/wiki/`, with the documentation for modders, hosts and contributors), the browser game
-(`web/play`, play.rustcraft.dev), and two apps of their own served under this site's address by
-Caddy: the account (`web/account`, at `/account/`) and the server status (`web/status`, at
-`/status/`). Their links between them are full addresses (`web/ui/links.ts`): a link of this site
+(`apps/web/play`, play.rustcraft.dev), and two apps of their own served under this site's address by
+Caddy: the account (`apps/web/account`, at `/account/`) and the server status (`apps/web/status`, at
+`/status/`). Their links between them are full addresses (`apps/web/ui/links.ts`): a link of this site
 to `/account/` leaves its router for a page load. The old addresses `/play/` and the old
 subdomains (account., status., dev. and admin.rustcraft.dev) are redirected by Caddy
-(`deploy/caddy/README.md`).
+(`ops/caddy/README.md`).
 
 The pages of the header: `/game/` (the whole game on one page: what it is, then the world read
 from the wiki's export of the game, then playing together, the official server with its live
 status and its games, each with a page at `/game/<game>/`), the wiki, `/changelog/` (the notes of
 every version, and its Atom feed at `/changelog.xml`), `/codebase/` (with `/repo/`; `/code/` leads there) and
 `/community/`. The old addresses `/world/`, `/solo/`, `/network/`, `/multiplayer/` (and their
-pages of games), `/news/` and `/devlog/` are redirected by Caddy (`deploy/caddy/rustcraft.caddy`).
+pages of games), `/news/` and `/devlog/` are redirected by Caddy (`ops/caddy/rustcraft.caddy`).
 
 ## The code pages
 
@@ -50,17 +50,17 @@ projects, a map of its folders and their growth week by week, its languages, wha
 commits and the people. Missing fields of an older JSON hide their sections. It reads
 `/codebase.json` each minute while it is shown (`src/lib/codebase.ts`), and the home page reads
 its totals once. The file is not part of the build: Caddy serves it beside the build, on
-rustcraft.dev (`deploy/caddy/rustcraft.caddy`).
+rustcraft.dev (`ops/caddy/rustcraft.caddy`).
 `tools/dev/codebase_stats.py` writes it from any commit of a repository (with no argument, it
 prints a summary of `HEAD`), and on the official machine `rustcraft-codebase.timer` runs it every
-2 minutes on a mirror of `main` (`deploy/systemd/rustcraft-codebase.sh`).
+2 minutes on a mirror of `main` (`ops/systemd/rustcraft-codebase.sh`).
 
 To install the timer on the machine, as root:
 
 ```sh
 cd /srv/rustcraft && git pull --ff-only   # the site's checkout, not the updaters' /srv/rustcraft-hub
-install -m 755 deploy/systemd/rustcraft-codebase.sh /usr/local/sbin/
-install -m 644 deploy/systemd/rustcraft-codebase.{service,timer} /etc/systemd/system/
+install -m 755 ops/systemd/rustcraft-codebase.sh /usr/local/sbin/
+install -m 644 ops/systemd/rustcraft-codebase.{service,timer} /etc/systemd/system/
 install -d -m 755 /srv/rustcraft-codebase
 systemctl daemon-reload && systemctl enable --now rustcraft-codebase.timer
 ```

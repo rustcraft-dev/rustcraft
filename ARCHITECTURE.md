@@ -34,6 +34,7 @@ then `assets/`, `games/`, `tools/` and `docs/`. The packages keep their names (`
 | `crates/client/` | The game window, as a library: menus and HUD (`ui/`), rendering (`world/rendering/`), inputs, audio, prediction, end-to-end tests (`e2e/`). It does not depend on `server`. |
 | `crates/game/` | The game's binary (`client`): hands the client the server it embeds for Singleplayer, then runs it. The only crate that embeds the commit. |
 | `crates/web/` | The game in a browser page (`apps/web/play/README.md`): the client alone, built for wasm32, its data read from one asset pack (`shared::web_files`). |
+| `crates/android/`, `crates/ios/` | The game as an Android library (packed by `apps/android/`) and as an iPhone and iPad app: the client with the server it embeds. |
 | `crates/protocol/` | What the game and the hub share, with no Bevy: hub API types, identity, status packets, `DEFAULT_HUB`, and the protocol version counted from `changes/`. |
 | `crates/rc_core/` | The base under `shared`, with no block, item, player or message in it: constants, folders, the files of a browser page, the clocks of the performance report, the markup of the texts. `shared` gives its modules again (`shared::paths`). |
 | `crates/codex/` | The Codex, the in-game wiki: its markup, guides and tables. Read by the client only. |
@@ -61,10 +62,10 @@ then `assets/`, `games/`, `tools/` and `docs/`. The packages keep their names (`
 | `assets/` | What the game reads at run time: `content/` (the `.ron` content of the base game and of each pack), `lang/`, `codex/`, `graphics/`, `sounds/`, `music/`, `fonts/`, `ui/`. A release puts it in `data/` beside `bin/`. |
 | `games/` | The packs of the official network (lobby, bedwars, skyblock...), each a folder with its content and its mod. A release puts them in `data/network/`. |
 | `tools/dev/` | Development scripts (`headless.sh`, `build-mods.sh`, `prepush.sh`, `test-hygiene.sh`...). `tools/assetgen/` draws assets (a uv project, `just assetgen`); `tools/bench-rim/` and `tools/perf-viewer/` measure. |
-| `apps/web/` | `site/` (rustcraft.dev), `wiki/`, `admin/` (the hub's web admin), `play/` (the page of the browser game, `just web`). |
+| `apps/web/` | `site/` (rustcraft.dev), `wiki/`, `account/`, `status/`, `admin/` (the hub's web admin), `ui/` (what the sites share), `play/` (the page of the browser game, `just web`). |
 | `apps/android/` | The Gradle project that packs the game's Android library (`crates/android`) into an APK (`just android`). |
 | `ops/` | Docker images, systemd units, the Caddy site, the Cloudflare notes, Linux desktop files. |
-| `vendor/` | The crates of others we patch (`renetcode`), out of the workspace. |
+| `vendor/` | The crates of others we patch (`bevy_pbr`, `bevy_render`, `renetcode`, `wgpu-core`), out of the workspace. |
 | `docs/` | The documentation; `docs/reference/` is exact and partly generated (`cargo xtask docs`). |
 | `changelog.d/` | One fragment per visible change, assembled at release by `cargo xtask release`. |
 

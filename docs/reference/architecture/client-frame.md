@@ -83,7 +83,7 @@ Part of the [architecture reference](README.md); the map of the repository is
    (`keep_twin_shadows_to_portal_cameras`, after `CheckLightVisibility`; the meshing, which sets
    the roles, runs before `CheckVisibility`: `order_the_shadows`, `world/mod.rs`), so that around a close twin, among the player's
    own chunks at a render distance past 12, their long shadows at a low sun never reach the
-   player's view. Bevy 0.19 filters the casters by the layers of the light, not
+   player's view. Bevy 0.20 filters the casters by the layers of the light, not
    of the view, but fits the cascades to each camera: the sky light shadows layer 3 too, the
    groups only portals show, so that through a far twin the portal camera draws the shadows the
    player sees after crossing (about 0.25 ms more of GPU at High and 0.5 ms at Ultra per portal
@@ -154,7 +154,7 @@ same direction; under water they are hidden. With the shaders, a portal camera g
 the picture (HDR, the physical sky a frame after the player's camera, the rays of light, the
 depth prepass) and leaves to the player's camera what it does to the whole screen, the portals
 included: tonemapping, colour grading, bloom, SMAA or TAA; it shares the environment map of
-the sky made for the player's camera. That map rests on two private internals of Bevy 0.19.1
+the sky made for the player's camera. That map rests on two private internals of Bevy 0.20.1
 (`give_portal_cameras_the_sky` in `world/rendering/shaders.rs`): `prepare_probe_textures`
 takes once, for the camera of the map, the tables of the atmosphere (LUTs) of the first camera
 with an atmosphere it finds (`AtmosphereProbeTextures`), and `TextureCache::get` hands the

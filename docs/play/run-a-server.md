@@ -1,7 +1,7 @@
 # Run a server
 
 A dedicated server is `bin/rustcraft-server` of a release, or the Docker image below. Players
-join it by its address ([Multiplayer](./multiplayer.md#joining-a-server)). A realm is a server
+join it by its address ([Multiplayer](./multiplayer.md)). A realm is a server
 that the hub runs for you, with nothing to install: see [Realms](./realms.md).
 
 ## Ports

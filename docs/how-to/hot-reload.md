@@ -9,13 +9,13 @@ they were, and the screen shown is rebuilt with the new code.
 
 1. Install the CLI whose version matches the `subsecond` crate in `Cargo.lock` (0.7.10):
    `cargo install dioxus-cli --version 0.7.10 --locked`. dioxus 0.8 alphas do not match Bevy
-   0.19.
+   0.20.
 2. `just hot`. The first run builds Bevy again with the `hotpatching` feature and without
    `dynamic_linking` (14 min on a loaded machine); later runs build only what changed, about
    30 s.
 
 The client's `hot` feature (`crates/client/Cargo.toml`) turns `bevy/hotpatching` on. It is off by
-default: `cargo build`, `cargo test` and the releases do not change. Bevy 0.19.1 asks for
+default: `cargo build`, `cargo test` and the releases do not change. Bevy 0.20.1 asks for
 dioxus-devtools `0.7.0-alpha.1` and subsecond `0.7.0-rc.0`, which cargo resolves to alphas that
 do not build on our nightly; the lock file pins the 0.7.10 crates instead (with libloading
 0.8.9 and rustversion 1.0.23, which they need). To redo it: `cargo update -p libloading

@@ -100,7 +100,7 @@ screen, which opens on the next frame in `NextDialog`, once the focus is back. A
 becomes `Account::LoggedIn`, is saved to `account.ron`, and the `Renewal` is asked for a
 certificate at once (`ask_now`); the refusals of the hub go under their field (`FieldError`) or in
 a toast. Making or recovering an account shows the recovery code in a dialog that Escape shows
-again: only its button ends it. `EditableText` has no password masking in Bevy 0.19, so a password
+again: only its button ends it. `EditableText` has no password masking in Bevy 0.20, so a password
 field keeps its text transparent and a sibling `Text` draws one bullet per character over it.
 Opening the dialog of a logged-in account asks the hub for `GET /v1/me`; a 401 logs the account
 out. The end-to-end tests (`e2e/account.rs`) run it against the stand-in hub of

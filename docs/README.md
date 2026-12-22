@@ -34,11 +34,15 @@ For players and the people who run a server. The wiki and the game's Codex (F1) 
 - [Run the tests](./how-to/run-the-tests.md): the levels, a loaded machine, main stays green
 - [Write an end-to-end test](./how-to/write-an-e2e-test.md)
 - [Update the golden screenshots](./how-to/update-goldens.md)
+- [Translate the game](./how-to/translate-the-game.md)
 - [Hot-patch the client](./how-to/hot-reload.md) (`just hot`)
 - [Drive the game headless](./how-to/brp.md) with the Bevy Remote Protocol (`just brp`)
 - [Cut a release](./how-to/cut-a-release.md): the channels, the stable release, the nightly
 - [Read a session of /claude](./how-to/read-a-claude-session.md) (`just claude-run`): what each
   request did, from the black box
+- [Run the bench of /claude](./how-to/run-the-claude-bench.md), and
+  [the arena of the bodies](./how-to/run-the-arena.md): `/claude` measured, headless
+- [Talk to Claude by voice](./how-to/talk-to-claude-by-voice.md)
 
 ## Reference: exact, and in part generated
 
@@ -53,7 +57,9 @@ For players and the people who run a server. The wiki and the game's Codex (F1) 
 - [The network protocol](./reference/protocol.md), generated from `crates/protocol/changes/`
 - [Features and modular tiers](./FEATURES.md): where each feature lives in the code
 - [The habitants](./reference/architecture/habitants.md): the AI players of the official network
-- [Where the assets come from](./ASSETS.md), and [ressources.txt](./ressources.txt)
+- [Where the assets are](./reference/assets.md), [where they come from](./ASSETS.md), and
+  [ressources.txt](./ressources.txt)
+- [The Brazilian Portuguese glossary](./reference/pt-br-glossary.md)
 - [The hub](../apps/hub/README.md): accounts, realms, the official network, its deployment
 - [The changelog fragments](../changelog.d/README.md) and
   [the protocol changes](../crates/protocol/changes/README.md)
