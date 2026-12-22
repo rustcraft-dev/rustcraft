@@ -1,4 +1,4 @@
-# A dump of the hub's database (see the script). Started each night by rustcraft-backup.timer;
+# A dump of the hub's database, not of the worlds (see the script). Started each night by rustcraft-backup.timer;
 # `systemctl start rustcraft-backup` takes one now. Installed by apps/hub/README.md, "Backups".
 [Unit]
 Description=rustcraft: dump the hub's database, keeping the last 7

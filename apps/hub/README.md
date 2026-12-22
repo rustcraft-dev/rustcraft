@@ -1934,6 +1934,9 @@ when the last is more than 36 hours old. The data of the performance telemetry i
 large, and is worth less than their size; the snapshots' volume, `telemetry-snapshots`, is not
 copied either.
 
+**Nothing else is backed up**: neither the worlds, nor the archives of the cloud, nor the dumps
+themselves, which stay on the machine's own disk. The end of this step says how to copy them.
+
 ```sh
 cd /srv/rustcraft-hub/apps/hub
 install -d -m 700 /var/backups/rustcraft-hub
@@ -1976,7 +1979,8 @@ docker compose exec -T db dropdb -U hub restore_check
 ```
 
 The worlds themselves are in Docker volumes (`rustcraft-realm-<uuid>`, archived ones suffixed
-`-archived-<date>`), which the hub's dump does not hold: copy them with `docker run --rm -v
+`-archived-<date>`), and those of the cloud in `rustcraft-hub_cloud-worlds`, which the hub's dump
+does not hold: copy them, a world stopped first, and keep the copies on another machine, with `docker run --rm -v
 <volume>:/data:ro -v "$PWD:/out" debian:bookworm-slim tar czf /out/<volume>.tar.gz -C /data .`.
 
 ### 13. Updates from the game

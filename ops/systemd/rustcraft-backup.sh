@@ -1,6 +1,7 @@
 #!/bin/bash
 # A dump of the hub's database, kept with the 6 before it. Started each night by
-# rustcraft-backup.timer, through rustcraft-backup.service.
+# rustcraft-backup.timer, through rustcraft-backup.service. The database only, on this machine:
+# neither the worlds nor the archives of the cloud, which are in Docker volumes, are backed up.
 #
 # The dump is Postgres's custom format (`pg_dump -Fc`, compressed), written aside then renamed:
 # hub-YYYY-MM-DD.dump in the backups folder, private (it holds password hashes). A second run of

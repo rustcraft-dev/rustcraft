@@ -104,7 +104,7 @@ pub const TIMERS: &[TimerInfo] = &[
     },
     TimerInfo {
         id: "backup",
-        what: "the hub's database and the worlds",
+        what: "a dump of the hub's database, on this machine; the worlds are not backed up",
         timer: true,
     },
     TimerInfo {
