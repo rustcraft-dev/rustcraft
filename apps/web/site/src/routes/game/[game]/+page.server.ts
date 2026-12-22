@@ -14,7 +14,7 @@ export const load: PageServerLoad = ({ params, url }) => {
 	return {
 		game: { ...game, players: playersOf(game, lang) },
 		index,
-		notes: notesOf(game.id),
+		notes: notesOf(games[index]),
 		// The games beside it in the catalogue, to go on to
 		next: [...others.slice(index), ...others.slice(0, index)].slice(0, 3).map((g) => ({
 			id: g.id,

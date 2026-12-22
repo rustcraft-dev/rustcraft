@@ -126,8 +126,13 @@ const firstSentence = (s: string) => {
 	return `${sentence.slice(0, sentence.lastIndexOf(' ', 217))}…`;
 };
 
-/** What the newest release notes say of a game: their section named after it (`### Bedwars`). */
-export function notesOf(id: string, most = 4): Note[] {
+/** The areas of the notes that hold every game of the network together. */
+const SHARED_AREAS = ['official network', 'minigames'];
+
+/** What the newest release notes say of a game: the section named after it (`### Bedwars`), and
+ * the entries that name it (`the Maze`) in the areas all the games share. */
+export function notesOf({ id, name }: Game, most = 4): Note[] {
+	const named = new RegExp(`\\b${name.replace(/^The /, '').replace(/[^\w ]/g, '\\$&')}\\b`);
 	const sorted = Object.entries(releases)
 		.map(([path, source]) => ({ version: versionOf(path), source }))
 		.filter(({ version }) => /^\d+(\.\d+)+$/.test(version))
@@ -136,19 +141,22 @@ export function notesOf(id: string, most = 4): Note[] {
 	for (const { version, source } of sorted) {
 		let kind = '';
 		let inside = false;
+		let shared = false;
 		let item = '';
 		const flush = () => {
-			if (inside && item) notes.push({ version, kind, text: firstSentence(plain(item)) });
+			if (item && (inside || (shared && named.test(item)))) notes.push({ version, kind, text: firstSentence(plain(item)) });
 			item = '';
 		};
 		for (const line of source.split('\n')) {
 			if (line.startsWith('## ')) {
 				flush();
 				kind = line.slice(3).trim();
-				inside = false;
+				inside = shared = false;
 			} else if (line.startsWith('### ')) {
 				flush();
-				inside = line.slice(4).trim().toLowerCase() === id;
+				const area = line.slice(4).trim().toLowerCase();
+				inside = area === id;
+				shared = SHARED_AREAS.includes(area);
 			} else if (line.startsWith('- ')) {
 				flush();
 				item = line.slice(2);
