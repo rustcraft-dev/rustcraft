@@ -123,8 +123,8 @@ of `changelog.d/` it had. It goes straight to the stable channel; the safety net
      the two newest stables listed, however far `main` goes.
 5. **After the run**: what the workflow's token pushes starts no other workflow. The hub starts
    Check on `main`'s merge and the rebuild of the site (`apps/hub/README.md`); from a terminal:
-   `gh workflow run check.yml --ref main`, then deploy the site. Update the wiki if it says the
-   version.
+   `gh workflow run check.yml --ref main`. The site follows the Forge by itself within minutes.
+   Publish the wiki by hand ([below](#publish-the-wiki)): nothing builds it on the machine.
 
 **The official server runs the stable.** From v0.30, `hub.rustcraft.dev` and its worlds follow
 the stable channel, never `main`: within 5 minutes of the job `forge`, the machine's auto-update
@@ -162,6 +162,18 @@ from `check-version` on, and checks the number and the protocol of a patch again
 `gh workflow run forge-channel.yml -f action=withdraw -f version=0.30.0`. The stable before it is
 offered first again; `-f action=restore` puts it back at its place. A number is never used twice:
 fix `main`, then release the next patch from a newer nightly. The tag and the commit `release:` stay.
+
+## Publish the wiki
+
+The wiki's home says the version and its news (`CHANGELOG.md`). Once the job `forge` is green, on
+the commit `release:` (`git pull --ff-only` on `main`), with root's SSH access to the machine:
+
+```sh
+just sites build:wiki      # needs a few GB of memory; its check fails on a broken page
+rsync -az --delete apps/web/wiki/build/ root@<vps>:/srv/rustcraft-wiki/
+curl -s https://rustcraft.dev/wiki/ | grep -oE 'v[0-9]+\.[0-9.]*[0-9]' | head -n 1    # the version released
+tools/dev/indexnow.sh --wiki
+```
 
 ## The nightly
 
