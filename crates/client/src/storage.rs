@@ -31,9 +31,12 @@ mod desktop {
         fs::read_to_string(path)
     }
 
-    /// Writes `contents` to the file at `path`, as `fs::write`.
+    /// Writes `contents` to the file at `path`, whole or not at all: a computer that stops
+    /// meanwhile keeps what was saved before. A link stays one, and the file it leads to is
+    /// written.
     pub fn write(path: &Path, contents: impl AsRef<[u8]>) -> io::Result<()> {
-        fs::write(path, contents)
+        let file = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        write_atomically(&file, contents.as_ref(), false)
     }
 
     /// Writes `data` to the file at `path` so that it is never left half written; with
@@ -343,6 +346,25 @@ mod tests {
             remove_file(&file).unwrap_err().kind(),
             io::ErrorKind::NotFound
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_cannot_be_written_whole_keeps_what_it_had() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("video.ron");
+        write(&file, "(before: 1)").unwrap();
+        // no room for the new one: a folder is in its place
+        std::fs::create_dir(dir.path().join("video.ron.tmp")).unwrap();
+        assert!(write(&file, "(after: 1)").is_err());
+        assert_eq!(read_to_string(&file).unwrap(), "(before: 1)");
+        std::fs::remove_dir(dir.path().join("video.ron.tmp")).unwrap();
+        // a link to a file kept elsewhere stays a link
+        let link = dir.path().join("linked.ron");
+        std::os::unix::fs::symlink(&file, &link).unwrap();
+        write(&link, "(after: 1)").unwrap();
+        assert_eq!(read_to_string(&file).unwrap(), "(after: 1)");
+        assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());
     }
 
     #[test]
