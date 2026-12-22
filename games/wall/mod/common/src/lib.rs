@@ -10,6 +10,8 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod tactics;
+
 /// The height of the platform's top, the block the players stand on: the height a new player of
 /// a void world stands at (the server's `VOID_SPAWN_HEIGHT`).
 pub const FLOOR_Y: i32 = 64;

@@ -1,12 +1,14 @@
-//! The Wall's bots: each looks at the next wall coming at it and walks to the hole of it nearest
-//! across, down into the trench or up on the step when the hole is there; with no wall coming,
-//! it keeps to the middle of the platform.
+//! The Wall's bots: each looks at the next wall coming at it and walks to a hole of it, down into
+//! the trench or up on the step when the hole is there; with no wall coming, it keeps to the
+//! middle of the platform. A good one leaves the hole the others rush to for another it can
+//! reach, and stands in the hole on the side of the next wall's (`common::tactics::pick`).
 //!
 //! As a person, it reads each wall late, the weaker the later, and does not always choose
 //! well: now and then it makes first for a hole farther off, or for the false slot of a decoy
 //! too low to get through, and turns to the true hole once the wall is near, in time for most
-//! (a good one sees it earlier; a weak one may be caught).
+//! (a good one sees it earlier, and is seldom fooled by a decoy; a weak one may be caught).
 
+use common::tactics;
 use common::{Lane, Wall, FLOOR_Y, HALF_LENGTH};
 use rustcraft_minigame_kit::bot_ai::{self, BotMind};
 use rustcraft_minigame_kit::{Ctx, TICKS_PER_SECOND};
@@ -26,10 +28,13 @@ const READ_TICKS: (f32, f32) = (2.0, 14.0);
 /// hole: a weak one the first, a good one the second.
 const SPRINT_PER_TICK: f32 = 5.6 / 20.0;
 const SPARE_TICKS: (f32, f32) = (2.0, 14.0);
+/// What `BotMind::target` holds: the column of the hole a bot chose, over this.
+const KEPT: i64 = 1000;
 /// The salts of the draws (`bot_ai::roll`).
 const WRONG: u64 = 0x3A11;
 const FOOLED: u64 = 0x3A12;
 const PAUSE: u64 = 0x3A13;
+const DISTRUST: u64 = 0x3A14;
 
 impl TheWall {
     /// The wall that will pass `feet` next, if one comes.
@@ -40,6 +45,14 @@ impl TheWall {
             .filter(|&(_, ahead)| ahead > -0.6)
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(wall, _)| wall)
+    }
+
+    /// The wall that follows `wall`, if one is on its way.
+    fn behind(&self, wall: &Wall) -> Option<&Wall> {
+        self.walls
+            .iter()
+            .filter(|w| *w != wall)
+            .max_by_key(|w| w.z * w.dir)
     }
 
     /// Where a player gets through `wall` across from `x`: the x of the hole nearest, and the
@@ -107,11 +120,14 @@ impl TheWall {
         let key = [wall.from_z(), wall.dir, 0];
         if mind.cell != Some(key) {
             mind.cell = Some(key);
+            mind.target = None;
             let (fast, slow) = READ_TICKS;
             let read = slow - (slow - fast) * skill;
             let pause = bot_ai::hesitation(ctx, bot, PAUSE).unwrap_or(0).min(8);
             mind.until = now + read as u64 + pause;
-            mind.step = if bot_ai::blunders(ctx, bot, FOOLED) {
+            // a good one knows a decoy when it sees one
+            let distrusts = bot_ai::roll(ctx, bot, DISTRUST) < skill;
+            mind.step = if !distrusts && bot_ai::blunders(ctx, bot, FOOLED) {
                 FALSE_FIRST
             } else if bot_ai::blunders(ctx, bot, WRONG) {
                 OTHER_FIRST
@@ -123,11 +139,41 @@ impl TheWall {
         if now < mind.until {
             return None;
         }
-        let nearest = self.hole(wall, feet.x)?;
+        let ahead = (feet.z - (wall.z as f32 + 0.5)) * wall.dir as f32;
+        let wall_ticks = ahead.max(0.0) * TICKS_PER_SECOND as f32 / common::speed(self.level());
+        // the hole it chose for this wall, while it is one: a mind changed at each step of the
+        // others would have it dance before the wall
+        let holes = self.holes(wall);
+        let kept = mind.target.and_then(|x| {
+            holes
+                .iter()
+                .find(|hole| hole.0.floor() as i64 == x as i64 - KEPT)
+                .copied()
+        });
+        let nearest = match kept {
+            Some(kept) => kept,
+            None => {
+                let crowd: Vec<f32> = self
+                    .runners
+                    .iter()
+                    .filter(|r| r.player != bot && !r.out)
+                    .filter_map(|r| bot_ai::feet(ctx, r.player))
+                    .map(|at| at.x)
+                    .collect();
+                let next = self
+                    .behind(wall)
+                    .map_or(Vec::new(), |next| self.holes(next));
+                let run = (wall_ticks - SPARE_TICKS.1).max(0.0) * SPRINT_PER_TICK;
+                let pick = tactics::pick(&holes, feet.x, &crowd, &next, run, skill)?;
+                mind.target = Some((pick.0.floor() as i64 + KEPT) as u64);
+                ctx.set_mind(bot, mind.clone());
+                pick
+            }
+        };
         let first = match mind.step {
             FALSE_FIRST => self.false_slot(wall, feet.x),
             OTHER_FIRST => {
-                let mut holes = self.holes(wall);
+                let mut holes = holes;
                 holes.sort_by(|a, b| (a.0 - feet.x).abs().total_cmp(&(b.0 - feet.x).abs()));
                 holes
                     .into_iter()
@@ -140,8 +186,6 @@ impl TheWall {
         };
         // it turns to the true hole while it can still get there, with ticks to spare as it is
         // good
-        let ahead = (feet.z - (wall.z as f32 + 0.5)) * wall.dir as f32;
-        let wall_ticks = ahead.max(0.0) * TICKS_PER_SECOND as f32 / common::speed(self.level());
         let run_ticks = (nearest.0 - feet.x).abs() / SPRINT_PER_TICK;
         let (least, most) = SPARE_TICKS;
         if wall_ticks <= run_ticks + least + (most - least) * skill {
