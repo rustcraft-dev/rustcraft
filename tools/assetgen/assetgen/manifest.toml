@@ -211,11 +211,11 @@ outputs = [
 kind = "icon"
 uses = "rsvg-convert, ImageMagick"
 outputs = [
-    "android/app/src/main/res/mipmap-hdpi/ic_launcher.png",
-    "android/app/src/main/res/mipmap-mdpi/ic_launcher.png",
-    "android/app/src/main/res/mipmap-xhdpi/ic_launcher.png",
-    "android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png",
-    "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
+    "apps/android/app/src/main/res/mipmap-hdpi/ic_launcher.png",
+    "apps/android/app/src/main/res/mipmap-mdpi/ic_launcher.png",
+    "apps/android/app/src/main/res/mipmap-xhdpi/ic_launcher.png",
+    "apps/android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png",
+    "apps/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
     "assets/icons/hicolor/128x128/apps/rustcraft.png",
     "assets/icons/hicolor/16x16/apps/rustcraft.png",
     "assets/icons/hicolor/24x24/apps/rustcraft.png",
