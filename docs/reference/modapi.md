@@ -345,6 +345,18 @@ The bots: players with no connection, which the mod adds to fill a game. A bot i
     turn-speed: f32,
     /// How much the camera shakes, in degrees: a smooth noise, never still.
     shake: f32,
+    /// How long it takes to follow a change in the way of the player it strikes (`attack`), in
+    /// milliseconds: it aims ahead of one who runs, and misses one who turns back. 0 aims where
+    /// it sees that one, never ahead.
+    track-ms: f32,
+    /// How wrongly it judges the run of the player it strikes, in milliseconds of that run: the
+    /// faster that one goes, the wider it misses; nothing for one who stands still.
+    track-error-ms: f32,
+    /// How late it clicks after its weapon recharged, in milliseconds: the median of a log-normal
+    /// law.
+    click-ms: f32,
+    /// The share of its blows, 0 to 1, after which it lets a moment pass, which breaks its chain.
+    falter: f32,
     /// The idle gestures it makes in a minute, standing with nothing to do: it looks around,
     /// hops, crouches, scrolls the hotbar and back.
     fidget: f32,
@@ -364,6 +376,9 @@ The bots: players with no connection, which the mod adds to fill a game. A bot i
     stuck: bool,
     /// The last search found no way to its goal: it walks to the nearest cell it found.
     no-path: bool,
+    /// The player who last struck it up close, a blow it guarded or dodged too, for 3 seconds
+    /// after: whom it may strike back.
+    struck-by: option<player-id>,
   }
   ```
 
