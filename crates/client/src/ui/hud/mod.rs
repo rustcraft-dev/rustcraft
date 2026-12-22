@@ -1,6 +1,7 @@
 use bevy::diagnostic::FrameTimeDiagnosticsPlugin;
 use bevy::ecs::schedule::ScheduleLabel;
 use bevy::pbr::wireframe::{WireframeConfig, WireframePlugin};
+use bevy::picking::pointer::PointerId;
 use bevy::platform::collections::HashSet;
 use bevy::prelude::*;
 
@@ -583,21 +584,31 @@ pub fn pointer_on_ui(state: Option<Res<State<GameState>>>, ui_mode: Option<Res<U
     !playing
 }
 
+/// Whether a finger is on the screen, or was lifted from it this frame: Bevy keeps a pointer for
+/// it that long.
+fn finger_down(pointers: Query<&PointerId>) -> bool {
+    pointers.iter().any(PointerId::is_touch)
+}
+
 /// Stops Bevy looking for the nodes under the pointer while the player plays
 /// (`pointer_on_ui`): it walked every node of the HUD each frame for a cursor that points at
 /// none. The picking backends then find nothing, so that what was hovered is left as the
 /// cursor leaves it; the interactions of the buttons, which `UiSystems::Focus` keeps, are let
-/// go likewise.
+/// go likewise. A finger does point at the panels over the game, as the waiting room or a
+/// proposal of Claude: the nodes are looked for while one is down.
 fn gate_ui_pointer(app: &mut App) {
     use bevy::picking::PickingSystems;
-    app.configure_sets(PreUpdate, PickingSystems::Backend.run_if(pointer_on_ui))
-        .configure_sets(PreUpdate, UiSystems::Focus.run_if(pointer_on_ui))
-        .add_systems(
-            PreUpdate,
-            let_go_of_the_buttons
-                .before(UiSystems::Focus)
-                .run_if(not(pointer_on_ui)),
-        );
+    app.configure_sets(
+        PreUpdate,
+        PickingSystems::Backend.run_if(pointer_on_ui.or_else(finger_down)),
+    )
+    .configure_sets(PreUpdate, UiSystems::Focus.run_if(pointer_on_ui))
+    .add_systems(
+        PreUpdate,
+        let_go_of_the_buttons
+            .before(UiSystems::Focus)
+            .run_if(not(pointer_on_ui)),
+    );
 }
 
 /// Lets go of the buttons hovered or pressed when the player went back to playing.

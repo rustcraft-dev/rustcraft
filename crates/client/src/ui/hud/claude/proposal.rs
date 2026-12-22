@@ -3,28 +3,36 @@
 //! of a build is (`quest`). A new building shows in the colours of its blocks; a renovation in
 //! red and green, what goes and what comes. A card in the top-right column names the variants,
 //! the one chosen lit; the keys 1 to 3 choose one, Enter accepts it and Escape refuses them all
-//! (`ClaudeOrder::Choose`), Escape then opening no pause menu.
+//! (`ClaudeOrder::Choose`), Escape then opening no pause menu. While the fingers play, the card
+//! stands at the top-left, where no button of theirs is: a tap on a variant chooses it, and two
+//! buttons accept and refuse.
 
 use bevy::camera::visibility::RenderLayers;
 use bevy::light::NotShadowCaster;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
+use bevy::ui_widgets::{observe, Activate, Button as UiButton};
 use bevy_renet::RenetClient;
 use shared::claude::{CellChange, ClaudeOrder, Proposal};
 
 use super::builders::CLAUDE_ORANGE;
 use super::{send_order, spawn_cut, text};
 use crate::i18n::{tr, trf};
+use crate::input::touch::ActiveInput;
 use crate::render_layers::CLAUDE_LAYER;
 use crate::state::GameState;
 use crate::ui::assets::FONT_PATH;
-use crate::ui::hud::corner::TopRightColumn;
+use crate::ui::hud::corner::{TopLeftColumn, TopRightColumn};
 use crate::ui::hud::minimap::colors::MinimapColors;
+use crate::ui::hud::waiting_room::leave_the_focus_where_it_is;
 use crate::ui::hud::UIMode;
 use crate::ui::theme;
+use crate::ui::widgets::button::{button, ButtonVariant};
 
 /// The width of the card, that of the quest card.
 const WIDTH: f32 = 260.0;
+/// The least height of the row of a variant that a finger taps.
+const TAPPED_HEIGHT: f32 = 36.0;
 /// How opaque the cubes of the variant chosen are, and those of the others.
 const CHOSEN_ALPHA: f32 = 0.55;
 const OTHER_ALPHA: f32 = 0.22;
@@ -63,6 +71,25 @@ impl ClaudeProposal {
         }
         false
     }
+
+    /// What the server is told once the player accepts the variant pointed at, or refuses them
+    /// all; nothing while nothing is proposed.
+    fn answer(&self, accept: bool) -> Option<ClaudeOrder> {
+        Some(ClaudeOrder::Choose {
+            proposal: self.proposal.as_ref()?.id,
+            variant: accept.then_some(self.chosen as u8),
+        })
+    }
+}
+
+/// Accepts the variant pointed at, or refuses them all, by a key or by a finger.
+fn send_answer(proposal: &mut ClaudeProposal, client: Option<&mut RenetClient>, accept: bool) {
+    let Some(order) = proposal.answer(accept) else {
+        return;
+    };
+    send_order(client, &order);
+    // the server takes it away too; until then, nothing more is chosen
+    proposal.receive(None);
 }
 
 /// A cube of the hologram of a proposal.
@@ -102,9 +129,9 @@ fn answer_proposal(
     ui_mode: Option<Res<UIMode>>,
     mut client: Option<ResMut<RenetClient>>,
 ) {
-    let Some(id) = proposal.proposal.as_ref().map(|p| p.id) else {
+    if proposal.proposal.is_none() {
         return;
-    };
+    }
     if ui_mode.is_some_and(|mode| *mode != UIMode::Closed) {
         return;
     }
@@ -121,34 +148,49 @@ fn answer_proposal(
     if refuse {
         keys.clear_just_pressed(KeyCode::Escape);
     }
-    let variant = accept.then_some(proposal.chosen as u8);
-    send_order(
-        client.as_deref_mut(),
-        &ClaudeOrder::Choose {
-            proposal: id,
-            variant,
-        },
-    );
-    // the server takes it away too; until then, nothing more is chosen
-    proposal.receive(None);
+    send_answer(&mut proposal, client.as_deref_mut(), accept);
 }
 
-/// Draws the hologram and the card of the proposal, once it changed.
+/// The button that accepts the variant pointed at, or the one that refuses them all, for the
+/// fingers.
+fn answer_button(accept: bool, font: Handle<Font>) -> impl Bundle {
+    let (label, variant) = if accept {
+        ("claude.proposal.accept", ButtonVariant::Primary)
+    } else {
+        ("claude.proposal.refuse", ButtonVariant::Default)
+    };
+    (
+        button(tr(label), variant, font),
+        observe(
+            move |_: On<Activate>,
+                  mut proposal: ResMut<ClaudeProposal>,
+                  mut client: Option<ResMut<RenetClient>>| {
+                send_answer(&mut proposal, client.as_deref_mut(), accept);
+            },
+        ),
+    )
+}
+
+/// Draws the hologram and the card of the proposal, once it changed, or once the fingers took over
+/// from the keyboard, or gave way to it.
 #[allow(clippy::too_many_arguments)]
 fn draw_proposal(
     mut proposal: ResMut<ClaudeProposal>,
     blocks: Query<Entity, With<HologramBlock>>,
     cards: Query<Entity, With<ProposalCard>>,
-    column: Option<Single<Entity, With<TopRightColumn>>>,
+    left: Option<Single<Entity, With<TopLeftColumn>>>,
+    right: Option<Single<Entity, With<TopRightColumn>>>,
+    active: Option<Res<ActiveInput>>,
     colors: Option<Res<MinimapColors>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     assets: Res<AssetServer>,
     mut commands: Commands,
 ) {
-    if proposal.drawn {
+    if proposal.drawn && !active.as_ref().is_some_and(Res::is_changed) {
         return;
     }
+    let touch = active.is_some_and(|active| active.is_touch());
     proposal.drawn = true;
     for entity in blocks.iter().chain(cards.iter()) {
         commands.entity(entity).despawn();
@@ -211,7 +253,11 @@ fn draw_proposal(
         }
     }
     // the card
-    let Some(column) = column else {
+    let Some(column) = (if touch {
+        left.map(|column| *column)
+    } else {
+        right.map(|column| *column)
+    }) else {
         return;
     };
     let font: Handle<Font> = assets.load(FONT_PATH);
@@ -220,7 +266,7 @@ fn draw_proposal(
             ProposalCard,
             Name::new("Claude's proposal"),
             Pickable::IGNORE,
-            ChildOf(*column),
+            ChildOf(column),
             Node {
                 width: px(WIDTH),
                 flex_direction: FlexDirection::Column,
@@ -232,6 +278,7 @@ fn draw_proposal(
             BackgroundColor(theme::panel().with_alpha(0.85)),
             BorderColor::all(CLAUDE_ORANGE),
             DespawnOnExit(GameState::Game),
+            observe(leave_the_focus_where_it_is),
         ))
         .id();
     commands.spawn((
@@ -255,9 +302,10 @@ fn draw_proposal(
         let row = commands
             .spawn((
                 ProposalRow,
-                Pickable::IGNORE,
                 Node {
                     padding: UiRect::axes(px(theme::space_xs()), px(2.0)),
+                    min_height: px(if touch { TAPPED_HEIGHT } else { 0.0 }),
+                    align_items: AlignItems::Center,
                     ..default()
                 },
                 BackgroundColor(if lit {
@@ -268,6 +316,19 @@ fn draw_proposal(
                 ChildOf(card),
             ))
             .id();
+        if touch {
+            commands.entity(row).insert((
+                UiButton,
+                AccessibleLabel::new(variant.label.clone()),
+                observe(
+                    move |_: On<Activate>, mut proposal: ResMut<ClaudeProposal>| {
+                        proposal.point(index);
+                    },
+                ),
+            ));
+        } else {
+            commands.entity(row).insert(Pickable::IGNORE);
+        }
         let shade = if lit { theme::text() } else { theme::muted() };
         spawn_cut(
             &mut commands,
@@ -275,6 +336,24 @@ fn draw_proposal(
             &format!("{} · {}", index + 1, variant.label),
             (&font, theme::font_s(), shade),
         );
+    }
+    if touch {
+        let answers = commands
+            .spawn((
+                Pickable::IGNORE,
+                Node {
+                    flex_wrap: FlexWrap::Wrap,
+                    column_gap: px(theme::space_s()),
+                    row_gap: px(theme::space_s()),
+                    ..default()
+                },
+                ChildOf(card),
+            ))
+            .id();
+        for accept in [true, false] {
+            commands.spawn((answer_button(accept, font.clone()), ChildOf(answers)));
+        }
+        return;
     }
     commands.spawn((
         Pickable::IGNORE,
@@ -286,4 +365,40 @@ fn draw_proposal(
         ),
         ChildOf(card),
     ));
+}
+
+#[cfg(test)]
+mod tests {
+    use shared::claude::ProposalVariant;
+
+    use super::*;
+
+    /// The bug caught: an answer that names another variant than the one lit, or a refusal the
+    /// server reads as a choice.
+    #[test]
+    fn an_answer_names_the_variant_pointed_at_and_a_refusal_none() {
+        let mut proposal = ClaudeProposal::default();
+        assert!(proposal.answer(true).is_none(), "nothing is proposed");
+        let variant = |label: &str| ProposalVariant {
+            label: label.into(),
+            offset: [0; 3],
+            cells: Vec::new(),
+        };
+        proposal.receive(Some(Proposal {
+            id: 5,
+            about: String::new(),
+            variants: vec![variant("a"), variant("b")],
+        }));
+        assert!(proposal.point(1));
+        assert!(!proposal.point(2), "there is no third variant");
+        let variant_of = |order| match order {
+            Some(ClaudeOrder::Choose {
+                proposal: 5,
+                variant,
+            }) => variant,
+            _ => panic!("no answer to the proposal"),
+        };
+        assert_eq!(variant_of(proposal.answer(true)), Some(1));
+        assert_eq!(variant_of(proposal.answer(false)), None);
+    }
 }

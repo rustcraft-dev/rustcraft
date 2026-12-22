@@ -7,6 +7,7 @@
 //! No message is written here: the integrated server would hand it to the Claude Code of the
 //! computer. `crates/server/tests/agent_bridge.rs` covers what becomes of one.
 
+use accesskit::Role;
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
 use shared::claude::{
@@ -696,22 +697,12 @@ fn claude_walks_the_player_until_a_key_of_its_own_takes_the_hand_back() {
     );
 }
 
-/// The bug caught: a proposal of Claude the player cannot see or answer (no hologram, the
-/// variants drawn over one another, no card), or an Escape that refuses it and opens the pause
-/// menu too. The variants show side by side as holograms with a card naming them; a number
-/// points at one; Escape refuses them, takes the hologram and the card away, and opens no menu.
-/// Saved with `UI_SNAPSHOTS=1` as `claude_proposal`.
-#[test]
-#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
-fn a_proposal_shows_its_variants_as_holograms_and_escape_refuses_it() {
-    use crate::ui::hud::claude::proposal::{
-        ClaudeProposal, HologramBlock, ProposalCard, ProposalRow,
-    };
+/// Has Claude propose three little walls ahead of the player, the last one a renovation, and
+/// waits for the card; returns how many cells change in all.
+fn propose_walls(h: &mut Harness) -> usize {
+    use crate::ui::hud::claude::proposal::ProposalCard;
     use shared::claude::{CellChange, Proposal, ProposalVariant, ProposedCell};
-    let mut h = enter_world(GameFolder::new().with_world("Claude"), "Claude");
-    h.frames(10);
-    // three little walls ahead of the player, the last one a renovation
-    let at = player_position(&mut h).floor().as_ivec3() + IVec3::new(0, 1, -6);
+    let at = player_position(h).floor().as_ivec3() + IVec3::new(0, 1, -6);
     let wall = |change: CellChange| -> Vec<ProposedCell> {
         (0..3)
             .flat_map(|x| (0..2).map(move |y| IVec3::new(x, y, 0)))
@@ -742,9 +733,38 @@ fn a_proposal_shows_its_variants_as_holograms_and_escape_refuses_it() {
         about: "a wall".into(),
         variants,
     };
-    tell(&mut h, [ClaudeNews::Proposal(Some(Box::new(proposal)))]);
+    tell(h, [ClaudeNews::Proposal(Some(Box::new(proposal)))]);
     h.wait_for(&L::marker::<ProposalCard>(), SCREEN);
     h.frames(6);
+    cubes
+}
+
+/// Whether the card and the hologram of a proposal are gone.
+fn no_proposal(w: &World) -> bool {
+    use crate::ui::hud::claude::proposal::{HologramBlock, ProposalCard};
+    let cards = w
+        .try_query::<&ProposalCard>()
+        .is_some_and(|mut cards| cards.iter(w).next().is_some());
+    let cubes = w
+        .try_query::<&HologramBlock>()
+        .is_some_and(|mut blocks| blocks.iter(w).next().is_some());
+    !cards && !cubes
+}
+
+/// The bug caught: a proposal of Claude the player cannot see or answer (no hologram, the
+/// variants drawn over one another, no card), or an Escape that refuses it and opens the pause
+/// menu too. The variants show side by side as holograms with a card naming them; a number
+/// points at one; Escape refuses them, takes the hologram and the card away, and opens no menu.
+/// Saved with `UI_SNAPSHOTS=1` as `claude_proposal`.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn a_proposal_shows_its_variants_as_holograms_and_escape_refuses_it() {
+    use crate::ui::hud::claude::proposal::{
+        ClaudeProposal, HologramBlock, ProposalCard, ProposalRow,
+    };
+    let mut h = enter_world(GameFolder::new().with_world("Claude"), "Claude");
+    h.frames(10);
+    let cubes = propose_walls(&mut h);
     assert!(h.is_visible(&L::marker::<ProposalCard>()));
     assert_eq!(h.count::<HologramBlock>(), cubes, "a cube a cell changed");
     assert_eq!(h.count::<ProposalRow>(), 3, "a row a variant");
@@ -756,21 +776,38 @@ fn a_proposal_shows_its_variants_as_holograms_and_escape_refuses_it() {
     assert_eq!(h.world().resource::<ClaudeProposal>().chosen, 1);
     // refused: gone, and no pause menu
     h.press(KeyCode::Escape);
-    h.wait_until("the proposal gone", SCREEN, |w| {
-        let cards = w
-            .try_query::<&ProposalCard>()
-            .is_some_and(|mut cards| cards.iter(w).next().is_some());
-        let cubes = w
-            .try_query::<&HologramBlock>()
-            .is_some_and(|mut blocks| blocks.iter(w).next().is_some());
-        !cards && !cubes
-    });
+    h.wait_until("the proposal gone", SCREEN, no_proposal);
     h.frames(3);
     assert_eq!(
         h.count::<PauseMenu>(),
         0,
         "Escape refused the proposal only"
     );
+}
+
+/// The bug caught: on a phone, a proposal of Claude that nothing on the screen answers. A tap on a
+/// variant points at it, and a button accepts it and another refuses them all, within the window
+/// and clear of the buttons over the game. Saved with `UI_SNAPSHOTS=1` as `claude_proposal_touch`.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn the_fingers_choose_a_variant_of_a_proposal_and_accept_or_refuse_it() {
+    use crate::ui::hud::claude::proposal::ClaudeProposal;
+    let mut h = enter_world(GameFolder::new().with_world("Tapped"), "Tapped");
+    h.use_touch();
+    // a phone on its side
+    h.resize(1333, 600);
+    h.frames(10);
+    for answer in ["claude.proposal.accept", "claude.proposal.refuse"] {
+        propose_walls(&mut h);
+        h.assert_layout_sane();
+        h.snapshot("claude_proposal_touch");
+        h.tap(&L::role(Role::Button, "variant 1"));
+        h.frames(3);
+        assert_eq!(h.world().resource::<ClaudeProposal>().chosen, 1);
+        h.tap(&L::role_lang(Role::Button, answer));
+        h.wait_until("the proposal answered", SCREEN, no_proposal);
+        assert_eq!(h.count::<PauseMenu>(), 0);
+    }
 }
 
 /// The suggestions under Claude's last answer (`ui::hud::claude::chips`): buttons over the field
