@@ -36,7 +36,7 @@ bun run data       # reads the game's tables again into src/lib/data/game.json (
   `multiplayer`); their old addresses (`/guides/keys`, `/guides/play-together`) redirect. The
   build stops on a new clash. Edit them there.
 - The mini-games are `games/*/pack.toml` (name, line, French name), the players of
-  `hub/network.example.toml` and a page each in `docs/play/games/<id>.md`, read by
+  `apps/hub/network.example.toml` and a page each in `docs/play/games/<id>.md`, read by
   `src/lib/server/games.ts` and shown at `/games/<id>`. A game with neither a page nor a guide
   of the Codex (`GUIDE`) stops the build.
 - The creatures of the packs (the Abyss, Bed Wars, the Red Line) are exported with the others;
