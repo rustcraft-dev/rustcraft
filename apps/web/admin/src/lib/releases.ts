@@ -29,6 +29,8 @@ function written([major, minor, patch]: [number, number, number]): string {
 export interface Proposed {
 	/** The next minor version: `0.30`. */
 	minor: string;
+	/** The next major version, `1.0`; null when `minor` is one already. */
+	major: string | null;
 	/** The next patch of the newest released line, `0.29.1`; null before any release. */
 	patch: string | null;
 }
@@ -47,6 +49,7 @@ export function proposedVersions(released: readonly string[], mainVersion: strin
 	if (main && main[2] === 0 && compare(main, minor) > 0) minor = [main[0], main[1], 0];
 	return {
 		minor: written(minor),
+		major: minor[1] === 0 ? null : written([minor[0] + 1, 0, 0]),
 		patch: newest ? written([newest[0], newest[1], newest[2] + 1]) : null
 	};
 }

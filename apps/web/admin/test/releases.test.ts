@@ -28,8 +28,8 @@ test('a version reads with two numbers unless it is a patch, and the same whatev
 
 test('the numbers proposed come after every version released', () => {
 	const released = ['0.27.1', 'v0.28', '0.29', '0.29.0'];
-	const { minor, patch } = proposedVersions(released, '0.29.0');
-	for (const proposed of [minor, patch!]) {
+	const { minor, major, patch } = proposedVersions(released, '0.29.0');
+	for (const proposed of [minor, major!, patch!]) {
 		const n = numbers(proposed)!;
 		for (const out of released) {
 			const o = numbers(out)!;
@@ -41,7 +41,7 @@ test('the numbers proposed come after every version released', () => {
 	// the patch is of the newest line released
 	expect(numbers(patch!)!.slice(0, 2)).toEqual(numbers('0.29')!.slice(0, 2));
 	// the tags are believed whatever their order
-	expect(proposedVersions([...released].reverse(), '0.29.0')).toEqual({ minor, patch });
+	expect(proposedVersions([...released].reverse(), '0.29.0')).toEqual({ minor, major, patch });
 });
 
 test('a version of main not released yet is the minor proposed', () => {
@@ -51,6 +51,14 @@ test('a version of main not released yet is the minor proposed', () => {
 	expect(proposedVersions(['0.29'], '0.28.0').minor).toBe(proposedVersions(['0.29'], null).minor);
 	// nothing released: no patch to offer
 	expect(proposedVersions([], '0.1.0').patch).toBeNull();
+});
+
+test('from 0.x a major is offered, once', () => {
+	expect(numbers(proposedVersions(['0.30'], '0.30.0').major!)).toEqual([1, 0, 0]);
+	// a main that is 1.0 already offers it as the minor: two buttons of one number would clash
+	const ahead = proposedVersions(['0.30'], '1.0.0');
+	expect(numbers(ahead.minor)).toEqual([1, 0, 0]);
+	expect(ahead.major).toBeNull();
 });
 
 const stable = (version: string, protocol: number, state = 'current'): Built => ({

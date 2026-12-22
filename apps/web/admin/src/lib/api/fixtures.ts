@@ -243,6 +243,7 @@ function forge(v: Variant): ForgePage {
 					main_version: '0.29.0',
 					released: withdrawn ? ['0.29.1', '0.29', '0.28', '0.27.1'] : ['0.29', '0.28', '0.27.1'],
 					minor: '0.30',
+					major: '1.0',
 					patch: withdrawn ? '0.29.2' : '0.29.1',
 					fragments: FRAGMENTS
 				},

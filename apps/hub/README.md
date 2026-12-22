@@ -2279,9 +2279,9 @@ Once a run of `release.yml` ends well, the hub asks the machine to rebuild the s
 (`sites.rebuild all`, asked by `hub`, `params.after_run` the id of the run: once per run), so
 that the site's download page lists the new stable. `GET /v1/admin/forge` also gives what New
 release needs: the versions released (the tags `v*`), the version of main's `Cargo.toml`, the
-numbers proposed, the fragments of `changelog.d/` on main, the newest runs of `release.yml` and
-`nightly.yml` with their jobs, why the last nightly built nothing (the notice of its plan),
-whether `nightly.yml` is disabled, and the games seen by protocol in 30 days.
+numbers proposed (the next minor, major and patch), the fragments of `changelog.d/` on main, the
+newest runs of `release.yml` and `nightly.yml` with their jobs, why the last nightly built nothing
+(the notice of its plan), whether `nightly.yml` is disabled, and the games seen by protocol in 30 days.
 
 `rustcraft-services.timer` writes `services.json` in the update folder each minute
 (`rustcraft-actions.sh --snapshot`): the timers of the project, when each site was built, what

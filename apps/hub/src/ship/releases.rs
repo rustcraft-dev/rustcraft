@@ -436,9 +436,19 @@ pub fn written((major, minor, patch): (u64, u64, u64)) -> String {
     }
 }
 
-/// The numbers New release offers: the next minor and the next patch after the newest version
-/// released, or the version of main when it is newer and not released yet.
-pub fn proposed(released: &[String], main: Option<&str>) -> (String, Option<String>) {
+/// The numbers New release offers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Proposed {
+    pub minor: String,
+    /// The next major, `1.0`; none when `minor` is one already.
+    pub major: Option<String>,
+    /// None before any release.
+    pub patch: Option<String>,
+}
+
+/// The numbers New release offers: the next minor, the next major and the next patch after the
+/// newest version released, or the version of main when it is newer and not released yet.
+pub fn proposed(released: &[String], main: Option<&str>) -> Proposed {
     let newest = released.iter().filter_map(|version| numbers(version)).max();
     let main = main.and_then(numbers);
     let mut minor = match newest {
@@ -448,10 +458,11 @@ pub fn proposed(released: &[String], main: Option<&str>) -> (String, Option<Stri
     if let Some(main) = main.filter(|main| main.2 == 0 && *main > minor) {
         minor = main;
     }
-    (
-        written(minor),
-        newest.map(|(major, minor, patch)| written((major, minor, patch + 1))),
-    )
+    Proposed {
+        minor: written(minor),
+        major: (minor.1 != 0).then(|| written((minor.0 + 1, 0, 0))),
+        patch: newest.map(|(major, minor, patch)| written((major, minor, patch + 1))),
+    }
 }
 
 /// The label of a version, as every screen writes it: `v0.30`, `v0.29.1`
@@ -476,26 +487,44 @@ mod tests {
     #[test]
     fn the_numbers_proposed_come_after_every_version_released() {
         let released: Vec<String> = ["0.27.1", "0.28", "0.29"].map(String::from).to_vec();
-        let (minor, patch) = proposed(&released, Some("0.29.0"));
+        let offered = proposed(&released, Some("0.29.0"));
+        let Proposed {
+            minor,
+            major,
+            patch,
+        } = offered.clone();
         let newest = released.iter().filter_map(|v| numbers(v)).max().unwrap();
         assert!(numbers(&minor).unwrap() > newest);
         let patch = patch.unwrap();
         assert!(numbers(&patch).unwrap() > newest);
         assert!(numbers(&patch).unwrap() < numbers(&minor).unwrap());
+        assert!(numbers(&minor).unwrap() < numbers(&major.unwrap()).unwrap());
         // whatever the order of the tags
         let mut reversed = released.clone();
         reversed.reverse();
-        assert_eq!(
-            proposed(&reversed, Some("0.29.0")),
-            (minor.clone(), Some(patch))
-        );
+        assert_eq!(proposed(&reversed, Some("0.29.0")), offered);
         // a main ahead of the tags is the minor offered; behind them, it changes nothing
         assert_eq!(
-            numbers(&proposed(&released, Some("0.31.0")).0),
+            numbers(&proposed(&released, Some("0.31.0")).minor),
             numbers("0.31.0")
         );
-        assert_eq!(proposed(&released, Some("0.20.0")).0, minor);
-        assert_eq!(proposed(&[], Some("0.1.0")).1, None);
+        assert_eq!(proposed(&released, Some("0.20.0")).minor, minor);
+        assert_eq!(proposed(&[], Some("0.1.0")).patch, None);
+    }
+
+    #[test]
+    fn a_major_is_offered_once_and_the_next_one_after_it() {
+        // from 0.x, 1.0 is offered; a main that is 1.0 already offers it once, not twice
+        let released = ["0.30".to_string()];
+        let offered = proposed(&released, Some("0.30.0"));
+        assert_eq!(numbers(&offered.major.unwrap()), Some((1, 0, 0)));
+        let ahead = proposed(&released, Some("1.0.0"));
+        assert_eq!(numbers(&ahead.minor), Some((1, 0, 0)));
+        assert_eq!(ahead.major, None);
+        // once it is out, what follows it
+        let after = proposed(&["1.0".to_string()], Some("1.0.0"));
+        assert!(numbers(&after.minor) > Some((1, 0, 0)));
+        assert_eq!(numbers(&after.major.unwrap()), Some((2, 0, 0)));
     }
 
     #[test]

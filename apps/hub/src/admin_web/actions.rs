@@ -376,6 +376,7 @@ mod samples {
                 main_version: Some("0.30.0".into()),
                 released: vec!["0.29".into()],
                 minor: "0.30".into(),
+                major: Some("1.0".into()),
                 patch: Some("0.29.1".into()),
                 fragments: Some(vec![Fragment {
                     file: "2026-12-16-a.md".into(),

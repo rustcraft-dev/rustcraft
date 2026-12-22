@@ -816,6 +816,7 @@ pub struct NextRelease {
     pub main_version: Option<String>,
     pub released: Vec<String>,
     pub minor: String,
+    pub major: Option<String>,
     pub patch: Option<String>,
     pub fragments: Option<Vec<Fragment>>,
 }
@@ -838,11 +839,16 @@ impl ForgePage {
         read: &ReleasesRead,
     ) -> (Option<NextRelease>, Option<Runs>, Option<NightlyState>) {
         let next = read.released.as_ref().map(|released| {
-            let (minor, patch) = releases::proposed(released, read.main_version.as_deref());
+            let releases::Proposed {
+                minor,
+                major,
+                patch,
+            } = releases::proposed(released, read.main_version.as_deref());
             NextRelease {
                 main_version: read.main_version.clone(),
                 released: released.clone(),
                 minor,
+                major,
                 patch,
                 fragments: read.fragments.clone(),
             }

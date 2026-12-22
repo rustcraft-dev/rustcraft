@@ -93,8 +93,10 @@ export interface NextRelease {
 	main_version: string | null;
 	/** The versions released, from the tags `v*`: `0.29`, `0.28.1`. */
 	released: string[];
-	/** What New release offers: `0.30` and `0.29.1`. */
+	/** What New release offers: `0.30`, `1.0` and `0.29.1`. No major when the minor is one, or from
+	 * a hub older than this page. */
 	minor: string;
+	major?: string | null;
 	patch: string | null;
 	/** The fragments of changelog.d/ on main; null when GitHub did not tell. */
 	fragments: Fragment[] | null;

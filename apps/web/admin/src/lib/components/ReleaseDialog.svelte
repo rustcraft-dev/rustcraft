@@ -1,5 +1,5 @@
 <!-- The window New release: a stable release made from a nightly already played. It asks for
-     the nightly (the newest by default), the number (the next minor or the next patch), the
+     the nightly (the newest by default), the number (the next minor, major or patch), the
      summary, shows the notes that go with it (the fragments of changelog.d/) and what to know
      (protocol, world format, platforms), refuses what the hub would refuse (a patch that changes
      the protocol, a number released already), and asks for the version typed to confirm. -->
@@ -148,7 +148,7 @@
 
 			<fieldset class="choice">
 				<legend>Version</legend>
-				{#each [[next.minor, 'minor'], ...(next.patch ? [[next.patch, 'patch']] : [])] as [number, kind] (number)}
+				{#each [[next.minor, 'minor'], ...(next.major ? [[next.major, 'major']] : []), ...(next.patch ? [[next.patch, 'patch']] : [])] as [number, kind] (number)}
 					<button
 						type="button"
 						aria-pressed={version === number}
