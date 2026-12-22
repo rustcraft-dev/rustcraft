@@ -196,7 +196,7 @@ impl Cages {
                 let held = now.saturating_sub(since);
                 if held >= tactics::DRAW_TICKS + tactics::LOOSE_TICKS {
                     plan.now = Doing::Free;
-                    let slow = 2.5 - ctx.temper(bot).skill;
+                    let slow = 2.5 - ctx.temper(bot).hand;
                     let rest = BOW_REST as f32 * (0.4 + slow * bot_ai::roll(ctx, bot, REST));
                     plan.ready_at = now + rest as u64;
                     return None;
@@ -311,7 +311,7 @@ impl Cages {
                 let eyes = [feet.x, feet.y + EYES_UP, feet.z];
                 let body = [at.x, at.y + common::PLAYER_HEIGHT / 2.0, at.z];
                 let off = [AIM_ACROSS, AIM_UP].map(|salt| 2.0 * bot_ai::roll(ctx, bot, salt) - 1.0);
-                let aim = tactics::aim(eyes, body, temper.skill, off);
+                let aim = tactics::aim(eyes, body, temper.hand, off);
                 self.fighters[index].plan.now = Doing::Drawing(now, aim);
                 standing()
             }
@@ -354,7 +354,7 @@ impl Cages {
             .iter()
             .find(|(of, _)| *of == bot)
             .map(|&(_, by)| by)
-            .filter(|by| foes.contains(by))
+            .filter(|&by| foes.contains(&by) && bot_ai::may_engage(ctx, bot, by))
             .filter(|_| bot_ai::leaning(bot, GRUDGE) < 0.5 + 0.4 * ctx.temper(bot).tilt);
         if let Some(by) = grudge {
             let near = ctx
