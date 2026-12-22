@@ -23,7 +23,14 @@
 # `saving_worlds` start again on the current images, as players ask for them). A failure after
 # puts the `:previous` images back, restores the dump when the update brought migrations, and
 # restarts the hub on them (`"reverted": true`). Either way the status is `failed`, with the
-# step and the last lines of the log.
+# step and the last lines of the log. The dump is restored into a database made for it, which
+# takes the place of the hub's only once whole: a restore that fails leaves the hub's as it was,
+# keeps the dump under another name and says so in the error.
+#
+# What an update brings is counted from `built`, the commit of the running images, not from the
+# checkout, which a machine cut off during an update leaves ahead of them. `switching` in the
+# update folder marks the images as being switched: an update that finds it puts the `:previous`
+# ones back first, as the one it was left by never ended.
 #
 # An update that changes none of the hub's files (`HUB_PATHS`, below) since the hub's images
 # were built (`hub_commit`) has no other step than `fetching` and `building`, which builds the
@@ -264,6 +271,56 @@ hub_files() {
         git -C "$repo" diff --name-only "$from" "$1" -- crates/protocol/changes
 }
 
+# Whether the checkout brings migrations since `built`; yes when that commit is not known.
+brings_migrations() {
+    local from
+    from=$(cat "$state/built" 2> /dev/null || true)
+    [[ $from =~ ^[0-9a-f]{40}$ ]] || return 0
+    ! git -C "$repo" diff --quiet "$from" HEAD -- hub/migrations apps/hub/migrations 2> /dev/null
+}
+
+# Whether the last update was cut off while it switched the images: `switching` holds the commit
+# it went to, which `built` holds once it ended.
+cut_short() {
+    [[ -e $state/switching && $(cat "$state/switching") != $(cat "$state/built" 2> /dev/null) ]]
+}
+
+# Sets the last dump aside, so that the next update does not write over it.
+keep_dump() {
+    local kept
+    kept=$backups/hub-before-update-kept-$(date +%Y%m%d-%H%M%S).dump
+    [[ -f $backups/hub-before-update.dump ]] || return 0
+    mv "$backups/hub-before-update.dump" "$kept" && echo "== the dump is kept as $kept"
+}
+
+sql() {
+    compose exec -T db psql -U hub -d postgres -qX -v ON_ERROR_STOP=1 "$@" < /dev/null
+}
+
+# Puts the dump $1 back as the hub's database, the hub stopped. It is restored into a database of
+# its own, which then takes the name: `pg_restore --clean` over the hub's would leave what the
+# new migrations made, on which they would fail at the next update. Each step is checked here:
+# `on_exit` runs without `set -e`.
+restore_dump() {
+    local i ready=
+    compose up -d --no-build db || return 1
+    for i in $(seq 60); do
+        compose exec -T db pg_isready -q -U hub -d postgres < /dev/null && ready=1 && break
+        sleep 1
+    done
+    [[ -n $ready ]] || return 1
+    sql -c 'DROP DATABASE IF EXISTS hub_restored WITH (FORCE)' &&
+        sql -c 'CREATE DATABASE hub_restored OWNER hub TEMPLATE template0' &&
+        compose exec -T db pg_restore -U hub -d hub_restored --exit-on-error < "$1" &&
+        sql -c 'DROP DATABASE IF EXISTS hub_replaced WITH (FORCE)' &&
+        sql -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'hub'" \
+            > /dev/null &&
+        sql -c 'BEGIN' -c 'ALTER DATABASE hub RENAME TO hub_replaced' \
+            -c 'ALTER DATABASE hub_restored RENAME TO hub' -c 'COMMIT' || return 1
+    # the hub's database is whole from here: what is left to remove is no failure
+    sql -c 'DROP DATABASE hub_replaced WITH (FORCE)' || true
+}
+
 kind=update
 from_commit=
 switched=
@@ -304,11 +361,18 @@ on_exit() {
                 retag previous current
                 # the version before is gone: the `:previous` images are the current ones again
                 rm -f "$state/previous"
-                if [[ -n $dumped ]] && ! git -C "$repo" diff --quiet "$from_commit" HEAD -- hub/migrations apps/hub/migrations; then
+                if [[ -n $dumped ]]; then
                     echo "== the update brought migrations: restoring the dump"
                     compose stop hub
-                    compose exec -T db pg_restore -U hub -d hub --clean --if-exists < "$dumped"
+                    if restore_dump "$dumped"; then
+                        echo "== the database is as it was before the update"
+                    else
+                        echo "== the dump could not be restored: the database is as the update left it"
+                        keep_dump
+                        printf ' The database could not be restored (see the log).' >> "$run/error"
+                    fi
                 fi
+                rm -f "$state/switching"
                 compose up -d --no-build hub realm-agent
                 hub_answers && echo "== the hub answers again" || echo "== the hub does not answer"
             fi
@@ -353,6 +417,10 @@ rollback() {
             return 1
         fi
     done
+    if cut_short; then
+        fail_with "The last update was cut short: ask for an update, which puts it right."
+        return 1
+    fi
     short_commit "$state/built" > "$run/from"
     short_commit "$state/previous" > "$run/to"
     fail_with "Going back to the previous version failed."
@@ -439,6 +507,7 @@ keep_previous_commit() {
 # The end of an update: the commit of the current images, and the new updaters.
 finish() {
     git -C "$repo" rev-parse HEAD > "$state/built"
+    rm -f "$state/switching"
     untag_next
     if [[ $keep_previous == 0 ]]; then
         # a stack that keeps no version to go back to, to spare the disk
@@ -543,6 +612,14 @@ main() {
     fi
 
     step fetching
+    if cut_short; then
+        echo "== the last update was cut short: back to the images from before it" >> "$log"
+        retag previous current
+        rm -f "$state/previous"
+        # taken before its migrations; the next dump may be taken after them
+        keep_dump >> "$log" 2>&1
+        rm -f "$state/switching"
+    fi
     fail_with "Fetching the latest code failed."
     from_commit=$(git -C "$repo" rev-parse HEAD)
     git -C "$repo" rev-parse --short=7 HEAD > "$run/from"
@@ -613,7 +690,7 @@ main() {
     fail_with "Restarting the hub failed."
     # the dump a failure restores (`on_exit`), which takes seconds of the closed server: only
     # when the update brings migrations, which a failure must undo
-    if [[ $dump != 0 ]] && ! git -C "$repo" diff --quiet "$from_commit" HEAD -- hub/migrations apps/hub/migrations; then
+    if [[ $dump != 0 ]] && brings_migrations; then
         install -d -m 700 "$backups"
         dumped=$backups/hub-before-update.dump
         (umask 077 && compose exec -T db pg_dump -U hub -Fc hub > "$dumped.part")
@@ -621,6 +698,8 @@ main() {
     fi
     switched=1
     retag current previous
+    # only now that all the `:previous` images are the ones to go back to
+    git -C "$repo" rev-parse HEAD > "$state/switching"
     retag next current
     keep_previous_commit
     # the database too: `up` of the hub only starts it as it is, and a container keeps the paths

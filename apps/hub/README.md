@@ -1955,9 +1955,16 @@ To restore one, with the hub stopped (the accounts and changes made since the du
 ```sh
 cd /srv/rustcraft-hub/apps/hub
 docker compose stop hub
-docker compose exec -T db pg_restore -U hub -d hub --clean --if-exists < /var/backups/rustcraft-hub/hub-2026-11-25.dump
+docker compose exec -T db createdb -U hub -T template0 hub_restored
+docker compose exec -T db pg_restore -U hub -d hub_restored --exit-on-error < /var/backups/rustcraft-hub/hub-2026-11-25.dump
+# only if the restore ended without an error
+docker compose exec -T db psql -U hub -d postgres -1 -v ON_ERROR_STOP=1 -c 'ALTER DATABASE hub RENAME TO hub_replaced' -c 'ALTER DATABASE hub_restored RENAME TO hub'
 docker compose start hub
+docker compose exec -T db dropdb -U hub hub_replaced     # once the hub answers and the accounts are there
 ```
+
+Never `pg_restore --clean` over the hub's database: it leaves what a migration newer than the dump
+made, and that migration then fails at the next start.
 
 To try a dump without touching the hub, restore it into a database of its own and look:
 
@@ -1988,7 +1995,7 @@ the hub, which sees neither Docker nor the checkout, leaves a request file in
    step to the end the hub starts none (503 `updating`), so that none runs the old image under
    the new hub.
 4. `restarting`: a dump of the database (`/var/backups/rustcraft-hub/hub-before-update.dump`)
-   when the update brings migrations, the current images are tagged `:previous` and the `:next`
+   when the update brings migrations since the commit of the running images (`built`), the current images are tagged `:previous` and the `:next`
    ones take their names, and Compose restarts the hub and the agent.
 5. `checking`: the hub must answer `/healthz` within 2 minutes.
 
@@ -2014,7 +2021,12 @@ such updates.
 
 Any failure goes back: before step 4 only the checkout changed, and it is reset; after, the
 `:previous` images take their names again, the dump is restored if the update brought
-migrations, and the hub restarts on them. The game follows the steps in
+migrations, and the hub restarts on them. The dump goes into a database of its own, which takes
+the place of the hub's once whole; if it cannot be restored, the hub's database stays as the
+update left it, the error says so, and the dump is kept as `hub-before-update-kept-<time>.dump`.
+What was written to the database after the dump is lost. A machine cut off while the images were
+switched (`switching` in the update folder) needs nothing: the next update puts the `:previous`
+images back first, then goes on. The game follows the steps in
 `/var/lib/rustcraft-update/status.json` (`GET /v1/update`, which Caddy serves from the file, step
 8), with the last 30 lines of the log. The status also tells, for the web admin's Ship › Deploys,
 the kind of request (`kind`: `update` or `rollback`), the `PROTOCOL_ID` of the checkout before
@@ -2435,5 +2447,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 scripts/test-db.sh stop
 ```
+
+The updater has a test of its own, against a Postgres it starts and removes:
+`scripts/test-update.sh` (an update that fails after its migrations, one cut off).
 
 Queries are plain `sqlx::query` calls checked at run time, so building needs no database.
