@@ -167,7 +167,7 @@ impl TheWall {
                 let run = (wall_ticks - SPARE_TICKS.1).max(0.0) * SPRINT_PER_TICK;
                 let pick = tactics::pick(&holes, feet.x, &crowd, &next, run, skill)?;
                 mind.target = Some((pick.0.floor() as i64 + KEPT) as u64);
-                ctx.set_mind(bot, mind.clone());
+                ctx.set_mind(bot, mind);
                 pick
             }
         };

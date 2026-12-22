@@ -250,7 +250,7 @@ impl Descent {
         let near = self
             .standing(ctx)
             .into_iter()
-            .filter_map(|p| players::position(p))
+            .filter_map(players::position)
             .any(|p| bot_ai::distance(p, at) <= power.reach);
         if near {
             self.power_ready = Some(now + power.every);

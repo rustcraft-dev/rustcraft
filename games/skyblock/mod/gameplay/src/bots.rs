@@ -168,8 +168,11 @@ fn at_block([x, y, z]: [i32; 3], up: f32) -> Vec3 {
     bot_ai::v(x as f32 + 0.5, y as f32 + up, z as f32 + 0.5)
 }
 
+/// A cell a bot works on, and where it stands to do so.
+type Spot = ([i32; 3], [i32; 3]);
+
 /// The cells of a widening and the top block each is laid from (`Island::widen_cells`).
-type Widening = Rc<Vec<([i32; 3], [i32; 3])>>;
+type Widening = Rc<Vec<Spot>>;
 
 thread_local! {
     /// The widening of each island at each level of Expansion, worked out once in the instance:
@@ -568,7 +571,7 @@ impl Skyblock {
 
     /// The first free cell of `spots`, whose block under it stands: the one it goes to already
     /// while it is free.
-    fn site(&self, mind: &BotMind, spots: &[([i32; 3], [i32; 3])]) -> Option<([i32; 3], [i32; 3])> {
+    fn site(&self, mind: &BotMind, spots: &[Spot]) -> Option<Spot> {
         let current = spots
             .iter()
             .find(|(cell, _)| mind.cell == Some(*cell) && self.free(*cell));
@@ -680,7 +683,7 @@ impl Skyblock {
     }
 
     /// The first cell of its island's widening that is still air, from a top block that stands.
-    fn widen_cell(&self, team: usize, expansion: usize) -> Option<([i32; 3], [i32; 3])> {
+    fn widen_cell(&self, team: usize, expansion: usize) -> Option<Spot> {
         let cells = widening(team, expansion);
         let mut laid = self.widened.borrow_mut();
         if laid.len() <= team {
@@ -720,11 +723,7 @@ impl Skyblock {
 
     /// A free spot for a sapling the bot `index` holds, where it stands to plant it, and the
     /// sapling; none when it holds none.
-    fn sapling_spot(
-        &self,
-        index: usize,
-        holds: &Holds,
-    ) -> Option<(([i32; 3], [i32; 3]), &'static str)> {
+    fn sapling_spot(&self, index: usize, holds: &Holds) -> Option<(Spot, &'static str)> {
         let f = &self.islanders[index];
         let sapling = common::SAPLINGS.into_iter().find(|&s| holds.count(s) > 0)?;
         let grass = block(common::GRASS);

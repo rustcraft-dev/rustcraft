@@ -46,7 +46,7 @@ fn in_arena([x, z]: [f32; 2]) -> [f32; 2] {
 fn toward(from: [f32; 2], to: [f32; 2]) -> Option<[f32; 2]> {
     let [dx, dz] = [to[0] - from[0], to[1] - from[1]];
     let far = dx.hypot(dz);
-    (far > 0.05).then(|| [dx / far, dz / far])
+    (far > 0.05).then_some([dx / far, dz / far])
 }
 
 /// Where a bot at `me` stands to strike the guardian, `reach` from it: on the side away from the
