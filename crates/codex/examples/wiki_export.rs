@@ -216,9 +216,14 @@ fn main() {
             let size = kind.size();
             let pack = kind.is_scripted();
             let mut name = tr(format!("mob.{key}"));
+            // As an item: English, French and Portuguese in the content file, the others in the
+            // language files
             if let Some(display) = kind.props().display.as_ref().filter(|_| pack) {
-                name["en"] = json!(display.en);
-                name["fr"] = json!(display.fr);
+                for code in ["en", "fr", "pt"] {
+                    if let Some(text) = display.get(code) {
+                        name[code] = json!(text);
+                    }
+                }
             }
             json!({
                 "id": key,

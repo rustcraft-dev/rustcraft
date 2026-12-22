@@ -12,6 +12,7 @@
 use serde::{Deserialize, Serialize};
 use shared::lang::{plural_key, Header, PluralCategory};
 use shared::players::{armour::ArmourPiece, game_mode::DeathCause, progress::Achievement};
+use shared::utils::pascal_case;
 use shared::world::{Enchantment, ItemCategory, ItemId, ItemTag, ItemType, MobKind};
 use std::collections::HashMap;
 use std::fmt::Display;
@@ -785,8 +786,7 @@ pub fn effect_kind_name(kind: shared::players::effects::EffectKind) -> &'static 
     tr_built(format!("effect.{kind:?}"))
 }
 
-/// The name of a mob, an animal or a villager; of a kind of a pack, the name its content file
-/// gives it in the language, else in English, else its name in the files.
+/// The name of a mob, an animal or a villager; of a kind of a pack, see `pack_mob_name`.
 pub fn mob_name(kind: MobKind) -> &'static str {
     if kind.is_scripted() {
         return pack_mob_name(shared::content::content(), kind, language());
@@ -795,18 +795,20 @@ pub fn mob_name(kind: MobKind) -> &'static str {
 }
 
 /// The name of the pack kind `kind` of `content` in `language` (`mob_name`): the one its content
-/// file gives it in the language, else in English, else its name in the files.
+/// file gives it in the language, else that of the language file (`mob.AbyssWyvern`), as for an
+/// item (`item_name`), else its English name, else its name in the files.
 fn pack_mob_name(
     content: &'static shared::content::Content,
     kind: MobKind,
     language: Language,
 ) -> &'static str {
-    let written = content.mob(kind).display.as_ref().and_then(|name| {
-        name.get(language.code())
-            .or_else(|| name.get(shared::lang::ENGLISH))
-    });
-    written
-        .or_else(|| content.mob_names.get(kind.index()).map(String::as_str))
+    let display = content.mob(kind).display.as_ref();
+    let name = content.mob_names.get(kind.index()).map(String::as_str);
+    display
+        .and_then(|display| display.get(language.code()))
+        .or_else(|| own_text(language, &format!("mob.{}", pascal_case(name?))))
+        .or_else(|| display.and_then(|display| display.get(shared::lang::ENGLISH)))
+        .or(name)
         .unwrap_or("?")
 }
 
@@ -1067,11 +1069,18 @@ mod tests {
         assert_eq!(line(Language::FRENCH), "Moth a eu raison de toi");
     }
 
-    /// A language may lack texts, shown in English (`just i18n` says which), but none of its
-    /// own: each is a key of English, or a form its plural rule has of a counting text of
-    /// English, with the parameters of the English text.
-    /// The English name a content file gives the item of the text `item.<Ident>`.
-    fn content_item_name(key: &str) -> Option<&'static str> {
+    /// The English name a content file gives the item of the text `item.<Ident>`, or the pack
+    /// kind of mob of the text `mob.<Ident>`.
+    fn content_file_name(key: &str) -> Option<&'static str> {
+        if let Some(ident) = key.strip_prefix("mob.") {
+            let content = shared::content::content();
+            let index = content
+                .mob_names
+                .iter()
+                .position(|name| pascal_case(name) == ident)?;
+            let display = content.mobs[index].display.as_ref()?;
+            return display.get(shared::lang::ENGLISH);
+        }
         let ident = key.strip_prefix("item.")?;
         ItemId::all()
             .find(|item| format!("{item:?}") == ident)?
@@ -1079,6 +1088,32 @@ mod tests {
             .get(shared::lang::ENGLISH)
     }
 
+    #[test]
+    fn a_pack_kind_takes_the_name_of_the_language_file() {
+        let content = shared::content::content();
+        let mut named = 0;
+        for index in MobKind::ALL.len()..content.mobs.len() {
+            let kind = content.mob_kind(index).expect("a kind of the content");
+            let display = content.mob(kind).display.as_ref();
+            for language in Language::all() {
+                let key = format!("mob.{}", pascal_case(&content.mob_names[index]));
+                let Some(text) = own_text(language, &key) else {
+                    continue;
+                };
+                let written = display.and_then(|display| display.get(language.code()));
+                assert_eq!(
+                    pack_mob_name(content, kind, language),
+                    written.unwrap_or(text)
+                );
+                named += 1;
+            }
+        }
+        assert!(named > 0, "no language file names a pack kind");
+    }
+
+    /// A language may lack texts, shown in English (`just i18n` says which), but none of its
+    /// own: each is a key of English, or a form its plural rule has of a counting text of
+    /// English, with the parameters of the English text.
     #[test]
     fn every_text_of_a_language_is_one_of_english_with_its_parameters() {
         let english = keys(Language::ENGLISH);
@@ -1099,8 +1134,8 @@ mod tests {
                         let other = plural_key(base, PluralCategory::Other);
                         &table(Language::ENGLISH).texts[&other]
                     }
-                    // the name of an item only a content file names, in English there
-                    _ if !english.contains(key) && content_item_name(key).is_some() => {
+                    // the name of an item or a mob only a content file names, in English there
+                    _ if !english.contains(key) && content_file_name(key).is_some() => {
                         assert!(
                             parameters(text).is_empty(),
                             "{language:?}: the name {key} has parameters"

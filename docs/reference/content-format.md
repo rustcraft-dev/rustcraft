@@ -369,7 +369,7 @@ field it uses written out:
 (
     mobs: {
         "glass_moth": (
-            name: (en: "Glass Moth", fr: "Phalène de verre"),   // a pack kind's only; its name in the files otherwise
+            name: (en: "Glass Moth", fr: "Phalène de verre"),   // a pack kind's only; other languages: `mob.GlassMoth` in assets/lang/; its name in the files otherwise
             health: 4,                       // points; required, as the next five
             size: (0.6, 0.4, 0.6),           // width, height, depth of its box, in blocks
             walk_speed: 1.6,                 // blocks/s; a flyer's speed too

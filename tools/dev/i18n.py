@@ -272,9 +272,10 @@ def read_game(languages: dict[str, Language], fail: list[str]) -> Part:
     english = maps.pop(ENGLISH, {})
     if not english:
         fail.append(f"{LANG / 'en.ron'} cannot be read")
-    # The blocks and items only a content file names: their English, French and Portuguese names
-    # are in the file, and the other languages give theirs as `item.<Ident>`
-    for key, names in content_names().items():
+    # The blocks, items and creatures only a content file names: their English, French and
+    # Portuguese names are in the file, and the other languages give theirs as `item.<Ident>`
+    # and `mob.<Ident>`
+    for key, names in content_names(fail).items():
         if key in english or "en" not in names:
             continue
         english[key] = names["en"]
@@ -284,23 +285,112 @@ def read_game(languages: dict[str, Language], fail: list[str]) -> Part:
     return map_part("game", english, maps)
 
 
-CONTENT_SECTION = re.compile(r"^    (\w+): [{\[(]")
-CONTENT_NAME = re.compile(r'^        "([a-z0-9_]+)": \(.*?\bname: \(([^)]*)\)')
-CONTENT_FIELD = re.compile(r'(\w+): "((?:[^"\\]|\\.)*)"')
+RON_TOKEN = re.compile(
+    r'''\s+|//[^\n]*|/\*.*?\*/|(?P<string>"(?:[^"\\]|\\.)*")|(?P<char>'(?:[^'\\]|\\.)')'''
+    r"""|(?P<word>[\w.+-]+)|(?P<mark>[][(){}:,])""",
+    re.DOTALL,
+)
 
 
-def content_names() -> dict[str, dict[str, str]]:
-    """The names the content files give their blocks and items, by the key of their text."""
+def parse_ron(text: str, path: Path) -> object:
+    """A RON value of the content files: a struct or a map as a dict, a tuple or a list as a
+    list, a text as a str, any other word (`Mobs`, `0.5`) as it is written. A named struct or
+    variant, `Range(1, 2)`, is its value alone."""
+    tokens: list[tuple[str, str]] = []
+    at = 0
+    while at < len(text):
+        m = RON_TOKEN.match(text, at)
+        if not m:
+            raise RonError(f"{path}:{text.count(chr(10), 0, at) + 1}: {text[at]!r} is not expected")
+        if m.lastgroup:
+            tokens.append((m.lastgroup, m.group()))
+        at = m.end()
+    tokens.append(("end", ""))
+    place = 0
+
+    def value() -> object:
+        nonlocal place
+        kind, token = tokens[place]
+        place += 1
+        if kind == "string":
+            return re.sub(r"\\(.)", r"\1", token[1:-1], flags=re.DOTALL)
+        if kind == "word" and tokens[place] == ("mark", "("):
+            return value()
+        if kind in ("word", "char"):
+            return token
+        closing = {"(": ")", "[": "]", "{": "}"}.get(token)
+        if closing is None:
+            raise RonError(f"{path}: {token!r} is not expected")
+        fields: dict[object, object] = {}
+        items: list[object] = []
+        while tokens[place] != ("mark", closing):
+            first = value()
+            if tokens[place] == ("mark", ":"):
+                place += 1
+                fields[first] = value()
+            else:
+                items.append(first)
+            if tokens[place] == ("mark", ","):
+                place += 1
+            elif tokens[place] != ("mark", closing):
+                raise RonError(f"{path}: {closing!r} expected, not {tokens[place][1]!r}")
+        place += 1
+        return fields if fields or token == "{" else items
+
+    parsed = value()
+    if tokens[place][0] != "end":
+        raise RonError(f"{path}: something after the value")
+    return parsed
+
+
+def pascal_case(name: str) -> str:
+    """The Rust name of a content name, as `pascal_case` of `crates/rc_core/src/utils.rs`."""
+    return "".join(word[:1].upper() + word[1:] for word in name.split("_"))
+
+
+def family_members(family: dict) -> list[dict[str, str]]:
+    """What each member of a family of the content files writes in place of `{g}` and `{G}`."""
+    each = family.get("each", {})
+    members = []
+    for words in zip(*each.values()):
+        member = {}
+        for name, word in zip(each, words):
+            member[f"{{{name}}}"] = word
+            member[f"{{{name[:1].upper()}{name[1:]}}}"] = pascal_case(word)
+        members.append(member)
+    return members
+
+
+def content_names(fail: list[str]) -> dict[str, dict[str, str]]:
+    """The names the content files give their blocks, items and creatures, by the key of their
+    text: `item.<Ident>`, `mob.<Ident>`."""
     names: dict[str, dict[str, str]] = {}
+
+    def add(definitions: dict, member: dict[str, str]) -> None:
+        def written(text: str) -> str:
+            for mark, word in member.items():
+                text = text.replace(mark, word)
+            return text
+
+        for section, prefix in (("blocks", "item"), ("items", "item"), ("mobs", "mob")):
+            for name, definition in (definitions.get(section) or {}).items():
+                shown = definition.get("name") if isinstance(definition, dict) else None
+                if isinstance(shown, dict):
+                    key = f"{prefix}.{pascal_case(written(name))}"
+                    names.setdefault(key, {code: written(text) for code, text in shown.items()})
+
     for path in sorted((ROOT / "assets/content").glob("*/*.ron")):
-        section = None
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if m := CONTENT_SECTION.match(line):
-                section = m.group(1)
-            elif section in ("blocks", "items") and (m := CONTENT_NAME.match(line)):
-                ident = "".join(word.capitalize() for word in m.group(1).split("_"))
-                fields = dict(CONTENT_FIELD.findall(m.group(2)))
-                names.setdefault(f"item.{ident}", fields)
+        try:
+            content = parse_ron(path.read_text(encoding="utf-8"), path)
+        except (RonError, OSError) as e:
+            fail.append(str(e))
+            continue
+        if not isinstance(content, dict):
+            continue
+        add(content, {})
+        for family in content.get("families") or []:
+            for member in family_members(family):
+                add(family, member)
     return names
 
 

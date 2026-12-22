@@ -83,8 +83,10 @@ A guide is Markdown with the Codex's markup (`[[Item|link]]`, `{{table name | he
 A `pack.toml` writes a text per language in a table, `name = { en = "Bed Wars", fr = "Guerre
 des lits", zh-Hans = "起床战争" }`; a RON content file `(en: "Amber", fr: "Ambre")`, or, for a code
 with a dash, `{"en": "Amber", "zh-Hans": "琥珀"}` (`zh_Hans` is read as `zh-Hans`). The name of a
-block or an item in a content file has English, French and Portuguese only: another language
-names it in its file of `lang/`, `item.<Ident>`, as the game does.
+block, an item or a creature in a content file has English, French and Portuguese only: another
+language names it in its file of `assets/lang/`, `item.<Ident>` or `mob.<Ident>`
+(`item.AbyssAmber`, `mob.AbyssWyvern`), where the game and the wiki read it. `just i18n` counts
+them among the texts of the game.
 
 ## The glossary
 

@@ -152,6 +152,55 @@ class TestI18n(unittest.TestCase):
             _, out = tree.run("es", "--stale")
             self.assertNotIn("stale game menu.play", out)
 
+    def test_a_language_names_what_only_a_content_file_names(self):
+        content = """// a pack
+(
+    families: [(
+        each: {"r": ["stone", "dark_rock"], "en": ["Stone", "Dark Rock"]},
+        blocks: {"{r}_spire": (name: (en: "{en} Spire"), like: "{r}", faces: (all: "{R}"))},
+    )],
+    blocks: {
+        "amber": (name: (en: "Amber", fr: "Ambre"), drops: [(1, "amber", 1)]),
+        // over several lines, a parenthesis in a text
+        "root_stone": (
+            hardness: 1.5,
+            name: (
+                en: "Rootstone (old)",
+            ),
+        ),
+        "nameless": (like: "stone"),
+    },
+    mobs: {
+        "glass_moth": (
+            name: (en: "Glass Moth"),
+            size: (0.6, 0.4, 0.6), drops: [(item: "amber", count: Range(1, 2))],
+        ),
+    },
+    recipes: [(out: "amber", pattern: ["A"], key: {'A': "root_stone"})],
+)
+"""
+        names = {
+            "item.Amber": "Ámbar",
+            "item.RootStone": "Piedra raíz",
+            "item.DarkRockSpire": "Aguja de roca oscura",
+            "mob.GlassMoth": "Polilla de cristal",
+        }
+        texts = "".join(f'    "{key}": "{text}",\n' for key, text in names.items())
+        with Tree({"en.ron": ENGLISH, "es.ron": language("Español", "one", texts)}) as tree:
+            pack = tree.root / "assets/content/amber"
+            pack.mkdir(parents=True)
+            (pack / "amber.ron").write_text(content, encoding="utf-8")
+            code, out = tree.run("es", "--missing")
+            self.assertEqual(code, 0, out)
+            for key in names:
+                self.assertNotIn(f"missing game {key}", out)
+            self.assertIn("missing game item.StoneSpire", out)
+            self.assertNotIn("Nameless", out)
+            tree.write("es.ron", language("Español", "one", '    "mob.NoSuchMob": "Nadie",\n'))
+            code, out = tree.run("es")
+            self.assertEqual(code, 1)
+            self.assertIn("mob.NoSuchMob: no such key in English", out)
+
     def test_the_files_of_the_source_tree_have_no_error(self):
         code, out = run("--missing")
         self.assertEqual(code, 0, out)
