@@ -329,6 +329,17 @@ impl Kit {
     }
 }
 
+/// How much a bot wants a ware.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Want {
+    /// It waits at its forge for it.
+    Must,
+    /// It keeps the price aside, and waits for nothing.
+    Saved,
+    /// Once nothing else needs the price.
+    Nice,
+}
+
 /// What a bot needs its things for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Needs {
@@ -364,57 +375,75 @@ pub fn wish(plan: Plan, role: Role, secs: u64, kit: &Kit, needs: &Needs) -> Opti
     let rush = plan == Plan::Rush;
     // alone, a rusher has the iron and the gold of one: it goes with the least
     let bare = rush && role == Role::Solo;
-    let mut list: Vec<(bool, bool, Ware)> = Vec::new();
-    let mut add = |lacks: bool, must: bool, ware: Ware| list.push((lacks, must, ware));
+    let mut list: Vec<(bool, Want, Ware)> = Vec::new();
+    let mut add = |lacks: bool, want: Want, ware: Ware| list.push((lacks, want, ware));
+    let must = |must: bool| if must { Want::Must } else { Want::Nice };
     // the bed first
-    add(kit.wool < needs.wool.min(16), true, Wool);
+    add(kit.wool < needs.wool.min(16), Want::Must, Wool);
     if !needs.last_stand {
         add(
             kit.copper < needs.copper.min(12),
-            role == Role::Keeper,
+            must(role != Role::Raider && !bare),
             Copper,
         );
         add(
             kit.clay < needs.clay.min(32),
-            role != Role::Raider && !bare,
+            must(role != Role::Raider && !bare),
             Clay,
         );
     }
-    add(kit.sword == 0, true, StoneSword);
+    add(kit.sword == 0, Want::Must, StoneSword);
     if raids {
         // what a raid cannot do without
         let holes = needs.holes.unwrap_or(0);
-        add(kit.pickaxe == 0, needs.hard || !rush, Pickaxe);
-        add(kit.wool < (holes + 6).min(48), true, Wool);
+        add(kit.pickaxe == 0, must(needs.hard || !rush), Pickaxe);
+        add(kit.wool < (holes + 6).min(48), Want::Must, Wool);
         // dressed for its first raid; back from a death, it does not wait for it
-        add(kit.armour == 0, fights && secs < 150 && !bare, BronzeArmour);
-        add(kit.tnt == 0, fights, Tnt);
+        add(
+            kit.armour == 0,
+            must(fights && secs < 150 && !bare),
+            BronzeArmour,
+        );
+        add(kit.tnt == 0, must(fights), Tnt);
         // a rusher's first raid is with two
         let two = rush && role == Role::Raider && secs < 120;
-        add(kit.tnt < 2 && fights, two, Tnt);
+        add(kit.tnt < 2 && fights, must(two), Tnt);
     }
-    if plan == Plan::Pressure || role == Role::Keeper {
-        let first = plan == Plan::Pressure && fights && secs < 130;
-        add(kit.fireballs == 0, first, Fireball);
-    }
-    add(kit.armour == 0, false, BronzeArmour);
+    // a fireball in the bag of whoever fights or keeps: for a bridge, a shell of wool, a foe at the
+    // edge of its island. Its iron is put aside, or the wool would eat it a handful at a time
+    let first = plan == Plan::Pressure && fights && secs < 130;
+    let ball = match () {
+        () if first || secs > 150 && raids && fights && !rush => Want::Must,
+        () if secs > 75 && !needs.last_stand => Want::Saved,
+        () => Want::Nice,
+    };
+    add(kit.fireballs == 0 && !bare, ball, Fireball);
+    add(kit.armour == 0, Want::Nice, BronzeArmour);
     if plan == Plan::Siege {
-        add(kit.eggs == 0 && raids, false, BridgeEgg);
+        add(kit.eggs == 0 && raids, Want::Nice, BridgeEgg);
     }
     if kit.crystals > 0 {
-        add(kit.armour < 3 && kit.crystals >= 6, false, DiamondArmour);
-        add(kit.sword < 3 && kit.crystals >= 4, false, DiamondSword);
+        add(
+            kit.armour < 3 && kit.crystals >= 6,
+            Want::Nice,
+            DiamondArmour,
+        );
+        add(kit.sword < 3 && kit.crystals >= 4, Want::Nice, DiamondSword);
     }
     let rich = secs > 90 || needs.last_stand;
-    add(kit.armour < 2 && rich, false, IronArmour);
-    add(kit.sword < 2 && rich, false, IronSword);
-    add(kit.apples < 1 && rich, needs.last_stand, GoldenApple);
-    add(kit.pickaxe < 3 && kit.pickaxe > 0 && raids, false, Pickaxe);
-    add(kit.towers == 0 && needs.last_stand, false, Tower);
-    add(kit.fireballs < 2 && rich && !rush, false, Fireball);
-    add(kit.apples < 2 && rich, false, GoldenApple);
-    add(kit.tnt < 3 && raids && rich, false, Tnt);
-    add(kit.wool < 32 && fights, false, Wool);
+    add(kit.armour < 2 && rich, Want::Nice, IronArmour);
+    add(kit.sword < 2 && rich, Want::Nice, IronSword);
+    add(kit.apples < 1 && rich, must(needs.last_stand), GoldenApple);
+    add(
+        kit.pickaxe < 3 && kit.pickaxe > 0 && raids,
+        Want::Nice,
+        Pickaxe,
+    );
+    add(kit.towers == 0 && needs.last_stand, Want::Nice, Tower);
+    add(kit.fireballs < 2 && rich && !rush, Want::Nice, Fireball);
+    add(kit.apples < 2 && rich, Want::Nice, GoldenApple);
+    add(kit.tnt < 3 && raids && rich, Want::Nice, Tnt);
+    add(kit.wool < 32 && fights, Want::Nice, Wool);
     let holding = crate::Holding {
         armour: kit.armour,
         pickaxe: kit.pickaxe,
@@ -422,17 +451,22 @@ pub fn wish(plan: Plan, role: Role, secs: u64, kit: &Kit, needs: &Needs) -> Opti
     };
     let mut saved: Vec<Resource> = Vec::new();
     let mut waits = None;
-    for (_, must, ware) in list.into_iter().filter(|&(lacks, ..)| lacks) {
+    for (_, want, ware) in list.into_iter().filter(|&(lacks, ..)| lacks) {
         let offer = ware.offer(&holding);
         if !offer.enabled || saved.contains(&offer.cost.0) {
             continue;
         }
         if kit.has(offer.cost) {
-            return Some(Wish { ware, must });
+            return Some(Wish {
+                ware,
+                must: want == Want::Must,
+            });
         }
-        if must {
+        if want != Want::Nice {
             saved.push(offer.cost.0);
-            waits = waits.or(Some(Wish { ware, must }));
+        }
+        if want == Want::Must {
+            waits = waits.or(Some(Wish { ware, must: true }));
         }
     }
     waits

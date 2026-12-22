@@ -9,8 +9,8 @@
 //! - else it goes after a foe at hand, one on its base while its bed stands, or the one who strikes a
 //!   teammate near it; never one across the void, which it cannot reach. A person is fought by a
 //!   few bots at a time only (`bot_ai::may_engage`), at a bed too: the other keepers mend it;
-//! - it throws a fireball at a foe who bridges, or at a wool shell, never close by, nor twice in a
-//!   row at the same one, and misses at times;
+//! - it throws a fireball at a foe who bridges, who keeps the bed it raids or who lands at its
+//!   base, or at a shell, never close by, nor twice in a row at the same one, and misses at times;
 //! - it cuts the bridge a foe comes on;
 //! - on its raid ([`BedWars::raid`]): it follows its way (`tactics::Ways`), laying the blocks that
 //!   miss (a bridge egg over a long gap), sets its TNT against the shell of the bed, backs off
@@ -62,7 +62,7 @@ const THROW: (f32, f32) = (6.0, 24.0);
 const ALONE_SECS: u64 = 240;
 /// The ticks between two fireballs of a bot, and on one foe, by whichever bot.
 const THROW_REST: u64 = 160;
-const VICTIM_REST: u64 = 240;
+const VICTIM_REST: u64 = 200;
 /// How near a keeper a bot buys (the game's reach is 6 blocks), and the ticks between purchases.
 const SHOP_NEAR: f32 = 4.5;
 const BUY_TICKS: u64 = 10;
@@ -848,9 +848,19 @@ impl BedWars {
             return None;
         }
         let bot = self.fighters[index].player;
+        let team = self.fighters[index].team;
+        // a foe on a bridge; the one who keeps the bed it goes for, or who sets foot on its own
+        // island, away from its bed
+        let raided = self.bots.targets[team].filter(|_| mind.raiding);
+        let own = self.base(team);
+        let open = |at: [f32; 3]| {
+            raided.is_some_and(|(t, _)| self.base(t).near(at))
+                || own.near(at) && far(at, own.bed_centre()) > common::BLAST_REACH + 2.0
+        };
         let foe = foes
             .iter()
-            .filter(|foe| (THROW.0..THROW.1).contains(&foe.far) && self.on_bridge(foe.at))
+            .filter(|foe| (THROW.0..THROW.1).contains(&foe.far))
+            .filter(|foe| self.on_bridge(foe.at) || open(arr(foe.at)))
             .filter(|foe| {
                 let last = self.bots.struck.get(&foe.player);
                 last.is_none_or(|&at| now >= at + VICTIM_REST)
@@ -991,10 +1001,19 @@ impl BedWars {
             let Some(start) = start else {
                 return Step::Lost;
             };
-            let route = self
-                .bots
-                .ways
-                .route(start, to, near, |at| self.placed.contains(&at));
+            // an egg in hand, its own bridge beside those laid already, where it is waited for:
+            // a block to dig stands for each of theirs
+            let flank = mind.raiding && kit.eggs > 0;
+            let route = self.bots.ways.route(start, to, near, |at| {
+                let laid = |y: i32| self.placed.contains(&[at[0], y, at[2]]);
+                match at[1] - SURFACE_Y {
+                    0 => laid(at[1]) && !(flank && self.bots.ways.hole([at[0], at[2]])),
+                    1 if flank && self.bots.ways.hole([at[0], at[2]]) => {
+                        laid(at[1]) || laid(SURFACE_Y)
+                    }
+                    _ => laid(at[1]),
+                }
+            });
             let Some(route) = route else {
                 return Step::Lost;
             };
@@ -1057,7 +1076,7 @@ impl BedWars {
                 // an egg lays its bridge
                 return Step::Go(bot_ai::go_to(edge, false));
             }
-            if kit.eggs > 0 && straight >= 7 && self.hold(ctx, bot, mind, item(common::BRIDGE_EGG))
+            if kit.eggs > 0 && straight >= 5 && self.hold(ctx, bot, mind, item(common::BRIDGE_EGG))
             {
                 let aim = on_level([x + way[0] * 12, z + way[1] * 12]);
                 return Step::Go(Orders {
@@ -1287,6 +1306,15 @@ impl BedWars {
         if known.is_none() {
             mind.breach = breach.map(|(goal, stand, cost)| (goal, stand, cost, now + 20));
         }
+        // a fireball at the shell, as it comes, before its TNT
+        if kit.fireballs > 0 && shut >= WORTH_TNT && now >= mind.throw_at {
+            let aim = bot_ai::v_of(self.base(target).bed_centre());
+            if bot_ai::distance(feet, aim) > THROW.0 - 0.5 && self.spares_mates(ctx, index, aim) {
+                let aim = self.missed(ctx, bot, aim);
+                mind.throw = Some((aim, None, kit.fireballs, now + 30));
+                return self.throwing(ctx, index, mind, kit, now);
+            }
+        }
         // from where it laid it, a TNT goes in the free cell nearest the bed it can reach
         if mind
             .tnt
@@ -1341,15 +1369,6 @@ impl BedWars {
                 });
             }
             mind.tnt = None;
-        }
-        // a fireball at the shell, from as far as it is
-        if kit.fireballs > 0 && shut >= WORTH_TNT && now >= mind.throw_at {
-            let aim = bot_ai::v_of(self.base(target).bed_centre());
-            if bot_ai::distance(feet, aim) > THROW.0 - 0.5 && self.spares_mates(ctx, index, aim) {
-                let aim = self.missed(ctx, bot, aim);
-                mind.throw = Some((aim, None, kit.fireballs, now + 30));
-                return self.throwing(ctx, index, mind, kit, now);
-            }
         }
         let Some((goal, stand, _)) = breach else {
             // nowhere to break it from yet: nearer
@@ -1414,7 +1433,7 @@ impl BedWars {
         let crystals = plan == Plan::Siege && role != Role::Runner;
         let goes = match role {
             Role::Runner => secs >= 45,
-            Role::Raider | Role::Solo => crystals && (75..plan.sets_out()).contains(&secs),
+            Role::Raider | Role::Solo => crystals && kit.eggs == 0 && (75..450).contains(&secs),
             _ => false,
         };
         // the bed first, and enough to lay on its way
@@ -1438,17 +1457,21 @@ impl BedWars {
             diamonds >= price.unwrap_or(4).max(2)
         };
         // so long there, and home with what it has
-        let long = mind.errand.is_some_and(|since| now >= since + 30 * 20);
+        let long = mind
+            .errand
+            .is_some_and(|since| now >= since + if crystals { 50 } else { 30 } * 20);
         if enough || long {
             mind.errand = None;
-            mind.errand_at = now + 20 * 20;
-            return None;
-        }
-        if home && (kit.wool < 16 || kit.sword == 0) {
+            mind.errand_at = now + if crystals { 60 } else { 20 } * 20;
             return None;
         }
         let to = [drop[0].floor() as i32, drop[2].floor() as i32];
         let near = if crystals { 7 } else { 3 };
+        // once on its way, the first blocks it lays do not call it back
+        let off = mind.route_to == Some((to, near));
+        if home && !off && (kit.wool < 16 || kit.sword == 0) {
+            return None;
+        }
         match self.travel(ctx, index, feet, mind, kit, to, near, now) {
             Step::Go(orders) => Some(orders),
             Step::Arrived => {
