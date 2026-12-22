@@ -1839,7 +1839,11 @@ done
     fn an_agent_interrupted_by_the_closing_world_is_told_to_claude_and_taken_up_again() {
         let mut desk = open(tempfile::tempdir().unwrap(), "build a villa");
         let agent = desk.start_agent();
-        desk.until(|desk| read(desk.folder(), "input.log").contains("build it"));
+        desk.until(|desk| {
+            let bridge = desk.app.world().resource::<super::super::AgentBridge>();
+            let told = bridge.threads.session_of(agent).is_some();
+            told && read(desk.folder(), "input.log").contains("build it")
+        });
         let store = store(&desk);
         assert!(store.interrupted().is_empty());
         let dir = desk.close();

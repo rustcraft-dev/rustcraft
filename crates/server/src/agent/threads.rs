@@ -295,6 +295,12 @@ impl Threads {
         self.get(id).is_some_and(|thread| thread.talk.is_busy())
     }
 
+    /// The conversation of the thread `id`, once Claude Code has told it.
+    #[cfg(test)]
+    pub fn session_of(&self, id: ThreadId) -> Option<&str> {
+        self.get(id)?.talk.session()
+    }
+
     /// Where the player was as they asked the thread `id` for its work, if it is known.
     pub fn anchor(&self, id: ThreadId) -> Option<&Anchor> {
         self.get(id)?.anchor.as_ref()
