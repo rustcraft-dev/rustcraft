@@ -38,6 +38,7 @@ use super::{
 };
 use crate::cloud::{self, CloudDone, CloudJob, CloudJobs, CloudWorlds, Conflict};
 use crate::constants::SAVE_PATH;
+use crate::input::touch::ActiveInput;
 use crate::network::prepare::{play_world, Backstage};
 use crate::network::session::SessionEnd;
 use crate::state::GameState;
@@ -499,13 +500,14 @@ fn thumbnail(seed: Option<u32>, side: f32) -> impl Bundle {
 }
 
 /// Despawns the cards and spawns one per world, in order; returns them. Shows the empty state when
-/// there is none, with `error` under it: the detail pane, which shows it otherwise, is hidden.
+/// there is none, its hint for the fingers when `touch`, with `error` under it: the detail pane, which shows it otherwise, is hidden.
 fn show_worlds(
     commands: &mut Commands,
     list: Entity,
     worlds: &[WorldSummary],
     in_cloud: &[CloudWorld],
     error: Option<&str>,
+    touch: bool,
     font: &Handle<Font>,
 ) -> Vec<Entity> {
     commands.entity(list).despawn_related::<Children>();
@@ -524,7 +526,11 @@ fn show_worlds(
                 children![
                     text(tr("worlds.empty"), theme::font_l(), theme::text(), font),
                     text(
-                        tr("worlds.empty_hint"),
+                        tr(if touch {
+                            "worlds.empty_hint.touch"
+                        } else {
+                            "worlds.empty_hint"
+                        }),
                         theme::font_s(),
                         theme::muted(),
                         font
@@ -843,7 +849,7 @@ fn show_changed_worlds(
     mut list_focus: ListFocus,
     (paths, mut sizes): (Res<GameFolderPaths>, ResMut<WorldSizes>),
     cloud: Res<CloudWorlds>,
-    assets: Res<AssetServer>,
+    (assets, active): (Res<AssetServer>, Option<Res<ActiveInput>>),
     mut commands: Commands,
 ) {
     let Ok(list) = lists.single() else {
@@ -860,6 +866,7 @@ fn show_changed_worlds(
         &worlds,
         &in_cloud,
         changed.error,
+        active.is_some_and(|active| active.is_touch()),
         &font,
     );
     let summaries: Vec<(WorldSummary, bool)> = worlds

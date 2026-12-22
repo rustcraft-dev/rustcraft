@@ -41,6 +41,7 @@ use super::{
 };
 use crate::account::{Account, ExplicitPlayerName};
 use crate::constants::SERVER_LIST_SAVE_NAME;
+use crate::input::touch::ActiveInput;
 use crate::network::address::{parse_server_address, AddressResolver};
 use crate::network::official::join_official_network;
 use crate::network::prefetch::OfficialPrefetch;
@@ -514,17 +515,24 @@ fn show_empty(
 }
 
 /// Despawns the cards and spawns one per server, in order, with what `board` knows of it;
-/// returns them. Shows the empty state when there is none, with `error` under it.
+/// returns them. Shows the empty state when there is none, its hint for the fingers when `touch`,
+/// with `error` under it.
 fn show_servers(
     commands: &mut Commands,
     list: Entity,
     servers: &[ServerItem],
     error: Option<&str>,
     board: &StatusBoard,
+    touch: bool,
     font: &Handle<Font>,
 ) -> Vec<Entity> {
     if servers.is_empty() {
-        let empty = (tr("servers.empty"), tr("servers.empty_hint"));
+        let hint = if touch {
+            "servers.empty_hint.touch"
+        } else {
+            "servers.empty_hint"
+        };
+        let empty = (tr("servers.empty"), tr(hint));
         show_empty(commands, list, empty, error, font);
         return Vec::new();
     }
@@ -792,7 +800,7 @@ fn show_changed_servers(
     mut list_focus: ListFocus,
     paths: Res<GameFolderPaths>,
     probe: Res<StatusProbe>,
-    assets: Res<AssetServer>,
+    (assets, active): (Res<AssetServer>, Option<Res<ActiveInput>>),
     mut commands: Commands,
 ) {
     let (Ok(list), Ok(mut board)) = (lists.single(), boards.single_mut()) else {
@@ -809,8 +817,17 @@ fn show_changed_servers(
             board.ping(&server.ip, *probe);
         }
     }
+    let touch = active.is_some_and(|active| active.is_touch());
     let cards = match &read {
-        Ok(servers) => show_servers(&mut commands, list, servers, changed.error, &board, &font),
+        Ok(servers) => show_servers(
+            &mut commands,
+            list,
+            servers,
+            changed.error,
+            &board,
+            touch,
+            &font,
+        ),
         Err(e) => {
             error!("Cannot read the server list {path:?}, it will be left as it is: {e}");
             let unreadable = (tr(UNREADABLE), tr("servers.unreadable_hint"));

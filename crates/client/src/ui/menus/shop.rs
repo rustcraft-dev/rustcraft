@@ -44,7 +44,9 @@ use crate::ui::widgets::button::{ButtonVariant, ThemedButton};
 use crate::ui::widgets::focus::{keep_focus_inside, release_focus, FocusRing};
 use crate::ui::widgets::hints::{hint_bar, Hint, HINT_BAR_HEIGHT};
 use crate::ui::widgets::list::spawn_scrollbar_shown;
-use crate::ui::widgets::slot::{count_label, slot_gem, slot_node, ENCHANTED_TINT, ICON_SIZE};
+use crate::ui::widgets::slot::{
+    count_label, slot_gem, slot_node, SlotNumber, ENCHANTED_TINT, ICON_SIZE,
+};
 use crate::ui::widgets::tabs::{spawn_tabs, TabChange, TabsOnArrows};
 use crate::ui::widgets::{raised_bevel, sunken_bevel};
 use crate::world::MaterialResource;
@@ -642,6 +644,7 @@ fn spawn_card(
                 ),
                 (
                     text(key, theme::font_s(), GOLD, font),
+                    SlotNumber,
                     Node {
                         position_type: PositionType::Absolute,
                         left: px(theme::bevel_width() + 1.0),

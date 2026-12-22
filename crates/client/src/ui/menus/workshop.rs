@@ -35,6 +35,7 @@ use shared::players::PLAYER_HEIGHT;
 use crate::i18n::{tr, trf};
 use crate::input::data::GameAction;
 use crate::input::keyboard::is_action_just_pressed;
+use crate::input::touch::{shown_keys, ActiveInput};
 use crate::player::cosmetics::{aura_motes, colour, trail_motes, MoteSpec, Motes};
 use crate::player::model::{skin_material, spawn_player_model};
 use crate::player::skin::{skin_texture, ChosenSkin};
@@ -53,6 +54,7 @@ use crate::ui::widgets::hints::{hint_bar, Hint, HINT_BAR_HEIGHT};
 use crate::ui::widgets::list::{
     cards_of, spawn_list_card, spawn_scroll_list, CardSelected, WheelStep,
 };
+use crate::ui::widgets::slot::SlotNumber;
 use crate::ui::widgets::tabs::{spawn_tabs, TabChange, Tabs, TabsOnArrows};
 use crate::ui::widgets::{raised_bevel, sunken_bevel};
 
@@ -254,7 +256,7 @@ fn show_workshop(
     details: Query<Entity, With<Details>>,
     headers: Query<Entity, With<Header>>,
     assets: Res<AssetServer>,
-    key_map: Res<KeyMap>,
+    (key_map, active): (Res<KeyMap>, Option<Res<ActiveInput>>),
     chosen: Res<ChosenSkin>,
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -275,7 +277,7 @@ fn show_workshop(
             None,
         ));
         spawn_mannequin_scene(&mut commands, &mut meshes, material, picture.clone());
-        spawn_workshop(&mut commands, &assets, picture, view);
+        spawn_workshop(&mut commands, &assets, picture, view, active.as_deref());
         return;
     };
     for header in &headers {
@@ -285,7 +287,14 @@ fn show_workshop(
         fill_list(&mut commands, list, state, view, &font);
     }
     for panel in &details {
-        fill_details(&mut commands, panel, state, view, &key_map, &font);
+        fill_details(
+            &mut commands,
+            panel,
+            state,
+            view,
+            shown_keys(&key_map, active.as_deref()),
+            &font,
+        );
     }
 }
 
@@ -295,6 +304,7 @@ fn spawn_workshop(
     assets: &AssetServer,
     picture: Handle<Image>,
     view: &WorkshopScreenView,
+    active: Option<&ActiveInput>,
 ) {
     let font: Handle<Font> = assets.load(FONT_PATH);
     let root = commands
@@ -431,7 +441,7 @@ fn spawn_workshop(
         ChildOf(panel),
         children![(
             button(
-                &with_escape(tr("common.back")),
+                &with_escape(tr("common.back"), active),
                 ButtonVariant::Default,
                 font.clone()
             ),
@@ -533,7 +543,7 @@ fn fill_list(
             Pickable::IGNORE,
             ChildOf(card),
             children![
-                text(key, theme::font_s(), GOLD, font),
+                (text(key, theme::font_s(), GOLD, font), SlotNumber),
                 swatch(main),
                 swatch(light),
                 text(name, theme::font_m(), theme::text(), font),
@@ -648,7 +658,7 @@ fn choose_tab(
     details: Query<Entity, With<Details>>,
     workshop: Res<Workshop>,
     assets: Res<AssetServer>,
-    key_map: Res<KeyMap>,
+    (key_map, active): (Res<KeyMap>, Option<Res<ActiveInput>>),
     mut commands: Commands,
 ) {
     let (Ok(mut state), Some(view)) = (states.single_mut(), &workshop.0) else {
@@ -661,7 +671,14 @@ fn choose_tab(
         fill_list(&mut commands, list, &state, view, &font);
     }
     for panel in &details {
-        fill_details(&mut commands, panel, &state, view, &key_map, &font);
+        fill_details(
+            &mut commands,
+            panel,
+            &state,
+            view,
+            shown_keys(&key_map, active.as_deref()),
+            &font,
+        );
     }
 }
 
@@ -673,7 +690,7 @@ fn try_selected(
     details: Query<Entity, With<Details>>,
     workshop: Res<Workshop>,
     assets: Res<AssetServer>,
-    key_map: Res<KeyMap>,
+    (key_map, active): (Res<KeyMap>, Option<Res<ActiveInput>>),
     mut commands: Commands,
 ) {
     let (Ok(card), Ok(mut state), Some(view)) =
@@ -684,7 +701,14 @@ fn try_selected(
     state.tried = Some(card.0);
     let font: Handle<Font> = assets.load(FONT_PATH);
     for panel in &details {
-        fill_details(&mut commands, panel, &state, view, &key_map, &font);
+        fill_details(
+            &mut commands,
+            panel,
+            &state,
+            view,
+            shown_keys(&key_map, active.as_deref()),
+            &font,
+        );
     }
 }
 
@@ -868,7 +892,7 @@ mod tests {
                     .resource_mut::<Assets<Image>>()
                     .add(Image::transparent());
                 let view = world.resource::<Workshop>().0.clone().unwrap();
-                spawn_workshop(&mut world.commands(), &assets, picture, &view);
+                spawn_workshop(&mut world.commands(), &assets, picture, &view, None);
                 world.flush();
                 let font: Handle<Font> = assets.load(FONT_PATH);
                 let state = WorkshopState {

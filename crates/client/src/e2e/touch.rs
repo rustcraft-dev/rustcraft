@@ -9,6 +9,7 @@ use shared::world::{FaceDirectionExt, ItemId};
 
 use super::game::{aimed_cells, enter_world, floating, hold_click, is_block, place_ahead, slot};
 use super::harness::{Harness, SCREEN, SERVER, STARTUP};
+use super::helpers::main_menu_with;
 use super::locator::Locator as L;
 use super::seed::GameFolder;
 use crate::camera::CameraController;
@@ -16,9 +17,12 @@ use crate::input::data::GameAction;
 use crate::input::touch::settings::TouchScheme;
 use crate::player::CurrentPlayerMarker;
 use crate::state::KeyMap;
+use crate::ui::credits::{Credits, CreditsSkip};
 use crate::ui::hud::chat::{ChatInput, ChatRoot};
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::{InventoryRoot, CHEST_TITLE};
+use crate::ui::menus::home::current_build_label;
+use crate::ui::menus::settings::about::CREDITS_LABEL;
 use crate::ui::menus::settings::controls::{KeySlot, PRESS_A_KEY};
 use crate::ui::menus::settings::touch::{TouchSlider, TouchSwitch};
 use crate::ui::settings::InterfaceSettings;
@@ -616,4 +620,53 @@ fn the_settings_hold_the_touch_controls_while_the_fingers_play() {
     h.tap(&L::lang("settings.interface"));
     h.wait_for(&L::lang("interface.ui_scale"), SCREEN);
     h.snapshot("touch-settings-interface");
+}
+
+/// The bug caught: the empty lists of the worlds and of the servers told a player with no
+/// keyboard to press Ctrl+N.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn the_empty_lists_name_no_key_while_the_fingers_play() {
+    for (button, empty, with_key, without) in [
+        (
+            "home.singleplayer",
+            "worlds.empty",
+            "worlds.empty_hint",
+            "worlds.empty_hint.touch",
+        ),
+        (
+            "home.multiplayer",
+            "servers.empty",
+            "servers.empty_hint",
+            "servers.empty_hint.touch",
+        ),
+    ] {
+        let mut h = main_menu_with(GameFolder::new().with_servers(&[]));
+        h.use_touch();
+        h.tap(&L::lang(button));
+        h.wait_for(&L::lang(empty), SCREEN);
+        assert!(h.is_visible(&L::lang(without)));
+        assert!(!h.is_visible(&L::lang(with_key)));
+    }
+}
+
+/// The bug caught: the credits left by Escape alone, a key a phone has not. The hint names it to
+/// the keyboard only, and a tap on it skips them.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn a_tap_skips_the_credits() {
+    let mut h = main_menu_with(GameFolder::new());
+    h.click_when_ready(&L::role(Role::Button, &current_build_label()));
+    h.wait_for(&L::role_lang(Role::Button, CREDITS_LABEL), SCREEN);
+    h.click(&L::role_lang(Role::Button, CREDITS_LABEL));
+    h.wait_for(&L::marker::<CreditsSkip>(), SCREEN);
+    let hint = h.text_of(&L::marker::<CreditsSkip>());
+    h.use_touch();
+    h.frames(2);
+    assert_ne!(h.text_of(&L::marker::<CreditsSkip>()), hint);
+    h.tap(&L::marker::<CreditsSkip>());
+    h.wait_until("the credits gone", SCREEN, |w| {
+        w.try_query::<&Credits>()
+            .is_none_or(|mut credits| credits.iter(w).next().is_none())
+    });
 }

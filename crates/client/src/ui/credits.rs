@@ -8,8 +8,10 @@ use crate::i18n::{tr_as, trf};
 use bevy::input::keyboard::KeyboardInput;
 use bevy::input_focus::{FocusCause, FocusedInput, InputFocus};
 use bevy::prelude::*;
+use bevy::ui_widgets::{Activate, Button as UiButton};
 use shared::players::progress::Stats;
 
+use crate::input::touch::ActiveInput;
 use crate::state::GameState;
 use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::progress::PlayerProgress;
@@ -29,6 +31,12 @@ const HOLD_SECONDS: f32 = 3.0;
 /// The title over the statistics of the player.
 pub const STATS_TITLE: &str = "credits.stats_title";
 pub const SKIP_HINT: &str = "credits.skip";
+/// The same without the key, for the fingers, which tap it.
+pub const SKIP_HINT_TOUCH: &str = "credits.skip.touch";
+
+/// The hint that says how to skip the credits, and skips them when pressed.
+#[derive(Component)]
+pub struct CreditsSkip;
 
 /// A line of the credits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -247,16 +255,26 @@ pub fn spawn_credits(
         };
         entity.insert(ChildOf(roll));
     }
-    commands.spawn((
-        text(crate::i18n::tr(SKIP_HINT), theme::font_m(), theme::muted()),
-        Node {
-            position_type: PositionType::Absolute,
-            right: px(theme::space_l()),
-            bottom: px(theme::space_l()),
-            ..default()
-        },
-        ChildOf(root),
-    ));
+    commands
+        .spawn((
+            text(crate::i18n::tr(SKIP_HINT), theme::font_m(), theme::muted()),
+            CreditsSkip,
+            UiButton,
+            AccessibleLabel::new(crate::i18n::tr(SKIP_HINT_TOUCH)),
+            // room for a finger around the word
+            Node {
+                position_type: PositionType::Absolute,
+                right: px(0),
+                bottom: px(0),
+                padding: UiRect::all(px(theme::space_l())),
+                ..default()
+            },
+            ChildOf(root),
+        ))
+        .insert(Pickable::default())
+        .observe(move |_: On<Activate>, mut commands: Commands| {
+            commands.entity(root).despawn();
+        });
     // and, across from it, the way to the players
     commands
         .spawn((
@@ -273,14 +291,23 @@ pub fn spawn_credits(
 }
 
 /// Scrolls the credits up, until their last line is in the middle of the window; they go a moment
-/// later, or at Escape.
+/// later, or at Escape, which the hint does not name while the fingers play.
 pub fn scroll_credits(
     mut commands: Commands,
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
     mut credits: Query<(Entity, &mut Credits, &ComputedNode, &Children)>,
     mut rolls: Query<(&mut Node, &ComputedNode), With<CreditsRoll>>,
+    active: Option<Res<ActiveInput>>,
+    mut skips: Query<&mut Text, With<CreditsSkip>>,
 ) {
+    let touch = active.is_some_and(|active| active.is_touch());
+    let hint = crate::i18n::tr(if touch { SKIP_HINT_TOUCH } else { SKIP_HINT });
+    for mut text in &mut skips {
+        if text.0 != hint {
+            text.0 = hint.to_string();
+        }
+    }
     for (root, mut credits, window, children) in &mut credits {
         let skipped = keys.just_pressed(KeyCode::Escape) && credits.age > 0.0;
         let faster = if keys.pressed(KeyCode::Space) {

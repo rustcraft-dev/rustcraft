@@ -23,6 +23,7 @@ use super::hud::{glyph_name, rite_name, ETHER_FULL_PATH};
 use super::icons::{padlock_size, GlyphIcons};
 use super::ring::{sector_direction, wheel_key, Phase, Ring, ON_TIME, RING, WHEEL_DEADZONE};
 use crate::i18n::{tr, trf};
+use crate::input::touch::{shown_keys, ActiveInput};
 use crate::network::buffered_client::CurrentFrameInputs;
 use crate::player::CurrentPlayerMarker;
 use crate::state::{GameState, KeyMap};
@@ -688,7 +689,7 @@ struct Look {
 pub fn draw_spell_wheel(
     ring: Res<Ring>,
     player: Query<&Player, With<CurrentPlayerMarker>>,
-    key_map: Res<KeyMap>,
+    (key_map, active): (Res<KeyMap>, Option<Res<ActiveInput>>),
     time: Res<Time>,
     mut motion: ResMut<WheelMotion>,
     mut dial: Query<(&mut Visibility, &mut UiTransform), (With<WheelDial>, Without<WheelTile>)>,
@@ -981,7 +982,8 @@ pub fn draw_spell_wheel(
             px(0.),
         ));
     }
-    let key = wheel_key(&key_map);
+    // the fingers let go of its button, by its name
+    let key = wheel_key(shown_keys(&key_map, active.as_deref()));
     let ritual = Ritual::of(shown_glyph).filter(|_| ring.ritual && look.known);
     let spell = Spell::Glyph(shown_glyph);
     let affordable = |cost: f32| creative || book.ether >= cost;
@@ -1098,6 +1100,9 @@ pub fn draw_spell_wheel(
     }
 
     if let Ok((mut text, mut colour, mut background)) = footer.single_mut() {
+        // it names the digits, the wheel and the clicks: nothing for the fingers
+        let touch = active.is_some_and(|active| active.is_touch());
+        let open = if touch { 0.0 } else { open };
         let content = tr("spells.wheel.footer").to_string();
         if text.0 != content {
             text.0 = content;
@@ -1116,7 +1121,7 @@ pub fn draw_ready_crest(
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     frame_inputs: Res<CurrentFrameInputs>,
     ui_mode: Res<UIMode>,
-    key_map: Res<KeyMap>,
+    (key_map, input): (Res<KeyMap>, Option<Res<ActiveInput>>),
     icons: Res<GlyphIcons>,
     time: Res<Time>,
     mut motion: ResMut<WheelMotion>,
@@ -1192,7 +1197,12 @@ pub fn draw_ready_crest(
     };
     let name_alpha = (ring.ready_shown / NAME_FADE).min(1.0);
     let pop = 1.0 + 0.35 * (motion.pop / POP_SECONDS);
-    let key = wheel_key(&key_map);
+    // beside the button of the fingers, no key to name
+    let key = if input.is_some_and(|input| input.is_touch()) {
+        String::new()
+    } else {
+        wheel_key(&key_map)
+    };
     let frame_top = Vec2::new(-FRAME / 2.0, CREST_BELOW - FRAME / 2.0);
 
     for (part, mut node, mut part_visibility, image, background, border, transform, text, colour) in

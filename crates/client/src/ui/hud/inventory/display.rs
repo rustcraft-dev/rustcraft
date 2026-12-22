@@ -409,7 +409,11 @@ pub fn display_inventory_system(
     ),
     ui_scale: Res<UiScale>,
     (focus, focus_visible): (Res<InputFocus>, Res<InputFocusVisible>),
-    (gestures, key_map): (Res<CellGestures>, Option<Res<KeyMap>>),
+    (gestures, key_map, active): (
+        Res<CellGestures>,
+        Option<Res<KeyMap>>,
+        Option<Res<crate::input::touch::ActiveInput>>,
+    ),
     player: Query<&Player, With<CurrentPlayerMarker>>,
     slots: Query<(&UiGlobalTransform, &ComputedNode), With<Slot>>,
     mut floating_stack: Query<(&mut Node, &Children), With<FloatingStack>>,
@@ -427,6 +431,7 @@ pub fn display_inventory_system(
     let is_open = inventory_root
         .single()
         .is_ok_and(|visibility| *visibility == Visibility::Visible);
+    let touch_plays = active.is_some_and(|active| active.is_touch());
     let selected = hotbar.single().map(|hotbar| hotbar.selected).ok();
     // A drag over two slots or more shows what it would leave; over one, it is a click
     let creative = player
@@ -507,6 +512,9 @@ pub fn display_inventory_system(
             && shared::players::accessories::AccessorySlot::of(cell.id).is_some()
         {
             crate::i18n::tr("inventory.accessory.locked")
+        } else if touch_plays {
+            // the others name a Shift+click
+            ""
         } else if inventory.open_engraver.is_some()
             && cell.id < MAX_INVENTORY_SLOTS
             && takes_enchantments

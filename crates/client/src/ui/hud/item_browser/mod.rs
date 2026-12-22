@@ -333,6 +333,7 @@ pub fn item_browser_plugin(app: &mut App) {
                 show_item_icons,
                 (mark_craftable_items, show_mode_footer).run_if(
                     resource_changed::<CraftableNow>
+                        .or_else(resource_exists_and_changed::<crate::input::touch::ActiveInput>)
                         .or_else(resource_changed::<bookmarks::Bookmarks>)
                         .or_else(any_match_filter::<Added<CatalogSlot>>)
                         .or_else(any_match_filter::<Changed<RecipeSlot>>),

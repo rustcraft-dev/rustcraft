@@ -102,9 +102,14 @@ pub fn with_key(label: &str, action: GameAction, key_map: &KeyMap) -> String {
     }
 }
 
-/// `label` after Escape, the key that closes every screen ("[Esc] Back"): its Back button.
-pub fn with_escape(label: &str) -> String {
-    format!("[Esc] {label}")
+/// `label` after Escape, the key that closes every screen ("[Esc] Back"): its Back button. Alone
+/// while the fingers play, which tap it.
+pub fn with_escape(label: &str, active: Option<&ActiveInput>) -> String {
+    if active.is_some_and(|active| active.is_touch()) {
+        label.to_string()
+    } else {
+        format!("[Esc] {label}")
+    }
 }
 
 /// The label of the button of the option `index` of the rules, its choice `value` after its key

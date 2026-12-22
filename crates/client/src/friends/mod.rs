@@ -30,6 +30,7 @@ use crate::account::hub::{HubClient, HubError};
 use crate::account::Account;
 use crate::i18n::{tr, trf};
 use crate::input::data::GameAction;
+use crate::input::touch::{shown_keys, ActiveInput};
 use crate::network::friends::FriendBridge;
 use crate::network::session::SessionOrigin;
 use crate::network::status::InFlight;
@@ -264,6 +265,7 @@ impl Whereabouts<'_> {
 pub struct Teller<'w> {
     assets: Res<'w, AssetServer>,
     key_map: Res<'w, KeyMap>,
+    active: Option<Res<'w, ActiveInput>>,
     chat: Option<ResMut<'w, CachedChatConversation>>,
     settings: Res<'w, InterfaceSettings>,
     state: Res<'w, State<GameState>>,
@@ -445,7 +447,7 @@ pub fn friends_key(key_map: &KeyMap) -> Option<String> {
 /// a game also in the chat.
 fn tell(notice: &Notice, teller: &mut Teller, commands: &mut Commands) {
     let font = load_font(&teller.assets);
-    let key = friends_key(&teller.key_map);
+    let key = friends_key(shown_keys(&teller.key_map, teller.active.as_deref()));
     let with_key = |commands: &mut Commands, text: &str, detail: Option<&str>, kind| {
         let extra = ToastKey {
             detail,

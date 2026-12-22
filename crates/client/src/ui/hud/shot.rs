@@ -5,8 +5,9 @@
 use bevy::prelude::*;
 
 use crate::camera::shot::Shot;
-use crate::i18n::{tr_lang, trf};
+use crate::i18n::{tr, tr_lang, trf};
 use crate::input::data::GameAction;
+use crate::input::touch::ActiveInput;
 use crate::state::{GameState, KeyMap};
 use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::round_intro::GOLD;
@@ -100,7 +101,7 @@ pub fn spawn_shot_bands(mut commands: Commands, assets: Res<AssetServer>) {
 #[allow(clippy::type_complexity)]
 pub fn draw_shot_bands(
     shot: Res<Shot>,
-    key_map: Res<KeyMap>,
+    (key_map, active): (Res<KeyMap>, Option<Res<ActiveInput>>),
     mut bands: Query<&mut Visibility, With<ShotBands>>,
     mut band_nodes: Query<&mut Node, With<ShotBand>>,
     mut caption: Query<&mut Text, (With<ShotCaption>, Without<ShotSkip>)>,
@@ -136,11 +137,16 @@ pub fn draw_shot_bands(
             text.0 = line.clone();
         }
     }
-    let key = key_map
-        .map
-        .get(&GameAction::Jump)
-        .and_then(|keys| keys.first())
-        .map_or_else(|| "?".to_string(), |&key| key_label(key));
+    // the button of the jump by its name while the fingers play
+    let key = if active.is_some_and(|active| active.is_touch()) {
+        tr("touch.jump").to_string()
+    } else {
+        key_map
+            .map
+            .get(&GameAction::Jump)
+            .and_then(|keys| keys.first())
+            .map_or_else(|| "?".to_string(), |&key| key_label(key))
+    };
     let hint = trf("shot.skip", &[("key", &key)]);
     for mut text in &mut skip {
         if text.0 != hint {

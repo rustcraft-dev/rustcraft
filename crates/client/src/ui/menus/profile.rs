@@ -21,6 +21,7 @@ use shared::messages::{GameBestView, PlayerId, ProfileView, RecordView};
 use crate::i18n::{tr, trf};
 use crate::input::data::GameAction;
 use crate::input::keyboard::is_action_just_pressed;
+use crate::input::touch::ActiveInput;
 use crate::network::session::SessionOrigin;
 use crate::state::{GameSet, GameState, KeyMap};
 use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
@@ -197,13 +198,14 @@ fn show_profile(
     roots: Query<(), With<ProfileRoot>>,
     panels: Query<(Entity, &ProfilePanel)>,
     assets: Res<AssetServer>,
+    active: Option<Res<ActiveInput>>,
     mut commands: Commands,
 ) {
     let Some(view) = &profile.0 else {
         return;
     };
     if roots.is_empty() {
-        spawn_profile(&mut commands, &assets, view, 0);
+        spawn_profile(&mut commands, &assets, view, 0, active.as_deref());
         return;
     }
     for (panel, shown) in &panels {
@@ -220,8 +222,14 @@ fn text(content: impl Into<String>, size: f32, color: Color, font: &Handle<Font>
     )
 }
 
-/// The screen, on the tab `tab`.
-fn spawn_profile(commands: &mut Commands, assets: &AssetServer, view: &ProfileView, tab: usize) {
+/// The screen, on the tab `tab`, for what plays now, `active`.
+fn spawn_profile(
+    commands: &mut Commands,
+    assets: &AssetServer,
+    view: &ProfileView,
+    tab: usize,
+    active: Option<&ActiveInput>,
+) {
     let font: Handle<Font> = assets.load(FONT_PATH);
     let root = commands
         .spawn((
@@ -312,7 +320,7 @@ fn spawn_profile(commands: &mut Commands, assets: &AssetServer, view: &ProfileVi
         ChildOf(panel),
         children![(
             button(
-                &with_escape(tr("common.back")),
+                &with_escape(tr("common.back"), active),
                 ButtonVariant::Default,
                 font.clone()
             ),
@@ -624,7 +632,7 @@ pub(crate) mod tests {
         app.world_mut().commands().queue(move |world: &mut World| {
             let assets = world.resource::<AssetServer>().clone();
             let view = world.resource::<Profile>().0.clone().unwrap();
-            spawn_profile(&mut world.commands(), &assets, &view, tab);
+            spawn_profile(&mut world.commands(), &assets, &view, tab, None);
             world.flush();
         });
         app.update();
@@ -665,7 +673,7 @@ pub(crate) mod tests {
                     }
                     let assets = world.resource::<AssetServer>().clone();
                     let view = world.resource::<Profile>().0.clone().unwrap();
-                    spawn_profile(&mut world.commands(), &assets, &view, tab);
+                    spawn_profile(&mut world.commands(), &assets, &view, tab, None);
                     world.flush();
                 });
             golden.world_mut().flush();

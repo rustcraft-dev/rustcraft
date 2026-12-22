@@ -31,6 +31,7 @@ use crate::audio::{PlaySound, Sound};
 use crate::i18n::{tr, trf, trn};
 use crate::input::data::GameAction;
 use crate::input::keyboard::is_action_just_pressed;
+use crate::input::touch::{shown_keys, ActiveInput};
 use crate::state::GameState;
 use crate::state::KeyMap;
 use crate::ui::assets::FONT_PATH;
@@ -188,16 +189,19 @@ pub fn show_round_results(
     mut next: Query<&mut Text, (With<NextText>, Without<ShardsText>)>,
     buttons: Query<(Entity, &ResultsButton)>,
     assets: Res<AssetServer>,
-    key_map: Res<KeyMap>,
+    (key_map, active): (Res<KeyMap>, Option<Res<ActiveInput>>),
     mut focus: ResMut<InputFocus>,
     parents: Query<&ChildOf>,
     mut sounds: MessageWriter<PlaySound>,
     mut commands: Commands,
 ) {
     let series_changed = series.is_changed();
-    if !results.is_changed() && !series_changed {
+    let input_changed = active.as_ref().is_some_and(Res::is_changed);
+    if !results.is_changed() && !series_changed && !input_changed {
         return;
     }
+    // the fingers tap the buttons: no key before their labels
+    let key_map = shown_keys(&key_map, active.as_deref());
     let shown = results.0.as_ref();
     let series = series.0.as_ref();
     match (shown, roots.single()) {
@@ -208,10 +212,10 @@ pub fn show_round_results(
                 && !shows_again(&buttons) =>
         {
             commands.entity(root).despawn();
-            spawn_round_results(&mut commands, &assets, &key_map, view, series);
+            spawn_round_results(&mut commands, &assets, key_map, view, series);
         }
         (Some(view), Err(_)) => {
-            spawn_round_results(&mut commands, &assets, &key_map, view, series);
+            spawn_round_results(&mut commands, &assets, key_map, view, series);
             if view.verdict == RoundVerdict::Victory {
                 sounds.write(PlaySound::here(Sound::Victory));
             }
@@ -227,11 +231,12 @@ pub fn show_round_results(
                 text.0 = next_line(view, series);
             }
             for (entity, button) in &buttons {
-                if *button == ResultsButton(AGAIN_COMMAND) {
-                    commands
-                        .entity(entity)
-                        .queue(set_label(&again_label(view, &key_map)));
-                }
+                let label = if *button == ResultsButton(AGAIN_COMMAND) {
+                    again_label(view, key_map)
+                } else {
+                    lobby_label(key_map)
+                };
+                commands.entity(entity).queue(set_label(&label));
             }
         }
         (None, Ok(root)) => {

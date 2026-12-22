@@ -33,6 +33,7 @@ use crate::camera::{CameraController, ViewSettings};
 use crate::i18n::{tr, trf};
 use crate::input::data::GameAction;
 use crate::input::keyboard::{is_action_just_pressed, is_action_pressed};
+use crate::input::touch::ActiveInput;
 use crate::network::buffered_client::CurrentFrameInputs;
 use crate::player::CurrentPlayerMarker;
 use crate::state::KeyMap;
@@ -519,7 +520,7 @@ pub fn cast_with_ring(
     mut scroll: MessageReader<MouseWheel>,
     mouse: Res<ButtonInput<MouseButton>>,
     keyboard: Res<ButtonInput<KeyCode>>,
-    key_map: Res<KeyMap>,
+    (key_map, active): (Res<KeyMap>, Option<Res<ActiveInput>>),
     view_settings: Option<Res<ViewSettings>>,
     windows: Query<&Window, With<PrimaryWindow>>,
     ui_mode: Res<UIMode>,
@@ -555,7 +556,10 @@ pub fn cast_with_ring(
     let staff = held_item(player, &frame_inputs.0).is_some_and(is_staff);
     // a staff taken in hand tells how it is used, and which glyph is ready
     if staff && !ring.staff_held {
-        notice.0 = Some(trf("spells.hint", &[("key", &wheel_key(&key_map))]));
+        // the buttons of the fingers say it themselves
+        if !active.is_some_and(|active| active.is_touch()) {
+            notice.0 = Some(trf("spells.hint", &[("key", &wheel_key(&key_map))]));
+        }
         ring.ready_shown = READY_SHOWN_SECONDS;
     }
     ring.staff_held = staff;

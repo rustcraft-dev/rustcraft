@@ -192,10 +192,13 @@ pub fn no_match_message(query: &str, category: Option<ItemCategory>, craftable: 
     }
 }
 
-/// Under `no_match_message`: how to see more.
-pub fn no_match_hint(query: &str, craftable: bool) -> &'static str {
+/// Under `no_match_message`: how to see more. The key that clears the search is not named to the
+/// fingers (`touch`), which clear it in its field.
+pub fn no_match_hint(query: &str, craftable: bool, touch: bool) -> &'static str {
     if craftable && query.trim().is_empty() {
         tr(NO_CRAFTABLE_HINT)
+    } else if touch {
+        ""
     } else {
         tr(NO_MATCH_HINT)
     }
@@ -369,17 +372,17 @@ mod tests {
         assert!(anywhere.contains("zzz"), "{anywhere}");
         let within = no_match_message("zzz", Some(Wood), false);
         assert!(within.contains("zzz") && within.contains(category_name(Wood)));
-        assert_eq!(no_match_hint("zzz", false), tr(NO_MATCH_HINT));
+        assert_eq!(no_match_hint("zzz", false, false), tr(NO_MATCH_HINT));
         // Among the craftable items, a search still says what did not match
         assert_eq!(no_match_message("zzz", Some(Wood), true), within);
-        assert_eq!(no_match_hint("zzz", true), tr(NO_MATCH_HINT));
+        assert_eq!(no_match_hint("zzz", true, false), tr(NO_MATCH_HINT));
         // an empty one says that nothing is craftable, in the category when there is one
         let none_craftable = no_match_message(" ", None, true);
         assert_ne!(none_craftable, no_match_message(" ", None, false));
         let tools = no_match_message("", Some(Tools), true);
         assert!(tools.contains(category_name(Tools)), "{tools}");
         assert_ne!(tools, none_craftable);
-        assert_eq!(no_match_hint("", true), tr(NO_CRAFTABLE_HINT));
+        assert_eq!(no_match_hint("", true, false), tr(NO_CRAFTABLE_HINT));
         assert_ne!(tr(NO_CRAFTABLE_HINT), tr(NO_MATCH_HINT));
         // the category, and that it is a tool
         assert_eq!(category_detail(ItemId::OakLog), category_name(Wood));

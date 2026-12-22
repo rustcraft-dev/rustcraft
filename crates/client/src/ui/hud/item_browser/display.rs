@@ -31,6 +31,7 @@ use super::{
     ItemCount, ItemSearchField, ItemView, ModeFooter, NoMatch, NoMatchHint, NoMatchMessage,
     PackChip, RecipeSlot, RecipeStop, RecipeTab, RecipeTabChip, TagCell, TrashSlot,
 };
+use crate::input::touch::ActiveInput;
 use crate::network::buffered_client::CurrentFrameInputs;
 use crate::player::CurrentPlayerMarker;
 use crate::ui::assets::load_font;
@@ -187,6 +188,7 @@ pub fn filter_catalog(
     state: Res<ItemBrowserState>,
     craftable: Res<CraftableNow>,
     features: Option<Res<shared::ActiveFeatures>>,
+    active: Option<Res<ActiveInput>>,
     content: Option<Res<crate::world::content::ContentGeneration>>,
     fixed: Option<Res<CatalogItems>>,
     layout: Res<BrowserLayout>,
@@ -212,6 +214,7 @@ pub fn filter_catalog(
             .as_ref()
             .is_some_and(|features| features.is_changed())
         || content.is_some_and(|content| content.is_changed())
+        || active.as_ref().is_some_and(|active| active.is_changed())
         // the HUD spawned again, in another language perhaps
         || !new_grid.is_empty();
     let open = matches!(inventory_root.single(), Ok(&Visibility::Visible));
@@ -219,6 +222,7 @@ pub fn filter_catalog(
         return;
     }
     *stale = false;
+    let touch = active.is_some_and(|active| active.is_touch());
     let only_craftable = state.craftable && craftable.survival;
     let mut items = fixed.map_or_else(catalog, |fixed| fixed.0.clone());
     items.retain(|&item| item_on(item, features.as_deref()));
@@ -246,7 +250,7 @@ pub fn filter_catalog(
         text.0 = no_match_message(&state.query, state.category, only_craftable);
     }
     for mut text in &mut hint {
-        text.0 = no_match_hint(&state.query, only_craftable).to_string();
+        text.0 = no_match_hint(&state.query, only_craftable, touch).to_string();
     }
 }
 
@@ -275,6 +279,7 @@ pub fn show_mode_footer(
 pub fn mark_craftable_items(
     craftable: Res<CraftableNow>,
     bookmarks: Res<Bookmarks>,
+    active: Option<Res<ActiveInput>>,
     mut slots: Query<
         (
             Option<&CatalogSlot>,
@@ -287,6 +292,7 @@ pub fn mark_craftable_items(
     >,
     mut dots: Query<&mut Node, With<CraftableDot>>,
 ) {
+    let touch = active.is_some_and(|active| active.is_touch());
     for (catalog_slot, recipe_slot, tag, mut tooltip, children) in &mut slots {
         let Some(item) = catalog_slot
             .map(|slot| slot.0)
@@ -313,6 +319,8 @@ pub fn mark_craftable_items(
             None => item_keys_hint(bookmarked),
         };
         let hint = match catalog_slot {
+            // the fingers press no key
+            _ if touch => String::new(),
             Some(_) if !craftable.survival => format!("{}\n{keys}", creative_hint(item)),
             _ => keys,
         };

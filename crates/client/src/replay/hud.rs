@@ -19,7 +19,7 @@ use super::{Eyes, ReplaySent, Replays};
 use crate::i18n::{tr, tr_lang, trf};
 use crate::input::data::GameAction;
 use crate::input::keyboard::is_action_just_pressed;
-use crate::input::touch::ActiveInput;
+use crate::input::touch::{shown_keys, ActiveInput};
 use crate::player::CurrentPlayerMarker;
 use crate::state::{GameState, KeyMap};
 use crate::ui::assets::FONT_PATH;
@@ -370,7 +370,7 @@ pub fn draw_the_panel(
     }
     for (button, label, action) in shown {
         let label = match action {
-            Some(action) => with_key(tr(label), action, &key_map),
+            Some(action) => with_key(tr(label), action, shown_keys(&key_map, Some(&active))),
             None => tr(label).to_string(),
         };
         let variant = if button == ReplayButton::Seen {
