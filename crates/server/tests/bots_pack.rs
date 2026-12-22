@@ -817,6 +817,31 @@ fn descent_alone_with_a_bot() {
     until(&mut app, 5 * 20, "the bot gone", |app| bots(app).is_empty());
 }
 
+/// A race down The Pit: the bots slam through the glass and steer clear of the magma well
+/// enough that one of them at least comes to the bottom, long before the ceiling.
+#[test]
+fn a_bot_of_the_pit_comes_to_the_bottom() {
+    let content = content();
+    let hub = hub();
+    let mut app = game_server(
+        "pit",
+        content.path(),
+        &hub,
+        (IVec3::new(-1, -2, -1), IVec3::new(0, 11, 1)),
+        Vec3::new(0.5, 182.0, 15.5),
+    );
+    fill_and_start(&mut app, "max", 7);
+    let mut deepest = f32::MAX;
+    // the floor of the bottom (`common::BOTTOM_Y`), and a round's longest (`ROUND_CAP_SECS`)
+    until(&mut app, 170 * 20, "a bot at the bottom", |app| {
+        bots(app).iter().any(|&bot| feet(app, bot).y < -14.0)
+    });
+    for bot in bots(&app) {
+        deepest = deepest.min(feet(&app, bot).y);
+    }
+    assert!(deepest < feet(&app, ANN).y, "Ann did nothing");
+}
+
 #[test]
 fn bedwars_alone_with_a_bot() {
     let content = content();

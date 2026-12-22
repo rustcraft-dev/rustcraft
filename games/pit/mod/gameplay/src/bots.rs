@@ -1,44 +1,77 @@
-//! The Pit's bots: each steers its fall over a way down through the next stratum under it (a
-//! window of air or glass, never magma), and slams the glass it falls on, tapping sneak once it
-//! has room to. Stood on a floor of glass, it waits for it to crack; stood on a ledge, it walks
-//! off it at the opening nearest. A weak bot misses taps now and then, and slams less.
+//! The Pit's bots: each chooses once per stratum the spot it steers its fall over
+//! (`common::tactics`), and slams there. In a race it takes the way that stops it the least; in
+//! a round for points it goes for the ember hearts, the rings and the targets of the ledges,
+//! until the ceiling is on its heels. A good diver looks two or three strata down, for a slam
+//! goes through all the glass under it; a weak one sees only the next. Falling at magma it
+//! cannot steer clear of, it looks down and blows a gust or two, which brakes it and throws it
+//! towards its way.
+//!
+//! Stood on a floor of glass, it waits over its way for it to crack; stood on a ledge, it walks
+//! off it at the opening nearest. It misses taps now and then, and gusts too late, as skilled as
+//! it is.
 
-use common::{Stratum, BOTTOM_Y};
+use common::tactics::{self, End, Fall, Way};
+use common::{Goal, Mode, Stratum, Tile, BOTTOM_Y};
 use rustcraft_minigame_kit::bot_ai;
 use rustcraft_minigame_kit::Ctx;
-use rustcraft_modapi::bots::standing;
+use rustcraft_modapi::bots::{standing, Orders};
 use rustcraft_modapi::prelude::*;
 
 use crate::{Pit, Step};
 
-/// The salt of the draw of a missed slam (`bot_ai::blunders`).
+/// The salts of its draws: a missed slam, a gust it does not think of.
 const MISSED: u64 = 0x917A;
+const LATE: u64 = 0x917B;
+/// The room under the feet a slam needs, in blocks.
+const SLAM_ROOM: f32 = 3.2;
+/// How near its spot a diver slams, in blocks across.
+const ALIGNED: f32 = 0.7;
+/// The seconds before the magma at which a diver braces for a gust, and the ticks it takes to
+/// look down before it blows.
+const BRACE_SECS: f32 = 0.5;
+const AIM_TICKS: u64 = 3;
+/// The ticks between two looks at the same stratum.
+const RETHINK_TICKS: u64 = 12;
 
-/// The middle of the way down through `stratum` nearest `(x, z)`: a window of 2 by 2 cells of
-/// air or glass, of air alone when `open`.
-fn way_down(stratum: &Stratum, x: f32, z: f32, open: bool) -> Option<(f32, f32)> {
-    let fits = |tile: common::Tile| {
-        if open {
-            tile == common::Tile::Air
-        } else {
-            tile.passage()
-        }
-    };
+/// The middle of the opening of `stratum` nearest `(x, z)`: 2 by 2 cells of air.
+fn opening(stratum: &Stratum, x: f32, z: f32) -> Option<(f32, f32)> {
+    let far = |&(cx, cz): &(f32, f32)| (cx - x).powi(2) + (cz - z).powi(2);
     Stratum::cells()
         .filter(|&(cx, cz)| {
             [(0, 0), (1, 0), (0, 1), (1, 1)].iter().all(|&(dx, dz)| {
-                common::inside(cx + dx, cz + dz) && fits(stratum.tile(cx + dx, cz + dz))
+                common::inside(cx + dx, cz + dz) && stratum.tile(cx + dx, cz + dz) == Tile::Air
             })
         })
         .map(|(cx, cz)| (cx as f32 + 1.0, cz as f32 + 1.0))
-        .min_by(|a, b| {
-            let da = (a.0 - x).powi(2) + (a.1 - z).powi(2);
-            let db = (b.0 - x).powi(2) + (b.1 - z).powi(2);
-            da.total_cmp(&db)
-        })
+        .min_by(|a, b| far(a).total_cmp(&far(b)))
 }
 
 impl Pit {
+    /// The way of the bot `bot` in `fall`, chosen again at each stratum and now and then above
+    /// it: kept in its mind, the stratum in `step`, the target in `target`.
+    fn bot_way(&self, ctx: &mut Ctx, bot: PlayerId, fall: &Fall, stratum: i32) -> Option<Way> {
+        let now = ctx.elapsed_ticks();
+        let mut mind = ctx.mind(bot);
+        let index = stratum - BOTTOM_Y;
+        if mind.step != index as u32 || now >= mind.until || mind.goal.is_none() {
+            let standing: Vec<usize> = (0..self.targets.len())
+                .filter(|&target| self.targets[target].mob.is_some())
+                .collect();
+            let way = tactics::way(&self.layout, fall, &standing);
+            mind.step = index as u32;
+            mind.until = now + RETHINK_TICKS;
+            mind.goal = way.map(|way| [way.x, stratum as f32, way.z]);
+            mind.target = way.and_then(|way| way.target).map(|target| target as u64);
+            ctx.set_mind(bot, mind);
+        }
+        let [x, _, z] = mind.goal?;
+        Some(Way {
+            x,
+            z,
+            target: mind.target.map(|target| target as usize),
+        })
+    }
+
     /// The orders of the bot `bot` for this tick.
     pub(crate) fn drive_bot(&mut self, ctx: &mut Ctx, bot: PlayerId) {
         let diving = self
@@ -51,54 +84,78 @@ impl Pit {
             ctx.host.order_bot(bot, &standing());
             return;
         };
+        let at = [feet.x, feet.y, feet.z];
         // the next stratum under its feet, the one it stands on included
-        let Some(stratum) = self
+        let next = self
             .layout
             .strata
             .iter()
-            .find(|stratum| (stratum.y as f32) < feet.y - 0.5)
-        else {
+            .find(|stratum| (stratum.y as f32) < feet.y - 0.5);
+        // past the last one, or at the bottom: nothing more to do but land
+        let Some(stratum) = next.filter(|_| feet.y >= (BOTTOM_Y + 3) as f32) else {
             ctx.host.order_bot(bot, &standing());
             return;
         };
-        let standing_on = air.on_ground && feet.y - (stratum.y + 1) as f32 <= 0.1;
-        let now = ctx.elapsed_ticks();
-        let skill = ctx.temper(bot).skill.clamp(0.0, 1.0);
-        // a tap of sneak: pressed a tick, let go the next; a weak bot misses some
-        let tap = now.is_multiple_of(2) && !bot_ai::blunders(ctx, bot, MISSED ^ (now / 10));
-        let room = !air.on_ground && feet.y - (stratum.y + 1) as f32 >= 3.2;
-        let over_glass = self.glass_below([feet.x, feet.y, feet.z]).is_some();
-        let mut orders = if standing_on {
-            match way_down(stratum, feet.x, feet.z, true) {
-                // off the ledge, straight at the opening nearest
-                Some((x, z)) => {
-                    let mut orders = bot_ai::go_to(bot_ai::v(x, feet.y, z), true);
-                    orders.direct = true;
-                    orders
-                }
-                // a floor of glass: it waits for it to crack (`common::CRACK_TICKS`)
-                None => standing(),
-            }
-        } else {
-            // it steers its fall over a way down, glass first as it is good (for the combo)
-            let open = skill < 0.5;
-            let way = way_down(stratum, feet.x, feet.z, open)
-                .or_else(|| way_down(stratum, feet.x, feet.z, !open));
-            match way {
-                Some((x, z)) => {
-                    let mut orders = bot_ai::go_to(bot_ai::v(x, feet.y, z), false);
-                    orders.direct = true;
-                    orders
-                }
-                None => standing(),
-            }
+        let layer = stratum.y;
+        let drop = feet.y - (layer + 1) as f32;
+        let temper = ctx.temper(bot);
+        let skill = temper.skill.clamp(0.0, 1.0);
+        let falling = -air.velocity.y;
+        let gap = self.ceiling_height(ctx) - feet.y;
+        let boldness = (0.5 + 0.5 * temper.confidence - 0.5 * temper.caution).clamp(0.0, 1.0);
+        let fall = Fall {
+            feet: at,
+            reach: tactics::reach(drop, falling),
+            view: 1 + (2.0 * skill).round() as usize,
+            greed: tactics::greed(self.mode != Mode::Multi(Goal::Race), gap, boldness),
         };
-        if room && over_glass {
-            orders.sneak = tap;
+        let opening = opening(stratum, feet.x, feet.z);
+        let Some(way) = self.bot_way(ctx, bot, &fall, layer) else {
+            ctx.host.order_bot(bot, &standing());
+            return;
+        };
+        let to = |x: f32, z: f32, sprint: bool| Orders {
+            direct: true,
+            ..bot_ai::go_to(bot_ai::v(x, feet.y, z), sprint)
+        };
+        let now = ctx.elapsed_ticks();
+        if air.on_ground && drop <= 0.1 {
+            // off the ledge at the opening nearest; on a floor of glass, over its way until it
+            // cracks (`common::CRACK_TICKS`)
+            let orders = match opening {
+                Some((x, z)) => to(x, z, true),
+                None => to(way.x, way.z, false),
+            };
+            ctx.host.order_bot(bot, &orders);
+            return;
         }
-        // the bottom: nothing more to do but land
-        if feet.y < (BOTTOM_Y + 3) as f32 {
-            orders = standing();
+        let mut orders = to(way.x, way.z, false);
+        let across = ((way.x - feet.x).powi(2) + (way.z - feet.z).powi(2)).sqrt();
+        let soon = drop < falling * BRACE_SECS;
+        if tactics::over_magma(&self.layout, at) && soon && across > ALIGNED && !air.slamming {
+            // it cannot steer clear in time: a gust down and away from its way
+            if air.gusts_left > 0 && !bot_ai::blunders(ctx, bot, LATE ^ layer as u64) {
+                let side = 2.0 / across;
+                orders.look_at = Some(bot_ai::v(
+                    feet.x - (way.x - feet.x) * side,
+                    feet.y - 3.0,
+                    feet.z - (way.z - feet.z) * side,
+                ));
+                orders.use_accessory = now % (AIM_TICKS + 1) == AIM_TICKS;
+            }
+            ctx.host.order_bot(bot, &orders);
+            return;
+        }
+        // where a slam from here ends, as far as it looks
+        let (broken, end) = tactics::plunge(&self.layout, feet.x, feet.y, feet.z, fall.view);
+        let crush = way.target.is_some() && across <= ALIGNED;
+        let worth_it = crush || (end != End::Magma && broken > 0 && self.glass_below(at).is_some());
+        // greedy, it waits to be over its prize; in a hurry any glass will do
+        let there = across <= ALIGNED || (fall.greed < 0.5 && way.target.is_none());
+        if !air.on_ground && drop >= SLAM_ROOM && worth_it && there {
+            // a tap of sneak: pressed a tick, let go the next
+            orders.sneak =
+                now.is_multiple_of(2) && !bot_ai::blunders(ctx, bot, MISSED ^ (now / 10));
         }
         ctx.host.order_bot(bot, &orders);
     }

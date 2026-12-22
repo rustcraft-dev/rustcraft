@@ -12,6 +12,8 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod tactics;
+
 /// The half side of the shaft's inside, on x and z: it spans `-HALF..=HALF`, 17 blocks.
 pub const HALF: i32 = 8;
 /// The inside is an octagon: its corners are cut where `|x| + |z|` passes this.
