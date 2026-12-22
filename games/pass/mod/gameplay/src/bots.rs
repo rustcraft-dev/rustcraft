@@ -92,7 +92,7 @@ pub(crate) struct Plan {
     rested: u64,
 }
 
-/// The nearest foe of a bot, and what it needs of it.
+/// The nearest foe a bot may go at (`bot_ai::may_engage`), and what it needs of it.
 #[derive(Clone, Copy)]
 struct Foe {
     player: PlayerId,
@@ -118,6 +118,7 @@ impl Passes {
         let other = 1 - side;
         let foe = self
             .foes(ctx, side)
+            .filter(|&(player, _)| bot_ai::may_engage(ctx, bot, player))
             .map(|(player, at)| Foe {
                 player,
                 feet: at,
@@ -133,6 +134,7 @@ impl Passes {
             let foe = foe.map(|foe| (foe.player, foe.far, at_hand));
             // the one who runs the road keeps to it; the gold is where a defender waits
             let orders = self.road_orders(ctx, bot, side, feet, foe, role == Role::Defend);
+            engage(ctx, bot, orders.attack);
             ctx.host.select_slot(bot, 0);
             ctx.host.order_bot(bot, &orders);
             return;
@@ -140,12 +142,14 @@ impl Passes {
         // a foe at hand: the sword
         if let Some(foe) = foe.filter(|_| at_hand) {
             self.fighters[index].plan.draw = None;
+            engage(ctx, bot, Some(foe.player));
             ctx.host.select_slot(bot, 0);
             ctx.host.order_bot(bot, &bot_ai::hunt(foe.player));
             return;
         }
         // Breach: a fireball at a foe out on the corridor, at its feet, rather than a walk to it
-        if let Some(target) = self.fireball_target(ctx, index, feet) {
+        if let Some((foe, target)) = self.fireball_target(ctx, index, feet) {
+            engage(ctx, bot, Some(foe));
             ctx.host.select_slot(bot, FIREBALL_SLOT);
             let orders = Orders {
                 look_at: Some(target),
@@ -157,18 +161,24 @@ impl Passes {
             return;
         }
         // Classic: the bow, let go once drawn
+        let drawn = self.fighters[index].plan.draw.is_some();
         if let Some(orders) = self.shoot(ctx, index, feet, foe) {
+            if !drawn {
+                engage(ctx, bot, foe.map(|foe| foe.player));
+            }
             ctx.host.select_slot(bot, BOW_SLOT);
             ctx.host.order_bot(bot, &orders);
             return;
         }
         if role == Role::Defend {
             if let Some((slot, orders)) = self.guard_orders(ctx, index, feet) {
+                engage(ctx, bot, orders.attack);
                 ctx.host.select_slot(bot, slot);
                 ctx.host.order_bot(bot, &orders);
                 return;
             }
         }
+        engage(ctx, bot, None);
         ctx.host.select_slot(bot, WOOL_SLOT);
         let past = common::u_of(other, feet.x.floor() as i32) >= BASE_NEAR;
         let lane = match self.fighters[index].plan.lane {
@@ -395,15 +405,14 @@ impl Passes {
             let eyes = [feet.x, feet.y + EYES_UP, feet.z];
             let body = [foe.feet.x, foe.feet.y + 0.9, foe.feet.z];
             let temper = ctx.temper(bot);
-            let rest =
-                BOW_REST as f32 * (0.5 + bot_ai::roll(ctx, bot, REST) * (2.0 - temper.skill));
+            let rest = BOW_REST as f32 * (0.5 + bot_ai::roll(ctx, bot, REST) * (2.0 - temper.hand));
             let plan = &mut self.fighters[index].plan;
             plan.rested = now + tactics::DRAW_TICKS + rest as u64;
             if !in_sight(eyes, body) {
                 return None;
             }
             let off = [AIM_ACROSS, AIM_UP].map(|salt| 2.0 * bot_ai::roll(ctx, bot, salt) - 1.0);
-            plan.draw = Some((now, tactics::aim(eyes, body, temper.skill, off)));
+            plan.draw = Some((now, tactics::aim(eyes, body, temper.hand, off)));
         }
         let (since, aim) = self.fighters[index].plan.draw?;
         let held = now.saturating_sub(since);
@@ -452,6 +461,8 @@ impl Passes {
             ..standing()
         };
         Some(match tactics::guard(threat) {
+            // enough of them at it: it holds its post
+            Guard::Meet if !bot_ai::may_engage(ctx, bot, foe) => (0, watch),
             Guard::Meet => (0, bot_ai::hunt(foe)),
             Guard::Wall => match wall.into_iter().find(|&cell| !full(cell)) {
                 Some([x, y, z]) => (
@@ -579,10 +590,10 @@ impl Passes {
     }
 
     /// Where the bot of the fighter `index`, its feet at `feet`, throws a fireball, in Breach: at
-    /// the feet of the nearest foe out on the corridor within `FIRE_REACH` and beyond
+    /// the feet of the nearest foe it may go at out on the corridor within `FIRE_REACH` and beyond
     /// `FIRE_NEAREST`, while none of its fireballs flies; its last one only at a foe come over
-    /// its half.
-    fn fireball_target(&self, ctx: &Ctx, index: usize, feet: Vec3) -> Option<Vec3> {
+    /// its half. And that foe.
+    fn fireball_target(&self, ctx: &Ctx, index: usize, feet: Vec3) -> Option<(PlayerId, Vec3)> {
         let fighter = &self.fighters[index];
         let (bot, side) = (fighter.player, fighter.side);
         if self.variant != Variant::Breach
@@ -594,18 +605,26 @@ impl Passes {
         let far = |at: Vec3| {
             ((at.x - feet.x).powi(2) + (at.y - feet.y).powi(2) + (at.z - feet.z).powi(2)).sqrt()
         };
-        self.fighters
-            .iter()
-            .filter(|f| f.side != side && f.penned.is_none() && ctx.is_alive(f.player))
-            .filter_map(|f| bot_ai::feet(ctx, f.player))
-            .filter(|at| (at.x.floor() as i32).abs() <= CORRIDOR_U)
-            .filter(|&at| (FIRE_NEAREST..=FIRE_REACH).contains(&far(at)))
-            .filter(|at| fighter.fireballs > 1 || common::u_of(side, at.x.floor() as i32) > 0)
-            .min_by(|&a, &b| far(a).total_cmp(&far(b)))
-            .map(|at| Vec3 {
-                y: at.y + 0.3,
-                ..at
+        self.foes(ctx, side)
+            .filter(|&(foe, _)| bot_ai::may_engage(ctx, bot, foe))
+            .filter(|(_, at)| (at.x.floor() as i32).abs() <= CORRIDOR_U)
+            .filter(|&(_, at)| (FIRE_NEAREST..=FIRE_REACH).contains(&far(at)))
+            .filter(|(_, at)| fighter.fireballs > 1 || common::u_of(side, at.x.floor() as i32) > 0)
+            .min_by(|&(_, a), &(_, b)| far(a).total_cmp(&far(b)))
+            .map(|(foe, at)| {
+                let y = at.y + 0.3;
+                (foe, Vec3 { y, ..at })
             })
+    }
+}
+
+/// Notes whom the bot `bot` goes at, no one with none, for the other bots to read
+/// (`bot_ai::may_engage`).
+fn engage(ctx: &mut Ctx, bot: PlayerId, foe: Option<PlayerId>) {
+    let mut mind = ctx.mind(bot);
+    if mind.target != foe {
+        mind.target = foe;
+        ctx.set_mind(bot, mind);
     }
 }
 
