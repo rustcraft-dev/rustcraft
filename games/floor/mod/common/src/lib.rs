@@ -9,6 +9,8 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod tactics;
+
 /// The heights of the floors of snow, the top one first: one block thick, over the void.
 pub const FLOORS: [i32; 3] = [50, 38, 26];
 /// The radius of the disks of snow, in blocks around the column `(0, 0)`.
