@@ -1,6 +1,7 @@
 import { DEFAULT_LANG, tagOf, type Lang } from '@rustcraft/ui/i18n/langs.ts';
-// The newest version of the game, read from its release notes (`docs/releases/<version>.md`,
-// written by `cargo xtask release`) when the site is built.
+// The versions of the game, read from their release notes (`docs/releases/<version>.md`, written
+// by `cargo xtask release`) when the site is built. The notes of a version are on main before its
+// files are built: which one is out is what the Forge's stable channel says (`stableRelease`).
 
 const files = import.meta.glob('../../../../../../docs/releases/*.md', {
 	query: '?raw',
@@ -43,7 +44,18 @@ const versions = Object.entries(files)
 	.filter(({ version }) => /^\d+(\.\d+)+$/.test(version))
 	.sort((a, b) => newer(b.version, a.version));
 
-export const latest: Release | null = versions[0] ? parse(versions[0].version, versions[0].text) : null;
+/**
+ * The version out, with its notes: the one the Forge's stable channel offers (`0.30.0`, whose page
+ * is `0.30.md`), or the newest page when the Forge could not be read (null).
+ */
+export function stableRelease(onForge: string | null): Release | null {
+	if (!onForge) return versions[0] ? parse(versions[0].version, versions[0].text) : null;
+	const page = versions.find(({ version }) => newer(version, onForge) === 0);
+	return page ? parse(page.version, page.text) : { version: onForge.replace(/^(\d+\.\d+)\.0$/, '$1'), date: '', summary: '' };
+}
+
+/** Whether `version` is out, when `stable` is: false for one whose files are still being built. */
+export const isOut = (version: string, stable: Release | null) => !stable || newer(version, stable.version) <= 0;
 
 /** `12 December 2026`, or the same date in `lang`. */
 export function longDate(date: string, lang: Lang = DEFAULT_LANG): string {

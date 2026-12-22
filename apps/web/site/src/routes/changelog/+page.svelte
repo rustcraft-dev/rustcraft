@@ -120,7 +120,7 @@
 							<span class="v">{release.version === 'next' ? t('site.changelog.next') : release.version}</span>
 							{#if release.version === 'next'}
 								<span class="pill mode">{t('site.changelog.nightly')}</span>
-							{:else if data.releases[0]?.version === release.version}
+							{:else if data.stable === release.version}
 								<span class="pill ok">{t('site.common.stable')}</span>
 							{:else}
 								<span class="d">{shortDate(release.date)}</span>
@@ -183,7 +183,7 @@
 							</h2>
 							{#if next}
 								<span class="pill mode">{t('site.changelog.in_dev')}</span>
-							{:else if data.releases[0]?.version === release.version}
+							{:else if data.stable === release.version}
 								<span class="pill ok">{t('site.common.stable')}</span>
 							{/if}
 						</div>

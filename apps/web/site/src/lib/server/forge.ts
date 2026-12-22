@@ -1,5 +1,5 @@
 import { FORGE } from '@rustcraft/ui/links.ts';
-import { latest, longDate } from '#lib/server/release.ts';
+import { stableRelease } from '#lib/server/release.ts';
 
 /**
  * The Forge (dl.rustcraft.dev, docs/reference/forge.md) read when the site is built: the newest
@@ -35,13 +35,16 @@ async function json<T>(fetch: typeof globalThis.fetch, path: string): Promise<T 
 	}
 }
 
-/** The newest release of `channel`, whole. */
-async function newest(fetch: typeof globalThis.fetch, channel: ChannelName): Promise<Release | null> {
+/** The version `channel` offers first, null when it could not be read. */
+async function newestVersion(fetch: typeof globalThis.fetch, channel: ChannelName): Promise<string | null> {
 	const listed = await json<Channel>(fetch, `v1/channels/${channel}.json`);
 	const version = listed?.releases?.[0]?.version;
-	if (!version || !/^[0-9A-Za-z][0-9A-Za-z.-]{0,63}$/.test(version)) return null;
-	return json<Release>(fetch, `v1/releases/${version}.json`);
+	return version && /^[0-9A-Za-z][0-9A-Za-z.-]{0,63}$/.test(version) ? version : null;
 }
+
+/** The release `version`, whole. */
+const wholeRelease = async (fetch: typeof globalThis.fetch, version: string | null) =>
+	version ? json<Release>(fetch, `v1/releases/${version}.json`) : null;
 
 /** Orders `0.N` launchers by their number. */
 function newer(a: string, b: string): boolean {
@@ -102,7 +105,14 @@ export function readDownloads(fetch: typeof globalThis.fetch) {
 }
 
 async function readForge(fetch: typeof globalThis.fetch) {
-	const [stable, nightly] = await Promise.all([newest(fetch, 'stable'), newest(fetch, 'nightly')]);
+	const [stableVersion, nightlyVersion] = await Promise.all([
+		newestVersion(fetch, 'stable'),
+		newestVersion(fetch, 'nightly')
+	]);
+	const [stable, nightly] = await Promise.all([
+		wholeRelease(fetch, stableVersion),
+		wholeRelease(fetch, nightlyVersion)
+	]);
 	// the newest launcher of the two: every launcher updates itself, whichever channel it plays
 	const useNightlyLauncher =
 		nightly?.launcher && (!stable?.launcher || newer(nightly.launcher.version, stable.launcher.version));
@@ -134,7 +144,8 @@ async function readForge(fetch: typeof globalThis.fetch) {
 	]);
 	const [nightlyWindows, nightlyLinux, nightlyMac, nightlyIos, nightlyAndroid] = nightlyFiles;
 	return {
-		release: latest ? { version: latest.version, date: latest.date, when: longDate(latest.date) } : null,
+		/** The stable version out, as its notes tell it. */
+		release: stableRelease(stableVersion),
 		launcher: { windowsSetup, windows, appImage, linux, mac },
 		ipa,
 		apk,
