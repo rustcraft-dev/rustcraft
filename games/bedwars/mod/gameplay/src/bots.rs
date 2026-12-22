@@ -5,8 +5,10 @@
 //!
 //! - it runs from a lit TNT, and climbs before the rising void;
 //! - low, it eats a golden apple, or falls back to its base;
-//! - it goes after a foe at hand, one on its base while its bed stands, or the one who strikes a
-//!   teammate near it; never one across the void, which it cannot reach;
+//! - with a TNT to set at the base it raids, it runs for the bed, who strikes it or not;
+//! - else it goes after a foe at hand, one on its base while its bed stands, or the one who strikes a
+//!   teammate near it; never one across the void, which it cannot reach. A person is fought by a
+//!   few bots at a time only (`bot_ai::may_engage`), at a bed too: the other keepers mend it;
 //! - it throws a fireball at a foe who bridges, or at a wool shell, never close by, nor twice in a
 //!   row at the same one, and misses at times;
 //! - it cuts the bridge a foe comes on;
@@ -56,6 +58,11 @@ const HELP_REACH: f32 = 14.0;
 const TNT_SAFE: f32 = 8.5;
 /// From how far to how far a bot throws a fireball: farther than its blast throws.
 const THROW: (f32, f32) = (6.0, 24.0);
+/// Until what second of the round a rusher with no teammate leaves its bed's shell as it first is.
+const ALONE_SECS: u64 = 240;
+/// The ticks a bot lays nothing after it used an item: longer than what two of its reactions
+/// differ by, so that the button is let go in between.
+const LET_GO: u64 = 10;
 /// The ticks between two fireballs of a bot, and on one foe, by whichever bot.
 const THROW_REST: u64 = 160;
 const VICTIM_REST: u64 = 240;
@@ -74,8 +81,8 @@ const ROUTE_TICKS: u64 = 10 * 20;
 /// The hotbar, and the ticks a bot stays in place before it shakes itself free.
 const HOTBAR: u8 = 9;
 const STILL_TICKS: u64 = 6 * 20;
-/// What shuts a bed in is worth a TNT from this many ticks of breaking.
-const WORTH_TNT: u32 = 60;
+/// What shuts a bed in is worth a TNT from this many cells touching it filled.
+const WORTH_TNT: usize = 5;
 /// The salts of the draws (`bot_ai::roll`) and of the leanings.
 const PICK: u64 = 0xBE11;
 const EDGE: u64 = 0xBE12;
@@ -90,6 +97,8 @@ const LATE: u64 = 0xBE17;
 pub(crate) struct Bots {
     /// The start of the round it is for.
     round: u64,
+    /// The map `ways` is of.
+    map: usize,
     crews: Vec<Crew>,
     seed: u64,
     ways: Ways,
@@ -110,6 +119,9 @@ struct Tally {
     tnt: u32,
     fireballs: u32,
     apples: u32,
+    eggs: u32,
+    cuts: u32,
+    upgrades: u32,
     raids: u32,
     /// The second its bed broke, and whether a player broke it.
     bed: Option<(u64, bool)>,
@@ -129,6 +141,8 @@ struct Mind {
     /// The brick it lays, from where, and until when it tries.
     brick: Option<(Brick, Cell, u64)>,
     skipped: Vec<(Cell, u64)>,
+    /// When it looks for a brick to lay again, none going a moment ago.
+    build_at: u64,
     /// Since when it waits at the forge, and the last tick it did.
     waits: Option<(u64, u64)>,
     bought_at: u64,
@@ -149,6 +163,8 @@ struct Mind {
     ate_at: u64,
     eggs_had: u32,
     egg_at: u64,
+    /// Until when it lays nothing, the button that used its item let go.
+    let_go: u64,
     /// Until when it looks over the void before the first block.
     edge: Option<u64>,
     /// Since when it stands on an island of diamonds.
@@ -266,8 +282,27 @@ impl BedWars {
                 mind.shake = None;
             }
         }
+        if orders.use_item {
+            mind.let_go = now + LET_GO;
+        } else if now < mind.let_go {
+            // the server lays nothing while the button that used an item is held still
+            orders.place = None;
+        }
         ctx.host.order_bot(bot, &orders);
         self.bots.minds.insert(bot, mind);
+    }
+
+    /// Reads the map laid for the bots, all its bases standing: in the intro, for the round to
+    /// start without it to do.
+    pub(crate) fn survey(&mut self) {
+        // the ways of a round played have lost the bases nobody held
+        if self.bots.round != 0 || self.bots.map != self.map || self.bots.ways.is_empty() {
+            self.bots = Bots {
+                ways: Ways::new(self.map(), TEAMS.len()),
+                map: self.map,
+                ..Bots::default()
+            };
+        }
     }
 
     /// The bots' plans at the start of a round, and their roles, dealt again now and then as the
@@ -279,11 +314,15 @@ impl BedWars {
         let teams = self.sides.len();
         if self.bots.round != start || self.bots.crews.len() != teams {
             let seed = bot_ai::noise(start ^ self.fighters.first().map_or(0, |f| f.player));
+            self.survey();
+            let mut ways = std::mem::take(&mut self.bots.ways);
+            ways.take_away(self.map(), teams);
             self.bots = Bots {
                 round: start,
                 crews: deal_plans(teams, seed),
                 seed,
-                ways: Ways::new(self.map(), teams),
+                ways,
+                map: self.map,
                 layers: (0..teams).map(|t| layers(self.map(), t)).collect(),
                 targets: vec![None; teams],
                 tally: vec![Tally::default(); teams],
@@ -341,8 +380,8 @@ impl BedWars {
             };
             let weak = if crew.weak { ", weak" } else { "" };
             ctx.host.log(&format!(
-                "bed wars bots: team {t} {:?}{weak}: {} raids, {} tnt, {} fireballs, {} apples, {bed}",
-                crew.plan, tally.raids, tally.tnt, tally.fireballs, tally.apples
+                "bed wars bots: team {t} {:?}{weak}: {} raids, {} tnt, {} fireballs, {} apples, {} eggs, {} bridges cut, {} upgrades, {bed}",
+                crew.plan, tally.raids, tally.tnt, tally.fireballs, tally.apples, tally.eggs, tally.cuts, tally.upgrades
             ));
         }
     }
@@ -352,11 +391,7 @@ impl BedWars {
         if self.placed.contains(&at) {
             return Footing::Solid;
         }
-        // the base of nobody was taken away
-        if self.bots.ways.hole([at[0], at[2]]) {
-            return Footing::Open;
-        }
-        match still(self.map(), at) {
+        match self.bots.ways.still(at) {
             Still::Open => Footing::Open,
             Still::Tall => Footing::Tall,
             Still::Solid if at[1] == SURFACE_Y + 1 => {
@@ -654,7 +689,13 @@ impl BedWars {
             });
         }
         let base = self.base(team);
-        if low && near && self.sides[team].bed && !base.near(arr(feet)) && mind.breach.is_none() {
+        if low
+            && near
+            && self.sides[team].bed
+            && !base.near(arr(feet))
+            && mind.breach.is_none()
+            && !self.carries_in(index, feet, mind, kit)
+        {
             if let Step::Go(orders) = self.travel(ctx, index, feet, mind, kit, base.centre, 3, now)
             {
                 mind.raiding = false;
@@ -662,6 +703,15 @@ impl BedWars {
             }
         }
         None
+    }
+
+    /// Whether it is at the base it raids with a TNT to set, the bed standing: it runs for it, who
+    /// strikes it or not.
+    fn carries_in(&self, index: usize, feet: Vec3, mind: &Mind, kit: &Kit) -> bool {
+        let target = self.bots.targets[self.fighters[index].team];
+        mind.raiding
+            && kit.tnt > 0
+            && target.is_some_and(|(t, _)| self.sides[t].bed && self.base(t).near(arr(feet)))
     }
 
     /// After a foe at hand, on its base, or on a teammate.
@@ -685,7 +735,8 @@ impl BedWars {
         // turns only on who is upon it, the escort on who comes
         let breach = mind.breach.filter(|_| mind.raiding);
         let breaking = breach.is_some();
-        if mind.tnt.is_some() || breach.is_some_and(|(_, _, cost, _)| kit.tnt > 0 || cost < 45) {
+        let opened = breach.is_some_and(|(_, _, cost, _)| cost < 45);
+        if mind.tnt.is_some() || opened || self.carries_in(index, feet, mind, kit) {
             return None;
         }
         let sight = match role {
@@ -773,9 +824,9 @@ impl BedWars {
         })
     }
 
-    /// `at` missed by as much as the bot's head is weak: beside the bridge now and then.
+    /// `at` missed by as much as the bot's hand is weak: beside the bridge now and then.
     fn missed(&self, ctx: &Ctx, bot: PlayerId, at: Vec3) -> Vec3 {
-        let off = 0.5 + 2.5 * (1.0 - ctx.temper(bot).skill);
+        let off = 0.5 + 2.5 * (1.0 - ctx.temper(bot).hand);
         let draw = |salt: u64| (bot_ai::roll(ctx, bot, AIM ^ salt) - 0.5) * 2.0 * off;
         bot_ai::v(at.x + draw(1), at.y + 0.3 * draw(2), at.z + draw(3))
     }
@@ -795,6 +846,7 @@ impl BedWars {
         if kit.fireballs == 0 || now < mind.throw_at {
             return None;
         }
+        let bot = self.fighters[index].player;
         let foe = foes
             .iter()
             .filter(|foe| (THROW.0..THROW.1).contains(&foe.far) && self.on_bridge(foe.at))
@@ -802,10 +854,10 @@ impl BedWars {
                 let last = self.bots.struck.get(&foe.player);
                 last.is_none_or(|&at| now >= at + VICTIM_REST)
             })
+            .filter(|foe| bot_ai::may_engage(ctx, bot, foe.player))
             .filter(|foe| self.spares_mates(ctx, index, foe.at))
             .filter(|foe| self.sees(feet, bot_ai::v(foe.at.x, foe.at.y + 0.9, foe.at.z)))
             .min_by(|a, b| a.far.total_cmp(&b.far))?;
-        let bot = self.fighters[index].player;
         // at the blocks under its feet
         let aim = self.missed(ctx, bot, bot_ai::v(foe.at.x, foe.at.y + 0.1, foe.at.z));
         mind.throw = Some((aim, Some(foe.player), kit.fireballs, now + 30));
@@ -853,7 +905,9 @@ impl BedWars {
             .filter(|&(away, _)| away < foe.far)
             .min_by(|a, b| a.0.total_cmp(&b.0))?
             .1;
-        self.dig(ctx, index, feet, mind, kit, cell)
+        let orders = self.dig(ctx, index, feet, mind, kit, cell);
+        self.bots.tally[team].cuts += u32::from(orders.is_some());
+        orders
     }
 
     /// Digs the block `cell` out, from one place until it is gone.
@@ -993,6 +1047,7 @@ impl BedWars {
                 })
                 .count();
             if kit.eggs < mind.eggs_had {
+                self.bots.tally[team].eggs += 1;
                 mind.egg_at = now + 30;
             }
             mind.eggs_had = kit.eggs;
@@ -1000,15 +1055,14 @@ impl BedWars {
                 // an egg lays its bridge
                 return Step::Go(bot_ai::go_to(edge, false));
             }
-            if kit.eggs > 0 && straight >= 7 {
-                if self.hold(ctx, bot, mind, item(common::BRIDGE_EGG)) {
-                    let aim = on_level([x + way[0] * 12, z + way[1] * 12]);
-                    return Step::Go(Orders {
-                        look_at: Some(bot_ai::v(aim.x, aim.y + 1.6, aim.z)),
-                        use_item: true,
-                        ..standing()
-                    });
-                }
+            if kit.eggs > 0 && straight >= 7 && self.hold(ctx, bot, mind, item(common::BRIDGE_EGG))
+            {
+                let aim = on_level([x + way[0] * 12, z + way[1] * 12]);
+                return Step::Go(Orders {
+                    look_at: Some(bot_ai::v(aim.x, aim.y + 1.6, aim.z)),
+                    use_item: true,
+                    ..standing()
+                });
             }
             // what it lays: its wool, else whatever it has
             let blocks = [
@@ -1085,6 +1139,7 @@ impl BedWars {
         foes: &[FoeSeen],
         now: u64,
     ) -> Option<Orders> {
+        let bot = self.fighters[index].player;
         let team = self.fighters[index].team;
         let target = self.bot_target(ctx, team, now)?;
         if !self.sides[target].bed {
@@ -1093,6 +1148,7 @@ impl BedWars {
             let prey = foes
                 .iter()
                 .filter(|foe| self.fighters[foe.index].team == target)
+                .filter(|foe| bot_ai::may_engage(ctx, bot, foe.player))
                 .min_by(|a, b| a.far.total_cmp(&b.far));
             let to = match prey {
                 Some(foe) => {
@@ -1104,7 +1160,11 @@ impl BedWars {
             return match self.travel(ctx, index, feet, mind, kit, to, 3, now) {
                 Step::Go(orders) => Some(orders),
                 Step::Arrived => {
-                    self.hold_sword(ctx, self.fighters[index].player, mind, kit);
+                    self.hold_sword(ctx, bot, mind, kit);
+                    // told to the others, who leave a person alone past a few at it
+                    let mut memory = ctx.mind(bot);
+                    memory.target = prey.map(|foe| foe.player);
+                    ctx.set_mind(bot, memory);
                     Some(match prey {
                         Some(foe) => bot_ai::hunt(foe.player),
                         None => bot_ai::go_to(on_level(to), false),
@@ -1196,6 +1256,10 @@ impl BedWars {
                     })
                     .min_by_key(|&(_, _, cost)| cost)
             });
+        let shut = self.bots.layers[target]
+            .iter()
+            .filter(|&&(cell, layer)| layer == 1 && self.placed.contains(&cell))
+            .count();
         let cost = breach.map_or(u32::MAX, |(_, _, cost)| cost);
         if known.is_none() {
             mind.breach = breach.map(|(goal, stand, cost)| (goal, stand, cost, now + 20));
@@ -1207,7 +1271,7 @@ impl BedWars {
         {
             mind.tnt = None;
         }
-        if mind.tnt.is_none() && kit.tnt > 0 && cost > WORTH_TNT {
+        if mind.tnt.is_none() && kit.tnt > 0 && shut >= WORTH_TNT {
             let near = |c: &Cell| {
                 bed.iter()
                     .map(|b| (0..3).map(|i| (b[i] - c[i]).abs()).sum::<i32>())
@@ -1256,7 +1320,7 @@ impl BedWars {
             mind.tnt = None;
         }
         // a fireball at the shell, from as far as it is
-        if kit.fireballs > 0 && cost > WORTH_TNT && now >= mind.throw_at {
+        if kit.fireballs > 0 && shut >= WORTH_TNT && now >= mind.throw_at {
             let aim = bot_ai::v_of(self.base(target).bed_centre());
             if bot_ai::distance(feet, aim) > THROW.0 - 0.5 && self.spares_mates(ctx, index, aim) {
                 let aim = self.missed(ctx, bot, aim);
@@ -1316,6 +1380,7 @@ impl BedWars {
             if far(arr(feet), base.upgrades_feet()) <= SHOP_NEAR && now >= mind.bought_at {
                 mind.bought_at = now + BUY_TICKS;
                 let _ = self.buy(ctx, bot, Some(ware.id()));
+                self.bots.tally[team].upgrades += 1;
             }
             return Some(Orders {
                 look_at: (bot_ai::across(feet, stand) < 1.0)
@@ -1326,7 +1391,7 @@ impl BedWars {
         let crystals = plan == Plan::Siege && role != Role::Runner;
         let goes = match role {
             Role::Runner => secs >= 45,
-            Role::Raider => crystals && (75..plan.sets_out()).contains(&secs),
+            Role::Raider | Role::Solo => crystals && (75..plan.sets_out()).contains(&secs),
             _ => false,
         };
         // the bed first, and enough to lay on its way
@@ -1344,12 +1409,13 @@ impl BedWars {
                 .min_by(|a, b| far(*a, from).total_cmp(&far(*b, from)))?
         };
         let enough = if crystals {
-            kit.crystals >= 2
+            // the price of a bridge egg
+            kit.crystals >= 1
         } else {
             diamonds >= price.unwrap_or(4).max(2)
         };
         // so long there, and home with what it has
-        let long = mind.errand.is_some_and(|since| now >= since + 40 * 20);
+        let long = mind.errand.is_some_and(|since| now >= since + 30 * 20);
         if enough || long {
             mind.errand = None;
             mind.errand_at = now + 20 * 20;
@@ -1365,11 +1431,16 @@ impl BedWars {
             Step::Arrived => {
                 mind.errand.get_or_insert(now);
                 // about the pad, not a post on it
-                let turn = (now / 70 + bot) as f32 * 2.4;
+                let turn = bot_ai::leaning(bot, now / 70) * std::f32::consts::TAU;
+                let about = if (now / 70).is_multiple_of(2) {
+                    0.8
+                } else {
+                    2.4
+                };
                 let at = bot_ai::v(
-                    drop[0] + 0.9 * turn.cos(),
+                    drop[0] + about * turn.cos(),
                     drop[1] - 0.1,
-                    drop[2] + 0.9 * turn.sin(),
+                    drop[2] + about * turn.sin(),
                 );
                 mind.watch.rest(now);
                 Some(bot_ai::go_to(at, false))
@@ -1409,6 +1480,10 @@ impl BedWars {
             if role != Role::Keeper {
                 // who goes out does not lay a bunker first
                 level = level.min(Level::Solid);
+            }
+            if role == Role::Solo && plan == Plan::Rush && secs < ALONE_SECS {
+                // alone, a rusher is out before it thinks of clay
+                level = Level::Express;
             }
             let blueprint: Vec<Brick> = shell(
                 &self.base(team),
@@ -1456,7 +1531,7 @@ impl BedWars {
             _ if !bed => true,
             Role::Raider => secs >= plan.sets_out() + late,
             Role::Solo => covered && secs >= plan.sets_out() + 10 + late,
-            Role::Escort => covered && mate_out,
+            Role::Escort => covered && (mate_out || secs >= plan.sets_out() + 30 + late),
             Role::Runner => secs >= plan.sets_out() + 120,
             // its bed keeps it, until the last of the beds
             Role::Keeper => secs >= 480,
@@ -1497,13 +1572,18 @@ impl BedWars {
                     f.team == team && f.player != bot && waits.is_some_and(|w| now < w.1 + 20)
                 });
             let enough = goes && now >= since + PATIENCE;
-            if !other && !enough && wished.must {
+            // the raider is off: along with it, with what it has
+            let along = role == Role::Escort
+                && goes
+                && bed
+                && needs.holes.is_some_and(|holes| kit.wool >= holes);
+            if !other && !enough && !along && wished.must {
                 mind.waits = Some((since, now));
                 return Some(self.wait_at_forge(index, feet, mind, now));
             }
             // it makes do without, but not without a block to bridge with
             let ready = needs.holes.is_some_and(|holes| kit.wool >= holes);
-            if !(goes && enough && ready) {
+            if !(goes && (enough || along) && ready) {
                 return None;
             }
         }
@@ -1545,7 +1625,7 @@ impl BedWars {
                 mind.brick = None;
             }
         }
-        if mind.brick.is_none() {
+        if mind.brick.is_none() && now >= mind.build_at {
             // no block in the face of anyone: a teammate is not walled in
             let people: Vec<Vec3> = self
                 .fighters
@@ -1572,6 +1652,9 @@ impl BedWars {
                 wants,
             );
             mind.brick = next.map(|(brick, stand)| (brick, stand, now + BRICK_TICKS));
+            if mind.brick.is_none() {
+                mind.build_at = now + 20;
+            }
         }
         let (brick, stand, _) = mind.brick?;
         if !self.hold(ctx, bot, mind, stuff_item(team, brick.stuff)) {

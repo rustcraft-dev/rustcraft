@@ -763,7 +763,7 @@ fn bedwars_alone_with_a_bot() {
 /// fireballs, when its bed broke) is in the mod's log, shown too. Opt-in: `just build-mods
 /// bedwars`, then `cargo test -p server --test it -- bots_pack::bedwars_round_measured --ignored
 /// --nocapture`, with `BEDWARS_SIZE` (`solo`, `duo`, `trio`, `squad`) and `BEDWARS_MAP` (`forge`,
-/// `orchard`, `glacier`).
+/// `orchard`, `glacier`), and `BEDWARS_SECS` to stop before the end of the round.
 #[test]
 #[ignore = "a measure of a whole round, a few minutes long"]
 fn bedwars_round_measured() {
@@ -795,11 +795,21 @@ fn bedwars_round_measured() {
     }
     until(&mut app, 60 * 20, "the go", playing);
     server::perf::take_mod_times();
+    let text = std::fs::read_to_string(pack_dir("bedwars").join(format!("maps/{laid}.ron")));
+    let saved = server::SavedMap::parse(&text.unwrap()).unwrap();
+    // the beds standing, by their base; the lowest corner of the map is `common::MAP_AT`
+    let bed = |app: &App, t: usize| {
+        let at = IVec3::new(-57, 48, -57) + saved.marks[&format!("bed{t}")];
+        map(app).chunks.get_block(at).is_some()
+    };
+    let mut beds: Vec<usize> = (0..8).filter(|&t| bed(&app, t)).collect();
+    let mut broken: Vec<(usize, u64)> = Vec::new();
     let mut per_tick: Vec<f32> = Vec::new();
     // where each bot last moved from, and since when
     let mut still: std::collections::BTreeMap<u64, (Vec3, u64)> = Default::default();
     let mut stops: Vec<(u64, u64, Vec3, String)> = Vec::new();
-    for tick in 0..14 * 60 * 20u64 {
+    let most: u64 = choice("BEDWARS_SECS", "840").parse().unwrap();
+    for tick in 0..most * 20 {
         if !results(&hub).is_empty() {
             break;
         }
@@ -810,6 +820,13 @@ fn bedwars_round_measured() {
                 .map(|t| t.1.total_ms)
                 .sum(),
         );
+        beds.retain(|&t| {
+            let stands = bed(&app, t);
+            if !stands {
+                broken.push((t, tick / 20));
+            }
+            stands
+        });
         let world = map(&app);
         for bot in world.bots.ids() {
             let Some(player) = world.players.get(&bot) else {
@@ -850,6 +867,7 @@ fn bedwars_round_measured() {
         at(0.99),
         at(1.0)
     );
+    eprintln!("  beds gone (base, second): {broken:?}");
     eprintln!("  {} stops over 10 s:", stops.len());
     for (since, secs, at, name) in &stops {
         eprintln!("    at {since} s, {secs} s, {at:.1}, {name}");

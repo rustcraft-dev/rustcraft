@@ -1531,6 +1531,7 @@ impl Game for BedWars {
     fn on_intro(&mut self, ctx: &mut Ctx) {
         let index = common::maps::pick(ctx.option(MAP_OPTION), ctx.now(), self.map);
         self.lay_map(ctx.host, index);
+        self.survey();
     }
 
     fn on_start(&mut self, ctx: &mut Ctx) {

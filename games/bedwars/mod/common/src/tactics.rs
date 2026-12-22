@@ -137,7 +137,7 @@ impl Plan {
             Plan::Siege => (60, 280),
             Plan::Diamonds => (60, 240),
             Plan::Pressure => (90, 330),
-            Plan::Rush => (150, 400),
+            Plan::Rush => (120, 400),
         };
         if secs >= bunker {
             Level::Bunker
@@ -326,6 +326,8 @@ pub fn wish(plan: Plan, role: Role, secs: u64, kit: &Kit, needs: &Needs) -> Opti
     let raids = needs.holes.is_some();
     let fights = matches!(role, Role::Raider | Role::Escort | Role::Solo);
     let rush = plan == Plan::Rush;
+    // alone, a rusher has the iron and the gold of one: it goes with the least
+    let bare = rush && role == Role::Solo;
     let mut list: Vec<(bool, bool, Ware)> = Vec::new();
     let mut add = |lacks: bool, must: bool, ware: Ware| list.push((lacks, must, ware));
     // the bed first
@@ -336,7 +338,11 @@ pub fn wish(plan: Plan, role: Role, secs: u64, kit: &Kit, needs: &Needs) -> Opti
             role == Role::Keeper,
             Copper,
         );
-        add(kit.clay < needs.clay.min(32), role != Role::Raider, Clay);
+        add(
+            kit.clay < needs.clay.min(32),
+            role != Role::Raider && !bare,
+            Clay,
+        );
     }
     add(kit.sword == 0, true, StoneSword);
     if raids {
@@ -344,17 +350,18 @@ pub fn wish(plan: Plan, role: Role, secs: u64, kit: &Kit, needs: &Needs) -> Opti
         let holes = needs.holes.unwrap_or(0);
         add(kit.pickaxe == 0, needs.hard || !rush, Pickaxe);
         add(kit.wool < (holes + 6).min(48), true, Wool);
-        add(kit.armour == 0, fights, BronzeArmour);
-        add(kit.tnt == 0, plan != Plan::Pressure && fights, Tnt);
+        // dressed for its first raid; back from a death, it does not wait for it
+        add(kit.armour == 0, fights && secs < 150 && !bare, BronzeArmour);
+        add(kit.tnt == 0, fights, Tnt);
         // a rusher's first raid is with two
-        let two = rush && role != Role::Escort && secs < 120;
+        let two = rush && role == Role::Raider && secs < 120;
         add(kit.tnt < 2 && fights, two, Tnt);
     }
     if plan == Plan::Pressure || role == Role::Keeper {
-        let must = plan == Plan::Pressure && fights && raids;
-        add(kit.fireballs == 0, must, Fireball);
+        let first = plan == Plan::Pressure && fights && secs < 130;
+        add(kit.fireballs == 0, first, Fireball);
     }
-    add(kit.armour == 0, !rush && fights, BronzeArmour);
+    add(kit.armour == 0, false, BronzeArmour);
     if plan == Plan::Siege {
         add(kit.eggs == 0 && raids, false, BridgeEgg);
     }
@@ -363,11 +370,7 @@ pub fn wish(plan: Plan, role: Role, secs: u64, kit: &Kit, needs: &Needs) -> Opti
         add(kit.sword < 3 && kit.crystals >= 4, false, DiamondSword);
     }
     let rich = secs > 90 || needs.last_stand;
-    add(
-        kit.armour < 2 && rich,
-        plan == Plan::Fortress && raids,
-        IronArmour,
-    );
+    add(kit.armour < 2 && rich, false, IronArmour);
     add(kit.sword < 2 && rich, false, IronSword);
     add(kit.apples < 1 && rich, needs.last_stand, GoldenApple);
     add(kit.pickaxe < 3 && kit.pickaxe > 0 && raids, false, Pickaxe);
@@ -410,12 +413,15 @@ pub enum Still {
 
 /// What the cell `at` of the saved map is to a body: nothing for the flowers.
 pub fn still(map: &MapDef, at: [i32; 3]) -> Still {
-    match build(map).name(at) {
-        None | Some("dandelion" | "poppy" | "heather" | "fern" | "tall_grass" | "ladder") => {
-            Still::Open
-        }
-        Some(name) if name.ends_with("fence") || name.ends_with("wall") => Still::Tall,
-        Some(_) => Still::Solid,
+    build(map).name(at).map_or(Still::Open, still_of)
+}
+
+/// What a block of a saved map is to a body.
+fn still_of(name: &str) -> Still {
+    match name {
+        "dandelion" | "poppy" | "heather" | "fern" | "tall_grass" | "ladder" => Still::Open,
+        _ if name.ends_with("fence") || name.ends_with("wall") => Still::Tall,
+        _ => Still::Solid,
     }
 }
 
@@ -433,11 +439,18 @@ enum Floor {
     Shut,
 }
 
-/// The ways across a map, at the height of its islands' top, for the teams in play.
+/// The ways across a map, at the height of its islands' top, for the teams in play, and what each
+/// cell a body goes through is: read once from the map, a look at a time after that.
 #[derive(Clone, Debug, Default)]
 pub struct Ways {
     floors: Vec<Floor>,
+    /// The cells of [`LEVELS`] levels from [`LOWEST`], a level after the other.
+    cells: Vec<Still>,
 }
+
+/// The levels a body of the round goes through: from under the islands' top to over their roofs.
+const LOWEST: i32 = SURFACE_Y - 3;
+const LEVELS: i32 = 14;
 
 const WIDTH: i32 = MAP_SIZE[0];
 /// What a step costs over what is laid, over the void (a block to lay), and through a block
@@ -450,16 +463,22 @@ const TURN: u32 = 1;
 impl Ways {
     /// The ways of `map` where the first `teams` bases stand, the others taken away.
     pub fn new(map: &MapDef, teams: usize) -> Self {
-        let bases = map.bases();
-        let gone = |x: i32, z: i32| bases[teams.min(8)..].iter().any(|base| base.holds(x, z));
-        let floors = (0..WIDTH * WIDTH)
+        let mut cells = vec![Still::Open; (WIDTH * WIDTH * LEVELS) as usize];
+        for ([x, y, z], name) in build(map).all() {
+            let level = y - LOWEST;
+            if let (true, Some(i)) = ((0..LEVELS).contains(&level), Self::index([x, z])) {
+                cells[(level * WIDTH * WIDTH) as usize + i] = still_of(name);
+            }
+        }
+        let mut ways = Self {
+            floors: Vec::new(),
+            cells,
+        };
+        ways.floors = (0..WIDTH * WIDTH)
             .map(|i| {
                 let (x, z) = (MAP_AT[0] + i % WIDTH, MAP_AT[2] + i / WIDTH);
-                if gone(x, z) {
-                    return Floor::Hole;
-                }
-                let free = (1..=2).all(|up| still(map, [x, SURFACE_Y + up, z]) == Still::Open);
-                match still(map, [x, SURFACE_Y, z]) {
+                let free = (1..=2).all(|up| ways.still([x, SURFACE_Y + up, z]) == Still::Open);
+                match ways.still([x, SURFACE_Y, z]) {
                     _ if !free => Floor::Shut,
                     Still::Solid => Floor::Ground,
                     Still::Open if !protected(map, [x, SURFACE_Y, z]) => Floor::Hole,
@@ -467,7 +486,39 @@ impl Ways {
                 }
             })
             .collect();
-        Self { floors }
+        ways.take_away(map, teams);
+        ways
+    }
+
+    /// Takes the bases past the first `teams` away.
+    pub fn take_away(&mut self, map: &MapDef, teams: usize) {
+        for base in &map.bases()[teams.min(8)..] {
+            let ([x0, _, z0], [x1, _, z1]) = base.region();
+            for (x, z) in (x0..=x1).flat_map(|x| (z0..=z1).map(move |z| (x, z))) {
+                let Some(i) = Self::index([x, z]).filter(|_| base.holds(x, z)) else {
+                    continue;
+                };
+                self.floors[i] = Floor::Hole;
+                for level in 0..LEVELS {
+                    self.cells[(level * WIDTH * WIDTH) as usize + i] = Still::Open;
+                }
+            }
+        }
+    }
+
+    /// What the cell `at` of the map is to a body, the bases of nobody taken away.
+    pub fn still(&self, [x, y, z]: [i32; 3]) -> Still {
+        let level = y - LOWEST;
+        match Self::index([x, z]) {
+            Some(i) if (0..LEVELS).contains(&level) => self
+                .cells
+                .get((level * WIDTH * WIDTH) as usize + i)
+                .copied()
+                .unwrap_or(Still::Open),
+            // the rock under the islands, and the sky
+            Some(i) if level < 0 && self.floors.get(i) == Some(&Floor::Ground) => Still::Solid,
+            _ => Still::Open,
+        }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -788,6 +839,26 @@ mod tests {
                 "{plan:?} {kit:?}"
             );
         }
+    }
+
+    /// The first need it cannot pay is what a bot waits at its forge for.
+    #[test]
+    fn a_rusher_alone_waits_for_less_than_the_raider_of_a_team() {
+        let kit = Kit {
+            wool: 32,
+            sword: 1,
+            pickaxe: 1,
+            tnt: 1,
+            ..Kit::default()
+        };
+        let needs = Needs {
+            clay: 18,
+            holes: Some(12),
+            ..Needs::default()
+        };
+        let waits = |role| wish(Plan::Rush, role, 80, &kit, &needs).is_some_and(|w| w.must);
+        assert!(waits(Role::Raider), "it goes with one TNT and no armour");
+        assert!(!waits(Role::Solo), "it waits at its forge, its raid ready");
     }
 
     #[test]

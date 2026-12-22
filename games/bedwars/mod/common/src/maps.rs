@@ -427,6 +427,11 @@ impl Built {
         self.cells.get(&at).copied()
     }
 
+    /// Every block, with its cell, in no order.
+    pub fn all(&self) -> impl Iterator<Item = ([i32; 3], &'static str)> + '_ {
+        self.cells.iter().map(|(&at, block)| (at, block.name))
+    }
+
     /// The name of the block in the cell `at`, none for air.
     pub fn name(&self, at: [i32; 3]) -> Option<&'static str> {
         self.get(at).map(|block| block.name)
