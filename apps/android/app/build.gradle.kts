@@ -39,7 +39,9 @@ android {
 
     buildTypes {
         getByName("release") {
-            isMinifyEnabled = false
+            // for the debug log lines alone, which `proguard-rules.pro` drops
+            isMinifyEnabled = true
+            proguardFiles("proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }

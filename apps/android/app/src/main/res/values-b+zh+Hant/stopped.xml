@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stopped">rustcraft 已停止。重新開啟即可繼續：你的世界會在遊玩時儲存。</string>
+    <string name="stopped_graphics">rustcraft 無法在此裝置上顯示畫面：圖形驅動程式缺少遊戲所需的功能（Vulkan 1.1）。系統更新或許可以解決。</string>
+</resources>

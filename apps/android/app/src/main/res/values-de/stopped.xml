@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stopped">rustcraft wurde beendet. Öffne es erneut, um weiterzuspielen: Deine Welten werden beim Spielen gespeichert.</string>
+    <string name="stopped_graphics">rustcraft kann auf diesem Gerät nichts darstellen: Dem Grafiktreiber fehlt, was das Spiel braucht (Vulkan 1.1). Ein Systemupdate kann helfen.</string>
+</resources>

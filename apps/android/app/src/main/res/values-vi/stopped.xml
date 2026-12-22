@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stopped">rustcraft đã dừng. Hãy mở lại để tiếp tục: các thế giới của bạn được lưu trong khi chơi.</string>
+    <string name="stopped_graphics">rustcraft không thể hiển thị trên thiết bị này: trình điều khiển đồ họa thiếu thứ trò chơi cần (Vulkan 1.1). Bản cập nhật hệ thống có thể bổ sung.</string>
+</resources>

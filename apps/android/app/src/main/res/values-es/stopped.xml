@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stopped">rustcraft se ha detenido. Ábrelo de nuevo para seguir: tus mundos se guardan mientras juegas.</string>
+    <string name="stopped_graphics">rustcraft no puede dibujar en este dispositivo: a su controlador gráfico le falta lo que el juego necesita (Vulkan 1.1). Una actualización del sistema puede añadirlo.</string>
+</resources>

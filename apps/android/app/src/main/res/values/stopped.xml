@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">rustcraft</string>
+    <string name="stopped">rustcraft has stopped. Open it again to go on: your worlds are saved as you play.</string>
+    <string name="stopped_graphics">rustcraft cannot draw on this device: its graphics driver lacks what the game needs (Vulkan 1.1). A system update may bring it.</string>
+</resources>

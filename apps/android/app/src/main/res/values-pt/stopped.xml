@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stopped">O rustcraft parou. Abra-o de novo para continuar: seus mundos são salvos enquanto você joga.</string>
+    <string name="stopped_graphics">O rustcraft não consegue desenhar neste aparelho: falta ao driver gráfico o que o jogo precisa (Vulkan 1.1). Uma atualização do sistema pode resolver.</string>
+</resources>

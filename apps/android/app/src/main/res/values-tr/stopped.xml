@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stopped">rustcraft durdu. Devam etmek için yeniden aç: dünyaların oynarken kaydedilir.</string>
+    <string name="stopped_graphics">rustcraft bu cihazda çizim yapamıyor: grafik sürücüsünde oyunun ihtiyaç duyduğu özellik (Vulkan 1.1) yok. Bir sistem güncellemesi bunu getirebilir.</string>
+</resources>

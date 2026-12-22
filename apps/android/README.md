@@ -53,7 +53,8 @@ key: the key never changes, and a build without it fails rather than sign with a
   2.0.2, the version whose C sources android-activity 0.6 builds into the library. It hides the
   system bars, draws the game under the notch and tells it the margins to keep clear of it
   (`ui/widgets/safe_area.rs`), turns Back into Escape (pause, close a menu) instead of
-  leaving the game, sets up the soft keyboard, and writes the
+  leaving the game, sends the keys to the game rather than to GameTextInput, which would keep them
+  all once the keyboard has shown, sets up the soft keyboard, copies to the clipboard, and writes the
   arguments of a development launch (`--es args "..."`, debuggable APKs only) to
   `files/launch-args.txt`.
 - **The data** (`crates/android/src/data.rs`): the APK carries the asset pack as
@@ -68,14 +69,20 @@ key: the key never changes, and a build without it fails rather than sign with a
   would leave a phone in landscape about 410.
 - **Text**: Bevy opens the soft keyboard when a text field takes the focus, but winit drops the
   text typed on it; `ui/widgets/soft_keyboard.rs` mirrors GameActivity's text state and the
-  focused field into one another, opens the keyboard only for a field that was touched, and
+  focused field into one another, the caret and the selection too, opens the keyboard only for a field that was touched, and
   slides the screen up so that the field stays in sight above it.
 - **First settings**: `VideoSettings::mobile()`: distance 6, no shadows, low shaders, flat
   clouds, no MSAA, 75 % render scale, 30 frames a second held by the adaptive quality.
 - **The background** (`crates/client/src/lifecycle.rs`): when Android suspends the app, a solo world is
-  saved and the sound stops until it comes back.
-- **Quitting**: when the game ends, its process ends too (`crates/android/src/lib.rs`): Android
-  would keep it for the next launch, and Bevy cannot start twice in one process.
+  saved and the sound stops until it comes back. Android may freeze the process meanwhile, the
+  embedded server with it: neither side counts more than a second of silence at once
+  (`network/pump.rs`, `SoloNetcode` in `crates/server/src/init.rs`), or the session would end on the
+  way back.
+- **Quitting**: when the game ends, its process ends too, after a panic as well
+  (`crates/android/src/lib.rs`; `StoppedActivity`, in a process of its own, then tells the player), and when Android destroys the activity (`MainActivity.onDestroy`):
+  Android would keep it for the next launch, and Bevy cannot start twice in one process.
+- **Secrets**: GameTextInput logs what is typed; a release APK is built without debug lines
+  (`app/proguard-rules.pro`). The backups leave the session of the account out (`res/xml/`).
 
 ## The emulator
 
@@ -90,5 +97,15 @@ adb shell input tap X Y; adb shell input swipe X1 Y1 X2 Y2 MS
 
 `input tap` presses for a few milliseconds, less than a frame of the emulator, and the menus
 miss such a touch; press with `input swipe X Y X Y 300`.
+
+What an older or newer Android does otherwise, and how to see it:
+
+- The image of Android 10 has no Vulkan that the game can use on every host: it then shows what a
+  phone without a fit driver does.
+- Back and the soft keyboard: try Android 12 and 14 too; Back is a key on the first, a callback from
+  Android 13 on.
+- A game frozen in the background: `adb shell am freeze --sticky dev.rustcraft.game`, half a minute,
+  then `adb shell am unfreeze --sticky dev.rustcraft.game`.
+- An activity made again: `adb shell settings put secure font_weight_adjustment 300`, then `0`.
 
 It says nothing of the speed of a phone's GPU: measure on a phone.

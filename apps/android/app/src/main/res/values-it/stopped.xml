@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stopped">rustcraft si è fermato. Riaprilo per continuare: i tuoi mondi vengono salvati mentre giochi.</string>
+    <string name="stopped_graphics">rustcraft non può disegnare su questo dispositivo: al driver grafico manca ciò che serve al gioco (Vulkan 1.1). Un aggiornamento del sistema può aggiungerlo.</string>
+</resources>

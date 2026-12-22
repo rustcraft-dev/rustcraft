@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stopped">rustcraft har stannat. Öppna det igen för att fortsätta: dina världar sparas medan du spelar.</string>
+    <string name="stopped_graphics">rustcraft kan inte rita på den här enheten: grafikdrivrutinen saknar det spelet behöver (Vulkan 1.1). En systemuppdatering kan hjälpa.</string>
+</resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stopped">rustcraft se zastavil. Pokračujte jeho opětovným otevřením: světy se ukládají během hraní.</string>
+    <string name="stopped_graphics">rustcraft na tomto zařízení nemůže vykreslovat: grafickému ovladači chybí, co hra potřebuje (Vulkan 1.1). Pomoci může aktualizace systému.</string>
+</resources>

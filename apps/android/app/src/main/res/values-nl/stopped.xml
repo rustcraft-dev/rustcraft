@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stopped">rustcraft is gestopt. Open het opnieuw om verder te gaan: je werelden worden tijdens het spelen opgeslagen.</string>
+    <string name="stopped_graphics">rustcraft kan niet tekenen op dit apparaat: het grafische stuurprogramma mist wat het spel nodig heeft (Vulkan 1.1). Een systeemupdate kan helpen.</string>
+</resources>

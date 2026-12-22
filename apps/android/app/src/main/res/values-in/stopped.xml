@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stopped">rustcraft berhenti. Buka lagi untuk melanjutkan: duniamu disimpan selama bermain.</string>
+    <string name="stopped_graphics">rustcraft tidak dapat menggambar di perangkat ini: driver grafisnya tidak memiliki yang dibutuhkan game (Vulkan 1.1). Pembaruan sistem mungkin membantu.</string>
+</resources>

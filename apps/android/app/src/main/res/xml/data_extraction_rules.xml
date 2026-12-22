@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What a backup keeps, and what goes to a new phone, from Android 12 on: the settings and the
+     worlds. Not the session of the account, a secret, nor the game's data, which the app writes
+     out again and which is larger than all a backup may hold -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path=".local/share/rustcraft/account.ron" />
+        <exclude domain="file" path="data" />
+        <exclude domain="file" path="data.new" />
+        <exclude domain="file" path="data.pack-name" />
+        <exclude domain="file" path="launch-args.txt" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path=".local/share/rustcraft/account.ron" />
+        <exclude domain="file" path="data" />
+        <exclude domain="file" path="data.new" />
+        <exclude domain="file" path="data.pack-name" />
+        <exclude domain="file" path="launch-args.txt" />
+    </device-transfer>
+</data-extraction-rules>

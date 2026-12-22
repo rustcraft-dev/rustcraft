@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stopped">rustcraft 已停止。重新打开即可继续：你的世界会在游玩时保存。</string>
+    <string name="stopped_graphics">rustcraft 无法在此设备上显示画面：图形驱动缺少游戏所需的功能（Vulkan 1.1）。系统更新或许可以解决。</string>
+</resources>

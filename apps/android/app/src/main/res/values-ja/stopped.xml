@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stopped">rustcraft が停止しました。もう一度開くと続けられます。ワールドはプレイ中に保存されています。</string>
+    <string name="stopped_graphics">この端末では rustcraft を描画できません。ゲームに必要な機能（Vulkan 1.1）がグラフィックドライバーにありません。システムの更新で使えるようになる場合があります。</string>
+</resources>

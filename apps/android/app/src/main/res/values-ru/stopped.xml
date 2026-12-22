@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stopped">rustcraft остановился. Откройте его снова, чтобы продолжить: миры сохраняются во время игры.</string>
+    <string name="stopped_graphics">rustcraft не может рисовать на этом устройстве: в графическом драйвере нет того, что нужно игре (Vulkan 1.1). Может помочь обновление системы.</string>
+</resources>

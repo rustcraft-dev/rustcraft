@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stopped">rustcraft przestał działać. Otwórz go ponownie, aby kontynuować: światy są zapisywane podczas gry.</string>
+    <string name="stopped_graphics">rustcraft nie może rysować na tym urządzeniu: sterownikowi grafiki brakuje tego, czego potrzebuje gra (Vulkan 1.1). Może pomóc aktualizacja systemu.</string>
+</resources>

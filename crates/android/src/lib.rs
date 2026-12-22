@@ -17,6 +17,31 @@ mod data;
 #[cfg(target_os = "android")]
 #[bevy::prelude::bevy_main]
 fn main() {
+    // a panic of this thread would unwind past the `_exit` below, and leave a process that Android
+    // keeps for the next launch: Bevy cannot start in it again. The hooks have reported it
+    let ended = std::panic::catch_unwind(run);
+    if let Err(panic) = &ended {
+        // the player is told, and Android not to start the game again by itself: it would, as the
+        // process dies, without end where the game cannot start
+        let said = panic
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| panic.downcast_ref::<&str>().copied())
+            .unwrap_or_default();
+        let no_gpu = said.contains("Unable to find a GPU");
+        client::platform::activity::tell("stopped", no_gpu.into());
+    }
+    // the game has ended (Quit, or the activity destroyed): the process ends with it. Android
+    // keeps an app's process for its next launch, which would call this again in it, and Bevy
+    // cannot start twice in one process (its statics, the old activity's app): it crashes.
+    // `_exit`, not `exit`: the C++ destructors `exit` runs free Java references from this
+    // thread, which Android's checks of JNI abort on.
+    // SAFETY: ends the process; nothing runs after it
+    unsafe { libc::_exit(if ended.is_ok() { 0 } else { 101 }) }
+}
+
+#[cfg(target_os = "android")]
+fn run() {
     let app = bevy::android::ANDROID_APP
         .get()
         .expect("bevy_main hands the app over before main");
@@ -76,11 +101,4 @@ fn main() {
         threads: server::perf::threads,
     });
     let _ = client::run();
-    // the game has ended (Quit, or the activity destroyed): the process ends with it. Android
-    // keeps an app's process for its next launch, which would call this again in it, and Bevy
-    // cannot start twice in one process (its statics, the old activity's app): it crashes.
-    // `_exit`, not `exit`: the C++ destructors `exit` runs free Java references from this
-    // thread, which Android's checks of JNI abort on.
-    // SAFETY: ends the process; nothing runs after it
-    unsafe { libc::_exit(0) }
 }

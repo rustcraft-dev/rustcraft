@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What a backup keeps before Android 12: as data_extraction_rules.xml -->
+<full-backup-content>
+    <exclude domain="file" path=".local/share/rustcraft/account.ron" />
+    <exclude domain="file" path="data" />
+    <exclude domain="file" path="data.new" />
+    <exclude domain="file" path="data.pack-name" />
+    <exclude domain="file" path="launch-args.txt" />
+</full-backup-content>

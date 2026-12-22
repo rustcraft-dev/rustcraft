@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stopped">rustcraft s’est arrêté. Rouvrez-le pour continuer : vos mondes sont enregistrés pendant la partie.</string>
+    <string name="stopped_graphics">rustcraft ne peut rien afficher sur cet appareil : il manque à son pilote graphique ce dont le jeu a besoin (Vulkan 1.1). Une mise à jour du système peut l’apporter.</string>
+</resources>
