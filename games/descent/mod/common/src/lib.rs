@@ -24,6 +24,8 @@ use std::fmt::Write;
 
 use serde::{Deserialize, Serialize};
 
+pub mod tactics;
+
 pub const TICKS_PER_SECOND: u64 = 20;
 /// The levels of the run.
 pub const LEVELS: usize = 5;

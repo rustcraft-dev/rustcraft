@@ -122,6 +122,9 @@ struct Descent {
     choice: Option<(Choice, u64)>,
     /// Whether the cordée was told its ember is dying.
     warned: bool,
+    /// When the power of the guardian is expected again, once it struck: what the bots count.
+    #[serde(default)]
+    power_ready: Option<u64>,
 }
 
 impl Descent {
@@ -406,6 +409,7 @@ impl Descent {
             return;
         };
         self.fight = Some(fight);
+        self.power_ready = None;
         self.step = Step::Guardian;
         let count = common::escort(self.level, self.cordee.len());
         for &cell in &common::ESCORT[..count] {
@@ -640,6 +644,7 @@ impl Game for Descent {
             brazier: None,
             choice: None,
             warned: false,
+            power_ready: None,
         }
     }
 
@@ -709,6 +714,7 @@ impl Game for Descent {
             }
             Step::Guardian => {
                 self.barred(ctx, now);
+                self.count_power(ctx, now);
                 let viewers = ctx.connected();
                 let state = self
                     .fight
