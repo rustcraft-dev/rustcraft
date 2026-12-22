@@ -9,19 +9,35 @@ use crate::consent::AccountKey;
 pub type Private = Vec<(String, &'static str)>;
 
 /// The game folder and the home folder, the longest first, so that the game folder goes before the
-/// home folder holding it; then the session of the account.
+/// home folder holding it; then the session of the account. Each folder also as `{:?}` writes it,
+/// which most lines of the log do: the backslashes of Windows are doubled there.
 pub fn private(game_folder: &Path) -> Private {
-    let mut all = vec![(game_folder.display().to_string(), "<game folder>")];
+    let mut folders = vec![(game_folder.display().to_string(), "<game folder>")];
     for home in ["HOME", "USERPROFILE"] {
         if let Some(home) = std::env::var_os(home) {
-            all.push((home.to_string_lossy().into_owned(), "~"));
+            folders.push((home.to_string_lossy().into_owned(), "~"));
         }
     }
+    let mut all = as_written(folders);
     if let Some(account) = AccountKey::load(game_folder) {
         all.push((account.session, "<session>"));
     }
     all.retain(|(text, _)| text.len() > 2);
     all.sort_by_key(|(text, _)| std::cmp::Reverse(text.len()));
+    all
+}
+
+/// `folders`, and each as `{:?}` writes it when that differs.
+fn as_written(folders: Private) -> Private {
+    let mut all = Private::new();
+    for (folder, with) in folders {
+        let quoted = format!("{folder:?}");
+        let quoted = &quoted[1..quoted.len() - 1];
+        if quoted != folder {
+            all.push((quoted.to_string(), with));
+        }
+        all.push((folder, with));
+    }
     all
 }
 
@@ -60,6 +76,22 @@ mod tests {
             scrub_json(&json, &private),
             r#"{"log":"<game folder>\\a.ron and ~\\b"}"#
         );
+    }
+
+    #[test]
+    fn a_path_of_windows_loses_the_player_s_name_however_the_log_writes_it() {
+        let folder = "C:\\Users\\ann\\rc";
+        let private = private(Path::new(folder));
+        for said in [
+            format!("Not read: {:?}", format!("{folder}\\video.ron")),
+            format!("Not read: {folder}\\video.ron"),
+        ] {
+            let sent = scrub(&said, &private);
+            assert!(!sent.contains("ann"), "{sent}");
+            let json = serde_json::json!({ "log": said }).to_string();
+            let sent = scrub_json(&json, &private);
+            assert!(!sent.contains("ann"), "{sent}");
+        }
     }
 
     #[test]
