@@ -11,6 +11,8 @@
 //! of the course can be made with the player's physics (`shared::players::constants`).
 
 use rustcraft_minigame_kit::race::Track;
+
+pub mod pace;
 pub use rustcraft_minigame_kit::race::{
     action_bar, clock, gate_places, ranking, sidebar, Gate, Medal, Medals, Run, CHECKPOINTS,
     FINISH, SECTIONS,
@@ -480,11 +482,7 @@ impl Course {
         let mut ideal_ms = [0; 2];
         for section in 0..SECTIONS {
             let (a, b) = (checkpoint(section), checkpoint(section + 1));
-            let side = if section.is_multiple_of(2) {
-                1
-            } else {
-                -1
-            };
+            let side = if section.is_multiple_of(2) { 1 } else { -1 };
             for (index, line) in [Line::Normal, Line::Expert].into_iter().enumerate() {
                 let laid = (0..256)
                     .find_map(|attempt: u64| {

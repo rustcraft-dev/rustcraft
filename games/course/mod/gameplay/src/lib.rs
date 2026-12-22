@@ -56,6 +56,9 @@ struct Maze {
     /// the expert line of the section for the normal one.
     #[serde(default)]
     bot_falls: Vec<(PlayerId, usize, u32)>,
+    /// The line each bot chose in each section it came to: whether the expert one.
+    #[serde(default)]
+    bot_lines: Vec<(PlayerId, usize, bool)>,
 }
 
 fn vec3([x, y, z]: [f32; 3]) -> Vec3 {
@@ -102,6 +105,7 @@ impl Game for Maze {
             course: Course::new(),
             race: Race::new(TIME_LIMIT_SECS),
             bot_falls: Vec::new(),
+            bot_lines: Vec::new(),
         }
     }
 
@@ -147,6 +151,7 @@ impl Game for Maze {
 
     fn on_start(&mut self, ctx: &mut Ctx) {
         self.bot_falls.clear();
+        self.bot_lines.clear();
         self.race.start(ctx, &self.course, "course.chat.welcome");
     }
 
