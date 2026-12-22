@@ -24,6 +24,7 @@ use super::skins::{spawn_home_preview, HomePreview, HOME_PREVIEW_WIDTH_VH, SKINS
 use super::MenuState;
 use crate::network::leave::QuitRequested;
 use crate::network::CurrentPlayerProfile;
+use crate::platform::CAN_QUIT;
 use crate::state::KeyMap;
 use crate::ui::assets::{load_font, load_title_image, MONO_FONT_PATH};
 use crate::ui::settings::InterfaceSettings;
@@ -133,14 +134,14 @@ pub fn current_build_label() -> String {
 }
 
 /// The key hints of the main menu, as their keys and their action, with the key that opens the
-/// friends when it has one. In a page, which cannot quit, without the last, Esc to quit.
+/// friends when it has one. Where the game cannot quit (`CAN_QUIT`), without the last, Esc to quit.
 fn main_hints(friends_key: Option<&str>) -> Vec<(&str, &str)> {
     let (last, first) = MAIN_HINTS.split_last().expect("the hints of the main menu");
     first
         .iter()
         .map(|hint| (hint.keys, hint.action))
         .chain(friends_key.map(|key| (key, FRIENDS_HINT)))
-        .chain((!IS_WEB).then_some((last.keys, last.action)))
+        .chain(CAN_QUIT.then_some((last.keys, last.action)))
         .collect()
 }
 
@@ -351,8 +352,8 @@ pub fn home_setup(
     ];
     for (label, action) in pair_buttons
         .into_iter()
-        // a page quits nothing
-        .filter(|(_, action)| !(IS_WEB && *action == MainMenuButton::Quit))
+        // neither a page nor iOS quits
+        .filter(|(_, action)| CAN_QUIT || *action != MainMenuButton::Quit)
     {
         commands
             .spawn((

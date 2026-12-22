@@ -11,6 +11,10 @@ pub const IS_IOS: bool = cfg!(target_os = "ios");
 /// its controls are those of a touch screen.
 pub const IS_MOBILE: bool = IS_ANDROID || IS_IOS;
 
+/// Whether the game can close itself: not in a page, nor on iOS, where an app stays until the
+/// player closes it (winit ignores the exit there).
+pub const CAN_QUIT: bool = !crate::web::IS_WEB && !IS_IOS;
+
 /// Whether the fingers are the input the device is played with first: the touch controls show
 /// from the start, before any touch, and the hints of keyboard keys are left out.
 pub const TOUCH_FIRST: bool = IS_MOBILE;
