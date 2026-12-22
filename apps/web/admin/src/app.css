@@ -463,6 +463,8 @@ code.action[data-tone='danger'] {
 /* Tables */
 
 .table-wrap {
+	/* holds the texts hidden in its cells, which else widen the page */
+	position: relative;
 	overflow-x: auto;
 	-webkit-overflow-scrolling: touch;
 }
