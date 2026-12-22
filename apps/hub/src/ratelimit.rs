@@ -399,14 +399,25 @@ impl LoginLimiter {
 /// comes on top of [`LoginLimiter`], whose limits are per address, so that guesses spread over
 /// many addresses still stop. Like it, an attempt counts as failed from the start, and a success
 /// takes it back.
+///
+/// The addresses an admin logged in from pass it, so that a stranger who knows the name cannot
+/// lock its owner out: guesses from there still stop at the limits of [`LoginLimiter`]. They are
+/// kept in memory, and forgotten when the hub restarts.
 pub struct AdminLoginLimiter {
     failures: Mutex<SlidingWindow<String>>,
+    /// The addresses (by subnet) each name last logged in from, the oldest first.
+    known: Mutex<HashMap<String, VecDeque<(IpAddr, Instant)>>>,
 }
+
+/// The addresses kept per admin, and for how long after a login.
+const KNOWN_ADDRESSES: usize = 8;
+const KNOWN_ADDRESS_AGE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
 impl Default for AdminLoginLimiter {
     fn default() -> Self {
         Self {
             failures: Mutex::new(SlidingWindow::new(20, Duration::from_secs(60 * 60))),
+            known: Mutex::default(),
         }
     }
 }
@@ -418,11 +429,18 @@ pub struct AdminLoginAttempt {
 }
 
 impl AdminLoginLimiter {
-    /// Counts an attempt at `now` as failed, or refuses it once 20 failed in the last hour.
-    pub fn attempt(&self, username: &str, now: Instant) -> Result<AdminLoginAttempt, AppError> {
+    /// Counts an attempt at `now` as failed, or refuses it once 20 failed in the last hour,
+    /// unless `username` logged in from `ip` lately.
+    pub fn attempt(
+        &self,
+        username: &str,
+        ip: IpAddr,
+        now: Instant,
+    ) -> Result<AdminLoginAttempt, AppError> {
         let name = username.to_lowercase();
+        let known = self.knows(&name, subnet(ip), now);
         let mut failures = self.failures.lock().unwrap();
-        if let Some(wait) = failures.retry_after(&name, now) {
+        if let Some(wait) = failures.retry_after(&name, now).filter(|_| !known) {
             return Err(AppError::new(
                 ErrorCode::RateLimited,
                 "Too many failed logins to this admin account. Try again later.",
@@ -441,9 +459,33 @@ impl AdminLoginLimiter {
             .forget(&attempt.name, attempt.at);
     }
 
-    /// Forgets the names with no recent failure.
+    fn knows(&self, name: &str, ip: IpAddr, now: Instant) -> bool {
+        self.known.lock().unwrap().get(name).is_some_and(|known| {
+            known.iter().any(|&(address, at)| {
+                address == ip && now.saturating_duration_since(at) < KNOWN_ADDRESS_AGE
+            })
+        })
+    }
+
+    /// Keeps `ip` as an address of the admin `username`, who logged in from it at `now`.
+    pub fn remember(&self, username: &str, ip: IpAddr, now: Instant) {
+        let ip = subnet(ip);
+        let mut known = self.known.lock().unwrap();
+        let addresses = known.entry(username.to_lowercase()).or_default();
+        addresses.retain(|&(address, _)| address != ip);
+        addresses.push_back((ip, now));
+        if addresses.len() > KNOWN_ADDRESSES {
+            addresses.pop_front();
+        }
+    }
+
+    /// Forgets the names with no recent failure, and the addresses with no recent login.
     pub fn prune(&self, now: Instant) {
         self.failures.lock().unwrap().prune(now);
+        self.known.lock().unwrap().retain(|_, addresses| {
+            addresses.retain(|&(_, at)| now.saturating_duration_since(at) < KNOWN_ADDRESS_AGE);
+            !addresses.is_empty()
+        });
     }
 }
 
@@ -1007,19 +1049,40 @@ mod tests {
     fn failed_admin_logins_are_limited_per_name_from_every_address() {
         let limiter = AdminLoginLimiter::default();
         let now = Instant::now();
+        let here = ip("203.0.113.1");
         for _ in 0..30 {
-            limiter.forgive(limiter.attempt("Alex", now).unwrap());
+            limiter.forgive(limiter.attempt("Alex", here, now).unwrap());
         }
         for _ in 0..20 {
-            limiter.attempt("Alex", now).unwrap();
+            limiter.attempt("Alex", here, now).unwrap();
         }
-        let error = limiter.attempt("alex", now).err().unwrap();
+        let error = limiter.attempt("alex", here, now).err().unwrap();
         assert_eq!(error.code, ErrorCode::RateLimited);
         assert_eq!(error.retry_after, Some(3600));
-        assert!(limiter.attempt("Sam", now).is_ok(), "per name");
+        assert!(limiter.attempt("Sam", here, now).is_ok(), "per name");
         assert!(limiter
-            .attempt("Alex", now + Duration::from_secs(3600))
+            .attempt("Alex", here, now + Duration::from_secs(3600))
             .is_ok());
+    }
+
+    #[test]
+    fn an_address_an_admin_logged_in_from_is_not_locked_out_by_others() {
+        let limiter = AdminLoginLimiter::default();
+        let now = Instant::now();
+        let home = ip("203.0.113.1");
+        let stranger = ip("198.51.100.1");
+        limiter.remember("Alex", home, now);
+        limiter.remember("Sam", stranger, now);
+        while limiter.attempt("alex", stranger, now).is_ok() {}
+        assert!(limiter.attempt("alex", home, now).is_ok());
+        assert!(
+            limiter.attempt("alex", stranger, now).is_err(),
+            "the address of another admin is none of Alex's"
+        );
+        let later = now + KNOWN_ADDRESS_AGE;
+        limiter.prune(later);
+        while limiter.attempt("alex", stranger, later).is_ok() {}
+        assert!(limiter.attempt("alex", home, later).is_err(), "forgotten");
     }
 
     #[test]

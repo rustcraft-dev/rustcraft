@@ -369,6 +369,11 @@ async fn failed_admin_logins_are_limited_per_name_across_addresses() {
     let hub = TestHub::start().await;
     new_admin(&hub, "Alex").await;
     new_admin(&hub, "Sam").await;
+    let home = "203.0.113.77:4000";
+    assert_eq!(
+        log_in_from(&hub, home, "Alex", PASSWORD).await.status(),
+        200
+    );
     // One guess from each of 20 addresses: the game's limits, per address, never trip.
     for i in 0..20 {
         let peer = format!("198.51.100.{i}:4000");
@@ -393,6 +398,11 @@ async fn failed_admin_logins_are_limited_per_name_across_addresses() {
         .filter(|(_, action, _, _)| action == "login_failed")
         .count();
     assert_eq!(failures, 20);
+    // The admin's own address still gets in.
+    assert_eq!(
+        log_in_from(&hub, home, "Alex", PASSWORD).await.status(),
+        200
+    );
     // Another admin, and the game's login of the same account, are not held back.
     assert_eq!(
         log_in_from(&hub, "198.51.100.201:4000", "Sam", PASSWORD)

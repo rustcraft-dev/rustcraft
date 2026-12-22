@@ -339,7 +339,7 @@ async fn log_in(
     // Before the costly hash, and before the game's limiter, which counts per address.
     let attempt = state
         .admin_logins
-        .attempt(&request.username, Instant::now())?;
+        .attempt(&request.username, ip, Instant::now())?;
     let account = credentials_by_name(&state.db, &request.username).await?;
     let account = authenticate(
         &state,
@@ -371,6 +371,9 @@ async fn log_in(
         tx.commit().await?;
         return Err(not_an_admin());
     }
+    state
+        .admin_logins
+        .remember(&request.username, ip, Instant::now());
     // The session the browser held before, if any, ends: a login always starts a new one.
     if let Some(old) = admin_cookie(&headers) {
         if let Some((id, username)) = sessions::delete_admin(&mut tx, &old).await? {
