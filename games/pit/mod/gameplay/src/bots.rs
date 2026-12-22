@@ -1,10 +1,10 @@
 //! The Pit's bots: each chooses once per stratum the spot it steers its fall over
 //! (`common::tactics`), and slams there. In a race it takes the way that stops it the least; in
 //! a round for points it goes for the ember hearts, the rings and the targets of the ledges,
-//! until the ceiling is on its heels. A good diver looks two or three strata down, for a slam
-//! goes through all the glass under it; a weak one sees only the next. Falling at magma it
-//! cannot steer clear of, it looks down and blows a gust or two, which brakes it and throws it
-//! towards its way.
+//! until the ceiling is on its heels. A good diver looks many strata down, for a slam goes
+//! through all the glass under it and nothing stops it; a weak one sees only the next two. Each
+//! takes a moment to see where it goes before it slams. Falling at magma it cannot steer clear
+//! of, it looks down and blows a gust or two, which brakes it and throws it towards its way.
 //!
 //! Stood on a floor of glass, it waits over its way for it to crack; stood on a ledge, it walks
 //! off it at the opening nearest. It misses taps now and then, and gusts too late, as skilled as
@@ -48,7 +48,8 @@ fn opening(stratum: &Stratum, x: f32, z: f32) -> Option<(f32, f32)> {
 
 impl Pit {
     /// The way of the bot `bot` in `fall`, chosen again at each stratum and now and then above
-    /// it: kept in its mind, the stratum in `step`, the target in `target`.
+    /// it: kept in its mind, the stratum in `step`, the target in `target`, the tick it has taken the stratum in
+    /// at in `target_until`.
     fn bot_way(&self, ctx: &mut Ctx, bot: PlayerId, fall: &Fall, stratum: i32) -> Option<Way> {
         let now = ctx.elapsed_ticks();
         let mut mind = ctx.mind(bot);
@@ -58,6 +59,10 @@ impl Pit {
                 .filter(|&target| self.targets[target].mob.is_some())
                 .collect();
             let way = tactics::way(&self.layout, fall, &standing);
+            if mind.step != index as u32 {
+                let skill = ctx.temper(bot).skill;
+                mind.target_until = now + tactics::reaction(skill, bot_ai::noise(bot ^ now));
+            }
             mind.step = index as u32;
             mind.until = now + RETHINK_TICKS;
             mind.goal = way.map(|way| [way.x, stratum as f32, way.z]);
@@ -106,7 +111,7 @@ impl Pit {
         let fall = Fall {
             feet: at,
             reach: tactics::reach(drop, falling),
-            view: 1 + (2.0 * skill).round() as usize,
+            view: 2 + (4.0 * skill).round() as usize,
             greed: tactics::greed(self.mode != Mode::Multi(Goal::Race), gap, boldness),
         };
         let opening = opening(stratum, feet.x, feet.z);
@@ -152,7 +157,8 @@ impl Pit {
         let worth_it = crush || (end != End::Magma && broken > 0 && self.glass_below(at).is_some());
         // greedy, it waits to be over its prize; in a hurry any glass will do
         let there = across <= ALIGNED || (fall.greed < 0.5 && way.target.is_none());
-        if !air.on_ground && drop >= SLAM_ROOM && worth_it && there {
+        let ready = now >= ctx.mind(bot).target_until;
+        if !air.on_ground && drop >= SLAM_ROOM && worth_it && there && ready {
             // a tap of sneak: pressed a tick, let go the next
             orders.sneak =
                 now.is_multiple_of(2) && !bot_ai::blunders(ctx, bot, MISSED ^ (now / 10));
