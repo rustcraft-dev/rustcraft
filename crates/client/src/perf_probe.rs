@@ -32,6 +32,10 @@
 //! blue one BLOCKS blocks before the player, and looks into it from the settling on
 //! (`face_portals`): the views through it, one in the other, down to the last level.
 //!
+//! `RUSTCRAFT_PERF_TOUR=SECS:X,Y,Z;X,Y,Z...` takes the player from one place to the next every
+//! SECS seconds of the measure, over and over (`tour`): the land comes in anew at each one, and
+//! what was known of a place is found again when it comes back to it.
+//!
 //! `RUSTCRAFT_PERF_INVENTORY=SECS` opens the inventory, then closes it, one or the other every
 //! SECS seconds of the measure (`toggle_inventory`), with the frame times of each phase as a
 //! line; the item browser is docked beside it in a window wide enough (`RUSTCRAFT_WINDOW`).
@@ -166,6 +170,7 @@ pub fn plugin(app: &mut App) {
     app.add_systems(PreUpdate, fly.after(bevy::input::InputSystems));
     app.add_systems(PreUpdate, shoot_portals.after(bevy::input::InputSystems));
     app.add_systems(PreUpdate, face_portals.after(bevy::input::InputSystems));
+    app.add_systems(PreUpdate, tour);
     app.add_systems(PreUpdate, toggle_inventory.after(bevy::input::InputSystems));
     app.add_systems(
         Update,
@@ -909,6 +914,41 @@ fn fly(
         }
         _ => {}
     }
+}
+
+/// `RUSTCRAFT_PERF_TOUR=SECS:X,Y,Z;X,Y,Z...`: while the measure lasts, sends `/tp X Y Z` to the
+/// next of the places every SECS seconds, the first at once, each written as a line. The player
+/// is to be flying (`RUSTCRAFT_PERF_FLY`), or it falls to the ground.
+fn tour(
+    mut probe: ResMut<Probe>,
+    mut state: Local<(usize, Option<Instant>)>,
+    client: Option<ResMut<bevy_renet::RenetClient>>,
+) {
+    use crate::network::SendGameMessageExtension;
+    let Ok(tour) = std::env::var("RUSTCRAFT_PERF_TOUR") else {
+        return;
+    };
+    let (Some(mut client), Some((secs, places))) = (client, tour.split_once(':')) else {
+        return;
+    };
+    let secs: f64 = secs.parse().unwrap();
+    let (next, last) = &mut *state;
+    if !matches!(probe.phase, Phase::Measuring(_))
+        || last.is_some_and(|last| last.elapsed().as_secs_f64() < secs)
+    {
+        return;
+    }
+    let places: Vec<&str> = places.split(';').collect();
+    let place = places[*next % places.len()];
+    client.send_game_message(shared::messages::ClientToServerMessage::ChatMessage(
+        shared::messages::ChatMessageRequest {
+            content: format!("/tp {}", place.replace(',', " ")),
+        },
+    ));
+    let line = json!({"tour": place, "t": probe.started.elapsed().as_secs_f64()});
+    probe.out.write_all(format!("{line}\n").as_bytes()).unwrap();
+    *next += 1;
+    *last = Some(Instant::now());
 }
 
 /// How long the chunks held and the meshes shown must stay the same for the loading to be over:
