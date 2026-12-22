@@ -341,6 +341,45 @@ fn a_round_is_full_of_bots_as_soon_as_a_player_joins_up_to_the_catalogue_max() {
     }
 }
 
+/// The option Bot difficulty is there in the waiting room of each game with bots, and changes
+/// the hands of the bots waiting there.
+#[test]
+fn the_difficulty_sets_the_hands_of_the_bots_of_each_game() {
+    let others = [
+        (
+            "pit",
+            (IVec3::new(-1, 9, -1), IVec3::new(0, 11, 1)),
+            Vec3::new(0.5, 182.0, 15.5),
+        ),
+        (
+            "weightless",
+            (IVec3::new(-3, 3, -3), IVec3::new(2, 8, 2)),
+            Vec3::new(0.0, 65.0, 0.0),
+        ),
+        (
+            "skyblock",
+            (IVec3::new(-1, 2, -1), IVec3::new(0, 5, 0)),
+            Vec3::new(0.5, 65.0, 0.5),
+        ),
+    ];
+    let content = content();
+    for (pack, chunks, spawn) in WAITING_ROOMS.into_iter().chain(others) {
+        let hub = hub();
+        let mut app = game_server(pack, content.path(), &hub, chunks, spawn);
+        until(&mut app, 30 * 20, "a bot", |app| !bots(app).is_empty());
+        let mut hands = |difficulty: &str| -> f32 {
+            let line = format!("option difficulty {difficulty}");
+            assert_eq!(command(&mut app, &line), Some(String::new()), "{pack}");
+            ticks(&mut app, 1);
+            let map = map(&app);
+            let skill = |id| map.bots.get(id).map_or(0.0, |bot| bot.style.skill);
+            map.bots.ids().into_iter().map(skill).fold(0.0, f32::max)
+        };
+        let (relaxed, tough) = (hands("relaxed"), hands("tough"));
+        assert!(relaxed < tough, "{pack}: {relaxed} {tough}");
+    }
+}
+
 #[test]
 fn collapse_alone_with_a_bot() {
     let content = content();
