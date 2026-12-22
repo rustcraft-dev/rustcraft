@@ -802,7 +802,16 @@ fn handle_client_messages_system(
         Option<ResMut<ContentFiles>>,
         Option<ResMut<crate::agent::AgentBridge>>,
     ),
-    (mut commands, loaded, mut transfers, mut rules, mut chat_rate, realm, parties): (
+    (
+        mut commands,
+        loaded,
+        mut transfers,
+        mut rules,
+        mut chat_rate,
+        realm,
+        parties,
+        mut command_rate,
+    ): (
         Commands,
         Option<Res<LoadedGenerator>>,
         ResMut<PendingTransfers>,
@@ -810,6 +819,7 @@ fn handle_client_messages_system(
         ResMut<ChatRate>,
         Option<Res<super::realm::RealmEvents>>,
         Option<Res<super::party::Parties>>,
+        Local<CommandRate>,
     ),
 ) {
     shared::perf_scope!("server.net.messages");
@@ -955,6 +965,21 @@ fn handle_client_messages_system(
                     }
                 }
                 ClientToServerMessage::ChatMessage(chat_msg) => {
+                    // a solo world's player bothers nobody
+                    let name = (clients.lobby.players.get(&client_id))
+                        .filter(|_| super::commands::command_line(&chat_msg.content).is_some())
+                        .filter(|_| !config.is_owner(client_id))
+                        .map(|player| player.name.as_str());
+                    let allowed = name.map_or(CommandAllowed::Yes, |name| {
+                        command_rate.ask(name, std::time::Instant::now())
+                    });
+                    if let CommandAllowed::No { tell } = allowed {
+                        if tell {
+                            let answer = COMMANDS_TOO_FAST.to_string();
+                            handlers::answer_command(&mut server, client_id, answer);
+                        }
+                        continue;
+                    }
                     if let Some(answer) = chat_message!(clients, client_id, chat_msg) {
                         handlers::answer_command(&mut server, client_id, answer);
                     }
@@ -1019,10 +1044,6 @@ fn handle_client_messages_system(
                     );
                 }
                 ClientToServerMessage::ResendChunks(positions) => {
-                    warn!(
-                        "Client {client_id} could not read back {} chunks it keeps, sending them",
-                        positions.len()
-                    );
                     let sent = world_map.sent_chunks.entry(client_id).or_default();
                     for position in positions.into_iter().take(MAX_CACHED_CHUNKS) {
                         sent.chunks.remove(&position);

@@ -4,6 +4,7 @@ pub mod commands;
 pub mod dispatcher;
 pub mod extensions;
 mod handlers;
+pub(crate) mod hub_calls;
 pub mod input_queue;
 pub mod join;
 pub(crate) mod names;

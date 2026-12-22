@@ -26,6 +26,7 @@ use crate::hub::{
     send_report, warnings_delivered, RealmEvent, RealmLink, RealmWatch, ReportOutcome,
 };
 use crate::init::ServerLobby;
+use crate::network::hub_calls::HubCalls;
 use crate::shutdown::save_and_exit;
 use crate::world::data::ServerWorldMap;
 use crate::world::save::SaveRequestEvent;
@@ -39,6 +40,8 @@ pub struct RealmEvents {
     link: RealmLink,
     answers: Mutex<Receiver<(ClientId, String)>>,
     answer: Mutex<Sender<(ClientId, String)>>,
+    /// The reports waiting for the hub.
+    calls: HubCalls,
 }
 
 impl RealmEvents {
@@ -49,6 +52,7 @@ impl RealmEvents {
             link: watch.link,
             answers: Mutex::new(answers),
             answer: Mutex::new(answer),
+            calls: HubCalls::default(),
         }
     }
 
@@ -61,7 +65,8 @@ impl RealmEvents {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
-        std::thread::spawn(move || {
+        let refused = answer.clone();
+        let started = self.calls.start(client, move || {
             let text = match send_report(&link, &report) {
                 ReportOutcome::Sent => {
                     format!("Your report about {name} was sent to the moderators")
@@ -76,6 +81,11 @@ impl RealmEvents {
             };
             let _ = answer.send((client, text));
         });
+        if let Err(err) = started {
+            warn!("Could not send a report to the hub: {err}");
+            let text = "Your report could not be sent: try again later".to_string();
+            let _ = refused.send((client, text));
+        }
     }
 }
 

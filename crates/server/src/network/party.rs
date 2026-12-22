@@ -39,6 +39,7 @@ use shared::messages::{
 use uuid::Uuid;
 
 use super::extensions::SendGameMessageExtension;
+use super::hub_calls::{self, HubCalls};
 use super::progression::{figures, looks_view, profile_view, workshop_view};
 use super::transfer::PendingTransfers;
 use crate::hub::{
@@ -79,6 +80,8 @@ pub struct Parties {
     connected: Arc<Mutex<Vec<Uuid>>>,
     events: Mutex<Receiver<Event>>,
     event: Mutex<Sender<Event>>,
+    /// The calls of the players waiting for the hub.
+    calls: HubCalls,
     /// What the hub last said of each player in a group or invited to one, by account.
     known: HashMap<Uuid, PartyPlayer>,
     /// The panel each player was last sent; none sent to one never in a group.
@@ -117,6 +120,7 @@ impl Parties {
             connected,
             events: Mutex::new(events),
             event: Mutex::new(event),
+            calls: HubCalls::default(),
             known: HashMap::new(),
             panels: HashMap::new(),
             levels: HashMap::new(),
@@ -139,10 +143,14 @@ impl Parties {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
-        std::thread::spawn(move || {
+        let refused = event.clone();
+        let started = self.calls.start(client, move || {
             let profile = network_profile(&link, account);
             let _ = event.send(Event::Profile(client, profile));
         });
+        if let Err(err) = started {
+            let _ = refused.send(Event::Profile(client, Err(err)));
+        }
     }
 
     /// Asks the hub for the Hall of Records, from a thread of its own.
@@ -154,9 +162,13 @@ impl Parties {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
-        std::thread::spawn(move || {
+        let refused = event.clone();
+        let started = hub_calls::spawn(move || {
             let _ = event.send(Event::Hall(network_hall(&link)));
         });
+        if let Err(err) = started {
+            let _ = refused.send(Event::Hall(Err(err)));
+        }
     }
 
     /// Does what the player of `client`, of `account`, asks of the Workshop on the hub, from a
@@ -168,10 +180,14 @@ impl Parties {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
-        std::thread::spawn(move || {
+        let refused = event.clone();
+        let started = self.calls.start(client, move || {
             let workshop = network_workshop(&link, account, action);
             let _ = event.send(Event::Workshop(client, account, workshop));
         });
+        if let Err(err) = started {
+            let _ = refused.send(Event::Workshop(client, account, Err(err)));
+        }
     }
 
     /// Runs the `/party` of the player of `client`, of `account`, on the hub, from a thread of
@@ -183,10 +199,14 @@ impl Parties {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
-        std::thread::spawn(move || {
+        let refused = event.clone();
+        let started = self.calls.start(client, move || {
             let lines = party_command(&link, account, command);
             let _ = event.send(Event::Answer(client, lines));
         });
+        if let Err(err) = started {
+            let _ = refused.send(Event::Answer(client, Err(err)));
+        }
     }
 }
 

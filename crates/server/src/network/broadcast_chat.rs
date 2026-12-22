@@ -53,6 +53,67 @@ impl ChatRate {
     }
 }
 
+/// How many commands a player may run at once, and how many more each second: far more than
+/// one types, or than the screens and the mini-games send for it.
+pub const COMMAND_BURST: f32 = 100.0;
+pub const COMMANDS_PER_SECOND: f32 = 10.0;
+/// What a player who runs them faster than that is told, once until one goes through again.
+pub const COMMANDS_TOO_FAST: &str = "You are running commands too fast: wait a few seconds";
+
+/// How many commands each player may still run, by name in lowercase as in `ChatRate`.
+#[derive(Default, Debug)]
+pub struct CommandRate(HashMap<String, CommandsLeft>);
+
+#[derive(Debug)]
+struct CommandsLeft {
+    count: f32,
+    at: Instant,
+    /// Whether the player was told that it goes too fast.
+    told: bool,
+}
+
+impl CommandsLeft {
+    /// How many are left at `now`.
+    fn at(&self, now: Instant) -> f32 {
+        let since = now.saturating_duration_since(self.at).as_secs_f32();
+        (self.count + since * COMMANDS_PER_SECOND).min(COMMAND_BURST)
+    }
+}
+
+/// Whether a command runs (`CommandRate::ask`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommandAllowed {
+    Yes,
+    /// It does not, and its player is to be told, or was already.
+    No {
+        tell: bool,
+    },
+}
+
+impl CommandRate {
+    /// Whether the player `name` may run a command at `now`, which is then counted.
+    pub fn ask(&mut self, name: &str, now: Instant) -> CommandAllowed {
+        // the players quiet for a while are forgotten
+        if self.0.len() > 64 {
+            self.0.retain(|_, left| left.at(now) < COMMAND_BURST);
+        }
+        let left = self.0.entry(name.to_lowercase()).or_insert(CommandsLeft {
+            count: COMMAND_BURST,
+            at: now,
+            told: false,
+        });
+        left.count = left.at(now);
+        left.at = now;
+        if left.count < 1.0 {
+            let tell = !std::mem::replace(&mut left.told, true);
+            return CommandAllowed::No { tell };
+        }
+        left.count -= 1.0;
+        left.told = false;
+        CommandAllowed::Yes
+    }
+}
+
 /// Whether `content` may be a message of the chat: not empty (nor only whitespace), and not
 /// longer than `CHAT_MAX_MESSAGE_LENGTH`.
 pub fn chat_text_fits(content: &str) -> bool {
@@ -154,6 +215,33 @@ mod tests {
             );
         }
         assert!(!rate.allow("Steve", at(31.0)));
+    }
+
+    #[test]
+    fn a_flood_of_commands_is_cut_and_its_player_told_once() {
+        let mut rate = CommandRate::default();
+        let start = Instant::now();
+        let asked: Vec<_> = (0..10_000).map(|_| rate.ask("Steve", start)).collect();
+        let ran = asked.iter().filter(|a| **a == CommandAllowed::Yes).count();
+        assert_eq!(ran, COMMAND_BURST as usize);
+        let told = |a: &&CommandAllowed| **a == CommandAllowed::No { tell: true };
+        assert_eq!(asked.iter().filter(told).count(), 1);
+        // another player is not held back, nor this one a moment later
+        assert_eq!(rate.ask("Alex", start), CommandAllowed::Yes);
+        let later = start + Duration::from_secs(1);
+        assert_eq!(rate.ask("steve", later), CommandAllowed::Yes);
+    }
+
+    #[test]
+    fn a_player_busy_with_its_screens_runs_every_command() {
+        let mut rate = CommandRate::default();
+        let start = Instant::now();
+        // every rule of the world set at once, then clicks as fast as a hand goes for a minute
+        let rules = shared::world::WorldRules::NAMES.len();
+        let clicks = (0..480).map(|n| start + Duration::from_millis(n * 125));
+        for at in std::iter::repeat_n(start, rules).chain(clicks) {
+            assert_eq!(rate.ask("Steve", at), CommandAllowed::Yes);
+        }
     }
 
     #[test]

@@ -36,6 +36,7 @@ use crate::hub::{
     load_ghost, network_games, network_profile, report_habitants, request_place, save_ghost,
     send_phase, send_results, PlaceAnswer, RealmLink, ResultsAnswer,
 };
+use crate::network::hub_calls::spawn;
 
 /// How many times a place is asked while its instance starts (202), and how long between two
 /// asks by default, for `PLACE_GIVE_UP` at most, as long as the hub's connect token lasts. A
@@ -339,7 +340,7 @@ impl NetworkHandle {
         let guard = self.start()?;
         self.0.requests().places.insert(player, ticket);
         let (inner, pack) = (self.0.clone(), pack.to_string());
-        std::thread::spawn(move || {
+        let started = spawn(move || {
             let _guard = guard;
             let mut told_starting = false;
             let asked = std::time::Instant::now();
@@ -384,7 +385,10 @@ impl NetworkHandle {
                 },
             );
         });
-        Ok(())
+        if started.is_err() {
+            self.0.requests().places.remove(&player);
+        }
+        started
     }
 
     /// Asks the profile of `player`, of `account`.
@@ -396,23 +400,21 @@ impl NetworkHandle {
     ) -> Result<(), String> {
         let guard = self.start()?;
         let (inner, pack) = (self.0.clone(), pack.to_string());
-        std::thread::spawn(move || {
+        spawn(move || {
             let _guard = guard;
             let profile = network_profile(&inner.link, account);
             inner.send(&pack, AnswerKind::Profile { player, profile });
-        });
-        Ok(())
+        })
     }
 
     /// Asks the catalogue of the games.
     pub(crate) fn games(&self, pack: &str) -> Result<(), String> {
         let guard = self.start()?;
         let (inner, pack) = (self.0.clone(), pack.to_string());
-        std::thread::spawn(move || {
+        spawn(move || {
             let _guard = guard;
             inner.send(&pack, AnswerKind::Games(network_games(&inner.link)));
-        });
-        Ok(())
+        })
     }
 
     /// The game of this instance, which the ghosts are kept for; an error elsewhere.
@@ -439,7 +441,7 @@ impl NetworkHandle {
             data: ghost_data(bytes),
         };
         let (inner, pack) = (self.0.clone(), pack.to_string());
-        std::thread::spawn(move || {
+        spawn(move || {
             let _guard = guard;
             let saved = save_ghost(&inner.link, &course, account, &upload);
             inner.send(
@@ -450,8 +452,7 @@ impl NetworkHandle {
                     saved,
                 },
             );
-        });
-        Ok(())
+        })
     }
 
     /// Asks the best run of `account` on `course`, or its record for none: the number of the
@@ -470,11 +471,11 @@ impl NetworkHandle {
             requests.last_ghost_request
         };
         let (inner, pack) = (self.0.clone(), pack.to_string());
-        std::thread::spawn(move || {
+        spawn(move || {
             let _guard = guard;
             let run = load_ghost(&inner.link, &course, account);
             inner.send(&pack, AnswerKind::GhostLoaded { request, run });
-        });
+        })?;
         Ok(request)
     }
 
