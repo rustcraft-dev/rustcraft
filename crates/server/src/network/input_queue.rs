@@ -228,9 +228,10 @@ impl ClientInputQueue {
             let mut input = last.clone();
             input.seq = expected;
             input.delta_ms = fixed_step_ms(u64::from(expected));
-            input.time_ms = last.time_ms + u64::from(self.coasted) * input.delta_ms;
+            input.time_ms = (last.time_ms).saturating_add(u64::from(self.coasted) * input.delta_ms);
             input.remote_tick = last.remote_tick.map(|tick| tick + f64::from(self.coasted));
-            input.sim_tick = last.sim_tick.map(|tick| tick + u64::from(self.coasted));
+            input.sim_tick =
+                (last.sim_tick).map(|tick| tick.saturating_add(u64::from(self.coasted)));
             self.last_taken = Some(expected);
             self.made_up.insert(expected);
             while self.made_up.len() > MADE_UP_KEPT {

@@ -1225,13 +1225,14 @@ pub(super) fn exit(
 
 /// Queues the inputs of a message of the client `client_id` (`input_queue`): the simulation
 /// takes one a tick. The copies of the inputs already taken (`INPUT_REDUNDANCY`) are dropped
-/// there, without a word.
+/// there, without a word, and here those no game sends (`PlayerFrameInput::checked`).
 pub(super) fn player_inputs(
     client_id: ClientId,
     inputs: Vec<PlayerFrameInput>,
     queues: &mut super::input_queue::InputQueues,
 ) {
-    queues.push(client_id, inputs);
+    let checked = inputs.into_iter().filter_map(PlayerFrameInput::checked);
+    queues.push(client_id, checked);
 }
 
 pub(super) fn set_render_distance(
@@ -1301,6 +1302,92 @@ mod tests {
         );
         assert_eq!(lines.last().unwrap().text, "line 24");
         assert!(report_chat(&ChatConversation::default()).is_empty());
+    }
+
+    /// The input a tick takes of what a client sent, if any.
+    fn taken(input: PlayerFrameInput) -> Option<PlayerFrameInput> {
+        let mut queues = super::super::input_queue::InputQueues::default();
+        player_inputs(1, vec![input], &mut queues);
+        let taken = queues.0.get_mut(&1)?.take().pop()?;
+        Some(taken.input)
+    }
+
+    #[test]
+    fn an_input_with_a_number_that_is_not_finite_is_dropped() {
+        use shared::players::spells::{Spell, SpellCast};
+        use shared::vehicles::{aboard::DeckFrame, VehicleId, VehiclePose};
+        type Spoil = fn(&mut PlayerFrameInput, f32);
+        let spoils: [Spoil; 12] = [
+            |input, bad| input.camera.translation.y = bad,
+            |input, bad| input.camera.rotation.x = bad,
+            |input, bad| input.camera.scale.x = bad,
+            |input, bad| input.pointed = Some(Vec3::new(0.0, bad, -1.0)),
+            |input, bad| input.remote_tick = Some(f64::from(bad)),
+            |input, bad| cast(input).precision = bad,
+            |input, bad| cast(input).aim.z = bad,
+            |input, bad| deck(input).pose.translation.x = bad,
+            |input, bad| deck(input).pose.rotation.w = bad,
+            |input, bad| deck(input).velocity.x = bad,
+            |input, bad| deck(input).spin.x = bad,
+            |input, bad| {
+                deck(input).spin.x = bad;
+                input.next_frame = input.deck_frame.take();
+            },
+        ];
+        fn cast(input: &mut PlayerFrameInput) -> &mut SpellCast {
+            input.cast.insert(SpellCast {
+                spell: Spell::Spark,
+                grand: false,
+                precision: 1.0,
+                aim: Vec3::NEG_Z,
+                recast: false,
+            })
+        }
+        fn deck(input: &mut PlayerFrameInput) -> &mut DeckFrame {
+            input.deck_frame.insert(DeckFrame {
+                vehicle: VehicleId(1),
+                pose: VehiclePose::default(),
+                velocity: Vec3::ZERO,
+                spin: Vec3::ZERO,
+            })
+        }
+        let sound = PlayerFrameInput {
+            seq: 1,
+            ..default()
+        };
+        for (n, spoil) in spoils.into_iter().enumerate() {
+            let mut input = sound.clone();
+            spoil(&mut input, 0.5);
+            assert!(taken(input).is_some(), "the sound input {n} was dropped");
+            for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+                let mut input = sound.clone();
+                spoil(&mut input, bad);
+                assert_eq!(taken(input), None, "{n}: {bad}");
+            }
+        }
+        let mut nowhere = sound;
+        nowhere.camera.rotation = Quat::from_xyzw(0.0, 0.0, 0.0, 0.0);
+        assert_eq!(taken(nowhere), None);
+    }
+
+    #[test]
+    fn the_look_of_an_input_is_a_rotation_and_that_of_a_game_is_kept_as_it_is() {
+        for step in 0..1_000 {
+            let angle = step as f32 * 0.37;
+            let look = Quat::from_rotation_y(angle) * Quat::from_rotation_x(angle.sin() * 1.5);
+            let mut input = PlayerFrameInput {
+                seq: 1,
+                camera: Transform::from_xyz(angle, 70.0, -angle).with_rotation(look),
+                ..default()
+            };
+            assert_eq!(taken(input.clone()).unwrap().camera, input.camera);
+            for length in [1e-12, 1e-3, 1.5, 1e6, 1e15] {
+                input.camera.rotation = look * length;
+                let rotation = taken(input.clone()).unwrap().camera.rotation;
+                assert!(rotation.is_normalized(), "{length}: {rotation}");
+                assert!(rotation.dot(look) > 0.999, "{length}: {rotation}");
+            }
+        }
     }
 
     #[test]

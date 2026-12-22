@@ -123,6 +123,19 @@ const STICK_AHEAD: f32 = 0.35;
 /// Longest vertical move tested at once, in blocks, so that a fast fall cannot cross a block.
 const MAX_VERTICAL_STEP: f32 = 0.5;
 
+/// The farthest one input moves a player along an axis, in blocks: far beyond what any move of
+/// the game does in the longest one, it bounds the steps of a move whatever asks for it.
+pub(super) const FARTHEST_MOVE: f32 = 512.0;
+
+/// `distance`, along an axis, as far as one input may go: `FARTHEST_MOVE`, and nowhere for one
+/// that is no number.
+pub(super) fn bounded_move(distance: f32) -> f32 {
+    if distance.is_nan() {
+        return 0.0;
+    }
+    distance.clamp(-FARTHEST_MOVE, FARTHEST_MOVE)
+}
+
 /// What one input did to the player, beyond its state.
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub struct MovementOutcome {
@@ -2220,7 +2233,7 @@ pub(super) fn move_vertically(player: &mut Player, world_map: &Turned, delta: f3
             .y
             .clamp(-TERMINAL_VELOCITY, MAX_UPWARD_VELOCITY);
     }
-    let distance = player.velocity.y * delta;
+    let distance = bounded_move(player.velocity.y * delta);
 
     if player.is_flying {
         player.velocity.y = 0.0;
@@ -2430,7 +2443,7 @@ pub(super) fn apply_wished_direction(
     let keeps_to_the_ground = player.is_sneaking && player.on_ground;
 
     for axis in [Vec3::X, Vec3::Z] {
-        let along = step.dot(axis);
+        let along = bounded_move(step.dot(axis));
         if passes_through_blocks(player) {
             player.position += axis * along;
             continue;
@@ -2491,6 +2504,7 @@ fn passes_through_blocks(player: &Player) -> bool {
 /// against the block in the way, but through the blocks when it passes through them
 /// (`passes_through_blocks`). A flyer does not land: it stays up against the floor.
 fn fly_vertically(player: &mut Player, world_map: &Turned, distance: f32) {
+    let distance = bounded_move(distance);
     if distance == 0.0 {
         return;
     }
@@ -4033,6 +4047,29 @@ mod tests {
                 (moved.y - sign * expected * pitch.abs().sin()).abs() < 0.05,
                 "pitch {pitch}: moved {moved}"
             );
+        }
+    }
+
+    /// Whatever its direction and its velocity, an input ends, and leaves the player somewhere.
+    #[test]
+    fn one_input_moves_a_player_a_bounded_way() {
+        let world = pool();
+        for length in [1e3, 1e5, f32::NAN] {
+            for (mut player, flying) in [(diver(), false), (flyer(), true)] {
+                player.is_flying = flying;
+                let start = player.position;
+                let direction = Vec3::new(length, length, -length);
+                let turned = Turned::new(&world, player.gravity);
+                let liquid = (!flying, false);
+                apply_wished_direction(&mut player, &turned, direction, 0.0, liquid, 0.016);
+                player.velocity.y = length;
+                move_vertically(&mut player, &turned, 0.016);
+                let moved = (player.position - start).abs();
+                assert!(
+                    moved.max_element() <= 2.0 * FARTHEST_MOVE,
+                    "{length}: {moved}"
+                );
+            }
         }
     }
 

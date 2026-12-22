@@ -25,7 +25,7 @@ use crate::{
     messages::{NetworkAction, PlayerFrameInput},
     players::{
         constants::{GRAVITY, TERMINAL_VELOCITY},
-        movement::MovementOutcome,
+        movement::{bounded_move, MovementOutcome},
         Player, PLAYER_HEIGHT,
     },
     world::{BlockTransparency, ChunkMap, HorseTraits, MobId, MobKind},
@@ -479,7 +479,7 @@ fn move_mount(
     // The vertical move, stopped by the blocks
     let mut on_ground = false;
     let mut landed = None;
-    let distance = velocity.y * delta;
+    let distance = bounded_move(velocity.y * delta);
     let steps = (distance.abs() / MAX_STEP).ceil().max(1.0);
     for _ in 0..steps as u32 {
         let moved = *centre + Vec3::Y * (distance / steps);
@@ -517,7 +517,7 @@ fn move_mount(
     // The horizontal move, axis by axis; a steed steps up a block
     let step = velocity.with_y(0.0) * delta;
     for axis in [Vec3::X, Vec3::Z] {
-        let along = step.dot(axis);
+        let along = bounded_move(step.dot(axis));
         if along == 0.0 {
             continue;
         }

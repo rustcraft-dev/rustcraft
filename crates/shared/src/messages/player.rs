@@ -553,4 +553,39 @@ impl PlayerFrameInput {
     pub fn is_pressed(&self, action: NetworkAction) -> bool {
         self.inputs.contains(&action)
     }
+
+    /// The input as a server takes it from a client: none when one of its numbers is not finite
+    /// or its camera looks nowhere, and its look a rotation, which alone turns the way the
+    /// player goes. The input of a game goes through as it is, to the last bit: the server moves
+    /// the player as its client predicted it.
+    pub fn checked(mut self) -> Option<Self> {
+        let frame_is_finite = |frame: &crate::vehicles::aboard::DeckFrame| {
+            frame.pose.translation.is_finite()
+                && frame.pose.rotation.is_finite()
+                && frame.velocity.is_finite()
+                && frame.spin.is_finite()
+        };
+        let finite = self.camera.is_finite()
+            && self.pointed.is_none_or(Vec3::is_finite)
+            && self
+                .cast
+                .is_none_or(|cast| cast.precision.is_finite() && cast.aim.is_finite())
+            && self.remote_tick.is_none_or(f64::is_finite)
+            && self.deck_frame.iter().all(frame_is_finite)
+            && self.next_frame.iter().all(frame_is_finite)
+            && (self.flight).is_none_or(|flight| flight.attitude.is_finite());
+        if !finite {
+            return None;
+        }
+        if !self.camera.rotation.is_normalized() {
+            let length = self.camera.rotation.length();
+            if !length.is_normal() {
+                return None;
+            }
+            self.camera.rotation = (self.camera.rotation / length).normalize();
+        }
+        // a look has no size
+        self.camera.scale = Vec3::ONE;
+        Some(self)
+    }
 }
