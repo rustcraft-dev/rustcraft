@@ -25,6 +25,7 @@
 #[cfg(test)]
 mod duels;
 mod hand;
+mod jet;
 pub mod legs;
 
 use std::collections::{BTreeMap, VecDeque};
@@ -927,7 +928,23 @@ pub(crate) fn input_of(
     let mut jump = orders.jump;
     // what the legs of a body of Claude do on their way, besides walking
     let mut stride: Option<legs::Stride> = None;
+    // the way its jetpack takes it, in the air as over the ground, where nothing weighs
+    let mut flight: Option<Vec3> = None;
+    let jets = bot.legs.is_none() && jet::flies(player);
     match goal {
+        Some(goal) if jets && (orders.direct || jet::drifts(player)) => {
+            bot.path.clear();
+            bot.path_to = None;
+            let way = goal - feet;
+            // a target is struck from a step away
+            let near = if orders.goal.is_none() { 1.6 } else { 0.7 };
+            bot.status.arrived = way.length() < near;
+            flight = Some(match bot.status.arrived {
+                true => Vec3::ZERO,
+                false if orders.goal.is_none() => way.clamp_length_max(way.length() - near / 2.0),
+                false => way,
+            });
+        }
         None => {
             bot.status.arrived = true;
             bot.path.clear();
@@ -1070,11 +1087,12 @@ pub(crate) fn input_of(
     }
 
     // Stuck: in place for a while though it wants to move
-    let moved = Vec2::new(
-        player.position.x - bot.last_position.x,
-        player.position.z - bot.last_position.z,
-    )
-    .length();
+    let moved = player.position - bot.last_position;
+    let moved = match flight {
+        Some(_) => moved.length(),
+        None => Vec2::new(moved.x, moved.z).length(),
+    };
+    let on_its_way = wish.is_some() || flight.is_some_and(|way| way != Vec3::ZERO);
     bot.last_position = player.position;
     if let Some(legs) = bot.legs.as_ref() {
         // the legs try harder themselves, and say when they are stuck
@@ -1083,7 +1101,7 @@ pub(crate) fn input_of(
         bot.status.stuck_goal = bot.status.stuck_at.and(legs.goal());
         bot.status.refused = bot.status.stuck_at.and(legs.refused);
         bot.still_ticks = 0;
-    } else if wish.is_some() && moved < 0.02 {
+    } else if on_its_way && moved < 0.02 {
         bot.still_ticks += 1;
         if bot.still_ticks >= STUCK_TICKS {
             bot.status.stuck = true;
@@ -1135,7 +1153,7 @@ pub(crate) fn input_of(
     let ahead = player.camera_transform.forward().as_vec3();
     let slot = orders.slot.unwrap_or(player.hotbar_slot);
     // an idle bot fidgets, a busy one never
-    let busy = wish.is_some()
+    let busy = on_its_way
         || left
         || right
         || orders.attack.is_some()
@@ -1155,12 +1173,16 @@ pub(crate) fn input_of(
         (Some(point), _, _) => Some(point - eyes),
         (None, Some(facing), _) => Some(towards(facing)),
         (None, None, Some(wish)) => Some(Vec3::new(wish.x, 0.0, wish.y)),
+        // level in flight: looking straight up or down, no key would lead back or forth
+        (None, None, None) if on_its_way => flight
+            .map(|way| way.with_y(0.0))
+            .filter(|way| way.length() > 1.0),
         (None, None, None) => fidget.look.map(towards),
     };
     let camera = if style.exact {
         camera_at(eyes, look.unwrap_or(ahead), ahead)
     } else {
-        let quick = look_point.is_none() && orders.facing.is_none() && wish.is_some();
+        let quick = look_point.is_none() && orders.facing.is_none() && on_its_way;
         bot.hand
             .aim(&style, eyes, &player.camera_transform, look, quick)
     };
@@ -1207,7 +1229,34 @@ pub(crate) fn input_of(
     bot.hand.set_using(right && orders.use_item);
 
     let mut inputs = bevy::platform::collections::HashSet::default();
-    if let Some(wish) = wish {
+    if let Some(way) = flight {
+        let up = player.gravity.up();
+        let held = jet::keys(player.velocity, way, &camera, up);
+        let axes = [
+            (
+                held.ahead,
+                NetworkAction::MoveForward,
+                NetworkAction::MoveBackward,
+            ),
+            (
+                held.aside,
+                NetworkAction::MoveRight,
+                NetworkAction::MoveLeft,
+            ),
+            (
+                held.up,
+                NetworkAction::JumpOrFlyUp,
+                NetworkAction::SneakOrFlyDown,
+            ),
+        ];
+        for (axis, plus, minus) in axes {
+            match axis {
+                1 => inputs.insert(plus),
+                -1 => inputs.insert(minus),
+                _ => false,
+            };
+        }
+    } else if let Some(wish) = wish {
         let forward = Vec2::new(camera.forward().x, camera.forward().z).normalize_or_zero();
         let side = Vec2::new(camera.right().x, camera.right().z).normalize_or_zero();
         let (ahead, aside) = (wish.dot(forward), wish.dot(side));
@@ -1234,11 +1283,12 @@ pub(crate) fn input_of(
         // the keys let go
         bot.hand.keys(&style, 0.0, 0.0, false);
     }
-    // in a liquid the key is held, not pressed on landing: a swimmer rises with it
+    // in a liquid the key is held, not pressed on landing: a swimmer rises with it, as a jetpack
+    // pushes up
     let in_liquid =
         shared::players::collision::is_player_in_liquid(&player.position, player, chunks);
     let held_up = stride.is_some_and(|stride| stride.hold_jump);
-    if (jump || fidget.jump) && (player.on_ground || (jump && (in_liquid || held_up))) {
+    if (jump || fidget.jump) && (player.on_ground || (jump && (in_liquid || held_up || jets))) {
         inputs.insert(NetworkAction::JumpOrFlyUp);
     }
     if sneak {
@@ -1724,6 +1774,61 @@ mod tests {
 
     /// A bot in the player it attacks steps back out of it, but never off a ledge: at the edge
     /// of the floor, with its target on the inside, it steps aside and stays on the floor.
+    /// Told to go to a point up in the air where nothing weighs, a bot flies there by its jetpack
+    /// and stops; without one it cannot.
+    #[test]
+    fn a_bot_flies_to_a_point_where_nothing_weighs_by_its_jetpack() {
+        use shared::players::accessories::{BACK_SLOT, BUCKLES};
+        use shared::world::{ItemId, ItemStack, Zone, ZoneGravity, Zones};
+        for (jetpack, exact) in [(true, true), (true, false), (false, true)] {
+            let mut app = app();
+            let bot = {
+                let mut map = map(&mut app);
+                map.chunks.set_zones(Zones::new(vec![Zone {
+                    centre: bevy::math::IVec2::ZERO,
+                    radius: 64,
+                    bottom: -64,
+                    top: 64,
+                    gravity: Some(ZoneGravity::Weightless),
+                    reach: false,
+                    look: None,
+                }]));
+                let bot = spawn(&mut map, "Ann", Vec3::new(0.5, 1.0, 0.5)).unwrap();
+                if exact {
+                    map.bots.set_style(bot, BotStyle::exact());
+                }
+                let inventory = &mut map.players.get_mut(&bot).unwrap().inventory;
+                inventory.buckles = BUCKLES.to_vec();
+                if jetpack {
+                    let item_id = ItemId::from_name("jetpack").expect("the content has a jetpack");
+                    inventory.inner.insert(
+                        BACK_SLOT,
+                        ItemStack {
+                            item_id,
+                            item_type: item_id.get_default_type(),
+                            nb: 1,
+                        },
+                    );
+                }
+                bot
+            };
+            let goal = Vec3::new(6.5, 12.0, -4.5);
+            map(&mut app).bots.order(
+                bot,
+                BotOrders {
+                    goal: Some(goal),
+                    direct: true,
+                    ..Default::default()
+                },
+            );
+            ticks(&mut app, 10 * TICKS_PER_SECOND);
+            let far = feet(&mut app, bot).distance(goal);
+            let arrived = map(&mut app).bots.get(bot).unwrap().status.arrived;
+            assert_eq!(far < 2.0, jetpack, "exact {exact}: {far} away");
+            assert_eq!(arrived, jetpack, "exact {exact}: {far} away");
+        }
+    }
+
     #[test]
     fn a_bot_too_close_to_its_target_steps_back_but_not_off_a_ledge() {
         // the floor ends at x = 13: the bot stands on its last block, its target just inside

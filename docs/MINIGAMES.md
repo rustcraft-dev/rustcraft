@@ -478,6 +478,11 @@ while the admins turned the habitants off a waiting room takes no bot at all (th
 one by one, those of a round play it out); the kit tells the hub its habitants at its first tick
 and at each change (`Host::report_habitants`).
 
+**Where nothing weighs.** A bot that wears a jetpack flies (`crates/server/src/bots/jet.rs`):
+straight at its `goal` or its target in weightlessness, and at a `direct` goal wherever a jetpack
+pushes. It holds the keys a player would, brakes in time and stops there. It does not look for a
+way round a block: the game gives points in sight of each other. `jump` alone pushes it up.
+
 **Head and hand.** A bot decides with its head and fights with its hand, and the two have each
 their level (`bot_ai::Temper`: `skill` and `hand`). The head may be good: plans, places, moments.
 The hand is a person's, played by the server (`crates/server/src/bots/hand.rs`): it aims ahead of
@@ -504,7 +509,10 @@ usual orders (`go_to`, `hunt`, `leap`, `nearest`). A tactic may play as the bot 
 temper (`Ctx::temper`: skill, hand, caution, confidence, tilt, fatigue; a habitant's from its level and
 mood, an average player's otherwise), and the imperfections of a person's choices drawn from it,
 `hesitation`, `blunders`, `pick_target` (not always the nearest) and `backs_off`, each drawn with
-`bot_ai::roll` at the ticks it thinks. What a team of bots shares is
+`bot_ai::roll` at the ticks it thinks. `bot_ai::fight(ctx, bot, foe, refuge)` puts them together
+in the orders of a fight: strike, step out of reach between two flurries (`catches_breath`), run
+to a refuge at low health (`retreat`), strike back when caught; `keep_range` holds a distance, for
+a bow or a fireball. What a team of bots shares is
 the kit's `bot_team`: the roles of a plan dealt to its members (`deal_roles`), a construction laid
 from a blueprint, a brick at a time, from where a body stands and sees (`next_brick`), where to
 stand to break a block through others (`stand_to_break`) or to flee a danger (`stand_away`), and a
