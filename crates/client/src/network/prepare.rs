@@ -6,6 +6,9 @@
 //! which covers it as the loading card would. Play then shows that world at once: the screen
 //! stays as the cover of the arrival until the world is drawn (`world::arrival`).
 //!
+//! A world a job of the cloud may replace (`crate::cloud`) is prepared once the job is done, and
+//! discarded when one is asked for: a server never has an older copy of it.
+//!
 //! Anything else (another world selected, a dialog, the screen left, the setting turned off)
 //! discards the server, which stops without having written anything, and a session loaded behind
 //! the screen leaves as a cancelled loading does, the screen staying as it is.
@@ -24,6 +27,7 @@ use super::cleanup::join_local_server;
 use super::session::{ConnectStep, ConnectWatch, SessionOrigin};
 use super::setup::{solo_config, CurrentPlayerProfile, LocalServerHandle};
 use crate::bench::BenchSession;
+use crate::cloud::CloudJobs;
 use crate::menus::solo::{SelectedWorld, SoloScreen, WorldCard};
 use crate::menus::worlds::start_world;
 use crate::menus::MenuState;
@@ -72,6 +76,13 @@ pub struct Backstage {
     leaving: bool,
 }
 
+impl Backstage {
+    /// Whether the session is being left: its server may still have the world.
+    pub fn is_leaving(&self) -> bool {
+        self.leaving
+    }
+}
+
 /// A world whose session behind the screen ended on an error: it is not loaded behind the screen
 /// again while it stays selected, and Play shows the error as it would without preloading.
 #[derive(Resource)]
@@ -88,7 +99,7 @@ pub(crate) struct DiscardedServers(pub(crate) Vec<JoinHandle<Result<(), String>>
 
 /// The world selected, and since when: it is prepared once it stayed selected `SETTLE`.
 #[derive(Resource)]
-struct Settling {
+pub(crate) struct Settling {
     name: String,
     since: Instant,
 }
@@ -107,7 +118,7 @@ pub fn prepare_plugin(app: &mut App) {
 
 /// What the player chose on the Singleplayer screen.
 #[derive(SystemParam)]
-struct Choice<'w, 's> {
+pub(crate) struct Choice<'w, 's> {
     menu: Res<'w, State<MenuState>>,
     graphics: Res<'w, GraphicsSettings>,
     cards: Query<'w, 's, &'static WorldCard, With<Selected>>,
@@ -115,6 +126,7 @@ struct Choice<'w, 's> {
     bench: Option<Res<'w, BenchSession>>,
     profile: Option<Res<'w, CurrentPlayerProfile>>,
     not_preloaded: Option<Res<'w, NotPreloaded>>,
+    cloud: Option<Res<'w, CloudJobs>>,
 }
 
 impl Choice<'_, '_> {
@@ -131,9 +143,11 @@ impl Choice<'_, '_> {
         Some(self.cards.single().ok()?.0.name.clone())
     }
 
-    /// The world to preload: the one selected, unless its session behind the screen failed.
+    /// The world to preload: the one selected, unless its session behind the screen failed or a
+    /// job of the cloud may replace it: it is preloaded once the job is done.
     fn world(&self) -> Option<String> {
         self.selected()
+            .filter(|name| self.cloud.as_ref().is_none_or(|jobs| !jobs.concerns(name)))
             .filter(|name| self.not_preloaded.as_ref().is_none_or(|not| &not.0 != name))
     }
 
@@ -145,7 +159,7 @@ impl Choice<'_, '_> {
 
 /// Prepares the server of the world selected once it settled, while no other server of a world
 /// runs, and discards it once another is wanted, or none.
-fn prepare_the_selected_world(
+pub(crate) fn prepare_the_selected_world(
     choice: Choice,
     local_server: Option<Res<LocalServerHandle>>,
     paths: Res<GameFolderPaths>,

@@ -938,6 +938,7 @@
     "connecting.spawning": "Oživování",
     "connecting.starting": "Spouštím svět",
     "connecting.starting_hosted": "Spouštím realm...",
+    "connecting.syncing": "Synchronizuji s cloudem...",
     "connecting.terrain": "Načítám terén...",
     "connecting.transferring": "Měním server...",
     "controls.and_list": "{rest} a {last}",

@@ -7,9 +7,11 @@
 //! the player chooses which copy to keep ([`Conflict`]), and the copy of the device a download
 //! replaces is kept aside (`saves/.cloud-backup/`). Nothing is sent of a world whose cloud is off.
 //!
-//! The work (archives, calls) runs on a thread of its own, one job at a time ([`CloudJobs`]).
+//! The work (archives, calls) runs on a thread of its own, one job at a time ([`CloudJobs`]),
+//! and never touches the folder of a world a server has loaded ([`gate`]).
 
 pub mod archive;
+pub mod gate;
 pub mod local;
 
 use std::collections::VecDeque;
@@ -22,15 +24,20 @@ use rustcraft_protocol::api::ErrorCode;
 use rustcraft_protocol::cloud::{CloudUpload, CloudWorld, CloudWorldList};
 use shared::GameFolderPaths;
 use uuid::Uuid;
+use web_time::Duration;
 
 use crate::account::hub::{HubClient, HubError};
 use crate::account::Account;
 use crate::constants::SAVE_PATH;
+use crate::network::prepare::{prepare_the_selected_world, Backstage};
 use crate::network::status::InFlight;
 use crate::network::LocalServerHandle;
 use crate::state::GameState;
 use crate::ui::menus::solo::SelectedWorld;
 
+#[cfg(not(target_arch = "wasm32"))]
+use gate::{Stage, Touching};
+use gate::{WorldGate, WorldsLoaded};
 use local::{decide, stamp, CloudFile, SyncAction};
 
 /// Where a download keeps the copy of the device it replaces, under `saves`: a folder whose name
@@ -82,6 +89,16 @@ pub enum CloudJob {
     Settle { name: String, keep_local: bool },
 }
 
+impl CloudJob {
+    /// The local world whose folder the job reads or replaces.
+    fn world(&self) -> Option<&str> {
+        match self {
+            CloudJob::List | CloudJob::Download(_) => None,
+            CloudJob::Sync(name) | CloudJob::Settle { name, .. } => Some(name),
+        }
+    }
+}
+
 /// A conflict waiting for the player: the local world `name` and its copy in the cloud both
 /// changed since they were last synced.
 #[derive(Event, Clone, Debug, PartialEq, Eq)]
@@ -107,13 +124,22 @@ struct Outcome {
     done: CloudDone,
     /// The session is no longer valid.
     unauthorized: bool,
+    /// The hub cannot be reached: the jobs waiting would only fail too.
+    unreachable: bool,
+}
+
+/// The job under way.
+struct Running {
+    job: CloudJob,
+    gate: WorldGate,
+    outcome: InFlight<Outcome>,
 }
 
 /// The jobs of the cloud: the one under way and those waiting.
 #[derive(Resource, Default)]
 pub struct CloudJobs {
     queue: VecDeque<CloudJob>,
-    running: Option<InFlight<Outcome>>,
+    running: Option<Running>,
 }
 
 impl CloudJobs {
@@ -122,6 +148,48 @@ impl CloudJobs {
         if !self.queue.contains(&job) {
             self.queue.push_back(job);
         }
+    }
+
+    /// Whether a job of the local world `name` waits or runs: the world is not prepared then,
+    /// as it may be replaced.
+    pub fn concerns(&self, name: &str) -> bool {
+        self.queue
+            .iter()
+            .chain(self.running.as_ref().map(|running| &running.job))
+            .any(|job| job.world() == Some(name))
+    }
+
+    /// Lets the local world `name` be loaded, for a player who chose Play `waited` ago. False
+    /// while a job of it is worth waiting for, which then goes first; once true, no job touches
+    /// its folder until a server no longer has it. What was left to do is done after it was
+    /// played (`sync_after_play`).
+    pub fn let_play(&mut self, name: &str, waited: Duration) -> bool {
+        if let Some(running) = &self.running {
+            if running.job.world() == Some(name) && !running.gate.take(waited) {
+                return false;
+            }
+        }
+        let of_the_world = |job: &CloudJob| job.world() == Some(name);
+        let taken = (self.running.as_ref()).is_some_and(|running| of_the_world(&running.job));
+        if !taken && waited < gate::ASKING_PATIENCE {
+            if let Some(at) = self.queue.iter().position(of_the_world) {
+                if let Some(job) = self.queue.remove(at) {
+                    self.queue.push_front(job);
+                }
+                return false;
+            }
+        }
+        self.queue.retain(|job| !of_the_world(job));
+        true
+    }
+
+    /// Takes the first job waiting whose world no server has loaded.
+    fn next(&mut self, loaded: &WorldsLoaded) -> Option<CloudJob> {
+        let at = self
+            .queue
+            .iter()
+            .position(|job| job.world().is_none_or(|name| !loaded.may_have(name)))?;
+        self.queue.remove(at)
     }
 }
 
@@ -132,7 +200,13 @@ pub fn cloud_plugin(app: &mut App) {
         .add_systems(OnEnter(GameState::Game), note_played_world)
         .add_systems(
             Update,
-            (forget_on_logout, sync_after_play, run_jobs).chain(),
+            (
+                forget_on_logout,
+                sync_after_play,
+                // a job started in a frame is seen before a world is prepared in it
+                run_jobs.before(prepare_the_selected_world),
+            )
+                .chain(),
         );
 }
 
@@ -183,20 +257,25 @@ fn run_jobs(
     mut worlds: ResMut<CloudWorlds>,
     account: Res<Account>,
     paths: Res<GameFolderPaths>,
+    loaded: WorldsLoaded,
+    (state, backstage): (Res<State<GameState>>, Option<Res<Backstage>>),
     mut commands: Commands,
 ) {
     if let Some(running) = &jobs.running {
-        let Some(outcome) = running.take() else {
+        let Some(outcome) = running.outcome.take() else {
             return;
         };
         jobs.running = None;
         if let Some(list) = outcome.list {
             worlds.0 = Some(list);
         }
-        if outcome.unauthorized {
+        if outcome.unauthorized || outcome.unreachable {
             jobs.queue.clear();
         }
-        if let Some(conflict) = outcome.conflict {
+        // asked in the menus only: a world being played is synced again after it, and any other
+        // the next time the Singleplayer screen opens
+        let in_menus = *state.get() == GameState::Menu || backstage.is_some();
+        if let Some(conflict) = outcome.conflict.filter(|_| in_menus) {
             commands.trigger(conflict);
         }
         commands.trigger(outcome.done);
@@ -205,7 +284,7 @@ fn run_jobs(
         jobs.queue.clear();
         return;
     };
-    let Some(job) = jobs.queue.pop_front() else {
+    let Some(job) = jobs.next(&loaded) else {
         return;
     };
     // a page has no worlds of its own: no job runs there
@@ -213,10 +292,12 @@ fn run_jobs(
     drop((job, file, paths));
     #[cfg(not(target_arch = "wasm32"))]
     {
+        let gate = WorldGate::default();
         let context = Context {
             hub: HubClient::new(&file.hub),
             session: file.session.clone(),
             saves: paths.game_folder_path.join(SAVE_PATH),
+            gate: gate.clone(),
         };
         let lost = Outcome {
             done: CloudDone {
@@ -226,7 +307,12 @@ fn run_jobs(
             },
             ..default()
         };
-        jobs.running = Some(InFlight::spawn(lost, move || context.run(job)));
+        let run = job.clone();
+        jobs.running = Some(Running {
+            job,
+            gate,
+            outcome: InFlight::spawn(lost, move || context.run(run)),
+        });
     }
 }
 
@@ -236,6 +322,7 @@ struct Context {
     hub: HubClient,
     session: String,
     saves: PathBuf,
+    gate: WorldGate,
 }
 
 /// Why a job stopped.
@@ -243,6 +330,10 @@ struct Context {
 enum Failure {
     Hub(HubError),
     Disk(io::Error),
+    /// The player plays the world: the job leaves it alone.
+    Played,
+    /// The world changed on the disk since the job looked at it.
+    Changed,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -256,6 +347,25 @@ impl From<HubError> for Failure {
 impl From<io::Error> for Failure {
     fn from(error: io::Error) -> Self {
         Failure::Disk(error)
+    }
+}
+
+/// The archive of a world, and the stamp its folder had before it was read: a change made since
+/// shows, even one made while the archive was read or sent.
+#[cfg(not(target_arch = "wasm32"))]
+struct Packed {
+    archive: Vec<u8>,
+    stamp: Option<(u64, u64)>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Packed {
+    fn of(folder: &Path) -> io::Result<Self> {
+        let stamp = stamp(folder);
+        Ok(Self {
+            archive: archive::pack(folder)?,
+            stamp,
+        })
     }
 }
 
@@ -276,11 +386,16 @@ impl Context {
             CloudJob::Settle { name, keep_local } => self.settle(name, *keep_local, &mut outcome),
         };
         if let Err(failure) = result {
+            if matches!(failure, Failure::Played) {
+                info!("The world is played: its cloud waits ({job:?})");
+                return outcome;
+            }
             outcome.done.error = true;
             outcome.done.message = Some(match failure {
                 Failure::Hub(error) => {
                     warn!("A job of the cloud failed ({job:?}): {error}");
                     outcome.unauthorized = error.is_unauthorized();
+                    outcome.unreachable = matches!(error, HubError::Unreachable(_));
                     match error {
                         HubError::Api {
                             code: ErrorCode::QuotaReached,
@@ -298,6 +413,11 @@ impl Context {
                     warn!("A job of the cloud failed on the disk ({job:?}): {error}");
                     "cloud.failed"
                 }
+                Failure::Changed => {
+                    warn!("The world changed while a job of the cloud ran ({job:?})");
+                    "cloud.failed"
+                }
+                Failure::Played => unreachable!("told above"),
             });
         }
         outcome
@@ -313,38 +433,50 @@ impl Context {
         self.saves.join(name)
     }
 
+    /// Holds the folder of the job's world, unless the player plays it.
+    fn touch(&self) -> Result<Touching, Failure> {
+        self.gate.touch().ok_or(Failure::Played)
+    }
+
     /// Whether the world in `folder` changed since `file` was synced, and its archive when it
     /// had to be made to tell.
-    fn changed(folder: &Path, file: &CloudFile) -> io::Result<(bool, Option<Vec<u8>>)> {
+    fn changed(folder: &Path, file: &CloudFile) -> io::Result<(bool, Option<Packed>)> {
         if file.fingerprint.is_some() && stamp(folder) == file.stamp {
             return Ok((false, None));
         }
-        let archive = archive::pack(folder)?;
-        let changed = file.fingerprint.as_deref() != Some(&archive::fingerprint(&archive));
-        Ok((changed, Some(archive)))
+        let packed = Packed::of(folder)?;
+        let changed = file.fingerprint.as_deref() != Some(&archive::fingerprint(&packed.archive));
+        Ok((changed, Some(packed)))
     }
 
     fn sync(&self, name: &str, outcome: &mut Outcome) -> Result<(), Failure> {
         let folder = self.folder(name);
+        if !is_enabled(&folder) {
+            return Ok(());
+        }
+        let list = self.list(outcome)?;
+        let touching = self.touch()?;
         let Some(mut file) = CloudFile::load(&folder).filter(|file| file.enabled) else {
             return Ok(());
         };
-        let list = self.list(outcome)?;
         let cloud = list.worlds.iter().find(|world| world.id == file.id);
-        let (changed, archive) = Self::changed(&folder, &file)?;
+        let (changed, packed) = Self::changed(&folder, &file)?;
         outcome.done.focus = Some(name.to_string());
         match decide(Some(&file), changed, cloud) {
             SyncAction::Nothing => {}
             SyncAction::Upload { base } => {
-                let archive = match archive {
-                    Some(archive) => archive,
-                    None => archive::pack(&folder)?,
+                let packed = match packed {
+                    Some(packed) => packed,
+                    None => Packed::of(&folder)?,
                 };
-                self.upload(name, &mut file, base, false, archive, outcome)?;
+                drop(touching);
+                self.upload(name, &file, base, false, packed, outcome)?;
             }
             SyncAction::Download => {
                 let cloud = cloud.expect("a download has a world in the cloud").clone();
-                self.replace(name, &cloud)?;
+                let seen = packed.map_or(file.stamp, |packed| packed.stamp);
+                drop(touching);
+                self.replace(name, &file, seen, &cloud)?;
                 outcome.done.message = Some("cloud.downloaded");
             }
             SyncAction::Conflict => {
@@ -365,16 +497,18 @@ impl Context {
         Ok(())
     }
 
-    /// Sends `archive` of the world `name` over `base`, and notes the revision it became.
+    /// Sends the world `name`, `packed`, over `base`, and notes the revision it became. The
+    /// world may be played meanwhile: its folder was read.
     fn upload(
         &self,
         name: &str,
-        file: &mut CloudFile,
+        file: &CloudFile,
         base: Option<u64>,
         force: bool,
-        archive: Vec<u8>,
+        packed: Packed,
         outcome: &mut Outcome,
     ) -> Result<(), Failure> {
+        self.gate.stage(Stage::Uploading);
         let folder = self.folder(name);
         let upload = CloudUpload {
             name: name.to_string(),
@@ -384,12 +518,18 @@ impl Context {
         };
         match self
             .hub
-            .upload_world(&self.session, file.id, &upload, archive)
+            .upload_world(&self.session, file.id, &upload, packed.archive)
             .wait()
         {
             Ok(world) => {
-                file.synced(&folder, world.revision, world.fingerprint);
-                file.save(&folder)?;
+                // as it is now: the player may have turned the cloud off, renamed the world or
+                // deleted it meanwhile
+                if let Some(mut now) = CloudFile::load(&folder).filter(|now| now.id == file.id) {
+                    now.synced(&folder, world.revision, world.fingerprint);
+                    // what was sent, not what the folder became since
+                    now.stamp = packed.stamp;
+                    now.save(&folder)?;
+                }
                 outcome.done.message = Some("cloud.uploaded");
                 // the list as the hub has it now
                 self.list(outcome)?;
@@ -412,27 +552,57 @@ impl Context {
         }
     }
 
-    /// Takes the cloud's `world` in place of the local world `name`, whose copy is kept aside.
-    fn replace(&self, name: &str, world: &CloudWorld) -> Result<(), Failure> {
-        let folder = self.folder(name);
-        let previous = CloudFile::load(&folder);
+    /// Downloads the cloud's `world` whole into a folder of its own, which the list of the worlds
+    /// never shows, with its `cloud.ron`. An archive that is not the one the hub listed is
+    /// refused: it was cut short or damaged, or the cloud changed since.
+    fn fetch(&self, world: &CloudWorld) -> Result<PathBuf, Failure> {
+        self.gate.stage(Stage::Downloading);
         let bytes = self.hub.download_world(&self.session, world.id).wait()?;
+        let fingerprint = archive::fingerprint(&bytes);
+        if !fingerprint.eq_ignore_ascii_case(&world.fingerprint) {
+            return Err(Failure::Disk(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "the archive received is not the one the hub listed",
+            )));
+        }
         let incoming = self.saves.join(format!(".cloud-{}", world.id));
         let _ = fs::remove_dir_all(&incoming);
         archive::unpack(&bytes, &incoming)?;
-        let backup = self.saves.join(BACKUP_FOLDER).join(name);
-        if folder.exists() {
-            let _ = fs::remove_dir_all(&backup);
-            fs::create_dir_all(self.saves.join(BACKUP_FOLDER))?;
-            fs::rename(&folder, &backup)?;
+        let mut file = CloudFile {
+            enabled: true,
+            id: world.id,
+            ..CloudFile::default()
+        };
+        file.synced(&incoming, world.revision, fingerprint);
+        if let Err(error) = file.save(&incoming) {
+            let _ = fs::remove_dir_all(&incoming);
+            return Err(error.into());
         }
-        fs::rename(&incoming, &folder)?;
-        let mut file = previous.unwrap_or_default();
-        file.enabled = true;
-        file.id = world.id;
-        file.synced(&folder, world.revision, archive::fingerprint(&bytes));
-        file.save(&folder)?;
-        Ok(())
+        Ok(incoming)
+    }
+
+    /// Takes the cloud's `world` in place of the local world `name`, whose copy is kept aside,
+    /// unless the world is no longer as the job saw it: its `file` and the `seen` stamp.
+    fn replace(
+        &self,
+        name: &str,
+        file: &CloudFile,
+        seen: Option<(u64, u64)>,
+        world: &CloudWorld,
+    ) -> Result<(), Failure> {
+        let incoming = self.fetch(world)?;
+        let replaced = self.touch().and_then(|_touching| {
+            let folder = self.folder(name);
+            if CloudFile::load(&folder).as_ref() != Some(file) || stamp(&folder) != seen {
+                return Err(Failure::Changed);
+            }
+            swap(&folder, &incoming, &self.saves.join(BACKUP_FOLDER))?;
+            Ok(())
+        });
+        if replaced.is_err() {
+            let _ = fs::remove_dir_all(&incoming);
+        }
+        replaced
     }
 
     fn download_missing(&self, id: Uuid, outcome: &mut Outcome) -> Result<(), Failure> {
@@ -441,8 +611,21 @@ impl Context {
             outcome.done.message = Some("cloud.gone");
             return Ok(());
         };
+        // asked for twice: it came the first time
+        if CloudWorlds(Some(list.clone()))
+            .missing_from(&self.saves)
+            .iter()
+            .all(|missing| missing.id != id)
+        {
+            return Ok(());
+        }
+        let incoming = self.fetch(world)?;
+        // named once it is there: a world made meanwhile keeps its folder
         let name = free_name(&self.saves, &world.name);
-        self.replace(&name, world)?;
+        if let Err(error) = fs::rename(&incoming, self.folder(&name)) {
+            let _ = fs::remove_dir_all(&incoming);
+            return Err(error.into());
+        }
         outcome.done.focus = Some(name);
         outcome.done.message = Some("cloud.downloaded");
         Ok(())
@@ -450,19 +633,22 @@ impl Context {
 
     fn settle(&self, name: &str, keep_local: bool, outcome: &mut Outcome) -> Result<(), Failure> {
         let folder = self.folder(name);
-        let Some(mut file) = CloudFile::load(&folder) else {
+        let touching = self.touch()?;
+        let Some(file) = CloudFile::load(&folder) else {
             return Ok(());
         };
         outcome.done.focus = Some(name.to_string());
         if keep_local {
-            let archive = archive::pack(&folder)?;
-            let base = file.revision;
-            self.upload(name, &mut file, base, true, archive, outcome)
+            let packed = Packed::of(&folder)?;
+            drop(touching);
+            self.upload(name, &file, file.revision, true, packed, outcome)
         } else {
+            let seen = stamp(&folder);
+            drop(touching);
             let list = self.list(outcome)?;
             match list.worlds.iter().find(|world| world.id == file.id) {
                 Some(world) => {
-                    self.replace(name, world)?;
+                    self.replace(name, &file, seen, world)?;
                     outcome.done.message = Some("cloud.downloaded");
                 }
                 None => outcome.done.message = Some("cloud.gone"),
@@ -470,6 +656,39 @@ impl Context {
             Ok(())
         }
     }
+}
+
+/// Puts the world in `incoming` at `folder`, and the one that was there in `backups`, over an
+/// older copy of it. When a step fails, everything is put back: the world stays in the list, and
+/// its older copy where it was.
+#[cfg(not(target_arch = "wasm32"))]
+fn swap(folder: &Path, incoming: &Path, backups: &Path) -> io::Result<()> {
+    let name = folder
+        .file_name()
+        .ok_or_else(|| io::Error::other("a world without a name"))?;
+    fs::create_dir_all(backups)?;
+    let backup = backups.join(name);
+    let older = backups.join(format!(".older-{}", name.to_string_lossy()));
+    let had_older = backup.exists();
+    if had_older {
+        let _ = fs::remove_dir_all(&older);
+        fs::rename(&backup, &older)?;
+    }
+    let put_back = |from: &Path, to: &Path| {
+        if let Err(error) = fs::rename(from, to) {
+            error!("Could not put {from:?} back to {to:?}: {error}");
+        }
+    };
+    let moved = fs::rename(folder, &backup)
+        .and_then(|()| fs::rename(incoming, folder).inspect_err(|_| put_back(&backup, folder)));
+    if had_older {
+        if moved.is_ok() {
+            let _ = fs::remove_dir_all(&older);
+        } else {
+            put_back(&older, &backup);
+        }
+    }
+    moved
 }
 
 /// A name of a folder for a world named `wanted` in the cloud: what a folder of `saves` may be
@@ -545,6 +764,7 @@ mod tests {
             hub: HubClient::new(&hub.url),
             session: "token".into(),
             saves: dir.path().to_path_buf(),
+            gate: WorldGate::default(),
         };
         (dir, context)
     }
@@ -591,6 +811,7 @@ mod tests {
             hub: HubClient::new(&hub.url),
             session: "token".into(),
             saves: dir.path().to_path_buf(),
+            gate: WorldGate::default(),
         };
         let outcome = context.run(CloudJob::Sync("Home".into()));
         assert!(!outcome.done.error, "{:?}", outcome.done);
@@ -633,6 +854,7 @@ mod tests {
             hub: HubClient::new(&hub.url),
             session: "token".into(),
             saves: dir.path().to_path_buf(),
+            gate: WorldGate::default(),
         };
         let outcome = context.run(CloudJob::Sync("Home".into()));
         let conflict = outcome.conflict.expect("the player is asked");
@@ -717,5 +939,241 @@ mod tests {
         let missing: Vec<Uuid> = worlds.missing_from(saves).iter().map(|w| w.id).collect();
         assert_eq!(missing, vec![elsewhere]);
         assert!(CloudWorlds::default().missing_from(saves).is_empty());
+    }
+
+    /// The world `Home`, synced at revision 1 and unchanged since, and what the cloud holds of it
+    /// at revision 2: its archive, and the list of the hub.
+    fn behind(dir: &Path) -> (CloudFile, Vec<u8>, Canned) {
+        let home = dir.join("Home");
+        set_enabled(&home, true).unwrap();
+        let mut file = CloudFile::load(&home).unwrap();
+        let here = archive::pack(&home).unwrap();
+        file.synced(&home, 1, archive::fingerprint(&here));
+        file.save(&home).unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        fs::write(elsewhere.path().join("world.ron"), NEWER).unwrap();
+        let newer = archive::pack(elsewhere.path()).unwrap();
+        let listed = listed(&[
+            cloud_world(file.id, 2).replace(&"ab".repeat(32), &archive::fingerprint(&newer))
+        ]);
+        (file, newer, listed)
+    }
+
+    const NEWER: &str = "(seed: 1, time: 9000)";
+
+    /// A hub that lists `listed` and gives the archive of the world `id` by `archive`.
+    fn hub_of(id: Uuid, listed: Canned, archive: impl Fn() -> Vec<u8> + Send + 'static) -> TestHub {
+        TestHub::with_files(
+            vec![("GET", "/v1/cloud/worlds".into(), vec![listed])],
+            vec![(format!("/v1/cloud/worlds/{id}/archive"), Box::new(archive))],
+        )
+    }
+
+    fn on(hub: &TestHub, dir: &Path) -> Context {
+        Context {
+            hub: HubClient::new(&hub.url),
+            session: "token".into(),
+            saves: dir.to_path_buf(),
+            gate: WorldGate::default(),
+        }
+    }
+
+    fn time_of(home: &Path) -> String {
+        fs::read_to_string(home.join("world.ron")).unwrap()
+    }
+
+    /// The folders of `saves` a player never sees, but the one of the copies kept aside.
+    fn left_behind(saves: &Path) -> Vec<String> {
+        fs::read_dir(saves)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .filter(|name| name.starts_with('.') && name != BACKUP_FOLDER)
+            .collect()
+    }
+
+    #[test]
+    fn a_newer_world_of_the_cloud_replaces_the_one_here_which_is_kept_aside() {
+        let (dir, _) = played(&TestHub::routes(vec![]));
+        let home = dir.path().join("Home");
+        let before = time_of(&home);
+        let (file, newer, listed) = behind(dir.path());
+        let hub = hub_of(file.id, listed, move || newer.clone());
+        let outcome = on(&hub, dir.path()).run(CloudJob::Sync("Home".into()));
+        assert!(!outcome.done.error, "{:?}", outcome.done);
+        assert_eq!(time_of(&home), NEWER);
+        assert_eq!(
+            time_of(&dir.path().join(BACKUP_FOLDER).join("Home")),
+            before
+        );
+        let synced = CloudFile::load(&home).unwrap();
+        assert_eq!((synced.id, synced.revision), (file.id, Some(2)));
+        assert!(!Context::changed(&home, &synced).unwrap().0);
+        assert!(left_behind(dir.path()).is_empty());
+    }
+
+    #[test]
+    fn an_archive_that_is_not_the_one_listed_replaces_nothing() {
+        let (dir, _) = played(&TestHub::routes(vec![]));
+        let home = dir.path().join("Home");
+        let before = time_of(&home);
+        let (file, _, listed) = behind(dir.path());
+        // whole, but of another world
+        let other = tempfile::tempdir().unwrap();
+        fs::write(other.path().join("world.ron"), "(seed: 8)").unwrap();
+        let other = archive::pack(other.path()).unwrap();
+        let hub = hub_of(file.id, listed, move || other.clone());
+        let outcome = on(&hub, dir.path()).run(CloudJob::Sync("Home".into()));
+        assert!(outcome.done.error);
+        assert_eq!(time_of(&home), before);
+        assert_eq!(CloudFile::load(&home), Some(file));
+        assert!(left_behind(dir.path()).is_empty());
+    }
+
+    #[test]
+    fn a_world_played_while_its_newer_copy_comes_is_left_alone() {
+        let (dir, _) = played(&TestHub::routes(vec![]));
+        let home = dir.path().join("Home");
+        let before = time_of(&home);
+        let (file, newer, listed) = behind(dir.path());
+        let gate = WorldGate::default();
+        let player = gate.clone();
+        let hub = hub_of(file.id, listed, move || {
+            assert!(player.take(Duration::MAX));
+            newer.clone()
+        });
+        let context = Context {
+            gate,
+            ..on(&hub, dir.path())
+        };
+        let outcome = context.run(CloudJob::Sync("Home".into()));
+        assert!(!outcome.done.error, "nothing failed");
+        assert_eq!(time_of(&home), before);
+        assert_eq!(CloudFile::load(&home), Some(file), "still to be synced");
+        assert!(left_behind(dir.path()).is_empty());
+    }
+
+    #[test]
+    fn a_world_changed_or_deleted_while_its_newer_copy_comes_is_not_replaced() {
+        for deleted in [false, true] {
+            let (dir, _) = played(&TestHub::routes(vec![]));
+            let home = dir.path().join("Home");
+            let (file, newer, listed) = behind(dir.path());
+            let folder = home.clone();
+            let hub = hub_of(file.id, listed, move || {
+                if deleted {
+                    fs::remove_dir_all(&folder).unwrap();
+                } else {
+                    fs::write(folder.join("world.ron"), "(seed: 1, time: 77777)").unwrap();
+                }
+                newer.clone()
+            });
+            on(&hub, dir.path()).run(CloudJob::Sync("Home".into()));
+            if deleted {
+                assert!(!home.exists(), "a world deleted stays deleted");
+            } else {
+                assert_eq!(time_of(&home), "(seed: 1, time: 77777)");
+            }
+            assert!(left_behind(dir.path()).is_empty());
+        }
+    }
+
+    #[test]
+    fn a_change_made_while_the_world_is_sent_is_still_to_be_sent() {
+        let (dir, _) = played(&TestHub::routes(vec![]));
+        let home = dir.path().join("Home");
+        set_enabled(&home, true).unwrap();
+        let file = CloudFile::load(&home).unwrap();
+        let packed = Packed::of(&home).unwrap();
+        // played meanwhile
+        fs::write(home.join("world.ron"), "(seed: 1, time: 77777)").unwrap();
+        let world = cloud_world(file.id, 1);
+        let hub = TestHub::routes(vec![
+            (
+                "GET",
+                "/v1/cloud/worlds".into(),
+                vec![listed(std::slice::from_ref(&world))],
+            ),
+            (
+                "PUT",
+                format!("/v1/cloud/worlds/{}", file.id),
+                vec![Canned::ok(&world)],
+            ),
+        ]);
+        let sent = on(&hub, dir.path()).upload(
+            "Home",
+            &file,
+            None,
+            false,
+            packed,
+            &mut Outcome::default(),
+        );
+        assert!(sent.is_ok());
+        let synced = CloudFile::load(&home).unwrap();
+        assert_eq!(synced.revision, Some(1));
+        assert!(Context::changed(&home, &synced).unwrap().0);
+    }
+
+    #[test]
+    fn a_world_that_cannot_be_replaced_stays_with_its_older_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let (home, backups) = (dir.path().join("Home"), dir.path().join(BACKUP_FOLDER));
+        fs::create_dir_all(&home).unwrap();
+        fs::create_dir_all(backups.join("Home")).unwrap();
+        fs::write(home.join("world.ron"), "here").unwrap();
+        fs::write(backups.join("Home/world.ron"), "older").unwrap();
+        // nothing to put in its place: the last step fails
+        assert!(swap(&home, &dir.path().join("missing"), &backups).is_err());
+        assert_eq!(time_of(&home), "here");
+        assert_eq!(time_of(&backups.join("Home")), "older");
+    }
+
+    #[test]
+    fn a_world_downloaded_twice_comes_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let (home, id) = (dir.path().join("made"), Uuid::new_v4());
+        fs::create_dir(&home).unwrap();
+        fs::write(home.join("world.ron"), NEWER).unwrap();
+        let bytes = archive::pack(&home).unwrap();
+        let saves = tempfile::tempdir().unwrap();
+        let world = cloud_world(id, 1).replace(&"ab".repeat(32), &archive::fingerprint(&bytes));
+        let hub = hub_of(id, listed(&[world]), move || bytes.clone());
+        for _ in 0..2 {
+            let outcome = on(&hub, saves.path()).run(CloudJob::Download(id));
+            assert!(!outcome.done.error);
+        }
+        assert_eq!(fs::read_dir(saves.path()).unwrap().count(), 1);
+    }
+
+    fn running(job: CloudJob) -> Running {
+        Running {
+            job,
+            gate: WorldGate::default(),
+            outcome: InFlight::ready(Outcome::default()),
+        }
+    }
+
+    #[test]
+    fn play_waits_for_the_sync_of_its_world_alone_and_never_for_ever() {
+        let sync = |name: &str| CloudJob::Sync(name.into());
+        let mut jobs = CloudJobs {
+            queue: [sync("Other"), sync("Home")].into(),
+            running: Some(running(CloudJob::List)),
+        };
+        assert!(jobs.let_play("Free", Duration::ZERO), "no cloud: at once");
+        assert!(jobs.concerns("Home") && !jobs.concerns("Free"));
+        // it goes first, then runs
+        assert!(!jobs.let_play("Home", Duration::ZERO));
+        assert_eq!(jobs.queue.front(), Some(&sync("Home")));
+        jobs.running = jobs.queue.pop_front().map(running);
+        assert!(!jobs.let_play("Home", Duration::ZERO));
+        // the hub does not answer
+        assert!(jobs.let_play("Home", gate::ASKING_PATIENCE));
+        let taken = &jobs.running.as_ref().unwrap().gate;
+        assert!(taken.touch().is_none(), "the job may not touch it any more");
+        assert_eq!(jobs.queue, [sync("Other")]);
+        // nor is one still waiting its turn waited for longer
+        assert!(!jobs.let_play("Other", Duration::ZERO));
+        assert!(jobs.let_play("Other", gate::ASKING_PATIENCE));
+        assert!(!jobs.concerns("Other"), "synced again once played");
     }
 }

@@ -933,6 +933,7 @@
     "connecting.spawning": "Spawning",
     "connecting.starting": "Starting the world",
     "connecting.starting_hosted": "Starting the realm...",
+    "connecting.syncing": "Syncing with the cloud...",
     "connecting.terrain": "Loading the terrain...",
     "connecting.transferring": "Changing servers...",
     "controls.and_list": "{rest} and {last}",

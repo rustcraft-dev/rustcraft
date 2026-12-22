@@ -15,7 +15,7 @@ use crate::network::session::{
 use crate::network::{
     init_server_connection, launch_local_server_system, network_plugin,
     terminate_server_connection, DecodingChunkMessages, LastWorldClosing, TargetServer,
-    TargetServerState,
+    TargetServerState, WaitingForCloud,
 };
 use crate::player::player_plugin;
 use crate::portal::portal_plugin;
@@ -78,14 +78,17 @@ pub fn game_plugin(app: &mut App) {
         )
             .chain(),
     )
-    // a world waiting for the last one to close is launched, then connected to, once it closed
+    // a world waiting for the last one to close, or for its cloud, is launched, then connected
+    // to, once it may be
     .add_systems(
         Update,
         (launch_local_server_system, init_server_connection)
             .chain()
             .before(track_connection)
             .run_if(in_state(GameState::PreGameLoading))
-            .run_if(resource_exists::<LastWorldClosing>),
+            .run_if(
+                resource_exists::<LastWorldClosing>.or_else(resource_exists::<WaitingForCloud>),
+            ),
     )
     // a hosted world is connected to once the hub started it and it answers
     .add_systems(
@@ -100,6 +103,7 @@ pub fn game_plugin(app: &mut App) {
         OnExit(GameState::PreGameLoading),
         |mut commands: Commands| {
             commands.remove_resource::<LastWorldClosing>();
+            commands.remove_resource::<WaitingForCloud>();
             commands.remove_resource::<HostedStart>();
         },
     )

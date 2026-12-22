@@ -263,11 +263,19 @@ pub struct LastWorldClosing {
     pub since: Instant,
 }
 
+/// The world opened waits for a job of its cloud (`crate::cloud`), which may replace it: since
+/// the world was asked for.
+#[derive(Resource)]
+pub struct WaitingForCloud {
+    pub since: Instant,
+}
+
 /// Starts the embedded server of the selected world, or ends the session: `WorldFailed` without
 /// a world, `NoConnection` without a socket. While the server of the last session still runs,
 /// the world waits for it (`LastWorldClosing`) when it was told to stop (`ExitSent`), and runs
 /// again every frame until that server is joined; `WorldBusy` after `STOP_TIMEOUT`, or at once
-/// for a server never told. Stands down when the session already ended this frame.
+/// for a server never told. It waits as well for a job of its cloud (`WaitingForCloud`), as long
+/// as `CloudJobs::let_play` says. Stands down when the session already ended this frame.
 pub fn launch_local_server_system(
     mut commands: Commands,
     mut target: ResMut<TargetServer>,
@@ -283,6 +291,10 @@ pub fn launch_local_server_system(
     (prepared, backstage): (
         Option<ResMut<super::prepare::PreparedWorld>>,
         Option<Res<super::prepare::Backstage>>,
+    ),
+    (cloud, waiting): (
+        Option<ResMut<crate::cloud::CloudJobs>>,
+        Option<Res<WaitingForCloud>>,
     ),
     mut game_state: ResMut<NextState<GameState>>,
 ) {
@@ -327,6 +339,16 @@ pub fn launch_local_server_system(
         }
     }
     commands.remove_resource::<LastWorldClosing>();
+
+    // a world is never loaded while its cloud may replace it
+    if let (Some(mut cloud), Some(name)) = (cloud, &selected_world.name) {
+        let since = waiting.map_or_else(Instant::now, |waiting| waiting.since);
+        if !cloud.let_play(name, since.elapsed()) {
+            commands.insert_resource(WaitingForCloud { since });
+            return;
+        }
+    }
+    commands.remove_resource::<WaitingForCloud>();
 
     // the server prepared in the menus (`super::prepare`) runs, unless it is of another world or
     // player, or stopped on an error, which a server started now tells
@@ -625,21 +647,26 @@ pub fn open_connection_with(
 
 /// Connects to the server of the session, or ends it with `NoConnection`. Stands down when the
 /// session already ended this frame, the launch of its world failed, while its world waits for
-/// the last one to close (`LastWorldClosing`) and while its hosted world starts (`HostedStart`):
-/// it connects once that world is launched, or answers.
+/// the last one to close (`LastWorldClosing`) or for its cloud (`WaitingForCloud`), and while its
+/// hosted world starts (`HostedStart`): it connects once that world is launched, or answers.
 pub fn init_server_connection(
     mut commands: Commands,
     mut target: ResMut<TargetServer>,
     current_player_id: Res<CurrentPlayerProfile>,
     origin: Option<Res<SessionOrigin>>,
-    (closing, hosted, bridge): (
+    (closing, cloud, hosted, bridge): (
         Option<Res<LastWorldClosing>>,
+        Option<Res<WaitingForCloud>>,
         Option<Res<HostedStart>>,
         Option<Res<super::friends::FriendBridge>>,
     ),
     mut game_state: ResMut<NextState<GameState>>,
 ) {
-    if !matches!(*game_state, NextState::Unchanged) || closing.is_some() || hosted.is_some() {
+    if !matches!(*game_state, NextState::Unchanged)
+        || closing.is_some()
+        || cloud.is_some()
+        || hosted.is_some()
+    {
         return;
     }
     // a token opens one connection

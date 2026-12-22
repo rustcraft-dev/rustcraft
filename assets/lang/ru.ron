@@ -938,6 +938,7 @@
     "connecting.spawning": "Появление",
     "connecting.starting": "Запуск мира",
     "connecting.starting_hosted": "Запуск реалма...",
+    "connecting.syncing": "Синхронизирую с облаком...",
     "connecting.terrain": "Загрузка местности...",
     "connecting.transferring": "Смена сервера...",
     "controls.and_list": "{rest} и {last}",

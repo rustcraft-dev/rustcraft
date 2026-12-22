@@ -62,6 +62,10 @@ impl Canned {
 /// requests in order, the last one repeated.
 pub type Route = (&'static str, String, Vec<Canned>);
 
+/// The answer to each `GET` of a path of `TestHub::with_files`: bytes, made when they are asked
+/// for, so that a test may hold them back.
+pub type File = (String, Box<dyn Fn() -> Vec<u8> + Send>);
+
 pub struct TestHub {
     /// `http://127.0.0.1:<port>`
     pub url: String,
@@ -94,6 +98,11 @@ impl TestHub {
     /// of its route, the last one once they were all given; a request of no route gets a 404.
     /// Runs until the process ends.
     pub fn routes(routes: Vec<Route>) -> Self {
+        Self::with_files(routes, Vec::new())
+    }
+
+    /// Like `routes`, with `files` that are not text.
+    pub fn with_files(routes: Vec<Route>, files: Vec<File>) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         let requests = Arc::new(Mutex::new(Vec::new()));
@@ -108,6 +117,14 @@ impl TestHub {
                 let Some(request) = read_request(&mut stream) else {
                     continue;
                 };
+                let file = files
+                    .iter()
+                    .find(|(path, _)| request.method == "GET" && *path == request.path);
+                if let Some((_, bytes)) = file {
+                    seen.lock().unwrap().push(request);
+                    write_answer(&mut stream, 200, &bytes());
+                    continue;
+                }
                 let answer = routes
                     .iter_mut()
                     .find(|(method, path, answers, _)| {
@@ -133,13 +150,17 @@ impl TestHub {
 }
 
 fn answer_with(stream: &mut TcpStream, answer: &Canned) {
+    write_answer(stream, answer.status, answer.body.as_bytes());
+}
+
+fn write_answer(stream: &mut TcpStream, status: u16, body: &[u8]) {
     let head = format!(
         "HTTP/1.1 {} Status\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-        answer.status,
-        answer.body.len()
+        status,
+        body.len()
     );
     let _ = stream.write_all(head.as_bytes());
-    let _ = stream.write_all(answer.body.as_bytes());
+    let _ = stream.write_all(body);
 }
 
 fn read_request(stream: &mut TcpStream) -> Option<Recorded> {

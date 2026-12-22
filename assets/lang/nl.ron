@@ -931,6 +931,7 @@
     "connecting.spawning": "Spawnen",
     "connecting.starting": "De wereld starten",
     "connecting.starting_hosted": "De realm starten...",
+    "connecting.syncing": "Synchroniseren met de cloud...",
     "connecting.terrain": "Het terrein laden...",
     "connecting.transferring": "Van server wisselen...",
     "controls.and_list": "{rest} en {last}",

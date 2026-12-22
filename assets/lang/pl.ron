@@ -938,6 +938,7 @@
     "connecting.spawning": "Odradzanie",
     "connecting.starting": "Uruchamiam świat",
     "connecting.starting_hosted": "Uruchamiam realm...",
+    "connecting.syncing": "Synchronizuję z chmurą...",
     "connecting.terrain": "Wczytuję teren...",
     "connecting.transferring": "Zmieniam serwer...",
     "controls.and_list": "{rest} i {last}",

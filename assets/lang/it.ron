@@ -931,6 +931,7 @@
     "connecting.spawning": "Comparsa",
     "connecting.starting": "Avvio del mondo",
     "connecting.starting_hosted": "Avvio del realm...",
+    "connecting.syncing": "Sincronizzazione con il cloud...",
     "connecting.terrain": "Caricamento del terreno...",
     "connecting.transferring": "Cambio di server...",
     "controls.and_list": "{rest} e {last}",

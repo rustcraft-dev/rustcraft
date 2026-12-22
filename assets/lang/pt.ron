@@ -931,6 +931,7 @@
     "connecting.spawning": "Entrando no mundo",
     "connecting.starting": "Iniciando o mundo",
     "connecting.starting_hosted": "Iniciando o realm...",
+    "connecting.syncing": "Sincronizando com a nuvem...",
     "connecting.terrain": "Carregando o terreno...",
     "connecting.transferring": "Trocando de servidor...",
     "controls.and_list": "{rest} e {last}",

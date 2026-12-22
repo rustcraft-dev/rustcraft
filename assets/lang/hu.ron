@@ -931,6 +931,7 @@
     "connecting.spawning": "Megjelenés",
     "connecting.starting": "A világ indítása",
     "connecting.starting_hosted": "A realm indítása...",
+    "connecting.syncing": "Szinkronizálás a felhővel...",
     "connecting.terrain": "A terep betöltése...",
     "connecting.transferring": "Szerverváltás...",
     "controls.and_list": "{rest} és {last}",

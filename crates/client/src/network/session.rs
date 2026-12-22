@@ -21,6 +21,7 @@ use super::transport::{ClientTransport, TransportEnd};
 use super::{
     authenticated, establish_authenticated_connection_to_server, open_connection,
     CurrentPlayerProfile, LastWorldClosing, LocalServerHandle, TargetServer, TargetServerState,
+    WaitingForCloud,
 };
 use crate::player::CurrentPlayerMarker;
 use crate::state::GameState;
@@ -116,6 +117,8 @@ pub struct SessionEnd {
 pub enum ConnectStep {
     /// The local server of the last world, told to stop, still saves: the world waits for it.
     ClosingLastWorld,
+    /// The cloud of the world brings it up to date (`WaitingForCloud`).
+    SyncingCloud,
     /// The local server of a world loads it, then accepts the client.
     StartingWorld,
     /// The hub starts a hosted world, until its status port answers (`HostedStart`).
@@ -333,7 +336,11 @@ pub(crate) fn track_connection(
     target: Res<TargetServer>,
     world: Res<ClientWorldMap>,
     player: Query<&Transform, With<CurrentPlayerMarker>>,
-    (closing, hosted): (Option<Res<LastWorldClosing>>, Option<Res<HostedStart>>),
+    (closing, cloud, hosted): (
+        Option<Res<LastWorldClosing>>,
+        Option<Res<WaitingForCloud>>,
+        Option<Res<HostedStart>>,
+    ),
 ) {
     let (Some(mut watch), Some(origin)) = (watch, origin) else {
         return;
@@ -344,6 +351,8 @@ pub(crate) fn track_connection(
     });
     let step = if closing.is_some() {
         ConnectStep::ClosingLastWorld
+    } else if cloud.is_some() {
+        ConnectStep::SyncingCloud
     } else if hosted.is_some() {
         ConnectStep::StartingHostedWorld
     } else {
@@ -365,7 +374,8 @@ pub(crate) fn track_connection(
 /// A world still starting has no timeout: its server thread is the watchdog. When its
 /// connection gives up first (netcode's connect token, 15 s), a new one is opened. A world
 /// waiting for the last one to close (`LastWorldClosing`) is not watched: the server running is
-/// the last world's, and the launch bounds the wait. Nor is a hosted world the hub starts
+/// the last world's, and the launch bounds the wait; nor is one waiting for its cloud
+/// (`WaitingForCloud`), bounded there too. Nor is a hosted world the hub starts
 /// (`HostedStart`): it has no connection yet, and its start bounds the wait.
 ///
 /// The timeout counts from the last new step, not from the start: on a busy server the chunks
@@ -382,8 +392,9 @@ fn watch_connection(
     profile: Res<CurrentPlayerProfile>,
     timeout: Res<ConnectTimeout>,
     probe: Res<StatusProbe>,
-    (closing, hosted, unreadable): (
+    (closing, cloud, hosted, unreadable): (
         Option<Res<LastWorldClosing>>,
+        Option<Res<WaitingForCloud>>,
         Option<Res<HostedStart>>,
         Option<Res<UnreadableAnswer>>,
     ),
@@ -393,7 +404,11 @@ fn watch_connection(
     let (Some(mut watch), Some(origin)) = (watch, origin) else {
         return;
     };
-    if !matches!(*game, NextState::Unchanged) || closing.is_some() || hosted.is_some() {
+    if !matches!(*game, NextState::Unchanged)
+        || closing.is_some()
+        || cloud.is_some()
+        || hosted.is_some()
+    {
         return;
     }
     if unreadable.is_some() {
@@ -713,7 +728,9 @@ pub fn connect_step(
 /// How far the progress bar is filled at `step` (Decision 3), from 0 to 1.
 pub fn progress(step: ConnectStep) -> f32 {
     match step {
-        ConnectStep::ClosingLastWorld | ConnectStep::StartingHostedWorld => 0.0,
+        ConnectStep::ClosingLastWorld
+        | ConnectStep::SyncingCloud
+        | ConnectStep::StartingHostedWorld => 0.0,
         ConnectStep::StartingWorld | ConnectStep::Connecting => 0.1,
         ConnectStep::LoadingChunks { received, total } => {
             let loaded = if total == 0 {

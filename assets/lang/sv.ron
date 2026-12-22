@@ -931,6 +931,7 @@
     "connecting.spawning": "Uppstår",
     "connecting.starting": "Startar världen",
     "connecting.starting_hosted": "Startar realmen...",
+    "connecting.syncing": "Synkar med molnet...",
     "connecting.terrain": "Laddar terrängen...",
     "connecting.transferring": "Byter server...",
     "controls.and_list": "{rest} och {last}",

@@ -18,7 +18,7 @@ use crate::network::hosted::HostedStart;
 use crate::network::session::{
     end_session, progress, track_connection, ConnectStep, ConnectWatch, SessionOrigin,
 };
-use crate::network::LastWorldClosing;
+use crate::network::{LastWorldClosing, WaitingForCloud};
 use crate::state::GameState;
 use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
 use crate::ui::menus::modal_open;
@@ -69,6 +69,8 @@ pub(crate) const BLINK: f32 = 0.5;
 const CHUNKS_ROW: usize = 2;
 /// The label of the first step of a world opened while the last one closes.
 pub const CLOSING_LAST_WORLD: &str = "connecting.closing";
+/// The label of the first step of a world its cloud brings up to date.
+pub const SYNCING_CLOUD: &str = "connecting.syncing";
 /// The label of the first step of a hosted world, while the hub starts it.
 pub const STARTING_HOSTED_WORLD: &str = "connecting.starting_hosted";
 /// The label of the first step of a session sent to another server of the official network.
@@ -117,7 +119,9 @@ pub fn step_labels(origin: &SessionOrigin) -> [&'static str; 4] {
 /// The row of `step`.
 fn step_row(step: ConnectStep) -> usize {
     match step {
-        ConnectStep::ClosingLastWorld | ConnectStep::StartingHostedWorld => 0,
+        ConnectStep::ClosingLastWorld
+        | ConnectStep::SyncingCloud
+        | ConnectStep::StartingHostedWorld => 0,
         ConnectStep::StartingWorld | ConnectStep::Connecting => 1,
         ConnectStep::LoadingChunks { .. } => CHUNKS_ROW,
         ConnectStep::Spawning => 3,
@@ -156,11 +160,11 @@ pub fn connecting_plugin(app: &mut App) {
 }
 
 /// Spawns the card of the session being opened, every step pending until `show_step`; with the
-/// wait for the last world to close first when it does (`LastWorldClosing`), or for the hub to
-/// start its hosted world (`HostedStart`).
+/// wait for the last world to close first when it does (`LastWorldClosing`), for the cloud of the
+/// world (`WaitingForCloud`), or for the hub to start its hosted world (`HostedStart`).
 pub fn setup_connecting_card(
     origin: Option<Res<SessionOrigin>>,
-    closing: Option<Res<LastWorldClosing>>,
+    (closing, cloud): (Option<Res<LastWorldClosing>>, Option<Res<WaitingForCloud>>),
     hosted: Option<Res<HostedStart>>,
     assets: Res<AssetServer>,
     cards: Query<Entity, With<ArrivalCover>>,
@@ -250,12 +254,16 @@ pub fn setup_connecting_card(
             ChildOf(card),
         ))
         .id();
-    let skipped = if closing.is_some() || hosted.is_some() {
+    let skipped = if closing.is_some() || cloud.is_some() || hosted.is_some() {
         0
     } else {
         1
     };
-    for (index, label) in step_labels(&origin).into_iter().enumerate().skip(skipped) {
+    let mut labels = step_labels(&origin);
+    if cloud.is_some() {
+        labels[0] = tr(SYNCING_CLOUD);
+    }
+    for (index, label) in labels.into_iter().enumerate().skip(skipped) {
         let row = commands
             .spawn((
                 StepRow(index),

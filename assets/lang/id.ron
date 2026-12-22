@@ -924,6 +924,7 @@
     "connecting.spawning": "Memunculkan",
     "connecting.starting": "Memulai dunia",
     "connecting.starting_hosted": "Memulai realm...",
+    "connecting.syncing": "Menyinkronkan dengan cloud...",
     "connecting.terrain": "Memuat medan...",
     "connecting.transferring": "Berpindah server...",
     "controls.and_list": "{rest} dan {last}",

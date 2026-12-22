@@ -12,7 +12,9 @@ use server::{WorldMeta, WORLD_FILE};
 use super::harness::{Harness, Options, SCREEN, SERVER, STARTUP};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
-use crate::constants::SAVE_PATH;
+use crate::account::test_hub::{Canned, TestHub};
+use crate::cloud::{archive, local::CloudFile, CloudJob, CloudJobs};
+use crate::constants::{ACCOUNT_PATH, SAVE_PATH};
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::State;
 
@@ -21,7 +23,7 @@ use crate::network::prepare::{Backstage, DiscardedServers, PreparedWorld};
 use crate::network::session::{ConnectStep, ConnectWatch};
 use crate::network::{LocalServerAddress, LocalServerHandle};
 use crate::state::GameState;
-use crate::ui::menus::connecting::ConnectingCard;
+use crate::ui::menus::connecting::{ConnectingCard, SYNCING_CLOUD};
 use crate::ui::menus::solo::{SelectedWorld, WORLDS_TITLE};
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -189,4 +191,175 @@ fn the_world_behind_the_screen_stays_frozen_until_play() {
         "the world ran behind the screen: {} ticks",
         meta.time
     );
+}
+
+/// The world time the cloud's copy was saved at, far past what a test plays.
+const NEWER: u64 = 100_000;
+
+/// A hub whose copy of the world `First` is newer, given only once the sender returned is dropped
+/// or sends, and the game folder of a player whose world is behind it.
+fn behind_the_cloud() -> (TestHub, GameFolder, std::sync::mpsc::Sender<()>) {
+    let elsewhere = GameFolder::new().with_seeded_world("First", 3, NEWER, DAY);
+    let newer = archive::pack(&elsewhere.path().join(SAVE_PATH).join("First")).unwrap();
+    let mut file = CloudFile {
+        enabled: true,
+        ..CloudFile::default()
+    };
+    let listed = format!(
+        r#"{{"worlds":[{{"id":"{}","name":"First","size":10,"fingerprint":"{}","revision":2,"uploaded_at":1}}],"can_upload":true,"limits":{{"max_world_bytes":1000000,"max_worlds":5,"max_total_bytes":1000000,"used_bytes":0}}}}"#,
+        file.id,
+        archive::fingerprint(&newer)
+    );
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    let hub = TestHub::with_files(
+        vec![("GET", "/v1/cloud/worlds".into(), vec![Canned::ok(&listed)])],
+        vec![(
+            format!("/v1/cloud/worlds/{}/archive", file.id),
+            Box::new(move || {
+                let _ = held.recv();
+                newer.clone()
+            }),
+        )],
+    );
+    let folder = super::account::logged_in_folder(&hub.url)
+        .with_seeded_world("First", 3, 0, DAY)
+        .with_seeded_world("Second", 5, 0, 2 * DAY);
+    let first = folder.path().join(SAVE_PATH).join("First");
+    file.synced(
+        &first,
+        1,
+        archive::fingerprint(&archive::pack(&first).unwrap()),
+    );
+    file.save(&first).unwrap();
+    (hub, folder, release)
+}
+
+fn solo_of(folder: GameFolder, hub: &str, preload: bool) -> Harness {
+    let options = Options {
+        player_name: None,
+        hub: Some(hub.to_string()),
+        preload: Some(preload),
+        ..Options::default()
+    };
+    let mut h = Harness::start(folder, options);
+    h.wait_for(&L::lang("home.singleplayer"), STARTUP);
+    h.click(&L::lang("home.singleplayer"));
+    h.wait_for(&L::lang(WORLDS_TITLE), SCREEN);
+    h
+}
+
+fn saved_time(h: &Harness) -> u64 {
+    let path = h.folder().join(SAVE_PATH).join("First").join(WORLD_FILE);
+    let meta: WorldMeta = ron::de::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+    meta.time
+}
+
+fn wait_until_downloading(h: &mut Harness, hub: &TestHub) {
+    h.wait_until("the download asked for", SERVER, |_| {
+        hub.requests().iter().any(|r| r.path.ends_with("/archive"))
+    });
+}
+
+/// Leaves the world and waits until its server saved it.
+fn save_and_quit(h: &mut Harness) {
+    h.press(KeyCode::Escape);
+    h.click(&L::role_lang(Role::Button, "pause.save_quit"));
+    h.wait_until("the world saved and closed", SERVER, |w| {
+        *w.resource::<State<GameState>>().get() == GameState::Menu
+            && w.get_resource::<LocalServerHandle>()
+                .is_none_or(|server| server.0.is_none())
+    });
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn a_world_its_cloud_replaces_is_preloaded_after_and_played_as_the_cloud_has_it() {
+    let (hub, folder, release) = behind_the_cloud();
+    let mut h = solo_of(folder, &hub.url, true);
+    wait_until_downloading(&mut h, &hub);
+    // longer than a world stays selected before it is prepared
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(1) {
+        h.frames(1);
+        assert!(h.world().get_resource::<PreparedWorld>().is_none());
+    }
+    release.send(()).unwrap();
+    wait_until_staged(&mut h, "First");
+    assert_eq!(saved_time(&h), NEWER);
+    h.click(&L::role_lang(Role::Button, "worlds.play"));
+    h.wait_for_game_state(GameState::Game, SERVER);
+    save_and_quit(&mut h);
+    assert!(saved_time(&h) >= NEWER, "an older world was saved over it");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn a_world_loaded_behind_the_screen_is_left_before_the_copy_chosen_replaces_it() {
+    let (hub, folder, release) = behind_the_cloud();
+    // changed here too: the player is asked which copy to keep
+    let folder = folder.with_seeded_world("First", 3, 7, DAY);
+    let mut h = solo_of(folder, &hub.url, true);
+    let keep_cloud = L::role_lang(Role::Button, "cloud.keep_cloud");
+    h.wait_for(&keep_cloud, SERVER);
+    h.press(KeyCode::Escape);
+    wait_until_staged(&mut h, "First");
+    // chosen once the world is loaded, as from a dialog opened over it
+    h.world_mut()
+        .resource_mut::<CloudJobs>()
+        .push(CloudJob::Settle {
+            name: "First".into(),
+            keep_local: false,
+        });
+    wait_until_downloading(&mut h, &hub);
+    assert!(h.world().get_resource::<Backstage>().is_none());
+    assert!(h.world().get_resource::<PreparedWorld>().is_none());
+    release.send(()).unwrap();
+    wait_until_staged(&mut h, "First");
+    h.click(&L::role_lang(Role::Button, "worlds.play"));
+    h.wait_for_game_state(GameState::Game, SERVER);
+    save_and_quit(&mut h);
+    assert!(saved_time(&h) >= NEWER, "an older world was saved over it");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn play_during_the_sync_waits_for_the_world_of_the_cloud() {
+    let (hub, folder, release) = behind_the_cloud();
+    let mut h = solo_of(folder, &hub.url, false);
+    wait_until_downloading(&mut h, &hub);
+    h.play_world("First");
+    h.wait_for(&L::lang(SYNCING_CLOUD), SCREEN);
+    h.frames(20);
+    assert!(
+        h.world()
+            .get_resource::<LocalServerHandle>()
+            .is_none_or(|server| server.0.is_none()),
+        "no server loads a world being replaced"
+    );
+    release.send(()).unwrap();
+    h.wait_for_game_state(GameState::Game, SERVER);
+    save_and_quit(&mut h);
+    assert!(saved_time(&h) >= NEWER, "an older world was played");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn a_hub_out_of_reach_keeps_no_one_from_playing() {
+    let (_, folder, _) = behind_the_cloud();
+    let first = folder.path().join(SAVE_PATH).join("First");
+    let file = CloudFile::load(&first);
+    // it takes the connection and never answers
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let hub = format!("http://{}", silent.local_addr().unwrap());
+    let account = super::account::logged_in_folder(&hub);
+    fs::copy(
+        account.path().join(ACCOUNT_PATH),
+        folder.path().join(ACCOUNT_PATH),
+    )
+    .unwrap();
+    let mut h = solo_of(folder, &hub, false);
+    h.play_world("First");
+    h.wait_for_game_state(GameState::Game, SERVER);
+    save_and_quit(&mut h);
+    assert_eq!(CloudFile::load(&first), file, "still to be synced");
 }

@@ -924,6 +924,7 @@
     "connecting.spawning": "正在生成",
     "connecting.starting": "正在启动世界",
     "connecting.starting_hosted": "正在启动领域...",
+    "connecting.syncing": "正在与云端同步...",
     "connecting.terrain": "正在加载地形...",
     "connecting.transferring": "正在切换服务器...",
     "controls.and_list": "{rest}和{last}",

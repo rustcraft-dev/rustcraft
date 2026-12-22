@@ -116,12 +116,15 @@ fn unpack_into(archive: &[u8], folder: &Path) -> io::Result<()> {
     }
     fs::create_dir_all(folder)?;
     loop {
-        let mut length = [0u8; 4];
-        match reader.read_exact(&mut length) {
-            Ok(()) => (),
-            Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(()),
-            Err(e) => return Err(e),
+        // the end of the archive, which the decoder checked against its trailer: one cut short
+        // is an error, wherever it was cut
+        let mut first = [0u8; 1];
+        if reader.read(&mut first)? == 0 {
+            return Ok(());
         }
+        let mut rest = [0u8; 3];
+        reader.read_exact(&mut rest)?;
+        let length = [first[0], rest[0], rest[1], rest[2]];
         let length = u32::from_le_bytes(length) as usize;
         if length == 0 || length > MAX_PATH {
             return Err(invalid("a path too long"));
@@ -219,6 +222,29 @@ mod tests {
         assert!(unpack(&archive, &target).is_err());
         assert!(!target.exists());
         assert!(!dir.path().join("evil").exists());
+    }
+
+    #[test]
+    fn an_archive_cut_short_leaves_no_world() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("a");
+        world(&source);
+        let archive = pack(&source).unwrap();
+        for kept in 0..archive.len() {
+            let target = dir.path().join("b");
+            assert!(
+                unpack(&archive[..kept], &target).is_err(),
+                "{kept} bytes of {} passed for the whole world",
+                archive.len()
+            );
+            assert!(!target.exists());
+        }
+        // whole for gzip, but ended in the middle of the length of a path
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(MAGIC).unwrap();
+        encoder.write_all(&[9, 0]).unwrap();
+        let ended = encoder.finish().unwrap();
+        assert!(unpack(&ended, &dir.path().join("b")).is_err());
     }
 
     #[test]

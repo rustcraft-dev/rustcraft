@@ -924,6 +924,7 @@
     "connecting.spawning": "Đang hồi sinh",
     "connecting.starting": "Đang khởi động thế giới",
     "connecting.starting_hosted": "Đang khởi động realm...",
+    "connecting.syncing": "Đang đồng bộ với đám mây...",
     "connecting.terrain": "Đang tải địa hình...",
     "connecting.transferring": "Đang đổi máy chủ...",
     "controls.and_list": "{rest} và {last}",

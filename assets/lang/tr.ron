@@ -931,6 +931,7 @@
     "connecting.spawning": "Doğuluyor",
     "connecting.starting": "Dünya başlatılıyor",
     "connecting.starting_hosted": "Realm başlatılıyor...",
+    "connecting.syncing": "Bulutla eşitleniyor...",
     "connecting.terrain": "Arazi yükleniyor...",
     "connecting.transferring": "Sunucu değiştiriliyor...",
     "controls.and_list": "{rest} ve {last}",

@@ -924,6 +924,7 @@
     "connecting.spawning": "スポーン中",
     "connecting.starting": "ワールドを起動中",
     "connecting.starting_hosted": "レルムを起動中...",
+    "connecting.syncing": "クラウドと同期している...",
     "connecting.terrain": "地形を読み込み中...",
     "connecting.transferring": "サーバーを移動中...",
     "controls.and_list": "{rest}と{last}",

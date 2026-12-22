@@ -924,6 +924,7 @@
     "connecting.spawning": "생성 중",
     "connecting.starting": "월드 시작 중",
     "connecting.starting_hosted": "렐름 시작 중...",
+    "connecting.syncing": "클라우드와 동기화하는 중...",
     "connecting.terrain": "지형 불러오는 중...",
     "connecting.transferring": "서버 이동 중...",
     "controls.and_list": "{rest}, {last}",
