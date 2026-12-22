@@ -68,6 +68,18 @@ pub struct MarkName(FlightMark);
 #[derive(Component)]
 pub struct MarkDistance;
 
+/// The half size of the bracket on a body `radius` px wide, in a view `height` px high: never
+/// under the least, even in a view too low for it (a window made tiny, or minimised).
+fn bracket_half(radius: f32, height: f32) -> f32 {
+    (radius + 4.0).min(height * MOST_BRACKET).max(LEAST_BRACKET)
+}
+
+/// The middle of the caption of a mark at `x`, within the sides of a view `width` px wide; in one
+/// narrower than a caption, its start stays in sight.
+fn caption_middle(x: f32, width: f32) -> f32 {
+    x.min(width - CAPTION / 2.0).max(CAPTION / 2.0)
+}
+
 /// A column of texts centred on a point, `top` px under it.
 fn caption(top: f32) -> Node {
     Node {
@@ -396,11 +408,7 @@ pub fn show_flight_marks(
     }
     let Some((_, place, _)) = lock else { return };
     let (at, half, way) = match place {
-        Place::On(at, radius) => (
-            at,
-            (radius + 4.0).clamp(LEAST_BRACKET, view.y * MOST_BRACKET),
-            None,
-        ),
+        Place::On(at, radius) => (at, bracket_half(radius, view.y), None),
         Place::Beyond(at, way) => (at, LEAST_BRACKET, Some(way)),
     };
     for (mut node, turn, (bracket, arrow, _)) in &mut parts {
@@ -433,7 +441,7 @@ pub fn show_flight_marks(
             // under the mark, or over it where the foot of the window is near; within its sides
             let high = 3.5 * theme::font_s();
             let above = at.y + half + high > view.y * (0.5 + ARROW_AT);
-            let middle = at.x.clamp(CAPTION / 2.0, view.x - CAPTION / 2.0);
+            let middle = caption_middle(at.x, view.x);
             Node {
                 left: px(middle - at.x - CAPTION / 2.0),
                 ..caption(if above {
@@ -445,6 +453,23 @@ pub fn show_flight_marks(
         };
         if *node != wanted {
             *node = wanted;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_marks_have_a_place_in_a_window_of_any_size() {
+        for size in [0.0, 1.0, 39.0, CAPTION - 1.0, CAPTION, 1080.0] {
+            for at in [-50.0, 0.0, size / 2.0, size + 50.0] {
+                assert!(bracket_half(at, size) >= LEAST_BRACKET);
+                let middle = caption_middle(at, size);
+                assert!(middle >= CAPTION / 2.0);
+                assert!(middle <= (size - CAPTION / 2.0).max(CAPTION / 2.0));
+            }
         }
     }
 }
