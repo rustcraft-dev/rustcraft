@@ -692,7 +692,7 @@ mod tests {
         let [x, y, z] = WAITING_SPAWN;
         assert_eq!(cell(x as i32, y as i32 - 1, z as i32), Cell::Glass);
         assert_eq!(cell(x as i32, y as i32, z as i32), Cell::Air);
-        assert!(GALLERY_Z - GALLERY_HALF > RIM + 2, "apart from the cage");
+        const { assert!(GALLERY_Z - GALLERY_HALF > RIM + 2, "apart from the cage") };
     }
 
     #[test]

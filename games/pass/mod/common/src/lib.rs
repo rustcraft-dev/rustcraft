@@ -709,7 +709,7 @@ mod tests {
             }
         }
         // the gallery stands apart from the corridor, near the origin
-        assert!(GALLERY_Z - GALLERY_HALF > CORRIDOR_HALF_Z + 2);
+        const { assert!(GALLERY_Z - GALLERY_HALF > CORRIDOR_HALF_Z + 2) };
         let [x, y, z] = WAITING_SPAWN;
         assert_eq!(cell(x as i32, y as i32 - 1, z as i32), Cell::Glass);
         assert_eq!(cell(x as i32, y as i32, z as i32), Cell::Air);

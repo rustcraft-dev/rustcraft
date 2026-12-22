@@ -74,11 +74,10 @@ fn the_build_zones_never_touch_even_at_the_widest_and_fit_the_server() {
     let widest = ZONE_RADII.len() - 1;
     for t in 0..TEAMS.len() {
         let island = island_of(t);
-        for expansion in 0..ZONE_RADII.len() {
+        for (expansion, r) in ZONE_RADII.into_iter().enumerate() {
             let zones = island.build_zones(expansion);
             assert!(zones.len() <= 32, "{} boxes", zones.len());
             // the boxes do not overlap, and cover the whole box but the kept ones
-            let r = ZONE_RADII[expansion];
             let mut seen = 0;
             for (lo, hi) in &zones {
                 seen += (0..3).map(|i| (hi[i] - lo[i] + 1) as i64).product::<i64>();
@@ -196,7 +195,7 @@ fn the_generator_is_a_cobblestone_generator_not_an_obsidian_one() {
 
 #[test]
 fn each_island_its_spawn_on_grass_its_tree_its_merchant_and_its_colour() {
-    for t in 0..TEAMS.len() {
+    for (t, side) in TEAMS.iter().enumerate() {
         let island = island_of(t);
         let feet = island.spawn().map(|v| v.floor() as i32);
         assert!(
@@ -216,7 +215,7 @@ fn each_island_its_spawn_on_grass_its_tree_its_merchant_and_its_colour() {
         assert!(near("oak_log") && near("oak_leaves"), "a tree on {t}");
         let wool = cells
             .iter()
-            .filter(|(at, block)| *block == TEAMS[t].wool && island.holds(at[0], at[2]))
+            .filter(|(at, block)| *block == side.wool && island.holds(at[0], at[2]))
             .count();
         assert!(wool >= 10, "the edge of {t} in its colour: {wool}");
         // it faces the middle

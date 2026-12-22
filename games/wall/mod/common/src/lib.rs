@@ -1008,7 +1008,7 @@ mod tests {
         let [x, y, z] = WAITING_SPAWN;
         assert_eq!(cell(x as i32, y as i32 - 1, z as i32), Cell::Glass);
         assert_eq!(cell(x as i32, y as i32, z as i32), Cell::Air);
-        assert!(GALLERY_X - GALLERY_HALF > MAX_HALF_WIDTH + 1);
+        const { assert!(GALLERY_X - GALLERY_HALF > MAX_HALF_WIDTH + 1) };
         assert_eq!(surface(0, 0), Some(FLOOR_Y));
         assert_eq!(surface(GALLERY_X, 0), Some(GALLERY_Y));
         assert_eq!(
@@ -1229,7 +1229,7 @@ mod tests {
         // small holes fit one player each: one block wide, and a box is 0.8
         let holes = at(Pattern::Doors(vec![[0, 1, 2], [4, 1, 2]]), 0);
         assert!(!holes.hits(half, on_floor(0.5), 0.0));
-        assert!(2.0 * PLAYER_HALF_WIDTH > 0.5, "two boxes do not fit in one");
+        const { assert!(2.0 * PLAYER_HALF_WIDTH > 0.5, "two boxes do not fit in one") };
         // the Portcullis: four wide, the east half open once it closed, under a Givre lintel
         let mut portcullis = at(
             Pattern::Portcullis {

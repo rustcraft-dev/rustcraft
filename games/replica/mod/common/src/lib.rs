@@ -820,7 +820,7 @@ mod tests {
         // a block of void between a plot and its model's floor
         assert_eq!(BUILD_Z - PLOT_HALF - (MODEL_Z + MODEL_HALF), 2);
         // the models' floors are south of the box
-        assert!(MODEL_Z - MODEL_HALF > BOX_HALF + 1);
+        const { assert!(MODEL_Z - MODEL_HALF > BOX_HALF + 1) };
     }
 
     #[test]

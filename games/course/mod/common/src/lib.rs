@@ -999,7 +999,7 @@ mod tests {
             assert_eq!(course.surface(10, z0 + 2), Some(START_Y));
             assert_eq!(course.surface(10, z0 + 12), None);
             // the start is apart from the box, and no platform overlaps another
-            assert!(START_X - START_HALF > BOX_HALF + 1);
+            const { assert!(START_X - START_HALF > BOX_HALF + 1) };
             for (i, a) in course.platforms.iter().enumerate() {
                 for b in &course.platforms[i + 1..] {
                     assert!(distance(a, b) >= 1.0, "{a:?} {b:?}");

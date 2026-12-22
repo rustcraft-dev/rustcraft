@@ -131,13 +131,10 @@ fn the_cover_floats_clear_of_the_walls() {
                     continue;
                 }
                 // two cells at least between a piece of cover and any wall
-                let near_wall = x < -HALF + 2
-                    || x >= HALF - 2
-                    || z < -HALF + 2
-                    || z >= HALF - 2
-                    || y < INNER_LOW + 2
-                    || y > INNER_HIGH - 2;
-                assert!(!near_wall, "cover against a wall at ({x}, {y}, {z})");
+                let clear = (-HALF + 2..HALF - 2).contains(&x)
+                    && (-HALF + 2..HALF - 2).contains(&z)
+                    && (INNER_LOW + 2..=INNER_HIGH - 2).contains(&y);
+                assert!(clear, "cover against a wall at ({x}, {y}, {z})");
             }
         }
     }
