@@ -232,6 +232,9 @@ struct BedWars {
     /// The wares of `wares`, the mobs of `mobs` and of `dragons`.
     #[serde(default)]
     extras: wares::Extras,
+    /// What the bots have in mind (`bots`): dealt again when the mod is loaded again.
+    #[serde(skip)]
+    bots: bots::Bots,
 }
 
 /// A TNT placed, which lit itself: the id of the primed TNT of the base game (`world::prime_tnt`)
@@ -482,11 +485,13 @@ impl BedWars {
         if let Some(i) = by {
             self.fighters[i].beds += 1;
         }
+        self.note_bed(ctx, t, by.is_some());
         self.bed_feedback(ctx, t, by);
     }
 
     /// The round is over: its titles and fanfares.
     fn finish(&mut self, ctx: &mut Ctx) {
+        self.tell_tally(ctx);
         self.step = Step::Over;
         self.celebrate(ctx);
         self.clear(ctx.host);
@@ -1454,6 +1459,7 @@ impl Game for BedWars {
             lit: Vec::new(),
             towers: Vec::new(),
             extras: wares::Extras::default(),
+            bots: bots::Bots::default(),
         }
     }
 

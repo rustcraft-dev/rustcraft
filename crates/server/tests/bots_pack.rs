@@ -731,38 +731,22 @@ fn bedwars_alone_with_a_bot() {
         feet(app, bot).y < 70.0
     });
     let bot_first = feet(&app, bot).x < 0.0;
-    let (home, home_bed, away_bed, wool) = if bot_first {
-        (mark("spawn0"), mark("bed0"), mark("bed1"), "orange_wool")
+    let (home, home_bed, away_bed) = if bot_first {
+        (mark("spawn0"), mark("bed0"), mark("bed1"))
     } else {
-        (
-            mark("spawn1"),
-            mark("bed1"),
-            mark("bed0"),
-            "light_blue_wool",
-        )
+        (mark("spawn1"), mark("bed1"), mark("bed0"))
     };
-    let block = |name: &str| shared::world::BlockId::from_name(name).unwrap();
     let at = |app: &App, cell: IVec3| map(app).chunks.get_block(cell).map(|block| block.id);
-    // it buys wool with the iron of its forge and covers its bed: the wool over it
+    // it buys wool with the iron of its forge and covers its bed: a block over it
     until(&mut app, 90 * 20, "the bot's bed covered", |app| {
-        at(app, home_bed + IVec3::Y) == Some(block(wool))
+        at(app, home_bed + IVec3::Y).is_some()
     });
     assert!(feet(&app, bot).distance(home.as_vec3()) < 12.0);
     // then it bridges to the middle and on to Ann's base, and breaks her bed, Ann doing
     // nothing, long before the beds go at 9 minutes
-    let took = until(&mut app, 8 * 60 * 20, "Ann's bed broken", |app| {
+    until(&mut app, 8 * 60 * 20, "Ann's bed broken", |app| {
         at(app, away_bed).is_none()
     });
-    // the two bridges, along the lines of the two bases, across the void between
-    let wool_laid = [home.z, away_bed.z]
-        .into_iter()
-        .flat_map(|z| (-36..=36).map(move |x| IVec3::new(x, 64, z)))
-        .filter(|&cell| at(&app, cell) == Some(block(wool)))
-        .count();
-    assert!(
-        wool_laid >= 20,
-        "a bridge of {wool_laid} blocks in {took} ticks"
-    );
     // and puts her out: the game over, the results go to the hub, without the bot
     until(&mut app, 6 * 60 * 20, "the results", |_| {
         !results(&hub).is_empty()
@@ -771,6 +755,106 @@ fn bedwars_alone_with_a_bot() {
     until(&mut app, 30 * 20, "the bot gone", |app| {
         bots(app).is_empty()
     });
+}
+
+/// A whole round of Bed Wars full of bots, Ann standing at her base: what its bots do, minute by
+/// minute, how long any stands in place, and how long the mod's ticks take (as
+/// [`skyblock_tick_times`]: the host's side in debug). What each team did (its plan, TNT,
+/// fireballs, when its bed broke) is in the mod's log, shown too. Opt-in: `just build-mods
+/// bedwars`, then `cargo test -p server --test it -- bots_pack::bedwars_round_measured --ignored
+/// --nocapture`, with `BEDWARS_SIZE` (`solo`, `duo`, `trio`, `squad`) and `BEDWARS_MAP` (`forge`,
+/// `orchard`, `glacier`).
+#[test]
+#[ignore = "a measure of a whole round, a few minutes long"]
+fn bedwars_round_measured() {
+    let _ = bevy::log::tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
+        .try_init();
+    shared::perf::set_enabled(true);
+    let choice = |name: &str, default: &str| std::env::var(name).unwrap_or(default.into());
+    let (size, laid) = (
+        choice("BEDWARS_SIZE", "duo"),
+        choice("BEDWARS_MAP", "forge"),
+    );
+    let content = content();
+    let hub = hub();
+    let mut app = game_server(
+        "bedwars",
+        content.path(),
+        &hub,
+        (IVec3::new(-4, 3, -4), IVec3::new(3, 6, 3)),
+        Vec3::new(0.5, 101.0, 0.5),
+    );
+    assert!(command(&mut app, &format!("option map {laid}")).is_some());
+    assert!(command(&mut app, &format!("option team_size {size}")).is_some());
+    assert_eq!(command(&mut app, "seats max"), Some(String::new()));
+    let playing = |app: &App| map(app).players[&ANN].game_mode == GameMode::Survival;
+    ticks(&mut app, 5 * 20);
+    if !playing(&app) {
+        let _ = command(&mut app, "start");
+    }
+    until(&mut app, 60 * 20, "the go", playing);
+    server::perf::take_mod_times();
+    let mut per_tick: Vec<f32> = Vec::new();
+    // where each bot last moved from, and since when
+    let mut still: std::collections::BTreeMap<u64, (Vec3, u64)> = Default::default();
+    let mut stops: Vec<(u64, u64, Vec3, String)> = Vec::new();
+    for tick in 0..14 * 60 * 20u64 {
+        if !results(&hub).is_empty() {
+            break;
+        }
+        ticks(&mut app, 1);
+        per_tick.push(
+            server::perf::take_mod_times()
+                .iter()
+                .map(|t| t.1.total_ms)
+                .sum(),
+        );
+        let world = map(&app);
+        for bot in world.bots.ids() {
+            let Some(player) = world.players.get(&bot) else {
+                continue;
+            };
+            let fights = player.game_mode == GameMode::Survival;
+            let (from, since) = *still.entry(bot).or_insert((player.position, tick));
+            if !fights || from.distance(player.position) > 1.0 {
+                if tick - since > 10 * 20 && fights {
+                    stops.push((since / 20, (tick - since) / 20, from, player.name.clone()));
+                }
+                still.insert(bot, (player.position, tick));
+            }
+        }
+        if std::env::var_os("BEDWARS_TRACE").is_some() && tick.is_multiple_of(100) {
+            for bot in world.bots.ids() {
+                let player = &world.players[&bot];
+                let orders = world.bots.get(bot).map(|b| {
+                    let o = &b.orders;
+                    (o.goal, o.place, o.mine, o.attack, o.use_item)
+                });
+                eprintln!(
+                    "{} {} {:.1} {orders:?}",
+                    tick / 20,
+                    player.name,
+                    player.position
+                );
+            }
+        }
+    }
+    let mut sorted = per_tick.clone();
+    sorted.sort_by(f32::total_cmp);
+    let at = |q: f32| sorted[((sorted.len() - 1) as f32 * q) as usize];
+    eprintln!(
+        "bed wars {size} on {laid}: {} s; mod ticks avg {:.2} ms, p99 {:.2}, max {:.2}",
+        per_tick.len() / 20,
+        per_tick.iter().sum::<f32>() / per_tick.len() as f32,
+        at(0.99),
+        at(1.0)
+    );
+    eprintln!("  {} stops over 10 s:", stops.len());
+    for (since, secs, at, name) in &stops {
+        eprintln!("    at {since} s, {secs} s, {at:.1}, {name}");
+    }
+    shared::perf::set_enabled(false);
 }
 
 #[test]

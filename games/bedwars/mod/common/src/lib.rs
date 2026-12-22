@@ -17,10 +17,10 @@
 
 use serde::{Deserialize, Serialize};
 
-pub mod bots;
 pub mod items;
 pub mod maps;
 pub mod presentation;
+pub mod tactics;
 
 pub use maps::{Facing, MapDef, MAPS};
 
