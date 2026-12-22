@@ -15,7 +15,7 @@ updates:
         patterns:
           - '*'
 
-  # The crates of the game's workspace. Bevy and its crates are pinned (`=0.19.1` in Cargo.toml)
+  # The crates of the game's workspace. Bevy and its crates are pinned (`=0.20.1` in Cargo.toml)
   # and move together, by hand: an update of them rebuilds everything and needs the migration
   # guide.
   - package-ecosystem: cargo
@@ -49,6 +49,50 @@ updates:
           - version-update:semver-major
     groups:
       cargo-hub:
+        patterns:
+          - '*'
+
+  # The launcher, a workspace of its own with its own lockfile
+  - package-ecosystem: cargo
+    directory: /apps/launcher
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: '*'
+        update-types:
+          - version-update:semver-major
+    groups:
+      cargo-launcher:
+        patterns:
+          - '*'
+
+  # The Android project of the game. games-activity is pinned with the crate android-activity
+  # (crates/android/Cargo.toml): both move together, by hand
+  - package-ecosystem: gradle
+    directory: /apps/android
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: '*'
+        update-types:
+          - version-update:semver-major
+      - dependency-name: 'androidx.games:games-activity'
+    groups:
+      android:
+        patterns:
+          - '*'
+
+  # The generators of the assets (one uv.lock)
+  - package-ecosystem: uv
+    directory: /tools/assetgen
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: '*'
+        update-types:
+          - version-update:semver-major
+    groups:
+      assetgen:
         patterns:
           - '*'
 

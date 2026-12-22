@@ -9,7 +9,7 @@
                 "args": [
                     "build",
                     "--bin=client",
-                    "--package=client",
+                    "--package=rustcraft-game",
                 ],
                 "filter": {
                     "name": "client",

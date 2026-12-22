@@ -4,7 +4,9 @@
 # `.cargo/config.toml` is left alone (a change of it rebuilds every dependency).
 include = [
     "Cargo.toml",
+    "crates/android/Cargo.toml",
     "crates/client/Cargo.toml",
+    "crates/ios/Cargo.toml",
     "crates/server/Cargo.toml",
     "crates/shared/Cargo.toml",
     "crates/protocol/Cargo.toml",
@@ -15,6 +17,8 @@ include = [
     "crates/rc_core/Cargo.toml",
     "crates/rc_modhost/Cargo.toml",
     "crates/rc_perf/Cargo.toml",
+    "crates/rc_telemetry/Cargo.toml",
+    "tools/xtask/Cargo.toml",
     ".config/nextest.toml",
     "rust-toolchain.toml",
     ".cargo/deny.toml",

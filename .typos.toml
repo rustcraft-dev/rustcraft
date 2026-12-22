@@ -3,11 +3,22 @@
 
 [files]
 extend-exclude = [
-    # French texts: the language file, the Codex's guides, the wiki's data exported from them,
-    # the speech of the villagers
-    "assets/lang/fr.ron",
-    "assets/lang/pt.ron",
-    "assets/codex/guides/*.fr.md",
+    # The translations, every language but English: the language files of the game, of the
+    # launcher and of the sites, the Codex's guides; then the wiki's data
+    # exported from them and the French speech of the villagers
+    "assets/lang/[!e]*.ron",
+    "assets/lang/e[!n]*.ron",
+    "assets/codex/guides/*.[!e]*.md",
+    "assets/codex/guides/*.e[!n]*.md",
+    "apps/launcher/lang/[!e]*",
+    "apps/launcher/lang/e[!n]*",
+    "apps/web/ui/i18n/[!e]*.json",
+    "apps/web/ui/i18n/e[!n]*.json",
+    "docs/reference/pt-br-glossary.md",
+    # The keys of the translations and hashes of their texts
+    "tools/dev/i18n_stamps/",
+    # Every language on each line
+    "pack.toml",
     "apps/web/wiki/src/lib/data/",
     "crates/habitants/src/speech/bank_fr.rs",
     "crates/habitants/src/speech/",
@@ -25,6 +36,7 @@ extend-exclude = [
     "assets/sounds/",
     "assets/music/",
     "assets/fonts/",
+    "*-OFL.txt",
     "crates/client/tests/golden/",
     # History: an entry is not rewritten after its release
     "CHANGELOG.md",
@@ -49,6 +61,8 @@ teched = "teched"
 # misspellings the tests of the content's suggestions type on purpose
 tourch = "tourch"
 stik = "stik"
+# the sign-ins of the hub
+signins = "signins"
 # sound synthesis, compression, congestion control
 formant = "formant"
 flate = "flate"
