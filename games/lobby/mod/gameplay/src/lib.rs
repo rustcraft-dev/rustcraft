@@ -26,8 +26,8 @@
 //! and over each pad where it sends; the portals hold their films of light (`scenery`).
 //!
 //! The titles, the cards, the labels and the lines of the action bar are keys of
-//! `assets/lang/*.ron` (`lobby.*`), which the clients translate; the chat lines and the side panel
-//! are in English, as the server's other messages.
+//! `assets/lang/*.ron` (`lobby.*`), which the clients translate, as are the chat lines and the
+//! side panel.
 
 use std::collections::BTreeMap;
 

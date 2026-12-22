@@ -1138,7 +1138,7 @@ impl Mods {
     }
 
     /// The mods loaded, by pack, in the order of their names, and whether each was disabled
-    /// (a call trapped, or ran out of its budget once too often).
+    /// (a call trapped, or its state could not be read).
     pub fn loaded_packs(&self) -> Vec<(&str, bool)> {
         self.packs
             .iter()

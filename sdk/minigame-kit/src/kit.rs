@@ -1318,7 +1318,6 @@ impl<G: Game> MiniGame<G> {
         self.check_over(host);
     }
 
-    /// A player broke a block.
     /// Puts the compass of return ([`Settings::return_compass`]) back in the last slot of the
     /// hotbar of each participant in play who has none, and takes the spares of one who picked
     /// up another's: the game may have emptied an inventory, the player dropped it or died.
