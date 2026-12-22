@@ -991,7 +991,8 @@ pub(crate) fn load_world(
             &world_dir,
             &mut world_map.chunks,
             &world_map.numbers.blocks,
-        );
+        )
+        .map_err(|err| format!("could not read its vehicles, left as they are: {err}"))?;
     }
     world_map.trains = crate::trains::Trains::load(world_data.trains, &mut world_map.chunks);
 

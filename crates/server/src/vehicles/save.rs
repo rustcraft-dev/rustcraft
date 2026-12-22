@@ -20,6 +20,7 @@ use shared::world::power::PowerCell;
 use shared::world::{Chunk, ChunkMap, Container, Furnace, Solar};
 
 use crate::world::block_numbers::SavedBlocks;
+use crate::world::format::or_keep_damaged;
 
 /// The file of the vehicles in the folder of a world.
 pub const VEHICLES_FILE: &str = "vehicles.bin";
@@ -416,15 +417,22 @@ fn read_stored(bytes: &[u8]) -> Option<Vec<ReadVehicle>> {
 }
 
 /// Reads the vehicles of the world in `dir` into `chunks`, their blocks saved in the numbers of
-/// the world `blocks`.
-pub fn load_vehicles(dir: &Path, chunks: &mut ChunkMap, blocks: &SavedBlocks) {
+/// the world `blocks`: none without its file, nor when it is damaged, which keeps it aside
+/// (`or_keep_damaged`). An error, when the disk does not give the file or it cannot be kept, is
+/// for the world not to open: its next save would write over the vehicles.
+pub fn load_vehicles(
+    dir: &Path,
+    chunks: &mut ChunkMap,
+    blocks: &SavedBlocks,
+) -> std::io::Result<()> {
     let path = dir.join(VEHICLES_FILE);
-    let Ok(bytes) = std::fs::read(&path) else {
-        return;
-    };
-    let Some(stored) = read_stored(&bytes) else {
-        error!("Could not read the vehicles of {}", path.display());
-        return;
+    let read = std::fs::read(&path).and_then(|bytes| {
+        read_stored(&bytes).ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::InvalidData, "not a file of vehicles")
+        })
+    });
+    let Some(stored) = or_keep_damaged(&path, read, "the world opens without its vehicles")? else {
+        return Ok(());
     };
     for (stored, sky_anchor, load, furnaces) in stored {
         let StoredVehicle {
@@ -469,6 +477,7 @@ pub fn load_vehicles(dir: &Path, chunks: &mut ChunkMap, blocks: &SavedBlocks) {
             chunks.vehicles_mut().insert(saved.id, vehicle);
         }
     }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -517,7 +526,7 @@ mod tests {
         save_vehicles(Some(tmp.path()), &world, &numbers.blocks);
 
         let mut loaded = ChunkMap::default();
-        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks);
+        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks).unwrap();
         let vehicle = loaded.vehicles().get(VehicleId(42)).expect("loaded");
         assert_eq!(vehicle.pose, pose);
         assert!(vehicle.anchored && vehicle.gear_held && vehicle.chute_open);
@@ -549,7 +558,7 @@ mod tests {
         world.vehicles_mut().remove(VehicleId(1));
         save_vehicles(Some(tmp.path()), &world, &numbers.blocks);
         let mut loaded = ChunkMap::default();
-        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks);
+        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks).unwrap();
         assert!(loaded.vehicles().is_empty());
     }
 
@@ -581,7 +590,7 @@ mod tests {
         save_vehicles(Some(tmp.path()), &world, &numbers.blocks);
 
         let mut loaded = ChunkMap::default();
-        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks);
+        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks).unwrap();
         for (k, id) in painted.iter().enumerate() {
             let boat = loaded.vehicles().get(VehicleId(k as u64 + 1));
             let core = boat.and_then(|boat| boat.block(IVec3::ZERO));
@@ -612,7 +621,7 @@ mod tests {
         save_vehicles(Some(tmp.path()), &world, &numbers.blocks);
 
         let mut loaded = ChunkMap::default();
-        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks);
+        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks).unwrap();
         let back = loaded.vehicles().get(VehicleId(5)).expect("loaded");
         for cell in cells {
             assert_eq!(
@@ -668,7 +677,7 @@ mod tests {
         save_vehicles(Some(tmp.path()), &world, &numbers.blocks);
 
         let mut loaded = ChunkMap::default();
-        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks);
+        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks).unwrap();
         let back = loaded.vehicles().get(VehicleId(5)).expect("loaded");
         for (k, cell) in stores.iter().enumerate() {
             let held = back.grid.container(*cell).expect("its contents");
@@ -691,7 +700,7 @@ mod tests {
         world.vehicles_mut().insert(VehicleId(5), vehicle);
         save_vehicles(Some(tmp.path()), &world, &numbers.blocks);
         let mut loaded = ChunkMap::default();
-        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks);
+        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks).unwrap();
         let back = loaded.vehicles().get(VehicleId(5)).expect("loaded");
         assert!((back.ballast - 0.6).abs() < 1e-6, "{}", back.ballast);
     }
@@ -719,7 +728,7 @@ mod tests {
         };
         std::fs::write(&path, shared::encode_stored(&old)).unwrap();
         let mut loaded = ChunkMap::default();
-        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks);
+        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks).unwrap();
         assert!(loaded.vehicles().get(VehicleId(5)).is_some());
     }
 
@@ -744,7 +753,7 @@ mod tests {
         };
         std::fs::write(&path, shared::encode_stored(&old)).unwrap();
         let mut loaded = ChunkMap::default();
-        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks);
+        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks).unwrap();
         assert!(loaded.vehicles().get(VehicleId(5)).is_some());
     }
 
@@ -781,7 +790,7 @@ mod tests {
         };
         std::fs::write(tmp.path().join(VEHICLES_FILE), shared::encode_stored(&old)).unwrap();
         let mut loaded = ChunkMap::default();
-        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks);
+        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks).unwrap();
         let vehicle = loaded.vehicles().get(VehicleId(3)).expect("loaded");
         assert_eq!(vehicle.block(IVec3::ZERO), Some(&planks));
         assert_eq!(vehicle.sky_anchor, IVec2::new(4, -5));
@@ -819,7 +828,7 @@ mod tests {
         };
         std::fs::write(tmp.path().join(VEHICLES_FILE), shared::encode_stored(&old)).unwrap();
         let mut loaded = ChunkMap::default();
-        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks);
+        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks).unwrap();
         let vehicle = loaded.vehicles().get(VehicleId(3)).expect("loaded");
         assert!(vehicle.anchored && vehicle.gear_held);
         assert_eq!(vehicle.fuel, 800.0);
@@ -863,7 +872,7 @@ mod tests {
         };
         std::fs::write(tmp.path().join(VEHICLES_FILE), shared::encode_stored(&old)).unwrap();
         let mut loaded = ChunkMap::default();
-        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks);
+        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks).unwrap();
         let vehicle = loaded.vehicles().get(VehicleId(3)).expect("loaded");
         assert!(vehicle.anchored && vehicle.gear_held);
         assert_eq!(vehicle.grid.power_cell(IVec3::ZERO), Some(&charge));
@@ -897,12 +906,40 @@ mod tests {
         };
         std::fs::write(tmp.path().join(VEHICLES_FILE), shared::encode_stored(&old)).unwrap();
         let mut loaded = ChunkMap::default();
-        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks);
+        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks).unwrap();
         for id in [VehicleId(3), VehicleId(4)] {
             let vehicle = loaded.vehicles().get(id).expect("loaded");
             assert!(vehicle.anchored && !vehicle.gear_held);
             assert_eq!(vehicle.fuel, 800.0);
             assert_eq!(vehicle.block(IVec3::ZERO), Some(&planks));
         }
+    }
+
+    #[test]
+    fn a_damaged_file_of_vehicles_is_kept_aside_before_a_save_writes_over_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join(VEHICLES_FILE);
+        let numbers = SavedNumbers::open(None, None);
+        std::fs::write(&path, b"no vehicle").unwrap();
+        let mut world = ChunkMap::default();
+        load_vehicles(tmp.path(), &mut world, &numbers.blocks).unwrap();
+        save_vehicles(Some(tmp.path()), &world, &numbers.blocks);
+        assert_ne!(std::fs::read(&path).unwrap(), b"no vehicle");
+        let kept = std::fs::read(path.with_extension("bin.corrupt")).unwrap();
+        assert_eq!(kept, b"no vehicle");
+    }
+
+    /// The disk refuses to give a folder as a file, as it does a file it cannot read now.
+    #[test]
+    fn a_world_whose_vehicles_the_disk_does_not_give_is_not_opened_without_them() {
+        let tmp = tempfile::tempdir().unwrap();
+        let numbers = SavedNumbers::open(None, None);
+        let mut world = ChunkMap::default();
+        assert!(
+            load_vehicles(tmp.path(), &mut world, &numbers.blocks).is_ok(),
+            "no file"
+        );
+        std::fs::create_dir(tmp.path().join(VEHICLES_FILE)).unwrap();
+        assert!(load_vehicles(tmp.path(), &mut world, &numbers.blocks).is_err());
     }
 }

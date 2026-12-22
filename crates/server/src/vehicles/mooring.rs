@@ -531,7 +531,7 @@ mod tests {
         let numbers = SavedNumbers::open(None, None);
         crate::vehicles::save::save_vehicles(Some(tmp.path()), &chunks, &numbers.blocks);
         let mut loaded = sea(Some(post));
-        crate::vehicles::save::load_vehicles(tmp.path(), &mut loaded, &numbers.blocks);
+        crate::vehicles::save::load_vehicles(tmp.path(), &mut loaded, &numbers.blocks).unwrap();
         let boat = loaded.vehicles_mut().get_mut(BOAT).expect("loaded");
         assert_eq!(boat.moorings, vec![line]);
         let from = boat.centre_of_mass();

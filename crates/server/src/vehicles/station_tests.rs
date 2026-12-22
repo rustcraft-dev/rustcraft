@@ -268,7 +268,7 @@ fn a_ship_parked_in_a_station_is_saved_and_loaded_back_in_it() {
     save_vehicles(Some(tmp.path()), &chunks, &numbers.blocks);
 
     let (_, mut opened) = station_world(2);
-    load_vehicles(tmp.path(), &mut opened, &numbers.blocks);
+    load_vehicles(tmp.path(), &mut opened, &numbers.blocks).unwrap();
     let loaded = the_ship(&opened);
     assert_eq!(loaded.pose, saved.pose);
     assert_eq!(loaded.len(), saved.len());
