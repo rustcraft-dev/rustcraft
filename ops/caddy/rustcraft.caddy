@@ -32,6 +32,12 @@ rustcraft.dev {
 		encode zstd gzip
 		@immutable path /_app/immutable/*
 		header @immutable Cache-Control "public, max-age=31536000, immutable"
+		# A page asked with a slash at its end, which its file does not have
+		@slashed path_regexp slashed ^(/.+)/$
+		route @slashed {
+			@page file {re.slashed.1}.html
+			redir @page /wiki{re.slashed.1} permanent
+		}
 		try_files {path} {path}.html {path}/index.html
 		file_server
 	}
@@ -99,9 +105,11 @@ rustcraft.dev {
 		header @immutable Cache-Control "public, max-age=31536000, immutable"
 		file_server
 	}
-	# The 404 page of each app under a prefix: the path asked, before handle_path took the prefix
-	# off, says whose
+	# The 404 page of each app under a prefix, then the site's for the rest: the path asked, before
+	# handle_path took the prefix off, says whose. Never kept, even for a missing file whose
+	# address asked to be. The files of /dl/ keep their bare 404: they are sent as attachments.
 	handle_errors {
+		header Cache-Control no-cache
 		@wiki_missing expression `{err.status_code} == 404 && {http.request.orig_uri.path}.startsWith("/wiki/")`
 		handle @wiki_missing {
 			root * /srv/rustcraft-wiki
@@ -117,6 +125,12 @@ rustcraft.dev {
 		@status_missing expression `{err.status_code} == 404 && {http.request.orig_uri.path}.startsWith("/status/")`
 		handle @status_missing {
 			root * /srv/rustcraft/apps/web/status/build
+			rewrite * /404.html
+			file_server
+		}
+		@site_missing expression `{err.status_code} == 404 && !{http.request.orig_uri.path}.startsWith("/dl/")`
+		handle @site_missing {
+			root * /srv/rustcraft/apps/web/site/build
 			rewrite * /404.html
 			file_server
 		}

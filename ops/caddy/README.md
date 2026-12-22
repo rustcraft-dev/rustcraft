@@ -16,8 +16,8 @@ one block per name.
 
 The wiki, the account and the status are SvelteKit apps of their own, built with their prefix
 (`paths.base`): Caddy takes the prefix off before reading their folder (`handle_path`, one block
-each: the machine's Caddy 2.6 has no snippets with arguments) and gives each its own `404.html`
-(the block's `handle_errors`). `/account/` is written in
+each: the machine's Caddy 2.6 has no snippets with arguments) and gives each its own `404.html`,
+and the site's to every other address (the block's `handle_errors`). `/account/` is written in
 the launchers already installed: it never moves.
 
 The old names only redirect, for good (301), the path kept: account.rustcraft.dev to
