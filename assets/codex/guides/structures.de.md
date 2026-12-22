@@ -162,6 +162,10 @@ Die Karte führt zu einer Truhe, die 2 Blöcke tief im Boden vergraben ist, 24 b
 
 {{table structures.treasure | Gegenstand | Chance | Anzahl}}
 
+## Die Wunder des Meeres
+
+Die Meere neuer Welten bergen auch überflutete Städte, Schiffsfriedhöfe, blaue Löcher, Barriereriffe und Sargassomeere, jeweils höchstens ein paar Kilometer vom nächsten entfernt. In den überfluteten Städten und auf den Schiffsfriedhöfen gibt es Truhen. Siehe [[guide:seas|Meere und Inseln]].
+
 ## Der Hort der Glutmutter
 
 Jede Welt mit Dungeons hat einen Hort — eine große Kaverne auf Lavahöhe um einen Lavasee, in der der Boss des Spiels schläft. Ein [[DepthsCompass]] zeigt dorthin. Siehe [[guide:ember-mother|die Glutmutter]].
@@ -180,5 +184,7 @@ Tippe */locate* gefolgt von einem Namen, um das nächste zu finden (siehe [[guid
 | Gefallene Festung | /locate fortress |
 | Versunkene Stadt | /locate sunken_city |
 | Schiffswrack | /locate shipwreck |
+| Überflutete Stadt | /locate drowned_town |
+| Schiffsfriedhof | /locate ship_graveyard |
 
 Ohne Befehle erkundest du einfach: Ein Dorf erscheint bei deinen Wegpunkten ab 48 Blöcken Abstand, ein Dungeon ab 8 Blöcken, der Hort ab 40. Der Kartograf verkauft außerdem den Weg zum nächsten Dungeon und nennt das nächste große Bauwerk, falls er eins im Umkreis von 2048 Blöcken kennt. */locate* sucht ein großes Bauwerk bis zu 4096 Blöcke weit.

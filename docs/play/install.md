@@ -33,6 +33,12 @@ installations. After a crash it shows the end of the log, relaunches, or plays t
 It updates itself. Its own files are in `~/.local/share/rustcraft-launcher`
 (`%APPDATA%\rustcraft-launcher` on Windows).
 
+### Older versions
+
+The launcher's third shortcut, **Older versions**, lists the versions of the past by year. **Install**
+makes an installation of its own for one, with its own worlds and settings. An older version plays
+alone: it joins neither the official server nor your friends.
+
 ## iPhone and iPad
 
 The app is not in the App Store: [Play on an iPhone or an iPad](./iphone.md) says how to install it
@@ -87,6 +93,9 @@ of the nightly lists the newest changes, and the main menu says which one you pl
 care for first ([Saves](./saves.md)), since an older version may not open a world played in a newer
 one. To play with a friend, both of you need the same version, and so does the server
 ([its image](./run-a-server.md) has a `:nightly` too).
+
+A nightly does not join the official server, which plays the stable version. It plays on the test
+server, `test.rustcraft.dev`, with the same account; the worlds there may be wiped at any time.
 
 ## Updating
 

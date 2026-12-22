@@ -17,7 +17,7 @@ Las órdenes se escriben en el chat: pulsa **T**, o **/** para abrir el chat con
 - */gamerule <rule> [true|false]*: activa o desactiva una regla del mundo, o muestra su estado.
 - */weather <clear|rain|thunder> [seconds]*: fija el clima.
 - */difficulty <peaceful|easy|normal|hard>*: fija la dificultad del mundo.
-- */locate <place>*: encuentra el bioma, aldea, mazmorra, naufragio o bioma de cueva más cercano.
+- */locate <place>*: encuentra el bioma, aldea, mazmorra, naufragio, maravilla del mar o bioma de cueva más cercano.
 - */tp <x> <y> <z>*: te lleva a esas coordenadas; */tp <player>* te lleva hasta un jugador.
 - */giant <titan|wyrm|behemoth> [size]*: invoca un gigante delante de ti; */giant kill* abate al más cercano. Mira [[guide:giants|los gigantes]].
 - */fill <x1> <y1> <z1> <x2> <y2> <z2> <block> [fill] [shape] [cells]*: rellena la caja entre dos esquinas con un bloque o *air*; */undo* y */redo* deshacen y rehacen tu última edición. Mira [[guide:architect|el modo Arquitecto]].
@@ -27,7 +27,7 @@ Las órdenes se escriben en el chat: pulsa **T**, o **/** para abrir el chat con
 - */explode*, */lightning*, */sound*, */title*: para montar espectáculo (mira abajo).
 - */find <block> [radius]*: indica el bloque más cercano de un tipo, hasta a 128 bloques; */seed* dice la semilla del mundo.
 - */agent <on|off>*: en Un jugador, permite que un programa de tu ordenador, un agente de IA como Claude Code, actúe en tu mundo como tú mientras juegas: ver dónde estás, leer bloques, construir, ejecutar órdenes, escribir en el chat. Cada construcción suya es una edición que */undo* deshace. Desactivado hasta que lo enciendes; */agent off* o salir del mundo lo desactiva.
-- */claude <message>*: en Un jugador, habla con Claude desde el chat si Claude Code está instalado y con sesión iniciada en tu ordenador. Claude encarga el trabajo a agentes que actúan en tu mundo como tú (construcciones, órdenes, objetos y lo que hacen tus manos: inventario, armadura, clics), hasta cuatro a la vez; él queda libre para hablar y te avisa cuando acaba cada uno. Ve el terreno, hace imágenes desde cualquier ángulo, construye formas enteras y llena cofres desde donde está: nunca te mueve salvo que se lo pidas (*/claude teletranspórtame a la aldea*). Cada construcción es una edición que */undo* deshace. Una insignia arriba a la derecha indica qué hace cada uno: haz clic en ella, pulsa F12 o escribe */claude* a secas para ver todos los hilos, seguir su trabajo, escribirles o pararlos.
+- */claude <message>*: en un mundo tuyo, habla con Claude, que construye contigo, juega a tu lado o toma tus controles cuando se lo pides; a secas, */claude* abre sus hilos. Necesita Claude Code en tu ordenador. Mira [[guide:claude|Claude]].
 - */list*: nombra a los jugadores conectados. Abierta a todos.
 - */report <player> <reason>*: denuncia a un jugador ante los moderadores del servidor oficial. Abierta a todos.
 - */op <player>*, */deop <player>*: hace operador a un jugador, o le quita el cargo.
@@ -37,6 +37,7 @@ Las órdenes se escriben en el chat: pulsa **T**, o **/** para abrir el chat con
 - */whitelist <on|off|list>*, */whitelist <add|remove> <player>*: gestiona la lista blanca.
 - */transfer <player> <host:port>*: envía a un jugador a otro servidor.
 - */vehicle <spawn|save|anchor|remove|list> [name]*: bota un vehículo desde un plano delante de ti, guarda el más cercano como plano, lo fondea o suelta, lo quita o los lista. Mira [[guide:vehicles|los vehículos]].
+- */station list*, */station tp <station>*, */station found <name> <low|polar|fixed>*, */station unlink <station>*: lista las estaciones orbitales, te lleva a una, funda una o suelta su Hilo. Mira [[guide:orbital-stations|las estaciones orbitales]].
 - */disaster <tornado|eruption|tsunami> [power] [distance] [seconds]*, */disaster stop*, */disaster list*: invoca un desastre, lo detiene o dice cuál azota. Mira [[guide:disasters|los desastres]].
 - */orders*, */orders take <number>*, */orders drop <number>*: los encargos del tablón de aldea más cercano. Abierta a todos. Mira [[guide:trading|el comercio]].
 - */reload*: vuelve a leer los archivos de contenido: bloques, objetos, recetas, criaturas.
@@ -131,7 +132,15 @@ Una regla por familia de movimientos, que los juegos de la red oficial ajustan p
 | */locate ruin* | Una ruina, en 2048 bloques | Su puerta (X, Y y Z) |
 | */locate crypt* | Una cripta, en 2048 bloques | Su puerta (X, Y y Z) |
 | */locate sanctuary* | Un santuario, en 2048 bloques | Su puerta (X, Y y Z) |
+| */locate temple* | Un templo enterrado, en 4096 bloques | Su entrada (X, Y y Z) |
+| */locate fortress* | Una fortaleza caída, en 4096 bloques | Su entrada (X, Y y Z) |
+| */locate sunken_city* | Una ciudad sumergida, en 4096 bloques | Su entrada (X, Y y Z) |
 | */locate shipwreck* | Un naufragio, en 2048 bloques | Su cofre (X, Y y Z) |
+| */locate drowned_town* | Un pueblo hundido, en 4096 bloques | Su lugar (X, Y y Z) |
+| */locate ship_graveyard* | Un cementerio de barcos, en 4096 bloques | Su lugar (X, Y y Z) |
+| */locate blue_hole* | Un agujero azul, en 4096 bloques | Su lugar (X, Y y Z) |
+| */locate barrier_reef* | Una barrera de coral, en 4096 bloques | Su lugar (X, Y y Z) |
+| */locate sargasso_sea* | Un mar de los sargazos, en 4096 bloques | Su lugar (X, Y y Z) |
 | */locate lush_caves* | Cuevas frondosas, en 2048 bloques | Un punto en ellas (X, Y y Z) |
 | */locate crystal_caves* | Cuevas de cristal, en 2048 bloques | Un punto en ellas (X, Y y Z) |
 | */locate basalt_galleries* | Galerías de basalto, en 2048 bloques | Un punto en ellas (X, Y y Z) |
@@ -140,6 +149,7 @@ Una regla por familia de movimientos, que los juegos de la red oficial ajustan p
 
 - Las cuevas frondosas, las cuevas de cristal y las galerías de basalto solo existen en mundos profundos.
 - Un mundo creado sin aldeas ni mazmorras responde que no tiene ninguna.
+- Las maravillas del mar solo existen en los mundos que tienen los nuevos mares. Mira [[guide:seas|mares e islas]].
 - Mira [[guide:structures|estructuras]] para ver qué guardan las aldeas y mazmorras.
 
 ### Claves de biomas

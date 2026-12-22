@@ -40,6 +40,16 @@ each time you leave it. The worlds of the cloud missing from the device are list
 download, and when a world changed on both sides the game asks which copy to keep. For now only
 admins can turn it on.
 
+## What the game may send
+
+Two switches, on your account page and in the game (Settings, Data), say what the game sends to the
+rustcraft hub to help improve it. Both are off until you turn them on.
+
+- **Performance and crash data**: how fast the game runs, your hardware and settings, and the log of
+  a crash.
+- **Claude reports**: the story of each request to `/claude`, never your friends' messages nor the
+  chat between players. They are kept 30 days.
+
 ## What the game and the hub keep
 
 The game keeps your session in `account.ron` of the game folder ([Saves](./saves.md)), and asks the

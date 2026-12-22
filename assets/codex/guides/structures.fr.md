@@ -162,6 +162,10 @@ La carte mène à un coffre enterré à 2 blocs sous le sol, à 24 à 72 blocs d
 
 {{table structures.treasure | Objet | Chance | Quantité}}
 
+## Les merveilles de la mer
+
+Les mers des nouveaux mondes cachent aussi des villes englouties, des cimetières de navires, des trous bleus, des barrières de corail et des mers des sargasses, à quelques kilomètres les uns des autres au plus. Les villes et les cimetières ont des coffres. Voir [[guide:seas|mers et îles]].
+
 ## L’antre de la Mère des Braises
 
 Chaque monde avec des donjons a un antre, une grande caverne au niveau de la lave autour d’un lac de lave, où dort le boss du jeu. Une [[DepthsCompass|boussole des profondeurs]] y mène. Voir [[guide:ember-mother|la Mère des Braises]].
@@ -180,5 +184,7 @@ Tape /locate suivi d’un nom pour obtenir la plus proche (voir [[guide:commands
 | Forteresse déchue | /locate fortress |
 | Cité engloutie | /locate sunken_city |
 | Épave | /locate shipwreck |
+| Ville engloutie | /locate drowned_town |
+| Cimetière de navires | /locate ship_graveyard |
 
 Sans commandes, explore : un village est ajouté à tes points de passage quand tu t’en approches à moins de 48 blocs, un donjon à moins de 8 blocs, l’antre à moins de 40. Le cartographe vend aussi la direction du donjon le plus proche, et parle de la grande structure la plus proche s’il en connaît une à moins de 2048 blocs. /locate cherche une grande structure jusqu’à 4096 blocs.

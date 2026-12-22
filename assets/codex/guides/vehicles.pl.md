@@ -58,7 +58,7 @@ Duże statki buduje się z kadłubów szerokich na 9: [[GreatBow|wielkiego dziob
 - [[DeckCrane|Dźwig pokładowy]]: użyj go pustą ręką, a podniesie to, co zawiera najbliższy pojemnik na lądzie (skrzynia na nabrzeżu, w promieniu 10 bloków w poziomie i 9 w dół), do najbliższego pojemnika na pokładzie, tyle, ile się zmieści; skradaj się i użyj go, żeby przenieść ładunek z powrotem na ląd. Jego wysięgnik się obraca, hak schodzi po ładunek i go przenosi; dźwig jest zajęty przez kilka sekund.
 - [[SternRamp|Rampa rufowa]] stoi na rufie jak drzwi. Użyj jej, żeby ją opuścić: jej koniec opada na nabrzeże albo brzeg za nią, albo wisi nad wodą. Wjedź po niej samochodem, zatrzymaj się na pokładzie, a samochód płynie ze statkiem, dokądkolwiek ten płynie, dopóki z niego nie zjedziesz. Użyj rampy znowu, żeby ją podnieść, jeśli nic nie stoi jej na drodze.
 
-`ferry` i `liner` są zbudowane w ten sposób: `/vehicle spawn ferry`, `/vehicle spawn liner`.
+*ferry* i *liner* są zbudowane w ten sposób: */vehicle spawn ferry*, */vehicle spawn liner*.
 
 ## Pod morzem
 
@@ -73,7 +73,7 @@ Okręt podwodny buduje się z kadłubów ciśnieniowych, szerokich na 5 i głęb
 
 [[DivingBell|Dzwon nurkowy]] wisi na żurawiku na pawęży łodzi. Użyj go, żeby opuścić dzwon na linie do bloku nad dnem, najwyżej 24 bloki w dół, i znowu, żeby go wciągnąć. Dzwon zachowuje powietrze na każdej głębokości: wpłyń do niego od dołu, żeby oddychać, albo zejdź po jego linie.
 
-`submarine` i `tender`, który niesie dzwon nurkowy, są zbudowane w ten sposób: `/vehicle spawn submarine`, `/vehicle spawn tender`. Na placu pokazowym unoszą się nad dołem wykopanym na tyle głęboko, żeby się w nim zanurzyć.
+*submarine* i *tender*, który niesie dzwon nurkowy, są zbudowane w ten sposób: */vehicle spawn submarine*, */vehicle spawn tender*. Na placu pokazowym unoszą się nad dołem wykopanym na tyle głęboko, żeby się w nim zanurzyć.
 
 ## Port
 
@@ -91,7 +91,7 @@ Plac pokazowy pojazdów ma port wzdłuż swojego basenu: nabrzeże z przycumowan
 
 Z morza można też żyć:
 
-- [[TrawlWinch|Szubienica trałowa]] na rufie, zwrócona do przodu: użyj jej pustą ręką, żeby wydać sieć, i znowu, żeby ją wybrać. Kiedy sieć ciągnie się za rufą, a łódź płynie po otwartym morzu, nad co najmniej 6 blokami wody, ryby morskie (dorsze, makrele) trafiają do skrzyń i ładowni na pokładzie: tym więcej, im szybciej holuje i im głębsza jest woda. Na postoju, w stawach i rzekach ani nad płyciznami nic nie łowi. `trawler` ma jedną.
+- [[TrawlWinch|Szubienica trałowa]] na rufie, zwrócona do przodu: użyj jej pustą ręką, żeby wydać sieć, i znowu, żeby ją wybrać. Kiedy sieć ciągnie się za rufą, a łódź płynie po otwartym morzu, nad co najmniej 6 blokami wody, ryby morskie (dorsze, makrele) trafiają do skrzyń i ładowni na pokładzie: tym więcej, im szybciej holuje i im głębsza jest woda. Na postoju, w stawach i rzekach ani nad płyciznami nic nie łowi. *trawler* ma jedną.
 - [[CrabPot|Więcierz na kraby]] użyty na wodzie opada na dno, a boja go oznacza. Pod co najmniej 3 blokami wody powoli napełnia się krabami i homarami; użyj boi, żeby go wyciągnąć, a więcierz zostaje na dole, znowu z przynętą. Ryby morskie, kraby i homary piecze się w piecu.
 - [[TradePost|Kapitanat portu]] to skrzynia, która rozdaje umowy na dostawy: każdego dnia napełnia się [[CargoCrate|skrzyniami ładunkowymi]] przeznaczonymi do innych kapitanatów oddalonych o co najmniej 256 bloków, tymi samymi dla wszystkich. Włóż je do kapitanatu, do którego są przeznaczone (podpowiedź skrzyni mówi, do którego): płaci monetami, tym więcej, im dalej. Trasa potrzebuje dwóch kapitanatów, postawionych przez graczy.
 - [[Lifeboat|Szalupa]] użyta pustą ręką zostaje opuszczona obok swojego statku i staje się osobną łodzią, z silnikiem zaburtowym i siedzeniem: popłyń nią do brzegu albo do innego statku, przyprowadź ją z powrotem do burty i użyj jej pustych podpór, żeby znowu wciągnąć ją na pokład.

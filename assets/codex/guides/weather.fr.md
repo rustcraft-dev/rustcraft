@@ -58,6 +58,10 @@ Pendant un orage, la foudre tombe toutes les 3 à 15 secondes, à 16 à 160 bloc
 
 La pluie et la neige ne sont que l’aspect de la météo. Ses effets sont les mêmes dans tous les biomes, déserts compris, partout où un bloc n’a que le ciel au-dessus de lui.
 
+### En mer
+
+La houle du large suit la météo : douce par ciel clair, plus haute sous la pluie, jusqu’à un bloc et demi pendant un orage. Le vent forcit aussi, et les bateaux tanguent et roulent fort, mais ils restent maniables. Près du rivage, l’eau est plus calme. Voir [[guide:seas|mers et îles]].
+
 ### Ce que fait la pluie
 
 À ciel ouvert, quand il pleut ou qu’il y a de l’orage :

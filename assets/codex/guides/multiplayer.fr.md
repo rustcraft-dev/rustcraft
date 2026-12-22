@@ -153,3 +153,7 @@ Sur un serveur lancé avec --auth hub, les listes contiennent des comptes plutô
 - **Discussion** : appuie sur T, écris, puis appuie sur Entrée. Tous les joueurs en ligne la lisent ; la réponse à une commande ne va qu’à celui qui l’a tapée.
 
 Chaque joueur choisit une distance d’affichage, de 1 à 64 chunks, dans Paramètres > Vidéo ou avec O et P. Un serveur peut en accorder moins, jusqu’à son --max-render-distance, et l’onglet Vidéo le signale.
+
+## Discord
+
+Le serveur Discord officiel est à un clic, par le lien *discord* en bas du menu principal. Tant que Discord est ouvert sur ton ordinateur, ton profil y montre que tu joues à rustcraft, et si tu es dans les menus, en solo, en multijoueur ou sur le serveur officiel. Pour le cacher : **Réglages**, **Interface**, « Statut Discord ».

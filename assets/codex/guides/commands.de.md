@@ -17,7 +17,7 @@ Befehle tippst du im Chat: Drück **T** oder **/**, um den Chat direkt mit dem S
 - */gamerule <Regel> [true|false]*: schaltet eine Weltregel ein oder aus oder zeigt sie an.
 - */weather <clear|rain|thunder> [Sekunden]*: stellt das Wetter um.
 - */difficulty <peaceful|easy|normal|hard>*: stellt die Schwierigkeit der Welt ein.
-- */locate <Ort>*: findet das nächste Biom, Dorf, den nächsten Dungeon, ein Schiffswrack oder Höhlenbiom.
+- */locate <Ort>*: findet das nächste Biom, Dorf, den nächsten Dungeon, ein Schiffswrack, Wunder des Meeres oder Höhlenbiom.
 - */tp <x> <y> <z>*: bringt dich zu diesen Koordinaten; */tp <Spieler>* bringt dich zu einem Spieler.
 - */giant <titan|wyrm|behemoth> [Größe]*: ruft einen Riesen vor dir herbei; */giant kill* fällt den nächsten. Siehe [[guide:giants|die Riesen]].
 - */fill <x1> <y1> <z1> <x2> <y2> <z2> <Block> [fill] [shape] [cells]*: füllt den Quader zwischen zwei Ecken mit einem Block oder *air*; */undo* und */redo* machen deine letzte Bearbeitung rückgängig und wiederholen sie. Siehe [[guide:architect|der Architekt-Modus]].
@@ -27,7 +27,7 @@ Befehle tippst du im Chat: Drück **T** oder **/**, um den Chat direkt mit dem S
 - */explode*, */lightning*, */sound*, */title*: für Effekte und Inszenierungen (siehe unten).
 - */find <Block> [Radius]*: nennt den nächsten Block einer Art bis zu 128 Blöcke weit; */seed* zeigt den Seed der Welt.
 - */agent <on|off>*: erlaubt im Einzelspieler einem Programm auf deinem Computer — einem KI-Agenten wie Claude Code —, während du spielst als du in deiner Welt zu handeln: zu sehen, wo du bist, Blöcke zu lesen, zu bauen, Befehle auszuführen und im Chat zu schreiben. Jeder seiner Bauten ist eine Bearbeitung, die */undo* rückgängig macht. Standardmäßig aus; */agent off* oder das Verlassen der Welt schaltet es wieder aus.
-- */claude <Nachricht>*: spricht im Einzelspieler aus dem Chat heraus mit Claude, sofern Claude Code auf deinem Computer installiert und angemeldet ist. Claude gibt die Arbeit an Agenten weiter, die als du in deiner Welt handeln (Bauten, Befehle, Gegenstände und was deine Hände tun: Inventar, Rüstung, Klicks), bis zu vier gleichzeitig; es bleibt frei zum Reden und meldet sich, sobald jeder fertig ist. Es sieht das Gelände, macht Aufnahmen von jeder Seite, baut ganze Formen und füllt Truhen aus der Ferne: Dich selbst bewegt es nie, außer du bittest darum (*/claude teleportier mich zum Dorf*). Jeder Bau ist eine Bearbeitung, die */undo* rückgängig macht. Oben rechts zeigt ein Abzeichen, was jeder tut: Klick darauf, drück F12 oder tipp */claude* allein, um alle Threads zu sehen, ihrer Arbeit zu folgen, ihnen zu schreiben oder sie zu stoppen.
+- */claude <Nachricht>*: spricht in einer eigenen Welt mit Claude, das mit dir baut, an deiner Seite spielt oder deine Steuerung übernimmt, wenn du darum bittest; */claude* allein öffnet seine Threads. Es braucht Claude Code auf deinem Computer. Siehe [[guide:claude|Claude]].
 - */list*: nennt die Spieler online. Für alle offen.
 - */report <Spieler> <Grund>*: meldet einen Spieler den Moderatoren des offiziellen Servers. Für alle offen.
 - */op <Spieler>*, */deop <Spieler>*: macht einen Spieler zum Operator oder entzieht die Rechte.
@@ -37,6 +37,7 @@ Befehle tippst du im Chat: Drück **T** oder **/**, um den Chat direkt mit dem S
 - */whitelist <on|off|list>*, */whitelist <add|remove> <Spieler>*: verwaltet die Whitelist.
 - */transfer <Spieler> <host:port>*: schickt einen Spieler auf einen anderen Server.
 - */vehicle <spawn|save|anchor|remove|list> [Name]*: setzt ein Fahrzeug aus einem Bauplan vor dich, speichert das nächste als Bauplan, wirft oder lichtet den Anker, entfernt oder listet sie. Siehe [[guide:vehicles|die Fahrzeuge]].
+- */station list*, */station tp <Station>*, */station found <Name> <low|polar|fixed>*, */station unlink <Station>*: listet die Orbitalstationen, bringt dich zu einer, gründet eine oder lässt ihren Faden los. Siehe [[guide:orbital-stations|die Orbitalstationen]].
 - */disaster <tornado|eruption|tsunami> [Stärke] [Entfernung] [Sekunden]*, */disaster stop*, */disaster list*: löst eine Katastrophe aus, beendet sie oder zeigt, was gerade wütet. Siehe [[guide:disasters|die Katastrophen]].
 - */orders*, */orders take <Nummer>*, */orders drop <Nummer>*: die Aufträge der nächsten Dorf-Auftragstafel. Für alle offen. Siehe [[guide:trading|Handel]].
 - */reload*: liest die Inhaltsdateien neu ein: Blöcke, Gegenstände, Rezepte, Kreaturen.
@@ -131,7 +132,15 @@ Eine Regel pro Bewegungsfamilie, die die Spiele des offiziellen Netzwerks jeweil
 | */locate ruin* | Eine Ruine im Umkreis von 2048 Blöcken | Ihrer Tür (X, Y und Z) |
 | */locate crypt* | Eine Krypta im Umkreis von 2048 Blöcken | Ihrer Tür (X, Y und Z) |
 | */locate sanctuary* | Ein Heiligtum im Umkreis von 2048 Blöcken | Seiner Tür (X, Y und Z) |
+| */locate temple* | Ein verschütteter Tempel im Umkreis von 4096 Blöcken | Seinem Eingang (X, Y und Z) |
+| */locate fortress* | Eine gefallene Festung im Umkreis von 4096 Blöcken | Ihrem Eingang (X, Y und Z) |
+| */locate sunken_city* | Eine versunkene Stadt im Umkreis von 4096 Blöcken | Ihrem Eingang (X, Y und Z) |
 | */locate shipwreck* | Ein Schiffswrack im Umkreis von 2048 Blöcken | Seiner Truhe (X, Y und Z) |
+| */locate drowned_town* | Eine überflutete Stadt im Umkreis von 4096 Blöcken | Ihrem Ort (X, Y und Z) |
+| */locate ship_graveyard* | Ein Schiffsfriedhof im Umkreis von 4096 Blöcken | Seinem Ort (X, Y und Z) |
+| */locate blue_hole* | Ein blaues Loch im Umkreis von 4096 Blöcken | Seinem Ort (X, Y und Z) |
+| */locate barrier_reef* | Ein Barriereriff im Umkreis von 4096 Blöcken | Seinem Ort (X, Y und Z) |
+| */locate sargasso_sea* | Ein Sargassomeer im Umkreis von 4096 Blöcken | Seinem Ort (X, Y und Z) |
 | */locate lush_caves* | Üppige Höhlen im Umkreis von 2048 Blöcken | Einer Stelle darin (X, Y und Z) |
 | */locate crystal_caves* | Kristallhöhlen im Umkreis von 2048 Blöcken | Einer Stelle darin (X, Y und Z) |
 | */locate basalt_galleries* | Basaltgalerien im Umkreis von 2048 Blöcken | Einer Stelle darin (X, Y und Z) |
@@ -140,6 +149,7 @@ Eine Regel pro Bewegungsfamilie, die die Spiele des offiziellen Netzwerks jeweil
 
 - Üppige Höhlen, Kristallhöhlen und Basaltgalerien gibt es nur in tiefen Welten.
 - Eine Welt ohne Dörfer oder Dungeons antwortet, dass sie keine hat.
+- Die Wunder des Meeres gibt es nur in Welten mit den neuen Meeren. Siehe [[guide:seas|Meere und Inseln]].
 - Siehe [[guide:structures|Bauwerke]] für das, was Dörfer und Dungeons bergen.
 
 ### Biomschlüssel

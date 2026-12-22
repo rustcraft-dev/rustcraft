@@ -454,6 +454,7 @@
 	"wiki.nav.blurb.guides.depths": "地表の下の階層と、そこに待つもの。",
 	"wiki.nav.blurb.guides.ores": "各鉱石の場所と、採掘に必要な道具。",
 	"wiki.nav.blurb.guides.structures": "村、ダンジョン、その戦利品。",
+	"wiki.nav.blurb.guides.seas": "海のバイオーム、島、不思議、生き物。",
 	"wiki.nav.blurb.guides.weather": "時計、雨、嵐。",
 	"wiki.nav.blurb.guides.disasters": "竜巻、噴火、津波。",
 	"wiki.nav.blurb.guides.ice-axes": "どんな壁でも登れる力と、必要なスタミナ。",
@@ -489,6 +490,10 @@
 	"wiki.nav.title.guides.ways-to-play": "遊び方の違い",
 	"wiki.nav.claude": "Claude",
 	"wiki.nav.claude_blurb": "一緒に建築し遊ぶAI。",
+	"wiki.nav.blurb.guides.claude": "必要なもの、話しかけ方、頼めること。",
+	"wiki.nav.blurb.guides.claude-build": "エージェント、ホログラム、杖、発明したブロック。",
+	"wiki.nav.blurb.guides.claude-play": "Claudeと並んで遊ぶ、または操作を任せる。",
+	"wiki.nav.blurb.guides.claude-settings": "フレンド、ルーティン、記憶、設定、費用。",
 	"wiki.nav.install": "インストールと対応環境",
 	"wiki.nav.install_blurb": "Windows、Linux、macOS、Android、iPhone。",
 	"wiki.nav.title.guides.install": "ゲームをインストールする",
@@ -1131,5 +1136,6 @@
 	"wiki.game.source": "{file}に記述。名称と説明は{pack}から取得。",
 	"wiki.page.untranslated": "このページは英語のみで書かれている。",
 	"wiki.guide.seo": "{title}：rustcraftガイド",
+	"wiki.guide.upcoming.orbital-stations": "重力発生器、格納庫、天糸はnightlyにあり、安定版には次のバージョンで登場する。",
 	"wiki.guide.kicker": "プレイヤーガイド"
 }

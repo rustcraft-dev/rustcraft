@@ -162,6 +162,10 @@ Mapa prowadzi do skrzyni zakopanej 2 bloki pod ziemią, od 24 do 72 bloków od w
 
 {{table structures.treasure | Przedmiot | Szansa | Liczba}}
 
+## Cuda morza
+
+Morza nowych światów kryją też zalane miasteczka, cmentarzyska statków, błękitne dziury, rafy barierowe i morza sargassowe, każde najwyżej kilka kilometrów od następnego. W zalanych miasteczkach i na cmentarzyskach są skrzynie. Zobacz [[guide:seas|morza i wyspy]].
+
 ## Legowisko Matki Żaru
 
 Każdy świat z lochami ma jedno legowisko, wielką pieczarę na poziomie lawy wokół jeziora lawy, gdzie śpi boss gry. Wskazuje je [[DepthsCompass|kompas głębin]]. Zobacz [[guide:ember-mother|Matkę Żaru]].
@@ -180,5 +184,7 @@ Wpisz /locate, a po nim nazwę, żeby dostać najbliższą (zobacz [[guide:comma
 | Upadła forteca | /locate fortress |
 | Zatopione miasto | /locate sunken_city |
 | Wrak | /locate shipwreck |
+| Zalane miasteczko | /locate drowned_town |
+| Cmentarzysko statków | /locate ship_graveyard |
 
 Bez komend odkrywaj: wioska trafia do twoich punktów orientacyjnych, kiedy zbliżysz się do niej na 48 bloków, loch na 8 bloków, legowisko na 40. Kartograf sprzedaje też drogę do najbliższego lochu i mówi o najbliższej wielkiej budowli, jeśli zna jakąś w promieniu 2048 bloków. /locate szuka wielkiej budowli do 4096 bloków od ciebie.

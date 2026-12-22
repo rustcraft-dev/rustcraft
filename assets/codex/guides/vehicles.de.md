@@ -58,7 +58,7 @@ Große Schiffe entstehen aus den 9 Blöcke breiten Rümpfen: ein [[GreatBow|gro�
 - Ein [[DeckCrane|Deckskran]]: Mit leerer Hand benutzt hebt er den Inhalt des nächsten Behälters an Land (einer Truhe auf dem Kai innerhalb von 10 Blöcken waagerecht und 9 nach unten) in den nächsten Behälter an Bord, so viel passt; schleichend benutzt hebt er Fracht zurück an Land. Sein Ausleger schwenkt aus, der Haken fährt herab und trägt die Last hinüber; er arbeitet ein paar Sekunden.
 - Eine [[SternRamp|Heckrampe]] steht am Spiegel wie ein Tor. Benutze sie, um sie abzusenken: Ihr Ende legt sich auf den Kai oder das Ufer dahinter oder hängt über dem Wasser. Fahr ein Auto hinauf, halt an Deck an, und das Auto fährt mit dem Schiff mit, wohin es auch segelt, bis du es wieder herunterfährst. Benutze die Rampe erneut zum Hochklappen, sofern nichts im Weg steht.
 
-`ferry` und `liner` sind so gebaut: `/vehicle spawn ferry`, `/vehicle spawn liner`.
+*ferry* und *liner* sind so gebaut: */vehicle spawn ferry*, */vehicle spawn liner*.
 
 ## Unter dem Meer
 
@@ -73,7 +73,7 @@ Ein U-Boot besteht aus Druckkörpern, 5 breit und 5 tief: ein [[PressureBow|U-Bo
 
 Eine [[DivingBell|Taucherglocke]] hängt an einem Davit am Spiegel eines Boots. Benutze sie, um die Glocke an ihrem Seil bis einen Block über den Grund abzusenken — höchstens 24 Blöcke tief —, und erneut zum Hochziehen. Die Glocke behält ihre Luft in jeder Tiefe: Schwimm hinein zum Atmen oder klettere an ihrem Seil hinab.
 
-`submarine` und `tender` (mit Taucherglocke) sind so gebaut: `/vehicle spawn submarine`, `/vehicle spawn tender`. Auf der Testwelt schwimmen sie über einem Becken, das tief genug zum Tauchen ist.
+*submarine* und *tender* (mit Taucherglocke) sind so gebaut: */vehicle spawn submarine*, */vehicle spawn tender*. Auf der Testwelt schwimmen sie über einem Becken, das tief genug zum Tauchen ist.
 
 ## Der Hafen
 
@@ -91,7 +91,7 @@ Die Fahrzeug-Testwelt hat einen Hafen an ihrem Becken: einen Kai mit festgemacht
 
 Das Meer bietet auch Arbeit:
 
-- Ein [[TrawlWinch|Schleppnetzgalgen]] am Heck, nach vorn gerichtet: Benutze ihn mit leerer Hand zum Aussetzen des Netzes und erneut zum Einholen. Schleppt das Netz achteraus und macht das Boot auf offener See Fahrt über mindestens 6 Blöcken Wasser, wandern Meeresfische (Kabeljau, Makrele) in Truhen und Laderäume an Bord — umso mehr, je schneller es schleppt und je tiefer das Wasser ist. Im Stand, in Teichen, Flüssen oder über Untiefen fängt es nichts. Der `trawler` trägt einen.
+- Ein [[TrawlWinch|Schleppnetzgalgen]] am Heck, nach vorn gerichtet: Benutze ihn mit leerer Hand zum Aussetzen des Netzes und erneut zum Einholen. Schleppt das Netz achteraus und macht das Boot auf offener See Fahrt über mindestens 6 Blöcken Wasser, wandern Meeresfische (Kabeljau, Makrele) in Truhen und Laderäume an Bord — umso mehr, je schneller es schleppt und je tiefer das Wasser ist. Im Stand, in Teichen, Flüssen oder über Untiefen fängt es nichts. Der *trawler* trägt einen.
 - Ein [[CrabPot|Krabbenkorb]] auf Wasser benutzt sinkt auf den Grund, und eine Boje markiert ihn. Unter mindestens 3 Blöcken Wasser füllt er sich langsam mit Krabben und Hummern; benutze die Boje zum Einholen, der Korb bleibt neu beködert unten. Meeresfische, Krabben und Hummer lassen sich im Ofen garen.
 - Ein [[TradePost|Hafenkontor]] ist eine Truhe, die Lieferaufträge vergibt: Jeden Tag füllt es sich mit [[CargoCrate|Frachtkisten]] für andere Kontore mindestens 256 Blöcke entfernt, für alle dieselben. Leg sie in das Zielkontor (der Tooltip der Kiste nennt es): Es zahlt in Münzen, umso mehr, je weiter der Weg. Eine Route braucht zwei von Spielern gesetzte Kontore.
 - Ein [[Lifeboat|Rettungsboot]] mit leerer Hand benutzt wird neben seinem Schiff zu Wasser gelassen und wird zu einer eigenen Barkasse mit Außenborder und Sitz: Fahr damit an Land oder zu einem anderen Schiff, bring es längsseits zurück und benutze die leeren Klampen, um es wieder an Bord zu hieven.

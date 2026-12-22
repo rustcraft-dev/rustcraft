@@ -17,7 +17,7 @@ I comandi si scrivono in chat: premi **T**, oppure **/** per aprire la chat con 
 - */gamerule <rule> [true|false]*: attiva o disattiva una regola del mondo, o ne mostra lo stato.
 - */weather <clear|rain|thunder> [seconds]*: imposta il meteo.
 - */difficulty <peaceful|easy|normal|hard>*: imposta la difficoltà del mondo.
-- */locate <place>*: trova il bioma, villaggio, dungeon, relitto o bioma di grotta più vicino.
+- */locate <place>*: trova il bioma, villaggio, dungeon, relitto, meraviglia del mare o bioma di grotta più vicino.
 - */tp <x> <y> <z>*: ti porta a quelle coordinate; */tp <player>* ti porta da un giocatore.
 - */giant <titan|wyrm|behemoth> [size]*: fa comparire un gigante davanti a te; */giant kill* abbatte il più vicino. Vedi [[guide:giants|i giganti]].
 - */fill <x1> <y1> <z1> <x2> <y2> <z2> <block> [fill] [shape] [cells]*: riempie il riquadro tra due angoli con un blocco, o *air*; */undo* e */redo* annullano e ripetono l'ultima modifica. Vedi [[guide:architect|la modalità Architetto]].
@@ -27,7 +27,7 @@ I comandi si scrivono in chat: premi **T**, oppure **/** per aprire la chat con 
 - */explode*, */lightning*, */sound*, */title*: per fare spettacolo (vedi sotto).
 - */find <block> [radius]*: indica il blocco più vicino di un tipo, fino a 128 blocchi di distanza; */seed* mostra il seme del mondo.
 - */agent <on|off>*: in giocatore singolo, consente a un programma sul tuo computer, un agente IA come Claude Code, di agire nel tuo mondo come te mentre giochi: vedere dove sei, leggere i blocchi, costruire, eseguire comandi, scrivere in chat. Ogni sua costruzione è una modifica che */undo* annulla. Disattivato finché non lo attivi; */agent off*, o uscire dal mondo, lo disattiva.
-- */claude <message>*: in giocatore singolo, parla con Claude dalla chat, se Claude Code è installato e connesso sul tuo computer. Claude affida il lavoro ad agenti che agiscono nel tuo mondo come te (costruzioni, comandi, oggetti e ciò che fanno le tue mani: inventario, armatura, clic), fino a quattro alla volta; resta libero per parlare e ti avvisa quando ciascuno ha finito. Vede il terreno, ne scatta immagini da qualsiasi lato, costruisce intere forme e riempie i bauli da dov'è: non ti sposta mai, a meno che tu non glielo chieda (*/claude teleport me to the village*). Ogni costruzione è una modifica che */undo* annulla. Un distintivo in alto a destra dice cosa fa ciascuno: cliccalo, premi F12 o scrivi */claude* da solo per vedere tutti i thread, seguirne il lavoro, scrivere loro o fermarli.
+- */claude <message>*: in un mondo tuo, parla con Claude, che costruisce con te, gioca al tuo fianco o prende i tuoi comandi quando glielo chiedi; da solo, */claude* apre i suoi thread. Richiede Claude Code sul tuo computer. Vedi [[guide:claude|Claude]].
 - */list*: elenca i giocatori online. Aperto a tutti.
 - */report <player> <reason>*: segnala un giocatore ai moderatori del server ufficiale. Aperto a tutti.
 - */op <player>*, */deop <player>*: rende un giocatore operatore, o gli toglie il ruolo.
@@ -37,6 +37,7 @@ I comandi si scrivono in chat: premi **T**, oppure **/** per aprire la chat con 
 - */whitelist <on|off|list>*, */whitelist <add|remove> <player>*: gestisce la whitelist.
 - */transfer <player> <host:port>*: invia un giocatore su un altro server.
 - */vehicle <spawn|save|anchor|remove|list> [name]*: vara un veicolo da un progetto davanti a te, salva il più vicino come progetto, lo ancora o lo libera, lo rimuove o li elenca. Vedi [[guide:vehicles|i veicoli]].
+- */station list*, */station tp <station>*, */station found <name> <low|polar|fixed>*, */station unlink <station>*: elenca le stazioni orbitali, ti porta su una, ne fonda una o ne scioglie il Filo. Vedi [[guide:orbital-stations|le stazioni orbitali]].
 - */disaster <tornado|eruption|tsunami> [power] [distance] [seconds]*, */disaster stop*, */disaster list*: richiama un disastro, lo ferma o dice cosa infuria. Vedi [[guide:disasters|i disastri]].
 - */orders*, */orders take <number>*, */orders drop <number>*: gli ordini della bacheca del villaggio più vicino. Aperto a tutti. Vedi [[guide:trading|il commercio]].
 - */reload*: rilegge i file dei contenuti: blocchi, oggetti, ricette, creature.
@@ -131,7 +132,15 @@ Una regola per ogni famiglia di mosse, che i giochi della rete ufficiale imposta
 | */locate ruin* | Una rovina, entro 2048 blocchi | La sua porta (X, Y e Z) |
 | */locate crypt* | Una cripta, entro 2048 blocchi | La sua porta (X, Y e Z) |
 | */locate sanctuary* | Un santuario, entro 2048 blocchi | La sua porta (X, Y e Z) |
+| */locate temple* | Un tempio sepolto, entro 4096 blocchi | Il suo ingresso (X, Y e Z) |
+| */locate fortress* | Una fortezza caduta, entro 4096 blocchi | Il suo ingresso (X, Y e Z) |
+| */locate sunken_city* | Una città sommersa, entro 4096 blocchi | Il suo ingresso (X, Y e Z) |
 | */locate shipwreck* | Un relitto, entro 2048 blocchi | Il suo baule (X, Y e Z) |
+| */locate drowned_town* | Un borgo sommerso, entro 4096 blocchi | Il suo punto (X, Y e Z) |
+| */locate ship_graveyard* | Un cimitero di navi, entro 4096 blocchi | Il suo punto (X, Y e Z) |
+| */locate blue_hole* | Un buco blu, entro 4096 blocchi | Il suo punto (X, Y e Z) |
+| */locate barrier_reef* | Una grande barriera, entro 4096 blocchi | Il suo punto (X, Y e Z) |
+| */locate sargasso_sea* | Un mare dei sargassi, entro 4096 blocchi | Il suo punto (X, Y e Z) |
 | */locate lush_caves* | Grotte rigogliose, entro 2048 blocchi | Un punto al loro interno (X, Y e Z) |
 | */locate crystal_caves* | Grotte di cristallo, entro 2048 blocchi | Un punto al loro interno (X, Y e Z) |
 | */locate basalt_galleries* | Gallerie di basalto, entro 2048 blocchi | Un punto al loro interno (X, Y e Z) |
@@ -140,6 +149,7 @@ Una regola per ogni famiglia di mosse, che i giochi della rete ufficiale imposta
 
 - Grotte rigogliose, grotte di cristallo e gallerie di basalto esistono solo nei mondi profondi.
 - Un mondo creato senza villaggi o dungeon risponde che non ne ha.
+- Le meraviglie del mare esistono solo nei mondi che hanno i nuovi mari. Vedi [[guide:seas|mari e isole]].
 - Vedi [[guide:structures|le strutture]] per sapere cosa contengono villaggi e dungeon.
 
 ### Chiavi dei biomi

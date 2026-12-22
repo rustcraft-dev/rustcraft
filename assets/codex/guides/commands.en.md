@@ -17,7 +17,7 @@ Commands are typed in the chat: press **T**, or **/** to open the chat with the 
 - */gamerule <rule> [true|false]*: turns a rule of the world on or off, or tells it.
 - */weather <clear|rain|thunder> [seconds]*: sets the weather.
 - */difficulty <peaceful|easy|normal|hard>*: sets the difficulty of the world.
-- */locate <place>*: finds the nearest biome, village, dungeon, shipwreck or cave biome.
+- */locate <place>*: finds the nearest biome, village, dungeon, shipwreck, wonder of the sea or cave biome.
 - */tp <x> <y> <z>*: takes you to these coordinates; */tp <player>* takes you to a player.
 - */giant <titan|wyrm|behemoth> [size]*: brings a giant in front of you; */giant kill* fells the nearest. See [[guide:giants|the giants]].
 - */fill <x1> <y1> <z1> <x2> <y2> <z2> <block> [fill] [shape] [cells]*: fills the box between two corners with a block, or *air*; */undo* and */redo* take back your last edit and do it again. See [[guide:architect|the Architect mode]].
@@ -27,7 +27,7 @@ Commands are typed in the chat: press **T**, or **/** to open the chat with the 
 - */explode*, */lightning*, */sound*, */title*: for a show (see below).
 - */find <block> [radius]*: tells the nearest block of a kind, up to 128 blocks away; */seed* tells the seed of the world.
 - */agent <on|off>*: in singleplayer, lets a program on your computer, an AI agent such as Claude Code, act in your world as you while you play: see where you are, read the blocks, build, run commands, write in the chat. Each of its builds is an edit that */undo* takes back. Off until you turn it on; */agent off*, or leaving the world, turns it off.
-- */claude <message>*: in singleplayer, talks to Claude from the chat, if Claude Code is installed and signed in on your computer. Claude hands the work to agents, which act in your world as you (builds, commands, items, and what your hands do: your inventory, your armour, clicks), up to four at once; it stays free to talk, and tells you when each is done. It sees the land, draws pictures of it from any side, builds whole shapes and fills the chests from where it is: it never moves you, unless you ask it to (*/claude teleport me to the village*). Each build is an edit that */undo* takes back. A badge at the top right says what each one does: click it, press F12 or type */claude* alone to see all the threads, follow their work, write to them or stop them.
+- */claude <message>*: in a world of your own, talks to Claude, which builds with you, plays beside you or takes your controls when you ask; alone, */claude* opens its threads. It needs Claude Code on your computer. See [[guide:claude|Claude]].
 - */list*: names the players online. Open to everyone.
 - */report <player> <reason>*: reports a player to the moderators of the official server. Open to everyone.
 - */op <player>*, */deop <player>*: makes a player an operator, or no longer one.
@@ -37,6 +37,7 @@ Commands are typed in the chat: press **T**, or **/** to open the chat with the 
 - */whitelist <on|off|list>*, */whitelist <add|remove> <player>*: manages the whitelist.
 - */transfer <player> <host:port>*: sends a player to another server.
 - */vehicle <spawn|save|anchor|remove|list> [name]*: launches a vehicle from a blueprint in front of you, saves the nearest one as a blueprint, anchors or frees it, removes it, or lists them. See [[guide:vehicles|the vehicles]].
+- */station list*, */station tp <station>*, */station found <name> <low|polar|fixed>*, */station unlink <station>*: lists the orbital stations, takes you to one, founds one, or lets go of its Thread. See [[guide:orbital-stations|the orbital stations]].
 - */disaster <tornado|eruption|tsunami> [power] [distance] [seconds]*, */disaster stop*, */disaster list*: calls a disaster, stops it, or tells what rages. See [[guide:disasters|the disasters]].
 - */orders*, */orders take <number>*, */orders drop <number>*: the orders of the village board nearest to you. Open to everyone. See [[guide:trading|trading]].
 - */reload*: reads the content files again: blocks, items, recipes, creatures.
@@ -131,7 +132,15 @@ One rule per family of moves, which the games of the official network set for th
 | */locate ruin* | A ruin, within 2048 blocks | Its door (X, Y and Z) |
 | */locate crypt* | A crypt, within 2048 blocks | Its door (X, Y and Z) |
 | */locate sanctuary* | A sanctuary, within 2048 blocks | Its door (X, Y and Z) |
+| */locate temple* | A buried temple, within 4096 blocks | Its way in (X, Y and Z) |
+| */locate fortress* | A fallen fortress, within 4096 blocks | Its way in (X, Y and Z) |
+| */locate sunken_city* | A sunken city, within 4096 blocks | Its way in (X, Y and Z) |
 | */locate shipwreck* | A shipwreck, within 2048 blocks | Its chest (X, Y and Z) |
+| */locate drowned_town* | A drowned town, within 4096 blocks | Its place (X, Y and Z) |
+| */locate ship_graveyard* | A ship graveyard, within 4096 blocks | Its place (X, Y and Z) |
+| */locate blue_hole* | A blue hole, within 4096 blocks | Its place (X, Y and Z) |
+| */locate barrier_reef* | A barrier reef, within 4096 blocks | Its place (X, Y and Z) |
+| */locate sargasso_sea* | A sargasso sea, within 4096 blocks | Its place (X, Y and Z) |
 | */locate lush_caves* | Lush caves, within 2048 blocks | A spot in them (X, Y and Z) |
 | */locate crystal_caves* | Crystal caves, within 2048 blocks | A spot in them (X, Y and Z) |
 | */locate basalt_galleries* | Basalt galleries, within 2048 blocks | A spot in them (X, Y and Z) |
@@ -140,6 +149,7 @@ One rule per family of moves, which the games of the official network set for th
 
 - Lush caves, crystal caves and basalt galleries exist only in deep worlds.
 - A world created without villages or dungeons answers that it has none.
+- The wonders of the sea exist only in worlds that have the new seas. See [[guide:seas|seas and islands]].
 - See [[guide:structures|structures]] for what villages and dungeons hold.
 
 ### Biome keys

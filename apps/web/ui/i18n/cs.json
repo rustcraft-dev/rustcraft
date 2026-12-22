@@ -454,6 +454,7 @@
 	"wiki.nav.blurb.guides.depths": "Patra pod povrchem a co tam čeká.",
 	"wiki.nav.blurb.guides.ores": "Kde leží každá ruda a čím se těží.",
 	"wiki.nav.blurb.guides.structures": "Vesnice, kobky a jejich kořist.",
+	"wiki.nav.blurb.guides.seas": "Biomy, ostrovy, divy a zvířata moře.",
 	"wiki.nav.blurb.guides.weather": "Hodiny, déšť a bouřky.",
 	"wiki.nav.blurb.guides.disasters": "Tornáda, erupce a tsunami.",
 	"wiki.nav.blurb.guides.ice-axes": "Vylez na jakoukoli stěnu a hlídej si výdrž.",
@@ -489,6 +490,10 @@
 	"wiki.nav.title.guides.ways-to-play": "Co je co",
 	"wiki.nav.claude": "Claude",
 	"wiki.nav.claude_blurb": "AI, která staví a hraje s tebou.",
+	"wiki.nav.blurb.guides.claude": "Co potřebuješ, jak s ním mluvit a o co ho žádat.",
+	"wiki.nav.blurb.guides.claude-build": "Agenti, hologramy, hůl a vymyšlené bloky.",
+	"wiki.nav.blurb.guides.claude-play": "Claude po tvém boku, nebo u tvého ovládání.",
+	"wiki.nav.blurb.guides.claude-settings": "Přátelé, rutiny, paměť, nastavení a cena.",
 	"wiki.nav.install": "Instalace a platformy",
 	"wiki.nav.install_blurb": "Windows, Linux, macOS, Android, iPhone.",
 	"wiki.nav.title.guides.install": "Instalace hry",
@@ -1131,5 +1136,6 @@
 	"wiki.game.source": "Zapsáno ve {file}; název a popis pocházejí z {pack}.",
 	"wiki.page.untranslated": "Tato stránka je napsaná jen anglicky.",
 	"wiki.guide.seo": "{title}: průvodce rustcraft",
+	"wiki.guide.upcoming.orbital-stations": "Generátor gravitace, hangáry a Vlákno jsou v nightly a do stabilní hry přijdou s příští verzí.",
 	"wiki.guide.kicker": "Hráčský průvodce"
 }

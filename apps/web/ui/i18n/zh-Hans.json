@@ -454,6 +454,7 @@
 	"wiki.nav.blurb.guides.depths": "地表之下的各层，以及潜伏其中的一切。",
 	"wiki.nav.blurb.guides.ores": "每种矿石的分布位置与挖掘要求。",
 	"wiki.nav.blurb.guides.structures": "村庄、地牢与战利品。",
+	"wiki.nav.blurb.guides.seas": "海洋的生物群系、岛屿、奇观和动物。",
 	"wiki.nav.blurb.guides.weather": "昼夜时钟、雨天与雷暴。",
 	"wiki.nav.blurb.guides.disasters": "龙卷风、火山喷发与海啸。",
 	"wiki.nav.blurb.guides.ice-axes": "攀爬任意墙壁，以及消耗的体力。",
@@ -489,6 +490,10 @@
 	"wiki.nav.title.guides.ways-to-play": "各种游玩方式",
 	"wiki.nav.claude": "Claude",
 	"wiki.nav.claude_blurb": "陪你一起建造和游玩的 AI。",
+	"wiki.nav.blurb.guides.claude": "需要什么、怎么和它说话、可以让它做什么。",
+	"wiki.nav.blurb.guides.claude-build": "代理、全息图、法杖和发明的方块。",
+	"wiki.nav.blurb.guides.claude-play": "Claude 陪你玩，或替你操作。",
+	"wiki.nav.blurb.guides.claude-settings": "好友、例行任务、记忆、设置和费用。",
 	"wiki.nav.install": "安装与平台",
 	"wiki.nav.install_blurb": "Windows、Linux、macOS、Android、iPhone。",
 	"wiki.nav.title.guides.install": "安装游戏",
@@ -1131,5 +1136,6 @@
 	"wiki.game.source": "编写于 {file}；名称与简介取自 {pack}。",
 	"wiki.page.untranslated": "此页面目前仅有英文版本。",
 	"wiki.guide.seo": "{title}：rustcraft 指南",
+	"wiki.guide.upcoming.orbital-stations": "重力发生器、机库和天丝已在 nightly 中，将随下一个版本进入稳定版。",
 	"wiki.guide.kicker": "玩家指南"
 }

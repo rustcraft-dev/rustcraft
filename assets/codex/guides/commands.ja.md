@@ -17,7 +17,7 @@
 - */gamerule <rule> [true|false]*：世界のルールをオンかオフにするか、今の値を教える。
 - */weather <clear|rain|thunder> [seconds]*：天気を決める。
 - */difficulty <peaceful|easy|normal|hard>*：世界の難易度を決める。
-- */locate <place>*：一番近いバイオーム、村、ダンジョン、難破船、洞窟のバイオームを探す。
+- */locate <place>*：一番近いバイオーム、村、ダンジョン、難破船、海の驚異、洞窟のバイオームを探す。
 - */tp <x> <y> <z>*：その座標へ移動する。*/tp <player>* でプレイヤーの所へ移動する。
 - */giant <titan|wyrm|behemoth> [size]*：目の前に巨人を連れてくる。*/giant kill* で一番近い巨人を倒す。[[guide:giants|巨人]]を見よう。
 - */fill <x1> <y1> <z1> <x2> <y2> <z2> <block> [fill] [shape] [cells]*：2つの角の間の箱をブロックか *air* で埋める。*/undo* と */redo* で最後の編集を取り消し、やり直す。[[guide:architect|建築家モード]]を見よう。
@@ -27,7 +27,7 @@
 - */explode*、*/lightning*、*/sound*、*/title*：演出用（下を見よう）。
 - */find <block> [radius]*：ある種類の一番近いブロックを、128ブロック先まで教える。*/seed* で世界のシードを教える。
 - */agent <on|off>*：シングルプレイで、あなたのコンピューターのプログラム、Claude CodeのようなAIエージェントが、あなたが遊んでいる間にあなたとしてあなたの世界で行動できるようにする：あなたの居場所を見て、ブロックを読み、建て、コマンドを実行し、チャットに書く。その建築はどれも */undo* で取り消せる編集だ。オンにするまでオフ。*/agent off* か、世界を出るとオフになる。
-- */claude <message>*：シングルプレイで、Claude Codeがあなたのコンピューターにインストールされサインインしていれば、チャットからClaudeと話せる。Claudeは仕事をエージェントに任せ、エージェントはあなたとしてあなたの世界で行動する（建築、コマンド、アイテム、そしてあなたの手がすること：インベントリ、防具、クリック）。同時に最大4つ。Claude自身は話せる状態のままで、それぞれが終わると教えてくれる。土地を見て、どの方向からでもその絵を描き、形まるごとを建て、その場からチェストを満たす：頼まない限り（*/claude 村にテレポートして*）あなたを動かすことはない。どの建築も */undo* で取り消せる編集だ。右上のバッジに、それぞれが何をしているかが出る：それをクリックするか、F12を押すか、*/claude* だけを打つと、すべてのスレッドを見て、作業を追い、書き込み、止められる。
+- */claude <message>*：自分の世界で、Claudeと話す。Claudeは一緒に建て、隣で遊び、頼めばあなたのキャラクターを代わりに操作する。*/claude* だけを打つとスレッドが開く。あなたのコンピューターにClaude Codeが必要。[[guide:claude|Claude]]を見よう。
 - */list*：オンラインのプレイヤーの名前を挙げる。誰でも使える。
 - */report <player> <reason>*：公式サーバーのモデレーターにプレイヤーを通報する。誰でも使える。
 - */op <player>*、*/deop <player>*：プレイヤーをオペレーターにするか、外す。
@@ -37,6 +37,7 @@
 - */whitelist <on|off|list>*、*/whitelist <add|remove> <player>*：ホワイトリストを管理する。
 - */transfer <player> <host:port>*：プレイヤーを別のサーバーへ送る。
 - */vehicle <spawn|save|anchor|remove|list> [name]*：設計図から目の前に乗り物を出す、一番近い乗り物を設計図として保存する、錨を下ろすか外す、取り除く、一覧を出す。[[guide:vehicles|乗り物]]を見よう。
+- */station list*、*/station tp <station>*、*/station found <name> <low|polar|fixed>*、*/station unlink <station>*：軌道ステーションの一覧を出す、その1つへ移動する、設立する、天糸を外す。[[guide:orbital-stations|軌道ステーション]]を見よう。
 - */disaster <tornado|eruption|tsunami> [power] [distance] [seconds]*、*/disaster stop*、*/disaster list*：災害を呼ぶ、止める、荒れ狂っているものを教える。[[guide:disasters|災害]]を見よう。
 - */orders*、*/orders take <number>*、*/orders drop <number>*：一番近い村の掲示板の依頼。誰でも使える。[[guide:trading|取引]]を見よう。
 - */reload*：コンテンツのファイルを読み直す：ブロック、アイテム、レシピ、生き物。
@@ -131,7 +132,15 @@
 | */locate ruin* | 2048ブロック以内の遺跡 | その入口（X、Y、Z） |
 | */locate crypt* | 2048ブロック以内の地下墓所 | その入口（X、Y、Z） |
 | */locate sanctuary* | 2048ブロック以内の聖域 | その入口（X、Y、Z） |
+| */locate temple* | 4096ブロック以内の埋もれた神殿 | その入口（X、Y、Z） |
+| */locate fortress* | 4096ブロック以内の崩れた要塞 | その入口（X、Y、Z） |
+| */locate sunken_city* | 4096ブロック以内の沈んだ都市 | その入口（X、Y、Z） |
 | */locate shipwreck* | 2048ブロック以内の難破船 | そのチェスト（X、Y、Z） |
+| */locate drowned_town* | 4096ブロック以内の水没した町 | その場所（X、Y、Z） |
+| */locate ship_graveyard* | 4096ブロック以内の船の墓場 | その場所（X、Y、Z） |
+| */locate blue_hole* | 4096ブロック以内のブルーホール | その場所（X、Y、Z） |
+| */locate barrier_reef* | 4096ブロック以内のバリアリーフ | その場所（X、Y、Z） |
+| */locate sargasso_sea* | 4096ブロック以内のサルガッソーの海 | その場所（X、Y、Z） |
 | */locate lush_caves* | 2048ブロック以内の緑の洞窟 | その中の1地点（X、Y、Z） |
 | */locate crystal_caves* | 2048ブロック以内の水晶の洞窟 | その中の1地点（X、Y、Z） |
 | */locate basalt_galleries* | 2048ブロック以内の玄武岩の回廊 | その中の1地点（X、Y、Z） |
@@ -140,6 +149,7 @@
 
 - 緑の洞窟、水晶の洞窟、玄武岩の回廊は、深い世界にしかない。
 - 村やダンジョンなしで作られた世界では、ないと答える。
+- 海の驚異は、新しい海のある世界にしかない。[[guide:seas|海と島]]を見よう。
 - 村やダンジョンの中身については[[guide:structures|構造物]]を見よう。
 
 ### バイオームのキー

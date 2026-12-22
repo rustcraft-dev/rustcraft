@@ -58,6 +58,10 @@ Durante un temporale, un fulmine cade ogni 3-15 secondi, a una distanza da 16 a 
 
 Pioggia e neve sono solo l'aspetto del meteo. I loro effetti sono gli stessi in ogni bioma, deserti compresi, ovunque un blocco non abbia sopra di sé altro che cielo.
 
+### In mare
+
+L'onda lunga del mare aperto cresce con il meteo: dolce con il cielo sereno, più alta con la pioggia, fino a un blocco e mezzo durante un temporale. Anche il vento rinforza, e le barche beccheggiano e rollano forte, ma restano governabili. Vicino alla riva l'acqua è più calma. Vedi [[guide:seas|mari e isole]].
+
 ### Cosa fa la pioggia
 
 A cielo aperto, mentre piove o c'è un temporale:

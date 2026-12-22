@@ -454,6 +454,7 @@
 	"wiki.nav.blurb.guides.depths": "Yüzeyin altındaki katmanlar ve orada bekleyenler.",
 	"wiki.nav.blurb.guides.ores": "Her madenin bulunduğu yer ve onu neyin kazdığı.",
 	"wiki.nav.blurb.guides.structures": "Köyler, zindanlar ve ganimetleri.",
+	"wiki.nav.blurb.guides.seas": "Denizin biyomları, adaları, harikaları ve hayvanları.",
 	"wiki.nav.blurb.guides.weather": "Saat, yağmur, fırtınalar.",
 	"wiki.nav.blurb.guides.disasters": "Hortumlar, patlamalar ve tsunamiler.",
 	"wiki.nav.blurb.guides.ice-axes": "Her duvara tırman ve bunun harcadığı dayanıklılık.",
@@ -489,6 +490,10 @@
 	"wiki.nav.title.guides.ways-to-play": "Kim nedir",
 	"wiki.nav.claude": "Claude",
 	"wiki.nav.claude_blurb": "Seninle inşa eden ve oynayan yapay zekâ.",
+	"wiki.nav.blurb.guides.claude": "Neye ihtiyacın var, onunla nasıl konuşulur ve ne istenir.",
+	"wiki.nav.blurb.guides.claude-build": "Ajanlar, hologramlar, asa ve icat edilen bloklar.",
+	"wiki.nav.blurb.guides.claude-play": "Claude yanında ya da kontrollerinin başında.",
+	"wiki.nav.blurb.guides.claude-settings": "Arkadaşlar, rutinler, bellek, ayarlar ve maliyet.",
 	"wiki.nav.install": "Kurulum ve platformlar",
 	"wiki.nav.install_blurb": "Windows, Linux, macOS, Android, iPhone.",
 	"wiki.nav.title.guides.install": "Oyunu kur",
@@ -1131,5 +1136,6 @@
 	"wiki.game.source": "{file} içinde yazılıdır; ad ve açıklama {pack} dosyasından gelir.",
 	"wiki.page.untranslated": "Bu sayfa yalnızca İngilizce olarak yazılmıştır.",
 	"wiki.guide.seo": "{title}: rustcraft rehberi",
+	"wiki.guide.upcoming.orbital-stations": "Yerçekimi üreteci, hangarlar ve İplik nightly sürümünde; kararlı oyuna bir sonraki sürümle gelecek.",
 	"wiki.guide.kicker": "Oyuncu rehberi"
 }

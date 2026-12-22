@@ -162,6 +162,10 @@ O mapa leva a um baú enterrado 2 blocos abaixo do solo, a uma distância de 24 
 
 {{table structures.treasure | Item | Chance | Quantidade}}
 
+## As maravilhas do mar
+
+Os mares dos mundos novos também escondem povoados submersos, cemitérios de navios, buracos azuis, barreiras de corais e mares de sargaços, cada um a poucos quilômetros do próximo, no máximo. Os povoados submersos e os cemitérios têm baús. Veja [[guide:seas|mares e ilhas]].
+
 ## O covil da Mãe das Brasas
 
 Cada mundo com masmorras tem um covil, uma grande caverna no nível da lava ao redor de um lago de lava, onde dorme o chefe do jogo. Uma [[DepthsCompass]] aponta para ele. Veja [[guide:ember-mother|a Mãe das Brasas]].
@@ -180,5 +184,7 @@ Digite /locate seguido de um nome para encontrar a mais próxima (veja [[guide:c
 | Fortaleza caída | /locate fortress |
 | Cidade submersa | /locate sunken_city |
 | Naufrágio | /locate shipwreck |
+| Povoado submerso | /locate drowned_town |
+| Cemitério de navios | /locate ship_graveyard |
 
 Sem comandos, explore: uma vila é adicionada aos seus marcadores quando você chega a menos de 48 blocos dela, uma masmorra a menos de 8 blocos e o covil a menos de 40. O cartógrafo também vende direções para a masmorra mais próxima e informa sobre a grande estrutura mais próxima se souber de uma a até 2048 blocos. /locate busca uma grande estrutura a até 4096 blocos de distância.

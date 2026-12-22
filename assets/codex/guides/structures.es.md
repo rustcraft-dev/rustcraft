@@ -162,6 +162,10 @@ El mapa lleva a un cofre enterrado 2 bloques bajo tierra, a entre 24 y 72 bloque
 
 {{table structures.treasure | Objeto | Probabilidad | Cantidad}}
 
+## Las maravillas del mar
+
+Los mares de los mundos nuevos también esconden pueblos hundidos, cementerios de barcos, agujeros azules, barreras de coral y mares de los sargazos, a unos pocos kilómetros unos de otros como mucho. Los pueblos hundidos y los cementerios tienen cofres. Mira [[guide:seas|mares e islas]].
+
 ## La guarida de la Madre de las Brasas
 
 Cada mundo con mazmorras tiene una guarida, una gran caverna al nivel de la lava alrededor de un lago de lava, donde duerme la jefa del juego. Una [[DepthsCompass]] apunta hacia ella. Mira [[guide:ember-mother|la Madre de las Brasas]].
@@ -180,5 +184,7 @@ Escribe /locate seguido de un nombre para obtener la más cercana (mira [[guide:
 | Fortaleza caída | /locate fortress |
 | Ciudad sumergida | /locate sunken_city |
 | Naufragio | /locate shipwreck |
+| Pueblo hundido | /locate drowned_town |
+| Cementerio de barcos | /locate ship_graveyard |
 
 Sin órdenes, explora: una aldea se añade a tus marcadores cuando te acercas a 48 bloques, una mazmorra a 8 bloques y la guarida a 40. El cartógrafo también vende indicaciones a la mazmorra más cercana, e informa de la gran estructura más cercana si conoce una a menos de 2048 bloques. /locate busca una gran estructura hasta a 4096 bloques.

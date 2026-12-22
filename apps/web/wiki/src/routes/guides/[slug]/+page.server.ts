@@ -9,6 +9,7 @@ import { langOf } from '#lib/server/lang.ts';
 
 type Recipe = ReturnType<typeof recipesFor>[number];
 import { linkOf } from '#lib/server/nav.ts';
+import { UPCOMING } from '#lib/nav.ts';
 import { plain, type Block } from '#lib/markup.ts';
 import type { EntryGenerator } from './$types';
 
@@ -59,6 +60,7 @@ export function load({ params, url }) {
 			description: link?.blurb ?? opening(blocks) ?? title,
 			icon: link?.icon ?? null,
 			blocks: shown,
+			upcoming: UPCOMING[params.slug] ?? null,
 			// Shown in English: the Codex has it in no other language yet
 			english: lang !== DEFAULT_LANG && !own
 		},

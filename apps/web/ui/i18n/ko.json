@@ -454,6 +454,7 @@
 	"wiki.nav.blurb.guides.depths": "지표 아래의 지층과 그곳에 기다리는 것들.",
 	"wiki.nav.blurb.guides.ores": "각 광석이 나오는 곳과 캐는 도구.",
 	"wiki.nav.blurb.guides.structures": "마을, 던전, 전리품.",
+	"wiki.nav.blurb.guides.seas": "바다의 생물 군계, 섬, 불가사의, 동물.",
 	"wiki.nav.blurb.guides.weather": "시계, 비, 폭풍.",
 	"wiki.nav.blurb.guides.disasters": "토네이도, 분화, 쓰나미.",
 	"wiki.nav.blurb.guides.ice-axes": "어떤 벽이든 오르기, 그리고 드는 지구력.",
@@ -489,6 +490,10 @@
 	"wiki.nav.title.guides.ways-to-play": "무엇이 무엇인가요",
 	"wiki.nav.claude": "Claude",
 	"wiki.nav.claude_blurb": "함께 짓고 플레이하는 AI.",
+	"wiki.nav.blurb.guides.claude": "필요한 것, 말 거는 법, 부탁할 수 있는 일.",
+	"wiki.nav.blurb.guides.claude-build": "에이전트, 홀로그램, 지팡이, 발명한 블록.",
+	"wiki.nav.blurb.guides.claude-play": "곁에서 함께하거나 대신 조작하는 Claude.",
+	"wiki.nav.blurb.guides.claude-settings": "친구, 루틴, 기억, 설정, 비용.",
 	"wiki.nav.install": "설치와 플랫폼",
 	"wiki.nav.install_blurb": "Windows, Linux, macOS, Android, iPhone.",
 	"wiki.nav.title.guides.install": "게임 설치하기",
@@ -1131,5 +1136,6 @@
 	"wiki.game.source": "{file}에 작성되었으며, 이름과 소개는 {pack}에서 가져와요.",
 	"wiki.page.untranslated": "이 페이지는 영어로만 작성되어 있어요.",
 	"wiki.guide.seo": "{title}: rustcraft 가이드",
+	"wiki.guide.upcoming.orbital-stations": "중력 발생기, 격납고, 실은 nightly에 있으며 다음 버전에서 안정판에 들어와요.",
 	"wiki.guide.kicker": "플레이어 가이드"
 }

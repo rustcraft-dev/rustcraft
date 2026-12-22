@@ -58,7 +58,7 @@ Le grandi navi si costruiscono con gli scafi larghi 9: una [[GreatBow|grande pru
 - Una [[DeckCrane|gru di coperta]]: usala a mani vuote e solleva ciò che contiene il contenitore più vicino a terra (un baule sulla banchina, entro 10 blocchi di lato e 9 in basso) nel contenitore più vicino a bordo, quanto ci sta; accovacciati e usala per riportare il carico a terra. Il suo braccio ruota, il gancio scende a prendere il carico e lo porta sopra; resta occupata qualche secondo.
 - Una [[SternRamp|rampa di poppa]] sta a poppa come una porta. Usala per abbassarla: la sua estremità scende sulla banchina o sulla riva dietro, o resta sospesa sopra l'acqua. Fai salire un'auto, fermati sul ponte, e l'auto viaggia con la nave, ovunque navighi, finché non la fai scendere. Usa di nuovo la rampa per alzarla, se niente la ostacola.
 
-Il `ferry` e il `liner` sono costruiti così: `/vehicle spawn ferry`, `/vehicle spawn liner`.
+Il *ferry* e il *liner* sono costruiti così: */vehicle spawn ferry*, */vehicle spawn liner*.
 
 ## Sotto il mare
 
@@ -73,7 +73,7 @@ Un sottomarino si costruisce con scafi pressurizzati, larghi 5 e profondi 5: una
 
 Una [[DivingBell|campana da palombaro]] pende da una gru sullo specchio di poppa di una barca. Usala per calare la campana sul suo cavo fino a un blocco sopra il fondo, al massimo 24 blocchi sotto, e di nuovo per issarla. La campana conserva la sua aria a qualsiasi profondità: nuota su fino al suo interno per respirare, oppure scendi lungo il suo cavo.
 
-Il `submarine` e il `tender`, che porta una campana da palombaro, sono costruiti così: `/vehicle spawn submarine`, `/vehicle spawn tender`. Nell'area espositiva galleggiano sopra una fossa scavata abbastanza in profondità per immergersi.
+Il *submarine* e il *tender*, che porta una campana da palombaro, sono costruiti così: */vehicle spawn submarine*, */vehicle spawn tender*. Nell'area espositiva galleggiano sopra una fossa scavata abbastanza in profondità per immergersi.
 
 ## Il porto
 
@@ -91,7 +91,7 @@ L'area espositiva dei veicoli ha un porto lungo il suo bacino: una banchina con 
 
 Il mare dà anche da vivere:
 
-- Una [[TrawlWinch|forca da strascico]] a poppa, rivolta in avanti: usala a mani vuote per calare la rete, e di nuovo per salparla. Mentre la rete si allunga a poppa e la barca avanza in mare aperto, sopra almeno 6 blocchi d'acqua, i pesci di mare (merluzzi, sgombri) finiscono nei bauli e nelle stive a bordo: tanto più quanto più veloce traina e più profonda è l'acqua. Da ferma, negli stagni e nei fiumi, o sopra le secche, non prende nulla. Il `trawler` ne porta una.
+- Una [[TrawlWinch|forca da strascico]] a poppa, rivolta in avanti: usala a mani vuote per calare la rete, e di nuovo per salparla. Mentre la rete si allunga a poppa e la barca avanza in mare aperto, sopra almeno 6 blocchi d'acqua, i pesci di mare (merluzzi, sgombri) finiscono nei bauli e nelle stive a bordo: tanto più quanto più veloce traina e più profonda è l'acqua. Da ferma, negli stagni e nei fiumi, o sopra le secche, non prende nulla. Il *trawler* ne porta una.
 - Una [[CrabPot|nassa per granchi]] usata sull'acqua affonda fino al fondo, e una boa la segnala. Sotto almeno 3 blocchi d'acqua si riempie lentamente di granchi e aragoste; usa la boa per salparla, e la nassa resta giù, di nuovo innescata. Pesci di mare, granchi e aragoste si cuociono in una fornace.
 - Una [[TradePost|capitaneria]] è un baule che distribuisce contratti di consegna: ogni giorno si riempie di [[CargoCrate|casse da carico]] dirette ad altre capitanerie ad almeno 256 blocchi di distanza, le stesse per tutti. Mettile nella capitaneria a cui sono destinate (il riquadro informativo della cassa dice dove): paga in monete, tanto più quanto più è lontana. Una rotta ha bisogno di due capitanerie, piazzate dai giocatori.
 - Una [[Lifeboat|scialuppa]] usata a mani vuote viene calata accanto alla sua nave e diventa una lancia a sé, con un fuoribordo e un sedile: portala a riva o fino a un'altra nave, riportala sottobordo, e usa i suoi supporti vuoti per issarla di nuovo a bordo.

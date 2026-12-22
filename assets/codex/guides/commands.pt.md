@@ -5,7 +5,7 @@ Os comandos são digitados no bate-papo: pressione **T**, ou **/** para abrir o 
 ## Quem pode usá-los
 
 - **No modo um jogador** você pode executar todos os comandos.
-- **Em um servidor**, */list*, */report*, */orders* e os comandos do servidor oficial (*/party*, */night*, */profile*, */workshop*) são abertos a todos. Qualquer outro comando, inclusive os adicionados por mods, é para **operadores**; os demais recebem "You must be an operator to use /…". Veja [[guide:multiplayer|multijogador]] para se tornar um.
+- **Em um servidor**, */list*, */report*, */orders* e os comandos do servidor oficial (*/party*, */profile*, */workshop*) são abertos a todos. Qualquer outro comando, inclusive os adicionados por mods, é para **operadores**; os demais recebem "You must be an operator to use /…". Veja [[guide:multiplayer|multijogador]] para se tornar um.
 - A resposta a um comando vai apenas para quem o digitou.
 
 ## Todos os comandos
@@ -17,7 +17,7 @@ Os comandos são digitados no bate-papo: pressione **T**, ou **/** para abrir o 
 - */gamerule <rule> [true|false]*: liga ou desliga uma regra do mundo, ou mostra seu valor.
 - */weather <clear|rain|thunder> [seconds]*: define o clima.
 - */difficulty <peaceful|easy|normal|hard>*: define a dificuldade do mundo.
-- */locate <place>*: encontra o bioma, vila, masmorra, naufrágio ou bioma de caverna mais próximo.
+- */locate <place>*: encontra o bioma, vila, masmorra, naufrágio, maravilha do mar ou bioma de caverna mais próximo.
 - */tp <x> <y> <z>*: leva você a essas coordenadas; */tp <player>* leva você até um jogador.
 - */giant <titan|wyrm|behemoth> [size]*: invoca um gigante à sua frente; */giant kill* derruba o mais próximo. Veja [[guide:giants|os gigantes]].
 - */fill <x1> <y1> <z1> <x2> <y2> <z2> <block> [fill] [shape] [cells]*: preenche a caixa entre dois cantos com um bloco ou *air*; */undo* e */redo* desfazem sua última edição e a refazem. Veja [[guide:architect|o modo Arquiteto]].
@@ -27,7 +27,7 @@ Os comandos são digitados no bate-papo: pressione **T**, ou **/** para abrir o 
 - */explode*, */lightning*, */sound*, */title*: para espetáculo (veja abaixo).
 - */find <block> [radius]*: informa o bloco mais próximo de um tipo, até 128 blocos de distância; */seed* informa a semente do mundo.
 - */agent <on|off>*: no modo um jogador, permite que um programa no seu computador, um agente de IA como o Claude Code, aja no seu mundo como você enquanto você joga: ver onde você está, ler os blocos, construir, executar comandos, escrever no bate-papo. Cada construção dele é uma edição que */undo* desfaz. Fica desligado até você ligar; */agent off*, ou sair do mundo, o desliga.
-- */claude <message>*: no modo um jogador, conversa com o Claude pelo bate-papo, se o Claude Code estiver instalado e conectado no seu computador. O Claude passa o trabalho para agentes, que agem no seu mundo como você (construções, comandos, itens e o que suas mãos fazem: seu inventário, sua armadura, cliques), até quatro ao mesmo tempo; ele continua livre para conversar e avisa quando cada um termina. Ele vê o terreno, tira imagens dele de qualquer lado, constrói formas inteiras e enche os baús de onde estiver: nunca move você, a menos que você peça (*/claude teleport me to the village*). Cada construção é uma edição que */undo* desfaz. Um emblema no canto superior direito diz o que cada um está fazendo: clique nele, pressione F12 ou digite */claude* sozinho para ver todas as conversas, acompanhar o trabalho, escrever para eles ou pará-los.
+- */claude <message>*: em um mundo seu, conversa com o Claude, que constrói com você, joga ao seu lado ou assume seus controles quando você pede; sozinho, */claude* abre as conversas dele. É preciso ter o Claude Code no seu computador. Veja [[guide:claude|Claude]].
 - */list*: lista os jogadores online. Aberto a todos.
 - */report <player> <reason>*: denuncia um jogador aos moderadores do servidor oficial. Aberto a todos.
 - */op <player>*, */deop <player>*: torna um jogador operador ou remove o cargo.
@@ -37,12 +37,13 @@ Os comandos são digitados no bate-papo: pressione **T**, ou **/** para abrir o 
 - */whitelist <on|off|list>*, */whitelist <add|remove> <player>*: gerencia a lista de permissões.
 - */transfer <player> <host:port>*: envia um jogador para outro servidor.
 - */vehicle <spawn|save|anchor|remove|list> [name]*: lança um veículo a partir de uma planta à sua frente, salva o mais próximo como planta, ancora ou libera, remove ou lista os veículos. Veja [[guide:vehicles|os veículos]].
+- */station list*, */station tp <station>*, */station found <name> <low|polar|fixed>*, */station unlink <station>*: lista as estações orbitais, leva você até uma, funda uma ou solta o Fio dela. Veja [[guide:orbital-stations|as estações orbitais]].
 - */disaster <tornado|eruption|tsunami> [power] [distance] [seconds]*, */disaster stop*, */disaster list*: invoca um desastre, o interrompe ou informa o que está ocorrendo. Veja [[guide:disasters|os desastres]].
 - */orders*, */orders take <number>*, */orders drop <number>*: os pedidos do quadro da vila mais próxima de você. Aberto a todos. Veja [[guide:trading|comércio]].
 - */reload*: lê os arquivos de conteúdo novamente: blocos, itens, receitas, criaturas.
 - */packs*: os pacotes do jogo, quais deles o mundo tem ativos, suas versões e o estado dos mods; */modules*: os módulos oficiais que o mundo tem ligados e desligados, e sua experiência.
 - */savemap <name> <x1> <y1> <z1> <x2> <y2> <z2>*: grava a caixa entre os dois cantos como um mapa salvo, em *saved_maps/* da pasta do jogo, para um pacote incluir.
-- */party*, */night* (ou */soiree*), */profile*, */workshop*: no servidor oficial (veja abaixo).
+- */party*, */profile*, */workshop*: no servidor oficial (veja abaixo).
 
 Palavras entre *<colchetes angulares>* são obrigatórias; *[reason]* pode ser omitido. *a|b* significa uma das palavras.
 
@@ -66,7 +67,7 @@ Todos os itens estão na [[page:items|página de itens]].
 
 ## /time
 
-*/time set day* (ou *noon*) pula para o próximo meio-dia, */time set night* (ou *midnight*) para a próxima meia-noite, *dawn* e *dusk* para 6 e 18 horas; um número é uma hora do dia: */time set 7.5*. */time add 3* faz três horas passarem. O relógio nunca volta atrás, e em um servidor o horário muda para todos. Veja [[guide:weather|dia, noite e clima]].
+*/time set day* (ou *noon*) pula para o próximo meio-dia, */time set night* (ou *midnight*) para a próxima meia-noite, *dawn* e *dusk* para 6 e 18 horas; um número é uma hora do dia: */time set 7.5*. */time add 3* faz três horas passarem. A hora é a do lugar onde você está: em um mundo redondo, cada lugar tem a sua (veja [[guide:weather|dia, noite e clima]]). O relógio nunca volta atrás, e em um servidor o horário muda para todos. Veja [[guide:weather|dia, noite e clima]].
 
 ## /weather
 
@@ -131,7 +132,15 @@ Uma regra por família de movimentos, que os jogos da rede oficial definem para 
 | */locate ruin* | Uma ruína, em até 2048 blocos | A porta dela (X, Y e Z) |
 | */locate crypt* | Uma cripta, em até 2048 blocos | A porta dela (X, Y e Z) |
 | */locate sanctuary* | Um santuário, em até 2048 blocos | A porta dele (X, Y e Z) |
+| */locate temple* | Um templo soterrado, em até 4096 blocos | A entrada dele (X, Y e Z) |
+| */locate fortress* | Uma fortaleza caída, em até 4096 blocos | A entrada dela (X, Y e Z) |
+| */locate sunken_city* | Uma cidade submersa, em até 4096 blocos | A entrada dela (X, Y e Z) |
 | */locate shipwreck* | Um naufrágio, em até 2048 blocos | O baú dele (X, Y e Z) |
+| */locate drowned_town* | Um povoado submerso, em até 4096 blocos | O local dele (X, Y e Z) |
+| */locate ship_graveyard* | Um cemitério de navios, em até 4096 blocos | O local dele (X, Y e Z) |
+| */locate blue_hole* | Um buraco azul, em até 4096 blocos | O local dele (X, Y e Z) |
+| */locate barrier_reef* | Uma barreira de corais, em até 4096 blocos | O local dela (X, Y e Z) |
+| */locate sargasso_sea* | Um mar de sargaços, em até 4096 blocos | O local dele (X, Y e Z) |
 | */locate lush_caves* | Cavernas verdejantes, em até 2048 blocos | Um ponto nelas (X, Y e Z) |
 | */locate crystal_caves* | Cavernas de cristal, em até 2048 blocos | Um ponto nelas (X, Y e Z) |
 | */locate basalt_galleries* | Galerias de basalto, em até 2048 blocos | Um ponto nelas (X, Y e Z) |
@@ -140,6 +149,7 @@ Uma regra por família de movimentos, que os jogos da rede oficial definem para 
 
 - Cavernas verdejantes, cavernas de cristal e galerias de basalto existem apenas em mundos profundos.
 - Um mundo criado sem vilas ou masmorras responde que não possui nenhuma.
+- As maravilhas do mar existem apenas em mundos que têm os novos mares. Veja [[guide:seas|mares e ilhas]].
 - Veja [[guide:structures|estruturas]] para o que vilas e masmorras guardam.
 
 ### Chaves de bioma
@@ -192,7 +202,6 @@ Um bloco é nomeado como em */give*, com sua orientação depois de um *@* se ti
 Estes são abertos a todos e só funcionam no servidor oficial.
 
 - */party invite Alex*: convida Alex para o seu grupo; Alex responde */party accept*. Quem convidou lidera: quando o líder atravessa um portal, o grupo inteiro vai para o mesmo jogo. */party list* mostra o grupo, */party leave* sai dele e o líder pode dar */party kick* em um membro.
-- */night* (ou */soiree*): inicia uma Noite de Jogos para o seu grupo: cinco jogos, uma votação para o próximo após cada um com */night vote <number>*, depois uma final entre os dois primeiros. */night stop* encerra.
 - */profile*: abre o seu perfil: seu nível, seus fragmentos, os desafios e seus recordes.
 - */workshop*: abre a Oficina de cosméticos; */workshop buy <cosmetic>*, */workshop equip <cosmetic>* e */workshop unequip <kind>* fazem o mesmo pelo bate-papo.
 

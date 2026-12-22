@@ -454,6 +454,7 @@
 	"wiki.nav.blurb.guides.depths": "A felszín alatti szintek, és ami ott vár.",
 	"wiki.nav.blurb.guides.ores": "Hol található az egyes ércek, és mivel bányászhatók.",
 	"wiki.nav.blurb.guides.structures": "Falvak, kazamaták és a zsákmányuk.",
+	"wiki.nav.blurb.guides.seas": "A tenger biomjai, szigetei, csodái és állatai.",
 	"wiki.nav.blurb.guides.weather": "Az óra, az eső, a viharok.",
 	"wiki.nav.blurb.guides.disasters": "Tornádók, kitörések és szökőárak.",
 	"wiki.nav.blurb.guides.ice-axes": "Mássz meg bármilyen falat, és mennyi állóképességet kér.",
@@ -489,6 +490,10 @@
 	"wiki.nav.title.guides.ways-to-play": "Ki kicsoda",
 	"wiki.nav.claude": "Claude",
 	"wiki.nav.claude_blurb": "Az MI, amely veled együtt épít és játszik.",
+	"wiki.nav.blurb.guides.claude": "Mire van szükséged, hogyan szólj hozzá, és mit kérhetsz.",
+	"wiki.nav.blurb.guides.claude-build": "Ügynökök, hologramok, a pálca és a kitalált blokkok.",
+	"wiki.nav.blurb.guides.claude-play": "Claude melletted, vagy a te irányításoddal.",
+	"wiki.nav.blurb.guides.claude-settings": "Barátok, rutinok, memória, beállítások és költség.",
 	"wiki.nav.install": "Telepítés és platformok",
 	"wiki.nav.install_blurb": "Windows, Linux, macOS, Android, iPhone.",
 	"wiki.nav.title.guides.install": "A játék telepítése",
@@ -1131,5 +1136,6 @@
 	"wiki.game.source": "Írva: {file}; a név és a vonal a {pack}-ből származik.",
 	"wiki.page.untranslated": "Ez az oldal csak angol nyelven készült.",
 	"wiki.guide.seo": "{title}: rustcraft útmutató",
+	"wiki.guide.upcoming.orbital-stations": "A gravitációs generátor, a hangárok és a Fonal a nightlyban már elérhető, a stabil játékba a következő verzióval érkezik.",
 	"wiki.guide.kicker": "Játékos útmutató"
 }

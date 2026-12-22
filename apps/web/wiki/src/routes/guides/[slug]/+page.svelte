@@ -25,6 +25,7 @@
 {:else}
 	<Page title={data.title} seo={t('wiki.guide.seo', { title: data.title })} description={data.description}>
 		{#snippet icon()}{#if data.icon}<Slot id={data.icon} big link={false} />{/if}{/snippet}
+		{#if data.kind === 'codex' && data.upcoming}<p class="untranslated">{t(data.upcoming)}</p>{/if}
 		{#if data.english}
 			<p class="untranslated">{t('wiki.page.untranslated')}</p>
 			<div lang="en">{@render body()}</div>

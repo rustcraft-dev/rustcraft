@@ -454,6 +454,7 @@
 	"wiki.nav.blurb.guides.depths": "De lagen onder de oppervlakte, en wat daar wacht.",
 	"wiki.nav.blurb.guides.ores": "Waar elk erts ligt, en waarmee je het mijnt.",
 	"wiki.nav.blurb.guides.structures": "Dorpen, kerkers en hun buit.",
+	"wiki.nav.blurb.guides.seas": "Biomen, eilanden, wonderen en dieren van de zee.",
 	"wiki.nav.blurb.guides.weather": "De klok, de regen, de stormen.",
 	"wiki.nav.blurb.guides.disasters": "Tornado's, uitbarstingen en tsunami's.",
 	"wiki.nav.blurb.guides.ice-axes": "Beklim elke wand, en het uithoudingsvermogen dat het kost.",
@@ -489,6 +490,10 @@
 	"wiki.nav.title.guides.ways-to-play": "Wie is wat",
 	"wiki.nav.claude": "Claude",
 	"wiki.nav.claude_blurb": "De AI die met je meebouwt en meespeelt.",
+	"wiki.nav.blurb.guides.claude": "Wat je nodig hebt, hoe je ermee praat en wat je kunt vragen.",
+	"wiki.nav.blurb.guides.claude-build": "Agents, hologrammen, de staf en verzonnen blokken.",
+	"wiki.nav.blurb.guides.claude-play": "Claude naast je, of achter jouw besturing.",
+	"wiki.nav.blurb.guides.claude-settings": "Vrienden, routines, geheugen, instellingen en kosten.",
 	"wiki.nav.install": "Installatie en platforms",
 	"wiki.nav.install_blurb": "Windows, Linux, macOS, Android, iPhone.",
 	"wiki.nav.title.guides.install": "Het spel installeren",
@@ -1131,5 +1136,6 @@
 	"wiki.game.source": "Geschreven in {file}; de naam en beschrijving komen uit {pack}.",
 	"wiki.page.untranslated": "Deze pagina is alleen in het Engels geschreven.",
 	"wiki.guide.seo": "{title}: rustcraft-gids",
+	"wiki.guide.upcoming.orbital-stations": "De zwaartekrachtgenerator, de hangars en de Draad zitten in de nightly en komen met de volgende versie in het stabiele spel.",
 	"wiki.guide.kicker": "Spelersgids"
 }

@@ -454,6 +454,7 @@
 	"wiki.nav.blurb.guides.depths": "Các tầng dưới mặt đất và những gì chờ sẵn ở đó.",
 	"wiki.nav.blurb.guides.ores": "Mỗi loại quặng nằm ở đâu và cần gì để đào.",
 	"wiki.nav.blurb.guides.structures": "Làng, hầm ngục và chiến lợi phẩm.",
+	"wiki.nav.blurb.guides.seas": "Quần xã, đảo, kỳ quan và động vật của biển.",
 	"wiki.nav.blurb.guides.weather": "Đồng hồ, mưa và giông bão.",
 	"wiki.nav.blurb.guides.disasters": "Lốc xoáy, núi lửa phun trào và sóng thần.",
 	"wiki.nav.blurb.guides.ice-axes": "Leo mọi vách tường và lượng thể lực cần thiết.",
@@ -489,6 +490,10 @@
 	"wiki.nav.title.guides.ways-to-play": "Ai là gì",
 	"wiki.nav.claude": "Claude",
 	"wiki.nav.claude_blurb": "AI cùng xây dựng và chơi với bạn.",
+	"wiki.nav.blurb.guides.claude": "Bạn cần gì, cách nói chuyện và có thể nhờ những gì.",
+	"wiki.nav.blurb.guides.claude-build": "Tác nhân, ảnh ba chiều, cây gậy và các khối được sáng chế.",
+	"wiki.nav.blurb.guides.claude-play": "Claude bên cạnh bạn, hoặc cầm điều khiển thay bạn.",
+	"wiki.nav.blurb.guides.claude-settings": "Bạn bè, thói quen, bộ nhớ, cài đặt và chi phí.",
 	"wiki.nav.install": "Cài đặt và nền tảng",
 	"wiki.nav.install_blurb": "Windows, Linux, macOS, Android, iPhone.",
 	"wiki.nav.title.guides.install": "Cài đặt trò chơi",
@@ -1131,5 +1136,6 @@
 	"wiki.game.source": "Viết trong {file}; tên và mô tả lấy từ {pack}.",
 	"wiki.page.untranslated": "Trang này chỉ được viết bằng tiếng Anh.",
 	"wiki.guide.seo": "{title}: hướng dẫn rustcraft",
+	"wiki.guide.upcoming.orbital-stations": "Máy tạo trọng lực, nhà chứa tàu và Sợi Chỉ đã có trong bản nightly, và sẽ vào bản ổn định ở phiên bản tiếp theo.",
 	"wiki.guide.kicker": "Hướng dẫn người chơi"
 }

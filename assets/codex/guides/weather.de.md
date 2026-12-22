@@ -58,6 +58,10 @@ Bei Gewitter schlägt alle 3 bis 15 Sekunden ein Blitz 16 bis 160 Blöcke von ei
 
 Regen und Schnee unterscheiden sich nur im Aussehen. Ihre Wirkungen sind in jedem Biom gleich — auch in Wüsten —, überall wo über einem Block nur Himmel ist.
 
+### Auf See
+
+Die Dünung des offenen Meeres wächst mit dem Wetter: sanft bei klarem Himmel, höher bei Regen, bis zu anderthalb Blöcke bei Gewitter. Auch der Wind frischt auf, und Boote stampfen und rollen heftig, bleiben aber steuerbar. In Ufernähe ist das Wasser ruhiger. Siehe [[guide:seas|Meere und Inseln]].
+
 ### Was Regen bewirkt
 
 Unter freiem Himmel bei Regen oder Gewitter:

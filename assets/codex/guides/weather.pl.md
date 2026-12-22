@@ -58,6 +58,10 @@ W czasie burzy piorun uderza co 3 do 15 sekund, od 16 do 160 bloków od gracza. 
 
 Deszcz i śnieg to tylko wygląd pogody. Jej skutki są takie same w każdym biomie, łącznie z pustyniami, wszędzie tam, gdzie nad blokiem nie ma nic poza niebem.
 
+### Na morzu
+
+Fale otwartego morza rosną wraz z pogodą: łagodne pod bezchmurnym niebem, wyższe w deszczu, do półtora bloku w czasie burzy. Wiatr też tężeje, a łodzie mocno się kiwają i kołyszą, ale nadal słuchają steru. Przy brzegu woda jest spokojniejsza. Zobacz [[guide:seas|morza i wyspy]].
+
 ### Co robi deszcz
 
 Pod gołym niebem, kiedy pada deszcz albo trwa burza:

@@ -153,3 +153,7 @@ En un servidor iniciado con --auth hub, las listas guardan cuentas en vez de nom
 - **Chat**: pulsa T, escribe y pulsa Intro. Todos los jugadores conectados lo leen; la respuesta a una orden solo la ve quien la escribió.
 
 Cada jugador elige su distancia de renderizado, de 1 a 64 chunks, en Ajustes > Vídeo o con O y P. Un servidor puede conceder menos, hasta su --max-render-distance, y la pestaña Vídeo lo indica.
+
+## Discord
+
+El servidor oficial de Discord está a un clic, desde el enlace *discord* al pie del menú principal. Mientras Discord está abierto en tu ordenador, tu perfil muestra allí que juegas a rustcraft, y si estás en los menús, en solitario, en multijugador o en el servidor oficial. Para ocultarlo: **Ajustes**, **Interfaz**, “Estado en Discord”.

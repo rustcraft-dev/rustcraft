@@ -162,6 +162,10 @@ La mappa porta a un baule sepolto 2 blocchi sotto terra, a una distanza da 24 a 
 
 {{table structures.treasure | Oggetto | Probabilità | Quantità}}
 
+## Le meraviglie del mare
+
+I mari dei nuovi mondi nascondono anche borghi sommersi, cimiteri di navi, buchi blu, grandi barriere e mari dei sargassi, distanti al massimo pochi chilometri l'uno dall'altro. I borghi sommersi e i cimiteri hanno dei bauli. Vedi [[guide:seas|mari e isole]].
+
 ## La tana della Madre delle Braci
 
 Ogni mondo con i dungeon ha una tana, una grande caverna al livello della lava intorno a un lago di lava, dove dorme il boss del gioco. Una [[DepthsCompass]] la indica. Vedi [[guide:ember-mother|la Madre delle Braci]].
@@ -180,5 +184,7 @@ Scrivi /locate seguito da un nome per ottenere la più vicina (vedi [[guide:comm
 | Fortezza caduta | /locate fortress |
 | Città sommersa | /locate sunken_city |
 | Relitto | /locate shipwreck |
+| Borgo sommerso | /locate drowned_town |
+| Cimitero di navi | /locate ship_graveyard |
 
 Senza comandi, esplora: un villaggio viene aggiunto ai tuoi punti di riferimento quando arrivi entro 48 blocchi, un dungeon entro 8 blocchi, la tana entro 40. Il cartografo vende anche la strada per il dungeon più vicino, e ti parla della grande struttura più vicina se ne conosce una entro 2048 blocchi. /locate cerca una grande struttura fino a 4096 blocchi di distanza.

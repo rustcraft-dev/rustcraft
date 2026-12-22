@@ -58,7 +58,7 @@ Los grandes barcos se construyen con cascos de 9 de ancho: una [[GreatBow|gran p
 - Una [[DeckCrane|grúa de cubierta]]: úsala con la mano vacía y sube lo que guarda el contenedor más cercano en tierra (un cofre en el muelle, a hasta 10 bloques en horizontal y 9 abajo) al contenedor más cercano a bordo, todo lo que quepa; agáchate y úsala para devolver la carga a tierra. Su pluma gira hacia fuera, el gancho baja a por la carga y la trae; tarda unos segundos.
 - Una [[SternRamp|rampa de popa]] se alza en la popa como una puerta. Úsala para bajarla: su extremo apoya en el muelle o la orilla de atrás, o cuelga sobre el agua. Sube un coche por ella, páralo en cubierta y el coche viajará con el barco adonde navegue hasta que lo bajes conduciendo. Vuelve a usar la rampa para subirla, si nada estorba.
 
-El `ferry` y el `liner` se construyen así: `/vehicle spawn ferry`, `/vehicle spawn liner`.
+El *ferry* y el *liner* se construyen así: */vehicle spawn ferry*, */vehicle spawn liner*.
 
 ## Bajo el mar
 
@@ -73,7 +73,7 @@ Un submarino se construye con cascos de presión, de 5 de ancho por 5 de fondo: 
 
 Una [[DivingBell|campana de buceo]] cuelga de un pescante en la popa de un barco. Úsala para bajar la campana por su cable hasta un bloque sobre el fondo, 24 bloques abajo como máximo, y otra vez para izarla. La campana conserva su aire a cualquier profundidad: nada hacia su interior para respirar o baja por su cable.
 
-El `submarine` y el `tender`, que lleva campana de buceo, se construyen así: `/vehicle spawn submarine`, `/vehicle spawn tender`. En el recinto de pruebas flotan sobre un foso excavado bastante hondo para sumergirse.
+El *submarine* y el *tender*, que lleva campana de buceo, se construyen así: */vehicle spawn submarine*, */vehicle spawn tender*. En el recinto de pruebas flotan sobre un foso excavado bastante hondo para sumergirse.
 
 ## El puerto
 
@@ -91,7 +91,7 @@ El recinto de pruebas de vehículos tiene un puerto junto a su dársena: un muel
 
 El mar también da de vivir:
 
-- Un [[TrawlWinch|pórtico de arrastre]] en la popa, mirando hacia delante: úsalo con la mano vacía para largar la red y otra vez para recogerla. Mientras la red se arrastra por popa y el barco avanza en mar abierto, sobre al menos 6 bloques de agua, los peces de mar (bacalao, caballa) entran en los cofres y bodegas de a bordo: más cuanto más rápido arrastra y más hondo es el agua. No coge nada en reposo, en estanques o ríos ni sobre bajíos. El `trawler` lleva uno.
+- Un [[TrawlWinch|pórtico de arrastre]] en la popa, mirando hacia delante: úsalo con la mano vacía para largar la red y otra vez para recogerla. Mientras la red se arrastra por popa y el barco avanza en mar abierto, sobre al menos 6 bloques de agua, los peces de mar (bacalao, caballa) entran en los cofres y bodegas de a bordo: más cuanto más rápido arrastra y más hondo es el agua. No coge nada en reposo, en estanques o ríos ni sobre bajíos. El *trawler* lleva uno.
 - Una [[CrabPot|nasa]] usada en el agua se hunde hasta el fondo y una boya la señala. Bajo al menos 3 bloques de agua se llena despacio de cangrejos y langostas; usa la boya para subirla y la nasa se queda abajo, cebada de nuevo. Los peces de mar, cangrejos y langostas se cocinan en un horno.
 - Una [[TradePost|capitanía]] es un cofre que reparte contratos de entrega: cada día se llena de [[CargoCrate|cajas de carga]] con destino a otras capitanías a al menos 256 bloques, iguales para todos. Ponlas en la capitanía de destino (la descripción de la caja dice cuál): paga en monedas, más cuanto más lejos. Una ruta necesita dos capitanías colocadas por jugadores.
 - Un [[Lifeboat|bote salvavidas]] usado con la mano vacía se arría junto a su barco y se convierte en una lancha propia, con fueraborda y asiento: llévalo a tierra o a otro barco, devuélvelo al costado y usa sus calzos vacíos para izarlo a bordo de nuevo.

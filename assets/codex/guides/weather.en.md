@@ -58,6 +58,10 @@ During a thunderstorm, lightning strikes every 3 to 15 seconds, 16 to 160 blocks
 
 Rain and snow are only how the weather looks. Its effects are the same in every biome, deserts included, wherever a block has nothing but sky above it.
 
+### At sea
+
+The swell of the open sea grows with the weather: gentle under a clear sky, higher in the rain, up to a block and a half in a thunderstorm. The wind freshens too, and boats pitch and roll hard, but they stay in hand. Near the shore the water is calmer. See [[guide:seas|seas and islands]].
+
 ### What rain does
 
 Under the open sky, while it rains or storms:

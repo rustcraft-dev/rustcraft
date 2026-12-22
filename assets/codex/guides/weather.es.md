@@ -58,6 +58,10 @@ Durante una tormenta eléctrica cae un rayo cada 3 a 15 segundos, a entre 16 y 1
 
 La lluvia y la nieve son solo el aspecto del clima. Sus efectos son iguales en todos los biomas, desiertos incluidos, dondequiera que un bloque no tenga nada salvo cielo encima.
 
+### En el mar
+
+El oleaje de mar abierto crece con el clima: suave con el cielo despejado, más alto con lluvia, hasta un bloque y medio en una tormenta eléctrica. El viento también refresca, y los barcos cabecean y se balancean con fuerza, pero siguen respondiendo al timón. Cerca de la orilla el agua está más tranquila. Mira [[guide:seas|mares e islas]].
+
 ### Qué hace la lluvia
 
 A cielo abierto, mientras llueve o hay tormenta:

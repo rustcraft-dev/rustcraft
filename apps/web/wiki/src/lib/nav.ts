@@ -90,6 +90,7 @@ export const NAV_ORDER: NavGroupDecl[] = [
 			{ href: '/guides/depths', home: true, icon: 'Gloomrock', blurb: 'wiki.nav.blurb.guides.depths' },
 			{ href: '/guides/ores', home: true, icon: 'IronOre', blurb: 'wiki.nav.blurb.guides.ores' },
 			{ href: '/guides/structures', home: true, icon: 'Chest', blurb: 'wiki.nav.blurb.guides.structures' },
+			{ href: '/guides/seas', home: true, icon: 'TreasureMap', blurb: 'wiki.nav.blurb.guides.seas' },
 			{ href: '/guides/weather', home: true, icon: 'Snowball', blurb: 'wiki.nav.blurb.guides.weather' },
 			{ href: '/guides/disasters', blurb: 'wiki.nav.blurb.guides.disasters' },
 			{ href: '/guides/ice-axes', icon: 'IceAxe', blurb: 'wiki.nav.blurb.guides.ice-axes' }
@@ -167,7 +168,12 @@ export const NAV_ORDER: NavGroupDecl[] = [
 		title: 'wiki.nav.claude',
 		blurb: 'wiki.nav.claude_blurb',
 		icon: 'Book',
-		entries: [{ href: '/guides/claude', home: true }]
+		entries: [
+			{ href: '/guides/claude', home: true, icon: 'Book', blurb: 'wiki.nav.blurb.guides.claude' },
+			{ href: '/guides/claude-build', home: true, icon: 'ClaudeWand', blurb: 'wiki.nav.blurb.guides.claude-build' },
+			{ href: '/guides/claude-play', home: true, icon: 'IronPickaxe', blurb: 'wiki.nav.blurb.guides.claude-play' },
+			{ href: '/guides/claude-settings', home: true, icon: 'Compass', blurb: 'wiki.nav.blurb.guides.claude-settings' }
+		]
 	},
 	{
 		title: 'wiki.nav.install',
@@ -193,6 +199,14 @@ export const NAV_ORDER: NavGroupDecl[] = [
 		}))
 	}
 ];
+
+/**
+ * The guides that tell of what is on main and in the nightly but not yet in a stable version, with
+ * the line that says so at their top: take a guide out once its features are released.
+ */
+export const UPCOMING: Record<string, Key> = {
+	'orbital-stations': 'wiki.guide.upcoming.orbital-stations'
+};
 
 /** A group as the layout and the home page draw it: every title resolved. */
 export type NavLink = { href: string; title: string; icon?: string; blurb?: string; home?: boolean };

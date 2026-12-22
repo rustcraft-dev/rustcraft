@@ -153,3 +153,7 @@ Na serwerze uruchomionym z --auth hub listy zawierają konta zamiast nazw: opera
 - **Czat**: naciśnij T, pisz i naciśnij Enter. Czyta go każdy gracz online; odpowiedź na komendę trafia tylko do tego, kto ją wpisał.
 
 Każdy gracz wybiera odległość renderowania, od 1 do 64 chunków, w Ustawienia > Grafika albo klawiszami O i P. Serwer może dać mniej, do swojego --max-render-distance, a zakładka Grafika to mówi.
+
+## Discord
+
+Oficjalny serwer Discord jest o jedno kliknięcie stąd, przez link *discord* na dole menu głównego. Kiedy Discord jest otwarty na twoim komputerze, twój profil pokazuje tam, że grasz w rustcraft i czy jesteś w menu, w trybie jednego gracza, w grze wieloosobowej czy na serwerze oficjalnym. Żeby to ukryć: **Ustawienia**, **Interfejs**, „Status na Discordzie”.

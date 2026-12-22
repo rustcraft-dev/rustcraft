@@ -17,7 +17,7 @@
 - */gamerule <rule> [true|false]*：开启或关闭世界的一条规则，或显示它的状态。
 - */weather <clear|rain|thunder> [seconds]*：设置天气。
 - */difficulty <peaceful|easy|normal|hard>*：设置世界的难度。
-- */locate <place>*：寻找最近的生物群系、村庄、地牢、沉船或洞穴群系。
+- */locate <place>*：寻找最近的生物群系、村庄、地牢、沉船、海洋奇观或洞穴群系。
 - */tp <x> <y> <z>*：把你带到这些坐标；*/tp <player>* 把你带到一位玩家身边。
 - */giant <titan|wyrm|behemoth> [size]*：在你面前召来一个巨人；*/giant kill* 击倒最近的一个。见[[guide:giants|巨人]]。
 - */fill <x1> <y1> <z1> <x2> <y2> <z2> <block> [fill] [shape] [cells]*：用一种方块或 *air* 填满两个角之间的方框；*/undo* 和 */redo* 撤销和重做你上一次编辑。见[[guide:architect|建筑师模式]]。
@@ -27,7 +27,7 @@
 - */explode*、*/lightning*、*/sound*、*/title*：用来表演（见下文）。
 - */find <block> [radius]*：告诉你某种方块最近的位置，最远 128 格；*/seed* 告诉你世界的种子。
 - */agent <on|off>*：在单人游戏中，让你电脑上的一个程序，比如 Claude Code 这样的 AI 智能体，在你玩的时候以你的身份在你的世界里行动：查看你在哪里、读取方块、建造、运行命令、在聊天中发言。它的每次建造都是一次编辑，*/undo* 可以撤回。在你开启之前一直关闭；*/agent off* 或离开世界会关闭它。
-- */claude <message>*：在单人游戏中，如果你的电脑上安装并登录了 Claude Code，可以从聊天栏和 Claude 说话。Claude 会把工作交给智能体，它们以你的身份在你的世界里行动（建造、命令、物品，以及你双手做的事：你的物品栏、你的盔甲、点击），最多同时四个；它自己仍然可以和你聊天，并在每项工作完成时告诉你。它能看到地形，从任意一侧画出地形的图，建造完整的形状，从它所在的地方装满箱子：它从不移动你，除非你要求（*/claude teleport me to the village*）。每次建造都是一次编辑，*/undo* 可以撤回。右上角的徽章显示每个智能体在做什么：点击它、按 F12 或单独输入 */claude*，就能看到所有对话，跟进它们的工作，给它们写信或停止它们。
+- */claude <message>*：在你自己的世界里和 Claude 说话，它会和你一起建造，陪你玩，或在你要求时接手操控你的角色；单独输入 */claude* 会打开它的对话。你的电脑上需要有 Claude Code。见[[guide:claude|Claude]]。
 - */list*：列出在线玩家的名字。对所有人开放。
 - */report <player> <reason>*：向官方服务器的管理团队举报一位玩家。对所有人开放。
 - */op <player>*、*/deop <player>*：让一位玩家成为管理员，或取消管理员身份。
@@ -37,6 +37,7 @@
 - */whitelist <on|off|list>*、*/whitelist <add|remove> <player>*：管理白名单。
 - */transfer <player> <host:port>*：把一位玩家送到另一个服务器。
 - */vehicle <spawn|save|anchor|remove|list> [name]*：在你面前用蓝图放出一辆载具，把最近的载具存为蓝图，固定或解开它，移除它，或列出所有载具。见[[guide:vehicles|载具]]。
+- */station list*、*/station tp <station>*、*/station found <name> <low|polar|fixed>*、*/station unlink <station>*：列出轨道空间站，把你带到其中一座，建立一座，或解开它的天丝。见[[guide:orbital-stations|轨道空间站]]。
 - */disaster <tornado|eruption|tsunami> [power] [distance] [seconds]*、*/disaster stop*、*/disaster list*：召来一场灾害、停止它，或告诉你正在肆虐的灾害。见[[guide:disasters|灾害]]。
 - */orders*、*/orders take <number>*、*/orders drop <number>*：离你最近的村庄告示板上的订单。对所有人开放。见[[guide:trading|交易]]。
 - */reload*：重新读取内容文件：方块、物品、配方、生物。
@@ -131,7 +132,15 @@
 | */locate ruin* | 2048 格内的废墟 | 它的门（X、Y 和 Z） |
 | */locate crypt* | 2048 格内的墓穴 | 它的门（X、Y 和 Z） |
 | */locate sanctuary* | 2048 格内的圣所 | 它的门（X、Y 和 Z） |
+| */locate temple* | 4096 格内的埋藏神殿 | 它的入口（X、Y 和 Z） |
+| */locate fortress* | 4096 格内的陷落要塞 | 它的入口（X、Y 和 Z） |
+| */locate sunken_city* | 4096 格内的沉没之城 | 它的入口（X、Y 和 Z） |
 | */locate shipwreck* | 2048 格内的沉船 | 它的箱子（X、Y 和 Z） |
+| */locate drowned_town* | 4096 格内的水下小镇 | 它的位置（X、Y 和 Z） |
+| */locate ship_graveyard* | 4096 格内的船只坟场 | 它的位置（X、Y 和 Z） |
+| */locate blue_hole* | 4096 格内的蓝洞 | 它的位置（X、Y 和 Z） |
+| */locate barrier_reef* | 4096 格内的堡礁 | 它的位置（X、Y 和 Z） |
+| */locate sargasso_sea* | 4096 格内的马尾藻海 | 它的位置（X、Y 和 Z） |
 | */locate lush_caves* | 2048 格内的繁茂洞穴 | 其中的一个点（X、Y 和 Z） |
 | */locate crystal_caves* | 2048 格内的水晶洞穴 | 其中的一个点（X、Y 和 Z） |
 | */locate basalt_galleries* | 2048 格内的玄武岩长廊 | 其中的一个点（X、Y 和 Z） |
@@ -140,6 +149,7 @@
 
 - 繁茂洞穴、水晶洞穴和玄武岩长廊只存在于深层世界。
 - 创建时没有村庄或地牢的世界会回答说它没有。
+- 海洋奇观只存在于有新海洋的世界。见[[guide:seas|海洋与岛屿]]。
 - 村庄和地牢里有什么，见[[guide:structures|建筑]]。
 
 ### 生物群系键名

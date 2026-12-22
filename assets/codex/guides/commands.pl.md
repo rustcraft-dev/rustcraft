@@ -17,7 +17,7 @@ Komendy wpisuje się na czacie: naciśnij **T** albo **/**, żeby otworzyć czat
 - */gamerule <rule> [true|false]*: włącza albo wyłącza zasadę świata albo ją podaje.
 - */weather <clear|rain|thunder> [seconds]*: ustawia pogodę.
 - */difficulty <peaceful|easy|normal|hard>*: ustawia poziom trudności świata.
-- */locate <place>*: znajduje najbliższy biom, wioskę, loch, wrak statku albo biom jaskiniowy.
+- */locate <place>*: znajduje najbliższy biom, wioskę, loch, wrak statku, cud morza albo biom jaskiniowy.
 - */tp <x> <y> <z>*: przenosi cię na te współrzędne; */tp <player>* przenosi cię do gracza.
 - */giant <titan|wyrm|behemoth> [size]*: sprowadza olbrzyma przed ciebie; */giant kill* powala najbliższego. Zobacz [[guide:giants|olbrzymy]].
 - */fill <x1> <y1> <z1> <x2> <y2> <z2> <block> [fill] [shape] [cells]*: wypełnia prostopadłościan między dwoma narożnikami blokiem albo *air*; */undo* i */redo* cofają twoją ostatnią edycję i robią ją ponownie. Zobacz [[guide:architect|tryb Architekta]].
@@ -27,7 +27,7 @@ Komendy wpisuje się na czacie: naciśnij **T** albo **/**, żeby otworzyć czat
 - */explode*, */lightning*, */sound*, */title*: na pokaz (zobacz niżej).
 - */find <block> [radius]*: podaje najbliższy blok danego rodzaju, do 128 bloków dalej; */seed* podaje ziarno świata.
 - */agent <on|off>*: w trybie jednego gracza pozwala programowi na twoim komputerze, agentowi SI takiemu jak Claude Code, działać w twoim świecie jako ty, kiedy grasz: widzieć, gdzie jesteś, odczytywać bloki, budować, uruchamiać komendy, pisać na czacie. Każda jego budowla to edycja, którą cofa */undo*. Wyłączony, dopóki go nie włączysz; */agent off* albo wyjście ze świata go wyłącza.
-- */claude <message>*: w trybie jednego gracza rozmawia z Claude z czatu, jeśli Claude Code jest zainstalowany i zalogowany na twoim komputerze. Claude przekazuje pracę agentom, którzy działają w twoim świecie jako ty (budowle, komendy, przedmioty i to, co robią twoje ręce: twój ekwipunek, twoja zbroja, kliknięcia), do czterech naraz; sam zostaje wolny do rozmowy i mówi ci, kiedy każdy skończy. Widzi teren, rysuje jego obrazy z każdej strony, buduje całe kształty i napełnia skrzynie z miejsca, w którym jest: nigdy cię nie przenosi, chyba że o to poprosisz (*/claude teleport me to the village*). Każda budowla to edycja, którą cofa */undo*. Plakietka w prawym górnym rogu mówi, co robi każdy z nich: kliknij ją, naciśnij F12 albo wpisz samo */claude*, żeby zobaczyć wszystkie wątki, śledzić ich pracę, pisać do nich albo je zatrzymać.
+- */claude <message>*: w twoim własnym świecie rozmawia z Claude, który buduje z tobą, gra obok ciebie albo przejmuje twoje sterowanie, kiedy o to poprosisz; samo */claude* otwiera jego wątki. Wymaga Claude Code na twoim komputerze. Zobacz [[guide:claude|Claude]].
 - */list*: wymienia graczy online. Otwarta dla wszystkich.
 - */report <player> <reason>*: zgłasza gracza moderatorom serwera oficjalnego. Otwarta dla wszystkich.
 - */op <player>*, */deop <player>*: czyni gracza operatorem albo odbiera mu to.
@@ -37,6 +37,7 @@ Komendy wpisuje się na czacie: naciśnij **T** albo **/**, żeby otworzyć czat
 - */whitelist <on|off|list>*, */whitelist <add|remove> <player>*: zarządza białą listą.
 - */transfer <player> <host:port>*: wysyła gracza na inny serwer.
 - */vehicle <spawn|save|anchor|remove|list> [name]*: wypuszcza pojazd z planu przed tobą, zapisuje najbliższy jako plan, kotwiczy go albo uwalnia, usuwa go albo je wymienia. Zobacz [[guide:vehicles|pojazdy]].
+- */station list*, */station tp <station>*, */station found <name> <low|polar|fixed>*, */station unlink <station>*: wymienia stacje orbitalne, przenosi cię do jednej z nich, zakłada nową albo puszcza jej Nić. Zobacz [[guide:orbital-stations|stacje orbitalne]].
 - */disaster <tornado|eruption|tsunami> [power] [distance] [seconds]*, */disaster stop*, */disaster list*: wywołuje katastrofę, zatrzymuje ją albo mówi, co szaleje. Zobacz [[guide:disasters|katastrofy]].
 - */orders*, */orders take <number>*, */orders drop <number>*: zamówienia z tablicy wioski najbliższej ciebie. Otwarta dla wszystkich. Zobacz [[guide:trading|handel]].
 - */reload*: ponownie wczytuje pliki treści: bloki, przedmioty, przepisy, stworzenia.
@@ -131,7 +132,15 @@ Po jednej zasadzie na rodzinę ruchów, które gry sieci oficjalnej ustawiają d
 | */locate ruin* | Ruinę, w promieniu 2048 bloków | Jej drzwi (X, Y i Z) |
 | */locate crypt* | Kryptę, w promieniu 2048 bloków | Jej drzwi (X, Y i Z) |
 | */locate sanctuary* | Sanktuarium, w promieniu 2048 bloków | Jego drzwi (X, Y i Z) |
+| */locate temple* | Zakopaną świątynię, w promieniu 4096 bloków | Jej wejścia (X, Y i Z) |
+| */locate fortress* | Upadłą fortecę, w promieniu 4096 bloków | Jej wejścia (X, Y i Z) |
+| */locate sunken_city* | Zatopione miasto, w promieniu 4096 bloków | Jego wejścia (X, Y i Z) |
 | */locate shipwreck* | Wrak statku, w promieniu 2048 bloków | Jego skrzyni (X, Y i Z) |
+| */locate drowned_town* | Zalane miasteczko, w promieniu 4096 bloków | Jego miejsca (X, Y i Z) |
+| */locate ship_graveyard* | Cmentarzysko statków, w promieniu 4096 bloków | Jego miejsca (X, Y i Z) |
+| */locate blue_hole* | Błękitną dziurę, w promieniu 4096 bloków | Jej miejsca (X, Y i Z) |
+| */locate barrier_reef* | Rafę barierową, w promieniu 4096 bloków | Jej miejsca (X, Y i Z) |
+| */locate sargasso_sea* | Morze Sargassowe, w promieniu 4096 bloków | Jego miejsca (X, Y i Z) |
 | */locate lush_caves* | Bujne jaskinie, w promieniu 2048 bloków | Miejsca w nich (X, Y i Z) |
 | */locate crystal_caves* | Kryształowe jaskinie, w promieniu 2048 bloków | Miejsca w nich (X, Y i Z) |
 | */locate basalt_galleries* | Bazaltowe galerie, w promieniu 2048 bloków | Miejsca w nich (X, Y i Z) |
@@ -140,6 +149,7 @@ Po jednej zasadzie na rodzinę ruchów, które gry sieci oficjalnej ustawiają d
 
 - Bujne jaskinie, kryształowe jaskinie i bazaltowe galerie istnieją tylko w głębokich światach.
 - Świat stworzony bez wiosek albo lochów odpowiada, że ich nie ma.
+- Cuda morza istnieją tylko w światach, które mają nowe morza. Zobacz [[guide:seas|morza i wyspy]].
 - Zobacz [[guide:structures|budowle]], żeby wiedzieć, co kryją wioski i lochy.
 
 ### Klucze biomów

@@ -19,6 +19,7 @@ pub const SLUGS: &[&str] = &[
     "depths",
     "ores",
     "structures",
+    "seas",
     "weather",
     "disasters",
     "animals",
@@ -48,6 +49,10 @@ pub const SLUGS: &[&str] = &[
     "room-without-up",
     "architect",
     "commands",
+    "claude",
+    "claude-build",
+    "claude-play",
+    "claude-settings",
 ];
 
 /// A guide: its slug, its texts without the line of its module, and its module.

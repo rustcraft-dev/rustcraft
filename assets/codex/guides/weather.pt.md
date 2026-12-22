@@ -56,6 +56,10 @@ Durante uma tempestade, raios caem a cada 3 a 15 segundos, a uma distância de 1
 
 Chuva e neve são apenas a aparência do clima. Seus efeitos são os mesmos em todos os biomas, inclusive desertos, onde quer que um bloco tenha apenas o céu acima dele.
 
+### No mar
+
+A ondulação do mar aberto cresce com o clima: suave com céu limpo, mais alta na chuva, até um bloco e meio em uma tempestade. O vento também aumenta e os barcos balançam muito, mas continuam sob controle. Perto da costa, a água é mais calma. Veja [[guide:seas|mares e ilhas]].
+
 ### O que a chuva faz
 
 A céu aberto, enquanto chove ou há tempestade:

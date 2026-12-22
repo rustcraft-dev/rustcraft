@@ -454,6 +454,7 @@
 	"wiki.nav.blurb.guides.depths": "Ярусы под поверхностью и что ждёт там.",
 	"wiki.nav.blurb.guides.ores": "Где залегает каждая руда и чем её добывать.",
 	"wiki.nav.blurb.guides.structures": "Деревни, подземелья и их добыча.",
+	"wiki.nav.blurb.guides.seas": "Биомы, острова, чудеса и животные моря.",
 	"wiki.nav.blurb.guides.weather": "Часы, дождь и грозы.",
 	"wiki.nav.blurb.guides.disasters": "Смерчи, извержения и цунами.",
 	"wiki.nav.blurb.guides.ice-axes": "Лезь по любой стене и следи за выносливостью.",
@@ -489,6 +490,10 @@
 	"wiki.nav.title.guides.ways-to-play": "Что есть что",
 	"wiki.nav.claude": "Claude",
 	"wiki.nav.claude_blurb": "ИИ, который строит и играет с тобой.",
+	"wiki.nav.blurb.guides.claude": "Что нужно, как с ним говорить и о чём просить.",
+	"wiki.nav.blurb.guides.claude-build": "Агенты, голограммы, посох и придуманные блоки.",
+	"wiki.nav.blurb.guides.claude-play": "Claude рядом с тобой или за твоим управлением.",
+	"wiki.nav.blurb.guides.claude-settings": "Друзья, распорядок, память, настройки и стоимость.",
 	"wiki.nav.install": "Установка и платформы",
 	"wiki.nav.install_blurb": "Windows, Linux, macOS, Android, iPhone.",
 	"wiki.nav.title.guides.install": "Установка игры",
@@ -1131,5 +1136,6 @@
 	"wiki.game.source": "Записано в {file}; название и описание берутся из {pack}.",
 	"wiki.page.untranslated": "Эта страница написана только по-английски.",
 	"wiki.guide.seo": "{title}: руководство по rustcraft",
+	"wiki.guide.upcoming.orbital-stations": "Генератор гравитации, ангары и Нить уже есть в nightly, а в стабильной игре появятся со следующей версией.",
 	"wiki.guide.kicker": "Руководство игрока"
 }

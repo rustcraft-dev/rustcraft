@@ -162,6 +162,10 @@ The map leads to a chest buried 2 blocks under the ground, 24 to 72 blocks from 
 
 {{table structures.treasure | Item | Chance | Count}}
 
+## The wonders of the sea
+
+The seas of new worlds also hide drowned towns, ship graveyards, blue holes, barrier reefs and sargasso seas, each a few kilometres from the next at most. The drowned towns and the graveyards have chests. See [[guide:seas|seas and islands]].
+
 ## The Ember Mother's lair
 
 Each world with dungeons has one lair, a great cavern at the level of the lava around a lake of lava, where the boss of the game sleeps. A [[DepthsCompass]] points to it. See [[guide:ember-mother|the Ember Mother]].
@@ -180,5 +184,7 @@ Type /locate followed by a name to get the nearest one (see [[guide:commands|com
 | Fallen fortress | /locate fortress |
 | Sunken city | /locate sunken_city |
 | Shipwreck | /locate shipwreck |
+| Drowned town | /locate drowned_town |
+| Ship graveyard | /locate ship_graveyard |
 
 Without commands, explore: a village is added to your waypoints when you come within 48 blocks of it, a dungeon within 8 blocks, the lair within 40. The cartographer also sells directions to the nearest dungeon, and tells of the nearest great structure if it knows of one within 2048 blocks. /locate searches a great structure up to 4096 blocks away.

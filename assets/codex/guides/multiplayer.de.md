@@ -153,3 +153,7 @@ Auf einem Server mit --auth hub speichern die Listen Konten statt Namen: Ein Ope
 - **Chat**: Drück T, tipp und drück Enter. Alle Spieler online lesen mit; Antworten auf Befehle sieht nur, wer sie eingegeben hat.
 
 Jeder Spieler wählt eine Sichtweite von 1 bis 64 Chunks unter Einstellungen > Grafik oder mit O und P. Ein Server darf weniger gewähren, bis zu seinem --max-render-distance, was der Grafik-Tab anzeigt.
+
+## Discord
+
+Der offizielle Discord-Server ist nur einen Klick entfernt, über den Link *discord* unten im Hauptmenü. Solange Discord auf deinem Computer offen ist, zeigt dein Profil dort, dass du rustcraft spielst und ob du in den Menüs, im Einzelspieler, im Mehrspieler oder auf dem offiziellen Server bist. Um das zu verbergen: **Einstellungen**, **Oberfläche**, „Discord-Status“.

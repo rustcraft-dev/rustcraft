@@ -24,6 +24,8 @@ numbers read from the game itself.
 - Villages whose villagers trade and post orders, dungeons, ruins, crypts, sanctuaries, buried
   temples, fallen fortresses and sunken cities, each kept by its guardian
   ([Structures](https://rustcraft.dev/wiki/guides/structures)).
+- Seas of thirteen biomes, from the shelf to the trenches, with islands, reefs, drowned towns, ship
+  graveyards, whales, dolphins and sharks ([Seas and islands](https://rustcraft.dev/wiki/guides/seas)).
 - The Abyss, a shaft 400 blocks across going down to a lake far below, with creatures and
   blocks of its own, and wyverns to tame and fly.
 - Day and night, a sun and a moon, rain, snow and storms the same for every player, and natural
@@ -31,7 +33,8 @@ numbers read from the game itself.
   ([Weather](https://rustcraft.dev/wiki/guides/weather),
   [Disasters](https://rustcraft.dev/wiki/guides/disasters)).
 - Space above the world: the Voûte, the Void, the moon and a solar system to fly to
-  ([Space](https://rustcraft.dev/wiki/guides/space)).
+  ([Space](https://rustcraft.dev/wiki/guides/space)), and stations you found on an orbit around the Earth
+  ([Orbital stations](https://rustcraft.dev/wiki/guides/orbital-stations)).
 
 ## Surviving
 
@@ -44,7 +47,7 @@ numbers read from the game itself.
 - Animals to tame, breed and ride (horses, donkeys, wolves, cats and more), hostile creatures that
   come out in the dark and grow tougher deeper down, villagers, guardians, three giants and a boss
   ([Creatures](https://rustcraft.dev/wiki/creatures)).
-- Farming and fishing.
+- Farming ([Farming](https://rustcraft.dev/wiki/guides/farming)) and fishing ([Fishing](https://rustcraft.dev/wiki/guides/fishing)).
 
 ## Making things
 
@@ -60,24 +63,33 @@ numbers read from the game itself.
   ([Spells](https://rustcraft.dev/wiki/guides/spells)).
 - Electricity: generators, cables, batteries and machines
   ([Electricity](https://rustcraft.dev/wiki/guides/electricity)).
-- Vehicles built block by block (boats, cars, planes, airships and ships), rails and trains, and
-  rockets to reach orbit ([Vehicles](https://rustcraft.dev/wiki/guides/vehicles)).
+- A portal gun, whose portals open as far as you can see, even on another planet
+  ([Portal gun](https://rustcraft.dev/wiki/guides/portal-gun)).
+- Vehicles built block by block (boats and big ships, submarines, cars, planes, airships), harbours,
+  rails and trains ([Trains](https://rustcraft.dev/wiki/guides/trains)), and rockets to reach orbit ([Vehicles](https://rustcraft.dev/wiki/guides/vehicles)).
 - The Architect mode, to shape the world in large strokes in Creative, and building commands
   (`/fill`, `/copy`, `/paste`, `/blueprint`...) ([Commands](https://rustcraft.dev/wiki/guides/commands)).
 
 ## Claude
 
-In a world of your own, `/claude` talks to Claude, an AI that builds with you through agents,
-can play beside you as a player, or take your controls when you ask
-([Claude](./claude.md)).
+In a world of your own, `/claude` talks to Claude, an AI that:
+
+- builds what you ask, or shows it first as holograms, and invents blocks and items for your world
+  ([Building with Claude](https://rustcraft.dev/wiki/guides/claude-build));
+- plays beside you as a player, or takes your controls when you ask, up to playing the whole game
+  ([Playing with Claude](https://rustcraft.dev/wiki/guides/claude-play));
+- answers your friends too, within the rights you give them
+  ([Friends, settings and cost](https://rustcraft.dev/wiki/guides/claude-settings)).
+
+Start with [Claude](https://rustcraft.dev/wiki/guides/claude).
 
 ## Playing with others
 
 - Invite friends to a world of Singleplayer with a code, join servers by their address, keep a
   realm running for your friends, or play on the official server
   ([Multiplayer](https://rustcraft.dev/wiki/guides/multiplayer)).
-- The official server: a lobby, Le Brasier, and the mini-games played from it, with parties, Game
-  Night, a profile, challenges and records ([Mini-games](https://rustcraft.dev/wiki/games)).
+- The official server: a lobby, Le Brasier, and the mini-games played from it, with parties,
+  a profile and records ([Mini-games](https://rustcraft.dev/wiki/games)).
 - A rustcraft account, friends with their status, and solo worlds kept in the cloud
   ([Accounts](./accounts.md)).
 - A dedicated server with operators, bans and a whitelist ([Run a server](./run-a-server.md)).
@@ -86,6 +98,7 @@ can play beside you as a player, or take your controls when you ask
 
 - The rustcraft launcher installs and updates the game on Windows, Linux and macOS; the game also
   runs on Android, on iPhone and iPad, and in a browser ([Install the game](./install.md)).
+- The game, the launcher and the sites in twenty languages.
 - Keys you can change, the touch controls, skins to choose or import, a world map and a minimap,
   sounds and music ([Controls](https://rustcraft.dev/wiki/guides/controls)).
 - Mods: new content in data files and behaviour in Rust compiled to WebAssembly, which the server

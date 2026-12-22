@@ -454,6 +454,7 @@
 	"wiki.nav.blurb.guides.depths": "Lapisan di bawah permukaan dan apa yang menanti di sana.",
 	"wiki.nav.blurb.guides.ores": "Di mana tiap bijih berada dan alat yang menambangnya.",
 	"wiki.nav.blurb.guides.structures": "Desa, ruang bawah tanah, dan jarahannya.",
+	"wiki.nav.blurb.guides.seas": "Bioma, pulau, keajaiban, dan hewan laut.",
 	"wiki.nav.blurb.guides.weather": "Jam, hujan, badai.",
 	"wiki.nav.blurb.guides.disasters": "Tornado, letusan, dan tsunami.",
 	"wiki.nav.blurb.guides.ice-axes": "Panjat dinding mana saja, dan stamina yang dipakai.",
@@ -489,6 +490,10 @@
 	"wiki.nav.title.guides.ways-to-play": "Siapa dan apa",
 	"wiki.nav.claude": "Claude",
 	"wiki.nav.claude_blurb": "AI yang membangun dan bermain bersamamu.",
+	"wiki.nav.blurb.guides.claude": "Yang kamu perlukan, cara berbicara dengannya, dan apa yang bisa diminta.",
+	"wiki.nav.blurb.guides.claude-build": "Agen, hologram, tongkat, dan blok ciptaan.",
+	"wiki.nav.blurb.guides.claude-play": "Claude di sampingmu, atau memegang kendalimu.",
+	"wiki.nav.blurb.guides.claude-settings": "Teman, rutinitas, ingatan, pengaturan, dan biaya.",
 	"wiki.nav.install": "Pemasangan dan platform",
 	"wiki.nav.install_blurb": "Windows, Linux, macOS, Android, iPhone.",
 	"wiki.nav.title.guides.install": "Pasang game",
@@ -1131,5 +1136,6 @@
 	"wiki.game.source": "Ditulis di {file}; nama dan deskripsi berasal dari {pack}.",
 	"wiki.page.untranslated": "Halaman ini hanya ditulis dalam bahasa Inggris.",
 	"wiki.guide.seo": "{title}: panduan rustcraft",
+	"wiki.guide.upcoming.orbital-stations": "Generator gravitasi, hanggar, dan Benang sudah ada di nightly, dan masuk ke versi stabil bersama versi berikutnya.",
 	"wiki.guide.kicker": "Panduan pemain"
 }

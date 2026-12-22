@@ -58,7 +58,7 @@ Les grands navires se construisent avec les coques de 9 blocs : une [[GreatBow|�
 - Une [[DeckCrane|grue de pont]] : utilise-la la main vide et elle hisse ce que tient le contenant à terre le plus proche (un coffre sur le quai, à 10 blocs autour et 9 en dessous au plus) dans le contenant de bord le plus proche, autant qu’il en tient ; utilise-la accroupi pour ramener la cargaison à terre. Sa flèche pivote, son crochet descend prendre la charge et la porte de l’autre côté ; elle est occupée quelques secondes.
 - Une [[SternRamp|rampe arrière]] se dresse en porte à la poupe. Utilise-la pour l’abaisser : son bout vient se poser sur le quai ou la rive derrière, ou pend au-dessus de l’eau. Monte une voiture dessus, arrête-toi sur le pont, et la voiture voyage avec le navire, où qu’il aille, jusqu’à ce que tu en redescendes. Utilise encore la rampe pour la relever, si rien ne la gêne.
 
-Le `ferry` et le `liner` sont construits ainsi : `/vehicle spawn ferry`, `/vehicle spawn liner`.
+Le *ferry* et le *liner* sont construits ainsi : */vehicle spawn ferry*, */vehicle spawn liner*.
 
 ## Sous la mer
 
@@ -73,7 +73,7 @@ Un sous-marin se construit en coques épaisses, de 5 de large et 5 de haut : une
 
 Une [[DivingBell|cloche de plongée]] pend d’un bossoir au tableau arrière d’un bateau. Utilise-le pour descendre la cloche sur son câble jusqu’à un bloc au-dessus du fond, 24 blocs au plus, et encore pour la remonter. La cloche garde son air à toute profondeur : nage dedans pour respirer, ou descends le long de son câble.
 
-Le `submarine` et le `tender`, qui porte une cloche de plongée, sont construits ainsi : `/vehicle spawn submarine`, `/vehicle spawn tender`. Sur le terrain d’essai, ils flottent au-dessus d’une fosse creusée assez profond pour plonger.
+Le *submarine* et le *tender*, qui porte une cloche de plongée, sont construits ainsi : */vehicle spawn submarine*, */vehicle spawn tender*. Sur le terrain d’essai, ils flottent au-dessus d’une fosse creusée assez profond pour plonger.
 
 ## Le port
 
@@ -91,7 +91,7 @@ L’exposition des véhicules a un port le long de son bassin : un quai où des 
 
 La mer fait aussi vivre :
 
-- Un [[TrawlWinch|portique de chalut]] à la poupe, tourné vers l’avant : utilise-le la main vide pour filer le chalut, et encore pour le virer. Tant que le chalut traîne derrière et que le bateau fait route en pleine mer, sur 6 blocs d’eau au moins, des poissons de mer (cabillauds, maquereaux) arrivent dans les coffres et les cales du bord : d’autant plus qu’il chalute vite et que l’eau est profonde. Il ne prend rien à l’arrêt, dans les mares et les rivières, ni sur les hauts-fonds. Le `trawler` en porte un.
+- Un [[TrawlWinch|portique de chalut]] à la poupe, tourné vers l’avant : utilise-le la main vide pour filer le chalut, et encore pour le virer. Tant que le chalut traîne derrière et que le bateau fait route en pleine mer, sur 6 blocs d’eau au moins, des poissons de mer (cabillauds, maquereaux) arrivent dans les coffres et les cales du bord : d’autant plus qu’il chalute vite et que l’eau est profonde. Il ne prend rien à l’arrêt, dans les mares et les rivières, ni sur les hauts-fonds. Le *trawler* en porte un.
 - Un [[CrabPot|casier à crabes]] utilisé sur l’eau coule jusqu’au fond, et une bouée le signale. Sous 3 blocs d’eau au moins, il se remplit lentement de crabes et de homards ; utilise la bouée pour le relever, et le casier reste au fond, appâté de nouveau. Poissons de mer, crabes et homards se cuisent au four.
 - Une [[TradePost|capitainerie]] est un coffre qui propose des contrats de livraison : chaque jour, il se remplit de [[CargoCrate|caisses de fret]] à livrer à d’autres capitaineries à 256 blocs au moins, les mêmes pour tous. Mets-les dans la capitainerie à laquelle elles sont destinées (l’infobulle de la caisse dit laquelle) : elle paie en pièces, d’autant plus que la route est longue. Une route demande deux capitaineries, posées par des joueurs.
 - Un [[Lifeboat|canot de sauvetage]] utilisé la main vide est mis à l’eau à côté de son navire et devient une embarcation à part entière, avec un hors-bord et un poste de pilotage : mène-le à terre ou vers un autre navire, ramène-le le long du bord, et utilise ses chantiers vides pour le hisser à bord.

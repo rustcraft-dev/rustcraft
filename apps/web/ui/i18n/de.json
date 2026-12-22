@@ -454,6 +454,7 @@
 	"wiki.nav.blurb.guides.depths": "Die Schichten unter der Oberfläche und was dort wartet.",
 	"wiki.nav.blurb.guides.ores": "Wo jedes Erz liegt und womit du es abbaust.",
 	"wiki.nav.blurb.guides.structures": "Dörfer, Verliese und ihre Beute.",
+	"wiki.nav.blurb.guides.seas": "Biome, Inseln, Wunder und Tiere des Meeres.",
 	"wiki.nav.blurb.guides.weather": "Die Uhr, der Regen, die Stürme.",
 	"wiki.nav.blurb.guides.disasters": "Tornados, Ausbrüche und Tsunamis.",
 	"wiki.nav.blurb.guides.ice-axes": "Klettere jede Wand hoch, und wie viel Ausdauer es kostet.",
@@ -489,6 +490,10 @@
 	"wiki.nav.title.guides.ways-to-play": "Wer ist was",
 	"wiki.nav.claude": "Claude",
 	"wiki.nav.claude_blurb": "Die KI, die mit dir baut und spielt.",
+	"wiki.nav.blurb.guides.claude": "Was du brauchst, wie du mit ihm sprichst und worum du bitten kannst.",
+	"wiki.nav.blurb.guides.claude-build": "Agenten, Hologramme, der Stab und erfundene Blöcke.",
+	"wiki.nav.blurb.guides.claude-play": "Claude an deiner Seite oder an deiner Steuerung.",
+	"wiki.nav.blurb.guides.claude-settings": "Freunde, Routinen, Gedächtnis, Einstellungen und Kosten.",
 	"wiki.nav.install": "Installation und Plattformen",
 	"wiki.nav.install_blurb": "Windows, Linux, macOS, Android, iPhone.",
 	"wiki.nav.title.guides.install": "Spiel installieren",
@@ -1131,5 +1136,6 @@
 	"wiki.game.source": "Geschrieben in {file}; Name und Zeile stammen aus {pack}.",
 	"wiki.page.untranslated": "Diese Seite ist nur auf Englisch verfügbar.",
 	"wiki.guide.seo": "{title}: rustcraft-Guide",
+	"wiki.guide.upcoming.orbital-stations": "Der Schwerkraftgenerator, die Hangars und der Faden sind in der Nightly und kommen mit der nächsten Version ins stabile Spiel.",
 	"wiki.guide.kicker": "Spieler-Guide"
 }

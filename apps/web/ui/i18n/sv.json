@@ -454,6 +454,7 @@
 	"wiki.nav.blurb.guides.depths": "Nivåerna under ytan och vad som väntar där.",
 	"wiki.nav.blurb.guides.ores": "Var varje malm ligger och vad som bryter den.",
 	"wiki.nav.blurb.guides.structures": "Byar, fängelsehålor och deras byte.",
+	"wiki.nav.blurb.guides.seas": "Havets biomer, öar, underverk och djur.",
 	"wiki.nav.blurb.guides.weather": "Klockan, regnet, stormarna.",
 	"wiki.nav.blurb.guides.disasters": "Tornador, utbrott och tsunamier.",
 	"wiki.nav.blurb.guides.ice-axes": "Klättra på vilken vägg som helst, och uthålligheten det kräver.",
@@ -489,6 +490,10 @@
 	"wiki.nav.title.guides.ways-to-play": "Vem är vad",
 	"wiki.nav.claude": "Claude",
 	"wiki.nav.claude_blurb": "AI:n som bygger och spelar med dig.",
+	"wiki.nav.blurb.guides.claude": "Vad du behöver, hur du pratar med den och vad du kan be om.",
+	"wiki.nav.blurb.guides.claude-build": "Agenter, hologram, staven och påhittade block.",
+	"wiki.nav.blurb.guides.claude-play": "Claude vid din sida, eller vid dina kontroller.",
+	"wiki.nav.blurb.guides.claude-settings": "Vänner, rutiner, minne, inställningar och kostnad.",
 	"wiki.nav.install": "Installation och plattformar",
 	"wiki.nav.install_blurb": "Windows, Linux, macOS, Android, iPhone.",
 	"wiki.nav.title.guides.install": "Installera spelet",
@@ -1131,5 +1136,6 @@
 	"wiki.game.source": "Skrivet i {file}; namnet och raden kommer från {pack}.",
 	"wiki.page.untranslated": "Den här sidan är bara skriven på engelska.",
 	"wiki.guide.seo": "{title}: rustcraft-guide",
+	"wiki.guide.upcoming.orbital-stations": "Gravitationsgeneratorn, hangarerna och Tråden finns i nightly och kommer till det stabila spelet med nästa version.",
 	"wiki.guide.kicker": "Spelarguide"
 }

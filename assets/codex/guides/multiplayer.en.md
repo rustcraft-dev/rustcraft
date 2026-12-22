@@ -153,3 +153,7 @@ On a server started with --auth hub, the lists hold accounts rather than names: 
 - **Chat**: press T, type, and press Enter. Every player online reads it; the answer to a command goes only to whoever typed it.
 
 Each player picks a render distance, from 1 to 64 chunks, in Settings > Video or with O and P. A server may grant less, up to its --max-render-distance, and the Video tab says so.
+
+## Discord
+
+The official Discord server is one click away, from the *discord* link at the bottom of the main menu. While Discord is open on your computer, your profile there shows that you play rustcraft, and whether you are in the menus, solo, in multiplayer or on the official server. To hide it: **Settings**, **Interface**, "Discord status".

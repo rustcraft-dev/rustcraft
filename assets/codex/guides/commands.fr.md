@@ -17,7 +17,7 @@ Les commandes se tapent dans le chat : appuie sur **T**, ou sur **/** pour ouvr
 - */gamerule <règle> [true|false]* : active ou coupe une règle du monde, ou la donne.
 - */weather <clear|rain|thunder> [secondes]* : fixe la météo.
 - */difficulty <peaceful|easy|normal|hard>* : fixe la difficulté du monde.
-- */locate <lieu>* : trouve le biome, village, donjon, naufrage ou biome de grotte le plus proche.
+- */locate <lieu>* : trouve le biome, village, donjon, épave, merveille de la mer ou biome de grotte le plus proche.
 - */tp <x> <y> <z>* : t’emmène à ces coordonnées ; */tp <joueur>* t’emmène auprès d’un joueur.
 - */giant <titan|wyrm|behemoth> [taille]* : fait venir un géant devant toi ; */giant kill* abat le plus proche. Voir [[guide:giants|les géants]].
 - */fill <x1> <y1> <z1> <x2> <y2> <z2> <bloc> [remplissage] [forme] [cases]* : remplit la zone entre deux coins d’un bloc, ou d’*air* ; */undo* et */redo* annulent ta dernière édition et la refont. Voir [[guide:architect|le mode Architecte]].
@@ -27,7 +27,7 @@ Les commandes se tapent dans le chat : appuie sur **T**, ou sur **/** pour ouvr
 - */explode*, */lightning*, */sound*, */title* : pour le spectacle (voir plus bas).
 - */find <bloc> [rayon]* : donne le bloc d’une sorte le plus proche, jusqu’à 128 blocs ; */seed* donne la graine du monde.
 - */agent <on|off>* : en solo, laisse un programme de ton ordinateur, un agent IA comme Claude Code, agir dans ton monde en ton nom pendant que tu joues : voir où tu es, lire les blocs, construire, lancer des commandes, écrire dans le chat. Chacune de ses constructions est une édition que */undo* annule. Fermé tant que tu ne l’ouvres pas ; */agent off*, ou quitter le monde, le ferme.
-- */claude <message>* : en solo, parle à Claude depuis le chat, si Claude Code est installé et connecté sur ton ordinateur. Claude confie le travail à des agents, qui agissent dans ton monde en ton nom (constructions, commandes, objets, et ce que font tes mains : ton inventaire, ton armure, les clics), jusqu’à quatre à la fois ; il reste libre pour parler, et te prévient quand chacun a fini. Il voit le terrain, s’en fait des images sous tous les angles, construit des formes entières et remplit les coffres de là où il est : il ne te déplace jamais, sauf si tu le lui demandes (*/claude téléporte-moi au village*). Chaque construction est une édition que */undo* annule. Un badge en haut à droite dit ce que fait chacun : clique dessus, appuie sur F12 ou tape */claude* seul pour voir tous les fils, suivre leur travail, leur écrire ou les arrêter.
+- */claude <message>* : dans un monde à toi, parle à Claude, qui construit avec toi, joue à tes côtés ou prend tes commandes quand tu le demandes ; tout seul, */claude* ouvre ses fils. Il faut Claude Code sur ton ordinateur. Voir [[guide:claude|Claude]].
 - */list* : nomme les joueurs en ligne. Ouverte à tous.
 - */report <joueur> <raison>* : signale un joueur aux modérateurs du serveur officiel. Ouverte à tous.
 - */op <joueur>*, */deop <joueur>* : fait d’un joueur un opérateur, ou lui retire ce rang.
@@ -35,6 +35,15 @@ Les commandes se tapent dans le chat : appuie sur **T**, ou sur **/** pour ouvr
 - */ban <joueur> [motif]*, */pardon <joueur>* : bannit un joueur, ou lève le bannissement.
 - */track lay <layout>*, */track lift [all]*, */track list* : pose une voie, l’enlève ou liste les voies ; */train spawn <car>*, */train remove*, */train list* : met une voiture sur la voie la plus proche, l’enlève ou liste les trains. Voir les [[guide:trains|trains]].
 - */whitelist <on|off|list>*, */whitelist <add|remove> <joueur>* : gère la liste blanche.
+- */transfer <joueur> <hôte:port>* : envoie un joueur sur un autre serveur.
+- */vehicle <spawn|save|anchor|remove|list> [nom]* : fait apparaître un véhicule devant toi d’après un plan, enregistre le plus proche comme plan, l’ancre ou le libère, l’enlève, ou les liste. Voir les [[guide:vehicles|véhicules]].
+- */station list*, */station tp <station>*, */station found <nom> <low|polar|fixed>*, */station unlink <station>* : liste les stations orbitales, t’emmène sur l’une d’elles, en fonde une, ou détache son Fil. Voir les [[guide:orbital-stations|stations orbitales]].
+- */disaster <tornado|eruption|tsunami> [puissance] [distance] [secondes]*, */disaster stop*, */disaster list* : appelle un désastre, l’arrête, ou dit ce qui fait rage. Voir les [[guide:disasters|désastres]].
+- */orders*, */orders take <numéro>*, */orders drop <numéro>* : les commandes du panneau du village le plus proche. Ouverte à tous. Voir le [[guide:trading|commerce]].
+- */reload* : relit les fichiers de contenu : blocs, objets, recettes, créatures.
+- */packs* : les packs du jeu, ceux que le monde a activés, leurs versions et l’état de leurs mods ; */modules* : les modules officiels activés ou non dans le monde, et son expérience.
+- */savemap <nom> <x1> <y1> <z1> <x2> <y2> <z2>* : écrit la zone entre les deux coins comme carte enregistrée, dans *saved_maps/* du dossier du jeu, à livrer avec un pack.
+- */party*, */profile*, */workshop* : sur le serveur officiel (voir plus bas).
 
 Les mots entre *<chevrons>* sont obligatoires ; *[motif]* peut être omis. *a|b* signifie l’un des deux mots. Les mots-clés comme *day*, *creative* ou *add* s’écrivent tels quels, en anglais.
 
@@ -123,7 +132,15 @@ Une règle par famille de mouvements, que les jeux du réseau officiel règlent 
 | */locate ruin* | Une ruine, à moins de 2048 blocs | Sa porte (X, Y et Z) |
 | */locate crypt* | Une crypte, à moins de 2048 blocs | Sa porte (X, Y et Z) |
 | */locate sanctuary* | Un sanctuaire, à moins de 2048 blocs | Sa porte (X, Y et Z) |
+| */locate temple* | Un temple ensablé, à moins de 4096 blocs | Son entrée (X, Y et Z) |
+| */locate fortress* | Une forteresse déchue, à moins de 4096 blocs | Son entrée (X, Y et Z) |
+| */locate sunken_city* | Une cité engloutie, à moins de 4096 blocs | Son entrée (X, Y et Z) |
 | */locate shipwreck* | Une épave, à moins de 2048 blocs | Son coffre (X, Y et Z) |
+| */locate drowned_town* | Une ville engloutie, à moins de 4096 blocs | Son emplacement (X, Y et Z) |
+| */locate ship_graveyard* | Un cimetière de navires, à moins de 4096 blocs | Son emplacement (X, Y et Z) |
+| */locate blue_hole* | Un trou bleu, à moins de 4096 blocs | Son emplacement (X, Y et Z) |
+| */locate barrier_reef* | Une barrière de corail, à moins de 4096 blocs | Son emplacement (X, Y et Z) |
+| */locate sargasso_sea* | Une mer des sargasses, à moins de 4096 blocs | Son emplacement (X, Y et Z) |
 | */locate lush_caves* | Des grottes luxuriantes, à moins de 2048 blocs | Un endroit à l’intérieur (X, Y et Z) |
 | */locate crystal_caves* | Des grottes de cristal, à moins de 2048 blocs | Un endroit à l’intérieur (X, Y et Z) |
 | */locate basalt_galleries* | Des galeries de basalte, à moins de 2048 blocs | Un endroit à l’intérieur (X, Y et Z) |
@@ -132,6 +149,7 @@ Une règle par famille de mouvements, que les jeux du réseau officiel règlent 
 
 - Les biomes de grotte n’existent que dans les mondes profonds.
 - Un monde créé sans villages ni donjons répond qu’il n’en a pas.
+- Les merveilles de la mer n’existent que dans les mondes qui ont les nouvelles mers. Voir [[guide:seas|mers et îles]].
 - Voir [[guide:structures|les structures]] pour ce que contiennent les villages et les donjons.
 
 ### Clés de biomes
