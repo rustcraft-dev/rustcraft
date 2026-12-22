@@ -183,7 +183,9 @@ pub fn plugin(app: &mut App) {
         ),
     );
     app.add_systems(Last, archetypes.after(frame_end));
-    app.add_systems(Last, (count_mobs, frame_end).chain());
+    // it quits the game before the report of `RUSTCRAFT_PERF_REPORT` looks whether to be written
+    let end = (count_mobs, frame_end).chain();
+    app.add_systems(Last, end.before(bevy::window::ExitSystems));
 }
 
 fn frame_start(mut probe: ResMut<Probe>) {
