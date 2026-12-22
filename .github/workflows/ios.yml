@@ -7,7 +7,7 @@ name: iOS
 # Called by nightly.yml and release.yml with the commit they build: the .ipa,
 # `rustcraft-<name>-ios-aarch64.ipa` (`nightly`, or the tag of the release), as the artifact
 # `archive-ios` beside the archives, which they send to the Forge with them. A failure here
-# leaves the nightly or the release without it, and holds back nothing else.
+# leaves the nightly without it, and holds a release back until it passes (release.yml, `without_ios`).
 #
 # By hand (Actions > iOS > Run workflow): the branch chosen, as an artifact of the run only.
 # `profile` play builds faster than release (the same optimisation, more codegen units).

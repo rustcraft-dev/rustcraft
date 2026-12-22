@@ -101,8 +101,14 @@ of `changelog.d/` it had. It goes straight to the stable channel; the safety net
      required, and a failed job stops the release), and the launcher's binaries, AppImage, bundle,
      installer and disk image (`apps/launcher/README.md`, "Packages");
    - `ios` and `android` run `ios.yml` and `android.yml`: `rustcraft-v0.30-ios-aarch64.ipa`
-     (unsigned, `docs/play/iphone.md`) and `rustcraft-v0.30-android-aarch64.apk`. They are not
-     required: when one fails, the release has no `.ipa` or APK, and the run says so in a warning;
+     (unsigned, `docs/play/iphone.md`) and `rustcraft-v0.30-android-aarch64.apk`. The `.ipa` is
+     required: a release of the Forge never changes, so one published without it would stay without
+     it. When iOS does not pass (GitHub may find no macOS runner: "The job was not acquired by
+     Runner"), the release does not reach the Forge (the server image is out already); use **Re-run failed jobs** on the run, within the
+     7 days its archives are kept, and it goes on from there. `-f without_ios=true` (the box of Run
+     workflow), chosen when the release is started, publishes without the `.ipa` if iOS fails; a
+     pushed tag has no such choice. The APK is not required: when it fails, the release has none, and
+     the run says so in a warning;
    - `server-image` runs `docker-image.yml`: `ghcr.io/<repo>/rustcraft-server:v0.30`, `:0.30`
      (which `v0.30.1` moves) and `:latest`, public at once;
    - `attest-image` and `attest-archives` sign where the image and every file were built
@@ -141,7 +147,8 @@ time.
 `gh workflow run release.yml --ref main -f nightly=… -f version=0.30 -f try=true`. The whole way
 runs, but nothing is merged into `main`, no tag is pushed and no server image is built: the commit
 `release:` goes to the branch `release-try/v0.30`, which the builds read, and the release to the
-stable channel of `test/`, which the first try starts. Delete the branch afterwards
+stable channel of `test/`, which the first try starts. The `.ipa` is required there too, unless
+`-f without_ios=true`. Delete the branch afterwards
 (`git push --delete origin release-try/v0.30`); `test/` is the operator's to empty on the machine.
 
 **By hand, from a terminal** (when the release conflicts with `main`, or to release a commit that

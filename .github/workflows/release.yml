@@ -53,6 +53,11 @@ on:
         type: boolean
         required: false
         default: false
+      without_ios:
+        description: Publish even if the iOS build does not pass, without the .ipa
+        type: boolean
+        required: false
+        default: false
 
 # One release at a time, to its end
 concurrency:
@@ -295,7 +300,9 @@ jobs:
       name: ${{ needs.prepare.outputs.tag }}
 
   # The .ipa for iPhone and iPad, `rustcraft-<tag>-ios-aarch64.ipa` (docs/play/iphone.md), as the
-  # artifact `archive-ios`. Not required: a failed build publishes the release without it
+  # artifact `archive-ios`. Required, as a release of the Forge never changes: when it does not pass
+  # (GitHub may find no macOS runner for it), the job `forge` waits for "Re-run failed jobs". Only
+  # the input `without_ios` publishes without it
   ios:
     needs: [prepare, check-version]
     uses: ./.github/workflows/ios.yml
@@ -305,7 +312,8 @@ jobs:
       name: ${{ needs.prepare.outputs.tag }}
 
   # The APK for Android, `rustcraft-<tag>-android-aarch64.apk` (apps/android/README.md), as the
-  # artifact `archive-android`, signed with the key of the secrets. Not required either
+  # artifact `archive-android`, signed with the key of the secrets. Not required: a
+  # failed build publishes the release without it
   android:
     needs: [prepare, check-version]
     uses: ./.github/workflows/android.yml
@@ -442,12 +450,14 @@ jobs:
         subject-path: dist/rustcraft-*
 
   # The release, listed first in the Forge's stable channel (docs/reference/forge.md): the result
-  # of the whole run. Only once every file is attested, and the server image too (but for a try)
+  # of the whole run. Only once every file is attested, and the server image too (but for a try),
+  # and with the .ipa unless `without_ios` was ticked (a pushed tag has no inputs: it is required)
   forge:
     needs: [prepare, check-version, archives, ios, android, attest-archives, attest-image]
     if: >-
       !cancelled() && needs.archives.result == 'success' &&
       needs.attest-archives.result == 'success' &&
+      (needs.ios.result == 'success' || inputs.without_ios) &&
       (needs.attest-image.result == 'success' || (inputs.try && needs.attest-image.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 30

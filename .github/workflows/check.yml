@@ -400,7 +400,7 @@ jobs:
           crates/client/tests/golden/*.diff.png
         if-no-files-found: ignore
 
-    # GOLDEN is unset: a golden that differs is reported, never a failure (docs/TESTING.md)
+    # GOLDEN is unset: a golden that differs is reported, never a failure (docs/how-to/update-goldens.md)
     - name: List the goldens that differ
       if: always()
       run: |
@@ -420,7 +420,7 @@ jobs:
   # The smoke tests of the end-to-end ones (profile `smoke` of .config/nextest.toml: about 100 of
   # them, one per screen and per mode of the game), in 2 slices on 2 runners, each test in its own
   # process (cargo-nextest), at most two drawing at once. All of them run each night
-  # (the job `e2e-all`). See docs/TESTING.md, "Levels".
+  # (the job `e2e-all`). See docs/how-to/run-the-tests.md, "Levels".
   client-e2e:
     needs: plan
     if: needs.plan.outputs.game == 'true' || needs.plan.outputs.content == 'true'
@@ -474,7 +474,7 @@ jobs:
           crates/client/tests/golden/*.diff.png
         if-no-files-found: ignore
 
-    # GOLDEN is unset: a golden that differs is reported, never a failure (docs/TESTING.md)
+    # GOLDEN is unset: a golden that differs is reported, never a failure (docs/how-to/update-goldens.md)
     - name: List the goldens that differ
       if: always()
       run: |
@@ -890,7 +890,7 @@ jobs:
         EOF
         )
         # shellcheck disable=SC2016 # the backquotes of the body are Markdown
-        body=$(printf 'The nightly run of every end-to-end test failed on %s (%s).\n\nFailed tests:\n%s\n\nRun them with `cargo test -p client --lib -- --exact <name>`. A test that fails often goes into quarantine: `#[ignore = "flaky/broken: #NNN"]` with an issue (docs/TESTING.md, "Main stays green").\n' \
+        body=$(printf 'The nightly run of every end-to-end test failed on %s (%s).\n\nFailed tests:\n%s\n\nRun them with `cargo test -p client --lib -- --exact <name>`. A test that fails often goes into quarantine: `#[ignore = "flaky/broken: #NNN"]` with an issue (docs/how-to/run-the-tests.md, "Main stays green").\n' \
           "${GITHUB_SHA:0:8}" "$RUN_URL" "$failed")
         number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" \
           --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")

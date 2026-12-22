@@ -303,9 +303,12 @@ jobs:
           [ "$ANDROID" = success ] || echo "- without the APK (Android: $ANDROID)"
         } >> "$GITHUB_STEP_SUMMARY"
 
-  # The server image `:nightly`: the image of the nightly's commit, once the nightly is published
+  # The server image `:nightly`: the image of the nightly's commit, once the nightly is published.
+  # Without `!cancelled()` in its `if`, GitHub skips a job as soon as any job above it failed, even
+  # one that is not required and that it does not name (`ios`): so here, in `launcher-tag` and below
   image:
     needs: [plan, server-image, forge]
+    if: ${{ !cancelled() && needs.server-image.result == 'success' && needs.forge.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -331,6 +334,7 @@ jobs:
   # of git only, never a release, which tools/dev/launcher_version.py numbers the next one from
   launcher-tag:
     needs: [plan, archives, forge]
+    if: ${{ !cancelled() && needs.forge.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
