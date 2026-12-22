@@ -340,14 +340,14 @@ fn start_centre(side: usize, index: usize) -> [f32; 3] {
 
 /// How many of a round of bot shots from each start of Braise at the foe at `target` meet it,
 /// out of how many, each aimed where the bot saw it as it began to draw, `moved` before.
-fn shots_meeting(target: impl Fn(usize) -> [f32; 3], moved: [f32; 3]) -> (usize, usize) {
+fn shots_meeting(target: impl Fn(usize) -> [f32; 3], moved: [f32; 3], hand: f32) -> (usize, usize) {
     let (mut met, mut shots) = (0, 0);
     for index in 0..SPOTS.len() {
         let from = start_centre(0, index);
         let at = target(index);
         let seen = std::array::from_fn(|k| at[k] - moved[k]);
         for shot in 0..4 * AIM_ERRORS.len() as u64 {
-            met += usize::from(arrow_meets(from, bot_aim(from, seen, shot), at));
+            met += usize::from(arrow_meets(from, bot_aim(from, seen, shot, hand), at));
             shots += 1;
         }
     }
@@ -357,7 +357,7 @@ fn shots_meeting(target: impl Fn(usize) -> [f32; 3], moved: [f32; 3]) -> (usize,
 #[test]
 fn most_shots_of_a_bot_miss_a_foe_across_the_room_and_a_nearer_foe_is_hit_more() {
     // a foe that holds still on the other wall, straight across
-    let (across, shots) = shots_meeting(|index| start_centre(1, index), [0.0; 3]);
+    let (across, shots) = shots_meeting(|index| start_centre(1, index), [0.0; 3], 0.5);
     assert!(across > 0, "the bots never hit");
     assert!(
         across * 3 <= shots,
@@ -370,14 +370,22 @@ fn most_shots_of_a_bot_miss_a_foe_across_the_room_and_a_nearer_foe_is_hit_more()
             std::array::from_fn(|k| from[k] + (to[k] - from[k]) / 3.0)
         },
         [0.0; 3],
+        0.5,
     );
     assert!(near > across, "{near} near against {across} across");
 }
 
 #[test]
+fn a_better_hand_hits_a_still_foe_more_and_a_poor_one_still_hits() {
+    let met = |hand| shots_meeting(|index| start_centre(1, index), [0.0; 3], hand).0;
+    assert!(met(0.8) > met(0.2), "{} against {}", met(0.8), met(0.2));
+    assert!(met(0.2) > 0, "a poor hand never hits");
+}
+
+#[test]
 fn a_foe_that_moved_its_width_since_the_bot_began_to_draw_is_missed() {
     for moved in [[0.0, PLAYER_WIDTH, 0.0], [0.0, 0.0, PLAYER_WIDTH]] {
-        let (met, _) = shots_meeting(|index| start_centre(1, index), moved);
+        let (met, _) = shots_meeting(|index| start_centre(1, index), moved, 0.5);
         assert_eq!(met, 0, "moved {moved:?}");
     }
 }
@@ -391,10 +399,10 @@ fn a_bot_aims_off_the_line_by_its_error_on_every_side() {
         .sqrt();
     let mut sides = Vec::new();
     for shot in 0..AIM_ERRORS.len() as u64 * 4 {
-        let aim = bot_aim(from, at, shot);
+        let aim = bot_aim(from, at, shot, 0.5);
         let off: [f32; 3] = std::array::from_fn(|k| aim[k] - at[k]);
         let length = off.iter().map(|v| v * v).sum::<f32>().sqrt();
-        let error = AIM_ERRORS[shot as usize % AIM_ERRORS.len()];
+        let error = aim_error(shot, 0.5);
         assert!(
             (length - range * error.tan()).abs() < 1e-3,
             "{shot}: {length}"

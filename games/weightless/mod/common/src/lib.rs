@@ -361,9 +361,15 @@ pub const DRAW_TICKS: u64 = 26;
 /// a foe that holds still, nearer ones more often.
 pub const AIM_ERRORS: [f32; 8] = [0.05, 0.012, 0.08, 0.035, 0.11, 0.06, 0.025, 0.09];
 
+/// The angle the shot number `shot` of a bot misses by: that of `AIM_ERRORS` for an average
+/// `hand` (0.5, from 0 to 1), less for a better one.
+pub fn aim_error(shot: u64, hand: f32) -> f32 {
+    AIM_ERRORS[(shot % AIM_ERRORS.len() as u64) as usize] * (1.6 - 1.2 * hand.clamp(0.0, 1.0))
+}
+
 /// Where a bot whose eyes are at `from` aims its shot number `shot` at a foe it saw at `at`: off
-/// the line to it by the angle `AIM_ERRORS[shot]`, each shot to another side of it.
-pub fn bot_aim(from: [f32; 3], at: [f32; 3], shot: u64) -> [f32; 3] {
+/// the line to it by the angle of the shot (`aim_error`), each shot to another side of it.
+pub fn bot_aim(from: [f32; 3], at: [f32; 3], shot: u64, hand: f32) -> [f32; 3] {
     let d = [at[0] - from[0], at[1] - from[1], at[2] - from[2]];
     let range = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
     if range < 1e-3 {
@@ -380,7 +386,7 @@ pub fn bot_aim(from: [f32; 3], at: [f32; 3], shot: u64) -> [f32; 3] {
     let u = unit(cross(d, helper));
     let w = cross(d, u);
     let turn = shot as f32 * 2.399_963;
-    let error = AIM_ERRORS[(shot % AIM_ERRORS.len() as u64) as usize];
+    let error = aim_error(shot, hand);
     let off = range * error.tan();
     std::array::from_fn(|k| at[k] + (u[k] * turn.cos() + w[k] * turn.sin()) * off)
 }

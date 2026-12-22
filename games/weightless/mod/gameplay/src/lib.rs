@@ -18,7 +18,8 @@
 
 use common::{Row, SIDE_NAMES};
 use rustcraft_minigame_kit::{
-    rule, Ctx, Game, Host, MiniGame, ResultLine, Settings, Standing, COLOURS, TICKS_PER_SECOND,
+    bot_ai, rule, Ctx, Game, Host, MiniGame, ResultLine, Settings, Standing, COLOURS,
+    TICKS_PER_SECOND,
 };
 use rustcraft_modapi::bots::{standing, Orders};
 use rustcraft_modapi::client::{HudEntry, RoundHud};
@@ -269,8 +270,8 @@ impl Room {
         client::play_sound("ui/boss_bar", MIDDLE, 1.0);
     }
 
-    /// The player of the other side than `side` the bot `bot`, at `at`, draws at: the better it
-    /// is, the more it looks for those coming back.
+    /// The player of the other side than `side` the bot `bot`, at `at`, draws at, one it may go at
+    /// (`bot_ai::may_engage`): the better it is, the more it looks for those coming back.
     fn prey(&self, ctx: &Ctx, bot: PlayerId, side: usize, at: Vec3) -> Option<usize> {
         let now = ctx.now();
         let foes: Vec<(usize, common::tactics::Foe)> = self
@@ -278,6 +279,7 @@ impl Room {
             .iter()
             .enumerate()
             .filter(|(_, f)| f.side != side && ctx.is_alive(f.player))
+            .filter(|(_, f)| bot_ai::may_engage(ctx, bot, f.player))
             .filter_map(|(k, f)| {
                 let p = ctx.host.position(f.player)?;
                 let foe = common::tactics::Foe {
@@ -308,14 +310,17 @@ impl Room {
         // whom it strikes at hand, else whom it shoots, kept while it draws
         let near = at
             .and_then(|at| self.nearest_foe(ctx, fighter.side, at))
-            .filter(|&(_, p)| at.is_some_and(|at| distance(at, p) <= MELEE_REACH));
+            .filter(|&(_, p)| at.is_some_and(|at| distance(at, p) <= MELEE_REACH))
+            .filter(|&(k, _)| bot_ai::may_engage(ctx, bot, self.fighters[k].player));
         let kept = mind.target.filter(|_| seen.is_some());
         let foe = near.or_else(|| {
             let shot = kept.and_then(|player| self.index_of(player));
             let k = shot.or_else(|| self.prey(ctx, bot, fighter.side, at?))?;
             Some((k, ctx.host.position(self.fighters[k].player)?))
         });
-        mind.target = foe.map(|(k, _)| self.fighters[k].player);
+        let up = fighter.until.is_none();
+        mind.target = foe.filter(|_| up).map(|(k, _)| self.fighters[k].player);
+        let hand = ctx.temper(bot).hand;
         let orders = match (self.step, fighter.until, at, foe) {
             (Step::Play, None, Some(at), Some((k, p))) => {
                 if distance(at, p) <= MELEE_REACH {
@@ -337,7 +342,7 @@ impl Room {
                         .filter(|_| drawing && beat > 0)
                         .unwrap_or([p.x, p.y, p.z]);
                     mind.goal = drawing.then_some(seen);
-                    let aim = common::bot_aim([at.x, at.y, at.z], seen, shot);
+                    let aim = common::bot_aim([at.x, at.y, at.z], seen, shot, hand);
                     Orders {
                         look_at: Some(vec3(aim)),
                         use_item: beat < common::DRAW_TICKS,
