@@ -659,17 +659,22 @@ fn give_portal_cameras_the_sky(
     >,
     portal_cameras: Query<(Entity, Has<AtmosphereSettings>), With<PortalCamera>>,
     shown: Res<SkyShown>,
+    mut stale: Local<bool>,
     mut commands: Commands,
 ) {
     let Ok((settings, map)) = main.single() else {
         return;
     };
+    // Kept until the portal cameras are given the change: Bevy drops the map in the frame that
+    // changes the quality, and the change is no longer one once the map is back
+    *stale |= settings.is_changed();
     let main_sky = !settings.is_added() && map.is_some_and(|map| !map.is_added());
     if !shown.0 || !main_sky {
         return;
     }
+    let stale = std::mem::take(&mut *stale);
     for (camera, has_sky) in &portal_cameras {
-        if !has_sky || settings.is_changed() {
+        if !has_sky || stale {
             commands.entity(camera).insert(portal_atmosphere(&settings));
         }
     }
@@ -2035,6 +2040,75 @@ mod tests {
             back,
             "the sky was never taken from the player's camera, or never came back"
         );
+    }
+
+    /// A change of the quality reaches the sky of the portal cameras, though Bevy drops the map
+    /// of the player's sky in the frame of the change and brings it back in a later one: they
+    /// kept the samples of the quality before, and the sky seen through a portal had not the
+    /// colours of the sky beside it.
+    #[test]
+    fn a_change_of_quality_reaches_the_sky_seen_through_the_portals() {
+        let mut app = App::new();
+        app.init_resource::<HazePerCamera>()
+            .insert_resource(GraphicsSettings {
+                shaders: ShaderQuality::Low,
+                ..default()
+            })
+            .insert_resource(SkyShown(true))
+            .add_systems(
+                Update,
+                (apply_camera_features, give_portal_cameras_the_sky).chain(),
+            )
+            // As Bevy's `on_insert_atmosphere_environment_map_light`
+            .add_observer(
+                |insert: On<Insert<AtmosphereEnvironmentMapLight>>, mut commands: Commands| {
+                    commands
+                        .entity(insert.entity)
+                        .remove::<EnvironmentMapLight>();
+                },
+            );
+        let images = Assets::<Image>::default();
+        let map = EnvironmentMapLight {
+            diffuse_map: images.reserve_handle(),
+            specular_map: images.reserve_handle(),
+            ..default()
+        };
+        let main = app
+            .world_mut()
+            .spawn((Camera3d::default(), CameraController::default()))
+            .id();
+        let portal = app
+            .world_mut()
+            .spawn((
+                Camera3d::default(),
+                PortalCamera {
+                    owner: 1,
+                    color: shared::world::PortalColor::Blue,
+                    level: 1,
+                },
+            ))
+            .id();
+        let mut samples = Vec::new();
+        for quality in [ShaderQuality::Low, ShaderQuality::High, ShaderQuality::Low] {
+            app.world_mut().resource_mut::<GraphicsSettings>().shaders = quality;
+            app.update();
+            // The map is back once Bevy made it anew
+            app.world_mut().entity_mut(main).insert(map.clone());
+            app.update();
+            app.update();
+            let of = |camera| {
+                let sky = app.world().get::<AtmosphereSettings>(camera).unwrap();
+                (
+                    sky.transmittance_lut_samples,
+                    sky.multiscattering_lut_samples,
+                    sky.sky_view_lut_samples,
+                    sky.aerial_view_lut_samples,
+                )
+            };
+            assert_eq!(of(portal), of(main), "{quality:?}");
+            samples.push(of(main));
+        }
+        assert_ne!(samples[0], samples[1], "the qualities draw the same sky");
     }
 
     /// The sky of the player's camera, with portal cameras, and switched off and on, rests on
