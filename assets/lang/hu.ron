@@ -668,7 +668,7 @@
     "codex.item.Camera": "Jobb gombbal emeld fel a kép beállításához: a görgő 18 és 200 mm között nagyít, az 1–6 filmet tölt be, a bal gomb exponál. Minden kép a leltáradban lévő egy papírra nyomtatódik.",
     "codex.item.Campfire": "Fényforrás, amely távol tartja az ellenséges lényeket, és amit az eső elolt. Gyújtsd újra fáklyával, kovakővel, vagy kovával és acéllal.",
     "codex.item.Chest": "27 helyet tárol. Ha összetöröd, kiszórja a tartalmát. Tegyél egyet egy megszelídített szamárra vagy öszvérre, hogy teherhordó legyen.",
-    "codex.item.EnderChest": "A saját ládádat nyitja meg: minden végzetláda ugyanazt tárolja neked, és semmit egy másik játékoséból. A tartalma azon a szerveren marad, ahol játszol.",
+    "codex.item.EnderChest": "A saját ládádat nyitja meg: minden végzetláda ugyanazt tárolja neked, és semmit egy másik játékoséból. A tartalma elvész, amikor a világ bezárul vagy a szerver leáll.",
     "codex.item.Coin": "A falusiak pénze: adj el nekik termést, szenet, vasat, rostot, tollat vagy bőrt érmékért, és vegyél érte ételt, eszközöket, páncélt és fáklyát. Lásd: [[guide:trading|kereskedés]].",
     "codex.item.Compass": "A tűje haza mutat: a hálózsákodhoz, vagy a világ kezdőpontjára, ha nincs.",
     "codex.item.Compost": "Használd egy növényen, hogy egy szakaszt nőjön, egy bogyós bokron, hogy beérjen, vagy egy csemetén, hogy fele eséllyel azonnal fává nőjön. Lásd: [[guide:farming|gazdálkodás]].",

@@ -668,7 +668,7 @@
     "codex.item.Camera": "Alzala col tasto destro per inquadrare: la rotella zooma da 18 a 200 mm, da 1 a 6 carichi una pellicola, il tasto sinistro scatta. Ogni foto viene stampata su una carta del tuo inventario.",
     "codex.item.Campfire": "Una luce che tiene lontani gli ostili e che la pioggia spegne. Riaccendilo con una torcia, una selce, o acciarino e selce.",
     "codex.item.Chest": "Contiene 27 slot. Rompendolo cade ciò che c'è dentro. Mettine uno su un asino o un mulo addomesticato per farne un animale da soma.",
-    "codex.item.EnderChest": "Apre il tuo baule personale: ogni baule dell'Ender contiene le stesse cose per te, e niente di quelle di un altro giocatore. Ciò che contiene resta sul server dove giochi.",
+    "codex.item.EnderChest": "Apre il tuo baule personale: ogni baule dell'Ender contiene le stesse cose per te, e niente di quelle di un altro giocatore. Ciò che contiene va perso quando il mondo si chiude o il server si ferma.",
     "codex.item.Coin": "La moneta degli abitanti: vendi loro raccolti, carbone, ferro, fibra, piume o cuoio per monete, e compra con esse cibo, attrezzi, armature e torce. Vedi [[guide:trading|commercio]].",
     "codex.item.Compass": "Il suo ago punta verso casa: al tuo giaciglio, o allo spawn del mondo se non ne hai uno.",
     "codex.item.Compost": "Usalo su una coltura per farla crescere di uno stadio, su un cespuglio di bacche per farlo maturare, o su un alberello per avere una possibilità su due di farlo diventare subito un albero. Vedi [[guide:farming|agricoltura]].",

@@ -675,7 +675,7 @@
     "codex.item.Camera": "Podnieś go prawym przyciskiem, by skadrować ujęcie: kółko przybliża od 18 do 200 mm, 1 do 6 ładują kliszę, lewy przycisk robi zdjęcie. Każde zdjęcie drukuje się na papierze z twojego ekwipunku.",
     "codex.item.Campfire": "Światło, które odstrasza wrogów i które gasi deszcz. Rozpal je ponownie pochodnią, krzemieniem albo krzesiwem.",
     "codex.item.Chest": "Mieści 27 miejsc. Zniszczona wyrzuca to, co ma w środku. Załóż ją na oswojonego osła lub muła, by zrobić z niego zwierzę juczne.",
-    "codex.item.EnderChest": "Otwiera twoją własną skrzynię: każda skrzynia Kresu trzyma dla ciebie te same rzeczy i nic innego gracza. To, co w niej jest, zostaje na serwerze, na którym grasz.",
+    "codex.item.EnderChest": "Otwiera twoją własną skrzynię: każda skrzynia Kresu trzyma dla ciebie te same rzeczy i nic innego gracza. To, co w niej jest, przepada, gdy świat się zamyka lub serwer się zatrzymuje.",
     "codex.item.Coin": "Pieniądz wieśniaków: sprzedawaj im plony, węgiel, żelazo, włókno, pióra lub skórę za monety i kupuj za nie jedzenie, narzędzia, zbroje i pochodnie. Zobacz [[guide:trading|handel]].",
     "codex.item.Compass": "Jego igła wskazuje dom: twój śpiwór albo spawn świata, jeśli go nie masz.",
     "codex.item.Compost": "Użyj go na uprawie, by urosła o etap, na krzewie jagodowym, by dojrzał, albo na sadzonce, by z szansą jeden na dwa od razu wyrosło drzewo. Zobacz [[guide:farming|uprawy]].",

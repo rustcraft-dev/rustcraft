@@ -668,7 +668,7 @@
     "codex.item.Camera": "Lève-le avec le bouton droit pour cadrer : la molette zoome de 18 à 200 mm, 1 à 6 chargent une pellicule, le bouton gauche déclenche. Chaque cliché est tiré sur un papier de ton inventaire.",
     "codex.item.Campfire": "Une lumière qui tient les hostiles à distance et que la pluie éteint. Rallume-le avec une torche, du silex, ou un briquet.",
     "codex.item.Chest": "Contient 27 cases. Le casser fait tomber ce qu’il contient. Pose-en un sur un âne ou un mulet apprivoisé pour en faire une bête de somme.",
-    "codex.item.EnderChest": "Ouvre ton propre coffre : chaque coffre de l'Ender te montre les mêmes objets, et jamais ceux d'un autre joueur. Ce qu'il contient reste sur le serveur où tu joues.",
+    "codex.item.EnderChest": "Ouvre ton propre coffre : chaque coffre de l'Ender te montre les mêmes objets, et jamais ceux d'un autre joueur. Ce qu'il contient est oublié quand le monde se ferme ou que le serveur s'arrête.",
     "codex.item.Coin": "La monnaie des villageois : vends-leur des récoltes, du charbon, du fer, de la fibre, des plumes ou du cuir contre des pièces, et achète-leur de la nourriture, des outils, des armures et des torches. Voir [[guide:trading|le commerce]].",
     "codex.item.Compass": "Son aiguille pointe vers chez toi : vers ton couchage, ou vers le point d’apparition du monde si tu n’en as pas.",
     "codex.item.Compost": "Utilise-le sur une culture pour la faire pousser d’un stade, sur un buisson à baies pour le faire mûrir, ou sur une pousse pour une chance sur deux d’en faire un arbre aussitôt. Voir [[guide:farming|l’agriculture]].",

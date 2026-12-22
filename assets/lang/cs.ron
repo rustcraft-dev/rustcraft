@@ -675,7 +675,7 @@
     "codex.item.Camera": "Zvedni ho pravým tlačítkem a zaměř záběr: kolečko přibližuje od 18 do 200 mm, 1 až 6 vloží film, levé tlačítko fotí. Každý snímek se vytiskne na papír z tvého inventáře.",
     "codex.item.Campfire": "Světlo, které drží nepřátele dál a které déšť uhasí. Znovu ho zapálíš pochodní, pazourkem nebo křesadlem.",
     "codex.item.Chest": "Pojme 27 políček. Když ji rozbiješ, vypadne, co je uvnitř. Polož ji na ochočeného osla nebo mulu a máš soumara.",
-    "codex.item.EnderChest": "Otevře tvou vlastní truhlu: každá truhla Endu pro tebe obsahuje totéž a nic z věcí jiného hráče. Obsah zůstává na serveru, na kterém hraješ.",
+    "codex.item.EnderChest": "Otevře tvou vlastní truhlu: každá truhla Endu pro tebe obsahuje totéž a nic z věcí jiného hráče. Obsah se zapomene, když se svět zavře nebo se server zastaví.",
     "codex.item.Coin": "Peníze vesničanů: prodej jim plodiny, uhlí, železo, vlákno, peří nebo kůži za mince a kupuj za ně jídlo, nástroje, zbroj a pochodně. Viz [[guide:trading|obchodování]].",
     "codex.item.Compass": "Její ručička ukazuje domů: k tvému spacáku, nebo ke spawnu světa, pokud žádný nemáš.",
     "codex.item.Compost": "Použij ho na plodinu a vyroste o fázi, na keř s bobulemi a dozraje, nebo na sazenici a s pravděpodobností jedna ku dvěma z ní hned vyroste strom. Viz [[guide:farming|farmaření]].",

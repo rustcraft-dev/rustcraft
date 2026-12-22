@@ -668,7 +668,7 @@
     "codex.item.Camera": "Heb sie mit der rechten Taste, um ein Bild zu rahmen: Das Mausrad zoomt von 18 bis 200 mm, 1 bis 6 legen einen Film ein, die linke Taste löst aus. Jedes Bild wird auf ein Papier aus deinem Inventar gedruckt.",
     "codex.item.Campfire": "Ein Licht, das Feinde fernhält und das der Regen löscht. Zünde es mit einer Fackel, Feuerstein oder Feuerzeug wieder an.",
     "codex.item.Chest": "Fasst 27 Plätze. Wird sie abgebaut, fällt ihr Inhalt heraus. Leg eine auf einen gezähmten Esel oder Maultier, um ein Packtier daraus zu machen.",
-    "codex.item.EnderChest": "Öffnet deine eigene Truhe: Jede Endertruhe enthält für dich dasselbe und nichts von anderen Spielern. Der Inhalt bleibt auf dem Server, auf dem du spielst.",
+    "codex.item.EnderChest": "Öffnet deine eigene Truhe: Jede Endertruhe enthält für dich dasselbe und nichts von anderen Spielern. Der Inhalt geht verloren, wenn die Welt geschlossen wird oder der Server stoppt.",
     "codex.item.Coin": "Das Geld der Dorfbewohner: Verkauf ihnen Feldfrüchte, Kohle, Eisen, Fasern, Federn oder Leder für Münzen und kauf damit Essen, Werkzeuge, Rüstung und Fackeln. Siehe [[guide:trading|Handel]].",
     "codex.item.Compass": "Ihre Nadel zeigt nach Hause: zu deinem Schlafsack oder zum Weltspawn, wenn du keinen hast.",
     "codex.item.Compost": "Benutze ihn auf einer Feldfrucht, damit sie eine Stufe wächst, auf einem Beerenstrauch, damit er reift, oder auf einem Setzling für eine Chance von eins zu zwei, dass sofort ein Baum daraus wird. Siehe [[guide:farming|Ackerbau]].",

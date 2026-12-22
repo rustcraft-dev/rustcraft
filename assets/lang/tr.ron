@@ -668,7 +668,7 @@
     "codex.item.Camera": "Kare almak için sağ tuşla kaldır: tekerlek 18 ile 200 mm arasında yakınlaştırır, 1–6 film takar, sol tuş çeker. Her kare envanterindeki bir kâğıda basılır.",
     "codex.item.Campfire": "Düşmanları uzak tutan ve yağmurun söndürdüğü bir ışık. Bir meşale, çakmaktaşı ya da çakmakla yeniden yak.",
     "codex.item.Chest": "27 yuva alır. Kırınca içindekiler düşer. Evcil bir eşeğe ya da katıra takarak onu yük hayvanı yap.",
-    "codex.item.EnderChest": "Kendi sandığını açar: her ender sandığı senin için aynı şeyleri tutar, başka bir oyuncununkini değil. İçindekiler oynadığın sunucuda kalır.",
+    "codex.item.EnderChest": "Kendi sandığını açar: her ender sandığı senin için aynı şeyleri tutar, başka bir oyuncununkini değil. İçindekiler dünya kapanınca veya sunucu durunca silinir.",
     "codex.item.Coin": "Köylülerin parası: onlara ekin, kömür, demir, lif, tüy ya da deri satıp para al; parayla yemek, alet, zırh ve meşale satın al. Bkz. [[guide:trading|ticaret]].",
     "codex.item.Compass": "İbresi evi gösterir: uyku tulumunu ya da yoksa dünyanın doğuş noktasını.",
     "codex.item.Compost": "Bir ekini bir aşama büyütmek, bir böğürtlen çalısını olgunlaştırmak ya da bir fidanı yarı yarıya şansla hemen ağaca dönüştürmek için kullan. Bkz. [[guide:farming|tarım]].",

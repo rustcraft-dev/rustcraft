@@ -668,7 +668,7 @@
     "codex.item.Camera": "Hef hem met de rechterknop om een beeld te kaderen: het wieltje zoomt van 18 tot 200 mm, 1 tot 6 laden een film, de linkerknop maakt de foto. Elke foto wordt afgedrukt op een papier uit je inventaris.",
     "codex.item.Campfire": "Een licht dat vijanden op afstand houdt en dat regen dooft. Steek het weer aan met een fakkel, vuursteen, of vuursteen en staal.",
     "codex.item.Chest": "Houdt 27 vakken. Breek je hem, dan valt de inhoud eruit. Zet er een op een getemde ezel of muilezel om er een lastdier van te maken.",
-    "codex.item.EnderChest": "Opent je eigen kist: elke enderkist bevat voor jou hetzelfde, en niets van een andere speler. Wat erin zit blijft op de server waarop je speelt.",
+    "codex.item.EnderChest": "Opent je eigen kist: elke enderkist bevat voor jou hetzelfde, en niets van een andere speler. Wat erin zit gaat verloren als de wereld sluit of de server stopt.",
     "codex.item.Coin": "Het geld van de dorpelingen: verkoop ze gewassen, steenkool, ijzer, vezel, veren of leer voor munten, en koop er voedsel, gereedschap, harnas en fakkels mee. Zie [[guide:trading|handel]].",
     "codex.item.Compass": "De naald wijst naar huis: naar je slaapmat, of naar het spawnpunt van de wereld als je er geen hebt.",
     "codex.item.Compost": "Gebruik het op een gewas om het een fase te laten groeien, op een bessenstruik om hem rijp te maken, of op een boompje voor een kans van één op twee dat het meteen een boom wordt. Zie [[guide:farming|landbouw]].",

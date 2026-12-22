@@ -668,7 +668,7 @@
     "codex.item.Camera": "Höj den med höger knapp för att komponera en bild: hjulet zoomar från 18 till 200 mm, 1 till 6 laddar en film, vänster knapp tar bilden. Varje bild skrivs ut på ett papper i ditt förråd.",
     "codex.item.Campfire": "Ett ljus som håller fientliga varelser borta och som regnet släcker. Tänd det igen med en fackla, flinta, eller flinta och stål.",
     "codex.item.Chest": "Rymmer 27 platser. Att förstöra den tappar det som ligger i. Sätt en på en tämjd åsna eller mula för att göra den till packdjur.",
-    "codex.item.EnderChest": "Öppnar din egen kista: varje enderkista rymmer samma saker åt dig, och inget av en annan spelares. Det den rymmer stannar på servern du spelar på.",
+    "codex.item.EnderChest": "Öppnar din egen kista: varje enderkista rymmer samma saker åt dig, och inget av en annan spelares. Det den rymmer försvinner när världen stängs eller servern stoppas.",
     "codex.item.Coin": "Bybornas pengar: sälj grödor, kol, järn, fiber, fjädrar eller läder till dem för mynt, och köp mat, verktyg, rustningar och facklor för dem. Se [[guide:trading|byteshandel]].",
     "codex.item.Compass": "Nålen pekar hemåt: till din sovsäck, eller till världens startpunkt om du inte har någon.",
     "codex.item.Compost": "Använd den på en gröda för att få den att växa ett steg, på en bärbuske för att mogna den, eller på en planta för en chans på två att den genast växer till ett träd. Se [[guide:farming|odling]].",

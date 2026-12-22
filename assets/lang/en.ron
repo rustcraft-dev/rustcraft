@@ -670,7 +670,7 @@
     "codex.item.Camera": "Raise it with the right button to frame a shot: the wheel zooms from 18 to 200 mm, 1 to 6 load a film, the left button shoots. Each shot is printed on a paper of your inventory.",
     "codex.item.Campfire": "A light that keeps hostiles away and that rain puts out. Relight it with a torch, flint, or flint and steel.",
     "codex.item.Chest": "Holds 27 slots. Breaking it drops what is inside. Put one on a tamed donkey or mule to make it a pack animal.",
-    "codex.item.EnderChest": "Opens your own chest: every ender chest holds the same things for you, and none of another player's. What it holds stays on the server you play on.",
+    "codex.item.EnderChest": "Opens your own chest: every ender chest holds the same things for you, and none of another player's. What it holds is forgotten when the world closes or the server stops.",
     "codex.item.Coin": "The money of the villagers: sell them crops, coal, iron, fibre, feathers or leather for coins, and buy food, tools, armour and torches with them. See [[guide:trading|trading]].",
     "codex.item.Compass": "Its needle points home: to your bedroll, or to the world spawn if you have none.",
     "codex.item.Compost": "Use it on a crop to grow it a stage, on a berry bush to ripen it, or on a sapling for a one in two chance to grow it into a tree at once. See [[guide:farming|farming]].",

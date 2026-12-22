@@ -661,7 +661,7 @@
     "codex.item.Camera": "Angkat dengan tombol kanan untuk membingkai gambar: roda mouse zoom dari 18 sampai 200 mm, 1 sampai 6 memuat film, tombol kiri memotret. Tiap foto dicetak di kertas dalam inventarismu.",
     "codex.item.Campfire": "Cahaya yang mengusir musuh dan bisa dipadamkan hujan. Nyalakan lagi dengan obor, batu api, atau pemantik api.",
     "codex.item.Chest": "Memuat 27 slot. Kalau dihancurkan, isinya jatuh. Pasang satu di keledai atau bagal yang jinak untuk menjadikannya hewan beban.",
-    "codex.item.EnderChest": "Membuka peti pribadimu: setiap peti ender memuat barang yang sama untukmu, dan tidak ada milik pemain lain. Isinya tetap di server tempatmu bermain.",
+    "codex.item.EnderChest": "Membuka peti pribadimu: setiap peti ender memuat barang yang sama untukmu, dan tidak ada milik pemain lain. Isinya hilang saat dunia ditutup atau server berhenti.",
     "codex.item.Coin": "Uang penduduk desa: jual hasil panen, batu bara, besi, serat, bulu, atau kulit kepada mereka demi koin, dan beli makanan, alat, zirah, dan obor dengannya. Lihat [[guide:trading|berdagang]].",
     "codex.item.Compass": "Jarumnya menunjuk ke rumah: ke kasur gulungmu, atau ke titik muncul dunia kalau kamu tidak punya.",
     "codex.item.Compost": "Pakai pada tanaman untuk menumbuhkannya satu tahap, pada semak beri untuk mematangkannya, atau pada bibit untuk peluang satu banding dua langsung tumbuh jadi pohon. Lihat [[guide:farming|bertani]].",

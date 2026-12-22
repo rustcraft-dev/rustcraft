@@ -661,7 +661,7 @@
     "codex.item.Camera": "Giơ lên bằng nút phải để canh khung hình: con lăn thu phóng từ 18 đến 200 mm, 1 đến 6 để lắp phim, nút trái để chụp. Mỗi tấm ảnh được in lên một tờ giấy trong túi đồ của bạn.",
     "codex.item.Campfire": "Một nguồn sáng xua đuổi kẻ thù và bị mưa dập tắt. Thắp lại bằng đuốc, đá lửa, hoặc bật lửa.",
     "codex.item.Chest": "Chứa 27 ô. Phá rương sẽ làm rơi đồ bên trong. Đặt một cái lên lừa hoặc la đã thuần để nó thành con vật thồ hàng.",
-    "codex.item.EnderChest": "Mở rương riêng của bạn: mọi rương ender đều chứa cùng đồ đạc cho bạn, và không có đồ của người chơi khác. Đồ bên trong ở lại trên máy chủ bạn đang chơi.",
+    "codex.item.EnderChest": "Mở rương riêng của bạn: mọi rương ender đều chứa cùng đồ đạc cho bạn, và không có đồ của người chơi khác. Đồ bên trong sẽ mất khi thế giới đóng lại hoặc máy chủ dừng.",
     "codex.item.Coin": "Tiền của dân làng: bán cho họ nông sản, than, sắt, sợi, lông vũ hay da để lấy xu, và dùng xu mua thức ăn, dụng cụ, giáp và đuốc. Xem [[guide:trading|trao đổi]].",
     "codex.item.Compass": "Kim của nó chỉ về nhà: về túi ngủ của bạn, hoặc về điểm hồi sinh của thế giới nếu bạn không có.",
     "codex.item.Compost": "Dùng lên cây trồng để nó lớn thêm một giai đoạn, lên bụi quả mọng để quả chín, hoặc lên cây non để có một nửa cơ hội nó thành cây ngay. Xem [[guide:farming|trồng trọt]].",

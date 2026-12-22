@@ -668,7 +668,7 @@
     "codex.item.Camera": "Erga-a com o botão direito para enquadrar uma foto: a roda ajusta o zoom de 18 a 200 mm, as teclas 1 a 6 carregam um filme e o botão esquerdo fotografa. Cada foto é impressa em um papel do seu inventário.",
     "codex.item.Campfire": "Uma luz que afasta as criaturas hostis e que a chuva apaga. Reacenda-a com uma tocha, um sílex ou um isqueiro de sílex.",
     "codex.item.Chest": "Tem 27 espaços. Ao ser quebrado, derruba o que tem dentro. Coloque um em um burro ou mula domados para torná-lo um animal de carga.",
-    "codex.item.EnderChest": "Abre o seu próprio baú: todo baú do Ender guarda as mesmas coisas para você, e nada de outro jogador. O que ele guarda fica no servidor em que você joga.",
+    "codex.item.EnderChest": "Abre o seu próprio baú: todo baú do Ender guarda as mesmas coisas para você, e nada de outro jogador. O que ele guarda se perde quando o mundo é fechado ou o servidor para.",
     "codex.item.Coin": "O dinheiro dos aldeões: venda a eles colheitas, carvão, ferro, fibra, penas ou couro em troca de moedas, e compre comida, ferramentas, armaduras e tochas com elas. Veja [[guide:trading|comércio]].",
     "codex.item.Compass": "A agulha aponta para casa: para o seu saco de dormir ou, se você não tiver um, para o ponto inicial do mundo.",
     "codex.item.Compost": "Use-o em uma plantação para fazê-la avançar um estágio, em um arbusto de frutas para amadurecê-lo, ou em uma muda para ter uma chance em duas de virar árvore na hora. Veja [[guide:farming|cultivo]].",

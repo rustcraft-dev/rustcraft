@@ -668,7 +668,7 @@
     "codex.item.Camera": "Levántala con el botón derecho para encuadrar: la rueda hace zoom de 18 a 200 mm, de 1 a 6 cargan un carrete, el botón izquierdo dispara. Cada foto se imprime en un papel de tu inventario.",
     "codex.item.Campfire": "Una luz que aleja a los hostiles y que la lluvia apaga. Vuelve a encenderla con una antorcha, pedernal, o pedernal y acero.",
     "codex.item.Chest": "Tiene 27 casillas. Al romperlo suelta lo que hay dentro. Ponle uno a un burro o una mula domados para convertirlos en animales de carga.",
-    "codex.item.EnderChest": "Abre tu propio cofre: todos los cofres de ender guardan lo mismo para ti, y nada de otro jugador. Lo que guarda se queda en el servidor donde juegas.",
+    "codex.item.EnderChest": "Abre tu propio cofre: todos los cofres de ender guardan lo mismo para ti, y nada de otro jugador. Lo que guarda se olvida cuando se cierra el mundo o se detiene el servidor.",
     "codex.item.Coin": "El dinero de los aldeanos: véndeles cultivos, carbón, hierro, fibra, plumas o cuero por monedas, y compra con ellas comida, herramientas, armaduras y antorchas. Mira [[guide:trading|el comercio]].",
     "codex.item.Compass": "Su aguja apunta a casa: a tu petate, o al punto de aparición del mundo si no tienes.",
     "codex.item.Compost": "Úsalo en un cultivo para que crezca una etapa, en un arbusto de bayas para que madure, o en un brote para tener una de dos posibilidades de que se haga árbol al momento. Mira [[guide:farming|la agricultura]].",
