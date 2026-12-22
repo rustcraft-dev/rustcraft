@@ -1,6 +1,11 @@
 //! What the games' bots share ([`Game::bot_tick`](crate::Game::bot_tick)): a little memory per
 //! bot, kept by the kit ([`BotMind`], [`Ctx::mind`](crate::Ctx::mind)), a noise to vary them,
 //! and the orders of the usual moves.
+//!
+//! A bot has a head and a hand, apart ([`Temper`]): the head decides well or badly, the hand aims
+//! and strikes, and misses. The players choose how hard the bots are ([`Difficulty`], an option of
+//! the waiting room): how good their hands are, and how many of them go at one person at a time
+//! ([`may_engage`], which [`pick_target`] and [`keep_target`] follow).
 
 use rustcraft_modapi::bots::{standing, Orders};
 use rustcraft_modapi::{world, BlockPos, PlayerId, Vec3, AIR};
@@ -30,9 +35,15 @@ pub struct BotMind {
 /// player at ease.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Temper {
-    /// How well it plays, 0 a beginner, 0.5 an average player, 1 a very good one: its level for
-    /// the round times what its mood lets it show.
+    /// Its head: how well it decides, 0 a beginner, 0.5 an average player, 1 a very good one: its
+    /// level for the round times what its mood lets it show. Its plans, its hesitations and its
+    /// errors of judgement come from it, never how well it aims.
     pub skill: f32,
+    /// Its hand: how well it aims and how steadily it strikes, on the same scale. The server
+    /// plays it (`bots.set-style`, set by the kit): a game has nothing to do for it, but may
+    /// read it, to keep a clumsy bot from a throw it would miss.
+    #[serde(default = "average")]
+    pub hand: f32,
     /// How carefully it plays, 0–1: fleeing at low health, keeping off the edges.
     pub caution: f32,
     /// How sure of itself it is, 0–1.
@@ -43,14 +54,80 @@ pub struct Temper {
     pub fatigue: f32,
 }
 
+/// An average player's hand.
+fn average() -> f32 {
+    0.5
+}
+
 impl Default for Temper {
     fn default() -> Self {
         Self {
             skill: 0.5,
+            hand: average(),
             caution: 0.5,
             confidence: 0.5,
             tilt: 0.0,
             fatigue: 0.0,
+        }
+    }
+}
+
+/// How hard the bots of a round are, as the players chose in the waiting room (the option
+/// [`DIFFICULTY`](crate::DIFFICULTY); [`Ctx::difficulty`](crate::Ctx::difficulty)). It sets their
+/// hands and how many of them go at one person at a time; their heads stay as varied.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Difficulty {
+    Relaxed,
+    #[default]
+    Normal,
+    Tough,
+}
+
+impl Difficulty {
+    pub const ALL: [Self; 3] = [Self::Relaxed, Self::Normal, Self::Tough];
+
+    /// The id of its choice of the option.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Relaxed => "relaxed",
+            Self::Normal => "normal",
+            Self::Tough => "tough",
+        }
+    }
+
+    /// The difficulty of the choice `id`; Normal for any other text.
+    pub fn from_id(id: &str) -> Self {
+        Self::ALL
+            .into_iter()
+            .find(|difficulty| difficulty.id() == id)
+            .unwrap_or_default()
+    }
+
+    /// The best hand ([`Temper::hand`]) of its bots: the median person's in Normal.
+    pub fn hand(self) -> f32 {
+        match self {
+            Self::Relaxed => 0.2,
+            Self::Normal => 0.5,
+            Self::Tough => 0.8,
+        }
+    }
+
+    /// The share of the duels an average person should win against its habitants, which their
+    /// level moves toward between rounds.
+    pub fn human_wins(self) -> f32 {
+        match self {
+            Self::Relaxed => 0.8,
+            Self::Normal => rustcraft_habitants::HUMAN_WIN_TARGET,
+            Self::Tough => 0.5,
+        }
+    }
+
+    /// How many bots go at one person at a time ([`may_engage`]).
+    pub fn attackers(self) -> usize {
+        match self {
+            Self::Relaxed => 1,
+            Self::Normal => 2,
+            Self::Tough => 3,
         }
     }
 }
@@ -223,9 +300,51 @@ pub fn blunders(ctx: &Ctx, bot: PlayerId, salt: u64) -> bool {
     roll(ctx, bot, salt) < p
 }
 
+/// How near to a person, in blocks, a bot that goes after it counts among those at it
+/// ([`may_engage`]): one on its way from farther leaves the place to a nearer one.
+const ENGAGED_WITHIN: f32 = 12.0;
+
+/// Whether the bot `bot` may go at `foe`: false while as many other bots as the difficulty allows
+/// ([`Difficulty::attackers`]) are at that person already, the first come first. Those are the
+/// living bots whose mind has it as its target ([`BotMind::target`], kept by
+/// [`Ctx::set_mind`](crate::Ctx::set_mind)), near it. A bot told no keeps to its objective.
+///
+/// Only a person is spared so: bots go at each other as they like. And a bot that `foe` just struck
+/// up close may always strike back. [`pick_target`] and [`keep_target`] ask it themselves; a
+/// tactic that chooses a foe otherwise, or throws something at one, asks it first.
+pub fn may_engage(ctx: &Ctx, bot: PlayerId, foe: PlayerId) -> bool {
+    if ctx.is_bot(foe) {
+        return true;
+    }
+    let since = ctx
+        .member(bot)
+        .filter(|member| member.mind.target == Some(foe))
+        .map(|member| (member.engaged_at, bot));
+    let at = ctx.host.position(foe);
+    let near = |other: PlayerId| match (at, ctx.host.position(other)) {
+        (Some(at), Some(other)) => distance(at, other) <= ENGAGED_WITHIN,
+        _ => false,
+    };
+    let before = ctx
+        .members()
+        .iter()
+        .filter(|other| other.id != bot && other.bot && other.alive() && !other.dead)
+        .filter(|other| other.mind.target == Some(foe))
+        .filter(|other| since.is_none_or(|since| (other.engaged_at, other.id) < since))
+        .filter(|other| near(other.id))
+        .count();
+    before < ctx.difficulty().attackers() || struck_by(ctx, bot) == Some(foe)
+}
+
+/// The player who struck the bot up close in the last seconds, if one did.
+pub fn struck_by(ctx: &Ctx, bot: PlayerId) -> Option<PlayerId> {
+    ctx.host.bot_status(bot)?.struck_by
+}
+
 /// The player of `among` the bot goes after from `from`, with its distance: mostly the nearest,
 /// as [`nearest`], but now and then, when it [`blunders`], another one within twice that
-/// distance: a person does not always see who is closest, and keeps after one it chose.
+/// distance: a person does not always see who is closest, and keeps after one it chose. A person
+/// enough bots are at already is left out ([`may_engage`]).
 pub fn pick_target(
     ctx: &Ctx,
     bot: PlayerId,
@@ -235,7 +354,7 @@ pub fn pick_target(
 ) -> Option<(PlayerId, f32)> {
     let mut near: Vec<(PlayerId, f32)> = among
         .into_iter()
-        .filter(|&player| player != bot)
+        .filter(|&player| player != bot && may_engage(ctx, bot, player))
         .filter_map(|player| Some((player, distance(from, ctx.host.position(player)?))))
         .collect();
     near.sort_by(|a, b| a.1.total_cmp(&b.1));
@@ -260,8 +379,9 @@ pub const PICK_TICKS: u64 = 20;
 
 /// [`pick_target`] kept in `mind`: the foe chosen stays the one while it is `among` them, for
 /// [`PICK_TICKS`], so that the bot does not turn from one to another at each tick. `among` is
-/// whom it may go after now; none of them, it is after no one. The caller keeps `mind`
-/// ([`Ctx::set_mind`](crate::Ctx::set_mind)).
+/// whom it may go after now, less those enough bots are at already ([`may_engage`]); none of them,
+/// it is after no one. The caller keeps `mind` ([`Ctx::set_mind`](crate::Ctx::set_mind)), which
+/// tells the other bots whom it is at.
 pub fn keep_target(
     ctx: &Ctx,
     bot: PlayerId,
@@ -272,7 +392,10 @@ pub fn keep_target(
 ) -> Option<PlayerId> {
     let among: Vec<PlayerId> = among.into_iter().collect();
     let now = ctx.elapsed_ticks();
-    let kept = now < mind.target_until && mind.target.is_some_and(|foe| among.contains(&foe));
+    let kept = now < mind.target_until
+        && mind
+            .target
+            .is_some_and(|foe| among.contains(&foe) && may_engage(ctx, bot, foe));
     if !kept {
         mind.target = pick_target(ctx, bot, from, among, salt).map(|(foe, _)| foe);
         mind.target_until = now + PICK_TICKS;

@@ -48,7 +48,9 @@ pub mod presence;
 pub mod rng;
 pub mod speech;
 
-pub use mood::{human_win_chance, target_skill, Mood, MoodEvent, SkillTuner};
+pub use mood::{
+    human_win_chance, target_hand, target_skill, Mood, MoodEvent, SkillTuner, HUMAN_WIN_TARGET,
+};
 pub use persona::{
     by_id, by_name, is_habitant_name, population, Archetype, ChatStyle, Habits, Lang, Persona,
     Traits, BUILT_IN_SKIN_COUNT, POPULATION_SEED, POPULATION_SIZE,

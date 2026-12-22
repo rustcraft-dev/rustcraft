@@ -69,8 +69,11 @@ pub struct Habitant {
     pub mood: Mood,
     /// What the results said of its level against the people.
     pub tuner: SkillTuner,
-    /// The skill it plays the round at before its mood, set between rounds.
+    /// The skill of its head for the round before its mood, set between rounds.
     pub level: f32,
+    /// The skill of its hand for the round, set between rounds: never above the difficulty's.
+    #[serde(default)]
+    pub hand: f32,
     /// When it came, in seconds since 1970.
     pub since: u64,
     /// The tick it says it is ready at, while the players wait.
@@ -103,6 +106,8 @@ impl Habitant {
     pub fn temper(&self) -> Temper {
         Temper {
             skill: (self.level * self.mood.skill_factor()).clamp(0.0, 1.0),
+            // a good mood gives no better aim than the difficulty's
+            hand: (self.hand * self.mood.skill_factor().min(1.0)).clamp(0.0, 1.0),
             caution: self.mood.caution(),
             confidence: self.mood.confidence,
             tilt: self.mood.tilt,
@@ -251,6 +256,7 @@ impl<G: Game> MiniGame<G> {
                         mood: Mood::new(persona, now),
                         tuner: SkillTuner::default(),
                         level,
+                        hand: level,
                         since: now,
                         ready_at: None,
                         again_at: None,
@@ -273,10 +279,12 @@ impl<G: Game> MiniGame<G> {
 
     /// Sets the level of each habitant against the people of the round, between rounds only: an
     /// opponent who weakens in the middle of one is noticed. Its rank among the habitants makes
-    /// the first better than everyone and the second clearly worse; its tuner corrects the guess
+    /// the head of the first better than everyone's and the second's clearly worse; no hand is
+    /// better than the difficulty's, the median person's in Normal. Its tuner corrects the guess
     /// from the results, and its mood shows more or less of it.
     pub(super) fn tune_habitants(&mut self, host: &mut dyn Host) {
         let now = Self::unix_now(host);
+        let best_hand = self.difficulty().hand();
         let present: Vec<PlayerId> = self
             .state
             .roster
@@ -294,8 +302,9 @@ impl<G: Game> MiniGame<G> {
             habitant.level = habitant
                 .tuner
                 .skill(HUMAN_MEDIAN_SKILL, HUMAN_P90_SKILL, own, rank);
-            let skill = habitant.temper().skill;
-            if let Some(style) = host.style_of_skill(skill) {
+            habitant.hand = habitant.tuner.hand(best_hand, own, rank);
+            let hand = habitant.temper().hand;
+            if let Some(style) = host.style_of_skill(hand) {
                 host.set_style(bot, &style);
             }
         }
@@ -314,6 +323,7 @@ impl<G: Game> MiniGame<G> {
     /// The round is over: each habitant's tuner learns how the people fared against it, a duel
     /// won by the one placed before the other.
     pub(super) fn habitants_after_round(&mut self) {
+        let share = self.difficulty().human_wins();
         let standings = self.state.standings.clone();
         let placement = |player: PlayerId| {
             standings
@@ -332,7 +342,7 @@ impl<G: Game> MiniGame<G> {
             };
             let wins = humans.iter().filter(|&&human| human < own).count() as u32;
             let losses = humans.iter().filter(|&&human| human > own).count() as u32;
-            habitant.tuner.after_round(wins, losses);
+            habitant.tuner.after_round(wins, losses, share);
         }
     }
 

@@ -8,6 +8,8 @@
 //! ([`crate::Settings::people_wait_secs`]): the bots never start a round alone, nor are they
 //! asked whether they are ready (`/start` is the players'). The bots are participants, dealt
 //! into the teams; the game moves them in the round, and the kit stands still those out of it.
+//! A second option, Difficulty, says how hard they are ([`Difficulty`]): the kit sets their hands
+//! by it, and `bot_ai` how many go at one person at a time.
 //! They have no account, so the hub never hears of them, and they are taken away where a player
 //! would be sent to the lobby: at the end of the results, or of the series. A round whose last
 //! player left takes its bots away, and ends.
@@ -16,12 +18,15 @@ use rustcraft_modapi::bots::{standing, Orders};
 use rustcraft_modapi::PlayerId;
 
 use super::{reset, MiniGame};
+use crate::bot_ai::Difficulty;
 use crate::game::{Game, Phase, Role};
 use crate::host::Host;
 use crate::options::GameOption;
 
 /// The id of the option Bots.
 pub const BOTS: &str = "bots";
+/// The id of the option Difficulty, of the games with bots.
+pub const DIFFICULTY: &str = "difficulty";
 
 /// The names the bots take, in turn (the server puts `Bot ` before them).
 pub const BOT_NAMES: [&str; 16] = [
@@ -44,7 +49,40 @@ pub fn bots_option() -> GameOption {
     .with_default("max")
 }
 
+/// The option Difficulty: how hard the bots are, Normal by default ([`Difficulty`], which the
+/// games read with [`Ctx::difficulty`](crate::Ctx::difficulty)).
+pub fn difficulty_option() -> GameOption {
+    let label = |difficulty: Difficulty| match difficulty {
+        Difficulty::Relaxed => "minigame.option.difficulty.relaxed",
+        Difficulty::Normal => "minigame.option.difficulty.normal",
+        Difficulty::Tough => "minigame.option.difficulty.tough",
+    };
+    let choices = Difficulty::ALL.map(|difficulty| (difficulty.id(), label(difficulty)));
+    GameOption::new(DIFFICULTY, "minigame.option.difficulty", &choices)
+        .with_default(Difficulty::default().id())
+}
+
 impl<G: Game> MiniGame<G> {
+    /// How hard the bots are.
+    pub(super) fn difficulty(&self) -> Difficulty {
+        Difficulty::from_id(self.option(DIFFICULTY))
+    }
+
+    /// Gives each bot the hand of its level and of the difficulty: as it comes, when the players
+    /// change the option, and between rounds, never during one.
+    pub(super) fn tune_bots(&mut self, host: &mut dyn Host) {
+        let hand = self.difficulty().hand();
+        for bot in self.bots() {
+            if self.is_habitant(bot) {
+                continue;
+            }
+            if let Some(style) = host.style_of_skill(hand) {
+                host.set_style(bot, &style);
+            }
+        }
+        self.tune_habitants(host);
+    }
+
     /// Whether `player` is a bot of the round.
     pub(super) fn is_bot(&self, player: PlayerId) -> bool {
         self.state
@@ -173,8 +211,8 @@ impl<G: Game> MiniGame<G> {
             // never on the hub, whatever the server says
             member.account = None;
         }
+        self.tune_bots(host);
         if habitant.is_some() {
-            self.tune_habitants(host);
             self.react(bot, rustcraft_habitants::Trigger::Join, None);
         }
         reset(host, &self.settings, bot);

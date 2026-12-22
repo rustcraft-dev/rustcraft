@@ -1227,11 +1227,13 @@ impl bots::Host for HostState {
     }
 
     fn status(&mut self, bot: PlayerId) -> Option<bots::BotStatus> {
+        let struck_by = self.world.bots.struck_by(bot);
         let status = self.world.bots.get(bot)?.status;
         Some(bots::BotStatus {
             arrived: status.arrived,
             stuck: status.stuck,
             no_path: status.no_path,
+            struck_by,
         })
     }
 

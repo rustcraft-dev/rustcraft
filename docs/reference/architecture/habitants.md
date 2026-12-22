@@ -113,15 +113,22 @@ with the persona's tilt proneness. It changes how the habitant plays and talks:
   two).
 
 The **level** of a habitant is set against the people of its game, between rounds, never during
-one: an opponent who suddenly weakens is noticed. `target_skill(median, p90, own, rank)` takes
-the median and the 90th percentile of the people's skill (on the 0–1 scale of the personas), the
-habitant's own skill and its rank among the habitants of the game. With the duel model
-`human_win_chance` (a logistic of the gap over 0.15), the median person wins about 55 % of the
-duels against the habitants of the game; the first habitant is better than everyone, the second
-clearly worse, the others in between; the persona's own skill pulls a quarter of the way; none is
-above the 90th percentile, so that the top of the rankings stays human. `SkillTuner` corrects the
-level after each round from the duels the people won and lost, by at most 0.05 a round and 0.2 in
-all.
+one: an opponent who suddenly weakens is noticed. It is two:
+
+- its **head**, how well it decides: `target_skill(median, p90, own, rank)` takes the median and
+  the 90th percentile of the people's skill (on the 0–1 scale of the personas), the habitant's own
+  skill and its rank among the habitants of the game. The first is better than everyone, the
+  second clearly worse, the others in between, as good as the median person on average; the
+  persona's own skill pulls a quarter of the way; none is above the 90th percentile, so that the
+  top of the rankings stays human;
+- its **hand**, how well it aims and strikes: `target_hand(best, own, rank)`, never above `best`,
+  the hand of the difficulty the players chose: the median person's in Normal. With the duel model
+  `human_win_chance` (a logistic of the gap over 0.15), the median person wins about two duels in
+  three.
+
+`SkillTuner` corrects both after each round from the duels the people won and lost, toward the
+share they should win (`HUMAN_WIN_TARGET`, more in Relaxed, less in Tough), by at most 0.05 a
+round and 0.2 in all, the hand still never above `best`.
 
 ## Speech
 
@@ -277,16 +284,19 @@ off the network, the bots stay the kit's `Bot Ada`. The option Bots shows everyw
   chance of `Mood::leave_chance` (tired, bored, tilted, a rage quit). The results wait for a
   habitant about to choose. Habitants never play again among themselves: with no person staying,
   they all go. The next waiting room fills the places left, as before.
-- **Level.** At the start of each round, never during one, each habitant's level is
-  `SkillTuner::skill(0.5, 0.8, persona.skill_at(now), rank)`, its rank among the habitants of the
-  round: the kit does not know the people's level, 0.5 and 0.8 are its guesses of their median and
-  90th percentile, and the tuner corrects them after each round from the duels (a person placed
-  before the habitant won one). The hand plays at that level times `Mood::skill_factor`
-  (`bots.set-style(style-of-skill(..))`).
+- **Level.** At the start of each round, never during one, each habitant gets its two levels, by
+  its rank among the habitants of the round. Its head is
+  `SkillTuner::skill(0.5, 0.8, persona.skill_at(now), rank)`: the kit does not know the people's
+  level, 0.5 and 0.8 are its guesses of their median and 90th percentile. Its hand is
+  `SkillTuner::hand(best, persona.skill_at(now), rank)`, `best` the hand of the difficulty chosen
+  (`Difficulty::hand`), which the server plays (`bots.set-style(style-of-skill(..))`). The tuner
+  corrects both after each round from the duels (a person placed before the habitant won one),
+  toward `Difficulty::human_wins`. The mood moves the head by `Mood::skill_factor`, and only ever
+  lowers the hand.
 - **Mood.** A death (a silly one when no player killed it), a kill, a win, a loss, the start of a
   round, each minute (and each minute waiting, as boredom), a mockery, a greeting and a "gg" move
-  it. The games read it as `Ctx::temper(bot)` (`bot_ai::Temper`: skill, caution, confidence,
-  tilt, fatigue; the kit's own bots have an average player's) and `Ctx::is_habitant`, and
+  it. The games read it as `Ctx::temper(bot)` (`bot_ai::Temper`: skill, hand, caution,
+  confidence, tilt, fatigue; the kit's own bots have an average player's) and `Ctx::is_habitant`, and
   `bot_ai` turns it into the imperfections of a person's choices: `hesitation` (a pause before a
   jump or a fight), `blunders` (a wrong choice), `pick_target` (not always the nearest) and
   `backs_off` (careful at low health), drawn with `bot_ai::roll` at the ticks the tactics think;

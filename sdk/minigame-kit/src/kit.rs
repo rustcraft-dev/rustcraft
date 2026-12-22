@@ -392,6 +392,7 @@ impl<G: Game> MiniGame<G> {
                 dead: false,
                 bot: false,
                 mind: Default::default(),
+                engaged_at: 0,
                 temper: None,
             }),
         }
@@ -804,7 +805,7 @@ impl<G: Game> MiniGame<G> {
         }
         self.state.roster.elapsed = 0;
         self.state.roster.outs = 0;
-        self.tune_habitants(host);
+        self.tune_bots(host);
         if !next_in_series {
             self.open_series(host);
         }
@@ -1580,6 +1581,7 @@ impl<G: Game> MiniGame<G> {
             host.tell_lang(other, &line);
         }
         self.update_countdown(host);
+        self.tune_bots(host);
         self.sync_bots(host);
         // the queue sends no more players than the round now takes
         if max_changed {
@@ -2162,13 +2164,15 @@ impl<G: Game> MiniGame<G> {
 fn options_of<G: Game>(game: &G) -> Vec<GameOption> {
     let own = game.options().into_iter();
     let own = own.filter(|option| option.id != MATCH && !option.choices.is_empty());
-    // Bots, for a game that moves them
-    let bots = game.has_bots().then(bots::bots_option);
+    // Bots and Difficulty, for a game that moves them
+    let bots = game
+        .has_bots()
+        .then(|| [bots::bots_option(), bots::difficulty_option()]);
     let series = game.has_series().then(options::match_option);
     series
         .into_iter()
-        .chain(own.filter(|option| option.id != bots::BOTS))
-        .chain(bots)
+        .chain(own.filter(|option| option.id != bots::BOTS && option.id != bots::DIFFICULTY))
+        .chain(bots.into_iter().flatten())
         .collect()
 }
 

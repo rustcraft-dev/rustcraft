@@ -1,10 +1,12 @@
 //! How a habitant feels, and how good it should be.
 //!
 //! [`Mood`] moves with what happens to it ([`MoodEvent`]) and changes how it plays, talks and
-//! when it leaves. [`target_skill`] sets its level against the people of its game: the median
-//! person wins about 55 % of the duels against a habitant, some habitants of a game are better
-//! than everyone and some clearly worse, and none is above the 90th percentile of the people.
-//! [`SkillTuner`] corrects the level between rounds, never during one.
+//! when it leaves. Its level against the people of its game is two: its head ([`target_skill`],
+//! how well it decides), as varied as people are, some habitants of a game cleverer than everyone
+//! and some clearly less, none above the 90th percentile of the people; and its hand
+//! ([`target_hand`], how well it aims and strikes), never better than the best the game asks
+//! for, the median person's by default, who wins about two duels in three. [`SkillTuner`]
+//! corrects both between rounds, never during one.
 
 use serde::{Deserialize, Serialize};
 
@@ -193,7 +195,7 @@ impl Mood {
 /// The spread of the duel model: a gap of this much skill makes the better one win about 73 %.
 pub const DUEL_SPREAD: f32 = 0.15;
 /// The share of the duels the median person should win against a habitant.
-pub const HUMAN_WIN_TARGET: f32 = 0.55;
+pub const HUMAN_WIN_TARGET: f32 = 2.0 / 3.0;
 
 /// The chance a person of skill `human` wins a duel against a habitant of skill `habitant`
 /// (skills on the persona's 0–1 scale): a logistic of their gap over [`DUEL_SPREAD`].
@@ -201,29 +203,44 @@ pub fn human_win_chance(human: f32, habitant: f32) -> f32 {
     1.0 / (1.0 + (-(human - habitant) / DUEL_SPREAD).exp())
 }
 
-/// How far each habitant of a game is from the level of the game, by its rank: the first is
-/// better than everyone, the second clearly worse, the others in between. Averages near 0.
+/// How far the head of each habitant of a game is from the level of the game, by its rank: the
+/// first is better than everyone, the second clearly worse, the others in between. Averages 0.
 const RANK_OFFSETS: [f32; 8] = [0.16, -0.16, 0.06, -0.08, 0.1, -0.04, 0.02, -0.06];
 
-/// The skill a habitant should play at in a game: `median_human` and `p90_human` are the median
-/// and the 90th percentile of the skill of the people (of the game, or of the server), on the
-/// persona's 0–1 scale; `persona_skill` its own ([`Persona::skill_at`]); `rank` its place among
-/// the habitants of the game (0, 1, 2...). The median person wins about 55 % against the
-/// habitants of the game on average; the persona's own skill pulls a quarter of the way; never
+/// How far under the best the hand of each habitant of a game is, by its rank. Their average is
+/// the gap that has the median person win [`HUMAN_WIN_TARGET`] of the duels: `DUEL_SPREAD` × ln 2.
+const HAND_BELOW: [f32; 8] = [0.0, 0.2, 0.07, 0.14, 0.04, 0.16, 0.1, 0.12];
+
+/// The skill of the head of a habitant in a game, how well it decides: `median_human` and
+/// `p90_human` are the median and the 90th percentile of the skill of the people (of the game,
+/// or of the server), on the persona's 0–1 scale; `persona_skill` its own
+/// ([`Persona::skill_at`]); `rank` its place among the habitants of the game (0, 1, 2...). As
+/// good as the median person on average; the persona's own skill pulls a quarter of the way; never
 /// above `p90_human`.
 pub fn target_skill(median_human: f32, p90_human: f32, persona_skill: f32, rank: usize) -> f32 {
-    // The gap that gives the median person 55 %: SPREAD × ln(0.55 / 0.45).
-    let even = median_human - DUEL_SPREAD * (HUMAN_WIN_TARGET / (1.0 - HUMAN_WIN_TARGET)).ln();
     let offset = RANK_OFFSETS[rank % RANK_OFFSETS.len()];
     let own = 0.25 * (persona_skill - median_human);
-    (even + offset + own).clamp(0.02, p90_human.max(0.05))
+    (median_human + offset + own).clamp(0.02, p90_human.max(0.05))
 }
 
+/// The skill of the hand of a habitant in a game, how well it aims and strikes: `best` for the
+/// first, less for the others; a persona less skilled than that has a worse one, one more skilled
+/// no better: `best` is never passed. With `best` the median person's, that one wins about
+/// [`HUMAN_WIN_TARGET`] of the duels.
+pub fn target_hand(best: f32, persona_skill: f32, rank: usize) -> f32 {
+    let below = HAND_BELOW[rank % HAND_BELOW.len()];
+    let own = 0.25 * (best - persona_skill).max(0.0);
+    (best - below - own).clamp(LEAST_HAND.min(best), best)
+}
+
+/// The worst hand a habitant plays with.
+const LEAST_HAND: f32 = 0.02;
+
 /// The correction of the habitants' level from what happened in the duels, applied between
-/// rounds: it moves the level of the next round toward the people winning 55 %.
+/// rounds: it moves the level of the next round toward the people winning their share.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct SkillTuner {
-    /// What is added to [`target_skill`], −0.2 to 0.2.
+    /// What is added to [`target_skill`] and [`target_hand`], −0.2 to 0.2.
     pub offset: f32,
 }
 
@@ -232,23 +249,30 @@ impl SkillTuner {
     pub const MAX_OFFSET: f32 = 0.2;
 
     /// After a round where the people won `human_wins` duels against the habitants and lost
-    /// `human_losses`: a step of at most 0.05 toward 55 %, smaller with fewer duels.
-    pub fn after_round(&mut self, human_wins: u32, human_losses: u32) {
+    /// `human_losses`: a step of at most 0.05 toward their winning `share` of them
+    /// ([`HUMAN_WIN_TARGET`], or another for a harder or an easier game), smaller with fewer
+    /// duels.
+    pub fn after_round(&mut self, human_wins: u32, human_losses: u32, share: f32) {
         let duels = human_wins + human_losses;
         if duels == 0 {
             return;
         }
         let rate = human_wins as f32 / duels as f32;
         let weight = (duels as f32 / 10.0).min(1.0);
-        let step = ((rate - HUMAN_WIN_TARGET) * 0.25 * weight).clamp(-0.05, 0.05);
+        let step = ((rate - share) * 0.25 * weight).clamp(-0.05, 0.05);
         // People winning too much: the habitants get better, and the other way.
         self.offset = (self.offset + step).clamp(-Self::MAX_OFFSET, Self::MAX_OFFSET);
     }
 
-    /// The skill to play at, [`target_skill`] corrected, still under `p90_human`.
+    /// The skill of the head, [`target_skill`] corrected, still under `p90_human`.
     pub fn skill(&self, median_human: f32, p90_human: f32, persona_skill: f32, rank: usize) -> f32 {
         (target_skill(median_human, p90_human, persona_skill, rank) + self.offset)
             .clamp(0.02, p90_human.max(0.05))
+    }
+
+    /// The skill of the hand, [`target_hand`] corrected, still never above `best`.
+    pub fn hand(&self, best: f32, persona_skill: f32, rank: usize) -> f32 {
+        (target_hand(best, persona_skill, rank) + self.offset).clamp(LEAST_HAND.min(best), best)
     }
 }
 
@@ -308,18 +332,36 @@ mod tests {
     }
 
     #[test]
-    fn the_median_person_wins_about_55_percent() {
-        for median in [0.2, 0.4, 0.5, 0.7] {
-            let p90 = (median + 0.25f32).min(1.0);
-            let games = 6;
-            let mean: f32 = (0..games)
-                .map(|rank| human_win_chance(median, target_skill(median, p90, median, rank)))
+    fn the_median_person_wins_its_share_of_the_duels_against_the_hands() {
+        for median in [0.4, 0.5, 0.7] {
+            let ranks = HAND_BELOW.len();
+            let mean: f32 = (0..ranks)
+                .map(|rank| human_win_chance(median, target_hand(median, median, rank)))
                 .sum::<f32>()
-                / games as f32;
-            assert!((0.52..=0.58).contains(&mean), "{median}: {mean}");
-            // One habitant is better than the median, one clearly worse.
-            assert!(target_skill(median, p90, median, 0) > median + 0.08);
-            assert!(target_skill(median, p90, median, 1) < median - 0.15);
+                / ranks as f32;
+            assert!((mean - HUMAN_WIN_TARGET).abs() < 0.04, "{median}: {mean}");
+        }
+    }
+
+    #[test]
+    fn no_hand_is_better_than_the_best_asked_while_the_heads_vary() {
+        let tuner = SkillTuner {
+            offset: SkillTuner::MAX_OFFSET,
+        };
+        for best in [0.0, 0.2, 0.5, 0.8] {
+            for rank in 0..10 {
+                for own in [0.0, 0.5, 1.0] {
+                    assert!(target_hand(best, own, rank) <= best);
+                    assert!(tuner.hand(best, own, rank) <= best);
+                }
+                // a better persona never has a worse hand
+                assert!(target_hand(best, 0.9, rank) >= target_hand(best, 0.1, rank));
+            }
+        }
+        // one head is better than the median person's, one clearly worse
+        for median in [0.4, 0.5, 0.7] {
+            assert!(target_skill(median, 1.0, median, 0) > median);
+            assert!(target_skill(median, 1.0, median, 1) < median);
         }
     }
 
@@ -333,20 +375,25 @@ mod tests {
     }
 
     #[test]
-    fn the_tuner_moves_toward_55_percent_between_rounds() {
+    fn the_tuner_moves_toward_the_share_asked_between_rounds() {
         let mut tuner = SkillTuner::default();
         // People win 9 duels in 10: the habitants get better.
-        tuner.after_round(9, 1);
+        tuner.after_round(9, 1, HUMAN_WIN_TARGET);
         assert!(tuner.offset > 0.0);
         let mut tuner = SkillTuner::default();
-        tuner.after_round(1, 9);
+        tuner.after_round(1, 9, HUMAN_WIN_TARGET);
         assert!(tuner.offset < 0.0);
         for _ in 0..50 {
-            tuner.after_round(0, 20);
+            tuner.after_round(0, 20, HUMAN_WIN_TARGET);
         }
         assert_eq!(tuner.offset, -SkillTuner::MAX_OFFSET);
+        // the same round asks for more of an easy game than of a hard one
+        let [mut easy, mut hard] = [SkillTuner::default(); 2];
+        easy.after_round(6, 4, 0.8);
+        hard.after_round(6, 4, 0.5);
+        assert!(easy.offset < 0.0 && hard.offset > 0.0);
         let before = tuner.offset;
-        tuner.after_round(0, 0);
+        tuner.after_round(0, 0, HUMAN_WIN_TARGET);
         assert_eq!(tuner.offset, before);
     }
 }

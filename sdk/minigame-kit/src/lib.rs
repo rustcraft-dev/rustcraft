@@ -67,7 +67,7 @@ pub use game::{
     RETURN_COMPASS_COOLDOWN_TICKS, RETURN_COMPASS_SLOT, TICKS_PER_SECOND,
 };
 pub use host::{Host, ModHost};
-pub use kit::bots::{bots_option, BOTS, BOT_NAMES};
+pub use kit::bots::{bots_option, difficulty_option, BOTS, BOT_NAMES, DIFFICULTY};
 pub use kit::habitants::{Habitant, Habitants, HUMAN_MEDIAN_SKILL, HUMAN_P90_SKILL};
 pub use kit::{
     KitState, MiniGame, GO_TICKS, LOBBY_RETRY_TICKS, READY_COUNTDOWN_SECS, REPLAYED, REPLAYED_OVER,

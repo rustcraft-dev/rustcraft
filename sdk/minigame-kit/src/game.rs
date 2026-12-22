@@ -206,6 +206,10 @@ pub struct Member {
     /// What the bot remembers from a tick to the next ([`Ctx::mind`]).
     #[serde(default)]
     pub mind: crate::bot_ai::BotMind,
+    /// The tick of the round the bot took the target of its mind at: the first at a person keep
+    /// their place ([`crate::bot_ai::may_engage`]).
+    #[serde(default)]
+    pub engaged_at: u64,
     /// How a habitant feels and plays now ([`Ctx::temper`]); none for a player or a bot of the
     /// kit's own.
     #[serde(default)]
@@ -355,7 +359,11 @@ impl Ctx<'_> {
 
     /// Keeps `mind` for the bot `bot`, until the next tick or the end of the round.
     pub fn set_mind(&mut self, bot: PlayerId, mind: crate::bot_ai::BotMind) {
+        let now = self.roster.elapsed;
         if let Some(member) = self.roster.get_mut(bot) {
+            if member.mind.target != mind.target {
+                member.engaged_at = now;
+            }
             member.mind = mind;
         }
     }
@@ -368,13 +376,22 @@ impl Ctx<'_> {
             .is_some_and(|member| member.temper.is_some())
     }
 
-    /// How the bot `bot` feels and plays now: a habitant's level and mood, the default (an
-    /// average player at ease) for a bot of the kit or a player not met.
+    /// How the bot `bot` feels and plays now: a habitant's level and mood; an average player at
+    /// ease, with the hand of the difficulty, for a bot of the kit or a player not met.
     pub fn temper(&self, bot: PlayerId) -> crate::bot_ai::Temper {
         self.roster
             .get(bot)
             .and_then(|member| member.temper)
-            .unwrap_or_default()
+            .unwrap_or_else(|| crate::bot_ai::Temper {
+                hand: self.difficulty().hand(),
+                ..Default::default()
+            })
+    }
+
+    /// How hard the bots are, as the waiting room chose (the option
+    /// [`DIFFICULTY`](crate::DIFFICULTY)); Normal for a game without bots.
+    pub fn difficulty(&self) -> crate::bot_ai::Difficulty {
+        crate::bot_ai::Difficulty::from_id(self.option(crate::DIFFICULTY))
     }
 
     /// The participants not out that are not bots: the players the bots play against.

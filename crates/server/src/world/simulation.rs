@@ -1335,6 +1335,7 @@ pub fn handle_player_inputs_system(
         let Some((kind, at)) = landed else {
             continue;
         };
+        world_map.bots.note_blow(blow.striker, blow.target);
         world_map
             .player_strikes
             .push(shared::messages::PlayerStruck {
@@ -1368,6 +1369,7 @@ pub fn handle_player_inputs_system(
                 killer: Some(strike.striker),
             });
         }
+        world_map.bots.note_blow(strike.striker, strike.target);
         world_map.player_strikes.push(strike);
     }
 

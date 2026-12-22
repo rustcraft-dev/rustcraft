@@ -96,6 +96,8 @@ const SAME_LOOK: f32 = 2.0;
 const SAME_FACING: f32 = 0.45;
 /// How near to its point a bot that uses its item looks before it presses, in radians.
 const USE_AIM: f32 = 0.1;
+/// The ticks a bot remembers who struck it (`Bots::struck_by`).
+const STRUCK_TICKS: u64 = 3 * TICKS_PER_SECOND;
 /// The most changes of mind a bot holds before it reacts to them.
 const MOST_PENDING: usize = 32;
 
@@ -241,6 +243,8 @@ pub struct Bot {
     hand: Hand,
     /// How it looks, when it is a habitant (`spawn_habitant`).
     pub habitant: Option<HabitantLook>,
+    /// The player who last struck it up close, and the tick it did.
+    struck: Option<(PlayerId, u64)>,
     /// The cells its feet go through to its goal, the next first.
     path: Vec<IVec3>,
     /// The cell of the goal the way was searched for.
@@ -354,6 +358,20 @@ impl Bots {
         }
         bot.orders = orders;
         true
+    }
+
+    /// Notes that `striker` struck `target` up close, when that one is a bot.
+    pub(crate) fn note_blow(&mut self, striker: PlayerId, target: PlayerId) {
+        let now = self.now;
+        if let Some(bot) = self.bots.get_mut(&target).filter(|_| striker != target) {
+            bot.struck = Some((striker, now));
+        }
+    }
+
+    /// The player who last struck the bot `id` up close, within `STRUCK_TICKS`.
+    pub fn struck_by(&self, id: PlayerId) -> Option<PlayerId> {
+        let (striker, at) = self.bots.get(&id)?.struck?;
+        (self.now.saturating_sub(at) <= STRUCK_TICKS).then_some(striker)
     }
 
     /// Sets how the bot `id` plays (kept within sense, `BotStyle::sanitized`); false when there

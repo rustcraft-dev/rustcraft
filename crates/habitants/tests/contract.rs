@@ -8,7 +8,7 @@ use rustcraft_habitants::speech::safety;
 use rustcraft_habitants::{
     by_id, by_name, classify, compose, is_habitant_name, next_change, online_now, population,
     population_target, safe, should_speak, target_skill, Archetype, Change, Context, Lang, Mood,
-    MoodEvent, SkillTuner, Trigger, BUILT_IN_SKIN_COUNT, POPULATION_SIZE,
+    MoodEvent, SkillTuner, Trigger, BUILT_IN_SKIN_COUNT, HUMAN_WIN_TARGET, POPULATION_SIZE,
 };
 
 #[test]
@@ -122,7 +122,7 @@ fn the_level_of_a_game_is_set_and_tuned() {
     assert!(best > 0.6 && worst < 0.35, "{skills:?}");
     assert!(skills.iter().all(|s| *s <= 0.8));
     let mut tuner = SkillTuner::default();
-    tuner.after_round(10, 0);
+    tuner.after_round(10, 0, HUMAN_WIN_TARGET);
     assert!(tuner.skill(0.5, 0.8, 0.5, 2) > target_skill(0.5, 0.8, 0.5, 2));
 }
 

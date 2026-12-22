@@ -581,6 +581,9 @@ interface bots {
     stuck: bool,
     /// The last search found no way to its goal: it walks to the nearest cell it found.
     no-path: bool,
+    /// The player who last struck it up close, a blow it guarded or dodged too, for 3 seconds
+    /// after: whom it may strike back.
+    struck-by: option<player-id>,
   }
 
   /// Adds a bot named `Bot <name>` (cut to 16 characters, with a number when the name is

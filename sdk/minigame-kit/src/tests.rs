@@ -114,6 +114,8 @@ struct FakeHost {
     /// The lines the bots said, and the skill of the last style each was given.
     said: Vec<(PlayerId, String)>,
     styles: HashMap<PlayerId, f32>,
+    /// Who last struck each bot up close.
+    struck: HashMap<PlayerId, PlayerId>,
 }
 
 /// The id of the first bot of the fake server.
@@ -515,6 +517,15 @@ impl Host for FakeHost {
     fn set_style(&mut self, bot: PlayerId, style: &BotStyle) -> bool {
         self.styles.insert(bot, style.skill);
         true
+    }
+
+    fn bot_status(&self, bot: PlayerId) -> Option<rustcraft_modapi::bots::Status> {
+        Some(rustcraft_modapi::bots::Status {
+            arrived: true,
+            stuck: false,
+            no_path: false,
+            struck_by: self.struck.get(&bot).copied(),
+        })
     }
 
     fn style_of_skill(&self, skill: f32) -> Option<BotStyle> {
@@ -3025,10 +3036,10 @@ fn only_a_game_with_bots_offers_them_and_fills_the_round_by_default() {
     });
     round.join(1);
     round.ticks(1);
-    assert_eq!(
-        round.host.options_of(1).last(),
-        Some(&("bots", "minigame.option.bots.max"))
-    );
+    assert!(round
+        .host
+        .options_of(1)
+        .contains(&("bots", "minigame.option.bots.max")));
     assert_eq!(round.host.bots.len(), 3, "a round of four");
     assert!(round.countdown().is_some());
 
@@ -3645,10 +3656,12 @@ fn a_weak_tilted_bot_hesitates_and_blunders_more_than_a_good_calm_one() {
         dead: false,
         bot: true,
         mind: Default::default(),
+        engaged_at: 0,
         temper: Some(temper),
     };
     let weak = Temper {
         skill: 0.15,
+        hand: 0.15,
         caution: 0.2,
         confidence: 0.2,
         tilt: 0.8,
@@ -3656,6 +3669,7 @@ fn a_weak_tilted_bot_hesitates_and_blunders_more_than_a_good_calm_one() {
     };
     let good = Temper {
         skill: 0.9,
+        hand: 0.9,
         caution: 0.3,
         confidence: 0.8,
         tilt: 0.0,
@@ -3701,6 +3715,7 @@ fn a_bot_keeps_the_foe_it_chose_until_it_looks_again_or_loses_it() {
     // as weak and tilted as can be: it errs about one draw in two
     let weak = Temper {
         skill: 0.0,
+        hand: 0.0,
         caution: 0.5,
         confidence: 0.2,
         tilt: 1.0,
@@ -3719,6 +3734,7 @@ fn a_bot_keeps_the_foe_it_chose_until_it_looks_again_or_loses_it() {
             dead: false,
             bot: true,
             mind: Default::default(),
+            engaged_at: 0,
             temper: Some(weak),
         }],
         ..Default::default()
@@ -3755,6 +3771,137 @@ fn a_bot_keeps_the_foe_it_chose_until_it_looks_again_or_loses_it() {
     assert!(others.contains(&next), "{next} of {others:?}");
     assert_eq!(look(2002, &mut mind, &[]), None);
     assert_eq!(mind.target, None);
+}
+
+/// The bots at one person at a time are as many as the difficulty allows, the first come first;
+/// the others leave it, or go at a bot; one the person struck strikes back all the same.
+#[test]
+fn no_more_bots_than_the_difficulty_allows_go_at_one_person() {
+    use crate::bot_ai::{keep_target, may_engage, Difficulty};
+    const PERSON: PlayerId = 1;
+    const BOTS: std::ops::Range<PlayerId> = 10..16;
+    let mut before = 0;
+    for difficulty in Difficulty::ALL {
+        let mut host = FakeHost::default();
+        host.positions.insert(PERSON, (0.0, 64.0, 0.0));
+        let member = |id: PlayerId| crate::Member {
+            id,
+            name: format!("P{id}"),
+            account: None,
+            role: Role::Participant,
+            team: None,
+            connected: true,
+            out: None,
+            survived: 0,
+            dead: false,
+            bot: id != PERSON,
+            mind: Default::default(),
+            engaged_at: 0,
+            temper: None,
+        };
+        let mut roster = crate::Roster::default();
+        roster.members.push(member(PERSON));
+        for bot in BOTS {
+            host.positions
+                .insert(bot, (2.0, 64.0, (bot - BOTS.start) as f32 / 4.0));
+            roster.members.push(member(bot));
+        }
+        let settings = Last::default().settings();
+        let options = [(crate::DIFFICULTY.to_string(), difficulty.id().to_string())];
+        // each bot looks for a foe among `among`, in turn; who goes at the person
+        let tick = |host: &mut FakeHost, roster: &mut crate::Roster, among: &[PlayerId]| {
+            roster.elapsed += 1;
+            let now = roster.elapsed;
+            let mut ctx = Ctx {
+                host,
+                roster,
+                settings: &settings,
+                phase: Phase::Playing,
+                now,
+                paused: 0,
+                replay: &mut None,
+                options: &options,
+            };
+            for bot in BOTS {
+                if ctx.member(bot).is_none_or(|member| member.dead) {
+                    continue;
+                }
+                let mut mind = ctx.mind(bot);
+                let from = v(2.0, 64.0, 0.0);
+                keep_target(&ctx, bot, &mut mind, from, among.iter().copied(), 3);
+                ctx.set_mind(bot, mind);
+            }
+            BOTS.filter(|&bot| ctx.member(bot).is_some_and(|member| !member.dead))
+                .filter(|&bot| ctx.mind(bot).target == Some(PERSON))
+                .collect::<Vec<_>>()
+        };
+        let first = tick(&mut host, &mut roster, &[PERSON]);
+        assert_eq!(first.len(), difficulty.attackers(), "{difficulty:?}");
+        assert!(first.len() > before, "{difficulty:?}: more than the easier");
+        before = first.len();
+        // they keep their place, as long as they are after it
+        for _ in 0..100 {
+            assert_eq!(tick(&mut host, &mut roster, &[PERSON]), first);
+        }
+        // one dead, another takes its place
+        roster.get_mut(first[0]).unwrap().dead = true;
+        let next = tick(&mut host, &mut roster, &[PERSON]);
+        assert_eq!(next.len(), first.len());
+        assert!(!next.contains(&first[0]));
+        // one it struck strikes back, past the most
+        let spared = BOTS
+            .rev()
+            .find(|bot| !next.contains(bot))
+            .expect("one spared");
+        host.struck.insert(spared, PERSON);
+        assert!(tick(&mut host, &mut roster, &[PERSON]).contains(&spared));
+        // bots go at a bot as many as they like
+        let ctx = Ctx {
+            host: &mut host,
+            roster: &mut roster,
+            settings: &settings,
+            phase: Phase::Playing,
+            now: 0,
+            paused: 0,
+            replay: &mut None,
+            options: &options,
+        };
+        assert!(BOTS.skip(1).all(|bot| may_engage(&ctx, bot, BOTS.start)));
+    }
+}
+
+/// The players choose how hard the bots are: Normal unless they say, and the harder the better
+/// the hands of the bots, a habitant's never above the difficulty's.
+#[test]
+fn the_difficulty_sets_the_hands_of_the_bots() {
+    use crate::bot_ai::Difficulty;
+    let mut round = with_bots(&[1], "max");
+    let hands = |round: &Round| -> Vec<f32> { round.host.styles.values().copied().collect() };
+    assert_eq!(round.host.styles.len(), round.host.bots.len());
+    let normal = hands(&round);
+    assert!(normal.iter().all(|&hand| hand == Difficulty::Normal.hand()));
+    for (difficulty, order) in [
+        (Difficulty::Relaxed, std::cmp::Ordering::Less),
+        (Difficulty::Tough, std::cmp::Ordering::Greater),
+    ] {
+        round.option(1, &["difficulty", difficulty.id()]).unwrap();
+        let now = hands(&round);
+        assert!(now
+            .iter()
+            .zip(&normal)
+            .all(|(now, normal)| now.partial_cmp(normal) == Some(order)));
+    }
+
+    let mut round = with_habitants(4);
+    round.join(1);
+    gather(&mut round, 3);
+    assert!(!habitants_of(&round).is_empty());
+    for difficulty in Difficulty::ALL {
+        round.option(1, &["difficulty", difficulty.id()]).unwrap();
+        for bot in habitants_of(&round) {
+            assert!(round.host.styles[&bot] <= difficulty.hand());
+        }
+    }
 }
 
 /// The lines each habitant is about to say, by id.

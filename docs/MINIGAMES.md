@@ -438,7 +438,8 @@ theirs: a bot moves, falls, strikes, breaks and lays blocks exactly as a player,
 what a player cannot. Between the orders and the input stands a hand like a person's (its
 style, `bots.set-style`, an average player's by default): a change of mind takes effect after a
 reaction time (about 260 ms), the camera turns at a bounded speed, goes past its target and
-corrects, aims a little beside a new target at first and never stands quite still, the keys go
+corrects, aims a little beside a new target at first and never stands quite still, in a fight it
+misses (below), the keys go
 down unevenly, an idle bot looks around, hops, crouches or scrolls its hotbar, and a dead one
 respawns after one to three seconds and a half; the exact style (`bots::exact()`) keeps none of
 it. `Host::bot_status` says whether it `arrived`, is `stuck` (it jumps and searches its way
@@ -477,13 +478,30 @@ while the admins turned the habitants off a waiting room takes no bot at all (th
 one by one, those of a round play it out); the kit tells the hub its habitants at its first tick
 and at each change (`Host::report_habitants`).
 
+**Head and hand.** A bot decides with its head and fights with its hand, and the two have each
+their level (`bot_ai::Temper`: `skill` and `hand`). The head may be good: plans, places, moments.
+The hand is a person's, played by the server (`crates/server/src/bots/hand.rs`): it aims ahead of
+a player who runs from the way they were going a moment ago, so that turning back dodges the
+blow; the faster they go, the less true it aims; it clicks a little late after each recharge, and
+now and then breaks its chain. A player who stands still is hit nearly each time, and mining,
+laying blocks and aiming at a point (`look_at`: a fireball, a bow) stay as sure as before.
+
+**Difficulty.** The option **Bot difficulty** of the waiting room (`minigame.option.difficulty`,
+shown after Bots; Relaxed, Normal by default, Tough; `Ctx::difficulty`, `bot_ai::Difficulty`)
+sets the best hand of the bots, the share of the duels a person should win against the habitants,
+and how many bots go at one person at a time (`Difficulty::attackers`: the more the harder).
+`bot_ai::may_engage(ctx, bot, foe)` says whether one more may: the first come, near the person,
+keep the place, bots go at each other as they like, and a bot struck up close always strikes back.
+`pick_target` and `keep_target` ask it themselves. A tactic that chooses its foe another way asks
+it too, and keeps the foe in `BotMind::target` (`Ctx::set_mind`), where the other bots read it.
+
 **A game's AI.** Each pack moves its bots in `mod/gameplay/src/bots.rs`, a module of its own
 plugged by two lines of its `Game` (`has_bots`, `bot_tick`). It reads the world through the mod
 API (`world::get_block`, `players::position`), the state of its round, and gives orders; a simple
 AI that a player believes is enough. What they share is the kit's `bot_ai`: a little memory per
 bot kept by the kit (`BotMind`, `Ctx::mind`, `Ctx::set_mind`), a noise to vary them, and the
 usual orders (`go_to`, `hunt`, `leap`, `nearest`). A tactic may play as the bot feels: its
-temper (`Ctx::temper`: skill, caution, confidence, tilt, fatigue; a habitant's from its level and
+temper (`Ctx::temper`: skill, hand, caution, confidence, tilt, fatigue; a habitant's from its level and
 mood, an average player's otherwise), and the imperfections of a person's choices drawn from it,
 `hesitation`, `blunders`, `pick_target` (not always the nearest) and `backs_off`, each drawn with
 `bot_ai::roll` at the ticks it thinks. What a team of bots shares is
