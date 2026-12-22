@@ -73,7 +73,7 @@
 			picture: 'village',
 			title: t('site.home.creative'),
 			line: t('site.home.creative_line'),
-			href: `${WIKI}/items/`
+			href: `${WIKI}/items`
 		},
 		{
 			picture: 'multiplayer',
@@ -106,13 +106,6 @@
 			clearInterval(timer);
 		};
 	});
-
-	const creatures = $derived(
-		data.creatures.animals.length +
-			data.creatures.hostile.length +
-			data.creatures.guardians.length +
-			data.creatures.villagers.length
-	);
 </script>
 
 <Seo
@@ -166,7 +159,7 @@
 	<section class="wsec alt detail">
 		<div>
 			<h2>{t('site.game.detail')}</h2>
-			<p>{t('site.game.detail_line', { biomes: data.biomes.length, creatures })}</p>
+			<p>{t('site.game.detail_line', { biomes: data.biomes.length, creatures: data.creatures })}</p>
 		</div>
 		<a class="btn" href={localize(WIKI)}>{t('site.game.open_wiki')}</a>
 	</section>
