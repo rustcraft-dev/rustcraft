@@ -1,4 +1,8 @@
-use std::{collections::HashMap, net::SocketAddr, time::Duration};
+use std::{
+    collections::HashMap,
+    net::{IpAddr, SocketAddr},
+    time::Duration,
+};
 
 use crate::{
     crypto::generate_random_bytes,
@@ -44,6 +48,14 @@ struct ConnectTokenEntry {
 /// How long a connected client's address must have been silent before the server takes the client
 /// at another address (rustcraft's patch, see `README.rustcraft.md`).
 const ADDRESS_CHANGE_SILENCE: Duration = Duration::from_millis(250);
+
+/// How long a pending connection may stay silent before it is forgotten (rustcraft's patch): a
+/// client that connects sends a packet every [NETCODE_SEND_RATE], so that forty in a row were lost.
+const PENDING_SILENCE: Duration = Duration::from_secs(10);
+
+/// The most pending connections of one host (rustcraft's patch): twice the players of the largest
+/// server, which may all come from one address (a box, a proxy) and at once (it started again).
+const MAX_PENDING_PER_HOST: usize = 128;
 
 /// A server that can generate packets from connect clients, that are encrypted, or process
 /// incoming encrypted packets from clients. The server is agnostic from the transport layer, only
@@ -289,6 +301,15 @@ impl NetcodeServer {
                 NETCODE_MAX_PENDING_CLIENTS
             );
             return Ok(ServerResult::None);
+        }
+
+        if !self.pending_clients.contains_key(&addr) {
+            let host = host_of(addr);
+            let pending_of_host = self.pending_clients.keys().filter(|&&pending| host_of(pending) == host).count();
+            if pending_of_host >= MAX_PENDING_PER_HOST {
+                log::debug!("Connection request denied: too many pending clients at the address of {}.", addr);
+                return Ok(ServerResult::None);
+            }
         }
 
         let mut mac = [0u8; NETCODE_MAC_BYTES];
@@ -615,8 +636,15 @@ impl NetcodeServer {
         self.clients.iter().filter(|slot| slot.is_some()).count()
     }
 
-    /// Advance the server current time, and remove any pending connections that have expired.
+    /// Advance the server current time, and remove any pending connections that have expired or
+    /// went silent.
     pub fn update(&mut self, duration: Duration) {
+        // Before the time advances: what came during `duration` is still to be processed, and a
+        // stall of the server is no silence of its clients
+        let now = self.current_time;
+        self.pending_clients
+            .retain(|_, pending| now.saturating_sub(pending.last_packet_received_time) < PENDING_SILENCE);
+
         self.current_time += duration;
 
         for client in self.pending_clients.values_mut() {
@@ -740,6 +768,15 @@ impl NetcodeServer {
         }
 
         ServerResult::None
+    }
+}
+
+/// The host of `addr`, whatever its port: its IPv4 address, or its IPv6 network, a /64, as a host has
+/// all the addresses of its own.
+fn host_of(addr: SocketAddr) -> IpAddr {
+    match addr.ip().to_canonical() {
+        IpAddr::V6(ip) => IpAddr::V6((u128::from(ip) & !u128::from(u64::MAX)).into()),
+        ip => ip,
     }
 }
 
@@ -1050,5 +1087,70 @@ mod tests {
         connected_client(&mut server, 4, "127.0.0.1:3000".parse().unwrap());
         assert_eq!(server.process_packet(addr, &mut answer), ServerResult::None);
         assert_eq!(server.clients_id(), vec![4]);
+    }
+
+    #[test]
+    fn a_silent_pending_connection_is_forgotten() {
+        let mut server = new_server();
+        let (_, mut packet) = request(4, generate_random_bytes(), 100_000);
+        server.process_packet("127.0.0.2:4000".parse().unwrap(), &mut packet);
+        for _ in 0..60 {
+            server.update(Duration::from_secs(1));
+        }
+        assert!(server.pending_clients.is_empty());
+    }
+
+    #[test]
+    fn a_slow_connection_gets_in() {
+        let mut server = new_server();
+        let addr: SocketAddr = "127.0.0.2:4000".parse().unwrap();
+        let (mut client, mut packet) = request(4, generate_random_bytes(), 300);
+        // most of its packets are lost, and each of those that come takes seconds
+        for _ in 0..5 {
+            server.process_packet(addr, &mut packet.clone());
+            for _ in 0..16 {
+                server.update(NETCODE_SEND_RATE);
+            }
+        }
+        let mut answer = response(&mut client, server.process_packet(addr, &mut packet));
+        for _ in 0..16 {
+            server.update(NETCODE_SEND_RATE);
+        }
+        assert!(matches!(server.process_packet(addr, &mut answer), ServerResult::ClientConnected { .. }));
+    }
+
+    #[test]
+    fn a_stall_of_the_server_forgets_no_pending_connection() {
+        let mut server = new_server();
+        let addr: SocketAddr = "127.0.0.2:4000".parse().unwrap();
+        let (mut client, mut packet) = request(4, generate_random_bytes(), 300);
+        let mut answer = response(&mut client, server.process_packet(addr, &mut packet));
+        // the answer waited in the socket all along
+        server.update(Duration::from_secs(60));
+        assert!(matches!(server.process_packet(addr, &mut answer), ServerResult::ClientConnected { .. }));
+    }
+
+    #[test]
+    fn an_address_does_not_take_every_pending_connection() {
+        let mut server = new_server();
+        // the token of an unsecure server: any number of them
+        let mut ask = |addr: SocketAddr, id: u64| {
+            let (_, mut packet) = request(id, generate_random_bytes(), 300);
+            matches!(server.process_packet(addr, &mut packet), ServerResult::PacketToSend { .. })
+        };
+        // as many as a full server behind one address (a box, the gateway of the hub) get in
+        for port in 0..64u16 {
+            assert!(ask(SocketAddr::new("127.0.0.2".parse().unwrap(), 4000 + port), u64::from(port)));
+        }
+        for port in 64..NETCODE_MAX_PENDING_CLIENTS as u16 {
+            ask(SocketAddr::new("127.0.0.2".parse().unwrap(), 4000 + port), u64::from(port));
+        }
+        assert!(ask("127.0.0.3:4000".parse().unwrap(), 10_000));
+        // nor does a network of IPv6, which has more addresses than there are pending connections
+        for host in 0..NETCODE_MAX_PENDING_CLIENTS as u16 {
+            let ip = std::net::Ipv6Addr::new(0x2001, 0xdb8, 0, 1, 0, 0, 0, host);
+            ask(SocketAddr::new(ip.into(), 4000), 20_000 + u64::from(host));
+        }
+        assert!(ask("[2001:db8:0:2::1]:4000".parse().unwrap(), 30_000));
     }
 }
