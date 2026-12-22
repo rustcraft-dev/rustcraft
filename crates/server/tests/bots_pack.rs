@@ -430,6 +430,54 @@ fn cage_alone_with_a_bot() {
     });
 }
 
+/// Whatever the kit, a bot knows what to do with it: put on each pedestal in turn, it beats Ann,
+/// who does nothing.
+#[test]
+fn a_bot_of_the_cage_wins_with_each_kit() {
+    let content = content();
+    for pedestal in 0..5 {
+        let hub = hub();
+        let mut app = game_server(
+            "arena",
+            content.path(),
+            &hub,
+            (IVec3::new(-1, 3, -1), IVec3::new(0, 4, 1)),
+            Vec3::new(0.5, 73.0, 16.5),
+        );
+        assert_eq!(
+            command(&mut app, "option length short"),
+            Some(String::new())
+        );
+        fill_and_start(&mut app, "min", 1);
+        let bot = bots(&app)[0];
+        let mut armed = Vec::new();
+        for _ in 0..240 * 20 {
+            if !results(&hub).is_empty() {
+                break;
+            }
+            ticks(&mut app, 1);
+            // while it chooses, unarmed in its base, it stands on the pedestal
+            let at = feet(&app, bot);
+            let held = map(&app).players[&bot].inventory.inner.len();
+            if held > 0 && armed.is_empty() {
+                let slots = &map(&app).players[&bot].inventory.inner;
+                armed = slots.values().map(|stack| stack.item_id).collect();
+            }
+            if held == 0 && at.y < 70.0 && at.x.abs() > 5.0 {
+                let mut world_map = app.world_mut().resource_mut::<ServerWorldMap>();
+                let player = world_map.players.get_mut(&bot).unwrap();
+                player.position = Vec3::new(
+                    8.0 * at.x.signum() + 0.5,
+                    65.0 + PLAYER_HEIGHT / 2.0,
+                    (pedestal * 2 - 4) as f32 + 0.5,
+                );
+            }
+        }
+        assert!(!results(&hub).is_empty(), "never over with {armed:?}");
+        ann_lost(&hub);
+    }
+}
+
 #[test]
 fn wall_alone_with_a_bot() {
     let content = content();

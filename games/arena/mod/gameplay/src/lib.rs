@@ -78,6 +78,11 @@ struct Fighter {
     #[serde(default)]
     parries: u32,
     hit_by: Option<PlayerId>,
+    /// The times it used the item of its kit, and what it is about if it is a bot.
+    #[serde(default)]
+    casts: u32,
+    #[serde(default)]
+    plan: bots::Plan,
 }
 
 /// The state of the game.
@@ -219,10 +224,13 @@ impl Cages {
                 continue;
             }
             let fighter = &mut self.fighters[index];
+            // a bot remembers the kit it lost with
+            let lost = fighter.down.then_some(fighter.kit);
             fighter.down = false;
             fighter.hits = 0;
             fighter.hit_by = None;
             fighter.health = 20;
+            fighter.plan = bots::Plan::after(lost);
             self.to_base(ctx.host, index);
             ctx.host.show_title_lang(player, &title, &sub);
         }
@@ -614,8 +622,9 @@ impl Cages {
         match self.fighters[index].kit {
             Kit::Frost if used == item(common::FROST_ITEM) => self.frost(host, index),
             Kit::Ember if used == item(common::EMBER_ITEM) => self.ember(host, index),
-            _ => {}
+            _ => return,
         }
+        self.fighters[index].casts += 1;
     }
 }
 
@@ -764,6 +773,8 @@ impl Game for Cages {
                 health: 20,
                 parries: players::parries(player).unwrap_or(0),
                 hit_by: None,
+                casts: 0,
+                plan: Default::default(),
             })
             .collect();
         for fighter in &self.fighters {
