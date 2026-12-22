@@ -166,7 +166,7 @@ pub fn run_command(
                 .iter()
                 .map(|station| describe(station, solar.map(|solar| &**solar)))
                 .collect();
-            format!("Stations: {}", names.join(", "))
+            format!("Stations:\n{}", names.join("\n"))
         }
         StationCommand::Teleport(name) => {
             let station = world_map

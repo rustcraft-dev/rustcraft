@@ -745,7 +745,7 @@ pub(super) fn chat_message(
                     files.ask_reload();
                     String::new()
                 }
-                None => "This server reads no content files".to_string(),
+                None => "This server reads no content files".to_string(), // i18n: for the operators
             },
             Ok(Command::GameRule { name, value: None }) => match rules.get(&name) {
                 Some(value) => format!("{name} is {value}"),
@@ -767,7 +767,7 @@ pub(super) fn chat_message(
                             packs_answer(&discovered, enabled, features, &mods.loaded_packs());
                         send_lines(server, client_id, lines)
                     }
-                    Err(err) => format!("Could not read the packs: {err}"),
+                    Err(err) => format!("Could not read the packs: {err}"), // i18n: for the operators
                 }
             }
             Ok(Command::Modules) => {
@@ -811,7 +811,7 @@ pub(super) fn chat_message(
                     Some((&id, player)) => match transfers.push(id, address.clone(), None) {
                         Ok(()) => format!("Sending {} to {address}", player.name),
                         Err(TransferRefused::NoToken) => {
-                            "Only the hub sends players to another server of the official network"
+                            "Only the hub sends players to another server of the official network" // i18n: for the operators
                                 .to_string()
                         }
                     },

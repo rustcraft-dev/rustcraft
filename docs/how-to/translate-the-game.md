@@ -116,6 +116,11 @@ It fails too on a text of the client's screens written in the code (`button("Log
 in `assets/lang/`, and on a key hint without its `hint.<action>` text. A name that no language
 translates ends its line with `// i18n: <reason>`.
 
+And it fails on an answer of the server that has no text `server.*`. The server answers in English,
+and the game finds the text of the answer by its English: the two must say the same words. A file
+of the server that answers players is listed in `ANSWERS`, in `tools/dev/i18n.py`. What only an
+operator or the log reads ends its line with `// i18n: <reason>` too.
+
 ### Stale translations
 
 When an English text changes, its translations are out of date, and nothing in the file says

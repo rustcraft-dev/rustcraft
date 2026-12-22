@@ -776,11 +776,11 @@ pub fn modules_answer(features: &ActiveFeatures) -> Vec<String> {
     };
     let mut lines = vec![
         format!("Experience: {}", features.experience),
-        format!("Modules on: {}", list(&on)),
-        format!("Modules off: {}", list(&off)),
+        format!("Modules on: {}", list(&on)), // i18n: for the operators
+        format!("Modules off: {}", list(&off)), // i18n: for the operators
     ];
     if !others.is_empty() {
-        lines.push(format!("Modules of the packs on: {}", list(&others)));
+        lines.push(format!("Modules of the packs on: {}", list(&others))); // i18n: for the operators
     }
     lines
 }
@@ -812,15 +812,15 @@ pub fn packs_answer(
             })
     };
     let mod_state = |name: &str| match mods.iter().find(|(pack, _)| *pack == name) {
-        Some((_, true)) => ", mod disabled (/reload starts it again)",
-        Some((_, false)) => ", mod running",
+        Some((_, true)) => ", mod disabled (/reload starts it again)", // i18n: for the operators
+        Some((_, false)) => ", mod running",                           // i18n: for the operators
         None => "",
     };
-    let mut lines = vec![format!("{} packs:", discovered.len())];
+    let mut lines = vec![format!("{} packs:", discovered.len())]; // i18n: for the operators
     for pack in discovered {
         let on = is_on(pack);
         let state = if pack.manifest.category == PackCategory::Core {
-            "base game"
+            "base game" // i18n: for the operators
         } else if on {
             "on"
         } else {
@@ -828,7 +828,7 @@ pub fn packs_answer(
         };
         let name = folder(pack);
         let mod_state = match mod_state(&name) {
-            "" if on && pack.has_wasm => ", mod not loaded",
+            "" if on && pack.has_wasm => ", mod not loaded", // i18n: for the operators
             state => state,
         };
         lines.push(format!(
@@ -847,12 +847,12 @@ pub fn packs_answer(
             .get(id)
             .map_or(String::new(), |version| format!(" {version}"));
         lines.push(format!(
-            "{id}{version}: on, not installed (its blocks, items and mobs are kept)"
+            "{id}{version}: on, not installed (its blocks, items and mobs are kept)" // i18n: for the operators
         ));
     }
     for (name, disabled) in mods.iter().filter(|(name, _)| !known(name)) {
         let state = if *disabled { "disabled" } else { "running" };
-        lines.push(format!("{name}: network pack, mod {state}"));
+        lines.push(format!("{name}: network pack, mod {state}")); // i18n: for the operators
     }
     lines
 }

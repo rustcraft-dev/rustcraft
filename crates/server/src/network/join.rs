@@ -110,9 +110,9 @@ impl ServerKey {
         match fs::read_to_string(&path) {
             Ok(text) => {
                 let file: ServerKeyFile = ron::from_str(&text)
-                    .map_err(|err| format!("Could not read {}: {err}", path.display()))?;
+                    .map_err(|err| format!("Could not read {}: {err}", path.display()))?; // i18n: for the log
                 let seed = key_from_hex(&file.seed)
-                    .ok_or_else(|| format!("{} does not hold 32 bytes of hex", path.display()))?;
+                    .ok_or_else(|| format!("{} does not hold 32 bytes of hex", path.display()))?; // i18n: for the log
                 Ok(Self(
                     SigningKey::from_bytes(&seed).verifying_key().to_bytes(),
                 ))
@@ -129,7 +129,7 @@ impl ServerKey {
                 info!("Made the key of this server in {}", path.display());
                 Ok(Self(key.verifying_key().to_bytes()))
             }
-            Err(err) => Err(format!("Could not read {}: {err}", path.display())),
+            Err(err) => Err(format!("Could not read {}: {err}", path.display())), // i18n: for the log
         }
     }
 }

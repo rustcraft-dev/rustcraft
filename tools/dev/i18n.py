@@ -20,6 +20,10 @@ It also reports the texts of the client's screens written in the code instead of
 files, and the key hints without a `hint.<action>` text (`hardcoded_texts`): they too make the
 exit code 1. A line that ends in `// i18n: <reason>` passes.
 
+The client knows an answer of the server by its English words (`translate_server_answer`), so it
+reports too an answer written in the server that no text `server.*` has, and a text `server.*`
+whose words the server does not write any more (`server_answers`).
+
 Stale translations: `--stamp <code>`, after translating, records for each text translated the
 fingerprint of its English text (`tools/dev/i18n_stamps/<code>.json`). When the English text
 changes, `--stale` lists the translation as stale until it is translated again and stamped. A
@@ -47,6 +51,8 @@ STAMPS = ROOT / "tools/dev/i18n_stamps"
 LAUNCHER = ROOT / "apps/launcher/lang"
 SITES = ROOT / "apps/web/ui/i18n"
 CLIENT = ROOT / "crates/client/src"
+SERVER = ROOT / "crates/server/src"
+SHARED = ROOT / "crates/shared/src"
 ENGLISH = "en"
 
 # The plural rules of `crates/shared/src/lang.rs`: the forms a language of each one writes.
@@ -630,6 +636,147 @@ def hardcoded_texts(keys: set[str]) -> list[str]:
     return errors
 
 
+# The code whose texts are answers to a player, under SERVER and SHARED: a file that sends one
+# (`SENDS`) must be there.
+ANSWERS = [
+    "agent/mod.rs",
+    "content.rs",
+    "mob/giants/mod.rs",
+    "mob/villager.rs",
+    "network/broadcast_chat.rs",
+    "network/commands.rs",
+    "network/handlers.rs",
+    "network/join.rs",
+    "network/names.rs",
+    "network/permissions.rs",
+    "network/profiles.rs",
+    "network/realm.rs",
+    "network/world_commands.rs",
+    "trains/command.rs",
+    "vehicles/command.rs",
+    "world/home.rs",
+    "world/locate.rs",
+    "world/orders.rs",
+    "world/stations.rs",
+    "world/stations/found.rs",
+    "world/tracks.rs",
+    "world_edit/mod.rs",
+]
+# the texts of a file that are answers only in these calls: the rest is for Claude
+ANSWERS_IN = {"agent/mod.rs": {"tell", "others"}}
+# sends the lines of the mods, and to the operators what became of their files
+NOT_ANSWERS = {"mods/mod.rs"}
+SHARED_ANSWERS = ["commands.rs", "world/orders.rs", "world/rules.rs", "world/track.rs"]
+SENDS = re.compile(r"author: SERVER_AUTHOR|\bserver_chat\(")
+RUST_TOKEN = re.compile(
+    r"(?P<comment>//[^\n]*|/\*.*?\*/)"
+    r"|(?P<char>'(?:\\u\{[^}]*\}|\\.|[^\\'])')"
+    r'|r(?P<hashes>#*)"(?P<raw>.*?)"(?P=hashes)'
+    rf"|{LITERAL.replace('(', '(?P<text>', 1)}"
+    r"|(?P<call>\w+!?)?(?P<open>[(\[])"
+    r"|(?P<close>[)\]])",
+    re.S,
+)
+# calls whose texts are for the log or a developer
+NOT_ANSWERED = re.compile(
+    r"^((error|warn|info|debug|trace|panic|assert\w*|debug_assert\w*|unreachable|e?println"
+    r"|perf_scope|include_str|concat|env)!|expect|starts_with|ends_with|contains|strip_prefix|split)$"
+)
+SENTENCE = re.compile(r"[^\W\d_]{2,} | [^\W\d_]{2}|^[A-Z][a-z]+[.!]+$")
+RUST_ESCAPES = {"\\n": "\n", '\\"': '"', "\\\\": "\\", "\\t": "\t"}
+
+
+def rust_texts(source: str, only_in: set[str] | None = None) -> list[tuple[int, str]]:
+    """The strings of `source`, without its tests, that no log takes, each with where it is;
+    those in a call of `only_in` alone when it is given."""
+    if tests := TESTS.search(source):
+        source = source[: tests.start()]
+    texts, calls = [], []
+    for token in RUST_TOKEN.finditer(source):
+        if token["open"]:
+            calls.append(token["call"] or "")
+        elif token["close"]:
+            if calls:
+                calls.pop()
+        elif token["raw"] is not None or token["text"] is not None:
+            if any(NOT_ANSWERED.match(call) for call in calls):
+                continue
+            if only_in is not None and only_in.isdisjoint(calls):
+                continue
+            text = token["raw"]
+            if text is None:
+                text = re.sub(r"\\\n\s*", "", token["text"])
+                text = re.sub(r"\\.", lambda m: RUST_ESCAPES.get(m[0], m[0]), text)
+            texts.append((token.start(), text))
+    return texts
+
+
+def pieces(text: str) -> list[str]:
+    """What the lines of `text` say between their parameters and their numbers."""
+    return [piece for piece in re.split(r"\{[^{}]*\}|\d+|\n", text) if piece]
+
+
+def is_answer(text: str) -> bool:
+    """Whether a string of the server is some words for a player: not a command nor its usage."""
+    command = text.startswith("/") and " " not in PARAMETER.sub("", text).strip()
+    return not command and "|" not in text and bool(SENTENCE.search(PARAMETER.sub("", text)))
+
+
+def server_answers(english: dict[str, str]) -> list[str]:
+    """The answers of the server without a text `server.*` in `english`, and these texts that the
+    server does not say. An answer may be put together from some strings, and a text say some
+    answers: only the pieces of the one are looked for in the other."""
+    answers = {
+        key: text
+        for key, text in english.items()
+        if key.startswith("server.") and not key.startswith("server.word.")
+    }
+    known = "\0".join(piece for text in answers.values() for piece in pieces(text))
+    errors = []
+    for path in sorted(SERVER.rglob("*.rs")):
+        inside = path.relative_to(SERVER).as_posix()
+        if inside in ANSWERS or inside in NOT_ANSWERS or path.name == "tests.rs":
+            continue
+        source = path.read_text(encoding="utf-8")
+        if tests := TESTS.search(source):
+            source = source[: tests.start()]
+        if SENDS.search(source):
+            errors.append(f"{path.relative_to(ROOT)}: answers players, and is not in ANSWERS of i18n.py")
+    written: set[str] = set()
+    files = [(SERVER / name, ANSWERS_IN.get(name)) for name in ANSWERS]
+    files += [(SHARED / name, None) for name in SHARED_ANSWERS]
+    for path, only_in in files:
+        if not path.is_file():
+            continue
+        source = path.read_text(encoding="utf-8")
+        lines = source.split("\n")
+        for at, text in rust_texts(source, only_in):
+            said = pieces(text)
+            written.update(said)
+            # the ends of an answer are trimmed
+            written.update(piece.strip() for piece in said if piece.strip())
+            line = source.count("\n", 0, at)
+            if not is_answer(text) or "// i18n: " in lines[line]:
+                continue
+            if not all(piece in known for piece in said):
+                errors.append(f'{path.relative_to(ROOT)}:{line + 1}: "{text}" has no text server.*')
+
+    def says(words: str) -> bool:
+        """Whether `words` is made of what the server writes, end to end."""
+        reached = {0}
+        for start in range(len(words)):
+            if start in reached:
+                reached.update(
+                    start + len(piece) for piece in written if words.startswith(piece, start)
+                )
+        return len(words) in reached
+
+    for key, text in answers.items():
+        if not all(says(piece) for piece in pieces(text)):
+            errors.append(f'{key}: the server does not say "{text}"')
+    return errors
+
+
 def translation_text(forms: dict[str, str]) -> str:
     return "\n".join(f"[{c}] {forms[c]}" for c in sorted(forms))
 
@@ -738,6 +885,8 @@ def main() -> int:
     errors = list(fail)
     if (LANG / f"{ENGLISH}.ron").is_file() and CLIENT.is_dir():
         errors.extend(hardcoded_texts(english_keys()))
+    if (LANG / f"{ENGLISH}.ron").is_file() and SERVER.is_dir():
+        errors.extend(server_answers(parse_ron_map((LANG / f"{ENGLISH}.ron").read_text(encoding="utf-8"), LANG)))
     for code in languages:
         errors.extend(languages[code].errors)
     names = [p.name for p in parts]

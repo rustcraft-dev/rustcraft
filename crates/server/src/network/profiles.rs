@@ -123,7 +123,7 @@ pub fn finish_lookups_system(
                 waiting.push(pending);
                 continue;
             }
-            Err(TryRecvError::Disconnected) => Err("the question to the hub was lost".into()),
+            Err(TryRecvError::Disconnected) => Err("the question to the hub was lost".into()), // i18n: for the log
         };
         let answer = match found {
             Ok(Some(profile)) => run_admin(
@@ -135,7 +135,7 @@ pub fn finish_lookups_system(
                 (pending.author, &pending.author_name),
             ),
             Ok(None) => format!("The hub does not know a player named {}", pending.name),
-            Err(err) => format!("Could not ask the hub for {}: {err}", pending.name),
+            Err(err) => format!("Could not ask the hub for {}: {err}", pending.name), // i18n: for the log
         };
         if lobby.players.contains_key(&pending.author) {
             say(&mut server, pending.author, answer);

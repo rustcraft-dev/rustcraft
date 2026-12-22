@@ -8,6 +8,7 @@ import contextlib
 import io
 import sys
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -26,6 +27,10 @@ ENGLISH = """// English
     "friends[other]": "{count} friends",
 }
 """
+
+
+# A file of the server whose strings are all answers.
+ANSWERING = next(name for name in i18n.ANSWERS if name not in i18n.ANSWERS_IN)
 
 
 class Tree:
@@ -48,6 +53,8 @@ class Tree:
             LAUNCHER=self.root / "apps/launcher/lang",
             SITES=self.root / "apps/web/ui/i18n",
             CLIENT=self.root / "crates/client/src",
+            SERVER=self.root / "crates/server/src",
+            SHARED=self.root / "crates/shared/src",
         )
 
     def __enter__(self):
@@ -156,6 +163,49 @@ class TestI18n(unittest.TestCase):
             self.assertIn("screen.rs:2: ", out)
             self.assertIn("Log in first", out)
             self.assertIn("hint.Submit", out)
+
+    def answers(self, texts: str, source: str, name: str = ANSWERING) -> tuple[int, str]:
+        """The run on a server whose file `name` is `source`, with the texts `texts`."""
+        with Tree({"en.ron": ENGLISH.replace("}\n", texts + "}\n")}) as tree:
+            path = tree.root / "crates/server/src" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(source, encoding="utf-8")
+            return tree.run()
+
+    def test_an_answer_of_the_server_without_a_text_fails(self):
+        door = '    "server.door": "The door of {name} is shut",\n'
+        said = 'say(format!("The door of {} is shut", name));\n'
+        code, out = self.answers(door, said)
+        self.assertEqual(code, 0, out)
+        code, out = self.answers(door, said + 'say("The bridge is out");\n')
+        self.assertEqual(code, 1)
+        self.assertIn(f"{ANSWERING}:2: ", out)
+        self.assertIn("The bridge is out", out)
+
+    def test_a_text_of_an_answer_the_server_no_longer_says_fails(self):
+        gone = '    "server.gate": "The gate is open",\n'
+        code, out = self.answers(gone, 'say("The gate is shut"); // i18n: a test\n')
+        self.assertEqual(code, 1)
+        self.assertIn("server.gate", out)
+
+    def test_what_no_player_reads_needs_no_text(self):
+        source = textwrap.dedent("""
+            say("The bridge is out"); // i18n: for the operators
+            warn!("The bridge is out");
+            // say("The bridge is out")
+            #[cfg(test)]
+            mod tests {
+                fn a() { say("The bridge is out"); }
+            }
+        """)
+        code, out = self.answers("", source)
+        self.assertEqual(code, 0, out)
+
+    def test_a_file_that_answers_players_is_checked(self):
+        source = 'server.send_game_message(id, server_chat("The bridge is out"));\n'
+        code, out = self.answers("", source, "world/bridge.rs")
+        self.assertEqual(code, 1)
+        self.assertIn("world/bridge.rs", out)
 
     def test_a_wrong_header_fails(self):
         with Tree({"en.ron": ENGLISH, "es.ron": language("Español", "slavic", "")}) as tree:

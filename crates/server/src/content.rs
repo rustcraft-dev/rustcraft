@@ -99,7 +99,7 @@ impl ContentFiles {
             }
             Err(err) => {
                 error!("The content files are not used: {err}");
-                untold = Some(format!("Content files not used: {err}"));
+                untold = Some(format!("Content files not used: {err}")); // i18n: for the operators
             }
         }
         let mut files = Self::new(folder);
@@ -390,7 +390,7 @@ pub fn reload_content_system(
         }
         Err(err) => {
             error!("The content files are not reloaded: {err}");
-            let message = server_chat(format!("Content files not reloaded: {err}"));
+            let message = server_chat(format!("Content files not reloaded: {err}")); // i18n: for the operators
             for id in operators(&lobby, &permissions, |id| config.is_owner(id)) {
                 server.send_game_message(id, message.clone());
             }

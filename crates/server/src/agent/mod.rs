@@ -1217,8 +1217,11 @@ pub fn agent_switch_system(
             }
         };
         if !config.is_solo || !config.is_owner(author) {
-            let why = "Only the player of a solo world opens it to an agent".to_string();
-            tell(&mut server, author, why);
+            tell(
+                &mut server,
+                author,
+                "Only the player of a solo world opens it to an agent".to_string(),
+            );
             continue;
         }
         match (on, bridge.is_open()) {

@@ -317,12 +317,13 @@ fn with_reason(what: &str, reason: &Option<String>) -> String {
 /// Reads the RON file `name` of `folder`: the default value when it does not exist.
 fn read_list<T: DeserializeOwned + Default>(folder: &Path, name: &str) -> Result<T, String> {
     let path = folder.join(name);
+    let unread = |err: &dyn std::fmt::Display| {
+        format!("Could not read {}: {err}", path.display()) // i18n: for the log
+    };
     match std::fs::read_to_string(&path) {
-        Ok(text) => {
-            ron::from_str(&text).map_err(|err| format!("Could not read {}: {err}", path.display()))
-        }
+        Ok(text) => ron::from_str(&text).map_err(|err| unread(&err)),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(T::default()),
-        Err(err) => Err(format!("Could not read {}: {err}", path.display())),
+        Err(err) => Err(unread(&err)),
     }
 }
 

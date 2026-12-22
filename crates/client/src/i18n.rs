@@ -909,11 +909,22 @@ pub fn folded(text: &str) -> String {
 
 /// The answer of the server `content` in the language of the game, when it is one of the
 /// answers `server.*` of the English file; `None` for another, such as a mod's, or that of a
-/// server of another version, which stay as they came.
+/// server of another version, which stay as they came. The lines of an answer of several are
+/// each translated.
 ///
-/// A parameter named `item` holds an item as the server writes it, `OakLog` or `oak_log`, and
-/// is given its name; the value of another is replaced by `server.word.<value>` when there is one.
+/// The values of some parameters are translated too (`answer_value`); that of another is
+/// replaced by `server.word.<value>` when there is one. `just i18n` fails on an answer written in
+/// the server that no text has.
 pub fn translate_server_answer(content: &str) -> Option<String> {
+    if content.contains('\n') {
+        let lines: Vec<Option<String>> = content.split('\n').map(translate_server_answer).collect();
+        lines.iter().any(Option::is_some).then_some(())?;
+        let lines = lines.into_iter().zip(content.split('\n'));
+        let lines: Vec<String> = lines
+            .map(|(line, came)| line.unwrap_or_else(|| came.to_string()))
+            .collect();
+        return Some(lines.join("\n"));
+    }
     let english = &tables().languages[0].texts;
     let mut templates: Vec<(&String, &String)> = english
         .iter()
@@ -925,10 +936,13 @@ pub fn translate_server_answer(content: &str) -> Option<String> {
         let Some(values) = parse(template, content) else {
             continue;
         };
-        let translated: Vec<(&str, String)> = values
+        let translated: Option<Vec<(&str, String)>> = values
             .iter()
-            .map(|(name, value)| (*name, translate_value(name, value)))
+            .map(|(name, value)| Some((*name, answer_value(name, value)?)))
             .collect();
+        let Some(translated) = translated else {
+            continue;
+        };
         let args: Vec<(&str, &dyn Display)> = translated
             .iter()
             .map(|(name, value)| (*name, value as &dyn Display))
@@ -944,17 +958,54 @@ pub fn translate_server_answer(content: &str) -> Option<String> {
     None
 }
 
-fn translate_value(name: &str, value: &str) -> String {
-    if name == "item" {
-        if let Some(item) = ItemId::from_name(value) {
-            return item_name(item).to_string();
+/// The value of the parameter `name` of an answer of the server in the language of the game, by
+/// what its name says it holds; `None` when it does not hold that, and the answer is another:
+///
+/// - `answer`, an answer itself, and `list`, some parted by commas;
+/// - `item`, `mob`, `effect`, `enchantment` and `orbit`, one as the server writes it (`OakLog` or
+///   `oak_log`), given its name;
+/// - `rule`, a rule of the world, and `n`, a number.
+fn answer_value(name: &str, value: &str) -> Option<String> {
+    use shared::world::WorldRules;
+    let named = match name {
+        "answer" => return translate_server_answer(value),
+        "list" => {
+            let answers = value
+                .split(", ")
+                .map(|one| translate_server_answer(one).unwrap_or_else(|| one.to_string()));
+            return Some(answers.collect::<Vec<_>>().join(", "));
         }
-    }
-    let key = format!("server.word.{value}");
-    match lookup(language(), &key) {
-        Some(word) => word.to_string(),
-        None => value.to_string(),
-    }
+        "rule" => {
+            return WorldRules::COMMAND_NAMES
+                .contains(&value)
+                .then(|| value.to_string())
+        }
+        "n" => return value.parse::<f64>().is_ok().then(|| value.to_string()),
+        "item" => ItemId::from_name(value).map(|item| item_name(item).to_string()),
+        "mob" => mob_of_answer(value).map(|kind| mob_name(kind).to_string()),
+        "effect" => shared::commands::effect_named(value)
+            .map(|effect| tr_built(format!("effect.{effect:?}")).to_string()),
+        "enchantment" => Enchantment::ALL.into_iter().find_map(|enchantment| {
+            let level = value.strip_prefix(enchantment.name())?;
+            Some(format!("{}{level}", enchantment_name(enchantment)))
+        }),
+        "orbit" => {
+            lookup(language(), &format!("station.orbit.{value}")).map(|orbit| orbit.to_lowercase())
+        }
+        _ => None,
+    };
+    let word = || lookup(language(), &format!("server.word.{value}")).map(str::to_string);
+    Some(named.or_else(word).unwrap_or_else(|| value.to_string()))
+}
+
+/// The mob the server names `value`, by its name in the files or the English one it shows.
+fn mob_of_answer(value: &str) -> Option<MobKind> {
+    let content = shared::content::content();
+    MobKind::named(value).or_else(|| {
+        (0..content.mobs.len())
+            .filter_map(|index| content.mob_kind(index))
+            .find(|kind| kind.display_name() == value)
+    })
 }
 
 fn literal_length(template: &str) -> usize {
@@ -1551,6 +1602,64 @@ mod tests {
                 "[alice : Heure réglée sur la nuit]"
             );
         });
+    }
+
+    /// A value the server could give the parameter `name` of an answer.
+    fn sample_value(name: &str) -> String {
+        match name {
+            "answer" | "list" => tables().languages[0].texts["server.good_morning"].clone(),
+            "rule" => shared::world::WorldRules::COMMAND_NAMES[0].to_string(),
+            "item" => format!("{:?}", ItemId::OakLog),
+            "mob" => MobKind::Sheep.name().to_string(),
+            "enchantment" => Enchantment::Efficiency.title(1),
+            _ => "7".to_string(),
+        }
+    }
+
+    #[test]
+    fn no_answer_of_the_server_is_taken_for_another() {
+        let english = &tables().languages[0].texts;
+        for language in Language::all() {
+            in_language(language, || {
+                for (key, template) in english {
+                    if !key.starts_with("server.") || key.starts_with("server.word.") {
+                        continue;
+                    }
+                    let values: Vec<(&str, String)> = parameters(template)
+                        .into_iter()
+                        .map(|name| (name, sample_value(name)))
+                        .collect();
+                    let args = |values: &[(&str, String)]| {
+                        let args: Vec<(&str, &dyn Display)> = values
+                            .iter()
+                            .map(|(name, value)| (*name, value as &dyn Display))
+                            .collect();
+                        let own = shared::lang::split_plural(key).zip(count_of(&args));
+                        (
+                            fill(template, &args),
+                            match own {
+                                Some(((base, _), count)) => trn(base, count, &args),
+                                None => trf(key, &args),
+                            },
+                        )
+                    };
+                    let (said, _) = args(&values);
+                    let translated: Vec<(&str, String)> = values
+                        .iter()
+                        .map(|(name, value)| {
+                            let value = answer_value(name, value).expect("a value of its kind");
+                            (*name, value)
+                        })
+                        .collect();
+                    let (_, expected) = args(&translated);
+                    assert_eq!(
+                        translate_server_answer(&said),
+                        Some(expected),
+                        "{language:?}: {key}"
+                    );
+                }
+            });
+        }
     }
 
     #[test]
