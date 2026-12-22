@@ -14,7 +14,11 @@ A small egui app (eframe, OpenGL) that installs the builds the CI publishes and 
   installation as it was. The launcher offers to remove the nightlies not played for two weeks.
   A `launcher.json` of an older launcher is brought to this once (`Config::adopt_shortcuts`);
 - it downloads an archive (resumed with `Range`), checks its SHA-256, unpacks it into
-  `versions/<version>/`, and runs `bin/rustcraft --game-folder-path <folder>`.
+  `versions/<version>/`, and runs `bin/rustcraft --game-folder-path <folder>`. An install under way
+  locks `versions/.installing`: nothing is cleaned meanwhile, and what one left unfinished goes at
+  the next start;
+- before a newer version opens worlds of an older format, it copies them into `backups/`. A copy
+  that fails stops the launch, and the player is asked again.
 
 The window: a side bar (the rustcraft account with the face of the skin the game wears, the
 friends, What's new, Settings), and over every page the game's header with three tabs, which

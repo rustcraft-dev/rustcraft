@@ -536,9 +536,9 @@ impl App {
             return;
         }
         let progress = Arc::new(Progress::default());
-        let (layout, shared) = (self.layout.clone(), progress.clone());
+        let (layout, shared, t) = (self.layout.clone(), progress.clone(), self.t);
         let job = Job::spawn(ctx, move || {
-            let folder = install::install(&layout, &build, &shared).map_err(|e| e.to_string())?;
+            let folder = install::install(&layout, &build, &shared).map_err(|e| e.text(t))?;
             install::takes_official_flag(&folder);
             Ok(folder)
         });
@@ -979,7 +979,7 @@ impl App {
             return;
         }
         let progress = Arc::new(Progress::default());
-        let (updater, shared) = (self.updater.clone(), progress.clone());
+        let (updater, shared, t) = (self.updater.clone(), progress.clone(), self.t);
         self.update = Some(Update {
             version: entry.version.clone(),
             progress,
@@ -987,7 +987,7 @@ impl App {
                 updater
                     .prepare(&entry, &shared)
                     .map(|p| p.version)
-                    .map_err(|e| e.to_string())
+                    .map_err(|e| e.text(t))
             }),
             manual,
         });

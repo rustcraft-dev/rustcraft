@@ -81,13 +81,13 @@ pub fn restart(app: &mut App, ctx: &egui::Context) {
 fn install_prepared(app: &mut App, ctx: &egui::Context, prepared: Prepared) {
     let progress = Arc::new(Progress::default());
     progress.set(Stage::Verifying);
-    let updater = app.updater.clone();
+    let (updater, t) = (app.updater.clone(), app.t);
     let version = prepared.version.clone();
     app.startup = Some(Startup::new(Phase::Installing {
         version,
         progress,
         job: Some(Job::spawn(ctx, move || {
-            updater.install(&prepared).map_err(|e| e.to_string())
+            updater.install(&prepared).map_err(|e| e.text(t))
         })),
     }));
 }
@@ -110,15 +110,14 @@ pub fn poll(app: &mut App, ctx: &egui::Context) {
                 // An index read from the cache says nothing of today's launcher: the window
                 app.launcher_offered().cloned().map(|entry| {
                     let progress = Arc::new(Progress::default());
-                    let (updater, shared) = (app.updater.clone(), progress.clone());
+                    let (updater, shared, t) = (app.updater.clone(), progress.clone(), app.t);
                     Phase::Installing {
                         version: entry.version.clone(),
                         progress,
                         job: Some(Job::spawn(ctx, move || {
-                            let prepared = updater
-                                .prepare(&entry, &shared)
-                                .map_err(|e| e.to_string())?;
-                            updater.install(&prepared).map_err(|e| e.to_string())
+                            let prepared =
+                                updater.prepare(&entry, &shared).map_err(|e| e.text(t))?;
+                            updater.install(&prepared).map_err(|e| e.text(t))
                         })),
                     }
                 })

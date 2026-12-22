@@ -18,6 +18,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{
     forge::{Forge, InstalledFile},
+    i18n::{self, Texts},
     index::{Build, File},
     net,
     paths::Layout,
@@ -118,6 +119,23 @@ impl std::fmt::Display for Error {
             Error::NoGameInArchive => write!(f, "the archive holds no game"),
             Error::Network(e) => write!(f, "network: {e}"),
             Error::Io(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+impl Error {
+    /// What the player reads, in their language. The words of the system or of the network layer
+    /// stay as they are.
+    pub fn text(&self, t: &Texts) -> String {
+        match self {
+            Error::NoBuildForThisSystem => t.no_build_for_system.into(),
+            Error::Checksum => t.error_damaged.into(),
+            Error::Signature => t.error_signature.into(),
+            Error::NoGameInArchive => t.error_no_game.into(),
+            Error::Network(e) => i18n::fill(t.error_network, &[e]),
+            Error::Io(e) if e.kind() == io::ErrorKind::StorageFull => t.error_disk_full.into(),
+            // never shown: the player asked for it
+            Error::Cancelled | Error::Io(_) => self.to_string(),
         }
     }
 }
@@ -1427,6 +1445,31 @@ pub(crate) mod tests {
                     "{full:?}"
                 );
                 assert!(decode_checked(&file, &part, &dir.path().join("whole")).is_ok());
+            }
+        }
+    }
+
+    #[test]
+    fn why_an_install_failed_is_told_in_the_language_of_the_player() {
+        let errors = [
+            Error::NoBuildForThisSystem,
+            Error::Checksum,
+            Error::Signature,
+            Error::NoGameInArchive,
+            Error::Network("timeout".into()),
+            Error::Io(io::ErrorKind::StorageFull.into()),
+        ];
+        let english = i18n::of(crate::config::Language::English);
+        for language in crate::config::Language::ALL {
+            let t = i18n::of(language);
+            let told: HashSet<String> = errors.iter().map(|e| e.text(t)).collect();
+            assert_eq!(told.len(), errors.len(), "two causes read the same");
+            // what the network layer says stays, to be reported
+            assert!(told.iter().any(|text| text.contains("timeout")));
+            if language != crate::config::Language::English {
+                for error in &errors {
+                    assert_ne!(error.text(t), error.text(english), "{}", language.code());
+                }
             }
         }
     }
