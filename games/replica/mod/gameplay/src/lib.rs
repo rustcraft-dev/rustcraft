@@ -116,6 +116,9 @@ struct Replica {
     /// again when they look back at the model.
     #[serde(default)]
     overlooked: Vec<(PlayerId, [usize; 3])>,
+    /// The block each bot is about to lay or take away.
+    #[serde(default)]
+    hands: Vec<bots::Hand>,
 }
 
 /// A text of the lang files of `common`, to send.
@@ -246,6 +249,7 @@ impl Replica {
         client::play_sound("ui/boss_bar", MIDDLE, 1.0);
         self.step = Step::Build;
         self.overlooked.clear();
+        self.hands.clear();
         self.until = ctx.elapsed_ticks() + secs * TICKS_PER_SECOND;
     }
 
@@ -473,6 +477,7 @@ impl Game for Replica {
             until: 0,
             builders: Vec::new(),
             overlooked: Vec::new(),
+            hands: Vec::new(),
         }
     }
 

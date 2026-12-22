@@ -1,15 +1,17 @@
-//! Replica's bots: each stands before its pad, looks at the model while it shows, then lays its
-//! copy a block at a time, layer after layer from the bottom up, at the pace of a quick player;
-//! now and then it lays a wrong colour. A bot lays its blocks through the game
-//! (`world::set_block`, scored as a player's), not from an inventory: aiming at the face of a
-//! block for each cell of a model is more than the orders of a bot say.
+//! Replica's bots: each looks at the model while it shows, then lays its copy a block at a time,
+//! layer after layer from the bottom up, at the pace of a quick player. It walks round its pad
+//! to the side of the block it is at, takes the wool in hand and lays it as a player does, where
+//! its look can reach; a cell it cannot aim at in time the game fills for it (`world::set_block`,
+//! scored as a player's), its wool taken.
 //!
-//! Each builds its way: its own order within a layer (along a row or a column, from one corner
-//! or the other, from its id), its pace and its mistakes as good, tilted and tired as it is. A
-//! wrong block is mostly put right at once, but now and then it goes unnoticed: the bot sees it
-//! when it looks back at the model, which it does every few blocks, and always once the rest of
-//! its copy is done, so that it finishes.
+//! It remembers a few blocks of the model at a time (`common::memory`), the last ones less sure,
+//! then looks back at it: a lapse gives a block the colour of one beside it. Each builds its
+//! way: its own order within a layer (along a row or a column, from one corner or the other,
+//! from its id), its pace and its mistakes as good, tilted and tired as it is. A wrong block is
+//! mostly put right at once, but now and then it goes unnoticed: the bot sees it when it looks
+//! back at the model, and always once the rest of its copy is done, so that it finishes.
 
+use common::memory;
 use common::{Colour, BUILD_LAYERS, SIDE};
 use rustcraft_minigame_kit::bot_ai::{self, BotMind};
 use rustcraft_minigame_kit::Ctx;
@@ -20,14 +22,14 @@ use crate::{at, pos, Replica, Step};
 
 /// The ticks between two blocks of a bot, at least, how many more for a weak or tired one, and
 /// a spread.
-const PACE_TICKS: u64 = 8;
+const PACE_TICKS: u64 = 4;
 const PACE_SLOW: f32 = 8.0;
 const PACE_SPREAD: u64 = 8;
+/// The ticks a bot tries to lay a block itself, before the game does it.
+const HAND_TICKS: u64 = 24;
 /// The chance of a wrong colour at each block, for an average player at ease.
 const MISTAKE: f32 = 0.06;
-/// The blocks between two looks back at the model, at least and at most (from the bot's
-/// leaning), and how long a look lasts, in ticks.
-const LOOK_EVERY: (f32, f32) = (6.0, 18.0);
+/// How long a look back at the model lasts, in ticks.
 const LOOK_TICKS: (u64, u64) = (20, 50);
 /// What `BotMind::cell` holds while the bot looks back at the model, until `BotMind::until`.
 const LOOKING: [i32; 3] = [1, 0, 0];
@@ -35,10 +37,28 @@ const LOOKING: [i32; 3] = [1, 0, 0];
 const ROWS_FIRST: u64 = 0x5E01;
 const FROM_X: u64 = 0x5E02;
 const FROM_Z: u64 = 0x5E03;
-const LOOKS: u64 = 0x5E04;
 const WRONG: u64 = 0x5E11;
 const UNNOTICED: u64 = 0x5E12;
 const LOOK_LENGTH: u64 = 0x5E13;
+
+/// The block a bot is about to lay in a cell of its copy, or to take away (no colour), and the
+/// tick at which it stops trying by itself. The colour is its place in `Colour::ALL`.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct Hand {
+    bot: PlayerId,
+    cell: [usize; 3],
+    put: Option<u8>,
+    until: u64,
+}
+
+impl Hand {
+    fn colour(&self) -> Option<Colour> {
+        Colour::ALL.get(self.put? as usize).copied()
+    }
+}
+
+/// The slot a bot holds its wool in.
+const WOOL_SLOT: u8 = 0;
 
 /// The order a bot lays the cells of a layer in: along x or along z first, each from either
 /// end.
@@ -108,6 +128,7 @@ impl Replica {
             ..standing()
         };
         if !building {
+            self.hands.retain(|h| h.bot != bot);
             ctx.host.order_bot(bot, &at_model);
             return;
         }
@@ -123,6 +144,7 @@ impl Replica {
             self.overlooked.retain(|&(of, _)| of != bot);
         }
         let origin = plot.build_origin();
+        self.finish_hand(ctx, bot, origin, &mut mind);
         let fix = match self.next_fix(bot, origin) {
             Some(fix) => Some(fix),
             // the rest done: a look back at the model shows what it missed
@@ -134,49 +156,145 @@ impl Replica {
             }
             None => None,
         };
-        let look_at = fix.map(|(cell, _)| {
-            let [x, y, z] = at(origin, cell);
-            bot_ai::v(x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5)
-        });
-        ctx.host.order_bot(
-            bot,
-            &Orders {
-                goal: Some(stand),
-                look_at,
-                ..standing()
-            },
-        );
-        if now < mind.until {
-            return;
-        }
-        let temper = ctx.temper(bot);
-        mind.step += 1;
-        let seed = bot ^ (u64::from(mind.step) << 20);
-        let slow = PACE_SLOW * ((1.0 - temper.skill).clamp(0.0, 1.0) + 0.5 * temper.fatigue);
-        mind.until = now + PACE_TICKS + slow as u64 + bot_ai::noise(seed) % PACE_SPREAD;
-        // every few blocks, a look back at the model
-        let (least, most) = LOOK_EVERY;
-        let every = (least + (most - least) * bot_ai::leaning(bot, LOOKS)) as u32;
-        if mind.step.is_multiple_of(every.max(1)) {
-            self.look_back(ctx, bot, &mut mind);
-        }
-        ctx.set_mind(bot, mind);
         let Some((cell, wanted)) = fix else {
+            ctx.host.order_bot(bot, &at_model);
             return;
         };
-        let mistake = MISTAKE * (0.5 + (1.0 - temper.skill).clamp(0.0, 1.0) + temper.tilt);
-        let put = match wanted {
-            Some(_) if bot_ai::roll(ctx, bot, WRONG) < mistake => {
-                Some(Colour::ALL[(bot_ai::noise(seed ^ 7) % Colour::ALL.len() as u64) as usize])
+        let feet = bot_ai::feet(ctx, bot).unwrap_or(stand);
+        let beside = bot_ai::v_of(memory::stand(plot, [feet.x, feet.z], cell));
+        let target = pos(at(origin, cell));
+        let here = world::get_block(target);
+        // a wrong block there: it goes first
+        let hand = self.hands.iter().find(|h| h.bot == bot && h.cell == cell);
+        let put = match hand {
+            Some(hand) => hand.colour(),
+            None => {
+                if now < mind.until {
+                    // between two blocks: on its way to the next
+                    let orders = Orders {
+                        goal: Some(beside),
+                        look_at: Some(middle(target)),
+                        ..standing()
+                    };
+                    ctx.host.order_bot(bot, &orders);
+                    return;
+                }
+                let put = self.recalled(ctx, bot, &mind, cell, wanted);
+                self.hands.retain(|h| h.bot != bot);
+                self.hands.push(Hand {
+                    bot,
+                    cell,
+                    put: put.map(|colour| colour as u8),
+                    until: now + HAND_TICKS,
+                });
+                if let Some(colour) = put {
+                    self.take_in_hand(ctx, bot, colour);
+                }
+                put
             }
-            other => other,
         };
+        let orders = Orders {
+            goal: Some(beside),
+            look_at: Some(middle(target)),
+            mine: (here != AIR).then_some(target),
+            place: (here == AIR && put.is_some()).then_some(target),
+            slot: Some(WOOL_SLOT),
+            ..standing()
+        };
+        ctx.host.order_bot(bot, &orders);
+    }
+
+    /// The block the bot `bot` was at, laid as it meant to, or whose time is up and the game lays
+    /// for it: on to the next.
+    fn finish_hand(&mut self, ctx: &mut Ctx, bot: PlayerId, origin: [i32; 3], mind: &mut BotMind) {
+        let Some(index) = self.hands.iter().position(|h| h.bot == bot) else {
+            return;
+        };
+        let hand = &self.hands[index];
+        let (cell, put, until) = (hand.cell, hand.colour(), hand.until);
+        let target = pos(at(origin, cell));
+        let here = world::get_block(target);
+        let laid = (here == AIR) == put.is_none() && self.colour(here) == put;
+        if !laid && ctx.elapsed_ticks() < until {
+            return;
+        }
+        self.hands.remove(index);
+        let wanted = self.model().at(cell);
+        if !laid {
+            // out of its look: done for it, its wool taken
+            if let Some(old) = self.colour(here) {
+                ctx.host.give_item(bot, self.item(old), 1);
+            }
+            if let Some(colour) = put {
+                players::take_item(bot, self.item(colour), 1);
+            }
+            let block = put.map_or(AIR, |colour| self.wools[colour as usize].0);
+            world::set_block(target, block);
+            self.scored(ctx, bot, wanted, put);
+        }
+        self.next_block(ctx, bot, mind);
         if put != wanted && bot_ai::blunders(ctx, bot, UNNOTICED) {
             self.overlooked.push((bot, cell));
         }
-        let block = put.map_or(AIR, |colour| self.wools[colour as usize].0);
-        world::set_block(pos(at(origin, cell)), block);
-        self.scored(ctx, bot, wanted, put);
+        ctx.set_mind(bot, *mind);
+    }
+
+    /// What the bot `bot` remembers of `cell`, which holds `wanted` in the model: the blocks laid
+    /// since its last look are counted by `BotMind::step`.
+    fn recalled(
+        &self,
+        ctx: &Ctx,
+        bot: PlayerId,
+        mind: &BotMind,
+        cell: [usize; 3],
+        wanted: Option<Colour>,
+    ) -> Option<Colour> {
+        let temper = ctx.temper(bot);
+        let unsure = 0.5 + (1.0 - temper.skill).clamp(0.0, 1.0) + temper.tilt;
+        let span = memory::span(temper.skill, temper.fatigue);
+        let lapse = memory::lapse(mind.step, span, MISTAKE * unsure);
+        if wanted.is_none() || bot_ai::roll(ctx, bot, WRONG) >= lapse {
+            return wanted;
+        }
+        let pick = bot_ai::noise(bot ^ ctx.elapsed_ticks());
+        memory::mixed_up(self.model(), cell, pick).or(wanted)
+    }
+
+    /// The wool of `colour` in the hand of the bot `bot`, the others kept.
+    fn take_in_hand(&self, ctx: &mut Ctx, bot: PlayerId, colour: Colour) {
+        let held: Vec<(ItemId, u32)> = self
+            .model()
+            .colours()
+            .into_iter()
+            .map(|(colour, _)| self.item(colour))
+            .map(|item| (item, players::count_item(bot, item)))
+            .collect();
+        let wool = self.item(colour);
+        ctx.host.clear_inventory(bot);
+        // one at least: a block it broke may not be back in its hand yet
+        let count = held
+            .iter()
+            .find(|(item, _)| *item == wool)
+            .map_or(0, |h| h.1);
+        ctx.host.set_slot(bot, WOOL_SLOT, wool, count.max(1));
+        for (item, count) in held {
+            if item != wool && count > 0 {
+                ctx.host.give_item(bot, item, count);
+            }
+        }
+    }
+
+    /// A block done: the bot rests before the next, and looks back at the model once it has
+    /// laid what it remembered.
+    fn next_block(&self, ctx: &Ctx, bot: PlayerId, mind: &mut BotMind) {
+        let now = ctx.elapsed_ticks();
+        let temper = ctx.temper(bot);
+        mind.step += 1;
+        let slow = PACE_SLOW * ((1.0 - temper.skill).clamp(0.0, 1.0) + 0.5 * temper.fatigue);
+        mind.until = now + PACE_TICKS + slow as u64 + bot_ai::noise(bot ^ now) % PACE_SPREAD;
+        if mind.step >= memory::span(temper.skill, temper.fatigue) {
+            self.look_back(ctx, bot, mind);
+        }
     }
 
     /// The bot `bot` looks back at the model for a moment.
@@ -184,6 +302,12 @@ impl Replica {
         let (least, most) = LOOK_TICKS;
         let length = bot_ai::roll(ctx, bot, LOOK_LENGTH) * (most - least) as f32;
         mind.cell = Some(LOOKING);
+        mind.step = 0;
         mind.until = ctx.elapsed_ticks() + least + length as u64;
     }
+}
+
+/// The middle of a block.
+fn middle(at: BlockPos) -> Vec3 {
+    bot_ai::v(at.x as f32 + 0.5, at.y as f32 + 0.5, at.z as f32 + 0.5)
 }

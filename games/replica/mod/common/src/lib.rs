@@ -7,6 +7,8 @@
 //! A plain library with no import of the game, tested natively: its tests check that every model
 //! fits its pad, shows each of its blocks and can be built from the ground up.
 
+pub mod memory;
+
 /// The height of the glass floor of the box the players wait and watch from: the block a new
 /// player of a void world stands on (the server's `VOID_SPAWN_HEIGHT`).
 pub const BOX_Y: i32 = 64;
