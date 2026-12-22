@@ -42,6 +42,7 @@ const STEPS: &[&str] = &[
     "settings",
     "signed-out",
     "worlds",
+    "worlds-not-copied",
     "crash",
     "sign-in",
     "sign-up",
@@ -635,6 +636,17 @@ fn enter(app: &mut App, ctx: &egui::Context, step: &str) {
                     sample("Creative", 7),
                 ],
             )));
+        }
+        "worlds-not-copied" => {
+            app.tab = Tab::Play;
+            // a world that is nowhere: its copy fails
+            let world = crate::worlds::World {
+                name: "Home".into(),
+                path: PathBuf::new(),
+                format: Some(8),
+                size: 48_000_000,
+            };
+            app.back_up_then_launch(ctx, "nightly", &nightly, vec![world]);
         }
         "crash" => {
             app.dialog = Some(Dialog::Crash(dialogs::Crash {
