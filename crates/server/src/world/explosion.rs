@@ -19,7 +19,10 @@ use bevy_renet::RenetServer;
 use rand::Rng;
 use shared::{
     messages::{PlayerId, PrimedTntView, ServerToClientMessage, BLAST_HEARD},
-    players::{blocks::BrokenBlock, game_mode::DamageSource},
+    players::{
+        blocks::{remove_broken_block, BrokenBlock},
+        game_mode::DamageSource,
+    },
     world::{
         explosion::{
             blast_cells, blast_damage, blast_push, exposure, impact, is_tnt, CHAIN_FUSE_TICKS,
@@ -341,6 +344,8 @@ fn break_around(
     for cell in cells {
         let cell = globes.cell(cell);
         let Some(block) = map.chunks.get_block(cell).copied() else {
+            // gone with the other half of its door or its bed, which dropped it
+            broken_cells.push(cell);
             continue;
         };
         if is_tnt(&block) {
@@ -352,7 +357,7 @@ fn break_around(
         }
         let contents = map.chunks.take_container(cell);
         let furnace = map.chunks.take_furnace(cell);
-        map.chunks.remove_block(cell);
+        remove_broken_block(&mut map.chunks, cell, &block);
         broken_cells.push(cell);
         let broken = BrokenBlock {
             position: cell,
@@ -839,5 +844,49 @@ mod tests {
             &mut StdRng::seed_from_u64(1),
         );
         assert!(map.chunks.portals().is_empty());
+    }
+
+    #[test]
+    fn a_blast_takes_both_halves_of_a_door_or_a_bed_and_drops_it_once_at_most() {
+        use shared::world::decor::{bed_head_step, BED_HEAD};
+        let at = IVec3::new(8, 1, 8);
+        let front = |id, level| BlockData {
+            level,
+            ..BlockData::new(id, BlockDirection::Front)
+        };
+        // each door of the content by its lower half, and each bed by its foot
+        let mut halves = Vec::new();
+        for id in BlockId::all() {
+            if let Some(top) = id.door_top() {
+                halves.push((front(id, 0), at + IVec3::Y, front(top, 0)));
+            }
+            if id.is_bedroll() {
+                let head = at + bed_head_step(BlockDirection::Front);
+                halves.push((front(id, 0), head, front(id, BED_HEAD)));
+            }
+        }
+        assert!(!halves.is_empty());
+        let mut dropped = 0;
+        for (seed, (half, other_at, other)) in (0..).zip(halves) {
+            for reached in [HashSet::from([at]), HashSet::from([at, other_at])] {
+                let mut map = floor();
+                map.chunks.set_block(at, half);
+                map.chunks.set_block(other_at, other);
+                let blast = Blast {
+                    only: Some(reached.clone()),
+                    ..Blast::tnt(at.as_vec3() + Vec3::new(0.5, 0.5, 2.5))
+                };
+                let mut rng = StdRng::seed_from_u64(seed);
+                explode(&mut map, &WorldRules::default(), &blast, &mut rng);
+                // a door too strong for the blast stands, whole
+                let [stands, other_stands] =
+                    [at, other_at].map(|cell| map.chunks.get_block(cell).is_some());
+                assert_eq!(stands, other_stands, "{half:?}, {reached:?}");
+                let nb = map.dropped_items.ids().len();
+                assert!(nb <= 1, "{half:?} drops {nb} times");
+                dropped += nb;
+            }
+        }
+        assert!(dropped > 0);
     }
 }
