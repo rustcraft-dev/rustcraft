@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 pub mod bots;
 pub mod challenges;
 pub mod shop;
+pub mod styles;
 pub mod timeline;
 
 pub const TICKS_PER_SECOND: u64 = 20;
@@ -504,6 +505,9 @@ pub const SAPLINGS: [&str; 6] = [
     "acacia_sapling",
     "apple_sapling",
 ];
+
+/// What a bot sows, each the item and the crop's harvest.
+pub const SEEDS: [&str; 3] = ["carrot", "potato", "rye"];
 
 /// The stage a crop or a bush grows into on a gust of the Fertile winds, none for a ripe one or
 /// anything else (the game's `growth::next_stage`, with the berries).

@@ -139,6 +139,10 @@ pub const SMELTING: [Recipe; 5] = [
     r("rye", 3, "rye_bread", 1),
 ];
 
+/// The stone a builder smelts from its spare cobblestone, and the hoe a farmer tills with.
+pub const STONE: Recipe = r("cobblestone", 3, "stone", 3);
+pub const HOE: Recipe = r("cobblestone", 2, "stone_hoe", 1);
+
 /// The pickaxes, the best first.
 pub const PICKAXES: [&str; 4] = [
     "diamond_pickaxe",
@@ -147,10 +151,6 @@ pub const PICKAXES: [&str; 4] = [
     "wooden_pickaxe",
 ];
 
-/// The blocks a bot widens its island with, the first it holds first: its dirt, then the
-/// cobblestone past what it keeps.
-pub const FILLERS: [&str; 2] = ["dirt", "cobblestone"];
-
 /// The cobblestone a bot keeps for its building and its Stonecutter: it sells only past it.
 pub const KEEP_COBBLESTONE: u32 = 16;
 
@@ -158,12 +158,14 @@ pub const KEEP_COBBLESTONE: u32 = 16;
 /// gets of its crafting, of its merchant and of its challenges. Its hotbar is put in order from
 /// them (`gameplay::bots`), which empties its inventory first: an item not named here would be
 /// lost.
-pub const HELD: [&str; 40] = [
+pub const HELD: [&str; 42] = [
     "wooden_pickaxe",
     "stone_pickaxe",
     "iron_pickaxe",
     "diamond_pickaxe",
+    "stone_hoe",
     "cobblestone",
+    "stone",
     "dirt",
     "furnace",
     "oak_sapling",

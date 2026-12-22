@@ -529,7 +529,8 @@ watch over a bot that no longer gets on (`Watch`). The game says what each cell 
 | Replica | Look at the model, then copy it a block at a time at a quick player's pace, layer after layer from the bottom up, with a wrong colour now and then, mostly put right at once. They lay their blocks through the game, not from an inventory. Each has its order within a layer (along x or z first, from either end), a pace and mistakes as good, tilted and tired as it is; a wrong block now and then goes unnoticed until the bot looks back at the model, every 6 to 18 blocks for 1 to 2.5 s, and always once the rest is done, so that it finishes. |
 | The Descent | Companions: keep by the nearest player, strike the mobs of the hall and the guardian in sight, and stand where their player stands at the camp. While their player has not chosen, they wait on the pad they would choose: the well for a bold one with little loot at stake, the rope for a careful one or with much carried (the choice stays the players'). A greedy one takes the relics and embers within 8 blocks of its player when no mob is in sight; a careful one at low health stops striking and keeps by its player. |
 | Bed Wars | Play by the plan of their team (`common::tactics::deal_plans`, dealt at the start of the round): about a third of the teams rush with TNT within a minute and a half, the others throw fireballs, keep a bunker, take the diamonds first or lay siege late; about one in four leaves a side of its bed bare. Each plan deals its roles (`bot_team::deal_roles`: raider, escort, keeper, runner; a lone bot, beside a human or not, does it all in turn), its shopping list (`tactics::wish`) and what shuts its bed in as the round goes on (`tactics::shell`: eight cells of wool, then clay round them, then wool again, over a heart of copper, which no blast breaks: early for a fortress, a siege or a team after the diamonds, with the bunker for the others), mended after an attack and between two raids (`tactics::raid_rest`). A team with a person in it is spared (`tactics::Ease`, by the difficulty): one team of bots at a time goes for it in Relaxed, one or two in Normal, as many as like in Tough, and none sets out for it before 2 min 30 in Relaxed and 1 min 35 in Normal. A raid follows its way across the map (`tactics::Ways`, the bridges already laid first), sets its TNT against the shell, backs off while it burns, and breaks the bed by hand through the breach; copper sends a bot with no pickaxe home to buy one. They throw fireballs at who bridges, at who keeps the bed they raid and at the shell itself, never close by nor twice in a row at the same one, cut the bridge a foe comes on, run from a lit TNT, help a teammate struck near them, eat a golden apple or fall back when low, fetch diamonds for the upgrades of their team, and hunt once their own bed is gone. A siege fetches a crystal for a bridge egg and comes by a bridge of its own. They leave the blocks a person of their team laid, get out of the way of the dragons, and rise on a column of blocks before the void. They miss as they are good: a TNT that opens a corner only, a fireball beside the bridge, a base left empty. One line a team in the log at the end of a round tells its plan and what it did. |
-| Skyblock | Mine their generator beside it and pick up its stone; deliver at their merchant the challenges and the order they hold the items for; sell their ingots and coal, and their cobblestone a batch in two; buy the Forge tiers, then Expansion once their island fills its zone; lay a furnace, plant their saplings, and widen their island a cell at a time from the middle out. No crafting: the game gives them a stone pickaxe, a furnace, an iron pickaxe and their ores smelted, slowly. They pause now and then, a weak or tired one longer: a beginner's island. |
+| Skyblock | Live on their island each in its style, from its id (`common::styles`): a miner keeps at its generator and buys the Forge tiers first, a farmer tills, sows and reaps a field, a builder widens its island and lays blocks worth points. They pick the challenges of their style, sell to the merchant what they have too much of, buy from the travelling one what serves them, and leave their work for the stars that fall near when the sky sends some. No crafting: the game gives them their tools, a furnace and their ores smelted, slowly. They pause now and then, a weak or tired one longer: a beginner's island. |
+| The Room Without Up | Keep to their wall and shoot a foe in sight, none hidden behind the cover, or wait bow drawn for a frozen one about to thaw, the better they are the more (`common::tactics::prey`); aim where it was as they began to draw, and off it; stab one within reach. |
 
 The Skyway has no bots yet: each of its sections asks for a move (the slide's long jump, the
 mantle, the wall kick, the ice axes, the chain grapple, the Ember Wings: a use of an item or a
@@ -1514,20 +1515,23 @@ island, done in the round), `orders` (delivered, first or second), `ores` (mined
 generator) and `coins` (earned by sales).
 
 **Bots** (`mod/gameplay/src/bots.rs`). The option Bots fills the islands nobody holds. A bot
-plays a beginner's island: it mines its generator standing beside it (`Island::mine_stand`,
-re-issuing `mine` while the cell holds stone or ore) and picks up what pops out; keeps its first
-64 cobblestone for the Stonecutter; delivers at its merchant (through the game's `/buy`, no shop
-on screen) any challenge or order it holds the items for; sells its ingots, coal and diamonds
-(those not wanted by a challenge open to it), and its cobblestone past what it keeps, a batch sold
-and the next laid in turns while it wants coins; buys the next Forge tier, and Expansion once its
-island fills its zone; lays its furnace and plants its saplings on spots of its island; and widens
-its island with dirt, then cobblestone, a cell at a time from the middle out, each laid from the
-edge of a cell of the island or laid before (`Island::widen_cells`); a cell that does not take its
-block in 6 s is left for the round. Bots have no crafting: every 12 s the gameplay gives a bot
-what its crafting would (`common::bots`: a stone pickaxe for 3 cobblestone, a furnace for 8 until
-it laid one, an iron pickaxe for 3 iron ingots from Forge II, then an ore smelted or three rye
-baked once its furnace stands), and puts its hotbar in order (its best pickaxe, the blocks it
-lays, its furnace or a sapling; its inventory is emptied and given again from `bots::HELD`). Now
+plays a beginner's island in the style of its taste (`common::styles`): a miner climbs the Forge
+and shows off its blocks, a farmer tills a field (hoe, seeds, compost, harvest, a plot at a time)
+and buys the Fertile winds, a builder smelts its cobblestone into stone, widens its island with
+it and walls a hut. All mine their generator standing beside it (`Island::mine_stand`,
+re-issuing `mine` while the cell holds stone or ore) and pick up what pops out; keep their first
+64 cobblestone for the Stonecutter; deliver at their merchant (through the game's `/buy`, no shop
+on screen) any challenge or order they hold the items for, and save the items of those their
+style pursues (`Style::pursues`); sell the rest; walk over their island for the stars of a
+Starfall, a weak one late; buy the next step of their plan (`styles::purchase`), waiting for the
+half price of the travelling merchant when he comes soon if they have the foresight, and turn
+their last coins into blocks of the showcase; lay their furnace and plant their saplings; and
+widen their island a cell at a time from the middle out, each laid from the edge of a cell of the
+island or laid before (`Island::widen_cells`); a cell that does not take its block in 6 s is left
+for the round. Bots have no crafting: every few seconds the gameplay gives a bot what its
+crafting would (`common::bots`: a stone pickaxe, a hoe, a furnace, an iron pickaxe, then an ore
+smelted or rye baked once its furnace stands), and puts its hotbar in order (its inventory is
+emptied and given again from `bots::HELD`). Now
 and then a bot stands still a moment (`bot_ai::hesitation`), a weak or tired one longer: its
 level grows as a beginner's, below a player who farms and builds. Bots report no stats.
 

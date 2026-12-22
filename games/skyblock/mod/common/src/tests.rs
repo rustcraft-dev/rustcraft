@@ -643,15 +643,21 @@ fn a_bot_widens_its_island_from_its_middle_never_into_the_basin() {
         }
     }
     // the recipes take what a bot holds, and give it
-    use bots::{FURNACE, HELD, IRON_PICKAXE, PICKAXES, SMELTING, STONE_PICKAXE};
+    use bots::{FURNACE, HELD, HOE, IRON_PICKAXE, PICKAXES, SMELTING, STONE, STONE_PICKAXE};
     for r in SMELTING
         .iter()
-        .chain(&[FURNACE, IRON_PICKAXE, STONE_PICKAXE])
+        .chain(&[FURNACE, HOE, IRON_PICKAXE, STONE, STONE_PICKAXE])
     {
         assert!(HELD.contains(&r.takes) && HELD.contains(&r.gives), "{r:?}");
     }
     for p in PICKAXES {
         assert!(HELD.contains(&p));
+    }
+    for filler in styles::Style::ALL.iter().flat_map(|s| s.fillers()) {
+        assert!(HELD.contains(filler));
+    }
+    for (_, goods, ..) in timeline::TRAVELLER {
+        assert!(HELD.contains(&goods), "{goods}");
     }
     for c in &challenges::CHALLENGES {
         assert!(HELD.contains(&c.reward.0), "{}", c.name);

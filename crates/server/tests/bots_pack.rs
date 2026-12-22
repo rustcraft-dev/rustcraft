@@ -1222,7 +1222,7 @@ fn skyblock_alone_with_a_bot() {
     let block = |name: &str| shared::world::BlockId::from_name(name).unwrap();
     // the blocks the bot laid on the top level of its island, around it
     let laid = |app: &App| {
-        let (cobblestone, dirt) = (block("cobblestone"), block("dirt"));
+        let fillers = ["cobblestone", "dirt", "stone"].map(block);
         let mut n = 0;
         for x in -64..=-40 {
             for z in -12..=12 {
@@ -1230,12 +1230,13 @@ fn skyblock_alone_with_a_bot() {
                     .chunks
                     .get_block(IVec3::new(x, 64, z))
                     .map(|b| b.id);
-                n += usize::from(at == Some(cobblestone) || at == Some(dirt));
+                n += usize::from(at.is_some_and(|at| fillers.contains(&at)));
             }
         }
         n
     };
-    assert_eq!(laid(&app), 0, "the island as saved");
+    // what of it the island holds as saved
+    let saved = laid(&app);
     // it mines its generator, picks up its stone and widens its island with it
     until(&mut app, 5 * 60 * 20, "the bot's island widened", |app| {
         let now = app.world().resource::<server::ServerTime>().0;
@@ -1248,11 +1249,11 @@ fn skyblock_alone_with_a_bot() {
                 .collect();
             eprintln!("{now} laid {} held {held:?}", laid(app));
         }
-        laid(app) >= 8
+        laid(app) >= saved + 8
     });
     // and goes on widening it within the round: no need to play the round to its end
     until(&mut app, 5 * 60 * 20, "16 blocks laid", |app| {
-        laid(app) >= 16
+        laid(app) >= saved + 16
     });
     // Ann leaves: the bot goes with her
     {

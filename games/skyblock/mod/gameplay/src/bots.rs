@@ -1,31 +1,37 @@
-//! Skyblock's bots: a beginner's island, believable at a glance. By priority, a bot
+//! Skyblock's bots: each runs its island in the style of its taste (`common::styles`): a miner
+//! climbs the Forge, a farmer tills a field, a builder lays stone and walls a hut. By priority,
+//! a bot
 //!
 //! - delivers at its merchant a challenge or the sky's order it holds the items for;
-//! - sells what it mined beyond what it keeps (ingots, coal, diamonds, the cobblestone past
-//!   what it builds with), then buys the next Forge tier, and Expansion once its island fills
-//!   its zone;
-//! - lays its furnace, plants its saplings;
-//! - widens its island with cobblestone, a cell at a time from the middle out, from the edge
-//!   of the cell before (`common::bots::widen_cells`);
-//! - and else mines its generator with its best pickaxe, standing beside it, picking up what
-//!   pops out.
+//! - walks over its island to pick up the stars of a Starfall, a weak one late;
+//! - buys the next step of its style's plan (`styles::purchase`: it waits for the travelling
+//!   merchant's half price when he comes soon), then blocks of the showcase, which it lays
+//!   along the edge of its island;
+//! - sells what it mined or grew beyond what it keeps for the challenges its style pursues and
+//!   for the order open;
+//! - lays its furnace, plants its saplings; a farmer works its field, a plot at a time, as a
+//!   player does: the hoe, the seed, compost, the harvest;
+//! - widens its island, a cell at a time from the middle out, from the edge of the cell before
+//!   (`common::bots::widen_cells`); a builder walls its hut once the ground of it is laid;
+//! - and else mines its generator with its best pickaxe, standing beside it.
 //!
 //! Bots have no crafting: every few seconds the gameplay gives a bot what its crafting would
 //! (`common::bots`: a stone pickaxe, a furnace, an ore smelted, rye baked), and puts its hotbar
-//! in order (the pickaxe, the blocks to lay, the furnace or the sapling). It keeps its first 64
-//! cobblestone for the Stonecutter while it is to do. As a person, a bot stops now and then
-//! (`bot_ai::hesitation`), and a weak or tired one more: its level grows as a beginner's.
+//! in order (the pickaxe, the blocks to lay, what it is about to use, the hoe). It keeps its
+//! first 64 cobblestone for the Stonecutter while it is to do. As a person, a bot stops now and
+//! then (`bot_ai::hesitation`), and a weak or tired one more: its level grows as a beginner's.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use common::bots::{
-    FILLERS, FURNACE, HELD, IRON_PICKAXE, KEEP_COBBLESTONE, PICKAXES, SMELTING, STONE_PICKAXE,
+    FURNACE, HELD, HOE, IRON_PICKAXE, KEEP_COBBLESTONE, PICKAXES, SMELTING, STONE, STONE_PICKAXE,
 };
 use common::challenges::{self, Goal};
-use common::shop::{Ware, COIN, EXPANSION_COSTS, FORGE_COSTS};
-use common::timeline::ORDER_OFFER;
+use common::shop::{Ware, COIN, FORGE_COSTS};
+use common::styles::{self, Chore, Plot, Purse, Style};
+use common::timeline::{Event, ORDER_OFFER};
 use rustcraft_minigame_kit::bot_ai::{self, BotMind};
 use rustcraft_minigame_kit::{Ctx, TICKS_PER_SECOND};
 use rustcraft_modapi::bots::{standing, Orders};
@@ -33,10 +39,27 @@ use rustcraft_modapi::prelude::*;
 
 use crate::{block, item, pos, Skyblock};
 
-/// The hotbar of a bot: its pickaxe, the blocks it lays, and its furnace or sapling.
+/// The hotbar of a bot: its pickaxe, the blocks it widens its island with, what it is about to
+/// lay or use (its furnace, a sapling, a seed, a block of the showcase), and its hoe.
 const PICK_SLOT: u8 = 0;
 const BLOCK_SLOT: u8 = 1;
-const PLANT_SLOT: u8 = 2;
+const USED_SLOT: u8 = 2;
+const HOE_SLOT: u8 = 3;
+/// The ticks between two looks of a farmer over its field, and between two checks that what it
+/// is to use is in its hand.
+const FIELD_TICKS: u64 = 10;
+const HAND_TICKS: u64 = 20;
+/// The seeds a farmer keeps to sow.
+const SEEDS_KEPT: u32 = 8;
+/// The ticks a bot walks toward each point of its sweep for the stars, the seconds it goes on
+/// after the last fell, and those a weak bot may take to notice the first.
+const SWEEP_TICKS: u64 = 40;
+const SWEEP_AFTER: u64 = 12;
+const NOTICE_SECS: f32 = 10.0;
+/// The seconds before the travelling merchant from which a bot saves for his half price.
+const SOON_SECS: u64 = 45;
+/// How good a bot must be to think of it.
+const FORESIGHT: f32 = 0.45;
 /// The seconds between two "crafts" of a bot.
 const CRAFT_SECS: u64 = 12;
 /// The ticks between the crafts of two bots.
@@ -52,6 +75,7 @@ const BATCH: u32 = 16;
 /// The salts of its draws.
 const PAUSE: u64 = 0x5B01;
 const PAUSE_AT: u64 = 0x5B02;
+const STYLE: u64 = 0x5B03;
 
 /// The bits of `BotMind::step`: it is building (until its blocks are gone), selling a batch of
 /// cobblestone, standing a moment (until `BotMind::until`); from the 8th bit, the batches it
@@ -72,25 +96,62 @@ enum Task {
         cell: [i32; 3],
         stand: [i32; 3],
         slot: u8,
+        item: Option<&'static str>,
     },
+    /// The item of `slot` used on the block `on`: the hoe, compost.
+    Use {
+        on: [i32; 3],
+        stand: [i32; 3],
+        slot: u8,
+        item: Option<&'static str>,
+    },
+    /// A crop broken.
+    Reap { cell: [i32; 3], stand: [i32; 3] },
+    /// Walking to a top block, for the stars that fell about it.
+    Walk([i32; 3]),
     /// Its generator mined.
     Mine,
     /// A cell of its widening that did not take its block, left for the round.
     Skip([i32; 3]),
 }
 
-/// A block laid in `cell` from over `stand`, the item of `slot` in hand; a cell that would not
-/// take it is left after a while, for the round.
-fn laying(mind: &mut BotMind, now: u64, cell: [i32; 3], stand: [i32; 3], slot: u8) -> Task {
+/// The task `task` on `cell`, given up after a while for the round.
+fn within(mind: &mut BotMind, now: u64, cell: [i32; 3], task: Task) -> Task {
     if mind.cell != Some(cell) {
         mind.cell = Some(cell);
         mind.until = now + CELL_TICKS;
     }
     if now < mind.until {
-        return Task::Lay { cell, stand, slot };
+        return task;
     }
     mind.cell = None;
     Task::Skip(cell)
+}
+
+/// `item` laid in `cell` from over `stand`.
+fn laying(
+    mind: &mut BotMind,
+    now: u64,
+    (cell, stand): ([i32; 3], [i32; 3]),
+    item: &'static str,
+) -> Task {
+    let task = Task::Lay {
+        cell,
+        stand,
+        slot: USED_SLOT,
+        item: Some(item),
+    };
+    within(mind, now, cell, task)
+}
+
+/// The style of a bot, for the whole round.
+fn style_of(bot: PlayerId) -> Style {
+    Style::of(bot_ai::leaning(bot, STYLE))
+}
+
+/// The middle of a block, at the height `up` in it.
+fn at_block([x, y, z]: [i32; 3], up: f32) -> Vec3 {
+    bot_ai::v(x as f32 + 0.5, y as f32 + up, z as f32 + 0.5)
 }
 
 /// The cells of a widening and the top block each is laid from (`Island::widen_cells`).
@@ -178,15 +239,24 @@ impl Skyblock {
             }
         }
         let before = mind.cell;
-        let task = self.bot_task(index, &mut mind, now);
+        let task = self.bot_task(ctx, index, &mut mind, now);
         ctx.set_mind(bot, mind);
         match task {
             Task::Skip(cell) => {
                 self.skipped.insert(cell);
                 return standing();
             }
-            // what it lays in hand before it goes
-            Task::Lay { cell, .. } if before != Some(cell) => self.tidy(ctx, index),
+            // what it lays or uses put in its hotbar before it goes, and again when its hand does
+            // not hold it (a plot sown after it was tilled)
+            Task::Lay { item: wanted, .. } | Task::Use { item: wanted, .. } => {
+                let fresh = mind.cell != before;
+                let missing = wanted.is_some_and(|name| {
+                    now.is_multiple_of(HAND_TICKS) && players::held(bot) != Some(item(name))
+                });
+                if fresh || missing {
+                    self.tidy(ctx, index, wanted);
+                }
+            }
             _ => {}
         }
         let island = common::island_of(self.islanders[index].team);
@@ -196,7 +266,7 @@ impl Skyblock {
                 let near = bot_ai::across(feet, over(stand)) <= SHOP_NEAR;
                 if near && now.is_multiple_of(BUY_TICKS) {
                     let _ = self.buy(ctx, bot, Some(id));
-                    self.tidy(ctx, index);
+                    self.tidy(ctx, index, None);
                 }
                 Orders {
                     goal: Some(over(stand)),
@@ -204,11 +274,35 @@ impl Skyblock {
                     ..standing()
                 }
             }
-            Task::Lay { cell, stand, slot } => Orders {
+            Task::Lay {
+                cell, stand, slot, ..
+            } => Orders {
                 goal: Some(over(stand)),
                 place: Some(pos(cell)),
                 sneak: bot_ai::across(feet, over(stand)) < 1.5,
                 slot: Some(slot),
+                ..standing()
+            },
+            Task::Use {
+                on, stand, slot, ..
+            } => {
+                let near = bot_ai::across(feet, over(stand)) < 1.0;
+                Orders {
+                    goal: Some(over(stand)),
+                    look_at: near.then(|| at_block(on, 0.9)),
+                    use_item: near,
+                    slot: Some(slot),
+                    ..standing()
+                }
+            }
+            Task::Reap { cell, stand } => Orders {
+                goal: Some(over(stand)),
+                mine: Some(pos(cell)),
+                slot: Some(PICK_SLOT),
+                ..standing()
+            },
+            Task::Walk(at) => Orders {
+                goal: Some(over(at)),
                 ..standing()
             },
             Task::Skip(_) => standing(),
@@ -217,11 +311,10 @@ impl Skyblock {
                 let here = world::get_block(pos(gen));
                 // stone or ore in the cell: broken; else it waits for the flow, looking at it
                 let solid = here != AIR && here != self.blocks.lava && here != self.blocks.water;
-                let [x, y, z] = gen;
                 Orders {
                     goal: Some(over(island.mine_stand())),
                     mine: solid.then(|| pos(gen)),
-                    look_at: Some(bot_ai::v(x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5)),
+                    look_at: Some(at_block(gen, 0.5)),
                     slot: Some(PICK_SLOT),
                     ..standing()
                 }
@@ -230,13 +323,15 @@ impl Skyblock {
     }
 
     /// What the bot `index` does now.
-    fn bot_task(&self, index: usize, mind: &mut BotMind, now: u64) -> Task {
+    fn bot_task(&self, ctx: &Ctx, index: usize, mind: &mut BotMind, now: u64) -> Task {
         let f = &self.islanders[index];
         let bot = f.player;
         let side = &self.sides[f.team];
         let island = common::island_of(f.team);
+        let style = style_of(bot);
         let holds = Holds::of(bot);
         let count = |name: &'static str| holds.count(name);
+        let secs = now / TICKS_PER_SECOND;
 
         // a challenge or the order it holds the items for
         for c in side.done.next() {
@@ -246,34 +341,64 @@ impl Skyblock {
                 }
             }
         }
-        if let Some(open) = self.order.as_ref().filter(|o| !o.takers.contains(&f.team)) {
-            let order = open.order();
+        let order = self
+            .order
+            .as_ref()
+            .filter(|o| !o.takers.contains(&f.team))
+            .map(|open| open.order());
+        if let Some(order) = order {
             if count(order.item) >= order.count {
                 return Task::Trade(ORDER_OFFER + u32::from(order.id));
             }
         }
 
-        // the upgrades it can pay
+        // the stars that fall on its island
+        let skill = ctx.temper(bot).skill;
+        if self.stars_about(secs, ((1.0 - skill) * NOTICE_SECS) as u64) {
+            mind.cell = None;
+            let points = island.sweep();
+            let i = (now / SWEEP_TICKS) as usize + index;
+            return Task::Walk(points[i % points.len()]);
+        }
+
+        // what it buys
         let coins = count(COIN);
         let forge = side.upgrades.forge as usize;
         let expansion = side.upgrades.expansion as usize;
         let widen = self.widen_cell(f.team, expansion);
         let full = widen.is_none();
-        if FORGE_COSTS.get(forge).is_some_and(|&cost| coins >= cost) {
-            return Task::Trade(Ware::Forge.id());
-        }
-        if full
-            && EXPANSION_COSTS
-                .get(expansion)
-                .is_some_and(|&cost| coins >= cost)
-        {
-            return Task::Trade(Ware::Expansion.id());
+        if coins > 0 {
+            let soon = self
+                .timeline
+                .iter()
+                .any(|m| m.event == Event::Merchant && secs < m.at && m.at <= secs + SOON_SECS);
+            let purse = Purse {
+                coins,
+                up: side.upgrades,
+                full,
+                traveller: self.traveller,
+                traveller_soon: soon && skill > FORESIGHT,
+                pickaxe: PICKAXES
+                    .iter()
+                    .position(|&p| count(p) > 0)
+                    .unwrap_or(PICKAXES.len()),
+                animals: side.animals,
+                seeds: common::SEEDS.iter().any(|&s| count(s) > 0),
+                left: self
+                    .clock(ctx)
+                    .map_or(0, |(_, left)| left / TICKS_PER_SECOND),
+            };
+            if let Some(offer) = styles::purchase(style, &purse) {
+                return Task::Trade(offer);
+            }
         }
 
-        // what it sells: what it does not build with, the cobblestone past its keep
+        // what it sells: what it does not build with nor saves for a challenge or the order, the
+        // cobblestone past its keep
         let stonecutter = challenges::CHALLENGES[0];
+        let ordered = |name: &str| order.filter(|o| o.item == name).map_or(0, |o| o.count);
         let keep = if side.done.has(&stonecutter) {
-            KEEP_COBBLESTONE
+            KEEP_COBBLESTONE.max(ordered("cobblestone"))
         } else {
             64
         };
@@ -284,32 +409,51 @@ impl Skyblock {
             Ware::SellTin,
             Ware::SellCopper,
             Ware::SellCoal,
+            Ware::SellRye,
+            Ware::SellCarrots,
+            Ware::SellPotatoes,
         ] {
             let (name, n, _) = ware.sale().expect("a sale");
-            // kept for a challenge of its own tiers to come
-            let wanted = side
-                .done
-                .next()
-                .any(|c| matches!(c.goal, Goal::Deliver(i, _) if i == name));
-            if !wanted && count(name) >= n {
+            let saved = ordered(name) > 0
+                || side.done.next().any(|c| {
+                    style.pursues(c) && matches!(c.goal, Goal::Deliver(i, _) if i == name)
+                });
+            let seed = common::SEEDS.contains(&name) && style == Style::Farmer;
+            let kept = if seed { SEEDS_KEPT } else { 0 };
+            if !saved && count(name) >= n + kept {
                 return Task::Trade(ware.id());
             }
         }
         // its furnace, then its saplings
         if count("furnace") > 0 {
-            let (cell, stand) = island.furnace_spot();
-            if world::get_block(pos(cell)) == AIR && !self.skipped.contains(&cell) {
-                return laying(mind, now, cell, stand, PLANT_SLOT);
+            let spot = island.furnace_spot();
+            if self.free(spot.0) {
+                return laying(mind, now, spot, "furnace");
             }
         }
-        if let Some((cell, stand)) = self.sapling_spot(index, &holds) {
-            return laying(mind, now, cell, stand, PLANT_SLOT);
+        if let Some((spot, sapling)) = self.sapling_spot(index, &holds) {
+            return laying(mind, now, spot, sapling);
+        }
+        // the blocks of the showcase it won or bought
+        let shown = ["diamond_block", "gold_block", "iron_block"]
+            .into_iter()
+            .find(|&b| count(b) > 0);
+        if let Some(shown) = shown {
+            if let Some(spot) = self.site(mind, &island.showcase()) {
+                return laying(mind, now, spot, shown);
+            }
+        }
+        if style == Style::Farmer {
+            if let Some(task) = self.field_task(index, mind, now, &holds) {
+                return task;
+            }
         }
 
-        // a batch of cobblestone sold, the next laid, in turns while it wants coins; its dirt
-        // laid too
+        // a batch of cobblestone sold, the next laid, in turns while it wants coins; its dirt and
+        // its stone laid too
         let cobblestone = count("cobblestone");
-        let spare = count("dirt") + cobblestone.saturating_sub(keep);
+        let stone = count("stone");
+        let spare = count("dirt") + stone + cobblestone.saturating_sub(keep);
         let wants_coins = FORGE_COSTS.get(forge).is_some() || (full && expansion < 2);
         if mind.step & (BUILDING | SELLING) == 0 && spare >= BATCH {
             let batches = mind.step >> BATCH_SHIFT;
@@ -328,13 +472,143 @@ impl Skyblock {
             mind.step &= !SELLING;
         }
         if mind.step & BUILDING != 0 && spare > 0 {
+            if style == Style::Builder && stone > 0 {
+                let hut = island.hut();
+                let ground = |[x, _, z]: [i32; 3]| pos([x, common::SURFACE_Y, z]);
+                let laid = |&(cell, stand): &([i32; 3], [i32; 3])| {
+                    world::get_block(ground(cell)) != AIR && world::get_block(ground(stand)) != AIR
+                };
+                if hut.iter().all(laid) {
+                    if let Some(spot) = self.site(mind, &hut) {
+                        return laying(mind, now, spot, "stone");
+                    }
+                }
+            }
             if let Some((cell, stand)) = widen {
-                return laying(mind, now, cell, stand, BLOCK_SLOT);
+                let task = Task::Lay {
+                    cell,
+                    stand,
+                    slot: BLOCK_SLOT,
+                    item: None,
+                };
+                return within(mind, now, cell, task);
             }
         }
         mind.step &= !BUILDING;
         mind.cell = None;
         Task::Mine
+    }
+
+    /// Whether stars lie about the islands at the second `secs`, for a bot that takes `late`
+    /// seconds to notice them.
+    fn stars_about(&self, secs: u64, late: u64) -> bool {
+        self.timeline.iter().any(|m| {
+            m.event == Event::Starfall && m.at + late <= secs && secs < m.end() + SWEEP_AFTER
+        })
+    }
+
+    /// Whether a cell can take a block: air, and not one that would not take it.
+    fn free(&self, cell: [i32; 3]) -> bool {
+        !self.skipped.contains(&cell) && world::get_block(pos(cell)) == AIR
+    }
+
+    /// The first free cell of `spots`, whose block under it stands: the one it goes to already
+    /// while it is free.
+    fn site(&self, mind: &BotMind, spots: &[([i32; 3], [i32; 3])]) -> Option<([i32; 3], [i32; 3])> {
+        let current = spots
+            .iter()
+            .find(|(cell, _)| mind.cell == Some(*cell) && self.free(*cell));
+        let next = || {
+            spots.iter().find(|&&(cell, _)| {
+                let [x, y, z] = cell;
+                self.free(cell) && world::get_block(pos([x, y - 1, z])) != AIR
+            })
+        };
+        current.or_else(next).copied()
+    }
+
+    /// The chore of the field of the bot `index`, a farmer: the plot it is on, else the first
+    /// that asks for one, looked for a few times a second.
+    fn field_task(
+        &self,
+        index: usize,
+        mind: &mut BotMind,
+        now: u64,
+        holds: &Holds,
+    ) -> Option<Task> {
+        let field = common::island_of(self.islanders[index].team).field();
+        let on = field.iter().find(|(cell, _)| mind.cell == Some(*cell));
+        if on.is_none() && !(now + index as u64).is_multiple_of(FIELD_TICKS) {
+            return None;
+        }
+        let team = self.islanders[index].team;
+        // the seed of a challenge open first, else the first it holds
+        let wanted = self.sides[team].done.next().find_map(|c| match c.goal {
+            Goal::Deliver(name, _) => common::SEEDS
+                .into_iter()
+                .find(|&s| s == name && holds.count(s) > 0),
+            _ => None,
+        });
+        let seed = wanted.or_else(|| common::SEEDS.into_iter().find(|&s| holds.count(s) > 0));
+        let hoe = holds.count("stone_hoe") > 0;
+        let compost = holds.count("compost") > 0;
+        let chore = |&(cell, stand): &([i32; 3], [i32; 3])| {
+            if self.skipped.contains(&cell) {
+                return None;
+            }
+            let chore = styles::chore(self.plot(cell), hoe, seed.is_some(), compost)?;
+            Some((cell, stand, chore))
+        };
+        let (cell, stand, chore) = on
+            .and_then(chore)
+            .or_else(|| field.iter().find_map(chore))?;
+        let [x, y, z] = cell;
+        let task = match chore {
+            Chore::Till => Task::Use {
+                on: [x, y - 1, z],
+                stand,
+                slot: HOE_SLOT,
+                item: Some("stone_hoe"),
+            },
+            Chore::Feed => Task::Use {
+                on: cell,
+                stand,
+                slot: USED_SLOT,
+                item: Some("compost"),
+            },
+            Chore::Sow => Task::Lay {
+                cell,
+                stand,
+                slot: USED_SLOT,
+                item: seed,
+            },
+            Chore::Reap => Task::Reap { cell, stand },
+        };
+        Some(within(mind, now, cell, task))
+    }
+
+    /// What stands on the plot whose crop grows in `cell`.
+    fn plot(&self, cell: [i32; 3]) -> Plot {
+        let [x, y, z] = cell;
+        let here = world::get_block(pos(cell));
+        if here == AIR {
+            let soil = world::get_block(pos([x, y - 1, z]));
+            return if soil == block("tilled_soil") {
+                Plot::Tilled
+            } else if soil == block(common::GRASS) || soil == block(common::DIRT) {
+                Plot::Grass
+            } else {
+                Plot::Other
+            };
+        }
+        if self.blocks.growing.iter().any(|&(b, _)| b == here) {
+            Plot::Growing
+        } else if self.blocks.growing.iter().any(|&(_, next)| next == here) {
+            // the last stage grows into nothing
+            Plot::Ripe
+        } else {
+            Plot::Other
+        }
     }
 
     /// The first cell of its island's widening that is still air, from a top block that stands.
@@ -376,13 +650,15 @@ impl Skyblock {
         }
     }
 
-    /// A free spot for a sapling the bot `index` holds, and where it stands to plant it; none
-    /// when it holds none.
-    fn sapling_spot(&self, index: usize, holds: &Holds) -> Option<([i32; 3], [i32; 3])> {
+    /// A free spot for a sapling the bot `index` holds, where it stands to plant it, and the
+    /// sapling; none when it holds none.
+    fn sapling_spot(
+        &self,
+        index: usize,
+        holds: &Holds,
+    ) -> Option<(([i32; 3], [i32; 3]), &'static str)> {
         let f = &self.islanders[index];
-        if !common::SAPLINGS.iter().any(|&s| holds.count(s) > 0) {
-            return None;
-        }
+        let sapling = common::SAPLINGS.into_iter().find(|&s| holds.count(s) > 0)?;
         let grass = block(common::GRASS);
         let dirt = block(common::DIRT);
         common::island_of(f.team)
@@ -395,6 +671,7 @@ impl Skyblock {
                     && world::get_block(pos(cell)) == AIR
                     && (under == grass || under == dirt)
             })
+            .map(|spot| (spot, sapling))
     }
 
     /// Every few seconds, each bot's "crafting": the first recipe it can make, then its hotbar
@@ -432,23 +709,34 @@ impl Skyblock {
             if best > 1 && forge >= 2 {
                 recipes.push(IRON_PICKAXE);
             }
+            let style = style_of(bot);
+            if style == Style::Farmer && count(HOE.gives) == 0 {
+                recipes.push(HOE);
+            }
             if furnace_laid {
-                recipes.extend(SMELTING);
+                // the bread for its challenge or an order: a farmer's rye is its seed too
+                let bakes = count("rye") >= SEEDS_KEPT + 3;
+                recipes.extend(SMELTING.into_iter().filter(|r| r.takes != "rye" || bakes));
+                let done = self.sides[team].done.has(&challenges::CHALLENGES[0]);
+                let keep = if done { KEEP_COBBLESTONE } else { 64 };
+                if style == Style::Builder && count(STONE.takes) >= keep + STONE.count {
+                    recipes.push(STONE);
+                }
             }
             let Some(recipe) = recipes.into_iter().find(|r| count(r.takes) >= r.count) else {
-                self.tidy(ctx, index);
+                self.tidy(ctx, index, None);
                 continue;
             };
             players::take_item(bot, item(recipe.takes), recipe.count);
             ctx.host.give_item(bot, item(recipe.gives), recipe.makes);
-            self.tidy(ctx, index);
+            self.tidy(ctx, index, None);
         }
     }
 
     /// The hotbar of the bot `index` put in order: its best pickaxe first, then its blocks to lay,
-    /// then its furnace or a sapling, the rest after them. Its inventory is emptied and filled
+    /// then what it is about to use (`wanted`), then its hoe, the rest after them. Its inventory is emptied and filled
     /// again from what it held of `common::bots::HELD`.
-    pub(crate) fn tidy(&self, ctx: &mut Ctx, index: usize) {
+    pub(crate) fn tidy(&self, ctx: &mut Ctx, index: usize, wanted: Option<&'static str>) {
         let bot = self.islanders[index].player;
         if !ctx.is_bot(bot) {
             return;
@@ -473,15 +761,17 @@ impl Skyblock {
         {
             put(PICK_SLOT, pick, &mut left);
         }
-        if let Some(&filler) = FILLERS.iter().find(|&&b| held.iter().any(|(n, _)| *n == b)) {
+        if let Some(&filler) = style_of(bot)
+            .fillers()
+            .iter()
+            .find(|&&b| held.iter().any(|(n, _)| *n == b))
+        {
             put(BLOCK_SLOT, filler, &mut left);
         }
-        let plant = std::iter::once("furnace")
-            .chain(common::SAPLINGS)
-            .find(|&p| held.iter().any(|(n, _)| *n == p));
-        if let Some(plant) = plant {
-            put(PLANT_SLOT, plant, &mut left);
+        if let Some(wanted) = wanted.filter(|&w| w != HOE.gives) {
+            put(USED_SLOT, wanted, &mut left);
         }
+        put(HOE_SLOT, HOE.gives, &mut left);
         for (name, n) in left {
             if n > 0 {
                 ctx.host.give_item(bot, item(name), n);
