@@ -5971,4 +5971,6 @@
     "mob.BedwarsDefender": "梦境守卫",
     "mob.BedwarsDragon": "龙",
     "mob.RedlineTarget": "红线靶子",
+    "renderer.closed": "rustcraft 不得不关闭：显卡停止响应。它的驱动程序可能刚更新或重启过。请重新启动游戏；如果再次发生，请更新显卡驱动程序。",
+    "renderer.closed.title": "rustcraft：显卡失去响应",
 }

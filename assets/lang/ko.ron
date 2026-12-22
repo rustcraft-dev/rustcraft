@@ -5969,4 +5969,6 @@
     "mob.BedwarsDefender": "꿈의 수호자",
     "mob.BedwarsDragon": "용",
     "mob.RedlineTarget": "레드 라인 표적",
+    "renderer.closed": "그래픽 카드가 응답하지 않아 rustcraft를 닫아야 했어요. 드라이버가 업데이트되었거나 다시 시작됐을 수 있어요. 게임을 다시 시작하세요. 또 이러면 그래픽 카드 드라이버를 업데이트하세요.",
+    "renderer.closed.title": "rustcraft: 그래픽 카드 응답 없음",
 }

@@ -5979,4 +5979,6 @@
     "mob.BedwarsDefender": "Drömförsvarare",
     "mob.BedwarsDragon": "Drake",
     "mob.RedlineTarget": "Röda linjens mål",
+    "renderer.closed": "rustcraft var tvunget att stängas: grafikkortet svarar inte längre. Drivrutinen kan ha uppdaterats eller startats om. Starta spelet igen; om det händer på nytt, uppdatera grafikkortets drivrutin.",
+    "renderer.closed.title": "rustcraft: grafikkortet försvann",
 }

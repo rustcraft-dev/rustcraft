@@ -5990,4 +5990,6 @@
     "mob.BedwarsDefender": "Strážce snů",
     "mob.BedwarsDragon": "Drak",
     "mob.RedlineTarget": "Terč Rudé linie",
+    "renderer.closed": "rustcraft se musel zavřít: grafická karta přestala odpovídat. Její ovladač se možná aktualizoval nebo restartoval. Spusť hru znovu; pokud se to zopakuje, aktualizuj ovladač grafické karty.",
+    "renderer.closed.title": "rustcraft: grafická karta se odpojila",
 }

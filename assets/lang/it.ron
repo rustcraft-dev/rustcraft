@@ -5982,4 +5982,6 @@
     "mob.BedwarsDefender": "Difensore dei Sogni",
     "mob.BedwarsDragon": "Drago",
     "mob.RedlineTarget": "Bersaglio della Linea Rossa",
+    "renderer.closed": "rustcraft ha dovuto chiudersi: la scheda grafica non risponde più. Forse il suo driver è stato aggiornato o riavviato. Riavvia il gioco; se succede di nuovo, aggiorna il driver della scheda grafica.",
+    "renderer.closed.title": "rustcraft: scheda grafica persa",
 }

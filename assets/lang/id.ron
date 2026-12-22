@@ -5969,4 +5969,6 @@
     "mob.BedwarsDefender": "Pembela Mimpi",
     "mob.BedwarsDragon": "Naga",
     "mob.RedlineTarget": "Sasaran Garis Merah",
+    "renderer.closed": "rustcraft harus ditutup: kartu grafis berhenti merespons. Driver-nya mungkin baru diperbarui atau dimulai ulang. Mulai game lagi; jika ini terulang, perbarui driver kartu grafismu.",
+    "renderer.closed.title": "rustcraft: kartu grafis terputus",
 }

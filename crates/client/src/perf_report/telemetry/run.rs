@@ -23,6 +23,8 @@ use web_time::Instant;
 use super::super::{info, settings_words, ui_words};
 use super::session_kind;
 use crate::camera::{CameraController, ViewSettings};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use crate::i18n::tr;
 use crate::network::friends::FriendBridge;
 use crate::network::session::SessionOrigin;
 use crate::state::GameState;
@@ -123,7 +125,7 @@ fn video_memory_full(run: &Run) {
 }
 
 /// What the desktop does of an error of the renderer: the game ends, as Bevy has it by default,
-/// once the run and the session under way know why. Bevy writes the exit between two frames, and
+/// once the run, the player and the session under way know why. Bevy writes the exit between two frames, and
 /// the app may leave before another one could tell it.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn render_error_handler() -> RenderErrorHandler {
@@ -134,6 +136,12 @@ pub fn render_error_handler() -> RenderErrorHandler {
         };
         error!("Quitting: {reason}");
         ends(Outcome::Error, &reason);
+        // a full card was told as it was logged (`video_memory_full`)
+        if !matches!(error.ty, ErrorType::OutOfMemory) {
+            if let Some(run) = run::current() {
+                run.explain(tr("renderer.closed.title"), tr("renderer.closed"));
+            }
+        }
         super::end_with_panic(reason);
         main_world.write_message(AppExit::error());
         RenderErrorPolicy::StopRendering

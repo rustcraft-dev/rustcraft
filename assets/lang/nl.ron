@@ -5980,4 +5980,6 @@
     "mob.BedwarsDefender": "Droomverdediger",
     "mob.BedwarsDragon": "Draak",
     "mob.RedlineTarget": "Doelwit van De Rode Lijn",
+    "renderer.closed": "rustcraft moest sluiten: de videokaart reageert niet meer. Misschien is het stuurprogramma bijgewerkt of herstart. Start het spel opnieuw; gebeurt het weer, werk dan het stuurprogramma van je videokaart bij.",
+    "renderer.closed.title": "rustcraft: videokaart weggevallen",
 }

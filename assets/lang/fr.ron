@@ -5826,4 +5826,6 @@
     "discord.presence.solo": "en solo",
     "discord.presence.multiplayer": "en multijoueur",
     "discord.presence.official": "sur le serveur officiel",
+    "renderer.closed": "rustcraft a dû se fermer : la carte graphique ne répond plus. Son pilote a peut-être été mis à jour ou redémarré. Relance le jeu ; si cela se reproduit, mets à jour le pilote de ta carte graphique.",
+    "renderer.closed.title": "rustcraft : carte graphique perdue",
 }

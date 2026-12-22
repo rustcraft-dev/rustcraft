@@ -5992,4 +5992,6 @@
     "mob.BedwarsDefender": "Obrońca Snów",
     "mob.BedwarsDragon": "Smok",
     "mob.RedlineTarget": "Cel Czerwonej Linii",
+    "renderer.closed": "rustcraft musiał się zamknąć: karta graficzna przestała odpowiadać. Jej sterownik mógł zostać zaktualizowany lub uruchomiony ponownie. Uruchom grę ponownie; jeśli to się powtórzy, zaktualizuj sterownik karty graficznej.",
+    "renderer.closed.title": "rustcraft: utracono kartę graficzną",
 }

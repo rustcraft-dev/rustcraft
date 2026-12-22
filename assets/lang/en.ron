@@ -5828,4 +5828,6 @@
     "discord.presence.solo": "playing solo",
     "discord.presence.multiplayer": "playing multiplayer",
     "discord.presence.official": "on the official server",
+    "renderer.closed": "rustcraft had to close: the graphics card stopped answering. Its driver may have been updated or restarted. Start the game again; if this comes back, update the driver of your graphics card.",
+    "renderer.closed.title": "rustcraft: graphics card lost",
 }

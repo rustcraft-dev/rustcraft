@@ -5826,4 +5826,6 @@
     "discord.presence.solo": "jogando solo",
     "discord.presence.multiplayer": "jogando multijogador",
     "discord.presence.official": "no servidor oficial",
+    "renderer.closed": "O rustcraft precisou fechar: a placa de vídeo parou de responder. O driver dela pode ter sido atualizado ou reiniciado. Abra o jogo novamente; se acontecer de novo, atualize o driver da sua placa de vídeo.",
+    "renderer.closed.title": "rustcraft: placa de vídeo perdida",
 }
