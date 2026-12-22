@@ -1320,8 +1320,16 @@ fn lava_color(heat: f32) -> vec3<f32> {
 
 // The light of the lava seen at `in`, its crust lit by `lit` for a white surface: a lake in plates
 // that drift apart over what glows, or a fall that runs down. Drawn in the grain of the textures,
-// as what it bathes; farther, where a pixel spans more, as it is.
-fn lava_surface(in: VertexOutput, way: vec3<f32>, lit: vec3<f32>) -> vec3<f32> {
+// as what it bathes; farther, where a pixel spans more, as it is. `along_x` and `along_y` are how
+// far `map_position` goes from this pixel to the next on each axis of the screen: only some faces
+// are lava, and WebGPU takes derivatives in uniform control flow only.
+fn lava_surface(
+    in: VertexOutput,
+    way: vec3<f32>,
+    lit: vec3<f32>,
+    along_x: vec3<f32>,
+    along_y: vec3<f32>,
+) -> vec3<f32> {
     // on the maps, where nothing moves as the camera crosses an edge of a round world
     let at = map_position(in);
     let N = map_way(way);
@@ -1329,10 +1337,17 @@ fn lava_surface(in: VertexOutput, way: vec3<f32>, lit: vec3<f32>) -> vec3<f32> {
     let across = dot(at.xz, vec2(N.z, -N.x));
     let t = seconds();
     var p = at.xz;
+    // `fwidth(p)`, worked out from the derivatives of the position
+    var spans = abs(along_x.xz) + abs(along_y.xz);
     if side {
         p = vec2(across * 1.5, at.y * 0.45 + t * 0.35);
+        let over = vec2(dot(along_x.xz, vec2(N.z, -N.x)), dot(along_y.xz, vec2(N.z, -N.x)));
+        spans = vec2(
+            (abs(over.x) + abs(over.y)) * 1.5,
+            (abs(along_x.y) + abs(along_y.y)) * 0.45,
+        );
     }
-    let footprint = length(fwidth(p));
+    let footprint = length(spans);
     let grained = (floor(p * 16.0) + 0.5) / 16.0;
     p = mix(grained, p, smoothstep(0.04, 0.09, footprint));
     let here = lava_heat(p, f32(side));
@@ -2163,8 +2178,11 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
         sea_foam_cover = sea_foam(sea_at, sea_footprint);
     }
 }
-    // How many blocks a pixel spans on the face, for the caustics: in uniform control flow
-    let face_footprint = length(fwidth(map_position(in)));
+    // How far the face goes from a pixel to the next, for the lava, and how many blocks a pixel
+    // spans on it, for the caustics: in uniform control flow
+    let along_x = dpdx(map_position(in));
+    let along_y = dpdy(map_position(in));
+    let face_footprint = length(abs(along_x) + abs(along_y));
     var texture = block_color(in);
     // falling water slides down, white with foam where it streaks
     var foam = sea_foam_cover;
@@ -2369,7 +2387,8 @@ fn chunk_fragment(vertex_output: VertexOutput, is_front: bool) -> FragmentOutput
     // Molten rock and flames glow of their own light, by day as by night
     if lava {
         let white = out.color.rgb / max(pbr_input.material.base_color.rgb, vec3(0.02));
-        out.color = vec4(lava_surface(in, side_normal, min(white, vec3(1.0))), 1.0);
+        let molten = lava_surface(in, side_normal, min(white, vec3(1.0)), along_x, along_y);
+        out.color = vec4(molten, 1.0);
     } else if (block_textures[index_of(in.uv_b.x)].w & GLOW_BIT) != 0u {
         let glow = pbr_input.material.base_color.rgb * held_lights.look.block_tint.rgb
             * shading.block_light * BASE_EXPOSURE * GLOW_GAIN;
