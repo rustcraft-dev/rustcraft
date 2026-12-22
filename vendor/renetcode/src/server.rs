@@ -296,7 +296,7 @@ impl NetcodeServer {
         }
 
         if !self.pending_clients.contains_key(&addr) && self.pending_clients.len() >= NETCODE_MAX_PENDING_CLIENTS {
-            log::warn!(
+            log::debug!(
                 "Connection request denied: reached max amount allowed of pending clients ({}).",
                 NETCODE_MAX_PENDING_CLIENTS
             );
@@ -321,7 +321,7 @@ impl NetcodeServer {
         };
 
         if !self.find_or_add_connect_token_entry(connect_token_entry) {
-            log::warn!("Connection request denied: unable to add connect token entry");
+            log::debug!("Connection request denied: unable to add connect token entry");
             return Ok(ServerResult::None);
         }
 
@@ -404,7 +404,8 @@ impl NetcodeServer {
     pub fn process_packet<'a, 's>(&'s mut self, addr: SocketAddr, buffer: &'a mut [u8]) -> ServerResult<'a, 's> {
         match self.process_packet_internal(addr, buffer) {
             Err(e) => {
-                log::error!("Failed to process packet: {}", e);
+                // not an error of the server: anyone may send it anything
+                log::debug!("Failed to process packet: {}", e);
                 ServerResult::None
             }
             Ok(r) => r,
@@ -1152,5 +1153,39 @@ mod tests {
             ask(SocketAddr::new(ip.into(), 4000), 20_000 + u64::from(host));
         }
         assert!(ask("[2001:db8:0:2::1]:4000".parse().unwrap(), 30_000));
+    }
+
+    /// Counts the lines of the log a server keeps by default (info and above), by thread.
+    struct Lines;
+
+    thread_local!(static LINES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
+
+    impl log::Log for Lines {
+        fn enabled(&self, metadata: &log::Metadata) -> bool {
+            metadata.level() <= log::Level::Info
+        }
+        fn log(&self, record: &log::Record) {
+            if self.enabled(record.metadata()) {
+                LINES.set(LINES.get() + 1);
+            }
+        }
+        fn flush(&self) {}
+    }
+
+    #[test]
+    fn a_stranger_does_not_fill_the_log() {
+        let _ = log::set_logger(&Lines);
+        log::set_max_level(log::LevelFilter::Info);
+        let mut server = new_server();
+        let addr: SocketAddr = "127.0.0.2:4000".parse().unwrap();
+        for len in [0, 1, 17, 18, 100, 1200] {
+            assert_eq!(server.process_packet(addr, &mut vec![0xFF; len]), ServerResult::None);
+            assert_eq!(server.process_packet(addr, &mut vec![0; len]), ServerResult::None);
+        }
+        // a token used from another address
+        let (_, packet) = request(4, generate_random_bytes(), 300);
+        server.process_packet(addr, &mut packet.clone());
+        server.process_packet("127.0.0.3:4000".parse().unwrap(), &mut packet.clone());
+        assert_eq!(LINES.get(), 0);
     }
 }

@@ -11,6 +11,7 @@ The changes, all in `src/server.rs`:
   of being refused until the player times out 15 s later.
 - The client id of a connection response is checked against the pending connection it answers.
 - A pending connection silent for 10 s is forgotten, and a host has 128 of them at most.
+- A packet refused is logged at the level debug.
 
 The packets themselves are unchanged: a game without the patch plays with a server that has it.
 
