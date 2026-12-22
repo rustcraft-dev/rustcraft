@@ -1,7 +1,7 @@
 {
   "name": "rustcraft",
   "short_name": "rustcraft",
-  "description": "rustcraft in the browser: join the official servers with your hub account.",
+  "description": "rustcraft in the browser: join the official servers with your rustcraft account.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

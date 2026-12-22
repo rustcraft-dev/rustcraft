@@ -16,7 +16,16 @@
   <meta name="apple-mobile-web-app-title" content="rustcraft">
   <link rel="apple-touch-icon" href="icon-256.png">
   <title>rustcraft</title>
-  <meta name="description" content="rustcraft in the browser: join the official servers with your hub account.">
+  <meta name="description" content="rustcraft in the browser: join the official servers with your rustcraft account.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="rustcraft">
+  <meta property="og:title" content="rustcraft in the browser">
+  <meta property="og:description" content="rustcraft in the browser: join the official servers with your rustcraft account.">
+  <meta property="og:url" content="https://play.rustcraft.dev/">
+  <meta property="og:image" content="https://rustcraft.dev/og.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="icon" type="image/png" sizes="32x32" href="favicon.png">
   <!--
@@ -216,9 +225,10 @@
       <img class="title" src="title.png" alt="rustcraft" width="190" height="31">
       <h1>This browser cannot run rustcraft</h1>
       <p>rustcraft draws its world with <strong>WebGPU</strong>, which <span id="no-webgpu-why">this browser does not offer</span>.</p>
-      <p>It runs in a recent desktop browser with WebGPU:</p>
+      <p>It runs in a recent browser with WebGPU:</p>
       <ul>
         <li>Chrome or Edge 113 or later, on Windows, macOS or ChromeOS;</li>
+        <li>Chrome 121 or later, on Android 12 or later;</li>
         <li>Firefox 141 or later, on Windows;</li>
         <li>Safari 26 or later, on macOS, and on iPhone and iPad with iOS 26 or later.</li>
       </ul>
@@ -227,7 +237,7 @@
         hardware acceleration off in the browser's settings turns WebGPU off too.</p>
       <div class="buttons">
         <button class="primary" onclick="location.reload()">Try again</button>
-        <button onclick="location.href='https://rustcraft.dev/'">Get the desktop game</button>
+        <button onclick="location.href='https://rustcraft.dev/download/'">Get the desktop game</button>
       </div>
     </div>
   </div>
@@ -405,13 +415,13 @@
     }
 
     // --- Loading -------------------------------------------------------------------------------
-    const megabytes = (bytes) => (bytes / 1e6).toFixed(1);
     const progress = { wasm: 0, pack: 0 };
+    // A share, not megabytes: the bytes counted are unpacked, three times those that travel
     function showProgress() {
       const total = rustcraftBuild.wasmSize + rustcraftBuild.packSize;
       const done = Math.min(progress.wasm, rustcraftBuild.wasmSize) + Math.min(progress.pack, rustcraftBuild.packSize);
       $("fill").style.width = `${(100 * done / total).toFixed(1)}%`;
-      $("amount").textContent = `${megabytes(done)} / ${megabytes(total)} MB`;
+      $("amount").textContent = `${Math.floor(100 * done / total)}%`;
     }
 
     // The body of `response`, counted into `progress[part]` as it arrives
