@@ -945,6 +945,40 @@ fn a_bot_of_the_room_without_up_freezes_a_still_foe() {
     until(&mut app, 300 * 20, "Ann frozen", |app| !armed(app));
 }
 
+/// The bots of The Room Without Up fly from a post to another by their jetpack, and turn up on
+/// all sides of the room: they do not stay where the match put them.
+#[test]
+fn the_bots_of_the_room_without_up_fly_all_over_it() {
+    let content = content();
+    let hub = hub();
+    let mut app = game_server(
+        "weightless",
+        content.path(),
+        &hub,
+        (IVec3::new(-3, 3, -3), IVec3::new(2, 8, 2)),
+        Vec3::new(0.0, 65.0, 0.0),
+    );
+    fill_and_start(&mut app, "min", 1);
+    let bot = bots(&app)[0];
+    // in the room, over the gallery it waited in
+    until(&mut app, 30 * 20, "the match", |app| {
+        feet(app, bot).y > 80.0
+    });
+    ticks(&mut app, 20);
+    let start = feet(&app, bot);
+    // where it rested, a second without going far, each well away from the others
+    let mut posts = vec![start];
+    for _ in 0..60 {
+        let from = feet(&app, bot);
+        ticks(&mut app, 20);
+        let at = feet(&app, bot);
+        if at.distance(from) < 1.0 && posts.iter().all(|post| post.distance(at) > 4.0) {
+            posts.push(at);
+        }
+    }
+    assert!(posts.len() > 3, "{posts:?}");
+}
+
 #[test]
 fn bedwars_alone_with_a_bot() {
     let content = content();

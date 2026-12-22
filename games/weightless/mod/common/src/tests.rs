@@ -307,7 +307,7 @@ fn every_line_of_the_side_panel_fits() {
 /// Whether an arrow let go at `from` toward `aim`, flying straight, meets the box of a player
 /// held by its boots to its side's wall with its centre at `centre`: standing out of the wall
 /// along x, the arrow's half size (a quarter block across) added round it.
-fn arrow_meets(from: [f32; 3], aim: [f32; 3], centre: [f32; 3]) -> bool {
+pub(crate) fn arrow_meets(from: [f32; 3], aim: [f32; 3], centre: [f32; 3]) -> bool {
     let arrow = 0.125;
     let half = [
         PLAYER_HEIGHT / 2.0 + arrow,

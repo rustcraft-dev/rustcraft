@@ -37,6 +37,16 @@ const ARROWS_EVERY: u64 = 40;
 /// The bots: how near a foe is struck with the dagger rather than shot (their bows:
 /// `common::SHOT_TICKS`, `bot_aim`).
 const MELEE_REACH: f32 = 3.0;
+/// How long a bot keeps a post, at least and at most, and when it sees no one from there.
+const POST_TICKS: (u64, u64) = (70, 200);
+const BLIND_TICKS: u64 = 25;
+/// How often a bot looks whether a foe aims at it, and how long it goes aside.
+const WARY_TICKS: u64 = 12;
+const ASIDE_TICKS: u64 = 24;
+/// The salts of its draws: how long it stays, the posts it thinks of, whether it sees the aim.
+const STAY: u64 = 0xF101;
+const POST: u64 = 0xF102;
+const WARY: u64 = 0xF103;
 
 /// What the game is doing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -294,7 +304,62 @@ impl Room {
         common::tactics::prey([at.x, at.y, at.z], &seen, press).map(|i| foes[i].0)
     }
 
-    /// The orders of the bot `bot`: from where its boots hold it, or where it drifts, it shoots
+    /// Where the bot `bot`, its middle at `at`, flies (`common::tactics::next_post`, `aside`): to
+    /// a post it keeps a few seconds, to another sooner when it sees no one (`blind`), and aside
+    /// when a foe aims its bow at it and it sees so, a good one more often. Its post is in
+    /// `BotMind::cell`, with the tick it leaves it at in `until`.
+    fn fly(&self, ctx: &Ctx, bot: PlayerId, at: Vec3, mind: &mut bot_ai::BotMind, blind: bool) {
+        let now = ctx.now();
+        let here = [at.x, at.y, at.z];
+        let Some(side) = self.side_of(bot) else {
+            return;
+        };
+        let foes = || {
+            self.fighters
+                .iter()
+                .filter(|f| f.side != side && f.until.is_none() && ctx.is_alive(f.player))
+                .filter_map(|f| Some((f.player, ctx.host.position(f.player)?)))
+                .map(|(foe, p)| (foe, [p.x, p.y, p.z]))
+        };
+        let temper = ctx.temper(bot);
+        let cell = |to: [f32; 3]| Some(to.map(|v| v.floor() as i32));
+        // a few ticks apart from a bot to the next
+        if (now + bot_ai::noise(bot)).is_multiple_of(WARY_TICKS) {
+            let bow = item(common::ITEMS[0].1);
+            let aiming = foes().find(|&(foe, p)| {
+                players::held(foe) == Some(bow)
+                    && players::look(foe).is_some_and(|look| {
+                        common::tactics::aimed_at(p, [look.x, look.y, look.z], here)
+                    })
+            });
+            if let Some((_, from)) = aiming {
+                let sees_it = bot_ai::roll(ctx, bot, WARY) < 0.1 + 0.35 * temper.skill;
+                let pick = bot_ai::noise(bot ^ now);
+                let to = common::tactics::aside(here, from, pick).filter(|_| sees_it);
+                if let Some(to) = to {
+                    mind.cell = cell(to);
+                    mind.until = now + ASIDE_TICKS;
+                    return;
+                }
+            }
+        }
+        if blind {
+            mind.until = mind.until.min(now + BLIND_TICKS);
+        }
+        if mind.cell.is_some() && now < mind.until {
+            return;
+        }
+        let foes: Vec<[f32; 3]> = foes().map(|(_, p)| p).collect();
+        let draw = |i: u64| bot_ai::roll(ctx, bot, POST ^ (i << 16));
+        if let Some(to) = common::tactics::next_post(here, &foes, temper.caution, draw) {
+            mind.cell = cell(to);
+        }
+        let (least, most) = POST_TICKS;
+        let stay = (most - least) as f32 * bot_ai::roll(ctx, bot, STAY);
+        mind.until = now + least + stay as u64;
+    }
+
+    /// The orders of the bot `bot`: from its post, or on its way to the next (`fly`), it shoots
     /// a foe in sight with its bow, or one about to thaw (`common::tactics::prey`), drawing and
     /// letting go in turn, aimed where the foe was as it began to draw and off it by the error
     /// of the shot (`common::bot_aim`), and strikes the nearest with its dagger once it is near.
@@ -321,6 +386,22 @@ impl Room {
         let up = fighter.until.is_none();
         mind.target = foe.filter(|_| up).map(|(k, _)| self.fighters[k].player);
         let hand = ctx.temper(bot).hand;
+        let playing = self.step == Step::Play && up;
+        if let Some(at) = at.filter(|_| playing) {
+            self.fly(ctx, bot, at, &mut mind, foe.is_none());
+        } else {
+            // frozen, or before the go: a new post once it moves again
+            mind.cell = None;
+        }
+        // the feet of a body whose middle is in the cell
+        let post = mind.cell.map(|[x, y, z]| {
+            let middle = [x, y, z].map(|v| v as f32 + 0.5);
+            bot_ai::v(
+                middle[0],
+                middle[1] - common::PLAYER_HEIGHT / 2.0,
+                middle[2],
+            )
+        });
         let orders = match (self.step, fighter.until, at, foe) {
             (Step::Play, None, Some(at), Some((k, p))) => {
                 if distance(at, p) <= MELEE_REACH {
@@ -344,6 +425,7 @@ impl Room {
                     mind.goal = drawing.then_some(seen);
                     let aim = common::bot_aim([at.x, at.y, at.z], seen, shot, hand);
                     Orders {
+                        goal: post,
                         look_at: Some(vec3(aim)),
                         use_item: beat < common::DRAW_TICKS,
                         slot: Some(0),
@@ -351,7 +433,10 @@ impl Room {
                     }
                 }
             }
-            _ => standing(),
+            _ => Orders {
+                goal: post,
+                ..standing()
+            },
         };
         ctx.set_mind(bot, mind);
         ctx.host.order_bot(bot, &orders);

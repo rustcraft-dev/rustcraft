@@ -376,19 +376,23 @@ pub fn bot_aim(from: [f32; 3], at: [f32; 3], shot: u64, hand: f32) -> [f32; 3] {
         return at;
     }
     let d = d.map(|v| v / range);
-    // two ways across the line, and the side of it this shot goes to: turned by the golden
-    // angle from a shot to the next
+    // the side of the line this shot goes to: turned by the golden angle from a shot to the next
+    let (u, w) = across(d);
+    let turn = shot as f32 * 2.399_963;
+    let error = aim_error(shot, hand);
+    let off = range * error.tan();
+    std::array::from_fn(|k| at[k] + (u[k] * turn.cos() + w[k] * turn.sin()) * off)
+}
+
+/// Two ways across the way `d`, square to it and to each other.
+fn across(d: [f32; 3]) -> ([f32; 3], [f32; 3]) {
     let helper = if d[1].abs() < 0.9 {
         [0.0, 1.0, 0.0]
     } else {
         [1.0, 0.0, 0.0]
     };
     let u = unit(cross(d, helper));
-    let w = cross(d, u);
-    let turn = shot as f32 * 2.399_963;
-    let error = aim_error(shot, hand);
-    let off = range * error.tan();
-    std::array::from_fn(|k| at[k] + (u[k] * turn.cos() + w[k] * turn.sin()) * off)
+    (u, cross(d, u))
 }
 
 fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
