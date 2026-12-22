@@ -163,9 +163,9 @@ impl Maze {
                     // a moment before the jump, on a platform wide enough to stand on at ease
                     if back > 0.0 {
                         let rhythm = bot_ai::leaning(bot, RHYTHM);
-                        let skill = ctx.temper(bot).skill;
+                        let hand = ctx.temper(bot).hand;
                         mind.until = now
-                            + pace::rest(rhythm, skill, self.pressure(ctx, bot))
+                            + pace::rest(rhythm, hand, self.pressure(ctx, bot))
                             + bot_ai::hesitation(ctx, bot, PAUSE).unwrap_or(0);
                     }
                 }

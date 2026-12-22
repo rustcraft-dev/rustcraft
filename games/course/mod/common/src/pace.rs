@@ -28,9 +28,9 @@ pub fn pressure(s: &Standing) -> f32 {
 }
 
 /// The ticks a runner stands on a platform before its next jump: its own, from its `rhythm` (0
-/// to 1), longer for a weak one, longer still when it leads and shorter when pressed.
-pub fn rest(rhythm: f32, skill: f32, pressure: f32) -> u64 {
-    let own = 2.0 + 10.0 * rhythm + 10.0 * (1.0 - skill);
+/// to 1), longer for a slow `hand` (0 to 1), longer still when it leads and shorter when pressed.
+pub fn rest(rhythm: f32, hand: f32, pressure: f32) -> u64 {
+    let own = 2.0 + 10.0 * rhythm + 10.0 * (1.0 - hand);
     (own * (1.0 - 0.7 * pressure)).max(0.0) as u64
 }
 
