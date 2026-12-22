@@ -2,7 +2,7 @@
 //! its owner changes, and its operators read), and the confirmations of Stop and Delete. What
 //! they ask of the hub runs on a thread (`HubCalls`), and the tab shows the answer.
 
-use crate::i18n::tr;
+use crate::i18n::{tr, trf};
 use bevy::tasks::ConditionalSend;
 use bevy::{
     input_focus::{FocusCause, InputFocus},
@@ -37,7 +37,7 @@ use crate::ui::widgets::text_field::{set_text, spawn_text_field, value_of, Field
 use crate::ui::widgets::toast::{show_toast, ToastKind};
 
 /// The title of the form of a new world.
-pub const CREATE_TITLE: &str = "Create a realm";
+pub const CREATE_TITLE: &str = "hosted.create";
 /// The longest name of a world, in characters, as the hub takes it.
 const NAME_LENGTH: usize = 32;
 /// The most digits a seed has: the hub takes a `u32`.
@@ -47,7 +47,7 @@ const USERNAME_LENGTH: usize = 20;
 /// The most friends offered under the members of a world.
 const MAX_PICKED_FRIENDS: usize = 8;
 /// Shown under the name field of a name the hub would refuse.
-const INVALID_NAME: &str = "1 to 32 characters, no control character";
+const INVALID_NAME: &str = "hosted.invalid_name";
 
 const FORM_HINTS: [Hint; 3] = [
     Hint {
@@ -196,25 +196,32 @@ pub fn open_create_dialog(commands: &mut Commands, assets: &AssetServer, focus: 
             },
         )
     };
-    let name = field("Name", "", NAME_LENGTH);
-    let seed = field("Seed (optional)", "Random", SEED_DIGITS);
+    let name = field(tr("worlds.field.name"), "", NAME_LENGTH);
+    let seed = field(
+        tr("worlds.field.seed"),
+        tr("worlds.field.seed_random"),
+        SEED_DIGITS,
+    );
     commands.entity(seed.input).insert((
         EditableTextFilter::new(|c: char| c.is_ascii_digit()),
         Keyboard::Number,
     ));
     let dialog = Dialog {
-        title: CREATE_TITLE,
-        body: "rustcraft keeps it running: your friends join it even when you are away.",
+        title: tr(CREATE_TITLE),
+        body: tr("hosted.create_body"),
         actions: &[
-            ("Cancel", ButtonVariant::Default),
-            ("Create", ButtonVariant::Primary),
+            (tr("common.cancel"), ButtonVariant::Default),
+            (tr("worlds.create"), ButtonVariant::Primary),
         ],
         focused: 0,
     };
     let parts = spawn_form_dialog(
         commands,
         &dialog,
-        &[("Name", name), ("Seed (optional)", seed)],
+        &[
+            (tr("worlds.field.name"), name),
+            (tr("worlds.field.seed"), seed),
+        ],
         &FORM_HINTS,
         font.clone(),
         focus,
@@ -367,7 +374,7 @@ pub(super) fn created(
             });
             show_toast(
                 commands,
-                &format!("Created \"{}\".", realm.name),
+                &trf("hosted.created", &[("name", &realm.name)]),
                 ToastKind::Info,
                 font.clone(),
             );
@@ -402,7 +409,7 @@ pub fn open_members_dialog(
     friends: &[String],
 ) {
     let font: Handle<Font> = assets.load(FONT_PATH);
-    let title = format!("Members of \"{}\"", realm.name);
+    let title = trf("hosted.members_title", &[("name", &realm.name)]);
     let rows = commands
         .spawn(Node {
             flex_direction: FlexDirection::Column,
@@ -414,8 +421,8 @@ pub fn open_members_dialog(
         let field = spawn_text_field(
             commands,
             &TextField {
-                label: "Add a player",
-                placeholder: "Username",
+                label: tr("hosted.add_player"),
+                placeholder: tr("account.username"),
                 max_characters: Some(USERNAME_LENGTH),
                 font: crate::ui::fonts::TEXT_FONT,
                 font_size: theme::font_m(),
@@ -427,15 +434,15 @@ pub fn open_members_dialog(
             title: &title,
             body: "",
             actions: &[
-                ("Close", ButtonVariant::Default),
-                ("Add", ButtonVariant::Primary),
+                (tr("common.close"), ButtonVariant::Default),
+                (tr("servers.add_button"), ButtonVariant::Primary),
             ],
             focused: 0,
         };
         let parts = spawn_form_dialog(
             commands,
             &dialog,
-            &[("Add a player", field)],
+            &[(tr("hosted.add_player"), field)],
             &MEMBERS_HINTS,
             font.clone(),
             focus,
@@ -451,8 +458,8 @@ pub fn open_members_dialog(
     } else {
         let dialog = Dialog {
             title: &title,
-            body: "Only the owner changes who is a member.",
-            actions: &[("Close", ButtonVariant::Primary)],
+            body: tr("hosted.members_read"),
+            actions: &[(tr("common.close"), ButtonVariant::Primary)],
             focused: 0,
         };
         let root = spawn_dialog(commands, &dialog, font.clone(), focus);
@@ -507,17 +514,30 @@ fn fill_rows(
             ))
             .id()
     };
-    row(commands, &realm.owner.username, "Owner");
+    row(commands, &realm.owner.username, tr("hosted.role.owner"));
     if realm.members.is_empty() {
         commands.spawn((
-            text("No members yet.", theme::font_s(), theme::muted(), font),
+            text(
+                tr("hosted.members_none"),
+                theme::font_s(),
+                theme::muted(),
+                font,
+            ),
             ChildOf(rows),
         ));
     }
     for member in &realm.members {
         let (role, other, change_label) = match member.role {
-            MemberRole::Operator => ("Operator", MemberRole::Member, "Make member"),
-            MemberRole::Member => ("Member", MemberRole::Operator, "Make operator"),
+            MemberRole::Operator => (
+                tr("hosted.role.operator"),
+                MemberRole::Member,
+                tr("hosted.make_member"),
+            ),
+            MemberRole::Member => (
+                tr("hosted.role.member"),
+                MemberRole::Operator,
+                tr("hosted.make_operator"),
+            ),
         };
         let line = row(commands, &member.username, role);
         if !editable {
@@ -525,7 +545,7 @@ fn fill_rows(
         }
         for (label, change) in [
             (change_label, MemberChange::Role(other)),
-            ("Remove", MemberChange::Remove),
+            (tr("common.remove"), MemberChange::Remove),
         ] {
             let mut action = commands.spawn((
                 button(label, ButtonVariant::Default, font.clone()),
@@ -579,7 +599,7 @@ fn spawn_friend_picker(
             },
             ChildOf(rows),
             children![text(
-                crate::i18n::tr("hosted.friends_pick"),
+                tr("hosted.friends_pick"),
                 theme::font_s(),
                 theme::muted(),
                 font
@@ -783,7 +803,7 @@ fn add_member_on_submit(
                 result: client
                     .set_member(&session, realm, &username, MemberRole::Member)
                     .await,
-                done: format!("Added {username}."),
+                done: trf("hosted.added", &[("player", &username)]),
                 focus: Some(realm),
                 field: Some(input),
             }
@@ -826,19 +846,21 @@ fn change_member(
                 MemberChange::Role(role) => (
                     client.set_member(&session, realm, &username, role).await,
                     match role {
-                        MemberRole::Operator => format!("{username} is now an operator."),
-                        MemberRole::Member => format!("{username} is now a member."),
+                        MemberRole::Operator => {
+                            trf("hosted.now_operator", &[("player", &username)])
+                        }
+                        MemberRole::Member => trf("hosted.now_member", &[("player", &username)]),
                     },
                 ),
                 MemberChange::Remove => (
                     client.remove_member(&session, realm, &username).await,
-                    format!("Removed {username}."),
+                    trf("hosted.removed", &[("player", &username)]),
                 ),
                 MemberChange::Add => (
                     client
                         .set_member(&session, realm, &username, MemberRole::Member)
                         .await,
-                    format!("Added {username}."),
+                    trf("hosted.added", &[("player", &username)]),
                 ),
             };
             Answer::Changed {
@@ -883,14 +905,13 @@ pub fn open_stop_dialog(
     focus: &InputFocus,
     realm: &Realm,
 ) {
-    let title = format!("Stop \"{}\"?", realm.name);
+    let title = trf("hosted.stop_title", &[("name", &realm.name)]);
     let dialog = Dialog {
         title: &title,
-        body: "Its players go back to their menus. The world is saved, and starts again when \
-               someone joins it.",
+        body: tr("hosted.stop_body"),
         actions: &[
-            ("Cancel", ButtonVariant::Default),
-            ("Stop", ButtonVariant::Danger),
+            (tr("common.cancel"), ButtonVariant::Default),
+            (tr("hosted.stop"), ButtonVariant::Danger),
         ],
         focused: 0,
     };
@@ -929,14 +950,13 @@ pub fn open_delete_dialog(
     realm: &Realm,
     next: Option<Uuid>,
 ) {
-    let title = format!("Delete \"{}\"?", realm.name);
+    let title = trf("worlds.delete_title", &[("world", &realm.name)]);
     let dialog = Dialog {
         title: &title,
-        body: "It leaves the list of each of its members. Its files are kept for 30 days, then \
-               removed.",
+        body: tr("hosted.delete_body"),
         actions: &[
-            ("Cancel", ButtonVariant::Default),
-            ("Delete", ButtonVariant::Danger),
+            (tr("common.cancel"), ButtonVariant::Default),
+            (tr("worlds.delete"), ButtonVariant::Danger),
         ],
         focused: 0,
     };
@@ -957,7 +977,7 @@ pub fn open_delete_dialog(
                 move |client, session| async move {
                     Answer::Changed {
                         result: client.delete_realm(&session, id).await,
-                        done: format!("Deleted \"{name}\"."),
+                        done: trf("hosted.deleted", &[("name", &name)]),
                         focus: next,
                         field: None,
                     }

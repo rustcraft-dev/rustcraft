@@ -20,6 +20,7 @@ use super::transfer::host_of;
 use super::{TargetServer, TargetServerState};
 use crate::account::file::AccountFile;
 use crate::account::hub::{hub_message, HubClient, HubError};
+use crate::i18n::{tr, trf};
 use crate::state::GameState;
 use crate::ui::menus::account::end_revoked_session;
 use crate::ui::menus::MenuState;
@@ -119,7 +120,7 @@ pub async fn wait_until_online(
     let typed = typed.to_string();
     let not_found = || {
         let host = parse_server_address(&typed).map_or_else(|_| typed.clone(), |a| a.host);
-        ConnectError::HostedWorldFailed(format!("Cannot find {host}."))
+        ConnectError::HostedWorldFailed(trf("servers.cannot_find", &[("host", &host)]))
     };
     let parsed = parse_server_address(&typed).map_err(|_| not_found())?;
     let resolved = (resolver.0)(&parsed).map_err(|_| not_found())?;
@@ -140,7 +141,7 @@ pub async fn wait_until_online(
         }
         if Instant::now() >= deadline {
             return Err(ConnectError::HostedWorldFailed(
-                "The world did not start in time. Try again in a moment.".to_string(),
+                tr("hosted.start_timeout").to_string(),
             ));
         }
         if cancel.load(Ordering::SeqCst) {
@@ -478,7 +479,7 @@ mod tests {
         assert_eq!(
             ask(Duration::from_millis(600)),
             Err(ConnectError::HostedWorldFailed(
-                "The world did not start in time. Try again in a moment.".into()
+                tr("hosted.start_timeout").into()
             ))
         );
         assert_eq!(hub.requests().len(), 3);

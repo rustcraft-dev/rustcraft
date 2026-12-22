@@ -7,7 +7,7 @@
 //! stays usable, and shows the answers as they come. The cards are built again from each answer
 //! of `GET /v1/realms`.
 
-use crate::i18n::tr;
+use crate::i18n::{tr, trf};
 use web_time::{Duration, Instant};
 
 use accesskit::Role;
@@ -59,11 +59,11 @@ use crate::ui::widgets::text_field::text_field_focused;
 use crate::ui::widgets::toast::{show_toast, ToastKind};
 
 /// The title of the tab.
-pub const HOSTED_TITLE: &str = "Realms";
+pub const HOSTED_TITLE: &str = "hosted.title";
 /// What the tab says while the player is logged out.
-pub const LOGGED_OUT: &str = "Log in to see your realms.";
+pub const LOGGED_OUT: &str = "hosted.logged_out";
 /// The button of the title bar that opens the form of a new world.
-pub const CREATE_WORLD: &str = "Create a realm";
+pub const CREATE_WORLD: &str = "hosted.create";
 
 /// How long the answer of the hub is waited for. The hub client gives up after 10 s, so a call
 /// still there after this one has lost its thread.
@@ -245,12 +245,12 @@ pub fn standing(realm: &Realm, account: Uuid) -> Standing {
 /// The word and colour of a state, on a card and in the pane; the colour is the card's dot.
 pub fn state_look(state: RealmState) -> (&'static str, Color) {
     match state {
-        RealmState::Stopped => ("Stopped", theme::muted()),
-        RealmState::Starting => ("Starting...", theme::accent()),
-        RealmState::Running => ("Running", theme::ok()),
-        RealmState::Stopping => ("Stopping...", theme::muted()),
-        RealmState::Failed => ("Failed", theme::danger()),
-        RealmState::Archived => ("Archived", theme::muted()),
+        RealmState::Stopped => (tr("hosted.state.stopped"), theme::muted()),
+        RealmState::Starting => (tr("hosted.state.starting"), theme::accent()),
+        RealmState::Running => (tr("hosted.state.running"), theme::ok()),
+        RealmState::Stopping => (tr("hosted.state.stopping"), theme::muted()),
+        RealmState::Failed => (tr("hosted.state.failed"), theme::danger()),
+        RealmState::Archived => (tr("hosted.state.archived"), theme::muted()),
     }
 }
 
@@ -261,10 +261,11 @@ pub fn joinable(state: RealmState) -> bool {
 
 /// The line under the name of a world: whose it is, and what the player is to it.
 pub fn owner_line(realm: &Realm, standing: Standing) -> String {
+    let owner = &realm.owner.username;
     match standing {
-        Standing::Owner => "Your realm".to_string(),
-        Standing::Operator => format!("by {} \u{b7} operator", realm.owner.username),
-        Standing::Member => format!("by {} \u{b7} member", realm.owner.username),
+        Standing::Owner => tr("hosted.yours").to_string(),
+        Standing::Operator => trf("hosted.of_operator", &[("owner", owner)]),
+        Standing::Member => trf("hosted.of_member", &[("owner", owner)]),
     }
 }
 
@@ -321,8 +322,8 @@ impl ListHints for HostedHints {
 /// screen.
 pub fn multiplayer_tabs(commands: &mut Commands, selected: usize, font: Handle<Font>) -> Entity {
     let tabs = Tabs {
-        label: "Multiplayer",
-        tabs: &[tr(SERVERS_TITLE), HOSTED_TITLE],
+        label: tr("home.multiplayer"),
+        tabs: &[tr(SERVERS_TITLE), tr(HOSTED_TITLE)],
         selected,
     };
     let bar = spawn_tabs(commands, &tabs, font);
@@ -453,7 +454,7 @@ fn hosted_setup(
         Node::default(),
         ChildOf(content),
         children![(
-            button("Back", ButtonVariant::Default, font.clone()),
+            button(tr("common.back"), ButtonVariant::Default, font.clone()),
             observe(
                 |_: On<Activate>, mut menu_state: ResMut<NextState<MenuState>>| {
                     menu_state.set(MenuState::Main);
@@ -538,9 +539,9 @@ fn show_logged_out_or_loading(
 ) {
     match account {
         Account::LoggedOut => {
-            let notice = show_notice(commands, body, (LOGGED_OUT, "", theme::muted()), font);
+            let notice = show_notice(commands, body, (tr(LOGGED_OUT), "", theme::muted()), font);
             commands.spawn((
-                button("Log in", ButtonVariant::Primary, font.clone()),
+                button(tr("account.log_in"), ButtonVariant::Primary, font.clone()),
                 ChildOf(notice),
                 observe(|_: On<Activate>, mut next: ResMut<NextDialog>| {
                     next.0 = Some(Screen::Account);
@@ -551,7 +552,7 @@ fn show_logged_out_or_loading(
             show_notice(
                 commands,
                 body,
-                ("Loading your realms...", "", theme::muted()),
+                (tr("hosted.loading"), "", theme::muted()),
                 font,
             );
         }
@@ -757,7 +758,7 @@ fn show_board(
 ) {
     commands.entity(parts.actions).despawn_related::<Children>();
     commands.spawn((
-        button("Refresh", ButtonVariant::Default, font.clone()),
+        button(tr("servers.refresh"), ButtonVariant::Default, font.clone()),
         RefreshButton,
         ChildOf(parts.actions),
         observe(
@@ -779,7 +780,7 @@ fn show_board(
         .is_some_and(|me| can_create(me, &board.realms));
     if creatable {
         commands.spawn((
-            button(CREATE_WORLD, ButtonVariant::Default, font.clone()),
+            button(tr(CREATE_WORLD), ButtonVariant::Default, font.clone()),
             ChildOf(parts.actions),
             observe(
                 |_: On<Activate>,
@@ -795,21 +796,21 @@ fn show_board(
         show_notice(
             commands,
             parts.body,
-            ("Cannot list your realms", error, theme::danger()),
+            (tr("hosted.cannot_list"), error, theme::danger()),
             font,
         );
         return;
     }
     if board.realms.is_empty() {
         let line = if creatable {
-            "Create one with Create a realm."
+            tr("hosted.empty_host")
         } else {
-            "When a friend adds you to a realm, it shows here."
+            tr("hosted.empty_guest")
         };
         show_notice(
             commands,
             parts.body,
-            ("No realms yet", line, theme::muted()),
+            (tr("hosted.empty"), line, theme::muted()),
             font,
         );
         return;
@@ -823,7 +824,7 @@ fn show_board(
             HostedList,
             // the role before the label: the label's default node must not win
             AccessibilityNode(accesskit::Node::new(Role::ListBox)),
-            AccessibleLabel::new(HOSTED_TITLE),
+            AccessibleLabel::new(tr(HOSTED_TITLE)),
         ))
         .observe(show_selected_world);
     let pane = commands
@@ -1008,7 +1009,7 @@ fn show_pane(
         .id();
     let id = realm.id;
     let mut join = commands.spawn((
-        button("Join", ButtonVariant::Primary, font.clone()),
+        button(tr("servers.join"), ButtonVariant::Primary, font.clone()),
         PaneAction(id, PaneKind::Join),
         ChildOf(buttons),
     ));
@@ -1017,7 +1018,7 @@ fn show_pane(
     }
     if standing != Standing::Member {
         commands.spawn((
-            button("Members", ButtonVariant::Default, font.clone()),
+            button(tr("hosted.members"), ButtonVariant::Default, font.clone()),
             PaneAction(id, PaneKind::Members),
             ChildOf(buttons),
         ));
@@ -1035,7 +1036,10 @@ fn show_pane(
         ))
         .id();
     let stoppable = matches!(realm.state, RealmState::Starting | RealmState::Running);
-    for (label, kind) in [("Stop", PaneKind::Stop), ("Delete", PaneKind::Delete)] {
+    for (label, kind) in [
+        (tr("hosted.stop"), PaneKind::Stop),
+        (tr("worlds.delete"), PaneKind::Delete),
+    ] {
         let mut entity = commands.spawn((
             button(label, ButtonVariant::Default, font.clone()),
             PaneAction(id, kind),

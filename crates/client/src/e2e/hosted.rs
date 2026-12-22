@@ -17,6 +17,7 @@ use super::harness::{scaled, Harness, SCREEN};
 use super::locator::Locator as L;
 use crate::account::test_hub::{Canned, Recorded, Route, TestHub};
 use crate::account::Account;
+use crate::i18n::{in_language, trf, Language};
 use crate::network::session::SessionOrigin;
 use crate::network::status::{ServerStatus, StatusProbe};
 use crate::network::TargetServer;
@@ -29,6 +30,7 @@ use crate::ui::menus::multi::hosted::{HostedPane, CREATE_WORLD, HOSTED_TITLE, LO
 use crate::ui::menus::multi::hosted_dialogs::{MemberAction, CREATE_TITLE};
 use crate::ui::menus::multi::SERVERS_TITLE;
 use crate::ui::menus::MenuState;
+use crate::ui::rebuild::RebuildScreens;
 
 /// Steve, the player of `logged_in_folder`, may host two worlds.
 const ME: &str = r#"{"id":"00000000-0000-0000-0000-000000000001","username":"Steve","roles":["host"],"realm_quota":2,"created_at":1}"#;
@@ -521,6 +523,63 @@ fn a_session_the_hub_refuses_at_the_start_of_a_world_offers_no_try_again() {
     ));
     h.click(&L::role(Role::Button, "Back to Realms"));
     h.wait_for(&L::text(LOGGED_OUT), SCREEN);
+}
+
+/// Each language has the texts of the realms and of their dialogs, which fit where English does.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn every_language_lays_out_the_realms_and_their_dialogs() {
+    let hub = hub_with(vec![list(&[home(), castle(), old_farm()])], Vec::new());
+    let mut h = hosted_tab(&hub, StatusProbe::default());
+    h.resize(800, 600);
+    let in_pane = |key| L::role_lang(Role::Button, key).within(L::marker::<HostedPane>());
+    for language in Language::all() {
+        in_language(language, || {
+            h.world_mut().write_message(RebuildScreens);
+            // the menu is entered again over a few frames
+            h.frames(10);
+            h.wait_for(&card("Home"), SCREEN);
+            h.click(&card("Home"));
+            h.frames(3);
+            h.assert_layout_sane();
+            h.snapshot(&format!("{}_realms", language.code()));
+
+            let named = |key, name| dialog(&trf(key, &[(name, &"Home")]));
+            let dialogs = [
+                (
+                    L::role_lang(Role::Button, CREATE_WORLD),
+                    L::role_lang(Role::Dialog, CREATE_TITLE),
+                    "common.cancel",
+                ),
+                (
+                    in_pane("hosted.members"),
+                    named("hosted.members_title", "name"),
+                    "common.close",
+                ),
+                (
+                    in_pane("hosted.stop"),
+                    named("hosted.stop_title", "name"),
+                    "common.cancel",
+                ),
+                (
+                    in_pane("worlds.delete"),
+                    named("worlds.delete_title", "world"),
+                    "common.cancel",
+                ),
+            ];
+            for (at, (opener, open, close)) in dialogs.into_iter().enumerate() {
+                h.click(&opener);
+                h.wait_for(&open, SCREEN);
+                h.frames(3);
+                h.assert_layout_sane();
+                h.snapshot(&format!("{}_dialog_{at}", language.code()));
+                h.click(&L::role_lang(Role::Button, close));
+                // closed within a few frames
+                h.frames(10);
+                assert!(!h.is_visible(&open), "{open:?} still shows");
+            }
+        });
+    }
 }
 
 #[test]
