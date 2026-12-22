@@ -84,6 +84,8 @@
 	h1 {
 		margin: 0;
 		font-size: clamp(2rem, 4vw, 2.5rem);
+		/* the name of a constant in a title is wider than a phone */
+		overflow-wrap: anywhere;
 	}
 	.kicker {
 		margin: 4px 0 0;
@@ -108,7 +110,11 @@
 	article :global(ol:not([class])) {
 		max-width: 72ch;
 	}
+	/* On a phone, a wide table scrolls on its own, and a long path or name breaks */
 	article :global(table) {
+		display: block;
+		overflow-x: auto;
+		max-width: 100%;
 		border-collapse: collapse;
 		margin: 8px 0 20px;
 		font-size: 0.95rem;
@@ -135,6 +141,12 @@
 	article :global(.wide) {
 		overflow-x: auto;
 		max-width: 100%;
+	}
+	article :global(code) {
+		overflow-wrap: anywhere;
+	}
+	article :global(pre code) {
+		overflow-wrap: normal;
 	}
 	article :global(.recipes) {
 		display: flex;
