@@ -148,7 +148,7 @@ fn needle_room(shape: &Shape, at: P3) -> f32 {
 /// How far into its breach `now` is, 0 to 1, at dawn; none out of it.
 pub fn breach(now: u64) -> Option<f32> {
     let into = clock::day_time(now).checked_sub(clock::DAWN)?;
-    (into < BREACH_TICKS).then(|| into as f32 / BREACH_TICKS as f32)
+    (into < BREACH_TICKS).then_some(into as f32 / BREACH_TICKS as f32)
 }
 
 /// The height of the serpent's centre at `now`: its cruise, and at dawn its breach.

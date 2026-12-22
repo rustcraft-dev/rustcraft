@@ -3223,7 +3223,10 @@ mod tests {
             }
         }
         let top = top.expect("a crystal");
-        assert!(crystal_label_at()[1] > (top + 1) as f32, "the label over its tip");
+        assert!(
+            crystal_label_at()[1] > (top + 1) as f32,
+            "the label over its tip"
+        );
     }
 
     #[test]
