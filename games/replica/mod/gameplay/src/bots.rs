@@ -20,7 +20,7 @@ use rustcraft_modapi::prelude::*;
 
 use crate::{at, pos, Replica, Step};
 
-/// The ticks between two blocks of a bot, at least, how many more for a weak or tired one, and
+/// The ticks between two blocks of a bot, at least, how many more for a slow hand or a tired one, and
 /// a spread.
 const PACE_TICKS: u64 = 4;
 const PACE_SLOW: f32 = 8.0;
@@ -290,7 +290,7 @@ impl Replica {
         let now = ctx.elapsed_ticks();
         let temper = ctx.temper(bot);
         mind.step += 1;
-        let slow = PACE_SLOW * ((1.0 - temper.skill).clamp(0.0, 1.0) + 0.5 * temper.fatigue);
+        let slow = PACE_SLOW * ((1.0 - temper.hand).clamp(0.0, 1.0) + 0.5 * temper.fatigue);
         mind.until = now + PACE_TICKS + slow as u64 + bot_ai::noise(bot ^ now) % PACE_SPREAD;
         if mind.step >= memory::span(temper.skill, temper.fatigue) {
             self.look_back(ctx, bot, mind);
