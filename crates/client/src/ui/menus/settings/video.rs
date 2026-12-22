@@ -14,6 +14,7 @@ use crate::camera::{
     write_view_settings, ViewSettings, MAX_FOV_DEGREES, MAX_GRAVITY_TURN_MS, MIN_FOV_DEGREES,
 };
 use crate::constants::MAX_CHUNK_RENDER_DISTANCE_RADIUS;
+use crate::platform::IS_MOBILE;
 use crate::ui::theme;
 use crate::ui::widgets::list::spawn_scroll_page;
 use crate::ui::widgets::segmented::{
@@ -293,13 +294,16 @@ pub fn spawn_video_tab(
         .entity(parts.slider)
         .observe(set_gravity_turn)
         .observe(save_view_on_release);
-    spawn_choice(
-        commands,
-        (column, &font),
-        (tr("video.fullscreen"), &on_off(), !view.fullscreen),
-    )
-    .insert(FullscreenControl)
-    .observe(choose_fullscreen);
+    // the game fills a phone's screen already, whatever it asks
+    if !IS_MOBILE {
+        spawn_choice(
+            commands,
+            (column, &font),
+            (tr("video.fullscreen"), &on_off(), !view.fullscreen),
+        )
+        .insert(FullscreenControl)
+        .observe(choose_fullscreen);
+    }
     spawn_choice(
         commands,
         (column, &font),

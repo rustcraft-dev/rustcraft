@@ -215,7 +215,9 @@ impl ActionCategory {
 
 impl GameAction {
     /// Every action but Escape, which always pauses and cannot be rebound, in display order.
-    pub const LISTED: [GameAction; 56 + cfg!(feature = "voice") as usize] = [
+    pub const LISTED: [GameAction;
+        55 + cfg!(feature = "voice") as usize
+            + !cfg!(any(target_os = "android", target_os = "ios")) as usize] = [
         GameAction::MoveForward,
         GameAction::MoveBackward,
         GameAction::MoveLeft,
@@ -268,6 +270,8 @@ impl GameAction {
         GameAction::Zoom,
         GameAction::RenderDistanceMinus,
         GameAction::RenderDistancePlus,
+        // the game fills a phone's screen already
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         GameAction::ToggleFullscreen,
         GameAction::ToggleFps,
         GameAction::ToggleChunkDebugMode,
