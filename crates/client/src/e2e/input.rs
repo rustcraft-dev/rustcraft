@@ -333,6 +333,15 @@ impl Harness {
         self.touch_up(0, position);
     }
 
+    /// Taps the centre of the element with a finger that lands and lifts within one frame, as in a
+    /// frame longer than the tap.
+    #[track_caller]
+    pub fn tap_within_a_frame(&mut self, locator: &Locator) {
+        let center = self.center_of(locator);
+        self.write_touch(0, center, TouchPhase::Started);
+        self.touch_up(0, center);
+    }
+
     /// Drags the finger `id` from `from` to `to`, in physical pixels, over `steps` frames, and
     /// lifts it there.
     pub fn touch_drag(&mut self, id: u64, from: Vec2, to: Vec2, steps: usize) {
@@ -343,9 +352,14 @@ impl Harness {
         self.touch_up(id, to);
     }
 
-    /// Writes a touch of the finger `id` at `position`, in physical pixels, and runs a frame: as
-    /// the input that the game reads, and as the window event that picking reads.
+    /// Writes a touch of the finger `id` at `position`, in physical pixels, and runs a frame.
     fn touch(&mut self, id: u64, position: Vec2, phase: TouchPhase) {
+        self.write_touch(id, position, phase);
+        self.frames(1);
+    }
+
+    /// Writes a touch as the input that the game reads, and as the window event that picking reads.
+    fn write_touch(&mut self, id: u64, position: Vec2, phase: TouchPhase) {
         let window = self.window();
         let scale_factor = self.world().get::<Window>(window).unwrap().scale_factor();
         let input = TouchInput {
@@ -358,7 +372,6 @@ impl Harness {
         self.world_mut().write_message(input);
         self.world_mut()
             .write_message(WindowEvent::TouchInput(input));
-        self.frames(1);
     }
 
     /// Moves the cursor to `position`, in physical pixels: on the window, for what follows the

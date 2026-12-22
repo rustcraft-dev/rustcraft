@@ -275,6 +275,22 @@ fn the_inventory_button_opens_it_taps_move_a_stack_and_the_key_hints_hide() {
 
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn a_tap_shorter_than_a_frame_presses_its_button_once() {
+    use bevy::ui::Pressed;
+    let mut h = Harness::new();
+    let settings = L::role_lang(Role::Button, "home.settings");
+    h.wait_for(&settings, STARTUP);
+    h.use_touch();
+    h.tap_within_a_frame(&settings);
+    h.wait_for(&L::marker::<TouchSwitch>(), SCREEN);
+    h.frames(2);
+    let world = h.world_mut();
+    let mut held = world.query_filtered::<(), With<Pressed>>();
+    assert!(held.iter(world).next().is_none(), "a button stays pressed");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn a_drag_scrolls_a_list_of_the_menus_without_clicking_the_button_it_began_on() {
     let mut h = Harness::new();
     h.wait_for(&L::lang("home.settings"), STARTUP);

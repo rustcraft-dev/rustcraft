@@ -15,6 +15,7 @@ pub mod haptics;
 mod icons;
 pub mod overlay;
 pub mod settings;
+mod short;
 pub mod situation;
 
 use bevy::{
@@ -126,6 +127,7 @@ pub fn touch_plugin(app: &mut App) {
         );
     overlay::plugin(app);
     haptics::plugin(app);
+    short::plugin(app);
 }
 
 /// Starts the touch controls whatever is pressed (`--touch`).
