@@ -112,7 +112,7 @@ Zehir tek başına asla öldürmez: 1 can puanında durur.
 
 Dolu can, dolu yemek, 5 doygunluk ve dolu havayla geri gelirsin; artık yanmazsın ve hiçbir durum etkin olmaz.
 
-Kullandıysan [[Bedroll|uyku tulumunda]], yoksa dünyanın doğuş noktasında yeniden doğarsın. Uyku tulumu iki blok uzunluğunda bir yataktır, yastığı senden uzak uçtadır. Gündüz ya da gece kullanmak onu yeniden doğma noktan yapar (“Buraya geri döneceksin”). O zamandan beri kırıldıysa dünyanın doğuş noktasına dönersin ve bu sana söylenir.
+Kullandıysan [[Bedroll|uyku tulumunda]], yoksa dünyanın doğuş noktasında yeniden doğarsın. Uyku tulumu iki blok uzunluğunda bir yataktır, yastığı senden uzak uçtadır. Gündüz ya da gece kullanmak onu yeniden doğma noktan yapar (“Yeniden doğma noktası ayarlandı”). O zamandan beri kırıldıysa dünyanın doğuş noktasına dönersin ve bu sana söylenir.
 
 Gece ya da gök gürültülü fırtınada uyku tulumunu kullanmak, yakında bir düşman yoksa ve içinde başka bir oyuncu uyumuyorsa seni içine de yatırır; uykuya dalarken ekran kararır. Sabahtan önce kalkmak için zıpla ya da eğil; hasar almak da seni uyandırır. Çevrimiçi ve hayatta olan her oyuncu uyuyunca saat gün doğumuna geçer, fırtına diner ve herkes yatağının yanında kalkar. Uyuyarak geçen gece “Şafakta Hâlâ Buradasın” başarımı için sayılmaz.
 

@@ -84,7 +84,7 @@ Ein Schlafsack braucht 3 Wolle und 2 Seil. Wolle bekommst du von Schafen: Erlege
 {{recipe Rope}}
 {{recipe WhiteBedroll}}
 
-Leg den Schlafsack aus und mach einen Rechtsklick darauf. Das setzt deinen Wiedereinstiegspunkt dort („Du kommst hierher zurück“) und bringt dir *Ein Ort zum Zurückkehren*. Wird der Schlafsack zerstört, kehrst du stattdessen zum Weltspawn zurück. Wolle anderer Farben ergibt Schlafsäcke in diesen Farben.
+Leg den Schlafsack aus und mach einen Rechtsklick darauf. Das setzt deinen Wiedereinstiegspunkt dort („Wiedereinstiegspunkt gesetzt“) und bringt dir *Ein Ort zum Zurückkehren*. Wird der Schlafsack zerstört, kehrst du stattdessen zum Weltspawn zurück. Wolle anderer Farben ergibt Schlafsäcke in diesen Farben.
 
 Nachts legt dich ein Rechtsklick darauf auch schlafen. Sobald alle Spieler online schlafen, wird die Nacht übersprungen und die Sonne geht auf.
 

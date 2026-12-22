@@ -84,7 +84,7 @@ Un petate pide 3 de lana y 2 cuerdas. La lana viene de las ovejas: mata una para
 {{recipe Rope}}
 {{recipe WhiteBedroll}}
 
-Coloca el petate y haz clic derecho en él. Eso fija tu punto de reaparición ahí (“Punto de reaparición fijado”) y te da *Un lugar al que volver*. Si se rompe el petate, reaparecerás en el punto de inicio del mundo. La lana de otros colores hace petates de esos colores.
+Coloca el petate y haz clic derecho en él. Eso fija tu punto de reaparición ahí (“Punto de reaparición guardado”) y te da *Un lugar al que volver*. Si se rompe el petate, reaparecerás en el punto de inicio del mundo. La lana de otros colores hace petates de esos colores.
 
 De noche, hacer clic derecho en él también te acuesta a dormir. Cuando todos los jugadores conectados duermen, se salta la noche y sale el sol.
 

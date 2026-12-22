@@ -121,7 +121,7 @@ Egy állomás moduljai olyan helyiségek, amelyeken végigsétálsz, saját fén
 
 ## A hajódaru
 
-A [[ShipGantry|hajódaru]] egy tervből egész hajót épít, maga elé: a játék egyik hajóját, vagy egy általad mentett tervrajzot. Kattints rá jobb gombbal, válassz tervet, és nyomd meg az Építést. Elveszi tőled az alkatrészeket, amíg a közelben vagy, és a mellette lévő ládákból, és vár arra, ami hiányzik. Építsd újra ugyanazt a tervet, és folytat egy félkész hajót, vagy megjavít egyet, amely alkatrészeket veszített. A **repülési jelentése** mutatja, milyen erősen tol a terv a hat irány mindegyikébe, pirossal a hiányzókat; egy kattintás hozzáadja a gyűrűt, amely megadja őket.
+A [[ShipGantry|hajódaru]] egy tervből egész hajót épít, maga elé: a játék egyik hajóját, vagy egy általad mentett tervrajzot. Kattints rá jobb gombbal, válassz tervet, és nyomd meg az Építést. Elveszi tőled az alkatrészeket, amíg a közelben vagy, és a mellette lévő ládákból, és vár arra, ami hiányzik. Építsd újra ugyanazt a tervet, és folytat egy félkész hajót, vagy megjavít egyet, amely alkatrészeket veszített. A **repülésellenőrzése** mutatja, milyen erősen tol a terv a hat irány mindegyikébe, pirossal a hiányzókat; egy kattintás hozzáadja a gyűrűt, amely megadja őket.
 
 ## Jó tudni
 

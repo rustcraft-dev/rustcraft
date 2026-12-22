@@ -67,7 +67,7 @@
 
 ## /time
 
-*/time set day*（或 *noon*）跳到下一个正午，*/time set night*（或 *midnight*）跳到下一个午夜，*dawn* 和 *dusk* 跳到 6 点和 18 点；数字表示一天中的某个小时：*/time set 7.5*。*/time add 3* 让三个小时过去。时间以你所站的地方为准：在球形世界里，每个地方都有自己的时间（见[[guide:weather|昼夜与天气]]）。时钟永远不会倒退，在服务器上时间对所有人都会改变。见[[guide:weather|昼夜与天气]]。
+*/time set day*（或 *noon*）跳到下一个正午，*/time set night*（或 *midnight*）跳到下一个午夜，*dawn* 和 *dusk* 跳到 6 点和 18 点；数字表示一天中的某个小时：*/time set 7.5*。*/time add 3* 让三个小时过去。时间以你所站的地方为准：在球形世界里，每个地方都有自己的时间（见[[guide:weather|昼夜与天气]]）。时钟永远不会倒退，在服务器上时间对所有人都会改变。
 
 ## /weather
 

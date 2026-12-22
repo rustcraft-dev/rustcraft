@@ -4,7 +4,7 @@ Un mundo se crea con un modo de juego, una dificultad y un tipo de mundo, todo e
 
 ## Supervivencia y Creativo
 
-Hay dos modos de juego principales. Supervivencia es el predeterminado.
+Hay cuatro modos de juego. Supervivencia es el predeterminado.
 
 |  | Supervivencia | Creativo |
 |---|---|---|

@@ -4,7 +4,7 @@ Een wereld maak je met een spelmodus, een moeilijkheid en een wereldtype, die je
 
 ## Overleven en Creatief
 
-Er zijn twee spelmodi. Overleven is de standaard.
+Er zijn vier spelmodi. Overleven is de standaard.
 
 |  | Overleven | Creatief |
 |---|---|---|

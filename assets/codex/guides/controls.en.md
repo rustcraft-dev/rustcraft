@@ -98,7 +98,7 @@ but Esc can be changed in the settings, and each action can have two keys.
   nothing, on the nearest point just beside it), and a mark with its distance sits on the point
   it would catch. The hook holds on its own, and you swing under it. Hold the key and the chain
   pulls you in; let go of the key and the chain holds you where you are. Move forward, left and
-  right push the swing toward where they lead, Move back calms it, Sneak lets the chain out.
+  right push the swing toward where they lead, Move backward calms it, Sneak lets the chain out.
   Jump lets go, with a small hop, and you fly on with the speed of the swing, and can open
   your wings from there. The [[LightTether]], its later tier, follows the same rules and
   reaches 28 blocks.

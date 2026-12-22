@@ -22,7 +22,7 @@ Bagian bayangan penting bagi [[SolarPanel|panel surya]]: stasiun yang berada di 
 
 ## Tinggal di stasiun
 
-Di dalam stasiunnya, sebuah stasiun adalah dunia biasa: peti, tungku, tanaman, listrik, sinyal, dan mode Arsitek bekerja seperti di tanah. Tidak ada yang berbobot dan tidak ada udara, seperti di mana pun di ruang terbuka: tutup rapat ruangan dan isi dengan udara, pakai baju antariksa di luar, terbang dengan jetpack. Bumi dan matahari berlalu seiring perjalanan stasiun: di kebanyakan orbit Bumi menutupi matahari selama sebagian dari tiap putaran.
+Di dalamnya, sebuah stasiun adalah dunia biasa: peti, tungku, tanaman, listrik, sinyal, dan mode Arsitek bekerja seperti di tanah. Tidak ada yang berbobot dan tidak ada udara, seperti di mana pun di ruang terbuka: tutup rapat ruangan dan isi dengan udara, pakai baju antariksa di luar, terbang dengan jetpack. Bumi dan matahari berlalu seiring perjalanan stasiun: di kebanyakan orbit Bumi menutupi matahari selama sebagian dari tiap putaran.
 
 Menghancurkan intinya tidak membubarkan stasiun: ia tetap di orbitnya.
 

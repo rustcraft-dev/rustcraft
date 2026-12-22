@@ -67,7 +67,7 @@ Elk voorwerp staat op de [[page:items|voorwerpenpagina]].
 
 ## /time
 
-*/time set day* (of *noon*) springt naar de volgende middag, */time set night* (of *midnight*) naar de volgende middernacht, *dawn* en *dusk* naar 6 en 18 uur; een getal is een uur van de dag: */time set 7.5*. */time add 3* laat drie uur voorbijgaan. Het uur is dat van waar je staat: op een ronde wereld heeft elke plek haar eigen tijd (zie [[guide:weather|dag, nacht en weer]]). De klok gaat nooit terug, en op een server verandert de tijd voor iedereen. Zie [[guide:weather|dag, nacht en weer]].
+*/time set day* (of *noon*) springt naar de volgende middag, */time set night* (of *midnight*) naar de volgende middernacht, *dawn* en *dusk* naar 6 en 18 uur; een getal is een uur van de dag: */time set 7.5*. */time add 3* laat drie uur voorbijgaan. Het uur is dat van waar je staat: op een ronde wereld heeft elke plek haar eigen tijd (zie [[guide:weather|dag, nacht en weer]]). De klok gaat nooit terug, en op een server verandert de tijd voor iedereen.
 
 ## /weather
 

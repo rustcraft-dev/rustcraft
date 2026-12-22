@@ -4,7 +4,7 @@ Négyféleképpen játszhatsz másokkal. Az különbözteti meg őket, melyik g�
 
 | Mód | Hol fut a világ | Hogyan csatlakoznak mások |
 |---|---|---|
-| **Barátok meghívása** | A te gépeden | Egy kóddal |
+| **Világom megnyitása barátoknak** | A te gépeden | Egy kóddal |
 | **Szerver** | Annak a gépén, aki futtatja | Egy címmel |
 | **Realm** | A rustcraft gépein, neked és a tagjaidnak | A tulajdonos hozzáad |
 | **Hivatalos szerver** | A rustcraft gépein, mindenkinek | Egy kattintással |
@@ -54,7 +54,7 @@ Egy mindenkit fogadó szerveren belépve és kilépve más játékos vagy, mindk
 
 Egy egyjátékos világba legfeljebb 4 barát fér, akkor is, ha egyikőtök sem tud portot nyitni, például egy telefon 4G-jén.
 
-- A **Barátok meghívása** a világod játékmenüjében egy kódot ad, például K7Q-4PM. A **Kód másolása** kimásolja. A **Meghívás leállítása** vagy a világ elhagyása véget vet neki.
+- A világod játékmenüjében nyisd meg a **Barátok** ablakot, és kapcsold be ezt: **Világom megnyitása barátoknak**. Kapsz egy kódot, például K7Q-4PM, amelyet a **Kód másolása** kimásol. Ha kikapcsolod vagy elhagyod a világot, a meghívás véget ér.
 - A barátaid a Többjátékos képernyőn a **Csatlakozás baráthoz** gombot nyomják meg, és beírják a kódot.
 - A világ a te gépeden marad: csak addig van ott, amíg játszol. Bárki csatlakozhat, akinél megvan a kód, ezért csak barátoknak add oda.
 
@@ -132,7 +132,7 @@ Az image neve utáni argumentumok lecserélik az alapértelmezett --world world 
 
 ## Operátorok és jogosultságok
 
-Egy dedikált szerveren a /list kivételével minden parancs operátoroknak való, a modok parancsai is. Mindenki más azt a választ kapja: „Operátornak kell lenned a /… használatához”. Egyjátékosban mindig operátor vagy. A parancsok a [[guide:commands|parancsok oldalán]] vannak.
+Egy dedikált szerveren minden parancs operátoroknak való, a modok parancsai is, kivéve a mindenki előtt nyitottakat: /list, /report, /orders és a hivatalos szerver parancsai. Mindenki más azt a választ kapja: „Operátornak kell lenned a /… használatához”. Egyjátékosban mindig operátor vagy. A parancsok a [[guide:commands|parancsok oldalán]] vannak.
 
 - Az /op <játékos> és a /deop <játékos> operátorrá tesz egy játékost, vagy elveszi tőle.
 - A /kick <játékos> [indok] lecsatlakoztat egy játékost, aki látja az indokot. A /ban <játékos> [indok] ki is tiltja, a /pardon <játékos> parancsig.
@@ -149,7 +149,7 @@ Egy --auth hub opcióval indított szerveren a listák nevek helyett fiókokat t
 - **A játékmód** minden játékos sajátja: a /gamemode csak a tiédet váltja. Az új játékosok a világ játékmódjában kezdenek.
 - **Alvás**: az éjszaka csak akkor marad ki, ha minden élő online játékos (a minijátékok nézőit nem számítva) egyszerre alszik egy [[Bedroll]] tárgyban; a csevegés számolja az alvókat, és bármelyikük felkelhet reggel előtt ugrással vagy lopakodással. Minden játékosnak saját újraéledési pontja van.
 - **A leltár, a hely, a tapasztalat és az eredmények** minden játékos sajátjai, a világ a nevükhöz tárolja őket (vagy a fiókjukhoz egy olyan szerveren, amely fiókot kér).
-- **Harc más játékosokkal**: a nyilak, a számszeríjvesszők és a dobófejszék más játékosokat is sebeznek; a közelharci ütések csak a lényeket érik el.
+- **Harc más játékosokkal**: az ütések, a nyilak, a számszeríjvesszők és a dobófejszék más játékosokat is sebeznek, hacsak a világ *pvp* szabálya nincs kikapcsolva (alapból be van kapcsolva).
 - **Csevegés**: nyomj T-t, írj, és nyomj Entert. Minden online játékos olvassa; egy parancs válasza csak ahhoz jut el, aki beírta.
 
 Minden játékos maga választ látótávot, 1-től 64 chunkig, a Beállítások > Videó alatt vagy az O és a P gombbal. Egy szerver kevesebbet is adhat, legfeljebb a --max-render-distance értékét, és a Videó fül ezt ki is írja.

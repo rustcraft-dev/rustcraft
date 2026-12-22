@@ -84,7 +84,7 @@ Kasur gulung memerlukan 3 wol dan 2 tali. Wol berasal dari domba: bunuh seekor u
 {{recipe Rope}}
 {{recipe WhiteBedroll}}
 
-Taruh kasur gulung lalu klik kanan. Titik munculmu sekarang ada di sana ("Kamu akan kembali ke sini"), dan kamu meraih *Tempat untuk Pulang*. Kalau kasur gulungnya hancur, kamu kembali di titik muncul dunia. Wol warna lain menghasilkan kasur gulung dengan warna itu.
+Taruh kasur gulung lalu klik kanan. Titik munculmu sekarang ada di sana ("Titik muncul disimpan"), dan kamu meraih *Tempat untuk Pulang*. Kalau kasur gulungnya hancur, kamu kembali di titik muncul dunia. Wol warna lain menghasilkan kasur gulung dengan warna itu.
 
 Pada malam hari, klik kanan padanya juga membuatmu tidur. Kalau semua pemain yang online sudah tidur, malam dilewati dan matahari terbit.
 

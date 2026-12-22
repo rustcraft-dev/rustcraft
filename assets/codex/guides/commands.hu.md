@@ -67,7 +67,7 @@ Minden tárgy a [[page:items|tárgyak oldalán]] van.
 
 ## /time
 
-A */time set day* (vagy *noon*) a következő délre ugrik, a */time set night* (vagy *midnight*) a következő éjfélre, a *dawn* és a *dusk* 6 és 18 órára; egy szám a nap órája: */time set 7.5*. A */time add 3* három órát hagy eltelni. Az óra ott számít, ahol állsz: kerek világban minden helynek saját órája van (lásd: [[guide:weather|nappal, éjszaka és időjárás]]). Az óra sosem megy vissza, és szerveren mindenkinek megváltozik az idő. Lásd: [[guide:weather|nappal, éjszaka és időjárás]].
+A */time set day* (vagy *noon*) a következő délre ugrik, a */time set night* (vagy *midnight*) a következő éjfélre, a *dawn* és a *dusk* 6 és 18 órára; egy szám a nap órája: */time set 7.5*. A */time add 3* három órát hagy eltelni. Az óra ott számít, ahol állsz: kerek világban minden helynek saját órája van (lásd: [[guide:weather|nappal, éjszaka és időjárás]]). Az óra sosem megy vissza, és szerveren mindenkinek megváltozik az idő.
 
 ## /weather
 

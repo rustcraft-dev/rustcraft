@@ -6,7 +6,7 @@ zmienić komendą; typu świata nie.
 
 ## Przetrwanie i Kreatywny
 
-Są dwa tryby gry. Domyślny to Przetrwanie.
+Są cztery tryby gry. Domyślny to Przetrwanie.
 
 |  | Przetrwanie | Kreatywny |
 |---|---|---|

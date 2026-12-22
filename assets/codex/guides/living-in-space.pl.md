@@ -121,7 +121,7 @@ Moduły stacji to pomieszczenia, przez które się przechodzi, z własnym świat
 
 ## Suwnica
 
-[[ShipGantry|Suwnica stoczniowa]] buduje przed sobą cały statek według planu: statek z gry albo zapisany przez ciebie projekt. Kliknij ją prawym, wybierz plan i naciśnij Buduj. Bierze części od ciebie, kiedy jesteś blisko, i ze skrzyń obok niej, i czeka na to, czego brakuje. Zbuduj ten sam plan jeszcze raz, a dokończy niedokończony statek albo naprawi taki, który stracił części. Jej **raport lotu** pokazuje, jak mocno plan pcha w każdym z sześciu kierunków, brakujące na czerwono; jedno kliknięcie dodaje pierścień, który je daje.
+[[ShipGantry|Suwnica stoczniowa]] buduje przed sobą cały statek według planu: statek z gry albo zapisany przez ciebie projekt. Kliknij ją prawym, wybierz plan i naciśnij Buduj. Bierze części od ciebie, kiedy jesteś blisko, i ze skrzyń obok niej, i czeka na to, czego brakuje. Zbuduj ten sam plan jeszcze raz, a dokończy niedokończony statek albo naprawi taki, który stracił części. Jej **test lotu** pokazuje, jak mocno plan pcha w każdym z sześciu kierunków, brakujące na czerwono; jedno kliknięcie dodaje pierścień, który je daje.
 
 ## Dobrze wiedzieć
 

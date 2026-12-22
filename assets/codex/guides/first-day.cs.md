@@ -111,8 +111,8 @@ a ovci zase doroste. Ze tří vláken jsou 2 lana.
 {{recipe Rope}}
 {{recipe WhiteBedroll}}
 
-Polož spacák a klikni na něj pravým tlačítkem. Tím si tam nastavíš místo oživení („Sem se budeš
-vracet“) a získáš úspěch *Kam se vracet*. Když spacák někdo rozbije, vrátíš se místo toho na spawn
+Polož spacák a klikni na něj pravým tlačítkem. Tím si tam nastavíš místo oživení („Místo oživení
+nastaveno“) a získáš úspěch *Kam se vracet*. Když spacák někdo rozbije, vrátíš se místo toho na spawn
 světa. Z vlny jiných barev jsou spacáky v těch barvách.
 
 V noci tě kliknutí pravým tlačítkem i uspí. Jakmile spí všichni připojení hráči, noc se přeskočí

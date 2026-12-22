@@ -407,8 +407,8 @@ fn main() {
     println!("wrote {out}");
 }
 
-/// Gives the links to a biome or a guide without words of their own the name the game shows,
-/// in `language`: the wiki has no names of its own for them.
+/// Gives the links to a biome, an effect or a guide without words of their own the name the game
+/// shows, in `language`: the wiki has no names of its own for them.
 fn name_links(value: &mut Value, language: &str) {
     match value {
         Value::Object(map) => {
@@ -428,11 +428,12 @@ fn name_links(value: &mut Value, language: &str) {
     }
 }
 
-/// The name of a biome or a guide a link opens, in `language`.
+/// The name of a biome, an effect or a guide a link opens, in `language`.
 fn link_name(link: &Value, language: &str) -> Option<String> {
     let id = link.get("id")?.as_str()?;
     match link.get("kind")?.as_str()? {
         "biome" => codex::tables::lang_text(language, &format!("biome.{id}")).map(str::to_string),
+        "effect" => codex::tables::lang_text(language, &format!("effect.{id}")).map(str::to_string),
         "guide" => {
             let source = codex::guides::source(id, language)?;
             let title = source.lines().next()?.strip_prefix("# ")?;

@@ -23,7 +23,7 @@ Il [[Jetpack|jetpack]] si indossa sulla schiena, al posto delle ali. Spinge solo
 | Salta, Accovacciati | Su e giù rispetto ai tuoi piedi |
 | Nessun tasto | Gli smorzatori ti frenano fino a fermarti |
 
-- All'inizio gli smorzatori sono attivi. Premi il loro tasto (*Smorzatori* nei controlli) per spegnerli e andare per inerzia; l'HUD li mostra accanto all'indicatore.
+- All'inizio gli smorzatori sono attivi. Premi il loro tasto (*Smorzatori (jetpack, nave)* nei controlli) per spegnerli e andare per inerzia; l'HUD li mostra accanto all'indicatore.
 - Trenta secondi di carburante, consumati spingendo e frenando. L'indicatore sopra la destra della barra rapida mostra quanto ne resta; si riempie di nuovo in cinque secondi stando dove il mondo pesa, o tenuto dagli stivali magnetici.
 - Gli altri ne vedono le fiamme e lo sentono sibilare.
 

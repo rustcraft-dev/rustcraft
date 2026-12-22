@@ -4,7 +4,7 @@ Sebuah dunia dibuat dengan mode game, kesulitan, dan jenis dunia, semuanya dipil
 
 ## Bertahan Hidup dan Kreatif
 
-Ada dua mode game. Bertahan Hidup adalah bawaannya.
+Ada empat mode game. Bertahan Hidup adalah bawaannya.
 
 |  | Bertahan Hidup | Kreatif |
 |---|---|---|

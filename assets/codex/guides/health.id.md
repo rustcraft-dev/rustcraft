@@ -112,7 +112,7 @@ Racun saja tidak pernah membunuh: ia berhenti di 1 poin nyawa.
 
 Kamu kembali dengan nyawa penuh, makanan penuh, 5 kekenyangan, dan udara penuh, tidak lagi terbakar dan tanpa efek status.
 
-Kamu muncul lagi di [[Bedroll]]-mu kalau pernah memakainya, atau kalau tidak, di titik muncul dunia. Kasur gulung adalah tempat tidur sepanjang dua blok, dengan bantal di ujung yang jauh darimu. Memakainya, siang atau malam, menjadikannya titik munculmu ("Kamu akan kembali ke sini"). Kalau sejak itu ia dihancurkan, kamu kembali ke titik muncul dunia, dan kamu diberi tahu.
+Kamu muncul lagi di [[Bedroll]]-mu kalau pernah memakainya, atau kalau tidak, di titik muncul dunia. Kasur gulung adalah tempat tidur sepanjang dua blok, dengan bantal di ujung yang jauh darimu. Memakainya, siang atau malam, menjadikannya titik munculmu ("Titik muncul disimpan"). Kalau sejak itu ia dihancurkan, kamu kembali ke titik muncul dunia, dan kamu diberi tahu.
 
 Pada malam hari atau saat badai petir, memakai kasur gulung juga membaringkanmu di atasnya, kecuali ada monster di dekatmu atau pemain lain tidur di situ, dan layar menggelap selagi kamu tertidur. Lompat atau mengendap untuk bangun sebelum pagi; terluka juga membangunkanmu. Begitu semua pemain online yang masih hidup tertidur, waktu melompat ke matahari terbit, badai reda, dan semua orang bangun di samping tempat tidurnya. Malam yang dilewati dengan tidur tidak dihitung untuk pencapaian "Masih Ada Saat Fajar".
 

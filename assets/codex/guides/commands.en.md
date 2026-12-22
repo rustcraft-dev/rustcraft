@@ -67,7 +67,7 @@ Every item is on the [[page:items|items page]].
 
 ## /time
 
-*/time set day* (or *noon*) jumps to the next noon, */time set night* (or *midnight*) to the next midnight, *dawn* and *dusk* to 6 and 18 hours; a number is an hour of the day: */time set 7.5*. */time add 3* lets three hours go by. The hour is that of where you stand: on a round world each place has its own (see [[guide:weather|day, night and weather]]). The clock never goes back, and on a server the time changes for everyone. See [[guide:weather|day, night and weather]].
+*/time set day* (or *noon*) jumps to the next noon, */time set night* (or *midnight*) to the next midnight, *dawn* and *dusk* to 6 and 18 hours; a number is an hour of the day: */time set 7.5*. */time add 3* lets three hours go by. The hour is that of where you stand: on a round world each place has its own (see [[guide:weather|day, night and weather]]). The clock never goes back, and on a server the time changes for everyone.
 
 ## /weather
 

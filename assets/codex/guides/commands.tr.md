@@ -67,7 +67,7 @@ Bütün eşyalar [[page:items|eşyalar sayfasındadır]].
 
 ## /time
 
-*/time set day* (ya da *noon*) bir sonraki öğleye, */time set night* (ya da *midnight*) bir sonraki gece yarısına, *dawn* ve *dusk* saat 6 ve 18'e atlar; bir sayı günün bir saatidir: */time set 7.5*. */time add 3* üç saatin geçmesini sağlar. Saat, durduğun yerinkidir: yuvarlak bir dünyada her yerin kendi saati vardır (bkz. [[guide:weather|gündüz, gece ve hava durumu]]). Saat asla geri gitmez ve bir sunucuda zaman herkes için değişir. Bkz. [[guide:weather|gündüz, gece ve hava durumu]].
+*/time set day* (ya da *noon*) bir sonraki öğleye, */time set night* (ya da *midnight*) bir sonraki gece yarısına, *dawn* ve *dusk* saat 6 ve 18'e atlar; bir sayı günün bir saatidir: */time set 7.5*. */time add 3* üç saatin geçmesini sağlar. Saat, durduğun yerinkidir: yuvarlak bir dünyada her yerin kendi saati vardır (bkz. [[guide:weather|gündüz, gece ve hava durumu]]). Saat asla geri gitmez ve bir sunucuda zaman herkes için değişir.
 
 ## /weather
 

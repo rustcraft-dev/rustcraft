@@ -4,7 +4,7 @@ Z innymi możesz grać na cztery sposoby. Różni je maszyna, na której działa
 
 | Sposób gry | Gdzie działa świat | Jak dołączają inni |
 |---|---|---|
-| **Zaproś znajomych** | Twój komputer | Kod |
+| **Otwórz mój świat dla znajomych** | Twój komputer | Kod |
 | **Serwer** | Maszyna tego, kto go prowadzi | Adres |
 | **Realm** | Maszyny rustcraft, dla ciebie i twoich członków | Właściciel cię dodaje |
 | **Serwer oficjalny** | Maszyny rustcraft, dla wszystkich | Jedno kliknięcie |
@@ -54,7 +54,7 @@ Na serwerze, który przyjmuje każdego, zalogowany i niezalogowany jesteś dwoma
 
 Świat w trybie Jeden gracz przyjmuje do 4 znajomych, nawet gdy żadne z was nie może otworzyć portu, na przykład na 4G w telefonie.
 
-- **Zaproś znajomych**, w menu gry twojego świata, daje kod w rodzaju K7Q-4PM. **Kopiuj kod** go kopiuje. **Zakończ zapraszanie** albo wyjście ze świata kończy zaproszenie.
+- W menu gry twojego świata otwórz **Znajomi** i włącz **Otwórz mój świat dla znajomych**: dostaniesz kod w rodzaju K7Q-4PM, który kopiuje **Kopiuj kod**. Wyłączenie tego albo wyjście ze świata kończy zaproszenie.
 - Twoi znajomi naciskają **Dołącz do znajomego** na ekranie Wielu graczy i wpisują kod.
 - Świat zostaje na twoim komputerze: jest dostępny tylko wtedy, gdy grasz. Każdy, kto ma kod, może dołączyć, więc dawaj go tylko znajomym.
 
@@ -132,7 +132,7 @@ Argumenty po nazwie obrazu zastępują domyślne --world world --port 8000, na p
 
 ## Operatorzy i uprawnienia
 
-Na serwerze dedykowanym każda komenda poza /list jest dla operatorów, łącznie z komendami modów. Każdy inny dostaje odpowiedź „Musisz być operatorem, by użyć /…”. W trybie jednego gracza zawsze jesteś operatorem. Komendy są na [[guide:commands|stronie komend]].
+Na serwerze dedykowanym każda komenda jest dla operatorów, łącznie z komendami modów, poza tymi otwartymi dla wszystkich: /list, /report, /orders i komendami oficjalnego serwera. Każdy inny dostaje odpowiedź „Musisz być operatorem, by użyć /…”. W trybie jednego gracza zawsze jesteś operatorem. Komendy są na [[guide:commands|stronie komend]].
 
 - /op <player> i /deop <player> czynią gracza operatorem albo odbierają mu to.
 - /kick <player> [reason] rozłącza gracza, który widzi powód. /ban <player> [reason] dodatkowo odrzuca go aż do /pardon <player>.
@@ -149,7 +149,7 @@ Na serwerze uruchomionym z --auth hub listy zawierają konta zamiast nazw: opera
 - **Tryb gry** należy do każdego gracza: /gamemode zmienia tylko twój. Nowi gracze zaczynają w trybie gry świata.
 - **Sen**: noc jest pomijana dopiero wtedy, gdy każdy żywy gracz online (poza obserwatorami minigry) śpi w [[Bedroll|śpiworze]] w tym samym czasie; czat liczy śpiących, a każdy z nich może wstać przed rankiem, skacząc albo skradając się. Każdy gracz ma własny punkt odrodzenia.
 - **Ekwipunek, pozycja, doświadczenie i osiągnięcia** należą do każdego gracza, przechowywane przez świat pod jego nazwą (albo jego kontem na serwerze, który wymaga kont).
-- **Walka z innymi graczami**: strzały, bełty kuszy i rzucone siekiery ranią innych graczy; ciosy wręcz sięgają tylko stworzeń.
+- **Walka z innymi graczami**: ciosy, strzały, bełty kuszy i rzucone siekiery ranią innych graczy, chyba że zasada świata *pvp* jest wyłączona (domyślnie jest włączona).
 - **Czat**: naciśnij T, pisz i naciśnij Enter. Czyta go każdy gracz online; odpowiedź na komendę trafia tylko do tego, kto ją wpisał.
 
 Każdy gracz wybiera odległość renderowania, od 1 do 64 chunków, w Ustawienia > Grafika albo klawiszami O i P. Serwer może dać mniej, do swojego --max-render-distance, a zakładka Grafika to mówi.

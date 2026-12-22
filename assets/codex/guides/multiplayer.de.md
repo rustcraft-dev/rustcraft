@@ -4,7 +4,7 @@ Es gibt vier Wege, mit anderen zu spielen. Sie unterscheiden sich darin, auf wel
 
 | Spielweise | Wo die Welt läuft | Wie andere beitreten |
 |---|---|---|
-| **Freunde einladen** | Dein Computer | Ein Code |
+| **Meine Welt für Freunde öffnen** | Dein Computer | Ein Code |
 | **Server** | Die Maschine des Betreibers | Eine Adresse |
 | **Realm** | rustcrafts Server, für dich und deine Mitglieder | Der Besitzer fügt dich hinzu |
 | **Offizieller Server** | rustcrafts Server, für alle | Ein Klick |
@@ -54,7 +54,7 @@ Auf einem offenen Server bist du angemeldet und abgemeldet jeweils ein eigener S
 
 Eine Einzelspielerwelt nimmt bis zu 4 Freunde auf — auch wenn keiner von euch einen Port öffnen kann, etwa über Mobilfunk (4G).
 
-- **Meine Welt für Freunde öffnen** im Spielmenü deiner Welt erzeugt einen Code wie K7Q-4PM. **Code kopieren** kopiert ihn. Beendest du die Einladung oder verlässt die Welt, schließt sie wieder.
+- Öffne im Spielmenü deiner Welt **Freunde** und schalte **Meine Welt für Freunde öffnen** ein: Das erzeugt einen Code wie K7Q-4PM, den **Code kopieren** kopiert. Schaltest du es aus oder verlässt die Welt, endet die Einladung.
 - Deine Freunde klicken auf dem Mehrspieler-Bildschirm auf **Einem Freund beitreten** und geben den Code ein.
 - Die Welt bleibt auf deinem Computer: Sie ist nur da, solange du spielst. Jeder mit dem Code kann beitreten, gib ihn also nur an Freunde weiter.
 
@@ -132,7 +132,7 @@ Argumente hinter dem Image-Namen ersetzen die Standards --world world --port 800
 
 ## Operatoren und Rechte
 
-Auf einem dedizierten Server ist jeder Befehl außer /list für Operatoren — einschließlich Mod-Befehlen. Alle anderen erhalten „Du musst Operator sein, um /… zu benutzen“. Im Einzelspieler bist du immer Operator. Die Befehle stehen auf der [[guide:commands|Befehlsseite]].
+Auf einem dedizierten Server ist jeder Befehl für Operatoren, auch die der Mods, außer denen, die allen offenstehen: /list, /report, /orders und die des offiziellen Servers. Alle anderen erhalten „Du musst Operator sein, um /… zu benutzen“. Im Einzelspieler bist du immer Operator. Die Befehle stehen auf der [[guide:commands|Befehlsseite]].
 
 - /op <Spieler> und /deop <Spieler> machen einen Spieler zum Operator oder entziehen die Rechte.
 - /kick <Spieler> [Grund] trennt einen Spieler und zeigt ihm den Grund. /ban <Spieler> [Grund] weist ihn außerdem dauerhaft ab bis /pardon <Spieler>.
@@ -149,7 +149,7 @@ Auf einem Server mit --auth hub speichern die Listen Konten statt Namen: Ein Ope
 - **Der Spielmodus** gehört jedem Spieler einzeln: /gamemode ändert nur deinen eigenen. Neue Spieler starten im Modus der Welt.
 - **Schlafen**: Eine Nacht wird erst übersprungen, wenn alle lebenden Spieler online (abgesehen von Zuschauern eines Minispiels) gleichzeitig in einem [[Bedroll]] schlafen; der Chat zählt die Schlafenden, und jeder kann durch Springen oder Schleichen vor dem Morgen aufstehen. Jeder Spieler hat seinen eigenen Wiedereinstiegspunkt.
 - **Inventar, Position, Erfahrung und Erfolge** gehören jedem Spieler einzeln und werden unter seinem Namen (oder Konto auf einem Server mit Kontopflicht) gespeichert.
-- **Gegen andere Spieler kämpfen**: Pfeile, Armbrustbolzen und Wurfäxte verletzen andere Spieler; Nahkampfschläge treffen nur Kreaturen.
+- **Gegen andere Spieler kämpfen**: Schläge, Pfeile, Armbrustbolzen und Wurfäxte verletzen andere Spieler, außer wenn die Weltregel *pvp* aus ist (standardmäßig ist sie an).
 - **Chat**: Drück T, tipp und drück Enter. Alle Spieler online lesen mit; Antworten auf Befehle sieht nur, wer sie eingegeben hat.
 
 Jeder Spieler wählt eine Sichtweite von 1 bis 64 Chunks unter Einstellungen > Grafik oder mit O und P. Ein Server darf weniger gewähren, bis zu seinem --max-render-distance, was der Grafik-Tab anzeigt.

@@ -112,7 +112,7 @@ Gift allein tötet nie: Es stoppt bei 1 Lebenspunkt.
 
 Du kehrst mit vollem Leben, voller Nahrung, 5 Sättigung und voller Luft zurück, brennst nicht mehr und trägst keine Statuseffekte.
 
-Du steigst an deinem [[Bedroll]] wieder ein, falls du einen benutzt hast, sonst am Weltspawn. Ein Schlafsack ist ein zwei Blöcke langes Bett, das Kissen von dir weg. Ihn bei Tag oder Nacht zu benutzen legt ihn als deinen Wiedereinstiegspunkt fest („Du kommst hierher zurück“). Wurde er seither zerstört, kehrst du zum Weltspawn zurück und erfährst davon.
+Du steigst an deinem [[Bedroll]] wieder ein, falls du einen benutzt hast, sonst am Weltspawn. Ein Schlafsack ist ein zwei Blöcke langes Bett, das Kissen von dir weg. Ihn bei Tag oder Nacht zu benutzen legt ihn als deinen Wiedereinstiegspunkt fest („Wiedereinstiegspunkt gesetzt“). Wurde er seither zerstört, kehrst du zum Weltspawn zurück und erfährst davon.
 
 Nachts oder bei Gewitter legt dich ein Schlafsack auch hinein, sofern kein Monster in der Nähe ist und kein anderer Spieler darin schläft, und der Bildschirm blendet beim Einschlafen schwarz aus. Spring oder schleich, um vor dem Morgen aufzustehen; Schaden weckt dich ebenfalls. Sobald alle lebenden Spieler online schlafen, springt die Zeit zum Sonnenaufgang, das Gewitter verzieht sich, und alle stehen neben ihrem Bett auf. Eine durchschlafene Nacht zählt nicht für den Erfolg „Noch da im Morgengrauen“.
 

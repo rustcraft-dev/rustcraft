@@ -112,7 +112,7 @@ Gif alleen doodt nooit: het stopt bij 1 punt gezondheid.
 
 Je komt terug met volle gezondheid, vol voedsel, 5 verzadiging en volle lucht, zonder te branden en zonder statuseffecten.
 
-Je respawnt bij je [[Bedroll]] als je er een gebruikt hebt, en anders bij het spawnpunt van de wereld. Een slaapmat is een bed van twee blokken lang, met het kussen van je af. Gebruik je hem, overdag of 's nachts, dan wordt hij je respawnpunt ("Je komt hier terug"). Is hij sindsdien gebroken, dan ga je terug naar het spawnpunt van de wereld, en krijg je dat te horen.
+Je respawnt bij je [[Bedroll]] als je er een gebruikt hebt, en anders bij het spawnpunt van de wereld. Een slaapmat is een bed van twee blokken lang, met het kussen van je af. Gebruik je hem, overdag of 's nachts, dan wordt hij je respawnpunt ("Respawnpunt ingesteld"). Is hij sindsdien gebroken, dan ga je terug naar het spawnpunt van de wereld, en krijg je dat te horen.
 
 's Nachts of bij onweer ga je er ook in liggen als je een slaapmat gebruikt, tenzij er een monster in de buurt is of een andere speler erin slaapt, en het beeld wordt zwart terwijl je in slaap valt. Spring of sluip om voor de ochtend op te staan; ook als je gewond raakt, word je wakker. Zodra elke levende speler online slaapt, springt de tijd naar zonsopgang, trekt het onweer weg en staat iedereen naast zijn bed op. Een nacht die je weggeslapen hebt, telt niet voor de prestatie "Nog hier bij dageraad".
 

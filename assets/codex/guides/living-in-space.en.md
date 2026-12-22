@@ -86,7 +86,7 @@ Fill the tanks, sit in the capsule, lift the anchor and hold Jump to climb. In s
 - **Ship power view** (comma by default) shows the power of the nearest ship through its hull: green makes it, blue stores it, orange takes it, red lacks it.
 - In Creative, */vehicle spawn albatross* launches a tall rocket, and */vehicle spawn kestrel* a fast ship.
 
-- **Where a module goes** shows before you place it: green where it has room, red where it has none. It lines up with the module you aim at; sneak to place it freely. With the **builder's mirror** on (N by default), each module comes with its twin on the other side of the ship.
+- **Where a module goes** shows before you place it: green where it has room, red where it has none. It lines up with the module you aim at; sneak to place it freely. With the **mirror of the builder** on (N by default), each module comes with its twin on the other side of the ship.
 - A hard landing **breaks modules down** before it tears them off. A module broken down does nothing and cuts the power that ran through it: right-click it with an [[IronIngot|iron ingot]] to repair it.
 - When the power runs short, the air is served first, then the instruments, and the engines last.
 - The big engines **heat** the ship, the nuclear one most of all. Too hot, they are held to a third until it cools. A [[Radiator|radiator]] cools it: two let a nuclear engine run for good.
@@ -121,7 +121,7 @@ The modules of a station are rooms you walk through, with their own light. Place
 
 ## The gantry
 
-The [[ShipGantry|ship gantry]] builds a whole ship from a plan, in front of it: a ship of the game, or a blueprint you saved. Right-click it, choose a plan and press Build. It takes the parts from you while you are near, and from the chests beside it, and it waits for what is missing. Build the same plan again and it goes on with a ship unfinished, or repairs one that lost parts. Its **flight report** shows how hard the plan pushes each of the six ways, the missing ones in red; one click adds the ring that gives them.
+The [[ShipGantry|ship gantry]] builds a whole ship from a plan, in front of it: a ship of the game, or a blueprint you saved. Right-click it, choose a plan and press Build. It takes the parts from you while you are near, and from the chests beside it, and it waits for what is missing. Build the same plan again and it goes on with a ship unfinished, or repairs one that lost parts. Its **flight check** shows how hard the plan pushes each of the six ways, the missing ones in red; one click adds the ring that gives them.
 
 ## Good to know
 

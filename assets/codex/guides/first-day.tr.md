@@ -84,7 +84,7 @@ Uyku tulumu 3 yün ve 2 halat ister. Yün koyundan gelir: 1 yün için birini ö
 {{recipe Rope}}
 {{recipe WhiteBedroll}}
 
-Uyku tulumunu yere koy ve ona sağ tıkla. Bu, yeniden doğma noktanı oraya koyar (“Buraya geri döneceksin”) ve *Dönecek Bir Yer* başarımını kazandırır. Uyku tulumu kırılırsa bunun yerine dünyanın doğuş noktasına dönersin. Başka renkteki yünler o renkte uyku tulumu yapar.
+Uyku tulumunu yere koy ve ona sağ tıkla. Bu, yeniden doğma noktanı oraya koyar (“Yeniden doğma noktası ayarlandı”) ve *Dönecek Bir Yer* başarımını kazandırır. Uyku tulumu kırılırsa bunun yerine dünyanın doğuş noktasına dönersin. Başka renkteki yünler o renkte uyku tulumu yapar.
 
 Gece ona sağ tıklamak seni uyutur da. Çevrimiçi her oyuncu uyuyunca gece atlanır ve güneş doğar.
 

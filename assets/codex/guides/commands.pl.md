@@ -67,7 +67,7 @@ Każdy przedmiot jest na [[page:items|stronie przedmiotów]].
 
 ## /time
 
-*/time set day* (albo *noon*) przeskakuje do najbliższego południa, */time set night* (albo *midnight*) do najbliższej północy, *dawn* i *dusk* do godziny 6 i 18; liczba to godzina dnia: */time set 7.5*. */time add 3* przepuszcza trzy godziny. Godzina jest godziną miejsca, w którym stoisz: na okrągłym świecie każde miejsce ma własną (zobacz [[guide:weather|dzień, noc i pogodę]]). Zegar nigdy się nie cofa, a na serwerze czas zmienia się dla wszystkich. Zobacz [[guide:weather|dzień, noc i pogodę]].
+*/time set day* (albo *noon*) przeskakuje do najbliższego południa, */time set night* (albo *midnight*) do najbliższej północy, *dawn* i *dusk* do godziny 6 i 18; liczba to godzina dnia: */time set 7.5*. */time add 3* przepuszcza trzy godziny. Godzina jest godziną miejsca, w którym stoisz: na okrągłym świecie każde miejsce ma własną (zobacz [[guide:weather|dzień, noc i pogodę]]). Zegar nigdy się nie cofa, a na serwerze czas zmienia się dla wszystkich.
 
 ## /weather
 

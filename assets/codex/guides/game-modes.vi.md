@@ -4,7 +4,7 @@ Một thế giới được tạo với chế độ chơi, độ khó và loại
 
 ## Sinh tồn và Sáng tạo
 
-Có hai chế độ chơi. Sinh tồn là mặc định.
+Có bốn chế độ chơi. Sinh tồn là mặc định.
 
 |  | Sinh tồn | Sáng tạo |
 |---|---|---|

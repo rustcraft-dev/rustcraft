@@ -84,7 +84,7 @@ Voor een slaapmat heb je 3 wol en 2 touw nodig. Wol komt van schapen: dood er ee
 {{recipe Rope}}
 {{recipe WhiteBedroll}}
 
-Leg de slaapmat neer en klik er met rechts op. Dat maakt er je respawnpunt van ("Je komt hier terug") en levert *Een plek om naar terug te keren* op. Is de slaapmat kapot, dan kom je terug op het beginpunt van de wereld. Van wol in andere kleuren maak je slaapmatten in die kleuren.
+Leg de slaapmat neer en klik er met rechts op. Dat maakt er je respawnpunt van ("Respawnpunt ingesteld") en levert *Een plek om naar terug te keren* op. Is de slaapmat kapot, dan kom je terug op het beginpunt van de wereld. Van wol in andere kleuren maak je slaapmatten in die kleuren.
 
 's Nachts ga je er met een rechtsklik ook op slapen. Slapen alle spelers die online zijn, dan wordt de nacht overgeslagen en komt de zon op.
 

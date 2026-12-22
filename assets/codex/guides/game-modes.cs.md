@@ -6,7 +6,7 @@ typ světa ne.
 
 ## Přežití a Tvořivý
 
-Hlavní herní režimy jsou dva. Výchozí je Přežití.
+Herní režimy jsou čtyři. Výchozí je Přežití.
 
 |  | Přežití | Tvořivý |
 |---|---|---|

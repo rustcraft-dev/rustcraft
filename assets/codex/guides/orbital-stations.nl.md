@@ -22,7 +22,7 @@ Het aandeel schaduw telt voor [[SolarPanel|zonnepanelen]]: een station in de sch
 
 ## Aan boord wonen
 
-Binnen zijn station is een station de gewone wereld: kisten, ovens, gewassen, stroom, signaal en de Architect-modus werken zoals op de grond. Er weegt niets en er is geen lucht, zoals overal in de open ruimte: sluit kamers af en vul ze, draag buiten een pak, vlieg met een jetpack. De aarde en de zon gaan voorbij terwijl het station reist: in de meeste banen verbergt de aarde de zon een deel van elk rondje.
+Vanbinnen is een station de gewone wereld: kisten, ovens, gewassen, stroom, signaal en de Architect-modus werken zoals op de grond. Er weegt niets en er is geen lucht, zoals overal in de open ruimte: sluit kamers af en vul ze, draag buiten een pak, vlieg met een jetpack. De aarde en de zon gaan voorbij terwijl het station reist: in de meeste banen verbergt de aarde de zon een deel van elk rondje.
 
 De kern breken heft het station niet op: het blijft in zijn baan.
 

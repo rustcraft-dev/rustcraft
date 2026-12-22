@@ -67,7 +67,7 @@ Mọi vật phẩm đều có ở [[page:items|trang vật phẩm]].
 
 ## /time
 
-*/time set day* (hoặc *noon*) nhảy tới buổi trưa kế tiếp, */time set night* (hoặc *midnight*) tới nửa đêm kế tiếp, *dawn* và *dusk* tới 6 giờ và 18 giờ; một con số là một giờ trong ngày: */time set 7.5*. */time add 3* cho ba giờ trôi qua. Giờ được tính là giờ ở nơi bạn đứng: trên một thế giới tròn, mỗi nơi có giờ riêng (xem [[guide:weather|ngày, đêm và thời tiết]]). Đồng hồ không bao giờ lùi, và trên máy chủ thì thời gian đổi cho tất cả mọi người. Xem [[guide:weather|ngày, đêm và thời tiết]].
+*/time set day* (hoặc *noon*) nhảy tới buổi trưa kế tiếp, */time set night* (hoặc *midnight*) tới nửa đêm kế tiếp, *dawn* và *dusk* tới 6 giờ và 18 giờ; một con số là một giờ trong ngày: */time set 7.5*. */time add 3* cho ba giờ trôi qua. Giờ được tính là giờ ở nơi bạn đứng: trên một thế giới tròn, mỗi nơi có giờ riêng (xem [[guide:weather|ngày, đêm và thời tiết]]). Đồng hồ không bao giờ lùi, và trên máy chủ thì thời gian đổi cho tất cả mọi người.
 
 ## /weather
 

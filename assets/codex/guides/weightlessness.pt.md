@@ -23,7 +23,7 @@ O [[Jetpack|propulsor a jato]] vai nas costas, no lugar das asas. Ele só impuls
 | Pular, Agachar | Para cima e para baixo em relação aos seus pés |
 | Nenhuma tecla | Os estabilizadores freiam você até parar |
 
-- Os estabilizadores começam ligados. Pressione a tecla deles (*Estabilizadores do propulsor a jato* nos controles) para desligá-los e deslizar sem frear; a interface mostra o estado deles ao lado da barra.
+- Os estabilizadores começam ligados. Pressione a tecla deles (*Alternar amortecedores (mochila a jato, nave)* nos controles) para desligá-los e deslizar sem frear; a interface mostra o estado deles ao lado da barra.
 - São trinta segundos de combustível, gastos ao impulsionar e ao frear. A barra acima do lado direito da barra de acesso rápido mostra o que resta; ela recarrega em cinco segundos em pé onde há gravidade do mundo, ou preso pelas botas magnéticas.
 - Outros jogadores veem as chamas e ouvem o sibilo.
 

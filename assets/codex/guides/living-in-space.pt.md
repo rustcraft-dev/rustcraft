@@ -86,7 +86,7 @@ Encha os tanques, sente-se na cápsula, levante a âncora e segure Pular para su
 - A **visão de energia da nave** (vírgula por padrão) mostra a energia da nave mais próxima através do casco: verde gera, azul armazena, laranja consome, vermelho indica falta.
 - No Criativo, */vehicle spawn albatross* lança um foguete alto, e */vehicle spawn kestrel*, uma nave rápida.
 
-- **Onde um módulo encaixa** aparece antes de colocá-lo: verde onde há espaço, vermelho onde não há. Ele se alinha ao módulo em que você mira; agache para posicioná-lo livremente. Com o **espelho de construção** ligado (N por padrão), cada módulo vem com seu gêmeo do outro lado da nave.
+- **Onde um módulo encaixa** aparece antes de colocá-lo: verde onde há espaço, vermelho onde não há. Ele se alinha ao módulo em que você mira; agache para posicioná-lo livremente. Com o **espelho do construtor** ligado (N por padrão), cada módulo vem com seu gêmeo do outro lado da nave.
 - Um pouso brusco **danifica módulos** antes de arrancá-los. Um módulo avariado não funciona e corta a energia que passava por ele: clique nele com o botão direito usando um [[IronIngot|lingote de ferro]] para repará-lo.
 - Quando a energia falta, o ar é atendido primeiro, depois os instrumentos e os motores por último.
 - Os grandes motores **aquecem** a nave, o nuclear mais do que todos. Quentes demais, ficam limitados a um terço até esfriar. Um [[Radiator|radiador]] a resfria: dois permitem que um motor nuclear funcione continuamente.
@@ -121,7 +121,7 @@ Os módulos de uma estação são salas pelas quais você caminha, com iluminaç
 
 ## O pórtico
 
-O [[ShipGantry|pórtico de naves]] constrói uma nave inteira a partir de um projeto, à frente dele: uma nave do jogo ou uma planta que você salvou. Clique nele com o botão direito, escolha um projeto e pressione Construir. Ele pega as peças de você enquanto estiver por perto e dos baús ao lado, e aguarda pelo que faltar. Construa o mesmo projeto novamente para continuar uma nave inacabada ou reparar uma que perdeu peças. O **relatório de voo** dele mostra a força de impulso do projeto em cada uma das seis direções, destacando em vermelho as que faltam; um clique adiciona o anel que fornece essas direções.
+O [[ShipGantry|pórtico de naves]] constrói uma nave inteira a partir de um projeto, à frente dele: uma nave do jogo ou uma planta que você salvou. Clique nele com o botão direito, escolha um projeto e pressione Construir. Ele pega as peças de você enquanto estiver por perto e dos baús ao lado, e aguarda pelo que faltar. Construa o mesmo projeto novamente para continuar uma nave inacabada ou reparar uma que perdeu peças. O **teste de voo** dele mostra a força de impulso do projeto em cada uma das seis direções, destacando em vermelho as que faltam; um clique adiciona o anel que fornece essas direções.
 
 ## Bom saber
 

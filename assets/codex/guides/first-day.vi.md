@@ -84,7 +84,7 @@ Túi ngủ cần 3 len và 2 dây thừng. Len lấy từ cừu: giết một co
 {{recipe Rope}}
 {{recipe WhiteBedroll}}
 
-Đặt túi ngủ xuống và nhấp chuột phải vào nó. Điểm hồi sinh của bạn được đặt ở đó (trò chơi báo “Respawn point set”) và bạn đạt *Một nơi để trở về*. Nếu túi ngủ bị phá, bạn sẽ quay về điểm hồi sinh của thế giới. Len màu khác làm ra túi ngủ màu đó.
+Đặt túi ngủ xuống và nhấp chuột phải vào nó. Điểm hồi sinh của bạn được đặt ở đó (trò chơi báo “Đã đặt điểm hồi sinh”) và bạn đạt *Một nơi để trở về*. Nếu túi ngủ bị phá, bạn sẽ quay về điểm hồi sinh của thế giới. Len màu khác làm ra túi ngủ màu đó.
 
 Ban đêm, nhấp chuột phải vào túi ngủ còn đưa bạn vào giấc ngủ. Khi mọi người chơi trực tuyến đều ngủ, đêm được bỏ qua và mặt trời mọc.
 

@@ -22,7 +22,7 @@ Der Schattenanteil zählt für [[SolarPanel|Solarmodule]]: Im Schatten der Erde 
 
 ## Leben an Bord
 
-In ihrem Inneren verhält sich eine Station wie die normale Welt: Truhen, Öfen, Feldfrüchte, Strom, Signal und der Architekt-Modus funktionieren wie am Boden. Nichts wiegt und es gibt keine Luft, wie überall im freien All: Dichte Räume ab und fülle sie, trag draußen einen Raumanzug und flieg mit dem Jetpack. Erde und Sonne ziehen vorbei, während die Station kreist: Auf den meisten Bahnen verdeckt die Erde bei jedem Umlauf zeitweise die Sonne.
+Im Inneren verhält sich eine Station wie die normale Welt: Truhen, Öfen, Feldfrüchte, Strom, Signal und der Architekt-Modus funktionieren wie am Boden. Nichts wiegt und es gibt keine Luft, wie überall im freien All: Dichte Räume ab und fülle sie, trag draußen einen Raumanzug und flieg mit dem Jetpack. Erde und Sonne ziehen vorbei, während die Station kreist: Auf den meisten Bahnen verdeckt die Erde bei jedem Umlauf zeitweise die Sonne.
 
 Den Kern abzubauen hebt die Station nicht auf: Sie bleibt auf ihrer Umlaufbahn.
 

@@ -4,7 +4,7 @@ Başkalarıyla oynamanın dört yolu var. Onları ayıran, dünyanın hangi maki
 
 | Oynama yolu | Dünyanın çalıştığı yer | Başkaları nasıl katılır |
 |---|---|---|
-| **Arkadaş davet etmek** | Senin bilgisayarın | Bir kodla |
+| **Dünyamı arkadaşlara aç** | Senin bilgisayarın | Bir kodla |
 | **Sunucu** | Onu işletenin makinesi | Bir adresle |
 | **Realm** | Sen ve üyelerin için rustcraft'ın makineleri | Sahibi seni ekler |
 | **Resmî sunucu** | Herkes için rustcraft'ın makineleri | Tek tıkla |
@@ -54,7 +54,7 @@ Herkesi alan bir sunucuda, giriş yapınca ve yapmayınca iki ayrı oyuncusundur
 
 Tek oyunculu bir dünya, telefonun 4G'sinde olduğu gibi hiçbiriniz port açamasa bile en çok 4 arkadaş alır.
 
-- Dünyanın oyun menüsündeki **Dünyamı arkadaşlara aç**, K7Q-4PM gibi bir kod verir. **Kodu kopyala** onu kopyalar. Onu yeniden kapatmak ya da dünyadan çıkmak daveti bitirir.
+- Dünyanın oyun menüsünde **Arkadaşlar** ekranını aç ve **Dünyamı arkadaşlara aç** seçeneğini etkinleştir: K7Q-4PM gibi bir kod alırsın, **Kodu kopyala** onu kopyalar. Onu kapatmak ya da dünyadan çıkmak daveti bitirir.
 - Arkadaşların Çok oyunculu ekranında **Bir arkadaşa katıl**'a basar ve kodu yazar.
 - Dünya senin bilgisayarında kalır: yalnızca sen oynarken vardır. Koda sahip herkes katılabilir, onu yalnızca arkadaşlarına ver.
 
@@ -132,7 +132,7 @@ Her sürüm sunucunun bir imajıyla gelir. Dünya birime yazılır:
 
 ## Operatörler ve izinler
 
-Adanmış bir sunucuda, modların komutları da içinde olmak üzere /list dışındaki her komut operatörler içindir. Başkaları “/… kullanmak için operatör olmalısın” yanıtını alır. Tek oyunculuda her zaman operatörsün. Komutlar [[guide:commands|komutlar sayfasında]].
+Adanmış bir sunucuda, modların komutları da içinde olmak üzere her komut operatörler içindir; yalnızca /list, /report, /orders ve resmî sunucunun komutları herkese açıktır. Başkaları “/… kullanmak için operatör olmalısın” yanıtını alır. Tek oyunculuda her zaman operatörsün. Komutlar [[guide:commands|komutlar sayfasında]].
 
 - /op <player> ve /deop <player> bir oyuncuyu operatör yapar ya da operatörlükten çıkarır.
 - /kick <player> [reason] bir oyuncunun bağlantısını keser, oyuncu nedenini görür. /ban <player> [reason] ayrıca /pardon <player> yazılana kadar onu içeri almaz.
@@ -149,7 +149,7 @@ Adlar büyük küçük harfe bakılmadan karşılaştırılır. Boşluklu bir ad
 - **Oyun modu** her oyuncuya aittir: /gamemode yalnızca seninkini değiştirir. Yeni oyuncular dünyanın oyun modunda başlar.
 - **Uyumak**: bir gece ancak çevrimiçi ve hayatta olan her oyuncu (bir mini oyunun izleyicileri dışında) aynı anda bir [[Bedroll|uyku tulumunda]] uyursa atlanır; sohbet uyuyanları sayar, her biri zıplayarak ya da eğilerek sabahtan önce kalkabilir. Her oyuncunun kendi yeniden doğma noktası vardır.
 - **Envanter, konum, deneyim ve başarımlar** her oyuncunun kendisinindir; dünya onları adıyla (hesap isteyen bir sunucuda hesabıyla) saklar.
-- **Diğer oyuncularla dövüşmek**: oklar, arbalet cıvataları ve fırlatılan baltalar diğer oyunculara zarar verir; yakın dövüş darbeleri yalnızca yaratıklara ulaşır.
+- **Diğer oyuncularla dövüşmek**: darbeler, oklar, arbalet cıvataları ve fırlatılan baltalar diğer oyunculara zarar verir; dünya kuralı *pvp* kapalıysa vermez (varsayılan olarak açıktır).
 - **Sohbet**: T'ye bas, yaz ve Enter'a bas. Çevrimiçi her oyuncu okur; bir komutun yanıtı yalnızca onu yazana gider.
 
 Her oyuncu görüş mesafesini 1 ile 64 yığın arasında, Ayarlar > Görüntü'den ya da O ve P ile seçer. Bir sunucu daha azını verebilir, en çok --max-render-distance kadar; Görüntü sekmesi bunu söyler.

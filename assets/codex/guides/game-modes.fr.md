@@ -4,7 +4,7 @@ Un monde est créé avec un mode de jeu, une difficulté et un type de monde, to
 
 ## Survie et créatif
 
-Il y a deux modes de jeu. La survie est le mode par défaut.
+Il y a quatre modes de jeu. La survie est le mode par défaut.
 
 |  | Survie | Créatif |
 |---|---|---|

@@ -4,7 +4,7 @@ There are four ways to play with others. What tells them apart is the machine th
 
 | Way to play | Where the world runs | How others join |
 |---|---|---|
-| **Invite friends** | Your computer | A code |
+| **Open my world to friends** | Your computer | A code |
 | **Server** | The machine of whoever runs it | An address |
 | **Realm** | rustcraft's machines, for you and your members | The owner adds you |
 | **Official server** | rustcraft's machines, for everyone | One click |
@@ -54,7 +54,7 @@ On a server that takes anyone, you are a different player logged in and logged o
 
 A world of Singleplayer takes up to 4 friends, even when neither of you can open a port, as on a phone's 4G.
 
-- **Invite friends**, in the game menu of your world, gives a code such as K7Q-4PM. **Copy code** copies it. **Stop inviting**, or leaving the world, ends it.
+- In the game menu of your world, open **Friends** and turn on **Open my world to friends**: it gives a code such as K7Q-4PM, which **Copy code** copies. Turning it off, or leaving the world, ends the invitation.
 - Your friends press **Join a friend** on the Multiplayer screen and type the code.
 - The world stays on your computer: it is there only while you play. Anyone who has the code can join, so give it to friends only.
 
@@ -132,7 +132,7 @@ Arguments after the image name replace the default --world world --port 8000, fo
 
 ## Operators and permissions
 
-On a dedicated server, every command but /list is for operators, the commands of mods included. Anyone else is answered "You must be an operator to use /…". In singleplayer you are always an operator. The commands are on the [[guide:commands|commands page]].
+On a dedicated server, every command is for operators, the commands of mods included, except those open to everyone: /list, /report, /orders and those of the official server. Anyone else is answered "You must be an operator to use /…". In singleplayer you are always an operator. The commands are on the [[guide:commands|commands page]].
 
 - /op <player> and /deop <player> make a player an operator, or no longer one.
 - /kick <player> [reason] disconnects a player, who sees the reason. /ban <player> [reason] also refuses them until /pardon <player>.
@@ -149,7 +149,7 @@ On a server started with --auth hub, the lists hold accounts rather than names: 
 - **The game mode** belongs to each player: /gamemode changes only your own. New players start in the world's game mode.
 - **Sleeping**: a night is skipped only once every living player online (spectators of a mini-game aside) sleeps in a [[Bedroll]] at the same time; the chat counts the sleepers, and any of them can get up before the morning by jumping or sneaking. Each player has their own respawn point.
 - **Inventory, position, experience and achievements** are each player's own, kept by the world under their name (or their account on a server that asks for accounts).
-- **Fighting other players**: arrows, crossbow bolts and thrown axes hurt other players; melee blows only reach creatures.
+- **Fighting other players**: blows, arrows, crossbow bolts and thrown axes hurt other players, unless the world rule *pvp* is off (it is on by default).
 - **Chat**: press T, type, and press Enter. Every player online reads it; the answer to a command goes only to whoever typed it.
 
 Each player picks a render distance, from 1 to 64 chunks, in Settings > Video or with O and P. A server may grant less, up to its --max-render-distance, and the Video tab says so.

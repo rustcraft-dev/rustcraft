@@ -67,7 +67,7 @@
 
 ## /time
 
-*/time set day*（または *noon*）は次の正午へ、*/time set night*（または *midnight*）は次の真夜中へ、*dawn* と *dusk* は6時と18時へ進める。数字なら1日の時刻：*/time set 7.5*。*/time add 3* で3時間経過させる。時刻は自分が立っている場所のもの：丸い世界では場所ごとに時刻が違う（[[guide:weather|昼、夜、天気]]を見よう）。時計は決して戻らず、サーバーでは時刻がみんなにとって変わる。[[guide:weather|昼、夜、天気]]を見よう。
+*/time set day*（または *noon*）は次の正午へ、*/time set night*（または *midnight*）は次の真夜中へ、*dawn* と *dusk* は6時と18時へ進める。数字なら1日の時刻：*/time set 7.5*。*/time add 3* で3時間経過させる。時刻は自分が立っている場所のもの：丸い世界では場所ごとに時刻が違う（[[guide:weather|昼、夜、天気]]を見よう）。時計は決して戻らず、サーバーでは時刻がみんなにとって変わる。
 
 ## /weather
 

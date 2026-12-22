@@ -4,7 +4,7 @@ Il y a quatre façons de jouer à plusieurs. Ce qui les distingue, c’est la ma
 
 | Façon de jouer | Où tourne le monde | Comment on rejoint |
 |---|---|---|
-| **Inviter des amis** | Ton ordinateur | Un code |
+| **Ouvrir mon monde aux amis** | Ton ordinateur | Un code |
 | **Serveur** | La machine de celui qui le fait tourner | Une adresse |
 | **Realm** | Les machines de rustcraft, pour toi et tes membres | Le propriétaire t’ajoute |
 | **Serveur officiel** | Les machines de rustcraft, pour tout le monde | Un clic |
@@ -54,7 +54,7 @@ Sur un serveur qui accepte tout le monde, tu es un joueur différent connecté e
 
 Un monde solo accepte jusqu’à 4 amis, même quand aucun de vous ne peut ouvrir de port, comme en 4G sur un téléphone.
 
-- **Inviter des amis**, dans le menu du jeu de ton monde, donne un code comme K7Q-4PM. **Copier le code** le copie. **Arrêter l’invitation**, ou quitter le monde, y met fin.
+- Dans le menu du jeu de ton monde, ouvre **Amis** et active **Ouvrir mon monde aux amis** : tu obtiens un code comme K7Q-4PM, que **Copier le code** copie. Le désactiver, ou quitter le monde, met fin à l’invitation.
 - Tes amis appuient sur **Rejoindre un ami** dans l’écran Multijoueur et tapent le code.
 - Le monde reste sur ton ordinateur : il n’est là que pendant que tu joues. Quiconque a le code peut rejoindre : ne le donne qu’à tes amis.
 
@@ -86,7 +86,7 @@ Le **Serveur officiel**, en haut de l’onglet *Serveurs*, est le serveur public
 | Le Dédale | Cours le parcours contre le fantôme de l’autre. |
 | La Passe | Construis un pont au-dessus du vide et saute dans le but adverse ; le premier à 5. |
 | La Cage | Fais tomber l’autre, ou tiens le centre ; au meilleur des 7 manches. |
-| La Descente | Descendez ensemble dans l’Abîme et remontez avec le butin. |
+| La Descente | Descendez ensemble dans l’Abysse et remontez avec le butin. |
 | Guerre des lits | Garde ton lit, achète chez ton marchand, construis un pont et casse le sien ; un duel base contre base. |
 | Skyblock | Fais grandir ton île à partir d’un L d’herbe au-dessus du vide : la pierre du générateur, les défis et les commandes du ciel ; le plus haut niveau gagne. |
 
@@ -132,7 +132,7 @@ Les arguments placés après le nom de l’image remplacent les valeurs par déf
 
 ## Opérateurs et permissions
 
-Sur un serveur dédié, toutes les commandes sauf /list sont réservées aux opérateurs, celles des mods comprises. Tout autre joueur reçoit « Tu dois être opérateur pour utiliser /… ». En solo, tu es toujours opérateur. Les commandes sont sur la [[guide:commands|page des commandes]].
+Sur un serveur dédié, toutes les commandes sont réservées aux opérateurs, celles des mods comprises, sauf celles ouvertes à tous : /list, /report, /orders et celles du serveur officiel. Tout autre joueur reçoit « Tu dois être opérateur pour utiliser /… ». En solo, tu es toujours opérateur. Les commandes sont sur la [[guide:commands|page des commandes]].
 
 - /op <player> et /deop <player> font d’un joueur un opérateur, ou lui retirent ce statut.
 - /kick <player> [reason] déconnecte un joueur, qui voit la raison. /ban <player> [reason] le refuse en plus, jusqu’à /pardon <player>.
@@ -149,7 +149,7 @@ Sur un serveur lancé avec --auth hub, les listes contiennent des comptes plutô
 - **Le mode de jeu** appartient à chaque joueur : /gamemode ne change que le tien. Les nouveaux joueurs commencent dans le mode de jeu du monde.
 - **Dormir** : une nuit n’est passée que lorsque tous les joueurs vivants en ligne (hors spectateurs d’un mini-jeu) dorment en même temps dans un [[Bedroll|couchage]], le chat comptant les dormeurs ; chacun peut se lever avant le matin en sautant ou en s’accroupissant. Chaque joueur a son propre point de réapparition.
 - **L’inventaire, la position, l’expérience et les succès** sont propres à chaque joueur, gardés par le monde sous son nom (ou son compte sur un serveur qui demande des comptes).
-- **Se battre contre d’autres joueurs** : les flèches, les carreaux d’arbalète et les haches lancées blessent les autres joueurs ; les coups de mêlée n’atteignent que les créatures.
+- **Se battre contre d’autres joueurs** : les coups, les flèches, les carreaux d’arbalète et les haches lancées blessent les autres joueurs, sauf si la règle du monde *pvp* est désactivée (elle est activée par défaut).
 - **Discussion** : appuie sur T, écris, puis appuie sur Entrée. Tous les joueurs en ligne la lisent ; la réponse à une commande ne va qu’à celui qui l’a tapée.
 
 Chaque joueur choisit une distance d’affichage, de 1 à 64 chunks, dans Paramètres > Vidéo ou avec O et P. Un serveur peut en accorder moins, jusqu’à son --max-render-distance, et l’onglet Vidéo le signale.

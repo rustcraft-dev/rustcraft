@@ -4,7 +4,7 @@ Ada empat cara bermain bersama orang lain. Yang membedakannya adalah mesin tempa
 
 | Cara bermain | Tempat dunia berjalan | Cara orang lain bergabung |
 |---|---|---|
-| **Undang teman** | Komputermu | Sebuah kode |
+| **Buka duniaku untuk teman** | Komputermu | Sebuah kode |
 | **Server** | Mesin orang yang menjalankannya | Sebuah alamat |
 | **Realm** | Mesin rustcraft, untukmu dan anggotamu | Pemiliknya menambahkanmu |
 | **Server resmi** | Mesin rustcraft, untuk semua orang | Satu klik |
@@ -54,7 +54,7 @@ Di server yang menerima siapa saja, kamu adalah pemain yang berbeda saat masuk a
 
 Sebuah dunia Main Sendiri menampung sampai 4 teman, bahkan saat tidak ada dari kalian yang bisa membuka port, misalnya di jaringan 4G ponsel.
 
-- **Undang teman**, di menu game duniamu, memberi kode seperti K7Q-4PM. **Salin kode** menyalinnya. **Berhenti mengundang**, atau keluar dari dunia, mengakhirinya.
+- Di menu game duniamu, buka **Teman** lalu nyalakan **Buka duniaku untuk teman**: kamu mendapat kode seperti K7Q-4PM, yang disalin oleh **Salin kode**. Mematikannya, atau keluar dari dunia, mengakhiri undangan.
 - Temanmu menekan **Gabung ke teman** di layar Multipemain dan mengetik kodenya.
 - Dunianya tetap di komputermu: ia hanya ada selama kamu bermain. Siapa pun yang punya kodenya bisa bergabung, jadi berikan hanya kepada teman.
 
@@ -132,7 +132,7 @@ Argumen setelah nama image menggantikan bawaannya, --world world --port 8000, mi
 
 ## Operator dan izin
 
-Di server khusus, semua perintah kecuali /list adalah untuk operator, termasuk perintah dari mod. Yang lain mendapat jawaban "Kamu harus operator untuk memakai /…". Di dunia main sendiri kamu selalu operator. Perintahnya ada di [[guide:commands|halaman perintah]].
+Di server khusus, semua perintah adalah untuk operator, termasuk perintah dari mod, kecuali yang terbuka untuk semua orang: /list, /report, /orders, dan perintah server resmi. Yang lain mendapat jawaban "Kamu harus operator untuk memakai /…". Di dunia main sendiri kamu selalu operator. Perintahnya ada di [[guide:commands|halaman perintah]].
 
 - /op <player> dan /deop <player> menjadikan seorang pemain operator, atau bukan operator lagi.
 - /kick <player> [reason] memutus seorang pemain, yang melihat alasannya. /ban <player> [reason] juga menolaknya sampai /pardon <player>.
@@ -149,7 +149,7 @@ Di server yang dijalankan dengan --auth hub, daftarnya berisi akun, bukan nama: 
 - **Mode game** adalah milik tiap pemain: /gamemode hanya mengubah milikmu sendiri. Pemain baru mulai dalam mode game dunia itu.
 - **Tidur**: malam hanya dilewati setelah semua pemain hidup yang online (di luar penonton mini-game) tidur di [[Bedroll]] pada saat yang sama; obrolan menghitung yang tidur, dan siapa pun bisa bangun sebelum pagi dengan melompat atau mengendap. Tiap pemain punya titik munculnya sendiri.
 - **Inventaris, posisi, pengalaman, dan pencapaian** adalah milik tiap pemain, disimpan dunia atas namanya (atau akunnya di server yang meminta akun).
-- **Melawan pemain lain**: anak panah, baut busur silang, dan kapak lempar melukai pemain lain; pukulan jarak dekat hanya mengenai makhluk.
+- **Melawan pemain lain**: pukulan, anak panah, baut busur silang, dan kapak lempar melukai pemain lain, kecuali kalau aturan dunia *pvp* mati (secara bawaan aturan ini nyala).
 - **Obrolan**: tekan T, ketik, dan tekan Enter. Semua pemain yang online membacanya; jawaban sebuah perintah hanya sampai ke orang yang mengetiknya.
 
 Tiap pemain memilih jarak pandang, dari 1 sampai 64 chunk, di Pengaturan > Video atau dengan O dan P. Server boleh memberi lebih sedikit, sampai batas --max-render-distance miliknya, dan tab Video memberitahukannya.

@@ -4,7 +4,7 @@ En värld skapas med ett spelläge, en svårighetsgrad och en världstyp, som al
 
 ## Överlevnad och kreativt läge
 
-Det finns två spellägen. Överlevnad är standard.
+Det finns fyra spellägen. Överlevnad är standard.
 
 |  | Överlevnad | Kreativt läge |
 |---|---|---|

@@ -84,7 +84,7 @@ Wystarczy każde zamknięte pomieszczenie: ściany z desek, bruku albo ziemi, da
 {{recipe Rope}}
 {{recipe WhiteBedroll}}
 
-Postaw śpiwór i kliknij go prawym. To ustawia tam twój punkt odrodzenia („Ustawiono punkt odrodzenia”) i daje *Miejsce, do którego się wraca*. Jeśli śpiwór zostanie zniszczony, wracasz zamiast tego na spawn świata. Wełna innych kolorów daje śpiwory w tych kolorach.
+Postaw śpiwór i kliknij go prawym. To ustawia tam twój punkt odrodzenia („Punkt odrodzenia ustawiony”) i daje *Miejsce, do którego się wraca*. Jeśli śpiwór zostanie zniszczony, wracasz zamiast tego na spawn świata. Wełna innych kolorów daje śpiwory w tych kolorach.
 
 Nocą kliknięcie go prawym dodatkowo cię usypia. Kiedy śpi każdy gracz online, noc zostaje pominięta i wschodzi słońce.
 

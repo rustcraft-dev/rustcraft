@@ -112,7 +112,7 @@ Riêng chất độc thì không bao giờ giết: nó dừng ở 1 điểm máu
 
 Bạn trở lại với máu đầy, thức ăn đầy, 5 độ bão hòa và đủ dưỡng khí, không còn cháy và không mang hiệu ứng trạng thái nào.
 
-Bạn hồi sinh tại [[Bedroll|túi ngủ]] nếu đã dùng một cái, nếu không thì ở điểm hồi sinh của thế giới. Túi ngủ là chiếc giường dài hai khối, gối nằm ở phía xa bạn. Dùng nó, ngày hay đêm, thì nó thành điểm hồi sinh của bạn (trò chơi báo “Respawn point set”). Nếu sau đó nó bị phá, bạn quay về điểm hồi sinh của thế giới, và trò chơi cho bạn biết điều đó.
+Bạn hồi sinh tại [[Bedroll|túi ngủ]] nếu đã dùng một cái, nếu không thì ở điểm hồi sinh của thế giới. Túi ngủ là chiếc giường dài hai khối, gối nằm ở phía xa bạn. Dùng nó, ngày hay đêm, thì nó thành điểm hồi sinh của bạn (trò chơi báo “Đã đặt điểm hồi sinh”). Nếu sau đó nó bị phá, bạn quay về điểm hồi sinh của thế giới, và trò chơi cho bạn biết điều đó.
 
 Ban đêm hoặc khi có giông, dùng túi ngủ còn đặt bạn nằm xuống, trừ khi có quái vật ở gần hoặc một người chơi khác đang ngủ trong đó, và màn hình tối dần khi bạn chìm vào giấc ngủ. Nhảy hoặc lén để dậy trước buổi sáng; bị thương cũng làm bạn tỉnh. Khi mọi người chơi trực tuyến còn sống đều ngủ, thời gian nhảy tới lúc mặt trời mọc, cơn giông tan và ai nấy thức dậy bên giường mình. Một đêm ngủ qua không được tính cho thành tựu “Vẫn còn đây lúc bình minh”.
 

@@ -23,7 +23,7 @@ Tam, gdzie nie ważysz prawie nic, dryfujesz. HUD mówi ci o tym w lewym górnym
 | Skok, Skradanie | W górę i w dół względem twoich stóp |
 | Bez klawisza | Tłumiki hamują cię do zatrzymania |
 
-- Na początku tłumiki są włączone. Naciśnij ich klawisz (*Tłumiki* w sterowaniu), żeby je wyłączyć i lecieć siłą rozpędu; HUD pokazuje je obok wskaźnika.
+- Na początku tłumiki są włączone. Naciśnij ich klawisz (*Tłumiki (plecak odrzutowy, statek)* w sterowaniu), żeby je wyłączyć i lecieć siłą rozpędu; HUD pokazuje je obok wskaźnika.
 - Trzydzieści sekund paliwa, zużywanego na ciąg i hamowanie. Wskaźnik nad prawą częścią paska szybkiego dostępu pokazuje, ile zostało; napełnia się znowu w pięć sekund, kiedy stoisz tam, gdzie świat waży, albo trzymają cię buty magnetyczne.
 - Inni widzą jego płomienie i słyszą jego syk.
 

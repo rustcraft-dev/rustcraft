@@ -4,7 +4,7 @@ Bir dünya bir oyun modu, bir zorluk ve bir dünya türüyle oluşturulur; hepsi
 
 ## Hayatta kalma ve Yaratıcı
 
-İki oyun modu vardır. Varsayılanı Hayatta kalma'dır.
+Dört oyun modu vardır. Varsayılanı Hayatta kalma'dır.
 
 |  | Hayatta kalma | Yaratıcı |
 |---|---|---|

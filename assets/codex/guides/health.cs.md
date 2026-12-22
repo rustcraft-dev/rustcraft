@@ -112,7 +112,7 @@ Samotný jed nikdy nezabije: zastaví se na 1 bodu zdraví.
 
 Vrátíš se s plným zdravím, plným jídlem, nasycením 5 a plným vzduchem, už nehoříš a nemáš žádné stavové efekty.
 
-Oživíš se u svého [[Bedroll|spacáku]], pokud jsi nějaký použil, jinak na spawnu světa. Spacák je postel dlouhá dva bloky, polštář je na vzdálenějším konci. Když ho ve dne nebo v noci použiješ, nastavíš si u něj místo oživení („Sem se budeš vracet“). Pokud ho mezitím někdo rozbil, vrátíš se na spawn světa a hra ti to řekne.
+Oživíš se u svého [[Bedroll|spacáku]], pokud jsi nějaký použil, jinak na spawnu světa. Spacák je postel dlouhá dva bloky, polštář je na vzdálenějším konci. Když ho ve dne nebo v noci použiješ, nastavíš si u něj místo oživení („Místo oživení nastaveno“). Pokud ho mezitím někdo rozbil, vrátíš se na spawn světa a hra ti to řekne.
 
 V noci nebo za bouřky tě použití spacáku i uloží ke spánku, pokud není poblízku příšera nebo v něm nespí jiný hráč, a obrazovka se při usínání zatmí. Skokem nebo plížením vstaneš před ránem; zranění tě probudí taky. Jakmile spí všichni živí připojení hráči, čas se posune na východ slunce, bouřka se rozplyne a všichni vstanou vedle svých postelí. Prospaná noc se do úspěchu „Za úsvitu stále tady“ nepočítá.
 

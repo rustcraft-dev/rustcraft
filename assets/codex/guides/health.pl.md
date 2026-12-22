@@ -112,7 +112,7 @@ Sama trucizna nigdy nie zabija: zatrzymuje się na 1 punkcie zdrowia.
 
 Wracasz z pełnym zdrowiem, pełnym jedzeniem, 5 nasycenia i pełnym powietrzem, już nie płonąc i bez efektów statusu.
 
-Odradzasz się przy swoim [[Bedroll|śpiworze]], jeśli go użyłeś, a w przeciwnym razie na spawnie świata. Śpiwór to łóżko długie na dwa bloki, z poduszką z dala od ciebie. Użycie go, w dzień albo w nocy, czyni go twoim punktem odrodzenia („Ustawiono punkt odrodzenia”). Jeśli od tego czasu został zniszczony, wracasz na spawn świata, o czym się dowiadujesz.
+Odradzasz się przy swoim [[Bedroll|śpiworze]], jeśli go użyłeś, a w przeciwnym razie na spawnie świata. Śpiwór to łóżko długie na dwa bloki, z poduszką z dala od ciebie. Użycie go, w dzień albo w nocy, czyni go twoim punktem odrodzenia („Punkt odrodzenia ustawiony”). Jeśli od tego czasu został zniszczony, wracasz na spawn świata, o czym się dowiadujesz.
 
 Nocą albo w czasie burzy z piorunami użycie śpiwora dodatkowo kładzie cię w nim, chyba że w pobliżu jest potwór albo śpi w nim inny gracz, a ekran ciemnieje, kiedy zasypiasz. Skocz albo skradaj się, żeby wstać przed rankiem; zranienie też cię budzi. Kiedy śpi każdy żywy gracz online, czas przeskakuje do wschodu słońca, burza się przejaśnia, a wszyscy wstają obok swojego łóżka. Przespana noc nie liczy się do osiągnięcia „Wciąż tu o świcie”.
 

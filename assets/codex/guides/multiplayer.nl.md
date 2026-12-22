@@ -4,7 +4,7 @@ Er zijn vier manieren om met anderen te spelen. Het verschil zit in de machine w
 
 | Manier van spelen | Waar de wereld draait | Hoe anderen meedoen |
 |---|---|---|
-| **Vrienden uitnodigen** | Jouw computer | Een code |
+| **Mijn wereld openen voor vrienden** | Jouw computer | Een code |
 | **Server** | De machine van wie hem beheert | Een adres |
 | **Realm** | De machines van rustcraft, voor jou en je leden | De eigenaar voegt je toe |
 | **Officiële server** | De machines van rustcraft, voor iedereen | Eén klik |
@@ -54,7 +54,7 @@ Op een server die iedereen toelaat, ben je ingelogd een andere speler dan uitgel
 
 Een wereld van Singleplayer laat tot 4 vrienden toe, zelfs als geen van jullie een poort kan openen, zoals via 4G op een telefoon.
 
-- **Vrienden uitnodigen**, in het spelmenu van je wereld, geeft een code zoals K7Q-4PM. **Code kopiëren** kopieert hem. **Uitnodigen stoppen**, of de wereld verlaten, maakt er een eind aan.
+- Open in het spelmenu van je wereld **Vrienden** en zet **Mijn wereld openen voor vrienden** aan: je krijgt een code zoals K7Q-4PM, die **Code kopiëren** kopieert. Zet je het uit of verlaat je de wereld, dan eindigt de uitnodiging.
 - Je vrienden drukken op **Naar een vriend** in het scherm Multiplayer en typen de code.
 - De wereld blijft op jouw computer: hij is er alleen zolang je speelt. Iedereen met de code kan meedoen, dus geef hem alleen aan vrienden.
 
@@ -132,7 +132,7 @@ Argumenten na de naam van het image vervangen de standaard --world world --port 
 
 ## Operators en rechten
 
-Op een dedicated server is elk commando behalve /list voor operators, die van mods ook. Alle anderen krijgen als antwoord "Je moet operator zijn om /… te gebruiken". In singleplayer ben je altijd operator. De commando's staan op de [[guide:commands|commandopagina]].
+Op een dedicated server is elk commando voor operators, die van mods ook, behalve de commando's die voor iedereen open zijn: /list, /report, /orders en die van de officiële server. Alle anderen krijgen als antwoord "Je moet operator zijn om /… te gebruiken". In singleplayer ben je altijd operator. De commando's staan op de [[guide:commands|commandopagina]].
 
 - /op <player> en /deop <player> maken een speler operator, of juist niet meer.
 - /kick <player> [reason] verbreekt de verbinding van een speler, die de reden ziet. /ban <player> [reason] weigert hem ook tot /pardon <player>.
@@ -149,7 +149,7 @@ Op een server gestart met --auth hub bevatten de lijsten accounts in plaats van 
 - **De spelmodus** hoort bij elke speler: /gamemode verandert alleen die van jou. Nieuwe spelers beginnen in de spelmodus van de wereld.
 - **Slapen**: een nacht wordt pas overgeslagen als elke levende speler online (toeschouwers van een minigame niet meegerekend) tegelijk in een [[Bedroll]] slaapt; de chat telt de slapers, en ieder kan voor de ochtend opstaan door te springen of te sluipen. Elke speler heeft een eigen respawnpunt.
 - **Inventaris, positie, ervaring en prestaties** zijn van elke speler apart, en de wereld bewaart ze onder zijn naam (of zijn account, op een server die om accounts vraagt).
-- **Tegen andere spelers vechten**: pijlen, kruisboogbouten en geworpen bijlen doen andere spelers pijn; klappen van dichtbij raken alleen wezens.
+- **Tegen andere spelers vechten**: klappen, pijlen, kruisboogbouten en geworpen bijlen doen andere spelers pijn, tenzij de wereldregel *pvp* uit staat (standaard staat hij aan).
 - **Chat**: druk op T, typ, en druk op Enter. Elke speler online leest het; het antwoord op een commando gaat alleen naar wie het typte.
 
 Elke speler kiest een zichtafstand, van 1 tot 64 chunks, in Instellingen > Beeld of met O en P. Een server kan minder geven, tot zijn --max-render-distance, en het tabblad Beeld zegt dat dan.

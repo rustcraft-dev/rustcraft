@@ -67,7 +67,7 @@
 
 ## /time
 
-*/time set day*(또는 *noon*)는 다음 정오로, */time set night*(또는 *midnight*)는 다음 자정으로, *dawn*과 *dusk*는 6시와 18시로 건너뛰어요. 숫자는 하루 중의 시각이에요: */time set 7.5*. */time add 3*은 세 시간을 보내요. 시각은 네가 선 곳의 것이에요. 둥근 월드에서는 곳마다 달라요([[guide:weather|낮과 밤, 날씨]]를 보세요). 시계는 절대 뒤로 가지 않고, 서버에서는 모두의 시간이 바뀌어요. [[guide:weather|낮과 밤, 날씨]]를 보세요.
+*/time set day*(또는 *noon*)는 다음 정오로, */time set night*(또는 *midnight*)는 다음 자정으로, *dawn*과 *dusk*는 6시와 18시로 건너뛰어요. 숫자는 하루 중의 시각이에요: */time set 7.5*. */time add 3*은 세 시간을 보내요. 시각은 네가 선 곳의 것이에요. 둥근 월드에서는 곳마다 달라요([[guide:weather|낮과 밤, 날씨]]를 보세요). 시계는 절대 뒤로 가지 않고, 서버에서는 모두의 시간이 바뀌어요.
 
 ## /weather
 

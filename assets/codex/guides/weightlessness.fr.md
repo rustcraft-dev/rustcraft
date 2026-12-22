@@ -23,7 +23,7 @@ Le [[Jetpack|jetpack]] se porte dans le dos, à la place des ailes. Il ne pousse
 | Sauter, S’accroupir | Vers le haut et le bas de tes pieds |
 | Aucune touche | Les amortisseurs te freinent jusqu’à l’arrêt |
 
-- Les amortisseurs sont actifs au départ. Appuie sur leur touche (*Amortisseurs du jetpack* dans les commandes) pour les couper et dériver ; le HUD les montre à côté de la jauge.
+- Les amortisseurs sont actifs au départ. Appuie sur leur touche (*Amortisseurs (jetpack, vaisseau)* dans les commandes) pour les couper et dériver ; le HUD les montre à côté de la jauge.
 - Trente secondes de carburant, dépensé à pousser et à freiner. La jauge au-dessus de la droite de la barre d’objets montre ce qui reste ; il se remplit en cinq secondes debout là où le monde pèse, ou tenu par les bottes magnétiques.
 - Les autres voient ses flammes et l’entendent siffler.
 

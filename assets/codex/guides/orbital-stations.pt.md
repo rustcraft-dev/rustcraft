@@ -22,7 +22,7 @@ A parcela na sombra importa para os [[SolarPanel|painéis solares]]: uma estaç�
 
 ## Viver a bordo
 
-Dentro de si mesma, uma estação funciona como o mundo comum: baús, fornalhas, plantações, energia, sinal e o modo Arquiteto funcionam como no solo. Nada tem peso e não há ar, como em todo o espaço aberto: vede as salas e encha-as de ar, use um traje do lado de fora e voe com uma mochila a jato. A Terra e o sol passam conforme a estação viaja: na maioria das órbitas, a Terra esconde o sol durante parte de cada volta.
+Por dentro, uma estação funciona como o mundo comum: baús, fornalhas, plantações, energia, sinal e o modo Arquiteto funcionam como no solo. Nada tem peso e não há ar, como em todo o espaço aberto: vede as salas e encha-as de ar, use um traje do lado de fora e voe com uma mochila a jato. A Terra e o sol passam conforme a estação viaja: na maioria das órbitas, a Terra esconde o sol durante parte de cada volta.
 
 Quebrar o núcleo não desfaz a estação: ela continua em sua órbita.
 

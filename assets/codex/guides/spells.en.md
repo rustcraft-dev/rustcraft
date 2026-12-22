@@ -10,7 +10,7 @@ A [[WizardStaff|wizard's staff]] casts spells from eight glyphs. It always holds
 - Ether is shown by teal diamonds over the hearts. You have 100; with the [[EmberSceptre|ember sceptre]], 150.
 - It comes back by itself, 9 a second, once you have rested 1.2 seconds since the last cast.
 - The left button casts a spark for 3 ether, and repeats while held.
-- The sceptre is made from a staff, a [[MotherEmber|mother ember]] and gold ingots.
+- The sceptre is made from a staff, a [[MotherEmber|Mother's Ember]] and gold ingots.
 
 {{recipe EmberSceptre}}
 

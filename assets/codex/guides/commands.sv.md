@@ -67,7 +67,7 @@ Alla föremål finns på [[page:items|föremålssidan]].
 
 ## /time
 
-*/time set day* (eller *noon*) hoppar till nästa mitt på dagen, */time set night* (eller *midnight*) till nästa midnatt, *dawn* och *dusk* till klockan 6 och 18; ett tal är en timme på dygnet: */time set 7.5*. */time add 3* låter tre timmar gå. Timmen är den som gäller där du står: på en rund värld har varje plats sin egen (se [[guide:weather|dag, natt och väder]]). Klockan går aldrig bakåt, och på en server ändras tiden för alla. Se [[guide:weather|dag, natt och väder]].
+*/time set day* (eller *noon*) hoppar till nästa mitt på dagen, */time set night* (eller *midnight*) till nästa midnatt, *dawn* och *dusk* till klockan 6 och 18; ett tal är en timme på dygnet: */time set 7.5*. */time add 3* låter tre timmar gå. Timmen är den som gäller där du står: på en rund värld har varje plats sin egen (se [[guide:weather|dag, natt och väder]]). Klockan går aldrig bakåt, och på en server ändras tiden för alla.
 
 ## /weather
 

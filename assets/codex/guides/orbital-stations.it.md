@@ -22,7 +22,7 @@ La quota di ombra conta per i [[SolarPanel|pannelli solari]]: una stazione all'o
 
 ## Vivere a bordo
 
-All'interno della sua stazione, una stazione è il mondo normale: bauli, fornaci, colture, energia, segnale e modalità Architetto funzionano come a terra. Nulla pesa e non c'è aria, come ovunque nello spazio aperto: sigilla le stanze e riempile, indossa una tuta fuori, vola con un jetpack. La Terra e il sole scorrono mentre la stazione viaggia: sulla maggior parte delle orbite la Terra nasconde il sole per una parte di ogni giro.
+All'interno, una stazione è il mondo normale: bauli, fornaci, colture, energia, segnale e modalità Architetto funzionano come a terra. Nulla pesa e non c'è aria, come ovunque nello spazio aperto: sigilla le stanze e riempile, indossa una tuta fuori, vola con un jetpack. La Terra e il sole scorrono mentre la stazione viaggia: sulla maggior parte delle orbite la Terra nasconde il sole per una parte di ogni giro.
 
 Rompere il nucleo non annulla la stazione: resta sulla sua orbita.
 

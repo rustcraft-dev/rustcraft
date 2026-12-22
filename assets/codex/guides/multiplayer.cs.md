@@ -4,7 +4,7 @@ S ostatními se dá hrát čtyřmi způsoby. Liší se tím, na jakém stroji sv
 
 | Způsob hry | Kde svět běží | Jak se ostatní připojí |
 |---|---|---|
-| **Pozvat přátele** | Na tvém počítači | Kódem |
+| **Otevřít můj svět přátelům** | Na tvém počítači | Kódem |
 | **Server** | Na stroji toho, kdo ho provozuje | Adresou |
 | **Realm** | Na strojích rustcraftu, pro tebe a tvoje členy | Přidá je vlastník |
 | **Oficiální server** | Na strojích rustcraftu, pro všechny | Jedním kliknutím |
@@ -54,7 +54,7 @@ Na serveru, který bere každého, jsi přihlášený a nepřihlášený dva rů
 
 Svět z obrazovky Jeden hráč pojme až 4 přátele, i když si ani jeden z vás nemůže otevřít port, třeba na 4G v telefonu.
 
-- **Pozvat přátele** v herním menu tvého světa ti dá kód jako K7Q-4PM. **Kopírovat kód** ho zkopíruje. **Přestat zvát** nebo odchod ze světa pozvánku ukončí.
+- V herním menu svého světa otevři **Přátelé** a zapni **Otevřít můj svět přátelům**: dostaneš kód jako K7Q-4PM a **Kopírovat kód** ho zkopíruje. Vypnutí nebo odchod ze světa pozvánku ukončí.
 - Tvoji přátelé stisknou **Připojit se k příteli** na obrazovce Více hráčů a kód napíšou.
 - Svět zůstává na tvém počítači: je dostupný, jen když hraješ. Připojí se každý, kdo má kód, tak ho dávej jen přátelům.
 
@@ -132,7 +132,7 @@ Argumenty za názvem image nahradí výchozí --world world --port 8000, napří
 
 ## Operátoři a oprávnění
 
-Na dedikovaném serveru jsou všechny příkazy kromě /list pro operátory, i příkazy modů. Ostatní dostanou odpověď „Pro /… musíš být operátor“. Ve hře pro jednoho jsi operátor vždycky. Příkazy najdeš na [[guide:commands|stránce příkazů]].
+Na dedikovaném serveru jsou všechny příkazy pro operátory, i příkazy modů, kromě těch, které jsou otevřené všem: /list, /report, /orders a příkazy oficiálního serveru. Ostatní dostanou odpověď „Pro /… musíš být operátor“. Ve hře pro jednoho jsi operátor vždycky. Příkazy najdeš na [[guide:commands|stránce příkazů]].
 
 - /op <player> a /deop <player> z hráče udělají operátora, nebo mu to zase vezmou.
 - /kick <player> [reason] hráče odpojí a ukáže mu důvod. /ban <player> [reason] mu navíc brání v návratu, dokud nepoužiješ /pardon <player>.
@@ -149,7 +149,7 @@ Na serveru spuštěném s --auth hub obsahují seznamy účty místo jmen: oper�
 - **Herní režim** patří každému hráči: /gamemode mění jen ten tvůj. Noví hráči začínají v herním režimu světa.
 - **Spánek**: noc se přeskočí, až když ve stejnou chvíli spí ve spacáku ([[Bedroll]]) všichni živí hráči online (kromě diváků miniher); chat spáče počítá a každý z nich může před ránem vstát skokem nebo plížením. Každý hráč má vlastní místo oživení.
 - **Inventář, poloha, zkušenosti a úspěchy** patří každému hráči zvlášť a svět je uchovává pod jeho jménem (nebo účtem, na serveru, který účty vyžaduje).
-- **Boj s ostatními hráči**: šípy, šipky z kuše a vrhací sekery ostatní hráče zraní; údery na blízko dosáhnou jen na tvory.
+- **Boj s ostatními hráči**: údery, šípy, šipky z kuše a vrhací sekery ostatní hráče zraní, pokud není vypnuté pravidlo světa *pvp* (ve výchozím nastavení je zapnuté).
 - **Chat**: stiskni T, napiš zprávu a stiskni Enter. Přečte si ji každý hráč online; odpověď na příkaz dostane jen ten, kdo ho napsal.
 
 Každý hráč si volí dohled od 1 do 64 chunků, v Nastavení > Obraz nebo klávesami O a P. Server může povolit méně, nejvýš svůj --max-render-distance, a karta Obraz to řekne.

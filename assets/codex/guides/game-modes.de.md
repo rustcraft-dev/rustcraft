@@ -4,7 +4,7 @@ Eine Welt entsteht mit einem Spielmodus, einer Schwierigkeit und einem Welttyp �
 
 ## Überleben und Kreativ
 
-Es gibt zwei Hauptspielmodi. Überleben ist der Standard.
+Es gibt vier Spielmodi. Überleben ist der Standard.
 
 |  | Überleben | Kreativ |
 |---|---|---|

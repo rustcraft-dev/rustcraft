@@ -4,7 +4,7 @@ Hay cuatro formas de jugar con otros. Lo que las distingue es la máquina en la 
 
 | Forma de jugar | Dónde funciona el mundo | Cómo entran los demás |
 |---|---|---|
-| **Invitar amigos** | Tu ordenador | Un código |
+| **Abrir mi mundo a amigos** | Tu ordenador | Un código |
 | **Servidor** | La máquina de quien lo aloja | Una dirección |
 | **Realm** | Las máquinas de rustcraft, para ti y tus miembros | El dueño te añade |
 | **Servidor oficial** | Las máquinas de rustcraft, para todos | Un clic |
@@ -54,7 +54,7 @@ En un servidor que admite a cualquiera, eres un jugador distinto con sesión ini
 
 Un mundo de Un jugador admite hasta 4 amigos, incluso cuando ninguno de vosotros puede abrir un puerto, como en el 4G de un teléfono.
 
-- **Invitar amigos**, en el menú de pausa de tu mundo, da un código como K7Q-4PM. **Copiar código** lo copia. **Dejar de invitar**, o salir del mundo, lo cierra.
+- En el menú de pausa de tu mundo, abre **Amigos** y activa **Abrir mi mundo a amigos**: da un código como K7Q-4PM, que **Copiar código** copia. Desactivarlo, o salir del mundo, termina la invitación.
 - Tus amigos pulsan **Unirse a un amigo** en la pantalla Multijugador y escriben el código.
 - El mundo se queda en tu ordenador: solo existe mientras juegas. Cualquiera con el código puede entrar, así que dáselo solo a amigos.
 
@@ -132,7 +132,7 @@ Los argumentos tras el nombre de la imagen sustituyen los predeterminados --worl
 
 ## Operadores y permisos
 
-En un servidor dedicado, toda orden salvo /list es para operadores, incluidas las órdenes de mods. Al resto se les responde “Debes ser operador para usar /…”. En Un jugador siempre eres operador. Las órdenes están en la [[guide:commands|página de órdenes]].
+En un servidor dedicado, todas las órdenes son para operadores, incluidas las de mods, salvo las abiertas a todos: /list, /report, /orders y las del servidor oficial. Al resto se les responde “Debes ser operador para usar /…”. En Un jugador siempre eres operador. Las órdenes están en la [[guide:commands|página de órdenes]].
 
 - /op <player> y /deop <player> hacen operador a un jugador o le quitan el cargo.
 - /kick <player> [reason] desconecta a un jugador, que ve el motivo. /ban <player> [reason] además lo rechaza hasta /pardon <player>.
@@ -149,7 +149,7 @@ En un servidor iniciado con --auth hub, las listas guardan cuentas en vez de nom
 - **El modo de juego** pertenece a cada jugador: /gamemode solo cambia el tuyo. Los jugadores nuevos empiezan en el modo del mundo.
 - **Dormir**: una noche solo se salta cuando todos los jugadores vivos conectados (salvo espectadores de un minijuego) duermen en un [[Bedroll]] a la vez; el chat cuenta a quienes duermen, y cualquiera puede levantarse antes del amanecer saltando o agachándose. Cada jugador tiene su propio punto de reaparición.
 - **Inventario, posición, experiencia y logros** son propios de cada jugador, guardados por el mundo bajo su nombre (o su cuenta en un servidor que pida cuentas).
-- **Luchar contra otros jugadores**: flechas, virotes de ballesta y hachas arrojadizas hieren a otros jugadores; los golpes cuerpo a cuerpo solo alcanzan criaturas.
+- **Luchar contra otros jugadores**: golpes, flechas, virotes de ballesta y hachas arrojadizas hieren a otros jugadores, salvo si la regla del mundo *pvp* está desactivada (está activada por defecto).
 - **Chat**: pulsa T, escribe y pulsa Intro. Todos los jugadores conectados lo leen; la respuesta a una orden solo la ve quien la escribió.
 
 Cada jugador elige su distancia de renderizado, de 1 a 64 chunks, en Ajustes > Vídeo o con O y P. Un servidor puede conceder menos, hasta su --max-render-distance, y la pestaña Vídeo lo indica.

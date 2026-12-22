@@ -4,7 +4,7 @@ Det finns fyra sätt att spela med andra. Det som skiljer dem åt är vilken dat
 
 | Sätt att spela | Var världen körs | Hur andra går med |
 |---|---|---|
-| **Bjud in vänner** | Din dator | En kod |
+| **Öppna min värld för vänner** | Din dator | En kod |
 | **Server** | Datorn hos den som driver den | En adress |
 | **Realm** | rustcrafts datorer, för dig och dina medlemmar | Ägaren lägger till dig |
 | **Officiell server** | rustcrafts datorer, för alla | Ett klick |
@@ -54,7 +54,7 @@ På en server som släpper in vem som helst är du två olika spelare inloggad o
 
 En enspelarvärld tar emot upp till 4 vänner, även när ingen av er kan öppna en port, som på en telefons 4G.
 
-- **Bjud in vänner**, i din världs spelmeny, ger en kod som K7Q-4PM. **Kopiera kod** kopierar den. **Sluta bjuda in**, eller att lämna världen, avslutar det.
+- Öppna **Vänner** i din världs spelmeny och slå på **Öppna min värld för vänner**: du får en kod som K7Q-4PM, som **Kopiera kod** kopierar. Att slå av det, eller lämna världen, avslutar inbjudan.
 - Dina vänner trycker på **Gå med en vän** på skärmen Flerspelare och skriver koden.
 - Världen stannar på din dator: den finns bara där medan du spelar. Alla som har koden kan gå med, så ge den bara till vänner.
 
@@ -132,7 +132,7 @@ Argument efter avbildens namn ersätter standardvärdena --world world --port 80
 
 ## Operatörer och rättigheter
 
-På en dedikerad server är alla kommandon utom /list för operatörer, även moddarnas kommandon. Alla andra får svaret ”Du måste vara operatör för att använda /…”. I enspelarläget är du alltid operatör. Kommandona finns på [[guide:commands|kommandosidan]].
+På en dedikerad server är alla kommandon för operatörer, även moddarnas kommandon, utom de som är öppna för alla: /list, /report, /orders och den officiella serverns. Alla andra får svaret ”Du måste vara operatör för att använda /…”. I enspelarläget är du alltid operatör. Kommandona finns på [[guide:commands|kommandosidan]].
 
 - /op <player> och /deop <player> gör en spelare till operatör, eller tar bort det.
 - /kick <player> [reason] kopplar från en spelare, som ser anledningen. /ban <player> [reason] nekar dem dessutom tillträde fram till /pardon <player>.
@@ -149,7 +149,7 @@ På en server som startats med --auth hub rymmer listorna konton i stället för
 - **Spelläget** hör till varje spelare: /gamemode ändrar bara ditt eget. Nya spelare börjar i världens spelläge.
 - **Sömn**: en natt hoppas bara över när alla levande spelare online (bortsett från åskådare i ett minispel) sover i en [[Bedroll|sovsäck]] samtidigt; chatten räknar de sovande, och vem som helst av dem kan gå upp före morgonen genom att hoppa eller smyga. Varje spelare har sin egen återuppståndelsepunkt.
 - **Förråd, position, erfarenhet och prestationer** är varje spelares egna, och världen sparar dem under spelarens namn (eller konto på en server som kräver konton).
-- **Strid mot andra spelare**: pilar, armborstbultar och kastade yxor skadar andra spelare; slag på nära håll når bara varelser.
+- **Strid mot andra spelare**: slag, pilar, armborstbultar och kastade yxor skadar andra spelare, om inte världsregeln *pvp* är av (den är på som standard).
 - **Chatt**: tryck på T, skriv, och tryck på Enter. Alla spelare online läser det; svaret på ett kommando går bara till den som skrev det.
 
 Varje spelare väljer ett renderingsavstånd, från 1 till 64 chunkar, i Inställningar > Grafik eller med O och P. En server kan ge mindre, upp till sitt --max-render-distance, och fliken Grafik säger det.

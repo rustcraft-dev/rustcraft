@@ -4,7 +4,7 @@ Un mondo si crea con una modalità di gioco, una difficoltà e un tipo di mondo,
 
 ## Sopravvivenza e Creativa
 
-Ci sono due modalità di gioco. Sopravvivenza è quella predefinita.
+Ci sono quattro modalità di gioco. Sopravvivenza è quella predefinita.
 
 |  | Sopravvivenza | Creativa |
 |---|---|---|

@@ -67,7 +67,7 @@ Alle Gegenstände stehen auf der [[page:items|Gegenstandsseite]].
 
 ## /time
 
-*/time set day* (oder *noon*) springt zum nächsten Mittag, */time set night* (oder *midnight*) zur nächsten Mitternacht, *dawn* und *dusk* zu 6 und 18 Uhr; eine Zahl gibt die Tagesstunde an: */time set 7.5*. */time add 3* lässt drei Stunden vergehen. Die Stunde gilt für deinen Standort: Auf einer runden Welt hat jeder Ort seine eigene Zeit (siehe [[guide:weather|Tag, Nacht und Wetter]]). Die Uhr läuft nie rückwärts, und auf einem Server ändert sich die Zeit für alle. Siehe [[guide:weather|Tag, Nacht und Wetter]].
+*/time set day* (oder *noon*) springt zum nächsten Mittag, */time set night* (oder *midnight*) zur nächsten Mitternacht, *dawn* und *dusk* zu 6 und 18 Uhr; eine Zahl gibt die Tagesstunde an: */time set 7.5*. */time add 3* lässt drei Stunden vergehen. Die Stunde gilt für deinen Standort: Auf einer runden Welt hat jeder Ort seine eigene Zeit (siehe [[guide:weather|Tag, Nacht und Wetter]]). Die Uhr läuft nie rückwärts, und auf einem Server ändert sich die Zeit für alle.
 
 ## /weather
 

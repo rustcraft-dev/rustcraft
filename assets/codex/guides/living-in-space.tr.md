@@ -121,7 +121,7 @@ Bir istasyonun modülleri, kendi ışığı olan, içinde yürüdüğün odalard
 
 ## Gemi iskelesi
 
-[[ShipGantry|Gemi iskelesi]] önünde, bir plandan bütün bir gemi yapar: oyunun bir gemisini ya da kaydettiğin bir planı. Ona sağ tıkla, bir plan seç ve İnşa et'e bas. Parçaları yakındayken senden ve yanındaki sandıklardan alır, eksik olanı bekler. Aynı planı yeniden yaptır, bitmemiş bir gemiyi sürdürür ya da parça kaybetmiş olanı onarır. **Uçuş raporu**, planın altı yönün her birine ne kadar sert ittiğini gösterir, eksikler kırmızıdır; bir tık onları veren halkayı ekler.
+[[ShipGantry|Gemi iskelesi]] önünde, bir plandan bütün bir gemi yapar: oyunun bir gemisini ya da kaydettiğin bir planı. Ona sağ tıkla, bir plan seç ve İnşa et'e bas. Parçaları yakındayken senden ve yanındaki sandıklardan alır, eksik olanı bekler. Aynı planı yeniden yaptır, bitmemiş bir gemiyi sürdürür ya da parça kaybetmiş olanı onarır. **Uçuş kontrolü**, planın altı yönün her birine ne kadar sert ittiğini gösterir, eksikler kırmızıdır; bir tık onları veren halkayı ekler.
 
 ## Bilmekte yarar var
 

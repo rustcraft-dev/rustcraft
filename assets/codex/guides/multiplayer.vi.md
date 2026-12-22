@@ -4,7 +4,7 @@ Có bốn cách chơi cùng người khác. Chúng khác nhau ở chiếc máy c
 
 | Cách chơi | Thế giới chạy ở đâu | Người khác vào thế nào |
 |---|---|---|
-| **Mời bạn bè** | Máy tính của bạn | Một mã |
+| **Mở thế giới cho bạn bè** | Máy tính của bạn | Một mã |
 | **Máy chủ** | Máy của người vận hành nó | Một địa chỉ |
 | **Realm** | Máy của rustcraft, cho bạn và các thành viên của bạn | Chủ realm thêm bạn vào |
 | **Máy chủ chính thức** | Máy của rustcraft, cho mọi người | Một cú nhấp |
@@ -54,7 +54,7 @@ Trên máy chủ nhận mọi người, bạn lúc đăng nhập và lúc không
 
 Một thế giới Chơi đơn nhận tối đa 4 người bạn, ngay cả khi không ai trong các bạn mở được cổng, như khi dùng mạng 4G của điện thoại.
 
-- **Mở thế giới cho bạn bè**, công tắc trong Bạn bè khi bạn đang ở thế giới của mình, cho một mã như K7Q-4PM. **Sao chép mã** chép nó lại. **Tắt công tắc**, hoặc rời thế giới, là kết thúc lời mời.
+- Trong menu trò chơi ở thế giới của bạn, mở **Bạn bè** rồi bật **Mở thế giới cho bạn bè**: bạn nhận được một mã như K7Q-4PM, và **Sao chép mã** chép nó lại. Tắt công tắc này, hoặc rời thế giới, là kết thúc lời mời.
 - Bạn của bạn nhấn **Vào chơi cùng bạn** ở màn hình Nhiều người và gõ mã.
 - Thế giới ở lại trên máy tính của bạn: nó chỉ có đó khi bạn đang chơi. Ai có mã cũng vào được, nên hãy chỉ đưa mã cho bạn bè.
 
@@ -132,7 +132,7 @@ Các đối số sau tên image thay cho mặc định --world world --port 8000
 
 ## Người điều hành và quyền
 
-Trên một máy chủ riêng, mọi lệnh trừ /list là của người điều hành, kể cả lệnh của các mod. Những người khác nhận được câu trả lời “Bạn phải là người điều hành để dùng /…”. Trong chơi đơn, bạn luôn là người điều hành. Các lệnh có ở [[guide:commands|trang lệnh]].
+Trên một máy chủ riêng, mọi lệnh đều là của người điều hành, kể cả lệnh của các mod, trừ những lệnh mở cho tất cả mọi người: /list, /report, /orders và các lệnh của máy chủ chính thức. Những người khác nhận được câu trả lời “Bạn phải là người điều hành để dùng /…”. Trong chơi đơn, bạn luôn là người điều hành. Các lệnh có ở [[guide:commands|trang lệnh]].
 
 - /op <player> và /deop <player> cho một người chơi làm người điều hành, hoặc thôi làm.
 - /kick <player> [reason] ngắt kết nối một người chơi, người đó thấy lý do. /ban <player> [reason] còn từ chối họ cho tới khi có /pardon <player>.
@@ -149,7 +149,7 @@ Trên máy chủ khởi động với --auth hub, các danh sách giữ tài kho
 - **Chế độ chơi** thuộc về từng người chơi: /gamemode chỉ đổi của riêng bạn. Người chơi mới bắt đầu ở chế độ chơi của thế giới.
 - **Ngủ**: đêm chỉ được bỏ qua khi mọi người chơi trực tuyến còn sống (trừ khán giả của một mini-game) cùng ngủ trên [[Bedroll|túi ngủ]]; trò chuyện đếm số người đang ngủ, và ai cũng có thể dậy trước buổi sáng bằng cách nhảy hoặc lén. Mỗi người chơi có điểm hồi sinh riêng.
 - **Túi đồ, vị trí, kinh nghiệm và thành tựu** là của riêng từng người chơi, được thế giới giữ theo tên (hoặc theo tài khoản trên máy chủ yêu cầu tài khoản).
-- **Đánh người chơi khác**: mũi tên, tên nỏ và rìu ném làm người chơi khác bị thương; đòn cận chiến chỉ chạm tới sinh vật.
+- **Đánh người chơi khác**: đòn đánh, mũi tên, tên nỏ và rìu ném làm người chơi khác bị thương, trừ khi luật thế giới *pvp* bị tắt (mặc định là bật).
 - **Trò chuyện**: nhấn T, gõ, rồi nhấn Enter. Mọi người chơi trực tuyến đều đọc được; câu trả lời của một lệnh chỉ gửi cho người đã gõ nó.
 
 Mỗi người chơi chọn tầm nhìn, từ 1 đến 64 chunk, trong Cài đặt > Hình ảnh hoặc bằng O và P. Máy chủ có thể cho ít hơn, tới mức --max-render-distance của nó, và thẻ Hình ảnh cho biết điều đó.

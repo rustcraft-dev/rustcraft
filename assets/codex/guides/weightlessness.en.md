@@ -23,7 +23,7 @@ The [[Jetpack|jetpack]] goes on the back, in place of wings. It pushes only wher
 | Jump, Sneak | Up and down your feet |
 | No key | The dampeners brake you to a standstill |
 
-- The dampeners are on at the start. Press their key (*Jetpack dampeners* in the controls) to turn them off and coast; the HUD shows them beside the gauge.
+- The dampeners are on at the start. Press their key (*Dampeners (jetpack, ship)* in the controls) to turn them off and coast; the HUD shows them beside the gauge.
 - Thirty seconds of fuel, spent pushing and braking. The gauge over the right of the hotbar shows what is left; it fills again in five seconds standing where the world weighs, or held by the magnetic boots.
 - Others see its flames and hear it hiss.
 

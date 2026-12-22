@@ -25078,7 +25078,7 @@
         {
           "text": [
             {
-              "text": "Polož spacák a klikni na něj pravým tlačítkem. Tím si tam nastavíš místo oživení („Sem se budeš vracet“) a získáš úspěch "
+              "text": "Polož spacák a klikni na něj pravým tlačítkem. Tím si tam nastavíš místo oživení („Místo oživení nastaveno“) a získáš úspěch "
             },
             {
               "em": true,
@@ -25864,7 +25864,7 @@
         {
           "text": [
             {
-              "text": "Leg den Schlafsack aus und mach einen Rechtsklick darauf. Das setzt deinen Wiedereinstiegspunkt dort („Du kommst hierher zurück“) und bringt dir "
+              "text": "Leg den Schlafsack aus und mach einen Rechtsklick darauf. Das setzt deinen Wiedereinstiegspunkt dort („Wiedereinstiegspunkt gesetzt“) und bringt dir "
             },
             {
               "em": true,
@@ -27437,7 +27437,7 @@
         {
           "text": [
             {
-              "text": "Coloca el petate y haz clic derecho en él. Eso fija tu punto de reaparición ahí (“Punto de reaparición fijado”) y te da "
+              "text": "Coloca el petate y haz clic derecho en él. Eso fija tu punto de reaparición ahí (“Punto de reaparición guardado”) y te da "
             },
             {
               "em": true,
@@ -29834,7 +29834,7 @@
         {
           "text": [
             {
-              "text": "Taruh kasur gulung lalu klik kanan. Titik munculmu sekarang ada di sana (\"Kamu akan kembali ke sini\"), dan kamu meraih "
+              "text": "Taruh kasur gulung lalu klik kanan. Titik munculmu sekarang ada di sana (\"Titik muncul disimpan\"), dan kamu meraih "
             },
             {
               "em": true,
@@ -32205,7 +32205,7 @@
         {
           "text": [
             {
-              "text": "침낭을 놓고 우클릭하세요. 그러면 그곳이 부활 지점으로 정해지고(\"부활 지점 설정됨\") "
+              "text": "침낭을 놓고 우클릭하세요. 그러면 그곳이 부활 지점으로 정해지고(\"부활 지점을 설정했어요\") "
             },
             {
               "em": true,
@@ -32999,7 +32999,7 @@
         {
           "text": [
             {
-              "text": "Leg de slaapmat neer en klik er met rechts op. Dat maakt er je respawnpunt van (\"Je komt hier terug\") en levert "
+              "text": "Leg de slaapmat neer en klik er met rechts op. Dat maakt er je respawnpunt van (\"Respawnpunt ingesteld\") en levert "
             },
             {
               "em": true,
@@ -33809,7 +33809,7 @@
         {
           "text": [
             {
-              "text": "Postaw śpiwór i kliknij go prawym. To ustawia tam twój punkt odrodzenia („Ustawiono punkt odrodzenia”) i daje "
+              "text": "Postaw śpiwór i kliknij go prawym. To ustawia tam twój punkt odrodzenia („Punkt odrodzenia ustawiony”) i daje "
             },
             {
               "em": true,
@@ -35393,7 +35393,7 @@
         {
           "text": [
             {
-              "text": "Поставь спальник и кликни по нему ПКМ. Это задаёт там твою точку возрождения («Точка возрождения задана») и приносит "
+              "text": "Поставь спальник и кликни по нему ПКМ. Это задаёт там твою точку возрождения («Точка возрождения установлена») и приносит "
             },
             {
               "em": true,
@@ -36984,7 +36984,7 @@
         {
           "text": [
             {
-              "text": "Uyku tulumunu yere koy ve ona sağ tıkla. Bu, yeniden doğma noktanı oraya koyar (“Buraya geri döneceksin”) ve "
+              "text": "Uyku tulumunu yere koy ve ona sağ tıkla. Bu, yeniden doğma noktanı oraya koyar (“Yeniden doğma noktası ayarlandı”) ve "
             },
             {
               "em": true,
@@ -38577,7 +38577,7 @@
         {
           "text": [
             {
-              "text": "Đặt túi ngủ xuống và nhấp chuột phải vào nó. Điểm hồi sinh của bạn được đặt ở đó (trò chơi báo “Respawn point set”) và bạn đạt "
+              "text": "Đặt túi ngủ xuống và nhấp chuột phải vào nó. Điểm hồi sinh của bạn được đặt ở đó (trò chơi báo “Đã đặt điểm hồi sinh”) và bạn đạt "
             },
             {
               "em": true,
@@ -39364,7 +39364,7 @@
         {
           "text": [
             {
-              "text": "放下铺盖并右键点击它。这会把你的重生点设在那里（“重生点已设置”），并获得"
+              "text": "放下铺盖并右键点击它。这会把你的重生点设在那里（“已设置重生点”），并获得"
             },
             {
               "em": true,
@@ -40160,7 +40160,7 @@
         {
           "text": [
             {
-              "text": "放下鋪蓋並右鍵點選它。這會把你的重生點設在那裡（“重生點已設定”），並獲得"
+              "text": "放下鋪蓋並右鍵點選它。這會把你的重生點設在那裡（“已設定重生點”），並獲得"
             },
             {
               "em": true,
@@ -45088,7 +45088,7 @@
                 }
               },
               {
-                "text": " in the active slot, Use accessory throws its hook along your look; it catches on the first solid block within 18 blocks (or, if your look catches nothing, on the nearest point just beside it), and a mark with its distance sits on the point it would catch. The hook holds on its own, and you swing under it. Hold the key and the chain pulls you in; let go of the key and the chain holds you where you are. Move forward, left and right push the swing toward where they lead, Move back calms it, Sneak lets the chain out. Jump lets go, with a small hop, and you fly on with the speed of the swing, and can open your wings from there. The "
+                "text": " in the active slot, Use accessory throws its hook along your look; it catches on the first solid block within 18 blocks (or, if your look catches nothing, on the nearest point just beside it), and a mark with its distance sits on the point it would catch. The hook holds on its own, and you swing under it. Hold the key and the chain pulls you in; let go of the key and the chain holds you where you are. Move forward, left and right push the swing toward where they lead, Move backward calms it, Sneak lets the chain out. Jump lets go, with a small hop, and you fly on with the speed of the swing, and can open your wings from there. The "
               },
               {
                 "link": {
@@ -78540,7 +78540,7 @@
         {
           "text": [
             {
-              "text": "Hlavní herní režimy jsou dva. Výchozí je Přežití."
+              "text": "Herní režimy jsou čtyři. Výchozí je Přežití."
             }
           ],
           "type": "paragraph"
@@ -79419,7 +79419,7 @@
         {
           "text": [
             {
-              "text": "Es gibt zwei Hauptspielmodi. Überleben ist der Standard."
+              "text": "Es gibt vier Spielmodi. Überleben ist der Standard."
             }
           ],
           "type": "paragraph"
@@ -80298,7 +80298,7 @@
         {
           "text": [
             {
-              "text": "There are two game modes. Survival is the default."
+              "text": "There are four game modes. Survival is the default."
             }
           ],
           "type": "paragraph"
@@ -81177,7 +81177,7 @@
         {
           "text": [
             {
-              "text": "Hay dos modos de juego principales. Supervivencia es el predeterminado."
+              "text": "Hay cuatro modos de juego. Supervivencia es el predeterminado."
             }
           ],
           "type": "paragraph"
@@ -82056,7 +82056,7 @@
         {
           "text": [
             {
-              "text": "Il y a deux modes de jeu. La survie est le mode par défaut."
+              "text": "Il y a quatre modes de jeu. La survie est le mode par défaut."
             }
           ],
           "type": "paragraph"
@@ -82942,7 +82942,7 @@
         {
           "text": [
             {
-              "text": "Két fő játékmód van. A Túlélő az alapértelmezett."
+              "text": "Négy játékmód van. A Túlélő az alapértelmezett."
             }
           ],
           "type": "paragraph"
@@ -83821,7 +83821,7 @@
         {
           "text": [
             {
-              "text": "Ada dua mode game. Bertahan Hidup adalah bawaannya."
+              "text": "Ada empat mode game. Bertahan Hidup adalah bawaannya."
             }
           ],
           "type": "paragraph"
@@ -84700,7 +84700,7 @@
         {
           "text": [
             {
-              "text": "Ci sono due modalità di gioco. Sopravvivenza è quella predefinita."
+              "text": "Ci sono quattro modalità di gioco. Sopravvivenza è quella predefinita."
             }
           ],
           "type": "paragraph"
@@ -85579,7 +85579,7 @@
         {
           "text": [
             {
-              "text": "ゲームモードは2つ。デフォルトはサバイバル。"
+              "text": "ゲームモードは4つ。デフォルトはサバイバル。"
             }
           ],
           "type": "paragraph"
@@ -86452,7 +86452,7 @@
         {
           "text": [
             {
-              "text": "게임 모드는 두 가지예요. 기본은 서바이벌이에요."
+              "text": "게임 모드는 네 가지예요. 기본은 서바이벌이에요."
             }
           ],
           "type": "paragraph"
@@ -87328,7 +87328,7 @@
         {
           "text": [
             {
-              "text": "Er zijn twee spelmodi. Overleven is de standaard."
+              "text": "Er zijn vier spelmodi. Overleven is de standaard."
             }
           ],
           "type": "paragraph"
@@ -88207,7 +88207,7 @@
         {
           "text": [
             {
-              "text": "Są dwa tryby gry. Domyślny to Przetrwanie."
+              "text": "Są cztery tryby gry. Domyślny to Przetrwanie."
             }
           ],
           "type": "paragraph"
@@ -89086,7 +89086,7 @@
         {
           "text": [
             {
-              "text": "Há dois modos de jogo principais. Sobrevivência é o padrão."
+              "text": "Há quatro modos de jogo. Sobrevivência é o padrão."
             }
           ],
           "type": "paragraph"
@@ -89965,7 +89965,7 @@
         {
           "text": [
             {
-              "text": "Режимов игры два. По умолчанию — Выживание."
+              "text": "Режимов игры четыре. По умолчанию — Выживание."
             }
           ],
           "type": "paragraph"
@@ -90845,7 +90845,7 @@
         {
           "text": [
             {
-              "text": "Det finns två spellägen. Överlevnad är standard."
+              "text": "Det finns fyra spellägen. Överlevnad är standard."
             }
           ],
           "type": "paragraph"
@@ -91724,7 +91724,7 @@
         {
           "text": [
             {
-              "text": "İki oyun modu vardır. Varsayılanı Hayatta kalma'dır."
+              "text": "Dört oyun modu vardır. Varsayılanı Hayatta kalma'dır."
             }
           ],
           "type": "paragraph"
@@ -92600,7 +92600,7 @@
         {
           "text": [
             {
-              "text": "Основних режимів два. Типовий — виживання."
+              "text": "Режимів гри чотири. Типовий — виживання."
             }
           ],
           "type": "paragraph"
@@ -93479,7 +93479,7 @@
         {
           "text": [
             {
-              "text": "Có hai chế độ chơi. Sinh tồn là mặc định."
+              "text": "Có bốn chế độ chơi. Sinh tồn là mặc định."
             }
           ],
           "type": "paragraph"
@@ -94358,7 +94358,7 @@
         {
           "text": [
             {
-              "text": "有两种游戏模式。默认是生存。"
+              "text": "有四种游戏模式。默认是生存。"
             }
           ],
           "type": "paragraph"
@@ -95237,7 +95237,7 @@
         {
           "text": [
             {
-              "text": "有兩種遊戲模式。預設是生存。"
+              "text": "有四種遊戲模式。預設是生存。"
             }
           ],
           "type": "paragraph"
@@ -428317,7 +428317,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "Regenerace"
               },
               {
                 "text": " II na 10 s, "
@@ -428335,7 +428336,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "Regenerace"
               },
               {
                 "text": " I na 8 s. Viz "
@@ -429443,7 +429445,7 @@
               "text": "spacáku"
             },
             {
-              "text": ", pokud jsi nějaký použil, jinak na spawnu světa. Spacák je postel dlouhá dva bloky, polštář je na vzdálenějším konci. Když ho ve dne nebo v noci použiješ, nastavíš si u něj místo oživení („Sem se budeš vracet“). Pokud ho mezitím někdo rozbil, vrátíš se na spawn světa a hra ti to řekne."
+              "text": ", pokud jsi nějaký použil, jinak na spawnu světa. Spacák je postel dlouhá dva bloky, polštář je na vzdálenějším konci. Když ho ve dne nebo v noci použiješ, nastavíš si u něj místo oživení („Místo oživení nastaveno“). Pokud ho mezitím někdo rozbil, vrátíš se na spawn světa a hra ti to řekne."
             }
           ],
           "type": "paragraph"
@@ -429619,7 +429621,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "Regeneration"
               },
               {
                 "text": " II, "
@@ -429637,7 +429640,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "Regeneration"
               },
               {
                 "text": " I. Siehe "
@@ -430745,7 +430749,7 @@
               }
             },
             {
-              "text": " wieder ein, falls du einen benutzt hast, sonst am Weltspawn. Ein Schlafsack ist ein zwei Blöcke langes Bett, das Kissen von dir weg. Ihn bei Tag oder Nacht zu benutzen legt ihn als deinen Wiedereinstiegspunkt fest („Du kommst hierher zurück“). Wurde er seither zerstört, kehrst du zum Weltspawn zurück und erfährst davon."
+              "text": " wieder ein, falls du einen benutzt hast, sonst am Weltspawn. Ein Schlafsack ist ein zwei Blöcke langes Bett, das Kissen von dir weg. Ihn bei Tag oder Nacht zu benutzen legt ihn als deinen Wiedereinstiegspunkt fest („Wiedereinstiegspunkt gesetzt“). Wurde er seither zerstört, kehrst du zum Weltspawn zurück und erfährst davon."
             }
           ],
           "type": "paragraph"
@@ -430921,7 +430925,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "Regeneration"
               },
               {
                 "text": " II for 10 s, "
@@ -430939,7 +430944,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "Regeneration"
               },
               {
                 "text": " I for 8 s. See "
@@ -432226,7 +432232,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "Regeneración"
               },
               {
                 "text": " II durante 10 s, y el "
@@ -432244,7 +432251,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "Regeneración"
               },
               {
                 "text": " I durante 8 s. Mira "
@@ -433352,7 +433360,7 @@
               }
             },
             {
-              "text": " si has usado uno, o si no en el punto de inicio del mundo. Un petate es una cama de dos bloques de largo, con la almohada lejos de ti. Usarlo, de día o de noche, lo convierte en tu punto de reaparición (“Punto de reaparición fijado”). Si desde entonces se ha roto, vuelves al punto de inicio del mundo y el juego te avisa."
+              "text": " si has usado uno, o si no en el punto de inicio del mundo. Un petate es una cama de dos bloques de largo, con la almohada lejos de ti. Usarlo, de día o de noche, lo convierte en tu punto de reaparición (“Punto de reaparición guardado”). Si desde entonces se ha roto, vuelves al punto de inicio del mundo y el juego te avisa."
             }
           ],
           "type": "paragraph"
@@ -436160,7 +436168,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "Regenerasi"
               },
               {
                 "text": " II selama 10 dtk, "
@@ -436178,7 +436187,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "Regenerasi"
               },
               {
                 "text": " I selama 8 dtk. Lihat "
@@ -437274,7 +437284,7 @@
               }
             },
             {
-              "text": "-mu kalau pernah memakainya, atau kalau tidak, di titik muncul dunia. Kasur gulung adalah tempat tidur sepanjang dua blok, dengan bantal di ujung yang jauh darimu. Memakainya, siang atau malam, menjadikannya titik munculmu (\"Kamu akan kembali ke sini\"). Kalau sejak itu ia dihancurkan, kamu kembali ke titik muncul dunia, dan kamu diberi tahu."
+              "text": "-mu kalau pernah memakainya, atau kalau tidak, di titik muncul dunia. Kasur gulung adalah tempat tidur sepanjang dua blok, dengan bantal di ujung yang jauh darimu. Memakainya, siang atau malam, menjadikannya titik munculmu (\"Titik muncul disimpan\"). Kalau sejak itu ia dihancurkan, kamu kembali ke titik muncul dunia, dan kamu diberi tahu."
             }
           ],
           "type": "paragraph"
@@ -437453,7 +437463,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "Rigenerazione"
               },
               {
                 "text": " II per 10 s, il "
@@ -437471,7 +437482,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "Rigenerazione"
               },
               {
                 "text": " I per 8 s. Vedi "
@@ -438752,7 +438764,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "再生"
               },
               {
                 "text": " IIを10秒、"
@@ -438770,7 +438783,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "再生"
               },
               {
                 "text": " Iを8秒与える。"
@@ -440027,7 +440041,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "재생"
               },
               {
                 "text": " II를, "
@@ -440045,7 +440060,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "재생"
               },
               {
                 "text": " I을 줘요. "
@@ -441129,7 +441145,7 @@
               }
             },
             {
-              "text": "을 쓴 적이 있으면 거기서, 아니면 월드 스폰 지점에서 부활해요. 침낭은 두 블록 길이이고 베개가 먼 쪽에 있어요. 낮이든 밤이든 쓰면 그곳이 부활 지점이 돼요(\"부활 지점 설정됨\"). 그 뒤에 부서졌다면 월드 스폰 지점으로 돌아가고, 게임이 알려 줘요."
+              "text": "을 쓴 적이 있으면 거기서, 아니면 월드 스폰 지점에서 부활해요. 침낭은 두 블록 길이이고 베개가 먼 쪽에 있어요. 낮이든 밤이든 쓰면 그곳이 부활 지점이 돼요(\"부활 지점을 설정했어요\"). 그 뒤에 부서졌다면 월드 스폰 지점으로 돌아가고, 게임이 알려 줘요."
             }
           ],
           "type": "paragraph"
@@ -441305,7 +441321,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "Regeneratie"
               },
               {
                 "text": " II voor 10 s, "
@@ -441323,7 +441340,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "Regeneratie"
               },
               {
                 "text": " I voor 8 s. Zie "
@@ -442431,7 +442449,7 @@
               }
             },
             {
-              "text": " als je er een gebruikt hebt, en anders bij het spawnpunt van de wereld. Een slaapmat is een bed van twee blokken lang, met het kussen van je af. Gebruik je hem, overdag of 's nachts, dan wordt hij je respawnpunt (\"Je komt hier terug\"). Is hij sindsdien gebroken, dan ga je terug naar het spawnpunt van de wereld, en krijg je dat te horen."
+              "text": " als je er een gebruikt hebt, en anders bij het spawnpunt van de wereld. Een slaapmat is een bed van twee blokken lang, met het kussen van je af. Gebruik je hem, overdag of 's nachts, dan wordt hij je respawnpunt (\"Respawnpunt ingesteld\"). Is hij sindsdien gebroken, dan ga je terug naar het spawnpunt van de wereld, en krijg je dat te horen."
             }
           ],
           "type": "paragraph"
@@ -443737,7 +443755,7 @@
               "text": "śpiworze"
             },
             {
-              "text": ", jeśli go użyłeś, a w przeciwnym razie na spawnie świata. Śpiwór to łóżko długie na dwa bloki, z poduszką z dala od ciebie. Użycie go, w dzień albo w nocy, czyni go twoim punktem odrodzenia („Ustawiono punkt odrodzenia”). Jeśli od tego czasu został zniszczony, wracasz na spawn świata, o czym się dowiadujesz."
+              "text": ", jeśli go użyłeś, a w przeciwnym razie na spawnie świata. Śpiwór to łóżko długie na dwa bloki, z poduszką z dala od ciebie. Użycie go, w dzień albo w nocy, czyni go twoim punktem odrodzenia („Punkt odrodzenia ustawiony”). Jeśli od tego czasu został zniszczony, wracasz na spawn świata, o czym się dowiadujesz."
             }
           ],
           "type": "paragraph"
@@ -443913,7 +443931,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "Regeneração"
               },
               {
                 "text": " II por 10 s, "
@@ -443931,7 +443950,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "Regeneração"
               },
               {
                 "text": " I por 8 s. Veja "
@@ -446342,7 +446362,7 @@
               "text": "спальника"
             },
             {
-              "text": ", если пользовался им, иначе — на точке появления мира. Спальник — кровать длиной в два блока, подушкой от тебя. Если использовать его днём или ночью, он становится твоей точкой возрождения («Точка возрождения задана»). Если с тех пор его сломали, ты вернёшься на точку появления мира, и тебе об этом скажут."
+              "text": ", если пользовался им, иначе — на точке появления мира. Спальник — кровать длиной в два блока, подушкой от тебя. Если использовать его днём или ночью, он становится твоей точкой возрождения («Точка возрождения установлена»). Если с тех пор его сломали, ты вернёшься на точку появления мира, и тебе об этом скажут."
             }
           ],
           "type": "paragraph"
@@ -446519,7 +446539,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "Regeneration"
               },
               {
                 "text": " II i 10 s, "
@@ -446537,7 +446558,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "Regeneration"
               },
               {
                 "text": " I i 8 s. Se "
@@ -447830,7 +447852,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "Yenilenme"
               },
               {
                 "text": " II, "
@@ -447848,7 +447871,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "Yenilenme"
               },
               {
                 "text": " I verir. Bkz. "
@@ -448940,7 +448964,7 @@
               "text": "uyku tulumunda"
             },
             {
-              "text": ", yoksa dünyanın doğuş noktasında yeniden doğarsın. Uyku tulumu iki blok uzunluğunda bir yataktır, yastığı senden uzak uçtadır. Gündüz ya da gece kullanmak onu yeniden doğma noktan yapar (“Buraya geri döneceksin”). O zamandan beri kırıldıysa dünyanın doğuş noktasına dönersin ve bu sana söylenir."
+              "text": ", yoksa dünyanın doğuş noktasında yeniden doğarsın. Uyku tulumu iki blok uzunluğunda bir yataktır, yastığı senden uzak uçtadır. Gündüz ya da gece kullanmak onu yeniden doğma noktan yapar (“Yeniden doğma noktası ayarlandı”). O zamandan beri kırıldıysa dünyanın doğuş noktasına dönersin ve bu sana söylenir."
             }
           ],
           "type": "paragraph"
@@ -449113,7 +449137,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "Регенерація"
               },
               {
                 "text": " II на 10 с, "
@@ -449131,7 +449156,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "Регенерація"
               },
               {
                 "text": " I на 8 с. Див. "
@@ -450414,7 +450440,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "Hồi phục"
               },
               {
                 "text": " II trong 10 giây, "
@@ -450433,7 +450460,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "Hồi phục"
               },
               {
                 "text": " I trong 8 giây. Xem "
@@ -451544,7 +451572,7 @@
               "text": "túi ngủ"
             },
             {
-              "text": " nếu đã dùng một cái, nếu không thì ở điểm hồi sinh của thế giới. Túi ngủ là chiếc giường dài hai khối, gối nằm ở phía xa bạn. Dùng nó, ngày hay đêm, thì nó thành điểm hồi sinh của bạn (trò chơi báo “Respawn point set”). Nếu sau đó nó bị phá, bạn quay về điểm hồi sinh của thế giới, và trò chơi cho bạn biết điều đó."
+              "text": " nếu đã dùng một cái, nếu không thì ở điểm hồi sinh của thế giới. Túi ngủ là chiếc giường dài hai khối, gối nằm ở phía xa bạn. Dùng nó, ngày hay đêm, thì nó thành điểm hồi sinh của bạn (trò chơi báo “Đã đặt điểm hồi sinh”). Nếu sau đó nó bị phá, bạn quay về điểm hồi sinh của thế giới, và trò chơi cho bạn biết điều đó."
             }
           ],
           "type": "paragraph"
@@ -451717,7 +451745,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "生命恢复"
               },
               {
                 "text": " II，"
@@ -451735,7 +451764,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "生命恢复"
               },
               {
                 "text": " I。见"
@@ -452828,7 +452858,7 @@
               }
             },
             {
-              "text": "，就会在它那里重生，否则在世界出生点重生。铺盖是一张两格长的床，枕头在远离你的一端。无论白天还是夜晚，使用它都会把它设为你的重生点（“重生点已设置”）。如果它之后被破坏了，你会回到世界出生点，并收到提示。"
+              "text": "，就会在它那里重生，否则在世界出生点重生。铺盖是一张两格长的床，枕头在远离你的一端。无论白天还是夜晚，使用它都会把它设为你的重生点（“已设置重生点”）。如果它之后被破坏了，你会回到世界出生点，并收到提示。"
             }
           ],
           "type": "paragraph"
@@ -453001,7 +453031,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "生命恢復"
               },
               {
                 "text": " II，"
@@ -453019,7 +453050,8 @@
                 "link": {
                   "id": "Regeneration",
                   "kind": "effect"
-                }
+                },
+                "text": "生命恢復"
               },
               {
                 "text": " I。見"
@@ -454112,7 +454144,7 @@
               }
             },
             {
-              "text": "，就會在它那裡重生，否則在世界出生點重生。鋪蓋是一張兩格長的床，枕頭在遠離你的一端。無論白天還是夜晚，使用它都會把它設為你的重生點（“重生點已設定”）。如果它之後被破壞了，你會回到世界出生點，並收到提示。"
+              "text": "，就會在它那裡重生，否則在世界出生點重生。鋪蓋是一張兩格長的床，枕頭在遠離你的一端。無論白天還是夜晚，使用它都會把它設為你的重生點（“已設定重生點”）。如果它之後被破壞了，你會回到世界出生點，並收到提示。"
             }
           ],
           "type": "paragraph"
@@ -454284,7 +454316,8 @@
                 "link": {
                   "id": "Strength",
                   "kind": "effect"
-                }
+                },
+                "text": "Síla"
               },
               {
                 "text": " přidá 3 za úroveň, "
@@ -454293,7 +454326,8 @@
                 "link": {
                   "id": "Weakness",
                   "kind": "effect"
-                }
+                },
+                "text": "Slabost"
               },
               {
                 "text": " ubere 2 za úroveň, nikdy pod 1."
@@ -458088,7 +458122,8 @@
                 "link": {
                   "id": "Strength",
                   "kind": "effect"
-                }
+                },
+                "text": "Stärke"
               },
               {
                 "text": " fügt 3 pro Stufe hinzu, "
@@ -458097,7 +458132,8 @@
                 "link": {
                   "id": "Weakness",
                   "kind": "effect"
-                }
+                },
+                "text": "Schwäche"
               },
               {
                 "text": " zieht 2 pro Stufe ab, nie unter 1."
@@ -461913,7 +461949,8 @@
                 "link": {
                   "id": "Strength",
                   "kind": "effect"
-                }
+                },
+                "text": "Strength"
               },
               {
                 "text": " adds 3 per level, "
@@ -461922,7 +461959,8 @@
                 "link": {
                   "id": "Weakness",
                   "kind": "effect"
-                }
+                },
+                "text": "Weakness"
               },
               {
                 "text": " takes 2 per level away, never below 1."
@@ -465721,7 +465759,8 @@
                 "link": {
                   "id": "Strength",
                   "kind": "effect"
-                }
+                },
+                "text": "Fuerza"
               },
               {
                 "text": " suma 3 por nivel y "
@@ -465730,7 +465769,8 @@
                 "link": {
                   "id": "Weakness",
                   "kind": "effect"
-                }
+                },
+                "text": "Debilidad"
               },
               {
                 "text": " resta 2 por nivel, nunca por debajo de 1."
@@ -477204,7 +477244,8 @@
                 "link": {
                   "id": "Strength",
                   "kind": "effect"
-                }
+                },
+                "text": "Kekuatan"
               },
               {
                 "text": " menambah 3 per level, "
@@ -477213,7 +477254,8 @@
                 "link": {
                   "id": "Weakness",
                   "kind": "effect"
-                }
+                },
+                "text": "Kelemahan"
               },
               {
                 "text": " mengurangi 2 per level, tidak pernah di bawah 1."
@@ -481003,7 +481045,8 @@
                 "link": {
                   "id": "Strength",
                   "kind": "effect"
-                }
+                },
+                "text": "Forza"
               },
               {
                 "text": " aggiunge 3 per livello, "
@@ -481012,7 +481055,8 @@
                 "link": {
                   "id": "Weakness",
                   "kind": "effect"
-                }
+                },
+                "text": "Debolezza"
               },
               {
                 "text": " toglie 2 per livello, mai sotto 1."
@@ -484811,7 +484855,8 @@
                 "link": {
                   "id": "Strength",
                   "kind": "effect"
-                }
+                },
+                "text": "力"
               },
               {
                 "text": "は1レベルごとに3を足し、"
@@ -484820,7 +484865,8 @@
                 "link": {
                   "id": "Weakness",
                   "kind": "effect"
-                }
+                },
+                "text": "弱体化"
               },
               {
                 "text": "は1レベルごとに2を引く。1を下回ることはない。"
@@ -488595,7 +488641,8 @@
                 "link": {
                   "id": "Strength",
                   "kind": "effect"
-                }
+                },
+                "text": "힘"
               },
               {
                 "text": "은 레벨마다 3을 더하고, "
@@ -488604,7 +488651,8 @@
                 "link": {
                   "id": "Weakness",
                   "kind": "effect"
-                }
+                },
+                "text": "나약함"
               },
               {
                 "text": "은 레벨마다 2를 빼요. 1 밑으로는 내려가지 않아요."
@@ -492376,7 +492424,8 @@
                 "link": {
                   "id": "Strength",
                   "kind": "effect"
-                }
+                },
+                "text": "Kracht"
               },
               {
                 "text": " telt er 3 per niveau bij op, "
@@ -492385,7 +492434,8 @@
                 "link": {
                   "id": "Weakness",
                   "kind": "effect"
-                }
+                },
+                "text": "Zwakte"
               },
               {
                 "text": " haalt er 2 per niveau af, nooit onder 1."
@@ -500013,7 +500063,8 @@
                 "link": {
                   "id": "Strength",
                   "kind": "effect"
-                }
+                },
+                "text": "Força"
               },
               {
                 "text": " soma 3 por nível, "
@@ -500022,7 +500073,8 @@
                 "link": {
                   "id": "Weakness",
                   "kind": "effect"
-                }
+                },
+                "text": "Fraqueza"
               },
               {
                 "text": " subtrai 2 por nível, nunca abaixo de 1."
@@ -507641,7 +507693,8 @@
                 "link": {
                   "id": "Strength",
                   "kind": "effect"
-                }
+                },
+                "text": "Styrka"
               },
               {
                 "text": " lägger till 3 per nivå, "
@@ -507650,7 +507703,8 @@
                 "link": {
                   "id": "Weakness",
                   "kind": "effect"
-                }
+                },
+                "text": "Svaghet"
               },
               {
                 "text": " drar bort 2 per nivå, aldrig under 1."
@@ -511451,7 +511505,8 @@
                 "link": {
                   "id": "Strength",
                   "kind": "effect"
-                }
+                },
+                "text": "Güç"
               },
               {
                 "text": " seviye başına 3 ekler, "
@@ -511460,7 +511515,8 @@
                 "link": {
                   "id": "Weakness",
                   "kind": "effect"
-                }
+                },
+                "text": "Zayıflık"
               },
               {
                 "text": " seviye başına 2 götürür, ama asla 1'in altına inmez."
@@ -515255,7 +515311,8 @@
                 "link": {
                   "id": "Strength",
                   "kind": "effect"
-                }
+                },
+                "text": "Сила"
               },
               {
                 "text": " додає 3 за рівень, "
@@ -515264,7 +515321,8 @@
                 "link": {
                   "id": "Weakness",
                   "kind": "effect"
-                }
+                },
+                "text": "Слабкість"
               },
               {
                 "text": " забирає 2 за рівень, але не нижче 1."
@@ -519069,7 +519127,8 @@
                 "link": {
                   "id": "Strength",
                   "kind": "effect"
-                }
+                },
+                "text": "Sức mạnh"
               },
               {
                 "text": " cộng 3 mỗi cấp, "
@@ -519078,7 +519137,8 @@
                 "link": {
                   "id": "Weakness",
                   "kind": "effect"
-                }
+                },
+                "text": "Suy yếu"
               },
               {
                 "text": " trừ 2 mỗi cấp, không bao giờ dưới 1."
@@ -522880,7 +522940,8 @@
                 "link": {
                   "id": "Strength",
                   "kind": "effect"
-                }
+                },
+                "text": "力量"
               },
               {
                 "text": "每级加 3，"
@@ -522889,7 +522950,8 @@
                 "link": {
                   "id": "Weakness",
                   "kind": "effect"
-                }
+                },
+                "text": "虚弱"
               },
               {
                 "text": "每级减 2，但不会低于 1。"
@@ -526670,7 +526732,8 @@
                 "link": {
                   "id": "Strength",
                   "kind": "effect"
-                }
+                },
+                "text": "力量"
               },
               {
                 "text": "每級加 3，"
@@ -526679,7 +526742,8 @@
                 "link": {
                   "id": "Weakness",
                   "kind": "effect"
-                }
+                },
+                "text": "虛弱"
               },
               {
                 "text": "每級減 2，但不會低於 1。"
@@ -571374,7 +571438,7 @@
                   "id": "MotherEmber",
                   "kind": "item"
                 },
-                "text": "mother ember"
+                "text": "Mother's Ember"
               },
               {
                 "text": " and gold ingots."
@@ -621449,7 +621513,7 @@
               },
               {
                 "em": true,
-                "text": "Jetpack dampeners"
+                "text": "Dampeners (jetpack, ship)"
               },
               {
                 "text": " in the controls) to turn them off and coast; the HUD shows them beside the gauge."
@@ -622099,7 +622163,7 @@
               },
               {
                 "em": true,
-                "text": "Amortisseurs du jetpack"
+                "text": "Amortisseurs (jetpack, vaisseau)"
               },
               {
                 "text": " dans les commandes) pour les couper et dériver ; le HUD les montre à côté de la jauge."
@@ -623067,7 +623131,7 @@
               },
               {
                 "em": true,
-                "text": "Smorzatori"
+                "text": "Smorzatori (jetpack, nave)"
               },
               {
                 "text": " nei controlli) per spegnerli e andare per inerzia; l'HUD li mostra accanto all'indicatore."
@@ -623389,7 +623453,7 @@
               },
               {
                 "em": true,
-                "text": "ダンパー"
+                "text": "ダンパー（ジェットパック、船）"
               },
               {
                 "text": "）を押すとオフになり、惰性で進める。HUDのゲージの横に状態が表示される。"
@@ -624352,7 +624416,7 @@
               },
               {
                 "em": true,
-                "text": "Tłumiki"
+                "text": "Tłumiki (plecak odrzutowy, statek)"
               },
               {
                 "text": " w sterowaniu), żeby je wyłączyć i lecieć siłą rozpędu; HUD pokazuje je obok wskaźnika."
@@ -624674,7 +624738,7 @@
               },
               {
                 "em": true,
-                "text": "Estabilizadores do propulsor a jato"
+                "text": "Alternar amortecedores (mochila a jato, nave)"
               },
               {
                 "text": " nos controles) para desligá-los e deslizar sem frear; a interface mostra o estado deles ao lado da barra."
@@ -641239,7 +641303,7 @@
               },
               {
                 "strong": true,
-                "text": "builder's mirror"
+                "text": "mirror of the builder"
               },
               {
                 "text": " on (N by default), each module comes with its twin on the other side of the ship."
@@ -641669,7 +641733,7 @@
             },
             {
               "strong": true,
-              "text": "flight report"
+              "text": "flight check"
             },
             {
               "text": " shows how hard the plan pushes each of the six ways, the missing ones in red; one click adds the ring that gives them."
@@ -645341,7 +645405,7 @@
             },
             {
               "strong": true,
-              "text": "repülési jelentése"
+              "text": "repülésellenőrzése"
             },
             {
               "text": " mutatja, milyen erősen tol a terv a hat irány mindegyikébe, pirossal a hiányzókat; egy kattintás hozzáadja a gyűrűt, amely megadja őket."
@@ -648911,7 +648975,7 @@
             },
             {
               "strong": true,
-              "text": "飛行レポート"
+              "text": "飛行チェック"
             },
             {
               "text": "は、設計が6方向それぞれにどれだけ推進するかを示し、足りない方向は赤くなる。ワンクリックでそれを与えるリングを加えられる。"
@@ -652478,7 +652542,7 @@
             },
             {
               "strong": true,
-              "text": "raport lotu"
+              "text": "test lotu"
             },
             {
               "text": " pokazuje, jak mocno plan pcha w każdym z sześciu kierunków, brakujące na czerwono; jedno kliknięcie dodaje pierścień, który je daje."
@@ -653271,7 +653335,7 @@
               },
               {
                 "strong": true,
-                "text": "espelho de construção"
+                "text": "espelho do construtor"
               },
               {
                 "text": " ligado (N por padrão), cada módulo vem com seu gêmeo do outro lado da nave."
@@ -653701,7 +653765,7 @@
             },
             {
               "strong": true,
-              "text": "relatório de voo"
+              "text": "teste de voo"
             },
             {
               "text": " dele mostra a força de impulso do projeto em cada uma das seis direções, destacando em vermelho as que faltam; um clique adiciona o anel que fornece essas direções."
@@ -654876,7 +654940,7 @@
             },
             {
               "strong": true,
-              "text": "отчёт о полёте"
+              "text": "проверка полёта"
             },
             {
               "text": " показывает, насколько сильно план толкает в каждую из шести сторон, недостающие — красным; один клик добавляет кольцо, которое их даёт."
@@ -657230,7 +657294,7 @@
             },
             {
               "strong": true,
-              "text": "Uçuş raporu"
+              "text": "Uçuş kontrolü"
             },
             {
               "text": ", planın altı yönün her birine ne kadar sert ittiğini gösterir, eksikler kırmızıdır; bir tık onları veren halkayı ekler."
@@ -660727,7 +660791,7 @@
             },
             {
               "strong": true,
-              "text": "飞行报告"
+              "text": "飞行检查"
             },
             {
               "text": "会显示图纸朝六个方向各能推进多大力度，缺少的方向显示为红色；点一下就能加上补齐这些方向的机动环。"
@@ -661874,7 +661938,7 @@
             },
             {
               "strong": true,
-              "text": "飛行報告"
+              "text": "飛行檢查"
             },
             {
               "text": "會顯示圖紙朝六個方向各能推進多大力度，缺少的方向顯示為紅色；點一下就能加上補齊這些方向的機動環。"
@@ -662542,7 +662606,7 @@
         {
           "text": [
             {
-              "text": "In ihrem Inneren verhält sich eine Station wie die normale Welt: Truhen, Öfen, Feldfrüchte, Strom, Signal und der Architekt-Modus funktionieren wie am Boden. Nichts wiegt und es gibt keine Luft, wie überall im freien All: Dichte Räume ab und fülle sie, trag draußen einen Raumanzug und flieg mit dem Jetpack. Erde und Sonne ziehen vorbei, während die Station kreist: Auf den meisten Bahnen verdeckt die Erde bei jedem Umlauf zeitweise die Sonne."
+              "text": "Im Inneren verhält sich eine Station wie die normale Welt: Truhen, Öfen, Feldfrüchte, Strom, Signal und der Architekt-Modus funktionieren wie am Boden. Nichts wiegt und es gibt keine Luft, wie überall im freien All: Dichte Räume ab und fülle sie, trag draußen einen Raumanzug und flieg mit dem Jetpack. Erde und Sonne ziehen vorbei, während die Station kreist: Auf den meisten Bahnen verdeckt die Erde bei jedem Umlauf zeitweise die Sonne."
             }
           ],
           "type": "paragraph"
@@ -662999,7 +663063,7 @@
         {
           "text": [
             {
-              "text": "Inside its station, a station is the ordinary world: chests, furnaces, crops, power, signal and the Architect mode work as on the ground. Nothing weighs and there is no air, as everywhere in the open space: seal rooms and fill them, wear a suit outside, fly with a jetpack. The Earth and the sun go by as the station travels: on most orbits the Earth hides the sun for part of every turn."
+              "text": "Inside, a station is the ordinary world: chests, furnaces, crops, power, signal and the Architect mode work as on the ground. Nothing weighs and there is no air, as everywhere in the open space: seal rooms and fill them, wear a suit outside, fly with a jetpack. The Earth and the sun go by as the station travels: on most orbits the Earth hides the sun for part of every turn."
             }
           ],
           "type": "paragraph"
@@ -664833,7 +664897,7 @@
         {
           "text": [
             {
-              "text": "Di dalam stasiunnya, sebuah stasiun adalah dunia biasa: peti, tungku, tanaman, listrik, sinyal, dan mode Arsitek bekerja seperti di tanah. Tidak ada yang berbobot dan tidak ada udara, seperti di mana pun di ruang terbuka: tutup rapat ruangan dan isi dengan udara, pakai baju antariksa di luar, terbang dengan jetpack. Bumi dan matahari berlalu seiring perjalanan stasiun: di kebanyakan orbit Bumi menutupi matahari selama sebagian dari tiap putaran."
+              "text": "Di dalamnya, sebuah stasiun adalah dunia biasa: peti, tungku, tanaman, listrik, sinyal, dan mode Arsitek bekerja seperti di tanah. Tidak ada yang berbobot dan tidak ada udara, seperti di mana pun di ruang terbuka: tutup rapat ruangan dan isi dengan udara, pakai baju antariksa di luar, terbang dengan jetpack. Bumi dan matahari berlalu seiring perjalanan stasiun: di kebanyakan orbit Bumi menutupi matahari selama sebagian dari tiap putaran."
             }
           ],
           "type": "paragraph"
@@ -665281,7 +665345,7 @@
         {
           "text": [
             {
-              "text": "All'interno della sua stazione, una stazione è il mondo normale: bauli, fornaci, colture, energia, segnale e modalità Architetto funzionano come a terra. Nulla pesa e non c'è aria, come ovunque nello spazio aperto: sigilla le stanze e riempile, indossa una tuta fuori, vola con un jetpack. La Terra e il sole scorrono mentre la stazione viaggia: sulla maggior parte delle orbite la Terra nasconde il sole per una parte di ogni giro."
+              "text": "All'interno, una stazione è il mondo normale: bauli, fornaci, colture, energia, segnale e modalità Architetto funzionano come a terra. Nulla pesa e non c'è aria, come ovunque nello spazio aperto: sigilla le stanze e riempile, indossa una tuta fuori, vola con un jetpack. La Terra e il sole scorrono mentre la stazione viaggia: sulla maggior parte delle orbite la Terra nasconde il sole per una parte di ogni giro."
             }
           ],
           "type": "paragraph"
@@ -666640,7 +666704,7 @@
         {
           "text": [
             {
-              "text": "Binnen zijn station is een station de gewone wereld: kisten, ovens, gewassen, stroom, signaal en de Architect-modus werken zoals op de grond. Er weegt niets en er is geen lucht, zoals overal in de open ruimte: sluit kamers af en vul ze, draag buiten een pak, vlieg met een jetpack. De aarde en de zon gaan voorbij terwijl het station reist: in de meeste banen verbergt de aarde de zon een deel van elk rondje."
+              "text": "Vanbinnen is een station de gewone wereld: kisten, ovens, gewassen, stroom, signaal en de Architect-modus werken zoals op de grond. Er weegt niets en er is geen lucht, zoals overal in de open ruimte: sluit kamers af en vul ze, draag buiten een pak, vlieg met een jetpack. De aarde en de zon gaan voorbij terwijl het station reist: in de meeste banen verbergt de aarde de zon een deel van elk rondje."
             }
           ],
           "type": "paragraph"
@@ -667548,7 +667612,7 @@
         {
           "text": [
             {
-              "text": "Dentro de si mesma, uma estação funciona como o mundo comum: baús, fornalhas, plantações, energia, sinal e o modo Arquiteto funcionam como no solo. Nada tem peso e não há ar, como em todo o espaço aberto: vede as salas e encha-as de ar, use um traje do lado de fora e voe com uma mochila a jato. A Terra e o sol passam conforme a estação viaja: na maioria das órbitas, a Terra esconde o sol durante parte de cada volta."
+              "text": "Por dentro, uma estação funciona como o mundo comum: baús, fornalhas, plantações, energia, sinal e o modo Arquiteto funcionam como no solo. Nada tem peso e não há ar, como em todo o espaço aberto: vede as salas e encha-as de ar, use um traje do lado de fora e voe com uma mochila a jato. A Terra e o sol passam conforme a estação viaja: na maioria das órbitas, a Terra esconde o sol durante parte de cada volta."
             }
           ],
           "type": "paragraph"
@@ -670269,7 +670333,7 @@
         {
           "text": [
             {
-              "text": "在空间站内部，空间站就是普通的世界：箱子、熔炉、作物、电力、信号和建筑师模式都和在地面上一样运作。和开阔太空中的任何地方一样，这里没有重量，也没有空气：密封房间并充满空气，在外面穿上宇航服，用喷气背包飞行。空间站运行时，地球和太阳会从旁边经过：在大多数轨道上，每一圈都有一段时间地球会挡住太阳。"
+              "text": "空间站内部就是普通的世界：箱子、熔炉、作物、电力、信号和建筑师模式都和在地面上一样运作。和开阔太空中的任何地方一样，这里没有重量，也没有空气：密封房间并充满空气，在外面穿上宇航服，用喷气背包飞行。空间站运行时，地球和太阳会从旁边经过：在大多数轨道上，每一圈都有一段时间地球会挡住太阳。"
             }
           ],
           "type": "paragraph"
@@ -670718,7 +670782,7 @@
         {
           "text": [
             {
-              "text": "在空間站內部，空間站就是普通的世界：箱子、熔爐、作物、電力、訊號和建築師模式都和在地面上一樣運作。和開闊太空中的任何地方一樣，這裡沒有重量，也沒有空氣：密封房間並充滿空氣，在外面穿上宇航服，用噴氣揹包飛行。空間站執行時，地球和太陽會從旁邊經過：在大多數軌道上，每一圈都有一段時間地球會擋住太陽。"
+              "text": "空間站內部就是普通的世界：箱子、熔爐、作物、電力、訊號和建築師模式都和在地面上一樣運作。和開闊太空中的任何地方一樣，這裡沒有重量，也沒有空氣：密封房間並充滿空氣，在外面穿上宇航服，用噴氣揹包飛行。空間站執行時，地球和太陽會從旁邊經過：在大多數軌道上，每一圈都有一段時間地球會擋住太陽。"
             }
           ],
           "type": "paragraph"
@@ -746104,7 +746168,7 @@
               [
                 {
                   "strong": true,
-                  "text": "Pozvat přátele"
+                  "text": "Otevřít můj svět přátelům"
                 }
               ],
               [
@@ -746554,25 +746618,28 @@
           "items": [
             [
               {
-                "strong": true,
-                "text": "Pozvat přátele"
+                "text": "V herním menu svého světa otevři "
               },
               {
-                "text": " v herním menu tvého světa ti dá kód jako K7Q-4PM. "
+                "strong": true,
+                "text": "Přátelé"
+              },
+              {
+                "text": " a zapni "
+              },
+              {
+                "strong": true,
+                "text": "Otevřít můj svět přátelům"
+              },
+              {
+                "text": ": dostaneš kód jako K7Q-4PM a "
               },
               {
                 "strong": true,
                 "text": "Kopírovat kód"
               },
               {
-                "text": " ho zkopíruje. "
-              },
-              {
-                "strong": true,
-                "text": "Přestat zvát"
-              },
-              {
-                "text": " nebo odchod ze světa pozvánku ukončí."
+                "text": " ho zkopíruje. Vypnutí nebo odchod ze světa pozvánku ukončí."
               }
             ],
             [
@@ -747282,7 +747349,7 @@
         {
           "text": [
             {
-              "text": "Na dedikovaném serveru jsou všechny příkazy kromě /list pro operátory, i příkazy modů. Ostatní dostanou odpověď „Pro /… musíš být operátor“. Ve hře pro jednoho jsi operátor vždycky. Příkazy najdeš na "
+              "text": "Na dedikovaném serveru jsou všechny příkazy pro operátory, i příkazy modů, kromě těch, které jsou otevřené všem: /list, /report, /orders a příkazy oficiálního serveru. Ostatní dostanou odpověď „Pro /… musíš být operátor“. Ve hře pro jednoho jsi operátor vždycky. Příkazy najdeš na "
             },
             {
               "link": {
@@ -747412,7 +747479,14 @@
                 "text": "Boj s ostatními hráči"
               },
               {
-                "text": ": šípy, šipky z kuše a vrhací sekery ostatní hráče zraní; údery na blízko dosáhnou jen na tvory."
+                "text": ": údery, šípy, šipky z kuše a vrhací sekery ostatní hráče zraní, pokud není vypnuté pravidlo světa "
+              },
+              {
+                "em": true,
+                "text": "pvp"
+              },
+              {
+                "text": " (ve výchozím nastavení je zapnuté)."
               }
             ],
             [
@@ -747521,7 +747595,7 @@
               [
                 {
                   "strong": true,
-                  "text": "Freunde einladen"
+                  "text": "Meine Welt für Freunde öffnen"
                 }
               ],
               [
@@ -747971,18 +748045,28 @@
           "items": [
             [
               {
+                "text": "Öffne im Spielmenü deiner Welt "
+              },
+              {
+                "strong": true,
+                "text": "Freunde"
+              },
+              {
+                "text": " und schalte "
+              },
+              {
                 "strong": true,
                 "text": "Meine Welt für Freunde öffnen"
               },
               {
-                "text": " im Spielmenü deiner Welt erzeugt einen Code wie K7Q-4PM. "
+                "text": " ein: Das erzeugt einen Code wie K7Q-4PM, den "
               },
               {
                 "strong": true,
                 "text": "Code kopieren"
               },
               {
-                "text": " kopiert ihn. Beendest du die Einladung oder verlässt die Welt, schließt sie wieder."
+                "text": " kopiert. Schaltest du es aus oder verlässt die Welt, endet die Einladung."
               }
             ],
             [
@@ -748695,7 +748779,7 @@
         {
           "text": [
             {
-              "text": "Auf einem dedizierten Server ist jeder Befehl außer /list für Operatoren — einschließlich Mod-Befehlen. Alle anderen erhalten „Du musst Operator sein, um /… zu benutzen“. Im Einzelspieler bist du immer Operator. Die Befehle stehen auf der "
+              "text": "Auf einem dedizierten Server ist jeder Befehl für Operatoren, auch die der Mods, außer denen, die allen offenstehen: /list, /report, /orders und die des offiziellen Servers. Alle anderen erhalten „Du musst Operator sein, um /… zu benutzen“. Im Einzelspieler bist du immer Operator. Die Befehle stehen auf der "
             },
             {
               "link": {
@@ -748825,7 +748909,14 @@
                 "text": "Gegen andere Spieler kämpfen"
               },
               {
-                "text": ": Pfeile, Armbrustbolzen und Wurfäxte verletzen andere Spieler; Nahkampfschläge treffen nur Kreaturen."
+                "text": ": Schläge, Pfeile, Armbrustbolzen und Wurfäxte verletzen andere Spieler, außer wenn die Weltregel "
+              },
+              {
+                "em": true,
+                "text": "pvp"
+              },
+              {
+                "text": " aus ist (standardmäßig ist sie an)."
               }
             ],
             [
@@ -748934,7 +749025,7 @@
               [
                 {
                   "strong": true,
-                  "text": "Invite friends"
+                  "text": "Open my world to friends"
                 }
               ],
               [
@@ -749384,25 +749475,28 @@
           "items": [
             [
               {
-                "strong": true,
-                "text": "Invite friends"
+                "text": "In the game menu of your world, open "
               },
               {
-                "text": ", in the game menu of your world, gives a code such as K7Q-4PM. "
+                "strong": true,
+                "text": "Friends"
+              },
+              {
+                "text": " and turn on "
+              },
+              {
+                "strong": true,
+                "text": "Open my world to friends"
+              },
+              {
+                "text": ": it gives a code such as K7Q-4PM, which "
               },
               {
                 "strong": true,
                 "text": "Copy code"
               },
               {
-                "text": " copies it. "
-              },
-              {
-                "strong": true,
-                "text": "Stop inviting"
-              },
-              {
-                "text": ", or leaving the world, ends it."
+                "text": " copies. Turning it off, or leaving the world, ends the invitation."
               }
             ],
             [
@@ -750115,7 +750209,7 @@
         {
           "text": [
             {
-              "text": "On a dedicated server, every command but /list is for operators, the commands of mods included. Anyone else is answered \"You must be an operator to use /…\". In singleplayer you are always an operator. The commands are on the "
+              "text": "On a dedicated server, every command is for operators, the commands of mods included, except those open to everyone: /list, /report, /orders and those of the official server. Anyone else is answered \"You must be an operator to use /…\". In singleplayer you are always an operator. The commands are on the "
             },
             {
               "link": {
@@ -750245,7 +750339,14 @@
                 "text": "Fighting other players"
               },
               {
-                "text": ": arrows, crossbow bolts and thrown axes hurt other players; melee blows only reach creatures."
+                "text": ": blows, arrows, crossbow bolts and thrown axes hurt other players, unless the world rule "
+              },
+              {
+                "em": true,
+                "text": "pvp"
+              },
+              {
+                "text": " is off (it is on by default)."
               }
             ],
             [
@@ -750354,7 +750455,7 @@
               [
                 {
                   "strong": true,
-                  "text": "Invitar amigos"
+                  "text": "Abrir mi mundo a amigos"
                 }
               ],
               [
@@ -750804,25 +750905,28 @@
           "items": [
             [
               {
-                "strong": true,
-                "text": "Invitar amigos"
+                "text": "En el menú de pausa de tu mundo, abre "
               },
               {
-                "text": ", en el menú de pausa de tu mundo, da un código como K7Q-4PM. "
+                "strong": true,
+                "text": "Amigos"
+              },
+              {
+                "text": " y activa "
+              },
+              {
+                "strong": true,
+                "text": "Abrir mi mundo a amigos"
+              },
+              {
+                "text": ": da un código como K7Q-4PM, que "
               },
               {
                 "strong": true,
                 "text": "Copiar código"
               },
               {
-                "text": " lo copia. "
-              },
-              {
-                "strong": true,
-                "text": "Dejar de invitar"
-              },
-              {
-                "text": ", o salir del mundo, lo cierra."
+                "text": " copia. Desactivarlo, o salir del mundo, termina la invitación."
               }
             ],
             [
@@ -751535,7 +751639,7 @@
         {
           "text": [
             {
-              "text": "En un servidor dedicado, toda orden salvo /list es para operadores, incluidas las órdenes de mods. Al resto se les responde “Debes ser operador para usar /…”. En Un jugador siempre eres operador. Las órdenes están en la "
+              "text": "En un servidor dedicado, todas las órdenes son para operadores, incluidas las de mods, salvo las abiertas a todos: /list, /report, /orders y las del servidor oficial. Al resto se les responde “Debes ser operador para usar /…”. En Un jugador siempre eres operador. Las órdenes están en la "
             },
             {
               "link": {
@@ -751665,7 +751769,14 @@
                 "text": "Luchar contra otros jugadores"
               },
               {
-                "text": ": flechas, virotes de ballesta y hachas arrojadizas hieren a otros jugadores; los golpes cuerpo a cuerpo solo alcanzan criaturas."
+                "text": ": golpes, flechas, virotes de ballesta y hachas arrojadizas hieren a otros jugadores, salvo si la regla del mundo "
+              },
+              {
+                "em": true,
+                "text": "pvp"
+              },
+              {
+                "text": " está desactivada (está activada por defecto)."
               }
             ],
             [
@@ -751774,7 +751885,7 @@
               [
                 {
                   "strong": true,
-                  "text": "Inviter des amis"
+                  "text": "Ouvrir mon monde aux amis"
                 }
               ],
               [
@@ -752224,25 +752335,28 @@
           "items": [
             [
               {
-                "strong": true,
-                "text": "Inviter des amis"
+                "text": "Dans le menu du jeu de ton monde, ouvre "
               },
               {
-                "text": ", dans le menu du jeu de ton monde, donne un code comme K7Q-4PM. "
+                "strong": true,
+                "text": "Amis"
+              },
+              {
+                "text": " et active "
+              },
+              {
+                "strong": true,
+                "text": "Ouvrir mon monde aux amis"
+              },
+              {
+                "text": " : tu obtiens un code comme K7Q-4PM, que "
               },
               {
                 "strong": true,
                 "text": "Copier le code"
               },
               {
-                "text": " le copie. "
-              },
-              {
-                "strong": true,
-                "text": "Arrêter l’invitation"
-              },
-              {
-                "text": ", ou quitter le monde, y met fin."
+                "text": " copie. Le désactiver, ou quitter le monde, met fin à l’invitation."
               }
             ],
             [
@@ -752568,7 +752682,7 @@
               ],
               [
                 {
-                  "text": "Descendez ensemble dans l’Abîme et remontez avec le butin."
+                  "text": "Descendez ensemble dans l’Abysse et remontez avec le butin."
                 }
               ]
             ],
@@ -752955,7 +753069,7 @@
         {
           "text": [
             {
-              "text": "Sur un serveur dédié, toutes les commandes sauf /list sont réservées aux opérateurs, celles des mods comprises. Tout autre joueur reçoit « Tu dois être opérateur pour utiliser /… ». En solo, tu es toujours opérateur. Les commandes sont sur la "
+              "text": "Sur un serveur dédié, toutes les commandes sont réservées aux opérateurs, celles des mods comprises, sauf celles ouvertes à tous : /list, /report, /orders et celles du serveur officiel. Tout autre joueur reçoit « Tu dois être opérateur pour utiliser /… ». En solo, tu es toujours opérateur. Les commandes sont sur la "
             },
             {
               "link": {
@@ -753086,7 +753200,14 @@
                 "text": "Se battre contre d’autres joueurs"
               },
               {
-                "text": " : les flèches, les carreaux d’arbalète et les haches lancées blessent les autres joueurs ; les coups de mêlée n’atteignent que les créatures."
+                "text": " : les coups, les flèches, les carreaux d’arbalète et les haches lancées blessent les autres joueurs, sauf si la règle du monde "
+              },
+              {
+                "em": true,
+                "text": "pvp"
+              },
+              {
+                "text": " est désactivée (elle est activée par défaut)."
               }
             ],
             [
@@ -753195,7 +753316,7 @@
               [
                 {
                   "strong": true,
-                  "text": "Barátok meghívása"
+                  "text": "Világom megnyitása barátoknak"
                 }
               ],
               [
@@ -753645,28 +753766,28 @@
           "items": [
             [
               {
-                "text": "A "
+                "text": "A világod játékmenüjében nyisd meg a "
               },
               {
                 "strong": true,
-                "text": "Barátok meghívása"
+                "text": "Barátok"
               },
               {
-                "text": " a világod játékmenüjében egy kódot ad, például K7Q-4PM. A "
+                "text": " ablakot, és kapcsold be ezt: "
+              },
+              {
+                "strong": true,
+                "text": "Világom megnyitása barátoknak"
+              },
+              {
+                "text": ". Kapsz egy kódot, például K7Q-4PM, amelyet a "
               },
               {
                 "strong": true,
                 "text": "Kód másolása"
               },
               {
-                "text": " kimásolja. A "
-              },
-              {
-                "strong": true,
-                "text": "Meghívás leállítása"
-              },
-              {
-                "text": " vagy a világ elhagyása véget vet neki."
+                "text": " kimásol. Ha kikapcsolod vagy elhagyod a világot, a meghívás véget ér."
               }
             ],
             [
@@ -754388,7 +754509,7 @@
         {
           "text": [
             {
-              "text": "Egy dedikált szerveren a /list kivételével minden parancs operátoroknak való, a modok parancsai is. Mindenki más azt a választ kapja: „Operátornak kell lenned a /… használatához”. Egyjátékosban mindig operátor vagy. A parancsok a "
+              "text": "Egy dedikált szerveren minden parancs operátoroknak való, a modok parancsai is, kivéve a mindenki előtt nyitottakat: /list, /report, /orders és a hivatalos szerver parancsai. Mindenki más azt a választ kapja: „Operátornak kell lenned a /… használatához”. Egyjátékosban mindig operátor vagy. A parancsok a "
             },
             {
               "link": {
@@ -754518,7 +754639,14 @@
                 "text": "Harc más játékosokkal"
               },
               {
-                "text": ": a nyilak, a számszeríjvesszők és a dobófejszék más játékosokat is sebeznek; a közelharci ütések csak a lényeket érik el."
+                "text": ": az ütések, a nyilak, a számszeríjvesszők és a dobófejszék más játékosokat is sebeznek, hacsak a világ "
+              },
+              {
+                "em": true,
+                "text": "pvp"
+              },
+              {
+                "text": " szabálya nincs kikapcsolva (alapból be van kapcsolva)."
               }
             ],
             [
@@ -754627,7 +754755,7 @@
               [
                 {
                   "strong": true,
-                  "text": "Undang teman"
+                  "text": "Buka duniaku untuk teman"
                 }
               ],
               [
@@ -755077,25 +755205,28 @@
           "items": [
             [
               {
-                "strong": true,
-                "text": "Undang teman"
+                "text": "Di menu game duniamu, buka "
               },
               {
-                "text": ", di menu game duniamu, memberi kode seperti K7Q-4PM. "
+                "strong": true,
+                "text": "Teman"
+              },
+              {
+                "text": " lalu nyalakan "
+              },
+              {
+                "strong": true,
+                "text": "Buka duniaku untuk teman"
+              },
+              {
+                "text": ": kamu mendapat kode seperti K7Q-4PM, yang disalin oleh "
               },
               {
                 "strong": true,
                 "text": "Salin kode"
               },
               {
-                "text": " menyalinnya. "
-              },
-              {
-                "strong": true,
-                "text": "Berhenti mengundang"
-              },
-              {
-                "text": ", atau keluar dari dunia, mengakhirinya."
+                "text": ". Mematikannya, atau keluar dari dunia, mengakhiri undangan."
               }
             ],
             [
@@ -755805,7 +755936,7 @@
         {
           "text": [
             {
-              "text": "Di server khusus, semua perintah kecuali /list adalah untuk operator, termasuk perintah dari mod. Yang lain mendapat jawaban \"Kamu harus operator untuk memakai /…\". Di dunia main sendiri kamu selalu operator. Perintahnya ada di "
+              "text": "Di server khusus, semua perintah adalah untuk operator, termasuk perintah dari mod, kecuali yang terbuka untuk semua orang: /list, /report, /orders, dan perintah server resmi. Yang lain mendapat jawaban \"Kamu harus operator untuk memakai /…\". Di dunia main sendiri kamu selalu operator. Perintahnya ada di "
             },
             {
               "link": {
@@ -755935,7 +756066,14 @@
                 "text": "Melawan pemain lain"
               },
               {
-                "text": ": anak panah, baut busur silang, dan kapak lempar melukai pemain lain; pukulan jarak dekat hanya mengenai makhluk."
+                "text": ": pukulan, anak panah, baut busur silang, dan kapak lempar melukai pemain lain, kecuali kalau aturan dunia "
+              },
+              {
+                "em": true,
+                "text": "pvp"
+              },
+              {
+                "text": " mati (secara bawaan aturan ini nyala)."
               }
             ],
             [
@@ -756044,7 +756182,7 @@
               [
                 {
                   "strong": true,
-                  "text": "Invita amici"
+                  "text": "Apri il mio mondo agli amici"
                 }
               ],
               [
@@ -756494,25 +756632,28 @@
           "items": [
             [
               {
-                "strong": true,
-                "text": "Invita amici"
+                "text": "Nel menu di gioco del tuo mondo, apri "
               },
               {
-                "text": ", nel menu di gioco del tuo mondo, genera un codice come K7Q-4PM. "
+                "strong": true,
+                "text": "Amici"
+              },
+              {
+                "text": " e attiva "
+              },
+              {
+                "strong": true,
+                "text": "Apri il mio mondo agli amici"
+              },
+              {
+                "text": ": ottieni un codice come K7Q-4PM, che "
               },
               {
                 "strong": true,
                 "text": "Copia codice"
               },
               {
-                "text": " lo copia. "
-              },
-              {
-                "strong": true,
-                "text": "Smetti di invitare"
-              },
-              {
-                "text": ", o uscire dal mondo, lo chiude."
+                "text": " copia. Disattivarlo, o uscire dal mondo, chiude l'invito."
               }
             ],
             [
@@ -757225,7 +757366,7 @@
         {
           "text": [
             {
-              "text": "Su un server dedicato, ogni comando tranne /list è per gli operatori, compresi i comandi delle mod. Chiunque altro riceve “Devi essere operatore per usare /…”. In giocatore singolo sei sempre operatore. I comandi sono nella "
+              "text": "Su un server dedicato, tutti i comandi sono per gli operatori, compresi quelli delle mod, tranne quelli aperti a tutti: /list, /report, /orders e quelli del server ufficiale. Chiunque altro riceve “Devi essere operatore per usare /…”. In giocatore singolo sei sempre operatore. I comandi sono nella "
             },
             {
               "link": {
@@ -757355,7 +757496,14 @@
                 "text": "Combattere altri giocatori"
               },
               {
-                "text": ": frecce, dardi di balestra e asce da lancio feriscono gli altri giocatori; i colpi in mischia raggiungono solo le creature."
+                "text": ": colpi, frecce, dardi di balestra e asce da lancio feriscono gli altri giocatori, a meno che la regola del mondo "
+              },
+              {
+                "em": true,
+                "text": "pvp"
+              },
+              {
+                "text": " sia disattivata (è attiva per impostazione predefinita)."
               }
             ],
             [
@@ -757464,7 +757612,7 @@
               [
                 {
                   "strong": true,
-                  "text": "フレンドを招待"
+                  "text": "ワールドをフレンドに開く"
                 }
               ],
               [
@@ -757908,28 +758056,28 @@
           "items": [
             [
               {
-                "text": "世界のゲームメニューの"
+                "text": "世界のゲームメニューで"
               },
               {
                 "strong": true,
-                "text": "フレンドを招待"
+                "text": "フレンド"
               },
               {
-                "text": "で、K7Q-4PMのようなコードがもらえる。"
+                "text": "を開き、"
+              },
+              {
+                "strong": true,
+                "text": "ワールドをフレンドに開く"
+              },
+              {
+                "text": "をオンにすると、K7Q-4PMのようなコードがもらえる。"
               },
               {
                 "strong": true,
                 "text": "コードをコピー"
               },
               {
-                "text": "でコピーできる。"
-              },
-              {
-                "strong": true,
-                "text": "招待をやめる"
-              },
-              {
-                "text": "か、世界を出ると終わる。"
+                "text": "でコピーできる。オフにするか、世界を出ると招待は終わる。"
               }
             ],
             [
@@ -758639,7 +758787,7 @@
         {
           "text": [
             {
-              "text": "専用サーバーでは、/list 以外のすべてのコマンドはMODのコマンドも含めてオペレーター用だ。ほかの人には「/…を使うにはオペレーターである必要がある」と返ってくる。シングルプレイでは常にオペレーターだ。コマンドは"
+              "text": "専用サーバーでは、コマンドはMODのものも含めてすべてオペレーター用だ。ただし、/list、/report、/orders と公式サーバーのコマンドは誰でも使える。ほかの人には「/…を使うにはオペレーターである必要がある」と返ってくる。シングルプレイでは常にオペレーターだ。コマンドは"
             },
             {
               "link": {
@@ -758769,7 +758917,14 @@
                 "text": "ほかのプレイヤーとの戦い"
               },
               {
-                "text": "：矢、クロスボウのボルト、投げた斧はほかのプレイヤーを傷つける。近接攻撃は生き物にしか当たらない。"
+                "text": "：近接攻撃、矢、クロスボウのボルト、投げた斧はほかのプレイヤーを傷つける。ただし、世界のルール "
+              },
+              {
+                "em": true,
+                "text": "pvp"
+              },
+              {
+                "text": " がオフのときは傷つけない（デフォルトはオン）。"
               }
             ],
             [
@@ -758878,7 +759033,7 @@
               [
                 {
                   "strong": true,
-                  "text": "친구 초대"
+                  "text": "친구에게 내 월드 열기"
                 }
               ],
               [
@@ -759323,6 +759478,13 @@
             [
               {
                 "text": "월드의 게임 메뉴에서 "
+              },
+              {
+                "strong": true,
+                "text": "친구"
+              },
+              {
+                "text": "를 열고 "
               },
               {
                 "strong": true,
@@ -760046,7 +760208,7 @@
         {
           "text": [
             {
-              "text": "전용 서버에서는 /list 말고 모든 명령어가 관리자용이고, 모드의 명령어도 그래요. 다른 사람에게는 \"/…을(를) 쓰려면 관리자여야 해요\"라고 나와요. 싱글플레이에서는 네가 언제나 관리자예요. 명령어는 "
+              "text": "전용 서버에서는 모드의 명령어까지 모든 명령어가 관리자용이고, /list, /report, /orders와 공식 서버의 명령어만 누구나 쓸 수 있어요. 다른 사람에게는 \"/…을(를) 쓰려면 관리자여야 해요\"라고 나와요. 싱글플레이에서는 네가 언제나 관리자예요. 명령어는 "
             },
             {
               "link": {
@@ -760176,7 +760338,14 @@
                 "text": "다른 플레이어와 싸우기"
               },
               {
-                "text": ": 화살, 쇠뇌 볼트, 던진 도끼는 다른 플레이어를 다치게 해요. 근접 공격은 생물에게만 닿아요."
+                "text": ": 근접 공격, 화살, 쇠뇌 볼트, 던진 도끼는 다른 플레이어를 다치게 해요. 월드 규칙 "
+              },
+              {
+                "em": true,
+                "text": "pvp"
+              },
+              {
+                "text": "가 꺼져 있으면 그렇지 않아요(기본은 켜짐)."
               }
             ],
             [
@@ -760285,7 +760454,7 @@
               [
                 {
                   "strong": true,
-                  "text": "Vrienden uitnodigen"
+                  "text": "Mijn wereld openen voor vrienden"
                 }
               ],
               [
@@ -760735,25 +760904,28 @@
           "items": [
             [
               {
-                "strong": true,
-                "text": "Vrienden uitnodigen"
+                "text": "Open in het spelmenu van je wereld "
               },
               {
-                "text": ", in het spelmenu van je wereld, geeft een code zoals K7Q-4PM. "
+                "strong": true,
+                "text": "Vrienden"
+              },
+              {
+                "text": " en zet "
+              },
+              {
+                "strong": true,
+                "text": "Mijn wereld openen voor vrienden"
+              },
+              {
+                "text": " aan: je krijgt een code zoals K7Q-4PM, die "
               },
               {
                 "strong": true,
                 "text": "Code kopiëren"
               },
               {
-                "text": " kopieert hem. "
-              },
-              {
-                "strong": true,
-                "text": "Uitnodigen stoppen"
-              },
-              {
-                "text": ", of de wereld verlaten, maakt er een eind aan."
+                "text": " kopieert. Zet je het uit of verlaat je de wereld, dan eindigt de uitnodiging."
               }
             ],
             [
@@ -761466,7 +761638,7 @@
         {
           "text": [
             {
-              "text": "Op een dedicated server is elk commando behalve /list voor operators, die van mods ook. Alle anderen krijgen als antwoord \"Je moet operator zijn om /… te gebruiken\". In singleplayer ben je altijd operator. De commando's staan op de "
+              "text": "Op een dedicated server is elk commando voor operators, die van mods ook, behalve de commando's die voor iedereen open zijn: /list, /report, /orders en die van de officiële server. Alle anderen krijgen als antwoord \"Je moet operator zijn om /… te gebruiken\". In singleplayer ben je altijd operator. De commando's staan op de "
             },
             {
               "link": {
@@ -761596,7 +761768,14 @@
                 "text": "Tegen andere spelers vechten"
               },
               {
-                "text": ": pijlen, kruisboogbouten en geworpen bijlen doen andere spelers pijn; klappen van dichtbij raken alleen wezens."
+                "text": ": klappen, pijlen, kruisboogbouten en geworpen bijlen doen andere spelers pijn, tenzij de wereldregel "
+              },
+              {
+                "em": true,
+                "text": "pvp"
+              },
+              {
+                "text": " uit staat (standaard staat hij aan)."
               }
             ],
             [
@@ -761705,7 +761884,7 @@
               [
                 {
                   "strong": true,
-                  "text": "Zaproś znajomych"
+                  "text": "Otwórz mój świat dla znajomych"
                 }
               ],
               [
@@ -762155,25 +762334,28 @@
           "items": [
             [
               {
-                "strong": true,
-                "text": "Zaproś znajomych"
+                "text": "W menu gry twojego świata otwórz "
               },
               {
-                "text": ", w menu gry twojego świata, daje kod w rodzaju K7Q-4PM. "
+                "strong": true,
+                "text": "Znajomi"
+              },
+              {
+                "text": " i włącz "
+              },
+              {
+                "strong": true,
+                "text": "Otwórz mój świat dla znajomych"
+              },
+              {
+                "text": ": dostaniesz kod w rodzaju K7Q-4PM, który kopiuje "
               },
               {
                 "strong": true,
                 "text": "Kopiuj kod"
               },
               {
-                "text": " go kopiuje. "
-              },
-              {
-                "strong": true,
-                "text": "Zakończ zapraszanie"
-              },
-              {
-                "text": " albo wyjście ze świata kończy zaproszenie."
+                "text": ". Wyłączenie tego albo wyjście ze świata kończy zaproszenie."
               }
             ],
             [
@@ -762883,7 +763065,7 @@
         {
           "text": [
             {
-              "text": "Na serwerze dedykowanym każda komenda poza /list jest dla operatorów, łącznie z komendami modów. Każdy inny dostaje odpowiedź „Musisz być operatorem, by użyć /…”. W trybie jednego gracza zawsze jesteś operatorem. Komendy są na "
+              "text": "Na serwerze dedykowanym każda komenda jest dla operatorów, łącznie z komendami modów, poza tymi otwartymi dla wszystkich: /list, /report, /orders i komendami oficjalnego serwera. Każdy inny dostaje odpowiedź „Musisz być operatorem, by użyć /…”. W trybie jednego gracza zawsze jesteś operatorem. Komendy są na "
             },
             {
               "link": {
@@ -763014,7 +763196,14 @@
                 "text": "Walka z innymi graczami"
               },
               {
-                "text": ": strzały, bełty kuszy i rzucone siekiery ranią innych graczy; ciosy wręcz sięgają tylko stworzeń."
+                "text": ": ciosy, strzały, bełty kuszy i rzucone siekiery ranią innych graczy, chyba że zasada świata "
+              },
+              {
+                "em": true,
+                "text": "pvp"
+              },
+              {
+                "text": " jest wyłączona (domyślnie jest włączona)."
               }
             ],
             [
@@ -763123,7 +763312,7 @@
               [
                 {
                   "strong": true,
-                  "text": "Convidar amigos"
+                  "text": "Abrir meu mundo para amigos"
                 }
               ],
               [
@@ -763573,25 +763762,28 @@
           "items": [
             [
               {
-                "strong": true,
-                "text": "Convidar amigos"
+                "text": "No menu do jogo do seu mundo, abra "
               },
               {
-                "text": ", no menu do jogo do seu mundo, gera um código como K7Q-4PM. "
+                "strong": true,
+                "text": "Amigos"
+              },
+              {
+                "text": " e ative "
+              },
+              {
+                "strong": true,
+                "text": "Abrir meu mundo para amigos"
+              },
+              {
+                "text": ": você recebe um código como K7Q-4PM, que "
               },
               {
                 "strong": true,
                 "text": "Copiar código"
               },
               {
-                "text": " o copia. "
-              },
-              {
-                "strong": true,
-                "text": "Parar de convidar"
-              },
-              {
-                "text": ", ou sair do mundo, encerra o convite."
+                "text": " copia. Desativar isso, ou sair do mundo, encerra o convite."
               }
             ],
             [
@@ -764323,7 +764515,7 @@
         {
           "text": [
             {
-              "text": "Em um servidor dedicado, todo comando exceto /list é para operadores, inclusive comandos de mods. Qualquer outra pessoa recebe \"Você precisa ser operador para usar /…\". Em um jogador você é sempre operador. Os comandos estão na "
+              "text": "Em um servidor dedicado, todos os comandos são para operadores, incluindo os de mods, exceto os abertos a todos: /list, /report, /orders e os do servidor oficial. Qualquer outra pessoa recebe \"Você precisa ser operador para usar /…\". Em um jogador você é sempre operador. Os comandos estão na "
             },
             {
               "link": {
@@ -764453,7 +764645,14 @@
                 "text": "Combate entre jogadores"
               },
               {
-                "text": ": flechas, virotes de besta e machados arremessados ferem outros jogadores; golpes corpo a corpo atingem apenas criaturas."
+                "text": ": golpes, flechas, virotes de besta e machados arremessados ferem outros jogadores, a menos que a regra do mundo "
+              },
+              {
+                "em": true,
+                "text": "pvp"
+              },
+              {
+                "text": " esteja desativada (ela vem ativada por padrão)."
               }
             ],
             [
@@ -764562,7 +764761,7 @@
               [
                 {
                   "strong": true,
-                  "text": "Пригласить друзей"
+                  "text": "Открыть мой мир друзьям"
                 }
               ],
               [
@@ -765012,25 +765211,28 @@
           "items": [
             [
               {
-                "strong": true,
-                "text": "Пригласить друзей"
+                "text": "В меню игры своего мира открой раздел "
               },
               {
-                "text": " в меню игры твоего мира даёт код вроде K7Q-4PM. "
+                "strong": true,
+                "text": "Друзья"
+              },
+              {
+                "text": " и включи "
+              },
+              {
+                "strong": true,
+                "text": "Открыть мой мир друзьям"
+              },
+              {
+                "text": ": ты получишь код вроде K7Q-4PM, а "
               },
               {
                 "strong": true,
                 "text": "Копировать код"
               },
               {
-                "text": " копирует его. "
-              },
-              {
-                "strong": true,
-                "text": "Перестать приглашать"
-              },
-              {
-                "text": " или выход из мира это прекращает."
+                "text": " скопирует его. Выключение или выход из мира завершает приглашение."
               }
             ],
             [
@@ -765740,7 +765942,7 @@
         {
           "text": [
             {
-              "text": "На выделенном сервере все команды, кроме /list, — для операторов, включая команды модов. Всем остальным отвечают «Чтобы использовать /…, нужно быть оператором». В одиночной игре ты всегда оператор. Команды описаны на "
+              "text": "На выделенном сервере все команды — для операторов, включая команды модов, кроме открытых для всех: /list, /report, /orders и команд официального сервера. Всем остальным отвечают «Чтобы использовать /…, нужно быть оператором». В одиночной игре ты всегда оператор. Команды описаны на "
             },
             {
               "link": {
@@ -765871,7 +766073,14 @@
                 "text": "Бой с другими игроками"
               },
               {
-                "text": ": стрелы, болты арбалета и брошенные топоры ранят других игроков; удары в ближнем бою достают только существ."
+                "text": ": удары, стрелы, болты арбалета и брошенные топоры ранят других игроков, если правило мира "
+              },
+              {
+                "em": true,
+                "text": "pvp"
+              },
+              {
+                "text": " не выключено (по умолчанию оно включено)."
               }
             ],
             [
@@ -765981,7 +766190,7 @@
               [
                 {
                   "strong": true,
-                  "text": "Bjud in vänner"
+                  "text": "Öppna min värld för vänner"
                 }
               ],
               [
@@ -766431,25 +766640,28 @@
           "items": [
             [
               {
-                "strong": true,
-                "text": "Bjud in vänner"
+                "text": "Öppna "
               },
               {
-                "text": ", i din världs spelmeny, ger en kod som K7Q-4PM. "
+                "strong": true,
+                "text": "Vänner"
+              },
+              {
+                "text": " i din världs spelmeny och slå på "
+              },
+              {
+                "strong": true,
+                "text": "Öppna min värld för vänner"
+              },
+              {
+                "text": ": du får en kod som K7Q-4PM, som "
               },
               {
                 "strong": true,
                 "text": "Kopiera kod"
               },
               {
-                "text": " kopierar den. "
-              },
-              {
-                "strong": true,
-                "text": "Sluta bjuda in"
-              },
-              {
-                "text": ", eller att lämna världen, avslutar det."
+                "text": " kopierar. Att slå av det, eller lämna världen, avslutar inbjudan."
               }
             ],
             [
@@ -767159,7 +767371,7 @@
         {
           "text": [
             {
-              "text": "På en dedikerad server är alla kommandon utom /list för operatörer, även moddarnas kommandon. Alla andra får svaret ”Du måste vara operatör för att använda /…”. I enspelarläget är du alltid operatör. Kommandona finns på "
+              "text": "På en dedikerad server är alla kommandon för operatörer, även moddarnas kommandon, utom de som är öppna för alla: /list, /report, /orders och den officiella serverns. Alla andra får svaret ”Du måste vara operatör för att använda /…”. I enspelarläget är du alltid operatör. Kommandona finns på "
             },
             {
               "link": {
@@ -767290,7 +767502,14 @@
                 "text": "Strid mot andra spelare"
               },
               {
-                "text": ": pilar, armborstbultar och kastade yxor skadar andra spelare; slag på nära håll når bara varelser."
+                "text": ": slag, pilar, armborstbultar och kastade yxor skadar andra spelare, om inte världsregeln "
+              },
+              {
+                "em": true,
+                "text": "pvp"
+              },
+              {
+                "text": " är av (den är på som standard)."
               }
             ],
             [
@@ -767399,7 +767618,7 @@
               [
                 {
                   "strong": true,
-                  "text": "Arkadaş davet etmek"
+                  "text": "Dünyamı arkadaşlara aç"
                 }
               ],
               [
@@ -767843,21 +768062,28 @@
           "items": [
             [
               {
-                "text": "Dünyanın oyun menüsündeki "
+                "text": "Dünyanın oyun menüsünde "
+              },
+              {
+                "strong": true,
+                "text": "Arkadaşlar"
+              },
+              {
+                "text": " ekranını aç ve "
               },
               {
                 "strong": true,
                 "text": "Dünyamı arkadaşlara aç"
               },
               {
-                "text": ", K7Q-4PM gibi bir kod verir. "
+                "text": " seçeneğini etkinleştir: K7Q-4PM gibi bir kod alırsın, "
               },
               {
                 "strong": true,
                 "text": "Kodu kopyala"
               },
               {
-                "text": " onu kopyalar. Onu yeniden kapatmak ya da dünyadan çıkmak daveti bitirir."
+                "text": " onu kopyalar. Onu kapatmak ya da dünyadan çıkmak daveti bitirir."
               }
             ],
             [
@@ -768567,7 +768793,7 @@
         {
           "text": [
             {
-              "text": "Adanmış bir sunucuda, modların komutları da içinde olmak üzere /list dışındaki her komut operatörler içindir. Başkaları “/… kullanmak için operatör olmalısın” yanıtını alır. Tek oyunculuda her zaman operatörsün. Komutlar "
+              "text": "Adanmış bir sunucuda, modların komutları da içinde olmak üzere her komut operatörler içindir; yalnızca /list, /report, /orders ve resmî sunucunun komutları herkese açıktır. Başkaları “/… kullanmak için operatör olmalısın” yanıtını alır. Tek oyunculuda her zaman operatörsün. Komutlar "
             },
             {
               "link": {
@@ -768698,7 +768924,14 @@
                 "text": "Diğer oyuncularla dövüşmek"
               },
               {
-                "text": ": oklar, arbalet cıvataları ve fırlatılan baltalar diğer oyunculara zarar verir; yakın dövüş darbeleri yalnızca yaratıklara ulaşır."
+                "text": ": darbeler, oklar, arbalet cıvataları ve fırlatılan baltalar diğer oyunculara zarar verir; dünya kuralı "
+              },
+              {
+                "em": true,
+                "text": "pvp"
+              },
+              {
+                "text": " kapalıysa vermez (varsayılan olarak açıktır)."
               }
             ],
             [
@@ -768807,7 +769040,7 @@
               [
                 {
                   "strong": true,
-                  "text": "Запросити друзів"
+                  "text": "Відкрити мій світ друзям"
                 }
               ],
               [
@@ -769257,18 +769490,28 @@
           "items": [
             [
               {
-                "strong": true,
-                "text": "Запросити друзів"
+                "text": "У меню гри свого світу відкрий "
               },
               {
-                "text": " у меню гри твого світу дає код на зразок K7Q-4PM. "
+                "strong": true,
+                "text": "Друзі"
+              },
+              {
+                "text": " і ввімкни "
+              },
+              {
+                "strong": true,
+                "text": "Відкрити мій світ друзям"
+              },
+              {
+                "text": ": ти отримаєш код на зразок K7Q-4PM, а "
               },
               {
                 "strong": true,
                 "text": "Копіювати код"
               },
               {
-                "text": " копіює його. Запрошення закінчується, коли ти його зупиниш або вийдеш зі світу."
+                "text": " скопіює його. Вимкнення або вихід зі світу завершує запрошення."
               }
             ],
             [
@@ -769978,7 +770221,7 @@
         {
           "text": [
             {
-              "text": "На виділеному сервері всі команди, крім /list, — для операторів, разом із командами модів. Решті сервер відповідає «Щоб використати /…, треба бути оператором». В одиночній грі ти завжди оператор. Команди описано на "
+              "text": "На виділеному сервері всі команди — для операторів, разом із командами модів, крім відкритих для всіх: /list, /report, /orders і команд офіційного сервера. Решті сервер відповідає «Щоб використати /…, треба бути оператором». В одиночній грі ти завжди оператор. Команди описано на "
             },
             {
               "link": {
@@ -770109,7 +770352,14 @@
                 "text": "Бій з іншими гравцями"
               },
               {
-                "text": ": стріли, арбалетні болти й кинуті сокири ранять інших гравців; удари зблизька дістають лише істот."
+                "text": ": удари, стріли, арбалетні болти й кинуті сокири ранять інших гравців, якщо правило світу "
+              },
+              {
+                "em": true,
+                "text": "pvp"
+              },
+              {
+                "text": " не вимкнено (типово воно ввімкнене)."
               }
             ],
             [
@@ -770218,7 +770468,7 @@
               [
                 {
                   "strong": true,
-                  "text": "Mời bạn bè"
+                  "text": "Mở thế giới cho bạn bè"
                 }
               ],
               [
@@ -770668,25 +770918,28 @@
           "items": [
             [
               {
+                "text": "Trong menu trò chơi ở thế giới của bạn, mở "
+              },
+              {
+                "strong": true,
+                "text": "Bạn bè"
+              },
+              {
+                "text": " rồi bật "
+              },
+              {
                 "strong": true,
                 "text": "Mở thế giới cho bạn bè"
               },
               {
-                "text": ", công tắc trong Bạn bè khi bạn đang ở thế giới của mình, cho một mã như K7Q-4PM. "
+                "text": ": bạn nhận được một mã như K7Q-4PM, và "
               },
               {
                 "strong": true,
                 "text": "Sao chép mã"
               },
               {
-                "text": " chép nó lại. "
-              },
-              {
-                "strong": true,
-                "text": "Tắt công tắc"
-              },
-              {
-                "text": ", hoặc rời thế giới, là kết thúc lời mời."
+                "text": " chép nó lại. Tắt công tắc này, hoặc rời thế giới, là kết thúc lời mời."
               }
             ],
             [
@@ -771396,7 +771649,7 @@
         {
           "text": [
             {
-              "text": "Trên một máy chủ riêng, mọi lệnh trừ /list là của người điều hành, kể cả lệnh của các mod. Những người khác nhận được câu trả lời “Bạn phải là người điều hành để dùng /…”. Trong chơi đơn, bạn luôn là người điều hành. Các lệnh có ở "
+              "text": "Trên một máy chủ riêng, mọi lệnh đều là của người điều hành, kể cả lệnh của các mod, trừ những lệnh mở cho tất cả mọi người: /list, /report, /orders và các lệnh của máy chủ chính thức. Những người khác nhận được câu trả lời “Bạn phải là người điều hành để dùng /…”. Trong chơi đơn, bạn luôn là người điều hành. Các lệnh có ở "
             },
             {
               "link": {
@@ -771527,7 +771780,14 @@
                 "text": "Đánh người chơi khác"
               },
               {
-                "text": ": mũi tên, tên nỏ và rìu ném làm người chơi khác bị thương; đòn cận chiến chỉ chạm tới sinh vật."
+                "text": ": đòn đánh, mũi tên, tên nỏ và rìu ném làm người chơi khác bị thương, trừ khi luật thế giới "
+              },
+              {
+                "em": true,
+                "text": "pvp"
+              },
+              {
+                "text": " bị tắt (mặc định là bật)."
               }
             ],
             [
@@ -771636,7 +771896,7 @@
               [
                 {
                   "strong": true,
-                  "text": "邀请好友"
+                  "text": "向好友开放我的世界"
                 }
               ],
               [
@@ -772086,28 +772346,28 @@
           "items": [
             [
               {
-                "text": "在你的世界的游戏菜单中，"
+                "text": "在你的世界的游戏菜单中打开"
               },
               {
                 "strong": true,
-                "text": "邀请好友"
+                "text": "好友"
               },
               {
-                "text": "会给出一个代码，比如 K7Q-4PM。"
+                "text": "，然后开启"
+              },
+              {
+                "strong": true,
+                "text": "向好友开放我的世界"
+              },
+              {
+                "text": "：你会得到一个代码，比如 K7Q-4PM，"
               },
               {
                 "strong": true,
                 "text": "复制代码"
               },
               {
-                "text": "会复制它。"
-              },
-              {
-                "strong": true,
-                "text": "停止邀请"
-              },
-              {
-                "text": "或离开世界会结束邀请。"
+                "text": "会复制它。关闭它或离开世界会结束邀请。"
               }
             ],
             [
@@ -772817,7 +773077,7 @@
         {
           "text": [
             {
-              "text": "在专用服务器上，除了 /list 之外的所有命令都只供管理员使用，包括模组的命令。其他人会收到“你必须是管理员才能使用 /…”。在单人游戏中你永远是管理员。所有命令都在"
+              "text": "在专用服务器上，所有命令都只供管理员使用，包括模组的命令，只有 /list、/report、/orders 和官方服务器的命令对所有人开放。其他人会收到“你必须是管理员才能使用 /…”。在单人游戏中你永远是管理员。所有命令都在"
             },
             {
               "link": {
@@ -772947,7 +773207,14 @@
                 "text": "和其他玩家战斗"
               },
               {
-                "text": "：箭、弩箭和飞斧会伤害其他玩家；近战攻击只能打到生物。"
+                "text": "：近战攻击、箭、弩箭和飞斧会伤害其他玩家，除非世界规则 "
+              },
+              {
+                "em": true,
+                "text": "pvp"
+              },
+              {
+                "text": " 已关闭（默认开启）。"
               }
             ],
             [
@@ -773056,7 +773323,7 @@
               [
                 {
                   "strong": true,
-                  "text": "邀請好友"
+                  "text": "向好友開放我的世界"
                 }
               ],
               [
@@ -773506,28 +773773,28 @@
           "items": [
             [
               {
-                "text": "在你的世界的遊戲選單中，"
+                "text": "在你的世界的遊戲選單中開啟"
               },
               {
                 "strong": true,
-                "text": "邀請好友"
+                "text": "好友"
               },
               {
-                "text": "會給出一個程式碼，比如 K7Q-4PM。"
+                "text": "，然後開啟"
+              },
+              {
+                "strong": true,
+                "text": "向好友開放我的世界"
+              },
+              {
+                "text": "：你會得到一個程式碼，比如 K7Q-4PM，"
               },
               {
                 "strong": true,
                 "text": "複製程式碼"
               },
               {
-                "text": "會複製它。"
-              },
-              {
-                "strong": true,
-                "text": "停止邀請"
-              },
-              {
-                "text": "或離開世界會結束邀請。"
+                "text": "會複製它。關閉它或離開世界會結束邀請。"
               }
             ],
             [
@@ -774237,7 +774504,7 @@
         {
           "text": [
             {
-              "text": "在專用伺服器上，除了 /list 之外的所有命令都只供管理員使用，包括模組的命令。其他人會收到“你必須是管理員才能使用 /…”。在單人遊戲中你永遠是管理員。所有命令都在"
+              "text": "在專用伺服器上，所有命令都只供管理員使用，包括模組的命令，只有 /list、/report、/orders 和官方伺服器的命令對所有人開放。其他人會收到“你必須是管理員才能使用 /…”。在單人遊戲中你永遠是管理員。所有命令都在"
             },
             {
               "link": {
@@ -774367,7 +774634,14 @@
                 "text": "和其他玩家戰鬥"
               },
               {
-                "text": "：箭、弩箭和飛斧會傷害其他玩家；近戰攻擊只能打到生物。"
+                "text": "：近戰攻擊、箭、弩箭和飛斧會傷害其他玩家，除非世界規則 "
+              },
+              {
+                "em": true,
+                "text": "pvp"
+              },
+              {
+                "text": " 已關閉（預設開啟）。"
               }
             ],
             [
@@ -818749,17 +819023,7 @@
               "text": "den, noc a počasí"
             },
             {
-              "text": "). Hodiny se nikdy nevrací a na serveru se čas změní všem. Viz "
-            },
-            {
-              "link": {
-                "id": "weather",
-                "kind": "guide"
-              },
-              "text": "den, noc a počasí"
-            },
-            {
-              "text": "."
+              "text": "). Hodiny se nikdy nevrací a na serveru se čas změní všem."
             }
           ],
           "type": "paragraph"
@@ -823938,17 +824202,7 @@
               "text": "Tag, Nacht und Wetter"
             },
             {
-              "text": "). Die Uhr läuft nie rückwärts, und auf einem Server ändert sich die Zeit für alle. Siehe "
-            },
-            {
-              "link": {
-                "id": "weather",
-                "kind": "guide"
-              },
-              "text": "Tag, Nacht und Wetter"
-            },
-            {
-              "text": "."
+              "text": "). Die Uhr läuft nie rückwärts, und auf einem Server ändert sich die Zeit für alle."
             }
           ],
           "type": "paragraph"
@@ -829124,17 +829378,7 @@
               "text": "day, night and weather"
             },
             {
-              "text": "). The clock never goes back, and on a server the time changes for everyone. See "
-            },
-            {
-              "link": {
-                "id": "weather",
-                "kind": "guide"
-              },
-              "text": "day, night and weather"
-            },
-            {
-              "text": "."
+              "text": "). The clock never goes back, and on a server the time changes for everyone."
             }
           ],
           "type": "paragraph"
@@ -834311,17 +834555,7 @@
               "text": "día, noche y clima"
             },
             {
-              "text": "). El reloj nunca retrocede, y en un servidor la hora cambia para todos. Mira "
-            },
-            {
-              "link": {
-                "id": "weather",
-                "kind": "guide"
-              },
-              "text": "día, noche y clima"
-            },
-            {
-              "text": "."
+              "text": "). El reloj nunca retrocede, y en un servidor la hora cambia para todos."
             }
           ],
           "type": "paragraph"
@@ -839514,17 +839748,7 @@
               "text": "le jour, la nuit et la météo"
             },
             {
-              "text": "). L’horloge ne recule jamais, et sur un serveur l’heure change pour tout le monde. Voir "
-            },
-            {
-              "link": {
-                "id": "weather",
-                "kind": "guide"
-              },
-              "text": "le jour, la nuit et la météo"
-            },
-            {
-              "text": "."
+              "text": "). L’horloge ne recule jamais, et sur un serveur l’heure change pour tout le monde."
             }
           ],
           "type": "paragraph"
@@ -844704,17 +844928,7 @@
               "text": "nappal, éjszaka és időjárás"
             },
             {
-              "text": "). Az óra sosem megy vissza, és szerveren mindenkinek megváltozik az idő. Lásd: "
-            },
-            {
-              "link": {
-                "id": "weather",
-                "kind": "guide"
-              },
-              "text": "nappal, éjszaka és időjárás"
-            },
-            {
-              "text": "."
+              "text": "). Az óra sosem megy vissza, és szerveren mindenkinek megváltozik az idő."
             }
           ],
           "type": "paragraph"
@@ -849923,17 +850137,7 @@
               "text": "siang, malam, dan cuaca"
             },
             {
-              "text": "). Jam tidak pernah mundur, dan di server waktunya berubah untuk semua orang. Lihat "
-            },
-            {
-              "link": {
-                "id": "weather",
-                "kind": "guide"
-              },
-              "text": "siang, malam, dan cuaca"
-            },
-            {
-              "text": "."
+              "text": "). Jam tidak pernah mundur, dan di server waktunya berubah untuk semua orang."
             }
           ],
           "type": "paragraph"
@@ -855110,17 +855314,7 @@
               "text": "giorno, notte e meteo"
             },
             {
-              "text": "). L'orologio non torna mai indietro, e su un server l'ora cambia per tutti. Vedi "
-            },
-            {
-              "link": {
-                "id": "weather",
-                "kind": "guide"
-              },
-              "text": "giorno, notte e meteo"
-            },
-            {
-              "text": "."
+              "text": "). L'orologio non torna mai indietro, e su un server l'ora cambia per tutti."
             }
           ],
           "type": "paragraph"
@@ -860288,16 +860482,6 @@
             },
             {
               "text": "を見よう）。時計は決して戻らず、サーバーでは時刻がみんなにとって変わる。"
-            },
-            {
-              "link": {
-                "id": "weather",
-                "kind": "guide"
-              },
-              "text": "昼、夜、天気"
-            },
-            {
-              "text": "を見よう。"
             }
           ],
           "type": "paragraph"
@@ -865471,17 +865655,7 @@
               "text": "낮과 밤, 날씨"
             },
             {
-              "text": "를 보세요). 시계는 절대 뒤로 가지 않고, 서버에서는 모두의 시간이 바뀌어요. "
-            },
-            {
-              "link": {
-                "id": "weather",
-                "kind": "guide"
-              },
-              "text": "낮과 밤, 날씨"
-            },
-            {
-              "text": "를 보세요."
+              "text": "를 보세요). 시계는 절대 뒤로 가지 않고, 서버에서는 모두의 시간이 바뀌어요."
             }
           ],
           "type": "paragraph"
@@ -870658,17 +870832,7 @@
               "text": "dag, nacht en weer"
             },
             {
-              "text": "). De klok gaat nooit terug, en op een server verandert de tijd voor iedereen. Zie "
-            },
-            {
-              "link": {
-                "id": "weather",
-                "kind": "guide"
-              },
-              "text": "dag, nacht en weer"
-            },
-            {
-              "text": "."
+              "text": "). De klok gaat nooit terug, en op een server verandert de tijd voor iedereen."
             }
           ],
           "type": "paragraph"
@@ -875854,17 +876018,7 @@
               "text": "dzień, noc i pogodę"
             },
             {
-              "text": "). Zegar nigdy się nie cofa, a na serwerze czas zmienia się dla wszystkich. Zobacz "
-            },
-            {
-              "link": {
-                "id": "weather",
-                "kind": "guide"
-              },
-              "text": "dzień, noc i pogodę"
-            },
-            {
-              "text": "."
+              "text": "). Zegar nigdy się nie cofa, a na serwerze czas zmienia się dla wszystkich."
             }
           ],
           "type": "paragraph"
@@ -881043,17 +881197,7 @@
               "text": "dia, noite e clima"
             },
             {
-              "text": "). O relógio nunca volta atrás, e em um servidor o horário muda para todos. Veja "
-            },
-            {
-              "link": {
-                "id": "weather",
-                "kind": "guide"
-              },
-              "text": "dia, noite e clima"
-            },
-            {
-              "text": "."
+              "text": "). O relógio nunca volta atrás, e em um servidor o horário muda para todos."
             }
           ],
           "type": "paragraph"
@@ -886230,17 +886374,7 @@
               "text": "день, ночь и погода"
             },
             {
-              "text": "). Часы никогда не идут назад, а на сервере время меняется для всех. См. "
-            },
-            {
-              "link": {
-                "id": "weather",
-                "kind": "guide"
-              },
-              "text": "день, ночь и погода"
-            },
-            {
-              "text": "."
+              "text": "). Часы никогда не идут назад, а на сервере время меняется для всех."
             }
           ],
           "type": "paragraph"
@@ -891420,17 +891554,7 @@
               "text": "dag, natt och väder"
             },
             {
-              "text": "). Klockan går aldrig bakåt, och på en server ändras tiden för alla. Se "
-            },
-            {
-              "link": {
-                "id": "weather",
-                "kind": "guide"
-              },
-              "text": "dag, natt och väder"
-            },
-            {
-              "text": "."
+              "text": "). Klockan går aldrig bakåt, och på en server ändras tiden för alla."
             }
           ],
           "type": "paragraph"
@@ -896604,17 +896728,7 @@
               "text": "gündüz, gece ve hava durumu"
             },
             {
-              "text": "). Saat asla geri gitmez ve bir sunucuda zaman herkes için değişir. Bkz. "
-            },
-            {
-              "link": {
-                "id": "weather",
-                "kind": "guide"
-              },
-              "text": "gündüz, gece ve hava durumu"
-            },
-            {
-              "text": "."
+              "text": "). Saat asla geri gitmez ve bir sunucuda zaman herkes için değişir."
             }
           ],
           "type": "paragraph"
@@ -901793,17 +901907,7 @@
               "text": "день, ніч і погоду"
             },
             {
-              "text": "). Годинник ніколи не йде назад, а на сервері час змінюється для всіх. Див. "
-            },
-            {
-              "link": {
-                "id": "weather",
-                "kind": "guide"
-              },
-              "text": "день, ніч і погоду"
-            },
-            {
-              "text": "."
+              "text": "). Годинник ніколи не йде назад, а на сервері час змінюється для всіх."
             }
           ],
           "type": "paragraph"
@@ -906984,17 +907088,7 @@
               "text": "ngày, đêm và thời tiết"
             },
             {
-              "text": "). Đồng hồ không bao giờ lùi, và trên máy chủ thì thời gian đổi cho tất cả mọi người. Xem "
-            },
-            {
-              "link": {
-                "id": "weather",
-                "kind": "guide"
-              },
-              "text": "ngày, đêm và thời tiết"
-            },
-            {
-              "text": "."
+              "text": "). Đồng hồ không bao giờ lùi, và trên máy chủ thì thời gian đổi cho tất cả mọi người."
             }
           ],
           "type": "paragraph"
@@ -912170,17 +912264,7 @@
               "text": "昼夜与天气"
             },
             {
-              "text": "）。时钟永远不会倒退，在服务器上时间对所有人都会改变。见"
-            },
-            {
-              "link": {
-                "id": "weather",
-                "kind": "guide"
-              },
-              "text": "昼夜与天气"
-            },
-            {
-              "text": "。"
+              "text": "）。时钟永远不会倒退，在服务器上时间对所有人都会改变。"
             }
           ],
           "type": "paragraph"
@@ -917344,17 +917428,7 @@
               "text": "晝夜與天氣"
             },
             {
-              "text": "）。時鐘永遠不會倒退，在伺服器上時間對所有人都會改變。見"
-            },
-            {
-              "link": {
-                "id": "weather",
-                "kind": "guide"
-              },
-              "text": "晝夜與天氣"
-            },
-            {
-              "text": "。"
+              "text": "）。時鐘永遠不會倒退，在伺服器上時間對所有人都會改變。"
             }
           ],
           "type": "paragraph"
@@ -956388,7 +956462,7 @@
         "it": "Mattoni",
         "ja": "レンガ",
         "ko": "벽돌",
-        "nl": "Bakstenen muur",
+        "nl": "Bakstenen",
         "pl": "Cegły",
         "pt": "Tijolos",
         "ru": "Кирпичи",
@@ -977981,7 +978055,7 @@
         "es": "Ariete",
         "fr": "Vérin",
         "hu": "Döngölő",
-        "id": "Pendorong",
+        "id": "Piston",
         "it": "Pistone",
         "ja": "衝角",
         "ko": "충각",
@@ -986709,7 +986783,7 @@
         "en": "Wheelhouse",
         "es": "Timonera",
         "fr": "Timonerie",
-        "hu": "Kormányállás",
+        "hu": "Kormányosfülke",
         "id": "Ruang Kemudi",
         "it": "Timoneria",
         "ja": "操舵室",
@@ -986721,7 +986795,7 @@
         "sv": "Styrhytt",
         "tr": "Dümen evi",
         "uk": "Стернова рубка",
-        "vi": "Buồng lái",
+        "vi": "Buồng lái tàu",
         "zh-Hans": "驾驶室",
         "zh-Hant": "駕駛室"
       },
@@ -986773,7 +986847,7 @@
         "nl": "Stuurwiel",
         "pl": "Koło sterowe",
         "pt": "Roda do leme",
-        "ru": "Штурвал",
+        "ru": "Корабельный штурвал",
         "sv": "Skeppsratt",
         "tr": "Gemi dümeni",
         "uk": "Штурвал",
@@ -990176,7 +990250,7 @@
         "es": "Seta brillante",
         "fr": "Luisette",
         "hu": "Fénykalap",
-        "id": "Jamur Cahaya",
+        "id": "Jamur Pendar",
         "it": "Fungo luminoso",
         "ja": "ヒカリタケ",
         "ko": "야광버섯",
@@ -990784,7 +990858,7 @@
       "id": "AbyssLiana",
       "maxStack": 64,
       "name": {
-        "cs": "Liána",
+        "cs": "Dřevnatá liána",
         "de": "Liane",
         "en": "Liana",
         "es": "Liana",
@@ -990800,7 +990874,7 @@
         "ru": "Лиана",
         "sv": "Lian",
         "tr": "Liyan",
-        "uk": "Ліана",
+        "uk": "Дерев’яниста ліана",
         "vi": "Dây leo gỗ",
         "zh-Hans": "藤条",
         "zh-Hant": "藤條"
@@ -1001666,7 +1001740,7 @@
         "id": "Kerikil Pantai",
         "it": "Ciottoli",
         "ja": "玉砂利",
-        "ko": "자갈",
+        "ko": "해변 자갈",
         "nl": "Kiezels",
         "pl": "Otoczaki",
         "pt": "Seixos",
@@ -1002441,19 +1002515,19 @@
         "en": "Still",
         "es": "Destilador",
         "fr": "Distillateur",
-        "hu": "Lepárló",
+        "hu": "Ergollepárló",
         "id": "Alat Suling",
-        "it": "Alambicco",
+        "it": "Alambicco da ergol",
         "ja": "蒸留塔",
-        "ko": "증류기",
+        "ko": "추진제 증류기",
         "nl": "Distilleerketel",
         "pl": "Destylarnia",
         "pt": "Destilador",
         "ru": "Дистиллятор",
         "sv": "Destillator",
-        "tr": "İmbik",
+        "tr": "Ergol imbiği",
         "uk": "Перегінний куб",
-        "vi": "Nồi chưng cất",
+        "vi": "Nồi chưng ergol",
         "zh-Hans": "蒸馏塔",
         "zh-Hant": "蒸餾塔"
       },

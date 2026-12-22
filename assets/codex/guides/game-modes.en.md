@@ -6,7 +6,7 @@ changed later with a command; the world type cannot.
 
 ## Survival and Creative
 
-There are two game modes. Survival is the default.
+There are four game modes. Survival is the default.
 
 |  | Survival | Creative |
 |---|---|---|

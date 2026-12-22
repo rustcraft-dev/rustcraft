@@ -67,7 +67,7 @@ Semua barang ada di [[page:items|halaman barang]].
 
 ## /time
 
-*/time set day* (atau *noon*) melompat ke tengah hari berikutnya, */time set night* (atau *midnight*) ke tengah malam berikutnya, *dawn* dan *dusk* ke pukul 6 dan 18; sebuah angka adalah jam dalam sehari: */time set 7.5*. */time add 3* melewatkan tiga jam. Jamnya adalah jam di tempat kamu berdiri: di dunia yang bulat tiap tempat punya jamnya sendiri (lihat [[guide:weather|siang, malam, dan cuaca]]). Jam tidak pernah mundur, dan di server waktunya berubah untuk semua orang. Lihat [[guide:weather|siang, malam, dan cuaca]].
+*/time set day* (atau *noon*) melompat ke tengah hari berikutnya, */time set night* (atau *midnight*) ke tengah malam berikutnya, *dawn* dan *dusk* ke pukul 6 dan 18; sebuah angka adalah jam dalam sehari: */time set 7.5*. */time add 3* melewatkan tiga jam. Jamnya adalah jam di tempat kamu berdiri: di dunia yang bulat tiap tempat punya jamnya sendiri (lihat [[guide:weather|siang, malam, dan cuaca]]). Jam tidak pernah mundur, dan di server waktunya berubah untuk semua orang.
 
 ## /weather
 

@@ -4,7 +4,7 @@ Egy világnak létrehozáskor játékmódja, nehézsége és világtípusa van; 
 
 ## Túlélő és Kreatív
 
-Két fő játékmód van. A Túlélő az alapértelmezett.
+Négy játékmód van. A Túlélő az alapértelmezett.
 
 |  | Túlélő | Kreatív |
 |---|---|---|

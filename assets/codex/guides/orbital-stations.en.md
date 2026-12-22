@@ -22,7 +22,7 @@ The share of shade matters for [[SolarPanel|solar panels]]: a station in the sha
 
 ## Living aboard
 
-Inside its station, a station is the ordinary world: chests, furnaces, crops, power, signal and the Architect mode work as on the ground. Nothing weighs and there is no air, as everywhere in the open space: seal rooms and fill them, wear a suit outside, fly with a jetpack. The Earth and the sun go by as the station travels: on most orbits the Earth hides the sun for part of every turn.
+Inside, a station is the ordinary world: chests, furnaces, crops, power, signal and the Architect mode work as on the ground. Nothing weighs and there is no air, as everywhere in the open space: seal rooms and fill them, wear a suit outside, fly with a jetpack. The Earth and the sun go by as the station travels: on most orbits the Earth hides the sun for part of every turn.
 
 Breaking the core does not undo the station: it stays on its orbit.
 

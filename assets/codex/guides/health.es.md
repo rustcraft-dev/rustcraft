@@ -112,7 +112,7 @@ El veneno por sí solo nunca mata: se detiene en 1 punto de salud.
 
 Vuelves con toda la salud, toda la comida, 5 de saturación y todo el aire, sin arder y sin efectos de estado.
 
-Reapareces en tu [[Bedroll]] si has usado uno, o si no en el punto de inicio del mundo. Un petate es una cama de dos bloques de largo, con la almohada lejos de ti. Usarlo, de día o de noche, lo convierte en tu punto de reaparición (“Punto de reaparición fijado”). Si desde entonces se ha roto, vuelves al punto de inicio del mundo y el juego te avisa.
+Reapareces en tu [[Bedroll]] si has usado uno, o si no en el punto de inicio del mundo. Un petate es una cama de dos bloques de largo, con la almohada lejos de ti. Usarlo, de día o de noche, lo convierte en tu punto de reaparición (“Punto de reaparición guardado”). Si desde entonces se ha roto, vuelves al punto de inicio del mundo y el juego te avisa.
 
 De noche o con tormenta, usar un petate también te acuesta en él, salvo que haya un monstruo cerca o duerma otro jugador, y la pantalla se funde a negro al dormirte. Salta o agáchate para levantarte antes del amanecer; recibir daño también te despierta. Cuando todos los jugadores vivos conectados duermen, la hora pasa al amanecer, la tormenta escampa y todos se levantan junto a su cama. Una noche dormida no cuenta para el logro “Aún aquí al alba”.
 

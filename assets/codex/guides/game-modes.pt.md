@@ -4,7 +4,7 @@ Um mundo é criado com um modo de jogo, uma dificuldade e um tipo de mundo, todo
 
 ## Sobrevivência e Criativo
 
-Há dois modos de jogo principais. Sobrevivência é o padrão.
+Há quatro modos de jogo. Sobrevivência é o padrão.
 
 |  | Sobrevivência | Criativo |
 |---|---|---|

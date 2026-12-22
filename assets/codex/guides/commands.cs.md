@@ -67,7 +67,7 @@ Všechny předměty jsou na stránce [[page:items|předměty]].
 
 ## /time
 
-*/time set day* (nebo *noon*) skočí na nejbližší poledne, */time set night* (nebo *midnight*) na nejbližší půlnoc, *dawn* a *dusk* na 6 a 18 hodin; číslo znamená hodinu dne: */time set 7.5*. */time add 3* nechá uplynout tři hodiny. Počítá se hodina tam, kde stojíš: na kulatém světě má každé místo svou (viz [[guide:weather|den, noc a počasí]]). Hodiny se nikdy nevrací a na serveru se čas změní všem. Viz [[guide:weather|den, noc a počasí]].
+*/time set day* (nebo *noon*) skočí na nejbližší poledne, */time set night* (nebo *midnight*) na nejbližší půlnoc, *dawn* a *dusk* na 6 a 18 hodin; číslo znamená hodinu dne: */time set 7.5*. */time add 3* nechá uplynout tři hodiny. Počítá se hodina tam, kde stojíš: na kulatém světě má každé místo svou (viz [[guide:weather|den, noc a počasí]]). Hodiny se nikdy nevrací a na serveru se čas změní všem.
 
 ## /weather
 
