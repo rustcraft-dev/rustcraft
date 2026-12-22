@@ -5,8 +5,12 @@
 // the build; then writes the sitemap of the pages, with their pictures and their languages.
 //
 //   bun ../ui/og/check.ts build          the site: build/sitemap-site.xml, and build/sitemap.xml
-//                                        the index of it and of the wiki's
-//   bun ../ui/og/check.ts build /wiki    the wiki, served under /wiki: build/sitemap.xml
+//                                        the index of it
+//   bun ../ui/og/check.ts build /wiki    the wiki, served under /wiki: build/sitemap-<language>.xml
+//                                        for each language, and build/sitemap.xml the index of them
+//
+// Two indexes, both named by robots.txt: an index cannot list another one, and the site and the
+// wiki are published apart.
 //
 // A page that asks not to be indexed (`noindex`) or only redirects, and the fallback 404.html, are
 // left out of both.
@@ -54,7 +58,7 @@ function head(html: string, element: 'meta' | 'link', key: string, value: string
 }
 
 type Alternate = { lang: string; href: string };
-type Entry = { loc: string; images: string[]; alternates: Alternate[] };
+type Entry = { loc: string; lang: string; images: string[]; alternates: Alternate[] };
 const entries: Entry[] = [];
 const problems: string[] = [];
 // Every address the build serves, and the alternates that must be among them
@@ -119,7 +123,7 @@ for (const file of pages(dir)) {
 		if (!alternates.some((a) => a.lang === 'x-default')) problem('alternates without x-default');
 		for (const a of alternates) if (a.href.startsWith(`${SITE}${base}/`)) wanted.push({ name, href: a.href });
 	}
-	entries.push({ loc: canonical ?? address, images: [...images], alternates: alternates.filter((a) => a.lang !== 'x-default') });
+	entries.push({ loc: canonical ?? address, lang: language ?? '', images: [...images], alternates: alternates.filter((a) => a.lang !== 'x-default') });
 }
 
 // An alternate of the site's own that the build did not write is a dead link for search engines
@@ -143,25 +147,45 @@ ${list
 </urlset>
 `;
 
+// What a search engine takes in one sitemap is 50 MB and 50,000 addresses: stop well before
+const MOST_BYTES = 45_000_000;
+const MOST_ADDRESSES = 45_000;
+function writeSitemap(name: string, list: Entry[]) {
+	const xml = urlset(list);
+	const bytes = Buffer.byteLength(xml);
+	if (bytes > MOST_BYTES || list.length > MOST_ADDRESSES) {
+		console.error(`${name}: ${list.length} addresses in ${bytes} bytes, too near what search engines take: split it`);
+		process.exit(1);
+	}
+	writeFileSync(join(dir, name), xml);
+}
+const writeIndex = (names: string[]) =>
+	writeFileSync(
+		join(dir, 'sitemap.xml'),
+		`<?xml version="1.0" encoding="UTF-8"?>
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${names.map((name) => `<sitemap><loc>${SITE}${base}/${name}</loc></sitemap>`).join('\n')}
+</sitemapindex>
+`
+	);
+
 if (base) {
-	writeFileSync(join(dir, 'sitemap.xml'), urlset(entries));
-	console.log(`${entries.length} pages checked; ${dir}/sitemap.xml written`);
+	const byLang = Map.groupBy(entries, (e) => e.lang);
+	const names = [...byLang].map(([lang, list]) => {
+		const name = `sitemap-${lang}.xml`;
+		writeSitemap(name, list);
+		return name;
+	});
+	writeIndex(names);
+	console.log(`${entries.length} pages checked; ${dir}/sitemap.xml written, the index of ${names.length} sitemaps`);
 } else {
 	// The state of the network is an app of its own, built apart, with one page in each of its languages
 	const status = langsOf('status').map((lang) => ({
 		lang: tagOf(lang),
 		href: `${SITE}/status/${lang === DEFAULT_LANG ? '' : `${lang}/`}`
 	}));
-	for (const { href } of status) entries.push({ loc: href, images: [], alternates: status.length > 1 ? status : [] });
-	writeFileSync(join(dir, 'sitemap-site.xml'), urlset(entries));
-	writeFileSync(
-		join(dir, 'sitemap.xml'),
-		`<?xml version="1.0" encoding="UTF-8"?>
-<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-<sitemap><loc>${SITE}/sitemap-site.xml</loc></sitemap>
-<sitemap><loc>${SITE}/wiki/sitemap.xml</loc></sitemap>
-</sitemapindex>
-`
-	);
+	for (const { href } of status) entries.push({ loc: href, lang: '', images: [], alternates: status.length > 1 ? status : [] });
+	writeSitemap('sitemap-site.xml', entries);
+	writeIndex(['sitemap-site.xml']);
 	console.log(`${entries.length - status.length} pages checked; ${dir}/sitemap.xml and sitemap-site.xml written`);
 }

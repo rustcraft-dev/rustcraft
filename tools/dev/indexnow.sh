@@ -5,7 +5,7 @@
 # rustcraft.dev, which proves the site is ours. Google does not read IndexNow: it reads the
 # sitemap (robots.txt names it).
 #
-#   tools/dev/indexnow.sh                    every page of https://rustcraft.dev/sitemap.xml
+#   tools/dev/indexnow.sh                    every page of the site and of the wiki
 #   tools/dev/indexnow.sh --wiki             the wiki's only (/wiki/sitemap.xml)
 #   tools/dev/indexnow.sh URL...             those addresses
 #   tools/dev/indexnow.sh --dry-run [...]    prints what it would send, sends nothing
@@ -22,12 +22,12 @@ key_file=$(find "$root/apps/web/site/static" -maxdepth 1 -regextype posix-extend
 key=$(basename "$key_file" .txt)
 
 dry=0
-sitemap="https://$HOST/sitemap.xml"
+sitemaps=("https://$HOST/sitemap.xml" "https://$HOST/wiki/sitemap.xml")
 urls=()
 for arg in "$@"; do
 	case "$arg" in
 		--dry-run) dry=1 ;;
-		--wiki) sitemap="https://$HOST/wiki/sitemap.xml" ;;
+		--wiki) sitemaps=("https://$HOST/wiki/sitemap.xml") ;;
 		-h|--help) sed -n '2,13p' "$0"; exit 0 ;;
 		https://$HOST/*) urls+=("$arg") ;;
 		*) echo "indexnow: $arg is not an address of $HOST" >&2; exit 1 ;;
@@ -49,7 +49,7 @@ if [ ${#urls[@]} -eq 0 ]; then
 			*.xml) while read -r page; do urls+=("$page"); done < <(locs "$loc") ;;
 			*) urls+=("$loc") ;;
 		esac
-	done < <(locs "$sitemap")
+	done < <(for sitemap in "${sitemaps[@]}"; do locs "$sitemap"; done)
 fi
 [ ${#urls[@]} -gt 0 ] || { echo "indexnow: no address to send" >&2; exit 1; }
 

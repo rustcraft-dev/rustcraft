@@ -20,8 +20,8 @@ tags of each page: title, description, canonical address, Open Graph and Twitter
 - `check.ts`, the last step of both builds: fails when a page of `build/` has no `<title>`, no
   description, no canonical address or one that is not its own, no `og:image` or one missing from
   the build, or structured data that is not JSON; then writes the sitemap of the pages with their
-  pictures. The site's `/sitemap.xml` is the index of its `/sitemap-site.xml` and of the wiki's
-  `/wiki/sitemap.xml`, which `static/robots.txt` names.
+  pictures. The site's `/sitemap.xml` is the index of its `/sitemap-site.xml`, the wiki's
+  `/wiki/sitemap.xml` that of one sitemap per language: the site's `static/robots.txt` names both.
 
 After a deploy, `tools/dev/indexnow.sh` tells the engines of IndexNow (Bing, Yandex...) to read
 the pages again; its key is `site/static/<key>.txt`.
