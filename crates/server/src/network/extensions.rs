@@ -64,7 +64,7 @@ impl SendGameMessageExtension for RenetServer {
             shared::MAX_CLIENT_MESSAGE_SIZE,
         );
         if let Err(err) = &message {
-            warn!("Error deserializing message: {:?}", err);
+            debug!("Error deserializing message: {:?}", err);
         }
         Some(message)
     }
@@ -76,5 +76,58 @@ impl SendGameMessageExtension for RenetServer {
         get_customized_client_to_server_channels()
             .into_iter()
             .find_map(|channel| self.receive_game_message_by_channel(client_id, channel.channel_id))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::log::tracing::{self, Event, Level, Subscriber};
+    use bevy::log::tracing_subscriber::{
+        layer::{Context, SubscriberExt},
+        Layer, Registry,
+    };
+    use bevy_renet::renet::RenetClient;
+    use std::sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    };
+
+    /// Counts the lines a server writes with its log at the level info, the default.
+    struct Lines(Arc<AtomicUsize>);
+
+    impl<S: Subscriber> Layer<S> for Lines {
+        fn on_event(&self, event: &Event, _: Context<S>) {
+            if *event.metadata().level() <= Level::INFO {
+                self.0.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+    }
+
+    #[test]
+    fn a_client_whose_messages_cannot_be_read_does_not_fill_the_log() {
+        let channel = shared::CTS_STANDARD_CHANNEL;
+        let mut server = RenetServer::new(shared::get_shared_renet_config());
+        let mut client = RenetClient::new(shared::get_shared_renet_config());
+        client.set_connected();
+        server.add_connection(1);
+        for _ in 0..20 {
+            client.send_message(channel, vec![0xFF; 16]);
+        }
+        for packet in client.get_packets_to_send() {
+            server.process_packet_from(&packet, 1).unwrap();
+        }
+
+        let lines = Arc::new(AtomicUsize::new(0));
+        let mut unread = 0;
+        let log = Registry::default().with(Lines(lines.clone()));
+        tracing::subscriber::with_default(log, || {
+            while let Some(message) = server.receive_game_message_by_channel(1, channel) {
+                assert!(message.is_err());
+                unread += 1;
+            }
+        });
+        assert!(unread > 1, "{unread} messages came");
+        assert_eq!(lines.load(Ordering::Relaxed), 0);
     }
 }

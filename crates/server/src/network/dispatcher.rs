@@ -881,7 +881,7 @@ fn handle_client_messages_system(
             .or_else(|| server.receive_game_message(client_id))
         {
             if !may_send(&message, client_id, &lobby, &config) {
-                warn!(
+                debug!(
                     "Ignoring {} message from unauthenticated client {}",
                     message_kind(&message),
                     client_id
