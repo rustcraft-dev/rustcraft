@@ -12,9 +12,9 @@ and break the others'.
   him): blocks, weapons, armour, tools, bows and throws.
 - The islands of **diamonds** pay for the team upgrades and the traps, sold by the keeper across
   from the shopkeeper. The **crystals** in the middle buy the best wares.
-- The generators rise over the round. At 9 minutes every bed breaks; from 10:30 the void rises and
-  the dragons come (the sudden death). The round ends at 13 minutes at the latest, the last team
-  standing first.
+- The generators rise over the round. At 9 minutes every bed breaks; from 10:30 the dragons come
+  (the sudden death), and from 11:15 the void rises. The round ends at 13 minutes at the latest,
+  the last team standing first.
 
 ## Maps and teams
 
