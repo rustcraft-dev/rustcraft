@@ -28,6 +28,10 @@
 //! `RUSTCRAFT_PERF_PORTALS_STOP=SHOTS` stops after SHOTS shots and from then on looks at the
 //! blue portal, the pair open (SHOTS of 2 or more), for a steady phase with it in view.
 //!
+//! `RUSTCRAFT_PERF_FACING=BLOCKS` opens a pair of portals on two walls facing each other, the
+//! blue one BLOCKS blocks before the player, and looks into it from the settling on
+//! (`face_portals`): the views through it, one in the other, down to the last level.
+//!
 //! `RUSTCRAFT_PERF_INVENTORY=SECS` opens the inventory, then closes it, one or the other every
 //! SECS seconds of the measure (`toggle_inventory`), with the frame times of each phase as a
 //! line; the item browser is docked beside it in a window wide enough (`RUSTCRAFT_WINDOW`).
@@ -161,6 +165,7 @@ pub fn plugin(app: &mut App) {
     app.add_systems(First, frame_start);
     app.add_systems(PreUpdate, fly.after(bevy::input::InputSystems));
     app.add_systems(PreUpdate, shoot_portals.after(bevy::input::InputSystems));
+    app.add_systems(PreUpdate, face_portals.after(bevy::input::InputSystems));
     app.add_systems(PreUpdate, toggle_inventory.after(bevy::input::InputSystems));
     app.add_systems(
         Update,
@@ -1073,6 +1078,120 @@ fn shoot_portals(
         }
         _ => {}
     }
+}
+
+/// `RUSTCRAFT_PERF_FACING=BLOCKS`: 3 s into the game, turns creative, takes a portal gun and
+/// builds two walls of stone facing each other along z, one BLOCKS blocks before the player and
+/// the other 6 behind, the way between them cleared; then opens the blue portal on the first and
+/// the orange one on the second, and looks at the blue one from then on.
+fn face_portals(
+    game: Res<State<GameState>>,
+    mut probe: ResMut<Probe>,
+    mut state: Local<(u8, Option<Instant>, Vec<String>)>,
+    mut keys: ResMut<ButtonInput<KeyCode>>,
+    mut mouse: ResMut<ButtonInput<MouseButton>>,
+    client: Option<ResMut<bevy_renet::RenetClient>>,
+    player: Query<(&shared::players::Player, &Transform), With<crate::player::CurrentPlayerMarker>>,
+    mut controllers: Query<&mut crate::camera::CameraController>,
+) {
+    use crate::network::SendGameMessageExtension;
+    use shared::world::ItemId;
+    let Some(ahead) = env_secs("RUSTCRAFT_PERF_FACING") else {
+        return;
+    };
+    let (Some(mut client), Ok((player, at))) = (client, player.single()) else {
+        return;
+    };
+    if *game.get() != GameState::Game {
+        return;
+    }
+    const DIGITS: [KeyCode; 9] = [
+        KeyCode::Digit1,
+        KeyCode::Digit2,
+        KeyCode::Digit3,
+        KeyCode::Digit4,
+        KeyCode::Digit5,
+        KeyCode::Digit6,
+        KeyCode::Digit7,
+        KeyCode::Digit8,
+        KeyCode::Digit9,
+    ];
+    let (stage, since, commands) = &mut *state;
+    let waited = since
+        .get_or_insert_with(Instant::now)
+        .elapsed()
+        .as_secs_f64();
+    // What each stage does once its time has come, the time then counted anew
+    let wait = [3., 1., 2., 0.3, 0.3, 1., 0.3, 1.][usize::from(*stage).min(7)];
+    if waited < wait {
+        return;
+    }
+    let turn = |controllers: &mut Query<&mut crate::camera::CameraController>, yaw: f32| {
+        for mut c in controllers {
+            c.angle_x = yaw;
+            c.angle_y = 0.;
+        }
+    };
+    match *stage {
+        0 => {
+            let feet = (at.translation - Vec3::Y * 0.5).round().as_ivec3();
+            let ahead = ahead as i32;
+            let mut fill = |from: IVec3, to: IVec3, block: &str| {
+                let (a, b) = (feet + from, feet + to);
+                commands.push(format!(
+                    "/fill {} {} {} {} {} {} {block}",
+                    a.x, a.y, a.z, b.x, b.y, b.z
+                ));
+            };
+            fill(IVec3::new(-1, 0, 1 - ahead), IVec3::new(1, 2, 5), "air");
+            for z in [-ahead, 6] {
+                fill(IVec3::new(-2, -1, z), IVec3::new(2, 3, z), "stone");
+            }
+            commands.push("/give portal_gun 1".into());
+            commands.push("/gamemode creative".into());
+        }
+        1 if !commands.is_empty() => {
+            // The last first: creative, then the gun, then the blocks, one a second: the server
+            // carries out one edit at a time
+            let content = commands.pop().unwrap_or_default();
+            client.send_game_message(shared::messages::ClientToServerMessage::ChatMessage(
+                shared::messages::ChatMessageRequest { content },
+            ));
+            *since = Some(Instant::now());
+            return;
+        }
+        1 => {}
+        2 => {
+            let slot = (0..9u32).find(|slot| {
+                let stack = player.inventory.inner.get(slot);
+                stack.is_some_and(|stack| stack.item_id == ItemId::PortalGun)
+            });
+            let Some(slot) = slot else { return };
+            keys.press(DIGITS[slot as usize]);
+            turn(&mut controllers, 0.);
+        }
+        3 => {
+            for digit in DIGITS {
+                keys.release(digit);
+            }
+            mouse.press(MouseButton::Left);
+        }
+        4 => mouse.release(MouseButton::Left),
+        5 => turn(&mut controllers, std::f32::consts::PI),
+        6 => mouse.press(MouseButton::Right),
+        7 => {
+            mouse.release(MouseButton::Right);
+            turn(&mut controllers, 0.);
+            let line = json!({"portals_facing": probe.started.elapsed().as_secs_f64()});
+            probe.out.write_all(format!("{line}\n").as_bytes()).unwrap();
+        }
+        _ => {
+            turn(&mut controllers, 0.);
+            return;
+        }
+    }
+    *stage += 1;
+    *since = Some(Instant::now());
 }
 
 /// `RUSTCRAFT_PERF_INVENTORY=SECS`: while the measure lasts, presses the key of the inventory
