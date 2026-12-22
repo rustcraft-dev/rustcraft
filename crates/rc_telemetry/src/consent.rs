@@ -1,5 +1,6 @@
-//! Whether the player agreed to telemetry: their choice in this game, else that of their account,
-//! made on the website. Kept in `telemetry.json` of the game folder, apart from `video.ron`, which
+//! Whether the player agreed to telemetry: what they set on this device, else what their account
+//! says, made on the website. A device set apart from its account keeps its value while the two
+//! differ, and follows the account again once they agree (`Consent::settle`). Kept in `telemetry.json` of the game folder, apart from `video.ron`, which
 //! an older version of the game writes again without what it does not know: a refusal must last.
 
 use std::path::{Path, PathBuf};
@@ -9,11 +10,20 @@ use serde::{Deserialize, Serialize};
 /// The file of the game folder. The launcher shares it between its installations.
 pub const FILE: &str = "telemetry.json";
 
-/// What the player chose in this game.
+/// What the game sends, each with its own consent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Topic {
+    /// The performance data, the log and the crashes.
+    Performance,
+    /// The reports of `/claude`.
+    Claude,
+}
+
+/// What the player set on this device.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Choice {
-    /// As the account says; off without an account.
+    /// Nothing: as the account says; off without an account.
     #[default]
     Account,
     On,
@@ -30,16 +40,22 @@ pub struct AccountSays {
 
 /// The choices of `telemetry.json`: the performance data and the crashes (`choice`, `account`),
 /// then the reports of `/claude` (`claude`, `claude_account`), each with what the account said of
-/// it. A file of a version before the reports reads them as *My account*, unheard: off.
+/// it and the account it was set for. A file of a version before the reports reads them as
+/// following an account unheard: off.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Consent {
     pub choice: Choice,
     pub account: Option<AccountSays>,
+    /// The account logged in when `choice` was set: it holds for no other. None when it was set
+    /// logged out, or by a version before this field: it holds for every account.
+    pub choice_of: Option<String>,
     /// The player's choice for the reports of `/claude`.
     pub claude: Choice,
     /// What the account said last of the reports of `/claude` (its second switch).
     pub claude_account: Option<AccountSays>,
+    /// As `choice_of`, for `claude`.
+    pub claude_of: Option<String>,
 }
 
 impl Consent {
@@ -71,37 +87,85 @@ impl Consent {
 
     /// Whether telemetry is on for the player logged in as `account`.
     pub fn on(&self, account: Option<&str>) -> bool {
-        match self.choice {
-            Choice::On => true,
-            Choice::Off => false,
-            Choice::Account => self.account_on(account),
-        }
-    }
-
-    /// Whether `account` has it on, as far as it said.
-    pub fn account_on(&self, account: Option<&str>) -> bool {
-        said_on(self.account.as_ref(), account)
+        self.sends(Topic::Performance, account)
     }
 
     /// Whether the reports of `/claude` go for the player logged in as `account`: never logged
-    /// out, whatever the choice.
+    /// out, whatever was set.
     pub fn claude_on(&self, account: Option<&str>) -> bool {
-        account.is_some()
-            && match self.claude {
-                Choice::On => true,
-                Choice::Off => false,
-                Choice::Account => self.claude_account_on(account),
+        self.sends(Topic::Claude, account)
+    }
+
+    /// Whether `topic` goes for the player logged in as `account`.
+    pub fn sends(&self, topic: Topic, account: Option<&str>) -> bool {
+        if topic == Topic::Claude && account.is_none() {
+            return false;
+        }
+        self.set_apart(topic, account)
+            .unwrap_or_else(|| self.account_says(topic, account) == Some(true))
+    }
+
+    /// What `account` said of `topic`, none when it was not heard yet.
+    pub fn account_says(&self, topic: Topic, account: Option<&str>) -> Option<bool> {
+        let says = match topic {
+            Topic::Performance => &self.account,
+            Topic::Claude => &self.claude_account,
+        };
+        says.as_ref()
+            .filter(|says| Some(says.account.as_str()) == account)
+            .map(|says| says.on)
+    }
+
+    /// What this device was set to for `topic`, when that is not what `account` says: none when it
+    /// follows the account.
+    pub fn set_apart(&self, topic: Topic, account: Option<&str>) -> Option<bool> {
+        let (choice, of) = match topic {
+            Topic::Performance => (self.choice, &self.choice_of),
+            Topic::Claude => (self.claude, &self.claude_of),
+        };
+        let on = match choice {
+            Choice::Account => return None,
+            Choice::On => true,
+            Choice::Off => false,
+        };
+        let holds = of.is_none() || of.as_deref() == account;
+        (holds && self.account_says(topic, account) != Some(on)).then_some(on)
+    }
+
+    /// Sets `topic` on this device, for the player logged in as `account`; the value the account
+    /// has makes the device follow it again.
+    pub fn set(&mut self, topic: Topic, on: bool, account: Option<&str>) {
+        let choice = if on { Choice::On } else { Choice::Off };
+        let of = account.map(str::to_string);
+        match topic {
+            Topic::Performance => (self.choice, self.choice_of) = (choice, of),
+            Topic::Claude => (self.claude, self.claude_of) = (choice, of),
+        }
+        self.settle(account);
+    }
+
+    /// Forgets what this device was set to where `account` now says the same: from then on it
+    /// follows the account. Returns whether anything changed.
+    pub fn settle(&mut self, account: Option<&str>) -> bool {
+        let mut settled = false;
+        for topic in [Topic::Performance, Topic::Claude] {
+            let says = self.account_says(topic, account);
+            let (choice, of) = match topic {
+                Topic::Performance => (&mut self.choice, &mut self.choice_of),
+                Topic::Claude => (&mut self.claude, &mut self.claude_of),
+            };
+            let agrees = match choice {
+                Choice::Account => false,
+                Choice::On => says == Some(true),
+                Choice::Off => says == Some(false),
+            };
+            if agrees && (of.is_none() || of.as_deref() == account) {
+                (*choice, *of) = (Choice::Account, None);
+                settled = true;
             }
+        }
+        settled
     }
-
-    /// Whether `account` has its reports of `/claude` on, as far as it said.
-    pub fn claude_account_on(&self, account: Option<&str>) -> bool {
-        said_on(self.claude_account.as_ref(), account)
-    }
-}
-
-fn said_on(says: Option<&AccountSays>, account: Option<&str>) -> bool {
-    says.is_some_and(|says| says.on && Some(says.account.as_str()) == account)
 }
 
 /// Whether the game of `game_folder` sends its telemetry, read from its files now.
@@ -185,6 +249,64 @@ mod tests {
         assert!(performance.on(Some("a")) && !performance.claude_on(Some("a")));
     }
 
+    fn heard(topic: Topic, account: &str, on: bool, consent: &mut Consent) {
+        let says = Some(AccountSays {
+            account: account.into(),
+            on,
+        });
+        match topic {
+            Topic::Performance => consent.account = says,
+            Topic::Claude => consent.claude_account = says,
+        }
+        consent.settle(Some(account));
+    }
+
+    #[test]
+    fn a_device_set_apart_holds_until_the_account_agrees_then_follows_it() {
+        for topic in [Topic::Performance, Topic::Claude] {
+            let mut consent = Consent::default();
+            let a = Some("a");
+            heard(topic, "a", true, &mut consent);
+            assert!(consent.sends(topic, a), "a new device follows the account");
+            consent.set(topic, false, a);
+            assert_eq!(consent.set_apart(topic, a), Some(false));
+            heard(topic, "a", true, &mut consent);
+            assert!(!consent.sends(topic, a), "heard again, the refusal holds");
+
+            heard(topic, "a", false, &mut consent);
+            assert_eq!(consent.set_apart(topic, a), None);
+            heard(topic, "a", true, &mut consent);
+            assert!(consent.sends(topic, a), "it follows the account again");
+
+            consent.set(topic, false, a);
+            consent.set(topic, true, a);
+            assert_eq!(consent.set_apart(topic, a), None, "back to the same value");
+        }
+    }
+
+    #[test]
+    fn what_was_set_for_an_account_says_nothing_for_another_nor_logged_out() {
+        for topic in [Topic::Performance, Topic::Claude] {
+            let mut consent = Consent::default();
+            heard(topic, "a", false, &mut consent);
+            consent.set(topic, true, Some("a"));
+            assert!(consent.sends(topic, Some("a")));
+            assert!(!consent.sends(topic, None));
+            heard(topic, "b", false, &mut consent);
+            assert!(!consent.sends(topic, Some("b")));
+        }
+    }
+
+    #[test]
+    fn a_refusal_before_the_account_is_heard_is_kept() {
+        let mut consent = Consent::default();
+        consent.set(Topic::Performance, true, None);
+        assert!(consent.on(None), "the performance data goes logged out");
+        consent.set(Topic::Performance, false, None);
+        heard(Topic::Performance, "a", true, &mut consent);
+        assert!(!consent.on(Some("a")));
+    }
+
     #[test]
     fn a_file_of_before_the_claude_reports_reads_them_off() {
         let folder = tempfile::tempdir().unwrap();
@@ -195,7 +317,7 @@ mod tests {
         .unwrap();
         let consent = Consent::load(folder.path()).expect("an old file reads");
         assert_eq!(consent.choice, Choice::On);
-        assert!(consent.account_on(Some("a")));
+        assert!(consent.on(Some("a")));
         assert_eq!(consent.claude, Choice::Account);
         assert!(!consent.claude_on(Some("a")));
     }

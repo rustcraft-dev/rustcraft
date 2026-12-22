@@ -1,12 +1,12 @@
-//! Whether the game sends its telemetry: the player's choice in this game, else the one of their
-//! account, made on the website (`rc_telemetry::consent`). The game asks the hub what the account
+//! Whether the game sends its telemetry: what the player set on this device, else what their
+//! account says, set on the website (`rc_telemetry::consent`). The game asks the hub what the account
 //! says when it starts, when another account logs in, then every few minutes. The answer goes to
 //! `GraphicsSettings::perf_data`, which everything that measures and sends follows. A browser page
 //! measures nothing: there the answer says whether the page sends the hub its crashes
 //! (`web::report_crashes`).
 
 use bevy::prelude::*;
-use rc_telemetry::consent::{AccountSays, Choice, Consent};
+use rc_telemetry::consent::{AccountSays, Consent, Topic};
 use shared::GameFolderPaths;
 use uuid::Uuid;
 use web_time::{Duration, Instant};
@@ -91,15 +91,9 @@ pub fn account_id(account: &Account) -> Option<String> {
 }
 
 impl TelemetryConsent {
-    /// Keeps what the player chose in this game for the performance data.
-    pub fn choose(&mut self, choice: Choice, paths: &GameFolderPaths) {
-        self.0.choice = choice;
-        self.save(paths);
-    }
-
-    /// Keeps what the player chose in this game for the reports of `/claude`.
-    pub fn choose_claude(&mut self, choice: Choice, paths: &GameFolderPaths) {
-        self.0.claude = choice;
+    /// Keeps what the player set on this device for `topic`, logged in as `account` or not.
+    pub fn set(&mut self, topic: Topic, on: bool, account: &Account, paths: &GameFolderPaths) {
+        self.0.set(topic, on, account_id(account).as_deref());
         self.save(paths);
     }
 
@@ -149,6 +143,13 @@ fn ask_account(
                 if says.on { "on" } else { "off" }
             );
             consent.0.claude_account = Some(says);
+            changed = true;
+        }
+        // a device set to what its account now says follows it again
+        let id = account_id(&account);
+        let mut settled = consent.0.clone();
+        if settled.settle(id.as_deref()) {
+            consent.0 = settled;
             changed = true;
         }
         if changed {

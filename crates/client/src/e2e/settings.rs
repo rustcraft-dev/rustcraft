@@ -216,28 +216,31 @@ fn the_data_tab_keeps_the_claude_reports_apart_from_the_performance_data() {
     // the performance data left the Video tab
     h.open_tab_showing("Video", &render_distance());
     assert!(!h.is_visible(&L::lang("data.perf")));
-    let claude = || L::role_lang(Role::RadioGroup, "data.claude");
+    let performance = || L::role_lang(Role::Switch, "data.perf");
+    let claude = || L::role_lang(Role::Switch, "data.claude");
     h.click(&L::role_lang(Role::Tab, "settings.tab.data"));
     h.wait_for(&claude(), SCREEN);
     h.frames(3);
     h.assert_layout_sane();
-    assert!(h.is_visible(&L::role_lang(Role::RadioGroup, "data.perf")));
+    assert!(h.is_visible(&performance()));
     assert!(h.is_visible(&L::role_lang(Role::Button, "data.see_sent")));
-    // logged out, nothing goes, whatever is chosen
+    // logged out, the Claude reports cannot be turned on, the performance data can
     assert!(h.is_visible(&L::lang("data.state.no_account")));
-
-    h.click(&L::role_lang(Role::RadioButton, "common.on").within(claude()));
+    h.click(&claude());
+    h.click(&performance());
     h.frames(2);
     let saved: rc_telemetry::consent::Consent = serde_json::from_slice(
         &fs::read(h.folder().join(rc_telemetry::consent::FILE)).expect("the choice is saved"),
     )
     .unwrap();
-    assert_eq!(saved.claude, rc_telemetry::consent::Choice::On);
+    assert!(saved.on(None));
     assert_eq!(
-        saved.choice,
+        saved.claude,
         rc_telemetry::consent::Choice::Account,
         "the other choice stays"
     );
+    assert!(h.is_visible(&L::lang("data.state.on")));
+    h.snapshot("settings_data");
     assert!(
         h.is_visible(&L::lang("data.state.no_account")),
         "still logged out"

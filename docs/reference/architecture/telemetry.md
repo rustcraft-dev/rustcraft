@@ -6,13 +6,21 @@ limits, retention, admin pages): `apps/hub/README.md`, "Performance telemetry" a
 
 ## Who agreed
 
-`rc_telemetry::consent`. The choice of a game (Data → "Performance and crash data") is *My
-account*, *On* or *Off*. *My account*, the default, follows the switch of the account page of the
-website (`PUT /v1/account/telemetry`), which the game reads at its start, at a login and every 5
-minutes (`GET /v1/me`, `crates/client/src/perf_report/telemetry/consent.rs`). The choice and the last
-answer are in `telemetry.json` of the game folder, so a crash of the start is sent too. A player
-who had turned the performance data on before that file existed stays *On*. Logged out, *My
-account* sends nothing.
+`rc_telemetry::consent`. The switch of the account page of the website (`PUT
+/v1/account/telemetry`) is the value every device starts with; the game reads it at its start, at a
+login and every 5 minutes (`GET /v1/me`, `crates/client/src/perf_report/telemetry/consent.rs`). The
+game's own switch (Data → "Performance and crash data") shows whether this device sends, and
+flipping it sets this device apart:
+
+- set apart, the device keeps its value whatever the account says, while the two differ;
+- once the account says the same as the device, the device follows it again (`Consent::settle`);
+- what was set logged in to an account holds for that account only, not for another nor logged out;
+- logged out, nothing is sent unless the switch is turned on there.
+
+What was set (`choice`: `account` for a device that follows, `on` or `off`, and `choice_of`, the
+account it was set for) and the last answer are in `telemetry.json` of the game folder, so a crash
+of the start is sent too. A player who had turned the performance data on before that file existed
+stays on.
 
 The launcher shares `telemetry.json` between its installations, with the other settings.
 
@@ -84,8 +92,8 @@ pages. It is the contract between the game (`crates/`) and the hub (`apps/hub/sr
 
 ### Who agreed
 
-A second choice of `telemetry.json`, apart from the performance one and with the same values:
-*My account* (the default), *On*, *Off*. Logged out, nothing is sent, whatever the choice.
+A second choice of `telemetry.json` (`claude`, `claude_of`), apart from the performance one and
+with the same rules. Logged out, nothing is sent, whatever was set, and the switch is disabled.
 
 - The account's switch is the second one of the account page of the website,
   `PUT /v1/account/claude-reports` with `{"on": true|false}`; it is off for every account until
@@ -93,12 +101,12 @@ A second choice of `telemetry.json`, apart from the performance one and with the
 - The game reads it where it reads the performance one: `GET /v1/me` answers
   `"claude_reports": true|false` beside `"telemetry"` (a hub that does not know leaves it out:
   the game keeps what it was told last).
-- *My account* sends when the last answer was `true`; *On* sends whatever the account says;
-  *Off* never sends.
+- a report says as its `consent` whether the device follows the account (`account`) or was set on
+  apart from it (`on`): the hub refuses the first when the account has it off.
 
 ### In the game
 
-The settings' Data tab holds both choices, each with a line that says what goes now and a note
+The settings' Data tab holds both switches, each with a line that says what goes now and a note
 that says what it is, and "See what was sent", which opens `agent/sent/`. There is no button to
 erase what was sent (the one of the performance data went with it).
 `crates/client/src/perf_report/telemetry/claude.rs` runs a thread that, once a minute while the

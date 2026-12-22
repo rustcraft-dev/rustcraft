@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use bevy::prelude::*;
 use rc_telemetry::claude::{self, Folders, Sent};
-use rc_telemetry::consent::{AccountKey, Choice, Consent};
+use rc_telemetry::consent::{AccountKey, Consent, Topic};
 use rc_telemetry::hub::HubLink;
 use shared::GameFolderPaths;
 
@@ -48,11 +48,8 @@ fn agreed(game_folder: &Path) -> Option<(&'static str, HubLink)> {
     if !consent.claude_on(Some(&account.account)) {
         return None;
     }
-    let word = if consent.claude == Choice::On {
-        "on"
-    } else {
-        "account"
-    };
+    let set_here = consent.set_apart(Topic::Claude, Some(&account.account));
+    let word = if set_here.is_some() { "on" } else { "account" };
     Some((
         word,
         HubLink {

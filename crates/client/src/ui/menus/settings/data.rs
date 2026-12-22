@@ -1,15 +1,18 @@
-//! The Data tab of the settings: what the game sends to the hub, each on the player's choice,
-//! *My account* (what the account page of the website says), *On* or *Off*. The performance and
-//! crash data first, then the reports of `/claude`, each with a line that says what goes now and
-//! a note that says what it is; then the way to see what was sent. There is no way to erase
-//! what was sent from here: the hub keeps it for a time, and deleting the account erases it.
+//! The Data tab of the settings: what the game sends to the hub, each with a switch that shows
+//! whether it goes from this device. The account page of the website gives the value a device
+//! starts with, and a device may be set apart from it (`rc_telemetry::consent`). The performance
+//! and crash data first, then the reports of `/claude`, each with a line that says what goes now
+//! and why, and a note that says what it is; then the way to see what was sent. There is no way
+//! to erase what was sent from here: the hub keeps it for a time, and deleting the account erases
+//! it.
 
 use crate::i18n::tr;
 use bevy::{
     prelude::*,
+    ui::InteractionDisabled,
     ui_widgets::{observe, Activate},
 };
-use rc_telemetry::consent::{Choice, Consent};
+use rc_telemetry::consent::{Consent, Topic};
 use shared::GameFolderPaths;
 
 use super::interface::spawn_row;
@@ -18,68 +21,55 @@ use crate::perf_report::telemetry::consent::{account_id, TelemetryConsent};
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::list::spawn_scroll_page;
-use crate::ui::widgets::segmented::{spawn_segmented, SegmentChange, Segmented};
 use crate::ui::widgets::slider::LABEL_WIDTH;
+use crate::ui::widgets::switch::{spawn_switch, Switch, SwitchChange};
 use crate::web::IS_WEB;
 
-/// What the game sends, each with its choice.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Sent {
-    /// The performance data, the log and the crashes.
-    Performance,
-    /// The reports of `/claude`.
-    Claude,
-}
-
-/// The line under a choice that says what goes now (`show_states`).
+/// The switch of what is sent.
 #[derive(Component)]
-pub struct SentState(pub Sent);
+pub struct SentSwitch(pub Topic);
 
-/// The choices, in the order of their control.
-const CHOICES: [Choice; 3] = [Choice::Account, Choice::On, Choice::Off];
+/// The line under a switch that says what goes now, and why (`show_states`).
+#[derive(Component)]
+pub struct SentState(pub Topic);
 
-impl Sent {
-    fn label(self) -> &'static str {
-        match self {
-            Sent::Performance => tr("data.perf"),
-            Sent::Claude => tr("data.claude"),
-        }
-    }
-
-    fn note(self) -> &'static str {
-        match self {
-            Sent::Performance => tr("data.perf.note"),
-            Sent::Claude => tr("data.claude.note"),
-        }
-    }
-
-    fn choice(self, consent: &Consent) -> Choice {
-        match self {
-            Sent::Performance => consent.choice,
-            Sent::Claude => consent.claude,
-        }
+fn label(topic: Topic) -> &'static str {
+    match topic {
+        Topic::Performance => tr("data.perf"),
+        Topic::Claude => tr("data.claude"),
     }
 }
 
-/// What the line under the choice of `sent` says, as the player chose and the account said.
-pub fn state_key(sent: Sent, consent: &Consent, account: Option<&str>) -> &'static str {
-    // the reports of `/claude` never go logged out; the performance data does, when asked
-    let needs_account = sent == Sent::Claude || sent.choice(consent) == Choice::Account;
-    match sent.choice(consent) {
-        Choice::Off => "data.state.off",
-        _ if account.is_none() && needs_account => "data.state.no_account",
-        Choice::On => "data.state.on",
-        Choice::Account => {
-            let on = match sent {
-                Sent::Performance => consent.account_on(account),
-                Sent::Claude => consent.claude_account_on(account),
-            };
-            if on {
-                "data.state.account_on"
-            } else {
-                "data.state.account_off"
-            }
-        }
+fn note(topic: Topic) -> &'static str {
+    match topic {
+        Topic::Performance => tr("data.perf.note"),
+        Topic::Claude => tr("data.claude.note"),
+    }
+}
+
+/// Whether the switch of `topic` can be flipped: the reports of `/claude` never go logged out.
+fn can_set(topic: Topic, account: Option<&str>) -> bool {
+    topic == Topic::Performance || account.is_some()
+}
+
+/// What the line under the switch of `topic` says, as the device was set and the account said.
+pub fn state_key(topic: Topic, consent: &Consent, account: Option<&str>) -> &'static str {
+    if !can_set(topic, account) {
+        return "data.state.no_account";
+    }
+    let on = consent.sends(topic, account);
+    if account.is_none() {
+        return if on {
+            "data.state.on"
+        } else {
+            "data.state.off"
+        };
+    }
+    match (on, consent.set_apart(topic, account).is_some()) {
+        (true, false) => "data.state.account_on",
+        (false, false) => "data.state.account_off",
+        (true, true) => "data.state.device_on",
+        (false, true) => "data.state.device_off",
     }
 }
 
@@ -94,7 +84,7 @@ fn note_node() -> Node {
     }
 }
 
-/// Spawns the choices of what is sent, each with its line and its note, then the way to see what
+/// Spawns the switches of what is sent, each with its line and its note, then the way to see what
 /// was sent, under `panel_of_tab`.
 pub fn spawn_data_tab(
     commands: &mut Commands,
@@ -106,7 +96,7 @@ pub fn spawn_data_tab(
     commands.entity(frame).insert(ChildOf(panel_of_tab));
     let consent = consent.map(|consent| consent.0.clone()).unwrap_or_default();
     let account = account.and_then(account_id);
-    for sent in [Sent::Performance, Sent::Claude] {
+    for topic in [Topic::Performance, Topic::Claude] {
         let column = commands
             .spawn((
                 Node {
@@ -117,32 +107,27 @@ pub fn spawn_data_tab(
                 ChildOf(panel),
             ))
             .id();
-        let row = spawn_row(commands, column, sent.label(), &font);
-        let segmented = Segmented {
-            label: sent.label(),
-            options: &[tr("data.account"), tr("common.on"), tr("common.off")],
-            selected: CHOICES
-                .iter()
-                .position(|c| *c == sent.choice(&consent))
-                .unwrap_or(0),
-        };
-        let group = spawn_segmented(commands, &segmented, font.clone());
-        let mut control = commands.entity(group);
-        control.insert(ChildOf(row));
-        match sent {
-            Sent::Performance => control.observe(choose_perf_data),
-            Sent::Claude => control.observe(choose_claude_reports),
-        };
+        let row = spawn_row(commands, column, label(topic), &font);
+        commands.entity(row).with_children(|parent| {
+            let on = consent.sends(topic, account.as_deref());
+            let disabled = !can_set(topic, account.as_deref());
+            let switch = spawn_switch(parent, label(topic), on, disabled);
+            parent
+                .commands()
+                .entity(switch)
+                .insert(SentSwitch(topic))
+                .observe(set_sent);
+        });
         commands.spawn((
-            SentState(sent),
-            Text::new(tr(state_key(sent, &consent, account.as_deref()))),
+            SentState(topic),
+            Text::new(tr(state_key(topic, &consent, account.as_deref()))),
             note_font(),
             TextColor(theme::text()),
             note_node(),
             ChildOf(column),
         ));
         commands.spawn((
-            Text::new(sent.note()),
+            Text::new(note(topic)),
             note_font(),
             TextColor(theme::muted()),
             note_node(),
@@ -183,37 +168,49 @@ pub fn spawn_data_tab(
     ));
 }
 
-/// Applies and saves whether the game measures its performance, for the report on the PC and
-/// for the hub (`perf_report`, `perf_report::telemetry`): both start or stop at once
-/// (`telemetry::consent`).
-fn choose_perf_data(
-    change: On<SegmentChange>,
+/// Applies and saves whether this device sends what the switch flipped is for. The performance is
+/// measured, for the report on the PC and for the hub, or no longer, at once
+/// (`telemetry::consent`); the reports of `/claude` read it at their next turn
+/// (`perf_report::telemetry::claude`).
+fn set_sent(
+    change: On<SwitchChange>,
+    switches: Query<&SentSwitch>,
     mut consent: ResMut<TelemetryConsent>,
+    account: Option<Res<Account>>,
     paths: Res<GameFolderPaths>,
 ) {
-    consent.choose(CHOICES[change.index], &paths);
+    if let Ok(switch) = switches.get(change.entity) {
+        let account = account.as_deref().unwrap_or(&Account::LoggedOut);
+        consent.set(switch.0, change.value, account, &paths);
+    }
 }
 
-/// Applies and saves whether the game sends the reports of `/claude`
-/// (`perf_report::telemetry::claude`), which reads the choice at its next turn.
-fn choose_claude_reports(
-    change: On<SegmentChange>,
-    mut consent: ResMut<TelemetryConsent>,
-    paths: Res<GameFolderPaths>,
-) {
-    consent.choose_claude(CHOICES[change.index], &paths);
-}
-
-/// Keeps the lines under the choices up to date with the choices and the account.
+/// Keeps the switches and the lines under them up to date with what was set and the account,
+/// which may answer or change while the tab is open.
 pub(super) fn show_states(
     consent: Option<Res<TelemetryConsent>>,
     account: Option<Res<Account>>,
+    mut switches: Query<(Entity, &SentSwitch, &mut Switch, Has<InteractionDisabled>)>,
     mut states: Query<(&SentState, &mut Text)>,
+    mut commands: Commands,
 ) {
     let consent = consent.map(|consent| consent.0.clone()).unwrap_or_default();
     let account = account.as_deref().and_then(account_id);
+    let account = account.as_deref();
+    for (entity, topic, mut switch, disabled) in &mut switches {
+        let on = consent.sends(topic.0, account);
+        if switch.value != on {
+            switch.value = on;
+        }
+        let can_set = can_set(topic.0, account);
+        if can_set && disabled {
+            commands.entity(entity).remove::<InteractionDisabled>();
+        } else if !can_set && !disabled {
+            commands.entity(entity).insert(InteractionDisabled);
+        }
+    }
     for (state, mut text) in &mut states {
-        let says = tr(state_key(state.0, &consent, account.as_deref()));
+        let says = tr(state_key(state.0, &consent, account));
         if text.0 != says {
             text.0 = says.to_string();
         }
@@ -258,35 +255,44 @@ mod tests {
     }
 
     #[test]
-    fn the_line_says_nothing_goes_without_a_yes_and_claude_never_logged_out() {
-        let default = Consent::default();
-        for sent in [Sent::Performance, Sent::Claude] {
-            assert_eq!(
-                state_key(sent, &default, Some("a")),
-                "data.state.account_off"
-            );
-            assert_eq!(state_key(sent, &default, None), "data.state.no_account");
+    fn the_line_says_what_the_switch_shows_and_whether_the_device_follows_its_account() {
+        let a = Some("a");
+        for topic in [Topic::Performance, Topic::Claude] {
+            for on in [false, true] {
+                let mut consent = Consent {
+                    account: says(on),
+                    claude_account: says(on),
+                    ..Default::default()
+                };
+                let follows = state_key(topic, &consent, a);
+                consent.set(topic, !on, a);
+                let apart = state_key(topic, &consent, a);
+                let expected = if on {
+                    ("data.state.account_on", "data.state.device_off")
+                } else {
+                    ("data.state.account_off", "data.state.device_on")
+                };
+                assert_eq!((follows, apart), expected);
+            }
         }
-        let on = Consent {
-            choice: Choice::On,
-            claude: Choice::On,
-            ..Default::default()
-        };
-        assert_eq!(state_key(Sent::Performance, &on, None), "data.state.on");
-        assert_eq!(state_key(Sent::Claude, &on, None), "data.state.no_account");
-        assert_eq!(state_key(Sent::Claude, &on, Some("a")), "data.state.on");
-        let heard = Consent {
-            account: says(true),
-            claude_account: says(false),
-            ..Default::default()
-        };
+    }
+
+    #[test]
+    fn logged_out_the_performance_can_be_set_and_the_claude_reports_cannot() {
+        let mut consent = Consent::default();
+        assert!(can_set(Topic::Performance, None) && !can_set(Topic::Claude, None));
         assert_eq!(
-            state_key(Sent::Performance, &heard, Some("a")),
-            "data.state.account_on"
+            state_key(Topic::Performance, &consent, None),
+            "data.state.off"
+        );
+        consent.set(Topic::Performance, true, None);
+        assert_eq!(
+            state_key(Topic::Performance, &consent, None),
+            "data.state.on"
         );
         assert_eq!(
-            state_key(Sent::Claude, &heard, Some("a")),
-            "data.state.account_off"
+            state_key(Topic::Claude, &consent, None),
+            "data.state.no_account"
         );
     }
 
@@ -297,7 +303,6 @@ mod tests {
             "data.perf.note",
             "data.claude",
             "data.claude.note",
-            "data.account",
             "data.see_sent",
             "data.see_sent.note",
             "data.state.off",
@@ -305,6 +310,8 @@ mod tests {
             "data.state.no_account",
             "data.state.account_on",
             "data.state.account_off",
+            "data.state.device_on",
+            "data.state.device_off",
             "settings.tab.data",
         ];
         for key in keys {
