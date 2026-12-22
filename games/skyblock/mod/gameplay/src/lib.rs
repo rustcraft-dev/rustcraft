@@ -279,6 +279,12 @@ struct Skyblock {
     traveller: bool,
     /// The cells the bots tried to lay a block in, in vain: left for the round.
     skipped: BTreeSet<[i32; 3]>,
+    /// The plots a bot left for a while, each with the tick it tries again at.
+    #[serde(default)]
+    fallow: Vec<([i32; 3], u64)>,
+    /// What each bot is at, until it chooses again.
+    #[serde(skip)]
+    tasks: Vec<(PlayerId, bots::Task)>,
     /// For each island, the level of Expansion of its widening (`bots::widening`) and the cell
     /// of it its bot found to lay last (its length when none): a bot's tick reads the cells from
     /// there only. Read again from the first once a second, and when a player places or breaks
@@ -866,6 +872,8 @@ impl Game for Skyblock {
             order: None,
             traveller: false,
             skipped: BTreeSet::new(),
+            fallow: Vec::new(),
+            tasks: Vec::new(),
             widened: RefCell::new(Vec::new()),
         }
     }
@@ -939,6 +947,8 @@ impl Game for Skyblock {
             .collect();
         self.placed.clear();
         self.skipped.clear();
+        self.fallow.clear();
+        self.tasks.clear();
         self.rescan_widening(None);
         self.rounds += 1;
         self.draw = Draw(self.rounds.wrapping_mul(0x5851_F42D_4C95_7F2D) ^ ctx.now());
@@ -1123,6 +1133,8 @@ impl Game for Skyblock {
         self.sides.clear();
         self.placed.clear();
         self.skipped.clear();
+        self.fallow.clear();
+        self.tasks.clear();
         self.rescan_widening(None);
         self.timeline.clear();
         self.fired = 0;

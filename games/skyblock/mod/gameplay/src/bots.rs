@@ -46,8 +46,8 @@ const BLOCK_SLOT: u8 = 1;
 const USED_SLOT: u8 = 2;
 const HOE_SLOT: u8 = 3;
 /// The ticks between two looks of a farmer over its field, and between two checks that what it
-/// is to use is in its hand.
-const FIELD_TICKS: u64 = 10;
+/// is to use is in its hand; the first a multiple of `THINK_TICKS`, the ticks it chooses at.
+const FIELD_TICKS: u64 = 3 * THINK_TICKS;
 const HAND_TICKS: u64 = 20;
 /// The seeds a farmer keeps to sow.
 const SEEDS_KEPT: u32 = 8;
@@ -66,6 +66,8 @@ const CRAFT_SECS: u64 = 12;
 const CRAFT_STAGGER: u64 = 2;
 /// The ticks between two purchases of a bot at its merchant.
 const BUY_TICKS: u64 = 15;
+/// How often a bot chooses what it does, in ticks.
+const THINK_TICKS: u64 = 3;
 /// How near its merchant a bot trades (the game's reach is 6 blocks).
 const SHOP_NEAR: f32 = 4.0;
 /// The ticks a bot tries a cell before it passes to the next.
@@ -73,6 +75,11 @@ const CELL_TICKS: u64 = 6 * TICKS_PER_SECOND;
 /// The ticks a bot keeps its right button up as it comes to a new cell: a click that used an
 /// item (the hoe) counts until the button is let go, and nothing is laid nor used before.
 const RELEASE_TICKS: u64 = 6;
+/// A bot that uses an item clicks for the first half of so many ticks, then lets go: a button
+/// held uses it once only (compost, stage after stage).
+const CLICK_TICKS: u64 = 24;
+/// How long a farmer leaves a plot it could not work: a season, not the round.
+const FALLOW_TICKS: u64 = 20 * TICKS_PER_SECOND;
 /// The cobblestone a bot gathers before it builds with it, or sells it.
 const BATCH: u32 = 16;
 /// The salts of its draws.
@@ -86,12 +93,16 @@ const STYLE: u64 = 0x5B03;
 const BUILDING: u32 = 1;
 const SELLING: u32 = 2;
 const PAUSED: u32 = 4;
+/// The chore of the plot it is at (`Chore`), from `CHORE_SHIFT` on.
+const CHORE: u32 = 0b111 << CHORE_SHIFT;
+const CHORE_SHIFT: u32 = 4;
 const BATCH_SHIFT: u32 = 8;
 /// The chance, each tick it might hesitate, that a bot stands a moment.
 const PAUSE_CHANCE: f32 = 0.01;
 
 /// What a bot does now.
-enum Task {
+#[derive(Clone, Debug)]
+pub(crate) enum Task {
     /// At its merchant, to run the offer `id`.
     Trade(u32),
     /// A block laid in a cell, from over a top block.
@@ -242,11 +253,31 @@ impl Skyblock {
             }
         }
         let before = mind.cell;
-        let task = self.bot_task(ctx, index, &mut mind, now);
-        ctx.set_mind(bot, mind);
+        // it chooses a few times a second, the bots each in turn, and keeps at it in between: to
+        // count what it holds and look over its island is most of its cost
+        let kept = self.tasks.iter().position(|&(of, _)| of == bot);
+        let thinks = (now + index as u64).is_multiple_of(THINK_TICKS);
+        let task = match kept {
+            Some(at) if !thinks => self.tasks[at].1.clone(),
+            _ => {
+                let task = self.bot_task(ctx, index, &mut mind, now);
+                ctx.set_mind(bot, mind);
+                match kept {
+                    Some(at) => self.tasks[at].1 = task.clone(),
+                    None => self.tasks.push((bot, task.clone())),
+                }
+                task
+            }
+        };
+        let island = common::island_of(self.islanders[index].team);
         match task {
             Task::Skip(cell) => {
-                self.skipped.insert(cell);
+                if island.field().iter().any(|&(plot, _)| plot == cell) {
+                    self.fallow.push((cell, now + FALLOW_TICKS));
+                } else {
+                    self.skipped.insert(cell);
+                }
+                self.tasks.retain(|&(of, _)| of != bot);
                 return standing();
             }
             // what it lays or uses put in its hotbar before it goes, and again when its hand does
@@ -268,13 +299,13 @@ impl Skyblock {
             now + CELL_TICKS >= mind.until + RELEASE_TICKS
                 && wanted.is_none_or(|name| players::held(bot) == Some(item(name)))
         };
-        let island = common::island_of(self.islanders[index].team);
         match task {
             Task::Trade(id) => {
                 let stand = island.shop_stand();
                 let near = bot_ai::across(feet, over(stand)) <= SHOP_NEAR;
                 if near && now.is_multiple_of(BUY_TICKS) {
                     let _ = self.buy(ctx, bot, Some(id));
+                    self.tasks.retain(|&(of, _)| of != bot);
                     self.tidy(ctx, index, None);
                 }
                 Orders {
@@ -288,13 +319,19 @@ impl Skyblock {
                 stand,
                 slot,
                 item: wanted,
-            } => Orders {
-                goal: Some(over(stand)),
-                place: click(wanted).then(|| pos(cell)),
-                sneak: bot_ai::across(feet, over(stand)) < 1.5,
-                slot: Some(slot),
-                ..standing()
-            },
+            } => {
+                let away = bot_ai::across(feet, over(stand));
+                // a cell beside the block it stands on: it leans out over the edge, sneaking, from
+                // where it sees the face it lays the block against
+                let leans = cell[1] == stand[1] && away < 1.0;
+                Orders {
+                    goal: Some(over(if leans { cell } else { stand })),
+                    place: click(wanted).then(|| pos(cell)),
+                    sneak: away < 1.5,
+                    slot: Some(slot),
+                    ..standing()
+                }
+            }
             Task::Use {
                 on,
                 stand,
@@ -302,10 +339,12 @@ impl Skyblock {
                 item: wanted,
             } => {
                 let near = bot_ai::across(feet, over(stand)) < 1.0;
+                // a crop is low, the soil is not
+                let up = if wanted == Some("compost") { 0.3 } else { 0.9 };
                 Orders {
                     goal: Some(over(stand)),
-                    look_at: near.then(|| at_block(on, 0.9)),
-                    use_item: near && click(wanted),
+                    look_at: near.then(|| at_block(on, up)),
+                    use_item: near && click(wanted) && now % CLICK_TICKS < CLICK_TICKS / 2,
                     slot: Some(slot),
                     ..standing()
                 }
@@ -568,7 +607,7 @@ impl Skyblock {
         let hoe = holds.count("stone_hoe") > 0;
         let compost = holds.count("compost") > 0;
         let chore = |&(cell, stand): &([i32; 3], [i32; 3])| {
-            if self.skipped.contains(&cell) {
+            if self.fallow.iter().any(|&(plot, _)| plot == cell) {
                 return None;
             }
             let chore = styles::chore(self.plot(cell), hoe, seed.is_some(), compost)?;
@@ -577,6 +616,12 @@ impl Skyblock {
         let (cell, stand, chore) = on
             .and_then(chore)
             .or_else(|| field.iter().find_map(chore))?;
+        // each chore has its own time: a plot reaped slowly is sown all the same
+        let doing = (chore as u32 + 1) << CHORE_SHIFT;
+        if mind.step & CHORE != doing {
+            mind.step = (mind.step & !CHORE) | doing;
+            mind.cell = None;
+        }
         let [x, y, z] = cell;
         let task = match chore {
             Chore::Till => Task::Use {
@@ -590,6 +635,14 @@ impl Skyblock {
                 stand,
                 slot: USED_SLOT,
                 item: Some("compost"),
+            },
+            // a carrot or a potato is planted by a click on the soil, not laid as a block: sneaking,
+            // as one who lays a block, it would be eaten
+            Chore::Sow if seed != Some("rye") => Task::Use {
+                on: [x, y - 1, z],
+                stand,
+                slot: USED_SLOT,
+                item: seed,
             },
             Chore::Sow => Task::Lay {
                 cell,
@@ -693,6 +746,8 @@ impl Skyblock {
     /// put in order. The bots craft a few ticks apart (`CRAFT_STAGGER`), so that the
     /// crafts of the eight islands do not all fall in one tick.
     pub(crate) fn bots_craft(&mut self, ctx: &mut Ctx, elapsed: u64) {
+        let now = ctx.elapsed_ticks();
+        self.fallow.retain(|&(_, until)| now < until);
         let every = CRAFT_SECS * TICKS_PER_SECOND;
         for index in 0..self.islanders.len() {
             let due = elapsed

@@ -1403,10 +1403,11 @@ fn skyblock_alone_with_a_bot() {
     });
 }
 
-/// A farmer of Skyblock tills its field and sows it: its button comes up between the hoe and the
-/// seed, which nothing lays otherwise. With an island for each bot, some of them farm.
+/// A farmer of Skyblock tills its field, sows it (its button comes up between the hoe and the
+/// seed, which nothing lays otherwise), reaps it once ripe and sells the crop for coins. With an
+/// island for each bot, some of them farm.
 #[test]
-fn a_farmer_of_skyblock_sows_its_field() {
+fn a_farmer_of_skyblock_sows_reaps_and_sells() {
     let content = content();
     let hub = hub();
     let mut app = game_server(
@@ -1426,24 +1427,61 @@ fn a_farmer_of_skyblock_sows_its_field() {
     }
     until(&mut app, 60 * 20, "the go", playing);
     // the plots of the top level a crop stands on
-    let sown = |app: &App| {
+    let crops = |app: &App| -> Vec<(IVec3, BlockId)> {
         let chunks = &map(app).chunks;
-        let mut n = 0;
-        for x in -80..80 {
-            for z in -80..80 {
-                let soil = chunks.get_block(IVec3::new(x, 64, z));
-                if soil.is_some_and(|b| b.id == shared::world::BlockId::TilledSoil) {
-                    n += usize::from(chunks.get_block(IVec3::new(x, 65, z)).is_some());
-                }
-            }
-        }
-        n
+        (-80..80)
+            .flat_map(|x| (-80..80).map(move |z| IVec3::new(x, 65, z)))
+            .filter(|&at| {
+                let soil = chunks.get_block(at - IVec3::Y);
+                soil.is_some_and(|b| b.id == BlockId::TilledSoil)
+            })
+            .filter_map(|at| Some((at, chunks.get_block(at)?.id)))
+            .collect()
     };
-    let saved = sown(&app);
+    let saved = crops(&app).len();
     until(&mut app, 8 * 60 * 20, "a plot sown by a bot", |app| {
         let now = app.world().resource::<server::ServerTime>().0;
-        now.is_multiple_of(20) && sown(app) > saved
+        now.is_multiple_of(20) && crops(app).len() > saved
     });
+    // a ripe crop taken, then a crop gone from the hands of a bot as coins come: a sale
+    let ripe = [
+        BlockId::RipeRye,
+        BlockId::RipeCarrots,
+        BlockId::RipePotatoes,
+    ];
+    let purse = |app: &App, bot: u64| {
+        let count = |name: &str| -> u32 {
+            let id = ItemId::from_name(name).unwrap();
+            let stacks = map(app).players[&bot].inventory.inner.values();
+            stacks.filter(|s| s.item_id == id).map(|s| s.nb).sum()
+        };
+        let grown = ["rye", "carrot", "potato"].map(count).iter().sum::<u32>();
+        (grown, count("sky_coin"))
+    };
+    let mut stood: Vec<IVec3> = Vec::new();
+    let mut held: std::collections::BTreeMap<u64, (u32, u32)> = Default::default();
+    let mut reaped = false;
+    for tick in 0..10 * 60 * 20 {
+        ticks(&mut app, 1);
+        if !reaped && tick % 20 == 0 {
+            let crops = crops(&app);
+            let ripe_at = |at: IVec3| crops.iter().any(|&(c, id)| c == at && ripe.contains(&id));
+            reaped = stood.iter().any(|&at| !ripe_at(at));
+            stood = crops
+                .iter()
+                .map(|c| c.0)
+                .filter(|&at| ripe_at(at))
+                .collect();
+        }
+        for bot in bots(&app) {
+            let (grown, coins) = purse(&app, bot);
+            let before = held.insert(bot, (grown, coins)).unwrap_or((grown, coins));
+            if reaped && grown < before.0 && coins > before.1 {
+                return;
+            }
+        }
+    }
+    panic!("no crop sold (reaped: {reaped})");
 }
 
 /// How long Skyblock's calls take in each tick of a round of its eight islands, seven of them
