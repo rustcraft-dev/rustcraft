@@ -36,7 +36,7 @@ export function globalCommands(): PaletteCommand[] {
 			requests.run({
 				kind: 'autoupdate.pause',
 				title: 'Pause the auto-update?',
-				description: 'The VPS stops deploying main by itself until it is resumed.',
+				description: 'The VPS stops deploying the new versions by itself until it is resumed.',
 				confirmLabel: 'Pause auto-update'
 			})
 		),
@@ -44,7 +44,7 @@ export function globalCommands(): PaletteCommand[] {
 			requests.run({
 				kind: 'autoupdate.resume',
 				title: 'Resume the auto-update?',
-				description: 'The VPS deploys main again on a green deploy-ok of Check.',
+				description: 'The VPS deploys the new versions by itself again.',
 				confirmLabel: 'Resume auto-update'
 			})
 		),

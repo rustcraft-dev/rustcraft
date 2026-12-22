@@ -139,6 +139,8 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("apps/android/**", ("mobile",)),
     # the executor of the web admin's actions, whose lists a test of the hub reads
     ("ops/systemd/rustcraft-actions.sh", ("hub",)),
+    # the updater of the machine, which apps/hub/scripts/test-update.sh tests
+    ("ops/systemd/rustcraft-update.sh", ("hub",)),
     # what goes to a machine: built and checked by the workflows that publish (Docker Image)
     ("ops/**", NONE),
     (".dockerignore", NONE),

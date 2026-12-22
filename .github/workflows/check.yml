@@ -548,6 +548,11 @@ jobs:
       if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
       run: cargo test --workspace
 
+    # What an update that fails, one cut off and a rollback leave in the database
+    - name: Test the updater of the machine
+      if: ${{ !cancelled() }}
+      run: scripts/test-update.sh
+
   hub-admin:
     needs: plan
     if: needs.plan.outputs.hub == 'true'
