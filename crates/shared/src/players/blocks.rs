@@ -617,7 +617,16 @@ pub fn simulate_player_block_interactions(
                                     }
                                 }
                             }
-                            player.place_wait_ms = PLACE_REPEAT_MS
+                            // The press that lays an anchor of a thread does not go on to call
+                            // its cabin, which would take the player away
+                            let anchor = at
+                                .and_then(|at| world_map.get_block(at))
+                                .is_some_and(|block| End::of(block.id).is_some());
+                            player.place_wait_ms = if anchor {
+                                UNTIL_RELEASED_MS
+                            } else {
+                                PLACE_REPEAT_MS
+                            }
                         }),
                     )
                 }

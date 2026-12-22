@@ -3,10 +3,11 @@ use bevy::transform::components::Transform;
 
 use super::*;
 use crate::messages::NetworkAction;
+use crate::players::blocks::{simulate_player_block_interactions, CallerType};
 use crate::players::movement::simulate_player_movement;
 use crate::world::solar::station::{alcove_cell, OrbitKind, Thread};
 use crate::world::solar::{round_test_system, test_system, PlanetClock};
-use crate::world::{BlockData, BlockDirection, BlockId, Bodies};
+use crate::world::{BlockData, BlockDirection, BlockId, Bodies, ItemId, ItemStack};
 
 /// The cell of the ground anchor of the tests, in the middle of the first sheet of a round
 /// Earth.
@@ -322,4 +323,64 @@ fn no_cabin_leaves_from_an_anchor_without_a_linked_thread() {
         Err(ThreadRefusal::Unlinked)
     );
     assert_eq!(player.footwork.cabin, None);
+}
+
+/// The bug caught: the right button held a moment too long (200 ms) on laying the second anchor
+/// of a thread, which the same press then used: the cabin took the player away to the other end.
+#[test]
+fn the_press_that_lays_an_anchor_does_not_call_its_cabin() {
+    let (mut world, orbital) = world(test_system());
+    let link = |world: &mut ChunkMap, ground: Option<IVec3>| {
+        let mut solar = (**world.solar().expect("a solar system")).clone();
+        solar.stations[0].thread = Thread {
+            orbital: Some(orbital),
+            ground,
+        };
+        world.set_bodies(Bodies::default().with_solar(Some(solar)));
+    };
+    link(&mut world, None);
+    world.remove_block(GROUND);
+    let stone = BlockData::new(BlockId::Stone, BlockDirection::Front);
+    world.set_block(GROUND - IVec3::Y, stone);
+
+    let mut player = standing_on_anchor(GROUND + IVec3::new(2, -1, 0));
+    let item = ItemId::from_name(End::Ground.block_name()).expect("the anchors of the pack space");
+    player.inventory.inner.insert(
+        0,
+        ItemStack {
+            item_id: item,
+            item_type: item.get_default_type(),
+            nb: 1,
+        },
+    );
+    let eye = player.standing_eyes();
+    let top = GROUND.as_vec3() + Vec3::new(0.5, 0.0, 0.5);
+    let camera = Transform::from_translation(eye).looking_at(top, Vec3::Y);
+    let mut tick = START;
+    let mut hold = |player: &mut Player, world: &mut ChunkMap, keys: &[NetworkAction]| {
+        tick += 1;
+        let input = PlayerFrameInput {
+            delta_ms: DELTA_MS,
+            inputs: keys.iter().cloned().collect(),
+            camera,
+            sim_tick: Some(tick),
+            ..Default::default()
+        };
+        simulate_player_block_interactions(player, world, &input, CallerType::Server);
+    };
+    let press = [NetworkAction::RightClick];
+
+    hold(&mut player, &mut world, &press);
+    let laid = world.get_block(GROUND).and_then(|block| End::of(block.id));
+    assert_eq!(laid, Some(End::Ground), "the anchor laid");
+    // the server links the thread
+    link(&mut world, Some(GROUND));
+    for _ in 0..crate::REALTIME_TICKS_PER_SECOND {
+        hold(&mut player, &mut world, &press);
+        assert_eq!(player.footwork.cabin, None, "taken away by the same press");
+    }
+    // released and pressed again, it is called
+    hold(&mut player, &mut world, &[]);
+    hold(&mut player, &mut world, &press);
+    assert!(player.footwork.cabin.is_some(), "the cabin called");
 }
