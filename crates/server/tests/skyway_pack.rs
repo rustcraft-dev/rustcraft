@@ -930,3 +930,47 @@ fn the_advanced_route_chosen_in_the_waiting_room_lends_each_stage_its_own_gear()
         "never a ghost of the classic course"
     );
 }
+
+/// The best of a route is no best on the other: a slower run of the route chosen between two
+/// rounds goes to the hub all the same, which was asked for the player's record on it.
+#[test]
+fn a_run_of_another_route_is_kept_though_slower_than_the_best_of_the_first() {
+    let content = content();
+    let hub = hub();
+    let mut game = Game::start(content.path(), &hub, &[(1, "ann")], &COURSE_00);
+    let ghosts = |verb: &str, course: &str| {
+        let route = format!("{verb} /v1/network/ghosts/{course}/{}", account(1));
+        hub.requests(&route).len()
+    };
+    let wait_ghost = |game: &mut Game, course: &str| {
+        let mut transfers = PendingTransfers::with_tokens();
+        let start = Instant::now();
+        while ghosts("PUT", course) == 0 {
+            game.mods
+                .network_answers(&mut game.world_map, &mut transfers);
+            assert!(start.elapsed() < WAIT_TIMEOUT, "never sent {course}");
+            thread::sleep(Duration::from_millis(10));
+        }
+    };
+    // a quick run of the classic route
+    game.begin();
+    for feet in &COURSE_00.points[1..] {
+        game.put(1, *feet);
+    }
+    wait_ghost(&mut game, "skyway-00");
+
+    // she plays again, on the advanced route, slower
+    game.tick(20, 1);
+    assert_eq!(game.command("again"), "");
+    game.tick(20, 1);
+    assert_eq!(game.command("option route advanced"), "");
+    game.begin();
+    let points = advanced().points;
+    assert_eq!(game.world_map.mod_spawns.get(&1), Some(&points[0]));
+    for feet in &points[1..] {
+        game.tick(40, 1);
+        game.put(1, *feet);
+    }
+    wait_ghost(&mut game, "skyway-advanced");
+    assert_eq!(ghosts("GET", "skyway-advanced"), 1, "her record asked");
+}

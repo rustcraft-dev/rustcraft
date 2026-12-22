@@ -169,9 +169,14 @@ impl Skyway {
         track_of(self.route, &self.course, &self.advanced)
     }
 
-    /// The route the waiting room chose, its course's time limit on the race.
-    fn choose_route(&mut self, ctx: &Ctx) {
-        self.route = Route::of(ctx.option(Route::OPTION));
+    /// The route the waiting room chose, its course's time limit on the race; the bests of
+    /// another route let go.
+    fn choose_route(&mut self, ctx: &mut Ctx) {
+        let route = Route::of(ctx.option(Route::OPTION));
+        if route != self.route {
+            self.race.forget_bests(ctx);
+            self.route = route;
+        }
         self.race.set_limit_secs(self.route.time_limit_secs());
     }
 
