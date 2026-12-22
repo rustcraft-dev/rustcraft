@@ -1074,7 +1074,7 @@
 	"wiki.tools.fishing": "horgászat",
 	"wiki.tools.bucket": "A {item} vizet és lávát szállít, és teheneket fej.",
 	"wiki.tools.compass": "A {item} az ágyhengerre mutat; a {depths} a parázs anya odújába.",
-	"wiki.tools.portal": "A {item} egy pár portált nyit bármilyen lapos falon, padlón vagy mennyezeten, akár 32 háztömbnyire is.",
+	"wiki.tools.portal": "A {item} egy pár portált nyit bármilyen lapos falon, padlón vagy mennyezeten, akár 128 háztömbnyire is.",
 	"wiki.weapons.title": "Fegyverek",
 	"wiki.weapons.description": "A rustcraft minden fegyvere: sebzés, újratöltés és sebzés másodpercenként, valamint az íj, számszeríj, pajzs és lándzsa.",
 	"wiki.weapons.kicker": "A puszta kéz 1 sebzést okoz. Egy ütés, mielőtt a fegyver feltöltődött volna, kevésbé hat.",

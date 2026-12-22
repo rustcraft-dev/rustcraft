@@ -1074,7 +1074,7 @@
 	"wiki.tools.fishing": "釣魚",
 	"wiki.tools.bucket": "{item}可盛裝水與熔岩，也能給奶牛擠奶。",
 	"wiki.tools.compass": "{item}指向你的鋪蓋；{depths}指向餘燼之母的巢穴。",
-	"wiki.tools.portal": "{item}可在 32 格以內的任意平坦牆面、地面或天花板上開啟一對傳送門。",
+	"wiki.tools.portal": "{item}可在 128 格以內的任意平坦牆面、地面或天花板上開啟一對傳送門。",
 	"wiki.weapons.title": "武器",
 	"wiki.weapons.description": "rustcraft 的全部武器：傷害、蓄力時間與每秒傷害，以及弓、弩、盾牌與長矛。",
 	"wiki.weapons.kicker": "空手造成 1 點傷害。武器蓄力未滿時出招會降低傷害。",

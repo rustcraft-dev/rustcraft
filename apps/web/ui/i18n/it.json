@@ -1074,7 +1074,7 @@
 	"wiki.tools.fishing": "la pesca",
 	"wiki.tools.bucket": "{item} trasporta acqua e lava e munge le mucche.",
 	"wiki.tools.compass": "{item} indica il tuo giaciglio; la {depths} indica la tana della Madre delle Braci.",
-	"wiki.tools.portal": "{item} apre una coppia di portali su qualsiasi parete, pavimento o soffitto piatto, fino a 32 blocchi di distanza.",
+	"wiki.tools.portal": "{item} apre una coppia di portali su qualsiasi parete, pavimento o soffitto piatto, fino a 128 blocchi di distanza.",
 	"wiki.weapons.title": "Armi",
 	"wiki.weapons.description": "Ogni arma di rustcraft: danno, ricarica e danno al secondo, oltre ad arco, balestra, scudo e lancia.",
 	"wiki.weapons.kicker": "A mani nude infliggi 1 danno. Un colpo dato prima che l'arma sia ricaricata infligge meno.",

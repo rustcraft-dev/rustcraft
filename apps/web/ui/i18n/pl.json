@@ -1074,7 +1074,7 @@
 	"wiki.tools.fishing": "wędkowanie",
 	"wiki.tools.bucket": "{item} przenosi wodę i lawę oraz doi krowy.",
 	"wiki.tools.compass": "{item} wskazuje twój śpiwór; {depths} wskazuje legowisko Matki Żaru.",
-	"wiki.tools.portal": "{item} otwiera parę portali na dowolnej płaskiej ścianie, podłodze lub suficie w zasięgu 32 bloków.",
+	"wiki.tools.portal": "{item} otwiera parę portali na dowolnej płaskiej ścianie, podłodze lub suficie w zasięgu 128 bloków.",
 	"wiki.weapons.title": "Broń",
 	"wiki.weapons.description": "Każda broń w rustcraft: obrażenia, ładowanie i obrażenia na sekundę, a także łuk, kusza, tarcza i włócznia.",
 	"wiki.weapons.kicker": "Goła ręka zadaje 1 obrażeń. Cios zadany przed pełnym naładowaniem broni zadaje mniej.",

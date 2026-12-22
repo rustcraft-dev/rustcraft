@@ -1074,7 +1074,7 @@
 	"wiki.tools.fishing": "釣り",
 	"wiki.tools.bucket": "{item}は水や溶岩を運び、牛から乳を搾る。",
 	"wiki.tools.compass": "{item}は自分の寝袋を、{depths}は残り火の母の巣を指す。",
-	"wiki.tools.portal": "{item}は最大32ブロック先の平らな壁・床・天井に一対のポータルを開く。",
+	"wiki.tools.portal": "{item}は最大128ブロック先の平らな壁・床・天井に一対のポータルを開く。",
 	"wiki.weapons.title": "武器",
 	"wiki.weapons.description": "rustcraftの全武器：ダメージ、クールダウン、秒間ダメージ、および弓・クロスボウ・盾・槍。",
 	"wiki.weapons.kicker": "素手は1ダメージ。チャージが戻る前に振るうと威力が落ちる。",

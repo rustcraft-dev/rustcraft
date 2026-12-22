@@ -985,7 +985,7 @@
 	"wiki.tools.fishing": "la pêche",
 	"wiki.tools.bucket": "{item} transporte l’eau et la lave, et trait les vaches.",
 	"wiki.tools.compass": "{item} pointe vers ton couchage ; la {depths} vers l’antre de la Mère des Braises.",
-	"wiki.tools.portal": "{item} ouvre une paire de portails sur n’importe quel mur, sol ou plafond plat, jusqu’à 32 blocs.",
+	"wiki.tools.portal": "{item} ouvre une paire de portails sur n’importe quel mur, sol ou plafond plat, jusqu’à 128 blocs.",
 	"wiki.weapons.title": "Armes",
 	"wiki.weapons.description": "Chaque arme de rustcraft : dégâts, recharge et dégâts par seconde, et l’arc, l’arbalète, le bouclier et la lance.",
 	"wiki.weapons.kicker": "Une main nue fait 1 de dégâts. Un coup porté avant que l’arme soit rechargée fait moins.",

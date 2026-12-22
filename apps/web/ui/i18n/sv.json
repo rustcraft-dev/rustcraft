@@ -1074,7 +1074,7 @@
 	"wiki.tools.fishing": "fiske",
 	"wiki.tools.bucket": "{item} bär vatten och lava, och mjölkar kor.",
 	"wiki.tools.compass": "{item} pekar mot din sovsäck; {depths} mot Glödmoderns lya.",
-	"wiki.tools.portal": "{item} öppnar ett par portaler på vilken plan vägg, golv eller tak som helst, upp till 32 block bort.",
+	"wiki.tools.portal": "{item} öppnar ett par portaler på vilken plan vägg, golv eller tak som helst, upp till 128 block bort.",
 	"wiki.weapons.title": "Vapen",
 	"wiki.weapons.description": "Varje vapen i rustcraft: skada, återladdning och skada per sekund, samt pilbåge, armborst, sköld och spjut.",
 	"wiki.weapons.kicker": "En bar hand gör 1 skada. Ett slag innan vapnet laddat om gör mindre.",

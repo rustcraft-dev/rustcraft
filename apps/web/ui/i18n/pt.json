@@ -1074,7 +1074,7 @@
 	"wiki.tools.fishing": "a pesca",
 	"wiki.tools.bucket": "{item} carrega água e lava, e ordenha vacas.",
 	"wiki.tools.compass": "{item} aponta para seu saco de dormir; a {depths}, para o covil da Mãe das Brasas.",
-	"wiki.tools.portal": "{item} abre um par de portais em qualquer parede, chão ou teto plano, até 32 blocos de distância.",
+	"wiki.tools.portal": "{item} abre um par de portais em qualquer parede, chão ou teto plano, até 128 blocos de distância.",
 	"wiki.weapons.title": "Armas",
 	"wiki.weapons.description": "Cada arma do rustcraft: dano, recarga e dano por segundo, além de arco, besta, escudo e lança.",
 	"wiki.weapons.kicker": "Mãos vazias causam 1 de dano. Um golpe dado antes de a arma recarregar causa menos.",

@@ -1074,7 +1074,7 @@
 	"wiki.tools.fishing": "rybaření",
 	"wiki.tools.bucket": "{item} přenáší vodu a lávu a dojí krávy.",
 	"wiki.tools.compass": "{item} ukazuje na tvůj spacák; {depths} na doupě Matky žhavců.",
-	"wiki.tools.portal": "{item} otevírá dvojici portálů na jakékoli rovné stěně, podlaze nebo stropu do vzdálenosti 32 bloků.",
+	"wiki.tools.portal": "{item} otevírá dvojici portálů na jakékoli rovné stěně, podlaze nebo stropu do vzdálenosti 128 bloků.",
 	"wiki.weapons.title": "Zbraně",
 	"wiki.weapons.description": "Všechny zbraně v rustcraft: poškození, nabití a poškození za sekundu, a dále luk, kuše, štít a kopí.",
 	"wiki.weapons.kicker": "Holá ruka dává 1 poškození. Úder před nabitím zbraně dává méně.",

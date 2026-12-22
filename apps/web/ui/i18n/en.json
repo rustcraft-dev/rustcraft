@@ -1074,7 +1074,7 @@
 	"wiki.tools.fishing": "fishing",
 	"wiki.tools.bucket": "{item} carries water and lava, and milks cows.",
 	"wiki.tools.compass": "{item} points to your bedroll; the {depths} to the Ember Mother's lair.",
-	"wiki.tools.portal": "{item} opens a pair of portals on any flat wall, floor or ceiling, up to 32 blocks away.",
+	"wiki.tools.portal": "{item} opens a pair of portals on any flat wall, floor or ceiling, up to 128 blocks away.",
 	"wiki.weapons.title": "Weapons",
 	"wiki.weapons.description": "Every weapon of rustcraft: damage, recharge and damage per second, and the bow, crossbow, shield and spear.",
 	"wiki.weapons.kicker": "A bare hand does 1 damage. A blow struck before the weapon has recharged does less.",

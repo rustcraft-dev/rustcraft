@@ -1074,7 +1074,7 @@
 	"wiki.tools.fishing": "la pesca",
 	"wiki.tools.bucket": "{item} transporta agua y lava, y ordeña vacas.",
 	"wiki.tools.compass": "{item} apunta a tu petate; la {depths}, a la guarida de la Madre de las Brasas.",
-	"wiki.tools.portal": "{item} abre un par de portales en cualquier pared, suelo o techo plano, hasta a 32 bloques.",
+	"wiki.tools.portal": "{item} abre un par de portales en cualquier pared, suelo o techo plano, hasta a 128 bloques.",
 	"wiki.weapons.title": "Armas",
 	"wiki.weapons.description": "Cada arma de rustcraft: daño, recarga y daño por segundo, además del arco, la ballesta, el escudo y la lanza.",
 	"wiki.weapons.kicker": "Un golpe a mano hace 1 de daño. Un golpe dado antes de que el arma recargue hace menos.",

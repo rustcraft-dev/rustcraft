@@ -1074,7 +1074,7 @@
 	"wiki.tools.fishing": "vissen",
 	"wiki.tools.bucket": "{item} vervoert water en lava, en melkt koeien.",
 	"wiki.tools.compass": "{item} wijst naar je slaapmat; het {depths} naar het hol van de Gloedmoeder.",
-	"wiki.tools.portal": "{item} opent een paar portalen op elke vlakke muur, vloer of plafond, tot 32 blokken ver.",
+	"wiki.tools.portal": "{item} opent een paar portalen op elke vlakke muur, vloer of plafond, tot 128 blokken ver.",
 	"wiki.weapons.title": "Wapens",
 	"wiki.weapons.description": "Elk wapen in rustcraft: schade, oplaadtijd en schade per seconde, plus boog, kruisboog, schild en speer.",
 	"wiki.weapons.kicker": "Een blote hand doet 1 schade. Een slag voordat het wapen weer opgeladen is doet minder.",

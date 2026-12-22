@@ -1074,7 +1074,7 @@
 	"wiki.tools.fishing": "memancing",
 	"wiki.tools.bucket": "{item} membawa air dan lava, serta memerah susu sapi.",
 	"wiki.tools.compass": "{item} menunjuk ke kasur gulungmu; {depths} menunjuk ke sarang Induk Bara.",
-	"wiki.tools.portal": "{item} membuka sepasang portal di dinding, lantai, atau langit-langit datar mana saja hingga jarak 32 blok.",
+	"wiki.tools.portal": "{item} membuka sepasang portal di dinding, lantai, atau langit-langit datar mana saja hingga jarak 128 blok.",
 	"wiki.weapons.title": "Senjata",
 	"wiki.weapons.description": "Semua senjata di rustcraft: kerusakan, waktu isi ulang, dan kerusakan per detik, ditambah busur, busur silang, perisai, dan tombak.",
 	"wiki.weapons.kicker": "Tangan kosong memberi 1 kerusakan. Pukulan sebelum senjata terisi ulang penuh memberi kerusakan lebih kecil.",

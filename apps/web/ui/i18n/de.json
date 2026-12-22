@@ -1074,7 +1074,7 @@
 	"wiki.tools.fishing": "Angeln",
 	"wiki.tools.bucket": "{item} trägt Wasser und Lava und melkt Kühe.",
 	"wiki.tools.compass": "{item} zeigt zu deinem Schlafsack; der {depths} zum Versteck der Glutmutter.",
-	"wiki.tools.portal": "{item} öffnet ein Portalpaar an jeder ebenen Wand, jedem Boden oder jeder Decke bis zu 32 Blöcke entfernt.",
+	"wiki.tools.portal": "{item} öffnet ein Portalpaar an jeder ebenen Wand, jedem Boden oder jeder Decke bis zu 128 Blöcke entfernt.",
 	"wiki.weapons.title": "Waffen",
 	"wiki.weapons.description": "Jede Waffe in rustcraft: Schaden, Aufladezeit und Schaden pro Sekunde sowie Bogen, Armbrust, Schild und Speer.",
 	"wiki.weapons.kicker": "Die bloße Hand macht 1 Schaden. Ein Schlag, bevor die Waffe aufgeladen ist, macht weniger.",

@@ -1074,7 +1074,7 @@
 	"wiki.tools.fishing": "balıkçılık",
 	"wiki.tools.bucket": "{item} su ve lav taşır, inek sağar.",
 	"wiki.tools.compass": "{item} uyku tulumunu gösterir; {depths} ise Köz Ana'nın inini.",
-	"wiki.tools.portal": "{item}, 32 blok uzağa kadar herhangi bir düz duvar, zemin veya tavanda bir çift portal açar.",
+	"wiki.tools.portal": "{item}, 128 blok uzağa kadar herhangi bir düz duvar, zemin veya tavanda bir çift portal açar.",
 	"wiki.weapons.title": "Silahlar",
 	"wiki.weapons.description": "rustcraft'taki her silah: hasar, dolum süresi ve saniye başına hasar, ayrıca yay, arbalet, kalkan ve mızrak.",
 	"wiki.weapons.kicker": "Çıplak el 1 hasar verir. Silah dolmadan indirilen bir darbe daha az hasar verir.",

@@ -1074,7 +1074,7 @@
 	"wiki.tools.fishing": "낚시",
 	"wiki.tools.bucket": "{item}은(는) 물과 용암을 담고 소젖을 짜요.",
 	"wiki.tools.compass": "{item}은(는) 내 침낭을, {depths}은(는) 잿불의 어머니 굴을 가리켜요.",
-	"wiki.tools.portal": "{item}은(는) 최대 32블록 거리의 평평한 벽, 바닥, 천장에 포털 한 쌍을 열어요.",
+	"wiki.tools.portal": "{item}은(는) 최대 128블록 거리의 평평한 벽, 바닥, 천장에 포털 한 쌍을 열어요.",
 	"wiki.weapons.title": "무기",
 	"wiki.weapons.description": "rustcraft의 모든 무기: 피해, 재충전, 초당 피해, 그리고 활·쇠뇌·방패·창.",
 	"wiki.weapons.kicker": "맨손은 피해 1이에요. 무기가 재충전되기 전에 휘두르면 피해가 줄어요.",

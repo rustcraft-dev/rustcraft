@@ -1074,7 +1074,7 @@
 	"wiki.tools.fishing": "câu cá",
 	"wiki.tools.bucket": "{item} đựng nước và dung nham, và dùng vắt sữa bò.",
 	"wiki.tools.compass": "{item} chỉ về túi ngủ của bạn; {depths} chỉ về hang ổ Mẹ Than Hồng.",
-	"wiki.tools.portal": "{item} mở một cặp cổng trên mọi tường, sàn hoặc trần phẳng, trong tầm 32 khối.",
+	"wiki.tools.portal": "{item} mở một cặp cổng trên mọi tường, sàn hoặc trần phẳng, trong tầm 128 khối.",
 	"wiki.weapons.title": "Vũ khí",
 	"wiki.weapons.description": "Mọi vũ khí của rustcraft: sát thương, thời gian hồi đòn và sát thương mỗi giây, cùng cung, nỏ, khiên và giáo.",
 	"wiki.weapons.kicker": "Tay không gây 1 sát thương. Đánh trước khi vũ khí hồi xong sẽ gây ít sát thương hơn.",
