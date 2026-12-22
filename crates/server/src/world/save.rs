@@ -14,7 +14,7 @@ use shared::world::{to_local_pos, MobId, ServerMob, WorldGenSettings, WorldRules
 use shared::TICKS_PER_SECOND;
 #[cfg(test)]
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use uuid::Uuid;
 
 #[derive(Message)]
@@ -74,7 +74,7 @@ pub fn save_world_system(
             let world_map = world_map.as_mut();
             if let Some(player) = world_map.players.get(id) {
                 queue_player_save(
-                    &mut world_map.players_to_save,
+                    &world_map.players_to_save,
                     player,
                     world_map.accounts.get(id),
                 );
@@ -93,7 +93,7 @@ pub fn save_world_system(
         let world_map = world_map.as_mut();
         for player in world_map.players.values() {
             let account = world_map.accounts.get(&player.id);
-            queue_player_save(&mut world_map.players_to_save, player, account);
+            queue_player_save(&world_map.players_to_save, player, account);
         }
     }
     let saves = save_requested || autosave_due;
@@ -198,7 +198,7 @@ fn queue_save(
             // put in by the writer, from `copied`
             ..WorldMeta::new(world_map.name.clone(), seed, tick, Default::default())
         },
-        players: std::mem::take(&mut world_map.players_to_save),
+        players: world_map.players_to_save.to_write(),
         mods,
         chunks,
         numbers: Arc::clone(&world_map.numbers),
@@ -269,12 +269,70 @@ pub fn player_file_stem(id: PlayerId, account: Option<&Uuid>) -> String {
     account.map_or_else(|| id.to_string(), Uuid::to_string)
 }
 
+/// The players whose files are still to be written, as they were when last queued, each by the
+/// name of its file without `.ron` (`player_file_stem`). The writer thread, which shares them,
+/// takes each away once its file is in place: a player who comes back before is given this state
+/// (`load_from_file::load_joining_player`), its file holding an older one, and a player whose
+/// file could not be written is written by the next save.
+#[derive(Clone, Debug, Default)]
+pub struct UnwrittenPlayers(Arc<Mutex<HashMap<String, Arc<Player>>>>);
+
+impl UnwrittenPlayers {
+    fn lock(&self) -> MutexGuard<'_, HashMap<String, Arc<Player>>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The last state of the player of the file `stem`, if it is still to be written.
+    pub fn get(&self, stem: &str) -> Option<Arc<Player>> {
+        self.lock().get(stem).cloned()
+    }
+
+    /// Those a save writes: all of them, as they are now.
+    fn to_write(&self) -> PlayersToWrite {
+        PlayersToWrite {
+            players: self
+                .lock()
+                .iter()
+                .map(|(stem, player)| (stem.clone(), Arc::clone(player)))
+                .collect(),
+            unwritten: self.clone(),
+        }
+    }
+}
+
+/// The players a save writes (`UnwrittenPlayers::to_write`).
+#[derive(Default)]
+pub struct PlayersToWrite {
+    pub players: Vec<(String, Arc<Player>)>,
+    unwritten: UnwrittenPlayers,
+}
+
+impl PlayersToWrite {
+    /// The file of the player at `index` is in place: it is no longer to be written, unless it
+    /// was queued again meanwhile.
+    pub fn written(&self, index: usize) {
+        let (stem, player) = &self.players[index];
+        let mut unwritten = self.unwritten.lock();
+        if unwritten
+            .get(stem)
+            .is_some_and(|last| Arc::ptr_eq(last, player))
+        {
+            unwritten.remove(stem);
+        }
+    }
+
+    /// None is to be written: the world is not saved.
+    pub fn discard(&self) {
+        (0..self.players.len()).for_each(|index| self.written(index));
+    }
+}
+
 /// Puts a copy of `player` among `players_to_save`: the next save hands it to the writer, which
 /// writes its file (`player_file`) and syncs it with the chunks. Syncing it alone took the tick
 /// several milliseconds, and writing out the files of all the players at an autosave more.
 /// `account` is the one of the player on a server in hub mode.
 pub fn queue_player_save(
-    players_to_save: &mut Vec<(String, Player)>,
+    players_to_save: &UnwrittenPlayers,
     player: &Player,
     account: Option<&Uuid>,
 ) {
@@ -282,7 +340,10 @@ pub fn queue_player_save(
     if crate::bots::is_bot(player.id) {
         return;
     }
-    players_to_save.push((player_file_stem(player.id, account), player.clone()));
+    let stem = player_file_stem(player.id, account);
+    players_to_save
+        .lock()
+        .insert(stem, Arc::new(player.clone()));
 }
 
 /// What the file of `player` holds: its own accessories, never those a game lent it, which
@@ -828,6 +889,128 @@ mod tests {
             );
 
             assert!(map.dirty_chunks.contains(&IVec3::ZERO));
+        }
+
+        /// A world saved in the folder of `tmp`, where the player 7 held diamonds when its file
+        /// was last written.
+        fn world_of_a_player(
+            tmp: &tempfile::TempDir,
+        ) -> (ServerWorldMap, shared::GameFolderPaths, std::path::PathBuf) {
+            let paths = shared::GameFolderPaths {
+                game_folder_path: tmp.path().into(),
+                assets_folder_path: tmp.path().into(),
+            };
+            let world = tmp.path().join(crate::world::data::SAVE_PATH).join("w");
+            std::fs::create_dir_all(world.join("players")).unwrap();
+            let map = world_map(1);
+            save_player_data(&holding(5), &world.join("players/7.ron")).unwrap();
+            (map, paths, world)
+        }
+
+        /// The player 7, holding `nb` diamonds.
+        fn holding(nb: u32) -> Player {
+            use shared::world::{ItemId, ItemStack};
+            let mut player = Player::new(7, "Ann".into(), Vec3::Y, Transform::default());
+            if nb > 0 {
+                let diamonds = ItemStack {
+                    item_id: ItemId::Diamond,
+                    item_type: ItemId::Diamond.get_default_type(),
+                    nb,
+                };
+                player.inventory.inner.insert(0, diamonds);
+            }
+            player
+        }
+
+        fn held(player: &Player) -> u32 {
+            player.inventory.inner.values().map(|stack| stack.nb).sum()
+        }
+
+        fn save(map: &mut ServerWorldMap, writer: &mut WorldWriter) {
+            let world = (WorldSeed(1), Default::default());
+            queue_save(map, world, 1, CLEAR, Vec::new(), writer);
+        }
+
+        #[test]
+        fn a_player_who_comes_back_before_its_file_is_written_is_as_it_left() {
+            use crate::world::load_from_file::load_joining_player;
+            use std::sync::mpsc::channel;
+
+            let tmp = tempfile::tempdir().unwrap();
+            let (mut map, paths, world) = world_of_a_player(&tmp);
+            // a writer that writes each save when told to, and tells when it is written
+            let (write, told) = channel::<()>();
+            let (done, written) = channel::<()>();
+            let mut writer = WorldWriter::spawn_with(move |job| {
+                told.recv().unwrap();
+                let outcome = crate::world::writer::write_job(&world, job);
+                assert!(outcome.is_complete());
+                done.send(()).unwrap();
+                outcome.failed_chunks
+            })
+            .unwrap();
+            let back = |map: &ServerWorldMap| {
+                held(&load_joining_player(map, 7, "Ann", None, &paths).unwrap())
+            };
+            assert_eq!(back(&map), 5, "from its file");
+
+            // it leaves, its diamonds in a chest
+            queue_player_save(&map.players_to_save, &holding(0), None);
+            assert_eq!(back(&map), 0, "no save is queued yet");
+            save(&mut map, &mut writer);
+            assert_eq!(back(&map), 0, "the save is not written yet");
+
+            // it left again with 2 of them while the first save is written
+            queue_player_save(&map.players_to_save, &holding(2), None);
+            write.send(()).unwrap();
+            written.recv().unwrap();
+            assert_eq!(back(&map), 2, "its file holds the state before");
+
+            save(&mut map, &mut writer);
+            write.send(()).unwrap();
+            written.recv().unwrap();
+            assert!(map.players_to_save.get("7").is_none(), "all is written");
+            assert_eq!(back(&map), 2, "from its file");
+        }
+
+        #[test]
+        fn a_player_whose_file_could_not_be_written_is_told_and_written_by_the_next_save() {
+            use crate::world::writer::write_job;
+
+            let tmp = tempfile::tempdir().unwrap();
+            let (mut map, _, world) = world_of_a_player(&tmp);
+            let complete = Arc::new(Mutex::new(Vec::new()));
+            let (sink, dir) = (complete.clone(), world.clone());
+            let mut writer = WorldWriter::spawn_with(move |job| {
+                let outcome = write_job(&dir, job);
+                sink.lock().unwrap().push(outcome.is_complete());
+                // the next save finds the disk well again
+                let _ = std::fs::remove_dir(dir.join("players/7.ron.tmp"));
+                outcome.failed_chunks
+            })
+            .unwrap();
+            std::fs::create_dir(world.join("players/7.ron.tmp")).unwrap();
+            queue_player_save(&map.players_to_save, &holding(2), None);
+            save(&mut map, &mut writer);
+            while !writer.is_idle() {
+                std::thread::yield_now();
+            }
+            save(&mut map, &mut writer);
+            drop(writer);
+
+            assert_eq!(*complete.lock().unwrap(), [false, true]);
+            let file = std::fs::read_to_string(world.join("players/7.ron")).unwrap();
+            assert_eq!(held(&ron::de::from_str(&file).unwrap()), 2);
+        }
+
+        #[test]
+        fn a_world_that_is_not_saved_keeps_no_player_who_left() {
+            let mut map = world_map(1);
+            let mut writer = WorldWriter::discarding().unwrap();
+            queue_player_save(&map.players_to_save, &holding(2), None);
+            save(&mut map, &mut writer);
+            drop(writer);
+            assert!(map.players_to_save.get("7").is_none());
         }
     }
 }

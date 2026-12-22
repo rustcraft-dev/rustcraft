@@ -43,7 +43,7 @@ use crate::network::transfer::{PendingTransfers, TransferRefused};
 use crate::network::world_commands;
 use crate::world::data::{ServerWorldMap, KEPT_CHUNKS_WAIT};
 use crate::world::generation::{WorldGeneration, WorldGenerator};
-use crate::world::load_from_file::load_player_data;
+use crate::world::load_from_file::load_joining_player;
 use crate::world::locate::Locator;
 use crate::world::portals::all_portals;
 use crate::world::save::SaveRequestEvent;
@@ -397,16 +397,7 @@ pub(super) fn auth_register_request(
         player.game_mode = world_map.game_mode;
         world_map.players.insert(client_id, player);
     } else if !world_map.players.contains_key(&client_id) {
-        let spawn = world_map.spawn;
-        match load_player_data(
-            &world_map.name,
-            &client_id,
-            username,
-            account,
-            spawn,
-            world_map.game_mode,
-            game_folder_paths,
-        ) {
+        match load_joining_player(world_map, client_id, username, account, game_folder_paths) {
             Ok(mut player) => {
                 shared::vehicles::aboard::come_back_aboard(&mut player, &world_map.chunks);
                 crate::mob::riding::come_back_riding(&mut player, &world_map.mobs);

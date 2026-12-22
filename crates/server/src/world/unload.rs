@@ -384,7 +384,7 @@ mod tests {
                     0,
                     Default::default()
                 ),
-                players: Vec::new(),
+                players: Default::default(),
                 mods: Vec::new(),
                 chunks: Vec::new(),
                 numbers: Default::default(),

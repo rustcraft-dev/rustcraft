@@ -13,11 +13,11 @@ use crate::world::block_numbers::read_mobs;
 use crate::world::chunk_files::{
     has_chunk_files, read_chunks_with, saved_areas, write_chunk, CHUNKS_DIR,
 };
-use crate::world::data::{world_dir, SAVE_PATH};
+use crate::world::data::{world_dir, ServerWorldMap, SAVE_PATH};
 use crate::world::format::{write_meta, WorldData, WorldMeta, FORMAT_VERSION, WORLD_FILE};
 use crate::world::generation::dungeon::region_of;
 use crate::world::legacy::{decode_chunk_v1, LegacyWorldData};
-use crate::world::save::player_file_stem;
+use crate::world::save::{player_file, player_file_stem};
 #[cfg(test)]
 use crate::world::{
     chunk_files::read_chunks,
@@ -351,6 +351,80 @@ fn sync_dir(dir: &Path) {
     }
 }
 
+/// The player `player_id` who joins the world `world_map`: as it left when its file is still to
+/// be written (`UnwrittenPlayers`), which holds an older state until then, else from its file
+/// (`load_player_data`).
+pub fn load_joining_player(
+    world_map: &ServerWorldMap,
+    player_id: PlayerId,
+    player_name: &str,
+    account: Option<Uuid>,
+    game_folder_paths: &GameFolderPaths,
+) -> Result<Player, String> {
+    let stem = player_file_stem(player_id, account.as_ref());
+    let unwritten = world_map.players_to_save.get(&stem);
+    let Some(unwritten) = unwritten else {
+        return load_player_data(
+            &world_map.name,
+            &player_id,
+            player_name,
+            account,
+            world_map.spawn,
+            world_map.game_mode,
+            game_folder_paths,
+        );
+    };
+    // through what its file will hold, so that it comes back the same either way
+    let contents = player_file(&unwritten).map_err(|err| err.to_string())?;
+    let mut player = Player::new(
+        player_id,
+        player_name.to_string(),
+        world_map.spawn,
+        Transform::default(),
+    );
+    restore(&mut player, read_player(&contents)?);
+    info!("Player {player_name} is back before its file {stem}.ron was written");
+    Ok(player)
+}
+
+/// The player the file of `contents` holds.
+fn read_player(contents: &str) -> Result<Player, String> {
+    // a block or an item of content that is gone holds its place
+    let _holding = HoldingPlaces::begin();
+    from_str::<Player>(contents).map_err(|err| err.to_string())
+}
+
+/// Gives `player`, new, what is worth persisting of `saved`, read from its file.
+fn restore(player: &mut Player, saved: Player) {
+    player.position = saved.position;
+    player.camera_transform = saved.camera_transform;
+    player.is_flying = saved.is_flying;
+    player.game_mode = saved.game_mode;
+    player.health = saved.health;
+    player.death_cause = saved.death_cause;
+    player.food = saved.food;
+    player.bottle = saved.bottle;
+    player.saturation = saved.saturation;
+    player.exhaustion = saved.exhaustion;
+    player.experience = saved.experience;
+    player.progress = saved.progress;
+    player.effects = saved.effects;
+    player.spellbook = saved.spellbook;
+    player.inventory = saved.inventory;
+    player.mod_data = saved.mod_data;
+    // Aboard a vehicle, on its deck, in its seat or in its bed: `aboard::come_back_aboard`
+    // puts it where the vehicle is now, up. A chair or a bed of the world is left, as ever.
+    player.deck = saved.deck;
+    player.sitting = saved.deck.and(saved.sitting);
+    player.sleeping = saved.deck.and(saved.sleeping);
+    // On its mount: `riding::come_back_riding` seats it where the mount is now
+    player.riding = saved.riding;
+    // A block is used only while the player is there
+    player.inventory.close_blocks();
+    // The wings were worn in the chest slot before they went on the back
+    player.inventory.wings_to_the_back();
+}
+
 /// Loads the saved player `player_id` of `world_name`, or a new player at `spawn`. A player of a
 /// server in hub mode has `account`: its file is named after it, not after `player_id`, and one
 /// that a server of an earlier version named after `player_id` is moved to it.
@@ -405,42 +479,13 @@ pub fn load_player_data(
         return Ok(player);
     }
 
-    // a block or an item of content that is gone holds its place
-    let holding = HoldingPlaces::begin();
     let saved = fs::read_to_string(path)
         .map_err(|err| err.to_string())
-        .and_then(|contents| from_str::<Player>(&contents).map_err(|err| err.to_string()));
-    drop(holding);
+        .and_then(|contents| read_player(&contents));
     match saved {
         Ok(saved) => {
             info!("Found player data file from disk: {}", file_path.display());
-            player.position = saved.position;
-            player.camera_transform = saved.camera_transform;
-            player.is_flying = saved.is_flying;
-            player.game_mode = saved.game_mode;
-            player.health = saved.health;
-            player.death_cause = saved.death_cause;
-            player.food = saved.food;
-            player.bottle = saved.bottle;
-            player.saturation = saved.saturation;
-            player.exhaustion = saved.exhaustion;
-            player.experience = saved.experience;
-            player.progress = saved.progress;
-            player.effects = saved.effects;
-            player.spellbook = saved.spellbook;
-            player.inventory = saved.inventory;
-            player.mod_data = saved.mod_data;
-            // Aboard a vehicle, on its deck, in its seat or in its bed: `aboard::come_back_aboard`
-            // puts it where the vehicle is now, up. A chair or a bed of the world is left, as ever.
-            player.deck = saved.deck;
-            player.sitting = saved.deck.and(saved.sitting);
-            player.sleeping = saved.deck.and(saved.sleeping);
-            // On its mount: `riding::come_back_riding` seats it where the mount is now
-            player.riding = saved.riding;
-            // A block is used only while the player is there
-            player.inventory.close_blocks();
-            // The wings were worn in the chest slot before they went on the back
-            player.inventory.wings_to_the_back();
+            restore(&mut player, saved);
         }
         Err(err) => {
             let mut corrupt_path = path.as_os_str().to_owned();
@@ -1081,7 +1126,7 @@ mod tests {
         // saved again: the current version, which lists the names its chunks and chests were read with
         let job = SaveJob {
             meta: WorldMeta::from(&world),
-            players: Vec::new(),
+            players: Default::default(),
             mods: Vec::new(),
             chunks: vec![(IVec3::new(0, 4, 0), chunk.clone(), contents.clone())],
             numbers,
@@ -1160,7 +1205,7 @@ mod tests {
         assert_eq!(chunk, Chunk::filled(slab));
         let job = SaveJob {
             meta: WorldMeta::from(&world),
-            players: Vec::new(),
+            players: Default::default(),
             mods: Vec::new(),
             chunks: vec![(pos, chunk.clone(), Default::default())],
             numbers,

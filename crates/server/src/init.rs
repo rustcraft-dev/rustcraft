@@ -908,7 +908,7 @@ pub(crate) fn load_world(
         sent_items: HashMap::new(),
         dirty_chunks: HashSet::new(),
         plate_chunks: HashSet::new(),
-        players_to_save: Vec::new(),
+        players_to_save: Default::default(),
         accounts: HashMap::new(),
         parties: HashMap::new(),
         // an ephemeral world generates every chunk, and reads nothing

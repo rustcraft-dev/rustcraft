@@ -15,7 +15,6 @@ use bevy::{
     math::IVec3,
 };
 use shared::content::content;
-use shared::players::Player;
 use shared::world::{Chunk, MobId, ServerMob};
 use shared::SaveCounter;
 
@@ -34,6 +33,7 @@ use super::container_files::{
 use super::format::{
     commit, write_meta_pending, write_pending, PendingFile, WorldMeta, WORLD_FILE,
 };
+use super::save::PlayersToWrite;
 
 /// The folder of a world that holds a file per player.
 const PLAYERS_DIR: &str = "players";
@@ -45,7 +45,7 @@ pub struct SaveJob {
     pub meta: WorldMeta,
     /// Each player to write, with the name of its file without `.ron`: written out here, off
     /// the tick (`save::player_file`).
-    pub players: Vec<(String, Player)>,
+    pub players: PlayersToWrite,
     /// The state of each mod that runs, by pack: `<world>/mods/<pack>.state`.
     pub mods: Vec<(String, Vec<u8>)>,
     pub chunks: Vec<(IVec3, Chunk, ChunkContents)>,
@@ -72,12 +72,18 @@ pub struct JobOutcome {
     pub chunks_dir_ok: bool,
     /// The chunks that could not be written: all of them without a chunks folder.
     pub failed_chunks: Vec<IVec3>,
+    /// How many files of players and of states of mods could not be written. The next save
+    /// writes them again (`UnwrittenPlayers`; the mods give their states to each save).
+    pub failed_files: usize,
 }
 
 impl JobOutcome {
     /// Whether everything of the job is on disk.
     pub fn is_complete(&self) -> bool {
-        self.meta_written && self.chunks_dir_ok && self.failed_chunks.is_empty()
+        self.meta_written
+            && self.chunks_dir_ok
+            && self.failed_chunks.is_empty()
+            && self.failed_files == 0
     }
 }
 
@@ -104,7 +110,8 @@ struct RegionFiles {
 #[derive(Clone, PartialEq)]
 enum Owner {
     Meta,
-    Player,
+    /// By its place in the players of the job.
+    Player(usize),
     /// The state of the mod of a pack.
     Mod,
     /// The chests or the furnaces of a chunk.
@@ -148,7 +155,8 @@ pub fn write_job(world_dir: &std::path::Path, mut job: SaveJob) -> JobOutcome {
         ),
     }
     let players_dir = world_dir.join(PLAYERS_DIR);
-    for (stem, player) in &job.players {
+    let mut failed_files = 0;
+    for (index, (stem, player)) in job.players.players.iter().enumerate() {
         let path = players_dir.join(format!("{stem}.ron"));
         match super::save::player_file(player)
             .map_err(std::io::Error::other)
@@ -156,8 +164,11 @@ pub fn write_job(world_dir: &std::path::Path, mut job: SaveJob) -> JobOutcome {
                 std::fs::create_dir_all(&players_dir)?;
                 write_pending(&path, contents.as_bytes())
             }) {
-            Ok(player) => head.push((Owner::Player, player)),
-            Err(err) => error!("Failed to write {}: {err}", path.display()),
+            Ok(player) => head.push((Owner::Player(index), player)),
+            Err(err) => {
+                error!("Failed to write {}: {err}", path.display());
+                failed_files += 1;
+            }
         }
     }
     let mods_dir = world_dir.join(STATES_DIR);
@@ -165,27 +176,34 @@ pub fn write_job(world_dir: &std::path::Path, mut job: SaveJob) -> JobOutcome {
         let path = mods_dir.join(format!("{pack}.state"));
         match std::fs::create_dir_all(&mods_dir).and_then(|()| write_pending(&path, state)) {
             Ok(file) => head.push((Owner::Mod, file)),
-            Err(err) => error!("Failed to write {}: {err}", path.display()),
+            Err(err) => {
+                error!("Failed to write {}: {err}", path.display());
+                failed_files += 1;
+            }
         }
     }
 
     // A chunk may hold blocks numbered by this job: none is written without the list that
     // names them. They stay dirty, for the next save
     if !head.iter().any(|(owner, _)| *owner == Owner::Meta) {
+        let (meta_written, _, uncommitted) = commit_owned(world_dir, head, &job.players);
         return JobOutcome {
-            meta_written: commit_owned(world_dir, head).0,
+            meta_written,
             chunks_dir_ok: true,
             failed_chunks: job.chunks.into_iter().map(|(pos, ..)| pos).collect(),
+            failed_files: failed_files + uncommitted,
         };
     }
 
     let chunks_dir = world_dir.join(CHUNKS_DIR);
     if let Err(err) = std::fs::create_dir_all(&chunks_dir) {
         error!("Failed to create {}: {err}", chunks_dir.display());
+        let (meta_written, _, uncommitted) = commit_owned(world_dir, head, &job.players);
         return JobOutcome {
-            meta_written: commit_owned(world_dir, head).0,
+            meta_written,
             chunks_dir_ok: false,
             failed_chunks: job.chunks.into_iter().map(|(pos, ..)| pos).collect(),
+            failed_files: failed_files + uncommitted,
         };
     }
 
@@ -227,7 +245,7 @@ pub fn write_job(world_dir: &std::path::Path, mut job: SaveJob) -> JobOutcome {
     for region in &mut written {
         head.append(&mut region.files);
     }
-    let (meta_written, failed_chunks) = commit_owned(world_dir, head);
+    let (meta_written, failed_chunks, uncommitted) = commit_owned(world_dir, head, &job.players);
     failed.extend(failed_chunks);
     // Once the chunk without a chest is in place: a crash before leaves the chest it had,
     // still with its contents
@@ -257,19 +275,23 @@ pub fn write_job(world_dir: &std::path::Path, mut job: SaveJob) -> JobOutcome {
         meta_written,
         chunks_dir_ok: true,
         failed_chunks: failed,
+        failed_files: failed_files + uncommitted,
     }
 }
 
-/// Commits `files` in order, logging each failure with its path. Whether the metadata is in
-/// place, and the chunks of the files that are not.
+/// Commits `files` in order, logging each failure with its path; those of `players` in place are
+/// no longer to be written. Whether the metadata is in place, the chunks of the files that are
+/// not, and how many files of players and mods are not.
 fn commit_owned(
     world_dir: &std::path::Path,
     files: Vec<(Owner, PendingFile)>,
-) -> (bool, Vec<IVec3>) {
+    players: &PlayersToWrite,
+) -> (bool, Vec<IVec3>, usize) {
     let (owners, pending): (Vec<_>, Vec<_>) = files.into_iter().unzip();
     let paths: Vec<_> = pending.iter().map(|file| file.path().to_owned()).collect();
     let mut meta_written = false;
     let mut failed = Vec::new();
+    let mut failed_files = 0;
     for ((owner, path), result) in owners
         .into_iter()
         .zip(paths)
@@ -277,18 +299,20 @@ fn commit_owned(
     {
         match (owner, result) {
             (Owner::Meta, Ok(())) => meta_written = true,
+            (Owner::Player(index), Ok(())) => players.written(index),
             (owner, Err(err)) => {
                 error!("Failed to write {}: {err}", path.display());
                 match owner {
                     Owner::Chunk(chunk_pos) => failed.push(chunk_pos),
                     Owner::Region(chunks) => failed.extend(chunks),
-                    Owner::Meta | Owner::Player | Owner::Mod => {}
+                    Owner::Player(_) | Owner::Mod => failed_files += 1,
+                    Owner::Meta => {}
                 }
             }
             (_, Ok(())) => {}
         }
     }
-    (meta_written, failed)
+    (meta_written, failed, failed_files)
 }
 
 /// Writes the files of the chunks of `region` aside, in the folder of the world `world_dir`:
@@ -414,7 +438,10 @@ impl WorldWriter {
 
     /// Starts a writer that writes nothing: the jobs of an ephemeral world are dropped.
     pub fn discarding() -> std::io::Result<Self> {
-        Self::spawn_with(|_| Vec::new())
+        Self::spawn_with(|job| {
+            job.players.discard();
+            Vec::new()
+        })
     }
 
     /// Starts a writer that handles each job with `handle`, which returns the chunks it failed
@@ -534,7 +561,7 @@ mod tests {
     fn job(positions: &[IVec3]) -> SaveJob {
         SaveJob {
             meta: meta(1),
-            players: Vec::new(),
+            players: Default::default(),
             mods: Vec::new(),
             chunks: positions
                 .iter()
@@ -592,7 +619,7 @@ mod tests {
         let containers_dir = tmp.path().join(CONTAINERS_DIR);
         let with_chest = SaveJob {
             meta: meta(1),
-            players: Vec::new(),
+            players: Default::default(),
             mods: Vec::new(),
             chunks: vec![(
                 IVec3::X,
@@ -636,7 +663,7 @@ mod tests {
         };
         let with_furnace = SaveJob {
             meta: meta(1),
-            players: Vec::new(),
+            players: Default::default(),
             mods: Vec::new(),
             chunks: vec![(
                 IVec3::X,
@@ -675,7 +702,7 @@ mod tests {
         };
         let with_cell = SaveJob {
             meta: meta(1),
-            players: Vec::new(),
+            players: Default::default(),
             mods: Vec::new(),
             chunks: vec![(
                 IVec3::X,
@@ -710,7 +737,7 @@ mod tests {
         std::fs::create_dir(furnaces_dir.join("1_0_0.bin.tmp")).unwrap();
         let with_both = SaveJob {
             meta: meta(1),
-            players: Vec::new(),
+            players: Default::default(),
             mods: Vec::new(),
             chunks: vec![(
                 IVec3::X,
@@ -740,8 +767,13 @@ mod tests {
     fn the_players_of_a_job_are_written_in_their_folder() {
         let tmp = tempfile::tempdir().unwrap();
         let mut with_player = job(&[IVec3::ZERO]);
-        let zed = Player::new(7, "Zed".into(), bevy::math::Vec3::ZERO, Default::default());
-        with_player.players = vec![("7".into(), zed.clone())];
+        let zed = shared::players::Player::new(
+            7,
+            "Zed".into(),
+            bevy::math::Vec3::ZERO,
+            Default::default(),
+        );
+        with_player.players.players = vec![("7".into(), std::sync::Arc::new(zed.clone()))];
 
         assert!(write_job(tmp.path(), with_player).is_complete());
 
@@ -773,7 +805,7 @@ mod tests {
         let writer = WorldWriter::spawn(tmp.path().to_path_buf(), None).unwrap();
         let old = SaveJob {
             meta: meta(1),
-            players: Vec::new(),
+            players: Default::default(),
             mods: Vec::new(),
             chunks: vec![(IVec3::ZERO, Chunk::new(), ChunkContents::default())],
             numbers: Default::default(),

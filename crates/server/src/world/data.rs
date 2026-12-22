@@ -88,9 +88,8 @@ pub struct ServerWorldMap {
     /// the plates only while there are some (`signal::signal_system`). Those of the plates set
     /// after the signal's turn in a tick are added by the broadcast, which takes their changes.
     pub plate_chunks: HashSet<IVec3>,
-    /// The players whose files the next save hands to the writer, as they were when queued, each
-    /// with the name of its file without `.ron` (`player_file_stem`).
-    pub players_to_save: Vec<(String, Player)>,
+    /// The players whose files are still to be written: the next save hands them to the writer.
+    pub players_to_save: crate::world::save::UnwrittenPlayers,
     /// The account of each connected player of a server in hub mode, which names its file.
     pub accounts: HashMap<PlayerId, Uuid>,
     /// The group of each account connected in one, on a server of the official network, as a
