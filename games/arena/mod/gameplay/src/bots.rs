@@ -169,8 +169,13 @@ impl Cages {
         match (mind.target, mind.step) {
             (Some(foe), BACK_OFF) => match ctx.host.position(foe) {
                 // cornered, it fights back
-                Some(at) if bot_ai::distance(feet, at) < 2.5 => bot_ai::hunt(foe),
-                Some(at) => bot_ai::go_to(away(feet, at), true),
+                Some(at) => {
+                    let orders = bot_ai::retreat(feet, foe, at, None);
+                    Orders {
+                        goal: orders.goal.map(inward),
+                        ..orders
+                    }
+                }
                 None => bot_ai::go_to(zone(), true),
             },
             // it watches the foe come, a step from where it stands
@@ -389,15 +394,9 @@ fn eyes_of(at: Vec3) -> Vec3 {
     }
 }
 
-/// Where a bot backs off to from a foe at `foe`: a few blocks away from it, but toward the
-/// middle of the floor rather than its edge.
-fn away(feet: Vec3, foe: Vec3) -> Vec3 {
-    let (dx, dz) = (feet.x - foe.x, feet.z - foe.z);
-    let length = (dx * dx + dz * dz).sqrt().max(0.1);
-    let (x, z) = (feet.x + dx / length * 3.0, feet.z + dz / length * 3.0);
-    // halfway back to the middle, and well inside the rim
+/// `goal`, where a bot backs off to, brought toward the middle of the floor and well inside its rim.
+fn inward(goal: Vec3) -> Vec3 {
     let room = (HALF - 2) as f32;
-    let x = ((x + 0.5) / 2.0).clamp(-room, room);
-    let z = ((z + 0.5) / 2.0).clamp(-room, room);
+    let [x, z] = [goal.x, goal.z].map(|v| (v * 0.4).clamp(-room, room));
     bot_ai::v(x, (FLOOR_Y + 1) as f32, z)
 }
