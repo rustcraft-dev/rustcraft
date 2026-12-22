@@ -109,7 +109,7 @@ in `shared` (as `lair::centre`), so the client and the server know them without 
 - their chunks must load from below: the vertical reach of a player under or near an islet
   extends to it (the sky wells' reach mechanism or an equivalent), so that it is seen from the
   ground nearby and from the air;
-- dropped items and arrows on an islet fall to its faces (`body_gravity` asks the bodies); mobs
+- dropped items and arrows on an islet fall to its faces (`body_pull` asks the bodies); mobs
   do not spawn on islets.
 
 Reaching one in survival: pillar up and the grapple, the Rocket Boots, wings from a mountain.
@@ -199,7 +199,7 @@ blocks/s, `PUSH_SPEED` 5 blocks/s (a walk).
 **The one choice of a pull.** `shared::gravity::Pull { gravity, weight }`, and
 `crystals::select_pull(map, point, current) -> Pull` in `crates/shared/src/world/crystals.rs`: a lit
 crystal's field whole (`crystal_gravity`), then the zones (`Zones::pull`), then `Pull::WORLD`.
-`select_gravity` and `body_gravity` are now its `.gravity`; `crystals::body_pull(map, centre,
+`select_gravity` is now its `.gravity`; `crystals::body_pull(map, centre,
 half_size) -> Pull` is the small bodies' (the world's in a liquid). Lot 2 puts the bodies' field
 in `select_pull`, between `crystal_gravity` and `map.zones().pull(..)` (the comment marks the
 place), returning `Pull { gravity: face, weight: strength × falloff }`; it must also teach the
@@ -342,7 +342,7 @@ an islet.
 
 **Small bodies.** Dropped items and arrows fall onto the faces through `body_pull` (current
 gravity taken as down, so no sticky edge), with the body's weight; mobs fall along
-`body_gravity` as in a crystal's field.
+`body_pull` as in a crystal's field.
 
 **View over an edge** (`crates/client/src/camera/gravity_turn.rs`, `carry`). `reupright` keeps where the
 look points: walking east off the top, the look east became straight up in the frame of the east

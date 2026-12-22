@@ -197,11 +197,6 @@ pub fn body_pull(map: &ChunkMap, centre: Vec3, half_size: Vec3) -> Pull {
     }
 }
 
-/// The gravity of `body_pull`.
-pub fn body_gravity(map: &ChunkMap, centre: Vec3, half_size: Vec3) -> Gravity {
-    body_pull(map, centre, half_size).gravity
-}
-
 /// Where the body `width` wide and `height` high, centred at `position`, goes when its gravity
 /// turns from `from` to `to`: `None` if it has no room there, and the turn is refused.
 ///

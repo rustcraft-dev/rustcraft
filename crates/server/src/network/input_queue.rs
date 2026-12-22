@@ -286,7 +286,8 @@ impl ClientInputQueue {
     }
 
     /// The numbered inputs waiting.
-    pub fn len(&self) -> usize {
+    #[cfg(test)]
+    fn len(&self) -> usize {
         self.numbered.len()
     }
 
@@ -322,11 +323,6 @@ impl InputQueues {
         self.0
             .get(&id)
             .map_or(0, ClientInputQueue::made_up_in_a_row)
-    }
-
-    /// The numbered inputs of the client `id` waiting.
-    pub fn queued(&self, id: PlayerId) -> usize {
-        self.0.get(&id).map_or(0, ClientInputQueue::len)
     }
 }
 

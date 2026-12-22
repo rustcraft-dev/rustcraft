@@ -286,7 +286,7 @@ in a curve, tested every tenth of a block: it hits the players in survival
 the mobs (`combat::wound`, shared with the blows), but its shooter for its first 5 ticks. In a
 block it sticks, `MobAction::Idle`, falls again if the block goes, and goes as a dropped item to
 a player with room who touches it, or after 3 minutes. The pictures of the drawn bow,
-`Bow_Draw1` to `Bow_Draw3`, are told by `bow::draw_stage` (`ItemHolder::draw`).
+`Bow_Draw1` to `Bow_Draw3`, are told by `bow::draw_stage_of` (`ItemHolder::draw`).
 
 ## Experience
 

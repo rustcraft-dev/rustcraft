@@ -452,19 +452,6 @@ pub fn check_packs(base: &Path, verbose: bool) -> Result<Vec<String>, ContentErr
     told_check(base, Content::load_packs(base, None)?, verbose)
 }
 
-/// `check_packs` over the packs of the game the world reads (`enabled_packs`, every pack when
-/// `None`) and then the packs in the folders `extra` (`Content::load_selected_packs_and`): how a
-/// world's own pack is checked before it is written.
-pub fn check_packs_and(
-    base: &Path,
-    enabled_packs: Option<&[String]>,
-    extra: &[PathBuf],
-    verbose: bool,
-) -> Result<Vec<String>, ContentError> {
-    let loaded = Content::load_selected_packs_and(base, enabled_packs, extra, None)?;
-    told_check(base, loaded, verbose)
-}
-
 /// The lines `check` tells of `loaded`, the content read from `folder`, of its new names `new`
 /// and of the members of a family `replaced` written out.
 fn told_check(
@@ -568,11 +555,6 @@ fn store(mut new: Content) -> &'static Content {
     let new = Box::leak(Box::new(new));
     CONTENT.store(new, Ordering::Release);
     new
-}
-
-/// The ids of the packs the content of the process was read from, the base game's first.
-pub fn active_pack_ids() -> Vec<String> {
-    content().pack_ids()
 }
 
 /// Which content a session's caches were last built for: its generation and the packs it was

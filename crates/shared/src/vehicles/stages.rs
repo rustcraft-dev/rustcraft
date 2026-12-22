@@ -7,7 +7,7 @@
 //! burns in the `level` of its block (`LIT`), so that both are saved, sent and split with the
 //! grid.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::HashSet;
 
 use bevy::math::{IVec3, Vec3};
 
@@ -200,22 +200,6 @@ pub fn stages_left(vehicle: &Vehicle) -> usize {
         .filter_map(|part| vehicle.block(part.cell))
         .any(|block| block.level & (LIT | SPENT) == 0);
     count(PartKind::Decoupler) + usize::from(unlit)
-}
-
-/// What is left of the fuel of the boosters of `vehicle` that burn, as a share: none if none
-/// does.
-pub fn boosters_left(vehicle: &Vehicle) -> Option<f32> {
-    let lit: BTreeSet<[i32; 3]> = vehicle
-        .blocks()
-        .filter(|(_, block)| is_lit(block))
-        .map(|(cell, _)| cell.to_array())
-        .collect();
-    let most = lit
-        .iter()
-        .filter_map(|cell| vehicle.grid.power_cell(IVec3::from_array(*cell)))
-        .map(|state| state.work)
-        .max();
-    (!lit.is_empty()).then(|| 1.0 - most.unwrap_or(0) as f32 / BOOSTER_STEPS as f32)
 }
 
 #[cfg(test)]

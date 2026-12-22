@@ -3,7 +3,7 @@
 //! The server sends them to each player as it joins (`AuthRegisterResponse::active_features`).
 //!
 //! A module off takes its moves away through the world rules (`apply_module_gates_to_rules`),
-//! which shared movement code reads through one query surface (`MovementRules`).
+//! which the shared movement code reads.
 //!
 //! A feature sends its own messages in the envelope of the protocol (`FeatureMessage`), encoded
 //! by `FeatureCodec`, rather than in new variants of the core message enums.
@@ -329,74 +329,6 @@ pub trait FeatureCodec: Serialize + for<'de> Deserialize<'de> {
     }
 }
 
-/// The moves a world lets its players do, from its rules and the modules it has on: the one
-/// query surface of the shared movement and prediction code for the gated moves. A move is
-/// allowed when its module is on and its rule is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct MovementRules {
-    rules: WorldRules,
-    air_mobility: bool,
-    traversal: bool,
-    magic: bool,
-}
-
-impl MovementRules {
-    pub fn from_world(rules: &WorldRules, features: &ActiveFeatures) -> Self {
-        Self {
-            rules: *rules,
-            air_mobility: features.is_enabled(ids::AIR_MOBILITY),
-            traversal: features.is_enabled(ids::TRAVERSAL),
-            magic: features.is_enabled(ids::MAGIC),
-        }
-    }
-
-    /// Gliding on wings.
-    pub fn can_glide(&self) -> bool {
-        self.air_mobility && self.rules.gliding
-    }
-
-    /// Throwing the hook of a grapple.
-    pub fn can_grapple(&self) -> bool {
-        self.traversal && self.rules.grappling
-    }
-
-    /// Hanging from the ziplines.
-    pub fn can_zipline(&self) -> bool {
-        self.traversal && self.rules.ziplining
-    }
-
-    /// Climbing walls with the ice axes.
-    pub fn can_climb_ice_axes(&self) -> bool {
-        self.traversal && self.rules.climbing
-    }
-
-    /// At least one of the moves of the air accessories: air jumps, rockets, slow falls,
-    /// charged jumps, slams, gusts, dashes, the jetpack or the magnetic boots.
-    pub fn can_air_moves(&self) -> bool {
-        let rules = &self.rules;
-        self.air_mobility
-            && (rules.air_jumping
-                || rules.rocketing
-                || rules.slow_falling
-                || rules.charged_jumping
-                || rules.slamming
-                || rules.gusting
-                || rules.dashing
-                || rules.jetpacking
-                || rules.magnetising)
-    }
-
-    /// Casting the wizard spells, which no rule holds.
-    pub fn can_cast_spells(&self) -> bool {
-        self.magic
-    }
-
-    /// Casting the passage spells of the ether runes.
-    pub fn can_cast_ether(&self) -> bool {
-        self.magic && self.rules.blinking
-    }
-}
-
 /// A pack a world's manifest lists.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct PackEntry {
@@ -620,64 +552,6 @@ mod tests {
         let mut broken = msg.clone();
         broken.payload = vec![];
         assert!(Pong::decode(&broken).is_err());
-    }
-
-    #[test]
-    fn the_movement_rules_need_their_module_and_their_rule() {
-        let all = MovementRules::from_world(&WorldRules::default(), &ActiveFeatures::all_default());
-        assert!(all.can_glide() && all.can_grapple() && all.can_zipline());
-        assert!(all.can_climb_ice_axes() && all.can_air_moves());
-        assert!(all.can_cast_spells() && all.can_cast_ether());
-
-        // a module off, its rules left on
-        let mut features = ActiveFeatures::all_default();
-        features.enabled_modules.remove(ids::TRAVERSAL);
-        features.enabled_modules.remove(ids::MAGIC);
-        let some = MovementRules::from_world(&WorldRules::default(), &features);
-        assert!(!some.can_grapple() && !some.can_zipline() && !some.can_climb_ice_axes());
-        assert!(!some.can_cast_spells() && !some.can_cast_ether());
-        assert!(some.can_glide() && some.can_air_moves());
-
-        // a rule off, its module on
-        let mut rules = WorldRules {
-            gliding: false,
-            blinking: false,
-            ..Default::default()
-        };
-        let some = MovementRules::from_world(&rules, &ActiveFeatures::all_default());
-        assert!(!some.can_glide() && !some.can_cast_ether());
-        assert!(some.can_cast_spells() && some.can_air_moves());
-        // the air moves while any of them is on
-        let air = GATES
-            .iter()
-            .find(|(module, _)| *module == ids::AIR_MOBILITY)
-            .map(|(_, names)| {
-                names
-                    .iter()
-                    .filter(|name| !["gliding", "flapping"].contains(name))
-            })
-            .unwrap();
-        for rule in air {
-            assert!(
-                MovementRules::from_world(&rules, &ActiveFeatures::all_default()).can_air_moves(),
-                "{rule}"
-            );
-            rules.set(rule, false);
-        }
-        assert!(!MovementRules::from_world(&rules, &ActiveFeatures::all_default()).can_air_moves());
-
-        // the core alone, as the gates of the modules leave the rules
-        let core_only = ActiveFeatures {
-            enabled_modules: [ids::CORE.to_string()].into(),
-            enabled_packs: Vec::new(),
-            ..ActiveFeatures::all_default()
-        };
-        let mut rules = WorldRules::default();
-        core_only.apply_module_gates_to_rules(&mut rules);
-        let none = MovementRules::from_world(&rules, &core_only);
-        assert!(!none.can_glide() && !none.can_grapple() && !none.can_zipline());
-        assert!(!none.can_climb_ice_axes() && !none.can_air_moves());
-        assert!(!none.can_cast_spells() && !none.can_cast_ether());
     }
 
     #[test]

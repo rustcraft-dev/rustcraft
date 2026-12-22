@@ -1153,10 +1153,6 @@ pub const BEDROLL: Aabb3d = Aabb3d {
     min: Vec3A::new(0.0, 0.0, 0.0),
     max: Vec3A::new(1.0, 9.0 / 16.0, 1.0),
 };
-pub const CAMPFIRE: Aabb3d = Aabb3d {
-    min: Vec3A::new(1.0 / 16.0, 0.0, 1.0 / 16.0),
-    max: Vec3A::new(15.0 / 16.0, 5.0 / 16.0, 15.0 / 16.0),
-};
 
 /// Data associated with a given `BlockId`
 #[derive(Debug, Copy, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]

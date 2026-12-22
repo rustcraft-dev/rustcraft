@@ -604,14 +604,6 @@ pub struct ReplayView {
     pub caption: LangText,
 }
 
-impl ReplayView {
-    /// How long one pass lasts, in seconds.
-    pub fn pass_seconds(&self) -> f32 {
-        let ticks = self.to.saturating_sub(self.from) as f32;
-        ticks / crate::REALTIME_TICKS_PER_SECOND as f32 / self.speed.max(0.05)
-    }
-}
-
 /// What a shot of the camera shows: half a turn about `centre`, `radius` blocks from it and
 /// `height` above it; a way through places of the camera, each with the point it looks at; or
 /// a turn about players, or about the ghosts of playbacks, from in front of the first.

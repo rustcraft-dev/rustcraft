@@ -206,14 +206,6 @@ pub fn push_inputs(
         .push(id, inputs);
 }
 
-/// How many inputs of the client `id` wait in its queue on the server of `app`
-/// (`network::input_queue`).
-pub fn queued_inputs(app: &App, id: PlayerId) -> usize {
-    app.world()
-        .resource::<crate::network::input_queue::InputQueues>()
-        .queued(id)
-}
-
 /// The pace of the chunks sent to the player `id` (`broadcast_world::ChunkPace`): the most
 /// chunks of a broadcast, and the most bytes of chunks in flight.
 pub fn chunk_pace(app: &App, id: PlayerId) -> Option<(usize, usize)> {

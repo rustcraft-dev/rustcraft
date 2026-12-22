@@ -106,7 +106,7 @@ pub struct ItemHolder {
     pub grip: Grip,
     /// The item to draw, if any: `draw_held_items` follows it.
     pub wanted: Option<ItemId>,
-    /// How far the bow in it is drawn, if it is (`bow::draw_stage`), or where the needle of the
+    /// How far the bow in it is drawn, if it is (`bow::draw_stage_of`), or where the needle of the
     /// compass in it points (`compass::CompassNeedle`).
     pub draw: Option<u8>,
     /// Whether the item is enchanted, which draws its glint (`glint`).

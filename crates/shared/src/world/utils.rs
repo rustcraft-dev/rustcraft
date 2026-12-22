@@ -212,12 +212,8 @@ fn keep_sorted(key: (i32, u8), chunks: Arc<[IVec3]>) -> Arc<[IVec3]> {
 }
 
 /// The weight of the offset `c` in the order of `heading_offsets(_, heading)`, which it sorts
-/// by: with no heading, its square length, the order of `render_distance_offsets`.
-pub fn heading_key(c: IVec3, heading: Option<u8>) -> (bool, u32) {
-    heading_key_along(c, heading.map(heading_direction))
-}
-
-/// `heading_key`, with the unit vector of the heading (`heading_direction`), if any.
+/// by, with the unit vector of the heading (`heading_direction`): with none, its square length,
+/// the order of `render_distance_offsets`.
 pub fn heading_key_along(c: IVec3, direction: Option<bevy::math::Vec2>) -> (bool, u32) {
     let near = c.abs().max_element() <= HEADING_NEAR;
     let Some(direction) = direction.filter(|_| !near) else {

@@ -145,15 +145,6 @@ impl FakeHost {
             .collect()
     }
 
-    #[allow(dead_code)]
-    fn told_to(&self, player: PlayerId) -> Vec<&str> {
-        self.told
-            .iter()
-            .filter(|(id, _)| *id == player)
-            .map(|(_, line)| line.as_str())
-            .collect()
-    }
-
     /// The waiting room last sent to `player`, and how many were sent to it.
     fn room_of(&self, player: PlayerId) -> (Option<&WaitingRoom>, usize) {
         let sent: Vec<_> = self.rooms.iter().filter(|(id, _)| *id == player).collect();

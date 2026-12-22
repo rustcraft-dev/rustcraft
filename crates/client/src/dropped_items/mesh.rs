@@ -101,7 +101,7 @@ impl ItemLooks {
         self.get_drawn((item, None), materials, meshes, images)
     }
 
-    /// The look of `item` in a stage, a bow drawn (`bow::draw_stage`) or a compass that points
+    /// The look of `item` in a stage, a bow drawn (`bow::draw_stage_of`) or a compass that points
     /// (`compass::needle`): the picture `<item>_Draw<stage>`.
     pub(crate) fn get_drawn(
         &mut self,

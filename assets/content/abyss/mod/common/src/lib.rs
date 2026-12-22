@@ -262,11 +262,8 @@ pub struct Column<'a> {
     pub(crate) basins: std::cell::OnceCell<Vec<basins::BasinHit>>,
     /// What the drowned caves, the Salle du Seuil and la Fenêtre, and the Forêt renversée put
     /// in the column, worked out at the first cell of theirs that asks.
-    #[allow(dead_code)]
     pub(crate) drowned: std::cell::OnceCell<drowned::DrownedColumn>,
-    #[allow(dead_code)]
     pub(crate) threshold: std::cell::OnceCell<threshold::ThresholdColumn>,
-    #[allow(dead_code)]
     pub(crate) inverted: std::cell::OnceCell<inverted::InvertedColumn>,
 }
 

@@ -261,16 +261,6 @@ impl DeathCause {
         }
     }
 
-    /// The line of the death screen, for a shot by the player called `shooter`, if it is known.
-    pub fn message_naming(self, shooter: Option<&str>) -> String {
-        match (self, shooter) {
-            (DeathCause::Shot(_), Some(name)) => format!("{name} shot you"),
-            (DeathCause::Slain(_), Some(name)) => format!("{name} slew you"),
-            (DeathCause::Spellbound(_), Some(name)) => format!("A spell of {name} got you"),
-            _ => self.message(),
-        }
-    }
-
     /// The line of the death screen.
     pub fn message(self) -> String {
         match self {

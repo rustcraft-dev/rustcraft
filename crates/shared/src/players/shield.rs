@@ -33,8 +33,6 @@ pub const RAISE_MS: u32 = 250;
 pub const RAISED_SPEED_MULTIPLIER: f32 = 0.5;
 /// How long a shield knocked down stays down, in ms of input.
 pub const DISABLED_MS: u32 = 5000;
-/// What the shield wears out at, in points of damage stopped.
-pub const SHIELD_DURABILITY: u32 = 336;
 /// The cosine of the widest angle from the look of the player a parried hit comes from.
 const FRONT_COS: f32 = 0.0;
 

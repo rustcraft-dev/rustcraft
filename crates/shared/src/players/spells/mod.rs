@@ -209,15 +209,6 @@ impl Spellbook {
     pub fn knows(&self, glyph: Glyph, creative: bool) -> bool {
         creative || NOVICE.contains(glyph) || self.known.contains(glyph)
     }
-
-    /// Every glyph that may be cast.
-    pub fn all_known(&self, creative: bool) -> GlyphSet {
-        if creative {
-            GlyphSet::ALL
-        } else {
-            GlyphSet(NOVICE.0 | self.known.0)
-        }
-    }
 }
 
 /// The staffs, which cast.

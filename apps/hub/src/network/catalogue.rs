@@ -247,11 +247,6 @@ impl Catalogue {
     pub fn game(&self, id: &str) -> Option<&Game> {
         self.games.iter().find(|game| game.id == id)
     }
-
-    /// The game `id` when it is enabled: one the queue takes players to.
-    pub fn enabled_game(&self, id: &str) -> Option<&Game> {
-        self.game(id).filter(|game| game.enabled)
-    }
 }
 
 /// The catalogue in use, and the number of its version (0 before the database gave one): what

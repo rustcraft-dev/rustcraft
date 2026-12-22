@@ -256,7 +256,7 @@ message.bodies))` and `set_vault(message.vault)`. Later lots read them on the cl
 `ChunkMap::vault()` and `ChunkMap::bodies().declared()`. Protocol:
 `crates/protocol/changes/vault-and-declared-bodies.md`.
 
-**Mobs.** `body_gravity` gives mobs only a way, so they keep the world's whole weight in the
+**Mobs.** `body_pull` gives mobs only a way, so they keep the world's whole weight in the
 vault, as TNT, minecarts and mounts (which read no pull). No hostile spawns where the world
 weighs less than whole (`spawning::weighs_whole`, on a floor and in water), nor any animal
 (`wildlife::ground`).

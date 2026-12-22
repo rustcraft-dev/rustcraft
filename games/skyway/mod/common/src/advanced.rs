@@ -264,7 +264,6 @@ fn start(name: &str, level: i32, solid: bool) -> Build {
 }
 
 /// The same on a scratch map of `size`, for a stage longer or higher than the scratch map.
-#[allow(dead_code)]
 fn start_sized(name: &str, size: [i32; 3], level: i32, solid: bool) -> Build {
     let stage = index_of(name);
     Build::sized(

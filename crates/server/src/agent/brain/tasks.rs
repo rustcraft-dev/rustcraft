@@ -178,11 +178,6 @@ impl Brain {
         std::mem::take(&mut self.notes)
     }
 
-    /// Whether events wait to be taken.
-    pub fn has_events(&self) -> bool {
-        !self.events.is_empty()
-    }
-
     /// The events since they were last taken.
     pub fn take_events(&mut self) -> Vec<BodyEvent> {
         self.events.drain(..).collect()

@@ -140,11 +140,6 @@ impl RailShape {
         }
     }
 
-    /// Whether it slopes.
-    pub fn is_ascending(self) -> bool {
-        self.ends().iter().any(|end| end.rise > 0)
-    }
-
     /// Whether it turns.
     pub fn is_curve(self) -> bool {
         let [a, b] = self.ends();

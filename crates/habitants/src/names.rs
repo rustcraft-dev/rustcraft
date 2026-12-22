@@ -9,8 +9,6 @@ use crate::rng::Rng;
 
 /// The longest name of a habitant: the server cuts the names of its bots to 16 characters.
 pub const MAX_NAME_LEN: usize = 16;
-/// The shortest name of an account of the hub.
-pub const MIN_NAME_LEN: usize = 3;
 
 /// First names and nicknames of young French players, written as they type them.
 const FIRST: &[&str] = &[

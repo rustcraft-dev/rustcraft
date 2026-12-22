@@ -621,15 +621,6 @@ impl Bodies {
         self.agents.iter().map(|(thread, body)| (*thread, body.id))
     }
 
-    /// Whether the agent `thread` has a body, or will at the next tick.
-    pub fn has_body(&self, thread: ThreadId) -> bool {
-        self.agents.contains_key(&thread)
-            || self
-                .pending_agents
-                .iter()
-                .any(|agent| agent.thread == thread)
-    }
-
     /// Asks a body for the agent `thread`, of `role`, spawned at the next tick near `at`, its
     /// place of work (beside the player without): or why not.
     pub fn ask_body(

@@ -209,18 +209,6 @@ impl Order {
             }
         }
     }
-
-    /// How far it went, in English, as `/orders` tells it.
-    pub fn progress_text(&self, inventory: &Inventory) -> String {
-        match self.task {
-            Task::Deliver { item, count } => {
-                format!("{}/{count} held", held_count(inventory, item).min(count))
-            }
-            Task::Hunt { count, .. } => format!("{}/{count} beaten", self.progress.min(count)),
-            Task::Explore { .. } if self.progress > 0 => "reached".to_string(),
-            Task::Explore { .. } => "not reached".to_string(),
-        }
-    }
 }
 
 impl Standing {

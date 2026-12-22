@@ -652,7 +652,7 @@ const MOST_OFFSETS_KEPT: usize = 4_000_000;
 /// a round world, or high over the ground: `plain`,
 /// those of its render distance and heading, with those of the well columns, of the boxes of
 /// the bodies and of the ground beyond its vertical render distance merged in, in the same order
-/// (`heading_key`).
+/// (`heading_key_along`).
 /// A few lists are kept, the last used first: each reach asks for its own on every tick.
 fn well_offsets(reach: &ChunkReach, plain: Arc<[IVec3]>) -> Arc<[IVec3]> {
     type Key = (

@@ -148,11 +148,6 @@ pub fn power_of(draw_ms: u32, full_ms: u32) -> f32 {
     (t * t + 2.0 * t) / 3.0
 }
 
-/// Which of the three pictures of a drawn bow shows after `draw_ms`, if it is drawn: from 1.
-pub fn draw_stage(draw_ms: u32) -> Option<u8> {
-    stage(draw_ms, FULL_DRAW_MS)
-}
-
 /// Which of the three pictures of `item` shows after `draw_ms`, if it has them and is drawn:
 /// the bow's, and the crossbow's, whose third is the loaded one.
 pub fn draw_stage_of(item: ItemId, draw_ms: u32) -> Option<u8> {

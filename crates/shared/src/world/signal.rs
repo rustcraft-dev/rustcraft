@@ -157,7 +157,6 @@ const fn sixteenths(a: [f32; 3], b: [f32; 3]) -> Aabb3d {
 pub const WIRE: Aabb3d = sixteenths([0.0, 0.0, 0.0], [16.0, 1.0, 16.0]);
 pub const LEVER: Aabb3d = sixteenths([4.0, 0.0, 3.0], [12.0, 10.0, 13.0]);
 pub const WALL_LEVER: Aabb3d = sixteenths([4.0, 3.0, 0.0], [12.0, 13.0, 10.0]);
-pub const BUTTON: Aabb3d = sixteenths([5.0, 0.0, 6.0], [11.0, 2.0, 10.0]);
 pub const WALL_BUTTON: Aabb3d = sixteenths([5.0, 6.0, 0.0], [11.0, 10.0, 2.0]);
 pub const PLATE: Aabb3d = sixteenths([1.0, 0.0, 1.0], [15.0, 1.0, 15.0]);
 pub const SENSOR: Aabb3d = sixteenths([0.0, 0.0, 0.0], [16.0, 6.0, 16.0]);

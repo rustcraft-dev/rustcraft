@@ -1,6 +1,5 @@
 //! A title a mod of the server shows to the local player: a line in the upper part of the
-//! screen and a smaller one under it, which fade in, stay a while and fade out. The banner of a
-//! depth tier (`depths.rs`) fades the same way.
+//! screen and a smaller one under it, which fade in, stay a while and fade out.
 
 use crate::i18n::tr;
 use bevy::prelude::*;

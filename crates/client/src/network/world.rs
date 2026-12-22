@@ -883,7 +883,6 @@ pub fn update_world_from_network(
 /// client side of its feature to read (`shared::features::FeatureCodec::decode`). Nothing reads
 /// the messages of a feature the client does not know: they are dropped with the frame's.
 #[derive(Message, Clone, Debug)]
-#[allow(dead_code)]
 pub struct IncomingFeatureMessage(pub FeatureMessage);
 
 #[cfg(test)]
