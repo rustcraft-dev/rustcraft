@@ -51,7 +51,9 @@ just arena finish                # the whole game, stage after stage
 ```
 
 The quickest stages (the first pickaxe, the stone tools, bronze, the iron pickaxe, a diamond)
-are not ignored: they run with the other tests of the server. Down to the Furnace is quick too,
+are not ignored: they run with the other tests of the server. Bronze is played in Peaceful: a
+hostile, which spawns at random, could take all the body holds with the day too short to start
+again. Down to the Furnace is quick too,
 but its outcome varies with the load of the machine (the chunks of the depths come from the
 generation threads, at a tick that depends on them): it runs only in the arena.
 

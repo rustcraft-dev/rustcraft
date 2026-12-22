@@ -597,12 +597,15 @@ fn play_goals(
                     board.failed
                 );
             }
-            let dead = world_map
-                .players
-                .get(&id)
-                .is_some_and(|player| player.is_dead());
+            let player = world_map.players.get(&id);
+            let dead = player.is_some_and(|player| player.is_dead());
             if dead && !was_dead {
                 outcome.deaths += 1;
+                eprintln!(
+                    "{name}: died at tick {}, at {feet}: {:?}",
+                    tick - goal_started,
+                    player.and_then(|player| player.death_cause)
+                );
             }
             was_dead = dead;
         });

@@ -8,6 +8,7 @@
 
 use bevy::math::IVec3;
 use shared::world::depths::{DepthTier, Underground};
+use shared::world::hostiles::Difficulty;
 use shared::world::{BlockId, ItemId, ToolKind};
 use shared::DAY_DURATION_IN_TICKS;
 
@@ -16,7 +17,7 @@ use super::super::planner::Goal;
 use super::super::skill::Skill;
 use super::super::skills::boss::FightTheMother;
 use super::super::skills::lair::{at_door, ToTheLair, DOOR};
-use super::{kit, lair_of, play_skill, run, tool_for, Height, Outcome, Saved, Spot, SEED};
+use super::{kit, lair_of, play_skill, run, tool_for, Height, Outcome, Saved, Spot, NOON, SEED};
 use crate::world::data::ServerWorldMap;
 
 /// A stage of the route.
@@ -260,8 +261,15 @@ fn stage(name: &str) -> &'static Stage {
 /// Plays the stage `name` from its saved state: its goals, then its skill.
 fn play(name: &str) -> (Outcome, bevy::prelude::App, shared::messages::PlayerId) {
     let stage = stage(name);
-    let (mut outcome, mut app, id) =
-        run(stage.name, &(stage.saved)(), &(stage.goals)(), stage.most);
+    play_from(stage, (stage.saved)())
+}
+
+/// Plays `stage` from `saved`: its goals, then its skill.
+fn play_from(
+    stage: &Stage,
+    saved: Saved,
+) -> (Outcome, bevy::prelude::App, shared::messages::PlayerId) {
+    let (mut outcome, mut app, id) = run(stage.name, &saved, &(stage.goals)(), stage.most);
     if let Some(skill) = stage.skill {
         if outcome.reached {
             play_skill(stage.name, &mut app, id, skill(), stage.most, &mut outcome);
@@ -297,10 +305,14 @@ fn arena_stage_stone_makes_the_stone_pickaxe_and_a_furnace() {
 
 /// The bug caught (17/12): a body with the tools of stone that never alloyed bronze (copper and
 /// tin mined, smelted, mixed in the grid): its pickaxe worn out underground, it looked for logs
-/// in the rock for a spare, or was left with none to climb back up.
+/// in the rock for a spare, or was left with none to climb back up. With no hostile about, which
+/// spawn at random: one that kills the body takes all it holds, and the rest of the day is too
+/// short to start again from nothing (`arena_finish_the_game_from_nothing` plays it with them).
 #[test]
 fn arena_stage_bronze_alloys_bronze() {
-    let (outcome, ..) = play("bronze");
+    let stage = stage("bronze");
+    let saved = (stage.saved)().when((Difficulty::Peaceful, NOON));
+    let (outcome, ..) = play_from(stage, saved);
     assert!(outcome.reached, "no bronze");
 }
 
