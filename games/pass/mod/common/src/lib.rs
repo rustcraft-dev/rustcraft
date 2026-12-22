@@ -19,6 +19,7 @@
 use serde::{Deserialize, Serialize};
 
 pub mod road;
+pub mod tactics;
 
 /// The height of the bases' floor, the block the players stand on: the height a new player of a
 /// void world stands at (the server's `VOID_SPAWN_HEIGHT`).

@@ -79,6 +79,9 @@ struct Fighter {
     fireballs: u32,
     /// While it falls under the floor: whether it went through a hole of the road.
     through: Option<bool>,
+    /// What it is about, if it is a bot.
+    #[serde(default)]
+    plan: bots::Plan,
 }
 
 /// The items the game hands out.
@@ -197,6 +200,8 @@ impl Passes {
         let fighter = &mut self.fighters[index];
         fighter.penned = None;
         fighter.through = None;
+        // a new start: a bot chooses its lane again
+        fighter.plan = Default::default();
         let (player, side, fireballs) = (fighter.player, fighter.side, fighter.fireballs);
         let (feet, yaw) = common::start(side, fighter.index, fighter.of);
         let (items, variant) = (self.items, self.variant);
@@ -702,6 +707,7 @@ impl Game for Passes {
                 penned: None,
                 fireballs: 0,
                 through: None,
+                plan: Default::default(),
             })
             .collect();
         // a side may have lost its players during the intro

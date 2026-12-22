@@ -5,11 +5,16 @@
 //! across its way, where it walks (a wall a player built on the bridge, or over a cell it has yet
 //! to lay), it breaks from the cell before, the top first.
 //!
-//! Each plays its way, from its id and caution: a defender goes to meet a foe who comes over
-//! its half of the corridor, an attacker only strikes one at hand; some bridges turn a block
-//! aside once on the way (a step laid to the side), as a person's seldom run straight; and now
-//! and then a bot walks to the edge without sneaking and may fall, or stops a moment before it
-//! runs for the goal.
+//! A bot takes a role from what its side sees (`common::tactics::roles`): it attacks, or defends
+//! while a foe is closer to a goal than it is. A defender shoots at the foe, breaks the end of
+//! its bridge, or walls its lane when its side leads, and takes its sword once the foe is near.
+//! An attacker picks its lane at each start (`choose_lane`: the bridge already there, off the
+//! walls and the foes), and may first lay a few blocks in another, as a feint. In Classic both
+//! shoot at a foe out on the corridor, sneaking, a full draw at a time, their hand not sure.
+//!
+//! Each plays its way, from its id and temper: some bridges turn a block aside once on the way (a
+//! step laid to the side), as a person's seldom run straight; and now and then a bot walks to the
+//! edge without sneaking and may fall, or stops a moment before it runs for the goal.
 //!
 //! In Breach, a bot throws a fireball at a foe out on the corridor within reach, beyond the
 //! sword's, one at a time, rather than go to meet it; it keeps its last for a foe come over its
@@ -23,9 +28,8 @@
 //! one block.
 
 use common::road::ROAD_HALF_Z;
-use common::{
-    Variant, BASE_NEAR, CORRIDOR_HALF_Z, CORRIDOR_U, FLOOR_Y, GOAL_FAR, GOAL_NEAR, KEYSTONE,
-};
+use common::tactics::{self, Guard, Lane, Mate, Role, Seen, Threat};
+use common::{Variant, BASE_NEAR, CORRIDOR_U, FLOOR_Y, GOAL_FAR, GOAL_NEAR, KEYSTONE};
 use rustcraft_minigame_kit::bot_ai::{self, BotMind};
 use rustcraft_minigame_kit::Ctx;
 use rustcraft_modapi::bots::{standing, Orders};
@@ -34,15 +38,21 @@ use rustcraft_modapi::prelude::*;
 use crate::{Passes, Step};
 
 /// How near a player of the other side must be for a bot to strike it rather than build; how
-/// near a defender goes to meet one on its half of the corridor.
+/// often it looks at the point again to choose what it does, in ticks.
 const STRIKE_REACH: f32 = 2.8;
-const DEFEND_REACH: f32 = 10.0;
+const THINK_TICKS: u64 = 15;
+/// The ticks between two arrows of a bot, and more drawn on top.
+const BOW_REST: u64 = 40;
 /// How far a foe out on the corridor may be for a bot to throw a fireball at it, and how near:
 /// closer, the blast would throw the bot too, and the sword is at hand.
 const FIRE_REACH: f32 = 16.0;
 const FIRE_NEAREST: f32 = 5.0;
-/// The slot of the fireballs (`Passes::release`).
+/// The slots of the wool, and of the bow or the fireballs (`Passes::release`).
+const WOOL_SLOT: u8 = 1;
+const BOW_SLOT: u8 = 2;
 const FIREBALL_SLOT: u8 = 2;
+/// How near its lane a bot must be, across, before it sneaks to the edge.
+const SNEAK_REACH: f32 = 2.2;
 /// How near a foe who comes must be for a defender to wait for it on the gold of Footprints, and
 /// how many cells of its way a bot looks at for a wall.
 const WAIT_REACH: f32 = 8.0;
@@ -54,13 +64,42 @@ const LEAVE_TICKS: u64 = 9;
 const CAREFUL: u32 = 0;
 const CARELESS: u32 = 1;
 /// The salts of the leanings (`bot_ai::leaning`) and of the draws (`bot_ai::roll`).
-const DEFENDER: u64 = 0xBA01;
 const CROOKED: u64 = 0xBA02;
 const KINK_AT: u64 = 0xBA03;
 const KINK_SIDE: u64 = 0xBA04;
 const LANE: u64 = 0xBA05;
 const SLIP: u64 = 0xBA11;
+const WHIM: u64 = 0xBA13;
+const FEINT: u64 = 0xBA14;
+const AIM_ACROSS: u64 = 0xBA15;
+const AIM_UP: u64 = 0xBA16;
+const REST: u64 = 0xBA17;
 const PAUSE: u64 = 0xBA12;
+
+/// What a bot is about since its last start.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub(crate) struct Plan {
+    role: Role,
+    /// The tick it chooses again at, and since when it defends.
+    think: u64,
+    guards: Option<u64>,
+    /// The lane it builds in, and the one it feints in first.
+    lane: Option<i32>,
+    feint: Option<i32>,
+    /// While it shoots: the tick it began to draw at, and the point it aims at.
+    draw: Option<(u64, [f32; 3])>,
+    /// The tick it may draw again at.
+    rested: u64,
+}
+
+/// The nearest foe of a bot, and what it needs of it.
+#[derive(Clone, Copy)]
+struct Foe {
+    player: PlayerId,
+    feet: Vec3,
+    /// How far it is from the bot.
+    far: f32,
+}
 
 impl Passes {
     /// The orders of the bot `bot` for this tick.
@@ -77,26 +116,36 @@ impl Passes {
             return;
         };
         let other = 1 - side;
-        // a foe at hand: the sword; a defender meets a foe come over its half of the corridor
-        let foes = self
-            .fighters
-            .iter()
-            .filter(|f| f.side != side && f.penned.is_none() && ctx.is_alive(f.player))
-            .map(|f| f.player)
-            .collect::<Vec<_>>();
-        let defender = bot_ai::leaning(bot, DEFENDER) < 0.25 + 0.3 * ctx.temper(bot).caution;
-        let on_my_half = |at: Vec3| common::u_of(side, at.x.floor() as i32) >= 0;
-        let nearest = bot_ai::nearest(ctx, feet, foes, bot);
-        let at_hand = nearest.is_some_and(|(_, far)| far <= STRIKE_REACH);
+        let foe = self
+            .foes(ctx, side)
+            .map(|(player, at)| Foe {
+                player,
+                feet: at,
+                far: bot_ai::distance(feet, at),
+            })
+            .min_by(|a, b| a.far.total_cmp(&b.far));
+        let at_hand = foe.is_some_and(|foe| foe.far <= STRIKE_REACH);
+        if ctx.now() >= self.fighters[index].plan.think {
+            self.think(ctx, index, feet);
+        }
+        let role = self.fighters[index].plan.role;
         if self.variant == Variant::Footprints {
-            let foe = nearest.map(|(foe, far)| (foe, far, at_hand));
-            let orders = self.road_orders(ctx, bot, side, feet, foe, defender);
+            let foe = foe.map(|foe| (foe.player, foe.far, at_hand));
+            // the one who runs the road keeps to it; the gold is where a defender waits
+            let orders = self.road_orders(ctx, bot, side, feet, foe, role == Role::Defend);
             ctx.host.select_slot(bot, 0);
             ctx.host.order_bot(bot, &orders);
             return;
         }
+        // a foe at hand: the sword
+        if let Some(foe) = foe.filter(|_| at_hand) {
+            self.fighters[index].plan.draw = None;
+            ctx.host.select_slot(bot, 0);
+            ctx.host.order_bot(bot, &bot_ai::hunt(foe.player));
+            return;
+        }
         // Breach: a fireball at a foe out on the corridor, at its feet, rather than a walk to it
-        if let Some(target) = self.fireball_target(ctx, index, feet).filter(|_| !at_hand) {
+        if let Some(target) = self.fireball_target(ctx, index, feet) {
             ctx.host.select_slot(bot, FIREBALL_SLOT);
             let orders = Orders {
                 look_at: Some(target),
@@ -107,28 +156,47 @@ impl Passes {
             ctx.host.order_bot(bot, &orders);
             return;
         }
-        let reach = |foe: PlayerId, far: f32| {
-            far <= STRIKE_REACH
-                || (defender
-                    && far <= DEFEND_REACH
-                    && ctx.host.position(foe).is_some_and(on_my_half))
-        };
-        if let Some((foe, _)) = nearest.filter(|&(foe, far)| reach(foe, far)) {
-            ctx.host.select_slot(bot, 0);
-            ctx.host.order_bot(bot, &bot_ai::hunt(foe));
+        // Classic: the bow, let go once drawn
+        if let Some(orders) = self.shoot(ctx, index, feet, foe) {
+            ctx.host.select_slot(bot, BOW_SLOT);
+            ctx.host.order_bot(bot, &orders);
             return;
         }
-        ctx.host.select_slot(bot, 1);
-        // its lane: the z of its start
-        let (start, _) = common::start(side, fighter.index, fighter.of);
-        let lane = (start[2].floor() as i32).clamp(-CORRIDOR_HALF_Z + 1, CORRIDOR_HALF_Z - 1);
+        if role == Role::Defend {
+            if let Some((slot, orders)) = self.guard_orders(ctx, index, feet) {
+                ctx.host.select_slot(bot, slot);
+                ctx.host.order_bot(bot, &orders);
+                return;
+            }
+        }
+        ctx.host.select_slot(bot, WOOL_SLOT);
+        let past = common::u_of(other, feet.x.floor() as i32) >= BASE_NEAR;
+        let lane = match self.fighters[index].plan.lane {
+            Some(lane) => lane,
+            None => self.pick_lane(ctx, index),
+        };
+        // a feint: the first cells of another bridge, then its own
+        if let Some(aside) = self.fighters[index].plan.feint {
+            let laid = tactics::FEINT_CELLS;
+            let cell = common::bridge(side, aside, None)
+                .into_iter()
+                .take(laid)
+                .find(|&(x, z)| world::get_block(pos(x, z)) == AIR);
+            match cell {
+                Some((x, z)) if !past && ctx.host.count_item(bot, self.items.wool[side]) > 0 => {
+                    let orders = lay(feet, [x, FLOOR_Y, z], true);
+                    ctx.host.order_bot(bot, &orders);
+                    return;
+                }
+                _ => self.fighters[index].plan.feint = None,
+            }
+        }
         let bridge = bridge(bot, side, lane);
         let end_lane = bridge.last().map_or(lane, |&(_, z)| z);
         let hole_at = bridge
             .iter()
             .position(|&(x, z)| world::get_block(pos(x, z)) == AIR && [x, FLOOR_Y, z] != KEYSTONE);
         let hole = hole_at.map(|i| bridge[i]);
-        let past = common::u_of(other, feet.x.floor() as i32) >= BASE_NEAR;
         // wool where it walks, from the cell of the bridge it is on to the other base: before
         // the next hole, or over it, it is broken first
         let wall = (!past)
@@ -169,12 +237,7 @@ impl Passes {
                     mind.step = if slips { CARELESS } else { CAREFUL };
                     mind.until = 0;
                 }
-                Orders {
-                    goal: Some(bot_ai::on_top(cell)),
-                    place: Some(pos(x, z)),
-                    sneak: mind.step == CAREFUL,
-                    ..standing()
-                }
+                lay(feet, cell, mind.step == CAREFUL)
             }
             None => {
                 // over the bridge, then straight into the goal at the back of the other base
@@ -204,6 +267,216 @@ impl Passes {
         };
         ctx.set_mind(bot, mind);
         ctx.host.order_bot(bot, &orders);
+    }
+
+    /// The players of the other side in play, with their feet.
+    fn foes<'a, 'c>(
+        &'a self,
+        ctx: &'a Ctx<'c>,
+        side: usize,
+    ) -> impl Iterator<Item = (PlayerId, Vec3)> + use<'a, 'c> {
+        self.fighters
+            .iter()
+            .filter(move |f| f.side != side && f.penned.is_none() && ctx.is_alive(f.player))
+            .filter_map(|f| Some((f.player, bot_ai::feet(ctx, f.player)?)))
+    }
+
+    /// The foe closest to the goal of `side`, out on the corridor or on its base, and how far it
+    /// is from the edge of that base.
+    fn threat(&self, ctx: &Ctx, side: usize) -> Option<(PlayerId, Vec3, f32)> {
+        self.foes(ctx, side)
+            .map(|(foe, at)| (foe, at, to_edge(side, at)))
+            .filter(|&(.., far)| far < to_edge(side, edge_of(1 - side)))
+            .min_by(|a, b| a.2.total_cmp(&b.2))
+    }
+
+    /// The bot of the fighter `index` looks at the point again: its role among the bots of its
+    /// side.
+    fn think(&mut self, ctx: &Ctx, index: usize, feet: Vec3) {
+        let now = ctx.now();
+        let (bot, side) = (self.fighters[index].player, self.fighters[index].side);
+        let mates: Vec<(PlayerId, Mate)> = self
+            .fighters
+            .iter()
+            .filter(|f| f.side == side && ctx.is_alive(f.player) && ctx.is_bot(f.player))
+            .filter_map(|f| {
+                let at = bot_ai::feet(ctx, f.player)?;
+                let mate = Mate {
+                    caution: ctx.temper(f.player).caution,
+                    to_theirs: to_edge(1 - side, at),
+                };
+                Some((f.player, mate))
+            })
+            .collect();
+        let guards = self.fighters[index].plan.guards;
+        let seen = Seen {
+            lead: self.goals[side] as i32 - self.goals[1 - side] as i32,
+            threat: self.threat(ctx, side).map(|(.., far)| far),
+            guarded: guards.map_or(0, |since| now.saturating_sub(since)),
+        };
+        let natures: Vec<Mate> = mates.iter().map(|&(_, mate)| mate).collect();
+        let roles = tactics::roles(seen, &natures);
+        let role = mates
+            .iter()
+            .position(|&(mate, _)| mate == bot)
+            .map_or(Role::Attack, |i| roles[i]);
+        let on_base = to_edge(side, feet) <= 0.0;
+        let plan = &mut self.fighters[index].plan;
+        plan.think = now + THINK_TICKS;
+        match (role, seen.threat) {
+            (Role::Defend, _) => {
+                plan.guards.get_or_insert(now);
+            }
+            // one who waits on its bridge: it guards again only once the foe went
+            (Role::Attack, Some(_)) if seen.guarded >= tactics::GUARD_TICKS => {}
+            (Role::Attack, _) => plan.guards = None,
+        }
+        if plan.role != role && on_base {
+            // back to its bridge: maybe another, by what stands now
+            plan.lane = None;
+        }
+        plan.role = role;
+    }
+
+    /// The bot of the fighter `index` chooses the lane it builds in, and whether it feints first.
+    fn pick_lane(&mut self, ctx: &Ctx, index: usize) -> i32 {
+        let (bot, side) = (self.fighters[index].player, self.fighters[index].side);
+        let foes: Vec<Vec3> = self.foes(ctx, side).map(|(_, at)| at).collect();
+        let lanes = tactics::LANES.map(|z| {
+            let cells = bridge(bot, side, z);
+            let full = |y: i32, (x, z): (i32, i32)| world::get_block(bot_ai::cell(x, y, z)) != AIR;
+            Lane {
+                z,
+                holes: cells.iter().filter(|&&at| !full(FLOOR_Y, at)).count() as u32,
+                walls: cells.iter().filter(|&&at| full(FLOOR_Y + 1, at)).count() as u32,
+                held: foes
+                    .iter()
+                    .any(|at| to_edge(1 - side, *at) > -3.0 && (at.z - z as f32 - 0.5).abs() < 1.5),
+                whim: bot_ai::roll(ctx, bot, WHIM ^ z as u64),
+            }
+        });
+        let lane = tactics::choose_lane(&lanes);
+        let at_home = foes.iter().any(|&at| to_edge(1 - side, at) <= 0.0);
+        let mine = lanes.iter().find(|l| l.z == lane).map_or(0, |l| l.holes);
+        // a bridge to finish is no secret: only a new one is feinted
+        let feint = tactics::feint(
+            lane,
+            at_home && mine as i32 > BASE_NEAR,
+            ctx.host.count_item(bot, self.items.wool[side]),
+            ctx.temper(bot).skill,
+            bot_ai::roll(ctx, bot, FEINT),
+        );
+        let plan = &mut self.fighters[index].plan;
+        plan.lane = Some(lane);
+        plan.feint = feint;
+        lane
+    }
+
+    /// The orders of the bot of the fighter `index` while it shoots with its bow, in Classic: it
+    /// begins when `foe`, the nearest one, is out on the corridor within reach and in sight, and
+    /// holds its aim until the arrow is gone.
+    fn shoot(&mut self, ctx: &Ctx, index: usize, feet: Vec3, foe: Option<Foe>) -> Option<Orders> {
+        if self.variant != Variant::Classic {
+            return None;
+        }
+        let now = ctx.now();
+        let bot = self.fighters[index].player;
+        if self.fighters[index].plan.draw.is_none() {
+            let plan = &self.fighters[index].plan;
+            let foe = foe.filter(|foe| {
+                now >= plan.rested
+                    && tactics::BOW_REACH.contains(&foe.far)
+                    && (foe.feet.x.floor() as i32).abs() <= CORRIDOR_U
+                    && (foe.feet.y - feet.y).abs() < 4.0
+            })?;
+            if ctx.host.count_item(bot, self.items.arrow) == 0 {
+                return None;
+            }
+            let eyes = [feet.x, feet.y + EYES_UP, feet.z];
+            let body = [foe.feet.x, foe.feet.y + 0.9, foe.feet.z];
+            let temper = ctx.temper(bot);
+            let rest =
+                BOW_REST as f32 * (0.5 + bot_ai::roll(ctx, bot, REST) * (2.0 - temper.skill));
+            let plan = &mut self.fighters[index].plan;
+            plan.rested = now + tactics::DRAW_TICKS + rest as u64;
+            if !in_sight(eyes, body) {
+                return None;
+            }
+            let off = [AIM_ACROSS, AIM_UP].map(|salt| 2.0 * bot_ai::roll(ctx, bot, salt) - 1.0);
+            plan.draw = Some((now, tactics::aim(eyes, body, temper.skill, off)));
+        }
+        let (since, aim) = self.fighters[index].plan.draw?;
+        let held = now.saturating_sub(since);
+        if held >= tactics::DRAW_TICKS + tactics::LOOSE_TICKS {
+            self.fighters[index].plan.draw = None;
+            return None;
+        }
+        Some(Orders {
+            look_at: Some(crate::vec3(aim)),
+            use_item: held < tactics::DRAW_TICKS,
+            sneak: true,
+            ..standing()
+        })
+    }
+
+    /// The slot and the orders of the bot of the fighter `index` while it defends; none when no
+    /// foe comes.
+    fn guard_orders(&self, ctx: &Ctx, index: usize, feet: Vec3) -> Option<(u8, Orders)> {
+        let (bot, side) = (self.fighters[index].player, self.fighters[index].side);
+        let (foe, at, to_ours) = self.threat(ctx, side)?;
+        let lane = (at.z.floor() as i32).clamp(-common::BASE_HALF_Z, common::BASE_HALF_Z);
+        let full = |[x, y, z]: [i32; 3]| world::get_block(bot_ai::cell(x, y, z)) != AIR;
+        let edge = common::x_of(side, BASE_NEAR);
+        let front = common::x_of(side, BASE_NEAR - 1);
+        let wall = tactics::wall(side, lane);
+        let threat = Threat {
+            to_ours,
+            to_me: bot_ai::distance(feet, at),
+            joined: (lane - 1..=lane + 1).any(|z| full([front, FLOOR_Y, z])),
+            walled: wall.iter().all(|&cell| full(cell)),
+            wool: ctx.host.count_item(bot, self.items.wool[side]),
+            lead: self.goals[side] as i32 - self.goals[1 - side] as i32,
+        };
+        // it stands at the edge of its base, before the cell it works on
+        let post = |z: i32| {
+            let z = z.clamp(-common::BASE_HALF_Z, common::BASE_HALF_Z);
+            Some(bot_ai::on_top([edge, FLOOR_Y, z]))
+        };
+        let watch = Orders {
+            goal: post(lane),
+            sprint: true,
+            look_at: Some(Vec3 {
+                y: at.y + 1.5,
+                ..at
+            }),
+            ..standing()
+        };
+        Some(match tactics::guard(threat) {
+            Guard::Meet => (0, bot_ai::hunt(foe)),
+            Guard::Wall => match wall.into_iter().find(|&cell| !full(cell)) {
+                Some([x, y, z]) => (
+                    WOOL_SLOT,
+                    Orders {
+                        goal: post(z),
+                        place: Some(bot_ai::cell(x, y, z)),
+                        ..standing()
+                    },
+                ),
+                None => (0, watch),
+            },
+            Guard::Cut => match tactics::cut(side, lane, |x, z| full([x, FLOOR_Y, z])) {
+                Some((x, z)) => (
+                    WOOL_SLOT,
+                    Orders {
+                        goal: post(z),
+                        mine: Some(pos(x, z)),
+                        ..standing()
+                    },
+                ),
+                None => (0, watch),
+            },
+            Guard::Watch => (0, watch),
+        })
     }
 
     /// The orders of the bot `bot` of `side` in Footprints, its feet at `feet`; `foe` the nearest
@@ -333,6 +606,47 @@ impl Passes {
                 y: at.y + 0.3,
                 ..at
             })
+    }
+}
+
+/// The eyes of a player over its feet.
+const EYES_UP: f32 = 1.7;
+
+/// How far the feet `at` are from the front edge of the base of `side`, along the corridor: 0 or
+/// less on the base.
+fn to_edge(side: usize, at: Vec3) -> f32 {
+    BASE_NEAR as f32 - (at.x - 0.5) * common::toward(side) as f32 - 0.5
+}
+
+/// The feet of a player at the front edge of the base of `side`.
+fn edge_of(side: usize) -> Vec3 {
+    bot_ai::on_top([common::x_of(side, BASE_NEAR), FLOOR_Y, 0])
+}
+
+/// Whether no block stands between `from` and `to`, looked at each half block.
+fn in_sight(from: [f32; 3], to: [f32; 3]) -> bool {
+    let far = (0..3)
+        .map(|i| (to[i] - from[i]).powi(2))
+        .sum::<f32>()
+        .sqrt();
+    let steps = (far * 2.0) as i32;
+    (1..steps).all(|step| {
+        let at = |i: usize| from[i] + (to[i] - from[i]) * step as f32 / steps as f32;
+        let [x, y, z] = [at(0), at(1), at(2)].map(|v| v.floor() as i32);
+        world::get_block(bot_ai::cell(x, y, z)) == AIR
+    })
+}
+
+/// Orders that lay the block of the bridge at `cell`: it walks there, and sneaks once near the
+/// edge (`careful`), which stops it there.
+fn lay(feet: Vec3, cell: [i32; 3], careful: bool) -> Orders {
+    let at = bot_ai::on_top(cell);
+    let near = bot_ai::across(feet, at) < SNEAK_REACH;
+    Orders {
+        goal: Some(at),
+        place: near.then(|| pos(cell[0], cell[2])),
+        sneak: careful && near,
+        ..standing()
     }
 }
 

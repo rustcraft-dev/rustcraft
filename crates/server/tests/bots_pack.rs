@@ -657,6 +657,64 @@ fn a_bot_of_breach_throws_a_fireball_at_a_foe_out_on_the_corridor() {
     });
 }
 
+/// Classic: a foe who waits out on a bridge that joins the bot's base is shot at, then the end of
+/// its bridge is broken, so that it cannot walk in.
+#[test]
+fn a_bot_of_the_pass_shoots_at_a_foe_on_a_bridge_and_cuts_it() {
+    let content = content();
+    let hub = hub();
+    let mut app = game_server(
+        "pass",
+        content.path(),
+        &hub,
+        (IVec3::new(-2, 3, -1), IVec3::new(1, 5, 1)),
+        Vec3::new(0.5, 93.0, 16.5),
+    );
+    fill_and_start(&mut app, "min", 1);
+    let bot = bots(&app)[0];
+    let arrow = ItemId::from_name("arrow").unwrap();
+    let arrows = |app: &App| -> u32 {
+        let slots = &map(app).players[&bot].inventory.inner;
+        let held = slots.values().filter(|stack| stack.item_id == arrow);
+        held.map(|stack| stack.nb).sum()
+    };
+    until(&mut app, 20 * 20, "the bot armed", |app| arrows(app) > 0);
+    let stock = arrows(&app);
+    // a bridge of Ann's from the middle to the bot's base, and her on it, whatever hits her
+    let toward_bot = feet(&app, bot).x.signum() as i32;
+    let wool = BlockId::from_name("orange_wool").unwrap();
+    {
+        let mut world_map = app.world_mut().resource_mut::<ServerWorldMap>();
+        for u in 1..=11 {
+            world_map.chunks.set_block(
+                IVec3::new(toward_bot * u, 64, 2),
+                BlockData::new(wool, BlockDirection::Front),
+            );
+        }
+    }
+    let end = IVec3::new(toward_bot * 11, 64, 2);
+    let (mut shot, mut broken) = (false, false);
+    for _ in 0..60 * 20 {
+        {
+            let mut world_map = app.world_mut().resource_mut::<ServerWorldMap>();
+            let ann = world_map.players.get_mut(&ANN).unwrap();
+            ann.position = Vec3::new(
+                (toward_bot * 3) as f32 + 0.5,
+                65.0 + PLAYER_HEIGHT / 2.0,
+                2.5,
+            );
+            ann.health = 20;
+        }
+        ticks(&mut app, 1);
+        shot |= arrows(&app) < stock;
+        broken |= map(&app).chunks.get_block(end).is_none();
+        if shot && broken {
+            return;
+        }
+    }
+    panic!("shot {shot}, cut {broken}");
+}
+
 #[test]
 fn replica_alone_with_a_bot() {
     let content = content();
