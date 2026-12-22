@@ -114,7 +114,8 @@ impl TheWall {
     /// then wrong first. None while it has not read it: it keeps on where it went.
     fn read(&self, ctx: &mut Ctx, bot: PlayerId, wall: &Wall, feet: Vec3) -> Option<(f32, i32)> {
         let now = ctx.elapsed_ticks();
-        let skill = ctx.temper(bot).skill.clamp(0.0, 1.0);
+        let temper = ctx.temper(bot);
+        let (skill, hand) = (temper.skill.clamp(0.0, 1.0), temper.hand.clamp(0.0, 1.0));
         let mut mind: BotMind = ctx.mind(bot);
         // a wall is known by where it set out from
         let key = [wall.from_z(), wall.dir, 0];
@@ -122,7 +123,7 @@ impl TheWall {
             mind.cell = Some(key);
             mind.target = None;
             let (fast, slow) = READ_TICKS;
-            let read = slow - (slow - fast) * skill;
+            let read = slow - (slow - fast) * hand;
             let pause = bot_ai::hesitation(ctx, bot, PAUSE).unwrap_or(0).min(8);
             mind.until = now + read as u64 + pause;
             // a good one knows a decoy when it sees one
