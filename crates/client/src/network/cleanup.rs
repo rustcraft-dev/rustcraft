@@ -225,9 +225,9 @@ pub fn finish_stopping_local_server(
         (Some(mut client), Some(mut transport)) if !client.is_disconnected() => {
             if client.is_connected() {
                 info!("Stopping the local server left running by a cancelled connection");
-                client.send_game_message(ClientToServerMessage::Exit);
-                if let Err(err) = transport.send_packets(&mut client) {
-                    error!("Could not send the exit message: {err}");
+                // not sent, it is told again on a new connection
+                if send_exit(&mut client, &mut transport) {
+                    commands.insert_resource(ExitSent);
                 }
                 drop_connection(&mut commands);
             }
@@ -773,6 +773,37 @@ mod tests {
         app.update();
         app.update();
         assert!(!has_connection(&app));
+        release.send(()).unwrap();
+        update_until(&mut app, "the local server to be joined", |app| {
+            app.world().resource::<LocalServerHandle>().0.is_none()
+        });
+        assert!(!app.world().contains_resource::<ExitSent>());
+    }
+
+    /// A server slow to save is told to stop once, then only waited for: a world launched
+    /// meanwhile sees that it is closing (`ExitSent`).
+    #[test]
+    fn a_server_left_running_is_told_to_stop_only_once() {
+        let (release, wait) = std::sync::mpsc::channel::<()>();
+        let saving = std::thread::spawn(move || {
+            let _ = wait.recv();
+            Ok(())
+        });
+        let (client, transport, addr) = connected_to_another_server();
+        let mut app = App::new();
+        app.insert_resource(LocalServerHandle(Some(saving)))
+            .insert_resource(LocalServerAddress(addr))
+            .insert_resource(CurrentPlayerProfile {
+                id: 19,
+                name: "Tester".into(),
+            })
+            .insert_resource(client)
+            .insert_resource(transport)
+            .add_systems(Update, finish_stopping_local_server);
+        app.update();
+        assert!(app.world().contains_resource::<ExitSent>());
+        app.update();
+        assert!(!has_connection(&app), "connected again to a server told");
         release.send(()).unwrap();
         update_until(&mut app, "the local server to be joined", |app| {
             app.world().resource::<LocalServerHandle>().0.is_none()
