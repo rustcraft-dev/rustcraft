@@ -37,7 +37,8 @@ time to release a fix and to deploy it on the official hub before saying anythin
 ## Supported versions
 
 Only the latest release of the game and the `main` branch receive security fixes. The official
-hub is deployed from `main`.
+hub runs the latest stable release: a fix on `main` reaches it with the next one, or earlier when
+a maintainer deploys it by hand.
 
 ## What is in scope
 

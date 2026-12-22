@@ -1,8 +1,9 @@
-# Every 5 minutes, rustcraft-autoupdate.service looks whether main has something to deploy.
+# Every 5 minutes, rustcraft-autoupdate.service looks whether the stable channel (or main,
+# where AUTO_TRACK=main) has something to deploy.
 # Pause it with `touch /var/lib/rustcraft-update/autoupdate.paused` (the log says so), or stop
 # this timer. Installed by apps/hub/README.md, "Automatic updates".
 [Unit]
-Description=rustcraft: look for a commit of main to deploy, every 5 minutes
+Description=rustcraft: look for a version to deploy, every 5 minutes
 Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/apps/hub/README.md
 
 [Timer]

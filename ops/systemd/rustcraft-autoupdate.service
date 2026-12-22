@@ -1,9 +1,9 @@
-# Deploys main on its own when it changes what this machine runs and its CI passed (see the
-# script): asks rustcraft-update.service for the update, as an admin does. Started by
+# Deploys the newest stable version on its own, or main where AUTO_TRACK=main, when it changes
+# what this machine runs (see the script): asks rustcraft-update.service for the update, as an admin does. Started by
 # rustcraft-autoupdate.timer; its settings are in /etc/default/rustcraft-update. Installed by
 # apps/hub/README.md, "Automatic updates".
 [Unit]
-Description=rustcraft: ask for an update when main changes what the machine runs
+Description=rustcraft: ask for an update when a new version changes what the machine runs
 Documentation=https://github.com/rustcraft-dev/rustcraft/blob/main/apps/hub/README.md
 After=network-online.target docker.service
 Wants=network-online.target
