@@ -4688,6 +4688,7 @@
     "server.invalid_number": "無效的數字：{word}",
     "server.chat_muted": "你在官方伺服器上被禁言了",
     "server.chat_too_fast": "你發訊息太快了：請等幾秒",
+    "server.commands_too_fast": "你執行指令太快了：請等幾秒",
     "server.report_official_only": "/report 只能在官方伺服器上使用",
     "server.report_self": "你不能舉報自己",
     "server.report_too_long": "理由最多 {max} 個字元",

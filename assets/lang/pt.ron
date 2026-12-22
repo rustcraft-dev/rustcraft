@@ -4700,6 +4700,7 @@
     "server.invalid_number": "Número inválido: {word}",
     "server.chat_muted": "Você está silenciado no servidor oficial",
     "server.chat_too_fast": "Você está enviando mensagens muito rápido: espere alguns segundos",
+    "server.commands_too_fast": "Você está usando comandos muito rápido: espere alguns segundos",
     "server.report_official_only": "/report só está disponível no servidor oficial",
     "server.report_self": "Você não pode se denunciar",
     "server.report_too_long": "O motivo tem no máximo {max} caracteres",

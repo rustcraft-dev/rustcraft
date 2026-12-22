@@ -4709,6 +4709,7 @@
     "server.invalid_number": "Nieprawidłowa liczba: {word}",
     "server.chat_muted": "Jesteś wyciszony na serwerze oficjalnym",
     "server.chat_too_fast": "Wysyłasz wiadomości za szybko: poczekaj kilka sekund",
+    "server.commands_too_fast": "Wpisujesz polecenia za szybko: poczekaj kilka sekund",
     "server.report_official_only": "/report działa tylko na serwerze oficjalnym",
     "server.report_self": "Nie możesz zgłosić samego siebie",
     "server.report_too_long": "Powód może mieć najwyżej {max} znaków",

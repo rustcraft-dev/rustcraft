@@ -4688,6 +4688,7 @@
     "server.invalid_number": "잘못된 숫자: {word}",
     "server.chat_muted": "공식 서버에서 채팅이 금지됐어요",
     "server.chat_too_fast": "메시지를 너무 빨리 보내요: 몇 초 기다리세요",
+    "server.commands_too_fast": "명령어를 너무 빨리 실행해요: 몇 초 기다리세요",
     "server.report_official_only": "/report는 공식 서버에서만 쓸 수 있어요",
     "server.report_self": "자기 자신은 신고할 수 없어요",
     "server.report_too_long": "사유는 최대 {max}자예요",

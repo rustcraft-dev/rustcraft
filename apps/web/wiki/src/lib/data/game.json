@@ -818346,21 +818346,6 @@
               [
                 {
                   "link": {
-                    "id": "ShipFunnel",
-                    "kind": "item"
-                  }
-                }
-              ],
-              [
-                {
-                  "text": "ship_funnel"
-                }
-              ]
-            ],
-            [
-              [
-                {
-                  "link": {
                     "id": "SailMast",
                     "kind": "item"
                   }
@@ -823518,21 +823503,6 @@
               [
                 {
                   "text": "ship_screw"
-                }
-              ]
-            ],
-            [
-              [
-                {
-                  "link": {
-                    "id": "ShipFunnel",
-                    "kind": "item"
-                  }
-                }
-              ],
-              [
-                {
-                  "text": "ship_funnel"
                 }
               ]
             ],
@@ -828701,21 +828671,6 @@
               [
                 {
                   "link": {
-                    "id": "ShipFunnel",
-                    "kind": "item"
-                  }
-                }
-              ],
-              [
-                {
-                  "text": "ship_funnel"
-                }
-              ]
-            ],
-            [
-              [
-                {
-                  "link": {
                     "id": "SailMast",
                     "kind": "item"
                   }
@@ -833871,21 +833826,6 @@
               [
                 {
                   "text": "ship_screw"
-                }
-              ]
-            ],
-            [
-              [
-                {
-                  "link": {
-                    "id": "ShipFunnel",
-                    "kind": "item"
-                  }
-                }
-              ],
-              [
-                {
-                  "text": "ship_funnel"
                 }
               ]
             ],
@@ -839071,21 +839011,6 @@
               [
                 {
                   "link": {
-                    "id": "ShipFunnel",
-                    "kind": "item"
-                  }
-                }
-              ],
-              [
-                {
-                  "text": "ship_funnel"
-                }
-              ]
-            ],
-            [
-              [
-                {
-                  "link": {
                     "id": "SailMast",
                     "kind": "item"
                   }
@@ -844241,21 +844166,6 @@
               [
                 {
                   "text": "ship_screw"
-                }
-              ]
-            ],
-            [
-              [
-                {
-                  "link": {
-                    "id": "ShipFunnel",
-                    "kind": "item"
-                  }
-                }
-              ],
-              [
-                {
-                  "text": "ship_funnel"
                 }
               ]
             ],
@@ -849460,21 +849370,6 @@
               [
                 {
                   "link": {
-                    "id": "ShipFunnel",
-                    "kind": "item"
-                  }
-                }
-              ],
-              [
-                {
-                  "text": "ship_funnel"
-                }
-              ]
-            ],
-            [
-              [
-                {
-                  "link": {
                     "id": "SailMast",
                     "kind": "item"
                   }
@@ -854637,21 +854532,6 @@
               [
                 {
                   "link": {
-                    "id": "ShipFunnel",
-                    "kind": "item"
-                  }
-                }
-              ],
-              [
-                {
-                  "text": "ship_funnel"
-                }
-              ]
-            ],
-            [
-              [
-                {
-                  "link": {
                     "id": "SailMast",
                     "kind": "item"
                   }
@@ -859797,21 +859677,6 @@
               [
                 {
                   "text": "ship_screw"
-                }
-              ]
-            ],
-            [
-              [
-                {
-                  "link": {
-                    "id": "ShipFunnel",
-                    "kind": "item"
-                  }
-                }
-              ],
-              [
-                {
-                  "text": "ship_funnel"
                 }
               ]
             ],
@@ -864978,21 +864843,6 @@
               [
                 {
                   "link": {
-                    "id": "ShipFunnel",
-                    "kind": "item"
-                  }
-                }
-              ],
-              [
-                {
-                  "text": "ship_funnel"
-                }
-              ]
-            ],
-            [
-              [
-                {
-                  "link": {
                     "id": "SailMast",
                     "kind": "item"
                   }
@@ -870148,21 +869998,6 @@
               [
                 {
                   "text": "ship_screw"
-                }
-              ]
-            ],
-            [
-              [
-                {
-                  "link": {
-                    "id": "ShipFunnel",
-                    "kind": "item"
-                  }
-                }
-              ],
-              [
-                {
-                  "text": "ship_funnel"
                 }
               ]
             ],
@@ -875341,21 +875176,6 @@
               [
                 {
                   "link": {
-                    "id": "ShipFunnel",
-                    "kind": "item"
-                  }
-                }
-              ],
-              [
-                {
-                  "text": "ship_funnel"
-                }
-              ]
-            ],
-            [
-              [
-                {
-                  "link": {
                     "id": "SailMast",
                     "kind": "item"
                   }
@@ -880520,21 +880340,6 @@
               [
                 {
                   "link": {
-                    "id": "ShipFunnel",
-                    "kind": "item"
-                  }
-                }
-              ],
-              [
-                {
-                  "text": "ship_funnel"
-                }
-              ]
-            ],
-            [
-              [
-                {
-                  "link": {
                     "id": "SailMast",
                     "kind": "item"
                   }
@@ -885690,21 +885495,6 @@
               [
                 {
                   "text": "ship_screw"
-                }
-              ]
-            ],
-            [
-              [
-                {
-                  "link": {
-                    "id": "ShipFunnel",
-                    "kind": "item"
-                  }
-                }
-              ],
-              [
-                {
-                  "text": "ship_funnel"
                 }
               ]
             ],
@@ -890877,21 +890667,6 @@
               [
                 {
                   "link": {
-                    "id": "ShipFunnel",
-                    "kind": "item"
-                  }
-                }
-              ],
-              [
-                {
-                  "text": "ship_funnel"
-                }
-              ]
-            ],
-            [
-              [
-                {
-                  "link": {
                     "id": "SailMast",
                     "kind": "item"
                   }
@@ -896044,21 +895819,6 @@
               [
                 {
                   "text": "ship_screw"
-                }
-              ]
-            ],
-            [
-              [
-                {
-                  "link": {
-                    "id": "ShipFunnel",
-                    "kind": "item"
-                  }
-                }
-              ],
-              [
-                {
-                  "text": "ship_funnel"
                 }
               ]
             ],
@@ -901223,21 +900983,6 @@
               [
                 {
                   "text": "ship_screw"
-                }
-              ]
-            ],
-            [
-              [
-                {
-                  "link": {
-                    "id": "ShipFunnel",
-                    "kind": "item"
-                  }
-                }
-              ],
-              [
-                {
-                  "text": "ship_funnel"
                 }
               ]
             ],
@@ -906411,21 +906156,6 @@
               [
                 {
                   "link": {
-                    "id": "ShipFunnel",
-                    "kind": "item"
-                  }
-                }
-              ],
-              [
-                {
-                  "text": "ship_funnel"
-                }
-              ]
-            ],
-            [
-              [
-                {
-                  "link": {
                     "id": "SailMast",
                     "kind": "item"
                   }
@@ -911587,21 +911317,6 @@
               [
                 {
                   "link": {
-                    "id": "ShipFunnel",
-                    "kind": "item"
-                  }
-                }
-              ],
-              [
-                {
-                  "text": "ship_funnel"
-                }
-              ]
-            ],
-            [
-              [
-                {
-                  "link": {
                     "id": "SailMast",
                     "kind": "item"
                   }
@@ -916744,21 +916459,6 @@
               [
                 {
                   "text": "ship_screw"
-                }
-              ]
-            ],
-            [
-              [
-                {
-                  "link": {
-                    "id": "ShipFunnel",
-                    "kind": "item"
-                  }
-                }
-              ],
-              [
-                {
-                  "text": "ship_funnel"
                 }
               ]
             ],
@@ -986318,7 +986018,7 @@
       "name": {
         "cs": "Příď",
         "de": "Bug",
-        "en": "Bow",
+        "en": "Ship Bow",
         "es": "Proa",
         "fr": "Étrave",
         "hu": "Hajóorr",
@@ -987080,7 +986780,7 @@
       "name": {
         "cs": "Komín",
         "de": "Schornstein",
-        "en": "Funnel",
+        "en": "Ship Funnel",
         "es": "Chimenea",
         "fr": "Cheminée",
         "hu": "Kémény",
@@ -995321,7 +995021,7 @@
         {
           "text": [
             {
-              "text": "Opens your own chest: every ender chest holds the same things for you, and none of another player's. What it holds stays on the server you play on."
+              "text": "Opens your own chest: every ender chest holds the same things for you, and none of another player's. What it holds is forgotten when the world closes or the server stops."
             }
           ],
           "type": "paragraph"

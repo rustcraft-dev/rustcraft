@@ -4708,6 +4708,7 @@
     "server.invalid_number": "Неправильне число: {word}",
     "server.chat_muted": "Тебе заглушено на офіційному сервері",
     "server.chat_too_fast": "Ти надсилаєш повідомлення надто швидко: зачекай кілька секунд",
+    "server.commands_too_fast": "Ти вводиш команди надто швидко: зачекай кілька секунд",
     "server.report_official_only": "/report доступна лише на офіційному сервері",
     "server.report_self": "Не можна поскаржитися на себе",
     "server.report_too_long": "Причина має щонайбільше {max} символів",

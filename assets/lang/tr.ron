@@ -4699,6 +4699,7 @@
     "server.invalid_number": "Geçersiz sayı: {word}",
     "server.chat_muted": "Resmî sunucuda susturuldun",
     "server.chat_too_fast": "Çok hızlı mesaj gönderiyorsun: birkaç saniye bekle",
+    "server.commands_too_fast": "Çok hızlı komut çalıştırıyorsun: birkaç saniye bekle",
     "server.report_official_only": "/report yalnızca resmî sunucuda kullanılabilir",
     "server.report_self": "Kendini şikâyet edemezsin",
     "server.report_too_long": "Sebep en çok {max} karakter olabilir",

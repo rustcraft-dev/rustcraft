@@ -4708,6 +4708,7 @@
     "server.invalid_number": "Neplatné číslo: {word}",
     "server.chat_muted": "Na oficiálním serveru jsi umlčen",
     "server.chat_too_fast": "Posíláš zprávy příliš rychle: počkej pár sekund",
+    "server.commands_too_fast": "Zadáváš příkazy příliš rychle: počkej pár sekund",
     "server.report_official_only": "/report je dostupné jen na oficiálním serveru",
     "server.report_self": "Sám sebe nahlásit nemůžeš",
     "server.report_too_long": "Důvod má nejvýš {max} znaků",

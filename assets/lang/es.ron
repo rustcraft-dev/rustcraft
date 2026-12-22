@@ -4871,6 +4871,7 @@
     "server.invalid_number": "Número no válido: {word}",
     "server.chat_muted": "Estás silenciado en el servidor oficial",
     "server.chat_too_fast": "Envías mensajes demasiado rápido: espera unos segundos",
+    "server.commands_too_fast": "Usas comandos demasiado rápido: espera unos segundos",
     "server.report_official_only": "/report solo está disponible en el servidor oficial",
     "server.report_self": "No puedes denunciarte a ti mismo",
     "server.report_too_long": "El motivo tiene {max} caracteres como máximo",

@@ -4698,6 +4698,7 @@
     "server.invalid_number": "Ogiltigt nummer: {word}",
     "server.chat_muted": "Du är tystad på den officiella servern",
     "server.chat_too_fast": "Du skickar meddelanden för snabbt: vänta några sekunder",
+    "server.commands_too_fast": "Du kör kommandon för snabbt: vänta några sekunder",
     "server.report_official_only": "/report finns bara på den officiella servern",
     "server.report_self": "Du kan inte anmäla dig själv",
     "server.report_too_long": "Orsaken får vara högst {max} tecken",

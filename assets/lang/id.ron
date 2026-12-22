@@ -4689,6 +4689,7 @@
     "server.invalid_number": "Angka tidak valid: {word}",
     "server.chat_muted": "Kamu dibisukan di server resmi",
     "server.chat_too_fast": "Kamu mengirim pesan terlalu cepat: tunggu beberapa detik",
+    "server.commands_too_fast": "Kamu menjalankan perintah terlalu cepat: tunggu beberapa detik",
     "server.report_official_only": "/report hanya tersedia di server resmi",
     "server.report_self": "Kamu tidak bisa melaporkan dirimu sendiri",
     "server.report_too_long": "Alasan maksimal {max} karakter",

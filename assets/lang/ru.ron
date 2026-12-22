@@ -4709,6 +4709,7 @@
     "server.invalid_number": "Неверное число: {word}",
     "server.chat_muted": "Тебе запрещено писать на официальном сервере",
     "server.chat_too_fast": "Ты пишешь слишком быстро: подожди несколько секунд",
+    "server.commands_too_fast": "Ты вводишь команды слишком быстро: подожди несколько секунд",
     "server.report_official_only": "/report доступна только на официальном сервере",
     "server.report_self": "Нельзя пожаловаться на самого себя",
     "server.report_too_long": "Причина — не больше {max} символов",

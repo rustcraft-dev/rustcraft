@@ -4698,6 +4698,7 @@
     "server.invalid_number": "Ongeldig getal: {word}",
     "server.chat_muted": "Je bent gedempt op de officiële server",
     "server.chat_too_fast": "Je stuurt te snel berichten: wacht een paar seconden",
+    "server.commands_too_fast": "Je voert te snel commando's uit: wacht een paar seconden",
     "server.report_official_only": "/report is alleen beschikbaar op de officiële server",
     "server.report_self": "Je kunt jezelf niet rapporteren",
     "server.report_too_long": "De reden heeft hoogstens {max} tekens",

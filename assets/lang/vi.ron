@@ -4688,6 +4688,7 @@
     "server.invalid_number": "Số không hợp lệ: {word}",
     "server.chat_muted": "Bạn bị cấm chat trên máy chủ chính thức",
     "server.chat_too_fast": "Bạn gửi tin nhắn quá nhanh: đợi vài giây",
+    "server.commands_too_fast": "Bạn chạy lệnh quá nhanh: đợi vài giây",
     "server.report_official_only": "/report chỉ có trên máy chủ chính thức",
     "server.report_self": "Bạn không thể tự báo cáo mình",
     "server.report_too_long": "Lý do tối đa {max} ký tự",

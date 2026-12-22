@@ -4698,6 +4698,7 @@
     "server.invalid_number": "Ungültige Zahl: {word}",
     "server.chat_muted": "Du bist auf dem offiziellen Server stummgeschaltet",
     "server.chat_too_fast": "Du sendest zu schnell Nachrichten: Warte ein paar Sekunden",
+    "server.commands_too_fast": "Du gibst zu schnell Befehle ein: Warte ein paar Sekunden",
     "server.report_official_only": "/report gibt es nur auf dem offiziellen Server",
     "server.report_self": "Du kannst dich nicht selbst melden",
     "server.report_too_long": "Der Grund hat höchstens {max} Zeichen",

@@ -4699,6 +4699,7 @@
     "server.invalid_number": "Érvénytelen szám: {word}",
     "server.chat_muted": "Le vagy némítva a hivatalos szerveren",
     "server.chat_too_fast": "Túl gyorsan küldesz üzeneteket: várj pár másodpercet",
+    "server.commands_too_fast": "Túl gyorsan adsz ki parancsokat: várj pár másodpercet",
     "server.report_official_only": "A /report csak a hivatalos szerveren érhető el",
     "server.report_self": "Magadat nem jelentheted",
     "server.report_too_long": "Az indoklás legfeljebb {max} karakter",
