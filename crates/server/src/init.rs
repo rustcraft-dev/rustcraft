@@ -32,8 +32,12 @@ use bevy::ecs::schedule::SingleThreadedExecutor;
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use bevy_app::ScheduleRunnerPlugin;
-use bevy_renet::netcode::{NetcodeServerPlugin, ServerAuthentication, ServerConfig};
-use bevy_renet::{netcode::NetcodeServerTransport, RenetServer, RenetServerPlugin};
+use bevy_renet::netcode::{
+    NetcodeErrorEvent, NetcodeServerPlugin, ServerAuthentication, ServerConfig,
+};
+use bevy_renet::{
+    netcode::NetcodeServerTransport, RenetReceive, RenetSend, RenetServer, RenetServerPlugin,
+};
 use rustcraft_protocol::api::NetcodeConfig;
 use serde::{Deserialize, Serialize};
 use shared::{
@@ -167,13 +171,67 @@ fn secure_transport(
     )))
 }
 
+/// `NetcodeServerPlugin` for the server of a world of the player's device, which stops whenever the
+/// game does: Android freezes an app left in the background. A turn counts at most
+/// `Self::MOST_ELAPSED` of silence, or the first one after an absence would drop the player. The
+/// client counts as much (`network::pump`).
+struct SoloNetcode;
+
+impl SoloNetcode {
+    const MOST_ELAPSED: Duration = Duration::from_secs(1);
+
+    fn update(
+        mut commands: Commands,
+        mut transport: ResMut<NetcodeServerTransport>,
+        mut server: ResMut<RenetServer>,
+        time: Res<Time<Real>>,
+    ) {
+        let elapsed = time.delta().min(Self::MOST_ELAPSED);
+        if let Err(err) = transport.update(elapsed, &mut server) {
+            commands.trigger(NetcodeErrorEvent(err));
+        }
+    }
+}
+
+impl Plugin for SoloNetcode {
+    fn build(&self, app: &mut App) {
+        app.add_systems(
+            PreUpdate,
+            Self::update
+                .in_set(RenetReceive)
+                .run_if(resource_exists::<NetcodeServerTransport>)
+                .run_if(resource_exists::<RenetServer>)
+                .after(RenetServerPlugin::update_system)
+                .before(RenetServerPlugin::emit_server_events_system),
+        )
+        .add_systems(
+            PostUpdate,
+            NetcodeServerPlugin::send_packets
+                .in_set(RenetSend)
+                .run_if(resource_exists::<NetcodeServerTransport>)
+                .run_if(resource_exists::<RenetServer>),
+        )
+        .add_systems(
+            Last,
+            NetcodeServerPlugin::disconnect_on_exit
+                .run_if(resource_exists::<NetcodeServerTransport>)
+                .run_if(resource_exists::<RenetServer>),
+        );
+    }
+}
+
 fn add_netcode_network(
     app: &mut App,
     socket: UdpSocket,
     max_clients: usize,
     netcode: Option<&NetcodeConfig>,
+    is_solo: bool,
 ) -> Result<(), String> {
-    app.add_plugins(NetcodeServerPlugin);
+    if is_solo {
+        app.add_plugins(SoloNetcode);
+    } else {
+        app.add_plugins(NetcodeServerPlugin);
+    }
 
     let address = socket
         .local_addr()
@@ -433,7 +491,7 @@ fn run_with(
     let netcode = realm
         .as_ref()
         .and_then(|realm| realm.initial.netcode.as_ref());
-    add_netcode_network(&mut app, socket, max_players, netcode)?;
+    add_netcode_network(&mut app, socket, max_players, netcode, is_solo)?;
 
     setup_resources_and_events(&mut app);
 

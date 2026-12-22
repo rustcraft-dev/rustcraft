@@ -40,6 +40,7 @@ use bevy_renet::renet::{ConnectionConfig, SendType};
 use bevy_renet::{RenetClient, RenetReceive, RenetSend};
 use shared::{get_shared_renet_config, STC_SNAPSHOT_CHANNEL};
 
+use super::session::SessionOrigin;
 use super::transport::ClientTransport;
 
 /// How long the app may go without a frame before the thread services the connection: well
@@ -53,6 +54,12 @@ const PUMP_INTERVAL: Duration = Duration::from_millis(20);
 /// a frame that comes back hours later would read them all, the oldest first, and the channel,
 /// once full, drops the new ones.
 const STALE_AFTER: Duration = Duration::from_secs(1);
+
+/// The most time one service counts on the connection to the server of a world of this device.
+/// Android freezes a game left in the background, its server with it: once back, the first
+/// service would count the whole absence as silence, and netcode would end the session. The
+/// server counts as much (`server::init::SoloNetcode`).
+const MOST_ELAPSED_IN_A_WORLD: Duration = Duration::from_secs(1);
 
 /// The most bytes of the messages of a reliable channel that wait for a frame. Past it the
 /// client leaves the server, as none may be lost: far above what a server sends a player who is
@@ -76,6 +83,8 @@ struct Pumped {
     link: Option<(RenetClient, ClientTransport)>,
     lent: Option<Instant>,
     serviced: Option<Instant>,
+    /// The server is that of a world of this device: it stops when the app does.
+    own_world: bool,
 }
 
 impl Pumped {
@@ -85,7 +94,11 @@ impl Pumped {
         let now = Instant::now();
         let elapsed = self.serviced.map_or(fallback, |at| now - at);
         self.serviced = Some(now);
-        elapsed
+        if self.own_world {
+            elapsed.min(MOST_ELAPSED_IN_A_WORLD)
+        } else {
+            elapsed
+        }
     }
 }
 
@@ -156,10 +169,15 @@ fn receive_system(
     mut commands: Commands,
     mut client: ResMut<RenetClient>,
     transport: Option<ResMut<ClientTransport>>,
+    origin: Option<Res<SessionOrigin>>,
     pump: Res<NetworkPump>,
     time: Res<Time<Real>>,
 ) {
-    let elapsed = pump.lock().elapsed(time.delta());
+    let elapsed = {
+        let mut pumped = pump.lock();
+        pumped.own_world = origin.is_some_and(|origin| origin.is_world());
+        pumped.elapsed(time.delta())
+    };
     client.update(elapsed);
     if let Some(mut transport) = transport {
         if let Err(err) = transport.update(elapsed, &mut client) {
@@ -322,6 +340,23 @@ mod tests {
     use shared::{PROTOCOL_HASH, STC_GAMEPLAY_CHANNEL};
     use std::net::UdpSocket;
     use web_time::SystemTime;
+
+    #[test]
+    fn an_absence_ends_no_session_of_the_devices_own_world() {
+        let away = |own_world| {
+            let mut pumped = Pumped {
+                serviced: Instant::now().checked_sub(Duration::from_secs(60)),
+                own_world,
+                ..Default::default()
+            };
+            pumped.elapsed(Duration::ZERO)
+        };
+        // netcode's (`timeout_seconds` of `transport`)
+        let timeout = Duration::from_secs(15);
+        assert!(away(true) < timeout);
+        // a server that went on without the client did drop it
+        assert!(away(false) > timeout);
+    }
 
     /// A bare server of the test, and a client app connected to it whose netcode times out
     /// after `timeout_seconds` without a packet, on both sides.
