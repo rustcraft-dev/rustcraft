@@ -348,7 +348,7 @@
 	"site.media.mods": "모드",
 	"site.media.mods_value": "WebAssembly로 컴파일된 Rust, 서버 실행 중 불러오기",
 	"site.media.licence": "라이선스",
-	"site.media.licence_value": "코드와 오리지널 에셋은 MIT; Pixel Perfection 기반 텍스처는 CC BY-SA 4.0; 글꼴은 퍼블릭 도메인",
+	"site.media.licence_value": "코드와 오리지널 에셋은 MIT; Pixel Perfection 기반 텍스처는 CC BY-SA 4.0; 글꼴은 각자의 라이선스",
 	"site.media.links": "링크",
 	"site.media.brand": "타이틀과 아이콘",
 	"site.media.title_alt": "rustcraft 타이틀",

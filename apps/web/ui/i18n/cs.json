@@ -348,7 +348,7 @@
 	"site.media.mods": "Mody",
 	"site.media.mods_value": "Rust kompilovaný do WebAssembly, načítaný za běhu serveru",
 	"site.media.licence": "Licence",
-	"site.media.licence_value": "MIT pro kód a původní podklady; textury odvozené z Pixel Perfection pod CC BY-SA 4.0; písma ve veřejné doméně",
+	"site.media.licence_value": "MIT pro kód a původní podklady; textury odvozené z Pixel Perfection pod CC BY-SA 4.0; písma pod vlastními licencemi",
 	"site.media.links": "Odkazy",
 	"site.media.brand": "Název a ikona",
 	"site.media.title_alt": "Název rustcraft",

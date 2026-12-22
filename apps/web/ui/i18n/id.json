@@ -348,7 +348,7 @@
 	"site.media.mods": "Mod",
 	"site.media.mods_value": "Rust yang dikompilasi ke WebAssembly, dimuat saat server berjalan",
 	"site.media.licence": "Lisensi",
-	"site.media.licence_value": "MIT untuk kode dan aset asli; tekstur turunan Pixel Perfection di bawah CC BY-SA 4.0; font di domain publik",
+	"site.media.licence_value": "MIT untuk kode dan aset asli; tekstur turunan Pixel Perfection di bawah CC BY-SA 4.0; font dengan lisensinya masing-masing",
 	"site.media.links": "Tautan",
 	"site.media.brand": "Judul dan ikon",
 	"site.media.title_alt": "Judul rustcraft",

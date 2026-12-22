@@ -348,7 +348,7 @@
 	"site.media.mods": "Mod",
 	"site.media.mods_value": "WebAssemblyにコンパイルされたRust、サーバー稼働中に読み込み",
 	"site.media.licence": "ライセンス",
-	"site.media.licence_value": "コードとオリジナルアセットはMIT、Pixel Perfection由来テクスチャはCC BY-SA 4.0、フォントはパブリックドメイン",
+	"site.media.licence_value": "コードとオリジナルアセットはMIT、Pixel Perfection由来テクスチャはCC BY-SA 4.0、フォントはそれぞれのライセンス",
 	"site.media.links": "リンク",
 	"site.media.brand": "タイトルとアイコン",
 	"site.media.title_alt": "rustcraftのタイトルロゴ",

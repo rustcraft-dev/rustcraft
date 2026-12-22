@@ -348,7 +348,7 @@
 	"site.media.mods": "Moddar",
 	"site.media.mods_value": "Rust kompilerat till WebAssembly, inladdat medan servern kör",
 	"site.media.licence": "Licens",
-	"site.media.licence_value": "MIT för koden och egna tillgångar; texturer härledda från Pixel Perfection under CC BY-SA 4.0; typsnitt i allmän egendom",
+	"site.media.licence_value": "MIT för koden och egna tillgångar; texturer härledda från Pixel Perfection under CC BY-SA 4.0; typsnitt under egna licenser",
 	"site.media.links": "Länkar",
 	"site.media.brand": "Titel och ikon",
 	"site.media.title_alt": "rustcrafts titel",

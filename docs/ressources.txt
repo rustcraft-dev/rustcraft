@@ -306,7 +306,8 @@ https://github.com/NovaWostra/Pixel-Perfection-Chorus-Eddit
 -> The creatures of the Abyss pack's precipice (models/animated/AbyssWyvern, AbyssMatriarch, AbyssSwift and AbyssParasol): built for rustcraft by tools/assetgen/generate_abyss_creatures.py, after the vision's concept models (tools/assetgen/abyss_life/creatures.py).
 
 ---- SOUNDS AND MUSIC ----
-All the sounds and the music are original, synthesised by our own scripts (MIT, like the code):
+The sounds are original, synthesised by our own scripts (MIT, like the code); the few that no
+script of this branch makes are told in docs/ASSETS.md:
 tools/assetgen/generate_sounds.py (the sound effects, the creatures' voices included),
 tools/assetgen/generate_feature_sounds.py (the armour, the bow and arrows, the experience, the engraving
 table, the anvil, the trade and the villagers' voices, the breeding and taming, the stings of the
@@ -322,9 +323,9 @@ above),
 tools/assetgen/generate_abyss_sounds.py (the voices of the Strata Wyvern, la Vieille, the Rock Swift and
 the Parasol of the Abyss pack),
 tools/assetgen/make_waterfall_sound.py (the waterfall's loop, sounds/waterfall.ogg),
-tools/assetgen/make_portal_hum.py (the hum of the portal films of the mods, sounds/portal/hum.ogg) and
-tools/assetgen/generate_music.py (the eight pieces of music in assets/music/).
+tools/assetgen/make_portal_hum.py (the hum of the portal films of the mods, sounds/portal/hum.ogg).
+The music (assets/music/): made with ACE Music V1 Flash, run locally, by
+tools/assetgen/generate_music.py from the prompts of tools/assetgen/music/pieces.json (docs/ASSETS.md).
 
 ---- OTHER ----
-logo : 
-https://textcraft.net/
+The title (assets/graphics/title.png): drawn for rustcraft by tools/assetgen/generate_title.py.

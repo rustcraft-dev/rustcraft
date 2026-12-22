@@ -3,6 +3,7 @@
 	import PageHead from '@rustcraft/ui/PageHead.svelte';
 	import title from '@rustcraft/ui/assets/title.png';
 	import mark from '@rustcraft/ui/assets/mark.svg';
+	import cjkLicence from '@rustcraft/ui/assets/fonts/rustcraft-cjk-OFL.txt?url';
 	import { DISCORD, REPO, SITE, WIKI } from '@rustcraft/ui/links.ts';
 	import type { PageProps } from './$types';
 
@@ -47,7 +48,8 @@
 			<div>
 				<dt>{t('site.media.licence')}</dt>
 				<dd>
-					{t('site.media.licence_value')} (<a href="{REPO}/blob/main/LICENSE.txt">LICENSE.txt</a>)
+					{t('site.media.licence_value')} (<a href="{REPO}/blob/main/LICENSE.txt">LICENSE.txt</a>,
+					<a href={cjkLicence}>rustcraft-cjk-OFL.txt</a>)
 				</dd>
 			</div>
 			<div>

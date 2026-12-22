@@ -348,7 +348,7 @@
 	"site.media.mods": "Mod",
 	"site.media.mods_value": "Rust biên dịch sang WebAssembly, tải khi máy chủ đang chạy",
 	"site.media.licence": "Giấy phép",
-	"site.media.licence_value": "MIT cho mã nguồn và tài nguyên gốc; kết cấu dựa trên Pixel Perfection theo CC BY-SA 4.0; phông chữ thuộc phạm vi công cộng",
+	"site.media.licence_value": "MIT cho mã nguồn và tài nguyên gốc; kết cấu dựa trên Pixel Perfection theo CC BY-SA 4.0; phông chữ theo giấy phép riêng",
 	"site.media.links": "Liên kết",
 	"site.media.brand": "Tiêu đề và biểu tượng",
 	"site.media.title_alt": "Tiêu đề rustcraft",

@@ -8,9 +8,10 @@
 # at the version pinned below and refused unless its SHA-256 is the one written here. To move to
 # a newer one, change its URL and SHA-256 together (the `digest` of the asset on GitHub).
 #
-# The AppImage holds the binary alone: like the bare binary, it loads libGL, X11 and Wayland from
-# the system. AppRun is a link to the binary; the runtime gives it APPIMAGE (the AppImage's path,
-# which the launcher replaces when it updates itself) and APPDIR (its mount).
+# The AppImage holds the binary, and the license of the CJK font it embeds: like the bare binary,
+# it loads libGL, X11 and Wayland from the system. AppRun is a link to the binary; the runtime
+# gives it APPIMAGE (the AppImage's path, which the launcher replaces when it updates itself) and
+# APPDIR (its mount).
 set -euo pipefail
 
 APPIMAGETOOL_URL=https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
@@ -48,6 +49,8 @@ app=$work/AppDir
 mkdir -p "$app/usr/bin" "$app/usr/share/applications" "$app/usr/share/icons/hicolor/256x256/apps"
 install -m 755 "$binary" "$app/usr/bin/rustcraft-launcher"
 ln -s usr/bin/rustcraft-launcher "$app/AppRun"
+install -Dm 644 "$here/../assets/fonts/rustcraft-cjk-OFL.txt" \
+	"$app/usr/share/licenses/rustcraft-launcher/rustcraft-cjk-OFL.txt"
 install -m 644 "$here/rustcraft-launcher.desktop" "$app/usr/share/applications/"
 ln -s usr/share/applications/rustcraft-launcher.desktop "$app/rustcraft-launcher.desktop"
 install -m 644 "$here/../assets/icon.png" "$app/usr/share/icons/hicolor/256x256/apps/rustcraft-launcher.png"

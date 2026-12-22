@@ -50,7 +50,8 @@ LICENCES = ["OFL.txt", "LICENSES/ark-pixel/OFL.txt", "LICENSES/cubic-11/OFL.txt"
 FAMILY = "rustcraft cjk"
 OUTPUTS = [ROOT / "assets/fonts/rustcraft-cjk.ttf", ROOT / "apps/launcher/assets/fonts/rustcraft-cjk.ttf"]
 WEB = ROOT / "apps/web/ui/assets/fonts/rustcraft-cjk.woff2"
-LICENCE = ROOT / "assets/fonts/rustcraft-cjk-OFL.txt"
+# Their licences, beside each copy of the font
+LICENCE_OUTPUTS = [path.with_name("rustcraft-cjk-OFL.txt") for path in [*OUTPUTS, WEB]]
 
 # The texts whose characters the font keeps, from the root
 TEXTS = [
@@ -163,14 +164,15 @@ def main():
     WEB.parent.mkdir(parents=True, exist_ok=True)
     font.save(WEB)
 
-    LICENCE.write_text(
+    licence = (
         "rustcraft cjk (rustcraft-cjk.ttf, rustcraft-cjk.woff2) is the part of Fusion Pixel Font\n"
         f"(12 px, proportional, {VARIANT}, release {RELEASE}) that the texts of rustcraft use, cut down by\n"
         "tools/assetgen/generate_cjk_font.py. It stays under the SIL Open Font License 1.1, as the\n"
         "fonts it is made of, whose licences follow.\n\n"
-        + "\n\n".join(text.strip() + "\n" for text in licences),
-        encoding="utf-8",
+        + "\n\n".join(text.strip() + "\n" for text in licences)
     )
+    for path in LICENCE_OUTPUTS:
+        path.write_text(licence, encoding="utf-8")
     cjk = sum(1 for c in kept if is_cjk(chr(c)))
     print(f"{FAMILY}: {len(kept)} characters, {cjk} of them CJK; {', '.join(str(p.relative_to(ROOT)) for p in [*OUTPUTS, WEB])}")
 

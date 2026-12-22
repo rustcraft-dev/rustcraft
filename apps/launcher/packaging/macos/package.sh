@@ -56,6 +56,8 @@ stage=$work/stage
 app=$stage/$name.app
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 install -m 755 "$binary" "$app/Contents/MacOS/rustcraft-launcher"
+# The license of the CJK font the binary embeds
+install -m 644 "$root/apps/launcher/assets/fonts/rustcraft-cjk-OFL.txt" "$app/Contents/Resources/"
 sed -e "s/@VERSION@/$version/g" -e "s/@BUNDLE_VERSION@/$bundle_version/g" \
 	"$here/Info.plist" > "$app/Contents/Info.plist"
 printf 'APPL????' > "$app/Contents/PkgInfo"

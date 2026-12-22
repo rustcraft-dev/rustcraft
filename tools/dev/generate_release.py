@@ -23,7 +23,16 @@ import zipfile
 from pathlib import Path
 
 # What every archive holds, beside the mods of the packs and the two binaries
-FILES = ["version.txt", "LICENSE.txt", "CHANGELOG.md", "ASSETS.md", "data/credits.txt"]
+FILES = [
+    "version.txt",
+    "LICENSE.txt",
+    "CHANGELOG.md",
+    "ASSETS.md",
+    "data/credits.txt",
+    # the Open Font License asks for its text with each copy of a font
+    "data/fonts/FiraMono-OFL.txt",
+    "data/fonts/rustcraft-cjk-OFL.txt",
+]
 BINARIES = ["bin/rustcraft", "bin/rustcraft-server"]
 # Where the packs of the repository go in an archive (`generate-release-folder` of the Justfile)
 PACKS = {"assets/content": "data/content", "games": "data/network"}

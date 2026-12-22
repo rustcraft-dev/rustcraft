@@ -20,9 +20,10 @@ alex711m
 Adam Perkowski
 
 # Music and sounds
-The eight pieces of music, the sounds
-and the voices of the creatures are original,
-synthesised by our own scripts
+The music was made for rustcraft
+with ACE Music V1 Flash, an AI model
+The sounds and the voices of the creatures
+were synthesised for rustcraft
 
 # Textures
 Pixel Perfection, by XSSheep (CC BY-SA 4.0),
@@ -32,7 +33,8 @@ Many more, the models and the Ember Mother,
 drawn for rustcraft
 
 # Fonts
-Minecraft Font, by JDGraphics
+Minecraft Font, by Jacob Debono
+(JDGraphics Fonts)
 Fira Mono, by Carrois and Edenspiekermann
 for Mozilla, under the SIL Open Font License
 Fusion Pixel Font, by TakWolf,

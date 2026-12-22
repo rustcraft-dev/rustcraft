@@ -1,8 +1,10 @@
-This project is distributed under two different licenses:
+This project is distributed under several licenses:
 
 1. The code and all original assets created by the authors of this project are licensed under the MIT License.
 2. Some textures used in this project are derived from the resource pack "Pixel Perfection" by XSSheep. These textures are licensed under the Creative Commons Attribution-Share Alike 4.0 International License (CC BY-SA 4.0).
-3. The fonts used in this project are in the Public Domain.
+3. The fonts are each under a license of their own, told in the last section.
+
+Where each texture, sound and font comes from, and which of these origins are not confirmed, is told file by file in docs/ASSETS.md (ASSETS.md in an archive of the game).
 
 Details for each license are provided below.
 
@@ -40,7 +42,9 @@ For more information, visit: https://creativecommons.org/licenses/by-sa/4.0/
 
 ---
 
-Public Domain - MineCraft Font
+Fonts
 
-The fonts used in this project, are in the Public Domain. These fonts were downloaded from the following source:
-https://www.fontspace.com/minecraft-font-f28180
+- rustcraft-regular (rustcraft-regular.otf, rustcraft-regular.woff2) is "Minecraft", version 1.000, by Jacob Debono (JDGraphics Fonts). The file declares "Copyright © 2017 by Jacob Debono." and, as its license, "Free for Commercial Use". It was downloaded from https://www.fontspace.com/minecraft-font-f28180
+- rustcraft-accents (rustcraft-accents.ttf, rustcraft-accents.woff2) is drawn for this project and is under the MIT License above.
+- Fira Mono (FiraMono-Medium.ttf), digitized data copyright © 2012-2015, The Mozilla Foundation and Telefonica S.A., is under the SIL Open Font License, version 1.1. Its text is in FiraMono-OFL.txt, beside the font.
+- rustcraft-cjk (rustcraft-cjk.ttf, rustcraft-cjk.woff2) is a part of Fusion Pixel Font by TakWolf, itself made from Ark Pixel, Cubic 11 and Galmuri, and stays under the SIL Open Font License, version 1.1. The notices and the texts of these licenses are in rustcraft-cjk-OFL.txt, beside each copy of the font.

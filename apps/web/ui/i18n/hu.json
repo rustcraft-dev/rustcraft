@@ -348,7 +348,7 @@
 	"site.media.mods": "Modok",
 	"site.media.mods_value": "WebAssemblyre fordított Rust, a szerver futása közben betöltve",
 	"site.media.licence": "Licenc",
-	"site.media.licence_value": "MIT a kódra és saját erőforrásokra; CC BY-SA 4.0 a Pixel Perfectionből származó textúrákra; közkincs betűtípusok",
+	"site.media.licence_value": "MIT a kódra és saját erőforrásokra; CC BY-SA 4.0 a Pixel Perfectionből származó textúrákra; a betűtípusok saját licenceik alatt",
 	"site.media.links": "Linkek",
 	"site.media.brand": "Cím és ikon",
 	"site.media.title_alt": "A rustcraft címe",

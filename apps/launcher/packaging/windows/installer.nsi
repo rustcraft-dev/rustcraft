@@ -24,6 +24,7 @@ SetCompressor /SOLID lzma
 !define WEBSITE "https://rustcraft.dev"
 !define EXE_NAME "rustcraft-launcher.exe"
 !define ICON_NAME "rustcraft-launcher.ico"
+!define FONT_LICENSE_NAME "rustcraft-cjk-OFL.txt"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\rustcraft-launcher"
 
 !include "MUI2.nsh"
@@ -149,6 +150,8 @@ Section "!${NAME}" SectionLauncher
   SetOutPath "$INSTDIR"
   File "/oname=${EXE_NAME}" "${EXE}"
   File "${ICON_NAME}"
+  ; The license of the CJK font the exe embeds
+  File "/oname=${FONT_LICENSE_NAME}" "../../assets/fonts/${FONT_LICENSE_NAME}"
   ; What an update left of the exe before it (self-replace), if anything
   Delete "$INSTDIR\${EXE_NAME}.new"
   WriteUninstaller "$INSTDIR\uninstall.exe"
@@ -187,6 +190,7 @@ Section "Uninstall"
   ; The copies self-replace makes of the exe while it updates, if one was left
   Delete "$INSTDIR\.rustcraft-launcher.*.exe"
   Delete "$INSTDIR\${ICON_NAME}"
+  Delete "$INSTDIR\${FONT_LICENSE_NAME}"
   Delete "$INSTDIR\uninstall.exe"
   ; Only when empty: whatever else is there stays
   RMDir "$INSTDIR"

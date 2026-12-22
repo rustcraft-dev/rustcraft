@@ -348,7 +348,7 @@
 	"site.media.mods": "Mods",
 	"site.media.mods_value": "Rust compilé en WebAssembly, chargé pendant que le serveur tourne",
 	"site.media.licence": "Licence",
-	"site.media.licence_value": "MIT pour le code et les assets originaux ; textures dérivées de Pixel Perfection sous CC BY-SA 4.0 ; polices dans le domaine public",
+	"site.media.licence_value": "MIT pour le code et les assets originaux ; textures dérivées de Pixel Perfection sous CC BY-SA 4.0 ; polices sous leurs propres licences",
 	"site.media.links": "Liens",
 	"site.media.brand": "Titre et icône",
 	"site.media.title_alt": "Le titre de rustcraft",

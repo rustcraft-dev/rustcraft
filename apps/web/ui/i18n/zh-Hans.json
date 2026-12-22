@@ -348,7 +348,7 @@
 	"site.media.mods": "模组",
 	"site.media.mods_value": "用 Rust 编写并编译为 WebAssembly，服务器运行时加载",
 	"site.media.licence": "许可协议",
-	"site.media.licence_value": "代码与原创素材采用 MIT；源自 Pixel Perfection 的材质采用 CC BY-SA 4.0；字体属公有领域",
+	"site.media.licence_value": "代码与原创素材采用 MIT；源自 Pixel Perfection 的材质采用 CC BY-SA 4.0；字体采用各自的许可协议",
 	"site.media.links": "链接",
 	"site.media.brand": "标题与图标",
 	"site.media.title_alt": "rustcraft 标题",

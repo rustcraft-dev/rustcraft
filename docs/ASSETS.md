@@ -3,7 +3,8 @@
 An audit before the first release, of 25.11.2026. "Verified" is what was read or compared; anything else
 is marked as uncertain. It is not legal advice, and `LICENSE.txt` remains the license of the project.
 
-Names are those under `assets/graphics/`, without `base_textures/` and `.png`. Of the 495 PNG files:
+Names are those under `assets/graphics/`, without `base_textures/` and `.png`. Of the 495 PNG files of that day
+(there are three times as many since: "Compared again", below):
 
 | Origin | Files | State |
 |---|---|---|
@@ -238,13 +239,14 @@ custom_textures/blocks/Left, custom_textures/blocks/Right, custom_textures/block
 
 | File | Source | State |
 |---|---|---|
-| `fonts/rustcraft-regular.otf` (and `apps/launcher/assets/fonts/rustcraft-regular.otf`, `apps/web/ui/assets/fonts/rustcraft-regular.woff2`) | "Minecraft Font" by JDGraphics, [FontSpace](https://www.fontspace.com/minecraft-font-f28180) | FontSpace says "Public Domain"; the file itself says "Copyright 2017 by Jacob Debono" and "Free for Commercial Use". **The two differ: uncertain.** |
-| `fonts/FiraMono-Medium.ttf` | Fira Mono 3.206, by Carrois and Edenspiekermann for Mozilla | Verified in the file: SIL Open Font License 1.1 or later. **`LICENSE.txt` is wrong here: it says that the fonts are in the public domain.** The text of the license is not shipped. |
-| `fonts/rustcraft-cjk.ttf` (and `apps/launcher/assets/fonts/rustcraft-cjk.ttf`, `apps/web/ui/assets/fonts/rustcraft-cjk.woff2`) | Fusion Pixel Font 12 px proportional (zh_hans) by TakWolf, release 2026.11.10 from [GitHub](https://github.com/TakWolf/fusion-pixel-font), with Ark Pixel, Cubic 11 and Galmuri; cut down to the characters of our texts by `tools/assetgen/generate_cjk_font.py` | Verified in the release: SIL Open Font License 1.1, no Reserved Font Name. The licences ship beside it in `fonts/rustcraft-cjk-OFL.txt`. |
+| `fonts/rustcraft-regular.otf` (and `apps/launcher/assets/fonts/rustcraft-regular.otf`, `apps/web/ui/assets/fonts/rustcraft-regular.woff2`) | "Minecraft Font" by JDGraphics, [FontSpace](https://www.fontspace.com/minecraft-font-f28180) | FontSpace says "Public Domain"; the file itself says "Copyright 2017 by Jacob Debono" and "Free for Commercial Use". **The two differ: uncertain.** `LICENSE.txt` says what the file declares. |
+| `fonts/FiraMono-Medium.ttf` | Fira Mono 3.206, by Carrois and Edenspiekermann for Mozilla | Verified in the file: SIL Open Font License 1.1 or later. Its text ships beside it in `fonts/FiraMono-OFL.txt`. |
+| `fonts/rustcraft-accents.ttf` (and `apps/launcher/assets/fonts/rustcraft-accents.ttf`, `apps/web/ui/assets/fonts/rustcraft-accents.woff2`) | Drawn by `tools/assetgen/generate_accent_font.py` | MIT, as the file says. |
+| `fonts/rustcraft-cjk.ttf` (and `apps/launcher/assets/fonts/rustcraft-cjk.ttf`, `apps/web/ui/assets/fonts/rustcraft-cjk.woff2`) | Fusion Pixel Font 12 px proportional (zh_hans) by TakWolf, release 2026.11.10 from [GitHub](https://github.com/TakWolf/fusion-pixel-font), with Ark Pixel, Cubic 11 and Galmuri; cut down to the characters of our texts by `tools/assetgen/generate_cjk_font.py` | Verified in the release: SIL Open Font License 1.1, no Reserved Font Name. The licences ship beside each copy, in `rustcraft-cjk-OFL.txt`, and in the packages of the launcher. |
 
 ## Sounds, music and models
 
-- The 265 files of `assets/sounds/`: synthesised by `tools/assetgen/generate_sounds.py`
+- The files of `assets/sounds/` (265 at the audit, 661 on 22.12.2026): synthesised by `tools/assetgen/generate_sounds.py`
   (the voices of the donkey and the mule among them),
   `tools/assetgen/generate_feature_sounds.py` (the 84 of the armour, the bow, the experience, the engraving
   table, the anvil, the trade, the villagers, the breeding, the progress, the melee, the mounts, the
@@ -263,7 +265,8 @@ custom_textures/blocks/Left, custom_textures/blocks/Right, custom_textures/block
   2-5 kHz band); the few that no generator here makes (the glass moth's, the seal's, the TNT's)
   by `tools/assetgen/master_unsourced.py`, from the files as they were at `fcd233cf`. `just audio-lint`
   (`tools/assetgen/audio_lint.py`) checks them all.
-- The 39 models of `assets/models/animated/`: built by `tools/assetgen/generate_{animals,sheep,hostiles,villagers,boat,bobber,caverns,thrown_potion}.py`,
+- The models of `assets/models/animated/` (39 at the audit, 90 on 22.12.2026; which script builds
+  each is in `tools/assetgen/assetgen/manifest.toml`): built by `tools/assetgen/generate_{animals,sheep,hostiles,villagers,boat,bobber,caverns,thrown_potion}.py`,
   but `GlassMoth.glb`, of the shaft pack (below). Not run again either.
 
 ## Added after the audit, from Nova_Wostra's pack (10)
@@ -569,12 +572,79 @@ Anemone, Posidonia, Seashell, BlackSand (our Sand darkened) and Sargassum.
   cry2.ogg and hurt.ogg.
 - Drawn by `tools/assetgen/generate_spawn_eggs.py` (1): items/SharkSpawnEgg.
 
+## Compared again with both packs, on 22.12.2026
+
+Every PNG of `assets/graphics/` (1562 that day, against 495 at the audit), its decoded pixels against
+all the textures of Pixel Perfection CE (`28e38ca`) and of the Chorus Edit (`f50172c`), the first
+frame of the animated ones included: 299 are identical to a file of CE, 160 to one of the Chorus Edit
+only, and 1103 to neither (drawn here, or changed). Where this list and a section of this page
+differ, this list is what was measured.
+
+Said here to be from CE, which has no such file, or another picture under that name: identical to
+the Chorus Edit only, so as B, **unconfirmed** (7).
+
+blocks/BlossomBush, blocks/CaveVine, blocks/GlowSprouts, blocks/LanternVine, blocks/Magma,
+blocks/Moss, blocks/RootFringe
+
+`calcite`, `amethyst_cluster` and `spore_blossom` are not in CE either (it stops at Minecraft 1.16.2):
+what `tools/assetgen/generate_cave_textures.py` makes of them (blocks/Geodestone, CrystalCluster,
+AzureCluster, RoseCluster and CaveBlossom) is as C, **unconfirmed** (5).
+
+Said below to be from Nova_Wostra's pack and not compared: identical to a file of CE too, so as A,
+CC BY-SA 4.0 (25).
+
+blocks/AbyssBracketBottom, blocks/BirchDoorTop, blocks/BirchLog, blocks/BirchLogTop,
+blocks/BirchTrapdoor, blocks/BrainCoral, blocks/BranchingCoral, blocks/DeadBush, blocks/DeadCoral,
+blocks/FanCoral, blocks/MyceliumTop, blocks/Sandstone, blocks/SandstoneBottom, blocks/SoftCoral,
+blocks/Sponge, blocks/TableCoral, blocks/TubeCoral, hud/effect_burn, hud/effect_poison,
+hud/effect_regeneration, hud/effect_slowness, hud/effect_weakness, items/DiamondHorseArmour,
+items/IronHorseArmour, items/Lead
+
+The others identical to the Chorus Edit only, beside those of B: **unconfirmed** (82).
+
+blocks/AbyssAmber, blocks/AbyssBlossom, blocks/AbyssGlassrock, blocks/AbyssHangingLeaves,
+blocks/AbyssHangingRoots, blocks/AbyssLiana, blocks/AbyssMothNest, blocks/AbyssNest,
+blocks/AbyssNestTop, blocks/AbyssRoot, blocks/AbyssRootTop, blocks/AbyssRootstone, blocks/AbyssSeal,
+blocks/AbyssSealTop, blocks/AbyssSlate, blocks/AbyssWaymark, blocks/BirchDoor, blocks/BirchPlanks,
+blocks/BirchSapling, blocks/BlueIce, blocks/Calcite, blocks/CoarseDirt, blocks/DarkOakDoor,
+blocks/DarkOakDoorTop, blocks/DarkOakLeaves, blocks/DarkOakLog, blocks/DarkOakLogTop,
+blocks/DarkOakPlanks, blocks/DarkOakSapling, blocks/DarkOakTrapdoor, blocks/FishSmoker,
+blocks/FishSmokerBottom, blocks/FishSmokerFront, blocks/FishSmokerTop, blocks/Mud, blocks/Mycelium,
+blocks/PackedIce, blocks/PillowBasalt, blocks/Podzol, blocks/PodzolTop, blocks/PoweredRail,
+blocks/PoweredRailOn, blocks/Rail, blocks/RailCorner, blocks/RedSand, blocks/RedSandstone,
+blocks/RedSandstoneBottom, blocks/RedSandstoneTop, blocks/SandstoneTop, blocks/SeaPickle,
+blocks/VaultDoor, items/AbyssKey, items/AbyssLanternFruit, items/AbyssTortoiseEgg, items/Bedroll,
+items/BirchDoor, items/BlackBedroll, items/BlueBedroll, items/BrownBedroll, items/Crossbow,
+items/Crossbow_Draw1, items/Crossbow_Draw2, items/Crossbow_Draw3, items/CyanBedroll,
+items/DarkOakDoor, items/EmberCharm, items/Fireball, items/GoldHorseArmour,
+items/GravediggerMattock, items/GrayBedroll, items/GreenBedroll, items/LeatherHorseArmour,
+items/LightBlueBedroll, items/LightGrayBedroll, items/LimeBedroll, items/MagentaBedroll,
+items/MilkBucket, items/OrangeBedroll, items/PinkBedroll, items/PurpleBedroll, items/WhiteBedroll,
+items/YellowBedroll
+
+Named neither in this page, nor in `docs/ressources.txt`, nor in the manifest of `tools/assetgen/`,
+and identical to no texture of the two packs; what the repository says of them:
+
+- blocks/MeteoricIronOre, items/MeteoricIronIngot, Jetpack, MagneticBoots, hud/weightless: made by
+  `tools/assetgen/space/generate_space_textures.py`, the ore, the ingot and the boots from our Stone
+  (of B), IronIngot (of B) and IronBoots.
+- blocks/TntTop, TntSide, TntBottom, items/Tnt: "drawn for the game", says commit `c595f74ec`.
+- blocks/VehicleCore, VehicleCoreTop, VehicleEngineFront, VehicleEngineTop, VehicleThruster,
+  VehicleThrusterNozzle, VehicleBalloon, items/VehicleEngine: "drawn by hand with the vehicles
+  study", says the manifest of `tools/assetgen/`.
+- blocks/PhotoFrame, items/Camera, items/Photo (commit `db30f800f`), items/ClaudeWand (`6dfd0b066`),
+  blocks/AbyssCluster*, AbyssCrystal*, AbyssGlowmoss, AbyssHangingFern, AbyssHangingGrass,
+  AbyssLakeLight, AbyssUmbral*, AbyssUnderturf, AbyssUnderturfSide (`45a377b1f`): no source given,
+  **unconfirmed**.
+- creatures/ and panorama/: pictures of the game's own creatures and worlds.
+
 ## To do before the release
 
 1. Read XSSheep's page, and settle the 79 files of B and C with Nova_Wostra or with XSSheep's originals.
 2. Replace the 3 copies of `debug.png`.
 3. Find the author of, or replace, the 5 files of H, and have the authors confirm F and G.
-4. Correct the fonts in `LICENSE.txt`, and ship the text of the Open Font License.
+4. Done on 22.12.2026: the fonts in `LICENSE.txt`, and the text of the Open Font License shipped.
 5. CC BY-SA 4.0 asks for the changes to be told: section C does it.
 6. Confirm the licences of the 12 files of the shaft pack and the 2 of the Abyss pack copied from `feat/ombilic`.
 7. Settle the 12 files of the precipice's life taken or derived from Nova_Wostra's pack, with those of B and C.
+8. Settle the files "Compared again" finds unconfirmed.

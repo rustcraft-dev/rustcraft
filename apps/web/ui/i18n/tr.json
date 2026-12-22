@@ -348,7 +348,7 @@
 	"site.media.mods": "Modlar",
 	"site.media.mods_value": "WebAssembly'e derlenen Rust, sunucu çalışırken yüklenir",
 	"site.media.licence": "Lisans",
-	"site.media.licence_value": "Kod ve özgün varlıklar için MIT; Pixel Perfection'dan türetilen dokular için CC BY-SA 4.0; yazı tipleri kamu malı",
+	"site.media.licence_value": "Kod ve özgün varlıklar için MIT; Pixel Perfection'dan türetilen dokular için CC BY-SA 4.0; yazı tipleri kendi lisanslarıyla",
 	"site.media.links": "Bağlantılar",
 	"site.media.brand": "Başlık ve simge",
 	"site.media.title_alt": "rustcraft başlığı",

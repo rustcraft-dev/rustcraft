@@ -348,7 +348,7 @@
 	"site.media.mods": "Моди",
 	"site.media.mods_value": "Rust, скомпільований у WebAssembly, завантажується під час роботи сервера",
 	"site.media.licence": "Ліцензія",
-	"site.media.licence_value": "MIT для коду та оригінальних ресурсів; текстури на основі Pixel Perfection під CC BY-SA 4.0; шрифти в суспільному надбанні",
+	"site.media.licence_value": "MIT для коду та оригінальних ресурсів; текстури на основі Pixel Perfection під CC BY-SA 4.0; шрифти під власними ліцензіями",
 	"site.media.links": "Посилання",
 	"site.media.brand": "Назва та значок",
 	"site.media.title_alt": "Назва rustcraft",
