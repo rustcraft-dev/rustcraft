@@ -695,7 +695,7 @@ fn answer(
             let places = &mut place.world_map.places;
             places.bedrolls.remove(&name);
             places.points.insert(name, to.to_array());
-            places.save(place.world_map.saved.as_deref());
+            place.world_map.home.places_changed = true;
             Ok(format!(
                 "You come back at {:.1} {:.1} {:.1}",
                 to.x, to.y, to.z

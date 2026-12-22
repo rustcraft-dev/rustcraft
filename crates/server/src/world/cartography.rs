@@ -326,7 +326,7 @@ pub fn cartography_system(
         }
     }
     if frames_changed {
-        world_map.places.save(world_map.saved.as_deref());
+        world_map.home.places_changed = true;
         world_map.paper_maps.sent_frames.clear();
     }
 

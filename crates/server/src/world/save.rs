@@ -96,7 +96,9 @@ pub fn save_world_system(
             queue_player_save(&mut world_map.players_to_save, player, account);
         }
     }
-    if save_requested || autosave_due {
+    let saves = save_requested || autosave_due;
+    super::home::save_places(&mut world_map, std::time::Instant::now(), saves);
+    if saves {
         autosave.last_save_tick = time.0;
         let settings = generation.map(|g| g.settings.clone()).unwrap_or_default();
         let mods = mods

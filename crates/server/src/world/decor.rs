@@ -161,7 +161,7 @@ pub fn decor_system(
 
     let home = &mut world_map.home;
     if changed {
-        world_map.places.save(world_map.saved.as_deref());
+        home.places_changed = true;
         home.sent_decorations.clear();
     }
     home.sent_decorations

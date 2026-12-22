@@ -25,12 +25,14 @@ use shared::{
         Player,
     },
     vehicles::{aboard, VehicleId},
-    world::{decor::bed_foot, local_time::local_tick, BlockId, WeatherKind},
+    world::{
+        decor::bed_foot, local_time::local_tick, meta::write_atomically, BlockId, WeatherKind,
+    },
     DAY_DURATION_IN_TICKS,
 };
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use super::data::ServerWorldMap;
 use super::weather::ServerWeather;
@@ -75,22 +77,40 @@ impl Places {
         })
     }
 
-    pub fn save(&self, dir: Option<&Path>) {
+    /// Writes the places in the folder `dir` of their world, if it has one. Says whether they
+    /// are kept.
+    fn save(&self, dir: Option<&Path>) -> bool {
         let Some(dir) = dir else {
-            return;
+            return true;
         };
         let written = ron::ser::to_string(self)
             .map_err(|err| err.to_string())
             .and_then(|text| {
-                let part = dir.join("places.ron.part");
                 std::fs::create_dir_all(dir)
-                    .and_then(|()| std::fs::write(&part, text))
-                    .and_then(|()| std::fs::rename(&part, dir.join(PLACES_FILE)))
+                    .and_then(|()| write_atomically(&dir.join(PLACES_FILE), text.as_bytes()))
                     .map_err(|err| err.to_string())
             });
-        if let Err(err) = written {
+        if let Err(err) = &written {
             error!("Could not save the signs and the bedrolls: {err}");
         }
+        written.is_ok()
+    }
+}
+
+/// How often the places that change are written: those written on in a row are written together.
+const PLACES_EVERY: Duration = Duration::from_secs(2);
+
+/// Writes the places changed since they last were (`HomeEvents::places_changed`), at most every
+/// `PLACES_EVERY`, or at once when the world is saved (`now_or_never`), as when it closes.
+pub fn save_places(world_map: &mut ServerWorldMap, now: Instant, now_or_never: bool) {
+    let home = &mut world_map.home;
+    let due = home
+        .places_written
+        .is_none_or(|at| now.saturating_duration_since(at) >= PLACES_EVERY);
+    if home.places_changed && (due || now_or_never) {
+        home.places_written = Some(now);
+        // those that could not be written are tried again
+        home.places_changed = !world_map.places.save(world_map.saved.as_deref());
     }
 }
 
@@ -111,6 +131,10 @@ pub struct HomeEvents {
     pub displayed: Vec<(PlayerId, IVec3)>,
     /// Whether a frame, a pot, a banner or a sign changed since the decorations were sent.
     pub decorations_changed: bool,
+    /// Whether the places (`Places`) changed since they were written, and when they last were
+    /// (`save_places`).
+    pub places_changed: bool,
+    places_written: Option<Instant>,
     /// The players who were sent the decorations as they are.
     pub sent_decorations: HashSet<PlayerId>,
     /// What to tell a player in the chat, at the next tick (a bed gone at its respawn).
@@ -260,7 +284,7 @@ pub fn respawn(world_map: &mut ServerWorldMap, id: PlayerId) -> bool {
     }
     if bed_gone {
         world_map.places.bedrolls.remove(&name);
-        world_map.places.save(world_map.saved.as_deref());
+        world_map.home.places_changed = true;
         world_map.home.notices.push((
             id,
             "Your bed was missing: you come back at the spawn".into(),
@@ -306,7 +330,7 @@ pub fn write_sign(world_map: &mut ServerWorldMap, id: PlayerId, text: &str) -> S
     } else {
         world_map.places.signs.insert(target.position, text);
     }
-    world_map.places.save(world_map.saved.as_deref());
+    world_map.home.places_changed = true;
     // Everyone is sent the text, to draw it on the sign (`decor`)
     world_map.home.decorations_changed = true;
     "Written on the sign".to_string()
@@ -346,7 +370,7 @@ pub fn set_sign(world_map: &mut ServerWorldMap, at: IVec3, lines: &[String; SIGN
     } else {
         world_map.places.signs.insert(at, text);
     }
-    world_map.places.save(world_map.saved.as_deref());
+    world_map.home.places_changed = true;
     // Everyone is sent the text, to draw it on the sign (`decor`)
     world_map.home.decorations_changed = true;
 }
@@ -439,7 +463,7 @@ pub fn home_system(
             let name = player.name.clone();
             let mut notice = String::new();
             if world_map.places.bedrolls.insert(name, pos) != Some(pos) {
-                world_map.places.save(world_map.saved.as_deref());
+                world_map.home.places_changed = true;
                 notice.push_str("Respawn point set. ");
             }
             if !air_breathed_at(world_map, vacuum, rooms, pos) {
@@ -459,7 +483,7 @@ pub fn home_system(
         let name = player.name.clone();
         let mut notice = String::new();
         if world_map.places.bedrolls.insert(name.clone(), foot) != Some(foot) {
-            world_map.places.save(world_map.saved.as_deref());
+            world_map.home.places_changed = true;
             notice.push_str("Respawn point set. ");
         }
         let may_rest = may_rest_at(world_map, day, storm, foot.as_vec3() + 0.5);
@@ -532,7 +556,7 @@ pub fn home_system(
         }
     }
     if erased {
-        world_map.places.save(world_map.saved.as_deref());
+        world_map.home.places_changed = true;
         world_map.home.decorations_changed = true;
     }
     // Up again: hurt, or by day without a storm; gone once dead, left, or up by itself
@@ -670,6 +694,59 @@ fn next_dawn(now: u64, lag: i64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_signs_written_in_a_row_are_saved_together_and_at_the_latest_with_the_world() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut world_map = ServerWorldMap {
+            saved: Some(folder.path().into()),
+            ..Default::default()
+        };
+        let write = |world_map: &mut ServerWorldMap, text: &str| {
+            let lines = std::array::from_fn(|_| text.to_string());
+            set_sign(world_map, IVec3::ZERO, &lines);
+        };
+        let saved = || Places::load(folder.path());
+        let start = Instant::now();
+        write(&mut world_map, "first");
+        save_places(&mut world_map, start, false);
+        let first = saved();
+        assert_eq!(first, world_map.places);
+        // those written within the moment wait for its end
+        for n in 0..20 {
+            write(&mut world_map, &format!("again {n}"));
+            save_places(&mut world_map, start + PLACES_EVERY / 2, false);
+            assert_eq!(saved(), first);
+        }
+        save_places(&mut world_map, start + PLACES_EVERY, false);
+        assert_eq!(saved(), world_map.places);
+        // but not a save of the world, which may be the last
+        write(&mut world_map, "last");
+        save_places(&mut world_map, start + PLACES_EVERY, true);
+        assert_eq!(saved(), world_map.places);
+    }
+
+    #[test]
+    fn places_that_could_not_be_saved_are_tried_again() {
+        let folder = tempfile::tempdir().unwrap();
+        // a file where the folder of the world should be
+        let dir = folder.path().join("world");
+        std::fs::write(&dir, "").unwrap();
+        let mut world_map = ServerWorldMap {
+            saved: Some(dir.clone()),
+            ..Default::default()
+        };
+        set_sign(
+            &mut world_map,
+            IVec3::ZERO,
+            &std::array::from_fn(|_| "a".into()),
+        );
+        let start = Instant::now();
+        save_places(&mut world_map, start, false);
+        std::fs::remove_file(&dir).unwrap();
+        save_places(&mut world_map, start + PLACES_EVERY, false);
+        assert_eq!(Places::load(&dir), world_map.places);
+    }
 
     #[test]
     fn the_lines_of_a_sign_are_kept_cut_and_given_back() {

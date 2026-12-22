@@ -170,7 +170,7 @@ pub fn found(
         for (cell, text) in signs {
             world_map.places.signs.insert(cell + shift, text);
         }
-        world_map.places.save(world_map.saved.as_deref());
+        world_map.home.places_changed = true;
         world_map.home.decorations_changed = true;
     }
     // a chunk changed in many cells is sent again whole
