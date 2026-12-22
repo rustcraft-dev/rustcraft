@@ -17,17 +17,24 @@ pub mod local;
 use std::collections::VecDeque;
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(not(target_arch = "wasm32"))]
+use std::path::PathBuf;
 
 use bevy::prelude::*;
+#[cfg(not(target_arch = "wasm32"))]
 use rustcraft_protocol::api::ErrorCode;
-use rustcraft_protocol::cloud::{CloudUpload, CloudWorld, CloudWorldList};
+#[cfg(not(target_arch = "wasm32"))]
+use rustcraft_protocol::cloud::CloudUpload;
+use rustcraft_protocol::cloud::{CloudWorld, CloudWorldList};
 use shared::GameFolderPaths;
 use uuid::Uuid;
 use web_time::Duration;
 
+#[cfg(not(target_arch = "wasm32"))]
 use crate::account::hub::{HubClient, HubError};
 use crate::account::Account;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::constants::SAVE_PATH;
 use crate::network::prepare::{prepare_the_selected_world, Backstage};
 use crate::network::status::InFlight;
@@ -38,7 +45,9 @@ use crate::ui::menus::solo::SelectedWorld;
 #[cfg(not(target_arch = "wasm32"))]
 use gate::{Stage, Touching};
 use gate::{WorldGate, WorldsLoaded};
-use local::{decide, stamp, CloudFile, SyncAction};
+use local::CloudFile;
+#[cfg(not(target_arch = "wasm32"))]
+use local::{decide, stamp, SyncAction};
 
 /// Where a download keeps the copy of the device it replaces, under `saves`: a folder whose name
 /// starts with a dot, which the list of the worlds never shows.
