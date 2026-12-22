@@ -129,6 +129,22 @@ impl Ease {
     }
 }
 
+/// The seconds from a raid of a team whose bed stands to its next, setting out at the second
+/// `secs`: it mends its shell and arms again in between, the less the later it gets. A team of
+/// more than two leaves someone at its bed anyway: it hardly rests.
+pub fn raid_rest(secs: u64, team: usize) -> u64 {
+    let rest = match secs {
+        0..180 => 100,
+        180..360 => 65,
+        _ => 30,
+    };
+    if team > 2 {
+        rest / 4
+    } else {
+        rest
+    }
+}
+
 /// The strength of what is round a bed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Level {
@@ -158,7 +174,7 @@ impl Plan {
     /// The second of the round the team sets out to raid at, at the earliest.
     pub fn sets_out(self) -> u64 {
         match self {
-            Plan::Rush => 55,
+            Plan::Rush => 72,
             Plan::Pressure => 110,
             Plan::Diamonds => 170,
             Plan::Siege => 190,
@@ -169,11 +185,11 @@ impl Plan {
     /// How strong the team wants its bed's shell at the second `secs` of the round.
     pub fn level(self, secs: u64) -> Level {
         let (solid, bunker) = match self {
-            Plan::Fortress => (45, 120),
-            Plan::Siege => (60, 280),
-            Plan::Diamonds => (60, 240),
-            Plan::Pressure => (90, 330),
-            Plan::Rush => (120, 400),
+            Plan::Fortress => (30, 110),
+            Plan::Siege => (35, 180),
+            Plan::Diamonds => (45, 170),
+            Plan::Pressure => (75, 220),
+            Plan::Rush => (100, 260),
         };
         if secs >= bunker {
             Level::Bunker
@@ -184,9 +200,13 @@ impl Plan {
         }
     }
 
-    /// Whether the heart of its shell is of copper, once past the first haste.
-    pub fn hard_heart(self) -> bool {
-        matches!(self, Plan::Fortress | Plan::Siege)
+    /// Whether the heart of its shell is of copper at `level`, which no blast breaks: at once past
+    /// the first haste for who means to keep its bed, with the bunker for the others.
+    pub fn hard_heart(self, level: Level) -> bool {
+        match self {
+            Plan::Fortress | Plan::Siege | Plan::Diamonds => level > Level::Express,
+            Plan::Pressure | Plan::Rush => level == Level::Bunker,
+        }
     }
 
     /// The upgrades and traps the team buys, in its order.
@@ -281,7 +301,7 @@ pub fn shell(
         })
         .map(|(at, layer)| {
             let stuff = match (layer, level) {
-                (1, Level::Solid | Level::Bunker) if crew.plan.hard_heart() => Stuff::Copper,
+                (1, _) if crew.plan.hard_heart(level) => Stuff::Copper,
                 (2, _) => Stuff::Clay,
                 _ => Stuff::Wool,
             };

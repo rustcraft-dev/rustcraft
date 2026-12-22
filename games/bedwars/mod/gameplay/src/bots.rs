@@ -21,6 +21,10 @@
 //!   cannot do without (past the opening, one bot of a team at a time), fetches the diamonds, buys the
 //!   upgrades, and walks its base.
 //!
+//! A team rests between two raids (`tactics::raid_rest`): it mends and arms again. It goes for a team
+//! with a person in it neither early nor along with everyone else (`tactics::Ease`), and leaves the
+//! blocks its own person laid where they are.
+//!
 //! Its own bed gone, a bot has nothing to keep: it hunts. A bot that dies comes back as a player
 //! does, its things lost, and starts from what it can buy.
 //!
@@ -30,8 +34,8 @@
 use std::collections::BTreeMap;
 
 use common::tactics::{
-    deal_plans, layers, shell, shop_stand, still, wish, Column, Crew, Ease, Kit, Level, Needs,
-    Plan, Role, Still, Stuff, Ways,
+    deal_plans, layers, raid_rest, shell, shop_stand, still, wish, Column, Crew, Ease, Kit, Level,
+    Needs, Plan, Role, Still, Stuff, Ways,
 };
 use common::{Resource, Ware, FEET_Y, SURFACE_Y, TEAMS};
 use rustcraft_minigame_kit::bot_ai::{self, BotMind, Difficulty};
@@ -103,6 +107,8 @@ pub(crate) struct Bots {
     layers: Vec<Vec<(Cell, u8)>>,
     /// The team each team goes for, and until when.
     targets: Vec<Option<(usize, u64)>>,
+    /// When each team may set out on its next raid.
+    raid_at: Vec<u64>,
     roles_at: u64,
     minds: BTreeMap<PlayerId, Mind>,
     /// The blocks the people laid, with their team: its bots leave them alone.
@@ -124,6 +130,8 @@ struct Tally {
     raids: u32,
     /// The second its bed broke, and whether a player broke it.
     bed: Option<(u64, bool)>,
+    /// What still touched its bed then (its wool, its copper), and who was home of it.
+    kept: (usize, usize, usize),
 }
 
 /// What a bot has in mind.
@@ -316,6 +324,7 @@ impl BedWars {
                 map: self.map,
                 layers: (0..teams).map(|t| layers(self.map(), t)).collect(),
                 targets: vec![None; teams],
+                raid_at: vec![0; teams],
                 tally: vec![Tally::default(); teams],
                 ..Bots::default()
             };
@@ -366,8 +375,24 @@ impl BedWars {
     /// The bed of team `t` is broken, by a player or by the clock: for the tally.
     pub(crate) fn note_bed(&mut self, ctx: &Ctx, t: usize, by_player: bool) {
         let secs = self.elapsed(ctx) / 20;
+        let copper = block("copper_block");
+        let (hard, soft): (Vec<Cell>, Vec<Cell>) = self
+            .bots
+            .layers
+            .get(t)
+            .into_iter()
+            .flatten()
+            .filter(|&&(cell, layer)| layer == 1 && self.placed.contains(&cell))
+            .map(|&(cell, _)| cell)
+            .partition(|&cell| world::get_block(pos(cell)) == copper);
+        let home = (0..self.fighters.len())
+            .filter(|&i| self.fighters[i].team == t && self.fighting(ctx, i))
+            .filter_map(|i| bot_ai::feet(ctx, self.fighters[i].player))
+            .filter(|&at| self.base(t).near(arr(at)))
+            .count();
         if let Some(tally) = self.bots.tally.get_mut(t) {
             tally.bed = Some((secs, by_player));
+            tally.kept = (soft.len(), hard.len(), home);
         }
     }
 
@@ -375,7 +400,10 @@ impl BedWars {
     pub(crate) fn tell_tally(&self, ctx: &mut Ctx) {
         for (t, (crew, tally)) in self.bots.crews.iter().zip(&self.bots.tally).enumerate() {
             let bed = match tally.bed {
-                Some((secs, true)) => format!("bed broken by a player at {secs} s"),
+                Some((secs, true)) => {
+                    let (soft, hard, home) = tally.kept;
+                    format!("bed broken by a player at {secs} s, {soft} soft {hard} copper round it, {home} home")
+                }
                 Some((secs, false)) => format!("bed gone at {secs} s"),
                 None => "bed standing".to_string(),
             };
@@ -1560,7 +1588,7 @@ impl BedWars {
             if let Some(orders) = self.harden(ctx, index, feet, mind, kit, crew, level) {
                 return Some(orders);
             }
-            if plan.hard_heart() && level > Level::Express && needs.clay > 0 && kit.copper == 0 {
+            if plan.hard_heart(level) && kit.copper == 0 {
                 needs.copper = needs.copper.max(self.soft_heart(team));
             }
         }
@@ -1575,10 +1603,12 @@ impl BedWars {
         let late = (bot_ai::leaning(bot, LATE) * 25.0) as u64;
         let goes = match role {
             _ if !bed => true,
+            // a raid is over: the shell mended, and arms for the next
+            _ if !mate_out && now < self.bots.raid_at[team] => false,
             Role::Raider => secs >= plan.sets_out() + late,
             Role::Solo => covered && secs >= plan.sets_out() + 10 + late,
             Role::Escort => covered && (mate_out || secs >= plan.sets_out() + 30 + late),
-            Role::Runner => secs >= plan.sets_out() + 120,
+            Role::Runner => secs >= plan.sets_out() + 60,
             // its bed keeps it, until the last of the beds
             Role::Keeper => secs >= 480,
         };
@@ -1635,6 +1665,13 @@ impl BedWars {
         }
         if goes && needs.holes.is_some() {
             mind.raiding = true;
+            if !mate_out {
+                let some = bot_ai::roll(ctx, bot, LATE);
+                self.bots.raid_at[team] = now
+                    + (raid_rest(secs, self.standing(ctx, team)) as f32 * (0.8 + 0.4 * some))
+                        as u64
+                        * 20;
+            }
             mind.waits = None;
             mind.route.clear();
             self.bots.tally[team].raids += 1;
@@ -1748,7 +1785,7 @@ impl BedWars {
         crew: Crew,
         level: Level,
     ) -> Option<Orders> {
-        if kit.copper == 0 || level == Level::Express || !crew.plan.hard_heart() {
+        if kit.copper == 0 || !crew.plan.hard_heart(level) {
             return None;
         }
         let team = self.fighters[index].team;
