@@ -1326,7 +1326,7 @@ fn defeat(
     };
     player.beat(mob.kind);
     drops.extend(loot(&mob, rng));
-    // Plunder: each level a chance of its loot once more
+    // Plunder: each level a chance of the loot of its body once more, never of what it wore
     let plunder = player
         .inventory
         .inner
@@ -1334,7 +1334,7 @@ fn defeat(
         .map_or(0, |weapon| weapon.enchantment_level(Enchantment::Plunder));
     for _ in 0..plunder {
         if rng.gen_ratio(PLUNDER_PER_LEVEL, 100) {
-            drops.extend(loot(&mob, rng));
+            drops.extend(body_loot(&mob, false, rng));
         }
     }
     super::pack::drop_pack(world.items, &mob);
@@ -1772,11 +1772,10 @@ pub fn drop_loot(items: &mut DroppedItems, drops: Vec<(ItemId, u32)>, position: 
     }
 }
 
-/// What `mob` drops when it dies: the loot of its kind (`kind_loot`), as many times as the strength
-/// of its depth tier, the rest of which is a chance of one time more; and in the deep tiers
-/// sometimes a treasure.
+/// What `mob` drops when it dies: the loot of its body (`body_loot`), its saddle, and the rest of
+/// what it wore.
 pub fn loot(mob: &ServerMob, rng: &mut impl Rng) -> Vec<(ItemId, u32)> {
-    let mut drops = kind_loot(mob, rng);
+    let mut drops = body_loot(mob, mob.saddled, rng);
     // What it wore: its lead, its armour, its chest
     if mob.leash.is_some() {
         drops.push((ItemId::Lead, 1));
@@ -1788,11 +1787,19 @@ pub fn loot(mob: &ServerMob, rng: &mut impl Rng) -> Vec<(ItemId, u32)> {
     if mob.pack.is_some() && mob.kind != MobKind::Snatchling {
         drops.push((ItemId::Chest, 1));
     }
+    drops
+}
+
+/// The loot of the kind of `mob` (`kind_loot`), as many times as the strength of its depth tier,
+/// the rest of which is a chance of one time more; and in the deep tiers sometimes a treasure.
+/// Its saddle is among it if it is `saddled`.
+fn body_loot(mob: &ServerMob, saddled: bool, rng: &mut impl Rng) -> Vec<(ItemId, u32)> {
+    let mut drops = kind_loot(mob, saddled, rng);
     let Some(tier) = mob.tier else {
         return drops;
     };
     for _ in 1..tier_times(tier, rng) {
-        drops.extend(kind_loot(mob, rng));
+        drops.extend(kind_loot(mob, saddled, rng));
     }
     match tier {
         DepthTier::Caves => {}
@@ -1820,14 +1827,15 @@ pub fn tier_times(tier: DepthTier, rng: &mut impl Rng) -> u32 {
     strength / 100 + u32::from(rng.gen_range(0..100) < strength % 100)
 }
 
-/// What a mob of the kind of `mob` drops (`MobKind::loot`): nothing when it is young.
-fn kind_loot(mob: &ServerMob, rng: &mut impl Rng) -> Vec<(ItemId, u32)> {
+/// What a mob of the kind of `mob` drops (`MobKind::loot`), `saddled` or not: nothing when it is
+/// young.
+fn kind_loot(mob: &ServerMob, saddled: bool, rng: &mut impl Rng) -> Vec<(ItemId, u32)> {
     if mob.is_young() {
         return vec![];
     }
     let state = LootState {
         sheared: mob.sheared,
-        saddled: mob.saddled,
+        saddled,
     };
     roll_loot(mob.kind.loot(), state, rng)
 }
@@ -3210,5 +3218,41 @@ mod tests {
         gust(&mut map, 1, eye, Vec3::X);
         assert_eq!(map.players[&2].velocity, Vec3::ZERO);
         assert!(map.mobs[&1].velocity.x > 10.0);
+    }
+
+    #[test]
+    fn plunder_doubles_the_loot_of_a_steed_but_never_what_it_wore() {
+        let mut horse = ServerMob::new(MobKind::Horse, AHEAD);
+        horse.saddled = true;
+        horse.horse_armour = Some(ItemId::DiamondHorseArmour);
+        horse.damage = horse.max_health() - 1;
+        let mut plunder = None;
+        for _ in 0..3 {
+            let mut sword = fighter(1, Some(ItemId::DiamondSword)).inventory.inner[&0];
+            sword = plunder.unwrap_or(sword);
+            plunder = Some(sword.enchanted(Enchantment::Plunder).unwrap_or(sword));
+        }
+        let mut leather = [0; 2];
+        for (sword, leather) in [None, plunder].into_iter().zip(&mut leather) {
+            for seed in 0..40 {
+                let mut arena = Arena::with(horse.clone());
+                arena.rng = StdRng::seed_from_u64(seed);
+                let mut player = fighter(1, Some(ItemId::DiamondSword));
+                if let Some(sword) = sword {
+                    player.inventory.inner.insert(0, sword);
+                }
+                arena.click(&mut player, NetworkAction::LeftClick, 1);
+                assert!(arena.mobs.is_empty(), "it is slain");
+                let dropped = arena.items.to_saved();
+                let nb = |id| -> u32 {
+                    let of_it = dropped.iter().filter(|item| item.stack.item_id == id);
+                    of_it.map(|item| item.stack.nb).sum()
+                };
+                assert_eq!(nb(ItemId::Saddle), 1, "seed {seed}");
+                assert_eq!(nb(ItemId::DiamondHorseArmour), 1, "seed {seed}");
+                *leather += nb(ItemId::Leather);
+            }
+        }
+        assert!(leather[0] < leather[1], "{leather:?}");
     }
 }
