@@ -574,45 +574,60 @@ fn fetch_blob(
     let decoded = destination.with_extension("tmp");
     let whole = decode_checked(file, part, &decoded);
     let _ = fs::remove_file(part);
-    if !whole? {
+    if let Err(e) = whole {
         let _ = fs::remove_file(&decoded);
-        return Err(Error::Checksum);
+        return Err(e);
     }
     fs::rename(&decoded, destination)?;
     progress.done.store(before + stored, Ordering::Relaxed);
     Ok(())
 }
 
-/// Decodes the download `part` of `file` into `into`; whether its content is the one named.
-fn decode_checked(file: &File, part: &Path, into: &Path) -> Result<bool, Error> {
+/// Decodes the download `part` of `file` into `into`: `Checksum` unless its content is the one
+/// named, `Io` when it could not be written (a full disk), which says nothing of the download.
+fn decode_checked(file: &File, part: &Path, into: &Path) -> Result<(), Error> {
     let mut output = HashingWriter {
         inner: io::BufWriter::new(fs::File::create(into)?),
         hasher: Sha256::new(),
         written: 0,
+        failed: None,
     };
-    if crate::forge::decode(
+    let decoded = crate::forge::decode(
         file.encoding,
         io::BufReader::new(fs::File::open(part)?),
         &mut output,
-    )
-    .is_err()
-    {
-        return Ok(false);
+    );
+    if let Some(e) = output.failed {
+        return Err(Error::Io(e));
     }
+    decoded.map_err(|_| Error::Checksum)?;
     output.inner.flush()?;
     let sha256 = hex::encode(output.hasher.finalize());
-    Ok(output.written == file.size && sha256.eq_ignore_ascii_case(&file.sha256))
+    if output.written == file.size && sha256.eq_ignore_ascii_case(&file.sha256) {
+        Ok(())
+    } else {
+        Err(Error::Checksum)
+    }
 }
 
 struct HashingWriter<W: Write> {
     inner: W,
     hasher: Sha256,
     written: u64,
+    /// Why `inner` could not be written, which a decoder tells as an error of its own.
+    failed: Option<io::Error>,
 }
 
 impl<W: Write> Write for HashingWriter<W> {
     fn write(&mut self, data: &[u8]) -> io::Result<usize> {
-        let written = self.inner.write(data)?;
+        let written = match self.inner.write(data) {
+            Err(e) if e.kind() != io::ErrorKind::Interrupted => {
+                let told = io::Error::new(e.kind(), e.to_string());
+                self.failed = Some(e);
+                return Err(told);
+            }
+            written => written?,
+        };
         self.hasher.update(&data[..written]);
         self.written += written as u64;
         Ok(written)
@@ -678,9 +693,9 @@ pub fn download(file: &File, destination: &Path, progress: &Progress) -> Result<
             progress.set(Stage::Verifying);
             let whole = decode_checked(file, &part, destination);
             let _ = fs::remove_file(&part);
-            if !whole? {
+            if let Err(e) = whole {
                 let _ = fs::remove_file(destination);
-                return Err(Error::Checksum);
+                return Err(e);
             }
         }
     }
@@ -768,6 +783,7 @@ pub fn sha256_of(path: &Path) -> io::Result<String> {
         inner: io::sink(),
         hasher: Sha256::new(),
         written: 0,
+        failed: None,
     };
     io::copy(&mut file, &mut hashing)?;
     Ok(hex::encode(hashing.hasher.finalize()))
@@ -1378,6 +1394,41 @@ pub(crate) mod tests {
             Err(Error::Checksum)
         ));
         assert!(!other.exists());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_full_disk_is_not_told_as_a_damaged_download() {
+        let dir = tempfile::tempdir().unwrap();
+        // large enough to be written before the end, and small enough for the last flush
+        for content in [b"a launcher".repeat(20_000), b"a launcher".to_vec()] {
+            for encoding in [
+                crate::forge::Encoding::Identity,
+                crate::forge::Encoding::Zstd,
+            ] {
+                let stored = match encoding {
+                    crate::forge::Encoding::Identity => content.clone(),
+                    crate::forge::Encoding::Zstd => crate::forge::tests::zstd(&content),
+                };
+                let part = dir.path().join("part");
+                fs::write(&part, &stored).unwrap();
+                let file = File {
+                    url: String::new(),
+                    size: content.len() as u64,
+                    sha256: hex::encode(<Sha256 as sha2::Digest>::digest(&content)),
+                    signature: None,
+                    encoding,
+                    stored_size: Some(stored.len() as u64),
+                };
+                // the device of Linux that is always full
+                let full = decode_checked(&file, &part, Path::new("/dev/full"));
+                assert!(
+                    matches!(&full, Err(Error::Io(e)) if e.kind() == io::ErrorKind::StorageFull),
+                    "{full:?}"
+                );
+                assert!(decode_checked(&file, &part, &dir.path().join("whole")).is_ok());
+            }
+        }
     }
 
     /// A try against a real Forge, by hand: `RUSTCRAFT_FORGE_TRY` its address,
