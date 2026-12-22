@@ -32,7 +32,11 @@ fn main() {
                 .map(String::as_str)
                 .or_else(|| panic.downcast_ref::<&str>().copied())
                 .unwrap_or_default();
-            let no_gpu = said.contains("Unable to find a GPU");
+            // what Bevy says without a GPU, then of a GPU that gives no device: neither can draw
+            // the game, however often it is opened
+            let no_gpu = ["Unable to find a GPU", "RequestDeviceError"]
+                .iter()
+                .any(|refusal| said.contains(refusal));
             stopped(no_gpu);
         }
     }

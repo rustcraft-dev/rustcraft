@@ -11,6 +11,8 @@
 use bevy::audio::AudioSinkPlayback;
 use bevy::prelude::*;
 use bevy::render::error_handler::{ErrorType, RenderErrorHandler, RenderErrorPolicy};
+use bevy::render::renderer::RenderDevice;
+use bevy::render::settings::WgpuLimits;
 use bevy::window::AppLifecycle;
 use bevy_renet::RenetClient;
 use rc_audio::voices::MixMaster;
@@ -20,6 +22,22 @@ use crate::state::GameState;
 
 pub fn lifecycle_plugin(app: &mut App) {
     app.add_systems(Update, (follow_the_lifecycle, close_without_a_gpu));
+    if crate::platform::IS_ANDROID {
+        app.add_systems(PreStartup, refuse_a_gpu_that_holds_nothing);
+    }
+}
+
+/// Some drivers of Android announce a Vulkan they do not fill in: their GPU is found, and takes no
+/// buffer. Nothing would ever be drawn: the game ends as without a GPU, by the panic whose words
+/// `crates/android` tells the player from.
+fn refuse_a_gpu_that_holds_nothing(device: Option<Res<RenderDevice>>) {
+    if device.is_some_and(|device| holds_nothing(&device.limits())) {
+        panic!("Unable to find a GPU that can draw the game: this one holds no buffer or texture");
+    }
+}
+
+fn holds_nothing(limits: &WgpuLimits) -> bool {
+    limits.max_buffer_size == 0 || limits.max_texture_dimension_2d == 0
 }
 
 /// The GPU stopped answering, for this reason: nothing can be drawn until the game starts again.
@@ -157,6 +175,23 @@ mod tests {
             assert!(matches!(fail(&mut app, ty), RenderErrorPolicy::Ignore));
             app.update();
             assert!(app.should_exit().is_none());
+        }
+    }
+
+    #[test]
+    fn a_gpu_that_holds_nothing_is_told_from_the_others() {
+        assert!(!holds_nothing(&WgpuLimits::downlevel_defaults()));
+        for limits in [
+            WgpuLimits {
+                max_buffer_size: 0,
+                ..default()
+            },
+            WgpuLimits {
+                max_texture_dimension_2d: 0,
+                ..default()
+            },
+        ] {
+            assert!(holds_nothing(&limits));
         }
     }
 
