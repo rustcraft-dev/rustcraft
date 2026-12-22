@@ -93,6 +93,42 @@ pub fn deal_plans(teams: usize, seed: u64) -> Vec<Crew> {
     crews
 }
 
+/// How gently a team with a person in it is raided, as the difficulty of the bots says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ease {
+    Relaxed,
+    Normal,
+    Tough,
+}
+
+impl Ease {
+    /// The most teams of bots that go for a team with a person in it at a time; `seed` draws it
+    /// for that team where it varies. None: as many as like.
+    pub fn most_raids(self, seed: u64) -> Option<usize> {
+        match self {
+            Ease::Relaxed => Some(1),
+            Ease::Normal => Some(1 + (noise(seed ^ 0xC1) % 2) as usize),
+            Ease::Tough => None,
+        }
+    }
+
+    /// The second of the round a team of bots may choose such a team from: the time for a person
+    /// to buy and to cover the bed, before the raid even sets out.
+    pub fn spares_until(self) -> u64 {
+        match self {
+            Ease::Relaxed => 150,
+            Ease::Normal => 95,
+            Ease::Tough => 0,
+        }
+    }
+
+    /// Whether a team of bots may go for a team with a person in it at the second `secs`, while
+    /// `others` teams of bots go for it already.
+    pub fn may_raid(self, secs: u64, others: usize, seed: u64) -> bool {
+        secs >= self.spares_until() && self.most_raids(seed).is_none_or(|most| others < most)
+    }
+}
+
 /// The strength of what is round a bed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Level {
@@ -839,6 +875,31 @@ mod tests {
                 "{plan:?} {kit:?}"
             );
         }
+    }
+
+    /// A team with a person in it is left the time to cover its bed, and is not everyone's prey.
+    #[test]
+    fn a_person_is_spared_the_early_raids_and_the_crowds_the_more_so_the_easier() {
+        use Ease::*;
+        for seed in 0..50 {
+            let teams = |ease: Ease, secs| {
+                let mut on = 0;
+                while on < 7 && ease.may_raid(secs, on, seed) {
+                    on += 1;
+                }
+                on
+            };
+            for ease in [Relaxed, Normal] {
+                assert_eq!(teams(ease, Plan::Rush.sets_out()), 0, "{ease:?}");
+                assert!(teams(ease, 300) > 0, "{ease:?}: never raided at all");
+            }
+            assert_eq!(teams(Relaxed, 300), 1);
+            assert!(teams(Relaxed, 300) <= teams(Normal, 300));
+            assert!(teams(Normal, 300) < teams(Tough, 300));
+            assert!(teams(Tough, 0) > 0);
+        }
+        let drawn = |most| (0..50).any(|seed| Normal.most_raids(seed) == Some(most));
+        assert!(drawn(1) && drawn(2), "it varies from a team to another");
     }
 
     /// The first need it cannot pay is what a bot waits at its forge for.

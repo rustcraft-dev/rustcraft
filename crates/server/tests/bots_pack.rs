@@ -15,7 +15,7 @@ use server::hub::RealmLink;
 use server::mods::{testing, ModEvent, ModLimits, Mods, NetworkHandle, NetworkInstance};
 use server::{ServerWorldMap, WorldGenerator};
 use shared::content::{install, Content};
-use shared::messages::PlayerFrameInput;
+use shared::messages::{NetworkAction, PlayerFrameInput};
 use shared::players::game_mode::GameMode;
 use shared::players::{Player, PLAYER_HEIGHT};
 use shared::world::{
@@ -161,6 +161,11 @@ fn game_server(
 /// second it says that it played the replay of the round, if there is one, as a client does by
 /// itself (`/replayed over`): the round waits for it.
 fn ticks(app: &mut App, count: u64) {
+    ticks_as(app, count, |_, input| input);
+}
+
+/// As [`ticks`], Ann doing what `act` makes of the input of one who does nothing.
+fn ticks_as(app: &mut App, count: u64, act: impl Fn(&App, PlayerFrameInput) -> PlayerFrameInput) {
     for _ in 0..count {
         let now = app.world().resource::<server::ServerTime>().0;
         if let Some(ann) = map(app).players.get(&ANN) {
@@ -170,6 +175,7 @@ fn ticks(app: &mut App, count: u64) {
                 camera: ann.camera_transform,
                 ..Default::default()
             };
+            let input = act(app, input);
             server::testing::send_input(app, ANN, input);
         }
         if now.is_multiple_of(20) {
@@ -763,7 +769,9 @@ fn bedwars_alone_with_a_bot() {
 /// fireballs, when its bed broke) is in the mod's log, shown too. Opt-in: `just build-mods
 /// bedwars`, then `cargo test -p server --test it -- bots_pack::bedwars_round_measured --ignored
 /// --nocapture`, with `BEDWARS_SIZE` (`solo`, `duo`, `trio`, `squad`) and `BEDWARS_MAP` (`forge`,
-/// `orchard`, `glacier`), and `BEDWARS_SECS` to stop before the end of the round.
+/// `orchard`, `glacier`), and `BEDWARS_SECS` to stop before the end of the round. `BEDWARS_SEED`
+/// starts the round so many ticks later, which draws other plans; `BEDWARS_SKIP=<at>:<secs>` jumps
+/// the clock ahead, to see the end of a round with everyone in it.
 #[test]
 #[ignore = "a measure of a whole round, a few minutes long"]
 fn bedwars_round_measured() {
@@ -789,7 +797,8 @@ fn bedwars_round_measured() {
     assert!(command(&mut app, &format!("option team_size {size}")).is_some());
     assert_eq!(command(&mut app, "seats max"), Some(String::new()));
     let playing = |app: &App| map(app).players[&ANN].game_mode == GameMode::Survival;
-    ticks(&mut app, 5 * 20);
+    let later: u64 = choice("BEDWARS_SEED", "0").parse().unwrap();
+    ticks(&mut app, 5 * 20 + later);
     if !playing(&app) {
         let _ = command(&mut app, "start");
     }
@@ -809,9 +818,16 @@ fn bedwars_round_measured() {
     let mut still: std::collections::BTreeMap<u64, (Vec3, u64)> = Default::default();
     let mut stops: Vec<(u64, u64, Vec3, String)> = Vec::new();
     let most: u64 = choice("BEDWARS_SECS", "840").parse().unwrap();
+    let skip = std::env::var("BEDWARS_SKIP").ok().map(|skip| {
+        let (at, secs) = skip.split_once(':').expect("<at>:<secs>");
+        (at.parse::<u64>().unwrap() * 20, secs.to_string())
+    });
     for tick in 0..most * 20 {
         if !results(&hub).is_empty() {
             break;
+        }
+        if let Some((_, secs)) = skip.as_ref().filter(|(at, _)| *at == tick) {
+            command(&mut app, &format!("bedwars skip {secs}")).expect("the clock jumped");
         }
         ticks(&mut app, 1);
         per_tick.push(
@@ -873,6 +889,184 @@ fn bedwars_round_measured() {
         eprintln!("    at {since} s, {secs} s, {at:.1}, {name}");
     }
     shared::perf::set_enabled(false);
+}
+
+/// Ann's hand: her camera toward `at`, the keys `keys` down, the slot `slot` of her hotbar.
+fn ann_does(
+    app: &App,
+    mut input: PlayerFrameInput,
+    at: Vec3,
+    slot: u32,
+    keys: &[NetworkAction],
+) -> PlayerFrameInput {
+    let eyes = map(app).players[&ANN].standing_eyes();
+    input.camera.translation = eyes;
+    input.camera.look_at(at, Vec3::Y);
+    input.hotbar_slot = slot;
+    input.inputs = keys.iter().cloned().collect();
+    input
+}
+
+/// A person who plays beside a bot of her team: she lays blocks, covers the bed, walks about her
+/// base and stands at the forge. The bot takes none of her blocks out, lays none on her, shuts
+/// her in nowhere and leaves her a share of the forge; and nobody breaks her bed meanwhile.
+#[test]
+fn a_bot_of_bed_wars_leaves_its_teammate_her_blocks_her_way_and_her_share() {
+    let content = content();
+    let hub = hub();
+    let mut app = game_server(
+        "bedwars",
+        content.path(),
+        &hub,
+        (IVec3::new(-4, 3, -4), IVec3::new(3, 6, 3)),
+        Vec3::new(0.5, 101.0, 0.5),
+    );
+    for option in ["map forge", "team_size duo", "difficulty relaxed"] {
+        assert!(command(&mut app, &format!("option {option}")).is_some());
+    }
+    assert_eq!(command(&mut app, "seats max"), Some(String::new()));
+    let playing = |app: &App| map(app).players[&ANN].game_mode == GameMode::Survival;
+    ticks(&mut app, 5 * 20);
+    if !playing(&app) {
+        let _ = command(&mut app, "start");
+    }
+    until(&mut app, 60 * 20, "the go", playing);
+    let text = std::fs::read_to_string(pack_dir("bedwars").join("maps/forge.ron")).unwrap();
+    let saved = server::SavedMap::parse(&text).unwrap();
+    let mark = |name: &str, t: usize| IVec3::new(-57, 48, -57) + saved.marks[&format!("{name}{t}")];
+    let here = feet(&app, ANN);
+    let t = (0..8)
+        .min_by_key(|&t| mark("spawn", t).as_vec3().distance_squared(here) as i32)
+        .unwrap();
+    let (spawn, bed, forge) = (mark("spawn", t), mark("bed", t), mark("forge", t));
+    let at_base = |at: Vec3| at.distance(spawn.as_vec3()) < 9.0;
+    let mate = bots(&app)
+        .into_iter()
+        .find(|&bot| at_base(feet(&app, bot)))
+        .expect("a bot of her team");
+    let (ahead, stone) = (
+        (spawn - bed).signum(),
+        ItemId::from_name("cobblestone").unwrap(),
+    );
+    let aside = IVec3::new(ahead.z, 0, ahead.x);
+
+    // something to lay, as she would have bought it
+    let slot = {
+        let mut world_map = app.world_mut().resource_mut::<ServerWorldMap>();
+        let ann = world_map.players.get_mut(&ANN).unwrap();
+        let left = ann
+            .inventory
+            .add_item_to_inventory(shared::world::ItemStack {
+                item_id: stone,
+                item_type: stone.get_default_type(),
+                nb: 16,
+            });
+        assert_eq!(left, 0);
+        let held = ann.inventory.inner.iter();
+        let slot = held
+            .filter(|(_, stack)| stack.item_id == stone)
+            .map(|s| *s.0);
+        slot.min().unwrap()
+    };
+    let laid_there = |app: &App, cell: IVec3| map(app).chunks.get_block(cell).is_some();
+    // what must hold at every tick, whatever she does
+    let check = |app: &App, hers: &[IVec3]| {
+        let orders = &map(app).bots.get(mate).unwrap().orders;
+        for cell in hers {
+            assert!(laid_there(app, *cell), "her block at {cell} is gone");
+            assert_ne!(orders.mine, Some(*cell), "it takes her block out");
+        }
+        let body = feet(app, ANN);
+        if let Some(cell) = orders.place {
+            let gap = cell.as_vec3() + Vec3::new(0.5, 0.0, 0.5) - body;
+            let on_her = gap.x.abs() < 0.8 && gap.z.abs() < 0.8 && (-0.9..1.8).contains(&gap.y);
+            assert!(!on_her, "it lays {cell} on her, at {body}");
+        }
+    };
+
+    // she lays a low wall before her base, and covers her bed
+    let wall = (-1..=1).map(|k| spawn + ahead * 3 + aside * k);
+    let mut hers: Vec<IVec3> = Vec::new();
+    for cell in wall.chain([bed + IVec3::Y]) {
+        for tick in 0..60 {
+            if laid_there(&app, cell) {
+                break;
+            }
+            // on the top of what is under it, sneaking: a bed is not used
+            let on =
+                cell.as_vec3() + Vec3::new(0.5, if cell.y > spawn.y { -0.45 } else { 0.0 }, 0.5);
+            ticks_as(&mut app, 1, |app, input| {
+                let mut keys = vec![NetworkAction::SneakOrFlyDown];
+                if tick % 6 == 5 {
+                    keys.push(NetworkAction::RightClick);
+                }
+                ann_does(app, input, on, slot, &keys)
+            });
+            check(&app, &hers);
+        }
+        if laid_there(&app, cell) {
+            hers.push(cell);
+        }
+    }
+    assert!(hers.len() >= 3, "she laid {hers:?}");
+
+    // she walks about her base, striking the air: nothing holds her back
+    let stops = [
+        forge.as_vec3() + Vec3::new(0.5, 0.0, 0.5),
+        (spawn + ahead * 2).as_vec3() + Vec3::new(0.5, 0.0, 0.5),
+    ];
+    let walk = |app: &mut App, to: Vec3| {
+        for tick in 0..8 * 20 {
+            let from = feet(app, ANN);
+            if Vec3::new(from.x - to.x, 0.0, from.z - to.z).length() < 0.8 {
+                return;
+            }
+            // round the bed, which stands between the two
+            let past = aside.as_vec3() * 3.0;
+            let along = (from - bed.as_vec3()).dot(ahead.as_vec3());
+            let off = (from - spawn.as_vec3()).dot(aside.as_vec3());
+            let goal = (to - bed.as_vec3()).dot(ahead.as_vec3());
+            let crosses = (along + 0.5) * (goal + 0.5) < 0.0 || along.abs() < 2.5;
+            let to = match (crosses, off < 2.3) {
+                (true, true) => from + aside.as_vec3() * 2.0,
+                (true, false) => to + past,
+                _ => to,
+            };
+            ticks_as(app, 1, |app, input| {
+                let mut keys = vec![NetworkAction::MoveForward];
+                if tick % 10 == 0 {
+                    keys.push(NetworkAction::LeftClick);
+                }
+                let eyes = map(app).players[&ANN].standing_eyes();
+                ann_does(app, input, Vec3::new(to.x, eyes.y, to.z), slot, &keys)
+            });
+            check(app, &hers);
+        }
+        panic!("Ann is held at {} on her way to {to}", feet(app, ANN));
+    };
+    for _ in 0..4 {
+        for to in stops {
+            walk(&mut app, to);
+        }
+    }
+    // and waits at the forge, the bot about: part of what falls there is hers
+    walk(&mut app, stops[0]);
+    let iron = ItemId::from_name("iron_ingot").unwrap();
+    let had = |app: &App| -> u32 {
+        let held = map(app).players[&ANN].inventory.inner.values();
+        held.filter(|stack| stack.item_id == iron)
+            .map(|s| s.nb)
+            .sum()
+    };
+    let before = had(&app);
+    for _ in 0..30 * 20 {
+        ticks(&mut app, 1);
+        check(&app, &hers);
+    }
+    let took = had(&app) - before;
+    // an iron falls a second at the least
+    assert!(took >= 30 / 4, "she took {took} iron in 30 s");
+    assert!(laid_there(&app, bed), "her bed is broken already");
 }
 
 #[test]

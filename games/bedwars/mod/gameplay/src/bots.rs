@@ -30,11 +30,11 @@
 use std::collections::BTreeMap;
 
 use common::tactics::{
-    deal_plans, layers, shell, shop_stand, still, wish, Column, Crew, Kit, Level, Needs, Plan,
-    Role, Still, Stuff, Ways,
+    deal_plans, layers, shell, shop_stand, still, wish, Column, Crew, Ease, Kit, Level, Needs,
+    Plan, Role, Still, Stuff, Ways,
 };
 use common::{Resource, Ware, FEET_Y, SURFACE_Y, TEAMS};
-use rustcraft_minigame_kit::bot_ai::{self, BotMind};
+use rustcraft_minigame_kit::bot_ai::{self, BotMind, Difficulty};
 use rustcraft_minigame_kit::bot_team::{
     deal_roles, eyes_at, first_hit, first_to_break, next_brick, stand_away, stand_to_break,
     stand_to_lay, walk, Brick, Cell, Footing, Watch,
@@ -105,6 +105,8 @@ pub(crate) struct Bots {
     targets: Vec<Option<(usize, u64)>>,
     roles_at: u64,
     minds: BTreeMap<PlayerId, Mind>,
+    /// The blocks the people laid, with their team: its bots leave them alone.
+    by_people: BTreeMap<Cell, usize>,
     /// When each foe was last thrown a fireball.
     struck: BTreeMap<PlayerId, u64>,
     /// What each team did, told in the log at the end of the round.
@@ -348,6 +350,16 @@ impl BedWars {
                 };
                 self.bots.minds.entry(member).or_default().role = Some(role);
             }
+        }
+    }
+
+    /// A block laid at `at` by the fighter `index`: a person's is not its bots' to take out.
+    pub(crate) fn note_block(&mut self, ctx: &Ctx, index: usize, at: Cell) {
+        let f = &self.fighters[index];
+        if ctx.is_bot(f.player) {
+            self.bots.by_people.remove(&at);
+        } else {
+            self.bots.by_people.insert(at, f.team);
         }
     }
 
@@ -892,6 +904,7 @@ impl BedWars {
             .map(|c| (far(arr(feet), arr(in_cell(c))), c))
             // on its way to the base: nearer than the foe
             .filter(|&(away, _)| away < foe.far)
+            .filter(|(_, c)| self.bots.by_people.get(c) != Some(&team))
             .min_by(|a, b| a.0.total_cmp(&b.0))?
             .1;
         let orders = self.dig(ctx, index, feet, mind, kit, cell);
@@ -1089,6 +1102,13 @@ impl BedWars {
         Step::Go(bot_ai::go_to(on_level(mind.route[last.min(at + 8)]), true))
     }
 
+    /// Whether a person plays in the team `t`.
+    fn has_person(&self, ctx: &Ctx, t: usize) -> bool {
+        self.fighters
+            .iter()
+            .any(|f| f.team == t && !ctx.is_bot(f.player))
+    }
+
     /// The team the team `team` goes for: the nearest still in the round, a rusher's very
     /// nearest, the others' drawn a little apart, kept a while.
     fn bot_target(&mut self, ctx: &Ctx, team: usize, now: u64) -> Option<usize> {
@@ -1098,6 +1118,20 @@ impl BedWars {
                 return Some(t);
             }
         }
+        let secs = self.elapsed(ctx) / 20;
+        let ease = match ctx.difficulty() {
+            Difficulty::Relaxed => Ease::Relaxed,
+            Difficulty::Normal => Ease::Normal,
+            Difficulty::Tough => Ease::Tough,
+        };
+        // a team with a person in it: not too early, nor all at once
+        let spared = |t: usize| {
+            let others = (0..self.sides.len())
+                .filter(|&o| o != team && self.bots.targets[o].is_some_and(|(at, _)| at == t))
+                .filter(|&o| self.standing(ctx, o) > 0)
+                .count();
+            self.has_person(ctx, t) && !ease.may_raid(secs, others, self.bots.seed ^ t as u64)
+        };
         let home = self.base(team).centre;
         let rush = self.bots.crews[team].plan == Plan::Rush;
         let seed = self.bots.seed ^ team as u64;
@@ -1109,7 +1143,7 @@ impl BedWars {
             steps(self.base(t).centre, home) as f32 + whim - easy
         };
         let target = (0..self.sides.len())
-            .filter(|&t| t != team && stands(t))
+            .filter(|&t| t != team && stands(t) && !spared(t))
             .min_by(|&a, &b| score(a).total_cmp(&score(b)));
         self.bots.targets[team] = target.map(|t| (t, now + 60 * 20));
         target
@@ -1666,7 +1700,10 @@ impl BedWars {
             .iter()
             .copied()
             .filter(|&(cell, layer)| {
-                layer == 1 && self.placed.contains(&cell) && world::get_block(pos(cell)) == wool
+                layer == 1
+                    && self.placed.contains(&cell)
+                    && !self.bots.by_people.contains_key(&cell)
+                    && world::get_block(pos(cell)) == wool
             })
             .map(|(cell, _)| cell)
             .collect()

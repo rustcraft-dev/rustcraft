@@ -1725,6 +1725,9 @@ impl Game for BedWars {
                 return;
             }
             self.placed.insert(at);
+            if let Some(index) = self.index_of(event.player) {
+                self.note_block(ctx, index, at);
+            }
             return;
         }
         world::set_block(event.pos, AIR);
