@@ -47,6 +47,7 @@
 
 pub mod boss;
 pub mod bot_ai;
+pub mod bot_team;
 mod game;
 pub mod ghost;
 mod host;
