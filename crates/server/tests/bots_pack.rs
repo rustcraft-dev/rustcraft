@@ -1330,6 +1330,49 @@ fn skyblock_alone_with_a_bot() {
     });
 }
 
+/// A farmer of Skyblock tills its field and sows it: its button comes up between the hoe and the
+/// seed, which nothing lays otherwise. With an island for each bot, some of them farm.
+#[test]
+fn a_farmer_of_skyblock_sows_its_field() {
+    let content = content();
+    let hub = hub();
+    let mut app = game_server(
+        "skyblock",
+        content.path(),
+        &hub,
+        (IVec3::new(-5, 2, -5), IVec3::new(4, 5, 4)),
+        Vec3::new(0.5, 65.0, 0.5),
+    );
+    let playing = |app: &App| map(app).players[&ANN].game_mode == GameMode::Survival;
+    assert_eq!(command(&mut app, "seats max"), Some(String::new()));
+    until(&mut app, 60 * 20, "the habitants", |app| {
+        bots(app).len() >= 6 || playing(app)
+    });
+    if !playing(&app) {
+        let _ = command(&mut app, "start");
+    }
+    until(&mut app, 60 * 20, "the go", playing);
+    // the plots of the top level a crop stands on
+    let sown = |app: &App| {
+        let chunks = &map(app).chunks;
+        let mut n = 0;
+        for x in -80..80 {
+            for z in -80..80 {
+                let soil = chunks.get_block(IVec3::new(x, 64, z));
+                if soil.is_some_and(|b| b.id == shared::world::BlockId::TilledSoil) {
+                    n += usize::from(chunks.get_block(IVec3::new(x, 65, z)).is_some());
+                }
+            }
+        }
+        n
+    };
+    let saved = sown(&app);
+    until(&mut app, 8 * 60 * 20, "a plot sown by a bot", |app| {
+        let now = app.world().resource::<server::ServerTime>().0;
+        now.is_multiple_of(20) && sown(app) > saved
+    });
+}
+
 /// How long Skyblock's calls take in each tick of a round of its eight islands, seven of them
 /// the bots': the average, the worst ticks, minute by minute. The server of a test is built in
 /// debug, so the host's side of each call (the reads and writes of the world) is slower than on a

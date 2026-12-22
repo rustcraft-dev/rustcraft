@@ -70,6 +70,9 @@ const BUY_TICKS: u64 = 15;
 const SHOP_NEAR: f32 = 4.0;
 /// The ticks a bot tries a cell before it passes to the next.
 const CELL_TICKS: u64 = 6 * TICKS_PER_SECOND;
+/// The ticks a bot keeps its right button up as it comes to a new cell: a click that used an
+/// item (the hoe) counts until the button is let go, and nothing is laid nor used before.
+const RELEASE_TICKS: u64 = 6;
 /// The cobblestone a bot gathers before it builds with it, or sells it.
 const BATCH: u32 = 16;
 /// The salts of its draws.
@@ -259,6 +262,12 @@ impl Skyblock {
             }
             _ => {}
         }
+        // it clicks with what it wants in hand only, so that its button comes up between two
+        // things to do at a cell too (the hoe, then the seed)
+        let click = |wanted: Option<&str>| {
+            now + CELL_TICKS >= mind.until + RELEASE_TICKS
+                && wanted.is_none_or(|name| players::held(bot) == Some(item(name)))
+        };
         let island = common::island_of(self.islanders[index].team);
         match task {
             Task::Trade(id) => {
@@ -275,22 +284,28 @@ impl Skyblock {
                 }
             }
             Task::Lay {
-                cell, stand, slot, ..
+                cell,
+                stand,
+                slot,
+                item: wanted,
             } => Orders {
                 goal: Some(over(stand)),
-                place: Some(pos(cell)),
+                place: click(wanted).then(|| pos(cell)),
                 sneak: bot_ai::across(feet, over(stand)) < 1.5,
                 slot: Some(slot),
                 ..standing()
             },
             Task::Use {
-                on, stand, slot, ..
+                on,
+                stand,
+                slot,
+                item: wanted,
             } => {
                 let near = bot_ai::across(feet, over(stand)) < 1.0;
                 Orders {
                     goal: Some(over(stand)),
                     look_at: near.then(|| at_block(on, 0.9)),
-                    use_item: near,
+                    use_item: near && click(wanted),
                     slot: Some(slot),
                     ..standing()
                 }
