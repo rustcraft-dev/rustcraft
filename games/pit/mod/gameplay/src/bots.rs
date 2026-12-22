@@ -33,6 +33,13 @@ const AIM_TICKS: u64 = 3;
 /// The ticks between two looks at the same stratum.
 const RETHINK_TICKS: u64 = 12;
 
+/// Whether the hand of the bot misses a tap: a clumsy, tilted or tired one more.
+fn slips(ctx: &Ctx, bot: PlayerId, salt: u64) -> bool {
+    let temper = ctx.temper(bot);
+    let p = 0.02 + 0.25 * (1.0 - temper.hand) + 0.15 * temper.tilt + 0.1 * temper.fatigue;
+    bot_ai::roll(ctx, bot, salt) < p
+}
+
 /// The middle of the opening of `stratum` nearest `(x, z)`: 2 by 2 cells of air.
 fn opening(stratum: &Stratum, x: f32, z: f32) -> Option<(f32, f32)> {
     let far = |&(cx, cz): &(f32, f32)| (cx - x).powi(2) + (cz - z).powi(2);
@@ -60,8 +67,8 @@ impl Pit {
                 .collect();
             let way = tactics::way(&self.layout, fall, &standing);
             if mind.step != index as u32 {
-                let skill = ctx.temper(bot).skill;
-                mind.target_until = now + tactics::reaction(skill, bot_ai::noise(bot ^ now));
+                let hand = ctx.temper(bot).hand;
+                mind.target_until = now + tactics::reaction(hand, bot_ai::noise(bot ^ now));
             }
             mind.step = index as u32;
             mind.until = now + RETHINK_TICKS;
@@ -160,8 +167,7 @@ impl Pit {
         let ready = now >= ctx.mind(bot).target_until;
         if !air.on_ground && drop >= SLAM_ROOM && worth_it && there && ready {
             // a tap of sneak: pressed a tick, let go the next
-            orders.sneak =
-                now.is_multiple_of(2) && !bot_ai::blunders(ctx, bot, MISSED ^ (now / 10));
+            orders.sneak = now.is_multiple_of(2) && !slips(ctx, bot, MISSED ^ (now / 10));
         }
         ctx.host.order_bot(bot, &orders);
     }

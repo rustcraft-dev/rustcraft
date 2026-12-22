@@ -67,11 +67,11 @@ pub fn reach(drop: f32, speed: f32) -> f32 {
 }
 
 /// The ticks a diver takes to see where it goes over a new stratum before it slams: never none,
-/// more for a weak one (`skill` from 0 to 1), and never quite the same (`noise`).
-pub fn reaction(skill: f32, noise: u64) -> u64 {
+/// more for a slow one (`hand` from 0 to 1), and never quite the same (`noise`).
+pub fn reaction(hand: f32, noise: u64) -> u64 {
     const LEAST: u64 = 4;
     const SLOWER: f32 = 8.0;
-    LEAST + (SLOWER * (1.0 - skill.clamp(0.0, 1.0))) as u64 + noise % LEAST
+    LEAST + (SLOWER * (1.0 - hand.clamp(0.0, 1.0))) as u64 + noise % LEAST
 }
 
 /// How much the diver plays for the points: all in a round for points (`score`), hardly in a
@@ -231,10 +231,10 @@ mod tests {
         assert_eq!(plunge(&layout, 0.5, 108.0, 0.5, 2), (1, End::Magma));
     }
 
-    /// No diver slams the moment it comes over a stratum, and a weak one takes longer than the
+    /// No diver slams the moment it comes over a stratum, and a slow one takes longer than the
     /// best.
     #[test]
-    fn a_diver_never_slams_at_once_and_a_weak_one_later() {
+    fn a_diver_never_slams_at_once_and_a_slow_one_later() {
         for noise in 0..20 {
             assert!(reaction(1.0, noise) > 0);
             assert!(reaction(0.0, noise) > reaction(1.0, noise));
