@@ -265,4 +265,19 @@ mod tests {
         assert_eq!(frame.0.time_ms, 2_000);
         assert_eq!(frame.0.inventory_actions, [InventoryAction::Close]);
     }
+
+    /// The server drops the inputs without a number of a client that numbers its own.
+    #[test]
+    fn every_input_queued_has_a_number_of_its_own() {
+        let mut inputs = PlayerTickInputsBuffer::default();
+        for _ in 0..3 {
+            inputs.queue(PlayerFrameInput::default());
+        }
+        inputs.end_session();
+        inputs.queue(PlayerFrameInput::default());
+        assert!(inputs.buffer[0].seq > 3, "the numbers go on");
+        inputs.last_seq = u32::MAX;
+        inputs.queue(PlayerFrameInput::default());
+        assert_ne!(inputs.last_seq, 0, "past the last number too");
+    }
 }

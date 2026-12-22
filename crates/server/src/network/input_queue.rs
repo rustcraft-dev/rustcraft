@@ -29,7 +29,8 @@
 //! An unnumbered input (`seq` 0) comes from no real client: the clients of the tests send them.
 //! They are taken in the order they came at the pace of the real time: the time they integrate
 //! runs at most `UNNUMBERED_LEAD_MS` ahead of the ticks, so they cannot move a player faster than
-//! real time either. The inputs the server makes itself (the bots') do not go through a queue.
+//! real time either; and those of a client that numbers its inputs are dropped, or it would have
+//! the time of both. The inputs the server makes itself (the bots') do not go through a queue.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -156,6 +157,9 @@ impl ClientInputQueue {
     /// of its fixed step, unless it was taken already.
     pub fn push(&mut self, mut input: PlayerFrameInput) {
         if input.seq == 0 {
+            if self.is_numbered() {
+                return;
+            }
             input.delta_ms = input.delta_ms.min(MAX_FRAME_DELTA_MS);
             self.unnumbered.push_back(input);
             while self.unnumbered.len() > MAX_UNNUMBERED_QUEUED {
@@ -172,6 +176,7 @@ impl ClientInputQueue {
             return;
         }
         input.delta_ms = fixed_step_ms(u64::from(seq));
+        self.unnumbered.clear();
         self.numbered.entry(seq).or_insert(input);
         while self.numbered.len() > MAX_BUFFERED_INPUTS {
             let Some((skipped, input)) = self.numbered.pop_first() else {
@@ -180,6 +185,11 @@ impl ClientInputQueue {
             self.salvage.keep(input);
             self.last_taken = Some(skipped);
         }
+    }
+
+    /// Whether the client numbers its inputs: it sent one numbered.
+    fn is_numbered(&self) -> bool {
+        self.last_taken.is_some() || !self.numbered.is_empty()
     }
 
     /// The inputs of this tick: the next numbered one (or one made up), and the unnumbered ones
@@ -646,5 +656,25 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(queue.take()[0].input.delta_ms, MAX_FRAME_DELTA_MS);
+    }
+
+    /// A client modified to send its steps both numbered and not is given the time of the
+    /// numbered ones alone, whichever come first.
+    #[test]
+    fn numbered_and_unnumbered_inputs_together_run_no_faster_than_real_time() {
+        let mut queue = ClientInputQueue::default();
+        let unnumbered = || PlayerFrameInput {
+            delta_ms: 16,
+            ..Default::default()
+        };
+        queue.push(unnumbered());
+        for seq in 1..=200 {
+            queue.push(numbered(seq));
+            queue.push(unnumbered());
+            assert_eq!(seqs(&queue.take()), [(seq, false)]);
+            queue.push(unnumbered());
+        }
+        // nor while the numbered ones are late
+        assert_eq!(seqs(&queue.take()), [(201, true)]);
     }
 }
