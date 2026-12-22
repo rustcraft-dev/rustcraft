@@ -230,6 +230,17 @@ fn with_reflexes(mut acting: BotOrders, latest: &BotOrders) -> BotOrders {
     acting
 }
 
+/// What a press of the right button is for (`Bot::press`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Press {
+    /// The item in hand, used.
+    Item,
+    /// The block in hand, laid.
+    Block,
+    /// A door on its way, opened or shut.
+    Door,
+}
+
 /// A bot: its orders and how they go.
 #[derive(Clone, Debug, Default)]
 pub struct Bot {
@@ -246,6 +257,8 @@ pub struct Bot {
     hand: Hand,
     /// How it looks, when it is a habitant (`spawn_habitant`).
     pub habitant: Option<HabitantLook>,
+    /// What its right button is held for.
+    press: Option<Press>,
     /// The player who last struck it up close, and the tick it did.
     struck: Option<(PlayerId, u64)>,
     /// The cells its feet go through to its goal, the next first.
@@ -1226,6 +1239,17 @@ pub(crate) fn input_of(
                 .look_at
                 .is_none_or(|at| camera.forward().as_vec3().angle_between(at - eyes) <= USE_AIM);
     }
+    // One press does one thing: an item used or a door opened spends it until the button is let
+    // go of, and a block would not be laid. The finger goes up between the two.
+    let press = right.then_some(match (click, orders.place) {
+        (Some(_), _) => Press::Door,
+        (None, Some(_)) => Press::Block,
+        (None, None) => Press::Item,
+    });
+    if bot.press.is_some() && press.is_some() && bot.press != press {
+        right = false;
+    }
+    bot.press = press.filter(|_| right);
     bot.hand.set_using(right && orders.use_item);
 
     let mut inputs = bevy::platform::collections::HashSet::default();
@@ -1970,6 +1994,61 @@ mod tests {
         }
         // cobblestone by hand, after a reaction and a turn of the camera
         assert!(took < 260, "broken in {took} ticks");
+    }
+
+    /// The use of an item of a mod spends the press of the button until it is let go of: a bot told
+    /// next to lay a block, with no order between the two, lets go and lays it.
+    #[test]
+    fn a_bot_lays_a_block_right_after_it_used_an_item() {
+        use shared::world::{ItemId, ItemStack};
+        for exact in [true, false] {
+            let mut app = app();
+            let bot = spawn(&mut map(&mut app), "Ann", Vec3::new(0.5, 1.0, 0.5)).unwrap();
+            let thrown = ItemId::from_name("stick").expect("the content has a stick");
+            let block = ItemId::from_name("cobblestone").expect("the content has cobblestone");
+            {
+                let mut map = map(&mut app);
+                if exact {
+                    map.bots.set_style(bot, BotStyle::exact());
+                }
+                map.mod_events.items = vec![thrown];
+                let inventory = &mut map.players.get_mut(&bot).unwrap().inventory.inner;
+                for (slot, item_id) in [(0, thrown), (1, block)] {
+                    inventory.insert(
+                        slot,
+                        ItemStack {
+                            item_id,
+                            item_type: item_id.get_default_type(),
+                            nb: 4,
+                        },
+                    );
+                }
+            }
+            let cell = IVec3::new(2, 1, 0);
+            let using = BotOrders {
+                use_item: true,
+                look_at: Some(centre(cell)),
+                slot: Some(0),
+                ..Default::default()
+            };
+            map(&mut app).bots.order(bot, using);
+            ticks(&mut app, 30);
+            assert!(
+                map(&mut app).players[&bot].place_wait_ms > 0,
+                "the press is spent"
+            );
+            let laying = BotOrders {
+                place: Some(cell),
+                slot: Some(1),
+                ..Default::default()
+            };
+            map(&mut app).bots.order(bot, laying);
+            ticks(&mut app, 40);
+            assert!(
+                map(&mut app).chunks.get_block(cell).is_some(),
+                "exact {exact}: no block laid"
+            );
+        }
     }
 
     /// The slot its mod selects for a bot after it decided (`select_slot`, after the simulation
