@@ -15,7 +15,7 @@ use server::hub::RealmLink;
 use server::mods::{testing, ModEvent, ModLimits, Mods, NetworkHandle, NetworkInstance};
 use server::{ServerWorldMap, WorldGenerator};
 use shared::content::{install, Content};
-use shared::messages::{NetworkAction, PlayerFrameInput};
+use shared::messages::{ChatConversation, NetworkAction, PlayerFrameInput};
 use shared::players::game_mode::GameMode;
 use shared::players::{Player, PLAYER_HEIGHT};
 use shared::world::sky_wells::zones_of;
@@ -313,6 +313,33 @@ const WAITING_ROOMS: [(&str, (IVec3, IVec3), Vec3); 7] = [
     ),
 ];
 
+/// The other games with bots, whose waiting rooms the first tick after Ann does not fill, or
+/// whose most players depend on the options.
+const OTHER_ROOMS: [(&str, (IVec3, IVec3), Vec3); 3] = [
+    (
+        "pit",
+        (IVec3::new(-1, 9, -1), IVec3::new(0, 11, 1)),
+        Vec3::new(0.5, 182.0, 15.5),
+    ),
+    (
+        "weightless",
+        (IVec3::new(-3, 3, -3), IVec3::new(2, 8, 2)),
+        Vec3::new(0.0, 65.0, 0.0),
+    ),
+    (
+        "skyblock",
+        (IVec3::new(-1, 2, -1), IVec3::new(0, 5, 0)),
+        Vec3::new(0.5, 65.0, 0.5),
+    ),
+];
+
+/// The waiting room of Bed Wars.
+const BEDWARS_ROOM: (&str, (IVec3, IVec3), Vec3) = (
+    "bedwars",
+    (IVec3::new(-4, 3, -4), IVec3::new(3, 6, 3)),
+    Vec3::new(0.5, 101.0, 0.5),
+);
+
 /// A player who joins a game finds its round full of habitants at once, up to the most players
 /// the hub's catalogue gives the game (the pack and the catalogue agree). Then the option Bots
 /// off, which a player can always choose, sends them all away.
@@ -345,25 +372,8 @@ fn a_round_is_full_of_bots_as_soon_as_a_player_joins_up_to_the_catalogue_max() {
 /// the hands of the bots waiting there.
 #[test]
 fn the_difficulty_sets_the_hands_of_the_bots_of_each_game() {
-    let others = [
-        (
-            "pit",
-            (IVec3::new(-1, 9, -1), IVec3::new(0, 11, 1)),
-            Vec3::new(0.5, 182.0, 15.5),
-        ),
-        (
-            "weightless",
-            (IVec3::new(-3, 3, -3), IVec3::new(2, 8, 2)),
-            Vec3::new(0.0, 65.0, 0.0),
-        ),
-        (
-            "skyblock",
-            (IVec3::new(-1, 2, -1), IVec3::new(0, 5, 0)),
-            Vec3::new(0.5, 65.0, 0.5),
-        ),
-    ];
     let content = content();
-    for (pack, chunks, spawn) in WAITING_ROOMS.into_iter().chain(others) {
+    for (pack, chunks, spawn) in WAITING_ROOMS.into_iter().chain(OTHER_ROOMS) {
         let hub = hub();
         let mut app = game_server(pack, content.path(), &hub, chunks, spawn);
         until(&mut app, 30 * 20, "a bot", |app| !bots(app).is_empty());
@@ -378,6 +388,41 @@ fn the_difficulty_sets_the_hands_of_the_bots_of_each_game() {
         let (relaxed, tough) = (hands("relaxed"), hands("tough"));
         assert!(relaxed < tough, "{pack}: {relaxed} {tough}");
     }
+}
+
+/// A habitant asked twice whether it is a bot always answers, in every game with bots: a game
+/// whose mod wraps the kit hands it the lines of the chat too.
+#[test]
+fn a_habitant_answers_the_chat_in_every_game_with_bots() {
+    let content = content();
+    let rooms = WAITING_ROOMS.into_iter().chain(OTHER_ROOMS);
+    let mut silent = Vec::new();
+    for (pack, chunks, spawn) in rooms.chain([BEDWARS_ROOM]) {
+        let hub = hub();
+        let mut app = game_server(pack, content.path(), &hub, chunks, spawn);
+        until(&mut app, 30 * 20, "a bot", |app| !bots(app).is_empty());
+        // each line is for one of them, drawn: one line more than there are bots asks one twice
+        for _ in 0..=bots(&app).len() {
+            let mut mods = app.world_mut().resource_mut::<Mods>();
+            mods.heard(ANN, "are you a bot?");
+            ticks(&mut app, 1);
+        }
+        let answered = |app: &App| {
+            let chat = app.world().resource::<ChatConversation>();
+            !chat.messages.is_empty()
+        };
+        // the time to read the line and to type the answer
+        for _ in 0..30 * 20 {
+            if answered(&app) {
+                break;
+            }
+            ticks(&mut app, 1);
+        }
+        if !answered(&app) {
+            silent.push(pack);
+        }
+    }
+    assert!(silent.is_empty(), "nobody answers in {silent:?}");
 }
 
 #[test]

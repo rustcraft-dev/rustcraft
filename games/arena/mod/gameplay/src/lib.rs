@@ -1041,6 +1041,10 @@ impl Gameplay for Cage {
         Gameplay::command(&mut self.kit, name, args, player)
     }
 
+    fn chat(&mut self, player: PlayerId, message: &str) {
+        Gameplay::chat(&mut self.kit, player, message);
+    }
+
     fn tick(&mut self, now: u64) {
         Gameplay::tick(&mut self.kit, now);
     }

@@ -2037,6 +2037,10 @@ impl Gameplay for TheBedWars {
         Gameplay::command(&mut self.kit, name, args, player)
     }
 
+    fn chat(&mut self, player: PlayerId, message: &str) {
+        Gameplay::chat(&mut self.kit, player, message);
+    }
+
     /// The Dream Defenders, the bed bugs and the dragons (`mobs`): they go at the players of the
     /// other teams fighting.
     fn think(&mut self, kind: MobKind, mobs: &[MobView]) -> Vec<(MobId, Intent)> {
