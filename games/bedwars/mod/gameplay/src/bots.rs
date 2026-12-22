@@ -60,9 +60,6 @@ const TNT_SAFE: f32 = 8.5;
 const THROW: (f32, f32) = (6.0, 24.0);
 /// Until what second of the round a rusher with no teammate leaves its bed's shell as it first is.
 const ALONE_SECS: u64 = 240;
-/// The ticks a bot lays nothing after it used an item: longer than what two of its reactions
-/// differ by, so that the button is let go in between.
-const LET_GO: u64 = 10;
 /// The ticks between two fireballs of a bot, and on one foe, by whichever bot.
 const THROW_REST: u64 = 160;
 const VICTIM_REST: u64 = 240;
@@ -163,8 +160,6 @@ struct Mind {
     ate_at: u64,
     eggs_had: u32,
     egg_at: u64,
-    /// Until when it lays nothing, the button that used its item let go.
-    let_go: u64,
     /// Until when it looks over the void before the first block.
     edge: Option<u64>,
     /// Since when it stands on an island of diamonds.
@@ -281,12 +276,6 @@ impl BedWars {
             } else {
                 mind.shake = None;
             }
-        }
-        if orders.use_item {
-            mind.let_go = now + LET_GO;
-        } else if now < mind.let_go {
-            // the server lays nothing while the button that used an item is held still
-            orders.place = None;
         }
         ctx.host.order_bot(bot, &orders);
         self.bots.minds.insert(bot, mind);
