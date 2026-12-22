@@ -14,6 +14,14 @@ pub struct ItemStack {
     pub nb: u32,
 }
 
+impl ItemStack {
+    /// Whether the items of `other` go on this stack, but for its room: the same item, of the
+    /// same type, which one of the two would lose, such as where a crate of cargo goes.
+    pub fn stacks_with(&self, other: &ItemStack) -> bool {
+        self.item_id == other.item_id && self.item_type == other.item_type
+    }
+}
+
 /// Global trait for all numerical enums serving as unique IDs for certain
 /// types of elements in the game. Example : ItemId, BlockId...
 /// Used in texture atlases and such

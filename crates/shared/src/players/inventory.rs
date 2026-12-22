@@ -1057,7 +1057,7 @@ fn plan_drag(
         })
         .filter_map(|slot| match inventory.inner.get(&slot) {
             None => Some((slot, None)),
-            Some(&in_slot) if in_slot.item_id == held.item_id && in_slot.nb < max_stack => {
+            Some(&in_slot) if in_slot.stacks_with(&held) && in_slot.nb < max_stack => {
                 Some((slot, Some(in_slot)))
             }
             Some(_) => None,
@@ -1118,7 +1118,7 @@ fn take_from_catalog(
     }
     match floating {
         None => *floating = Some(stack),
-        Some(held) if held.item_id == item => held.nb = (held.nb + stack.nb).min(max_stack),
+        Some(held) if held.stacks_with(&stack) => held.nb = (held.nb + stack.nb).min(max_stack),
         Some(_) => return Err(InventoryRefusal::CursorFull),
     }
     Ok(())
@@ -1434,7 +1434,7 @@ fn collect_all(
         .chain(chest)
         .filter_map(|slot| {
             let stack = inventory.inner.get(&slot)?;
-            (stack.item_id == held.item_id).then_some((stack.nb, slot))
+            stack.stacks_with(held).then_some((stack.nb, slot))
         })
         .collect();
     sources.sort_unstable();
@@ -1618,7 +1618,7 @@ fn take_craft_result(
     let result = craft_result(inventory, size).ok_or(InventoryRefusal::NoRecipe)?;
     let held = match *floating {
         None => 0,
-        Some(held) if held.item_id == result.item_id => held.nb,
+        Some(held) if held.stacks_with(&result) => held.nb,
         Some(_) => return Err(InventoryRefusal::CursorFull),
     };
     if held + result.nb > result.item_id.get_max_stack() {
@@ -1639,17 +1639,18 @@ pub const MAX_CRAFT_ALL_ROUNDS: u32 = 64;
 impl Inventory {
     /// Whether at least one item of `stack` fits in the inventory.
     pub fn has_room_for(&self, stack: &ItemStack) -> bool {
-        room_for(self, stack.item_id, 0..MAX_INVENTORY_SLOTS) > 0
+        room_for(self, stack, 0..MAX_INVENTORY_SLOTS) > 0
     }
 }
 
-/// How many `item` the slots of `range` take: the room of its stacks, then of the empty slots.
-fn room_for(inventory: &Inventory, item: ItemId, range: Range<u32>) -> u32 {
-    let max_stack = item.get_max_stack();
+/// How many of the items of `stack` the slots of `range` take: the room of their stacks, then of
+/// the empty slots.
+fn room_for(inventory: &Inventory, stack: &ItemStack, range: Range<u32>) -> u32 {
+    let max_stack = stack.item_id.get_max_stack();
     range
         .map(|slot| match inventory.inner.get(&slot) {
             None => max_stack,
-            Some(stack) if stack.item_id == item => max_stack.saturating_sub(stack.nb),
+            Some(held) if held.stacks_with(stack) => max_stack.saturating_sub(held.nb),
             Some(_) => 0,
         })
         .sum()
@@ -1667,7 +1668,7 @@ fn craft_all(inventory: &mut Inventory, size: u32) -> Result<(), InventoryRefusa
         else {
             break;
         };
-        if room_for(inventory, result.item_id, 0..MAX_INVENTORY_SLOTS) < result.nb {
+        if room_for(inventory, &result, 0..MAX_INVENTORY_SLOTS) < result.nb {
             break;
         }
         inventory.add_item_to_inventory(result);
@@ -1691,7 +1692,7 @@ fn craft_to_hotbar(
         return Err(InventoryRefusal::InvalidSlot(hotbar));
     }
     let result = craft_result(inventory, size).ok_or(InventoryRefusal::NoRecipe)?;
-    if room_for(inventory, result.item_id, hotbar..hotbar + 1) < result.nb {
+    if room_for(inventory, &result, hotbar..hotbar + 1) < result.nb {
         return Err(InventoryRefusal::NoRoom);
     }
     inventory.add_item_to_stack(hotbar, result.nb, result.item_id, result.item_type);
@@ -1751,10 +1752,7 @@ fn sort_slots(inventory: &mut Inventory, slots: Vec<u32>) {
             continue;
         };
         let mut left = stack.nb;
-        for held in gathered
-            .iter_mut()
-            .filter(|held| held.item_id == stack.item_id && held.item_type == stack.item_type)
-        {
+        for held in gathered.iter_mut().filter(|held| held.stacks_with(&stack)) {
             let put = left.min(held.item_id.get_max_stack().saturating_sub(held.nb));
             held.nb += put;
             left -= put;
@@ -1938,8 +1936,7 @@ fn left_click_slot(
 
     if let Some(floating) = *floating_stack {
         if !takes(inventory, slot, floating.item_id) {
-            let Some(in_slot) = in_slot.filter(|in_slot| in_slot.item_id == floating.item_id)
-            else {
+            let Some(in_slot) = in_slot.filter(|in_slot| in_slot.stacks_with(&floating)) else {
                 return Err(InventoryRefusal::NotTaken(slot));
             };
             let room = floating.item_id.get_max_stack().saturating_sub(floating.nb);
@@ -1951,7 +1948,7 @@ fn left_click_slot(
 
     if let (Some(in_slot), Some(floating)) = (in_slot, *floating_stack) {
         let room = in_slot.item_id.get_max_stack().saturating_sub(in_slot.nb);
-        if in_slot.item_id == floating.item_id && room > 0 {
+        if in_slot.stacks_with(&floating) && room > 0 {
             let moved = remove_item_floating_stack(floating_stack, room);
             inventory.add_item_to_stack(slot, moved, floating.item_id, in_slot.item_type);
             return Ok(());
@@ -1981,7 +1978,7 @@ fn right_click_slot(
             return Err(InventoryRefusal::NotTaken(slot));
         }
         (Some(floating), in_slot) => {
-            let accepts = in_slot.is_none_or(|in_slot| in_slot.item_id == floating.item_id);
+            let accepts = in_slot.is_none_or(|in_slot| in_slot.stacks_with(&floating));
             if accepts && floating.nb > 0 {
                 let dropped =
                     inventory.add_item_to_stack(slot, 1, floating.item_id, floating.item_type);
@@ -5306,5 +5303,41 @@ mod tests {
         apply(&mut inventory, InventoryAction::QuickMoveOne(0));
         assert_eq!(inventory.inner.get(&0), None);
         assert_eq!(inventory.inner[&HOTBAR_SLOTS], worn);
+    }
+
+    /// How many crates of `crates` go to each harbour are in `inventory`, its cursor included.
+    fn crates_to(inventory: &Inventory, x: i32) -> u32 {
+        let stacks = inventory.inner.values().chain(&inventory.floating);
+        stacks
+            .filter(|stack| crate::world::harbour::route_of(stack).is_some_and(|(_, to)| to.x == x))
+            .map(|stack| stack.nb)
+            .sum()
+    }
+
+    #[test]
+    fn crates_of_cargo_for_two_harbours_never_merge_whatever_the_click() {
+        let crates = |to: i32, nb| crate::world::harbour::crates(IVec3::ZERO, IVec3::X * to, nb);
+        let (hotbar, backpack) = (0, HOTBAR_SLOTS);
+        let clicks = [
+            InventoryAction::LeftClickSlot(backpack),
+            InventoryAction::RightClickSlot(backpack),
+            InventoryAction::CollectAll,
+        ];
+        for click in clicks {
+            let mut inventory = inventory_with(backpack, crates(2, 5));
+            inventory.floating = Some(crates(1, 3));
+            let name = format!("{click:?}");
+            apply(&mut inventory, click);
+            let counts = (crates_to(&inventory, 1), crates_to(&inventory, 2));
+            assert_eq!(counts, (3, 5), "{name}");
+        }
+        // into the inventory, by a shift+click or picked up
+        let mut inventory = inventory_with(hotbar, crates(1, 3));
+        inventory.inner.insert(backpack, crates(2, 5));
+        quick_move_slot(&mut inventory, hotbar, u32::MAX, Lent::Nothing);
+        assert_eq!(inventory.add_item_to_inventory(crates(1, 2)), 0);
+        let counts = (crates_to(&inventory, 1), crates_to(&inventory, 2));
+        assert_eq!(counts, (5, 5));
+        assert_eq!(inventory.inner.len(), 2, "those of one harbour still stack");
     }
 }

@@ -218,7 +218,7 @@ impl Inventory {
                     return 0;
                 }
                 let matches = match self.inner.get(&slot) {
-                    Some(held) => tops_up && held.item_id == stack.item_id,
+                    Some(held) => tops_up && held.stacks_with(&stack),
                     None => !tops_up,
                 };
                 if !matches {
