@@ -257,27 +257,30 @@ fn insert_held<T: Stored>(
 }
 
 /// What the blocks of the chunk at `chunk_pos` hold, read from their files in the folder of
-/// the world `world_dir`: none of a kind without its file, and none, logged, when it is
-/// damaged.
-pub fn read_chunk_contents(world_dir: &Path, chunk_pos: IVec3) -> ChunkContents {
-    ChunkContents {
-        chests: read_chunk_containers(world_dir, chunk_pos),
-        furnaces: read_chunk_containers(world_dir, chunk_pos),
-        power: read_chunk_containers(world_dir, chunk_pos),
-    }
+/// the world `world_dir`: none of a kind without its file, and none when it is damaged, which
+/// keeps the file aside (`format::or_keep_damaged`). An error is one of the disk.
+pub fn read_chunk_contents(world_dir: &Path, chunk_pos: IVec3) -> io::Result<ChunkContents> {
+    Ok(ChunkContents {
+        chests: read_chunk_containers(world_dir, chunk_pos)?,
+        furnaces: read_chunk_containers(world_dir, chunk_pos)?,
+        power: read_chunk_containers(world_dir, chunk_pos)?,
+    })
 }
 
 /// The blocks of one kind of the chunk at `chunk_pos`, read from their file in the folder of
 /// the world `world_dir`.
-fn read_chunk_containers<T: Stored>(world_dir: &Path, chunk_pos: IVec3) -> ChunkContainers<T> {
-    read_file_of_chunk(
+fn read_chunk_containers<T: Stored>(
+    world_dir: &Path,
+    chunk_pos: IVec3,
+) -> io::Result<ChunkContainers<T>> {
+    let read = read_file_of_chunk(
         &world_dir.join(T::DIR),
         chunk_pos,
         max_file_size::<T>(),
         decode_containers::<T>,
         T::LOST,
-    )
-    .unwrap_or_default()
+    )?;
+    Ok(read.unwrap_or_default())
 }
 
 #[cfg(test)]
@@ -404,16 +407,16 @@ mod tests {
         write_containers(&world.join(FURNACES_DIR), IVec3::X, &furnaces).unwrap();
         std::fs::create_dir_all(world.join("other")).unwrap();
 
-        let read = read_chunk_contents(world, IVec3::X);
+        let read = read_chunk_contents(world, IVec3::X).unwrap();
         assert_eq!((read.chests, read.furnaces), (chests, furnaces));
 
         // A world saved before the furnaces has no folder for them
         std::fs::remove_dir_all(world.join(FURNACES_DIR)).unwrap();
-        let read = read_chunk_contents(world, IVec3::X);
+        let read = read_chunk_contents(world, IVec3::X).unwrap();
         assert!(read.furnaces.is_empty());
         assert_eq!(read.chests.len(), 1);
         assert_eq!(
-            read_chunk_contents(world, IVec3::Y),
+            read_chunk_contents(world, IVec3::Y).unwrap(),
             ChunkContents::default()
         );
     }
@@ -569,7 +572,10 @@ mod tests {
             .map(|(x, y, z)| (IVec3::new(x, y, z), fullest))
             .collect();
         write_containers(&world.join(POWER_DIR), IVec3::NEG_X, &cells).unwrap();
-        assert_eq!(read_chunk_contents(world, IVec3::NEG_X).power, cells);
+        assert_eq!(
+            read_chunk_contents(world, IVec3::NEG_X).unwrap().power,
+            cells
+        );
 
         // and loaded where its block stands: a battery keeps its charge
         let mut chunk = Chunk::new();
@@ -613,8 +619,27 @@ mod tests {
         write_containers(&world.join(CONTAINERS_DIR), IVec3::X, &chests).unwrap();
 
         // A world saved before electricity has no folder for it
-        let read = read_chunk_contents(world, IVec3::X);
+        let read = read_chunk_contents(world, IVec3::X).unwrap();
         assert!(read.power.is_empty());
         assert_eq!(read.chests, chests);
+    }
+
+    #[test]
+    fn a_damaged_file_of_chests_is_kept_aside_and_one_the_disk_does_not_give_is_an_error() {
+        let tmp = tempfile::tempdir().unwrap();
+        let world = tmp.path();
+        let dir = world.join(CONTAINERS_DIR);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(chunk_file_name(IVec3::X));
+        std::fs::write(&path, b"no chest").unwrap();
+        let read = read_chunk_contents(world, IVec3::X).unwrap();
+        assert_eq!(read, ChunkContents::default());
+        // the chunk is saved without a chest, which removes its file
+        remove_containers(&dir, IVec3::X).unwrap();
+        let kept = std::fs::read(path.with_extension("bin.corrupt")).unwrap();
+        assert_eq!(kept, b"no chest");
+
+        std::fs::create_dir(&path).unwrap();
+        assert!(read_chunk_contents(world, IVec3::X).is_err());
     }
 }

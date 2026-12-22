@@ -2,7 +2,7 @@
 //! the types of `world.ron`. The files of the chunks are in `chunk_files`, those of the
 //! players in `save`.
 
-use bevy::log::debug;
+use bevy::log::{debug, error, warn};
 use bevy::math::IVec3;
 use ron::ser::PrettyConfig;
 use serde::{Deserialize, Serialize};
@@ -18,6 +18,7 @@ use std::collections::HashMap;
 use std::fs::OpenOptions;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use crate::mob::guardians::GuardianPlace;
 
@@ -202,6 +203,67 @@ pub fn write_pending(path: &Path, contents: &[u8]) -> io::Result<PendingFile> {
         tmp,
         path: path.to_owned(),
     })
+}
+
+/// Whether a file could not be read because of what it holds, truncated or not decoded, rather
+/// than of the disk, which may give it at the next try.
+fn is_damage(err: &io::Error) -> bool {
+    matches!(
+        err.kind(),
+        io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof
+    )
+}
+
+/// Copies the damaged file at `path` beside it, before a save writes over it: to
+/// `<name>.corrupt`, or `.corrupt2` and on when another damaged file is kept there already.
+pub(super) fn keep_damaged(path: &Path) -> io::Result<()> {
+    // the chunks of a region are read by several threads
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let _guard = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    let damaged = std::fs::read(path)?;
+    let mut nb = 1;
+    loop {
+        let mut copy = path.as_os_str().to_owned();
+        copy.push(".corrupt");
+        if nb > 1 {
+            copy.push(nb.to_string());
+        }
+        let copy = PathBuf::from(copy);
+        match std::fs::read(&copy) {
+            Ok(kept) if kept == damaged => return Ok(()),
+            Ok(_) => nb += 1,
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {
+                write_atomically(&copy, &damaged)?;
+                error!(
+                    "{} is damaged: it is kept as {}",
+                    path.display(),
+                    copy.display()
+                );
+                return Ok(());
+            }
+            Err(err) => return Err(err),
+        }
+    }
+}
+
+/// What was `read` of the file at `path`, `None` without the file. A damaged one is kept aside
+/// (`keep_damaged`) and holds nothing, `lost` saying what that means. Any other error is
+/// returned, as one of a damaged file that cannot be kept: what the file holds must not be
+/// taken for gone, or the next save would write over it.
+pub fn or_keep_damaged<T>(path: &Path, read: io::Result<T>, lost: &str) -> io::Result<Option<T>> {
+    match read {
+        Ok(value) => Ok(Some(value)),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(err) if is_damage(&err) => {
+            keep_damaged(path)?;
+            warn!(
+                "Skipping the damaged file {}, {lost}: {err}",
+                path.display()
+            );
+            Ok(None)
+        }
+        Err(err) => Err(err),
+    }
 }
 
 /// Up to this many files, `commit` syncs each of them rather than the file system, which also

@@ -149,17 +149,22 @@ pub fn found(
         .at(world_map.realtime as f64);
     let mut solar = (**solar).clone();
     solar.stations.clone_from(&world_map.stations.list);
-    solar.found_station((0, name), kind, centre, (time, 0))?;
+    let planned = solar.found_station((0, name), kind, centre, (time, 0))?;
     let cells = joined_blocks(world_map, generator, core)?;
-    let station = super::found_station(world_map, name, kind, centre)?;
-    let shift = alcove_cell(station.alcove) - core;
+    // a chunk of the alcove the disk does not give now would swallow the blocks moved into it
+    let shift = alcove_cell(planned.alcove) - core;
     let mut laid: HashSet<IVec3> = HashSet::new();
     for cell in &cells {
         let chunk = global_block_to_chunk_pos(&(*cell + shift));
         if laid.insert(chunk) {
             load_chunk_now(world_map, generator, chunk);
+            if !world_map.chunks.is_chunk_loaded(chunk) {
+                return Err(Refusal::NoAlcove);
+            }
         }
     }
+    let station = super::found_station(world_map, name, kind, centre)?;
+    debug_assert_eq!(station.alcove, planned.alcove);
     let changed = move_cells(&mut world_map.chunks, &cells, shift);
     // the texts of the signs are kept by their place
     let signs: Vec<(IVec3, String)> = cells

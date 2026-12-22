@@ -15,7 +15,10 @@ use bevy::{
 };
 use shared::{decode_stored, encode_stored, world::Chunk, CHUNK_SIZE};
 
-use super::format::{commit, write_atomically, write_pending, PendingFile, TEMPORARY_SUFFIX};
+use super::format::{
+    commit, keep_damaged, or_keep_damaged, write_atomically, write_pending, PendingFile,
+    TEMPORARY_SUFFIX,
+};
 
 /// Name of the folder of a world that holds its chunk files.
 pub const CHUNKS_DIR: &str = "chunks";
@@ -68,24 +71,43 @@ fn is_region_file_name(name: &str) -> bool {
         .is_some_and(|region| region_file_name(region) == name)
 }
 
+fn invalid(what: impl Into<String>) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, what.into())
+}
+
 /// The encoded chunks of the region file at `path`, by slot. A region that has no file holds
-/// none. A file is not trusted: one whose index does not fit it, or that holds a chunk larger
-/// than any valid one, is an error.
-fn read_region(path: &Path) -> io::Result<Vec<Option<Vec<u8>>>> {
+/// none. A file is not trusted: the chunks its index places out of it, or larger than any
+/// valid one, are left out, all of them when the index itself cannot be read, and what is wrong
+/// is returned with the others. An error is one of the disk.
+#[allow(clippy::type_complexity)]
+fn read_region(path: &Path) -> io::Result<(Vec<Option<Vec<u8>>>, Option<io::Error>)> {
     let mut file = match File::open(path) {
         Ok(file) => file,
-        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(vec![None; REGION_SLOTS]),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {
+            return Ok((vec![None; REGION_SLOTS], None))
+        }
         Err(err) => return Err(err),
     };
-    let entries = read_region_index(&mut file)?;
-    entries
-        .into_iter()
-        .map(|entry| {
-            entry
-                .map(|entry| read_region_entry(&mut file, entry))
-                .transpose()
-        })
-        .collect()
+    let entries = match read_region_index(&mut file) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == io::ErrorKind::InvalidData => {
+            return Ok((vec![None; REGION_SLOTS], Some(err)))
+        }
+        Err(err) => return Err(err),
+    };
+    let mut damage = None;
+    let mut slots = Vec::with_capacity(REGION_SLOTS);
+    for entry in entries {
+        slots.push(match entry {
+            Ok(Some(entry)) => Some(read_region_entry(&mut file, entry)?),
+            Ok(None) => None,
+            Err(err) => {
+                damage.get_or_insert(err);
+                None
+            }
+        });
+    }
+    Ok((slots, damage))
 }
 
 /// The encoded chunk at `slot` of the region file at `path`, `None` when the region has no
@@ -96,24 +118,29 @@ fn read_region_slot(path: &Path, slot: usize) -> io::Result<Option<Vec<u8>>> {
         Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(err) => return Err(err),
     };
-    let entry = read_region_index(&mut file)?[slot];
+    let entry = read_region_index(&mut file)?.swap_remove(slot)?;
     entry
         .map(|entry| read_region_entry(&mut file, entry))
         .transpose()
 }
 
-/// Where each chunk of a region file starts and how long it is, checked against the size of
-/// the file.
-fn read_region_index(file: &mut File) -> io::Result<Vec<Option<(u64, u64)>>> {
-    let invalid = |what: String| io::Error::new(io::ErrorKind::InvalidData, what);
+/// Where each chunk of a region file starts and how long it is, or what is wrong with it, checked
+/// against the size of the file.
+#[allow(clippy::type_complexity)]
+fn read_region_index(file: &mut File) -> io::Result<Vec<io::Result<Option<(u64, u64)>>>> {
     let size = file.metadata()?.len();
     let mut header = vec![0; REGION_HEADER_BYTES];
     file.read_exact(&mut header)
-        .map_err(|_| invalid(format!("{size} bytes, shorter than the index of a region")))?;
+        .map_err(|err| match err.kind() {
+            io::ErrorKind::UnexpectedEof => {
+                invalid(format!("{size} bytes, shorter than the index of a region"))
+            }
+            _ => err,
+        })?;
     if &header[..REGION_MAGIC.len()] != REGION_MAGIC {
-        return Err(invalid("not a region file".into()));
+        return Err(invalid("not a region file"));
     }
-    header[REGION_MAGIC.len()..]
+    Ok(header[REGION_MAGIC.len()..]
         .as_chunks::<8>()
         .0
         .iter()
@@ -128,7 +155,7 @@ fn read_region_index(file: &mut File) -> io::Result<Vec<Option<(u64, u64)>>> {
                 _ => Ok(Some((offset, len))),
             }
         })
-        .collect()
+        .collect())
 }
 
 fn read_region_entry(file: &mut File, (offset, len): (u64, u64)) -> io::Result<Vec<u8>> {
@@ -158,21 +185,23 @@ fn encode_region(slots: &[Option<Vec<u8>>]) -> Vec<u8> {
 }
 
 /// Writes the file of the region `region` into `chunks_dir`, to be committed: the chunks it
-/// held, with those of `chunks` in their place. A region file that cannot be read is logged
-/// and written again with `chunks` only.
+/// held, with those of `chunks` in their place. A damaged one is kept aside first
+/// (`keep_damaged`), and keeps the chunks that can still be read; one the disk does not give now
+/// is an error, for the chunks to be written later.
 pub fn write_region_pending<'a>(
     chunks_dir: &Path,
     region: IVec3,
     chunks: impl IntoIterator<Item = (IVec3, &'a Chunk)>,
 ) -> io::Result<PendingFile> {
     let path = chunks_dir.join(region_file_name(region));
-    let mut slots = read_region(&path).unwrap_or_else(|err| {
+    let (mut slots, damage) = read_region(&path)?;
+    if let Some(err) = damage {
+        keep_damaged(&path)?;
         warn!(
-            "Writing the unreadable file {} again without the chunks it held: {err}",
+            "Writing the damaged file {} again without the chunks lost: {err}",
             path.display()
         );
-        vec![None; REGION_SLOTS]
-    });
+    }
     for (chunk_pos, chunk) in chunks {
         debug_assert_eq!(region_of(chunk_pos), region);
         slots[region_slot(chunk_pos)] = Some(encode_chunk(chunk));
@@ -317,7 +346,7 @@ pub fn read_chunks(chunks_dir: &Path) -> io::Result<HashMap<IVec3, Chunk>> {
         else {
             continue;
         };
-        let Ok(slots) = read_region(&entry.path()) else {
+        let Ok((slots, _)) = read_region(&entry.path()) else {
             continue;
         };
         for (slot, bytes) in slots.into_iter().enumerate() {
@@ -335,32 +364,36 @@ pub fn read_chunks(chunks_dir: &Path) -> io::Result<HashMap<IVec3, Chunk>> {
 }
 
 /// Reads the chunk at `chunk_pos` in `chunks_dir` from its region, else from its own file, or
-/// `None` when neither holds it. A file that cannot be read or decoded is logged and skipped,
-/// as by `read_chunks`.
-pub fn read_chunk(chunks_dir: &Path, chunk_pos: IVec3) -> Option<Chunk> {
+/// `None` when neither holds it. A damaged file is kept aside and skipped (`or_keep_damaged`):
+/// the chunk may be generated again. An error is one of the disk: the chunk may still be there,
+/// and is to be read later.
+pub fn try_read_chunk(chunks_dir: &Path, chunk_pos: IVec3) -> io::Result<Option<Chunk>> {
     let region = chunks_dir.join(region_file_name(region_of(chunk_pos)));
-    match read_region_slot(&region, region_slot(chunk_pos))
-        .map_err(|err| err.to_string())
-        .and_then(|bytes| bytes.map(|bytes| decode_chunk(&bytes)).transpose())
-    {
-        Ok(Some(chunk)) => return Some(chunk),
-        Ok(None) => {}
-        Err(err) => {
-            warn!(
-                "Skipping the chunk {chunk_pos} of the unreadable file {}, it will be generated \
-                 again: {err}",
-                region.display()
-            );
-            return None;
-        }
+    let read = read_region_slot(&region, region_slot(chunk_pos)).and_then(|bytes| {
+        bytes
+            .map(|bytes| decode_chunk(&bytes).map_err(invalid))
+            .transpose()
+    });
+    let lost = "the chunk will be generated again";
+    if let Some(Some(chunk)) = or_keep_damaged(&region, read, lost)? {
+        return Ok(Some(chunk));
     }
     read_file_of_chunk(
         chunks_dir,
         chunk_pos,
         MAX_CHUNK_FILE_SIZE,
         decode_chunk,
-        "the chunk will be generated again",
+        lost,
     )
+}
+
+/// `try_read_chunk`, for what only looks at the chunk: one the disk does not give is logged, and
+/// `None`.
+pub fn read_chunk(chunks_dir: &Path, chunk_pos: IVec3) -> Option<Chunk> {
+    try_read_chunk(chunks_dir, chunk_pos).unwrap_or_else(|err| {
+        warn!("Could not read the chunk {chunk_pos}: {err}");
+        None
+    })
 }
 
 /// The chunks the region `region` of `chunks_dir` holds, by their places, in the numbers of the
@@ -369,7 +402,12 @@ pub fn read_chunk(chunks_dir: &Path, chunk_pos: IVec3) -> Option<Chunk> {
 pub fn read_region_chunks(chunks_dir: &Path, region: IVec3) -> Vec<(IVec3, Chunk)> {
     let path = chunks_dir.join(region_file_name(region));
     let slots = match read_region(&path) {
-        Ok(slots) => slots,
+        Ok((slots, damage)) => {
+            if let Some(err) = damage {
+                warn!("Skipping chunks of {}: {err}", path.display());
+            }
+            slots
+        }
         Err(err) => {
             warn!("Skipping the unreadable region {}: {err}", path.display());
             return Vec::new();
@@ -392,28 +430,18 @@ pub fn read_region_chunks(chunks_dir: &Path, region: IVec3) -> Vec<(IVec3, Chunk
         .collect()
 }
 
-/// Reads the file named after `chunk_pos` in `dir`, as `read_files_named_by_chunk` reads each
-/// of its files: a missing file is `None`, and so is one that is too large or that `decode`
-/// refuses, which is logged with `when_skipped`.
+/// Reads the file named after `chunk_pos` in `dir`: a missing file is `None`, and so is one that
+/// is too large or that `decode` refuses, which is kept aside (`or_keep_damaged`), `lost` saying
+/// what that means. An error is one of the disk.
 pub(super) fn read_file_of_chunk<T>(
     dir: &Path,
     chunk_pos: IVec3,
     max_size: u64,
     decode: fn(&[u8]) -> Result<T, String>,
-    when_skipped: &str,
-) -> Option<T> {
+    lost: &str,
+) -> io::Result<Option<T>> {
     let path = dir.join(chunk_file_name(chunk_pos));
-    match read_chunk_file(&path, max_size, decode) {
-        Ok(value) => Some(value),
-        Err(_) if !path.exists() => None,
-        Err(err) => {
-            warn!(
-                "Skipping the unreadable file {}, {when_skipped}: {err}",
-                path.display()
-            );
-            None
-        }
-    }
+    or_keep_damaged(&path, read_chunk_file(&path, max_size, decode), lost)
 }
 
 /// Deletes the temporary files that interrupted writes left in `dir`: a chunk file name plus
@@ -518,16 +546,14 @@ fn read_chunk_file<T>(
     path: &Path,
     max_size: u64,
     decode: fn(&[u8]) -> Result<T, String>,
-) -> Result<T, String> {
-    let size = std::fs::metadata(path)
-        .map_err(|err| err.to_string())?
-        .len();
+) -> io::Result<T> {
+    let size = std::fs::metadata(path)?.len();
     if size > max_size {
-        return Err(format!(
+        return Err(invalid(format!(
             "{size} bytes, more than the {max_size} of any valid file"
-        ));
+        )));
     }
-    decode(&std::fs::read(path).map_err(|err| err.to_string())?)
+    decode(&std::fs::read(path)?).map_err(invalid)
 }
 
 #[cfg(test)]
@@ -848,5 +874,72 @@ mod tests {
         let file = tmp.path().join("chunks");
         std::fs::write(&file, b"not a folder").unwrap();
         assert!(read_chunks(&file).is_err());
+    }
+
+    /// The files of `dir` whose name holds `.corrupt`, by name, with what they hold.
+    fn kept_aside(dir: &Path) -> Vec<(String, Vec<u8>)> {
+        let mut kept: Vec<_> = std::fs::read_dir(dir)
+            .unwrap()
+            .flatten()
+            .map(|entry| (entry.file_name().into_string().unwrap(), entry.path()))
+            .filter(|(name, _)| name.contains(".corrupt"))
+            .map(|(name, path)| (name, std::fs::read(path).unwrap()))
+            .collect();
+        kept.sort();
+        kept
+    }
+
+    #[test]
+    fn a_region_with_a_damaged_entry_keeps_its_other_chunks_and_a_copy_when_written() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join(region_file_name(IVec3::ZERO));
+        for pos in [IVec3::ZERO, IVec3::X] {
+            write_chunk_in_region(tmp.path(), pos, &sample_chunk()).unwrap();
+        }
+        let mut kept = Vec::new();
+        for damage in 1..=2 {
+            // the entry of the first chunk places it out of the file
+            let mut bytes = std::fs::read(&path).unwrap();
+            let entry = REGION_MAGIC.len() + region_slot(IVec3::ZERO) * 8;
+            bytes[entry..entry + 8].fill(damage);
+            std::fs::write(&path, &bytes).unwrap();
+            kept.push(bytes);
+
+            write_chunk_in_region(tmp.path(), IVec3::Y, &sample_chunk()).unwrap();
+            assert_eq!(read_chunk(tmp.path(), IVec3::X), Some(sample_chunk()));
+            assert_eq!(read_chunk(tmp.path(), IVec3::Y), Some(sample_chunk()));
+            assert_eq!(read_chunk(tmp.path(), IVec3::ZERO), None);
+            write_chunk_in_region(tmp.path(), IVec3::ZERO, &sample_chunk()).unwrap();
+        }
+        let copies: Vec<_> = kept_aside(tmp.path()).into_iter().map(|(_, b)| b).collect();
+        assert_eq!(copies, kept, "each damaged file is kept as it was");
+    }
+
+    #[test]
+    fn a_chunk_that_does_not_decode_is_kept_aside_once_before_it_is_made_again() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join(region_file_name(IVec3::ZERO));
+        write_chunk_in_region(tmp.path(), IVec3::ZERO, &sample_chunk()).unwrap();
+        let mut bytes = std::fs::read(&path).unwrap();
+        bytes[REGION_HEADER_BYTES..].fill(0xff);
+        std::fs::write(&path, &bytes).unwrap();
+        for _ in 0..2 {
+            assert_eq!(try_read_chunk(tmp.path(), IVec3::ZERO).unwrap(), None);
+        }
+        assert_eq!(
+            kept_aside(tmp.path()),
+            [("0_0_0.region.corrupt".to_string(), bytes)]
+        );
+    }
+
+    /// The disk refuses to give a folder as a file, as it does a file it cannot read now.
+    #[test]
+    fn a_region_the_disk_does_not_give_now_is_neither_written_over_nor_taken_for_empty() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir(tmp.path().join(region_file_name(IVec3::ZERO))).unwrap();
+        let chunk = sample_chunk();
+        assert!(try_read_chunk(tmp.path(), IVec3::ZERO).is_err());
+        assert!(write_region_pending(tmp.path(), IVec3::ZERO, [(IVec3::ZERO, &chunk)]).is_err());
+        assert!(kept_aside(tmp.path()).is_empty());
     }
 }

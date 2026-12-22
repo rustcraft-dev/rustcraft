@@ -98,7 +98,7 @@ fn cargo_goes_up_the_thread_into_the_far_dock_stays_there_and_is_kept() {
         &mut read,
         chunk_pos,
         chunk,
-        read_chunk_contents(dir.path(), chunk_pos),
+        read_chunk_contents(dir.path(), chunk_pos).unwrap(),
     );
     let kept: u32 = read.container(up).expect("the far dock").slots[RECEIVED_SLOTS]
         .iter()

@@ -327,7 +327,12 @@ pub fn carry(
 
     let numbers = world_map.numbers.clone();
     let read = |pos: IVec3| read_chunk(&chunks_dir, pos).map(|chunk| numbers.blocks.read(chunk));
-    let contents = |pos: IVec3| numbers.read_contents(read_chunk_contents(world_dir, pos));
+    let contents = |pos: IVec3| {
+        numbers.read_contents(read_chunk_contents(world_dir, pos).unwrap_or_else(|err| {
+            error!("Could not read what the blocks of the chunk {pos} hold: {err}");
+            Default::default()
+        }))
+    };
     let builds = Builds::find(ball, &read);
     let laid = builds.lay(&read, &contents, &|pos| generator.generate_chunk(pos));
     info!(

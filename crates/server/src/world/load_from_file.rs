@@ -1070,7 +1070,8 @@ mod tests {
         assert_eq!(chunk.iter().count(), expected.len());
         let stone = Chunk::filled(BlockData::new(BlockId::Stone, BlockDirection::Front));
         assert_eq!(read(&numbers.blocks, IVec3::new(0, 3, 0)), stone);
-        let contents = numbers.read_contents(read_chunk_contents(&dir, IVec3::new(0, 4, 0)));
+        let contents =
+            numbers.read_contents(read_chunk_contents(&dir, IVec3::new(0, 4, 0)).unwrap());
         let held = contents.chests[0].1.slots[0].as_ref().unwrap();
         assert_eq!(
             (contents.chests[0].0, held.item_id, held.nb),
@@ -1106,7 +1107,8 @@ mod tests {
         );
         let numbers = SavedNumbers::open(again.block_names, again.item_names);
         assert_eq!(read(&numbers.blocks, IVec3::new(0, 4, 0)), chunk);
-        let read_again = numbers.read_contents(read_chunk_contents(&dir, IVec3::new(0, 4, 0)));
+        let read_again =
+            numbers.read_contents(read_chunk_contents(&dir, IVec3::new(0, 4, 0)).unwrap());
         assert_eq!(read_again, contents);
     }
 

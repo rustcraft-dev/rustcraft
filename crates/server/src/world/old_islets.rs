@@ -7,7 +7,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use bevy::log::{info, warn};
+use bevy::log::{error, info, warn};
 use bevy::math::{IVec2, IVec3};
 use shared::world::crystals::Crystal;
 use shared::world::{
@@ -172,7 +172,11 @@ pub fn clear(world_map: &mut ServerWorldMap, seed: u32, terrain: &TerrainNoises,
         let chunks = cleared(islet, &read);
         gone += usize::from(!chunks.is_empty());
         for (pos, chunk) in chunks {
-            let contents = numbers.read_contents(read_chunk_contents(world_dir, pos));
+            let contents =
+                numbers.read_contents(read_chunk_contents(world_dir, pos).unwrap_or_else(|err| {
+                    error!("Could not read what the blocks of the chunk {pos} hold: {err}");
+                    Default::default()
+                }));
             insert_with_contents(&mut world_map.chunks, pos, chunk, contents);
             world_map.dirty_chunks.insert(pos);
         }
