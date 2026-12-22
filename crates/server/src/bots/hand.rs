@@ -140,7 +140,7 @@ impl BotStyle {
             turn_speed: 400.0 + 600.0 * skill,
             shake: 1.2 - 0.9 * skill,
             track_ms: 300.0 - 200.0 * skill,
-            track_error_ms: 860.0 - 850.0 * skill,
+            track_error_ms: 1000.0 * (1.0 - skill).powf(1.3),
             click_ms: 260.0 - 220.0 * skill,
             falter: 0.35 - 0.3 * skill,
             fidget: 6.0,
