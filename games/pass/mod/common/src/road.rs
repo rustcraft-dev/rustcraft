@@ -250,6 +250,19 @@ impl Road {
     }
 }
 
+/// The cells the body goes through along `way` (`Road::way`): its own, and those its jumps pass
+/// over, where a wall stops it as well.
+pub fn passed(way: &[(i32, i32)]) -> Vec<(i32, i32)> {
+    let mut cells: Vec<(i32, i32)> = way.first().copied().into_iter().collect();
+    for step in way.windows(2) {
+        let [(x, z), (to_x, to_z)] = [step[0], step[1]];
+        let far = (to_x - x).abs().max((to_z - z).abs());
+        let side = ((to_x - x).signum(), (to_z - z).signum());
+        cells.extend((1..=far).map(|i| (x + i * side.0, z + i * side.1)));
+    }
+    cells
+}
+
 /// The ticks a sprint takes from a cell to the next, rounded up.
 const STEP_TICKS: u64 = 4;
 
@@ -386,6 +399,22 @@ mod tests {
         }
         assert_eq!(road.way((1, 0), 0, 0, there, OPEN), None);
         assert!(road.way((1, 0), REGROW_TICKS, 0, there, OPEN).is_some());
+    }
+
+    #[test]
+    fn a_wall_past_a_hole_is_on_the_way_that_jumps_over_both() {
+        let mut road = Road::default();
+        for z in -ROAD_HALF_Z..=ROAD_HALF_Z {
+            road.gone([2, FLOOR_Y, z], 0);
+        }
+        let there = |(x, _): (i32, i32)| x == BASE_NEAR;
+        // whichever cells the jump lands on, the wall at 3 is seen in each lane, then shuts it
+        let mut shut: Vec<(i32, i32)> = Vec::new();
+        while let Some(way) = road.way((1, 0), 0, 0, there, |cell| shut.contains(&cell)) {
+            let wall = passed(&way).into_iter().find(|&(x, _)| x == 3);
+            shut.push(wall.expect("the way goes through the wall"));
+        }
+        assert_eq!(shut.len() as i32, 2 * ROAD_HALF_Z + 1, "{shut:?}");
     }
 
     #[test]

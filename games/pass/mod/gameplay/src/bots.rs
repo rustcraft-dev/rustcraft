@@ -27,7 +27,7 @@
 //! ground for the snow to come back; a wall across every lane, it breaks, never standing long on
 //! one block.
 
-use common::road::ROAD_HALF_Z;
+use common::road::{passed, ROAD_HALF_Z};
 use common::tactics::{self, Guard, Lane, Mate, Role, Seen, Threat};
 use common::{Variant, BASE_NEAR, CORRIDOR_U, FLOOR_Y, GOAL_FAR, GOAL_NEAR, KEYSTONE};
 use rustcraft_minigame_kit::bot_ai::{self, BotMind};
@@ -55,7 +55,7 @@ const FIREBALL_SLOT: u8 = 2;
 /// How near its lane a bot must be, across, before it sneaks to the edge.
 const SNEAK_REACH: f32 = 2.2;
 /// How near a foe who comes must be for a defender to wait for it on the gold of Footprints, and
-/// how many cells of its way a bot looks at for a wall.
+/// how many cells along its way a bot looks at for a wall.
 const WAIT_REACH: f32 = 8.0;
 const WALL_AHEAD: usize = 5;
 /// The ticks before a block falls at which a bot leaves it, its hand late by some.
@@ -561,10 +561,12 @@ impl Passes {
                 .way(from, now, lane, across, |cell| shut.contains(&cell));
             let Some(way) = way else { break None };
             // a wall on it: another way, else the first met is the one to break
-            match blocking(&way[..way.len().min(WALL_AHEAD)], feet) {
+            let mut cells = passed(&way);
+            cells.truncate(WALL_AHEAD);
+            match blocking(&cells, feet) {
                 Some((i, block)) if i > 0 => {
                     wall.get_or_insert(block);
-                    shut.push(way[i]);
+                    shut.push(cells[i]);
                 }
                 _ => break Some(way),
             }
