@@ -57,6 +57,11 @@ const PENDING_SILENCE: Duration = Duration::from_secs(10);
 /// server, which may all come from one address (a box, a proxy) and at once (it started again).
 const MAX_PENDING_PER_HOST: usize = 128;
 
+/// The longest a connected client may stay silent, in seconds, whatever its token asks
+/// (rustcraft's patch): the token of an unsecure server is made by its client. Eight times that of
+/// the game and of the hub, and what the game's end-to-end tests ask for slow machines.
+const MAX_TIMEOUT_SECONDS: i32 = 120;
+
 /// A server that can generate packets from connect clients, that are encrypted, or process
 /// incoming encrypted packets from clients. The server is agnostic from the transport layer, only
 /// consuming and generating bytes that can be transported in any way desired.
@@ -367,7 +372,10 @@ impl NetcodeServer {
             state: ConnectionState::PendingResponse,
             send_key: connect_token.server_to_client_key,
             receive_key: connect_token.client_to_server_key,
-            timeout_seconds: connect_token.timeout_seconds,
+            timeout_seconds: match connect_token.timeout_seconds {
+                asked @ 1..=MAX_TIMEOUT_SECONDS => asked,
+                _ => MAX_TIMEOUT_SECONDS,
+            },
             expire_timestamp,
             user_data: connect_token.user_data,
             replay_protection: ReplayProtection::new(),
@@ -679,8 +687,8 @@ impl NetcodeServer {
         };
 
         if let Some(client) = &mut self.clients[slot] {
-            let connection_timed_out = client.timeout_seconds > 0
-                && (client.last_packet_received_time + Duration::from_secs(client.timeout_seconds as u64) < self.current_time);
+            let connection_timed_out =
+                client.last_packet_received_time + Duration::from_secs(client.timeout_seconds as u64) < self.current_time;
             if connection_timed_out {
                 log::debug!("Client {} disconnected, connection timed out", client.client_id);
                 client.state = ConnectionState::Disconnected;
@@ -1019,12 +1027,22 @@ mod tests {
     /// The first packet of a client whose token has `keys` and `expire_seconds`: its connection
     /// request.
     fn request(client_id: u64, keys: [u8; NETCODE_KEY_BYTES], expire_seconds: u64) -> (NetcodeClient, Vec<u8>) {
+        request_with_timeout(client_id, keys, expire_seconds, 15)
+    }
+
+    /// `request`, with a token that gives a silent peer `timeout_seconds`.
+    fn request_with_timeout(
+        client_id: u64,
+        keys: [u8; NETCODE_KEY_BYTES],
+        expire_seconds: u64,
+        timeout_seconds: i32,
+    ) -> (NetcodeClient, Vec<u8>) {
         let mut connect_token = ConnectToken::generate(
             Duration::ZERO,
             TEST_PROTOCOL_ID,
             expire_seconds,
             client_id,
-            15,
+            timeout_seconds,
             vec!["127.0.0.1:5000".parse().unwrap()],
             None,
             TEST_KEY,
@@ -1034,7 +1052,7 @@ mod tests {
         connect_token.server_to_client_key = keys;
         let private = PrivateConnectToken {
             client_id,
-            timeout_seconds: 15,
+            timeout_seconds,
             server_addresses: connect_token.server_addresses,
             client_to_server_key: keys,
             server_to_client_key: keys,
@@ -1129,6 +1147,39 @@ mod tests {
         // the answer waited in the socket all along
         server.update(Duration::from_secs(60));
         assert!(matches!(server.process_packet(addr, &mut answer), ServerResult::ClientConnected { .. }));
+    }
+
+    /// `server` with the client 4 connected, whose token asks for `timeout_seconds`.
+    fn connected_with_timeout(timeout_seconds: i32) -> NetcodeServer {
+        let mut server = new_server();
+        let addr: SocketAddr = "127.0.0.2:4000".parse().unwrap();
+        let (mut client, mut packet) = request_with_timeout(4, generate_random_bytes(), 300, timeout_seconds);
+        let mut answer = response(&mut client, server.process_packet(addr, &mut packet));
+        assert!(matches!(server.process_packet(addr, &mut answer), ServerResult::ClientConnected { .. }));
+        server
+    }
+
+    #[test]
+    fn a_silent_client_leaves_whatever_its_token_asks() {
+        for timeout_seconds in [i32::MIN, -1, 0, 1, 15, MAX_TIMEOUT_SECONDS, i32::MAX] {
+            let mut server = connected_with_timeout(timeout_seconds);
+            server.update(Duration::from_secs(MAX_TIMEOUT_SECONDS as u64 + 1));
+            assert!(
+                matches!(server.update_client(4), ServerResult::ClientDisconnected { .. }),
+                "still there with a timeout of {timeout_seconds} s"
+            );
+        }
+    }
+
+    #[test]
+    fn a_client_keeps_the_timeout_of_its_token_within_the_bound() {
+        for timeout_seconds in [5, 15, MAX_TIMEOUT_SECONDS] {
+            let mut server = connected_with_timeout(timeout_seconds);
+            server.update(Duration::from_secs(timeout_seconds as u64));
+            assert!(!matches!(server.update_client(4), ServerResult::ClientDisconnected { .. }));
+            server.update(Duration::from_secs(1));
+            assert!(matches!(server.update_client(4), ServerResult::ClientDisconnected { .. }));
+        }
     }
 
     #[test]
