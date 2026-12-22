@@ -22,6 +22,8 @@
 //! the client of that player (`Bots::pilot_frames`), which plays it as its own and sends it
 //! back as usual, so that its prediction follows.
 
+#[cfg(test)]
+mod duels;
 mod hand;
 pub mod legs;
 
@@ -1119,7 +1121,10 @@ pub(crate) fn input_of(
         aim.or(Some(centre(cell)))
     } else if let Some(target) = target {
         left = eyes.distance(target.position) <= STRIKE_REACH;
-        Some(target.position)
+        Some(match orders.attack.filter(|_| !style.exact) {
+            Some(player) => bot.hand.follow(&style, player, target.position),
+            None => target.position,
+        })
     } else {
         left = orders.strike
             && orders
@@ -1240,11 +1245,20 @@ pub(crate) fn input_of(
         inputs.insert(NetworkAction::SneakOrFlyDown);
     }
     // Under crossing blades a held button no longer strikes again: a bot that fights clicks
-    // again in time for its next blow, as a hand does (one that mines holds on)
-    let clicks_again = orders.mine.is_none()
-        && player.combat == CombatStyle::Crossed
-        && player.fencing.wants_release();
-    if left && !clicks_again {
+    // again for its next blow, as its hand does (one that mines holds on)
+    if left && orders.mine.is_none() && player.combat == CombatStyle::Crossed {
+        let wants_release = player.fencing.wants_release();
+        left = match style.exact {
+            true => !wants_release,
+            false => bot.hand.clicks(&style, wants_release),
+        };
+    } else {
+        bot.hand.rests();
+    }
+    if target.is_none() {
+        bot.hand.lets_go();
+    }
+    if left {
         inputs.insert(NetworkAction::LeftClick);
     }
     if right {

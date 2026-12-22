@@ -9,13 +9,22 @@
 //! machine. The chance in it is the bot's own ([`Dice`], seeded with its id): two runs of the
 //! same orders give the same inputs.
 //!
-//! None of it changes what an order does in the end: an aim error and the shake shrink to well
-//! within a player's body or a block's face as the hand corrects, a block is broken or laid
-//! only once the camera's ray meets it, and a gesture of an idle bot stops as soon as it is
-//! given something to do.
+//! In a fight the hand misses. It follows the player it strikes as a person does ([`Hand::follow`]):
+//! it aims ahead of one who runs, by how late its eyes and its wrist are, but from the way that
+//! one was going a moment ago, so that turning back dodges the blow; and never quite right, the
+//! less the faster the other goes. It clicks a little late after each recharge, unevenly, and now
+//! and then lets a moment pass, which breaks its chain ([`Hand::clicks`]).
+//!
+//! Elsewhere none of it changes what an order does in the end: an aim error and the shake shrink
+//! to well within a block's face, or the body of a player who stands still, as the hand corrects,
+//! a block is broken or laid only once the camera's ray meets it, a point looked at (a fireball,
+//! a bow) is aimed at itself, and a gesture of an idle bot stops as soon as it is given something
+//! to do. A [`BotStyle::steady`] hand has none of the flaws of a fight.
 
 use bevy::math::{Quat, Vec2, Vec3};
 use bevy::prelude::Transform;
+use shared::messages::PlayerId;
+use shared::players::fencing::BUFFER_MS;
 use shared::TICKS_PER_SECOND;
 
 /// The seconds of a tick.
@@ -39,6 +48,24 @@ const REACTION_MS: (f32, f32) = (120.0, 900.0);
 /// and the bounds of that time, in milliseconds.
 const PERCEPTION_SHARE: f32 = 0.45;
 const PERCEPTION_MS: (f32, f32) = (100.0, 150.0);
+/// The time constant of the error of a hand that follows a moving player, in seconds.
+const FOLLOW_SECONDS: f32 = 0.35;
+/// The seconds between the choice of an input and the middle of the ticks it is held through.
+const HELD_SECONDS: f32 = 0.5 * TICK_SECONDS;
+/// The fastest a player is followed, in blocks/s, across and up: a throw is not aimed ahead of.
+const MOST_FOLLOWED: (f32, f32) = (8.0, 3.0);
+/// A player seen further than this from where it was the tick before, in blocks, was moved.
+const FOLLOWED_JUMP: f32 = 2.0;
+/// The spread of the delay of a click around its median (the sigma of its log-normal law), and
+/// the most it waits, in milliseconds.
+const CLICK_SPREAD: f32 = 0.5;
+const MOST_CLICK_MS: f32 = 1000.0;
+/// How long a hand that lets a moment pass waits more, in milliseconds: past the golden window
+/// (`fencing::GOLDEN_MS`), its chain is broken.
+const FALTER_MS: (f32, f32) = (300.0, 800.0);
+/// The ticks a click is kept for before the end of a recharge (`fencing::BUFFER_MS`), when the
+/// button is let go of.
+const BUFFER_TICKS: u32 = (BUFFER_MS as u64 * TICKS_PER_SECOND / 1000) as u32;
 /// The ticks a bot stands idle before it starts its gestures.
 const IDLE_TICKS: u32 = 30;
 
@@ -66,6 +93,19 @@ pub struct BotStyle {
     pub turn_speed: f32,
     /// How much the camera shakes, in degrees: a smooth noise, never still.
     pub shake: f32,
+    /// How long it takes to follow a change in the way of the player it strikes, in
+    /// milliseconds: until then it aims ahead of where that one was going. 0 aims at it where it
+    /// is seen, never ahead.
+    pub track_ms: f32,
+    /// How wrongly it judges the run of the player it strikes, in milliseconds of that run (the
+    /// spread of a normal law): the faster that one goes, the wider it misses; nothing for one
+    /// who stands still.
+    pub track_error_ms: f32,
+    /// How late it clicks after its weapon recharged, in milliseconds: the median of a
+    /// log-normal law.
+    pub click_ms: f32,
+    /// The share of its blows after which it lets a moment pass, which breaks its chain.
+    pub falter: f32,
     /// How many idle gestures it makes in a minute when it stands with nothing to do (looks
     /// around, a hop, a crouch, a scroll of the hotbar and back).
     pub fidget: f32,
@@ -99,6 +139,10 @@ impl BotStyle {
             settle_ms: 250.0 - 130.0 * skill,
             turn_speed: 400.0 + 600.0 * skill,
             shake: 1.2 - 0.9 * skill,
+            track_ms: 300.0 - 200.0 * skill,
+            track_error_ms: 860.0 - 850.0 * skill,
+            click_ms: 260.0 - 220.0 * skill,
+            falter: 0.35 - 0.3 * skill,
             fidget: 6.0,
             respawn_min_ms: 1000,
             respawn_max_ms: 3500,
@@ -114,6 +158,19 @@ impl BotStyle {
         }
         (self.reaction_ms * PERCEPTION_SHARE)
             .clamp(PERCEPTION_MS.0.min(self.reaction_ms), PERCEPTION_MS.1)
+    }
+
+    /// The style without the flaws of a fight: it clicks as soon as its weapon recharged, and
+    /// aims at whom it strikes where it sees it. For the bodies of Claude (`agent::body`), who
+    /// help a player rather than play against one.
+    pub fn steady(self) -> Self {
+        Self {
+            track_ms: 0.0,
+            track_error_ms: 0.0,
+            click_ms: 0.0,
+            falter: 0.0,
+            ..self
+        }
     }
 
     /// A machine: no hand at all (`exact`).
@@ -144,6 +201,10 @@ impl BotStyle {
             settle_ms: within(self.settle_ms, average.settle_ms, 50.0, 2000.0),
             turn_speed: within(self.turn_speed, average.turn_speed, 30.0, 3600.0),
             shake: within(self.shake, average.shake, 0.0, 10.0),
+            track_ms: within(self.track_ms, average.track_ms, 0.0, 2000.0),
+            track_error_ms: within(self.track_error_ms, average.track_error_ms, 0.0, 1000.0),
+            click_ms: within(self.click_ms, average.click_ms, 0.0, MOST_CLICK_MS),
+            falter: within(self.falter, average.falter, 0.0, 1.0),
             fidget: within(self.fidget, average.fidget, 0.0, 60.0),
             respawn_min_ms,
             respawn_max_ms: self.respawn_max_ms.clamp(respawn_min_ms, 60_000),
@@ -226,6 +287,15 @@ pub struct Fidget {
     pub slot: Option<u32>,
 }
 
+/// The player a hand follows to strike it: where it was seen at the last tick, and how fast the
+/// hand believes it goes, in blocks/s.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Followed {
+    player: PlayerId,
+    at: Vec3,
+    velocity: Vec3,
+}
+
 /// The state of the hand of a bot.
 #[derive(Clone, Debug, Default)]
 pub struct Hand {
@@ -243,6 +313,12 @@ pub struct Hand {
     /// How far beside its target it aims now, and the shake, yaw and pitch, in radians.
     offset: Vec2,
     shake: Vec2,
+    /// The player it follows, and how wrongly it judges its run now, in spreads.
+    followed: Option<Followed>,
+    misjudged: f32,
+    /// The ticks before it clicks again, and whether it was striking at the last tick.
+    click_in: u32,
+    striking: bool,
     /// The keys forward, backward, right and left: whether each is down, and the share of the
     /// way along it that presses it and that lets it go, its own for each key.
     keys: [bool; 4],
@@ -383,6 +459,77 @@ impl Hand {
         Transform::from_translation(eyes).with_rotation(rotation_of(self.yaw, self.pitch))
     }
 
+    /// Where a hand of `style` aims to strike `player`, seen at `seen`: ahead of it along the way
+    /// the hand believes it goes, by as long as its eyes, its wrist and its input are late, give or
+    /// take its error. That belief follows a change of way only after `BotStyle::track_ms`: one
+    /// who turns back is missed.
+    pub fn follow(&mut self, style: &BotStyle, player: PlayerId, seen: Vec3) -> Vec3 {
+        if style.track_ms <= 0.0 && style.track_error_ms <= 0.0 {
+            return seen;
+        }
+        let velocity = match self.followed {
+            Some(last) if last.player == player && last.at.distance(seen) < FOLLOWED_JUMP => {
+                let run = (seen - last.at) / TICK_SECONDS;
+                let across = run.with_y(0.0).clamp_length_max(MOST_FOLLOWED.0);
+                let run = across.with_y(run.y.clamp(-MOST_FOLLOWED.1, MOST_FOLLOWED.1));
+                let learnt = 1.0 - (-TICK_SECONDS * 1000.0 / style.track_ms.max(1.0)).exp();
+                last.velocity + (run - last.velocity) * learnt
+            }
+            _ => Vec3::ZERO,
+        };
+        self.followed = Some(Followed {
+            player,
+            at: seen,
+            velocity,
+        });
+        let keep = (-TICK_SECONDS / FOLLOW_SECONDS).exp();
+        self.misjudged = self.misjudged * keep + self.dice.normal() * (1.0 - keep * keep).sqrt();
+        let (damping, stiffness) = style.spring();
+        let late = style.perception_ms() / 1000.0 + 2.0 * damping / stiffness + HELD_SECONDS;
+        seen + velocity * (late + self.misjudged * style.track_error_ms / 1000.0)
+    }
+
+    /// Whether a hand of `style` that strikes holds its button this tick, `wants_release` telling
+    /// that its weapon is about to be recharged and the button still down
+    /// (`Fencing::wants_release`): it lets go, then clicks again once the weapon is recharged, a
+    /// little late (`BotStyle::click_ms`), now and then a good moment later
+    /// (`BotStyle::falter`). A steady hand clicks again at once, in time for its next blow.
+    pub fn clicks(&mut self, style: &BotStyle, wants_release: bool) -> bool {
+        let began = !std::mem::replace(&mut self.striking, true);
+        if style.click_ms <= 0.0 && style.falter <= 0.0 {
+            return !wants_release;
+        }
+        if began {
+            // whom it strikes just came within reach
+            self.click_in = self.late_ticks(style);
+        } else if wants_release && self.click_in == 0 {
+            self.click_in = BUFFER_TICKS + self.late_ticks(style);
+            if self.dice.chance(style.falter) {
+                self.click_in += ticks_of(self.dice.between(FALTER_MS.0, FALTER_MS.1));
+            }
+            return false;
+        }
+        self.click_in = self.click_in.saturating_sub(1);
+        self.click_in == 0
+    }
+
+    /// The hand strikes no one this tick.
+    pub fn rests(&mut self) {
+        self.striking = false;
+        self.click_in = 0;
+    }
+
+    /// The ticks a hand of `style` clicks late, drawn for each click.
+    fn late_ticks(&mut self, style: &BotStyle) -> u32 {
+        let ms = style.click_ms * (CLICK_SPREAD * self.dice.normal()).exp();
+        ticks_of(ms.min(MOST_CLICK_MS))
+    }
+
+    /// The hand follows no one.
+    pub fn lets_go(&mut self) {
+        self.followed = None;
+    }
+
     /// The keys forward, backward, right and left of a bot that wants to go `ahead` along its
     /// camera and `aside` to its right (shares of its way): each goes down past its own share
     /// and up below a smaller one, and now and then, more often for a beginner, the fingers
@@ -493,6 +640,11 @@ impl Hand {
         }
         fidget
     }
+}
+
+/// `ms` milliseconds, in ticks.
+fn ticks_of(ms: f32) -> u32 {
+    (ms / 1000.0 * TICKS_PER_SECOND as f32).round() as u32
 }
 
 /// One step of `seconds` of a spring that pulls `at`, turning at `speed`, toward a point `off`

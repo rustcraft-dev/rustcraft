@@ -565,7 +565,7 @@ impl Default for Bodies {
             pending_agents: Vec::new(),
             board: TeamBoard::default(),
             waits: Vec::new(),
-            style: BotStyle::of_skill(0.9),
+            style: BotStyle::of_skill(0.9).steady(),
             taken_back: false,
             memory: WorldMemory::default(),
             memory_dir: None,
