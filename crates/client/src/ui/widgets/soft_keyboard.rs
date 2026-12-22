@@ -24,8 +24,9 @@
 
 use bevy::input_focus::InputFocus;
 use bevy::prelude::*;
-use bevy::text::EditableText;
+use bevy::text::{EditableText, TextEdit};
 use bevy::ui::UiGlobalTransform;
+use bevy::ui_widgets::SelectAllOnFocus;
 use bevy::window::PrimaryWindow;
 
 use crate::input::touch::ActiveInput;
@@ -145,15 +146,19 @@ pub(super) fn plugin(app: &mut App) {
     .add_systems(PostUpdate, android::leave_the_keyboard_to_the_mirror);
 }
 
-/// The keyboard is asked for by a finger in the field that has the focus, or that takes it.
+/// The keyboard is asked for by a finger in the field that has the focus, or that takes it. The
+/// first finger in a field selected whole as it takes the focus (`SelectAllOnFocus`) leaves it so
+/// once it lifts: it only opens the keyboard, and what is typed takes the place of the text. The
+/// next ones place the caret.
 fn ask_by_touch(
     mut keyboard: ResMut<SoftKeyboard>,
     focus: Res<InputFocus>,
     touches: Option<Res<Touches>>,
     window: Query<&Window, With<PrimaryWindow>>,
-    fields: Query<&ChildOf, With<EditableText>>,
+    mut fields: Query<(&ChildOf, &mut EditableText, Has<SelectAllOnFocus>)>,
     nodes: Query<(&ComputedNode, &UiGlobalTransform)>,
     mut last: Local<LastTouch>,
+    mut to_select: Local<Option<Entity>>,
 ) {
     let (Some(touches), Ok(window)) = (touches, window.single()) else {
         return;
@@ -169,10 +174,17 @@ fn ask_by_touch(
         keyboard.field = None;
     }
     let Some(field) = focused else {
+        *to_select = None;
         return;
     };
+    if touches.iter().next().is_none() && to_select.take() == Some(field) {
+        if let Ok((_, mut text, _)) = fields.get_mut(field) {
+            // not over what a finger that slid has selected
+            text.queue_edit(TextEdit::SelectAllIfCollapsed);
+        }
+    }
     // the frame around the text, larger than it
-    let frame = fields.get(field).map_or(field, ChildOf::parent);
+    let frame = fields.get(field).map_or(field, |(of, ..)| of.parent());
     let touched = last.0.is_some_and(|(point, frames)| {
         frames <= FOCUS_FRAMES
             && nodes
@@ -181,6 +193,9 @@ fn ask_by_touch(
     });
     if touched {
         last.0 = None;
+        if keyboard.field.is_none() && fields.get(field).is_ok_and(|(.., whole)| whole) {
+            *to_select = Some(field);
+        }
         keyboard.field = Some(field);
         keyboard.asked = keyboard.asked.wrapping_add(1);
     }

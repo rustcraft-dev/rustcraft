@@ -22,6 +22,7 @@ use crate::ui::hud::chat::{ChatInput, ChatRoot};
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::{InventoryRoot, CHEST_TITLE};
 use crate::ui::menus::home::current_build_label;
+use crate::ui::menus::multi::dialogs::ServerNameInput;
 use crate::ui::menus::settings::about::CREDITS_LABEL;
 use crate::ui::menus::settings::controls::{KeySlot, PRESS_A_KEY};
 use crate::ui::menus::settings::touch::{TouchSlider, TouchSwitch};
@@ -669,4 +670,33 @@ fn a_tap_skips_the_credits() {
         w.try_query::<&Credits>()
             .is_none_or(|mut credits| credits.iter(w).next().is_none())
     });
+}
+
+/// The bug caught: the finger that opens the keyboard drops the selection of a name offered, and
+/// what is typed adds to it instead of taking its place.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn the_first_touch_of_a_name_offered_leaves_it_selected() {
+    let mut h = main_menu_with(GameFolder::new().with_servers(&[]));
+    h.use_touch();
+    h.tap(&L::lang("home.multiplayer"));
+    let add = L::role_lang(Role::Button, "servers.add");
+    h.wait_for(&add, SCREEN);
+    h.tap(&add);
+    let name = L::role_lang(Role::TextInput, "servers.field.name");
+    h.wait_for(&name, SCREEN);
+    h.frames(3);
+    let offered = h.value_of::<ServerNameInput>();
+    assert!(!offered.is_empty());
+    h.tap(&name);
+    h.frames(5);
+    h.type_text("ab");
+    h.frames(2);
+    assert_eq!(h.value_of::<ServerNameInput>(), "ab");
+    // the next touch places the caret
+    h.tap(&name);
+    h.frames(5);
+    h.type_text("c");
+    h.frames(2);
+    assert_eq!(h.value_of::<ServerNameInput>().len(), "abc".len());
 }
