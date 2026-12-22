@@ -35,36 +35,36 @@ pub struct Seen {
     /// How far from our edge the foe who came the farthest is, 0 or less on our base; none while
     /// all of them are on theirs, or out.
     pub threat: Option<f32>,
-    /// The ticks its lone player has defended without a break.
+    /// The ticks the one who looks has defended without a break.
     pub guarded: u64,
 }
 
-/// How long a lone player defends before it goes for the goal anyway: a foe who waits on its
+/// How long a player defends before it goes for the goal anyway: a foe who waits on its
 /// bridge must not hold the game.
 pub const GUARD_TICKS: u64 = 12 * 20;
 
-/// The roles of the members `mates` of a side, in their order. Two and more keep the most careful
-/// one at home, and a second once they lead by two; one alone defends only against a foe closer
-/// to our goal than it is to theirs, sooner when it leads, and never for long.
+/// The roles of the members `mates` of a side, in their order. One defends only against a foe closer
+/// to our goal than it is to theirs, sooner when it leads, and never for long: a side that always
+/// kept someone home would shut its goal, and no one would score. Of two and more, only the most
+/// careful one does, and a second once they lead by two.
 pub fn roles(seen: Seen, mates: &[Mate]) -> Vec<Role> {
-    if let [mate] = mates {
-        let bar = 13.0 + 8.0 * mate.caution + 3.0 * seen.lead.clamp(-2, 2) as f32;
-        let defends = seen.guarded < GUARD_TICKS
-            && seen
-                .threat
-                .is_some_and(|far| far < bar && far < mate.to_theirs);
-        return vec![if defends { Role::Defend } else { Role::Attack }];
-    }
     let keepers = match mates.len() {
-        0 | 1 => 0,
-        2 => 1,
+        0..=2 => 1,
         _ => 1 + usize::from(seen.lead >= 2),
     };
     let mut by_caution: Vec<usize> = (0..mates.len()).collect();
     by_caution.sort_by(|&a, &b| mates[b].caution.total_cmp(&mates[a].caution));
     let mut roles = vec![Role::Attack; mates.len()];
-    for &keeper in &by_caution[..keepers] {
-        roles[keeper] = Role::Defend;
+    for &keeper in by_caution.iter().take(keepers) {
+        let mate = mates[keeper];
+        let bar = 13.0 + 8.0 * mate.caution + 3.0 * seen.lead.clamp(-2, 2) as f32;
+        let defends = seen.guarded < GUARD_TICKS
+            && seen
+                .threat
+                .is_some_and(|far| far < bar && far < mate.to_theirs);
+        if defends {
+            roles[keeper] = Role::Defend;
+        }
     }
     roles
 }
@@ -247,13 +247,26 @@ mod tests {
     }
 
     #[test]
-    fn a_side_of_several_always_keeps_someone_home_and_someone_out() {
+    fn a_side_of_several_keeps_someone_home_only_while_a_foe_comes_and_not_for_ever() {
         for count in 2..=4 {
             for lead in -3..=3 {
                 let mates: Vec<Mate> = (0..count).map(|i| mate(i as f32 * 0.2, 20.0)).collect();
-                let roles = roles(Seen { lead, ..SEEN }, &mates);
-                assert!(roles.contains(&Role::Attack), "{count} {lead}");
-                assert_eq!(roles[count - 1], Role::Defend, "the most careful");
+                let calm = Seen { lead, ..SEEN };
+                let near = Seen {
+                    threat: Some(3.0),
+                    ..calm
+                };
+                let long = Seen {
+                    guarded: GUARD_TICKS,
+                    ..near
+                };
+                let pressed = roles(near, &mates);
+                assert!(pressed.contains(&Role::Attack), "{count} {lead}");
+                assert_eq!(pressed[count - 1], Role::Defend, "the most careful");
+                // or no one would ever score
+                for seen in [calm, long] {
+                    assert!(!roles(seen, &mates).contains(&Role::Defend), "{seen:?}");
+                }
             }
         }
     }
