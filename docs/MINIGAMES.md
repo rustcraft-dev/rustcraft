@@ -487,8 +487,10 @@ way round a block: the game gives points in sight of each other. `jump` alone pu
 their level (`bot_ai::Temper`: `skill` and `hand`). The head may be good: plans, places, moments.
 The hand is a person's, played by the server (`crates/server/src/bots/hand.rs`): it aims ahead of
 a player who runs from the way they were going a moment ago, so that turning back dodges the
-blow; the faster they go, the less true it aims; it clicks a little late after each recharge, and
-now and then breaks its chain. A player who stands still is hit nearly each time, and mining,
+blow and throws the hand off for a moment; the faster they go, the less true it aims; it clicks a
+little late after each recharge, and now and then breaks its chain. So a player who dodges is hit
+less than one who fights without care, and that one less than one who stands still, whom an
+average hand still misses now and then. Mining,
 laying blocks and aiming at a point (`look_at`: a fireball, a bow) stay as sure as before.
 
 **Difficulty.** The option **Bot difficulty** of the waiting room (`minigame.option.difficulty`,

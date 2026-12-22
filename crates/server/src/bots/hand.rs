@@ -11,8 +11,8 @@
 //!
 //! In a fight the hand misses. It follows the player it strikes as a person does ([`Hand::follow`]):
 //! it aims ahead of one who runs, by how late its eyes and its wrist are, but from the way that
-//! one was going a moment ago, so that turning back dodges the blow; and never quite right, the
-//! less the faster the other goes. It clicks a little late after each recharge, unevenly, and now
+//! one was going a moment ago, so that turning back dodges the blow and throws it off for a moment;
+//! and never quite right, the less the faster the other goes. It clicks a little late after each recharge, unevenly, and now
 //! and then lets a moment pass, which breaks its chain ([`Hand::clicks`]).
 //!
 //! Elsewhere none of it changes what an order does in the end: an aim error and the shake shrink
@@ -20,6 +20,8 @@
 //! a block is broken or laid only once the camera's ray meets it, a point looked at (a fireball,
 //! a bow) is aimed at itself, and a gesture of an idle bot stops as soon as it is given something
 //! to do. A [`BotStyle::steady`] hand has none of the flaws of a fight.
+
+use std::collections::VecDeque;
 
 use bevy::math::{Quat, Vec2, Vec3};
 use bevy::prelude::Transform;
@@ -50,6 +52,13 @@ const PERCEPTION_SHARE: f32 = 0.45;
 const PERCEPTION_MS: (f32, f32) = (100.0, 150.0);
 /// The time constant of the error of a hand that follows a moving player, in seconds.
 const FOLLOW_SECONDS: f32 = 0.35;
+/// How far beside a player who stands still a hand aims, as if that one ran at this speed, in
+/// blocks/s (`BotStyle::track_error_ms`): the one who moves is missed by more.
+const RUN_AT_REST: f32 = 6.5;
+/// How much more a turn aside of the player it follows widens the error of a hand than a run as
+/// fast, and the time constant it recovers in, in seconds.
+const SURPRISE: f32 = 5.0;
+const SURPRISE_SECONDS: f32 = 0.4;
 /// The seconds between the choice of an input and the middle of the ticks it is held through.
 const HELD_SECONDS: f32 = 0.5 * TICK_SECONDS;
 /// The fastest a player is followed, in blocks/s, across and up: a throw is not aimed ahead of.
@@ -93,13 +102,12 @@ pub struct BotStyle {
     pub turn_speed: f32,
     /// How much the camera shakes, in degrees: a smooth noise, never still.
     pub shake: f32,
-    /// How long it takes to follow a change in the way of the player it strikes, in
-    /// milliseconds: until then it aims ahead of where that one was going. 0 aims at it where it
-    /// is seen, never ahead.
+    /// How long it takes to notice a change in the way of the player it strikes, in milliseconds:
+    /// until then it aims ahead of where that one was going.
     pub track_ms: f32,
-    /// How wrongly it judges the run of the player it strikes, in milliseconds of that run (the
-    /// spread of a normal law): the faster that one goes, the wider it misses; nothing for one
-    /// who stands still.
+    /// How far beside the player it strikes its aim wanders, in milliseconds of a run (the spread
+    /// of a normal law): the faster that one goes, the wider it misses, and a little even one who
+    /// stands still (`RUN_AT_REST`).
     pub track_error_ms: f32,
     /// How late it clicks after its weapon recharged, in milliseconds: the median of a
     /// log-normal law.
@@ -139,10 +147,10 @@ impl BotStyle {
             settle_ms: 250.0 - 130.0 * skill,
             turn_speed: 400.0 + 600.0 * skill,
             shake: 1.2 - 0.9 * skill,
-            track_ms: 300.0 - 200.0 * skill,
-            track_error_ms: 1000.0 * (1.0 - skill).powf(1.3),
-            click_ms: 260.0 - 220.0 * skill,
-            falter: 0.35 - 0.3 * skill,
+            track_ms: 320.0 - 60.0 * skill,
+            track_error_ms: 90.0 - 87.0 * skill,
+            click_ms: 480.0 - 480.0 * skill,
+            falter: 0.56 - 0.55 * skill,
             fidget: 6.0,
             respawn_min_ms: 1000,
             respawn_max_ms: 3500,
@@ -287,13 +295,13 @@ pub struct Fidget {
     pub slot: Option<u32>,
 }
 
-/// The player a hand follows to strike it: where it was seen at the last tick, and how fast the
-/// hand believes it goes, in blocks/s.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// The player a hand follows to strike it: where it was seen at the last tick, and how fast it
+/// went at the last ticks, in blocks/s, the oldest first: what the hand has yet to notice.
+#[derive(Clone, Debug, PartialEq)]
 struct Followed {
     player: PlayerId,
     at: Vec3,
-    velocity: Vec3,
+    runs: VecDeque<Vec3>,
 }
 
 /// The state of the hand of a bot.
@@ -313,9 +321,11 @@ pub struct Hand {
     /// How far beside its target it aims now, and the shake, yaw and pitch, in radians.
     offset: Vec2,
     shake: Vec2,
-    /// The player it follows, and how wrongly it judges its run now, in spreads.
+    /// The player it follows, and how far aside of it and up it aims now, in spreads.
     followed: Option<Followed>,
-    misjudged: f32,
+    misjudged: Vec2,
+    /// How much the turns aside of that player threw it off, in blocks/s, fading.
+    surprise: f32,
     /// The ticks before it clicks again, and whether it was striking at the last tick.
     click_in: u32,
     striking: bool,
@@ -459,34 +469,47 @@ impl Hand {
         Transform::from_translation(eyes).with_rotation(rotation_of(self.yaw, self.pitch))
     }
 
-    /// Where a hand of `style` aims to strike `player`, seen at `seen`: ahead of it along the way
-    /// the hand believes it goes, by as long as its eyes, its wrist and its input are late, give or
-    /// take its error. That belief follows a change of way only after `BotStyle::track_ms`: one
-    /// who turns back is missed.
-    pub fn follow(&mut self, style: &BotStyle, player: PlayerId, seen: Vec3) -> Vec3 {
+    /// Where a hand of `style` with its eyes at `eyes` aims to strike `player`, seen at `seen`:
+    /// ahead of it along the way it goes, by as long as the eyes, the wrist and the input are
+    /// late, and beside it by its error, which wanders. It notices a change of way only
+    /// `BotStyle::track_ms` later: until then it strikes where one who turned back is not.
+    pub fn follow(&mut self, style: &BotStyle, player: PlayerId, eyes: Vec3, seen: Vec3) -> Vec3 {
         if style.track_ms <= 0.0 && style.track_error_ms <= 0.0 {
             return seen;
         }
-        let velocity = match self.followed {
+        let (mut runs, run) = match self.followed.take() {
             Some(last) if last.player == player && last.at.distance(seen) < FOLLOWED_JUMP => {
                 let run = (seen - last.at) / TICK_SECONDS;
                 let across = run.with_y(0.0).clamp_length_max(MOST_FOLLOWED.0);
                 let run = across.with_y(run.y.clamp(-MOST_FOLLOWED.1, MOST_FOLLOWED.1));
-                let learnt = 1.0 - (-TICK_SECONDS * 1000.0 / style.track_ms.max(1.0)).exp();
-                last.velocity + (run - last.velocity) * learnt
+                (last.runs, run)
             }
-            _ => Vec3::ZERO,
+            _ => (VecDeque::new(), Vec3::ZERO),
         };
+        // the way it went when the hand last took notice
+        runs.push_back(run);
+        while runs.len() > ticks_of(style.track_ms) as usize + 1 {
+            runs.pop_front();
+        }
+        let velocity = runs[0];
         self.followed = Some(Followed {
             player,
             at: seen,
-            velocity,
+            runs,
         });
         let keep = (-TICK_SECONDS / FOLLOW_SECONDS).exp();
-        self.misjudged = self.misjudged * keep + self.dice.normal() * (1.0 - keep * keep).sqrt();
+        let drawn = Vec2::new(self.dice.normal(), self.dice.normal());
+        self.misjudged = self.misjudged * keep + drawn * (1.0 - keep * keep).sqrt();
+        let aside = (seen - eyes).cross(Vec3::Y).normalize_or_zero();
+        // one who turns aside throws the hand off for a moment
+        let turned = (run - velocity).dot(aside).abs();
+        self.surprise = (self.surprise * (-TICK_SECONDS / SURPRISE_SECONDS).exp()).max(turned);
+        let wide =
+            style.track_error_ms / 1000.0 * (RUN_AT_REST + run.length() + SURPRISE * self.surprise);
+        let beside = (aside * self.misjudged.x + Vec3::Y * 0.5 * self.misjudged.y) * wide;
         let (damping, stiffness) = style.spring();
         let late = style.perception_ms() / 1000.0 + 2.0 * damping / stiffness + HELD_SECONDS;
-        seen + velocity * (late + self.misjudged * style.track_error_ms / 1000.0)
+        seen + velocity * late + beside
     }
 
     /// Whether a hand of `style` that strikes holds its button this tick, `wants_release` telling

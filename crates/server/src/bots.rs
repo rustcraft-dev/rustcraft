@@ -1153,7 +1153,7 @@ pub(crate) fn input_of(
     } else if let Some(target) = target {
         left = eyes.distance(target.position) <= STRIKE_REACH;
         Some(match orders.attack.filter(|_| !style.exact) {
-            Some(player) => bot.hand.follow(&style, player, target.position),
+            Some(player) => bot.hand.follow(&style, player, eyes, target.position),
             None => target.position,
         })
     } else {
@@ -1944,8 +1944,14 @@ mod tests {
                 ..Default::default()
             },
         );
-        ticks(&mut app, 400);
-        assert!(map(&mut app).players[&5].is_dead(), "struck down");
+        // bare hands, some blows missed: as long as it takes, not for ever
+        for _ in 0..60 * TICKS_PER_SECOND {
+            if map(&mut app).players[&5].is_dead() {
+                return;
+            }
+            ticks(&mut app, 1);
+        }
+        panic!("not struck down in a minute");
     }
 
     #[test]

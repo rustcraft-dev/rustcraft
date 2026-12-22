@@ -345,12 +345,13 @@ The bots: players with no connection, which the mod adds to fill a game. A bot i
     turn-speed: f32,
     /// How much the camera shakes, in degrees: a smooth noise, never still.
     shake: f32,
-    /// How long it takes to follow a change in the way of the player it strikes (`attack`), in
-    /// milliseconds: it aims ahead of one who runs, and misses one who turns back. 0 aims where
-    /// it sees that one, never ahead.
+    /// How long it takes to notice a change in the way of the player it strikes (`attack`), in
+    /// milliseconds: until then it aims ahead of where that one was going, and misses one who
+    /// turned back. With `track-error-ms` at 0 too, it aims where it sees that one, never ahead.
     track-ms: f32,
-    /// How wrongly it judges the run of the player it strikes, in milliseconds of that run: the
-    /// faster that one goes, the wider it misses; nothing for one who stands still.
+    /// How far beside the player it strikes its aim wanders, in milliseconds of a run: the faster
+    /// that one goes, and the more it turns aside, the wider it misses; a little even one who
+    /// stands still.
     track-error-ms: f32,
     /// How late it clicks after its weapon recharged, in milliseconds: the median of a log-normal
     /// law.

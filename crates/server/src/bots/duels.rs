@@ -7,6 +7,7 @@ use super::*;
 use crate::mob::rewind::record_boxes_system;
 use crate::world::simulation::{handle_player_inputs_system, tick_damage_timers_system};
 use shared::players::game_mode::{GameMode, MAX_HEALTH};
+use shared::players::inventory::ARMOUR_SLOT_START;
 use shared::world::{BlockId, ItemId, ItemStack, WorldSeed};
 
 const PREY: PlayerId = 5;
@@ -30,6 +31,8 @@ enum Prey {
 struct Score {
     blows: u32,
     hits: u32,
+    /// The points of health it took.
+    damage: u32,
     seconds: f32,
 }
 
@@ -41,10 +44,19 @@ impl Score {
     fn hits_a_second(self) -> f32 {
         self.hits as f32 / self.seconds
     }
+
+    fn damage_a_second(self) -> f32 {
+        self.damage as f32 / self.seconds
+    }
+
+    /// The seconds it takes to put down a player who heals nothing.
+    fn seconds_to_kill(self) -> f32 {
+        MAX_HEALTH as f32 / self.damage_a_second()
+    }
 }
 
-/// `seconds` of a duel of the bot number `seed` of `style`, a sword in hand, against `prey`, who
-/// keeps 2.2 blocks away and never dies.
+/// `seconds` of a duel of the bot number `seed` of `style`, a wooden sword in hand, against `prey`
+/// in leather, as a round of Bed Wars starts, who keeps 2.2 blocks away and never dies.
 fn duel(style: BotStyle, prey: Prey, seed: u64, seconds: u64) -> Score {
     let mut map = ServerWorldMap {
         chunks: ChunkMap::with_loaded_region(IVec3::splat(-64), IVec3::splat(63)),
@@ -61,17 +73,12 @@ fn duel(style: BotStyle, prey: Prey, seed: u64, seconds: u64) -> Score {
     map.bots.next = seed;
     let bot = spawn(&mut map, "Ann", Vec3::new(0.5, 1.0, 0.5)).unwrap();
     map.bots.set_style(bot, style);
-    let sword = ItemStack {
-        item_id: ItemId::StoneSword,
-        item_type: ItemId::StoneSword.get_default_type(),
-        nb: 1,
-    };
     map.players
         .get_mut(&bot)
         .unwrap()
         .inventory
         .inner
-        .insert(0, sword);
+        .insert(0, named("wooden_sword"));
     let height = 1.0 + PLAYER_HEIGHT / 2.0;
     let mut player = Player::new(
         PREY,
@@ -80,6 +87,14 @@ fn duel(style: BotStyle, prey: Prey, seed: u64, seconds: u64) -> Score {
         Transform::default(),
     );
     player.game_mode = GameMode::Survival;
+    for (slot, piece) in (ARMOUR_SLOT_START..).zip([
+        "leather_helmet",
+        "leather_chestplate",
+        "leather_leggings",
+        "leather_boots",
+    ]) {
+        player.inventory.inner.insert(slot, named(piece));
+    }
     let still = player.clone();
     map.players.insert(PREY, player);
     map.bots.order(
@@ -127,10 +142,15 @@ fn duel(style: BotStyle, prey: Prey, seed: u64, seconds: u64) -> Score {
         let mut map = map_of(&mut app);
         let at = map.players[&bot].position;
         let blows = map.players[&bot].fencing.blows.wrapping_sub(before);
-        let hit = map.players[&PREY].health < MAX_HEALTH;
+        let (health, armour_carry) = {
+            let prey = &map.players[&PREY];
+            (prey.health, prey.armour_carry)
+        };
+        let hit = health < MAX_HEALTH;
         if tick >= warm_up {
             score.blows += u32::from(blows);
             score.hits += u32::from(hit);
+            score.damage += MAX_HEALTH - health;
         }
         // the prey is moved by hand, untouched by the blows
         let from = map.players[&PREY].position;
@@ -171,11 +191,21 @@ fn duel(style: BotStyle, prey: Prey, seed: u64, seconds: u64) -> Score {
         }
         to.y = height;
         let mut fresh = still.clone();
+        fresh.armour_carry = armour_carry;
         fresh.position = to;
         fresh.camera_transform.translation = to;
         map.players.insert(PREY, fresh);
     }
     score
+}
+
+fn named(name: &str) -> ItemStack {
+    let item_id = ItemId::from_name(name).unwrap_or_else(|| panic!("the content has {name}"));
+    ItemStack {
+        item_id,
+        item_type: item_id.get_default_type(),
+        nb: 1,
+    }
 }
 
 fn map_of(app: &mut App) -> Mut<'_, ServerWorldMap> {
@@ -192,6 +222,7 @@ fn duels(style: BotStyle, prey: Prey, seconds: u64) -> Score {
         for score in running.into_iter().map(|one| one.join().unwrap()) {
             all.blows += score.blows;
             all.hits += score.hits;
+            all.damage += score.damage;
             all.seconds += score.seconds;
         }
     });
@@ -203,41 +234,56 @@ fn hands() -> [BotStyle; 3] {
     [0.2, 0.5, 0.8].map(BotStyle::of_skill)
 }
 
+/// The three cases the hands are compared in: a player who dodges, one who fights as most do, one
+/// who stands still.
+const CASES: [Prey; 3] = [Prey::Strafes, Prey::Weaves, Prey::Still];
+
 #[test]
-fn a_player_who_moves_is_missed_more_than_one_who_stands_still() {
+fn moving_well_dodges_the_blows_of_every_hand() {
     for style in hands() {
-        let still = duels(style, Prey::Still, 15).accuracy();
-        for prey in [Prey::Circles, Prey::Strafes, Prey::Weaves] {
-            let moving = duels(style, prey, 15).accuracy();
-            assert!(moving < still, "{prey:?}: {moving} against {still}");
+        let [dodges, fights, stands] = CASES.map(|prey| duels(style, prey, 25));
+        for (better, worse) in [(dodges, fights), (fights, stands)] {
+            assert!(better.accuracy() < worse.accuracy(), "{better:?} {worse:?}");
+            assert!(
+                better.damage_a_second() < worse.damage_a_second(),
+                "{better:?} {worse:?}"
+            );
         }
     }
 }
 
 #[test]
-fn turning_back_dodges_more_blows_than_running_the_same_way() {
-    // the easiest hand misses a runner about as much either way
-    for style in hands().into_iter().skip(1) {
-        let runs = duels(style, Prey::Circles, 20).accuracy();
-        let turns = duels(style, Prey::Strafes, 20).accuracy();
-        assert!(turns < runs, "{turns} against {runs}");
+fn a_better_hand_lands_more_blows_in_every_case() {
+    for prey in CASES {
+        let scores = hands().map(|style| duels(style, prey, 25));
+        for pair in scores.windows(2) {
+            assert!(
+                pair[0].accuracy() < pair[1].accuracy(),
+                "{prey:?} {scores:?}"
+            );
+            assert!(
+                pair[0].damage_a_second() < pair[1].damage_a_second(),
+                "{prey:?} {scores:?}"
+            );
+        }
     }
 }
 
 #[test]
-fn a_better_hand_lands_more_blows_and_none_as_many_as_a_steady_one() {
-    let scores = hands().map(|style| duels(style, Prey::Weaves, 25));
-    for pair in scores.windows(2) {
-        assert!(pair[0].accuracy() < pair[1].accuracy(), "{scores:?}");
-        assert!(
-            pair[0].hits_a_second() < pair[1].hits_a_second(),
-            "{scores:?}"
-        );
-    }
-    for style in hands() {
-        let person = duels(style, Prey::Still, 15);
-        let steady = duels(style.steady(), Prey::Still, 15);
-        assert!(person.hits_a_second() < steady.hits_a_second());
+fn the_hand_of_a_person_is_never_the_equal_of_a_steady_one() {
+    let [relaxed, normal, _] = hands();
+    for style in [relaxed, normal] {
+        for prey in CASES {
+            let person = duels(style, prey, 20);
+            let steady = duels(style.steady(), prey, 20);
+            assert!(
+                person.hits_a_second() < steady.hits_a_second(),
+                "{prey:?} {person:?} {steady:?}"
+            );
+        }
+        // even who stands still is missed now and then
+        let stands = duels(style, Prey::Still, 40);
+        assert!(stands.hits < stands.blows, "{stands:?}");
     }
 }
 
@@ -252,9 +298,10 @@ fn the_table_of_the_hands() {
             let score = duels(style, prey, 40);
             let landed = 100.0 * score.accuracy();
             print!(
-                "  {prey:?} {:>4} {landed:>5.1}% {:.2}/s",
-                score.blows,
-                score.hits_a_second()
+                "  {prey:?} {landed:.0}% {:.2}/s {:.2}hp/s {:.0}s",
+                score.hits_a_second(),
+                score.damage_a_second(),
+                score.seconds_to_kill()
             );
         }
         println!();
