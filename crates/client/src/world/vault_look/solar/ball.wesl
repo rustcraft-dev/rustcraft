@@ -232,7 +232,10 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let distance = length(to);
     let out = in.world_position - ball.centre.xyz;
     let up = normalize(out);
+    // The derivatives here, in uniform control flow: WebGPU refuses them past a branch that
+    // depends on the pixel
     let along = length(dpdx(up)) * length(dpdy(up));
+    let pixel = length(dpdx(in.world_position)) + length(dpdy(in.world_position));
     if distance < ball.near {
         discard;
     }
@@ -288,7 +291,6 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let close = 1.0 - ball.soft;
         if sea > 0.01 {
             // the sea: the sky in it, the more so seen aside, and the sun in its waves
-            let pixel = length(dpdx(in.world_position)) + length(dpdy(in.world_position));
             let slope = swell(in.world_position.xz, pixel);
             let n = normalize(up + vec3(-slope.x, 0.0, -slope.y));
             let cosine = max(dot(n, -dir), 0.0);
