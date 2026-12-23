@@ -24,6 +24,13 @@ fn lying(w: &World) -> Vec<Vec3> {
     items.iter(w).map(|(_, at)| at.translation).collect()
 }
 
+/// Whether an item of the kind `item` lies in the world, as the client shows it. A count of the
+/// items lying says less: the server merges the stacks of one kind that lie together.
+fn lies(w: &World, item: ItemId) -> bool {
+    w.try_query::<&DroppedItemRoot>()
+        .is_some_and(|mut items| items.iter(w).any(|root| root.item == Some(item)))
+}
+
 /// Presses `key` with Ctrl held.
 fn with_ctrl(h: &mut Harness, key: KeyCode) {
     h.key_down(KeyCode::ControlLeft);
@@ -151,7 +158,6 @@ fn a_stack_clicked_or_dragged_outside_the_panel_is_thrown() {
     assert!(h.is_visible(&L::marker::<InventoryRoot>()));
 
     // A stack picked up by the press, carried out of the panel and let go there is thrown
-    let lying_before = lying(h.world()).len();
     h.mouse_down(&L::cell(11));
     h.wait_until("the sticks carried", SERVER, |w| {
         floating(w) == Some((ItemId::Stick, 3))
@@ -159,7 +165,7 @@ fn a_stack_clicked_or_dragged_outside_the_panel_is_thrown() {
     h.hover_at(outside);
     h.mouse_up();
     h.wait_until("the carried stack thrown", SERVER, |w| {
-        floating(w).is_none() && lying(w).len() > lying_before
+        floating(w).is_none() && lies(w, ItemId::Stick)
     });
     h.frames(10);
     assert_eq!(slot(h.world(), 11), None);

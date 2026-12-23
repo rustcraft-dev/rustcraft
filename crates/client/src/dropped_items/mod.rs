@@ -39,7 +39,7 @@ pub(crate) struct DroppedItemRoot {
     /// Whether it is an orb of experience.
     orb: bool,
     /// The item drawn, `None` for an orb, which glows by itself.
-    item: Option<shared::world::ItemId>,
+    pub(crate) item: Option<shared::world::ItemId>,
 }
 
 /// The child of a `DroppedItemRoot` that turns and bobs, and holds the meshes.
