@@ -23,7 +23,7 @@ members = [
 # here only: `cargo xtask release` sets it, and `client`, `server`, `shared` and `rustcraft-game`
 # take it (`version.workspace = true`). The other crates are never released and stay at 0.0.0.
 [workspace.package]
-version = "0.30.0"
+version = "0.31.0"
 edition = "2021"
 license = "MIT"
 
