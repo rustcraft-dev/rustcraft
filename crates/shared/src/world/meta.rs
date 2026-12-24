@@ -197,9 +197,16 @@ pub struct GuardianPlace {
     pub feet: IVec3,
 }
 
+/// The text of the `world.ron` of `meta`: a line for each field, and for each mob or item of
+/// those that hold many. A large world has thousands of mobs of 40 fields each, whose line breaks
+/// and indents were half of the file, read again at each start.
+pub fn meta_text(meta: &WorldMeta) -> ron::Result<String> {
+    ron::ser::to_string_pretty(meta, PrettyConfig::new().with_depth_limit(2))
+}
+
 /// Writes `world.ron` of the world stored in `world_dir`.
 pub fn write_meta(world_dir: &Path, meta: &WorldMeta) -> Result<(), Box<dyn std::error::Error>> {
-    let serialized = ron::ser::to_string_pretty(meta, PrettyConfig::new())?;
+    let serialized = meta_text(meta)?;
     write_atomically(&world_dir.join(WORLD_FILE), serialized.as_bytes())?;
     Ok(())
 }

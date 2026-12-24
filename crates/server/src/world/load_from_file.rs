@@ -214,9 +214,14 @@ fn parse_world_file(contents: &str) -> Result<WorldFile, String> {
 
     // a block or an item of content that is gone holds its place
     let _holding = HoldingPlaces::begin();
-    let version = from_str::<VersionProbe>(contents)
-        .map_err(|err| format!("not a world file ({err})"))?
-        .format_version;
+    let version = match version_written_first(contents) {
+        Some(version) => version,
+        None => {
+            from_str::<VersionProbe>(contents)
+                .map_err(|err| format!("not a world file ({err})"))?
+                .format_version
+        }
+    };
     match version {
         0 => parse_single_file_world(contents).map(WorldFile::SingleFile),
         1 => from_str::<WorldMeta>(contents)
@@ -229,6 +234,16 @@ fn parse_world_file(contents: &str) -> Result<WorldFile, String> {
             "this world was saved in format version {newer}, newer than the version {FORMAT_VERSION} this game understands"
         )),
     }
+}
+
+/// The format version of a `world.ron` that starts with it, as `write_meta` writes them all: the
+/// mobs of a large world weigh megabytes, which looking for the version anywhere reads whole.
+fn version_written_first(contents: &str) -> Option<u32> {
+    let after_name =
+        (contents.trim_start().strip_prefix('(')?.trim_start()).strip_prefix("format_version")?;
+    let value = after_name.trim_start().strip_prefix(':')?;
+    let (version, _) = value.split_once(',')?;
+    version.trim().parse().ok()
 }
 
 /// Reads a `world.ron` written either by the version that stored chunks as sequences of cells
@@ -1467,6 +1482,27 @@ mod tests {
         };
         let paths = write_world_file(&tmp, &ron::ser::to_string(&meta).unwrap());
         assert_eq!(load_world_data(WORLD, &paths).unwrap().unborn, unborn);
+    }
+
+    #[test]
+    fn a_world_file_starts_with_its_version_and_takes_a_line_for_each_mob() {
+        use shared::world::{MobKind, ServerMob};
+
+        let mobs = (0..3)
+            .map(|id| (id, ServerMob::new(MobKind::Sheep, Vec3::ZERO)))
+            .collect();
+        let meta = WorldMeta::new("w".into(), WorldSeed(1), 0, mobs);
+        let text = crate::world::format::meta_text(&meta).unwrap();
+
+        assert_eq!(version_written_first(&text), Some(FORMAT_VERSION));
+        let sheep: Vec<&str> = (text.lines())
+            .filter(|line| line.contains("kind:Sheep") && line.ends_with("),"))
+            .collect();
+        assert_eq!(sheep.len(), 3, "{text}");
+        let read: WorldMeta = from_str(&text).unwrap();
+        assert_eq!(read.mobs.len(), 3);
+        // those of the first formats have none, or hold it further on
+        assert_eq!(version_written_first("(map: {}, format_version: 0)"), None);
     }
 
     #[test]

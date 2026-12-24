@@ -4,7 +4,6 @@
 
 use bevy::log::{debug, error, warn};
 use bevy::math::IVec3;
-use ron::ser::PrettyConfig;
 use serde::{Deserialize, Serialize};
 use shared::players::game_mode::GameMode;
 use shared::trains::SavedTrain;
@@ -25,7 +24,7 @@ use crate::mob::guardians::GuardianPlace;
 // What the client reads and writes of a world's folder too (its list of worlds), in `shared` so
 // that the client does not depend on the server.
 pub use shared::world::meta::{
-    write_atomically, write_meta, OrphanedMob, SavedWeather, WorldMeta, FORMAT_VERSION,
+    meta_text, write_atomically, write_meta, OrphanedMob, SavedWeather, WorldMeta, FORMAT_VERSION,
     TEMPORARY_SUFFIX, WORLD_FILE,
 };
 
@@ -172,7 +171,7 @@ pub fn write_meta_pending(
     world_dir: &Path,
     meta: &WorldMeta,
 ) -> Result<PendingFile, Box<dyn std::error::Error>> {
-    let serialized = ron::ser::to_string_pretty(meta, PrettyConfig::new())?;
+    let serialized = meta_text(meta)?;
     Ok(write_pending(
         &world_dir.join(WORLD_FILE),
         serialized.as_bytes(),
