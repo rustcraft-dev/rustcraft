@@ -30,6 +30,7 @@ Komutlar sohbete yazılır: **T**'ye ya da sohbeti eğik çizgi yazılmış olar
 - */claude <message>*: kendi dünyanda Claude ile konuşur; Claude seninle inşa eder, yanında oynar ya da istediğinde kontrollerini alır; tek başına */claude* konularını açar. Bilgisayarında Claude Code gerekir. Bkz. [[guide:claude|Claude]].
 - */list*: çevrimiçi oyuncuların adlarını verir. Herkese açıktır.
 - */report <player> <reason>*: bir oyuncuyu resmî sunucunun moderatörlerine şikâyet eder. Herkese açıktır.
+- */bug [ne ters gitti]*: az önce gördüğün bir hata hakkında bilgisayarın bildiklerini, onu arayacak kişi için saklar: son dakikanın filmi ve sunucu tarafında (tek oyunculuda kendi sunucun) açıldığından beri tüm oyun; bu oyun adım adım yeniden oynatılabilir. Oyun klasöründeki *bug-reports/* içine konur ve hiçbir yere gönderilmez. Herkese açıktır.
 - */op <player>*, */deop <player>*: bir oyuncuyu operatör yapar ya da operatörlükten çıkarır.
 - */kick <player> [reason]*: bir oyuncunun bağlantısını keser.
 - */ban <player> [reason]*, */pardon <player>*: bir oyuncuyu yasaklar ya da yasağı kaldırır.

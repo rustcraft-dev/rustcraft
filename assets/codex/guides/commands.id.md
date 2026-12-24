@@ -30,6 +30,7 @@ Perintah diketik di obrolan: tekan **T**, atau **/** untuk membuka obrolan denga
 - */claude <message>*: di duniamu sendiri, bicara dengan Claude, yang membangun bersamamu, bermain di sampingmu, atau mengambil alih kendalimu kalau kamu memintanya; */claude* saja membuka utas-utasnya. Perlu Claude Code di komputermu. Lihat [[guide:claude|Claude]].
 - */list*: menyebutkan pemain yang online. Terbuka untuk semua orang.
 - */report <player> <reason>*: melaporkan seorang pemain ke moderator server resmi. Terbuka untuk semua orang.
+- */bug [apa yang salah]*: menyimpan yang diketahui komputer tentang bug yang baru kamu lihat, untuk siapa pun yang akan mencarinya: film menit terakhir, dan di sisi server (milikmu sendiri, dalam pemain tunggal) seluruh permainan sejak dibuka, yang bisa dimainkan ulang langkah demi langkah. Tersimpan di *bug-reports/* dalam folder game dan tidak dikirim ke mana pun. Terbuka untuk semua orang.
 - */op <player>*, */deop <player>*: menjadikan seorang pemain operator, atau bukan operator lagi.
 - */kick <player> [reason]*: memutus seorang pemain.
 - */ban <player> [reason]*, */pardon <player>*: memblokir seorang pemain, atau mencabut blokirnya.

@@ -30,6 +30,7 @@ Lệnh được gõ trong trò chuyện: nhấn **T**, hoặc **/** để mở t
 - */claude <message>*: trong thế giới của riêng bạn, nói chuyện với Claude, kẻ xây cùng bạn, chơi bên cạnh bạn hoặc cầm quyền điều khiển của bạn khi được nhờ; gõ riêng */claude* thì mở các luồng của nó. Cần có Claude Code trên máy tính của bạn. Xem [[guide:claude|Claude]].
 - */list*: nêu tên những người chơi trực tuyến. Dành cho mọi người.
 - */report <player> <reason>*: báo cáo một người chơi với người kiểm duyệt của máy chủ chính thức. Dành cho mọi người.
+- */bug [chuyện gì đã xảy ra]*: giữ lại những gì máy tính biết về lỗi bạn vừa thấy, cho người sẽ đi tìm nó: đoạn phim của phút vừa qua, và ở phía máy chủ (của chính bạn, khi chơi đơn) toàn bộ ván chơi từ lúc mở, có thể chạy lại từng bước. Nó nằm trong *bug-reports/* của thư mục trò chơi và không được gửi đi đâu. Dành cho mọi người.
 - */op <player>*, */deop <player>*: cho một người chơi làm người điều hành, hoặc thôi làm.
 - */kick <player> [reason]*: ngắt kết nối một người chơi.
 - */ban <player> [reason]*, */pardon <player>*: cấm một người chơi, hoặc bỏ lệnh cấm.

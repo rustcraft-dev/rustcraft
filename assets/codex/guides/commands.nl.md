@@ -30,6 +30,7 @@ Commando's typ je in de chat: druk op **T**, of op **/** om de chat te openen me
 - */claude <message>*: praat in een eigen wereld met Claude, dat met je bouwt, naast je speelt of je besturing overneemt als je dat vraagt; alleen */claude* opent zijn draden. Je hebt er Claude Code op je computer voor nodig. Zie [[guide:claude|Claude]].
 - */list*: noemt de spelers die online zijn. Open voor iedereen.
 - */report <player> <reason>*: meldt een speler bij de moderators van de officiële server. Open voor iedereen.
+- */bug [wat er misging]*: bewaart wat de computer weet van een bug die je net zag, voor wie hem gaat zoeken: de film van de laatste minuut, en aan de kant van de server (die van jezelf, als je alleen speelt) het hele spel sinds het openen, dat stap voor stap opnieuw afgespeeld kan worden. Het komt in *bug-reports/* van de spelmap en wordt nergens heen gestuurd. Open voor iedereen.
 - */op <player>*, */deop <player>*: maakt een speler operator, of neemt dat weer af.
 - */kick <player> [reason]*: verbreekt de verbinding van een speler.
 - */ban <player> [reason]*, */pardon <player>*: verbant een speler, of heft de ban op.

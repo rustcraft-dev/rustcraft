@@ -30,6 +30,7 @@ Příkazy se píšou do chatu: stiskni **T**, nebo **/**, které otevře chat ro
 - */claude <message>*: ve tvém vlastním světě mluví s Claudem, který s tebou staví, hraje vedle tebe, nebo na požádání převezme tvoje řízení; samotné */claude* otevře jeho vlákna. Potřebuje na tvém počítači Claude Code. Viz [[guide:claude|Claude]].
 - */list*: vypíše připojené hráče. Přístupný všem.
 - */report <player> <reason>*: nahlásí hráče moderátorům oficiálního serveru. Přístupný všem.
+- */bug [co se pokazilo]*: uchová, co počítač ví o chybě, kterou jsi právě viděl, pro toho, kdo ji bude hledat: film poslední minuty a na straně serveru (tvého vlastního ve hře pro jednoho) celou hru od jejího otevření, kterou lze krok za krokem přehrát znovu. Uloží se do *bug-reports/* ve složce hry a nikam se neposílá. Přístupný všem.
 - */op <player>*, */deop <player>*: udělá z hráče operátora, nebo mu práva odebere.
 - */kick <player> [reason]*: odpojí hráče.
 - */ban <player> [reason]*, */pardon <player>*: dá hráči ban, nebo ho zruší.

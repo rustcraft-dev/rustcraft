@@ -8,6 +8,7 @@ mod bench_worlds;
 mod boss_bar;
 mod bow;
 mod bucket;
+mod bug_report;
 mod capture;
 mod caves;
 mod chat;

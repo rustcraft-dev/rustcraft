@@ -59,7 +59,7 @@ const MOST_HOURS: f32 = 240.0;
 /// answered by the agent bridge, which refuses it but to the host of a solo world and to the
 /// friends the host gave a right (`agent::friends`).
 pub const OPEN_COMMANDS: &[&str] = &[
-    "list", "sign", "orders", "report", "party", "profile", "workshop", "claude",
+    "list", "sign", "orders", "report", "bug", "party", "profile", "workshop", "claude",
 ];
 
 #[derive(Debug, PartialEq)]
@@ -124,6 +124,9 @@ pub enum Command {
     /// `/report <player> <reason>`: on a server of the official network, the hub is told
     /// (`network::moderation`), a command of every player.
     Report { name: String, reason: String },
+    /// `/bug [what went wrong]`: the journal of the server is kept as it is now
+    /// (`journal::report`), a command of every player.
+    Bug(String),
     /// `/party invite <player>`, `accept [player]`, `leave`, `kick <player>`, `list` (or none):
     /// on a server of the official network, the player's group, which the hub keeps
     /// (`network::party`), a command of every player.
@@ -562,6 +565,7 @@ pub fn parse_command(line: &str) -> Result<Command, String> {
                 })
             })
             .ok_or_else(|| usage("report")),
+        ["bug", ..] => Ok(Command::Bug(after_words(line, 1).trim().to_string())),
         ["party"] | ["party", "list"] => Ok(Command::Party(PartyCommand::List)),
         ["party", "leave"] => Ok(Command::Party(PartyCommand::Leave)),
         ["party", "accept"] => Ok(Command::Party(PartyCommand::Accept { name: None })),
@@ -733,6 +737,7 @@ pub fn run_command(
         | Command::GameRuleChoice { .. }
         | Command::Transfer { .. }
         | Command::Report { .. }
+        | Command::Bug(_)
         | Command::Party(_)
         | Command::Profile
         | Command::SaveMap { .. }
@@ -1220,7 +1225,7 @@ mod tests {
                         .args
                         .iter()
                         .all(|arg| matches!(arg, shared::commands::Arg::Optional(_)))
-                        || ["orders", "party", "workshop", "claude"].contains(&command.name),
+                        || ["orders", "party", "workshop", "claude", "bug"].contains(&command.name),
                     "/{} runs without its arguments",
                     command.name
                 ),
@@ -1636,6 +1641,7 @@ mod tests {
                     "list"
                         | "orders"
                         | "report"
+                        | "bug"
                         | "party"
                         | "profile"
                         | "workshop"

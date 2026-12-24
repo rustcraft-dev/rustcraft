@@ -10,6 +10,7 @@ mod audio;
 mod bench;
 #[cfg(feature = "brp")]
 mod brp;
+mod bug_report;
 mod camera;
 mod cleanups;
 mod cloud;

@@ -30,6 +30,7 @@ A parancsokat a csevegésbe írod: nyomd meg a **T**-t, vagy a **/** jelet, és 
 - */claude <üzenet>*: a saját világodban Claude-hoz szól, aki veled épít, melletted játszik, vagy ha kéred, átveszi az irányítást; magában a */claude* a szálait nyitja meg. Ehhez Claude Code kell a gépedre. Lásd: [[guide:claude|Claude]].
 - */list*: felsorolja az online játékosokat. Mindenkié.
 - */report <játékos> <ok>*: jelent egy játékost a hivatalos szerver moderátorainak. Mindenkié.
+- */bug [mi romlott el]*: megőrzi, amit a számítógép egy épp látott hibáról tud, annak, aki majd keresi: az utolsó perc filmjét, a szerver oldalán pedig (egyjátékos módban ez a tiéd) az egész játékot a megnyitása óta, amely lépésről lépésre újra lejátszható. A játék mappájának *bug-reports/* mappájába kerül, és sehová sem küldi el. Mindenkié.
 - */op <játékos>*, */deop <játékos>*: operátorrá tesz egy játékost, vagy elveszi ezt a jogát.
 - */kick <játékos> [ok]*: lecsatlakoztat egy játékost.
 - */ban <játékos> [ok]*, */pardon <játékos>*: kitilt egy játékost, vagy feloldja a tiltását.

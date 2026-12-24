@@ -87,6 +87,8 @@ pub fn default_bindings() -> KeyMap {
     map.insert(GameAction::PowerView, vec![KeyCode::Comma]);
     // The one function key left free: the detailed instruments of the helm
     map.insert(GameAction::FlightDetails, vec![KeyCode::F9]);
+    // Far from the hands, not to be pressed by accident
+    map.insert(GameAction::ReportBug, vec![KeyCode::Backslash]);
     // The keys of a spectator, who neither flies nor builds (`SHARED_KEYS`)
     map.insert(GameAction::Stage, vec![KeyCode::KeyB]);
     map.insert(GameAction::Mirror, vec![KeyCode::KeyN]);
@@ -388,6 +390,10 @@ mod tests {
         assert_eq!(loaded.map[&GameAction::UseAccessory], vec![KeyCode::KeyV]);
         assert!(conflicts(&loaded).is_empty());
         let mut expected = default_bindings().map;
+        // the key the player gave the jump is no longer that of the action it is the default of
+        for keys in expected.values_mut() {
+            keys.retain(|key| *key != KeyCode::Backslash);
+        }
         expected.insert(GameAction::Jump, vec![KeyCode::Backslash]);
         expected.insert(
             GameAction::MoveForward,

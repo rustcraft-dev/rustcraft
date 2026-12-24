@@ -30,6 +30,7 @@ Os comandos são digitados no bate-papo: pressione **T**, ou **/** para abrir o 
 - */claude <message>*: em um mundo seu, conversa com o Claude, que constrói com você, joga ao seu lado ou assume seus controles quando você pede; sozinho, */claude* abre as conversas dele. É preciso ter o Claude Code no seu computador. Veja [[guide:claude|Claude]].
 - */list*: lista os jogadores online. Aberto a todos.
 - */report <player> <reason>*: denuncia um jogador aos moderadores do servidor oficial. Aberto a todos.
+- */bug [o que correu mal]*: guarda o que o computador sabe de um bug que acabaste de ver, para quem o for procurar: o filme do último minuto e, do lado do servidor (o teu, a solo), todo o jogo desde que abriu, que pode ser repetido passo a passo. Vai para *bug-reports/* da pasta do jogo e não é enviado para lado nenhum. Aberto a todos.
 - */op <player>*, */deop <player>*: torna um jogador operador ou remove o cargo.
 - */kick <player> [reason]*: desconecta um jogador.
 - */ban <player> [reason]*, */pardon <player>*: bane um jogador ou retira o banimento.

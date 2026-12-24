@@ -108,6 +108,8 @@ mod redline_pack;
 mod removed_pack;
 #[path = "replica_pack.rs"]
 mod replica_pack;
+#[path = "reruns.rs"]
+mod reruns;
 #[path = "session.rs"]
 mod session;
 #[path = "shaft_pack.rs"]

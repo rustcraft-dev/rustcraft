@@ -30,6 +30,7 @@ Las órdenes se escriben en el chat: pulsa **T**, o **/** para abrir el chat con
 - */claude <message>*: en un mundo tuyo, habla con Claude, que construye contigo, juega a tu lado o toma tus controles cuando se lo pides; a secas, */claude* abre sus hilos. Necesita Claude Code en tu ordenador. Mira [[guide:claude|Claude]].
 - */list*: nombra a los jugadores conectados. Abierta a todos.
 - */report <player> <reason>*: denuncia a un jugador ante los moderadores del servidor oficial. Abierta a todos.
+- */bug [qué ha fallado]*: guarda lo que el ordenador sabe de un error que acabas de ver, para quien lo busque: la película del último minuto y, del lado del servidor (el tuyo, en un jugador), toda la partida desde que se abrió, que puede repetirse paso a paso. Va a *bug-reports/* de la carpeta del juego y no se envía a ninguna parte. Abierta a todos.
 - */op <player>*, */deop <player>*: hace operador a un jugador, o le quita el cargo.
 - */kick <player> [reason]*: desconecta a un jugador.
 - */ban <player> [reason]*, */pardon <player>*: expulsa definitivamente a un jugador, o levanta el veto.

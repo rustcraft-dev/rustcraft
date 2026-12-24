@@ -13,6 +13,7 @@ In a usage, `<a|b>` is one of these words, `<name>` a value to type, and `[reaso
 | `/agent` | `/agent <on\|off>` | operators |
 | `/ban` | `/ban <player> [reason]` | operators |
 | `/blueprint` | `/blueprint <save\|load\|list> <name> <x1> <y1> <z1> <x2> <y2> <z2>` | operators |
+| `/bug` | `/bug [message]` | every player |
 | `/claude` | `/claude [message]` | every player |
 | `/clear` | `/clear <all\|item> [player]` | operators |
 | `/copy` | `/copy <x1> <y1> <z1> <x2> <y2> <z2>` | operators |

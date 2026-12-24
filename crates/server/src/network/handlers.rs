@@ -8,6 +8,7 @@ use bevy::prelude::*;
 use bevy_renet::renet::ClientId;
 use bevy_renet::RenetServer;
 use shared::commands::NameList;
+use shared::features::FeatureCodec;
 use shared::messages::{
     sanitize_username, AuthRegisterRequest, AuthRegisterResponse, ChatConversation,
     ChatMessageRequest, FeatureMessage, FullChatMessage, LangText, PlayerFrameInput, PlayerSave,
@@ -830,6 +831,16 @@ pub(super) fn chat_message(
                 realm.filter(|_| access.permissions.is_network()),
                 chat_conversation,
             ),
+            Ok(Command::Bug(words)) => {
+                let folder = &game_folder_paths.game_folder_path;
+                if let Some(kept) = crate::journal::report(folder, &world_map.name, &words) {
+                    let feature = kept.encode().map(ServerToClientMessage::Feature);
+                    if let Ok(message) = feature {
+                        server.send_game_message(client_id, message);
+                    }
+                }
+                String::new()
+            }
             Ok(Command::Party(command)) => match (parties, author_account) {
                 (Some(parties), Some(account)) => {
                     parties.command(client_id, account, command);

@@ -104,6 +104,19 @@ pub fn first_place(reel: &Reel) -> Option<Vec3> {
 }
 
 impl SavedReplay {
+    /// The replay of `reel` seen as `view` says, saved now: `map` holds the changes of its first
+    /// `turned` frames.
+    pub fn of(reel: Reel, view: ReplayView, turned: usize, map: &ChunkMap) -> Self {
+        Self {
+            saved_at: now(),
+            view,
+            chunks: chunks_around(&reel, map),
+            cracks: map.cracks().iter().collect(),
+            turned,
+            reel,
+        }
+    }
+
     /// Where a viewer watches it from: above its first player.
     pub fn place(&self) -> Option<Vec3> {
         first_place(&self.reel).map(|at| at + Vec3::Y * 4.0)
@@ -201,15 +214,13 @@ fn now() -> u64 {
 pub fn save(playing: &Playing, map: &ChunkMap, game_folder: &Path) -> Result<PathBuf, FileError> {
     let folder = game_folder.join(REPLAYS_FOLDER);
     std::fs::create_dir_all(&folder)?;
-    let saved_at = now();
-    let replay = SavedReplay {
-        saved_at,
-        view: playing.view.clone(),
-        reel: playing.reel.clone(),
-        chunks: chunks_around(&playing.reel, map),
-        cracks: map.cracks().iter().collect(),
-        turned: playing.turned,
-    };
+    let replay = SavedReplay::of(
+        playing.reel.clone(),
+        playing.view.clone(),
+        playing.turned,
+        map,
+    );
+    let saved_at = replay.saved_at;
     let stamp = chrono::DateTime::from_timestamp(saved_at as i64, 0)
         .map(|at| at.format("%Y-%m-%d_%H-%M-%S").to_string())
         .unwrap_or_else(|| saved_at.to_string());
@@ -219,16 +230,22 @@ pub fn save(playing: &Playing, map: &ChunkMap, game_folder: &Path) -> Result<Pat
         copy += 1;
         path = folder.join(format!("{stamp}_{copy}.{EXTENSION}"));
     }
-    // written beside, then moved: a file half written is never listed
+    write_to(&replay, &path)?;
+    Ok(path)
+}
+
+/// Writes `replay` to the file `path`, beside it first, then moved: a file half written is never
+/// listed.
+pub fn write_to(replay: &SavedReplay, path: &Path) -> Result<(), FileError> {
     let partial = path.with_extension("part");
     {
         let file = std::fs::File::create(&partial)?;
         let mut writer = std::io::BufWriter::new(file);
-        write(&replay, &mut writer)?;
+        write(replay, &mut writer)?;
         writer.flush()?;
     }
-    std::fs::rename(&partial, &path)?;
-    Ok(path)
+    std::fs::rename(&partial, path)?;
+    Ok(())
 }
 
 /// A file of the folder of the replays: its path, and the replay or why it cannot be read.

@@ -108,6 +108,8 @@ pub enum GameAction {
     /// At the helm of a ship with jets: shows or hides the detailed panel of its instruments
     /// beside the ribbon of the flight (`ui::hud::flight`).
     FlightDetails,
+    /// Keeps the moment for whoever will look for the bug seen (`bug_report`).
+    ReportBug,
     /// The stages of the rocket flown: lights its solid boosters, then drops its next part
     /// (`shared::vehicles::stages`).
     Stage,
@@ -216,7 +218,7 @@ impl ActionCategory {
 impl GameAction {
     /// Every action but Escape, which always pauses and cannot be rebound, in display order.
     pub const LISTED: [GameAction;
-        55 + cfg!(feature = "voice") as usize
+        56 + cfg!(feature = "voice") as usize
             + !cfg!(any(target_os = "android", target_os = "ios")) as usize] = [
         GameAction::MoveForward,
         GameAction::MoveBackward,
@@ -248,6 +250,7 @@ impl GameAction {
         GameAction::OpenMap,
         GameAction::OpenCodex,
         GameAction::FlightDetails,
+        GameAction::ReportBug,
         GameAction::ToggleReady,
         GameAction::BackToLobby,
         GameAction::RoomOption1,
@@ -337,6 +340,7 @@ impl GameAction {
             GameAction::LeaveHelm => tr("action.leave_helm"),
             GameAction::PowerView => tr("action.power_view"),
             GameAction::FlightDetails => tr("action.flight_details"),
+            GameAction::ReportBug => tr("action.report_bug"),
             GameAction::Stage => tr("action.stage"),
             GameAction::Couple => tr("action.couple"),
             GameAction::Mirror => tr("action.mirror"),
@@ -401,6 +405,7 @@ impl GameAction {
             | GameAction::RenderDistancePlus
             | GameAction::ToggleFullscreen => ActionCategory::View,
             GameAction::ToggleFps
+            | GameAction::ReportBug
             | GameAction::ToggleChunkDebugMode
             | GameAction::ToggleBlockWireframeDebugMode
             | GameAction::ToggleRaycastDebugMode
@@ -441,6 +446,7 @@ impl GameAction {
             | GameAction::Sprint
             | GameAction::Escape
             | GameAction::ToggleFps
+            | GameAction::ReportBug
             | GameAction::CycleFpsCounter
             | GameAction::ToggleViewMode
             | GameAction::ToggleChunkDebugMode

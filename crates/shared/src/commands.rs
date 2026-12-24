@@ -243,7 +243,7 @@ pub enum Arg {
     /// last argument of its command.
     Why,
     /// The rest of the line, which may be left out: what `/claude` tells Claude (alone, it opens
-    /// the threads of Claude). It is the last argument of its command.
+    /// the threads of Claude), or what went wrong for `/bug`. It is the last argument of its command.
     Message,
     /// The rest of the line, which may be left out: the stretches of track `/track lay` lays one
     /// after the other. It is the last argument of its command.
@@ -902,6 +902,10 @@ pub const COMMANDS: &[CommandSyntax] = &[
             Arg::Coordinate("y2"),
             Arg::Coordinate("z2"),
         ],
+    },
+    CommandSyntax {
+        name: "bug",
+        args: &[Arg::Message],
     },
     CommandSyntax {
         name: "claude",

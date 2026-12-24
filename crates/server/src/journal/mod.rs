@@ -7,6 +7,7 @@
 
 mod file;
 mod fingerprint;
+mod report;
 mod tape;
 
 use std::net::{Ipv4Addr, UdpSocket};
@@ -32,6 +33,7 @@ use crate::world::format::WORLD_FILE;
 
 pub use file::{Keep, JOURNALS_DIR, JOURNAL_EXTENSION};
 pub use fingerprint::Fingerprint;
+pub(crate) use report::report;
 pub use tape::Parting;
 pub(crate) use tape::{end_tick_system, heard, heard_as_text, rerunning, Source};
 
@@ -151,6 +153,9 @@ pub(crate) fn start(
         true => Keep::PLAYER,
         false => Keep::SERVER,
     };
+    if !config.is_solo {
+        report::sweep(&paths.game_folder_path);
+    }
     let header = header(dice, config, options, realm);
     let started = (world.map_or(Ok(()), |world| {
         file::copy_world(&world, &file::world_of(&path))

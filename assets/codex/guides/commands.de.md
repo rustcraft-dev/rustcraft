@@ -30,6 +30,7 @@ Befehle tippst du im Chat: Drück **T** oder **/**, um den Chat direkt mit dem S
 - */claude <Nachricht>*: spricht in einer eigenen Welt mit Claude, das mit dir baut, an deiner Seite spielt oder deine Steuerung übernimmt, wenn du darum bittest; */claude* allein öffnet seine Threads. Es braucht Claude Code auf deinem Computer. Siehe [[guide:claude|Claude]].
 - */list*: nennt die Spieler online. Für alle offen.
 - */report <Spieler> <Grund>*: meldet einen Spieler den Moderatoren des offiziellen Servers. Für alle offen.
+- */bug [was schiefging]*: bewahrt auf, was der Computer über einen Fehler weiß, den du gerade gesehen hast, für alle, die ihn suchen werden: den Film der letzten Minute und auf der Seite des Servers (im Einzelspieler dein eigener) das ganze Spiel seit dem Öffnen, das Schritt für Schritt noch einmal ablaufen kann. Es landet in *bug-reports/* im Spielordner und wird nirgendwohin gesendet. Für alle offen.
 - */op <Spieler>*, */deop <Spieler>*: macht einen Spieler zum Operator oder entzieht die Rechte.
 - */kick <Spieler> [Grund]*: wirft einen Spieler vom Server.
 - */ban <Spieler> [Grund]*, */pardon <Spieler>*: bannt einen Spieler oder hebt den Bann auf.

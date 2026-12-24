@@ -30,6 +30,7 @@ Kommandon skrivs i chatten: tryck på **T**, eller på **/** för att öppna cha
 - */claude <meddelande>*: pratar i en egen värld med Claude, som bygger med dig, spelar bredvid dig eller tar över dina kontroller när du ber om det; ensamt öppnar */claude* trådarna. Det kräver Claude Code på din dator. Se [[guide:claude|Claude]].
 - */list*: nämner spelarna online. Öppet för alla.
 - */report <player> <reason>*: rapporterar en spelare till den officiella serverns moderatorer. Öppet för alla.
+- */bug [vad som gick fel]*: sparar det datorn vet om en bugg du just såg, för den som ska leta efter den: filmen av den senaste minuten, och på serverns sida (din egen, i enspelarläge) hela spelet sedan det öppnades, som kan spelas upp igen steg för steg. Det hamnar i *bug-reports/* i spelmappen och skickas ingenstans. Öppet för alla.
 - */op <player>*, */deop <player>*: gör en spelare till operatör, eller tar bort det.
 - */kick <player> [reason]*: kopplar från en spelare.
 - */ban <player> [reason]*, */pardon <player>*: bannlyser en spelare, eller häver bannlysningen.
