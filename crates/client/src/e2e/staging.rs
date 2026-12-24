@@ -11,7 +11,7 @@
 use web_time::Duration;
 
 use bevy::prelude::*;
-use shared::players::Player;
+use shared::players::{Player, PLAYER_HEIGHT};
 
 use super::harness::{Harness, Options, SERVER, STARTUP};
 use super::locator::Locator as L;
@@ -60,6 +60,19 @@ fn other(h: &mut Harness, id: u64) -> Vec3 {
 
 fn mode(h: &Harness) -> WatchMode {
     h.world().resource::<SpectatorCamera>().mode
+}
+
+/// Checks that the hint is drawn under the feet of the player `id`, whom the camera follows.
+#[track_caller]
+fn hint_leaves_in_view(h: &mut Harness, id: u64) {
+    let hint = h.rect_of(&L::name("Spectator hint"));
+    let feet = other(h, id) - Vec3::Y * PLAYER_HEIGHT / 2.0;
+    let world = h.world_mut();
+    let mut cameras = world.query_filtered::<(&Camera, &GlobalTransform), With<CameraController>>();
+    let (camera, eye) = cameras.single(world).unwrap();
+    let feet = camera.world_to_viewport(eye, feet).unwrap()
+        * camera.target_scaling_factor().unwrap_or(1.0);
+    assert!(hint.min.y > feet.y, "{hint:?} over the feet at {feet}");
 }
 
 /// A click of `button` in the game, the cursor held.
@@ -118,6 +131,7 @@ fn out_of_the_round_the_player_follows_those_in_play_or_flies_free() {
     let near = camera(&mut h).distance(other(&mut h, 77));
     assert!(near < FOLLOW_DISTANCE + 1.5, "{near} from the friend");
     assert!(h.is_visible(&L::text("Watching Friend")));
+    hint_leaves_in_view(&mut h, 77);
     h.snapshot("spectate_follow");
 
     // a left click: the next player

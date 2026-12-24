@@ -12,13 +12,13 @@ use crate::input::touch::ActiveInput;
 use crate::state::GameState;
 use crate::state::KeyMap;
 use crate::ui::assets::FONT_PATH;
+use crate::ui::hud::health::health_band;
+use crate::ui::hud::inventory::hotbar_top;
 use crate::ui::menus::settings::controls::key_label;
 use crate::ui::theme;
 
 /// How opaque the ground of the line is.
 const GROUND_ALPHA: f32 = 0.75;
-/// How far over the bottom of the screen the line is, above the hotbar and the action bar.
-const BOTTOM: f32 = 31.0;
 
 /// The root of the line, spawned with the HUD; its children are drawn again each time it changes.
 #[derive(Component)]
@@ -31,7 +31,10 @@ pub fn spawn_spectator_hint(mut commands: Commands) {
         Node {
             position_type: PositionType::Absolute,
             width: percent(100),
-            bottom: percent(BOTTOM),
+            // right over the hearts, as low as it goes: the player followed is drawn in the middle
+            // of the screen. It takes the place of the shields, as a player out of the round wears
+            // nothing, under the action bar and the chat
+            bottom: px(hotbar_top() + health_band() + theme::space_s()),
             justify_content: JustifyContent::Center,
             ..default()
         },
@@ -101,10 +104,12 @@ pub fn draw_spectator_hint(
         let panel = commands
             .spawn((
                 Node {
-                    flex_direction: FlexDirection::Column,
+                    max_width: percent(100),
+                    flex_wrap: FlexWrap::Wrap,
+                    justify_content: JustifyContent::Center,
                     align_items: AlignItems::Center,
-                    padding: UiRect::axes(px(theme::space_m()), px(theme::space_s())),
-                    row_gap: px(theme::space_xs()),
+                    padding: UiRect::axes(px(theme::space_m()), px(theme::space_xs())),
+                    column_gap: px(theme::space_m()),
                     border: UiRect::bottom(px(2.0)),
                     ..default()
                 },
@@ -123,15 +128,7 @@ pub fn draw_spectator_hint(
         } else {
             keys_line(&camera.mode, &key_map)
         };
-        commands.spawn((
-            text(
-                &tr("minigame.spectating").to_uppercase(),
-                theme::font_s(),
-                theme::muted(),
-            ),
-            ChildOf(panel),
-        ));
-        commands.spawn((text(&view, theme::font_m(), color), ChildOf(panel)));
+        commands.spawn((text(&view, theme::font_s(), color), ChildOf(panel)));
         commands.spawn((text(&keys, theme::font_s(), theme::muted()), ChildOf(panel)));
     }
 }
