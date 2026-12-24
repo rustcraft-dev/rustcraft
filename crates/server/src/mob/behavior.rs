@@ -167,8 +167,8 @@ pub fn mob_behavior_system(mut world_map: ResMut<ServerWorldMap>, rules: Option<
     } = world_map.as_mut();
     {
         let _span = bevy::log::info_span!("mobs::school").entered();
-        super::swim::school(mobs, awake, chunks.globes(), &mut rand::thread_rng());
-        super::sea_life::gather(mobs, awake, chunks.globes());
+        super::swim::school(mobs, awake, chunks, &mut rand::thread_rng());
+        super::sea_life::gather(mobs, awake, chunks);
         super::sea_life::birds::flock(mobs, awake, chunks.globes());
         for eaten in super::sea_life::hunt(mobs, awake, chunks.globes()) {
             changed_mobs.remove(&eaten);

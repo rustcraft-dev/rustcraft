@@ -9,8 +9,8 @@ use bevy::math::{ops::atan2, IVec3, Quat, Vec3};
 use rand::Rng;
 use shared::{
     messages::PlayerId,
-    players::Player,
-    world::{ChunkMap, Globes, MobAction, MobId, MobKind, MobTarget, ServerMob},
+    players::{movement::is_terrain_loaded, Player},
+    world::{ChunkMap, MobAction, MobId, MobKind, MobTarget, ServerMob},
     TICKS_PER_SECOND,
 };
 
@@ -37,11 +37,13 @@ const SHOAL_SPREAD: f32 = 1.5;
 const WATER_SEARCH: i32 = 4;
 
 /// Sends each fish about to choose a spot back towards its shoal, the middle of the fish of its
-/// kind around it, if it has strayed from it. Only the awake fish (`AwakeMobs`) are looked at.
+/// kind around it, if it has strayed from it. Only the awake fish (`AwakeMobs`) are looked at,
+/// and only those in loaded terrain choose: the others stay still. Every fish of a world is awake
+/// until its first player comes, and a large one holds thousands.
 pub fn school(
     mobs: &mut HashMap<MobId, ServerMob>,
     awake: &AwakeMobs,
-    globes: &Globes,
+    chunks: &ChunkMap,
     rng: &mut impl Rng,
 ) {
     // What the shoals are made of, not the whole fish
@@ -50,8 +52,10 @@ pub fn school(
         .filter(|(_, mob)| mob.kind.is_aquatic() && !mob.kind.is_sea_creature())
         .map(|(id, mob)| {
             // a school draws the fish alone to it, but moves by itself (`super::school`)
-            let choosing =
-                mob.action == MobAction::Idle && mob.action_ticks <= 1 && !mob.is_school();
+            let choosing = mob.action == MobAction::Idle
+                && mob.action_ticks <= 1
+                && !mob.is_school()
+                && is_terrain_loaded(mob.position, chunks);
             (id, mob.kind, mob.position, choosing)
         })
         .collect();
@@ -62,7 +66,7 @@ pub fn school(
         let shoal: Vec<Vec3> = fish
             .iter()
             .filter(|&&(other, fellow_kind, ..)| other != id && fellow_kind == kind)
-            .map(|&(_, _, fellow_at, _)| globes.nearest(position, fellow_at))
+            .map(|&(_, _, fellow_at, _)| chunks.globes().nearest(position, fellow_at))
             .filter(|fellow_at| fellow_at.distance(position) < SHOAL_DISTANCE)
             .collect();
         if shoal.is_empty() {
@@ -220,4 +224,26 @@ pub(super) fn flop(mob: &mut ServerMob, chunks: &ChunkMap, rng: &mut impl Rng) {
     mob.velocity.y *= 0.6;
     mob.velocity.x = towards.x * 2.0;
     mob.velocity.z = towards.z * 2.0;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Before the first player of a world comes, every fish of it is awake and about to choose.
+    #[test]
+    fn a_fish_goes_back_to_its_shoal_in_loaded_terrain_only() {
+        let at = Vec3::new(8.0, 24.0, 8.0);
+        let goes_back = |chunks: &ChunkMap| {
+            let fish = [at, at + Vec3::X * 6.0]
+                .map(|position| ServerMob::new(MobKind::Shoalback, position));
+            let mut mobs: HashMap<MobId, ServerMob> = (0..).zip(fish).collect();
+            let rng = &mut rand::thread_rng();
+            school(&mut mobs, &AwakeMobs::default(), chunks, rng);
+            mobs[&0].action == MobAction::Walk
+        };
+        let loaded = ChunkMap::with_loaded_region(IVec3::ZERO, IVec3::splat(31));
+        assert!(goes_back(&loaded));
+        assert!(!goes_back(&ChunkMap::default()));
+    }
 }

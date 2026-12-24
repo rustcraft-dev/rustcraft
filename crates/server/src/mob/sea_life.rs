@@ -40,7 +40,7 @@ use bevy_ecs::system::{Res, ResMut};
 use rand::Rng;
 use shared::{
     messages::PlayerId,
-    players::Player,
+    players::{movement::is_terrain_loaded, Player},
     world::{
         hostiles::{is_night, Difficulty, Strike},
         BlockHitbox, BlockId, ChunkMap, Globes, MobAction, MobId, MobKind,
@@ -482,14 +482,15 @@ fn leap_on(mob: &mut ServerMob, chunks: &ChunkMap, delta: f32) {
 
 /// Keeps the dolphins of each pod together: a dolphin cruising on its own (`MobAction::Walk`)
 /// farther than `POD_SPREAD` from the middle of the dolphins around it heads back there. Only
-/// the awake ones are looked at, every second of each.
-pub fn gather(mobs: &mut HashMap<MobId, ServerMob>, awake: &AwakeMobs, globes: &Globes) {
+/// the awake ones are looked at, every second of each, in loaded terrain (as in `swim::school`).
+pub fn gather(mobs: &mut HashMap<MobId, ServerMob>, awake: &AwakeMobs, chunks: &ChunkMap) {
     let dolphins: Vec<(MobId, Vec3, bool)> = awake
         .iter(mobs)
         .filter(|(_, mob)| mob.kind == Dolphin)
         .map(|(id, mob)| {
-            let choosing =
-                mob.action == MobAction::Walk && mob.action_ticks % TICKS_PER_SECOND as u32 == 0;
+            let choosing = mob.action == MobAction::Walk
+                && mob.action_ticks % TICKS_PER_SECOND as u32 == 0
+                && is_terrain_loaded(mob.position, chunks);
             (id, mob.position, choosing)
         })
         .collect();
@@ -500,7 +501,7 @@ pub fn gather(mobs: &mut HashMap<MobId, ServerMob>, awake: &AwakeMobs, globes: &
         let pod: Vec<Vec3> = dolphins
             .iter()
             .filter(|&&(other, ..)| other != id)
-            .map(|&(_, at, _)| globes.nearest(position, at))
+            .map(|&(_, at, _)| chunks.globes().nearest(position, at))
             .filter(|at| at.distance(position) < POD_DISTANCE)
             .collect();
         if pod.is_empty() {
