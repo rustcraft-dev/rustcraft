@@ -95,7 +95,7 @@ pub fn dirty() -> bool {
     BUILD_INFO.get().is_some_and(|build| build.dirty)
 }
 
-/// The cargo profile of the binary run: `target/<profile>/client` (release, play, debug,
+/// The cargo profile of the binary run: `target/<profile>/client` (release, dist, play, debug,
 /// bench), or `unknown`.
 fn profile() -> String {
     let exe = std::env::current_exe().ok();
@@ -109,7 +109,7 @@ fn profile() -> String {
         });
     dir.and_then(|dir| dir.file_name())
         .map(|dir| dir.to_string_lossy().into_owned())
-        .filter(|dir| ["debug", "release", "play", "bench"].contains(&dir.as_str()))
+        .filter(|dir| ["debug", "release", "dist", "play", "bench"].contains(&dir.as_str()))
         .unwrap_or_else(|| "unknown".into())
 }
 

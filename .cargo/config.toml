@@ -1,14 +1,16 @@
 # for Linux
 [target.x86_64-unknown-linux-gnu]
 linker = "clang"
-rustflags = [
-    "-C", "link-arg=-fuse-ld=/usr/bin/mold",
-    # (Nightly) Make the current crate share its generic instantiations
-    "-Zshare-generics=y",
-]
+rustflags = ["-C", "link-arg=-fuse-ld=/usr/bin/mold"]
+
+# Off in `dev` too (see [profile.dev]; these flags win over the profile's): with Bevy a shared
+# library, it would export more symbols than a DLL can.
+[target.'cfg(windows)']
+rustflags = ["-Zshare-generics=n"]
 
 [unstable]
 codegen-backend = true
+profile-rustflags = true
 feature-unification = true
 
 # (Nightly) Resolve features over the whole workspace, so that `-p client`, `-p server`
@@ -18,6 +20,10 @@ feature-unification = "workspace"
 
 [profile.dev]
 codegen-backend = "cranelift"
+# (Nightly) Make the current crate share its generic instantiations: faster builds. Only here: a
+# generic function shared between crates is not inlined, and the game ran a tenth more
+# instructions with it in `play` and `release`.
+rustflags = ["-Zshare-generics=y"]
 
 [profile.dev.package."*"]
 codegen-backend = "llvm"

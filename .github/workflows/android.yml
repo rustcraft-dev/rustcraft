@@ -51,8 +51,8 @@ on:
       profile:
         description: The Cargo profile of the library
         type: choice
-        options: [release, play]
-        default: release
+        options: [dist, release, play]
+        default: dist
 
 concurrency:
   group: android-${{ github.ref }}
@@ -147,7 +147,7 @@ jobs:
       env:
         RUSTCRAFT_VERSION: ${{ needs.plan.outputs.version }}
         RUSTCRAFT_COMMIT_FULL: ${{ needs.plan.outputs.commit }}
-        PROFILE: ${{ inputs.profile || 'release' }}
+        PROFILE: ${{ inputs.profile || 'dist' }}
         RUSTCRAFT_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.RUSTCRAFT_ANDROID_KEYSTORE_PASSWORD }}
         RUSTCRAFT_ANDROID_KEY_ALIAS: ${{ secrets.RUSTCRAFT_ANDROID_KEY_ALIAS }}
         RUSTCRAFT_ANDROID_KEY_PASSWORD: ${{ secrets.RUSTCRAFT_ANDROID_KEY_PASSWORD }}

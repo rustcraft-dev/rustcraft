@@ -137,6 +137,14 @@ inherits = "release"
 incremental = true
 codegen-units = 256
 
+# What the players get: the game and the server of the archives, of the server's image and of the
+# phones. As `release`, with the crates optimised together (thin LTO). Slow to build, so not
+# `release` itself, which the tests and the benchmarks build.
+[profile.dist]
+inherits = "release"
+lto = "thin"
+codegen-units = 1
+
 # The browser game served at play.rustcraft.dev (`tools/dev/web-build.sh --dist`, which the CI
 # runs): thin LTO, without the names of its functions (76 MB of the `play` build's 201 MB
 # module). A fat LTO over one codegen unit saves about 1 MB of the 12 MB the module weighs in

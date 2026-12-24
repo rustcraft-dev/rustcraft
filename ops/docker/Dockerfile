@@ -52,9 +52,9 @@ ARG RUSTCRAFT_BRANCH
 RUN --mount=type=cache,target=/root/.cargo/registry \
     --mount=type=cache,target=/root/.cargo/git \
     --mount=type=cache,target=/app/target \
-    cargo build --release --no-default-features -p server --bin server \
+    cargo build --profile dist --no-default-features -p server --bin server \
     --config 'resolver.feature-unification="selected"' \
-    && cp target/release/server /rustcraft-server \
+    && cp target/dist/server /rustcraft-server \
     && sh tools/dev/build-mods.sh \
     && cp -r assets/content /content \
     && rm -rf /content/*/mod \

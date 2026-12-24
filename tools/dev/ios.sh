@@ -114,7 +114,7 @@ build() {
         [ -f "$manifest" ] && packs+=("$(basename "$(dirname "$(dirname "$manifest")")")")
     done
     if [ ${#packs[@]} -gt 0 ]; then
-        if [ "$profile" = release ]; then
+        if [ "$profile" != play ]; then
             tools/dev/build-mods.sh "${packs[@]}"
         else
             tools/dev/build-mods.sh --play "${packs[@]}"

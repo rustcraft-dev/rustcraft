@@ -62,12 +62,12 @@ play *args: create-game-folders (build-mods "--play")
         --game-folder-path {{root}}/.run/client-1 \
         --assets-folder-path {{root}}/assets {{args}}
 
-# The `release` profile, Bevy linked statically, no file watchers, the mods with their LTO. Slow
-# to rebuild (1 to 3 min after an edit): iterate with `just play`. Extra arguments go to the client.
+# The `dist` profile, Bevy linked statically, no file watchers, the mods with their LTO. Very slow
+# to rebuild (LTO): iterate with `just play`. Extra arguments go to the client.
 # Runs the client as the players get it, for the best frame rate.
 play-release *args: create-game-folders build-mods
-    @echo "[just play-release] building & launching client (profile=release)..."
-    cargo run --release --no-default-features --package rustcraft-game --bin client -- \
+    @echo "[just play-release] building & launching client (profile=dist)..."
+    cargo run --profile dist --no-default-features --package rustcraft-game --bin client -- \
         --game-folder-path {{root}}/.run/client-1 \
         --assets-folder-path {{root}}/assets {{args}}
 
@@ -94,7 +94,7 @@ server *args: create-game-folders (build-mods "--play")
         --port 8000 --game-folder-path {{root}}/.run/server {{args}}
 
 generate-release-folder: build-mods
-    tools/dev/cargo.sh build --release --no-default-features
+    tools/dev/cargo.sh build --profile dist --no-default-features
 
     # create folder
     mkdir -p release
@@ -116,8 +116,8 @@ generate-release-folder: build-mods
     cp docs/ASSETS.md release/
 
     # copy paste binaries 
-    cp target/release/client release/bin/rustcraft
-    cp target/release/server release/bin/rustcraft-server
+    cp target/dist/client release/bin/rustcraft
+    cp target/dist/server release/bin/rustcraft-server
 
     # the launcher of the desktop, which names the icon in assets/icons/hicolor
     if [ "$(uname -s)" = Linux ]; then cp ops/linux/rustcraft.desktop release/; fi
@@ -125,7 +125,7 @@ generate-release-folder: build-mods
 generate-release-folder-server: build-mods
     RUSTCRAFT_COMMIT="${RUSTCRAFT_COMMIT:-$(git rev-parse --short HEAD 2>/dev/null || echo unknown)}" \
     RUSTCRAFT_BRANCH="${RUSTCRAFT_BRANCH:-$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)}" \
-    tools/dev/cargo.sh build --release --no-default-features --bin server
+    tools/dev/cargo.sh build --profile dist --no-default-features --bin server
 
     # create folder
     mkdir -p release
@@ -143,7 +143,7 @@ generate-release-folder-server: build-mods
     cp LICENSE.txt release/
 
     # copy paste binaries 
-    cp target/release/server release/bin/rustcraft-server
+    cp target/dist/server release/bin/rustcraft-server
 
 # The tasks of the repository written in Rust (tools/xtask), also `cargo xtask <task>`:
 #   just xtask changelog          checks the fragments of changelog.d/ and prints the next version
