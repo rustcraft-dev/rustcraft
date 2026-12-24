@@ -10,6 +10,8 @@
 //! that never gets in). The lines also carry the in-process server's loop times
 //! (`server::perf`) and the mobs on both sides. The connections dropped are in the log
 //! ("connecting to it again"): the session replaces the client in the frame it drops, unseen here.
+//! `RUSTCRAFT_PERF_MENU=S` plays the world S seconds after the launch, as a player who looks for it
+//! in the menus, which make its pipelines meanwhile (`world::warm_up`).
 //!
 //! `RUSTCRAFT_PRESENT` (`immediate`, `mailbox`, `fifo`, default `immediate`) and
 //! `RUSTCRAFT_WINDOW` (`WxH`) set the window; `RUSTCRAFT_PERF_HIDE=liquid` hides the liquid
@@ -284,7 +286,8 @@ fn frame_end(
         if menu.is_some_and(|m| *m.get() == MenuState::Main) {
             probe.menu_frames += 1;
         }
-        if probe.menu_frames == 30 {
+        let waited = env_secs("RUSTCRAFT_PERF_MENU").is_none_or(|menu| t >= menu);
+        if probe.menu_frames >= 30 && waited {
             if let Some(adapter) = &adapter {
                 let line = json!({"adapter": format!("{:?}", &***adapter)});
                 probe.out.write_all(format!("{line}\n").as_bytes()).unwrap();

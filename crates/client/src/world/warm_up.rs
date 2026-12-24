@@ -19,13 +19,14 @@ use crate::portal::{BODY_LAYER, PORTAL_CHUNKS_LAYER, TURNED_AWAY_LAYER};
 use crate::state::GameState;
 use crate::world::arrival::RenderReadiness;
 use crate::world::celestial::{CelestialMaterial, SkyLight};
+use crate::world::chart::table_image;
 use crate::world::clouds::material::CloudMaterial;
 use crate::world::clouds::mesh::{quads_mesh, Quad};
 use crate::world::meshing::{liquid_mesh, packed_square, LiquidFaces};
 use crate::world::overcast::SkyTintMaterial;
 use crate::world::render_scale::view_image;
 use crate::world::{
-    GlobalMaterial, GraphicsSettings, MaterialResource, Multisampling, ShaderQuality,
+    ChunkMaterial, GlobalMaterial, GraphicsSettings, MaterialResource, Multisampling, ShaderQuality,
 };
 
 /// How many frames the renderer draws the warm-up at least, before it may find that it made
@@ -98,6 +99,7 @@ pub fn warm_up_plugin(app: &mut App) {
 #[derive(SystemParam)]
 struct WarmUpAssets<'w> {
     materials: Res<'w, MaterialResource>,
+    chunks: ResMut<'w, Assets<ChunkMaterial>>,
     meshes: ResMut<'w, Assets<Mesh>>,
     images: ResMut<'w, Assets<Image>>,
     celestial: ResMut<'w, Assets<CelestialMaterial>>,
@@ -147,10 +149,10 @@ fn warm_up_pipelines(
 }
 
 /// Spawns the camera of the world, under the menus, the light of the sky and, in front of the
-/// camera, a face of each material the world is drawn with on entering it: the terrain, the
-/// liquids, the sun, the moon and the stars, the tint of the sky of the biomes, and the clouds;
-/// the sky, the horizon, the haze, the rain and the veils come with the camera. `false` while the
-/// materials of the terrain are not made yet.
+/// camera, a face of each material the world is drawn with on entering it: the terrain and the
+/// liquids, of a flat world and of a round one (`ChunkKey`), the sun, the moon and the stars, the
+/// tint of the sky of the biomes, and the clouds; the sky, the horizon, the haze, the rain and the
+/// veils come with the camera. `false` while the materials of the terrain are not made yet.
 fn spawn_warm_up(
     graphics: &GraphicsSettings,
     view: &ViewSettings,
@@ -199,23 +201,36 @@ fn spawn_warm_up(
     let before =
         |x: f32| Transform::from_xyz(x, -0.5, -3.0).with_rotation(Quat::from_rotation_x(FRAC_PI_2));
     let solid = assets.meshes.add(solid);
-    for (material, x) in [(opaque, -1.5), (blocks, 0.0)] {
-        commands.spawn((
+    // The blocks lying as items, the lids of the chests and the liquids are not packed
+    let unpacked = assets.meshes.add(liquid);
+    let mut faces = vec![
+        (solid.clone(), opaque.clone()),
+        (solid, blocks.clone()),
+        (unpacked.clone(), blocks.clone()),
+        (unpacked, liquids.clone()),
+    ];
+    let ball = assets.images.add(table_image(UVec2::new(1, 6)));
+    for (mesh, material) in faces.clone() {
+        if let Some(mut round) = assets.chunks.get(&material).cloned() {
+            round.extension.ball = Some(ball.clone());
+            faces.push((mesh, assets.chunks.add(round)));
+        }
+    }
+    for (i, (mesh, material)) in faces.into_iter().enumerate() {
+        let liquid = (assets.chunks.get(&material))
+            .is_some_and(|material| material.extension.shading.liquid != 0);
+        let mut face = commands.spawn((
             warm_up(),
-            Mesh3d(solid.clone()),
-            MeshMaterial3d(material.clone()),
+            Mesh3d(mesh),
+            MeshMaterial3d(material),
             aabb,
             NoAutoAabb,
-            before(x),
+            before(i as f32 * 0.4 - 1.5),
         ));
+        if liquid {
+            face.insert(NotShadowCaster);
+        }
     }
-    commands.spawn((
-        warm_up(),
-        Mesh3d(assets.meshes.add(liquid)),
-        MeshMaterial3d(liquids.clone()),
-        NotShadowCaster,
-        before(1.5),
-    ));
     let quad = assets.meshes.add(Rectangle::new(1.0, 1.0));
     commands.spawn((
         warm_up(),
@@ -280,6 +295,7 @@ mod tests {
         app.add_plugins((MinimalPlugins, StatesPlugin, AssetPlugin::default()))
             .init_asset::<Mesh>()
             .init_asset::<Image>()
+            .init_asset::<ChunkMaterial>()
             .init_asset::<CelestialMaterial>()
             .init_asset::<CloudMaterial>()
             .init_asset::<SkyTintMaterial>()

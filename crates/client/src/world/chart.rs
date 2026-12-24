@@ -149,6 +149,20 @@ impl Ball {
     }
 }
 
+/// An empty texture for the tables of balls, `size.x` nodes wide, of `size.y` layers: six a ball.
+pub fn table_image(size: UVec2) -> Image {
+    Image::new_uninit(
+        Extent3d {
+            width: size.x,
+            height: size.x,
+            depth_or_array_layers: size.y,
+        },
+        TextureDimension::D2,
+        TextureFormat::Rgba32Float,
+        RenderAssetUsages::RENDER_WORLD,
+    )
+}
+
 /// The texture of the tables of the balls of the charts, as the shader reads them (`ball_table`
 /// in `chart.wesl`): a texel a node, a layer a face, six layers a slot of chart (`CHART_SLOTS`),
 /// as wide as the widest ball of the world. It is made once for the world, and a slot is written
@@ -199,17 +213,7 @@ impl BallTable {
             .max(6 * used);
         let size = UVec2::new(side as u32, layers as u32);
         if self.image.as_ref().map(|(_, size)| *size) != Some(size) {
-            let image = Image::new_uninit(
-                Extent3d {
-                    width: size.x,
-                    height: size.x,
-                    depth_or_array_layers: size.y,
-                },
-                TextureDimension::D2,
-                TextureFormat::Rgba32Float,
-                RenderAssetUsages::RENDER_WORLD,
-            );
-            self.image = Some((images.add(image), size));
+            self.image = Some((images.add(table_image(size)), size));
             self.held = default();
         }
         let Some((image, _)) = &self.image else {
