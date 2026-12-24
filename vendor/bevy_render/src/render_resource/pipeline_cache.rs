@@ -399,8 +399,18 @@ impl PipelineCache {
     /// Wait for a render pipeline to finish compiling.
     #[inline]
     pub fn block_on_render_pipeline(&mut self, id: CachedRenderPipelineId) {
-        if self.pipelines.len() <= id.id() {
-            self.process_queue();
+        // Rustcraft: made here, before those queued with it, which are made one after the other:
+        // the frame waited for them all
+        self.take_new_pipelines();
+        let pipeline = &self.pipelines[id.id()];
+        if let (CachedPipelineState::Queued, PipelineDescriptor::RenderPipelineDescriptor(of)) =
+            (&pipeline.state, &pipeline.descriptor)
+        {
+            let descriptor = *of.clone();
+            let sync = mem::replace(&mut self.synchronous_pipeline_compilation, true);
+            let state = self.start_create_render_pipeline(id.id(), descriptor);
+            self.synchronous_pipeline_compilation = sync;
+            self.pipelines[id.id()].state = state;
         }
 
         let state = &mut self.pipelines[id.id()].state;
@@ -878,26 +888,27 @@ impl PipelineCache {
     ///
     /// [`RenderSystems::Render`]: crate::RenderSystems::Render
     pub fn process_queue(&mut self) {
-        let mut waiting_pipelines = mem::take(&mut self.waiting_pipelines);
+        self.take_new_pipelines();
+        let waiting_pipelines = mem::take(&mut self.waiting_pipelines);
         let mut pipelines = mem::take(&mut self.pipelines);
-
-        {
-            let mut new_pipelines = self
-                .new_pipelines
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            for new_pipeline in new_pipelines.drain(..) {
-                let id = pipelines.len();
-                pipelines.push(new_pipeline);
-                waiting_pipelines.insert(id);
-            }
-        }
 
         for id in waiting_pipelines {
             self.process_pipeline(&mut pipelines[id], id);
         }
 
         self.pipelines = pipelines;
+    }
+
+    /// Rustcraft: the pipelines queued since the last time, given their places, not started yet.
+    fn take_new_pipelines(&mut self) {
+        let mut new_pipelines = self
+            .new_pipelines
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        for new_pipeline in new_pipelines.drain(..) {
+            self.waiting_pipelines.insert(self.pipelines.len());
+            self.pipelines.push(new_pipeline);
+        }
     }
 
     fn process_pipeline(&mut self, cached_pipeline: &mut CachedPipeline, id: usize) {

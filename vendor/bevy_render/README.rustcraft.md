@@ -14,6 +14,10 @@ by `[patch.crates-io]` in the root `Cargo.toml`. Each change is marked `Rustcraf
 - `src/render_resource/pipeline_cache.rs` (`set_driver_cache`): the pipelines are compiled with the
   `wgpu::PipelineCache` it is given, which the client keeps on disk
   (`crates/client/src/kept_pipelines.rs`). Bevy gives the driver none.
+- `src/render_resource/pipeline_cache.rs` (`block_on_render_pipeline`, `take_new_pipelines`): the
+  pipeline a frame waits for (the last blit of each new camera) is made at once by the thread that
+  waits. Bevy queued it behind all those asked for in the same frame, whose shaders are put
+  together one at a time: the game froze for 1 s when it opened.
 
 To update it, copy the sources of the new version (without `Cargo.toml.orig`), apply the changes
 again, and drop each one Bevy makes itself.

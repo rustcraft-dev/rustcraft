@@ -107,8 +107,9 @@ struct WarmUpAssets<'w> {
     sky_tints: ResMut<'w, Assets<SkyTintMaterial>>,
 }
 
-/// Draws the warm-up once the materials of the world are made, until the renderer made every
-/// pipeline it draws with, and draws it again when the settings change.
+/// Draws the warm-up once the materials of the world and the pipelines of the menus are made,
+/// until the renderer made every pipeline it draws with, and draws it again when the settings
+/// change.
 fn warm_up_pipelines(
     graphics: Res<GraphicsSettings>,
     view: Res<ViewSettings>,
@@ -140,7 +141,8 @@ fn warm_up_pipelines(
         }
         return;
     }
-    if warmed.made_for == Some(wanted) {
+    // Those of the menus first: the pipelines are made one after the other
+    if warmed.made_for == Some(wanted) || !readiness.settled_since(0) {
         return;
     }
     if spawn_warm_up(&graphics, &view, &mut assets, &mut commands) {
@@ -289,7 +291,7 @@ mod tests {
     use super::*;
     use crate::world::arrival::QUIET_FRAMES as QUIET;
 
-    /// A client in the menus, with a renderer that drew no frame.
+    /// A client in the menus, whose renderer made the pipelines of the menus.
     fn app() -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin, AssetPlugin::default()))
@@ -305,7 +307,7 @@ mod tests {
             .init_resource::<RenderReadiness>()
             .init_resource::<MaterialResource>()
             .add_plugins(warm_up_plugin);
-        app.world().resource::<RenderReadiness>().pretend(0, 0);
+        (app.world().resource::<RenderReadiness>()).pretend(QUIET, QUIET);
         app
     }
 
@@ -361,6 +363,17 @@ mod tests {
         // Made, and not drawn again
         draw_quietly(&mut app, QUIET);
         assert_eq!(drawn(&mut app), 0);
+    }
+
+    #[test]
+    fn the_pipelines_of_the_menus_are_made_first() {
+        let mut app = app();
+        (app.world().resource::<RenderReadiness>()).pretend(QUIET, 0);
+        make_the_materials(&mut app);
+        app.update();
+        assert_eq!(drawn(&mut app), 0);
+        draw_quietly(&mut app, QUIET);
+        assert_eq!(cameras(&mut app), 1);
     }
 
     #[test]
