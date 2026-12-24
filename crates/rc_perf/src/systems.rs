@@ -388,7 +388,11 @@ struct Timer {
 
 fn timer(side: Side, label: &str) -> Box<dyn ScheduleTimer> {
     Box::new(Timer {
-        label: label.to_string(),
+        // (a name of the report has one place: the client has schedules of the same names)
+        label: match side {
+            Side::Server => format!("server {label}"),
+            _ => label.to_string(),
+        },
         place: match (side, label) {
             (Side::Main, label) => Place::of_main_schedule(label),
             (Side::Render, "ExtractSchedule") => Place::Extract,
@@ -791,6 +795,7 @@ mod tests {
         fn placed() {}
         fn run_fixed_main_schedule() {}
         take_seconds();
+        let mut conditions = Vec::new();
         for (side, expected) in [
             (Side::Main, Place::Post),
             (Side::Render, Place::Render),
@@ -800,8 +805,18 @@ mod tests {
                 schedules.add_systems(PostUpdate, placed);
             })
             .run_schedule(PostUpdate);
-            assert_eq!(second(&take_seconds(), "::placed").place, expected);
+            let seconds = take_seconds();
+            assert_eq!(second(&seconds, "::placed").place, expected);
+            conditions.extend(
+                seconds
+                    .into_iter()
+                    .map(|s| s.name)
+                    .filter(|name| name.ends_with("[conditions]")),
+            );
         }
+        // the report keeps one place by name
+        let server = conditions.pop().expect("the server's conditions");
+        assert!(!conditions.contains(&server), "{server}");
         timed_world(Side::Main, |schedules| {
             schedules.add_systems(TestSchedule, (placed, run_fixed_main_schedule));
         })
