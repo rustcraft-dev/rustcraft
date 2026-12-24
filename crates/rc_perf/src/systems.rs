@@ -1,51 +1,41 @@
-//! The time of each system, from the spans Bevy opens around every run of a system (its `trace`
-//! feature), and of the spans our own crates open (`info_span!` in `client`, `server`,
-//! `shared`). A layer of the log adds each run's time to the span's name while the measures are
-//! on (`rc_core::perf`); the report drains the totals once a second and at each frame's end.
+//! The time of each system, and of the spans our own crates open (`info_span!` in `client`,
+//! `server`, `shared`), while the measures are on (`rc_core::perf`). The report drains the totals
+//! once a second and at each frame's end.
 //!
-//! Every other span is refused when its call site registers: Bevy's spans of schedules, of
-//! conditions cost nothing then. A system's span is made once, when the system is added, and
-//! only if the report was on when the game started (`want_spans`, from `main`): otherwise Bevy
-//! holds an empty span, which costs nothing. Made, a run costs its enter and exit (`span_cost`).
+//! The systems are timed by the executor of their schedule (`ScheduleTimer`, which our copy of
+//! `bevy_ecs` adds: `vendor/bevy_ecs/README.rustcraft.md`), given to every schedule by
+//! `rc_core::perf::one_system_at_a_time` when the report was on as the game started
+//! (`want_spans`). A thousand systems run on the main thread each frame, most of a few
+//! microseconds: the spans Bevy opens around each, through the log, took a tenth of the frame.
+//! Here a run costs one reading of the processor's counter (`clock`) and three writes, side by
+//! side with those of the systems run before and after it (`Slot`).
 //!
-//! A thousand systems run on the main thread each frame, and a run's enter and exit missed the
-//! caches several times: their spans must not be looked up in the registry, whose slab and locks
-//! miss the caches between two systems. Each thread keeps the timing of the systems' spans it
-//! entered by span id, side by side (`Known`), and the timing of a span entered rides with it
-//! until it is left (`Entered`). Nor do they go through the log's stack (the registry, the
-//! filter, each layer): the app's systems are made under a dispatcher of ours (`SystemSpans`)
-//! that times their enters and exits itself and hands everything else to the log's stack. And
-//! the clock is the processor's counter where it can be (`clock`). `frame_span_cost` measures a
-//! frame's worth; `bench_schedule_steps` with `BENCH_SPANS_MODES` (the client's) what the
-//! spans cost the main schedule's steps, against none, in one run (`BENCH_MODE`).
-//!
-//! The commands a system queued are timed when they are applied, as `<system> [commands]`.
-//! A system that runs a schedule (`run_fixed_main_schedule`, the state transitions) includes
-//! the systems it runs.
+//! The commands a system queued are timed when they are applied, as `<system> [commands]`, and the
+//! conditions of a schedule's systems together, as `<schedule> [conditions]`. A system that runs a
+//! schedule (`run_fixed_main_schedule`, the state transitions) counts for its own time alone. What
+//! an observer does counts for the system or the commands that triggered it.
 //!
 //! Where each system runs (`Place`): the step of the main schedule whose schedule holds it, the
-//! render world, or elsewhere (the integrated server, our spans outside systems). Read from the
-//! schedules of both worlds once they run (`learn_places`), so that the systems of a slow frame
-//! are told by step. A system of the main schedule tells `rc_core::perf` while it runs, so that
-//! the zones it runs count as the main schedule's.
+//! render world, or elsewhere (the integrated server). The main schedule tells `rc_core::perf`
+//! while it runs, so that the zones it runs count as its own.
+//!
+//! The spans are timed by a layer of the log (`SystemTimes`), which refuses every other span when
+//! its call site registers: Bevy's, of the systems and the schedules, cost nothing then. It also
+//! times the stages of the render trace (`render_trace`).
 
-use std::any::TypeId;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::fmt::Debug;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 
-use bevy::app::{App, Plugin};
-use bevy::ecs::schedule::Schedules;
-use bevy::ecs::world::World;
-use bevy::log::tracing::field::{Field, Visit};
-use bevy::log::tracing::level_filters::LevelFilter;
+use bevy::ecs::schedule::ScheduleTimer;
 use bevy::log::tracing::subscriber::Interest;
-use bevy::log::tracing::{dispatcher, span, Dispatch, Event, Metadata, Subscriber};
+use bevy::log::tracing::{span, Metadata, Subscriber};
 use bevy::log::tracing_subscriber::layer::Context;
 use bevy::log::tracing_subscriber::registry::LookupSpan;
-use bevy::log::tracing_subscriber::{Layer, Registry};
+use bevy::log::tracing_subscriber::Layer;
+use bevy::utils::prelude::DebugName;
+use rc_core::perf::Side;
 
 use super::recorder::PHASE_NAMES;
 
@@ -65,34 +55,14 @@ pub enum Place {
     Extract,
     /// The render world, on its own thread beside the main schedule.
     Render,
-    /// A system that runs a schedule: its time is that of the systems it runs.
+    /// A system that runs a schedule, which times its own systems.
     Wrapper,
-    /// The integrated server, our spans outside systems, a system not seen in a schedule.
+    /// The integrated server, our spans.
     #[default]
     Elsewhere = 10,
 }
 
 impl Place {
-    const ALL: [Place; 10] = [
-        Place::Elsewhere,
-        Place::First,
-        Place::Fixed,
-        Place::Update,
-        Place::Post,
-        Place::Last,
-        Place::MainOther,
-        Place::Extract,
-        Place::Render,
-        Place::Wrapper,
-    ];
-
-    fn from_u8(value: u8) -> Self {
-        Self::ALL
-            .into_iter()
-            .find(|place| *place as u8 == value)
-            .unwrap_or_default()
-    }
-
     /// Whether its systems hold the main schedule back.
     pub fn is_main(self) -> bool {
         matches!(
@@ -144,7 +114,7 @@ impl Place {
     }
 }
 
-/// Systems that run schedules: their time is that of the systems they run.
+/// Systems that run schedules, which time their own systems.
 pub const WRAPPERS: [&str; 8] = [
     "run_fixed_main_schedule",
     "run_render_schedule",
@@ -160,14 +130,10 @@ pub fn is_wrapper(name: &str) -> bool {
     WRAPPERS.iter().any(|w| name.contains(w))
 }
 
-/// The runs of one name. Made once per name and kept for the whole run (`timing_named`).
-#[derive(Default)]
+/// The runs of one name in one place. Made once and kept for the whole run (`timing_named`).
 struct Timing {
     name: String,
-    /// A `Place` as `u8`.
-    place: AtomicU8,
-    /// Of a span of another app (`on_main_thread`): always `Place::Elsewhere`.
-    elsewhere: bool,
+    place: Place,
     total_ns: AtomicU64,
     calls: AtomicU32,
     max_ns: AtomicU64,
@@ -176,13 +142,30 @@ struct Timing {
     render_stage: Option<usize>,
 }
 
+impl Timing {
+    fn add(&self, ns: u64, calls: u32, max_ns: u64) {
+        self.total_ns.fetch_add(ns, Ordering::Relaxed);
+        self.calls.fetch_add(calls, Ordering::Relaxed);
+        self.max_ns.fetch_max(max_ns, Ordering::Relaxed);
+    }
+
+    fn add_to_frame(&self, frame: u64, ns: u64) {
+        let _ = self
+            .frame_ns
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |kept| {
+                Some(FrameNs::add(kept, frame, ns))
+            });
+    }
+}
+
 /// The number of the frame being timed, in the low `FrameNs::FRAME_BITS` bits: a name's time in a
 /// frame is kept with the frame's number, so that a new frame starts over without a write to
 /// each of the thousands of names (`next_frame`), and is read only for a slow frame
 /// (`take_frame`).
 static FRAME: AtomicU64 = AtomicU64::new(0);
 
-/// A name's time in a frame: the frame's number in the high bits, its ns in the low ones.
+/// A name's time in a frame: the frame's number in the high bits, its ns (its ticks of the clock
+/// in a `Slot`) in the low ones.
 struct FrameNs;
 
 impl FrameNs {
@@ -216,25 +199,24 @@ impl FrameNs {
     }
 }
 
-/// Whether the spans of the systems are made: set before the systems are added.
+/// Whether the systems and the spans are timed: set before the schedules are.
 static SPANS_WANTED: AtomicBool = AtomicBool::new(false);
 
-/// Makes the spans of the systems added from now on, to be timed.
+/// Times the systems of the schedules set up from now on, and the spans made from now on.
 pub fn want_spans(on: bool) {
     SPANS_WANTED.store(on, Ordering::Relaxed);
-    MAIN_THREAD.with(|main| main.set(true));
-    // the clock is chosen before any span is timed, not in a system's first run
+    rc_core::perf::time_systems(on.then_some(timer));
+    // the clock is chosen before anything is timed, not in a system's first run
     if on {
         clock::ns(0);
     }
 }
 
-/// The clock of the spans' runs: the processor's time stamp counter where the system keeps time
-/// with it, and `Instant` elsewhere. A thousand systems a frame read it twice each: `Instant` on
+/// The clock of the systems' runs: the processor's time stamp counter where the system keeps time
+/// with it, and `Instant` elsewhere. A thousand systems a frame each read it: `Instant` on
 /// Linux waits for the loads before it to complete (a fenced read of the counter, then the
 /// kernel's page of time), about 20 ns and the misses of the system's last loads.
 mod clock {
-    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::OnceLock;
     use web_time::Instant;
 
@@ -242,9 +224,6 @@ mod clock {
     static SCALE: OnceLock<Option<u64>> = OnceLock::new();
     /// Since when `Instant` counts, where the counter is not read.
     static EPOCH: OnceLock<Instant> = OnceLock::new();
-    /// `Instant` even where the counter is read: a benchmark's comparison of the two.
-    #[doc(hidden)]
-    pub static BENCH_INSTANT: AtomicBool = AtomicBool::new(false);
 
     /// The scale of the counter where it can stand for the time: invariant (its rate does not
     /// follow the cores' frequency) and the kernel's own clock source, which it is only where it
@@ -287,7 +266,7 @@ mod clock {
     #[inline]
     pub(super) fn now() -> u64 {
         #[cfg(all(target_arch = "x86_64", target_os = "linux"))]
-        if scale().is_some() && !BENCH_INSTANT.load(Ordering::Relaxed) {
+        if scale().is_some() {
             // SAFETY: reading the counter has no requirement
             #[allow(unused_unsafe)]
             return unsafe { std::arch::x86_64::_rdtsc() };
@@ -299,141 +278,200 @@ mod clock {
     #[inline]
     pub(super) fn ns(ticks: u64) -> u64 {
         match scale() {
-            Some(scale) if !BENCH_INSTANT.load(Ordering::Relaxed) => {
-                ((u128::from(ticks) * u128::from(scale)) >> 32) as u64
-            }
-            _ => ticks,
+            Some(scale) => ((u128::from(ticks) * u128::from(scale)) >> 32) as u64,
+            None => ticks,
         }
     }
 }
 
-#[doc(hidden)]
-pub use clock::BENCH_INSTANT;
-
-thread_local! {
-    /// Whether this thread builds the app, its main and render worlds (the one that called
-    /// `want_spans`): a system made on another thread is of another app, as the integrated
-    /// server's, whose systems of Bevy bear the same names as the client's.
-    static MAIN_THREAD: Cell<bool> = const { Cell::new(false) };
-}
-
-fn on_main_thread() -> bool {
-    MAIN_THREAD.with(Cell::get)
-}
-
-/// Every name timed so far, and the same by name (two spans of one name share it).
+/// Every name timed so far.
 static TIMINGS: Mutex<Vec<&'static Timing>> = Mutex::new(Vec::new());
-/// By name, and whether made off the main thread (`on_main_thread`).
-static BY_NAME: Mutex<Option<HashMap<(String, bool), &'static Timing>>> = Mutex::new(None);
-/// The place of each system seen in a schedule (`learn_places`).
-static PLACES: Mutex<Option<HashMap<String, Place>>> = Mutex::new(None);
+/// The same by name and place (two systems of one name in one place share it).
+static BY_NAME: Mutex<Option<HashMap<(String, Place), &'static Timing>>> = Mutex::new(None);
+/// What the systems of each schedule add up (`Slots`), drained by `timings_read`.
+static SCHEDULES: Mutex<Vec<TimedSchedule>> = Mutex::new(Vec::new());
 
-/// What a span is timed as: kept in its extensions, and by the threads that enter it (`Known`).
-#[derive(Clone, Copy)]
-struct Timed {
-    timing: &'static Timing,
-    /// A system's span (`system`, `system_commands`), rather than a zone of ours or a stage of
-    /// the render trace.
-    system: bool,
+/// The runs of one system of one schedule since it was built, which only the thread that runs the
+/// schedule adds to: plain writes, no locked ones. In ticks of the clock.
+#[derive(Default)]
+struct Slot {
+    total: AtomicU64,
+    /// Zeroed by the reader, as `frame`. A run ending at that very moment may count again: not
+    /// worth a locked write at each run.
+    max: AtomicU64,
+    /// The time of the frame numbered in its high bits (`FrameNs`).
+    frame: AtomicU64,
+    calls: AtomicU32,
+}
+
+impl Slot {
+    #[inline]
+    fn add(&self, ticks: u64) {
+        const RELAXED: Ordering = Ordering::Relaxed;
+        self.total.store(self.total.load(RELAXED) + ticks, RELAXED);
+        self.calls
+            .store(self.calls.load(RELAXED).wrapping_add(1), RELAXED);
+        if ticks > self.max.load(RELAXED) {
+            self.max.store(ticks, RELAXED);
+        }
+        let frame = FrameNs::add(self.frame.load(RELAXED), FrameNs::current(), ticks);
+        self.frame.store(frame, RELAXED);
+    }
+}
+
+/// The slots of a schedule: its conditions', its systems' in the order they run, then those of
+/// the commands of the systems that queue some.
+type Slots = Arc<[Slot]>;
+
+/// A schedule being timed, as the reader sees it.
+struct TimedSchedule {
+    slots: Slots,
+    /// What each slot is timed as, and its total and its runs when last read.
+    read: Vec<(&'static Timing, u64, u32)>,
+}
+
+impl TimedSchedule {
+    /// Adds what its systems ran since last read to their names.
+    fn drain(&mut self, frame: u64) {
+        const RELAXED: Ordering = Ordering::Relaxed;
+        for (slot, (timing, total, calls)) in self.slots.iter().zip(&mut self.read) {
+            let calls_now = slot.calls.load(RELAXED);
+            if calls_now == *calls {
+                continue;
+            }
+            let total_now = slot.total.load(RELAXED);
+            timing.add(
+                clock::ns(total_now - *total),
+                calls_now.wrapping_sub(*calls),
+                clock::ns(slot.max.swap(0, RELAXED)),
+            );
+            (*total, *calls) = (total_now, calls_now);
+            let ticks = FrameNs::of(slot.frame.swap(0, RELAXED), frame);
+            if ticks > 0 {
+                timing.add_to_frame(frame, clock::ns(ticks));
+            }
+        }
+    }
+}
+
+/// Every name timed so far, with what the systems ran up to now.
+fn timings_read() -> MutexGuard<'static, Vec<&'static Timing>> {
+    let frame = FrameNs::current();
+    SCHEDULES.lock().unwrap().retain_mut(|schedule| {
+        // asked first: a schedule let go of right after is drained whole the next time
+        let timed = Arc::strong_count(&schedule.slots) > 1;
+        schedule.drain(frame);
+        timed
+    });
+    TIMINGS.lock().unwrap()
 }
 
 thread_local! {
-    /// The spans entered on this thread and not yet left, with when, and the time of the systems
-    /// run inside them (ns), which is not theirs (`on_exit`); and the systems' spans this thread
-    /// entered (`Known`).
-    static THREAD: RefCell<(Vec<Entered>, Known)> = const {
-        RefCell::new((
-            Vec::new(),
-            Known {
-                by_id: Vec::new(),
-                closed: 0,
-            },
-        ))
-    };
+    /// The time of every system this thread ran, since it started (in ticks of the clock): what it
+    /// grew by during a system or a span is the time of the systems run inside.
+    static SYSTEMS_TICKS: Cell<u64> = const { Cell::new(0) };
+    /// The spans entered on this thread and not yet left.
+    static SPANS: RefCell<Vec<Entered>> = const { RefCell::new(Vec::new()) };
 }
 
-/// A span entered on this thread (`THREAD`), with what it is timed as.
-struct Entered {
-    id: u64,
-    timed: Option<Timed>,
-    /// When, in ticks of the clock (`clock`).
+/// Times the systems of a schedule.
+struct Timer {
+    label: String,
+    place: Place,
+    slots: Slots,
+    /// The slot of the commands of each system that queues some.
+    commands: Vec<u32>,
+    /// When the last stretch of time ended, and `SYSTEMS_TICKS` then.
     at: u64,
-    nested_ns: u64,
+    systems: u64,
 }
 
-/// How many of the last systems' spans closed are remembered (`CLOSED`): a thread that missed
-/// more forgets every span it knew.
-const CLOSED_RING: usize = 256;
-/// The ids of the last systems' spans closed, the latest at `CLOSED_COUNT - 1` modulo the ring.
-static CLOSED: Mutex<[u64; CLOSED_RING]> = Mutex::new([0; CLOSED_RING]);
-/// How many systems' spans closed since the start, written with `CLOSED` held.
-static CLOSED_COUNT: AtomicU64 = AtomicU64::new(0);
-
-/// The systems' spans a thread entered, by id: a system's span lives as long as its system, so
-/// its timing is found again on each run without a look in the registry. A span id is given
-/// again once its span closed: the thread forgets the ids of those closed (`CLOSED`) before it
-/// reads one. The zones of ours and the stages of the render trace, made and closed at each
-/// run, are looked up each time.
-///
-/// They are kept by the low bits of their ids (`KNOWN_BITS`), one span each, as a cache: the
-/// registry counts the ids of the spans made on a thread up from 1 in their low bits, so the
-/// systems' spans, all made on the main thread, each find their own entry, beside those of the
-/// systems added with them, in a line of memory or two where a table of hashes missed the caches
-/// twice a run. Another span of the same low bits takes the entry; the full id tells them apart.
-struct Known {
-    /// The id of each span known and its timing (an id is never 0), by `KNOWN_BITS` of the id.
-    by_id: Vec<(u64, Option<&'static Timing>)>,
-    /// `CLOSED_COUNT` when the ids of the spans closed were last forgotten.
-    closed: u64,
+fn timer(side: Side, label: &str) -> Box<dyn ScheduleTimer> {
+    Box::new(Timer {
+        label: label.to_string(),
+        place: match (side, label) {
+            (Side::Main, label) => Place::of_main_schedule(label),
+            (Side::Render, "ExtractSchedule") => Place::Extract,
+            (Side::Render, _) => Place::Render,
+            (Side::Server, _) => Place::Elsewhere,
+        },
+        slots: Slots::default(),
+        commands: Vec::new(),
+        at: 0,
+        systems: 0,
+    })
 }
 
-/// The low bits of a span's id that place it in `Known`: up to 16,384 spans, half a MiB.
-const KNOWN_BITS: u32 = 14;
-
-impl Known {
-    fn entry(id: u64) -> usize {
-        (id & ((1 << KNOWN_BITS) - 1)) as usize
+impl Timer {
+    /// Gives the time since the last stretch ended to `slot`, less that of the systems of the
+    /// schedules run meanwhile.
+    #[inline]
+    fn end_stretch(&mut self, slot: usize) {
+        let now = clock::now();
+        let nested = SYSTEMS_TICKS.get() - self.systems;
+        let own = now.saturating_sub(self.at).saturating_sub(nested);
+        self.systems = SYSTEMS_TICKS.get() + own;
+        SYSTEMS_TICKS.set(self.systems);
+        self.at = now;
+        self.slots[slot].add(own);
     }
+}
 
-    fn get(&mut self, id: u64) -> Option<Timed> {
-        if CLOSED_COUNT.load(Ordering::Acquire) != self.closed {
-            let ring = CLOSED.lock().unwrap();
-            let count = CLOSED_COUNT.load(Ordering::Relaxed);
-            if count - self.closed > CLOSED_RING as u64 {
-                self.by_id.clear();
+impl ScheduleTimer for Timer {
+    fn init(&mut self, systems: &mut dyn Iterator<Item = (DebugName, bool)>) {
+        let conditions = format!("{} [conditions]", self.label);
+        let mut read = vec![timing_named(conditions, self.place, None)];
+        let mut commands = Vec::new();
+        self.commands.clear();
+        for (name, queues_commands) in systems {
+            let name = name.to_string();
+            let place = if is_wrapper(&name) && self.place != Place::Elsewhere {
+                Place::Wrapper
             } else {
-                for closed in self.closed..count {
-                    self.forget(ring[closed as usize % CLOSED_RING]);
-                }
+                self.place
+            };
+            self.commands.push(commands.len() as u32);
+            if queues_commands {
+                commands.push(timing_named(format!("{name} [commands]"), self.place, None));
             }
-            self.closed = count;
+            read.push(timing_named(name, place, None));
         }
-        match self.by_id.get(Self::entry(id)) {
-            Some(&(known, Some(timing))) if known == id => Some(Timed {
-                timing,
-                system: true,
-            }),
-            _ => None,
+        for slot in &mut self.commands {
+            *slot += read.len() as u32;
         }
+        read.append(&mut commands);
+        self.slots = read.iter().map(|_| Slot::default()).collect();
+        SCHEDULES.lock().unwrap().push(TimedSchedule {
+            slots: self.slots.clone(),
+            read: read.into_iter().map(|timing| (timing, 0, 0)).collect(),
+        });
     }
 
-    /// Keeps a system's span.
-    fn insert(&mut self, id: u64, timed: Timed) {
-        let entry = Self::entry(id);
-        if self.by_id.len() <= entry {
-            self.by_id.resize(entry + 1, (0, None));
+    fn start(&mut self) -> bool {
+        if !rc_core::perf::enabled() {
+            return false;
         }
-        self.by_id[entry] = (id, Some(timed.timing));
+        rc_core::perf::enter_schedule(self.place.is_main());
+        self.systems = SYSTEMS_TICKS.get();
+        self.at = clock::now();
+        true
     }
 
-    fn forget(&mut self, id: u64) {
-        if let Some(known) = self
-            .by_id
-            .get_mut(Self::entry(id))
-            .filter(|known| known.0 == id)
-        {
-            *known = (0, None);
-        }
+    fn conditions(&mut self) {
+        self.end_stretch(0);
+    }
+
+    fn ran(&mut self, system: usize) {
+        self.end_stretch(1 + system);
+    }
+
+    fn applied(&mut self, system: usize) {
+        self.end_stretch(self.commands[system] as usize);
+    }
+
+    fn end(&mut self) {
+        self.end_stretch(0);
+        rc_core::perf::leave_schedule();
     }
 }
 
@@ -458,101 +496,38 @@ fn is_ours(target: &str) -> bool {
 
 /// Whether the spans of this call site are timed.
 fn timed(meta: &Metadata<'_>) -> bool {
-    let target = meta.target();
-    super::render_trace::stage(target, meta.name()).is_some()
-        || (matches!(meta.name(), "system" | "system_commands") && target.starts_with("bevy_ecs"))
-        || is_ours(target)
+    super::render_trace::stage(meta.target(), meta.name()).is_some() || is_ours(meta.target())
 }
 
-/// The place of the system named `name` (`<system> [commands]` is its system's) in `places`.
-fn place_in(places: &HashMap<String, Place>, name: &str) -> Place {
-    let system = name.strip_suffix(" [commands]").unwrap_or(name);
-    places.get(system).copied().unwrap_or_default()
-}
-
-/// The timing of the spans named `name`, those of another app (`elsewhere`) apart.
-fn timing_named(name: String, elsewhere: bool, render_stage: Option<usize>) -> &'static Timing {
+/// The timing of the runs named `name` in `place`.
+fn timing_named(name: String, place: Place, render_stage: Option<usize>) -> &'static Timing {
     let mut by_name = BY_NAME.lock().unwrap();
     let by_name = by_name.get_or_insert_with(HashMap::new);
-    let key = (name, elsewhere);
+    let key = (name, place);
     if let Some(timing) = by_name.get(&key) {
         return timing;
     }
-    let name = key.0.clone();
-    let place = match elsewhere {
-        _ if render_stage.is_some() => Place::Render,
-        true => Place::Elsewhere,
-        false => PLACES
-            .lock()
-            .unwrap()
-            .as_ref()
-            .map_or(Place::Elsewhere, |places| place_in(places, &name)),
-    };
     let timing: &'static Timing = Box::leak(Box::new(Timing {
-        name,
-        place: AtomicU8::new(place as u8),
-        elsewhere,
+        name: key.0.clone(),
+        place,
+        total_ns: AtomicU64::new(0),
+        calls: AtomicU32::new(0),
+        max_ns: AtomicU64::new(0),
+        frame_ns: AtomicU64::new(0),
         render_stage,
-        ..Default::default()
     }));
     by_name.insert(key, timing);
     TIMINGS.lock().unwrap().push(timing);
     timing
 }
 
-/// The place of every system of the schedules of `world`, added to `places`: the render
-/// world's are `Place::Render` (its extract's `Place::Extract`), the main world's by the step
-/// that runs their schedule. A name already there keeps its place: give the main world first.
-pub fn places_of(world: &World, render: bool, places: &mut HashMap<String, Place>) {
-    let Some(schedules) = world.get_resource::<Schedules>() else {
-        return;
-    };
-    for (label, schedule) in schedules.iter() {
-        let label = format!("{label:?}");
-        let place = match (render, label.as_str()) {
-            (true, "ExtractSchedule") => Place::Extract,
-            (true, _) => Place::Render,
-            (false, label) => Place::of_main_schedule(label),
-        };
-        let mut add = |name: String| {
-            let place = if is_wrapper(&name) {
-                Place::Wrapper
-            } else {
-                place
-            };
-            places.entry(name).or_insert(place);
-        };
-        // A schedule that ran holds its systems apart from its graph
-        match schedule.systems() {
-            Ok(systems) => systems.for_each(|(_, system)| add(system.name().to_string())),
-            Err(_) => schedule
-                .graph()
-                .systems
-                .iter()
-                .for_each(|(_, system, _)| add(system.name().to_string())),
-        }
-    }
-}
-
-/// How many systems the schedules of `world` hold: they are read again when it changes.
-pub fn systems_count(world: &World) -> usize {
-    world.get_resource::<Schedules>().map_or(0, |schedules| {
-        schedules.iter().map(|(_, s)| s.systems_len()).sum()
-    })
-}
-
-/// Sets where each system runs (`places_of`), for the names timed so far and to come.
-pub fn learn_places(places: HashMap<String, Place>) {
-    for timing in TIMINGS
-        .lock()
-        .unwrap()
-        .iter()
-        .filter(|t| !t.elsewhere && t.render_stage.is_none())
-    {
-        let place = place_in(&places, &timing.name);
-        timing.place.store(place as u8, Ordering::Relaxed);
-    }
-    *PLACES.lock().unwrap() = Some(places);
+/// A span entered on this thread (`SPANS`).
+struct Entered {
+    id: u64,
+    timing: &'static Timing,
+    /// When, in ticks of the clock, and `SYSTEMS_TICKS` then.
+    at: u64,
+    systems: u64,
 }
 
 /// The layer, outermost of ours so that its refusals hold (`main.rs`).
@@ -576,58 +551,19 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for SystemTimes {
 
     fn on_new_span(&self, attrs: &span::Attributes<'_>, id: &span::Id, ctx: Context<'_, S>) {
         let meta = attrs.metadata();
-        let render_stage = super::render_trace::stage(meta.target(), meta.name());
-        let name = if let Some(stage) = render_stage {
-            format!("wgpu.{}", super::render_trace::STAGES[stage])
-        } else if matches!(meta.name(), "system" | "system_commands") {
-            struct Name(Option<String>);
-            impl Visit for Name {
-                fn record_str(&mut self, field: &Field, value: &str) {
-                    if field.name() == "name" {
-                        self.0 = Some(value.to_string());
-                    }
-                }
-                fn record_debug(&mut self, field: &Field, value: &dyn Debug) {
-                    if field.name() == "name" {
-                        self.0 = Some(format!("{value:?}").trim_matches('"').to_string());
-                    }
-                }
+        let stage = super::render_trace::stage(meta.target(), meta.name());
+        let timing = match stage {
+            Some(index) => {
+                let name = format!("wgpu.{}", super::render_trace::STAGES[index]);
+                timing_named(name, Place::Render, stage)
             }
-            let mut name = Name(None);
-            attrs.record(&mut name);
-            let name = name.0.unwrap_or_else(|| "system".into());
-            // the commands a system queued, applied later
-            if meta.name() == "system_commands" {
-                format!("{name} [commands]")
-            } else {
-                name
+            None => {
+                let name = format!("{}::{}", meta.target(), meta.name());
+                timing_named(name, Place::Elsewhere, None)
             }
-        } else {
-            format!("{}::{}", meta.target(), meta.name())
         };
         if let Some(span) = ctx.span(id) {
-            // a system is made with its app: off the main thread, in another app
-            let system = matches!(meta.name(), "system" | "system_commands");
-            let elsewhere = system && !on_main_thread();
-            span.extensions_mut().insert(Timed {
-                timing: timing_named(name, elsewhere, render_stage),
-                system,
-            });
-        }
-    }
-
-    fn on_close(&self, id: span::Id, ctx: Context<'_, S>) {
-        let system = ctx.span(&id).is_some_and(|span| {
-            span.extensions()
-                .get::<Timed>()
-                .is_some_and(|timed| timed.system)
-        });
-        if system {
-            // the threads that knew it forget it before its id is given again (`Known`)
-            let mut ring = CLOSED.lock().unwrap();
-            let count = CLOSED_COUNT.load(Ordering::Relaxed);
-            ring[count as usize % CLOSED_RING] = id.into_u64();
-            CLOSED_COUNT.store(count + 1, Ordering::Release);
+            span.extensions_mut().insert(timing);
         }
     }
 
@@ -635,269 +571,42 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for SystemTimes {
         if !rc_core::perf::enabled() {
             return;
         }
-        let id_bits = id.into_u64();
-        THREAD.with_borrow_mut(|(entered, known)| {
-            let timed = known.get(id_bits).or_else(|| {
-                let timed = ctx
-                    .span(id)
-                    .and_then(|span| span.extensions().get::<Timed>().copied());
-                if let Some(timed) = timed.filter(|timed| timed.system) {
-                    known.insert(id_bits, timed);
-                }
-                timed
+        let timing = ctx
+            .span(id)
+            .and_then(|span| span.extensions().get::<&'static Timing>().copied());
+        if let Some(timing) = timing {
+            SPANS.with_borrow_mut(|spans| {
+                spans.push(Entered {
+                    id: id.into_u64(),
+                    timing,
+                    at: clock::now(),
+                    systems: SYSTEMS_TICKS.get(),
+                });
             });
-            enter(entered, id_bits, timed);
-        });
+        }
     }
 
     fn on_exit(&self, id: &span::Id, _: Context<'_, S>) {
-        let id_bits = id.into_u64();
-        let left = THREAD.with_borrow_mut(|(entered, _)| {
-            let at = entered_at(entered, id_bits)?;
-            Some(leave(entered, at))
-        });
-        if let Some((ns, timed)) = left {
-            account(ns, timed);
-        }
-    }
-}
-
-/// Starts the timing of the span `id_bits`, timed as `timed`, entered on this thread.
-fn enter(entered: &mut Vec<Entered>, id_bits: u64, timed: Option<Timed>) {
-    let main = timed
-        .is_some_and(|timed| Place::from_u8(timed.timing.place.load(Ordering::Relaxed)).is_main());
-    rc_core::perf::enter_system(main);
-    entered.push(Entered {
-        id: id_bits,
-        timed,
-        at: clock::now(),
-        nested_ns: 0,
-    });
-}
-
-/// Where the span `id_bits` is in the spans entered on this thread, the latest first.
-fn entered_at(entered: &[Entered], id_bits: u64) -> Option<usize> {
-    match entered.last() {
-        Some(last) if last.id == id_bits => Some(entered.len() - 1),
-        _ => entered.iter().rposition(|entered| entered.id == id_bits),
-    }
-}
-
-/// Leaves the span entered at `at` on this thread: its own time (ns) and what it is timed as.
-fn leave(entered: &mut Vec<Entered>, at: usize) -> (u64, Option<Timed>) {
-    // A system that waits on a task pool (a `scope`) runs other systems' tasks on its thread
-    // meanwhile: their time is theirs, not the waiting system's, nor that of the spans it is
-    // in. So a span's time is its own, and the span around it is told what to take off.
-    let left = entered.remove(at);
-    let elapsed = clock::ns(clock::now().saturating_sub(left.at));
-    let own = elapsed.saturating_sub(left.nested_ns);
-    let system = left.timed.is_some_and(|timed| timed.system);
-    if let Some(around) = at.checked_sub(1).and_then(|at| entered.get_mut(at)) {
-        around.nested_ns += if system { elapsed } else { left.nested_ns };
-    }
-    (own, left.timed)
-}
-
-/// Adds a run of `ns` to what the span left is timed as.
-fn account(ns: u64, timed: Option<Timed>) {
-    rc_core::perf::leave_system();
-    if let Some(Timed { timing, .. }) = timed {
-        if let Some(stage) = timing.render_stage {
+        let id = id.into_u64();
+        let Some(left) = SPANS.with_borrow_mut(|spans| {
+            let at = spans.iter().rposition(|entered| entered.id == id)?;
+            Some(spans.remove(at))
+        }) else {
+            return;
+        };
+        let nested = SYSTEMS_TICKS.get() - left.systems;
+        let ns = clock::ns(clock::now().saturating_sub(left.at).saturating_sub(nested));
+        if let Some(stage) = left.timing.render_stage {
             super::render_trace::add_call(stage, ns);
         }
-        timing.total_ns.fetch_add(ns, Ordering::Relaxed);
-        timing.calls.fetch_add(1, Ordering::Relaxed);
-        // a run seldom the longest: no write then
-        if ns > timing.max_ns.load(Ordering::Relaxed) {
-            timing.max_ns.fetch_max(ns, Ordering::Relaxed);
-        }
-        let frame = FrameNs::current();
-        let _ = timing
-            .frame_ns
-            .try_update(Ordering::Relaxed, Ordering::Relaxed, |kept| {
-                Some(FrameNs::add(kept, frame, ns))
-            });
-    }
-}
-
-/// The dispatcher of the thread that makes the app while the systems are timed, in front of the
-/// log's (`SystemSpansPlugin`). Bevy makes a system's span with the dispatcher of the thread that
-/// makes the system, and each run enters and leaves it through that dispatcher, on whatever thread
-/// the system runs. Through the log's stack a run cost about 0.6 µs in a world (the registry's
-/// stack of spans and its counts, the filter's lock, each layer in turn): a thousand systems a
-/// frame, 1 ms of the main thread. This one times the enters and exits of the systems' spans
-/// itself, and hands everything else to the log's stack as it is: every span is made, recorded,
-/// cloned and closed there, with its ids, so their names, places and the forgetting of the closed
-/// ones (`SystemTimes`) are as before. Only the log's stack no longer sees a system entered: a
-/// line of the log does not name the system it was written in.
-struct SystemSpans {
-    log: Dispatch,
-    max_level: LevelFilter,
-}
-
-impl SystemSpans {
-    /// What the span `id` is timed as when it is a system's: known on this thread, or read once
-    /// from the registry.
-    fn system(&self, id: &span::Id, known: &mut Known) -> Option<Timed> {
-        let id_bits = id.into_u64();
-        known.get(id_bits).or_else(|| {
-            let timed = self
-                .log
-                .downcast_ref::<Registry>()?
-                .span(id)?
-                .extensions()
-                .get::<Timed>()
-                .copied()
-                .filter(|timed| timed.system)?;
-            known.insert(id_bits, timed);
-            Some(timed)
-        })
-    }
-}
-
-impl Subscriber for SystemSpans {
-    fn register_callsite(&self, meta: &'static Metadata<'static>) -> Interest {
-        self.log.register_callsite(meta)
-    }
-
-    fn max_level_hint(&self) -> Option<LevelFilter> {
-        Some(self.max_level)
-    }
-
-    fn enabled(&self, meta: &Metadata<'_>) -> bool {
-        self.log.enabled(meta)
-    }
-
-    fn new_span(&self, span: &span::Attributes<'_>) -> span::Id {
-        self.log.new_span(span)
-    }
-
-    fn record(&self, span: &span::Id, values: &span::Record<'_>) {
-        self.log.record(span, values);
-    }
-
-    fn record_follows_from(&self, span: &span::Id, follows: &span::Id) {
-        self.log.record_follows_from(span, follows);
-    }
-
-    fn event(&self, event: &Event<'_>) {
-        self.log.event(event);
-    }
-
-    fn enter(&self, id: &span::Id) {
-        match BENCH_MODE.load(Ordering::Relaxed) {
-            BENCH_APART => {}
-            BENCH_LOG => return self.log.enter(id),
-            _ => return,
-        }
-        let system = THREAD.with_borrow_mut(|(entered, known)| {
-            let timed = self.system(id, known)?;
-            if rc_core::perf::enabled() {
-                enter(entered, id.into_u64(), Some(timed));
-            }
-            Some(())
-        });
-        if system.is_none() {
-            self.log.enter(id);
-        }
-    }
-
-    fn exit(&self, id: &span::Id) {
-        match BENCH_MODE.load(Ordering::Relaxed) {
-            BENCH_APART => {}
-            BENCH_LOG => return self.log.exit(id),
-            _ => return,
-        }
-        let id_bits = id.into_u64();
-        let system =
-            THREAD.with_borrow_mut(|(entered, known)| match entered_at(entered, id_bits) {
-                Some(at) if entered[at].timed.is_some_and(|timed| timed.system) => {
-                    Some(Some(leave(entered, at)))
-                }
-                // another span, which the log's stack entered
-                Some(_) => None,
-                // a system's span entered while the measures were off
-                None => self.system(id, known).map(|_| None),
-            });
-        match system {
-            Some(Some((ns, timed))) => account(ns, timed),
-            Some(None) => {}
-            None => self.log.exit(id),
-        }
-    }
-
-    fn clone_span(&self, id: &span::Id) -> span::Id {
-        self.log.clone_span(id)
-    }
-
-    fn try_close(&self, id: span::Id) -> bool {
-        self.log.try_close(id)
-    }
-
-    fn current_span(&self) -> tracing_core::span::Current {
-        self.log.current_span()
-    }
-
-    unsafe fn downcast_raw(&self, id: TypeId) -> Option<*const ()> {
-        if id == TypeId::of::<Self>() {
-            Some(self as *const Self as *const ())
-        } else if id == TypeId::of::<Registry>() {
-            let registry = self.log.downcast_ref::<Registry>()?;
-            Some(registry as *const Registry as *const ())
-        } else {
-            None
-        }
-    }
-}
-
-/// How `SystemSpans` treats the enters and exits of the spans, which a benchmark switches between
-/// frames to compare them in one run (`bench_schedule_steps`): apart (the game's), through the
-/// log's stack (as without `SystemSpans`), or not at all (none is timed, as without spans).
-#[doc(hidden)]
-pub static BENCH_MODE: AtomicU8 = AtomicU8::new(BENCH_APART);
-#[doc(hidden)]
-pub const BENCH_APART: u8 = 0;
-#[doc(hidden)]
-pub const BENCH_LOG: u8 = 1;
-#[doc(hidden)]
-pub const BENCH_NONE: u8 = 2;
-
-/// `SystemSpans` in front of this thread's dispatcher, when the systems are timed (`want_spans`)
-/// and that dispatcher is the log's stack, not one already behind it.
-fn systems_apart() -> Option<Dispatch> {
-    if !SPANS_WANTED.load(Ordering::Relaxed) {
-        return None;
-    }
-    let log = dispatcher::get_default(Dispatch::clone);
-    if log.is::<SystemSpans>() || log.downcast_ref::<Registry>().is_none() {
-        return None;
-    }
-    Some(Dispatch::new(SystemSpans {
-        log,
-        max_level: LevelFilter::current(),
-    }))
-}
-
-/// Times the systems' spans apart from the log's stack (`SystemSpans`), on the thread that makes
-/// the app: added right after Bevy's `LogPlugin`, which sets the stack, and before the plugins
-/// that make the systems. It stays the thread's dispatcher for the rest of the run.
-pub struct SystemSpansPlugin;
-
-impl Plugin for SystemSpansPlugin {
-    fn build(&self, _: &mut App) {
-        // `RUSTCRAFT_EXP_SPANS_IN_LOG` leaves them to the log's stack, for an A/B of one binary
-        if std::env::var_os("RUSTCRAFT_EXP_SPANS_IN_LOG").is_some() {
-            return;
-        }
-        if let Some(apart) = systems_apart() {
-            std::mem::forget(dispatcher::set_default(&apart));
-        }
+        left.timing.add(ns, 1, ns);
+        left.timing.add_to_frame(FrameNs::current(), ns);
     }
 }
 
 /// The names that ran since the last call, and starts over.
 pub fn take_seconds() -> Vec<SystemSecond> {
-    let timings = TIMINGS.lock().unwrap();
+    let timings = timings_read();
     timings
         .iter()
         .filter_map(|t| {
@@ -906,7 +615,7 @@ pub fn take_seconds() -> Vec<SystemSecond> {
             let max = t.max_ns.swap(0, Ordering::Relaxed);
             (calls > 0).then(|| SystemSecond {
                 name: t.name.clone(),
-                place: Place::from_u8(t.place.load(Ordering::Relaxed)),
+                place: t.place,
                 total_ms: total as f64 / 1e6,
                 calls,
                 max_ms: max as f64 / 1e6,
@@ -925,8 +634,8 @@ pub fn next_frame() {
 /// are left out.
 pub fn take_frame(count: usize) -> Vec<FrameSystem> {
     let frame = FrameNs::current();
+    let timings = timings_read();
     next_frame();
-    let timings = TIMINGS.lock().unwrap();
     // The longest `count` of each place, the longest first, kept as the names are read: no list
     // of every name that ran, no sort of it, and only the names kept are cloned. Called for the
     // slow frames of a recording, which times thousands of names.
@@ -936,7 +645,7 @@ pub fn take_frame(count: usize) -> Vec<FrameSystem> {
         if ns == 0 || count == 0 {
             continue;
         }
-        let place = Place::from_u8(t.place.load(Ordering::Relaxed));
+        let place = t.place;
         if place == Place::Wrapper {
             continue;
         }
@@ -953,11 +662,7 @@ pub fn take_frame(count: usize) -> Vec<FrameSystem> {
         .flatten()
         .map(|&(ns, index)| {
             let t = &timings[index];
-            (
-                t.name.clone(),
-                ns as f32 / 1e6,
-                Place::from_u8(t.place.load(Ordering::Relaxed)),
-            )
+            (t.name.clone(), ns as f32 / 1e6, t.place)
         })
         .collect();
     frame.sort_by(|a, b| b.1.total_cmp(&a.1));
@@ -970,12 +675,13 @@ mod tests {
     use bevy::log::tracing;
     use bevy::log::tracing_subscriber::layer::SubscriberExt;
     use bevy::log::tracing_subscriber::Registry;
-    use web_time::Instant;
+    use bevy::prelude::*;
+    use web_time::{Duration, Instant};
 
     // Running a report drains the process-wide counters. Exercise the real collector in a
     // separate process so neither this test nor a concurrent client can drain the other's data.
     #[test]
-    fn the_profiler_times_and_attributes_spans() {
+    fn the_profiler_times_and_attributes_systems_and_spans() {
         const CHILD: &str = "RUSTCRAFT_TEST_SYSTEM_TIMES";
         if std::env::var_os(CHILD).is_none() {
             let name = std::thread::current().name().unwrap().to_owned();
@@ -993,169 +699,183 @@ mod tests {
             return;
         }
 
-        a_span_of_ours_is_timed_and_another_is_refused();
-        a_system_run_inside_another_counts_for_itself_alone();
-        the_zones_of_a_system_of_main_count_for_the_main_schedule();
-        a_closed_system_span_is_forgotten_by_the_threads_that_knew_it();
-        a_system_span_apart_is_timed_without_the_log_stack();
-    }
-
-    /// Two spans whose ids share the low bits that place them in `Known` are told apart.
-    #[test]
-    fn spans_of_the_same_entry_are_told_apart() {
-        let timing = timing_named("known_entry".into(), false, None);
-        let timed = Timed {
-            timing,
-            system: true,
-        };
-        let mut known = Known {
-            by_id: Vec::new(),
-            closed: CLOSED_COUNT.load(Ordering::Relaxed),
-        };
-        let (first, second) = (5, 5 + (1 << KNOWN_BITS));
-        known.insert(first, timed);
-        assert!(known.get(second).is_none());
-        known.insert(second, timed);
-        assert!(known.get(first).is_none());
-        assert!(known.get(second).is_some());
-        known.forget(first);
-        assert!(known.get(second).is_some());
-    }
-
-    /// Runs `test` in the log's stack, then with the systems' spans apart from it
-    /// (`SystemSpans`), which must time them the same.
-    fn in_both_stacks(test: impl Fn()) {
+        want_spans(true);
+        rc_core::perf::set_enabled(true);
         let log = tracing::Dispatch::new(Registry::default().with(SystemTimes));
         tracing::dispatcher::with_default(&log, || {
-            want_spans(true);
-            rc_core::perf::set_enabled(true);
-            test();
-            let apart = systems_apart().expect("the systems' spans apart");
-            assert!(tracing::dispatcher::with_default(&apart, systems_apart).is_none());
-            tracing::dispatcher::with_default(&apart, &test);
+            a_span_of_ours_is_timed_and_another_is_refused();
+            a_schedule_run_inside_a_system_counts_for_its_own_systems_alone();
+            the_commands_of_a_system_are_timed_apart();
+            the_systems_are_placed_by_the_schedule_that_runs_them();
+            the_zones_of_a_system_of_main_count_for_the_main_schedule();
+            every_run_counts_once_when_a_schedule_is_built_again();
+            nothing_is_timed_while_the_measures_are_off();
         });
-    }
-
-    /// With the systems' spans apart, the log's stack never enters them, and they are timed.
-    fn a_system_span_apart_is_timed_without_the_log_stack() {
-        let log = tracing::Dispatch::new(Registry::default().with(SystemTimes));
-        tracing::dispatcher::with_default(&log, || {
-            want_spans(true);
-            rc_core::perf::set_enabled(true);
-            let apart = systems_apart().expect("the systems' spans apart");
-            tracing::dispatcher::with_default(&apart, || {
-                take_seconds();
-                let system = tracing::info_span!(target: "bevy_ecs::system::function_system", "system", name = "apart_system");
-                let ours = tracing::info_span!(target: "client::test", "apart_zone");
-                for _ in 0..2 {
-                    let _system = system.enter();
-                    assert!(tracing::Span::current().is_none());
-                    let _ours = ours.enter();
-                    assert_eq!(tracing::Span::current().id(), ours.id());
-                }
-                let seconds = take_seconds();
-                let calls = |name: &str| seconds.iter().find(|s| s.name == name).map(|s| s.calls);
-                assert_eq!(calls("apart_system"), Some(2));
-                assert_eq!(calls("client::test::apart_zone"), Some(2));
-            });
-        });
-    }
-
-    fn a_span_of_ours_is_timed_and_another_is_refused() {
-        in_both_stacks(|| {
-            take_seconds();
-            for _ in 0..3 {
-                let _ours = tracing::info_span!(target: "client::test", "timed").entered();
-                let _theirs = tracing::info_span!(target: "bevy_render::x", "refused").entered();
-                std::thread::sleep(web_time::Duration::from_millis(1));
-            }
-            let seconds = take_seconds();
-            let ours = seconds
-                .iter()
-                .find(|s| s.name == "client::test::timed")
-                .expect("timed");
-            assert_eq!(ours.calls, 3);
-            assert!(ours.total_ms >= 3.);
-            assert!(!seconds.iter().any(|s| s.name.contains("refused")));
-        });
-    }
-
-    /// A system waiting on a task pool runs other systems on its thread: their time is theirs
-    /// alone, not that of the waiting system nor of the span of ours it waits in.
-    fn a_system_run_inside_another_counts_for_itself_alone() {
-        in_both_stacks(|| {
-            take_seconds();
-            let system = |name: &str| tracing::info_span!(target: "bevy_ecs::system::function_system", "system", name = name);
-            {
-                let _waiting = system("nested_waiting").entered();
-                let _ours = tracing::info_span!(target: "client::test", "nested_zone").entered();
-                std::thread::sleep(web_time::Duration::from_millis(1));
-                let _stolen = system("nested_stolen").entered();
-                std::thread::sleep(web_time::Duration::from_millis(40));
-            }
-            let seconds = take_seconds();
-            let ms = |name: &str| {
-                seconds
-                    .iter()
-                    .find(|s| s.name == name)
-                    .unwrap_or_else(|| panic!("{name} timed"))
-                    .total_ms
-            };
-            assert!(ms("nested_stolen") >= 40.);
-            assert!(ms("nested_waiting") < 30., "{}", ms("nested_waiting"));
-            assert!(ms("client::test::nested_zone") < 30.);
-            assert!(ms("client::test::nested_zone") >= 1.);
-        });
-    }
-
-    #[test]
-    fn the_systems_are_placed_by_the_schedule_that_runs_them() {
-        use bevy::prelude::*;
-        fn early() {}
-        fn late() {}
-        fn drawn() {}
-        fn other() {}
-        let mut main = App::new();
-        main.add_systems(PreUpdate, early)
-            .add_systems(PostUpdate, late)
-            .add_systems(TestSchedule, other);
-        let mut render = World::new();
-        render.init_resource::<Schedules>();
-        render
-            .resource_mut::<Schedules>()
-            .add_systems(bevy::render::Render, (drawn, late));
-        let mut places = HashMap::new();
-        places_of(main.world(), false, &mut places);
-        places_of(&render, true, &mut places);
-        let name = |system: &str| {
-            places
-                .iter()
-                .find(|(name, _)| name.ends_with(system))
-                .map(|(_, place)| *place)
-        };
-        assert_eq!(name("::early"), Some(Place::First));
-        // in both worlds: the main one's
-        assert_eq!(name("::late"), Some(Place::Post));
-        assert_eq!(name("::drawn"), Some(Place::Render));
-        assert_eq!(name("::other"), Some(Place::MainOther));
-        assert_eq!(name("Main::run_main"), Some(Place::Wrapper));
-        assert_eq!(
-            place_in(
-                &places,
-                &format!(
-                    "{} [commands]",
-                    places.keys().find(|n| n.ends_with("::late")).unwrap()
-                )
-            ),
-            Place::Post
-        );
-        assert_eq!(place_in(&places, "server::tick"), Place::Elsewhere);
-        assert_eq!(Place::Post.name(), "post");
-        assert_eq!(Place::from_u8(Place::Render as u8), Place::Render);
     }
 
     #[derive(bevy::ecs::schedule::ScheduleLabel, Debug, Clone, PartialEq, Eq, Hash)]
     struct TestSchedule;
+
+    /// A world whose schedules are timed as those of `side`, set up by `add`.
+    fn timed_world(side: Side, add: impl FnOnce(&mut Schedules)) -> World {
+        let mut world = World::new();
+        let mut schedules = Schedules::default();
+        add(&mut schedules);
+        world.insert_resource(schedules);
+        rc_core::perf::one_system_at_a_time(&mut world, side);
+        world
+    }
+
+    /// What ran since the last call under the name that ends so.
+    fn second(seconds: &[SystemSecond], name: &str) -> SystemSecond {
+        seconds
+            .iter()
+            .find(|s| s.name.ends_with(name))
+            .unwrap_or_else(|| panic!("{name} timed: {seconds:?}"))
+            .clone()
+    }
+
+    fn a_span_of_ours_is_timed_and_another_is_refused() {
+        take_seconds();
+        for _ in 0..3 {
+            let _ours = tracing::info_span!(target: "client::test", "timed").entered();
+            let _theirs = tracing::info_span!(target: "bevy_render::x", "refused").entered();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let seconds = take_seconds();
+        let ours = second(&seconds, "client::test::timed");
+        assert_eq!(ours.calls, 3);
+        assert!(ours.total_ms >= 3.);
+        assert!(!seconds.iter().any(|s| s.name.contains("refused")));
+    }
+
+    fn a_schedule_run_inside_a_system_counts_for_its_own_systems_alone() {
+        fn nested_inner() {
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        fn nested_outer(world: &mut World) {
+            let _ours = tracing::info_span!(target: "client::test", "nested_zone").entered();
+            std::thread::sleep(Duration::from_millis(1));
+            world.run_schedule(TestSchedule);
+        }
+        take_seconds();
+        timed_world(Side::Main, |schedules| {
+            schedules.add_systems(Update, nested_outer);
+            schedules.add_systems(TestSchedule, nested_inner);
+        })
+        .run_schedule(Update);
+        let seconds = take_seconds();
+        assert!(second(&seconds, "::nested_inner").total_ms >= 40.);
+        for outer in ["::nested_outer", "client::test::nested_zone"] {
+            let ms = second(&seconds, outer).total_ms;
+            assert!((1. ..30.).contains(&ms), "{outer}: {ms} ms");
+        }
+    }
+
+    fn the_commands_of_a_system_are_timed_apart() {
+        fn queues_commands(mut commands: Commands) {
+            commands.queue(|_: &mut World| std::thread::sleep(Duration::from_millis(40)));
+        }
+        take_seconds();
+        timed_world(Side::Main, |schedules| {
+            schedules.add_systems(Update, queues_commands);
+        })
+        .run_schedule(Update);
+        let seconds = take_seconds();
+        assert!(second(&seconds, "::queues_commands [commands]").total_ms >= 40.);
+        assert!(second(&seconds, "::queues_commands").total_ms < 30.);
+    }
+
+    /// The same system in both worlds is told apart.
+    fn the_systems_are_placed_by_the_schedule_that_runs_them() {
+        fn placed() {}
+        fn run_fixed_main_schedule() {}
+        take_seconds();
+        for (side, expected) in [
+            (Side::Main, Place::Post),
+            (Side::Render, Place::Render),
+            (Side::Server, Place::Elsewhere),
+        ] {
+            timed_world(side, |schedules| {
+                schedules.add_systems(PostUpdate, placed);
+            })
+            .run_schedule(PostUpdate);
+            assert_eq!(second(&take_seconds(), "::placed").place, expected);
+        }
+        timed_world(Side::Main, |schedules| {
+            schedules.add_systems(TestSchedule, (placed, run_fixed_main_schedule));
+        })
+        .run_schedule(TestSchedule);
+        let seconds = take_seconds();
+        assert_eq!(second(&seconds, "::placed").place, Place::MainOther);
+        assert_eq!(
+            second(&seconds, "::run_fixed_main_schedule").place,
+            Place::Wrapper
+        );
+    }
+
+    /// A zone run in a system of the main schedule counts as the main schedule's; one of the
+    /// render world does not.
+    fn the_zones_of_a_system_of_main_count_for_the_main_schedule() {
+        fn main_system() {
+            rc_core::perf::record("test.main_zone", 2.);
+        }
+        fn render_system() {
+            rc_core::perf::record("test.render_zone", 3.);
+        }
+        next_frame();
+        rc_core::perf::take_frame_main_scopes(100);
+        timed_world(Side::Main, |schedules| {
+            schedules.add_systems(Update, main_system);
+        })
+        .run_schedule(Update);
+        timed_world(Side::Render, |schedules| {
+            schedules.add_systems(bevy::render::Render, render_system);
+        })
+        .run_schedule(bevy::render::Render);
+        let main = rc_core::perf::take_frame_main_scopes(100);
+        assert!(main.contains(&("test.main_zone", 2.)), "{main:?}");
+        assert!(!main.iter().any(|(name, _)| *name == "test.render_zone"));
+        let frame = take_frame(5);
+        let placed = |name: &str| frame.iter().find(|s| s.0.ends_with(name)).map(|s| s.2);
+        assert_eq!(placed("::main_system"), Some(Place::Update));
+        assert_eq!(placed("::render_system"), Some(Place::Render));
+        assert!(take_frame(5).is_empty());
+    }
+
+    /// A system added to a schedule that ran gives every system a new slot.
+    fn every_run_counts_once_when_a_schedule_is_built_again() {
+        fn kept() {}
+        fn added() {}
+        take_seconds();
+        let mut world = timed_world(Side::Main, |schedules| {
+            schedules.add_systems(Update, kept);
+        });
+        world.run_schedule(Update);
+        world.run_schedule(Update);
+        world.resource_mut::<Schedules>().add_systems(Update, added);
+        world.run_schedule(Update);
+        let seconds = take_seconds();
+        assert_eq!(second(&seconds, "::kept").calls, 3);
+        assert_eq!(second(&seconds, "::added").calls, 1);
+        world.run_schedule(Update);
+        assert_eq!(second(&take_seconds(), "::kept").calls, 1);
+        drop(world);
+        take_seconds();
+        assert!(SCHEDULES.lock().unwrap().is_empty());
+    }
+
+    fn nothing_is_timed_while_the_measures_are_off() {
+        fn untimed() {}
+        take_seconds();
+        rc_core::perf::set_enabled(false);
+        timed_world(Side::Main, |schedules| {
+            schedules.add_systems(Update, untimed);
+        })
+        .run_schedule(Update);
+        rc_core::perf::set_enabled(true);
+        assert!(take_seconds().is_empty());
+    }
 
     /// The bug caught: the time a name took in an earlier frame counted in a slow frame it did
     /// not run in, now that frames start over without zeroing each name.
@@ -1174,222 +894,40 @@ mod tests {
         assert_eq!(FrameNs::of(last, 0), 0);
     }
 
-    /// A zone run in a system of the main schedule counts as the main schedule's; one in a span
-    /// of another place does not.
-    fn the_zones_of_a_system_of_main_count_for_the_main_schedule() {
-        in_both_stacks(|| {
-            learn_places(HashMap::from([
-                ("main_system".to_string(), Place::Update),
-                ("render_system".to_string(), Place::Render),
-            ]));
-            rc_core::perf::take_frame_main_scopes(100);
-            let system = |name: &str| tracing::info_span!(target: "bevy_ecs::system::function_system", "system", name = name);
-            {
-                let _main = system("main_system").entered();
-                rc_core::perf::record("test.main_zone", 2.);
-            }
-            {
-                let _render = system("render_system").entered();
-                rc_core::perf::record("test.render_zone", 3.);
-            }
-            let main = rc_core::perf::take_frame_main_scopes(100);
-            assert!(main.contains(&("test.main_zone", 2.)), "{main:?}");
-            assert!(!main.iter().any(|(name, _)| *name == "test.render_zone"));
-            let frame = take_frame(5);
-            let placed = |name: &str| frame.iter().find(|s| s.0 == name).map(|s| s.2);
-            assert_eq!(placed("main_system"), Some(Place::Update));
-            assert_eq!(placed("render_system"), Some(Place::Render));
-        });
-    }
-
-    /// A thread finds the timing of a system's span it entered again by its id: once the span
-    /// closed, the id may be given to another span, which must not be timed under its name.
-    fn a_closed_system_span_is_forgotten_by_the_threads_that_knew_it() {
-        in_both_stacks(|| {
-            let span = tracing::info_span!(target: "bevy_ecs::system::function_system", "system", name = "closed_system");
-            let id = span.id().unwrap().into_u64();
-            span.in_scope(|| {});
-            let known = |id| THREAD.with_borrow_mut(|(_, known)| known.get(id).is_some());
-            assert!(known(id));
-            drop(span);
-            assert!(!known(id));
-        });
-    }
-
-    /// The cost of a system's span on each run, measures off and on, in a stack of layers like
-    /// Bevy's: `cargo test -p client --release span_cost -- --ignored --nocapture`.
+    /// What timing a schedule of a thousand empty systems costs each of them:
+    /// `cargo test -p rc_perf --release --lib timing_cost -- --ignored --nocapture`.
     #[test]
     #[ignore = "a measure, not a test"]
-    fn span_cost() {
-        use bevy::log::tracing_subscriber::{fmt, EnvFilter, Layer as _};
-        let subscriber = Registry::default()
-            .with(Some(crate::log::layer().and_then(SystemTimes)))
-            .with(EnvFilter::new("info,wgpu=error"))
-            .with(fmt::layer().with_writer(std::io::sink));
-        tracing::subscriber::with_default(subscriber, || {
-            want_spans(false);
-            let unwanted = tracing::info_span!(target: "bevy_ecs::system::function_system", "system", name = "unwanted");
-            assert!(unwanted.is_disabled());
-            let start = Instant::now();
-            for _ in 0..2_000_000 {
-                let _entered = unwanted.enter();
-            }
-            let ns = start.elapsed().as_nanos() as f64 / 2e6;
-            println!("span not made: {ns:.1} ns per run");
-            want_spans(true);
-            let span = tracing::info_span!(target: "bevy_ecs::system::function_system", "system", name = "bench");
-            let refused =
-                tracing::info_span!(target: "bevy_ecs::schedule", "schedule", name = "bench");
-            assert!(refused.is_disabled());
-            const RUNS: u32 = 2_000_000;
-            for on in [false, true] {
-                rc_core::perf::set_enabled(on);
-                let start = Instant::now();
-                for _ in 0..RUNS {
-                    let _entered = span.enter();
-                }
-                let ns = start.elapsed().as_nanos() as f64 / RUNS as f64;
-                println!(
-                    "measures {}: {ns:.1} ns per run",
-                    if on { "on" } else { "off" }
-                );
-            }
-            rc_core::perf::set_enabled(false);
-        });
-    }
-
-    /// The cost of a frame's spans: a thousand systems of the main schedule, each entered and
-    /// left once, in the game's stack of layers and in parts of it, with the caches warm and with
-    /// work between the systems that evicts them, as a frame's systems do:
-    /// `cargo test -p rc_perf --release --lib frame_span_cost -- --ignored --nocapture`.
-    #[test]
-    #[ignore = "a measure, not a test"]
-    fn frame_span_cost() {
-        use bevy::log::tracing_subscriber::{fmt, EnvFilter, Layer as _};
-        use std::hint::black_box;
+    fn timing_cost() {
         const SYSTEMS: usize = 1_000;
-        const ROUNDS: usize = 300;
-        let names: Vec<String> = (0..SYSTEMS)
-            .map(|i| format!("game::module::system_{i}"))
-            .collect();
-        learn_places(names.iter().map(|n| (n.clone(), Place::Update)).collect());
-        // the filter LogPlugin builds from the client's (`log_filter` with the spans wanted)
-        let filter = || {
-            EnvFilter::builder().parse_lossy(format!(
-                "info,{},bevy_input_focus::tab_navigation=error,\
-                 bevy_ecs::system::function_system=info,wgpu_core=info,wgpu_hal=info",
-                bevy::log::DEFAULT_FILTER
-            ))
-        };
-        // the game's custom layer: its two layers of lines (`KeepLines`, `RunLog`), then ours
-        let ours = || -> Option<bevy::log::BoxedLayer> {
-            Some(Box::new(
-                vec![crate::log::layer(), crate::log::layer()].and_then(SystemTimes),
-            ))
-        };
-        let sink = || fmt::layer().with_writer(std::io::sink);
-        // A system's work between two spans: 32 KiB of a 16 MiB buffer, enough to evict L1 and L2
-        let mut buffer = vec![0u8; 16 << 20];
-        let mut offset = 0;
-        let mut work = || {
-            for at in (offset..offset + (32 << 10)).step_by(64) {
-                buffer[at] = buffer[at].wrapping_add(1);
-            }
-            offset = (offset + (32 << 10)) % buffer.len();
-            black_box(&buffer);
-        };
-        // ns per frame of a thousand systems, the caches warm then cold
-        let mut frame = |cold: bool| {
-            let spans: Vec<_> = names
-                .iter()
-                .map(|name| tracing::info_span!(target: "bevy_ecs::system::function_system", "system", name = name.as_str()))
-                .collect();
-            let mut frames: Vec<f64> = (0..ROUNDS)
+        const ROUNDS: usize = 2_000;
+        let ns = |timed: bool, on: bool| {
+            want_spans(timed);
+            rc_core::perf::set_enabled(on);
+            let mut world = timed_world(Side::Main, |schedules| {
+                for system in 0..SYSTEMS {
+                    schedules.add_systems(Update, move || {
+                        std::hint::black_box(system);
+                    });
+                }
+            });
+            world.run_schedule(Update);
+            let mut runs: Vec<f64> = (0..ROUNDS)
                 .map(|_| {
-                    // cold, each pair is timed alone: the work between them is left out
-                    let mut ns = 0;
                     let start = Instant::now();
-                    for span in &spans {
-                        let pair = Instant::now();
-                        let entered = span.enter();
-                        black_box(&entered);
-                        drop(entered);
-                        if cold {
-                            ns += pair.elapsed().as_nanos();
-                            work();
-                        }
-                    }
-                    if cold {
-                        ns as f64
-                    } else {
-                        start.elapsed().as_nanos() as f64
-                    }
+                    world.run_schedule(Update);
+                    start.elapsed().as_nanos() as f64 / SYSTEMS as f64
                 })
                 .collect();
-            frames.sort_by(f64::total_cmp);
-            frames[ROUNDS / 2]
+            runs.sort_by(f64::total_cmp);
+            runs[ROUNDS / 2]
         };
-        let mut rows = Vec::new();
-        let mut measure = |label: &str, dispatch: bevy::log::tracing::Dispatch, on: bool| {
-            tracing::dispatcher::with_default(&dispatch, || {
-                want_spans(label != "no spans");
-                rc_core::perf::set_enabled(on);
-                rows.push((label.to_string(), frame(false), frame(true)));
-                rc_core::perf::set_enabled(false);
-            });
-        };
-        use bevy::log::tracing::Dispatch;
-        measure(
-            "no spans",
-            Dispatch::new(Registry::default().with(ours()).with(filter())),
-            false,
-        );
-        measure("registry", Dispatch::new(Registry::default()), false);
-        measure(
-            "registry + filter",
-            Dispatch::new(Registry::default().with(filter())),
-            false,
-        );
-        measure(
-            "registry + ours, on",
-            Dispatch::new(Registry::default().with(SystemTimes)),
-            true,
-        );
-        for on in [false, true] {
-            measure(
-                if on {
-                    "game, measures on"
-                } else {
-                    "game, measures off"
-                },
-                Dispatch::new(Registry::default().with(ours()).with(filter()).with(sink())),
-                on,
-            );
-        }
-        // the game's stack with the systems' spans apart from it (`SystemSpansPlugin`)
-        for on in [false, true] {
-            let log = Dispatch::new(Registry::default().with(ours()).with(filter()).with(sink()));
-            want_spans(true);
-            let apart = tracing::dispatcher::with_default(&log, systems_apart).unwrap();
-            measure(
-                if on {
-                    "game apart, on"
-                } else {
-                    "game apart, off"
-                },
-                apart,
-                on,
-            );
-        }
-        let (_, warm0, cold0) = rows[0].clone();
-        println!("ns per enter/exit pair, over the frame without spans (median of {ROUNDS} frames of {SYSTEMS}):");
-        for (label, warm, cold) in &rows {
-            println!(
-                "{label:>22}: warm {:6.1} ns, cold {:6.1} ns  (cold, 2,000 pairs: {:.3} ms)",
-                (warm - warm0) / SYSTEMS as f64,
-                (cold - cold0) / SYSTEMS as f64,
-                (cold - cold0) / SYSTEMS as f64 * 2_000. / 1e6,
-            );
+        for (label, timed, on) in [
+            ("no timer", false, false),
+            ("measures off", true, false),
+            ("measures on", true, true),
+        ] {
+            println!("{label:>14}: {:.1} ns per system", ns(timed, on));
         }
     }
 }

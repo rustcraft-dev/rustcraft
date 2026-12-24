@@ -265,8 +265,6 @@ fn stamp_extract(app: &mut App) {
     let Some(mut extract) = render_app.take_extract() else {
         return;
     };
-    // the systems of both worlds, when their places were last read (`systems::learn_places`)
-    let mut known_systems = None;
     let mut frames = 0u64;
     let mut preceding_render_id = None;
     let mut primary_window = None;
@@ -287,18 +285,6 @@ fn stamp_extract(app: &mut App) {
                 stamps.preceding_render_id = preceding_render_id;
             }
             preceding_render_id = (frame.id != 0).then_some(frame.id);
-            // Both worlds are at rest here: their schedules are all in place
-            if frames % 60 == 1 {
-                let count =
-                    super::systems::systems_count(main) + super::systems::systems_count(render);
-                if known_systems != Some(count) {
-                    known_systems = Some(count);
-                    let mut places = std::collections::HashMap::new();
-                    super::systems::places_of(main, false, &mut places);
-                    super::systems::places_of(render, true, &mut places);
-                    super::systems::learn_places(places);
-                }
-            }
         } else {
             preceding_render_id = None;
         }

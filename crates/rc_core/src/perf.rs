@@ -6,12 +6,14 @@
 //! frame (`take_frame_scopes`), to tell where the time of a slow frame went. The integrated
 //! server runs in the client's process: its zones land in the same table, named `server.*`.
 //!
-//! A zone run inside a system of the client's main schedule (`enter_system`, told by the
+//! A zone run inside a system of the client's main schedule (`enter_schedule`, told by the
 //! client's timing of the systems) also counts apart for the frame (`take_frame_main_scopes`):
 //! that time holds the frame back, where the zones of tasks and of other threads run beside it.
 
 pub mod server;
 
+use bevy_ecs::schedule::{ScheduleTimer, Schedules, SingleThreadedExecutor};
+use bevy_ecs::world::World;
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::fmt::{self, Debug, Write};
@@ -23,39 +25,72 @@ static ENABLED: AtomicBool = AtomicBool::new(false);
 static SCOPES: Mutex<Option<HashMap<&'static str, ScopeTotals>>> = Mutex::new(None);
 
 thread_local! {
-    /// The systems and spans this thread is in, innermost last, as bits: 1 for a system of the
-    /// client's main schedule. A system's thread may run another's task while it waits: that
-    /// task's span tells whether it is of the main schedule.
-    static SYSTEMS: Cell<(u64, u32)> = const { Cell::new((0, 0)) };
+    /// The schedules this thread is running, innermost last, as bits: 1 for one of the client's
+    /// main schedule.
+    static SCHEDULES: Cell<(u64, u32)> = const { Cell::new((0, 0)) };
 }
 
-/// This thread enters a system (or a span), of the client's main schedule if `main`: the zones
-/// it runs until `leave_system` hold the frame back when the innermost is of main.
-pub fn enter_system(main: bool) {
-    SYSTEMS.with(|systems| {
-        let (bits, depth) = systems.get();
+/// This thread starts to run a schedule, of the client's main schedule if `main`: the zones it
+/// runs until `leave_schedule` hold the frame back when the innermost is of main.
+pub fn enter_schedule(main: bool) {
+    SCHEDULES.with(|schedules| {
+        let (bits, depth) = schedules.get();
         let bits = if depth < 64 {
             bits & !(1 << depth) | (u64::from(main) << depth)
         } else {
             bits
         };
-        systems.set((bits, depth + 1));
+        schedules.set((bits, depth + 1));
     });
 }
 
-/// This thread leaves the system `enter_system` told of last.
-pub fn leave_system() {
-    SYSTEMS.with(|systems| {
-        let (bits, depth) = systems.get();
-        systems.set((bits, depth.saturating_sub(1)));
+/// This thread is done with the schedule `enter_schedule` told of last.
+pub fn leave_schedule() {
+    SCHEDULES.with(|schedules| {
+        let (bits, depth) = schedules.get();
+        schedules.set((bits, depth.saturating_sub(1)));
     });
 }
 
 fn in_main_schedule() -> bool {
-    SYSTEMS.with(|systems| {
-        let (bits, depth) = systems.get();
+    SCHEDULES.with(|schedules| {
+        let (bits, depth) = schedules.get();
         depth > 0 && depth <= 64 && bits & (1 << (depth - 1)) != 0
     })
+}
+
+/// What runs the schedules of a world (`one_system_at_a_time`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    /// The client's main world.
+    Main,
+    /// The client's render world.
+    Render,
+    Server,
+}
+
+/// Makes what times the systems of the schedule labelled so (its `Debug`) of that side.
+pub type NewTimer = fn(Side, &str) -> Box<dyn ScheduleTimer>;
+
+static NEW_TIMER: Mutex<Option<NewTimer>> = Mutex::new(None);
+
+/// Has the systems of the schedules set up from now on timed (`one_system_at_a_time`): the
+/// client's performance report gives what times them, the integrated server's too.
+pub fn time_systems(timer: Option<NewTimer>) {
+    *NEW_TIMER.lock().unwrap() = timer;
+}
+
+/// Runs the systems of every schedule `world` has one after the other, on the thread that runs
+/// the schedule, and times them if the performance report asked for it (`time_systems`).
+pub fn one_system_at_a_time(world: &mut World, side: Side) {
+    let timer = *NEW_TIMER.lock().unwrap();
+    for (label, schedule) in world.resource_mut::<Schedules>().iter_mut() {
+        let executor = SingleThreadedExecutor::new();
+        schedule.set_executor(match timer {
+            Some(timer) => executor.timed(timer(side, &format!("{label:?}"))),
+            None => executor,
+        });
+    }
 }
 
 /// Whether the measures are on: the client's report is recording, or `RUSTCRAFT_PERF` is set.
@@ -307,16 +342,16 @@ mod tests {
         take_frame_scopes(10);
         take_frame_main_scopes(10);
         record("test.task", 4.);
-        enter_system(true);
+        enter_schedule(true);
         record("test.main", 2.);
-        enter_system(true);
+        enter_schedule(true);
         record("test.main", 1.);
-        // a task of the server that the thread ran while waiting
-        enter_system(false);
+        // a schedule of another world
+        enter_schedule(false);
         record("test.task", 1.);
-        leave_system();
-        leave_system();
-        leave_system();
+        leave_schedule();
+        leave_schedule();
+        leave_schedule();
         assert_eq!(take_frame_main_scopes(5), vec![("test.main", 3.)]);
         assert!(take_frame_main_scopes(5).is_empty());
         // every zone still counts for the frame, on all threads

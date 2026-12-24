@@ -182,16 +182,10 @@ impl Plugin for OneSystemAtATime {
 
     /// Once every plugin has made its schedules.
     fn finish(&self, app: &mut App) {
-        run_on_one_thread(app.world_mut());
+        use shared::perf::{one_system_at_a_time, Side};
+        one_system_at_a_time(app.world_mut(), Side::Main);
         if let Some(renderer) = app.get_sub_app_mut(bevy::render::RenderApp) {
-            run_on_one_thread(renderer.world_mut());
+            one_system_at_a_time(renderer.world_mut(), Side::Render);
         }
-    }
-}
-
-fn run_on_one_thread(world: &mut World) {
-    use bevy::ecs::schedule::SingleThreadedExecutor;
-    for (_, schedule) in world.resource_mut::<Schedules>().iter_mut() {
-        schedule.set_executor(SingleThreadedExecutor::new());
     }
 }

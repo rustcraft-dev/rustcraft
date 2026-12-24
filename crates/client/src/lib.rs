@@ -215,8 +215,8 @@ pub fn run() -> AppExit {
         perf_report::telemetry::run::start(&game_folder_paths, &args.hub);
     }
 
-    // Bevy makes the span of a system when the system is added: the report's timing of the
-    // systems (`perf_report::systems`), which telemetry sends too, is decided before any plugin
+    // the report's timing of the systems and of the spans (`perf_report::systems`), which
+    // telemetry sends too, is decided before any plugin
     let video = world::rendering::render_distance::load_video_settings(&game_folder_paths).3;
     let report_on = video.perf_data;
     if !web::IS_WEB {
@@ -360,7 +360,7 @@ fn log_layers(app: &mut App) -> Option<bevy::log::BoxedLayer> {
     #[cfg(feature = "hot")]
     layers.extend(hot::patched_systems_layer(app));
     let _ = app;
-    // the timing of the systems outermost: the spans it refuses are refused by all
+    // the timing of the spans outermost: those it refuses are refused by all
     Some(Box::new(bevy::log::tracing_subscriber::Layer::and_then(
         layers,
         perf_report::systems::SystemTimes,
@@ -380,7 +380,7 @@ fn log_filter(spans_wanted: bool) -> String {
         filter += ",winit::platform_impl=error";
     }
     if spans_wanted {
-        filter += ",bevy_ecs::system::function_system=info,wgpu_core=info,wgpu_hal=info";
+        filter += ",wgpu_core=info,wgpu_hal=info";
     }
     filter
 }
@@ -478,9 +478,6 @@ fn engine_plugins(spans_wanted: bool) -> PluginGroupBuilder {
             close_when_requested: false,
             ..default()
         });
-    // the systems' spans timed apart from the log's stack, from the first system made: a
-    // thousand runs a frame (`SystemSpansPlugin`)
-    let plugins = plugins.add_after::<LogPlugin>(perf_report::systems::SystemSpansPlugin);
     // a page's panic hook is the page's own, which shows the panic over it (`crates/web`):
     // Bevy's would replace it
     #[cfg(target_arch = "wasm32")]
@@ -617,15 +614,15 @@ mod tests {
         assert_eq!(bundled_assets_folder(&release.path().join("bin")), None);
     }
 
-    /// A `RUST_LOG` that lowers Bevy's level under info leaves the spans of the systems to the
+    /// A `RUST_LOG` that lowers wgpu's level under info leaves the spans of its calls to the
     /// report, as LogPlugin builds its filter: our filter, then the variable's directives.
     #[test]
-    fn the_spans_of_the_systems_pass_a_log_filter_that_lowers_bevy() {
+    fn the_spans_of_the_calls_to_the_gpu_pass_a_log_filter_that_lowers_wgpu() {
         use bevy::log::tracing;
         use bevy::log::tracing_subscriber::{layer::SubscriberExt, EnvFilter, Registry};
         for (rust_log, wanted, made) in [
             ("client=debug,server=debug,shared=debug,warn", true, true),
-            ("info,bevy=warn", true, true),
+            ("info,wgpu=warn", true, true),
             ("", true, true),
             ("client=debug,warn", false, false),
         ] {
@@ -640,9 +637,8 @@ mod tests {
             tracing::subscriber::with_default(subscriber, || {
                 perf_report::systems::want_spans(true);
                 let span = tracing::info_span!(
-                    target: "bevy_ecs::system::function_system",
-                    "system",
-                    name = "a_system"
+                    target: "wgpu_core::device::queue",
+                    "Queue::submit"
                 );
                 assert_eq!(!span.is_disabled(), made, "RUST_LOG={rust_log:?}");
             });

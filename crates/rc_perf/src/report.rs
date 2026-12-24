@@ -1766,8 +1766,9 @@ How to read this report:
 - A hitch is a frame over 33.3 ms and over twice the typical (p50) frame of the second before.
 - A player mark is a moment the player pressed the key that says \"this lags\": start there.
 - Timed zones are spans of code timed by `perf_scope!`; add more where this report points.
-  Systems are each Bevy system's own time, from the spans Bevy opens around them; \"[commands]\"
-  after a name is the time of applying the commands it queued (spawns, inserts, despawns).
+  Systems are each Bevy system's own time, told by what runs them; \"[commands]\" after a name is
+  the time of applying the commands it queued (spawns, inserts, despawns), and \"[conditions]\"
+  after a schedule's that of telling which of its systems run.
 - A worst moment lists the main schedule's systems of that frame by step (they hold the frame
   back: the step's time is about the sum of its systems, as most run one after the other), the
   zones those systems ran (a zone of a task that a system's thread ran while waiting counts

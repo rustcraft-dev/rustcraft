@@ -171,3 +171,5 @@ wgpu-core = { path = "vendor/wgpu-core" }
 bevy_render = { path = "vendor/bevy_render" }
 # The checks naga makes again are left to it (vendor/bevy_shader/README.rustcraft.md)
 bevy_shader = { path = "vendor/bevy_shader" }
+# What the executor knows of each system is asked once (vendor/bevy_ecs/README.rustcraft.md)
+bevy_ecs = { path = "vendor/bevy_ecs" }

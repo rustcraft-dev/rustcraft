@@ -2206,36 +2206,23 @@ fn bench_schedule_steps() {
     shared::perf::set_enabled(timed);
     crate::perf_report::systems::take_seconds();
 
-    // `BENCH_SPANS_MODES` (with `BENCH_SYSTEMS`): the systems' spans are timed apart from the log's
-    // stack, apart with `Instant` for clock, through the log's stack, or not at all, in turns of ten
-    // frames (`systems::BENCH_MODE`, `BENCH_INSTANT`), and the main schedule's steps are told by
-    // mode: the cost of each in one run, under the same load
-    use crate::perf_report::systems::{
-        BENCH_APART, BENCH_INSTANT, BENCH_LOG, BENCH_MODE, BENCH_NONE,
-    };
-    const APART_INSTANT: u8 = 3;
-    let modes = timed && std::env::var_os("BENCH_SPANS_MODES").is_some();
+    // `BENCH_MEASURES` (with `BENCH_SYSTEMS`): the measures are on or off in turns of ten frames,
+    // and the main schedule's steps are told by mode: their cost in one run, under the same load
+    let modes = timed && std::env::var_os("BENCH_MEASURES").is_some();
     let frames = if modes {
         4000
     } else {
         env("BENCH_FRAMES").map_or(1000, |frames| frames.parse().unwrap())
     };
     // by mode: the Update step's and all the steps' wall and CPU times (ms)
-    let mut by_mode: HashMap<u8, [Vec<f64>; 4]> = HashMap::new();
+    let mut by_mode: HashMap<bool, [Vec<f64>; 4]> = HashMap::new();
     // each step's wall time and the main thread's time on the CPU (ms)
     let mut steps: Vec<(String, Vec<f64>, Vec<f64>)> = Vec::new();
     let mut calls: HashMap<(String, Place), (u64, f64)> = HashMap::new();
     for frame in 0..frames {
-        let mode = [BENCH_APART, BENCH_LOG, BENCH_NONE, APART_INSTANT][frame / 10 % 4];
+        let mode = frame / 10 % 2 == 0;
         if modes {
-            let relaxed = std::sync::atomic::Ordering::Relaxed;
-            let apart = if mode == APART_INSTANT {
-                BENCH_APART
-            } else {
-                mode
-            };
-            BENCH_MODE.store(apart, relaxed);
-            BENCH_INSTANT.store(mode == APART_INSTANT, relaxed);
+            shared::perf::set_enabled(mode);
         }
         let (mut update, mut all) = ((0.0, 0.0), (0.0, 0.0));
         let world = h.app.world_mut();
@@ -2297,17 +2284,10 @@ fn bench_schedule_steps() {
     }
     println!("steps: mean {total:.3} ms per frame in all");
     if modes {
-        BENCH_MODE.store(BENCH_APART, std::sync::atomic::Ordering::Relaxed);
-        BENCH_INSTANT.store(false, std::sync::atomic::Ordering::Relaxed);
-        for (mode, name) in [
-            (BENCH_NONE, "none"),
-            (BENCH_LOG, "log"),
-            (APART_INSTANT, "apart, Instant"),
-            (BENCH_APART, "apart"),
-        ] {
+        for (mode, name) in [(false, "off"), (true, "on")] {
             let [update, update_cpu, all, all_cpu] = by_mode.get_mut(&mode).unwrap();
             println!(
-                "spans {name:<14}: Update median {:.3} ms, CPU {:.3} ms; all steps median {:.3} ms, CPU {:.3} ms",
+                "measures {name:<3}: Update median {:.3} ms, CPU {:.3} ms; all steps median {:.3} ms, CPU {:.3} ms",
                 median(update),
                 median(update_cpu),
                 median(all),

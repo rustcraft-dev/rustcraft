@@ -28,7 +28,6 @@ use crate::{
         writer::WorldWriter,
     },
 };
-use bevy::ecs::schedule::SingleThreadedExecutor;
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use bevy_app::ScheduleRunnerPlugin;
@@ -775,9 +774,7 @@ fn run_with(
 /// chunks, and the tick for the frames. And in the same order each time, all drawing from the
 /// dice of that thread (`shared::dice`).
 pub(crate) fn on_one_thread(app: &mut App) {
-    for (_, schedule) in app.world_mut().resource_mut::<Schedules>().iter_mut() {
-        schedule.set_executor(SingleThreadedExecutor::new());
-    }
+    shared::perf::one_system_at_a_time(app.world_mut(), shared::perf::Side::Server);
 }
 
 /// The packs beside the base game whose content and mods a world runs, by id: those `source`
