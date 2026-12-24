@@ -170,3 +170,5 @@ bevy_pbr = { path = "vendor/bevy_pbr" }
 wgpu-core = { path = "vendor/wgpu-core" }
 # A texture's views are made once for each descriptor (vendor/bevy_render/README.rustcraft.md)
 bevy_render = { path = "vendor/bevy_render" }
+# The checks naga makes again are left to it (vendor/bevy_shader/README.rustcraft.md)
+bevy_shader = { path = "vendor/bevy_shader" }
