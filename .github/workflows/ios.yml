@@ -36,8 +36,8 @@ on:
       profile:
         description: The Cargo profile of the executable
         type: choice
-        options: [dist, release, play]
-        default: dist
+        options: [release, dist, play]
+        default: release
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -123,7 +123,7 @@ jobs:
       env:
         RUSTCRAFT_VERSION: ${{ needs.plan.outputs.version }}
         RUSTCRAFT_COMMIT_FULL: ${{ needs.plan.outputs.commit }}
-        PROFILE: ${{ inputs.profile || 'dist' }}
+        PROFILE: ${{ inputs.profile || 'release' }}
       run: |
         export RUSTCRAFT_COMMIT=${RUSTCRAFT_COMMIT_FULL:0:7}
         export RUSTCRAFT_BRANCH=${GITHUB_REF_NAME}

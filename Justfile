@@ -14,6 +14,10 @@ root := replace(justfile_directory(), '\', '/')
 # than a DLL may (65535)
 features := if os_family() == "windows" { "--no-default-features" } else { "" }
 
+# The Cargo profile of the archives. On macOS `release`: the build of `dist` failed on the CI's Mac
+# (3 cores, 7 GB of memory)
+dist := if os() == "macos" { "release" } else { "dist" }
+
 # Lists the recipes (bare `just` must never do anything destructive).
 default:
     @just --list
@@ -94,7 +98,7 @@ server *args: create-game-folders (build-mods "--play")
         --port 8000 --game-folder-path {{root}}/.run/server {{args}}
 
 generate-release-folder: build-mods
-    tools/dev/cargo.sh build --profile dist --no-default-features
+    tools/dev/cargo.sh build --profile {{dist}} --no-default-features
 
     # create folder
     mkdir -p release
@@ -116,8 +120,8 @@ generate-release-folder: build-mods
     cp docs/ASSETS.md release/
 
     # copy paste binaries 
-    cp target/dist/client release/bin/rustcraft
-    cp target/dist/server release/bin/rustcraft-server
+    cp target/{{dist}}/client release/bin/rustcraft
+    cp target/{{dist}}/server release/bin/rustcraft-server
 
     # the launcher of the desktop, which names the icon in assets/icons/hicolor
     if [ "$(uname -s)" = Linux ]; then cp ops/linux/rustcraft.desktop release/; fi
@@ -125,7 +129,7 @@ generate-release-folder: build-mods
 generate-release-folder-server: build-mods
     RUSTCRAFT_COMMIT="${RUSTCRAFT_COMMIT:-$(git rev-parse --short HEAD 2>/dev/null || echo unknown)}" \
     RUSTCRAFT_BRANCH="${RUSTCRAFT_BRANCH:-$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)}" \
-    tools/dev/cargo.sh build --profile dist --no-default-features --bin server
+    tools/dev/cargo.sh build --profile {{dist}} --no-default-features --bin server
 
     # create folder
     mkdir -p release
@@ -143,7 +147,7 @@ generate-release-folder-server: build-mods
     cp LICENSE.txt release/
 
     # copy paste binaries 
-    cp target/dist/server release/bin/rustcraft-server
+    cp target/{{dist}}/server release/bin/rustcraft-server
 
 # The tasks of the repository written in Rust (tools/xtask), also `cargo xtask <task>`:
 #   just xtask changelog          checks the fragments of changelog.d/ and prints the next version

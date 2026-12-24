@@ -137,9 +137,10 @@ inherits = "release"
 incremental = true
 codegen-units = 256
 
-# What the players get: the game and the server of the archives, of the server's image and of the
-# phones. As `release`, with the crates optimised together (thin LTO). Slow to build, so not
-# `release` itself, which the tests and the benchmarks build.
+# What the players get: the game and the server of the archives, of the server's image and of
+# Android (macOS and iOS: `release`, see `dist` in the Justfile). As `release`, with the crates
+# optimised together (thin LTO). Slow to build, so not `release` itself, which the tests and the
+# benchmarks build.
 [profile.dist]
 inherits = "release"
 lto = "thin"
