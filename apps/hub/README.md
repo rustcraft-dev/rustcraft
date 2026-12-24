@@ -1184,7 +1184,9 @@ A start of `kind` `lobby` or `game` (`hosted`, the default, when it is left out)
 the official network. It takes no settings, and a game names its `game` (`[a-z][a-z0-9_-]*`, 32
 characters at most, not `lobby`). Its container runs with the limits of `[profiles.lobby]` or
 `[profiles.game]` (`memory`, `cpus`, `pids`, `max_render_distance`, `max_players`, each falling
-back on the hosted worlds' value), has no volume but a tmpfs of 64 MB at `/data`, and its
+back on the hosted worlds' value), has a tmpfs of 64 MB at `/data`, with two volumes
+all of them share, `rustcraft-journals` and `rustcraft-bug-reports`
+(`docs/how-to/rerun-a-game.md`: a server keeps no journal without the first), and its
 command ends with `--network-pack <pack> --ephemeral --world-type void`, the pack being `lobby`
 for a lobby and the game's id for a game.
 

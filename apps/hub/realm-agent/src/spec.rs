@@ -22,6 +22,13 @@ const STATUS_PORT: &str = "8001/udp";
 const COPY_SOURCE: &str = "/source";
 /// The tmpfs a realm of the official network has as its game folder: it saves nothing.
 const NETWORK_DATA: &str = "rw,nosuid,nodev,size=64m,mode=1777";
+/// The volumes all the realms of the official network share, mounted in that game folder: the
+/// journals of their servers and the bugs their players reported (`docs/rfcs/reruns.md`), which the
+/// servers themselves sweep. The image owns the two folders to `SERVER_USER`.
+const NETWORK_VOLUMES: [&str; 2] = [
+    "rustcraft-journals:/data/journals",
+    "rustcraft-bug-reports:/data/bug-reports",
+];
 /// The label of every container and volume of a world, whose value is the world's id.
 pub const REALM_LABEL: &str = "rustcraft.realm";
 
@@ -193,7 +200,7 @@ pub fn server_spec(config: &Config, start: &Start) -> Result<ContainerCreateBody
     } else {
         // over the image's VOLUME, so that Docker makes no anonymous volume either
         tmpfs.insert("/data".into(), NETWORK_DATA.into());
-        None
+        Some(NETWORK_VOLUMES.map(String::from).into())
     };
     let published = |port: u16| {
         Some(
@@ -372,7 +379,9 @@ mod tests {
         let host = spec.host_config.unwrap();
         assert_eq!(host.memory, Some(512 << 20));
         assert_eq!(host.memory_swap, Some(512 << 20));
-        assert_eq!(host.binds, None);
+        // no world of its own: the volumes are those of every server of the network
+        let binds = host.binds.unwrap();
+        assert!(binds.iter().all(|bind| !bind.contains(PREFIX)));
         let tmpfs = host.tmpfs.unwrap();
         assert!(tmpfs["/data"].contains("size=64m"));
         assert!(tmpfs.contains_key("/tmp"));

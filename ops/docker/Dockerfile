@@ -75,7 +75,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 RUN useradd --uid 10001 --no-create-home --home-dir /data --shell /usr/sbin/nologin rustcraft \
-    && mkdir /data && chown rustcraft /data
+    && mkdir -p /data/journals /data/bug-reports && chown -R rustcraft /data
 
 COPY --from=builder /rustcraft-server /usr/local/bin/rustcraft-server
 # The content files, which define the blocks and items: the server cannot start without them.
