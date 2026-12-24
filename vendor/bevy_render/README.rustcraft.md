@@ -11,6 +11,9 @@ by `[patch.crates-io]` in the root `Cargo.toml`. Each change is marked `Rustcraf
   caches of `vendor/bevy_pbr` compare views by identity. A view cannot change, so one serves every
   caller; the views live as long as the texture (its clones share them), at most 64 a texture.
   `RUSTCRAFT_VIEW_CACHE=0` makes a view at each call as Bevy did, for an A/B bench in one build.
+- `src/render_resource/pipeline_cache.rs` (`set_driver_cache`): the pipelines are compiled with the
+  `wgpu::PipelineCache` it is given, which the client keeps on disk
+  (`crates/client/src/kept_pipelines.rs`). Bevy gives the driver none.
 
 To update it, copy the sources of the new version (without `Cargo.toml.orig`), apply the changes
 again, and drop each one Bevy makes itself.

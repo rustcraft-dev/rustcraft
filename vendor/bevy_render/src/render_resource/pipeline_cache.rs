@@ -230,9 +230,22 @@ pub struct PipelineCache {
     pub(crate) synchronous_pipeline_compilation: bool,
     /// If `true`, the shader cache needs to be repopulated from the main world's `Assets<Shader>`.
     needs_shader_reload: bool,
+    /// Rustcraft: see `set_driver_cache`.
+    driver_cache: Option<wgpu::PipelineCache>,
 }
 
 impl PipelineCache {
+    /// Rustcraft: the cache the driver compiles the pipelines queued from now on with: what it
+    /// holds is not compiled again, and what it lacks is added to it.
+    pub fn set_driver_cache(&mut self, cache: wgpu::PipelineCache) {
+        self.driver_cache = Some(cache);
+    }
+
+    /// Rustcraft: the cache given to `set_driver_cache`.
+    pub fn driver_cache(&self) -> Option<&wgpu::PipelineCache> {
+        self.driver_cache.as_ref()
+    }
+
     /// Returns an iterator over the pipelines in the pipeline cache.
     pub fn pipelines(&self) -> impl Iterator<Item = &CachedPipeline> {
         self.pipelines.iter()
@@ -284,6 +297,7 @@ impl PipelineCache {
             global_shader_defs,
             synchronous_pipeline_compilation,
             needs_shader_reload: true,
+            driver_cache: None,
         }
     }
 
@@ -541,6 +555,7 @@ impl PipelineCache {
         let device = self.device.clone();
         let shader_cache = self.shader_cache.clone();
         let layout_cache = self.layout_cache.clone();
+        let driver_cache = self.driver_cache.clone();
         let mut bindgroup_layout_cache = self.bindgroup_layout_cache.lock().unwrap();
         let bind_group_layout = descriptor
             .layout
@@ -644,7 +659,7 @@ impl PipelineCache {
                             },
                         },
                     ),
-                    cache: None,
+                    cache: driver_cache.as_ref(),
                 };
 
                 Ok(Pipeline::RenderPipeline(
@@ -663,6 +678,7 @@ impl PipelineCache {
         let device = self.device.clone();
         let shader_cache = self.shader_cache.clone();
         let layout_cache = self.layout_cache.clone();
+        let driver_cache = self.driver_cache.clone();
         let mut bindgroup_layout_cache = self.bindgroup_layout_cache.lock().unwrap();
         let bind_group_layout = descriptor
             .layout
@@ -706,7 +722,7 @@ impl PipelineCache {
                         zero_initialize_workgroup_memory: descriptor
                             .zero_initialize_workgroup_memory,
                     },
-                    cache: None,
+                    cache: driver_cache.as_ref(),
                 };
 
                 Ok(Pipeline::ComputePipeline(
@@ -725,6 +741,7 @@ impl PipelineCache {
         let device = self.device.clone();
         let shader_cache = self.shader_cache.clone();
         let layout_cache = self.layout_cache.clone();
+        let driver_cache = self.driver_cache.clone();
         let mut bindgroup_layout_cache = self.bindgroup_layout_cache.lock().unwrap();
         let bind_group_layout = descriptor
             .layout
@@ -844,7 +861,7 @@ impl PipelineCache {
                             },
                         },
                     ),
-                    cache: None,
+                    cache: driver_cache.as_ref(),
                 };
 
                 Ok(Pipeline::MeshPipeline(

@@ -30,6 +30,8 @@ mod game;
 mod hot;
 mod i18n;
 mod input;
+#[cfg(not(target_arch = "wasm32"))]
+mod kept_pipelines;
 mod lifecycle;
 pub mod local_server;
 mod mob;
@@ -259,6 +261,8 @@ pub fn run() -> AppExit {
     file_assets::register_default_source(&mut app, data_folder(&shader_assets::asset_base_path()));
     app.add_plugins(plugins);
     set_mesh_slabs(&mut app);
+    #[cfg(not(target_arch = "wasm32"))]
+    kept_pipelines::keep_pipelines(&mut app, &game_folder_paths.game_folder_path);
     app.add_plugins(window_icon::plugin);
 
     // Logging is set up by the engine plugins above, so these lines come after them
