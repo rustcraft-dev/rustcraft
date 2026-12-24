@@ -166,25 +166,32 @@ pub fn add_client(app: &mut App, settings: ClientSettings) {
             crate::discord_presence::plugin,
             crate::world::rendering::sun_casters::sun_casters_plugin,
         ));
-    run_serial_schedules_on_one_thread(app);
+    app.add_plugins(OneSystemAtATime);
 }
 
-/// Runs `First`, `PreUpdate`, `Update` and `Last` on the main thread, one system after another.
-/// Their systems are short and mostly chained or ordered one after the other: the multi-threaded
-/// executor spent more time handing each one to a thread, and waking the threads, than it won
-/// running a few side by side. `PostUpdate` keeps it, where the layout of the UI, the transforms,
-/// the visibility and the animations are long enough to overlap.
-fn run_serial_schedules_on_one_thread(app: &mut App) {
-    use bevy::ecs::schedule::{InternedScheduleLabel, ScheduleLabel, SingleThreadedExecutor};
-    let labels: [InternedScheduleLabel; 4] = [
-        First.intern(),
-        PreUpdate.intern(),
-        Update.intern(),
-        Last.intern(),
-    ];
-    for label in labels {
-        app.edit_schedule(label, |schedule| {
-            schedule.set_executor(SingleThreadedExecutor::new());
-        });
+/// Runs the systems of every schedule one after another: those of the game on the main thread,
+/// those of the renderer on the render thread, beside it. A frame has about 1,500 systems, nearly
+/// all of a few microseconds, and most ordered one after the other: Bevy's multi-threaded executor
+/// spent more handing each one to a thread, and waking the threads, than it won running a few side
+/// by side (on 2 cores, 6 ms a frame around the systems of the renderer alone). The long ones
+/// share their own work between the threads (`par_iter`), and still do.
+struct OneSystemAtATime;
+
+impl Plugin for OneSystemAtATime {
+    fn build(&self, _app: &mut App) {}
+
+    /// Once every plugin has made its schedules.
+    fn finish(&self, app: &mut App) {
+        run_on_one_thread(app.world_mut());
+        if let Some(renderer) = app.get_sub_app_mut(bevy::render::RenderApp) {
+            run_on_one_thread(renderer.world_mut());
+        }
+    }
+}
+
+fn run_on_one_thread(world: &mut World) {
+    use bevy::ecs::schedule::SingleThreadedExecutor;
+    for (_, schedule) in world.resource_mut::<Schedules>().iter_mut() {
+        schedule.set_executor(SingleThreadedExecutor::new());
     }
 }
