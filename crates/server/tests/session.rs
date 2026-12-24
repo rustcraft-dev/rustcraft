@@ -26,6 +26,7 @@ use shared::players::progress::Achievement;
 use shared::players::skin::{PlayerSkin, SKIN_BYTES};
 use shared::players::{Inventory, Player};
 use shared::status::{StatusReply, StatusRequest};
+use shared::world::hostiles::Difficulty;
 use shared::world::{
     chunk_distance, global_block_to_chunk_pos, grid_slot, lair, raycast, to_local_pos,
     world_position_to_chunk_position, BlockData, BlockDirection, BlockId, ChunkMap, Enchantment,
@@ -2317,13 +2318,13 @@ fn a_world_and_a_player_saved_before_the_progression_still_load() {
     assert_eq!(saved.inventory.inner[&9], stack(ItemId::Cobblestone, 33));
     assert_eq!(saved.inventory.inner[&30], stack(ItemId::Stick, 4));
     let world = std::fs::read_to_string(server.world_dir().join("world.ron")).unwrap();
-    for kept in ["Peaceful", "Sheep", "sheared: true"] {
-        assert!(world.contains(kept), "{kept} is gone: {world}");
-    }
+    let world: server::WorldMeta = ron::de::from_str(&world).unwrap();
+    assert_eq!(world.difficulty, Difficulty::Peaceful);
     assert!(
-        !world.contains("dungeons: true"),
-        "dungeons in an old world"
+        (world.mobs.values()).any(|mob| mob.kind == MobKind::Sheep && mob.sheared),
+        "the sheared sheep is gone"
     );
+    assert!(!world.generation.dungeons, "dungeons in an old world");
 }
 
 #[test]
