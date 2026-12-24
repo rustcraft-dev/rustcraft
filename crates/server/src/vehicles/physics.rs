@@ -255,7 +255,7 @@ pub fn vehicle_physics_system(
 /// the blow. The crew is hurt by the crash alone, not by the blast of its own ship.
 pub(super) fn settle_crash(map: &mut ServerWorldMap, rules: &WorldRules, crash: &Crash) {
     let crew = crash::shake_crew(&map.chunks, crash, map.players.values_mut());
-    let mut rng = rand::thread_rng();
+    let mut rng = shared::dice::rng();
     if !map.game_mode.is_creative() {
         for &(at, block) in &crash.lost {
             // a module that burst left its plates

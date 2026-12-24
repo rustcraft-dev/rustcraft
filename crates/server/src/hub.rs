@@ -243,7 +243,7 @@ impl std::fmt::Debug for RealmLink {
 /// What the hub told a hosted world after its first read.
 // one a minute at most: a config is not worth a box
 #[allow(clippy::large_enum_variant)]
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub enum RealmEvent {
     /// The members now.
     Config(RealmConfig),
@@ -355,7 +355,7 @@ pub fn send_report(link: &RealmLink, report: &ReportRequest) -> ReportOutcome {
 }
 
 /// How the hub answered a request for a place (`POST /v1/network/queue`, `/lobby`).
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub enum PlaceAnswer {
     /// Where the player goes, with its connect token.
     Address(RealmAddress),

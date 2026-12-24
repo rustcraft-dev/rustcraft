@@ -70,7 +70,7 @@ pub fn hostile_spawning_system(
     if !spawning && world_map.difficulty.has_hostiles() {
         return;
     }
-    spawning_tick(&mut world_map, time.0, &mut rand::thread_rng());
+    spawning_tick(&mut world_map, time.0, &mut shared::dice::rng());
 }
 
 /// What `hostile_spawning_system` does at `tick`, drawing from `rng`.

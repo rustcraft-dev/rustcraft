@@ -58,6 +58,8 @@ pub fn load_world_data(
 pub fn new_world_data(file_name: &str, new_world: &NewWorldSettings) -> WorldData {
     WorldData {
         name: file_name.to_string(),
+        // from the machine: the seeds of the dice are of one server run, this one is saved
+        #[allow(clippy::disallowed_methods)]
         seed: WorldSeed(new_world.seed.unwrap_or_else(rand::random)),
         time: NEW_WORLD_TIME,
         format_version: FORMAT_VERSION,
@@ -669,7 +671,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let paths = paths(&tmp);
         let mut saved = Player::new(7, "rider".into(), Vec3::ZERO, Transform::default());
-        let traits = HorseTraits::of_kind(MobKind::Horse, &mut rand::thread_rng());
+        let traits = HorseTraits::of_kind(MobKind::Horse, &mut shared::dice::rng());
         let riding = Riding::horse(42, &traits, 1.0);
         saved.riding = Some(riding);
         save_player_data(&saved, &player_file(&tmp, 7)).unwrap();

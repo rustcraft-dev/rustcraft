@@ -32,6 +32,7 @@ use rustcraft_protocol::api::{
     PartyText, WorkshopAction, WorkshopView,
 };
 use rustcraft_protocol::netcode::decode_token;
+use serde::{Deserialize, Serialize};
 use shared::messages::{
     FigureView, LangText, LooksView, PartyPanelMember, PartyPanelPlace, PartyPanelView, PlayerId,
     ServerToClientMessage,
@@ -46,6 +47,7 @@ use crate::hub::{
     network_hall, network_profile, network_workshop, party_command, party_presence, RealmLink,
 };
 use crate::init::ServerLobby;
+use crate::journal::{heard_as_text, rerunning, Source};
 use crate::mods::{HallPlinth, Mods};
 
 /// How often the server tells the hub who is connected, and learns what they must.
@@ -58,6 +60,7 @@ const PANEL_MEMBERS: usize = 8;
 const PANEL_INVITES: usize = 4;
 
 /// What the threads send back.
+#[derive(Serialize, Deserialize)]
 enum Event {
     Presence(PartyPresenceResponse),
     /// The lines of the `/party` of a player, or why the hub could not be asked.
@@ -110,10 +113,13 @@ impl Parties {
         let connected = Arc::new(Mutex::new(Vec::new()));
         let watched = Arc::downgrade(&connected);
         let (sender, polled) = (event.clone(), link.clone());
-        std::thread::Builder::new()
-            .name("parties".to_string())
-            .spawn(move || poll(&polled, &watched, &sender, every))
-            .expect("a thread for the groups");
+        // a rerun has the answers on its tape
+        if !rerunning() {
+            std::thread::Builder::new()
+                .name("parties".to_string())
+                .spawn(move || poll(&polled, &watched, &sender, every))
+                .expect("a thread for the groups");
+        }
         Self {
             link,
             lobby,
@@ -389,12 +395,12 @@ pub fn party_system(
         parties.ask_hall();
     }
 
-    let events: Vec<Event> = parties
-        .events
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .try_iter()
-        .collect();
+    let events: Vec<Event> = heard_as_text(Source::Parties, || {
+        (parties.events.lock())
+            .unwrap_or_else(PoisonError::into_inner)
+            .try_iter()
+            .collect()
+    });
     for event in events {
         match event {
             // a player who left is told nothing

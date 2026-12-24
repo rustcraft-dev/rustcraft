@@ -31,6 +31,7 @@ use shared::world::{Globes, MobId, ServerMob};
 use bevy_renet::RenetServer;
 
 use crate::init::RealtimeTick;
+use crate::journal::{heard, Source};
 use crate::world::data::ServerWorldMap;
 
 /// The real-time ticks of boxes kept: 500 ms, past the longest cap.
@@ -374,10 +375,16 @@ pub fn record_round_trips_system(
     mut trips: ResMut<RoundTrips>,
 ) {
     trips.0.retain(|id, _| world_map.players.contains_key(id));
-    for &id in world_map.players.keys() {
-        if let Ok(info) = server.network_info(id) {
-            trips.0.insert(id, info.rtt);
-        }
+    // to the millisecond, and only those that changed: most ticks measure nothing
+    let ms = |rtt: f64| (rtt * 1000.0).round().min(60_000.0) as u16;
+    let measured: Vec<(PlayerId, u16)> = heard(Source::RoundTrips, || {
+        (world_map.players.keys())
+            .filter_map(|&id| Some((id, ms(server.network_info(id).ok()?.rtt))))
+            .filter(|(id, rtt)| *rtt != trips.0.get(id).map_or(0, |&known| ms(known)))
+            .collect()
+    });
+    for (id, rtt) in measured {
+        trips.0.insert(id, f64::from(rtt) / 1000.0);
     }
 }
 

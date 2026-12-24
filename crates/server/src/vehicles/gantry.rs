@@ -24,6 +24,7 @@ use shared::GameFolderPaths;
 
 use super::command::{self, BLUEPRINTS_DIR, PREFABS};
 use super::forces::GridForces;
+use crate::journal::{heard, Source};
 use crate::world::data::ServerWorldMap;
 
 /// How far from a player's eyes the gantry it works at may be, and how far it may go while the
@@ -101,19 +102,24 @@ fn plans(world: &World) -> Vec<(String, Vec<(IVec3, BlockData)>)> {
     };
     if let Some(paths) = world.get_resource::<GameFolderPaths>() {
         let dir = paths.game_folder_path.join(BLUEPRINTS_DIR);
-        let mut files: Vec<_> = std::fs::read_dir(dir)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|entry| entry.path())
-            .filter(|path| path.extension().is_some_and(|ext| ext == "ron"))
-            .collect();
-        files.sort();
-        for file in files {
-            let name = file.file_stem().and_then(|stem| stem.to_str());
-            if let Some((name, text)) = name.zip(std::fs::read_to_string(&file).ok()) {
-                add(name, &text);
-            }
+        let saved: Vec<(String, String)> = heard(Source::Files, || {
+            let mut files: Vec<_> = std::fs::read_dir(dir)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|entry| entry.path())
+                .filter(|path| path.extension().is_some_and(|ext| ext == "ron"))
+                .collect();
+            files.sort();
+            (files.into_iter())
+                .filter_map(|file| {
+                    let name = file.file_stem()?.to_str()?.to_string();
+                    Some((name, std::fs::read_to_string(&file).ok()?))
+                })
+                .collect()
+        });
+        for (name, text) in &saved {
+            add(name, text);
         }
     }
     for (name, text) in PREFABS {

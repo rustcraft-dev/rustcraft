@@ -40,13 +40,14 @@ use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use bevy::shape::Aabb3d;
 use shared::world::{global_block_to_chunk_pos, ChunkMap, MobId, ServerMob};
-use ulid::Ulid;
 
 use crate::init::ServerTime;
 use crate::world::data::ServerWorldMap;
 
+/// A new id, from the dice: the ids order the mobs in the maps of the world, and so what each does
+/// first.
 pub(crate) fn create_new_mob_id() -> u128 {
-    Ulid::generate().0
+    rand::Rng::gen(&mut shared::dice::rng())
 }
 
 /// Adds `mob` to the world under a new id, which it returns. The clients that have it within
@@ -60,7 +61,7 @@ pub(crate) fn add_mob(
     if mob.kind.is_steed() && mob.horse.is_none() {
         mob.horse = Some(shared::world::HorseTraits::of_kind(
             mob.kind,
-            &mut rand::thread_rng(),
+            &mut shared::dice::rng(),
         ));
     }
     // A minecart comes with its chest or its furnace

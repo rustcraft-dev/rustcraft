@@ -1,4 +1,4 @@
-use bevy::platform::collections::HashSet;
+use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use bevy_renet::renet::ClientId;
 use rand::Rng;
@@ -26,6 +26,7 @@ use std::path::Path;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 
+use crate::journal::{heard, rerunning, Source};
 use crate::{
     init::ServerTime,
     mob::{
@@ -336,6 +337,8 @@ pub struct ChunkLoader {
     asks_since_tried: u32,
     sender: Sender<Vec<(IVec3, Option<Made>)>>,
     receiver: Receiver<Vec<(IVec3, Option<Made>)>>,
+    /// The chunks a rerun made before the tick they came at when it was recorded.
+    early: HashMap<IVec3, Option<Made>>,
     /// Most chunks in flight.
     most_in_flight: usize,
 }
@@ -368,6 +371,7 @@ impl ChunkLoader {
             asks_since_tried: 0,
             sender,
             receiver,
+            early: HashMap::new(),
             most_in_flight,
         }
     }
@@ -402,23 +406,43 @@ impl ChunkLoader {
     ) {
         let _work = crate::perf::tick_work(crate::perf::TickWork::CollectReady, true);
         let mut dropped = 0;
-        for made in self.receiver.try_iter() {
-            for (c, made) in made {
-                self.in_flight.remove(&c);
-                if chunks.is_chunk_loaded(c) {
-                    continue;
+        for (c, made) in self.take_made() {
+            self.in_flight.remove(&c);
+            if chunks.is_chunk_loaded(c) {
+                continue;
+            }
+            match made {
+                Some(made) if wanted(c) => {
+                    insert_made(chunks, dirty_chunks, unborn, c, made);
                 }
-                match made {
-                    Some(made) if wanted(c) => {
-                        insert_made(chunks, dirty_chunks, unborn, c, made);
-                    }
-                    None if wanted(c) => self.unreadable.push(c),
-                    _ => dropped += 1,
-                }
+                None if wanted(c) => self.unreadable.push(c),
+                _ => dropped += 1,
             }
         }
         crate::perf::set_generation_in_flight(self.in_flight.len());
         crate::perf::count_chunks_dropped(dropped);
+    }
+
+    /// The chunks the pool made since the last call; in a rerun, those it had made by then when
+    /// it was recorded, waited for.
+    fn take_made(&mut self) -> Vec<(IVec3, Option<Made>)> {
+        let mut made = Vec::new();
+        let came: Vec<IVec3> = heard(Source::Chunks, || {
+            made = self.receiver.try_iter().flatten().collect();
+            made.iter().map(|(c, _)| *c).collect()
+        });
+        if !rerunning() {
+            return made;
+        }
+        (came.into_iter())
+            .filter_map(|c| {
+                // one this rerun never asked for, which it parted from the journal before
+                while self.in_flight.contains(&c) && !self.early.contains_key(&c) {
+                    self.early.extend(self.receiver.recv().ok()?);
+                }
+                Some((c, self.early.remove(&c)?))
+            })
+            .collect()
     }
 
     /// `ask`, for the reaches of `players` with the render distance `radius`, listed anew.
@@ -760,7 +784,10 @@ pub fn handle_player_inputs_system(
         .as_ref()
         .is_none_or(|l| !Arc::ptr_eq(&l.generator, &generator))
     {
-        *loader = Some(ChunkLoader::of(generator, chunks_in_flight()));
+        *loader = Some(ChunkLoader::of(
+            generator,
+            heard(Source::Threads, chunks_in_flight),
+        ));
         *loaded_around = LoadedAround::default();
         // the animals kept were those of another generator
         world_map.unborn.forget_animals();
@@ -768,7 +795,7 @@ pub fn handle_player_inputs_system(
     let loader = loader.as_mut().unwrap();
     // the ground the far shots of the portal gun meet past the loaded chunks
     let terrain = loader.generator().terrain().clone();
-    let mut rng = rand::thread_rng();
+    let mut rng = shared::dice::rng();
     let world_map = world_map.as_mut();
     let spawn_reach = world_map.spawn_reach();
     // built at the world ticks alone, which ask for chunks
@@ -800,7 +827,7 @@ pub fn handle_player_inputs_system(
     let ask_scope = shared::perf::scope("server.chunks.ask");
     if world_tick {
         let headings = &mut world_map.headings;
-        headings.update(players.values(), std::time::Instant::now());
+        headings.update(players.values(), shared::REALTIME_TICK * now as u32);
         let mut around: Vec<_> = players
             .values()
             .map(|player| {
@@ -808,7 +835,11 @@ pub fn handle_player_inputs_system(
                 (
                     player.id,
                     ChunkReach::of_player(player, distance, chunks)
-                        .heading(headings.sorted(player.id, distance))
+                        .heading(headings.of(player.id).filter(|_| {
+                            heard(Source::Sorted, || {
+                                headings.sorted(player.id, distance).is_some()
+                            })
+                        }))
                         .wells(chunks.wells())
                         .bodies(chunks.bodies()),
                 )
@@ -2187,7 +2218,7 @@ mod tests {
                 ..Default::default()
             };
             world_map.players.insert(1, player);
-            let mut weather = ServerWeather::new(&mut rand::thread_rng());
+            let mut weather = ServerWeather::new(&mut shared::dice::rng());
             weather.kind = kind;
             let mut app = App::new();
             app.insert_resource(world_map)
@@ -2222,7 +2253,7 @@ mod tests {
             ..Default::default()
         };
         world_map.players.insert(1, player);
-        let mut weather = ServerWeather::new(&mut rand::thread_rng());
+        let mut weather = ServerWeather::new(&mut shared::dice::rng());
         weather.kind = WeatherKind::Rain;
         let mut app = App::new();
         app.insert_resource(world_map)
@@ -2256,7 +2287,7 @@ mod tests {
         world_map.mod_events.push(ModEvent::Joined(1));
         let mut app = App::new();
         app.insert_resource(world_map)
-            .insert_resource(ServerWeather::new(&mut rand::thread_rng()))
+            .insert_resource(ServerWeather::new(&mut shared::dice::rng()))
             .add_systems(Update, burn_system);
 
         app.update();

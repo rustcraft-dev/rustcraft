@@ -322,6 +322,8 @@ impl Drop for Link {
 
 /// A token no one guesses: 32 hexadecimal digits.
 fn new_token() -> String {
+    // the machine's chance, not the dice, whose seed the journal keeps
+    #[allow(clippy::disallowed_methods)]
     let bytes: [u8; 16] = rand::thread_rng().gen();
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
@@ -366,6 +368,7 @@ impl Link {
         world: &str,
         paths: &GameFolderPaths,
     ) -> Result<Self, String> {
+        crate::journal::end("an agent acts in this world");
         let game_folder = paths.game_folder_path.as_path();
         let token = new_token();
         let (calls_tx, calls) = mpsc::channel();

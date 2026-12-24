@@ -611,7 +611,7 @@ mod tests {
             ..Default::default()
         };
         let wall = IVec3::new(0, 4, 2);
-        map.tnt.prime(wall + IVec3::Z, 1, &mut rand::thread_rng());
+        map.tnt.prime(wall + IVec3::Z, 1, &mut shared::dice::rng());
         let mut app = crate::testing::tick_app(map, 1);
         for _ in 0..4 * TICKS_PER_FLOW_STEP {
             app.update();

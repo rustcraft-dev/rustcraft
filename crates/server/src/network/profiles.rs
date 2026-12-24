@@ -19,6 +19,7 @@ use super::handlers::run_admin;
 use super::permissions::{Admin, Dismissals, Permissions};
 use crate::hub::fetch_profile;
 use crate::init::ServerLobby;
+use crate::journal::{heard_as_text, Source};
 
 /// Asks a hub for the account of a name: `None` when it knows none, an error when it cannot be
 /// reached.
@@ -71,7 +72,7 @@ impl ProfileLookups {
     ) {
         let (send, answer) = channel();
         let (lookup, hub, asked) = (self.lookup, hub.to_string(), name.to_string());
-        std::thread::spawn(move || {
+        let _ = super::hub_calls::spawn(move || {
             // The game stopped caring when the receiver is gone
             let _ = send.send(lookup(&hub, &asked));
         });
@@ -112,18 +113,19 @@ pub fn finish_lookups_system(
             waiting.push(pending);
             continue;
         }
-        let received = pending
-            .answer
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .try_recv();
-        let found = match received {
-            Ok(found) => found,
-            Err(TryRecvError::Empty) => {
-                waiting.push(pending);
-                continue;
+        let received = heard_as_text(Source::Lookup, || {
+            let answer = pending.answer.lock();
+            match answer.unwrap_or_else(PoisonError::into_inner).try_recv() {
+                Ok(found) => Some(found),
+                Err(TryRecvError::Empty) => None,
+                Err(TryRecvError::Disconnected) => {
+                    Some(Err("the question to the hub was lost".into())) // i18n: for the log
+                }
             }
-            Err(TryRecvError::Disconnected) => Err("the question to the hub was lost".into()), // i18n: for the log
+        });
+        let Some(found) = received else {
+            waiting.push(pending);
+            continue;
         };
         let answer = match found {
             Ok(Some(profile)) => run_admin(

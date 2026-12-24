@@ -189,7 +189,7 @@ pub fn weather_system(
     mods: Option<Res<crate::mods::Mods>>,
     mut power: Option<ResMut<Power>>,
 ) {
-    let mut rng = rand::thread_rng();
+    let mut rng = shared::dice::rng();
     // without `WorldRules::weather`, it stays as it is, its lightning included
     let changes = crate::world::rules::rules_of(rules.as_deref()).weather;
     if let Some(kind) = changes.then(|| weather.tick(&mut rng)).flatten() {

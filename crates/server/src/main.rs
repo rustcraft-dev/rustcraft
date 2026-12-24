@@ -1,4 +1,5 @@
 use std::net::{IpAddr, Ipv4Addr};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use bevy::log::tracing_subscriber::filter::filter_fn;
@@ -10,6 +11,7 @@ use clap::Parser;
 use rustcraft_protocol::{check_hub_url, normalize_address, DEFAULT_HUB};
 use server::acquire_socket_by_port;
 use server::hub::{watch_realm, RealmLink, REALM_EVERY};
+use server::journal::Rerun;
 use shared::players::game_mode::GameMode;
 use shared::status::status_port;
 use shared::world::hostiles::Difficulty;
@@ -88,6 +90,12 @@ struct Args {
     /// the server image does it once, so that its worlds load their mods at once
     #[arg(long, conflicts_with = "check_content")]
     precompile_mods: bool,
+
+    /// Plays the journal FILE of a server again (`<game folder>/journals/*.rcjournal`), without a
+    /// network and as fast as the machine goes, and exits: 0 when every tick came out as recorded,
+    /// 1 when one did not, which it names, 2 when the journal cannot be played (`just rerun`)
+    #[arg(long, value_name = "FILE", conflicts_with_all = ["check_content", "precompile_mods"])]
+    rerun: Option<PathBuf>,
 
     /// With `--check-content`: lists every note, not only how many there are
     #[arg(long, requires = "check_content")]
@@ -335,6 +343,50 @@ fn build_commit() -> &'static str {
     }
 }
 
+/// The exit code of `--rerun` on a journal it cannot play.
+const NOT_PLAYED: u8 = 2;
+
+/// `--rerun`: plays `journal` again, and prints how it went.
+fn rerun(journal: &Path, assets: Option<String>) -> ExitCode {
+    let assets = get_game_folder_paths(None, assets).assets_folder_path;
+    let start = std::time::Instant::now();
+    let played = shared::content::start(&shared::content::folder(&assets))
+        .map_err(|err| format!("The content files cannot be read: {err}"))
+        .and_then(|_| server::journal::rerun(journal, &assets));
+    let rerun = match played {
+        Ok(rerun) => rerun,
+        Err(err) => {
+            eprintln!("error: {err}");
+            return ExitCode::from(NOT_PLAYED);
+        }
+    };
+    println!(
+        "Played {} ticks ({}) in {:.1} s",
+        rerun.ticks,
+        Rerun::clock(rerun.ticks),
+        start.elapsed().as_secs_f32()
+    );
+    if let Some(parting) = &rerun.parting {
+        let at = Rerun::clock(parting.tick);
+        println!(
+            "Parted from the journal at tick {} ({at}): {}",
+            parting.tick, parting.what
+        );
+    }
+    match (&rerun.crash, rerun.crash_recorded) {
+        (Some(crash), true) => println!("Crashed after them, as recorded: {crash}"),
+        (Some(crash), false) => println!("Crashed after them, which was not recorded: {crash}"),
+        (None, true) => println!("The crash recorded after them did not come"),
+        (None, false) => {}
+    }
+    if rerun.is_the_same() {
+        println!("The same as recorded, tick for tick");
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
 fn main() -> ExitCode {
     let dirty = option_env!("RUSTCRAFT_DIRTY") == Some("1");
     server::set_build(build_version(), build_commit(), dirty);
@@ -375,6 +427,9 @@ fn main() -> ExitCode {
         }))
         .init();
     info!("rustcraft server {} ({})", build_version(), build_commit());
+    if let Some(journal) = &args.rerun {
+        return rerun(journal, args.assets_folder_path);
+    }
     // SIGTERM (`docker stop`) and Ctrl-C save the world and exit; a second signal exits at once
     if let Err(err) = ctrlc::set_handler(|| {
         if server::request_shutdown() {

@@ -12,6 +12,7 @@ pub mod claude;
 pub mod codec;
 pub mod commands;
 pub mod content;
+pub mod dice;
 pub mod features;
 pub mod lang;
 pub mod messages;
@@ -153,7 +154,7 @@ impl GameServerConfig {
 }
 
 /// Where a server takes the mods it runs from: the components (`gameplay.wasm`) of the packs.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ModSource {
     /// No mod runs: the tests, which do not build the mods.
     #[default]
@@ -173,7 +174,7 @@ pub enum ModSource {
 /// Where a server takes the properties of its blocks and items from. The content is shared by
 /// every server and client of the process (`content::install`), so the tests, which run many
 /// of them at once, keep the one the process started with.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ContentSource {
     /// The content the process started with (`content::start`); `/reload` is refused.
     #[default]
@@ -212,7 +213,7 @@ pub struct HubTrust {
 /// What a new world is made with where the player chose it, as the command line of a dedicated
 /// server does. What is `None` is left to the game: a random seed, and the default type, mode
 /// and difficulty.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct NewWorldSettings {
     pub seed: Option<u32>,
     pub generation: Option<WorldGenSettings>,

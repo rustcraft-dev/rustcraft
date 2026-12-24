@@ -88,7 +88,7 @@ pub fn block_ticks_system(
         &areas,
         breathes,
         (&context, (scripted, mod_ticks)),
-        &mut rand::thread_rng(),
+        &mut shared::dice::rng(),
     );
     for pos in fallen {
         let apple = shared::world::ItemStack {

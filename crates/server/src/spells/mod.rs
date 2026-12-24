@@ -92,7 +92,7 @@ pub fn spells_system(mut world_map: ResMut<ServerWorldMap>, rules: Option<Res<Wo
 
 /// One tick of `spells_system`.
 pub fn tick(map: &mut ServerWorldMap, rules: &WorldRules) {
-    let mut rng = rand::thread_rng();
+    let mut rng = shared::dice::rng();
     map.spells.now_ms += TICK_MS;
     let casts = std::mem::take(&mut map.spells.cast);
     for casting in casts {
@@ -248,7 +248,7 @@ pub fn broadcast_spells_system(
     if let (false, Some(mut weather), Some(mut time), Some(lobby)) =
         (skies.is_empty(), weather, time, lobby)
     {
-        let mut rng = rand::thread_rng();
+        let mut rng = shared::dice::rng();
         for (ritual, at) in skies {
             let (kind, day) = match ritual {
                 Ritual::StormCall => (shared::world::WeatherKind::Thunder, false),
@@ -305,7 +305,7 @@ pub fn broadcast_spells_system(
             server.send_game_message(id, message.clone());
         }
     }
-    let mut rng = rand::thread_rng();
+    let mut rng = shared::dice::rng();
     for at in spells.strikes.drain(..) {
         let message = ServerToClientMessage::LightningStrike {
             at,

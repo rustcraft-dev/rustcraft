@@ -1,0 +1,9 @@
+# The chance of the simulation comes from the dice of its server, so that a journal plays the same
+# game again (`docs/rfcs/reruns.md`)
+[[disallowed-methods]]
+path = "rand::thread_rng"
+reason = "draw from shared::dice::rng(), which a rerun seeds"
+
+[[disallowed-methods]]
+path = "rand::random"
+reason = "draw from shared::dice::rng(), which a rerun seeds"

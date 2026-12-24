@@ -692,7 +692,7 @@ pub fn run_command(
             format!("Game mode set to {}", mode.name())
         }
         Command::SetWeather { kind, seconds } => {
-            weather.set(kind, &mut rand::thread_rng());
+            weather.set(kind, &mut shared::dice::rng());
             if let Some(seconds) = seconds {
                 weather.ticks_left = seconds.saturating_mul(TICKS_PER_SECOND as u32);
             }
@@ -1358,7 +1358,7 @@ mod tests {
                 command,
                 (
                     &mut ServerTime(0),
-                    &mut ServerWeather::new(&mut rand::thread_rng()),
+                    &mut ServerWeather::new(&mut shared::dice::rng()),
                     &mut Difficulty::Normal,
                 ),
                 player,
@@ -1413,7 +1413,7 @@ mod tests {
             Command::SetGameMode(GameMode::Creative),
             (
                 &mut ServerTime(0),
-                &mut ServerWeather::new(&mut rand::thread_rng()),
+                &mut ServerWeather::new(&mut shared::dice::rng()),
                 &mut Difficulty::Normal,
             ),
             &mut player,
@@ -1438,7 +1438,7 @@ mod tests {
                 Command::ToggleSpectator,
                 (
                     &mut ServerTime(0),
-                    &mut ServerWeather::new(&mut rand::thread_rng()),
+                    &mut ServerWeather::new(&mut shared::dice::rng()),
                     &mut Difficulty::Normal,
                 ),
                 player,
@@ -1480,7 +1480,7 @@ mod tests {
             Command::SetDifficulty(Difficulty::Peaceful),
             (
                 &mut ServerTime(0),
-                &mut ServerWeather::new(&mut rand::thread_rng()),
+                &mut ServerWeather::new(&mut shared::dice::rng()),
                 &mut difficulty,
             ),
             &mut Player::default(),
@@ -1515,7 +1515,7 @@ mod tests {
 
     #[test]
     fn weather_sets_the_weather_for_a_natural_spell_and_says_so() {
-        let mut weather = ServerWeather::new(&mut rand::thread_rng());
+        let mut weather = ServerWeather::new(&mut shared::dice::rng());
         let answer = run_command(
             Command::SetWeather {
                 kind: WeatherKind::Rain,
@@ -1583,7 +1583,7 @@ mod tests {
             Command::Locate(Place::Biome("mymod:mangrove".into())),
             (
                 &mut ServerTime(0),
-                &mut ServerWeather::new(&mut rand::thread_rng()),
+                &mut ServerWeather::new(&mut shared::dice::rng()),
                 &mut Difficulty::Normal,
             ),
             &mut player.clone(),

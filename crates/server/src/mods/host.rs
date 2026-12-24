@@ -983,7 +983,7 @@ impl world::Host for HostState {
                     .map(BlockId::from_index)
                     .collect(),
             },
-            &mut rand::thread_rng(),
+            &mut shared::dice::rng(),
         );
         world::BlastResult {
             broken: outcome.broken.into_iter().map(block_pos).collect(),
@@ -1003,7 +1003,7 @@ impl world::Host for HostState {
         }
         chunks.remove_block(pos);
         let fuse = fuse.clamp(1, PRIMED_FUSE_TICKS);
-        let id = self.world.tnt.prime(pos, fuse, &mut rand::thread_rng());
+        let id = self.world.tnt.prime(pos, fuse, &mut shared::dice::rng());
         if !blast {
             if let Some(primed) = self.world.tnt.primed.get_mut(&id) {
                 primed.detonates = false;
@@ -2242,7 +2242,7 @@ impl mobs::Host for HostState {
         if rider.riding.is_some_and(|riding| riding.mob == id) {
             return true;
         }
-        crate::mob::riding::mount(rider, id, mount, &mut rand::thread_rng());
+        crate::mob::riding::mount(rider, id, mount, &mut shared::dice::rng());
         changed_mobs.insert(id);
         rider.riding.is_some_and(|riding| riding.mob == id)
     }

@@ -18,6 +18,7 @@ use shared::content::content;
 use shared::world::{Chunk, MobId, ServerMob};
 use shared::SaveCounter;
 
+use crate::journal::{heard, rerunning, Source};
 use crate::mods::STATES_DIR;
 use crate::vehicles::save::VehiclesFile;
 
@@ -492,7 +493,13 @@ impl WorldWriter {
     /// Whether every job queued is written, and what it could not write reported to
     /// `take_failed_chunks`: a chunk may be read back from its file then.
     pub fn is_idle(&self) -> bool {
-        self.unfinished.load(Ordering::Acquire) == 0
+        let done = || self.unfinished.load(Ordering::Acquire) == 0;
+        let idle = heard(Source::Writer, done);
+        // a rerun writes at its own pace, and reads back what was written by then
+        while rerunning() && idle && !done() {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        idle
     }
 
     /// Stops the thread as a dead one would be, waiting for it.
@@ -507,7 +514,7 @@ impl WorldWriter {
     /// The chunks that the jobs finished since the last call could not write.
     pub fn take_failed_chunks(&self) -> Vec<IVec3> {
         let failures = self.failures.lock().unwrap_or_else(PoisonError::into_inner);
-        failures.try_iter().flatten().collect()
+        heard(Source::Writer, || failures.try_iter().flatten().collect())
     }
 }
 

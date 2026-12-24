@@ -224,7 +224,7 @@ pub fn breed(
             young.owner = mob.owner.clone();
             // A foal takes after its parents
             if let (Some(a), Some(b)) = (mob.horse, mobs[&mate].horse) {
-                young.horse = Some(HorseTraits::inherit(&a, &b, &mut rand::thread_rng()));
+                young.horse = Some(HorseTraits::inherit(&a, &b, &mut shared::dice::rng()));
             }
             young.rotation = mob.rotation;
             // Standing where its parents' feet are
@@ -325,7 +325,7 @@ mod tests {
         let mut wolf = ServerMob::new(MobKind::Wolf, Vec3::ZERO);
         wolf.owner = Some("Ann".into());
         wolf.damage = 5;
-        let mut rng = rand::thread_rng();
+        let mut rng = shared::dice::rng();
         assert!(feed(&mut wolf, "Ann", ItemId::RoastBeef, &mut rng));
         assert_eq!(wolf.damage, 0);
     }

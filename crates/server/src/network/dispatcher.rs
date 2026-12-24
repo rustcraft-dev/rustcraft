@@ -1,5 +1,6 @@
 use crate::content::ContentFiles;
 use crate::init::{RealtimeTick, ServerLobby, ServerOptions, ServerTime};
+use crate::journal::{heard, rerunning, Source};
 use crate::mob::behavior::mob_behavior_system;
 use crate::mods::Mods;
 use crate::network::broadcast_chat::*;
@@ -589,6 +590,7 @@ pub fn register_systems(app: &mut App) {
         (
             update_server_time.run_if(world_runs).run_if(on_world_tick),
             advance_realtime_tick,
+            crate::journal::end_tick_system,
         )
             .chain(),
     )
@@ -715,17 +717,36 @@ fn handle_connection_events_system(
     mut ev_save_request: MessageWriter<SaveRequestEvent>,
     mut dismissals: ResMut<Dismissals>,
 ) {
-    for event in server_events.read() {
-        match event {
-            ServerEventMessage::ClientConnected { client_id } => {
-                handlers::client_connected(*client_id);
+    let dismissed = heard(Source::Dismissals, || dismissals.ids());
+    if rerunning() {
+        dismissals.set(dismissed);
+    }
+    // each client that came, or that left and why
+    let events: Vec<(ClientId, Option<String>)> = heard(Source::Connections, || {
+        (server_events.read())
+            .map(|event| match event {
+                ServerEventMessage::ClientConnected { client_id } => (*client_id, None),
+                ServerEventMessage::ClientDisconnected { client_id, reason } => {
+                    (*client_id, Some(reason.to_string()))
+                }
+            })
+            .collect()
+    });
+    for (client_id, left) in events {
+        if rerunning() {
+            match left {
+                None => server.add_connection(client_id),
+                Some(_) => server.remove_connection(client_id),
             }
-            ServerEventMessage::ClientDisconnected { client_id, reason } => {
-                let announced = dismissals.forget(*client_id);
+        }
+        match left {
+            None => handlers::client_connected(client_id),
+            Some(reason) => {
+                let announced = dismissals.forget(client_id);
                 handlers::client_disconnected(
                     &mut server,
-                    client_id,
-                    reason,
+                    &client_id,
+                    &reason,
                     &mut lobby,
                     &mut world_map,
                     &mut ev_save_request,
@@ -766,6 +787,38 @@ fn take_join_requests_system(
         let missing = fixed.timestep().saturating_sub(fixed.overstep());
         fixed.accumulate_overstep(missing);
     }
+}
+
+/// What each client sent since the last tick, in the order it is handled, the clients that sent
+/// nothing left out.
+fn receive_all(
+    server: &mut RenetServer,
+    join_requests: &mut JoinRequests,
+) -> Vec<(ClientId, Vec<ClientToServerMessage>)> {
+    let mut received = Vec::new();
+    for client_id in server.clients_id() {
+        // The order of `receive_game_message`, with the requests to join taken early. The
+        // inputs come on a channel of their own: those sent before the request to join are
+        // read before it, and ignored as the rest
+        let mut joins = join_requests
+            .0
+            .remove(&client_id)
+            .unwrap_or_default()
+            .into_iter();
+        let mut messages = Vec::new();
+        while let Some(Ok(message)) = server
+            .receive_game_message_by_channel(client_id, CTS_STANDARD_CHANNEL)
+            .or_else(|| server.receive_game_message_by_channel(client_id, CTS_INPUT_CHANNEL))
+            .or_else(|| joins.next().map(Ok))
+            .or_else(|| server.receive_game_message(client_id))
+        {
+            messages.push(message);
+        }
+        if !messages.is_empty() {
+            received.push((client_id, messages));
+        }
+    }
+    received
 }
 
 /// Reads what every client sent and calls the handler of each message.
@@ -865,21 +918,11 @@ fn handle_client_messages_system(
             )
         };
     }
-    for client_id in server.clients_id() {
-        // The order of `receive_game_message`, with the requests to join taken early. The
-        // inputs come on a channel of their own: those sent before the request to join are
-        // read before it, and ignored as the rest
-        let mut joins = join_requests
-            .0
-            .remove(&client_id)
-            .unwrap_or_default()
-            .into_iter();
-        while let Some(Ok(message)) = server
-            .receive_game_message_by_channel(client_id, CTS_STANDARD_CHANNEL)
-            .or_else(|| server.receive_game_message_by_channel(client_id, CTS_INPUT_CHANNEL))
-            .or_else(|| joins.next().map(Ok))
-            .or_else(|| server.receive_game_message(client_id))
-        {
+    let received = heard(Source::Messages, || {
+        receive_all(&mut server, &mut join_requests)
+    });
+    for (client_id, messages) in received {
+        for message in messages {
             if !may_send(&message, client_id, &lobby, &config) {
                 debug!(
                     "Ignoring {} message from unauthenticated client {}",
@@ -900,7 +943,7 @@ fn handle_client_messages_system(
 
             // A solo world takes its friends only while it is open to them.
             if matches!(message, ClientToServerMessage::AuthRegisterRequest(_))
-                && !config.admits(client_id)
+                && heard(Source::Proof, || !config.admits(client_id))
             {
                 warn!("Refusing client {client_id}: this world is not open to friends");
                 server.disconnect(client_id);
@@ -971,7 +1014,9 @@ fn handle_client_messages_system(
                         .filter(|_| !config.is_owner(client_id))
                         .map(|player| player.name.as_str());
                     let allowed = name.map_or(CommandAllowed::Yes, |name| {
-                        command_rate.ask(name, std::time::Instant::now())
+                        heard(Source::Rate, || {
+                            command_rate.ask(name, std::time::Instant::now())
+                        })
                     });
                     if let CommandAllowed::No { tell } = allowed {
                         if tell {
@@ -1195,7 +1240,7 @@ mod tests {
             .insert_resource(WorldSeed(1))
             .insert_resource(crate::world::save::Autosave { last_save_tick: 0 })
             .insert_resource(ServerTime(0))
-            .insert_resource(ServerWeather::new(&mut rand::thread_rng()))
+            .insert_resource(ServerWeather::new(&mut shared::dice::rng()))
             .insert_resource(Mods::start(None, Default::default()))
             .insert_resource(WorldWriter::spawn(folder.into(), None).unwrap());
         setup_resources_and_events(&mut app);

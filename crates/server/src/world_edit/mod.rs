@@ -32,6 +32,7 @@ use shared::{GameServerConfig, CHUNK_SIZE};
 
 use self::apply::{apply_box, restore, ChunkRecord};
 use crate::init::ServerLobby;
+use crate::journal::{heard, Source};
 use crate::modules::ServerModule;
 use crate::network::commands::SERVER_AUTHOR;
 use crate::network::dispatcher::FeatureSet;
@@ -1226,7 +1227,7 @@ pub fn world_edit_system(
         &mut world_map.chunks,
         |id| may_edit(id, &lobby, &permissions, &config),
         WORK_PER_TICK,
-        || started.elapsed() > TIME_PER_TICK,
+        || heard(Source::EditTime, || started.elapsed() > TIME_PER_TICK),
     );
     for (id, news, origin) in &outcome.news {
         send(&mut server, *id, news);

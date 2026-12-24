@@ -406,6 +406,8 @@ fn point(value: &Array) -> Result<Value, Fail> {
 impl Job {
     fn run(self) -> Ended {
         let start = Instant::now();
+        // on a thread of its own: nothing of the simulation
+        #[allow(clippy::disallowed_methods)]
         let seed = self.params["seed"]
             .as_u64()
             .unwrap_or_else(|| rand::thread_rng().gen_range(0..1_000_000));

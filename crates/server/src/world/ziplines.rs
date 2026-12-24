@@ -46,7 +46,7 @@ pub fn cut_ziplines(chunks: &mut ChunkMap) -> Vec<(Zipline, IVec3)> {
 pub fn cut_ziplines_system(mut world_map: ResMut<ServerWorldMap>) {
     let world_map = world_map.as_mut();
     let cut = cut_ziplines(&mut world_map.chunks);
-    drop_cables(&cut, &mut world_map.dropped_items, &mut rand::thread_rng());
+    drop_cables(&cut, &mut world_map.dropped_items, &mut shared::dice::rng());
 }
 
 /// Drops a zipline cable at the post of each cable of `cut`.
@@ -119,7 +119,7 @@ mod tests {
         let left: Vec<Zipline> = chunks.ziplines().iter().copied().collect();
         assert_eq!(left, vec![Zipline::new(a, c)]);
         let mut items = DroppedItems::default();
-        drop_cables(&cut, &mut items, &mut rand::thread_rng());
+        drop_cables(&cut, &mut items, &mut shared::dice::rng());
         assert_eq!(items.ids().len(), 2);
     }
 }

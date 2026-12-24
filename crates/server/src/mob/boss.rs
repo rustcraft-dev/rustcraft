@@ -212,7 +212,7 @@ pub fn boss_system(
         map,
         centre,
         shared::WORLD_TICK_SECS,
-        &mut rand::thread_rng(),
+        &mut shared::dice::rng(),
     ) {
         server.send_game_message(id, message);
     }

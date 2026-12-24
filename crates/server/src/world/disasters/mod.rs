@@ -177,7 +177,7 @@ pub fn disasters_system(
     let map = &mut *world_map;
     let now = tick.0;
     let rules = crate::world::rules::rules_of(rules.as_deref());
-    let mut rng = rand::thread_rng();
+    let mut rng = shared::dice::rng();
     let mut disasters = std::mem::take(&mut map.disasters);
 
     // the orders of the operators
@@ -609,7 +609,7 @@ fn finish(
         return;
     };
     let mut running = disasters.running.swap_remove(index);
-    let mut rng = rand::thread_rng();
+    let mut rng = shared::dice::rng();
     // the blocks still flying fall straight down
     if let Some(active) = map.chunks.disasters.get(id).cloned() {
         for (launch, flight) in &running.flights {

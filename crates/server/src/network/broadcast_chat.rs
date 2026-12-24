@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 use bevy::prelude::*;
 use bevy_renet::renet::ClientId;
 use bevy_renet::RenetServer;
+use serde::{Deserialize, Serialize};
 use shared::messages::{
     ChatConversation, FullChatMessage, LangText, ServerToClientMessage, CHAT_MAX_MESSAGE_LENGTH,
 };
@@ -81,13 +82,12 @@ impl CommandsLeft {
 }
 
 /// Whether a command runs (`CommandRate::ask`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CommandAllowed {
+    #[default]
     Yes,
     /// It does not, and its player is to be told, or was already.
-    No {
-        tell: bool,
-    },
+    No { tell: bool },
 }
 
 impl CommandRate {

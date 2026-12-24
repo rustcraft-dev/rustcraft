@@ -18,6 +18,7 @@ use shared::utils::unix_time_ms;
 use shared::{ContentSource, GameFolderPaths, GameServerConfig};
 
 use crate::init::ServerLobby;
+use crate::journal::rerunning;
 use crate::network::commands::SERVER_AUTHOR;
 use crate::network::extensions::SendGameMessageExtension;
 use crate::network::permissions::Permissions;
@@ -244,14 +245,22 @@ impl ContentFiles {
     /// Whether the files are to be read at `now`: they were asked for, or one of them changed
     /// and they have stayed unchanged for `SETTLE`.
     fn take_due(&mut self, now: Instant) -> bool {
-        self.files.take(now)
+        let due = !rerunning() && self.files.take(now);
+        if due {
+            crate::journal::end("the content files are read again"); // i18n: for the log
+        }
+        due
     }
 
     /// Whether the mods are to be loaded again at `now`, and why: they were asked for
     /// (`/reload`), or a `.wasm` changed and they have stayed unchanged for `SETTLE`.
     pub fn take_mods_due(&mut self, now: Instant) -> Option<ModsDue> {
         let asked = self.mods.asked;
-        self.mods.take(now).then_some(if asked {
+        let due = !rerunning() && self.mods.take(now);
+        if due {
+            crate::journal::end("the mods are read again"); // i18n: for the log
+        }
+        due.then_some(if asked {
             ModsDue::Asked
         } else {
             ModsDue::Saved

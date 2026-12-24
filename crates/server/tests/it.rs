@@ -48,6 +48,8 @@ mod crossed_blades;
 mod data_block;
 #[path = "descent_pack.rs"]
 mod descent_pack;
+#[path = "determinism.rs"]
+mod determinism;
 #[path = "disasters.rs"]
 mod disasters;
 #[path = "ephemeral.rs"]

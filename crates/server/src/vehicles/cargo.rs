@@ -41,6 +41,6 @@ pub fn cargo_system(
         };
         world_map
             .dropped_items
-            .drop_block_items(&broken, &mut rand::thread_rng());
+            .drop_block_items(&broken, &mut shared::dice::rng());
     }
 }

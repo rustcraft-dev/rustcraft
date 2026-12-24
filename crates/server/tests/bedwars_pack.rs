@@ -436,7 +436,7 @@ impl Game {
     /// `ticks` ticks of the mods and of the TNT, as a server runs them: the mods first.
     fn burn(&mut self, ticks: u64) {
         let rules = shared::world::WorldRules::default();
-        let mut rng = rand::thread_rng();
+        let mut rng = shared::dice::rng();
         for _ in 0..ticks {
             self.tick(1);
             server::explosion::tick(&mut self.world_map, &rules, &mut rng);

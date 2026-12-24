@@ -29,6 +29,7 @@ use rustcraft_protocol::api::{
     NetworkGameInfo, NetworkPhase, NetworkProfile, PhaseRequest, RealmConfig, RealmKind,
     ResultsRequest,
 };
+use serde::{Deserialize, Serialize};
 use shared::messages::PlayerId;
 use uuid::Uuid;
 
@@ -36,6 +37,7 @@ use crate::hub::{
     load_ghost, network_games, network_profile, report_habitants, request_place, save_ghost,
     send_phase, send_results, PlaceAnswer, RealmLink, ResultsAnswer,
 };
+use crate::journal::{heard_as_text, rerunning, Source};
 use crate::network::hub_calls::spawn;
 
 /// How many times a place is asked while its instance starts (202), and how long between two
@@ -77,6 +79,7 @@ impl NetworkInstance {
 }
 
 /// The answer to a request of a mod, for the pack `pack`.
+#[derive(Serialize, Deserialize)]
 pub(crate) struct Answer {
     pub(crate) pack: String,
     pub(crate) kind: AnswerKind,
@@ -84,6 +87,7 @@ pub(crate) struct Answer {
 
 // a few answers a second at most, the profile's: not worth a box
 #[allow(clippy::large_enum_variant)]
+#[derive(Serialize, Deserialize)]
 pub(crate) enum AnswerKind {
     /// How a `queue` (`game`) or a `to-lobby` (none) went: `Starting` the first time an
     /// instance starts, and the last answer once more. `ticket` names the request.
@@ -258,7 +262,7 @@ impl NetworkHandle {
 
     /// Starts the thread of the habitants, unless it runs: it reports at once.
     fn watch_habitants(&self, habitants: &mut Habitants) {
-        if habitants.wake.is_some() {
+        if habitants.wake.is_some() || rerunning() {
             return;
         }
         let (wake, woken) = channel();
@@ -288,9 +292,11 @@ impl NetworkHandle {
     /// The hub's policy for the habitants of this server: the last it answered, the default
     /// (`set_habitants_default`) until then.
     pub(crate) fn habitants_policy(&self) -> HabitantsPolicy {
-        let mut habitants = self.habitants();
-        self.watch_habitants(&mut habitants);
-        habitants.policy.clone()
+        heard_as_text(Source::Habitants, || {
+            let mut habitants = self.habitants();
+            self.watch_habitants(&mut habitants);
+            habitants.policy.clone()
+        })
     }
 
     /// Keeps `personas` as the habitants this server runs, and tells the hub at once when they
@@ -480,6 +486,9 @@ impl NetworkHandle {
     }
 
     fn job(&self, job: Job) -> Result<(), String> {
+        if rerunning() {
+            return Ok(());
+        }
         self.0
             .jobs
             .lock()
@@ -536,12 +545,12 @@ impl NetworkHandle {
 
     /// The answers come since the last call, in order.
     pub(crate) fn take_answers(&self) -> Vec<Answer> {
-        self.0
-            .answers
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .try_iter()
-            .collect()
+        heard_as_text(Source::Hub, || {
+            (self.0.answers.lock())
+                .unwrap_or_else(PoisonError::into_inner)
+                .try_iter()
+                .collect()
+        })
     }
 
     /// Whether the answer of the place `ticket` of `player` is the one awaited, the last of its

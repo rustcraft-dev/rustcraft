@@ -316,7 +316,7 @@ impl Crashes {
                 shock,
                 velocity,
                 &touched,
-                &mut rand::thread_rng(),
+                &mut shared::dice::rng(),
             );
             let Some(crash) = crash else { continue };
             if !crash.pieces.is_empty() || !crash.lost.is_empty() {

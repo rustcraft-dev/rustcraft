@@ -238,7 +238,7 @@ mod tests {
             let fish = [at, at + Vec3::X * 6.0]
                 .map(|position| ServerMob::new(MobKind::Shoalback, position));
             let mut mobs: HashMap<MobId, ServerMob> = (0..).zip(fish).collect();
-            let rng = &mut rand::thread_rng();
+            let rng = &mut shared::dice::rng();
             school(&mut mobs, &AwakeMobs::default(), chunks, rng);
             mobs[&0].action == MobAction::Walk
         };

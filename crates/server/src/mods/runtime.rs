@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use bevy::platform::cell::SyncCell;
 use bevy::prelude::*;
+use rand::Rng;
 use shared::commands::COMMANDS;
 use shared::content::{content, Behaviour};
 use shared::messages::LangText;
@@ -21,12 +22,16 @@ use shared::world::{
 };
 use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
 use wasmtime::{Config, Engine, Store, StoreLimits, StoreLimitsBuilder, UpdateDeadline};
-use wasmtime_wasi::{WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
+use wasmtime_wasi::{
+    Deterministic, HostMonotonicClock, HostWallClock, WasiCtx, WasiCtxBuilder, WasiCtxView,
+    WasiView,
+};
 
 use super::capabilities::PackCapabilities;
 use super::host::Spent;
 use super::network::NetworkHandle;
 use super::Notice;
+use crate::journal::{heard, Source};
 use crate::network::commands::{parse_command, OPEN_COMMANDS};
 use crate::world::data::ServerWorldMap;
 use crate::world::generation::WorldGenerator;
@@ -459,9 +464,58 @@ impl HostState {
                 .memory_size(limits.gameplay_bytes)
                 .trap_on_grow_failure(true)
                 .build(),
-            wasi: WasiCtxBuilder::new().build(),
+            wasi: wasi_of_the_dice(),
             table: ResourceTable::new(),
         }
+    }
+}
+
+/// The WASI of a gameplay mod, its random bytes drawn from the dice: `std`'s `HashMap` seeds its
+/// hasher from them, and so the order a mod goes through its players or its blocks in.
+fn wasi_of_the_dice() -> WasiCtx {
+    let mut dice = shared::dice::rng();
+    let mut bytes = || Deterministic::new(dice.gen::<[u8; 32]>().to_vec());
+    let (secure, insecure) = (bytes(), bytes());
+    WasiCtxBuilder::new()
+        .secure_random(secure)
+        .insecure_random(insecure)
+        .insecure_random_seed(dice.gen())
+        .wall_clock(HeardClock)
+        .monotonic_clock(HeardClock)
+        .build()
+}
+
+/// The clock of the machine, as a journal keeps it.
+struct HeardClock;
+
+impl HeardClock {
+    fn nanos(since: impl FnOnce() -> Duration) -> u64 {
+        heard(Source::Clock, || since().as_nanos() as u64)
+    }
+}
+
+impl HostWallClock for HeardClock {
+    fn resolution(&self) -> Duration {
+        Duration::from_nanos(1)
+    }
+
+    fn now(&self) -> Duration {
+        Duration::from_nanos(Self::nanos(|| {
+            let now = std::time::SystemTime::now();
+            now.duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+        }))
+    }
+}
+
+impl HostMonotonicClock for HeardClock {
+    fn resolution(&self) -> u64 {
+        1
+    }
+
+    fn now(&self) -> u64 {
+        static START: std::sync::LazyLock<Instant> = std::sync::LazyLock::new(Instant::now);
+        Self::nanos(|| START.elapsed())
     }
 }
 

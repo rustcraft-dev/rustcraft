@@ -731,6 +731,18 @@ impl Dismissals {
         self.0.iter().any(|(id, _)| *id == client_id)
     }
 
+    /// The clients being dismissed.
+    pub fn ids(&self) -> Vec<ClientId> {
+        self.0.iter().map(|(id, _)| *id).collect()
+    }
+
+    /// Has the clients `ids` be those being dismissed: in a rerun, whose clock is not that of
+    /// the server recorded.
+    pub fn set(&mut self, ids: Vec<ClientId>) {
+        let never = Instant::now() + Duration::from_secs(24 * 3600);
+        self.0 = ids.into_iter().map(|id| (id, never)).collect();
+    }
+
     /// Notes that the chat announced why `client_id` is dismissed: its departure is not
     /// announced again.
     pub fn announced(&mut self, client_id: ClientId) {

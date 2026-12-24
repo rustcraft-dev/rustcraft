@@ -19,7 +19,6 @@ noise.workspace = true
 ron.workspace = true
 notify.workspace = true
 clap = { workspace = true, features = ["derive"] }
-ulid.workspace = true
 ctrlc = { workspace = true, features = ["termination"] }
 # The mods of the packs: wasm components, compiled by Cranelift (`src/mods/`)
 wasmtime = { workspace = true, features = ["runtime", "cranelift", "component-model", "std", "parallel-compilation"] }
@@ -35,6 +34,8 @@ uuid = { workspace = true, features = ["serde"] }
 ureq = { workspace = true, features = ["rustls", "json"] }
 # The answers of the official network's calls, read whatever their status (`hub.rs`)
 serde_json.workspace = true
+# The journals (`src/journal/`)
+flate2.workspace = true
 # The pictures the agent bridge hands its agents (`src/agent/`)
 base64.workspace = true
 # The pictures the server draws itself for the bench of /claude (`src/agent/sketch.rs`): the

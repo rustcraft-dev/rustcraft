@@ -60,6 +60,12 @@ pub fn realtime_tick_app(world_map: ServerWorldMap, time: u64) -> App {
     app_stepping(world_map, time, REALTIME_TICK)
 }
 
+/// Runs the systems of `app` one after the other on the thread that updates it, as a server does
+/// (`init::run`): in the same order each time, all drawing from the dice of that thread.
+pub fn on_one_thread(app: &mut App) {
+    crate::init::on_one_thread(app);
+}
+
 /// The real-time tick of the server of `app`.
 pub fn realtime_tick(app: &App) -> u64 {
     app.world().resource::<RealtimeTick>().0
@@ -94,7 +100,7 @@ fn app_stepping(world_map: ServerWorldMap, time: u64, step: Duration) -> App {
             last_save_tick: time,
         })
         .insert_resource(ServerTime(time))
-        .insert_resource(ServerWeather::from_saved(None, &mut rand::thread_rng()))
+        .insert_resource(ServerWeather::from_saved(None, &mut shared::dice::rng()))
         .insert_resource(Mods::start(None, Default::default()))
         .insert_resource(WorldWriter::discarding().expect("a writer thread"));
     setup_resources_and_events(&mut app);

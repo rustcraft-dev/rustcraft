@@ -105,7 +105,7 @@ pub fn wildlife_system(
         return;
     };
     let map = world_map.as_mut();
-    let mut rng = rand::thread_rng();
+    let mut rng = shared::dice::rng();
     let mut ids: Vec<PlayerId> = map.players.keys().copied().collect();
     ids.sort_unstable();
     for id in ids {

@@ -67,6 +67,10 @@ impl HubCalls {
 /// Runs `work` on a thread of its own: an error when it cannot be made, where
 /// `std::thread::spawn` would panic.
 pub fn spawn(work: impl FnOnce() + Send + 'static) -> Result<(), String> {
+    // the answer is on the tape
+    if crate::journal::rerunning() {
+        return Ok(());
+    }
     spawn_with(Builder::new().name("hub call".to_string()), work)
 }
 

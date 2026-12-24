@@ -64,7 +64,7 @@ pub fn dungeon_guards_system(
             }
         }
     }
-    let mut rng = rand::thread_rng();
+    let mut rng = shared::dice::rng();
     for plan in near.into_values() {
         let place = plan.guards[rng.gen_range(0..plan.guards.len())];
         let tier = DepthTier::of(&world_map.chunks, place.0);

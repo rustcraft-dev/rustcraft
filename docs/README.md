@@ -40,6 +40,8 @@ For players and the people who run a server. The wiki and the game's Codex (F1) 
 - [Cut a release](./how-to/cut-a-release.md): the channels, the stable release, the nightly
 - [Read a session of /claude](./how-to/read-a-claude-session.md) (`just claude-run`): what each
   request did, from the black box
+- [Rerun a game](./how-to/rerun-a-game.md) (`just rerun`): a bug someone saw, played again tick
+  for tick
 - [Run the bench of /claude](./how-to/run-the-claude-bench.md), and
   [the arena of the bodies](./how-to/run-the-arena.md): `/claude` measured, headless
 - [Talk to Claude by voice](./how-to/talk-to-claude-by-voice.md)

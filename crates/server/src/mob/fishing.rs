@@ -182,7 +182,7 @@ pub fn fishing_system(mut world_map: ResMut<ServerWorldMap>, tick: Res<ServerTim
     let day = map.day_tick(tick.0);
     // a system of the world rate
     let delta = shared::WORLD_TICK_SECS;
-    let mut rng = rand::thread_rng();
+    let mut rng = shared::dice::rng();
     // Always awake, those cast in this tick changed
     let ids = map
         .awake_mobs

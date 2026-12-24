@@ -1,6 +1,8 @@
 //! End-to-end test of a solo session: a real server thread driven over loopback UDP by a
 //! renet client set up the same way as `crates/client/src/network/setup.rs`.
 
+#![allow(clippy::disallowed_methods)] // the accounts and the keys of the players are any
+
 use bevy::math::{IVec3, Vec3};
 use bevy::prelude::Transform;
 use bevy_renet::netcode::{ClientAuthentication, NetcodeClientTransport};

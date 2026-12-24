@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use bevy::prelude::*;
-use bevy_renet::renet::{ClientId, DisconnectReason};
+use bevy_renet::renet::ClientId;
 use bevy_renet::RenetServer;
 use shared::commands::NameList;
 use shared::messages::{
@@ -22,6 +22,7 @@ use shared::{GameFolderPaths, GameServerConfig, ServerAuth};
 
 use crate::content::ContentFiles;
 use crate::init::{LobbyPlayer, ServerLobby, ServerTime};
+use crate::journal::{heard, Source};
 use crate::mods::{ModEvent, Mods};
 use crate::network::broadcast_chat::{
     record_chat_message, system_line, tell_players, ChatRate, CHAT_MUTED, CHAT_TOO_FAST,
@@ -276,7 +277,7 @@ pub(super) fn client_connected(client_id: ClientId) {
 pub(super) fn client_disconnected(
     server: &mut RenetServer,
     client_id: &ClientId,
-    reason: &DisconnectReason,
+    reason: &str,
     lobby: &mut ServerLobby,
     world_map: &mut ServerWorldMap,
     ev_save_request: &mut MessageWriter<SaveRequestEvent>,
@@ -336,14 +337,18 @@ pub(super) fn auth_register_request(
         }
         ServerAuth::Hub(trust) => {
             let now = unix_time_ms() / 1000;
-            let checked = check_proof(
-                trust,
-                auth_req.proof.as_ref(),
-                client_id,
-                join.nonce,
-                join.server_key,
-                now,
-            )
+            // the nonce is of this connection, and the certificate of this day
+            let checked = heard(Source::Proof, || {
+                Some(check_proof(
+                    trust,
+                    auth_req.proof.as_ref(),
+                    client_id,
+                    join.nonce,
+                    join.server_key,
+                    now,
+                ))
+            })
+            .unwrap_or_else(|| Err("no proof in the journal".to_string())) // i18n: for the log
             .and_then(|certificate| match sanitize_username(&certificate.name) {
                 Some(name) => Ok((name.to_string(), certificate)),
                 None => Err(BAD_NAME.to_string()),
@@ -1121,7 +1126,7 @@ pub(super) fn chat_message(
 
     let refusal = if access.permissions.is_muted(author_account) {
         Some(CHAT_MUTED)
-    } else if !access.is_owner && !rate.allow(&author, Instant::now()) {
+    } else if !access.is_owner && heard(Source::Rate, || !rate.allow(&author, Instant::now())) {
         // a solo world's player bothers nobody; its friends follow the rule of any server
         Some(CHAT_TOO_FAST)
     } else {

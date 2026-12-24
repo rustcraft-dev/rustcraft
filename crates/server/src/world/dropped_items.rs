@@ -776,7 +776,7 @@ pub fn drop_on_death_system(mut world_map: ResMut<ServerWorldMap>) {
         dropped_items,
         ..
     } = world_map.as_mut();
-    let mut rng = rand::thread_rng();
+    let mut rng = shared::dice::rng();
     for player in players.values_mut() {
         let dropped = dropped_items.drop_on_death(player, &mut rng);
         if dropped > 0 {

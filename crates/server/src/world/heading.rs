@@ -4,7 +4,7 @@
 //! far it went over the last half second.
 
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use bevy::math::{Vec3, Vec3Swizzles};
 use shared::messages::PlayerId;
@@ -21,13 +21,14 @@ pub struct Headings(HashMap<PlayerId, Track>);
 #[derive(Debug)]
 struct Track {
     from: Vec3,
-    at: Instant,
+    at: Duration,
     heading: Option<u8>,
 }
 
 impl Headings {
-    /// Follows `players`, at `now`: a player's heading changes at most every `SAMPLE`.
-    pub fn update<'a>(&mut self, players: impl IntoIterator<Item = &'a Player>, now: Instant) {
+    /// Follows `players`, at `now` on the clock of the ticks: a player's heading changes at most
+    /// every `SAMPLE`.
+    pub fn update<'a>(&mut self, players: impl IntoIterator<Item = &'a Player>, now: Duration) {
         let mut seen = Vec::new();
         for player in players {
             seen.push(player.id);
@@ -36,7 +37,7 @@ impl Headings {
                 at: now,
                 heading: None,
             });
-            let elapsed = now.saturating_duration_since(track.at);
+            let elapsed = now.saturating_sub(track.at);
             if elapsed < SAMPLE {
                 continue;
             }
@@ -78,7 +79,7 @@ mod tests {
             ..Default::default()
         };
         let mut headings = Headings::default();
-        let start = Instant::now();
+        let start = Duration::ZERO;
         headings.update([&flyer, &still], start);
         flyer.position.x += 10.0;
         headings.update([&flyer, &still], start + Duration::from_millis(250));

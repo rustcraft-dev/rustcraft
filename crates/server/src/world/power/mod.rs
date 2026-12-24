@@ -163,7 +163,7 @@ pub fn power_system(
     let changed = chunks.take_power_changed_blocks();
     // the lines of a pole gone, whatever took it away, each giving its spool back
     let cut = lines::cut_power_lines(chunks, &changed);
-    lines::drop_spools(&cut, &mut map.dropped_items, &mut rand::thread_rng());
+    lines::drop_spools(&cut, &mut map.dropped_items, &mut shared::dice::rng());
     for pos in changed {
         sim.notify(chunks, pos);
     }
@@ -209,7 +209,7 @@ pub fn power_system(
         .collect();
     if !effects.tesla_ready.is_empty() {
         let targets = tesla::targets(map);
-        let mut rng = rand::thread_rng();
+        let mut rng = shared::dice::rng();
         for &coil in effects.tesla_ready.iter().take(tesla::MOST_LOOKS) {
             tesla::zap(map, &mut server, coil, &targets, &mut rng);
         }

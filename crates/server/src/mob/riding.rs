@@ -298,7 +298,7 @@ mod tests {
         let mut map = ServerWorldMap::default();
         let mut boat = ServerMob::new(MobKind::Boat, Vec3::new(0.5, 1.0, 0.5));
         let mut player = shared::players::Player::new(1, "Ann".into(), Vec3::ZERO, default());
-        mount(&mut player, 5, &mut boat, &mut rand::thread_rng());
+        mount(&mut player, 5, &mut boat, &mut shared::dice::rng());
         let riding = player.riding.expect("on its boat");
         // While Ann was away, the boat drifted and turned
         boat.position += Vec3::new(20.0, 0.0, -7.0);
@@ -331,7 +331,7 @@ mod tests {
         let mut boat = ServerMob::new(MobKind::Boat, Vec3::new(0.5, 1.0, 0.5));
         let left = Vec3::new(3.0, 2.0, 3.0);
         let mut player = shared::players::Player::new(1, "Ann".into(), left, default());
-        mount(&mut player, 5, &mut boat, &mut rand::thread_rng());
+        mount(&mut player, 5, &mut boat, &mut shared::dice::rng());
         let riding = player.riding;
         let back = |mobs: &HashMap<MobId, ServerMob>| {
             let mut back = shared::players::Player::new(1, "Ann".into(), left, default());
@@ -353,7 +353,7 @@ mod tests {
         let mut map = ServerWorldMap::default();
         let mut boat = ServerMob::new(MobKind::Boat, Vec3::new(0.5, 1.0, 0.5));
         let mut player = shared::players::Player::new(1, "Ann".into(), Vec3::ZERO, default());
-        mount(&mut player, 5, &mut boat, &mut rand::thread_rng());
+        mount(&mut player, 5, &mut boat, &mut shared::dice::rng());
         map.mobs.insert(5, boat);
         map.players.insert(1, player);
         let mut app = App::new();

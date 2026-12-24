@@ -37,6 +37,7 @@ use super::extensions::SendGameMessageExtension;
 use super::names;
 use super::permissions::same_name;
 use crate::init::ServerLobby;
+use crate::journal::{heard, Source};
 use crate::mods::SOUND_RADIUS;
 use crate::world::data::ServerWorldMap;
 use crate::world::explosion::{explode, Blast};
@@ -710,7 +711,7 @@ fn answer(
                 power: power as f32,
                 ..Blast::tnt(at)
             };
-            let mut rng = rand::thread_rng();
+            let mut rng = shared::dice::rng();
             let outcome = explode(place.world_map, place.rules, &blast, &mut rng);
             Ok(format!(
                 "A blast of power {power}, {} blocks broken (/undo does not mend them)",
@@ -722,7 +723,7 @@ fn answer(
             let (x, z) = (x.floor() as i32, z.floor() as i32);
             let at = struck_block(&place.world_map.chunks, x, z)
                 .ok_or("Nothing to strike there: no block, or not loaded")?;
-            let seed = rand::thread_rng().gen();
+            let seed = shared::dice::rng().gen();
             show_strike(place.server, place.lobby, place.world_map, at, seed, None);
             Ok(format!("Lightning struck {} {} {}", at.x, at.y, at.z))
         }
@@ -842,8 +843,9 @@ fn answer(
                     names => format!("Blueprints: {}", names.join(", ")),
                 }),
                 BlueprintCommand::Load(name) => {
-                    let text = std::fs::read_to_string(dir.join(format!("{name}.ron")))
-                        .map_err(|_| format!("No blueprint is named {name}"))?;
+                    let file = dir.join(format!("{name}.ron"));
+                    let text = heard(Source::Files, || std::fs::read_to_string(&file).ok())
+                        .ok_or_else(|| format!("No blueprint is named {name}"))?;
                     let load = EditOrder::LoadBlueprint {
                         name,
                         part: 0,
@@ -992,7 +994,7 @@ fn summon(
     }
     if traits.school {
         // its middle where it was put, its fish around it in the water
-        let mut rng = rand::thread_rng();
+        let mut rng = shared::dice::rng();
         for _ in 0..count {
             let school = School {
                 size: rng.gen_range(School::SIZES),

@@ -7,6 +7,7 @@ pub(crate) mod edges;
 pub mod ghosts;
 pub mod hub;
 mod init;
+pub mod journal;
 mod mob;
 pub mod mods;
 pub mod modules;

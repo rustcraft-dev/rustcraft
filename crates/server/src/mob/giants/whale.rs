@@ -858,7 +858,7 @@ pub fn spawning_system(
     let map = world_map.as_mut();
     despawn_far(map);
     if spawning {
-        spawn_around_players(map, &mut rand::thread_rng());
+        spawn_around_players(map, &mut shared::dice::rng());
     }
 }
 
@@ -1132,7 +1132,7 @@ mod tests {
             Vec3::new(0.5, 0.0, 0.5),
             water,
             true,
-            &mut rand::thread_rng(),
+            &mut shared::dice::rng(),
         );
         let sizes: Vec<f32> = pod
             .iter()

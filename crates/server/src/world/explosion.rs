@@ -472,7 +472,7 @@ fn step(chunks: &ChunkMap, tnt: &mut PrimedTnt, delta: f32) -> bool {
 /// Runs after every other change of the blocks of the tick, before the portals are looked at.
 pub fn tnt_system(mut world_map: ResMut<ServerWorldMap>, rules: Res<WorldRules>) {
     let map = &mut *world_map;
-    let mut rng = rand::thread_rng();
+    let mut rng = shared::dice::rng();
     tick(map, &rules, &mut rng);
 }
 

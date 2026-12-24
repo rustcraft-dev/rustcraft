@@ -7,7 +7,7 @@
 //! warnings given to its players, each shown to its player once (`RealmNotices`).
 
 use std::collections::HashSet;
-use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Mutex;
 
 use bevy::prelude::*;
@@ -26,6 +26,7 @@ use crate::hub::{
     send_report, warnings_delivered, RealmEvent, RealmLink, RealmWatch, ReportOutcome,
 };
 use crate::init::ServerLobby;
+use crate::journal::{heard_as_text, Source};
 use crate::network::hub_calls::HubCalls;
 use crate::shutdown::save_and_exit;
 use crate::world::data::ServerWorldMap;
@@ -214,20 +215,20 @@ pub fn realm_system(
         }
     }
     let mut latest = None;
-    loop {
-        let event = events
-            .events
-            .lock()
+    let told: Vec<RealmEvent> = heard_as_text(Source::Realm, || {
+        (events.events.lock())
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .try_recv();
+            .try_iter()
+            .collect()
+    });
+    for event in told {
         match event {
-            Ok(RealmEvent::Config(config)) => latest = Some(config),
-            Ok(RealmEvent::Gone) => {
+            RealmEvent::Config(config) => latest = Some(config),
+            RealmEvent::Gone => {
                 error!("The hub no longer knows this hosted world or refuses its token: stopping");
                 save_and_exit(&world_map, &mut save, &mut exit);
                 return;
             }
-            Err(TryRecvError::Empty | TryRecvError::Disconnected) => break,
         }
     }
     let Some(config) = latest else {

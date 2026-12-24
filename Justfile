@@ -199,6 +199,12 @@ claude-traces *args:
 claude-run *args:
     python3 tools/dev/claude_run.py {{args}}
 
+# FILE: a journal or the folder of a bug report, the last journal under .run/ by default. It runs on
+# the commit that recorded it; `--with .` on the sources of a folder as they are, to try a fix.
+# Plays the journal of a server again, and names the first tick that differs (docs/how-to/rerun-a-game.md).
+rerun *args:
+    tools/dev/rerun.sh {{args}}
+
 # The bench of /claude (crates/server/src/agent/bench/, docs/how-to/run-the-claude-bench.md): requests
 # typed in a generated world with the Claude Code of the computer, scored on their goal, time,
 # tokens and a judge's look at pictures of the work. CASES: ids or tags by commas (all if empty);

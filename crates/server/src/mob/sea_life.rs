@@ -1111,7 +1111,7 @@ pub fn spawning_system(
         let day_tick = map.day_tick(time.0);
         let globes = map.chunks.globes().clone();
         let day = |at: Vec3| !is_night(globes.local_tick(day_tick, at));
-        spawn_around_players(map, temperature, day, &mut rand::thread_rng());
+        spawn_around_players(map, temperature, day, &mut shared::dice::rng());
     }
 }
 

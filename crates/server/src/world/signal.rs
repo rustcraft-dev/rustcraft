@@ -171,7 +171,7 @@ pub fn is_plate(block: Option<&BlockData>) -> bool {
 /// Drops the items of the blocks that broke, throws what the ejectors threw, and carries what
 /// stood where a ram pushed a block.
 fn apply_effects(map: &mut ServerWorldMap, effects: SignalEffects) {
-    let mut rng = rand::thread_rng();
+    let mut rng = shared::dice::rng();
     for (position, block) in effects.broken {
         let broken = BrokenBlock {
             position,
@@ -373,7 +373,7 @@ mod tests {
             },
             shot: false,
         };
-        let mut rng = rand::thread_rng();
+        let mut rng = shared::dice::rng();
         // what it does not eat flies
         eject(&mut map, ejection(ItemId::Cobblestone), &mut rng);
         assert_eq!(map.dropped_items.ids().len(), 1);

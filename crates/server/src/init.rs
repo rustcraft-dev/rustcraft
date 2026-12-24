@@ -456,12 +456,19 @@ fn run(
 fn run_with(
     socket: UdpSocket,
     status: Option<UdpSocket>,
-    config: GameServerConfig,
+    mut config: GameServerConfig,
     game_folder_paths: GameFolderPaths,
     realm: Option<RealmWatch>,
     options: ServerOptions,
 ) -> Result<(), String> {
     let ephemeral = options.ephemeral;
+    // dropped after the app, whatever ends it: the journal holds the tick of a crash
+    let journal = crate::journal::start(
+        &mut config,
+        &options,
+        realm.as_ref().map(|realm| &realm.initial),
+        &game_folder_paths,
+    );
     let mut app = App::new();
     app.add_plugins(MinimalPlugins.set(ScheduleRunnerPlugin::run_loop(LOOP_PERIOD)));
     set_fixed_timestep(&mut app);
@@ -491,7 +498,11 @@ fn run_with(
     let netcode = realm
         .as_ref()
         .and_then(|realm| realm.initial.netcode.as_ref());
-    add_netcode_network(&mut app, socket, max_players, netcode, is_solo)?;
+    if crate::journal::rerunning() {
+        crate::journal::add_no_network(&mut app);
+    } else {
+        add_netcode_network(&mut app, socket, max_players, netcode, is_solo)?;
+    }
 
     setup_resources_and_events(&mut app);
 
@@ -560,6 +571,9 @@ fn run_with(
     let (world_map, seed, generation, time, weather, saved_version) =
         load_world(&world_name, &game_folder_paths, &new_world, ephemeral)?;
     if discarded() {
+        if let Some(journal) = journal {
+            journal.discard();
+        }
         return Ok(());
     }
     let mut world_map = world_map;
@@ -649,6 +663,9 @@ fn run_with(
         );
     }
     if discarded() {
+        if let Some(journal) = journal {
+            journal.discard();
+        }
         return Ok(());
     }
     // the first player may join before the first tick
@@ -695,6 +712,9 @@ fn run_with(
         info!("The world {world_name} is ready, waiting for its player to play it");
         if !park.wait() {
             info!("The world {world_name} was not played: stopping without writing");
+            if let Some(journal) = journal {
+                journal.discard();
+            }
             return Ok(());
         }
     }
@@ -740,15 +760,24 @@ fn run_with(
         app.add_systems(Update, publish_player_count);
     }
 
-    // The systems run one after the other on the thread of the server, not on Bevy's compute
-    // pool: an integrated server shares it with its client, whose frames would wait for a tick
-    // that makes chunks, and the tick for the frames
+    on_one_thread(&mut app);
+
+    if crate::journal::rerunning() {
+        crate::journal::run_to_the_end(&mut app);
+    } else {
+        app.run();
+    }
+    Ok(())
+}
+
+/// The systems run one after the other on the thread of the server, not on Bevy's compute pool:
+/// an integrated server shares it with its client, whose frames would wait for a tick that makes
+/// chunks, and the tick for the frames. And in the same order each time, all drawing from the
+/// dice of that thread (`shared::dice`).
+pub(crate) fn on_one_thread(app: &mut App) {
     for (_, schedule) in app.world_mut().resource_mut::<Schedules>().iter_mut() {
         schedule.set_executor(SingleThreadedExecutor::new());
     }
-
-    app.run();
-    Ok(())
 }
 
 /// The packs beside the base game whose content and mods a world runs, by id: those `source`
@@ -996,7 +1025,7 @@ pub(crate) fn load_world(
     }
     world_map.trains = crate::trains::Trains::load(world_data.trains, &mut world_map.chunks);
 
-    let weather = ServerWeather::from_saved(world_data.weather, &mut rand::thread_rng());
+    let weather = ServerWeather::from_saved(world_data.weather, &mut shared::dice::rng());
     Ok((
         world_map,
         world_data.seed,

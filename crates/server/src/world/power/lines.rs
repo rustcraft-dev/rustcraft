@@ -161,7 +161,7 @@ mod tests {
         let left: Vec<PowerLine> = chunks.power_lines().iter().copied().collect();
         assert_eq!(left, vec![PowerLine::new(a, c)]);
         let mut items = DroppedItems::default();
-        drop_spools(&cut, &mut items, &mut rand::thread_rng());
+        drop_spools(&cut, &mut items, &mut shared::dice::rng());
         assert_eq!(items.ids().len(), cut.len());
     }
 }

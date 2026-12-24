@@ -16,6 +16,7 @@ use shared::vehicles::{Vehicle, VehicleId, VehiclePose, MAX_VEHICLES};
 use shared::world::power::{PowerCell, PowerKind};
 use shared::world::ChunkMap;
 
+use crate::journal::{heard, Source};
 use crate::world::data::ServerWorldMap;
 
 /// The folder of the game folder the players' blueprints are saved in.
@@ -249,9 +250,9 @@ pub fn run(
 /// The blueprint `name`: a player's, else a prefab.
 fn blueprint(game_folder: &Path, name: &str) -> Result<Blueprint, String> {
     let file = game_folder.join(BLUEPRINTS_DIR).join(format!("{name}.ron"));
-    let text = match std::fs::read_to_string(&file) {
-        Ok(text) => text,
-        Err(_) => match PREFABS.iter().find(|(prefab, _)| *prefab == name) {
+    let text = match heard(Source::Files, || std::fs::read_to_string(&file).ok()) {
+        Some(text) => text,
+        None => match PREFABS.iter().find(|(prefab, _)| *prefab == name) {
             Some((_, text)) => text.to_string(),
             None => {
                 let names: Vec<&str> = PREFABS.iter().map(|(name, _)| *name).collect();
@@ -277,7 +278,7 @@ pub fn blueprint_names(game_folder: &Path) -> Vec<String> {
 
 /// A number no vehicle of the world has.
 pub(crate) fn new_id(chunks: &ChunkMap) -> VehicleId {
-    let mut rng = rand::thread_rng();
+    let mut rng = shared::dice::rng();
     loop {
         let id = VehicleId(rng.gen());
         if !chunks.vehicles().contains(id) {

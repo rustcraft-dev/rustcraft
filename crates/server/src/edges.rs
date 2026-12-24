@@ -403,7 +403,7 @@ mod tests {
             for under in [cell, cell + out] {
                 map.chunks.set_block(under - IVec3::Y, dirt);
             }
-            let rng = &mut rand::thread_rng();
+            let rng = &mut shared::dice::rng();
             let outcome = explode(&mut map, &WorldRules::default(), &Blast::tnt(at), rng);
             let hit = &map.players[&1];
             assert!(hit.health < MAX_HEALTH);
@@ -460,7 +460,7 @@ mod tests {
             let globes = map(&mut w).chunks.globes().clone();
             let start = foot(cell - out * 4);
             let horse = mob(MobKind::Horse, start);
-            let traits = HorseTraits::of_kind(MobKind::Horse, &mut rand::thread_rng());
+            let traits = HorseTraits::of_kind(MobKind::Horse, &mut shared::dice::rng());
             let heading = (out.x as f32).atan2(out.z as f32);
             let riding = Riding::steed(5, MobKind::Horse, &traits, heading);
             let mut rider = player(1, start);

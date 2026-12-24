@@ -215,7 +215,7 @@ fn a_steed_that_lands_with_its_rider_is_hurt_with_it() {
         const STEED: MobId = 7;
         let kind = MobKind::Horse;
         let mut world = world(BlockId::Stone, GameMode::Survival);
-        let traits = HorseTraits::of_kind(kind, &mut rand::thread_rng());
+        let traits = HorseTraits::of_kind(kind, &mut shared::dice::rng());
         // 10 blocks over the floor: neither dies of it
         let at = ServerMob::standing_at(kind, 0.5, 11.0, 0.5);
         let mut steed = ServerMob::new(kind, at);

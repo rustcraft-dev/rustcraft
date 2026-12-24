@@ -222,7 +222,7 @@ pub fn giants_system(mut world_map: ResMut<ServerWorldMap>, rules: Option<Res<Wo
     let map = world_map.as_mut();
     let mut footfalls = Vec::new();
     let mut deeds = Deeds::default();
-    let rng = &mut rand::thread_rng();
+    let rng = &mut shared::dice::rng();
     {
         let ServerWorldMap {
             mobs,

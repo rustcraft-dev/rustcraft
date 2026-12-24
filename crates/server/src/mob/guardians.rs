@@ -245,7 +245,7 @@ pub fn guardians_system(
         } else {
             Vec::new()
         };
-    for (id, message) in step(map, &sites, &mut rand::thread_rng()) {
+    for (id, message) in step(map, &sites, &mut shared::dice::rng()) {
         server.send_game_message(id, message);
     }
 }
@@ -934,7 +934,7 @@ mod tests {
         mob.damage = 30;
         mob.target = MobTarget::Player(1);
         let mut players = HashMap::from([(1, player_at(1, Vec3::new(-LEASH - 2.0, 1.9, 0.5)))]);
-        let mut rng = rand::thread_rng();
+        let mut rng = shared::dice::rng();
         let mut pathing = Pathing::default();
         for _ in 0..200 {
             mob.on_ground = true;
@@ -971,7 +971,7 @@ mod tests {
             min: IVec3::new(-5, 0, -5),
             max: IVec3::new(5, 4, 5),
         };
-        let mut rng = rand::thread_rng();
+        let mut rng = shared::dice::rng();
         assert!(step(&mut map, std::slice::from_ref(&site), &mut rng).is_empty());
         step(&mut map, std::slice::from_ref(&site), &mut rng);
         let kings: Vec<MobId> = map
@@ -1045,7 +1045,7 @@ mod tests {
         );
         assert_eq!(king.hatched, Some(Vec3::new(0.5, 1.0, 0.5)));
         let id = super::super::add_mob(&mut map.mobs, &mut map.changed_mobs, king);
-        let mut rng = rand::thread_rng();
+        let mut rng = shared::dice::rng();
         // fighting, its bar shows, with no structure near
         map.mobs.get_mut(&id).unwrap().target = MobTarget::Player(1);
         let told = step(&mut map, &[], &mut rng);
@@ -1126,7 +1126,7 @@ mod tests {
             min: IVec3::new(-5, 0, -5),
             max: IVec3::new(5, 4, 5),
         };
-        let mut rng = rand::thread_rng();
+        let mut rng = shared::dice::rng();
         step(&mut map, std::slice::from_ref(&site), &mut rng);
         map.mobs.clear();
         step(&mut map, std::slice::from_ref(&site), &mut rng);

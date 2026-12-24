@@ -167,7 +167,7 @@ pub fn mob_behavior_system(mut world_map: ResMut<ServerWorldMap>, rules: Option<
     } = world_map.as_mut();
     {
         let _span = bevy::log::info_span!("mobs::school").entered();
-        super::swim::school(mobs, awake, chunks, &mut rand::thread_rng());
+        super::swim::school(mobs, awake, chunks, &mut shared::dice::rng());
         super::sea_life::gather(mobs, awake, chunks);
         super::sea_life::birds::flock(mobs, awake, chunks.globes());
         for eaten in super::sea_life::hunt(mobs, awake, chunks.globes()) {
@@ -189,11 +189,11 @@ pub fn mob_behavior_system(mut world_map: ResMut<ServerWorldMap>, rules: Option<
         changed_mobs,
         *difficulty,
         delta,
-        &mut rand::thread_rng(),
+        &mut shared::dice::rng(),
         &mut pack,
     );
     drop(step_span);
-    let rng = &mut rand::thread_rng();
+    let rng = &mut shared::dice::rng();
     super::falls::apply_falls(
         std::mem::take(&mut pack.falls),
         &rules.map_or_else(WorldRules::default, |rules| *rules),
@@ -237,7 +237,7 @@ pub fn mob_behavior_system(mut world_map: ResMut<ServerWorldMap>, rules: Option<
         mobs,
         awake,
         |position| is_terrain_loaded(position, chunks),
-        &mut rand::thread_rng(),
+        &mut shared::dice::rng(),
     ) {
         dropped_items.spawn(shared::world::DroppedItem::new(
             shared::world::ItemStack {

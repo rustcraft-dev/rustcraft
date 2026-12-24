@@ -45,7 +45,7 @@ pub fn village_growth_system(mut world_map: ResMut<ServerWorldMap>, time: Res<Se
     } = world_map.as_mut();
     // by day where the parents are
     let by_day = |at: Vec3| !is_night(chunks.globes().local_tick(hour, at));
-    if let Some(child) = birth(chunks, mobs, day, by_day, &mut rand::thread_rng()) {
+    if let Some(child) = birth(chunks, mobs, day, by_day, &mut shared::dice::rng()) {
         super::add_mob(mobs, changed_mobs, child);
     }
 }

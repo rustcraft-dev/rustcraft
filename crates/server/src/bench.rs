@@ -24,7 +24,7 @@ use std::thread::JoinHandle;
 
 use bevy::log::{info, warn};
 use bevy::math::{IVec2, IVec3, Vec3Swizzles};
-use bevy::prelude::{App, Res, ResMut, Resource, Transform, Update};
+use bevy::prelude::{App, FixedPostUpdate, Res, ResMut, Resource, Transform};
 use bevy_renet::RenetServer;
 use rustcraft_protocol::api::{
     is_course_id, Credit, GameResult, GameStats, GhostRun, GhostSaved, GhostUpload,
@@ -785,7 +785,8 @@ pub fn turn_new_players(app: &mut App, yaw: f32, pitch: f32) {
         pitch,
         turned: Default::default(),
     });
-    app.add_systems(Update, turn_to_rim);
+    // in a tick, which a rerun plays (`crate::journal`), not between two
+    app.add_systems(FixedPostUpdate, turn_to_rim);
 }
 
 /// Turns each player to the well once it plays: at its first input, after the client placed its

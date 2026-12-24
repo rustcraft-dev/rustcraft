@@ -120,7 +120,7 @@ pub fn arrow_system(
         .ids_with_changed(&map.mobs, &map.changed_mobs, |mob| {
             matches!(mob.kind, MobKind::Arrow | MobKind::ThrownPotion)
         });
-    let mut rng = rand::thread_rng();
+    let mut rng = shared::dice::rng();
     for id in ids {
         let Some(mut arrow) = map.mobs.remove(&id) else {
             continue;
@@ -887,7 +887,7 @@ mod tests {
             ammo_type: shared::world::ItemType::Generic,
             flame: 0,
         };
-        fast_forward(arrow(1, EYES, Vec3::X, shot), map, &mut rand::thread_rng())
+        fast_forward(arrow(1, EYES, Vec3::X, shot), map, &mut shared::dice::rng())
     }
 
     #[test]

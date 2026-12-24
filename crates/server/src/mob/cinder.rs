@@ -281,7 +281,7 @@ mod tests {
     fn world(map: ServerWorldMap, weather: WeatherKind) -> World {
         let mut world = World::new();
         world.insert_resource(map);
-        let mut server_weather = ServerWeather::new(&mut rand::thread_rng());
+        let mut server_weather = ServerWeather::new(&mut shared::dice::rng());
         server_weather.kind = weather;
         world.insert_resource(server_weather);
         world

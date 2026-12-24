@@ -1453,7 +1453,7 @@ impl BlockId {
             return drops;
         }
         for _ in 0..nb_drops {
-            let roll = rand::thread_rng().gen_range(0..total_chance);
+            let roll = crate::dice::rng().gen_range(0..total_chance);
             if let Some((item, nb)) = pick_drop(&table, roll) {
                 *drops.entry(item).or_insert(0) += nb;
             }

@@ -297,7 +297,7 @@ pub fn respawn(world_map: &mut ServerWorldMap, id: PlayerId) -> bool {
     // A death of this very tick, before the messages are read, left nothing behind yet
     world_map
         .dropped_items
-        .drop_on_death(player, &mut rand::thread_rng());
+        .drop_on_death(player, &mut shared::dice::rng());
     player.respawn(spawn);
     world_map
         .mod_events
@@ -629,7 +629,7 @@ pub fn home_system(
         }
         // And the storm is over, as in Minecraft
         if let Some(weather) = weather.as_mut().filter(|w| w.kind != WeatherKind::Clear) {
-            weather.set(WeatherKind::Clear, &mut rand::thread_rng());
+            weather.set(WeatherKind::Clear, &mut shared::dice::rng());
             for &id in lobby.players.keys() {
                 server.send_game_message(id, ServerToClientMessage::WeatherSet(WeatherKind::Clear));
             }
