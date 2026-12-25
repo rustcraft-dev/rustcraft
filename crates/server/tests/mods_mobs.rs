@@ -4,176 +4,20 @@
 //! `think` sends each moth to the top of the nearest `probe_block`, and the engine flies it
 //! there.
 
-use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use bevy::math::Vec3;
-use bevy_renet::netcode::{ClientAuthentication, NetcodeClientTransport};
-use bevy_renet::RenetClient;
-use server::mods::{is_time_warning, ModLimits, Mods, THINK_INTERVAL};
+use server::mods::{ModLimits, Mods, THINK_INTERVAL};
 use server::ServerWorldMap;
 use shared::content::{install, Content};
-use shared::messages::{
-    AuthRegisterRequest, ChatMessageRequest, ClientToServerMessage, PlayerFrameInput,
-    ServerToClientMessage,
-};
-use shared::{
-    game_message_to_payload, get_shared_renet_config, payload_to_game_message,
-    ChannelResolvableExt, ContentSource, GameFolderPaths, GameServerConfig, ModSource,
-    PROTOCOL_HASH,
-};
+use shared::messages::ServerToClientMessage;
+use shared::{GameFolderPaths, GameServerConfig, ModSource};
 
-use crate::pack_harness::probe_folder;
-
-/// What a wait gives up after: a hang, never a loaded machine, is that slow
-/// (`docs/how-to/run-the-tests.md`, "A loaded machine").
-const WAIT_TIMEOUT: Duration = Duration::from_secs(60);
-
-struct TestClient {
-    client: RenetClient,
-    transport: NetcodeClientTransport,
-    inbox: Vec<ServerToClientMessage>,
-    players: server::testing::PlayerViews,
-    mob_batches: shared::messages::mob::MobUnbatcher,
-    last_pump: Instant,
-    time_ms: u64,
-}
+use crate::pack_harness::{probe_folder, serve, solo_config, TestClient, WAIT_TIMEOUT};
 
 impl TestClient {
-    /// Connects, then joins as `username`; returns the content the server sent.
-    fn join(server_addr: std::net::SocketAddr, username: &str) -> (Self, Content) {
-        let authentication = ClientAuthentication::Unsecure {
-            server_addr,
-            client_id: 7,
-            user_data: None,
-            protocol_id: PROTOCOL_HASH,
-        };
-        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
-        let now = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap();
-        let mut client = Self {
-            client: RenetClient::new(get_shared_renet_config()),
-            transport: NetcodeClientTransport::new(now, authentication, socket).unwrap(),
-            inbox: Vec::new(),
-            players: server::testing::PlayerViews::new(7),
-            mob_batches: Default::default(),
-            last_pump: Instant::now(),
-            time_ms: 0,
-        };
-        let start = Instant::now();
-        while !client.client.is_connected() {
-            assert!(start.elapsed() < WAIT_TIMEOUT, "the client did not connect");
-            client.pump();
-        }
-        client.send(ClientToServerMessage::AuthRegisterRequest(
-            AuthRegisterRequest {
-                username: username.to_string(),
-                render_distance: 2,
-                skin: Default::default(),
-                proof: None,
-                chunk_cache: false,
-            },
-        ));
-        let content = client.wait_for("the content", |m| match m {
-            ServerToClientMessage::Content(content) => Some(content.clone()),
-            _ => None,
-        });
-        (client, content)
-    }
-
-    fn pump(&mut self) {
-        let dt = self.last_pump.elapsed();
-        self.last_pump = Instant::now();
-        self.client.update(dt);
-        if self.transport.update(dt, &mut self.client).is_ok() {
-            for channel in server::testing::STC_READ_ORDER {
-                while let Some(payload) = self.client.receive_message(channel) {
-                    let message: ServerToClientMessage = payload_to_game_message(&payload).unwrap();
-                    self.players.read(&message);
-                    self.inbox.extend(self.mob_batches.unbatch(message));
-                }
-            }
-            let _ = self.transport.send_packets(&mut self.client);
-        }
-        thread::sleep(Duration::from_millis(5));
-    }
-
-    fn send(&mut self, message: ClientToServerMessage) {
-        let channel = message.get_channel_id();
-        self.client
-            .send_message(channel, game_message_to_payload(message));
-    }
-
-    /// Pumps until a view of a player accepted by `pick` is told (`PlayerViews`), takes it from
-    /// the queue and returns what `pick` extracted. Fails the test after `WAIT_TIMEOUT`.
-    fn wait_for_player<T>(
-        &mut self,
-        what: &str,
-        mut pick: impl FnMut(&server::testing::PlayerView) -> Option<T>,
-    ) -> T {
-        let start = Instant::now();
-        loop {
-            if let Some(found) = self.players.take(&mut pick) {
-                return found;
-            }
-            assert!(
-                start.elapsed() < WAIT_TIMEOUT,
-                "timed out waiting for {what}"
-            );
-            self.pump();
-        }
-    }
-
-    /// Pumps until a message accepted by `pick` arrives, and removes it from the inbox.
-    fn wait_for<T>(
-        &mut self,
-        what: &str,
-        mut pick: impl FnMut(&ServerToClientMessage) -> Option<T>,
-    ) -> T {
-        let start = Instant::now();
-        loop {
-            if let Some(index) = self.inbox.iter().position(|m| pick(m).is_some()) {
-                return pick(&self.inbox.remove(index)).unwrap();
-            }
-            assert!(
-                start.elapsed() < WAIT_TIMEOUT,
-                "timed out waiting for {what}"
-            );
-            self.pump();
-        }
-    }
-
-    /// Sends `line`, and returns the answer of the server.
-    fn ask(&mut self, line: &str) -> String {
-        self.send(ClientToServerMessage::ChatMessage(ChatMessageRequest {
-            content: line.to_string(),
-        }));
-        self.wait_for("the answer", |m| match m {
-            ServerToClientMessage::ChatMessage(message)
-                if message.author == "Server" && !is_time_warning(&message.content) =>
-            {
-                Some(message.content.clone())
-            }
-            _ => None,
-        })
-    }
-
-    /// The chat messages of the server, until one accepted by `pick`.
-    fn wait_for_chat(&mut self, what: &str, pick: impl Fn(&str) -> bool) -> String {
-        self.wait_for(what, |m| match m {
-            ServerToClientMessage::ChatMessage(message)
-                if message.author == "Server" && pick(&message.content) =>
-            {
-                Some(message.content.clone())
-            }
-            _ => None,
-        })
-    }
-
-    /// Takes the updates of mobs of pack kinds out of the inbox: the last position they gave,
-    /// if any.
+    /// Takes the updates of mobs of pack kinds out of the inbox: the positions they gave.
     fn take_moth_positions(&mut self) -> Vec<Vec3> {
         let mut positions = Vec::new();
         self.inbox.retain(|m| match m {
@@ -220,82 +64,22 @@ impl TestClient {
         );
         Vec3::new(x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5)
     }
-
-    /// Lets the player fall to the ground, its chunk loaded. The server holds a player still
-    /// while the chunks under it are not there yet (`is_terrain_loaded`), which a loaded machine
-    /// generates late: the inputs go again until the player stands.
-    fn land(&mut self) {
-        let start = Instant::now();
-        loop {
-            let inputs: Vec<PlayerFrameInput> = (0..40)
-                .map(|_| {
-                    self.time_ms += 1;
-                    PlayerFrameInput {
-                        time_ms: self.time_ms,
-                        delta_ms: 100,
-                        ..Default::default()
-                    }
-                })
-                .collect();
-            self.send(ClientToServerMessage::PlayerInputs(inputs));
-            let landed = self.time_ms;
-            let on_ground = self.wait_for_player("the player on the ground", |m| match m {
-                update if update.last_ack_time == landed => Some(update.movement.on_ground),
-                _ => None,
-            });
-            if on_ground {
-                return;
-            }
-            assert!(
-                start.elapsed() < WAIT_TIMEOUT,
-                "the player never stood on the ground"
-            );
-        }
-    }
-
-    /// Leaves, which stops the solo server.
-    fn exit(mut self, server: thread::JoinHandle<()>) {
-        self.send(ClientToServerMessage::Exit);
-        let _ = self.transport.send_packets(&mut self.client);
-        let start = Instant::now();
-        while !server.is_finished() {
-            assert!(start.elapsed() < WAIT_TIMEOUT, "the server did not stop");
-            thread::sleep(Duration::from_millis(5));
-        }
-        server.join().unwrap();
-    }
 }
 
 /// Starts a solo server of `paths`, which reads its content files and runs its packs' mods.
 fn start_server(paths: &GameFolderPaths) -> (std::net::SocketAddr, thread::JoinHandle<()>) {
-    let socket =
-        server::acquire_local_ephemeral_udp_socket(IpAddr::V4(Ipv4Addr::LOCALHOST)).unwrap();
-    let addr = socket.local_addr().unwrap();
-    server::testing::generation_at_full_priority();
     let config = GameServerConfig {
-        world_name: "moths".to_string(),
-        is_solo: true,
-        solo_host: None,
-        saves: None,
-        max_render_distance: 2,
-        max_players: shared::MAX_PLAYERS,
-        new_world: Default::default(),
-        auth: Default::default(),
-        content: ContentSource::Files,
         mods: ModSource::Packs,
+        ..solo_config("moths")
     };
-    let paths = paths.clone();
-    (
-        addr,
-        thread::spawn(move || server::init(socket, config, paths).unwrap()),
-    )
+    serve(paths, config)
 }
 
 #[test]
 fn a_mob_a_mod_spawns_reaches_the_client_as_of_its_pack_kind() {
     let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
-    let (mut client, content) = TestClient::join(addr, "prober");
+    let (mut client, content) = TestClient::join_with_content(addr, "prober");
     let moth = content
         .mob_named("probe_moth")
         .expect("the content sent names the pack's kind");
@@ -324,7 +108,7 @@ fn a_mob_a_mod_spawns_reaches_the_client_as_of_its_pack_kind() {
 fn a_mod_tames_a_mob_of_its_pack_which_its_owner_then_rides() {
     let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
-    let (mut client, _content) = TestClient::join(addr, "tamer");
+    let mut client = TestClient::join(addr, "tamer");
     client.land();
     assert_eq!(client.ask("/probe tame"), "no moth");
     assert_eq!(client.ask("/probe held"), "none");
@@ -355,7 +139,7 @@ fn a_mod_tames_a_mob_of_its_pack_which_its_owner_then_rides() {
 fn the_mod_thinks_five_times_a_second_and_the_engine_moves_the_mob() {
     let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
-    let (mut client, _) = TestClient::join(addr, "prober");
+    let mut client = TestClient::join(addr, "prober");
     client.land();
     let block = client.place_probe_block();
 
@@ -395,16 +179,12 @@ fn the_mod_thinks_five_times_a_second_and_the_engine_moves_the_mob() {
 fn the_mobs_of_a_disabled_pack_stand() {
     let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
-    let (mut client, _) = TestClient::join(addr, "prober");
+    let mut client = TestClient::join(addr, "prober");
     client.land();
     let block = client.place_probe_block();
     assert_eq!(client.ask("/probe spawn"), "ok");
-    client.send(ClientToServerMessage::ChatMessage(ChatMessageRequest {
-        content: "/probe panic".to_string(),
-    }));
-    client.wait_for_chat("the pack disabled", |text| {
-        text.starts_with("Mod probe disabled: ")
-    });
+    client.chat("/probe panic");
+    client.answer("Mod probe disabled: ");
 
     // within a think, it was told to stand
     let positions = client.moth_positions_for(Duration::from_millis(500));

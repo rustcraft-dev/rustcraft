@@ -543,11 +543,7 @@ fn on_the_bench_a_right_click_drops_a_bomb_that_blows_and_loses_the_arcade() {
     let server =
         thread::spawn(move || server::bench::run(socket, config, paths, "bombercraft").unwrap());
     let mut client = pack_harness::TestClient::join(addr, "ann");
-    client.send(shared::messages::ClientToServerMessage::ChatMessage(
-        shared::messages::ChatMessageRequest {
-            content: "/start".to_string(),
-        },
-    ));
+    client.chat("/start");
     // the arcade's bar, once the intro is over
     client.wait_for("the arcade", |message| match message {
         shared::messages::ServerToClientMessage::RoundHud(Some(hud))

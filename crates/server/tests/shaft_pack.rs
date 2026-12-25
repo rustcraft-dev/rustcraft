@@ -49,7 +49,7 @@ impl TestClient {
     }
     /// How many `item` the inventory holds, as the server tells the player once it applied its
     /// input of `time_ms`.
-    fn count_after(&mut self, item: ItemId, time_ms: u64) -> u32 {
+    pub fn count_after(&mut self, item: ItemId, time_ms: u64) -> u32 {
         self.wait_for_player("the inventory", |m| match m {
             update if update.last_ack_time >= time_ms => {
                 let inventory = update.inventory.as_ref()?;

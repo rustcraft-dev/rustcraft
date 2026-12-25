@@ -5,288 +5,41 @@
 //! the place `probe` at (123, 64, -45), and `/probe show` shows a title and plays a sound. Every test installs the same content (the game's and
 //! `probe.ron`), so that they can share their process.
 
-use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use bevy::math::{IVec3, Vec3};
 use bevy::transform::components::Transform;
-use bevy_renet::netcode::{ClientAuthentication, NetcodeClientTransport};
-use bevy_renet::RenetClient;
 use server::hub::RealmLink;
-use server::mods::{
-    is_time_warning, reserved_of, testing, ModEvent, Mods, NetworkHandle, NetworkInstance,
-};
+use server::mods::{reserved_of, testing, ModEvent, Mods, NetworkHandle, NetworkInstance};
 use server::PendingTransfers;
 use server::{ServerWorldMap, WorldGenerator};
 use shared::content::{content as installed, install, Content};
 use shared::messages::{
-    AuthRegisterRequest, BossBarColour, CameraSubjectView, ChatMessageRequest,
-    ClientToServerMessage, FilmStyle, GhostFrame, GhostStyle, InteractMark, LangText,
-    ModBossBarView, NetworkAction, PlayerFrameInput, RoundHudView, RoundIntroView,
-    RoundResultsView, RoundVerdict, SceneryChange, ServerToClientMessage, WaitingRoomView,
+    BossBarColour, CameraSubjectView, ClientToServerMessage, FilmStyle, GhostFrame, GhostStyle,
+    InteractMark, LangText, ModBossBarView, NetworkAction, PlayerFrameInput, RoundHudView,
+    RoundIntroView, RoundResultsView, RoundVerdict, SceneryChange, ServerToClientMessage,
+    WaitingRoomView,
 };
 use shared::players::blocks::{UsedBlock, UsedItem};
 use shared::players::game_mode::{DamageSource, DeathCause, GameMode};
 use shared::players::Player;
 use shared::world::depths::Underground;
 use shared::world::{
-    lair, raycast, Biomes, BlockData, BlockDirection, BlockId, ChunkMap, FaceDirectionExt, ItemId,
+    lair, Biomes, BlockData, BlockDirection, BlockId, ChunkMap, FaceDirectionExt, ItemId,
     RaycastResponse, TerrainNoises, Veil, WorldGenSettings, WorldRules,
 };
-use shared::{
-    game_message_to_payload, get_shared_renet_config, payload_to_game_message,
-    ChannelResolvableExt, ContentSource, GameFolderPaths, GameServerConfig, ModSource,
-    NewWorldSettings, PROTOCOL_HASH,
-};
+use shared::{GameFolderPaths, GameServerConfig, ModSource, NewWorldSettings};
 
-use crate::pack_harness::probe_folder;
-
-/// What a wait gives up after: a hang, never a loaded machine, is that slow
-/// (`docs/how-to/run-the-tests.md`, "A loaded machine").
-const WAIT_TIMEOUT: Duration = Duration::from_secs(60);
-
-struct TestClient {
-    client: RenetClient,
-    transport: NetcodeClientTransport,
-    inbox: Vec<ServerToClientMessage>,
-    players: server::testing::PlayerViews,
-    last_pump: Instant,
-    /// The chunks the server sent, kept up to date by its updates.
-    world: ChunkMap,
-    /// The time of the last input sent.
-    time_ms: u64,
-}
+use crate::pack_harness::{probe_folder, serve, solo_config, TestClient, WAIT_TIMEOUT};
 
 impl TestClient {
-    /// Connects, then joins as `username`, once sent the content.
-    fn join(server_addr: std::net::SocketAddr, username: &str) -> Self {
-        Self::join_as(server_addr, username, 7)
-    }
-
-    /// `join`, as the client and the player `client_id`.
-    fn join_as(server_addr: std::net::SocketAddr, username: &str, client_id: u64) -> Self {
-        let authentication = ClientAuthentication::Unsecure {
-            server_addr,
-            client_id,
-            user_data: None,
-            protocol_id: PROTOCOL_HASH,
-        };
-        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
-        let now = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap();
-        let mut client = Self {
-            client: RenetClient::new(get_shared_renet_config()),
-            transport: NetcodeClientTransport::new(now, authentication, socket).unwrap(),
-            inbox: Vec::new(),
-            players: server::testing::PlayerViews::new(client_id),
-            last_pump: Instant::now(),
-            world: ChunkMap::default(),
-            time_ms: 0,
-        };
-        let start = Instant::now();
-        while !client.client.is_connected() {
-            assert!(start.elapsed() < WAIT_TIMEOUT, "the client did not connect");
-            client.pump();
-        }
-        client.send(ClientToServerMessage::AuthRegisterRequest(
-            AuthRegisterRequest {
-                username: username.to_string(),
-                render_distance: 2,
-                skin: Default::default(),
-                proof: None,
-                chunk_cache: false,
-            },
-        ));
-        client.wait_for("the content", |m| {
-            matches!(m, ServerToClientMessage::Content(_)).then_some(())
-        });
-        client
-    }
-
-    fn pump(&mut self) {
-        let dt = self.last_pump.elapsed();
-        self.last_pump = Instant::now();
-        self.client.update(dt);
-        if self.transport.update(dt, &mut self.client).is_ok() {
-            for channel in server::testing::STC_READ_ORDER {
-                while let Some(payload) = self.client.receive_message(channel) {
-                    let message: ServerToClientMessage = payload_to_game_message(&payload).unwrap();
-                    self.apply_to_world(&message);
-                    self.players.read(&message);
-                    self.inbox.extend(message.unbatched());
-                }
-            }
-            let _ = self.transport.send_packets(&mut self.client);
-        }
-        thread::sleep(Duration::from_millis(5));
-    }
-
-    fn apply_to_world(&mut self, message: &ServerToClientMessage) {
-        match message {
-            ServerToClientMessage::WorldUpdate(update) => {
-                for (pos, chunk) in &update.new_map {
-                    self.world.insert_chunk(*pos, chunk.clone());
-                }
-            }
-            ServerToClientMessage::BlockUpdates(updates) => {
-                for update in &updates.updates {
-                    match update.block {
-                        Some(block) => self.world.set_block(update.position, block),
-                        None => {
-                            self.world.remove_block(update.position);
-                        }
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-
-    fn send(&mut self, message: ClientToServerMessage) {
-        let channel = message.get_channel_id();
-        self.client
-            .send_message(channel, game_message_to_payload(message));
-    }
-
-    /// Pumps until a view of a player accepted by `pick` is told (`PlayerViews`), takes it from
-    /// the queue and returns what `pick` extracted. Fails the test after `WAIT_TIMEOUT`.
-    fn wait_for_player<T>(
-        &mut self,
-        what: &str,
-        mut pick: impl FnMut(&server::testing::PlayerView) -> Option<T>,
-    ) -> T {
-        let start = Instant::now();
-        loop {
-            if let Some(found) = self.players.take(&mut pick) {
-                return found;
-            }
-            assert!(
-                start.elapsed() < WAIT_TIMEOUT,
-                "timed out waiting for {what}"
-            );
-            self.pump();
-        }
-    }
-
-    /// Pumps until a message accepted by `pick` arrives, and removes it from the inbox.
-    fn wait_for<T>(
-        &mut self,
-        what: &str,
-        mut pick: impl FnMut(&ServerToClientMessage) -> Option<T>,
-    ) -> T {
-        let start = Instant::now();
-        loop {
-            if let Some(index) = self.inbox.iter().position(|m| pick(m).is_some()) {
-                return pick(&self.inbox.remove(index)).unwrap();
-            }
-            assert!(
-                start.elapsed() < WAIT_TIMEOUT,
-                "timed out waiting for {what}"
-            );
-            self.pump();
-        }
-    }
-
-    /// Pumps until `done` holds of the world the client was sent.
-    fn wait_for_world(&mut self, what: &str, done: impl Fn(&ChunkMap) -> bool) {
-        let start = Instant::now();
-        while !done(&self.world) {
-            assert!(
-                start.elapsed() < WAIT_TIMEOUT,
-                "timed out waiting for {what}"
-            );
-            self.pump();
-        }
-    }
-
-    /// The next chat message of the server: the answers to the commands, and the notices.
-    fn wait_for_chat(&mut self) -> String {
-        self.wait_for("a chat message of the server", |m| match m {
-            ServerToClientMessage::ChatMessage(message)
-            | ServerToClientMessage::LinkedChat { message, .. }
-                if message.author == "Server" && !is_time_warning(&message.content) =>
-            {
-                Some(message.content.clone())
-            }
-            _ => None,
-        })
-    }
-
-    /// Sends `line`, and returns the answer.
-    fn ask(&mut self, line: &str) -> String {
-        self.send(ClientToServerMessage::ChatMessage(ChatMessageRequest {
-            content: line.to_string(),
-        }));
-        self.wait_for_chat()
-    }
-
-    /// Sends `inputs`, one after the other, and returns the time of the last.
-    fn input(&mut self, inputs: impl IntoIterator<Item = PlayerFrameInput>) -> u64 {
-        let inputs: Vec<PlayerFrameInput> = inputs
-            .into_iter()
-            .map(|input| {
-                self.time_ms += 1;
-                PlayerFrameInput {
-                    time_ms: self.time_ms,
-                    ..input
-                }
-            })
-            .collect();
-        self.send(ClientToServerMessage::PlayerInputs(inputs));
-        self.time_ms
-    }
-
-    /// Lets the player fall to the ground, and returns where it stands. The server holds a player
-    /// still while the chunks under it are not there yet (`is_terrain_loaded`), which a loaded
-    /// machine generates late: the inputs go again until the player stands.
-    fn land(&mut self, what: &str) -> Vec3 {
-        let start = Instant::now();
-        loop {
-            let landed = self.input((0..40).map(|_| PlayerFrameInput {
-                delta_ms: 100,
-                ..Default::default()
-            }));
-            let movement = self.wait_for_player(what, |m| match m {
-                update if update.last_ack_time == landed => Some(update.movement),
-                _ => None,
-            });
-            if movement.on_ground {
-                return movement.position;
-            }
-            assert!(start.elapsed() < WAIT_TIMEOUT, "never {what}");
-        }
-    }
-
-    /// How many stones the inventory holds, as the server tells the player once it applied its
-    /// input of `time_ms`.
-    fn stones_after(&mut self, time_ms: u64) -> u32 {
-        self.wait_for_player("the inventory", |m| match m {
-            update if update.last_ack_time >= time_ms => {
-                let inventory = update.inventory.as_ref()?;
-                Some(inventory.total_of(ItemId::Stone))
-            }
-            _ => None,
-        })
-    }
-
     /// Lands the player, gives it two stones and puts a seal in the ground two blocks ahead of
     /// it. Returns the seal, as the camera that looks at it aims at it.
     fn seal_ahead(&mut self) -> (RaycastResponse, Transform) {
         assert_eq!(self.ask("/give stone 2"), "Gave 2 Stone");
-        let position = self.land("the player on the ground");
-        let camera = Transform::from_translation(position)
-            .looking_at(position + Vec3::new(0., -1.6, -2.), Vec3::Y);
-        let start = Instant::now();
-        let ground = loop {
-            if let Some(hit) = raycast::raycast(&self.world, &camera, &position, Default::default())
-            {
-                break hit;
-            }
-            assert!(start.elapsed() < WAIT_TIMEOUT, "the ground never arrived");
-            self.pump();
-        };
+        let position = self.land();
+        let (ground, camera) = self.ground_ahead(position);
         let at = ground.position;
         let set = format!("/probe set {} {} {} probe_seal", at.x, at.y, at.z);
         assert_eq!(self.ask(&set), "ok");
@@ -295,36 +48,6 @@ impl TestClient {
             world.get_block(at).map(|block| block.id) == Some(seal)
         });
         (ground, camera)
-    }
-
-    /// A right click with the camera `camera`, slot 0 selected, then its release. Returns the
-    /// time of the click.
-    fn right_click(&mut self, camera: Transform) -> u64 {
-        let click = self.input([PlayerFrameInput {
-            delta_ms: 16,
-            inputs: [NetworkAction::RightClick].into(),
-            camera,
-            hotbar_slot: 0,
-            ..Default::default()
-        }]);
-        self.input([PlayerFrameInput {
-            delta_ms: 16,
-            camera,
-            ..Default::default()
-        }]);
-        click
-    }
-
-    /// Leaves, which stops the solo server.
-    fn exit(mut self, server: thread::JoinHandle<()>) {
-        self.send(ClientToServerMessage::Exit);
-        let _ = self.transport.send_packets(&mut self.client);
-        let start = Instant::now();
-        while !server.is_finished() {
-            assert!(start.elapsed() < WAIT_TIMEOUT, "the server did not stop");
-            thread::sleep(Duration::from_millis(5));
-        }
-        server.join().unwrap();
     }
 }
 
@@ -338,27 +61,19 @@ fn start_server_with(
     paths: &GameFolderPaths,
     new_world: NewWorldSettings,
 ) -> (std::net::SocketAddr, thread::JoinHandle<()>) {
-    let socket =
-        server::acquire_local_ephemeral_udp_socket(IpAddr::V4(Ipv4Addr::LOCALHOST)).unwrap();
-    let addr = socket.local_addr().unwrap();
-    server::testing::generation_at_full_priority();
     let config = GameServerConfig {
-        world_name: "hooked".to_string(),
-        is_solo: true,
-        solo_host: None,
-        saves: None,
-        max_render_distance: 2,
-        max_players: shared::MAX_PLAYERS,
         new_world,
-        auth: Default::default(),
-        content: ContentSource::Files,
-        mods: ModSource::Packs,
+        ..hooked_config()
     };
-    let paths = paths.clone();
-    (
-        addr,
-        thread::spawn(move || server::init(socket, config, paths).unwrap()),
-    )
+    serve(paths, config)
+}
+
+/// A solo server which reads its content files and runs its packs' mods.
+fn hooked_config() -> GameServerConfig {
+    GameServerConfig {
+        mods: ModSource::Packs,
+        ..solo_config("hooked")
+    }
 }
 
 /// A game folder of `probe_folder` whose probe pack has its `worldgen.wasm` too.
@@ -482,7 +197,11 @@ fn a_click_on_a_scripted_block_runs_the_hook_and_the_client_sees_the_result() {
     client.wait_for_world("the seal removed", |world| {
         world.get_block(seal.position).is_none()
     });
-    assert_eq!(client.stones_after(click), 1, "the hook took one");
+    assert_eq!(
+        client.count_after(ItemId::Stone, click),
+        1,
+        "the hook took one"
+    );
     assert_eq!(
         client.world.get_block(seal.position + seal.face.to_ivec3()),
         None,
@@ -497,15 +216,16 @@ fn a_click_on_a_scripted_block_of_a_disabled_pack_does_nothing() {
     let (addr, server) = start_server(&paths);
     let mut client = TestClient::join(addr, "prober");
     let (seal, camera) = client.seal_ahead();
-    client.send(ClientToServerMessage::ChatMessage(ChatMessageRequest {
-        content: "/probe panic".to_string(),
-    }));
-    let notice = client.wait_for_chat();
+    let notice = client.ask("/probe panic");
     assert!(notice.starts_with("Mod probe disabled: "), "{notice}");
 
     let click = client.right_click(camera);
 
-    assert_eq!(client.stones_after(click), 2, "the click took nothing");
+    assert_eq!(
+        client.count_after(ItemId::Stone, click),
+        2,
+        "the click took nothing"
+    );
     // a round trip later, nothing came of it either
     assert!(!client.ask("/list").is_empty());
     let seal_id = BlockId::from_name("probe_seal").unwrap();
@@ -546,7 +266,7 @@ fn probe_show_sends_a_title_to_the_player_and_a_sound_where_it_is() {
     let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
     let mut client = TestClient::join(addr, "prober");
-    let position = client.land("the player on the ground");
+    let position = client.land();
 
     assert_eq!(client.ask("/probe show"), "ok");
 
@@ -800,10 +520,7 @@ fn the_scenery_of_a_mod_reaches_every_player_those_who_join_later_too_and_goes_w
     }
 
     // the mod stops: what it set goes
-    client.send(ClientToServerMessage::ChatMessage(ChatMessageRequest {
-        content: "/probe panic".to_string(),
-    }));
-    let notice = client.wait_for_chat();
+    let notice = client.ask("/probe panic");
     assert!(notice.starts_with("Mod probe disabled: "), "{notice}");
     round_trip(&mut late);
     let mut gone = scenery_changes(&mut late, 2);
@@ -1143,9 +860,7 @@ fn the_players_are_told_the_commands_of_the_mods_when_a_pack_is_disabled() {
     let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
     let mut client = TestClient::join(addr, "prober");
-    client.send(ClientToServerMessage::ChatMessage(ChatMessageRequest {
-        content: "/probe panic".to_string(),
-    }));
+    client.chat("/probe panic");
 
     let commands = client.wait_for("the commands of the mods", |m| match m {
         ServerToClientMessage::ModCommands(names) => Some(names.commands.clone()),
@@ -1864,14 +1579,6 @@ fn a_mod_sets_the_rules_of_the_world_and_reads_those_of_the_operators() {
     assert!(!rules.hunger, "a change is applied once");
 }
 
-#[test]
-fn a_command_for_all_is_open_to_every_player() {
-    let (_tmp, mods, _) = probe_and_world();
-    assert!(mods.is_open_command("probe-open"));
-    assert!(!mods.is_open_command("probe"));
-    assert!(!mods.is_open_command("list"));
-}
-
 /// The hooks of the players and of the blocks, through a server: the join, a block placed and
 /// broken, a death and the respawn where the mod said; and a rule the mod set, in force for the
 /// operators' `/gamerule`.
@@ -1884,17 +1591,8 @@ fn a_server_tells_the_mods_what_its_players_do() {
 
     // a stone placed against the ground ahead, then broken
     assert_eq!(client.ask("/give stone 2"), "Gave 2 Stone");
-    let position = client.land("the player on the ground");
-    let camera = Transform::from_translation(position)
-        .looking_at(position + Vec3::new(0., -1.6, -2.), Vec3::Y);
-    let start = Instant::now();
-    let ground = loop {
-        if let Some(hit) = raycast::raycast(&client.world, &camera, &position, Default::default()) {
-            break hit;
-        }
-        assert!(start.elapsed() < WAIT_TIMEOUT, "the ground never arrived");
-        client.pump();
-    };
+    let position = client.land();
+    let (ground, camera) = client.ground_ahead(position);
     let placed = ground.position + ground.face.to_ivec3();
     // a click again while none took: on a loaded machine, a first click was seen to place
     // nothing in 20 s
@@ -1916,7 +1614,7 @@ fn a_server_tells_the_mods_what_its_players_do() {
         );
     }
     // by hand, the stone (7.5 s, as in Minecraft) and maybe what is behind it
-    client.input((0..90).map(|_| PlayerFrameInput {
+    client.inputs((0..90).map(|_| PlayerFrameInput {
         delta_ms: 100,
         inputs: [NetworkAction::LeftClick].into(),
         camera,
@@ -1960,22 +1658,11 @@ fn a_server_tells_the_mods_what_its_players_do() {
 #[test]
 fn a_player_who_is_no_operator_runs_the_commands_for_all_only() {
     let (_tmp, paths) = probe_folder();
-    let socket =
-        server::acquire_local_ephemeral_udp_socket(IpAddr::V4(Ipv4Addr::LOCALHOST)).unwrap();
-    let addr = socket.local_addr().unwrap();
     let config = GameServerConfig {
-        world_name: "hooked".to_string(),
         is_solo: false,
-        solo_host: None,
-        saves: None,
-        max_render_distance: 2,
-        max_players: shared::MAX_PLAYERS,
-        new_world: Default::default(),
-        auth: Default::default(),
-        content: ContentSource::Files,
-        mods: ModSource::Packs,
+        ..hooked_config()
     };
-    let server = thread::spawn(move || server::init(socket, config, paths).unwrap());
+    let (addr, server) = serve(&paths, config);
     let mut client = TestClient::join(addr, "visitor");
 
     assert_eq!(
@@ -1998,22 +1685,11 @@ fn a_mod_is_told_of_a_player_who_leaves_a_dedicated_server_with_exit() {
         r#"["prober"]"#,
     )
     .unwrap();
-    let socket =
-        server::acquire_local_ephemeral_udp_socket(IpAddr::V4(Ipv4Addr::LOCALHOST)).unwrap();
-    let addr = socket.local_addr().unwrap();
     let config = GameServerConfig {
-        world_name: "hooked".to_string(),
         is_solo: false,
-        solo_host: None,
-        saves: None,
-        max_render_distance: 2,
-        max_players: shared::MAX_PLAYERS,
-        new_world: Default::default(),
-        auth: Default::default(),
-        content: ContentSource::Files,
-        mods: ModSource::Packs,
+        ..hooked_config()
     };
-    let server = thread::spawn(move || server::init(socket, config, paths).unwrap());
+    let (addr, server) = serve(&paths, config);
     let mut prober = TestClient::join(addr, "prober");
     let mut visitor = TestClient::join_as(addr, "visitor", 8);
     assert_eq!(prober.ask("/probe events"), "joined 7, joined 8");
@@ -2305,7 +1981,7 @@ fn a_ghost_recorded_by_a_mod_plays_to_its_viewer_alone() {
     let (addr, server) = start_server(&paths);
     let mut runner = TestClient::join(addr, "Runner");
     let mut viewer = TestClient::join_as(addr, "Viewer", 8);
-    let start = runner.land("the runner on the ground");
+    let start = runner.land();
 
     // A walk forward (toward -z), a few inputs at a time, so that the ticks see it go, down a
     // corridor: the spawn of each new world differs, and a tree or a slope ahead stopped it
@@ -2316,7 +1992,7 @@ fn a_ghost_recorded_by_a_mod_plays_to_its_viewer_alone() {
     assert_eq!(runner.ask("/probe record-start"), "true");
     let mut walked = 0;
     for _ in 0..30 {
-        walked = runner.input((0..2).map(|_| PlayerFrameInput {
+        walked = runner.inputs((0..2).map(|_| PlayerFrameInput {
             delta_ms: 50,
             inputs: [NetworkAction::MoveForward].into(),
             ..Default::default()

@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use server::journal::{journals, rerun};
 use shared::bug::{BugKept, BUG_REPORTS_DIR};
 use shared::features::FeatureCodec;
-use shared::messages::{ChatMessageRequest, ClientToServerMessage, ServerToClientMessage};
+use shared::messages::{ClientToServerMessage, ServerToClientMessage};
 use shared::{GameFolderPaths, GameServerConfig, REALTIME_TICKS_PER_SECOND};
 
 use crate::determinism::wander;
@@ -60,9 +60,7 @@ fn play(
         thread::spawn(move || serve(socket, paths).unwrap())
     };
     let mut client = TestClient::join(address, "Ann");
-    client.send(ClientToServerMessage::ChatMessage(ChatMessageRequest {
-        content: "/start".to_string(),
-    }));
+    client.chat("/start");
     let start = Instant::now();
     let inputs = wander(1, played.as_secs() * REALTIME_TICKS_PER_SECOND);
     let mut sent = 0;
@@ -78,9 +76,7 @@ fn play(
         client.inbox.clear();
     }
     // the bug a player reports, at the end of what it saw
-    client.send(ClientToServerMessage::ChatMessage(ChatMessageRequest {
-        content: "/bug a wall that is not there".to_string(),
-    }));
+    client.chat("/bug a wall that is not there");
     client.wait_for("the report kept", |message| match message {
         ServerToClientMessage::Feature(told) => BugKept::decode(told).ok(),
         _ => None,

@@ -2,14 +2,11 @@
 //! `/reload` reads it, the player is sent it with its item, is given the item and places the
 //! block. It installs content other than the game's, so it is alone in its file and its process.
 
-use std::time::Instant;
-
-use bevy::math::{IVec3, Vec3};
-use bevy::transform::components::Transform;
+use bevy::math::IVec3;
 use shared::messages::{NetworkAction, PlayerFrameInput};
-use shared::world::{raycast, FaceDirectionExt, ItemType};
+use shared::world::{FaceDirectionExt, ItemType};
 
-use crate::pack_harness::{plain_folder, serve, solo_config, TestClient, WAIT_TIMEOUT};
+use crate::pack_harness::{plain_folder, serve, solo_config, TestClient};
 
 #[test]
 fn a_block_added_to_the_files_of_a_running_server_is_given_and_placed_after_a_reload() {
@@ -44,16 +41,7 @@ fn a_block_added_to_the_files_of_a_running_server_is_given_and_placed_after_a_re
     // 2. Given, then placed two blocks ahead on the ground
     assert_eq!(client.ask("/give amber 3"), "Gave 3 Amber");
     let position = client.land();
-    let camera = Transform::from_translation(position)
-        .looking_at(position + Vec3::new(0., -1.6, -2.), Vec3::Y);
-    let start = Instant::now();
-    let ground = loop {
-        if let Some(hit) = raycast::raycast(&client.world, &camera, &position, Default::default()) {
-            break hit;
-        }
-        assert!(start.elapsed() < WAIT_TIMEOUT, "the ground never arrived");
-        client.pump();
-    };
+    let (ground, camera) = client.ground_ahead(position);
     let placed: IVec3 = ground.position + ground.face.to_ivec3();
     client.input(PlayerFrameInput {
         delta_ms: 16,

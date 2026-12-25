@@ -1,7 +1,6 @@
-#![allow(dead_code)]
 //! The harness of the tests of the content and of the packs: a temporary game folder holding the
 //! content of the game, and a pack beside it, a real server on it, and a client that talks to
-//! it. Each test file uses a part of it.
+//! it.
 
 use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 use std::path::{Path, PathBuf};
@@ -12,7 +11,7 @@ use bevy::math::{IVec3, Vec3};
 use bevy::transform::components::Transform;
 use bevy_renet::netcode::{ClientAuthentication, NetcodeClientTransport};
 use bevy_renet::RenetClient;
-use server::mods::{is_time_warning, reserved_of, ModLimits, Mods};
+use server::mods::{reserved_of, ModLimits, Mods};
 use server::{ServerWorldMap, WorldGenerator};
 use shared::content::{install, Content};
 use shared::messages::{
@@ -21,7 +20,7 @@ use shared::messages::{
 };
 use shared::players::game_mode::GameMode;
 use shared::players::Player;
-use shared::world::{BlockId, ChunkMap};
+use shared::world::{raycast, BlockId, ChunkMap, RaycastResponse};
 use shared::{
     game_message_to_payload, get_shared_renet_config, payload_to_game_message,
     ChannelResolvableExt, ContentSource, GameFolderPaths, GameServerConfig, ModSource,
@@ -146,9 +145,22 @@ impl TestClient {
 
     /// `join`, with the content the server sent.
     pub fn join_with_content(server_addr: std::net::SocketAddr, username: &str) -> (Self, Content) {
+        Self::join_with_id(server_addr, username, CLIENT_ID)
+    }
+
+    /// `join`, as the client and the player `client_id`.
+    pub fn join_as(server_addr: std::net::SocketAddr, username: &str, client_id: u64) -> Self {
+        Self::join_with_id(server_addr, username, client_id).0
+    }
+
+    fn join_with_id(
+        server_addr: std::net::SocketAddr,
+        username: &str,
+        client_id: u64,
+    ) -> (Self, Content) {
         let authentication = ClientAuthentication::Unsecure {
             server_addr,
-            client_id: CLIENT_ID,
+            client_id,
             user_data: None,
             protocol_id: PROTOCOL_HASH,
         };
@@ -160,7 +172,7 @@ impl TestClient {
             client: RenetClient::new(get_shared_renet_config()),
             transport: NetcodeClientTransport::new(now, authentication, socket).unwrap(),
             inbox: Vec::new(),
-            players: server::testing::PlayerViews::new(CLIENT_ID),
+            players: server::testing::PlayerViews::new(client_id),
             mob_batches: Default::default(),
             last_pump: Instant::now(),
             world: ChunkMap::default(),
@@ -278,12 +290,18 @@ impl TestClient {
     }
 
     /// The next chat message of the server: the answers to the commands, the lines of the
-    /// mods and the notices, but the warnings of a mod over its time (`is_time_warning`).
+    /// mods and the notices.
     pub fn wait_for_chat(&mut self) -> String {
+        self.answer("")
+    }
+
+    /// The next chat message of the server that starts with `starting`; those before it stay in
+    /// the inbox.
+    pub fn answer(&mut self, starting: &str) -> String {
         self.wait_for("a chat message of the server", |m| match m {
             ServerToClientMessage::ChatMessage(message)
             | ServerToClientMessage::LinkedChat { message, .. }
-                if message.author == "Server" && !is_time_warning(&message.content) =>
+                if message.author == "Server" && message.content.starts_with(starting) =>
             {
                 Some(message.content.clone())
             }
@@ -311,6 +329,22 @@ impl TestClient {
                 start.elapsed() < WAIT_TIMEOUT,
                 "timed out waiting for {what}"
             );
+            self.pump();
+        }
+    }
+
+    /// The ground two blocks ahead of the player at `position`, once its chunk came, and the
+    /// camera that looks at it.
+    pub fn ground_ahead(&mut self, position: Vec3) -> (RaycastResponse, Transform) {
+        let camera = Transform::from_translation(position)
+            .looking_at(position + Vec3::new(0., -1.6, -2.), Vec3::Y);
+        let start = Instant::now();
+        loop {
+            if let Some(hit) = raycast::raycast(&self.world, &camera, &position, Default::default())
+            {
+                return (hit, camera);
+            }
+            assert!(start.elapsed() < WAIT_TIMEOUT, "the ground never arrived");
             self.pump();
         }
     }
@@ -411,15 +445,23 @@ pub fn serve(
     paths: &GameFolderPaths,
     config: GameServerConfig,
 ) -> (std::net::SocketAddr, thread::JoinHandle<()>) {
+    serve_with(paths, config, |socket, config, paths| {
+        server::init(socket, config, paths).unwrap()
+    })
+}
+
+/// `serve`, whose thread calls `run`.
+pub fn serve_with(
+    paths: &GameFolderPaths,
+    config: GameServerConfig,
+    run: impl FnOnce(UdpSocket, GameServerConfig, GameFolderPaths) + Send + 'static,
+) -> (std::net::SocketAddr, thread::JoinHandle<()>) {
     let socket =
         server::acquire_local_ephemeral_udp_socket(IpAddr::V4(Ipv4Addr::LOCALHOST)).unwrap();
     let addr = socket.local_addr().unwrap();
     server::testing::generation_at_full_priority();
     let paths = paths.clone();
-    (
-        addr,
-        thread::spawn(move || server::init(socket, config, paths).unwrap()),
-    )
+    (addr, thread::spawn(move || run(socket, config, paths)))
 }
 
 /// Starts a solo server of a new world of `seed` in `paths`, which watches its content files and
