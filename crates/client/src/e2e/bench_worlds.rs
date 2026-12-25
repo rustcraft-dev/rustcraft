@@ -11,7 +11,8 @@ use super::helpers::main_menu_with;
 use super::locator::Locator as L;
 use super::mobs::look_at;
 use super::seed::GameFolder;
-use super::space_living::{launch_drawn, local_player as player};
+use super::ship_modules::fill;
+use super::space_living::{camera_back_to_the_player, launch_drawn, local_player as player};
 use crate::bench::{BENCH_VEHICLES, VEHICLES_PACK};
 use crate::camera::CameraController;
 use crate::constants::{INTERFACE_SETTINGS_PATH, VIDEO_SETTINGS_PATH};
@@ -316,12 +317,6 @@ fn open_sea(h: &mut Harness, boats: &[Boat]) -> IVec3 {
     };
     let centre = IVec3::new(east as i32 + 64, top.y, keel.z as i32);
     let half = IVec3::new(56, 0, 56);
-    let fill = |h: &mut Harness, a: IVec3, b: IVec3, block: &str| {
-        h.command(&format!(
-            "/fill {} {} {} {} {} {} {block} solid cuboid",
-            a.x, a.y, a.z, b.x, b.y, b.z
-        ));
-    };
     fill(
         h,
         centre - half + IVec3::Y,
@@ -498,24 +493,9 @@ fn the_trades_of_the_sea() {
             world.blocks.chunk(chunk).is_some() && player(w).position.distance(eye) < 2.0
         });
         h.frames(60);
-        h.command(&format!(
-            "/fill {} {} {} {} {} {} stone solid cuboid",
-            at.x - 2,
-            at.y - 1,
-            at.z - 2,
-            at.x + 2,
-            at.y,
-            at.z + 2
-        ));
-        h.command(&format!(
-            "/fill {} {} {} {} {} {} air solid cuboid",
-            at.x - 2,
-            at.y + 1,
-            at.z - 2,
-            at.x + 2,
-            at.y + 6,
-            at.z + 2
-        ));
+        let half = IVec3::new(2, 0, 2);
+        fill(h, at - half - IVec3::Y, at + half, "stone");
+        fill(h, at - half + IVec3::Y, at + half + IVec3::Y * 6, "air");
         h.wait_until("the landing", SERVER, |w| {
             let world = w.resource::<ClientWorldMap>();
             world
@@ -886,15 +866,6 @@ fn under_the_sea() {
         (vehicle.pose.to_world(cell.as_vec3() + offset), (lo, hi))
     };
     // `places::shoot` takes the camera from the player: it is given back before a look
-    let give_back_the_camera = |h: &mut Harness| {
-        let world = h.world_mut();
-        let camera = world
-            .query_filtered::<Entity, With<Camera3d>>()
-            .iter(world)
-            .next()
-            .unwrap();
-        world.entity_mut(camera).insert(CameraController::default());
-    };
     let (_, sub, centre, size) = boat("submarine");
     let far = size.length() * 0.8 + 4.0;
     let bow_eye = centre + Vec3::new(0.85, 0.42, -0.75).normalize() * far;
@@ -924,7 +895,7 @@ fn under_the_sea() {
     let eye = tower + Vec3::new(-6.0, 5.0, 7.0);
     boat_shot(&mut h, "sub-hatch-open", eye, tower);
     set_tower(&mut h, false);
-    give_back_the_camera(&mut h);
+    camera_back_to_the_player(&mut h);
 
     // into its room and seated at its helm
     let (seat, (_, surfaced_top)) = cell_of(h.world(), sub, BlockId::HelmSeat, Vec3::splat(0.5));
@@ -987,7 +958,7 @@ fn under_the_sea() {
     h.command("/time set noon");
     h.press(KeyCode::KeyF);
     h.frames(30);
-    give_back_the_camera(&mut h);
+    camera_back_to_the_player(&mut h);
 
     // the tender's bell, lowered by a right click on its davit
     let (_, tender, _, _) = boat("tender");
@@ -1030,7 +1001,7 @@ fn under_the_sea() {
         cable,
         Vec3::Y,
     );
-    give_back_the_camera(&mut h);
+    camera_back_to_the_player(&mut h);
     h.command(&format!("/tp {:.3} {:.3} {:.3}", air.x, air.y - 0.4, air.z));
     h.frames(120);
     h.snapshot("bell-inside");

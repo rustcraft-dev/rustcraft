@@ -8,7 +8,6 @@
 //! time (three clients at once on lavapipe can miss a picture):
 //! `UI_SNAPSHOTS=1 cargo test -p client --lib e2e::space_living -- --ignored --test-threads=1`.
 
-use bevy::camera::visibility::RenderLayers;
 use bevy::input::mouse::MouseButton;
 use bevy::prelude::*;
 use shared::players::air::{MAX_AIR, MAX_BOTTLE};
@@ -25,10 +24,11 @@ use super::harness::{Harness, SCREEN, SERVER};
 use super::locator::Locator as L;
 use super::mobs::{look_at, right_click};
 use super::places::{enter_as, enter_as_with, settle, settle_frames, shoot};
+use super::ship_modules::free_the_camera;
+use super::stations::block_at;
 use crate::camera::CameraController;
 use crate::input::data::GameAction;
 use crate::player::CurrentPlayerMarker;
-use crate::portal::TURNED_AWAY_LAYER;
 use crate::state::{GameSet, KeyMap};
 use crate::ui::hud::bottle::BottleGauge;
 use crate::ui::hud::chat::ChatLine;
@@ -43,7 +43,7 @@ pub(super) const SEED: u32 = 42;
 const RENDER: u32 = 12;
 /// The centre column of the Pâle of seed 42 (`common::Pale::new(42).centre`), and a height
 /// over its top face.
-const PALE_TOP: Vec3 = Vec3::new(258.5, 4396.0, -756.5);
+pub(super) const PALE_TOP: Vec3 = Vec3::new(258.5, 4396.0, -756.5);
 
 pub(super) fn packs() -> Vec<String> {
     vec!["space".to_string()]
@@ -57,7 +57,7 @@ pub(super) fn local_player(w: &World) -> Player {
         .clone()
 }
 
-fn feet(w: &World) -> Vec3 {
+pub(super) fn feet(w: &World) -> Vec3 {
     local_player(w).position - Vec3::Y * PLAYER_HEIGHT / 2.0
 }
 
@@ -110,7 +110,7 @@ fn sparrow(w: &World, id: VehicleId) -> (Vec3, Vec3, bool, bool) {
 }
 
 /// Gives the camera back to the player, after `shoot` took it away.
-fn camera_back_to_the_player(h: &mut Harness) {
+pub(super) fn camera_back_to_the_player(h: &mut Harness) {
     let world = h.world_mut();
     let camera = world
         .query_filtered::<Entity, With<Camera3d>>()
@@ -118,6 +118,7 @@ fn camera_back_to_the_player(h: &mut Harness) {
         .next()
         .unwrap();
     world.entity_mut(camera).insert(CameraController::default());
+    h.frames(5);
 }
 
 /// Runs frames until `condition` holds, or 60 seconds went by.
@@ -138,7 +139,7 @@ pub(super) fn until_within(
         }
         h.frames(1);
     }
-    false
+    condition(h.world())
 }
 
 /// Not a check: a Sparrow launched on the ground by the spawn, landed on its gear; then a second
@@ -344,12 +345,7 @@ fn a_lit_air_generator_in_a_room_on_the_pale() {
     );
     h.frames(10);
     right_click(&mut h);
-    let placed = |w: &World| {
-        w.resource::<ClientWorldMap>()
-            .blocks
-            .get_block(generator)
-            .is_some_and(|block| block.id == BlockId::AirGenerator)
-    };
+    let placed = |w: &World| block_at(w, generator) == Some(BlockId::AirGenerator);
     h.wait_until("the generator placed", SERVER, placed);
     settle_frames(&mut h, 2.0);
 
@@ -360,12 +356,7 @@ fn a_lit_air_generator_in_a_room_on_the_pale() {
     h.wait_for(&L::cell(FURNACE_FUEL_SLOT), SERVER);
     h.click(&L::cell(9));
     h.click(&L::cell(FURNACE_FUEL_SLOT));
-    let lit = |w: &World| {
-        w.resource::<ClientWorldMap>()
-            .blocks
-            .get_block(generator)
-            .is_some_and(|block| block.id == BlockId::LitAirGenerator)
-    };
+    let lit = |w: &World| block_at(w, generator) == Some(BlockId::LitAirGenerator);
     let was_lit = until(&mut h, lit);
     eprintln!("the generator lit: {was_lit}");
     // seen from out of the room, lit before and after each picture: a picture can take longer
@@ -402,8 +393,6 @@ fn a_lit_air_generator_in_a_room_on_the_pale() {
     }
     // and its screen, opened again
     camera_back_to_the_player(&mut h);
-    // back at the player's eyes before it turns to the generator
-    h.frames(5);
     look_at(&mut h, target);
     h.frames(10);
     right_click(&mut h);
@@ -590,21 +579,8 @@ fn follow_the_vehicle(
 /// Saves the picture `name` from `from` of the middle of the vehicle `id`, looking at `to` of
 /// it, the camera following it; then gives the camera back to the player.
 fn chase_shot(h: &mut Harness, name: &str, id: VehicleId, from: Vec3, to: Vec3) {
-    let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<Camera3d>>()
-        .iter(world)
-        .next()
-        .unwrap();
-    // every face drawn, as `shoot` does
-    let layers = world
-        .get::<RenderLayers>(camera)
-        .cloned()
-        .unwrap_or_default()
-        .with(TURNED_AWAY_LAYER);
-    world.entity_mut(camera).insert(layers);
-    world.entity_mut(camera).remove::<CameraController>();
-    world.insert_resource(Chase {
+    let camera = free_the_camera(h);
+    h.world_mut().insert_resource(Chase {
         camera,
         vehicle: id,
         from,
@@ -615,7 +591,6 @@ fn chase_shot(h: &mut Harness, name: &str, id: VehicleId, from: Vec3, to: Vec3) 
     h.snapshot(name);
     h.world_mut().remove_resource::<Chase>();
     camera_back_to_the_player(h);
-    h.frames(5);
 }
 
 /// Not a check: in a game in French, a suited survival player seated in the cockpit of a Sparrow
@@ -795,7 +770,6 @@ fn the_sparrow_landed_on_the_pale_where_nobody_breathes() {
 
     // A bed, placed south of the player, away from the Sparrow, and used
     camera_back_to_the_player(&mut h);
-    h.frames(5);
     super::portals::set_yaw(&mut h, std::f32::consts::PI);
     place_ahead(&mut h);
     h.frames(10);
@@ -967,14 +941,7 @@ fn a_base_with_its_greenhouse_beacon_and_airlock_on_the_pale() {
             eprintln!("{what} placed: {placed}");
             h.frames(10);
         };
-    let block_at = |at: IVec3, id: BlockId| {
-        move |w: &World| {
-            w.resource::<ClientWorldMap>()
-                .blocks
-                .get_block(at)
-                .is_some_and(|block| block.id == id)
-        }
-    };
+    let block_at = |at: IVec3, id: BlockId| move |w: &World| block_at(w, at) == Some(id);
     let generator = IVec3::new(at.x, floor + 1, z0 + 1);
     place(
         &mut h,
@@ -1189,7 +1156,6 @@ fn the_still_the_inventory_and_the_guide_of_a_suited_player() {
         Vec3::Y,
     );
     camera_back_to_the_player(&mut h);
-    h.frames(5);
 
     for give in [
         "rocket_nozzle 4",

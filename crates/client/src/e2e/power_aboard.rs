@@ -6,11 +6,10 @@
 //! for the Void and the Pâle), one at a time:
 //! `UI_SNAPSHOTS=1 cargo test --release -p client --lib e2e::power_aboard -- --ignored --test-threads=1`.
 
-use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
 use shared::players::game_mode::GameMode;
-use shared::players::{Player, PLAYER_HEIGHT};
-use shared::vehicles::{Vehicle, VehicleId};
+use shared::players::Player;
+use shared::vehicles::VehicleId;
 use shared::world::power::{state, PowerStatus};
 use shared::world::{stack, BiomeSet, BlockId, ItemId};
 
@@ -19,21 +18,18 @@ use super::harness::{Harness, SCREEN, SERVER};
 use super::locator::Locator as L;
 use super::mobs::{look_at, right_click};
 use super::places::{enter_as, settle, settle_frames, shoot};
-use crate::camera::CameraController;
-use crate::player::CurrentPlayerMarker;
-use crate::portal::TURNED_AWAY_LAYER;
+use super::ship_modules::{fill, free_the_camera, of_vehicle, CHAT_FADES};
+use super::space_living::{
+    camera_back_to_the_player, drawn, feet, local_player, packs, until_within as until, PALE_TOP,
+};
+use super::vehicles::helm_and_forward;
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::GENERATOR_TITLE;
-use crate::vehicles::VehicleMeshes;
 use crate::world::power::meter::{MeterCard, MeterReadings};
 use crate::world::ClientWorldMap;
 
 const SEED: u32 = 42;
 const RENDER: u32 = 12;
-/// The centre column of the Pâle of seed 42 (`common::Pale::new(42).centre`), and a height
-/// over its top face.
-const PALE_TOP: Vec3 = Vec3::new(258.5, 4396.0, -756.5);
-
 /// A car of planks on four wheels, driven by an electric motor at its back, a battery over it;
 /// two posts of power cable lift a canopy of solar panels over the driver, all touching.
 const SOLAR_CAR: &str = r#"(
@@ -81,47 +77,9 @@ const VOLT: &str = r#"(
     origin: (2, 0, 3),
 )"#;
 
-/// The seconds a line of the chat takes to fade, the answers of the commands among them: waited
-/// out before a picture.
-const CHAT_FADES: f64 = 9.0;
-
-fn space() -> Vec<String> {
-    vec!["space".to_string()]
-}
-
-fn local_player(w: &World) -> Player {
-    w.try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-        .unwrap()
-        .single(w)
-        .unwrap()
-        .clone()
-}
-
-fn feet(w: &World) -> Vec3 {
-    local_player(w).position - Vec3::Y * PLAYER_HEIGHT / 2.0
-}
-
 /// Puts `nb` of `item_id` in the slot `slot` of `player`.
 fn give(player: &mut Player, slot: u32, item_id: ItemId, nb: u32) {
     player.inventory.inner.insert(slot, stack(item_id, nb));
-}
-
-/// Runs frames until `condition` holds, or `seconds` went by; whether it held.
-fn until(h: &mut Harness, seconds: u64, condition: impl Fn(&World) -> bool) -> bool {
-    let start = web_time::Instant::now();
-    while start.elapsed().as_secs() < seconds {
-        if condition(h.world()) {
-            return true;
-        }
-        h.frames(1);
-    }
-    condition(h.world())
-}
-
-/// What `read` reads of the vehicle `id`, as the client holds it.
-fn of_vehicle<T>(w: &World, id: VehicleId, read: impl FnOnce(&Vehicle) -> T) -> T {
-    let world = w.resource::<ClientWorldMap>();
-    read(world.blocks.vehicles().get(id).expect("the vehicle"))
 }
 
 /// The cell of the first block `id` of the grid of the vehicle `vehicle`.
@@ -137,19 +95,6 @@ fn cell_of(w: &World, vehicle: VehicleId, id: BlockId) -> IVec3 {
 /// The world point of the point `local` of the grid of the vehicle `id`.
 fn to_world(w: &World, id: VehicleId, local: Vec3) -> Vec3 {
     of_vehicle(w, id, |v| v.pose.to_world(local))
-}
-
-/// The vehicles drawn on the client.
-fn drawn(w: &World) -> Vec<VehicleId> {
-    let meshes = w.resource::<VehicleMeshes>();
-    let world = w.resource::<ClientWorldMap>();
-    world
-        .blocks
-        .vehicles()
-        .iter()
-        .map(|(id, _)| id)
-        .filter(|id| meshes.root(*id).is_some())
-        .collect()
 }
 
 /// Saves `text` as the player's blueprint `name`, which `/vehicle spawn` reads.
@@ -192,14 +137,6 @@ fn launch(h: &mut Harness, name: &str, anchored: bool) -> VehicleId {
     id
 }
 
-/// Fills the box from `a` to `b` with `block`.
-fn fill(h: &mut Harness, a: IVec3, b: IVec3, block: &str) {
-    h.command(&format!(
-        "/fill {} {} {} {} {} {} {block} solid cuboid",
-        a.x, a.y, a.z, b.x, b.y, b.z
-    ));
-}
-
 /// Makes a field of grass around `feet`, flat at its height and open to the sky: `half` blocks
 /// to its sides and to the south, `north` blocks to the north.
 fn flatten(h: &mut Harness, feet: IVec3, half: i32, north: i32) {
@@ -209,18 +146,6 @@ fn flatten(h: &mut Harness, feet: IVec3, half: i32, north: i32) {
     fill(h, lo - IVec3::Y, hi - IVec3::Y, "grass");
     fill(h, lo, hi + IVec3::Y * 24, "air");
     settle_frames(h, 2.0);
-}
-
-/// The top of the helm of the vehicle `id` (the centre of its half-high block's top) and the
-/// vehicle's forward, in the world.
-fn helm_and_forward(w: &World, id: VehicleId) -> (Vec3, Vec3) {
-    let cell = cell_of(w, id, BlockId::VehicleHelm);
-    of_vehicle(w, id, |v| {
-        (
-            v.pose.to_world(cell.as_vec3() + Vec3::splat(0.5)),
-            v.pose.dir_to_world(Vec3::NEG_Z),
-        )
-    })
 }
 
 /// Seats the player at the helm of the vehicle `id` as a player does: over the helm, looking down
@@ -258,37 +183,11 @@ fn take_the_helm(h: &mut Harness, id: VehicleId) {
     panic!("not seated at the helm");
 }
 
-/// Gives the camera back to the player, after `shoot` took it away.
-fn camera_back_to_the_player(h: &mut Harness) {
-    let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<Camera3d>>()
-        .iter(world)
-        .next()
-        .unwrap();
-    world.entity_mut(camera).insert(CameraController::default());
-    h.frames(5);
-}
-
 /// Saves the picture `name` from a camera that follows the vehicle `id` for a while: at `from`
 /// in its grid, looking at `to`, as `places::shoot` takes one, ahead of it by what it moves in
 /// a frame.
 fn shoot_following(h: &mut Harness, name: &str, id: VehicleId, from: Vec3, to: Vec3) {
-    let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<Camera3d>>()
-        .iter(world)
-        .next()
-        .unwrap();
-    let layers = world
-        .get::<RenderLayers>(camera)
-        .cloned()
-        .unwrap_or_default()
-        .with(TURNED_AWAY_LAYER);
-    world
-        .entity_mut(camera)
-        .insert(layers)
-        .remove::<CameraController>();
+    let camera = free_the_camera(h);
     for _ in 0..12 {
         let lead =
             of_vehicle(h.world(), id, |v| v.velocity) * h.world().resource::<Time>().delta_secs();
@@ -437,7 +336,7 @@ fn a_ship_of_ion_thrusters_in_the_void() {
     let mut h = enter_as(
         "IonVoid",
         SEED,
-        &space(),
+        &packs(),
         BiomeSet::Classic,
         RENDER,
         None,
@@ -658,7 +557,7 @@ fn an_air_regenerator_breathing_a_room_on_the_pale() {
     let mut h = enter_as(
         "RegenRoom",
         SEED,
-        &space(),
+        &packs(),
         BiomeSet::Classic,
         RENDER,
         None,

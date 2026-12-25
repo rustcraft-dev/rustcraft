@@ -14,7 +14,6 @@ use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use bevy::window::WindowRef;
 use shared::players::game_mode::GameMode;
-use shared::players::Player;
 use shared::vehicles::flight::Way;
 use shared::vehicles::{links, modules, Alarm, Vehicle, VehicleId, VehiclePose};
 use shared::world::{BiomeSet, BlockId, ItemId};
@@ -25,9 +24,10 @@ use super::locator::Locator as L;
 use super::mobs::{look_at, right_click};
 use super::places::{enter_as, settle, settle_frames};
 use super::seed::GameFolder;
-use super::space_living::launch_drawn;
+use super::space_living::{
+    camera_back_to_the_player, launch_drawn, local_player as player, until_within as until,
+};
 use crate::camera::CameraController;
-use crate::player::CurrentPlayerMarker;
 use crate::portal::TURNED_AWAY_LAYER;
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::inventory::HOLD_TITLE;
@@ -40,7 +40,7 @@ use crate::world::ClientWorldMap;
 const SEED: u32 = 42;
 const RENDER: u32 = 14;
 /// The seconds a line of the chat takes to fade.
-const CHAT_FADES: f64 = 9.0;
+pub(super) const CHAT_FADES: f64 = 9.0;
 /// The time between two pictures of a moving picture, in seconds.
 const REEL_PERIOD: f32 = 1.0 / 24.0;
 
@@ -77,16 +77,7 @@ fn enter(name: &str, packs: &[String], hour: f32, at: Option<Vec3>) -> Harness {
             }
         },
     );
-    h.app
-        .init_resource::<NoHud>()
-        .init_resource::<Film>()
-        .add_systems(
-            PostUpdate,
-            (
-                leave_out_the_hud.after(VisibilitySystems::VisibilityPropagate),
-                follow_the_film.before(TransformSystems::Propagate),
-            ),
-        );
+    make_ready_to_film(&mut h);
     h.resize(1920, 1080);
     h.hide_the_view_model();
     h.command("/gamerule mob_spawning false");
@@ -95,15 +86,7 @@ fn enter(name: &str, packs: &[String], hour: f32, at: Option<Vec3>) -> Harness {
     h
 }
 
-fn player(w: &World) -> Player {
-    w.try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-        .unwrap()
-        .single(w)
-        .unwrap()
-        .clone()
-}
-
-fn of_vehicle<T>(w: &World, id: VehicleId, read: impl FnOnce(&Vehicle) -> T) -> T {
+pub(super) fn of_vehicle<T>(w: &World, id: VehicleId, read: impl FnOnce(&Vehicle) -> T) -> T {
     let world = w.resource::<ClientWorldMap>();
     read(world.blocks.vehicles().get(id).expect("the vehicle"))
 }
@@ -113,18 +96,7 @@ fn vehicles(w: &World) -> Vec<VehicleId> {
     world.blocks.vehicles().ids().collect()
 }
 
-fn until(h: &mut Harness, seconds: u64, condition: impl Fn(&World) -> bool) -> bool {
-    let start = web_time::Instant::now();
-    while start.elapsed().as_secs() < seconds {
-        if condition(h.world()) {
-            return true;
-        }
-        h.frames(1);
-    }
-    condition(h.world())
-}
-
-fn fill(h: &mut Harness, a: IVec3, b: IVec3, block: &str) {
+pub(super) fn fill(h: &mut Harness, a: IVec3, b: IVec3, block: &str) {
     h.command(&format!(
         "/fill {} {} {} {} {} {} {block} solid cuboid",
         a.x, a.y, a.z, b.x, b.y, b.z
@@ -183,15 +155,8 @@ fn board(h: &mut Harness, vehicle: VehicleId, id: BlockId, from: Vec3) {
         let at = cell.as_vec3() + 0.5;
         (v.pose.to_world(at + from), v.pose.to_world(at))
     });
-    if !player(h.world()).is_flying {
-        h.press(KeyCode::KeyF);
-    }
     for _ in 0..4 {
-        h.command(&format!("/tp {:.3} {:.3} {:.3}", eye.x, eye.y, eye.z));
-        until(h, 10, |w| player(w).position.distance(eye) < 2.0);
-        h.frames(10);
-        look_at(h, at);
-        h.frames(3);
+        fly_to(h, eye, at);
         right_click(h);
         if until(h, 5, |w| player(w).sitting.is_some()) {
             let ahead = of_vehicle(h.world(), vehicle, |v| v.pose.dir_to_world(Vec3::NEG_Z));
@@ -204,7 +169,7 @@ fn board(h: &mut Harness, vehicle: VehicleId, id: BlockId, from: Vec3) {
 }
 
 /// Takes the camera away from the player, and what it does not draw in its own view back.
-fn free_the_camera(h: &mut Harness) -> Entity {
+pub(super) fn free_the_camera(h: &mut Harness) -> Entity {
     let world = h.world_mut();
     let camera = world
         .query_filtered::<Entity, With<Camera3d>>()
@@ -221,17 +186,6 @@ fn free_the_camera(h: &mut Harness) -> Entity {
         .insert(layers)
         .remove::<CameraController>();
     camera
-}
-
-fn camera_back(h: &mut Harness) {
-    let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<Camera3d>>()
-        .iter(world)
-        .next()
-        .unwrap();
-    world.entity_mut(camera).insert(CameraController::default());
-    h.frames(5);
 }
 
 /// How the camera films a ship: from where it stood, the eye still and turning after it (`From`, in
@@ -269,6 +223,19 @@ fn follow_the_film(
     if let Ok(mut transform) = transforms.get_mut(camera) {
         *transform = Transform::from_translation(from).looking_at(to, Vec3::Y);
     }
+}
+
+fn make_ready_to_film(h: &mut Harness) {
+    h.app
+        .init_resource::<NoHud>()
+        .init_resource::<Film>()
+        .add_systems(
+            PostUpdate,
+            (
+                leave_out_the_hud.after(VisibilitySystems::VisibilityPropagate),
+                follow_the_film.before(TransformSystems::Propagate),
+            ),
+        );
 }
 
 /// Films `id`, without the HUD, until `stop_filming`.
@@ -353,13 +320,13 @@ fn still(h: &mut Harness, name: &str, id: VehicleId, from: [f32; 3], to: [f32; 3
 
 /// The picture `name` of the networks of `id`, then the view off again.
 fn networks(h: &mut Harness, name: &str, id: VehicleId, from: [f32; 3], to: [f32; 3]) {
-    camera_back(h);
+    camera_back_to_the_player(h);
     h.press(KeyCode::Comma);
     until(h, 10, |w| w.resource::<PowerView>().reading.is_some());
     settle_frames(h, 1.2);
     h.snapshot(&format!("{name}_card"));
     still(h, name, id, from, to);
-    camera_back(h);
+    camera_back_to_the_player(h);
     h.press(KeyCode::Comma);
 }
 
@@ -444,7 +411,7 @@ fn the_albatross_lights_the_night() {
     let id = launch(&mut h, "albatross");
     let h = &mut h;
     still(h, "01_night", id, [17.0, -2.0, -19.0], [0.5, 5.5, 0.5]);
-    camera_back(h);
+    camera_back_to_the_player(h);
     board(h, id, BlockId::Capsule, CAPSULE_SIDE);
     let stood = of_vehicle(h.world(), id, |v| v.pose);
     h.key_down(KeyCode::Space);
@@ -557,7 +524,7 @@ fn the_sparrow_takes_off() {
     let h = &mut h;
     still(h, "01_front", id, [11.0, 1.0, -14.0], [0.5, -0.5, 0.5]);
     still(h, "02_low", id, [9.0, -5.0, 10.0], [0.5, -1.5, 0.5]);
-    camera_back(h);
+    camera_back_to_the_player(h);
     board(h, id, BlockId::Capsule, CAPSULE_SIDE);
     let stood = of_vehicle(h.world(), id, |v| v.pose);
     h.key_down(KeyCode::Space);
@@ -615,7 +582,7 @@ fn the_condor_drops_its_stages() {
     lit(h, id);
     still(h, "06_climb", id, [34.0, -14.0, -40.0], [0.5, 2.0, 0.5]);
     still(h, "07_under", id, [13.0, -18.0, -15.0], [0.5, 0.0, 0.5]);
-    camera_back(h);
+    camera_back_to_the_player(h);
     h.frames(10);
     h.snapshot("08_aboard_lit");
     settle_frames(h, 4.0);
@@ -630,7 +597,7 @@ fn the_condor_drops_its_stages() {
     );
     reel(h, "condor_stage", id, under, 5.0);
     still(h, "09_upper", id, [20.0, 16.0, -24.0], [0.5, 18.0, 0.5]);
-    camera_back(h);
+    camera_back_to_the_player(h);
     settle_frames(h, 2.0);
     h.snapshot("10_aboard_upper");
 }
@@ -709,7 +676,7 @@ fn the_swift_docks_at_the_haven() {
     h.key_up(KeyCode::KeyS);
     let (port, _) = port_of(h.world(), swift);
     eprintln!("after the docking: {:?} of {mouth}", port.distance(mouth));
-    camera_back(h);
+    camera_back_to_the_player(h);
     settle_frames(h, 2.0);
     h.snapshot("08_docked_aboard");
     still(h, "08_docked", haven, [34.0, 14.0, -24.0], [10.0, 2.0, 0.5]);
@@ -753,18 +720,8 @@ fn a_ship_is_built_at_the_yard() {
     h.snapshot("05_built");
 
     // a wing in the hand, and its twin, on the tanks of the Albatross
-    let ship = h
-        .world()
-        .resource::<ClientWorldMap>()
-        .blocks
-        .vehicles()
-        .ids()
-        .next()
-        .unwrap();
+    let ship = vehicles(h.world())[0];
     h.command("/give swept_wing 2");
-    if !player(h.world()).is_flying {
-        h.press(KeyCode::KeyF);
-    }
     h.press(KeyCode::KeyN);
     for (name, from) in [
         ("06_wing", Vec3::new(8.0, 4.0, -6.0)),
@@ -779,10 +736,7 @@ fn a_ship_is_built_at_the_yard() {
             let side = cell.as_vec3() + Vec3::new(1.9, 1.5, 0.5);
             (v.pose.to_world(side + from), v.pose.to_world(side))
         });
-        h.command(&format!("/tp {:.3} {:.3} {:.3}", eye.x, eye.y, eye.z));
-        until(h, 10, |w| player(w).position.distance(eye) < 2.0);
-        h.frames(10);
-        look_at(h, at);
+        fly_to(h, eye, at);
         settle_frames(h, 2.0);
         h.snapshot(name);
     }
@@ -840,7 +794,7 @@ fn a_ship_crashes_at_full_speed() {
             [24.0, 12.0, -20.0],
             [0.5, 0.0, 2.0],
         );
-        camera_back(h);
+        camera_back_to_the_player(h);
         if !from_beside {
             h.press(KeyCode::KeyF);
             fly_to(h, ground + Vec3::Z * 20.0, ground + Vec3::NEG_Z * 10.0);
@@ -868,7 +822,7 @@ fn the_ships_wear_their_rings() {
     ] {
         let id = launch(h, name);
         still(h, name, id, [12.0, 7.0, -14.0], [0.5, 3.0, 0.5]);
-        camera_back(h);
+        camera_back_to_the_player(h);
         h.command("/vehicle remove");
         h.frames(20);
     }
@@ -903,7 +857,7 @@ fn the_ships_show_the_jets_that_push_them() {
             [11.0, 5.0, -12.0],
             middle,
         );
-        camera_back(h);
+        camera_back_to_the_player(h);
         board(h, id, seat, side);
         settle_frames(h, CHAT_FADES);
         for (way, key) in [
@@ -920,7 +874,7 @@ fn the_ships_show_the_jets_that_push_them() {
             }
             let eye = [11.0 * far, 6.0 * far, -13.0 * far];
             still(h, &format!("{name}_{way}"), id, eye, middle);
-            camera_back(h);
+            camera_back_to_the_player(h);
             h.key_up(key);
             settle_frames(h, 2.0);
         }
@@ -1113,16 +1067,7 @@ fn a_pilot_locks_its_connector_and_unloads_its_hold_into_the_chest_of_a_base() {
 fn the_pelican_comes_back_to_its_base() {
     let (mut h, ship) = pelican_over_a_base("Cockpit");
     let h = &mut h;
-    h.app
-        .init_resource::<NoHud>()
-        .init_resource::<Film>()
-        .add_systems(
-            PostUpdate,
-            (
-                leave_out_the_hud.after(VisibilitySystems::VisibilityPropagate),
-                follow_the_film.before(TransformSystems::Propagate),
-            ),
-        );
+    make_ready_to_film(h);
     h.resize(1920, 1080);
     h.command("/time set 10");
     h.command("/gamerule daylight_cycle false");
@@ -1134,7 +1079,7 @@ fn the_pelican_comes_back_to_its_base() {
         [5.0, -2.2, -10.0],
         [0.5, -3.0, -5.5],
     );
-    camera_back(h);
+    camera_back_to_the_player(h);
     board(h, ship, BlockId::CockpitNose, Vec3::new(0.3, 3.0, -2.0));
     settle_frames(h, CHAT_FADES);
     h.snapshot("03_in_reach");

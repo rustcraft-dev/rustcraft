@@ -14,12 +14,13 @@ use bevy::camera::RenderTarget;
 use bevy::prelude::*;
 use bevy::window::WindowRef;
 use shared::vehicles::flight::Lock;
-use shared::world::solar::{PlanetClock, Solar, View};
+use shared::world::solar::{PlanetClock, Solar};
 use shared::world::BiomeSet;
 use shared::{DAY_DURATION_IN_TICKS, NOON_IN_DAY};
 
 use super::harness::{Harness, SERVER};
-use super::places::{enter_at, settle_frames, shoot};
+use super::places::{enter_at, settle, settle_frames, shoot};
+use super::stations::{block_at, frame, solar};
 use crate::camera::CameraController;
 use crate::player::{CurrentPlayerMarker, PlayerBody};
 use crate::ui::hud::minimap::system_map::{MapView, SystemMap};
@@ -45,26 +46,29 @@ fn tick(day: u64, hour: f32) -> u64 {
     (day * DAY_DURATION_IN_TICKS + NOON_IN_DAY).wrapping_add_signed(from_noon as i64)
 }
 
+/// Enters a world `name` of the pictures, seen `render` chunks away, the player at `stand`.
+fn enter(name: &str, render: u32, stand: Vec3) -> Harness {
+    enter_at(
+        name,
+        42,
+        &["space".to_string()],
+        BiomeSet::Classic,
+        false,
+        render,
+        stand,
+        None,
+    )
+}
+
 impl Stage {
     fn enter(name: &str, stand: Vec3) -> Self {
-        let h = enter_at(
-            name,
-            42,
-            &["space".to_string()],
-            BiomeSet::Classic,
-            false,
-            16,
-            stand,
-            None,
-        );
-        Self::around(h)
+        Self::around(enter(name, 16, stand))
     }
 
     /// The stage of the client of `h`, once its chunks are meshed: the sky alone, the planets
     /// holding still.
     fn around(mut h: Harness) -> Self {
-        let solar = h.world().resource::<ClientWorldMap>().blocks.solar();
-        let solar = solar.expect("the pack tells its system").clone();
+        let solar = solar(h.world());
         h.wait_until("the chunks meshed", Duration::from_secs(600), |w| {
             w.resource::<MeshBacklog>().0 == 0
         });
@@ -106,6 +110,19 @@ impl Stage {
         self.h.frames(2);
         run(&mut self.h);
         self.hidden = Self::hide_the_ui(self.h.world_mut());
+    }
+
+    /// Puts the player at `to` until it has `arrived`, once the chunks there are meshed.
+    fn go(&mut self, to: Vec3, arrived: impl Fn(&World) -> bool) {
+        self.with_the_ui(|h| {
+            h.command(&format!("/tp {} {} {}", to.x, to.y, to.z));
+            h.wait_until("the player there", SERVER, arrived);
+            settle(h);
+        });
+        let h = &mut self.h;
+        h.wait_until("the ground meshed", Duration::from_secs(600), |w| {
+            w.resource::<MeshBacklog>().0 == 0
+        });
     }
 
     /// Shows the chunks around the player, or not, where the camera is too far for them.
@@ -192,10 +209,10 @@ impl Stage {
         self.solar.place(&self.solar.planets[rank], tick as f64)
     }
 
-    /// The view from the ground, at the top of the ball.
-    fn ground_view(&self, eye: Vec3, tick: u64) -> View {
-        self.solar
-            .view(eye, tick as f64, Solar::anchor_of(eye.x, eye.z))
+    /// The way from `eye`, a point of the map, toward `place`, a place of space, at `tick`.
+    fn way_to(&self, eye: Vec3, place: Vec3, tick: u64) -> Vec3 {
+        let view = (self.solar).view(eye, tick as f64, Solar::anchor_of(eye.x, eye.z));
+        (view.seen(eye, place) - eye).normalize()
     }
 
     /// The tick from `day` on, of those a quarter of an hour apart over six days at which `fits`
@@ -204,8 +221,7 @@ impl Stage {
     fn when_up(&self, rank: usize, day: u64, fits: impl Fn(f32) -> bool) -> Option<u64> {
         let eye = Vec3::new(0., 90., 0.);
         let off = |tick: u64| {
-            let view = self.ground_view(eye, tick);
-            let way = (view.seen(eye, self.place(rank, tick)) - eye).normalize();
+            let way = self.way_to(eye, self.place(rank, tick), tick);
             // by day, not a thin crescent beside the sun
             let sun = Self::sun(tick);
             let dark = if sun.y > 0. { way.dot(sun).max(0.) } else { 0. };
@@ -234,8 +250,7 @@ fn the_system_from_the_earth_and_from_space() {
             let Some(tick) = s.when_up(rank, day, fits) else {
                 continue;
             };
-            let view = s.ground_view(GROUND, tick);
-            let way = (view.seen(GROUND, s.place(rank, tick)) - GROUND).normalize();
+            let way = s.way_to(GROUND, s.place(rank, tick), tick);
             s.shoot(&format!("{name}_by_{hour}"), tick, GROUND, way, Vec3::Y);
         }
     }
@@ -339,11 +354,6 @@ fn each_planet_from_its_ground_and_over_its_crossing() {
             sheets.middle.y as f32 + 0.5,
         );
         let mut s = Stage::enter(&format!("Solar{name}"), ground + Vec3::Y * 34.);
-        // a place of space as a way from the point `eye` of the map
-        let way_to = |solar: &Solar, eye: Vec3, place: Vec3, tick: u64| {
-            let view = solar.view(eye, tick as f64, Solar::anchor_of(eye.x, eye.z));
-            (view.seen(eye, place) - eye).normalize()
-        };
         // an hour with the sun well up over there, one with the sun low, one at night
         let when = |height: std::ops::Range<f32>| {
             (0..96 * 6)
@@ -359,13 +369,13 @@ fn each_planet_from_its_ground_and_over_its_crossing() {
         let (day, low, night) = (when(0.6..1.0), when(0.05..0.3), when(-1.0..-0.5));
         let eye = ground + Vec3::new(8., 30., 8.);
         for (hour, tick) in [("day", day), ("low", low), ("night", night)] {
-            let earth = way_to(&solar, eye, solar.centre, tick);
+            let earth = s.way_to(eye, solar.centre, tick);
             let flat = earth.with_y(0.).normalize_or(Vec3::X);
             let way = (flat * 0.95 - Vec3::Y * 0.12).normalize();
             s.shoot(&format!("{name}_ground_{hour}"), tick, eye, way, Vec3::Y);
         }
         // the Earth from there
-        let to_earth = way_to(&solar, eye, solar.centre, day);
+        let to_earth = s.way_to(eye, solar.centre, day);
         let up = to_earth.any_orthonormal_vector();
         s.shoot(&format!("{name}_earth_seen"), day, eye, to_earth, up);
         // its chunks and its ball past them
@@ -450,19 +460,15 @@ fn the_system_without_the_physical_sky_and_behind_the_rain() {
     let mut s = Stage::enter("SolarPlain", GROUND);
     let night = s.when_up(0, 0, |sun| sun < -0.3).expect("the moon rises");
     let day = s.when_up(0, 0, |sun| sun > 0.35).expect("the moon rises");
-    let toward_the_moon = |s: &Stage, tick: u64| {
-        let view = s.ground_view(GROUND, tick);
-        (view.seen(GROUND, s.place(0, tick)) - GROUND).normalize()
-    };
     let weather = s.h.world().resource::<ClientWeather>().clone();
     s.h.world_mut()
         .insert_resource(ClientWeather::settled(shared::world::WeatherKind::Rain));
-    let way = toward_the_moon(&s, night);
+    let way = s.way_to(GROUND, s.place(0, night), night);
     s.shoot("rain_moon_by_night", night, GROUND, way, Vec3::Y);
     s.h.world_mut().insert_resource(weather);
     s.h.world_mut().resource_mut::<GraphicsSettings>().shaders = ShaderQuality::Off;
     for (name, tick) in [("plain_moon_by_night", night), ("plain_moon_by_day", day)] {
-        let way = toward_the_moon(&s, tick);
+        let way = s.way_to(GROUND, s.place(0, tick), tick);
         s.shoot(name, tick, GROUND, way, Vec3::Y);
     }
     let morning = tick(1, 9.5);
@@ -498,16 +504,7 @@ fn the_interface_in_the_open_space() {
         ("rouille", Vec3::new(-4095.5, 2730., 2048.5)),
         ("sun", Vec3::new(3000., 25_400., 3800.)),
     ] {
-        let mut h = enter_at(
-            name,
-            42,
-            &["space".to_string()],
-            BiomeSet::Classic,
-            false,
-            8,
-            stand,
-            None,
-        );
+        let mut h = enter(name, 8, stand);
         settle_frames(&mut h, 4.);
         h.press(KeyCode::F3);
         h.frames(30);
@@ -573,12 +570,7 @@ fn a_station_over(h: &mut Harness, eye: Vec3, tick: u64, high: f32) -> Vec3 {
     use shared::world::solar::station::OrbitKind;
     use shared::world::solar::Station;
     let world = h.world_mut();
-    let solar = world
-        .resource::<ClientWorldMap>()
-        .blocks
-        .solar()
-        .unwrap()
-        .clone();
+    let solar = solar(world);
     let time = tick as f64;
     let view = solar.view(eye, time, Solar::anchor_of(eye.x, eye.z));
     // high in the sky, toward the south east
@@ -602,6 +594,23 @@ fn a_station_over(h: &mut Harness, eye: Vec3, tick: u64, high: f32) -> Vec3 {
     place
 }
 
+fn open_the_map_near_the_earth(h: &mut Harness) {
+    h.world_mut().resource_mut::<SystemMap>().view = MapView::System;
+    h.press(KeyCode::KeyM);
+    h.frames(4);
+    // near the Earth, where the names of its moon and its stations are no longer crowded out
+    let world = h.world_mut();
+    let sight = world
+        .resource::<crate::world::solar::SolarSight>()
+        .0
+        .clone();
+    let sight = sight.expect("a system");
+    world
+        .resource_mut::<SystemMap>()
+        .zoom_on(&sight, Lock::Earth, 12.);
+    h.frames(30);
+}
+
 /// A station from the ground of the Earth, from the open space, and on the map of the system.
 #[test]
 #[ignore = "review pictures: UI_SNAPSHOTS=1 cargo test --release -p client --lib e2e::solar_look::a_station -- --ignored"]
@@ -609,24 +618,13 @@ fn a_station_from_afar() {
     let mut s = Stage::enter("SolarStation", GROUND);
     let morning = tick(1, 9.5);
     let place = a_station_over(&mut s.h, GROUND, morning, 3000.);
-    s.solar =
-        s.h.world()
-            .resource::<ClientWorldMap>()
-            .blocks
-            .solar()
-            .unwrap()
-            .clone();
-    let view = s.ground_view(GROUND, morning);
-    let up = (view.seen(GROUND, place) - GROUND).normalize();
+    s.solar = solar(s.h.world());
+    let up = s.way_to(GROUND, place, morning);
     s.shoot("station_from_the_ground", morning, GROUND, up, Vec3::Y);
     // the moon beside it, by night
     let night = tick(1, 22.);
-    let view = s.ground_view(GROUND, night);
-    let up = (view.seen(
-        GROUND,
-        s.solar.station_place(&s.solar.stations[0], night as f64),
-    ) - GROUND)
-        .normalize();
+    let by_night = s.solar.station_place(&s.solar.stations[0], night as f64);
+    let up = s.way_to(GROUND, by_night, night);
     s.shoot("station_from_the_ground_night", night, GROUND, up, Vec3::Y);
     let sun = s.sun_in_space(morning);
     let aside = sun.any_orthonormal_vector();
@@ -652,33 +650,11 @@ fn a_station_from_afar() {
 
     // the map of a player in the open space
     let stand = Vec3::new(300., 13_000., 200.);
-    let mut h = enter_at(
-        "StationMap",
-        42,
-        &["space".to_string()],
-        BiomeSet::Classic,
-        false,
-        8,
-        stand,
-        None,
-    );
+    let mut h = enter("StationMap", 8, stand);
     settle_frames(&mut h, 4.);
     // over the player, so that the radar faces it too
     a_station_over(&mut h, stand, morning, 3000.);
-    h.world_mut().resource_mut::<SystemMap>().view = MapView::System;
-    h.press(KeyCode::KeyM);
-    h.frames(4);
-    // near the Earth, where the names of its moon and its stations are no longer crowded out
-    let world = h.world_mut();
-    let sight = world
-        .resource::<crate::world::solar::SolarSight>()
-        .0
-        .clone();
-    let sight = sight.expect("a system");
-    world
-        .resource_mut::<SystemMap>()
-        .zoom_on(&sight, Lock::Earth, 12.);
-    h.frames(30);
+    open_the_map_near_the_earth(&mut h);
     h.snapshot("station_map");
     let world = h.world_mut();
     let labels = world
@@ -766,23 +742,12 @@ fn a_founded_station_from_inside_from_afar_and_from_the_ground() {
     use shared::world::solar::Frame;
     use shared::world::BlockId;
 
-    use super::places::settle;
     use super::space_living::{local_player, quiet_chat};
     use crate::world::solar::SolarClock;
     use crate::world::vault_look::far_stations::StationPictures;
 
-    let mut h = enter_at(
-        "FoundedStation",
-        42,
-        &["space".to_string()],
-        BiomeSet::Classic,
-        false,
-        16,
-        GROUND,
-        None,
-    );
-    let solar = h.world().resource::<ClientWorldMap>().blocks.solar();
-    let solar = solar.expect("the pack tells its system").clone();
+    let mut h = enter("FoundedStation", 16, GROUND);
+    let solar = solar(h.world());
     let core = a_place_over(&solar, GROUND, h.world().resource::<SolarClock>().time);
     let core_block = BlockId::from_name("orbital_core");
     // its feet on the core
@@ -793,8 +758,7 @@ fn a_founded_station_from_inside_from_afar_and_from_the_ground() {
     });
     build_a_station(&mut h, core);
     h.wait_until("the station built", SERVER, |w| {
-        let world = w.resource::<ClientWorldMap>();
-        world.blocks.get_block(core).map(|block| block.id) == core_block
+        block_at(w, core) == core_block
     });
     h.command("/station found Anneau fixed");
     h.wait_until("the founder on its station with its picture", SERVER, |w| {
@@ -812,11 +776,7 @@ fn a_founded_station_from_inside_from_afar_and_from_the_ground() {
             .is_some_and(|picture| !picture.is_empty());
         pictured
             && solar.frame_of(local_player(w).position) == Frame::Station(0)
-            && world
-                .blocks
-                .get_block(alcove_cell(station.alcove))
-                .map(|b| b.id)
-                == core_block
+            && block_at(w, alcove_cell(station.alcove)) == core_block
     });
     let pictured = h
         .world()
@@ -839,19 +799,7 @@ fn a_founded_station_from_inside_from_afar_and_from_the_ground() {
         .unwrap();
     world.entity_mut(camera).insert(CameraController::default());
     h.frames(10);
-    h.world_mut().resource_mut::<SystemMap>().view = MapView::System;
-    h.press(KeyCode::KeyM);
-    h.frames(4);
-    let world = h.world_mut();
-    let sight = world
-        .resource::<crate::world::solar::SolarSight>()
-        .0
-        .clone();
-    let sight = sight.expect("a system");
-    world
-        .resource_mut::<SystemMap>()
-        .zoom_on(&sight, Lock::Earth, 12.);
-    h.frames(30);
+    open_the_map_near_the_earth(&mut h);
     h.snapshot("founded_station_map");
     h.press(KeyCode::KeyM);
     h.frames(4);
@@ -903,30 +851,14 @@ fn a_founded_station_from_inside_from_afar_and_from_the_ground() {
         );
     }
     // from the ground, by day and by night
-    s.with_the_ui(|h| {
-        h.command(&format!("/tp {} {} {}", GROUND.x, GROUND.y - 1.6, GROUND.z));
-        h.wait_until("the player on the Earth", SERVER, |w| {
-            let solar = w
-                .resource::<ClientWorldMap>()
-                .blocks
-                .solar()
-                .unwrap()
-                .clone();
-            solar.frame_of(local_player(w).position) == Frame::Earth
-        });
-        settle(h);
-    });
-    s.h.wait_until("the ground meshed", Duration::from_secs(600), |w| {
-        w.resource::<MeshBacklog>().0 == 0
-    });
+    s.go(GROUND - Vec3::Y * 1.6, |w| frame(w) == Frame::Earth);
     for (name, tick) in [("day", morning), ("night", tick(1, 22.))] {
-        let view = s.ground_view(GROUND, tick);
-        let seen = view.seen(GROUND, s.solar.station_place(&station, tick as f64));
+        let way = s.way_to(GROUND, s.solar.station_place(&station, tick as f64), tick);
         s.shoot(
             &format!("founded_station_from_the_ground_{name}"),
             tick,
             GROUND,
-            (seen - GROUND).normalize(),
+            way,
             Vec3::Y,
         );
     }
@@ -940,7 +872,7 @@ fn a_founded_station_from_inside_from_afar_and_from_the_ground() {
 #[ignore = "review pictures: UI_SNAPSHOTS=1 cargo test --release -p client --lib e2e::solar_look::a_station_hall -- --ignored"]
 fn a_station_hall_with_its_gravity_generator_and_its_hangar() {
     use super::mobs::{look_at, right_click};
-    use super::places::{enter_as, settle};
+    use super::places::enter_as;
     use super::space_living::{local_player, packs, quiet_chat};
     use super::stations::{all_live, build_a_hall, door_open, found_a_sunlit_station, IN_SPACE};
     use shared::players::game_mode::GameMode;
@@ -1110,12 +1042,7 @@ fn follow_the_cabin(h: &mut Harness, name: &str) {
     let drawn = h.player_position();
     let world = h.world_mut();
     let me = local_player(world);
-    let solar = world
-        .resource::<ClientWorldMap>()
-        .blocks
-        .solar()
-        .unwrap()
-        .clone();
+    let solar = solar(world);
     let time = world.resource::<crate::world::solar::SolarClock>().time;
     let Some((_, turn)) =
         (me.footwork.cabin).and_then(|cabin| cabin.pose(&solar, drawn, me.height, time))
@@ -1142,13 +1069,12 @@ fn follow_the_cabin(h: &mut Harness, name: &str) {
 #[test]
 #[ignore = "review pictures: UI_SNAPSHOTS=1 cargo test -p client --lib e2e::solar_look::the_thread -- --ignored"]
 fn the_thread_from_the_ground_from_space_and_from_its_cabin() {
-    use super::places::{enter_generated, flat_world, settle};
+    use super::places::{enter_generated, flat_world};
     use super::space_living::{local_player, packs, quiet_chat};
     use super::stations::{
-        call_the_cabin, frame, lay_a_thread, open_dock, riding, set_down_at, LaidThread,
+        call_the_cabin, lay_a_thread, open_dock, riding, set_down_at, LaidThread,
     };
     use crate::ui::hud::DOCK_TITLE;
-    use crate::world::time::ClientTime;
     use shared::players::game_mode::GameMode;
     use shared::players::ViewMode;
     use shared::world::solar::Frame;
@@ -1289,15 +1215,8 @@ fn the_thread_from_the_ground_from_space_and_from_its_cabin() {
     // from the ground by the ground anchor
     let foot = ground.as_vec3() + Vec3::new(0.5, 1.0, 0.5);
     let stand = foot + Vec3::new(5.0, 0.0, 3.0);
-    s.with_the_ui(|h| {
-        h.command(&format!("/tp {} {} {}", stand.x, stand.y + 1.0, stand.z));
-        h.wait_until("the player by the ground anchor", SERVER, |w| {
-            frame(w) == Frame::Earth && local_player(w).position.distance(stand) < 4.0
-        });
-        settle(h);
-    });
-    s.h.wait_until("the ground meshed", Duration::from_secs(600), |w| {
-        w.resource::<MeshBacklog>().0 == 0
+    s.go(stand + Vec3::Y, |w| {
+        frame(w) == Frame::Earth && local_player(w).position.distance(stand) < 4.0
     });
     // each eye over the ground of its column, a hill there or not, looking as high over the foot
     // as it was lifted
@@ -1334,15 +1253,8 @@ fn the_thread_from_the_ground_from_space_and_from_its_cabin() {
 
     // from the land some hundreds of blocks away: its foot, and where it leaves the Earth
     let away = foot + Vec3::new(400.0, 30.0, 0.0);
-    s.with_the_ui(|h| {
-        h.command(&format!("/tp {} {} {}", away.x, away.y, away.z));
-        h.wait_until("the player far from the thread", SERVER, |w| {
-            frame(w) == Frame::Earth && local_player(w).position.xz().distance(away.xz()) < 3.0
-        });
-        settle(h);
-    });
-    s.h.wait_until("the far ground meshed", Duration::from_secs(600), |w| {
-        w.resource::<MeshBacklog>().0 == 0
+    s.go(away, |w| {
+        frame(w) == Frame::Earth && local_player(w).position.xz().distance(away.xz()) < 3.0
     });
     // over the land or the sea there
     let eye = lifted(s.h.world(), away);
