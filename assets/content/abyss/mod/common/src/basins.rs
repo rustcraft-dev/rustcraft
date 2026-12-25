@@ -66,7 +66,7 @@ use crate::lagoon::{self, FloorTree, TreeKind};
 use crate::leaning::{on_ray, Planter};
 use crate::noise::plane;
 use crate::rivers::{RiverPlan, SPILL};
-use crate::site::{draw, mix};
+use crate::site::{draw, hash, mix};
 use crate::wall::{apart, unit, WallAngle};
 use crate::{
     centre_polar, floor_ground, wall_radius, Cell, Column, Material, Shape, Site, WATER_TOP,
@@ -211,8 +211,8 @@ const TREE_AT: [f32; 3] = [0.35, 0.55, 0.2];
 /// their cells.
 const DRAWS: u64 = 3 << 32;
 const KEY: u64 = 0x5641_5351_5545_5321;
-const DRIP_SALT: u64 = 1;
-const GRASS_SALT: u64 = 2;
+const DRIP_SALT: u64 = KEY ^ 1;
+const GRASS_SALT: u64 = KEY ^ 2;
 
 /// The basins of a shape, the stairs they stand in, and the rows all of them cover.
 #[derive(Default)]
@@ -286,12 +286,6 @@ enum Land {
 /// `a` in `(-PI, PI]`.
 fn wrap(a: f32) -> f32 {
     (a + PI).rem_euclid(TAU) - PI
-}
-
-/// A number drawn from the site, a salt and the column `(x, z)`.
-fn hash(site: &Site, salt: u64, x: i32, z: i32) -> u64 {
-    let column = u64::from(x as u32) << 32 | u64::from(z as u32);
-    draw(site, mix(KEY ^ salt) ^ mix(column))
 }
 
 impl Sheet {
@@ -1227,7 +1221,7 @@ fn hits(column: &Column) -> Vec<BasinHit> {
                 if water {
                     lowest_water = Some(bottom + FLOOR_ROWS);
                 }
-                let k = hash(site, DRIP_SALT ^ n as u64, column.x, column.z);
+                let k = hash(site, DRIP_SALT ^ n as u64, column.x, 0, column.z);
                 let h = crate::life::unit(k);
                 let heart = cluster();
                 if heart > 0.0 {
@@ -1385,7 +1379,7 @@ pub(crate) fn basin_cell(column: &Column, y: i32) -> Option<Cell> {
         }
         if y == h.top + 2 && h.ring && !h.notch && mossy(column) {
             let site = &column.shape.site;
-            let grass = hash(site, GRASS_SALT, column.x, column.z).is_multiple_of(GRASS_ONE_IN);
+            let grass = hash(site, GRASS_SALT, column.x, 0, column.z).is_multiple_of(GRASS_ONE_IN);
             return grass.then_some(Cell::Put(Material::TallGrass));
         }
     }
@@ -1443,7 +1437,7 @@ pub(crate) fn plant(shape: &Shape, planter: &mut Planter) -> Vec<FloorTree> {
             ..
         } = p.basin;
         let away = p.sheet.map_or(1.0, |s| -s.p.0.signum());
-        let h = hash(site, 0x5452 ^ n as u64, 0, 0);
+        let h = hash(site, KEY ^ 0x5452 ^ n as u64, 0, 0, 0);
         let trunk = (TREE_TRUNK.0 + h % (TREE_TRUNK.1 - TREE_TRUNK.0 + 1)) as i32;
         let crown =
             TREE_CROWN.0 + (h >> 16 & 0xFFFF) as f32 / 65536.0 * (TREE_CROWN.1 - TREE_CROWN.0);

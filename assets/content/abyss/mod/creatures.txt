@@ -4,7 +4,7 @@
 # Each creature is summoned (`summon`, the gameplay's `/abyss_summon`) at a spot of the plan of seed 42
 # (`--example plan`, as places.txt says) where its kind appears: a tortoise on the wide grass of
 # the Lagoon by the west wall; a weaver on two roots where its web hangs wide and free (found
-# with `common::life::weavers::plan` over the shape's roots). A summon is the stand's, from the
+# with `common::life::weavers::best_in` over the shape's roots). A summon is the stand's, from the
 # centre, its feet at the point. The cameras see their creature through air only.
 seed 42
 pack abyss

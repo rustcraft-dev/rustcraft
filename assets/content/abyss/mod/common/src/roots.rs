@@ -55,12 +55,13 @@ use std::collections::HashMap;
 use std::f32::consts::{PI, TAU};
 use std::hash::{BuildHasherDefault, Hasher};
 
+use crate::galleries::segment_distance;
 use crate::gardens::off_cradles;
 use crate::leaning::{span_at, Planted, Planter, Span};
 use crate::needles::{self, NeedlePlan};
 use crate::noise::plane;
 use crate::rivers::SPILL;
-use crate::site::{draw, mix};
+use crate::site::{draw, hash};
 use crate::wall::{uniform, unit};
 use crate::woods::bare_cell;
 use crate::{
@@ -259,16 +260,10 @@ const BRIDGE_DRAWS: u64 = 5 << 32;
 const AERIAL_DRAWS: u64 = 6 << 32;
 const THICK_SALT: u64 = 70;
 const KEY: u64 = 0x524F_4F54_5321_2121;
-const GLOWCAP_SALT: u64 = 1;
-const HANG_SALT: u64 = 2;
+const GLOWCAP_SALT: u64 = KEY ^ 1;
+const HANG_SALT: u64 = KEY ^ 2;
 
 type P3 = [f32; 3];
-
-/// A number drawn from the site, a salt and the cell `(x, y, z)`.
-fn hash(site: &Site, salt: u64, x: i32, y: i32, z: i32) -> u64 {
-    let column = u64::from(x as u32) << 32 | u64::from(z as u32);
-    draw(site, mix(KEY ^ salt) ^ mix(column) ^ u64::from(y as u32))
-}
 
 fn lerp(a: P3, b: P3, t: f32) -> P3 {
     [0, 1, 2].map(|k| a[k] + (b[k] - a[k]) * t)
@@ -1211,12 +1206,6 @@ fn bridge_at(
 
 /// The least distance between the segments `a` and `b` of the plane.
 fn segments_apart(a: [(f32, f32); 2], b: [(f32, f32); 2]) -> f32 {
-    let to_segment = |p: (f32, f32), [s, e]: [(f32, f32); 2]| {
-        let (dx, dz) = (e.0 - s.0, e.1 - s.1);
-        let l2 = (dx * dx + dz * dz).max(1e-6);
-        let t = (((p.0 - s.0) * dx + (p.1 - s.1) * dz) / l2).clamp(0.0, 1.0);
-        (p.0 - s.0 - t * dx).hypot(p.1 - s.1 - t * dz)
-    };
     let cross = |o: (f32, f32), p: (f32, f32), q: (f32, f32)| {
         (p.0 - o.0) * (q.1 - o.1) - (p.1 - o.1) * (q.0 - o.0)
     };
@@ -1225,10 +1214,10 @@ fn segments_apart(a: [(f32, f32); 2], b: [(f32, f32); 2]) -> f32 {
     if d1 * d2 < 0.0 && d3 * d4 < 0.0 {
         return 0.0;
     }
-    to_segment(a[0], b)
-        .min(to_segment(a[1], b))
-        .min(to_segment(b[0], a))
-        .min(to_segment(b[1], a))
+    segment_distance(a[0], b[0], b[1])
+        .min(segment_distance(a[1], b[0], b[1]))
+        .min(segment_distance(b[0], a[0], a[1]))
+        .min(segment_distance(b[1], a[0], a[1]))
 }
 
 /// Whether two bridges keep clear of each other: apart across or, from the same needle (where

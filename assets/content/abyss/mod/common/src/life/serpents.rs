@@ -224,12 +224,6 @@ pub fn think(
         };
         orders.push((view.id, order));
     }
-    let removed = |id: &u128| {
-        orders
-            .iter()
-            .any(|(o, order)| o == id && *order == Order::Remove)
-    };
-    serpents.retain(|(id, _)| !removed(id));
     orders
 }
 
@@ -659,7 +653,6 @@ mod tests {
             (&[], &[]),
         );
         assert_eq!(orders[0].1, Order::Remove);
-        assert!(serpents.is_empty());
     }
 
     #[test]
@@ -724,7 +717,6 @@ mod tests {
         let orders = think(shape, &ring, NOON, &mut serpents, &views, (&[], &[]));
         assert_eq!(orders[0], (9, Order::Remove));
         assert!(matches!(orders[1], (4, Order::FlyTo(_))));
-        assert_eq!(serpents.len(), 1);
         let views = [view(9, near.at), view(4, centre)];
         let orders = think(shape, &ring, NOON, &mut serpents, &views, (&[near], &[]));
         assert!(matches!(orders[0], (9, Order::FlyTo(_))));
@@ -838,18 +830,15 @@ mod tests {
     }
 
     /// The tops of the needles of `shape` as grass, 3 round each axis, and air elsewhere; the
-    /// lip's ground at `LIP_REF` out of the wall's radius there when `lip`.
-    fn tops(
-        shape: &'static Shape,
-        lip: bool,
-    ) -> Probe<impl Fn([i32; 3]) -> bool, impl Fn([i32; 3]) -> bool> {
+    /// lip's ground at `LIP_REF` out of the wall's radius there.
+    fn tops(shape: &'static Shape) -> Probe<impl Fn([i32; 3]) -> bool, impl Fn([i32; 3]) -> bool> {
         let ground = move |[x, y, z]: [i32; 3]| {
             let at = [x as f32 + 0.5, y as f32, z as f32 + 0.5];
             let on_top = needles(shape)
                 .iter()
                 .any(|n| y == n.top && (at[0] - n.x).hypot(at[2] - n.z) <= 3.0);
             let (angle, r) = polar(shape, at);
-            let on_lip = lip && y == LIP_REF && r > wall_at(shape, LIP_REF as f32, angle) + 3.0;
+            let on_lip = y == LIP_REF && r > wall_at(shape, LIP_REF as f32, angle) + 3.0;
             on_top || on_lip
         };
         Probe {
@@ -861,7 +850,7 @@ mod tests {
     #[test]
     fn a_caught_player_is_set_down_on_the_nearest_safe_top_over_the_veil() {
         let shape = tested();
-        let probe = tops(shape, true);
+        let probe = tops(shape);
         let mut guarded_seen = false;
         for (k, n) in needles(shape).iter().enumerate() {
             // a player caught over the axis of each needle (under its top, in the Veil)
@@ -909,18 +898,14 @@ mod tests {
         // le Doigt's nest guards its top, which no one is set down on
         assert!(guarded_seen);
         // no top over the Veil has ground (unloaded): the lip, at the player's angle
-        let lip_only = Probe {
-            ground: |[_, y, _]: [i32; 3]| y == LIP_REF,
-            air: |[_, y, _]: [i32; 3]| y != LIP_REF,
-        };
         let empty = |_: [i32; 3]| false;
         let lip = Probe {
             ground: |cell: [i32; 3]| {
                 let at = [cell[0] as f32 + 0.5, cell[1] as f32, cell[2] as f32 + 0.5];
                 let (angle, r) = polar(shape, at);
-                (lip_only.ground)(cell) && r > wall_at(shape, LIP_REF as f32, angle) + 3.0
+                cell[1] == LIP_REF && r > wall_at(shape, LIP_REF as f32, angle) + 3.0
             },
-            air: |cell: [i32; 3]| (lip_only.air)(cell),
+            air: |cell: [i32; 3]| cell[1] != LIP_REF,
         };
         let hold = at_polar(shape, 0.7, 150.0, VEIL_TOP as f32 - 2.0);
         let feet = set_down(shape, hold, &lip).expect("the lip");

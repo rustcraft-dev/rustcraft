@@ -56,6 +56,12 @@ pub(crate) fn draw(site: &Site, n: u64) -> u64 {
     mix(p0 ^ mix(p1 ^ mix(u64::from(site.turn.to_bits()) ^ mix(n))))
 }
 
+/// A number drawn from the site, a salt and the cell `(x, y, z)`.
+pub(crate) fn hash(site: &Site, salt: u64, x: i32, y: i32, z: i32) -> u64 {
+    let column = u64::from(x as u32) << 32 | u64::from(z as u32);
+    draw(site, mix(salt) ^ mix(column) ^ u64::from(y as u32))
+}
+
 /// The column `t` out on the ray of `angle`, from the centre column.
 pub(crate) fn on_ray(angle: f32, t: f32) -> (i32, i32) {
     (

@@ -129,12 +129,7 @@ fn fits(column: [f32; 2], feet: f32, clear: &impl Fn([i32; 3]) -> bool) -> bool 
 /// there; else the nearest within `ASIDE` where its body fits at its height and that far under.
 pub fn column(at: P3, clear: &impl Fn([i32; 3]) -> bool) -> Option<[f32; 2]> {
     let feet = at[1] - PLAYER_HALF_HEIGHT;
-    let free = |c: [f32; 2]| {
-        fits(c, feet, clear) && fits(c, feet - FREE_UNDER, clear) && {
-            // nothing between: each cell down
-            (1..FREE_UNDER as i32).all(|d| fits(c, feet - d as f32, clear))
-        }
-    };
+    let free = |c| (0..=FREE_UNDER as i32).all(|d| fits(c, feet - d as f32, clear));
     let mut tried = vec![[at[0], at[2]]];
     for far in [1.0, 2.0, ASIDE] {
         for k in 0..8 {
@@ -195,12 +190,6 @@ pub fn think(
         };
         orders.push((view.id, order));
     }
-    let removed = |id: &u128| {
-        orders
-            .iter()
-            .any(|(other, order)| other == id && *order == Order::Remove)
-    };
-    snatchers.retain(|(id, _)| !removed(id));
     (orders, grabs)
 }
 
@@ -220,20 +209,16 @@ fn decide(
     if !night && !matches!(s.mode, Mode::Sink { .. }) {
         s.mode = Mode::Sink { since: now };
     }
+    let over = match s.mode {
+        Mode::Sink { .. } => night,
+        Mode::Flee { until } => now >= until,
+        _ => false,
+    };
+    if over {
+        s.mode = Mode::Drift;
+    }
     match s.mode {
         Mode::Sink { since } => {
-            if night {
-                s.mode = Mode::Drift;
-                return decide(
-                    s,
-                    view,
-                    now,
-                    (shape, players, lit_all, keys),
-                    held,
-                    clear,
-                    grabs,
-                );
-            }
             let since = since.min(now);
             if view.at[1] < VEIL_BOTTOM as f32 - SUNK || now - since >= DAY_OUT {
                 return Order::Remove;
@@ -241,20 +226,8 @@ fn decide(
             let [x, y, z] = view.at;
             Order::FlyTo([x, y - SINK * THINK_SECONDS, z])
         }
-        Mode::Flee { until } => {
-            if now >= until {
-                s.mode = Mode::Drift;
-                return decide(
-                    s,
-                    view,
-                    now,
-                    (shape, players, lit_all, keys),
-                    held,
-                    clear,
-                    grabs,
-                );
-            }
-            let [x, y, z] = drift(shape, view, now).target().unwrap_or(view.at);
+        Mode::Flee { .. } => {
+            let [x, y, z] = drift(shape, view, now);
             let top = VEIL_TOP as f32 - FLEE_DEPTH;
             let up = (y + FLEE_RISE * THINK_SECONDS).min(top.max(view.at[1]));
             Order::FlyTo([x, up, z])
@@ -312,7 +285,7 @@ fn decide(
                     distance(players[a].at, view.at).total_cmp(&distance(players[b].at, view.at))
                 });
             let Some(i) = prey else {
-                return drift(shape, view, now);
+                return Order::FlyTo(drift(shape, view, now));
             };
             let seen = players[i];
             if lit(i) {
@@ -353,20 +326,10 @@ fn decide(
     }
 }
 
-impl Order {
-    /// The point of a flight or a walk.
-    fn target(self) -> Option<P3> {
-        match self {
-            Order::FlyTo(at) | Order::WalkTo(at) => Some(at),
-            _ => None,
-        }
-    }
-}
-
 /// Where a snatcher seen as `view` drifts in a think at `now`: on a heading drawn from its id
 /// every `DRIFT_TICKS`, at `DRIFT`, back toward the middle of the Veil near its top or bottom,
 /// and away from the wall within `WALL_CLEAR` of it.
-fn drift(shape: &Shape, view: &View, now: u64) -> Order {
+fn drift(shape: &Shape, view: &View, now: u64) -> P3 {
     let [x, y, z] = view.at;
     let offset = hash(view.id, DRIFT_SALT, u64::MAX) % DRIFT_TICKS;
     let turn = now.wrapping_add(offset) / DRIFT_TICKS;
@@ -385,11 +348,11 @@ fn drift(shape: &Shape, view: &View, now: u64) -> Order {
         unit(h << 24) - 0.5
     };
     let step = DRIFT * THINK_SECONDS;
-    Order::FlyTo([
+    [
         x + step * heading.cos(),
         y + step * rise,
         z + step * heading.sin(),
-    ])
+    ]
 }
 
 /// Where a snatcher seen as `view` flies at `now` round a lit prey at `at`: on a circle
@@ -743,7 +706,6 @@ mod tests {
             once(&mut snatchers, NIGHT, far, PREY, false).0,
             Order::Remove
         );
-        assert!(snatchers.is_empty());
     }
 
     #[test]

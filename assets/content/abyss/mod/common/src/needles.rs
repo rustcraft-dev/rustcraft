@@ -23,10 +23,11 @@ use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::f32::consts::TAU;
 
+use crate::galleries::segment_distance;
 use crate::gardens::TerracePlan;
 use crate::nests::{POOL_CLEAR, SEAT};
 use crate::noise::plane;
-use crate::site::{draw, mix};
+use crate::site::hash;
 use crate::trees::{self, Giant, SmallTree};
 use crate::wall::{bed, least_radius, unit, WallAngle, BED_OFFSET};
 use crate::woods::bare_cell;
@@ -137,11 +138,11 @@ const BIG_LUMP_SALT: u64 = 21;
 pub(crate) const MOSS_SALT: u64 = 22;
 /// The key of the hashes of the needles' cells, and their salts.
 const KEY: u64 = 0x4E45_4544_4C45_5321;
-pub(crate) const SMALL_TREE_SALT: u64 = 1;
-const LIANA_SALT: u64 = 2;
-pub(crate) const LEAF_SALT: u64 = 3;
-const PLUME_SALT: u64 = 4;
-pub(crate) const POD_SALT: u64 = 5;
+pub(crate) const SMALL_TREE_SALT: u64 = KEY ^ 1;
+const LIANA_SALT: u64 = KEY ^ 2;
+pub(crate) const LEAF_SALT: u64 = KEY ^ 3;
+const PLUME_SALT: u64 = KEY ^ 4;
+pub(crate) const POD_SALT: u64 = KEY ^ 5;
 /// A plume stands on one in `PLUME_ONE_IN` of the cells of a top's grass.
 const PLUME_ONE_IN: u64 = 12;
 
@@ -185,17 +186,11 @@ pub(crate) struct Chain {
     rows: BTreeMap<i32, Vec<(i32, i32)>>,
 }
 
-/// A number drawn from the site, a salt and the cell `(x, y, z)`.
-pub(crate) fn hash(site: &Site, salt: u64, x: i32, y: i32, z: i32) -> u64 {
-    let column = u64::from(x as u32) << 32 | u64::from(z as u32);
-    draw(site, mix(KEY ^ salt) ^ mix(column) ^ u64::from(y as u32))
-}
-
 impl NeedlePlan {
-    fn new(needle: Needle, flutes: f32, phase: f32, notch: (f32, f32)) -> Self {
+    fn new(needle: Needle, phase: f32, notch: (f32, f32)) -> Self {
         let top = needle.top;
         let law = ((top + 80) as f32, SKIRT_FROM, SKIRT_OVER);
-        Self::with_law(needle, flutes, phase, notch, law, false)
+        Self::with_law(needle, phase, notch, law, false)
     }
 
     /// An island's plan: the needles' radius, its narrowing over `taper` rows under its top, its
@@ -205,16 +200,14 @@ impl NeedlePlan {
         phase: f32,
         (taper, skirt_from, skirt_over): (f32, i32, f32),
     ) -> Self {
-        let flutes = (needle.base / 2.0).floor().max(5.0);
         let law = (taper, skirt_from, skirt_over);
-        Self::with_law(needle, flutes, phase, (0.0, 0.0), law, true)
+        Self::with_law(needle, phase, (0.0, 0.0), law, true)
     }
 
     /// The plan, its radius `rb (0.34 + 0.66 f^0.55) + skirt` with `f` over `taper` rows under
     /// the top and the skirt from `skirt_from` down over `skirt_over` rows.
     fn with_law(
         needle: Needle,
-        flutes: f32,
         phase: f32,
         notch: (f32, f32),
         (taper, skirt_from, skirt_over): (f32, i32, f32),
@@ -231,7 +224,7 @@ impl NeedlePlan {
         let mut plan = Self {
             needle,
             island,
-            flutes,
+            flutes: (rb / 2.0).floor().max(5.0),
             phase,
             core,
             notch,
@@ -389,10 +382,7 @@ impl NeedlePlan {
     /// its top and the floor.
     fn holds(&self, x: f32, z: f32) -> bool {
         let (a, b) = (self.axis(self.needle.top), self.axis(FLOOR_Y + 1));
-        let (abx, abz) = (b.0 - a.0, b.1 - a.1);
-        let t = (((x - a.0) * abx + (z - a.1) * abz) / (abx * abx + abz * abz)).clamp(0.0, 1.0);
-        let t = if t.is_nan() { 0.0 } else { t };
-        (x - a.0 - t * abx).hypot(z - a.1 - t * abz) <= self.reach
+        segment_distance((x, z), a, b) <= self.reach
     }
 }
 
@@ -484,9 +474,8 @@ impl Needles {
             {
                 continue;
             }
-            let flutes = (base / 2.0).floor().max(5.0);
             let notch = (-angle.cos(), -angle.sin());
-            let mut plan = NeedlePlan::new(needle, flutes, u(6) * TAU, notch);
+            let mut plan = NeedlePlan::new(needle, u(6) * TAU, notch);
             let clear = (FLOOR_Y + 1..=top).all(|y| {
                 let (x, z) = plan.axis(y);
                 shape.plan.clear(site, x, z, plan.widest(y) + WOODS_GAP)
@@ -869,13 +858,8 @@ pub(crate) fn plan_chains(shape: &mut Shape) {
         };
         let (a, b) = (p.axis(p.top()), p.axis(FLOOR_Y + 1));
         for &(x, z) in chain.columns.keys() {
-            let (abx, abz) = (b.0 - a.0, b.1 - a.1);
-            let (x, z) = (x as f32, z as f32);
-            let t = (((x - a.0) * abx + (z - a.1) * abz) / (abx * abx + abz * abz)).clamp(0.0, 1.0);
-            let t = if t.is_nan() { 0.0 } else { t };
-            p.reach = p
-                .reach
-                .max((x - a.0 - t * abx).hypot(z - a.1 - t * abz) + 1.0);
+            let far = segment_distance((x as f32, z as f32), a, b);
+            p.reach = p.reach.max(far + 1.0);
         }
         p.chain = chain;
     }
@@ -922,10 +906,7 @@ fn chain(shape: &Shape, p: &NeedlePlan) -> Chain {
             }
         };
     let y_top = p.top() - 1;
-    let (mut at, rest) = outlet
-        .split_last()
-        .map(|(&at, rest)| (at, rest))
-        .expect("a cell");
+    let (&(mut at), rest) = outlet.split_last().expect("a cell");
     vasque(&mut cells, rest, y_top, Some(at));
     let mut from = y_top;
     for _ in 0..CHAIN_FALLS {

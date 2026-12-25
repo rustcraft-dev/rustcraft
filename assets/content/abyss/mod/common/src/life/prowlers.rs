@@ -62,8 +62,6 @@ pub const LOST: f32 = 48.0;
 /// How far up and down from a point its column is looked at for ground to stand on.
 const STAND_UP: i32 = 3;
 const STAND_DOWN: i32 = 6;
-/// The columns tried for a player in a call.
-const ATTEMPTS: u64 = 8;
 const SPAWN_SALT: u64 = 51;
 const TURN_SALT: u64 = 52;
 const CREEP_SALT: u64 = 53;
@@ -349,7 +347,6 @@ pub fn spawns(
                 now,
                 player,
                 RING,
-                ATTEMPTS,
                 SPAWN_SALT,
                 FOOTING,
                 deep::under_veil,

@@ -26,7 +26,7 @@ use crate::inverted::{unit, voxelise};
 use crate::leaning::{span_at, Planter, Span};
 use crate::noise::{plane, Circle};
 use crate::rivers::SPILL;
-use crate::site::{draw, mix};
+use crate::site::{hash, mix};
 use crate::wall::{WallAngle, WALL_MOST};
 use crate::{
     centre_polar, wall_radius, Cell, Column, Material, Shape, Site, FLOOR_Y, REACH, VOID_RADIUS,
@@ -101,10 +101,10 @@ pub(crate) const LEAF: u8 = 2;
 pub(crate) const HANGER: u8 = 1;
 /// The key of the hashes of the Lagoon's cells and columns, and their salts.
 const KEY: u64 = 0x4C41_474F_4F4E_2121;
-const COVER_SALT: u64 = 1;
-const TREE_SALT: u64 = 2;
-const LEAF_SALT: u64 = 3;
-const LIANA_SALT: u64 = 4;
+const COVER_SALT: u64 = KEY ^ 1;
+const TREE_SALT: u64 = KEY ^ 2;
+const LEAF_SALT: u64 = KEY ^ 3;
+const LIANA_SALT: u64 = KEY ^ 4;
 
 /// A tree of the floor: its kind; its trunk's column, or the lowest corner of its 2 by 2; the y
 /// of its trunk's first log (over the highest ground under it) and its trunk's height; and its
@@ -185,12 +185,6 @@ impl Lagoon {
             trees: Vec::new(),
         }
     }
-}
-
-/// A number drawn from the site, a salt and the cell `(x, y, z)`.
-fn hash(site: &Site, salt: u64, x: i32, y: i32, z: i32) -> u64 {
-    let column = u64::from(x as u32) << 32 | u64::from(z as u32);
-    draw(site, mix(KEY ^ salt) ^ mix(column) ^ u64::from(y as u32))
 }
 
 /// The column `(x, z)` from the centre column.

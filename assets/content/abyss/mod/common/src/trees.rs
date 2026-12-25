@@ -5,9 +5,10 @@
 
 use crate::life::unit;
 use crate::needles::{
-    cap, hash, Cap, NeedlePlan, Needles, CAP_DEPTH, LEAF_SALT, POD_SALT, SMALL_TREE_SALT,
+    cap, Cap, NeedlePlan, Needles, CAP_DEPTH, LEAF_SALT, POD_SALT, SMALL_TREE_SALT,
 };
 use crate::nests::clears;
+use crate::site::hash;
 use crate::woods::bare_cell;
 use crate::{Cell, Column, Material, Shape};
 

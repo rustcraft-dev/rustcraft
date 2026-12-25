@@ -37,8 +37,6 @@ pub const EGG_CAP: u32 = 3;
 pub const EGG_RADIUS: i32 = 16;
 /// The chance a harvest holds a lantern fruit.
 pub const FRUIT_CHANCE: f32 = 0.15;
-/// The columns tried for a player in a call.
-const ATTEMPTS: u64 = 8;
 const TURN_SALT: u64 = 31;
 const SPAWN_SALT: u64 = 32;
 const EGG_SALT: u64 = 33;
@@ -199,7 +197,6 @@ pub fn spawns(
                 now,
                 player,
                 RING,
-                ATTEMPTS,
                 SPAWN_SALT,
                 FOOTING,
                 deep::under_veil,

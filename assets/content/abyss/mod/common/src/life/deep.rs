@@ -13,6 +13,8 @@ use crate::{Shape, FLOOR_Y, VEIL_BOTTOM, VEIL_TOP};
 /// How far over a player's feet, and under them, a column is looked down for ground.
 pub const OVER: i32 = 16;
 pub const UNDER: i32 = 40;
+/// The columns tried for a player in a call.
+const ATTEMPTS: u64 = 8;
 
 /// Whether `at` is inside the shaft, its wall's radius at its height away from the centre.
 pub fn inside(shape: &Shape, at: P3) -> bool {
@@ -74,7 +76,7 @@ impl<G: Fn([i32; 3]) -> bool, A: Fn([i32; 3]) -> bool> Probe<G, A> {
 }
 
 /// Where a walker of `footing` is to appear around `player`, the `n`th of the players at
-/// `now`, by the probe `probe`: the first of `attempts` columns drawn `ring` from it
+/// `now`, by the probe `probe`: the first of `ATTEMPTS` columns drawn `ring` from it
 /// horizontally (salted by `salt`) with a cell it may stand on, in the band `band`. The point
 /// is the walker's feet, on the middle of the cell's top.
 #[allow(clippy::too_many_arguments)]
@@ -83,7 +85,6 @@ pub fn spot(
     now: u64,
     (n, player): (usize, &Seen),
     ring: (f32, f32),
-    attempts: u64,
     salt: u64,
     footing: Footing,
     band: impl Fn(&Shape, P3) -> bool,
@@ -92,7 +93,7 @@ pub fn spot(
     let [px, py, pz] = player.at;
     let feet = py.floor() as i32;
     let rows = (feet + OVER, (feet - UNDER).max(FLOOR_Y));
-    (0..attempts).find_map(|k| {
+    (0..ATTEMPTS).find_map(|k| {
         let h = hash(n as u128, salt + k, now);
         let (far, turn) = (ring.0 + unit(h) * (ring.1 - ring.0), unit(h << 24) * TAU);
         let x = (px + far * turn.cos()).floor() as i32;
@@ -185,7 +186,6 @@ pub(crate) mod tests {
                 now,
                 (0, &player),
                 (24.0, 56.0),
-                8,
                 3,
                 wide,
                 under_veil,
@@ -206,7 +206,6 @@ pub(crate) mod tests {
             20,
             (0, &player),
             (24.0, 56.0),
-            8,
             3,
             wide,
             never,

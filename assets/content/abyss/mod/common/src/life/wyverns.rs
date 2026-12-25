@@ -525,15 +525,7 @@ fn decide_hatched(
     if let Some(attack) = defend(now, w, view, hurt, players) {
         return attack;
     }
-    let state = if clock::is_night(now) {
-        State::Roost
-    } else {
-        State::Soar
-    };
-    if w.state != state {
-        w.set(state, now);
-    }
-    if state == State::Roost {
+    if clock::is_night(now) {
         return roost(h.point, view);
     }
     let [x, y, z] = h.point;
@@ -978,7 +970,6 @@ mod tests {
                 assert_eq!(orders, [(h.view.id, Order::Stand)], "{now}");
             }
             assert_eq!(memory.len(), 1);
-            assert_eq!(memory[0].1.state, State::Roost);
         }
     }
 

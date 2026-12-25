@@ -38,7 +38,7 @@ use crate::leaning::Planter;
 use crate::needles::{self, moss, Needle, NeedlePlan, NeedleTree, Needles, DEEP_MOSS_PATCH};
 use crate::noise::plane;
 use crate::rivers::SPILL;
-use crate::site::{draw, mix};
+use crate::site::{draw, hash, mix};
 use crate::wall::{apart, bed, unit};
 use crate::{
     floor_ground, wall_radius, Column, Material, Shape, Site, FLOOR_Y, VOID_RADIUS, WATER_TOP,
@@ -151,12 +151,6 @@ const TERRACE_DRAWS: u64 = 2 << 32;
 const WOBBLE_SALT: u64 = 60;
 const RISE_SALT: u64 = 61;
 const KEY: u64 = 0x4741_5244_454E_5321;
-
-/// A number drawn from the site, a salt and the column `(x, z)`.
-fn hash(site: &Site, salt: u64, x: i32, z: i32) -> u64 {
-    let column = u64::from(x as u32) << 32 | u64::from(z as u32);
-    draw(site, mix(KEY ^ salt) ^ mix(column))
-}
 
 /// How much of a terrace's reach is left at `u` along its arc, from 0 to 1.
 fn taper(u: f32) -> f32 {
@@ -555,7 +549,7 @@ pub(crate) fn plant(shape: &Shape, planter: &mut Planter) {
             let salt = (k * 8 + j) as u64;
             let trunks = trunks(shape, &grass, trees, salt);
             for &(x, g, z) in &trunks {
-                let h = hash(&shape.site, salt ^ 0x5452, x, z);
+                let h = hash(&shape.site, KEY ^ salt ^ 0x5452, x, 0, z);
                 if h.is_multiple_of(2) {
                     let trunk = span(SMALL_TRUNK, h >> 8) as i32;
                     let leaves = span(SMALL_LEAVES, h >> 16) as i32;
@@ -574,11 +568,11 @@ pub(crate) fn plant(shape: &Shape, planter: &mut Planter) {
             continue;
         }
         let grass = island_grass(needles, shape, p);
-        let h = hash(&shape.site, 0x4953 ^ k as u64, 0, 0);
+        let h = hash(&shape.site, KEY ^ 0x4953 ^ k as u64, 0, 0, 0);
         let trees = span(ISLAND_TREES, h);
         let trunks = trunks(shape, &grass, trees, 0x100 + k as u64);
         for &(x, g, z) in &trunks {
-            let h = hash(&shape.site, 0x4954 ^ k as u64, x, z);
+            let h = hash(&shape.site, KEY ^ 0x4954 ^ k as u64, x, 0, z);
             let kind = match h % 10 {
                 0..=3 => TreeKind::Jungle,
                 4..=7 => TreeKind::BroadOak,
@@ -661,7 +655,7 @@ fn island_grass(needles: &Needles, shape: &Shape, p: &NeedlePlan) -> Vec<(i32, i
 fn trunks(shape: &Shape, grass: &[(i32, i32, i32)], count: u64, salt: u64) -> Vec<(i32, i32, i32)> {
     let mut order: Vec<(u64, (i32, i32, i32))> = grass
         .iter()
-        .map(|&(x, y, z)| (hash(&shape.site, salt, x, z), (x, y, z)))
+        .map(|&(x, y, z)| (hash(&shape.site, KEY ^ salt, x, 0, z), (x, y, z)))
         .collect();
     order.sort_unstable();
     let mut chosen: Vec<(i32, i32, i32)> = Vec::new();
@@ -747,7 +741,7 @@ fn cover(
         if trunks.iter().any(|&(tx, _, tz)| (tx, tz) == (x, z)) {
             continue;
         }
-        let h = hash(&shape.site, 0x434F, x, z);
+        let h = hash(&shape.site, KEY ^ 0x434F, x, 0, z);
         if mix(h ^ 1).is_multiple_of(FERN_ONE_IN) {
             planter.put(x, y + 1, z, HANGER, Material::Fern);
         } else if mix(h ^ 2).is_multiple_of(TALL_GRASS_ONE_IN) {

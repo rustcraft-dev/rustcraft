@@ -4,7 +4,7 @@
 //! horizontally.
 //!
 //! A weaver takes where it was first seen as its home, and weaves a web by it: an orb hung upright,
-//! across x or z, between the blocks around (`plan`). Its hub is in the air near the home, and
+//! across x or z, between the blocks around (`best_in`). Its hub is in the air near the home, and
 //! `SPOKES` strands leave it at even angles, each held by the first block it meets within `SPAN`
 //! (`Spot::Anchor`); the web is kept only when at least `MIN_SPOKES` are held, no two held ones are
 //! more than `MAX_GAP` spokes apart (it spans between its anchors), and it has `MIN_CELLS` at
@@ -87,8 +87,6 @@ pub const WEB_NEAR: f32 = 48.0;
 pub const ADOPT: f32 = 12.0;
 pub const BY_WEB: (f32, f32) = (3.0, 10.0);
 pub const WEBS: usize = 256;
-/// The columns tried for a player in a call.
-const ATTEMPTS: u64 = 8;
 const SPAWN_SALT: u64 = 41;
 const TURN_SALT: u64 = 42;
 const WEAVE_SALT: u64 = 43;
@@ -297,17 +295,6 @@ fn better(a: Option<(usize, Web)>, b: Option<(usize, Web)>) -> Option<(usize, We
     }
 }
 
-/// The web a weaver whose home is `home` weaves, by `look`: the best of `best_in` in all of
-/// `PLANES` (a weaver tries them one a turn, `weave`).
-pub fn plan(home: P3, look: impl Fn([i32; 3]) -> Spot) -> Option<Web> {
-    PLANES
-        .iter()
-        .fold(None, |best, &plane| {
-            better(best, best_in(home, plane, &look))
-        })
-        .map(|(_, web)| web)
-}
-
 /// The cell of a point.
 fn cell(at: P3) -> [i32; 3] {
     at.map(|v| v.floor() as i32)
@@ -513,7 +500,6 @@ pub fn spawns(
                 now,
                 (n, player),
                 RING,
-                ATTEMPTS,
                 SPAWN_SALT,
                 FOOTING,
                 deep::under_veil,
@@ -534,17 +520,7 @@ pub fn spawns(
                 prey: player.prey,
             };
             let (salt, footing) = (SPAWN_SALT, FOOTING);
-            deep::spot(
-                shape,
-                now,
-                (n, &from),
-                BY_WEB,
-                ATTEMPTS,
-                salt,
-                footing,
-                by,
-                probe,
-            )
+            deep::spot(shape, now, (n, &from), BY_WEB, salt, footing, by, probe)
         })
         .collect()
 }
@@ -685,7 +661,7 @@ mod tests {
         let webs = RefCell::new(HashSet::<[i32; 3]>::new());
         let look = |c: [i32; 3]| framed(&webs.borrow(), c);
         // the plane of the frame, the hub inside it
-        let web = plan(HOME, look).expect("a web in the frame");
+        let (_, web) = best_in(HOME, PLANES[1], look).expect("a web in the frame");
         assert_eq!((web.flat, web.hub[2]), (2, 30), "{web:?}");
         assert!((13..28).contains(&web.hub[0]) && (-150..-137).contains(&web.hub[1]));
         let mut weavers = Vec::new();
@@ -752,7 +728,9 @@ mod tests {
     fn no_web_where_nothing_spans() {
         // a lone root under it: a strand or two hold, on one side only
         let lone = |c: [i32; 3]| if root(c) { Spot::Anchor } else { Spot::Air };
-        assert_eq!(plan(HOME, lone), None);
+        assert!(PLANES
+            .iter()
+            .all(|&plane| best_in(HOME, plane, lone).is_none()));
         // water over the frame's bottom row: no strand goes through it, and the one strand
         // along the row is too small a web
         let wet = |c: [i32; 3]| match c {
@@ -760,7 +738,9 @@ mod tests {
             [_, y, _] if y > -150 => Spot::Other,
             _ => Spot::Air,
         };
-        assert_eq!(plan(HOME, wet), None);
+        assert!(PLANES
+            .iter()
+            .all(|&plane| best_in(HOME, plane, wet).is_none()));
         let mut weavers = Vec::new();
         let me = view(HOME, 30);
         for k in 0..3000 {
@@ -909,8 +889,8 @@ mod tests {
         assert!(!matches!(order, Order::Attack(_)));
         web_broken(&mut weavers, web, 9, NOW);
         let frame = |c: [i32; 3]| framed(&HashSet::new(), c);
-        weavers[0].1.web = plan(HOME, frame);
-        assert!(weavers[0].1.web.is_some());
+        let (_, hung) = best_in(HOME, PLANES[1], frame).expect("a web in the frame");
+        weavers[0].1.web = Some(hung);
         assert!((0..WEAVE_TICKS / THINK_TICKS).all(|k| {
             let now = NOW + k * THINK_TICKS;
             weave(

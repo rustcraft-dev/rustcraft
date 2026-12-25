@@ -28,7 +28,7 @@ mod plan;
 use std::f32::consts::TAU;
 
 use crate::noise::plane;
-use crate::site::{draw, mix};
+use crate::site::hash;
 use crate::{Cell, Column, Material, Shape, Site, FLOOR_Y, REACH, WATER_TOP};
 
 pub(crate) use plan::plan;
@@ -48,10 +48,10 @@ const APRON: f32 = 6.0;
 const WOBBLE: usize = 8;
 /// The key of the hashes of the caves' cells, and their salts.
 const KEY: u64 = 0x4452_4F57_4E45_4421;
-const CELL_SALT: u64 = 1;
-const PATCH_SALT: u64 = 2;
-const MOSS_SALT: u64 = 3;
-const CLUSTER_SALT: u64 = 4;
+const CELL_SALT: u64 = KEY ^ 1;
+const PATCH_SALT: u64 = KEY ^ 2;
+const MOSS_SALT: u64 = KEY ^ 3;
+const CLUSTER_SALT: u64 = KEY ^ 4;
 const BUMP_SALT: u64 = 0x4452_0005;
 /// One cell of rock in `PATCH_ONE_IN` of a crystal patch's surface is a crystal, a patch being a
 /// cube of 4 of which `PATCHES` in 100 are; out of them one in `LONE_ONE_IN`.
@@ -621,12 +621,6 @@ impl Colour {
             Self::Violet => Material::ClusterViolet,
         }
     }
-}
-
-/// A number drawn from the site, a salt and the cell `(x, y, z)`.
-fn hash(site: &Site, salt: u64, x: i32, y: i32, z: i32) -> u64 {
-    let column = u64::from(x as u32) << 32 | u64::from(z as u32);
-    draw(site, mix(KEY ^ salt) ^ mix(column) ^ u64::from(y as u32))
 }
 
 impl DrownedColumn {
