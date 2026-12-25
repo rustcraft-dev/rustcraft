@@ -764,7 +764,8 @@ impl Default for SignalSim {
 }
 
 /// The first chunk not loaded, if any, among those within the cells `block` at `pos` reads: two
-/// steps around it, or the line of rails a powered rail takes the signal from.
+/// steps around it, or the line of rails a powered rail takes the signal from. Any chunk is one
+/// that loads: the server asks for all those around its players, with no limit of height.
 fn unloaded_near(world: &ChunkMap, pos: IVec3, block: &BlockData) -> Option<IVec3> {
     let far = IVec3::splat(if block.id == BlockId::PoweredRail {
         super::rails::POWER_REACH as i32 + 2
