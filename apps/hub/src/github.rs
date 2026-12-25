@@ -19,6 +19,11 @@ pub const CACHE_FOR: Duration = Duration::from_secs(5 * 60);
 /// How long a request to GitHub may take.
 const TIMEOUT: Duration = Duration::from_secs(5);
 
+/// The first 8 characters of a commit id.
+pub(crate) fn short(sha: &str) -> &str {
+    sha.get(..8).unwrap_or(sha)
+}
+
 /// Why an action GitHub runs was not started.
 #[derive(Debug, PartialEq, Eq)]
 pub enum SendError {

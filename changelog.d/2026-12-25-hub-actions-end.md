@@ -7,3 +7,5 @@ the web admin, which kept the buttons beside it refused: it ends failed after th
 action that ended while the hub was down shows the time it ended, not the time the hub came back.
 Putting the lobby to sleep is written in the audit log even when the machine fails to stop one of
 the lobbies at once.
+The Releases page no longer says that a nightly built nothing when GitHub did not tell its jobs, and
+the Pipeline page no longer shows the players' launchers, which the hub never counted.

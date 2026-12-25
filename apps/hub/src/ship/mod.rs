@@ -25,7 +25,13 @@ use self::{
     releases::{BuildRun, Fragment, Idle, ReleasesRead},
     repo::{RepoRead, RunJson},
 };
-use crate::{github::GitHub, update::now, AppState};
+use crate::{
+    github::{short, GitHub},
+    machine::DISK_FULL,
+    telemetry::bridges::same_commit,
+    update::now,
+    AppState,
+};
 
 /// How long GitHub's answers are kept with a token (5000 requests an hour), and without one (60
 /// an hour per address, which the Pulse shares).
@@ -39,17 +45,7 @@ pub const AUTOUPDATE_PAUSED: &str = "autoupdate.paused";
 /// How long a failed release stays in the Pipeline's Needs you.
 const RELEASE_FAILURE_SHOWN: Duration = Duration::from_secs(2 * 86_400);
 /// The games counted by protocol on the Releases page.
-const PROTOCOL_DAYS: i64 = 30;
-/// The share of the disk used past which the Pipeline asks for the admin.
-const DISK_FULL: f64 = 0.85;
-
-/// The start of this hub, for `vps.up_since`.
-static STARTED: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
-
-/// Marks the start of the hub; the first call wins.
-pub fn mark_started() {
-    STARTED.get_or_init(now);
-}
+const PROTOCOL_DAYS: i32 = 30;
 
 /// What the Releases page read of GitHub, when, and the fragments read by the hash of their blob.
 type ReleasesCache = (Option<(Instant, ReleasesRead)>, HashMap<String, Fragment>);
@@ -60,6 +56,8 @@ pub struct Ship {
     repo: Mutex<Option<(Instant, String, RepoRead)>>,
     forge_view: Mutex<Option<(Instant, ForgeView)>>,
     releases: Mutex<ReleasesCache>,
+    /// The start of this hub, for `vps.up_since`.
+    started: u64,
 }
 
 impl Ship {
@@ -70,12 +68,12 @@ impl Ship {
 
     /// As [`Ship::new`], reading `forge`: a test's.
     pub fn with_forge(forge: Forge) -> Self {
-        mark_started();
         Self {
             forge,
             repo: Mutex::new(None),
             forge_view: Mutex::new(None),
             releases: Mutex::new((None, HashMap::new())),
+            started: now(),
         }
     }
 
@@ -308,19 +306,11 @@ pub struct ProtocolCount {
 }
 
 #[derive(Debug, Serialize)]
-pub struct LauncherCount {
-    pub version: String,
-    pub count: i64,
-}
-
-#[derive(Debug, Serialize)]
 pub struct PlayersView {
     pub online: i64,
     pub sessions_today: i64,
     pub players_today: i64,
     pub protocols: Vec<ProtocolCount>,
-    /// The hub does not know the players' launchers yet: always empty.
-    pub launchers: Vec<LauncherCount>,
     pub crashes_since_deploy: i64,
 }
 
@@ -452,14 +442,7 @@ async fn players(state: &AppState) -> Result<PlayersView, sqlx::Error> {
     )
     .fetch_one(&state.db)
     .await?;
-    let protocols = sqlx::query_as(
-        "SELECT game_protocol AS id, count(*) AS games FROM sessions \
-         WHERE kind = 'game' AND game_protocol IS NOT NULL \
-           AND last_used_at >= now() - interval '1 day' \
-         GROUP BY game_protocol ORDER BY game_protocol DESC",
-    )
-    .fetch_all(&state.db)
-    .await?;
+    let protocols = protocols(state, 1).await?;
     let crashes_since_deploy: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM telemetry_runs WHERE signature IS NOT NULL AND ended_at >= \
              COALESCE((SELECT max(finished_at) FROM deployments WHERE outcome = 'done'), \
@@ -472,7 +455,6 @@ async fn players(state: &AppState) -> Result<PlayersView, sqlx::Error> {
         sessions_today,
         players_today,
         protocols,
-        launchers: Vec::new(),
         crashes_since_deploy,
     })
 }
@@ -495,11 +477,8 @@ fn vps_of(
     deployments: &[(String, Option<String>, Option<String>)],
 ) -> Option<&'static str> {
     deployments.iter().find_map(|(kind, from, to)| {
-        let names = |commit: &Option<String>| {
-            commit
-                .as_deref()
-                .is_some_and(|c| forge::same_commit(c, sha))
-        };
+        let names =
+            |commit: &Option<String>| commit.as_deref().is_some_and(|c| same_commit(c, sha));
         match kind.as_str() {
             "update" if names(to) => Some("deployed"),
             "rollback" if names(from) => Some("rolled_back"),
@@ -529,13 +508,7 @@ pub async fn ship(state: &AppState) -> Result<ShipView, sqlx::Error> {
         .unwrap_or_default();
     let main = repo.commits.first().map(|commit| MainView {
         sha: commit.sha.clone(),
-        message: commit
-            .commit
-            .message
-            .lines()
-            .next()
-            .unwrap_or("")
-            .to_owned(),
+        message: commit.title(),
         author: commit
             .author
             .as_ref()
@@ -547,13 +520,7 @@ pub async fn ship(state: &AppState) -> Result<ShipView, sqlx::Error> {
                     .as_ref()
                     .and_then(|who| who.name.clone())
             }),
-        pushed_at: seconds(
-            commit
-                .commit
-                .committer
-                .as_ref()
-                .and_then(|when| when.date.as_deref()),
-        ),
+        pushed_at: commit.pushed_at(),
         ahead_of_vps: repo.compare.as_ref().map(|compare| compare.ahead_by),
         compare_url: repo
             .compare
@@ -605,7 +572,7 @@ pub async fn ship(state: &AppState) -> Result<ShipView, sqlx::Error> {
     let vps = VpsView {
         commit: deployed.clone(),
         protocol: rustcraft_protocol::PROTOCOL_ID,
-        up_since: STARTED.get().copied().unwrap_or_else(now),
+        up_since: state.ship.started,
         autoupdate: updates.map(|updates| autoupdate(updates.dir())),
         busy: updates.is_some_and(crate::update::Updates::busy),
     };
@@ -619,20 +586,8 @@ pub async fn ship(state: &AppState) -> Result<ShipView, sqlx::Error> {
         .iter()
         .map(|commit| CommitView {
             sha: commit.sha.clone(),
-            message: commit
-                .commit
-                .message
-                .lines()
-                .next()
-                .unwrap_or("")
-                .to_owned(),
-            pushed_at: seconds(
-                commit
-                    .commit
-                    .committer
-                    .as_ref()
-                    .and_then(|when| when.date.as_deref()),
-            ),
+            message: commit.title(),
+            pushed_at: commit.pushed_at(),
             check: repo
                 .check_runs
                 .iter()
@@ -764,10 +719,6 @@ fn needs_you(
     asks
 }
 
-fn short(sha: &str) -> &str {
-    &sha[..sha.len().min(8)]
-}
-
 // ---- GET /v1/admin/forge -------------------------------------------------------------------
 
 #[derive(Debug, Serialize)]
@@ -859,15 +810,15 @@ impl ForgePage {
     }
 }
 
-/// The games seen by protocol in [`PROTOCOL_DAYS`] days, newest protocol first.
-async fn protocols(state: &AppState) -> Result<Vec<ProtocolCount>, sqlx::Error> {
+/// The games seen by protocol in `days` days, newest protocol first.
+async fn protocols(state: &AppState, days: i32) -> Result<Vec<ProtocolCount>, sqlx::Error> {
     sqlx::query_as(
         "SELECT game_protocol AS id, count(*) AS games FROM sessions \
          WHERE kind = 'game' AND game_protocol IS NOT NULL \
            AND last_used_at >= now() - make_interval(days => $1::int) \
          GROUP BY game_protocol ORDER BY game_protocol DESC",
     )
-    .bind(PROTOCOL_DAYS as i32)
+    .bind(days)
     .fetch_all(&state.db)
     .await
 }
@@ -877,7 +828,7 @@ pub async fn forge_page(state: &AppState) -> ForgePage {
     let ((view, stale), read, protocols) = tokio::join!(
         state.ship.forge(),
         state.ship.releases(&state.github),
-        protocols(state),
+        protocols(state, PROTOCOL_DAYS),
     );
     let protocols = protocols
         .inspect_err(|error| tracing::warn!(%error, "cannot count the games by protocol"))
@@ -956,6 +907,8 @@ mod tests {
             status: status.into(),
             conclusion: conclusion.map(Into::into),
             html_url: "https://ci".into(),
+            display_title: None,
+            name: None,
             run_started_at: None,
             created_at: None,
             updated_at: None,
@@ -964,9 +917,12 @@ mod tests {
 
     fn job(name: &str, status: &str, conclusion: Option<&str>) -> repo::JobJson {
         repo::JobJson {
+            id: 1,
             name: name.into(),
             status: status.into(),
             conclusion: conclusion.map(Into::into),
+            started_at: None,
+            completed_at: None,
             html_url: None,
         }
     }

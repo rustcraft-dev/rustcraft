@@ -138,7 +138,6 @@ function ship(v: Variant): ShipPage {
 			sessions_today: 5,
 			players_today: 3,
 			protocols: [{ id: 210, games: 5 }],
-			launchers: [{ version: 'v0.6', count: 4 }, { version: 'v0.5', count: 1 }],
 			crashes_since_deploy: 0
 		},
 		commits: [

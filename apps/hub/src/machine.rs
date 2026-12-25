@@ -146,6 +146,9 @@ impl From<HostNow> for HostSample {
     }
 }
 
+/// The share of the disk of Docker's data used past which the web admin warns.
+pub const DISK_FULL: f64 = 0.85;
+
 /// What the Pulse watches of the machine.
 #[derive(Debug, Default, PartialEq)]
 pub struct Health {

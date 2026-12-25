@@ -202,8 +202,8 @@ mod samples {
         forge::{ChannelView, Download, ProtocolView, ReleaseView},
         releases::{BuildRun, Fragment, Idle, RunJob},
         Autoupdate, ChannelSummary, CheckView, CommitView, ForgePage, ForgeSummary, Gc, JobView,
-        LastAutoupdate, LauncherCount, MainView, NeedsYou, NextRelease, NightlyState, NightlyView,
-        PartView, PlayersView, ProtocolCount, RunView, Runs, ShipView, Storage, Verdicts, VpsView,
+        LastAutoupdate, MainView, NeedsYou, NextRelease, NightlyState, NightlyView, PartView,
+        PlayersView, ProtocolCount, RunView, Runs, ShipView, Storage, Verdicts, VpsView,
     };
 
     const SHA: &str = "73ef1c5437a3abebbb4f178d0473304cc717d59e";
@@ -292,10 +292,6 @@ mod samples {
                 sessions_today: 5,
                 players_today: 3,
                 protocols: vec![ProtocolCount { id: 213, games: 5 }],
-                launchers: vec![LauncherCount {
-                    version: "v0.6".into(),
-                    count: 4,
-                }],
                 crashes_since_deploy: 0,
             }),
             commits: vec![CommitView {

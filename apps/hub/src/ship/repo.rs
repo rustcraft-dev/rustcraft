@@ -20,6 +20,20 @@ pub struct CommitJson {
     pub author: Option<UserJson>,
 }
 
+impl CommitJson {
+    /// The first line of its message.
+    pub fn title(&self) -> String {
+        let message = &self.commit.message;
+        message.lines().next().unwrap_or("").to_owned()
+    }
+
+    /// When it was committed, in Unix seconds.
+    pub fn pushed_at(&self) -> Option<u64> {
+        let when = self.commit.committer.as_ref()?;
+        super::seconds(when.date.as_deref())
+    }
+}
+
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct CommitInner {
     pub message: String,
@@ -57,6 +71,10 @@ pub struct RunJson {
     pub conclusion: Option<String>,
     pub html_url: String,
     #[serde(default)]
+    pub display_title: Option<String>,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
     pub run_started_at: Option<String>,
     #[serde(default)]
     pub created_at: Option<String>,
@@ -65,23 +83,28 @@ pub struct RunJson {
 }
 
 #[derive(Deserialize)]
-struct RunsJson {
-    workflow_runs: Vec<RunJson>,
+pub(super) struct RunsJson {
+    pub(super) workflow_runs: Vec<RunJson>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct JobJson {
+    pub id: u64,
     pub name: String,
     pub status: String,
     #[serde(default)]
     pub conclusion: Option<String>,
     #[serde(default)]
+    pub started_at: Option<String>,
+    #[serde(default)]
+    pub completed_at: Option<String>,
+    #[serde(default)]
     pub html_url: Option<String>,
 }
 
 #[derive(Deserialize)]
-struct JobsJson {
-    jobs: Vec<JobJson>,
+pub(super) struct JobsJson {
+    pub(super) jobs: Vec<JobJson>,
 }
 
 #[derive(Deserialize)]

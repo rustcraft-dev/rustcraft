@@ -289,7 +289,6 @@
 							lines: [
 								{ k: 'Games seen today', v: `${plural(players.sessions_today, 'session')}, ${plural(players.players_today, 'player')}` },
 								{ k: 'On an older protocol', v: olderProtocols.length === 0 ? 'none' : olderProtocols.map((p) => `${plural(p.games, 'game')} on ${p.id}`).join(', ') },
-								{ k: 'Launchers', v: players.launchers.map((l) => `${l.version} (${l.count})`).join(', ') || 'none seen' },
 								{ k: 'Crashes since the deploy', v: players.crashes_since_deploy === 0 ? 'none' : String(players.crashes_since_deploy) }
 							]
 						}

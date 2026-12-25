@@ -107,7 +107,6 @@ export interface ShipPlayers extends Stale {
 	sessions_today: number;
 	players_today: number;
 	protocols: { id: number; games: number }[];
-	launchers: { version: string; count: number }[];
 	crashes_since_deploy: number;
 }
 

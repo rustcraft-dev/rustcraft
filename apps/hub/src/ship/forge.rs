@@ -13,6 +13,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::sync::Mutex;
 
+use crate::telemetry::bridges::same_commit;
+
 /// The Forge of the official network.
 pub const DEFAULT_URL: &str = "https://dl.rustcraft.dev";
 /// The key the manifests are signed with: `PUBLIC_KEY_HEX` of `apps/launcher/src/selfupdate.rs`
@@ -143,12 +145,6 @@ impl ForgeView {
     }
 }
 
-/// Whether two commits, one of them perhaps short, are the same.
-pub fn same_commit(a: &str, b: &str) -> bool {
-    let (short, long) = if a.len() <= b.len() { (a, b) } else { (b, a) };
-    short.len() >= 7 && long.starts_with(short)
-}
-
 /// A release read once, with what the views need of it.
 #[derive(Clone, Debug)]
 struct Kept {
@@ -252,12 +248,7 @@ impl Forge {
     }
 
     /// The release `version`, read once and kept: a release never changes. One whose signature
-    /// does not hold is not kept, and read again next time.
-    async fn release(&self, version: &str) -> Option<Kept> {
-        self.signed_release(version).await.map(|(kept, _)| kept)
-    }
-
-    /// As [`Forge::release`], with whether its signature holds.
+    /// does not hold is not kept, and read again next time. With whether its signature holds.
     async fn signed_release(&self, version: &str) -> Option<(Kept, bool)> {
         if let Some(kept) = self.releases.lock().await.get(version) {
             return Some((kept.clone(), true));
@@ -336,7 +327,7 @@ impl Forge {
                 if releases.len() + listed.len() >= MAX_RELEASES || !valid_version(version) {
                     continue;
                 }
-                let Some(kept) = self.release(version).await else {
+                let Some((kept, _)) = self.signed_release(version).await else {
                     continue;
                 };
                 // it leaves once a nightly of a day more than NIGHTLY_KEEP_DAYS newer is published
@@ -474,13 +465,6 @@ fn verify(key: &VerifyingKey, path: &str, bytes: &[u8], signature: &[u8]) -> boo
     );
     key.verify_strict(message.as_bytes(), &Signature::from_bytes(&signature))
         .is_ok()
-}
-
-/// Unix seconds of a time `YYYY-MM-DDTHH:MM:SSZ`.
-fn seconds(text: &str) -> Option<u64> {
-    let at =
-        time::OffsetDateTime::parse(text, &time::format_description::well_known::Rfc3339).ok()?;
-    u64::try_from(at.unix_timestamp()).ok()
 }
 
 /// The system of a platform key (`linux-x86_64-appimage` → `linux`).
@@ -628,7 +612,7 @@ impl ReleaseJson {
             .unwrap_or_default();
         Some(Kept {
             commit: self.commit,
-            built_at: seconds(&self.built_at)?,
+            built_at: super::seconds(Some(&self.built_at))?,
             platforms: platforms.into_iter().collect(),
             blobs,
             protocol: self.protocol,
@@ -773,13 +757,6 @@ mod tests {
             hash: Some("0xac".into())
         }));
         assert!(a.same(&ProtocolView { id: 1, hash: None }));
-    }
-
-    #[test]
-    fn a_short_commit_is_the_same_as_its_full_one() {
-        assert!(same_commit("adf98445", "adf98445aaaaaaaaaaaa"));
-        assert!(!same_commit("adf98445", "adf98446aaaaaaaaaaaa"));
-        assert!(!same_commit("adf", "adf98445"));
     }
 
     #[tokio::test]

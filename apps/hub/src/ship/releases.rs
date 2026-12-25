@@ -12,7 +12,11 @@ use std::collections::HashMap;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 
-use super::{checks, seconds};
+use super::{
+    checks,
+    repo::{JobJson, JobsJson, RunJson, RunsJson},
+    seconds,
+};
 use crate::github::GitHub;
 
 /// The runs of nightly.yml read to find the last one that built nothing: it runs at the end of
@@ -20,8 +24,6 @@ use crate::github::GitHub;
 const NIGHTLY_RUNS: u32 = 10;
 /// The most fragments read: a release gathers a few dozen.
 const MAX_FRAGMENTS: usize = 200;
-/// The jobs of a nightly that publish: when none of them ran, the run built nothing.
-const PUBLISHING_JOBS: [&str; 2] = ["forge", "publish"];
 
 /// A job of a run, as the page shows it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -95,49 +97,6 @@ impl ReleasesRead {
     }
 }
 
-#[derive(Clone, Debug, Deserialize)]
-struct RunJson {
-    id: u64,
-    head_sha: String,
-    status: String,
-    #[serde(default)]
-    conclusion: Option<String>,
-    html_url: String,
-    #[serde(default)]
-    display_title: Option<String>,
-    #[serde(default)]
-    name: Option<String>,
-    #[serde(default)]
-    run_started_at: Option<String>,
-    #[serde(default)]
-    updated_at: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct RunsJson {
-    workflow_runs: Vec<RunJson>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-struct JobJson {
-    id: u64,
-    name: String,
-    status: String,
-    #[serde(default)]
-    conclusion: Option<String>,
-    #[serde(default)]
-    started_at: Option<String>,
-    #[serde(default)]
-    completed_at: Option<String>,
-    #[serde(default)]
-    html_url: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct JobsJson {
-    jobs: Vec<JobJson>,
-}
-
 #[derive(Deserialize)]
 struct AnnotationJson {
     #[serde(default)]
@@ -202,14 +161,13 @@ fn run_view(workflow: &'static str, run: &RunJson, jobs: &[JobJson]) -> BuildRun
     }
 }
 
-/// Whether a nightly that ended well built nothing: none of its publishing jobs ran.
+/// Whether a nightly that ended well built nothing: the job that publishes did not run.
 fn built_nothing(run: &RunJson, jobs: &[JobJson]) -> bool {
     run.status == "completed"
         && run.conclusion.as_deref() == Some("success")
-        && !jobs.iter().any(|job| {
-            PUBLISHING_JOBS.contains(&job.name.as_str())
-                && job.conclusion.as_deref() != Some("skipped")
-        })
+        && !jobs
+            .iter()
+            .any(|job| job.name == "forge" && job.conclusion.as_deref() != Some("skipped"))
 }
 
 async fn jobs(github: &GitHub, run: u64) -> Option<Vec<JobJson>> {
@@ -368,14 +326,16 @@ pub async fn read(github: &GitHub, known: &mut HashMap<String, Fragment>) -> Rel
     let mut idle = None;
     if let Some(runs) = nightly_runs {
         for (at, run) in runs.workflow_runs.iter().enumerate() {
-            let jobs = jobs(github, run.id).await.unwrap_or_default();
+            let jobs = jobs(github, run.id).await;
             if at == 0 {
-                nightly_run = Some(run_view("nightly", run, &jobs));
+                let jobs = jobs.as_deref().unwrap_or_default();
+                nightly_run = Some(run_view("nightly", run, jobs));
             }
             if run.status != "completed" {
                 continue;
             }
-            if built_nothing(run, &jobs) {
+            // without its jobs, nothing tells whether it built
+            if let Some(jobs) = jobs.filter(|jobs| built_nothing(run, jobs)) {
                 idle = Some(Idle {
                     at: seconds(run.updated_at.as_deref()),
                     reason: idle_reason(github, &jobs).await,
@@ -572,6 +532,7 @@ mod tests {
             display_title: None,
             name: None,
             run_started_at: None,
+            created_at: None,
             updated_at: None,
         }
     }
@@ -589,7 +550,7 @@ mod tests {
     }
 
     #[test]
-    fn a_nightly_built_nothing_when_none_of_its_publishing_jobs_ran() {
+    fn a_nightly_built_nothing_when_its_publishing_job_did_not_run() {
         let done = run("completed", Some("success"));
         let skipped = [job("plan", Some("success")), job("forge", Some("skipped"))];
         assert!(built_nothing(&done, &skipped));
@@ -598,6 +559,29 @@ mod tests {
         // a failed run is a failure, not an idle one
         assert!(!built_nothing(&run("completed", Some("failure")), &skipped));
         assert!(!built_nothing(&run("in_progress", None), &skipped));
+    }
+
+    #[tokio::test]
+    async fn a_nightly_whose_jobs_github_does_not_tell_is_not_said_to_have_built_nothing() {
+        let runs = serde_json::json!({"workflow_runs": [{
+            "id": 1,
+            "head_sha": "abc",
+            "status": "completed",
+            "conclusion": "success",
+            "html_url": "https://ci",
+        }]});
+        // the list of the runs answers, and nothing else does
+        let api = axum::Router::new().route(
+            "/repos/{owner}/{repo}/actions/workflows/nightly.yml/runs",
+            axum::routing::get(|| async { axum::Json(runs) }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, api).await });
+        let github = GitHub::new(Some(format!("http://{address}")));
+        let read = read(&github, &mut HashMap::new()).await;
+        assert!(read.nightly_run.is_some());
+        assert_eq!(read.idle, None);
     }
 
     #[test]

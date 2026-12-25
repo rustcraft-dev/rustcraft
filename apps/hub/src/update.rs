@@ -259,7 +259,7 @@ pub async fn target_commit(
     };
     if updates
         .built()
-        .is_some_and(|built| crate::ship::forge::same_commit(&built, &commit))
+        .is_some_and(|built| crate::telemetry::bridges::same_commit(&built, &commit))
     {
         return Err(AppError::new(
             ErrorCode::InvalidRequest,

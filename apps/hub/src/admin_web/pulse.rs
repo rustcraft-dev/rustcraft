@@ -12,8 +12,8 @@ use serde::Serialize;
 use crate::{
     error::AppError,
     feed::{self, FeedItem, FEED_LINES},
-    github::{CiRun, Commit},
-    machine::Health,
+    github::{short, CiRun, Commit},
+    machine::{Health, DISK_FULL},
     sessions::StaffSession,
     status::{network_now, LobbyState},
     update::Updates,
@@ -358,8 +358,6 @@ pub(super) async fn pulse(
     }))
 }
 
-/// The share of the disk of Docker's data used past which the Pulse warns.
-pub const DISK_FULL: f64 = 0.85;
 /// The age of the last daily dump past which the Pulse warns.
 pub const BACKUP_OLD: Duration = Duration::from_secs(36 * 3600);
 
@@ -397,11 +395,6 @@ fn machine_attention(machine: &Health, now: u64) -> Vec<Attention> {
         });
     }
     attention
-}
-
-/// The first 8 characters of a commit id.
-fn short(sha: &str) -> &str {
-    sha.get(..8).unwrap_or(sha)
 }
 
 #[cfg(test)]
