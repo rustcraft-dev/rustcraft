@@ -290,7 +290,7 @@ pub const BLOCK_LIGHT: f32 = DAY_AMBIENT * 2.;
 /// level: the light of a cave, as bright by night as by day (#195). `CAVE_LIGHT` in `chunk.wesl`.
 pub const CAVE_LIGHT: f32 = DAY_AMBIENT;
 
-/// Its colour, a little cold, `CAVE_LIGHT_COLOR` in `chunk.wesl`.
+/// Its colour, a little cold.
 pub const CAVE_LIGHT_COLOR: Vec3 = Vec3::new(0.85, 0.9, 1.0);
 
 /// How much brighter the ambient light is under a veil (`UnderVeil`): the light of its clouds
@@ -358,13 +358,6 @@ mod tests {
     use shared::DAY_DURATION_IN_TICKS;
 
     #[test]
-    fn each_vertical_sync_maps_to_its_present_mode() {
-        assert_eq!(VerticalSync::On.present_mode(), PresentMode::AutoVsync);
-        assert_eq!(VerticalSync::Off.present_mode(), PresentMode::AutoNoVsync);
-        assert_eq!(VerticalSync::default(), VerticalSync::On);
-    }
-
-    #[test]
     fn the_vertical_sync_is_applied_to_the_window_and_follows_the_setting() {
         let mut app = App::new();
         app.init_resource::<GraphicsSettings>()
@@ -382,10 +375,13 @@ mod tests {
         app.update();
         let mode = |app: &App| app.world().get::<Window>(window).unwrap().present_mode;
         assert_eq!(mode(&app), PresentMode::AutoVsync);
-        for vsync in [VerticalSync::Off, VerticalSync::On] {
+        for (vsync, applied) in [
+            (VerticalSync::Off, PresentMode::AutoNoVsync),
+            (VerticalSync::On, PresentMode::AutoVsync),
+        ] {
             app.world_mut().resource_mut::<GraphicsSettings>().vsync = vsync;
             app.update();
-            assert_eq!(mode(&app), vsync.present_mode());
+            assert_eq!(mode(&app), applied);
         }
     }
 

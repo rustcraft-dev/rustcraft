@@ -42,7 +42,6 @@ import bevy_pbr::render::{
         PbrInput, pbr_input_new, STANDARD_MATERIAL_FLAGS_DOUBLE_SIDED_BIT,
         STANDARD_MATERIAL_FLAGS_UNLIT_BIT,
     },
-    mesh_view_types::DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT,
     mesh_types::MESH_FLAGS_SHADOW_RECEIVER_BIT,
     shadows::fetch_directional_shadow,
     view_transformations::{
@@ -114,7 +113,7 @@ var<private> round_normal: vec3<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(102) var block_sampler: sampler;
 // The climate of the columns around the player, wrapped around (`climate.rs`): their place on
 // the colour maps from the bottom right corner, the temperature in red and the downfall times
-// the temperature in green, blended across biomes, what falls on it in blue (`PrecipitationKind`)
+// the temperature in green, blended across biomes, what falls on it in blue (`Precipitation`)
 // and an alpha of 0 where it is not known yet.
 @group(constants::MATERIAL_BIND_GROUP) @binding(103) var climate_map: texture_2d<f32>;
 // The colours of the grass and of the leaves by climate, read as Minecraft reads its own.
@@ -195,7 +194,6 @@ struct VeilShading {
 const BIOME_TINT_GRASS: u32 = 1u;
 const BIOME_TINT_FOLIAGE: u32 = 2u;
 // The values of `Sway::index`
-const SWAY_WHOLE: u32 = 1u;
 const SWAY_TOP: u32 = 2u;
 // The sway no block has, of the vertices of the sea sheet (`SEA_SWAY` in `world/sea`)
 const SWAY_SEA: u32 = 3u;
@@ -212,8 +210,6 @@ const EFFECT_WATER: u32 = 2u;
 const EFFECT_SSR: u32 = 4u;
 // The highest light level, `MAX_LIGHT`
 const MAX_LIGHT: f32 = 15.0;
-// The colour of the light of the blocks, as of a flame
-const BLOCK_LIGHT_COLOR: vec3<f32> = vec3(1.0, 0.82, 0.6);
 // The colour of the sky, `SKY_COLOR` in `underwater.rs`, in linear values: what the water
 // reflects
 const SKY_COLOR: vec3<f32> = vec3(0.178, 0.346, 0.474);
@@ -230,10 +226,8 @@ const VEIL_SKY_SIDE: f32 = 0.7;
 // reflects the sky as bright as it is drawn
 const DAY_AMBIENT: f32 = 400.0;
 // The light of a face that neither the sky nor the blocks light, `CAVE_LIGHT` in `graphics.rs`:
-// as bright by night as by day, so that a cave is dark but its walls can be made out (#195). Its
-// colour, a little cold, as of the dark.
+// as bright by night as by day, so that a cave is dark but its walls can be made out (#195)
 const CAVE_LIGHT: f32 = DAY_AMBIENT;
-const CAVE_LIGHT_COLOR: vec3<f32> = vec3(0.85, 0.9, 1.0);
 // The rings the rain makes on the water: the side of the cell of each, in blocks, how long one
 // lives, in seconds, and how far it spreads, in blocks
 const RIPPLE_CELL: f32 = 0.55;
@@ -610,8 +604,7 @@ fn plankton_light(at: vec2<f32>, column: vec2<f32>, foam: f32, footprint: f32) -
     if night <= 0.0 || max(foam, sea_wake) <= 0.0 {
         return vec3(0.0);
     }
-    let size = vec2<f32>(textureDimensions(climate_map));
-    let climate = textureLoad(climate_map, vec2<i32>(column - size * floor(column / size)), 0);
+    let climate = wrapped_texel(climate_map, column);
     let warm = select(1.0, smoothstep(0.15, 0.4, climate.r), climate.a > 0.0);
     if warm <= 0.0 {
         return vec3(0.0);
@@ -970,17 +963,20 @@ fn colormap_color(colormap: texture_2d<f32>, at: vec2<f32>) -> vec3<f32> {
     return textureLoad(colormap, vec2<i32>(round(at * last)), 0).rgb;
 }
 
+// The texel of the column `column` of `map`, a map of the columns wrapped around the player.
+fn wrapped_texel(map: texture_2d<f32>, column: vec2<f32>) -> vec4<f32> {
+    let size = vec2<f32>(textureDimensions(map));
+    // Wrapped with `floor`: `%` on negative integers reads the wrong texels on some GPUs
+    return textureLoad(map, vec2<i32>(column - size * floor(column / size)), 0);
+}
+
 // The colour of the grass or of the leaves at `in`, from the climate of its column with the
 // colour map `tint`, or `color` where the face has none or the climate is not known yet.
 fn biome_color(in: VertexOutput, tint: u32, color: vec3<f32>) -> vec3<f32> {
     if tint != BIOME_TINT_GRASS && tint != BIOME_TINT_FOLIAGE {
         return color;
     }
-    let column = map_column(in);
-    let size = vec2<f32>(textureDimensions(climate_map));
-    // Wrapped with `floor`: `%` on negative integers reads the wrong texels on some GPUs
-    let texel = vec2<i32>(column - size * floor(column / size));
-    let climate = textureLoad(climate_map, texel, 0);
+    let climate = wrapped_texel(climate_map, map_column(in));
     if climate.a == 0.0 {
         return color;
     }
@@ -996,9 +992,7 @@ fn biome_color(in: VertexOutput, tint: u32, color: vec3<f32>) -> vec3<f32> {
 // `color`, the colour of the water at `in`, tinted by the biome of its column as the water map
 // says: itself where nothing tints it.
 fn water_tint(in: VertexOutput, color: vec3<f32>) -> vec3<f32> {
-    let column = map_column(in);
-    let size = vec2<f32>(textureDimensions(water_map));
-    let tint = textureLoad(water_map, vec2<i32>(column - size * floor(column / size)), 0);
+    let tint = wrapped_texel(water_map, map_column(in));
     if tint.a == 0.0 {
         return color;
     }
@@ -1031,8 +1025,7 @@ struct SeaColumn {
 
 // The column `column` of the sea map.
 fn sea_column(column: vec2<f32>) -> SeaColumn {
-    let size = vec2<f32>(textureDimensions(sea_map));
-    let texel = round(textureLoad(sea_map, vec2<i32>(column - size * floor(column / size)), 0) * 255.0);
+    let texel = round(wrapped_texel(sea_map, column) * 255.0);
     var sea: SeaColumn;
     sea.depth = texel.r;
     sea.open = texel.g >= SEA_OPEN;
@@ -1171,11 +1164,7 @@ fn caustic_light(
     if strength < 0.05 || footprint >= CAUSTIC_BLURRED {
         return vec3(0.0);
     }
-    var shadow = 1.0;
-    if (light.flags & DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u {
-        let view_z = position_world_to_view(in.world_position.xyz).z;
-        shadow = fetch_directional_shadow(0u, in.world_position, in.world_normal, view_z, in.position.xy);
-    }
+    let shadow = shadow_at(in, in.world_normal);
     if shadow <= 0.0 {
         return vec3(0.0);
     }
@@ -1479,8 +1468,7 @@ fn rain_ripples(at: vec2<f32>, amount: f32, footprint: f32) -> vec2<f32> {
 // much as falls, where the climate of its column on the map, `column`, gives rain and below the
 // snow line.
 fn rain_on_water(at: vec3<f32>, column: vec2<f32>, sky_level: f32) -> f32 {
-    let size = vec2<f32>(textureDimensions(climate_map));
-    let climate = textureLoad(climate_map, vec2<i32>(column - size * floor(column / size)), 0);
+    let climate = wrapped_texel(climate_map, column);
     // The blue channel holds the kind of what falls: rain is 0
     if climate.a == 0.0 || climate.b > 0.5 / 255.0 || at.y > SNOW_LINE {
         return 0.0;
@@ -1513,16 +1501,14 @@ fn wet_response(surface: u32) -> vec4<f32> {
 
 // The height at which the rain stops in the column `column` (`occlusion.rs`).
 fn stop_height(column: vec2<f32>) -> f32 {
-    let size = vec2<f32>(textureDimensions(occlusion_map));
-    return textureLoad(occlusion_map, vec2<i32>(column - size * floor(column / size)), 0).r;
+    return wrapped_texel(occlusion_map, column).r;
 }
 
 // How much of what falls in the column `column` at the height `y` is rain, as its climate
 // says: none in the snow, the deserts and the columns whose climate is not known yet, and less
 // across the band of the snow line, as for the drops.
 fn rain_climate(column: vec2<f32>, y: f32) -> f32 {
-    let size = vec2<f32>(textureDimensions(climate_map));
-    let climate = textureLoad(climate_map, vec2<i32>(column - size * floor(column / size)), 0);
+    let climate = wrapped_texel(climate_map, column);
     // The blue channel holds the kind of what falls: rain is 0
     if climate.a == 0.0 || climate.b > 0.5 / 255.0 {
         return 0.0;
@@ -1723,19 +1709,20 @@ fn sun_lobe(N: vec3<f32>, V: vec3<f32>, shininess: f32) -> f32 {
     return (shininess + 8.0) / 25.13 * pow(max(dot(N, H), 0.0), shininess) * max(dot(N, L), 0.0);
 }
 
+// The shadow of the sun, or of the moon, on the face at `in` of normal `N`: 1 where it is lit, and
+// where the light casts none, as Bevy then gives it no cascade.
+fn shadow_at(in: VertexOutput, N: vec3<f32>) -> f32 {
+    let view_z = position_world_to_view(in.world_position.xyz).z;
+    return fetch_directional_shadow(0u, in.world_position, N, view_z, in.position.xy);
+}
+
 // Below this, a lobe (`sun_lobe`) adds nothing that shows: its shadow is not fetched.
 const SUN_LOBE_SHOWN: f32 = 1e-4;
 
 // How much of the light of the sun, or of the moon, reaches the face at `in` of normal `N`:
 // its shadow, and that of the veil. Only once a lobe shows, which says there is a light.
 fn sun_shadow(in: VertexOutput, N: vec3<f32>) -> f32 {
-    let light = lights.directional_lights[0];
-    var shadow = 1.0;
-    if (light.flags & DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u {
-        let view_z = position_world_to_view(in.world_position.xyz).z;
-        shadow = fetch_directional_shadow(0u, in.world_position, N, view_z, in.position.xy);
-    }
-    return shadow * veil_sun(flat_position(in));
+    return shadow_at(in, N) * veil_sun(flat_position(in));
 }
 
 // The light of the sun, or of the moon, reflected toward the eye as `lobe` (`sun_lobe`), shadowed
@@ -1788,9 +1775,8 @@ fn under_the_veil(in: VertexOutput, N: vec3<f32>, color: vec3<f32>, lit: vec3<f3
     let facing = max(dot(N, light.direction_to_light.xyz), 0.0);
     // the shadow only on the faces the sun lights: Bevy read none
     var shadow = 1.0;
-    if (light.flags & DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u && facing > 0.0 {
-        let view_z = position_world_to_view(in.world_position.xyz).z;
-        shadow = fetch_directional_shadow(0u, in.world_position, in.world_normal, view_z, in.position.xy);
+    if facing > 0.0 {
+        shadow = shadow_at(in, in.world_normal);
     }
     // Bevy's Lambertian term, about: what the sun gave the face, unshadowed
     let sun = color * light.color.rgb * view.exposure * (1.0 / 3.14159265);
@@ -2029,13 +2015,10 @@ fn water_surface(in: VertexOutput, N: vec3<f32>, V: vec3<f32>, body: vec3<f32>, 
     if lights.n_directional_lights > 0u {
         let light = lights.directional_lights[0];
         let L = light.direction_to_light;
-        let H = normalize(L + V);
-        let shininess = 900.0;
-        let lobe = (shininess + 8.0) / 25.13 * pow(max(dot(N, H), 0.0), shininess) * max(dot(N, L), 0.0);
+        let lobe = sun_lobe(N, V, 900.0);
         let halo = sky_radiance(L, 0.6);
         let tint = select(vec3(1.0), halo / max(max(halo.r, max(halo.g, halo.b)), 1e-4), has_sky());
-        let view_z = position_world_to_view(in.world_position.xyz).z;
-        let shadow = fetch_directional_shadow(0u, in.world_position, N, view_z, in.position.xy);
+        let shadow = shadow_at(in, N);
         // under a veil, the sun is as dim as under its thick clouds (`VeilShading::shade`)
         let through = mix(1.0, veil_shading.shade.z, veiled);
         color += light.color.rgb * view.exposure * tint * lobe * fresnel * shadow * sky * through;
