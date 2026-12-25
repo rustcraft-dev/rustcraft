@@ -9,11 +9,12 @@ use bevy::input::ButtonState;
 use bevy::{camera::RenderTarget, prelude::*, time::TimeUpdateStrategy};
 use image::RgbImage;
 use shared::world::{
-    stack, BlockData, BlockDirection, BlockId, FaceDirection, Portal, PortalColor, PORTAL_HEIGHT,
-    PORTAL_WIDTH,
+    stack, BlockData, BlockDirection, BlockId, ChunkMap, FaceDirection, Portal, PortalColor,
+    PORTAL_HEIGHT, PORTAL_WIDTH,
 };
 use shared::{CHUNK_SIZE, DAY_DURATION_IN_TICKS, NOON_IN_DAY};
 
+use super::capture::save_shot;
 use super::claude::how_many;
 use super::game::{enter_world, enter_world_with, hold_click, slot};
 use super::harness::{scaled, Harness, Options, SERVER};
@@ -21,6 +22,8 @@ use super::helpers::env_or;
 use super::locator::Locator as L;
 use super::mobs::look_at;
 use super::portal_far_shot::look_along;
+use super::portal_seam::in_the_air;
+use super::portal_worlds::shoot_a_portal;
 use super::seed::GameFolder;
 use crate::camera::CameraController;
 use crate::player::CurrentPlayerMarker;
@@ -81,6 +84,23 @@ pub(super) fn settle(h: &mut Harness) -> IVec3 {
     )
 }
 
+/// Puts blocks `id` in the box from `min` to `max`, in blocks from `feet`, or empties it.
+fn fill_box(blocks: &mut ChunkMap, feet: IVec3, min: IVec3, max: IVec3, id: Option<BlockId>) {
+    for x in min.x..=max.x {
+        for y in min.y..=max.y {
+            for z in min.z..=max.z {
+                let pos = feet + IVec3::new(x, y, z);
+                match id {
+                    Some(id) => blocks.set_block(pos, BlockData::new(id, BlockDirection::Front)),
+                    None => {
+                        blocks.remove_block(pos);
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Waits for the player to stand on the ground, then builds around it, the player looking north
 /// (-Z): an arena cleared of the terrain, with a stone floor, a wall 8 blocks ahead with the blue
 /// portal facing the player, and further, to the east, a wall as high as the orange portal,
@@ -93,23 +113,7 @@ fn build_scene(h: &mut Harness) -> Scene {
     let world = h.world_mut();
     let mut map = world.resource_mut::<ClientWorldMap>();
     let blocks = &mut map.blocks;
-    let mut fill = |min: IVec3, max: IVec3, id: Option<BlockId>| {
-        for x in min.x..=max.x {
-            for y in min.y..=max.y {
-                for z in min.z..=max.z {
-                    let pos = feet + IVec3::new(x, y, z);
-                    match id {
-                        Some(id) => {
-                            blocks.set_block(pos, BlockData::new(id, BlockDirection::Front))
-                        }
-                        None => {
-                            blocks.remove_block(pos);
-                        }
-                    }
-                }
-            }
-        }
-    };
+    let mut fill = |min, max, id| fill_box(blocks, feet, min, max, id);
     fill(IVec3::new(-14, 0, -24), IVec3::new(24, 10, -1), None);
     fill(
         IVec3::new(-14, -2, -24),
@@ -207,15 +211,8 @@ fn the_view_through_a_portal_is_the_other_side() {
     let shot = h.screenshot();
     h.snapshot("through_the_blue_portal");
 
-    let world = h.world_mut();
-    let active: Vec<PortalColor> = world
-        .query::<(&PortalCamera, &Camera, Has<crate::portal::camera::Dormant>)>()
-        .iter(world)
-        .filter(|(_, camera, dormant)| camera.is_active && !dormant)
-        .map(|(portal, ..)| portal.color)
-        .collect();
     // The orange portal is seen from behind
-    assert_eq!(active, [PortalColor::Blue]);
+    assert_eq!(drawing(h.world_mut()), [(PortalColor::Blue, 1)]);
 
     // The south face of the far pillar of sand, seen through the blue portal: its camera sees
     // it past the cactus, which lies behind the orange portal, and past its wall. Above the top
@@ -335,11 +332,7 @@ fn assert_portal_colours(h: &mut Harness, scene: &Scene, quality: ShaderQuality)
         }
         h.frames(10);
     };
-    keep(
-        &shot,
-        "the_view_through_a_portal_looks_as_the_world_with_every_shader",
-        &format!("{quality:?}").to_lowercase(),
-    );
+    save_shot(&shot, &format!("{quality:?}").to_lowercase());
     let (through, straight) = sand;
     assert!(
         (through - straight).abs().max_element() < 10.0,
@@ -354,8 +347,6 @@ fn assert_portal_colours(h: &mut Harness, scene: &Scene, quality: ShaderQuality)
     );
 }
 
-const THROUGH_WALL: &str = "a_pair_through_a_thin_wall_shows_one_view";
-
 /// The classic pair: a portal on each face of the same cells of a wall one block thick, 7
 /// blocks north of the player's feet, looking north at the one on the near face. Through it,
 /// the player sees what lies north of the wall, sand, as if the wall had a hole: the box of the
@@ -369,23 +360,7 @@ fn a_pair_through_a_thin_wall_shows_one_view() {
     {
         let world = h.world_mut();
         let blocks = &mut world.resource_mut::<ClientWorldMap>().blocks;
-        let mut fill = |min: IVec3, max: IVec3, id: Option<BlockId>| {
-            for x in min.x..=max.x {
-                for y in min.y..=max.y {
-                    for z in min.z..=max.z {
-                        let pos = feet + IVec3::new(x, y, z);
-                        match id {
-                            Some(id) => {
-                                blocks.set_block(pos, BlockData::new(id, BlockDirection::Front))
-                            }
-                            None => {
-                                blocks.remove_block(pos);
-                            }
-                        }
-                    }
-                }
-            }
-        };
+        let mut fill = |min, max, id| fill_box(blocks, feet, min, max, id);
         fill(IVec3::new(-8, 0, -14), IVec3::new(8, 10, -1), None);
         fill(
             IVec3::new(-8, -2, -14),
@@ -413,10 +388,6 @@ fn a_pair_through_a_thin_wall_shows_one_view() {
     look(&mut h, 0.0);
 
     for near in [PortalColor::Blue, PortalColor::Orange] {
-        let far = match near {
-            PortalColor::Blue => PortalColor::Orange,
-            PortalColor::Orange => PortalColor::Blue,
-        };
         // The cells x -1 and 0 from the feet: from the north, the anchor is on the right
         let near_portal = Portal {
             owner: 1,
@@ -427,7 +398,7 @@ fn a_pair_through_a_thin_wall_shows_one_view() {
         };
         let far_portal = Portal {
             owner: 1,
-            color: far,
+            color: near.other(),
             anchor: feet + IVec3::new(0, 0, -7),
             face: FaceDirection::MinusZ,
             up: FaceDirection::PlusY,
@@ -448,7 +419,7 @@ fn a_pair_through_a_thin_wall_shows_one_view() {
         // Meshed and drawn
         h.frames(60);
         let shot = h.screenshot();
-        keep(&shot, THROUGH_WALL, &format!("{near:?}_on_the_near_face"));
+        save_shot(&shot, &format!("{near:?}_on_the_near_face"));
         assert_eq!(drawing(h.world_mut()), [(near, 1)]);
 
         // A grid over the opening, on the near face, 0.4 block in from its edges: sand
@@ -478,7 +449,7 @@ fn a_pair_through_a_thin_wall_shows_one_view() {
         let world = h.world_mut();
         let blocks = &mut world.resource_mut::<ClientWorldMap>().blocks;
         blocks.portals_mut().remove(1, near);
-        blocks.portals_mut().remove(1, far);
+        blocks.portals_mut().remove(1, near.other());
     }
 }
 
@@ -491,23 +462,7 @@ fn build_facing_scene(h: &mut Harness) -> Portal {
     let world = h.world_mut();
     let mut map = world.resource_mut::<ClientWorldMap>();
     let blocks = &mut map.blocks;
-    let mut fill = |min: IVec3, max: IVec3, id: Option<BlockId>| {
-        for x in min.x..=max.x {
-            for y in min.y..=max.y {
-                for z in min.z..=max.z {
-                    let pos = feet + IVec3::new(x, y, z);
-                    match id {
-                        Some(id) => {
-                            blocks.set_block(pos, BlockData::new(id, BlockDirection::Front))
-                        }
-                        None => {
-                            blocks.remove_block(pos);
-                        }
-                    }
-                }
-            }
-        }
-    };
+    let mut fill = |min, max, id| fill_box(blocks, feet, min, max, id);
     fill(IVec3::new(-14, 0, -12), IVec3::new(14, 10, 12), None);
     fill(
         IVec3::new(-14, -2, -12),
@@ -586,7 +541,6 @@ fn facing_portals_show_each_other_three_times_and_the_player_its_body() {
     h.frames(5);
     let shot = h.screenshot();
     h.snapshot("facing_portals");
-    keep(&shot, "facing_portals", "facing_portals");
 
     // The orange portal is behind the player
     let blue_levels: Vec<_> = (1..=crate::portal::PORTAL_RECURSION)
@@ -634,6 +588,19 @@ fn facing_portals_show_each_other_three_times_and_the_player_its_body() {
     assert!(bluish(color), "not the third blue portal: {color}");
 }
 
+/// Puts both portals of the scene, or takes them away.
+fn set_portals(h: &mut Harness, scene: &Scene, on: bool) {
+    let mut map = h.world_mut().resource_mut::<ClientWorldMap>();
+    let portals = map.blocks.portals_mut();
+    for portal in [scene.blue, scene.orange] {
+        if on {
+            portals.insert(portal);
+        } else {
+            portals.remove(portal.owner, portal.color);
+        }
+    }
+}
+
 /// The time a frame takes, the screen drawn into an image, with the blue portal in view, the
 /// portals out of view, and the same view without portals, in turns over several rounds, so
 /// that the noise of the machine falls on each alike. `BENCH_GPU=1` draws on the GPU instead of
@@ -667,17 +634,6 @@ fn bench_portal_frame_time() {
     } else {
         (3, 20)
     };
-    let set_portals = |h: &mut Harness, on: bool| {
-        let mut map = h.world_mut().resource_mut::<ClientWorldMap>();
-        let portals = map.blocks.portals_mut();
-        for portal in [scene.blue, scene.orange] {
-            if on {
-                portals.insert(portal);
-            } else {
-                portals.remove(portal.owner, portal.color);
-            }
-        }
-    };
     let cases: [(&str, bool, f32); 3] = [
         ("the blue portal in view", true, 0.0),
         ("the portals out of view", true, std::f32::consts::PI),
@@ -686,7 +642,7 @@ fn bench_portal_frame_time() {
     let mut samples = vec![Vec::new(); cases.len()];
     for _ in 0..rounds {
         for (case, (_, portals, yaw)) in cases.iter().enumerate() {
-            set_portals(&mut h, *portals);
+            set_portals(&mut h, &scene, *portals);
             look(&mut h, *yaw);
             h.frames(20);
             for _ in 0..frames {
@@ -896,17 +852,7 @@ fn bench_portal_spikes() {
             h.frames(10);
         }
         // The same view without the portals, once their cameras are gone
-        let portals = |h: &mut Harness, on: bool| {
-            let mut map = h.world_mut().resource_mut::<ClientWorldMap>();
-            for portal in [scene.blue, scene.orange] {
-                if on {
-                    map.blocks.portals_mut().insert(portal);
-                } else {
-                    map.blocks.portals_mut().remove(portal.owner, portal.color);
-                }
-            }
-        };
-        portals(&mut h, false);
+        set_portals(&mut h, &scene, false);
         h.frames(10);
         let none = window(&mut h);
         cases.entry("none").or_default().push(none);
@@ -915,7 +861,7 @@ fn bench_portal_spikes() {
             census["casters"] = cascade_casters(h.world_mut());
             censuses.insert("none".into(), census);
         }
-        portals(&mut h, true);
+        set_portals(&mut h, &scene, true);
         h.frames(10);
     }
 
@@ -1097,27 +1043,7 @@ fn the_portal_gun_places_both_portals_and_a_blocked_one_goes() {
     h.wait_until("the gun in the hand", SERVER, |w| {
         slot(w, 0) == Some((ItemId::PortalGun, 1))
     });
-    // A new player is put on the ground from above: it stands once just above the ground
-    h.wait_until("the player on the ground", SERVER, |w| {
-        let mut players = w
-            .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-            .unwrap();
-        let blocks = &w.resource::<ClientWorldMap>().blocks;
-        players.single(w).is_ok_and(|player| {
-            let ground = blocks.get_height_ground(player.position);
-            player.on_ground && ground > 0 && player.position.y < ground as f32 + 2.5
-        })
-    });
-    // Settled
-    h.frames(30);
-    let world = h.world_mut();
-    let centre = world
-        .query_filtered::<&Player, With<CurrentPlayerMarker>>()
-        .single(world)
-        .unwrap()
-        .position
-        .floor()
-        .as_ivec3();
+    let centre = standing_cell(&mut h);
     h.command(WALLS);
     let north = centre + IVec3::new(0, 11, -8);
     let south = centre + IVec3::new(0, 11, 8);
@@ -1180,6 +1106,21 @@ fn the_portal_gun_places_both_portals_and_a_blocked_one_goes() {
     h.frames(10);
     assert_eq!(own_portal(h.world(), PortalColor::Orange), Some(orange));
     assert_eq!(portal_cameras(h.world_mut()), 0);
+}
+
+/// Waits for the player to stand settled on the ground: the cell of its centre.
+fn standing_cell(h: &mut Harness) -> IVec3 {
+    // A new player is put on the ground from above: it stands once just above the ground
+    h.wait_until("the player on the ground", SERVER, |w| {
+        local_player(w).is_some_and(|player| {
+            let blocks = &w.resource::<ClientWorldMap>().blocks;
+            let ground = blocks.get_height_ground(player.position);
+            player.on_ground && ground > 0 && player.position.y < ground as f32 + 2.5
+        })
+    });
+    // Settled
+    h.frames(30);
+    local_player(h.world()).unwrap().position.floor().as_ivec3()
 }
 
 /// A command of the probe's mod that builds around its author, from the block it is in: a
@@ -1263,19 +1204,28 @@ fn hairline(shot: &RgbImage) -> Option<u32> {
         .map(|x| x as u32 + 2)
 }
 
-/// Saves `shot` as `name` into `target/ui-snapshots/e2e__portals__<test>/`, when
-/// `UI_SNAPSHOTS=1`.
-fn keep(shot: &RgbImage, test: &str, name: &str) {
-    if !std::env::var_os("UI_SNAPSHOTS").is_some_and(|value| value == "1") {
-        return;
-    }
-    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join(format!("../../target/ui-snapshots/e2e__portals__{test}"));
-    std::fs::create_dir_all(&folder).unwrap();
-    shot.save(folder.join(format!("{name}.png"))).unwrap();
+/// Enters `world`, made in `folder`, with a portal gun in hand, flying at the height `y` over
+/// its origin once the terrain is loaded.
+fn flying_with_the_gun(folder: GameFolder, world: &str, y: f32) -> Harness {
+    let folder = folder
+        .with_world(world)
+        .with_player(world, "Tester", |player| {
+            player.position = Vec3::new(0.5, y, 0.5);
+            player.game_mode = shared::players::game_mode::GameMode::Creative;
+            player.is_flying = true;
+            player
+                .inventory
+                .inner
+                .insert(0, stack(ItemId::PortalGun, 1));
+        })
+        .with_probe();
+    let mut h = enter_world(folder, world);
+    h.wait_until("the gun in the hand", SERVER, |w| {
+        slot(w, 0) == Some((ItemId::PortalGun, 1))
+    });
+    h.wait_until("the player in the air", SERVER, in_the_air);
+    h
 }
-
-const WALKING: &str = "walking_through_a_portal_is_seamless";
 
 /// In solo, the player walks into its blue portal and out of its orange one, which faces a
 /// quarter turn to the left: its camera turns once, by that quarter turn, and nothing jumps:
@@ -1287,28 +1237,7 @@ const WALKING: &str = "walking_through_a_portal_is_seamless";
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn walking_through_a_portal_is_seamless() {
     // In the air, where the course is built clear of the terrain
-    let folder = GameFolder::new()
-        .with_world("Course")
-        .with_player("Course", "Tester", |player| {
-            player.position = Vec3::new(0.5, 120.9, 0.5);
-            player.game_mode = shared::players::game_mode::GameMode::Creative;
-            player.is_flying = true;
-            player
-                .inventory
-                .inner
-                .insert(0, stack(ItemId::PortalGun, 1));
-        })
-        .with_probe();
-    let mut h = enter_world(folder, "Course");
-    h.wait_until("the gun in the hand", SERVER, |w| {
-        slot(w, 0) == Some((ItemId::PortalGun, 1))
-    });
-    h.wait_until("the player in the air", SERVER, |w| {
-        local_player(w).is_some_and(|player| {
-            let map = &w.resource::<ClientWorldMap>().blocks;
-            player.is_flying && shared::players::movement::is_terrain_loaded(player.position, map)
-        })
-    });
+    let mut h = flying_with_the_gun(GameFolder::new(), "Course", 120.9);
     // A world starts at sunset, which lasts minutes now that a day lasts twenty: its sky would
     // be taken for the orange portal
     h.set_time("day");
@@ -1399,7 +1328,7 @@ fn walking_through_a_portal_is_seamless() {
             orange.signed_distance(at)
         );
         let shot = h.screenshot();
-        keep(&shot, WALKING, &format!("{:02}", shots.len()));
+        save_shot(&shot, &format!("{:02}", shots.len()));
         shots.push((crossed, shot));
         // Within 0.12 block of a portal, the camera of that portal has no oblique near plane,
         // inside the box of the twin. A glance along the wall, from there, sees through the
@@ -1416,7 +1345,7 @@ fn walking_through_a_portal_is_seamless() {
             set_yaw(&mut h, facing - 85f32.to_radians());
             h.frames(1);
             let shot = h.screenshot();
-            keep(&shot, WALKING, &format!("glance_{}", glances.len()));
+            save_shot(&shot, &format!("glance_{}", glances.len()));
             glances.push((twin, shot));
             set_yaw(&mut h, looking);
             h.frames(1);
@@ -1547,62 +1476,17 @@ const FAR_RENDER_DISTANCE: u32 = 3;
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_view_through_a_portal_reaches_a_far_place() {
-    let folder = GameFolder::new()
-        .with_world("Far")
-        .with_player("Far", "Tester", |player| {
-            player.position = Vec3::new(0.5, 140.9, 0.5);
-            player.game_mode = shared::players::game_mode::GameMode::Creative;
-            player.is_flying = true;
-            player
-                .inventory
-                .inner
-                .insert(0, stack(ItemId::PortalGun, 1));
-        })
-        .with_probe()
-        // No clouds, which drift with the clock over the sky and the sun this test looks at
-        .with_file(
-            crate::constants::VIDEO_SETTINGS_PATH,
-            &format!("(render_distance: {FAR_RENDER_DISTANCE}, clouds: Off)"),
-        );
-    let mut h = enter_world(folder, "Far");
-    h.wait_until("the gun in the hand", SERVER, |w| {
-        slot(w, 0) == Some((ItemId::PortalGun, 1))
-    });
-    let in_the_air = |w: &World| {
-        local_player(w).is_some_and(|player| {
-            let map = &w.resource::<ClientWorldMap>().blocks;
-            player.is_flying && shared::players::movement::is_terrain_loaded(player.position, map)
-        })
-    };
-    h.wait_until("the player in the air", SERVER, in_the_air);
+    // No clouds, which drift with the clock over the sky and the sun this test looks at
+    let folder = GameFolder::new().with_file(
+        crate::constants::VIDEO_SETTINGS_PATH,
+        &format!("(render_distance: {FAR_RENDER_DISTANCE}, clouds: Off)"),
+    );
+    let mut h = flying_with_the_gun(folder, "Far", 140.9);
     look(&mut h, 0.0);
 
     // The orange portal on a wall to the north, the sand in front of it
     let here = local_player(h.world()).unwrap().position.floor().as_ivec3();
-    // The cell of the wall at the height of the eyes, so that the portal is centred on them
-    let wall = |h: &mut Harness, at: IVec3| {
-        let world = h.world_mut();
-        let eyes = world
-            .query_filtered::<&Transform, With<CameraController>>()
-            .single(world)
-            .unwrap()
-            .translation;
-        IVec3::new(at.x, eyes.y.floor() as i32, at.z - 8)
-    };
-    let wall_here = wall(&mut h, here);
-    assert!((here.y - 1..=here.y + 3).contains(&wall_here.y));
-    h.command(WALL);
-    h.wait_until("the wall", SERVER, |w| {
-        w.resource::<ClientWorldMap>()
-            .blocks
-            .get_block(wall_here)
-            .is_some()
-    });
-    h.aim_at(wall_here.as_vec3() + Vec3::new(0.5, 0.5, 1.0), wall_here);
-    hold_click(&mut h, &L::marker::<Hotbar>(), MouseButton::Right, 3);
-    h.wait_until("the orange portal", SERVER, |w| {
-        own_portal(w, PortalColor::Orange).is_some()
-    });
+    shoot_a_portal(&mut h, PortalColor::Orange);
     // The front of the sand, below the eyes
     let sand = here + IVec3::new(0, 0, -3);
     h.command(LANDMARK);
@@ -1631,20 +1515,7 @@ fn the_view_through_a_portal_reaches_a_far_place() {
         .is_none());
 
     // The blue portal on a wall to the north of the far place, facing the player
-    let there = local_player(h.world()).unwrap().position.floor().as_ivec3();
-    let wall_there = wall(&mut h, there);
-    h.command(WALL);
-    h.wait_until("the far wall", SERVER, |w| {
-        w.resource::<ClientWorldMap>()
-            .blocks
-            .get_block(wall_there)
-            .is_some()
-    });
-    h.aim_at(wall_there.as_vec3() + Vec3::new(0.5, 0.5, 1.0), wall_there);
-    hold_click(&mut h, &L::marker::<Hotbar>(), MouseButton::Left, 3);
-    h.wait_until("the blue portal", SERVER, |w| {
-        own_portal(w, PortalColor::Blue).is_some()
-    });
+    let wall_there = shoot_a_portal(&mut h, PortalColor::Blue);
 
     // The server sends the chunks around the orange portal, 10 chunks away
     h.wait_until("the sand, through the portal", SERVER, |w| {
@@ -1678,21 +1549,9 @@ fn the_view_through_a_portal_reaches_a_far_place() {
     h.hide_the_wind_rivers();
 
     let shot = h.screenshot();
-    keep(
-        &shot,
-        "the_view_through_a_portal_reaches_a_far_place",
-        "far_place",
-    );
     h.snapshot("through_the_blue_portal_to_a_far_place");
-    let world = h.world_mut();
-    let active: Vec<PortalColor> = world
-        .query::<(&PortalCamera, &Camera, Has<crate::portal::camera::Dormant>)>()
-        .iter(world)
-        .filter(|(_, camera, dormant)| camera.is_active && !dormant)
-        .map(|(portal, ..)| portal.color)
-        .collect();
     // The orange portal, 10 chunks away, faces the player too, but beyond its fog
-    assert_eq!(active, [PortalColor::Blue]);
+    assert_eq!(drawing(h.world_mut()), [(PortalColor::Blue, 1)]);
 
     // The south face of the sand, seen through the blue portal: where it would be in front of
     // the blue portal, as it is in front of the orange one
@@ -1764,11 +1623,7 @@ fn the_view_through_a_portal_reaches_a_far_place() {
     }
     h.frames(10);
     let shot = h.screenshot();
-    keep(
-        &shot,
-        "the_view_through_a_portal_reaches_a_far_place",
-        "far_place_night",
-    );
+    save_shot(&shot, "far_place_night");
     let night = h.sky();
     assert!(night.max_element() < 40.0, "not a night sky: {night}");
     around_the_wall(&shot, night);
@@ -1834,11 +1689,7 @@ fn the_view_through_a_portal_reaches_a_far_place() {
     let direction = toward(sun(h.world_mut()));
     let at = on_screen(&mut h, eyes + direction * 100.0);
     let shot = h.screenshot();
-    keep(
-        &shot,
-        "the_view_through_a_portal_reaches_a_far_place",
-        "far_place_sun",
-    );
+    save_shot(&shot, "far_place_sun");
     assert!(blue.signed_distance(eyes + direction * 10.0) < 0.0);
     // Beside the crosshair, on the disk of the sun, which is drawn so bright that it shows white:
     // where the disk shows whitest round it, as the sun moves on while the picture is read back.
@@ -1867,8 +1718,6 @@ fn the_view_through_a_portal_reaches_a_far_place() {
 const FLOOR_COURSE: &str = "/probe fill -6 -3 -9 8 -3 6 stone 6 -2 -2 6 0 -1 stone";
 const PILLAR: &str = "/probe fill 2 -2 -2 2 0 -1 gold_block";
 
-const FALLING: &str = "falling_through_a_floor_portal_comes_out_of_a_wall";
-
 /// In solo, the player hovers over a platform, shoots its orange portal on a wall and its blue
 /// one on the platform under it: looking down at the blue portal, it sees out of the wall, a
 /// pillar of gold standing in front of it. Then it stops flying, falls into the floor and comes
@@ -1877,28 +1726,7 @@ const FALLING: &str = "falling_through_a_floor_portal_comes_out_of_a_wall";
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn falling_through_a_floor_portal_comes_out_of_a_wall() {
-    let folder = GameFolder::new()
-        .with_world("FloorCourse")
-        .with_player("FloorCourse", "Tester", |player| {
-            player.position = Vec3::new(0.5, 120.9, 0.5);
-            player.game_mode = shared::players::game_mode::GameMode::Creative;
-            player.is_flying = true;
-            player
-                .inventory
-                .inner
-                .insert(0, stack(ItemId::PortalGun, 1));
-        })
-        .with_probe();
-    let mut h = enter_world(folder, "FloorCourse");
-    h.wait_until("the gun in the hand", SERVER, |w| {
-        slot(w, 0) == Some((ItemId::PortalGun, 1))
-    });
-    h.wait_until("the player in the air", SERVER, |w| {
-        local_player(w).is_some_and(|player| {
-            let map = &w.resource::<ClientWorldMap>().blocks;
-            player.is_flying && shared::players::movement::is_terrain_loaded(player.position, map)
-        })
-    });
+    let mut h = flying_with_the_gun(GameFolder::new(), "FloorCourse", 120.9);
     h.set_time("day");
     let start = local_player(h.world()).unwrap().position.floor().as_ivec3();
     h.command(FLOOR_COURSE);
@@ -1952,7 +1780,7 @@ fn falling_through_a_floor_portal_comes_out_of_a_wall() {
     h.frames(10);
     let at = on_screen(&mut h, centre);
     let shot = h.screenshot();
-    keep(&shot, FALLING, "through_the_floor_portal");
+    save_shot(&shot, "through_the_floor_portal");
     assert_eq!(
         drawing(h.world_mut()).first(),
         Some(&(PortalColor::Blue, 1))
@@ -2036,7 +1864,7 @@ fn falling_through_a_floor_portal_comes_out_of_a_wall() {
     // On the platform, west of the wall, landed with no more than the speed it flew out at,
     // which the ground brakes from there (`movement::brake_on_the_ground`)
     let shot = h.screenshot();
-    keep(&shot, FALLING, "out_of_the_wall");
+    save_shot(&shot, "out_of_the_wall");
     let player = local_player(h.world()).unwrap();
     assert!(player.on_ground, "{:?}", trace.last());
     assert!(
@@ -2072,28 +1900,7 @@ fn solid_at(w: &World, point: Vec3) -> bool {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn falling_out_of_a_ceiling_portal_the_eye_is_never_drawn_in_the_ceiling() {
-    let folder = GameFolder::new()
-        .with_world("CeilingCourse")
-        .with_player("CeilingCourse", "Tester", |player| {
-            player.position = Vec3::new(0.5, 120.9, 0.5);
-            player.game_mode = shared::players::game_mode::GameMode::Creative;
-            player.is_flying = true;
-            player
-                .inventory
-                .inner
-                .insert(0, stack(ItemId::PortalGun, 1));
-        })
-        .with_probe();
-    let mut h = enter_world(folder, "CeilingCourse");
-    h.wait_until("the gun in the hand", SERVER, |w| {
-        slot(w, 0) == Some((ItemId::PortalGun, 1))
-    });
-    h.wait_until("the player in the air", SERVER, |w| {
-        local_player(w).is_some_and(|player| {
-            let map = &w.resource::<ClientWorldMap>().blocks;
-            player.is_flying && shared::players::movement::is_terrain_loaded(player.position, map)
-        })
-    });
+    let mut h = flying_with_the_gun(GameFolder::new(), "CeilingCourse", 120.9);
     h.set_time("day");
     let start = local_player(h.world()).unwrap().position.floor().as_ivec3();
     h.command(CEILING_COURSE);
@@ -2258,16 +2065,8 @@ fn the_body_is_not_drawn(h: &mut Harness, frame: u32) {
         h.frames(3);
         let shown_again = h.screenshot();
         assert_eq!(position(h), held, "the player was not held");
-        keep(
-            &shown,
-            CEILING,
-            &format!("drawn_through_{index}_body_shown"),
-        );
-        keep(
-            &hidden,
-            CEILING,
-            &format!("drawn_through_{index}_body_hidden"),
-        );
+        save_shot(&shown, &format!("drawn_through_{index}_body_shown"));
+        save_shot(&hidden, &format!("drawn_through_{index}_body_hidden"));
         // The body's pixels: those the hidden body changes from the pictures before and after
         // it, which agree. Not what changes meanwhile anyway: the shadows as the sun goes on,
         // the map
@@ -2288,7 +2087,7 @@ fn the_body_is_not_drawn(h: &mut Harness, frame: u32) {
                 *hidden
             }
         });
-        keep(&body, CEILING, &format!("drawn_through_{index}_body"));
+        save_shot(&body, &format!("drawn_through_{index}_body"));
         let differing = body
             .pixels()
             .zip(hidden.pixels())
@@ -2337,14 +2136,10 @@ fn hold_the_player_now(h: &mut Harness) {
         .curr_time_ms = u64::MAX / 2;
 }
 
-const CEILING: &str = "falling_out_of_a_ceiling_portal_the_eye_is_never_drawn_in_the_ceiling";
-
 /// A command of the probe's mod that builds from the block its author is in: a stone platform 3
 /// blocks down, with a hole 4 blocks north on a stone below it, and on it a stone wall 2 wide
 /// and 3 high, 5 blocks west and 8 north, its face to the east.
 const THROW_COURSE: &str = "/probe fill -8 -3 -10 6 -3 -5 stone -8 -3 -3 6 -3 4 stone -8 -3 -4 -1 -3 -4 stone 1 -3 -4 6 -3 -4 stone 0 -4 -4 0 -4 -4 stone -5 -2 -8 -5 0 -7 stone";
-
-const THROWN: &str = "an_item_thrown_into_a_floor_portal_comes_out_of_a_wall";
 
 /// Where the dropped items are drawn.
 fn shown_items(w: &mut World) -> Vec<Vec3> {
@@ -2382,12 +2177,7 @@ fn an_item_thrown_into_a_floor_portal_comes_out_of_a_wall() {
     h.wait_until("the gun in the hand", SERVER, |w| {
         slot(w, 0) == Some((ItemId::PortalGun, 1))
     });
-    h.wait_until("the player in the air", SERVER, |w| {
-        local_player(w).is_some_and(|player| {
-            let map = &w.resource::<ClientWorldMap>().blocks;
-            player.is_flying && shared::players::movement::is_terrain_loaded(player.position, map)
-        })
-    });
+    h.wait_until("the player in the air", SERVER, in_the_air);
     h.set_time("day");
     let start = local_player(h.world()).unwrap().position.floor().as_ivec3();
     h.command(THROW_COURSE);
@@ -2525,10 +2315,8 @@ fn an_item_thrown_into_a_floor_portal_comes_out_of_a_wall() {
         "{rest}"
     );
     let shot = h.screenshot();
-    keep(&shot, THROWN, "thrown");
+    save_shot(&shot, "thrown");
 }
-
-const SHOT: &str = "the_shot_flies_to_the_wall_and_the_portal_opens_where_it_lands";
 
 /// The ages and flight times of the bolts in the world.
 fn bolts(w: &World) -> Vec<(f32, f32)> {
@@ -2563,18 +2351,8 @@ fn the_shot_flies_to_the_wall_and_the_portal_opens_where_it_lands() {
     h.wait_until("the gun in the hand", SERVER, |w| {
         slot(w, 0) == Some((ItemId::PortalGun, 1))
     });
-    h.wait_until("the player on the ground", SERVER, |w| {
-        local_player(w).is_some_and(|player| {
-            let ground = w
-                .resource::<ClientWorldMap>()
-                .blocks
-                .get_height_ground(player.position);
-            player.on_ground && ground > 0 && player.position.y < ground as f32 + 2.5
-        })
-    });
-    h.frames(30);
+    let centre = standing_cell(&mut h);
     h.set_time("day");
-    let centre = local_player(h.world()).unwrap().position.floor().as_ivec3();
     h.command(WALLS);
     let north = centre + IVec3::new(0, 11, -8);
     h.wait_until("the wall", SERVER, |w| {
@@ -2606,7 +2384,7 @@ fn the_shot_flies_to_the_wall_and_the_portal_opens_where_it_lands() {
     h.frames(3);
     let on = on_screen(&mut h, at);
     let shot = h.screenshot();
-    keep(&shot, SHOT, "mid_flight");
+    save_shot(&shot, "mid_flight");
     assert!(bolt_blue_near(&shot, on), "no bolt at {on}");
     assert_eq!(
         portal_drawings(h.world()),
@@ -2636,13 +2414,13 @@ fn the_shot_flies_to_the_wall_and_the_portal_opens_where_it_lands() {
     h.world_mut().resource_mut::<Time<Virtual>>().pause();
     h.world_mut().insert_resource(TimeUpdateStrategy::Automatic);
     let shot = h.screenshot();
-    keep(&shot, SHOT, "sparks");
+    save_shot(&shot, "sparks");
     h.world_mut().resource_mut::<Time<Virtual>>().unpause();
 
     // The trail shrinks into the wall, and the bolt is gone
     h.wait_until("the bolt gone", SERVER, |w| bolts(w).is_empty());
     h.frames(5);
-    keep(&h.screenshot(), SHOT, "opened");
+    save_shot(&h.screenshot(), "opened");
 
     // Another player's shot, from the west below, refused: seen across the view, halfway,
     // without the shaders and with them, where it glows
@@ -2672,7 +2450,7 @@ fn the_shot_flies_to_the_wall_and_the_portal_opens_where_it_lands() {
         let on = on_screen(&mut h, at);
         let shot = h.screenshot();
         let name = format!("across_{quality:?}").to_lowercase();
-        keep(&shot, SHOT, &name);
+        save_shot(&shot, &name);
         assert!(
             orange_near(&shot, on),
             "{quality:?}: no orange bolt at {on}"
@@ -2701,24 +2479,9 @@ fn near(shot: &RgbImage, at: Vec2, wanted: impl Fn([i32; 3]) -> bool) -> bool {
     })
 }
 
-/// What the haze costs on the GPU with 1, 2 and 3 pairs of portals in view, render distance 8,
-/// recursion 1: the facing portals, and up to two more pairs beside them on the same walls,
-/// each of another player, so that 1 to 3 portal cameras draw. Each camera draws only its own
-/// layer of haze, but Bevy marches every volume in every view, and the shader leaves the others
-/// out at once: each count of pairs is timed with the haze and without (no `VolumetricLight`),
-/// and with 3 pairs, with 8 more volumes no camera draws, which is what leaving a volume out
-/// costs a view. In turns over several rounds; the GPU time of each frame is read back as the
-/// GPU finishes it (`record_gpu_frames`). Needs the GPU of the machine:
-/// `BENCH_GPU=1 BENCH_GPU_TIMES=1 BENCH_SHADERS=high cargo test -p client --release
-/// e2e::portals::bench_portal_haze_per_pair -- --ignored --nocapture`, `ultra` for Ultra.
-#[test]
-#[ignore = "benchmark: run it in release with --ignored"]
-fn bench_portal_haze_per_pair() {
-    use crate::portal::PortalRecursion;
-    use crate::world::rendering::bench::GPU_FRAMES_MS;
-    use crate::world::rendering::volumetric_fog::HazePerCamera;
-    use bevy::light::{FogVolume, VolumetricLight};
-
+/// The facing portals drawn on the GPU of the machine into an image, render distance 8, for a
+/// bench that reads its times back: the blue portal, and the shaders `BENCH_SHADERS` asks.
+fn facing_gpu_bench() -> (Harness, Portal, ShaderQuality) {
     assert!(
         std::env::var_os("BENCH_GPU").is_some() && std::env::var_os("BENCH_GPU_TIMES").is_some(),
         "BENCH_GPU=1 BENCH_GPU_TIMES=1"
@@ -2738,6 +2501,28 @@ fn bench_portal_haze_per_pair() {
     let blue = build_facing_scene(&mut h);
     let target = h.target.clone();
     h.set_camera_targets(RenderTarget::Image(target.into()));
+    (h, blue, shaders)
+}
+
+/// What the haze costs on the GPU with 1, 2 and 3 pairs of portals in view, render distance 8,
+/// recursion 1: the facing portals, and up to two more pairs beside them on the same walls,
+/// each of another player, so that 1 to 3 portal cameras draw. Each camera draws only its own
+/// layer of haze, but Bevy marches every volume in every view, and the shader leaves the others
+/// out at once: each count of pairs is timed with the haze and without (no `VolumetricLight`),
+/// and with 3 pairs, with 8 more volumes no camera draws, which is what leaving a volume out
+/// costs a view. In turns over several rounds; the GPU time of each frame is read back as the
+/// GPU finishes it (`record_gpu_frames`). Needs the GPU of the machine:
+/// `BENCH_GPU=1 BENCH_GPU_TIMES=1 BENCH_SHADERS=high cargo test -p client --release
+/// e2e::portals::bench_portal_haze_per_pair -- --ignored --nocapture`, `ultra` for Ultra.
+#[test]
+#[ignore = "benchmark: run it in release with --ignored"]
+fn bench_portal_haze_per_pair() {
+    use crate::portal::PortalRecursion;
+    use crate::world::rendering::bench::GPU_FRAMES_MS;
+    use crate::world::rendering::volumetric_fog::HazePerCamera;
+    use bevy::light::{FogVolume, VolumetricLight};
+
+    let (mut h, blue, shaders) = facing_gpu_bench();
     h.world_mut().insert_resource(PortalRecursion(1));
     // The other pairs, 3 blocks east and west of the first, on the same walls, each orange
     // portal a block further out than its blue one: their cameras stand apart (cameras that
@@ -2906,25 +2691,7 @@ fn bench_portal_weather_and_haze() {
     use bevy::light::VolumetricFog;
     use shared::world::WeatherKind;
 
-    assert!(
-        std::env::var_os("BENCH_GPU").is_some() && std::env::var_os("BENCH_GPU_TIMES").is_some(),
-        "BENCH_GPU=1 BENCH_GPU_TIMES=1"
-    );
-    let shaders = match std::env::var("BENCH_SHADERS").as_deref() {
-        Ok("ultra") => ShaderQuality::Ultra,
-        _ => ShaderQuality::High,
-    };
-    let folder = GameFolder::new()
-        .with_file("video.ron", "(render_distance: 8)")
-        .with_world("Facing");
-    let options = Options {
-        shaders: Some(shaders),
-        ..default()
-    };
-    let mut h = enter_world_with(folder, "Facing", options);
-    build_facing_scene(&mut h);
-    let target = h.target.clone();
-    h.set_camera_targets(RenderTarget::Image(target.into()));
+    let (mut h, ..) = facing_gpu_bench();
     h.world_mut()
         .insert_resource(HeldWeather(ClientWeather::settled(WeatherKind::Clear)));
     h.app.add_systems(

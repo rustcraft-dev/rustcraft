@@ -1,8 +1,7 @@
-//! The seam of a crossing, and the player's own view by a portal (`.superpowers/sdd/portals/
-//! seam-diagnosis.md`): the view through a portal from an eye just in front of it, against the
-//! view straight from the same eye carried through the portal (`Portals::through`), as the
-//! player sees them on the last frame before it walks through and on the first after. Each test
-//! saves its pictures, their differences and its measures into
+//! The seam of a crossing, and the player's own view by a portal: the view through a portal from
+//! an eye just in front of it, against the view straight from the same eye carried through the
+//! portal (`Portals::through`), as the player sees them on the last frame before it walks through
+//! and on the first after. Each test saves its pictures, their differences and its measures into
 //! `.superpowers/sdd/portals/seam-screens/`, and is ignored: each takes minutes.
 //!
 //! Two kinds. The gates check: a close twin, one 6 and one 21 chunks away are crossed without a
@@ -10,8 +9,8 @@
 //! the sky the chunks fade into is the sky at the horizon (`horizon_*`) and follows the hour
 //! (`the_sky_follows_*`). The diagnoses (`seam_*` but `*_is_seamless`) measure, with some
 //! suspects of the seam turned off one by one, and check little. Run them all, two at most at
-//! once (with three, a server timed out), in under three hours (167 minutes in the last run,
-//! 63 tests), with `cargo test -p client e2e::portal_seam -- --ignored
+//! once (with three, a server timed out), in under three hours (52 tests; 167 minutes in the
+//! last run, of 63), with `cargo test -p client e2e::portal_seam -- --ignored
 //! --test-threads=2`, or, before a merge, a gate of each kind and those of the approach, 12
 //! tests in about 18 minutes (1053 s in the last run), with
 //! `cargo test -p client -- --ignored --test-threads=2 --exact
@@ -36,7 +35,6 @@ use std::io::Write as _;
 use std::path::PathBuf;
 
 use bevy::anti_alias::taa::TemporalAntiAliasing;
-use bevy::light::ShadowFilteringMethod;
 use bevy::light::{NotShadowCaster, VolumetricLight};
 use bevy::math::Affine3A;
 use bevy::pbr::ScreenSpaceAmbientOcclusion;
@@ -54,6 +52,7 @@ use shared::{DAY_DURATION_IN_TICKS, NOON_IN_DAY};
 use super::game::{enter_world_with, hold_click, slot};
 use super::harness::{scaled, Harness, Options, SERVER};
 use super::locator::Locator as L;
+use super::portal_worlds::shoot_a_portal;
 use super::portals::{local_player, look, own_portal, WALL};
 use super::seed::GameFolder;
 use crate::camera::{CameraController, FOV_DEGREES};
@@ -89,10 +88,6 @@ struct Pinned {
     eye: Option<Transform>,
     /// Whether the portal cameras get the fog of the player's camera, not their own shorter one.
     portal_fog_as_main: bool,
-    /// Whether the portal cameras draw no fog at all, to see what lies in theirs.
-    portal_fog_off: bool,
-    /// Whether the player's camera draws no fog at all.
-    main_fog_off: bool,
     /// The tick the clock stays at: it moves with the wall clock, so that otherwise the sun,
     /// and the shadows, moved by as much as lavapipe was slow between two pictures.
     tick: Option<(Hour, u64)>,
@@ -141,26 +136,14 @@ fn pin_eye(pinned: Res<Pinned>, mut cameras: Query<&mut Transform, With<CameraCo
 /// After `place_portal_cameras`, which runs before the propagation of the transforms.
 fn portal_fog_as_main(
     pinned: Res<Pinned>,
-    mut main: Query<&mut DistanceFog, (With<CameraController>, Without<PortalCamera>)>,
+    main: Query<&DistanceFog, (With<CameraController>, Without<PortalCamera>)>,
     mut portals: Query<&mut DistanceFog, (With<PortalCamera>, Without<CameraController>)>,
 ) {
-    let Ok(mut main) = main.single_mut() else {
+    let Ok(main) = main.single() else {
         return;
     };
-    if pinned.main_fog_off {
-        main.falloff = FogFalloff::Linear {
-            start: 1e4,
-            end: 2e4,
-        };
-    }
-    let main = main.clone();
     for mut fog in &mut portals {
-        if pinned.portal_fog_off {
-            fog.falloff = FogFalloff::Linear {
-                start: 1e4,
-                end: 2e4,
-            };
-        } else if pinned.portal_fog_as_main {
+        if pinned.portal_fog_as_main {
             *fog = main.clone();
         }
     }
@@ -426,6 +409,17 @@ fn out_dir() -> PathBuf {
     dir
 }
 
+/// Adds `text` to the end of the file `name` of `out_dir`.
+fn append(name: &str, text: &str) {
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(out_dir().join(name))
+        .unwrap()
+        .write_all(text.as_bytes())
+        .unwrap();
+}
+
 /// A map of the classes of `pixels`, from dark (near) to light (far), the sky white.
 fn class_image(pixels: &[(u32, u32, usize)]) -> GrayImage {
     let mut image = GrayImage::new(WIDTH, HEIGHT);
@@ -453,18 +447,13 @@ fn record(
 
 /// Appends `rows` to `results.tsv`, and prints them.
 fn write_rows(case: &str, variant: &str, rows: &[Row]) {
-    let mut file = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(out_dir().join("results.tsv"))
-        .unwrap();
     let mut text = String::new();
     for (class, n, mean, p95, max, lighter, median) in rows {
         text += &format!(
             "{case}\t{variant}\t{class}\t{n}\t{mean:.2}\t{p95:.1}\t{max:.1}\t{lighter:+.2}\t{median:.2}\n"
         );
     }
-    file.write_all(text.as_bytes()).unwrap();
+    append("results.tsv", &text);
     print!("{text}");
 }
 
@@ -722,22 +711,6 @@ impl Crossing {
         record(&self.case, "baseline", &a, &b, &self.pixels)
     }
 
-    /// `measure_steady`, recorded as `variant`.
-    fn measure_steady_as(&self, h: &mut Harness, variant: &str) -> Vec<Row> {
-        let a = steady_shots(h, self.before, self.hour);
-        let b = steady_shots(h, self.after, self.hour);
-        record(
-            &self.case,
-            &format!("{variant}_noise"),
-            &b[0],
-            &b[1],
-            &self.pixels,
-        );
-        let (a, b) = (mean_picture(&a), mean_picture(&b));
-        save(&self.case, variant, &a, &b, true);
-        record(&self.case, variant, &a, &b, &self.pixels)
-    }
-
     /// Turns off each suspect alone, measuring the seam each time.
     fn toggles_alone(&self, h: &mut Harness, quality: ShaderQuality) {
         pinned(h).portal_fog_as_main = true;
@@ -770,12 +743,12 @@ impl Crossing {
         pinned(h).portal_fog_as_main = true;
         take::<VolumetricLight>(h, false);
         self.measure(h, "fog_godrays", true);
-        remove_from_all::<ScreenSpaceAmbientOcclusion>(h);
+        take::<ScreenSpaceAmbientOcclusion>(h, false);
         self.measure(h, "fog_godrays_ssao", false);
-        remove_from_main::<TemporalAntiAliasing>(h);
-        remove_from_main::<TemporalJitter>(h);
+        take::<TemporalAntiAliasing>(h, true);
+        take::<TemporalJitter>(h, true);
         self.measure(h, "fog_godrays_ssao_taa", false);
-        remove_from_main::<Bloom>(h);
+        take::<Bloom>(h, true);
         self.measure(h, "fog_godrays_ssao_taa_bloom", true);
     }
 }
@@ -811,22 +784,6 @@ fn describe_cameras(h: &mut Harness) {
     }
 }
 
-/// Shows or hides the horizon skirt (`shaders.rs`).
-fn show_skirt(h: &mut Harness, shown: bool) {
-    let world = h.world_mut();
-    let skirts: Vec<Entity> = world
-        .query_filtered::<Entity, With<MeshMaterial3d<crate::world::rendering::shaders::HorizonMaterial>>>()
-        .iter(world)
-        .collect();
-    for skirt in skirts {
-        world.entity_mut(skirt).insert(if shown {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
-    }
-}
-
 /// Takes `T` away from the player's camera (`main`) or from every camera, and returns it.
 fn take<T: Component + Clone>(h: &mut Harness, main: bool) -> Vec<(Entity, T)> {
     let world = h.world_mut();
@@ -846,26 +803,6 @@ fn give_back<T: Component>(h: &mut Harness, taken: Vec<(Entity, T)>) {
     let world = h.world_mut();
     for (entity, component) in taken {
         world.entity_mut(entity).insert(component);
-    }
-}
-
-fn remove_from_main<T: Component>(h: &mut Harness) {
-    let world = h.world_mut();
-    let main = world
-        .query_filtered::<Entity, With<CameraController>>()
-        .single(world)
-        .unwrap();
-    world.entity_mut(main).remove::<T>();
-}
-
-fn remove_from_all<T: Component>(h: &mut Harness) {
-    let world = h.world_mut();
-    let cameras: Vec<Entity> = world
-        .query_filtered::<Entity, With<Camera3d>>()
-        .iter(world)
-        .collect();
-    for camera in cameras {
-        world.entity_mut(camera).remove::<T>();
     }
 }
 
@@ -895,13 +832,7 @@ fn walk(h: &mut Harness, case: &str, portal: &Portal, through: Affine3A, pitch: 
     }
     let line = format!("{case}\twalk\t{}\n", changes.join(" "));
     print!("{line}");
-    std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(out_dir().join("walks.tsv"))
-        .unwrap()
-        .write_all(line.as_bytes())
-        .unwrap();
+    append("walks.tsv", &line);
 }
 
 fn quality_name(quality: ShaderQuality) -> String {
@@ -953,10 +884,10 @@ fn options() -> Options {
     }
 }
 
-/// Waits for every chunk within the render distance of the chunk at `center` to have its
-/// columns, and for them to be meshed.
-fn wait_for_terrain(h: &mut Harness, center: Vec3) {
-    let reach = RENDER_DISTANCE as i32 - 1;
+/// Waits for every chunk within `render_distance` of the chunk at `center` to have its columns,
+/// and for them to be meshed.
+fn wait_for_terrain(h: &mut Harness, center: Vec3, render_distance: u32) {
+    let reach = render_distance as i32 - 1;
     h.wait_until("the terrain", SERVER, |w| {
         let map = &w.resource::<ClientWorldMap>().blocks;
         (-reach..=reach).all(|cx| {
@@ -1010,7 +941,7 @@ fn close_seam(quality: ShaderQuality, hour: Hour, test: Test, clouds: bool) {
     let player = Vec3::new(-60.5, 140.9, 4.5);
     let mut h = enter_world_with(folder("Seam", player, clouds, false), "Seam", options());
     install(&mut h);
-    wait_for_terrain(&mut h, player.with_y(0.0));
+    wait_for_terrain(&mut h, player.with_y(0.0), RENDER_DISTANCE);
     let blue_y = ground(&h, -20, 12, 19) + 1;
     let blue = Portal {
         owner: 1,
@@ -1155,67 +1086,7 @@ fn close_seam(quality: ShaderQuality, hour: Hour, test: Test, clouds: bool) {
                     lines.push(line);
                 }
             }
-            let mut file = std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(out_dir().join("rain_veil.tsv"))
-                .unwrap();
-            for line in lines {
-                writeln!(file, "{line}").unwrap();
-            }
-        }
-        Test::Shadows => {
-            crossing.case += "_shadows";
-            // Each filter of the shadows on every camera, or as built: the portal cameras'
-            // Gaussian, the player's temporal with TAA. A diagnosis, with no threshold: at Medium
-            // and High noon, every filter, and no shadows at all, measured the same, within the
-            // noise (lot 12 report)
-            let filters = |h: &mut Harness, filter: Option<ShadowFilteringMethod>| {
-                let world = h.world_mut();
-                let cameras: Vec<(Entity, bool)> = world
-                    .query_filtered::<(Entity, Has<PortalCamera>), With<Camera3d>>()
-                    .iter(world)
-                    .collect();
-                for (camera, portal) in cameras {
-                    let method = filter.unwrap_or(if portal {
-                        ShadowFilteringMethod::Gaussian
-                    } else {
-                        ShadowFilteringMethod::Temporal
-                    });
-                    world.entity_mut(camera).insert(method);
-                }
-            };
-            // The crossing, and from the portal camera's own eye, so that only how the two
-            // cameras draw differs, not where they stand (the pixels classed as seen after)
-            let same_eye = Crossing {
-                case: crossing.case.clone(),
-                after: carried(through, &before),
-                pixels: crossing.pixels.clone(),
-                ..crossing
-            };
-            // The first measure of a run differs from the next ones by more than the filters
-            // do (lot 12 report): it is left out, and the filters are measured in turn
-            crossing.measure_steady_as(&mut h, "warm_up");
-            for round in 0..3 {
-                for (name, filter) in [
-                    ("as_built", None),
-                    ("temporal", Some(ShadowFilteringMethod::Temporal)),
-                    ("gaussian", Some(ShadowFilteringMethod::Gaussian)),
-                    ("hardware", Some(ShadowFilteringMethod::Hardware2x2)),
-                ] {
-                    filters(&mut h, filter);
-                    crossing.measure_steady_as(&mut h, &format!("{name}_{round}"));
-                    same_eye.measure_steady_as(&mut h, &format!("same_eye_{name}_{round}"));
-                }
-            }
-            filters(&mut h, None);
-            let world = h.world_mut();
-            let mut lights = world.query::<&mut DirectionalLight>();
-            for mut light in lights.iter_mut(world) {
-                light.shadow_maps_enabled = false;
-            }
-            crossing.measure_steady_as(&mut h, "no_shadows");
-            same_eye.measure_steady_as(&mut h, "same_eye_no_shadows");
+            append("rain_veil.tsv", &(lines.join("\n") + "\n"));
         }
         Test::Lightning => {
             // A strike 40 blocks out of the twin, at the brightest of its first stroke, under a
@@ -1401,9 +1272,6 @@ enum Test {
     /// above, the portal camera above the layer, and from within it, against the view straight
     /// from where the portal camera stands.
     FromAbove,
-    /// The seam from the portal camera's own eye, under each filter of the shadows, and without
-    /// shadows.
-    Shadows,
     /// The seam, whose median must stay under `SEAMLESS` from 32 to 96 blocks, and with the haze
     /// past 96 blocks too, and whose mean, with the haze, under `SKY_SEAMLESS` in the sky and
     /// `SCREEN_SEAMLESS` over all.
@@ -1440,12 +1308,10 @@ close_seam! {
     seam_close_high_dusk_together: High, Dusk, Together, false;
     seam_close_high_noon_clouds: High, Noon, Baseline, true;
     seam_close_high_noon_late_portals: High, Noon, LatePortals, false;
-    seam_close_medium_noon_shadows: Medium, Noon, Shadows, false;
     seam_close_high_dusk_from_above: High, Dusk, FromAbove, false;
     seam_close_high_noon_lightning: High, Noon, Lightning, false;
     seam_close_off_night_lightning: Off, Night, Lightning, false;
     seam_close_high_noon_from_above: High, Noon, FromAbove, false;
-    seam_close_high_noon_shadows: High, Noon, Shadows, false;
     seam_close_high_noon_rain_veil: High, Noon, RainVeil, false;
     seam_close_medium_noon_rain_veil: Medium, Noon, RainVeil, false;
 }
@@ -1491,242 +1357,6 @@ close_seam_regression! {
     seam_close_high_dusk_is_seamless: High, Dusk;
 }
 
-/// How far south the player flies from the orange portal to place the blue one: 16 chunks, beyond
-/// its own reach (its render distance and the margin) and that of the chunks sent around the
-/// twin (`PORTAL_VIEW_RADIUS`).
-const FAR_FLIGHT: f32 = 256.0;
-
-/// How many chunks the client holds.
-fn chunks(h: &Harness) -> usize {
-    h.world()
-        .resource::<ClientWorldMap>()
-        .blocks
-        .chunk_positions()
-        .count()
-}
-
-/// The far twin of lot 4, with the portal gun, as the server knows the portals: in the air, the
-/// orange portal on a wall at the start, the blue one 16 chunks south, both facing south.
-/// Through the blue one, the player sees south from the orange one, where the server has sent
-/// it only the chunks within `PORTAL_VIEW_RADIUS` of it. The picture through the portal is taken
-/// from an eye just in front of the blue portal; then the player flies through it for real, and
-/// the picture straight is taken from the same eye carried through, on the first frames after
-/// the crossing and as the chunks around come.
-fn far_seam(quality: ShaderQuality, hour: Hour) {
-    let start = Vec3::new(-60.5, 110.9, 0.5);
-    let mut h = enter_world_with(folder("Far", start, false, true), "Far", options());
-    install(&mut h);
-    h.wait_until("the gun in the hand", SERVER, |w| {
-        slot(w, 0) == Some((ItemId::PortalGun, 1))
-    });
-    let in_the_air = |w: &World| {
-        local_player(w).is_some_and(|player| {
-            let map = &w.resource::<ClientWorldMap>().blocks;
-            player.is_flying && shared::players::movement::is_terrain_loaded(player.position, map)
-        })
-    };
-    h.wait_until("the player in the air", SERVER, in_the_air);
-    let look = |h: &mut Harness, yaw: f32| {
-        let world = h.world_mut();
-        let mut controller = world
-            .query::<&mut CameraController>()
-            .single_mut(world)
-            .unwrap();
-        controller.angle_x = yaw;
-        controller.angle_y = 0.0;
-    };
-    let eyes = |h: &mut Harness| {
-        let world = h.world_mut();
-        world
-            .query_filtered::<&Transform, With<CameraController>>()
-            .single(world)
-            .unwrap()
-            .translation
-    };
-    let place = |h: &mut Harness, button: MouseButton, color: PortalColor| {
-        let here = local_player(h.world()).unwrap().position.floor().as_ivec3();
-        let wall = IVec3::new(here.x, eyes(h).y.floor() as i32, here.z - 8);
-        h.command(WALL);
-        h.wait_until("the wall", SERVER, |w| {
-            w.resource::<ClientWorldMap>()
-                .blocks
-                .get_block(wall)
-                .is_some()
-        });
-        h.aim_at(wall.as_vec3() + Vec3::new(0.5, 0.5, 1.0), wall);
-        hold_click(h, &L::marker::<Hotbar>(), button, 3);
-        h.wait_until("the portal", SERVER, |w| own_portal(w, color).is_some());
-    };
-    look(&mut h, 0.0);
-    place(&mut h, MouseButton::Right, PortalColor::Orange);
-    look(&mut h, 0.0);
-    let z0 = local_player(h.world()).unwrap().position.z;
-    h.key_down(KeyCode::KeyS);
-    h.wait_until("the far place", Duration::from_secs(600), |w| {
-        local_player(w).is_some_and(|player| player.position.z > z0 + FAR_FLIGHT)
-    });
-    h.key_up(KeyCode::KeyS);
-    h.frames(20);
-    h.wait_until("the player in the air", SERVER, in_the_air);
-    place(&mut h, MouseButton::Left, PortalColor::Blue);
-    let blue = own_portal(h.world(), PortalColor::Blue).unwrap();
-    let orange = own_portal(h.world(), PortalColor::Orange).unwrap();
-    h.wait_until("the chunks around the orange portal", SERVER, |w| {
-        w.resource::<ClientWorldMap>()
-            .blocks
-            .is_chunk_loaded(orange.chunk())
-    });
-    let through = h
-        .world()
-        .resource::<ClientWorldMap>()
-        .blocks
-        .portals()
-        .through(&blue)
-        .unwrap();
-    println!("blue {blue:?}, orange {orange:?}");
-    h.frames(120);
-    set_quality(&mut h, quality);
-
-    let case = format!(
-        "far_{}_{}",
-        quality_name(quality),
-        format!("{hour:?}").to_lowercase()
-    );
-    let pitch = -25f32.to_radians();
-    let before = eye_in_front(&blue, CROSSING, pitch);
-    let after = carried(through, &eye_in_front(&blue, -CROSSING, pitch));
-    let at_hour = |h: &mut Harness| {
-        set_hour(h, hour);
-        h.frames(3);
-    };
-    pinned(&mut h).eye = Some(before);
-    at_hour(&mut h);
-    let a = shot_at(&mut h, before, SETTLE);
-    describe_cameras(&mut h);
-    pinned(&mut h).portal_fog_as_main = true;
-    at_hour(&mut h);
-    let a_fog = shot_at(&mut h, before, SETTLE);
-    pinned(&mut h).portal_fog_as_main = false;
-    // What lies in the fog of the portal camera, and what without the horizon skirt
-    pinned(&mut h).portal_fog_off = true;
-    at_hour(&mut h);
-    let a_unfogged = shot_at(&mut h, before, SETTLE);
-    show_skirt(&mut h, false);
-    at_hour(&mut h);
-    let a_unfogged_no_skirt = shot_at(&mut h, before, SETTLE);
-    show_skirt(&mut h, true);
-    pinned(&mut h).portal_fog_off = false;
-    show_skirt(&mut h, false);
-    at_hour(&mut h);
-    let a_no_skirt = shot_at(&mut h, before, SETTLE);
-    show_skirt(&mut h, true);
-    for (name, shot) in [
-        ("unfogged", &a_unfogged),
-        ("unfogged_no_skirt", &a_unfogged_no_skirt),
-        ("no_skirt", &a_no_skirt),
-    ] {
-        shot.save(out_dir().join(format!("{case}_{name}_a.png")))
-            .unwrap();
-    }
-    // The chunks around the twin cast shadows, as those around the player do
-    let world = h.world_mut();
-    let shadowless: Vec<Entity> = world
-        .query_filtered::<Entity, With<NotShadowCaster>>()
-        .iter(world)
-        .collect();
-    println!("{} meshes cast no shadow", shadowless.len());
-    for entity in &shadowless {
-        world.entity_mut(*entity).remove::<NotShadowCaster>();
-    }
-    at_hour(&mut h);
-    let a_shadows = shot_at(&mut h, before, SETTLE);
-    let chunks_before = chunks(&h);
-
-    // Through, for real: toward the middle of the blue portal, level
-    pinned(&mut h).eye = None;
-    let player = local_player(h.world()).unwrap().position;
-    let target = Vec3::from(blue.frame().translation);
-    look(
-        &mut h,
-        (-(target.x - player.x)).atan2(-(target.z - player.z)),
-    );
-    h.frames(5);
-    let yaw = |h: &mut Harness| {
-        let world = h.world_mut();
-        world
-            .query::<&CameraController>()
-            .single(world)
-            .unwrap()
-            .angle_x
-    };
-    let facing = yaw(&mut h);
-    h.key_down(KeyCode::KeyW);
-    let mut frames = 0;
-    while (yaw(&mut h) - facing).abs() < 1.0 {
-        h.frames(1);
-        frames += 1;
-        assert!(
-            frames < 600,
-            "never went through: {:?}",
-            local_player(h.world()).map(|p| p.position)
-        );
-    }
-    h.key_up(KeyCode::KeyW);
-    // The first picture straight, on the frames right after the crossing
-    pinned(&mut h).eye = Some(after);
-    set_hour(&mut h, hour);
-    let first = h.screenshot();
-    let mut later = Vec::new();
-    let mut elapsed = 0;
-    for wait in [10, 20, 30, 60, 120, 240] {
-        h.frames(wait);
-        elapsed += wait;
-        at_hour(&mut h);
-        elapsed += 3;
-        later.push((elapsed, chunks(&h), h.screenshot()));
-    }
-    let (_, _, last) = later.last().unwrap();
-    let pixels = sample_pixels(&mut h, &after, Some((&before, &blue)));
-    class_image(&pixels)
-        .save(out_dir().join("far_classes.png"))
-        .unwrap();
-    save(&case, "baseline", &a, last, true);
-    record(&case, "baseline", &a, last, &pixels);
-    save(&case, "first_frame", &a, &first, true);
-    record(&case, "first_frame", &a, &first, &pixels);
-    save(&case, "fog_as_main", &a_fog, last, true);
-    record(&case, "fog_as_main", &a_fog, last, &pixels);
-    save(&case, "shadows", &a_shadows, last, true);
-    record(&case, "shadows", &a_shadows, last, &pixels);
-    record(&case, "popin_0", &first, last, &pixels);
-    for (frames, count, shot) in &later {
-        record(
-            &case,
-            &format!("popin_{frames}_{}chunks", count - chunks_before),
-            shot,
-            last,
-            &pixels,
-        );
-    }
-}
-
-macro_rules! far_seam {
-    ($($name:ident: $quality:ident, $hour:ident;)*) => {$(
-        #[test]
-        #[ignore = "a diagnosis: run it by hand"]
-        fn $name() {
-            far_seam(ShaderQuality::$quality, Hour::$hour);
-        }
-    )*};
-}
-
-far_seam! {
-    seam_far_off_noon: Off, Noon;
-    seam_far_high_noon: High, Noon;
-    seam_far_high_dusk: High, Dusk;
-    seam_far_ultra_noon: Ultra, Noon;
-}
-
 /// A command of the probe's mod: a wall of stone 8 blocks south of the player, 4 wide and 5
 /// high, its north face toward it.
 const SOUTH_WALL: &str = "/probe fill -2 -1 8 1 3 8 stone";
@@ -1748,8 +1378,23 @@ fn eyes(h: &mut Harness) -> Vec3 {
         .translation
 }
 
+/// Has the probe build a wall by `command`, `dz` blocks south of the player: its block at the
+/// height of the eyes.
+fn wall_at(h: &mut Harness, command: &str, dz: i32) -> IVec3 {
+    let here = local_player(h.world()).unwrap().position.floor().as_ivec3();
+    let wall = IVec3::new(here.x, eyes(h).y.floor() as i32, here.z + dz);
+    h.command(command);
+    h.wait_until("the wall", SERVER, |w| {
+        w.resource::<ClientWorldMap>()
+            .blocks
+            .get_block(wall)
+            .is_some()
+    });
+    wall
+}
+
 /// Whether the player flies, its terrain loaded.
-fn in_the_air(w: &World) -> bool {
+pub(super) fn in_the_air(w: &World) -> bool {
     local_player(w).is_some_and(|player| {
         let map = &w.resource::<ClientWorldMap>().blocks;
         player.is_flying && shared::players::movement::is_terrain_loaded(player.position, map)
@@ -1803,34 +1448,12 @@ fn back_at_the_blue_portal(
         slot(w, 0) == Some((ItemId::PortalGun, 1))
     });
     h.wait_until("the player in the air", SERVER, in_the_air);
-    let place = |h: &mut Harness, south: bool, button: MouseButton, color: PortalColor| {
-        let here = local_player(h.world()).unwrap().position.floor().as_ivec3();
-        let y = eyes(h).y.floor() as i32;
-        let (command, wall, face) = if south {
-            (
-                SOUTH_WALL,
-                IVec3::new(here.x, y, here.z + 8),
-                Vec3::new(0.5, 0.5, 0.0),
-            )
-        } else {
-            (
-                WALL,
-                IVec3::new(here.x, y, here.z - 8),
-                Vec3::new(0.5, 0.5, 1.0),
-            )
-        };
-        h.command(command);
-        h.wait_until("the wall", SERVER, |w| {
-            w.resource::<ClientWorldMap>()
-                .blocks
-                .get_block(wall)
-                .is_some()
-        });
-        h.aim_at(wall.as_vec3() + face, wall);
-        hold_click(h, &L::marker::<Hotbar>(), button, 3);
-        h.wait_until("the portal", SERVER, |w| own_portal(w, color).is_some());
-    };
-    place(&mut h, true, MouseButton::Right, PortalColor::Orange);
+    let wall = wall_at(&mut h, SOUTH_WALL, 8);
+    h.aim_at(wall.as_vec3() + Vec3::new(0.5, 0.5, 0.0), wall);
+    hold_click(&mut h, &L::marker::<Hotbar>(), MouseButton::Right, 3);
+    h.wait_until("the orange portal", SERVER, |w| {
+        own_portal(w, PortalColor::Orange).is_some()
+    });
     look(&mut h, 0.0);
     let z0 = local_player(h.world()).unwrap().position.z;
     let flight = (apart * 16 + 16) as f32;
@@ -1839,7 +1462,7 @@ fn back_at_the_blue_portal(
     });
     h.frames(20);
     h.wait_until("the player in the air", SERVER, in_the_air);
-    place(&mut h, false, MouseButton::Left, PortalColor::Blue);
+    shoot_a_portal(&mut h, PortalColor::Blue);
     let blue = own_portal(h.world(), PortalColor::Blue).unwrap();
     let orange = own_portal(h.world(), PortalColor::Orange).unwrap();
     let through = h
@@ -1868,7 +1491,7 @@ fn back_at_the_blue_portal(
     let flight_back = back.elapsed().as_secs_f32();
     let at_portal = held_around(h.world(), orange.chunk(), distance);
     let mut waited = None;
-    while back.elapsed() < flight_back_limit(flight_back) {
+    while back.elapsed() < Duration::from_secs_f32(flight_back) + AREA_WAIT {
         let (held, all) = held_around(h.world(), orange.chunk(), distance);
         if held == all {
             waited = Some(back.elapsed().as_secs_f32());
@@ -1889,13 +1512,7 @@ fn back_at_the_blue_portal(
         then.1,
     );
     print!("{line}");
-    std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(out_dir().join("approach.tsv"))
-        .unwrap()
-        .write_all(line.as_bytes())
-        .unwrap();
+    append("approach.tsv", &line);
     (h, blue, orange, through)
 }
 
@@ -1931,7 +1548,7 @@ fn approach_seam(
     // of the player's camera skews by the time since its history was last reset (lot 14 fix
     // round 1): taken off, both views are steady from their first frame
     if hour == Hour::Dusk {
-        remove_from_all::<TemporalAntiAliasing>(&mut h);
+        take::<TemporalAntiAliasing>(&mut h, false);
     }
 
     let pitch = -25f32.to_radians();
@@ -2066,217 +1683,6 @@ fn shadows_seamless(rows: &[Row]) -> Vec<String> {
         .filter(|(class, .., lighter, _)| class == "64-96" && lighter.abs() >= SHADOWS_SEAMLESS)
         .map(|(class, .., lighter, _)| format!("the {class} class by {lighter:+.2} (lighter)"))
         .collect()
-}
-
-/// How long to wait for the chunks around the twin from the start of the flight back to the
-/// portal, which took `flight_back` seconds.
-fn flight_back_limit(flight_back: f32) -> Duration {
-    Duration::from_secs_f32(flight_back) + AREA_WAIT
-}
-
-/// The mean luma of the middle of a screenshot, for the diagnoses that trace it.
-fn middle_luma(shot: &RgbImage) -> f32 {
-    let mut sum = 0.0;
-    for y in 300..440 {
-        for x in 300..700 {
-            sum += luma(shot.get_pixel(x, y));
-        }
-    }
-    sum / (140.0 * 400.0)
-}
-
-/// Why the terrain through a far twin looks darker than straight after crossing (lot 14 fix
-/// round 1): the crossing of `approach_seam`, each picture taken as built, then with the fog of
-/// every camera off, with no shadows anywhere, and with the portal camera given the player's
-/// fog; how many groups are meshed again after the crossing, and the view again once they are.
-fn darker_through_a_far_twin(quality: ShaderQuality, hour: Hour) {
-    use crate::world::rendering::render::MESHES_SHOWN;
-    use std::sync::atomic::Ordering;
-    let case = format!(
-        "darker_{}_{}",
-        quality_name(quality),
-        format!("{hour:?}").to_lowercase()
-    );
-    let (mut h, blue, orange, through) = back_at_the_blue_portal(&case, 21, RENDER_DISTANCE);
-    h.frames(60);
-    set_quality(&mut h, quality);
-    let pitch = -25f32.to_radians();
-    let before = eye_in_front(&blue, CROSSING, pitch);
-    let after = carried(through, &eye_in_front(&blue, -CROSSING, pitch));
-    let shadows = |h: &mut Harness, cast: bool| {
-        let world = h.world_mut();
-        let meshes: Vec<Entity> = world
-            .query_filtered::<Entity, With<Mesh3d>>()
-            .iter(world)
-            .collect();
-        for entity in meshes {
-            if cast {
-                world.entity_mut(entity).remove::<NotShadowCaster>();
-            } else {
-                world.entity_mut(entity).insert(NotShadowCaster);
-            }
-        }
-    };
-    // Each variant: (name, fog off, no shadows, portal fog as the player's)
-    let variants = [
-        ("as_built", false, false, false),
-        ("no_fog", true, false, false),
-        ("no_shadows", false, true, false),
-        ("portal_fog_as_main", false, false, true),
-        ("as_built_again", false, false, false),
-    ];
-    let shots = |h: &mut Harness, eye: Transform, portal_side: bool| -> Vec<RgbImage> {
-        variants
-            .iter()
-            .map(|&(_, fog_off, no_shadows, fog_as_main)| {
-                {
-                    let mut pinned = pinned(h);
-                    pinned.portal_fog_off = fog_off;
-                    pinned.main_fog_off = fog_off;
-                    pinned.portal_fog_as_main = fog_as_main && portal_side;
-                }
-                if no_shadows {
-                    let world = h.world_mut();
-                    let kept: Vec<Entity> = world
-                        .query_filtered::<Entity, (With<Mesh3d>, Without<NotShadowCaster>)>()
-                        .iter(world)
-                        .collect();
-                    shadows(h, false);
-                    let shot = mean_picture(&steady_shots(h, eye, hour));
-                    let world = h.world_mut();
-                    for entity in kept {
-                        // Meshed again meanwhile, the group has another entity
-                        if let Ok(mut entity) = world.get_entity_mut(entity) {
-                            entity.remove::<NotShadowCaster>();
-                        }
-                    }
-                    shot
-                } else {
-                    mean_picture(&steady_shots(h, eye, hour))
-                }
-            })
-            .collect()
-    };
-    // How the view through the portal settles: the mean luma of the middle of the screen, a
-    // shot every 20 frames
-    set_hour(&mut h, hour);
-    pinned(&mut h).eye = Some(before);
-    let trace: Vec<String> = (0..30)
-        .map(|_| {
-            h.frames(20);
-            format!("{:.2}", middle_luma(&h.screenshot()))
-        })
-        .collect();
-    println!(
-        "{case}: through the portal, every 20 frames: {}",
-        trace.join(" ")
-    );
-    let a = shots(&mut h, before, true);
-    {
-        let mut pinned = pinned(&mut h);
-        pinned.portal_fog_off = false;
-        pinned.main_fog_off = false;
-        pinned.portal_fog_as_main = false;
-    }
-    // Through, for real
-    pinned(&mut h).eye = None;
-    let player = local_player(h.world()).unwrap().position;
-    let target = Vec3::from(blue.frame().translation);
-    look(
-        &mut h,
-        (-(target.x - player.x)).atan2(-(target.z - player.z)),
-    );
-    h.frames(5);
-    let exit = Vec3::from(orange.frame().translation);
-    let shown = MESHES_SHOWN.load(Ordering::Relaxed);
-    fly_until(&mut h, KeyCode::KeyW, "the orange portal", |p| {
-        p.distance(exit) < 12.0
-    });
-    pinned(&mut h).eye = Some(after);
-    let b = shots(&mut h, after, false);
-    let remeshed = MESHES_SHOWN.load(Ordering::Relaxed) - shown;
-    h.frames(300);
-    let late = mean_picture(&steady_shots(&mut h, after, hour));
-    let remeshed_late = MESHES_SHOWN.load(Ordering::Relaxed) - shown;
-    println!("{case}: {remeshed} groups meshed after the crossing, {remeshed_late} 300 frames on");
-    let pixels = sample_pixels(&mut h, &after, Some((&before, &blue)));
-    for (index, (name, ..)) in variants.iter().enumerate() {
-        save(&case, name, &a[index], &b[index], true);
-        record(&case, name, &a[index], &b[index], &pixels);
-    }
-    save(&case, "late", &a[0], &late, true);
-    record(&case, "late", &a[0], &late, &pixels);
-    record(&case, "settled_vs_late", &b[0], &late, &pixels);
-}
-
-/// How the views settle once the shaders are switched on (lot 14 fix round 1): the mean luma
-/// of the middle of the screen every 20 frames, first with the player's camera turned a quarter
-/// away from the portal, out of view, then looking through it.
-fn settling_after_the_shaders(quality: ShaderQuality, hour: Hour, taa: bool) {
-    let case = format!(
-        "settling_{}{}_{}",
-        if taa { "" } else { "no_taa_" },
-        quality_name(quality),
-        format!("{hour:?}").to_lowercase()
-    );
-    let (mut h, blue, ..) = back_at_the_blue_portal(&case, 21, RENDER_DISTANCE);
-    h.frames(60);
-    let pitch = -25f32.to_radians();
-    let before = eye_in_front(&blue, CROSSING, pitch);
-    let away = eye_in_front(&blue, CROSSING + 2.0, pitch)
-        .with_rotation(Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2) * before.rotation);
-    set_hour(&mut h, hour);
-    // Switched on while looking through the portal (switched while it was out of view, the
-    // screenshots of lavapipe were never captured)
-    pinned(&mut h).eye = Some(before);
-    h.frames(20);
-    set_quality(&mut h, quality);
-    if !taa {
-        remove_from_all::<TemporalAntiAliasing>(&mut h);
-    }
-    let trace = |h: &mut Harness, eye: Transform, what: &str, shots: usize| {
-        pinned(h).eye = Some(eye);
-        let values: Vec<String> = (0..shots)
-            .map(|_| {
-                h.frames(20);
-                format!("{:.2}", middle_luma(&h.screenshot()))
-            })
-            .collect();
-        println!("{case}: {what}, every 20 frames: {}", values.join(" "));
-    };
-    // On lavapipe the first screenshot of a view just switched waits for its pipelines
-    pinned(&mut h).eye = Some(away);
-    h.frames(100);
-    trace(&mut h, away, "the player's own view, turned away", 45);
-    trace(&mut h, before, "through the portal", 45);
-}
-
-#[test]
-#[ignore = "a diagnosis: run it by hand"]
-fn settling_after_the_shaders_medium_dusk() {
-    settling_after_the_shaders(ShaderQuality::Medium, Hour::Dusk, true);
-}
-
-#[test]
-#[ignore = "a diagnosis: run it by hand"]
-fn settling_after_the_shaders_medium_dusk_no_taa() {
-    settling_after_the_shaders(ShaderQuality::Medium, Hour::Dusk, false);
-}
-
-macro_rules! darker_through_a_far_twin {
-    ($($name:ident: $quality:ident, $hour:ident;)*) => {$(
-        #[test]
-        #[ignore = "a diagnosis: run it by hand"]
-        fn $name() {
-            darker_through_a_far_twin(ShaderQuality::$quality, Hour::$hour);
-        }
-    )*};
-}
-
-darker_through_a_far_twin! {
-    seam_far_darker_off_noon: Off, Noon;
-    seam_far_darker_medium_dusk: Medium, Dusk;
-    seam_far_darker_high_noon: High, Noon;
 }
 
 macro_rules! approach_seam_regression {
@@ -2455,18 +1861,6 @@ fn own_view_with_a_portal_approached(quality: ShaderQuality, hour: Hour) {
         slot(w, 0) == Some((ItemId::PortalGun, 1))
     });
     h.wait_until("the player in the air", SERVER, in_the_air);
-    let wall_at = |h: &mut Harness, command: &str, dz: i32| {
-        let here = local_player(h.world()).unwrap().position.floor().as_ivec3();
-        let wall = IVec3::new(here.x, eyes(h).y.floor() as i32, here.z + dz);
-        h.command(command);
-        h.wait_until("the wall", SERVER, |w| {
-            w.resource::<ClientWorldMap>()
-                .blocks
-                .get_block(wall)
-                .is_some()
-        });
-        wall
-    };
     let wall = wall_at(&mut h, SOUTH_WALL, 8);
     h.aim_at(wall.as_vec3() + Vec3::new(0.5, 0.5, 0.0), wall);
     hold_click(&mut h, &L::marker::<Hotbar>(), MouseButton::Right, 3);
@@ -2605,7 +1999,7 @@ fn own_view_high_dusk_is_unchanged_by_a_stacked_floor_and_ceiling_pair() {
     let player = Vec3::new(-60.5, 140.9, 4.5);
     let mut h = enter_world_with(folder("Seam", player, false, false), "Seam", options());
     install(&mut h);
-    wait_for_terrain(&mut h, player.with_y(0.0));
+    wait_for_terrain(&mut h, player.with_y(0.0), RENDER_DISTANCE);
     // A stone floor and, 12 blocks over it, a stone ceiling, the air between them cleared
     let (x0, z0) = (-40, 4);
     let floor_y = ground(&h, x0, z0 - 4, z0 + 6);
@@ -2761,16 +2155,7 @@ fn own_view_dusk_is_unchanged_by_the_shadows_of_a_close_twin() {
     let folder = folder_at("Approach", start, false, false, SHADOWS_RENDER_DISTANCE).with_probe();
     let mut h = enter_world_with(folder, "Approach", options());
     install(&mut h);
-    let reach = SHADOWS_RENDER_DISTANCE as i32 - 1;
-    h.wait_until("the terrain", SERVER, |w| {
-        let map = &w.resource::<ClientWorldMap>().blocks;
-        (-reach..=reach).all(|cx| {
-            (-reach..=reach).all(|cz| {
-                map.get_height_ground(start + Vec3::new(cx as f32, 0.0, cz as f32) * 16.0) > 0
-            })
-        })
-    });
-    h.frames(120);
+    wait_for_terrain(&mut h, start, SHADOWS_RENDER_DISTANCE);
     pinned(&mut h).twins = Some(Vec::new());
     set_hour(&mut h, hour);
     let tick = pinned(&mut h).tick.unwrap().1;
@@ -2863,7 +2248,7 @@ fn the_sky_follows_the_hour_after_the_shaders_are_switched_off_and_on() {
         options(),
     );
     install(&mut h);
-    wait_for_terrain(&mut h, start);
+    wait_for_terrain(&mut h, start, RENDER_DISTANCE);
     set_quality(&mut h, ShaderQuality::High);
     let pitch = -8f32.to_radians();
     let eye = Transform::from_translation(start + Vec3::new(0.0, 1.6, 0.0))
@@ -2933,7 +2318,7 @@ fn horizon_colour(quality: ShaderQuality, hour: Hour, portals: Option<bool>) -> 
     let player = Vec3::new(-60.5, 140.9, 4.5);
     let mut h = enter_world_with(folder("Seam", player, false, false), "Seam", options());
     install(&mut h);
-    wait_for_terrain(&mut h, player.with_y(0.0));
+    wait_for_terrain(&mut h, player.with_y(0.0), RENDER_DISTANCE);
     let floor = ground(&h, -61, 4, 4);
     let pitch = -6f32.to_radians();
     let eye = Transform::from_translation(Vec3::new(-60.5, floor as f32 + 30.0, 4.5))
@@ -2998,13 +2383,7 @@ fn horizon_colour(quality: ShaderQuality, hour: Hour, portals: Option<bool>) -> 
         skirt.x, skirt.y, skirt.z, sky.x, sky.y, sky.z
     );
     print!("{line}");
-    std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(out_dir().join("horizon.tsv"))
-        .unwrap()
-        .write_all(line.as_bytes())
-        .unwrap();
+    append("horizon.tsv", &line);
     apart
 }
 

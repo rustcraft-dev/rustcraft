@@ -38,6 +38,26 @@ fn snapshot_path(test: &str, name: &str, width: u32, height: u32) -> PathBuf {
         .join(format!("{name}_{width}x{height}.png"))
 }
 
+fn keeps_snapshots() -> bool {
+    std::env::var_os("UI_SNAPSHOTS").is_some_and(|value| value == "1")
+}
+
+/// Saves `shot` as `Harness::snapshot` saves the screen, when `UI_SNAPSHOTS=1`.
+pub(super) fn save_shot(shot: &RgbImage, name: &str) {
+    if !keeps_snapshots() {
+        return;
+    }
+    let thread = std::thread::current();
+    let path = snapshot_path(
+        thread.name().unwrap_or("unnamed"),
+        name,
+        shot.width(),
+        shot.height(),
+    );
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    shot.save(path).unwrap();
+}
+
 /// The pixels of `shot` that `rect`, in physical pixels, covers, its edges rounded outward.
 fn cut(shot: &RgbImage, rect: Rect) -> RgbImage {
     let (width, height) = shot.dimensions();
@@ -204,19 +224,11 @@ impl Harness {
     /// Saves the screen as `target/ui-snapshots/<test>/<name>_<width>x<height>.png` for a human to
     /// review, when `UI_SNAPSHOTS=1`. Each test has its own folder, as tests run in parallel.
     pub fn snapshot(&mut self, name: &str) {
-        if !std::env::var_os("UI_SNAPSHOTS").is_some_and(|value| value == "1") {
+        if !keeps_snapshots() {
             return;
         }
         let shot = self.screenshot();
-        let thread = std::thread::current();
-        let path = snapshot_path(
-            thread.name().unwrap_or("unnamed"),
-            name,
-            shot.width(),
-            shot.height(),
-        );
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        shot.save(path).unwrap();
+        save_shot(&shot, name);
     }
 
     /// Resizes the window and the screenshots, and lays the UI out again. The cameras only read the

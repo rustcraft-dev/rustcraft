@@ -167,8 +167,8 @@ fn column_under(solar: &Solar, rouille: usize, stand: Vec3, time: f64) -> Vec2 {
 }
 
 /// Lays `PLATFORM` 10 blocks over the ground under `x`, `z` and lands the player on it, flight
-/// off, as `portal_worlds::shoot_from_a_platform` does before it shoots.
-fn land_on_a_platform(h: &mut Harness, x: f32, high: f32, z: f32) {
+/// off.
+pub(super) fn land_on_a_platform(h: &mut Harness, x: f32, high: f32, z: f32) {
     stand_over_the_ground(h, x, high, z);
     let over = local_player(h.world()).position + Vec3::Y * 10.0;
     h.command(&format!("/tp {} {} {}", over.x, over.y, over.z));
@@ -218,7 +218,7 @@ fn angle_off(w: &World, way: Vec3, (at, anchor): (Vec3, IVec2)) -> f32 {
 }
 
 /// Turns the camera from its eye toward `at`, a point of the map in the camera's frame.
-fn look_at(h: &mut Harness, at: Vec3) {
+pub(super) fn look_at(h: &mut Harness, at: Vec3) {
     let eye = {
         let w = h.world_mut();
         w.query_filtered::<&Transform, With<CameraController>>()
@@ -231,7 +231,7 @@ fn look_at(h: &mut Harness, at: Vec3) {
 
 /// The frame the camera of the first level of the portal of `color` sees, when it is on and
 /// sees another world than the player's.
-fn seen_through(w: &World, color: PortalColor) -> Option<Frame> {
+pub(super) fn seen_through(w: &World, color: PortalColor) -> Option<Frame> {
     let main = frame(w)?;
     let mut cameras = w
         .try_query::<(

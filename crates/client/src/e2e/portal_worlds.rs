@@ -15,13 +15,14 @@ use super::game::{enter_world, hold_click, slot};
 use super::harness::{Harness, SERVER};
 use super::locator::Locator as L;
 use super::places::{copy_mods, settle};
+use super::portal_far_shot::{land_on_a_platform, look_at, seen_through};
 use super::portals::{look, own_portal, WALL};
 use super::seed::GameFolder;
 use super::space_living::local_player;
 use crate::camera::CameraController;
 use crate::constants::VIDEO_SETTINGS_PATH;
 use crate::network::TEST_PACKS_FOLDER;
-use crate::portal::elsewhere::{sky_layer, Elsewhere, OtherViews};
+use crate::portal::elsewhere::{sky_layer, Elsewhere};
 use crate::portal::PortalCamera;
 use crate::state::GameState;
 use crate::ui::hud::hotbar::Hotbar;
@@ -102,8 +103,8 @@ pub(super) fn stand_over_the_ground(h: &mut Harness, x: f32, high: f32, z: f32) 
 }
 
 /// Shoots the portal of `color` onto a wall the probe builds 8 blocks north, at the height of
-/// the eyes.
-pub(super) fn shoot_a_portal(h: &mut Harness, color: PortalColor) {
+/// the eyes: the cell of the wall there.
+pub(super) fn shoot_a_portal(h: &mut Harness, color: PortalColor) -> IVec3 {
     let wall = {
         let w = h.world_mut();
         let eyes = w
@@ -128,6 +129,7 @@ pub(super) fn shoot_a_portal(h: &mut Harness, color: PortalColor) {
     };
     hold_click(h, &L::marker::<Hotbar>(), button, 3);
     h.wait_until("the portal", SERVER, |w| own_portal(w, color).is_some());
+    wall
 }
 
 /// Looks level at the portal of `color` and waits for its camera of the first level to see the
@@ -137,30 +139,14 @@ pub(super) fn look_through(h: &mut Harness, color: PortalColor) -> Frame {
     let target = Vec3::from(portal.frame().translation);
     let player = local_player(h.world()).position;
     look(h, (-(target.x - player.x)).atan2(-(target.z - player.z)));
-    let seeing = |w: &World| {
-        let main = frame(w)?;
-        let mut cameras = w
-            .try_query::<(
-                &PortalCamera,
-                &Camera,
-                &Elsewhere,
-                Has<crate::portal::camera::Dormant>,
-            )>()
-            .unwrap();
-        let (_, _, view, _) = cameras.iter(w).find(|(portal, camera, _, dormant)| {
-            portal.level == 1 && portal.color == color && camera.is_active && !dormant
-        })?;
-        let seen = w.resource::<OtherViews>().0[view.0].as_ref()?.sight.frame;
-        (seen != main).then_some(seen)
-    };
     h.wait_until("the camera seeing the other world", SERVER, |w| {
-        seeing(w).is_some()
+        seen_through(w, color).is_some()
     });
     // the twin's chunks meshed and drawn
     settle(h);
     h.frames(30);
     let w = h.world_mut();
-    let seen = seeing(w).expect("still seeing it");
+    let seen = seen_through(w, color).expect("still seeing it");
     // the camera sees its own sky, not the player's, and is lit by it alone
     let mut world_sky = w.query_filtered::<(), With<WorldSky>>();
     let mut lights = w.query_filtered::<&RenderLayers, With<DirectionalLight>>();
@@ -238,18 +224,7 @@ fn a_portal_into_another_world_shows_the_sky_of_that_world() {
     let eye = centre + Vec3::new(0., 1.2, 2.5);
     h.command(&format!("/tp {} {} {}", eye.x, eye.y - 1.62, eye.z));
     h.frames(60);
-    {
-        let w = h.world_mut();
-        let eye = w
-            .query_filtered::<&Transform, With<CameraController>>()
-            .single(w)
-            .unwrap()
-            .translation;
-        let way = (centre - Vec3::Y * 0.7 - eye).normalize();
-        let mut controller = w.query::<&mut CameraController>().single_mut(w).unwrap();
-        controller.angle_x = (-way.x).atan2(-way.z);
-        controller.angle_y = -way.y.asin();
-    }
+    look_at(&mut h, centre - Vec3::Y * 0.7);
     settle(&mut h);
     h.frames(30);
     h.snapshot("from_the_earth_the_planet_down");
@@ -263,29 +238,7 @@ pub(super) const PLATFORM: &str = "/probe fill -3 -2 -10 3 -2 4 stone";
 /// Lays `PLATFORM` 10 blocks over the ground under `x`, `z` of the world the player is in, and
 /// lands the player on it, flight off, from where it shoots the portal of `color`.
 fn shoot_from_a_platform(h: &mut Harness, x: f32, high: f32, z: f32, color: PortalColor) {
-    stand_over_the_ground(h, x, high, z);
-    let over = local_player(h.world()).position + Vec3::Y * 10.0;
-    h.command(&format!("/tp {} {} {}", over.x, over.y, over.z));
-    h.wait_until("over the ground", SERVER, |w| {
-        local_player(w).position.distance(over) < 2.
-    });
-    settle(h);
-    let floor = local_player(h.world()).position.floor().as_ivec3() - IVec3::Y * 2;
-    h.command(PLATFORM);
-    h.wait_until("the platform", SERVER, |w| {
-        w.resource::<ClientWorldMap>()
-            .blocks
-            .get_block(floor)
-            .is_some()
-    });
-    // F, as in `portals::walking_through_a_portal_is_seamless`, when the player flies still
-    if local_player(h.world()).is_flying {
-        h.press(KeyCode::KeyF);
-    }
-    h.wait_until("the player on the platform", SERVER, |w| {
-        let player = local_player(w);
-        !player.is_flying && player.on_ground
-    });
+    land_on_a_platform(h, x, high, z);
     shoot_a_portal(h, color);
 }
 
