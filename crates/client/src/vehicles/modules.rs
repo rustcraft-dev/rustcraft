@@ -38,6 +38,7 @@ use super::mesh::VehicleMeshes;
 use super::wind::{SeaWind, WIND_SPEED};
 use crate::player::model::angle_between;
 use crate::portal::PortalCamera;
+use crate::visibility::shown_if;
 use crate::world::ClientWorldMap;
 
 /// How bright the lines of power and the hottest metal are, for the bloom of the shaders.
@@ -1036,11 +1037,7 @@ pub(super) fn move_nodes(
                     }
                 }
                 if *piece == Crane::Load {
-                    visibility.set_if_neq(if carried {
-                        Visibility::Inherited
-                    } else {
-                        Visibility::Hidden
-                    });
+                    visibility.set_if_neq(shown_if(carried));
                 }
             }
             ModuleNode::Net { out, sink } => {
@@ -1057,29 +1054,17 @@ pub(super) fn move_nodes(
                 transform.rotation =
                     Quat::from_rotation_y(sway) * Quat::from_rotation_x(-*sink * *out);
                 transform.scale = Vec3::new(1.0, 1.0, out.max(0.01));
-                visibility.set_if_neq(if *out > 0.02 {
-                    Visibility::Inherited
-                } else {
-                    Visibility::Hidden
-                });
+                visibility.set_if_neq(shown_if(*out > 0.02));
             }
             ModuleNode::Boat => {
                 let aboard = vehicle
                     .block(module.part.cell)
                     .is_some_and(|block| !lifeboat::is_launched(block));
-                visibility.set_if_neq(if aboard {
-                    Visibility::Inherited
-                } else {
-                    Visibility::Hidden
-                });
+                visibility.set_if_neq(shown_if(aboard));
             }
             ModuleNode::Curtain => {
                 let on = has_power(vehicle) && !module.faulty;
-                visibility.set_if_neq(if on {
-                    Visibility::Inherited
-                } else {
-                    Visibility::Hidden
-                });
+                visibility.set_if_neq(shown_if(on));
             }
             ModuleNode::Glow(glow, handle) => {
                 let level = match glow {

@@ -27,6 +27,7 @@ use crate::ui::hud::rocket_fuel::RocketFuelGauge;
 use crate::ui::hud::wings::FEATHER_SIZE;
 use crate::ui::hud::InventoryRoot;
 use crate::ui::theme;
+use crate::visibility::shown_if;
 
 pub const JETPACK_PATH: &str = "./graphics/base_textures/items/Jetpack.png";
 
@@ -227,11 +228,7 @@ pub fn update_jetpack_fuel_gauge(
     if seen.as_ref() == Some(&state) {
         return;
     }
-    visibility.set_if_neq(if visible {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    });
+    visibility.set_if_neq(shown_if(visible));
     if node.right != px(right) {
         node.right = px(right);
     }

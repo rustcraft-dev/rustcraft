@@ -10,6 +10,7 @@ use shared::world::BlockId;
 
 use super::modules::{ground_along, under_way, ShipModule};
 use super::plumes::EngineLights;
+use crate::visibility::shown_if;
 use crate::world::rendering::graphics::daylight;
 use crate::world::time::{local_clock, ClientTime, LocalHour};
 use crate::world::ClientWorldMap;
@@ -132,11 +133,7 @@ pub(super) fn shine_searchlights(
         let lens = at.transform_point(LENS);
         let deep = submarine::depth_at(&world.blocks, lens).is_some();
         let shines = lit && (deep || dark > DARK_ENOUGH);
-        visibility.set_if_neq(if shines {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
+        visibility.set_if_neq(shown_if(shines));
         if !shines {
             continue;
         }

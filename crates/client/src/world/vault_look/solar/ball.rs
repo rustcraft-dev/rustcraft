@@ -37,6 +37,7 @@ use crate::portal::PortalCamera;
 use crate::shader_assets::embedded_shader;
 use crate::state::GameState;
 use crate::ui::hud::minimap::colors::MinimapColors;
+use crate::visibility::shown_if;
 use crate::world::celestial::smoothstep;
 use crate::world::chart::{Chart, Join, WorldChart};
 use crate::world::lighting::TerrainSurfaces;
@@ -892,11 +893,7 @@ pub fn balls_system(
         let at = Transform::from_translation(now.centre.truncate());
         // from the world, the globe is the Earth up to a little under the ceiling
         let given_way = gives_way_to_the_ball(sight, &bakes, globe.0.is_some());
-        let shown = if ball == SolarBall::Earth && !given_way {
-            Visibility::Hidden
-        } else {
-            Visibility::Inherited
-        };
+        let shown = shown_if(ball != SolarBall::Earth || given_way);
         let detail = near.detail().filter(|_| ball == SolarBall::Earth);
         let [detail_surface, detail_height] = [
             detail.map(|detail| detail.surface.clone()),
@@ -976,11 +973,7 @@ pub fn balls_system(
             SolarBall::Planet(_) => sky.open,
         };
         let now = halo_params(&now, ball == SolarBall::Earth, amount);
-        let shown = if amount > 0. {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        };
+        let shown = shown_if(amount > 0.);
         match halos.iter_mut().find(|(_, drawn, ..)| drawn.0 == ball) {
             Some((_, _, handle, mut transform, mut visibility)) => {
                 transform.set_if_neq(at);

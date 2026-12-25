@@ -22,6 +22,7 @@ use crate::player::{
 };
 use crate::portal::BODY_LAYER;
 use crate::state::{GameSet, GameState};
+use crate::visibility::shown_if;
 use crate::world::ClientWorldMap;
 
 /// How far behind the player it follows the camera is, at most, and how high above its centre.
@@ -195,11 +196,7 @@ fn hide_the_local_player(
     let plays = replays.plays();
     if plays || *hidden {
         for mut visibility in &mut own {
-            visibility.set_if_neq(if plays {
-                Visibility::Hidden
-            } else {
-                Visibility::Inherited
-            });
+            visibility.set_if_neq(shown_if(!plays));
         }
     }
     *hidden = plays;

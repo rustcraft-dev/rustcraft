@@ -27,6 +27,7 @@ use crate::camera::ViewSettings;
 use crate::player::CurrentPlayerMarker;
 use crate::shader_assets::{embed_shader, embedded_shader};
 use crate::state::{GameSet, GameState};
+use crate::visibility::shown_if;
 use crate::world::rendering::graphics::{GraphicsSettings, ShaderQuality};
 
 /// How long the veil takes to rise in full, and to fall away, in seconds.
@@ -263,11 +264,7 @@ fn draw_veil(
     let full = graphics.is_none_or(|graphics| graphics.shaders != ShaderQuality::Off);
     let reduced = settings.is_some_and(|settings| settings.reduce_motion);
     for (mut visibility, material) in &mut screens {
-        let wanted = if veil.intensity > 0.0 {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        };
+        let wanted = shown_if(veil.intensity > 0.0);
         visibility.set_if_neq(wanted);
         if veil.intensity <= 0.0 {
             continue;

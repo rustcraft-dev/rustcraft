@@ -31,6 +31,7 @@ use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::UIMode;
 use crate::ui::theme;
 use crate::ui::widgets::parked::ParkWhileHidden;
+use crate::visibility::shown_if;
 
 /// The distance of the middles of the tiles from the crosshair, and their side, in logical px.
 const RADIUS: f32 = 176.0;
@@ -764,11 +765,7 @@ pub fn draw_spell_wheel(
         (motion.open - seconds / CLOSE_SECONDS).max(0.0)
     };
     let open = motion.open;
-    visibility.set_if_neq(if open > 0.0 {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    });
+    visibility.set_if_neq(shown_if(open > 0.0));
     let Ok(player) = player.single() else {
         return;
     };
@@ -896,11 +893,7 @@ pub fn draw_spell_wheel(
                 TilePart::Previous => look.previous && look.known,
                 TilePart::Corner => look.ready,
             };
-            part_visibility.set_if_neq(if wanted {
-                Visibility::Inherited
-            } else {
-                Visibility::Hidden
-            });
+            part_visibility.set_if_neq(shown_if(wanted));
             match part {
                 TilePart::Icon => {
                     let tint = if !look.known {
@@ -1151,11 +1144,7 @@ pub fn draw_ready_crest(
         && *ui_mode == UIMode::Closed
         && !player.is_dead()
         && !ring.wheel_visible();
-    visibility.set_if_neq(if shown {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    });
+    visibility.set_if_neq(shown_if(shown));
     let active = ring.active();
     // it swells once it changes
     if motion.ready != Some(active) {
@@ -1216,11 +1205,7 @@ pub fn draw_ready_crest(
             CrestPart::Name | CrestPart::NameText => ring.ready_shown > 0.0,
             CrestPart::Tile | CrestPart::Icon => true,
         };
-        part_visibility.set_if_neq(if wanted {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
+        part_visibility.set_if_neq(shown_if(wanted));
         if !wanted {
             continue;
         }

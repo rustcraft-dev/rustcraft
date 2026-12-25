@@ -13,6 +13,7 @@ use crate::player::CurrentPlayerMarker;
 use crate::state::GameState;
 use crate::ui::assets::FONT_PATH;
 use crate::ui::theme;
+use crate::visibility::shown_if;
 use crate::world::ClientWorldMap;
 
 /// How long the warning stays shown then hidden, and the alarm between two rings, in seconds: to
@@ -107,11 +108,7 @@ pub fn update_ground_alarm(
     }
     let shown = alarm != Alarm::None && since.1 < period * 0.7;
     for mut row in &mut rows {
-        row.set_if_neq(if shown {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
+        row.set_if_neq(shown_if(shown));
     }
     if alarm == Alarm::None {
         return;

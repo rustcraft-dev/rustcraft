@@ -17,6 +17,7 @@ use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::wings::FEATHER_SIZE;
 use crate::ui::hud::InventoryRoot;
 use crate::ui::theme;
+use crate::visibility::shown_if;
 
 /// The width of the gauge, in logical px: the three feathers of the wings under it.
 const GAUGE_WIDTH: f32 = 54.0;
@@ -116,11 +117,7 @@ pub fn update_stamina_gauge(
         return;
     }
     *seen = Some(state);
-    *visibility = if visible {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    };
+    *visibility = shown_if(visible);
     commands
         .entity(gauge)
         .insert(AccessibleLabel::new(stamina_label(percent)));

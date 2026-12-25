@@ -24,6 +24,7 @@ use bevy::shader::ShaderRef;
 use crate::portal::PortalCamera;
 use crate::shader_assets::{embed_shader, embedded_shader};
 use crate::state::{GameSet, GameState};
+use crate::visibility::shown_if;
 use crate::world::biome_look::{AirLook, BiomeAir};
 use crate::world::celestial::{sky_rotation, smoothstep, sun_height};
 use crate::world::clouds::{field::clear_cells, CloudShadows, CLOUD_WORDS, SPEED};
@@ -614,11 +615,7 @@ fn follow_camera_with_dome(
     let dusty = solar
         .and_then(|solar| solar.0)
         .is_some_and(|sky| sky.dusty() > 0.);
-    let visibility = if dusty || Overcast::current(weather.as_deref()).level > 0. {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    };
+    let visibility = shown_if(dusty || Overcast::current(weather.as_deref()).level > 0.);
     let transform = Transform::from_translation(camera.translation());
     match domes.single_mut() {
         Ok((_, mut dome, mut shown)) => {
@@ -737,11 +734,7 @@ fn follow_camera_with_tint_dome(
         }
         return;
     };
-    let visibility = if tinted {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    };
+    let visibility = shown_if(tinted);
     let transform = Transform::from_translation(camera.translation());
     match domes.single_mut() {
         Ok((mut dome, mut shown)) => {

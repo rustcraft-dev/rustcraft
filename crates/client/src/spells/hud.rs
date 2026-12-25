@@ -22,6 +22,7 @@ use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::title::ModTitle;
 use crate::ui::hud::InventoryRoot;
 use crate::ui::theme;
+use crate::visibility::shown_if;
 
 pub const ETHER_EMPTY_PATH: &str = "./graphics/hud/ether_empty.png";
 pub const ETHER_FULL_PATH: &str = "./graphics/hud/ether_full.png";
@@ -180,11 +181,7 @@ pub fn update_ether_bar(
         return;
     }
     *shown = Some(state);
-    *visibility = if visible {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    };
+    *visibility = shown_if(visible);
     if !visible {
         return;
     }

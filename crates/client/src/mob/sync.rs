@@ -22,6 +22,7 @@ use super::{
     MobRoot,
 };
 use crate::state::GameState;
+use crate::visibility::shown_if;
 
 /// The most a projectile that landed is drawn on toward where it landed, in ticks of the time
 /// drawn ahead of it: past it (the clock reset), it is gone at once.
@@ -857,11 +858,7 @@ pub fn show_saddles(
         }
         for descendant in children.iter_descendants(entity) {
             if let Ok((name, mut visibility)) = parts.get_mut(descendant) {
-                let wanted = if shows_part(mob, name.as_str()) {
-                    Visibility::Inherited
-                } else {
-                    Visibility::Hidden
-                };
+                let wanted = shown_if(shows_part(mob, name.as_str()));
                 visibility.set_if_neq(wanted);
             }
         }

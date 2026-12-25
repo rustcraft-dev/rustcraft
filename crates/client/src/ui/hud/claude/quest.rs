@@ -24,6 +24,7 @@ use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::corner::TopRightColumn;
 use crate::ui::theme;
 use crate::ui::widgets::progress::progress_bar_filled;
+use crate::visibility::shown_if;
 use crate::world::ClientWorldMap;
 
 /// The width of the card, that of the badges.
@@ -518,11 +519,7 @@ fn hide_laid_ghost(
             .blocks
             .get_block(at)
             .is_some_and(|held| held.id == block.0.block);
-        let wanted = if laid {
-            Visibility::Hidden
-        } else {
-            Visibility::Inherited
-        };
+        let wanted = shown_if(!laid);
         if *visibility != wanted {
             *visibility = wanted;
         }

@@ -21,6 +21,7 @@ use crate::portal::particles::spawn_particle;
 use crate::replay::view::{own_screen, ReplayEyes};
 use crate::replay::Replays;
 use crate::state::GameState;
+use crate::visibility::shown_if;
 use crate::world::tnt::CameraShake;
 
 /// How long the ice takes to grow round the body, and how long it warns that it will break,
@@ -451,11 +452,7 @@ pub fn crack_the_ice(
             Some(eyes) => eyes == shell.player,
             None => local && first_person,
         };
-        visibility.set_if_neq(if own {
-            Visibility::Hidden
-        } else {
-            Visibility::Inherited
-        });
+        visibility.set_if_neq(shown_if(!own));
         // the edges breathe, then flicker faster and brighter as it is about to break
         let breath = 0.8 + 0.2 * (now * 3.0).sin();
         let flicker = if crack > 0.0 {

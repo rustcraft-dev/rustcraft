@@ -18,6 +18,7 @@ use crate::ui::hud::wings::FEATHER_SIZE;
 use crate::ui::hud::InventoryRoot;
 use crate::ui::settings::HudGauge;
 use crate::ui::theme;
+use crate::visibility::shown_if;
 
 pub const HELMET_PATH: &str = "./graphics/base_textures/items/SpaceHelmet.png";
 
@@ -165,11 +166,7 @@ pub fn update_bottle_gauge(
         return;
     }
     *seen = Some(state);
-    visibility.set_if_neq(if visible {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    });
+    visibility.set_if_neq(shown_if(visible));
     commands
         .entity(gauge)
         .insert(AccessibleLabel::new(bottle_label(percent)));

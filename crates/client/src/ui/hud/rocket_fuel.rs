@@ -23,6 +23,7 @@ use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::wings::FEATHER_SIZE;
 use crate::ui::hud::InventoryRoot;
 use crate::ui::theme;
+use crate::visibility::shown_if;
 
 pub const FLAME_PATH: &str = "./graphics/hud/rocket_fuel.png";
 
@@ -172,11 +173,7 @@ pub fn update_rocket_fuel_gauge(
         return;
     }
     *seen = Some(state);
-    *visibility = if visible {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    };
+    *visibility = shown_if(visible);
     node.right = px(right_of(wings));
     commands
         .entity(gauge)

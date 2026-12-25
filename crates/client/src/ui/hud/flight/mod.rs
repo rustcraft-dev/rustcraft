@@ -42,6 +42,7 @@ use crate::ui::widgets::safe_area::KeepClear;
 use crate::vehicles::cockpit::Cockpit;
 use crate::vehicles::pilot::{targets, Pilot, Target};
 use crate::vehicles::ships::BoosterClock;
+use crate::visibility::shown_if;
 use crate::world::solar::SolarSight;
 use crate::world::ClientWorldMap;
 
@@ -616,11 +617,7 @@ pub fn update_flight_panel(
     };
     // the screens of a cockpit tell the same, before the eyes
     let on_screens = cockpit.is_some_and(|cockpit| cockpit.has_screens());
-    visibility.set_if_neq(if on_screens || !details.0 {
-        Visibility::Hidden
-    } else {
-        Visibility::Inherited
-    });
+    visibility.set_if_neq(shown_if(!on_screens && details.0));
     if let (Ok(window), Ok(hotbar)) = (windows.single(), hotbar.single()) {
         let hotbar = hotbar.size().x * hotbar.inverse_scale_factor();
         let wide = window.width() / ui_scale.0;

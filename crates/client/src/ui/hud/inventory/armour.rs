@@ -12,6 +12,7 @@ use crate::ui::hud::InventoryCell;
 use crate::ui::theme;
 use crate::ui::widgets::slot::{slot, ICON_SIZE, SLOT_SIZE};
 use crate::ui::widgets::tooltip::Tooltip;
+use crate::visibility::shown_if;
 use crate::world::AtlasWrapper;
 
 /// The outline in the empty slot of a piece, or of the off hand (`None`).
@@ -104,10 +105,6 @@ pub fn show_armour_outlines(
     mut outlines: Query<(&ArmourOutline, &mut Visibility)>,
 ) {
     for (outline, mut visibility) in &mut outlines {
-        visibility.set_if_neq(if inventory.inner.contains_key(&outline.slot()) {
-            Visibility::Hidden
-        } else {
-            Visibility::Inherited
-        });
+        visibility.set_if_neq(shown_if(!inventory.inner.contains_key(&outline.slot())));
     }
 }

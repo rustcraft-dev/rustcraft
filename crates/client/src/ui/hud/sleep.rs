@@ -11,6 +11,7 @@ use crate::player::CurrentPlayerMarker;
 use crate::state::GameState;
 use crate::ui::assets::FONT_PATH;
 use crate::ui::theme;
+use crate::visibility::shown_if;
 
 /// How long the screen takes to come back once the player is up, in seconds.
 const WAKE_SECONDS: f32 = 1.0;
@@ -93,17 +94,9 @@ pub fn update_sleep_veil(
     if dark != before {
         color.0 = Color::BLACK.with_alpha(dark);
     }
-    visibility.set_if_neq(if dark > 0.0 || slept_ms.is_some() {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    });
+    visibility.set_if_neq(shown_if(dark > 0.0 || slept_ms.is_some()));
     if let Ok(mut hint) = hint.single_mut() {
-        hint.set_if_neq(if slept_ms.is_some() {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
+        hint.set_if_neq(shown_if(slept_ms.is_some()));
     }
 }
 

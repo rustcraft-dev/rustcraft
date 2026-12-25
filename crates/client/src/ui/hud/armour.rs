@@ -13,6 +13,7 @@ use crate::ui::hud::health::{health_band, heart, Heart};
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::InventoryRoot;
 use crate::ui::theme;
+use crate::visibility::shown_if;
 
 const EMPTY_PATH: &str = "./graphics/hud/armour_empty.png";
 const HALF_PATH: &str = "./graphics/hud/armour_half.png";
@@ -118,11 +119,7 @@ pub fn update_armour_bar(
     }
     *shown = Some(state);
 
-    *visibility = if is_shown {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    };
+    *visibility = shown_if(is_shown);
     commands
         .entity(bar)
         .insert(AccessibleLabel::new(armour_label(points)));

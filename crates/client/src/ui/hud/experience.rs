@@ -12,6 +12,7 @@ use crate::player::CurrentPlayerMarker;
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::InventoryRoot;
 use crate::ui::theme;
+use crate::visibility::shown_if;
 
 /// The height of the bar, in logical px: its border and 4 px of fill.
 fn bar_height() -> f32 {
@@ -141,11 +142,7 @@ pub fn update_experience_bar(
     }
     *shown = Some(state);
 
-    *visibility = if is_shown {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    };
+    *visibility = shown_if(is_shown);
     let experience = player.experience;
     commands
         .entity(bar)

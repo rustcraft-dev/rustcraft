@@ -26,6 +26,7 @@ use crate::ui::widgets::button::{ButtonVariant, ThemedButton};
 use crate::ui::widgets::focus::FocusRing;
 use crate::ui::widgets::slot::slot;
 use crate::ui::widgets::tooltip::Tooltip;
+use crate::visibility::shown_if;
 use crate::world::{AtlasWrapper, ClientWorldMap};
 
 pub const ENGRAVING_TITLE: &str = "engraving.title";
@@ -317,11 +318,7 @@ pub fn display_engraving(
                 }
             }
             if let Ok((&ChoicePip(mark), mut color, mut pip_visibility)) = pips.get_mut(child) {
-                pip_visibility.set_if_neq(if mark <= enchantment.max_level() {
-                    Visibility::Inherited
-                } else {
-                    Visibility::Hidden
-                });
+                pip_visibility.set_if_neq(shown_if(mark <= enchantment.max_level()));
                 let lit = if mark <= level {
                     theme::experience()
                 } else {

@@ -36,6 +36,7 @@ use crate::portal::VIEW_MODEL_LAYER;
 use crate::replay::view::ReplayEyes;
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::UIMode;
+use crate::visibility::shown_if;
 use crate::world::MaterialResource;
 
 use super::model::{box_mesh, BodyPart, PlayerAnimation, HOLD_RAISE, LAYER_INFLATE, MODEL_PIXELS};
@@ -837,11 +838,7 @@ pub fn move_the_hand(
             || cockpit.as_ref().is_some_and(|cockpit| cockpit.flies);
         let at_the_eyes =
             eyes.0.is_some() || (*view_mode == ViewMode::FirstPerson && !away.0 && !raised);
-        visibility.set_if_neq(if alive && player.sleeping.is_none() && at_the_eyes {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
+        visibility.set_if_neq(shown_if(alive && player.sleeping.is_none() && at_the_eyes));
         motion.advance(held.item(), used, time.delta_secs());
         if let Some(held) = held.0.filter(|held| Some(held.item) == motion.shown) {
             motion.enchanted = held.enchanted;

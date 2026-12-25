@@ -15,6 +15,7 @@ use crate::ui::hud::experience::experience_band;
 use crate::ui::hud::hotbar::{Hotbar, HotbarItemName};
 use crate::ui::hud::InventoryRoot;
 use crate::ui::theme;
+use crate::visibility::shown_if;
 
 pub const HEART_CONTAINER_PATH: &str = "./graphics/hud/heart_container.png";
 pub const HEART_FULL_PATH: &str = "./graphics/hud/heart_full.png";
@@ -157,11 +158,7 @@ pub fn update_health_bar(
     }
     *shown = Some(state);
 
-    *visibility = if player.game_mode.takes_damage() && !inventory_open && gated {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    };
+    *visibility = shown_if(player.game_mode.takes_damage() && !inventory_open && gated);
     commands
         .entity(bar)
         .insert(AccessibleLabel::new(health_label(player.health)));

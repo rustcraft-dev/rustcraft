@@ -14,6 +14,7 @@ use crate::ui::hud::experience::experience_band;
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::InventoryRoot;
 use crate::ui::theme;
+use crate::visibility::shown_if;
 
 pub const FOOD_EMPTY_PATH: &str = "./graphics/hud/food_empty.png";
 pub const FOOD_FULL_PATH: &str = "./graphics/hud/food_full.png";
@@ -137,11 +138,7 @@ pub fn update_food_bar(
     }
     *shown = Some(state);
 
-    *visibility = if visible {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    };
+    *visibility = shown_if(visible);
     commands
         .entity(bar)
         .insert(AccessibleLabel::new(food_label(player.food)));

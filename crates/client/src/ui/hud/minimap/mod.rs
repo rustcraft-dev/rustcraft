@@ -25,6 +25,7 @@ use crate::ui::hud::waiting_room::WaitingRoom;
 use crate::ui::settings::{InterfaceSettings, MinimapChoice};
 use crate::ui::theme;
 use crate::ui::widgets::raised_bevel;
+use crate::visibility::shown_if;
 use crate::world::solar::SolarSight;
 use crate::world::vault_look::solar::ball::BallBakes;
 use crate::world::vault_look::VaultRise;
@@ -594,11 +595,7 @@ fn write_minimap_context(
     }
     let turns = face.as_ref().is_some_and(|face| face.kind == Kind::Radar);
     for mut point in &mut points {
-        point.set_if_neq(if turns {
-            Visibility::Hidden
-        } else {
-            Visibility::Inherited
-        });
+        point.set_if_neq(shown_if(!turns));
     }
     let (Ok(player), Some(biomes)) = (player.single(), biomes) else {
         return;

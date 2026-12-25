@@ -11,6 +11,7 @@ use crate::ui::hud::item_browser::{tag_member, MISSING_TINT};
 use crate::ui::hud::{CraftingGridCell, InventoryCell, InventoryRoot};
 use crate::ui::theme;
 use crate::ui::widgets::slot::{ICON_SIZE, SLOT_SIZE};
+use crate::visibility::shown_if;
 use crate::world::MaterialResource;
 
 /// The opacity of the icon of a ghost cell.
@@ -139,13 +140,6 @@ pub fn show_grid_ghost(
     mut tints: Query<&mut Visibility, With<GhostTint>>,
     mut icons: Query<(&mut ImageNode, &mut Visibility), (With<GhostIcon>, Without<GhostTint>)>,
 ) {
-    let shown = |visible: bool| {
-        if visible {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        }
-    };
     for (cell, children) in &cells {
         let on_cell = ghost
             .0
@@ -154,10 +148,10 @@ pub fn show_grid_ghost(
             .find(|ghost| ghost.slot == cell.id);
         for child in children.iter() {
             if let Ok(mut visibility) = tints.get_mut(child) {
-                visibility.set_if_neq(shown(on_cell.is_some_and(|ghost| ghost.lacking)));
+                visibility.set_if_neq(shown_if(on_cell.is_some_and(|ghost| ghost.lacking)));
             }
             if let Ok((mut image, mut visibility)) = icons.get_mut(child) {
-                visibility.set_if_neq(shown(on_cell.is_some()));
+                visibility.set_if_neq(shown_if(on_cell.is_some()));
                 let Some(ghost) = on_cell else {
                     continue;
                 };

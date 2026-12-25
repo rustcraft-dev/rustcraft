@@ -19,6 +19,7 @@ use super::CurrentPlayerMarker;
 use crate::camera::{CameraController, FOV_DEGREES};
 use crate::portal::VIEW_MODEL_LAYER;
 use crate::replay::view::ReplayEyes;
+use crate::visibility::shown_if;
 
 /// The item a player holds in its off hand.
 #[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -180,11 +181,12 @@ pub fn move_the_off_hand(
     for (mut motion, mut transform, mut visibility, children) in &mut roots {
         let used = alive && animation.used(Hand::Off);
         motion.advance(held.item(), used, time.delta_secs());
-        visibility.set_if_neq(if off_hand_shown(alive, view_mode, away, motion.shown) {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
+        visibility.set_if_neq(shown_if(off_hand_shown(
+            alive,
+            view_mode,
+            away,
+            motion.shown,
+        )));
         if let Some(held) = held.0.filter(|held| Some(held.item) == motion.shown) {
             motion.enchanted = held.enchanted;
         }

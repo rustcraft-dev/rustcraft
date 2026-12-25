@@ -38,6 +38,7 @@ use crate::input::keyboard::is_action_just_pressed;
 use crate::mob::strikes::PlayerStruckSeen;
 use crate::replay::view::ReplayEyes;
 use crate::state::KeyMap;
+use crate::visibility::shown_if;
 
 /// How long a stretch the tape keeps, and plays back, in seconds.
 pub const TAPE_SECONDS: f32 = 3.0;
@@ -486,11 +487,7 @@ pub fn hold_the_killers_weapon(
             motion.using = Some(0.0);
         }
         // An empty left hand stays out of sight, as the player's own
-        visibility.set_if_neq(if off && item.is_none() {
-            Visibility::Hidden
-        } else {
-            Visibility::Inherited
-        });
+        visibility.set_if_neq(shown_if(!off || item.is_some()));
         let swing = animation.swing.filter(|_| !off);
         let mut offset = hand_offset(&motion, swing, animation.walk_phase, animation.walk_amount);
         let mut draw = None;

@@ -21,6 +21,7 @@ use crate::ui::hud::food::food_band;
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::InventoryRoot;
 use crate::ui::theme;
+use crate::visibility::shown_if;
 
 pub const FLAP_PATH: &str = "./graphics/hud/flap.png";
 pub const STORM_CHARGE_PATH: &str = "./graphics/hud/storm_charge.png";
@@ -153,11 +154,7 @@ pub fn update_flaps_bar(
     }
     *seen = Some(state);
     for (mut image, mut shows) in &mut bolt {
-        *shows = if charged.is_some() {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        };
+        *shows = shown_if(charged.is_some());
         image.color = if charged == Some(true) {
             Color::WHITE
         } else {
@@ -165,11 +162,7 @@ pub fn update_flaps_bar(
         };
     }
 
-    *visibility = if visible {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    };
+    *visibility = shown_if(visible);
     commands
         .entity(bar)
         .insert(AccessibleLabel::new(flaps_label(left)));

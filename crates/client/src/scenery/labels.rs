@@ -23,6 +23,7 @@ use super::{color_of, Scenery};
 use crate::camera::CameraController;
 use crate::i18n::{language, tr_lang, Language};
 use crate::state::{GameSet, GameState};
+use crate::visibility::shown_if;
 
 static REGULAR: &[u8] = include_bytes!("../../../../assets/fonts/rustcraft-regular.otf");
 static ACCENTS: &[u8] = include_bytes!("../../../../assets/fonts/rustcraft-accents.ttf");
@@ -533,11 +534,7 @@ pub(crate) fn face_labels(
         }
         let distance = eye.distance(transform.translation);
         let alpha = fade(distance, sprite.max_distance) * near_fade(distance, sprite.size);
-        visibility.set_if_neq(if alpha > 0.0 {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
+        visibility.set_if_neq(shown_if(alpha > 0.0));
         let settled = alpha == 0.0 || alpha == 1.0;
         if (alpha - sprite.alpha).abs() > 0.01 || (settled && alpha != sprite.alpha) {
             sprite.alpha = alpha;

@@ -4,6 +4,7 @@ use super::InventoryRoot;
 use crate::state::GameState;
 use crate::ui::menus::pause::{overlay_open, Overlays};
 use crate::ui::theme;
+use crate::visibility::shown_if;
 
 /// The length of a bar of the reticle, in logical px.
 const BAR_LENGTH: f32 = 20.0;
@@ -76,11 +77,7 @@ pub fn show_reticle(
 ) {
     let inventory_open = inventory.iter().any(|v| *v == Visibility::Visible);
     let wheel = spell_wheel.is_some_and(|ring| ring.wheel_visible());
-    let shown = if inventory_open || overlay_open(overlays) || away.0 || wheel {
-        Visibility::Hidden
-    } else {
-        Visibility::Inherited
-    };
+    let shown = shown_if(!(inventory_open || overlay_open(overlays) || away.0 || wheel));
     for mut visibility in &mut reticle {
         visibility.set_if_neq(shown);
     }

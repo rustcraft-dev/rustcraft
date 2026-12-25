@@ -2,6 +2,7 @@ use crate::player::CurrentPlayerMarker;
 use crate::render_layers::{LIT_LAYERS, SKY_LIGHT_LAYER};
 use crate::shader_assets::{embed_shader, embedded_shader};
 use crate::state::GameState;
+use crate::visibility::shown_if;
 use crate::world::overcast::Overcast;
 use crate::world::time::{local_clock, ClientTime, LocalHour};
 use crate::world::under_veil::{sky_tick, UnderVeil};
@@ -443,11 +444,7 @@ pub fn celestial_params(
         params.visibility *= solar.map_or(1., |sky| 1. - sky.dusty());
         params.glow = if solar.is_some() { 1. } else { 0. };
         // Unseen by day, the sphere of the stars is not drawn at all: it spans the screen
-        shown = Some(if params.visibility > 0. {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
+        shown = Some(shown_if(params.visibility > 0.));
     } else if params.kind == CelestialKind::Sun as u32 {
         params.color = match solar {
             Some(sky) => air_tint(sky),

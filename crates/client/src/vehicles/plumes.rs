@@ -22,6 +22,7 @@ use crate::portal::PortalCamera;
 use crate::shader_assets::{embed_shader, embedded_shader};
 use crate::state::GameState;
 use crate::ui::hud::minimap::colors::MinimapColors;
+use crate::visibility::shown_if;
 use crate::world::tnt::CameraShake;
 use crate::world::{ClientWorldMap, GraphicsSettings, ShaderQuality};
 
@@ -422,11 +423,7 @@ pub(super) fn burn_plumes(
         plume.burning = burning;
         plume.flash = (plume.flash - FLASH_DECAY * dt).max(0.0);
         if let Ok(mut visibility) = sheets.get_mut(plume.sheet) {
-            visibility.set_if_neq(if burning {
-                Visibility::Inherited
-            } else {
-                Visibility::Hidden
-            });
+            visibility.set_if_neq(shown_if(burning));
         }
         let flicker = 0.92 + 0.08 * (time.elapsed_secs() * 47.0).sin();
         if let Ok(mut glow) = glows.get_mut(plume.glow) {

@@ -14,6 +14,7 @@ use crate::ui::hud::food::food_band;
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::InventoryRoot;
 use crate::ui::theme;
+use crate::visibility::shown_if;
 
 pub const AIR_PATH: &str = "./graphics/hud/air.png";
 pub const AIR_BURSTING_PATH: &str = "./graphics/hud/air_bursting.png";
@@ -112,11 +113,7 @@ pub fn update_air_bar(
     }
     *shown = Some(state);
 
-    *visibility = if visible {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    };
+    *visibility = shown_if(visible);
     commands
         .entity(bar)
         .insert(AccessibleLabel::new(air_label(player.air)));

@@ -13,6 +13,7 @@ use crate::state::GameState;
 use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::corner::TopLeftColumn;
 use crate::ui::theme;
+use crate::visibility::shown_if;
 
 /// The icon of a body that weighs little, drawn by `tools/assetgen/space/`.
 pub const WEIGHTLESS_PATH: &str = "./graphics/hud/weightless.png";
@@ -147,11 +148,7 @@ pub fn update_weight_cue(
     }
     let was = seen.map(|(_, weight)| weight);
     *seen = Some((cue, weight));
-    *visibility = if weight == Weight::Whole {
-        Visibility::Hidden
-    } else {
-        Visibility::Inherited
-    };
+    *visibility = shown_if(weight != Weight::Whole);
     let words = weight_text(weight);
     commands
         .entity(cue)

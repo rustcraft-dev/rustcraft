@@ -40,6 +40,7 @@ use crate::ui::widgets::slot::{count_label as slot_count_label, SlotCount, SlotI
 use crate::ui::widgets::text_field::{set_text, Cancel, Submit};
 use crate::ui::widgets::toast::{show_toast, ToastKind};
 use crate::ui::widgets::tooltip::Tooltip;
+use crate::visibility::shown_if;
 use shared::players::inventory::InventoryAction;
 
 /// Keeps the search of the state up to date with its field.
@@ -400,19 +401,11 @@ pub fn show_item_browser(
     let shown = browser_shown(open, &layout, &state);
     let handle_shown = open && layout.compact && !state.drawer_open;
     let (handle_visibility, handle_index) = &mut *handle;
-    handle_visibility.set_if_neq(if handle_shown {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    });
+    handle_visibility.set_if_neq(shown_if(handle_shown));
     handle_index.set_if_neq(TabIndex(if handle_shown { 0 } else { -1 }));
 
     let (node, visibility) = &mut *panel;
-    visibility.set_if_neq(if shown {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    });
+    visibility.set_if_neq(shown_if(shown));
     let (width, right) = (
         px(layout.width),
         px(if layout.compact {

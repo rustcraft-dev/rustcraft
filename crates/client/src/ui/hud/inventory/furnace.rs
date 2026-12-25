@@ -25,6 +25,7 @@ use super::{FurnaceRow, InventoryCell};
 use crate::ui::theme;
 use crate::ui::widgets::slot::{slot, slot_node, SLOT_SIZE};
 use crate::ui::widgets::tooltip::Tooltip;
+use crate::visibility::shown_if;
 use crate::world::{AtlasWrapper, ClientWorldMap};
 
 pub const FURNACE_TITLE: &str = "furnace.title";
@@ -460,11 +461,7 @@ pub fn display_furnace_system(
             let Ok((mut node, mut image, mut visibility)) = fills.get_mut(child) else {
                 continue;
             };
-            visibility.set_if_neq(if shown.is_empty() {
-                Visibility::Hidden
-            } else {
-                Visibility::Inherited
-            });
+            visibility.set_if_neq(shown_if(!shown.is_empty()));
             let rect = Some(shown.as_rect());
             if image.rect != rect {
                 image.rect = rect;

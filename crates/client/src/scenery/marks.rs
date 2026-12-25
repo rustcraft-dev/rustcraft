@@ -21,6 +21,7 @@ use crate::player::CurrentPlayerMarker;
 use crate::state::{GameSet, GameState};
 use crate::ui::hud::{InventoryRoot, UIMode};
 use crate::ui::theme;
+use crate::visibility::shown_if;
 use crate::world::ClientWorldMap;
 
 /// How far a cue is seen from, in blocks; it fades out over the last quarter.
@@ -326,11 +327,7 @@ fn bob_cues(
         transform.scale = Vec3::splat(1.0 + 0.35 * cue.lit);
         let distance = eye.distance(transform.translation);
         let alpha = super::labels::fade(distance, CUE_DISTANCE);
-        visibility.set_if_neq(if alpha > 0.0 {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
+        visibility.set_if_neq(shown_if(alpha > 0.0));
         let wanted = (alpha * 20.0).round() / 20.0;
         if wanted != cue.alpha || cue.lit > 0.01 {
             cue.alpha = wanted;
@@ -514,11 +511,7 @@ pub fn show_hint(
     let inventory_open = inventory.iter().any(|v| *v == Visibility::Visible);
     let shown = aimed.0.as_ref().filter(|_| !inventory_open);
     for mut visibility in &mut hints {
-        visibility.set_if_neq(if shown.is_some() {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
+        visibility.set_if_neq(shown_if(shown.is_some()));
     }
     let Some((_, mark)) = shown else {
         return;

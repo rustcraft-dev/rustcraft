@@ -13,6 +13,7 @@ use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::round_intro::GOLD;
 use crate::ui::menus::settings::controls::key_label;
 use crate::ui::theme;
+use crate::visibility::shown_if;
 
 /// The height of each band, in hundredths of the screen.
 pub const BAND: f32 = 11.0;
@@ -112,11 +113,7 @@ pub fn draw_shot_bands(
     }
     let plays = shot.plays();
     for mut visibility in &mut bands {
-        visibility.set_if_neq(if plays {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
+        visibility.set_if_neq(shown_if(plays));
     }
     let Some(view) = shot.view.as_ref().filter(|_| plays) else {
         return;

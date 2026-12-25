@@ -28,6 +28,7 @@ use crate::player::blows::LocalSwing;
 use crate::player::CurrentPlayerMarker;
 use crate::state::GameState;
 use crate::ui::theme;
+use crate::visibility::shown_if;
 
 /// The size of the gauge, in logical px, and how far under the middle of the screen it is.
 const GAUGE_WIDTH: f32 = 24.0;
@@ -283,11 +284,7 @@ pub fn update_recharge_gauge(
     let (shows, filled) = gauge_shows(player, charge, golden);
     let reticle_shown = reticle.iter().all(|v| *v != Visibility::Hidden);
     let full = shows == GaugeShows::Recharge && filled >= 1.0;
-    let wanted = if !full && reticle_shown && !player.is_dead() {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    };
+    let wanted = shown_if(!full && reticle_shown && !player.is_dead());
     visibility.set_if_neq(wanted);
     let percent_full = (filled * 100.0).round() as u32;
     // The gauge of another session, or of a HUD spawned again, starts afresh
@@ -333,11 +330,7 @@ pub fn update_posture_gauge(
         && reticle_shown
         && !player.is_dead()
         && gate.shown(HudGauge::Posture);
-    visibility.set_if_neq(if wanted {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    });
+    visibility.set_if_neq(shown_if(wanted));
     let percent_full = (posture / fencing::MAX_POSTURE * 100.0).round() as u32;
     if *shown == Some((entity, percent_full)) {
         return;

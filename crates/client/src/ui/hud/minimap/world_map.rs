@@ -41,6 +41,7 @@ use crate::ui::theme;
 use crate::ui::widgets::hints::Hint;
 use crate::ui::widgets::raised_bevel;
 use crate::ui::widgets::scroll::scroll_steps;
+use crate::visibility::shown_if;
 
 /// The title of the world map.
 pub const WORLD_MAP_TITLE: &str = "map.title";
@@ -777,11 +778,7 @@ pub fn place_world_map(
     set_rect(&mut node, corner, size);
     for (mut node, mut visibility) in &mut fars {
         let far = map.far.rect();
-        visibility.set_if_neq(if map.far.is_empty() {
-            Visibility::Hidden
-        } else {
-            Visibility::Inherited
-        });
+        visibility.set_if_neq(shown_if(!map.far.is_empty()));
         // beside the image of the world to the px
         let at = corner + (far.min - map.corner.as_vec2()) * block_px;
         set_rect(&mut node, at, far.size() * block_px);

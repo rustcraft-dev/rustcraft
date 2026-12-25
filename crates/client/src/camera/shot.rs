@@ -23,6 +23,7 @@ use crate::player::ghost::Ghost;
 use crate::player::PlayerBody;
 use crate::state::KeyMap;
 use crate::ui::hud::UIMode;
+use crate::visibility::shown_if;
 use crate::world::ClientWorldMap;
 
 /// How long the camera takes to glide back to the player's eyes once a shot ended.
@@ -287,11 +288,7 @@ pub fn hide_the_players_in_a_replay(
     }
     *hidden = replay;
     for mut visibility in &mut bodies {
-        visibility.set_if_neq(if replay {
-            Visibility::Hidden
-        } else {
-            Visibility::Inherited
-        });
+        visibility.set_if_neq(shown_if(!replay));
     }
 }
 

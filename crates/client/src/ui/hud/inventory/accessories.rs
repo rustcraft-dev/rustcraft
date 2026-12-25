@@ -24,6 +24,7 @@ use crate::ui::menus::settings::controls::key_label;
 use crate::ui::theme;
 use crate::ui::widgets::slot::{slot, ICON_SIZE, SLOT_SIZE};
 use crate::ui::widgets::tooltip::Tooltip;
+use crate::visibility::shown_if;
 use crate::world::AtlasWrapper;
 
 /// The column of the accessory slots.
@@ -300,11 +301,7 @@ pub fn show_accessory_slots(
     let opens = closed_detail(&inventory);
     let locked = inventory.accessories_locked();
     for mut visibility in &mut locks {
-        visibility.set_if_neq(if locked {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
+        visibility.set_if_neq(shown_if(locked));
     }
     for (outline, child_of, mut image, mut visibility) in &mut outlines {
         let open = outline.slot < open_end;
@@ -316,11 +313,7 @@ pub fn show_accessory_slots(
         if image.image != *shown {
             image.image = shown.clone();
         }
-        visibility.set_if_neq(if inventory.inner.contains_key(&outline.slot) {
-            Visibility::Hidden
-        } else {
-            Visibility::Inherited
-        });
+        visibility.set_if_neq(shown_if(!inventory.inner.contains_key(&outline.slot)));
         let cell = child_of.parent();
         let mut name = slot_label(outline.slot, (!open).then_some(opens.as_str()));
         if locked {

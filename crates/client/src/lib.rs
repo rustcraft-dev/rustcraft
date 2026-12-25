@@ -53,6 +53,7 @@ mod storage;
 mod trains;
 mod ui;
 mod vehicles;
+mod visibility;
 pub mod web;
 mod window_icon;
 mod world;

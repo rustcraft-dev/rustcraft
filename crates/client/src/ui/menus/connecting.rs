@@ -27,6 +27,7 @@ use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::hints::{hint_bar, Hint};
 use crate::ui::widgets::progress::{progress_bar, ProgressBar};
 use crate::ui::widgets::raised_bevel;
+use crate::visibility::shown_if;
 use crate::world::arrival::{ArrivalCover, ARRIVAL_COVER_Z};
 
 /// The card: its title, its steps, its progress bar and Cancel.
@@ -380,11 +381,7 @@ fn blink_current_step(
     let shown = time.elapsed_secs() % (2.0 * BLINK) < BLINK;
     for (child_of, mut visibility) in &mut markers {
         let row = rows.get(child_of.parent()).map_or(0, |row| row.0);
-        visibility.set_if_neq(if row == current && !shown {
-            Visibility::Hidden
-        } else {
-            Visibility::Inherited
-        });
+        visibility.set_if_neq(shown_if(row != current || shown));
     }
 }
 

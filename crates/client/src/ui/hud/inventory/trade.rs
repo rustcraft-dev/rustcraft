@@ -25,6 +25,7 @@ use crate::ui::widgets::slot::{
     count_label, slot_count, slot_icon, slot_node, SlotCount, SlotIcon, ICON_SIZE,
 };
 use crate::ui::widgets::tooltip::Tooltip;
+use crate::visibility::shown_if;
 use crate::world::{AtlasWrapper, MaterialResource};
 
 /// The sprite of the directions a cartographer sells.
@@ -360,21 +361,13 @@ pub fn display_trade(
                     }
                 }
                 if let Ok((mut image, mut visibility)) = icons.get_mut(part) {
-                    visibility.set_if_neq(if sprite.is_some() {
-                        Visibility::Inherited
-                    } else {
-                        Visibility::Hidden
-                    });
+                    visibility.set_if_neq(shown_if(sprite.is_some()));
                     if sprite.is_some() && image.texture_atlas != sprite {
                         image.texture_atlas.clone_from(&sprite);
                     }
                 }
                 if let Ok(mut visibility) = directions.get_mut(part) {
-                    visibility.set_if_neq(if stack.is_none() {
-                        Visibility::Inherited
-                    } else {
-                        Visibility::Hidden
-                    });
+                    visibility.set_if_neq(shown_if(stack.is_none()));
                 }
             }
         }

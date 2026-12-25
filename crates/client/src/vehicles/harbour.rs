@@ -19,6 +19,7 @@ use shared::CHUNK_SIZE;
 
 use super::sea::SeaNow;
 use crate::state::GameState;
+use crate::visibility::shown_if;
 use crate::world::rendering::graphics::daylight;
 use crate::world::time::{local_clock, ClientTime, LocalHour};
 use crate::world::ClientWorldMap;
@@ -321,11 +322,7 @@ fn sweep_beams(
             continue;
         };
         transform.rotation = Quat::from_rotation_y(angle);
-        visibility.set_if_neq(if dark > DARK_ENOUGH {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
+        visibility.set_if_neq(shown_if(dark > DARK_ENOUGH));
     }
 }
 

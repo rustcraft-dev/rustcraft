@@ -49,6 +49,7 @@ use crate::ui::widgets::slot::{
 };
 use crate::ui::widgets::tabs::{spawn_tabs, TabChange, TabsOnArrows};
 use crate::ui::widgets::{raised_bevel, sunken_bevel};
+use crate::visibility::shown_if;
 use crate::world::MaterialResource;
 
 const HINTS: [Hint; 3] = [
@@ -337,11 +338,7 @@ pub(super) fn item_icon(
             height: px(size),
             ..default()
         },
-        if sprite.is_some() {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        },
+        shown_if(sprite.is_some()),
         Pickable::IGNORE,
     )
 }

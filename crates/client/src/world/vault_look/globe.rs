@@ -40,6 +40,7 @@ use crate::frame_work::{self, Work};
 use crate::portal::PortalCamera;
 use crate::shader_assets::{embed_shader, embedded_shader};
 use crate::state::{GameSet, GameState};
+use crate::visibility::shown_if;
 use crate::world::celestial::smoothstep;
 use crate::world::lighting::TerrainSurfaces;
 use crate::world::rendering::graphics::daylight;
@@ -487,11 +488,7 @@ pub(super) fn globe_system(
     }
     let built = globe.shape.is_some();
     let hidden = !built || sight.is_some_and(|sight| gives_way_to_the_ball(sight, &bakes, built));
-    shown.set_if_neq(if hidden {
-        Visibility::Hidden
-    } else {
-        Visibility::Inherited
-    });
+    shown.set_if_neq(shown_if(!hidden));
     reach.set_if_neq(GlobeReach(globe.shape.map(|shape| shape.extent)));
     let params = GlobeParams {
         curvature: bend,

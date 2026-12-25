@@ -27,6 +27,7 @@ use crate::ui::hud::inventory::{item_name, key_badge, use_accessory_key, UseAcce
 use crate::ui::hud::InventoryRoot;
 use crate::ui::theme;
 use crate::ui::widgets::slot::{slot_node, ICON_SIZE};
+use crate::visibility::shown_if;
 use crate::world::MaterialResource;
 
 /// How dark the shade of a rune at rest is: the icon shows through it, clearly darker.
@@ -204,11 +205,7 @@ pub fn update_active_accessory(
         return;
     }
     *seen = Some(state);
-    visibility.set_if_neq(if worn.is_some() {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    });
+    visibility.set_if_neq(shown_if(worn.is_some()));
     let Some((item, part)) = worn else {
         return;
     };

@@ -10,6 +10,7 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use shared::world::ZoneLook;
 
+use crate::visibility::shown_if;
 use crate::world::celestial::smoothstep;
 use crate::world::{ChunkLook, ClientWorldMap};
 
@@ -210,11 +211,7 @@ pub fn zone_backdrop_system(
         return;
     };
     let shown = ambience.look.is_some() && ambience.amount > 0.0;
-    visibility.set_if_neq(if shown {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    });
+    visibility.set_if_neq(shown_if(shown));
     if !shown {
         return;
     }

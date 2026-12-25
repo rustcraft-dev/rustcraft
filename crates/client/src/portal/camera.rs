@@ -40,6 +40,7 @@ use super::{
 use crate::camera::{CameraController, SKY_COLOR};
 use crate::player::CurrentPlayerMarker;
 use crate::state::GameState;
+use crate::visibility::shown_if;
 use crate::world::clouds::veil_render::VeilView;
 use crate::world::overcast::Overcast;
 use crate::world::precipitation::render::PrecipitationView;
@@ -318,11 +319,11 @@ pub(super) fn hide_portals_beyond_the_fog(
         let Ok(mut visibility) = roots.get_mut(drawn.root) else {
             continue;
         };
-        let shown = if beyond_fog(main_transform.translation, main_fog, &drawn.portal) {
-            Visibility::Hidden
-        } else {
-            Visibility::Inherited
-        };
+        let shown = shown_if(!beyond_fog(
+            main_transform.translation,
+            main_fog,
+            &drawn.portal,
+        ));
         visibility.set_if_neq(shown);
     }
 }

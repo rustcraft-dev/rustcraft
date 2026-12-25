@@ -10,6 +10,7 @@ use super::UIMode;
 use crate::i18n::tr;
 use crate::ui::markup::spawn_spans;
 use crate::ui::theme;
+use crate::visibility::shown_if;
 
 /// How long a line stays, the last `FADE_SECONDS` of them fading out.
 pub const SHOWN_SECONDS: f32 = 3.0;
@@ -117,11 +118,7 @@ pub fn fade_action_bar(
     for (mut line, mut color, mut shadow, mut visibility, children) in &mut lines {
         line.age = (line.age + time.delta_secs()).min(SHOWN_SECONDS);
         let shown = closed && line.age < SHOWN_SECONDS;
-        visibility.set_if_neq(if shown {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
+        visibility.set_if_neq(shown_if(shown));
         let alpha = ((SHOWN_SECONDS - line.age) / FADE_SECONDS).clamp(0.0, 1.0);
         // Written only when it changes: a colour written marks the text changed every frame
         if color.0.alpha() != alpha {

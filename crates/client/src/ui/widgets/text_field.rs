@@ -18,6 +18,7 @@ use bevy::{
 
 use super::{focus::FocusRing, sunken_bevel};
 use crate::ui::theme;
+use crate::visibility::shown_if;
 
 /// The height of the line a field keeps for its error: one line of `theme::font_s()`.
 fn error_line_height() -> f32 {
@@ -359,11 +360,7 @@ fn show_errors(
         }
         if parts.reserve_error {
             if let Ok(mut visibility) = visibilities.get_mut(parts.message) {
-                *visibility = if error.0.is_some() {
-                    Visibility::Inherited
-                } else {
-                    Visibility::Hidden
-                };
+                *visibility = shown_if(error.0.is_some());
             }
         } else if let Ok(mut node) = nodes.get_mut(parts.message) {
             node.display = if error.0.is_some() {

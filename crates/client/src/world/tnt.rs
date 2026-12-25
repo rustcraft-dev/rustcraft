@@ -16,6 +16,7 @@ use crate::camera::CameraController;
 use crate::dropped_items::mesh::{ItemLook, ItemLooks};
 use crate::portal::particles::{flat, spawn_particle};
 use crate::state::{GameSet, GameState};
+use crate::visibility::shown_if;
 use crate::world::MaterialResource;
 
 /// A blast the server told of (`ServerToClientMessage::Blast`).
@@ -241,11 +242,7 @@ fn ease_primed(
         transform.scale = Vec3::splat(swell);
         for child in children.iter() {
             if let Ok(mut visibility) = blinks_q.get_mut(child) {
-                *visibility = if blinks(tnt.fuse) {
-                    Visibility::Inherited
-                } else {
-                    Visibility::Hidden
-                };
+                *visibility = shown_if(blinks(tnt.fuse));
             }
         }
     }

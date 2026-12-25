@@ -42,6 +42,7 @@ use crate::ui::widgets::list::{ring_room, spawn_scroll_list, ScrollListParts, Wh
 use crate::ui::widgets::slot::{slot, SlotIcon, ICON_SIZE, SLOT_SIZE};
 use crate::ui::widgets::toast::{show_toast, ToastKind};
 use crate::ui::widgets::tooltip::Tooltip;
+use crate::visibility::shown_if;
 use crate::world::{AtlasWrapper, ClientWorldMap, MaterialResource};
 use shared::GameFolderPaths;
 
@@ -736,11 +737,7 @@ pub fn show_view(
         panel_node.display = view_display;
     }
     for mut visibility in &mut parts.count {
-        visibility.set_if_neq(if view.is_some() {
-            Visibility::Hidden
-        } else {
-            Visibility::Inherited
-        });
+        visibility.set_if_neq(shown_if(view.is_none()));
     }
     for (mut text, is_title, is_name) in &mut parts.texts {
         let content = match (is_title, is_name, view) {

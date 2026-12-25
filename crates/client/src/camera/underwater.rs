@@ -17,6 +17,7 @@ use crate::world::{
 };
 
 use super::{sky_fog_color, CameraController, ToneCurve};
+use crate::visibility::shown_if;
 use crate::world::biome_look::{AirLook, BiomeAir};
 
 /// The colour behind the world by day.
@@ -234,11 +235,7 @@ pub fn underwater_fog_system(
             .as_deref()
             .and_then(|zone| Some((zone.fog()?, zone.amount)));
         let in_zone = zone_fog.is_some_and(|(_, amount)| amount > 0.5);
-        let shown = if liquid.is_some() || in_zone {
-            Visibility::Hidden
-        } else {
-            Visibility::Inherited
-        };
+        let shown = shown_if(liquid.is_none() && !in_zone);
         for mut visibility in &mut bodies {
             visibility.set_if_neq(shown);
         }

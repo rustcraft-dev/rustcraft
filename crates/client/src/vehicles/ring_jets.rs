@@ -11,6 +11,7 @@ use shared::world::BlockId;
 use super::effects::push_of;
 use super::modules::ShipModule;
 use super::plumes::PlumeMaterial;
+use crate::visibility::shown_if;
 use crate::world::{ClientWorldMap, GraphicsSettings, ShaderQuality};
 
 /// How fast a jet follows its throttle, a share a second, and the least throttle it shows at: the
@@ -187,11 +188,7 @@ pub(super) fn burn_rings(
             let burns = group.throttle > SHOWS_AT;
             for sheet in &group.sheets {
                 if let Ok(mut visibility) = sheets.get_mut(*sheet) {
-                    visibility.set_if_neq(if burns {
-                        Visibility::Inherited
-                    } else {
-                        Visibility::Hidden
-                    });
+                    visibility.set_if_neq(shown_if(burns));
                 }
             }
             if burns {

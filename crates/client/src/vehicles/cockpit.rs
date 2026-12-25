@@ -27,6 +27,7 @@ use crate::ui::hud::helm_parts::HelmParts;
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::UIMode;
 use crate::ui::theme;
+use crate::visibility::shown_if;
 use crate::world::ClientWorldMap;
 
 /// How far the screens are from the eyes of the pilot, in blocks, how far under the horizon and
@@ -110,11 +111,7 @@ fn sit_down(
     }
     let hides = flies && *ui_mode != UIMode::Opened;
     for mut visibility in &mut hotbars {
-        visibility.set_if_neq(if hides {
-            Visibility::Hidden
-        } else {
-            Visibility::Inherited
-        });
+        visibility.set_if_neq(shown_if(!hides));
     }
 }
 

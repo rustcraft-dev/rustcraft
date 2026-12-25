@@ -20,6 +20,7 @@ use shared::world::solar::{Belt, Solar};
 use super::sky::SolarSky;
 use crate::shader_assets::embedded_shader;
 use crate::state::GameState;
+use crate::visibility::shown_if;
 use crate::world::celestial::smoothstep;
 use crate::world::overcast::Overcast;
 use crate::world::solar::SolarSight;
@@ -194,11 +195,7 @@ pub fn belt_system(
         commands.entity(entity).despawn();
         return;
     }
-    shown.set_if_neq(if visible > 0. {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    });
+    shown.set_if_neq(shown_if(visible > 0.));
     if materials
         .get(handle)
         .is_some_and(|material| material.params != params)

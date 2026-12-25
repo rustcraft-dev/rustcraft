@@ -36,6 +36,7 @@ use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
 use crate::ui::theme;
 use crate::ui::widgets::hints::key_cap;
 use crate::ui::widgets::text_field::TextFieldParts;
+use crate::visibility::shown_if;
 use crate::world::rendering::climate::WorldBiomes;
 use crate::world::ClientWorldMap;
 
@@ -729,11 +730,7 @@ fn place_the_ghost(
         }
         _ => None,
     };
-    visibility.set_if_neq(if shown.is_some() {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    });
+    visibility.set_if_neq(shown_if(shown.is_some()));
     let Some(caret) = shown else {
         return;
     };

@@ -36,6 +36,7 @@ use shared::world::decor::BED_HEIGHT;
 
 use crate::camera::{view_rotation, CameraController, EyeThroughPortal};
 use crate::ui::hud::UIMode;
+use crate::visibility::shown_if;
 
 use super::hand::{mirrored, sprite_grip, third_person_blade, Grip, HeldItem, ItemHolder};
 use super::interpolation::RemoteMotion;
@@ -1282,11 +1283,7 @@ pub fn apply_pose(
 /// Hides the other players who are spectators: no one sees them (`GameMode::Spectator`).
 pub fn hide_the_spectators(mut players: Query<(&Player, &mut Visibility), With<RemoteMotion>>) {
     for (player, mut visibility) in &mut players {
-        visibility.set_if_neq(if player.game_mode.is_spectator() {
-            Visibility::Hidden
-        } else {
-            Visibility::Inherited
-        });
+        visibility.set_if_neq(shown_if(!player.game_mode.is_spectator()));
     }
 }
 
@@ -1304,11 +1301,7 @@ pub fn hide_bodies(
 ) {
     let through = eye.is_through() && *view_mode == ViewMode::FirstPerson;
     for (player, player_children, local) in &players {
-        let visibility = if player.is_dead() || (local && through) {
-            Visibility::Hidden
-        } else {
-            Visibility::Inherited
-        };
+        let visibility = shown_if(!player.is_dead() && !(local && through));
         for body in player_children {
             for descendant in children.iter_descendants(*body) {
                 if let Ok(mut root) = roots.get_mut(descendant) {

@@ -31,6 +31,7 @@ use super::hints::{hint_bar, Hint, HintBar};
 use super::soft_keyboard::NextField;
 use super::text_field::{Cancel, FieldError, Submit, TextFieldParts};
 use crate::ui::theme;
+use crate::visibility::shown_if;
 
 /// The z-index of a dialog: over the screens and the in-game overlays.
 pub const DIALOG_Z: i32 = 50;
@@ -616,11 +617,7 @@ fn hide_screen_hints(
     dialogs: Query<(), With<DialogRoot>>,
     mut bars: Query<(&mut Visibility, Has<DialogHints>), With<HintBar>>,
 ) {
-    let screens = if dialogs.is_empty() {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    };
+    let screens = shown_if(dialogs.is_empty());
     for (mut bar, of_dialog) in &mut bars {
         bar.set_if_neq(if of_dialog {
             Visibility::Inherited

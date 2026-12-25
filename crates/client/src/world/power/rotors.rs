@@ -27,6 +27,7 @@ use shared::CHUNK_SIZE;
 use crate::camera::CameraController;
 use crate::features::feature_enabled;
 use crate::state::{GameSet, GameState};
+use crate::visibility::shown_if;
 use crate::world::time::ClientTime;
 use crate::world::weather::ClientWeather;
 use crate::world::{BlockChanged, ClientWorldMap};
@@ -183,15 +184,6 @@ fn blade_parts_shown(rotor: &Rotor, speed: f32) -> (bool, bool) {
     }
     let blurred = speed > BLUR_SPEED;
     (!blurred, blurred)
-}
-
-/// The visibility of a part shown or not.
-fn shown_if(shown: bool) -> Visibility {
-    if shown {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    }
 }
 
 /// Whether a block of `id` has a rotor.

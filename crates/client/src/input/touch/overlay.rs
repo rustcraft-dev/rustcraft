@@ -38,6 +38,7 @@ use crate::ui::settings::InterfaceSettings;
 use crate::ui::theme;
 use crate::ui::widgets::safe_area::SafeArea;
 use crate::ui::widgets::slot::slot_node;
+use crate::visibility::shown_if;
 
 /// The side of the buttons at the top, in units, the room between two, and between them and the
 /// edges of the window.
@@ -697,11 +698,7 @@ fn show_touch_buttons(
             }
         };
         node.set_if_neq(wanted);
-        visibility.set_if_neq(if shown {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
+        visibility.set_if_neq(shown_if(shown));
         let on = match kind {
             TouchButton::Sneak => fingers.sneaking(),
             TouchButton::More => fingers.more_open(),
@@ -806,11 +803,7 @@ fn place_the_stick(
         return;
     };
     let shown = fingers.mode() == Mode::Play;
-    visibility.set_if_neq(if shown {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    });
+    visibility.set_if_neq(shown_if(shown));
     if !shown {
         return;
     }

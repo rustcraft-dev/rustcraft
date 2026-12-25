@@ -34,6 +34,7 @@ use crate::camera::CameraController;
 use crate::network::buffered_client::CurrentFrameInputs;
 use crate::player::CurrentPlayerMarker;
 use crate::state::GameState;
+use crate::visibility::shown_if;
 use crate::world::rendering::climate::WorldBiomes;
 use crate::world::solar::SolarSight;
 use crate::world::ClientWorldMap;
@@ -627,11 +628,7 @@ pub(super) fn fly_bolts(
         transform.translation = bolt.position();
         transform.rotation = along(bolt.way());
         if !bolt.burst {
-            *visibility = if seen {
-                Visibility::Inherited
-            } else {
-                Visibility::Hidden
-            };
+            *visibility = shown_if(seen);
         }
         let (tail, head) = bolt.trail();
         if let Ok((mut trail, mut shown)) = trails.get_mut(bolt.trail) {
@@ -639,11 +636,7 @@ pub(super) fn fly_bolts(
             *trail = Transform::from_translation(tail)
                 .with_rotation(along(bolt.way()))
                 .with_scale(Vec3::new(1.0, length, 1.0));
-            *shown = if length > 0.0 && seen {
-                Visibility::Inherited
-            } else {
-                Visibility::Hidden
-            };
+            *shown = shown_if(length > 0.0 && seen);
         }
     }
 }
