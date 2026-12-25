@@ -5,9 +5,8 @@
 //! server can float a boat on it (D8). Collisions stay on the block grid (D1): only what is drawn
 //! moves.
 //!
-//! The foam of the sea is a function of the same kind (lot L3): the surf on the shore, timed by
-//! the longest wave, the whitecaps on the crests of a windy sea, and the wakes of what moves at
-//! its surface.
+//! The wakes of what moves at its surface are a function of the same kind (lot L3); the surf and
+//! the whitecaps, which nothing but the picture needs, are the shader's alone.
 //!
 //! The client draws them (`world/sea/swell.wesl`, a copy of the constants held to these by a
 //! test). The server floats the boats on the same skin (`surface`, over the columns of the open
@@ -286,36 +285,6 @@ impl Default for SeaWeather {
     }
 }
 
-/// The surf comes in once a period of the longest wave of the swell (`WAVES[0]`): when its crest
-/// reaches the shore.
-pub const SURF_WAVE: usize = 0;
-
-/// How far offshore the surf breaks, in blocks from the waterline: in calm weather, and in the
-/// strongest storm.
-pub const SURF_REACH_CALM: f32 = 3.0;
-pub const SURF_REACH_STORM: f32 = 5.0;
-
-/// How wide the white water behind the front of the surf is, in blocks.
-pub const SURF_TRAIL: f32 = 1.5;
-
-/// The surf runs over water this many blocks deep and shallower, all of it, and none over twice
-/// as deep: off a cliff or around a rock in deep water, only the fringe foams.
-pub const SURF_DEPTH: f32 = 2.5;
-
-/// The foam always along the waterline, of the shore and of every block standing out of the sea:
-/// how far out it reaches, in blocks, and how much of the surface it covers at the waterline.
-pub const FRINGE: f32 = 1.0;
-pub const FRINGE_WHITE: f32 = 0.65;
-
-/// How white the surf is in calm weather, of what it is in the strongest storm.
-pub const SURF_CALM: f32 = 0.7;
-
-/// The wind from which the crests of the swell break into whitecaps, and the share of the height
-/// of the swell over which they do: at that wind, and in the strongest storm.
-pub const WHITECAP_WIND: f32 = 0.3;
-pub const WHITECAP_CREST_LOW: f32 = 0.85;
-pub const WHITECAP_CREST_GALE: f32 = 0.35;
-
 /// The wind from which a storm blows over the sea (`wind_of`): a thunderstorm, not a rain alone.
 /// The crests break all along, the gale tears streaks of foam and spray off them, the water
 /// darkens and roars, more and more up to the strongest.
@@ -332,46 +301,6 @@ pub fn storm(wind: f32) -> f32 {
 pub const WAKE_SECS: f32 = 4.0;
 pub const WAKE_SPREAD: f32 = 1.4;
 pub const WAKE_WIDTH: f32 = 0.35;
-
-/// The phase of the surf at the point at rest `(x, z)` at `seconds` of the loop, from 0 to 1: 0
-/// when the crest of the longest wave passes over it, then rising until the next.
-pub fn surf_phase(x: f32, z: f32, seconds: f32) -> f32 {
-    let wave = WAVES[SURF_WAVE];
-    let k = std::f32::consts::TAU / wave.wavelength;
-    let omega = std::f32::consts::TAU * wave.cycles / LOOP_SECS as f32;
-    let theta = k * Vec2::from(wave.direction).dot(Vec2::new(x, z)) - omega * seconds + wave.phase;
-    (0.25 - theta / std::f32::consts::TAU).rem_euclid(1.0)
-}
-
-/// How much of the surface of the sea is the foam of the surf, from 0 to 1, at the phase `phase`
-/// of the surf (`surf_phase`), `shore` blocks from the waterline, over `depth` blocks of water,
-/// under the wind `wind` (`wind_of`): a band of white water born where the crest of the swell
-/// reaches shallow water, that runs up to the waterline and thins out, and a fringe of foam all
-/// along it.
-pub fn surf(phase: f32, shore: f32, depth: f32, wind: f32) -> f32 {
-    let wind = wind.clamp(0.0, 1.0);
-    let reach = SURF_REACH_CALM + (SURF_REACH_STORM - SURF_REACH_CALM) * wind;
-    // the front runs from the reach to the waterline, slower and slower up the beach
-    let run = 1.0 - (1.0 - phase) * (1.0 - phase);
-    let front = reach * (1.0 - run);
-    let behind = shore - front;
-    let band = smoothstep(-0.3, 0.1, behind)
-        * (1.0 - smoothstep(0.0, SURF_TRAIL, behind))
-        * (1.0 - 0.5 * phase);
-    let breaks = 1.0 - smoothstep(SURF_DEPTH, 2.0 * SURF_DEPTH, depth);
-    let fringe = FRINGE_WHITE * (1.0 - smoothstep(0.2 * FRINGE, FRINGE, shore));
-    let white = SURF_CALM + (1.0 - SURF_CALM) * wind;
-    (band * breaks).max(fringe) * white
-}
-
-/// How much of the surface is the foam of a whitecap, from 0 to 1, where the swell is `crest` of
-/// its whole height above its rest (from -1 to 1), under the wind `wind`: none in calm weather,
-/// on the highest crests in a fresh wind, on most crests in a storm.
-pub fn whitecaps(crest: f32, wind: f32) -> f32 {
-    let gale = smoothstep(WHITECAP_WIND, 1.0, wind);
-    let low = WHITECAP_CREST_LOW + (WHITECAP_CREST_GALE - WHITECAP_CREST_LOW) * gale;
-    gale * smoothstep(low, low + 0.3, crest)
-}
 
 /// How much of the surface is the foam of a wake, from 0 to 1, `distance` blocks from where a
 /// boat or a swimmer passed `age` seconds ago as hard as `strength` (from 0 to 1): a ring that
@@ -530,110 +459,6 @@ mod tests {
                 "{wave:?}"
             );
         }
-    }
-
-    /// The mean of the surf over a whole period of it.
-    fn mean_surf(shore: f32, depth: f32, wind: f32) -> f32 {
-        (0..200)
-            .map(|i| surf(i as f32 / 200.0, shore, depth, wind))
-            .sum::<f32>()
-            / 200.0
-    }
-
-    #[test]
-    fn the_surf_foams_the_more_the_nearer_the_shore() {
-        let far = SURF_REACH_STORM + SURF_TRAIL + 1.0;
-        for wind in [0.0, 0.5, 1.0] {
-            let at = |shore| mean_surf(shore, 1.0, wind);
-            assert!(at(0.1) > at(1.5), "{wind}: {} {}", at(0.1), at(1.5));
-            assert!(at(1.5) > 0.0, "{wind}");
-            assert_eq!(at(far), 0.0, "{wind}");
-        }
-    }
-
-    #[test]
-    fn a_wind_breaks_the_surf_farther_out_and_whiter() {
-        let out = SURF_REACH_CALM + SURF_TRAIL + 0.3;
-        assert_eq!(mean_surf(out, 1.0, 0.0), 0.0);
-        assert!(mean_surf(out, 1.0, 1.0) > 0.0);
-        // the foam of the whole surf, from the waterline out
-        let whole = |wind| {
-            (0..200)
-                .map(|i| mean_surf(i as f32 * 0.05, 1.0, wind))
-                .sum::<f32>()
-        };
-        assert!(whole(1.0) > whole(0.5) && whole(0.5) > whole(0.0));
-        assert!(mean_surf(0.1, 1.0, 1.0) > mean_surf(0.1, 1.0, 0.0));
-    }
-
-    #[test]
-    fn the_surf_runs_toward_the_land() {
-        // where the band of white water is, past the fringe, along a period
-        let band = |phase: f32| {
-            (0..200)
-                .map(|i| FRINGE + i as f32 * 0.05)
-                .max_by(|a, b| surf(phase, *a, 1.0, 0.5).total_cmp(&surf(phase, *b, 1.0, 0.5)))
-                .unwrap()
-        };
-        let (early, middle, late) = (band(0.05), band(0.4), band(0.7));
-        assert!(early > middle && middle > late, "{early} {middle} {late}");
-    }
-
-    #[test]
-    fn the_surf_comes_in_with_each_crest_of_the_longest_wave() {
-        let wave = WAVES[SURF_WAVE];
-        let period = LOOP_SECS as f32 / wave.cycles;
-        for (x, z) in [(0.0, 0.0), (812.5, -44.0), (-3_000.0, 1_200.0)] {
-            let t = 41.0;
-            let now = surf_phase(x, z, t);
-            let later = surf_phase(x, z, t + 0.1 * period);
-            assert!(
-                ((later - now).rem_euclid(1.0) - 0.1).abs() < 1e-3,
-                "{now} {later}"
-            );
-            let next = surf_phase(x, z, t + period);
-            let gap = (next - now).abs();
-            assert!(gap.min(1.0 - gap) < 1e-3, "{now} {next}");
-        }
-        // the phase starts where the crest is: the highest of the longest wave
-        let k = std::f32::consts::TAU / wave.wavelength;
-        let crest = (std::f32::consts::FRAC_PI_2 - wave.phase) / k;
-        let at = Vec2::from(wave.direction) * crest;
-        let phase = surf_phase(at.x, at.y, 0.0);
-        assert!(phase.min(1.0 - phase) < 1e-3, "{phase}");
-    }
-
-    #[test]
-    fn a_rock_in_deep_water_foams_at_its_foot_alone() {
-        assert!(mean_surf(0.1, DEEP, 1.0) > 0.0);
-        assert_eq!(mean_surf(2.0, DEEP, 1.0), 0.0);
-        // the same distance from a beach does
-        assert!(mean_surf(2.0, 1.0, 1.0) > 0.0);
-    }
-
-    /// The share of the samples of the swell under `wind` that are whitecaps.
-    fn capped(wind: f32) -> f32 {
-        let (mut capped, mut all) = (0, 0);
-        for (x, z, t) in samples() {
-            let crest = swell(x, z, t, wind, DEEP).height / amplitude(wind);
-            all += 1;
-            if whitecaps(crest, wind) > 0.0 {
-                capped += 1;
-            }
-        }
-        capped as f32 / all as f32
-    }
-
-    #[test]
-    fn a_calm_sea_has_no_whitecaps_and_a_storm_the_most() {
-        for crest in [-1.0, 0.0, 0.5, 0.9, 1.0] {
-            assert_eq!(whitecaps(crest, 0.0), 0.0, "{crest}");
-            assert_eq!(whitecaps(crest, wind_of(0.0, 0.0)), 0.0, "{crest}");
-        }
-        let (fresh, storm) = (capped(0.6), capped(1.0));
-        assert!(fresh > 0.0 && storm > fresh, "{fresh} {storm}");
-        // never in the troughs
-        assert_eq!(whitecaps(-0.2, 1.0), 0.0);
     }
 
     /// The whitest foam of a wake `age` seconds old within 10 blocks of where it was left.

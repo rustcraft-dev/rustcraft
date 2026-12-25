@@ -1,7 +1,8 @@
 // The swell of the sea, `shared::sea` mirrored: Gerstner waves of a few directions and lengths,
 // higher the more the wind blows and lower over shallow water, a function of the place at rest,
 // of the server's clock and of the wind. The constants are those of `shared::sea`, held to them
-// by a test (`world::sea::tests`). Then the foam of the sea: the surf, the whitecaps and the wakes.
+// by a test (`world::sea::tests`). Then the foam of the sea: the surf and the whitecaps, drawn here
+// alone, and the wakes, mirrored too.
 
 // `LOOP_SECS`, `CALM_AMPLITUDE`, `STORM_AMPLITUDE`, `STEEPNESS`
 const SWELL_LOOP: f32 = 600.0;
@@ -81,31 +82,37 @@ fn swell_normal(at: vec2<f32>, seconds: f32, amplitude: f32, footprint: f32) -> 
     return normalize(cross(along_z, along_x));
 }
 
-// The foam of the sea, `shared::sea` mirrored (`surf`, `whitecaps`, `wake`): the constants are
-// those of `shared::sea`, held to them by a test.
+// The foam of the sea.
 
-// `SURF_REACH_CALM`, `SURF_REACH_STORM`, `SURF_TRAIL`, `SURF_DEPTH`, `FRINGE`, `FRINGE_WHITE`,
-// `SURF_CALM`
+// How far offshore the surf breaks, in blocks from the waterline: in calm weather, and in the
+// strongest storm
 const SURF_REACH_CALM: f32 = 3.0;
 const SURF_REACH_STORM: f32 = 5.0;
+// How wide the white water behind the front of the surf is, in blocks
 const SURF_TRAIL: f32 = 1.5;
+// The surf runs over water this many blocks deep and shallower, all of it, and none over twice as
+// deep: off a cliff or around a rock in deep water, only the fringe foams
 const SURF_DEPTH: f32 = 2.5;
+// The foam always along the waterline, of the shore and of every block standing out of the sea:
+// how far out it reaches, in blocks, and how much of the surface it covers at the waterline
 const FRINGE: f32 = 1.0;
 const FRINGE_WHITE: f32 = 0.65;
+// How white the surf is in calm weather, of what it is in the strongest storm
 const SURF_CALM: f32 = 0.7;
-// `WHITECAP_WIND`, `WHITECAP_CREST_LOW`, `WHITECAP_CREST_GALE`
+// The wind from which the crests of the swell break into whitecaps, and the share of the height of
+// the swell over which they do: at that wind, and in the strongest storm
 const WHITECAP_WIND: f32 = 0.3;
 const WHITECAP_CREST_LOW: f32 = 0.85;
 const WHITECAP_CREST_GALE: f32 = 0.35;
-// `STORM_WIND`
+// `STORM_WIND` of `shared::sea`
 const STORM_WIND: f32 = 0.5;
-// `WAKE_SECS`, `WAKE_SPREAD`, `WAKE_WIDTH`
+// `WAKE_SECS`, `WAKE_SPREAD`, `WAKE_WIDTH` of `shared::sea`
 const WAKE_SECS: f32 = 4.0;
 const WAKE_SPREAD: f32 = 1.4;
 const WAKE_WIDTH: f32 = 0.35;
 
-// `shared::sea::surf_phase`: the phase of the surf at the point at rest `at`, 0 when the crest
-// of the longest wave passes over it.
+// The phase of the surf at the point at rest `at` at `seconds` of the loop, from 0 to 1: 0 when the
+// crest of the longest wave passes over it, then rising until the next.
 fn surf_phase(at: vec2<f32>, seconds: f32) -> f32 {
     let wave = SWELL_WAVE_0;
     let theta = TAU / wave.z * dot(wave.xy, at) - TAU * wave.w / SWELL_LOOP * seconds
@@ -113,7 +120,10 @@ fn surf_phase(at: vec2<f32>, seconds: f32) -> f32 {
     return fract(0.25 - theta / TAU);
 }
 
-// `shared::sea::surf`.
+// How much of the surface is the foam of the surf, from 0 to 1, at the phase `phase` of the surf,
+// `shore` blocks from the waterline, over `depth` blocks of water, under the wind `wind`: a band of
+// white water born where the crest of the swell reaches shallow water, that runs up to the
+// waterline, slower and slower, and thins out, and a fringe of foam all along it.
 fn surf(phase: f32, shore: f32, depth: f32, wind: f32) -> f32 {
     let w = clamp(wind, 0.0, 1.0);
     let reach = SURF_REACH_CALM + (SURF_REACH_STORM - SURF_REACH_CALM) * w;
@@ -127,7 +137,9 @@ fn surf(phase: f32, shore: f32, depth: f32, wind: f32) -> f32 {
     return max(band * breaks, fringe) * (SURF_CALM + (1.0 - SURF_CALM) * w);
 }
 
-// `shared::sea::whitecaps`.
+// How much of the surface is the foam of a whitecap, from 0 to 1, where the swell is `crest` of its
+// whole height above its rest (from -1 to 1), under the wind `wind`: none in calm weather, on the
+// highest crests in a fresh wind, on most crests in a storm.
 fn whitecaps(crest: f32, wind: f32) -> f32 {
     let gale = smoothstep(WHITECAP_WIND, 1.0, wind);
     let low = WHITECAP_CREST_LOW + (WHITECAP_CREST_GALE - WHITECAP_CREST_LOW) * gale;

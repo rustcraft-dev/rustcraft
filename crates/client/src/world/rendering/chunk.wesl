@@ -480,7 +480,7 @@ fn on_the_swell(ripples: vec3<f32>, rest: vec2<f32>, share: f32, footprint: f32)
 // The foam of the sea (L3 of `docs/rfcs/living-sea.md`): the surf along the shore and around
 // every block standing out of the sea, the whitecaps of a windy sea and the wakes of the boats and
 // the swimmers, on the top faces of the open sea and on the sheet, drawn in the pixels of the
-// blocks. `swell::surf`, `whitecaps` and `wake` mirror `shared::sea`.
+// blocks. `swell::wake` mirrors `shared::sea`.
 
 // The pixels of a block along a side: the foam lies on the grid of the block textures
 const FOAM_PIXELS: f32 = 16.0;

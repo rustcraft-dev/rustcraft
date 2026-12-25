@@ -458,10 +458,8 @@ mod tests {
     use super::*;
     use crate::world::wgsl_constant;
     use shared::sea::{
-        Wave, CALM_AMPLITUDE, FRINGE, FRINGE_WHITE, LOOP_SECS, SHOAL_FROM, SHOAL_FULL, SHOAL_LEAST,
-        STEEPNESS, STORM_AMPLITUDE, STORM_WIND, SURF_CALM, SURF_DEPTH, SURF_REACH_CALM,
-        SURF_REACH_STORM, SURF_TRAIL, SURF_WAVE, WAKE_SECS, WAKE_SPREAD, WAKE_WIDTH, WAVES,
-        WHITECAP_CREST_GALE, WHITECAP_CREST_LOW, WHITECAP_WIND,
+        Wave, CALM_AMPLITUDE, LOOP_SECS, SHOAL_FROM, SHOAL_FULL, SHOAL_LEAST, STEEPNESS,
+        STORM_AMPLITUDE, STORM_WIND, WAKE_SECS, WAKE_SPREAD, WAKE_WIDTH, WAVES,
     };
 
     /// The numbers of the vector constant `name` in the WGSL `source`.
@@ -492,16 +490,6 @@ mod tests {
             ("SHOAL_LEAST", SHOAL_LEAST),
             ("SHOAL_FROM", SHOAL_FROM),
             ("SHOAL_FULL", SHOAL_FULL),
-            ("SURF_REACH_CALM", SURF_REACH_CALM),
-            ("SURF_REACH_STORM", SURF_REACH_STORM),
-            ("SURF_TRAIL", SURF_TRAIL),
-            ("SURF_DEPTH", SURF_DEPTH),
-            ("FRINGE", FRINGE),
-            ("FRINGE_WHITE", FRINGE_WHITE),
-            ("SURF_CALM", SURF_CALM),
-            ("WHITECAP_WIND", WHITECAP_WIND),
-            ("WHITECAP_CREST_LOW", WHITECAP_CREST_LOW),
-            ("WHITECAP_CREST_GALE", WHITECAP_CREST_GALE),
             ("STORM_WIND", STORM_WIND),
             ("WAKE_SECS", WAKE_SECS),
             ("WAKE_SPREAD", WAKE_SPREAD),
@@ -530,9 +518,6 @@ mod tests {
         }
         // and no wave of the shader that the game has not
         assert!(!source.contains(&format!("SWELL_WAVE_{}:", WAVES.len())));
-        // the shader times the surf by the wave the game does
-        assert!(source.contains(&format!("let wave = SWELL_WAVE_{SURF_WAVE};")));
-        assert!(source.contains(&format!("SWELL_SHARE_{SURF_WAVE}.y")));
     }
 
     #[test]
