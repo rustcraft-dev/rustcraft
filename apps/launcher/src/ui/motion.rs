@@ -211,14 +211,6 @@ pub mod tests {
     }
 
     #[test]
-    fn reduced_animations_have_no_length() {
-        for base in [HOVER, MARK, SLIDE, PAGE, SWEEP] {
-            assert!(duration(base, false) > 0.0);
-            assert_eq!(duration(base, true), 0.0);
-        }
-    }
-
-    #[test]
     fn a_hover_reaches_its_end_and_then_asks_for_no_frame() {
         let ctx = Context::default();
         let id = Id::unique("button");

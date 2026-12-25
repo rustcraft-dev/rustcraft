@@ -483,11 +483,6 @@ pub fn file(code: &str) -> HashMap<String, String> {
         .unwrap_or_default()
 }
 
-/// Whether the file of `language` has a text of its own: the selector offers those only.
-pub fn translated(language: Language) -> bool {
-    language == Language::English || !file(language.code()).is_empty()
-}
-
 /// The texts of `language`, read from its file once, the English one behind it.
 pub fn of(language: Language) -> &'static Texts {
     static TEXTS: [OnceLock<Texts>; Language::ALL.len()] =

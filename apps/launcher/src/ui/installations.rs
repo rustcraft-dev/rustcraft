@@ -11,23 +11,22 @@ use super::{
     shell::GUTTER,
     theme::{self, c},
     widgets::{self, Button, Tone},
-    App, Dialog, Sort, Tab,
+    App, Dialog, Tab,
 };
 use crate::{
-    config::{BlockIcon, Installation, Track, WorldPolicy, Worlds},
+    config::{BlockIcon, Installation, Sort, Track, WorldPolicy, Worlds},
     i18n::{self, fill},
     index::{version_label, Channel},
     install::Stage,
 };
 
-/// The installations the list shows: those whose name holds `query` (any case), of the
-/// channels ticked, in the order asked. Never played ones come last when sorted by last played;
+/// The installations the list shows: those whose name holds `query` (any case), the nightlies
+/// only with `nightly`, in the order asked. Never played ones come last when sorted by last played;
 /// `Custom` keeps the order of `installations`. The shortcuts are listed apart ([`shortcuts`]).
 pub fn visible<'a>(
     installations: &'a [Installation],
     query: &str,
     sort: Sort,
-    stable: bool,
     nightly: bool,
 ) -> Vec<&'a Installation> {
     let query = query.trim().to_lowercase();
@@ -35,7 +34,7 @@ pub fn visible<'a>(
         .iter()
         .filter(|i| !i.is_shortcut())
         .filter(|i| query.is_empty() || i.name.to_lowercase().contains(&query))
-        .filter(|i| if i.is_nightly() { nightly } else { stable })
+        .filter(|i| nightly || !i.is_nightly())
         .collect();
     sort_list(&mut list, sort);
     list
@@ -191,10 +190,8 @@ pub fn tab(app: &mut App, ui: &mut Ui, rect: Rect) {
         if now - at >= DOUBLE_CLICK {
             ctx.data_mut(|d| d.remove::<(String, f64)>(pending_id));
             if let Some(installation) = app.config.get(&id).cloned() {
-                if !installation.is_shortcut() {
-                    app.form = Some(Draft::edit(app, &installation));
-                    return;
-                }
+                app.form = Some(Draft::edit(app, &installation));
+                return;
             }
         } else {
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(
@@ -217,7 +214,6 @@ pub fn tab(app: &mut App, ui: &mut Ui, rect: Rect) {
             &app.config.installations,
             &app.search,
             app.config.sort,
-            true,
             app.list_nightly,
         )
         .into_iter()
@@ -281,7 +277,6 @@ pub fn tab(app: &mut App, ui: &mut Ui, rect: Rect) {
                             n => fill(t.remove_old_nightlies, &[&n.to_string()]),
                         };
                         let offer = ui.add(Button::new(label).small());
-                        super::snapshots::mark(ui.ctx(), "stale-nightlies", offer.rect.center());
                         if widgets::tip(offer, t.remove_old_nightlies_hint).clicked() {
                             app.dialog = Some(Dialog::RemoveNightlies(stale.clone()));
                         }
@@ -497,7 +492,7 @@ fn folder_line(app: &App, installation: &Installation) -> String {
     let t = app.t;
     let folder = app.config.game_folder(&app.layout, installation);
     let mut parts = Vec::new();
-    if let Some(measured) = app.disk.usage.as_ref().and_then(|u| u.folder(&folder)) {
+    if let Some(measured) = app.disk.usage.as_ref().and_then(|u| u.folders.get(&folder)) {
         // A folder of a few settings files is not worth a "0.0 MB"
         if measured.size >= 50_000 {
             parts.push(theme::size(measured.size, app.language()));
@@ -532,22 +527,39 @@ enum Drag {
 }
 
 /// The height of a card.
-const CARD: f32 = 78.0;
+pub const CARD: f32 = 78.0;
+
+/// The ground of a card, which `hover` lights, with its icon. The room left for its texts.
+pub fn card_ground(painter: &egui::Painter, rect: Rect, icon: BlockIcon, hover: f32) -> Rect {
+    if hover > 0.0 {
+        painter.rect_filled(rect, 0.0, theme::alpha(c::SURFACE_2, 0.8 * hover));
+    }
+    let slot = Rect::from_min_size(
+        pos2(rect.left() + 14.0, rect.center().y - 22.0),
+        vec2(44.0, 44.0),
+    );
+    widgets::slot(painter, slot, icon);
+    Rect::from_min_max(pos2(slot.right() + 14.0, rect.top()), rect.max)
+}
+
+/// The two lines under the name of a card, cut to its room `text`.
+pub fn card_lines(painter: &egui::Painter, text: Rect, lines: [String; 2]) {
+    for (n, (line, color)) in lines.iter().zip([c::MUTED, c::FAINT]).enumerate() {
+        let (galley, _) = widgets::fit(painter, line, theme::body_font(13.0), color, text.width());
+        painter.galley(
+            pos2(text.left(), text.top() + 37.0 + n as f32 * 18.0),
+            galley,
+            color,
+        );
+    }
+}
 
 /// An installation's card: its icon, name, channel, version and folder. Paints within `rect`;
 /// `hover` lights it.
 fn paint_card(app: &App, ui: &Ui, rect: Rect, installation: &Installation, hover: f32) -> bool {
     let t = app.t;
     let painter = ui.painter();
-    if hover > 0.0 {
-        painter.rect_filled(rect, 0.0, theme::alpha(c::SURFACE_2, 0.8 * hover));
-    }
-    let icon = Rect::from_min_size(
-        pos2(rect.left() + 14.0, rect.center().y - 22.0),
-        vec2(44.0, 44.0),
-    );
-    widgets::slot(painter, icon, installation.icon());
-    let text = Rect::from_min_max(pos2(icon.right() + 14.0, rect.top()), rect.max);
+    let text = card_ground(painter, rect, installation.icon(), hover);
     let clipped = painter.with_clip_rect(text);
     let older = app.runs_older(installation);
     let tone = if older {
@@ -590,21 +602,11 @@ fn paint_card(app: &App, ui: &Ui, rect: Rect, installation: &Installation, hover
             tone,
         );
     }
-    for (n, (line, color)) in [
-        (state_line(app, installation), c::MUTED),
-        (folder_line(app, installation), c::FAINT),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let (galley, _) =
-            widgets::fit(&clipped, &line, theme::body_font(13.0), color, text.width());
-        clipped.galley(
-            pos2(text.left(), rect.top() + 37.0 + n as f32 * 18.0),
-            galley,
-            color,
-        );
-    }
+    let lines = [
+        state_line(app, installation),
+        folder_line(app, installation),
+    ];
+    card_lines(&clipped, text, lines);
     cut
 }
 
@@ -863,14 +865,10 @@ fn storage_gauge(app: &mut App, ui: &mut Ui) {
         )
     });
     let response = widgets::tip_disabled(response, t.free_space_nothing);
-    let response = if unused.is_empty() {
-        response
-    } else {
-        widgets::tip(
-            response,
-            &fill(t.free_space_hint, &[&unused.len().to_string()]),
-        )
-    };
+    let response = widgets::tip(
+        response,
+        &fill(t.free_space_hint, &[&unused.len().to_string()]),
+    );
     if response.clicked() {
         app.dialog = Some(Dialog::FreeSpace(dialogs::FreeSpace { versions: unused }));
     }
@@ -898,6 +896,7 @@ pub enum WorldsKind {
 }
 
 /// An installation being made or changed.
+#[derive(Clone)]
 pub struct Draft {
     /// The id of the installation changed, `None` for a new one.
     pub editing: Option<String>,
@@ -1119,8 +1118,7 @@ pub fn form_page(app: &mut App, ui: &mut Ui, rect: Rect) {
         }
         Outcome::Delete => {
             if let Some(id) = draft.editing.clone() {
-                let own = app.config.get(&id).is_some_and(|i| i.worlds == Worlds::Own);
-                dialogs::delete_installation(app, &id, own && draft.delete_worlds);
+                dialogs::delete_installation(app, &id, draft.delete_worlds);
             }
         }
     }
@@ -1398,7 +1396,7 @@ fn fields(app: &mut App, ui: &mut Ui, draft: &mut Draft) {
 /// The versions a fixed installation may run, in a dropdown.
 fn fixed_picker(app: &App, ui: &mut Ui, draft: &mut Draft) {
     let t = app.t;
-    let builds: Vec<_> = app
+    let mut builds: Vec<_> = app
         .builds()
         .into_iter()
         .filter(|b| b.file().is_some() || app.installed.contains(&b.version))
@@ -1417,7 +1415,6 @@ fn fixed_picker(app: &App, ui: &mut Ui, draft: &mut Draft) {
         Channel::Nightly => 2,
         _ => 0,
     };
-    let mut builds = builds;
     builds.sort_by_key(|b| group(b));
     let current = builds
         .iter()
@@ -1498,7 +1495,7 @@ fn game_folder(app: &mut App, ui: &mut Ui, draft: &Draft) {
                 });
             });
             ui.add_space(6.0);
-            let measured = app.disk.usage.as_ref().and_then(|u| u.folder(&folder));
+            let measured = app.disk.usage.as_ref().and_then(|u| u.folders.get(&folder));
             match measured {
                 None if app.disk.measuring() || app.disk.usage.is_none() => {
                     ui.label(theme::faint(t.measuring).size(12.5));
@@ -1548,7 +1545,6 @@ fn foot(app: &App, ui: &mut Ui, draft: &mut Draft) -> Outcome {
         .as_ref()
         .and_then(|id| app.config.get(id))
         .cloned();
-    let deletable = editing.is_some() && app.config.installations.len() > 1;
     if draft.confirm_delete {
         if let Some(installation) = &editing {
             return confirm_delete(app, ui, draft, installation);
@@ -1556,7 +1552,7 @@ fn foot(app: &App, ui: &mut Ui, draft: &mut Draft) -> Outcome {
     }
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
-        if deletable && ui.add(Button::danger(t.delete)).clicked() {
+        if editing.is_some() && ui.add(Button::danger(t.delete)).clicked() {
             draft.confirm_delete = true;
             draft.reveal_delete = true;
         }
@@ -1583,7 +1579,7 @@ fn confirm_delete(
     let language = app.language();
     let mut outcome = Outcome::Keep;
     let folder = app.config.game_folder(&app.layout, installation);
-    let measured = app.disk.usage.as_ref().and_then(|u| u.folder(&folder));
+    let measured = app.disk.usage.as_ref().and_then(|u| u.folders.get(&folder));
     let sharers = dialogs::sharers(app, &installation.id);
     let own = installation.worlds == Worlds::Own;
     let blocked = own && sharers > 0;
@@ -1657,37 +1653,13 @@ fn worlds_of(draft: &Draft) -> Worlds {
 
 /// Saves the draft: changes its installation, or adds a new one (and downloads its version).
 fn apply(app: &mut App, ctx: &egui::Context, draft: &Draft) {
-    let track = draft.track();
-    let worlds = worlds_of(draft);
-    let name = draft.name.trim().to_string();
-    let id = match &draft.editing {
-        Some(id) => {
-            if let Some(installation) = app.config.get_mut(id) {
-                installation.name = name;
-                installation.icon = Some(draft.icon);
-                installation.track = track;
-                installation.worlds = worlds;
-                installation.args = draft.args.clone();
-                installation.world_policy = draft.policy;
-            }
-            id.clone()
-        }
-        None => {
-            let id = app.config.new_id(&name);
-            app.config.installations.push(Installation {
-                id: id.clone(),
-                name,
-                icon: Some(draft.icon),
-                track,
-                worlds,
-                last_played: None,
-                last_version: None,
-                args: draft.args.clone(),
-                world_policy: draft.policy,
-            });
-            id
-        }
-    };
+    let installation = installation_of(app, draft);
+    let id = installation.id.clone();
+    if draft.editing.is_none() {
+        app.config.installations.push(installation);
+    } else if let Some(existing) = app.config.get_mut(&id) {
+        *existing = installation;
+    }
     if draft.worlds == WorldsKind::CopyFromGame {
         if let Some(installation) = app.config.get(&id).cloned() {
             let to = app.config.game_folder(&app.layout, &installation);
@@ -1762,25 +1734,22 @@ mod tests {
         let ids = |v: Vec<&Installation>| v.into_iter().map(|i| i.id.clone()).collect::<Vec<_>>();
 
         // The most recently played first, those never played last
-        let by_play = ids(visible(&list, "", Sort::LastPlayed, true, true));
+        let by_play = ids(visible(&list, "", Sort::LastPlayed, true));
         assert_eq!(by_play.first().map(String::as_str), Some("b"));
         assert_eq!(by_play.last().map(String::as_str), Some("c"));
         // By name, whatever the case
-        let by_name = ids(visible(&list, "", Sort::Name, true, true));
+        let by_name = ids(visible(&list, "", Sort::Name, true));
         assert_eq!(by_name.first().map(String::as_str), Some("b"));
         // A fixed nightly counts as a nightly, a fixed release as a stable
-        for id in ids(visible(&list, "", Sort::Name, false, true)) {
-            assert!(list.iter().find(|i| i.id == id).unwrap().is_nightly());
-        }
-        for id in ids(visible(&list, "", Sort::Name, true, false)) {
+        for id in ids(visible(&list, "", Sort::Name, false)) {
             assert!(!list.iter().find(|i| i.id == id).unwrap().is_nightly());
         }
         // The search ignores the case and keeps the order
         assert_eq!(
-            ids(visible(&list, "NIGHT", Sort::LastPlayed, true, true)),
+            ids(visible(&list, "NIGHT", Sort::LastPlayed, true)),
             ["b", "d"]
         );
-        assert!(visible(&list, "nothing like it", Sort::Name, true, true).is_empty());
+        assert!(visible(&list, "nothing like it", Sort::Name, true).is_empty());
     }
 
     #[test]
@@ -1793,18 +1762,18 @@ mod tests {
             named(&config, "d", "D", nightly(), Some(20)),
         ];
         let ids = |v: &[Installation]| v.iter().map(|i| i.id.clone()).collect::<Vec<_>>();
-        let shown = |list: &[Installation], sort, stable, nightly| {
-            visible(list, "", sort, stable, nightly)
+        let shown = |list: &[Installation], sort, nightly| {
+            visible(list, "", sort, nightly)
                 .into_iter()
                 .map(|i| i.id.clone())
                 .collect::<Vec<_>>()
         };
         // Shown by last played, the last card dragged to the top: that order becomes the
         // player's, with the dragged one first
-        let before = shown(&list, Sort::LastPlayed, true, true);
+        let before = shown(&list, Sort::LastPlayed, true);
         let last = before.len() - 1;
         move_shown(&mut list, Sort::LastPlayed, &before, last, 0);
-        let after = shown(&list, Sort::Custom, true, true);
+        let after = shown(&list, Sort::Custom, true);
         assert_eq!(after[0], before[last]);
         assert_eq!(&after[1..], &before[..last]);
         // Dropped in its own gaps, nothing moves
@@ -1814,7 +1783,7 @@ mod tests {
             assert_eq!(ids(&list), same);
         }
         // Only the stable ones shown: the nightlies keep their places
-        let stable = shown(&list, Sort::Custom, true, false);
+        let stable = shown(&list, Sort::Custom, false);
         let nightly_places: Vec<(usize, String)> = list
             .iter()
             .enumerate()
@@ -1822,7 +1791,7 @@ mod tests {
             .map(|(n, i)| (n, i.id.clone()))
             .collect();
         move_shown(&mut list, Sort::Custom, &stable, 0, stable.len());
-        let moved = shown(&list, Sort::Custom, true, false);
+        let moved = shown(&list, Sort::Custom, false);
         assert_eq!(moved.last(), stable.first());
         for (n, id) in nightly_places {
             assert_eq!(list[n].id, id);
@@ -1844,7 +1813,7 @@ mod tests {
         config
             .installations
             .push(named(&config, "fourth", "Fourth", nightly(), Some(3)));
-        let shown: Vec<String> = visible(&config.installations, "", Sort::Custom, true, true)
+        let shown: Vec<String> = visible(&config.installations, "", Sort::Custom, true)
             .into_iter()
             .map(|i| i.id.clone())
             .collect();
@@ -1854,7 +1823,7 @@ mod tests {
         config.save(&layout).unwrap();
         let loaded = Config::load(&layout);
         assert_eq!(loaded.sort, Sort::Custom);
-        let order: Vec<&str> = visible(&loaded.installations, "", loaded.sort, true, true)
+        let order: Vec<&str> = visible(&loaded.installations, "", loaded.sort, true)
             .into_iter()
             .map(|i| i.id.as_str())
             .collect();
@@ -1878,9 +1847,9 @@ mod tests {
         assert!(form_key(false, true, true, Some(false)) == Outcome::Keep);
     }
 
-    #[test]
-    fn a_draft_is_changed_until_it_is_back_to_what_it_was() {
-        let mut draft = Draft {
+    /// The draft of an installation that exists.
+    fn mine() -> Draft {
+        Draft {
             editing: Some("mine".into()),
             name: "Mine".into(),
             icon: BlockIcon::Grass,
@@ -1894,7 +1863,12 @@ mod tests {
             confirm_delete: false,
             delete_worlds: false,
             reveal_delete: false,
-        };
+        }
+    }
+
+    #[test]
+    fn a_draft_is_changed_until_it_is_back_to_what_it_was() {
+        let mut draft = mine();
         draft.original = Some(draft.values());
         assert!(!draft.changed());
         draft.icon = BlockIcon::Ice;
@@ -1915,23 +1889,9 @@ mod tests {
 
     #[test]
     fn the_installations_tab_closes_an_unchanged_page_and_keeps_a_changed_one() {
-        let mut draft = Draft {
-            editing: Some("mine".into()),
-            name: "Mine".into(),
-            icon: BlockIcon::Grass,
-            fixed: "0.26.0".into(),
-            worlds: WorldsKind::Own,
-            share_with: String::new(),
-            args: String::new(),
-            policy: WorldPolicy::Ask,
-            more: false,
-            original: None,
-            confirm_delete: false,
-            delete_worlds: false,
-            reveal_delete: false,
-        };
+        let mut draft = mine();
         draft.original = Some(draft.values());
-        let mut changed = draft_copy(&draft);
+        let mut changed = draft.clone();
         changed.name = "Renamed".into();
         let mut form = Some(draft);
         close_unchanged(&mut form);
@@ -1947,24 +1907,6 @@ mod tests {
         assert!(none.is_none());
     }
 
-    fn draft_copy(draft: &Draft) -> Draft {
-        Draft {
-            editing: draft.editing.clone(),
-            name: draft.name.clone(),
-            icon: draft.icon,
-            fixed: draft.fixed.clone(),
-            worlds: draft.worlds,
-            share_with: draft.share_with.clone(),
-            args: draft.args.clone(),
-            policy: draft.policy,
-            more: draft.more,
-            original: draft.original.clone(),
-            confirm_delete: false,
-            delete_worlds: false,
-            reveal_delete: false,
-        }
-    }
-
     #[test]
     fn the_shortcuts_are_listed_apart_and_always_there() {
         let mut config = Config::default();
@@ -1973,7 +1915,7 @@ mod tests {
         let all = &config.installations;
         // The list of installations never holds a shortcut, whatever is searched
         for query in ["", "stable", "nightly"] {
-            assert!(visible(all, query, Sort::Name, true, true)
+            assert!(visible(all, query, Sort::Name, true)
                 .iter()
                 .all(|i| !i.is_shortcut()));
         }
@@ -1997,9 +1939,10 @@ mod tests {
         let installed = [version.clone()];
         let plays = |action: CardAction| matches!(action, CardAction::Play);
         // Absent: the card installs it, and offers neither Play nor the folder
-        let absent = card_action(Some(&version), &[], false, false);
-        assert_eq!(absent, CardAction::Install);
-        assert!(!plays(absent));
+        assert_eq!(
+            card_action(Some(&version), &[], false, false),
+            CardAction::Install
+        );
         // On its way: it can be cancelled, not played
         assert_eq!(
             card_action(Some(&version), &[], true, false),

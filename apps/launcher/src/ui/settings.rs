@@ -85,20 +85,16 @@ fn row(
 
 /// A choice among a few, as buttons side by side, the chosen one pressed in. Right to left: the
 /// last first.
-fn choice<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, choices: &[(T, &str)]) -> bool {
+fn choice<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, choices: &[(T, &str)]) {
     ui.spacing_mut().item_spacing.x = 8.0;
-    let mut changed = false;
     for (choice, label) in choices.iter().rev() {
         if ui
             .add(Button::new(*label).small().selected(*value == *choice))
             .clicked()
-            && *value != *choice
         {
             *value = *choice;
-            changed = true;
         }
     }
-    changed
 }
 
 /// A choice among many, as a button that opens their list: the languages.
@@ -188,15 +184,10 @@ fn launcher_card(app: &mut App, ui: &mut Ui) {
                     .chain(
                         Language::ALL
                             .into_iter()
-                            .filter(|l| i18n::translated(*l) || s.language == Some(*l))
                             .map(|l| (Some(l), l.native_name())),
                     )
                     .collect();
-            if languages.len() <= 4 {
-                choice(ui, &mut s.language, &languages);
-            } else {
-                language_menu(ui, &mut s.language, &languages);
-            }
+            language_menu(ui, &mut s.language, &languages);
         });
         separator(ui);
         row(ui, t.after_launch, None, |ui| {
@@ -216,9 +207,7 @@ fn launcher_card(app: &mut App, ui: &mut Ui) {
                 widgets::check(ui, &mut s.reopen_after_game, t.reopen_after_game)
             })
             .inner;
-        if !minimized {
-            widgets::tip_disabled(reopen, t.reopen_needs_minimize);
-        }
+        widgets::tip_disabled(reopen, t.reopen_needs_minimize);
         separator(ui);
         widgets::check(ui, &mut s.show_nightly, t.show_nightly);
         hint(ui, t.show_nightly_hint);

@@ -9,7 +9,7 @@ use super::{
     account as account_page, assets, installations, motion, news, play, settings, signin, startup,
     theme::{self, c},
     widgets::{self, Button},
-    App, Page, Tab,
+    App, Download, Page, Tab,
 };
 use crate::{
     friends::{Friend, Friends},
@@ -649,18 +649,9 @@ fn offline_row(ui: &mut Ui, text: &str, count: usize, open: bool) -> egui::Respo
     let painter = ui.painter();
     lit_row(painter, rect, hover, response.is_pointer_button_down_on());
     let ink = motion::mix(c::MUTED, c::FG_STRONG, hover);
-    // A triangle of pixels, pointing right when folded and down when open
     let center = pos2(rect.left() + 14.0, rect.center().y);
-    let angle = turned * std::f32::consts::FRAC_PI_2;
-    let rotate = |x: f32, y: f32| {
-        let (sin, cos) = angle.sin_cos();
-        center + vec2(x * cos - y * sin, x * sin + y * cos)
-    };
-    painter.add(egui::Shape::convex_polygon(
-        vec![rotate(-2.5, -4.0), rotate(3.5, 0.0), rotate(-2.5, 4.0)],
-        ink,
-        egui::Stroke::NONE,
-    ));
+    let points = [(-2.5, -4.0), (3.5, 0.0), (-2.5, 4.0)];
+    widgets::turning_triangle(painter, center, turned, points, ink);
     let galley = painter.layout_no_wrap(text.to_uppercase(), theme::display_font(12.0), ink);
     let width = galley.size().x;
     painter.galley(
@@ -844,14 +835,13 @@ fn friend_menu(app: &App, ui: &mut Ui, friend: &Friend, line: &str) -> Option<Fr
 }
 
 /// The downloads the open page does not show: those the Play tab's bar does not hold.
-fn background_downloads(app: &App) -> Vec<String> {
+fn background_downloads(app: &App) -> Vec<&Download> {
     let shown = (app.page == Page::Game && app.tab == Tab::Play)
         .then(|| app.version_of(&app.selected()))
         .flatten();
     app.downloads
         .iter()
-        .map(|d| d.version.clone())
-        .filter(|v| Some(v) != shown.as_ref())
+        .filter(|d| Some(&d.version) != shown.as_ref())
         .collect()
 }
 
@@ -864,8 +854,8 @@ enum UpdateRow {
     Progress(f32),
     /// The button that prepares `version`, when the launcher does not update itself.
     Offer(String),
-    /// The launcher cannot replace itself: the button that downloads `version` from `url`.
-    Download(String, String),
+    /// The launcher cannot replace itself: the button that opens the page to download `version`.
+    Download(String),
 }
 
 fn update_row(app: &App) -> UpdateRow {
@@ -885,10 +875,7 @@ fn update_row(app: &App) -> UpdateRow {
         return UpdateRow::None;
     }
     if !app.updater.can_replace() {
-        return match entry.files.get(&app.updater.platform) {
-            Some(_) => UpdateRow::Download(entry.version.clone(), DOWNLOAD_PAGE.to_string()),
-            None => UpdateRow::None,
-        };
+        return UpdateRow::Download(entry.version.clone());
     }
     // Updating itself, it prepares the new one without a word, and offers it after a failure
     if !app.updates_itself() || app.update_failed.contains(&entry.version) {
@@ -924,10 +911,7 @@ fn foot(app: &mut App, ui: &mut Ui) {
     ui.painter().rect_filled(line, 0.0, c::LINE_SOFT);
     ui.add_space(8.0);
     let mut open = None;
-    for version in background_downloads(app) {
-        let Some(download) = app.download_of(&version) else {
-            continue;
-        };
+    for download in background_downloads(app) {
         let fraction = download.progress.fraction();
         let (rect, response) =
             ui.allocate_exact_size(vec2(ui.available_width(), 35.0), Sense::click());
@@ -938,7 +922,7 @@ fn foot(app: &mut App, ui: &mut Ui) {
             fill(
                 t.downloading_version,
                 &[
-                    &version_label(&version),
+                    &version_label(&download.version),
                     &format!("{:.0}", fraction * 100.0),
                 ],
             ),
@@ -972,12 +956,7 @@ fn foot(app: &mut App, ui: &mut Ui) {
                 !playing,
                 Button::primary(t.restart_to_update).small().min_size(full),
             );
-            let button = if playing {
-                widgets::tip_disabled(button, t.restart_after_game)
-            } else {
-                button
-            };
-            if button.clicked() {
+            if widgets::tip_disabled(button, t.restart_after_game).clicked() {
                 startup::restart(app, &ctx);
             }
         }
@@ -992,11 +971,11 @@ fn foot(app: &mut App, ui: &mut Ui) {
                 app.start_update(&ctx, true);
             }
         }
-        UpdateRow::Download(version, url) => {
+        UpdateRow::Download(version) => {
             let label = fill(t.download_launcher, &[&version_label(&version)]);
             let button = ui.add(Button::new(label).small().min_size(full));
             if widgets::tip(button, t.download_launcher_hint).clicked() {
-                let _ = open::that(url);
+                let _ = open::that(DOWNLOAD_PAGE);
             }
         }
     }

@@ -176,35 +176,26 @@ fn worlds(app: &mut App, ctx: &egui::Context, check: &mut WorldsCheck) -> bool {
             .color(c::FG_2),
         );
         ui.add_space(10.0);
-        egui::Frame::new()
-            .fill(c::INSET)
-            .stroke(egui::Stroke::new(2.0, c::LINE_SOFT))
-            .inner_margin(10)
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                egui::ScrollArea::vertical()
-                    .max_height(160.0)
-                    .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = 4.0;
-                        for world in &check.worlds {
-                            ui.horizontal(|ui| {
-                                ui.label(
-                                    RichText::new(&world.name)
-                                        .font(theme::medium_font(14.0))
-                                        .color(c::FG_STRONG),
-                                );
-                                ui.label(theme::faint(format!(
-                                    "{} · {}",
-                                    world
-                                        .format
-                                        .map(|f| fill(t.format_n, &[&f.to_string()]))
-                                        .unwrap_or_else(|| t.format_unknown.into()),
-                                    theme::size(world.size, language)
-                                )));
-                            });
-                        }
-                    });
-            });
+        inset(ui, egui::ScrollArea::vertical().max_height(160.0), |ui| {
+            ui.spacing_mut().item_spacing.y = 4.0;
+            for world in &check.worlds {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(&world.name)
+                            .font(theme::medium_font(14.0))
+                            .color(c::FG_STRONG),
+                    );
+                    ui.label(theme::faint(format!(
+                        "{} · {}",
+                        world
+                            .format
+                            .map(|f| fill(t.format_n, &[&f.to_string()]))
+                            .unwrap_or_else(|| t.format_unknown.into()),
+                        theme::size(world.size, language)
+                    )));
+                });
+            }
+        });
         ui.add_space(10.0);
         if widgets::radio(ui, check.backup, t.backup_then_play).clicked() {
             check.backup = true;
@@ -251,6 +242,18 @@ fn worlds(app: &mut App, ctx: &egui::Context, check: &mut WorldsCheck) -> bool {
     })
 }
 
+/// A sunken panel of a window, as wide as it, whose content scrolls in `area`.
+fn inset(ui: &mut egui::Ui, area: egui::ScrollArea, add: impl FnOnce(&mut egui::Ui)) {
+    egui::Frame::new()
+        .fill(c::INSET)
+        .stroke(egui::Stroke::new(2.0, c::LINE_SOFT))
+        .inner_margin(10)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            area.show(ui, add);
+        });
+}
+
 fn crashed(app: &mut App, ctx: &egui::Context, crash: &mut Crash) -> bool {
     let t = app.t;
     let name = app
@@ -275,22 +278,15 @@ fn crashed(app: &mut App, ctx: &egui::Context, crash: &mut Crash) -> bool {
             t.end_of_log,
             &[&crash.exit.log.display().to_string()],
         )));
-        egui::Frame::new()
-            .fill(c::INSET)
-            .stroke(egui::Stroke::new(2.0, c::LINE_SOFT))
-            .inner_margin(10)
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                egui::ScrollArea::both()
-                    .max_height(220.0)
-                    .stick_to_bottom(true)
-                    .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = 2.0;
-                        for line in &crash.tail {
-                            ui.label(log_line(line, level_of(line)));
-                        }
-                    });
-            });
+        let area = egui::ScrollArea::both()
+            .max_height(220.0)
+            .stick_to_bottom(true);
+        inset(ui, area, |ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            for line in &crash.tail {
+                ui.label(log_line(line, level_of(line)));
+            }
+        });
         let mut keep = true;
         ui.add_space(14.0);
         ui.horizontal(|ui| {
@@ -431,29 +427,20 @@ fn free_space(app: &mut App, ctx: &egui::Context, free: &mut FreeSpace) -> bool 
         } else {
             ui.label(RichText::new(t.free_space_explain).color(c::FG_2));
             ui.add_space(10.0);
-            egui::Frame::new()
-                .fill(c::INSET)
-                .stroke(egui::Stroke::new(2.0, c::LINE_SOFT))
-                .inner_margin(10)
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    egui::ScrollArea::vertical()
-                        .max_height(180.0)
-                        .show(ui, |ui| {
-                            for (version, size) in free.versions.iter().zip(&sizes) {
-                                ui.horizontal(|ui| {
-                                    ui.label(
-                                        RichText::new(version_label(version))
-                                            .font(theme::medium_font(14.0))
-                                            .color(c::FG_STRONG),
-                                    );
-                                    if let Some(size) = *size {
-                                        ui.label(theme::faint(theme::size(size, language)));
-                                    }
-                                });
-                            }
-                        });
-                });
+            inset(ui, egui::ScrollArea::vertical().max_height(180.0), |ui| {
+                for (version, size) in free.versions.iter().zip(&sizes) {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(version_label(version))
+                                .font(theme::medium_font(14.0))
+                                .color(c::FG_STRONG),
+                        );
+                        if let Some(size) = *size {
+                            ui.label(theme::faint(theme::size(size, language)));
+                        }
+                    });
+                }
+            });
         }
         let mut keep = true;
         buttons(ui, |ui| {

@@ -385,18 +385,16 @@ fn form(app: &mut App, ui: &mut Ui, screen: &mut SignIn) -> bool {
         );
         let mut last = pass.clone();
         if sign_up {
-            let mut shown = screen.shown;
             last = field(
                 ui,
                 t,
                 t.confirm_password,
                 &mut screen.confirm,
-                Some(&mut shown),
+                Some(&mut screen.shown),
                 errors[2].as_deref(),
                 None,
                 false,
             );
-            screen.shown = shown;
         }
         if name.lost_focus() {
             screen.touched[0] = true;
@@ -464,13 +462,9 @@ fn form(app: &mut App, ui: &mut Ui, screen: &mut SignIn) -> bool {
     let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
     ui.painter().rect_filled(line, 0.0, c::LINE_SOFT);
     ui.add_space(12.0);
-    let mut close = false;
-    if ui
+    let close = ui
         .add(Button::new(t.play_without_account).small())
-        .clicked()
-    {
-        close = true;
-    }
+        .clicked();
     ui.add_space(8.0);
     ui.label(theme::faint(t.offline_still_works).size(12.5));
     ui.add_space(4.0);

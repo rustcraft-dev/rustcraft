@@ -106,21 +106,13 @@ pub fn alpha(color: Color32, alpha: f32) -> Color32 {
 
 /// rustcraft regular, the game's pixel font, with rustcraft accents and rustcraft cjk behind it:
 /// titles, tabs, buttons.
-pub fn display() -> FontFamily {
-    FontFamily::Name("display".into())
+pub fn display_font(size: f32) -> FontId {
+    FontId::proportional(size)
 }
 
 /// The names and labels that stand out: the pixel font too, which has one weight.
-pub fn medium() -> FontFamily {
-    FontFamily::Name("medium".into())
-}
-
-pub fn display_font(size: f32) -> FontId {
-    FontId::new(size, display())
-}
-
 pub fn medium_font(size: f32) -> FontId {
-    FontId::new(size, medium())
+    FontId::proportional(size)
 }
 
 pub fn body_font(size: f32) -> FontId {
@@ -151,11 +143,7 @@ pub fn install(ctx: &egui::Context) {
     let mut pixel = family("rustcraft");
     pixel.insert(1, "rustcraft-accents".into());
     pixel.insert(2, "rustcraft-cjk".into());
-    fonts
-        .families
-        .insert(FontFamily::Proportional, pixel.clone());
-    fonts.families.insert(medium(), pixel.clone());
-    fonts.families.insert(display(), pixel);
+    fonts.families.insert(FontFamily::Proportional, pixel);
     ctx.set_fonts(fonts);
 
     ctx.all_styles_mut(|style| {
@@ -224,9 +212,6 @@ pub fn install(ctx: &egui::Context) {
             if let Some(font) = style.text_styles.get_mut(&text) {
                 font.size = size;
             }
-        }
-        if let Some(heading) = style.text_styles.get_mut(&egui::TextStyle::Heading) {
-            heading.family = display();
         }
     });
 }

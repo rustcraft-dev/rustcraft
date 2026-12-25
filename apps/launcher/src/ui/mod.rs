@@ -79,8 +79,6 @@ pub enum Tab {
     PatchNotes,
 }
 
-pub use crate::config::Sort;
-
 /// A download under way.
 pub struct Download {
     pub version: String,
@@ -765,9 +763,7 @@ impl App {
                     }
                 }
                 self.save();
-                if self.config.settings.prune_unused {
-                    self.prune();
-                }
+                self.prune();
                 match self.config.settings.after_launch {
                     AfterLaunch::KeepOpen => {}
                     AfterLaunch::Minimize => {
@@ -788,12 +784,7 @@ impl App {
             .map(|g| g.version.clone())
             .chain(self.downloads.iter().map(|d| d.version.clone()))
             .collect();
-        unused_versions(
-            &self.config,
-            self.index.as_ref(),
-            &busy,
-            &install::installed(&self.layout),
-        )
+        unused_versions(&self.config, self.index.as_ref(), &busy, &self.installed)
     }
 
     /// Removes the versions no installation runs, nor plays, nor downloads.
@@ -856,14 +847,14 @@ impl App {
         text
     }
 
-    /// The newest stable version with notes: the front of the News.
+    /// The newest stable version with notes: what the mark of the patch notes tells of.
     pub fn latest_news(&self) -> Option<Build> {
         self.builds()
             .into_iter()
             .find(|b| b.channel == Channel::Stable && b.notes_url.is_some())
     }
 
-    /// Whether the News hold a stable version the player has not seen.
+    /// Whether the patch notes hold a stable version the player has not seen.
     pub fn news_unseen(&self) -> bool {
         news_unseen(
             self.latest_news().as_ref(),
@@ -871,7 +862,7 @@ impl App {
         )
     }
 
-    /// The News were seen: their mark goes until a newer stable version comes.
+    /// The patch notes were seen: their mark goes until a newer stable version comes.
     pub fn saw_news(&mut self) {
         let Some(latest) = self.latest_news() else {
             return;
@@ -1019,7 +1010,6 @@ impl App {
                     self.index = Some(index);
                     self.index_offline = offline;
                     self.index_error = None;
-                    self.after_index(ctx);
                     self.prepare_newer(ctx);
                 }
                 Err(e) => self.index_error = Some(e),
@@ -1144,18 +1134,6 @@ impl App {
             .is_some_and(|t| t.elapsed() > Duration::from_secs(600))
         {
             self.refresh_official(ctx);
-        }
-    }
-
-    pub fn after_index(&mut self, ctx: &egui::Context) {
-        let Some(index) = &self.index else { return };
-        if self.config.settings.prefetch_nightly {
-            if let Some(latest) = index.latest(Channel::Nightly) {
-                let version = latest.version.clone();
-                if !install::is_installed(&self.layout, &version) {
-                    self.download(ctx, &version, None, false);
-                }
-            }
         }
     }
 

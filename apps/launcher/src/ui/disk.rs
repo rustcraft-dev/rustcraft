@@ -5,7 +5,7 @@
 
 use std::{
     collections::HashMap,
-    path::{Path, PathBuf},
+    path::PathBuf,
     time::{Duration, Instant},
 };
 
@@ -42,10 +42,6 @@ pub struct Usage {
 }
 
 impl Usage {
-    pub fn folder(&self, path: &Path) -> Option<&Folder> {
-        self.folders.get(path)
-    }
-
     pub fn versions_size(&self) -> u64 {
         self.versions.values().sum()
     }
@@ -159,14 +155,17 @@ mod tests {
             &Layout::new(dir.path()),
         );
         assert!(usage.versions["1"] >= 300);
-        let folder = usage.folder(&game).unwrap();
+        let folder = usage.folders.get(&game).unwrap();
         assert_eq!(folder.worlds.len(), 1);
         assert_eq!(folder.worlds[0].format, Some(3));
         // The folder holds its worlds and more
         assert!(folder.size > folder.worlds_size());
         assert!(folder.worlds_size() >= 500);
         // A folder not made yet is empty, not an error
-        assert_eq!(usage.folder(&dir.path().join("missing")).unwrap().size, 0);
+        assert_eq!(
+            usage.folders.get(&dir.path().join("missing")).unwrap().size,
+            0
+        );
         assert_eq!(usage.backups, 0);
         assert!(usage.backup_worlds.is_empty());
     }

@@ -1,6 +1,6 @@
 //! The Play tab: the pictures of the game over the whole page, one after the other, with what
 //! the version brings, and a bar across the bottom: the installation to play at the left, the
-//! big button in the middle (or the download under way), the player at the right.
+//! big button in the middle (or the download under way).
 
 use egui::{pos2, vec2, Align2, Color32, Pos2, Rect, RichText, Sense, Ui, UiBuilder};
 
@@ -48,25 +48,20 @@ pub enum Action {
     /// Its game was just started: its window is on its way.
     Launching,
     Playing,
-    Downloading,
 }
 
 /// What the big button of `installation` does, given the version it runs now, whether that
-/// version is installed, downloading, and for how many seconds its game has run.
+/// version is installed, and for how many seconds its game has run.
 pub fn action(
     installation: &Installation,
     version: Option<&str>,
     installed: &[String],
-    downloading: bool,
     running: Option<u64>,
 ) -> Action {
     match running {
         Some(seconds) if seconds < LAUNCHING_SECONDS => return Action::Launching,
         Some(_) => return Action::Playing,
         None => {}
-    }
-    if downloading {
-        return Action::Downloading;
     }
     match version {
         Some(v) if !installed.iter().any(|i| i == v) => {
@@ -296,11 +291,10 @@ pub fn tab(app: &mut App, ui: &mut Ui, rect: Rect) {
     installation_selector(app, ui, selector, &installation);
     match app.version_of(&id).filter(|v| app.download_of(v).is_some()) {
         Some(version) => {
-            let rect = slot;
             // Where the review snapshots find its Cancel
             ui.ctx()
-                .data_mut(|d| d.insert_temp(egui::Id::unique("download-bar"), rect));
-            download_bar(app, ui, rect, &version);
+                .data_mut(|d| d.insert_temp(egui::Id::unique("download-bar"), slot));
+            download_bar(app, ui, slot, &version);
         }
         None => play_button(
             app,
@@ -443,22 +437,10 @@ fn teaser_text(app: &mut App, ui: &mut Ui, installation: &Installation) {
         );
         ui.add_space(4.0);
     }
-    let items: Vec<String> = build
-        .as_ref()
-        .and_then(|b| match app.notes_of(&ctx, b) {
-            Some(Ok(notes)) => Some(
-                notes
-                    .sections
-                    .iter()
-                    .flat_map(|s| &s.areas)
-                    .flat_map(|a| &a.items)
-                    .take(2)
-                    .map(|item| headline(item).to_string())
-                    .collect(),
-            ),
-            _ => None,
-        })
-        .unwrap_or_default();
+    let items = match build.as_ref().and_then(|b| app.notes_of(&ctx, b)) {
+        Some(Ok(notes)) => super::news::headlines(notes, 2),
+        _ => Vec::new(),
+    };
     if let Some(build) = build.as_ref().filter(|b| b.notes_url.is_some()) {
         ui.add_space(4.0);
         if ui.add(Button::new(t.read_patch_notes).small()).clicked() {
@@ -532,7 +514,7 @@ fn selector_line(app: &App, installation: &Installation) -> String {
         .disk
         .usage
         .as_ref()
-        .and_then(|u| u.folder(&folder))
+        .and_then(|u| u.folders.get(&folder))
         .map(|f| f.size)
         .filter(|size| *size >= 50_000)
     {
@@ -610,7 +592,7 @@ fn installation_selector(app: &mut App, ui: &mut Ui, rect: Rect, installation: &
     let list: Vec<Installation> =
         installations::shortcuts(all, true, true, app.config.settings.show_nightly)
             .into_iter()
-            .chain(installations::visible(all, "", app.config.sort, true, true))
+            .chain(installations::visible(all, "", app.config.sort, true))
             .cloned()
             .collect();
     let highlight_id = egui::Id::unique("selector-highlight");
@@ -734,16 +716,10 @@ fn play_button(app: &mut App, ui: &mut Ui, rect: Rect, installation: &Installati
     let running = app
         .game_of(&installation.id)
         .map(|g| g.started.elapsed().as_secs());
-    let action = action(
-        installation,
-        version.as_deref(),
-        &app.installed,
-        false,
-        running,
-    );
+    let action = action(installation, version.as_deref(), &app.installed, running);
     let minutes = running.unwrap_or_default() / 60;
     let label = match action {
-        Action::Play | Action::Downloading => t.play.to_string(),
+        Action::Play => t.play.to_string(),
         Action::Install => t.install.to_string(),
         Action::Update => t.update.to_string(),
         Action::Launching => t.launching.to_string(),
@@ -909,50 +885,25 @@ mod tests {
             "0.27.0-nightly.2".to_string(),
         );
         // Nothing on disk: install
-        assert_eq!(
-            action(&nightly, Some(&new), &[], false, None),
-            Action::Install
-        );
+        assert_eq!(action(&nightly, Some(&new), &[], None), Action::Install);
         // What it ran before is there, a newer build is out: update
         nightly.last_version = Some(old.clone());
         assert_eq!(
-            action(
-                &nightly,
-                Some(&new),
-                std::slice::from_ref(&old),
-                false,
-                None
-            ),
+            action(&nightly, Some(&new), std::slice::from_ref(&old), None),
             Action::Update
         );
         // The newer build is there: play
         assert_eq!(
-            action(
-                &nightly,
-                Some(&new),
-                &[old.clone(), new.clone()],
-                false,
-                None
-            ),
+            action(&nightly, Some(&new), &[old.clone(), new.clone()], None),
             Action::Play
         );
-        // A game under way, or a download, wins over the rest
+        // A game under way wins over the rest
         assert_eq!(
-            action(
-                &nightly,
-                Some(&new),
-                &[],
-                false,
-                Some(LAUNCHING_SECONDS * 10)
-            ),
+            action(&nightly, Some(&new), &[], Some(LAUNCHING_SECONDS * 10)),
             Action::Playing
         );
-        assert_eq!(
-            action(&nightly, Some(&new), &[], true, None),
-            Action::Downloading
-        );
         // Without any version (no index yet), Play explains why when clicked
-        assert_eq!(action(&nightly, None, &[], false, None), Action::Play);
+        assert_eq!(action(&nightly, None, &[], None), Action::Play);
     }
 
     #[test]
@@ -960,7 +911,7 @@ mod tests {
         let nightly = Config::default().get("nightly").unwrap().clone();
         let version = "0.27.0-nightly.2".to_string();
         let installed = std::slice::from_ref(&version);
-        let at = |seconds| action(&nightly, Some(&version), installed, false, Some(seconds));
+        let at = |seconds| action(&nightly, Some(&version), installed, Some(seconds));
         assert_eq!(at(0), Action::Launching);
         assert_eq!(at(LAUNCHING_SECONDS), Action::Playing);
         // Never back to launching while it runs

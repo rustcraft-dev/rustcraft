@@ -60,7 +60,7 @@ const STEPS: &[&str] = &[
     "startup-download",
     "startup-verify",
     "startup-restart",
-    // Play, installations, windows (finish pass B1)
+    // Play, installations, windows
     "play-launching",
     "play-in-game",
     "play-selector",
@@ -77,7 +77,7 @@ const STEPS: &[&str] = &[
     "new-folder",
     "free-space",
     "toast",
-    // Notes, news, settings, sign-in (finish pass B2)
+    // Notes, news, settings, sign-in
     "notes-row-hover",
     "notes-stable-only",
     "notes-search",
@@ -93,7 +93,6 @@ const STEPS: &[&str] = &[
     "installations-cleanup",
     // The test server, and the older versions
     "play-nightly",
-    "older-shortcut",
     "older-list",
     "older-list-unavailable",
     "older-play",
@@ -568,7 +567,6 @@ fn enter(app: &mut App, ctx: &egui::Context, step: &str) {
             app.tab = Tab::Play;
             app.config.selected = Some("nightly".into());
         }
-        "older-shortcut" => app.tab = Tab::Installations,
         "older-list" | "older-list-unavailable" => {
             app.tab = Tab::Installations;
             app.older_open = true;
@@ -782,7 +780,7 @@ fn enter(app: &mut App, ctx: &egui::Context, step: &str) {
                 handoff: None,
             }))
         }
-        _ => finish_pass_b1(app, ctx, step),
+        _ => windows_step(app, ctx, step),
     }
 }
 
@@ -803,9 +801,9 @@ fn sample_game(app: &mut App, ago: u64) {
     });
 }
 
-/// The steps of the Play tab, the installations and the windows (finish pass B1). Nothing here
-/// is saved: the snapshots run on the player's own launcher folder.
-fn finish_pass_b1(app: &mut App, ctx: &egui::Context, step: &str) {
+/// The steps of the Play tab, the installations and the windows. Nothing here is saved: the
+/// snapshots run on the player's own launcher folder.
+fn windows_step(app: &mut App, ctx: &egui::Context, step: &str) {
     let sample_draft = |app: &App| {
         first_installation(app).map(|installation| installations::Draft::edit(app, &installation))
     };
@@ -915,8 +913,6 @@ fn sign_in_step(app: &mut App, ctx: &egui::Context, step: &str) {
                 Some(Field::Password),
                 signin::failure_text(app.t, &wrong, &screen.hub),
             ));
-            app.sign_in = Some(screen);
-            return;
         }
         "sign-in-offline" => {
             let text = signin::failure_text(app.t, &Failure::Unreachable, &screen.hub);

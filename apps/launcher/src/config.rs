@@ -270,10 +270,6 @@ pub struct Settings {
     /// it runs. Off, a new launcher is only offered by a button. (The name of a launcher that
     /// only looked for one, kept for the files it wrote.)
     pub check_updates: bool,
-    /// Download a new nightly as soon as the index has one.
-    pub prefetch_nightly: bool,
-    /// Remove the versions no installation runs any more.
-    pub prune_unused: bool,
     pub after_launch: AfterLaunch,
     /// `None` follows the system.
     pub language: Option<Language>,
@@ -292,8 +288,6 @@ impl Default for Settings {
         Self {
             share_settings: true,
             check_updates: true,
-            prefetch_nightly: false,
-            prune_unused: true,
             after_launch: AfterLaunch::KeepOpen,
             language: None,
             show_nightly: true,

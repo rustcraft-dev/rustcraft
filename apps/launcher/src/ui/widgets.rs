@@ -253,14 +253,7 @@ pub fn button_face(
             shine(painter, face, t);
         }
     }
-    if response.has_focus() {
-        painter.rect_stroke(
-            face.expand(2.0),
-            0.0,
-            Stroke::new(2.0, c::FOCUS),
-            StrokeKind::Outside,
-        );
-    }
+    focus_ring(ui, face, response);
     Look {
         offset: vec2(0.0, -rise),
         ink,
@@ -522,14 +515,7 @@ fn mark(ui: &mut Ui, chosen: bool, text: &str, role: Role) -> Response {
                 c::ACCENT,
             );
         }
-        if response.has_focus() {
-            painter.rect_stroke(
-                square.expand(2.0),
-                0.0,
-                Stroke::new(2.0, c::FOCUS),
-                StrokeKind::Outside,
-            );
-        }
+        focus_ring(ui, square, &response);
         painter.galley_with_override_text_color(
             pos2(rect.left() + 26.0, rect.top()),
             galley,
@@ -735,12 +721,8 @@ pub fn menu_frame() -> egui::Frame {
 
 /// A menu that opens: it grows from the edge it hangs from and slides in a little, then stays
 /// still. Call on what `Popup::show` returned; `upward` when it opens above its button.
-pub fn opening<R>(
-    ctx: &egui::Context,
-    shown: Option<egui::InnerResponse<R>>,
-    upward: bool,
-) -> Option<egui::InnerResponse<R>> {
-    if let Some(inner) = &shown {
+pub fn opening<R>(ctx: &egui::Context, shown: Option<egui::InnerResponse<R>>, upward: bool) {
+    if let Some(inner) = shown {
         let layer = inner.response.layer_id;
         let t = motion::since_shown(ctx, layer.id.with("opening"), motion::HOVER);
         let rect = inner.response.rect;
@@ -756,7 +738,6 @@ pub fn opening<R>(
             egui::emath::TSTransform::new(pivot.to_vec2() * (1.0 - scale) + shift, scale),
         );
     }
-    shown
 }
 
 /// A text on one line within the width left, cut with "…" when it does not fit and then shown
@@ -771,6 +752,24 @@ pub fn fitted_label(ui: &mut Ui, text: &str, font: FontId, color: Color32) -> Re
     } else {
         response
     }
+}
+
+/// A small triangle of pixels, `points` from `center`, pointing right when closed (`turned` 0)
+/// and down when open (1).
+pub fn turning_triangle(
+    painter: &Painter,
+    center: egui::Pos2,
+    turned: f32,
+    points: [(f32, f32); 3],
+    ink: Color32,
+) {
+    let (sin, cos) = (turned * std::f32::consts::FRAC_PI_2).sin_cos();
+    let points = points.map(|(x, y)| center + vec2(x * cos - y * sin, x * sin + y * cos));
+    painter.add(egui::Shape::convex_polygon(
+        points.to_vec(),
+        ink,
+        Stroke::NONE,
+    ));
 }
 
 /// A row that shows or hides more of a form: a chevron that turns, and its text in the link
@@ -790,18 +789,9 @@ pub fn disclosure(ui: &mut Ui, open: &mut bool, text: &str) -> Response {
     let turned = motion::toggle(&ctx, response.id.with("open"), *open, motion::HOVER);
     let ink = motion::mix(c::LINK, c::FG_STRONG, hover);
     let painter = ui.painter();
-    // A small triangle of pixels, pointing right when closed and down when open
     let center = pos2(rect.left() + 7.0, rect.center().y);
-    let angle = turned * std::f32::consts::FRAC_PI_2;
-    let rotate = |x: f32, y: f32| {
-        let (sin, cos) = angle.sin_cos();
-        center + vec2(x * cos - y * sin, x * sin + y * cos)
-    };
-    painter.add(egui::Shape::convex_polygon(
-        vec![rotate(-3.0, -5.0), rotate(4.0, 0.0), rotate(-3.0, 5.0)],
-        ink,
-        Stroke::NONE,
-    ));
+    let points = [(-3.0, -5.0), (4.0, 0.0), (-3.0, 5.0)];
+    turning_triangle(painter, center, turned, points, ink);
     painter.galley_with_override_text_color(
         pos2(rect.left() + 18.0, rect.center().y - galley.size().y / 2.0),
         galley,
@@ -817,14 +807,7 @@ pub fn disclosure(ui: &mut Ui, open: &mut bool, text: &str) -> Response {
             theme::alpha(ink, hover),
         );
     }
-    if response.has_focus() {
-        painter.rect_stroke(
-            rect.expand(2.0),
-            0.0,
-            Stroke::new(2.0, c::FOCUS),
-            StrokeKind::Outside,
-        );
-    }
+    focus_ring(ui, rect, &response);
     response
 }
 
@@ -894,23 +877,12 @@ pub fn face(painter: &Painter, rect: Rect, head: Option<&[u8]>, name: Option<&st
         return;
     };
     painter.rect_filled(rect, 0.0, c::INSET);
-    // Whole pixels, the head centred in the room the border leaves
-    let inner = rect.shrink(2.0);
-    let cell = (inner.width().min(inner.height()) / side as f32)
-        .floor()
-        .max(1.0);
-    let origin = (inner.center() - vec2(cell, cell) * side as f32 / 2.0).round();
-    for (n, pixel) in head.as_chunks::<4>().0.iter().enumerate() {
-        if pixel[3] == 0 {
-            continue;
-        }
-        let (x, y) = ((n % side) as f32, (n / side) as f32);
-        painter.rect_filled(
-            Rect::from_min_size(origin + vec2(x * cell, y * cell), vec2(cell, cell)),
-            0.0,
-            Color32::from_rgba_unmultiplied(pixel[0], pixel[1], pixel[2], pixel[3]),
-        );
-    }
+    // In the room the border leaves
+    pixels(painter, rect.shrink(2.0), |x, y| {
+        let pixel = &head[(y * side + x) * 4..][..4];
+        (pixel[3] != 0)
+            .then(|| Color32::from_rgba_unmultiplied(pixel[0], pixel[1], pixel[2], pixel[3]))
+    });
     painter.rect_stroke(rect, 0.0, Stroke::new(2.0, c::LINE), StrokeKind::Inside);
 }
 
@@ -1048,22 +1020,25 @@ pub fn icon_pixel(icon: BlockIcon, x: u32, y: u32) -> Color32 {
     }
 }
 
-/// Paints `icon` over `rect`, one square per pixel.
-pub fn paint_icon(painter: &Painter, rect: Rect, icon: BlockIcon) {
+/// Paints 8 × 8 whole pixels centred in `rect`, each of its `color`, `None` left as it is.
+fn pixels(painter: &Painter, rect: Rect, color: impl Fn(usize, usize) -> Option<Color32>) {
     let cell = (rect.width().min(rect.height()) / 8.0).floor().max(1.0);
     let origin = (rect.center() - vec2(cell * 4.0, cell * 4.0)).round();
     for y in 0..8 {
         for x in 0..8 {
-            painter.rect_filled(
-                Rect::from_min_size(
-                    origin + vec2(x as f32 * cell, y as f32 * cell),
-                    vec2(cell, cell),
-                ),
-                0.0,
-                icon_pixel(icon, x, y),
-            );
+            if let Some(color) = color(x, y) {
+                let at = origin + vec2(x as f32 * cell, y as f32 * cell);
+                painter.rect_filled(Rect::from_min_size(at, vec2(cell, cell)), 0.0, color);
+            }
         }
     }
+}
+
+/// Paints `icon` over `rect`, one square per pixel.
+pub fn paint_icon(painter: &Painter, rect: Rect, icon: BlockIcon) {
+    pixels(painter, rect, |x, y| {
+        Some(icon_pixel(icon, x as u32, y as u32))
+    });
 }
 
 /// An icon in a sunken slot, `side` wide.
@@ -1101,22 +1076,9 @@ pub fn paint_external_arrow(painter: &Painter, left_center: egui::Pos2, size: f3
 }
 
 pub fn paint_glyph(painter: &Painter, rect: Rect, glyph: &Glyph, color: Color32) {
-    let cell = (rect.width().min(rect.height()) / 8.0).floor().max(1.0);
-    let origin = (rect.center() - vec2(cell * 4.0, cell * 4.0)).round();
-    for (y, row) in glyph.iter().enumerate() {
-        for (x, code) in row.bytes().enumerate() {
-            if code == b'#' {
-                painter.rect_filled(
-                    Rect::from_min_size(
-                        origin + vec2(x as f32 * cell, y as f32 * cell),
-                        vec2(cell, cell),
-                    ),
-                    0.0,
-                    color,
-                );
-            }
-        }
-    }
+    pixels(painter, rect, |x, y| {
+        (glyph[y].as_bytes()[x] == b'#').then_some(color)
+    });
 }
 
 /// A small square button holding a glyph: open a folder, a menu.

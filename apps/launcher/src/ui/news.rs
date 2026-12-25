@@ -1,7 +1,6 @@
 //! What the versions bring. The Patch notes tab holds the detail of every version: a list, newest
 //! first, filtered by channel and searched in the text of the notes, then a version's whole notes
-//! with their contents at the left. The News page of the side bar is the shop window: the stable
-//! versions only, the newest in large, its title and what it brings first.
+//! with their contents at the left.
 
 use egui::{pos2, vec2, Rect, RichText, Sense, Ui, UiBuilder};
 
@@ -46,7 +45,7 @@ fn built(app: &App, ui: &mut Ui, build: &Build, text: impl Fn(String) -> RichTex
 }
 
 /// The first points of `notes`, as headlines.
-fn headlines(notes: &Notes, count: usize) -> Vec<String> {
+pub fn headlines(notes: &Notes, count: usize) -> Vec<String> {
     notes
         .sections
         .iter()
@@ -81,10 +80,7 @@ pub fn counts(notes: &Notes) -> [(Kind, usize); 3] {
     let mut counts = [(Kind::New, 0), (Kind::Fix, 0), (Kind::Other, 0)];
     for section in &notes.sections {
         let items: usize = section.areas.iter().map(|a| a.items.len()).sum();
-        let kind = kind_of(&section.kind);
-        if let Some(slot) = counts.iter_mut().find(|(k, _)| *k == kind) {
-            slot.1 += items;
-        }
+        counts[kind_of(&section.kind) as usize].1 += items;
     }
     counts
 }
@@ -296,15 +292,9 @@ fn shown(app: &mut App, ctx: &egui::Context, builds: &[Build]) -> (Vec<Build>, b
             continue;
         }
         let label = format!("{} {}", version_label(&build.version), title_of(app, build));
-        let notes = match app.notes_of(ctx, build) {
-            Some(Ok(notes)) => Some(notes.clone()),
-            Some(Err(_)) => None,
-            None => {
-                pending = true;
-                None
-            }
-        };
-        if matches(&query, &label, notes.as_ref()) {
+        let notes = app.notes_of(ctx, build);
+        pending |= notes.is_none();
+        if matches(&query, &label, notes.and_then(|n| n.as_ref().ok())) {
             out.push(build.clone());
         }
     }

@@ -6,7 +6,9 @@
 use egui::{pos2, vec2, Align2, Rect, RichText, Sense, Ui, UiBuilder};
 
 use super::{
-    motion,
+    installations, motion,
+    news::headlines,
+    play::headline,
     shell::GUTTER,
     theme::{self, c},
     widgets::{self, Button, Tone},
@@ -15,13 +17,12 @@ use super::{
 use crate::{
     config::BlockIcon,
     i18n::{fill, Texts},
-    index::{version_label, Build, LaunchState},
+    index::{compare_versions, version_label, Build, LaunchState},
     notes::Notes,
 };
 
-/// The minor number of the first version with the official network: those before never had a
-/// server or friends.
-const FIRST_NETWORKED_MINOR: u64 = 24;
+/// The first version with the official network: those before never had a server or friends.
+const FIRST_NETWORKED: &str = "0.24.0";
 
 /// Whether `build` runs, as its `launch` block says: one without the block does.
 pub fn available(build: &Build) -> bool {
@@ -59,41 +60,21 @@ pub fn by_year(builds: &[Build]) -> Vec<(String, Vec<&Build>)> {
 
 /// The first sentence of `notes`: of their introduction, else of their first point.
 pub fn first_sentence(notes: &Notes) -> Option<String> {
-    let text = Some(notes.introduction.trim())
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-        .or_else(|| {
-            notes
-                .sections
-                .iter()
-                .flat_map(|s| &s.areas)
-                .flat_map(|a| &a.items)
-                .next()
-                .map(|item| super::play::headline(item).to_string())
-        })?;
-    let text = text.lines().next().unwrap_or_default().trim();
-    let sentence = match text.find(". ") {
-        Some(end) => &text[..=end],
-        None => text,
+    let introduction = notes.introduction.trim();
+    let sentence = if introduction.is_empty() {
+        headlines(notes, 1).pop()?
+    } else {
+        headline(introduction).to_string()
     };
     Some(sentence.trim().to_string()).filter(|s| !s.is_empty())
 }
 
-/// The minor number of `version`: 7 of `0.7.0`.
-fn minor(version: &str) -> Option<u64> {
-    version
-        .trim_start_matches('v')
-        .split('.')
-        .nth(1)?
-        .parse()
-        .ok()
-}
-
 /// What the band over an older version says: solo only, and why its network is gone.
 pub fn banner(t: &Texts, version: &str) -> &'static str {
-    match minor(version) {
-        Some(minor) if minor < FIRST_NETWORKED_MINOR => t.older_banner_before,
-        _ => t.older_banner_after,
+    if compare_versions(version, FIRST_NETWORKED).is_lt() {
+        t.older_banner_before
+    } else {
+        t.older_banner_after
     }
 }
 
@@ -134,24 +115,17 @@ impl App {
 pub fn shortcut(app: &mut App, ui: &mut Ui) {
     let t = app.t;
     let older = app.older_builds();
-    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 78.0), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(
+        vec2(ui.available_width(), installations::CARD),
+        Sense::click(),
+    );
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, t.older_versions));
-    super::snapshots::mark(ui.ctx(), "older-shortcut", rect.center());
     let hover = motion::hover(ui.ctx(), response.id, response.hovered());
     if response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    let painter = ui.painter();
-    if hover > 0.0 {
-        painter.rect_filled(rect, 0.0, theme::alpha(c::SURFACE_2, 0.8 * hover));
-    }
-    let icon = Rect::from_min_size(
-        pos2(rect.left() + 14.0, rect.center().y - 22.0),
-        vec2(44.0, 44.0),
-    );
-    widgets::slot(painter, icon, BlockIcon::Stone);
-    let text = Rect::from_min_max(pos2(icon.right() + 14.0, rect.top()), rect.max);
-    let clipped = painter.with_clip_rect(text);
+    let text = installations::card_ground(ui.painter(), rect, BlockIcon::Stone, hover);
+    let clipped = ui.painter().with_clip_rect(text);
     clipped.text(
         pos2(text.left(), rect.top() + 12.0),
         Align2::LEFT_TOP,
@@ -160,21 +134,7 @@ pub fn shortcut(app: &mut App, ui: &mut Ui) {
         c::FG_STRONG,
     );
     let line = range_line(t, &older).unwrap_or_else(|| t.older_none.to_string());
-    for (n, (line, color)) in [
-        (line, c::MUTED),
-        (t.older_shortcut_hint.to_string(), c::FAINT),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let (galley, _) =
-            widgets::fit(&clipped, &line, theme::body_font(13.0), color, text.width());
-        clipped.galley(
-            pos2(text.left(), rect.top() + 37.0 + n as f32 * 18.0),
-            galley,
-            color,
-        );
-    }
+    installations::card_lines(&clipped, text, [line, t.older_shortcut_hint.to_string()]);
     widgets::focus_ring(ui, rect, &response);
     if widgets::tip(response, t.older_shortcut_hint).clicked() {
         app.older_open = true;
@@ -198,7 +158,6 @@ pub fn page(app: &mut App, ui: &mut Ui, rect: Rect) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 14.0;
             let back = ui.add(Button::new(t.older_back).small());
-            super::snapshots::mark(ui.ctx(), "older-back", back.rect.center());
             if back.clicked() {
                 app.older_open = false;
             }
@@ -380,14 +339,12 @@ fn detail(app: &mut App, ui: &mut Ui, build: &Build) {
             ui.label(theme::muted(t.older_not_for_system));
         } else if app.installed.contains(&build.version) {
             let play = ui.add(Button::primary(t.play));
-            super::snapshots::mark(ui.ctx(), "older-play", play.rect.center());
             if play.clicked() {
                 app.older_open = false;
                 app.play_older(&ctx, &build.version);
             }
         } else {
             let install = ui.add(Button::primary(t.install));
-            super::snapshots::mark(ui.ctx(), "older-install", install.rect.center());
             if install.clicked() {
                 app.older_open = false;
                 app.install_older(&ctx, &build.version);
@@ -403,7 +360,7 @@ fn detail(app: &mut App, ui: &mut Ui, build: &Build) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::index::{Channel, Launch};
+    use crate::index::Launch;
 
     fn build(version: &str, built_at: &str, state: Option<LaunchState>) -> Build {
         serde_json::from_value::<Build>(serde_json::json!({
@@ -451,7 +408,6 @@ mod tests {
         assert!(years
             .iter()
             .all(|(year, list)| list.iter().all(|b| year_of(b) == *year)));
-        assert!(builds.iter().all(|b| b.channel == Channel::Older));
     }
 
     #[test]

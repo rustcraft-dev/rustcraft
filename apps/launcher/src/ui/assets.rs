@@ -9,7 +9,7 @@ pub const DISPLAY_FONT: &[u8] = include_bytes!("../../assets/fonts/rustcraft-reg
 pub const ACCENTS_FONT: &[u8] = include_bytes!("../../assets/fonts/rustcraft-accents.ttf");
 pub const CJK_FONT: &[u8] = include_bytes!("../../assets/fonts/rustcraft-cjk.ttf");
 
-/// The pictures of the game, behind the Play tab and on the cards of the news.
+/// The pictures of the game, behind the Play tab.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Picture {
     Terrain,
