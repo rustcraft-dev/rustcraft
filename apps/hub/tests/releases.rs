@@ -212,7 +212,10 @@ async fn hub_with_updates() -> (TestHub, Dir) {
 /// Writes `status` as the updater's `status.json`, and has the hub read it as its watch does.
 async fn updater_writes(hub: &TestHub, dir: &Dir, status: Value) {
     std::fs::write(dir.0.join("status.json"), status.to_string()).unwrap();
-    deployments::sync_from(&hub.state.db, hub.state.updates.as_deref().unwrap()).await;
+    let record = hub.state.updates.as_deref().unwrap().record().unwrap();
+    deployments::sync(&hub.state.db, &record.unwrap())
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

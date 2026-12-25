@@ -158,7 +158,7 @@ async fn inbox(
     _session: StaffSession,
 ) -> Result<Json<Inbox>, AppError> {
     let db = &state.db;
-    let open = moderation::reports_where(db, Reports::Open(false), INBOX_REPORTS).await?;
+    let open = moderation::reports_where(db, Reports::Open, INBOX_REPORTS).await?;
     let mutes = moderation::mutes(db).await?;
     let mut by_account: HashMap<Uuid, Vec<ReportItem>> = HashMap::new();
     for report in open {
@@ -168,25 +168,34 @@ async fn inbox(
             .push(report);
     }
     let ids: Vec<Uuid> = by_account.keys().copied().collect();
-    let facts: Vec<(Uuid, String, i64)> = sqlx::query_as(
-        "SELECT a.id, a.status, (SELECT count(*) FROM network_reports n \
-             WHERE n.reported_id = a.id AND n.created_at > now() - interval '7 days') \
+    // id, status, reports of the week, created, warnings, mutes, suspensions
+    type Facts = (Uuid, String, i64, OffsetDateTime, i64, i64, i64);
+    let facts: Vec<Facts> = sqlx::query_as(
+        "SELECT a.id, a.status, \
+             (SELECT count(*) FROM network_reports n WHERE n.reported_id = a.id \
+                 AND n.created_at > now() - interval '7 days'), \
+             a.created_at, \
+             (SELECT count(*) FROM network_warnings w WHERE w.account_id = a.id), \
+             (SELECT count(*) FROM audit_log l WHERE l.account_id = a.id \
+                 AND l.action = 'network_muted'), \
+             (SELECT count(*) FROM audit_log l WHERE l.account_id = a.id \
+                 AND l.action = 'suspended') \
          FROM accounts a WHERE a.id = ANY($1)",
     )
     .bind(&ids)
     .fetch_all(db)
     .await?;
-    let facts: HashMap<Uuid, (String, i64)> = facts
-        .into_iter()
-        .map(|(id, status, week)| (id, (status, week)))
-        .collect();
     let mut cases: Vec<Case> = by_account
         .into_iter()
         .map(|(id, reports)| {
             let mut reporters: Vec<Uuid> = reports.iter().map(|r| r.reporter.id).collect();
             reporters.sort_unstable();
             reporters.dedup();
-            let (status, week) = facts.get(&id).cloned().unwrap_or_default();
+            let (status, week) = facts
+                .iter()
+                .find(|row| row.0 == id)
+                .map(|row| (row.1.clone(), row.2))
+                .unwrap_or_default();
             let first = &reports[0];
             Case {
                 reported: first.reported.clone(),
@@ -202,18 +211,6 @@ async fn inbox(
             }
         })
         .collect();
-    let histories: Vec<(Uuid, time::OffsetDateTime, i64, i64, i64)> = sqlx::query_as(
-        "SELECT a.id, a.created_at, \
-             (SELECT count(*) FROM network_warnings w WHERE w.account_id = a.id), \
-             (SELECT count(*) FROM audit_log l WHERE l.account_id = a.id \
-                 AND l.action = 'network_muted'), \
-             (SELECT count(*) FROM audit_log l WHERE l.account_id = a.id \
-                 AND l.action = 'suspended') \
-         FROM accounts a WHERE a.id = ANY($1)",
-    )
-    .bind(&ids)
-    .fetch_all(db)
-    .await?;
     let online: Vec<(Uuid, String, Option<String>)> = sqlx::query_as(
         "SELECT p.account_id, r.kind, r.game FROM network_presence p \
          JOIN realms r ON r.id = p.realm_id AND r.state IN ('starting', 'running') \
@@ -226,8 +223,8 @@ async fn inbox(
     for case in &mut cases {
         let id = case.reported.id;
         case.mute = mutes.iter().find(|mute| mute.account.id == id).cloned();
-        if let Some((_, created, warnings_total, muted, suspended)) =
-            histories.iter().find(|row| row.0 == id)
+        if let Some((_, _, _, created, warnings_total, muted, suspended)) =
+            facts.iter().find(|row| row.0 == id)
         {
             let mut warnings = moderation::warnings(db, id).await?;
             warnings.truncate(5);
@@ -722,12 +719,7 @@ async fn file(
     timeline.sort_by_key(|item| std::cmp::Reverse(item.at));
     timeline.truncate(TIMELINE);
 
-    let presence = presence::current(&state).await?;
-    let presence = if session.admin {
-        presence
-    } else {
-        presence.for_moderator()
-    };
+    let presence = presence::seen_by(&state, session.admin).await?;
     let now = presence
         .players
         .into_iter()
@@ -875,15 +867,8 @@ async fn summary(
     )
     .fetch_one(db)
     .await?;
-    let presence = presence::current(&state).await?;
-    let presence = if session.admin {
-        presence
-    } else {
-        presence.for_moderator()
-    };
-    let mut online: Vec<Uuid> = presence.players.iter().map(|p| p.account_id).collect();
-    online.sort_unstable();
-    online.dedup();
+    let presence = presence::seen_by(&state, session.admin).await?;
+    let online = presence.account_ids();
     let (open, players, latest): (i64, i64, Option<OffsetDateTime>) = sqlx::query_as(
         "SELECT count(*), count(DISTINCT reported_id), max(created_at) FROM network_reports \
          WHERE resolved_at IS NULL",

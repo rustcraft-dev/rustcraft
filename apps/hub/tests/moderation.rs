@@ -46,7 +46,14 @@ async fn a_muted_account_is_in_the_config_of_the_network_s_realms_until_unmuted(
             Some(sam)
         )
     );
-    let (_, list) = admin_call(&hub, "GET", "/v1/admin/network/mutes", Some(&cookie), None).await;
+    let (_, list) = admin_call(
+        &hub,
+        "GET",
+        "/v1/admin/moderation/inbox",
+        Some(&cookie),
+        None,
+    )
+    .await;
     let mutes = list["mutes"].as_array().unwrap();
     assert_eq!(mutes.len(), 1);
     assert_eq!(mutes[0]["account"], json!({"id": sam, "username": "Sam"}));
@@ -78,7 +85,7 @@ async fn a_muted_account_is_in_the_config_of_the_network_s_realms_until_unmuted(
     assert_eq!(status, 400);
 
     // Without a session, nothing
-    let (status, _) = admin_call(&hub, "GET", "/v1/admin/network/mutes", None, None).await;
+    let (status, _) = admin_call(&hub, "GET", "/v1/admin/moderation/inbox", None, None).await;
     assert_eq!(status, 401);
 
     // Unmuted, the config lists nobody again
@@ -144,13 +151,14 @@ async fn a_network_server_writes_reports_that_the_admins_read_and_resolve() {
     let (status, page) = admin_call(
         &hub,
         "GET",
-        "/v1/admin/network/reports",
+        "/v1/admin/moderation/inbox",
         Some(&cookie),
         None,
     )
     .await;
     assert_eq!(status, 200);
-    let reports = page["reports"].as_array().unwrap();
+    assert_eq!(page["cases"].as_array().unwrap().len(), 1);
+    let reports = page["cases"][0]["reports"].as_array().unwrap();
     assert_eq!(reports.len(), 1);
     let first = &reports[0];
     assert_eq!(first["reporter"], json!({"id": alex, "username": "Alex"}));
@@ -161,37 +169,36 @@ async fn a_network_server_writes_reports_that_the_admins_read_and_resolve() {
     assert_eq!(first["reported_muted"], false);
     assert!(first["resolved_at"].is_null());
 
-    // Resolved, it leaves the open ones but stays in all
-    let id = first["id"].as_i64().unwrap();
-    let resolve = format!("/v1/admin/network/reports/{id}/resolve");
+    // Resolved, it leaves the open ones but stays in the file
+    let resolve = format!("/v1/admin/moderation/players/{sam}/resolve");
     let (status, _) = admin_call(&hub, "POST", &resolve, Some(&cookie), None).await;
-    assert_eq!(status, 204);
+    assert_eq!(status, 200);
     assert_eq!(
         last_audit(&hub).await,
         (
             "admin:Ada".to_owned(),
-            "network_report_resolved".to_owned(),
+            "network_reports_resolved".to_owned(),
             Some(sam)
         )
     );
     let (_, open) = admin_call(
         &hub,
         "GET",
-        "/v1/admin/network/reports",
+        "/v1/admin/moderation/inbox",
         Some(&cookie),
         None,
     )
     .await;
-    assert_eq!(open["reports"], json!([]));
-    let (_, all) = admin_call(
+    assert_eq!(open["cases"], json!([]));
+    let (_, file) = admin_call(
         &hub,
         "GET",
-        "/v1/admin/network/reports?all=true",
+        &format!("/v1/admin/accounts/{sam}/file"),
         Some(&cookie),
         None,
     )
     .await;
-    assert_eq!(all["reports"][0]["resolved_by"], "admin:Ada");
+    assert_eq!(file["reports_received"][0]["resolved_by"], "admin:Ada");
     let (status, _) = admin_call(&hub, "POST", &resolve, Some(&cookie), None).await;
     assert_eq!(status, 404);
 

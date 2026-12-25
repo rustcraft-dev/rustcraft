@@ -175,9 +175,7 @@ async fn services_page(
             }
         })
         .collect();
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs());
+    let now = crate::update::now();
     let snapshot_at = snapshot.as_ref().map(|snapshot| snapshot.at);
     Ok(Json(ServicesPage {
         timers,

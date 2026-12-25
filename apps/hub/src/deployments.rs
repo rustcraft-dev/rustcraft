@@ -12,10 +12,7 @@
 //! The game tells its version on each request ([`crate::sessions::GameVersion`]), kept on the
 //! game session; an account's game is that of its game session used last ([`games`]).
 
-use std::{
-    sync::OnceLock,
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::sync::OnceLock;
 
 use rustcraft_protocol::PROTOCOL_ID;
 use serde::Serialize;
@@ -35,17 +32,11 @@ pub const ACTIVE_DAYS: i32 = 7;
 /// When this hub started, Unix seconds, once [`init`] ran.
 static STARTED_AT: OnceLock<i64> = OnceLock::new();
 
-fn now() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs() as i64)
-}
-
 /// At the hub's start: notes when it started, and writes its commit and protocol to
 /// `hub_versions` (not when its commit is not known, as in a build without
 /// `RUSTCRAFT_HUB_COMMIT`).
 pub async fn init(db: &PgPool) -> Result<(), sqlx::Error> {
-    STARTED_AT.get_or_init(now);
+    STARTED_AT.get_or_init(|| OffsetDateTime::now_utc().unix_timestamp());
     if !is_commit(HUB_COMMIT) {
         return Ok(());
     }
@@ -192,20 +183,6 @@ pub async fn sync(db: &PgPool, record: &UpdaterRecord) -> Result<bool, sqlx::Err
     Ok(true)
 }
 
-/// Reads the updater's status and writes its deployment; a status that does not read is
-/// logged and skipped.
-pub async fn sync_from(db: &PgPool, updates: &update::Updates) {
-    match updates.record() {
-        Ok(Some(record)) => {
-            if let Err(error) = sync(db, &record).await {
-                tracing::warn!(%error, "cannot write the deployment of the updater's status");
-            }
-        }
-        Ok(None) => {}
-        Err(error) => tracing::warn!(%error, "cannot read the updater's status"),
-    }
-}
-
 /// Who asked for a deployment, from the audit log.
 #[derive(Clone, Debug, Serialize)]
 pub struct RequestedBy {
@@ -296,7 +273,7 @@ pub async fn list(db: &PgPool, limit: i64) -> Result<Vec<Deployment>, sqlx::Erro
     .bind(limit)
     .fetch_all(db)
     .await?;
-    let now = now();
+    let now = OffsetDateTime::now_utc().unix_timestamp();
     let mut running_seen = false;
     Ok(rows
         .into_iter()

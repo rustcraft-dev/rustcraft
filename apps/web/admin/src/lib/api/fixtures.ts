@@ -369,8 +369,6 @@ function machine(): MachinePage {
 		name, kind, state: 'running', status: `Up ${up} (healthy)`, image: `rustcraft/${name}`, created: t - DAY, memory
 	});
 	return {
-		hub: { commit: SHA.vps, main: null, behind: 4, compare_url: null, updates: true, busy: false, update: null, built: SHA.vps, previous: SHA.old },
-		workflows: [],
 		probe: {
 			installed: true,
 			error: null,

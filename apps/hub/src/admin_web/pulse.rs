@@ -3,7 +3,7 @@
 //! gravest first, and the feed of the network ([`crate::feed`]). A moderator reads it too, with
 //! only what it deals with or may look at among what needs attention.
 
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use axum::{extract::State, Json};
 use rustcraft_protocol::api::{UpdateState, UpdateStatus};
@@ -16,6 +16,7 @@ use crate::{
     machine::Health,
     sessions::StaffSession,
     status::{network_now, LobbyState},
+    update::Updates,
     AppState,
 };
 
@@ -162,12 +163,7 @@ pub(super) async fn pulse(
     };
     let commit = state.deployed_commit();
     let (repo, machine) = tokio::join!(state.github.state(&commit), machine);
-    let update = state.updates.as_deref().and_then(|updates| {
-        updates
-            .status()
-            .inspect_err(|error| tracing::warn!(%error, "cannot read the updater's status"))
-            .ok()
-    });
+    let update = state.updates.as_deref().and_then(Updates::status_or_warn);
     let now = network_now(&state).await?;
     #[derive(sqlx::FromRow)]
     struct Counts {
@@ -232,7 +228,7 @@ pub(super) async fn pulse(
         });
     }
     if let Some(machine) = &machine {
-        attention.extend(machine_attention(machine, now_seconds()));
+        attention.extend(machine_attention(machine, crate::update::now()));
     }
     let accounts = if session.admin {
         Some(
@@ -366,12 +362,6 @@ pub(super) async fn pulse(
 pub const DISK_FULL: f64 = 0.85;
 /// The age of the last daily dump past which the Pulse warns.
 pub const BACKUP_OLD: Duration = Duration::from_secs(36 * 3600);
-
-fn now_seconds() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
-}
 
 /// What needs attention on the machine, as its probe tells it at `now` (Unix seconds): a disk
 /// nearly full, a last backup too old (or none).

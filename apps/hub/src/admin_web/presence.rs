@@ -25,12 +25,7 @@ async fn presence_now(
     State(state): State<AppState>,
     session: StaffSession,
 ) -> Result<Json<PresenceNow>, AppError> {
-    let now = presence::current(&state).await?;
-    Ok(Json(if session.admin {
-        now
-    } else {
-        now.for_moderator()
-    }))
+    Ok(Json(presence::seen_by(&state, session.admin).await?))
 }
 
 #[derive(Deserialize)]

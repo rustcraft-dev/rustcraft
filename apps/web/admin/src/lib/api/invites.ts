@@ -59,14 +59,12 @@ export interface InviteWeek {
 export interface InvitesPage {
 	enabled: boolean;
 	address: string | null;
-	started_at: number;
 	tiles: {
 		open: number;
 		max_sessions: number;
 		rate_now: number;
 		relayed_today: number;
 		peak_today: { rate: number; at: number } | null;
-		hosts: number;
 		friends: number;
 	};
 	invites: InviteItem[];

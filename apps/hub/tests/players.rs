@@ -229,7 +229,14 @@ async fn a_mute_for_a_time_ends_by_itself_and_can_then_be_given_again() {
         .await
         .unwrap();
     assert_eq!(muted_in_config(&hub, lobby).await, json!([]));
-    let (_, list) = admin_call(&hub, "GET", "/v1/admin/network/mutes", Some(&cookie), None).await;
+    let (_, list) = admin_call(
+        &hub,
+        "GET",
+        "/v1/admin/moderation/inbox",
+        Some(&cookie),
+        None,
+    )
+    .await;
     assert_eq!(list["mutes"], json!([]));
     let (_, file) = admin_call(
         &hub,
@@ -248,7 +255,14 @@ async fn a_mute_for_a_time_ends_by_itself_and_can_then_be_given_again() {
     let (status, _) = admin_call(&hub, "PUT", &path, Some(&cookie), Some(json!({}))).await;
     assert_eq!(status, 204);
     assert_eq!(muted_in_config(&hub, lobby).await, json!([sam]));
-    let (_, list) = admin_call(&hub, "GET", "/v1/admin/network/mutes", Some(&cookie), None).await;
+    let (_, list) = admin_call(
+        &hub,
+        "GET",
+        "/v1/admin/moderation/inbox",
+        Some(&cookie),
+        None,
+    )
+    .await;
     assert!(list["mutes"][0]["expires_at"].is_null());
     assert!(list["mutes"][0]["reason"].is_null());
 }
@@ -345,8 +359,6 @@ async fn a_moderator_deals_with_players_and_nothing_else() {
         format!("/v1/admin/accounts/{sam}/file"),
         "/v1/admin/moderation/inbox".to_owned(),
         "/v1/admin/network".to_owned(),
-        "/v1/admin/network/reports".to_owned(),
-        "/v1/admin/network/mutes".to_owned(),
         "/v1/admin/network/overview".to_owned(),
         "/v1/admin/network/config".to_owned(),
         // their own actions only (tests/admin_web.rs)
@@ -416,7 +428,14 @@ async fn a_moderator_deals_with_players_and_nothing_else() {
     )
     .await;
     assert_eq!(status, 204);
-    let (_, list) = admin_call(&hub, "GET", "/v1/admin/network/mutes", Some(&cookie), None).await;
+    let (_, list) = admin_call(
+        &hub,
+        "GET",
+        "/v1/admin/moderation/inbox",
+        Some(&cookie),
+        None,
+    )
+    .await;
     assert_eq!(list["mutes"][0]["muted_by"], "moderator:Moe");
     let (status, _) = admin_call(
         &hub,

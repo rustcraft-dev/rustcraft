@@ -1,5 +1,5 @@
 // The Moderation page's calls: the reports, the inbox of open cases, mutes and warnings
-// (GET /v1/admin/moderation/…, /v1/admin/network/reports and /mutes). A moderator may use them.
+// (/v1/admin/moderation/…, /v1/admin/network/mutes). A moderator may use them.
 
 import { request } from './client.ts';
 import type { AccountRef, Status, WarningItem } from './players.ts';
@@ -103,12 +103,6 @@ export interface ModerationOverview {
 export type MuteHours = 1 | 24 | 168 | null;
 
 export const moderationApi = {
-	reports: (all = false) =>
-		request<{ reports: ReportItem[] }>('GET', '/network/reports', undefined, {
-			all: all ? 'true' : undefined
-		}),
-	resolveReport: (id: number) => request<void>('POST', `/network/reports/${id}/resolve`),
-	mutes: () => request<{ mutes: MuteItem[] }>('GET', '/network/mutes'),
 	/** `account` is an id or a username. With `resolve`, its open reports are dismissed too. */
 	mute: (account: string, reason: string, hours: MuteHours = null, resolve = false) =>
 		request<void>('PUT', `/network/mutes/${encodeURIComponent(account)}`, {

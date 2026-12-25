@@ -54,8 +54,6 @@ async fn without_its_probe_the_machine_page_says_it_is_not_installed() {
     let page = body(call(&hub, "GET", "/v1/admin/machine", Some(&cookie), None).await).await;
     assert_eq!(page["probe"]["installed"], false);
     assert_eq!(page["probe"]["overview"], Value::Null);
-    assert_eq!(page["hub"]["updates"], false);
-    assert_eq!(page["workflows"], json!([]));
     let volumes = body(
         call(
             &hub,
@@ -203,7 +201,7 @@ async fn an_admin_deploys_main_from_the_page() {
     let response = call(
         &hub,
         "POST",
-        "/v1/admin/machine/update",
+        "/v1/admin/releases/deploy",
         Some(&cookie),
         None,
     )
@@ -219,13 +217,13 @@ async fn an_admin_deploys_main_from_the_page() {
         ("admin:boss", "hub_update_requested", Some(boss))
     );
     assert_eq!(details["id"], id);
-    let page = body(call(&hub, "GET", "/v1/admin/machine", Some(&cookie), None).await).await;
-    assert_eq!(page["hub"]["busy"], true);
+    let page = body(call(&hub, "GET", "/v1/admin/releases", Some(&cookie), None).await).await;
+    assert_eq!(page["actions"]["busy"], true);
     // one at a time, the rollback too
     let again = call(
         &hub,
         "POST",
-        "/v1/admin/machine/update",
+        "/v1/admin/releases/deploy",
         Some(&cookie),
         None,
     )
@@ -243,7 +241,7 @@ async fn a_rollback_is_asked_by_an_admin_who_types_the_word() {
             call(
                 hub,
                 "POST",
-                "/v1/admin/machine/rollback",
+                "/v1/admin/releases/rollback",
                 cookie.as_deref(),
                 Some(json!({"confirm": word})),
             )
@@ -277,8 +275,8 @@ async fn a_rollback_is_asked_by_an_admin_who_types_the_word() {
     let built = "cd".repeat(20);
     std::fs::write(dir.0.join("previous"), format!("{previous}\n")).unwrap();
     std::fs::write(dir.0.join("built"), format!("{built}\n")).unwrap();
-    let page = body(call(&hub, "GET", "/v1/admin/machine", Some(&cookie), None).await).await;
-    assert_eq!(page["hub"]["previous"], previous.as_str());
+    let page = body(call(&hub, "GET", "/v1/admin/releases", Some(&cookie), None).await).await;
+    assert_eq!(page["actions"]["previous"], previous.as_str());
 
     // the word, or nothing
     let wrong = rollback(Some(cookie.clone()), "yes").await;
@@ -309,7 +307,7 @@ async fn a_rollback_is_asked_by_an_admin_who_types_the_word() {
     let deploy = call(
         &hub,
         "POST",
-        "/v1/admin/machine/update",
+        "/v1/admin/releases/deploy",
         Some(&cookie),
         None,
     )

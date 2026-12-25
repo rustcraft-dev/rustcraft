@@ -187,7 +187,7 @@ export interface AccountDetail extends AccountItem {
 	/** The 100 most recently used live sessions at most; `sessions_total` counts them all. */
 	sessions: SessionItem[];
 	sessions_total: number;
-	realms: RealmItem[];
+	realms: Pick<RealmItem, 'id' | 'name' | 'state'>[];
 	friends: AccountFriends;
 }
 

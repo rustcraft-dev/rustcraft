@@ -147,8 +147,8 @@ pub struct ReportItem {
 /// Which reports [`reports_where`] lists.
 #[derive(Clone, Copy, Debug)]
 pub enum Reports {
-    /// The open ones, or all when `true`.
-    Open(bool),
+    /// The open ones.
+    Open,
     /// Those about the account, open or not.
     About(Uuid),
     /// Those the account sent, open or not.
@@ -171,11 +171,6 @@ type ReportRow = (
     bool,
 );
 
-/// The reports, newest first: the open ones only unless `all`, `limit` at most.
-pub async fn reports(db: &PgPool, all: bool, limit: i64) -> Result<Vec<ReportItem>, sqlx::Error> {
-    reports_where(db, Reports::Open(all), limit).await
-}
-
 /// The reports `which` names, newest first, `limit` at most.
 pub async fn reports_where(
     db: &PgPool,
@@ -183,7 +178,7 @@ pub async fn reports_where(
     limit: i64,
 ) -> Result<Vec<ReportItem>, sqlx::Error> {
     let (all, about, by) = match which {
-        Reports::Open(all) => (all, None, None),
+        Reports::Open => (false, None, None),
         Reports::About(account) => (true, Some(account), None),
         Reports::By(account) => (true, None, Some(account)),
     };
@@ -303,34 +298,6 @@ pub async fn resolve_all(db: &PgPool, actor: &Actor, account: Uuid) -> Result<us
     Ok(count)
 }
 
-/// Marks the open report `id` as dealt with. Writes `network_report_resolved` on the reported.
-pub async fn resolve_report(db: &PgPool, actor: &Actor, id: i64) -> Result<(), AdminError> {
-    let mut tx = db.begin().await?;
-    let reported: Option<Uuid> = sqlx::query_scalar(
-        "UPDATE network_reports SET resolved_at = now(), resolved_by = $2 \
-         WHERE id = $1 AND resolved_at IS NULL RETURNING reported_id",
-    )
-    .bind(id)
-    .bind(actor.name())
-    .fetch_optional(&mut *tx)
-    .await?;
-    let Some(reported) = reported else {
-        return Err(AdminError::NotFound(
-            "No open report has that id.".to_owned(),
-        ));
-    };
-    actor
-        .record(
-            &mut tx,
-            "network_report_resolved",
-            Some(reported),
-            json!({"report_id": id}),
-        )
-        .await?;
-    tx.commit().await?;
-    Ok(())
-}
-
 /// A muted account, as the web admin lists it.
 #[derive(Clone, Debug, Serialize)]
 pub struct MuteItem {
@@ -404,6 +371,20 @@ pub struct Sanction<'a> {
     pub resolve: bool,
 }
 
+/// Refuses a sanction of an account that is not there, or deleted.
+async fn check_sanctioned(conn: &mut PgConnection, account: Uuid) -> Result<(), AdminError> {
+    let exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1 AND status <> 'deleted')",
+    )
+    .bind(account)
+    .fetch_one(conn)
+    .await?;
+    if !exists {
+        return Err(AdminError::NotFound("No account has that id.".to_owned()));
+    }
+    Ok(())
+}
+
 /// Mutes `account` on the network, with an optional reason, for one of [`MUTE_HOURS`] or until
 /// unmuted: its servers refuse its chat within a minute, and let it chat again within a minute
 /// of its end. A mute past its end is replaced. Writes `network_muted`.
@@ -424,15 +405,7 @@ pub async fn mute(
     }
     let reason = optional_reason(reason, MUTE_REASON_LENGTH)?;
     let mut tx = db.begin().await?;
-    let exists: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1 AND status <> 'deleted')",
-    )
-    .bind(account)
-    .fetch_one(&mut *tx)
-    .await?;
-    if !exists {
-        return Err(AdminError::NotFound("No account has that id.".to_owned()));
-    }
+    check_sanctioned(&mut tx, account).await?;
     // a mute past its end gives way to the new one
     let inserted = sqlx::query(
         "INSERT INTO network_mutes (account_id, reason, muted_by, expires_at) \
@@ -510,15 +483,7 @@ pub async fn warn(
     let reason = optional_reason(sanction.reason, WARNING_REASON_LENGTH)?
         .ok_or_else(|| AdminError::Invalid("Give a reason.".to_owned()))?;
     let mut tx = db.begin().await?;
-    let exists: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1 AND status <> 'deleted')",
-    )
-    .bind(account)
-    .fetch_one(&mut *tx)
-    .await?;
-    if !exists {
-        return Err(AdminError::NotFound("No account has that id.".to_owned()));
-    }
+    check_sanctioned(&mut tx, account).await?;
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO network_warnings (account_id, reason, warned_by) VALUES ($1, $2, $3) \
          RETURNING id",

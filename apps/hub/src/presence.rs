@@ -148,6 +148,20 @@ impl PresenceNow {
         self.totals.invite_guest = None;
         self
     }
+
+    /// The accounts of its players, each once, sorted.
+    pub fn account_ids(&self) -> Vec<Uuid> {
+        let mut ids: Vec<Uuid> = self.players.iter().map(|p| p.account_id).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        ids
+    }
+}
+
+/// Who is where now, as an admin sees it, or a moderator (without the friend invites).
+pub async fn seen_by(state: &AppState, admin: bool) -> Result<PresenceNow, sqlx::Error> {
+    let now = current(state).await?;
+    Ok(if admin { now } else { now.for_moderator() })
 }
 
 fn count(n: usize) -> u32 {

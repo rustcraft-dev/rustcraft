@@ -73,7 +73,7 @@
 		if (!isAdmin()) return;
 		try {
 			const { tiles } = await invitesApi.invites();
-			invitePlayers = tiles.hosts + tiles.friends;
+			invitePlayers = tiles.open + tiles.friends;
 		} catch {
 			invitePlayers = null;
 		}

@@ -76,8 +76,6 @@ const MAX_AUDIT: i64 = 200;
 const DEFAULT_AUDIT: i64 = 50;
 /// The sessions of an account's detail.
 const ACCOUNT_SESSIONS: i64 = 100;
-/// The most reports `GET /v1/admin/network/reports` lists.
-const MAX_REPORTS: i64 = 200;
 /// The longest search of accounts, and the longest action filter, in `char`s.
 const FILTER_LENGTH: usize = 64;
 /// The longest reason of a suspension, in `char`s.
@@ -108,9 +106,6 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .route("/audit", get(audit_log))
         .route("/audit/facets", get(audit_facets))
         .route("/network", get(network_instances))
-        .route("/network/reports", get(network_reports))
-        .route("/network/reports/{id}/resolve", post(resolve_report))
-        .route("/network/mutes", get(network_mutes))
         .route("/network/mutes/{account}", put(mute).delete(unmute))
         .merge(network::routes())
         .merge(habitants::routes())
@@ -768,16 +763,7 @@ async fn accounts(
 /// The accounts online now, as the presence shows them to an admin, or to a moderator (without
 /// the friend invites).
 async fn online_accounts(state: &AppState, admin: bool) -> Result<Vec<Uuid>, AppError> {
-    let now = crate::presence::current(state).await?;
-    let now = if admin { now } else { now.for_moderator() };
-    let mut online: Vec<Uuid> = now
-        .players
-        .iter()
-        .map(|present| present.account_id)
-        .collect();
-    online.sort_unstable();
-    online.dedup();
-    Ok(online)
+    Ok(crate::presence::seen_by(state, admin).await?.account_ids())
 }
 
 #[derive(Debug, Serialize)]
@@ -789,67 +775,6 @@ struct SessionItem {
     created_at: i64,
     last_used_at: i64,
     expires_at: i64,
-}
-
-#[derive(Debug, Serialize)]
-struct Owner {
-    id: Uuid,
-    username: String,
-}
-
-#[derive(Debug, Serialize)]
-struct RealmItem {
-    id: Uuid,
-    name: String,
-    owner: Owner,
-    /// `stopped`, `starting`, `running`, `stopping`, `failed` or `archived`.
-    state: String,
-    slot: Option<i16>,
-    players: i32,
-    last_played_at: Option<i64>,
-    failed_reason: Option<String>,
-    created_at: i64,
-    state_changed_at: i64,
-}
-
-#[derive(sqlx::FromRow)]
-struct RealmRow {
-    id: Uuid,
-    name: String,
-    owner_id: Uuid,
-    owner_name: String,
-    state: String,
-    slot: Option<i16>,
-    players: i32,
-    last_played_at: Option<OffsetDateTime>,
-    failed_reason: Option<String>,
-    created_at: OffsetDateTime,
-    state_changed_at: OffsetDateTime,
-}
-
-const REALM_ROW: &str = "SELECT r.id, r.name, r.owner_id, o.username::text AS owner_name, \
-         r.state, r.slot, r.players, r.last_played_at, r.failed_reason, r.created_at, \
-         r.state_changed_at \
-     FROM realms r JOIN accounts o ON o.id = r.owner_id";
-
-fn realm_items(rows: Vec<RealmRow>) -> Vec<RealmItem> {
-    rows.into_iter()
-        .map(|row| RealmItem {
-            id: row.id,
-            name: row.name,
-            owner: Owner {
-                id: row.owner_id,
-                username: row.owner_name,
-            },
-            state: row.state,
-            slot: row.slot,
-            players: row.players,
-            last_played_at: row.last_played_at.map(unix),
-            failed_reason: row.failed_reason,
-            created_at: unix(row.created_at),
-            state_changed_at: unix(row.state_changed_at),
-        })
-        .collect()
 }
 
 #[derive(Debug, Serialize)]
@@ -910,7 +835,7 @@ struct AccountDetail {
     /// All the sessions not expired.
     sessions_total: i64,
     /// The worlds it owns, archived ones included, oldest first.
-    realms: Vec<RealmItem>,
+    realms: Vec<staff::RealmRef>,
     /// Its friends, requests and blocks: counts, and the players by name for an admin.
     friends: friends::AccountFriends,
 }
@@ -968,9 +893,9 @@ async fn account(
             },
         )
         .collect();
-    let realms = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{REALM_ROW} WHERE r.owner_id = $1 ORDER BY r.created_at, r.id"
-    )))
+    let realms = sqlx::query_as(
+        "SELECT id, name, state FROM realms WHERE owner_id = $1 ORDER BY created_at, id",
+    )
     .bind(id)
     .fetch_all(db)
     .await?;
@@ -979,7 +904,7 @@ async fn account(
         deleted_at,
         sessions,
         sessions_total,
-        realms: realm_items(realms),
+        realms,
         friends: friends::of(db, id, session.admin).await?,
     }))
 }
@@ -989,7 +914,6 @@ async fn account(
 #[serde(deny_unknown_fields)]
 struct GrantRequest {
     /// Only with `host`: the quota of worlds, 1 when not given.
-    #[serde(default)]
     realm_quota: Option<i32>,
 }
 
@@ -1085,9 +1009,7 @@ async fn suspend(
         moderation::resolve_about(&mut tx, &actor, id).await?;
         tx.commit().await?;
     }
-    state.notify(Topic::Accounts);
-    state.notify(Topic::Reports);
-    state.notify(Topic::Pulse);
+    players::notify_sanction(&state);
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1181,7 +1103,7 @@ async fn archive_realm(
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct NetworkQuery {
-    /// Also the stopped instances, or the resolved reports.
+    /// Also the stopped instances.
     #[serde(default)]
     all: bool,
 }
@@ -1227,58 +1149,12 @@ async fn network_instances(
     }))
 }
 
-#[derive(Debug, Serialize)]
-struct ReportPage {
-    reports: Vec<moderation::ReportItem>,
-}
-
-/// The reports of the network's players, newest first: the open ones, or all.
-async fn network_reports(
-    State(state): State<AppState>,
-    _session: StaffSession,
-    ApiQuery(query): ApiQuery<NetworkQuery>,
-) -> Result<Json<ReportPage>, AppError> {
-    Ok(Json(ReportPage {
-        reports: moderation::reports(&state.db, query.all, MAX_REPORTS).await?,
-    }))
-}
-
-async fn resolve_report(
-    State(state): State<AppState>,
-    session: StaffSession,
-    Path(id): Path<String>,
-) -> Result<StatusCode, AppError> {
-    let id: i64 = id
-        .parse()
-        .map_err(|_| AppError::new(ErrorCode::NotFound, "No open report has that id."))?;
-    moderation::resolve_report(&state.db, &staff_actor(&session), id).await?;
-    state.notify(Topic::Reports);
-    state.notify(Topic::Pulse);
-    Ok(StatusCode::NO_CONTENT)
-}
-
-#[derive(Debug, Serialize)]
-struct MutePage {
-    mutes: Vec<moderation::MuteItem>,
-}
-
-async fn network_mutes(
-    State(state): State<AppState>,
-    _session: StaffSession,
-) -> Result<Json<MutePage>, AppError> {
-    Ok(Json(MutePage {
-        mutes: moderation::mutes(&state.db).await?,
-    }))
-}
-
 /// `PUT /v1/admin/network/mutes/{account}`
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct MuteRequest {
-    #[serde(default)]
     reason: Option<String>,
     /// 1, 24 or 168; none until unmuted.
-    #[serde(default)]
     hours: Option<i32>,
     /// Also marks the open reports about the account as dealt with.
     #[serde(default)]
@@ -1335,8 +1211,7 @@ struct AuditQuery {
     /// Only rows of a lower id.
     before: Option<i64>,
     limit: Option<i64>,
-    /// Only the actions of an area: `official`, `realms`, `invites`, `players`, `moderation`,
-    /// `staff`, `machine`.
+    /// Only the actions of an area, by its name (`audit::Area::name`).
     area: Option<String>,
 }
 
@@ -1399,10 +1274,8 @@ async fn audit_log(
         Some(name) => Some(
             audit::Area::parse(&name)
                 .ok_or_else(|| {
-                    invalid(
-                        "The area is official, realms, invites, players, moderation, staff \
-                         or machine.",
-                    )
+                    let names = audit::Area::ALL.map(audit::Area::name).join(", ");
+                    invalid(format!("The area is one of {names}."))
                 })?
                 .actions(),
         ),

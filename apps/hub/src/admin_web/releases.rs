@@ -203,12 +203,7 @@ async fn releases(
         .collect();
     let games = deployments::games(&state.db).await?;
     let updates = state.updates.as_deref();
-    let update = updates.and_then(|updates| {
-        updates
-            .status()
-            .inspect_err(|error| tracing::warn!(%error, "cannot read the updater's status"))
-            .ok()
-    });
+    let update = updates.and_then(update::Updates::status_or_warn);
     let tracking = updates.and_then(update::Updates::tracking);
     let stable = match &tracking {
         Some(tracking) if tracking.follows_stable() => {

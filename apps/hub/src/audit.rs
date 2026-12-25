@@ -47,8 +47,7 @@ impl Area {
         Area::ClaudeReports,
     ];
 
-    /// Its name in the API: `official`, `realms`, `invites`, `players`, `moderation`, `staff`,
-    /// `machine`, `performance`, `claude_reports`.
+    /// Its name in the API.
     pub fn name(self) -> &'static str {
         match self {
             Area::Official => "official",

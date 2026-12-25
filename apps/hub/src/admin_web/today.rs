@@ -12,6 +12,7 @@ use axum::{extract::State, Json};
 use serde::Serialize;
 use time::OffsetDateTime;
 
+use super::unix;
 use crate::{deployments, error::AppError, sessions::StaffSession, AppState};
 
 /// How far back "today" goes, in hours.
@@ -24,9 +25,8 @@ pub const LINES: usize = 40;
 pub(super) struct Line {
     /// Unix seconds.
     at: i64,
-    /// `record`, `peak` (the feed; `night` in its lines of before); `lobby_woke`, `realm_started`, `realm_stopped`,
-    /// `realm_failed`,
-    /// `deployed`, `deploy_failed`, `invite_open`, `invites_over`.
+    /// `record`, `peak` (the feed); `lobby_woke`, `realm_started`, `realm_stopped`,
+    /// `realm_failed`, `deployed`, `deploy_failed`, `invite_open`, `invites_over`.
     kind: String,
     text: String,
     /// A path of the admin that tells more, when there is one.
@@ -38,10 +38,6 @@ pub(super) struct Today {
     /// Unix seconds: the start of the window.
     since: i64,
     lines: Vec<Line>,
-}
-
-fn unix(at: OffsetDateTime) -> i64 {
-    at.unix_timestamp()
 }
 
 /// `GET /v1/admin/today` (StaffSession).

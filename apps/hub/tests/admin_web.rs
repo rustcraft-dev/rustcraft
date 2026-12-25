@@ -1641,12 +1641,13 @@ async fn the_log_files_each_action_in_an_area_and_a_moderator_reads_their_own() 
     assert!(staff.iter().all(|e| e["area"] == "staff"));
     let moderation = body(get(&hub, "/v1/admin/audit?area=moderation", &admin).await).await;
     assert_eq!(moderation["matching"], 1);
-    assert_eq!(
-        get(&hub, "/v1/admin/audit?area=elsewhere", &admin)
-            .await
-            .status(),
-        400
-    );
+    // the refusal names every area it takes
+    let refused = get(&hub, "/v1/admin/audit?area=elsewhere", &admin).await;
+    assert_eq!(refused.status(), 400);
+    let refused = body(refused).await["message"].to_string();
+    for area in rustcraft_hub::audit::Area::ALL.map(rustcraft_hub::audit::Area::name) {
+        assert!(refused.contains(area), "{area}: {refused}");
+    }
 
     // a moderator reads only their own actions, whatever actor they ask for
     for path in [

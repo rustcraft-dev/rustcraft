@@ -5,24 +5,6 @@
 // (`releases.ts`).
 
 import { request } from './client.ts';
-import type { Commit, UpdateStatus } from './pulse.ts';
-
-export interface Deployment {
-	/** The commit the hub was built from, or `unknown`. */
-	commit: string;
-	main: Commit | null;
-	behind: number | null;
-	compare_url: string | null;
-	/** Whether the hub has an update folder: else it can neither update nor roll back. */
-	updates: boolean;
-	/** An update or a rollback is asked for or under way. */
-	busy: boolean;
-	update: UpdateStatus | null;
-	/** The commit of the running images, as the updater built them. */
-	built: string | null;
-	/** The commit a rollback goes back to; none before an update kept one. */
-	previous: string | null;
-}
 
 export interface WorkflowRun {
 	name: string;
@@ -95,8 +77,6 @@ export interface World {
 }
 
 export interface MachinePage {
-	hub: Deployment;
-	workflows: WorkflowRun[];
 	probe: ProbeView<ProbeOverview>;
 	worlds: World[];
 	/** How many worlds may run at once. */

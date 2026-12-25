@@ -279,9 +279,9 @@
 			/>
 			<Stat
 				label="Players through the relay"
-				value={tiles.hosts + tiles.friends}
-				unit="{plural(tiles.hosts, 'host')}, {plural(tiles.friends, 'friend')}"
-				gauge={(tiles.hosts + tiles.friends) / Math.max(seats, 1)}
+				value={tiles.open + tiles.friends}
+				unit="{plural(tiles.open, 'host')}, {plural(tiles.friends, 'friend')}"
+				gauge={(tiles.open + tiles.friends) / Math.max(seats, 1)}
 				gaugeColor="var(--mode-invites)"
 				gaugeLabel="Players through the relay, of the most it takes"
 				note="Hosts count: their own packets go out too."

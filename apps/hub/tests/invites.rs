@@ -134,7 +134,6 @@ async fn an_admin_reads_the_invites_with_their_friends_and_never_a_code() {
     assert_eq!(friends[1]["arrived_at"], Value::Null);
     assert_eq!(page["tiles"]["open"], 1);
     assert_eq!(page["tiles"]["max_sessions"], 50);
-    assert_eq!(page["tiles"]["hosts"], 1);
     assert_eq!(page["tiles"]["friends"], 1);
     assert_eq!(page["tiles"]["relayed_today"], 0);
     assert_eq!(page["refused"]["unknown_code"], 1);

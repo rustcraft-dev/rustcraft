@@ -5,7 +5,6 @@
 
 use std::fmt::{self, Write};
 
-use anyhow::bail;
 use serde_json::{json, Value};
 use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
@@ -76,11 +75,6 @@ impl Actor {
             name: format!("moderator:{username}"),
             admin_id: Some(id),
         }
-    }
-
-    /// Its account, for an actor of the web interface.
-    pub fn account(&self) -> Option<Uuid> {
-        self.admin_id
     }
 
     /// Its name in the audit log: `admin-cli`, `admin:<username>` or `moderator:<username>`.
@@ -327,12 +321,6 @@ pub async fn grant(
     role: RoleArg,
     realms: Option<i32>,
 ) -> anyhow::Result<String> {
-    if realms.is_some() && role != RoleArg::Host {
-        bail!("--realms only goes with the host role");
-    }
-    if realms.is_some_and(|realms| realms < 0) {
-        bail!("--realms cannot be negative");
-    }
     let granted = grant_role(db, &Actor::cli(), Target::Name(user), role, realms).await?;
     let mut message = format!("{} is now {}", granted.label, role_name(role));
     if let Some(quota) = granted.realm_quota {

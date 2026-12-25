@@ -111,7 +111,7 @@ impl Cloud {
         *self.limits.lock().unwrap()
     }
 
-    /// Changes the limits: for the tests, and an operator's flags.
+    /// Changes the limits: for the tests.
     pub fn set_limits(&self, limits: Limits) {
         *self.limits.lock().unwrap() = limits;
     }

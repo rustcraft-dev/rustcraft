@@ -13,7 +13,7 @@ pub mod repo;
 use std::{
     collections::HashMap,
     path::Path,
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant},
 };
 
 use serde::Serialize;
@@ -25,7 +25,7 @@ use self::{
     releases::{BuildRun, Fragment, Idle, ReleasesRead},
     repo::{RepoRead, RunJson},
 };
-use crate::{github::GitHub, AppState};
+use crate::{github::GitHub, update::now, AppState};
 
 /// How long GitHub's answers are kept with a token (5000 requests an hour), and without one (60
 /// an hour per address, which the Pulse shares).
@@ -49,12 +49,6 @@ static STARTED: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
 /// Marks the start of the hub; the first call wins.
 pub fn mark_started() {
     STARTED.get_or_init(now);
-}
-
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
 }
 
 /// What the Releases page read of GitHub, when, and the fragments read by the hash of their blob.

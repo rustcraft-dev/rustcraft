@@ -174,9 +174,7 @@ commands still can.
   /v1/admin/machine/logs/<container>?tail=&level=&q=`: 200 lines by default, 2000 at most, a
   level or a text); the latest rows of the Log; the CI of `main`; the backups and the sites.
   Without the probe, the page says so and shows the rest. The palette opens the logs of a
-  container. `POST /v1/admin/machine/update` and `/rollback` stay, as those of Deploys, for the
-  pages of an older admin. The slots of the Official
-  server link to the logs of their containers.
+  container. The slots of the Official server link to the logs of their containers.
 - The Players page (`/players`, `src/admin_web/players.rs`, admins and moderators). `GET
   /v1/admin/players/summary` gives its tiles: the accounts (new this week, suspended, deleted),
   who is online by mode (the presence, without the invites for a moderator), the open reports,
@@ -730,10 +728,9 @@ does) and links to the Players page, which holds the moderation:
   servers, which read it every minute, let the player chat again, and a new mute replaces it;
   `DELETE /network/mutes/{account}` unmutes; `POST /accounts/{id}/suspend` suspends, as before;
   `POST /moderation/players/{id}/resolve` dismisses every open report about the player (404 when
-  none), as `resolve: true` does with a warning or a mute, and `POST
-  /network/reports/{id}/resolve` one report. Written in the audit log as `network_warned`,
-  `network_muted` (with `hours`), `network_unmuted`, `suspended`, `network_reports_resolved`
-  (with the ids) and `network_report_resolved`, each followed by the `reports`, `accounts` and
+  none), as `resolve: true` does with a warning or a mute. Written in the audit log as
+  `network_warned`, `network_muted` (with `hours`), `network_unmuted`, `suspended` and
+  `network_reports_resolved` (with the ids), each followed by the `reports`, `accounts` and
   `pulse` events of the stream.
 - The Moderation page (`/moderation`, admins and moderators): each case of the inbox also has
   `history` (when the account was made, its 5 latest warnings and how many in all, the mutes and
@@ -754,8 +751,6 @@ does) and links to the Players page, which holds the moderation:
   cosmetics owned and worn, its group now), its mute, its warnings, the 50
   latest reports it received and sent, and a timeline of its last 100 events: the audit rows of
   the account (sanctions among them) and its reports, newest first.
-- `GET /network/reports` (`?all=true` for the resolved ones) and `GET /network/mutes` stay, with
-  `has_chat` on each report and `expires_at` on each mute.
 - Delivering a warning: the config of a realm of the network carries `"warnings": [{"id",
   "account", "reason"}]`, those not delivered of the accounts its presence says are connected to
   it (50 at most, left out when none is). The server, which reads it every minute, shows each to

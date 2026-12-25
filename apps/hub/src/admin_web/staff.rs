@@ -50,8 +50,8 @@ struct Roles {
     host: Vec<Holder>,
 }
 
-#[derive(Debug, Serialize)]
-struct RealmRef {
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub(super) struct RealmRef {
     id: Uuid,
     name: String,
     state: String,

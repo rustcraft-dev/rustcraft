@@ -1,23 +1,22 @@
 //! The Machine page of the web admin, for admins only: what the machine's probe tells
 //! ([`crate::machine`]): its health, the containers of the project and their logs, the sizes of
 //! the volumes and the backups; the worlds the containers run, the slots, and what the machine
-//! sent today. It also still gives the hub's deployment and the CI of `main` by workflow, and
-//! takes Deploy and Roll back, which the Releases page now shows ([`super::releases`]).
+//! sent today. Deploy and Roll back are here too, for the routes of the Releases page
+//! ([`super::releases`]).
 
 use axum::{
     extract::{Path, State},
     http::StatusCode,
-    routing::{get, post},
+    routing::get,
     Json, Router,
 };
-use rustcraft_protocol::api::{ErrorCode, UpdateStatus};
+use rustcraft_protocol::api::ErrorCode;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::ApiQuery;
 use crate::{
     error::AppError,
-    github::{Commit, WorkflowRun},
     machine::{self, ProbeError},
     routes::ApiJson,
     sessions::AdminSession,
@@ -33,27 +32,6 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/machine", get(machine))
         .route("/machine/logs/{container}", get(logs))
         .route("/machine/volumes", get(volumes))
-        .route("/machine/update", post(deploy))
-        .route("/machine/rollback", post(rollback))
-}
-
-/// The hub's deployment.
-#[derive(Debug, Serialize)]
-struct Deployment {
-    /// The commit the machine runs ([`AppState::deployed_commit`]).
-    commit: String,
-    main: Option<Commit>,
-    behind: Option<u32>,
-    compare_url: Option<String>,
-    /// Whether the hub has an update folder: else it can neither update nor roll back.
-    updates: bool,
-    /// An update or a rollback is asked for or under way.
-    busy: bool,
-    update: Option<UpdateStatus>,
-    /// The commit of the running images, as the updater built them.
-    built: Option<String>,
-    /// The commit of the images a rollback puts back; none before an update kept them.
-    previous: Option<String>,
 }
 
 /// What the probe tells, or why it tells nothing.
@@ -101,8 +79,6 @@ struct Traffic {
 
 #[derive(Debug, Serialize)]
 struct MachinePage {
-    hub: Deployment,
-    workflows: Vec<WorkflowRun>,
     probe: ProbeView,
     worlds: Vec<World>,
     slots: Slots,
@@ -134,15 +110,7 @@ async fn machine(
     State(state): State<AppState>,
     _session: AdminSession,
 ) -> Result<Json<MachinePage>, AppError> {
-    let commit = state.deployed_commit();
-    let (repo, probe) = tokio::join!(state.github.state(&commit), state.probe.get("/v1/overview"));
-    let updates = state.updates.as_deref();
-    let update = updates.and_then(|updates| {
-        updates
-            .status()
-            .inspect_err(|error| tracing::warn!(%error, "cannot read the updater's status"))
-            .ok()
-    });
+    let probe = state.probe.get("/v1/overview").await;
     let worlds = sqlx::query_as(
         "SELECT 'rustcraft-realm-' || id::text AS container, id, kind, name, game FROM realms \
          WHERE state <> 'archived' ORDER BY kind, name",
@@ -166,18 +134,6 @@ async fn machine(
             official: state.realms.network_max_running,
         },
         traffic,
-        hub: Deployment {
-            commit,
-            main: repo.main,
-            behind: repo.behind,
-            compare_url: repo.compare_url,
-            updates: updates.is_some(),
-            busy: updates.is_some_and(update::Updates::busy),
-            update,
-            built: updates.and_then(update::Updates::built),
-            previous: updates.and_then(update::Updates::previous),
-        },
-        workflows: repo.workflows,
         probe: view(probe),
     }))
 }
@@ -248,8 +204,7 @@ fn actor(session: &AdminSession) -> String {
     super::actor(session).name().to_owned()
 }
 
-/// `POST /v1/admin/machine/update` and `POST /v1/admin/releases/deploy`: as `POST /v1/update`,
-/// from the web admin: the updater fetches the newest stable where the auto-update follows the
+/// `POST /v1/admin/releases/deploy`: as `POST /v1/update`, from the web admin: the updater fetches the newest stable where the auto-update follows the
 /// stable channel (`main` with `?target=main`), else `main`, builds and restarts. Audited as
 /// `hub_update_requested`.
 pub(super) async fn deploy(
@@ -275,8 +230,7 @@ pub(super) struct RollbackBody {
     confirm: String,
 }
 
-/// `POST /v1/admin/machine/rollback` and `POST /v1/admin/releases/rollback` with
-/// `{"confirm": "rollback"}`: the updater puts the
+/// `POST /v1/admin/releases/rollback` with `{"confirm": "rollback"}`: the updater puts the
 /// `:previous` images back and restarts the hub on them. A migration is not undone. Audited as
 /// `hub_rollback_requested`, with the commits.
 pub(super) async fn rollback(

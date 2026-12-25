@@ -85,8 +85,7 @@ struct Tiles {
     /// Since midnight UTC, from the metrics of each minute (a minute late at most).
     relayed_today: i64,
     peak_today: Option<PeakRate>,
-    /// The hosts and the friends that came, now.
-    hosts: u32,
+    /// The friends that came, now: each invite open has one host besides.
     friends: u32,
 }
 
@@ -104,7 +103,6 @@ struct InvitesPage {
     enabled: bool,
     /// Its public address, `host:port`, as the game is given it.
     address: Option<String>,
-    started_at: i64,
     tiles: Tiles,
     /// The oldest first.
     invites: Vec<Invite>,
@@ -198,14 +196,12 @@ async fn invites(
     Ok(Json(InvitesPage {
         enabled: snapshot.enabled,
         address: state.relay.public().map(str::to_owned),
-        started_at: state.relay.started_at().unix_timestamp(),
         tiles: Tiles {
             open: count(invites.len()),
             max_sessions: count(snapshot.max_sessions),
             rate_now: invites.iter().map(|invite| invite.rate).sum(),
             relayed_today,
             peak_today,
-            hosts: count(invites.len()),
             friends: count(friends),
         },
         week: history::summary(&state.db, 7, now).await?,

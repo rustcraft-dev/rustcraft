@@ -72,6 +72,13 @@ impl Updates {
         }
     }
 
+    /// The updater's status; none, with a warning in the log, when it does not read.
+    pub fn status_or_warn(&self) -> Option<UpdateStatus> {
+        self.status()
+            .inspect_err(|error| tracing::warn!(%error, "cannot read the updater's status"))
+            .ok()
+    }
+
     /// The updater's status as the history of deployments reads it; none when it has written
     /// none yet.
     pub fn record(&self) -> io::Result<Option<UpdaterRecord>> {
