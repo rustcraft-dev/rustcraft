@@ -14,8 +14,8 @@ use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 /// several steps.
 const SETTLE: Duration = Duration::from_millis(200);
 
-/// Watches the `.ron` files of `folder`. The watcher stops when it is dropped.
-pub fn watch(folder: &Path) -> notify::Result<(RecommendedWatcher, Changes)> {
+/// Watches the `.ron` files of `folder`, until the changes returned are dropped.
+pub fn watch(folder: &Path) -> notify::Result<Changes> {
     let (sender, changes) = mpsc::channel();
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
         match event {
@@ -34,7 +34,10 @@ pub fn watch(folder: &Path) -> notify::Result<(RecommendedWatcher, Changes)> {
         }
     })?;
     watcher.watch(folder, RecursiveMode::NonRecursive)?;
-    Ok((watcher, Changes::new(changes)))
+    Ok(Changes {
+        _watcher: Some(Mutex::new(watcher)),
+        ..Changes::new(changes)
+    })
 }
 
 /// The changes a watcher saw in its files, and when the files are to be read.
@@ -43,6 +46,8 @@ pub struct Changes {
     changes: Mutex<Receiver<()>>,
     /// When they are read: `SETTLE` after the last change.
     pub due: Option<Instant>,
+    /// Kept for it to go on watching; none for the changes of a test.
+    _watcher: Option<Mutex<RecommendedWatcher>>,
 }
 
 impl Changes {
@@ -51,6 +56,7 @@ impl Changes {
         Self {
             changes: Mutex::new(changes),
             due: None,
+            _watcher: None,
         }
     }
 

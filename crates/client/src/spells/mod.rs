@@ -18,10 +18,10 @@ mod ring;
 mod wheel;
 
 use bevy::prelude::*;
+use shared::features::feature_enabled;
 use shared::features::ids;
 use shared::players::spells::{Casting, Glyph, SpellImpact, SpellSeen};
 
-use crate::features::feature_enabled;
 use crate::state::{GameSet, GameState};
 
 #[cfg(test)]

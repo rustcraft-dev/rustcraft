@@ -477,9 +477,7 @@ impl TouchIcons {
 
 impl FromWorld for TouchIcons {
     fn from_world(world: &mut World) -> Self {
-        let Some(mut images) = world.get_resource_mut::<Assets<Image>>() else {
-            return Self(Vec::new());
-        };
+        let mut images = world.resource_mut::<Assets<Image>>();
         Self(
             TouchIcon::ALL
                 .into_iter()

@@ -16,6 +16,7 @@ use std::f32::consts::TAU;
 
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
+use shared::features::feature_enabled;
 use shared::features::ids;
 use shared::world::power::world::{
     rotor_blocked, water_score, wind_factor, MAX_WATER_SCORE, ROTOR_RADIUS,
@@ -25,7 +26,6 @@ use shared::world::{global_block_to_chunk_pos, signal, BlockData, ChunkMap, Weat
 use shared::CHUNK_SIZE;
 
 use crate::camera::CameraController;
-use crate::features::feature_enabled;
 use crate::state::{GameSet, GameState};
 use crate::visibility::shown_if;
 use crate::world::time::ClientTime;

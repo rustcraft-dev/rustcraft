@@ -604,16 +604,13 @@ SHOWN = re.compile(
 HINT = re.compile(r'\baction:\s*"([^"]+)"')
 TESTS = re.compile(r"\n#\[cfg\((?:all\()?test\b[^\n]*\n(?:#\[[^\n]*\n)*mod \w+ \{")
 WORD = re.compile(r"[^\W\d_]{2}")
-# titles only the code reads
-NOT_SHOWN = {"features.rs"}
 
 
 def hardcoded_texts(keys: set[str]) -> list[str]:
     """The texts the client shows that are in its code and not in `keys`, the English ones."""
     errors = []
     for path in sorted(CLIENT.rglob("*.rs")):
-        inside = path.relative_to(CLIENT)
-        if "e2e" in inside.parts or path.name == "tests.rs" or inside.as_posix() in NOT_SHOWN:
+        if "e2e" in path.relative_to(CLIENT).parts or path.name == "tests.rs":
             continue
         source = path.read_text(encoding="utf-8")
         if tests := TESTS.search(source):

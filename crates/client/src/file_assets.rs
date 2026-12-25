@@ -37,12 +37,6 @@ impl DirectFileAssetReader {
         let root_path = FileAssetReader::get_base_path().join(path.as_ref());
         Self { root_path }
     }
-
-    /// Creates a reader rooted at the exact folder `root_path`.
-    #[cfg(test)]
-    pub fn at_root(root_path: PathBuf) -> Self {
-        Self { root_path }
-    }
 }
 
 impl AssetReader for DirectFileAssetReader {
@@ -190,7 +184,7 @@ mod tests {
         let external = outside.path().join("custom.png");
         std::fs::write(&external, b"external-bytes").unwrap();
 
-        let reader = DirectFileAssetReader::at_root(root.path().to_path_buf());
+        let reader = DirectFileAssetReader::new(root.path());
 
         // Relative path under root
         assert_eq!(

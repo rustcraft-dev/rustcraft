@@ -33,13 +33,9 @@ pub fn show_bites(
     mut commands: Commands,
     mut bites: MessageReader<BobberBite>,
     mut bubbles: ResMut<Bubbles>,
-    meshes: Option<ResMut<Assets<Mesh>>>,
-    materials: Option<ResMut<Assets<StandardMaterial>>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let (Some(mut meshes), Some(mut materials)) = (meshes, materials) else {
-        bites.clear();
-        return;
-    };
     let mut rng = rand::thread_rng();
     for bite in bites.read() {
         let (mesh, material) = bubbles

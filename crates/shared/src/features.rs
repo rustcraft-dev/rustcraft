@@ -276,6 +276,9 @@ fn full_experience_packs() -> &'static Vec<String> {
 
 /// Bevy run condition that returns `true` when feature/module `id` is enabled in `ActiveFeatures`
 /// (or when no `ActiveFeatures` resource is present, preserving legacy all-on behaviour in tests).
+///
+/// For a system that runs each frame; the cleanup of a feature on leaving the game is never gated,
+/// so that what a feature left behind always goes.
 pub fn feature_enabled(
     id: &'static str,
 ) -> impl Fn(Option<bevy_ecs::prelude::Res<ActiveFeatures>>) -> bool + Clone {
@@ -435,10 +438,22 @@ impl WorldManifest {
 
 #[cfg(test)]
 mod tests {
+    use bevy_ecs::system::RunSystemOnce;
+    use bevy_ecs::world::World;
 
     use super::*;
     use crate::content::content;
     use crate::content::manifest::discover_pack_manifests;
+
+    #[test]
+    fn feature_enabled_holds_without_active_features() {
+        let mut world = World::new();
+        assert!(world.run_system_once(feature_enabled(ids::ABYSS)).unwrap());
+        let mut features = ActiveFeatures::all_default();
+        features.enabled_modules.remove(ids::ABYSS);
+        world.insert_resource(features);
+        assert!(!world.run_system_once(feature_enabled(ids::ABYSS)).unwrap());
+    }
 
     #[test]
     fn a_module_off_turns_off_the_rules_of_its_moves() {

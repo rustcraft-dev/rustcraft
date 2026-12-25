@@ -12,11 +12,11 @@ pub mod rotors;
 pub mod sound;
 
 use bevy::prelude::*;
+use shared::features::feature_enabled;
 use shared::features::{ids, FeatureCodec};
 use shared::world::power::{PowerMsg, POWER_FEATURE};
 
 use crate::audio::PlayNamedSound;
-use crate::features::feature_enabled;
 use crate::network::IncomingFeatureMessage;
 use crate::state::{GameSet, GameState};
 use crate::vehicles::power_view::PowerView;

@@ -19,7 +19,6 @@ mod discord_presence;
 mod dropped_items;
 #[cfg(test)]
 mod e2e;
-pub mod features;
 #[cfg(not(target_arch = "wasm32"))]
 mod file_assets;
 #[cfg(feature = "dev")]
@@ -229,20 +228,7 @@ pub fn run() -> AppExit {
     perf_report::systems::want_spans(spans_wanted);
 
     let mut app = App::new();
-    let mut plugins = engine_plugins(spans_wanted);
-    if perf_probe::enabled() {
-        let mut window = Window {
-            title: "rustcraft".to_string(), // i18n: the name of the game
-            name: Some(window_icon::APP_ID.to_string()),
-            ..default()
-        };
-        perf_probe::window(&mut window);
-        plugins = plugins.set(WindowPlugin {
-            primary_window: Some(window),
-            close_when_requested: false,
-            ..default()
-        });
-    }
+    let plugins = engine_plugins(spans_wanted);
     // In a page, whose GPUs vary more than the game is tried on, what the GPU refuses is logged and
     // left out (Bevy logs each error it catches), not the end of the game
     #[cfg(target_arch = "wasm32")]
@@ -369,12 +355,13 @@ fn log_layers(app: &mut App) -> Option<bevy::log::BoxedLayer> {
     )))
 }
 
-/// The log's filter. With the systems timed (`perf_report::systems`), the spans Bevy makes for
-/// them pass it whatever the level: the filter stands above every layer of the log, and a
-/// `RUST_LOG` that lowers Bevy's level under info, as `...,warn` or `bevy=warn` do (`just client`),
-/// left every system out of the performance report, which timed only the spans of our crates.
-/// `RUST_LOG` is added after: only a directive for that very target would undo it.
+/// The log's filter. With the spans timed (`perf_report::systems`), it lets through those of the
+/// calls to the GPU, made at the level info in `wgpu_core` and `wgpu_hal`, which Bevy's
+/// `wgpu=error` would stop: the filter stands above every layer of the log, so what it stops never
+/// reaches the performance report. `RUST_LOG` is added after: only a directive for these very
+/// targets would undo it.
 fn log_filter(spans_wanted: bool) -> String {
+    // the warnings of `tab_navigation` come from the screens without tab groups
     let mut filter = format!("{DEFAULT_FILTER},bevy_input_focus::tab_navigation=error");
     // winit warns of each change of the soft keyboard's text with the text itself, passwords
     // included (`soft_keyboard` reads it, not winit), and the log goes with a crash's report
@@ -409,6 +396,23 @@ fn bundled_assets_folder(base_path: &Path) -> Option<PathBuf> {
 
 /// Bevy's default plugins, set up for a pixel-art game in a native window.
 fn engine_plugins(spans_wanted: bool) -> PluginGroupBuilder {
+    let mut window = Window {
+        title: "rustcraft".to_string(), // i18n: the name of the game
+        name: Some(window_icon::APP_ID.to_string()),
+        present_mode: PresentMode::AutoVsync,
+        // in a page: its canvas, the size of the page, and the keys and the clicks for
+        // the game, not for the browser's shortcuts and menus
+        #[cfg(target_arch = "wasm32")]
+        canvas: Some("#rustcraft".to_string()),
+        #[cfg(target_arch = "wasm32")]
+        fit_canvas_to_parent: true,
+        #[cfg(target_arch = "wasm32")]
+        prevent_default_event_handling: true,
+        ..default()
+    };
+    if perf_probe::enabled() {
+        perf_probe::window(&mut window);
+    }
     let plugins = DefaultPlugins
         .set(app::task_pool_plugin())
         // Ensures that pixel-art textures will remain pixelated, and not become a blurry mess
@@ -454,7 +458,6 @@ fn engine_plugins(spans_wanted: bool) -> PluginGroupBuilder {
             ..default()
         })
         .set(LogPlugin {
-            // The warnings come from screens without tab groups, see the redesign lots
             filter: log_filter(spans_wanted),
             // the lines the performance report keeps, and the systems a hot patch reached, to
             // warn of those it could not
@@ -462,20 +465,7 @@ fn engine_plugins(spans_wanted: bool) -> PluginGroupBuilder {
             ..default()
         })
         .set(WindowPlugin {
-            primary_window: Some(Window {
-                title: "rustcraft".to_string(), // i18n: the name of the game
-                name: Some(window_icon::APP_ID.to_string()),
-                present_mode: PresentMode::AutoVsync,
-                // in a page: its canvas, the size of the page, and the keys and the clicks for
-                // the game, not for the browser's shortcuts and menus
-                #[cfg(target_arch = "wasm32")]
-                canvas: Some("#rustcraft".to_string()),
-                #[cfg(target_arch = "wasm32")]
-                fit_canvas_to_parent: true,
-                #[cfg(target_arch = "wasm32")]
-                prevent_default_event_handling: true,
-                ..default()
-            }),
+            primary_window: Some(window),
             // the close button asks to quit: a world being played is saved first
             close_when_requested: false,
             ..default()

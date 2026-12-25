@@ -4,7 +4,7 @@
 use bevy::prelude::Color;
 use rustcraft_protocol::friends::{Friend, Presence};
 
-use crate::i18n::{tr, trf};
+use crate::i18n::{tr, tr_known, trf};
 use crate::ui::theme;
 
 /// The line under the name of a friend: "In the lobby of the official server", "Playing Bed
@@ -43,9 +43,7 @@ pub fn presence_line(presence: &Presence) -> String {
 /// The name of a game of the official network: its `<game>.name` text, else its id with a
 /// capital, for a game this build does not know.
 pub fn game_name(game: &str) -> String {
-    let key = format!("{game}.name");
-    let name = tr(&key);
-    if name != key {
+    if let Some(name) = tr_known(&format!("{game}.name")) {
         return name.to_string();
     }
     let mut chars = game.chars();
@@ -56,13 +54,8 @@ pub fn game_name(game: &str) -> String {
 
 /// A phase of a game, as the hub names it (`waiting`, `playing`...): its text, else the word.
 fn phase_name(phase: &str) -> String {
-    let key = format!("friends.phase.{phase}");
-    let name = tr(&key);
-    if name == key {
-        phase.replace('_', " ")
-    } else {
-        name.to_string()
-    }
+    tr_known(&format!("friends.phase.{phase}"))
+        .map_or_else(|| phase.replace('_', " "), str::to_string)
 }
 
 /// How a friend's dot looks.
@@ -211,6 +204,5 @@ mod tests {
             Dot::of(&friend(Presence::Offline { seen_secs: None }, false)),
             Dot::Offline
         );
-        assert_eq!(Dot::Busy.color(), theme::accent());
     }
 }

@@ -28,11 +28,11 @@ use bevy::{
     prelude::*,
     transform::TransformSystems,
 };
+use shared::features::feature_enabled;
 use shared::features::ids;
 use shared::messages::PlayerId;
 use shared::world::{global_block_to_chunk_pos, Portal, PortalColor, PORTAL_HEIGHT, PORTAL_WIDTH};
 
-use crate::features::feature_enabled;
 use crate::state::{GameSet, GameState};
 use crate::world::{ChunkLoadEvent, ClientWorldMap, WorldRenderRequestUpdateEvent};
 use camera::{

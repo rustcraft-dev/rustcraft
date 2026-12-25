@@ -37,13 +37,9 @@ pub fn show_bursts(
     mut commands: Commands,
     mut bursts: MessageReader<PotionBurst>,
     mut drops: ResMut<Drops>,
-    meshes: Option<ResMut<Assets<Mesh>>>,
-    materials: Option<ResMut<Assets<StandardMaterial>>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let (Some(mut meshes), Some(mut materials)) = (meshes, materials) else {
-        bursts.clear();
-        return;
-    };
     let mut rng = rand::thread_rng();
     for burst in bursts.read() {
         let color = burst

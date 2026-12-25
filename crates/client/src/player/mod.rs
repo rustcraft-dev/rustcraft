@@ -1,9 +1,9 @@
 use bevy::prelude::*;
+use shared::features::feature_enabled;
 use shared::features::ids;
 use shared::messages::PlayerSpawnEvent;
 use shared::players::{Inventory, Player, ViewMode};
 
-use crate::features::feature_enabled;
 use crate::state::{GameSet, GameState};
 
 pub mod accessories;

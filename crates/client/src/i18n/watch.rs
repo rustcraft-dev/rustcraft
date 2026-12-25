@@ -5,11 +5,9 @@
 //! never add `watch_plugin`.
 
 use std::path::PathBuf;
-use std::sync::Mutex;
 use web_time::Instant;
 
 use bevy::prelude::*;
-use notify::RecommendedWatcher;
 use shared::GameFolderPaths;
 
 use super::{install, lang_folder, read};
@@ -20,25 +18,16 @@ use crate::ui::rebuild::RebuildScreens;
 pub fn watch_plugin(app: &mut App) {
     let folder = lang_folder(&app.world().resource::<GameFolderPaths>().assets_folder_path);
     match watch(&folder) {
-        Ok((watcher, changes)) => {
+        Ok(changes) => {
             info!("Watching the language files of {}", folder.display());
-            app.insert_resource(LanguageWatcher {
-                _watcher: Mutex::new(watcher),
-            })
-            .insert_resource(LanguageFiles { folder, changes })
-            .add_systems(Update, reload_languages);
+            app.insert_resource(LanguageFiles { folder, changes })
+                .add_systems(Update, reload_languages);
         }
         Err(err) => warn!(
             "Cannot watch the language files of {}: {err}",
             folder.display()
         ),
     }
-}
-
-/// Keeps the watcher of the language files alive.
-#[derive(Resource)]
-struct LanguageWatcher {
-    _watcher: Mutex<RecommendedWatcher>,
 }
 
 /// The language files, and the changes the watcher saw in them.

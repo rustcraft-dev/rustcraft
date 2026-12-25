@@ -36,23 +36,19 @@ pub(super) fn plugin(app: &mut App) {
 
 /// The blocks the player broke or placed, and the blows it took.
 fn feel_the_world(
-    changes: Option<MessageReader<BlockChanged>>,
-    hurt: Option<MessageReader<LocalPlayerHurt>>,
+    mut changes: MessageReader<BlockChanged>,
+    mut hurt: MessageReader<LocalPlayerHurt>,
     mut haptics: ResMut<Haptics>,
 ) {
-    if let Some(mut changes) = changes {
-        // a crack changes the block too: only one that came or went is felt
-        if changes.read().any(|change| {
-            change.by_local_player
-                && change.before.map(|block| block.id) != change.after.map(|block| block.id)
-        }) {
-            haptics.play(Haptic::Click);
-        }
+    // a crack changes the block too: only one that came or went is felt
+    if changes.read().any(|change| {
+        change.by_local_player
+            && change.before.map(|block| block.id) != change.after.map(|block| block.id)
+    }) {
+        haptics.play(Haptic::Click);
     }
-    if let Some(mut hurt) = hurt {
-        if hurt.read().count() > 0 {
-            haptics.play(Haptic::Heavy);
-        }
+    if hurt.read().count() > 0 {
+        haptics.play(Haptic::Heavy);
     }
 }
 

@@ -18,7 +18,7 @@ use web_time::Duration;
 
 use bevy::prelude::*;
 
-use crate::i18n::{tr, trf};
+use crate::i18n::{tr, tr_known, trf};
 use crate::network::session::{end_session, SessionEnd, SessionOrigin};
 use crate::network::CachedChatConversation;
 use crate::network::TargetServer;
@@ -215,12 +215,7 @@ pub fn game_name(id: &str) -> String {
         None if id == BENCH_VEHICLES => "bench.vehicles".to_string(),
         None => format!("{id}.name"),
     };
-    let name = tr(&key);
-    if name == key {
-        id.to_string()
-    } else {
-        name.to_string()
-    }
+    tr_known(&key).unwrap_or(id).to_string()
 }
 
 /// Opens the game `game` of the bench: a session of a world, whose server is the bench's.

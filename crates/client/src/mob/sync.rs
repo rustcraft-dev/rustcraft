@@ -846,7 +846,6 @@ fn armour_part(armour: ItemId) -> &'static str {
 
 /// Shows the gear of each steed (`shows_part`) and hides the rest: of a steed told of anew, or
 /// whose model was just spawned (`ModelReady`).
-#[allow(clippy::type_complexity)]
 pub fn show_saddles(
     mobs: Query<(Entity, &Mob), Or<(Changed<Mob>, Added<super::culling::ModelReady>)>>,
     children: Query<&Children>,

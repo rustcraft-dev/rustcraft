@@ -5,11 +5,9 @@
 //! never add `watch_plugin`.
 
 use std::path::PathBuf;
-use std::sync::Mutex;
 use web_time::Instant;
 
 use bevy::prelude::*;
-use notify::RecommendedWatcher;
 use shared::GameFolderPaths;
 
 use super::{install, read, theme_file};
@@ -24,22 +22,13 @@ pub fn watch_plugin(app: &mut App) {
         return;
     };
     match watch(folder) {
-        Ok((watcher, changes)) => {
+        Ok(changes) => {
             info!("Watching the theme {}", file.display());
-            app.insert_resource(ThemeWatcher {
-                _watcher: Mutex::new(watcher),
-            })
-            .insert_resource(ThemeFile { file, changes })
-            .add_systems(Update, reload_theme);
+            app.insert_resource(ThemeFile { file, changes })
+                .add_systems(Update, reload_theme);
         }
         Err(err) => warn!("Cannot watch the theme {}: {err}", file.display()),
     }
-}
-
-/// Keeps the watcher of the theme alive.
-#[derive(Resource)]
-struct ThemeWatcher {
-    _watcher: Mutex<RecommendedWatcher>,
 }
 
 /// The file of the theme, and the changes the watcher saw in its folder.

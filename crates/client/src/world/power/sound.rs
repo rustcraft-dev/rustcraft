@@ -65,7 +65,7 @@ pub(super) fn sound_plugin(app: &mut App) {
         (hum, swish)
             .after(super::effects::find_busy)
             .run_if(in_state(GameState::Game))
-            .run_if(crate::features::feature_enabled(
+            .run_if(shared::features::feature_enabled(
                 shared::features::ids::ELECTRICITY,
             )),
     );

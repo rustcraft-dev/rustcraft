@@ -23,13 +23,10 @@ pub(super) fn plugin(app: &mut App) {
 /// Keeps for the next frame the end of each touch that began in this one, and what the same
 /// finger did after it.
 fn end_in_a_later_frame(
-    inputs: Option<ResMut<Messages<PointerInput>>>,
+    mut inputs: ResMut<Messages<PointerInput>>,
     mut cursor: Local<MessageCursor<PointerInput>>,
     mut held: Local<Vec<PointerInput>>,
 ) {
-    let Some(mut inputs) = inputs else {
-        return;
-    };
     let mut frame = std::mem::take(&mut *held);
     let late = !frame.is_empty();
     frame.extend(cursor.read(&inputs).cloned());

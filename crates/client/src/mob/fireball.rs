@@ -23,9 +23,9 @@ pub struct Embers {
 }
 
 /// Where each fireball was drawn last frame, and the share of an ember it owes.
-#[derive(Component, Default)]
+#[derive(Component)]
 pub struct Trail {
-    last: Option<Vec3>,
+    last: Vec3,
     owed: f32,
 }
 
@@ -35,12 +35,9 @@ pub fn trail_fireballs(
     mut commands: Commands,
     mut fireballs: Query<(Entity, &Mob, &Transform, Option<&mut Trail>)>,
     mut embers: ResMut<Embers>,
-    meshes: Option<ResMut<Assets<Mesh>>>,
-    materials: Option<ResMut<Assets<StandardMaterial>>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let (Some(mut meshes), Some(mut materials)) = (meshes, materials) else {
-        return;
-    };
     let mut rng = rand::thread_rng();
     for (entity, mob, transform, trail) in &mut fireballs {
         if mob.kind != MobKind::Fireball {
@@ -48,15 +45,13 @@ pub fn trail_fireballs(
         }
         let Some(mut trail) = trail else {
             commands.entity(entity).try_insert(Trail {
-                last: Some(transform.translation),
+                last: transform.translation,
                 owed: 0.0,
             });
             continue;
         };
         let now = transform.translation;
-        let Some(last) = trail.last.replace(now) else {
-            continue;
-        };
+        let last = std::mem::replace(&mut trail.last, now);
         trail.owed += last.distance(now) * EMBERS_PER_BLOCK;
         let count = (trail.owed as usize).min(MAX_EMBERS_A_FRAME);
         trail.owed -= trail.owed.floor();

@@ -142,23 +142,19 @@ pub fn fall_corpses(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut red: ResMut<HurtMaterials>,
     mut smoke: ResMut<Smoke>,
-    mesh_assets: Option<ResMut<Assets<Mesh>>>,
+    mut mesh_assets: ResMut<Assets<Mesh>>,
 ) {
-    let mut mesh_assets = mesh_assets;
     for (entity, mut corpse, mut transform) in &mut corpses {
         corpse.seconds += time.delta_secs();
         if corpse.seconds >= corpse.lasts() {
-            if let Some(meshes) = mesh_assets.as_deref_mut() {
-                let at = corpse.transform_at(corpse.seconds).translation;
-                puff(
-                    &mut commands,
-                    at,
-                    corpse.half_width,
-                    &mut smoke,
-                    meshes,
-                    &mut materials,
-                );
-            }
+            puff(
+                &mut commands,
+                corpse.transform_at(corpse.seconds).translation,
+                corpse.half_width,
+                &mut smoke,
+                &mut mesh_assets,
+                &mut materials,
+            );
             commands.entity(entity).despawn();
             continue;
         }
@@ -289,6 +285,7 @@ mod tests {
     fn a_killed_mob_falls_red_then_vanishes() {
         let mut app = App::new();
         app.init_resource::<Time>()
+            .init_resource::<Assets<Mesh>>()
             .init_resource::<Assets<StandardMaterial>>()
             .init_resource::<HurtMaterials>()
             .init_resource::<Smoke>()

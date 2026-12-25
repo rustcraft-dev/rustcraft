@@ -119,7 +119,6 @@ fn palette_body(image: &Image) -> Option<Vec3> {
 /// over a copy of its palette, turned toward the colour of the floor (`MinimapColors`,
 /// `hide_texel`) by steps of `BLEND_STEP`. A mesh flashing red from a blow (`hurt`) is dressed
 /// once the flash is over.
-#[allow(clippy::type_complexity)]
 pub fn camouflage_octopuses(
     mut commands: Commands,
     time: Res<Time>,

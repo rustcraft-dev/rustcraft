@@ -581,16 +581,13 @@ pub fn spawn_touch_overlay(
 struct Look<'w, 's> {
     window: Query<'w, 's, &'static Window, With<bevy::window::PrimaryWindow>>,
     ui_scale: Res<'w, UiScale>,
-    settings: Option<Res<'w, InterfaceSettings>>,
+    settings: Res<'w, InterfaceSettings>,
     safe: Res<'w, SafeArea>,
 }
 
 impl Look<'_, '_> {
     fn settings(&self) -> TouchSettings {
-        self.settings
-            .as_ref()
-            .map_or_else(TouchSettings::default, |settings| settings.touch)
-            .bounded()
+        self.settings.touch.bounded()
     }
 
     /// The UI scale, a logical pixel of the window being that many of the UI's.

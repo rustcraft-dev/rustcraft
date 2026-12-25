@@ -10,7 +10,7 @@ use crate::network::chunk_cache::save_session_cache;
 use crate::network::hosted::{wait_for_hosted_world, HostedStart};
 use crate::network::prepare::Backstage;
 use crate::network::session::{
-    player_name_accepted, refuse_an_invalid_name, track_connection, ConnectStep, ConnectWatch,
+    refuse_an_invalid_name, track_connection, ConnectStep, ConnectWatch,
 };
 use crate::network::{
     init_server_connection, launch_local_server_system, network_plugin,
@@ -30,7 +30,6 @@ use crate::world::{setup_materials, world_plugin, ClientWorldMap};
 /// Assembles the domain plugins, and holds what spans several of them: the session lifecycle
 /// (entering and leaving the game).
 pub fn game_plugin(app: &mut App) {
-    app.add_plugins(crate::features::client_features_plugin);
     app.add_plugins((
         camera_plugin,
         dropped_items_plugin,
@@ -74,8 +73,8 @@ pub fn game_plugin(app: &mut App) {
         (
             // a name no server accepts ends the session before anything starts
             refuse_an_invalid_name,
-            launch_local_server_system.run_if(player_name_accepted),
-            init_server_connection.run_if(player_name_accepted),
+            launch_local_server_system,
+            init_server_connection,
             setup_materials,
             // a session loaded behind the menus has the Singleplayer screen over it
             setup_connecting_card.run_if(not(resource_exists::<Backstage>)),
@@ -227,37 +226,40 @@ mod tests {
     use crate::world::arrival::ARRIVAL_RADIUS;
     use crate::world::RenderDistance;
 
-    #[test]
-    fn a_cancel_in_the_frame_loading_completes_keeps_the_game_out() {
+    /// An app on the loading screen, all ready but the terrain around the player.
+    fn loading_app() -> App {
         let mut app = App::new();
         app.add_plugins(StatesPlugin)
-            .init_state::<GameState>()
+            .insert_state(GameState::PreGameLoading)
             .insert_resource(PreLoadingCompletion {
                 textures_loaded: true,
             })
             .insert_resource(TargetServer {
-                address: None,
-                username: None,
-                session_token: None,
                 state: TargetServerState::FullyReady,
-                connect_token: None,
+                ..default()
             })
             .insert_resource(ConnectWatch::at(ConnectStep::Spawning))
             .insert_resource(RenderDistance { distance: 8 })
-            .init_resource::<ClientWorldMap>()
-            .add_systems(
-                Update,
-                (
-                    |mut commands: Commands, mut game: ResMut<NextState<GameState>>| {
-                        let origin = SessionOrigin::World {
-                            name: "Survie".into(),
-                        };
-                        end_session(&mut commands, &mut game, &origin, None);
-                    },
-                    check_pre_loading_complete,
-                )
-                    .chain(),
-            );
+            .init_resource::<ClientWorldMap>();
+        app
+    }
+
+    #[test]
+    fn a_cancel_in_the_frame_loading_completes_keeps_the_game_out() {
+        let mut app = loading_app();
+        app.add_systems(
+            Update,
+            (
+                |mut commands: Commands, mut game: ResMut<NextState<GameState>>| {
+                    let origin = SessionOrigin::World {
+                        name: "Survie".into(),
+                    };
+                    end_session(&mut commands, &mut game, &origin, None);
+                },
+                check_pre_loading_complete,
+            )
+                .chain(),
+        );
         // Everything ready: the terrain around the player shown
         app.world_mut()
             .spawn((CurrentPlayerMarker {}, Transform::default()));
@@ -273,23 +275,8 @@ mod tests {
 
     #[test]
     fn the_game_is_entered_once_the_terrain_around_the_player_is_shown() {
-        let mut app = App::new();
-        app.add_plugins(StatesPlugin)
-            .insert_state(GameState::PreGameLoading)
-            .insert_resource(PreLoadingCompletion {
-                textures_loaded: true,
-            })
-            .insert_resource(TargetServer {
-                address: None,
-                username: None,
-                session_token: None,
-                state: TargetServerState::FullyReady,
-                connect_token: None,
-            })
-            .insert_resource(ConnectWatch::at(ConnectStep::Spawning))
-            .insert_resource(RenderDistance { distance: 8 })
-            .init_resource::<ClientWorldMap>()
-            .add_systems(Update, check_pre_loading_complete);
+        let mut app = loading_app();
+        app.add_systems(Update, check_pre_loading_complete);
         app.world_mut()
             .spawn((CurrentPlayerMarker {}, Transform::from_xyz(8.0, 8.0, 8.0)));
         // The chunks are in, their meshes not yet

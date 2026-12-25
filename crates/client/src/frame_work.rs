@@ -22,7 +22,7 @@ pub fn spawn<T: Send + 'static>(future: impl Future<Output = T> + Send + 'static
     #[cfg(not(target_arch = "wasm32"))]
     return bevy::tasks::AsyncComputeTaskPool::get().spawn(future);
     #[cfg(target_arch = "wasm32")]
-    return page::spawn(future);
+    return page::spawn(&page::QUEUE, future);
 }
 
 /// Starts `future`, which other work waits for, beside the frames: on the IO task pool, whose
@@ -32,7 +32,7 @@ pub fn spawn_first<T: Send + 'static>(future: impl Future<Output = T> + Send + '
     #[cfg(not(target_arch = "wasm32"))]
     return bevy::tasks::IoTaskPool::get().spawn(future);
     #[cfg(target_arch = "wasm32")]
-    return page::spawn_first(future);
+    return page::spawn(&page::FIRST, future);
 }
 
 /// Where a task may stop for the frame in a page, between two steps of its work; nothing on the
@@ -71,28 +71,18 @@ mod page {
 
     thread_local! {
         /// The steps to run, the next first.
-        static QUEUE: Queue = const { RefCell::new(VecDeque::new()) };
+        pub(super) static QUEUE: Queue = const { RefCell::new(VecDeque::new()) };
         /// The steps of the work the rest waits for (`spawn_first`), run before those of `QUEUE`.
-        static FIRST: Queue = const { RefCell::new(VecDeque::new()) };
+        pub(super) static FIRST: Queue = const { RefCell::new(VecDeque::new()) };
     }
 
     pub(super) fn spawn<T: 'static>(
+        queue: &'static std::thread::LocalKey<Queue>,
         future: impl Future<Output = T> + 'static,
     ) -> async_task::Task<T> {
         let (runnable, task) = async_task::spawn_local(
             future,
-            WithInfo(|runnable, info| schedule(&QUEUE, runnable, info)),
-        );
-        runnable.schedule();
-        task
-    }
-
-    pub(super) fn spawn_first<T: 'static>(
-        future: impl Future<Output = T> + 'static,
-    ) -> async_task::Task<T> {
-        let (runnable, task) = async_task::spawn_local(
-            future,
-            WithInfo(|runnable, info| schedule(&FIRST, runnable, info)),
+            WithInfo(move |runnable, info| schedule(queue, runnable, info)),
         );
         runnable.schedule();
         task

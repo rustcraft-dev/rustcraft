@@ -49,7 +49,6 @@ type Eyes<'w, 's> =
     Query<'w, 's, &'static GlobalTransform, (With<Camera3d>, Without<PortalCamera>)>;
 
 /// The spout of each whale's blow and the splashes of its breach, seen and heard.
-#[allow(clippy::too_many_arguments)]
 pub fn whale_spray(
     mut commands: Commands,
     time: Res<Time>,

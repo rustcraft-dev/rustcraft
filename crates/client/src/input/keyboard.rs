@@ -12,14 +12,10 @@ pub fn is_action_pressed(
     keyboard_input: &ButtonInput<KeyCode>,
     key_map: &KeyMap,
 ) -> bool {
-    if let Some(key_codes) = key_map.map.get(&action) {
-        for key_code in key_codes {
-            if keyboard_input.pressed(*key_code) {
-                return true;
-            }
-        }
-    }
-    false
+    key_map
+        .map
+        .get(&action)
+        .is_some_and(|keys| keyboard_input.any_pressed(keys.iter().copied()))
 }
 
 pub fn is_action_just_pressed(
@@ -27,14 +23,10 @@ pub fn is_action_just_pressed(
     keyboard_input: &ButtonInput<KeyCode>,
     key_map: &KeyMap,
 ) -> bool {
-    if let Some(key_codes) = key_map.map.get(&action) {
-        for key_code in key_codes {
-            if keyboard_input.just_pressed(*key_code) {
-                return true;
-            }
-        }
-    }
-    false
+    key_map
+        .map
+        .get(&action)
+        .is_some_and(|keys| keyboard_input.any_just_pressed(keys.iter().copied()))
 }
 
 /// How many keys an action has: a primary one and a secondary one.

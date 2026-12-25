@@ -86,7 +86,7 @@ pub fn under_veil_plugin(app: &mut App) {
             PreUpdate,
             under_veil_system
                 .run_if(in_state(GameState::Game).or_else(in_state(GameState::PreGameLoading)))
-                .run_if(crate::features::feature_enabled(
+                .run_if(shared::features::feature_enabled(
                     shared::features::ids::ABYSS,
                 )),
         )

@@ -92,11 +92,11 @@ pub(super) struct Eyes<'w, 's> {
     >,
     others: Query<'w, 's, &'static Player, Without<CurrentPlayerMarker>>,
     hotbar: Query<'w, 's, &'static Hotbar>,
-    world: Option<Res<'w, ClientWorldMap>>,
-    view_mode: Option<Res<'w, ViewMode>>,
-    viewfinder: Option<Res<'w, crate::photo::Viewfinder>>,
-    spectating: Option<Res<'w, Spectating>>,
-    spectator: Option<Res<'w, SpectatorCamera>>,
+    world: Res<'w, ClientWorldMap>,
+    view_mode: Res<'w, ViewMode>,
+    viewfinder: Res<'w, crate::photo::Viewfinder>,
+    spectating: Res<'w, Spectating>,
+    spectator: Res<'w, SpectatorCamera>,
 }
 
 /// Reads the situation of the player while the fingers play.
@@ -134,10 +134,12 @@ impl Eyes<'_, '_> {
             can_fly: player.game_mode.can_fly(),
             seat,
             near_ship: player.deck.is_some()
-                || self.world.as_ref().is_some_and(|world| {
-                    let mut near = world.blocks.vehicles().near(player.position, SHIP_REACH);
-                    near.any(|(_, vehicle)| flight::is_ship(vehicle))
-                }),
+                || self
+                    .world
+                    .blocks
+                    .vehicles()
+                    .near(player.position, SHIP_REACH)
+                    .any(|(_, vehicle)| flight::is_ship(vehicle)),
             slides: walks
                 && (player.footwork.sliding
                     || (player.is_sprinting && player.may(AccessoryMove::Slide))
@@ -146,23 +148,10 @@ impl Eyes<'_, '_> {
                         && class.melee()
                         && !player.forbidden_moves.forbids(AccessoryMove::Slide))),
             jetpack: player.may(AccessoryMove::Jetpack),
-            first_person: self
-                .view_mode
-                .as_ref()
-                .is_some_and(|mode| mode.is_first_person()),
+            first_person: self.view_mode.is_first_person(),
             crosshair_only: player.forbidden_moves.finger_aiming,
-            watching: self
-                .spectating
-                .as_ref()
-                .is_some_and(|spectating| spectating.0.is_some())
-                || self
-                    .spectator
-                    .as_ref()
-                    .is_some_and(|spectator| spectator.mode != WatchMode::Own),
-            viewfinder: self
-                .viewfinder
-                .as_ref()
-                .is_some_and(|viewfinder| viewfinder.raised()),
+            watching: self.spectating.0.is_some() || self.spectator.mode != WatchMode::Own,
+            viewfinder: self.viewfinder.raised(),
             progress: if player.eat_ms > 0 {
                 Some(player.eat_ms as f32 / EAT_MS as f32)
             } else if player.bow_draw_ms > 0 {
@@ -176,7 +165,7 @@ impl Eyes<'_, '_> {
     }
 
     fn seat(&self, player: &Player) -> Option<Seat> {
-        let world = &self.world.as_ref()?.blocks;
+        let world = &self.world.blocks;
         if let Some(id) = aboard::helm_of(player, world) {
             let ship = world
                 .vehicles()
@@ -196,15 +185,12 @@ impl Eyes<'_, '_> {
         at: Vec3,
         main: Option<ItemId>,
     ) -> (Option<Target>, bool, Option<f32>) {
-        let (Ok(camera), Some(world), Some(view_mode)) = (
-            self.camera.single(),
-            self.world.as_deref(),
-            self.view_mode.as_deref(),
-        ) else {
+        let Ok(camera) = self.camera.single() else {
             return (None, false, None);
         };
+        let view_mode = *self.view_mode;
         let look = view_mode.look(camera);
-        let eye = match *view_mode {
+        let eye = match view_mode {
             ViewMode::FirstPerson => look.translation,
             ViewMode::ThirdPerson | ViewMode::ThirdPersonFront => at,
         };
@@ -213,7 +199,7 @@ impl Eyes<'_, '_> {
             aabb_ray_hit(hitbox, &origin, &direction, &direction.recip())
                 .map(|(hit, _)| hit.distance(origin))
         };
-        let block = aim(&world.blocks, &look, &at, *view_mode, main);
+        let block = aim(&self.world.blocks, &look, &at, view_mode, main);
         let broken = block
             .as_ref()
             .map(|target| {

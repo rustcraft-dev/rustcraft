@@ -626,11 +626,6 @@ fn local_server_stopped(local_server: &mut LocalServerHandle) -> Option<Result<(
     }
 }
 
-/// Whether servers accept the player's name: `sanitize_username` keeps it.
-pub fn player_name_accepted(profile: Res<CurrentPlayerProfile>) -> bool {
-    sanitize_username(&profile.name).is_some()
-}
-
 /// Ends the session being opened when no server would accept the player's name, before a local
 /// server starts or a packet leaves.
 pub(crate) fn refuse_an_invalid_name(

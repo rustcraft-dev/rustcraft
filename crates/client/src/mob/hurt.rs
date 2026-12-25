@@ -123,9 +123,7 @@ pub fn flash_hurt_players(
             continue;
         };
         let hurt = player.health < flash.health;
-        if flash.health != player.health {
-            flash.health = player.health;
-        }
+        flash.health = player.health;
         let Some(elapsed) = (if hurt {
             Some(0.0)
         } else {

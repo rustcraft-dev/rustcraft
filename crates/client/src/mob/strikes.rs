@@ -216,36 +216,26 @@ fn arc(
 }
 
 /// Shows each blow of a player on another on the player struck, where it is drawn (the server's
-/// box when it is not), on the side facing its striker: white sparks where it was hurt, more for
-/// a finisher, golden for a critical, killing or held blow, a riposte or a perfect parry, blue
-/// when its guard stopped it, wooden shards when a shield was knocked down and steel shards when
-/// a guard broke, warm embers for a momentum blow; dust and shards of stone all around a player
-/// splatted against a wall, white specks at the feet of one up in a tech, dust at the feet of one
-/// shaken by a plunge (and embers) or swept by a slide (and white sparks). The local player
-/// struck in first person sees none: they would burst in its eyes, and the hit marker and the
-/// camera tell it.
-#[allow(clippy::too_many_arguments)]
+/// box when it is not), on the side facing its striker. The local player struck in first person
+/// sees none: they would burst in its eyes, and the hit marker and the camera tell it.
 pub fn show_player_strikes(
     mut commands: Commands,
     mut struck: MessageReader<PlayerStruckSeen>,
     mut sparks: ResMut<StrikeSparks>,
-    meshes: Option<ResMut<Assets<Mesh>>>,
-    materials: Option<ResMut<Assets<StandardMaterial>>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
     players: Query<(Entity, &Player, &Transform, Has<CurrentPlayerMarker>)>,
-    (view_mode, eyes): (Option<Res<ViewMode>>, Option<Res<ReplayEyes>>),
+    (view_mode, eyes): (Res<ViewMode>, Res<ReplayEyes>),
 ) {
-    let (Some(mut meshes), Some(mut materials)) = (meshes, materials) else {
-        struck.clear();
-        return;
-    };
-    let view_mode = view_mode.map_or(ViewMode::FirstPerson, |mode| *mode);
-    let eyes = eyes.map_or(ReplayEyes::default(), |eyes| *eyes);
     let mut rng = rand::thread_rng();
     for PlayerStruckSeen(blow) in struck.read() {
         let drawn = |id| {
             players.iter().find(|(_, player, ..)| player.id == id).map(
                 |(entity, _, transform, local)| {
-                    (transform.translation, eyes.are_of(entity, local, view_mode))
+                    (
+                        transform.translation,
+                        eyes.are_of(entity, local, *view_mode),
+                    )
                 },
             )
         };
@@ -340,14 +330,10 @@ pub fn show_strikes(
     mut commands: Commands,
     mut hurts: MessageReader<MobHurt>,
     mut sparks: ResMut<StrikeSparks>,
-    meshes: Option<ResMut<Assets<Mesh>>>,
-    materials: Option<ResMut<Assets<StandardMaterial>>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
     cameras: Query<&GlobalTransform, (With<Camera3d>, Without<PortalCamera>)>,
 ) {
-    let (Some(mut meshes), Some(mut materials)) = (meshes, materials) else {
-        hurts.clear();
-        return;
-    };
     let eye = cameras.iter().next().map(GlobalTransform::translation);
     let mut rng = rand::thread_rng();
     for hurt in hurts.read() {

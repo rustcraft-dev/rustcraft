@@ -187,9 +187,6 @@ struct Table {
 #[derive(Clone, Copy)]
 struct Tables {
     languages: &'static [Table],
-    /// The names of the engine items in each language, in the order of `languages` and of
-    /// `ItemId::ENGINE`.
-    item_names: &'static [Vec<&'static str>],
 }
 
 /// Where `language` is among `languages`.
@@ -254,23 +251,8 @@ fn read_with(
             texts,
         });
     }
-    let languages: &'static [Table] = languages.leak();
-    let item_names = languages
-        .iter()
-        .map(|table| {
-            ItemId::ENGINE
-                .iter()
-                .map(|item| {
-                    lookup_in(languages, Language(table.code), &format!("item.{item:?}"))
-                        .unwrap_or("?")
-                })
-                .collect()
-        })
-        .collect::<Vec<_>>()
-        .leak();
     Ok(Tables {
-        languages,
-        item_names,
+        languages: languages.leak(),
     })
 }
 
@@ -556,9 +538,6 @@ pub fn tr_as<'a>(group: &str, english: &'a str) -> &'a str {
 /// something (`is_plural`), its form is that of its parameter `count`, else of the last one that
 /// is a whole number: the texts of the mods, whose parameters are `{0}`, `{1}`...
 pub fn trf(key: &str, args: &[(&str, &dyn Display)]) -> String {
-    if let Some(text) = lookup(language(), key).filter(|_| !is_plural(key)) {
-        return fill(text, args);
-    }
     if is_plural(key) {
         if let Some(count) = count_of(args) {
             return trn(key, count, args);
@@ -716,16 +695,9 @@ pub fn item_name(item: ItemId) -> &'static str {
     if let Some(name) = display.and_then(|name| name.get(shared::lang::ENGLISH)) {
         return name;
     }
-    let tables = tables();
-    let names = position(tables.languages, language())
-        .map_or(&tables.item_names[0], |at| &tables.item_names[at]);
-    match names.get(item.index()) {
-        Some(name) => name,
-        // an item only the content files define: its name in the files, without a text
-        None => lookup(language(), &key)
-            .or_else(|| item.content_name())
-            .unwrap_or("?"),
-    }
+    lookup(language(), &key)
+        .or_else(|| item.content_name())
+        .unwrap_or("?")
 }
 
 /// The text of `key` in the file of `language` itself, without falling back on English.

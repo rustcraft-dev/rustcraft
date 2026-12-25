@@ -98,7 +98,7 @@ pub fn wind_rivers_plugin(app: &mut App) {
             draw_wind_rivers
                 .after(GameSet::Camera)
                 .run_if(in_state(GameState::Game))
-                .run_if(crate::features::feature_enabled(
+                .run_if(shared::features::feature_enabled(
                     shared::features::ids::ABYSS,
                 )),
         );

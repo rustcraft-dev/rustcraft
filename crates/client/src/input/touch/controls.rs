@@ -302,81 +302,23 @@ impl Context<'_, '_> {
     }
 }
 
+/// What `holds` reads of a node.
+type Shown = (
+    &'static ComputedNode,
+    &'static UiGlobalTransform,
+    &'static InheritedVisibility,
+);
+
 /// What a finger lands on, in physical pixels of the window.
 #[derive(SystemParam)]
 pub(super) struct Targets<'w, 's> {
-    buttons: Query<
-        'w,
-        's,
-        (
-            &'static TouchButton,
-            &'static ComputedNode,
-            &'static UiGlobalTransform,
-            &'static InheritedVisibility,
-        ),
-    >,
-    accessory: Query<
-        'w,
-        's,
-        (
-            &'static ComputedNode,
-            &'static UiGlobalTransform,
-            &'static InheritedVisibility,
-        ),
-        With<ActiveAccessorySlot>,
-    >,
-    minimap: Query<
-        'w,
-        's,
-        (
-            &'static ComputedNode,
-            &'static UiGlobalTransform,
-            &'static InheritedVisibility,
-        ),
-        With<MinimapRoot>,
-    >,
-    cells: Query<
-        'w,
-        's,
-        (
-            &'static InventoryCell,
-            &'static ComputedNode,
-            &'static UiGlobalTransform,
-            &'static InheritedVisibility,
-        ),
-    >,
-    widgets: Query<
-        'w,
-        's,
-        (
-            &'static ComputedNode,
-            &'static UiGlobalTransform,
-            &'static InheritedVisibility,
-        ),
-        With<UiButton>,
-    >,
-    areas: Query<
-        'w,
-        's,
-        (
-            Entity,
-            &'static Node,
-            &'static ComputedNode,
-            &'static UiGlobalTransform,
-            &'static InheritedVisibility,
-        ),
-        With<ScrollArea>,
-    >,
-    grips: Query<
-        'w,
-        's,
-        (
-            &'static ComputedNode,
-            &'static UiGlobalTransform,
-            &'static InheritedVisibility,
-        ),
-        Or<(With<Slider>, With<Scrollbar>)>,
-    >,
+    buttons: Query<'w, 's, (&'static TouchButton, Shown)>,
+    accessory: Query<'w, 's, Shown, With<ActiveAccessorySlot>>,
+    minimap: Query<'w, 's, Shown, With<MinimapRoot>>,
+    cells: Query<'w, 's, (&'static InventoryCell, Shown)>,
+    widgets: Query<'w, 's, Shown, With<UiButton>>,
+    areas: Query<'w, 's, (Entity, &'static Node, Shown), With<ScrollArea>>,
+    grips: Query<'w, 's, Shown, Or<(With<Slider>, With<Scrollbar>)>>,
 }
 
 /// Whether the shown node holds `point`.
@@ -393,7 +335,7 @@ impl Targets<'_, '_> {
     fn button(&self, point: Vec2) -> Option<TouchButton> {
         self.buttons
             .iter()
-            .find(|(_, node, transform, visible)| holds((node, transform, visible), point))
+            .find(|(_, shown)| holds(*shown, point))
             .map(|(kind, ..)| *kind)
             .or_else(|| {
                 self.accessory
@@ -413,9 +355,7 @@ impl Targets<'_, '_> {
     fn hotbar_slot(&self, point: Vec2) -> Option<u32> {
         self.cells
             .iter()
-            .find(|(cell, node, transform, visible)| {
-                cell.id < MAX_HOTBAR_SLOTS && holds((node, transform, visible), point)
-            })
+            .find(|(cell, shown)| cell.id < MAX_HOTBAR_SLOTS && holds(*shown, point))
             .map(|(cell, ..)| cell.id)
     }
 
@@ -432,12 +372,12 @@ impl Targets<'_, '_> {
         }
         self.areas
             .iter()
-            .filter(|(_, style, node, transform, visible)| {
-                style.overflow.y == OverflowAxis::Scroll && holds((node, transform, visible), point)
+            .filter(|(_, style, shown)| {
+                style.overflow.y == OverflowAxis::Scroll && holds(*shown, point)
             })
             .min_by(|a, b| {
                 let area = |node: &ComputedNode| node.size().x * node.size().y;
-                area(a.2).total_cmp(&area(b.2))
+                area(a.2 .0).total_cmp(&area(b.2 .0))
             })
             .map(|(entity, ..)| entity)
     }
@@ -984,15 +924,11 @@ where
         }
     }
     for &key in taps {
-        if input.pressed(key) {
-            input.release(key);
-        }
+        input.release(key);
         input.press(key);
     }
     for &key in &held {
-        if !input.pressed(key) {
-            input.press(key);
-        }
+        input.press(key);
     }
     last.clear();
     for key in held.into_iter().chain(taps.iter().copied()) {
@@ -1006,11 +942,6 @@ where
 mod tests {
     use super::*;
 
-    /// A frame of `ButtonInput`: what was just pressed or released in the last one is cleared.
-    fn next_frame(input: &mut ButtonInput<KeyCode>) {
-        input.clear();
-    }
-
     #[test]
     fn a_key_no_finger_holds_any_more_is_released() {
         let (mut last, mut input) = (Vec::new(), ButtonInput::default());
@@ -1021,11 +952,11 @@ mod tests {
             &mut input,
         );
         assert!(input.pressed(KeyCode::KeyW) && input.pressed(KeyCode::KeyA));
-        next_frame(&mut input);
+        input.clear();
         press(&mut last, vec![KeyCode::KeyW], &[], &mut input);
         assert!(input.pressed(KeyCode::KeyW) && !input.just_pressed(KeyCode::KeyW));
         assert!(input.just_released(KeyCode::KeyA));
-        next_frame(&mut input);
+        input.clear();
         press(&mut last, Vec::new(), &[], &mut input);
         assert_eq!(input.get_pressed().count(), 0);
     }
@@ -1034,7 +965,7 @@ mod tests {
     fn a_tap_presses_for_one_frame_even_a_key_already_held() {
         let (mut last, mut input) = (Vec::new(), ButtonInput::default());
         press(&mut last, vec![KeyCode::Space], &[], &mut input);
-        next_frame(&mut input);
+        input.clear();
         press(
             &mut last,
             vec![KeyCode::Space],
@@ -1042,10 +973,10 @@ mod tests {
             &mut input,
         );
         assert!(input.just_pressed(KeyCode::Space), "pressed again");
-        next_frame(&mut input);
+        input.clear();
         press(&mut last, Vec::new(), &[KeyCode::KeyE], &mut input);
         assert!(input.just_pressed(KeyCode::KeyE) && !input.pressed(KeyCode::Space));
-        next_frame(&mut input);
+        input.clear();
         press(&mut last, Vec::new(), &[], &mut input);
         assert!(input.just_released(KeyCode::KeyE), "a tap lasts a frame");
     }
@@ -1055,7 +986,7 @@ mod tests {
         let (mut last, mut input) = (Vec::new(), ButtonInput::default());
         input.press(KeyCode::KeyD);
         press(&mut last, vec![KeyCode::KeyW], &[], &mut input);
-        next_frame(&mut input);
+        input.clear();
         press(&mut last, Vec::new(), &[], &mut input);
         assert!(input.pressed(KeyCode::KeyD) && !input.pressed(KeyCode::KeyW));
     }

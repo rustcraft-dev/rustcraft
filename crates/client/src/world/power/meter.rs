@@ -10,6 +10,7 @@ use std::collections::VecDeque;
 
 use bevy::prelude::*;
 use bevy_renet::RenetClient;
+use shared::features::feature_enabled;
 use shared::features::{ids, FeatureCodec};
 use shared::messages::ClientToServerMessage;
 use shared::messages::PlayerFrameInput;
@@ -21,7 +22,6 @@ use shared::world::power::{PowerKind, PowerMsg, PowerReading, PowerStatus, Role}
 use shared::world::{raycast, BlockId, ChunkMap, ItemId};
 
 use crate::camera::CameraController;
-use crate::features::feature_enabled;
 use crate::i18n::{item_name, tr};
 use crate::network::SendGameMessageExtension;
 use crate::player::CurrentPlayerMarker;

@@ -157,7 +157,7 @@ pub fn veil_sea_plugin(app: &mut App) {
                 .chain()
                 .after(GameSet::Camera)
                 .run_if(in_state(GameState::Game).or_else(in_state(GameState::PreGameLoading)))
-                .run_if(crate::features::feature_enabled(
+                .run_if(shared::features::feature_enabled(
                     shared::features::ids::ABYSS,
                 )),
         )

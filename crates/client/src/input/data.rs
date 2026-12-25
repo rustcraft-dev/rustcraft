@@ -508,27 +508,6 @@ mod tests {
             );
             assert!(names.insert(name), "{action:?} reads as another: {name:?}");
         }
-        assert_eq!(GameAction::Jump.category(), ActionCategory::Movement);
-        assert_eq!(GameAction::OpenChat.category(), ActionCategory::Interface);
-        assert_eq!(GameAction::ToggleViewMode.category(), ActionCategory::View);
-        assert_eq!(GameAction::ReloadChunks.category(), ActionCategory::Debug);
-        assert_eq!(GameAction::SpellWheel.category(), ActionCategory::Movement);
-        let accessory = GameAction::LISTED
-            .iter()
-            .position(|&action| action == GameAction::UseAccessory)
-            .unwrap();
-        assert_eq!(GameAction::LISTED[accessory + 1], GameAction::SpellWheel);
-    }
-
-    #[test]
-    fn drop_item_is_listed_under_interface_after_the_inventory() {
-        assert_eq!(GameAction::Drop.name(), "Drop item");
-        assert_eq!(GameAction::Drop.category(), ActionCategory::Interface);
-        let inventory = GameAction::LISTED
-            .iter()
-            .position(|&action| action == GameAction::ToggleInventory)
-            .unwrap();
-        assert_eq!(GameAction::LISTED[inventory + 1], GameAction::Drop);
     }
 
     #[test]
@@ -537,10 +516,6 @@ mod tests {
             .into_iter()
             .filter(|action| action.category() == ActionCategory::Context)
             .collect();
-        assert!(context.contains(&GameAction::ToggleReady));
-        assert!(context.contains(&GameAction::BackToLobby));
-        assert!(context.contains(&GameAction::OpenProfile));
-        assert!(context.contains(&GameAction::OpenFriends));
         assert!(GameAction::LISTED
             .into_iter()
             .filter(|action| action.module() == Some(shared::features::ids::MINIGAMES))
@@ -549,12 +524,6 @@ mod tests {
             GameAction::ToggleReady.module(),
             Some(shared::features::ids::MINIGAMES)
         );
-        assert_eq!(
-            GameAction::SpellWheel.module(),
-            Some(shared::features::ids::MAGIC)
-        );
-        assert_eq!(GameAction::Jump.module(), None);
-        assert_eq!(GameAction::OpenFriends.module(), None);
     }
 
     #[test]

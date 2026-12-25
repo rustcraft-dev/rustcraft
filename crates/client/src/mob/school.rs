@@ -131,8 +131,6 @@ pub struct SchoolSwim {
     painting: Painting,
     /// Their mesh, drawn by an entity of its own (`SchoolMesh`).
     mesh: Handle<Mesh>,
-    /// How many fish the mesh was last built for.
-    drawn: usize,
 }
 
 /// The mesh of the fish of a school, the entity of whose mob it is.
@@ -250,7 +248,6 @@ fn fish_indices(count: usize) -> Indices {
 
 /// Swims and draws the schools within `SEEN` of the camera, their fish fewer farther away, and
 /// lets go of the others and of the meshes of the schools gone.
-#[allow(clippy::too_many_arguments)]
 pub fn swim_schools(
     time: Res<Time>,
     map: Option<Res<ClientWorldMap>>,
@@ -327,7 +324,6 @@ pub fn swim_schools(
                 water_age: 0.0,
                 painting: Painting::of(mob.kind, &school),
                 mesh,
-                drawn: count,
             });
             continue;
         };
@@ -356,13 +352,11 @@ pub fn swim_schools(
             continue;
         };
         let (positions, normals, colours) = fish_vertices(swim, eye, middle);
-        let count = swim.shoal.active().len();
         mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
         mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, normals);
         mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colours);
-        if count != swim.drawn {
-            mesh.insert_indices(fish_indices(count));
-            swim.drawn = count;
+        if wanted != count {
+            mesh.insert_indices(fish_indices(wanted));
         }
     }
 }
@@ -480,7 +474,6 @@ mod tests {
                     water_age: 0.0,
                     painting: Painting::of(MobKind::Shoalback, &school),
                     mesh: Handle::default(),
-                    drawn: 0,
                 }
             })
             .collect();

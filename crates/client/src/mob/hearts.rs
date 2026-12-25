@@ -93,15 +93,12 @@ pub fn show_hearts(
     mut commands: Commands,
     time: Res<Time>,
     mut hearts: ResMut<Hearts>,
-    meshes: Option<ResMut<Assets<Mesh>>>,
-    materials: Option<ResMut<Assets<StandardMaterial>>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
     mut mobs: Query<(Entity, &Mob, &Transform, Option<&mut HeartTimer>)>,
     cameras: Query<&GlobalTransform, (With<Camera3d>, Without<PortalCamera>)>,
 ) {
     let eye = cameras.iter().next().map(GlobalTransform::translation);
-    let (Some(mut meshes), Some(mut materials)) = (meshes, materials) else {
-        return;
-    };
     let (mesh, material) = hearts
         .0
         .get_or_insert_with(|| {
