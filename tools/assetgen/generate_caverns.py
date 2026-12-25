@@ -69,7 +69,7 @@ def shoalback():
 
 
 def clips_fish():
-    walk = {"tail": swing(30, period=6, axis=2), "body": swing(4, period=6, axis=2, phase=PI)}
+    walk = {"tail": swing(30, period=6, axis=2, steps=24), "body": swing(4, period=6, axis=2, steps=24, phase=PI)}
     idle = {"tail": swing(12, period=24, frames=48, axis=2), "body": bob(0.4, period=24, frames=48)}
     attack = {"tail": swing(40, period=4, frames=12, axis=2)}
     return {"Attack": attack, "Idle": idle, "Walk": walk}
@@ -149,8 +149,9 @@ def shardling():
 
 
 def clips_shardling():
-    walk = {"legs_L": swing(20, period=6, axis=1), "legs_R": swing(20, period=6, axis=1, phase=PI),
-            "body": bob(0.4, period=6), "claw_L": swing(8, period=12), "claw_R": swing(8, period=12, phase=PI)}
+    walk = {"legs_L": swing(20, period=6, axis=1, steps=24), "legs_R": swing(20, period=6, axis=1, steps=24, phase=PI),
+            "body": bob(0.4, period=6, steps=24), "claw_L": swing(8, period=12),
+            "claw_R": swing(8, period=12, phase=PI)}
     idle = {"claw_L": keys((0, (0, 0, 0)), (18, (-15, 0, 0)), (36, (0, 0, 0)), (72, (0, 0, 0))),
             "claw_R": keys((0, (0, 0, 0)), (36, (0, 0, 0)), (54, (-15, 0, 0)), (72, (0, 0, 0))),
             "body": bob(0.2, period=36, frames=72)}

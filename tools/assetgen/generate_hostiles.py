@@ -629,7 +629,8 @@ def rouleur():
 # clip leaves out is keyed at rest, so that no clip keeps the pose of the one before it.
 
 def swing(amp, period=24, phase=0, axis=0, frames=24, steps=8):
-    """A sine swing of `amp` degrees around `axis`, sampled `steps` times over `frames`."""
+    """A sine swing of `amp` degrees around `axis`, sampled `steps` times over `frames`: with two
+    samples a period (`steps=8` over 24 frames for `period=6`), each falls on a zero, and it stands still."""
     out = []
     for s in range(steps + 1):
         f = frames * s / steps

@@ -362,8 +362,8 @@ def crab():
 
 
 def clips_crab():
-    walk = {"legs_L": swing(22, period=6, axis=1), "legs_R": swing(22, period=6, axis=1, phase=PI),
-            "body": bob(0.3, period=6), "claw_L": swing(5, period=12, axis=0),
+    walk = {"legs_L": swing(22, period=6, axis=1, steps=24), "legs_R": swing(22, period=6, axis=1, steps=24, phase=PI),
+            "body": bob(0.3, period=6, steps=24), "claw_L": swing(5, period=12, axis=0),
             "claw_R": swing(5, period=12, axis=0, phase=PI)}
     idle = {"claw_L": keys((0, (0, 0, 0)), (24, (10, 0, 8)), (48, (0, 0, 0)), (72, (0, 0, 0))),
             "claw_R": keys((0, (0, 0, 0)), (36, (0, 0, 0)), (54, (12, 0, -8)), (72, (0, 0, 0))),
