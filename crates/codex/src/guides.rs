@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-/// The guides, in the order of the wiki: `<slug>.en.md` in `codex/guides/` of the data folder,
+/// The guides of the game, in the order of the wiki: `<slug>.en.md` in `codex/guides/` of the data folder,
 /// and `<slug>.<code>.md` for each language it is translated into (empty or missing while it
 /// is not).
 pub const SLUGS: &[&str] = &[
@@ -147,28 +147,38 @@ fn read_guides(
     guides
 }
 
-/// Each guide, in the order of the wiki. Read from the data folder the first time
-/// (`crate::set_data_dir`): each `<slug>.<code>.md` of `codex/guides/`.
+/// Each guide, in the order of the wiki, then those of the packs. Read from the data folder the
+/// first time (`crate::set_data_dir`): each `<slug>.<code>.md` of `codex/guides/`, and of the
+/// packs of `content/` (`pack_guides`).
 pub fn all() -> &'static [Guide] {
     static GUIDES: std::sync::OnceLock<Vec<Guide>> = std::sync::OnceLock::new();
     GUIDES.get_or_init(|| {
         // read once for the whole process
-        let mut read = read_guides(&crate::list_data("codex/guides"));
-        SLUGS
-            .iter()
-            .map(|&slug| {
-                let (texts, module) = read.remove(slug).unwrap_or_default();
-                if !texts.contains_key(shared::lang::ENGLISH) {
-                    panic!("codex/guides/{slug}.en.md cannot be read");
-                }
-                Guide {
-                    slug,
-                    texts,
-                    module,
-                }
-            })
-            .collect()
+        read_all(
+            &crate::list_data("codex/guides"),
+            &shared::content::folder(crate::data_dir()),
+        )
     })
+}
+
+/// The guides of the game in `files`, then those of the packs beside `content_dir`.
+fn read_all(files: &[PathBuf], content_dir: &std::path::Path) -> Vec<Guide> {
+    let mut read = read_guides(files);
+    SLUGS
+        .iter()
+        .map(|&slug| {
+            let (texts, module) = read.remove(slug).unwrap_or_default();
+            if !texts.contains_key(shared::lang::ENGLISH) {
+                panic!("codex/guides/{slug}.en.md cannot be read");
+            }
+            Guide {
+                slug,
+                texts,
+                module,
+            }
+        })
+        .chain(pack_guides(content_dir))
+        .collect()
 }
 
 /// The module or the pack the guide `slug` belongs to, if any (`Guide::module`).
@@ -185,21 +195,13 @@ pub fn shown(slug: &str, enabled: impl Fn(&str) -> bool) -> bool {
     module(slug).is_none_or(enabled)
 }
 
-impl Guide {
-    /// Whether this guide is shown in a world where `enabled` says which modules and packs are
-    /// on, as `shown` says for a guide of the game: one of no module always is.
-    pub fn is_shown(&self, enabled: impl Fn(&str) -> bool) -> bool {
-        self.module.as_deref().is_none_or(enabled)
-    }
-}
-
 /// The guides of the packs beside the base game's folder `content_dir`
 /// (`shared::content::discover_pack_manifests`), pack by pack in the order of their folders,
 /// then by slug: each `<slug>.<code>.md` of the pack's `assets.codex` folder, `codex/` by
 /// default. A guide naming no module on its first line belongs to its pack (`Guide::module` is
 /// the pack's id). A guide with no English text is left out. Their texts are leaked, as those of
-/// `all` are: call it once per reading of the packs.
-pub fn pack_guides(content_dir: &std::path::Path) -> Vec<Guide> {
+/// `all` are.
+fn pack_guides(content_dir: &std::path::Path) -> Vec<Guide> {
     let Ok(packs) = shared::content::discover_pack_manifests(content_dir) else {
         return Vec::new();
     };
@@ -329,6 +331,7 @@ mod tests {
         }
     }
 
+    /// The bug caught: the guides of a pack read by nobody, and shown nowhere.
     #[test]
     fn the_guides_of_a_pack_belong_to_it_unless_they_name_a_module() {
         let content = std::env::temp_dir().join(format!(
@@ -354,11 +357,16 @@ name = { en = "Glow", fr = "Lueur" }"#,
         write("sample.zh-Hans.md", "# 示例").unwrap();
         write("moths.en.md", "module: glow:moths\n# Moths").unwrap();
         write("notes.txt", "not a guide").unwrap();
-        // the base game's guides are `all`'s, not read again
+        // the base game's guides are those of the data folder, not read again
         std::fs::create_dir_all(base.join("codex")).unwrap();
         std::fs::write(base.join("codex/first-day.en.md"), "# First day").unwrap();
-        let guides = pack_guides(&base);
+        let all = read_all(&crate::list_data("codex/guides"), &base);
         std::fs::remove_dir_all(&content).unwrap();
+        let (game, guides) = all.split_at(SLUGS.len());
+        assert!(game
+            .iter()
+            .map(|guide| guide.slug)
+            .eq(SLUGS.iter().copied()));
         let slugs: Vec<&str> = guides.iter().map(|guide| guide.slug).collect();
         assert_eq!(slugs, ["moths", "sample"]);
         let (moths, sample) = (&guides[0], &guides[1]);
@@ -370,9 +378,5 @@ name = { en = "Glow", fr = "Lueur" }"#,
         assert_eq!(moths.english(), "# Moths");
         assert_eq!(moths.own("fr"), None);
         assert_eq!(moths.text("fr"), "# Moths");
-        assert!(sample.is_shown(|id| id == "glow"));
-        assert!(!sample.is_shown(|id| id == "rustcraft:core"));
-        assert!(!moths.is_shown(|id| id == "glow"));
-        assert!(moths.is_shown(|id| id == "glow:moths"));
     }
 }

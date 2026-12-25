@@ -86,9 +86,9 @@ pub fn entries(section: Section, biomes: &Biomes) -> Vec<CodexPage> {
             .map(CodexPage::Biome)
             .collect(),
         Section::Effects => EffectKind::ALL.into_iter().map(CodexPage::Effect).collect(),
-        Section::Guides => codex::guides::SLUGS
+        Section::Guides => codex::guides::all()
             .iter()
-            .map(|slug| CodexPage::Guide(slug.to_string()))
+            .map(|guide| CodexPage::Guide(guide.slug.to_string()))
             .collect(),
     }
 }
@@ -542,7 +542,7 @@ fn spawn_item(
             continue;
         };
         let what = vec![Span::link(Target::Item(block_item))];
-        let mut count = range(source.count, source.count);
+        let mut count = range(source.least, source.most);
         if source.chance < 1.0 {
             count = format!("{count}, {}", percent(source.chance));
         }

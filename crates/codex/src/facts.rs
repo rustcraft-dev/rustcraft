@@ -13,12 +13,14 @@ pub fn mob_kinds() -> Vec<MobKind> {
         .collect()
 }
 
-/// A block whose breaking may give an item: the share of its breakings that do, and how many.
+/// A block whose breaking may give an item: the share of its breakings that do, and how many, at
+/// least and at most.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BlockSource {
     pub block: BlockId,
     pub chance: f64,
-    pub count: u32,
+    pub least: u32,
+    pub most: u32,
 }
 
 /// The blocks whose breaking may give `item`, but for the block of the item itself, which drops
@@ -28,12 +30,16 @@ pub fn block_sources(item: ItemId) -> Vec<BlockSource> {
         .filter_map(|block| {
             let table = block.get_drop_table();
             let total: u32 = table.iter().map(|(chance, _, _)| chance).sum();
-            let &(chance, _, count) = table.iter().find(|(_, i, _)| *i == item)?;
+            let drops = || table.iter().filter(|(_, i, _)| *i == item);
+            let chance: u32 = drops().map(|(chance, _, _)| chance).sum();
+            let least = drops().map(|&(_, _, count)| count).min()?;
+            let most = drops().map(|&(_, _, count)| count).max()?;
             let own = format!("{block:?}") == format!("{item:?}");
             (!own && total > 0).then_some(BlockSource {
                 block,
                 chance: f64::from(chance) / f64::from(total),
-                count,
+                least,
+                most,
             })
         })
         .collect()
@@ -86,6 +92,21 @@ mod tests {
         assert!(trades_with(ItemId::IronSword)
             .iter()
             .any(|(kind, _)| *kind == MobKind::Smith));
+    }
+
+    /// Glowcrystal always drops shards, more or fewer: one line of its table a count.
+    #[test]
+    fn a_block_that_drops_an_item_in_several_counts_gives_it_as_often_as_all_of_them() {
+        let table = BlockId::Glowcrystal.get_drop_table();
+        assert!(table.len() > 1 && table.iter().all(|(_, i, _)| *i == ItemId::CrystalShard));
+        let source = block_sources(ItemId::CrystalShard)
+            .into_iter()
+            .find(|s| s.block == BlockId::Glowcrystal)
+            .unwrap();
+        assert_eq!(source.chance, 1.0);
+        for (_, _, count) in table {
+            assert!((source.least..=source.most).contains(&count));
+        }
     }
 
     #[test]
