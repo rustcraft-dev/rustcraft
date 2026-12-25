@@ -127,7 +127,7 @@
         "ship_bridge": (category: Stations, name: (en: "Bridge", fr: "Passerelle", pt: "Ponte de comando")),
         "deck_crane": (category: Stations, name: (en: "Deck Crane", fr: "Grue de pont", pt: "Guindaste de convés")),
         "stern_ramp": (category: Stations, name: (en: "Stern Ramp", fr: "Rampe arrière", pt: "Rampa de popa")),
-        "trawl_winch": (category: Stations, name: (en: "Trawl Winch", fr: "Treuil de chalut", pt: "Guincho de arrasto")),
+        "trawl_winch": (category: Stations, name: (en: "Trawl Gallows", fr: "Portique de chalut", pt: "Pórtico de arrasto")),
         "trade_post": (category: Stations, name: (en: "Harbour Office", fr: "Capitainerie", pt: "Capitania do porto")),
         "crab_pot": (stack: 16, category: Tools, name: (en: "Crab Pot", fr: "Casier à crabes", pt: "Covo")),
         "pot_buoy": (category: Blocks, name: (en: "Pot Buoy", fr: "Bouée de casier", pt: "Boia de covo")),
