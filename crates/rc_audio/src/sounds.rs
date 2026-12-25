@@ -683,11 +683,12 @@ impl Sound {
             }))
     }
 
-    const ARMOUR_MATERIALS: [ArmourMaterial; 4] = [
+    const ARMOUR_MATERIALS: [ArmourMaterial; 5] = [
         ArmourMaterial::Leather,
         ArmourMaterial::Bronze,
         ArmourMaterial::Iron,
         ArmourMaterial::Diamond,
+        ArmourMaterial::Space,
     ];
 
     /// The sounds of the later features (`tools/assetgen/generate_feature_sounds.py`), but those of
@@ -1076,6 +1077,7 @@ fn reload_pack_sounds(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use shared::world::ItemId;
 
     #[test]
     fn the_first_file_of_a_hurt_player_has_the_name_the_mods_play_it_by() {
@@ -1353,6 +1355,16 @@ mod tests {
                 CreatureCall::of(kind),
                 [CreatureCall::Cry, CreatureCall::Hurt]
             );
+        }
+    }
+
+    /// The bug caught: the suit of a material left out of the library, put on in silence.
+    #[test]
+    fn every_suit_is_heard_put_on_and_taken_off() {
+        for material in ItemId::all().filter_map(|id| Some(id.armour()?.material)) {
+            for sound in [Sound::ArmourOn(material), Sound::ArmourOff(material)] {
+                assert!(Sound::all().any(|known| known == sound), "{sound:?}");
+            }
         }
     }
 
