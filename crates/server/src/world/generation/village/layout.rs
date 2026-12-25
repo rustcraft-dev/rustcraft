@@ -582,8 +582,7 @@ mod tests {
 
     #[test]
     fn a_turn_moves_the_front_to_the_right() {
-        for turns in 0..4 {
-            let direction = BlockDirection::ALL[turns];
+        for (turns, direction) in BlockDirection::ALL.into_iter().enumerate() {
             let step = direction.offset();
             assert_eq!(IVec2::new(step.x, step.z), DIRECTIONS[turns]);
             assert_eq!(rotate(IVec2::NEG_Y, turns), DIRECTIONS[turns]);
