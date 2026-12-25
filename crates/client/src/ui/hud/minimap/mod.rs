@@ -573,8 +573,13 @@ fn write_minimap_context(
     )>,
     mut points: Query<&mut Visibility, With<CompassPoint>>,
     mut swatches: Query<&mut BackgroundColor, With<MinimapBiomeSwatch>>,
+    made: Query<(), Added<MinimapBiome>>,
     mut last: Local<Option<(IVec2, MinimapPlace, String)>>,
 ) {
+    // The label of another session, or of a HUD spawned again, says nothing yet
+    if !made.is_empty() {
+        *last = None;
+    }
     if let Some(image) = image {
         let zoom = match face.as_ref().map(|face| face.kind) {
             Some(Kind::Globe) => tr("minimap.globe").to_string(),
@@ -932,5 +937,23 @@ mod tests {
             assert!(!named.is_empty(), "{rise}");
         }
         assert_eq!(place_named(at, 1.), tr("minimap.void"));
+    }
+
+    #[test]
+    fn a_minimap_made_again_names_the_biome_the_player_still_stands_in() {
+        let mut app = App::new();
+        app.insert_resource(WorldBiomes(std::sync::Arc::new(
+            shared::world::TerrainNoises::new(7),
+        )))
+        .add_systems(Update, write_minimap_context);
+        app.world_mut()
+            .spawn((CurrentPlayerMarker {}, Transform::default()));
+        for hud in 0..2 {
+            let text = app.world_mut().spawn((MinimapBiome, Text::default())).id();
+            app.update();
+            let named = &app.world().get::<Text>(text).unwrap().0;
+            assert!(!named.is_empty(), "minimap {hud}");
+            app.world_mut().despawn(text);
+        }
     }
 }
