@@ -4,7 +4,7 @@ use crate::player::CurrentPlayerMarker;
 use std::collections::HashSet;
 use std::iter;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, LazyLock, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use web_time::{Duration, Instant};
 
 /// Hash maps faster than the std ones, for the chunks looked up in each frame, each with a
@@ -47,9 +47,10 @@ use crate::{
 
 use crate::world::chart::{Chart, WorldChart};
 use crate::world::{
-    granted_render_distance, group_of, group_origin, liquid_group_of, liquid_group_origin,
-    BlockChanged, ChunkLoadEvent, ChunkRender, ClientWorldMap, GraphicsSettings, RenderDistance,
-    ServerRenderDistanceLimit, WorldBiomes, WorldSkyWells, GROUP_WIDTH, LIQUID_GROUP_WIDTH,
+    granted_render_distance, group_chunks, group_of, group_origin, liquid_group_of,
+    liquid_group_origin, BlockChanged, ChunkLoadEvent, ChunkRender, ClientWorldMap,
+    GraphicsSettings, RenderDistance, ServerRenderDistanceLimit, WorldBiomes, WorldSkyWells,
+    GROUP_WIDTH, LIQUID_GROUP_WIDTH,
 };
 
 use super::lighting::{
@@ -589,21 +590,6 @@ fn lit_differently(before: Option<BlockData>, after: Option<BlockData>) -> bool 
     light(before).or(clear) != light(after).or(clear)
 }
 
-/// Whether a block that went from `before` to `after` is drawn the same: only the hits it took
-/// changed, and its cracks stay at the same stage.
-fn drawn_the_same(before: Option<BlockData>, after: Option<BlockData>) -> bool {
-    let (Some(before), Some(after)) = (before, after) else {
-        return false;
-    };
-    let cracks =
-        |block: &BlockData| (block.breaking_progress > 0).then(|| block.get_breaking_level());
-    let unhit = |block: BlockData| BlockData {
-        breaking_progress: 0,
-        ..block
-    };
-    unhit(before) == unhit(after) && cracks(&before) == cracks(&after)
-}
-
 /// Asks for a new mesh of every chunk that a block changed since the last call: by the server,
 /// or by this client's own prediction, and of the groups whose light it may change. A hit that
 /// leaves the cracks of a block at the same stage changes nothing on screen: mining a block
@@ -614,32 +600,12 @@ pub fn request_remesh_of_changed_blocks_system(
     mut ev_render: MessageWriter<WorldRenderRequestUpdateEvent>,
 ) {
     shared::perf_scope!("client.meshing.remesh_changed");
-    // A position is left out only when every change told of it looks the same: a change
-    // nobody told of is meshed
-    let mut drawn_again = HashSet::new();
-    let mut unchanged_look = HashSet::new();
-    // Likewise, the light is lit again around a change nobody told of
-    let mut unchanged_light = HashSet::new();
-    let mut lit_again = HashSet::new();
-    // And the sky lit again down under a change nobody told of
-    let mut unchanged_sky = HashSet::new();
-    let mut sky_again = HashSet::new();
+    // Whether the changes told of each position change the light around it, and the sky under it
+    let mut told: fast::HashMap<IVec3, (bool, bool)> = fast::HashMap::default();
     for change in block_changes.read() {
-        if drawn_the_same(change.before, change.after) {
-            unchanged_look.insert(change.position);
-        } else {
-            drawn_again.insert(change.position);
-        }
-        if lit_differently(change.before, change.after) {
-            lit_again.insert(change.position);
-        } else {
-            unchanged_light.insert(change.position);
-        }
-        if shades_differently(change.before, change.after) {
-            sky_again.insert(change.position);
-        } else {
-            unchanged_sky.insert(change.position);
-        }
+        let (light, sky) = told.entry(change.position).or_default();
+        *light |= lit_differently(change.before, change.after);
+        *sky |= shades_differently(change.before, change.after);
     }
     let changed = world_map.blocks.take_changed_blocks();
     // A crack drawn at a new stage meshes its block's chunk; one that grew within its stage,
@@ -660,10 +626,9 @@ pub fn request_remesh_of_changed_blocks_system(
         .collect();
     let chunks_to_remesh: HashSet<IVec3> = changed
         .into_iter()
-        .filter(|pos| !unchanged_look.contains(pos) || drawn_again.contains(pos))
         .flat_map(|pos| {
-            let relit = !unchanged_light.contains(&pos) || lit_again.contains(&pos);
-            let sky = !unchanged_sky.contains(&pos) || sky_again.contains(&pos);
+            // Around a change nobody told of, all is lit again
+            let (relit, sky) = told.get(&pos).copied().unwrap_or((true, true));
             let lit = relit.then(|| chunks_lit_by_block(blocks, pos, sky));
             chunks_touched_by_block(pos)
                 .into_iter()
@@ -689,18 +654,7 @@ fn needs_mesh(world_map: &ClientWorldMap, group: IVec3) -> bool {
 
 /// The loaded chunks of the group `group` whose faces may show.
 fn chunks_to_mesh(world_map: &ClientWorldMap, group: IVec3) -> impl Iterator<Item = IVec3> + '_ {
-    world_map
-        .render
-        .get(&group)
-        .into_iter()
-        .flat_map(|render| render.chunks.iter())
-        .filter(|chunk_pos| {
-            world_map
-                .blocks
-                .chunk(*chunk_pos)
-                .is_some_and(|chunk| !chunk.is_empty())
-                && !is_buried(&world_map.blocks, *chunk_pos)
-        })
+    held_chunks(world_map, group).filter(|chunk_pos| !is_buried(&world_map.blocks, *chunk_pos))
 }
 
 /// Whether every face of the chunk at `chunk_pos` is hidden: it is filled with one opaque block,
@@ -966,15 +920,8 @@ pub(super) fn ask_for_loads<'a>(
                 chunk,
                 sky_as_before,
             } => {
-                let first = group_of(*chunk) * GROUP_WIDTH;
-                let group_kept = (0..GROUP_WIDTH).any(|x| {
-                    (0..GROUP_WIDTH).any(|y| {
-                        (0..GROUP_WIDTH).any(|z| {
-                            let other = first + IVec3::new(x, y, z);
-                            blocks.is_chunk_loaded(other) && kept(other)
-                        })
-                    })
-                });
+                let group_kept = group_chunks(group_of(*chunk))
+                    .any(|other| blocks.is_chunk_loaded(other) && kept(other));
                 if group_kept {
                     requested.insert(*chunk);
                 }
@@ -1111,7 +1058,7 @@ pub fn world_render_system(
         Option<Res<WorldBiomes>>,
         Res<GraphicsSettings>,
         Res<ShownPortals>,
-        Option<Res<Approach>>,
+        Res<Approach>,
         Option<Res<WorldSkyWells>>,
     ),
     mut surfaces: Local<Option<Arc<TerrainSurfaces>>>,
@@ -1120,10 +1067,10 @@ pub fn world_render_system(
         Query<&Transform, With<CameraController>>,
         Option<Res<WorldChart>>,
     ),
-    (backlog, mut ambience, shared_surfaces, arriving): (
-        Option<ResMut<MeshBacklog>>,
-        Option<ResMut<AmbienceSources>>,
-        Option<ResMut<WorldSurfaces>>,
+    (mut backlog, mut ambience, mut shared_surfaces, arriving): (
+        ResMut<MeshBacklog>,
+        ResMut<AmbienceSources>,
+        ResMut<WorldSurfaces>,
         Option<Res<crate::world::arrival::Arriving>>,
     ),
 ) {
@@ -1132,9 +1079,6 @@ pub fn world_render_system(
     // mesh is started and shown as soon as it can be
     let arriving = arriving.is_some();
     let requests_zone = shared::perf::scope("client.meshing.requests");
-    let approach = approach
-        .map(|approach| approach.clone())
-        .unwrap_or_default();
     // A set, so that a chunk asked for several times is meshed once
     // (those touched past an edge of a round world, at their own place)
     requested_chunks.extend(
@@ -1272,7 +1216,7 @@ pub fn world_render_system(
             let shading = Shading::of(distance, render.shading, night_vision);
             render.shading = Some(shading);
             let chunks = if shading.coarseness() > 1 {
-                held_chunks(&world_map, group)
+                held_chunks(&world_map, group).collect()
             } else {
                 chunks_to_mesh(&world_map, group).collect()
             };
@@ -1305,9 +1249,7 @@ pub fn world_render_system(
         if !same_world {
             let wells = wells.unwrap_or_else(|| Arc::from([]));
             *surfaces = noises.map(|noises| TerrainSurfaces::new(noises, wells));
-            if let Some(mut shared) = shared_surfaces {
-                shared.0 = surfaces.clone();
-            }
+            shared_surfaces.0 = surfaces.clone();
         }
         // a page has one thread: its chunks are meshed in turn all the same
         let alone = queued_meshes.meshes.is_empty() && groups.len() == 1 && !crate::web::IS_WEB;
@@ -1372,9 +1314,7 @@ pub fn world_render_system(
             if !wanted(render, group) {
                 continue;
             }
-            if let Some(ambience) = ambience.as_mut() {
-                ambience.set_group(*group, std::mem::take(&mut new_meshes.ambient));
-            }
+            ambience.set_group(*group, std::mem::take(&mut new_meshes.ambient));
             let chunk = render.get_mut(group).expect("a group wanted");
             chunk.last_mesh_ts = task.mesh_request_ts;
             chunk.meshed = true;
@@ -1415,11 +1355,9 @@ pub fn world_render_system(
         &mut commands,
         &mut meshes,
     );
-    if let Some(mut backlog) = backlog {
-        backlog.set_if_neq(MeshBacklog(
-            queued_meshes.pending.len() + queued_meshes.in_flight(),
-        ));
-    }
+    backlog.set_if_neq(MeshBacklog(
+        queued_meshes.pending.len() + queued_meshes.in_flight(),
+    ));
 }
 
 /// About the most vertices of the meshes shown in a frame, give or take a mesh: a group of
@@ -1502,20 +1440,6 @@ pub const HALF_DETAIL_FROM: i32 = 32;
 /// mountains: it is kept for larger render distances.
 pub const QUARTER_DETAIL_FROM: i32 = 64;
 
-/// `HALF_DETAIL_FROM` and `QUARTER_DETAIL_FROM`, or the two distances of
-/// `RUSTCRAFT_PERF_LOD="HALF,QUARTER"` (`off`: none), a probe of the performance study. Read
-/// once.
-static DETAIL_FROM: LazyLock<[i32; 2]> = LazyLock::new(|| {
-    let Ok(value) = std::env::var("RUSTCRAFT_PERF_LOD") else {
-        return [HALF_DETAIL_FROM, QUARTER_DETAIL_FROM];
-    };
-    let mut distances = value
-        .split(',')
-        .map(|d| d.trim().parse().unwrap_or(i32::MAX));
-    let half = distances.next().unwrap_or(i32::MAX);
-    [half, distances.next().unwrap_or(i32::MAX)]
-});
-
 /// How many chunks past the distance it starts from a group must be to take a farther shading:
 /// it takes a nearer one again as soon as it is nearer than that distance. A player who walks
 /// to and fro across the border of a chunk does not have the groups there meshed again.
@@ -1536,10 +1460,12 @@ impl Shading {
     ];
 
     /// The distance from which each shading of `ALL` but the first starts.
-    fn from() -> [i32; 4] {
-        let [half, quarter] = *DETAIL_FROM;
-        [DARK_MERGE_FROM, FAR_FLAT_LIGHT, half, quarter]
-    }
+    const FROM: [i32; 4] = [
+        DARK_MERGE_FROM,
+        FAR_FLAT_LIGHT,
+        HALF_DETAIL_FROM,
+        QUARTER_DETAIL_FROM,
+    ];
 
     /// The shading of a group `distance` chunks away (`group_distance`), which had `was`
     /// (`None` for a group never meshed): a farther one from `SHADING_HYSTERESIS` past the
@@ -1548,7 +1474,7 @@ impl Shading {
     pub fn of(distance: i32, was: Option<Shading>, night_vision: bool) -> Shading {
         let level = |shading: Shading| Self::ALL.iter().position(|s| *s == shading).unwrap_or(0);
         let mut at = 0;
-        for (threshold, from) in Self::from().iter().enumerate() {
+        for (threshold, from) in Self::FROM.iter().enumerate() {
             // Already past it, or first meshed: no margin
             let margin = match was {
                 Some(was) if level(was) <= threshold => SHADING_HYSTERESIS,
@@ -1626,7 +1552,7 @@ fn skirts(
 
 /// The loaded chunks of the group `group` that hold some block: a coarse level reads them all,
 /// those buried too, which fill their coarse cells.
-fn held_chunks(world_map: &ClientWorldMap, group: IVec3) -> Vec<IVec3> {
+fn held_chunks(world_map: &ClientWorldMap, group: IVec3) -> impl Iterator<Item = IVec3> + '_ {
     world_map
         .render
         .get(&group)
@@ -1638,7 +1564,6 @@ fn held_chunks(world_map: &ClientWorldMap, group: IVec3) -> Vec<IVec3> {
                 .chunk(*chunk_pos)
                 .is_some_and(|chunk| !chunk.is_empty())
         })
-        .collect()
 }
 
 /// Of the groups of `world_map` that show a mesh, the nearest `SHADING_REMESHES_PER_FRAME`
@@ -1684,12 +1609,7 @@ fn reshade_among(
     kept: impl Fn(IVec3) -> bool,
 ) -> Vec<IVec3> {
     let shows = |render: &ChunkRender| render.has_solid() || render.liquid.is_some();
-    let held = |group: IVec3| {
-        let first = group * GROUP_WIDTH;
-        (0..GROUP_WIDTH).any(|x| {
-            (0..GROUP_WIDTH).any(|y| (0..GROUP_WIDTH).any(|z| kept(first + IVec3::new(x, y, z))))
-        })
-    };
+    let held = |group: IVec3| group_chunks(group).any(&kept);
     let mut deferred = Vec::new();
     let mut changed: Vec<(i32, IVec3, Shading)> = candidates
         .iter()
@@ -2244,71 +2164,8 @@ mod tests {
     use bevy::ecs::system::RunSystemOnce;
     use bevy::ecs::world::CommandQueue;
     use bevy::mesh::PrimitiveTopology;
-    use shared::world::{BlockData, BlockDirection, BlockId, Chunk, Sheets, BREAK_PROGRESS_FULL};
-    use shared::CHUNK_SIZE;
+    use shared::world::{BlockData, BlockDirection, BlockId, Chunk, Sheets};
     use std::collections::HashMap;
-
-    /// The chunks a remesh is asked for after the block at (5, 5, 5) goes from `before` to
-    /// `after`, as told by a `BlockChanged`.
-    fn remeshed_after(before: BlockData, after: BlockData) -> usize {
-        let mut world = World::new();
-        let mut map = ClientWorldMap::default();
-        map.blocks.insert_chunk(IVec3::ZERO, Chunk::new());
-        map.blocks.set_block(IVec3::splat(5), before);
-        map.blocks.take_changed_blocks();
-        map.blocks.set_block(IVec3::splat(5), after);
-        world.insert_resource(map);
-        world.init_resource::<Messages<BlockChanged>>();
-        world.init_resource::<Messages<WorldRenderRequestUpdateEvent>>();
-        world.write_message(BlockChanged {
-            position: IVec3::splat(5),
-            before: Some(before),
-            after: Some(after),
-            by_local_player: true,
-        });
-        world
-            .run_system_once(request_remesh_of_changed_blocks_system)
-            .unwrap();
-        world
-            .resource_mut::<Messages<WorldRenderRequestUpdateEvent>>()
-            .drain()
-            .count()
-    }
-
-    /// How many meshes of its chunk mining each block takes, one hit at a time, before and
-    /// after the hits that do not change the cracks were left out.
-    #[test]
-    #[ignore = "benchmark: run it with --ignored"]
-    fn bench_mining_remeshes() {
-        let (mut hits, mut meshes) = (0, 0);
-        let mined = [
-            BlockId::Dirt,
-            BlockId::Grass,
-            BlockId::Sand,
-            BlockId::Stone,
-            BlockId::Cobblestone,
-            BlockId::OakLog,
-            BlockId::OakPlanks,
-            BlockId::OakLeaves,
-        ];
-        for id in mined {
-            let break_hits = id.break_hits(None, 1).unwrap();
-            let hit = |hits: u32| BlockData {
-                breaking_progress: (u32::from(BREAK_PROGRESS_FULL) * hits / break_hits) as u8,
-                ..BlockData::new(id, BlockDirection::Front)
-            };
-            // The last hit breaks the block, which always changes its chunk
-            hits += break_hits as usize;
-            meshes += 1
-                + (1..break_hits)
-                    .filter(|&n| !drawn_the_same(Some(hit(n - 1)), Some(hit(n))))
-                    .count();
-        }
-        println!(
-            "mining {} kinds of block: {hits} meshes before, {meshes} now",
-            mined.len()
-        );
-    }
 
     #[test]
     fn an_empty_group_is_meshed_only_to_clear_what_it_showed() {
@@ -2341,21 +2198,36 @@ mod tests {
 
     #[test]
     fn a_hit_remeshes_only_when_the_cracks_of_the_block_change() {
-        let hit = |progress| BlockData {
-            breaking_progress: progress,
-            ..BlockData::new(BlockId::Stone, BlockDirection::Front)
+        let at = IVec3::splat(5);
+        let mut map = ClientWorldMap::default();
+        map.blocks.insert_chunk(IVec3::ZERO, Chunk::new());
+        let stone = BlockData::new(BlockId::Stone, BlockDirection::Front);
+        map.blocks.set_block(at, stone);
+        map.blocks.take_changed_blocks();
+        let mut world = World::new();
+        world.insert_resource(map);
+        world.init_resource::<Messages<BlockChanged>>();
+        world.init_resource::<Messages<WorldRenderRequestUpdateEvent>>();
+        // The chunks a remesh is asked for once the block is cracked to `progress`
+        let mut remeshed_at = |progress| {
+            let mut map = world.resource_mut::<ClientWorldMap>();
+            map.blocks.set_crack(at, progress, None);
+            world
+                .run_system_once(request_remesh_of_changed_blocks_system)
+                .unwrap();
+            world
+                .resource_mut::<Messages<WorldRenderRequestUpdateEvent>>()
+                .drain()
+                .count()
         };
-        let level = |progress| hit(progress).get_breaking_level();
+        let level = |progress| shared::world::breaking_level(BlockId::Stone, progress);
         // A stage every tenth of `BREAK_PROGRESS_FULL`
-        assert_eq!((level(25), level(26), level(50)), (1, 1, 2));
-        assert_eq!(remeshed_after(hit(25), hit(26)), 0, "same stage");
-        assert_eq!(remeshed_after(hit(26), hit(50)), 1, "next stage");
-        assert_eq!(remeshed_after(hit(0), hit(1)), 1, "the cracks appear");
-        let turned = BlockData {
-            direction: BlockDirection::Back,
-            ..hit(26)
-        };
-        assert_eq!(remeshed_after(hit(25), turned), 1, "turned");
+        assert_eq!((level(1), level(25), level(26), level(50)), (0, 1, 1, 2));
+        assert_eq!(remeshed_at(1), 1, "the cracks appear");
+        assert_eq!(remeshed_at(25), 1, "next stage");
+        assert_eq!(remeshed_at(26), 0, "same stage");
+        assert_eq!(remeshed_at(50), 1, "next stage");
+        assert_eq!(remeshed_at(0), 1, "mended");
     }
 
     fn sorted(mut chunks: Vec<IVec3>) -> Vec<IVec3> {
@@ -2497,11 +2369,29 @@ mod tests {
         );
     }
 
+    /// The looks of blocks whose textures are all the default one.
+    fn plain_looks() -> Arc<BlockLooks> {
+        let tiles = HashMap::from([("_Default".to_string(), 0)]);
+        Arc::new(BlockLooks::new(&tiles))
+    }
+
+    /// The mesh a task makes of the `chunks` of `group`, with the faces of `portals` left out.
+    fn meshed(world: &ChunkMap, portals: &Portals, group: IVec3, chunks: &[IVec3]) -> GroupMeshes {
+        AsyncComputeTaskPool::get_or_init(bevy::tasks::TaskPool::default);
+        let tasks = spawn_meshing_tasks(
+            world,
+            portals,
+            &plain_looks(),
+            vec![(group, chunks.to_vec(), Shading::Near, 0)],
+            (None, true, true),
+            |_| true,
+        );
+        block_on(tasks.into_iter().next().unwrap().thread).remove(0)
+    }
+
     #[test]
     fn a_meshing_task_leaves_out_the_faces_of_the_portals_it_is_given() {
-        use bevy::tasks::TaskPool;
         use shared::world::{FaceDirection, Portal, PortalColor};
-        AsyncComputeTaskPool::get_or_init(TaskPool::default);
         // A stone wall facing +Z, a portal on it in the map
         let mut world = ChunkMap::with_loaded_region(IVec3::ZERO, IVec3::splat(15));
         world.fill_box(IVec3::new(2, 2, 2), IVec3::new(5, 6, 2), BlockId::Stone);
@@ -2513,22 +2403,8 @@ mod tests {
             up: FaceDirection::PlusY,
         };
         world.portals_mut().insert(portal);
-        let looks = Arc::new(BlockLooks::new(&HashMap::from([(
-            "_Default".to_string(),
-            0,
-        )])));
         let vertices = |world: &ChunkMap, portals: &Portals| {
-            let tasks = spawn_meshing_tasks(
-                world,
-                portals,
-                &looks,
-                vec![(IVec3::ZERO, vec![IVec3::ZERO], Shading::Near, 0)],
-                (None, true, true),
-                |_| true,
-            );
-            block_on(tasks.into_iter().next().unwrap().thread)
-                .remove(0)
-                .solid_vertices()
+            meshed(world, portals, IVec3::ZERO, &[IVec3::ZERO]).solid_vertices()
         };
         // The portal not shown yet, its wall is drawn whole, as with no portal at all
         let pierced = vertices(&world, world.portals());
@@ -2542,24 +2418,10 @@ mod tests {
     /// are drawn straight under the ball their neighbours follow.
     #[test]
     fn a_meshing_task_keeps_the_faces_of_a_small_planet_short() {
-        use bevy::tasks::TaskPool;
-        AsyncComputeTaskPool::get_or_init(TaskPool::default);
         let mut world = ChunkMap::with_loaded_region(IVec3::ZERO, IVec3::splat(15));
         world.fill_box(IVec3::ZERO, IVec3::new(15, 0, 15), BlockId::Stone);
-        let tiles = HashMap::from([("_Default".to_string(), 0)]);
-        let looks = Arc::new(BlockLooks::new(&tiles));
         let vertices = |world: &ChunkMap| {
-            let tasks = spawn_meshing_tasks(
-                world,
-                world.portals(),
-                &looks,
-                vec![(IVec3::ZERO, vec![IVec3::ZERO], Shading::Near, 0)],
-                (None, true, true),
-                |_| true,
-            );
-            block_on(tasks.into_iter().next().unwrap().thread)
-                .remove(0)
-                .solid_vertices()
+            meshed(world, world.portals(), IVec3::ZERO, &[IVec3::ZERO]).solid_vertices()
         };
         let flat = vertices(&world);
         world.set_earth(Some(Sheets {
@@ -2571,9 +2433,6 @@ mod tests {
 
     #[test]
     fn a_meshing_task_sees_the_blocks_of_the_neighbouring_chunks() {
-        use bevy::tasks::TaskPool;
-        use shared::world::{BlockData, BlockDirection, BlockId};
-        AsyncComputeTaskPool::get_or_init(TaskPool::default);
         let stone = BlockData::new(BlockId::Stone, BlockDirection::Front);
         let mut world = ChunkMap::default();
         for chunk_pos in [IVec3::ZERO, IVec3::X, IVec3::new(5, 0, 0)] {
@@ -2582,26 +2441,13 @@ mod tests {
         world.set_block(IVec3::new(CHUNK_SIZE - 1, 5, 5), stone);
         // Against the block above, in the next chunk
         world.set_block(IVec3::new(CHUNK_SIZE, 5, 5), stone);
-        let looks = Arc::new(BlockLooks::new(&HashMap::from([(
-            "_Default".to_string(),
-            0,
-        )])));
 
-        let tasks = spawn_meshing_tasks(
-            &world,
-            world.portals(),
-            &looks,
-            vec![(IVec3::ZERO, vec![IVec3::ZERO], Shading::Near, 0)],
-            (None, true, true),
-            |_| true,
-        );
-
-        let meshes = block_on(tasks.into_iter().next().unwrap().thread).remove(0);
+        let meshes = meshed(&world, world.portals(), IVec3::ZERO, &[IVec3::ZERO]);
         let in_place = world::meshing::generate_chunk_mesh(
             &world,
             world.chunk(IVec3::ZERO).unwrap(),
             &IVec3::ZERO,
-            &looks,
+            &plain_looks(),
         );
         assert_eq!(
             meshes.solid_vertices(),
@@ -2611,8 +2457,6 @@ mod tests {
 
     #[test]
     fn a_group_mesh_holds_the_faces_of_each_of_its_chunks_in_place() {
-        use bevy::tasks::TaskPool;
-        AsyncComputeTaskPool::get_or_init(TaskPool::default);
         let stone = BlockData::new(BlockId::Stone, BlockDirection::Front);
         let mut world = ChunkMap::default();
         // Two chunks of the group west of the origin: its first, and its last, on top
@@ -2624,22 +2468,10 @@ mod tests {
             world.insert_chunk(chunk_pos, Default::default());
             world.set_block(chunk_pos * CHUNK_SIZE, stone);
         }
-        let looks = Arc::new(BlockLooks::new(&HashMap::from([(
-            "_Default".to_string(),
-            0,
-        )])));
         let group = group_of(chunks[0]);
         assert_eq!(group, group_of(chunks[1]));
 
-        let tasks = spawn_meshing_tasks(
-            &world,
-            world.portals(),
-            &looks,
-            vec![(group, chunks.to_vec(), Shading::Near, 0)],
-            (None, true, true),
-            |_| true,
-        );
-        let meshes = block_on(tasks.into_iter().next().unwrap().thread).remove(0);
+        let meshes = meshed(&world, world.portals(), group, &chunks);
 
         // A lone block shows its six faces, four vertices each
         assert_eq!(meshes.solid_vertices(), 2 * 6 * 4);
@@ -2681,6 +2513,15 @@ mod tests {
         entities
     }
 
+    /// A group shown with `shading`.
+    fn shown(world: &mut World, shading: Shading) -> ChunkRender {
+        ChunkRender {
+            entities: any_entity(world.spawn_empty().id()),
+            shading: Some(shading),
+            ..ChunkRender::new()
+        }
+    }
+
     fn some_mesh() -> GroupMeshes {
         GroupMeshes {
             solid: any_bucket(empty_mesh()),
@@ -2713,18 +2554,19 @@ mod tests {
         show_on(world, meshes, chunk, response, false);
     }
 
-    /// `show`, the entities spawned for the portal cameras only if `portal_only`.
+    /// `show`, the entities spawned for the portal cameras only if `portal_only`. Whether its
+    /// liquid faces changed.
     fn show_on(
         world: &mut World,
         meshes: &mut Assets<Mesh>,
         chunk: &mut ChunkRender,
         response: GroupMeshes,
         portal_only: bool,
-    ) {
+    ) -> bool {
         let materials = materials();
         let mut queue = CommandQueue::default();
         let mut commands = Commands::new(&mut queue, world);
-        update_chunk(
+        let changed = update_chunk(
             chunk,
             IVec3::new(1, -2, 3) * CHUNK_SIZE,
             &materials,
@@ -2740,6 +2582,7 @@ mod tests {
             ),
         );
         queue.apply(world);
+        changed
     }
 
     #[test]
@@ -2844,25 +2687,14 @@ mod tests {
         let mut world = World::new();
         let mut map = ClientWorldMap::default();
         let half = IVec3::new(20, 0, 0);
-        let shown = |shading, entity| ChunkRender {
-            entities: any_entity(entity),
-            shading: Some(shading),
-            ..ChunkRender::new()
-        };
-        map.render
-            .insert(half, shown(Shading::Half, world.spawn_empty().id()));
-        map.render.insert(
-            half - IVec3::X,
-            shown(Shading::Far, world.spawn_empty().id()),
-        );
-        map.render.insert(
-            half + IVec3::X,
-            shown(Shading::Quarter, world.spawn_empty().id()),
-        );
-        map.render.insert(
-            half + IVec3::Z,
-            shown(Shading::Half, world.spawn_empty().id()),
-        );
+        for (group, shading) in [
+            (half, Shading::Half),
+            (half - IVec3::X, Shading::Far),
+            (half + IVec3::X, Shading::Quarter),
+            (half + IVec3::Z, Shading::Half),
+        ] {
+            map.render.insert(group, shown(&mut world, shading));
+        }
         // A player at the origin: the group is 40 chunks away. Against the far group at -x
         // only; the groups not held, above, below and at -z, are as far as it
         let centres = [IVec3::ZERO];
@@ -2915,14 +2747,8 @@ mod tests {
         for x in -16..16 {
             for z in -16..16 {
                 let group = IVec3::new(x, 0, z);
-                map.render.insert(
-                    group,
-                    ChunkRender {
-                        entities: any_entity(world.spawn_empty().id()),
-                        shading: Some(Shading::of(distance(group), None, false)),
-                        ..ChunkRender::new()
-                    },
-                );
+                let shading = Shading::of(distance(group), None, false);
+                map.render.insert(group, shown(&mut world, shading));
             }
         }
         // A group with nothing shown has nothing to mesh again
@@ -2974,14 +2800,7 @@ mod tests {
         // Two groups shown near the player at the origin
         let (behind, ahead) = (IVec3::new(-1, 0, 0), IVec3::new(6, 0, 0));
         for (group, shading) in [(behind, Shading::Near), (ahead, Shading::Dark)] {
-            map.render.insert(
-                group,
-                ChunkRender {
-                    entities: any_entity(world.spawn_empty().id()),
-                    shading: Some(shading),
-                    ..ChunkRender::new()
-                },
-            );
+            map.render.insert(group, shown(&mut world, shading));
         }
         // The player flies on to the group x = 8: the one behind should merge its dark faces,
         // the one ahead no longer
@@ -3008,14 +2827,7 @@ mod tests {
         let (gone, kept) = (IVec3::new(17, 0, 0), IVec3::new(13, 0, 0));
         assert!(group_distance(gone, &[IVec3::ZERO]) > DISTANCE + UNLOAD_MARGIN);
         for (group, shading) in [(gone, Shading::Far), (kept, Shading::Dark)] {
-            map.render.insert(
-                group,
-                ChunkRender {
-                    entities: any_entity(world.spawn_empty().id()),
-                    shading: Some(shading),
-                    ..ChunkRender::new()
-                },
-            );
+            map.render.insert(group, shown(&mut world, shading));
         }
         let centres = [IVec3::ZERO];
         let mut candidates = vec![gone, kept];
@@ -3044,14 +2856,7 @@ mod tests {
             .collect();
         assert!(row.len() > SHADING_REMESHES_PER_FRAME);
         for group in &row {
-            map.render.insert(
-                *group,
-                ChunkRender {
-                    entities: any_entity(world.spawn_empty().id()),
-                    shading: Some(Shading::Far),
-                    ..ChunkRender::new()
-                },
-            );
+            map.render.insert(*group, shown(&mut world, Shading::Far));
         }
         let mut candidates = row.clone();
         let mut reshaded = Vec::new();
@@ -3294,15 +3099,6 @@ mod tests {
             .id();
         let mut meshes = Assets::<Mesh>::default();
         let mut map = ClientWorldMap::default();
-        let mut materials = MaterialResource::default();
-        for material in [
-            world::GlobalMaterial::Blocks,
-            world::GlobalMaterial::OpaqueBlocks,
-        ] {
-            materials
-                .chunk_materials
-                .insert(material, Handle::default());
-        }
         let mut queue = CommandQueue::default();
         let mut commands = Commands::new(&mut queue, &world);
         for x in -4..=20 {
@@ -3312,7 +3108,7 @@ mod tests {
                 update_chunk(
                     &mut render,
                     group_origin(group),
-                    &materials,
+                    &materials(),
                     &mut commands,
                     &mut meshes,
                     some_mesh(),
@@ -3409,7 +3205,6 @@ mod tests {
 
     #[test]
     fn the_buckets_the_camera_sees_from_behind_leave_its_view_as_it_crosses_the_groups() {
-        use crate::render_layers::TURNED_AWAY_LAYER;
         let mut world = World::new();
         let mut map = ClientWorldMap::default();
         // A group east of the player, with faces turned east, west and every way
@@ -3452,8 +3247,6 @@ mod tests {
 
     #[test]
     fn the_groups_beyond_the_players_reach_are_drawn_by_the_portal_cameras_only() {
-        use crate::render_layers::PORTAL_CHUNKS_LAYER;
-        use bevy::camera::visibility::RenderLayers;
         let mut world = World::new();
         let mut map = ClientWorldMap::default();
         // The group of the player, and one 40 chunks east, each with a solid entity and the
@@ -3554,10 +3347,6 @@ mod tests {
         assert_eq!(taken, vec![above, below, next]);
 
         let world = ChunkMap::default();
-        let looks = Arc::new(BlockLooks::new(&HashMap::from([(
-            "_Default".to_string(),
-            0,
-        )])));
         let groups = taken
             .iter()
             .map(|group| (*group, Vec::new(), Shading::Near, 0))
@@ -3565,7 +3354,7 @@ mod tests {
         let tasks = spawn_meshing_tasks(
             &world,
             world.portals(),
-            &looks,
+            &plain_looks(),
             groups,
             (None, true, false),
             |_| true,
@@ -3592,7 +3381,7 @@ mod tests {
         let mut tasks = spawn_meshing_tasks(
             &world,
             world.portals(),
-            &looks,
+            &plain_looks(),
             vec![(next, Vec::new(), Shading::Near, 0)],
             (None, true, false),
             |_| true,
@@ -4006,44 +3795,17 @@ mod tests {
         let mut solid = None;
         for group in [low, high, east] {
             let mut render = ChunkRender::new();
-            let response = GroupMeshes {
-                solid: any_bucket(empty_mesh()),
-                liquid: Some(LiquidFaces::square()),
-                ambient: Vec::new(),
-            };
-            let mut queue = CommandQueue::default();
-            let mut commands = Commands::new(&mut queue, &world);
-            let changed = update_chunk(
-                &mut render,
-                group_origin(group),
-                &materials(),
-                &mut commands,
-                &mut meshes,
-                response,
-                (ShadowRole::Own, SolidView::default()),
-            );
-            queue.apply(&mut world);
-            assert!(changed);
-            solid = render.entities[ANY_BUCKET];
             // Meshed again with the same liquid faces, its group of liquids is left as drawn
-            let again = GroupMeshes {
-                solid: any_bucket(empty_mesh()),
-                liquid: Some(LiquidFaces::square()),
-                ambient: Vec::new(),
-            };
-            let mut queue = CommandQueue::default();
-            let mut commands = Commands::new(&mut queue, &world);
-            let changed = update_chunk(
-                &mut render,
-                group_origin(group),
-                &materials(),
-                &mut commands,
-                &mut meshes,
-                again,
-                (ShadowRole::Own, SolidView::default()),
-            );
-            queue.apply(&mut world);
-            assert!(!changed);
+            for changes in [true, false] {
+                let response = GroupMeshes {
+                    solid: any_bucket(empty_mesh()),
+                    liquid: Some(LiquidFaces::square()),
+                    ambient: Vec::new(),
+                };
+                let changed = show_on(&mut world, &mut meshes, &mut render, response, false);
+                assert_eq!(changed, changes);
+            }
+            solid = render.entities[ANY_BUCKET];
             map.liquids
                 .entry(liquid_group_of(group))
                 .or_default()

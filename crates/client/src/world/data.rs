@@ -53,7 +53,6 @@ pub fn liquid_group_origin(liquids: IVec2) -> IVec3 {
 }
 
 /// The chunks of the group `group`.
-#[cfg(test)]
 pub fn group_chunks(group: IVec3) -> impl Iterator<Item = IVec3> {
     let first = group * GROUP_WIDTH;
     (0..GROUP_WIDTH).flat_map(move |x| {

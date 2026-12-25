@@ -1802,7 +1802,6 @@ fn mesh_chunk(
     lighting: Lighting,
     merge: bool,
 ) -> ChunkMeshResponse {
-    let start = web_time::Instant::now();
     let merge = if merge { Merge::On } else { Merge::Off };
     let (solid, liquid, _) = chunk_faces(
         world_map,
@@ -1814,13 +1813,11 @@ fn mesh_chunk(
         WHOLE_CHUNK,
         &Unshown::new(),
     );
-    let response = ChunkMeshResponse {
+    ChunkMeshResponse {
         solid_packed: solid.clone().build_packed(),
         solid_mesh: solid.build(),
         liquid_mesh: liquid.build(),
-    };
-    trace!("Render time : {:?}", start.elapsed());
-    response
+    }
 }
 
 /// Every block of a chunk, as a region of it (`chunk_faces`): from the first local position to
@@ -2439,7 +2436,13 @@ fn should_render_face(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::world::group_origin;
     use shared::world::VINE_GAP;
+
+    /// The names of the textures of the faces of `shape`.
+    fn names(shape: &VoxelShape) -> Vec<String> {
+        shape.faces.iter().map(|f| f.texture.clone()).collect()
+    }
 
     /// A chunk loaded beside another group but not shown yet is drawn against as air by the
     /// solid faces, which would otherwise leave a hole into the terrain until it shows (#185);
@@ -2729,13 +2732,6 @@ mod tests {
                 }
                 for pos in [first, first + side] {
                     let block = world.get_block(pos).unwrap();
-                    let names = |shape: &VoxelShape| {
-                        shape
-                            .faces
-                            .iter()
-                            .map(|f| f.texture.clone())
-                            .collect::<Vec<_>>()
-                    };
                     assert_eq!(
                         names(&looks.of(block).shape),
                         names(&VoxelShape::create_from_block(block)),
@@ -2832,13 +2828,6 @@ mod tests {
     fn every_block_of_electricity_is_drawn_in_each_of_its_states() {
         use shared::world::power::state::LEVELS;
         let looks = engine_looks();
-        let names = |shape: &VoxelShape| {
-            shape
-                .faces
-                .iter()
-                .map(|f| f.texture.clone())
-                .collect::<Vec<_>>()
-        };
         let generator = BlockId::from_name("gravity_generator").expect("the pack space");
         assert!(!BlockId::ENGINE.contains(&generator));
         let state = |id, level| BlockData {
@@ -2890,7 +2879,7 @@ mod tests {
                 }
             }
         }
-        let origin = group_origin_of(group);
+        let origin = group_origin(group);
         let size = GROUP_WIDTH * CHUNK_SIZE;
         for x in 0..size {
             for z in 0..size {
@@ -2931,10 +2920,6 @@ mod tests {
             })
             .collect();
         group_faces(chunks, origin).0
-    }
-
-    fn group_origin_of(group: IVec3) -> IVec3 {
-        group * GROUP_WIDTH * CHUNK_SIZE
     }
 
     #[test]
@@ -3074,7 +3059,7 @@ mod tests {
     #[test]
     fn no_face_turned_towards_the_eye_is_in_a_bucket_left_out() {
         let group = IVec3::new(1, -1, 2);
-        let origin = group_origin_of(group).as_vec3();
+        let origin = group_origin(group).as_vec3();
         let buckets = faces_of_every_block(group).into_buckets(GROUP_SIZE, 0, &engine_looks());
         let mut left_out = 0;
         let steps = [-40., -0.5, 0., 0.5, 1., 15.5, 31., 31.5, 32., 32.5, 70.];
