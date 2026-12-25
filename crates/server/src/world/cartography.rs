@@ -22,7 +22,7 @@ use super::block_numbers::SavedBlocks;
 use super::data::ServerWorldMap;
 use super::generation::dungeon::{self, DungeonKind};
 use super::generation::village;
-use super::home::respawn_position;
+use super::home::{bed_gone, respawn_position};
 use super::simulation::LoadedGenerator;
 use crate::init::{ServerLobby, ServerTime};
 use crate::network::extensions::SendGameMessageExtension;
@@ -193,7 +193,8 @@ fn give(world_map: &mut ServerWorldMap, id: PlayerId, slot: u32, stack: ItemStac
 /// What `player` is told of its waypoints.
 fn view_of(world_map: &ServerWorldMap, player: &Player) -> WaypointsView {
     let home = respawn_position(world_map, player);
-    let bedroll = world_map.places.bedrolls.contains_key(&player.name) && home != world_map.spawn;
+    let bedroll =
+        world_map.places.bedrolls.contains_key(&player.name) && !bed_gone(world_map, player);
     WaypointsView {
         home: home.floor().as_ivec3(),
         bedroll,
@@ -449,10 +450,10 @@ mod tests {
     fn the_id_of_a_map_that_cannot_be_read_is_not_given_to_another() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir(dir.path().join(MAPS_DIR)).unwrap();
-        std::fs::write(dir.path().join(MAPS_DIR).join("7.map"), b"").unwrap();
+        std::fs::write(dir.path().join(MAPS_DIR).join("0.map"), b"").unwrap();
         let mut maps = PaperMaps::default();
         maps.load(Some(dir.path()), &SavedBlocks::default());
-        assert_ne!(maps.draw(PaperMap::new(IVec2::ZERO)), 7);
+        assert_ne!(maps.draw(PaperMap::new(IVec2::ZERO)), 0);
     }
 
     #[test]

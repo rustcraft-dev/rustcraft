@@ -121,8 +121,6 @@ pub struct Tnts {
     pub blasts: Vec<(Vec3, f32)>,
     /// Whether a primed TNT was lit, moved or blew up since the last broadcast.
     changed: bool,
-    /// Whether the clients were last sent some primed TNT, which an empty list takes away.
-    sent_any: bool,
     /// The boxes no blast breaks a block in, `(min, max)` with both corners in: the shields a
     /// mod raised (`world.set-blast-shields`). Not saved.
     pub shields: Vec<(IVec3, IVec3)>,
@@ -506,13 +504,11 @@ pub fn broadcast_tnt_system(
 ) {
     let map = &mut *world_map;
     let blasts = std::mem::take(&mut map.tnt.blasts);
-    let changed = std::mem::take(&mut map.tnt.changed);
-    let send_primed = changed || (map.tnt.sent_any && map.tnt.primed.is_empty());
+    let send_primed = std::mem::take(&mut map.tnt.changed);
     if blasts.is_empty() && !send_primed {
         return;
     }
     let views = map.tnt.views();
-    map.tnt.sent_any = !views.is_empty();
     let globes = map.chunks.globes();
     for player in map.players.values() {
         for &(at, power) in &blasts {

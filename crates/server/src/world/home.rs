@@ -246,15 +246,11 @@ pub fn respawn_position(world_map: &ServerWorldMap, player: &Player) -> Vec3 {
     let Some(&pos) = world_map.places.bedrolls.get(&player.name) else {
         return spawn;
     };
-    let chunk = shared::world::global_block_to_chunk_pos(&pos);
-    let block = world_map.chunks.get_block(pos).map(|b| b.id);
-    let gone = world_map.chunks.is_chunk_loaded(chunk)
-        && !block.is_some_and(|id| id.is_bedroll() || id == BlockId::RespawnBeacon);
-    if gone {
+    if bed_gone(world_map, player) {
         return spawn;
     }
     // on top of a respawn beacon
-    if block == Some(BlockId::RespawnBeacon) {
+    if world_map.chunks.get_block(pos).map(|b| b.id) == Some(BlockId::RespawnBeacon) {
         return pos.as_vec3() + Vec3::new(0.5, 1.025 + player.height / 2.0, 0.5);
     }
     pos.as_vec3()
@@ -265,31 +261,36 @@ pub fn respawn_position(world_map: &ServerWorldMap, player: &Player) -> Vec3 {
         )
 }
 
+/// Whether the bedroll or the respawn beacon `player` would come back to is no longer there.
+pub fn bed_gone(world_map: &ServerWorldMap, player: &Player) -> bool {
+    let Some(&pos) = world_map.places.bedrolls.get(&player.name) else {
+        return false;
+    };
+    let chunk = shared::world::global_block_to_chunk_pos(&pos);
+    let block = world_map.chunks.get_block(pos).map(|b| b.id);
+    world_map.chunks.is_chunk_loaded(chunk)
+        && !block.is_some_and(|id| id.is_bedroll() || id == BlockId::RespawnBeacon)
+}
+
 /// Brings the dead player `id` back where it respawns (`respawn_position`), as its click on
 /// Respawn does; the mods are told. False when it is not connected, or alive.
 pub fn respawn(world_map: &mut ServerWorldMap, id: PlayerId) -> bool {
-    let Some(player) = world_map.players.get(&id) else {
+    let Some(player) = world_map.players.get(&id).filter(|p| p.is_dead()) else {
         return false;
     };
     let spawn = respawn_position(world_map, player);
     // A home whose bed is gone is forgotten, and the player told
-    let bed_gone = !world_map.mod_spawns.contains_key(&id)
-        && world_map.places.bedrolls.contains_key(&player.name)
-        && spawn == world_map.spawn;
-    let name = player.name.clone();
-    let Some(player) = world_map.players.get_mut(&id) else {
-        return false;
-    };
-    if !player.is_dead() {
-        return false;
-    }
-    if bed_gone {
+    if !world_map.mod_spawns.contains_key(&id) && bed_gone(world_map, player) {
+        let name = player.name.clone();
+        let place = if world_map.places.points.contains_key(&name) {
+            "your spawn point"
+        } else {
+            "the spawn"
+        };
         world_map.places.bedrolls.remove(&name);
         world_map.home.places_changed = true;
-        world_map.home.notices.push((
-            id,
-            "Your bed was missing: you come back at the spawn".into(),
-        ));
+        let notice = format!("Your bed was missing: you come back at {place}");
+        world_map.home.notices.push((id, notice));
     }
     let Some(player) = world_map.players.get_mut(&id) else {
         return false;
@@ -326,14 +327,8 @@ pub fn write_sign(world_map: &mut ServerWorldMap, id: PlayerId, text: &str) -> S
         return "Look at a sign to write on it".to_string();
     };
     let text: String = text.trim().chars().take(MAX_SIGN_LENGTH).collect();
-    if text.is_empty() {
-        world_map.places.signs.remove(&target.position);
-    } else {
-        world_map.places.signs.insert(target.position, text);
-    }
-    world_map.home.places_changed = true;
-    // Everyone is sent the text, to draw it on the sign (`decor`)
-    world_map.home.decorations_changed = true;
+    let at = world_map.chunks.place_of(target.position);
+    keep_sign_text(world_map, at, text);
     "Written on the sign".to_string()
 }
 
@@ -365,7 +360,11 @@ pub fn write_sign_lines(
 
 /// Writes `lines` on the sign at `at`, whoever does, as `write_sign_lines` keeps them.
 pub fn set_sign(world_map: &mut ServerWorldMap, at: IVec3, lines: &[String; SIGN_LINES]) {
-    let text = sign_text(lines);
+    keep_sign_text(world_map, at, sign_text(lines));
+}
+
+/// Keeps `text` as that of the sign at `at`, which has none if it is empty.
+fn keep_sign_text(world_map: &mut ServerWorldMap, at: IVec3, text: String) {
     if text.is_empty() {
         world_map.places.signs.remove(&at);
     } else {
@@ -517,11 +516,8 @@ pub fn home_system(
         };
         let over = rest.foot.as_vec3() + Vec3::new(0.5, 1.5, 0.5);
         let over = berth.pose.to_world(over);
-        let asleep = |id| {
-            let player: Option<&Player> = world_map.players.get(id);
-            player.is_none_or(|player| player.sleeping.is_some())
-        };
-        if asleep(&id) {
+        let player = world_map.players.get(&id);
+        if player.is_none_or(|player| player.sleeping.is_some()) {
             continue;
         }
         if !super::rooms::breathable_at(chunks, vacuum, rooms, over) {
@@ -1143,6 +1139,22 @@ mod tests {
         world_map.players.get_mut(&1).unwrap().health = 0;
         assert!(respawn(&mut world_map, 1));
         assert_eq!(world_map.players[&1].position, world_map.spawn);
+        assert!(!world_map.places.bedrolls.contains_key("sleeper 1"));
+        assert_eq!(world_map.home.notices.len(), 1);
+    }
+
+    #[test]
+    fn a_player_whose_bed_is_gone_comes_back_at_its_spawn_point_and_is_told() {
+        let mut world = bedroom(&[1], NIGHT);
+        let mut world_map = world.resource_mut::<ServerWorldMap>();
+        let point = Vec3::new(4.5, 70.0, 4.5);
+        let places = &mut world_map.places;
+        places.points.insert("sleeper 1".into(), point.to_array());
+        places.bedrolls.insert("sleeper 1".into(), FOOT);
+        world_map.chunks.remove_block(FOOT);
+        world_map.players.get_mut(&1).unwrap().health = 0;
+        assert!(respawn(&mut world_map, 1));
+        assert_eq!(world_map.players[&1].position.xz(), point.xz());
         assert!(!world_map.places.bedrolls.contains_key("sleeper 1"));
         assert_eq!(world_map.home.notices.len(), 1);
     }

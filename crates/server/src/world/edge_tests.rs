@@ -412,6 +412,27 @@ fn a_portal_shot_over_an_edge_stands_on_the_wall_aimed_at() {
 }
 
 #[test]
+fn a_sign_over_an_edge_is_written_where_it_stands() {
+    use bevy::prelude::Transform;
+    for (cell, out) in edges() {
+        let mut chunks = round_land();
+        let sign = chunks.place_of(cell + out);
+        put(&mut chunks, sign, BlockId::Sign);
+        let mut map = ServerWorldMap {
+            chunks,
+            ..Default::default()
+        };
+        let mut player = player_at(1, foot(cell - out));
+        player.camera_transform = Transform::from_translation(foot(cell - out) + Vec3::Y * 0.7)
+            .looking_to(out.as_vec3(), Vec3::Y);
+        map.players.insert(1, player);
+        super::home::write_sign(&mut map, 1, "hello");
+        let written: Vec<IVec3> = map.places.signs.keys().copied().collect();
+        assert_eq!(written, [sign]);
+    }
+}
+
+#[test]
 fn no_cable_is_strung_over_an_edge() {
     use shared::world::{power::lines, zipline};
     for (cell, out) in edges() {

@@ -50,10 +50,6 @@ pub struct Earthworks(HashMap<Section, (Vec<Column>, usize)>);
 /// Makes a little more of the bed of the first section unbuilt whose land is loaded.
 pub fn earthworks_system(mut world_map: ResMut<ServerWorldMap>, mut works: ResMut<Earthworks>) {
     let chunks = &mut world_map.chunks;
-    if chunks.tracks().unbuilt().next().is_none() {
-        works.0.clear();
-        return;
-    }
     let unbuilt: Vec<Section> = chunks.tracks().unbuilt().copied().collect();
     works.0.retain(|section, _| unbuilt.contains(section));
     for section in unbuilt {
@@ -309,10 +305,8 @@ mod tests {
         let world_map = railway(|_| 4, 30);
         for z in -59..=0 {
             assert!(is_clear(&world_map, z), "{z}");
-            for (x, y) in [(5, 9), (-5, 9), (0, 8 + HEADROOM)] {
-                let block = world_map.chunks.get_block(IVec3::new(x, y, z));
-                assert!(block.is_none_or(|b| !is_liquid(b)) || x != 0, "{x} {y} {z}");
-            }
+            let roof = world_map.chunks.get_block(IVec3::new(0, 8 + HEADROOM, z));
+            assert!(roof.is_none_or(|b| !is_liquid(b)), "{z}");
         }
         let walls = [-4, 4].map(|x| world_map.chunks.get_block(IVec3::new(x, 9, -30)));
         for wall in walls {
