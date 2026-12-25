@@ -19,7 +19,7 @@ use super::{smoothstep, ClientDisasters};
 use crate::audio::mix::{Bus, REFERENCE_DISTANCE};
 use crate::audio::settings::{AudioSettings, Channel};
 use crate::audio::sounds::{DisasterSound, SoundLibrary};
-use crate::audio::weather::{ease, silent_loop, sink_gain};
+use crate::audio::weather::{ease, set_gain, silent_loop, sink_gain};
 use crate::audio::{PlaySound, Sound, Voice, VoiceSink};
 use crate::state::GameState;
 
@@ -32,9 +32,6 @@ const LOOPS: [DisasterSound; 6] = [
     DisasterSound::TsunamiRoar,
     DisasterSound::RushingWater,
 ];
-
-/// The volume of a loop at its loudest, before the channel's.
-const LOUDEST: f32 = 1.0;
 
 /// The most blocks heard crashing down in a frame, the nearest.
 const MOST_CRASHES_PER_FRAME: usize = 3;
@@ -207,23 +204,12 @@ fn play_loops(
                 .max_by(|a, b| a.0.total_cmp(&b.0))
         });
         let (target, at) = loudest.unwrap_or((0., Vec3::ZERO));
-        sound.volume = ease(sound.volume, target * LOUDEST, time.delta_secs());
+        sound.volume = ease(sound.volume, target, time.delta_secs());
         if let Some(ears) = ears.filter(|_| target > 0.) {
             transform.translation = beside(ears, at);
         }
-        let Some(mut sink) = sink else {
-            continue;
-        };
-        let volume = sink_gain(sound.volume, channel);
-        if volume <= 0. {
-            if !sink.is_paused() {
-                sink.pause();
-            }
-            continue;
-        }
-        sink.set_volume(Volume::Linear(volume));
-        if sink.is_paused() {
-            sink.play();
+        if let Some(mut sink) = sink {
+            set_gain(&mut sink, sink_gain(sound.volume, channel));
         }
     }
 }

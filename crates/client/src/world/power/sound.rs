@@ -16,7 +16,7 @@ use super::rotors::{RotorKind, RotorTurning};
 use crate::audio::mix::Bus;
 use crate::audio::settings::{AudioSettings, Channel};
 use crate::audio::sounds::NamedSounds;
-use crate::audio::weather::{ease, sink_gain};
+use crate::audio::weather::{ease, set_gain, sink_gain};
 use crate::audio::{Voice, VoiceSink};
 use crate::camera::CameraController;
 use crate::state::GameState;
@@ -137,11 +137,7 @@ fn hum(
             continue;
         }
         if let Some(mut sink) = sink {
-            let gain = sink_gain(hum.volume, channel);
-            sink.set_volume(Volume::Linear(gain));
-            if gain > 0.0 && sink.is_paused() {
-                sink.play();
-            }
+            set_gain(&mut sink, sink_gain(hum.volume, channel));
         }
     }
     for ((cell, sound), _) in targets {
@@ -201,20 +197,9 @@ fn swish(
         if target > 0.0 {
             transform.translation = at;
         }
-        let Some(mut sink) = sink else {
-            continue;
-        };
-        let gain = sink_gain(swish.volume, channel);
-        if gain <= 0.0 {
-            if !sink.is_paused() {
-                sink.pause();
-            }
-            continue;
-        }
-        sink.set_volume(Volume::Linear(gain));
-        sink.set_speed(swish.speed);
-        if sink.is_paused() {
-            sink.play();
+        if let Some(mut sink) = sink {
+            sink.set_speed(swish.speed);
+            set_gain(&mut sink, sink_gain(swish.volume, channel));
         }
     }
     if any || target <= 0.0 {

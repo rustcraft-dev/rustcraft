@@ -5,7 +5,6 @@
 //! louder as it pushes harder; the whirr of the pulley while the player hangs from a zipline
 //! (`Footwork::zip`), louder and higher as it slides faster.
 
-use bevy::audio::Volume;
 use bevy::prelude::*;
 use shared::players::constants::ZIP_TOP_SPEED;
 use shared::players::Player;
@@ -14,7 +13,7 @@ use super::mix::Bus;
 use super::settings::{AudioSettings, Channel};
 use super::sounds::{Sound, SoundLibrary};
 use super::voices::VoiceSink;
-use super::weather::{ease, silent_loop, sink_gain};
+use super::weather::{ease, set_gain, silent_loop, sink_gain};
 use crate::player::CurrentPlayerMarker;
 use crate::state::GameState;
 use crate::world::ClientWorldMap;
@@ -172,20 +171,9 @@ fn play_glide_wind(
         if wind.air == Air::Zipline {
             wind.speed = ease(wind.speed, whirr_speed, time.delta_secs());
         }
-        let Some(mut sink) = sink else {
-            continue;
-        };
-        let volume = sink_gain(wind.volume, channel);
-        if volume <= 0. {
-            if !sink.is_paused() {
-                sink.pause();
-            }
-            continue;
-        }
-        sink.set_volume(Volume::Linear(volume));
-        sink.set_speed(wind.speed);
-        if sink.is_paused() {
-            sink.play();
+        if let Some(mut sink) = sink {
+            sink.set_speed(wind.speed);
+            set_gain(&mut sink, sink_gain(wind.volume, channel));
         }
     }
 }

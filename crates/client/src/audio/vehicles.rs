@@ -10,7 +10,6 @@
 //! the rougher the swell and the faster they go, and the planks of the wooden ones creaking as
 //! they rock.
 
-use bevy::audio::Volume;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use rand::Rng;
@@ -26,7 +25,7 @@ use super::playback::{PlayNamedSound, PlaySound};
 use super::settings::{AudioSettings, Channel};
 use super::sounds::{Sound, SoundLibrary};
 use super::voices::VoiceSink;
-use super::weather::{ease, silent_loop, sink_gain};
+use super::weather::{ease, set_gain, silent_loop, sink_gain};
 use crate::player::CurrentPlayerMarker;
 use crate::state::GameState;
 use crate::trains::Trains;
@@ -438,20 +437,9 @@ fn play_hums(
         let (volume, speed) = targets.get(&hum.hum).copied().unwrap_or((0.0, SLOWEST));
         hum.volume = ease(hum.volume, volume, time.delta_secs());
         hum.speed = ease(hum.speed, speed, time.delta_secs());
-        let Some(mut sink) = sink else {
-            continue;
-        };
-        let volume = sink_gain(hum.volume, channel);
-        if volume <= 0. {
-            if !sink.is_paused() {
-                sink.pause();
-            }
-            continue;
-        }
-        sink.set_volume(Volume::Linear(volume));
-        sink.set_speed(hum.speed);
-        if sink.is_paused() {
-            sink.play();
+        if let Some(mut sink) = sink {
+            sink.set_speed(hum.speed);
+            set_gain(&mut sink, sink_gain(hum.volume, channel));
         }
     }
 }

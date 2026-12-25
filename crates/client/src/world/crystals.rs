@@ -24,7 +24,7 @@ use super::{BlockChanged, ClientWorldMap};
 use crate::audio::mix::Bus;
 use crate::audio::settings::{AudioSettings, Channel};
 use crate::audio::sounds::NamedSounds;
-use crate::audio::weather::{ease, sink_gain};
+use crate::audio::weather::{ease, set_gain, sink_gain};
 use crate::audio::{Voice, VoiceSink};
 use crate::camera::CameraController;
 use crate::scenery::films::glow_image;
@@ -480,17 +480,10 @@ fn hum(
             continue;
         }
         if let Some(mut sink) = sink {
-            let gain = sink_gain(hum.volume, channel);
-            sink.set_volume(Volume::Linear(gain));
-            if gain > 0.0 && sink.is_paused() {
-                sink.play();
-            }
+            set_gain(&mut sink, sink_gain(hum.volume, channel));
         }
     }
-    for (cell, (volume, at)) in targets {
-        if volume <= 0.0 {
-            continue;
-        }
+    for (cell, (_, at)) in targets {
         let Some(source) = named.get(HUM_SOUND, &asset_server) else {
             continue;
         };

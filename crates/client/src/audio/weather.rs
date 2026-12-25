@@ -540,7 +540,7 @@ pub(crate) fn silent_loop(
 }
 
 /// Plays the loop of `sink` at `gain`, paused while it is not heard.
-pub(super) fn set_gain(sink: &mut VoiceSink, gain: f32) {
+pub(crate) fn set_gain(sink: &mut VoiceSink, gain: f32) {
     if gain <= 0. {
         if !sink.is_paused() {
             sink.pause();
