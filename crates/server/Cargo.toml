@@ -36,6 +36,8 @@ ureq = { workspace = true, features = ["rustls", "json"] }
 serde_json.workspace = true
 # The journals (`src/journal/`)
 flate2.workspace = true
+# The dates of the journal of Claude's memory (`src/agent/memory.rs`)
+chrono = { workspace = true, features = ["alloc"] }
 # The pictures the agent bridge hands its agents (`src/agent/`)
 base64.workspace = true
 # The pictures the server draws itself for the bench of /claude (`src/agent/sketch.rs`): the

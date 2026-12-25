@@ -163,13 +163,8 @@ impl Friends {
         };
         let kept: Vec<&Kept> = self.friends.iter().map(|friend| &friend.kept).collect();
         let written = serde_json::to_string_pretty(&kept)
-            .map_err(|err| err.to_string())
-            .and_then(|text| {
-                if let Some(dir) = file.parent() {
-                    std::fs::create_dir_all(dir).map_err(|err| err.to_string())?;
-                }
-                super::write_whole(file, &text, true).map_err(|err| err.to_string())
-            });
+            .map_err(std::io::Error::other)
+            .and_then(|text| super::write_whole(file, &text, true));
         if let Err(err) = written {
             bevy::log::warn!("{}: {err}", file.display());
         }
@@ -417,7 +412,7 @@ mod tests {
             .iter()
             .flat_map(|kit| mcp::tools_of(Some(0), *kit))
             .collect();
-        tools.extend(mcp::tools(None));
+        tools.extend(mcp::tools_of(None, Kit::Body));
         let mut requests: Vec<(String, Request)> = Vec::new();
         for tool in tools {
             let name = tool["name"].as_str().unwrap_or_default().to_string();

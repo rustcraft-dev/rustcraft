@@ -40,13 +40,8 @@ pub enum Rpc {
     Call { id: Value, request: Request },
 }
 
-/// Reads the JSON-RPC message of `body`, from the thread `thread` of `/claude`, if any, which has
-/// the tools of its part (`Kit::of_thread`).
-pub fn read(body: &[u8], thread: Option<ThreadId>) -> Rpc {
-    read_as(body, thread, thread.map_or(Kit::Body, Kit::of_thread))
-}
-
-/// `read`, from a thread served the tools of `kit` (`tools_of`).
+/// Reads the JSON-RPC message of `body`, from the thread `thread` of `/claude`, if any, served the
+/// tools of `kit` (`tools_of`).
 pub fn read_as(body: &[u8], thread: Option<ThreadId>, kit: Kit) -> Rpc {
     let message: Value = match serde_json::from_slice(body) {
         Ok(message) => message,
@@ -180,15 +175,6 @@ pub enum Kit {
 }
 
 impl Kit {
-    /// The kit the path of a thread names when nothing follows its id: Claude for Claude, the
-    /// whole kit of an agent for the others.
-    pub fn of_thread(thread: ThreadId) -> Self {
-        match thread {
-            MAIN_THREAD => Self::Claude,
-            _ => Self::Body,
-        }
-    }
-
     /// What follows the id of a thread in the path of its endpoint, `/mcp/3/build`.
     pub fn suffix(self) -> &'static str {
         match self {
@@ -214,13 +200,6 @@ impl Kit {
             .filter(|kit| claude(kit) == (thread == MAIN_THREAD))
             .find(|kit| kit.suffix() == suffix)
     }
-}
-
-/// The tools of the thread `thread` of `/claude`, as its part's kit would have them
-/// (`Kit::of_thread`); without a thread, for an agent the player runs, those that act in the
-/// world.
-pub fn tools(thread: Option<ThreadId>) -> Vec<Value> {
-    tools_of(thread, thread.map_or(Kit::Body, Kit::of_thread))
 }
 
 /// The tools of the thread `thread`, served the kit `kit`: those that act in the world, but for
@@ -792,18 +771,14 @@ frame, a wall banner or a lever hangs on the wall across (`ladder@south` hangs o
 of its cell). A conveyor carries away from that side. `look`, `blocks` and `inspect` name the \
 blocks the same way.";
 
-/// The zone of a tool that works on the land: a box of columns, or a disc.
-fn zone_properties() -> Map<String, Value> {
-    let properties = json!({
-        "min": flat_corner(),
-        "max": flat_corner(),
-        "center": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 3 },
-        "radius": { "type": "number" },
-    });
-    match properties {
-        Value::Object(map) => map,
-        _ => Map::new(),
-    }
+/// `properties` with the zone of a tool that works on the land: a box of columns, or a disc.
+fn with_zone(mut properties: Value) -> Value {
+    properties["min"] = flat_corner();
+    properties["max"] = flat_corner();
+    properties["center"] =
+        json!({ "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 3 });
+    properties["radius"] = json!({ "type": "number" });
+    properties
 }
 
 /// The points of a line of the land, `[x, z]` or `[x, y, z]` each.
@@ -815,9 +790,7 @@ fn line_points() -> Value {
 }
 
 fn terraform_tool() -> Value {
-    let mut properties = zone_properties();
-    properties.extend(
-        json!({
+    let properties = with_zone(json!({
             "brush": { "enum": ["raise", "lower", "flatten", "smooth", "carve", "paint"] },
             "amount": { "type": "integer" },
             "height": { "type": "integer" },
@@ -828,11 +801,7 @@ fn terraform_tool() -> Value {
             "depth": { "type": "integer" },
             "water": { "type": "boolean" },
             "level": { "type": "integer" },
-        })
-        .as_object()
-        .cloned()
-        .unwrap_or_default(),
-    );
+    }));
     json!({
         "name": "terraform",
         "description": format!("Reshapes the ground of a zone, at any distance, as one edit of \
@@ -906,20 +875,14 @@ fn path_tool() -> Value {
 }
 
 fn scatter_tool() -> Value {
-    let mut properties = zone_properties();
-    properties.extend(
-        json!({
+    let properties = with_zone(json!({
             "kinds": { "type": "array", "items": { "type": "string" } },
             "weights": { "type": "array", "items": { "type": "number" } },
             "density": { "type": "number" },
             "spacing": { "type": "number" },
             "on": { "type": "array", "items": { "type": "string" } },
             "seed": { "type": "integer" },
-        })
-        .as_object()
-        .cloned()
-        .unwrap_or_default(),
-    );
+    }));
     let grown = crate::world::generation::GROWN.join(", ");
     json!({
         "name": "scatter",
@@ -1087,12 +1050,7 @@ fn acting_tools() -> Vec<Value> {
                                     "enum": ["up", "down", "north", "south", "east", "west"],
                                 },
                                 "mob": { "type": "string" },
-                                "look": {
-                                    "type": "array",
-                                    "items": { "type": "number" },
-                                    "minItems": 3,
-                                    "maxItems": 3,
-                                },
+                                "look": point(),
                                 "keys": { "type": "array", "items": { "type": "string" } },
                                 "hold": { "type": "number" },
                             },

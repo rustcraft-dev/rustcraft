@@ -120,9 +120,20 @@ pub struct PackTexture {
 
 /// Whether a picture of a pack is that of a block (`blocks/`) or an item (`items/`).
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[serde(rename_all = "lowercase")]
 pub enum PackTextureKind {
     Block,
     Item,
+}
+
+impl PackTextureKind {
+    /// The folder of its pictures in the textures of a pack.
+    pub fn folder(self) -> &'static str {
+        match self {
+            Self::Block => "blocks",
+            Self::Item => "items",
+        }
+    }
 }
 
 /// What a friend of the host may have Claude do on a world opened to friends, each right

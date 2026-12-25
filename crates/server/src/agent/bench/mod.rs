@@ -31,6 +31,7 @@ use shared::features::FeatureCodec;
 use shared::messages::{ChatConversation, PlayerFrameInput, ServerToClientMessage};
 use shared::players::game_mode::GameMode;
 use shared::players::{Player, PLAYER_HEIGHT};
+use shared::world::depths::WORLD_BOTTOM;
 use shared::world::{BlockId, ChunkMap, WorldSeed};
 use shared::{GameFolderPaths, GameServerConfig, SoloHost, CHUNK_SIZE, DAY_DURATION_IN_TICKS};
 
@@ -42,6 +43,7 @@ use super::AgentBridge;
 use crate::modules::FeatureMessageRouter;
 use crate::testing::{connect_local, send_input, tick_app};
 use crate::world::data::ServerWorldMap;
+use crate::world::disasters::tornado::top_block;
 use crate::world::generation::WorldGenerator;
 use crate::world::simulation::LoadedGenerator;
 
@@ -289,18 +291,10 @@ pub fn run(cases: &[Case], options: &Options) -> Vec<Outcome> {
     outcomes
 }
 
-/// The top block of the column `(x, z)` of `chunks`, from `top` down, and its height.
-fn top_block(chunks: &ChunkMap, x: i32, z: i32, top: i32) -> Option<(i32, BlockId)> {
-    let bottom = shared::world::depths::WORLD_BOTTOM;
-    (bottom..=top)
-        .rev()
-        .find_map(|y| Some((y, chunks.get_block(IVec3::new(x, y, z))?.id)))
-}
-
 /// The corner of the chunk nearest the origin whose column stands dry, in chunks: a request
 /// typed at the bottom of the sea tests the water, not the request. The origin if none is near.
 pub(crate) fn dry_spot(generator: &WorldGenerator) -> (i32, i32) {
-    let bottom = shared::world::depths::WORLD_BOTTOM.div_euclid(CHUNK_SIZE);
+    let bottom = WORLD_BOTTOM.div_euclid(CHUNK_SIZE);
     let top = 160 / CHUNK_SIZE;
     let rings = (0..=DRY_RINGS).flat_map(|ring| {
         (-ring..=ring).flat_map(move |x| {
@@ -316,7 +310,13 @@ pub(crate) fn dry_spot(generator: &WorldGenerator) -> (i32, i32) {
             column.insert_chunk(at, generator.generate_chunk(at));
         }
         let corner = (x * CHUNK_SIZE, z * CHUNK_SIZE);
-        let top = top_block(&column, corner.0, corner.1, (top + 1) * CHUNK_SIZE);
+        let top = top_block(
+            &column,
+            corner.0,
+            corner.1,
+            WORLD_BOTTOM,
+            (top + 1) * CHUNK_SIZE,
+        );
         let visibility = top.map(|(_, block)| block.get_visibility());
         if visibility == Some(shared::world::BlockTransparency::Solid) {
             return (x, z);
@@ -368,7 +368,7 @@ fn dry_ground_near(chunks: &ChunkMap, at: IVec3) -> Option<IVec3> {
         .collect();
     near.sort_by_key(|cell| (*cell - at).length_squared());
     near.into_iter().find(|cell| {
-        top_block(chunks, cell.x, cell.z, 200).is_some_and(|(_, block)| {
+        top_block(chunks, cell.x, cell.z, WORLD_BOTTOM, 200).is_some_and(|(_, block)| {
             block.get_visibility() == shared::world::BlockTransparency::Solid
                 && !crate::agent::brain::horizon::of_tree(block)
         })
@@ -411,7 +411,7 @@ fn world(case: &Case, land: Land) -> (ServerWorldMap, Option<Arc<WorldGenerator>
             };
             corner = at;
             let mut chunks = ChunkMap::default();
-            let bottom = shared::world::depths::WORLD_BOTTOM.div_euclid(CHUNK_SIZE);
+            let bottom = WORLD_BOTTOM.div_euclid(CHUNK_SIZE);
             let top = 160 / CHUNK_SIZE;
             for x in dry_x - READY_CHUNKS..dry_x + READY_CHUNKS {
                 for z in dry_z - READY_CHUNKS..dry_z + READY_CHUNKS {
@@ -430,7 +430,7 @@ fn world(case: &Case, land: Land) -> (ServerWorldMap, Option<Arc<WorldGenerator>
     let ground = match case.start {
         // where the player stood, whatever is under it
         Start::At(_, y, _) if land == Land::Generated => y - 1,
-        _ => top_block(&chunks, corner.x, corner.z, 200).map_or(0, |(y, _)| y),
+        _ => top_block(&chunks, corner.x, corner.z, WORLD_BOTTOM, 200).map_or(0, |(y, _)| y),
     };
     let game_mode = match case.mode {
         Mode::Creative => GameMode::Creative,

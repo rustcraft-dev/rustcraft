@@ -20,13 +20,8 @@ fn drawn(chunks: &ChunkMap, shapes: Value) -> Result<CellEdit, String> {
 
 /// The cells of the tests where `edit` lays a block.
 fn laid(edit: &CellEdit) -> Vec<(IVec3, BlockData)> {
-    let area = EditBox::new(LOW, HIGH);
-    let cells = (LOW.y..=HIGH.y).flat_map(move |y| {
-        (LOW.z..=HIGH.z).flat_map(move |z| (LOW.x..=HIGH.x).map(move |x| IVec3::new(x, y, z)))
-    });
-    cells
-        .filter(|at| area.contains(*at))
-        .filter_map(|at| Some((at, edit.at(at)??)))
+    edit.cells()
+        .filter_map(|(at, block)| Some((at, block?)))
         .collect()
 }
 
@@ -39,9 +34,8 @@ fn stairs() -> &'static str {
 /// How high the top of the world is over `x`, `z`, to a quarter of a block.
 fn top(chunks: &ChunkMap, x: f32, z: f32) -> f32 {
     let probe = |y: f32| Aabb3d::new(Vec3::new(x, y - 0.125, z), Vec3::splat(0.05));
-    let heights = (1..=4 * HIGH.y).rev().map(|quarter| quarter as f32 / 4.0);
+    let mut heights = (1..=4 * HIGH.y).rev().map(|quarter| quarter as f32 / 4.0);
     heights
-        .into_iter()
         .find(|y| chunks.check_collision_box(&probe(*y)))
         .expect("a roof")
 }

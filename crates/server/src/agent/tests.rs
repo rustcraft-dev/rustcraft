@@ -331,11 +331,11 @@ fn an_mcp_client_is_answered_its_version_and_the_tools_of_the_bridge() {
 
 #[test]
 fn the_call_of_a_tool_is_the_request_of_the_same_name() {
-    use super::mcp::{read, Rpc};
+    use super::mcp::{read_as, Kit, Rpc};
     let call = |name: &str, arguments: serde_json::Value| {
         let message = json!({ "jsonrpc": "2.0", "id": 7, "method": "tools/call",
             "params": { "name": name, "arguments": arguments } });
-        read(message.to_string().as_bytes(), None)
+        read_as(message.to_string().as_bytes(), None, Kit::Body)
     };
     assert_eq!(
         call("here", json!({})),
@@ -389,9 +389,13 @@ fn tool_names(thread: Option<u32>, kit: super::mcp::Kit) -> Vec<String> {
 /// agent could direct others; the body of an agent was not its own.
 #[test]
 fn claude_builds_small_things_itself_and_hands_large_ones_over() {
-    use super::mcp::{read, tools, Kit, Rpc, DIRECT, WORK};
+    use super::mcp::{read_as, tools_of, Kit, Rpc, DIRECT, WORK};
     use shared::claude::MAIN_THREAD;
-    let names = |thread| tool_names(thread, thread.map_or(Kit::Body, Kit::of_thread));
+    let kit = |thread| match thread {
+        Some(MAIN_THREAD) => Kit::Claude,
+        _ => Kit::Body,
+    };
+    let names = |thread| tool_names(thread, kit(thread));
     let (claude, agent) = (names(Some(MAIN_THREAD)), names(Some(1)));
     for tool in names(None) {
         assert!(agent.contains(&tool), "an agent has the tools of the world");
@@ -420,7 +424,7 @@ fn claude_builds_small_things_itself_and_hands_large_ones_over() {
         assert!(claude.iter().any(|name| name == playing));
     }
     let bodies_named = |thread| -> Vec<serde_json::Value> {
-        tools(thread)
+        tools_of(thread, kit(thread))
             .iter()
             .filter_map(|tool| tool["inputSchema"]["properties"].get("body").cloned())
             .flat_map(|body| body["enum"].as_array().cloned().unwrap_or_default())
@@ -436,10 +440,12 @@ fn claude_builds_small_things_itself_and_hands_large_ones_over() {
         .iter()
         .any(|body| body == "self"));
     let build = br#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"build","arguments":{"palette":["stone"],"cells":[0,0,0,0]}}}"#;
-    assert!(matches!(read(build, Some(1)), Rpc::Call { .. }));
-    assert!(matches!(read(build, Some(MAIN_THREAD)), Rpc::Call { .. }));
+    for thread in [1, MAIN_THREAD].map(Some) {
+        let read = read_as(build, thread, kit(thread));
+        assert!(matches!(read, Rpc::Call { .. }));
+    }
     let terraform = br#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"terraform","arguments":{}}}"#;
-    let Rpc::Answer(refused) = read(terraform, Some(MAIN_THREAD)) else {
+    let Rpc::Answer(refused) = read_as(terraform, Some(MAIN_THREAD), Kit::Claude) else {
         panic!("Claude has no terraform");
     };
     assert!(refused["error"]["code"].is_i64(), "{refused}");

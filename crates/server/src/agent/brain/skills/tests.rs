@@ -88,9 +88,22 @@ pub(crate) fn play(
     most: u32,
     mut watch: impl FnMut(&ServerWorldMap),
 ) -> End {
-    let memory = WorldMemory::default();
+    let mut memory = WorldMemory::default();
+    let watch = |world_map: &ServerWorldMap, _: &mut WorldMemory, _| watch(world_map);
+    play_remembering(app, id, skill, &mut memory, most, watch)
+}
+
+/// `play` with what the body remembers in `memory`, `watch` seeing it and the tick too.
+pub(crate) fn play_remembering(
+    app: &mut App,
+    id: PlayerId,
+    skill: &mut dyn Skill,
+    memory: &mut WorldMemory,
+    most: u32,
+    mut watch: impl FnMut(&ServerWorldMap, &mut WorldMemory, u64),
+) -> End {
     for now in 0..u64::from(most) {
-        watch(map(app));
+        watch(map(app), memory, now);
         let step = {
             let world_map = map(app);
             let generator = app
@@ -99,7 +112,7 @@ pub(crate) fn play(
             let ctx = SkillCtx {
                 world_map,
                 id,
-                memory: &memory,
+                memory,
                 now,
                 horizon: generator.map(|generator| generator.0.terrain().as_ref()),
                 notes: None,

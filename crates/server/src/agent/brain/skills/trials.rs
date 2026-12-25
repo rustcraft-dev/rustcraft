@@ -10,12 +10,15 @@ use shared::world::hostiles::Difficulty;
 use shared::world::{BlockId, ChunkMap, ItemId, VillageStyle};
 use shared::CHUNK_SIZE;
 
-use super::tests::{a_pickaxe_from_logs, a_tree, give, map, play, stone_pickaxe, End, NOON};
-use super::{block_at, count, feet_cell};
+use super::tests::{
+    a_pickaxe_from_logs, a_tree, feet_of, give, map, play, play_remembering, stone_pickaxe, End,
+    NOON,
+};
+use super::{block_at, count};
 use crate::agent::brain::goal::{Pursue, SharedBoard};
 use crate::agent::brain::memory::{MemoryKind, WorldMemory};
 use crate::agent::brain::planner::{Goal, PlanStep};
-use crate::agent::brain::skill::{Skill, SkillCtx, Step};
+use crate::agent::brain::skill::Skill;
 use crate::bots::{self, BotOrders, BotStyle};
 use crate::init::ServerTime;
 use crate::testing::tick_app;
@@ -84,7 +87,6 @@ fn walk(app: &mut App, id: PlayerId, goal: Vec3, most: u32) -> Walk {
         .drive(id, orders);
     let mut stuck = None;
     for tick in 0..most {
-        app.world_mut().resource_mut::<ServerTime>().0 += 1;
         app.update();
         let world_map = map(app);
         let status = world_map.bots.driver(id).expect("the body").status;
@@ -110,9 +112,17 @@ fn walk(app: &mut App, id: PlayerId, goal: Vec3, most: u32) -> Walk {
     }
 }
 
-/// The cell, on the ground, of the feet of the body.
-fn feet_of(app: &App, id: PlayerId) -> IVec3 {
-    feet_cell(&map(app).players[&id])
+/// The ground of a column, around the height `floor`: the first cell with room above solid
+/// ground.
+fn ground(chunks: &ChunkMap, floor: i32, x: i32, z: i32) -> Option<Vec3> {
+    (floor - 8..floor + 16)
+        .find(|&y| {
+            let at = IVec3::new(x, y, z);
+            super::is_solid(chunks, at - IVec3::Y)
+                && !super::is_solid(chunks, at)
+                && !super::is_solid(chunks, at + IVec3::Y)
+        })
+        .map(|y| Vec3::new(x as f32 + 0.5, y as f32, z as f32 + 0.5))
 }
 
 /// The cells of `laid` that hold `id`.
@@ -168,7 +178,6 @@ fn house_trial(style: BotStyle) {
     assert_eq!(went.stuck, None);
     // the door shut behind, once the legs are told to stand
     for _ in 0..2 * SECOND {
-        app.world_mut().resource_mut::<ServerTime>().0 += 1;
         app.update();
     }
     let shut = map(&app)
@@ -238,26 +247,17 @@ fn a_body_crosses_a_village_without_getting_stuck() {
             }
         }
     }
-    // the ground of a column: the first cell with room above solid ground
-    let ground = |chunks: &ChunkMap, x: i32| -> Vec3 {
-        let y = (floor - 8..floor + 16)
-            .find(|&y| {
-                let at = IVec3::new(x, y, z);
-                super::is_solid(chunks, at - IVec3::Y)
-                    && !super::is_solid(chunks, at)
-                    && !super::is_solid(chunks, at + IVec3::Y)
-            })
-            .unwrap_or_else(|| {
-                panic!(
-                    "ground at {x}: floor {floor}, column {:?}",
-                    (floor - 40..floor + 40)
-                        .filter(|&y| chunks.get_block(IVec3::new(x, y, z)).is_some())
-                        .max()
-                )
-            });
-        Vec3::new(x as f32 + 0.5, y as f32, z as f32 + 0.5)
+    let ground_at = |x: i32| {
+        ground(&chunks, floor, x, z).unwrap_or_else(|| {
+            panic!(
+                "ground at {x}: floor {floor}, column {:?}",
+                (floor - 40..floor + 40)
+                    .filter(|&y| chunks.get_block(IVec3::new(x, y, z)).is_some())
+                    .max()
+            )
+        })
     };
-    let (start, goal) = (ground(&chunks, west), ground(&chunks, east));
+    let (start, goal) = (ground_at(west), ground_at(east));
     let (mut app, id) = world_of(chunks, start);
     // a walk of a little more than 4 blocks a second, and some way round
     let across = (east - west) as u32;
@@ -351,50 +351,6 @@ fn a_body_climbs_the_ladder_of_a_house_to_the_floor_above() {
     }
 }
 
-/// Plays `skill` on the body `id` as `play` does, the body looking around as it goes and
-/// remembering what it sees in `memory`, until it ends or `most` ticks went by.
-fn play_remembering(
-    app: &mut App,
-    id: PlayerId,
-    skill: &mut dyn Skill,
-    memory: &mut WorldMemory,
-    most: u32,
-) -> End {
-    for now in 0..u64::from(most) {
-        if now % u64::from(SECOND) == 0 {
-            let world_map = map(app);
-            let eyes = world_map.players[&id].standing_eyes();
-            memory.look_around(&world_map.chunks, eyes, true, now);
-        }
-        let step = {
-            let ctx = SkillCtx {
-                world_map: map(app),
-                id,
-                memory,
-                now,
-                horizon: None,
-                notes: None,
-            };
-            skill.tick(&ctx)
-        };
-        let mut world_map = app.world_mut().resource_mut::<ServerWorldMap>();
-        match step {
-            Step::Orders(orders) => {
-                world_map.bots.drive(id, orders);
-            }
-            Step::Actions(actions) => {
-                world_map.bots.queue_actions(id, actions);
-            }
-            Step::Done => return End::Done,
-            Step::Failed(why) => return End::Failed(why),
-            Step::Trade { .. } => {}
-        }
-        app.world_mut().resource_mut::<ServerTime>().0 += 1;
-        app.update();
-    }
-    End::TimedOut
-}
-
 /// The bug caught: a body that knew of the crafting table of a house made one of its own all
 /// the same, its planks spent on it. In a generated village, a body that saw the table of a
 /// house in passing walks back to it to craft, rather than make one.
@@ -436,21 +392,11 @@ fn a_body_works_at_the_table_of_a_village_house_rather_than_make_one() {
     let in_village = tables(&chunks);
     let table = *in_village.first().expect("a house with a crafting table");
     // the ground some way off the table, out of the sight of a station at hand
-    let ground = |chunks: &ChunkMap, x: i32, z: i32| -> Option<Vec3> {
-        (floor - 8..floor + 16)
-            .find(|&y| {
-                let at = IVec3::new(x, y, z);
-                super::is_solid(chunks, at - IVec3::Y)
-                    && !super::is_solid(chunks, at)
-                    && !super::is_solid(chunks, at + IVec3::Y)
-            })
-            .map(|y| Vec3::new(x as f32 + 0.5, y as f32, z as f32 + 0.5))
-    };
     let start = [IVec2::X, -IVec2::X, IVec2::Y, -IVec2::Y]
         .into_iter()
         .find_map(|side| {
             let off = IVec2::new(table.x, table.z) + side * 16;
-            ground(&chunks, off.x, off.y)
+            ground(&chunks, floor, off.x, off.y)
         })
         .expect("ground beside the village");
     // it saw the table from its door
@@ -478,7 +424,14 @@ fn a_body_works_at_the_table_of_a_village_house_rather_than_make_one() {
         },
         SharedBoard::default(),
     );
-    let end = play_remembering(&mut app, id, &mut goal, &mut memory, 90 * SECOND);
+    // it looks around as it goes
+    let look = |world_map: &ServerWorldMap, memory: &mut WorldMemory, now: u64| {
+        if now.is_multiple_of(u64::from(SECOND)) {
+            let eyes = world_map.players[&id].standing_eyes();
+            memory.look_around(&world_map.chunks, eyes, true, now);
+        }
+    };
+    let end = play_remembering(&mut app, id, &mut goal, &mut memory, 90 * SECOND, look);
     assert_eq!(end, End::Done, "{}", goal.progress());
     let world_map = map(&app);
     let player = &world_map.players[&id];
@@ -512,20 +465,9 @@ fn a_body_sleeps_the_night_in_the_bed_of_a_house() {
                 .is_some_and(|block| block.level & shared::world::decor::BED_HEAD != 0)
         })
         .expect("a small house holds a bed");
-    let mut chunks = chunks;
-    chunks.take_changed_blocks();
-    let mut world_map = ServerWorldMap {
-        name: "bed".into(),
-        chunks,
-        game_mode: GameMode::Survival,
-        difficulty: Difficulty::Peaceful,
-        ..Default::default()
-    };
-    let id = bots::spawn(&mut world_map, "Claude", Vec3::new(0.5, 1.0, 0.5)).expect("a body");
-    assert!(world_map.bots.give_legs(id));
+    let (mut app, id) = world_styled(chunks, Vec3::new(0.5, 1.0, 0.5), BotStyle::default());
     // midnight: half a day after noon
-    let midnight = NOON + shared::DAY_DURATION_IN_TICKS / 2;
-    let mut app = tick_app(world_map, midnight);
+    app.world_mut().resource_mut::<ServerTime>().0 = NOON + shared::DAY_DURATION_IN_TICKS / 2;
     let mut sleep = super::home::Sleep::new(bed, shared::DAY_DURATION_IN_TICKS as u32 / 2);
     let mut lay = false;
     play(&mut app, id, &mut sleep, 60 * SECOND, |world_map| {

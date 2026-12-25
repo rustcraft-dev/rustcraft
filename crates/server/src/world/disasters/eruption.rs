@@ -898,7 +898,7 @@ pub(super) fn is_tree(id: BlockId) -> bool {
 }
 
 /// A plant, which anything replaces: grass, flowers.
-pub(super) fn is_plant(id: BlockId) -> bool {
+pub(crate) fn is_plant(id: BlockId) -> bool {
     id.get_visibility() == BlockTransparency::Decoration
         && id.is_replaceable()
         && id != BlockId::Fire

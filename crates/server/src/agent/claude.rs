@@ -111,8 +111,6 @@ impl Usage {
     /// What the `result` line `result` tells: nothing it does not say. Its cost is the total of
     /// its process (`told`), which `Reading` makes that of the answer.
     pub fn of(result: &Value) -> Self {
-        let usage = &result["usage"];
-        let tokens = |field: &str| usage[field].as_u64().unwrap_or_default();
         let usd = result["total_cost_usd"].as_f64().unwrap_or_default();
         let mut told = Told {
             usd,
@@ -131,12 +129,9 @@ impl Usage {
             told.weight += weight(kinds[0], kinds[1], kinds[2], kinds[3]);
         }
         Self {
-            input: tokens("input_tokens"),
-            cache_read: tokens("cache_read_input_tokens"),
-            cache_write: tokens("cache_creation_input_tokens"),
-            output: tokens("output_tokens"),
             cost_usd: usd,
             told,
+            ..Self::of_call(&result["usage"])
         }
     }
 

@@ -13,7 +13,6 @@ use shared::world::{global_block_to_chunk_pos, BlockData, BlockHitbox, ChunkMap}
 
 use super::api::{error, ivec3, ok, READ_CELLS};
 use super::land::{is_crown, is_liquid, is_plant, Nature};
-use crate::network::names;
 
 /// The most blocks told for each use, the most used first.
 const MOST_BLOCKS: usize = 6;
@@ -48,12 +47,6 @@ impl Use {
     }
 }
 
-/// The name of a block, whichever way it is turned.
-fn plain_name(block: &BlockData) -> String {
-    let name = names::agent_name(block);
-    name.split('@').next().unwrap_or_default().to_string()
-}
-
 fn is_opening(block: &BlockData) -> bool {
     let name = block.id.name().unwrap_or_default();
     block.id.is_glass()
@@ -70,8 +63,7 @@ fn is_whole(block: &BlockData) -> bool {
 /// The answer to `copy_style` on the box from `a` to `b`: for each use, its blocks and their
 /// shares, the most used first.
 pub fn copy_style(chunks: &ChunkMap, nature: &Nature, a: [i32; 3], b: [i32; 3]) -> Value {
-    let (a, b) = (IVec3::from(a), IVec3::from(b));
-    let area = EditBox::new(a.min(b), a.max(b));
+    let area = EditBox::new(IVec3::from(a), IVec3::from(b));
     if area.volume() > READ_CELLS {
         return error(format!(
             "{} cells: read at most {READ_CELLS} at once",
@@ -130,8 +122,7 @@ pub fn copy_style(chunks: &ChunkMap, nature: &Nature, a: [i32; 3], b: [i32; 3]) 
             Use::Details
         } else if at.y == lowest {
             Use::Floor
-        } else if open(*at + IVec3::Y)
-            && !open(*at - IVec3::Y)
+        } else if !open(*at - IVec3::Y)
             && at.y > lowest + 2
             && sides.iter().filter(|side| open(*at + **side)).count() < 3
             && (at.y..=max.y)
@@ -159,7 +150,7 @@ pub fn copy_style(chunks: &ChunkMap, nature: &Nature, a: [i32; 3], b: [i32; 3]) 
         *uses
             .entry(usage)
             .or_default()
-            .entry(plain_name(block))
+            .entry(block.id.name().unwrap_or("debug").to_string())
             .or_default() += 1;
     }
     let mut answer = json!({

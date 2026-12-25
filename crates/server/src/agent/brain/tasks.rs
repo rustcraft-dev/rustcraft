@@ -103,7 +103,8 @@ impl Brain {
 
     /// Drops every skill of the queue: the body stands still.
     pub fn clear(&mut self) {
-        self.forget_way();
+        // a new task goes its own way
+        self.instincts.way = None;
         self.queue.clear();
         self.ticks = 0;
         self.stuck = 0;
@@ -401,11 +402,6 @@ impl Brain {
         } else {
             self.stuck = 0;
         }
-    }
-
-    /// Forgets where the task walked to: a new task goes its own way.
-    fn forget_way(&mut self) {
-        self.instincts.way = None;
     }
 
     /// What `body_state` tells of the queue: the skill under way, or how the last one ended.

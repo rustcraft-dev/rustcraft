@@ -107,19 +107,14 @@ impl Picture {
             self.height as u16,
             jpeg_encoder::ColorType::Rgb,
         );
-        match encoded {
-            Ok(()) => jpeg,
-            Err(_) => Vec::new(),
-        }
+        encoded.expect("a whole picture, written in memory");
+        jpeg
     }
 }
 
 /// What a ray met: the colour it brings back.
 fn trace(chunks: &ChunkMap, palette: &Palette, from: Vec3, way: Vec3) -> [f32; 3] {
-    let way = way.normalize_or_zero();
-    if way == Vec3::ZERO {
-        return SKY;
-    }
+    let way = way.normalize();
     let mut cell = from.floor().as_ivec3();
     let step = way.signum().as_ivec3();
     let next = |at: f32, way: f32| {
@@ -162,9 +157,6 @@ fn trace(chunks: &ChunkMap, palette: &Palette, from: Vec3, way: Vec3) -> [f32; 3
                 gathered[i] += color[i] * opacity * left;
             }
             left *= 1.0 - opacity;
-        } else if (cell.y as f32) > from.y.max(0.0) + 200.0 && way.y >= 0.0 {
-            // nothing higher
-            break;
         }
         if to_next.x < to_next.y && to_next.x < to_next.z {
             travelled = to_next.x;
@@ -284,8 +276,6 @@ pub fn views(
 
 #[cfg(test)]
 mod tests {
-    use shared::world::{BlockData, BlockDirection};
-
     use super::*;
 
     fn floor_and_tower() -> ChunkMap {
@@ -350,16 +340,10 @@ mod tests {
     fn what_stands_under_water_shows_through_it() {
         let mut chunks = floor_and_tower();
         let water = BlockId::from_name("water").unwrap();
-        for y in 1..=12 {
-            for z in -16..=15 {
-                for x in -16..=15 {
-                    let at = IVec3::new(x, y, z);
-                    if chunks.get_block(at).is_none() {
-                        chunks.set_block(at, BlockData::new(water, BlockDirection::Front));
-                    }
-                }
-            }
-        }
+        chunks.fill_box(IVec3::new(-16, 1, -16), IVec3::new(15, 12, 15), water);
+        let empty = chunks.clone();
+        let glass = BlockId::from_name("glass").unwrap();
+        chunks.fill_box(IVec3::new(2, 1, 2), IVec3::new(4, 8, 4), glass);
         let palette = Palette::default();
         let area = (IVec3::new(0, 0, 0), IVec3::new(7, 8, 7));
         let picture = top_view(&chunks, &palette, area);
@@ -375,18 +359,6 @@ mod tests {
             let eyes = (Vec3::new(3.5, 5.0, -8.0), Vec3::new(3.5, 5.0, 3.0));
             perspective(chunks, &palette, eyes, (16, 16), 30.0)
         };
-        let mut empty = chunks.clone();
-        let glass = BlockId::from_name("glass").unwrap();
-        for y in 1..=8 {
-            for z in 2..=4 {
-                for x in 2..=4 {
-                    let at = IVec3::new(x, y, z);
-                    if empty.get_block(at).map(|block| block.id) == Some(glass) {
-                        empty.set_block(at, BlockData::new(water, BlockDirection::Front));
-                    }
-                }
-            }
-        }
         assert_ne!(pixel(&side(&chunks), 8, 8), pixel(&side(&empty), 8, 8));
     }
 }

@@ -1948,7 +1948,7 @@ fn body_tool(name: &str, description: &str, properties: Value, required: &[&str]
     })
 }
 
-/// The tools that play the bodies, Claude's (`super::mcp::tools`).
+/// The tools that play the bodies, Claude's (`super::mcp::tools_of`).
 pub fn tools() -> Vec<Value> {
     let order = "It answers at once and goes on over the ticks. A new order replaces the \
         queue of the body, or goes at its end with `queue`: give several at once.";

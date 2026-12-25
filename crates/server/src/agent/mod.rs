@@ -143,7 +143,6 @@ const SKETCH_NOTE: &str = "the game of the player drew no picture in time (its w
 const LOOK_AHEAD: f32 = 16.0;
 /// The longest a `wait` lasts, in seconds.
 const LONGEST_WAIT: f32 = 120.0;
-/// What Claude is told when the player takes their hand back.
 /// How a line about the bodies Claude plays starts, in its conversation (`body::Bodies::
 /// take_events`).
 pub const BODY_NEWS: &str = "[Corps] ";
@@ -517,7 +516,7 @@ impl AgentBridge {
         self.acts.clear();
         self.looks.clear();
         self.waits.clear();
-        self.proposals.clear();
+        self.proposals.clear("the bridge closed");
         self.box_looks.clear();
         self.undoing.clear();
         self.effects.clear();
@@ -621,19 +620,21 @@ fn tell_news(server: &mut RenetServer, id: PlayerId, news: ClaudeNews) {
     }
 }
 
-/// Writes `line` in the chat of every player, kept in the history.
+/// Writes `line` in the chat of every player, kept in the history: whether the chat took it.
 fn broadcast(
     server: &mut RenetServer,
     lobby: &ServerLobby,
     chat: &mut ChatConversation,
     author: &str,
     line: String,
-) {
-    if let Some(line) = record_chat_message(chat, author, line, shared::utils::unix_time_ms()) {
+) -> bool {
+    let line = record_chat_message(chat, author, line, shared::utils::unix_time_ms());
+    if let Some(line) = &line {
         for &id in lobby.players.keys() {
             server.send_game_message(id, ServerToClientMessage::ChatMessage(line.clone()));
         }
     }
+    line.is_some()
 }
 
 /// The name of the player `id`.
@@ -1765,8 +1766,7 @@ pub fn agent_requests_system(
             } => {
                 let started = start_script(
                     bridge,
-                    &world_map,
-                    (host, thread, from_script),
+                    (thread, from_script),
                     script::Asked {
                         source,
                         params,
@@ -2065,8 +2065,7 @@ fn skill_of_script(bridge: &mut AgentBridge, running: script::Running, done: boo
 /// and the tools of its thread. A script does not start another.
 fn start_script(
     bridge: &AgentBridge,
-    world_map: &ServerWorldMap,
-    (host, thread, from_script): (PlayerId, Option<ThreadId>, Option<u32>),
+    (thread, from_script): (Option<ThreadId>, Option<u32>),
     asked: script::Asked,
 ) -> Result<script::Start, String> {
     if from_script.is_some() {
@@ -2074,9 +2073,6 @@ fn start_script(
     }
     if thread == Some(MAIN_THREAD) {
         return Err("only the agents run scripts: hand them the work".into());
-    }
-    if !world_map.players.contains_key(&host) {
-        return Err("the player is not in the world".into());
     }
     let source = match (asked.source, &asked.skill) {
         (Some(source), None) => source,
@@ -2134,7 +2130,6 @@ fn body_request(
             wake_me,
             finish,
         };
-        let bridge = &mut *bridge;
         reply.send(match body.resolve(thread) {
             Ok(body) => bridge
                 .goals
@@ -2269,16 +2264,9 @@ fn body_request(
                         .players
                         .get(&id)
                         .map_or(claude::NAME.to_string(), |player| player.name.clone());
-                    let now = shared::utils::unix_time_ms();
-                    match record_chat_message(chat, &name, text, now) {
-                        Some(line) => {
-                            for &id in lobby.players.keys() {
-                                let message = ServerToClientMessage::ChatMessage(line.clone());
-                                server.send_game_message(id, message);
-                            }
-                            ok(json!({}))
-                        }
-                        None => error("the text is empty or too long for the chat"),
+                    match broadcast(server, lobby, chat, &name, text) {
+                        true => ok(json!({})),
+                        false => error("the text is empty or too long for the chat"),
                     }
                 }
             };
@@ -2381,7 +2369,6 @@ fn order_edit(
     );
     let edit = match thread {
         Some(id) => {
-            let area = edit.area().map(|area| (area.min, area.max));
             bridge.building.insert(ticket, (id, area));
             edit.layered()
         }
@@ -2716,13 +2703,10 @@ fn say(
             api::SAY_NAME_CHARS
         ));
     }
-    let Some(line) = record_chat_message(chat, name, text, shared::utils::unix_time_ms()) else {
-        return error("the text is empty or too long for the chat");
-    };
-    for &id in lobby.players.keys() {
-        server.send_game_message(id, ServerToClientMessage::ChatMessage(line.clone()));
+    match broadcast(server, lobby, chat, name, text) {
+        true => ok(json!({})),
+        false => error("the text is empty or too long for the chat"),
     }
-    ok(json!({}))
 }
 
 /// Answers the agent's builds, undos and redos whose edits ended in the tick, its `act`s done or

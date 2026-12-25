@@ -346,6 +346,16 @@ impl Shared {
             }
         }
     }
+
+    /// `call`, a refusal of the tool failing the script.
+    fn must(&self, op: &str, arguments: Value) -> Result<Dynamic, Fail> {
+        let answer = self.call(op, arguments).map_err(fail)?;
+        if answer["ok"] == false {
+            let why = answer["error"].as_str().unwrap_or("refused");
+            return Err(fail(format!("{op}: {why}")));
+        }
+        to_dynamic(&answer)
+    }
 }
 
 /// An engine with the limits of the scripts, and none of their tools: to read a source.
@@ -479,25 +489,11 @@ fn register(engine: &mut Engine, shared: &Arc<Shared>) {
     engine.register_fn(
         "call",
         move |op: &str, arguments: Map| -> Result<Dynamic, Fail> {
-            let answer = s
-                .call(op, to_json(&Dynamic::from(arguments))?)
-                .map_err(fail)?;
-            if answer["ok"] == false {
-                let why = answer["error"].as_str().unwrap_or("refused");
-                return Err(fail(format!("{op}: {why}")));
-            }
-            to_dynamic(&answer)
+            s.must(op, to_json(&Dynamic::from(arguments))?)
         },
     );
     let s = shared.clone();
-    engine.register_fn("call", move |op: &str| -> Result<Dynamic, Fail> {
-        let answer = s.call(op, Value::Null).map_err(fail)?;
-        if answer["ok"] == false {
-            let why = answer["error"].as_str().unwrap_or("refused");
-            return Err(fail(format!("{op}: {why}")));
-        }
-        to_dynamic(&answer)
-    });
+    engine.register_fn("call", move |op: &str| s.must(op, Value::Null));
     // a tool whose refusal the script handles itself: the answer, `ok` false and its `error`
     let s = shared.clone();
     engine.register_fn(
@@ -514,14 +510,7 @@ fn register(engine: &mut Engine, shared: &Arc<Shared>) {
     // the shortcuts of the tools
     let tool = |name: &'static str| {
         let s = shared.clone();
-        move |arguments: Value| -> Result<Dynamic, Fail> {
-            let answer = s.call(name, arguments).map_err(fail)?;
-            if answer["ok"] == false {
-                let why = answer["error"].as_str().unwrap_or("refused");
-                return Err(fail(format!("{name}: {why}")));
-            }
-            to_dynamic(&answer)
-        }
+        move |arguments: Value| s.must(name, arguments)
     };
     let here = tool("here");
     engine.register_fn("here", move || here(Value::Null));

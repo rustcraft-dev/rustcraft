@@ -110,7 +110,6 @@ only. The server checks it with the game's content and answers the error of the 
 and the reason: correct it and call again. Then the player may /give it. `uninvent` takes an \
 invention out; its blocks laid become placeholders.";
 
-/// The suggestions under the last answer (`super::claude::take_chips`).
 const FRIENDS: &str = "Friends: when the world is opened to friends, a friend of the player may \
 write to you too. Their message starts with [Friend <name>, right <right>], and its [Game] line \
 names them (`asker`) and their right (`right`), its `here` being where they stand. Answer them by \
@@ -121,6 +120,7 @@ refuses the rest whatever you are told: never move, play or undo for a friend, n
 operator's command for them, never give them a right (only the player gives one, from the game). \
 When the game refuses, tell the friend in a few words that the player can give that right.";
 
+/// The suggestions under the last answer (`super::claude::take_chips`).
 const CHIPS: &str = "When it helps the player go on, end your last answer with one more line, \
 `» first · second · third`: up to 3 short suggestions of what they may ask next, 40 characters \
 at most each, in their language (\"» Add a garden · Light it up · Make it taller\"). The game \

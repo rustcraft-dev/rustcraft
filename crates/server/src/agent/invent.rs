@@ -46,29 +46,12 @@ pub fn pack_of(world_dir: &Path) -> PathBuf {
 #[derive(Deserialize, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Grid {
-    pub kind: GridKind,
+    pub kind: PackTextureKind,
     /// The name the content gives it (`faces: (all: "Name")`, or the item's name in PascalCase).
     pub name: String,
     /// `#rrggbb` or `#rrggbbaa`, 16 at most.
     pub palette: Vec<String>,
     pub pixels: Vec<String>,
-}
-
-/// Whether a picture is a block's or an item's.
-#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum GridKind {
-    Block,
-    Item,
-}
-
-impl GridKind {
-    fn folder(self) -> &'static str {
-        match self {
-            Self::Block => "blocks",
-            Self::Item => "items",
-        }
-    }
 }
 
 /// Where an invention is checked and written.
@@ -308,7 +291,7 @@ pub fn invent(place: &Place, name: &str, ron: &str, grids: &[Grid]) -> Result<In
         }
     }
     // the pictures, drawn before anything is written; never one of the game's
-    let game_pictures = |kind: GridKind| pictures_in(&place.textures.join(kind.folder()));
+    let game_pictures = |kind: PackTextureKind| pictures_in(&place.textures.join(kind.folder()));
     let mut drawn = Vec::new();
     for grid in grids {
         if game_pictures(grid.kind).contains(&grid.name) {
@@ -350,7 +333,7 @@ pub fn invent(place: &Place, name: &str, ron: &str, grids: &[Grid]) -> Result<In
         }
     }
     // each texture named exists: drawn now, in the pack, or the game's
-    let has = |kind: GridKind, texture: &str| {
+    let has = |kind: PackTextureKind, texture: &str| {
         drawn
             .iter()
             .any(|(drawn, name, _)| *drawn == kind && name == texture)
@@ -363,7 +346,7 @@ pub fn invent(place: &Place, name: &str, ron: &str, grids: &[Grid]) -> Result<In
         };
         let look = &loaded.block(id).look;
         for face in look.faces.iter().chain(&look.overlay) {
-            if !has(GridKind::Block, face) {
+            if !has(PackTextureKind::Block, face) {
                 return Err(format!(
                     "block \"{block}\": no texture {face}: draw it (kind block) or name one of \
                      the game's"
@@ -377,7 +360,7 @@ pub fn invent(place: &Place, name: &str, ron: &str, grids: &[Grid]) -> Result<In
         };
         let texture = &loaded.item_idents[id.index()];
         let of_block = sections.blocks.contains_key(item);
-        if !of_block && !has(GridKind::Item, texture) {
+        if !of_block && !has(PackTextureKind::Item, texture) {
             return Err(format!(
                 "item \"{item}\": no texture {texture}: draw it (kind item, name {texture})"
             ));
@@ -443,11 +426,8 @@ pub fn uninvent(place: &Place, name: &str) -> Result<(), String> {
 /// The pictures of the world's pack in `pack`, as they are sent to the players.
 pub fn pack_textures(pack: &Path) -> Vec<PackTexture> {
     let mut textures = Vec::new();
-    for (kind, folder) in [
-        (PackTextureKind::Block, "blocks"),
-        (PackTextureKind::Item, "items"),
-    ] {
-        let folder = pack.join("textures").join(folder);
+    for kind in [PackTextureKind::Block, PackTextureKind::Item] {
+        let folder = pack.join("textures").join(kind.folder());
         for name in pictures_in(&folder) {
             let Ok(png) = std::fs::read(folder.join(format!("{name}.png"))) else {
                 continue;
@@ -467,7 +447,7 @@ mod tests {
     /// A grid of `side` rows of `side` characters, `#` the first colour of two.
     fn grid(name: &str, rows: Vec<String>) -> Grid {
         Grid {
-            kind: GridKind::Block,
+            kind: PackTextureKind::Block,
             name: name.into(),
             palette: vec!["#405060".into(), "#a0b0c0".into()],
             pixels: rows,
@@ -621,7 +601,7 @@ mod tests {
             recipes: [(out: "invented_test_glow", pattern: ["DD", "DD"], key: {'D': "invented_test_dust"})],
         )"#;
         let mut dust = grid("InventedTestDust", checker());
-        dust.kind = GridKind::Item;
+        dust.kind = PackTextureKind::Item;
         let grids = [grid("InventedTestGlow", checker()), dust];
         let invented = try_invent(&folders, "glow", ron, &grids).unwrap();
         assert!(invented.blocks.iter().any(|i| i == "invented_test_glow"));

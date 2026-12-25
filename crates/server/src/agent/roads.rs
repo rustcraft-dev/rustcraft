@@ -252,7 +252,6 @@ fn bore(land: &mut Land, (from, to): (IVec2, IVec2)) -> Result<Vec<Step>, String
     while at != to {
         // a step along the axis that is furthest behind the straight line
         let left = to - at;
-        let along = (to - from).as_vec2();
         let candidates = [
             IVec2::new(left.x.signum(), 0),
             IVec2::new(0, left.y.signum()),
@@ -262,9 +261,8 @@ fn bore(land: &mut Land, (from, to): (IVec2, IVec2)) -> Result<Vec<Step>, String
             .filter(|step| *step != IVec2::ZERO)
             .map(|step| at + step)
             .min_by(|a, b| {
-                let off = |p: IVec2| {
-                    land::distance_to_line(p.as_vec2(), &[from.as_vec2(), from.as_vec2() + along])
-                };
+                let off =
+                    |p: IVec2| land::distance_to_line(p.as_vec2(), &[from.as_vec2(), to.as_vec2()]);
                 off(*a).total_cmp(&off(*b))
             })
             .expect("a step toward the end");
@@ -499,21 +497,11 @@ fn lay<'a>(
                     draft.put(cell(y), None);
                 }
             }
-            // a stair where the line climbs to its next cell
-            if let Some(next) = line
-                .get(index + 1)
-                .filter(|next| next.y == step.y + 1 && !next.bridge)
-            {
-                let down = (step.at - next.at).extend(0).xzy();
-                if let Some(stair) = placed_from(kit.stairs.id, down) {
-                    draft.put(cell(step.y + 1), Some(stair));
-                    stairs += 1;
-                }
-            }
-            // and where it comes down from the one before
-            if let Some(before) = index.checked_sub(1).map(|before| line[before]) {
-                if before.y == step.y + 1 && !before.bridge {
-                    let down = (step.at - before.at).extend(0).xzy();
+            // a stair where the line climbs to its next cell, or comes down from the one before
+            let before = index.checked_sub(1).map(|before| &line[before]);
+            for other in [line.get(index + 1), before].into_iter().flatten() {
+                if other.y == step.y + 1 && !other.bridge {
+                    let down = (step.at - other.at).extend(0).xzy();
                     if let Some(stair) = placed_from(kit.stairs.id, down) {
                         draft.put(cell(step.y + 1), Some(stair));
                         stairs += 1;
@@ -528,9 +516,7 @@ fn lay<'a>(
     let mut lanterns = 0;
     if let Some(every) = order.lanterns {
         for (index, step) in line.iter().enumerate().skip(1).step_by(every as usize) {
-            let Some(next) = line.get(index + 1).or(line.get(index - 1)) else {
-                continue;
-            };
+            let next = line.get(index + 1).unwrap_or(&line[index - 1]);
             let underground = land
                 .ground(step.at)
                 .is_some_and(|ground| ground.y > step.y + HEADROOM);

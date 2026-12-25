@@ -1,8 +1,9 @@
 //! The lie of the land as a picture (`terrain` with `picture`): a map seen from above, a few
 //! pixels a column, its colour the height of the ground (low green, high brown and grey, snow on
 //! the tops), water in blue, the unloaded in black, with a contour line every few blocks. Drawn by
-//! the server from the heights `survey::terrain` reads, as a PNG written here (stored deflate:
-//! no dependency for a few kilobytes).
+//! the server from the heights `survey::terrain` reads.
+
+use image::{ImageFormat, RgbImage};
 
 /// The pixels a column takes on each side.
 pub const PIXELS: usize = 4;
@@ -25,8 +26,7 @@ pub fn picture(rows: &[Vec<Option<Column>>]) -> Vec<u8> {
         (low.min(height), high.max(height))
     });
     let span = (high - low).max(1) as f32;
-    let mut rgb = vec![0u8; width * PIXELS * depth * PIXELS * 3];
-    let stride = width * PIXELS * 3;
+    let mut picture = RgbImage::new((width * PIXELS) as u32, (depth * PIXELS) as u32);
     for (z, row) in rows.iter().enumerate() {
         for (x, column) in row.iter().enumerate() {
             let Some(column) = column else { continue };
@@ -49,13 +49,17 @@ pub fn picture(rows: &[Vec<Option<Column>>]) -> Vec<u8> {
                     } else {
                         base
                     };
-                    let at = (z * PIXELS + py) * stride + (x * PIXELS + px) * 3;
-                    rgb[at..at + 3].copy_from_slice(&color);
+                    let (x, y) = (x * PIXELS + px, z * PIXELS + py);
+                    picture.put_pixel(x as u32, y as u32, color.into());
                 }
             }
         }
     }
-    png((width * PIXELS) as u32, (depth * PIXELS) as u32, &rgb)
+    let mut png = std::io::Cursor::new(Vec::new());
+    picture
+        .write_to(&mut png, ImageFormat::Png)
+        .expect("a picture is written in memory");
+    png.into_inner()
 }
 
 /// The columns of an answer of `survey::terrain`: its `ground` heights, and water where the
@@ -128,134 +132,32 @@ fn shade(column: &Column, t: f32) -> [u8; 3] {
     [245, 245, 245]
 }
 
-/// An RGB picture as a PNG, its rows stored without compression.
-pub fn png(width: u32, height: u32, rgb: &[u8]) -> Vec<u8> {
-    let mut raw = Vec::with_capacity(rgb.len() + height as usize);
-    let stride = width as usize * 3;
-    for row in rgb.chunks(stride.max(1)).take(height as usize) {
-        raw.push(0); // no filter
-        raw.extend_from_slice(row);
-    }
-    let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
-    let mut header = Vec::new();
-    header.extend_from_slice(&width.to_be_bytes());
-    header.extend_from_slice(&height.to_be_bytes());
-    header.extend_from_slice(&[8, 2, 0, 0, 0]);
-    chunk(&mut out, b"IHDR", &header);
-    chunk(&mut out, b"IDAT", &zlib_stored(&raw));
-    chunk(&mut out, b"IEND", &[]);
-    out
-}
-
-fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
-    out.extend_from_slice(&(data.len() as u32).to_be_bytes());
-    let start = out.len();
-    out.extend_from_slice(kind);
-    out.extend_from_slice(data);
-    let crc = crc32(&out[start..]);
-    out.extend_from_slice(&crc.to_be_bytes());
-}
-
-/// `data` in a zlib stream of stored deflate blocks.
-fn zlib_stored(data: &[u8]) -> Vec<u8> {
-    let mut out = vec![0x78, 0x01];
-    let blocks: Vec<&[u8]> = if data.is_empty() {
-        vec![&[]]
-    } else {
-        data.chunks(0xffff).collect()
-    };
-    let last = blocks.len() - 1;
-    for (index, block) in blocks.into_iter().enumerate() {
-        out.push(u8::from(index == last));
-        let len = block.len() as u16;
-        out.extend_from_slice(&len.to_le_bytes());
-        out.extend_from_slice(&(!len).to_le_bytes());
-        out.extend_from_slice(block);
-    }
-    let (mut a, mut b) = (1u32, 0u32);
-    for byte in data {
-        a = (a + u32::from(*byte)) % 65521;
-        b = (b + a) % 65521;
-    }
-    out.extend_from_slice(&((b << 16) | a).to_be_bytes());
-    out
-}
-
-fn crc32(data: &[u8]) -> u32 {
-    let mut crc = 0xffff_ffffu32;
-    for byte in data {
-        crc ^= u32::from(*byte);
-        for _ in 0..8 {
-            let mask = (crc & 1).wrapping_neg();
-            crc = (crc >> 1) ^ (0xedb8_8320 & mask);
-        }
-    }
-    !crc
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// The bug caught: a map no reader opens (a wrong checksum, a wrong length). The checksums
-    /// are those of the standards, and the PNG of a map is read back, chunk by chunk, its
-    /// checksums right, to the rows of a picture of its size.
+    /// The bug caught: a map no reader opens, or drawn askew. The PNG of a map is read back to a
+    /// picture of its size, each column at its place in its colour.
     #[test]
-    fn the_map_is_a_png_that_reads_back_to_its_size() {
-        // the check values of CRC-32 and of the zlib checksum
-        assert_eq!(crc32(b"123456789"), 0xcbf4_3926);
-        let rows: Vec<Vec<Option<Column>>> = (0..7)
-            .map(|z| {
-                (0..11)
-                    .map(|x| {
-                        (x != 3).then_some(Column {
-                            height: 60 + x + z,
-                            water: z == 0,
-                        })
-                    })
-                    .collect()
+    fn the_map_is_a_png_that_reads_back_to_its_columns() {
+        // on one step of the contours, no line drawn
+        let column = |x: usize, z: usize| {
+            (x != 3).then_some(Column {
+                height: CONTOUR,
+                water: z == 0,
             })
+        };
+        let rows: Vec<Vec<Option<Column>>> = (0..7)
+            .map(|z| (0..11).map(|x| column(x, z)).collect())
             .collect();
-        let png = picture(&rows);
-        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
-        let mut at = 8;
-        let mut header = None;
-        let mut data = Vec::new();
-        while at < png.len() {
-            let len = u32::from_be_bytes(png[at..at + 4].try_into().unwrap()) as usize;
-            let body = &png[at + 4..at + 8 + len];
-            let crc = u32::from_be_bytes(png[at + 8 + len..at + 12 + len].try_into().unwrap());
-            assert_eq!(crc32(body), crc, "the checksum of a chunk");
-            match &body[..4] {
-                b"IHDR" => header = Some(body[4..].to_vec()),
-                b"IDAT" => data.extend_from_slice(&body[4..]),
-                _ => {}
-            }
-            at += 12 + len;
+        let picture = image::load_from_memory(&picture(&rows)).unwrap().to_rgb8();
+        let size = (11 * PIXELS as u32, 7 * PIXELS as u32);
+        assert_eq!(picture.dimensions(), size);
+        for (x, y, pixel) in picture.enumerate_pixels() {
+            let column = column(x as usize / PIXELS, y as usize / PIXELS);
+            let color = column.map_or([0; 3], |column| shade(&column, 0.0));
+            assert_eq!(pixel.0, color, "({x}, {y})");
         }
-        let header = header.expect("a header");
-        let width = u32::from_be_bytes(header[0..4].try_into().unwrap()) as usize;
-        let height = u32::from_be_bytes(header[4..8].try_into().unwrap()) as usize;
-        assert_eq!((width, height), (11 * PIXELS, 7 * PIXELS));
-        // the stored blocks, read back
-        let mut raw = Vec::new();
-        let mut at = 2;
-        loop {
-            let last = data[at] & 1 == 1;
-            let len = u16::from_le_bytes([data[at + 1], data[at + 2]]) as usize;
-            let nlen = u16::from_le_bytes([data[at + 3], data[at + 4]]);
-            assert_eq!(nlen, !(len as u16));
-            raw.extend_from_slice(&data[at + 5..at + 5 + len]);
-            at += 5 + len;
-            if last {
-                break;
-            }
-        }
-        assert_eq!(
-            raw.len(),
-            height * (1 + width * 3),
-            "a filter byte and the pixels a row"
-        );
     }
 
     /// Higher ground is drawn apart from lower ground: the map shows the heights.

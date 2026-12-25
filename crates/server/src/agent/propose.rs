@@ -103,17 +103,7 @@ impl Proposals {
         across: Vec3,
         reply: Reply,
     ) -> Proposal {
-        if let Some(Pending {
-            reply: Some((old, _)),
-            id,
-            ..
-        }) = self.pending.take()
-        {
-            old.send(ok(json!({
-                "proposal": id,
-                "state": "replaced by another proposal before the player chose",
-            })));
-        }
+        self.clear("replaced by another proposal before the player chose");
         self.next += 1;
         let id = self.next;
         let news = proposal_of(chunks, id, &about, &variants, across);
@@ -151,33 +141,24 @@ impl Proposals {
         let Some(pending) = &mut self.pending else {
             return;
         };
-        if pending
+        if let Some((reply, _)) = pending
             .reply
-            .as_ref()
-            .is_some_and(|(_, since)| now.duration_since(*since) >= PROPOSAL_WAIT)
+            .take_if(|(_, since)| now.duration_since(*since) >= PROPOSAL_WAIT)
         {
-            if let Some((reply, _)) = pending.reply.take() {
-                reply.send(waiting(pending.id));
-            }
+            reply.send(waiting(pending.id));
         }
     }
 
-    /// Drops the proposal shown, as the bridge closes: whether there was one.
-    pub fn clear(&mut self) -> bool {
-        match self.pending.take() {
-            Some(Pending { reply, id, .. }) => {
-                if let Some((reply, _)) = reply {
-                    reply.send(ok(json!({ "proposal": id, "state": "the bridge closed" })));
-                }
-                true
-            }
-            None => false,
+    /// Drops the proposal shown, its call answered with `state` if it still waits.
+    pub fn clear(&mut self, state: &str) {
+        if let Some(Pending {
+            reply: Some((reply, _)),
+            id,
+            ..
+        }) = self.pending.take()
+        {
+            reply.send(ok(json!({ "proposal": id, "state": state })));
         }
-    }
-
-    /// The id of the proposal shown.
-    pub fn shown(&self) -> Option<u32> {
-        self.pending.as_ref().map(|pending| pending.id)
     }
 }
 
@@ -431,7 +412,6 @@ mod tests {
         proposals.expire(Instant::now() + PROPOSAL_WAIT);
         let told = answer.try_recv().expect("answered");
         assert_eq!(told["proposal"], news.id);
-        assert_eq!(proposals.shown(), Some(news.id), "still shown");
         let decision = proposals.choose(news.id, None).expect("refused");
         assert!(decision.reply.is_none() && decision.accepted.is_none());
         assert!(decision.line().starts_with(CHOICE_NEWS));

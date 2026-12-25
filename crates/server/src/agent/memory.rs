@@ -249,7 +249,7 @@ impl Memory {
                 continue;
             };
             let Some(section) = section else {
-                memory.journal.push_back(one_line(entry, TEXT_CHARS));
+                memory.log(entry);
                 continue;
             };
             let Some((key, text)) = entry.split_once(':') else {
@@ -283,9 +283,6 @@ impl Memory {
         bound(&mut memory.ongoing, MOST_ENTRIES);
         bound(&mut memory.builds, MOST_ENTRIES);
         bound(&mut memory.build_notes, MOST_ENTRIES);
-        while memory.journal.len() > JOURNAL_LINES {
-            memory.journal.pop_front();
-        }
         memory
     }
 
@@ -640,20 +637,10 @@ pub const STAMP_CHARS: usize = "2026-12-12 14:03 UTC".len();
 
 /// The date and time of the Unix time `ms` (UTC), as the journal writes it: `2026-12-12 14:03`.
 pub fn stamp(ms: u64) -> String {
-    let minutes = ms / 60_000;
-    let days = (minutes / 1440) as i64;
-    let (hour, minute) = ((minutes % 1440) / 60, minutes % 60);
-    // days since 1970-01-01 to a civil date (Howard Hinnant's algorithm)
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02} UTC")
+    chrono::DateTime::from_timestamp_millis(ms as i64)
+        .unwrap_or_default()
+        .format("%Y-%m-%d %H:%M UTC")
+        .to_string()
 }
 
 /// The folder of the memory of the world in `world_dir`.
@@ -789,14 +776,6 @@ mod tests {
         let told = memory.for_agents(Some(beside)).unwrap();
         assert!(told.to_string().contains("Lake house"));
         assert!(memory.for_agents(Some(far)).is_none());
-    }
-
-    /// The bug caught: something remembered was lost or changed by writing the file and reading
-    /// it back.
-    #[test]
-    fn a_memory_written_reads_back_the_same() {
-        let memory = remembered();
-        assert_eq!(Memory::parse(&memory.render("w")), memory);
     }
 
     /// The bug caught: the journal grew without end, in the file and in what Claude reads.

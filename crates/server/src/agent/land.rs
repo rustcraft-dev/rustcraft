@@ -8,10 +8,11 @@ use bevy::platform::collections::{HashMap, HashSet};
 use shared::world::biome::Biomes;
 use shared::world::liquid::Liquid;
 use shared::world::world_edit::MAX_EDIT_CELLS;
-use shared::world::{BlockData, BlockDirection, BlockId, BlockTransparency, ChunkMap};
+use shared::world::{BlockData, BlockDirection, BlockId, ChunkMap};
 use shared::CHUNK_SIZE;
 
 use super::survey::{column, stands_on_ground};
+pub(crate) use crate::world::disasters::eruption::is_plant;
 use crate::world_edit::CellEdit;
 
 /// The most columns a zone holds.
@@ -155,21 +156,17 @@ impl Zone {
     }
 }
 
-/// The distance from `at` to the line through `points`, segment after segment.
+/// The distance from `at` to the line through `points` (two at least), segment after segment.
 pub fn distance_to_line(at: Vec2, points: &[Vec2]) -> f32 {
-    match points {
-        [] => f32::INFINITY,
-        [one] => at.distance(*one),
-        _ => points
-            .windows(2)
-            .map(|pair| {
-                let (a, b) = (pair[0], pair[1]);
-                let along = b - a;
-                let t = ((at - a).dot(along) / along.length_squared().max(1e-6)).clamp(0.0, 1.0);
-                at.distance(a + along * t)
-            })
-            .fold(f32::INFINITY, f32::min),
-    }
+    points
+        .windows(2)
+        .map(|pair| {
+            let (a, b) = (pair[0], pair[1]);
+            let along = b - a;
+            let t = ((at - a).dot(along) / along.length_squared().max(1e-6)).clamp(0.0, 1.0);
+            at.distance(a + along * t)
+        })
+        .fold(f32::INFINITY, f32::min)
 }
 
 /// The ground of a column: its height and block, the top of the water over it, and the highest
@@ -226,13 +223,6 @@ impl Nature {
     pub fn is_ground(&self, id: BlockId) -> bool {
         self.ground.contains(&id)
     }
-}
-
-/// A plant that grows on the ground, which anything replaces: grass, flowers, a snow layer.
-pub fn is_plant(id: BlockId) -> bool {
-    id.get_visibility() == BlockTransparency::Decoration
-        && id.is_replaceable()
-        && id != BlockId::Fire
 }
 
 /// The wood of a tree: a log, the stem of a mushroom, a cactus.
