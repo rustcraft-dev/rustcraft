@@ -90,7 +90,7 @@ pub fn dungeon_guards_system(
 }
 
 /// How far `position` is from the cells of `plan`.
-fn distance_to(plan: &DungeonPlan, position: Vec3) -> f32 {
+pub(super) fn distance_to(plan: &DungeonPlan, position: Vec3) -> f32 {
     let (min, max) = (plan.min.as_vec3(), plan.max.as_vec3() + 1.0);
     position.distance(position.clamp(min, max))
 }

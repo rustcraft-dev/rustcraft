@@ -84,10 +84,6 @@ pub struct Backlog {
 }
 
 impl Backlog {
-    pub fn len(&self) -> usize {
-        self.cells.len()
-    }
-
     pub fn is_empty(&self) -> bool {
         self.cells.is_empty()
     }
@@ -106,14 +102,12 @@ impl Backlog {
     /// Changes the first `CRUSH_CELLS_PER_TICK` cells, but those `kept` keeps (the cells of the
     /// portals, the shields against the blasts) and those that changed since into what the
     /// giant may not break; a block is placed in no cell `occupied` says a player stands in.
-    /// Returns how many it changed.
     pub fn run(
         &mut self,
         chunks: &mut ChunkMap,
         kept: impl Fn(IVec3) -> bool,
         occupied: impl Fn(IVec3) -> bool,
-    ) -> usize {
-        let mut changed = 0;
+    ) {
         for _ in 0..CRUSH_CELLS_PER_TICK.min(self.cells.len()) {
             let Some((cell, change)) = self.cells.pop_front() else {
                 break;
@@ -126,46 +120,28 @@ impl Backlog {
             let free = block.is_none_or(|block| {
                 is_soft(block) && matches!(block.get_hitbox(), BlockHitbox::None)
             });
-            match change {
-                Change::Ignite => {
-                    if free && block != Some(BlockId::Fire) && fire_can_stay(chunks, cell) {
-                        chunks
-                            .set_block(cell, BlockData::new(BlockId::Fire, BlockDirection::Front));
-                        changed += 1;
-                    }
-                    continue;
-                }
-                Change::Place(placed) => {
-                    let room = free || block.is_some_and(is_soft);
-                    if room && !occupied(cell) {
-                        chunks.set_block(cell, BlockData::new(placed, BlockDirection::Front));
-                        changed += 1;
-                    }
-                    continue;
-                }
-                Change::Break(_) | Change::Tread => {}
-            }
-            let Some(block) = block else {
-                continue;
-            };
-            match change {
+            let filled = match change {
                 Change::Break(size) => {
-                    if crushed_from(block).is_some_and(|from| from <= size) {
+                    if crushes(chunks, cell, size) {
                         chunks.remove_block(cell);
-                        changed += 1;
                     }
+                    continue;
                 }
-                Change::Tread => {
-                    if block == BlockId::Grass {
-                        chunks
-                            .set_block(cell, BlockData::new(BlockId::Dirt, BlockDirection::Front));
-                        changed += 1;
-                    }
+                Change::Tread if block == Some(BlockId::Grass) => BlockId::Dirt,
+                Change::Ignite
+                    if free && block != Some(BlockId::Fire) && fire_can_stay(chunks, cell) =>
+                {
+                    BlockId::Fire
                 }
-                Change::Ignite | Change::Place(_) => {}
-            }
+                Change::Place(placed)
+                    if (free || block.is_some_and(is_soft)) && !occupied(cell) =>
+                {
+                    placed
+                }
+                Change::Tread | Change::Ignite | Change::Place(_) => continue,
+            };
+            chunks.set_block(cell, BlockData::new(filled, BlockDirection::Front));
         }
-        changed
     }
 
     /// Sets `cell` alight when its turn comes (`Change::Ignite`).
@@ -226,11 +202,7 @@ pub fn footfall(
                 let mut sunk = 0;
                 while sunk < sink(size) {
                     let below = cell - IVec3::Y * sunk;
-                    let breaks = chunks
-                        .get_block(below)
-                        .and_then(|block| crushed_from(block.id))
-                        .is_some_and(|from| from <= size);
-                    if !breaks {
+                    if !crushes(chunks, below, size) {
                         break;
                     }
                     backlog.push(below, Change::Break(size));

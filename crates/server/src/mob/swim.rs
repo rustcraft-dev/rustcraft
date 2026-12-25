@@ -5,7 +5,7 @@
 
 use bevy::platform::collections::HashMap;
 
-use bevy::math::{ops::atan2, IVec3, Quat, Vec3};
+use bevy::math::{IVec3, Vec3};
 use rand::Rng;
 use shared::{
     messages::PlayerId,
@@ -14,7 +14,7 @@ use shared::{
     TICKS_PER_SECOND,
 };
 
-use super::behavior::{is_in_water, jump, may_move_to, WALK_TICKS};
+use super::behavior::{is_in_water, jump, WALK_TICKS};
 use super::sleep::AwakeMobs;
 
 /// How fast a fish swims about, and darts away, in blocks per second.
@@ -123,9 +123,7 @@ pub fn act(
             let Some(threat) = threat.filter(|t| t.distance(mob.position) < CALM_DISTANCE) else {
                 return hover(mob, rng);
             };
-            if mob.action_ticks > 0 {
-                mob.action_ticks -= 1;
-            }
+            mob.action_ticks = mob.action_ticks.saturating_sub(1);
             let away = (mob.position - threat).normalize_or_zero();
             if !swim_towards(mob, chunks, away, DART_SPEED * delta) {
                 // Cornered: anywhere else
@@ -180,21 +178,7 @@ pub(super) fn in_water_at(mob: &ServerMob, chunks: &ChunkMap, position: Vec3) ->
 /// Swims `distance` along `direction`, turned towards it, if it stays in the water and nothing is
 /// in its way; else along the level, or up or down only. Returns whether it moved.
 fn swim_towards(mob: &mut ServerMob, chunks: &ChunkMap, direction: Vec3, distance: f32) -> bool {
-    let step = direction * distance;
-    for step in [step, step.with_y(0.0), Vec3::Y * step.y] {
-        if step.length_squared() < 1e-8 {
-            continue;
-        }
-        let moved = mob.position + step;
-        if in_water_at(mob, chunks, moved) && may_move_to(mob, chunks, moved) {
-            mob.position = moved;
-            if step.x != 0.0 || step.z != 0.0 {
-                mob.rotation = Quat::from_rotation_y(atan2(step.x, step.z));
-            }
-            return true;
-        }
-    }
-    false
+    super::sea_life::swim_by(mob, chunks, direction * distance, true)
 }
 
 /// A fish out of the water hops, towards the nearest water within `WATER_SEARCH` if there is

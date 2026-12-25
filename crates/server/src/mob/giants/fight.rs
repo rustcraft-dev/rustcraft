@@ -229,16 +229,15 @@ pub fn throw_velocity(from: Vec3, at: Vec3, (across, up): (f32, f32), scale: f32
 
 /// A `blow` of a giant of `kind` and `scale`: each player `reaches` holds for and not struck yet
 /// in this act takes `base` damage (`damage`) and is thrown away from `from`
-/// (`throw_velocity`). Returns how many it struck.
+/// (`throw_velocity`).
 pub fn strike(
     around: &mut Around,
     fight: &mut Fight,
     (kind, scale, blow): (MobKind, f32, GiantBlow),
     reaches: impl Fn(&Player) -> bool,
     (base, from, throw): (f32, Vec3, (f32, f32)),
-) -> usize {
+) {
     let points = damage(base, scale, around.difficulty);
-    let mut struck = 0;
     for player in around.players.values_mut() {
         if !is_prey(player) || fight.struck.contains(&player.id) || !reaches(player) {
             continue;
@@ -246,9 +245,7 @@ pub fn strike(
         fight.struck.push(player.id);
         player.hurt(points, DamageSource::Giant(kind, blow));
         player.launch(throw_velocity(from, player.position, throw, scale));
-        struck += 1;
     }
-    struck
 }
 
 /// Whether `player`'s box comes within `radius` of `point`.

@@ -167,9 +167,7 @@ pub(super) fn step(
         _ => fight::prey(mob, fight, around, forget),
     };
     let Some(prey) = prey else {
-        if fight.grounded {
-            fight.grounded = false;
-        }
+        fight.grounded = false;
         if let Act::Plays(_) = fight.act {
             fight.calm(mob);
         }
@@ -549,10 +547,8 @@ fn fall(id: MobId, mob: &mut ServerMob, giant: &mut Giant, fight: &mut Fight, ar
         _ => None,
     };
     if fight.act != Act::Dying {
-        let drift = giant.mind.speed;
         fight.begin(Act::Dying, giant, GiantPose::Fall);
         fight.stage = 0;
-        giant.mind.speed = drift;
         giant.aim = Vec3::ZERO;
         let height = floor.map_or(0.0, |floor| feet.y - floor);
         let time = FALL_CRASH * tempo;

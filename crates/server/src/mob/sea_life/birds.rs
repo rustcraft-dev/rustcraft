@@ -88,7 +88,6 @@ pub fn act(
         if flee(mob, chunks, players, speed, delta) {
             return;
         }
-        mob.prey = None;
         take_off(mob, chunks, rng);
         return;
     }
@@ -206,14 +205,6 @@ fn resting(mob: &ServerMob, chunks: &ChunkMap) -> bool {
     under(chunks, feet + Vec3::Y * 0.5).is_some_and(|(top, _)| (feet.y - top).abs() < 0.5)
 }
 
-/// The nearest living player within `within` of `mob`.
-fn player_within(mob: &ServerMob, players: &HashMap<PlayerId, Player>, within: f32) -> bool {
-    players
-        .values()
-        .filter(|player| !player.is_dead() && !player.game_mode.is_spectator())
-        .any(|player| player.position.distance(mob.position) < within)
-}
-
 // The gull
 
 fn gull(
@@ -256,7 +247,7 @@ fn gull(
             if mob.action != MobAction::Idle
                 || mob.action_ticks == 0
                 || !resting(mob, chunks)
-                || player_within(mob, players, TAKE_OFF_DISTANCE)
+                || super::nearest_within(mob, players, TAKE_OFF_DISTANCE).is_some()
             {
                 take_off(mob, chunks, rng);
             }

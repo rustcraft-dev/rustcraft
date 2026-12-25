@@ -37,7 +37,7 @@ use std::ops::Range;
 use bevy::math::{ops::atan2, IVec3, Quat, Vec3};
 use bevy::platform::collections::HashMap;
 use bevy_ecs::system::{Res, ResMut};
-use rand::Rng;
+use rand::{seq::SliceRandom, Rng};
 use shared::{
     messages::PlayerId,
     players::{movement::is_terrain_loaded, Player},
@@ -211,6 +211,11 @@ fn swim_to(mob: &mut ServerMob, chunks: &ChunkMap, to: Vec3, distance: f32, flat
         return false;
     }
     let step = towards.normalize() * distance.min(towards.length());
+    swim_by(mob, chunks, step, flat)
+}
+
+/// `swim_to`, by `step`.
+pub(super) fn swim_by(mob: &mut ServerMob, chunks: &ChunkMap, step: Vec3, flat: bool) -> bool {
     for step in [step, step.with_y(0.0), Vec3::Y * step.y] {
         if step.length_squared() < 1e-8 {
             continue;
@@ -325,7 +330,7 @@ fn dolphin(
     delta: f32,
     rng: &mut impl Rng,
 ) {
-    let near_surface = |share: &mut dyn FnMut(Range<f32>) -> f32, w: Water| {
+    let near_surface = |w: Water, share: &mut dyn FnMut(Range<f32>) -> f32| {
         share(w.at(0.75).max(w.high - 2.5)..w.high)
     };
     // Back from a leap, its back is still above the surface, where no step of the swim fits it:
@@ -342,14 +347,7 @@ fn dolphin(
         if flee(mob, chunks, players, water, DOLPHIN_FLEE, delta, rng) {
             return;
         }
-        let spot = spot_around(
-            mob,
-            chunks,
-            mob.position,
-            8.0..16.0,
-            |w, r| near_surface(r, w),
-            rng,
-        );
+        let spot = spot_around(mob, chunks, mob.position, 8.0..16.0, near_surface, rng);
         return head_for(mob, spot);
     }
     // a swimmer or a boat near catches its eye, when it is not resting from the last
@@ -368,14 +366,7 @@ fn dolphin(
             }
             None => {
                 mob.attack_wait = rng.gen_range(ESCORT_REST);
-                let spot = spot_around(
-                    mob,
-                    chunks,
-                    mob.position,
-                    10.0..18.0,
-                    |w, r| near_surface(r, w),
-                    rng,
-                );
+                let spot = spot_around(mob, chunks, mob.position, 10.0..18.0, near_surface, rng);
                 head_for(mob, spot);
                 return;
             }
@@ -385,7 +376,7 @@ fn dolphin(
             // on ahead, bending its way
             let yaw = yaw_of(mob) + rng.gen_range(-1.0..1.0);
             let ahead = mob.position + Vec3::new(yaw.sin(), 0.0, yaw.cos()) * 8.0;
-            let spot = spot_around(mob, chunks, ahead, 2.0..8.0, |w, r| near_surface(r, w), rng);
+            let spot = spot_around(mob, chunks, ahead, 2.0..8.0, near_surface, rng);
             head_for(mob, spot);
             if mob.action == MobAction::Idle {
                 mob.action = MobAction::Walk;
@@ -619,24 +610,9 @@ fn manta(
     // a long leg on, bending gently, through the mid water
     let yaw = yaw_of(mob) + rng.gen_range(-0.8..0.8);
     let ahead = mob.position + Vec3::new(yaw.sin(), 0.0, yaw.cos()) * 14.0;
-    let spot = spot_around(
-        mob,
-        chunks,
-        ahead,
-        0.0..6.0,
-        |w, r| r(w.at(0.3)..w.at(0.7)),
-        rng,
-    )
-    .or_else(|| {
-        spot_around(
-            mob,
-            chunks,
-            mob.position,
-            6.0..14.0,
-            |w, r| r(w.at(0.3)..w.at(0.7)),
-            rng,
-        )
-    });
+    let band = |w: Water, r: &mut dyn FnMut(Range<f32>) -> f32| r(w.at(0.3)..w.at(0.7));
+    let spot = spot_around(mob, chunks, ahead, 0.0..6.0, band, rng)
+        .or_else(|| spot_around(mob, chunks, mob.position, 6.0..14.0, band, rng));
     head_for(mob, spot);
     if mob.action == MobAction::Idle {
         mob.action = MobAction::Walk;
@@ -1101,7 +1077,7 @@ pub fn spawning_system(
     shared::perf_scope!("server.mobs.sea_life");
     let spawning = crate::world::rules::rules_of(rules.as_deref()).mob_spawning;
     let map = world_map.as_mut();
-    despawn_far(map);
+    despawn_far(map, MobKind::is_sea_creature, DESPAWN_DISTANCE);
     if spawning {
         let temperature = |x: i32, z: i32| {
             generator.as_ref().map_or(0.0, |generator| {
@@ -1115,17 +1091,17 @@ pub fn spawning_system(
     }
 }
 
-/// Takes away the wild creatures of the sea (not hatched nor summoned: `ServerMob::hatched`)
-/// farther than `DESPAWN_DISTANCE` from every player.
-fn despawn_far(map: &mut ServerWorldMap) {
+/// Takes away the wild mobs (not hatched nor summoned: `ServerMob::hatched`) of the kinds
+/// `is_kind` tells farther than `distance` from every player.
+pub(super) fn despawn_far(map: &mut ServerWorldMap, is_kind: fn(MobKind) -> bool, distance: f32) {
     let globes = map.chunks.globes();
     let players: Vec<Vec3> = map.players.values().map(|player| player.position).collect();
     map.mobs.retain(|_, mob| {
-        !mob.kind.is_sea_creature()
+        !is_kind(mob.kind)
             || mob.hatched.is_some()
             || players
                 .iter()
-                .any(|&player| globes.distance(mob.position, player) <= DESPAWN_DISTANCE)
+                .any(|&player| globes.distance(mob.position, player) <= distance)
     });
 }
 
@@ -1182,7 +1158,7 @@ pub fn spawn_around_players(
         place.day = day(spot);
         place.offshore =
             place.depth >= SHARK_DEPTH && offshore(&map.chunks, x, surface, z, place.depth);
-        let Some(kind) = pick(&suited(&place), rng) else {
+        let Ok(&(kind, _)) = suited(&place).choose_weighted(rng, |&(_, weight)| weight) else {
             continue;
         };
         let spot = Vec3::new(x as f32 + 0.5, surface as f32, z as f32 + 0.5);
@@ -1220,23 +1196,6 @@ pub fn spawn_around_players(
             super::add_mob(&mut map.mobs, &mut map.changed_mobs, creature);
         }
     }
-}
-
-/// The kind a roll picks among `kinds`, by their weights.
-fn pick(kinds: &[(MobKind, u32)], rng: &mut impl Rng) -> Option<MobKind> {
-    let total: u32 = kinds.iter().map(|&(_, weight)| weight).sum();
-    if total == 0 {
-        return None;
-    }
-    let mut roll = rng.gen_range(0..total);
-    kinds.iter().find_map(|&(kind, weight)| {
-        if roll < weight {
-            Some(kind)
-        } else {
-            roll -= weight;
-            None
-        }
-    })
 }
 
 /// A group of `size` of `kind` around the column of `spot` (whose y is its surface): each where

@@ -24,7 +24,7 @@
 
 use bevy::platform::collections::{HashMap, HashSet};
 
-use bevy::math::{IVec2, IVec3, Vec3};
+use bevy::math::{IVec2, Vec3};
 use bevy_ecs::system::{Res, ResMut};
 use bevy_renet::RenetServer;
 use rand::Rng;
@@ -36,6 +36,7 @@ use shared::world::{BlockHitbox, ChunkMap, MobAction, MobId, MobKind, MobTarget,
 
 use super::behavior::may_move_to;
 use super::combat::{drop_loot, loot};
+use super::guards::distance_to;
 use super::hostile::{chase_to, distance, eyes, face, melee, prey, stand, ATTACK_SHOW_TICKS};
 use super::path::Pathing;
 use crate::network::extensions::SendGameMessageExtension;
@@ -89,21 +90,11 @@ pub fn guardian_of(structure: &str) -> Option<MobKind> {
 
 pub use shared::world::meta::GuardianPlace;
 
-/// A guardian that may appear: its place, its kind, and the corners of its structure.
+/// A guardian that may appear: its place and its kind.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Site {
     pub place: GuardianPlace,
     pub kind: MobKind,
-    pub min: IVec3,
-    pub max: IVec3,
-}
-
-impl Site {
-    /// How far `position` is from the cells of its structure.
-    fn distance(&self, position: Vec3) -> f32 {
-        let (min, max) = (self.min.as_vec3(), self.max.as_vec3() + 1.0);
-        position.distance(position.clamp(min, max))
-    }
 }
 
 /// A structure wakes its guardian while a player is this close to it, in blocks.
@@ -205,17 +196,14 @@ pub fn sites_near(generator: &WorldGenerator, position: Vec3, reach: f32) -> Vec
                 let Some(feet) = plan.guardian else {
                     continue;
                 };
-                let site = Site {
-                    place: GuardianPlace {
-                        structure: kind.name().to_string(),
-                        feet,
-                    },
-                    kind: guardian,
-                    min: plan.min,
-                    max: plan.max,
-                };
-                if site.distance(position) <= reach {
-                    sites.push(site);
+                if distance_to(&plan, position) <= reach {
+                    sites.push(Site {
+                        place: GuardianPlace {
+                            structure: kind.name().to_string(),
+                            feet,
+                        },
+                        kind: guardian,
+                    });
                 }
             }
         }
@@ -327,8 +315,6 @@ fn raise(map: &mut ServerWorldMap) {
         .values()
         .copied()
         .chain(hatched)
-        .collect::<Vec<_>>()
-        .into_iter()
         .filter(|id| {
             map.mobs.get(id).is_some_and(|mob| {
                 mob.kind == MobKind::Dunecaller
@@ -740,6 +726,7 @@ fn hurl(mob: &mut ServerMob, chunks: &ChunkMap, player: &Player, reach: f32) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::math::IVec3;
     use bevy::prelude::Transform;
     use shared::world::{BlockData, BlockDirection, BlockId};
 
@@ -966,8 +953,6 @@ mod tests {
                 feet: IVec3::new(0, 1, 0),
             },
             kind: MobKind::HollowKing,
-            min: IVec3::new(-5, 0, -5),
-            max: IVec3::new(5, 4, 5),
         };
         let mut rng = shared::dice::rng();
         assert!(step(&mut map, std::slice::from_ref(&site), &mut rng).is_empty());
@@ -1117,8 +1102,6 @@ mod tests {
                 feet: IVec3::new(0, 1, 0),
             },
             kind: MobKind::Thornwarden,
-            min: IVec3::new(-5, 0, -5),
-            max: IVec3::new(5, 4, 5),
         };
         let mut rng = shared::dice::rng();
         step(&mut map, std::slice::from_ref(&site), &mut rng);

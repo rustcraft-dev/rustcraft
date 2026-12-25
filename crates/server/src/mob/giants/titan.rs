@@ -280,13 +280,12 @@ fn attack(
                 let fist = point(fist_at(fight.seconds(tempo)));
                 let radius = FIST * scale;
                 around.crush(|chunks, backlog| crush::ball(chunks, backlog, fist, radius, size));
-                let from = feet;
                 fight::strike(
                     around,
                     fight,
                     (kind, scale, GiantBlow::Sweep),
                     |player: &Player| fight::within(player, fist, radius + 0.5),
-                    (SWEEP_DAMAGE, from, SWEEP_THROW),
+                    (SWEEP_DAMAGE, feet, SWEEP_THROW),
                 );
             }
             SWEEP

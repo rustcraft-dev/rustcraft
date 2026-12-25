@@ -353,7 +353,7 @@ pub fn giants_system(mut world_map: ResMut<ServerWorldMap>, rules: Option<Res<Wo
         .chunks
         .portals()
         .iter()
-        .flat_map(|portal| portal.cells().collect::<Vec<_>>())
+        .flat_map(|portal| portal.cells())
         .collect();
     let ServerWorldMap {
         chunks,
@@ -825,9 +825,6 @@ pub fn broadcast_quakes_system(
         server.send_game_message(player, message);
     }
     let quakes = std::mem::take(&mut world_map.giants.quakes);
-    if quakes.is_empty() {
-        return;
-    }
     let most = (GIANT_VIEW_MAX * CHUNK_SIZE) as f32;
     for quake in quakes {
         let Ok(message) = quake.encode() else {
@@ -895,14 +892,10 @@ mod tests {
         ticks: u32,
         mut each: impl FnMut(&ServerWorldMap),
     ) -> ServerWorldMap {
-        let mut world = World::new();
-        world.insert_resource(map);
-        world.insert_resource(rules);
-        for _ in 0..ticks {
-            world.run_system_once(giants_system).unwrap();
-            each(world.resource::<ServerWorldMap>());
-        }
-        world.remove_resource::<ServerWorldMap>().unwrap()
+        run_until(map, rules, ticks, |map| {
+            each(map);
+            false
+        })
     }
 
     /// Ticks enough for a titan of `size` to cover its first step and more.

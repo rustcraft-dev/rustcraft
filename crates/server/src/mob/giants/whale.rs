@@ -33,6 +33,7 @@ use shared::WORLD_TICKS_PER_SECOND;
 use super::fight::{self, Act, Around, Dying, FallClip, Fight};
 use super::{wrap, yaw_of};
 use crate::init::ServerTime;
+use crate::mob::sea_life::despawn_far;
 use crate::world::data::ServerWorldMap;
 
 /// The size of a calf born with its mother (`spawning_system`) or summoned as a baby, in
@@ -316,9 +317,7 @@ pub(super) fn step(
         // it rolls over and is gone
         return fight::dying(mob, giant, fight, &FALL) == Dying::Over;
     }
-    if fight.act != Act::Calm {
-        fight.act = Act::Calm;
-    }
+    fight.act = Act::Calm;
     let kind = mob.kind;
     let scale = giant.scale(kind);
     let cruise = kind.walk_speed() * scale.max(0.1).powf(0.4);
@@ -783,10 +782,7 @@ pub const DESPAWN_DISTANCE: f32 = (super::GIANT_VIEW_MAX * shared::CHUNK_SIZE) a
 /// all around it within `OPEN_RADIUS`. Returns the surface and the floor under `at`.
 pub fn open_sea(chunks: &ChunkMap, at: Vec3) -> Option<(f32, f32)> {
     // the surface of the water under the point, looked for from its height down
-    let top = (0..64)
-        .map(|down| at.y - down as f32)
-        .find(|&y| water_column(chunks, at, y).is_some())?;
-    let (surface, floor) = water_column(chunks, at, top)?;
+    let (surface, floor) = (0..64).find_map(|down| water_column(chunks, at, at.y - down as f32))?;
     if surface - floor < SPAWN_DEPTH {
         return None;
     }
@@ -856,24 +852,10 @@ pub fn spawning_system(
     shared::perf_scope!("server.mobs.whales");
     let spawning = crate::world::rules::rules_of(rules.as_deref()).mob_spawning;
     let map = world_map.as_mut();
-    despawn_far(map);
+    despawn_far(map, MobKind::is_sea_giant, DESPAWN_DISTANCE);
     if spawning {
         spawn_around_players(map, &mut shared::dice::rng());
     }
-}
-
-/// Takes away the wild whales (not hatched nor summoned: `ServerMob::hatched`) farther than
-/// `DESPAWN_DISTANCE` from every player.
-fn despawn_far(map: &mut ServerWorldMap) {
-    let globes = map.chunks.globes();
-    let players: Vec<Vec3> = map.players.values().map(|player| player.position).collect();
-    map.mobs.retain(|_, mob| {
-        !mob.kind.is_sea_giant()
-            || mob.hatched.is_some()
-            || players
-                .iter()
-                .any(|&player| globes.distance(mob.position, player) <= DESPAWN_DISTANCE)
-    });
 }
 
 /// Gives each player its chance of whales (`spawning_system`).
@@ -995,10 +977,6 @@ mod tests {
         world.remove_resource::<ServerWorldMap>().unwrap()
     }
 
-    fn seconds(seconds: f32) -> u32 {
-        ticks(seconds)
-    }
-
     fn adult() -> f32 {
         MobKind::Whale.native_size().unwrap()
     }
@@ -1008,7 +986,7 @@ mod tests {
         // headed straight for the shore, it turns away from the shallows
         let mut whale = whale_at(0.5, 0.5, adult());
         whale.rotation = Quat::from_rotation_y(PI / 2.0);
-        let map = run(sea(vec![whale]), seconds(240.0), |map| {
+        let map = run(sea(vec![whale]), ticks(240.0), |map| {
             let whale = &map.mobs[&1];
             // the water under it: its middle is out of it through a breach
             let probe = whale.position.y.min(SURFACE as f32 - 1.5);
@@ -1034,7 +1012,7 @@ mod tests {
         let shallow = (DEEP + SHELF) as f32 / 2.0;
         whale.position = Vec3::new(shallow, SURFACE as f32 - 2.0, 0.5);
         whale.rotation = Quat::from_rotation_y(PI / 2.0);
-        let map = run(sea(vec![whale]), seconds(60.0), |_| {});
+        let map = run(sea(vec![whale]), ticks(60.0), |_| {});
         let whale = &map.mobs[&1];
         assert!(
             whale.position.x < DEEP as f32,
@@ -1057,7 +1035,7 @@ mod tests {
         let whale = map.mobs.get_mut(&1).unwrap();
         crate::mob::combat::wound(whale, 7, 1, Vec3::ZERO);
         let start = map.mobs[&1].position;
-        let map = run(map, seconds(20.0), |map| {
+        let map = run(map, ticks(20.0), |map| {
             assert_eq!(map.players[&7].health, health, "it hurt the player");
             assert!(
                 !matches!(map.mobs[&1].target, MobTarget::Player(_)),
@@ -1078,7 +1056,7 @@ mod tests {
         let calf = whale_at(12.0, 0.5, CALF_SIZE);
         let mut farthest: f32 = 0.0;
         let reach = adult();
-        run(sea(vec![mother, calf]), seconds(300.0), |map| {
+        run(sea(vec![mother, calf]), ticks(300.0), |map| {
             let (mother, calf) = (&map.mobs[&1], &map.mobs[&2]);
             farthest = farthest.max(mother.position.distance(calf.position));
             assert!(
@@ -1095,7 +1073,7 @@ mod tests {
         let mut blew = false;
         let mut back_out = false;
         let longest = BREATH_EVERY.end + 30.0;
-        run(sea(vec![whale]), seconds(longest), |map| {
+        run(sea(vec![whale]), ticks(longest), |map| {
             let whale = &map.mobs[&1];
             let giant = whale.giant.as_ref().unwrap();
             blew |= giant.pose == GiantPose::Spout;
@@ -1157,7 +1135,7 @@ mod tests {
             ..Default::default()
         };
         map.players.insert(player.id, player);
-        despawn_far(&mut map);
+        despawn_far(&mut map, MobKind::is_sea_giant, DESPAWN_DISTANCE);
         assert!(!map.mobs.contains_key(&1));
         assert!(map.mobs.contains_key(&2));
     }

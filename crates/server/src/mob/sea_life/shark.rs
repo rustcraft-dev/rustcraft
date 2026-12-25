@@ -136,7 +136,6 @@ fn prey_near(
 /// and in water deep enough for a shark, and not riding (a boat keeps one safe).
 pub fn is_prey(player: &Player, chunks: &ChunkMap) -> bool {
     !player.is_dead()
-        && !player.game_mode.is_spectator()
         && player.game_mode.takes_damage()
         && player.riding.is_none()
         && deep_enough(chunks, player.position)
@@ -267,16 +266,10 @@ fn lunge(
     let at = player.position;
     let bite = Strike {
         damage: difficulty.strike_damage(BITE.damage),
-        reach: BITE.reach,
+        reach: BITE.reach + mob.width / 2.0,
         ..BITE
     };
-    if difficulty.has_hostiles()
-        && super::super::hostile::distance(mob, player) <= bite.reach + mob.width / 2.0
-    {
-        let bite = Strike {
-            reach: bite.reach + mob.width / 2.0,
-            ..bite
-        };
+    if difficulty.has_hostiles() && super::super::hostile::distance(mob, player) <= bite.reach {
         mob.attack_wait = 0;
         super::super::hostile::strike_in_reach(mob, player, &bite);
         return rest_away(mob, chunks, Some(at), rng);
