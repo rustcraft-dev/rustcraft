@@ -582,16 +582,6 @@ mod tests {
         }
     }
 
-    /// The ids of the vehicles of `world_map`.
-    fn ids(world_map: &ServerWorldMap) -> Vec<VehicleId> {
-        world_map
-            .chunks
-            .vehicles()
-            .iter()
-            .map(|(id, _)| id)
-            .collect()
-    }
-
     /// The bug caught: the plateau beside the spawn, or below or over its ground.
     #[test]
     fn the_plateau_is_at_the_spawn_of_the_world() {
@@ -804,9 +794,9 @@ mod tests {
         let mut world_map = world(16, 32);
         build(&mut world_map);
         assert_eq!(world_map.trains.trains.len(), 1);
-        let held = ids(&world_map)
-            .into_iter()
-            .filter(|id| world_map.trains.trains[0].holds(*id))
+        let vehicles = world_map.chunks.vehicles().iter();
+        let held = vehicles
+            .filter(|(id, _)| world_map.trains.trains[0].holds(*id))
             .count();
         assert_eq!(held, READY_CARS.len());
     }

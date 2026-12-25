@@ -542,6 +542,11 @@ impl Vehicle {
     /// over: what a break cut off. None when the
     /// grid holds together.
     pub fn split_off(&mut self) -> Vec<Vehicle> {
+        self.split_off_at_most(usize::MAX)
+    }
+
+    /// `split_off`, for `room` parts at most: the others stay in the grid.
+    pub fn split_off_at_most(&mut self, room: usize) -> Vec<Vehicle> {
         let blocks: BTreeMap<[i32; 3], BlockData> = self
             .blocks()
             .map(|(cell, block)| (cell.to_array(), block))
@@ -579,6 +584,7 @@ impl Vehicle {
             .max_by_key(|&i| (piloted(&parts[i]), parts[i].len(), std::cmp::Reverse(i)))
             .expect("two parts");
         parts.remove(kept);
+        parts.truncate(room);
         self.cut_out(parts)
     }
 

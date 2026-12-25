@@ -109,7 +109,7 @@ fn print_world(map: &ServerWorldMap, physics: &VehiclePhysics) {
         "{} vehicles ({blocks} blocks, {anchored} anchored, {rails} on rails, {resting} resting: \
          {frozen} frozen, {asleep} asleep), {} terrain chunks solid",
         vehicles.len(),
-        physics.terrain_chunks()
+        physics.terrain.len()
     );
 }
 

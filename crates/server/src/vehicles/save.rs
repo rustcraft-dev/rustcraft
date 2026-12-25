@@ -753,30 +753,43 @@ mod tests {
         assert!(loaded.vehicles().get(VehicleId(5)).is_some());
     }
 
+    /// `vehicle` as the old formats keep it: anchored and still, 800 of fuel in its tank.
+    fn saved(id: u64, vehicle: &Vehicle, numbers: &SavedNumbers) -> SavedVehicle {
+        SavedVehicle {
+            id: VehicleId(id),
+            chunks: vehicle
+                .chunks()
+                .into_iter()
+                .map(|(pos, chunk)| (pos, numbers.blocks.write(&chunk)))
+                .collect(),
+            pose: vehicle.pose,
+            velocity: Vec3::ZERO,
+            spin: Vec3::ZERO,
+            anchored: true,
+            fuel: 800.0,
+        }
+    }
+
+    /// The world read from a file of vehicles that holds `old`.
+    fn read_back(old: &impl serde::Serialize, numbers: &SavedNumbers) -> ChunkMap {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(tmp.path().join(VEHICLES_FILE), shared::encode_stored(old)).unwrap();
+        let mut loaded = ChunkMap::default();
+        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks).unwrap();
+        loaded
+    }
+
     /// The bug caught: the vehicles of a world saved before the containers aboard lost at its
     /// first load, or under the Earth of another land.
     #[test]
     fn the_vehicles_of_a_file_saved_before_the_holds_are_still_read() {
-        let tmp = tempfile::tempdir().unwrap();
         let numbers = SavedNumbers::open(None, None);
         let planks = BlockData::new(BlockId::OakPlanks, BlockDirection::Front);
         let vehicle = Vehicle::from_blocks([(IVec3::ZERO, planks)], VehiclePose::default());
         let old = StoredVehiclesV4 {
             version: VERSION_4,
             vehicles: vec![StoredVehicle {
-                saved: SavedVehicle {
-                    id: VehicleId(3),
-                    chunks: vehicle
-                        .chunks()
-                        .into_iter()
-                        .map(|(pos, chunk)| (pos, numbers.blocks.write(&chunk)))
-                        .collect(),
-                    pose: vehicle.pose,
-                    velocity: Vec3::ZERO,
-                    spin: Vec3::ZERO,
-                    anchored: true,
-                    fuel: 800.0,
-                },
+                saved: saved(3, &vehicle, &numbers),
                 ergol: 0.0,
                 gear_held: true,
                 chute_open: false,
@@ -784,9 +797,7 @@ mod tests {
             }],
             sky_anchors: vec![IVec2::new(4, -5)],
         };
-        std::fs::write(tmp.path().join(VEHICLES_FILE), shared::encode_stored(&old)).unwrap();
-        let mut loaded = ChunkMap::default();
-        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks).unwrap();
+        let loaded = read_back(&old, &numbers);
         let vehicle = loaded.vehicles().get(VehicleId(3)).expect("loaded");
         assert_eq!(vehicle.block(IVec3::ZERO), Some(&planks));
         assert_eq!(vehicle.sky_anchor, IVec2::new(4, -5));
@@ -797,34 +808,19 @@ mod tests {
     /// load, with their ergol.
     #[test]
     fn the_vehicles_of_a_file_saved_before_the_devices_cells_are_still_read() {
-        let tmp = tempfile::tempdir().unwrap();
         let numbers = SavedNumbers::open(None, None);
         let planks = BlockData::new(BlockId::OakPlanks, BlockDirection::Front);
         let vehicle = Vehicle::from_blocks([(IVec3::ZERO, planks)], VehiclePose::default());
         let old = StoredVehiclesV2 {
             version: VERSION_2,
             vehicles: vec![StoredVehicleV2 {
-                saved: SavedVehicle {
-                    id: VehicleId(3),
-                    chunks: vehicle
-                        .chunks()
-                        .into_iter()
-                        .map(|(pos, chunk)| (pos, numbers.blocks.write(&chunk)))
-                        .collect(),
-                    pose: vehicle.pose,
-                    velocity: Vec3::ZERO,
-                    spin: Vec3::ZERO,
-                    anchored: true,
-                    fuel: 800.0,
-                },
+                saved: saved(3, &vehicle, &numbers),
                 ergol: 2.5,
                 gear_held: true,
                 chute_open: false,
             }],
         };
-        std::fs::write(tmp.path().join(VEHICLES_FILE), shared::encode_stored(&old)).unwrap();
-        let mut loaded = ChunkMap::default();
-        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks).unwrap();
+        let loaded = read_back(&old, &numbers);
         let vehicle = loaded.vehicles().get(VehicleId(3)).expect("loaded");
         assert!(vehicle.anchored && vehicle.gear_held);
         assert_eq!(vehicle.fuel, 800.0);
@@ -835,7 +831,6 @@ mod tests {
     /// load, or with their batteries empty, or under the Earth of another land.
     #[test]
     fn the_vehicles_of_a_file_saved_before_the_solar_system_are_still_read() {
-        let tmp = tempfile::tempdir().unwrap();
         let numbers = SavedNumbers::open(None, None);
         let battery = BlockData::new(BlockId::Battery, BlockDirection::Front);
         let pose = VehiclePose::at(Vec3::new(5000.0, 80.0, -9000.0));
@@ -847,28 +842,14 @@ mod tests {
         let old = StoredVehiclesV3 {
             version: VERSION_3,
             vehicles: vec![StoredVehicle {
-                saved: SavedVehicle {
-                    id: VehicleId(3),
-                    chunks: vehicle
-                        .chunks()
-                        .into_iter()
-                        .map(|(pos, chunk)| (pos, numbers.blocks.write(&chunk)))
-                        .collect(),
-                    pose,
-                    velocity: Vec3::ZERO,
-                    spin: Vec3::ZERO,
-                    anchored: true,
-                    fuel: 800.0,
-                },
+                saved: saved(3, &vehicle, &numbers),
                 ergol: 0.0,
                 gear_held: true,
                 chute_open: false,
                 power_cells: vec![(IVec3::ZERO, charge)],
             }],
         };
-        std::fs::write(tmp.path().join(VEHICLES_FILE), shared::encode_stored(&old)).unwrap();
-        let mut loaded = ChunkMap::default();
-        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks).unwrap();
+        let loaded = read_back(&old, &numbers);
         let vehicle = loaded.vehicles().get(VehicleId(3)).expect("loaded");
         assert!(vehicle.anchored && vehicle.gear_held);
         assert_eq!(vehicle.grid.power_cell(IVec3::ZERO), Some(&charge));
@@ -878,31 +859,16 @@ mod tests {
     /// The bug caught: the vehicles of a world saved before the ergol lost at its first load.
     #[test]
     fn the_vehicles_of_a_file_saved_before_the_ergol_are_still_read() {
-        let tmp = tempfile::tempdir().unwrap();
         let numbers = SavedNumbers::open(None, None);
         let planks = BlockData::new(BlockId::OakPlanks, BlockDirection::Front);
         let vehicle = Vehicle::from_blocks([(IVec3::ZERO, planks)], VehiclePose::default());
         let old = SavedVehicles {
-            vehicles: [VehicleId(3), VehicleId(4)]
+            vehicles: [3, 4]
                 .into_iter()
-                .map(|id| SavedVehicle {
-                    id,
-                    chunks: vehicle
-                        .chunks()
-                        .into_iter()
-                        .map(|(pos, chunk)| (pos, numbers.blocks.write(&chunk)))
-                        .collect(),
-                    pose: vehicle.pose,
-                    velocity: Vec3::ZERO,
-                    spin: Vec3::ZERO,
-                    anchored: true,
-                    fuel: 800.0,
-                })
+                .map(|id| saved(id, &vehicle, &numbers))
                 .collect(),
         };
-        std::fs::write(tmp.path().join(VEHICLES_FILE), shared::encode_stored(&old)).unwrap();
-        let mut loaded = ChunkMap::default();
-        load_vehicles(tmp.path(), &mut loaded, &numbers.blocks).unwrap();
+        let loaded = read_back(&old, &numbers);
         for id in [VehicleId(3), VehicleId(4)] {
             let vehicle = loaded.vehicles().get(id).expect("loaded");
             assert!(vehicle.anchored && !vehicle.gear_held);

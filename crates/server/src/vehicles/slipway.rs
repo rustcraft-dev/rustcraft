@@ -68,9 +68,6 @@ pub fn slide(
             way += down;
         }
     }
-    if bottom == 0.0 {
-        return Vec3::ZERO;
-    }
     let g = gravity_at(chunks, centre).length();
     way / bottom * mass * g * SLOPE
 }
