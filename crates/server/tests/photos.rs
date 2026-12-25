@@ -14,7 +14,7 @@ use shared::players::blocks::HIT_MS;
 use shared::players::constants::EYE_HEIGHT;
 use shared::players::game_mode::GameMode;
 use shared::players::{Player, PLAYER_HEIGHT};
-use shared::world::photos::{Film, PhotoRequest, PRINT_HEIGHT, PRINT_WIDTH};
+use shared::world::photos::{photo_of, Film, PhotoRequest, PRINT_HEIGHT, PRINT_WIDTH};
 use shared::world::{
     stack, BlockData, BlockDirection, BlockId, ChunkMap, ItemId, ItemType, WorldRules,
 };
@@ -102,10 +102,7 @@ fn photos(app: &App) -> Vec<u32> {
     let inventory = &map(app).players[&ID].inventory;
     (0..MAX_INVENTORY_SLOTS)
         .filter_map(|slot| inventory.inner.get(&slot))
-        .filter_map(|stack| match (stack.item_id, stack.item_type) {
-            (ItemId::Photo, ItemType::Photo { id }) => Some(id),
-            _ => None,
-        })
+        .filter_map(photo_of)
         .collect()
 }
 

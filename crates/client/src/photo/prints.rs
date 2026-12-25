@@ -10,9 +10,10 @@ use image::RgbaImage;
 use shared::features::FeatureCodec;
 use shared::players::Inventory;
 use shared::world::photos::{
-    wall_right, HungPhoto, PhotoId, PhotoMeta, PhotoNews, PHOTOS_FEATURE, PRINT_HEIGHT, PRINT_WIDTH,
+    photo_of, wall_right, HungPhoto, PhotoId, PhotoMeta, PhotoNews, PHOTOS_FEATURE, PRINT_HEIGHT,
+    PRINT_WIDTH,
 };
-use shared::world::{BlockId, ItemId, ItemStack, ItemType, MobKind};
+use shared::world::{BlockId, ItemStack, MobKind};
 
 use super::capture::{print_image, refusal_key, Darkroom};
 use super::film::resized;
@@ -83,14 +84,6 @@ impl Prints {
         let icon = images.add(icon_image(print));
         self.pictures.insert(id, PrintPictures { picture, icon });
         self.revision += 1;
-    }
-}
-
-/// The print of `stack`, if it is a photo.
-pub fn photo_of(stack: &ItemStack) -> Option<PhotoId> {
-    match (stack.item_id, stack.item_type) {
-        (ItemId::Photo, ItemType::Photo { id }) => Some(id),
-        _ => None,
     }
 }
 
@@ -500,7 +493,7 @@ mod tests {
     use super::*;
     use bevy::ecs::system::RunSystemOnce;
     use shared::world::photos::Subject;
-    use shared::world::{BlockData, BlockDirection, Chunk};
+    use shared::world::{BlockData, BlockDirection, Chunk, ItemId, ItemType};
 
     fn flat(width: u32, height: u32, [r, g, b]: [u8; 3]) -> RgbaImage {
         RgbaImage::from_pixel(width, height, image::Rgba([r, g, b, 255]))

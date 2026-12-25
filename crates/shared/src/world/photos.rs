@@ -12,11 +12,19 @@ use std::ops::RangeInclusive;
 use bevy::math::{IVec3, Quat, Vec3};
 use serde::{Deserialize, Serialize};
 
-use super::BlockDirection;
+use super::{BlockDirection, ItemId, ItemStack, ItemType};
 use crate::features::FeatureCodec;
 
 /// The id of a print, given by the server in the order they are printed.
 pub type PhotoId = u32;
+
+/// The id of the print of `stack`, if it is a photo.
+pub fn photo_of(stack: &ItemStack) -> Option<PhotoId> {
+    match (stack.item_id, stack.item_type) {
+        (ItemId::Photo, ItemType::Photo { id }) => Some(id),
+        _ => None,
+    }
+}
 
 /// The id of the photos' messages (`FeatureCodec`).
 pub const PHOTOS_FEATURE: &str = "rustcraft:camera/photos";

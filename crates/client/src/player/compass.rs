@@ -102,14 +102,16 @@ impl SlotPictures<'_> {
     /// The icon of the print of a photo, shown in its slot in place of its sprite once the
     /// server sent it.
     pub fn print_icon(&self, stack: &ItemStack) -> Option<Handle<Image>> {
-        self.prints.as_ref()?.icon(crate::photo::photo_of(stack)?)
+        self.prints
+            .as_ref()?
+            .icon(shared::world::photos::photo_of(stack)?)
     }
 
     /// The picture of the print of a photo, for its tooltip.
     pub fn print_picture(&self, stack: &ItemStack) -> Option<Handle<Image>> {
         self.prints
             .as_ref()?
-            .picture(crate::photo::photo_of(stack)?)
+            .picture(shared::world::photos::photo_of(stack)?)
     }
 
     /// What the tooltip of a photo says of its print (`crate::photo::print_lines`).

@@ -4,8 +4,8 @@
 
 use bevy::prelude::*;
 use shared::players::Inventory;
-use shared::world::photos::{Film, DEFAULT_FOCAL};
-use shared::world::{ItemId, ItemType};
+use shared::world::photos::{photo_of, Film, DEFAULT_FOCAL};
+use shared::world::ItemId;
 use shared::MAX_INVENTORY_SLOTS;
 
 use super::game::enter_world;
@@ -58,10 +58,7 @@ fn photo(w: &World) -> Option<(u32, u32)> {
     let inventory = w.resource::<Inventory>();
     (0..MAX_INVENTORY_SLOTS).find_map(|slot| {
         let stack = inventory.inner.get(&slot)?;
-        match (stack.item_id, stack.item_type) {
-            (ItemId::Photo, ItemType::Photo { id }) => Some((slot, id)),
-            _ => None,
-        }
+        photo_of(stack).map(|id| (slot, id))
     })
 }
 

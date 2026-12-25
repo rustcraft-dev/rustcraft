@@ -21,7 +21,7 @@ use crate::state::{GameSet, GameState};
 
 #[cfg(test)]
 pub(crate) use prints::HeldPrint;
-pub use prints::{photo_of, print_lines, Prints};
+pub use prints::{print_lines, Prints};
 #[cfg(test)]
 pub(crate) use viewfinder::Part;
 pub use viewfinder::Viewfinder;

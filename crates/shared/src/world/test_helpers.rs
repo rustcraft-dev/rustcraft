@@ -40,6 +40,38 @@ impl ChunkMap {
         }
     }
 
+    /// Puts two stone walls, 5 high, on a floor whose top is at y = 64: one facing +Z at z = -4, x
+    /// from -3 to 4, with the blue portal of player 7 at x in 0..2 (plane z = -3); one facing -X at
+    /// x = 10, z from -6 to 6, with its orange portal at z in 0..2 (plane x = 10). Through the blue
+    /// one, north (-Z) turns into west (-X): a quarter turn to the left.
+    pub fn add_portal_walls(&mut self) {
+        self.fill_box(
+            IVec3::new(-3, 64, -4),
+            IVec3::new(4, 68, -4),
+            BlockId::Stone,
+        );
+        self.fill_box(
+            IVec3::new(10, 64, -6),
+            IVec3::new(10, 68, 6),
+            BlockId::Stone,
+        );
+        let portals = self.portals_mut();
+        portals.insert(Portal {
+            owner: 7,
+            color: PortalColor::Blue,
+            anchor: IVec3::new(0, 64, -4),
+            face: FaceDirection::PlusZ,
+            up: FaceDirection::PlusY,
+        });
+        portals.insert(Portal {
+            owner: 7,
+            color: PortalColor::Orange,
+            anchor: IVec3::new(10, 64, 0),
+            face: FaceDirection::MinusX,
+            up: FaceDirection::PlusY,
+        });
+    }
+
     /// Two worlds of a solar system, one portal of a pair in each (`docs/rfcs/portal-far.md`,
     /// section 4): the Earth of `round_test_system`, round or flat, with a vault, and its moon
     /// of sheets. Each has a stone floor, x and z in -24..=24 over the middle of its first sheet,

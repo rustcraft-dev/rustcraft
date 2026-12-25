@@ -22,8 +22,8 @@ use shared::players::Player;
 use shared::world::hostiles::line_of_sight;
 use shared::world::meta::write_atomically;
 use shared::world::photos::{
-    bounded_focal, focal_fov, jpeg_size, HungPhoto, PhotoId, PhotoMeta, PhotoNews, PhotoRequest,
-    PrintRefusal, MAX_PRINT_BYTES, PRINT_HEIGHT, PRINT_WIDTH,
+    bounded_focal, focal_fov, jpeg_size, photo_of, HungPhoto, PhotoId, PhotoMeta, PhotoNews,
+    PhotoRequest, PrintRefusal, MAX_PRINT_BYTES, PRINT_HEIGHT, PRINT_WIDTH,
 };
 use shared::world::{
     global_block_to_chunk_pos, BlockId, DroppedItem, ItemId, ItemStack, ItemType, WorldRules,
@@ -193,14 +193,6 @@ impl Photos {
             .values()
             .find(|hung| hung.cells().any(|cell| cell == at))
             .copied()
-    }
-}
-
-/// The id of the print of `stack`, if it is one.
-pub fn photo_id(stack: &ItemStack) -> Option<PhotoId> {
-    match (stack.item_id, stack.item_type) {
-        (ItemId::Photo, ItemType::Photo { id }) => Some(id),
-        _ => None,
     }
 }
 
@@ -391,7 +383,7 @@ fn hang_prints(world_map: &mut ServerWorldMap) -> bool {
         let Some(player) = world_map.players.get_mut(&id) else {
             continue;
         };
-        let Some(photo) = player.inventory.inner.get(&slot).and_then(photo_id) else {
+        let Some(photo) = player.inventory.inner.get(&slot).and_then(photo_of) else {
             continue;
         };
         player.inventory.remove_item_from_stack(slot, 1);
@@ -444,7 +436,7 @@ fn held_prints(world_map: &ServerWorldMap, player: &Player) -> Vec<PhotoId> {
         .filter_map(|slot| inventory.inner.get(&slot))
         .chain(inventory.floating.as_ref())
         .chain(chest)
-        .filter_map(photo_id)
+        .filter_map(photo_of)
         .collect()
 }
 
