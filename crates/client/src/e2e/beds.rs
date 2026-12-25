@@ -140,12 +140,8 @@ fn a_player_sleeps_in_its_bed_through_the_night_and_gets_up_in_the_morning() {
             }
         }
         four_beds(&mut h, floor + IVec3::new(0, 1, 5));
+        let camera = h.take_the_camera();
         let world = h.world_mut();
-        let camera = world
-            .query_filtered::<Entity, With<CameraController>>()
-            .single(world)
-            .unwrap();
-        world.entity_mut(camera).remove::<CameraController>();
         let eye = floor.as_vec3() + Vec3::new(0.5, 6.0, 7.0);
         *world.get_mut::<Transform>(camera).unwrap() = Transform::from_translation(eye)
             .looking_at(floor.as_vec3() + Vec3::new(0.5, 1.0, 0.5), Vec3::Y);

@@ -313,9 +313,7 @@ mod tests {
             ..Options::default()
         };
         let mut h = Harness::start(GameFolder::new(), options);
-        h.wait_until("the main menu", STARTUP, |w| {
-            *w.resource::<State<MenuState>>().get() == MenuState::Main
-        });
+        h.wait_for_menu_state(MenuState::Main, STARTUP);
         assert_eq!(h.game_state(), GameState::Menu);
         // the settings are only written when the player changes them
         assert!(!h.folder().join("keybindings.ron").exists());

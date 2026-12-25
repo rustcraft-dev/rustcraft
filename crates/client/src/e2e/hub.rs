@@ -39,12 +39,8 @@ fn snapshot_the_hub() {
 
     settle(&mut h);
     h.frames(60);
+    let camera = h.take_the_camera();
     let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<CameraController>>()
-        .single(world)
-        .unwrap();
-    world.entity_mut(camera).remove::<CameraController>();
     let mut nodes = world.query_filtered::<&mut Node, Without<ChildOf>>();
     for mut node in nodes.iter_mut(world) {
         node.display = Display::None;

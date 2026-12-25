@@ -395,9 +395,7 @@ fn a_server_that_never_answers_times_out_then_says_it_runs_another_version() {
 
     h.press(KeyCode::Escape);
     h.wait_for_game_state(GameState::Menu, SCREEN);
-    h.wait_until("the server list", SCREEN, |w| {
-        *w.resource::<State<MenuState>>().get() == MenuState::Multi
-    });
+    h.wait_for_menu_state(MenuState::Multi, SCREEN);
     h.frames(2);
     assert_eq!(h.menu_state(), MenuState::Multi);
     assert_eq!(selected_server(&mut h).as_deref(), Some("Nowhere"));
@@ -431,9 +429,7 @@ fn an_invalid_player_name_is_said_before_connecting() {
     h.assert_screenshot("connect_error");
 
     h.click(&L::role_lang(Role::Button, "connect.back_servers"));
-    h.wait_until("the server list", SCREEN, |w| {
-        *w.resource::<State<MenuState>>().get() == MenuState::Multi
-    });
+    h.wait_for_menu_state(MenuState::Multi, SCREEN);
     h.frames(2);
     assert_eq!(h.menu_state(), MenuState::Multi);
     assert_eq!(selected_server(&mut h).as_deref(), Some("Nowhere"));
@@ -467,9 +463,7 @@ fn a_world_that_cannot_load_says_why_and_returns_to_its_card() {
     );
 
     h.press(KeyCode::Escape);
-    h.wait_until("the world list", SCREEN, |w| {
-        *w.resource::<State<MenuState>>().get() == MenuState::Solo
-    });
+    h.wait_for_menu_state(MenuState::Solo, SCREEN);
     h.frames(2);
     assert_eq!(selected_world(&mut h).as_deref(), Some("Broken"));
 
@@ -482,9 +476,7 @@ fn a_world_that_cannot_load_says_why_and_returns_to_its_card() {
     // the world is deleted while its card shows: the list focuses another one
     fs::remove_dir_all(h.folder().join(SAVE_PATH).join("Broken")).unwrap();
     h.press(KeyCode::Enter);
-    h.wait_until("the world list", SCREEN, |w| {
-        *w.resource::<State<MenuState>>().get() == MenuState::Solo
-    });
+    h.wait_for_menu_state(MenuState::Solo, SCREEN);
     h.frames(2);
     assert_eq!(selected_world(&mut h).as_deref(), Some("Alpha"));
 }
@@ -577,9 +569,7 @@ fn a_refused_join_says_why_and_a_stopped_server_sends_the_player_back_to_its_car
     assert_eq!(h.game_state(), GameState::Menu);
 
     h.press(KeyCode::Escape);
-    h.wait_until("the server list", SCREEN, |w| {
-        *w.resource::<State<MenuState>>().get() == MenuState::Multi
-    });
+    h.wait_for_menu_state(MenuState::Multi, SCREEN);
     h.frames(2);
     assert_eq!(selected_server(&mut h).as_deref(), Some("Local test"));
     // the session is torn down: nothing of it is left for the next one

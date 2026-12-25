@@ -323,9 +323,7 @@ mod tests {
             self.world_mut()
                 .resource_mut::<NextState<MenuState>>()
                 .set(state);
-            self.wait_until("the menu screen", SCREEN, |w| {
-                *w.resource::<State<MenuState>>().get() == state
-            });
+            self.wait_for_menu_state(state, SCREEN);
             self.frames(3);
             self.wait_for_ui_images();
             self.frames(1);
@@ -352,9 +350,7 @@ mod tests {
     #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
     fn the_menus_are_laid_out_sanely_at_three_resolutions() {
         let mut h = Harness::start(GameFolder::new().with_world("Layout"), Options::default());
-        h.wait_until("the main menu", STARTUP, |w| {
-            *w.resource::<State<MenuState>>().get() == MenuState::Main
-        });
+        h.wait_for_menu_state(MenuState::Main, STARTUP);
 
         // A broken layout is found
         h.frames(2);

@@ -331,9 +331,7 @@ fn an_action_that_needs_an_account_asks_for_one_then_goes_on_once_logged_in() {
     fill_in(&mut h, "Steve", PASSWORD);
     h.press(KeyCode::Enter);
 
-    h.wait_until("the skins, once logged in", SCREEN, |world| {
-        *world.resource::<State<MenuState>>().get() == MenuState::Skins
-    });
+    h.wait_for_menu_state(MenuState::Skins, SCREEN);
     assert!(matches!(account(&h), Account::LoggedIn(_)));
     assert!(!h.is_visible(&dialog(ACCOUNT_TITLE)));
 }
@@ -352,9 +350,7 @@ fn closing_the_account_dialog_drops_what_needed_it_and_solo_needs_none() {
     assert_eq!(h.menu_state(), MenuState::Main);
 
     h.click(&L::lang("home.singleplayer"));
-    h.wait_until("the solo screen", SCREEN, |world| {
-        *world.resource::<State<MenuState>>().get() == MenuState::Solo
-    });
+    h.wait_for_menu_state(MenuState::Solo, SCREEN);
     assert!(h.find(&dialog(ACCOUNT_TITLE)).is_empty());
 }
 

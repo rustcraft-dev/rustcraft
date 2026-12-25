@@ -57,12 +57,7 @@ fn snapshot_the_lair_the_boss_and_the_credits() {
     let world = folder.path().join(SAVE_PATH).join("Lair");
     std::fs::write(world.join("world.ron"), meta).unwrap();
     let mut h = enter_world(folder, "Lair");
-    let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<CameraController>>()
-        .single(world)
-        .unwrap();
-    world.entity_mut(camera).remove::<CameraController>();
+    let camera = h.take_the_camera();
     settle(&mut h);
     h.wait_for(&L::marker::<BossBarRoot>(), SERVER);
     for (name, from, to) in [

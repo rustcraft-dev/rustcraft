@@ -654,12 +654,7 @@ pub(super) fn enter_at(
         player.game_mode = GameMode::Creative;
         player.is_flying = true;
     });
-    let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<CameraController>>()
-        .single(world)
-        .unwrap();
-    world.entity_mut(camera).remove::<CameraController>();
+    h.take_the_camera();
     settle(&mut h);
     h
 }

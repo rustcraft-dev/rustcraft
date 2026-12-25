@@ -204,9 +204,7 @@ fn an_admin_updates_a_hub_behind_the_game_from_the_official_server_then_joins_it
     let confirm = || L::role(Role::Dialog, "Update the Hub?");
     h.wait_for(&confirm(), SCREEN);
     h.click(&L::role(Role::Button, "Update now").within(confirm()));
-    h.wait_until("the update under way", SCREEN, |world| {
-        *world.resource::<State<MenuState>>().get() == MenuState::HubUpdate
-    });
+    h.wait_for_menu_state(MenuState::HubUpdate, SCREEN);
     assert!(hub
         .requests()
         .iter()

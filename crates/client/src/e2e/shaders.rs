@@ -93,12 +93,7 @@ fn snapshot_the_shaders() {
             ..Options::default()
         },
     );
-    let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<CameraController>>()
-        .single(world)
-        .unwrap();
-    world.entity_mut(camera).remove::<CameraController>();
+    let camera = h.take_the_camera();
     settle(&mut h);
     h.frames(60);
 

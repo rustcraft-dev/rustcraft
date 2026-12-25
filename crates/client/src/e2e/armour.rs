@@ -12,7 +12,6 @@ use super::harness::{Harness, SCREEN, SERVER};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
 use super::space_living::local_player as player;
-use crate::camera::CameraController;
 use crate::player::armour::WornMesh;
 use crate::ui::hud::armour::{armour_label, ArmourBar};
 
@@ -29,7 +28,6 @@ fn picture(h: &mut Harness, camera: Entity, offset: Vec3, name: &str) {
     let at = player(h.world()).position;
     h.world_mut()
         .entity_mut(camera)
-        .remove::<CameraController>()
         .insert(Transform::from_translation(at + offset).looking_at(at, Vec3::Y));
     h.frames(10);
     h.snapshot(name);
@@ -84,9 +82,7 @@ fn worn_armour_shows_in_its_slots_in_its_bar_and_on_the_model() {
         .iter()
         .all(|layers| *layers == Some(RenderLayers::layer(0))));
     h.snapshot("third_person");
-    let w = h.world_mut();
-    let mut cameras = w.query_filtered::<Entity, With<CameraController>>();
-    let camera = cameras.single(w).unwrap();
+    let camera = h.take_the_camera();
     picture(&mut h, camera, Vec3::new(1.2, 0.6, -2.0), "front");
     picture(&mut h, camera, Vec3::new(-1.2, 0.8, 2.0), "back");
 }

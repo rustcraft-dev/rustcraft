@@ -373,9 +373,7 @@ fn the_bench_is_offered_only_in_the_developer_mode() {
     h.snapshot("menu_in_developer_mode");
     h.assert_layout_sane();
     h.click(&bench());
-    h.wait_until("the bench", SCREEN, |w| {
-        *w.resource::<State<MenuState>>().get() == MenuState::Bench
-    });
+    h.wait_for_menu_state(MenuState::Bench, SCREEN);
     drop(h);
 
     // kept for the next start, and turned off again the bench goes

@@ -1032,12 +1032,7 @@ fn a_station_hall_with_its_gravity_generator_and_its_hangar() {
         world.blocks.vehicles().ids().next().is_some()
     });
     let now = h.world().resource::<crate::world::solar::SolarClock>().time as u64;
-    let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<CameraController>>()
-        .single(world)
-        .unwrap();
-    world.entity_mut(camera).remove::<CameraController>();
+    h.take_the_camera();
 
     let mut s = Stage::around(h);
     let station = s.solar.stations[0].clone();
@@ -1211,12 +1206,7 @@ fn the_thread_from_the_ground_from_space_and_from_its_cabin() {
     h.world_mut().insert_resource(ViewMode::ThirdPerson);
     h.app
         .add_systems(Update, hold_beside.after(crate::state::GameSet::Camera));
-    let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<CameraController>>()
-        .single(world)
-        .unwrap();
-    world.entity_mut(camera).remove::<CameraController>();
+    let camera = h.take_the_camera();
     let shown = Stage::hide_the_ui(h.world_mut());
     follow_the_cabin(&mut h, "thread_cabin_leaving_the_ground");
     h.wait_until("the cabin in the station", SERVER, |w| {

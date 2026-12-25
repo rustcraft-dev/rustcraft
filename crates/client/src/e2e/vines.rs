@@ -23,13 +23,7 @@ fn snapshot_the_vines() {
         Vec3::new(-205.5, 75., 44.5),
     );
     let mut h = enter_world(folder, "Jungle");
-    let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<CameraController>>()
-        .single(world)
-        .unwrap();
-    // The camera is placed by hand from now on
-    world.entity_mut(camera).remove::<CameraController>();
+    let camera = h.take_the_camera();
     settle_within(&mut h, 2., f64::INFINITY, |h| h.frames(1));
     for (name, position, target) in [
         (

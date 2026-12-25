@@ -30,7 +30,6 @@ use super::locator::Locator as L;
 use super::places::settle;
 use super::raw_client::{Acts, RawClient};
 use super::seed::GameFolder;
-use crate::camera::CameraController;
 use crate::mob::Mob;
 use crate::player::hand::ViewModelFrame;
 use crate::state::GameState;
@@ -189,12 +188,7 @@ impl Stage {
             keeper.run_command(command, SERVER);
         }
         h.command("/gamemode creative");
-        let world = h.world_mut();
-        let camera = world
-            .query_filtered::<Entity, With<CameraController>>()
-            .single(world)
-            .unwrap();
-        world.entity_mut(camera).remove::<CameraController>();
+        let camera = h.take_the_camera();
         let mut stage = Self {
             h,
             clock,

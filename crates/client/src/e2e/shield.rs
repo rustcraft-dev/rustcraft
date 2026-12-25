@@ -12,7 +12,6 @@ use super::game::{enter_world, slot};
 use super::harness::{Harness, SCREEN, SERVER};
 use super::seed::GameFolder;
 use super::space_living::local_player as player;
-use crate::camera::CameraController;
 use crate::player::burst::{PlayerSlainSeen, Shard};
 use crate::player::hand::HandMotion;
 use crate::player::model::PlayerAnimation;
@@ -38,15 +37,11 @@ fn shards(w: &World) -> usize {
 /// Puts the camera `distance` blocks ahead of the player, looking back at it.
 fn look_at_the_player(h: &mut Harness, distance: f32) {
     let at = player(h.world()).position;
+    let camera = h.take_the_camera();
     let w = h.world_mut();
-    let (camera, transform) = w
-        .query_filtered::<(Entity, &Transform), With<CameraController>>()
-        .single(w)
-        .map(|(camera, transform)| (camera, *transform))
-        .unwrap();
+    let transform = *w.get::<Transform>(camera).unwrap();
     let front = at + transform.forward() * distance + Vec3::Y * 0.4;
     w.entity_mut(camera)
-        .remove::<CameraController>()
         .insert(Transform::from_translation(front).looking_at(at, Vec3::Y));
 }
 

@@ -12,7 +12,6 @@ use super::harness::{Harness, SCREEN, SERVER};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
 use super::space_living::local_player as player;
-use crate::camera::CameraController;
 use crate::player::armour::WornMesh;
 use crate::ui::hud::wings::{flaps_label, FlapsBar};
 
@@ -29,13 +28,10 @@ impl Harness {
 
 /// Pictures the player from `offset`, with the camera freed of it, at once: a glider moves on.
 fn picture(h: &mut Harness, offset: Vec3, name: &str) {
-    let w = h.world_mut();
-    let mut cameras = w.query_filtered::<Entity, With<CameraController>>();
-    let camera = cameras.single(w).unwrap();
+    let camera = h.take_the_camera();
     let at = player(h.world()).position;
     h.world_mut()
         .entity_mut(camera)
-        .remove::<CameraController>()
         .insert(Transform::from_translation(at + offset).looking_at(at, Vec3::Y));
     h.frames(1);
     h.snapshot(name);

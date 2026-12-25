@@ -115,9 +115,7 @@ fn hosted_tab(hub: &TestHub, probe: StatusProbe) -> Harness {
     h.click(&L::lang("home.multiplayer"));
     h.wait_for(&L::role(Role::Tab, HOSTED_TITLE), SCREEN);
     h.click(&L::role(Role::Tab, HOSTED_TITLE));
-    h.wait_until("the Realms tab", SCREEN, |world| {
-        *world.resource::<bevy::prelude::State<MenuState>>().get() == MenuState::Hosted
-    });
+    h.wait_for_menu_state(MenuState::Hosted, SCREEN);
     h
 }
 
@@ -219,9 +217,7 @@ fn a_logged_out_player_is_offered_the_account_dialog() {
     h.frames(3);
     // the tabs lead back to the servers
     h.click(&L::role(Role::Tab, SERVERS_TITLE));
-    h.wait_until("the Servers tab", SCREEN, |world| {
-        *world.resource::<bevy::prelude::State<MenuState>>().get() == MenuState::Multi
-    });
+    h.wait_for_menu_state(MenuState::Multi, SCREEN);
 }
 
 /// Set once the world of `answers_once_open` may answer.

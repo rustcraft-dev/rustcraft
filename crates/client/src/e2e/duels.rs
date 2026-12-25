@@ -71,12 +71,8 @@ fn settle(h: &mut Harness) {
 
 /// The camera, taken from the player, looking from `from` at `at`.
 fn overview(h: &mut Harness, from: Vec3, at: Vec3) {
+    let camera = h.take_the_camera();
     let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<CameraController>>()
-        .single(world)
-        .unwrap();
-    world.entity_mut(camera).remove::<CameraController>();
     *world.get_mut::<Transform>(camera).unwrap() =
         Transform::from_translation(from).looking_at(at, Vec3::Y);
     settle(h);

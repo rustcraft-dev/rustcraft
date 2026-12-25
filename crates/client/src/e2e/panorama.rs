@@ -175,12 +175,7 @@ fn render_the_lobby_panorama() {
     h.press(KeyCode::Enter);
     h.wait_for_game_state(GameState::Game, SERVER);
 
-    let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<CameraController>>()
-        .single(world)
-        .unwrap();
-    world.entity_mut(camera).remove::<CameraController>();
+    let camera = h.take_the_camera();
     let (folder, sharp) = folders("lobby");
     take_the_faces(&mut h, camera, eye, &folder, &sharp);
 }

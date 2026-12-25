@@ -83,12 +83,7 @@ fn enter(folder: GameFolder, world: &str, quality: ShaderQuality) -> (Harness, E
 /// `enter`, with `options`.
 fn enter_with(folder: GameFolder, world: &str, options: Options) -> (Harness, Entity) {
     let mut h = enter_world_with(folder, world, options);
-    let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<CameraController>>()
-        .single(world)
-        .unwrap();
-    world.entity_mut(camera).remove::<CameraController>();
+    let camera = h.take_the_camera();
     settle(&mut h);
     h.frames(30);
 

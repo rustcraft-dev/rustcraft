@@ -24,13 +24,7 @@ fn snapshot_the_clouds() {
         .with_file("video.ron", "(render_distance: 12)")
         .with_world("Sky");
     let mut h = enter_world(folder, "Sky");
-    let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<CameraController>>()
-        .single(world)
-        .unwrap();
-    // The camera is placed by hand from now on
-    world.entity_mut(camera).remove::<CameraController>();
+    let camera = h.take_the_camera();
     let player = h.player_position();
     settle_within(&mut h, 2., f64::INFINITY, |h| h.frames(1));
 

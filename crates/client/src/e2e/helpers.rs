@@ -15,8 +15,10 @@ use super::harness::{Harness, Options, SCREEN, STARTUP};
 use super::locator::Locator as L;
 use super::netcode::drawn;
 use super::seed::GameFolder;
+use crate::camera::CameraController;
 use crate::state::GameState;
 use crate::ui::menus::solo::dialogs::NEW_WORLD_TITLE;
+use crate::ui::menus::MenuState;
 
 /// A client on the main menu, with an empty game folder.
 #[track_caller]
@@ -89,6 +91,18 @@ impl Harness {
         }
     }
 
+    /// Takes the camera from the player: it is placed by hand from now on.
+    #[track_caller]
+    pub fn take_the_camera(&mut self) -> Entity {
+        let world = self.world_mut();
+        let camera = world
+            .query_filtered::<Entity, With<CameraController>>()
+            .single(world)
+            .unwrap();
+        world.entity_mut(camera).remove::<CameraController>();
+        camera
+    }
+
     /// Where the local player is drawn.
     pub fn player_position(&self) -> Vec3 {
         drawn(self.world())
@@ -113,6 +127,14 @@ impl Harness {
                 !w.contains_resource::<crate::world::arrival::Arriving>()
             });
         }
+    }
+
+    /// Runs frames until the menu shows the screen `state`.
+    #[track_caller]
+    pub fn wait_for_menu_state(&mut self, state: MenuState, timeout: web_time::Duration) {
+        self.wait_until(&format!("the menu {state:?}"), timeout, |w| {
+            *w.resource::<State<MenuState>>().get() == state
+        });
     }
 
     /// What the text field marked with `M` holds.

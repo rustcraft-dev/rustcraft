@@ -248,15 +248,11 @@ fn the_player_sees_its_arm_and_the_item_it_holds_and_the_model_holds_it_too() {
     });
     // Pictured from its right side, where the tool is seen whole
     let at = player(h.world()).position;
+    let camera = h.take_the_camera();
     let w = h.world_mut();
-    let (camera, transform) = w
-        .query_filtered::<(Entity, &Transform), With<CameraController>>()
-        .single(w)
-        .map(|(camera, transform)| (camera, *transform))
-        .unwrap();
+    let transform = *w.get::<Transform>(camera).unwrap();
     let side = at + transform.right() * 2.5 + transform.forward() * 1.5 + Vec3::Y * 0.5;
     w.entity_mut(camera)
-        .remove::<CameraController>()
         .insert(Transform::from_translation(side).looking_at(at, Vec3::Y));
     h.frames(10);
     h.snapshot("third_person_pickaxe");
@@ -337,15 +333,11 @@ fn an_enchanted_item_glints_in_the_hand_on_the_model_and_on_the_ground() {
     // Pictured from the right of the player, the sword on the ground beyond it
     let at = player(h.world()).position;
     let lying_at = lying(h.world()).unwrap();
+    let camera = h.take_the_camera();
     let w = h.world_mut();
-    let (camera, transform) = w
-        .query_filtered::<(Entity, &Transform), With<CameraController>>()
-        .single(w)
-        .map(|(camera, transform)| (camera, *transform))
-        .unwrap();
+    let transform = *w.get::<Transform>(camera).unwrap();
     let side = at + transform.right() * 2.5 + transform.forward() * 1.0 + Vec3::Y * 0.6;
     w.entity_mut(camera)
-        .remove::<CameraController>()
         .insert(Transform::from_translation(side).looking_at(at, Vec3::Y));
     h.frames(10);
     h.snapshot("enchanted_third_person");
@@ -514,15 +506,11 @@ fn the_left_arm_holds_the_off_hand_item_and_pushes_when_it_places_it() {
     h.frames(10);
     assert_eq!(off_hand(h.world()).1, Visibility::Hidden);
     let at = player(h.world()).position;
+    let camera = h.take_the_camera();
     let w = h.world_mut();
-    let (camera, transform) = w
-        .query_filtered::<(Entity, &Transform), With<CameraController>>()
-        .single(w)
-        .map(|(camera, transform)| (camera, *transform))
-        .unwrap();
+    let transform = *w.get::<Transform>(camera).unwrap();
     let front = at + transform.forward() * 2.5 + Vec3::Y * 0.3;
     w.entity_mut(camera)
-        .remove::<CameraController>()
         .insert(Transform::from_translation(front).looking_at(at, Vec3::Y));
     h.frames(10);
     h.snapshot("third_person_front");

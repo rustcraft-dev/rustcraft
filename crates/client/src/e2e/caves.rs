@@ -79,12 +79,7 @@ pub(super) fn settled_world() -> (Harness, Entity) {
     )
     .unwrap();
     let mut h = enter_world(folder, "Caves");
-    let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<CameraController>>()
-        .single(world)
-        .unwrap();
-    world.entity_mut(camera).remove::<CameraController>();
+    let camera = h.take_the_camera();
     // Drawn once the chunks held did not change for two seconds
     let mut last = (usize::MAX, Instant::now());
     // and the ground under the player came in

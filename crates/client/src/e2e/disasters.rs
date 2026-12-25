@@ -270,7 +270,6 @@ fn snapshot_the_disasters() {
     use shared::world::disasters::{ActiveDisaster, DisasterId, DisasterSpec, Phase, TICK_HZ};
 
     use super::shaders::{folder, hour, looking, surface, SITE};
-    use crate::camera::CameraController;
     use crate::world::disasters::{local_sky, read_the_clock, Shown};
     use crate::world::time::{ClientTime, DayStill};
 
@@ -285,12 +284,8 @@ fn snapshot_the_disasters() {
     // Flying for good, not drowning in the lake under it, the chunks around loaded
     h.command("/gamemode creative");
     h.frames(240);
+    let camera = h.take_the_camera();
     let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<CameraController>>()
-        .single(world)
-        .unwrap();
-    world.entity_mut(camera).remove::<CameraController>();
     world.insert_resource(DayStill(true));
     world.insert_resource(Held {
         tick: 0.0,
@@ -518,7 +513,6 @@ fn snapshot_an_eruption_called_at_its_peak() {
     use shared::world::disasters::{DisasterId, DisasterSpec, Phase};
 
     use super::shaders::{folder, hour, looking};
-    use crate::camera::CameraController;
     use crate::world::time::{ClientTime, DayStill};
 
     let mut h = enter_world_with(
@@ -548,13 +542,9 @@ fn snapshot_an_eruption_called_at_its_peak() {
         !w.resource::<ClientDisasters>().shown.is_empty()
     });
     let spec = *h.world().resource::<ClientDisasters>().shown[0].spec();
+    let camera = h.take_the_camera();
     let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<CameraController>>()
-        .single(world)
-        .unwrap();
     let eye = world.get::<GlobalTransform>(camera).unwrap().translation();
-    world.entity_mut(camera).remove::<CameraController>();
     world.insert_resource(DayStill(true));
     h.hide_the_view_model();
     let vent = spec.origin.as_vec3();
@@ -641,7 +631,6 @@ fn snapshot_a_tsunami() {
     use shared::world::disasters::Phase;
 
     use super::shaders::{hour, looking};
-    use crate::camera::CameraController;
     use crate::world::time::{ClientTime, DayStill};
 
     let (mut h, (land, way)) = on_a_coast(ShaderQuality::High, 16);
@@ -653,12 +642,8 @@ fn snapshot_a_tsunami() {
         shown_in(w, DisasterKind::Tsunami)
     });
     let spec = *h.world().resource::<ClientDisasters>().shown[0].spec();
+    let camera = h.take_the_camera();
     let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<CameraController>>()
-        .single(world)
-        .unwrap();
-    world.entity_mut(camera).remove::<CameraController>();
     world.insert_resource(DayStill(true));
     world.resource_mut::<ClientTime>().0 = hour(0.7);
     h.hide_the_view_model();

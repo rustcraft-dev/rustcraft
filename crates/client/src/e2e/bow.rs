@@ -145,11 +145,9 @@ fn a_bow_is_drawn_seen_drawn_and_its_arrow_flies_sticks_and_is_picked_up() {
             a.1.distance(eye).total_cmp(&b.1.distance(eye))
         })
         .unwrap();
-    let w = h.world_mut();
-    let mut cameras = w.query_filtered::<Entity, With<CameraController>>();
-    let camera = cameras.single(w).unwrap();
-    w.entity_mut(camera)
-        .remove::<CameraController>()
+    let camera = h.take_the_camera();
+    h.world_mut()
+        .entity_mut(camera)
         .insert(Transform::from_translation(at + Vec3::new(1.2, 0.4, 0.3)).looking_at(at, Vec3::Y));
     h.frames(5);
     h.snapshot("stuck_side");
