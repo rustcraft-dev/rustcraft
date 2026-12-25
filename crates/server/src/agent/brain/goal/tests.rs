@@ -61,10 +61,6 @@ fn plant(chunks: &mut ChunkMap, foot: IVec3) {
     );
 }
 
-fn board() -> SharedBoard {
-    SharedBoard::default()
-}
-
 /// The bug caught: a goal that stops after its first step, or plays its steps out of order (a
 /// craft before its ingredients, a pickaxe before the table). From an empty inventory beside
 /// trees, a body given the goal of the first pickaxe that harvests stone ends holding it.
@@ -75,7 +71,7 @@ fn a_goal_from_nothing_ends_holding_its_item() {
         plant(chunks, IVec3::new(-3, 1, 5));
     });
     let pickaxe = stone_pickaxe();
-    let board = board();
+    let board = SharedBoard::default();
     let mut goal = Pursue::new(
         Goal::Have {
             item: pickaxe,
@@ -107,7 +103,7 @@ fn a_step_failing_again_and_again_asks_for_a_choice() {
         .copied()
         .find(|mob| mob.hunt().is_none())
         .expect("a mob that hunts nobody");
-    let board = board();
+    let board = SharedBoard::default();
     lock(&board).wake_me = WakeMe::Replan;
     let mut goal = Pursue::new(Goal::Kill(mob), board.clone());
     let end = play(&mut app, id, &mut goal, 200, |_| {});
@@ -131,7 +127,7 @@ fn a_body_back_from_the_dead_plans_from_what_it_holds_then() {
     let (mut app, id) = surface_world(0, |chunks| plant(chunks, IVec3::new(4, 1, 2)));
     let mut brain = Brain::default();
     let planned = |app: &mut App, brain: &mut Brain| {
-        let board = board();
+        let board = SharedBoard::default();
         let goal = Goal::Have {
             item: stone_pickaxe(),
             count: 1,
@@ -164,7 +160,7 @@ fn a_body_back_from_the_dead_plans_from_what_it_holds_then() {
 #[test]
 fn a_goal_another_order_replaced_is_told_stopped() {
     let mut goals = Goals::default();
-    goals.boards.insert(Body::Claude, board());
+    goals.boards.insert(Body::Claude, SharedBoard::default());
     let shared = goals.boards[&Body::Claude].clone();
     let goal = Pursue::new(Goal::ReachY(4), shared);
     let mut bodies = Bodies::default();
@@ -182,7 +178,7 @@ fn a_goal_another_order_replaced_is_told_stopped() {
 #[test]
 fn a_body_from_nothing_mines_a_diamond() {
     let (mut app, id) = surface_diamond_world();
-    let board = board();
+    let board = SharedBoard::default();
     let diamond = diamond_item();
     let mut goal = Pursue::new(
         Goal::Have {
@@ -338,7 +334,7 @@ fn a_need_raised_notes_the_values_that_raised_it() {
             item: stone_pickaxe(),
             count: 2,
         },
-        board(),
+        SharedBoard::default(),
     );
     // the surface it last saw under the sky, before it went down
     goal.surface_y = Some(0);

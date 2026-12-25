@@ -92,9 +92,6 @@ impl Skill for ExploreCave {
 
     fn tick(&mut self, ctx: &SkillCtx) -> Step {
         let player = ctx.player();
-        if player.is_dead() {
-            return Step::Failed("the body died".to_string());
-        }
         let here = feet_cell(player);
         let entry = *self.entry.get_or_insert(here);
         self.seen.insert(here);

@@ -20,7 +20,7 @@ use shared::players::hunger::{EAT_MS, MAX_FOOD, REGENERATION_MIN_FOOD};
 use shared::players::inventory::{InventoryAction, OFFHAND_SLOT};
 use shared::players::{game_mode::MAX_HEALTH, Player};
 use shared::world::lair::{heart, holds, LAKE, REACH};
-use shared::world::{hostiles::line_of_sight, ItemId, MobId, MobKind, ServerMob};
+use shared::world::{hostiles::line_of_sight, ItemId, MobKind, ServerMob};
 
 use super::lair::{at_door, door};
 use super::{
@@ -71,9 +71,10 @@ const STILL: f32 = 0.05;
 const MOST_FALLS: u32 = 4;
 
 /// Where the fight is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 enum Phase {
     /// Walking to the door, ready, and drinking there.
+    #[default]
     Door,
     /// In the lair.
     Fight,
@@ -82,6 +83,7 @@ enum Phase {
 }
 
 /// Fights the Ember Mother until she is beaten.
+#[derive(Default)]
 pub struct FightTheMother {
     phase: Phase,
     gate: ActionGate,
@@ -107,34 +109,6 @@ pub struct FightTheMother {
     ring_at: Option<Option<Vec3>>,
 }
 
-impl FightTheMother {
-    pub fn new() -> Self {
-        Self {
-            phase: Phase::Door,
-            gate: ActionGate::default(),
-            press: Ticks::default(),
-            eating: Ticks::default(),
-            falls: 0,
-            ticks: Ticks::default(),
-            waited: Ticks::default(),
-            spot: None,
-            her_last: None,
-            still: 0,
-            recovering: false,
-            ring_at: None,
-            leading: false,
-            best: 0,
-            stalled: 0,
-        }
-    }
-}
-
-impl Default for FightTheMother {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 /// What a body lacks to go in: none when it is ready.
 pub fn lacks(player: &Player) -> Vec<String> {
     let mut lacks = Vec::new();
@@ -153,23 +127,17 @@ pub fn lacks(player: &Player) -> Vec<String> {
 }
 
 /// The Ember Mother of the lair around `centre`, if she is there.
-fn mother<'a>(ctx: &'a SkillCtx, centre: IVec3) -> Option<(MobId, &'a ServerMob)> {
+fn mother<'a>(ctx: &'a SkillCtx, centre: IVec3) -> Option<&'a ServerMob> {
     let middle = heart(centre);
     ctx.world_map
         .mobs
-        .iter()
-        .filter(|(_, mob)| mob.kind == MobKind::EmberMother)
+        .values()
+        .filter(|mob| mob.kind == MobKind::EmberMother)
         .min_by(|a, b| {
-            a.1.position
+            a.position
                 .distance(middle)
-                .total_cmp(&b.1.position.distance(middle))
+                .total_cmp(&b.position.distance(middle))
         })
-        .map(|(id, mob)| (*id, mob))
-}
-
-/// The nearest Cinderling within `CINDERLING_NEAR` of the body, in sight.
-fn cinderling<'a>(ctx: &'a SkillCtx, player: &Player) -> Option<&'a ServerMob> {
-    cinderling_within(ctx, player, CINDERLING_NEAR)
 }
 
 /// The nearest Cinderling within `near` of the body, in sight.
@@ -353,9 +321,6 @@ impl Skill for FightTheMother {
 
     fn tick(&mut self, ctx: &SkillCtx) -> Step {
         let player = ctx.player();
-        if player.is_dead() {
-            return Step::Failed("the body died".to_string());
-        }
         if ctx.world_map.boss.defeated {
             return Step::Done;
         }
@@ -435,7 +400,7 @@ impl Skill for FightTheMother {
                 }
                 // too low to go on: back to the door, she heals and so does the body; but never
                 // in her fury, when she outruns it ("finish her", says the guide)
-                let furious = her.is_some_and(|(_, mob)| mob.damage * 2 >= mob.max_health());
+                let furious = her.is_some_and(|mob| mob.damage * 2 >= mob.max_health());
                 let fed = slot_of(player, |item| item.food_value().is_some(), |_| 0).is_some();
                 if share(player) <= FALL_BACK_UNDER
                     && count(player, ItemId::HealingPotion) == 0
@@ -478,7 +443,7 @@ impl Skill for FightTheMother {
                     self.recovering = false;
                 }
                 self.leading = self.recovering || furious;
-                let nearly_slain = her.is_some_and(|(_, mob)| {
+                let nearly_slain = her.is_some_and(|mob| {
                     mob.max_health().saturating_sub(mob.damage) as f32
                         <= mob.max_health() as f32 * FINISH_UNDER
                 });
@@ -493,7 +458,7 @@ impl Skill for FightTheMother {
                     // one in reach, or come out of hers, is hunted
                     if let Some(cinderling) = near.filter(|mob| {
                         mob.position.distance(player.standing_eyes()) <= STRIKE_REACH + 0.5
-                            || her.is_none_or(|(_, mother)| {
+                            || her.is_none_or(|mother| {
                                 mother.position.distance(mob.position) > her_reach + RING_MARGIN
                             })
                     }) {
@@ -501,11 +466,11 @@ impl Skill for FightTheMother {
                     }
                     let eyes = player.standing_eyes();
                     let toward = |at: Vec3| (at - eyes).with_y(0.0).normalize_or_zero();
-                    let facing = her.map(|(_, mob)| toward(mob.position)).unwrap_or_default()
+                    let facing = her.map(|mob| toward(mob.position)).unwrap_or_default()
                         + near.map(|mob| toward(mob.position)).unwrap_or_default();
                     // looked at far, over the open floor of her arena: a near point may be the
                     // wall of the cave, and a press on a block raises no shield
-                    let far = her.map_or(CINDERLING_FAR, |(_, mob)| mob.position.distance(eyes));
+                    let far = her.map_or(CINDERLING_FAR, |mob| mob.position.distance(eyes));
                     let look_at = (facing != Vec3::ZERO).then(|| eyes + facing.normalize() * far);
                     let orders = BotOrders {
                         goal: *self
@@ -525,7 +490,7 @@ impl Skill for FightTheMother {
                         ..orders
                     });
                 }
-                let her_at = her.map(|(_, mob)| mob.position);
+                let her_at = her.map(|mob| mob.position);
                 let wait = *self.spot.get_or_insert_with(|| shore_spot(centre, feet));
                 // she rests when she stays still
                 match (her_at, self.her_last) {
@@ -534,10 +499,10 @@ impl Skill for FightTheMother {
                 }
                 self.her_last = her_at;
                 // a Cinderling near, first
-                if let Some(cinderling) = cinderling(ctx, player) {
+                if let Some(cinderling) = cinderling_within(ctx, player, CINDERLING_NEAR) {
                     return Step::Orders(strike(player, cinderling, weapon_slot));
                 }
-                if let Some((_, mob)) = her {
+                if let Some(mob) = her {
                     let near = mob.position.distance(player.standing_eyes());
                     // never into the lake: she is struck on the shore, where she rests and
                     // charges (asleep on her island, nothing hurts her)

@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use bevy::math::IVec3;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use shared::claude::{GhostCell, Quest, QuestState, GHOST_CELLS, QUEST_STEPS};
 use shared::content::content;
@@ -413,7 +413,6 @@ impl Pursue {
                 "torches": thresholds.torches,
                 "underground": UNDERGROUND,
                 "hungry": thresholds.hungry,
-                "hurt": thresholds.hurt,
                 "worn": thresholds.worn,
             },
         });
@@ -467,10 +466,6 @@ impl Pursue {
             {
                 continue;
             }
-            // the instincts eat what is held, and the body heals once fed
-            if matches!(need, Need::Eat(_) | Need::Heal) {
-                continue;
-            }
             let mut state = PlanState::new(&player.inventory, player.game_mode, feet.y)
                 .with_memory(ctx.memory)
                 .with_stations(ctx.memory, feet);
@@ -494,7 +489,6 @@ impl Pursue {
                 (!up).then_some(goal)
             };
             let skill: Box<dyn Skill> = match &need {
-                Need::Eat(_) | Need::Heal => continue,
                 Need::GetFood => {
                     let foods = ItemId::all().filter(|item| item.food_value().is_some());
                     // food is worth the climb back up, when the tools held can dig it
@@ -963,7 +957,6 @@ fn blocks_seen(chunks: &ChunkMap, feet: IVec3) -> BTreeSet<BlockId> {
 fn need_name(kind: NeedKind) -> &'static str {
     match kind {
         NeedKind::Hunger => "hunger",
-        NeedKind::Health => "health",
         NeedKind::Night => "night",
         NeedKind::Tool => "tool",
         NeedKind::Light => "torches",
@@ -1106,18 +1099,28 @@ impl Skill for Take {
 }
 
 /// What `body_goal` asks: exactly one of `have`, `reach_y` and `kill`.
-#[derive(Debug, Clone, Default)]
+/// Saved with the world as the task of a body (`saved::SavedTask`), by the names of what it asks.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct GoalOrder {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub have: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub count: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub reach_y: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub kill: Option<String>,
     /// Whether the item of `have` is grown in a field, rather than found.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub farm: Option<bool>,
     /// How the goal changes the doctrine of its body.
+    #[serde(skip)]
     pub doctrine: Option<DoctrineChange>,
+    #[serde(skip)]
     pub wake_me: Option<WakeMe>,
     /// The whole game, to the Ember Mother (`finish`), in place of the others.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub finish: Option<bool>,
 }
 

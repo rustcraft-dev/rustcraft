@@ -15,7 +15,7 @@ use shared::MAX_INVENTORY_SLOTS;
 use super::{
     block_at, break_orders, centre, count, feet_cell, go_orders, idle, in_reach, is_liquid,
     is_solid, niche_beside, overlaps, place_held, slot_of, spot_beside, station_near,
-    support_cells, tool_for, walk_near, ActionGate, Ticks, ACROSS,
+    support_cells, tool_for, ActionGate, Ticks, ACROSS,
 };
 use crate::agent::brain::memory::MemoryKind;
 use crate::agent::brain::planner::recipe_view;
@@ -232,22 +232,17 @@ fn walk_to_known(
     let Some(at) = search.walking_to else {
         return Err(Step::Failed(format!("no {} held to lay", item.name())));
     };
-    if in_reach(player, at) {
-        return Ok(Station {
+    let what = format!("the {} remembered at {at}", item.name());
+    match search
+        .walked
+        .approach(player, at, KNOWN_STATION_TICKS, &what)
+    {
+        Some(step) => Err(step),
+        None => Ok(Station {
             at,
             laid: !based(ctx, at),
-        });
+        }),
     }
-    if search.walked.tick() > KNOWN_STATION_TICKS {
-        return Err(Step::Failed(format!(
-            "the {} remembered at {at} is out of reach",
-            item.name()
-        )));
-    }
-    Err(Step::Orders(go_orders(
-        walk_near(player, at).unwrap_or(player.position),
-        None,
-    )))
 }
 
 /// Whether the station at `at` is a base's: used there, never carried away.
@@ -383,14 +378,11 @@ impl Skill for Craft {
             CraftPhase::Craft => {
                 let mut actions = Vec::new();
                 if let Some(station) = self.station {
-                    if !in_reach(player, station.at) {
-                        if self.ticks.tick() > STATION_TICKS {
-                            return Step::Failed("the crafting table is out of reach".to_string());
-                        }
-                        return Step::Orders(go_orders(
-                            walk_near(player, station.at).unwrap_or(player.position),
-                            None,
-                        ));
+                    if let Some(step) =
+                        self.ticks
+                            .approach(player, station.at, STATION_TICKS, "the crafting table")
+                    {
+                        return step;
                     }
                     actions.push(InventoryAction::OpenCraftingTable(station.at));
                 }
@@ -567,14 +559,11 @@ impl Skill for Smelt {
                 let Some(station) = self.station else {
                     return Step::Failed("no furnace".to_string());
                 };
-                if !in_reach(player, station.at) {
-                    if self.ticks.tick() > STATION_TICKS {
-                        return Step::Failed("the furnace is out of reach".to_string());
-                    }
-                    return Step::Orders(go_orders(
-                        walk_near(player, station.at).unwrap_or(player.position),
-                        None,
-                    ));
+                if let Some(step) =
+                    self.ticks
+                        .approach(player, station.at, STATION_TICKS, "the furnace")
+                {
+                    return step;
                 }
                 if super::count(player, self.input) < self.count {
                     return Step::Failed(format!(
@@ -623,14 +612,11 @@ impl Skill for Smelt {
                 let Some(station) = self.station else {
                     return Step::Failed("no furnace".to_string());
                 };
-                if !in_reach(player, station.at) {
-                    if self.ticks.tick() > STATION_TICKS {
-                        return Step::Failed("the furnace is out of reach".to_string());
-                    }
-                    return Step::Orders(go_orders(
-                        walk_near(player, station.at).unwrap_or(player.position),
-                        None,
-                    ));
+                if let Some(step) =
+                    self.ticks
+                        .approach(player, station.at, STATION_TICKS, "the furnace")
+                {
+                    return step;
                 }
                 self.phase = SmeltPhase::Check;
                 self.gate.sent();

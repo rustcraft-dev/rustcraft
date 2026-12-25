@@ -1,6 +1,6 @@
-//! The needs of a body: hunger, health, a tool wearing out, torches, the night coming, a full
+//! The needs of a body: food to find, a tool wearing out, torches, the night coming, a full
 //! inventory. Each need, once raised, gives a sub-goal to put at the head of the queue of
-//! skills (a meal, a spare tool, torches, a shelter, a sort of the inventory), and stays raised
+//! skills (a hunt, a spare tool, torches, a shelter, a sort of the inventory), and stays raised
 //! until the body is well past the threshold that raised it: hysteresis, so that a body at the
 //! edge of hungry does not drop its task and take it back at every tick.
 //!
@@ -10,7 +10,7 @@
 
 use std::collections::BTreeSet;
 
-use shared::players::game_mode::{GameMode, MAX_HEALTH};
+use shared::players::game_mode::GameMode;
 use shared::players::hunger::MAX_FOOD;
 use shared::players::Player;
 use shared::world::{hostiles::is_night, ItemId, ItemType};
@@ -19,14 +19,10 @@ use shared::{DAY_DURATION_IN_TICKS, MAX_INVENTORY_SLOTS};
 /// When each need is raised, and when it is let go.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Thresholds {
-    /// The body eats at this food or less...
+    /// The body wants food held at this food or less...
     pub hungry: u8,
     /// ...until it has this much.
     pub fed: u8,
-    /// The body looks after its health at this health or less...
-    pub hurt: u32,
-    /// ...until it has this much.
-    pub healed: u32,
     /// A tool with this share of its life left or less wants a spare...
     pub worn: f32,
     /// ...until the body holds one with more than this share.
@@ -48,8 +44,6 @@ impl Default for Thresholds {
         Self {
             hungry: MAX_FOOD * 3 / 5,
             fed: MAX_FOOD - 2,
-            hurt: MAX_HEALTH / 2,
-            healed: MAX_HEALTH * 4 / 5,
             worn: 0.1,
             fresh: 0.5,
             few_torches: 2,
@@ -66,7 +60,6 @@ impl Default for Thresholds {
 pub struct Snapshot {
     pub game_mode: GameMode,
     pub food: u8,
-    pub health: u32,
     /// The items held, with the share of its life left for those that wear.
     pub held: Vec<(ItemId, u32, Option<f32>)>,
     /// The slots of the inventory left empty.
@@ -100,7 +93,6 @@ impl Snapshot {
         Self {
             game_mode: player.game_mode,
             food: player.food,
-            health: player.health,
             held,
             free_slots: MAX_INVENTORY_SLOTS - used,
             now,
@@ -109,21 +101,9 @@ impl Snapshot {
         }
     }
 
-    fn count(&self, item: ItemId) -> u32 {
-        self.held
-            .iter()
-            .filter(|(held, ..)| *held == item)
-            .map(|(_, nb, _)| nb)
-            .sum()
-    }
-
-    /// The most nourishing food held.
-    fn best_food(&self) -> Option<ItemId> {
-        self.held
-            .iter()
-            .filter_map(|(item, ..)| Some((*item, feeds(*item)?)))
-            .max_by_key(|(_, food)| *food)
-            .map(|(item, _)| item)
+    /// Whether the body holds something it eats.
+    fn holds_food(&self) -> bool {
+        self.held.iter().any(|(item, ..)| feeds(*item).is_some())
     }
 
     /// The torches held: the items that lay a block giving light.
@@ -149,12 +129,8 @@ pub fn gives_light(item: ItemId) -> bool {
 /// What a body needs, the most pressing first in `NeedKind`'s order.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Need {
-    /// Eat this food, held.
-    Eat(ItemId),
-    /// Get food: none is held.
+    /// Get food: none is held (the instincts eat what is).
     GetFood,
-    /// Health is low: eat or keep away until it comes back.
-    Heal,
     /// Get under a roof for the night.
     Shelter,
     /// Make a spare of this tool, worn out, which no other tool held replaces.
@@ -169,7 +145,6 @@ pub enum Need {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum NeedKind {
     Hunger,
-    Health,
     Night,
     Tool,
     Light,
@@ -183,8 +158,7 @@ pub enum NeedKind {
 impl Need {
     pub fn kind(&self) -> NeedKind {
         match self {
-            Need::Eat(_) | Need::GetFood => NeedKind::Hunger,
-            Need::Heal => NeedKind::Health,
+            Need::GetFood => NeedKind::Hunger,
             Need::Shelter => NeedKind::Night,
             Need::SpareTool(_) => NeedKind::Tool,
             Need::Torches(_) => NeedKind::Light,
@@ -195,9 +169,7 @@ impl Need {
     /// The need as a short line, for the quest card and the events.
     pub fn describe(&self) -> String {
         match self {
-            Need::Eat(food) => format!("eat {}", food.name()),
             Need::GetFood => "find food".to_string(),
-            Need::Heal => "heal".to_string(),
             Need::Shelter => "shelter for the night".to_string(),
             Need::SpareTool(tool) => format!("make a spare {}", tool.name()),
             Need::Torches(count) => format!("make torches, up to {count}"),
@@ -213,11 +185,6 @@ pub struct Needs {
 }
 
 impl Needs {
-    /// Whether the need of `kind` is raised.
-    pub fn is_raised(&self, kind: NeedKind) -> bool {
-        self.raised.contains(&kind)
-    }
-
     /// Lets go a need, once its sub-goal is done or given up, until it is raised again.
     pub fn settle(&mut self, kind: NeedKind) {
         self.raised.remove(&kind);
@@ -237,19 +204,8 @@ impl Needs {
             snapshot.food <= thresholds.hungry,
             snapshot.food >= thresholds.fed,
         );
-        if hungry {
-            needs.push(match snapshot.best_food() {
-                Some(food) => Need::Eat(food),
-                None => Need::GetFood,
-            });
-        }
-
-        if self.hold(
-            NeedKind::Health,
-            snapshot.health <= thresholds.hurt,
-            snapshot.health >= thresholds.healed,
-        ) {
-            needs.push(Need::Heal);
+        if hungry && !snapshot.holds_food() {
+            needs.push(Need::GetFood);
         }
 
         let dusk = snapshot.dusk(thresholds.dusk_ticks);
@@ -262,12 +218,8 @@ impl Needs {
         }
 
         let worn = worn_out(snapshot, thresholds.worn);
-        let replaced = worn.is_none_or(|tool| has_spare(snapshot, tool, thresholds.fresh));
-        if self.hold(NeedKind::Tool, worn.is_some() && !replaced, replaced) {
-            // the tool stays named while the need holds, even once it broke
-            if let Some(tool) = worn {
-                needs.push(Need::SpareTool(tool));
-            }
+        if let Some(tool) = worn.filter(|tool| !has_spare(snapshot, *tool, thresholds.fresh)) {
+            needs.push(Need::SpareTool(tool));
         }
 
         let torches = snapshot.torches();
@@ -287,7 +239,6 @@ impl Needs {
             needs.push(Need::SortInventory);
         }
 
-        needs.sort_by_key(Need::kind);
         needs
     }
 
@@ -326,11 +277,7 @@ fn has_spare(snapshot: &Snapshot, tool: ItemId, fresh: f32) -> bool {
                 && other.tier.mining_level() >= worn.tier.mining_level()
                 && left.is_some_and(|left| left > fresh)
         })
-    }) || snapshot.count(tool) > 1
-        && snapshot
-            .held
-            .iter()
-            .any(|(item, _, left)| *item == tool && left.is_some_and(|left| left > fresh))
+    })
 }
 
 /// How much `item` feeds the body, none when it is no food or one whose effect harms: what the
@@ -347,26 +294,19 @@ pub(super) fn feeds(item: ItemId) -> Option<u8> {
 mod tests {
     use super::*;
 
-    /// A body in survival at full health and food, in daylight, under the sky, with nothing.
+    /// A body in survival at full food, in daylight, under the sky, with nothing.
     fn calm() -> Snapshot {
         // the middle of the day: the night is the first half of the cycle
         let noon = DAY_DURATION_IN_TICKS * 3 / 4;
         Snapshot {
             game_mode: GameMode::Survival,
             food: MAX_FOOD,
-            health: MAX_HEALTH,
             held: Vec::new(),
             free_slots: MAX_INVENTORY_SLOTS,
             now: noon,
             sheltered: false,
             underground: false,
         }
-    }
-
-    fn food() -> ItemId {
-        ItemId::all()
-            .find(|item| item.food_value().is_some())
-            .expect("the content has a food")
     }
 
     fn a_tool() -> ItemId {
@@ -390,7 +330,7 @@ mod tests {
             let mut snapshot = calm();
             snapshot.held = vec![(item, 1, None)];
             let eaten = super::super::instincts::food_slot(&player).is_some();
-            assert_eq!(eaten, snapshot.best_food().is_some(), "{item:?}");
+            assert_eq!(eaten, snapshot.holds_food(), "{item:?}");
             let harms = (item.food_effect()).is_some_and(|(kind, ..)| !kind.is_beneficial());
             assert_eq!(eaten, !harms, "{item:?}");
         }
@@ -408,12 +348,11 @@ mod tests {
         let thresholds = Thresholds::default();
         let mut needs = Needs::default();
         let mut body = calm();
-        body.held.push((food(), 4, None));
         body.food = thresholds.hungry;
-        assert_eq!(needs.check(&body, &thresholds), vec![Need::Eat(food())]);
-        // one point over the threshold: still hungry, the meal goes on
+        assert_eq!(needs.check(&body, &thresholds), vec![Need::GetFood]);
+        // one point over the threshold: still hungry, the search goes on
         body.food = thresholds.hungry + 1;
-        assert!(needs.check(&body, &thresholds).contains(&Need::Eat(food())));
+        assert_eq!(needs.check(&body, &thresholds), vec![Need::GetFood]);
         body.food = thresholds.fed;
         assert!(needs.check(&body, &thresholds).is_empty());
         // and once fed, one point under the fed mark raises nothing
@@ -437,7 +376,6 @@ mod tests {
         let thresholds = Thresholds::default();
         let mut body = calm();
         body.food = 0;
-        body.health = 1;
         body.free_slots = 0;
         let needs = Needs::default().check(&body, &thresholds);
         let kinds: Vec<NeedKind> = needs.iter().map(Need::kind).collect();
@@ -490,7 +428,6 @@ mod tests {
         let mut body = calm();
         body.game_mode = GameMode::Creative;
         body.food = 0;
-        body.health = 1;
         assert!(Needs::default()
             .check(&body, &Thresholds::default())
             .is_empty());

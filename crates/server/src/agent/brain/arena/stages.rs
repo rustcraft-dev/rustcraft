@@ -245,7 +245,7 @@ pub(super) const BOSS: Stage = Stage {
         .height(Height::Pocket(Underground::Deep.lava_level() + 1))
     },
     goals: Vec::new,
-    skill: Some(|| Box::new(FightTheMother::new())),
+    skill: Some(|| Box::new(FightTheMother::default())),
     most: DAY_DURATION_IN_TICKS / 2,
 };
 

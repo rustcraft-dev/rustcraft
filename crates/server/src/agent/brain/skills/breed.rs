@@ -6,7 +6,7 @@
 use bevy::math::Vec3;
 use shared::world::{ItemId, MobId, MobKind, ServerMob};
 
-use super::{count, idle, in_hand, slot_of, ActionGate, Ticks, SIGHT};
+use super::{idle, in_hand, slot_of, ActionGate, Ticks, SIGHT};
 use crate::agent::brain::skill::{Skill, SkillCtx, Step};
 use crate::bots::BotOrders;
 
@@ -75,9 +75,6 @@ impl Skill for Breed {
 
     fn tick(&mut self, ctx: &SkillCtx) -> Step {
         let player = ctx.player();
-        if player.is_dead() {
-            return Step::Failed("the body died".to_string());
-        }
         if !self.gate.ready(ctx) {
             return idle();
         }
@@ -122,9 +119,9 @@ impl Skill for Breed {
             return idle();
         };
         self.waited.reset();
-        if count(player, self.food) == 0 {
+        let Some(slot) = slot_of(player, |item| item == self.food, |_| 0) else {
             return Step::Failed(format!("no {} held to feed them", self.food.name()));
-        }
+        };
         match &mut self.feeding {
             Some((feeding, ticks)) if *feeding == id => {
                 if ticks.tick() > GIVE_UP_TICKS {
@@ -135,9 +132,6 @@ impl Skill for Breed {
             }
             _ => self.feeding = Some((id, Ticks::default())),
         }
-        let Some(slot) = slot_of(player, |item| item == self.food, |_| 0) else {
-            return idle();
-        };
         let slot = match in_hand(&mut self.gate, slot) {
             Ok(slot) => slot,
             Err(step) => return step,

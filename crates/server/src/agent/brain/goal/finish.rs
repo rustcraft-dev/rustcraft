@@ -50,7 +50,7 @@ pub fn tool_for(kind: ToolKind, block: BlockId) -> Option<ItemId> {
         .min_by_key(|item| item.tool().map(|tool| tool.tier.mining_level()))
 }
 
-/// A goal for each pickaxe that harvests `block`, none when the content has none.
+/// The goal of the lowest pickaxe that harvests `block`, none when the content has none.
 fn pickaxe_for(block: BlockId) -> Vec<Goal> {
     tool_for(ToolKind::Pickaxe, block)
         .map(|item| Goal::Have { item, count: 1 })
@@ -151,7 +151,7 @@ pub fn route() -> Vec<Stage> {
             key: "boss",
             label: "the Ember Mother beaten",
             goals: Vec::new(),
-            then: Some(|| Box::new(FightTheMother::new())),
+            then: Some(|| Box::new(FightTheMother::default())),
         },
     ]
 }
@@ -449,7 +449,7 @@ mod tests {
         let skill = (last.then.expect("the last stage plays a skill"))();
         assert_eq!(
             skill.name(),
-            FightTheMother::new().name(),
+            FightTheMother::default().name(),
             "the route ends with the Ember Mother"
         );
     }

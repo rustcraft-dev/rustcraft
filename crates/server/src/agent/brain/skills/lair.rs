@@ -190,9 +190,6 @@ impl Skill for ToTheLair {
                 feet_cell(player)
             ));
         }
-        if !left.is_finite() {
-            return idle();
-        }
         // high and near: away from the lair at its own height first, down is the staircase's
         let to = if high {
             let middle = heart(centre);

@@ -282,14 +282,6 @@ impl WorldMemory {
     pub fn save(&self, dir: &Path) -> std::io::Result<()> {
         crate::agent::save_json(&dir.join(WORLD_MEMORY_FILE), self)
     }
-
-    pub fn len(&self) -> usize {
-        self.things.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.things.is_empty()
-    }
 }
 
 /// Whether `block` is a station a body works at: what the planner may walk to rather than make.
@@ -435,6 +427,9 @@ mod tests {
         memory.remember(MemoryKind::Death, IVec3::new(-5, 6, 7), "3 dirt", 8);
         memory.save(dir.path()).unwrap();
         assert_eq!(WorldMemory::load(dir.path()), memory);
-        assert!(WorldMemory::load(&dir.path().join("none")).is_empty());
+        assert_eq!(
+            WorldMemory::load(&dir.path().join("none")),
+            WorldMemory::default()
+        );
     }
 }

@@ -92,8 +92,8 @@ pub fn opens_onto_danger(chunks: &ChunkMap, cell: IVec3) -> bool {
     FACES.iter().any(|face| is_liquid(chunks, cell + *face))
 }
 
-/// Whether a block is seen from where a body stands: one of its faces is open to the air (the
-/// honest rule: no sight through walls), and it lies within `SIGHT` of the eyes.
+/// Whether a block may be seen by a body: one of its faces is open to the air (the honest rule:
+/// no sight through walls).
 pub fn is_exposed(chunks: &ChunkMap, cell: IVec3) -> bool {
     FACES.iter().any(|face| !is_solid(chunks, cell + *face))
 }
@@ -203,16 +203,14 @@ pub fn tool_for(player: &Player, block: BlockId) -> Result<Option<u32>, String> 
 /// axe that strikes hard but slowly may deal less than a quick sword.
 pub fn damage_per_second(item: ItemId) -> f32 {
     use shared::players::melee::WeaponClass;
-    let recharge = WeaponClass::of(Some(item)).recharge_ms().max(1) as f32;
+    let recharge = WeaponClass::of(Some(item)).recharge_ms() as f32;
     item.attack_damage() as f32 * 1000.0 / recharge
 }
 
 /// What a bare hand deals in a second: an item that does no better is no weapon.
 pub fn hand_per_second() -> f32 {
-    use shared::players::melee::WeaponClass;
     // a block in hand strikes as the hand does
-    let recharge = WeaponClass::of(None).recharge_ms().max(1) as f32;
-    ItemId::Dirt.attack_damage() as f32 * 1000.0 / recharge
+    damage_per_second(ItemId::Dirt)
 }
 
 /// The best weapon held: the item that deals the most damage in a second.
@@ -364,8 +362,8 @@ pub fn niche_beside(chunks: &ChunkMap, player: &Player, refused: &[IVec3]) -> Op
         })
 }
 
-/// The nearest block of `block` within `radius` of the body, open or not: a station laid by a
-/// body, which it knows of.
+/// The nearest block of `block` within `radius` of the body, open to the air: a station laid by
+/// a body.
 pub fn station_near(ctx: &SkillCtx, block: impl Fn(BlockId) -> bool, radius: i32) -> Option<IVec3> {
     let player = ctx.player();
     let from = feet_cell(player);
@@ -386,6 +384,19 @@ impl Ticks {
 
     pub fn reset(&mut self) {
         self.0 = 0;
+    }
+
+    /// The step that brings `player` in reach of `at`, none once there; a failure that names
+    /// `what` past `most` ticks.
+    pub fn approach(&mut self, player: &Player, at: IVec3, most: u32, what: &str) -> Option<Step> {
+        if in_reach(player, at) {
+            return None;
+        }
+        if self.tick() > most {
+            return Some(Step::Failed(format!("{what} is out of reach")));
+        }
+        let to = walk_near(player, at).unwrap_or(player.position);
+        Some(Step::Orders(go_orders(to, None)))
     }
 }
 

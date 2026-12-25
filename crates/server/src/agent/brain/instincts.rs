@@ -28,6 +28,7 @@
 use bevy::math::{IVec3, Vec3};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use shared::players::game_mode::MAX_HEALTH;
 use shared::players::hunger::MAX_FOOD;
 use shared::players::inventory::InventoryAction;
 use shared::players::Player;
@@ -36,7 +37,9 @@ use shared::world::{BlockHitbox, ChunkMap, ItemId, MobId, MobTarget, ServerMob};
 use shared::{HOTBAR_SLOTS, TICKS_PER_SECOND};
 
 use super::events::BodyEvent;
+use super::needs::feeds;
 use super::skill::SkillCtx;
+use super::skills::{feet, feet_cell, is_solid, slot_of, weapon};
 use super::tasks::Played;
 use crate::bots::{BotOrders, STRIKE_REACH};
 
@@ -60,8 +63,6 @@ pub(crate) const RECOVERY: u32 = 8;
 /// ticks: long, as those at the foot of the pillar are hidden by its edge (it would come down
 /// into them).
 const CALM_TICKS: u32 = TICKS_PER_SECOND as u32 * 30;
-/// The most health of a player.
-const MAX_HEALTH: u32 = 20;
 /// How many hostiles hunting a body at once are a pack: it does not fight one down to its
 /// threshold of retreat, it retreats while it still has health to climb (`RECOVERY` over the
 /// threshold), as the blows of a pack fall faster than a body heals.
@@ -215,8 +216,7 @@ impl Instincts {
     /// The orders that raise `player` on a pillar `high` blocks above where it started it,
     /// jumping and laying a block under its feet; none once up there, or with no block.
     fn pillar_up(&mut self, player: &Player, high: i32) -> Option<BotOrders> {
-        let feet = feet_of(player);
-        let cell = (feet + Vec3::Y * 0.01).floor().as_ivec3();
+        let cell = feet_cell(player);
         let base = *self.pillar_base.get_or_insert(cell.y);
         if cell.y >= base + high {
             return None;
@@ -235,7 +235,7 @@ impl Instincts {
 
     /// Whether it stands up on a pillar it raised.
     fn on_pillar(&self, player: &Player) -> bool {
-        let cell = (feet_of(player) + Vec3::Y * 0.01).floor().as_ivec3();
+        let cell = feet_cell(player);
         self.pillar_base.is_some_and(|base| cell.y > base)
     }
 
@@ -243,22 +243,18 @@ impl Instincts {
     /// up there, it eats.
     fn retreat(&mut self, player: &Player, foe: &Foe) -> Played {
         // the blocks picked up from the last pillar may have gone to the backpack
-        if !self.on_pillar(player) || self.pillar_base.is_some() {
-            if let Some(actions) = blocks_to_hotbar(player) {
-                return Played {
-                    orders: BotOrders::default(),
-                    actions,
-                    trades: Vec::new(),
-                };
-            }
+        if let Some(actions) = blocks_to_hotbar(player) {
+            return Played {
+                actions,
+                ..Default::default()
+            };
         }
         if let Some(orders) = self.pillar_up(player, RETREAT_PILLAR) {
             self.up_to_heal = true;
             self.descending = false;
             return Played {
                 orders,
-                actions: Vec::new(),
-                trades: Vec::new(),
+                ..Default::default()
             };
         }
         if self.on_pillar(player) {
@@ -282,8 +278,7 @@ impl Instincts {
                 look_at: foe,
                 ..Default::default()
             },
-            actions: Vec::new(),
-            trades: Vec::new(),
+            ..Default::default()
         }
     }
 
@@ -291,15 +286,14 @@ impl Instincts {
     /// and falls on the next one; its blocks drop, and it picks them up as it lands.
     fn descend(&mut self, player: &Player) -> Played {
         self.eating = None;
-        let cell = (feet_of(player) + Vec3::Y * 0.01).floor().as_ivec3();
+        let cell = feet_cell(player);
         let under = cell - IVec3::Y;
         Played {
             orders: BotOrders {
                 mine: Some(under),
                 ..Default::default()
             },
-            actions: Vec::new(),
-            trades: Vec::new(),
+            ..Default::default()
         }
     }
 
@@ -331,11 +325,6 @@ impl Instincts {
         events: &mut Vec<BodyEvent>,
     ) -> Reaction {
         let player = ctx.player();
-        if player.is_dead() {
-            self.fight = None;
-            self.eating = None;
-            return Reaction::Nothing;
-        }
         let chunks = &ctx.world_map.chunks;
         let wet = swims(chunks, player);
         let foes = seen_foes(ctx, player, doctrine);
@@ -461,9 +450,8 @@ impl Instincts {
         if foes.is_empty() && ctx.now.is_multiple_of(DRESS_EVERY) {
             if let Some(actions) = dress(player) {
                 return Reaction::Act(Played {
-                    orders: BotOrders::default(),
                     actions,
-                    trades: Vec::new(),
+                    ..Default::default()
                 });
             }
         }
@@ -475,9 +463,8 @@ impl Instincts {
             {
                 if let Some(actions) = weapon_to_hotbar(player, doctrine) {
                     return Reaction::Act(Played {
-                        orders: BotOrders::default(),
                         actions,
-                        trades: Vec::new(),
+                        ..Default::default()
                     });
                 }
                 return Reaction::Glance(foe.mob.position);
@@ -507,7 +494,7 @@ impl Instincts {
             }
             None => {}
         }
-        let feet = feet_of(player);
+        let feet = feet(player);
         let chunks = &ctx.world_map.chunks;
         let mob = target.mob;
         let eyes = player.standing_eyes();
@@ -577,19 +564,17 @@ impl Instincts {
                     use_item: true,
                     ..Default::default()
                 },
-                actions: Vec::new(),
-                trades: Vec::new(),
+                ..Default::default()
             });
         }
         let slot = food_slot(player)?;
         if slot >= HOTBAR_SLOTS {
             return Some(Played {
-                orders: BotOrders::default(),
                 actions: vec![InventoryAction::SwapWithHotbar {
                     slot,
                     hotbar: FOOD_SLOT,
                 }],
-                trades: Vec::new(),
+                ..Default::default()
             });
         }
         self.eating = Some((EAT_TICKS, player.food));
@@ -599,14 +584,9 @@ impl Instincts {
                 use_item: true,
                 ..Default::default()
             },
-            actions: Vec::new(),
-            trades: Vec::new(),
+            ..Default::default()
         })
     }
-}
-
-fn feet_of(player: &Player) -> Vec3 {
-    player.position - Vec3::Y * player.height / 2.0
 }
 
 fn nearest<'a>(foes: &[&'a Foe<'a>]) -> &'a Foe<'a> {
@@ -673,34 +653,12 @@ fn seen_foes<'a>(ctx: &'a SkillCtx, player: &Player, doctrine: &Doctrine) -> Vec
         .collect()
 }
 
-/// The slot of the weapon `player` fights with: that of the doctrine, else the item that deals
-/// the most damage in a second (`damage_per_second`: a slow axe that strikes hard loses to a
-/// quick sword), if it deals more than a hand.
+/// The slot of the weapon `player` fights with: that of the doctrine, else the best held.
 fn best_weapon(player: &Player, doctrine: &Doctrine) -> Option<u32> {
-    use super::skills::{damage_per_second, hand_per_second};
-    let hand = hand_per_second();
-    let mut slots: Vec<(&u32, &shared::world::ItemStack)> = player
-        .inventory
-        .inner
-        .iter()
-        .filter(|(slot, _)| **slot < shared::MAX_INVENTORY_SLOTS)
-        .collect();
-    slots.sort_by_key(|(slot, _)| **slot);
-    if let Some(weapon) = doctrine.weapon {
-        if let Some((slot, _)) = slots.iter().find(|(_, stack)| stack.item_id == weapon) {
-            return Some(**slot);
-        }
-    }
-    slots
-        .iter()
-        .filter(|(_, stack)| damage_per_second(stack.item_id) > hand)
-        .max_by_key(|(slot, stack)| {
-            (
-                (damage_per_second(stack.item_id) * 100.0) as u32,
-                std::cmp::Reverse(**slot),
-            )
-        })
-        .map(|(slot, _)| **slot)
+    let ordered = doctrine.weapon;
+    ordered
+        .and_then(|ordered| slot_of(player, |item| item == ordered, |_| 0))
+        .or_else(|| weapon(player))
 }
 
 /// The actions that put on a piece of armour held that gives more points than the one worn in
@@ -744,24 +702,14 @@ fn weapon_to_hotbar(player: &Player, doctrine: &Doctrine) -> Option<Vec<Inventor
 /// The slot of the food `player` eats first: the one that feeds most, those that give an effect
 /// (a golden apple) kept for last.
 pub(super) fn food_slot(player: &Player) -> Option<u32> {
-    let mut slots: Vec<_> = player
-        .inventory
-        .inner
-        .iter()
-        .filter(|(slot, _)| **slot < shared::MAX_INVENTORY_SLOTS)
-        .filter_map(|(slot, stack)| {
-            let food = super::needs::feeds(stack.item_id)?;
-            Some((*slot, food, stack.item_id.food_effect().is_some()))
-        })
-        .collect();
-    slots.sort_by_key(|(slot, food, effect)| (*effect, std::cmp::Reverse(*food), *slot));
-    slots.first().map(|(slot, ..)| *slot)
-}
-
-fn is_solid(chunks: &ChunkMap, cell: IVec3) -> bool {
-    chunks
-        .get_block(cell)
-        .is_some_and(|block| !matches!(block.id.get_hitbox(), BlockHitbox::None))
+    slot_of(
+        player,
+        |item| feeds(item).is_some(),
+        |item| {
+            let kept_for_last = item.food_effect().map_or(0, |_| 1 << u8::BITS);
+            feeds(item).map_or(0, i32::from) - kept_for_last
+        },
+    )
 }
 
 /// Whether a solid block stands beside the feet: its back to a wall.
@@ -801,17 +749,7 @@ fn blocks_to_hotbar(player: &Player) -> Option<Vec<InventoryAction>> {
     if block_slot(player).is_some() {
         return None;
     }
-    let mut slots: Vec<u32> = player
-        .inventory
-        .inner
-        .iter()
-        .filter(|(slot, stack)| {
-            (HOTBAR_SLOTS..shared::MAX_INVENTORY_SLOTS).contains(slot) && is_block(stack.item_id)
-        })
-        .map(|(slot, _)| *slot)
-        .collect();
-    slots.sort();
-    let slot = *slots.first()?;
+    let slot = slot_of(player, is_block, |_| 0)?;
     Some(vec![InventoryAction::SwapWithHotbar {
         slot,
         hotbar: BLOCK_SLOT,
@@ -829,13 +767,7 @@ fn is_block(item: ItemId) -> bool {
 
 /// The hotbar slot of a block `player` can lay.
 fn block_slot(player: &Player) -> Option<u32> {
-    (0..HOTBAR_SLOTS).find(|slot| {
-        player
-            .inventory
-            .inner
-            .get(slot)
-            .is_some_and(|stack| is_block(stack.item_id))
-    })
+    slot_of(player, is_block, |_| 0).filter(|slot| *slot < HOTBAR_SLOTS)
 }
 
 /// Whether the body of `player` is in a liquid: it swims.
@@ -870,13 +802,12 @@ fn swim_away(player: &Player, from: Vec3, way: Option<Vec3>) -> Played {
     };
     Played {
         orders: BotOrders {
-            goal: Some(feet_of(player) + heading * 10.0),
+            goal: Some(feet(player) + heading * 10.0),
             sprint: true,
             jump: true,
             ..Default::default()
         },
-        actions: Vec::new(),
-        trades: Vec::new(),
+        ..Default::default()
     }
 }
 
@@ -885,12 +816,11 @@ fn flee(player: &Player, from: Vec3) -> Played {
     let away = (player.position - from).with_y(0.0).normalize_or(Vec3::X);
     Played {
         orders: BotOrders {
-            goal: Some(feet_of(player) + away * 10.0),
+            goal: Some(feet(player) + away * 10.0),
             sprint: true,
             ..Default::default()
         },
-        actions: Vec::new(),
-        trades: Vec::new(),
+        ..Default::default()
     }
 }
 

@@ -103,9 +103,6 @@ impl Skill for Fill {
 
     fn tick(&mut self, ctx: &SkillCtx) -> Step {
         let player = ctx.player();
-        if player.is_dead() {
-            return Step::Failed("the body died".to_string());
-        }
         if !self.gate.ready(ctx) {
             return idle();
         }
@@ -202,7 +199,6 @@ impl Skill for Fill {
 /// Where a distilling is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DistilPhase {
-    Station,
     Load,
     Wait,
     Unload,
@@ -247,7 +243,7 @@ impl Distil {
             count,
             fuel,
             fuel_count,
-            phase: DistilPhase::Station,
+            phase: DistilPhase::Load,
             station: None,
             search: StationSearch::default(),
             made: 0,
@@ -261,16 +257,8 @@ impl Distil {
     /// The orders that bring the body in reach of the alembic, if it is out of reach; a failure
     /// once it has tried too long.
     fn approach(&mut self, player: &shared::players::Player, at: IVec3) -> Option<Step> {
-        if in_reach(player, at) {
-            return None;
-        }
-        if self.ticks.tick() > STATION_TICKS {
-            return Some(Step::Failed("the alembic is out of reach".to_string()));
-        }
-        Some(Step::Orders(go_orders(
-            walk_near(player, at).unwrap_or(player.position),
-            None,
-        )))
+        self.ticks
+            .approach(player, at, STATION_TICKS, "the alembic")
     }
 }
 
@@ -281,41 +269,34 @@ impl Skill for Distil {
 
     fn tick(&mut self, ctx: &SkillCtx) -> Step {
         let player = ctx.player();
-        if player.is_dead() {
-            return Step::Failed("the body died".to_string());
-        }
         if !self.gate.ready(ctx) {
             return idle();
         }
         let chunks = &ctx.world_map.chunks;
-        match self.phase {
-            DistilPhase::Station => {
-                match get_station(
-                    ctx,
-                    &mut self.gate,
-                    &mut self.search,
-                    // an alembic with nothing in it
-                    |block, at| {
-                        block == BlockId::Alembic
-                            && chunks.furnace(at).is_none_or(|alembic| {
-                                alembic.input.is_none() && alembic.output.is_none()
-                            })
-                    },
-                    ItemId::Alembic,
-                ) {
-                    Ok(station) => {
-                        self.station = Some(station);
-                        self.phase = DistilPhase::Load;
-                        self.ticks.reset();
-                        idle()
-                    }
-                    Err(step) => step,
+        let Some(station) = self.station else {
+            return match get_station(
+                ctx,
+                &mut self.gate,
+                &mut self.search,
+                // an alembic with nothing in it
+                |block, at| {
+                    block == BlockId::Alembic
+                        && chunks.furnace(at).is_none_or(|alembic| {
+                            alembic.input.is_none() && alembic.output.is_none()
+                        })
+                },
+                ItemId::Alembic,
+            ) {
+                Ok(station) => {
+                    self.station = Some(station);
+                    self.ticks.reset();
+                    idle()
                 }
-            }
+                Err(step) => step,
+            };
+        };
+        match self.phase {
             DistilPhase::Load => {
-                let Some(station) = self.station else {
-                    return Step::Failed("no alembic".to_string());
-                };
                 if let Some(step) = self.approach(player, station.at) {
                     return step;
                 }
@@ -346,9 +327,6 @@ impl Skill for Distil {
                 Step::Actions(actions)
             }
             DistilPhase::Wait => {
-                let Some(station) = self.station else {
-                    return Step::Failed("no alembic".to_string());
-                };
                 let alembic = chunks.furnace(station.at);
                 let done = alembic
                     .and_then(|alembic| alembic.output)
@@ -364,9 +342,6 @@ impl Skill for Distil {
                 idle()
             }
             DistilPhase::Unload => {
-                let Some(station) = self.station else {
-                    return Step::Failed("no alembic".to_string());
-                };
                 if let Some(step) = self.approach(player, station.at) {
                     return step;
                 }
@@ -398,9 +373,6 @@ impl Skill for Distil {
                 idle()
             }
             DistilPhase::Empty => {
-                let Some(station) = self.station else {
-                    return Step::Failed("no alembic".to_string());
-                };
                 if let Some(step) = self.approach(player, station.at) {
                     return step;
                 }
@@ -414,20 +386,14 @@ impl Skill for Distil {
                     InventoryAction::Close,
                 ])
             }
-            DistilPhase::PickUp => match self
-                .station
-                .and_then(|station| pick_up(ctx, station, &mut self.ticks))
-            {
-                Some(step) => step,
-                None => Step::Done,
-            },
+            DistilPhase::PickUp => pick_up(ctx, station, &mut self.ticks).unwrap_or(Step::Done),
         }
     }
 
     fn progress(&self) -> String {
-        match self.phase {
-            DistilPhase::Station => format!("distilling {}: an alembic", self.output.name()),
-            _ => format!(
+        match self.station {
+            None => format!("distilling {}: an alembic", self.output.name()),
+            Some(_) => format!(
                 "distilling {} {}/{}",
                 self.output.name(),
                 self.made,
@@ -454,7 +420,7 @@ mod tests {
             .expect("a recipe makes it")
     }
 
-    /// A fuel of the content and what one of it distils, at most.
+    /// A fuel of the content.
     fn a_fuel() -> ItemId {
         shared::content::content()
             .crafting

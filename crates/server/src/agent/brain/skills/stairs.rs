@@ -245,12 +245,6 @@ impl Staircase {
         }
     }
 
-    /// Starts digging toward `side` (among `ACROSS`).
-    pub fn toward(mut self, side: usize) -> Self {
-        self.side = side % ACROSS.len();
-        self
-    }
-
     fn turn(&mut self, why: String) {
         self.side = (self.side + 1) % ACROSS.len();
         self.turns += 1;

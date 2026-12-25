@@ -1,8 +1,7 @@
 //! The brain of one body: its queue of skills, played one after the other, the first one at each
-//! tick; what the last one ended as; whether the body is stuck. The needs and the sub-goals put a
-//! skill in front of the queue (`push_front`), the planner puts its steps behind
-//! (`push_back`); a skill put on hold keeps where it was, and picks up from there once it is the
-//! first again.
+//! tick; what the last one ended as; whether the body is stuck. A skill put on hold (the instincts
+//! act first) keeps where it was, and picks up from there after. The needs of the body and the
+//! steps of a plan are played within the skill of a goal (`goal::Pursue`).
 
 use std::collections::{BTreeMap, VecDeque};
 

@@ -310,12 +310,7 @@ impl PlanState {
             game_mode,
             y,
             surface_y: y,
-            known_blocks: BTreeSet::new(),
-            near_blocks: BTreeSet::new(),
-            missing: BTreeSet::new(),
-            roofed: false,
-            underground: Underground::default(),
-            stations: BTreeMap::new(),
+            ..Default::default()
         }
     }
 
@@ -643,6 +638,20 @@ fn average(count: LootCount) -> f32 {
     }
 }
 
+/// What breaking `block` gives of each item, on average.
+fn average_drops(block: BlockId) -> BTreeMap<ItemId, f32> {
+    let table = block.get_drop_table();
+    let total: u32 = table.iter().map(|(chance, ..)| chance).sum();
+    let mut per_item = BTreeMap::new();
+    // chances of nothing but 0 give nothing
+    if total > 0 {
+        for (chance, item, nb) in table {
+            *per_item.entry(item).or_insert(0.0) += (chance * nb) as f32 / total as f32;
+        }
+    }
+    per_item
+}
+
 /// The estimated cost of every item, and its sources.
 struct Estimates {
     sources: HashMap<ItemId, Vec<Source>>,
@@ -693,16 +702,7 @@ impl Estimates {
             .copied()
             .filter(|block| !missing.contains(block));
         for block in gatherable.collect::<BTreeSet<_>>() {
-            let table = block.get_drop_table();
-            let total: u32 = table.iter().map(|(chance, ..)| chance).sum();
-            if total == 0 {
-                continue;
-            }
-            let mut per_item: BTreeMap<ItemId, f32> = BTreeMap::new();
-            for (chance, item, nb) in &table {
-                *per_item.entry(*item).or_insert(0.0) += (*chance * *nb) as f32 / total as f32;
-            }
-            for (item, per_break) in per_item {
+            for (item, per_break) in average_drops(block) {
                 sources
                     .entry(item)
                     .or_default()
@@ -711,16 +711,7 @@ impl Estimates {
         }
         // the crops, grown in a field
         for crop in crops() {
-            let table = crop.ripe.get_drop_table();
-            let total: u32 = table.iter().map(|(chance, ..)| chance).sum();
-            if total == 0 {
-                continue;
-            }
-            let mut per_item: BTreeMap<ItemId, f32> = BTreeMap::new();
-            for (chance, item, nb) in &table {
-                *per_item.entry(*item).or_insert(0.0) += (*chance * *nb) as f32 / total as f32;
-            }
-            for (item, per_harvest) in per_item {
+            for (item, per_harvest) in average_drops(crop.ripe) {
                 sources.entry(item).or_default().push(Source::Farm {
                     ripe: crop.ripe,
                     seed: crop.seed,
@@ -860,11 +851,7 @@ impl Estimates {
                     .cheapest_tool(HOE)
                     .map_or(f32::INFINITY, |(_, tool)| tool * TOOL_SHARE);
                 // a seed planted once gives a harvest after harvest
-                let seed = if self.cost(seed).is_finite() {
-                    self.cost(seed) * STATION_SHARE
-                } else {
-                    f32::INFINITY
-                };
+                let seed = self.cost(seed) * STATION_SHARE;
                 (FARM_COST + hoe + seed) / per_harvest.max(f32::EPSILON)
             }
         }
@@ -1007,11 +994,7 @@ impl Planner<'_> {
             }
         }
         self.making.pop();
-        // a cycle on the item itself means no way out: say it plainly
-        Err(match last_error {
-            PlanError::Cycle(other) if other == item => PlanError::Cycle(item),
-            other => other,
-        })
+        Err(last_error)
     }
 
     /// Adds the steps that give `count` more of `item` from `source`.
@@ -1079,7 +1062,7 @@ impl Planner<'_> {
                 });
                 let table = !recipe.fits(POCKET_GRID);
                 if table {
-                    self.ensure_station(ItemId::CraftingTable)?;
+                    self.obtain(ItemId::CraftingTable, 1)?;
                 }
                 let mut chosen = Vec::new();
                 for (ingredient, per_round) in ingredients {
@@ -1255,8 +1238,6 @@ impl Planner<'_> {
         self.obtain(tool, 1)
     }
 
-    /// Makes sure a station (a crafting table, a furnace) is held, to lay down where it is
-    /// needed and pick up after.
     /// Whether a station of `item` the memory knows of is nearer, in what walking to it costs,
     /// than making one.
     fn walks_to_station(&self, item: ItemId) -> bool {
@@ -1264,10 +1245,6 @@ impl Planner<'_> {
             .stations
             .get(&item)
             .is_some_and(|distance| *distance as f32 * WALK_COST < self.estimates.cost(item))
-    }
-
-    fn ensure_station(&mut self, station: ItemId) -> Result<(), PlanError> {
-        self.obtain(station, 1)
     }
 
     /// Sends the body to the heights `block` is found at, or back up for a block of the surface.
@@ -1578,12 +1555,14 @@ mod tests {
         let state = empty();
         let first = plan(diamond(), &state).expect("a diamond can be planned");
         // the first thing the plan gathers, held from the start in plenty
-        let Some((gathered, _)) = first.steps.iter().find_map(|step| match step {
-            PlanStep::Gather { item, count, .. } => Some((*item, *count)),
-            _ => None,
-        }) else {
-            return;
-        };
+        let gathered = first
+            .steps
+            .iter()
+            .find_map(|step| match step {
+                PlanStep::Gather { item, .. } => Some(*item),
+                _ => None,
+            })
+            .expect("the plan gathers something");
         let mut holding = state.clone();
         holding.add(gathered, gathered.get_max_stack() * 4);
         let second = plan(diamond(), &holding).expect("still plannable");
@@ -1687,9 +1666,7 @@ mod tests {
             .iter()
             .find(|ore| ore.highest - ore.lowest > DIG_UNDER * 2)
             .expect("an ore with a wide range");
-        let Some((_, item, _)) = iron.block.get_drop_table().first().copied() else {
-            return;
-        };
+        let (_, item, _) = iron.block.get_drop_table()[0];
         let surface = iron.highest - 1;
         let mut state = PlanState {
             y: surface,
@@ -1718,10 +1695,13 @@ mod tests {
             ..empty()
         };
         let plan = plan(diamond(), &state).expect("plannable");
-        assert!(plan
-            .steps
-            .iter()
-            .all(|step| matches!(step, PlanStep::Take { .. })));
+        assert!(matches!(
+            plan.steps[..],
+            [PlanStep::Take {
+                item: ItemId::Diamond,
+                count: 1
+            }]
+        ));
     }
 
     /// The bug caught: a body a few blocks under the surface, in a tunnel, sent to fell a tree

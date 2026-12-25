@@ -21,21 +21,7 @@ pub const SAVED_QUEUES_FILE: &str = "body_queues.json";
 #[serde(tag = "task", rename_all = "snake_case")]
 pub enum SavedTask {
     /// A goal (`body_goal`), by the names of what it asks.
-    Goal {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        have: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        count: Option<u32>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        reach_y: Option<i32>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        kill: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        farm: Option<bool>,
-        /// The whole game (`finish`), in place of the others.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        finish: Option<bool>,
-    },
+    Goal(GoalOrder),
     /// A build (`body_build`): the blocks it still lays, in order.
     Build { cells: Vec<SavedCell> },
 }
@@ -50,73 +36,42 @@ pub struct SavedCell {
 impl SavedTask {
     /// The task of a goal.
     pub fn of_goal(goal: Goal) -> Self {
-        match goal {
-            Goal::Have { item, count } => Self::Goal {
+        let order = GoalOrder::default();
+        Self::Goal(match goal {
+            Goal::Have { item, count } => GoalOrder {
                 have: Some(item.name()),
                 count: Some(count),
-                reach_y: None,
-                kill: None,
-                farm: None,
-                finish: None,
+                ..order
             },
-            Goal::Farm { item, count } => Self::Goal {
+            Goal::Farm { item, count } => GoalOrder {
                 have: Some(item.name()),
                 count: Some(count),
-                reach_y: None,
-                kill: None,
                 farm: Some(true),
-                finish: None,
+                ..order
             },
-            Goal::ReachY(y) => Self::Goal {
-                have: None,
-                count: None,
+            Goal::ReachY(y) => GoalOrder {
                 reach_y: Some(y),
-                kill: None,
-                farm: None,
-                finish: None,
+                ..order
             },
-            Goal::Kill(mob) => Self::Goal {
-                have: None,
-                count: None,
-                reach_y: None,
+            Goal::Kill(mob) => GoalOrder {
                 kill: Some(mob.name().to_string()),
-                farm: None,
-                finish: None,
+                ..order
             },
-        }
+        })
     }
 
     /// The task of the goal `finish`.
     pub fn finish() -> Self {
-        Self::Goal {
-            have: None,
-            count: None,
-            reach_y: None,
-            kill: None,
-            farm: None,
+        Self::Goal(GoalOrder {
             finish: Some(true),
-        }
+            ..Default::default()
+        })
     }
 
     /// What `body_goal` would have asked, for a saved goal.
     pub fn goal_order(&self) -> Option<GoalOrder> {
         match self {
-            Self::Goal {
-                have,
-                count,
-                reach_y,
-                kill,
-                farm,
-                finish,
-            } => Some(GoalOrder {
-                have: have.clone(),
-                count: *count,
-                reach_y: *reach_y,
-                kill: kill.clone(),
-                farm: *farm,
-                finish: *finish,
-                ..Default::default()
-            }),
+            Self::Goal(order) => Some(order.clone()),
             Self::Build { .. } => None,
         }
     }
@@ -143,12 +98,12 @@ impl SavedTask {
     /// A short line for the events: "goal have 1 diamond", "build of 12 blocks".
     pub fn describe(&self) -> String {
         match self {
-            Self::Goal {
-                finish: Some(true), ..
-            } => format!("goal: {}", super::goal::finish::NAME),
-            Self::Goal { .. } => match self.goal_order().map(|order| order.goal()) {
-                Some(Ok(goal)) => format!("goal: {goal}"),
-                _ => "goal".to_string(),
+            Self::Goal(order) if order.finish == Some(true) => {
+                format!("goal: {}", super::goal::finish::NAME)
+            }
+            Self::Goal(order) => match order.goal() {
+                Ok(goal) => format!("goal: {goal}"),
+                Err(_) => "goal".to_string(),
             },
             Self::Build { cells } => format!("build of {} blocks", cells.len()),
         }
@@ -214,6 +169,62 @@ mod tests {
         assert!(SavedQueues::load(&dir.path().join("none"))
             .bodies
             .is_empty());
+    }
+
+    /// The bug caught: the queues of the worlds already saved, no longer read once the way a
+    /// goal is kept changed.
+    #[test]
+    fn the_queues_of_the_worlds_already_saved_are_still_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let saved = r#"{"bodies":{"claude":[
+            {"task":"goal","have":"diamond","count":3},
+            {"task":"goal","have":"rye","count":8,"farm":true},
+            {"task":"goal","reach_y":-20},
+            {"task":"goal","kill":"gnawer"},
+            {"task":"goal","finish":true},
+            {"task":"build","cells":[{"at":[1,2,3],"block":"stone"}]}
+        ]}}"#;
+        std::fs::write(dir.path().join(SAVED_QUEUES_FILE), saved).unwrap();
+        let queues = SavedQueues::load(dir.path());
+        let [diamonds, field, depth, kill, finish, build] = &queues.bodies["claude"][..] else {
+            panic!("{queues:?}");
+        };
+        let asked = |task: &SavedTask| task.goal_order().expect("a goal");
+        let order = GoalOrder::default;
+        let (item, count) = (Some("diamond".to_string()), Some(3));
+        assert_eq!(
+            asked(diamonds),
+            GoalOrder {
+                have: item,
+                count,
+                ..order()
+            }
+        );
+        assert_eq!(
+            (asked(field).count, asked(field).farm),
+            (Some(8), Some(true))
+        );
+        assert_eq!(
+            asked(depth),
+            GoalOrder {
+                reach_y: Some(-20),
+                ..order()
+            }
+        );
+        assert_eq!(asked(kill).kill.as_deref(), Some("gnawer"));
+        assert_eq!(
+            asked(finish),
+            GoalOrder {
+                finish: Some(true),
+                ..order()
+            }
+        );
+        assert_eq!(build.build_shapes().map(|shapes| shapes.len()), Some(1));
+        // and written back as they were
+        queues.save(dir.path()).unwrap();
+        let text = std::fs::read_to_string(dir.path().join(SAVED_QUEUES_FILE)).unwrap();
+        let json = |text: &str| serde_json::from_str::<serde_json::Value>(text).unwrap();
+        assert_eq!(json(&text), json(saved));
     }
 
     /// A saved goal names the same goal once read back: what the body is asked again is what it

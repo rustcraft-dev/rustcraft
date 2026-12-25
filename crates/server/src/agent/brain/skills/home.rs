@@ -1,20 +1,18 @@
-//! Shelter for the night, go home, and store what the body does not keep. A shelter is a niche
+//! Shelter for the night, and store what the body does not keep. A shelter is a niche
 //! closed around the body with blocks it holds (its four sides at the feet and the head, and a
 //! roof), where it waits for the day; then it opens its way out again. A roof cannot be laid
 //! over open ground (no face to lay it against is seen from under it), so a body under the sky
-//! first goes down a short staircase into the ground. Going home
-//! walks to the base the memory knows, or to a player. Storing puts in the chest nearest to the
+//! first goes down a short staircase into the ground. Storing puts in the chest nearest to the
 //! body what the doctrine does not keep.
 
-use bevy::math::{IVec3, Vec3};
-use shared::messages::PlayerId;
+use bevy::math::IVec3;
 use shared::players::inventory::{chest_slots, second_half_slots, InventoryAction};
 use shared::world::{ItemId, ItemType};
 use shared::MAX_INVENTORY_SLOTS;
 
 use super::stairs::Staircase;
 use super::{
-    block_at, break_orders, centre, feet, feet_cell, filler, go_orders, idle, in_reach, is_solid,
+    block_at, break_orders, centre, feet_cell, filler, go_orders, idle, in_reach, is_solid,
     place_held, station_near, tool_for, walk_near, ActionGate, Ticks, ACROSS,
 };
 use crate::agent::brain::memory::MemoryKind;
@@ -24,10 +22,8 @@ use crate::bots::BotOrders;
 
 /// How long a body tries to lay one block of its shelter before it gives up, in ticks.
 const LAY_TICKS: u32 = 20 * 5;
-/// How long a body walks home before it gives up, in ticks.
-const HOME_TICKS: u32 = 20 * 120;
-/// How near to home it must come, in blocks.
-const HOME_REACH: f32 = 2.5;
+/// How long a body walks to a chest before it gives up, in ticks.
+const CHEST_TICKS: u32 = 20 * 120;
 /// How far around the body it looks for a chest, in blocks.
 const CHEST_SIGHT: i32 = 8;
 
@@ -121,12 +117,7 @@ impl Skill for Shelter {
                 }
                 if let Some(stairs) = &mut self.stairs {
                     return match stairs.tick(ctx) {
-                        Step::Failed(_) => {
-                            self.stairs = None;
-                            self.phase = ShelterPhase::Build;
-                            idle()
-                        }
-                        Step::Done => {
+                        Step::Failed(_) | Step::Done => {
                             self.stairs = None;
                             self.phase = ShelterPhase::Build;
                             idle()
@@ -189,17 +180,14 @@ impl Skill for Shelter {
             ShelterPhase::Open => {
                 // the sides it laid at the feet and the head, the roof kept
                 let roof = here + IVec3::Y * 2;
-                let Some(cell) = self
+                let Some((cell, block)) = self
                     .laid
                     .iter()
                     .copied()
                     .filter(|cell| *cell != roof && cell.y >= here.y)
-                    .find(|cell| block_at(chunks, *cell).is_some())
+                    .find_map(|cell| Some((cell, block_at(chunks, cell)?)))
                 else {
                     return Step::Done;
-                };
-                let Some(block) = block_at(chunks, cell) else {
-                    return idle();
                 };
                 let slot = tool_for(player, block).ok().flatten();
                 Step::Orders(break_orders(player, cell, slot))
@@ -220,72 +208,8 @@ impl Skill for Shelter {
     }
 }
 
-/// Where a body goes home to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Home {
-    /// The base the memory knows, nearest to the body.
-    Base,
-    /// A player.
-    Player(PlayerId),
-}
-
-/// Walks home.
-pub struct GoHome {
-    home: Home,
-    ticks: Ticks,
-}
-
-impl GoHome {
-    pub fn new(home: Home) -> Self {
-        Self {
-            home,
-            ticks: Ticks::default(),
-        }
-    }
-}
-
-impl Skill for GoHome {
-    fn name(&self) -> String {
-        "go home".to_string()
-    }
-
-    fn tick(&mut self, ctx: &SkillCtx) -> Step {
-        let player = ctx.player();
-        if player.is_dead() {
-            return Step::Failed("the body died".to_string());
-        }
-        let to = match self.home {
-            Home::Base => ctx
-                .memory
-                .nearest(MemoryKind::Base, feet_cell(player))
-                .map(|base| centre(base.pos()) - Vec3::Y * 0.5),
-            Home::Player(id) => ctx.world_map.players.get(&id).map(feet),
-        };
-        let Some(to) = to else {
-            return Step::Failed(match self.home {
-                Home::Base => "no base is known: set one first".to_string(),
-                Home::Player(_) => "the player is not in the world".to_string(),
-            });
-        };
-        if feet(player).distance(to) <= HOME_REACH {
-            return Step::Done;
-        }
-        if self.ticks.tick() > HOME_TICKS {
-            return Step::Failed("the body did not get home in time".to_string());
-        }
-        Step::Orders(go_orders(to, None))
-    }
-
-    fn progress(&self) -> String {
-        match self.home {
-            Home::Base => "going back to the base".to_string(),
-            Home::Player(_) => "going back to the player".to_string(),
-        }
-    }
-}
-
 /// What a body keeps on itself by default when it stores: its tools and weapons, its food, its
-/// torches, its stations and a stack of blocks to build with.
+/// torches and its stations.
 pub fn kept_by_default(item: ItemId) -> bool {
     item.tool().is_some()
         || item.attack_damage() > 1
@@ -354,14 +278,8 @@ impl Skill for Store {
                     .collect(),
             );
         };
-        if !in_reach(player, chest) {
-            if self.ticks.tick() > HOME_TICKS {
-                return Step::Failed("the chest is out of reach".to_string());
-            }
-            return Step::Orders(go_orders(
-                walk_near(player, chest).unwrap_or(player.position),
-                None,
-            ));
+        if let Some(step) = self.ticks.approach(player, chest, CHEST_TICKS, "the chest") {
+            return step;
         }
         // a stack kept to build with, as without a chest
         let kept = filler(player);
@@ -448,14 +366,11 @@ impl Skill for Loot {
         if !block_at(&ctx.world_map.chunks, self.chest).is_some_and(|block| block.is_container()) {
             return Step::Failed("the chest is gone".to_string());
         }
-        if !in_reach(player, self.chest) {
-            if self.ticks.tick() > HOME_TICKS {
-                return Step::Failed("the chest is out of reach".to_string());
-            }
-            return Step::Orders(go_orders(
-                walk_near(player, self.chest).unwrap_or(player.position),
-                None,
-            ));
+        if let Some(step) = self
+            .ticks
+            .approach(player, self.chest, CHEST_TICKS, "the chest")
+        {
+            return step;
         }
         let mut actions = vec![InventoryAction::OpenChest(self.chest)];
         actions.extend(
