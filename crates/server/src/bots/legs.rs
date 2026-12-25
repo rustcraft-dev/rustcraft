@@ -34,6 +34,7 @@ use serde_json::json;
 
 use super::centre;
 use crate::agent::blackbox::{Note, Src};
+use crate::agent::land::NATURAL;
 
 /// The most nodes one search expands.
 pub const NODES: usize = 4000;
@@ -149,32 +150,9 @@ enum Cell {
     Unknown,
 }
 
-/// Grounds the world lays: its rocks, its soils and beds; with the ores and the leaves, the only
-/// blocks the legs break.
-const NATURAL: [&str; 22] = [
-    "stone",
-    "dirt",
-    "grass",
-    "sand",
-    "red_sand",
-    "gravel",
-    "clay",
-    "snow",
-    "ice",
-    "podzol",
-    "coarse_dirt",
-    "mud",
-    "moss_block",
-    "deepslate",
-    "granite",
-    "diorite",
-    "andesite",
-    "sandstone",
-    "red_sandstone",
-    "limestone",
-    "slate",
-    "gloomrock",
-];
+/// The rocks the legs break besides `land::NATURAL`; with the ores and the leaves, the only
+/// blocks they break.
+const MORE_ROCKS: [&str; 4] = ["red_sandstone", "limestone", "slate", "gloomrock"];
 
 /// Whether the legs may break `id` for their way: a block of the land, not of a builder.
 pub fn is_natural(id: BlockId) -> bool {
@@ -185,6 +163,7 @@ pub fn is_natural(id: BlockId) -> bool {
         return false;
     };
     NATURAL.contains(&name)
+        || MORE_ROCKS.contains(&name)
         || name.ends_with("_ore")
         || name.ends_with("_leaves")
         || id.roots_plants()
@@ -553,16 +532,14 @@ impl Search {
                 let mut breaks = Vec::new();
                 let room = [node + IVec3::Y * 2, up + IVec3::Y, up];
                 if let Some(ticks) = self.clear(reader, &room, &mut breaks) {
-                    if self.pass(reader, up) || !breaks.is_empty() {
-                        let cost = STEP_UP + Self::break_cost(ticks, breaks.len());
-                        out.push((
-                            Leg {
-                                breaks,
-                                ..Leg::new(up, Move::Up)
-                            },
-                            cost,
-                        ));
-                    }
+                    let cost = STEP_UP + Self::break_cost(ticks, breaks.len());
+                    out.push((
+                        Leg {
+                            breaks,
+                            ..Leg::new(up, Move::Up)
+                        },
+                        cost,
+                    ));
                 }
             }
             // or a way broken straight through, on ground
@@ -721,12 +698,7 @@ impl Search {
         }
         // the cell the next step toward the goal would go through
         let step = across.clamp(IVec3::NEG_ONE, IVec3::ONE);
-        let ahead = nearest
-            + if step == IVec3::ZERO {
-                IVec3::NEG_Y
-            } else {
-                step
-            };
+        let ahead = nearest + step;
         let rule = match [reader.cell(ahead), reader.cell(ahead + IVec3::Y)] {
             [Cell::Hazard, _] | [_, Cell::Hazard] => "hazard",
             [Cell::Unknown, _] | [_, Cell::Unknown] => "unloaded",
@@ -749,31 +721,6 @@ fn note(notes: &mut Vec<Note>, ev: &'static str, fields: serde_json::Value) {
         notes.remove(0);
     }
     notes.push((Src::Legs, ev, fields));
-}
-
-/// The way from `start` to `goal` over `chunks` for `player`, keeping out of `protected`, in
-/// one go: for the tests and the tools that want it at once.
-pub fn find(
-    chunks: &ChunkMap,
-    player: &Player,
-    protected: &[Zone],
-    start: IVec3,
-    goal: IVec3,
-) -> (Option<Found>, usize) {
-    let reader = Reader {
-        chunks,
-        player,
-        protected,
-    };
-    let fillers = filler_slot(player).is_some();
-    let mut search = Search::new(start, Target::Cell(goal), fillers, false);
-    let (found, spent) = search.run(&reader, NODES);
-    if found.as_ref().is_some_and(|found| found.reaches) {
-        return (found, spent);
-    }
-    let mut search = Search::new(start, Target::Cell(goal), fillers, true);
-    let (found, more) = search.run(&reader, NODES);
-    (found, spent + more)
 }
 
 /// How hard the legs try, once the body does not get on.
@@ -1001,10 +948,7 @@ impl Legs {
                     json!({ "start": feet_cell.to_array(), "goal": goal_cell.to_array() }),
                 );
                 self.best_left = f32::MAX;
-                self.path.clear();
-                self.search = None;
-                self.repath_in = 0;
-                self.leg_ticks = 0;
+                self.forget();
             }
             self.path_to = Some(goal_cell);
         }
@@ -1062,7 +1006,6 @@ impl Legs {
                                         "goal": goal_cell.to_array(),
                                         "rule": rule,
                                         "at": nearest.to_array(),
-                                        "nearest": nearest.to_array(),
                                         "seen": seen,
                                         "cut": cut,
                                     }),
@@ -1554,6 +1497,30 @@ mod tests {
         chunks.fill_box(IVec3::new(3, 1, -20), IVec3::new(3, 2, 20), id);
     }
 
+    /// The way from `start` to `goal` over `chunks` for `player`, keeping out of `protected`, in
+    /// one go.
+    fn find(
+        chunks: &ChunkMap,
+        player: &Player,
+        protected: &[Zone],
+        start: IVec3,
+        goal: IVec3,
+    ) -> Option<Found> {
+        let reader = Reader {
+            chunks,
+            player,
+            protected,
+        };
+        let fillers = filler_slot(player).is_some();
+        let mut search = Search::new(start, Target::Cell(goal), fillers, false);
+        let (found, _) = search.run(&reader, NODES);
+        if found.as_ref().is_some_and(|found| found.reaches) {
+            return found;
+        }
+        let mut search = Search::new(start, Target::Cell(goal), fillers, true);
+        search.run(&reader, NODES).0
+    }
+
     /// The bug caught: the walker of the bots took a closed door for a wall, and a body never
     /// went into a house. Its way goes through the door, which it opens.
     #[test]
@@ -1562,7 +1529,7 @@ mod tests {
         wall(&mut chunks, BlockId::OakPlanks);
         put(&mut chunks, IVec3::new(3, 1, 0), BlockId::Door);
         put(&mut chunks, IVec3::new(3, 2, 0), BlockId::DoorTop);
-        let (found, _) = find(
+        let found = find(
             &chunks,
             &player,
             &[],
@@ -1586,9 +1553,8 @@ mod tests {
     #[test]
     fn the_legs_break_the_rock_in_the_way_but_never_a_built_wall() {
         let (mut chunks, player) = floor();
-        // a pit around the goal so that no way goes round the wall
         wall(&mut chunks, BlockId::OakPlanks);
-        let (found, _) = find(
+        let found = find(
             &chunks,
             &player,
             &[],
@@ -1598,7 +1564,7 @@ mod tests {
         assert!(!found.is_some_and(|found| found.reaches));
 
         wall(&mut chunks, BlockId::Stone);
-        let (found, _) = find(
+        let found = find(
             &chunks,
             &player,
             &[],
@@ -1611,7 +1577,7 @@ mod tests {
         );
         let mut player = player;
         give(&mut player, pickaxe(), 1);
-        let (found, _) = find(
+        let found = find(
             &chunks,
             &player,
             &[],
@@ -1623,7 +1589,7 @@ mod tests {
         assert!(found.legs.iter().any(|leg| !leg.breaks.is_empty()));
         // and never in a zone kept
         let kept = [(IVec3::new(3, 0, -20), IVec3::new(3, 3, 20))];
-        let (found, _) = find(
+        let found = find(
             &chunks,
             &player,
             &kept,
@@ -1648,14 +1614,14 @@ mod tests {
         }
         let goal = IVec3::new(4, 6, 0);
         give(&mut player, ItemId::Dirt, 16);
-        let (found, _) = find(&chunks, &player, &[], IVec3::new(0, 1, 0), goal);
+        let found = find(&chunks, &player, &[], IVec3::new(0, 1, 0), goal);
         let found = found.unwrap();
         assert!(found.reaches, "{found:?}");
         assert!(found.legs.iter().any(|leg| leg.how == Move::Pillar));
 
         player.inventory.inner.clear();
         give(&mut player, pickaxe(), 1);
-        let (found, _) = find(&chunks, &player, &[], IVec3::new(0, 1, 0), goal);
+        let found = find(&chunks, &player, &[], IVec3::new(0, 1, 0), goal);
         let found = found.unwrap();
         assert!(found.reaches, "{found:?}");
         assert!(found.legs.iter().all(|leg| leg.how != Move::Pillar));
@@ -1674,7 +1640,7 @@ mod tests {
                 put(&mut chunks, IVec3::new(x, -2, z), BlockId::Stone);
             }
         }
-        let (found, _) = find(
+        let found = find(
             &chunks,
             &player,
             &[],
@@ -1708,7 +1674,7 @@ mod tests {
         let start = IVec3::new(5, 1, 0);
         let mut player = player;
         player.position = centre(start) + Vec3::Y * 0.4;
-        let (found, _) = find(&chunks, &player, &[], start, IVec3::new(6, 5, 0));
+        let found = find(&chunks, &player, &[], start, IVec3::new(6, 5, 0));
         let found = found.unwrap();
         assert!(found.reaches, "{found:?}");
         assert!(found.legs.iter().any(|leg| leg.how == Move::Climb));

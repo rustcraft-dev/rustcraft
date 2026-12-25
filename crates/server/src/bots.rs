@@ -40,7 +40,7 @@ use shared::messages::{
 use shared::players::inventory::InventoryAction;
 use shared::players::skin::{PlayerSkin, BUILT_IN_SKINS};
 use shared::players::{Player, ViewMode, PLAYER_HEIGHT};
-use shared::world::{raycast, BlockHitbox, ChunkMap, CombatStyle, FaceDirectionExt, PortalColor};
+use shared::world::{raycast, BlockHitbox, ChunkMap, CombatStyle, FaceDirectionExt};
 use shared::{
     fixed_step_ms, MAX_INVENTORY_ACTIONS_PER_INPUT, REALTIME_TICKS_PER_SECOND, TICKS_PER_SECOND,
 };
@@ -49,6 +49,7 @@ use crate::init::{RealtimeTick, ServerLobby, ServerTime};
 use crate::mob::path::{self, Walker};
 use crate::mob::rewind::WorldHistory;
 use crate::network::broadcast_chat::{system_line, tell_players};
+use crate::network::cleanup::forget_player;
 use crate::network::extensions::SendGameMessageExtension;
 use crate::world::data::ServerWorldMap;
 use crate::world::simulation::PlayerInputsEvent;
@@ -712,24 +713,7 @@ pub fn remove(world_map: &mut ServerWorldMap, id: PlayerId) -> bool {
         return false;
     };
     let player = world_map.players.remove(&id);
-    world_map.sent_chunks.remove(&id);
-    world_map.sent_items.remove(&id);
-    world_map.sent_mobs.remove(&id);
-    world_map.sent_players.remove(&id);
-    for sent in world_map.sent_players.values_mut() {
-        sent.forget(id);
-    }
-    world_map.render_distances.remove(id);
-    world_map.trades.end(id);
-    world_map.mod_spawns.remove(&id);
-    world_map
-        .mod_cooldowns
-        .retain(|(player, _), _| *player != id);
-    world_map.duels.set_team(id, None);
-    for color in [PortalColor::Blue, PortalColor::Orange] {
-        world_map.chunks.portals_mut().remove(id, color);
-    }
-    world_map.far_shots.forget(id);
+    forget_player(world_map, id);
     // one never announced is never taken away
     if let Some(at) = world_map.bots.added.iter().position(|&added| added == id) {
         world_map.bots.added.remove(at);
@@ -1221,7 +1205,6 @@ pub(crate) fn input_of(
     if let (true, Some(door)) = (right, click) {
         if !style.exact {
             let hit = raycast::raycast(chunks, &camera, &player.position, ViewMode::FirstPerson);
-            // the two halves of a door are one to click
             right = hit.is_some_and(|hit| on_door(chunks, hit.position, door));
         }
         sneak = false;
@@ -1234,7 +1217,7 @@ pub(crate) fn input_of(
     // the item in hand, used where it looks, once it looks near enough to its point
     if orders.use_item && orders.place.is_none() {
         right = style.exact
-            || bot.hand.using()
+            || bot.hand.using
             || orders
                 .look_at
                 .is_none_or(|at| camera.forward().as_vec3().angle_between(at - eyes) <= USE_AIM);
@@ -1250,7 +1233,7 @@ pub(crate) fn input_of(
         right = false;
     }
     bot.press = press.filter(|_| right);
-    bot.hand.set_using(right && orders.use_item);
+    bot.hand.using = right && orders.use_item;
 
     let mut inputs = bevy::platform::collections::HashSet::default();
     if let Some(way) = flight {
@@ -1462,30 +1445,33 @@ pub fn bots_system(
     }
 }
 
-/// `input` held on: its keys and its aim, without what it does once (the presses of a key, the
-/// inventory actions, a cast).
+/// `input` held on: its keys and its aim, without what it does once (the inventory actions).
 fn held_keys(input: &PlayerFrameInput) -> PlayerFrameInput {
     let mut held = input.clone();
-    held.inputs
-        .retain(|action| !matches!(action, NetworkAction::Glide | NetworkAction::ToggleFlyMode));
     held.inventory_actions.clear();
-    held.cast = None;
     held
 }
 
-/// One tick of the bots at the server's tick `now`: the dead ones respawn once they waited
-/// `RESPAWN_TICKS`, and the inputs of the living ones, by id.
+/// One tick of the bots at the server's tick `now`, then of the players driven by a pilot: the
+/// dead bots respawn once they waited `RESPAWN_TICKS`, and the inputs of the living ones, by id.
 pub fn step(world_map: &mut ServerWorldMap, now: u64) -> Vec<(PlayerId, PlayerFrameInput)> {
     let time_ms = now * 1000 / TICKS_PER_SECOND;
     world_map.bots.now = now;
     let mut nodes_left = path::TICK_NODES;
     let mut legs_nodes = legs::ALL_TICK_NODES;
     let mut inputs = Vec::new();
-    for id in world_map.bots.ids() {
+    // the players driven by a pilot who are gone are let go
+    world_map
+        .bots
+        .pilots
+        .retain(|id, _| world_map.players.contains_key(id));
+    let piloted = world_map.bots.piloted();
+    for id in world_map.bots.ids().into_iter().chain(piloted) {
         let Some(player) = world_map.players.get(&id) else {
             continue;
         };
-        let bot = world_map.bots.bots.get_mut(&id).expect("listed");
+        let is_piloted = world_map.bots.is_piloted(id);
+        let bot = world_map.bots.driver_mut(id).expect("listed");
         // the changes of mind it reacted to by now, with what needs no reaction
         while bot.pending.front().is_some_and(|&(at, _)| at <= now) {
             if let Some((_, orders)) = bot.pending.pop_front() {
@@ -1494,6 +1480,10 @@ pub fn step(world_map: &mut ServerWorldMap, now: u64) -> Vec<(PlayerId, PlayerFr
         }
         bot.acting = with_reflexes(std::mem::take(&mut bot.acting), &bot.orders);
         if player.is_dead() {
+            // a player driven by a pilot waits for its own click
+            if is_piloted {
+                continue;
+            }
             let wait = if bot.style.exact {
                 RESPAWN_TICKS
             } else {
@@ -1528,45 +1518,6 @@ pub fn step(world_map: &mut ServerWorldMap, now: u64) -> Vec<(PlayerId, PlayerFr
             ),
         ));
         // a goal it has yet to react to is not reached
-        if bot.acting.goal != bot.orders.goal && bot.orders.goal.is_some() {
-            bot.status.arrived = false;
-        }
-    }
-    // the players driven by a pilot: those gone are let go, the dead wait for their own click
-    world_map
-        .bots
-        .pilots
-        .retain(|id, _| world_map.players.contains_key(id));
-    for id in world_map.bots.piloted() {
-        let Some(player) = world_map.players.get(&id) else {
-            continue;
-        };
-        let bot = world_map.bots.pilots.get_mut(&id).expect("listed");
-        while bot.pending.front().is_some_and(|&(at, _)| at <= now) {
-            if let Some((_, orders)) = bot.pending.pop_front() {
-                bot.acting = orders;
-            }
-        }
-        bot.acting = with_reflexes(std::mem::take(&mut bot.acting), &bot.orders);
-        if player.is_dead() {
-            continue;
-        }
-        let target = bot
-            .acting
-            .attack
-            .and_then(|id| world_map.players.get(&id))
-            .filter(|target| !target.is_dead())
-            .map(|target| Seen::of(target, &bot.style, &world_map.history));
-        let input = input_of(
-            bot,
-            player,
-            target,
-            &world_map.chunks,
-            time_ms,
-            &mut nodes_left,
-            &mut legs_nodes,
-        );
-        inputs.push((id, input));
         if bot.acting.goal != bot.orders.goal && bot.orders.goal.is_some() {
             bot.status.arrived = false;
         }
@@ -2070,14 +2021,7 @@ mod tests {
         map(&mut app)
             .mod_spawns
             .insert(bot, Vec3::new(5.5, 1.0, 5.5));
-        {
-            let mut map = map(&mut app);
-            let player = map.players.get_mut(&bot).unwrap();
-            player.hurt(
-                player.health,
-                shared::players::game_mode::DamageSource::Void,
-            );
-        }
+        kill(&mut app, bot);
         ticks(&mut app, u64::from(RESPAWN_TICKS) - 1);
         assert!(map(&mut app).players[&bot].is_dead());
         ticks(&mut app, 2);

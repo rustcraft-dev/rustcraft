@@ -31,25 +31,30 @@ pub fn cleanup_player_from_world(
         save_event_writer.write(SaveRequestEvent::World);
     }
 
-    world_map.sent_chunks.remove(player_id);
-    world_map.sent_items.remove(player_id);
-    world_map.sent_mobs.remove(player_id);
-    world_map.sent_players.remove(player_id);
+    forget_player(world_map, *player_id);
+}
+
+/// Forgets all that was kept of the player, or the bot, `id`, once it is out of the world.
+pub fn forget_player(world_map: &mut ServerWorldMap, id: PlayerId) {
+    world_map.sent_chunks.remove(&id);
+    world_map.sent_items.remove(&id);
+    world_map.sent_mobs.remove(&id);
+    world_map.sent_players.remove(&id);
     for sent in world_map.sent_players.values_mut() {
-        sent.forget(*player_id);
+        sent.forget(id);
     }
-    world_map.render_distances.remove(*player_id);
-    world_map.trades.end(*player_id);
-    world_map.mod_spawns.remove(player_id);
+    world_map.render_distances.remove(id);
+    world_map.trades.end(id);
+    world_map.mod_spawns.remove(&id);
     world_map
         .mod_cooldowns
-        .retain(|(player, _), _| player != player_id);
-    world_map.duels.set_team(*player_id, None);
+        .retain(|(player, _), _| *player != id);
+    world_map.duels.set_team(id, None);
     // The portals of a player go with it, and its far shots flying and its scope
     for color in [PortalColor::Blue, PortalColor::Orange] {
-        world_map.chunks.portals_mut().remove(*player_id, color);
+        world_map.chunks.portals_mut().remove(id, color);
     }
-    world_map.far_shots.forget(*player_id);
+    world_map.far_shots.forget(id);
 }
 
 #[cfg(test)]
