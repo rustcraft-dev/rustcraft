@@ -2,9 +2,6 @@
 // the press kit in the footer. Its address leads home, prerendered as a redirect.
 import { redirect } from '@sveltejs/kit';
 
-export const prerender = true;
-export const trailingSlash = 'always';
-
 export function load() {
 	redirect(308, '/');
 }
