@@ -3836,16 +3836,12 @@ mod tests {
             .unwrap()
             .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
             .collect::<String>();
-        let dyes = std::fs::read_to_string("../../../../assets/content/rustcraft/palette_dyes.ron")
-            .unwrap();
         for name in &names {
             let known = content.contains(&format!("\"{name}\": ("))
                 || content.contains(&format!("\"{name}\"]"))
                 || COLOURS.iter().any(|colour| {
-                    name.strip_prefix(colour).is_some_and(|rest| {
-                        dyes.contains(&format!("\"{{c}}{rest}\": ("))
-                            || content.contains(&format!("\"{{c}}{rest}\": ("))
-                    })
+                    let written = name.replacen(colour, "{c}", 1);
+                    content.contains(&format!("\"{written}\": ("))
                 })
                 || ["polished_", "chiseled_"].iter().any(|form| {
                     name.strip_prefix(form).is_some_and(|rock| {

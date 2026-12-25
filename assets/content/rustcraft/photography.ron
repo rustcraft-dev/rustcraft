@@ -1,4 +1,4 @@
-// The camera and its prints (`docs/design/camera.md`). Their behaviour is the engine's
+// The camera and its prints (`docs/rfcs/camera.md`). Their behaviour is the engine's
 // (`crates/shared/src/world/photos.rs`, `crates/server/src/photos/`, `crates/client/src/photo/`): a camera in hand
 // raised with the right button frames a shot, which the server prints on a paper of the
 // inventory as a photo; a photo used on a photo frame hangs there, and spans the rectangle of

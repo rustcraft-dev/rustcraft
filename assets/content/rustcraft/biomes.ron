@@ -123,7 +123,6 @@
             tags: ["snowy"],
             ground: (
                 surface: "snow",
-                sub_surface: "dirt",
                 frozen: true,
                 patches: [
                     (surface: "packed_ice", sub_surface: "packed_ice", share: 0.04),
@@ -307,7 +306,6 @@
                 ],
             ),
             look: (
-                colormap: (0.5, 0.5),
                 map_colour: (40, 105, 85),
                 water: Some((colour: (45, 115, 100), strength: 0.45)),
                 sea: Some((clarity: 0.85)),
@@ -332,7 +330,6 @@
                 ],
             ),
             look: (
-                colormap: (0.5, 0.5),
                 map_colour: (80, 170, 145),
                 water: Some((colour: (55, 155, 150), strength: 0.4)),
                 sea: Some((clarity: 1.2)),
@@ -365,7 +362,6 @@
                 ],
             ),
             look: (
-                colormap: (0.5, 0.5),
                 map_colour: (120, 225, 215),
                 water: Some((colour: (70, 215, 200), strength: 0.6)),
                 sea: Some((clarity: 1.6)),
@@ -407,7 +403,6 @@
                 ],
             ),
             look: (
-                colormap: (0.5, 0.5),
                 map_colour: (245, 120, 150),
                 water: Some((colour: (40, 190, 205), strength: 0.5)),
                 sea: Some((clarity: 1.5)),
@@ -446,7 +441,6 @@
                 ],
             ),
             look: (
-                colormap: (0.5, 0.5),
                 map_colour: (45, 80, 150),
                 water: Some((colour: (40, 80, 140), strength: 0.4)),
                 ambience: Some("ambient/wind"),
@@ -465,7 +459,6 @@
                 ],
             ),
             look: (
-                colormap: (0.5, 0.5),
                 map_colour: (30, 100, 220),
                 water: Some((colour: (25, 100, 215), strength: 0.5)),
                 sea: Some((clarity: 1.7)),
@@ -494,7 +487,6 @@
                 ],
             ),
             look: (
-                colormap: (0.5, 0.5),
                 map_colour: (25, 45, 110),
                 water: Some((colour: (20, 45, 110), strength: 0.5)),
                 sea: Some((clarity: 0.9)),
@@ -513,7 +505,6 @@
             ),
             flora: (sea: [(blocks: ["sea_pickle"], chance: 0.005, depth: (40, 512))]),
             look: (
-                colormap: (0.5, 0.5),
                 map_colour: (10, 20, 60),
                 water: Some((colour: (10, 25, 70), strength: 0.6)),
                 sea: Some((clarity: 0.7)),
@@ -544,7 +535,6 @@
                 ],
             ),
             look: (
-                colormap: (0.5, 0.5),
                 map_colour: (150, 70, 50),
                 water: Some((colour: (50, 60, 85), strength: 0.4)),
                 sea: Some((clarity: 0.8)),
@@ -768,7 +758,6 @@
             tags: ["snowy", "forest"],
             ground: (
                 surface: "snow",
-                sub_surface: "dirt",
                 frozen: true,
                 patches: [(surface: "podzol", share: 0.06)],
             ),

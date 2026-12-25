@@ -25,7 +25,7 @@
         (out: "freight_car_crate", shapeless: ["coach_crate", "chest", "chest"]),
     ],
     items: {
-        "ballast": (category: Blocks, name: (en: "Ballast", fr: "Ballast", pt: "Lastro")),
+        "ballast": (category: Blocks),
         "track_layer": (stack: 1, category: Tools),
         "bogie": (category: Stations),
         "coupler": (category: Stations),

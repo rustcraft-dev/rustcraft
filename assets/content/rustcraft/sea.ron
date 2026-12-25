@@ -5,7 +5,7 @@
 // - sea ice, high sea, blue water: sea ice
 // - abyssal plain, trench, hydrothermal fields: mud, pillow basalt, anemones, dead coral
 // A plant of the sea (`submerged`) is placed in water only and leaves water behind it, as the
-// kelp does; the cubes are placed anywhere. No biome grows them yet.
+// kelp does; the cubes are placed anywhere.
 (
     tags: {
         // the corals, living and dead, for the generation and for recipes

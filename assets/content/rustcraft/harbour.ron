@@ -20,12 +20,10 @@
         "slipway": (hardness: 2.0, tools: [Axe], faces: (top: "SlipwayTop", sides: "SlipwaySide", bottom: "SlipwaySide")),
     },
     items: {
-        "quay_stone": (category: Blocks, name: (en: "Quay Stone", fr: "Pierre de quai", pt: "Pedra de cais")),
-        "quay_edge": (category: Blocks, name: (en: "Quay Edge", fr: "Bordure de quai", pt: "Borda de cais")),
-        "bollard": (category: Stations, name: (en: "Bollard", fr: "Bollard", pt: "Cabeço de amarração")),
-        "mooring_buoy": (category: Stations, name: (en: "Mooring Buoy", fr: "Bouée de mouillage", pt: "Boia de amarração")),
-        "lighthouse_lantern": (category: Stations, name: (en: "Lighthouse Lantern", fr: "Lanterne de phare", pt: "Lanterna de farol")),
-        "slipway": (category: Stations, name: (en: "Slipway", fr: "Cale de lancement", pt: "Rampa de lançamento")),
+        "bollard": (category: Stations),
+        "mooring_buoy": (category: Stations),
+        "lighthouse_lantern": (category: Stations),
+        "slipway": (category: Stations),
         "mooring_line": (category: Tools, name: (en: "Mooring Line", fr: "Amarre", pt: "Cabo de amarração")),
     },
     recipes: [

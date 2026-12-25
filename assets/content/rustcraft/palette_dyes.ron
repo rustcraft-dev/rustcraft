@@ -40,6 +40,7 @@
                 // where water touches it, it hardens into the concrete
                 "{c}_concrete_powder": (palette: (form: Cube, base: "sand", item: "{c}_concrete_powder"), hardness: 0.5, tools: [Shovel], hardens: "{c}_concrete"),
             },
+            items: {"{c}_dye": (category: Materials)},
             tags: {"wool": ["{c}_wool"]},
             recipes: [
                 (out: "{c}_wool", shapeless: ["{c}_dye", "#wool"]),

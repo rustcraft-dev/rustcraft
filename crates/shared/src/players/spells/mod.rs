@@ -1,5 +1,5 @@
-//! The spells of the wizards: a staff in hand, a player picks a glyph on the ring of the staff
-//! (`glyphs`, the client's `spells::ring`) and the spell of that glyph goes where the player
+//! The spells of the wizards: a staff in hand, a player casts its ready glyph (`glyphs`, chosen
+//! on the client's `spells::wheel`) and the spell of that glyph goes where the player
 //! aims. A glyph held a moment casts the **grand** spell, dearer and far stronger (the firebolt
 //! becomes a meteor); released on time, it is a little stronger (its precision). A click
 //! of the left button casts a **spark**, a small bolt that needs no glyph.

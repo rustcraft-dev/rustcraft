@@ -6,7 +6,7 @@
 // tools/assetgen/generate_skyblock_items.py.
 (
     items: {
-        // Eaten, 4 hunger and Regeneration II for 5 s; in Bed Wars, eaten at once.
+        // Eaten, 6 hunger and Regeneration II for 5 s; in Bed Wars, eaten at once.
         "golden_apple": (
             food_value: (6, 9.6), food_effect: (Regeneration, 2, 100), category: Materials,
             name: (en: "Golden Apple", fr: "Pomme dorée", pt: "Maçã dourada"),
