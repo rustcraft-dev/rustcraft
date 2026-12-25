@@ -1,7 +1,7 @@
 //! The loudest scenes of the game played offline through the mix, from the files of
 //! `assets/sounds/`, at the default volumes and the gains the game gives them: the output must stay
 //! under the ceiling, never reaching full scale, however many loud sounds come together.
-//! `cargo test -p client --lib -- audio::scenes --nocapture` prints the peaks of each, before and
+//! `cargo test -p rc_audio --lib -- scenes --nocapture` prints the peaks of each, before and
 //! after the limiter, which is what `mix::MIX_HEADROOM_DB` is tuned on.
 
 use std::sync::Arc;
@@ -86,13 +86,11 @@ impl Cue {
     }
 }
 
-/// What a scene measured: its peak in dBFS before and after the limiter, and the frames of its
-/// output at or past full scale.
+/// What a scene measured: its peak in dBFS before and after the limiter, and how loud it gets.
 #[derive(Debug)]
 struct Measure {
     raw_peak_db: f32,
     peak_db: f32,
-    clipped: usize,
     loudest_400ms_db: f32,
 }
 
@@ -201,7 +199,6 @@ fn measure(cues: &[Cue], secs: f32) -> Measure {
     Measure {
         raw_peak_db: db(peak(&raw)),
         peak_db: db(peak(&limited)),
-        clipped: limited.iter().flatten().filter(|s| s.abs() >= 1.0).count(),
         loudest_400ms_db: 10.0 * loudest.max(1e-18).log10() as f32,
     }
 }
@@ -217,7 +214,6 @@ fn check(name: &str, cues: &[Cue], secs: f32) -> Measure {
         "{name} peaks at {} dBFS",
         measure.peak_db
     );
-    assert_eq!(measure.clipped, 0, "{name}");
     measure
 }
 

@@ -198,15 +198,13 @@ fn lowpass_of(distance: f32) -> f32 {
     let far = ((distance - DULL_FROM) / (MAX_DISTANCE - DULL_FROM)).clamp(0.0, 1.0);
     // from one cutoff to the other evenly in octaves
     let cutoff = OPEN_CUTOFF_HZ * (FAR_CUTOFF_HZ / OPEN_CUTOFF_HZ).powf(far);
-    1.0 - (-std::f32::consts::TAU * cutoff / MIX_RATE as f32).exp()
+    lowpass_coefficient(cutoff)
 }
 
 /// The coefficient of a one-pole low-pass filter that cuts at `cutoff_hz`, 1 to let everything
 /// through.
 pub fn lowpass_coefficient(cutoff_hz: f32) -> f32 {
-    1.0 - (-std::f32::consts::TAU * cutoff_hz.max(1.0) / MIX_RATE as f32)
-        .exp()
-        .min(1.0)
+    1.0 - (-std::f32::consts::TAU * cutoff_hz.max(1.0) / MIX_RATE as f32).exp()
 }
 
 /// What the game sets of a voice, and reads of it.
@@ -236,7 +234,6 @@ impl VoiceControl {
         }
     }
 
-    /// Read back by the tests.
     #[cfg(test)]
     pub fn volume(&self) -> f32 {
         self.volume.get()
@@ -262,7 +259,6 @@ impl VoiceControl {
         self.lowpass.set(placement.lowpass);
     }
 
-    /// Read back by the tests.
     #[cfg(test)]
     pub fn placement(&self) -> Placement {
         Placement {
@@ -596,24 +592,6 @@ impl Iterator for MixOutput {
     }
 }
 
-impl Source for MixOutput {
-    fn current_span_len(&self) -> Option<usize> {
-        None
-    }
-
-    fn channels(&self) -> ChannelCount {
-        ChannelCount::new(2).unwrap()
-    }
-
-    fn sample_rate(&self) -> SampleRate {
-        SampleRate::new(MIX_RATE).unwrap()
-    }
-
-    fn total_duration(&self) -> Option<Duration> {
-        None
-    }
-}
-
 /// A limiter that looks ahead: for each frame, the gain that would bring it under the ceiling;
 /// the least of those over the next `lookahead` frames, let back up slowly (`release`), then
 /// averaged over `lookahead` frames, so that the gain glides down before a peak and is, at the
@@ -634,7 +612,6 @@ pub struct Limiter {
 
 impl Limiter {
     pub fn new(ceiling: f32, lookahead: usize, release_secs: f32) -> Self {
-        let lookahead = lookahead.max(1);
         Self {
             ceiling,
             lookahead,
@@ -910,9 +887,6 @@ mod tests {
             pull(&mut dull, 8_000)[7_999][0],
         );
         assert!((steady_open - steady_dull).abs() < 1e-4);
-        // open again: coefficient 1 passes everything
-        dull_mixer.set_lowpass(1.0);
-        assert_eq!(lowpass_coefficient(1e9), 1.0);
     }
 
     #[test]

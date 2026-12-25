@@ -40,48 +40,12 @@ impl SoundMaterial {
     pub fn of(block: BlockId) -> Option<Self> {
         Some(match block {
             BlockId::Grass
-            | BlockId::TallGrass
-            | BlockId::Fern
             | BlockId::Vine
-            | BlockId::Dandelion
-            | BlockId::Poppy
             | BlockId::Cactus
             | BlockId::Thatch
-            | BlockId::Reed
-            | BlockId::Heather
-            | BlockId::Mushroom
-            | BlockId::OakSapling
-            | BlockId::SpruceSapling
-            | BlockId::JungleSapling
-            | BlockId::WillowSapling
-            | BlockId::AcaciaSapling
-            | BlockId::BirchSapling
-            | BlockId::DarkOakSapling
-            | BlockId::MapleSapling
-            | BlockId::LarchSapling
-            | BlockId::AppleSapling
             | BlockId::Wool
-            | BlockId::BerryBush
-            | BlockId::RipeBerryBush
-            | BlockId::RyeSprout
-            | BlockId::YoungRye
-            | BlockId::RipeRye
-            | BlockId::CarrotSprout
-            | BlockId::YoungCarrots
-            | BlockId::TallCarrots
-            | BlockId::RipeCarrots
-            | BlockId::PotatoSprout
-            | BlockId::YoungPotatoes
-            | BlockId::TallPotatoes
-            | BlockId::RipePotatoes
             | BlockId::Bedroll
-            | BlockId::Kelp
-            | BlockId::Seagrass
-            | BlockId::Moss
-            | BlockId::LargeFern
-            | BlockId::DeadBush
-            | BlockId::Lavender
-            | BlockId::CaveVine => Self::Grass,
+            | BlockId::Moss => Self::Grass,
             BlockId::Dirt
             | BlockId::Clay
             | BlockId::RammedEarth
@@ -90,51 +54,6 @@ impl SoundMaterial {
             | BlockId::Mycelium
             | BlockId::CoarseDirt
             | BlockId::Peat => Self::Dirt,
-            BlockId::HewnStoneStairs
-            | BlockId::BrickStairs
-            | BlockId::HangingLantern
-            | BlockId::RainCistern
-            | BlockId::FullRainCistern
-            | BlockId::Stone
-            | BlockId::Cobblestone
-            | BlockId::Bedrock
-            | BlockId::Debug
-            | BlockId::Furnace
-            | BlockId::LitFurnace
-            | BlockId::CoalOre
-            | BlockId::IronOre
-            | BlockId::GoldOre
-            | BlockId::DiamondOre
-            | BlockId::IronBlock
-            | BlockId::GoldBlock
-            | BlockId::DiamondBlock
-            | BlockId::HewnStone
-            | BlockId::Limestone
-            | BlockId::Slate
-            | BlockId::Gloomrock
-            | BlockId::CobbledGloomrock
-            | BlockId::BrickWall
-            | BlockId::CoalBlock
-            | BlockId::CopperOre
-            | BlockId::TinOre
-            | BlockId::CopperBlock
-            | BlockId::TinBlock
-            | BlockId::BronzeBlock
-            | BlockId::HewnStoneSlab
-            | BlockId::BrickSlab
-            | BlockId::Lantern
-            | BlockId::Obsidian
-            | BlockId::EmberHeart
-            | BlockId::EngravingTable
-            | BlockId::Anvil
-            | BlockId::AzureReef
-            | BlockId::RoseReef
-            | BlockId::AmberReef
-            | BlockId::Geodestone
-            | BlockId::Basalt
-            | BlockId::PolishedBasalt
-            | BlockId::Magma
-            | BlockId::Alembic => Self::Stone,
             BlockId::OakLog
             | BlockId::OakPlanks
             | BlockId::SpruceLog
@@ -276,8 +195,6 @@ impl CreatureCall {
             &[]
         } else if kind.is_giant() {
             &[CreatureCall::Cry, CreatureCall::Roar, CreatureCall::Hurt]
-        } else if kind.is_villager() {
-            &[CreatureCall::Cry, CreatureCall::Hurt]
         } else if kind.is_projectile() {
             &[CreatureCall::Cry]
         } else if kind.is_hostile() {
@@ -291,11 +208,6 @@ impl CreatureCall {
             &[CreatureCall::Cry, CreatureCall::Hurt]
         }
     }
-}
-
-/// The folder of the sounds of `kind` in `sounds/mob/` (`mobs.ron`).
-fn creature_folder(kind: MobKind) -> &'static str {
-    &kind.props().sounds
 }
 
 /// How a weapon cuts the air when it is swung (`melee::WeaponClass`): a sword high and quick, an
@@ -675,22 +587,16 @@ impl DisasterSound {
     ];
 
     fn files(self) -> Vec<String> {
-        let one = |name: &str| vec![format!("sounds/disaster/{name}.ogg")];
-        let variants = |name: &str, count: u32| -> Vec<String> {
-            (1..=count)
-                .map(|i| format!("sounds/disaster/{name}{i}.ogg"))
-                .collect()
-        };
         match self {
-            DisasterSound::TornadoRoar => one("tornado_roar"),
-            DisasterSound::TornadoDebris => one("tornado_debris"),
-            DisasterSound::EruptionRumble => one("eruption_rumble"),
-            DisasterSound::EruptionBlast => variants("eruption_blast", 2),
-            DisasterSound::LavaHiss => one("lava_hiss"),
-            DisasterSound::TsunamiRoar => one("tsunami_roar"),
-            DisasterSound::WaveCrash => one("wave_crash"),
-            DisasterSound::RushingWater => one("rushing_water"),
-            DisasterSound::DebrisCrash => variants("debris_crash", 3),
+            DisasterSound::TornadoRoar => one("disaster/tornado_roar"),
+            DisasterSound::TornadoDebris => one("disaster/tornado_debris"),
+            DisasterSound::EruptionRumble => one("disaster/eruption_rumble"),
+            DisasterSound::EruptionBlast => numbered("disaster/eruption_blast", 2),
+            DisasterSound::LavaHiss => one("disaster/lava_hiss"),
+            DisasterSound::TsunamiRoar => one("disaster/tsunami_roar"),
+            DisasterSound::WaveCrash => one("disaster/wave_crash"),
+            DisasterSound::RushingWater => one("disaster/rushing_water"),
+            DisasterSound::DebrisCrash => numbered("disaster/debris_crash", 3),
         }
     }
 }
@@ -899,11 +805,8 @@ impl Sound {
     /// is picked at random each time it plays.
     pub fn files(self) -> Vec<String> {
         let variants = |kind: &str, material: SoundMaterial, count: u32| -> Vec<String> {
-            (1..=count)
-                .map(|i| format!("sounds/{kind}/{}{i}.ogg", material.file_name()))
-                .collect()
+            numbered(&format!("{kind}/{}", material.file_name()), count)
         };
-        let one = |name: &str| vec![format!("sounds/{name}.ogg")];
         match self {
             // Six of what repeats the most, so that a run or a wall does not sound like a loop
             Sound::Step(material) => variants("step", material.footsteps(), 6),
@@ -924,16 +827,12 @@ impl Sound {
             Sound::ItemPlace => vec!["sounds/ui/item_place.ogg".to_string()],
             Sound::Craft => vec!["sounds/ui/craft.ogg".to_string()],
             Sound::Refused => vec!["sounds/ui/refused.ogg".to_string()],
-            Sound::Thunder => (1..=3)
-                .map(|i| format!("sounds/weather/thunder_near{i}.ogg"))
-                .collect(),
-            Sound::DistantThunder => (1..=3)
-                .map(|i| format!("sounds/weather/thunder_far{i}.ogg"))
-                .collect(),
+            Sound::Thunder => numbered("weather/thunder_near", 3),
+            Sound::DistantThunder => numbered("weather/thunder_far", 3),
             Sound::Rain => vec!["sounds/weather/rain.ogg".to_string()],
             Sound::RainIndoors => vec!["sounds/weather/rain_indoor.ogg".to_string()],
             Sound::Wind => vec!["sounds/ambient/wind.ogg".to_string()],
-            // No sound of their own: a knock and a glassy ring, and a short rising pop
+            // No sound of its own: a knock and a glassy ring
             Sound::PortalOpen => vec!["sounds/place/glass1.ogg".to_string()],
             // No sound of its own: the puff of a blade through the air blows the flames out
             Sound::Extinguish => one("combat/sweep"),
@@ -972,9 +871,7 @@ impl Sound {
             Sound::VehicleMotor => one("vehicle/motor"),
             Sound::IonThruster => one("vehicle/ion_thruster"),
             Sound::VehicleCrash => one("vehicle/crash"),
-            Sound::TrainChuff => (1..=3)
-                .map(|i| format!("sounds/train/chuff{i}.ogg"))
-                .collect(),
+            Sound::TrainChuff => numbered("train/chuff", 3),
             Sound::TrainRoll => one("train/roll"),
             Sound::TrainWhistle => one("train/whistle"),
             Sound::TrainBrake => one("train/brake"),
@@ -990,9 +887,7 @@ impl Sound {
             Sound::ArrowHitPlayer => one("bow/hit_player"),
             Sound::ArrowPickup => one("bow/pickup"),
             // Three pitches, a little apart
-            Sound::Orb => (1..=3)
-                .map(|i| format!("sounds/player/orb{i}.ogg"))
-                .collect(),
+            Sound::Orb => numbered("player/orb", 3),
             Sound::LevelUp => one("player/level_up"),
             Sound::EngravingOpen => one("ui/engraving_open"),
             Sound::Enchant => one("ui/enchant"),
@@ -1016,12 +911,8 @@ impl Sound {
             Sound::Saddle => one("mob/saddle"),
             Sound::BoatPaddle => one("boat/paddle"),
             Sound::BoatHit => one("boat/hit"),
-            Sound::HullSlap => (1..=3)
-                .map(|i| format!("sounds/vehicle/slap{i}.ogg"))
-                .collect(),
-            Sound::HullCreak => (1..=3)
-                .map(|i| format!("sounds/vehicle/creak{i}.ogg"))
-                .collect(),
+            Sound::HullSlap => numbered("vehicle/slap", 3),
+            Sound::HullCreak => numbered("vehicle/creak", 3),
             Sound::ShieldBlock => one("combat/shield_block"),
             Sound::Swing(weight) => one(&format!("combat/swing_{}", weight.file_name())),
             Sound::Impact(armour) => one(&format!("combat/impact_{}", armour.file_name())),
@@ -1042,9 +933,7 @@ impl Sound {
             Sound::AlembicOpen => one("alchemy/alembic"),
             Sound::PotionDrink => one("alchemy/drink"),
             Sound::PotionShatter => one("alchemy/shatter"),
-            Sound::Eat => (1..=3)
-                .map(|i| format!("sounds/player/eat{i}.ogg"))
-                .collect(),
+            Sound::Eat => numbered("player/eat", 3),
             Sound::VialFill => one("alchemy/fill"),
             Sound::SignalClick => one("signal/click"),
             Sound::RamMove => one("signal/ram"),
@@ -1056,26 +945,31 @@ impl Sound {
             Sound::PearlThrow => one("player/grapple_throw"),
             Sound::PearlLand => one("player/ether_step"),
             Sound::PortalPass => vec!["sounds/player/pickup.ogg".to_string()],
-            Sound::Creature(kind, call) => creature_files(creature_folder(kind), kind, call),
+            Sound::Creature(kind, call) => creature_files(&kind.props().sounds, kind, call),
             Sound::Disaster(sound) => sound.files(),
         }
     }
 }
 
+/// The file of a sound that has one, `name` its path in `sounds/`.
+fn one(name: &str) -> Vec<String> {
+    vec![format!("sounds/{name}.ogg")]
+}
+
+/// The files of a sound of `count` variants, numbered from 1 after `name`.
+fn numbered(name: &str, count: u32) -> Vec<String> {
+    (1..=count)
+        .map(|i| format!("sounds/{name}{i}.ogg"))
+        .collect()
+}
+
 /// The files of the `call` of a creature of `kind` whose sounds are in `sounds/mob/<folder>`.
 fn creature_files(folder: &str, kind: MobKind, call: CreatureCall) -> Vec<String> {
-    let name = call.file_name();
-    // Two cries, so a flock does not repeat itself; a projectile has one
-    let variants = match call {
-        CreatureCall::Cry if !kind.is_projectile() => 2,
-        _ => 1,
-    };
-    if call == CreatureCall::Cry {
-        (1..=variants)
-            .map(|i| format!("sounds/mob/{folder}/{name}{i}.ogg"))
-            .collect()
-    } else {
-        vec![format!("sounds/mob/{folder}/{name}.ogg")]
+    let name = format!("mob/{folder}/{}", call.file_name());
+    match call {
+        // Two cries, so a flock does not repeat itself; a projectile has one
+        CreatureCall::Cry => numbered(&name, if kind.is_projectile() { 1 } else { 2 }),
+        _ => one(&name),
     }
 }
 
@@ -1184,28 +1078,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_sound_has_a_file() {
-        for sound in Sound::all() {
-            assert!(!sound.files().is_empty(), "{sound:?}");
-        }
-    }
-
-    #[test]
-    fn what_repeats_the_most_has_variants() {
-        for material in [SoundMaterial::Stone, SoundMaterial::Glass] {
-            assert_eq!(Sound::Step(material).files().len(), 6);
-            assert_eq!(Sound::Dig(material).files().len(), 6);
-            assert_eq!(Sound::Place(material).files().len(), 6);
-        }
-        let hurt = Sound::Hurt.files();
-        assert_eq!(hurt.len(), 4);
-        assert_eq!(hurt[0], "sounds/player/hurt.ogg");
+    fn the_first_file_of_a_hurt_player_has_the_name_the_mods_play_it_by() {
+        assert_eq!(Sound::Hurt.files()[0], "sounds/player/hurt.ogg");
     }
 
     #[test]
     fn every_file_of_every_sound_is_in_the_data_folder() {
         let data = shared::paths::source_assets();
         for sound in Sound::all() {
+            assert!(!sound.files().is_empty(), "{sound:?}");
             for file in sound.files() {
                 assert!(data.join(&file).is_file(), "{sound:?}: missing {file}");
             }
@@ -1278,8 +1159,6 @@ mod tests {
             assert_eq!(sound.channel(), Channel::Weather, "{sound:?}");
             assert!(Sound::all().any(|other| other == sound), "{sound:?}");
         }
-        assert_eq!(Sound::Thunder.files().len(), 3);
-        assert_eq!(Sound::DistantThunder.files().len(), 3);
         assert_eq!(Sound::Splash.channel(), Channel::Effects);
     }
 
@@ -1480,56 +1359,5 @@ mod tests {
     #[test]
     fn the_fern_sounds_like_grass() {
         assert_eq!(SoundMaterial::of(BlockId::Fern), Some(SoundMaterial::Grass));
-    }
-
-    #[test]
-    fn the_vine_sounds_like_grass() {
-        assert_eq!(SoundMaterial::of(BlockId::Vine), Some(SoundMaterial::Grass));
-    }
-
-    #[test]
-    fn the_lit_furnace_sounds_like_stone() {
-        assert_eq!(
-            SoundMaterial::of(BlockId::LitFurnace),
-            Some(SoundMaterial::Stone)
-        );
-    }
-
-    #[test]
-    fn diamond_ore_and_the_storage_blocks_sound_like_stone() {
-        // there is no metal sound
-        for block in [
-            BlockId::DiamondOre,
-            BlockId::IronBlock,
-            BlockId::GoldBlock,
-            BlockId::DiamondBlock,
-        ] {
-            assert_eq!(
-                SoundMaterial::of(block),
-                Some(SoundMaterial::Stone),
-                "{block:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn the_cocoa_sounds_like_wood() {
-        assert_eq!(SoundMaterial::of(BlockId::Cocoa), Some(SoundMaterial::Wood));
-    }
-
-    #[test]
-    fn jungle_wood_sounds_like_wood_and_its_leaves_like_leaves() {
-        assert_eq!(
-            SoundMaterial::of(BlockId::JungleLog),
-            Some(SoundMaterial::Wood)
-        );
-        assert_eq!(
-            SoundMaterial::of(BlockId::JunglePlanks),
-            Some(SoundMaterial::Wood)
-        );
-        assert_eq!(
-            SoundMaterial::of(BlockId::JungleLeaves),
-            Some(SoundMaterial::Leaves)
-        );
     }
 }

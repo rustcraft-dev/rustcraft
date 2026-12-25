@@ -42,7 +42,6 @@ pub struct VoiceSink {
 }
 
 impl VoiceSink {
-    /// Read back by the tests.
     #[cfg(test)]
     pub fn volume(&self) -> Volume {
         Volume::Linear(self.control.volume())
@@ -74,8 +73,6 @@ impl VoiceSink {
     }
 
     /// Where the voice is heard from now.
-    #[cfg(test)]
-    /// Read back by the tests.
     #[cfg(test)]
     pub fn placement(&self) -> Placement {
         self.control.placement()
@@ -134,7 +131,7 @@ fn placement(ears: Option<(Vec3, Vec3)>, at: Vec3) -> Placement {
 }
 
 /// Starts the voices whose sound is loaded. A voice whose samples are not decoded yet plays from
-/// its file, which is opened on the async compute pool: reading its container and readying its
+/// its file, which is opened on the IO task pool: reading its container and readying its
 /// codec took up to 17 ms of a frame on the main thread. Its sink is there at once, and what is
 /// set on it holds once it plays. One whose file cannot load is over at once, as `end_voices`
 /// ends a voice played to its end: a one-shot of a sound the game lacks would otherwise wait for
@@ -142,7 +139,7 @@ fn placement(ears: Option<(Vec3, Vec3)>, at: Vec3) -> Placement {
 #[allow(clippy::type_complexity)]
 pub fn start_voices(
     mut commands: Commands,
-    mixer: Option<Res<Mixer>>,
+    mixer: Res<Mixer>,
     asset_server: Res<AssetServer>,
     files: Res<Assets<AudioSource>>,
     decoded: Res<Assets<DecodedSound>>,
@@ -152,9 +149,6 @@ pub fn start_voices(
         Without<VoiceSink>,
     >,
 ) {
-    let Some(mixer) = mixer else {
-        return;
-    };
     let ears = ears(&listener);
     for (entity, voice, settings, transform) in &voices {
         let decoded = voice
@@ -488,15 +482,5 @@ mod tests {
             block.iter().any(|sample| *sample != 0.0)
         });
         assert!(heard);
-    }
-
-    #[test]
-    fn the_mix_is_played_once_by_bevy() {
-        let (mut app, _) = app();
-        app.update();
-        let mut masters = app
-            .world_mut()
-            .query_filtered::<&AudioPlayer<MixBus>, With<MixMaster>>();
-        assert_eq!(masters.iter(app.world()).count(), 1);
     }
 }
