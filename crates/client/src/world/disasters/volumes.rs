@@ -43,16 +43,14 @@ use super::{smoothstep, storm_build, ClientDisasters};
 use crate::portal::PortalCamera;
 use crate::shader_assets::embed_shader;
 use crate::state::GameState;
-use crate::world::celestial::sun_height;
-use crate::world::clouds::veil::sea_light;
-use crate::world::clouds::{cloud_tint, overcast_cloud_color};
+use crate::world::clouds::veil::{fog_uniforms, sea_colors, sea_light};
 use crate::world::lightning::render::draw_lightning;
 use crate::world::lightning::Lightning;
 use crate::world::overcast::Overcast;
 use crate::world::precipitation::render::{
     draw_precipitation, forget_views_no_longer_drawn, PrecipitationView, UnderWaterView,
 };
-use crate::world::shaders::{cloud_brightness, ShaderFeatures};
+use crate::world::shaders::ShaderFeatures;
 use crate::world::time::{local_clock, ClientTime, LocalHour};
 use crate::world::under_veil::{sky_tick, UnderVeil};
 use crate::world::weather::ClientWeather;
@@ -447,23 +445,9 @@ fn volumes_draw_system(
         under_veil.as_deref(),
     );
     let (light, ..) = sea_light(tick, overcast, graphics.as_deref());
-    // The colour of the clouds of the sky, as `clouds::cloud_params_system` makes it
-    let physical_sky = graphics
-        .as_deref()
-        .is_some_and(|graphics| ShaderFeatures::of(graphics.shaders).sky);
-    let grey = overcast_cloud_color(overcast, sun_height(tick), physical_sky);
-    let tint = cloud_tint(tick).to_linear().to_vec3() * cloud_brightness(graphics.as_deref());
+    let (tint, grey) = sea_colors(tick, overcast, graphics.as_deref());
     let white = tint.lerp(grey, overcast.level).extend(overcast.level);
-    let (fog_color, fog) = match cameras.iter().next().map(|fog| (fog, fog.falloff.clone())) {
-        Some((fog, FogFalloff::Linear { start, end })) => (
-            fog.color
-                .to_linear()
-                .to_vec3()
-                .extend(if fog.color.alpha() == 0. { 2. } else { 1. }),
-            Vec4::new(start, end, 0., 0.),
-        ),
-        _ => (Vec4::ZERO, Vec4::ZERO),
-    };
+    let (fog_color, fog) = fog_uniforms(cameras.iter().next());
     let quality = graphics
         .as_deref()
         .map_or(ShaderQuality::Off, |graphics| graphics.shaders);

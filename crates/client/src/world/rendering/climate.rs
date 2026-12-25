@@ -1075,12 +1075,12 @@ mod tests {
             Vec3::new(middle.x, (ground.sea + 10) as f32, middle.y)
         };
         let mut chart = WorldChart::default();
-        chart.look_over(&globes, Some(eye(0)));
+        chart.look(&globes, Some(eye(0)));
         app.insert_resource(chart);
         run("over a ball", &mut app);
         app.world_mut()
             .resource_mut::<WorldChart>()
-            .look_over(&globes, Some(eye(1)));
+            .look(&globes, Some(eye(1)));
         run("to another sheet", &mut app);
     }
 }

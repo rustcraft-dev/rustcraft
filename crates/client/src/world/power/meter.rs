@@ -11,8 +11,7 @@ use std::collections::VecDeque;
 use bevy::prelude::*;
 use bevy_renet::RenetClient;
 use shared::features::feature_enabled;
-use shared::features::{ids, FeatureCodec};
-use shared::messages::ClientToServerMessage;
+use shared::features::ids;
 use shared::messages::PlayerFrameInput;
 use shared::players::blocks::INTERACTION_DISTANCE;
 use shared::players::{Inventory, Player, ViewMode};
@@ -23,7 +22,6 @@ use shared::world::{raycast, BlockId, ChunkMap, ItemId};
 
 use crate::camera::CameraController;
 use crate::i18n::{item_name, tr};
-use crate::network::SendGameMessageExtension;
 use crate::player::CurrentPlayerMarker;
 use crate::state::{GameSet, GameState};
 use crate::ui::hud::corner::TopRightColumn;
@@ -34,6 +32,7 @@ use crate::ui::hud::{SpawnHud, UIMode};
 use crate::ui::theme;
 use crate::ui::widgets::parked::ParkWhileHidden;
 use crate::ui::widgets::set_display;
+use crate::vehicles::ships::send;
 use crate::visibility::shown_if;
 use crate::world::ClientWorldMap;
 
@@ -101,13 +100,12 @@ struct HistoryBar {
     asked: bool,
 }
 
-/// The readings the multimeter got: the last one, with when it came in seconds, and the history
-/// of the network of its block, `(seconds, made, asked, stored)` over the last
-/// `HISTORY_SECONDS`.
+/// The readings the multimeter got: the last one, and the history of the network of its block,
+/// `(seconds, made, asked)` over the last `HISTORY_SECONDS`.
 #[derive(Resource, Default)]
 pub struct MeterReadings {
-    pub last: Option<(PowerReading, f64)>,
-    pub history: VecDeque<(f64, u64, u64, u64)>,
+    pub last: Option<PowerReading>,
+    pub history: VecDeque<(f64, u64, u64)>,
 }
 
 impl MeterReadings {
@@ -117,13 +115,12 @@ impl MeterReadings {
         if self
             .last
             .as_ref()
-            .is_some_and(|(last, _)| (last.at, last.vehicle) != (reading.at, reading.vehicle))
+            .is_some_and(|last| (last.at, last.vehicle) != (reading.at, reading.vehicle))
         {
             self.history.clear();
         }
         if let Some(net) = &reading.net {
-            self.history
-                .push_back((now, net.made, net.asked, net.stored));
+            self.history.push_back((now, net.made, net.asked));
         }
         while self
             .history
@@ -132,7 +129,7 @@ impl MeterReadings {
         {
             self.history.pop_front();
         }
-        self.last = Some((reading, now));
+        self.last = Some(reading);
     }
 }
 
@@ -237,7 +234,7 @@ fn aim_meter(
     time: Res<Time>,
     mut aim: ResMut<MeterAim>,
     mut last_probe: Local<Option<f64>>,
-    client: Option<ResMut<RenetClient>>,
+    mut client: Option<ResMut<RenetClient>>,
 ) {
     let held = hotbar
         .single()
@@ -280,13 +277,7 @@ fn aim_meter(
         at: position,
         vehicle,
     };
-    match (probe.encode(), client) {
-        (Ok(msg), Some(mut client)) => {
-            client.send_game_message(ClientToServerMessage::Feature(msg));
-        }
-        (Err(err), _) => error!("{err}"),
-        (Ok(_), None) => {}
-    }
+    send(&mut client, &probe);
 }
 
 /// Spawns the card, hidden, in the column at the top right.
@@ -611,7 +602,6 @@ fn write_meter_card(
     let reading = readings
         .last
         .as_ref()
-        .map(|(reading, _)| reading)
         .filter(|reading| (reading.at, reading.vehicle) == (at, vehicle));
     for (&field, mut text, mut colour) in &mut texts {
         let Some((words, tint)) = words(field, kind, reading) else {
@@ -630,7 +620,7 @@ fn write_meter_card(
     let top = readings
         .history
         .iter()
-        .map(|&(_, made, asked, _)| made.max(asked))
+        .map(|&(_, made, asked)| made.max(asked))
         .max()
         .unwrap_or(0)
         .max(1) as f32
@@ -663,7 +653,7 @@ fn write_meter_card(
                 .checked_sub(first)
                 .and_then(|index| readings.history.get(skipped + index))
                 .filter(|_| reading.is_some());
-            let value = entry.map_or(0, |&(_, made, wanted, _)| if asked { wanted } else { made });
+            let value = entry.map_or(0, |&(_, made, wanted)| if asked { wanted } else { made });
             let height = percent(value as f32 / top * 100.0);
             if asked {
                 set_display(&mut node, value > 0);
@@ -872,7 +862,7 @@ mod tests {
         readings.record(reading(IVec3::X, 3), 2.0 * step);
         let made: Vec<u64> = readings.history.iter().map(|&(_, made, ..)| made).collect();
         assert_eq!(made, [3]);
-        assert_eq!(readings.last.map(|(reading, _)| reading.at), Some(IVec3::X));
+        assert_eq!(readings.last.map(|reading| reading.at), Some(IVec3::X));
     }
 
     #[test]

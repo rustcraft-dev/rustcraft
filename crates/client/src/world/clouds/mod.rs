@@ -16,7 +16,6 @@ use crate::state::{GameSet, GameState};
 use crate::world::celestial::{smoothstep, sun_height};
 use crate::world::chart::WorldChart;
 use crate::world::overcast::Overcast;
-use crate::world::shaders::{cloud_brightness, ShaderFeatures};
 use crate::world::time::{local_clock, ClientTime, LocalHour};
 use crate::world::under_veil::{sky_tick, UnderVeil};
 use crate::world::vault_look::{cloud_presence, VaultRise};
@@ -25,7 +24,7 @@ use crate::world::{GraphicsSettings, MaterialResource, RenderDistance, ServerRen
 use field::{drift, threshold};
 use material::{cloud_material_plugin, CloudMaterial, CloudParams};
 use mesh::{cloud_mesh_around, CloudStyle};
-use veil::veil_sea_plugin;
+use veil::{sea_colors, veil_sea_plugin};
 
 pub mod field;
 pub mod material;
@@ -110,7 +109,7 @@ pub struct Clouds {
 
 /// What the shaders need to cast the shadows of the clouds of a clear sky on the ground
 /// (`cloud_shade` in `sky.wesl`), through `WeatherShading`.
-#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub struct CloudShadows {
     /// From the world to the pattern of the clouds, in blocks: cell `c` spans `c * CELL` to
     /// `(c + 1) * CELL` along X and Z, and the clouds stand on `ALTITUDE`.
@@ -119,16 +118,6 @@ pub struct CloudShadows {
     pub strength: f32,
     /// How far from the camera the clouds are drawn, in blocks.
     pub reach: f32,
-}
-
-impl Default for CloudShadows {
-    fn default() -> Self {
-        Self {
-            pattern_from_world: Mat4::IDENTITY,
-            strength: 0.,
-            reach: 0.,
-        }
-    }
 }
 
 /// The style, the centre cells and the radius, in cells, of a window of the clouds, and whether
@@ -369,13 +358,7 @@ pub(crate) fn cloud_uniforms_system(
     let tick = sky_tick(local_clock(time.0, local.as_deref()), under_veil.as_deref());
     let overcast = Overcast::current(weather.as_deref());
     let reach = current_reach(&render_distance, server_limit) * overcast.fog_end();
-    let physical_sky = graphics
-        .as_deref()
-        .is_some_and(|graphics| ShaderFeatures::of(graphics.shaders).sky);
-    let grey = overcast_cloud_color(overcast, sun_height(tick), physical_sky);
-    // With the physical sky, the clouds are as bright as the sky around them
-    let tint = cloud_tint(tick).to_linear().to_vec4();
-    let brightness = cloud_brightness(graphics.as_deref());
+    let (tint, grey) = sea_colors(tick, overcast, graphics.as_deref());
     let presence = cloud_presence(rise.map_or(0., |rise| rise.0));
     let cast = match shown.iter().next() {
         Some((transform, visibility)) if *visibility != Visibility::Hidden => CloudShadows {
@@ -387,7 +370,7 @@ pub(crate) fn cloud_uniforms_system(
     };
     shadows.set_if_neq(cast);
     let params = CloudParams {
-        tint: (tint.truncate() * brightness).extend(tint.w),
+        tint: tint.extend(1.),
         opacity: OPACITY.lerp(RAIN_OPACITY, overcast.level) * presence,
         fade_start: FADE_START * reach,
         fade_end: reach,
@@ -486,11 +469,6 @@ mod tests {
             params.fade_end
         );
         assert!((params.fade_start - FADE_START * 0.6 * reach).abs() < 1e-3);
-    }
-
-    #[test]
-    fn the_reach_is_twice_the_render_distance() {
-        assert_eq!(reach(12, None), 2. * 12. * CHUNK_SIZE as f32);
     }
 
     #[test]

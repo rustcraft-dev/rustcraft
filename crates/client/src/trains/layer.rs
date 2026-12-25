@@ -10,7 +10,6 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy_renet::RenetClient;
 use shared::features::FeatureCodec;
-use shared::messages::ClientToServerMessage;
 use shared::players::{blocks::held_item, Player, ViewMode};
 use shared::trains::CarShape;
 use shared::vehicles::{aboard, building::aims_at_grid, VehicleId};
@@ -25,11 +24,12 @@ use crate::i18n::{tr, trf};
 use crate::input::data::GameAction;
 use crate::input::keyboard::is_action_pressed;
 use crate::network::buffered_client::CurrentFrameInputs;
-use crate::network::{IncomingFeatureMessage, SendGameMessageExtension};
+use crate::network::IncomingFeatureMessage;
 use crate::player::CurrentPlayerMarker;
 use crate::state::{GameState, KeyMap};
 use crate::ui::hud::action_bar::ModActionBar;
 use crate::ui::hud::UIMode;
+use crate::vehicles::ships;
 use crate::world::tracks::pieces;
 use crate::world::ClientWorldMap;
 
@@ -146,11 +146,7 @@ pub(super) fn lay_tracks(
     let aim = aimed(layer, player, &world, &trains, &look, *view_mode, sneaking);
     layer.line = line_of(&aim);
 
-    let mut send = |msg: TrackMsg| match (msg.encode(), &mut client) {
-        (Ok(msg), Some(client)) => client.send_game_message(ClientToServerMessage::Feature(msg)),
-        (Err(err), _) => error!("{err}"),
-        (Ok(_), None) => {}
-    };
+    let mut send = |msg: TrackMsg| ships::send(&mut client, &msg);
     if mouse.just_pressed(MouseButton::Left) {
         layer.from = None;
     }

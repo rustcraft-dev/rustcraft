@@ -28,7 +28,6 @@ use bevy::input::{ButtonState, InputSystems};
 use bevy::prelude::*;
 use bevy_renet::RenetClient;
 use shared::features::FeatureCodec;
-use shared::messages::ClientToServerMessage;
 use shared::players::game_mode::GameMode;
 use shared::players::{Inventory, Player, ViewMode};
 use shared::world::world_edit::{
@@ -48,7 +47,7 @@ use crate::constants::MAX_HOTBAR_SLOTS;
 use crate::i18n::{tr, trf};
 use crate::input::data::GameAction;
 use crate::input::keyboard::is_action_just_pressed;
-use crate::network::{IncomingFeatureMessage, SendGameMessageExtension};
+use crate::network::IncomingFeatureMessage;
 use crate::player::CurrentPlayerMarker;
 use crate::state::{GameSet, GameState, KeyMap};
 use crate::ui::hud::hotbar::{select_hotbar_slot_with_wheel, Hotbar};
@@ -56,6 +55,7 @@ use crate::ui::hud::UIMode;
 use crate::ui::menus::settings::controls::key_label;
 use crate::ui::widgets::scroll::scroll_steps;
 use crate::ui::widgets::toast::{show_toast, ToastKind};
+use crate::vehicles::ships::send;
 use crate::world::ClientWorldMap;
 
 /// How many blocks a notch of the wheel moves with Ctrl held.
@@ -525,13 +525,7 @@ fn act(
         show_toast(&mut commands, tr(key), ToastKind::Error);
     }
     for order in orders {
-        match (order.encode(), client.as_deref_mut()) {
-            (Ok(msg), Some(client)) => {
-                client.send_game_message(ClientToServerMessage::Feature(msg))
-            }
-            (Err(err), _) => error!("{err}"),
-            (_, None) => {}
-        }
+        send(&mut client, &order);
     }
 }
 

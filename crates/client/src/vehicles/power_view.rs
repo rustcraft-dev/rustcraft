@@ -16,8 +16,6 @@ use bevy::render::render_resource::{
     AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
 };
 use bevy_renet::RenetClient;
-use shared::features::FeatureCodec;
-use shared::messages::ClientToServerMessage;
 use shared::players::Player;
 use shared::vehicles::modules::{self, Module};
 use shared::vehicles::{Vehicle, VehicleId};
@@ -26,10 +24,10 @@ use shared::world::{ItemId, SIX_OFFSETS};
 
 use super::mesh::VehicleMeshes;
 use super::modules::{module_cells, Painted, ShipModule};
+use super::ships::send;
 use crate::i18n::{item_name, tr, trf};
 use crate::input::data::GameAction;
 use crate::input::keyboard::is_action_just_pressed;
-use crate::network::SendGameMessageExtension;
 use crate::player::CurrentPlayerMarker;
 use crate::shader_assets::{drawn_over_by, embed_shader};
 use crate::state::{GameSet, GameState, KeyMap};
@@ -204,7 +202,7 @@ fn toggle(
 }
 
 /// Asks the server for the networks of the vehicle looked at.
-fn ask(time: Res<Time>, mut view: ResMut<PowerView>, client: Option<ResMut<RenetClient>>) {
+fn ask(time: Res<Time>, mut view: ResMut<PowerView>, mut client: Option<ResMut<RenetClient>>) {
     let now = time.elapsed_secs_f64();
     let Some(vehicle) = view.vehicle.filter(|_| view.on) else {
         return;
@@ -213,13 +211,7 @@ fn ask(time: Res<Time>, mut view: ResMut<PowerView>, client: Option<ResMut<Renet
         return;
     }
     view.bypass_change_detection().asked_at = now;
-    match (PowerMsg::ProbeShip(vehicle).encode(), client) {
-        (Ok(msg), Some(mut client)) => {
-            client.send_game_message(ClientToServerMessage::Feature(msg));
-        }
-        (Err(err), _) => error!("{err}"),
-        (Ok(_), None) => {}
-    }
+    send(&mut client, &PowerMsg::ProbeShip(vehicle));
 }
 
 /// Lays the dark over the world around the ship: a small sphere around the eye, drawn over all

@@ -5,8 +5,6 @@ use shared::world::{BlockData, ChunkMap};
 use std::hash::Hash;
 use web_time::Instant;
 
-use bevy::math::IVec3;
-use bevy::prelude::Resource;
 use shared::CHUNK_SIZE;
 use std::collections::HashSet;
 
@@ -156,8 +154,6 @@ impl ChunkRender {
         }
     }
 
-    /// Whether a mesh requested at `request_ts` is more recent than what is displayed, and so
-    /// may replace it. A slow task that finishes after a later one must not undo it.
     /// The entities of the solid faces.
     pub fn solid_entities(&self) -> impl Iterator<Item = Entity> + '_ {
         self.entities.iter().flatten().copied()
@@ -168,6 +164,8 @@ impl ChunkRender {
         self.entities.iter().any(Option::is_some)
     }
 
+    /// Whether a mesh requested at `request_ts` is more recent than what is displayed, and so
+    /// may replace it. A slow task that finishes after a later one must not undo it.
     pub fn is_newer_than_displayed(&self, request_ts: Instant) -> bool {
         request_ts > self.last_mesh_ts
     }

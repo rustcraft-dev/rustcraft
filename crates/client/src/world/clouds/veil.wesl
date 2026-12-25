@@ -492,11 +492,7 @@ fn box_span(ray: Ray, lo: vec3<f32>, hi: vec3<f32>) -> vec2<f32> {
 @fragment
 fn fragment(@builtin(position) position: vec4<f32>) -> Drawn {
     let pixel = vec2<i32>(position.xy);
-@if(MULTISAMPLED) {
     let depth = textureLoad(depth_texture, pixel, 0);
-} @else {
-    let depth = textureLoad(depth_texture, pixel, 0);
-}
     let uv = (position.xy - view.viewport.xy) / view.viewport.zw;
     let ndc = vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
     let origin = view.world_position;
@@ -549,11 +545,8 @@ fn fragment(@builtin(position) position: vec4<f32>) -> Drawn {
         before = t;
         t += clamp(gap * 0.6, 1.0, 10.0 + t * 0.03);
     }
-    if !found && before < end {
-        // the search ran out of steps before the end: march what is left
-        found = true;
-    }
-    if !found {
+    // (a search that ran out of steps before the end marches what is left)
+    if !found && t > end {
         if any(rays > vec3(0.0)) {
             return Drawn(vec4(rays, 0.0), depth);
         }

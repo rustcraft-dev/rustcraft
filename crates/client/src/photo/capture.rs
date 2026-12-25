@@ -14,8 +14,6 @@ use bevy::tasks::{futures::check_ready, AsyncComputeTaskPool, Task};
 use bevy_renet::RenetClient;
 use image::buffer::ConvertBuffer;
 use image::{imageops, RgbImage, RgbaImage};
-use shared::features::FeatureCodec;
-use shared::messages::ClientToServerMessage;
 use shared::paths::GameFolderPaths;
 use shared::players::{Inventory, Player};
 use shared::world::photos::{
@@ -29,8 +27,8 @@ use crate::audio::PlayNamedSound;
 use crate::camera::CameraController;
 use crate::i18n::{tr, trf};
 use crate::images::srgb_image;
-use crate::network::SendGameMessageExtension;
 use crate::player::CurrentPlayerMarker;
+use crate::vehicles::ships::send;
 
 /// The folder of the negatives, in the game folder.
 pub const NEGATIVES_FOLDER: &str = "photos";
@@ -311,13 +309,7 @@ pub fn collect_developed(
             eye,
             rotation,
         };
-        match (request.encode(), client.as_deref_mut()) {
-            (Ok(msg), Some(client)) => {
-                client.send_game_message(ClientToServerMessage::Feature(msg))
-            }
-            (Err(err), _) => error!("{err}"),
-            (_, None) => {}
-        }
+        send(&mut client, &request);
         let picture = images.add(print_image(&shot.print));
         darkroom.awaiting.push_back((picture.clone(), shot.print));
         viewfinder.preview = Some((picture, now));

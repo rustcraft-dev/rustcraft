@@ -514,7 +514,6 @@ pub(super) fn draw_the_other_skies(
                     kind: kind as u32,
                     ..before
                 },
-                kind == CelestialKind::Stars,
                 local,
                 Some(sky),
                 false,

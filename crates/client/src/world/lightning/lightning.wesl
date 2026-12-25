@@ -85,7 +85,7 @@ fn vertex(@builtin(vertex_index) index: u32) -> VertexOutput {
         out.position = folded;
         return out;
     }
-    // Each view draws the bolts struck within reach of its eye (`drawn_from` in `render.rs`):
+    // Each view draws the bolts struck within reach of its eye (`BoltVertex::root`):
     // one by a far twin shows through the portal, not over the player's own horizon
     let point_root = points[segment].root;
     if distance(point_root, view.world_position.xz) > params.reach {

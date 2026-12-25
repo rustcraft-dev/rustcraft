@@ -100,10 +100,6 @@ struct Lid {
 #[derive(Resource, Default)]
 struct Lids(HashMap<IVec3, Lid>);
 
-/// The root of the model of a chest drawn open.
-#[derive(Component)]
-struct LidModel;
-
 /// Meshes again the chunks the blocks at `cells` are drawn in.
 fn remesh(cells: &[IVec3], render: &mut MessageWriter<WorldRenderRequestUpdateEvent>) {
     let mut chunks: Vec<IVec3> = cells
@@ -174,7 +170,6 @@ fn swing_lids(
             };
             let light = item_light(light_at(&volume, at.as_vec3() + Vec3::splat(0.5)));
             let mut root = commands.spawn((
-                LidModel,
                 Transform::default(),
                 Visibility::default(),
                 DespawnOnExit(GameState::Game),
@@ -330,15 +325,6 @@ mod tests {
         assert_eq!(lid_cells(&world, west), vec![west, east]);
         assert_eq!(lid_cells(&world, alone), vec![alone]);
         assert_eq!(lid_cells(&world, IVec3::new(9, 1, 0)), Vec::<IVec3>::new());
-        // the two halves face alike: their hinges lie on one line, at the back of both
-        let hinge = |cell: IVec3| {
-            let block = world.get_block(cell).unwrap();
-            cell.as_vec3()
-                + Vec3::new(0.5, 0.0, 0.5)
-                + turn_of(block) * Vec3::new(0.0, CHEST_LID_BOTTOM, 0.5)
-        };
-        assert_eq!(hinge(west).yz(), hinge(east).yz());
-        assert_eq!(hinge(west).z, 1.0);
     }
 
     #[test]

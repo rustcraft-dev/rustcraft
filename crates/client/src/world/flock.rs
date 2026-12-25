@@ -167,6 +167,18 @@ impl Flight {
             .unwrap_or(-heading)
     }
 
+    /// The middle of the cell covered nearest to `point`.
+    fn nearest_cell(&self, point: Vec2) -> Vec2 {
+        *self
+            .cells
+            .iter()
+            .min_by(|a, b| {
+                a.distance_squared(point)
+                    .total_cmp(&b.distance_squared(point))
+            })
+            .expect("a flight covers a cell")
+    }
+
     /// The point the flock gathers at after `secs` seconds from `phase`: going round `middle`
     /// at `ROAM` blocks a second, `roam` from it, or the middle of the cell covered nearest to
     /// that, at the middle height.
@@ -176,14 +188,7 @@ impl Flight {
         let cell = if self.covers(point) {
             point
         } else {
-            *self
-                .cells
-                .iter()
-                .min_by(|a, b| {
-                    a.distance_squared(point)
-                        .total_cmp(&b.distance_squared(point))
-                })
-                .expect("a flight covers a cell")
+            self.nearest_cell(point)
         };
         Vec3::new(cell.x, (self.low + self.high) / 2., cell.y)
     }
@@ -244,14 +249,7 @@ impl Flock {
         let mut rng = splitmix64(seed);
         let toward = flight.middle - eye;
         let meeting = eye + toward.normalize_or_zero() * toward.length().min(MEET);
-        let cell = *flight
-            .cells
-            .iter()
-            .min_by(|a, b| {
-                a.distance_squared(meeting)
-                    .total_cmp(&b.distance_squared(meeting))
-            })
-            .expect("a flight covers a cell");
+        let cell = flight.nearest_cell(meeting);
         let height = flight.low + (flight.high - flight.low) * (0.3 + 0.4 * unit(&mut rng));
         let first = Vec3::new(cell.x, height, cell.y);
         let phase = unit(&mut rng) * std::f32::consts::TAU;

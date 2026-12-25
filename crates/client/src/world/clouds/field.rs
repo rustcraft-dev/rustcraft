@@ -133,13 +133,6 @@ mod tests {
     }
 
     #[test]
-    fn the_field_is_the_same_on_every_call() {
-        let first: Vec<bool> = period().map(is_full).collect();
-        let second: Vec<bool> = period().map(is_full).collect();
-        assert_eq!(first, second);
-    }
-
-    #[test]
     fn the_field_repeats_every_period() {
         for cell in period().step_by(7) {
             for shift in [

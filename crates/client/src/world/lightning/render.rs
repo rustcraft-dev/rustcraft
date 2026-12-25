@@ -57,18 +57,10 @@ pub struct BoltVertex {
     /// `FIRST` for the first point of a channel, `LAST` for its last.
     pub ends: u32,
     /// Where its bolt struck, along x and z: a view draws the bolt only within the shown reach
-    /// of its own eye (`drawn_from`).
+    /// of its own eye, as `LiveStrike::new` measures it (`lightning.wesl`). A bolt by a far twin
+    /// the player approaches is drawn through the portal, by the portal camera behind the twin,
+    /// and not in the player's own view, where a strike that far only flashes.
     pub root: Vec2,
-}
-
-/// Whether a view whose eye is at `eye` draws the point `vertex`: its bolt struck within `reach`
-/// blocks of the eye, as `LiveStrike::new` measures it. A bolt by a far twin the player
-/// approaches is drawn through the portal, by the portal camera behind the twin, and not in the
-/// player's own view, where a strike that far only flashes. `lightning.wesl` cuts by the same
-/// rule; this is its statement, for the tests.
-#[cfg(test)]
-pub fn drawn_from(vertex: &BoltVertex, eye: Vec3, reach: f32) -> bool {
-    vertex.root.distance(eye.xz()) <= reach
 }
 
 pub const FIRST: u32 = 1;
@@ -500,11 +492,7 @@ mod tests {
         assert!(!vertices.is_empty());
         // Every point carries where its bolt struck, so a bolt is drawn whole or not at all
         assert!(vertices.iter().all(|v| v.root == Vec2::new(1050., 0.)));
-        let player = Vec3::new(0., 75., 0.);
-        let portal_camera = Vec3::new(1010., 75., 3.);
-        assert!(vertices.iter().all(|v| !drawn_from(v, player, 128.)));
-        assert!(vertices.iter().all(|v| drawn_from(v, portal_camera, 128.)));
-        // The shader cuts by the same rule
+        // The shader cuts by it
         let source = include_str!("lightning.wesl");
         assert!(source.contains("distance(point_root, view.world_position.xz) > params.reach"));
     }

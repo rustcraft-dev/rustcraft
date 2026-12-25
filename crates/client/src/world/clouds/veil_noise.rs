@@ -105,7 +105,7 @@ fn byte(value: f32) -> u8 {
 /// - red, gradient noise of 5 octaves (4 to 64 cells across), around 0.5;
 /// - green, inverted cellular noise of 3 octaves (4 to 16 cells), the billows of the heads;
 /// - blue, gradient noise of 2 low octaves (2 and 4 cells), around 0.5, the masses;
-/// - alpha, white noise with its low frequencies taken out, to scatter the steps of the rays.
+/// - alpha, nothing.
 pub fn plane() -> Vec<u8> {
     let mut series = Series(SEED);
     let fine: Vec<Perlin> = [4, 8, 16, 32, 64]
@@ -142,19 +142,6 @@ pub fn plane() -> Vec<u8> {
             out[i] = byte(red * 0.9 + 0.5);
             out[i + 1] = byte(green);
             out[i + 2] = byte(blue * 1.1 + 0.5);
-        }
-    }
-    // White noise minus the mean of its 3 by 3 neighbourhood
-    let white: Vec<f32> = (0..n * n).map(|_| series.next()).collect();
-    for y in 0..n {
-        for x in 0..n {
-            let mut mean = 0.;
-            for j in [n - 1, 0, 1] {
-                for i in [n - 1, 0, 1] {
-                    mean += white[((y + j) % n) * n + (x + i) % n];
-                }
-            }
-            out[(y * n + x) * 4 + 3] = byte(white[y * n + x] - mean / 9. + 0.5);
         }
     }
     out
@@ -212,7 +199,7 @@ mod tests {
             let jump = edge_jump(&plane, PLANE, 4, channel);
             assert!(jump < 2., "channel {channel}: {jump}");
         }
-        for channel in 0..4 {
+        for channel in 0..3 {
             let values: Vec<u8> = plane.iter().skip(channel).step_by(4).copied().collect();
             let (low, high) = (values.iter().min().unwrap(), values.iter().max().unwrap());
             assert!(high - low > 120, "channel {channel}: {low}..{high}");

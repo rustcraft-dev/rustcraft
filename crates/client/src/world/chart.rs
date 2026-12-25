@@ -571,14 +571,8 @@ impl WorldChart {
         }
     }
 
-    /// `look`, for the tests of what reads the charts.
-    #[cfg(test)]
-    pub(crate) fn look_over(&mut self, globes: &Globes, eye: Option<Vec3>) {
-        self.look(globes, eye);
-    }
-
     /// Looks from `eye` over the round worlds `globes`.
-    fn look(&mut self, globes: &Globes, eye: Option<Vec3>) {
+    pub(crate) fn look(&mut self, globes: &Globes, eye: Option<Vec3>) {
         let here = eye.and_then(|eye| Some((eye, *globes.at(eye)?)));
         let Some((eye, sheets)) = here else {
             if self.chart.is_some() {
@@ -1560,7 +1554,7 @@ mod tests {
     }
 
     /// Draws the bodies of `app` as the camera at `eye` sees them over `ball`.
-    fn bend_from(app: &mut App, ball: Arc<Ball>, eye: Vec3) {
+    pub(super) fn bend_from(app: &mut App, ball: Arc<Ball>, eye: Vec3) {
         app.insert_resource(WorldChart {
             chart: Some(Chart::new(ball, eye)),
             ..default()
@@ -1579,8 +1573,6 @@ mod tests {
     #[test]
     fn a_body_is_drawn_in_the_chart_and_stays_where_it_is() {
         let mut app = App::new();
-        let mut map = ClientWorldMap::default();
-        map.blocks.set_earth(Some(SMALL));
         let ball = Arc::new(Ball::new(SMALL));
         let eye = Vec3::new(20.0, 70.0, 10.0);
         app.add_plugins(bevy::transform::TransformPlugin);
@@ -1746,20 +1738,8 @@ mod bench {
             let mut app = App::new();
             app.add_plugins(bevy::transform::TransformPlugin);
             if bend {
-                app.insert_resource(WorldChart {
-                    chart: Some(Chart::new(earth.clone(), Vec3::new(20.0, 70.0, 10.0))),
-                    ..default()
-                })
-                .init_resource::<Bent>()
-                .add_systems(
-                    PostUpdate,
-                    (
-                        bend_the_bodies.before(bevy::transform::systems::mark_dirty_trees),
-                        give_the_bodies_back
-                            .after(bevy::transform::systems::sync_simple_transforms),
-                    )
-                        .in_set(TransformSystems::Propagate),
-                );
+                let eye = Vec3::new(20.0, 70.0, 10.0);
+                super::tests::bend_from(&mut app, earth.clone(), eye);
             }
             for i in 0..2_000 {
                 let (x, z) = ((i % 50) as f32 * 7.0 - 175.0, (i / 50) as f32 * 7.0 - 140.0);

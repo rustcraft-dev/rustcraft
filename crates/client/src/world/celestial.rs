@@ -47,10 +47,6 @@ pub struct OtherSky;
 #[derive(Component)]
 pub struct SunLight;
 
-/// The moon, drawn in the sky opposite the sun.
-#[derive(Component)]
-pub struct MoonLight;
-
 /// The stars, drawn all around the sky, which turn with it.
 #[derive(Component)]
 pub struct Stars;
@@ -215,7 +211,6 @@ pub fn setup_main_lighting(
         Transform::from_rotation(Quat::from_rotation_y(PI)),
     );
     commands.entity(sun_light).insert(SunLight);
-    commands.entity(moon_light).insert(MoonLight);
     let sphere = meshes.add(Sphere::new(CELESTIAL_DISTANCE).mesh().ico(4).unwrap());
     let stars = commands
         .spawn((
@@ -359,11 +354,7 @@ pub fn update_celestial_materials(
     graphics: Res<GraphicsSettings>,
     (rise, solar): (Option<Res<VaultRise>>, Option<Res<SolarSky>>),
     mut bodies: Query<
-        (
-            &MeshMaterial3d<CelestialMaterial>,
-            Has<Stars>,
-            Option<&mut Visibility>,
-        ),
+        (&MeshMaterial3d<CelestialMaterial>, Option<&mut Visibility>),
         Without<OtherSky>,
     >,
     mut materials: ResMut<Assets<CelestialMaterial>>,
@@ -373,13 +364,12 @@ pub fn update_celestial_materials(
     let physical_sky = graphics.shaders != ShaderQuality::Off;
     let visibility = Overcast::current(weather.as_deref()).celestial_visibility();
     let rise = rise.map_or(0., |rise| rise.0);
-    for (handle, stars, shown) in &mut bodies {
+    for (handle, shown) in &mut bodies {
         let Some(material) = materials.get(handle) else {
             continue;
         };
         let (params, wanted) = celestial_params(
             material.params,
-            stars,
             tick,
             solar.as_ref(),
             physical_sky,
@@ -397,13 +387,12 @@ pub fn update_celestial_materials(
     }
 }
 
-/// How the sun, the moon or the stars (`stars`) of `params` are drawn at the world clock `tick`, in
+/// How the sun, the moon or the stars of `params` are drawn at the world clock `tick`, in
 /// the sky `solar` of a solar system, with the physical sky or not, as visible as `visibility`
 /// through the clouds, `rise` up the vault (`VaultRise`); and, for the stars, whether they are
 /// drawn at all.
 pub fn celestial_params(
     mut params: CelestialParams,
-    stars: bool,
     tick: u64,
     solar: Option<&Sky>,
     physical_sky: bool,
@@ -421,7 +410,7 @@ pub fn celestial_params(
     };
     params.visibility = visibility;
     params.horizon = horizon_dip(rise);
-    if stars {
+    if params.kind == CelestialKind::Stars as u32 {
         // by day too up the vault
         params.visibility *= star_visibility(1. - smoothstep(-0.25, 0.05, height), rise);
         // and none through the dust of a planet by day
@@ -504,11 +493,9 @@ pub fn celestial_light_system(
     }
     let shadows = graphics.is_none_or(|graphics| graphics.shadows);
     let through_clouds = Overcast::current(weather.as_deref()).sun();
-    let [held_sun, held_night] = *held_ways;
     let local = local.as_deref();
     let tick = time.map(|time| sky_tick(local_clock(time.0, local), under_veil.as_deref()));
     let held = match solar {
-        Some(sky) if sky.ball.w > 0. => Some(Quat::from_rotation_arc(Vec3::Z, held_sun)),
         // the sky of the clock over the middle of the first sheet, turned as the ground is
         Some(sky) => tick.map(|tick| sky.turn * light_rotation(world_sky_tick(tick, local))),
         None => tick.map(light_rotation),
@@ -518,41 +505,27 @@ pub fn celestial_light_system(
             let Ok((mut transform, mut light)) = lights.get_mut(*child) else {
                 continue;
             };
-            if let Some(sky) = &solar {
+            let (rotation, illuminance, color) = if let Some(sky) = &solar {
                 let day = held.unwrap_or(root.rotation);
                 let (rotation, illuminance, color) =
                     solar_light(sky, *held_ways, day, through_clouds);
-                transform.rotation = root.rotation.inverse() * rotation;
-                light.illuminance = illuminance;
-                light.color = color;
-                if light.shadow_maps_enabled != shadows {
-                    light.shadow_maps_enabled = shadows;
-                }
-                continue;
-            }
-            // The sun is where the light it gives comes from, `Vec3::Z` of the anchor
-            let sun_height = solar.map_or((root.rotation * Vec3::Z).y, |sky| sky.height);
-            // turned back from the sky's turn of now to that of its step
-            let step = held.map_or(Quat::IDENTITY, |held| root.rotation.inverse() * held);
-            let (rotation, illuminance, color) = if sun_height >= 0. {
-                (
-                    step,
-                    SUN_ILLUMINANCE * solar.map_or(1., |sky| sky.power.sqrt()),
-                    Color::WHITE,
-                )
+                (root.rotation.inverse() * rotation, illuminance, color)
             } else {
-                let rotation = match solar {
-                    Some(_) => {
-                        root.rotation.inverse() * Quat::from_rotation_arc(Vec3::Z, held_night)
-                    }
-                    None => step * Quat::from_rotation_y(PI),
+                // The sun is where the light it gives comes from, `Vec3::Z` of the anchor
+                let sun_height = (root.rotation * Vec3::Z).y;
+                // turned back from the sky's turn of now to that of its step
+                let step = held.map_or(Quat::IDENTITY, |held| root.rotation.inverse() * held);
+                let (rotation, illuminance, color) = if sun_height >= 0. {
+                    (step, SUN_ILLUMINANCE, Color::WHITE)
+                } else {
+                    let rotation = step * Quat::from_rotation_y(PI);
+                    (rotation, MOON_ILLUMINANCE, MOON_LIGHT_COLOR)
                 };
-                let light = MOON_ILLUMINANCE * solar.map_or(1., |sky| sky.night_light);
-                (rotation, light, MOON_LIGHT_COLOR)
+                let fade = smoothstep(0., HORIZON_FADE, sun_height.abs());
+                (rotation, illuminance * fade * through_clouds, color)
             };
-            let fade = (sun_height.abs() / HORIZON_FADE).clamp(0., 1.);
             transform.rotation = rotation;
-            light.illuminance = illuminance * fade * fade * (3. - 2. * fade) * through_clouds;
+            light.illuminance = illuminance;
             light.color = color;
             if light.shadow_maps_enabled != shadows {
                 light.shadow_maps_enabled = shadows;
@@ -585,8 +558,7 @@ pub fn solar_light(
         let light = MOON_ILLUMINANCE * sky.night_light;
         (rotation, light, MOON_LIGHT_COLOR)
     };
-    let fade = (sky.height.abs() / HORIZON_FADE).clamp(0., 1.);
-    let faded = illuminance * fade * fade * (3. - 2. * fade) * through_clouds;
+    let faded = illuminance * smoothstep(0., HORIZON_FADE, sky.height.abs()) * through_clouds;
     (rotation, faded, color)
 }
 
@@ -784,10 +756,7 @@ mod tests {
                             ..default()
                         },
                     });
-            let body = world.spawn(MeshMaterial3d(material.clone())).id();
-            if kind == CelestialKind::Stars {
-                world.entity_mut(body).insert(Stars);
-            }
+            world.spawn(MeshMaterial3d(material.clone()));
             material
         });
         world.run_system_once(update_celestial_materials).unwrap();

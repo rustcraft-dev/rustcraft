@@ -151,16 +151,11 @@ impl BlockPredictionLedger {
     pub fn take_reconcile(&mut self) -> bool {
         std::mem::take(&mut self.reconcile)
     }
-
-    /// Forgets everything: a new session.
-    pub fn clear(&mut self) {
-        *self = Self::default();
-    }
 }
 
 /// Forgets the edits of the last session.
 pub fn forget_block_predictions(mut ledger: ResMut<BlockPredictionLedger>) {
-    ledger.clear();
+    *ledger = default();
 }
 
 #[cfg(test)]

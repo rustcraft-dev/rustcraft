@@ -120,7 +120,7 @@ pub struct ShipModule {
     pub part: Part,
     /// The way it pushes, if it is a jet, and the axes of its vehicle.
     way: Option<Way>,
-    axes: Axes,
+    pub(super) axes: Axes,
     model: usize,
     /// How hard it pushes as drawn, from 0 to 1.
     pub throttle: f32,
@@ -146,13 +146,6 @@ struct Lift {
     time: f32,
     from: Vec3,
     to: Vec3,
-}
-
-impl ShipModule {
-    /// The axes of its vehicle.
-    pub(super) fn axes(&self) -> Axes {
-        self.axes
-    }
 }
 
 /// A module whose model is not loaded yet.

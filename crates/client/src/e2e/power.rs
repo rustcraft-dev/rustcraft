@@ -144,8 +144,8 @@ fn coal_put_in_a_generator_makes_its_cables_live_and_fills_its_battery() {
         w.resource::<MeterReadings>()
             .last
             .as_ref()
-            .filter(|(reading, _)| reading.at == battery)
-            .map(|(reading, _)| reading.device.stored)
+            .filter(|reading| reading.at == battery)
+            .map(|reading| reading.device.stored)
     };
     h.wait_until("a reading of the battery", SERVER, |w| stored(w).is_some());
     let first = stored(h.world()).unwrap();

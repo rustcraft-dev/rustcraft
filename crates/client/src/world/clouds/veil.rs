@@ -200,8 +200,7 @@ pub(crate) fn sea_amount(well: &SkyWell, veil: &Veil, cell: IVec2) -> f32 {
             }
         }
     }
-    let past = ((nearest - SPREAD as f32) / EDGE).clamp(0., 1.);
-    1. - past * past * (3. - 2. * past)
+    1. - smoothstep(SPREAD as f32, SPREAD as f32 + EDGE, nearest)
 }
 
 /// `sea_amount` of every cell of `well`, row after row along z (`cx + cz * size.x`), the same
@@ -249,8 +248,7 @@ pub(crate) fn sea_amounts(well: &SkyWell, veil: &Veil) -> Vec<f32> {
                 })
                 .min()
                 .map_or(f32::MAX, |squared| (squared as f32).sqrt());
-            let past = ((nearest - SPREAD as f32) / EDGE).clamp(0., 1.);
-            amounts.push(1. - past * past * (3. - 2. * past));
+            amounts.push(1. - smoothstep(SPREAD as f32, SPREAD as f32 + EDGE, nearest));
         }
     }
     amounts
@@ -304,13 +302,10 @@ pub fn sea_field(well: &SkyWell, veil: &Veil) -> (Vec<u8>, UVec2, SeaPlace) {
     let rim = high.get(high.len() * 3 / 4).copied().unwrap_or(top + 40);
     let heights =
         cells(&|cell| (cell_surface(well, cell).unwrap_or(rim) - bottom).clamp(0, 255) as f32);
-    let rock: Vec<bool> = cells(&|cell| {
+    let rock = cells(&|cell| {
         let surface = cell_surface(well, cell).unwrap_or(i32::MAX);
         f32::from(u8::from(surface > top - ROCK_UNDER_TOP))
-    })
-    .into_iter()
-    .map(|rock| rock > 0.5)
-    .collect();
+    });
     // A value of the cells at the texel `(x, z)`, from the middles of the cells around it
     let bilinear = |values: &[f32], x: u32, z: u32| {
         let at = (Vec2::new(x as f32, z as f32) + 0.5) / per_cell as f32 - 0.5;
@@ -325,7 +320,7 @@ pub fn sea_field(well: &SkyWell, veil: &Veil) -> (Vec<u8>, UVec2, SeaPlace) {
     };
     let distances = rock_distances(texels, |x, z| {
         let cell = UVec2::new(x, z) / per_cell as u32;
-        rock[(cell.y * well.size.x as u32 + cell.x) as usize]
+        rock[(cell.y * well.size.x as u32 + cell.x) as usize] > 0.5
     });
     let mut data = Vec::with_capacity((texels.x * texels.y * 4) as usize);
     for z in 0..texels.y {
@@ -744,10 +739,14 @@ fn under_tint(sun: Vec3, overcast: Overcast) -> Vec3 {
     tint / luma(tint)
 }
 
-/// The colours of the seas at the world clock `tick` under `overcast`, in linear RGB: the tint
+/// The colours of the clouds, of the sky as of the seas, at the world clock `tick` under `overcast`, in linear RGB: the tint
 /// of their tops, that of the sky clouds brightened as theirs is (`cloud_brightness`), and the
 /// grey of the overcast, which takes over from it with the overcast level.
-fn sea_colors(tick: u64, overcast: Overcast, graphics: Option<&GraphicsSettings>) -> (Vec3, Vec3) {
+pub(crate) fn sea_colors(
+    tick: u64,
+    overcast: Overcast,
+    graphics: Option<&GraphicsSettings>,
+) -> (Vec3, Vec3) {
     let physical_sky = graphics.is_some_and(|graphics| ShaderFeatures::of(graphics.shaders).sky);
     let tint = cloud_tint(tick).to_linear().to_vec3() * cloud_brightness(graphics);
     let grey = overcast_cloud_color(overcast, sun_height(tick), physical_sky);
@@ -803,6 +802,23 @@ pub(crate) fn sea_light(
     )
 }
 
+/// The fog `fog` of a camera as the passes of the clouds take it: its colour, with how it fades
+/// in `w`, and where it starts and ends; zeros without a linear one.
+pub(crate) fn fog_uniforms(fog: Option<&DistanceFog>) -> (Vec4, Vec4) {
+    match fog.map(|fog| (fog.color, &fog.falloff)) {
+        // With the physical sky the fog is clear and the chunks fade into the sky instead,
+        // over a smoothstep (`sky_fog`, `chunk.wesl`): 2 in `w` says so
+        Some((color, &FogFalloff::Linear { start, end })) => (
+            color
+                .to_linear()
+                .to_vec3()
+                .extend(if color.alpha() == 0. { 2. } else { 1. }),
+            Vec4::new(start, end, 0., 0.),
+        ),
+        _ => (Vec4::ZERO, Vec4::ZERO),
+    }
+}
+
 /// Gives each sea the uniforms of the frame: the time of the world clock, the light of the hour
 /// and the weather, the fog of the player's camera, and the steps of the quality. The sea whose
 /// field holds the camera gets the shade map, if the quality draws its light, and the chunks
@@ -848,21 +864,7 @@ pub(crate) fn veil_uniforms_system(
     // Every chunk within the render distance of the player's chunk is shown, and no other
     let shown = granted_render_distance(render_distance.as_deref(), server_limit.as_deref())
         * CHUNK_SIZE as u32;
-    let (fog_color, mut fog) = match camera.map(|(fog, _)| fog) {
-        Some(fog) => match fog.falloff {
-            // With the physical sky the fog is clear and the chunks fade into the sky instead,
-            // over a smoothstep (`sky_fog`, `chunk.wesl`): 2 in `w` says so
-            FogFalloff::Linear { start, end } => (
-                fog.color
-                    .to_linear()
-                    .to_vec3()
-                    .extend(if fog.color.alpha() == 0. { 2. } else { 1. }),
-                Vec4::new(start, end, 0., 0.),
-            ),
-            _ => (Vec4::ZERO, Vec4::ZERO),
-        },
-        None => (Vec4::ZERO, Vec4::ZERO),
-    };
+    let (fog_color, mut fog) = fog_uniforms(camera.map(|(fog, _)| fog));
     fog.z = shown as f32;
     let quality = graphics
         .as_deref()

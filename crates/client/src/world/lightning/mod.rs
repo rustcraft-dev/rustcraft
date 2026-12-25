@@ -54,7 +54,6 @@ pub fn flash_exposure(flash: f32) -> f32 {
 #[derive(Clone, Debug, PartialEq)]
 pub struct LiveStrike {
     pub at: IVec3,
-    pub seed: u32,
     /// Seconds since it struck.
     pub age: f32,
     pub strokes: Strokes,
@@ -70,7 +69,6 @@ impl LiveStrike {
         let distance = strike.at.as_vec3().xz().distance(eye.xz());
         Self {
             at: strike.at,
-            seed: strike.seed,
             age: 0.,
             strokes: Strokes::new(strike.seed),
             distance,

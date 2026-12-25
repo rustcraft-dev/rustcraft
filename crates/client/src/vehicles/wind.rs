@@ -47,14 +47,8 @@ impl Default for SeaWind {
 }
 
 /// Finds the sea wind of the world's time and weather.
-pub fn blow(
-    clock: Option<Res<SolarClock>>,
-    weather: Option<Res<ClientWeather>>,
-    mut wind: ResMut<SeaWind>,
-) {
-    let time = clock.map_or(0.0, |clock| clock.time);
-    let kind = weather.map_or(WeatherKind::Clear, |weather| weather.kind);
-    let (to, strength) = sea_wind_in(time, kind);
+pub fn blow(clock: Res<SolarClock>, weather: Res<ClientWeather>, mut wind: ResMut<SeaWind>) {
+    let (to, strength) = sea_wind_in(clock.time, weather.kind);
     wind.set_if_neq(SeaWind { to, strength });
 }
 

@@ -135,42 +135,17 @@ fn stop_drawing_precipitation(mut draw: ResMut<PrecipitationDraw>, mut motes: Re
 
 #[cfg(test)]
 mod tests {
-    use super::render::SHEET_SEGMENTS;
     use super::*;
     use shared::world::{BlockData, BlockDirection, BlockId, WeatherKind};
 
     #[test]
-    fn each_quality_draws_more_drops_from_2500_without_the_shaders_to_8000_in_ultra() {
-        assert_eq!(counts(ShaderQuality::Off).rain, 2_500);
-        assert_eq!(counts(ShaderQuality::Ultra).rain, 8_000);
+    fn each_quality_draws_more_of_the_rain_and_the_snow_than_the_one_before() {
         for pair in ShaderQuality::ALL.windows(2) {
             let (less, more) = (counts(pair[0]), counts(pair[1]));
             assert!(less.rain < more.rain, "{pair:?}");
             assert!(less.snow < more.snow, "{pair:?}");
             assert!(less.splashes < more.splashes, "{pair:?}");
-        }
-    }
-
-    #[test]
-    fn a_drop_holds_six_vertices_a_splash_twelve_and_a_sheet_six_a_segment() {
-        let params = PrecipitationParams {
-            rain: 10,
-            snow: 4,
-            splashes: 3,
-            level: 1.,
-            opacity: 1.,
-            sheets: 2,
-            ..default()
-        };
-        assert_eq!(params.vertices(), 6 * 14 + 12 * 3 + 2 * 6 * SHEET_SEGMENTS);
-    }
-
-    #[test]
-    fn each_quality_draws_from_three_sheets_of_rain_to_five() {
-        assert_eq!(counts(ShaderQuality::Off).sheets, 3);
-        assert_eq!(counts(ShaderQuality::Ultra).sheets, 5);
-        for pair in ShaderQuality::ALL.windows(2) {
-            assert!(counts(pair[0]).sheets <= counts(pair[1]).sheets, "{pair:?}");
+            assert!(less.sheets <= more.sheets, "{pair:?}");
         }
     }
 

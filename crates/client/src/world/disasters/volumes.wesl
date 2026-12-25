@@ -9,6 +9,7 @@
 // into the haze with their distance, and hidden by the world in front of them.
 
 import bevy_render::view::View;
+import package::world::rendering::noise::noise;
 
 // `Volume` in `volumes.rs`
 struct Volume {
@@ -86,23 +87,6 @@ fn vertex(@builtin(vertex_index) index: u32) -> VertexOutput {
 }
 
 // --- Noise ------------------------------------------------------------------------------------
-
-fn hash(p: vec3<f32>) -> f32 {
-    var q = fract(p * 0.1031);
-    q += dot(q, q.zyx + 31.32);
-    return fract((q.x + q.y) * q.z);
-}
-
-fn noise(p: vec3<f32>) -> f32 {
-    let i = floor(p);
-    let f = fract(p);
-    let u = f * f * (3.0 - 2.0 * f);
-    let a = mix(hash(i), hash(i + vec3(1.0, 0.0, 0.0)), u.x);
-    let b = mix(hash(i + vec3(0.0, 1.0, 0.0)), hash(i + vec3(1.0, 1.0, 0.0)), u.x);
-    let c = mix(hash(i + vec3(0.0, 0.0, 1.0)), hash(i + vec3(1.0, 0.0, 1.0)), u.x);
-    let d = mix(hash(i + vec3(0.0, 1.0, 1.0)), hash(i + vec3(1.0, 1.0, 1.0)), u.x);
-    return mix(mix(a, b, u.y), mix(c, d, u.y), u.z);
-}
 
 // From 0 to 1, of `octaves` octaves
 fn fbm(p: vec3<f32>, octaves: u32) -> f32 {

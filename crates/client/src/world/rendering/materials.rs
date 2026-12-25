@@ -499,12 +499,15 @@ impl MaterialExtension for BlockLayers {
 /// Makes `ChunkMaterial` drawable.
 pub fn chunk_material_plugin(app: &mut App) {
     // `rustcraft::weather`, which `rustcraft::sky` and the precipitation import, and
-    // `rustcraft::sky`, which `chunk.wesl` imports: no pipeline loads them, they are found by
-    // name once loaded, so their handles are kept for good
+    // `rustcraft::sky`, which `chunk.wesl` imports, and the noise of the smoke, which the volumes
+    // of the disasters and the plumes of the engines import: no pipeline loads them, they are
+    // found by name once loaded, so their handles are kept for good
     embed_shader!(app, "weather.wesl");
     embed_shader!(app, "sky.wesl");
+    embed_shader!(app, "noise.wesl");
     std::mem::forget::<Handle<Shader>>(load_embedded_asset!(&*app, "weather.wesl"));
     std::mem::forget::<Handle<Shader>>(load_embedded_asset!(&*app, "sky.wesl"));
+    std::mem::forget::<Handle<Shader>>(load_embedded_asset!(&*app, "noise.wesl"));
     embed_shader!(app, "chunk.wesl");
     app.add_plugins(MaterialPlugin::<ChunkMaterial>::default());
 }

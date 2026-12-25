@@ -6,7 +6,6 @@
 use bevy::{input_focus::InputFocus, prelude::*, text::EditableText};
 use bevy_renet::RenetClient;
 use shared::features::FeatureCodec;
-use shared::messages::ClientToServerMessage;
 use shared::world::solar::station::{
     OrbitFigures, Refusal, StationMsg, ThreadRefusal, MAX_STATION_NAME, STATION_FEATURE,
 };
@@ -14,7 +13,7 @@ use shared::world::solar::OrbitKind;
 use shared::TICKS_PER_SECOND;
 
 use crate::i18n::{tr, trf};
-use crate::network::{IncomingFeatureMessage, SendGameMessageExtension};
+use crate::network::IncomingFeatureMessage;
 use crate::state::GameState;
 use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::UiDialog;
@@ -28,6 +27,7 @@ use crate::ui::widgets::dialog::{
 use crate::ui::widgets::segmented::{spawn_segmented, SegmentChange, Segmented};
 use crate::ui::widgets::text_field::{set_text, spawn_text_field, value_of, TextField};
 use crate::ui::widgets::toast::{show_toast, ToastKind};
+use crate::vehicles::ships::send;
 use crate::world::solar::SolarClock;
 use crate::world::ClientWorldMap;
 
@@ -336,7 +336,7 @@ fn found_on_submit(
     submit: On<DialogSubmit>,
     forms: Query<&StationForm, Without<CloseRequest>>,
     texts: Query<&EditableText>,
-    client: Option<ResMut<RenetClient>>,
+    mut client: Option<ResMut<RenetClient>>,
     mut commands: Commands,
 ) {
     let root = submit.entity;
@@ -348,13 +348,7 @@ fn found_on_submit(
         name: value_of(&texts, form.input).trim().to_string(),
         kind: form.kind,
     };
-    match (msg.encode(), client) {
-        (Ok(msg), Some(mut client)) => {
-            client.send_game_message(ClientToServerMessage::Feature(msg));
-        }
-        (Err(err), _) => error!("{err}"),
-        (Ok(_), None) => {}
-    }
+    send(&mut client, &msg);
     close_dialog(&mut commands, root, true);
 }
 

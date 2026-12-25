@@ -17,6 +17,7 @@ use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerD
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use shared::messages::SceneryLabel;
+use shared::sea::smoothstep;
 
 use super::{color_of, Scenery};
 use crate::camera::CameraController;
@@ -487,9 +488,7 @@ fn texts_of(label: &SceneryLabel) -> (String, Option<String>) {
 
 /// The alpha of a label `distance` blocks from the camera, seen from `max_distance`.
 pub fn fade(distance: f32, max_distance: f32) -> f32 {
-    let from = max_distance * FADE_FROM;
-    let t = ((distance - from) / (max_distance - from)).clamp(0.0, 1.0);
-    1.0 - t * t * (3.0 - 2.0 * t)
+    1.0 - smoothstep(max_distance * FADE_FROM, max_distance, distance)
 }
 
 /// The alpha of a label of title `size` blocks tall, `distance` blocks from the camera: none
@@ -497,9 +496,7 @@ pub fn fade(distance: f32, max_distance: f32) -> f32 {
 /// walking up to a label never fills the screen with it.
 pub fn near_fade(distance: f32, size: f32) -> f32 {
     let gone = (size * NEAR_GONE).max(NEAR_MIN);
-    let from = gone * 2.0;
-    let t = ((distance - gone) / (from - gone)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
+    smoothstep(gone, gone * 2.0, distance)
 }
 
 /// How far apart, in each component of their quaternions, the turn of a label and the camera's

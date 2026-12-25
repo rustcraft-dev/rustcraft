@@ -4,7 +4,7 @@
 
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use shared::vehicles::flight::{Axes, Way};
+use shared::vehicles::flight::Way;
 use shared::vehicles::parts::{Part, PartKind};
 use shared::world::BlockId;
 
@@ -86,7 +86,6 @@ struct Group {
 /// The jets of a ring, which its entity carries.
 #[derive(Component)]
 pub(super) struct RingJets {
-    axes: Axes,
     groups: Vec<Group>,
 }
 
@@ -107,11 +106,10 @@ pub(super) fn light_rings(
             Mesh::from(Cuboid::new(across, size.length, across))
                 .translated_by(Vec3::Y * size.length / 2.0),
         );
-        let axes = module.axes();
         let groups = Way::ALL
             .map(|way| {
                 let material = materials.add(beam(&size, 0.0, 1.0));
-                let out = at.rotation.inverse() * -axes.toward(way);
+                let out = at.rotation.inverse() * -module.axes.toward(way);
                 let sheets = mouths(&size, out)
                     .into_iter()
                     .map(|(mouth, way)| {
@@ -137,7 +135,7 @@ pub(super) fn light_rings(
                 }
             })
             .into();
-        commands.entity(entity).insert(RingJets { axes, groups });
+        commands.entity(entity).insert(RingJets { groups });
     }
 }
 
@@ -175,14 +173,13 @@ pub(super) fn burn_rings(
         let Some(vehicle) = world.blocks.vehicles().get(module.vehicle) else {
             continue;
         };
-        let RingJets { axes, groups } = &mut *ring;
         let part: &Part = &module.part;
         let size = Size::of(part.id);
-        for group in groups {
+        for group in &mut ring.groups {
             let push = if module.faulty {
                 0.0
             } else {
-                push_of(vehicle, axes, part, group.way)
+                push_of(vehicle, &module.axes, part, group.way)
             };
             group.throttle += (push - group.throttle) * follow;
             let burns = group.throttle > SHOWS_AT;

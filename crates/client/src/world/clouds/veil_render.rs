@@ -598,9 +598,6 @@ fn draw_veil(
     let Some(pipeline) = pipeline_cache.get_render_pipeline(pipeline.0) else {
         return;
     };
-    if groups.0.is_empty() {
-        return;
-    }
     let size: Extent3d = depth.texture().size();
     ctx.command_encoder().copy_texture_to_texture(
         depth.texture().as_image_copy(),
@@ -729,12 +726,7 @@ mod tests {
         let oblique = |eye: Vec3| {
             let plain = clip_from_world(eye, Vec3::X);
             let row = plain.row(2) + Vec4::new(0.3, -0.2, 0.1, 5.);
-            Mat4::from_cols(
-                Vec4::new(plain.row(0).x, plain.row(1).x, row.x, plain.row(3).x),
-                Vec4::new(plain.row(0).y, plain.row(1).y, row.y, plain.row(3).y),
-                Vec4::new(plain.row(0).z, plain.row(1).z, row.z, plain.row(3).z),
-                Vec4::new(plain.row(0).w, plain.row(1).w, row.w, plain.row(3).w),
-            )
+            Mat4::from_cols(plain.row(0), plain.row(1), row, plain.row(3)).transpose()
         };
         let before = Vec3::new(-50., 70., 100.);
         assert!(sea_seen(&sea, &oblique(before), before));

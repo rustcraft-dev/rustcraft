@@ -249,14 +249,11 @@ fn window_quads(
                 continue;
             }
             let at = block(x + 1);
-            let side =
-                |low: f32, high: f32| (Vec3::new(at, low, north), Vec3::new(at, high, south));
             let (a, b) = ((density(a_at), height(a_at)), (density(b_at), height(b_at)));
             for (min, max, normal, high, low) in sides(a, b, bottom, IVec3::X) {
-                let (min, max) = side(min, max);
                 quads.push(Quad {
-                    min,
-                    max,
+                    min: Vec3::new(at, min, north),
+                    max: Vec3::new(at, max, south),
                     normal,
                     high,
                     low,
@@ -339,17 +336,11 @@ fn sides(
     lower.into_iter().chain(upper)
 }
 
-/// The mesh of the clouds within `radius` cells of `centre`, in blocks of the pattern: cell `c`
+/// The mesh of the clouds within `radius` cells of any of `centres`, in blocks of the pattern: cell `c`
 /// spans the blocks `c * CELL` to `(c + 1) * CELL`. `banded`, it holds every cell full at some
 /// threshold of the weather, which the shader picks among; else only those of a clear sky,
 /// about a seventh of the faces, which are the same at the clear threshold. `None` when there
 /// is nothing to draw.
-#[cfg(test)]
-pub fn cloud_mesh(style: CloudStyle, centre: IVec2, radius: i32, banded: bool) -> Option<Mesh> {
-    cloud_mesh_around(style, &[centre], radius, banded)
-}
-
-/// `cloud_mesh`, of the clouds within `radius` cells of any of `centres`.
 pub fn cloud_mesh_around(
     style: CloudStyle,
     centres: &[IVec2],
@@ -480,7 +471,7 @@ mod tests {
     #[test]
     fn off_draws_nothing() {
         assert!(quads(CloudStyle::Off, IVec2::ZERO, 8, |_| ALWAYS).is_empty());
-        assert!(cloud_mesh(CloudStyle::Off, IVec2::ZERO, 8, true).is_none());
+        assert!(cloud_mesh_around(CloudStyle::Off, &[IVec2::ZERO], 8, true).is_none());
     }
 
     #[test]
@@ -528,7 +519,8 @@ mod tests {
 
     #[test]
     fn the_mesh_has_a_shade_for_each_position() {
-        let mesh = cloud_mesh(CloudStyle::Fancy, IVec2::ZERO, 20, true).expect("some clouds");
+        let mesh =
+            cloud_mesh_around(CloudStyle::Fancy, &[IVec2::ZERO], 20, true).expect("some clouds");
         let positions = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().len();
         let Some(VertexAttributeValues::Float32(shades)) = mesh.attribute(ATTRIBUTE_SHADE) else {
             panic!("no shades");
@@ -547,7 +539,8 @@ mod tests {
 
     #[test]
     fn the_mesh_has_the_densities_of_each_face() {
-        let mesh = cloud_mesh(CloudStyle::Fancy, IVec2::ZERO, 20, true).expect("some clouds");
+        let mesh =
+            cloud_mesh_around(CloudStyle::Fancy, &[IVec2::ZERO], 20, true).expect("some clouds");
         let positions = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().len();
         let Some(VertexAttributeValues::Float32x2(densities)) = mesh.attribute(ATTRIBUTE_DENSITIES)
         else {
@@ -639,7 +632,7 @@ mod tests {
         for radius in [44, 87] {
             let centre = IVec2::new(13, -40);
             let count = |banded| {
-                let mesh = cloud_mesh(CloudStyle::Fancy, centre, radius, banded).unwrap();
+                let mesh = cloud_mesh_around(CloudStyle::Fancy, &[centre], radius, banded).unwrap();
                 mesh.count_vertices() / 4
             };
             let (clear, overcast) = (count(false), count(true));

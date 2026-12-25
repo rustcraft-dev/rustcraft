@@ -69,7 +69,7 @@ fn forget(mut mirror: ResMut<Mirror>, mut boosters: ResMut<BoosterClock>) {
 }
 
 /// Sends `msg` to the server.
-pub fn send(client: &mut Option<ResMut<RenetClient>>, msg: &ShipMsg) {
+pub fn send(client: &mut Option<ResMut<RenetClient>>, msg: &impl FeatureCodec) {
     match (msg.encode(), client) {
         (Ok(msg), Some(client)) => client.send_game_message(ClientToServerMessage::Feature(msg)),
         (Err(err), _) => error!("{err}"),

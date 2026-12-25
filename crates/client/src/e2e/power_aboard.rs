@@ -205,8 +205,8 @@ fn reading(w: &World, vehicle: Option<VehicleId>, at: IVec3) -> Option<PowerStat
     w.resource::<MeterReadings>()
         .last
         .as_ref()
-        .filter(|(reading, _)| reading.vehicle == vehicle && reading.at == at)
-        .map(|(reading, _)| reading.device.status)
+        .filter(|reading| reading.vehicle == vehicle && reading.at == at)
+        .map(|reading| reading.device.status)
 }
 
 /// Not a check: a car with a roof of solar panels, a battery and an electric motor, on grass at
