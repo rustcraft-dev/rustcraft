@@ -14,7 +14,6 @@ use super::places::settle_within;
 use super::raw_client::RawClient;
 use super::space_living::local_player;
 use super::waiting_room::{join_pack, no_bots};
-use crate::camera::CameraController;
 use crate::ui::hud::round_hud::RoundHud;
 use crate::world::ClientWorldMap;
 
@@ -134,13 +133,7 @@ fn snapshot_the_cage() {
     let west = h.player_position().x < 0.;
     let toward = if west { -1. } else { 1. };
     put(&mut h, Vec3::new(8. * toward + 0.5, 65., 2.5));
-    {
-        let world = h.world_mut();
-        let mut cameras = world.query::<&mut CameraController>();
-        for mut camera in cameras.iter_mut(world) {
-            camera.angle_y = 0.35;
-        }
-    }
+    super::bow::aim(&mut h, 0.35);
     h.frames(20);
     h.snapshot("cage_choose");
 

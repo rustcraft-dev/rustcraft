@@ -54,7 +54,7 @@ use shared::{DAY_DURATION_IN_TICKS, NOON_IN_DAY};
 use super::game::{enter_world_with, hold_click, slot};
 use super::harness::{scaled, Harness, Options, SERVER};
 use super::locator::Locator as L;
-use super::portals::{local_player, own_portal, WALL};
+use super::portals::{local_player, look, own_portal, WALL};
 use super::seed::GameFolder;
 use crate::camera::{CameraController, FOV_DEGREES};
 use crate::portal::approach::{track_approach, Approach};
@@ -1741,17 +1741,6 @@ const AWAY: f32 = 96.0;
 
 /// How long the chunks around the twin are waited for, once at the portal.
 const AREA_WAIT: Duration = Duration::from_secs(180);
-
-/// Turns the player's camera to `yaw`, level: 0 looks north (-z).
-fn look(h: &mut Harness, yaw: f32) {
-    let world = h.world_mut();
-    let mut controller = world
-        .query::<&mut CameraController>()
-        .single_mut(world)
-        .unwrap();
-    controller.angle_x = yaw;
-    controller.angle_y = 0.0;
-}
 
 /// Where the player's eyes are.
 fn eyes(h: &mut Harness) -> Vec3 {

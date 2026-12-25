@@ -17,6 +17,8 @@ use shared::{CHUNK_SIZE, DAY_DURATION_IN_TICKS, NOON_IN_DAY};
 use super::game::{enter_world, enter_world_with, hold_click, slot};
 use super::harness::{scaled, Harness, Options, SERVER};
 use super::locator::Locator as L;
+use super::mobs::look_at;
+use super::portal_far_shot::look_along;
 use super::seed::GameFolder;
 use crate::camera::CameraController;
 use crate::player::CurrentPlayerMarker;
@@ -166,14 +168,8 @@ fn build_scene(h: &mut Harness) -> Scene {
 }
 
 /// Turns the player's camera to the yaw `yaw`, level: 0 looks north.
-fn look(h: &mut Harness, yaw: f32) {
-    let world = h.world_mut();
-    let mut controller = world
-        .query::<&mut CameraController>()
-        .single_mut(world)
-        .unwrap();
-    controller.angle_x = yaw;
-    controller.angle_y = 0.0;
+pub(super) fn look(h: &mut Harness, yaw: f32) {
+    super::netcode::look(h, yaw, 0.0);
 }
 
 /// Where `point` is on the screen of the player's camera, in pixels.
@@ -1061,20 +1057,7 @@ impl Harness {
     /// to aim at that block, as far as the portal gun aims.
     #[track_caller]
     pub(super) fn aim_at(&mut self, point: Vec3, cell: IVec3) {
-        let world = self.world_mut();
-        let eyes = world
-            .query_filtered::<&Transform, With<CameraController>>()
-            .single(world)
-            .unwrap()
-            .translation;
-        let direction = (point - eyes).normalize();
-        let mut controller = world
-            .query::<&mut CameraController>()
-            .single_mut(world)
-            .unwrap();
-        // The camera turns by the yaw, then by the pitch, which looks down when positive
-        controller.angle_x = (-direction.x).atan2(-direction.z);
-        controller.angle_y = -direction.y.asin();
+        look_at(self, point);
         self.wait_until("the aim", SERVER, |w| {
             let mut players = w
                 .try_query_filtered::<&Transform, With<CurrentPlayerMarker>>()
@@ -1222,7 +1205,7 @@ fn yaw(w: &mut World) -> f32 {
 }
 
 /// Turns the player's camera to the yaw `yaw`, keeping its pitch.
-fn set_yaw(h: &mut Harness, yaw: f32) {
+pub(super) fn set_yaw(h: &mut Harness, yaw: f32) {
     let world = h.world_mut();
     world
         .query::<&mut CameraController>()
@@ -1380,13 +1363,10 @@ fn walking_through_a_portal_is_seamless() {
     // Toward the middle of the blue portal, level
     let player = local_player(h.world()).unwrap().position;
     let target = Vec3::from(blue.frame().translation);
-    let world = h.world_mut();
-    let mut controller = world
-        .query::<&mut CameraController>()
-        .single_mut(world)
-        .unwrap();
-    controller.angle_x = (-(target.x - player.x)).atan2(-(target.z - player.z));
-    controller.angle_y = 0.0;
+    look(
+        &mut h,
+        (-(target.x - player.x)).atan2(-(target.z - player.z)),
+    );
     h.frames(10);
 
     // Where the player is and where it looks, after each frame of the walk
@@ -1695,13 +1675,10 @@ fn the_view_through_a_portal_reaches_a_far_place() {
     let orange = *portals.get(blue.owner, PortalColor::Orange).unwrap();
     let player = local_player(h.world()).unwrap().position;
     let target = Vec3::from(blue.frame().translation);
-    let world = h.world_mut();
-    let mut controller = world
-        .query::<&mut CameraController>()
-        .single_mut(world)
-        .unwrap();
-    controller.angle_x = (-(target.x - player.x)).atan2(-(target.z - player.z));
-    controller.angle_y = 0.0;
+    look(
+        &mut h,
+        (-(target.x - player.x)).atan2(-(target.z - player.z)),
+    );
     // Meshed and drawn
     h.frames(90);
     // At noon, the sky the same colour for a while
@@ -1858,13 +1835,7 @@ fn the_view_through_a_portal_reaches_a_far_place() {
     h.frames(2);
     let look_at_sun = |h: &mut Harness| {
         let direction = toward(sun(h.world_mut()));
-        let world = h.world_mut();
-        let mut controller = world
-            .query::<&mut CameraController>()
-            .single_mut(world)
-            .unwrap();
-        controller.angle_x = (-direction.x).atan2(-direction.z);
-        controller.angle_y = -direction.y.asin();
+        look_along(h, direction);
     };
     look_at_sun(&mut h);
     h.frames(1);
@@ -1993,14 +1964,7 @@ fn falling_through_a_floor_portal_comes_out_of_a_wall() {
     });
     let centre = Vec3::from(blue.frame().translation);
     let eyes = local_player(h.world()).unwrap().position + Vec3::Y * 0.8;
-    let direction = (centre - eyes).normalize();
-    let world = h.world_mut();
-    let mut controller = world
-        .query::<&mut CameraController>()
-        .single_mut(world)
-        .unwrap();
-    controller.angle_x = (-direction.x).atan2(-direction.z);
-    controller.angle_y = -direction.y.asin();
+    look_along(&mut h, (centre - eyes).normalize());
     h.frames(10);
     let at = on_screen(&mut h, centre);
     let shot = h.screenshot();
@@ -2529,14 +2493,7 @@ fn an_item_thrown_into_a_floor_portal_comes_out_of_a_wall() {
     h.press(KeyCode::Digit2);
     let eyes = player.position + Vec3::Y * 0.8;
     let water_top = hole.as_vec3() + Vec3::new(0.5, 0.95, 0.5);
-    let direction = (water_top - eyes).normalize();
-    let world = h.world_mut();
-    let mut controller = world
-        .query::<&mut CameraController>()
-        .single_mut(world)
-        .unwrap();
-    controller.angle_x = (-direction.x).atan2(-direction.z);
-    controller.angle_y = -direction.y.asin();
+    look_along(&mut h, (water_top - eyes).normalize());
     h.frames(5);
     hold_click(&mut h, &L::marker::<Hotbar>(), MouseButton::Right, 1);
     h.wait_until("the thrown water bucket", SERVER, |w| {

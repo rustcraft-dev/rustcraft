@@ -13,7 +13,6 @@ use super::harness::{Harness, SERVER};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
 use super::space_living::local_player;
-use crate::camera::CameraController;
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::sleep::SleepVeil;
 use crate::world::time::ClientTime;
@@ -152,11 +151,6 @@ fn a_player_sleeps_in_its_bed_through_the_night_and_gets_up_in_the_morning() {
 
 /// Turns the camera `pitch` down.
 fn camera_pitch(h: &mut Harness, pitch: f32) {
-    let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<CameraController>>()
-        .single(world)
-        .unwrap();
-    world.get_mut::<CameraController>(camera).unwrap().angle_y = pitch;
+    super::bow::aim(h, pitch);
     h.frames(2);
 }

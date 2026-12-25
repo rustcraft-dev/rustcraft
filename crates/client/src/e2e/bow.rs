@@ -44,7 +44,8 @@ fn draw(h: &mut Harness) {
     h.frames(5);
 }
 
-fn aim(h: &mut Harness, pitch: f32) {
+/// Turns the player's camera to `pitch` (down positive), keeping its yaw.
+pub(super) fn aim(h: &mut Harness, pitch: f32) {
     let w = h.world_mut();
     let mut cameras = w.query::<&mut CameraController>();
     cameras.single_mut(w).unwrap().angle_y = pitch;

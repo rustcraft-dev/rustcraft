@@ -174,11 +174,7 @@ fn the_hud_shows_and_f3_toggles_the_debug_overlay_and_its_modes() {
     assert!(h.is_visible(&performance));
     assert!(h.is_visible(&network));
     // Looking down, the target card names the ground and shows its icon
-    {
-        let w = h.world_mut();
-        let mut cameras = w.query::<&mut CameraController>();
-        cameras.single_mut(w).unwrap().angle_y = 1.4;
-    }
+    super::bow::aim(&mut h, 1.4);
     h.wait_until("a block aimed at", SERVER, |w| {
         w.try_query::<(&Field, &Text)>()
             .unwrap()

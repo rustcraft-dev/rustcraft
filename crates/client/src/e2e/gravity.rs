@@ -15,7 +15,6 @@ use super::game::enter_world;
 use super::harness::SERVER;
 use super::seed::GameFolder;
 use super::space_living::local_player;
-use crate::camera::CameraController;
 use crate::constants::{SAVE_PATH, VIDEO_SETTINGS_PATH};
 use crate::world::crystals::{CrystalHum, CrystalMote, Gem};
 use crate::world::rendering::graphics::{GraphicsSettings, ShaderQuality};
@@ -117,12 +116,7 @@ fn a_player_under_a_crystal_on_a_ceiling_stands_on_it_upside_down_by_its_floatin
     if std::env::var_os("UI_SNAPSHOTS").is_some_and(|value| value == "1") {
         h.hide_the_view_model();
         // Looking at the first crystal, a little toward the ceiling, its "floor"
-        let w = h.world_mut();
-        let mut cameras = w.query::<&mut CameraController>();
-        for mut camera in cameras.iter_mut(w) {
-            camera.angle_x = 0.0;
-            camera.angle_y = 0.25;
-        }
+        super::netcode::look(&mut h, 0.0, 0.25);
         h.set_time("day");
         h.frames(40);
         h.snapshot("gravity_upside_down_day");

@@ -8,6 +8,7 @@ use bevy::prelude::*;
 
 use super::harness::SERVER;
 use super::locator::Locator as L;
+use super::netcode::look;
 use super::places::settle;
 use super::shaders::looking;
 use super::waiting_room::join_pack;
@@ -224,11 +225,7 @@ fn snapshot_a_pad_flight() {
     // the pad of the Heart to Replica (`common::pads`), north of the crystal, facing north
     h.command("/tp 0.5 65 -24.5");
     h.frames(60);
-    let world = h.world_mut();
-    let mut cameras = world.query::<&mut CameraController>();
-    let mut camera = cameras.single_mut(world).unwrap();
-    camera.angle_x = 0.0;
-    camera.angle_y = -0.12;
+    look(&mut h, 0.0, -0.12);
     h.frames(10);
     h.snapshot("hub_flight_pad");
     h.command("/tp 0.5 65 -26.5");
@@ -337,11 +334,7 @@ fn snapshot_the_hall() {
     // at the entrance of the Hall (centre -26, 0), looking down its aisle to the west
     h.command("/tp -17.5 65 0.5");
     h.frames(120);
-    let world = h.world_mut();
-    let mut cameras = world.query::<&mut CameraController>();
-    let mut camera = cameras.single_mut(world).unwrap();
-    camera.angle_x = FRAC_PI_2;
-    camera.angle_y = -0.08;
+    look(&mut h, FRAC_PI_2, -0.08);
 
     // the plinths of the lobby (`common::hall_plinths`): two rows of five records
     let holders: [(&str, &str, &str, RecordView); 10] = [
@@ -385,11 +378,7 @@ fn snapshot_the_hall() {
     // in the aisle, before the record of The Cage: the statue looked at says who it is
     h.command("/tp -25.5 65 0.8");
     h.frames(60);
-    let world = h.world_mut();
-    let mut cameras = world.query::<&mut CameraController>();
-    let mut camera = cameras.single_mut(world).unwrap();
-    camera.angle_x = 0.0;
-    camera.angle_y = -0.3;
+    look(&mut h, 0.0, -0.3);
     h.frames(30);
     h.snapshot("hall_record");
 }

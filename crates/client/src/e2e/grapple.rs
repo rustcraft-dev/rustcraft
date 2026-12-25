@@ -14,7 +14,6 @@ use super::game::enter_world;
 use super::harness::{SCREEN, SERVER};
 use super::seed::GameFolder;
 use super::space_living::local_player as player;
-use crate::camera::CameraController;
 use crate::player::grapple::{ChainLink, GrappleHook};
 use crate::ui::hud::active_accessory::ActiveAccessorySlot;
 use crate::ui::hud::grapple_mark::{GrappleMark, MarkLook};
@@ -119,11 +118,7 @@ fn the_grapple_hooks_an_overhang_draws_its_chain_pulls_and_lets_go() {
     // Hanging, seen from the side in third person: the arm up the chain. The camera turns, not
     // the player, which a turned look does not move
     h.press(KeyCode::F5);
-    let w = h.world_mut();
-    let mut cameras = w.query::<&mut CameraController>();
-    let mut controller = cameras.single_mut(w).unwrap();
-    controller.angle_x = std::f32::consts::FRAC_PI_2;
-    controller.angle_y = 0.2;
+    super::netcode::look(&mut h, std::f32::consts::FRAC_PI_2, 0.2);
     h.frames(10);
     let hanging = player(h.world());
     assert!(hanging.footwork.rope.is_some(), "{:?}", hanging.footwork);

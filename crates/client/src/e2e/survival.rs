@@ -371,12 +371,7 @@ fn a_fire_lit_at_the_feet_burns_the_player_who_sees_its_flames_and_goes_up_in_th
     });
     h.wait_until("the player on the ground", SERVER, |w| player(w).on_ground);
     // Straight down, at the ground under the feet
-    let world = h.world_mut();
-    world
-        .query::<&mut CameraController>()
-        .single_mut(world)
-        .unwrap()
-        .angle_y = 1.5;
+    super::bow::aim(&mut h, 1.5);
     h.frames(10);
     assert!(!h.is_visible(&L::marker::<BurningFlames>()));
 

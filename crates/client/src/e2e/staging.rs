@@ -132,13 +132,7 @@ fn out_of_the_round_the_player_follows_those_in_play_or_flies_free() {
     assert!(matches!(mode(&h), WatchMode::Free(_)), "{:?}", mode(&h));
     h.wait_for(&L::text("Free camera"), SERVER);
     // turned toward the cage, north of the gallery
-    {
-        let world = h.world_mut();
-        let mut cameras = world.query::<&mut CameraController>();
-        for mut camera in cameras.iter_mut(world) {
-            (camera.angle_x, camera.angle_y) = (0.0, 0.45);
-        }
-    }
+    super::netcode::look(&mut h, 0.0, 0.45);
     h.frames(2);
     let from = camera(&mut h);
     h.key_down(KeyCode::KeyW);

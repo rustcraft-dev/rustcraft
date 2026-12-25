@@ -95,11 +95,7 @@ fn the_other_players_wear_plates_that_say_less_the_farther_they_are() {
     let mut h = enter_world(folder, "Plates");
     h.hide_the_view_model();
     *h.world_mut().resource_mut::<ViewMode>() = ViewMode::ThirdPerson;
-    let world = h.world_mut();
-    let mut cameras = world.query::<&mut CameraController>();
-    let mut camera = cameras.single_mut(world).unwrap();
-    camera.angle_x = 0.0;
-    camera.angle_y = 0.0;
+    super::netcode::look(&mut h, 0.0, 0.0);
     h.frames(5);
 
     // Four players ahead: near, in the middle, far, and one behind a block

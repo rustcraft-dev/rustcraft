@@ -813,14 +813,7 @@ fn the_sparrow_landed_on_the_pale_where_nobody_breathes() {
     // A bed, placed south of the player, away from the Sparrow, and used
     camera_back_to_the_player(&mut h);
     h.frames(5);
-    {
-        let world = h.world_mut();
-        let mut controller = world
-            .query::<&mut CameraController>()
-            .single_mut(world)
-            .unwrap();
-        controller.angle_x = std::f32::consts::PI;
-    }
+    super::portals::set_yaw(&mut h, std::f32::consts::PI);
     place_ahead(&mut h);
     h.frames(10);
     quiet_chat(&mut h);
@@ -834,16 +827,8 @@ fn the_sparrow_landed_on_the_pale_where_nobody_breathes() {
         local_player(w).game_mode == GameMode::Survival
     });
     quiet_chat(&mut h);
-    {
-        let world = h.world_mut();
-        let mut controller = world
-            .query::<&mut CameraController>()
-            .single_mut(world)
-            .unwrap();
-        // west, away from the Sparrow, over the Pâle
-        controller.angle_x = std::f32::consts::FRAC_PI_2;
-        controller.angle_y = 0.15;
-    }
+    // west, away from the Sparrow, over the Pâle
+    super::netcode::look(&mut h, std::f32::consts::FRAC_PI_2, 0.15);
     until(&mut h, |w| local_player(w).air < MAX_AIR / 2);
     h.snapshot("out_of_air");
     until(&mut h, |w| local_player(w).health < 14);

@@ -13,6 +13,7 @@ use shared::players::spells::Glyph;
 use shared::players::spells::{Spell, MAX_ETHER};
 use shared::world::ItemId;
 
+use super::bow::aim;
 use super::game::enter_world;
 use super::harness::{Harness, SCREEN, SERVER};
 use super::locator::Locator as L;
@@ -25,12 +26,6 @@ use crate::world::GraphicsSettings;
 
 fn ether(h: &Harness) -> f32 {
     player(h.world()).spellbook.ether
-}
-
-fn aim(h: &mut Harness, pitch: f32) {
-    let w = h.world_mut();
-    let mut cameras = w.query::<&mut CameraController>();
-    cameras.single_mut(w).unwrap().angle_y = pitch;
 }
 
 fn look(w: &World) -> (f32, f32) {

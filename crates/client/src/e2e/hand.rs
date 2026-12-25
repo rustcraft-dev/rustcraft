@@ -11,11 +11,11 @@ use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
 use shared::world::{BlockId, Enchantment, ItemId, ItemStack};
 
+use super::bow::aim;
 use super::game::{enter_world, slot};
 use super::harness::{Harness, SERVER};
 use super::seed::GameFolder;
 use super::space_living::local_player as player;
-use crate::camera::CameraController;
 use crate::dropped_items::glint::Glint;
 use crate::dropped_items::DroppedItemRoot;
 use crate::player::hand::{
@@ -207,9 +207,7 @@ fn the_player_sees_its_arm_and_the_item_it_holds_and_the_model_holds_it_too() {
     });
 
     // Placing the dirt on the ground ahead pushes the hand
-    let w = h.world_mut();
-    let mut controllers = w.query::<&mut CameraController>();
-    controllers.single_mut(w).unwrap().angle_y = 0.7;
+    aim(&mut h, 0.7);
     h.frames(5);
     h.button_down(MouseButton::Right);
     h.wait_until("the hand pushing the block placed", SERVER, |w| {
@@ -408,11 +406,7 @@ fn a_torch_in_the_hand_lights_the_ground_around_the_player_at_night() {
     });
     h.set_time("night");
     // Looking down at the ground at its feet
-    let w = h.world_mut();
-    w.query::<&mut CameraController>()
-        .single_mut(w)
-        .unwrap()
-        .angle_y = 1.2;
+    aim(&mut h, 1.2);
 
     h.wait_until("the torch in the hand", SERVER, |w| {
         holds(w, Some(ItemId::Torch))
@@ -476,9 +470,7 @@ fn the_left_arm_holds_the_off_hand_item_and_pushes_when_it_places_it() {
     h.snapshot("both_hands");
 
     // Placing the torch on the ground ahead pushes the left hand, not the right one (#216)
-    let w = h.world_mut();
-    let mut controllers = w.query::<&mut CameraController>();
-    controllers.single_mut(w).unwrap().angle_y = 0.7;
+    aim(&mut h, 0.7);
     h.frames(5);
     h.button_down(MouseButton::Right);
     h.wait_until("the left hand pushing the torch placed", SERVER, |w| {

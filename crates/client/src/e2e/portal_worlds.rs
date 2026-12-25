@@ -15,7 +15,7 @@ use super::game::{enter_world, hold_click, slot};
 use super::harness::{Harness, SERVER};
 use super::locator::Locator as L;
 use super::places::{copy_mods, settle};
-use super::portals::{own_portal, WALL};
+use super::portals::{look, own_portal, WALL};
 use super::seed::GameFolder;
 use super::space_living::local_player;
 use crate::camera::CameraController;
@@ -140,12 +140,7 @@ pub(super) fn look_through(h: &mut Harness, color: PortalColor) -> Frame {
     let portal = own_portal(h.world(), color).unwrap();
     let target = Vec3::from(portal.frame().translation);
     let player = local_player(h.world()).position;
-    {
-        let w = h.world_mut();
-        let mut controller = w.query::<&mut CameraController>().single_mut(w).unwrap();
-        controller.angle_x = (-(target.x - player.x)).atan2(-(target.z - player.z));
-        controller.angle_y = 0.0;
-    }
+    look(h, (-(target.x - player.x)).atan2(-(target.z - player.z)));
     let seeing = |w: &World| {
         let main = frame(w)?;
         let mut cameras = w
@@ -330,12 +325,10 @@ fn walking_from_a_planet_through_a_portal_goes_on_over_the_earth() {
     let out = Vec3::from(orange.frame().translation);
     let past = |at: Vec3| orange.signed_distance(at) > 4.0 && at.distance(out) < 16.0;
     let player = local_player(h.world()).position;
-    {
-        let w = h.world_mut();
-        let mut controller = w.query::<&mut CameraController>().single_mut(w).unwrap();
-        controller.angle_x = (-(target.x - player.x)).atan2(-(target.z - player.z));
-        controller.angle_y = 0.0;
-    }
+    look(
+        &mut h,
+        (-(target.x - player.x)).atan2(-(target.z - player.z)),
+    );
     h.frames(10);
     let mut trace = vec![local_player(h.world()).position];
     h.key_down(KeyCode::KeyW);

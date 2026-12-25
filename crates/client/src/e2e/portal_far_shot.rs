@@ -387,11 +387,7 @@ fn from_rouille_a_far_shot_at_the_earth_in_its_sky_opens_a_portal_to_walk_onto_i
     let orange = own_portal(h.world(), PortalColor::Orange).unwrap();
     let out = Vec3::from(blue.frame().translation);
     look_at(&mut h, Vec3::from(orange.frame().translation));
-    {
-        let w = h.world_mut();
-        let mut controller = w.query::<&mut CameraController>().single_mut(w).unwrap();
-        controller.angle_y = 0.0;
-    }
+    super::bow::aim(&mut h, 0.0);
     h.frames(10);
     let state = |h: &Harness| *h.world().resource::<State<GameState>>().get();
     h.key_down(KeyCode::KeyW);
@@ -416,11 +412,7 @@ fn from_rouille_a_far_shot_at_the_earth_in_its_sky_opens_a_portal_to_walk_onto_i
     // Up out of the floor portal, looking up, standing on it: looking level again, and walking
     // on, jumping out of whatever hollow it opened in, for at most ten seconds of ticks
     h.snapshot("out_of_the_blue_portal");
-    {
-        let w = h.world_mut();
-        let mut controller = w.query::<&mut CameraController>().single_mut(w).unwrap();
-        controller.angle_y = 0.0;
-    }
+    super::bow::aim(&mut h, 0.0);
     let jump = h.world().resource::<KeyMap>().map[&GameAction::Jump][0];
     h.key_down(jump);
     let off = |w: &World| {

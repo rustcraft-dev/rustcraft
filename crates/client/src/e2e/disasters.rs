@@ -186,11 +186,7 @@ fn on_a_coast(
         },
     );
     // looking out to sea, where a tsunami is looked for first
-    let world = h.world_mut();
-    let mut cameras = world.query::<&mut crate::camera::CameraController>();
-    let mut camera = cameras.single_mut(world).unwrap();
-    camera.angle_x = (-way.x).atan2(-way.y);
-    camera.angle_y = 0.0;
+    super::netcode::look(&mut h, (-way.x).atan2(-way.y), 0.0);
     let sea = (land + way * 100.0).floor().as_ivec2();
     h.wait_until("the open sea loaded", SERVER, |w| {
         super::shaders::surface(w.resource::<ClientWorldMap>(), sea.x, sea.y).is_some()

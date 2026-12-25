@@ -364,7 +364,7 @@ fn look_along(h: &mut Harness, direction: Vec3) {
 }
 
 /// Turns the camera to `yaw` and `pitch` (down positive).
-fn look(h: &mut Harness, yaw: f32, pitch: f32) {
+pub(super) fn look(h: &mut Harness, yaw: f32, pitch: f32) {
     let world = h.world_mut();
     let mut cameras = world.query::<&mut CameraController>();
     let mut camera = cameras.single_mut(world).unwrap();
