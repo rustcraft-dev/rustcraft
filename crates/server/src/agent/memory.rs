@@ -528,7 +528,7 @@ impl Store {
 
     /// Writes `memory` over the file.
     pub fn save(&self, memory: &Memory) -> std::io::Result<()> {
-        super::write_whole(&self.file(), &memory.render(&self.world), true)
+        super::write_whole(&self.file(), memory.render(&self.world), true)
     }
 
     /// Changes what is remembered as the file now reads, and writes it back: a file that cannot
