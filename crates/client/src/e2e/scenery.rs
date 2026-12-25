@@ -48,12 +48,11 @@ fn eye(h: &mut Harness) -> (Vec3, Vec3) {
 
 /// A world whose player holds a spawn egg of a farmer.
 fn folder() -> GameFolder {
-    GameFolder::new()
-        .with_peaceful_world("Scenery")
-        .with_player("Scenery", "Tester", |player| {
-            let stack = shared::world::stack(ItemId::FarmerSpawnEgg, 1);
-            player.inventory.inner.insert(0, stack);
-        })
+    GameFolder::new().with_peaceful_world("Scenery").with_items(
+        "Scenery",
+        "Tester",
+        &[(0, ItemId::FarmerSpawnEgg, 1)],
+    )
 }
 
 #[test]

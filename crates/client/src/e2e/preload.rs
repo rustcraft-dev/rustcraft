@@ -40,7 +40,11 @@ fn world_list() -> Harness {
         preload: Some(true),
         ..Options::default()
     };
-    let mut h = Harness::start(two_worlds(), options);
+    world_list_of(two_worlds(), options)
+}
+
+fn world_list_of(folder: GameFolder, options: Options) -> Harness {
+    let mut h = Harness::start(folder, options);
     h.wait_for(&L::lang("home.singleplayer"), STARTUP);
     h.click(&L::lang("home.singleplayer"));
     h.wait_for(&L::lang(WORLDS_TITLE), SCREEN);
@@ -157,10 +161,7 @@ fn escape_leaves_the_session_behind_the_screen_for_the_main_menu() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn without_preloading_nothing_starts_before_play() {
-    let mut h = Harness::start(two_worlds(), Options::default());
-    h.wait_for(&L::lang("home.singleplayer"), STARTUP);
-    h.click(&L::lang("home.singleplayer"));
-    h.wait_for(&L::lang(WORLDS_TITLE), SCREEN);
+    let mut h = world_list_of(two_worlds(), Options::default());
     h.frames(60);
     assert!(h.world().get_resource::<PreparedWorld>().is_none());
     assert_eq!(h.game_state(), GameState::Menu);
@@ -175,20 +176,9 @@ fn the_world_behind_the_screen_stays_frozen_until_play() {
     settle_frames(&mut h, 3.0);
     h.click(&L::role(Role::Button, "Play"));
     h.wait_for_game_state(GameState::Game, SERVER);
-    h.press(KeyCode::Escape);
-    h.click(&L::role(Role::Button, "Save and quit to title"));
-    h.wait_until("the world saved and closed", SERVER, |w| {
-        *w.resource::<State<GameState>>().get() == GameState::Menu
-            && w.get_resource::<LocalServerHandle>()
-                .is_none_or(|server| server.0.is_none())
-    });
-    let path = h.folder().join(SAVE_PATH).join("First").join(WORLD_FILE);
-    let meta: WorldMeta = ron::de::from_str(&fs::read_to_string(path).unwrap()).unwrap();
-    assert!(
-        meta.time < 40,
-        "the world ran behind the screen: {} ticks",
-        meta.time
-    );
+    save_and_quit(&mut h);
+    let time = saved_time(&h);
+    assert!(time < 40, "the world ran behind the screen: {time} ticks");
 }
 
 /// The world time the cloud's copy was saved at, far past what a test plays.
@@ -239,11 +229,7 @@ fn solo_of(folder: GameFolder, hub: &str, preload: bool) -> Harness {
         preload: Some(preload),
         ..Options::default()
     };
-    let mut h = Harness::start(folder, options);
-    h.wait_for(&L::lang("home.singleplayer"), STARTUP);
-    h.click(&L::lang("home.singleplayer"));
-    h.wait_for(&L::lang(WORLDS_TITLE), SCREEN);
-    h
+    world_list_of(folder, options)
 }
 
 fn saved_time(h: &Harness) -> u64 {

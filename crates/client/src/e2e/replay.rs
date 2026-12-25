@@ -130,8 +130,7 @@ impl Scene {
             .frames()
             .back()
             .map(|f| f.tick);
-        let blocks = self.blocks.clone();
-        let seen = seen(self.h.world_mut(), &blocks);
+        let seen = seen(self.h.world_mut(), &self.blocks);
         if let Some(tick) = tick {
             self.live.insert(tick, seen);
         }
@@ -373,7 +372,6 @@ fn a_replay_draws_at_each_tick_what_the_game_drew_at_that_tick() {
         if !whole {
             continue;
         }
-        let blocks = blocks.clone();
         let seen = seen(w, &blocks);
         replayed.entry(tick).or_insert(seen);
         if let Some(&picture) = scene.pictures.get(taken) {
@@ -716,7 +714,6 @@ fn a_saved_replay() -> crate::replay::file::SavedReplay {
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn a_saved_replay_is_listed_and_plays_again_from_the_menu_until_it_is_left() {
     use crate::replay::file::{write, EXTENSION, REPLAYS_FOLDER};
-    use crate::replay::hud::ReplayAsk;
     use crate::ui::menus::replays::ReplayFileButton;
     use crate::ui::menus::MenuState;
 

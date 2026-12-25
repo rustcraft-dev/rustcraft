@@ -8,7 +8,7 @@ use shared::players::progress::{Achievement, FirstStep};
 use shared::world::{stack, ItemId};
 
 use super::game::enter_world_with;
-use super::harness::{Options, SCREEN, SERVER};
+use super::harness::{Harness, Options, SCREEN, SERVER};
 use super::locator::Locator as L;
 use super::places::settle_frames;
 use super::seed::GameFolder;
@@ -24,6 +24,13 @@ use crate::ui::menus::pause::PauseMenu;
 use crate::ui::menus::progress::ProgressRoot;
 
 const SIZES: [(u32, u32); 2] = [(1280, 720), (800, 600)];
+
+fn snapshot_sizes(h: &mut Harness, name: &str) {
+    for (width, height) in SIZES {
+        h.resize(width, height);
+        h.snapshot(name);
+    }
+}
 
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
@@ -41,10 +48,7 @@ fn an_achievement_earned_is_told_then_listed_with_the_others() {
         });
     let mut h = enter_world_with(folder, "Feats", Options::default());
     h.wait_for(&L::text("Achievement: Worth the Climb Down"), SERVER);
-    for (width, height) in SIZES {
-        h.resize(width, height);
-        h.snapshot("toast");
-    }
+    snapshot_sizes(&mut h, "toast");
     h.wait_until("the progress", SERVER, |w| {
         let progress = w.resource::<PlayerProgress>().0.as_ref();
         progress.is_some_and(|progress| progress.achievements.len() == 3)
@@ -52,10 +56,7 @@ fn an_achievement_earned_is_told_then_listed_with_the_others() {
     h.resize(1280, 720);
     h.press(KeyCode::Escape);
     h.wait_for(&L::marker::<PauseMenu>(), SCREEN);
-    for (width, height) in SIZES {
-        h.resize(width, height);
-        h.snapshot("pause");
-    }
+    snapshot_sizes(&mut h, "pause");
     let journal = L::role_lang(Role::Button, "journal.title");
     h.click(&journal);
     h.click(
@@ -65,17 +66,11 @@ fn an_achievement_earned_is_told_then_listed_with_the_others() {
     let earned = format!("3 of {} earned", Achievement::ALL.len());
     h.wait_for(&L::text(&earned), SCREEN);
     h.assert_focus_rings();
-    for (width, height) in SIZES {
-        h.resize(width, height);
-        h.snapshot("achievements");
-    }
+    snapshot_sizes(&mut h, "achievements");
     h.click(&L::role(Role::Tab, "Statistics"));
     h.wait_for(&L::text("2 h 05 min"), SCREEN);
     assert!(h.is_visible(&L::text("321")));
-    for (width, height) in SIZES {
-        h.resize(width, height);
-        h.snapshot("statistics");
-    }
+    snapshot_sizes(&mut h, "statistics");
     h.press(KeyCode::Escape);
     assert!(h.find(&L::marker::<ProgressRoot>()).is_empty());
     assert!(h.is_visible(&journal), "back to the pause menu");
@@ -96,10 +91,7 @@ fn a_new_player_is_shown_the_first_steps_one_after_the_other() {
     h.set_time("day");
     h.wait_for(&L::text("W").within(L::marker::<FirstStepHint>()), SERVER);
     settle_frames(&mut h, 1.5);
-    for (width, height) in SIZES {
-        h.resize(width, height);
-        h.snapshot("move");
-    }
+    snapshot_sizes(&mut h, "move");
     for step in [FirstStep::Move, FirstStep::Wood, FirstStep::Inventory] {
         // between two frames, the connection is lent to the pump
         h.world().resource::<NetworkPump>().with_lent(|client| {
@@ -110,10 +102,7 @@ fn a_new_player_is_shown_the_first_steps_one_after_the_other() {
     let text = L::text("Make planks of the wood, then a crafting table of four planks");
     h.wait_for(&text, SERVER);
     settle_frames(&mut h, 1.5);
-    for (width, height) in SIZES {
-        h.resize(width, height);
-        h.snapshot("crafting_table");
-    }
+    snapshot_sizes(&mut h, "crafting_table");
     let steps = vec![FirstStep::Move, FirstStep::Wood, FirstStep::Inventory];
     h.wait_until("the steps kept", SERVER, |w| {
         let progress = w.resource::<PlayerProgress>().0.as_ref();

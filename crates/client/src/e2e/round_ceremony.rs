@@ -6,8 +6,6 @@
 //! their buttons, and it opens over them.
 
 use bevy::input::keyboard::KeyCode;
-use bevy::prelude::{With, World};
-use bevy::text::EditableText;
 
 use super::harness::SERVER;
 use super::helpers::join_server;
@@ -102,7 +100,7 @@ fn the_round_opens_with_its_card_ends_with_its_results_and_plays_again() {
         h.is_visible(&L::marker::<ChatRoot>()),
         "the results closed the chat"
     );
-    assert_eq!(chat_text(h.world_mut()), "gg");
+    assert_eq!(h.value_of::<ChatInput>(), "gg");
     // closed, the cursor is free over the results
     h.press(KeyCode::Escape);
     assert!(h.is_visible(&L::lang("waiting_room.lobby")));
@@ -139,16 +137,10 @@ fn the_round_opens_with_its_card_ends_with_its_results_and_plays_again() {
         h.is_visible(&L::marker::<ChatRoot>()),
         "the click closed the chat"
     );
-    assert_eq!(chat_text(h.world_mut()), "gg wp");
+    assert_eq!(h.value_of::<ChatInput>(), "gg wp");
     h.press(KeyCode::Escape);
     step_until(&mut h, &clock, "the cursor taken back", |w| {
         *w.resource::<UIMode>() != UIMode::Opened
     });
     clock.release();
-}
-
-/// What the field of the chat holds.
-fn chat_text(world: &mut World) -> String {
-    let mut fields = world.query_filtered::<&EditableText, With<ChatInput>>();
-    fields.single(world).unwrap().value().to_string()
 }

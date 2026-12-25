@@ -155,7 +155,7 @@ impl GameFolder {
         })
     }
 
-    /// Saves `player`, the solo player of this computer, in `world`, at (0, 80, 0) with nothing,
+    /// Saves `player`, the solo player of this computer, in `world`, at its spawn, with nothing,
     /// as `edit` changes it.
     pub fn with_player(self, world: &str, player: &str, edit: impl FnOnce(&mut Player)) -> Self {
         let id = solo_player_id();

@@ -14,6 +14,7 @@ use bevy::window::{PresentMode, PrimaryWindow, WindowMode};
 
 use super::game::{enter_world, slot};
 use super::harness::{Harness, Options, SCREEN, SERVER, STARTUP};
+use super::helpers::ctrl;
 use super::locator::Locator as L;
 use super::seed::GameFolder;
 use crate::audio::settings::AudioSettings;
@@ -51,6 +52,15 @@ fn settings_with(folder: GameFolder, options: Options) -> Harness {
     h.click(&L::text("Settings"));
     h.wait_for(&L::role(Role::Tab, "Controls"), SCREEN);
     h
+}
+
+/// The shaders and the preload saved, or that the players have at first, not those of the tests.
+fn keep_saved() -> Options {
+    Options {
+        shaders: None,
+        preload: None,
+        ..Options::default()
+    }
 }
 
 /// A client on the settings.
@@ -98,11 +108,6 @@ impl Harness {
     /// The `UiScale` of the client.
     fn ui_scale(&self) -> f32 {
         self.world().resource::<UiScale>().0
-    }
-
-    /// Moves the cursor to the top left corner, over nothing, for a golden.
-    fn hover_nothing(&mut self) {
-        self.hover_at(Vec2::ZERO);
     }
 }
 
@@ -155,7 +160,7 @@ fn interface() -> Harness {
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_settings_match_their_golden() {
     let mut h = interface();
-    h.hover_nothing();
+    h.hover_at(Vec2::ZERO);
     h.assert_screenshot("menu_settings");
 }
 
@@ -320,7 +325,7 @@ fn a_click_and_the_arrows_change_the_volumes_saved_at_once() {
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_audio_screen_matches_its_golden() {
     let mut h = audio();
-    h.hover_nothing();
+    h.hover_at(Vec2::ZERO);
     h.assert_screenshot("menu_audio");
 }
 
@@ -392,6 +397,13 @@ fn the_mouse_sensitivity_is_set_on_the_controls_tab_and_kept() {
     h.wait_for(&readout("15%"), SCREEN);
 }
 
+fn windowed(w: &World) -> bool {
+    let mut windows = w
+        .try_query_filtered::<&Window, With<PrimaryWindow>>()
+        .unwrap();
+    windows.single(w).unwrap().mode == WindowMode::Windowed
+}
+
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_field_of_view_and_the_fullscreen_apply_in_game_and_are_kept() {
@@ -420,12 +432,6 @@ fn the_field_of_view_and_the_fullscreen_apply_in_game_and_are_kept() {
     }
     h.wait_for(&L::text("110").within(L::row("Field of view")), SCREEN);
     h.wait_until("the camera at 110 degrees", SCREEN, is(MAX_FOV_DEGREES));
-    let windowed = |w: &World| {
-        let mut windows = w
-            .try_query_filtered::<&Window, With<PrimaryWindow>>()
-            .unwrap();
-        windows.single(w).unwrap().mode == WindowMode::Windowed
-    };
     assert!(windowed(h.world()));
     let group = || L::role(Role::RadioGroup, "Fullscreen");
     h.click(&L::role(Role::RadioButton, "On").within(group()));
@@ -457,12 +463,6 @@ fn the_fullscreen_key_fills_the_screen_from_the_menus_and_the_video_tab_follows(
     let group = || L::role(Role::RadioGroup, "Fullscreen");
     let mut h = settings();
     h.open_tab_showing("Video", &group());
-    let windowed = |w: &World| {
-        let mut windows = w
-            .try_query_filtered::<&Window, With<PrimaryWindow>>()
-            .unwrap();
-        windows.single(w).unwrap().mode == WindowMode::Windowed
-    };
     let key = default_bindings().map[&GameAction::ToggleFullscreen][0];
     for fullscreen in [true, false] {
         h.press(key);
@@ -518,14 +518,7 @@ fn the_lighting_brightness_shadows_and_effects_are_applied_and_kept() {
     let readout = |text: &str| L::text(text).within(L::row("Brightness"));
     let off = |row: &str| L::role(Role::RadioButton, "Off").within(L::row(row));
     let folder = GameFolder::new();
-    let mut h = settings_with(
-        folder.clone(),
-        Options {
-            shaders: None,
-            preload: None,
-            ..Options::default()
-        },
-    );
+    let mut h = settings_with(folder.clone(), keep_saved());
     h.open_tab_showing("Video", &L::role(Role::RadioGroup, "Lighting"));
     assert_eq!(
         *h.world().resource::<GraphicsSettings>(),
@@ -564,14 +557,7 @@ fn the_lighting_brightness_shadows_and_effects_are_applied_and_kept() {
     drop(h);
 
     // the choices are kept for the next start
-    let mut h = Harness::start(
-        folder,
-        Options {
-            shaders: None,
-            preload: None,
-            ..Options::default()
-        },
-    );
+    let mut h = Harness::start(folder, keep_saved());
     h.wait_for(&L::lang("home.singleplayer"), STARTUP);
     assert_eq!(*h.world().resource::<GraphicsSettings>(), expected);
 }
@@ -584,11 +570,6 @@ fn shaders_option(label: &str) -> L {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_shaders_are_chosen_and_saved_with_the_render_distance() {
-    let keep_saved = || Options {
-        shaders: None,
-        preload: None,
-        ..Options::default()
-    };
     // a file saved before the shaders existed
     let folder = GameFolder::new().with_file(VIDEO_SETTINGS_PATH, "(render_distance: 5)");
     let mut h = settings_with(folder.clone(), keep_saved());
@@ -684,15 +665,9 @@ fn in_game_the_render_distance_says_when_the_server_grants_less() {
 fn the_video_screen_matches_its_golden() {
     // the default render distance depends on the build: the golden shows a saved one
     let folder = GameFolder::new().with_file(VIDEO_SETTINGS_PATH, "(render_distance: 12)");
-    // the shaders, and the preload, that the players have at first
-    let options = Options {
-        shaders: None,
-        preload: None,
-        ..Options::default()
-    };
-    let mut h = settings_with(folder, options);
+    let mut h = settings_with(folder, keep_saved());
     h.open_tab_showing("Video", &render_distance());
-    h.hover_nothing();
+    h.hover_at(Vec2::ZERO);
     h.assert_screenshot("menu_video");
 }
 
@@ -932,7 +907,7 @@ fn starting_and_opening_the_settings_rewrite_no_settings_file() {
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_controls_match_their_golden() {
     let mut h = controls();
-    h.hover_nothing();
+    h.hover_at(Vec2::ZERO);
     h.assert_screenshot("menu_controls");
 }
 
@@ -1330,15 +1305,6 @@ fn a_key_bound_twice_is_shown_on_both_rows_and_reset_restores_the_defaults() {
     assert_eq!(saved.map, default_bindings().map);
 }
 
-impl Harness {
-    /// Presses Ctrl+F.
-    fn ctrl_f(&mut self) {
-        self.key_down(KeyCode::ControlLeft);
-        self.press(KeyCode::KeyF);
-        self.key_up(KeyCode::ControlLeft);
-    }
-}
-
 /// What the search of the controls says when `found` actions match: out of every action listed,
 /// however many the game has.
 fn matches(found: usize) -> String {
@@ -1351,7 +1317,7 @@ fn ctrl_f_searches_the_actions_by_name_or_key_and_escape_clears_then_leaves() {
     let mut h = controls();
     let hint = |text: &str| L::text(text).within(L::marker::<HintBar>());
     assert!(h.is_visible(&hint("Search")));
-    h.ctrl_f();
+    ctrl(&mut h, KeyCode::KeyF);
     assert_eq!(
         h.focus_label().as_deref(),
         Some(crate::i18n::tr(SEARCH_LABEL))
@@ -1379,7 +1345,7 @@ fn ctrl_f_searches_the_actions_by_name_or_key_and_escape_clears_then_leaves() {
     assert!(h.is_visible(&L::text("Jump")));
 
     // Ctrl+F selects the search: what is typed replaces it
-    h.ctrl_f();
+    ctrl(&mut h, KeyCode::KeyF);
     assert_eq!(
         h.focus_label().as_deref(),
         Some(crate::i18n::tr(SEARCH_LABEL))
@@ -1392,7 +1358,7 @@ fn ctrl_f_searches_the_actions_by_name_or_key_and_escape_clears_then_leaves() {
     assert!(!h.is_visible(&L::text("Jump")));
 
     // every word, in any case
-    h.ctrl_f();
+    ctrl(&mut h, KeyCode::KeyF);
     h.type_text("FLY tog");
     h.wait_for(&L::text(&matches(1)), SCREEN);
     assert!(h.is_visible(&L::text("Toggle flying")));
@@ -1424,11 +1390,11 @@ fn ctrl_f_comes_back_to_the_controls_and_the_search_outlives_the_tab() {
     let debug = actions.len();
     let first = actions[0].name();
     let first_slot = format!("{first}, primary key");
-    h.ctrl_f();
+    ctrl(&mut h, KeyCode::KeyF);
     h.type_text("debug");
     h.wait_for(&L::text(&matches(debug)), SCREEN);
     h.open_tab_showing("Audio", &master());
-    h.ctrl_f();
+    ctrl(&mut h, KeyCode::KeyF);
     h.wait_for(&L::text(&matches(debug)), SCREEN);
     assert_eq!(
         h.focus_label().as_deref(),
@@ -1448,7 +1414,7 @@ fn ctrl_f_comes_back_to_the_controls_and_the_search_outlives_the_tab() {
     h.press(KeyCode::ArrowDown);
     h.press(KeyCode::Enter);
     h.wait_for(&L::lang(PRESS_A_KEY), SCREEN);
-    h.ctrl_f();
+    ctrl(&mut h, KeyCode::KeyF);
     h.wait_for(&L::text("F").within(L::row(first)), SCREEN); // hygiene: the key the test pressed
     assert_eq!(h.focus_label().as_deref(), Some(first_slot.as_str()));
 }

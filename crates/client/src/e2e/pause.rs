@@ -510,7 +510,6 @@ fn closing_the_window_while_a_world_starts_waits_for_it() {
     h.click(&L::lang("home.singleplayer"));
     h.play_world("Slow");
     h.wait_for_game_state(GameState::PreGameLoading, SCREEN);
-    assert_eq!(h.game_state(), GameState::PreGameLoading);
     let release = hold_the_local_server(&mut h);
     h.request_close();
     let card = L::role_lang(Role::Dialog, QUITTING_TITLE);
