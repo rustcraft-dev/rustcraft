@@ -843,7 +843,7 @@ Where the measures are taken:
 - frame, main, hitches and their culprit: crates/rc_perf/src/timing.rs and
   crates/client/src/perf_report/mod.rs; the telemetry's seconds and events are cut from the same
   recorder (crates/client/src/perf_report/).
-- systems: crates/rc_perf/src/systems.rs (Bevy's system spans); a system's name is its
+- systems: crates/rc_perf/src/systems.rs (the timer of their schedules); a system's name is its
   Rust path, crate::module::function.
 - timed zones: crates/rc_core/src/perf.rs (perf_scope!); grep the zone's name to find its code.
 - gpu and render passes: crates/rc_perf/src/timing.rs (GpuRing) and Bevy's

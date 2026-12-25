@@ -77,13 +77,10 @@ impl Triggers {
         events: &[EventSample],
         today: u32,
     ) -> Option<(&'static str, f32)> {
-        let mut wanted: Option<(&'static str, f32)> = None;
+        let mut wanted: Option<(u8, &'static str, f32)> = None;
         let mut want = |reason: &'static str, t: f32, rank: u8| {
-            let ranks = ["mark", "stall", "frame", "low_fps"];
-            let better = wanted
-                .is_none_or(|(r, _)| rank < ranks.iter().position(|x| *x == r).unwrap_or(9) as u8);
-            if better {
-                wanted = Some((reason, t));
+            if wanted.is_none_or(|(best, ..)| rank < best) {
+                wanted = Some((rank, reason, t));
             }
         };
         for second in seconds {
@@ -124,7 +121,7 @@ impl Triggers {
                 _ => {}
             }
         }
-        let (reason, t) = wanted?;
+        let (_, reason, t) = wanted?;
         let apart = self.last.is_none_or(|last| t - last >= self.caps.gap);
         if self.taken >= self.caps.per_session || today >= self.caps.per_day || !apart {
             return None;

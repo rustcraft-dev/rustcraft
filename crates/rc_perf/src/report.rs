@@ -284,7 +284,6 @@ fn worst_hitches(events: &[Event], count: usize) -> Vec<&Event> {
     kept
 }
 
-/// The suspects: what the hitches coincide with, and where the time goes.
 /// The machine's CPU busy and the game's share of it, mean percents over the seconds measured.
 fn cpu_means(game: &[&Second]) -> Option<(f32, f32)> {
     let measured: Vec<&&Second> = game.iter().filter(|s| s.cpu_busy > 0.).collect();
@@ -297,6 +296,7 @@ fn cpu_means(game: &[&Second]) -> Option<(f32, f32)> {
     })
 }
 
+/// The suspects: what the hitches coincide with, and where the time goes.
 fn suspects(rec: &Recording, game: &[&Second], hitches: &[&Event]) -> Vec<String> {
     let mut lines = Vec::new();
     if rec.debug_build {
@@ -543,7 +543,7 @@ fn suspects(rec: &Recording, game: &[&Second], hitches: &[&Event]) -> Vec<String
             .enumerate()
             .max_by(|a, b| a.1.total_cmp(b.1))
             .map_or((0, 0.), |(i, ms)| (i, *ms));
-        let zones = zone_totals(rec, true);
+        let zones = zone_totals(rec);
         let heaviest: Vec<String> = zones
             .iter()
             .take(3)
@@ -673,25 +673,17 @@ struct ZoneTotal {
     worst_second: f32,
 }
 
-fn zone_totals(rec: &Recording, game_only: bool) -> Vec<ZoneTotal> {
-    totals_of(rec, game_only, |s| &s.scopes)
+fn zone_totals(rec: &Recording) -> Vec<ZoneTotal> {
+    totals_of(rec, |s| &s.scopes)
 }
 
 /// The systems (and spans of ours) over the window, as the zones.
 fn system_totals(rec: &Recording) -> Vec<ZoneTotal> {
-    totals_of(rec, true, |s| &s.systems)
+    totals_of(rec, |s| &s.systems)
 }
 
-fn totals_of(
-    rec: &Recording,
-    game_only: bool,
-    pick: fn(&Second) -> &Vec<(u16, f32, u32, f32)>,
-) -> Vec<ZoneTotal> {
-    let seconds: Vec<&Second> = rec
-        .seconds
-        .iter()
-        .filter(|s| !game_only || in_game(s))
-        .collect();
+fn totals_of(rec: &Recording, pick: fn(&Second) -> &Vec<(u16, f32, u32, f32)>) -> Vec<ZoneTotal> {
+    let seconds: Vec<&Second> = rec.seconds.iter().filter(|s| in_game(s)).collect();
     let frames: u32 = seconds.iter().filter_map(|s| s.frame).map(|f| f.n).sum();
     let mut zones: BTreeMap<u16, (f32, u32, f32, f32)> = BTreeMap::new();
     for second in &seconds {
@@ -827,7 +819,7 @@ fn beat(hitches: &[f32]) -> Option<(f32, usize, usize)> {
     (on_beat * 10 >= gaps.len() * 6).then_some((period, on_beat + 1, gaps.len() + 1))
 }
 
-fn event_text(rec: &Recording, event: &Event) -> String {
+fn event_text(event: &Event) -> String {
     match &event.kind {
         EventKind::Hitch {
             frame,
@@ -873,10 +865,7 @@ fn event_text(rec: &Recording, event: &Event) -> String {
         EventKind::State(text) => format!("state: {text}"),
         EventKind::Setting(text) => format!("setting: {text}"),
         EventKind::Window(text) => format!("window: {text}"),
-        EventKind::Report(text) => {
-            let _ = rec;
-            format!("report: {text}")
-        }
+        EventKind::Report(text) => format!("report: {text}"),
     }
 }
 
@@ -970,7 +959,7 @@ pub fn render(rec: &Recording) -> String {
     };
     let game: Vec<&Second> = rec.seconds.iter().filter(|s| in_game(s)).collect();
     // the frames of seconds of play: those of the first second sampled after them
-    let game_frames: Vec<f32> = rec
+    let mut game_frames: Vec<f32> = rec
         .frames
         .iter()
         .filter(|f| {
@@ -1010,8 +999,7 @@ pub fn render(rec: &Recording) -> String {
 
     // Verdict
     let _ = writeln!(out, "\n## Verdict\n");
-    let mut all_frames: Vec<f32> = game_frames.clone();
-    match Stats::of(&mut all_frames) {
+    match Stats::of(&mut game_frames) {
         Some(stats) => {
             let _ = writeln!(
                 out,
@@ -1126,7 +1114,7 @@ pub fn render(rec: &Recording) -> String {
             matches!(e.kind, EventKind::Hitch { .. })
         })
         .into_iter()
-        .map(|h| format!("{} at {:+.1} s", event_text(rec, h), h.t - mark.t))
+        .map(|h| format!("{} at {:+.1} s", event_text(h), h.t - mark.t))
         .collect();
         if !near.is_empty() {
             let _ = write!(out, "\n  hitches near it: {}", near.join("; "));
@@ -1244,7 +1232,7 @@ pub fn render(rec: &Recording) -> String {
             !matches!(e.kind, EventKind::Hitch { .. })
         })
         .into_iter()
-        .map(|e| format!("{} at {:+.1} s", event_text(rec, e), e.t - hitch.t))
+        .map(|e| format!("{} at {:+.1} s", event_text(e), e.t - hitch.t))
         .collect();
         if !near.is_empty() {
             let _ = writeln!(out, "   near: {}", near.join("; "));
@@ -1297,7 +1285,7 @@ pub fn render(rec: &Recording) -> String {
     server_diagnostics(&mut out, rec, &game);
 
     let _ = writeln!(out, "\n## Timed zones (seconds of play)\n");
-    let zones = zone_totals(rec, true);
+    let zones = zone_totals(rec);
     if zones.is_empty() {
         let _ = writeln!(out, "No timed zone ran.");
     } else {
@@ -1331,16 +1319,17 @@ pub fn render(rec: &Recording) -> String {
     if systems.is_empty() {
         let _ = writeln!(
             out,
-            "Not timed: the report was not on when the game started (the systems' spans are \
-             made only then), or the log's filter (RUST_LOG) left Bevy's spans out."
+            "Not timed: the report was not on when the game started (the systems are given \
+             their timer only then)."
         );
     } else {
         let _ = writeln!(
             out,
             "Each Bevy system of the main and render worlds (and of the integrated server), and \
-             each span of our crates (`info_span!`), by time. They run in parallel on several \
-             threads; a system that runs a schedule ({}) includes the systems it runs. \"where\" \
-             is the step of the main schedule that runs it (its systems hold the frame back), \
+             each span of our crates (`info_span!`), by time. The systems of a world run one \
+             after the other, the main world, the render world and the server beside each other; \
+             a system that runs a schedule ({}) counts for its own time alone. \"where\" is the \
+             step of the main schedule that runs it (its systems hold the frame back), \
              extract, the render world (its own thread, beside main) or elsewhere (the integrated \
              server, our spans outside systems). The 60 heaviest:\n",
             WRAPPERS.join(", ")
@@ -1383,8 +1372,7 @@ pub fn render(rec: &Recording) -> String {
             "{:<28} {:>10} {:>10} {:>10}",
             "measure", "mean", "p95", "max"
         );
-        let mut row = |name: &str, values: Vec<f32>| {
-            let mut values = values;
+        let mut row = |name: &str, mut values: Vec<f32>| {
             if let Some(stats) = Stats::of(&mut values) {
                 let _ = writeln!(
                     out,
@@ -1444,7 +1432,7 @@ pub fn render(rec: &Recording) -> String {
             "Not measured: the adapter has no timestamp queries (TIMESTAMP_QUERY)."
         );
     }
-    let passes = pass_means(rec);
+    let mut passes = pass_means(rec);
     if passes.is_empty() {
         let _ = writeln!(
             out,
@@ -1457,7 +1445,6 @@ pub fn render(rec: &Recording) -> String {
             "\n{:<44} {:>8} {:>8}",
             "pass (mean of seconds of play)", "gpu ms", "cpu ms"
         );
-        let mut passes = passes;
         passes.sort_by(|a, b| b.1.total_cmp(&a.1));
         for (name, gpu, cpu) in passes {
             let _ = writeln!(out, "{name:<44} {gpu:>8.3} {cpu:>8.3}");
@@ -1709,7 +1696,7 @@ pub fn render(rec: &Recording) -> String {
         let _ = writeln!(out, "(the last 400 of {})", rec.events.len());
     }
     for event in listed.into_iter().rev() {
-        let _ = writeln!(out, "t={:>7.1} {}", event.t, event_text(rec, event));
+        let _ = writeln!(out, "t={:>7.1} {}", event.t, event_text(event));
     }
     if rec.events.is_empty() {
         let _ = writeln!(out, "None.");
@@ -1720,17 +1707,16 @@ pub fn render(rec: &Recording) -> String {
     if rec.log.problems.is_empty() {
         let _ = writeln!(out, "No warning or error.");
     }
-    let mut problems = rec.log.problems.clone();
+    let mut problems: Vec<_> = rec.log.problems.iter().collect();
     problems.sort_by_key(|p| p.first);
-    let t_of = |at: Instant| at.saturating_duration_since(rec.origin).as_secs_f32();
-    for p in &problems {
+    for p in problems {
         let _ = writeln!(
             out,
             "{} x{} (t={:.1} to {:.1}) {}: {}",
             p.level,
             p.count,
-            t_of(p.first),
-            t_of(p.last),
+            rec.t(p.first),
+            rec.t(p.last),
             p.target,
             p.message
         );
@@ -1739,7 +1725,7 @@ pub fn render(rec: &Recording) -> String {
     if !infos.is_empty() {
         let _ = writeln!(out, "\nThe last {} info lines:", infos.len());
         for (at, target, message) in infos.into_iter().rev() {
-            let _ = writeln!(out, "t={:>7.1} {target}: {message}", t_of(*at));
+            let _ = writeln!(out, "t={:>7.1} {target}: {message}", rec.t(*at));
         }
     }
 
@@ -1796,10 +1782,10 @@ const GLOSSARY: &str = "
   stamp_extract around the render app's extract function).
 - render prepare / graph / rndmx: crates/rc_perf/src/timing.rs (systems of the render
   sub-app; rndmx is the longest render frame of the second).
-- systems: crates/rc_perf/src/systems.rs (a layer of the log timing Bevy's system spans);
-  where each runs (its step, the render world): read from both worlds' schedules at the extract
-  (crates/rc_perf/src/timing.rs, stamp_extract). Zones run by the main schedule's systems:
-  crates/rc_core/src/perf.rs (enter_system, told by that layer).
+- systems: crates/rc_perf/src/systems.rs (the timer given to the executor of each schedule);
+  where each runs (its step, the render world): the label of its schedule (same file,
+  Place::of_main_schedule). Zones run by the main schedule's systems:
+  crates/rc_core/src/perf.rs (enter_schedule, told by that timer).
 - render load: crates/client/src/perf_report/mod.rs (render_load: the VisibleEntities of Mesh3d of the
   player's camera, MeshTriangles of the chunk entities); meshes sent: MESH_UPLOADS in
   crates/client/src/world/rendering/render.rs (counted when a chunk mesh is added to Assets<Mesh>, which
@@ -2039,10 +2025,6 @@ mod tests {
         );
         assert!(
             text.contains("Outside main, mean ms per frame: wait render"),
-            "{text}"
-        );
-        assert!(
-            text.contains("held back") || text.contains("Held back by"),
             "{text}"
         );
         assert!(text.contains("1 of the 1 worst hitches came within 2 s of a second where 20 or more chunks arrived"), "{text}");

@@ -339,7 +339,7 @@
       '<div class="budget" style="left:' + Math.min(100, (A.BUDGET / total) * 100) + '%"></div></div>' +
       '<div class="legend" style="margin-top:8px">' + parts.map(([n, ms]) => '<span class="mono">' + n + ' ' + n1(ms) + '</span>').join('') +
       '<span style="color:var(--good)">┆ 16.7 ms budget</span><span class="mono">render thread’s frame ' + n1(h.render) + '</span></div></div>' +
-      '<div class="panel"><h2>What ran in it</h2><p class="sub">Bar: share of the frame. Systems run in parallel on several threads, so they may add up to more.</p>' +
+      '<div class="panel"><h2>What ran in it</h2><p class="sub">Bar: share of the frame. The systems of the main world, the render world and the server run beside each other, so they may add up to more.</p>' +
       sysRows + zoneRows(h.main_zones, 'Timed zones in main’s systems') + zoneRows(h.zones, 'Timed zones on all threads') + '</div>' +
       (s ? '<div class="kv">' + tile(n0(s.backlog), 'in the meshing backlog') + tile(n0(s.chunks_received), 'chunks applied that second') +
         tile(p ? n1(p.speed) + ' b/s' : '–', p ? 'player at ' + p.position.map(Math.round).join(' ') : 'no player') +

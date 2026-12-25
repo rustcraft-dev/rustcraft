@@ -29,7 +29,6 @@ pub struct Problem {
     pub last: Instant,
 }
 
-#[derive(Default)]
 struct Kept {
     problems: Vec<Problem>,
     infos: VecDeque<(Instant, String, String)>,
