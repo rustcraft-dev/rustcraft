@@ -468,7 +468,6 @@ fn encode_world_updates(
                 .iter()
                 .map(|&(pos, chunk)| (pos, chunk.clone()))
                 .collect(),
-            mobs: Default::default(),
         }))
     };
     match message_parts(&chunks).as_slice() {
@@ -1764,7 +1763,6 @@ mod tests {
             ]
         );
         assert_eq!(xs(updates[0].new_map.keys()), (0..32).collect::<Vec<_>>());
-        assert!(updates.iter().all(|u| u.mobs.is_empty()));
         assert!(updates.iter().all(|u| u.tick == 3));
         assert!(updates
             .iter()

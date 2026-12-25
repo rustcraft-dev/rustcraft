@@ -92,7 +92,6 @@ fn chunks_around(reel: &Reel, map: &ChunkMap) -> WorldUpdate {
     WorldUpdate {
         tick: 0,
         new_map,
-        mobs: HashMap::new(),
         generation: 0,
     }
 }

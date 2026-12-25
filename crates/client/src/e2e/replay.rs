@@ -695,7 +695,6 @@ fn a_saved_replay() -> crate::replay::file::SavedReplay {
             tick: 0,
             // the chunk of the blocks: the world of the viewer has none of its own
             new_map: [(at.div_euclid(size), chunk)].into_iter().collect(),
-            mobs: Default::default(),
             generation: 0,
         },
         cracks: vec![(

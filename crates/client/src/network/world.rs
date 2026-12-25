@@ -248,7 +248,6 @@ fn decode(
         tick: 0,
         generation: 0,
         new_map,
-        mobs: HashMap::new(),
     };
     (Some(ServerToClientMessage::WorldUpdate(update)), missing)
 }

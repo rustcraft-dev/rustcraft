@@ -524,7 +524,6 @@ fn bench_chunk_messages() {
             tick: 1,
             generation: 1,
             new_map: nearest.clone(),
-            mobs: Default::default(),
         })
     };
     let mut samples = Vec::new();
@@ -555,7 +554,6 @@ fn bench_chunk_messages() {
                 tick: 1,
                 generation: 1,
                 new_map: batch.iter().cloned().collect(),
-                mobs: Default::default(),
             }))
             .len()
         })
@@ -684,7 +682,6 @@ fn bench_join_sending() {
                 .into_iter()
                 .map(|(pos, chunk)| (pos, chunk.clone()))
                 .collect(),
-            mobs: Default::default(),
         }));
         bytes += message.len();
         largest = largest.max(message.len());
@@ -844,7 +841,6 @@ fn bench_portal_area() {
                         .iter()
                         .map(|(pos, chunk)| (*pos, (*chunk).clone()))
                         .collect(),
-                    mobs: Default::default(),
                 }));
             bytes += payload.len();
             largest = largest.max(payload.len());

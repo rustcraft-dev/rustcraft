@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::messages::PlayerId;
-use crate::world::{BlockData, Chunk, DroppedItemId, ItemStack, MobId, ServerMob};
+use crate::world::{BlockData, Chunk, DroppedItemId, ItemStack};
 use bevy::math::{IVec3, Vec3};
 use bevy::prelude::Message;
 use serde::{Deserialize, Serialize};
@@ -14,7 +14,6 @@ pub struct WorldUpdate {
     /// Written as each chunk holds its cells (`codec::wire_chunks`).
     #[serde(with = "crate::codec::wire_chunks")]
     pub new_map: HashMap<IVec3, Chunk>,
-    pub mobs: HashMap<MobId, ServerMob>,
     /// The generation of these copies of their chunks (`BlockUpdate::generation`): the
     /// broadcast of the server that sent them, which only grows. 0 is that of the chunks a
     /// client keeps and is told unchanged (`ChunksUnchanged`), always the first copy it has.

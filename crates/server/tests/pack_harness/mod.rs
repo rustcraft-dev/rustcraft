@@ -494,9 +494,6 @@ pub fn known_mobs(inbox: &[ServerToClientMessage]) -> HashMap<MobId, ServerMob> 
     let mut mobs = HashMap::new();
     for message in inbox {
         match message {
-            ServerToClientMessage::WorldUpdate(update) => {
-                mobs.extend(update.mobs.iter().map(|(id, mob)| (*id, mob.clone())));
-            }
             ServerToClientMessage::MobUpdate(update) => {
                 mobs.insert(update.id, update.mob.clone());
             }

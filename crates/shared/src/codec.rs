@@ -502,7 +502,6 @@ mod tests {
                     tick: 7,
                     generation: 0,
                     new_map: chunks,
-                    mobs: HashMap::new(),
                 }));
             match payload_to_game_message::<ServerToClientMessage>(&payload).unwrap() {
                 ServerToClientMessage::WorldUpdate(update) => {
