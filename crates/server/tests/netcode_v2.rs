@@ -1,8 +1,8 @@
 //! Netcode v2 (`docs/rfcs/netcode-v2.md`): a deterministic simulator of a network path
 //! (`NetPipe`) and the baselines that Phases 1 to 5 tighten.
 //!
-//! `NetPipe` carries packets one way with a one-way delay, a seeded jitter, a seeded loss and,
-//! when allowed, reordering, either as renet's `Unreliable` (a lost packet is gone) or as its
+//! `NetPipe` carries packets one way with a one-way delay, a seeded jitter and a seeded loss,
+//! either as renet's `Unreliable` (a lost packet is gone, a late one overtaken) or as its
 //! `ReliableOrdered` (a lost packet is sent again after a resend time, and the ones after it wait
 //! for it: head-of-line blocking). The same seed always gives the same run.
 //!
@@ -17,9 +17,7 @@
 //! (`RemoteMotion`) and its prediction, which runs the very `simulate_player_movement` the server
 //! runs.
 //!
-//! What a scenario measures today is printed. Its assertions hold on the current `main`: they
-//! check the harness and guard the baseline against getting worse. The phases of the design turn
-//! the measures marked `Phase N` into strict assertions as they land.
+//! What a scenario measures is printed, and its assertions leave it some margin.
 //!
 //! The scenarios of Phase 2 run the server's very channels instead: a client linked to it in
 //! memory through renet (`Link`), each way losing its share of the packets, for the inputs and
@@ -78,7 +76,8 @@ const CURRENT_RESEND_MS: f64 = 300.0;
 /// How a pipe treats a lost packet.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Delivery {
-    /// renet's `SendType::Unreliable`: a lost packet is gone.
+    /// renet's `SendType::Unreliable`: a lost packet is gone, and a packet may overtake one sent
+    /// before it.
     Unreliable,
     /// renet's `SendType::ReliableOrdered`: a lost packet is sent again `resend_ms` later, and
     /// each packet sent after it is delivered after it.
@@ -95,39 +94,25 @@ struct PipeConfig {
     jitter_ms: f64,
     /// The share of the packets lost, each send of a reliable packet drawn again, in percent.
     loss_pct: f64,
-    /// Whether a packet may overtake one sent before it. Without it, a late packet holds those
-    /// after it (FIFO). A reliable ordered pipe never reorders.
-    reorder: bool,
     delivery: Delivery,
 }
 
 impl PipeConfig {
-    /// A path without delay, jitter nor loss.
-    const CLEAN: Self = Self {
-        owd_ms: 0.0,
-        jitter_ms: 0.0,
-        loss_pct: 0.0,
-        reorder: false,
-        delivery: Delivery::Unreliable,
-    };
-
     fn unreliable(owd_ms: f64, jitter_ms: f64, loss_pct: f64) -> Self {
         Self {
             owd_ms,
             jitter_ms,
             loss_pct,
-            reorder: true,
             delivery: Delivery::Unreliable,
         }
     }
 
-    /// A reliable ordered channel as today's (`CURRENT_RESEND_MS`).
+    /// A reliable ordered channel as before Phase 2 (`CURRENT_RESEND_MS`).
     fn reliable(owd_ms: f64, jitter_ms: f64, loss_pct: f64) -> Self {
         Self {
             owd_ms,
             jitter_ms,
             loss_pct,
-            reorder: false,
             delivery: Delivery::ReliableOrdered {
                 resend_ms: CURRENT_RESEND_MS,
             },
@@ -198,8 +183,7 @@ impl<T> NetPipe<T> {
                 Delivery::ReliableOrdered { resend_ms } => departs += resend_ms,
             }
         };
-        let ordered = !self.config.reorder
-            || matches!(self.config.delivery, Delivery::ReliableOrdered { .. });
+        let ordered = matches!(self.config.delivery, Delivery::ReliableOrdered { .. });
         let at = if ordered {
             arrives.max(self.last_delivery)
         } else {
@@ -239,13 +223,7 @@ fn quantile(values: &[f64], q: f64) -> f64 {
 
 #[test]
 fn a_clean_pipe_delivers_every_packet_after_the_one_way_delay_in_order() {
-    let mut pipe = NetPipe::new(
-        PipeConfig {
-            owd_ms: 40.0,
-            ..PipeConfig::CLEAN
-        },
-        1,
-    );
+    let mut pipe = NetPipe::new(PipeConfig::unreliable(40.0, 0.0, 0.0), 1);
     for i in 0..100u32 {
         assert_eq!(pipe.send(i as f64 * 10.0, i), Some(i as f64 * 10.0 + 40.0));
     }
@@ -293,44 +271,28 @@ fn loss_drops_close_to_the_configured_share() {
 }
 
 #[test]
-fn jitter_stays_within_its_bound_and_reorders_only_when_allowed() {
+fn jitter_stays_within_its_bound_and_reorders() {
     let (owd, jitter) = (40.0, 30.0);
-    for reorder in [true, false] {
-        let mut pipe = NetPipe::new(
-            PipeConfig {
-                reorder,
-                ..PipeConfig::unreliable(owd, jitter, 0.0)
-            },
-            5,
-        );
-        // At 60 Hz, a jitter of 30 ms is nearly two packets
-        let period = 1000.0 / 60.0;
-        let mut delays = Vec::new();
-        for i in 0..2000 {
-            let now = i as f64 * period;
-            let at = pipe.send(now, now).unwrap();
-            delays.push(at - now);
-        }
-        let delivered = pipe.recv(1e9);
-        let order: Vec<f64> = delivered.iter().map(|(_, sent)| *sent).collect();
-        let in_order = order.windows(2).all(|w| w[0] <= w[1]);
-        println!(
-            "reorder {reorder}: delay p50 {:.1} ms, p99 {:.1} ms, {} reordered",
-            quantile(&delays, 0.5),
-            quantile(&delays, 0.99),
-            pipe.stats.reordered
-        );
-        if reorder {
-            assert!(delays.iter().all(|d| (owd..owd + jitter).contains(d)));
-            assert!(pipe.stats.reordered > 100, "{:?}", pipe.stats);
-            assert!(!in_order);
-        } else {
-            // a late packet holds the next ones: never earlier than its own delay
-            assert!(delays.iter().all(|d| *d >= owd && *d < owd + 2.0 * jitter));
-            assert_eq!(pipe.stats.reordered, 0);
-            assert!(in_order);
-        }
+    let mut pipe = NetPipe::new(PipeConfig::unreliable(owd, jitter, 0.0), 5);
+    // At 60 Hz, a jitter of 30 ms is nearly two packets
+    let period = 1000.0 / 60.0;
+    let mut delays = Vec::new();
+    for i in 0..2000 {
+        let now = i as f64 * period;
+        let at = pipe.send(now, now).unwrap();
+        delays.push(at - now);
     }
+    let delivered = pipe.recv(1e9);
+    let order: Vec<f64> = delivered.iter().map(|(_, sent)| *sent).collect();
+    println!(
+        "delay p50 {:.1} ms, p99 {:.1} ms, {} reordered",
+        quantile(&delays, 0.5),
+        quantile(&delays, 0.99),
+        pipe.stats.reordered
+    );
+    assert!(delays.iter().all(|d| (owd..owd + jitter).contains(d)));
+    assert!(pipe.stats.reordered > 100, "{:?}", pipe.stats);
+    assert!(!order.is_sorted());
 }
 
 #[test]
@@ -365,58 +327,6 @@ fn a_reliable_ordered_pipe_loses_nothing_but_stalls_behind_each_loss() {
     // Each loss holds the packets of a whole resend time behind it, not only itself
     assert!(stalled as u64 > pipe.stats.lost);
     assert!(quantile(&delays, 1.0) >= owd + CURRENT_RESEND_MS);
-}
-
-/// A model of Phase 1's `InputPacket`: each 60 Hz tick sends the inputs of its sequence and of
-/// the `REDUNDANCY` before it on an unreliable channel. Compared with one input per packet,
-/// unreliable, and with today's reliable ordered channel.
-#[test]
-fn redundant_unreliable_inputs_cover_losses_without_head_of_line_blocking() {
-    const REDUNDANCY: u32 = 4;
-    const TICKS: u32 = 6000;
-    let period = 1000.0 / 60.0;
-    let (owd, jitter, loss) = (40.0, 10.0, 10.0);
-    let mut redundant = NetPipe::new(PipeConfig::unreliable(owd, jitter, loss), 21);
-    let mut single = NetPipe::new(PipeConfig::unreliable(owd, jitter, loss), 21);
-    let mut reliable = NetPipe::new(PipeConfig::reliable(owd, jitter, loss), 21);
-    for seq in 0..TICKS {
-        let now = seq as f64 * period;
-        let window: Vec<u32> = (seq.saturating_sub(REDUNDANCY)..=seq).collect();
-        redundant.send(now, window);
-        single.send(now, vec![seq]);
-        reliable.send(now, vec![seq]);
-    }
-    // When each input first reaches the server, after it was taken
-    let first_arrivals = |pipe: &mut NetPipe<Vec<u32>>| {
-        let mut first = vec![None; TICKS as usize];
-        for (at, seqs) in pipe.recv(1e9) {
-            for seq in seqs {
-                let slot: &mut Option<f64> = &mut first[seq as usize];
-                if slot.is_none_or(|t| at < t) {
-                    *slot = Some(at - seq as f64 * period);
-                }
-            }
-        }
-        let missing = first.iter().filter(|t| t.is_none()).count();
-        let delays: Vec<f64> = first.into_iter().flatten().collect();
-        (missing, quantile(&delays, 0.99))
-    };
-    let (redundant_missing, redundant_p99) = first_arrivals(&mut redundant);
-    let (single_missing, single_p99) = first_arrivals(&mut single);
-    let (reliable_missing, reliable_p99) = first_arrivals(&mut reliable);
-    println!(
-        "inputs at {loss} % loss: redundant x{} {redundant_missing} missing, p99 \
-         {redundant_p99:.0} ms; single {single_missing} missing, p99 {single_p99:.0} ms; \
-         reliable ordered {reliable_missing} missing, p99 {reliable_p99:.0} ms",
-        REDUNDANCY + 1
-    );
-    // Five copies: one input in 10^5 lost at 10 % loss
-    assert!(redundant_missing <= 1);
-    assert!(single_missing as f64 > 0.08 * TICKS as f64);
-    assert_eq!(reliable_missing, 0);
-    // A lost copy is made up by the next packet, a tick later, not a resend time later
-    assert!(redundant_p99 < owd + jitter + REDUNDANCY as f64 * period);
-    assert!(reliable_p99 >= owd + CURRENT_RESEND_MS);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -644,11 +554,6 @@ fn player_mut(app: &mut App, id: u64) -> &mut Player {
         .unwrap()
 }
 
-/// The real-time tick the next update of `app` runs.
-fn tick_of(app: &App) -> u64 {
-    realtime_tick(app)
-}
-
 // ---------------------------------------------------------------------------------------------
 // Hit registration over the pipes
 // ---------------------------------------------------------------------------------------------
@@ -672,23 +577,6 @@ enum Target {
     Retreat,
 }
 
-/// How far back the server judges a blow of a client of round trip `ping_ms` at most, in ticks:
-/// the round trip, the interpolation delay the client told with the input of the blow
-/// (`interpolation_ms`, within the bounds of a client's), the wait in the queue of the inputs
-/// (`INPUT_BUFFER_TARGET` ticks) and 30 ms of jitter, between 100 and 250 ms; 250 ms for a round
-/// trip not known (§4).
-fn cap_ticks(ping_ms: Option<f64>, interpolation_ms: u8) -> f64 {
-    let interpolation = (f64::from(interpolation_ms) / 1000.0).clamp(
-        shared::MIN_INTERPOLATION_DELAY_SECS,
-        shared::MAX_INTERPOLATION_DELAY_SECS,
-    ) * 1000.0;
-    let ms = ping_ms.map_or(250.0, |ping| {
-        let queued = INPUT_BUFFER_TARGET as f64 * TICK_MS;
-        (ping + interpolation + queued + 30.0).clamp(100.0, 250.0)
-    });
-    ms / TICK_MS
-}
-
 /// A striker whose client sees the target through `down` and clicks through `up`, as the client
 /// does: the target drawn at the time of its `ClientClock`, the striker's own move predicted at
 /// one numbered input a fixed step, each blow aimed at a point of the box drawn. Each packet
@@ -701,9 +589,8 @@ struct Duel {
     down: NetPipe<(u64, Vec3)>,
     /// The inputs of the striker's client, the newest last, as many as a packet carries.
     sent: VecDeque<PlayerFrameInput>,
-    /// The blows clicked that the server did not judge yet: the `seq` of their input, the tick
-    /// their target was drawn at, and the interpolation delay told with it.
-    clicks: VecDeque<(u32, Option<f64>, u8)>,
+    /// The blows clicked that the server did not judge yet: the `seq` of their input.
+    clicks: VecDeque<u32>,
     clock: ClientClock,
     track: Track,
     /// The striker as its client predicts it, in its copy of the world.
@@ -721,11 +608,6 @@ struct Duel {
     /// Those of them whose target was, as the tick that judged them began, more than a block
     /// past the reach of the striker's eyes (which `PRESENT_LEEWAY` refused before Phase 1).
     far: usize,
-    /// The round trip the server measured of the striker's client, which the cap of the rewind
-    /// of its blows follows (`rewind_cap_ticks`), and the blows whose click came later than that
-    /// cap, judged at that limit.
-    ping_ms: Option<f64>,
-    late: usize,
 }
 
 impl Duel {
@@ -786,8 +668,6 @@ impl Duel {
             seen: 0,
             refused: 0,
             far: 0,
-            ping_ms: None,
-            late: 0,
         }
     }
 
@@ -838,7 +718,7 @@ impl Duel {
 
     /// One tick of the server, and the frame of the striker's client `phase` ms before it.
     fn step(&mut self, phase: f64) {
-        let tick = tick_of(&self.app);
+        let tick = realtime_tick(&self.app);
         // The client's frame, between the last tick and this one
         let t = (tick - 1) as f64 * TICK_MS + phase;
         self.frame += 1;
@@ -909,8 +789,7 @@ impl Duel {
         }
         if clicks {
             let seq = self.sent.back().map_or(0, |last| last.seq);
-            self.clicks
-                .push_back((seq, render_tick, self.clock.delay_ms()));
+            self.clicks.push_back(seq);
         }
         self.up.send(t, self.sent.iter().cloned().collect());
 
@@ -936,21 +815,17 @@ impl Duel {
             .map(|(_, seq)| seq)
             .max();
         let mut struck = false;
-        let mut late = false;
-        while let Some(&(seq, seen, interpolation_ms)) = self.clicks.front() {
+        while let Some(&seq) = self.clicks.front() {
             if taken.is_none_or(|taken| taken < seq) {
                 break;
             }
             self.clicks.pop_front();
             struck = true;
-            let cap = cap_ticks(self.ping_ms, interpolation_ms);
-            late |= seen.is_some_and(|seen| tick as f64 - seen > cap);
         }
         let target = player_mut(&mut self.app, TARGET);
         if struck {
             self.seen += 1;
             self.far += usize::from(far);
-            self.late += usize::from(late);
             if target.health == MAX_HEALTH {
                 self.refused += 1;
             }
@@ -964,7 +839,6 @@ impl Duel {
     /// the rewind of its blows follows it.
     fn measure_ping(&mut self, ping_ms: f64) {
         server::testing::set_round_trip(&mut self.app, STRIKER, ping_ms / 1000.0);
-        self.ping_ms = Some(ping_ms);
     }
 
     /// Gives the striker `sword` in hand, on the server and in its client's copy.
@@ -1022,8 +896,7 @@ fn strafing_hitreg_under_jitter_and_loss_is_measured() {
         assert_eq!(seen, 120, "the striker found the target on its screen");
         rates.push(rate);
     }
-    // 0 % at every row at 60 Hz with the queue (21.7 % at 150 ms on the 20 Hz reliable
-    // transport before)
+    // 0 % is measured at every row
     assert!(rates.iter().all(|rate| *rate < 0.03), "refused: {rates:?}");
 }
 
@@ -1065,12 +938,11 @@ fn knockback_two_and_a_sprinting_retreat_are_struck_where_they_are_seen() {
         let ran = player(&duel.app, TARGET).position.z;
         println!(
             "{target:?}, ping {ping} ms: {:.1} % refused ({}/{}), {} out of reach at present, \
-             {} judged at the cap, target {:.0} blocks north",
+             target {:.0} blocks north",
             rate * 100.0,
             duel.refused,
             duel.seen,
             duel.far,
-            duel.late,
             -ran
         );
         assert_eq!(duel.seen, 30, "the striker kept up with the target");
@@ -1177,7 +1049,7 @@ impl Walker {
 
     /// The server's tick at `tick`: the inputs that arrived, then the state sent back.
     fn tick(&mut self) {
-        let tick = tick_of(&self.app);
+        let tick = realtime_tick(&self.app);
         for (_, input) in self.up.recv(tick as f64 * TICK_MS) {
             send_input(&mut self.app, WALKER, input);
         }
@@ -1193,7 +1065,7 @@ impl Walker {
             if self.unacknowledged.is_empty() {
                 return;
             }
-            let tick = tick_of(&self.app);
+            let tick = realtime_tick(&self.app);
             let t = (tick - 1) as f64 * TICK_MS + phase;
             for (_, (acked, state)) in self.down.recv(t) {
                 self.reconcile(acked, state);
@@ -1204,9 +1076,8 @@ impl Walker {
 }
 
 /// Walking, sprinting, strafing and jumping on a flat floor, every acknowledged state matches
-/// the prediction, at every network condition: it holds on main, and Phases 2 and 3 (the fixed
-/// 60 Hz step, `ClientInputQueue`) must keep it. Halfway, the client's clock is set back 10 s:
-/// the inputs are acknowledged by their numbers (Phase 1), whatever their times say.
+/// the prediction, at every network condition. Halfway, the client's clock is set back 10 s: the
+/// inputs are acknowledged by their numbers (Phase 1), whatever their times say.
 #[test]
 fn movement_reconciliation_over_the_pipes_is_measured() {
     for (ping, jitter, loss) in [(0.0, 0.0, 0.0), (80.0, 15.0, 1.0), (200.0, 40.0, 3.0)] {
@@ -1221,7 +1092,7 @@ fn movement_reconciliation_over_the_pipes_is_measured() {
         let mut keys = Vec::new();
         let phase = 8.0;
         for frame in 0..900u32 {
-            let tick = tick_of(&walker.app);
+            let tick = realtime_tick(&walker.app);
             let t = (tick - 1) as f64 * TICK_MS + phase;
             if frame % 30 == 0 {
                 keys = [
@@ -1337,7 +1208,7 @@ impl Link {
 
     /// The packets the server has to send come down, and the client reads them.
     fn receive(&mut self, app: &mut App) {
-        let tick = tick_of(app);
+        let tick = realtime_tick(app);
         let mut server = app.world_mut().resource_mut::<RenetServer>();
         for packet in server.get_packets_to_send(self.id).unwrap() {
             self.down.0 += 1;
@@ -1395,22 +1266,22 @@ fn link_arena(players: Vec<Player>) -> App {
 const OBSERVER: u64 = 11;
 const MOVER: u64 = 12;
 
-/// The packet of inputs of a frame, as `upload_player_inputs_system` sends it: its new input
-/// after the last `INPUT_REDUNDANCY` sent before it that the server did not acknowledge.
+/// The packet of inputs of a frame, as `upload_player_inputs_system` sends it: its `new` inputs,
+/// the last of `unacknowledged`, after the last `INPUT_REDUNDANCY` sent before them that the
+/// server did not acknowledge.
 fn input_packet(
     unacknowledged: &VecDeque<PlayerFrameInput>,
     acknowledged: u32,
-    new: &PlayerFrameInput,
+    new: usize,
 ) -> Vec<PlayerFrameInput> {
     let mut packet: Vec<PlayerFrameInput> = unacknowledged
         .iter()
         .rev()
         .filter(|input| input.seq > acknowledged)
-        .take(INPUT_REDUNDANCY)
+        .take(INPUT_REDUNDANCY + new)
         .cloned()
         .collect();
     packet.reverse();
-    packet.push(new.clone());
     packet
 }
 
@@ -1466,8 +1337,8 @@ fn redundant_inputs_over_a_lossy_link_are_each_simulated_once_in_order() {
                     camera: Transform::default().looking_to(look, Vec3::Y),
                     ..Default::default()
                 };
-                let packet = input_packet(&unacknowledged, acknowledged, &input);
                 unacknowledged.push_back(input);
+                let packet = input_packet(&unacknowledged, acknowledged, 1);
                 link.send(ClientToServerMessage::PlayerInputs(packet));
             }
             link.frame(&mut app, REALTIME_TICK);
@@ -1918,12 +1789,11 @@ impl ShooterClient {
                         {
                             continue;
                         }
-                        if let Some(seq) = self.ledger.remove(&update.position) {
+                        if self.ledger.remove(&update.position).is_some() {
                             let predicted = self.blocks.get_block(update.position).copied();
                             if predicted != update.block {
                                 self.undone.push(update.position);
                             }
-                            let _ = seq;
                         }
                         match update.block {
                             Some(block) => self.blocks.set_block(update.position, block),
@@ -2004,16 +1874,7 @@ impl ShooterClient {
             self.unacknowledged.push_back(input);
             new += 1;
         }
-        let acknowledged = self.acknowledged;
-        let mut packet: Vec<PlayerFrameInput> = self
-            .unacknowledged
-            .iter()
-            .rev()
-            .filter(|input| input.seq > acknowledged)
-            .take(INPUT_REDUNDANCY + new)
-            .cloned()
-            .collect();
-        packet.reverse();
+        let packet = input_packet(&self.unacknowledged, self.acknowledged, new);
         let messages = if packet.is_empty() {
             Vec::new()
         } else {
@@ -2082,8 +1943,10 @@ struct Impaired {
     /// The blows clicked the server judged, and those it refused.
     blows: usize,
     refused: usize,
-    /// The fireballs launched, and where each burst, with the dodger's box middle then.
-    fireballs: Vec<server::fireball::FireballState>,
+    /// The fireballs launched, those in flight, and where each burst, with the dodger's box
+    /// middle then.
+    launched: usize,
+    flying: Vec<shared::world::MobId>,
     bursts: Vec<(Vec3, Vec3)>,
     /// The ticks the dodger was hurt at.
     hurt: Vec<u64>,
@@ -2147,7 +2010,8 @@ impl Impaired {
             cheater_taken: Vec::new(),
             blows: 0,
             refused: 0,
-            fireballs: Vec::new(),
+            launched: 0,
+            flying: Vec::new(),
             bursts: Vec::new(),
             hurt: Vec::new(),
         };
@@ -2188,7 +2052,7 @@ impl Impaired {
 
     /// One tick of the server, and the frame of the shooter's client `phase` ms before it.
     fn step(&mut self, intent: &Intent) {
-        let tick = tick_of(&self.app);
+        let tick = realtime_tick(&self.app);
         let t = (tick as f64 - 1.0) * TICK_MS + self.phase;
         self.client.frame(t, self.phase, intent);
 
@@ -2242,9 +2106,8 @@ impl Impaired {
             let eye = player(&self.app, SHOOTER).eye_position();
             let mut map = self.app.world_mut().resource_mut::<ServerWorldMap>();
             let id = server::fireball::launch(&mut map, SHOOTER, eye + look * 0.8, look * 18.0, 60);
-            self.fireballs
-                .push(server::fireball::FireballState::Flying(eye));
-            self.track_fireball(id);
+            self.launched += 1;
+            self.flying.push(id);
         }
         self.follow_fireballs();
 
@@ -2269,25 +2132,19 @@ impl Impaired {
         }
     }
 
-    fn track_fireball(&mut self, id: shared::world::MobId) {
-        FIREBALLS.with(|ids| ids.borrow_mut().push(id));
-    }
-
     /// Notes where each fireball launched burst, with the dodger's box middle at that tick.
     fn follow_fireballs(&mut self) {
         let dodger = player(&self.app, DODGER).position;
         let map = self.app.world().resource::<ServerWorldMap>();
-        FIREBALLS.with(|ids| {
-            ids.borrow_mut()
-                .retain(|&id| match server::fireball::state(map, id) {
-                    Some(server::fireball::FireballState::Burst(at)) => {
-                        self.bursts.push((at, dodger));
-                        false
-                    }
-                    Some(server::fireball::FireballState::Flying(_)) => true,
-                    None => false,
-                });
-        });
+        self.flying
+            .retain(|&id| match server::fireball::state(map, id) {
+                Some(server::fireball::FireballState::Burst(at)) => {
+                    self.bursts.push((at, dodger));
+                    false
+                }
+                Some(server::fireball::FireballState::Flying(_)) => true,
+                None => false,
+            });
     }
 
     fn run(&mut self, ticks: u32, mut intent: impl FnMut(&Self) -> Intent) {
@@ -2299,16 +2156,10 @@ impl Impaired {
 
     /// The direction from the shooter's eye to where its client draws the dodger's box middle.
     fn aim_at_dodger(&self) -> Option<Vec3> {
-        let t = (tick_of(&self.app) as f64 - 1.0) * TICK_MS + self.phase;
+        let t = (realtime_tick(&self.app) as f64 - 1.0) * TICK_MS + self.phase;
         let drawn = self.client.drawn_dodger(t)?;
         Some((drawn - self.client.me.eye_position()).normalize())
     }
-}
-
-thread_local! {
-    /// The fireballs in flight of the scenario of this thread.
-    static FIREBALLS: std::cell::RefCell<Vec<shared::world::MobId>> =
-        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// The whole netcode at once over a path of 100 ms round trip, ±20 ms of jitter and 2 % loss each
@@ -2319,7 +2170,7 @@ thread_local! {
 /// away meanwhile; then shoots arrows and fireballs at a dodger strafing ahead; then strikes it
 /// with a sword of Knockback II, chasing it as it is thrown (last, since the chase leaves the
 /// chunks the server keeps loaded, which then read as solid underground). Every input of the shooter is
-/// taken once, in order; no prediction of its moves is corrected; the cheater gains no speed;
+/// taken once, in order; the cheater gains no speed;
 /// no predicted block outlives its acknowledgement, and the client's blocks end as the server's;
 /// the blows and the shots seen on screen land.
 #[test]
@@ -2596,10 +2447,10 @@ fn an_impaired_link_carries_inputs_blows_shots_and_block_edits_end_to_end() {
     println!(
         "projectiles at a strafing dodger: {arrow_hits}/5 arrows and {fireball_hits}/{} \
          fireballs hit",
-        s.fireballs.len()
+        s.launched
     );
     assert!(arrow_hits >= 4, "{arrow_hits} of 5 arrows hit");
-    assert_eq!(s.fireballs.len(), 4, "every cast launched a fireball");
+    assert_eq!(s.launched, 4, "every cast launched a fireball");
     assert!(
         fireball_hits >= 3,
         "{fireball_hits} of 4 fireballs burst on the dodger"
@@ -2627,7 +2478,7 @@ fn an_impaired_link_carries_inputs_blows_shots_and_block_edits_end_to_end() {
         assert!(frame < 9000, "the shooter lost the dodger");
         let intent = match s.aim_at_dodger() {
             Some(look) => {
-                let t = (tick_of(&s.app) as f64 - 1.0) * TICK_MS + s.phase;
+                let t = (realtime_tick(&s.app) as f64 - 1.0) * TICK_MS + s.phase;
                 let drawn = s.client.drawn_dodger(t).unwrap();
                 let eye = s.client.me.eye_position();
                 let within = drawn.distance(eye) < REACH;

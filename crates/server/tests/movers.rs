@@ -84,12 +84,10 @@ fn gliding(id: u32, start: u64, from: f32, to: f32) -> Mover {
 /// state after it.
 type Ack = (u32, u64, MovementState);
 
-/// The link of a frame: the delays up and down in ticks, and how many inputs the client sends
-/// in it (one, two when its clock runs ahead of the server's ticks).
+/// The link of a frame: the delays up and down in ticks.
 struct Link {
     up: u64,
     down: u64,
-    inputs: u32,
 }
 
 /// Walks a client into the wall over the link `link` gives each frame (never reordered):
@@ -120,7 +118,6 @@ fn walk_into_the_wall(link: impl Fn(u32) -> Link) -> (usize, bool) {
         let Link {
             up: delay_up,
             down: delay_down,
-            inputs,
         } = link(frame);
         // The client takes what came back, then predicts its input and sends it
         while down.front().is_some_and(|(at, _)| *at <= now) {
@@ -151,22 +148,20 @@ fn walk_into_the_wall(link: impl Fn(u32) -> Link) -> (usize, bool) {
                 }
             }
         }
-        for _ in 0..inputs {
-            seq += 1;
-            let mut input = PlayerFrameInput {
-                seq,
-                delta_ms: fixed_step_ms(u64::from(seq)),
-                inputs: [NetworkAction::MoveForward].into_iter().collect(),
-                sim_tick: offset.map(|offset| (i64::from(seq) + offset) as u64),
-                ..Default::default()
-            };
-            simulate_player_movement(&mut me, &world, &input);
-            pushed |= me.mover_pressed;
-            input.predicted = me.movement_state();
-            unacknowledged.push_back(input.clone());
-            let arrives = (now + delay_up).max(up.back().map_or(0, |(at, _)| *at));
-            up.push_back((arrives, input));
-        }
+        seq += 1;
+        let mut input = PlayerFrameInput {
+            seq,
+            delta_ms: fixed_step_ms(u64::from(seq)),
+            inputs: [NetworkAction::MoveForward].into_iter().collect(),
+            sim_tick: offset.map(|offset| (i64::from(seq) + offset) as u64),
+            ..Default::default()
+        };
+        simulate_player_movement(&mut me, &world, &input);
+        pushed |= me.mover_pressed;
+        input.predicted = me.movement_state();
+        unacknowledged.push_back(input.clone());
+        let arrives = (now + delay_up).max(up.back().map_or(0, |(at, _)| *at));
+        up.push_back((arrives, input));
         // The server's tick: the inputs come, then the state goes back
         while up.front().is_some_and(|(at, _)| *at <= now) {
             let (_, input) = up.pop_front().unwrap();
@@ -205,7 +200,6 @@ fn a_push_by_a_wall_is_predicted_without_a_correction_at_any_ping() {
             Link {
                 up: ping_ticks / 2 + wobble,
                 down: ping_ticks - ping_ticks / 2,
-                inputs: 1,
             }
         });
         assert!(pushed, "the wall reached the walker at ping {ping_ticks}");
@@ -228,7 +222,6 @@ fn a_stall_of_the_client_in_a_push_costs_one_correction_only() {
     let (mismatches, pushed) = walk_into_the_wall(|frame| Link {
         up: 3 + u64::from(to.saturating_sub(frame)) * u64::from(frame >= from),
         down: 2,
-        inputs: 1,
     });
     assert!(pushed, "the wall reached the walker");
     assert!(

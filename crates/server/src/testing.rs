@@ -66,7 +66,7 @@ pub fn on_one_thread(app: &mut App) {
     crate::init::on_one_thread(app);
 }
 
-/// The real-time tick of the server of `app`.
+/// The real-time tick of the server of `app`: the one its next update runs.
 pub fn realtime_tick(app: &App) -> u64 {
     app.world().resource::<RealtimeTick>().0
 }

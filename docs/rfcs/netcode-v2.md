@@ -120,7 +120,7 @@ pub struct InputPacket {
   (not batched in a 20 Hz system), so a click leaves within the tick it happened.
 - Redundancy: each input rides in five consecutive packets. At 10 % loss one input in 10^5 is
   lost, and a lost copy is made up one tick later, never a resend time later
-  (`netcode_v2::redundant_unreliable_inputs_cover_losses_without_head_of_line_blocking`).
+  (`netcode_v2::redundant_inputs_over_a_lossy_link_are_each_simulated_once_in_order`).
 - `inventory_actions` stay in `PlayerFrameInput` (they are per input and replayed in order); a
   duplicate copy of an input is dropped by `InputSeq` before it is simulated.
 
@@ -522,8 +522,8 @@ What netcode v2 leaves, end to end:
 
 `crates/server/tests/netcode_v2.rs` (`cargo test -p server --test it netcode_v2::`):
 
-- `NetPipe<T>`: a seeded one-way path, `PipeConfig { owd_ms, jitter_ms, loss_pct, reorder,
-  delivery }` with `Delivery::Unreliable` or `Delivery::ReliableOrdered { resend_ms }`
+- `NetPipe<T>`: a seeded one-way path, `PipeConfig { owd_ms, jitter_ms, loss_pct, delivery }`
+  with `Delivery::Unreliable` or `Delivery::ReliableOrdered { resend_ms }`
   (head-of-line blocking modelled). Its own tests pin delivery, determinism, loss, jitter and
   reordering.
 - Mirrors of the client's `RemoteClock` (`ClientClock`) and `RemoteMotion` (`Track`), and a
@@ -532,7 +532,6 @@ What netcode v2 leaves, end to end:
 
 | Test | Measures | Strict from |
 |---|---|---|
-| `redundant_unreliable_inputs_cover_losses_without_head_of_line_blocking` | missing inputs and p99 delay: redundant ×5 unreliable vs single vs reliable ordered | Phase 0 (model) |
 | `strafing_hitreg_under_jitter_and_loss_is_measured` | blows seen on screen and refused, strafing target, 0 to 150 ms with jitter and loss | Phase 4: < 3 % at every row |
 | `knockback_combo_hitreg_is_measured` | the same during a sprinted knockback combo | Phase 4: < 3 % |
 | `movement_reconciliation_over_the_pipes_is_measured` | acks, mispredictions, worst error, end drift | strict today: zero mismatches on a flat floor, kept through Phases 2 and 3 |
