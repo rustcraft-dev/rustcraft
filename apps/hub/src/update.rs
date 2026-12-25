@@ -340,7 +340,7 @@ fn idle() -> UpdateStatus {
     }
 }
 
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_secs())
@@ -413,13 +413,7 @@ async fn start(
     ApiQuery(query): ApiQuery<TargetQuery>,
     session: Session,
 ) -> Result<(StatusCode, Json<StartUpdateResponse>), AppError> {
-    let admin: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM account_roles WHERE account_id = $1 AND role = 'admin')",
-    )
-    .bind(session.account_id)
-    .fetch_one(&state.db)
-    .await?;
-    if !admin {
+    if !crate::cloud::is_admin(&state.db, session.account_id).await? {
         return Err(AppError::new(
             ErrorCode::Forbidden,
             "Only an admin of the hub can update it.",

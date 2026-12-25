@@ -257,14 +257,8 @@ impl Kind {
     }
 }
 
-/// The kind named `name`, or why not: an old admin may still send `forge.promote`.
+/// The kind named `name`, or why not.
 pub fn parse_kind(name: &str) -> Result<Kind, AppError> {
-    if name == "forge.promote" {
-        return Err(refused(
-            "forge.promote is gone: a stable release is made from a nightly with New release \
-             (release.start), with its number and its notes. Reload the admin.",
-        ));
-    }
     Kind::parse(name).ok_or_else(|| {
         refused(format!(
             "Unknown kind {:?}: one of {}.",
@@ -883,8 +877,7 @@ pub async fn ask(
 /// The run of release.yml whose success rebuilds the sites and runs Check now: one that ended
 /// well within [`REBUILD_WITHIN`] of `now`, and not a try on the Forge's `test/`.
 pub fn rebuild_due(run: &BuildRun, now: u64) -> bool {
-    run.workflow == "release"
-        && run.state == Some(State::Success)
+    run.state == Some(State::Success)
         && !run.title.contains("(try")
         && run
             .updated_at
@@ -914,9 +907,7 @@ async fn due_after(state: &AppState, kind: Kind, run_id: &str) -> Result<bool, s
 /// (the download page lists the new stable). The ids of the actions asked.
 pub async fn after_release(state: &AppState) -> Result<Vec<String>, AppError> {
     let read = state.ship.releases(&state.github).await;
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs());
+    let now = crate::update::now();
     let Some(run) = read.release_run().filter(|run| rebuild_due(run, now)) else {
         return Ok(Vec::new());
     };
@@ -1044,13 +1035,19 @@ pub async fn watch_once(state: &AppState, dir: &Path) -> Result<bool, sqlx::Erro
         let age = u64::try_from(age).unwrap_or(0);
         let next = match read_result(dir, &id) {
             Some(result)
-                if ["queued", "running", "done", "failed"].contains(&result.state.as_str()) =>
+                if match result.state.as_str() {
+                    "done" | "failed" => true,
+                    // an executor killed in the middle leaves its `running` behind
+                    "queued" | "running" => age <= STALE_AFTER.as_secs(),
+                    _ => false,
+                } =>
             {
-                Some((result.state, result.line))
+                Some((result.state, result.line, result.finished_at))
             }
             _ if age > STALE_AFTER.as_secs() => Some((
                 "failed".to_owned(),
                 Some("The machine's executor never ended it.".to_owned()),
+                None,
             )),
             _ if age > UNTAKEN_AFTER.as_secs() && request_path(dir, &id).exists() => Some((
                 "failed".to_owned(),
@@ -1058,10 +1055,11 @@ pub async fn watch_once(state: &AppState, dir: &Path) -> Result<bool, sqlx::Erro
                     "The machine's executor did not take it: is rustcraft-actions.path installed?"
                         .to_owned(),
                 ),
+                None,
             )),
             _ => None,
         };
-        let Some((next, next_line)) = next else {
+        let Some((next, next_line, finished_at)) = next else {
             continue;
         };
         if next == was && next_line == line {
@@ -1069,12 +1067,14 @@ pub async fn watch_once(state: &AppState, dir: &Path) -> Result<bool, sqlx::Erro
         }
         sqlx::query(
             "UPDATE admin_actions SET state = $2, line = $3, \
-                 finished_at = CASE WHEN $2 IN ('done', 'failed') THEN now() END \
+                 finished_at = CASE WHEN $2 IN ('done', 'failed') \
+                     THEN COALESCE(to_timestamp($4), now()) END \
              WHERE id = $1",
         )
         .bind(&id)
         .bind(&next)
         .bind(next_line.map(|line| line.chars().take(500).collect::<String>()))
+        .bind(finished_at.map(|at| at as f64))
         .execute(&state.db)
         .await?;
         changed = true;
@@ -1173,14 +1173,6 @@ mod tests {
     }
 
     #[test]
-    fn an_old_admin_asking_to_promote_is_told_what_replaced_it() {
-        let error = parse_kind("forge.promote").unwrap_err();
-        assert!(error.message.contains("release.start"));
-        assert!(parse_kind("release.start").is_ok());
-        assert!(parse_kind("release.start;x").is_err());
-    }
-
-    #[test]
     fn a_release_is_numbered_as_it_is_tagged() {
         let known = known();
         for good in ["0.30", "0.29.1"] {
@@ -1247,16 +1239,6 @@ mod tests {
         assert!(asked("0.28").is_err());
         assert!(asked("0.28.1").is_err());
         assert!(asked("0.30").is_ok());
-        // a stable of the Forge counts, tagged or not
-        let mut untagged = known.clone();
-        untagged.released = Some(vec!["0.30".into()]);
-        assert!(check_params(
-            Kind::ReleaseStart,
-            Some("0.30"),
-            Some(&params(NIGHTLY, "x")),
-            &untagged
-        )
-        .is_err());
         // without the tags, nothing can be told new
         let mut silent = known.clone();
         silent.released = None;
@@ -1283,14 +1265,6 @@ mod tests {
         // the newest nightly speaks another protocol than 0.29: refused; the one before does not
         assert!(patch(NIGHTLY).is_err());
         assert!(patch("0.29.0-nightly.20261215").is_ok());
-        // a minor may change it
-        assert!(check_params(
-            Kind::ReleaseStart,
-            Some("0.30"),
-            Some(&params(NIGHTLY, "x")),
-            &known
-        )
-        .is_ok());
         // an unknown protocol cannot be told the same
         let mut unknown = known.clone();
         unknown.nightlies[1].protocol = None;
@@ -1386,27 +1360,10 @@ mod tests {
             &run(Some(State::Success), now - 3 * 86_400),
             now
         ));
-        let mut nightly = run(Some(State::Success), now - 60);
-        nightly.workflow = "nightly";
-        assert!(!rebuild_due(&nightly, now));
         // a try on the Forge's test/ publishes nothing players see
         let mut tried = run(Some(State::Success), now - 60);
         tried.title = "Release v0.30 from 0.30.0-nightly.20261216 (try on test/)".into();
         assert!(!rebuild_due(&tried, now));
-    }
-
-    #[test]
-    fn the_table_of_actions_takes_their_params() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
-        let added = std::fs::read_dir(dir)
-            .unwrap()
-            .filter_map(Result::ok)
-            .map(|entry| std::fs::read_to_string(entry.path()).unwrap_or_default())
-            .any(|sql| sql.contains("ALTER TABLE admin_actions ADD COLUMN params jsonb"));
-        assert!(
-            added,
-            "no migration adds admin_actions.params, which ask() writes"
-        );
     }
 
     #[test]

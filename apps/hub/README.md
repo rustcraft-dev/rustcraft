@@ -2293,8 +2293,7 @@ live feed (topic `actions`):
   `{"nightly", "summary"}`, kept in `admin_actions.params`; `release.yml` is dispatched with
   them), cancel or rerun the failed jobs of a build (`release.cancel`, `release.rerun`), withdraw
   or restore a release of the Forge (`forge.withdraw`, `forge.restore`, through
-  `.github/workflows/forge-channel.yml`). `forge.promote` is gone, and refused with what replaced
-  it. The hub refuses a release whose number is released already or older than one, a patch
+  `.github/workflows/forge-channel.yml`). The hub refuses a release whose number is released already or older than one, a patch
   whose nightly speaks another protocol than the stable of its line (or one it cannot tell), and
   a second release while one builds (409).
 

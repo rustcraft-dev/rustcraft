@@ -4,11 +4,11 @@
 
 mod common;
 
-use std::{path::Path, sync::Arc};
+use std::{path::Path, sync::Arc, time::Duration};
 
 use axum::{body::Body, http::Response};
 use common::{admin_request as call, body_or_null as body, staff_cookie as staff, TestHub};
-use rustcraft_hub::{config::RoleArg, router, update::Updates};
+use rustcraft_hub::{actions, config::RoleArg, router, update::Updates};
 use serde_json::{json, Value};
 
 /// A folder of the test, removed with it.
@@ -195,9 +195,7 @@ async fn an_action_of_the_machine_is_left_for_its_executor_audited_and_followed(
         json!({"id": id, "state": "done", "line": "started rustcraft-backup.service"}).to_string(),
     )
     .unwrap();
-    assert!(rustcraft_hub::actions::watch_once(&hub.state, dir.path())
-        .await
-        .unwrap());
+    assert!(actions::watch_once(&hub.state, dir.path()).await.unwrap());
     let services = body(
         call(
             &hub,
@@ -221,6 +219,49 @@ async fn an_action_of_the_machine_is_left_for_its_executor_audited_and_followed(
         .status(),
         202
     );
+}
+
+/// An action asked for, whose executor wrote `result`, `age` after it was asked.
+async fn followed(result: Value, age: Duration) -> Value {
+    let (hub, dir) = hub_with_updates().await;
+    let admin = staff(&hub, "boss", RoleArg::Admin).await;
+    let asked = json!({"kind": "timer.run", "target": "backup"});
+    let id = body(ask(&hub, &admin, asked).await).await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    sqlx::query("UPDATE admin_actions SET at = now() - make_interval(secs => $1)")
+        .bind(age.as_secs_f64())
+        .execute(&hub.state.db)
+        .await
+        .unwrap();
+    std::fs::create_dir_all(dir.path().join("actions")).unwrap();
+    std::fs::write(
+        dir.path().join(format!("actions/{id}.json")),
+        result.to_string(),
+    )
+    .unwrap();
+    actions::watch_once(&hub.state, dir.path()).await.unwrap();
+    let path = "/v1/admin/machine/services";
+    body(call(&hub, "GET", path, Some(&admin), None).await).await["actions"][0].clone()
+}
+
+#[tokio::test]
+async fn an_action_whose_executor_died_in_the_middle_ends_failed() {
+    let running = json!({"state": "running", "line": "building the site"});
+    let young = followed(running.clone(), Duration::ZERO).await;
+    assert_eq!(young["state"], "running");
+    let left = followed(running, actions::STALE_AFTER + Duration::from_secs(60)).await;
+    assert_eq!(left["state"], "failed");
+    assert!(left["finished_at"].is_i64());
+}
+
+#[tokio::test]
+async fn an_action_that_ended_while_the_hub_was_down_keeps_its_own_end() {
+    let ended = 1_800_000_000;
+    let done = json!({"state": "done", "line": "done", "finished_at": ended});
+    let action = followed(done, Duration::from_secs(3600)).await;
+    assert_eq!(action["finished_at"], ended);
 }
 
 #[tokio::test]
@@ -285,18 +326,6 @@ async fn without_a_github_token_or_an_update_folder_the_actions_say_so() {
             "{github}"
         );
     }
-    // an admin of before New release is told what replaced promote, whatever the token
-    let promote = ask(
-        &hub,
-        &admin,
-        json!({"kind": "forge.promote", "target": "0.30.0-nightly.20261215", "confirm": "promote"}),
-    )
-    .await;
-    assert_eq!(promote.status(), 400);
-    assert!(body(promote).await["message"]
-        .as_str()
-        .unwrap()
-        .contains("release.start"));
     assert_eq!(
         ask(&hub, &admin, json!({"kind": "autoupdate.pause"}))
             .await
