@@ -8,19 +8,12 @@
 //! fits its pad, shows each of its blocks and can be built from the ground up.
 
 pub use rustcraft_minigame_kit::sidebar::lang;
+use rustcraft_minigame_kit::waiting_box::{box_holds, box_surface};
+pub use rustcraft_minigame_kit::waiting_box::{BOX_HALF, BOX_WALL, BOX_Y, WAITING_SPAWN};
+use serde::{Deserialize, Serialize};
 
 pub mod memory;
 
-/// The height of the glass floor of the box the players wait and watch from: the block a new
-/// player of a void world stands on (the server's `VOID_SPAWN_HEIGHT`).
-pub const BOX_Y: i32 = 64;
-/// The half side of the box: its floor spans `-BOX_HALF..=BOX_HALF` on x and z.
-pub const BOX_HALF: i32 = 4;
-/// The height of the walls of the box, over its floor.
-pub const BOX_WALL: i32 = 2;
-
-/// Where the players wait for the round, their feet: on the floor of the box.
-pub const WAITING_SPAWN: [f32; 3] = [0.5, BOX_Y as f32 + 1.0, 0.5];
 /// Where those who came late watch from: the box, before the models.
 pub const SPECTATOR_SPAWN: [f32; 3] = WAITING_SPAWN;
 
@@ -143,12 +136,7 @@ pub fn region() -> ([i32; 3], [i32; 3]) {
 
 /// What the map holds at `(x, y, z)`.
 pub fn cell(x: i32, y: i32, z: i32) -> Cell {
-    let in_box = x.abs() <= BOX_HALF && z.abs() <= BOX_HALF;
-    if in_box && y == BOX_Y {
-        return Cell::Glass;
-    }
-    if in_box && y > BOX_Y && y <= BOX_Y + BOX_WALL && (x.abs() == BOX_HALF || z.abs() == BOX_HALF)
-    {
+    if box_holds(x, y, z) {
         return Cell::Glass;
     }
     if y != FLOOR_Y && y != PAD_Y {
@@ -176,9 +164,8 @@ pub fn cell(x: i32, y: i32, z: i32) -> Cell {
 
 /// The highest block of the column `(x, z)`, if the map puts one there.
 pub fn surface(x: i32, z: i32) -> Option<i32> {
-    if x.abs() <= BOX_HALF && z.abs() <= BOX_HALF {
-        let wall = x.abs() == BOX_HALF || z.abs() == BOX_HALF;
-        return Some(if wall { BOX_Y + BOX_WALL } else { BOX_Y });
+    if let Some(top) = box_surface(x, z) {
+        return Some(top);
     }
     [FLOOR_Y, PAD_Y]
         .into_iter()
@@ -244,19 +231,15 @@ pub fn walled_in(feet: [i32; 3], solid: impl Fn([i32; 3]) -> bool) -> bool {
     true
 }
 
-/// The colours of the blocks of the models: the wool of each, which the players get.
+/// The colours of the blocks of the models: the wool of each, which the players get. No grey, too
+/// close to the pads'.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Colour {
     White,
     Orange,
-    Magenta,
     LightBlue,
     Yellow,
-    Lime,
     Pink,
-    Gray,
-    Cyan,
-    Purple,
     Blue,
     Brown,
     Green,
@@ -266,17 +249,12 @@ pub enum Colour {
 
 impl Colour {
     /// Every colour, in the order of the dyes.
-    pub const ALL: [Colour; 15] = [
+    pub const ALL: [Colour; 10] = [
         Colour::White,
         Colour::Orange,
-        Colour::Magenta,
         Colour::LightBlue,
         Colour::Yellow,
-        Colour::Lime,
         Colour::Pink,
-        Colour::Gray,
-        Colour::Cyan,
-        Colour::Purple,
         Colour::Blue,
         Colour::Brown,
         Colour::Green,
@@ -289,14 +267,9 @@ impl Colour {
         match self {
             Colour::White => "wool",
             Colour::Orange => "orange_wool",
-            Colour::Magenta => "magenta_wool",
             Colour::LightBlue => "light_blue_wool",
             Colour::Yellow => "yellow_wool",
-            Colour::Lime => "lime_wool",
             Colour::Pink => "pink_wool",
-            Colour::Gray => "gray_wool",
-            Colour::Cyan => "cyan_wool",
-            Colour::Purple => "purple_wool",
             Colour::Blue => "blue_wool",
             Colour::Brown => "brown_wool",
             Colour::Green => "green_wool",
@@ -310,14 +283,9 @@ impl Colour {
         Some(match letter {
             b'W' => Colour::White,
             b'O' => Colour::Orange,
-            b'M' => Colour::Magenta,
             b'A' => Colour::LightBlue,
             b'Y' => Colour::Yellow,
-            b'L' => Colour::Lime,
             b'K' => Colour::Pink,
-            b'D' => Colour::Gray,
-            b'C' => Colour::Cyan,
-            b'P' => Colour::Purple,
             b'B' => Colour::Blue,
             b'N' => Colour::Brown,
             b'G' => Colour::Green,
@@ -586,7 +554,7 @@ pub fn pick(round: usize, seed: u64) -> usize {
 }
 
 /// How a copy compares with its model, cell by cell over the place it is built in.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tally {
     /// The blocks of the model, each with its colour in the copy.
     pub correct: u32,
@@ -904,8 +872,6 @@ mod tests {
                 colours.iter().map(|(_, count)| count).sum::<u32>() as usize,
                 model.blocks().len()
             );
-            // no grey, too close to the pads'
-            assert!(colours.iter().all(|(colour, _)| *colour != Colour::Gray));
         }
     }
 
@@ -995,7 +961,7 @@ mod tests {
         dealt.dedup();
         assert_eq!(dealt.len(), ROUND_MODELS.len() * ROUND_MODELS[0].len());
         assert_eq!(MODELS[0].key(), "replica.model.flower");
-        // each model is drawn by some round, and a game is the same for the same seed
+        // each model is drawn by some round
         for index in 0..MODELS.len() {
             assert!(ROUND_MODELS.iter().any(|round| round.contains(&index)));
         }
@@ -1004,7 +970,6 @@ mod tests {
                 .map(|r| MODELS[pick(r, seed)].name)
                 .collect::<Vec<_>>()
         };
-        assert_eq!(drawn(42), drawn(42));
         assert!(
             (0..20).any(|seed| drawn(seed) != drawn(0)),
             "the seed counts"

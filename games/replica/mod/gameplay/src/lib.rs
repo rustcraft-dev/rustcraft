@@ -62,37 +62,21 @@ enum Step {
 struct Builder {
     player: PlayerId,
     plot: usize,
-    /// Its copy of this round against the model: correct, wrong, missing, extra.
-    tally: [u32; 4],
+    /// Its copy of this round against the model.
+    tally: Tally,
     /// Its points of the rounds scored, and of this one once its copy is perfect.
     total: u32,
     /// The seconds that were left when its copy became perfect, this round.
     finished: Option<u64>,
     /// Its perfect copies of the game.
-    #[serde(default)]
     perfect: u32,
     /// The tick of the round until which its action bar shows the feedback of a block.
     feedback_until: u64,
     /// The tick of the round since which it is walled in (`common::walled_in`), if it is.
-    #[serde(default)]
     walled_since: Option<u64>,
 }
 
 impl Builder {
-    fn tally(&self) -> Tally {
-        let [correct, wrong, missing, extra] = self.tally;
-        Tally {
-            correct,
-            wrong,
-            missing,
-            extra,
-        }
-    }
-
-    fn set_tally(&mut self, tally: Tally) {
-        self.tally = [tally.correct, tally.wrong, tally.missing, tally.extra];
-    }
-
     fn plot(&self) -> Plot {
         Plot(self.plot)
     }
@@ -114,10 +98,8 @@ struct Replica {
     builders: Vec<Builder>,
     /// The wrong blocks of the bots that they did not notice, (bot, cell of the copy): seen
     /// again when they look back at the model.
-    #[serde(default)]
     overlooked: Vec<(PlayerId, [usize; 3])>,
     /// The block each bot is about to lay or take away.
-    #[serde(default)]
     hands: Vec<bots::Hand>,
 }
 
@@ -174,7 +156,7 @@ impl Replica {
         })
     }
 
-    /// The seconds left to build, rounded up.
+    /// The seconds left to look or to build, rounded up.
     fn secs_left(&self, ctx: &Ctx) -> u64 {
         self.until
             .saturating_sub(ctx.elapsed_ticks())
@@ -206,7 +188,7 @@ impl Replica {
         }
         let empty = common::compare(model, |_| None);
         for builder in &mut self.builders {
-            builder.set_tally(empty);
+            builder.tally = empty;
             builder.finished = None;
             builder.feedback_until = 0;
             let player = builder.player;
@@ -260,7 +242,7 @@ impl Replica {
         let Some(builder) = self.builder(player) else {
             return;
         };
-        let points = common::points(&builder.tally(), secs_left);
+        let points = common::points(&builder.tally, secs_left);
         builder.finished = Some(secs_left);
         builder.total += points;
         builder.perfect += 1;
@@ -315,15 +297,15 @@ impl Replica {
             let tally = self.compare(self.builders[index].plot());
             let builder = &mut self.builders[index];
             let points = match builder.finished {
-                Some(secs_left) => common::points(&builder.tally(), secs_left),
+                Some(secs_left) => common::points(&builder.tally, secs_left),
                 None => {
-                    builder.set_tally(tally);
+                    builder.tally = tally;
                     let points = common::points(&tally, 0);
                     builder.total += points;
                     points
                 }
             };
-            let accuracy = builder.tally().accuracy();
+            let accuracy = builder.tally.accuracy();
             ctx.host.set_game_mode(player, GameMode::Adventure);
             ctx.host.clear_inventory(player);
             ctx.host.show_title_lang(
@@ -332,7 +314,7 @@ impl Replica {
                 &client::lang("replica.points", &[&points.to_string()]),
             );
             // the clock of the round would stay over the hotbar
-            let scored = builder.tally();
+            let scored = builder.tally;
             let text = client::lang(
                 "replica.bar.scored",
                 &[
@@ -383,7 +365,7 @@ impl Replica {
         };
         let tally = self.compare(plot);
         if let Some(builder) = self.builder(player) {
-            builder.set_tally(tally);
+            builder.tally = tally;
             builder.feedback_until = now + FEEDBACK_TICKS;
         }
         ctx.host
@@ -502,7 +484,7 @@ impl Game for Replica {
             .map(|(plot, player)| Builder {
                 player,
                 plot,
-                tally: [0; 4],
+                tally: Tally::default(),
                 total: 0,
                 finished: None,
                 perfect: 0,
@@ -543,7 +525,7 @@ impl Game for Replica {
                 if now.is_multiple_of(10) {
                     for builder in &self.builders {
                         if building.contains(&builder.player) && now >= builder.feedback_until {
-                            let bar = text(common::action_bar(secs_left, &builder.tally()));
+                            let bar = text(common::action_bar(secs_left, &builder.tally));
                             ctx.host.action_bar_lang(builder.player, &bar);
                         }
                     }
@@ -610,10 +592,7 @@ impl Game for Replica {
 
     /// The time left to look or to build, and each builder's total, the best first.
     fn hud(&self, ctx: &Ctx, viewer: PlayerId) -> Option<RoundHud> {
-        let left = self
-            .until
-            .saturating_sub(ctx.elapsed_ticks())
-            .div_ceil(TICKS_PER_SECOND);
+        let left = self.secs_left(ctx);
         let mut builders: Vec<&Builder> = self.builders.iter().collect();
         builders.sort_by_key(|builder| std::cmp::Reverse(builder.total));
         let entries = builders
@@ -660,17 +639,13 @@ impl Game for Replica {
             .iter()
             .map(|builder| Row {
                 name: ctx.name(builder.player),
-                accuracy: builder.tally().accuracy(),
+                accuracy: builder.tally.accuracy(),
                 total: builder.total,
                 done: builder.finished.is_some(),
             })
             .collect();
         let stage = match self.step {
-            Step::Look => Stage::Look(
-                self.until
-                    .saturating_sub(ctx.elapsed_ticks())
-                    .div_ceil(TICKS_PER_SECOND),
-            ),
+            Step::Look => Stage::Look(self.secs_left(ctx)),
             Step::Build => Stage::Build(self.secs_left(ctx)),
             Step::Scores | Step::Over => Stage::Scores,
         };
