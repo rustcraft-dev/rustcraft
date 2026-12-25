@@ -28,22 +28,7 @@
     // from the bottom up; in each layer, rows go toward +Z (the stern) and characters toward +X
     layers: [
         // the bottom of the cabin
-        [
-            ".....",
-            ".....",
-            ".....",
-            ".....",
-            ".....",
-            ".....",
-            ".....",
-            ".....",
-            ".....",
-            ".....",
-            ".....",
-            ".....",
-            ".....",
-            ".....",
-        ],
+        [],
         // its floor: the bunks, the table and its chair, the chest
         [
             ".....",
