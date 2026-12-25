@@ -135,63 +135,33 @@ fn blocks_sight(world: &ChunkMap, cell: IVec3) -> bool {
         .is_some_and(|block| !matches!(block.get_hitbox(), BlockHitbox::None))
 }
 
-/// Whether the segment from `from` to `to` crosses no cell that blocks the sight, but those of
-/// its ends' own cells: a voxel walk.
-fn in_sight(world: &ChunkMap, from: Vec3, to: Vec3) -> bool {
-    let target = to.floor().as_ivec3();
-    let mut cell = from.floor().as_ivec3();
-    let delta = to - from;
-    let step = delta.signum().as_ivec3();
-    let next_edge = |v: f32, s: i32, c: i32| {
-        if s > 0 {
-            (c + 1) as f32 - v
-        } else {
-            v - c as f32
-        }
-    };
-    let t_delta = Vec3::new(
-        if delta.x != 0.0 {
-            1.0 / delta.x.abs()
-        } else {
-            f32::INFINITY
-        },
-        if delta.y != 0.0 {
-            1.0 / delta.y.abs()
-        } else {
-            f32::INFINITY
-        },
-        if delta.z != 0.0 {
-            1.0 / delta.z.abs()
-        } else {
-            f32::INFINITY
-        },
-    );
-    let mut t_max = Vec3::new(
-        next_edge(from.x, step.x, cell.x) * t_delta.x,
-        next_edge(from.y, step.y, cell.y) * t_delta.y,
-        next_edge(from.z, step.z, cell.z) * t_delta.z,
+/// Whether the segment from `from` to `to` crosses a cell that `blocks`, but those of its ends:
+/// a voxel walk.
+pub fn crosses(from: Vec3, to: Vec3, mut blocks: impl FnMut(IVec3) -> bool) -> bool {
+    let way = to - from;
+    let (mut cell, last) = (from.floor().as_ivec3(), to.floor().as_ivec3());
+    let step = way.signum().as_ivec3();
+    let per_cell = way.abs().recip();
+    let edge = (cell + step.max(IVec3::ZERO)).as_vec3();
+    // an axis the way does not go along is never the next one
+    let mut next = Vec3::select(
+        way.cmpeq(Vec3::ZERO),
+        Vec3::INFINITY,
+        (edge - from).abs() * per_cell,
     );
     // a walk of at most the cells of the segment's box
-    let most = (target - cell).abs().element_sum() + 1;
-    for _ in 0..most {
-        if cell == target {
-            return true;
-        }
-        if t_max.x <= t_max.y && t_max.x <= t_max.z {
-            cell.x += step.x;
-            t_max.x += t_delta.x;
-        } else if t_max.y <= t_max.z {
-            cell.y += step.y;
-            t_max.y += t_delta.y;
-        } else {
-            cell.z += step.z;
-            t_max.z += t_delta.z;
-        }
-        if cell != target && blocks_sight(world, cell) {
+    for _ in 0..=(last - cell).abs().element_sum() {
+        if cell == last {
             return false;
         }
+        let axis = next.min_position();
+        cell[axis] += step[axis];
+        next[axis] += per_cell[axis];
+        if cell != last && blocks(cell) {
+            return true;
+        }
     }
-    true
+    false
 }
 
 /// How much of a body whose box goes from `min` to `max` a blast at `centre` sees, from 0 to 1:
@@ -212,7 +182,7 @@ pub fn exposure(world: &ChunkMap, centre: Vec3, min: Vec3, max: Vec3) -> f32 {
                 let point = min
                     + size * Vec3::new(i as f32 * steps.x, j as f32 * steps.y, k as f32 * steps.z);
                 all += 1;
-                seen += u32::from(in_sight(world, point, centre));
+                seen += u32::from(!crosses(point, centre, |cell| blocks_sight(world, cell)));
             }
         }
     }

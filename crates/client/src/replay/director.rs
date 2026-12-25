@@ -18,6 +18,7 @@ use bevy::prelude::*;
 use bevy::shape::Aabb3d;
 use shared::gravity::Gravity;
 use shared::messages::{PlayerId, ServerToClientMessage};
+use shared::world::explosion::crosses;
 use shared::world::{BlockData, BlockHitbox, BlockTransparency, ChunkMap};
 
 use super::tape::{Reel, DOUBLE};
@@ -217,29 +218,12 @@ impl<'a> Blocks<'a> {
 
     /// Whether a block stands between `from` and `to`, their own cells left out.
     fn hide(&self, from: Vec3, to: Vec3, frame: usize) -> bool {
-        let way = to - from;
-        let (mut cell, last) = (from.floor().as_ivec3(), to.floor().as_ivec3());
-        let step = way.signum().as_ivec3();
-        let per_cell = way.abs().recip();
-        let edge = cell.as_vec3() + step.max(IVec3::ZERO).as_vec3();
-        // an axis the way does not go along is never the next one
-        let mut next = Vec3::select(way.cmpeq(Vec3::ZERO), Vec3::INFINITY, (edge - from) / way);
-        for _ in 0..(last - cell).abs().element_sum() {
-            let axis = next.min_position();
-            cell[axis] += step[axis];
-            next[axis] += per_cell[axis];
-            if cell == last {
-                return false;
-            }
-            let block = self.get(cell, frame);
-            if block.is_some_and(|block| {
+        crosses(from, to, |cell| {
+            self.get(cell, frame).is_some_and(|block| {
                 block.id.get_visibility() == BlockTransparency::Solid
                     && matches!(block.get_hitbox(), BlockHitbox::FullBlock)
-            }) {
-                return true;
-            }
-        }
-        false
+            })
+        })
     }
 }
 
