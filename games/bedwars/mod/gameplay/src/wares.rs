@@ -110,11 +110,10 @@ impl Extras {
 
 impl BedWars {
     /// A right click holding a Dream Defender, a bed bug, a magic milk or a compact tower, by
-    /// `player` alive in the round (`alive`) at `now`; false for another item.
+    /// `player` alive in the round, at `now`; false for another item.
     pub(crate) fn use_ware(
         &mut self,
         host: &mut dyn Host,
-        alive: bool,
         player: PlayerId,
         used: ItemId,
         now: u64,
@@ -122,7 +121,7 @@ impl BedWars {
         let Some(name) = USED.into_iter().find(|&name| item(name) == used) else {
             return false;
         };
-        if !self.playing() || !alive {
+        if !self.playing() {
             return true;
         }
         let Some(index) = self
@@ -181,7 +180,7 @@ impl BedWars {
                 );
                 let told = lang(
                     "bedwars.chat.defender",
-                    &[&host_name(host, player), TEAMS[team].name],
+                    &[&host.name(player).unwrap_or_default(), TEAMS[team].name],
                 );
                 for f in self.fighters.iter().filter(|f| f.team == team) {
                     host.tell_lang(f.player, &told);
@@ -378,8 +377,4 @@ impl BedWars {
             _ => Err(line("bedwars.quick.usage", &[])),
         }
     }
-}
-
-fn host_name(host: &dyn Host, player: PlayerId) -> String {
-    host.name(player).unwrap_or_default()
 }

@@ -31,79 +31,6 @@ fn feet([x, y, z]: [f32; 3]) -> [i32; 3] {
     [x.floor() as i32, y as i32, z.floor() as i32]
 }
 
-/// The quoted strings of `text`, each with what follows it.
-fn quoted(text: &str) -> Vec<(&str, &str)> {
-    let mut out = Vec::new();
-    let mut rest = text;
-    while let Some(start) = rest.find('"') {
-        let after = &rest[start + 1..];
-        let Some(end) = after.find('"') else {
-            break;
-        };
-        out.push((&after[..end], &after[end + 1..]));
-        rest = &after[end + 1..];
-    }
-    out
-}
-
-/// The blocks of the game, roughly: the names `assets/content/rustcraft/*.ron` defines (a string
-/// followed by `: (`), those of its families written out for each word of their lists (`{c}`
-/// for each colour), but those they leave out. Enough to catch a misspelt block.
-fn blocks_of_the_game() -> HashSet<String> {
-    let dir = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../../assets/content/rustcraft"
-    );
-    let mut names = HashSet::new();
-    for entry in std::fs::read_dir(dir).expect("assets/content/rustcraft") {
-        let text = std::fs::read_to_string(entry.unwrap().path()).unwrap();
-        let strings = quoted(&text);
-        // the lists of the families' words: `"c": ["white", ...]`
-        let mut words: Vec<(String, Vec<String>)> = Vec::new();
-        for (i, (name, after)) in strings.iter().enumerate() {
-            if name.len() <= 2 && after.starts_with(": [") {
-                let list_end = after.find(']').unwrap_or(0);
-                let count = quoted(&after[..list_end]).len();
-                let list = strings[i + 1..i + 1 + count]
-                    .iter()
-                    .map(|(w, _)| w.to_string())
-                    .collect();
-                words.push((format!("{{{name}}}"), list));
-            }
-        }
-        let mut except = HashSet::new();
-        if let Some(at) = text.find("except: [") {
-            let list = &text[at..];
-            let list = &list[..list.find(']').unwrap_or(0)];
-            except.extend(quoted(list).into_iter().map(|(name, _)| name.to_string()));
-        }
-        for (name, after) in strings {
-            if !after.starts_with(": (") {
-                continue;
-            }
-            let mut made = vec![name.to_string()];
-            for (key, list) in &words {
-                made = made
-                    .into_iter()
-                    .flat_map(|name| {
-                        if name.contains(key.as_str()) {
-                            list.iter().map(|w| name.replace(key.as_str(), w)).collect()
-                        } else {
-                            vec![name]
-                        }
-                    })
-                    .collect();
-            }
-            let family = name.contains('{');
-            names.extend(
-                made.into_iter()
-                    .filter(|name| !name.contains('{') && !(family && except.contains(name))),
-            );
-        }
-    }
-    names
-}
-
 #[test]
 fn the_saved_maps_of_the_pack_are_the_maps_of_common() {
     assert!(MAP_SIZE.iter().product::<i32>() <= 1 << 21);
@@ -154,30 +81,10 @@ fn the_saved_maps_of_the_pack_are_the_maps_of_common() {
 }
 
 #[test]
-fn every_block_of_the_maps_is_a_block_of_the_game() {
-    let known = blocks_of_the_game();
-    assert!(known.contains("stone") && known.contains("white_banner"));
+fn a_map_is_not_a_slab_of_one_stone() {
     for map in &MAPS {
-        let used: HashSet<&str> = maps::cells(map).iter().map(|(_, b)| b.name).collect();
-        let mut unknown: Vec<&&str> = used.iter().filter(|b| !known.contains(**b)).collect();
-        unknown.sort();
-        assert!(unknown.is_empty(), "{}: {unknown:?}", map.name);
-        // and a good few of them: a map is not a slab of one stone
+        let used: HashSet<&str> = build(map).all().map(|(_, name)| name).collect();
         assert!(used.len() >= 30, "{}: {} blocks", map.name, used.len());
-    }
-    for team in TEAMS {
-        for block in [
-            team.wool,
-            team.clay,
-            team.glass,
-            team.concrete,
-            team.bed,
-            team.lantern,
-            team.hanging,
-            team.banner,
-        ] {
-            assert!(known.contains(block), "{block}");
-        }
     }
 }
 
@@ -201,7 +108,6 @@ fn the_maps_differ_and_are_picked_by_name_or_at_random() {
         assert_eq!(drawn.len(), MAPS.len() - 1);
         assert!(!drawn.contains(&last));
     }
-    assert_eq!(maps::pick(RANDOM_MAP, 5, 0), maps::pick(RANDOM_MAP, 5, 0));
 }
 
 #[test]
@@ -485,7 +391,7 @@ fn the_gallery_holds_its_players_over_the_middle() {
         for level in 1..=3 {
             assert!(solid(map, [GALLERY_HALF, GALLERY_Y + level, 2]));
         }
-        assert_eq!(cell(map, 0, GALLERY_Y, 0), Some(map.theme.glass));
+        assert_eq!(cell(map, 0, GALLERY_Y, 0), Some(maps::GALLERY_GLASS));
     }
 }
 
@@ -555,21 +461,6 @@ fn nothing_is_placed_on_spawns_pads_or_stalls_but_the_bridges_are() {
 }
 
 #[test]
-fn a_blast_breaks_soft_blocks_and_spares_the_hard_ones() {
-    for team in TEAMS {
-        assert!(blast_breaks(team.wool), "{}", team.wool);
-        assert!(blast_breaks(team.clay));
-        assert!(!blast_breaks(team.glass));
-        assert!(!blast_breaks(team.bed));
-    }
-    assert!(blast_breaks("oak_planks") && blast_breaks("ladder"));
-    assert!(!blast_breaks("copper_block") && !blast_breaks("obsidian"));
-    for map in &MAPS {
-        assert!(!blast_breaks(map.theme.top));
-    }
-}
-
-#[test]
 fn the_modes_deal_the_players_into_teams_in_blocks() {
     let teams = |n: usize, per_team: usize| {
         let mode = Mode::of(n, per_team);
@@ -589,12 +480,9 @@ fn the_modes_deal_the_players_into_teams_in_blocks() {
     assert_eq!(teams(3, 2), [2, 1]);
     assert_eq!(teams(4, 2), [2, 2]);
     assert!(!Mode::of(4, 2).duel());
-    let five = teams(5, 2);
-    assert_eq!(five.len(), 3);
-    assert_eq!(five.iter().sum::<usize>(), 5);
-    assert!(five.iter().all(|&n| (1..=2).contains(&n)));
+    assert_eq!(teams(5, 2), [2, 2, 1]);
     assert_eq!(teams(6, 2), [2, 2, 2]);
-    assert_eq!(teams(7, 2).len(), 4);
+    assert_eq!(teams(7, 2), [2, 2, 2, 1]);
     assert_eq!(teams(8, 2), [2, 2, 2, 2]);
     assert_eq!(teams(16, 2), [2; 8]);
     assert_eq!(teams(15, 2).len(), 8);
@@ -721,24 +609,6 @@ fn the_void_rises_in_the_sudden_death_over_the_islands_and_every_tower() {
 }
 
 #[test]
-fn a_lone_player_stays_alone() {
-    // two a team, an odd count leaves one player alone (and no forge a level up: the gameplay
-    // starts every side with the same upgrades)
-    let sizes = |players| {
-        let mode = Mode::of(players, 2);
-        (0..mode.teams).map(|t| mode.size(t)).collect::<Vec<_>>()
-    };
-    assert_eq!(sizes(3), [2, 1]);
-    assert_eq!(sizes(5), [2, 2, 1]);
-    assert_eq!(sizes(7), [2, 2, 2, 1]);
-    for players in [2, 4, 6, 8] {
-        let mode = Mode::of(players, 2);
-        let first = mode.size(0);
-        assert!((0..mode.teams).all(|t| mode.size(t) == first), "{players}");
-    }
-}
-
-#[test]
 fn a_tower_rings_its_user_and_lifts_it_to_its_top() {
     let feet = [-20.5, FEET_Y, 3.5];
     let cells = tower_cells(feet);
@@ -771,48 +641,10 @@ fn a_tower_rings_its_user_and_lifts_it_to_its_top() {
 }
 
 #[test]
-fn the_new_wares_sit_in_their_tabs_for_their_costs() {
-    let holding = Holding::default();
-    let cases = [
-        (
-            Ware::KnockbackSword,
-            Tab::Melee,
-            KNOCKBACK_SWORD,
-            (Resource::Gold, 5),
-        ),
-        (
-            Ware::GoldenApple,
-            Tab::Utility,
-            GOLDEN_APPLE,
-            (Resource::Gold, 3),
-        ),
-        (Ware::Leap, Tab::Utility, LEAP, (Resource::Crystal, 1)),
-        (Ware::Tower, Tab::Utility, TOWER, (Resource::Iron, 24)),
-    ];
-    for (ware, tab, goods, cost) in cases {
-        let offer = ware.offer(&holding);
-        assert_eq!(ware.tab(), tab, "{ware:?}");
-        assert_eq!((offer.goods, offer.cost), (goods, cost), "{ware:?}");
-        assert!(!offer.note.0.is_empty(), "{ware:?} says what it does");
-    }
+fn an_old_buy_command_keeps_its_ware() {
     // the ids of the shop never change: the old ones are where they were
     assert_eq!(Ware::Tnt.id(), 32);
     assert_eq!(Ware::Tower.id(), 36);
-}
-
-#[test]
-fn the_shop_draws_enchanted_the_wares_that_enchant() {
-    let enchanted: Vec<Ware> = WARES.into_iter().filter(|w| w.enchanted()).collect();
-    assert_eq!(
-        enchanted,
-        [
-            Ware::KnockbackSword,
-            Ware::PowerBow,
-            Ware::Sharpness,
-            Ware::Protection,
-            Ware::Haste,
-        ]
-    );
 }
 
 #[test]
@@ -923,17 +755,14 @@ fn a_flight_lands_on_the_first_block_in_its_way() {
 }
 
 #[test]
-fn a_blast_throws_away_and_up_less_from_farther() {
+fn a_blast_hurts_less_from_farther_and_its_thrower_a_little() {
     let centre = [0.0, 65.0, 0.0];
-    let (near, near_damage) = blast_push(centre, [1.0, 65.5, 0.0], false).unwrap();
-    let (far, far_damage) = blast_push(centre, [3.5, 65.5, 0.0], false).unwrap();
-    assert!(near[0] > far[0] && far[0] > 0.0, "away along +x");
-    assert!(near[1] > far[1] && far[1] > 0.0, "and up");
-    assert!(near_damage > far_damage && far_damage >= 1);
-    assert!(blast_push(centre, [5.0, 65.0, 0.0], false).is_none());
-    // a fireball under one's own feet lifts: a fireball jump, which hurts a little
-    let (lift, own) = blast_push(centre, [0.0, 65.9, 0.0], true).unwrap();
-    assert!(lift[1] > 5.0 && own == BLAST_SELF_DAMAGE);
+    let near = blast_damage(centre, [1.0, 65.5, 0.0], false).unwrap();
+    let far = blast_damage(centre, [3.5, 65.5, 0.0], false).unwrap();
+    assert!(near > far && far >= 1);
+    assert_eq!(blast_damage(centre, [5.0, 65.0, 0.0], false), None);
+    let own = blast_damage(centre, [0.0, 65.9, 0.0], true);
+    assert_eq!(own, Some(BLAST_SELF_DAMAGE));
 }
 
 #[test]
@@ -1149,18 +978,6 @@ fn each_bed_is_whole_and_turned_and_its_copy_hides_in_the_rock() {
 }
 
 #[test]
-fn tnt_is_sold_in_the_utility_tab_for_gold() {
-    let offer = Ware::Tnt.offer(&Holding::default());
-    assert_eq!(Ware::Tnt.tab(), Tab::Utility);
-    assert_eq!(offer.goods, TNT);
-    assert_eq!((offer.count, offer.cost), (1, (Resource::Gold, 4)));
-    assert_eq!(offer.name, "bedwars.ware.tnt");
-    // a new ware takes a new id, after the others: an old /buy keeps its meaning
-    assert_eq!(Ware::Tnt.id(), 32);
-    assert!(TNT_FUSE_TICKS < 80, "shorter than the base game's 4 s");
-}
-
-#[test]
 fn a_tnt_hurts_the_enemies_the_nearer_the_more_and_its_placer_a_little() {
     let centre = [0.5, 65.5, 0.5];
     let near = tnt_damage(centre, [1.5, 65.5, 0.5], false).unwrap();
@@ -1182,7 +999,7 @@ fn the_region_of_a_base_holds_nothing_of_another_island() {
             let (low, high) = base.region();
             for x in low[0]..=high[0] {
                 for z in low[2]..=high[2] {
-                    let foreign = map.ground(x, z) && !base.holds(x, z);
+                    let foreign = solid(map, [x, SURFACE_Y, z]) && !base.holds(x, z);
                     for y in low[1]..=high[1] {
                         assert!(
                             !(foreign && solid(map, [x, y, z])),

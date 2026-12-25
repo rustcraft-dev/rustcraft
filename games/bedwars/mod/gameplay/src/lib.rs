@@ -38,10 +38,9 @@ use common::{
 use rustcraft_minigame_kit::sidebar::clock;
 use rustcraft_minigame_kit::{
     loadouts, options, rule, Arena, Ctx, Game, GameOption, Host, MiniGame, ModHost, Phase,
-    ResultLine, Settings, Standing,
+    ResultLine, Settings, Standing, MOVES_OFF,
 };
-use rustcraft_modapi::client::{HudEntry, RoundHud, Shop, ShopOffer, ShopTab};
-use rustcraft_modapi::network::QueueOutcome;
+use rustcraft_modapi::client::{lang, HudEntry, RoundHud, Shop, ShopOffer, ShopTab};
 use rustcraft_modapi::players::{Effect, Enchantment};
 use rustcraft_modapi::prelude::*;
 
@@ -79,10 +78,6 @@ fn kept(mob: MobId) -> (u64, u64) {
     (mob.hi, mob.lo)
 }
 
-fn lang(key: &str, args: &[&str]) -> LangText {
-    client::lang(key, args)
-}
-
 fn far(a: [f32; 3], b: [f32; 3]) -> f32 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
 }
@@ -94,7 +89,6 @@ enum Step {
     Playing {
         start: u64,
         /// The ticks an operator jumped the clock ahead by (`/bedwars skip`).
-        #[serde(default)]
         skipped: u64,
     },
     Over,
@@ -121,17 +115,13 @@ struct Fighter {
     beds: u32,
     /// Until when it cannot be hurt, back at its base (`SPAWN_SHIELD_SECS`), while it stays
     /// there and strikes no one; 0 once its shield is gone.
-    #[serde(default)]
     shield_until: u64,
     /// How its last blow that counts was dealt, with `last_hit`.
-    #[serde(default)]
     cause: Cause,
     /// Its iron and gold on its forge's pad at the last look, to share what it picks up there
     /// (`presentation`); none off the pad.
-    #[serde(default)]
     seen: Option<[u32; 2]>,
     /// Until when another line holds its action bar, which the tracker leaves.
-    #[serde(default)]
     quiet_until: u64,
 }
 
@@ -177,10 +167,8 @@ struct Tower {
     owner: PlayerId,
     cells: Vec<TowerCell>,
     /// The cells of a compact tower's ladder, the others wool.
-    #[serde(default)]
     ladders: Vec<[i32; 3]>,
     /// The step from a ladder to the wall it leans on, toward which it is turned.
-    #[serde(default)]
     ladder_way: [i32; 2],
 }
 
@@ -195,7 +183,6 @@ struct Blocks {
 struct BedWars {
     arena: Arena,
     /// The map laid, an index of `MAPS`.
-    #[serde(default)]
     map: usize,
     blocks: Blocks,
     mode: Mode,
@@ -212,25 +199,19 @@ struct BedWars {
     diamonds: [u32; 4],
     crystals: u32,
     flying: Vec<Flying>,
-    #[serde(default)]
     fireballs: Vec<Fireball>,
     bridges: Vec<Bridge>,
     /// The TNT lit and burning, which the mod blows up as their fuse ends.
-    #[serde(default)]
     lit: Vec<LitTnt>,
     /// The instant towers rising.
-    #[serde(default)]
     towers: Vec<Tower>,
     /// The keeper of the team upgrades of each base in play (`npc`).
-    #[serde(default)]
     keepers: Vec<Option<(u64, u64)>>,
     /// The sounds, titles and lines to play a few ticks on (`presentation`).
-    #[serde(default)]
     cues: Vec<presentation::Cue>,
     #[serde(skip)]
     shown: presentation::Shown,
     /// The wares of `wares`, the mobs of `mobs` and of `dragons`.
-    #[serde(default)]
     extras: wares::Extras,
     /// What the bots have in mind (`bots`): dealt again when the mod is loaded again.
     #[serde(skip)]
@@ -286,6 +267,24 @@ impl BedWars {
         }
     }
 
+    /// The place of each team, by who still stands and what it did.
+    fn places(&self, ctx: &Ctx) -> Vec<u32> {
+        let scores: Vec<TeamScore> = (0..self.sides.len())
+            .map(|t| TeamScore {
+                standing: self.standing(ctx, t) > 0,
+                out_order: self.sides[t].out_order,
+                bed: self.sides[t].bed,
+                finals: self
+                    .fighters
+                    .iter()
+                    .filter(|f| f.team == t)
+                    .map(|f| f.finals)
+                    .sum(),
+            })
+            .collect();
+        common::placements(&scores)
+    }
+
     /// Takes the teams' chests away with what they hold, for the map laid next to put them back
     /// empty.
     fn empty_team_chests(&self) {
@@ -297,8 +296,7 @@ impl BedWars {
         }
     }
 
-    /// Keeps the chest of each base in play for its team, none for a base in play no more; and
-    /// gives each player a new ender chest.
+    /// Keeps the chest of each base in play for its team, none for a base in play no more.
     fn keep_team_chests(&self) {
         for (t, base) in self.bases().iter().enumerate() {
             let team = (t < self.sides.len() && self.sides[t].out_order == 0)
@@ -785,9 +783,8 @@ impl BedWars {
             }
         }
         // the bridges: a few cells each a tick
-        let mut done = Vec::new();
         let map = self.map();
-        for (k, bridge) in self.bridges.iter_mut().enumerate() {
+        for bridge in self.bridges.iter_mut() {
             let wool = block(TEAMS[bridge.team].wool);
             for _ in 0..common::EGG_CELLS_PER_TICK {
                 if bridge.cells.is_empty() {
@@ -799,13 +796,8 @@ impl BedWars {
                     self.placed.insert(cell);
                 }
             }
-            if bridge.cells.is_empty() {
-                done.push(k);
-            }
         }
-        for k in done.into_iter().rev() {
-            self.bridges.remove(k);
-        }
+        self.bridges.retain(|bridge| !bridge.cells.is_empty());
         self.raise_towers(ctx);
     }
 
@@ -819,7 +811,6 @@ impl BedWars {
 
     /// The towers rising: a few cells each a tick, their users lifted with their pillar.
     fn raise_towers(&mut self, ctx: &mut Ctx) {
-        let mut done = Vec::new();
         for k in 0..self.towers.len() {
             let wool = block(TEAMS[self.towers[k].team].wool);
             let ladder = block("ladder");
@@ -838,8 +829,8 @@ impl BedWars {
                 if lift && !standing {
                     continue;
                 }
-                let way = self.towers[k].ladder_way;
-                if self.towers[k].ladders.contains(&at) && way != [0, 0] {
+                if self.towers[k].ladders.contains(&at) {
+                    let way = self.towers[k].ladder_way;
                     // turned toward its wall, from its copy under the middle
                     let kept = pos(common::maps::ladder_vault(common::Facing::toward(way)));
                     let region = Region {
@@ -849,8 +840,6 @@ impl BedWars {
                     if ctx.host.copy(region, pos(at)) == 0 {
                         world::set_block(pos(at), ladder);
                     }
-                } else if self.towers[k].ladders.contains(&at) {
-                    world::set_block(pos(at), ladder);
                 } else {
                     world::set_block(pos(at), wool);
                 }
@@ -860,13 +849,8 @@ impl BedWars {
                     ctx.host.teleport(owner, vec3(feet));
                 }
             }
-            if self.towers[k].cells.is_empty() {
-                done.push(k);
-            }
         }
-        for k in done.into_iter().rev() {
-            self.towers.remove(k);
-        }
+        self.towers.retain(|tower| !tower.cells.is_empty());
     }
 
     /// A fireball bursts, or a TNT blows up, at `at`, as the base game's blast
@@ -917,7 +901,7 @@ impl BedWars {
             };
             let own = hit.player == owner;
             let damage = match boom {
-                Boom::Fireball => common::blast_push(at, body, own).map(|(_, damage)| damage),
+                Boom::Fireball => common::blast_damage(at, body, own),
                 Boom::Tnt => common::tnt_damage(at, body, own),
             };
             let Some(damage) = damage else {
@@ -1114,8 +1098,8 @@ impl BedWars {
 
     /// A right click holding a fireball, a bridge egg, a rift pearl, a golden apple, a feather of
     /// the leap or an instant tower.
-    fn throw(&mut self, host: &mut dyn Host, ctx_alive: bool, player: PlayerId, used: ItemId) {
-        if !self.playing() || !ctx_alive {
+    fn throw(&mut self, host: &mut dyn Host, player: PlayerId, used: ItemId) {
+        if !self.playing() {
             return;
         }
         let Some(index) = self
@@ -1390,6 +1374,15 @@ impl Game for BedWars {
 
     fn setup(reg: &mut Registry) -> Self {
         reg.on_blocks();
+        for name in BedWars::USED.into_iter().chain(wares::USED) {
+            reg.on_use_item(item(name));
+        }
+        for counter in Counter::ALL {
+            reg.on_use_mob(mob(counter.kind()));
+        }
+        for kind in [DEFENDER_KIND, BUG_KIND, DRAGON_KIND] {
+            reg.think(mob(kind));
+        }
         reg.command_for_all("buy", "/buy <offer>");
         reg.command_for_all("qb", "/qb [<slot> <ware> | reset]");
         // the operators': the clock of the round jumped ahead
@@ -1405,21 +1398,11 @@ impl Game for BedWars {
             ("item_drops", false),
             ("daylight_cycle", false),
             ("weather", false),
-            // the moves: the slide alone, as fair for all; nothing that saves a player knocked
-            // off the edge (a ledge grabbed, a wall kicked, wings, a hook) nor that flies over
-            // the fight
-            ("mantling", false),
-            ("wall_kicking", false),
-            ("gliding", false),
-            ("flapping", false),
-            ("grappling", false),
-            ("ziplining", false),
-            ("bouncing", false),
-            ("blinking", false),
-            ("climbing", false),
-            ("finger_aiming", false),
         ] {
             rules::set(rule, value);
+        }
+        for rule in MOVES_OFF {
+            rules::set(rule, false);
         }
         // laid at once, so that the players wait in its gallery
         let [x, y, z] = common::MAP_AT;
@@ -1427,11 +1410,11 @@ impl Game for BedWars {
         if let Err(err) = arena.lay(&mut ModHost) {
             log::warn(&format!("the map could not be laid: {err}"));
         }
+        // glass, copper plating, obsidian and the beds are spared on purpose
         let soft = TEAMS
             .iter()
             .flat_map(|team| [team.wool, team.clay])
             .chain(["oak_planks", "ladder"])
-            .filter(|name| common::blast_breaks(name))
             .map(block)
             .collect();
         BedWars {
@@ -1562,9 +1545,8 @@ impl Game for BedWars {
                 quiet_until: 0,
             })
             .collect();
-        let mode = self.mode;
         // a team short of a player (the lone one of three, five or seven) starts as the others
-        self.sides = (0..mode.teams)
+        self.sides = (0..self.mode.teams)
             .map(|_| Side {
                 bed: true,
                 ..Side::default()
@@ -1708,6 +1690,53 @@ impl Game for BedWars {
         );
     }
 
+    fn on_use_item(&mut self, ctx: &mut Ctx, event: ItemUseEvent) {
+        let now = ctx.now();
+        if !self.use_ware(ctx.host, event.player, event.item, now) {
+            self.throw(ctx.host, event.player, event.item);
+        }
+    }
+
+    fn on_use_mob(&mut self, ctx: &mut Ctx, event: MobUseEvent) {
+        let Some(index) = self
+            .index_of(event.player)
+            .filter(|&i| self.fighters[i].back_at.is_none() && self.playing())
+        else {
+            return;
+        };
+        // a shop opened shows the quick buy to buy from, not to edit
+        self.extras.stop_editing(event.player);
+        let shop = self.shop(index, true, BedWars::counter_of(event.kind));
+        ctx.host.set_shop(event.player, Some(&shop));
+        ctx.host
+            .play_sound_for(event.player, "ui/trade_open", 1.0, 1.0);
+    }
+
+    /// The Dream Defenders, the bed bugs and the dragons (`mobs`): they go at the players of the
+    /// other teams fighting.
+    fn on_think(&mut self, ctx: &mut Ctx, kind: MobKind, mobs: &[MobView]) -> Vec<(MobId, Intent)> {
+        let foes: Vec<Foe> = self
+            .fighters
+            .iter()
+            .filter(|f| f.back_at.is_none())
+            .filter(|f| ctx.phase() == Phase::Playing && ctx.is_alive(f.player))
+            .filter(|f| players::mode(f.player) == Some(GameMode::Survival))
+            .filter_map(|f| {
+                Some(Foe {
+                    player: f.player,
+                    team: f.team,
+                    at: arr(players::position(f.player)?),
+                })
+            })
+            .collect();
+        self.think(kind, mobs, &foes)
+    }
+
+    /// The sounds and lines a few ticks on, the end's after the round's last tick.
+    fn after_tick(&mut self, ctx: &mut Ctx, now: u64) {
+        self.play_cues(ctx.host, now);
+    }
+
     /// A block placed: kept where blocks may go, else taken back to its placer's hand.
     fn on_block_placed(&mut self, ctx: &mut Ctx, event: BlockEvent) {
         let BlockPos { x, y, z } = event.pos;
@@ -1782,20 +1811,7 @@ impl Game for BedWars {
     }
 
     fn results(&self, ctx: &Ctx) -> Vec<Standing> {
-        let scores: Vec<TeamScore> = (0..self.sides.len())
-            .map(|t| TeamScore {
-                standing: self.standing(ctx, t) > 0,
-                out_order: self.sides[t].out_order,
-                bed: self.sides[t].bed,
-                finals: self
-                    .fighters
-                    .iter()
-                    .filter(|f| f.team == t)
-                    .map(|f| f.finals)
-                    .sum(),
-            })
-            .collect();
-        let places = common::placements(&scores);
+        let places = self.places(ctx);
         let winners = places.iter().filter(|&&p| p == 1).count();
         self.fighters
             .iter()
@@ -1966,146 +1982,4 @@ impl Game for BedWars {
     }
 }
 
-/// The game, with the right clicks on the keepers and those holding a throw, which the kit
-/// does not pass on, and the cues of its presentation played each tick.
-struct TheBedWars {
-    kit: MiniGame<BedWars>,
-}
-
-impl TheBedWars {
-    fn playing(&self, player: PlayerId) -> bool {
-        self.kit.phase() == Phase::Playing
-            && self
-                .kit
-                .state()
-                .roster
-                .get(player)
-                .is_some_and(|member| member.alive())
-    }
-}
-
-impl Gameplay for TheBedWars {
-    fn init(reg: &mut Registry) -> Self {
-        let kit = <MiniGame<BedWars> as Gameplay>::init(reg);
-        for name in BedWars::USED {
-            reg.on_use_item(item(name));
-        }
-        for counter in Counter::ALL {
-            reg.on_use_mob(mob(counter.kind()));
-        }
-        for name in wares::USED {
-            reg.on_use_item(item(name));
-        }
-        for kind in [DEFENDER_KIND, BUG_KIND, DRAGON_KIND] {
-            reg.think(mob(kind));
-        }
-        TheBedWars { kit }
-    }
-
-    fn use_item(&mut self, event: ItemUseEvent) {
-        let alive = self.playing(event.player);
-        let now = self.kit.state().last_now.unwrap_or(0);
-        let game = self.kit.game_mut();
-        if game.use_ware(&mut ModHost, alive, event.player, event.item, now) {
-            return;
-        }
-        self.kit
-            .game_mut()
-            .throw(&mut ModHost, alive, event.player, event.item);
-    }
-
-    fn use_mob(&mut self, event: MobUseEvent) {
-        if !self.playing(event.player) {
-            return;
-        }
-        let game = self.kit.game();
-        let Some(index) = game
-            .index_of(event.player)
-            .filter(|&i| game.fighters[i].back_at.is_none() && game.playing())
-        else {
-            return;
-        };
-        // a shop opened shows the quick buy to buy from, not to edit
-        self.kit.game_mut().extras.stop_editing(event.player);
-        let game = self.kit.game();
-        let shop = game.shop(index, true, BedWars::counter_of(event.kind));
-        ModHost.set_shop(event.player, Some(&shop));
-        ModHost.play_sound_for(event.player, "ui/trade_open", 1.0, 1.0);
-    }
-
-    fn command(&mut self, name: &str, args: &[String], player: PlayerId) -> Result<String, String> {
-        Gameplay::command(&mut self.kit, name, args, player)
-    }
-
-    fn chat(&mut self, player: PlayerId, message: &str) {
-        Gameplay::chat(&mut self.kit, player, message);
-    }
-
-    /// The Dream Defenders, the bed bugs and the dragons (`mobs`): they go at the players of the
-    /// other teams fighting.
-    fn think(&mut self, kind: MobKind, mobs: &[MobView]) -> Vec<(MobId, Intent)> {
-        let game = self.kit.game();
-        let foes: Vec<Foe> = game
-            .fighters
-            .iter()
-            .filter(|f| f.back_at.is_none() && self.playing(f.player))
-            .filter(|f| players::mode(f.player) == Some(GameMode::Survival))
-            .filter_map(|f| {
-                Some(Foe {
-                    player: f.player,
-                    team: f.team,
-                    at: arr(players::position(f.player)?),
-                })
-            })
-            .collect();
-        self.kit.game_mut().think(kind, mobs, &foes)
-    }
-
-    fn tick(&mut self, now: u64) {
-        Gameplay::tick(&mut self.kit, now);
-        // the sounds and lines a few ticks on, the end's after the round's last tick
-        self.kit.game_mut().play_cues(&mut ModHost, now);
-    }
-
-    fn player_joined(&mut self, player: PlayerId) {
-        Gameplay::player_joined(&mut self.kit, player);
-    }
-
-    fn player_left(&mut self, player: PlayerId) {
-        Gameplay::player_left(&mut self.kit, player);
-    }
-
-    fn player_died(&mut self, player: PlayerId, killer: Option<PlayerId>) {
-        Gameplay::player_died(&mut self.kit, player, killer);
-    }
-
-    fn player_respawned(&mut self, player: PlayerId) {
-        Gameplay::player_respawned(&mut self.kit, player);
-    }
-
-    fn block_broken(&mut self, event: BlockEvent) {
-        Gameplay::block_broken(&mut self.kit, event);
-    }
-
-    fn block_placed(&mut self, event: BlockEvent) {
-        Gameplay::block_placed(&mut self.kit, event);
-    }
-
-    fn queue_result(&mut self, player: PlayerId, outcome: QueueOutcome) {
-        Gameplay::queue_result(&mut self.kit, player, outcome);
-    }
-
-    fn report_result(&mut self, credited: Result<Vec<rustcraft_modapi::network::Credit>, String>) {
-        Gameplay::report_result(&mut self.kit, credited);
-    }
-
-    fn save(&self) -> Vec<u8> {
-        Gameplay::save(&self.kit)
-    }
-
-    fn load(&mut self, state: &[u8]) {
-        Gameplay::load(&mut self.kit, state);
-    }
-}
-
-rustcraft_modapi::gameplay!(TheBedWars);
+rustcraft_modapi::gameplay!(MiniGame<BedWars>);

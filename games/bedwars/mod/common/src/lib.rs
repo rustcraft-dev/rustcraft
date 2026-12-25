@@ -257,7 +257,7 @@ pub(crate) const FORGE_AT: i32 = 8;
 pub(crate) const SHOP_AT: [i32; 2] = [0, -6];
 pub(crate) const UPGRADES_AT: [i32; 2] = [0, 6];
 /// The team's chest and the ender chest, each at the end of the row of the buyers of a stall
-/// on the side of the bed (`Base::in_booth`): beside the spawn, kept free of blocks and never
+/// on the side of the bed ([`protected_boxes`]): beside the spawn, kept free of blocks and never
 /// broken, out of the way to the counter.
 pub(crate) const TEAM_CHEST_AT: [i32; 2] = [SHOP_AT[0] + 1, SHOP_AT[1] + 2];
 pub(crate) const ENDER_CHEST_AT: [i32; 2] = [UPGRADES_AT[0] + 1, UPGRADES_AT[1] - 2];
@@ -371,12 +371,6 @@ impl Base {
         [x as f32 + 0.5, y as f32, z as f32 + 0.5]
     }
 
-    /// Whether `cell` is in the shopkeeper's stall or just in front of its counter: the cells
-    /// of the stall up to its roof, and the row before it, two high, where its buyers stand.
-    pub fn in_stall(&self, cell: [i32; 3]) -> bool {
-        self.in_booth(SHOP_AT, cell)
-    }
-
     /// The cell the keeper of the team upgrades stands in, in his stall across the spawn from
     /// the shopkeeper's, and his feet.
     pub fn upgrades(&self) -> [i32; 3] {
@@ -399,24 +393,6 @@ impl Base {
     pub fn upgrades_feet(&self) -> [f32; 3] {
         let [x, y, z] = self.upgrades();
         [x as f32 + 0.5, y as f32, z as f32 + 0.5]
-    }
-
-    /// Whether `cell` is in the stall of the keeper of the upgrades or in front of its counter,
-    /// as [`Base::in_stall`].
-    pub fn in_upgrades_stall(&self, cell: [i32; 3]) -> bool {
-        self.in_booth(UPGRADES_AT, cell)
-    }
-
-    /// Whether `cell` is in the stall at `at` of the frame (its counter toward the spawn's row)
-    /// or in the row of its buyers.
-    fn in_booth(&self, at: [i32; 2], [x, y, z]: [i32; 3]) -> bool {
-        let [a, b] = self.local(x, z);
-        // toward the middle of the base: +b for a stall on its -b side
-        let (da, db) = (a - at[0], (b - at[1]) * -at[1].signum());
-        let level = y - SURFACE_Y;
-        da.abs() <= 1
-            && ((-1..=1).contains(&db) && (1..=3).contains(&level)
-                || db == 2 && (1..=2).contains(&level))
     }
 
     /// Whether the cell `(a, b)` of its frame is on its island: its rectangle, the corners cut.
@@ -488,21 +464,15 @@ pub fn build_zone() -> ([i32; 3], [i32; 3]) {
 /// two stalls, the shopkeeper's and the keeper of the upgrades', from his cell to the counter and
 /// the cells in front of it (so that he stays traded with and nobody builds in his place). The rest of the islands, the forge's sides
 /// and the bed's included, is the players' to build on.
-pub fn protected(map: &MapDef, [x, y, z]: [i32; 3]) -> bool {
-    let column =
-        |[cx, cz]: [i32; 2], feet: i32| [x, z] == [cx, cz] && (feet..=feet + 1).contains(&y);
-    let ground = SURFACE_Y + 1;
-    let crystal = map.crystal_drop()[1].floor() as i32;
-    map.bases().iter().any(|base| {
-        column(base.centre, ground)
-            || column(base.forge_pad(), ground)
-            || base.in_stall([x, y, z])
-            || base.in_upgrades_stall([x, y, z])
-    }) || map
-        .diamond_islands()
-        .into_iter()
-        .any(|island| column(island, ground))
-        || column([0, 0], crystal)
+pub fn protected(map: &MapDef, cell: [i32; 3]) -> bool {
+    in_boxes(&protected_boxes(map), cell)
+}
+
+/// Whether `cell` is in one of `boxes`.
+pub(crate) fn in_boxes(boxes: &[CellBox], cell: [i32; 3]) -> bool {
+    boxes
+        .iter()
+        .any(|(low, high)| (0..3).all(|i| (low[i]..=high[i]).contains(&cell[i])))
 }
 
 /// A box of cells, both corners included.
@@ -587,16 +557,6 @@ fn subtract(zone: CellBox, hole: CellBox) -> Vec<CellBox> {
         }
     }
     pieces
-}
-
-/// The blocks a blast (a fireball's) breaks, of those the players placed: wool, clay, wood and
-/// ladders; never glass (blast-proof), copper plating, obsidian, nor a bed.
-pub fn blast_breaks(block: &str) -> bool {
-    block == "wool"
-        || block.ends_with("_wool")
-        || block.ends_with("_terracotta")
-        || block == "oak_planks"
-        || block == "ladder"
 }
 
 /// The id of the option of the waiting room that sets the players of a team: one (`solo`), two
@@ -1000,7 +960,6 @@ pub struct Upgrades {
     /// Regeneration near the base.
     pub heal_pool: bool,
     /// One more dragon of the team at the sudden death (`items::dragons`).
-    #[serde(default)]
     pub dragon_buff: bool,
 }
 
@@ -1172,15 +1131,6 @@ impl Ware {
             enabled: cost.is_some(),
             ..plain(goods, 1, cost.unwrap_or((Diamond, 0)))
         };
-        let armour = |tier: u8, cost| Offer {
-            note: if holding.armour >= tier {
-                ("bedwars.note.owned", String::new())
-            } else {
-                ("bedwars.note.kept", String::new())
-            },
-            enabled: holding.armour < tier,
-            ..plain(ARMOUR[tier as usize][1], 1, cost)
-        };
         let trap = |goods| Offer {
             note: (
                 "bedwars.note.traps",
@@ -1197,6 +1147,20 @@ impl Ware {
         let noted = |goods, count, cost, note| Offer {
             note: (note, String::new()),
             ..plain(goods, count, cost)
+        };
+        // a ware had once
+        let once = |owned: bool, goods, cost, note| Offer {
+            enabled: !owned,
+            ..noted(
+                goods,
+                1,
+                cost,
+                if owned { "bedwars.note.owned" } else { note },
+            )
+        };
+        let armour = |tier: u8, cost| {
+            let owned = holding.armour >= tier;
+            once(owned, ARMOUR[tier as usize][1], cost, "bedwars.note.kept")
         };
         match self {
             Wool => plain(team.wool, 16, (Iron, 4)),
@@ -1224,10 +1188,7 @@ impl Ware {
             }
             Arrows => plain("arrow", 8, (Gold, 2)),
             Bow => plain("bow", 1, (Gold, 12)),
-            PowerBow => Offer {
-                note: ("bedwars.note.power", String::new()),
-                ..plain("bow", 1, (Gold, 20))
-            },
+            PowerBow => noted("bow", 1, (Gold, 20), "bedwars.note.power"),
             Healing => noted("healing_potion", 1, (Gold, 3), "bedwars.note.healing"),
             Swiftness => noted(
                 "swiftness_potion",
@@ -1239,31 +1200,16 @@ impl Ware {
             BridgeEgg => noted(BRIDGE_EGG, 1, (Crystal, 1), "bedwars.note.bridge_egg"),
             RiftPearl => noted(RIFT_PEARL, 1, (Crystal, 4), "bedwars.note.pearl"),
             Tnt => noted(TNT, 1, (Gold, 4), "bedwars.note.tnt"),
-            KnockbackSword => Offer {
-                note: ("bedwars.note.knockback", String::new()),
-                ..plain(KNOCKBACK_SWORD, 1, (Gold, 5))
-            },
-            GoldenApple => Offer {
-                note: ("bedwars.note.apple", String::new()),
-                ..plain(GOLDEN_APPLE, 1, (Gold, 3))
-            },
-            Leap => Offer {
-                note: ("bedwars.note.leap", String::new()),
-                ..plain(LEAP, 1, (Crystal, 1))
-            },
-            Tower => Offer {
-                note: ("bedwars.note.tower", String::new()),
-                ..plain(TOWER, 1, (Iron, 24))
-            },
-            Sharpness => Offer {
-                note: if up.sharpness {
-                    ("bedwars.note.owned", String::new())
-                } else {
-                    ("bedwars.note.team", String::new())
-                },
-                enabled: !up.sharpness,
-                ..plain("iron_sword", 1, (Diamond, SHARPNESS_COST))
-            },
+            KnockbackSword => noted(KNOCKBACK_SWORD, 1, (Gold, 5), "bedwars.note.knockback"),
+            GoldenApple => noted(GOLDEN_APPLE, 1, (Gold, 3), "bedwars.note.apple"),
+            Leap => noted(LEAP, 1, (Crystal, 1), "bedwars.note.leap"),
+            Tower => noted(TOWER, 1, (Iron, 24), "bedwars.note.tower"),
+            Sharpness => once(
+                up.sharpness,
+                "iron_sword",
+                (Diamond, SHARPNESS_COST),
+                "bedwars.note.team",
+            ),
             Protection => tiered(
                 "iron_chestplate",
                 u32::from(up.protection) + 1,
@@ -1285,21 +1231,35 @@ impl Ware {
                     .get(up.forge as usize)
                     .map(|&cost| (Diamond, cost)),
             ),
-            HealPool => Offer {
-                note: if up.heal_pool {
-                    ("bedwars.note.owned", String::new())
-                } else {
-                    ("bedwars.note.team", String::new())
-                },
-                enabled: !up.heal_pool,
-                ..plain("regeneration_potion", 1, (Diamond, HEAL_POOL_COST))
-            },
+            HealPool => once(
+                up.heal_pool,
+                "regeneration_potion",
+                (Diamond, HEAL_POOL_COST),
+                "bedwars.note.team",
+            ),
             Alarm => trap("signal_lamp"),
             Snare => trap("splash_slowness_potion"),
             Rally => trap(LEAP),
-            DreamDefender | BedBug | MagicMilk | CompactTower | DragonBuff => {
-                items::offer(self, holding, plain)
-            }
+            DreamDefender => noted(
+                items::DREAM_DEFENDER,
+                1,
+                (Iron, 120),
+                "bedwars.note.defender",
+            ),
+            BedBug => noted(items::BED_BUG, 1, (Iron, 24), "bedwars.note.bed_bug"),
+            MagicMilk => noted(items::MAGIC_MILK, 1, (Gold, 4), "bedwars.note.milk"),
+            CompactTower => noted(
+                items::COMPACT_TOWER,
+                1,
+                (Iron, 24),
+                "bedwars.note.compact_tower",
+            ),
+            DragonBuff => once(
+                up.dragon_buff,
+                "ember_mother_spawn_egg",
+                (Diamond, items::DRAGON_BUFF_COST),
+                "bedwars.note.dragon_buff",
+            ),
         }
     }
 }
@@ -1386,15 +1346,11 @@ impl Flight {
 }
 
 /// A fireball: its speed in blocks a tick, how long it flies at most, and the blast. It flies
-/// straight; a blast throws the players within `BLAST_REACH` away and up, the farther the less,
-/// and hurts them (its thrower a little: a fireball jump), and breaks the blocks of
-/// `blast_breaks` within `BLAST_RADIUS`.
+/// straight; its blast is the base game's (`world::explode`) at `FIREBALL_POWER`, and hurts the
+/// players within `BLAST_REACH` (its thrower a little: a fireball jump).
 pub const FIREBALL_SPEED: f32 = 0.9;
 pub const FIREBALL_TICKS: u32 = 60;
-pub const BLAST_RADIUS: f32 = 2.6;
 pub const BLAST_REACH: f32 = 4.0;
-pub const BLAST_THROW: f32 = 15.0;
-pub const BLAST_LIFT: f32 = 8.0;
 pub const BLAST_DAMAGE: u32 = 4;
 pub const BLAST_SELF_DAMAGE: u32 = 1;
 /// The power of a fireball's blast, as the base game's explosion takes it (`world::explode`):
@@ -1403,7 +1359,7 @@ pub const FIREBALL_POWER: f32 = 2.0;
 
 /// The TNT: the fuse of one placed, which lights itself at once, in ticks (2.5 s), and its
 /// blast, the base game's (`world::explode`) at the power of a TNT, which breaks the blocks the
-/// players placed (`blast_breaks`) within about 4 blocks, never a bed, and throws the
+/// players placed within about 4 blocks, never a bed, and throws the
 /// players within 8. It hurts an enemy `TNT_DAMAGE` at most, the farther the less, its placer
 /// `TNT_SELF_DAMAGE` (a TNT jump), and a teammate nothing.
 pub const TNT_FUSE_TICKS: u32 = 50;
@@ -1440,33 +1396,19 @@ pub const PEARL_DAMAGE: u32 = 2;
 pub const EGG_LENGTH: u32 = 28;
 pub const EGG_CELLS_PER_TICK: usize = 2;
 
-/// The throw of a blast at `centre` on a body whose centre is at `body`: its velocity (blocks a
-/// second) and its damage before armour, none out of reach.
-pub fn blast_push(centre: [f32; 3], body: [f32; 3], own: bool) -> Option<([f32; 3], u32)> {
+/// What a fireball's blast at `centre` takes from a body whose centre is at `body`, before armour:
+/// none out of reach.
+pub fn blast_damage(centre: [f32; 3], body: [f32; 3], own: bool) -> Option<u32> {
     let d = [0, 1, 2].map(|i| body[i] - centre[i]);
     let length = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
     if length > BLAST_REACH {
         return None;
     }
+    if own {
+        return Some(BLAST_SELF_DAMAGE);
+    }
     let near = 1.0 - length / BLAST_REACH;
-    let flat = (d[0] * d[0] + d[2] * d[2]).sqrt();
-    let away = if flat > 0.05 {
-        [d[0] / flat, d[2] / flat]
-    } else {
-        [0.0, 0.0]
-    };
-    let throw = BLAST_THROW * (0.35 + 0.65 * near);
-    let velocity = [
-        away[0] * throw,
-        BLAST_LIFT * (0.5 + 0.5 * near),
-        away[1] * throw,
-    ];
-    let damage = if own {
-        BLAST_SELF_DAMAGE
-    } else {
-        ((BLAST_DAMAGE as f32 * (0.4 + 0.6 * near)).round() as u32).max(1)
-    };
-    Some((velocity, damage))
+    Some(((BLAST_DAMAGE as f32 * (0.4 + 0.6 * near)).round() as u32).max(1))
 }
 
 /// The cells a bridge egg thrown from feet at `feet`, looking along `(dx, dz)`, lays its wool in:
@@ -1589,13 +1531,9 @@ pub struct Row<'a> {
 /// The key of the name of `event` in the side panel.
 pub fn event_key(event: Event) -> &'static str {
     match event {
-        Event::DiamondsII => "bedwars.event.diamonds2",
-        Event::CrystalsII => "bedwars.event.crystals2",
-        Event::DiamondsIII => "bedwars.event.diamonds3",
-        Event::CrystalsIII => "bedwars.event.crystals3",
         Event::BedsGone => "bedwars.sidebar.beds_gone",
         Event::SuddenDeath => "bedwars.sidebar.sudden_death",
-        Event::End => "bedwars.event.end",
+        _ => event.key(),
     }
 }
 

@@ -13,7 +13,11 @@ use std::collections::BinaryHeap;
 use serde::{Deserialize, Serialize};
 
 use crate::maps::{build, cell};
-use crate::{protected, Base, MapDef, Resource, Upgrades, Ware, MAP_AT, MAP_SIZE, SURFACE_Y};
+use crate::presentation::mix as noise;
+use crate::{
+    in_boxes, protected, protected_boxes, Base, MapDef, Resource, Upgrades, Ware, MAP_AT, MAP_SIZE,
+    SURFACE_Y,
+};
 
 /// How a team of bots plays its round.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -50,14 +54,6 @@ pub enum Role {
 pub struct Crew {
     pub plan: Plan,
     pub weak: bool,
-}
-
-/// A number from `seed` (splitmix64).
-fn noise(seed: u64) -> u64 {
-    let mut z = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^ (z >> 31)
 }
 
 /// The teams 0 to `teams` in an order drawn from `seed`.
@@ -564,6 +560,7 @@ impl Ways {
             floors: Vec::new(),
             cells,
         };
+        let kept = protected_boxes(map);
         ways.floors = (0..WIDTH * WIDTH)
             .map(|i| {
                 let (x, z) = (MAP_AT[0] + i % WIDTH, MAP_AT[2] + i / WIDTH);
@@ -571,7 +568,7 @@ impl Ways {
                 match ways.still([x, SURFACE_Y, z]) {
                     _ if !free => Floor::Shut,
                     Still::Solid => Floor::Ground,
-                    Still::Open if !protected(map, [x, SURFACE_Y, z]) => Floor::Hole,
+                    Still::Open if !in_boxes(&kept, [x, SURFACE_Y, z]) => Floor::Hole,
                     _ => Floor::Shut,
                 }
             })
@@ -600,11 +597,9 @@ impl Ways {
     pub fn still(&self, [x, y, z]: [i32; 3]) -> Still {
         let level = y - LOWEST;
         match Self::index([x, z]) {
-            Some(i) if (0..LEVELS).contains(&level) => self
-                .cells
-                .get((level * WIDTH * WIDTH) as usize + i)
-                .copied()
-                .unwrap_or(Still::Open),
+            Some(i) if (0..LEVELS).contains(&level) => {
+                self.cells[(level * WIDTH * WIDTH) as usize + i]
+            }
             // the rock under the islands, and the sky
             Some(i) if level < 0 && self.floors.get(i) == Some(&Floor::Ground) => Still::Solid,
             _ => Still::Open,
@@ -621,9 +616,7 @@ impl Ways {
     }
 
     fn floor(&self, at: Column) -> Floor {
-        Self::index(at)
-            .and_then(|i| self.floors.get(i).copied())
-            .unwrap_or(Floor::Shut)
+        Self::index(at).map_or(Floor::Shut, |i| self.floors[i])
     }
 
     /// Whether the top of an island is there to stand on.

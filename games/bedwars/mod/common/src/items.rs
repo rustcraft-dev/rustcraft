@@ -12,10 +12,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    Holding, Offer, Resource, Tab, TowerCell, Ware, FEET_Y, QUICK, SURFACE_Y, TICKS_PER_SECOND,
-    WARES,
-};
+use crate::{Tab, TowerCell, Ware, FEET_Y, QUICK, SURFACE_Y, TICKS_PER_SECOND, WARES};
 
 /// The items of the wares (`assets/content/rustcraft/minigames.ron`), whose right clicks the
 /// gameplay takes.
@@ -249,29 +246,23 @@ pub fn compact_tower_back(look: [f32; 2]) -> [i32; 2] {
 pub fn compact_tower_cells(feet: [f32; 3], look: [f32; 2]) -> (Vec<TowerCell>, Vec<[i32; 3]>) {
     let [x, y, z] = feet.map(|v| v.floor() as i32);
     // the look along its main axis: the front; the ladder is behind
-    let [bx, bz] = compact_tower_back(look);
-    let front = [-bx, -bz];
+    let back = compact_tower_back(look);
+    let neg = |[a, b]: [i32; 2]| [-a, -b];
+    let front = neg(back);
     let side = [front[1], -front[0]];
     let at = |[da, db]: [i32; 2], level: i32| [x + da, y + level, z + db];
-    let neg = |[a, b]: [i32; 2]| [-a, -b];
-    let back = neg(front);
     let behind = [2 * back[0], 2 * back[1]];
     let mut cells = Vec::new();
     let mut ladders = Vec::new();
     for level in 0..=COMPACT_HEIGHT {
         let top = level == COMPACT_HEIGHT;
-        let walls: &[[i32; 2]] = if top {
-            &[[0, 0]]
+        // at the top, the merlon over the front
+        let walls = if top {
+            vec![front]
         } else {
-            &[[1, 0], [0, 1], [0, -1]]
+            vec![front, side, neg(side)]
         };
-        for &[f, s] in walls {
-            // `[1, 0]` is the front, `[0, ±1]` the sides; `[0, 0]` the merlon over the front
-            let offset = if top {
-                front
-            } else {
-                [f * front[0] + s * side[0], f * front[1] + s * side[1]]
-            };
+        for offset in walls {
             cells.push(TowerCell {
                 at: at(offset, level),
                 lift: false,
@@ -344,38 +335,6 @@ impl Click {
     }
 }
 
-/// The offers of the wares of this module, to a buyer holding `holding`; `plain` makes an offer
-/// with no line under it.
-pub(crate) fn offer(
-    ware: Ware,
-    holding: &Holding,
-    plain: impl Fn(&'static str, u32, (Resource, u32)) -> Offer,
-) -> Offer {
-    use Resource::*;
-    let noted = |goods, count, cost, note| Offer {
-        note: (note, String::new()),
-        ..plain(goods, count, cost)
-    };
-    match ware {
-        Ware::DreamDefender => noted(DREAM_DEFENDER, 1, (Iron, 120), "bedwars.note.defender"),
-        Ware::BedBug => noted(BED_BUG, 1, (Iron, 24), "bedwars.note.bed_bug"),
-        Ware::MagicMilk => noted(MAGIC_MILK, 1, (Gold, 4), "bedwars.note.milk"),
-        Ware::CompactTower => noted(COMPACT_TOWER, 1, (Iron, 24), "bedwars.note.compact_tower"),
-        _ => {
-            let owned = holding.upgrades.dragon_buff;
-            Offer {
-                note: if owned {
-                    ("bedwars.note.owned", String::new())
-                } else {
-                    ("bedwars.note.dragon_buff", String::new())
-                },
-                enabled: !owned,
-                ..plain("ember_mother_spawn_egg", 1, (Diamond, DRAGON_BUFF_COST))
-            }
-        }
-    }
-}
-
 /// The middle of the body of a mob of `height` standing with its feet at `feet`.
 pub fn body(feet: [f32; 3], height: f32) -> [f32; 3] {
     [feet[0], feet[1] + height / 2.0, feet[2]]
@@ -393,7 +352,7 @@ pub fn fallen(at: [f32; 3]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Upgrades, MAPS};
+    use crate::{Holding, Upgrades, MAPS};
 
     fn foe(player: u64, team: usize, at: [f32; 3]) -> Foe {
         Foe { player, team, at }

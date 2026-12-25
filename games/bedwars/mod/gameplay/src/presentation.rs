@@ -11,7 +11,7 @@
 use common::presentation::{
     self, arrow, bob, forge_label, shares, top_killers, Cause, Counter, Death, Note, FINAL_TAG,
 };
-use common::{Resource, TeamScore, TEAMS, TICKS_PER_SECOND};
+use common::{Resource, TEAMS, TICKS_PER_SECOND};
 use rustcraft_minigame_kit::{Ctx, Host};
 use rustcraft_modapi::prelude::*;
 use rustcraft_modapi::scenery::{self, Label};
@@ -532,20 +532,7 @@ impl BedWars {
         if self.sides.is_empty() {
             return;
         }
-        let scores: Vec<TeamScore> = (0..self.sides.len())
-            .map(|t| TeamScore {
-                standing: self.standing(ctx, t) > 0,
-                out_order: self.sides[t].out_order,
-                bed: self.sides[t].bed,
-                finals: self
-                    .fighters
-                    .iter()
-                    .filter(|f| f.team == t)
-                    .map(|f| f.finals)
-                    .sum(),
-            })
-            .collect();
-        let places = common::placements(&scores);
+        let places = self.places(ctx);
         let firsts: Vec<usize> = (0..places.len()).filter(|&t| places[t] == 1).collect();
         let winner = (firsts.len() == 1).then(|| firsts[0]);
         let first = TEAMS[firsts.first().copied().unwrap_or(0)].name;

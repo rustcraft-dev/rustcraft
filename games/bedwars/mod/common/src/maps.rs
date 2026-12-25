@@ -7,7 +7,7 @@
 //! pack, `maps/<name>.ron`, which the tests check is the code's (`UPDATE_MAP=1` writes them
 //! again).
 //!
-//! Every map has the same eight slots of bases, two on each side of the middle (`side` blocks
+//! Every map has the same eight slots of bases, two on each side of the middle (`SIDE` blocks
 //! either way of its axis), each facing the middle; slot `t` is turned from slot `t - 2` by a
 //! quarter turn about the middle, so that the slots 0 and 1 face each other across it (a duel)
 //! and the slots 0 to 3 make a square (four teams), and the map turns into itself by a quarter
@@ -27,6 +27,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::OnceLock;
 
+use crate::presentation::mix;
 use crate::{
     Base, Team, BASE_BACK, BASE_FRONT, BASE_HALF, BED_AT, CRYSTAL_PAD, DEPTH, DIAMOND_PAD, FEET_Y,
     FORGE_AT, FORGE_PAD, GALLERY_HALF, GALLERY_Y, MAP_AT, MAP_SIZE, SHOP_AT, SURFACE_Y, TEAMS,
@@ -142,10 +143,9 @@ pub struct Theme {
     pub stall: &'static str,
     pub stall_post: &'static str,
     pub stall_roof: &'static str,
-    /// The dais of the middle and its steps; the glass of the gallery.
+    /// The dais of the middle and its steps.
     pub dais: &'static str,
     pub dais_stairs: &'static str,
-    pub glass: &'static str,
     /// The flowers sown in beds and on the grass, none on a map without.
     pub flora: &'static [&'static str],
 }
@@ -160,16 +160,19 @@ pub struct MapDef {
     pub goal: &'static str,
     pub style: Style,
     pub theme: Theme,
-    /// How far the middle of each base is from the middle of the map along its axis, and how
-    /// far to the side of the axis the two bases of a side are.
+    /// How far the middle of each base is from the middle of the map along its axis.
     pub base_distance: i32,
-    pub side: i32,
     pub middle: Shape,
-    /// The islands of diamonds: on the diagonals, `diamond_at` out each way, `diamond_radius`
-    /// wide.
+    /// The islands of diamonds: on the diagonals, `diamond_at` out each way.
     pub diamond_at: i32,
-    pub diamond_radius: f32,
 }
+
+/// How far to the side of the axis the two bases of a side are.
+const SIDE: i32 = 12;
+/// How wide the islands of diamonds are.
+const DIAMOND_RADIUS: f32 = 5.2;
+/// The glass of the gallery.
+pub(crate) const GALLERY_GLASS: &str = "glass";
 
 /// The height of the dais of the middle, whose top holds the crystal pad.
 pub const DAIS: i32 = 2;
@@ -207,14 +210,11 @@ const FORGE: MapDef = MapDef {
         stall_roof: "acacia_planks",
         dais: "polished_basalt",
         dais_stairs: "slate_stairs",
-        glass: "glass",
         flora: &[],
     },
     base_distance: 44,
-    side: 12,
     middle: Shape::Octagon { half: 14, cut: 4 },
     diamond_at: 33,
-    diamond_radius: 5.2,
 };
 
 const ORCHARD: MapDef = MapDef {
@@ -250,14 +250,11 @@ const ORCHARD: MapDef = MapDef {
         stall_roof: "thatch",
         dais: "hewn_stone",
         dais_stairs: "hewn_stone_stairs",
-        glass: "glass",
         flora: &["dandelion", "poppy", "heather", "fern", "tall_grass"],
     },
     base_distance: 44,
-    side: 12,
     middle: Shape::Round { radius: 15.5 },
     diamond_at: 33,
-    diamond_radius: 5.2,
 };
 
 const GLACIER: MapDef = MapDef {
@@ -293,14 +290,11 @@ const GLACIER: MapDef = MapDef {
         stall_roof: "snow",
         dais: "polished_limestone",
         dais_stairs: "limestone_stairs",
-        glass: "glass",
         flora: &[],
     },
     base_distance: 43,
-    side: 12,
     middle: Shape::Octagon { half: 13, cut: 2 },
     diamond_at: 32,
-    diamond_radius: 5.2,
 };
 
 /// The maps, the first laid when the mod starts.
@@ -321,20 +315,12 @@ pub fn pick(choice: &str, seed: u64, last: usize) -> usize {
     })
 }
 
-/// A number from `seed`, the same for the same seed (splitmix64).
-fn mix(seed: u64) -> u64 {
-    let mut z = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^ (z >> 31)
-}
-
 impl MapDef {
     /// The eight slots of the bases: slot `t + 2` is slot `t` a quarter turn on ((x, z) to
     /// (-z, x)), the slots 0 and 1 face each other, 0 to 3 make a square, 4 to 7 the other base
     /// of each side.
     pub fn bases(&self) -> [Base; 8] {
-        let (d, s) = (self.base_distance, self.side);
+        let (d, s) = (self.base_distance, SIDE);
         let base = |centre, out| Base { centre, out };
         [
             base([-d, -s], [-1, 0]),
@@ -403,16 +389,8 @@ impl MapDef {
         self.diamond_islands().into_iter().find_map(|[cx, cz]| {
             let (dx, dz) = (x - cx, z - cz);
             let d = ((dx * dx + dz * dz) as f32).sqrt();
-            (d <= self.diamond_radius).then_some(([dx, dz], self.diamond_radius - d))
+            (d <= DIAMOND_RADIUS).then_some(([dx, dz], DIAMOND_RADIUS - d))
         })
-    }
-
-    /// Whether the column `(x, z)` has the top of an island: a base, the middle or an island of
-    /// diamonds. What a bridge goes to.
-    pub fn ground(&self, x: i32, z: i32) -> bool {
-        self.bases().iter().any(|base| base.holds(x, z))
-            || self.middle_inside(x, z).is_some()
-            || self.diamond_inside(x, z).is_some()
     }
 }
 
@@ -1018,7 +996,7 @@ fn lay_middle(built: &mut Built, map: &MapDef) {
 /// around it.
 fn lay_diamonds(built: &mut Built, map: &MapDef, [cx, cz]: [i32; 2]) {
     let theme = &map.theme;
-    let reach = map.diamond_radius.ceil() as i32;
+    let reach = DIAMOND_RADIUS.ceil() as i32;
     for dx in -reach..=reach {
         for dz in -reach..=reach {
             let (x, z) = (cx + dx, cz + dz);
@@ -1060,7 +1038,7 @@ fn lay_gallery(built: &mut Built, theme: &Theme) {
         for z in -half..=half {
             let ring = x.abs().max(z.abs());
             let floor = match ring {
-                0 | 1 => theme.glass,
+                0 | 1 => GALLERY_GLASS,
                 _ if ring == half => theme.trim,
                 _ => theme.path,
             };
@@ -1091,26 +1069,22 @@ fn lay_gallery(built: &mut Built, theme: &Theme) {
                 }
             } else {
                 built.put([x, GALLERY_Y + 1, z], theme.wall);
-                built.put([x, GALLERY_Y + 2, z], theme.glass);
-                built.put([x, GALLERY_Y + 3, z], theme.glass);
+                built.put([x, GALLERY_Y + 2, z], GALLERY_GLASS);
+                built.put([x, GALLERY_Y + 3, z], GALLERY_GLASS);
             }
         }
     }
 }
 
 /// The marks of the saved map of `map`, from its lowest corner: the gallery, the middle (the
-/// crystal pad's drops), each island of diamonds (`diamond<k>`), and each slot's bed, spawn,
-/// shopkeeper, keeper of the upgrades and forge (`bed<t>`, `spawn<t>`, `shop<t>`,
-/// `upgrades<t>`, `forge<t>`).
+/// crystal pad's drops), and each slot's bed, spawn, shopkeeper, keeper of the upgrades and forge
+/// (`bed<t>`, `spawn<t>`, `shop<t>`, `upgrades<t>`, `forge<t>`).
 pub fn marks(map: &MapDef) -> BTreeMap<String, [i32; 3]> {
     let local = |[x, y, z]: [i32; 3]| [x - MAP_AT[0], y - MAP_AT[1], z - MAP_AT[2]];
     let feet = |[x, y, z]: [f32; 3]| [x.floor() as i32, y as i32, z.floor() as i32];
     let mut marks = BTreeMap::new();
     marks.insert("middle".to_string(), local(feet(map.crystal_drop())));
     marks.insert("gallery".to_string(), local(feet(WAITING_SPAWN)));
-    for (k, drop) in map.diamond_drops().into_iter().enumerate() {
-        marks.insert(format!("diamond{k}"), local(feet(drop)));
-    }
     for (t, base) in map.bases().iter().enumerate() {
         marks.insert(format!("bed{t}"), local(base.bed()[0]));
         marks.insert(format!("spawn{t}"), local(feet(base.spawn())));
@@ -1121,23 +1095,6 @@ pub fn marks(map: &MapDef) -> BTreeMap<String, [i32; 3]> {
         marks.insert(format!("ender{t}"), local(base.ender_chest()));
     }
     marks
-}
-
-/// Every block of `map`, by its cell in the world, in the order of the saved map (x, then z,
-/// then y).
-pub fn cells(map: &MapDef) -> Vec<([i32; 3], Block)> {
-    let built = build(map);
-    let mut cells = Vec::new();
-    for y in MAP_AT[1]..MAP_AT[1] + MAP_SIZE[1] {
-        for z in MAP_AT[2]..MAP_AT[2] + MAP_SIZE[2] {
-            for x in MAP_AT[0]..MAP_AT[0] + MAP_SIZE[0] {
-                if let Some(block) = built.get([x, y, z]) {
-                    cells.push(([x, y, z], block));
-                }
-            }
-        }
-    }
-    cells
 }
 
 /// `map` as the saved map of the pack, `maps/<name>.ron` (`docs/MODS.md`, "Saved maps"): its

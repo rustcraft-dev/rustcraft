@@ -35,8 +35,8 @@
 use std::collections::BTreeMap;
 
 use common::tactics::{
-    deal_plans, layers, raid_rest, shell, shop_stand, still, wish, Column, Crew, Ease, Kit, Level,
-    Needs, Plan, Role, Still, Stuff, Ways,
+    deal_plans, layers, raid_rest, shell, shop_stand, wish, Column, Crew, Ease, Kit, Level, Needs,
+    Plan, Role, Still, Stuff, Ways,
 };
 use common::{Resource, Ware, FEET_Y, SURFACE_Y, TEAMS};
 use rustcraft_minigame_kit::bot_ai::{self, BotMind, Difficulty};
@@ -192,8 +192,6 @@ struct Mind {
 enum Step {
     Go(Orders),
     Arrived,
-    /// A hole ahead, and nothing to lay in it.
-    Short,
     Lost,
 }
 
@@ -1001,8 +999,9 @@ impl BedWars {
             .filter(|(_, c)| self.bots.by_people.get(c) != Some(&team))
             .min_by(|a, b| a.0.total_cmp(&b.0))?
             .1;
+        let begun = mind.dig.is_some_and(|(at, ..)| at == cell);
         let orders = self.dig(ctx, index, feet, mind, kit, cell);
-        self.bots.tally[team].cuts += u32::from(orders.is_some());
+        self.bots.tally[team].cuts += u32::from(orders.is_some() && !begun);
         orders
     }
 
@@ -1034,7 +1033,10 @@ impl BedWars {
         if [stand[0], stand[2]] == [cell[0], cell[2]] {
             return None;
         }
-        if mind.dig.is_none_or(|(at, ..)| at != cell) {
+        if mind
+            .dig
+            .is_none_or(|(at, _, until)| at != cell || now >= until)
+        {
             mind.dig = Some((cell, stand, now + 100));
         }
         self.hold_tool(ctx, index, mind, kit);
@@ -1175,7 +1177,7 @@ impl BedWars {
                 (kit.clay, item(TEAMS[team].clay)),
             ];
             let Some(&(_, block)) = blocks.iter().find(|(count, _)| *count > 0) else {
-                return Step::Short;
+                return Step::Lost;
             };
             // a look over the void before the first block, as a person does
             let until = *mind
@@ -1296,7 +1298,7 @@ impl BedWars {
                         None => bot_ai::go_to(on_level(to), false),
                     })
                 }
-                Step::Short | Step::Lost => None,
+                Step::Lost => None,
             };
         }
         let bed = self.base(target).bed();
@@ -1308,7 +1310,7 @@ impl BedWars {
             return match self.travel(ctx, index, feet, mind, kit, middle, 6, now) {
                 Step::Go(orders) => Some(orders),
                 Step::Arrived => Some(bot_ai::go_to(on_level(middle), false)),
-                Step::Short | Step::Lost => None,
+                Step::Lost => None,
             };
         }
         self.assault(ctx, index, feet, [x, y, z], mind, kit, target, now)
@@ -1418,9 +1420,8 @@ impl BedWars {
                 for y in 0..=2 {
                     for z in -5..=5 {
                         let c = [bed[0][0] + x, bed[0][1] + y, bed[0][2] + z];
-                        let free = self.footing(c) == Footing::Open
-                            && still(self.map(), c) == Still::Open
-                            && !common::protected(self.map(), c);
+                        let free =
+                            self.footing(c) == Footing::Open && !common::protected(self.map(), c);
                         if free && near(&c) <= 5 {
                             cells.push(c);
                         }
@@ -1575,7 +1576,7 @@ impl BedWars {
                 mind.watch.rest(now);
                 Some(bot_ai::go_to(at, false))
             }
-            Step::Short | Step::Lost => {
+            Step::Lost => {
                 mind.errand_at = now + 10 * 20;
                 None
             }
@@ -1645,7 +1646,7 @@ impl BedWars {
                 return Some(orders);
             }
             if plan.hard_heart(level) && kit.copper == 0 {
-                needs.copper = needs.copper.max(self.soft_heart(team));
+                needs.copper = needs.copper.max(self.soft_cells(team).len() as u32);
             }
         }
         // whether it is its time to go out
@@ -1825,10 +1826,6 @@ impl BedWars {
             })
             .map(|(cell, _)| cell)
             .collect()
-    }
-
-    fn soft_heart(&self, team: usize) -> u32 {
-        self.soft_cells(team).len() as u32
     }
 
     /// Takes a wool of the heart of its shell out, for the copper it holds.
