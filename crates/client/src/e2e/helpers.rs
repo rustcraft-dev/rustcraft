@@ -22,6 +22,7 @@ use crate::player::PlayerBody;
 use crate::state::GameState;
 use crate::ui::menus::solo::dialogs::NEW_WORLD_TITLE;
 use crate::ui::menus::MenuState;
+use crate::world::clouds::Clouds;
 
 /// A client on the main menu, with an empty game folder.
 #[track_caller]
@@ -146,9 +147,14 @@ impl Harness {
         }
     }
 
-    /// Takes the camera from the player: it is placed by hand from now on.
+    /// Takes the camera from the player: it is placed by hand from now on. Once the clouds are
+    /// built: they are built around the camera of the player only, and would never come.
     #[track_caller]
     pub fn take_the_camera(&mut self) -> Entity {
+        self.wait_until("the clouds", SERVER, |w| {
+            w.try_query::<&Clouds>()
+                .is_none_or(|mut clouds| clouds.iter(w).all(Clouds::are_built))
+        });
         let world = self.world_mut();
         let camera = world
             .query_filtered::<Entity, With<CameraController>>()

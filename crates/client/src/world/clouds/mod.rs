@@ -100,11 +100,21 @@ pub struct Clouds {
     /// The style, the centre cells and the radius, in cells, of the window the mesh holds, and
     /// whether it holds the cells of every weather (`cloud_mesh_around`).
     window: Option<CloudWindow>,
-    /// The mesh of the window to show next, being built on the async compute pool: a mesh of
-    /// a large reach took up to 6.6 ms, which held back the frame each time the camera changed
-    /// cell. The mesh shown stays until it is done, a frame or two later, which the window's
-    /// margin of a cell covers.
+    /// The mesh of the window to show next, being built beside the frames: a mesh of a large
+    /// reach took up to 6.6 ms, which held back the frame each time the camera changed cell. It
+    /// goes ahead of the meshes of the chunks (`frame_work::spawn_first`): behind them and the
+    /// pipelines being compiled, the clouds of a world just entered came over a minute late on a
+    /// busy machine. The mesh shown stays until it is done, a frame or two later, which the
+    /// window's margin of a cell covers.
     building: Option<(CloudWindow, Work<Option<Mesh>>)>,
+}
+
+#[cfg(test)]
+impl Clouds {
+    /// Whether the mesh last asked for is shown: none is being built.
+    pub fn are_built(&self) -> bool {
+        self.window.is_some() && self.building.is_none()
+    }
 }
 
 /// What the shaders need to cast the shadows of the clouds of a clear sky on the ground
@@ -302,10 +312,9 @@ fn rebuild_clouds_system(
             .is_none_or(|(building, _)| *building != window)
         {
             let (style, centres, radius, banded) = window.clone();
-            let task =
-                frame_work::spawn(
-                    async move { cloud_mesh_around(style, &centres, radius, banded) },
-                );
+            let task = frame_work::spawn_first(async move {
+                cloud_mesh_around(style, &centres, radius, banded)
+            });
             clouds.building = Some((window.clone(), task));
         }
         let Some(built) = clouds
