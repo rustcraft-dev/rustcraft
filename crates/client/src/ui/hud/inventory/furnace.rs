@@ -23,6 +23,7 @@ use shared::world::{BlockId, ChunkMap, Furnace, Station};
 use super::setup::icon;
 use super::{FurnaceRow, InventoryCell};
 use crate::ui::theme;
+use crate::ui::widgets::set_display;
 use crate::ui::widgets::slot::{slot, slot_node, SLOT_SIZE};
 use crate::ui::widgets::tooltip::Tooltip;
 use crate::visibility::shown_if;
@@ -387,14 +388,7 @@ pub fn display_room_line_system(
         FurnaceKind::of(inventory.chest_map(&world_map.blocks), at) == FurnaceKind::AirGenerator
     });
     for (_, mut node) in &mut lines {
-        let wanted = if open.is_some() {
-            Display::Flex
-        } else {
-            Display::None
-        };
-        if node.display != wanted {
-            node.display = wanted;
-        }
+        set_display(&mut node, open.is_some());
     }
     let Some(at) = open else {
         *frames = 0;
@@ -437,20 +431,13 @@ pub fn display_furnace_system(
     let kind = inventory.open_furnace.map_or(FurnaceKind::Furnace, |at| {
         FurnaceKind::of(inventory.chest_map(&world_map.blocks), at)
     });
-    let display = |shown: bool| if shown { Display::Flex } else { Display::None };
     for (cell, mut node) in &mut cells {
         if [FURNACE_INPUT_SLOT, FURNACE_FUEL_SLOT, FURNACE_OUTPUT_SLOT].contains(&cell.id) {
-            let wanted = display(kind.shows_slot(cell.id));
-            if node.display != wanted {
-                node.display = wanted;
-            }
+            set_display(&mut node, kind.shows_slot(cell.id));
         }
     }
     for (&gauge, mut accessible, children, mut frame) in &mut gauges {
-        let wanted = display(kind.shows_gauge(gauge));
-        if frame.display != wanted {
-            frame.display = wanted;
-        }
+        set_display(&mut frame, kind.shows_gauge(gauge));
         let shown = gauge.shown(&furnace, kind.station().work_ticks());
         let full = gauge.texels();
         let value = f64::from(shown.width() * shown.height()) / f64::from(full.x * full.y) * 100.0;

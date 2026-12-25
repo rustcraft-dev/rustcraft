@@ -14,6 +14,7 @@ use super::{spawn_cut, text, Words};
 use crate::i18n::{tr, trf};
 use crate::ui::theme;
 use crate::ui::widgets::progress::{progress_bar_filled, ProgressBar};
+use crate::ui::widgets::set_display;
 
 /// The side of the box of a step.
 const BOX: f32 = 12.0;
@@ -124,14 +125,7 @@ pub(super) fn update_plan(
         .map(|entry| (entry.step.text.clone(), threads.step_state(entry)))
         .collect();
     for (mut view, mut node) in &mut views {
-        let display = if plan.is_empty() {
-            Display::None
-        } else {
-            Display::Flex
-        };
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(&mut node, !plan.is_empty());
         let done = wanted.iter().filter(|(_, state)| *state == StepState::Done);
         let count = trf(
             "claude.plan.count",
@@ -245,16 +239,10 @@ pub fn show_bar(
     let Ok((mut value, mut node)) = bars.get_mut(bar) else {
         return;
     };
-    let display = match progress {
-        Some(part) => {
-            if value.0 != part {
-                value.0 = part;
-            }
-            Display::Flex
+    if let Some(part) = progress {
+        if value.0 != part {
+            value.0 = part;
         }
-        None => Display::None,
-    };
-    if node.display != display {
-        node.display = display;
     }
+    set_display(&mut node, progress.is_some());
 }

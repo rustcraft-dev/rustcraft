@@ -43,8 +43,8 @@ use crate::ui::widgets::dialog::{
     close_dialog, spawn_form_dialog, CloseRequest, Dialog, DialogSubmit,
 };
 use crate::ui::widgets::hints::Hint;
-use crate::ui::widgets::raised_bevel;
 use crate::ui::widgets::text_field::{spawn_text_field, value_of, TextField};
+use crate::ui::widgets::{raised_bevel, set_display};
 use crate::world::solar::SolarSight;
 use crate::world::{BlockChanged, ChunkLoadEvent, ClientWorldMap};
 
@@ -369,15 +369,8 @@ fn show_held_map(
 ) {
     let held = held_map(&inventory, hotbar.single().ok());
     let map = held.and_then(|id| Some((id, cartography.maps.get(&id)?.corner())));
-    let display = if map.is_some() {
-        Display::Flex
-    } else {
-        Display::None
-    };
     for mut node in &mut roots {
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(&mut node, map.is_some());
     }
     let Some((id, corner)) = map else {
         return;

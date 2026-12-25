@@ -40,6 +40,7 @@ use crate::ui::hud::inventory::bound_key;
 use crate::ui::hud::party::spawn_party_panel;
 use crate::ui::hud::{SpawnHud, UIMode};
 use crate::ui::theme;
+use crate::ui::widgets::set_display;
 use crate::world::power::meter::{energy_of, power, share, status_colour};
 use crate::world::{ClientWorldMap, GraphicsSettings, ShaderQuality};
 
@@ -754,14 +755,7 @@ fn write_card(
     let Ok((root, mut node)) = root.single_mut() else {
         return;
     };
-    let display = if view.on {
-        Display::Flex
-    } else {
-        Display::None
-    };
-    if node.display != display {
-        node.display = display;
-    }
+    set_display(&mut node, view.on);
     if !view.on || !view.is_changed() {
         return;
     }

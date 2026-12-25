@@ -13,6 +13,7 @@ use super::threads::{ClaudeThreads, View};
 use crate::ui::assets::FONT_PATH;
 use crate::ui::theme;
 use crate::ui::widgets::button::{small_button, ButtonVariant};
+use crate::ui::widgets::set_display;
 
 /// The row of the suggestions, over the field that writes to Claude.
 #[derive(Component, Default)]
@@ -64,11 +65,7 @@ fn fill_chips(
         }
         chips.shown.clone_from(&threads.chips);
         commands.entity(row).despawn_related::<Children>();
-        node.display = if chips.shown.is_empty() {
-            Display::None
-        } else {
-            Display::Flex
-        };
+        set_display(&mut node, !chips.shown.is_empty());
         let font = assets.load(FONT_PATH);
         for chip in &chips.shown {
             let button = small_button(&mut commands, chip, ButtonVariant::Default, &font);

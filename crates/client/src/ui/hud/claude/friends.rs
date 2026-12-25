@@ -15,6 +15,7 @@ use crate::i18n::{tr, trf};
 use crate::ui::assets::FONT_PATH;
 use crate::ui::theme;
 use crate::ui::widgets::button::{small_button, ButtonVariant};
+use crate::ui::widgets::set_display;
 
 /// The friends in the list of the threads, hidden while there is none.
 #[derive(Component, Default)]
@@ -99,11 +100,7 @@ fn fill_friends(
             .and_then(|entity| buttons.get(entity).ok())
             .map(|button| button.0.clone());
         commands.entity(section).despawn_related::<Children>();
-        node.display = if friends.shown.is_empty() {
-            Display::None
-        } else {
-            Display::Flex
-        };
+        set_display(&mut node, !friends.shown.is_empty());
         let font: Handle<Font> = assets.load(FONT_PATH);
         commands.spawn((
             text(

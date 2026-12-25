@@ -58,7 +58,7 @@ use crate::ui::widgets::hints::{Hint, HINT_BAR_HEIGHT};
 use crate::ui::widgets::list::{
     cards_of, spawn_list_card, spawn_scroll_list, CardSelected, WheelStep,
 };
-use crate::ui::widgets::raised_bevel;
+use crate::ui::widgets::{raised_bevel, set_display};
 use crate::world::GraphicsSettings;
 use dialogs::{
     open_add_server_dialog, open_edit_server_dialog, open_remove_server_dialog, ServersChanged,
@@ -753,11 +753,7 @@ type ErrorLines<'w, 's> = Query<
 /// `None`.
 fn show_server_error(errors: &mut ErrorLines, message: Option<(String, Color)>) {
     for (mut text, mut color, mut node) in errors.iter_mut() {
-        node.display = if message.is_some() {
-            Display::Flex
-        } else {
-            Display::None
-        };
+        set_display(&mut node, message.is_some());
         let (content, tint) = message.clone().unwrap_or((String::new(), theme::danger()));
         text.0 = content;
         color.0 = tint;
@@ -885,7 +881,7 @@ fn show_changed_servers(
         }
     };
     for mut pane in &mut panes {
-        pane.display = if shown { Display::Flex } else { Display::None };
+        set_display(&mut pane, shown);
     }
     // a hidden button would still take Tab
     for mut tab_index in &mut actions {

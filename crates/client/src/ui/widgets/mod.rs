@@ -44,6 +44,14 @@ pub(super) fn sunken_bevel() -> BorderColor {
     theme::sunken_border()
 }
 
+/// Shows `node`, or takes it out of the layout.
+pub(crate) fn set_display(node: &mut Mut<Node>, shown: bool) {
+    let display = if shown { Display::Flex } else { Display::None };
+    if node.display != display {
+        node.display = display;
+    }
+}
+
 pub fn widgets_plugin(app: &mut App) {
     // `add_client` inserts the saved settings; this is for apps that do not
     app.init_resource::<InterfaceSettings>();

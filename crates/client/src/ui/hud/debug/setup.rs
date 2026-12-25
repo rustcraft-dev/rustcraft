@@ -7,6 +7,7 @@ use crate::ui::hud::corner::TopLeftColumn;
 use crate::ui::hud::UIMode;
 use crate::ui::theme;
 use crate::ui::widgets::parked::ParkWhileHidden;
+use crate::ui::widgets::set_display;
 use bevy::prelude::*;
 
 /// Marker to find the container entity so we can show/hide the FPS counter
@@ -798,14 +799,7 @@ pub fn lay_out_debug_overlay(
 /// Lays out the parts of the overlay of its mode, and takes the others out.
 pub fn show_debug_mode(mode: Res<DebugMode>, mut parts: Query<(&ModePart, &mut Node)>) {
     for (ModePart(modes), mut node) in &mut parts {
-        let display = if modes.contains(&mode) {
-            Display::Flex
-        } else {
-            Display::None
-        };
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(&mut node, modes.contains(&mode));
     }
 }
 

@@ -28,9 +28,9 @@ use crate::ui::hud::flight::{body_of, name_of};
 use crate::ui::hud::mount::decimal;
 use crate::ui::theme;
 use crate::ui::widgets::button::{set_label, small_button, ButtonVariant};
-use crate::ui::widgets::raised_bevel;
 use crate::ui::widgets::segmented::{spawn_segmented, SegmentChange, Segmented};
 use crate::ui::widgets::slider::{spawn_slider, SliderField, SliderScale};
+use crate::ui::widgets::{raised_bevel, set_display};
 use crate::vehicles::pilot::Pilot;
 use crate::world::solar::{Sight, SolarSight};
 use crate::world::vault_look::solar::ball::BallBakes;
@@ -700,15 +700,8 @@ pub fn run_the_days(
     let Some(mut map) = map else {
         return;
     };
-    let display = if map.view == MapView::Plan {
-        Display::None
-    } else {
-        Display::Flex
-    };
     for mut pane in &mut panes {
-        if pane.display != display {
-            pane.display = display;
-        }
+        set_display(&mut pane, map.view != MapView::Plan);
     }
     if panes.is_empty() || map.view == MapView::Plan {
         return;
@@ -1288,10 +1281,7 @@ pub fn tell_the_body(
             ),
             _ => true,
         };
-        let display = if shows { Display::Flex } else { Display::None };
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(&mut node, shows);
         if *said == Some(now) {
             continue;
         }

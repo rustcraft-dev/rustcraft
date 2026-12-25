@@ -75,12 +75,12 @@ use crate::ui::widgets::list::{
 use crate::ui::widgets::segmented::{spawn_segmented, SegmentChange, Segmented};
 use crate::ui::widgets::shortened::Shortened;
 use crate::ui::widgets::soft_keyboard::Keyboard;
-use crate::ui::widgets::sunken_bevel;
 use crate::ui::widgets::switch::{switch, Switch, SwitchChange};
 use crate::ui::widgets::tabs::{spawn_tabs, TabButton, TabChange, Tabs};
 use crate::ui::widgets::text_field::{
     spawn_text_field, value_of, Cancel, FieldError, Submit, TextField,
 };
+use crate::ui::widgets::{set_display, sunken_bevel};
 
 /// The width of the drawer, less in a window that is narrower.
 pub const DRAWER_WIDTH: f32 = 392.0;
@@ -368,11 +368,8 @@ impl Paint<'_, '_> {
 
     /// Shows the box `entity`, or leaves it out of the layout.
     fn display(&mut self, entity: Entity, shown: bool) {
-        let wanted = if shown { Display::Flex } else { Display::None };
         if let Ok(mut node) = self.nodes.get_mut(entity) {
-            if node.display != wanted {
-                node.display = wanted;
-            }
+            set_display(&mut node, shown);
         }
     }
 }
@@ -2136,7 +2133,7 @@ fn show_more(
         .entity(host)
         .entry::<Node>()
         .and_modify(move |mut node| {
-            node.display = if shown { Display::Flex } else { Display::None };
+            set_display(&mut node, shown);
         });
     let Some(model) = model else {
         return (None, Vec::new());

@@ -26,6 +26,7 @@ use bevy::{
 
 use super::{focus::FocusRing, raised_bevel, sunken_bevel};
 use crate::ui::theme;
+use crate::ui::widgets::set_display;
 
 /// The width of the scrollbar of a list.
 pub const SCROLLBAR_WIDTH: f32 = 8.0;
@@ -477,14 +478,7 @@ pub(crate) fn hide_idle_scrollbars(
         };
         // as the scrollbar widget measures it, with half a pixel for the rounding
         let visible = area.size().y - area.scrollbar_size.y;
-        let display = if area.content_size().y > visible + 0.5 {
-            Display::Flex
-        } else {
-            Display::None
-        };
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(&mut node, area.content_size().y > visible + 0.5);
     }
 }
 

@@ -63,7 +63,7 @@ use crate::ui::widgets::switch::{spawn_switch, SwitchChange};
 use crate::ui::widgets::text_field::{
     set_text, spawn_text_field, Cancel as FieldCancel, Submit, TextField,
 };
-use crate::ui::widgets::{raised_bevel, sunken_bevel};
+use crate::ui::widgets::{raised_bevel, set_display, sunken_bevel};
 
 use super::interface::spawn_row;
 use super::{spawn_hints, CloseSettings, SettingsRoot};
@@ -1311,11 +1311,8 @@ fn filter_rows(
             .queue(set_label(&context_heading(unfolded)));
     }
     let mut show = |entity: Entity, shown: bool| {
-        let display = if shown { Display::Flex } else { Display::None };
         if let Ok(mut node) = nodes.get_mut(entity) {
-            if node.display != display {
-                node.display = display;
-            }
+            set_display(&mut node, shown);
         }
     };
     for (entity, row) in &rows {

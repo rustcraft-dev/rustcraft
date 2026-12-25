@@ -15,6 +15,8 @@ use crate::state::KeyMap;
 use crate::ui::hud::corner::TopRightColumn;
 use crate::ui::settings::{write_interface_settings, FpsCounterChoice, InterfaceSettings};
 use crate::ui::theme;
+use crate::ui::widgets::set_display;
+use crate::visibility::shown_if;
 
 /// The time a bar of the graph covers, in ms. A bar shows the worst frame of its time, so that
 /// no stutter is averaged away, and many frames share a bar at a high frame rate.
@@ -273,26 +275,13 @@ pub fn show_fps_counter(
     mut graphs: Query<&mut Node, (With<FpsGraph>, Without<FpsCounter>)>,
 ) {
     // Hidden too, so that its frame rate is not written (`fps_text_shown`)
-    let (shown, visibility) = if settings.fps_counter == FpsCounterChoice::Off {
-        (Display::None, Visibility::Hidden)
-    } else {
-        (Display::Flex, Visibility::Inherited)
-    };
+    let shown = settings.fps_counter != FpsCounterChoice::Off;
     for (mut node, mut counter_visibility) in &mut counters {
-        if node.display != shown {
-            node.display = shown;
-        }
-        counter_visibility.set_if_neq(visibility);
+        set_display(&mut node, shown);
+        counter_visibility.set_if_neq(shown_if(shown));
     }
-    let display = if settings.fps_counter == FpsCounterChoice::Graph {
-        Display::Flex
-    } else {
-        Display::None
-    };
     for mut node in &mut graphs {
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(&mut node, settings.fps_counter == FpsCounterChoice::Graph);
     }
 }
 

@@ -22,6 +22,7 @@ use crate::player::CurrentPlayerMarker;
 use crate::state::KeyMap;
 use crate::ui::menus::settings::controls::key_label;
 use crate::ui::theme;
+use crate::ui::widgets::set_display;
 use crate::ui::widgets::slot::{slot, ICON_SIZE, SLOT_SIZE};
 use crate::ui::widgets::tooltip::Tooltip;
 use crate::visibility::shown_if;
@@ -271,27 +272,21 @@ pub fn show_accessory_slots(
     let crafting = crafting_row
         .single()
         .is_ok_and(|node| node.display != Display::None);
-    let display = if is_open && crafting {
-        Display::Flex
-    } else {
-        Display::None
-    };
+    let shown = is_open && crafting;
     for mut node in &mut column {
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(&mut node, shown);
     }
-    let room = if display == Display::None {
-        px(theme::space_s())
-    } else {
+    let room = if shown {
         px(theme::space_s() + theme::space_m() + SLOT_SIZE)
+    } else {
+        px(theme::space_s())
     };
     for mut node in &mut dialog {
         if node.padding.right != room {
             node.padding.right = room;
         }
     }
-    if display == Display::None {
+    if !shown {
         return;
     }
     let creative = player

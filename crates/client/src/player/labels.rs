@@ -26,6 +26,7 @@ use crate::state::GameState;
 use crate::ui::assets::FONT_PATH;
 use crate::ui::menus::profile::{level_label, PlayerLevels};
 use crate::ui::theme;
+use crate::ui::widgets::set_display;
 use crate::world::chart::WorldChart;
 use crate::world::rendering::render_scale::to_window;
 use crate::world::ClientWorldMap;
@@ -527,11 +528,8 @@ pub fn paint_plates_system(
             (parts.marker, look.tier == Tier::Far),
         ];
         for (entity, shown) in shown {
-            let display = if shown { Display::Flex } else { Display::None };
             if let Ok(mut node) = nodes.get_mut(entity) {
-                if node.display != display {
-                    node.display = display;
-                }
+                set_display(&mut node, shown);
             }
         }
         // a player of a team wears its side's colour under its plate, on its tick and its diamond

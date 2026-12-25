@@ -13,6 +13,7 @@ use crate::friends::Friends;
 use crate::i18n::{tr, trf};
 use crate::ui::menus::friends::OpenFriendsPanel;
 use crate::ui::theme;
+use crate::ui::widgets::set_display;
 
 /// The label of the button.
 pub const FRIENDS_LABEL: &str = "home.friends";
@@ -145,11 +146,7 @@ fn show_the_friends(
             };
         }
         if let Ok(mut node) = nodes.get_mut(parts.online) {
-            node.display = if online.is_some() {
-                Display::Flex
-            } else {
-                Display::None
-            };
+            set_display(&mut node, online.is_some());
         }
         if let Some(online) = online {
             for child in children.iter_descendants(parts.online) {
@@ -159,11 +156,7 @@ fn show_the_friends(
             }
         }
         if let Ok(mut node) = nodes.get_mut(parts.waiting) {
-            node.display = if waiting > 0 {
-                Display::Flex
-            } else {
-                Display::None
-            };
+            set_display(&mut node, waiting > 0);
         }
         if let Ok(mut text) = texts.get_mut(parts.waiting_text) {
             text.0 = if waiting > 0 {

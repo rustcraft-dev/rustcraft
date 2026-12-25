@@ -33,6 +33,8 @@ use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::{SpawnHud, UIMode};
 use crate::ui::theme;
 use crate::ui::widgets::parked::ParkWhileHidden;
+use crate::ui::widgets::set_display;
+use crate::visibility::shown_if;
 use crate::world::ClientWorldMap;
 
 /// How often a multimeter aimed at a device asks for its reading: every 10 world ticks.
@@ -529,15 +531,10 @@ fn show_meter_card(
     aim: Res<MeterAim>,
     mut cards: Query<(&mut Node, &mut Visibility), With<MeterCard>>,
 ) {
-    let (display, visibility) = match aim.0 {
-        Some(_) => (Display::Flex, Visibility::Inherited),
-        None => (Display::None, Visibility::Hidden),
-    };
-    for (mut node, mut shown) in &mut cards {
-        if node.display != display {
-            node.display = display;
-        }
-        shown.set_if_neq(visibility);
+    let shown = aim.0.is_some();
+    for (mut node, mut visibility) in &mut cards {
+        set_display(&mut node, shown);
+        visibility.set_if_neq(shown_if(shown));
     }
 }
 
@@ -648,10 +645,7 @@ fn write_meter_card(
                 (MeterPart::Network, Some(reading)) => reading.net.is_some(),
                 (_, None) => false,
             };
-            let display = if shown { Display::Flex } else { Display::None };
-            if node.display != display {
-                node.display = display;
-            }
+            set_display(&mut node, shown);
         }
         if let (Some(fill), Some(reading)) = (fill, reading) {
             let (part, whole) = match fill {
@@ -672,14 +666,7 @@ fn write_meter_card(
             let value = entry.map_or(0, |&(_, made, wanted, _)| if asked { wanted } else { made });
             let height = percent(value as f32 / top * 100.0);
             if asked {
-                let display = if value > 0 {
-                    Display::Flex
-                } else {
-                    Display::None
-                };
-                if node.display != display {
-                    node.display = display;
-                }
+                set_display(&mut node, value > 0);
                 if node.bottom != height {
                     node.bottom = height;
                 }

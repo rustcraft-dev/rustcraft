@@ -10,6 +10,7 @@ use crate::friends::here::{card_line, in_realm, names_line, on_official, pane_li
 use crate::friends::Friends;
 use crate::ui::assets::FONT_PATH;
 use crate::ui::theme;
+use crate::ui::widgets::set_display;
 use crate::ui::widgets::tooltip::Tooltip;
 
 /// The side of the pip before the line of a card.
@@ -116,14 +117,7 @@ fn show_friends_here(
         if here.shown.as_ref() == Some(&lines) {
             continue;
         }
-        let display = if lines.is_empty() {
-            Display::None
-        } else {
-            Display::Flex
-        };
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(&mut node, !lines.is_empty());
         // the spot may go in this frame, with the card or the pane built again: then nothing
         let (pane, shown, font) = (here.pane, lines.clone(), font.clone());
         commands

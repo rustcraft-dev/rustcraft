@@ -16,6 +16,7 @@ use crate::ui::hud::corner::TopLeftColumn;
 use crate::ui::menus::settings::controls::key_label;
 use crate::ui::theme;
 use crate::ui::widgets::hints::key_cap;
+use crate::ui::widgets::set_display;
 
 /// The width of the panel, in px.
 const PANEL_WIDTH: f32 = 360.0;
@@ -431,14 +432,7 @@ fn write_panel(
     }
     let alt = keys.pressed(KeyCode::AltLeft);
     for (row, mut node) in &mut rows {
-        let display = if row.letters == alt {
-            Display::Flex
-        } else {
-            Display::None
-        };
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(&mut node, row.letters == alt);
     }
 }
 

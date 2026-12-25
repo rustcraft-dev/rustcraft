@@ -51,7 +51,7 @@ use crate::ui::widgets::list::{
     cards_of, spawn_list_card, spawn_scroll_list, CardSelected, WheelStep,
 };
 use crate::ui::widgets::toast::{show_toast, ToastKind};
-use crate::ui::widgets::{raised_bevel, sunken_bevel};
+use crate::ui::widgets::{raised_bevel, set_display, sunken_bevel};
 use dialogs::{
     open_cloud_conflict_dialog, open_delete_world_dialog, open_rename_dialog, WorldsChanged,
     NEW_WORLD_TITLE,
@@ -690,14 +690,7 @@ fn show_actions(
     for (action, mut tab_index, mut node) in actions.iter_mut() {
         let visible = shown.is_some_and(|shown| shown.shows(*action));
         tab_index.set_if_neq(TabIndex(if visible { 0 } else { -1 }));
-        let display = if visible {
-            Display::Flex
-        } else {
-            Display::None
-        };
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(&mut node, visible);
     }
 }
 
@@ -806,11 +799,7 @@ fn show_world_error<F: QueryFilter>(
     message: Option<String>,
 ) {
     for (mut text, mut node) in errors.iter_mut() {
-        node.display = if message.is_some() {
-            Display::Flex
-        } else {
-            Display::None
-        };
+        set_display(&mut node, message.is_some());
         text.0 = message.as_deref().map(tr).unwrap_or_default().to_string();
     }
 }
@@ -898,7 +887,7 @@ fn show_changed_worlds(
         }
     };
     for mut pane in &mut panes {
-        pane.display = if shown { Display::Flex } else { Display::None };
+        set_display(&mut pane, shown);
     }
     // a hidden button would still take Tab
     show_actions(&mut actions, pane);

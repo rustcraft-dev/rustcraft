@@ -13,6 +13,7 @@ use crate::i18n::{tr, trf};
 use crate::ui::menus::pause::PauseMenu;
 use crate::ui::theme;
 use crate::ui::widgets::corner_button::{spawn_corner_button, CornerButton};
+use crate::ui::widgets::set_display;
 
 /// A Claude button, with what it shows of the threads: whether one works, and how many agents do.
 #[derive(Component, Default)]
@@ -80,11 +81,7 @@ fn show_the_threads(
             };
         }
         if let Ok(mut node) = nodes.get_mut(parts.at_work) {
-            node.display = if agents > 0 {
-                Display::Flex
-            } else {
-                Display::None
-            };
+            set_display(&mut node, agents > 0);
         }
         for child in children.iter_descendants(parts.at_work) {
             if let Ok(mut text) = texts.get_mut(child) {

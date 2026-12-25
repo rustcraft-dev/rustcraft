@@ -39,6 +39,7 @@ use crate::ui::widgets::dialog::{
     spawn_form_dialog, CloseRequest, Dialog, DialogClosed, DialogPanel, DialogSubmit, FormChanged,
 };
 use crate::ui::widgets::hints::Hint;
+use crate::ui::widgets::set_display;
 use crate::ui::widgets::soft_keyboard::Keyboard;
 use crate::ui::widgets::tabs::{spawn_tabs, TabChange, Tabs};
 use crate::ui::widgets::text_field::{
@@ -606,10 +607,7 @@ fn sync_forms(
     for form in &forms {
         let mut show = |shown: bool, display: Entity, control: Entity| {
             if let Ok(mut node) = nodes.get_mut(display) {
-                let display = if shown { Display::Flex } else { Display::None };
-                if node.display != display {
-                    node.display = display;
-                }
+                set_display(&mut node, shown);
             }
             // a hidden control is no stop of the Tab key
             commands

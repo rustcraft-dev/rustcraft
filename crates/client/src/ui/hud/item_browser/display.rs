@@ -36,6 +36,7 @@ use crate::network::buffered_client::CurrentFrameInputs;
 use crate::player::CurrentPlayerMarker;
 use crate::ui::hud::{HudBottom, InventoryDialog, InventoryRoot, UIMode};
 use crate::ui::theme;
+use crate::ui::widgets::set_display;
 use crate::ui::widgets::slot::{count_label as slot_count_label, SlotCount, SlotIcon, SLOT_SIZE};
 use crate::ui::widgets::text_field::{set_text, Cancel, Submit};
 use crate::ui::widgets::toast::{show_toast, ToastKind};
@@ -240,11 +241,7 @@ pub fn filter_catalog(
         text.0 = count_label(shown, total);
     }
     for mut node in &mut no_match {
-        node.display = if shown == 0 {
-            Display::Flex
-        } else {
-            Display::None
-        };
+        set_display(&mut node, shown == 0);
     }
     for mut text in &mut message {
         text.0 = no_match_message(&state.query, state.category, only_craftable);
@@ -260,14 +257,7 @@ pub fn show_mode_footer(
     mut footers: Query<(&ModeFooter, &mut Node)>,
 ) {
     for (footer, mut node) in &mut footers {
-        let display = if footer.0 == craftable.survival {
-            Display::Flex
-        } else {
-            Display::None
-        };
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(&mut node, footer.0 == craftable.survival);
     }
 }
 
@@ -329,10 +319,7 @@ pub fn mark_craftable_items(
         }
         for child in children.iter() {
             if let Ok(mut dot) = dots.get_mut(child) {
-                let display = if now { Display::Flex } else { Display::None };
-                if dot.display != display {
-                    dot.display = display;
-                }
+                set_display(&mut dot, now);
             }
         }
     }
@@ -769,14 +756,7 @@ pub fn style_chips(
             _ => is_craftable && state.craftable,
         };
         if is_craftable {
-            let display = if craftable.survival {
-                Display::Flex
-            } else {
-                Display::None
-            };
-            if node.display != display {
-                node.display = display;
-            }
+            set_display(&mut node, craftable.survival);
         }
         let (fill, edge, mut text) = chip_look(chosen, is_craftable, hovered.get());
         // the back button reads as a button, not as a choice

@@ -35,6 +35,7 @@ use crate::state::GameState;
 use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
 use crate::ui::theme;
 use crate::ui::widgets::hints::key_cap;
+use crate::ui::widgets::set_display;
 use crate::ui::widgets::text_field::TextFieldParts;
 use crate::visibility::shown_if;
 use crate::world::rendering::climate::WorldBiomes;
@@ -596,10 +597,7 @@ fn draw_the_suggestions(
     };
     let mut display = |entity: Entity, shown: bool| {
         if let Ok(mut node) = nodes.get_mut(entity) {
-            let display = if shown { Display::Flex } else { Display::None };
-            if node.display != display {
-                node.display = display;
-            }
+            set_display(&mut node, shown);
         }
     };
     let mut span = |entity: Entity, value: &str| {

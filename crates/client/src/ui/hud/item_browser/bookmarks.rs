@@ -16,6 +16,7 @@ use super::{BookmarkBar, BookmarkRow, BookmarkSlot, CatalogShown, CatalogSlot, I
 use crate::constants::ITEM_BROWSER_PATH;
 use crate::network::session::SessionOrigin;
 use crate::ui::hud::item_name;
+use crate::ui::widgets::set_display;
 use crate::world::MaterialResource;
 use bevy::input_focus::{FocusCause, InputFocus};
 
@@ -180,14 +181,7 @@ pub fn show_shelf<S: Shelf>(
     mut commands: Commands,
 ) {
     let items = shelf.items();
-    let display = if items.is_empty() || state.view.is_some() {
-        Display::None
-    } else {
-        Display::Flex
-    };
-    if bar.display != display {
-        bar.display = display;
-    }
+    set_display(&mut bar, !items.is_empty() && state.view.is_none());
 
     let (row, children) = *row;
     let slots: Vec<(Entity, ItemId)> = children

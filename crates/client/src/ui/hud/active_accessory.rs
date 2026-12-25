@@ -26,6 +26,7 @@ use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::inventory::{item_name, key_badge, use_accessory_key, UseAccessoryKey};
 use crate::ui::hud::InventoryRoot;
 use crate::ui::theme;
+use crate::ui::widgets::set_display;
 use crate::ui::widgets::slot::{slot_node, ICON_SIZE};
 use crate::visibility::shown_if;
 use crate::world::MaterialResource;
@@ -217,11 +218,7 @@ pub fn update_active_accessory(
     }
     if let Ok(mut node) = rest.single_mut() {
         node.height = percent(100. * part);
-        node.display = if part > 0.0 {
-            Display::Flex
-        } else {
-            Display::None
-        };
+        set_display(&mut node, part > 0.0);
     }
     for mut text in &mut badge {
         if text.0 != key {

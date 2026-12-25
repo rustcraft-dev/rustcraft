@@ -26,6 +26,7 @@ use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::hints::HINT_BAR_HEIGHT;
 use crate::ui::widgets::list::{spawn_list_card, spawn_scroll_list, WheelStep};
+use crate::ui::widgets::set_display;
 use crate::ui::widgets::tabs::{spawn_tabs, TabChange, Tabs};
 use crate::ui::widgets::text_field::text_field_focused;
 use crate::ui::widgets::toast::{show_toast, ToastKind};
@@ -107,11 +108,7 @@ pub(crate) fn spawn_tab_pages(
         .observe(move |change: On<TabChange>, mut nodes: Query<&mut Node>| {
             for (index, &page) in shown.iter().enumerate() {
                 if let Ok(mut node) = nodes.get_mut(page) {
-                    node.display = if index == change.index {
-                        Display::Flex
-                    } else {
-                        Display::None
-                    };
+                    set_display(&mut node, index == change.index);
                 }
             }
         });

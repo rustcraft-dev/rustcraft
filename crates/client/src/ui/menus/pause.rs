@@ -54,6 +54,7 @@ use crate::ui::widgets::corner_button::spawn_corner;
 use crate::ui::widgets::focus::{keep_focus_inside, ArrowNav};
 use crate::ui::widgets::friends_button::{spawn_friends_button, FriendsButton};
 use crate::ui::widgets::hints::{hint_bar_of, HintBar, HINT_BAR_HEIGHT};
+use crate::ui::widgets::set_display;
 use crate::ui::widgets::text_field::text_field_focused;
 use crate::ui::widgets::toast::{show_toast, ToastKind};
 use crate::world::time::{local_clock, ClientTime, LocalHour};
@@ -555,14 +556,7 @@ fn show_friend_link_line(
         if text.0 != shown {
             text.0 = shown.to_string();
         }
-        let display = if line.is_some() {
-            Display::Flex
-        } else {
-            Display::None
-        };
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(&mut node, line.is_some());
     }
 }
 
@@ -914,14 +908,7 @@ fn show_save_state(
         (state.text(), state.color())
     });
     for mut pill in &mut pills {
-        let display = if text.is_empty() {
-            Display::None
-        } else {
-            Display::Flex
-        };
-        if pill.display != display {
-            pill.display = display;
-        }
+        set_display(&mut pill, !text.is_empty());
     }
     // the text of the pill stays plain: its dot says the state
     for mut line in &mut lines {

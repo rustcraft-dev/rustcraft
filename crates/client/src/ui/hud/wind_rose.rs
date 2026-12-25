@@ -24,6 +24,7 @@ use crate::ui::hud::mount::clear_of_the_bars;
 use crate::ui::hud::InventoryRoot;
 use crate::ui::theme;
 use crate::ui::widgets::safe_area::KeepClear;
+use crate::ui::widgets::set_display;
 use crate::vehicles::wind::{SeaWind, WIND_SPEED};
 use crate::world::ClientWorldMap;
 
@@ -386,14 +387,7 @@ pub fn update_wind_rose(
     }
     let set = vehicle.controls.forward > 0.0;
     for (line, mut node) in &mut lines {
-        let display = if shown(&reading, set, *line).is_some() {
-            Display::Flex
-        } else {
-            Display::None
-        };
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(&mut node, shown(&reading, set, *line).is_some());
     }
     for (value, mut text, mut colour) in &mut values {
         let Some((said, tint)) = shown(&reading, set, value.0) else {

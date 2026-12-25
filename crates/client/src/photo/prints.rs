@@ -23,6 +23,7 @@ use crate::state::GameState;
 use crate::ui::assets::load_font;
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::theme;
+use crate::ui::widgets::set_display;
 use crate::ui::widgets::toast::{show_toast, ToastKind};
 use crate::world::{BlockChanged, ChunkLoadEvent, ClientWorldMap};
 
@@ -361,14 +362,8 @@ pub fn show_held_print(
         .and_then(|hotbar| inventory.inner.get(&hotbar.selected))
         .and_then(photo_of);
     let picture = held.and_then(|id| prints.picture(id));
-    let display = match picture {
-        Some(_) => Display::Flex,
-        None => Display::None,
-    };
     for mut node in &mut roots {
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(&mut node, picture.is_some());
     }
     let (Some(id), Some(picture)) = (held, picture) else {
         return;

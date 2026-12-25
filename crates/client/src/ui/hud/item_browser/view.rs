@@ -39,6 +39,7 @@ use crate::ui::widgets::button::set_label;
 use crate::ui::widgets::focus::FocusRing;
 use crate::ui::widgets::hints::key_cap;
 use crate::ui::widgets::list::{ring_room, spawn_scroll_list, ScrollListParts, WheelStep};
+use crate::ui::widgets::set_display;
 use crate::ui::widgets::slot::{slot, SlotIcon, ICON_SIZE, SLOT_SIZE};
 use crate::ui::widgets::toast::{show_toast, ToastKind};
 use crate::ui::widgets::tooltip::Tooltip;
@@ -716,26 +717,12 @@ pub fn show_view(
     };
     let font = crate::ui::assets::load_font(&asset_server);
     let view = state.view;
-    let shown = if view.is_some() {
-        Display::None
-    } else {
-        Display::Flex
-    };
     for mut node in &mut parts.catalog_parts {
-        if node.display != shown {
-            node.display = shown;
-        }
+        set_display(&mut node, view.is_none());
     }
     let (panel, panel_node) = &mut *parts.panel;
     let panel = *panel;
-    let view_display = if view.is_some() {
-        Display::Flex
-    } else {
-        Display::None
-    };
-    if panel_node.display != view_display {
-        panel_node.display = view_display;
-    }
+    set_display(panel_node, view.is_some());
     for mut visibility in &mut parts.count {
         visibility.set_if_neq(shown_if(view.is_none()));
     }
@@ -932,14 +919,7 @@ pub fn style_recipe_cards(
                 .iter()
                 .any(|(ingredient, _)| *ingredient == tint.ingredient)
         });
-        let display = if lacking {
-            Display::Flex
-        } else {
-            Display::None
-        };
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(&mut node, lacking);
     }
     for (note, mut text, mut color) in &mut notes {
         let Some(recipe) = all.get(note.0 as usize) else {

@@ -24,6 +24,7 @@ use crate::ui::hud::UIMode;
 use crate::ui::theme;
 use crate::ui::widgets::hints::key_cap;
 use crate::ui::widgets::scroll::scroll_steps;
+use crate::ui::widgets::set_display;
 
 /// The focal lengths the wheel steps through, in mm: the primes of a 35 mm camera.
 pub const FOCALS: [u16; 10] = [18, 24, 28, 35, 50, 70, 85, 105, 135, 200];
@@ -597,10 +598,7 @@ pub fn draw_viewfinder(
     let raised = viewfinder.raised;
     for (part, mut node) in &mut parts {
         if *part == Part::Root {
-            let display = if raised { Display::Flex } else { Display::None };
-            if node.display != display {
-                node.display = display;
-            }
+            set_display(&mut node, raised);
         }
     }
     let Some(window) = window.single().ok().filter(|_| raised) else {
@@ -648,14 +646,7 @@ pub fn draw_viewfinder(
                 px(frame.height()),
             ),
             Part::Preview => {
-                let display = if preview.is_some() {
-                    Display::Flex
-                } else {
-                    Display::None
-                };
-                if node.display != display {
-                    node.display = display;
-                }
+                set_display(&mut node, preview.is_some());
                 // It rises from under the frame, stays, and sinks again
                 let since = preview.map_or(0.0, |(_, at)| now - at);
                 let rise = (since / 0.35).min(1.0);

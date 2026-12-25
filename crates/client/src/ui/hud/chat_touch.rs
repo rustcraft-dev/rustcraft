@@ -16,6 +16,7 @@ use crate::input::touch::{gesture, ActiveInput};
 use crate::ui::assets::FONT_PATH;
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
+use crate::ui::widgets::set_display;
 use crate::ui::widgets::text_field::{Cancel, Submit};
 
 /// The quick replies, keys of the language files.
@@ -102,15 +103,8 @@ pub(super) fn spawn_touch_chat(
 }
 
 fn show_for_the_fingers(active: Res<ActiveInput>, mut parts: Query<&mut Node, With<TouchOnly>>) {
-    let display = if active.is_touch() {
-        Display::Flex
-    } else {
-        Display::None
-    };
     for mut node in &mut parts {
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(&mut node, active.is_touch());
     }
 }
 

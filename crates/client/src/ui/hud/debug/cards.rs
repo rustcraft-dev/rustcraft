@@ -23,6 +23,7 @@ use crate::player::CurrentPlayerMarker;
 use crate::ui::hud::fps_counter::{bucket_of, frame_graph, FrameTimes, BARS};
 use crate::ui::menus::worlds::format_size;
 use crate::ui::theme;
+use crate::ui::widgets::set_display;
 use crate::world::adaptive_quality::lowered_words;
 use crate::world::materials::MaterialResource;
 use crate::world::solar::SolarSight;
@@ -418,15 +419,9 @@ pub fn write_target(
                 if icon.texture_atlas.as_ref() != Some(atlas) {
                     icon.texture_atlas = Some(atlas.clone());
                 }
-                if node.display != Display::Flex {
-                    node.display = Display::Flex;
-                }
+                set_display(&mut node, true);
             }
-            None => {
-                if node.display != Display::None {
-                    node.display = Display::None;
-                }
-            }
+            None => set_display(&mut node, false),
         }
     }
 }

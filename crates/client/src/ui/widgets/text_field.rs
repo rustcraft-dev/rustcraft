@@ -18,6 +18,7 @@ use bevy::{
 
 use super::{focus::FocusRing, sunken_bevel};
 use crate::ui::theme;
+use crate::ui::widgets::set_display;
 use crate::visibility::shown_if;
 
 /// The height of the line a field keeps for its error: one line of `theme::font_s()`.
@@ -323,15 +324,8 @@ fn show_placeholders(
     mut nodes: Query<&mut Node>,
 ) {
     for (text, parts) in &fields {
-        let display = if text.value() == "" {
-            Display::Flex
-        } else {
-            Display::None
-        };
         if let Ok(mut node) = nodes.get_mut(parts.placeholder) {
-            if node.display != display {
-                node.display = display;
-            }
+            set_display(&mut node, text.value() == "");
         }
     }
 }
@@ -363,11 +357,7 @@ fn show_errors(
                 *visibility = shown_if(error.0.is_some());
             }
         } else if let Ok(mut node) = nodes.get_mut(parts.message) {
-            node.display = if error.0.is_some() {
-                Display::Flex
-            } else {
-                Display::None
-            };
+            set_display(&mut node, error.0.is_some());
         }
     }
 }

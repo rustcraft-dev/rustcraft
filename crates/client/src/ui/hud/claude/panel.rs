@@ -42,6 +42,7 @@ use crate::ui::widgets::focus::keep_focus_inside;
 use crate::ui::widgets::hints::{hint_bar, Hint};
 use crate::ui::widgets::list::{spawn_list_card_in_slot, spawn_scroll_list, WheelStep};
 use crate::ui::widgets::progress::ProgressBar;
+use crate::ui::widgets::set_display;
 use crate::ui::widgets::text_field::{self, spawn_text_field, Cancel, Submit, TextField};
 
 /// The width of the drawer, less in a window that is narrower: that of the friends, with more
@@ -789,15 +790,7 @@ fn update_texts(
         texts.set(entity, &words);
     }
     for mut node in &mut hints {
-        show(&mut node, threads.iter().count() == 1);
-    }
-}
-
-/// Shows `node`, or takes it out of the layout.
-fn show(node: &mut Mut<Node>, shown: bool) {
-    let display = if shown { Display::Flex } else { Display::None };
-    if node.display != display {
-        node.display = display;
+        set_display(&mut node, threads.iter().count() == 1);
     }
 }
 
@@ -808,7 +801,7 @@ fn show_stops(
 ) {
     for (stop, mut node, mut index) in &mut stops {
         let working = threads.get(stop.0).is_some_and(Thread::is_working);
-        show(&mut node, working);
+        set_display(&mut node, working);
         // a hidden button would still take Tab
         let wanted = if working { 0 } else { -1 };
         if index.0 != wanted {

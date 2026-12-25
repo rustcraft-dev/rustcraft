@@ -39,6 +39,7 @@ use crate::ui::hud::InventoryRoot;
 use crate::ui::theme;
 use crate::ui::widgets::parked::ParkWhileHidden;
 use crate::ui::widgets::safe_area::KeepClear;
+use crate::ui::widgets::set_display;
 use crate::vehicles::cockpit::Cockpit;
 use crate::vehicles::pilot::{targets, Pilot, Target};
 use crate::vehicles::ships::BoosterClock;
@@ -643,14 +644,7 @@ pub fn update_flight_panel(
     let shown = Line::ALL.map(|line| reading.line(line));
     let of = |line: Line| shown[line as usize].as_ref();
     for (&line, mut node) in &mut lines {
-        let display = if of(line).is_some() {
-            Display::Flex
-        } else {
-            Display::None
-        };
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(&mut node, of(line).is_some());
     }
     for (mut text, mut colour, (label, value)) in &mut texts {
         let Some(shown) = label

@@ -20,6 +20,7 @@ use crate::ui::hud::{
     InventoryRoot, InventoryTitle, OpenTrade, TradeGrid, UIMode,
 };
 use crate::ui::theme;
+use crate::ui::widgets::set_display;
 use crate::ui::widgets::slot::{
     count_label, durability_bar, tool_wear, Slot, SlotCount, SlotDurability, SlotGem, SlotIcon,
     SlotSelected, ENCHANTED_TINT, ICON_SIZE, SLOT_SIZE,
@@ -345,14 +346,7 @@ pub fn lay_out_inventory_root(
         let Some(mut node) = node else {
             continue;
         };
-        let display = if *visibility == Visibility::Hidden {
-            Display::None
-        } else {
-            Display::Flex
-        };
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(&mut node, *visibility != Visibility::Hidden);
     }
 }
 
@@ -613,10 +607,7 @@ pub fn display_ejector_slots_system(
         } else {
             continue;
         };
-        let display = if shown { Display::Flex } else { Display::None };
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(&mut node, shown);
     }
 }
 
@@ -885,14 +876,10 @@ pub fn display_crafting_system(
     for (cell, mut node) in &mut grid_cells {
         // A cell beyond the grid in use still shows what was left in it, to be taken out
         let holds_items = inventory.inner.contains_key(&grid_slot(cell.row, cell.col));
-        let display = if (cell.row < size && cell.col < size) || holds_items {
-            Display::Flex
-        } else {
-            Display::None
-        };
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(
+            &mut node,
+            (cell.row < size && cell.col < size) || holds_items,
+        );
     }
 
     // The recipes are looked through again only when the grid or the content changed

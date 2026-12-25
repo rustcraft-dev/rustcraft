@@ -24,7 +24,7 @@ use crate::ui::hud::flight::name_of;
 use crate::ui::hud::waiting_room::WaitingRoom;
 use crate::ui::settings::{InterfaceSettings, MinimapChoice};
 use crate::ui::theme;
-use crate::ui::widgets::raised_bevel;
+use crate::ui::widgets::{raised_bevel, set_display};
 use crate::visibility::shown_if;
 use crate::world::solar::SolarSight;
 use crate::world::vault_look::solar::ball::BallBakes;
@@ -665,14 +665,9 @@ fn show_minimap(
     mut roots: Query<&mut Node, With<MinimapRoot>>,
 ) {
     let waiting = room.is_some_and(|room| room.0.is_some());
-    let display = match settings.minimap {
-        MinimapChoice::On if !waiting => Display::Flex,
-        _ => Display::None,
-    };
+    let shown = settings.minimap == MinimapChoice::On && !waiting;
     for mut node in &mut roots {
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(&mut node, shown);
     }
 }
 

@@ -37,7 +37,7 @@ use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::hints::{Hint, HINT_BAR_HEIGHT};
 use crate::ui::widgets::list::{spawn_list_card, spawn_scroll_list, CardSelected, WheelStep};
-use crate::ui::widgets::{raised_bevel, sunken_bevel};
+use crate::ui::widgets::{raised_bevel, set_display, sunken_bevel};
 
 /// The title of the screen, and the label of the button, under the preview of the main menu, that opens it.
 pub const SKINS_TITLE: &str = "skins.title";
@@ -529,11 +529,7 @@ fn show_message(
     message: Option<String>,
 ) {
     for (mut text, mut node) in messages.iter_mut() {
-        node.display = if message.is_some() {
-            Display::Flex
-        } else {
-            Display::None
-        };
+        set_display(&mut node, message.is_some());
         text.0 = message.clone().unwrap_or_default();
     }
 }

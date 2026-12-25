@@ -17,6 +17,7 @@ use crate::state::KeyMap;
 use crate::ui::hud::inventory::bound_key;
 use crate::ui::hud::mount::decimal;
 use crate::ui::theme;
+use crate::ui::widgets::set_display;
 use crate::world::ClientWorldMap;
 
 /// The side of the target, in logical px.
@@ -207,24 +208,11 @@ pub fn update_sight(
             !held && drawn_to(blocks, *id).is_none()
         })
         .and_then(|id| approach(blocks, id));
-    let shows = |shown: bool| {
-        if shown {
-            Display::Flex
-        } else {
-            Display::None
-        }
-    };
     for mut node in &mut sights {
-        let display = shows(approach.is_some());
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(&mut node, approach.is_some());
     }
     for mut node in &mut others {
-        let display = shows(approach.is_none());
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(&mut node, approach.is_none());
     }
     let Some(approach) = approach else { return };
     let [right, up] = approach.across.map(|(_, far)| far);

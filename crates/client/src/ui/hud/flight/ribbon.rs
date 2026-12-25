@@ -29,6 +29,7 @@ use crate::ui::hud::mount::decimal;
 use crate::ui::hud::{InventoryRoot, UIMode};
 use crate::ui::theme;
 use crate::ui::widgets::safe_area::KeepClear;
+use crate::ui::widgets::set_display;
 use crate::vehicles::cockpit::Cockpit;
 use crate::vehicles::pilot::Pilot;
 use crate::world::clouds;
@@ -379,13 +380,6 @@ pub fn toggle_flight_details(
         && is_action_just_pressed(GameAction::FlightDetails, &keys, &key_map)
     {
         details.0 = !details.0;
-    }
-}
-
-fn set_display(node: &mut Mut<Node>, shown: bool) {
-    let display = if shown { Display::Flex } else { Display::None };
-    if node.display != display {
-        node.display = display;
     }
 }
 

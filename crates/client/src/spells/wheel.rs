@@ -31,6 +31,7 @@ use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::UIMode;
 use crate::ui::theme;
 use crate::ui::widgets::parked::ParkWhileHidden;
+use crate::ui::widgets::set_display;
 use crate::visibility::shown_if;
 
 /// The distance of the middles of the tiles from the crosshair, and their side, in logical px.
@@ -1047,14 +1048,7 @@ pub fn draw_spell_wheel(
                 grand_cost.is_some(),
             ),
         };
-        let wanted = if display {
-            Display::Flex
-        } else {
-            Display::None
-        };
-        if node.display != wanted {
-            node.display = wanted;
-        }
+        set_display(&mut node, display);
         if let (Some(mut text), Some(content)) = (text, content) {
             if text.0 != content {
                 text.0 = content;

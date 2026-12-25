@@ -22,6 +22,7 @@ use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::title::ModTitle;
 use crate::ui::hud::InventoryRoot;
 use crate::ui::theme;
+use crate::ui::widgets::set_display;
 use crate::visibility::shown_if;
 
 pub const ETHER_EMPTY_PATH: &str = "./graphics/hud/ether_empty.png";
@@ -195,11 +196,7 @@ pub fn update_ether_bar(
         Color::WHITE
     };
     for (diamond, mut image, mut node, mut visibility) in &mut diamonds {
-        node.display = if diamond.index < diamonds_shown {
-            Display::Flex
-        } else {
-            Display::None
-        };
+        set_display(&mut node, diamond.index < diamonds_shown);
         image.color = tint;
         *visibility = Visibility::Inherited;
     }

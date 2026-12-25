@@ -17,6 +17,7 @@ use crate::i18n::{tr, tr_lang, trf};
 use crate::ui::assets::MONO_FONT_PATH;
 use crate::ui::hud::chat::font_for;
 use crate::ui::theme;
+use crate::ui::widgets::set_display;
 use web_time::Duration;
 
 /// The side of the dot of a line.
@@ -106,14 +107,7 @@ fn show_empty(threads: Res<ClaudeThreads>, mut hints: Query<(&TranscriptEmpty, &
         let lines = threads
             .get(empty.0)
             .map_or(0, |thread| thread.lines_from(0).1);
-        let display = if lines == 0 {
-            Display::Flex
-        } else {
-            Display::None
-        };
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(&mut node, lines == 0);
     }
 }
 
@@ -424,7 +418,7 @@ fn unfold(click: On<PointerClick>, calls: Query<&CallRow>, mut nodes: Query<&mut
         .is_ok_and(|node| node.display == Display::None);
     for (entity, shown) in [(call.folded, !unfolding), (call.unfolded, unfolding)] {
         if let Ok(mut node) = nodes.get_mut(entity) {
-            node.display = if shown { Display::Flex } else { Display::None };
+            set_display(&mut node, shown);
         }
     }
 }
