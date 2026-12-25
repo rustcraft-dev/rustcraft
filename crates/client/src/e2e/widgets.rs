@@ -699,22 +699,27 @@ fn the_tooltip_is_inside_the_window_on_the_first_frame_it_shows() {
 #[derive(Resource, Default)]
 struct Closes(Vec<Option<usize>>);
 
-/// Spawns a "Before" button with the focus, then a probe dialog "Probe?" whose Cancel is focused,
-/// and records how its dialogs close.
-fn dialog_probe() -> Harness {
-    let mut h = main_menu();
+/// Records how the dialogs close, and spawns a focused "Before" button.
+fn before_a_dialog(h: &mut Harness) {
     h.world_mut().init_resource::<Closes>();
     h.world_mut()
         .add_observer(|closed: On<DialogClosed>, mut closes: ResMut<Closes>| {
             closes.0.push(closed.action)
         });
-    let root = spawn_group(&mut h, Node::default());
+    let root = spawn_group(h, Node::default());
     h.world_mut().spawn((
         button("Before", ButtonVariant::Default, Handle::default()),
         AutoFocus,
         ChildOf(root),
     ));
     h.frames(3);
+}
+
+/// Spawns a "Before" button with the focus, then a probe dialog "Probe?" whose Cancel is focused,
+/// and records how its dialogs close.
+fn dialog_probe() -> Harness {
+    let mut h = main_menu();
+    before_a_dialog(&mut h);
     open_probe_dialog(&mut h);
     h
 }
@@ -826,21 +831,10 @@ struct ProbeForm {
 /// Spawns a "Before" button with the focus, then a probe form "Probe form" with a "Name" and a
 /// "Seed" field that reserve their error line, and records its submits and how it closes.
 fn form_probe(h: &mut Harness) {
-    h.world_mut().init_resource::<Closes>();
     h.world_mut().init_resource::<FormSubmits>();
     h.world_mut()
-        .add_observer(|closed: On<DialogClosed>, mut closes: ResMut<Closes>| {
-            closes.0.push(closed.action)
-        });
-    h.world_mut()
         .add_observer(|_: On<DialogSubmit>, mut submits: ResMut<FormSubmits>| submits.0 += 1);
-    let root = spawn_group(h, Node::default());
-    h.world_mut().spawn((
-        button("Before", ButtonVariant::Default, Handle::default()),
-        AutoFocus,
-        ChildOf(root),
-    ));
-    h.frames(3);
+    before_a_dialog(h);
     open_probe_form(h);
 }
 

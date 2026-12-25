@@ -416,12 +416,7 @@ fn the_chat_sits_above_the_hotbar_and_its_item_name() {
         "Tester",
         &[(1, ItemId::Stone, 12)],
     );
-    let small = Options {
-        width: 800,
-        height: 600,
-        ..default()
-    };
-    let mut h = enter_world_with(folder, "Above", small);
+    let mut h = enter_world_with(folder, "Above", Options::small());
     h.wait_until("the saved inventory", SERVER, |w| {
         slot(w, 1) == Some((ItemId::Stone, 12))
     });

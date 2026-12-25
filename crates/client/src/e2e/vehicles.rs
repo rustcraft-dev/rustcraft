@@ -14,6 +14,7 @@ use super::game::enter_world;
 use super::harness::{Harness, SERVER};
 use super::locator::Locator as L;
 use super::mobs::{look_at, right_click};
+use super::power_aboard::write_blueprint;
 use super::seed::GameFolder;
 use super::space_living::local_player;
 use crate::constants::VIDEO_SETTINGS_PATH;
@@ -47,19 +48,7 @@ fn a_vehicle_launched_is_drawn_and_a_player_dropped_on_its_deck_boards_it() {
     };
     h.wait_until("the raft drawn", SERVER, |w| drawn(w).is_some());
     let id = drawn(h.world()).expect("drawn");
-    // Over the middle of its deck, two blocks up
-    let above = {
-        let world = h.world().resource::<ClientWorldMap>();
-        let raft = world
-            .blocks
-            .vehicles()
-            .get(id)
-            .expect("the raft drawn is known");
-        let (lo, hi) = raft.world_box().expect("its blocks");
-        ((lo + hi) / 2.0).with_y(hi.y + 2.0)
-    };
-    h.command(&format!("/tp {} {} {}", above.x, above.y, above.z));
-    h.wait_until("aboard", SERVER, |w| local_player(w).deck.is_some());
+    drop_on_deck(&mut h, id);
     h.frames(60);
     let player = local_player(h.world());
     assert!(
@@ -128,24 +117,9 @@ fn every_prefab_in_front_of_the_player() {
         "biplane",
         "airship",
     ] {
-        let world = "Prefabs";
-        let folder = GameFolder::new()
-            .with_peaceful_world(world)
-            .with_player(world, "Tester", |player| {
-                player.game_mode = GameMode::Creative
-            })
-            .with_file(VIDEO_SETTINGS_PATH, "(render_distance: 4, clouds: Off)");
-        let mut h = enter_world(folder, world);
+        let mut h = world_for_a_drive(GameMode::Creative);
         h.command(&format!("/vehicle spawn {prefab}"));
-        h.wait_until("drawn", SERVER, |w| {
-            let meshes = w.resource::<VehicleMeshes>();
-            let world = w.resource::<ClientWorldMap>();
-            world
-                .blocks
-                .vehicles()
-                .iter()
-                .any(|(id, _)| meshes.root(id).is_some())
-        });
+        h.wait_until("drawn", SERVER, |w| drawn_vehicle(w).is_some());
         h.frames(30);
         h.snapshot(prefab);
     }
@@ -158,25 +132,10 @@ fn every_prefab_in_front_of_the_player() {
 #[ignore = "review: UI_SNAPSHOTS=1 cargo test -p client --lib prefabs_at_work -- --ignored"]
 fn prefabs_at_work_under_the_builders_overlay() {
     for prefab in ["motorboat", "buggy", "biplane"] {
-        let world = "Prefabs";
-        let folder = GameFolder::new()
-            .with_peaceful_world(world)
-            .with_player(world, "Tester", |player| {
-                player.game_mode = GameMode::Creative
-            })
-            .with_file(VIDEO_SETTINGS_PATH, "(render_distance: 4, clouds: Off)");
-        let mut h = enter_world(folder, world);
+        let mut h = world_for_a_drive(GameMode::Creative);
         h.command("/give vehicle_engine 1");
         h.command(&format!("/vehicle spawn {prefab}"));
-        h.wait_until("drawn", SERVER, |w| {
-            let meshes = w.resource::<VehicleMeshes>();
-            let world = w.resource::<ClientWorldMap>();
-            world
-                .blocks
-                .vehicles()
-                .iter()
-                .any(|(id, _)| meshes.root(id).is_some())
-        });
+        h.wait_until("drawn", SERVER, |w| drawn_vehicle(w).is_some());
         h.frames(30);
         for _ in 0..40 {
             let mut world = h.world_mut().resource_mut::<ClientWorldMap>();
@@ -194,7 +153,7 @@ fn prefabs_at_work_under_the_builders_overlay() {
 }
 
 /// A world of the seed of the tests, its player in `mode`, in daylight.
-fn world_for_a_drive(mode: GameMode) -> Harness {
+pub(super) fn world_for_a_drive(mode: GameMode) -> Harness {
     let world = "Drive";
     let folder = GameFolder::new()
         .with_peaceful_world(world)
@@ -203,6 +162,22 @@ fn world_for_a_drive(mode: GameMode) -> Harness {
     let mut h = enter_world(folder, world);
     h.set_time("day");
     h
+}
+
+/// Drops the player on the vehicle `id`, two blocks over the middle of its deck, and waits for it
+/// to stand aboard.
+fn drop_on_deck(h: &mut Harness, id: VehicleId) {
+    let above = {
+        let world = h.world().resource::<ClientWorldMap>();
+        let deck = world.blocks.vehicles().get(id).expect("the deck drawn");
+        let (lo, hi) = deck.world_box().expect("its blocks");
+        ((lo + hi) / 2.0).with_y(hi.y + 2.0)
+    };
+    h.command(&format!("/tp {} {} {}", above.x, above.y, above.z));
+    h.wait_until("aboard", SERVER, |w| {
+        let player = local_player(w);
+        player.on_ground && player.deck.is_some_and(|deck| deck.vehicle == id)
+    });
 }
 
 /// The vehicle the client draws, once one is.
@@ -549,9 +524,7 @@ const LOPSIDED: &str = r#"(
 #[ignore = "review: UI_SNAPSHOTS=1 cargo test -p client --lib a_car_dragging_its_hull -- --ignored"]
 fn a_car_dragging_its_hull() {
     let mut h = world_for_a_drive(GameMode::Creative);
-    let blueprints = h.folder().join("blueprints");
-    std::fs::create_dir_all(&blueprints).unwrap();
-    std::fs::write(blueprints.join("lopsided.ron"), LOPSIDED).unwrap();
+    write_blueprint(&h, "lopsided", LOPSIDED);
     let id = launch(&mut h, "lopsided");
     take_the_helm(&mut h, id);
     h.key_down(KeyCode::KeyW);
@@ -592,7 +565,7 @@ fn charge_said(w: &World, id: VehicleId) -> Option<String> {
 }
 
 /// The driver's line over the hotbar.
-fn mount_line(w: &World) -> String {
+pub(super) fn mount_line(w: &World) -> String {
     w.try_query_filtered::<&Text, With<MountLine>>()
         .and_then(|mut lines| lines.single(w).ok().map(|line| line.0.clone()))
         .unwrap_or_default()
@@ -605,23 +578,10 @@ fn mount_line(w: &World) -> String {
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_driver_of_a_vehicle_with_a_battery_reads_its_charge() {
     let mut h = world_for_a_drive(GameMode::Creative);
-    let blueprints = h.folder().join("blueprints");
-    std::fs::create_dir_all(&blueprints).unwrap();
-    std::fs::write(blueprints.join("battery_deck.ron"), WITH_A_BATTERY).unwrap();
+    write_blueprint(&h, "battery_deck", WITH_A_BATTERY);
     let id = launch(&mut h, "battery_deck");
     h.wait_until("its charge told", SERVER, |w| charge_said(w, id).is_some());
-    // dropped over the middle of its deck, as in the boarding test, then a click on the helm
-    let above = {
-        let world = h.world().resource::<ClientWorldMap>();
-        let deck = world.blocks.vehicles().get(id).expect("the deck drawn");
-        let (lo, hi) = deck.world_box().expect("its blocks");
-        ((lo + hi) / 2.0).with_y(hi.y + 2.0)
-    };
-    h.command(&format!("/tp {} {} {}", above.x, above.y, above.z));
-    h.wait_until("aboard", SERVER, |w| {
-        let player = local_player(w);
-        player.on_ground && player.deck.is_some_and(|deck| deck.vehicle == id)
-    });
+    drop_on_deck(&mut h, id);
     h.frames(10);
     sit_at_the_helm(&mut h, id);
     h.wait_until("the charge on the driver's line", SERVER, |w| {
@@ -656,21 +616,9 @@ fn the_helmsman_of_a_sailing_boat_reads_the_wind_on_its_rose() {
     use crate::ui::hud::wind_rose::WindRose;
 
     let mut h = world_for_a_drive(GameMode::Creative);
-    let blueprints = h.folder().join("blueprints");
-    std::fs::create_dir_all(&blueprints).unwrap();
-    std::fs::write(blueprints.join("sailboat.ron"), SAILBOAT).unwrap();
+    write_blueprint(&h, "sailboat", SAILBOAT);
     let id = launch(&mut h, "sailboat");
-    let above = {
-        let world = h.world().resource::<ClientWorldMap>();
-        let deck = world.blocks.vehicles().get(id).expect("the deck drawn");
-        let (lo, hi) = deck.world_box().expect("its blocks");
-        ((lo + hi) / 2.0).with_y(hi.y + 2.0)
-    };
-    h.command(&format!("/tp {} {} {}", above.x, above.y, above.z));
-    h.wait_until("aboard", SERVER, |w| {
-        let player = local_player(w);
-        player.on_ground && player.deck.is_some_and(|deck| deck.vehicle == id)
-    });
+    drop_on_deck(&mut h, id);
     h.frames(10);
     assert!(
         !h.is_visible(&L::marker::<WindRose>()),

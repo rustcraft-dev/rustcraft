@@ -872,28 +872,12 @@ fn a_founded_station_from_inside_from_afar_and_from_the_ground() {
 #[ignore = "review pictures: UI_SNAPSHOTS=1 cargo test --release -p client --lib e2e::solar_look::a_station_hall -- --ignored"]
 fn a_station_hall_with_its_gravity_generator_and_its_hangar() {
     use super::mobs::{look_at, right_click};
-    use super::places::enter_as;
-    use super::space_living::{local_player, packs, quiet_chat};
-    use super::stations::{all_live, build_a_hall, door_open, found_a_sunlit_station, IN_SPACE};
-    use shared::players::game_mode::GameMode;
+    use super::space_living::{local_player, quiet_chat};
+    use super::stations::{
+        all_live, build_a_hall, door_open, enter_in_space, found_a_sunlit_station,
+    };
 
-    let mut h = enter_as(
-        "StationHangar",
-        42,
-        &packs(),
-        BiomeSet::Classic,
-        8,
-        None,
-        |p| {
-            p.position = IN_SPACE;
-            p.game_mode = GameMode::Creative;
-            p.is_flying = false;
-        },
-    );
-    h.wait_until("the solar system", SERVER, |w| {
-        w.resource::<ClientWorldMap>().blocks.solar().is_some()
-    });
-    settle(&mut h);
+    let mut h = enter_in_space("StationHangar", 8, false);
     let core = found_a_sunlit_station(&mut h, "Hangar");
     let hall = build_a_hall(
         &mut h,

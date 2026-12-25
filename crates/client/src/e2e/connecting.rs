@@ -469,12 +469,7 @@ fn a_world_that_cannot_load_says_why_and_returns_to_its_card() {
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn a_long_error_stays_inside_its_card_at_800x600() {
     let name = "W".repeat(32);
-    let options = Options {
-        width: 800,
-        height: 600,
-        ..default()
-    };
-    let mut h = Harness::start(GameFolder::new().with_broken_world(&name), options);
+    let mut h = Harness::start(GameFolder::new().with_broken_world(&name), Options::small());
     h.wait_for(&L::lang("home.singleplayer"), STARTUP);
     h.click(&L::lang("home.singleplayer"));
     h.play_world(&name);

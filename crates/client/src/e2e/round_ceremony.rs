@@ -12,7 +12,7 @@ use super::helpers::join_server;
 use super::locator::Locator as L;
 use super::raw_client::RawClient;
 use super::seed::GameFolder;
-use super::waiting_room::{no_bots, spawn_floor_server_with_clock, step_until};
+use super::waiting_room::{no_bots, spawn_pack_server_with_clock, step_until};
 use crate::replay::hud::{ReplayAsk, ReplayButton};
 use crate::replay::{ReplaySent, Replays};
 use crate::ui::hud::chat::{ChatInput, ChatRoot};
@@ -25,7 +25,7 @@ use crate::ui::menus::round_results::{RoundResults, RoundResultsRoot};
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_round_opens_with_its_card_ends_with_its_results_and_plays_again() {
-    let (addr, clock) = spawn_floor_server_with_clock();
+    let (addr, clock) = spawn_pack_server_with_clock("floor", &[]);
     let mut h = join_server(GameFolder::new(), "Floor", addr);
     no_bots(&mut h);
 

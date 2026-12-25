@@ -12,8 +12,6 @@ use super::harness::Options;
 use super::portals::{mean_color, settle};
 use super::seed::GameFolder;
 use super::shaders::looking;
-use crate::camera::CameraController;
-use crate::player::CurrentPlayerMarker;
 use crate::world::celestial::SkyLight;
 use crate::world::rendering::climate::WorldSkyWells;
 use crate::world::time::ClientTime;
@@ -29,35 +27,15 @@ fn a_sea_is_drawn_over_a_multisampled_view() {
         .with_file("video.ron", "(render_distance: 4)")
         .with_peaceful_world("Veil");
     let mut h = enter_world_with(folder, "Veil", small_screen());
-    let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<CameraController>>()
-        .single(world)
-        .unwrap();
-    world.entity_mut(camera).remove::<CameraController>();
-    let player = world
-        .query_filtered::<&Transform, With<CurrentPlayerMarker>>()
-        .single(world)
-        .unwrap()
-        .translation;
-    // A well of 32 by 32 cells around the player, all lowered under a veil over the ground
-    let cells = 32;
-    let ground = player.y as i16;
-    world.insert_resource(WorldSkyWells(Arc::from(vec![SkyWell {
-        zones: Vec::new(),
-        min: player.xz().as_ivec2() - IVec2::splat(cells / 2 * SKY_WELL_STEP),
-        size: IVec2::splat(cells),
-        surfaces: vec![-200; (cells * cells) as usize],
-        veil: Some(Veil {
-            top: ground + 30,
-            bottom: ground + 5,
-            flock: 0,
-        }),
-    }])));
-    let eye = player + Vec3::Y * 90.;
-    *world.get_mut::<Transform>(camera).unwrap() = Transform::from_translation(eye)
-        .with_rotation(looking(eye, player + Vec3::new(0., 0., 30.)));
-    h.frames(30);
+    h.take_the_camera();
+    let player = h.player_position();
+    h.world_mut().insert_resource(veiled_wells(player, 5, 30));
+    look(
+        &mut h,
+        player + Vec3::Y * 90.,
+        player + Vec3::new(0., 0., 30.),
+    );
+    h.frames(10);
 
     assert!(!h.has_exited(), "the game stopped while drawing the sea");
     let world = h.world_mut();
@@ -102,9 +80,10 @@ fn at_noon(options: Options) -> (super::harness::Harness, Vec3) {
     (h, player)
 }
 
-/// A well of 32 by 32 cells around `player`, all lowered under a veil from 40 to 200 blocks over
-/// the ground: its sea is thick everywhere, whatever its masses and valleys.
-fn veiled_wells(player: Vec3) -> WorldSkyWells {
+/// A well of 32 by 32 cells around `player`, all lowered under a veil from `bottom` to `top`
+/// blocks over the ground; from 40 to 200, its sea is thick everywhere, whatever its masses and
+/// valleys.
+fn veiled_wells(player: Vec3, bottom: i16, top: i16) -> WorldSkyWells {
     let cells = 32;
     let ground = player.y as i16;
     WorldSkyWells(Arc::from(vec![SkyWell {
@@ -113,8 +92,8 @@ fn veiled_wells(player: Vec3) -> WorldSkyWells {
         size: IVec2::splat(cells),
         surfaces: vec![-200; (cells * cells) as usize],
         veil: Some(Veil {
-            top: ground + 200,
-            bottom: ground + 40,
+            top: ground + top,
+            bottom: ground + bottom,
             flock: 0,
         }),
     }]))
@@ -133,16 +112,16 @@ fn look(h: &mut super::harness::Harness, eye: Vec3, at: Vec3) {
     h.frames(20);
 }
 
-/// The mean brightness of the view once it holds still: two pictures 10 frames apart within 0.2 %
+/// The mean brightness of the middle of the view once it holds still: two pictures 10 frames apart within 0.2 %
 /// of each other. On a loaded machine, chunks still come in 20 frames after a look, and a picture
 /// taken then is darker or brighter than the next.
 fn steady_luma(h: &mut super::harness::Harness) -> f32 {
     let timeout = super::harness::scaled(super::harness::SERVER);
     let start = web_time::Instant::now();
-    let mut last = mean_luma(&h.screenshot());
+    let mut last = middle_luma(&h.screenshot());
     loop {
         h.frames(10);
-        let luma = mean_luma(&h.screenshot());
+        let luma = middle_luma(&h.screenshot());
         if (luma - last).abs() <= last * 0.002 {
             return luma;
         }
@@ -152,15 +131,6 @@ fn steady_luma(h: &mut super::harness::Harness) -> f32 {
         );
         last = luma;
     }
-}
-
-/// The mean brightness of `shot`, from 0 to 255.
-fn mean_luma(shot: &image::RgbImage) -> f32 {
-    let sum: f64 = shot
-        .pixels()
-        .map(|p| f64::from(p.0[0]) * 0.3 + f64::from(p.0[1]) * 0.59 + f64::from(p.0[2]) * 0.11)
-        .sum();
-    (sum / f64::from(shot.width() * shot.height())) as f32
 }
 
 /// Lays a stone floor before the player, cleared of the terrain, with a slab hung `SLAB_HEIGHT`
@@ -235,7 +205,7 @@ fn a_sea_softens_the_shadows_under_it_and_shows_its_underside_from_below() {
     let (sun, shadow) = sun_and_shadow(&mut h, eye, slab);
     h.snapshot("open");
     assert!(sun > shadow, "a shadow under the open sky: {sun}, {shadow}");
-    h.world_mut().insert_resource(veiled_wells(player));
+    h.world_mut().insert_resource(veiled_wells(player, 40, 200));
     let (veiled_sun, veiled_shadow) = sun_and_shadow(&mut h, eye, slab);
     h.snapshot("veiled");
     assert!(!h.has_exited(), "the game stopped while drawing the sea");
@@ -277,7 +247,7 @@ fn a_sea_keeps_its_colour_as_the_eye_goes_up_into_it() {
         shaders: Some(ShaderQuality::High),
         ..small_screen()
     });
-    h.world_mut().insert_resource(veiled_wells(player));
+    h.world_mut().insert_resource(veiled_wells(player, 40, 200));
     let colour = |h: &mut super::harness::Harness, y: f32| {
         let eye = player + Vec3::Y * y;
         look(h, eye, eye + Vec3::new(40., 8., 30.));
@@ -311,14 +281,7 @@ fn a_sea_keeps_its_colour_as_the_eye_goes_up_into_it() {
 /// How far apart the darkest and the brightest of the middle of `shot` are: the 95th and the
 /// 5th percentiles of the brightness of the middle half of its width and height, from 0 to 255.
 fn luma_spread(shot: &image::RgbImage) -> f32 {
-    let (w, h) = shot.dimensions();
-    let mut lumas: Vec<f32> = (h / 4..h * 3 / 4)
-        .flat_map(|y| (w / 4..w * 3 / 4).map(move |x| (x, y)))
-        .map(|(x, y)| {
-            let p = shot.get_pixel(x, y).0.map(f32::from);
-            p[0] * 0.3 + p[1] * 0.59 + p[2] * 0.11
-        })
-        .collect();
+    let mut lumas = middle_lumas(shot);
     lumas.sort_by(f32::total_cmp);
     let at = |q: f32| lumas[((lumas.len() - 1) as f32 * q) as usize];
     at(0.95) - at(0.05)
@@ -327,17 +290,21 @@ fn luma_spread(shot: &image::RgbImage) -> f32 {
 /// The mean brightness of the middle half of the width and the height of `shot`, from 0 to 255:
 /// the HUD lies out of it.
 fn middle_luma(shot: &image::RgbImage) -> f32 {
+    let lumas = middle_lumas(shot);
+    lumas.iter().sum::<f32>() / lumas.len() as f32
+}
+
+/// The brightness, from 0 to 255, of each pixel of the middle half of the width and the height of
+/// `shot`.
+fn middle_lumas(shot: &image::RgbImage) -> Vec<f32> {
     let (w, h) = shot.dimensions();
-    let (xs, ys) = (w / 4..w * 3 / 4, h / 4..h * 3 / 4);
-    let count = (xs.len() * ys.len()) as f32;
-    let sum: f32 = ys
-        .flat_map(|y| xs.clone().map(move |x| (x, y)))
+    (h / 4..h * 3 / 4)
+        .flat_map(|y| (w / 4..w * 3 / 4).map(move |x| (x, y)))
         .map(|(x, y)| {
             let p = shot.get_pixel(x, y).0.map(f32::from);
             p[0] * 0.3 + p[1] * 0.59 + p[2] * 0.11
         })
-        .sum();
-    sum / count
+        .collect()
 }
 
 /// With the shaders off, a sea does not shade the ground under it: the camera under it sees it
@@ -355,12 +322,10 @@ fn a_sea_shades_nothing_with_the_shaders_off() {
     let eye = player + Vec3::Y * 30.;
     let ground = player + Vec3::new(0., 0., 15.);
     look(&mut h, eye, ground);
-    steady_luma(&mut h);
-    let open = middle_luma(&h.screenshot());
-    h.world_mut().insert_resource(veiled_wells(player));
+    let open = steady_luma(&mut h);
+    h.world_mut().insert_resource(veiled_wells(player, 40, 200));
     look(&mut h, eye, ground);
-    steady_luma(&mut h);
-    let veiled = middle_luma(&h.screenshot());
+    let veiled = steady_luma(&mut h);
     assert!(
         veiled > open * 1.02 && veiled < open * 1.5,
         "the ground is not shaded, a little brighter: {veiled} against {open}"

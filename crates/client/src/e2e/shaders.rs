@@ -52,6 +52,32 @@ pub(super) fn surface(map: &ClientWorldMap, x: i32, z: i32) -> Option<(i32, Bloc
         .find_map(|y| map.blocks.get_block(IVec3::new(x, y, z)).map(|b| (y, b.id)))
 }
 
+/// The top of the water nearest to the site, and the dry column of its shore nearest to the site
+/// with the height of its top.
+pub(super) fn lake_and_shore(map: &ClientWorldMap) -> (Vec3, (i32, i32), f32) {
+    let (cx, cz) = (SITE.x as i32, SITE.z as i32);
+    let columns = (-60..=60).flat_map(|dz| (-60..=60).map(move |dx| (cx + dx, cz + dz)));
+    let water = columns
+        .clone()
+        .filter(|&(x, z)| surface(map, x, z).is_some_and(|(_, b)| b == BlockId::Water))
+        .min_by_key(|&(x, z)| (x - cx).pow(2) + (z - cz).pow(2))
+        .expect("water near the site");
+    let water_y = surface(map, water.0, water.1).unwrap().0 as f32;
+    let water_at = Vec3::new(water.0 as f32, water_y, water.1 as f32);
+    // A dry column 12 to 20 blocks from that water, the nearest to the site
+    let shore = columns
+        .filter(|&(x, z)| {
+            let d = (x - water.0).pow(2) + (z - water.1).pow(2);
+            (144..=400).contains(&d)
+                && surface(map, x, z)
+                    .is_some_and(|(y, b)| b != BlockId::Water && y as f32 <= water_y + 4.)
+        })
+        .min_by_key(|&(x, z)| (x - cx).pow(2) + (z - cz).pow(2))
+        .expect("a shore near the water");
+    let shore_y = surface(map, shore.0, shore.1).unwrap().0 as f32;
+    (water_at, shore, shore_y)
+}
+
 /// The rotation of a camera at `from` looking at `to`.
 pub(super) fn looking(from: Vec3, to: Vec3) -> Quat {
     Transform::from_translation(from)
@@ -86,26 +112,7 @@ fn snapshot_the_shaders() {
 
     // The nearest water to the site, a shore point beside it, and the ground under the site
     let map = h.world().resource::<ClientWorldMap>();
-    let (cx, cz) = (SITE.x as i32, SITE.z as i32);
-    let columns = (-60..=60).flat_map(|dz| (-60..=60).map(move |dx| (cx + dx, cz + dz)));
-    let water = columns
-        .clone()
-        .filter(|&(x, z)| surface(map, x, z).is_some_and(|(_, b)| b == BlockId::Water))
-        .min_by_key(|&(x, z)| (x - cx).pow(2) + (z - cz).pow(2))
-        .expect("water near the site");
-    let water_y = surface(map, water.0, water.1).unwrap().0 as f32;
-    let water_at = Vec3::new(water.0 as f32, water_y, water.1 as f32);
-    // A dry column 12 to 20 blocks from that water, the nearest to the site
-    let shore = columns
-        .filter(|&(x, z)| {
-            let d = (x - water.0).pow(2) + (z - water.1).pow(2);
-            (144..=400).contains(&d)
-                && surface(map, x, z)
-                    .is_some_and(|(y, b)| b != BlockId::Water && y as f32 <= water_y + 4.)
-        })
-        .min_by_key(|&(x, z)| (x - cx).pow(2) + (z - cz).pow(2))
-        .expect("a shore near the water");
-    let shore_y = surface(map, shore.0, shore.1).unwrap().0 as f32;
+    let (water_at, shore, shore_y) = lake_and_shore(map);
     let eye = Vec3::new(shore.0 as f32 + 0.5, shore_y + 2.7, shore.1 as f32 + 0.5);
     let beyond = water_at + (water_at - eye).with_y(0.).normalize() * 40.;
     let above = water_at + (water_at - eye).with_y(0.).normalize() * -60. + Vec3::Y * 45.;

@@ -98,7 +98,7 @@ fn to_world(w: &World, id: VehicleId, local: Vec3) -> Vec3 {
 }
 
 /// Saves `text` as the player's blueprint `name`, which `/vehicle spawn` reads.
-fn write_blueprint(h: &Harness, name: &str, text: &str) {
+pub(super) fn write_blueprint(h: &Harness, name: &str, text: &str) {
     let blueprints = h.folder().join("blueprints");
     std::fs::create_dir_all(&blueprints).unwrap();
     std::fs::write(blueprints.join(format!("{name}.ron")), text).unwrap();

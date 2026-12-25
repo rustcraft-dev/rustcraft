@@ -11,10 +11,9 @@ use super::harness::{Harness, SERVER};
 use super::mobs::look_at;
 use super::seed::GameFolder;
 use super::space_living::local_player;
-use super::vehicles::{helm_and_forward, sit_at_the_helm};
+use super::vehicles::{helm_and_forward, mount_line, sit_at_the_helm, world_for_a_drive};
 use crate::constants::VIDEO_SETTINGS_PATH;
 use crate::trains::Trains;
-use crate::ui::hud::mount::MountLine;
 use crate::vehicles::VehicleMeshes;
 use crate::world::ClientWorldMap;
 
@@ -117,13 +116,7 @@ fn a_train_is_driven_from_its_cab_and_its_coach_follows() {
     let w = h.world();
     assert!(local_player(w).sitting.is_some(), "still at the helm");
     assert!((place(w, engine).distance(place(w, coach)) - apart).abs() < 1.0);
-    let line = w
-        .try_query_filtered::<&Text, With<MountLine>>()
-        .unwrap()
-        .iter(w)
-        .next()
-        .map(|text| text.0.clone());
-    assert!(line.is_some_and(|line| !line.is_empty()));
+    assert!(!mount_line(w).is_empty());
 }
 
 /// Not a check: the ready cars on the line, from outside and from inside, at rest and at work.
@@ -207,15 +200,7 @@ fn the_ready_cars_on_the_line() {
 #[test]
 #[ignore = "review: UI_SNAPSHOTS=1 cargo test -p client --lib the_track_layer_in_hand -- --ignored"]
 fn the_track_layer_in_hand() {
-    let world = "Layer";
-    let folder = GameFolder::new()
-        .with_peaceful_world(world)
-        .with_player(world, "Tester", |player| {
-            player.game_mode = GameMode::Creative
-        })
-        .with_file(VIDEO_SETTINGS_PATH, "(render_distance: 8, clouds: Off)");
-    let mut h = enter_world(folder, world);
-    h.set_time("day");
+    let mut h = world_for_a_drive(GameMode::Creative);
     h.command("/give track_layer 1");
     h.frames(30);
     h.double_jump();

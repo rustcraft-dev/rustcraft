@@ -23,14 +23,6 @@ use bevy::text::EditableText;
 use crate::ui::hud::chat::{ChatInput, ChatRoot};
 use crate::ui::hud::waiting_room::WaitingRoom;
 
-/// A server of Collapse in a void world, writing nothing, as the hub starts one, with its clock,
-/// which the test may hold.
-pub(super) fn spawn_floor_server_with_clock() -> (SocketAddr, server::ServerClock) {
-    let pack = shared::paths::source_games().join("floor");
-    let clock = server::ServerClock::default();
-    (spawn("floor", pack, &[], clock.clone()), clock)
-}
-
 /// A server of the network pack `name`, as `spawn_pack_server_with_ops`, with its clock, which the
 /// test may hold.
 pub(super) fn spawn_pack_server_with_clock(
@@ -191,7 +183,7 @@ fn room(h: &Harness) -> Option<shared::messages::WaitingRoomView> {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_waiting_room_shows_and_the_votes_of_both_players_start_the_round() {
-    let (addr, clock) = spawn_floor_server_with_clock();
+    let (addr, clock) = spawn_pack_server_with_clock("floor", &[]);
     let mut h = join_server(GameFolder::new(), "Floor", addr);
     no_bots(&mut h);
 

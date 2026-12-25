@@ -234,18 +234,7 @@ fn a_suited_player_and_the_sparrow_in_the_void() {
             player.game_mode = GameMode::Survival;
             player.is_flying = false;
             player.bottle = MAX_BOTTLE * 55 / 100;
-            let suit = [
-                ItemId::SpaceHelmet,
-                ItemId::SpaceSuit,
-                ItemId::SpaceTrousers,
-                ItemId::SpaceBoots,
-            ];
-            for (piece, item_id) in ArmourPiece::ALL.into_iter().zip(suit) {
-                player
-                    .inventory
-                    .inner
-                    .insert(piece.slot(), stack(item_id, 1));
-            }
+            wear_the_suit(player);
         },
     );
     settle(&mut h);

@@ -51,12 +51,11 @@ fn flick(h: &mut Harness, by: Vec2) {
     }
 }
 
-/// Frames of 16 ms each, whatever the machine: the gestures are timed.
-fn steady_time(h: &mut Harness, on: bool) {
-    h.world_mut().insert_resource(if on {
-        TimeUpdateStrategy::ManualDuration(Duration::from_millis(16))
-    } else {
-        TimeUpdateStrategy::Automatic
+/// Frames of `ms` milliseconds each, whatever the machine; `None` for the machine's own time.
+pub(super) fn steady_time(h: &mut Harness, ms: Option<u64>) {
+    h.world_mut().insert_resource(match ms {
+        Some(ms) => TimeUpdateStrategy::ManualDuration(Duration::from_millis(ms)),
+        None => TimeUpdateStrategy::Automatic,
     });
 }
 
@@ -107,7 +106,8 @@ fn the_ready_glyph_casts_and_the_spell_wheel_changes_it_without_a_cast() {
     assert!(!ring(h.world()).wheel_open());
     assert_eq!(slot(h.world()), 0);
     h.snapshot("staff_in_hand");
-    steady_time(&mut h, true);
+    // the gestures are timed
+    steady_time(&mut h, Some(16));
 
     // the right button: the fire charges at once, and the view stays free
     let before = look(h.world());
@@ -266,7 +266,7 @@ fn the_ready_glyph_casts_and_the_spell_wheel_changes_it_without_a_cast() {
     assert_eq!(slot(h.world()), 0);
 
     // the left button: sparks, while it is held
-    steady_time(&mut h, false);
+    steady_time(&mut h, None);
     h.button_down(MouseButton::Left);
     h.wait_until("sparks cast", SERVER, |w| {
         player(w).spellbook.ether <= MAX_ETHER - 2.0 * Spell::Spark.cost(false)
@@ -278,7 +278,7 @@ fn the_ready_glyph_casts_and_the_spell_wheel_changes_it_without_a_cast() {
     h.wait_until("the ether back again", SERVER, |w| {
         player(w).spellbook.ether >= MAX_ETHER - 0.5
     });
-    steady_time(&mut h, true);
+    steady_time(&mut h, Some(16));
     aim(&mut h, 0.08);
     h.frames(5);
     h.button_down(MouseButton::Right);
@@ -304,5 +304,5 @@ fn the_ready_glyph_casts_and_the_spell_wheel_changes_it_without_a_cast() {
     h.key_up(KeyCode::KeyR);
     assert_eq!(ring(h.world()).active(), Glyph::Fire);
     h.frames(10);
-    steady_time(&mut h, false);
+    steady_time(&mut h, None);
 }

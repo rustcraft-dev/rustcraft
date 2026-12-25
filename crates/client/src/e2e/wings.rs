@@ -15,17 +15,6 @@ use super::space_living::local_player as player;
 use crate::player::armour::WornMesh;
 use crate::ui::hud::wings::{flaps_label, FlapsBar};
 
-impl Harness {
-    /// The label the feathers of the flaps give the accessibility tree.
-    fn flaps_label(&mut self) -> String {
-        let bar = self.get(&L::marker::<FlapsBar>());
-        self.world()
-            .get::<AccessibleLabel>(bar)
-            .map(|label| label.0.clone())
-            .unwrap_or_default()
-    }
-}
-
 /// Pictures the player from `offset`, with the camera freed of it, at once: a glider moves on.
 fn picture(h: &mut Harness, offset: Vec3, name: &str) {
     let camera = h.take_the_camera();
@@ -56,7 +45,7 @@ fn the_wings_show_their_flaps_spread_to_glide_and_beat_on_a_flap() {
         worn.iter(w).count() == 2
     });
     h.wait_for(&L::marker::<FlapsBar>(), SCREEN);
-    assert_eq!(h.flaps_label(), flaps_label(FLAPS));
+    assert_eq!(h.label_of::<FlapsBar>(), flaps_label(FLAPS));
     h.frames(10);
     h.snapshot("flaps");
     // Folded along the back, seen from behind in third person
@@ -74,14 +63,14 @@ fn the_wings_show_their_flaps_spread_to_glide_and_beat_on_a_flap() {
     h.wait_until("falling", SERVER, |w| player(w).velocity.y < -2.0);
     h.press(KeyCode::Space);
     h.wait_until("the glide", SERVER, |w| player(w).is_gliding);
-    assert_eq!(h.flaps_label(), flaps_label(FLAPS));
+    assert_eq!(h.label_of::<FlapsBar>(), flaps_label(FLAPS));
 
     // A press while gliding spends a flap
     h.frames(10);
     h.press(KeyCode::Space);
     h.wait_until("a flap spent", SERVER, |w| player(w).footwork.flaps == 1);
     h.frames(2);
-    assert_eq!(h.flaps_label(), flaps_label(FLAPS - 1));
+    assert_eq!(h.label_of::<FlapsBar>(), flaps_label(FLAPS - 1));
     h.press(KeyCode::F5);
     picture(&mut h, Vec3::new(0.0, 4.0, 3.0), "spread");
 }

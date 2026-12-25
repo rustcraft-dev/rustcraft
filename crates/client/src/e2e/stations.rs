@@ -31,6 +31,21 @@ use crate::world::ClientWorldMap;
 /// A place of the open space, far over the Earth, where the game starts.
 pub(super) const IN_SPACE: Vec3 = Vec3::new(2600.0, 11400.0, 1800.0);
 
+/// Enters a world `name` seen `render` chunks away, its player in Creative in the open space,
+/// flying or not, in the game for good: its chat ready for the commands.
+pub(super) fn enter_in_space(name: &str, render: u32, flying: bool) -> Harness {
+    let mut h = enter_as(name, SEED, &packs(), BiomeSet::Classic, render, None, |p| {
+        p.position = IN_SPACE;
+        p.game_mode = GameMode::Creative;
+        p.is_flying = flying;
+    });
+    h.wait_until("the solar system", SERVER, |w| {
+        w.resource::<ClientWorldMap>().blocks.solar().is_some()
+    });
+    settle(&mut h);
+    h
+}
+
 pub(super) fn solar(w: &World) -> Arc<Solar> {
     let world = w.resource::<ClientWorldMap>();
     world
@@ -85,24 +100,7 @@ pub(super) fn on_the_station(w: &World) -> bool {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn a_station_founded_from_its_core_is_left_and_come_back_to() {
-    let mut h = enter_as(
-        "Stations",
-        SEED,
-        &packs(),
-        BiomeSet::Classic,
-        4,
-        None,
-        |p| {
-            p.position = IN_SPACE;
-            p.game_mode = GameMode::Creative;
-            p.is_flying = true;
-        },
-    );
-    h.wait_until("the solar system", SERVER, |w| {
-        w.resource::<ClientWorldMap>().blocks.solar().is_some()
-    });
-    // in the game for good, its chat ready for the commands
-    settle(&mut h);
+    let mut h = enter_in_space("Stations", 4, true);
     let core = a_place_for_a_station(h.world());
     let core_block = BlockId::from_name("orbital_core");
     assert!(core_block.is_some(), "the pack space has the orbital core");
@@ -176,15 +174,7 @@ pub(super) fn a_sunlit_place(w: &World) -> IVec3 {
 /// player, who ends on it: the cell of its core.
 pub(super) fn found_a_sunlit_station(h: &mut Harness, name: &str) -> IVec3 {
     let place = a_sunlit_place(h.world());
-    let over = place.as_vec3() + Vec3::new(0.5, 1.0, 0.5);
-    h.command(&format!("/tp {} {} {}", over.x, over.y, over.z));
-    h.wait_until("the player at the place of the station", SERVER, |w| {
-        local_player(w).position.distance(over) < 3.0
-    });
-    settle(h);
-    h.command(&format!("/station found {name} fixed"));
-    h.wait_until("the founder on its station", SERVER, on_the_station);
-    alcove_cell(solar(h.world()).stations[0].alcove)
+    found_at(h, place.as_vec3(), name)
 }
 
 /// A hall of a station, as `build_a_hall` lays it.
@@ -331,23 +321,7 @@ pub(super) fn door_open(w: &World, hall: &Hall) -> bool {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn a_station_hall_weighs_under_its_gravity_generator_and_is_left_through_its_hangar_door() {
-    let mut h = enter_as(
-        "StationHall",
-        SEED,
-        &packs(),
-        BiomeSet::Classic,
-        4,
-        None,
-        |p| {
-            p.position = IN_SPACE;
-            p.game_mode = GameMode::Creative;
-            p.is_flying = false;
-        },
-    );
-    h.wait_until("the solar system", SERVER, |w| {
-        w.resource::<ClientWorldMap>().blocks.solar().is_some()
-    });
-    settle(&mut h);
+    let mut h = enter_in_space("StationHall", 4, false);
     let core = found_a_sunlit_station(&mut h, "Hall");
 
     // a hall of more cells than a room on the ground may hold, its door of 3 by 3 panels
@@ -441,6 +415,12 @@ pub(super) fn found_a_station_over(h: &mut Harness, ground: Vec3, name: &str) ->
             .is_ok(),
         "a fixed station may hang at {place}"
     );
+    found_at(h, place, name)
+}
+
+/// Founds by `/station found` a fixed station whose core is laid at `place`, under the feet of
+/// the player, who ends on it: the cell of its core.
+fn found_at(h: &mut Harness, place: Vec3, name: &str) -> IVec3 {
     let over = place + Vec3::new(0.5, 1.0, 0.5);
     h.command(&format!("/tp {} {} {}", over.x, over.y, over.z));
     h.wait_until("the player at the place of the station", SERVER, |w| {
@@ -449,11 +429,7 @@ pub(super) fn found_a_station_over(h: &mut Harness, ground: Vec3, name: &str) ->
     settle(h);
     h.command(&format!("/station found {name} fixed"));
     h.wait_until("the founder on its station", SERVER, on_the_station);
-    alcove_cell(solar_of_station(h.world()).alcove)
-}
-
-fn solar_of_station(w: &World) -> shared::world::solar::Station {
-    solar(w).stations[0].clone()
+    alcove_cell(solar(h.world()).stations[0].alcove)
 }
 
 /// The highest cell of the column `(x, z)` under `top` that holds a block with a collision box
@@ -624,7 +600,7 @@ pub(super) fn lay_a_thread(h: &mut Harness) -> LaidThread {
     let up_dock = place_on(h, DOCK, support + IVec3::Z);
 
     // down to the column the station hangs over, found from its data
-    let station = solar_of_station(h.world());
+    let station = solar(h.world()).stations[0].clone();
     let column = solar(h.world())
         .ground_under(&station, Vec2::new(start.x as f32, start.z as f32))
         .expect("a fixed station hangs over a column")

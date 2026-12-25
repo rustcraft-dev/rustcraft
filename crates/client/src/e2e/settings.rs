@@ -17,6 +17,7 @@ use super::harness::{Harness, Options, SCREEN, SERVER, STARTUP};
 use super::helpers::ctrl;
 use super::locator::Locator as L;
 use super::seed::GameFolder;
+use super::survival::fov;
 use crate::audio::settings::AudioSettings;
 use crate::camera::{ViewSettings, FOV_DEGREES, MAX_FOV_DEGREES, ZOOM_SCALE};
 use crate::constants::{
@@ -410,16 +411,7 @@ fn the_field_of_view_and_the_fullscreen_apply_in_game_and_are_kept() {
     let slider = L::role(Role::Slider, "Field of view");
     let folder = GameFolder::new().with_world("View");
     let mut h = enter_world(folder.clone(), "View");
-    let fov = |w: &World| {
-        let mut projections = w
-            .try_query_filtered::<&Projection, With<Camera3d>>()
-            .unwrap();
-        match projections.single(w).unwrap() {
-            Projection::Perspective(perspective) => perspective.fov.to_degrees(),
-            _ => unreachable!(),
-        }
-    };
-    let is = |degrees: f32| move |w: &World| (fov(w) - degrees).abs() < 0.01;
+    let is = |degrees: f32| move |w: &World| (fov(w).to_degrees() - degrees).abs() < 0.01;
     assert!(is(FOV_DEGREES)(h.world()));
 
     h.press(KeyCode::Escape);
@@ -1431,12 +1423,7 @@ fn thumb_fill(h: &mut Harness) -> Color {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_focused_slot_and_its_ring_stay_in_view() {
-    let small = Options {
-        width: 800,
-        height: 600,
-        ..default()
-    };
-    let mut h = settings_with(GameFolder::new(), small);
+    let mut h = settings_with(GameFolder::new(), Options::small());
     h.wait_for(&L::text("Move forward"), SCREEN);
     // past the search field, then down the list, however many rows come before
     h.tab_until("Move forward, primary key", 5);

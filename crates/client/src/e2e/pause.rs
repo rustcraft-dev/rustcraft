@@ -231,12 +231,7 @@ fn the_corners_fit_a_small_window() {
     let folder = GameFolder::new()
         .with_world("Corners")
         .with_file(INTERFACE_SETTINGS_PATH, "(developer_mode: true)");
-    let small = Options {
-        width: 800,
-        height: 600,
-        ..default()
-    };
-    let mut h = enter_world_with(folder, "Corners", small);
+    let mut h = enter_world_with(folder, "Corners", Options::small());
     h.press(KeyCode::Escape);
     h.wait_for(&pause_menu(), SCREEN);
     assert!(h.is_visible(&L::marker::<FriendsButton>().within(pause_menu())));
@@ -248,12 +243,11 @@ fn the_corners_fit_a_small_window() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_settings_over_the_pause_menu_leave_no_hotbar_beneath_their_hints() {
-    let small = Options {
-        width: 800,
-        height: 600,
-        ..default()
-    };
-    let mut h = enter_world_with(GameFolder::new().with_world("Hints"), "Hints", small);
+    let mut h = enter_world_with(
+        GameFolder::new().with_world("Hints"),
+        "Hints",
+        Options::small(),
+    );
     h.press(KeyCode::Escape);
     h.wait_for(&pause_menu(), SCREEN);
     h.click(&button("settings.title"));

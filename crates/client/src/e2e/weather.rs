@@ -17,7 +17,7 @@ use super::game::enter_world_with;
 use super::harness::{scaled, Harness, Options};
 use super::places::settle;
 use super::seed::GameFolder;
-use super::shaders::{folder, hour, looking, surface, SITE};
+use super::shaders::{folder, hour, lake_and_shore, looking, surface};
 use crate::audio::sounds::Sound;
 use crate::audio::weather::{ThunderFrom, WeatherLoop};
 use crate::audio::VoiceSink;
@@ -117,38 +117,14 @@ fn start_with(folder: GameFolder, options: Options) -> (Harness, Entity, Views) 
 
     // The shore of the nearest water to the site, as in `e2e::shaders`
     let map = h.world().resource::<ClientWorldMap>();
-    let (cx, cz) = (SITE.x as i32, SITE.z as i32);
-    let columns = (-60..=60).flat_map(|dz| (-60..=60).map(move |dx| (cx + dx, cz + dz)));
-    let water = columns
-        .clone()
-        .filter(|&(x, z)| surface(map, x, z).is_some_and(|(_, b)| b == BlockId::Water))
-        .min_by_key(|&(x, z)| (x - cx).pow(2) + (z - cz).pow(2))
-        .expect("water near the site");
-    let water_y = surface(map, water.0, water.1).unwrap().0 as f32;
-    let water_at = Vec3::new(water.0 as f32, water_y, water.1 as f32);
-    let shore = columns
-        .filter(|&(x, z)| {
-            let d = (x - water.0).pow(2) + (z - water.1).pow(2);
-            (144..=400).contains(&d)
-                && surface(map, x, z)
-                    .is_some_and(|(y, b)| b != BlockId::Water && y as f32 <= water_y + 4.)
-        })
-        .min_by_key(|&(x, z)| (x - cx).pow(2) + (z - cz).pow(2))
-        .expect("a shore near the water");
-    let shore_y = surface(map, shore.0, shore.1).unwrap().0 as f32;
+    let (water_at, shore, shore_y) = lake_and_shore(map);
     // A patch of level ground out of the water, the nearest to the eye: the splashes are seen
     // on it from a little above, looking down
-    let ground = |x: i32, z: i32| {
-        (0..200).rev().find_map(|y| {
-            let block = map.blocks.get_block(IVec3::new(x, y, z))?;
-            (block.id.get_visibility() != BlockTransparency::Decoration).then_some((y, block.id))
-        })
-    };
     let level = |x: i32, z: i32| {
-        let (y, block) = ground(x, z)?;
+        let (y, block) = ground(map, x, z)?;
         let flat = (-1..=1).all(|dx| {
             (-1..=1).all(|dz| {
-                ground(x + dx, z + dz).is_some_and(|(other, b)| {
+                ground(map, x + dx, z + dz).is_some_and(|(other, b)| {
                     other == y && b.get_visibility() == BlockTransparency::Solid
                 })
             })
@@ -298,27 +274,8 @@ fn build_roof(h: &mut Harness, eye: Vec3, ahead: IVec3) {
             blocks.push(eye + ahead * along + side * across + IVec3::Y * (y - eye.y));
         }
     }
-    let world = h.world_mut();
-    let mut chunks = Vec::new();
-    for position in blocks {
-        let block = BlockData::new(BlockId::OakPlanks, BlockDirection::Front);
-        world
-            .resource_mut::<ClientWorldMap>()
-            .blocks
-            .set_block(position, block);
-        world.write_message(BlockChanged {
-            position,
-            before: None,
-            after: Some(block),
-            by_local_player: false,
-        });
-        chunks.push(position.div_euclid(IVec3::splat(shared::CHUNK_SIZE)));
-    }
-    chunks.dedup();
-    for chunk in chunks {
-        world.write_message(WorldRenderRequestUpdateEvent::ChunkToReload(chunk));
-    }
-    h.frames(30);
+    let planks = |position| (position, Some(BlockId::OakPlanks));
+    place(h, blocks.into_iter().map(planks).collect());
 }
 
 /// The axis along x or z nearest to `direction`.
@@ -461,12 +418,12 @@ struct Terrace {
     side: IVec3,
 }
 
-/// The height of the highest block of the column `(x, z)` that is not air nor a decoration.
-fn ground_height(map: &ClientWorldMap, x: i32, z: i32) -> Option<i32> {
-    (0..200).rev().find(|&y| {
-        map.blocks
-            .get_block(IVec3::new(x, y, z))
-            .is_some_and(|b| b.id.get_visibility() != BlockTransparency::Decoration)
+/// The height and the id of the highest block of the column `(x, z)` that is not air nor a
+/// decoration.
+fn ground(map: &ClientWorldMap, x: i32, z: i32) -> Option<(i32, BlockId)> {
+    (0..200).rev().find_map(|y| {
+        let block = map.blocks.get_block(IVec3::new(x, y, z))?;
+        (block.id.get_visibility() != BlockTransparency::Decoration).then_some((y, block.id))
     })
 }
 
@@ -478,7 +435,7 @@ fn build_terrace(h: &mut Harness, v: &Views) -> Terrace {
     let side = IVec3::new(ahead.z, 0, ahead.x);
     let shore = v.eye.floor().as_ivec3();
     let map = h.world().resource::<ClientWorldMap>();
-    let g = ground_height(map, shore.x, shore.z).expect("the ground of the shore");
+    let (g, _) = ground(map, shore.x, shore.z).expect("the ground of the shore");
     let origin = IVec3::new(shore.x, g, shore.z) - ahead * 3;
     let mut blocks = Vec::new();
     for along in -4..=18 {

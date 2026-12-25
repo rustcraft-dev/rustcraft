@@ -64,7 +64,6 @@ fn open_world_list_with(folder: GameFolder, options: Options) -> Harness {
     h
 }
 
-/// The card of the world `name`.
 fn card(name: &str) -> L {
     L::role(Role::ListItem, name)
 }
@@ -289,31 +288,38 @@ fn delete_asks_first_and_the_focus_moves_to_the_next_world() {
     );
 }
 
+/// Deletes the world `name`, selected in the list, whose folder holds a file that cannot be
+/// removed.
 #[cfg(unix)]
-#[test]
-#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
-fn a_failed_delete_shows_what_is_left_on_disk_and_says_why() {
+#[track_caller]
+fn fail_to_delete(h: &mut Harness, name: &str) {
     use std::os::unix::fs::PermissionsExt;
 
-    let mut h = world_list();
-    let saves = h.folder().join(SAVE_PATH);
-    let survie = saves.join("Survie");
-    // a folder whose file cannot be removed
-    let locked = survie.join("locked");
+    let world = h.folder().join(SAVE_PATH).join(name);
+    let locked = world.join("locked");
     fs::create_dir(&locked).unwrap();
     fs::write(locked.join("region"), "x").unwrap();
-    h.click_when_ready(&card("Survie"));
+    h.click_when_ready(&card(name));
     h.click(&pane_delete());
-    let dialog = delete_dialog("Survie");
+    let dialog = delete_dialog(name);
     h.wait_for(&dialog, SCREEN);
     let confirm = h.center_of(&L::role_lang(Role::Button, "worlds.delete").within(dialog));
     // world.ron goes before the delete fails: the world is half deleted, and no longer listed
-    fs::remove_file(survie.join(WORLD_FILE)).unwrap();
+    fs::remove_file(world.join(WORLD_FILE)).unwrap();
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o555)).unwrap();
     h.click_at(confirm);
     h.frames(2);
     // put back before anything can panic: a failed test drops nothing
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn a_failed_delete_shows_what_is_left_on_disk_and_says_why() {
+    let mut h = world_list();
+    let saves = h.folder().join(SAVE_PATH);
+    fail_to_delete(&mut h, "Survie");
 
     let on_disk: Vec<String> = list_worlds(&saves).into_iter().map(|w| w.name).collect();
     assert_eq!(card_names(&mut h), on_disk);
@@ -330,25 +336,9 @@ fn a_failed_delete_shows_what_is_left_on_disk_and_says_why() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn a_failed_delete_of_the_last_world_says_why_in_the_empty_list() {
-    use std::os::unix::fs::PermissionsExt;
-
     let folder = GameFolder::new().with_seeded_world("Survie", 3, 0, DAY);
     let mut h = open_world_list(folder);
-    let survie = h.folder().join(SAVE_PATH).join("Survie");
-    let locked = survie.join("locked");
-    fs::create_dir(&locked).unwrap();
-    fs::write(locked.join("region"), "x").unwrap();
-    h.click_when_ready(&card("Survie"));
-    h.click(&pane_delete());
-    let dialog = delete_dialog("Survie");
-    h.wait_for(&dialog, SCREEN);
-    let confirm = h.center_of(&L::role_lang(Role::Button, "worlds.delete").within(dialog));
-    fs::remove_file(survie.join(WORLD_FILE)).unwrap();
-    fs::set_permissions(&locked, fs::Permissions::from_mode(0o555)).unwrap();
-    h.click_at(confirm);
-    h.frames(2);
-    // put back before anything can panic: a failed test drops nothing
-    fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+    fail_to_delete(&mut h, "Survie");
 
     assert!(h.is_visible(&L::lang("worlds.empty")));
     assert!(h.is_visible(&L::lang(DELETE_PERMISSION)));
@@ -463,12 +453,7 @@ fn the_wheel_scrolls_only_the_list_under_the_cursor() {
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn a_long_name_stays_inside_its_card_at_800x600() {
     let name = "W".repeat(32);
-    let small = Options {
-        width: 800,
-        height: 600,
-        ..Default::default()
-    };
-    let mut h = open_world_list_with(GameFolder::new().with_world(&name), small);
+    let mut h = open_world_list_with(GameFolder::new().with_world(&name), Options::small());
     h.wait_for(&card(&name), SCREEN);
     h.frames(2);
     let inside = |outer: bevy::math::Rect, inner: bevy::math::Rect| {
@@ -502,11 +487,6 @@ fn a_long_name_stays_inside_its_card_at_800x600() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn a_ten_digit_seed_keeps_its_card_as_tall_as_the_others_at_800x600() {
-    let small = Options {
-        width: 800,
-        height: 600,
-        ..Default::default()
-    };
     // enough worlds for the scrollbar, and the widest age
     let mut folder = GameFolder::new()
         .with_seeded_world("Short", 1, 0, HOUR)
@@ -514,7 +494,7 @@ fn a_ten_digit_seed_keeps_its_card_as_tall_as_the_others_at_800x600() {
     for i in 1..=4 {
         folder = folder.with_seeded_world(&format!("Older {i}"), 1, 0, (20 + i) * DAY);
     }
-    let mut h = open_world_list_with(folder, small);
+    let mut h = open_world_list_with(folder, Options::small());
     h.wait_for(&card("Long"), SCREEN);
     h.frames(2);
     let short = h.rect_of(&card("Short")).height();
@@ -525,7 +505,6 @@ fn a_ten_digit_seed_keeps_its_card_as_tall_as_the_others_at_800x600() {
     );
 }
 
-/// The New world button of the world list.
 fn new_world_button() -> L {
     L::role_lang(Role::Button, "worlds.new")
 }
@@ -652,14 +631,7 @@ fn the_game_mode_and_the_difficulty_are_chosen_with_the_world() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_new_world_dialog_fits_the_smallest_window() {
-    let options = Options {
-        width: 800,
-        height: 600,
-        ..Options::default()
-    };
-    let mut h = Harness::start(GameFolder::new(), options);
-    h.wait_for(&L::lang("home.singleplayer"), STARTUP);
-    h.click(&L::lang("home.singleplayer"));
+    let mut h = open_world_list_with(GameFolder::new(), Options::small());
     h.wait_for(&new_world_button(), SCREEN);
     ctrl_n(&mut h);
     h.frames(3);

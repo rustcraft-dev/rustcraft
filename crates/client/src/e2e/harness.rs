@@ -140,6 +140,17 @@ fn textures_of(pipeline: &CachedPipeline) -> Option<(String, usize)> {
     ))
 }
 
+impl Options {
+    /// The smallest window supported.
+    pub fn small() -> Self {
+        Self {
+            width: 800,
+            height: 600,
+            ..Self::default()
+        }
+    }
+}
+
 impl Default for Options {
     fn default() -> Self {
         Self {

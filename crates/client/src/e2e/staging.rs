@@ -19,7 +19,8 @@ use super::locator::Locator as L;
 use super::raw_client::RawClient;
 use super::seed::GameFolder;
 use super::space_living::local_player;
-use super::waiting_room::{join_pack, no_bots, spawn_floor_server_with_clock, step_until};
+use super::spells::steady_time;
+use super::waiting_room::{join_pack, no_bots, spawn_pack_server_with_clock, step_until};
 use crate::camera::shot::{Shot, ShotSent};
 use crate::camera::staging::{CameraAway, Spectating, SpectatorCamera, WatchMode, FOLLOW_DISTANCE};
 use crate::camera::CameraController;
@@ -158,7 +159,6 @@ fn out_of_the_round_the_player_follows_those_in_play_or_flies_free() {
     drop(friends);
 }
 
-/// Whether a shot of the camera plays.
 fn shot_plays(world: &World) -> bool {
     world.resource::<Shot>().plays()
 }
@@ -169,7 +169,7 @@ fn the_camera_turns_about_the_arena_in_the_intro_and_about_the_winner_before_the
     // The shots of the camera and the round run on the clock of the server, which a client
     // drawing slowly on a loaded machine falls behind: from the start of the round, the clock is
     // held, and let through a tick at a time until the client shows what is looked at
-    let (addr, clock) = spawn_floor_server_with_clock();
+    let (addr, clock) = spawn_pack_server_with_clock("floor", &[]);
     let folder = GameFolder::new().with_file("video.ron", "(render_distance: 6)");
     let mut h = join_server(folder, "Floor", addr);
     no_bots(&mut h);
@@ -181,10 +181,7 @@ fn the_camera_turns_about_the_arena_in_the_intro_and_about_the_winner_before_the
     clock.hold();
     // the frames looked at between the steps on a clock of 16 ms a frame, however slowly they are
     // drawn: on the clock of the machine, a loaded client could play a shot to its end meanwhile
-    h.world_mut()
-        .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
-            Duration::from_millis(16),
-        ));
+    steady_time(&mut h, Some(16));
 
     // the intro: half a turn about the arena, in bands, the body in the waiting box
     step_until(&mut h, &clock, "the flyover", shot_plays);
@@ -257,10 +254,7 @@ fn the_camera_turns_about_the_arena_in_the_intro_and_about_the_winner_before_the
     assert_eq!(view.seconds, 3.0);
     // The clock of the client all but stopped too, 1 ms a frame, so that its 3 s of the shot
     // last: the shot now plays on until the jump key skips it
-    h.world_mut()
-        .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
-            Duration::from_millis(1),
-        ));
+    steady_time(&mut h, Some(1));
     h.wait_until("the results", SERVER, |w| {
         w.resource::<RoundResults>().0.is_some()
     });
@@ -378,10 +372,7 @@ fn a_replay_turns_about_the_players_it_plays_drawn_whole_their_bodies_hidden() {
     h.frames(5);
     // the 6 s of the shot on a clock of 100 ms a frame, so that the frames it is looked at in
     // stay within it however slowly they are drawn
-    h.world_mut()
-        .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
-            Duration::from_millis(100),
-        ));
+    steady_time(&mut h, Some(100));
     h.world_mut().insert_resource(ShotSent(Some(CameraShotView {
         subject: CameraSubjectView::Ghosts(vec![7]),
         seconds: 6.0,
@@ -417,9 +408,7 @@ fn a_replay_turns_about_the_players_it_plays_drawn_whole_their_bodies_hidden() {
     assert!(replays.single(w).unwrap().swing.is_some(), "striking");
     h.snapshot("replay");
     // hurt: it flashes red, for 0.3 s of a clock that lavapipe's slow frames do not run past
-    let step = Duration::from_millis(16);
-    h.world_mut()
-        .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(step));
+    steady_time(&mut h, Some(16));
     h.world_mut()
         .write_message(GhostUpdate::Frames(vec![GhostFrame {
             acts: GhostFrame::HURT,
@@ -431,8 +420,7 @@ fn a_replay_turns_about_the_players_it_plays_drawn_whole_their_bodies_hidden() {
     let mut flashes = w.query::<&ReplayFlash>();
     assert!(flashes.single(w).unwrap().seconds.is_some(), "hurt");
     h.snapshot("replay_hurt");
-    h.world_mut()
-        .insert_resource(bevy::time::TimeUpdateStrategy::Automatic);
+    steady_time(&mut h, None);
 
     // Over: the bodies and the eyes come back
     h.world_mut().insert_resource(ShotSent(None));

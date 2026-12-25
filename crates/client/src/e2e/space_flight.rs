@@ -17,6 +17,7 @@ use super::places::{enter_as_with, settle_frames};
 use super::space_living::{
     cockpit, launch_sparrow, local_player, packs, quiet_chat, until_within, IN_FRENCH, SEED,
 };
+use super::stations::IN_SPACE;
 use crate::camera::{CameraController, ViewSettings};
 use crate::input::data::GameAction;
 use crate::state::KeyMap;
@@ -26,14 +27,6 @@ use crate::ui::hud::flight::FlightPanel;
 use crate::vehicles::pilot::{targets, Pilot};
 use crate::world::solar::SolarSight;
 use crate::world::ClientWorldMap;
-
-/// The Earth seen whole, from aside: a place of space, over its ball.
-const BESIDE_THE_EARTH: Vec3 = Vec3::new(2600.0, 11400.0, 1800.0);
-
-/// A survival player at the helm of a Sparrow in space, in a game of these `files`.
-fn pilot_in_space(name: &str, files: &[(&str, &str)]) -> (Harness, VehicleId) {
-    pilot_at(name, files, BESIDE_THE_EARTH)
-}
 
 /// A survival player at the helm of a Sparrow launched at `at`, in a game of these `files`.
 fn pilot_at(name: &str, files: &[(&str, &str)], at: Vec3) -> (Harness, VehicleId) {
@@ -194,7 +187,7 @@ fn throttle(w: &World, id: VehicleId, way: Way) -> f32 {
 /// leave it; a helm that does not see with its own field of view, or one that stays after it.
 #[test]
 fn a_pilot_in_space_flies_by_its_instruments() {
-    let (mut h, id) = pilot_in_space("SpaceFlight", &[]);
+    let (mut h, id) = pilot_at("SpaceFlight", &[], IN_SPACE);
     {
         let mut settings = h.world_mut().resource_mut::<ViewSettings>();
         let (on_foot, at_the_helm) = (settings.fov, settings.ship_fov);
@@ -255,7 +248,7 @@ fn a_pilot_in_space_flies_by_its_instruments() {
 #[test]
 #[ignore = "review pictures: UI_SNAPSHOTS=1 cargo test --release -p client --lib e2e::space_flight -- --ignored"]
 fn the_instruments_of_a_flight_in_space() {
-    let (mut h, id) = pilot_in_space("SpaceFlightShots", &IN_FRENCH);
+    let (mut h, id) = pilot_at("SpaceFlightShots", &IN_FRENCH, IN_SPACE);
     let shot = |h: &mut Harness, name: &str| {
         quiet_chat(h);
         h.snapshot(name);

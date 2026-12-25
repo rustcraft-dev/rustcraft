@@ -28,6 +28,17 @@ use crate::ui::hud::{HudBottom, InventoryRoot};
 use crate::ui::menus::death::{DeathScreen, DEATH_TITLE, RESPAWN};
 use server::WorldGenerator;
 
+/// The vertical field of view of the camera, in radians.
+pub(super) fn fov(w: &World) -> f32 {
+    let mut projections = w
+        .try_query_filtered::<&Projection, With<Camera3d>>()
+        .unwrap();
+    match projections.single(w).unwrap() {
+        Projection::Perspective(perspective) => perspective.fov,
+        _ => unreachable!(),
+    }
+}
+
 impl Harness {
     /// Runs `/gamemode <mode>` from the chat, and waits for the client to be told the mode.
     pub(super) fn set_game_mode(&mut self, mode: GameMode) {
@@ -37,27 +48,9 @@ impl Harness {
         self.wait_until("the new game mode", SERVER, |w| player(w).game_mode == mode);
     }
 
-    /// The label the hearts give the accessibility tree.
-    fn health_label(&mut self) -> String {
-        let bar = self.get(&L::marker::<HealthBar>());
-        self.world()
-            .get::<AccessibleLabel>(bar)
-            .map(|label| label.0.clone())
-            .unwrap_or_default()
-    }
-
-    /// The label the drumsticks give the accessibility tree.
-    fn food_label(&mut self) -> String {
-        let bar = self.get(&L::marker::<FoodBar>());
-        self.world()
-            .get::<AccessibleLabel>(bar)
-            .map(|label| label.0.clone())
-            .unwrap_or_default()
-    }
-
-    /// The label the bubbles give the accessibility tree.
-    fn air_label(&mut self) -> String {
-        let bar = self.get(&L::marker::<AirBar>());
+    /// The label the bar `M` of the HUD gives the accessibility tree.
+    pub(super) fn label_of<M: Component>(&mut self) -> String {
+        let bar = self.get(&L::marker::<M>());
         self.world()
             .get::<AccessibleLabel>(bar)
             .map(|label| label.0.clone())
@@ -96,7 +89,7 @@ fn a_deadly_fall_opens_the_death_screen_and_respawn_brings_the_player_back() {
 
     // A new player is in survival, in full health
     h.wait_for(&L::marker::<HealthBar>(), SCREEN);
-    assert_eq!(h.health_label(), health_label(MAX_HEALTH));
+    assert_eq!(h.label_of::<HealthBar>(), health_label(MAX_HEALTH));
     // On land, with all its air, no bubble shows
     assert!(!h.is_visible(&L::marker::<AirBar>()));
     h.snapshot("hearts");
@@ -143,7 +136,7 @@ fn a_deadly_fall_opens_the_death_screen_and_respawn_brings_the_player_back() {
     h.frames(5);
     assert!(h.find(&L::marker::<DeathScreen>()).is_empty());
     assert!(h.is_visible(&L::marker::<HudBottom>()));
-    assert_eq!(h.health_label(), health_label(MAX_HEALTH));
+    assert_eq!(h.label_of::<HealthBar>(), health_label(MAX_HEALTH));
     let back = player(h.world()).position;
     assert!(
         back.distance(spawn) < 0.5,
@@ -173,7 +166,7 @@ fn a_fall_that_hurts_reddens_the_edges_of_the_screen_for_a_moment() {
     h.wait_for(&L::marker::<HurtVignette>(), SERVER);
     let health = player(h.world()).health;
     assert!(health < MAX_HEALTH && health > 0, "health {health}");
-    assert_eq!(h.health_label(), health_label(health));
+    assert_eq!(h.label_of::<HealthBar>(), health_label(health));
     h.snapshot("hurt");
     h.wait_until("the vignette gone", SCREEN, |w| {
         w.get::<Visibility>(
@@ -190,15 +183,6 @@ fn a_fall_that_hurts_reddens_the_edges_of_the_screen_for_a_moment() {
 fn sprinting_widens_the_view_and_sneaking_lowers_the_eyes() {
     let mut h = enter_world(GameFolder::new().with_world("Stance"), "Stance");
     h.wait_until("the player on the ground", SERVER, |w| player(w).on_ground);
-    let fov = |w: &World| {
-        let mut projections = w
-            .try_query_filtered::<&Projection, With<Camera3d>>()
-            .unwrap();
-        match projections.single(w).unwrap() {
-            Projection::Perspective(perspective) => perspective.fov,
-            _ => unreachable!(),
-        }
-    };
     let eyes = |w: &World| {
         let mut cameras = w
             .try_query_filtered::<&Transform, With<Camera3d>>()
@@ -252,15 +236,6 @@ fn sprinting_widens_the_view_and_sneaking_lowers_the_eyes() {
 fn holding_c_zooms_and_slows_the_mouse() {
     let mut h = enter_world(GameFolder::new().with_world("Zoom"), "Zoom");
     h.wait_until("the player on the ground", SERVER, |w| player(w).on_ground);
-    let fov = |w: &World| {
-        let mut projections = w
-            .try_query_filtered::<&Projection, With<Camera3d>>()
-            .unwrap();
-        match projections.single(w).unwrap() {
-            Projection::Perspective(perspective) => perspective.fov,
-            _ => unreachable!(),
-        }
-    };
     // How far a move of the mouse by 100 pixels turns the camera
     let turn = |h: &mut Harness| {
         let yaw = |w: &mut World| w.query::<&CameraController>().single(w).unwrap().angle_x;
@@ -341,8 +316,8 @@ fn a_player_with_its_head_under_water_sees_its_bubbles_go() {
     h.frames(1);
     let air = player(h.world()).air;
     assert!(air > 0, "the air ran out already");
-    assert_eq!(h.air_label(), air_label(air));
-    assert_ne!(h.air_label(), air_label(MAX_AIR));
+    assert_eq!(h.label_of::<AirBar>(), air_label(air));
+    assert_ne!(h.label_of::<AirBar>(), air_label(MAX_AIR));
     h.snapshot("bubbles");
 }
 
@@ -395,7 +370,7 @@ fn a_hungry_player_cannot_sprint_until_it_eats_and_its_drumsticks_fill() {
     h.wait_until("the player on the ground", SERVER, |w| player(w).on_ground);
     h.wait_for(&L::marker::<FoodBar>(), SCREEN);
     h.frames(2);
-    assert_eq!(h.food_label(), food_label(4));
+    assert_eq!(h.label_of::<FoodBar>(), food_label(4));
 
     // With 2 drumsticks, the sprint key only walks
     h.key_down(KeyCode::KeyW);
@@ -413,7 +388,7 @@ fn a_hungry_player_cannot_sprint_until_it_eats_and_its_drumsticks_fill() {
     });
     h.button_up(MouseButton::Right);
     h.frames(2);
-    assert_eq!(h.food_label(), food_label(12));
+    assert_eq!(h.label_of::<FoodBar>(), food_label(12));
     h.snapshot("drumsticks");
 
     // Fed, it sprints

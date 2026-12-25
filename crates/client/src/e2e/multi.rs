@@ -842,12 +842,10 @@ fn a_long_name_and_address_stay_inside_their_card_at_800x600() {
     let name = "W".repeat(32);
     let address = format!("{}.example.com", "a".repeat(52));
     assert_eq!(address.len(), 64);
-    let small = Options {
-        width: 800,
-        height: 600,
-        ..Default::default()
-    };
-    let mut h = Harness::start(GameFolder::new().with_servers(&[(&name, &address)]), small);
+    let mut h = Harness::start(
+        GameFolder::new().with_servers(&[(&name, &address)]),
+        Options::small(),
+    );
     h.world_mut().insert_resource(StatusProbe(fixed_status));
     h.wait_for(&L::lang("home.multiplayer"), STARTUP);
     h.click(&L::lang("home.multiplayer"));
