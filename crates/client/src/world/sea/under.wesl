@@ -6,6 +6,7 @@
 
 import bevy_render::view::View;
 import bevy_render::globals::Globals;
+import package::world::rendering::sprites::{corner_of, random4, texel_of};
 
 // `UnderSeaParams` in `under.rs`
 struct Params {
@@ -89,31 +90,6 @@ const BUBBLE_RISE: vec2<f32> = vec2(0.9, 2.2);
 
 // The thinnest a sprite is drawn, in pixels: thinner, it is drawn this wide and fainter
 const MIN_PIXELS: f32 = 1.3;
-
-// A hash of `n`, PCG's.
-fn pcg(n: u32) -> u32 {
-    let state = n * 747796405u + 2891336453u;
-    let word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
-    return (word >> 22u) ^ word;
-}
-
-// Four random numbers in [0, 1) for `seed`.
-fn random4(seed: u32) -> vec4<f32> {
-    let a = pcg(seed);
-    let b = pcg(a);
-    let c = pcg(b);
-    let d = pcg(c);
-    return vec4(f32(a >> 8u), f32(b >> 8u), f32(c >> 8u), f32(d >> 8u)) / 16777216.0;
-}
-
-// The corner of a quad of the vertex `vertex` of its six, from (-1, -1) to (1, 1).
-fn corner_of(vertex: u32) -> vec2<f32> {
-    var corners = array(
-        vec2(-1.0, -1.0), vec2(1.0, -1.0), vec2(-1.0, 1.0),
-        vec2(-1.0, 1.0), vec2(1.0, -1.0), vec2(1.0, 1.0),
-    );
-    return corners[vertex];
-}
 
 // The width of a pixel at `dist` from the eye, in blocks.
 fn pixel_size(dist: f32) -> f32 {
@@ -224,7 +200,7 @@ fn bubble_cover(uv: vec2<f32>) -> f32 {
 @vertex
 fn vertex(@builtin(vertex_index) index: u32) -> VertexOutput {
     if index < 3u {
-        if params.steps == 0u || params.sun.w <= 0.0 {
+        if params.sun.w <= 0.0 {
             return hidden();
         }
         var out: VertexOutput;
@@ -239,9 +215,6 @@ fn vertex(@builtin(vertex_index) index: u32) -> VertexOutput {
         return speck(quad, corner_of(speck_index % 6u));
     }
     let bubble_quad = quad - params.specks;
-    if bubble_quad >= PUFFS * BUBBLES {
-        return hidden();
-    }
     return bubble(bubble_quad / BUBBLES, bubble_quad % BUBBLES, corner_of(speck_index % 6u));
 }
 
@@ -251,22 +224,9 @@ fn behind_world(position: vec4<f32>) -> bool {
     return position.z < textureLoad(depth, vec2<i32>(position.xy), 0);
 }
 
-// The texel of the column `column` on a map of `size` texels, wrapped around, as
-// `precipitation.wesl` reads it.
-fn texel_of(column: vec2<f32>, size: vec2<u32>) -> vec2<i32> {
-    let side = vec2<f32>(size);
-    let turn = params.home.xy;
-    let middle = column + 0.5;
-    let there = floor(
-        vec2(turn.x * middle.x - turn.y * middle.y, turn.y * middle.x + turn.x * middle.y)
-            + params.home.zw,
-    );
-    return vec2<i32>(there - side * floor(there / side));
-}
-
 // The height at which the column `column` stops the rain.
 fn stop_height(column: vec2<f32>) -> f32 {
-    return textureLoad(occlusion, texel_of(column, textureDimensions(occlusion)), 0).r;
+    return textureLoad(occlusion, texel_of(column, textureDimensions(occlusion), params.home), 0).r;
 }
 
 // A number from 0 to 1 for the pixel `pixel`, spread evenly over the screen (interleaved gradient
@@ -310,15 +270,14 @@ fn shafts(pixel: vec2<f32>) -> vec3<f32> {
     if hit > 0.0 {
         reach = min(reach, distance(world_at(ndc, hit), eye));
     }
-    let steps = max(params.steps, 1u);
-    let step = reach / f32(steps);
+    let step = reach / f32(params.steps);
     let start = interleaved(pixel);
     let surface = eye.y + params.water.w;
     let to_sun = params.sun.xyz;
     let slope = to_sun.xz / max(to_sun.y, 0.2);
     let t = globals.time;
     var gathered = 0.0;
-    for (var i = 0u; i < steps; i++) {
+    for (var i = 0u; i < params.steps; i++) {
         let along = (f32(i) + start) * step;
         let p = eye + dir * along;
         let under = surface - p.y;

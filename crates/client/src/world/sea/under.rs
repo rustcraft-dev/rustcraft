@@ -107,7 +107,7 @@ pub struct UnderSeaParams {
     /// The puffs of bubbles (`Bubbles::shading`): each one's place and age, then its look.
     pub puffs: [Vec4; PUFFS],
     pub puff_looks: [Vec4; PUFFS],
-    /// How many steps the shafts are marched in, 0 for none.
+    /// How many steps the shafts are marched in.
     pub steps: u32,
     /// How many specks of marine snow drift around the eye.
     pub specks: u32,

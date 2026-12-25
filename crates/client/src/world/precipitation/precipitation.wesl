@@ -14,6 +14,7 @@
 
 import bevy_render::view::View;
 import bevy_render::globals::Globals;
+import package::world::rendering::sprites::{corner_of, random4, texel_of};
 import package::world::rendering::weather::Weather;
 
 // `PrecipitationParams` in `render.rs`
@@ -157,31 +158,6 @@ struct VertexOutput {
     @location(6) world_xz: vec2<f32>,
 }
 
-// A hash of `n`, PCG's.
-fn pcg(n: u32) -> u32 {
-    let state = n * 747796405u + 2891336453u;
-    let word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
-    return (word >> 22u) ^ word;
-}
-
-// Four random numbers in [0, 1) for `seed`.
-fn random4(seed: u32) -> vec4<f32> {
-    let a = pcg(seed);
-    let b = pcg(a);
-    let c = pcg(b);
-    let d = pcg(c);
-    return vec4(f32(a >> 8u), f32(b >> 8u), f32(c >> 8u), f32(d >> 8u)) / 16777216.0;
-}
-
-// The corner of a quad of the vertex `vertex` of its six, from (-1, -1) to (1, 1).
-fn corner_of(vertex: u32) -> vec2<f32> {
-    var corners = array(
-        vec2(-1.0, -1.0), vec2(1.0, -1.0), vec2(-1.0, 1.0),
-        vec2(-1.0, 1.0), vec2(1.0, -1.0), vec2(1.0, 1.0),
-    );
-    return corners[vertex];
-}
-
 // A vertex that draws nothing.
 fn hidden() -> VertexOutput {
     var out: VertexOutput;
@@ -197,27 +173,15 @@ fn wrap(at: vec3<f32>, low: vec3<f32>, size: vec3<f32>) -> vec3<f32> {
     return low + from_low - size * floor(from_low / size);
 }
 
-// The texel of the column `column` on a map of `size` texels, wrapped around.
-fn texel_of(column: vec2<f32>, size: vec2<u32>) -> vec2<i32> {
-    let side = vec2<f32>(size);
-    let turn = params.home.xy;
-    let middle = column + 0.5;
-    let there = floor(
-        vec2(turn.x * middle.x - turn.y * middle.y, turn.y * middle.x + turn.x * middle.y)
-            + params.home.zw,
-    );
-    return vec2<i32>(there - side * floor(there / side));
-}
-
 // The height at which the column `column` stops what falls.
 fn stop_height(column: vec2<f32>) -> f32 {
-    return textureLoad(occlusion, texel_of(column, textureDimensions(occlusion)), 0).r;
+    return textureLoad(occlusion, texel_of(column, textureDimensions(occlusion), params.home), 0).r;
 }
 
 // What falls on the column `column` out of the snow line: `RAIN`, `SNOW`, or `NOTHING`, also
 // where the climate is not known yet.
 fn column_kind(column: vec2<f32>) -> u32 {
-    let climate = textureLoad(climate_map, texel_of(column, textureDimensions(climate_map)), 0);
+    let climate = textureLoad(climate_map, texel_of(column, textureDimensions(climate_map), params.home), 0);
     if climate.a == 0.0 {
         return NOTHING;
     }
@@ -639,13 +603,13 @@ fn mote(index: u32, corner: vec2<f32>) -> VertexOutput {
     if kind == MOTE_FIREFLIES {
         // About a spot of its own over the ground
         at = wrap(vec3(start.x, 0.0, start.z), low, size);
-        floor_height = textureLoad(ground, texel_of(floor(at.xz), textureDimensions(ground)), 0).r;
+        floor_height = textureLoad(ground, texel_of(floor(at.xz), textureDimensions(ground), params.home), 0).r;
         at.y = floor_height + 0.8 + 2.4 * r.y * r.y;
         at += swaying;
     } else {
         let blown = along * time + wind.xy;
         at = wrap(start + vec3(blown.x, -speed * time, blown.y) + swaying, low, size);
-        floor_height = textureLoad(ground, texel_of(floor(at.xz), textureDimensions(ground)), 0).r;
+        floor_height = textureLoad(ground, texel_of(floor(at.xz), textureDimensions(ground), params.home), 0).r;
     }
     var over = at.y - floor_height;
     var crown = stop_height(floor(at.xz));
