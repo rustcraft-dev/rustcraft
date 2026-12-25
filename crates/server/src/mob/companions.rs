@@ -106,7 +106,8 @@ impl Pack {
 }
 
 /// Whether a wolf may hunt `prey`: neither a tamed animal, a villager, a projectile, a vehicle,
-/// the boss nor a guardian, which fight in their halls, nor a giant, nor a school of fish.
+/// the boss nor a guardian, which fight in their halls, nor a giant, nor a school of fish, nor
+/// what nothing hurts, an orb of ether and a training dummy.
 pub fn may_hunt(prey: &ServerMob) -> bool {
     !(prey.kind.is_animal() && prey.owner.is_some())
         && !prey.is_school()
@@ -115,6 +116,8 @@ pub fn may_hunt(prey: &ServerMob) -> bool {
         && !prey.kind.is_vehicle()
         && !prey.kind.is_unique()
         && !prey.kind.is_giant()
+        && !prey.kind.is_orb()
+        && !prey.kind.is_dummy()
 }
 
 /// Whether `mob` is a wolf of `owner` ready to fight: tamed by it, grown up and standing.
@@ -329,6 +332,7 @@ pub fn apply_bites(
             let push = -away * BITE_PUSH;
             let push = way.map_or(push, |way| way.inverse().way(push));
             if take_blow(wolf, back, push) {
+                super::combat::drop_remains(items, wolf, rng);
                 mobs.remove(&wolf_id);
                 changed.remove(&wolf_id);
                 slain.insert(wolf_id);
@@ -384,6 +388,8 @@ pub fn toggle_sit(mob: &mut ServerMob) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rand::{rngs::StdRng, SeedableRng};
+    use shared::world::{ItemId, Leash};
 
     fn tamed(kind: MobKind, at: Vec3) -> ServerMob {
         ServerMob {
@@ -410,6 +416,45 @@ mod tests {
         rally(&mut mobs, &Globes::default(), "Ann", 3);
         assert_eq!(mobs[&1].prey, Some(3));
         assert_eq!(mobs[&2].prey, None, "a wolf that sits stays");
+    }
+
+    #[test]
+    fn the_wolves_of_a_player_leave_alone_what_nothing_hurts() {
+        for kind in [MobKind::EtherOrb, MobKind::TrainingDummy] {
+            let mut mobs = HashMap::from([
+                (1, tamed(MobKind::Wolf, Vec3::ZERO)),
+                (2, ServerMob::new(kind, Vec3::Z * 5.0)),
+            ]);
+            rally(&mut mobs, &Globes::default(), "Ann", 2);
+            assert_eq!(mobs[&1].prey, None, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn a_wolf_killed_by_what_it_bites_drops_its_lead() {
+        let mut wolf = tamed(MobKind::Wolf, Vec3::X);
+        wolf.leash = Some(Leash::Player("Ann".into()));
+        wolf.damage = wolf.max_health() - 1;
+        let mut mobs = HashMap::from([
+            (1, wolf),
+            (2, ServerMob::new(MobKind::Stumpling, Vec3::ZERO)),
+        ]);
+        let mut items = DroppedItems::default();
+        apply_bites(
+            vec![(1, 2)],
+            &mut mobs,
+            &mut HashSet::new(),
+            &mut HashSet::new(),
+            &mut HashMap::new(),
+            &mut items,
+            &Globes::default(),
+            &mut StdRng::seed_from_u64(1),
+        );
+        assert!(!mobs.contains_key(&1), "the wolf dies of the strike back");
+        let dropped = items.to_saved();
+        assert!(dropped
+            .iter()
+            .any(|item| item.stack.item_id == ItemId::Lead));
     }
 
     #[test]

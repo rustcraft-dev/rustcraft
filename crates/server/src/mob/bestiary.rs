@@ -147,7 +147,7 @@ pub(super) fn snatch(
         mob.route = None;
         let threat = players
             .values()
-            .filter(|player| !player.is_dead())
+            .filter(|player| !player.is_dead() && !player.game_mode.is_spectator())
             .map(|player| player.position)
             .filter(|at| at.distance(mob.position) <= THIEF_FLEE_DISTANCE)
             .min_by(|a, b| {
@@ -448,6 +448,8 @@ pub(super) fn hear(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rand::{rngs::StdRng, SeedableRng};
+    use shared::players::game_mode::GameMode;
     use shared::world::{stack, ItemId};
 
     fn player_at(position: Vec3) -> Player {
@@ -469,6 +471,33 @@ mod tests {
         assert!(!player.inventory.inner.contains_key(&4));
         assert_eq!(steal_food(&mut player).unwrap().item_id, ItemId::RyeBread);
         assert!(steal_food(&mut player).is_none());
+    }
+
+    #[test]
+    fn a_snatchling_runs_off_with_its_loot_from_a_player_but_not_from_a_spectator() {
+        let runs_from = |game_mode| {
+            let kind = MobKind::Snatchling;
+            let (hunt, strike) = (kind.hunt().unwrap(), kind.strike().unwrap());
+            let mut thief = ServerMob::new(kind, Vec3::ZERO);
+            let mut pack = Container::default();
+            pack.slots[0] = Some(stack(ItemId::Carrot, 1));
+            thief.pack = Some(Box::new(pack));
+            let mut player = player_at(Vec3::X * 3.0);
+            player.game_mode = game_mode;
+            snatch(
+                &mut thief,
+                &ChunkMap::with_loaded_region(IVec3::splat(-16), IVec3::splat(15)),
+                &mut HashMap::from([(1, player)]),
+                None,
+                (hunt, strike),
+                shared::WORLD_TICK_SECS,
+                &mut StdRng::seed_from_u64(1),
+                &mut Pathing::default(),
+            );
+            thief.action == MobAction::Flee
+        };
+        assert!(runs_from(GameMode::Survival));
+        assert!(!runs_from(GameMode::Spectator));
     }
 
     #[test]
