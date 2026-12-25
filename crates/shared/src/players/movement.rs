@@ -5832,16 +5832,7 @@ mod tests {
         let (id, directions) = match gravity {
             Gravity::Down => (BlockId::OakSlab, [BlockDirection::Front].as_slice()),
             Gravity::Up => return None,
-            _ => (
-                BlockId::Door,
-                [
-                    BlockDirection::Front,
-                    BlockDirection::Right,
-                    BlockDirection::Back,
-                    BlockDirection::Left,
-                ]
-                .as_slice(),
-            ),
+            _ => (BlockId::Door, BlockDirection::ALL.as_slice()),
         };
         directions.iter().find_map(|&direction| {
             let block = BlockData::new(id, direction);

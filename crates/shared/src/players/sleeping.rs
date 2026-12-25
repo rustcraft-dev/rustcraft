@@ -241,12 +241,7 @@ mod tests {
 
     #[test]
     fn either_half_of_a_bed_gives_the_same_rest_its_eyes_on_the_pillow_of_its_head() {
-        for direction in [
-            BlockDirection::Front,
-            BlockDirection::Right,
-            BlockDirection::Back,
-            BlockDirection::Left,
-        ] {
+        for direction in BlockDirection::ALL {
             let world = bedroom(direction);
             let head = bed_head_step(direction);
             let rest = Rest::of_bed(&world, IVec3::ZERO).unwrap();

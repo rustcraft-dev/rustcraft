@@ -324,12 +324,7 @@ mod tests {
 
     #[test]
     fn the_text_lies_on_the_front_of_the_board_and_faces_out() {
-        for direction in [
-            BlockDirection::Front,
-            BlockDirection::Right,
-            BlockDirection::Back,
-            BlockDirection::Left,
-        ] {
+        for direction in BlockDirection::ALL {
             let transform = text_transform(direction);
             let out = direction.offset().as_vec3();
             assert!(

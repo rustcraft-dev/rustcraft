@@ -2121,12 +2121,7 @@ mod tests {
         let pod = IVec3::new(2, 3, 4);
         let centre = pod.as_vec3() + 0.5;
         let small_box = |center: Vec3| Aabb3d::new(center, Vec3::splat(0.05));
-        for direction in [
-            BlockDirection::Front,
-            BlockDirection::Right,
-            BlockDirection::Back,
-            BlockDirection::Left,
-        ] {
+        for direction in BlockDirection::ALL {
             let mut map = loaded(IVec3::ZERO, IVec3::splat(15));
             map.set_block(pod, BlockData::new(BlockId::Cocoa, direction));
             let support = direction.offset().as_vec3();

@@ -1482,12 +1482,7 @@ mod tests {
 
     #[test]
     fn a_bed_is_a_mattress_on_legs_its_halves_meeting_without_a_face_in_every_direction() {
-        for direction in [
-            BlockDirection::Front,
-            BlockDirection::Right,
-            BlockDirection::Back,
-            BlockDirection::Left,
-        ] {
+        for direction in BlockDirection::ALL {
             // the head is a step from the foot, away from where the bed is turned
             let toward_head = shared::world::decor::bed_head_step(direction).as_vec3();
             let foot = turned_bed(BlockId::GreenBedroll, direction, false);
@@ -1608,13 +1603,7 @@ mod tests {
         use crate::world::meshing::rotate_vertices;
         use shared::world::{join_placed_chest, ChunkMap};
         let textures = shared::paths::source_assets().join("graphics/base_textures");
-        let directions = [
-            BlockDirection::Front,
-            BlockDirection::Right,
-            BlockDirection::Back,
-            BlockDirection::Left,
-        ];
-        for direction in directions {
+        for direction in BlockDirection::ALL {
             let front = direction.offset();
             let along = IVec3::new(-front.z, 0, front.x);
             for side in [along, -along] {

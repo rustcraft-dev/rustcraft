@@ -661,12 +661,7 @@ mod tests {
         use crate::world::{BlockDirection, VINE_GAP};
         let vine = IVec3::new(2, 0, 2);
         let centre = vine.as_vec3() + HALF_BLOCK;
-        for direction in [
-            BlockDirection::Front,
-            BlockDirection::Right,
-            BlockDirection::Back,
-            BlockDirection::Left,
-        ] {
+        for direction in BlockDirection::ALL {
             let mut world = empty_world();
             world.set_block(vine, BlockData::new(BlockId::Vine, direction));
             let support = direction.offset().as_vec3();

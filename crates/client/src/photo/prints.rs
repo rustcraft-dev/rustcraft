@@ -585,12 +585,7 @@ mod tests {
 
     #[test]
     fn the_mesh_of_a_hung_print_runs_along_its_wall() {
-        for facing in [
-            BlockDirection::Front,
-            BlockDirection::Right,
-            BlockDirection::Back,
-            BlockDirection::Left,
-        ] {
+        for facing in BlockDirection::ALL {
             let normal = facing.offset().as_vec3();
             let turn = Quat::from_rotation_y(normal.x.atan2(normal.z));
             assert!((turn * Vec3::Z - normal).length() < 1e-5, "{facing:?}");

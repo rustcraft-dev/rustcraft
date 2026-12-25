@@ -295,12 +295,7 @@ mod tests {
 
     #[test]
     fn a_picture_on_a_wall_faces_away_from_it() {
-        for direction in [
-            BlockDirection::Front,
-            BlockDirection::Right,
-            BlockDirection::Back,
-            BlockDirection::Left,
-        ] {
+        for direction in BlockDirection::ALL {
             let face = facing_out(direction) * Vec3::Z;
             assert!(
                 face.distance(-direction.offset().as_vec3()) < 1e-5,

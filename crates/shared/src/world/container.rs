@@ -148,26 +148,18 @@ mod tests {
     use super::*;
     use crate::world::BlockData;
 
-    const DIRECTIONS: [BlockDirection; 4] = [
-        BlockDirection::Front,
-        BlockDirection::Right,
-        BlockDirection::Back,
-        BlockDirection::Left,
-    ];
-
     /// Only two chests facing alike, side by side along their fronts, are joined: whatever way
     /// they face, on either side, and seen unturned the other half is on their left or right.
     #[test]
     fn only_chests_facing_alike_side_by_side_are_joined() {
-        for direction in DIRECTIONS {
+        for direction in BlockDirection::ALL {
             let front = direction.offset();
             let along = IVec3::new(-front.z, 0, front.x);
             for side in [along, -along] {
                 let mut world = ChunkMap::with_loaded_region(IVec3::splat(-16), IVec3::splat(16));
                 let first = IVec3::new(0, 1, 0);
                 let chest = BlockData::new(BlockId::Chest, direction);
-                let other =
-                    DIRECTIONS[(DIRECTIONS.iter().position(|d| *d == direction).unwrap() + 1) % 4];
+                let other = BlockDirection::ALL[(direction as usize + 1) % 4];
                 // in front and behind, and beside but turned otherwise: alone
                 world.set_block(first, chest);
                 join_placed_chest(&mut world, first);

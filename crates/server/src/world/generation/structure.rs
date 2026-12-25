@@ -111,12 +111,6 @@ pub fn fill_container(seed: u32, pos: IVec3, table: &[LootEntry]) -> Container {
 /// The four directions on the ground, in the order of `BlockDirection`: front (-Z), right (+X),
 /// back (+Z), left (-X).
 pub const DIRECTIONS: [IVec2; 4] = [IVec2::NEG_Y, IVec2::X, IVec2::Y, IVec2::NEG_X];
-pub const BLOCK_DIRECTIONS: [BlockDirection; 4] = [
-    BlockDirection::Front,
-    BlockDirection::Right,
-    BlockDirection::Back,
-    BlockDirection::Left,
-];
 
 /// Turns `v` by `turns` quarter turns, front toward right.
 pub fn rotate(v: IVec2, turns: usize) -> IVec2 {
@@ -125,9 +119,5 @@ pub fn rotate(v: IVec2, turns: usize) -> IVec2 {
 
 /// Turns a direction by `turns` quarter turns, as `rotate` turns its step.
 pub fn rotate_direction(direction: BlockDirection, turns: usize) -> BlockDirection {
-    let index = BLOCK_DIRECTIONS
-        .iter()
-        .position(|d| *d == direction)
-        .unwrap();
-    BLOCK_DIRECTIONS[(index + turns) % 4]
+    BlockDirection::ALL[(direction as usize + turns) % 4]
 }

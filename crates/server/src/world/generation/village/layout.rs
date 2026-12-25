@@ -14,8 +14,6 @@ use shared::world::{
     ServerMob, TerrainNoises, VillageStyle, Villager,
 };
 
-#[cfg(test)]
-use super::super::structure::BLOCK_DIRECTIONS;
 use super::super::structure::{rotate, rotate_direction, StructureBlocks, DIRECTIONS};
 use super::super::PositionRandom;
 use super::pieces::{material, road_block, Cell, Piece, PieceKind, Role, LAMP, PIECES, WELL};
@@ -585,7 +583,7 @@ mod tests {
     #[test]
     fn a_turn_moves_the_front_to_the_right() {
         for turns in 0..4 {
-            let direction = BLOCK_DIRECTIONS[turns];
+            let direction = BlockDirection::ALL[turns];
             let step = direction.offset();
             assert_eq!(IVec2::new(step.x, step.z), DIRECTIONS[turns]);
             assert_eq!(rotate(IVec2::NEG_Y, turns), DIRECTIONS[turns]);

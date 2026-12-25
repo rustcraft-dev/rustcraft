@@ -1059,6 +1059,9 @@ pub enum BlockDirection {
 }
 
 impl BlockDirection {
+    /// The four directions, in their order.
+    pub const ALL: [Self; 4] = [Self::Front, Self::Right, Self::Back, Self::Left];
+
     /// The step toward the side of a cell the direction names: the front is north, −Z, the
     /// back +Z, the left −X and the right +X.
     pub fn offset(self) -> IVec3 {
@@ -1085,7 +1088,7 @@ impl BlockDirection {
     /// The direction whose `offset` is `step`, `None` for anything but a horizontal step to a
     /// neighbouring cell.
     pub fn toward(step: IVec3) -> Option<Self> {
-        [Self::Front, Self::Right, Self::Back, Self::Left]
+        Self::ALL
             .into_iter()
             .find(|direction| direction.offset() == step)
     }
@@ -2027,12 +2030,7 @@ mod tests {
 
     #[test]
     fn a_cocoa_pod_is_boxed_where_it_hangs() {
-        for direction in [
-            BlockDirection::Front,
-            BlockDirection::Right,
-            BlockDirection::Back,
-            BlockDirection::Left,
-        ] {
+        for direction in BlockDirection::ALL {
             let pod = BlockData::new(BlockId::Cocoa, direction);
             let (BlockHitbox::Aabb(hitbox), BlockHitbox::Aabb(ray_hitbox)) =
                 (pod.get_hitbox(), pod.get_ray_hitbox())
@@ -2108,12 +2106,7 @@ mod tests {
 
     #[test]
     fn block_direction_encoding_is_pinned() {
-        for direction in [
-            BlockDirection::Front,
-            BlockDirection::Right,
-            BlockDirection::Back,
-            BlockDirection::Left,
-        ] {
+        for direction in BlockDirection::ALL {
             let expected: u8 = match direction {
                 BlockDirection::Front => 0,
                 BlockDirection::Right => 1,

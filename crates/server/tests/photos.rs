@@ -172,15 +172,7 @@ fn two_shots_at_once_make_one_print() {
 
 /// The direction whose front faces +Z: toward a player south of the wall.
 fn facing_south() -> BlockDirection {
-    [
-        BlockDirection::Front,
-        BlockDirection::Right,
-        BlockDirection::Back,
-        BlockDirection::Left,
-    ]
-    .into_iter()
-    .find(|direction| direction.offset() == IVec3::Z)
-    .unwrap()
+    BlockDirection::toward(IVec3::Z).unwrap()
 }
 
 #[test]

@@ -387,18 +387,9 @@ impl Placement {
 
     /// `block` of the map, turned with it.
     pub fn turn(&self, block: BlockData) -> BlockData {
-        const ORDER: [BlockDirection; 4] = [
-            BlockDirection::Front,
-            BlockDirection::Right,
-            BlockDirection::Back,
-            BlockDirection::Left,
-        ];
-        let at = ORDER
-            .iter()
-            .position(|direction| *direction == block.direction)
-            .unwrap_or(0);
         BlockData {
-            direction: ORDER[(at + usize::from(self.turns)) % 4],
+            direction: BlockDirection::ALL
+                [(block.direction as usize + usize::from(self.turns)) % 4],
             ..block
         }
     }

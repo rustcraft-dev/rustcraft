@@ -241,12 +241,7 @@ fn block(id: BlockId) -> BlockData {
 
 /// `id` turned one way or another by `random`: no two clusters of crystal look alike.
 fn turned(id: BlockId, random: &PositionRandom<3>) -> BlockData {
-    let direction = [
-        BlockDirection::Front,
-        BlockDirection::Right,
-        BlockDirection::Back,
-        BlockDirection::Left,
-    ][random.below(SALT_TURN, 4) as usize];
+    let direction = BlockDirection::ALL[random.below(SALT_TURN, 4) as usize];
     BlockData::new(id, direction)
 }
 

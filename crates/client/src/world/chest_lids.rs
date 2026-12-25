@@ -343,12 +343,7 @@ mod tests {
 
     #[test]
     fn the_halves_of_a_large_chest_turned_any_way_share_one_hinge() {
-        for direction in [
-            BlockDirection::Front,
-            BlockDirection::Right,
-            BlockDirection::Back,
-            BlockDirection::Left,
-        ] {
+        for direction in BlockDirection::ALL {
             let front = direction.offset();
             let along = IVec3::new(-front.z, 0, front.x);
             for side in [along, -along] {
@@ -381,12 +376,7 @@ mod tests {
 
     #[test]
     fn a_chest_is_turned_as_the_chunk_meshes_turn_it() {
-        for direction in [
-            BlockDirection::Front,
-            BlockDirection::Right,
-            BlockDirection::Back,
-            BlockDirection::Left,
-        ] {
+        for direction in BlockDirection::ALL {
             let block = BlockData::new(BlockId::Chest, direction);
             for local in [
                 Vec3::new(0.0, 0.0, 0.0),

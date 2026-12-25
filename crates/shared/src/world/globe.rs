@@ -1282,14 +1282,11 @@ mod tests {
             world.fill_box(low.with_y(60), high.with_y(63), BlockId::Stone);
             for _ in 0..700 {
                 let at = IVec3::new(low.x + next(SHEETS.side), 64, low.z + next(SHEETS.side));
-                let directions = [
-                    BlockDirection::Front,
-                    BlockDirection::Right,
-                    BlockDirection::Back,
-                    BlockDirection::Left,
-                ];
                 let id = [BlockId::Stone, BlockId::OakSlab, BlockId::OakStairs][next(3) as usize];
-                world.set_block(at, BlockData::new(id, directions[next(4) as usize]));
+                world.set_block(
+                    at,
+                    BlockData::new(id, BlockDirection::ALL[next(4) as usize]),
+                );
             }
         }
         world

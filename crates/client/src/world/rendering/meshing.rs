@@ -2717,12 +2717,7 @@ mod tests {
     fn a_turned_half_of_a_large_chest_takes_the_look_of_its_unturned_side() {
         use shared::world::join_placed_chest;
         let looks = engine_looks();
-        for direction in [
-            BlockDirection::Front,
-            BlockDirection::Right,
-            BlockDirection::Back,
-            BlockDirection::Left,
-        ] {
+        for direction in BlockDirection::ALL {
             let front = direction.offset();
             let along = IVec3::new(-front.z, 0, front.x);
             for side in [along, -along] {
@@ -2910,12 +2905,6 @@ mod tests {
                 );
             }
         }
-        let directions = [
-            BlockDirection::Front,
-            BlockDirection::Right,
-            BlockDirection::Back,
-            BlockDirection::Left,
-        ];
         // Every block, each in four places turned four ways, some on the edges of the group
         let mut seed = 7u32;
         let mut next = |below: i32| {
@@ -2923,7 +2912,7 @@ mod tests {
             (seed >> 16) as i32 % below
         };
         for id in BlockId::ENGINE {
-            for direction in directions {
+            for direction in BlockDirection::ALL {
                 let at = IVec3::new(next(size), 1 + next(size - 1), next(size));
                 world.set_block(origin + at, BlockData::new(id, direction));
             }
@@ -4385,18 +4374,11 @@ mod tests {
         assert_eq!(lights_toward(&mesh, Vec3::Y).len(), 4 * 4);
     }
 
-    const DIRECTIONS: [BlockDirection; 4] = [
-        BlockDirection::Front,
-        BlockDirection::Right,
-        BlockDirection::Back,
-        BlockDirection::Left,
-    ];
-
     #[test]
     fn a_turned_shape_turns_about_the_centre_of_its_cell_with_its_normals() {
         // the front face of a cube, at z = 0, looking toward -Z
         let front = &CUBE.faces[2];
-        for direction in DIRECTIONS {
+        for direction in BlockDirection::ALL {
             let mut mesh = MeshCreator::default();
             mesh.push_face(front, 0, None, Vec3::ZERO, &direction, &[FULL_LIGHT; 4]);
             let side = direction.offset().as_vec3();
@@ -4426,7 +4408,7 @@ mod tests {
     fn a_vine_lies_against_the_block_that_holds_it_and_hides_none_of_its_faces() {
         let tiles = HashMap::from([("_Default".to_string(), 0), ("Vine".to_string(), 1)]);
         let stone = IVec3::splat(5);
-        for direction in DIRECTIONS {
+        for direction in BlockDirection::ALL {
             let vine = stone - direction.offset();
             let blocks = [
                 (stone, BlockData::new(BlockId::Stone, BlockDirection::Front)),
@@ -4460,7 +4442,7 @@ mod tests {
     fn a_cocoa_pod_hangs_against_the_log_that_holds_it_and_hides_none_of_its_faces() {
         let tiles = HashMap::from([("_Default".to_string(), 0), ("Cocoa".to_string(), 1)]);
         let log = IVec3::splat(5);
-        for direction in DIRECTIONS {
+        for direction in BlockDirection::ALL {
             let pod = log - direction.offset();
             let blocks = [
                 (
@@ -4509,7 +4491,7 @@ mod tests {
             ("FurnaceSide".to_string(), 1),
         ]);
         let (furnace, stone) = (IVec3::splat(5), IVec3::new(5, 5, 4));
-        for direction in DIRECTIONS {
+        for direction in BlockDirection::ALL {
             let mut chunk = Chunk::new();
             chunk.set(stone, BlockData::new(BlockId::Stone, BlockDirection::Front));
             chunk.set(furnace, BlockData::new(BlockId::Furnace, direction));

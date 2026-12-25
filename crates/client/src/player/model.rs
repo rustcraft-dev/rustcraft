@@ -1505,12 +1505,7 @@ mod tests {
     fn a_sleeper_lies_on_its_back_in_its_bed_its_head_on_the_pillow_whichever_way_it_is_turned() {
         use shared::world::BlockDirection;
         let height = shared::players::PLAYER_HEIGHT;
-        for direction in [
-            BlockDirection::Front,
-            BlockDirection::Right,
-            BlockDirection::Back,
-            BlockDirection::Left,
-        ] {
+        for direction in BlockDirection::ALL {
             let toward = shared::world::decor::bed_head_step(direction);
             let rest = Rest {
                 foot: IVec3::new(10, 4, -3),

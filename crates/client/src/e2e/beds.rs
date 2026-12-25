@@ -38,13 +38,7 @@ fn four_beds(h: &mut Harness, at: IVec3) {
         BlockId::LimeBedroll,
         BlockId::YellowBedroll,
     ];
-    let directions = [
-        BlockDirection::Front,
-        BlockDirection::Right,
-        BlockDirection::Back,
-        BlockDirection::Left,
-    ];
-    for (i, (id, direction)) in colours.into_iter().zip(directions).enumerate() {
+    for (i, (id, direction)) in colours.into_iter().zip(BlockDirection::ALL).enumerate() {
         let foot = at + IVec3::new(-6 + 4 * i as i32, 0, -5);
         let head = foot + bed_head_step(direction);
         let block = BlockData::new(id, direction);

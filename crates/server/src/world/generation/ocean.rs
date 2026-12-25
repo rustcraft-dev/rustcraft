@@ -21,7 +21,7 @@ use shared::world::{
 use shared::CHUNK_SIZE;
 
 use super::super::caves::Noise3;
-use super::structure::{fill_container, rotate, StructureBlocks, BLOCK_DIRECTIONS};
+use super::structure::{fill_container, rotate, StructureBlocks};
 use super::{patch_roll, random_of, ChunkColumns, Column, PositionRandom};
 
 const SALT_REEFS: u64 = 0x4200;
@@ -526,7 +526,7 @@ fn layout(seed: u32, terrain: &TerrainNoises, region: IVec2) -> Option<Wreck> {
     }
     // The chest, under the deck of the stern
     let chest = at(0, 1, 2);
-    let facing = BLOCK_DIRECTIONS[(2 + turns) % 4];
+    let facing = BlockDirection::ALL[(2 + turns) % 4];
     blocks.push((chest, Some(BlockData::new(BlockId::Chest, facing))));
 
     let treasure = treasure_of(seed, terrain, origin);

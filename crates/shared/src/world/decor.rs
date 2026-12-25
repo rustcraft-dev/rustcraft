@@ -1157,12 +1157,7 @@ mod tests {
 
     #[test]
     fn the_halves_of_a_wide_canvas_find_each_other_on_every_wall() {
-        for direction in [
-            BlockDirection::Front,
-            BlockDirection::Right,
-            BlockDirection::Back,
-            BlockDirection::Left,
-        ] {
+        for direction in BlockDirection::ALL {
             let (right, step) = BlockId::ForestPainting
                 .other_painting_half(direction)
                 .unwrap();

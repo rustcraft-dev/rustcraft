@@ -256,12 +256,7 @@ mod tests {
 
     #[test]
     fn the_frames_of_a_print_run_to_the_right_of_who_faces_it_and_up() {
-        for facing in [
-            BlockDirection::Front,
-            BlockDirection::Right,
-            BlockDirection::Back,
-            BlockDirection::Left,
-        ] {
+        for facing in BlockDirection::ALL {
             let hung = HungPhoto {
                 id: 0,
                 at: IVec3::new(10, 64, -3),
