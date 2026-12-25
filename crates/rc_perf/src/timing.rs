@@ -414,7 +414,9 @@ fn ring_begin(
 }
 
 fn ring_end(mut ring: ResMut<GpuRing>, device: Res<RenderDevice>, queue: Res<RenderQueue>) {
-    if !ring.stamped {
+    // Taken: `timing_gpu` may turn on between the two systems, and an end without its begin would
+    // copy into the slot of the last frame timed, still mapped
+    if !std::mem::take(&mut ring.stamped) {
         return;
     }
     let i = ring.frame % SLOTS;
