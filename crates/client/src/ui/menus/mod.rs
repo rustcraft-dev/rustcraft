@@ -161,6 +161,21 @@ fn spawn_screen_content(commands: &mut Commands, root: Entity) -> Entity {
         .id()
 }
 
+/// The row of a screen, under its title: a list beside a pane.
+pub(crate) fn spawn_body_row(commands: &mut Commands, parent: Entity) -> Entity {
+    commands
+        .spawn((
+            Node {
+                flex_grow: 1.0,
+                min_height: px(0),
+                column_gap: px(theme::space_l()),
+                ..default()
+            },
+            ChildOf(parent),
+        ))
+        .id()
+}
+
 /// The node of a screen that centres its panel in the space the hint bar leaves, `margin` from
 /// its top and bottom.
 fn centred_node(margin: f32) -> Node {

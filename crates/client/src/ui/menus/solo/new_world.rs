@@ -42,7 +42,7 @@ use crate::ui::menus::spawn_screen_content;
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::list::{
-    spawn_list_card, spawn_scroll_list, spawn_scroll_page, CardSelected, WheelStep,
+    card_words, spawn_list_card, spawn_scroll_list, spawn_scroll_page, CardSelected, WheelStep,
 };
 use crate::ui::widgets::soft_keyboard::{Keyboard, NextField};
 use crate::ui::widgets::tabs::Tabs;
@@ -435,13 +435,7 @@ fn spawn_experience_page(
             commands.entity(card).insert((Selected, TabIndex(0)));
         }
         commands.spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                flex_grow: 1.0,
-                min_width: px(0),
-                row_gap: px(theme::space_xs()),
-                ..default()
-            },
+            card_words(),
             ChildOf(card),
             children![
                 text(name, theme::font_m(), theme::text(), font),

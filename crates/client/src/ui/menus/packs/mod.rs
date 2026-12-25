@@ -25,7 +25,7 @@ use crate::ui::assets::FONT_PATH;
 use crate::ui::menus::spawn_screen_content;
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
-use crate::ui::widgets::list::{spawn_list_card, spawn_scroll_list, WheelStep};
+use crate::ui::widgets::list::{card_words, spawn_list_card, spawn_scroll_list, WheelStep};
 use crate::ui::widgets::set_display;
 use crate::ui::widgets::tabs::{spawn_tabs, TabChange, Tabs};
 use crate::ui::widgets::text_field::text_field_focused;
@@ -274,13 +274,7 @@ fn spawn_experiences(
             &[("keys", &footprint.keys), ("gauges", &footprint.gauges)],
         );
         commands.spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                flex_grow: 1.0,
-                min_width: px(0),
-                row_gap: px(theme::space_xs()),
-                ..default()
-            },
+            card_words(),
             ChildOf(card),
             children![
                 text(name, theme::font_m(), theme::text(), font),

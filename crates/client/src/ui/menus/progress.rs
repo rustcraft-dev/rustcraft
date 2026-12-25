@@ -9,7 +9,7 @@ use shared::players::progress::{Achievement, Stats};
 use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::progress::PlayerProgress;
 use crate::ui::theme;
-use crate::ui::widgets::list::{spawn_list_card, spawn_scroll_list, WheelStep};
+use crate::ui::widgets::list::{card_words, spawn_list_card, spawn_scroll_list, WheelStep};
 use crate::ui::widgets::slot::ICON_SIZE;
 use crate::ui::widgets::sunken_bevel;
 use crate::ui::widgets::tabs::{spawn_tabs, TabButton, TabChange, Tabs};
@@ -246,13 +246,7 @@ fn spawn_achievements(
         }
         commands.entity(card).with_children(|card| {
             card.spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    flex_grow: 1.0,
-                    min_width: px(0),
-                    row_gap: px(theme::space_xs()),
-                    ..default()
-                },
+                card_words(),
                 Pickable::IGNORE,
                 children![
                     text(title, theme::font_m(), title_color, font),

@@ -48,7 +48,7 @@ use crate::ui::hud::round_intro::{EMBER, GOLD};
 use crate::ui::hud::waiting_room::with_escape;
 use crate::ui::hud::waiting_room::{with_key, WaitingRoomCommand};
 use crate::ui::hud::UIMode;
-use crate::ui::menus::{modal_root, spawn_panel};
+use crate::ui::menus::{modal_root, spawn_body_row, spawn_panel};
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::focus::{keep_focus_inside, release_focus};
@@ -346,17 +346,7 @@ fn spawn_workshop(
         .entity(bar)
         .insert((ChildOf(panel), TabsOnArrows))
         .observe(choose_tab);
-    let body = commands
-        .spawn((
-            Node {
-                flex_grow: 1.0,
-                min_height: px(0),
-                column_gap: px(theme::space_l()),
-                ..default()
-            },
-            ChildOf(panel),
-        ))
-        .id();
+    let body = spawn_body_row(commands, panel);
     let left = commands
         .spawn((
             Node {

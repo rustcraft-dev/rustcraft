@@ -22,7 +22,7 @@ use crate::player::CurrentPlayerMarker;
 use crate::state::{GameState, KeyMap};
 use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
 use crate::ui::hud::UIMode;
-use crate::ui::menus::{modal_root, spawn_panel};
+use crate::ui::menus::{modal_root, spawn_body_row, spawn_panel};
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::focus::{keep_focus_inside, release_focus};
@@ -244,17 +244,7 @@ fn spawn_screen(commands: &mut Commands, assets: &AssetServer) {
         text(tr("gantry.title"), theme::font_xl(), theme::text(), &font),
         ChildOf(panel),
     ));
-    let body = commands
-        .spawn((
-            Node {
-                flex_grow: 1.0,
-                min_height: px(0),
-                column_gap: px(theme::space_l()),
-                ..default()
-            },
-            ChildOf(panel),
-        ))
-        .id();
+    let body = spawn_body_row(commands, panel);
     let side = commands
         .spawn((
             Node {

@@ -24,10 +24,13 @@ use shared::WorldManifest;
 use super::catalog::{is_on, Catalog, Entry, Issue};
 use crate::i18n::{tr, trf};
 use crate::ui::assets::FONT_PATH;
+use crate::ui::menus::spawn_body_row;
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::dialog::{set_dialog_width, spawn_dialog, Dialog, DialogClosed};
-use crate::ui::widgets::list::{spawn_list_card, spawn_scroll_list, CardSelected, WheelStep};
+use crate::ui::widgets::list::{
+    card_words, spawn_list_card, spawn_scroll_list, CardSelected, WheelStep,
+};
 use crate::ui::widgets::raised_bevel;
 use crate::ui::widgets::segmented::{spawn_segmented, SegmentChange, Segmented};
 use crate::ui::widgets::switch::{switch, Switch, SwitchChange};
@@ -218,17 +221,7 @@ pub fn spawn_pack_browser(
             node.width = px(280.0);
             node.margin = UiRect::left(Val::Auto);
         });
-    let body = commands
-        .spawn((
-            Node {
-                flex_grow: 1.0,
-                min_height: px(0),
-                column_gap: px(theme::space_l()),
-                ..default()
-            },
-            ChildOf(root),
-        ))
-        .id();
+    let body = spawn_body_row(commands, root);
     let scroll = spawn_scroll_list(commands, WheelStep::Item);
     commands.entity(scroll.frame).insert(ChildOf(body));
     commands
@@ -423,18 +416,7 @@ fn spawn_cards(commands: &mut Commands, root: Entity, browser: &PackBrowser) {
             if browser.selected.as_deref() == Some(entry.id.as_str()) {
                 commands.entity(card).insert((Selected, TabIndex(0)));
             }
-            let words = commands
-                .spawn((
-                    Node {
-                        flex_direction: FlexDirection::Column,
-                        flex_grow: 1.0,
-                        min_width: px(0),
-                        row_gap: px(theme::space_xs()),
-                        ..default()
-                    },
-                    ChildOf(card),
-                ))
-                .id();
+            let words = commands.spawn((card_words(), ChildOf(card))).id();
             let title = commands
                 .spawn((
                     Node {

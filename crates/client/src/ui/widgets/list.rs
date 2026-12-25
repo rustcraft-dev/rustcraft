@@ -264,6 +264,17 @@ pub fn spawn_list_card(commands: &mut Commands, list: Entity, label: &str) -> En
     spawn_list_card_in_slot(commands, list, label).1
 }
 
+/// The column of the words of a card, which take the room its other parts leave.
+pub fn card_words() -> Node {
+    Node {
+        flex_direction: FlexDirection::Column,
+        flex_grow: 1.0,
+        min_width: px(0),
+        row_gap: px(theme::space_xs()),
+        ..default()
+    }
+}
+
 /// `spawn_list_card`, returning the slot too: the child of `list` to move or despawn with the
 /// card.
 pub fn spawn_list_card_in_slot(

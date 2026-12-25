@@ -19,6 +19,7 @@ use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::progress::PlayerProgress;
 use crate::ui::hud::UIMode;
 use crate::ui::menus::journal::{JournalTab, OpenJournal};
+use crate::ui::menus::spawn_body_row;
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::list::{
@@ -160,17 +161,7 @@ pub fn spawn_codex(
         ChildOf(bar),
     ));
 
-    let body = commands
-        .spawn((
-            Node {
-                flex_grow: 1.0,
-                min_height: px(0),
-                column_gap: px(theme::space_l()),
-                ..default()
-            },
-            ChildOf(root),
-        ))
-        .id();
+    let body = spawn_body_row(commands, root);
     commands.spawn((
         SectionNav,
         AccessibilityNode(accesskit::Node::new(Role::TabList)),

@@ -33,7 +33,7 @@ use crate::player::skin::{
     skin_texture, write_skin_choice, ChosenSkin, SkinChoice,
 };
 use crate::ui::assets::FONT_PATH;
-use crate::ui::menus::spawn_screen_content;
+use crate::ui::menus::{spawn_body_row, spawn_screen_content};
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::hints::Hint;
@@ -172,17 +172,7 @@ fn skins_setup(
         text(tr(SKINS_TITLE), theme::font_xl(), theme::text(), &font),
         ChildOf(content),
     ));
-    let body = commands
-        .spawn((
-            Node {
-                flex_grow: 1.0,
-                min_height: px(0),
-                column_gap: px(theme::space_l()),
-                ..default()
-            },
-            ChildOf(content),
-        ))
-        .id();
+    let body = spawn_body_row(&mut commands, content);
     let scroll = spawn_scroll_list(&mut commands, WheelStep::Item);
     commands.entity(scroll.frame).insert(ChildOf(body));
     commands

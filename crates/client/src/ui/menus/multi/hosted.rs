@@ -46,13 +46,15 @@ use crate::network::TargetServer;
 use crate::state::GameState;
 use crate::ui::assets::FONT_PATH;
 use crate::ui::menus::account::{end_revoked_session, NextDialog, Screen};
-use crate::ui::menus::{modal_open, spawn_screen_content};
+use crate::ui::menus::{modal_open, spawn_body_row, spawn_screen_content};
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::dialog::dismiss_dialog;
 use crate::ui::widgets::focus::ArrowNav;
 use crate::ui::widgets::hints::Hint;
-use crate::ui::widgets::list::{spawn_list_card, spawn_scroll_list, CardSelected, WheelStep};
+use crate::ui::widgets::list::{
+    card_words, spawn_list_card, spawn_scroll_list, CardSelected, WheelStep,
+};
 use crate::ui::widgets::raised_bevel;
 use crate::ui::widgets::tabs::{spawn_tabs, TabChange, Tabs};
 use crate::ui::widgets::text_field::text_field_focused;
@@ -421,17 +423,7 @@ fn hosted_setup(
             ChildOf(title),
         ))
         .id();
-    let body = commands
-        .spawn((
-            Node {
-                flex_grow: 1.0,
-                min_height: px(0),
-                column_gap: px(theme::space_l()),
-                ..default()
-            },
-            ChildOf(content),
-        ))
-        .id();
+    let body = spawn_body_row(&mut commands, content);
     commands.spawn((
         Node::default(),
         ChildOf(content),
@@ -885,13 +877,7 @@ fn spawn_card(
                 BackgroundColor(color),
             ),
             (
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    flex_grow: 1.0,
-                    min_width: px(0),
-                    row_gap: px(theme::space_xs()),
-                    ..default()
-                },
+                card_words(),
                 children![
                     boxed(text(&realm.name, theme::font_m(), theme::text(), font)),
                     boxed(text(

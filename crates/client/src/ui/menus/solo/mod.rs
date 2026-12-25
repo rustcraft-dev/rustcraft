@@ -43,13 +43,13 @@ use crate::network::prepare::{play_world, Backstage};
 use crate::network::session::SessionEnd;
 use crate::state::GameState;
 use crate::ui::assets::FONT_PATH;
-use crate::ui::menus::spawn_screen_content;
+use crate::ui::menus::{spawn_body_row, spawn_screen_content};
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, label_size, small_button, ButtonVariant};
 use crate::ui::widgets::focus::ArrowNav;
 use crate::ui::widgets::hints::Hint;
 use crate::ui::widgets::list::{
-    cards_of, spawn_list_card, spawn_scroll_list, CardSelected, WheelStep,
+    card_words, cards_of, spawn_list_card, spawn_scroll_list, CardSelected, WheelStep,
 };
 use crate::ui::widgets::toast::{show_toast, ToastKind};
 use crate::ui::widgets::{raised_bevel, set_display, sunken_bevel};
@@ -303,17 +303,7 @@ fn solo_setup(
             ),
         ],
     ));
-    let body = commands
-        .spawn((
-            Node {
-                flex_grow: 1.0,
-                min_height: px(0),
-                column_gap: px(theme::space_l()),
-                ..default()
-            },
-            ChildOf(content),
-        ))
-        .id();
+    let body = spawn_body_row(&mut commands, content);
     let scroll = spawn_scroll_list(&mut commands, WheelStep::Item);
     commands.entity(scroll.frame).insert(ChildOf(body));
     commands
@@ -571,13 +561,7 @@ fn show_worlds(
                 children![
                     thumbnail(world.seed, CARD_THUMBNAIL),
                     (
-                        Node {
-                            flex_direction: FlexDirection::Column,
-                            flex_grow: 1.0,
-                            min_width: px(0),
-                            row_gap: px(theme::space_xs()),
-                            ..default()
-                        },
+                        card_words(),
                         children![
                             card_line(
                                 text(&world.name, theme::font_m(), theme::text(), font),
@@ -614,13 +598,7 @@ fn show_worlds(
                 children![
                     thumbnail(None, CARD_THUMBNAIL),
                     (
-                        Node {
-                            flex_direction: FlexDirection::Column,
-                            flex_grow: 1.0,
-                            min_width: px(0),
-                            row_gap: px(theme::space_xs()),
-                            ..default()
-                        },
+                        card_words(),
                         children![
                             card_line(
                                 text(&summary.name, theme::font_m(), theme::text(), font),

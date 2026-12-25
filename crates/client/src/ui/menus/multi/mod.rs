@@ -50,13 +50,13 @@ use crate::network::status::{InFlight, ServerStatus, StatusProbe};
 use crate::network::{TargetServer, TargetServerState};
 use crate::state::GameState;
 use crate::ui::assets::FONT_PATH;
-use crate::ui::menus::{modal_open, spawn_screen_content};
+use crate::ui::menus::{modal_open, spawn_body_row, spawn_screen_content};
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, label_size, ButtonVariant};
 use crate::ui::widgets::focus::ArrowNav;
 use crate::ui::widgets::hints::Hint;
 use crate::ui::widgets::list::{
-    cards_of, spawn_list_card, spawn_scroll_list, CardSelected, WheelStep,
+    card_words, cards_of, spawn_list_card, spawn_scroll_list, CardSelected, WheelStep,
 };
 use crate::ui::widgets::{raised_bevel, set_display};
 use crate::world::GraphicsSettings;
@@ -315,17 +315,7 @@ fn multi_setup(
         observe(open_add_server),
         ChildOf(title),
     ));
-    let body = commands
-        .spawn((
-            Node {
-                flex_grow: 1.0,
-                min_height: px(0),
-                column_gap: px(theme::space_l()),
-                ..default()
-            },
-            ChildOf(content),
-        ))
-        .id();
+    let body = spawn_body_row(&mut commands, content);
     let scroll = spawn_scroll_list(&mut commands, WheelStep::Item);
     commands.entity(scroll.frame).insert(ChildOf(body));
     commands
@@ -540,18 +530,7 @@ fn show_servers(
             };
             commands.entity(card).insert(ServerCard(server.clone()));
             commands.spawn((status_dot(&status), ChildOf(card)));
-            let column = commands
-                .spawn((
-                    Node {
-                        flex_direction: FlexDirection::Column,
-                        flex_grow: 1.0,
-                        min_width: px(0),
-                        row_gap: px(theme::space_xs()),
-                        ..default()
-                    },
-                    ChildOf(card),
-                ))
-                .id();
+            let column = commands.spawn((card_words(), ChildOf(card))).id();
             let name = commands
                 .spawn((
                     Node {
