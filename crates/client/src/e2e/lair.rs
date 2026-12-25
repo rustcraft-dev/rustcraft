@@ -1,7 +1,7 @@
 //! Pictures of the lair, the Ember Mother, her bar, the compass and the credits, for a human to
 //! look at.
 
-use web_time::{Duration, Instant};
+use web_time::Duration;
 
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
@@ -12,7 +12,7 @@ use shared::{DAY_DURATION_IN_TICKS, NOON_IN_DAY};
 use super::game::enter_world;
 use super::harness::SERVER;
 use super::locator::Locator as L;
-use super::places::settle;
+use super::places::{settle, settle_frames};
 use super::seed::GameFolder;
 use super::shaders::looking;
 use crate::camera::{underwater_fog_system, CameraController};
@@ -76,10 +76,7 @@ fn snapshot_the_lair_the_boss_and_the_credits() {
     }
     h.world_mut().resource_mut::<CreditsDue>().0 = true;
     h.wait_for(&L::marker::<Credits>(), SERVER);
-    let start = Instant::now();
-    while start.elapsed().as_secs() < 8 {
-        h.frames(5);
-    }
+    settle_frames(&mut h, 8.0);
     h.snapshot("credits");
     h.press(KeyCode::Escape);
     h.frames(3);

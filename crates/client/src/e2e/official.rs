@@ -9,11 +9,11 @@ use bevy::prelude::*;
 
 use super::account::{client, logged_in_folder, logged_out_folder};
 use super::connecting::spawn_dedicated_server;
-use web_time::{Duration, Instant};
 
 use super::harness::{Harness, Options, SCREEN, SERVER, STARTUP};
 use super::helpers::is_in;
 use super::locator::Locator as L;
+use super::places::settle_frames;
 use crate::account::test_hub::{Canned, TestHub};
 use crate::i18n::tr;
 use crate::network::prefetch::{OfficialPrefetch, PREPARE_AFTER};
@@ -240,14 +240,6 @@ fn preloading_client(folder: super::seed::GameFolder, hub: &str) -> Harness {
     h
 }
 
-/// Runs frames for `duration`, at least.
-fn run_for(h: &mut Harness, duration: Duration) {
-    let start = Instant::now();
-    h.wait_until("time to pass", duration * 4, |_| {
-        start.elapsed() >= duration
-    });
-}
-
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn a_join_prepared_behind_the_server_list_connects_without_asking_the_hub_again() {
@@ -308,13 +300,13 @@ fn nothing_is_prepared_for_another_server_or_without_preload() {
     let mut h = preloading_client(folder, &hub.url);
     h.click_when_ready(&L::lang("home.multiplayer"));
     h.wait_for(&L::role(Role::ListItem, OFFICIAL), SCREEN);
-    run_for(&mut h, PREPARE_AFTER * 2);
+    settle_frames(&mut h, (PREPARE_AFTER * 2).as_secs_f64());
     assert_eq!(network_requests(&hub), 0, "prepared for another server");
 
     // the official server selected, without preload
     h.world_mut().resource_mut::<GraphicsSettings>().preload = false;
     h.click(&L::role(Role::ListItem, OFFICIAL));
-    run_for(&mut h, PREPARE_AFTER * 2);
+    settle_frames(&mut h, (PREPARE_AFTER * 2).as_secs_f64());
     assert_eq!(network_requests(&hub), 0, "prepared without preload");
 
     // preload on again: the join is prepared

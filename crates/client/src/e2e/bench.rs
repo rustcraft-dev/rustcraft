@@ -760,16 +760,10 @@ fn bench_flight() {
             h.command(&format!("/disaster {disaster}"));
         }
         let map = env("BENCH_MAP", 0.).min(disasters);
-        let calm = Instant::now();
-        while calm.elapsed().as_secs_f64() < disasters - map {
-            h.frames(1);
-        }
+        super::places::settle_frames(&mut h, disasters - map);
         if map > 0. {
             h.press(KeyCode::KeyM);
-            let open = Instant::now();
-            while open.elapsed().as_secs_f64() < map {
-                h.frames(1);
-            }
+            super::places::settle_frames(&mut h, map);
             h.press(KeyCode::KeyM);
         }
         h.command("/disaster stop");

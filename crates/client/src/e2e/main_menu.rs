@@ -1,8 +1,6 @@
 //! The main menu: its buttons lead to the other screens, the skin shows beside them, and quitting
 //! asks first.
 
-use web_time::{Duration, Instant};
-
 use accesskit::Role;
 use bevy::prelude::*;
 use bevy::ui::UiGlobalTransform;
@@ -10,6 +8,7 @@ use bevy::ui::UiGlobalTransform;
 use super::harness::{Harness, Options, SCREEN, STARTUP};
 use super::helpers::{main_menu, main_menu_with};
 use super::locator::Locator as L;
+use super::places::settle_frames;
 use super::seed::GameFolder;
 use crate::account::DEFAULT_PLAYER_NAME;
 use crate::constants::{INTERFACE_SETTINGS_PATH, PLAYER_NAME_PATH};
@@ -317,10 +316,7 @@ fn the_version_opens_about_whose_credits_roll_until_escape() {
         }
         h.frames(2);
         assert!(h.is_visible(&L::marker::<AboutVersion>()));
-        let start = Instant::now();
-        while start.elapsed() < Duration::from_secs(5) {
-            h.frames(5);
-        }
+        settle_frames(&mut h, 5.0);
         h.snapshot("credits");
 
         h.press(KeyCode::Escape);

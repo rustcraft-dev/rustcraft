@@ -1,8 +1,6 @@
 //! The achievements: the toast of one just earned, and their tab of the Journal, opened from the
 //! pause menu, with the statistics; and the statistics in the credits.
 
-use web_time::Instant;
-
 use accesskit::Role;
 use bevy::prelude::*;
 use shared::messages::ClientToServerMessage;
@@ -12,6 +10,7 @@ use shared::world::{ItemId, ItemStack};
 use super::game::enter_world_with;
 use super::harness::{Options, SCREEN, SERVER};
 use super::locator::Locator as L;
+use super::places::settle_frames;
 use super::seed::GameFolder;
 use crate::network::pump::NetworkPump;
 use crate::network::SendGameMessageExtension;
@@ -88,10 +87,7 @@ fn an_achievement_earned_is_told_then_listed_with_the_others() {
 
     h.world_mut().resource_mut::<CreditsDue>().0 = true;
     h.wait_for(&L::text("Blocks mined: 321"), SCREEN);
-    let start = Instant::now();
-    while start.elapsed().as_secs() < 7 {
-        h.frames(5);
-    }
+    settle_frames(&mut h, 7.0);
     h.snapshot("credits");
 }
 
@@ -104,10 +100,7 @@ fn a_new_player_is_shown_the_first_steps_one_after_the_other() {
     let mut h = enter_world_with(folder, "Steps", Options::default());
     h.set_time("day");
     h.wait_for(&L::text("W").within(L::marker::<FirstStepHint>()), SERVER);
-    let start = Instant::now();
-    while start.elapsed().as_secs_f32() < 1.5 {
-        h.frames(1);
-    }
+    settle_frames(&mut h, 1.5);
     for (width, height) in SIZES {
         h.resize(width, height);
         h.snapshot("move");
@@ -121,10 +114,7 @@ fn a_new_player_is_shown_the_first_steps_one_after_the_other() {
     }
     let text = L::text("Make planks of the wood, then a crafting table of four planks");
     h.wait_for(&text, SERVER);
-    let start = Instant::now();
-    while start.elapsed().as_secs_f32() < 1.5 {
-        h.frames(1);
-    }
+    settle_frames(&mut h, 1.5);
     for (width, height) in SIZES {
         h.resize(width, height);
         h.snapshot("crafting_table");

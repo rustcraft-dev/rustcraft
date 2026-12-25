@@ -11,6 +11,7 @@ use server::{WorldMeta, WORLD_FILE};
 
 use super::harness::{Harness, Options, SCREEN, SERVER, STARTUP};
 use super::locator::Locator as L;
+use super::places::settle_frames;
 use super::seed::GameFolder;
 use crate::account::test_hub::{Canned, TestHub};
 use crate::cloud::{archive, local::CloudFile, CloudJob, CloudJobs};
@@ -171,10 +172,7 @@ fn the_world_behind_the_screen_stays_frozen_until_play() {
     let mut h = world_list();
     wait_until_staged(&mut h, "First");
     // 60 ticks of the server's, had it run
-    let start = Instant::now();
-    while start.elapsed() < Duration::from_secs(3) {
-        h.frames(1);
-    }
+    settle_frames(&mut h, 3.0);
     h.click(&L::role(Role::Button, "Play"));
     h.wait_for_game_state(GameState::Game, SERVER);
     h.press(KeyCode::Escape);

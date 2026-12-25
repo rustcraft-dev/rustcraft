@@ -19,7 +19,7 @@ use bevy::prelude::*;
 use super::harness::{Harness, SERVER};
 use super::locator::Locator as L;
 use super::netcode::drawn;
-use super::places::settle_within;
+use super::places::{settle_frames, settle_within};
 use super::raw_client::RawClient;
 use super::waiting_room::join_pack;
 use crate::camera::CameraController;
@@ -472,10 +472,7 @@ fn title(h: &mut Harness, part: &str, secs: u64) -> bool {
         }
         h.frames(1);
     }
-    let shown = Instant::now();
-    while shown.elapsed() < Duration::from_secs(1) {
-        h.frames(1);
-    }
+    settle_frames(h, 1.0);
     true
 }
 
@@ -576,10 +573,7 @@ fn snapshot_bed_wars_moments() {
     right_click(&mut h);
     if poll(&mut h, 10, |w| !pack_mobs(w).is_empty()) {
         // its label, set once a second
-        let start = Instant::now();
-        while start.elapsed() < Duration::from_secs(2) {
-            h.frames(1);
-        }
+        settle_frames(&mut h, 2.0);
         // from the player's eyes at the front of the island: the labels turn to the player's
         // camera only
         let front = base.at(-6.5, 3., 65.);
@@ -620,10 +614,7 @@ fn snapshot_bed_wars_moments() {
     let flying = |w: &World| pack_mobs(w).into_iter().filter(|at| at.y > 70.).count();
     if poll(&mut h, 15, |w| flying(w) >= 3) {
         // a while for them to fly off their bases
-        let start = Instant::now();
-        while start.elapsed() < Duration::from_secs(3) {
-            h.frames(1);
-        }
+        settle_frames(&mut h, 3.0);
         let dragons: Vec<Vec3> = pack_mobs(h.world())
             .into_iter()
             .filter(|at| at.y > 70.)
