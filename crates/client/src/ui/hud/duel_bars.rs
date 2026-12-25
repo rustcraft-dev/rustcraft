@@ -215,7 +215,7 @@ fn posture_colour(posture: f32) -> Color {
 
 /// Where the bars go: under the bar of a round while one shows, at the top of the screen
 /// otherwise.
-fn top_under(hud: &RoundHud, rounds: &Query<&ComputedNode, With<RoundHudRoot>>) -> Val {
+pub(super) fn top_under(hud: &RoundHud, rounds: &Query<&ComputedNode, With<RoundHudRoot>>) -> Val {
     let under = hud
         .0
         .as_ref()

@@ -9,6 +9,9 @@ use shared::CHUNK_SIZE;
 
 use super::DebugOptions;
 
+/// How many chunks high the borders are drawn.
+const GHOST_CHUNKS: f32 = 16.0;
+
 #[derive(Component)]
 pub struct ChunkGhost;
 
@@ -21,15 +24,11 @@ pub fn setup_chunk_ghost(
         ChunkGhost,
         DespawnOnExit(GameState::Game),
         NotShadowCaster,
-        Transform::default(),
-        GlobalTransform::default(),
         Visibility::Visible,
-        InheritedVisibility::default(),
         Mesh3d::from(meshes.add(create_repeated_wireframe_mesh(
             CHUNK_SIZE as f32,
-            (CHUNK_SIZE as f32) * 16.0,
+            (CHUNK_SIZE as f32) * GHOST_CHUNKS,
             CHUNK_SIZE as u32,
-            Vec3::ZERO,
         ))),
         MeshMaterial3d::from(materials.add(StandardMaterial {
             base_color: theme::wireframe(),
@@ -52,7 +51,8 @@ pub fn chunk_ghost_update_system(
     };
 
     let mut chunk = shared::world::block_vec3_to_chunk_v3_coord(player.translation);
-    chunk.y = 0.0;
+    // the column of 16 chunks the player is in: from 0 on the ground, lower in the Abyss
+    chunk.y = (chunk.y / GHOST_CHUNKS).floor() * GHOST_CHUNKS;
     // Written only when they change, as a write marks them changed for the frame
     let translation = chunk * (CHUNK_SIZE as f32);
     if transform.translation != translation {
@@ -65,48 +65,31 @@ pub fn chunk_ghost_update_system(
     });
 }
 
-fn create_repeated_wireframe_mesh(size: f32, height: f32, layers: u32, position: Vec3) -> Mesh {
-    // Create a new mesh with a line list topology
+fn create_repeated_wireframe_mesh(size: f32, height: f32, layers: u32) -> Mesh {
     let mut mesh = Mesh::new(
         PrimitiveTopology::LineList,
         RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
     );
 
-    // Compute vertical spacing for the layers
     let layer_height = height / layers as f32;
 
-    // Positions of the vertices (we'll add them across multiple layers)
     let mut positions: Vec<[f32; 3]> = vec![];
 
     for i in 0..layers {
-        // Calculate the y-offset for this layer
         let y_offset = i as f32 * layer_height;
 
-        // Define the corners of the chunk for this layer
+        let top = y_offset + layer_height;
         let corners = [
-            Vec3::new(position.x, position.y + y_offset, position.z), // bottom-back-left
-            Vec3::new(position.x + size, position.y + y_offset, position.z), // bottom-back-right
-            Vec3::new(position.x + size, position.y + y_offset, position.z + size), // bottom-front-right
-            Vec3::new(position.x, position.y + y_offset, position.z + size), // bottom-front-left
-            Vec3::new(position.x, position.y + y_offset + layer_height, position.z), // top-back-left
-            Vec3::new(
-                position.x + size,
-                position.y + y_offset + layer_height,
-                position.z,
-            ), // top-back-right
-            Vec3::new(
-                position.x + size,
-                position.y + y_offset + layer_height,
-                position.z + size,
-            ), // top-front-right
-            Vec3::new(
-                position.x,
-                position.y + y_offset + layer_height,
-                position.z + size,
-            ), // top-front-left
+            Vec3::new(0.0, y_offset, 0.0),   // bottom-back-left
+            Vec3::new(size, y_offset, 0.0),  // bottom-back-right
+            Vec3::new(size, y_offset, size), // bottom-front-right
+            Vec3::new(0.0, y_offset, size),  // bottom-front-left
+            Vec3::new(0.0, top, 0.0),        // top-back-left
+            Vec3::new(size, top, 0.0),       // top-back-right
+            Vec3::new(size, top, size),      // top-front-right
+            Vec3::new(0.0, top, size),       // top-front-left
         ];
 
-        // Define the edges of the cube at this layer (same as before)
         let edges = [
             (0, 1),
             (1, 2),
@@ -122,15 +105,39 @@ fn create_repeated_wireframe_mesh(size: f32, height: f32, layers: u32, position:
             (3, 7), // Vertical edges
         ];
 
-        // Add each edge's start and end points as vertices
         for &(start, end) in &edges {
             positions.push([corners[start].x, corners[start].y, corners[start].z]);
             positions.push([corners[end].x, corners[end].y, corners[end].z]);
         }
     }
 
-    // Insert the positions as vertex attributes
     mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
 
     mesh
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The bug caught: no border around a player under the ground, down the Abyss.
+    #[test]
+    fn the_borders_are_drawn_around_the_player_at_every_height() {
+        for y in [-200.5, -0.5, 70.0, 300.0] {
+            let mut app = App::new();
+            app.insert_resource(DebugOptions::default())
+                .add_systems(Update, chunk_ghost_update_system);
+            app.world_mut()
+                .spawn((CurrentPlayerMarker {}, Transform::from_xyz(3.0, y, -7.0)));
+            let ghost = app.world_mut().spawn((ChunkGhost, Visibility::Hidden));
+            let ghost = ghost.id();
+            app.world_mut()
+                .entity_mut(ghost)
+                .insert(Transform::default());
+            app.update();
+            let bottom = app.world().get::<Transform>(ghost).unwrap().translation.y;
+            let height = CHUNK_SIZE as f32 * GHOST_CHUNKS;
+            assert!((bottom..bottom + height).contains(&y), "at {y}");
+        }
+    }
 }

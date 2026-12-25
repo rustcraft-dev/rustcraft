@@ -2,7 +2,6 @@ use bevy::prelude::*;
 
 use crate::ui::theme;
 
-/// Marker to find the text entity so we can update it
 #[derive(Component)]
 pub struct FpsText;
 

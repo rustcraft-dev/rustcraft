@@ -31,18 +31,6 @@ impl DebugOptions {
     pub fn any_enabled(&self) -> bool {
         self.is_chunk_debug_mode_enabled || self.is_raycast_debug_mode_enabled
     }
-
-    pub fn toggle_chunk_debug_mode(&mut self) {
-        self.is_chunk_debug_mode_enabled = !self.is_chunk_debug_mode_enabled;
-    }
-
-    pub fn toggle_raycast_debug_mode(&mut self) {
-        self.is_raycast_debug_mode_enabled = !self.is_raycast_debug_mode_enabled;
-        debug!(
-            "Raycast debug mode is now {}",
-            self.is_raycast_debug_mode_enabled
-        );
-    }
 }
 
 pub fn toggle_chunk_debug_mode_system(
@@ -51,7 +39,7 @@ pub fn toggle_chunk_debug_mode_system(
     key_map: Res<KeyMap>,
 ) {
     if is_action_just_pressed(GameAction::ToggleChunkDebugMode, &keyboard_input, &key_map) {
-        debug_options.toggle_chunk_debug_mode();
+        debug_options.is_chunk_debug_mode_enabled = !debug_options.is_chunk_debug_mode_enabled;
     }
 }
 
@@ -65,6 +53,10 @@ pub fn toggle_raycast_debug_mode_system(
         &keyboard_input,
         &key_map,
     ) {
-        debug_options.toggle_raycast_debug_mode();
+        debug_options.is_raycast_debug_mode_enabled = !debug_options.is_raycast_debug_mode_enabled;
+        debug!(
+            "Raycast debug mode is now {}",
+            debug_options.is_raycast_debug_mode_enabled
+        );
     }
 }

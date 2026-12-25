@@ -10,7 +10,7 @@ use crate::ui::widgets::parked::ParkWhileHidden;
 use crate::ui::widgets::set_display;
 use bevy::prelude::*;
 
-/// Marker to find the container entity so we can show/hide the FPS counter
+/// The root of the debug overlay (F3).
 #[derive(Component)]
 pub struct HudRoot;
 
@@ -745,10 +745,7 @@ pub fn spawn_graph_bars(
     plots: Query<Entity, With<GraphPlot>>,
     bars: Query<Entity, With<GraphBar>>,
 ) {
-    let shown = overlay
-        .iter()
-        .any(|visibility| *visibility == Visibility::Visible);
-    if !shown {
+    if !debug_overlay_shown(overlay) {
         for bar in &bars {
             commands.entity(bar).despawn();
         }

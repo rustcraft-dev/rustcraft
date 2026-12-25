@@ -15,7 +15,7 @@ use shared::world::solar::Frame;
 use shared::world::terrain::SEA_LEVEL;
 use shared::world::ChunkMap;
 
-use super::{name_of, speed_number, text, FlightPanel, Measure};
+use super::{name_of, speed_number, text, FlightPanel, Measure, LOW};
 use crate::i18n::{tr, trf};
 use crate::input::data::GameAction;
 use crate::input::keyboard::is_action_just_pressed;
@@ -43,8 +43,6 @@ const SIDE: f32 = 128.0;
 const MIDDLE: f32 = 150.0;
 /// The height of the bar of the batteries, and its least width, in logical px.
 const BAR: Vec2 = Vec2::new(72.0, 4.0);
-/// The part of the batteries under which they show in red.
-const LOW: f32 = 0.25;
 /// How opaque the ground of the ribbon and of the tape is.
 const GROUND_ALPHA: f32 = 0.78;
 /// The width of the tape, the most and the least height it takes, in logical px; and how far
@@ -325,28 +323,19 @@ pub fn spawn_flight_ribbon(mut commands: Commands, assets: Res<AssetServer>) {
                     },
                     BackgroundColor(theme::muted()),
                     Pickable::IGNORE,
-                    children![(
-                        Text::new(mark.label()),
-                        TextFont {
-                            font: assets.load(FONT_PATH).into(),
-                            font_size: px(theme::font_s()).into(),
-                            ..default()
-                        },
-                        TextColor(theme::muted()),
-                        TextShadow {
-                            offset: Vec2::splat(1.0),
-                            color: theme::bevel_lo(),
-                        },
-                        TextLayout::default().with_no_wrap(),
+                ))
+                .with_children(|tick| {
+                    tick.spawn((
+                        text(&assets, theme::muted()),
                         Node {
                             position_type: PositionType::Absolute,
                             right: px(MARK + theme::space_xs()),
                             bottom: px(-theme::font_s() / 2.0),
                             ..default()
                         },
-                        Pickable::IGNORE,
-                    )],
-                ));
+                    ))
+                    .insert(Text::new(mark.label()));
+                });
             }
             tape.spawn((
                 ShipMark,
@@ -369,12 +358,9 @@ pub fn spawn_flight_ribbon(mut commands: Commands, assets: Res<AssetServer>) {
 /// The detailed panel's key shows or hides it, at the helm of a ship with jets.
 pub fn toggle_flight_details(
     keys: Res<ButtonInput<KeyCode>>,
-    (key_map, ui_mode, cockpit): (Option<Res<KeyMap>>, Res<UIMode>, Res<Cockpit>),
+    (key_map, ui_mode, cockpit): (Res<KeyMap>, Res<UIMode>, Res<Cockpit>),
     mut details: ResMut<FlightDetails>,
 ) {
-    let Some(key_map) = key_map else {
-        return;
-    };
     if cockpit.flies
         && *ui_mode == UIMode::Closed
         && is_action_just_pressed(GameAction::FlightDetails, &keys, &key_map)

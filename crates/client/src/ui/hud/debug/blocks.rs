@@ -11,14 +11,8 @@ use bevy::pbr::wireframe::{
 };
 use bevy::prelude::*;
 
-#[derive(Resource)]
-pub struct BlockDebugWireframeSettings {
-    pub is_enabled: bool,
-}
-
 pub fn toggle_wireframe_system(
     keyboard_input: Res<ButtonInput<KeyCode>>,
-    mut settings: ResMut<BlockDebugWireframeSettings>,
     mut config: ResMut<WireframeConfig>,
     material_resource: ResMut<MaterialResource>,
     mut materials: ResMut<Assets<ChunkMaterial>>,
@@ -31,8 +25,7 @@ pub fn toggle_wireframe_system(
     ) {
         return;
     }
-    settings.is_enabled = !settings.is_enabled;
-    config.global = settings.is_enabled;
+    config.global = !config.global;
 
     // The blocks turn translucent so that the wireframes behind them show through
     for (blocks, alpha_mode) in [
@@ -44,7 +37,7 @@ pub fn toggle_wireframe_system(
             .get(&blocks)
             .and_then(|handle| materials.get_mut(handle));
         if let Some(mut material) = blocks_material {
-            if settings.is_enabled {
+            if config.global {
                 material.base.alpha_mode = AlphaMode::Blend;
                 material.base.base_color.set_alpha(0.3);
             } else {

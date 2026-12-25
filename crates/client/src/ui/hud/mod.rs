@@ -89,7 +89,7 @@ pub fn hud_plugin(app: &mut App) {
         .add_plugins(WireframePlugin::default())
         .add_plugins(claude::claude_threads_plugin);
     debug::blocks::check_wireframes_only_when_drawn(app);
-    app.insert_resource(BlockDebugWireframeSettings { is_enabled: false })
+    app.insert_resource(UIMode::Closed)
         .insert_resource(WireframeConfig {
             // The global wireframe config enables drawing of wireframes on every mesh,
             // except those with `NoWireframe`. Meshes with `Wireframe` will always have a wireframe,
@@ -100,7 +100,6 @@ pub fn hud_plugin(app: &mut App) {
             default_color: theme::wireframe(),
             ..default()
         })
-        .insert_resource(UIMode::Closed)
         .insert_resource(DebugOptions::default())
         .init_resource::<DebugMode>()
         .init_resource::<flight::ribbon::FlightDetails>()
