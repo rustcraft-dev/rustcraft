@@ -5,10 +5,9 @@
 //! the gold finish. The expert line hooks a purple anchor from the top of a mushroom's bounce
 //! and flies off its swing on the wings over the first half. Islets over the void.
 
-use super::{CRAMPONS, GLOVES, GREAVES};
+use super::{gate, islet, posts, CRAMPONS, GLOVES, GREAVES};
 use crate::modules::{
-    Build, Feat, Jump, Line, Module, Walk, EXPERT, EXPERT_BLOCK, LAMP, MID, NORMAL, POST, RING,
-    WIDTH,
+    Build, Feat, Jump, Line, Module, Walk, EXPERT, EXPERT_BLOCK, MID, NORMAL, POST, WIDTH,
 };
 
 /// What the stage lends: the active, the back, then the passives.
@@ -51,11 +50,6 @@ pub(super) fn build() -> Module {
     build.end_alone("adv-couronne", normal)
 }
 
-/// An islet of the stage's colour from column `xs[0]` to `xs[1]` at `level` across `rows`.
-fn islet(build: &mut Build, xs: [i32; 2], level: i32, rows: [i32; 2]) {
-    build.floor(build.colour, xs, level, rows);
-}
-
 /// The body: two long jumps out of slides, a third stretched by an air jump, a wall a mantle
 /// climbs, a jump into a mantle and a chimney of wall kicks, onto a deck.
 fn body(build: &mut Build, normal: &mut Walk) {
@@ -80,11 +74,7 @@ fn body(build: &mut Build, normal: &mut Walk) {
 /// it: a gap is noted for a jump alone.
 fn air_gap(build: &mut Build, walk: &mut Walk, n: i32) {
     walk.x += n;
-    let [r0, r1] = walk.rows;
-    for z in [r0 - 1, r1 + 1] {
-        build.floor(walk.block, [walk.x, walk.x], walk.level, [z, z]);
-        build.map.set([walk.x, walk.level + 1, z], Some(LAMP));
-    }
+    posts(build, walk, walk.x, walk.rows);
 }
 
 /// The hooks: a swing off the deck on a lit anchor, hooked on from the top of it to a second
@@ -193,24 +183,9 @@ fn flight(build: &mut Build, normal: &mut Walk) {
     let to = [from[0] + 70, from[1] - 14, MID];
     build.note(normal, Feat::Glide { from, to, flaps: 0 });
     build.ring(normal, [from[0] + 30, from[1] - 9, MID]);
-    crown(build, [to[0] - 10, to[1] + 5, MID]);
+    // no feat notes the crown: the glide's line goes through its window
+    gate(build, [to[0] - 10, to[1] + 5, MID]);
     normal.x = to[0];
     normal.level = to[1];
     build.run(normal, 6);
-}
-
-/// The crown: a wall of the stage's colour across the whole course in the column of `centre`,
-/// a window five blocks square through it round `centre`, framed in ember: the last glide flies
-/// through it. No feat notes it: the glide's line goes through the window.
-fn crown(build: &mut Build, centre: [i32; 3]) {
-    let [x, y, z] = centre;
-    build
-        .map
-        .fill([x, y - 6, 0], [x, y + 8, WIDTH - 1], build.colour);
-    for dy in -3..=3i32 {
-        for dz in -3..=3i32 {
-            let block = (dy.abs() == 3 || dz.abs() == 3).then_some(RING);
-            build.map.set([x, y + dy, z + dz], block);
-        }
-    }
 }

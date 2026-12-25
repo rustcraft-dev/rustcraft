@@ -2,8 +2,8 @@
 //! or a bounce gives back. Gaps too wide for any jump, walls too high for a mantle, a wall kicked
 //! off sideways or kicked off and jumped back into, a drop saved by the air jump, and a geyser.
 
-use super::{CRAMPONS, GLOVES, GREAVES};
-use crate::modules::{Build, Jump, Line, Module, Walk, LAMP, MID, WIDTH};
+use super::{posts, wall, CRAMPONS, GLOVES, GREAVES};
+use crate::modules::{Build, Jump, Line, Module, Walk, MID, WIDTH};
 use crate::GLASS;
 
 /// What the stage lends: the anklet, and the body but the knee pads: no roll, the air jump
@@ -23,6 +23,7 @@ pub(super) fn build() -> Module {
     build.run(&mut normal, 6);
     air_gap(&mut build, &mut normal, 6, 0);
     build.run(&mut normal, 4);
+    // more than a mantle climbs from a jump: an air jump at the top of the jump and a mantle
     wall(&mut build, &mut normal, 3);
     build.run(&mut normal, 4);
     for _ in 0..2 {
@@ -36,6 +37,7 @@ pub(super) fn build() -> Module {
     build.run(&mut normal, 4);
     side_wall(&mut build, &mut normal, 9);
     build.run(&mut normal, 5);
+    // a wall kick off it and an air jump back into it
     wall(&mut build, &mut normal, 4);
     build.run(&mut normal, 4);
     build.rest(&normal, 4);
@@ -77,23 +79,7 @@ pub(super) fn build() -> Module {
 fn air_gap(build: &mut Build, walk: &mut Walk, n: i32, rise: i32) {
     walk.x += n;
     walk.level += rise;
-    let [r0, r1] = walk.rows;
-    for z in [r0 - 1, r1 + 1] {
-        build.floor(walk.block, [walk.x, walk.x], walk.level, [z, z]);
-        build.map.set([walk.x, walk.level + 1, z], Some(LAMP));
-    }
-}
-
-/// A wall `height` high, more than a mantle climbs from a jump: an air jump at the top of the
-/// jump and a mantle climb three, a wall kick off it and an air jump back into it four. The next
-/// run is on its top.
-fn wall(build: &mut Build, walk: &mut Walk, height: i32) {
-    build.map.fill(
-        [walk.x, walk.level + 1, walk.rows[0]],
-        [walk.x, walk.level + height, walk.rows[1]],
-        walk.block,
-    );
-    walk.level += height;
+    posts(build, walk, walk.x, walk.rows);
 }
 
 /// `n` empty columns along a wall on the first row of the line and the row outside it, five

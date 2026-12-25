@@ -5,9 +5,8 @@
 //! down shoot out of. The expert line climbs a tower on three gusts down at once and flies the
 //! long gaps of a causeway on two gusts back each. Solid, from the bottom up.
 
-use super::{GLOVES, GREAVES};
-use crate::modules::{Build, Jump, Line, Module, Walk, LAMP, LANTERN, MID, WIDTH};
-use crate::GLASS;
+use super::{posts, screen, GLOVES, GREAVES};
+use crate::modules::{Build, Jump, Line, Module, Walk, LANTERN, WIDTH};
 
 /// What the stage lends: the bellows, then the anklet, the gloves and the greaves. No crampons:
 /// a jump pressed against the well's wall would kick off it.
@@ -61,44 +60,18 @@ pub(super) fn build() -> Module {
     wall(&mut build, &mut expert, 4);
     build.run(&mut expert, 4);
     build.up(&mut expert);
-    screen(&mut build, 5, normal.x);
+    // higher than either line: the expert line is no way round the normal line's moves, nor the
+    // normal line's floors stepping stones onto the expert line
+    screen(&mut build, 5, normal.x, 32);
     build.end("adv-soufflet", [normal, expert])
-}
-
-/// A screen of glass between the lines from the column `from` to the column `to`, higher than
-/// either: the expert line is no way round the normal line's moves, nor the normal line's floors
-/// stepping stones onto the expert line.
-fn screen(build: &mut Build, from: i32, to: i32) {
-    let z = MID + 2;
-    for x in from..to {
-        for y in 0..32 {
-            if build.map.get([x, y, z]).is_none() {
-                build.map.set([x, y, z], Some(GLASS));
-            }
-        }
-    }
-}
-
-/// Lanterns on posts on both sides of the column `x` of the line's floor: where a gust lands.
-fn lamps(build: &mut Build, walk: &Walk, x: i32) {
-    let [r0, r1] = walk.rows;
-    for z in [r0 - 1, r1 + 1] {
-        build.floor(walk.block, [x, x], walk.level, [z, z]);
-        build.map.set([x, walk.level + 1, z], Some(LAMP));
-    }
 }
 
 /// A wall `height` blocks high across the line's rows, more than an air jump and a mantle
 /// climb: a gust down at the start of a jump lifts the runner to its top, where the next run
 /// is, lanterns on its first column.
 fn wall(build: &mut Build, walk: &mut Walk, height: i32) {
-    build.map.fill(
-        [walk.x, walk.level + 1, walk.rows[0]],
-        [walk.x, walk.level + height, walk.rows[1]],
-        walk.block,
-    );
-    walk.level += height;
-    lamps(build, walk, walk.x);
+    super::wall(build, walk, height);
+    posts(build, walk, walk.x, walk.rows);
 }
 
 /// `n` empty columns down to the bottom, to a floor `rise` blocks higher (lower when
@@ -106,7 +79,7 @@ fn wall(build: &mut Build, walk: &mut Walk, height: i32) {
 fn void(build: &mut Build, walk: &mut Walk, n: i32, rise: i32) {
     walk.x += n;
     walk.level += rise;
-    lamps(build, walk, walk.x);
+    posts(build, walk, walk.x, walk.rows);
 }
 
 /// A tube over `n` empty columns, its floor missing: a roof six blocks over the line's floor and
@@ -137,6 +110,6 @@ fn tube(build: &mut Build, walk: &mut Walk, n: i32, rise: i32) {
 fn well(build: &mut Build, walk: &mut Walk, depth: i32, height: i32) {
     walk.level -= depth;
     build.run(walk, 3);
-    lamps(build, walk, walk.x - 2);
+    posts(build, walk, walk.x - 2, walk.rows);
     wall(build, walk, height);
 }

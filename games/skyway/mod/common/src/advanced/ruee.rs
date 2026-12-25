@@ -4,8 +4,8 @@
 //! a dash and an air jump in one flight, a kick off a wall between two moves, a dash off a
 //! geyser's top, and a far drop.
 
-use super::{CRAMPONS, GLOVES, GREAVES};
-use crate::modules::{Build, Line, Module, Walk, EXPERT, LAMP, MID, NORMAL, WIDTH};
+use super::{posts, CRAMPONS, GLOVES, GREAVES};
+use crate::modules::{Build, Line, Module, Walk, EXPERT, MID, NORMAL, WIDTH};
 use crate::GLASS;
 
 /// What the stage lends: the bracer, the anklet, and the body but the knee pads.
@@ -76,7 +76,7 @@ pub(super) fn build() -> Module {
 fn dash_gap(build: &mut Build, walk: &mut Walk, n: i32, rise: i32) {
     walk.x += n;
     walk.level += rise;
-    posts(build, walk, walk.rows);
+    posts(build, walk, walk.x, walk.rows);
 }
 
 /// `n` empty columns to an islet five columns long on `rows`, aslant of the line: the dash that
@@ -84,7 +84,7 @@ fn dash_gap(build: &mut Build, walk: &mut Walk, n: i32, rise: i32) {
 fn aslant(build: &mut Build, walk: &mut Walk, n: i32, rows: [i32; 2]) {
     walk.x += n;
     build.floor(walk.block, [walk.x, walk.x + 4], walk.level, rows);
-    posts(build, walk, rows);
+    posts(build, walk, walk.x, rows);
     walk.x += 5;
 }
 
@@ -106,12 +106,4 @@ fn side_wall(build: &mut Build, walk: &mut Walk, n: i32, from: i32, rows: [i32; 
 fn geyser(build: &mut Build, walk: &mut Walk, cap: i32, n: i32, rise: i32) {
     build.mushroom([walk.x + cap, 1, walk.mid()]);
     dash_gap(build, walk, n, rise);
-}
-
-/// A post of the line's block on each side of `rows` at the column `walk.x`, a lantern on it.
-fn posts(build: &mut Build, walk: &Walk, rows: [i32; 2]) {
-    for z in [rows[0] - 1, rows[1] + 1] {
-        build.floor(walk.block, [walk.x, walk.x], walk.level, [z, z]);
-        build.map.set([walk.x, walk.level + 1, z], Some(LAMP));
-    }
 }

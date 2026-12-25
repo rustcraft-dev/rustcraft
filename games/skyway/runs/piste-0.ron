@@ -34,8 +34,7 @@
         (ticks: 36, keys: "W R"),
         (ticks: 13, keys: "W R L"),
         (ticks: 1, keys: "W L J"),
-        (ticks: 40, keys: "W R"),
-        (ticks: 1, keys: "W R", on: "purple_concrete"),
+        (ticks: 41, keys: "W R", on: "purple_concrete"),
         (ticks: 200, keys: "W R", look: (-60, 0)),
     ],
 )

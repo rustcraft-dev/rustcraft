@@ -225,17 +225,13 @@ pub(crate) const SCRATCH: [i32; 3] = [120, 48, WIDTH];
 impl Build {
     /// A module of the classic `section` whose runner comes in at the level `start`.
     fn new(section: usize, start: i32, solid: bool) -> Self {
-        Self::of(COLOURS[section], section + 1 == SECTIONS, start, solid)
+        let last = section + 1 == SECTIONS;
+        Self::sized(SCRATCH, COLOURS[section], last, start, solid)
     }
 
-    /// A module in `colour`, the last of its course when `last`, whose runner comes in at the
+    /// A module on a scratch map of `size`, in `colour`, the last of its course when `last`, whose runner comes in at the
     /// level `start`: the fork across both lines' rows, three columns long, and the `start` mark
     /// over its west end.
-    pub(crate) fn of(colour: &'static str, last: bool, start: i32, solid: bool) -> Self {
-        Self::sized(SCRATCH, colour, last, start, solid)
-    }
-
-    /// The same on a scratch map of `size`.
     pub(crate) fn sized(
         size: [i32; 3],
         colour: &'static str,
@@ -734,11 +730,6 @@ fn cheminee_steps() -> Module {
 // islets, within the grapple's reach, bounce mushrooms down below, and from the high islet where
 // both lines meet a zipline, strung by the gameplay, down to the islet of the third checkpoint.
 
-/// An islet of `block` from column `xs[0]` to `xs[1]` at `level` across `rows`.
-fn islet(build: &mut Build, block: &'static str, xs: [i32; 2], level: i32, rows: [i32; 2]) {
-    build.floor(block, xs, level, rows);
-}
-
 /// The high islet where both lines meet, from column `x` at `level`, six long, its zipline's top
 /// post on a mast of three one column from its east end: the cable runs over the head of a player
 /// on the last column, who catches it from under it; a floor a line laid there already stays. Then
@@ -761,7 +752,7 @@ fn iles_end(mut build: Build, title: &'static str, x: i32, level: i32, landing: 
     build.map.mark("zip_top", top);
     // the landing, 32 columns on: the rider stops a little before the bottom post, over it
     let post = x + 37;
-    islet(&mut build, orange, [post - 5, post], landing, NORMAL);
+    build.floor(orange, [post - 5, post], landing, NORMAL);
     build
         .map
         .fill([post, landing + 1, MID], [post, landing + 2, MID], orange);
@@ -781,7 +772,7 @@ fn iles_swings() -> Module {
     let mut build = Build::new(2, 10, false);
     let normal = build.walk(Line::Normal, 10);
     let expert = build.walk(Line::Expert, 10);
-    islet(&mut build, orange, [3, 7], 10, NORMAL);
+    build.floor(orange, [3, 7], 10, NORMAL);
     build.anchor([13, 17, MID], orange);
     build.note(
         &normal,
@@ -791,7 +782,7 @@ fn iles_swings() -> Module {
             to: [18, 10, MID],
         },
     );
-    islet(&mut build, orange, [18, 26], 10, NORMAL);
+    build.floor(orange, [18, 26], 10, NORMAL);
     build.rest_at([19, 10, MID]);
     build.anchor([32, 17, MID], orange);
     build.note(
@@ -822,7 +813,7 @@ fn iles_swings() -> Module {
         },
     );
     // the swing on it flings the expert far onto the high islet: an apron on to slow down on
-    islet(&mut build, EXPERT_BLOCK, [50, 60], 18, EXPERT);
+    build.floor(EXPERT_BLOCK, [50, 60], 18, EXPERT);
     iles_end(build, TITLES[2][0], 50, 18, 10)
 }
 
@@ -835,7 +826,7 @@ fn iles_bounces() -> Module {
     let mut build = Build::new(2, 14, false);
     let normal = build.walk(Line::Normal, 14);
     let expert = build.walk(Line::Expert, 14);
-    islet(&mut build, orange, [3, 7], 14, NORMAL);
+    build.floor(orange, [3, 7], 14, NORMAL);
     build.mushroom([10, 6, MID]);
     build.note(
         &normal,
@@ -845,7 +836,7 @@ fn iles_bounces() -> Module {
             to: [14, 18, MID],
         },
     );
-    islet(&mut build, orange, [14, 18], 18, NORMAL);
+    build.floor(orange, [14, 18], 18, NORMAL);
     // a cliff of the islet's block up to a lip of iron, six blocks higher
     build
         .map
@@ -889,7 +880,7 @@ fn iles_bounces() -> Module {
         },
     );
     // the expert's own strip of the high islet, a long one to land on fast
-    islet(&mut build, EXPERT_BLOCK, [44, 54], 18, EXPERT);
+    build.floor(EXPERT_BLOCK, [44, 54], 18, EXPERT);
     iles_end(build, TITLES[2][1], 44, 18, 8)
 }
 
@@ -901,7 +892,7 @@ fn iles_archipelago() -> Module {
     let mut build = Build::new(2, 10, false);
     let normal = build.walk(Line::Normal, 10);
     let expert = build.walk(Line::Expert, 10);
-    islet(&mut build, orange, [3, 6], 10, NORMAL);
+    build.floor(orange, [3, 6], 10, NORMAL);
     let anchors = [[12, 17, MID], [24, 18, MID], [35, 18, MID]];
     build.anchor(anchors[0], orange);
     build.note(
@@ -922,7 +913,7 @@ fn iles_archipelago() -> Module {
             },
         );
     }
-    islet(&mut build, orange, [38, 43], 10, NORMAL);
+    build.floor(orange, [38, 43], 10, NORMAL);
     build.rest_at([39, 10, MID]);
     let ez = expert.mid();
     build.anchor([12, 18, ez], EXPERT_BLOCK);
@@ -942,9 +933,9 @@ fn iles_archipelago() -> Module {
             anchor: [30, 20, ez],
         },
     );
-    islet(&mut build, EXPERT_BLOCK, [38, 43], 10, EXPERT);
+    build.floor(EXPERT_BLOCK, [38, 43], 10, EXPERT);
     // the expert's own strip of the high islet, a long one to land on fast
-    islet(&mut build, EXPERT_BLOCK, [49, 59], 18, EXPERT);
+    build.floor(EXPERT_BLOCK, [49, 59], 18, EXPERT);
     // one mushroom across both lines up to the high islet
     build.map.fill([45, 2, NORMAL[0]], [47, 2, EXPERT[1]], CAP);
     build.map.fill([46, 0, MID], [46, 1, MID], STEM);
@@ -965,23 +956,13 @@ fn iles_archipelago() -> Module {
 // Le Grand Vol (red): a launch, a glide with the Ember Wings, braziers whose thermals give the
 // flaps back, halos of ember blocks lying under the best line, and the gold finish.
 
-/// The red of the section, for its spires.
-fn red() -> &'static str {
-    COLOURS[3]
-}
-
-/// The finish of a glide module: the gold platform from column `x` at `level`.
-fn vol_end(build: Build, title: &'static str, x: i32, level: i32) -> Module {
-    build.pad(title, x, level)
-}
-
 /// The spire: climbed with the ice axes, a ledge half way, a glide over a brazier and two
 /// rings; the expert line climbs a lower purple spire and keeps up with two flaps.
 fn vol_spire() -> Module {
     let mut build = Build::new(3, 0, false);
     let mut normal = build.walk(Line::Normal, 0);
     build.run(&mut normal, 1);
-    build.faces(&mut normal, red(), &[8, 8]);
+    build.faces(&mut normal, COLOURS[3], &[8, 8]);
     build.run(&mut normal, 2);
     build.rest(&normal, 3);
     let mut expert = build.walk(Line::Expert, 0);
@@ -1008,7 +989,7 @@ fn vol_spire() -> Module {
     build.brazier(&normal, [23, 2, MID + 2], 4);
     build.ring(&normal, [14, 11, MID]);
     build.ring(&normal, [30, 4, MID]);
-    vol_end(build, TITLES[3][0], 42, 4)
+    build.pad(TITLES[3][0], 42, 4)
 }
 
 /// The thermals: a chimney up to a tower, and a long glide over three braziers; the expert line
@@ -1046,7 +1027,7 @@ fn vol_thermals() -> Module {
     }
     build.ring(&normal, [34, 11, MID]);
     build.ring(&normal, [50, 6, MID]);
-    vol_end(build, TITLES[3][1], finish, 6)
+    build.pad(TITLES[3][1], finish, 6)
 }
 
 /// The canyon: a spire climbed with the ice axes, a glide down a canyon of red walls over two
@@ -1056,7 +1037,7 @@ fn vol_canyon() -> Module {
     let mut build = Build::new(3, 0, false);
     let mut normal = build.walk(Line::Normal, 0);
     build.run(&mut normal, 1);
-    build.faces(&mut normal, red(), &[12, 6]);
+    build.faces(&mut normal, COLOURS[3], &[12, 6]);
     build.run(&mut normal, 2);
     build.rest(&normal, 3);
     let expert = build.walk(Line::Expert, 0);
@@ -1086,10 +1067,10 @@ fn vol_canyon() -> Module {
     );
     // the canyon: a wall on each side, from the foot of the spire to the finish
     for z in [0, WIDTH - 1] {
-        build.map.fill([12, 0, z], [finish - 4, 16, z], red());
+        build.map.fill([12, 0, z], [finish - 4, 16, z], COLOURS[3]);
     }
     build.brazier(&normal, [30, 2, MID + 1], 4);
     build.ring(&normal, [22, 10, MID]);
     build.ring(&normal, [42, 2, MID]);
-    vol_end(build, TITLES[3][2], finish, 2)
+    build.pad(TITLES[3][2], finish, 2)
 }

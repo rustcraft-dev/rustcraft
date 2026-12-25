@@ -44,18 +44,9 @@ use std::collections::BTreeMap;
 use rustcraft_minigame_kit::race::Track;
 pub use rustcraft_minigame_kit::race::{Medals, CHECKPOINTS, FINISH, SECTIONS};
 use rustcraft_minigame_kit::saved_map::Map;
+use rustcraft_minigame_kit::waiting_box::box_holds;
+pub use rustcraft_minigame_kit::waiting_box::{BOX_HALF, BOX_WALL, BOX_Y, WAITING_SPAWN};
 
-/// The height of the glass floor of the box the players wait in: the block a new player of a
-/// void world stands on (the server's `VOID_SPAWN_HEIGHT`).
-pub const BOX_Y: i32 = 64;
-/// The half side of the box: its floor spans `-BOX_HALF..=BOX_HALF` on x and z.
-pub const BOX_HALF: i32 = 4;
-/// The height of the walls of the box, over its floor.
-pub const BOX_WALL: i32 = 2;
-
-/// Where the players wait for the round, their feet: on the floor of the box at the spawn of the
-/// void world, where a client gets its chunks first (as The Maze).
-pub const WAITING_SPAWN: [f32; 3] = [0.5, BOX_Y as f32 + 1.0, 0.5];
 /// Where those who came late, and those out at a gate, watch from: the box too.
 pub const SPECTATOR_SPAWN: [f32; 3] = WAITING_SPAWN;
 
@@ -132,11 +123,6 @@ impl Route {
 /// How far under the lowest block of its section a player's feet go before it is taken back to
 /// its last checkpoint.
 pub const FALL_MARGIN: i32 = 4;
-
-/// The height of a player's body, and its width: the server's `PLAYER_HEIGHT` and
-/// `PLAYER_WIDTH`.
-pub const PLAYER_HEIGHT: f32 = 1.8;
-const PLAYER_WIDTH: f32 = 0.8;
 
 /// The blocks of the course, as the content names them.
 pub const GOLD: &str = "gold_block";
@@ -290,7 +276,7 @@ pub fn transition_inputs() -> u32 {
 /// The same for a course of `sections` modules.
 pub fn transition_inputs_of(sections: usize) -> u32 {
     let start = (START_HALF + 1) as f32;
-    let reach = CHECKPOINT_HALF as f32 + 0.5 + PLAYER_WIDTH / 2.0 - 0.1;
+    let reach = CHECKPOINT_HALF as f32 + 0.5 + physics::BODY_WIDTH / 2.0 - 0.1;
     let checkpoint = reach + CHECKPOINT_HALF as f32 + 1.0;
     sprint_inputs(start) + (sections as u32 - 1) * sprint_inputs(checkpoint)
 }
@@ -351,7 +337,7 @@ impl Pad {
     /// Whether the feet `at` stand on it or just over it: in its columns (or the body over
     /// their edge), up to three blocks over it.
     pub fn zone_holds(&self, at: [f32; 3]) -> bool {
-        let reach = self.half as f32 + 0.5 + PLAYER_WIDTH / 2.0 - 0.1;
+        let reach = self.half as f32 + 0.5 + physics::BODY_WIDTH / 2.0 - 0.1;
         let [cx, top, cz] = self.top();
         (at[0] - cx).abs() <= reach
             && (at[2] - cz).abs() <= reach
@@ -568,11 +554,6 @@ impl Course {
         (lowest - FALL_MARGIN) as f32
     }
 
-    /// The box of the start, the gold square east of the waiting box: a region of the worldgen.
-    pub fn start_region(&self) -> ([i32; 3], [i32; 3]) {
-        start_region_of(self.route)
-    }
-
     /// What a runner whose last checkpoint is `checkpoint` is lent ([`loadout`]).
     pub fn loadout(&self, checkpoint: usize) -> Vec<&'static str> {
         match self.route {
@@ -601,23 +582,12 @@ impl Course {
     }
 
     /// The key of the line under that title: what the checkpoint `index` gave.
-    pub fn gear_key(&self, index: usize) -> &'static str {
+    pub fn gear_key(&self, index: usize) -> String {
         match self.route {
-            Route::Classic => given_at(index).map_or("skyway.gear.none", Gear::key),
+            Route::Classic => given_at(index)
+                .map_or("skyway.gear.none", Gear::key)
+                .to_string(),
             Route::Advanced => advanced::gear_key(index),
-        }
-    }
-
-    /// The name of each module, for the operators.
-    pub fn titles(&self) -> Vec<&'static str> {
-        match self.route {
-            Route::Classic => self
-                .variants
-                .iter()
-                .enumerate()
-                .map(|(section, &variant)| modules::TITLES[section][variant])
-                .collect(),
-            Route::Advanced => advanced::STAGES.iter().map(|stage| stage.name).collect(),
         }
     }
 }
@@ -693,9 +663,7 @@ impl Track for Course {
 /// What the worldgen lays at `(x, y, z)`: the glass box at the spawn and the gold starts of
 /// both routes. The modules are saved maps the gameplay places.
 pub fn cell(x: i32, y: i32, z: i32) -> Option<&'static str> {
-    let inside = x.abs() <= BOX_HALF && z.abs() <= BOX_HALF;
-    let wall = x.abs() == BOX_HALF || z.abs() == BOX_HALF;
-    if inside && (y == BOX_Y || (wall && y > BOX_Y && y <= BOX_Y + BOX_WALL)) {
+    if box_holds(x, y, z) {
         return Some(GLASS);
     }
     Route::ALL

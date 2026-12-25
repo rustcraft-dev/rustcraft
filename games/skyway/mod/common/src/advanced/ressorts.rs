@@ -3,20 +3,13 @@
 //! towers only a sprung jump reaches, a hurdle, gaps too wide for a long jump, walls a sprung
 //! jump mantles, and the body: a high step rolled into a long jump. Solid, from the bottom up.
 
-use super::{GLOVES, GREAVES, KNEES};
-use crate::modules::{Build, Feat, Jump, Line, Module, Walk, EXPERT, LAMP, MID, NORMAL};
+use super::{lamps, GLOVES, GREAVES, KNEES};
+use crate::modules::{Build, Feat, Jump, Line, Module, Walk, EXPERT, MID, NORMAL};
 
 /// What the stage lends: the soles, then the accessories of the body but the crampons.
 pub(super) const LOADOUT: &[&str] = &["spring_soles", GLOVES, GREAVES, KNEES];
 /// The sprung jumps need the soles, and the walls they rise to the gloves' mantle.
 pub(super) const NEEDS: &[&str] = &["spring_soles", GLOVES];
-
-/// Lamps on both ends of the column `x` of the line's floor: where a spring is charged.
-fn lamps(build: &mut Build, walk: &Walk, x: i32) {
-    for z in walk.rows {
-        build.map.set([x, walk.level + 1, z], Some(LAMP));
-    }
-}
 
 /// A sprung jump `rise` blocks up across `gap` empty columns from the line's last column, lamps
 /// on it: three is too high for a jump and a mantle, four a sprung jump mantles, and a gap of six

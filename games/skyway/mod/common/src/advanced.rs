@@ -10,8 +10,8 @@
 //! cannot do without (`crates/server/tests/skyway_runs.rs` replays it without each of them and expects
 //! a fall). An expert line in purple is there when the stage has a shortcut worth it.
 
-use super::modules::{Build, Module};
-use super::Reference;
+use super::modules::{Build, Module, Walk, LAMP, MID, RING, SCRATCH, WIDTH};
+use crate::GLASS;
 
 /// A section of the advanced route.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,8 +26,6 @@ pub struct Stage {
     pub loadout: &'static [&'static str],
     /// The pieces of the loadout its line cannot be run without.
     pub needs: &'static [&'static str],
-    /// The key of the line under its title: what it lends.
-    pub gear: &'static str,
 }
 
 mod couronne;
@@ -51,116 +49,86 @@ const GREAVES: &str = "slide_greaves";
 const CRAMPONS: &str = "crampon_soles";
 const KNEES: &str = "knee_pads";
 
-/// The stage `name` in `colour`, its loadout and needs those of its file.
-const fn stage(
-    name: &'static str,
-    colour: &'static str,
-    loadout: &'static [&'static str],
-    needs: &'static [&'static str],
-    gear: &'static str,
-) -> Stage {
-    Stage {
-        name,
-        colour,
-        loadout,
-        needs,
-        gear,
-    }
-}
-
 /// The stages, in the order of the route.
 pub const STAGES: [Stage; 13] = [
-    stage(
-        "haies",
-        "lime_wool",
-        haies::LOADOUT,
-        haies::NEEDS,
-        "skyway.gear.adv.haies",
-    ),
-    stage(
-        "ressorts",
-        "yellow_wool",
-        ressorts::LOADOUT,
-        ressorts::NEEDS,
-        "skyway.gear.adv.ressorts",
-    ),
-    stage(
-        "rafales",
-        "cyan_wool",
-        rafales::LOADOUT,
-        rafales::NEEDS,
-        "skyway.gear.adv.rafales",
-    ),
-    stage(
-        "ruee",
-        "orange_wool",
-        ruee::LOADOUT,
-        ruee::NEEDS,
-        "skyway.gear.adv.ruee",
-    ),
-    stage(
-        "crochets",
-        "red_wool",
-        crochets::LOADOUT,
-        crochets::NEEDS,
-        "skyway.gear.adv.crochets",
-    ),
-    stage(
-        "paroi",
-        "white_wool",
-        paroi::LOADOUT,
-        paroi::NEEDS,
-        "skyway.gear.adv.paroi",
-    ),
-    stage(
-        "fusees",
-        "pink_wool",
-        fusees::LOADOUT,
-        fusees::NEEDS,
-        "skyway.gear.adv.fusees",
-    ),
-    stage(
-        "soufflet",
-        "light_gray_wool",
-        soufflet::LOADOUT,
-        soufflet::NEEDS,
-        "skyway.gear.adv.soufflet",
-    ),
-    stage(
-        "plongee",
-        "blue_wool",
-        plongee::LOADOUT,
-        plongee::NEEDS,
-        "skyway.gear.adv.plongee",
-    ),
-    stage(
-        "lumiere",
-        "gray_wool",
-        lumiere::LOADOUT,
-        lumiere::NEEDS,
-        "skyway.gear.adv.lumiere",
-    ),
-    stage(
-        "tyroliennes",
-        "brown_wool",
-        tyroliennes::LOADOUT,
-        tyroliennes::NEEDS,
-        "skyway.gear.adv.tyroliennes",
-    ),
-    stage(
-        "envol",
-        "magenta_wool",
-        envol::LOADOUT,
-        envol::NEEDS,
-        "skyway.gear.adv.envol",
-    ),
-    stage(
-        "couronne",
-        "green_wool",
-        couronne::LOADOUT,
-        couronne::NEEDS,
-        "skyway.gear.adv.couronne",
-    ),
+    Stage {
+        name: "haies",
+        colour: "lime_wool",
+        loadout: haies::LOADOUT,
+        needs: haies::NEEDS,
+    },
+    Stage {
+        name: "ressorts",
+        colour: "yellow_wool",
+        loadout: ressorts::LOADOUT,
+        needs: ressorts::NEEDS,
+    },
+    Stage {
+        name: "rafales",
+        colour: "cyan_wool",
+        loadout: rafales::LOADOUT,
+        needs: rafales::NEEDS,
+    },
+    Stage {
+        name: "ruee",
+        colour: "orange_wool",
+        loadout: ruee::LOADOUT,
+        needs: ruee::NEEDS,
+    },
+    Stage {
+        name: "crochets",
+        colour: "red_wool",
+        loadout: crochets::LOADOUT,
+        needs: crochets::NEEDS,
+    },
+    Stage {
+        name: "paroi",
+        colour: "white_wool",
+        loadout: paroi::LOADOUT,
+        needs: paroi::NEEDS,
+    },
+    Stage {
+        name: "fusees",
+        colour: "pink_wool",
+        loadout: fusees::LOADOUT,
+        needs: fusees::NEEDS,
+    },
+    Stage {
+        name: "soufflet",
+        colour: "light_gray_wool",
+        loadout: soufflet::LOADOUT,
+        needs: soufflet::NEEDS,
+    },
+    Stage {
+        name: "plongee",
+        colour: "blue_wool",
+        loadout: plongee::LOADOUT,
+        needs: plongee::NEEDS,
+    },
+    Stage {
+        name: "lumiere",
+        colour: "gray_wool",
+        loadout: lumiere::LOADOUT,
+        needs: lumiere::NEEDS,
+    },
+    Stage {
+        name: "tyroliennes",
+        colour: "brown_wool",
+        loadout: tyroliennes::LOADOUT,
+        needs: tyroliennes::NEEDS,
+    },
+    Stage {
+        name: "envol",
+        colour: "magenta_wool",
+        loadout: envol::LOADOUT,
+        needs: envol::NEEDS,
+    },
+    Stage {
+        name: "couronne",
+        colour: "green_wool",
+        loadout: couronne::LOADOUT,
+        needs: couronne::NEEDS,
+    },
 ];
 
 /// The module of `stage`.
@@ -184,30 +152,11 @@ pub fn build(stage: usize) -> Module {
 }
 
 /// The index of the stage `name` in [`STAGES`].
-const fn index_of(name: &str) -> usize {
-    let mut i = 0;
-    while i < STAGES.len() {
-        if eq(STAGES[i].name, name) {
-            return i;
-        }
-        i += 1;
-    }
-    panic!("a stage of the route")
-}
-
-const fn eq(a: &str, b: &str) -> bool {
-    let (a, b) = (a.as_bytes(), b.as_bytes());
-    if a.len() != b.len() {
-        return false;
-    }
-    let mut i = 0;
-    while i < a.len() {
-        if a[i] != b[i] {
-            return false;
-        }
-        i += 1;
-    }
-    true
+fn index_of(name: &str) -> usize {
+    STAGES
+        .iter()
+        .position(|stage| stage.name == name)
+        .expect("a stage of the route")
 }
 
 /// The name of the saved map of `stage`: `adv-01-haies` for the first.
@@ -231,8 +180,8 @@ pub fn section_key(index: usize) -> String {
 }
 
 /// The key of the line under that title.
-pub fn gear_key(index: usize) -> &'static str {
-    stage_of(index).gear
+pub fn gear_key(index: usize) -> String {
+    format!("skyway.gear.adv.{}", stage_of(index).name)
 }
 
 /// The reference times of the advanced route, in ms: along the normal lines, and along the best
@@ -246,21 +195,10 @@ pub fn reference_ms() -> [u64; 2] {
     inputs.map(|n| u64::from(n) * super::RUN_TICK_MS)
 }
 
-/// The reference run of `stage`.
-pub fn reference(stage: usize) -> Reference {
-    super::ADVANCED_REFERENCES[stage]
-}
-
 /// The builder of the stage `name`, in its colour, its runner coming in at `level`, the last
 /// stage ending on the gold finish; `solid`, its floors filled down to the bottom.
 fn start(name: &str, level: i32, solid: bool) -> Build {
-    let stage = index_of(name);
-    Build::of(
-        STAGES[stage].colour,
-        stage + 1 == STAGES.len(),
-        level,
-        solid,
-    )
+    start_sized(name, SCRATCH, level, solid)
 }
 
 /// The same on a scratch map of `size`, for a stage longer or higher than the scratch map.
@@ -273,4 +211,65 @@ fn start_sized(name: &str, size: [i32; 3], level: i32, solid: bool) -> Build {
         level,
         solid,
     )
+}
+
+/// An islet of the stage's colour from column `xs[0]` to `xs[1]` at `level` across `rows`.
+fn islet(build: &mut Build, xs: [i32; 2], level: i32, rows: [i32; 2]) {
+    build.floor(build.colour, xs, level, rows);
+}
+
+/// Lanterns on the outer rows of the column `x` of the line's floor: an edge to jump off.
+fn lamps(build: &mut Build, walk: &Walk, x: i32) {
+    for z in walk.rows {
+        build.map.set([x, walk.level + 1, z], Some(LAMP));
+    }
+}
+
+/// A post of the line's block on each side of `rows` at the column `x`, a lantern on it: where
+/// a flight lands.
+fn posts(build: &mut Build, walk: &Walk, x: i32, rows: [i32; 2]) {
+    for z in [rows[0] - 1, rows[1] + 1] {
+        build.floor(walk.block, [x, x], walk.level, [z, z]);
+        build.map.set([x, walk.level + 1, z], Some(LAMP));
+    }
+}
+
+/// A wall `height` blocks high, a column thick across the line's rows: the next run is on its
+/// top.
+fn wall(build: &mut Build, walk: &mut Walk, height: i32) {
+    build.map.fill(
+        [walk.x, walk.level + 1, walk.rows[0]],
+        [walk.x, walk.level + height, walk.rows[1]],
+        walk.block,
+    );
+    walk.level += height;
+}
+
+/// A screen of glass `height` blocks high between the lines, from the column `from` to the
+/// column `to`.
+fn screen(build: &mut Build, from: i32, to: i32, height: i32) {
+    let z = MID + 2;
+    for x in from..to {
+        for y in 0..height {
+            if build.map.get([x, y, z]).is_none() {
+                build.map.set([x, y, z], Some(GLASS));
+            }
+        }
+    }
+}
+
+/// A gate: a wall of the stage's colour across the whole course in the column of `centre`, a
+/// window five blocks square through it round `centre`, framed in ember: a glider flies
+/// through it.
+fn gate(build: &mut Build, centre: [i32; 3]) {
+    let [x, y, z] = centre;
+    build
+        .map
+        .fill([x, y - 6, 0], [x, y + 8, WIDTH - 1], build.colour);
+    for dy in -3..=3i32 {
+        for dz in -3..=3i32 {
+            let block = (dy.abs() == 3 || dz.abs() == 3).then_some(RING);
+            build.map.set([x, y + dy, z + dz], block);
+        }
+    }
 }

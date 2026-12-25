@@ -5,9 +5,9 @@
 //! runner into a last long glide onto the checkpoint. The expert line launches off a mushroom by
 //! the start and flaps over the first half. Islets over the void, from the top down.
 
-use super::{GLOVES, GREAVES};
+use super::{gate, islet, lamps, wall, GLOVES, GREAVES};
 use crate::modules::{
-    Build, Feat, Line, Module, Walk, BRAZIER, CAP, EXPERT, LAMP, MID, NORMAL, RING, STEM, WIDTH,
+    Build, Feat, Line, Module, Walk, BRAZIER, CAP, EXPERT, MID, NORMAL, STEM, WIDTH,
 };
 
 /// What the stage lends: the wings on the back, the rockets, the gloves and the greaves.
@@ -35,18 +35,6 @@ pub(super) fn build() -> Module {
     build.end_alone("adv-envol", normal)
 }
 
-/// Lanterns on the outer rows of the column `x` of the line's floor: an edge to jump off.
-fn lamps(build: &mut Build, walk: &Walk, x: i32) {
-    for z in walk.rows {
-        build.map.set([x, walk.level + 1, z], Some(LAMP));
-    }
-}
-
-/// An islet of the stage's colour from column `xs[0]` to `xs[1]` at `level` across `rows`.
-fn islet(build: &mut Build, xs: [i32; 2], level: i32, rows: [i32; 2]) {
-    build.floor(build.colour, xs, level, rows);
-}
-
 /// The pier: a run to its lit end, a jump off it and a first glide, over a halo, onto a long pad
 /// eleven blocks lower, which steps up a wall of four to the next lit edge.
 fn pier(build: &mut Build, normal: &mut Walk) {
@@ -61,21 +49,11 @@ fn pier(build: &mut Build, normal: &mut Walk) {
     build.run(normal, 22);
     // where the glide lands
     build.rest(normal, 7);
+    // too high for a jump and a mantle: the rockets carry the jump up into the mantle. No feat
+    // notes it: a mantle is two high, and a rocket jump into one is no move of `Feat`
     wall(build, normal, 4);
     build.run(normal, 4);
     lamps(build, normal, normal.x - 1);
-}
-
-/// A wall `rise` blocks high, a column thick across the line's rows: the next run is on its top.
-/// Four is too high for a jump and a mantle: the rockets carry the jump up into the mantle. No
-/// feat notes it: a mantle is two high, and a rocket jump into one is no move of `Feat`.
-fn wall(build: &mut Build, walk: &mut Walk, rise: i32) {
-    build.map.fill(
-        [walk.x, walk.level + 1, walk.rows[0]],
-        [walk.x, walk.level + rise, walk.rows[1]],
-        walk.block,
-    );
-    walk.level += rise;
 }
 
 /// The hearth: a long trough of campfires across the course, ten blocks under the edge, whose
@@ -139,22 +117,6 @@ fn expert(build: &mut Build, terrace: [i32; 2]) {
     expert.x = to[0];
     expert.level = to[1];
     build.run(&mut expert, 10);
-}
-
-/// A gate: a wall of the stage's colour across the whole course in the column of `centre`, a
-/// window five blocks square through it round `centre`, framed in ember: a glider flies
-/// through it.
-fn gate(build: &mut Build, centre: [i32; 3]) {
-    let [x, y, z] = centre;
-    build
-        .map
-        .fill([x, y - 6, 0], [x, y + 8, WIDTH - 1], build.colour);
-    for dy in -3..=3i32 {
-        for dz in -3..=3i32 {
-            let block = (dy.abs() == 3 || dz.abs() == 3).then_some(RING);
-            build.map.set([x, y + dy, z + dz], block);
-        }
-    }
 }
 
 /// The gates: three windows down a dive off the lit end of the terrace, a little aside each,

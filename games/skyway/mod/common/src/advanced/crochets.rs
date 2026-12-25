@@ -4,18 +4,13 @@
 //! islet, a swing steered aside onto an islet off the line, and a swing let out low under an
 //! overhang, onto the checkpoint. Islets over the void.
 
-use super::{GLOVES, GREAVES, KNEES};
+use super::{islet, GLOVES, GREAVES, KNEES};
 use crate::modules::{Build, Feat, Line, Module, Walk, LANTERN, MID, NORMAL, WIDTH};
 
 /// What the stage lends: the active, the back, then the passives.
 pub(super) const LOADOUT: &[&str] = &["chain_grapple", "gust_anklet", GLOVES, GREAVES, KNEES];
 /// The grapple for every move, the anklet for the air jump onto the high islet.
 pub(super) const NEEDS: &[&str] = &["chain_grapple", "gust_anklet"];
-
-/// An islet of the stage's colour from column `xs[0]` to `xs[1]` at `level` across `rows`.
-fn islet(build: &mut Build, xs: [i32; 2], level: i32, rows: [i32; 2]) {
-    build.floor(build.colour, xs, level, rows);
-}
 
 /// The hooks: the normal line swings, pulls itself up a cliff, slings itself across a void,
 /// swings along a chain of four anchors, flies off the last onto a high islet with an air jump,

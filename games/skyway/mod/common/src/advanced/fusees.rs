@@ -3,20 +3,13 @@
 //! between floating pads, walls the rockets climb into a mantle, a gap only an air jump at the
 //! end of the fuel clears, and a dive to the checkpoint. Floors a block thick, over the void.
 
-use super::{GLOVES, GREAVES};
-use crate::modules::{Build, Line, Module, Walk, LAMP};
+use super::{lamps, wall, GLOVES, GREAVES};
+use crate::modules::{Build, Line, Module, Walk};
 
 /// What the stage lends: the rockets and the air jump, then the gloves and the greaves.
 pub(super) const LOADOUT: &[&str] = &["rocket_boots", "gust_anklet", GLOVES, GREAVES];
 /// The hops need the rockets, the gap past their fuel the air jump, and the walls the mantle.
 pub(super) const NEEDS: &[&str] = &["rocket_boots", "gust_anklet", GLOVES];
-
-/// Lanterns on the outer rows of the column `x` of the line's floor: the far end of a pad.
-fn lamps(build: &mut Build, walk: &Walk, x: i32) {
-    for z in walk.rows {
-        build.map.set([x, walk.level + 1, z], Some(LAMP));
-    }
-}
 
 /// A floating pad `n` columns long across `gap` empty columns, `rise` blocks higher (lower when
 /// negative), on a face as high when higher, which a runner coming in low mantles: a hop the
@@ -30,16 +23,6 @@ fn pad(build: &mut Build, walk: &mut Walk, gap: i32, rise: i32, n: i32) {
     }
     build.run(walk, n);
     lamps(build, walk, walk.x - 1);
-}
-
-/// A wall `rise` blocks high, a column thick across the line's rows: the next run is on its top.
-fn wall(build: &mut Build, walk: &mut Walk, rise: i32) {
-    build.map.fill(
-        [walk.x, walk.level + 1, walk.rows[0]],
-        [walk.x, walk.level + rise, walk.rows[1]],
-        walk.block,
-    );
-    walk.level += rise;
 }
 
 /// The rockets: the normal line hops to a pad, climbs two walls of five into mantles, hops

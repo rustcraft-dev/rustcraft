@@ -1251,7 +1251,7 @@ fall damage, adventure, a death eliminates no one, gates for a race of three or 
 | `CLASSIC_LAYOUT` | the classic course the players race, `skyway-53` on every server (December 2026's, when the months stopped taking turns on the 81) |
 | `medals(variants)`, `runs::RUNS`, `reference_ms` | the medals of a course from its reference runs (below) |
 | `Route`, `Course::advanced()`, `Course::of(route, layout)` | the route a waiting room chose (the option `route`, `classic` or `advanced`) and its course |
-| `advanced::STAGES`, `Stage`, `advanced::reference_ms`, `advanced_medals` | the thirteen stages of the advanced route (below): name, colour, loadout, the pieces its line needs, the key of its gear line; its times and medals |
+| `advanced::STAGES`, `Stage`, `advanced::reference_ms`, `advanced_medals` | the thirteen stages of the advanced route (below): name, colour, loadout, the pieces its line needs; its times and medals |
 
 **The modules and the runs.** Each module is built by its function of `modules.rs` and saved as
 `maps/<section>-<variant>.ron`; the native tests check every move of `feats` against the physics

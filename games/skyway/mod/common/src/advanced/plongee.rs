@@ -5,9 +5,8 @@
 //! and a mantle, and a dive to the checkpoint. The expert line floats over a void, then rolls
 //! down a stair of high steps. Floors one block thick, from the top down.
 
-use super::{GLOVES, GREAVES, KNEES};
-use crate::modules::{Build, Jump, Line, Module, Walk, LAMP, LANTERN, MID, WIDTH};
-use crate::GLASS;
+use super::{posts, screen, GLOVES, GREAVES, KNEES};
+use crate::modules::{Build, Jump, Line, Module, Walk, LANTERN, MID, WIDTH};
 
 /// What the stage lends: the cape, the heels, and the body but the crampons.
 pub(super) const LOADOUT: &[&str] = &["down_cape", "anvil_heels", GLOVES, GREAVES, KNEES];
@@ -43,7 +42,7 @@ pub(super) fn build() -> Module {
     build.run(&mut normal, 12);
     build.rest(&normal, 12);
     build.down(&mut normal, 5);
-    lamps(&mut build, &normal, normal.x);
+    posts(&mut build, &normal, normal.x, normal.rows);
     build.run(&mut normal, 12);
     build.gap(&mut normal, 4, 0, Jump::Long);
     build.run(&mut normal, 5);
@@ -58,7 +57,7 @@ pub(super) fn build() -> Module {
     build.run(&mut expert, 4);
     for step in 0..6 {
         build.down(&mut expert, 6);
-        lamps(&mut build, &expert, expert.x);
+        posts(&mut build, &expert, expert.x, expert.rows);
         if step % 2 == 0 {
             build.run(&mut expert, 17);
         } else {
@@ -69,31 +68,10 @@ pub(super) fn build() -> Module {
     }
     build.down(&mut expert, 5);
     build.run(&mut expert, 4);
-    screen(&mut build, 5, merge);
+    // higher than either line: the cape steers across, and the expert line's steps would be a
+    // way round the normal line's floats
+    screen(&mut build, 5, merge, 56);
     build.end("adv-plongee", [normal, expert])
-}
-
-/// A screen of glass between the lines from the column `from` to the column `to`, higher than
-/// either: the cape steers across, and the expert line's steps would be a way round the normal
-/// line's floats.
-fn screen(build: &mut Build, from: i32, to: i32) {
-    let z = MID + 2;
-    for x in from..to {
-        for y in 0..56 {
-            if build.map.get([x, y, z]).is_none() {
-                build.map.set([x, y, z], Some(GLASS));
-            }
-        }
-    }
-}
-
-/// Lanterns on posts on both sides of the column `x` of the line's floor: where a float lands.
-fn lamps(build: &mut Build, walk: &Walk, x: i32) {
-    let [r0, r1] = walk.rows;
-    for z in [r0 - 1, r1 + 1] {
-        build.floor(walk.block, [x, x], walk.level, [z, z]);
-        build.map.set([x, walk.level + 1, z], Some(LAMP));
-    }
 }
 
 /// `n` empty columns to a floor `drop` blocks lower, lanterns on its first column: too far for
@@ -101,7 +79,7 @@ fn lamps(build: &mut Build, walk: &Walk, x: i32) {
 fn void(build: &mut Build, walk: &mut Walk, n: i32, drop: i32) {
     walk.x += n;
     walk.level -= drop;
-    lamps(build, walk, walk.x);
+    posts(build, walk, walk.x, walk.rows);
 }
 
 /// A curtain hanging over the column `x` across the line's rows and one more each side, from
@@ -127,7 +105,7 @@ fn needle(build: &mut Build, walk: &mut Walk) {
     build
         .map
         .fill([walk.x, 0, r0], [walk.x, walk.level, r1], walk.block);
-    lamps(build, walk, walk.x);
+    posts(build, walk, walk.x, walk.rows);
     walk.x += 1;
 }
 

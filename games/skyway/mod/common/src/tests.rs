@@ -82,6 +82,24 @@ fn centre(at: [i32; 3]) -> [f32; 3] {
     [at[0] as f32 + 0.5, at[1] as f32 + 0.5, at[2] as f32 + 0.5]
 }
 
+/// Where the cable of a zipline is tied to the post `post`.
+fn tie(post: [i32; 3]) -> [f32; 3] {
+    [
+        post[0] as f32 + 0.5,
+        post[1] as f32 + ZIPLINE_TIE,
+        post[2] as f32 + 0.5,
+    ]
+}
+
+/// A lantern on each side of the anchor `anchor`.
+#[track_caller]
+fn lit(name: &str, map: &Map, anchor: [i32; 3]) {
+    for side in [-1, 1] {
+        let at = [anchor[0], anchor[1], anchor[2] + side];
+        assert_eq!(map.get(at), Some(LANTERN), "{name}: lit");
+    }
+}
+
 fn distance(a: [f32; 3], b: [f32; 3]) -> f32 {
     (0..3).map(|i| (a[i] - b[i]).powi(2)).sum::<f32>().sqrt()
 }
@@ -219,45 +237,43 @@ fn each_module_has_a_rest_on_open_floor_between_its_start_and_its_checkpoint() {
 /// The checks of every module: it starts open on its centre row, ends on its checkpoint (the
 /// finish when `last`) at its east face, its marks in its box, in `colour`.
 fn starts_open_and_ends(name: &str, module: &Module, colour: &str, last: bool) {
-    {
-        let map = &module.map;
-        assert_eq!(map.size[2], WIDTH, "{name}");
-        let [sx, sy, sz] = map.at("start");
-        assert_eq!(sx, 0, "{name}: the start on the west face");
-        assert_eq!(sz, MID, "{name}: on the centre row");
-        // room for a body where it comes in, on a floor
-        assert_eq!(map.get([sx, sy, sz]), None, "{name}");
-        assert_eq!(map.get([sx, sy + 1, sz]), None, "{name}");
-        assert!(map.get([sx, sy - 1, sz]).is_some(), "{name}");
-        let [x, y, z] = map.at("checkpoint");
-        let (pad, half) = if last {
-            (GOLD, FINISH_HALF)
-        } else {
-            (CHECKPOINT, CHECKPOINT_HALF)
-        };
-        for dx in -half..=half {
-            for dz in -half..=half {
-                assert_eq!(map.get([x + dx, y - 1, z + dz]), Some(pad), "{name}");
-                for up in 0..3 {
-                    assert_eq!(map.get([x + dx, y + up, z + dz]), None, "{name}: room");
-                }
+    let map = &module.map;
+    assert_eq!(map.size[2], WIDTH, "{name}");
+    let [sx, sy, sz] = map.at("start");
+    assert_eq!(sx, 0, "{name}: the start on the west face");
+    assert_eq!(sz, MID, "{name}: on the centre row");
+    // room for a body where it comes in, on a floor
+    assert_eq!(map.get([sx, sy, sz]), None, "{name}");
+    assert_eq!(map.get([sx, sy + 1, sz]), None, "{name}");
+    assert!(map.get([sx, sy - 1, sz]).is_some(), "{name}");
+    let [x, y, z] = map.at("checkpoint");
+    let (pad, half) = if last {
+        (GOLD, FINISH_HALF)
+    } else {
+        (CHECKPOINT, CHECKPOINT_HALF)
+    };
+    for dx in -half..=half {
+        for dz in -half..=half {
+            assert_eq!(map.get([x + dx, y - 1, z + dz]), Some(pad), "{name}");
+            for up in 0..3 {
+                assert_eq!(map.get([x + dx, y + up, z + dz]), None, "{name}: room");
             }
         }
-        // the east face of the box is the checkpoint's edge: the next module starts past it
-        assert_eq!(x + half, map.size[0] - 1, "{name}");
-        for (mark, at) in &map.marks {
-            assert!(map.index(*at).is_some(), "{name}: {mark} in its box");
-        }
-        // its own colour, and no checkpoint block but its own
-        assert!(map.palette.contains(&colour), "{name}");
-        let checkpoints = map
-            .cells
-            .iter()
-            .filter(|&&cell| cell > 0 && map.palette[cell as usize - 1] == CHECKPOINT)
-            .count();
-        let expected = if last { 0 } else { 9 };
-        assert_eq!(checkpoints, expected, "{name}");
     }
+    // the east face of the box is the checkpoint's edge: the next module starts past it
+    assert_eq!(x + half, map.size[0] - 1, "{name}");
+    for (mark, at) in &map.marks {
+        assert!(map.index(*at).is_some(), "{name}: {mark} in its box");
+    }
+    // its own colour, and no checkpoint block but its own
+    assert!(map.palette.contains(&colour), "{name}");
+    let checkpoints = map
+        .cells
+        .iter()
+        .filter(|&&cell| cell > 0 && map.palette[cell as usize - 1] == CHECKPOINT)
+        .count();
+    let expected = if last { 0 } else { 9 };
+    assert_eq!(checkpoints, expected, "{name}");
 }
 
 /// Checks the move `feat` of `module` against the physics, and that its blocks are there.
@@ -434,10 +450,7 @@ fn check(name: &str, module: &Module, line: Line, feat: &Feat) {
             let [x, y, z] = from;
             assert!(map.get(from).is_some() && map.get([x + 1, y, z]).is_none());
             assert_eq!(map.get(anchor), Some(ANCHOR), "{name}: {feat:?}");
-            for side in [-1, 1] {
-                let at = [anchor[0], anchor[1], anchor[2] + side];
-                assert_eq!(map.get(at), Some(LANTERN), "{name}: lit");
-            }
+            lit(name, map, anchor);
             assert!(map.get(to).is_some() && map.get([to[0] - 1, to[1], z]).is_none());
             // too far to jump
             assert!(to[0] - x - 1 > long_jump_gap(), "{name}: {feat:?}");
@@ -490,10 +503,7 @@ fn check(name: &str, module: &Module, line: Line, feat: &Feat) {
             to,
         } => {
             assert_eq!(map.get(anchor), Some(ANCHOR), "{name}: {feat:?}");
-            for side in [-1, 1] {
-                let at = [anchor[0], anchor[1], anchor[2] + side];
-                assert_eq!(map.get(at), Some(LANTERN), "{name}: lit");
-            }
+            lit(name, map, anchor);
             assert!(
                 module.feats.iter().any(|(_, f)| matches!(f,
                     Feat::Zip { top: t, bottom: b } if *t == top && *b == bottom)),
@@ -501,13 +511,6 @@ fn check(name: &str, module: &Module, line: Line, feat: &Feat) {
             );
             // from some point of the cable's hanging part, the eyes of its rider reach the
             // anchor, ahead and up, the ray free, and the swing back up reaches over the landing
-            let tie = |post: [i32; 3]| {
-                [
-                    post[0] as f32 + 0.5,
-                    post[1] as f32 + ZIPLINE_TIE,
-                    post[2] as f32 + 0.5,
-                ]
-            };
             let (a, b) = (tie(top), tie(bottom));
             let length = distance(a, b);
             let hook = centre(anchor);
@@ -530,10 +533,7 @@ fn check(name: &str, module: &Module, line: Line, feat: &Feat) {
         Feat::Rehook { from, anchor } => {
             for hook in [from, anchor] {
                 assert_eq!(map.get(hook), Some(ANCHOR), "{name}: {feat:?}");
-                for side in [-1, 1] {
-                    let at = [hook[0], hook[1], hook[2] + side];
-                    assert_eq!(map.get(at), Some(LANTERN), "{name}: lit");
-                }
+                lit(name, map, hook);
             }
             assert_eq!(from[2], anchor[2], "{name}: {feat:?} on its line");
             assert!(anchor[0] > from[0] + 4, "{name}: {feat:?} further on");
@@ -582,10 +582,7 @@ fn check(name: &str, module: &Module, line: Line, feat: &Feat) {
             assert!(map.get(from).is_some(), "{name}: {feat:?}");
             assert_eq!(map.get(cap), Some(CAP), "{name}");
             assert_eq!(map.get(anchor), Some(ANCHOR), "{name}: {feat:?}");
-            for side in [-1, 1] {
-                let at = [anchor[0], anchor[1], anchor[2] + side];
-                assert_eq!(map.get(at), Some(LANTERN), "{name}: lit");
-            }
+            lit(name, map, anchor);
             // the top of the bounce of a drop from `from`, a block lower, its eyes within reach
             // of the anchor, under it
             let fallen = (from[1] - cap[1]) as f32;
@@ -637,13 +634,6 @@ fn check(name: &str, module: &Module, line: Line, feat: &Feat) {
         Feat::Zip { top, bottom } => {
             assert_eq!(map.get(top), Some(POST), "{name}");
             assert_eq!(map.get(bottom), Some(POST), "{name}");
-            let tie = |post: [i32; 3]| {
-                [
-                    post[0] as f32 + 0.5,
-                    post[1] as f32 + ZIPLINE_TIE,
-                    post[2] as f32 + 0.5,
-                ]
-            };
             let (a, b) = (tie(top), tie(bottom));
             let length = distance(a, b);
             assert!((3.0..=ZIPLINE_REACH - 2.0).contains(&length), "{length}");
@@ -942,34 +932,81 @@ fn each_section_asks_for_its_moves() {
 /// Every anchor of `module`'s map is one a move hooks, and every stem is under a cap.
 fn props_are_used(name: &str, module: &Module) {
     let all: Vec<&Feat> = module.feats.iter().map(|(_, feat)| feat).collect();
-    {
-        let map = &module.map;
-        for x in 0..map.size[0] {
-            for y in 0..map.size[1] {
-                for z in 0..map.size[2] {
-                    let at = [x, y, z];
-                    if map.get(at) == Some(ANCHOR) {
-                        assert!(
-                            all.iter().any(|f| match **f {
-                                Feat::Swing { anchor, .. }
-                                | Feat::Rehook { anchor, .. }
-                                | Feat::Catch { anchor, .. }
-                                | Feat::ZipHook { anchor, .. } => anchor == at,
-                                Feat::Vault { lip, .. } =>
-                                    lip[0] == x && lip[1] == y && (lip[2] - z).abs() <= 1,
-                                _ => false,
-                            }),
-                            "{name}: an anchor of no swing at {at:?}"
-                        );
-                    }
-                    if map.get([x, y, z]) == Some(STEM) {
-                        assert!(
-                            map.get([x, y + 1, z]).is_some(),
-                            "{name}: a stem under a cap"
-                        );
-                    }
+    let map = &module.map;
+    for x in 0..map.size[0] {
+        for y in 0..map.size[1] {
+            for z in 0..map.size[2] {
+                let at = [x, y, z];
+                if map.get(at) == Some(ANCHOR) {
+                    assert!(
+                        all.iter().any(|f| match **f {
+                            Feat::Swing { anchor, .. }
+                            | Feat::Rehook { anchor, .. }
+                            | Feat::Catch { anchor, .. }
+                            | Feat::ZipHook { anchor, .. } => anchor == at,
+                            Feat::Vault { lip, .. } =>
+                                lip[0] == x && lip[1] == y && (lip[2] - z).abs() <= 1,
+                            _ => false,
+                        }),
+                        "{name}: an anchor of no swing at {at:?}"
+                    );
+                }
+                if map.get([x, y, z]) == Some(STEM) {
+                    assert!(
+                        map.get([x, y + 1, z]).is_some(),
+                        "{name}: a stem under a cap"
+                    );
                 }
             }
+        }
+    }
+}
+
+/// The modules of `course` follow each other from the start to the finish, and a fall goes back
+/// to the last checkpoint.
+fn leads(course: &Course) {
+    let name = course.ghost_course();
+    for (section, module) in course.modules.iter().enumerate() {
+        let before = course.checkpoint(section);
+        let after = course.checkpoint(section + 1);
+        // each module just past the checkpoint before, its start on it, the next inside
+        assert_eq!(module.corner[0], before.centre[0] + before.half + 1);
+        assert_eq!(
+            module.at("start"),
+            Some([module.corner[0], before.centre[1] + 1, before.centre[2]])
+        );
+        assert!(module.contains(after.centre), "{name}: {section}");
+        assert_eq!(
+            module.at("checkpoint"),
+            Some([after.centre[0], after.centre[1] + 1, after.centre[2]])
+        );
+        for other in &course.modules[section + 1..] {
+            assert!(other.corner[0] >= module.corner[0] + module.size[0]);
+        }
+        assert!(!module.contains(START));
+    }
+    // the falls: under each section, back to its checkpoint, every mark over it
+    for index in 0..=course.finish() {
+        let pad = course.checkpoint(index);
+        let feet = course.respawn(index);
+        assert_eq!(course.checkpoint_at(feet), Some(index), "{name}: {index}");
+        assert!(!course.fallen(feet, index));
+        let fall = course.fall_y(index);
+        let module = &course.modules[index.min(course.modules.len() - 1)];
+        assert!(module.corner[1] as f32 - fall >= FALL_MARGIN as f32);
+        assert!(pad.centre[1] as f32 + 1.0 - fall >= FALL_MARGIN as f32);
+        for at in module.marks.values() {
+            assert!(at[1] as f32 > fall, "{at:?}");
+        }
+    }
+    // the marks between two checkpoints are in no zone
+    for module in &course.modules {
+        for (name, at) in &module.marks {
+            if name == "checkpoint" || name == "start" {
+                continue;
+            }
+            let feet = [at[0] as f32 + 0.5, at[1] as f32, at[2] as f32 + 0.5];
+            assert_eq!(course.checkpoint_at(feet), None, "{name}");
         }
     }
 }
@@ -990,53 +1027,13 @@ fn every_course_leads_from_the_start_to_the_finish() {
         assert_eq!(course.ghost_course(), format!("skyway-{layout:02}"));
         assert_eq!(course.modules.len(), SECTIONS);
         assert_eq!(course.checkpoint(0).centre, START);
+        leads(&course);
         for (section, module) in course.modules.iter().enumerate() {
-            let before = course.checkpoint(section);
-            let after = course.checkpoint(section + 1);
-            // each module just past the checkpoint before, its start on it, the next inside
-            assert_eq!(module.corner[0], before.centre[0] + before.half + 1);
-            assert_eq!(
-                module.at("start"),
-                Some([module.corner[0], before.centre[1] + 1, before.centre[2]])
-            );
-            assert!(module.contains(after.centre), "{layout}: {section}");
-            assert_eq!(
-                module.at("checkpoint"),
-                Some([after.centre[0], after.centre[1] + 1, after.centre[2]])
-            );
-            for other in &course.modules[section + 1..] {
-                assert!(other.corner[0] >= module.corner[0] + module.size[0]);
-            }
-            assert!(!module.contains(START));
             assert_eq!(module.name, module_name(section, course.variants[section]));
         }
         // the zipline of the islets
         let (top, bottom) = course.zipline().expect("the islets' zipline");
         assert!(course.modules[2].contains(top) && course.modules[2].contains(bottom));
-        // the falls: under each section, back to its checkpoint, every mark over it
-        for index in 0..CHECKPOINTS {
-            let pad = course.checkpoint(index);
-            let feet = course.respawn(index);
-            assert_eq!(course.checkpoint_at(feet), Some(index), "{layout}: {index}");
-            assert!(!course.fallen(feet, index));
-            let fall = course.fall_y(index);
-            let module = &course.modules[index.min(SECTIONS - 1)];
-            assert!(module.corner[1] as f32 - fall >= FALL_MARGIN as f32);
-            assert!(pad.centre[1] as f32 + 1.0 - fall >= FALL_MARGIN as f32);
-            for at in module.marks.values() {
-                assert!(at[1] as f32 > fall, "{at:?}");
-            }
-        }
-        // the marks between two checkpoints are in no zone
-        for module in &course.modules {
-            for (name, at) in &module.marks {
-                if name == "checkpoint" || name == "start" {
-                    continue;
-                }
-                let feet = [at[0] as f32 + 0.5, at[1] as f32, at[2] as f32 + 0.5];
-                assert_eq!(course.checkpoint_at(feet), None, "{name}");
-            }
-        }
     }
     assert!(START[0] - START_HALF > BOX_HALF + 1);
 }
@@ -1098,7 +1095,7 @@ fn the_players_start_on_the_start_in_the_box_first() {
     assert_eq!(surface(BOX_HALF, 0), Some(BOX_Y + BOX_WALL));
     assert_eq!(surface(START[0], START[2]), Some(START[1]));
     assert_eq!(surface(30, 0), None);
-    let (min, max) = course.start_region();
+    let (min, max) = start_region_of(course.route);
     assert_eq!(cell_at(min[0], min[1], min[2]), Some(GOLD));
     assert_eq!(cell_at(max[0] + 1, max[1], max[2]), None);
 }
@@ -1210,18 +1207,8 @@ fn the_advanced_route_leads_from_its_start_to_the_finish_in_its_own_lane() {
         "skyway-advanced"
     );
     assert_eq!(Course::of(Route::Classic, 7).layout(), 7);
+    leads(&course);
     for (section, module) in course.modules.iter().enumerate() {
-        let before = course.checkpoint(section);
-        let after = course.checkpoint(section + 1);
-        assert_eq!(module.corner[0], before.centre[0] + before.half + 1);
-        assert_eq!(
-            module.at("start"),
-            Some([module.corner[0], before.centre[1] + 1, before.centre[2]])
-        );
-        assert!(module.contains(after.centre), "{section}");
-        for other in &course.modules[section + 1..] {
-            assert!(other.corner[0] >= module.corner[0] + module.size[0]);
-        }
         assert_eq!(module.name, advanced::module_name(section));
         // in a band of its own, apart from every classic course's
         let north = module.corner[2] + module.size[2];
@@ -1232,24 +1219,6 @@ fn the_advanced_route_leads_from_its_start_to_the_finish_in_its_own_lane() {
         );
     }
     assert_eq!(course.checkpoint(stages).half, 2, "the finish");
-    for index in 0..=stages {
-        let feet = course.respawn(index);
-        assert_eq!(course.checkpoint_at(feet), Some(index), "{index}");
-        assert!(!course.fallen(feet, index));
-        let module = &course.modules[index.min(stages - 1)];
-        for at in module.marks.values() {
-            assert!(at[1] as f32 > course.fall_y(index), "{at:?}");
-        }
-    }
-    for module in &course.modules {
-        for (name, at) in &module.marks {
-            if name == "checkpoint" || name == "start" {
-                continue;
-            }
-            let feet = [at[0] as f32 + 0.5, at[1] as f32, at[2] as f32 + 0.5];
-            assert_eq!(course.checkpoint_at(feet), None, "{name}");
-        }
-    }
     // its start, laid by the worldgen as the classic one's
     for at in course.start_positions(16) {
         assert_eq!(course.checkpoint_at(at), Some(0), "{at:?}");
@@ -1276,7 +1245,10 @@ fn each_stage_lends_its_gear_and_its_run_names_it() {
             assert!(it.loadout.contains(piece), "{name}: {piece}");
         }
         assert!(!it.needs.is_empty(), "{name}: a stage asks for its gear");
-        assert_eq!(course.gear_key(stage), it.gear);
+        assert_eq!(
+            course.gear_key(stage),
+            format!("skyway.gear.adv.{}", it.name)
+        );
         assert_eq!(
             course.section_key(stage),
             format!("skyway.section.adv.{}", it.name)

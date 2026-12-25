@@ -5,7 +5,7 @@
 //! checkpoint. Islets over the void; every light is more than eighteen blocks from where it is
 //! hooked.
 
-use super::{GLOVES, GREAVES, KNEES};
+use super::{islet, GLOVES, GREAVES, KNEES};
 use crate::modules::{Build, Line, Module, Walk, LANTERN, MID, NORMAL, WIDTH};
 
 /// What the stage lends: the active, the back, then the passives.
@@ -15,11 +15,6 @@ pub(super) const NEEDS: &[&str] = &["light_tether"];
 
 /// The block of the lights, the far targets of the tether, and of the cliff's lip.
 const GLOW: &str = "glowcrystal";
-
-/// An islet of the stage's colour from column `xs[0]` to `xs[1]` at `level` across `rows`.
-fn islet(build: &mut Build, xs: [i32; 2], level: i32, rows: [i32; 2]) {
-    build.floor(build.colour, xs, level, rows);
-}
 
 /// A light at `at`: a glowing crystal under a small slab of the stage's colour, hanging
 /// lanterns on both sides of it. Iron would ask for a swing within the chain's reach, so the

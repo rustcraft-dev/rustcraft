@@ -57,13 +57,6 @@ fn pos([x, y, z]: [i32; 3]) -> BlockPos {
     BlockPos { x, y, z }
 }
 
-fn lang(key: &str) -> LangText {
-    LangText {
-        key: key.to_string(),
-        args: Vec::new(),
-    }
-}
-
 /// The operators' command that lays another course between two rounds.
 const SKYWAY_USAGE: &str = "/skyway [<course 0-80>]";
 
@@ -134,13 +127,11 @@ struct Skyway {
     race: Race,
     modules: Vec<Arena>,
     strung: bool,
-    #[serde(default, with = "route")]
+    #[serde(with = "route")]
     route: Route,
     #[serde(skip, default = "Course::advanced")]
     advanced: Course,
-    #[serde(default)]
     advanced_modules: Vec<Arena>,
-    #[serde(default)]
     advanced_strung: Vec<bool>,
 }
 
@@ -205,9 +196,12 @@ impl Skyway {
     /// The title of the section after `checkpoint`, with what was given there.
     fn title(&self, ctx: &mut Ctx, player: PlayerId, checkpoint: usize) {
         let track = self.track();
-        let title = lang(&track.section_key(checkpoint));
-        ctx.host
-            .show_title_lang(player, &title, &lang(track.gear_key(checkpoint)));
+        let title = client::lang(&track.section_key(checkpoint), &[]);
+        ctx.host.show_title_lang(
+            player,
+            &title,
+            &client::lang(&track.gear_key(checkpoint), &[]),
+        );
     }
 
     /// Takes back from each runner the pieces the route lends that its checkpoint does not,
