@@ -89,7 +89,7 @@ mod tests {
     use shared::vehicles::stages::{self, Staged};
     use shared::vehicles::{fuel::MAX_FUEL, Controls, Vehicle, VehiclePose};
     use shared::world::power::{PowerCell, PowerKind};
-    use shared::world::{BlockData, BlockDirection, BlockId, WeatherKind};
+    use shared::world::{BlockData, BlockDirection, BlockId};
     use shared::CHUNK_SIZE;
 
     /// A flat stone ground, its top at y = 0, under a wide strip of loaded chunks.
@@ -116,13 +116,7 @@ mod tests {
 
     /// `electric_buggy`, with the blocks of `more` too.
     fn electric_buggy_with(energy: u64, at: Vec3, more: &[(IVec3, BlockId)]) -> Vehicle {
-        let (_, text) = crate::vehicles::command::PREFABS
-            .iter()
-            .find(|(name, _)| *name == "buggy")
-            .expect("the buggy");
-        let mut blocks = shared::vehicles::blueprint::Blueprint::parse(text)
-            .and_then(|blueprint| blueprint.blocks())
-            .expect("the buggy reads");
+        let mut blocks = crate::vehicles::command::prefab_blocks("buggy");
         for (_, block) in &mut blocks {
             if block.id == BlockId::VehicleEngine {
                 block.id = BlockId::ElectricMotor;
@@ -173,15 +167,7 @@ mod tests {
                 step(&mut self.physics, &mut self.chunks, self.step);
                 if self.step.is_multiple_of(shared::WORLD_TICK_RATIO) {
                     let tick = self.step / shared::WORLD_TICK_RATIO;
-                    let context = PowerContext {
-                        tick,
-                        day: tick,
-                        daylight: 0,
-                        weather: WeatherKind::Clear,
-                        shields: Vec::new(),
-                        drilling: true,
-                        sockets: Default::default(),
-                    };
+                    let context = PowerContext::clear(tick, 0);
                     step_vehicles(&mut self.sims, &mut self.chunks, &context, &[]);
                 }
                 self.step += 1;
@@ -382,15 +368,7 @@ mod tests {
             .insert(far, ship(Vec3::new(4096.0, 8.0, 0.0)));
         let mut sims = HashMap::new();
         for tick in 1..=40 {
-            let context = PowerContext {
-                tick,
-                day: tick,
-                daylight: shared::world::signal::MAX_POWER,
-                weather: WeatherKind::Clear,
-                shields: Vec::new(),
-                drilling: true,
-                sockets: Default::default(),
-            };
+            let context = PowerContext::clear(tick, shared::world::signal::MAX_POWER);
             step_vehicles(&mut sims, &mut chunks, &context, &[]);
         }
         let energy = |id: VehicleId| {
@@ -438,15 +416,7 @@ mod tests {
         chunks.vehicles_mut().insert(id, station);
         let mut sims = HashMap::new();
         for tick in 1..=40 {
-            let context = PowerContext {
-                tick,
-                day: tick,
-                daylight: shared::world::signal::MAX_POWER,
-                weather: WeatherKind::Clear,
-                shields: Vec::new(),
-                drilling: true,
-                sockets: Default::default(),
-            };
+            let context = PowerContext::clear(tick, shared::world::signal::MAX_POWER);
             step_vehicles(&mut sims, &mut chunks, &context, &[]);
         }
         let energy = |end: IVec3| {

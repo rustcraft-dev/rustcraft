@@ -103,6 +103,23 @@ pub struct PowerContext {
     pub sockets: HashMap<IVec3, u64>,
 }
 
+impl PowerContext {
+    /// The world at `tick` under a clear sky, for the tests: no shield, the drills on, no ship
+    /// plugged in.
+    #[doc(hidden)]
+    pub fn clear(tick: u64, daylight: u8) -> Self {
+        Self {
+            tick,
+            day: tick,
+            daylight,
+            weather: WeatherKind::Clear,
+            shields: Vec::new(),
+            drilling: true,
+            sockets: HashMap::new(),
+        }
+    }
+}
+
 /// What a device of a network did in its last steps. Never saved.
 #[derive(Debug, Clone)]
 pub(super) struct DeviceState {
@@ -1377,13 +1394,9 @@ mod tests {
                 self.sim.rebuild(&self.world);
                 self.tick += 1;
                 let ctx = PowerContext {
-                    tick: self.tick,
-                    day: self.tick,
-                    daylight: self.daylight,
                     weather: self.weather,
-                    shields: Vec::new(),
                     drilling: self.drilling,
-                    sockets: Default::default(),
+                    ..PowerContext::clear(self.tick, self.daylight)
                 };
                 let effects = self.sim.step(&mut self.world, &ctx);
                 self.effects.gauges.extend(effects.gauges);

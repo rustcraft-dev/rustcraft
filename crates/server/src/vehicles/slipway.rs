@@ -113,9 +113,8 @@ mod tests {
     /// Where the motorboat is after twenty seconds left at rest on a stone ground whose strip
     /// `x` from 0 to 30 is of `strip`, heading east, down to a basin of water past it.
     fn left_on(strip: BlockData) -> (Vec3, Vec3, Vec3) {
-        use crate::vehicles::command::PREFABS;
+        use crate::vehicles::command::prefab_blocks;
         use crate::vehicles::physics::{step, VehiclePhysics};
-        use shared::vehicles::blueprint::Blueprint;
         use shared::vehicles::{Vehicle, VehicleId};
         let mut chunks =
             ChunkMap::with_loaded_region(IVec3::new(-64, -24, -64), IVec3::new(63, 47, 63));
@@ -135,12 +134,7 @@ mod tests {
             BlockId::Water,
         );
         chunks.take_changed_blocks();
-        let (_, text) = PREFABS
-            .iter()
-            .find(|(name, _)| *name == "motorboat")
-            .unwrap();
-        let blocks = Blueprint::parse(text).unwrap().blocks().unwrap();
-        let mut boat = Vehicle::from_blocks(blocks, VehiclePose::default());
+        let mut boat = Vehicle::from_blocks(prefab_blocks("motorboat"), VehiclePose::default());
         let (lo, hi) = boat.world_box().unwrap();
         boat.pose.translation =
             Vec3::new(8.0, 0.0, 0.0) - Vec3::new((lo.x + hi.x) / 2.0, lo.y, (lo.z + hi.z) / 2.0);

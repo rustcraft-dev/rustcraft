@@ -859,7 +859,7 @@ impl PowerSim {
 mod tests {
     use super::*;
     use crate::world::power::state;
-    use crate::world::{stack, BlockData, BlockDirection, BlockId, Furnace, ItemId, WeatherKind};
+    use crate::world::{stack, BlockData, BlockDirection, BlockId, Furnace, ItemId};
 
     /// An empty world whose chunks span the blocks -16..48 along x and -16..16 along y and z.
     fn world() -> ChunkMap {
@@ -1036,15 +1036,7 @@ mod tests {
             },
         );
         for tick in 0..20 {
-            let ctx = PowerContext {
-                tick,
-                day: tick,
-                shields: Vec::new(),
-                daylight: 15,
-                weather: WeatherKind::Clear,
-                drilling: true,
-                sockets: Default::default(),
-            };
+            let ctx = PowerContext::clear(tick, 15);
             sim.step(&mut world, &ctx);
         }
         assert_eq!(world.furnace(IVec3::ZERO).unwrap().fuel, Some(coal));

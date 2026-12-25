@@ -306,13 +306,8 @@ mod tests {
             for _ in 0..n {
                 self.tick += 1;
                 let ctx = PowerContext {
-                    tick: self.tick,
-                    day: self.tick,
-                    daylight: self.daylight,
                     weather: self.weather,
-                    shields: Vec::new(),
-                    drilling: true,
-                    sockets: HashMap::new(),
+                    ..PowerContext::clear(self.tick, self.daylight)
                 };
                 step_vehicle(
                     &mut self.sims,

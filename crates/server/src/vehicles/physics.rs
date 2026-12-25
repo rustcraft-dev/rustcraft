@@ -1607,6 +1607,7 @@ fn cross_frames(physics: &mut VehiclePhysics, chunks: &mut ChunkMap, tick: u64) 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::vehicles::command::prefab_blocks as prefab;
     use shared::vehicles::parts::facing_block;
     use shared::vehicles::{Controls, VehiclePose};
     use shared::world::{liquid::surface_height, BlockData, BlockDirection, BlockId};
@@ -1942,17 +1943,6 @@ mod tests {
             "a Creative driver's goes: {free_moved}"
         );
         assert_eq!(vehicle(&chunks, free).fuel, 0.0, "burning none");
-    }
-
-    /// The blocks of the prefab `name` (`assets/vehicles`).
-    fn prefab(name: &str) -> Vec<(IVec3, BlockData)> {
-        let (_, text) = crate::vehicles::command::PREFABS
-            .iter()
-            .find(|(prefab, _)| *prefab == name)
-            .expect("a prefab");
-        shared::vehicles::blueprint::Blueprint::parse(text)
-            .and_then(|blueprint| blueprint.blocks())
-            .expect("a prefab reads")
     }
 
     /// A flat stone ground under a strip of loaded chunks long toward `-Z`, for a run-up.

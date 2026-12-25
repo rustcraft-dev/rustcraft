@@ -136,9 +136,7 @@ mod tests {
     use shared::vehicles::parts::facing_block;
     use shared::vehicles::{Vehicle, VehiclePose};
     use shared::world::power::{step_vehicle, PowerCell, PowerContext};
-    use shared::world::{
-        global_block_to_chunk_pos, BlockData, BlockDirection, BlockId, Chunk, WeatherKind,
-    };
+    use shared::world::{global_block_to_chunk_pos, BlockData, BlockDirection, BlockId, Chunk};
 
     /// The shore socket of the tests, in an empty world loaded from x = -16 to 15.
     const SOCKET: IVec3 = IVec3::new(4, 4, 0);
@@ -186,15 +184,7 @@ mod tests {
         mut chunks: ChunkMap,
         ships: Vec<(VehicleId, Vehicle)>,
     ) -> (ChunkMap, HashMap<VehicleId, PowerSim>) {
-        let ctx = PowerContext {
-            tick: 1,
-            day: 1,
-            daylight: 0,
-            weather: WeatherKind::Clear,
-            shields: Vec::new(),
-            drilling: true,
-            sockets: HashMap::new(),
-        };
+        let ctx = PowerContext::clear(1, 0);
         let mut sims = HashMap::new();
         for (id, mut ship) in ships {
             step_vehicle(&mut sims, id, &mut ship, &chunks, &ctx, &[]);

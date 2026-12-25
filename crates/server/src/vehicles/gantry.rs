@@ -576,6 +576,7 @@ fn step(map: &mut ServerWorldMap, at: IVec3, work: &mut Work) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::vehicles::command::prefab_blocks as prefab;
     use shared::players::game_mode::GameMode;
     use shared::players::Player;
     use shared::world::{BlockDirection, ItemStack};
@@ -605,11 +606,6 @@ mod tests {
         player.game_mode = mode;
         map.players.insert(1, player);
         map
-    }
-
-    fn prefab(name: &str) -> Vec<(IVec3, BlockData)> {
-        let (_, text) = PREFABS.iter().find(|(prefab, _)| *prefab == name).unwrap();
-        Blueprint::parse(text).unwrap().blocks().unwrap()
     }
 
     fn begin(map: &mut ServerWorldMap, name: &str) -> Work {

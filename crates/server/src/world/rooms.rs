@@ -1206,15 +1206,7 @@ mod tests {
                     self.sim.notify(chunks, pos);
                 }
                 self.sim.rebuild(chunks);
-                let ctx = PowerContext {
-                    tick: self.tick,
-                    day: self.tick,
-                    daylight: signal::MAX_POWER,
-                    weather: shared::world::WeatherKind::Clear,
-                    shields: Vec::new(),
-                    drilling: true,
-                    sockets: Default::default(),
-                };
+                let ctx = PowerContext::clear(self.tick, signal::MAX_POWER);
                 self.sim.step(chunks, &ctx);
                 tick_rooms(
                     &mut self.rooms,

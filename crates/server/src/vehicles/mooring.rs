@@ -312,11 +312,10 @@ pub fn mooring_system(mut world_map: ResMut<ServerWorldMap>, mut server: ResMut<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::vehicles::command::PREFABS;
+    use crate::vehicles::command::prefab_blocks;
     use crate::vehicles::physics::{step, VehiclePhysics};
     use bevy::math::Quat;
     use shared::players::game_mode::GameMode;
-    use shared::vehicles::blueprint::Blueprint;
     use shared::vehicles::mooring::LONGEST;
     use shared::vehicles::naval::sea_wind;
     use shared::vehicles::Controls;
@@ -352,9 +351,10 @@ mod tests {
     }
 
     fn prefab(name: &str) -> Vehicle {
-        let (_, text) = PREFABS.iter().find(|(known, _)| *known == name).unwrap();
-        let blocks = Blueprint::parse(text).unwrap().blocks().unwrap();
-        let mut boat = Vehicle::from_blocks(blocks, VehiclePose::at(Vec3::new(0.0, 10.0, 0.0)));
+        let mut boat = Vehicle::from_blocks(
+            prefab_blocks(name),
+            VehiclePose::at(Vec3::new(0.0, 10.0, 0.0)),
+        );
         boat.fuel = shared::vehicles::fuel::MAX_FUEL;
         boat
     }

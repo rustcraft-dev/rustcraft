@@ -11,6 +11,7 @@ use shared::vehicles::FOLDED_LEGS;
 use shared::vehicles::{Controls, Vehicle, VehicleId, VehiclePose};
 use shared::world::{BlockData, BlockDirection, BlockId, ChunkMap, Vault};
 
+use super::command::prefab_blocks;
 use super::physics::{step, VehiclePhysics};
 
 const SHIP: VehicleId = VehicleId(1);
@@ -249,9 +250,7 @@ fn a_ship_pushed_off_its_middle_keeps_its_attitude() {
 
 /// The Sparrow in `chunks` at `at`, its tanks full.
 fn sparrow(chunks: &mut ChunkMap, at: Vec3) {
-    let text = include_str!("../../../../assets/vehicles/sparrow.ron");
-    let blocks = Blueprint::parse(text).unwrap().blocks().unwrap();
-    let mut vehicle = Vehicle::from_blocks(blocks, VehiclePose::at(at));
+    let mut vehicle = Vehicle::from_blocks(prefab_blocks("sparrow"), VehiclePose::at(at));
     vehicle.set_ergol(shared::vehicles::ergol::capacity(&vehicle));
     chunks.vehicles_mut().insert(SHIP, vehicle);
 }
@@ -475,9 +474,10 @@ fn a_rocket_of_stages_climbs_on_its_boosters_then_drops_them_and_its_first_stage
     );
     chunks.set_vault(Vault::new(400, 1500));
     chunks.take_changed_blocks();
-    let text = include_str!("../../../../assets/vehicles/condor.ron");
-    let blocks = Blueprint::parse(text).unwrap().blocks().unwrap();
-    let mut vehicle = Vehicle::from_blocks(blocks, VehiclePose::at(Vec3::new(0.0, 9.0, 0.0)));
+    let mut vehicle = Vehicle::from_blocks(
+        prefab_blocks("condor"),
+        VehiclePose::at(Vec3::new(0.0, 9.0, 0.0)),
+    );
     assert!(vehicle.take_refused().is_empty());
     vehicle.set_ergol(f32::INFINITY);
     let whole = vehicle.len();
@@ -557,15 +557,8 @@ fn run_powered(chunks: &mut ChunkMap, physics: &mut VehiclePhysics, ticks: u64) 
     for tick in 0..ticks {
         step(physics, chunks, tick);
         if tick.is_multiple_of(shared::WORLD_TICK_RATIO) {
-            let context = shared::world::power::PowerContext {
-                tick: tick / shared::WORLD_TICK_RATIO,
-                day: 0,
-                daylight: 0,
-                weather: shared::world::WeatherKind::Clear,
-                shields: Vec::new(),
-                drilling: true,
-                sockets: Default::default(),
-            };
+            let context =
+                shared::world::power::PowerContext::clear(tick / shared::WORLD_TICK_RATIO, 0);
             crate::world::power::aboard::step_vehicles(&mut sims, chunks, &context, &[]);
         }
     }

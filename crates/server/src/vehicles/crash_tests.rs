@@ -5,13 +5,12 @@ use shared::players::game_mode::MAX_HEALTH;
 use shared::players::sitting::Seat;
 use shared::players::Player;
 use shared::vehicles::aboard::{helm_of, Deck};
-use shared::vehicles::blueprint::Blueprint;
 use shared::vehicles::crash::SAFE;
 use shared::vehicles::parts::PartKind;
 use shared::vehicles::{ergol, modules, Vehicle, VehicleId, VehiclePose, MAX_VEHICLES};
 use shared::world::{BlockData, BlockDirection, BlockId, ChunkMap};
 
-use super::command::PREFABS;
+use super::command::{prefab_blocks, PREFABS};
 use super::crash::{shake_crew, Crash};
 use super::physics::{settle_crash, step, VehiclePhysics};
 use crate::world::data::ServerWorldMap;
@@ -31,9 +30,7 @@ fn plain() -> ChunkMap {
 }
 
 fn prefab(name: &str) -> Vehicle {
-    let (_, text) = PREFABS.iter().find(|(known, _)| *known == name).unwrap();
-    let blocks = Blueprint::parse(text).unwrap().blocks().unwrap();
-    let mut ship = Vehicle::from_blocks(blocks, VehiclePose::default());
+    let mut ship = Vehicle::from_blocks(prefab_blocks(name), VehiclePose::default());
     ship.set_ergol(ergol::capacity(&ship));
     ship
 }

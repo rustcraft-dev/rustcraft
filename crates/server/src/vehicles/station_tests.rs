@@ -3,7 +3,6 @@
 //! in its blocks, saved and loaded back in it.
 
 use bevy::math::{IVec2, IVec3, Quat, Vec3};
-use shared::vehicles::blueprint::Blueprint;
 use shared::vehicles::flight::{reference_velocity, Flight, Lock};
 use shared::vehicles::parts::facing_block;
 use shared::vehicles::{gravity_at, Controls, Vehicle, VehicleId, VehiclePose};
@@ -13,6 +12,7 @@ use shared::world::{
     world_position_to_chunk_position, BlockId, Bodies, Chunk, ChunkMap, Solar, Vault,
 };
 
+use super::command::prefab_blocks;
 use super::physics::{step, VehiclePhysics};
 
 const SHIP: VehicleId = VehicleId(1);
@@ -52,9 +52,7 @@ fn load_around(chunks: &mut ChunkMap, at: Vec3, radius: i32) {
 
 /// The Sparrow at `at`, its tanks full and its batteries charged.
 fn sparrow(chunks: &mut ChunkMap, at: Vec3) {
-    let text = include_str!("../../../../assets/vehicles/sparrow.ron");
-    let blocks = Blueprint::parse(text).unwrap().blocks().unwrap();
-    let mut vehicle = Vehicle::from_blocks(blocks, VehiclePose::at(at));
+    let mut vehicle = Vehicle::from_blocks(prefab_blocks("sparrow"), VehiclePose::at(at));
     vehicle.set_ergol(f32::INFINITY);
     super::command::charge_batteries(&mut vehicle);
     chunks.vehicles_mut().insert(SHIP, vehicle);
@@ -71,15 +69,8 @@ fn run(chunks: &mut ChunkMap, physics: &mut VehiclePhysics, ticks: std::ops::Ran
     for tick in ticks {
         step(physics, chunks, tick);
         if tick.is_multiple_of(shared::WORLD_TICK_RATIO) {
-            let context = shared::world::power::PowerContext {
-                tick: tick / shared::WORLD_TICK_RATIO,
-                day: 0,
-                daylight: 0,
-                weather: shared::world::WeatherKind::Clear,
-                shields: Vec::new(),
-                drilling: true,
-                sockets: Default::default(),
-            };
+            let context =
+                shared::world::power::PowerContext::clear(tick / shared::WORLD_TICK_RATIO, 0);
             crate::world::power::aboard::step_vehicles(&mut sims, chunks, &context, &[]);
         }
     }

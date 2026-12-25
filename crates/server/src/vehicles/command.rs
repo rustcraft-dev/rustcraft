@@ -266,6 +266,13 @@ fn blueprint(game_folder: &Path, name: &str) -> Result<Blueprint, String> {
     Blueprint::parse(&text).map_err(|err| format!("The blueprint {name} cannot be read: {err}"))
 }
 
+/// The blocks of the prefab `name`.
+#[cfg(test)]
+pub(crate) fn prefab_blocks(name: &str) -> Vec<(IVec3, shared::world::BlockData)> {
+    let (_, text) = PREFABS.iter().find(|(prefab, _)| *prefab == name).unwrap();
+    Blueprint::parse(text).unwrap().blocks().unwrap()
+}
+
 /// What `/vehicle spawn` launches, sorted: the prefabs, and the vehicles saved in `game_folder`.
 pub fn blueprint_names(game_folder: &Path) -> Vec<String> {
     let dir = game_folder.join(BLUEPRINTS_DIR);
