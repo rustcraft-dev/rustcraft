@@ -39,7 +39,7 @@ use crate::ui::widgets::dialog::{
 };
 use crate::ui::widgets::hints::Hint;
 use crate::ui::widgets::list::{spawn_scroll_list, WheelStep};
-use crate::ui::widgets::text_field::{spawn_text_field, value_of, TextField};
+use crate::ui::widgets::text_field::{spawn_form_field, value_of};
 use crate::ui::widgets::toast::{show_toast, ToastKind};
 
 /// The folder of the blueprints in the game folder.
@@ -192,16 +192,11 @@ fn open_library(
     let folder = folder(&paths);
     let entries = list(&folder);
     let font: Handle<Font> = assets.load(FONT_PATH);
-    let field = spawn_text_field(
+    let field = spawn_form_field(
         &mut commands,
-        &TextField {
-            label: tr("world_edit.blueprints.name"),
-            placeholder: "",
-            max_characters: Some(BLUEPRINT_NAME_CHARS),
-            font: crate::ui::fonts::TEXT_FONT,
-            font_size: theme::font_m(),
-            reserve_error: true,
-        },
+        tr("world_edit.blueprints.name"),
+        "",
+        BLUEPRINT_NAME_CHARS,
     );
     let body = if cfg!(target_arch = "wasm32") {
         tr("world_edit.blueprints.in_browser").to_string()

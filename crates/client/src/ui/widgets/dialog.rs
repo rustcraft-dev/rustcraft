@@ -633,7 +633,7 @@ mod tests {
     use bevy::text::TextEdit;
 
     use super::*;
-    use crate::ui::widgets::text_field::{spawn_text_field, TextField};
+    use crate::ui::widgets::text_field::spawn_form_field;
 
     #[test]
     fn a_dialog_has_the_dialog_role_and_its_title() {
@@ -730,19 +730,7 @@ mod tests {
             });
         let world = app.world_mut();
         let mut commands = world.commands();
-        let mut field = |label| {
-            spawn_text_field(
-                &mut commands,
-                &TextField {
-                    label,
-                    placeholder: "",
-                    max_characters: None,
-                    font: Handle::default(),
-                    font_size: theme::font_m(),
-                    reserve_error: true,
-                },
-            )
-        };
+        let mut field = |label| spawn_form_field(&mut commands, label, "", 100);
         let (name, seed) = (field("Name"), field("Seed"));
         let dialog = Dialog {
             title: "Probe form",

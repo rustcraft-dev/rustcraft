@@ -278,7 +278,6 @@ pub fn can_create(me: &Me, realms: &[Realm]) -> bool {
     me.roles.contains(&HubRole::Host) && owned < me.realm_quota as usize
 }
 
-/// The hint bar of the screen.
 #[derive(Component, Default)]
 struct HostedHints;
 

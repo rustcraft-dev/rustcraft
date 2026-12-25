@@ -142,7 +142,6 @@ pub struct WorldError;
 #[derive(Component)]
 pub struct NewWorldButton;
 
-/// The hint bar of the screen.
 #[derive(Component, Default)]
 struct SoloHints;
 

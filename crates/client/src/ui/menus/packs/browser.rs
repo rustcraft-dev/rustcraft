@@ -33,7 +33,6 @@ use crate::ui::widgets::segmented::{spawn_segmented, SegmentChange, Segmented};
 use crate::ui::widgets::switch::{switch, Switch, SwitchChange};
 use crate::ui::widgets::text_field::{spawn_text_field, value_of, Cancel, TextField};
 
-/// The width of the inspector.
 const INSPECTOR_WIDTH: f32 = 320.0;
 
 /// The kinds of entries, in the order the list groups them, with the key of their heading.

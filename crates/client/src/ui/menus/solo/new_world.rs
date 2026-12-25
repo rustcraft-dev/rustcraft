@@ -47,7 +47,7 @@ use crate::ui::widgets::list::{
 use crate::ui::widgets::soft_keyboard::{Keyboard, NextField};
 use crate::ui::widgets::tabs::Tabs;
 use crate::ui::widgets::text_field::{
-    set_text, spawn_text_field, text_field_focused, value_of, Cancel, FieldError, TextField,
+    set_text, spawn_form_field, text_field_focused, value_of, Cancel, FieldError,
 };
 use crate::ui::widgets::toast::{show_toast, ToastKind};
 
@@ -299,17 +299,7 @@ fn spawn_general(
         ))
         .id();
     let field = |commands: &mut Commands, caption: &str, placeholder: &str, max: usize| {
-        let parts = spawn_text_field(
-            commands,
-            &TextField {
-                label: caption,
-                placeholder,
-                max_characters: Some(max),
-                font: crate::ui::fonts::TEXT_FONT,
-                font_size: theme::font_m(),
-                reserve_error: true,
-            },
-        );
+        let parts = spawn_form_field(commands, caption, placeholder, max);
         let column = commands
             .spawn((
                 Node {

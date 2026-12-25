@@ -33,7 +33,7 @@ use crate::ui::widgets::dialog::{
 };
 use crate::ui::widgets::hints::Hint;
 use crate::ui::widgets::soft_keyboard::Keyboard;
-use crate::ui::widgets::text_field::{set_text, spawn_text_field, value_of, FieldError, TextField};
+use crate::ui::widgets::text_field::{set_text, spawn_form_field, value_of, FieldError};
 use crate::ui::widgets::toast::{show_toast, ToastKind};
 
 /// The title of the form of a new world.
@@ -184,17 +184,7 @@ where
 pub fn open_create_dialog(commands: &mut Commands, assets: &AssetServer, focus: &InputFocus) {
     let font: Handle<Font> = assets.load(FONT_PATH);
     let mut field = |label, placeholder, max_characters| {
-        spawn_text_field(
-            commands,
-            &TextField {
-                label,
-                placeholder,
-                max_characters: Some(max_characters),
-                font: crate::ui::fonts::TEXT_FONT,
-                font_size: theme::font_m(),
-                reserve_error: true,
-            },
-        )
+        spawn_form_field(commands, label, placeholder, max_characters)
     };
     let name = field(tr("worlds.field.name"), "", NAME_LENGTH);
     let seed = field(
@@ -416,16 +406,11 @@ pub fn open_members_dialog(
         })
         .id();
     let (root, input) = if editable {
-        let field = spawn_text_field(
+        let field = spawn_form_field(
             commands,
-            &TextField {
-                label: tr("hosted.add_player"),
-                placeholder: tr("account.username"),
-                max_characters: Some(USERNAME_LENGTH),
-                font: crate::ui::fonts::TEXT_FONT,
-                font_size: theme::font_m(),
-                reserve_error: true,
-            },
+            tr("hosted.add_player"),
+            tr("account.username"),
+            USERNAME_LENGTH,
         );
         commands.entity(field.input).insert(Keyboard::Name);
         let dialog = Dialog {

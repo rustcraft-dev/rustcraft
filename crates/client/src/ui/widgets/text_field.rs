@@ -228,6 +228,26 @@ pub fn spawn_text_field(commands: &mut Commands, field: &TextField) -> TextField
     TextFieldParts { root, input, frame }
 }
 
+/// `spawn_text_field` as a form shows its fields: in the text font, with room kept for its error.
+pub fn spawn_form_field(
+    commands: &mut Commands,
+    label: &str,
+    placeholder: &str,
+    max_characters: usize,
+) -> TextFieldParts {
+    spawn_text_field(
+        commands,
+        &TextField {
+            label,
+            placeholder,
+            max_characters: Some(max_characters),
+            font: crate::ui::fonts::TEXT_FONT,
+            font_size: theme::font_m(),
+            reserve_error: true,
+        },
+    )
+}
+
 /// The systems of the text fields: they trigger `Submit` and `Cancel` in `PostUpdate`.
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct TextFieldSystems;

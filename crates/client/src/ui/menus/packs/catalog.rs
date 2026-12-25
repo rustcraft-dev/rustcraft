@@ -102,7 +102,6 @@ impl Catalog {
         Catalog::new(discovered, experiences)
     }
 
-    /// The catalog of these packs and experiences.
     pub fn new(discovered: Vec<DiscoveredPack>, experiences: Vec<ExperiencePreset>) -> Catalog {
         let mut entries = Vec::new();
         for pack in &discovered {
@@ -119,12 +118,10 @@ impl Catalog {
         }
     }
 
-    /// The entry `id`.
     pub fn entry(&self, id: &str) -> Option<&Entry> {
         self.entries.iter().find(|entry| entry.id == id)
     }
 
-    /// The experience `id`.
     pub fn experience(&self, id: &str) -> Option<&ExperiencePreset> {
         self.experiences
             .iter()

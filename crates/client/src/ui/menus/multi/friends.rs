@@ -19,7 +19,6 @@ use crate::network::status::InFlight;
 use crate::network::TargetServer;
 use crate::state::GameState;
 use crate::ui::assets::FONT_PATH;
-use crate::ui::theme;
 use crate::ui::widgets::button::ButtonVariant;
 use crate::ui::widgets::dialog::{
     apply_form_check, close_dialog, spawn_form_dialog, CloseRequest, Dialog, DialogSubmit,
@@ -27,7 +26,7 @@ use crate::ui::widgets::dialog::{
 };
 use crate::ui::widgets::hints::Hint;
 use crate::ui::widgets::soft_keyboard::Keyboard;
-use crate::ui::widgets::text_field::{spawn_text_field, value_of, FieldError, TextField};
+use crate::ui::widgets::text_field::{spawn_form_field, value_of, FieldError};
 use crate::ui::widgets::toast::{show_toast, ToastKind};
 
 /// The longest code typed: 6 characters, a dash and some room for spaces.
@@ -75,16 +74,11 @@ pub(super) fn open_join_code_dialog(
 ) {
     cancel_join(&mut commands);
     let font: Handle<Font> = assets.load(FONT_PATH);
-    let field = spawn_text_field(
+    let field = spawn_form_field(
         &mut commands,
-        &TextField {
-            label: tr("friends.code_field"),
-            placeholder: "XXX-XXX", // i18n: the shape of a code
-            max_characters: Some(MAX_CODE_LENGTH),
-            font: crate::ui::fonts::TEXT_FONT,
-            font_size: theme::font_m(),
-            reserve_error: true,
-        },
+        tr("friends.code_field"),
+        "XXX-XXX", // i18n: the shape of a code
+        MAX_CODE_LENGTH,
     );
     let input = field.input;
     commands.entity(input).insert(Keyboard::Name);

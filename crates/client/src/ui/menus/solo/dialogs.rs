@@ -37,7 +37,7 @@ use crate::ui::widgets::hints::Hint;
 use crate::ui::widgets::segmented::{spawn_segmented, SegmentChange, Segmented};
 use crate::ui::widgets::soft_keyboard::Keyboard;
 use crate::ui::widgets::text_field::{
-    set_text, spawn_text_field, text_field_focused, value_of, FieldError, TextField,
+    set_text, spawn_form_field, text_field_focused, value_of, FieldError,
 };
 
 /// The title of the New world dialog.
@@ -238,17 +238,7 @@ pub fn open_new_world_dialog(
 ) -> Entity {
     let font: Handle<Font> = assets.load(FONT_PATH);
     let mut field = |label, placeholder, max_characters| {
-        spawn_text_field(
-            commands,
-            &TextField {
-                label,
-                placeholder,
-                max_characters: Some(max_characters),
-                font: crate::ui::fonts::TEXT_FONT,
-                font_size: theme::font_m(),
-                reserve_error: true,
-            },
-        )
+        spawn_form_field(commands, label, placeholder, max_characters)
     };
     let name = field(tr("worlds.field.name"), "", MAX_WORLD_NAME_LENGTH);
     let seed = field(
@@ -351,17 +341,7 @@ pub fn open_rename_dialog(
     others: Vec<String>,
 ) -> Entity {
     let font: Handle<Font> = assets.load(FONT_PATH);
-    let name = spawn_text_field(
-        commands,
-        &TextField {
-            label: tr("worlds.field.name"),
-            placeholder: "",
-            max_characters: Some(MAX_WORLD_NAME_LENGTH),
-            font: crate::ui::fonts::TEXT_FONT,
-            font_size: theme::font_m(),
-            reserve_error: true,
-        },
-    );
+    let name = spawn_form_field(commands, tr("worlds.field.name"), "", MAX_WORLD_NAME_LENGTH);
     let current = world.to_string();
     commands
         .entity(name.input)
@@ -728,17 +708,7 @@ mod tests {
         app.add_systems(Update, notice_form_changes);
         let world = app.world_mut();
         let mut commands = world.commands();
-        let name = spawn_text_field(
-            &mut commands,
-            &TextField {
-                label: "Name",
-                placeholder: "",
-                max_characters: Some(MAX_WORLD_NAME_LENGTH),
-                font: Handle::default(),
-                font_size: theme::font_m(),
-                reserve_error: true,
-            },
-        );
+        let name = spawn_form_field(&mut commands, "Name", "", MAX_WORLD_NAME_LENGTH);
         let dialog = Dialog {
             title: crate::i18n::tr(NEW_WORLD_TITLE),
             body: "",

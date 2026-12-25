@@ -43,7 +43,7 @@ use crate::ui::widgets::set_display;
 use crate::ui::widgets::soft_keyboard::Keyboard;
 use crate::ui::widgets::tabs::{spawn_tabs, TabChange, Tabs};
 use crate::ui::widgets::text_field::{
-    set_text, spawn_text_field, value_of, FieldError, TextField, TextFieldParts,
+    set_text, spawn_form_field, value_of, FieldError, TextFieldParts,
 };
 use crate::ui::widgets::toast::{show_toast, ToastKind};
 
@@ -336,17 +336,7 @@ fn field(
     max_characters: usize,
     keyboard: Keyboard,
 ) -> TextFieldParts {
-    let parts = spawn_text_field(
-        commands,
-        &TextField {
-            label,
-            placeholder: "",
-            max_characters: Some(max_characters),
-            font: crate::ui::fonts::TEXT_FONT,
-            font_size: theme::font_m(),
-            reserve_error: true,
-        },
-    );
+    let parts = spawn_form_field(commands, label, "", max_characters);
     commands.entity(parts.input).insert(keyboard);
     if keyboard == Keyboard::Secret {
         // the real text is there, but invisible, with its cursor and selection

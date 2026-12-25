@@ -96,7 +96,6 @@ pub struct SkinName;
 #[derive(Component)]
 pub struct SkinMessage;
 
-/// The hint bar of the screen.
 #[derive(Component, Default)]
 struct SkinsHints;
 

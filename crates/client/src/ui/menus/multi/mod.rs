@@ -121,7 +121,6 @@ struct PendingJoin {
     address: InFlight<io::Result<SocketAddr>>,
 }
 
-/// The hint bar of the screen.
 #[derive(Component, Default)]
 struct MultiHints;
 
@@ -222,7 +221,6 @@ impl ListHints for MultiHints {
     const UNREADABLE: &'static [Hint] = &UNREADABLE_HINTS;
 }
 
-/// The width of the detail pane.
 const DETAIL_WIDTH: f32 = 280.0;
 
 /// The line of the screen while `servers.ron` cannot be read.

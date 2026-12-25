@@ -20,7 +20,6 @@ use crate::constants::SERVER_LIST_SAVE_NAME;
 use crate::network::address::MAX_ADDRESS_LENGTH;
 use crate::ui::assets::FONT_PATH;
 use crate::ui::menus::modal_open;
-use crate::ui::theme;
 use crate::ui::widgets::button::ButtonVariant;
 use crate::ui::widgets::dialog::{
     apply_form_check, close_dialog, spawn_dialog, spawn_form_dialog, CloseRequest, Dialog,
@@ -29,13 +28,11 @@ use crate::ui::widgets::dialog::{
 use crate::ui::widgets::hints::Hint;
 use crate::ui::widgets::soft_keyboard::Keyboard;
 use crate::ui::widgets::text_field::{
-    set_text, spawn_text_field, text_field_focused, value_of, FieldError, TextField,
+    set_text, spawn_form_field, text_field_focused, value_of, FieldError,
 };
 
-/// The title of the Add server dialog.
 pub const ADD_SERVER_TITLE: &str = "servers.add";
 
-/// The key hints of the Add server dialog.
 const ADD_SERVER_HINTS: [Hint; 3] = [
     Hint {
         keys: "Tab",
@@ -51,7 +48,6 @@ const ADD_SERVER_HINTS: [Hint; 3] = [
     },
 ];
 
-/// The key hints of the Edit dialog.
 const EDIT_SERVER_HINTS: [Hint; 3] = [
     Hint {
         keys: "Tab",
@@ -90,7 +86,6 @@ struct ServerForm {
 }
 
 impl ServerForm {
-    /// The names of the other servers.
     fn names(&self) -> Vec<String> {
         self.others.iter().map(|other| other.name.clone()).collect()
     }
@@ -163,17 +158,7 @@ fn open_server_dialog(
     cancel_join(commands);
     let font: Handle<Font> = assets.load(FONT_PATH);
     let mut field = |label, placeholder, max_characters| {
-        spawn_text_field(
-            commands,
-            &TextField {
-                label,
-                placeholder,
-                max_characters: Some(max_characters),
-                font: crate::ui::fonts::TEXT_FONT,
-                font_size: theme::font_m(),
-                reserve_error: true,
-            },
-        )
+        spawn_form_field(commands, label, placeholder, max_characters)
     };
     let name = field(tr("servers.field.name"), "", MAX_SERVER_NAME_LENGTH);
     let address = field(tr("servers.field.address"), "host:port", MAX_ADDRESS_LENGTH);
@@ -546,19 +531,7 @@ mod tests {
     fn an_empty_address_says_why_only_once_typed_into() {
         let mut world = World::new();
         let mut commands = world.commands();
-        let mut field = |label| {
-            spawn_text_field(
-                &mut commands,
-                &TextField {
-                    label,
-                    placeholder: "",
-                    max_characters: None,
-                    font: Handle::default(),
-                    font_size: theme::font_m(),
-                    reserve_error: true,
-                },
-            )
-        };
+        let mut field = |label| spawn_form_field(&mut commands, label, "", 100);
         let (name, address) = (field("Name"), field("Address"));
         let dialog = Dialog {
             title: crate::i18n::tr(ADD_SERVER_TITLE),
