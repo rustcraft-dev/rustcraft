@@ -31,16 +31,23 @@ def game_model(name, clip=None, frame=None, scale=1.0, loc=(0, 0, 0), yaw=0.0):
     new = [o for o in bpy.data.objects if o not in before]
     roots = [o for o in new if o.parent is None]
     if clip is not None:
-        act = next((a for a in bpy.data.actions if a.name.startswith(clip)), None)
-        for o in new:
-            if o.animation_data is None:
-                continue
-            for t in o.animation_data.nla_tracks:  # the importer stacks every clip in the NLA
+        moving = [o for o in new if o.animation_data is not None]
+        for o in moving:
+            # the importer stacks every clip in the NLA; a name of a clip is not enough to find its
+            # action, another model may have a clip of that name
+            o.animation_data.action = None
+            for t in o.animation_data.nla_tracks:
                 t.mute = True
-            if act is not None:
-                o.animation_data.action = act
+                if t.name == clip:
+                    o.animation_data.action = t.strips[0].action
+                    o.animation_data.action_slot = t.strips[0].action_slot
         if frame is not None:
             bpy.context.scene.frame_set(frame)
+        # the frame is the whole scene's: keep the pose, so that the next model may take another
+        for o in moving:
+            pose = o.matrix_basis.copy()
+            o.animation_data_clear()
+            o.matrix_basis = pose
     piv = bpy.data.objects.new(name + "_root", None)
     bpy.context.scene.collection.objects.link(piv)
     for r in roots:
