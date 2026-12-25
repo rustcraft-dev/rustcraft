@@ -8,7 +8,7 @@
 //!   the stable release before it, before the stable release it leads to;
 //! - `dev`: a build of a checkout, named as stable, which says `dev` beside its version.
 
-use std::{cmp::Ordering, fmt};
+use std::fmt;
 
 /// Where a build of the game is published.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,15 +51,6 @@ pub struct Version {
 }
 
 impl Version {
-    pub const fn new(major: u32, minor: u32, patch: u32) -> Self {
-        Self {
-            major,
-            minor,
-            patch,
-            nightly: None,
-        }
-    }
-
     /// `0.26`, `0.26.1`, `0.26.0` or `0.27.0-nightly.20261210`, with or without a leading `v`.
     pub fn parse(text: &str) -> Option<Self> {
         let text = text.trim();
@@ -101,14 +92,6 @@ impl Version {
         }
     }
 
-    /// The release this version is or leads to, without its day.
-    pub fn release(self) -> Self {
-        Self {
-            nightly: None,
-            ..self
-        }
-    }
-
     /// The name of its page in `docs/releases/` (without `.md`), as the tags name it: `0.26`,
     /// `0.26.1`. A nightly has none.
     pub fn page(self) -> Option<String> {
@@ -119,27 +102,6 @@ impl Version {
             0 => format!("{}.{}", self.major, self.minor),
             patch => format!("{}.{}.{patch}", self.major, self.minor),
         })
-    }
-}
-
-/// Releases in order; a nightly comes after the release before it and before the release it
-/// leads to, and two nightlies of one version in the order of their days.
-impl Ord for Version {
-    fn cmp(&self, other: &Self) -> Ordering {
-        (self.major, self.minor, self.patch)
-            .cmp(&(other.major, other.minor, other.patch))
-            .then_with(|| match (self.nightly, other.nightly) {
-                (None, None) => Ordering::Equal,
-                (Some(_), None) => Ordering::Less,
-                (None, Some(_)) => Ordering::Greater,
-                (Some(a), Some(b)) => a.cmp(&b),
-            })
-    }
-}
-
-impl PartialOrd for Version {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
     }
 }
 
@@ -266,32 +228,6 @@ mod tests {
 
     fn v(text: &str) -> Version {
         Version::parse(text).unwrap_or_else(|| panic!("{text} is a version"))
-    }
-
-    #[test]
-    fn a_nightly_comes_after_the_stable_before_it_and_before_the_stable_it_leads_to() {
-        let stable = v("0.26");
-        let nightly = stable.nightly_after(20261210);
-        assert!(stable < nightly);
-        assert!(nightly < v("0.27"));
-        assert!(nightly < v("0.27.1"));
-        assert!(v("0.26.1") < nightly);
-        assert_eq!(nightly.release(), v("0.27.0"));
-    }
-
-    #[test]
-    fn nightlies_of_one_version_follow_their_days() {
-        let base = v("0.26");
-        assert!(base.nightly_after(20261210) < base.nightly_after(20261211));
-        assert!(base.nightly_after(20261231) < base.nightly_after(20270101));
-    }
-
-    #[test]
-    fn releases_compare_by_number_not_by_text() {
-        assert!(v("0.9") < v("0.10"));
-        assert!(v("0.26.9") < v("0.26.10"));
-        assert!(v("1.0") > v("0.99.99"));
-        assert_eq!(v("0.26"), v("0.26.0"));
     }
 
     #[test]

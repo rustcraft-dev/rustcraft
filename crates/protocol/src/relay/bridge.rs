@@ -240,15 +240,6 @@ impl HostBridge {
     /// Opens the bridge of the session of `host_token` at `relay` (`host:port`) to the server at
     /// `server`, punching direct paths to its guests.
     pub fn start(relay: &str, host_token: RelayToken, server: SocketAddr) -> io::Result<Self> {
-        Self::start_with(relay, host_token, server, BridgeOptions::default())
-    }
-
-    pub fn start_with(
-        relay: &str,
-        host_token: RelayToken,
-        server: SocketAddr,
-        options: BridgeOptions,
-    ) -> io::Result<Self> {
         let network = Arc::new(Network::open(resolve_ipv4(relay)?)?);
         let shared = Arc::new(Shared::default());
         let guests = Arc::new(Mutex::new(HashMap::new()));
@@ -258,7 +249,6 @@ impl HostBridge {
                 network: network.clone(),
                 token: host_token,
                 server,
-                options,
                 shared: shared.clone(),
                 guests: guests.clone(),
                 paths: paths.clone(),
@@ -280,19 +270,6 @@ impl HostBridge {
     /// Whether the relay answered: the session is live.
     pub fn reached(&self) -> bool {
         self.shared.reached.load(Ordering::Acquire)
-    }
-
-    /// The guests served now.
-    pub fn guests(&self) -> usize {
-        self.guests.lock().unwrap().len()
-    }
-
-    /// Of the guests served now, how many are reached straight, without the relay.
-    pub fn direct_guests(&self) -> usize {
-        self.links()
-            .iter()
-            .filter(|link| link.route == Route::Direct)
-            .count()
     }
 
     /// The guests served now: who, when the relay said, and how each is reached.
@@ -348,7 +325,6 @@ struct HostLoop {
     network: Arc<Network>,
     token: RelayToken,
     server: SocketAddr,
-    options: BridgeOptions,
     shared: Arc<Shared>,
     guests: Arc<Mutex<HashMap<RelayToken, Guest>>>,
     paths: Arc<Paths>,
@@ -365,7 +341,7 @@ impl HostLoop {
         let mut sockets: HashMap<RelayToken, Arc<UdpSocket>> = HashMap::new();
         while !self.shared.stopping() {
             // with each Hello, in case the relay forgot: it pairs each guest a few times at most
-            if hellos.tick(&self.network) && self.options.punch {
+            if hellos.tick(&self.network) {
                 self.network.send_candidates(self.token);
             }
             let now = Instant::now();
@@ -430,7 +406,7 @@ impl HostLoop {
                     guest.alive.store(false, Ordering::Release);
                 }
             }
-            (false, PacketKind::Peer) if self.options.punch => {
+            (false, PacketKind::Peer) => {
                 let Some(peer) = decode_peer(packet.payload) else {
                     return false;
                 };
@@ -861,11 +837,11 @@ mod tests {
             recv(&relay).0,
             Packet::data(sam, b"to sam").encode().unwrap()
         );
-        assert_eq!(bridge.guests(), 2);
+        assert_eq!(bridge.links().len(), 2);
 
         // a guest closed by the relay loses its socket
         send(&relay, Packet::control(alex, PacketKind::Close), at);
-        eventually("alex is gone", || bridge.guests() == 1);
+        eventually("alex is gone", || bridge.links().len() == 1);
 
         bridge.join();
         assert_eq!(
@@ -909,7 +885,7 @@ mod tests {
         for _ in 0..MAX_GUESTS {
             recv(&server);
         }
-        eventually("four guests", || bridge.guests() == MAX_GUESTS);
+        eventually("four guests", || bridge.links().len() == MAX_GUESTS);
         server
             .set_read_timeout(Some(Duration::from_millis(300)))
             .unwrap();

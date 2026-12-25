@@ -5,7 +5,7 @@
 //! second. Off, the counters are never touched.
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use bevy::app::MainScheduleOrder;
@@ -65,7 +65,7 @@ static CHUNKS_SENT: ChunkCounter = ChunkCounter::new();
 static CHUNK_BYTES_SENT: AtomicU64 = AtomicU64::new(0);
 /// The chunks asked of the generation pool and not inserted yet, as the loader last counted.
 static GENERATION_IN_FLIGHT: AtomicU64 = AtomicU64::new(0);
-static STATS: Mutex<ServerPerf> = Mutex::new(ServerPerf::new());
+static STATS: LazyLock<Mutex<ServerPerf>> = LazyLock::new(Mutex::default);
 
 /// Beyond this many loop runs not taken (no probe drains them), the oldest are dropped.
 const MAX_RUNS: usize = 10_000;
@@ -138,7 +138,7 @@ fn add_mod_time(times: &mut ModTimes, pack: &str, hook: &'static str, ms: f32) {
     match times.iter_mut().find(|(p, h, _)| p == pack && *h == hook) {
         Some((_, _, sum)) => sum.add(ms),
         None => {
-            let mut sum = WorkSum::ZERO;
+            let mut sum = WorkSum::default();
             sum.add(ms);
             times.push((pack.to_string(), hook, sum));
         }

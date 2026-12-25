@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use rustcraft_protocol::stable_hash;
 use rustcraft_protocol::telemetry::{gunzip_limited, gzip, TELEMETRY_HEADER};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -199,7 +200,7 @@ pub fn pack(folders: &Folders, consent: &str, build: &Build, now_ms: i64) -> io:
             let Some(n) = record.get("req").and_then(Value::as_u64) else {
                 continue;
             };
-            let fingerprint = fingerprint(&text);
+            let fingerprint = format!("{:016x}", stable_hash(&text));
             let session = state.sessions.entry(name.clone()).or_default();
             if session.packed.get(&n.to_string()) == Some(&fingerprint) {
                 continue;
@@ -263,16 +264,6 @@ fn finished(record: &Value, closed: bool, started: Option<i64>, now_ms: i64) -> 
         // a session that says not when: once it is closed
         _ => false,
     }
-}
-
-fn fingerprint(bytes: &[u8]) -> String {
-    // FNV-1a: enough to see that a file changed
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in bytes {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    format!("{hash:016x}")
 }
 
 fn read_json(path: &Path) -> Value {

@@ -420,11 +420,7 @@ mod tests {
     fn the_legacy_block_names_never_change() {
         // the names joined by spaces, hashed by FNV-1a
         let joined = LEGACY_BLOCK_NAMES.join(" ");
-        let hash = joined
-            .bytes()
-            .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-                (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-            });
+        let hash = crate::stable_hash(joined.as_bytes());
         assert_eq!(LEGACY_BLOCK_NAMES.len(), 400);
         assert_eq!(
             hash, 0xdc40_1234_b036_a709,

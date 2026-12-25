@@ -4893,28 +4893,16 @@ mod tests {
         ]
     }
 
-    /// The FNV-1a hash of `bytes`, from `hash`.
-    fn fnv(mut hash: u64, bytes: &[u8]) -> u64 {
-        for &byte in bytes {
-            hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
-        }
-        hash
-    }
-
-    fn text_hash(text: &str) -> u64 {
-        fnv(0xcbf2_9ce4_8422_2325, text.as_bytes())
-    }
-
     /// A hash of the blocks of `chunk` that names them as the content does, so that a block
     /// added to the content changes none.
     fn chunk_hash(chunk: &Chunk) -> u64 {
-        let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+        let mut bytes = Vec::<u8>::new();
         for (pos, block) in chunk.iter() {
-            hash = fnv(hash, &(Chunk::index(pos).unwrap() as u32).to_le_bytes());
-            hash = fnv(hash, block.id.name().unwrap_or("?").as_bytes());
-            hash = fnv(hash, &[block.direction as u8, block.level]);
+            bytes.extend((Chunk::index(pos).unwrap() as u32).to_le_bytes());
+            bytes.extend(block.id.name().unwrap_or("?").as_bytes());
+            bytes.extend([block.direction as u8, block.level]);
         }
-        hash
+        shared::stable_hash(&bytes)
     }
 
     /// The bug caught: a change made to generate the chunks faster that changes them or the
@@ -4942,7 +4930,8 @@ mod tests {
             let at = |y: i32| IVec3::new(column.x, y, column.y);
             let made = |generator: &WorldGenerator, y: i32| {
                 let animals = format!("{:?}", generator.chunk_animals(at(y)));
-                chunk_hash(&generator.generate_chunk(at(y))) ^ text_hash(&animals)
+                chunk_hash(&generator.generate_chunk(at(y)))
+                    ^ shared::stable_hash(animals.as_bytes())
             };
             let up: Vec<u64> = ys.clone().map(|y| made(&generator, y)).collect();
             let fresh = match name {

@@ -129,12 +129,12 @@ fn read(
     let other = &mut unread[1 - reader as usize];
     if let Some(other) = other {
         if other.runs.len() > MOST_UNREAD_RUNS {
-            *other = ServerPerf::new();
+            *other = ServerPerf::default();
         }
         absorb(other, drained.clone());
     }
     let mut own = unread[reader as usize]
-        .replace(ServerPerf::new())
+        .replace(ServerPerf::default())
         .unwrap_or_default();
     absorb(&mut own, drained);
     own
@@ -192,7 +192,7 @@ mod tests {
             runs: vec![(ms, ticks)],
             chunks_sent: u64::from(ticks),
             mobs: ticks as usize,
-            ..ServerPerf::new()
+            ..ServerPerf::default()
         }
     }
 
@@ -200,15 +200,15 @@ mod tests {
     fn the_report_and_the_probe_each_get_every_tick_of_the_server() {
         let mut unread = [None, None];
         // both read once, as they start
-        read(&mut unread, PerfReader::Report, ServerPerf::new());
-        read(&mut unread, PerfReader::Probe, ServerPerf::new());
+        read(&mut unread, PerfReader::Report, ServerPerf::default());
+        read(&mut unread, PerfReader::Probe, ServerPerf::default());
         // the probe drains the first run, the report the second
         let probe = read(&mut unread, PerfReader::Probe, drained(1., 1));
         let report = read(&mut unread, PerfReader::Report, drained(2., 2));
         assert_eq!(report.runs, [(1., 1), (2., 2)]);
         assert_eq!(report.chunks_sent, 3);
         assert_eq!(report.mobs, 2, "the gauges are the last ones");
-        let probe_rest = read(&mut unread, PerfReader::Probe, ServerPerf::new());
+        let probe_rest = read(&mut unread, PerfReader::Probe, ServerPerf::default());
         let probe_runs: Vec<_> = probe.runs.iter().chain(&probe_rest.runs).collect();
         assert_eq!(probe_runs, [&(1., 1), &(2., 2)]);
     }

@@ -119,15 +119,13 @@ mod tests {
     }
 
     #[test]
-    fn the_nightly_is_the_next_version_on_its_day_and_comes_after_the_stable() {
+    fn the_nightly_is_the_next_version_on_its_day() {
         let scratch = checkout("0.26.0");
         let stable = version(scratch.root(), &Options::parse(&[]).unwrap()).unwrap();
         let options = Options::parse(&args(&["--nightly", "--date", "20261210"])).unwrap();
         let nightly = version(scratch.root(), &options).unwrap();
         assert_eq!(stable.to_string(), "0.26.0");
-        assert!(stable < nightly && nightly < Version::new(0, 27, 0));
-        assert_eq!(nightly.release(), Version::new(0, 27, 0));
-        assert_eq!(nightly.nightly, Some(20261210));
+        assert_eq!(nightly.to_string(), "0.27.0-nightly.20261210");
     }
 
     #[test]
@@ -141,7 +139,7 @@ mod tests {
         let no_page = tagged("v0.27").unwrap_err();
         assert!(no_page.contains("cargo xtask release"), "{no_page}");
         scratch.write("docs/releases/0.27.md", "# rustcraft 0.27\n");
-        assert_eq!(tagged("v0.27").unwrap(), Version::new(0, 27, 0));
+        assert_eq!(tagged("v0.27").unwrap(), Version::parse("0.27.0").unwrap());
         // `v0.27.0` would name archives named otherwise than the page
         for tag in ["v0.27.0", "v0.26", "0.27", "v0.27.1", "v0.27.0-rc.1"] {
             let error = tagged(tag).unwrap_err();

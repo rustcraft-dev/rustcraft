@@ -9,8 +9,8 @@ use bevy::ui::UiTargetCamera;
 use bevy::window::PrimaryWindow;
 use shared::players::{Inventory, Player};
 use shared::world::photos::{focal_fov, Film, DEFAULT_FOCAL, PRINT_HEIGHT, PRINT_WIDTH};
-use shared::world::{ItemId, ItemStack};
-use shared::MAX_INVENTORY_SLOTS;
+use shared::world::trade::held_count;
+use shared::world::ItemId;
 
 use crate::audio::PlayNamedSound;
 use crate::camera::staging::CameraAway;
@@ -137,11 +137,7 @@ pub fn holds_camera(inventory: &Inventory, hotbar: Option<&Hotbar>) -> bool {
 
 /// The paper of `inventory`, on which the prints are printed.
 pub fn paper(inventory: &Inventory) -> u32 {
-    (0..MAX_INVENTORY_SLOTS)
-        .filter_map(|slot| inventory.inner.get(&slot))
-        .filter(|stack: &&ItemStack| stack.item_id == ItemId::Paper)
-        .map(|stack| stack.nb)
-        .sum()
+    held_count(inventory, ItemId::Paper)
 }
 
 pub(super) fn sound(name: &str, volume: f32, pitch: Option<f32>) -> PlayNamedSound {

@@ -95,11 +95,7 @@ pub const MOB_SIMULATION_DISTANCE: i32 = 8;
 pub const MAX_INVENTORY_SLOTS: u32 = 4 * 9;
 /// The first slots of the inventory, the ones the hotbar shows.
 pub const HOTBAR_SLOTS: u32 = 9;
-pub const HALF_BLOCK: Vec3 = Vec3 {
-    x: 0.5,
-    y: 0.5,
-    z: 0.5,
-};
+pub const HALF_BLOCK: Vec3 = Vec3::splat(0.5);
 
 /// Most inventory actions one input may carry; the excess is ignored. A person clicks a few
 /// times per frame at most, and an action costs a few slot lookups: this bounds what a client

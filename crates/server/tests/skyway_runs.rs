@@ -120,13 +120,6 @@ fn pack() -> PathBuf {
     shared::paths::source_games().join("skyway")
 }
 
-/// FNV-1a, 64 bits: `common::fingerprint`.
-fn fingerprint(text: &str) -> u64 {
-    text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
-        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-    })
-}
-
 /// The modules of the advanced route, by the names of their maps, in their order.
 fn advanced_names() -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(pack().join("maps"))
@@ -191,7 +184,7 @@ fn lay_named(name: &str, section: Option<usize>) -> Laid {
             .map(cell)
             .collect(),
         fall_y: ORIGIN.y as f32 - FALL_MARGIN,
-        hash: fingerprint(&text),
+        hash: shared::stable_hash(text.as_bytes()),
     }
 }
 

@@ -23,6 +23,17 @@ pub const PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion {
     hash: PROTOCOL_HASH,
 };
 
+/// A 64-bit FNV-1a hash of `bytes`: the same in every process and build, unlike the hashers of
+/// the standard library, for what is kept on disk or compared across the network.
+pub fn stable_hash(bytes: &[u8]) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for &byte in bytes {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
+}
+
 /// The UDP port a server listens on when none is given, and that an address without one means.
 pub const DEFAULT_PORT: u16 = 8000;
 

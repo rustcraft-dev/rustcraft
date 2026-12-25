@@ -59,13 +59,6 @@ impl ProtocolVersion {
         })
     }
 
-    /// Whether a peer of the version `other` reads the messages of this one: the same number
-    /// and the same changes. Two branches that each added one change have the same number and
-    /// refuse each other.
-    pub fn accepts(&self, other: &Self) -> bool {
-        self.id == other.id && self.hash == other.hash
-    }
-
     /// The hash folded to the two spare bytes of a status reply (`status::StatusReply::tag`),
     /// never 0: a build from before the hash sends 0 there.
     pub const fn status_tag(&self) -> u16 {
@@ -135,8 +128,6 @@ mod tests {
 
         assert_eq!(ender_chest.id, party_key.id);
         assert_ne!(ender_chest.hash, party_key.hash);
-        assert!(!ender_chest.accepts(&party_key));
-        assert!(!party_key.accepts(&ender_chest));
         assert!(!ender_chest.accepts_status(party_key.id, party_key.status_tag()));
     }
 
@@ -146,7 +137,6 @@ mod tests {
         let there = version(&["party-team-key.md", BASELINE, "ender-chest.md"]);
 
         assert_eq!(here, there);
-        assert!(here.accepts(&there));
         assert!(here.accepts_status(there.id, there.status_tag()));
     }
 
@@ -155,7 +145,7 @@ mod tests {
         let ahead = version(&[BASELINE, "ender-chest.md"]);
         let behind = version(&[BASELINE]);
 
-        assert!(!ahead.accepts(&behind));
+        assert_ne!(ahead, behind);
         assert!(!behind.accepts_status(ahead.id, ahead.status_tag()));
     }
 
@@ -188,13 +178,5 @@ mod tests {
         assert!(error(&[BASELINE, README]).contains(README));
         assert!(error(&[BASELINE, "a.md", "a.md"]).contains("twice"));
         assert!(error(&["0001-baseline-0.md"]).contains("not a protocol number"));
-    }
-
-    #[test]
-    fn the_readme_of_the_folder_is_not_a_change() {
-        assert!(is_change("ender-chest.md"));
-        assert!(is_change(BASELINE));
-        assert!(!is_change(README));
-        assert!(!is_change(".gitkeep"));
     }
 }

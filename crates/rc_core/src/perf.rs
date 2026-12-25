@@ -242,31 +242,25 @@ pub fn take_scopes() -> Vec<ScopeSecond> {
 
 /// The `count` zones that took the most time since the last call (name, ms), and starts over.
 pub fn take_frame_scopes(count: usize) -> Vec<(&'static str, f64)> {
-    let mut scopes = SCOPES.lock().unwrap();
-    let Some(scopes) = scopes.as_mut() else {
-        return Vec::new();
-    };
-    let mut frame: Vec<(&'static str, f64)> = scopes
-        .iter_mut()
-        .filter(|(_, t)| t.frame_ms > 0.)
-        .map(|(name, t)| (*name, std::mem::take(&mut t.frame_ms)))
-        .collect();
-    frame.sort_by(|a, b| b.1.total_cmp(&a.1));
-    frame.truncate(count);
-    frame
+    take_most(count, |totals| &mut totals.frame_ms)
 }
 
 /// The `count` zones run in systems of the main schedule that took the most of its time since
 /// the last call (name, ms), and starts over.
 pub fn take_frame_main_scopes(count: usize) -> Vec<(&'static str, f64)> {
+    take_most(count, |totals| &mut totals.frame_main_ms)
+}
+
+/// The `count` zones with the most of the `time` (name, ms), which starts over for each zone.
+fn take_most(count: usize, time: fn(&mut ScopeTotals) -> &mut f64) -> Vec<(&'static str, f64)> {
     let mut scopes = SCOPES.lock().unwrap();
     let Some(scopes) = scopes.as_mut() else {
         return Vec::new();
     };
     let mut frame: Vec<(&'static str, f64)> = scopes
         .iter_mut()
-        .filter(|(_, t)| t.frame_main_ms > 0.)
-        .map(|(name, t)| (*name, std::mem::take(&mut t.frame_main_ms)))
+        .map(|(name, totals)| (*name, std::mem::take(time(totals))))
+        .filter(|(_, ms)| *ms > 0.)
         .collect();
     frame.sort_by(|a, b| b.1.total_cmp(&a.1));
     frame.truncate(count);

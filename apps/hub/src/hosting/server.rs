@@ -310,7 +310,7 @@ mod tests {
                 .await
                 .unwrap();
             assert!(played, "the game connects and talks");
-            assert_eq!(host.direct_guests(), 1);
+            assert_eq!(host.links()[0].route, Route::Direct);
             assert_eq!(
                 relayed_bytes(&relay),
                 before,
@@ -336,7 +336,7 @@ mod tests {
                 .unwrap();
             assert!(played, "the game connects and talks");
             assert_eq!(guest.route(), Route::Relayed);
-            assert_eq!(host.direct_guests(), 0);
+            assert_ne!(host.links()[0].route, Route::Direct);
             assert!(
                 relayed_bytes(&relay) > before,
                 "the game went through the relay"

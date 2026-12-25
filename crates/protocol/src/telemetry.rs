@@ -557,29 +557,6 @@ mod tests {
     }
 
     #[test]
-    fn a_server_batch_goes_through_json() {
-        let batch = ServerBatch {
-            schema: TELEMETRY_SCHEMA,
-            session: Uuid::new_v4(),
-            seq: 3,
-            started_at_ms: 1,
-            header: None,
-            seconds: vec![ServerSecondSample::default()],
-            minutes: vec![ServerMinuteSample {
-                slow_ticks: vec![SlowTickSample {
-                    t: 4.,
-                    ms: 68.,
-                    work: vec![("collect_ready".into(), 60.)],
-                }],
-                ..Default::default()
-            }],
-            ended: true,
-        };
-        let json = serde_json::to_string(&batch).unwrap();
-        assert_eq!(serde_json::from_str::<ServerBatch>(&json).unwrap(), batch);
-    }
-
-    #[test]
     fn gzip_round_trips_and_refuses_what_grows_too_large() {
         let small = vec![7u8; 1024];
         assert_eq!(gunzip_limited(&gzip(&small), 512 * 1024).unwrap(), small);

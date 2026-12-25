@@ -50,37 +50,6 @@ pub struct ServerPerf {
     pub tick_work: [WorkSum; PART_NAMES.len()],
 }
 
-impl ServerPerf {
-    pub const fn new() -> Self {
-        Self {
-            runs: Vec::new(),
-            fixed_ticks_ms: Vec::new(),
-            slow_ticks_count: 0,
-            slow_ticks: Vec::new(),
-            slow_loops: Vec::new(),
-            mobs: 0,
-            awake_mobs: 0,
-            clients: 0,
-            bytes_sent_per_second: 0.,
-            mob_messages: 0,
-            mob_bytes: 0,
-            motion_messages: 0,
-            motion_bytes: 0,
-            chunks_loaded: 0,
-            dirty_chunks: 0,
-            generation_in_flight: 0,
-            generation_threads: 0,
-            generation_queue_limit: 0,
-            chunks_generated: 0,
-            chunks_read: 0,
-            chunks_dropped: 0,
-            chunks_sent: 0,
-            chunk_bytes_sent: 0,
-            tick_work: [WorkSum::ZERO; PART_NAMES.len()],
-        }
-    }
-}
-
 /// The threads of the server's own pools as an integrated server or a dedicated one makes them
 /// (`world::pool`, `world::writer`): those that generate the chunks, those that encode the
 /// chunks sent, and those a save writes the files of the regions with.
@@ -153,12 +122,6 @@ pub struct WorkSum {
 }
 
 impl WorkSum {
-    pub const ZERO: Self = Self {
-        total_ms: 0.,
-        runs: 0,
-        max_ms: 0.,
-    };
-
     pub fn add(&mut self, ms: f32) {
         if ms > 0. {
             self.total_ms += ms;

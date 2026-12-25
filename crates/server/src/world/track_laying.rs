@@ -11,6 +11,7 @@ use shared::players::Player;
 use shared::vehicles::VehicleId;
 use shared::world::track::{Section, TrackMsg, TrackNews, TrackPoint};
 use shared::world::track_plan::{lay, nearest, plan, BLOCKS_PER_RAIL, LAY_REACH};
+use shared::world::trade::held_count;
 use shared::world::{stack, ItemId};
 use shared::MAX_INVENTORY_SLOTS;
 
@@ -94,15 +95,6 @@ fn answer(map: &mut ServerWorldMap, client: u64, asked: TrackMsg) -> Option<Trac
     }
 }
 
-/// How many `item` the player carries.
-fn count(player: &Player, item: ItemId) -> u32 {
-    let stacks = (0..MAX_INVENTORY_SLOTS).filter_map(|slot| player.inventory.inner.get(&slot));
-    stacks
-        .filter(|stack| stack.item_id == item)
-        .map(|stack| stack.nb)
-        .sum()
-}
-
 fn take(player: &mut Player, item: ItemId, mut count: u32) {
     for slot in 0..MAX_INVENTORY_SLOTS {
         let stack = player.inventory.inner.get(&slot);
@@ -148,7 +140,7 @@ fn lay_from(map: &mut ServerWorldMap, client: u64, from: TrackPoint, to: Vec3) -
         return TrackNews::Forbidden;
     }
     let free = player.game_mode.is_creative();
-    if !free && count(player, ItemId::Rail) < planned.rails() {
+    if !free && held_count(&player.inventory, ItemId::Rail) < planned.rails() {
         return TrackNews::Rails(planned.rails());
     }
     let tracks = map.chunks.tracks_mut();
@@ -262,7 +254,7 @@ mod tests {
     }
 
     fn rails(map: &ServerWorldMap) -> u32 {
-        count(&map.players[&ANN], ItemId::Rail)
+        held_count(&map.players[&ANN].inventory, ItemId::Rail)
     }
 
     const LAY: TrackMsg = TrackMsg::Lay {

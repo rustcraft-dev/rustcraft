@@ -227,16 +227,7 @@ pub mod wire_chunks {
     }
 }
 
-/// A 64-bit FNV-1a hash of `bytes`: the same in every process and build, unlike the hashers of
-/// the standard library, for what is kept on disk or compared across the network.
-pub fn stable_hash(bytes: &[u8]) -> u64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for &byte in bytes {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    hash
-}
+pub use rustcraft_protocol::stable_hash;
 
 /// The `stable_hash` of the bincode of `value`: two values hash alike when they would be sent
 /// alike, which tells the server whether a state changed since it was last sent.

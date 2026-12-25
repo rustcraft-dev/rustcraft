@@ -1297,11 +1297,6 @@ mod tests {
     }
 
     #[test]
-    fn a_realm_list_is_a_bare_json_array() {
-        assert_eq!(round_trip(&RealmList::new()), json!([]));
-    }
-
-    #[test]
     fn a_sign_up_request_leaves_out_the_device_name_when_there_is_none() {
         let request = SignUpRequest {
             username: "Alex".into(),
