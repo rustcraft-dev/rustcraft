@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::io::{self, Write};
+use std::io;
 use std::path::Path;
 use std::sync::PoisonError;
 use std::time::Duration;
@@ -21,7 +21,7 @@ use rustcraft_protocol::identity::{
 use rustcraft_protocol::{hub_base, hub_host, normalize_address};
 use serde::{Deserialize, Serialize};
 use shared::messages::{JoinProof, ServerToClientMessage};
-use shared::{GameServerConfig, HubTrust, ServerAuth};
+use shared::{atomic_write, GameServerConfig, HubTrust, ServerAuth};
 
 use super::dispatcher::ServerEventMessage;
 use super::extensions::SendGameMessageExtension;
@@ -124,7 +124,8 @@ impl ServerKey {
                 };
                 let text = ron::ser::to_string_pretty(&file, Default::default())
                     .map_err(|err| err.to_string())?;
-                write_private(folder, &path, text.as_bytes())
+                fs::create_dir_all(folder)
+                    .and_then(|()| atomic_write::write_atomically(&path, text.as_bytes(), true))
                     .map_err(|err| format!("Could not write {}: {err}", path.display()))?;
                 info!("Made the key of this server in {}", path.display());
                 Ok(Self(key.verifying_key().to_bytes()))
@@ -132,24 +133,6 @@ impl ServerKey {
             Err(err) => Err(format!("Could not read {}: {err}", path.display())), // i18n: for the log
         }
     }
-}
-
-/// Writes a file readable by its owner only on Unix, through a temporary file renamed over it.
-fn write_private(folder: &Path, path: &Path, data: &[u8]) -> io::Result<()> {
-    fs::create_dir_all(folder)?;
-    let tmp = path.with_extension("ron.tmp");
-    let _ = fs::remove_file(&tmp);
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file = options.open(&tmp)?;
-    file.write_all(data)?;
-    file.sync_all()?;
-    fs::rename(&tmp, path)
 }
 
 /// The nonce given to each connected client, with when it connected (`Time::elapsed`),

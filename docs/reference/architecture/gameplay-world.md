@@ -440,7 +440,7 @@ state is in their block, and a funnel holds its items in a `Container` of which 
 `FUNNEL_SLOTS` (5), as an ejector its first nine (`container_slots`): all of it is saved with the
 world, and the client draws each block in its state (`voxel.rs`, `of_signal`).
 
-- A funnel points down, or, placed against the side of a block, into it (`funnel_output`). Once in
+- A funnel points down, or, placed against the side of a block, into it (`signal::facing`). Once in
   `FUNNEL_TICKS` (4) ticks, the funnels spread over them by position, each takes in the items lying
   on it (whole stacks, as they fit), passes one item of its first stack the target takes on
   (`insert`: a chest, a barrel, an ejector or a funnel in its slots, the two halves of a large chest

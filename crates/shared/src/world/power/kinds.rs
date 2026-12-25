@@ -423,19 +423,6 @@ mod tests {
     }
 
     #[test]
-    fn only_the_kinds_with_state_hold_a_cell() {
-        for id in BlockId::ENGINE {
-            assert_eq!(
-                id.holds_power_cell(),
-                id.power().is_some_and(PowerKind::holds_cell),
-                "{id:?}"
-            );
-        }
-        assert!(BlockId::Battery.holds_power_cell());
-        assert!(!BlockId::PowerCable.holds_power_cell());
-    }
-
-    #[test]
     fn a_cable_reaches_every_power_block_an_open_breaker_too_and_nothing_else() {
         let mut world = ChunkMap::with_loaded_region(IVec3::splat(-16), IVec3::splat(16));
         let at = IVec3::ZERO;

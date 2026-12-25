@@ -39,18 +39,6 @@ pub struct Flow {
     pub lost: u64,
 }
 
-impl Flow {
-    /// What the consumers got of what they wanted, in thousandths: 1000 when nothing is wanted.
-    pub fn satisfaction_permille(&self, wants: &[u64]) -> u16 {
-        let wanted: u128 = wants.iter().map(|&want| u128::from(want)).sum();
-        if wanted == 0 {
-            return 1000;
-        }
-        let got: u128 = self.got.iter().map(|&got| u128::from(got)).sum();
-        (got * 1000 / wanted).min(1000) as u16
-    }
-}
-
 /// The flow of a network that has `supply` this tick.
 pub fn balance(supply: &Supply) -> Flow {
     let sum = |values: &[u64]| values.iter().sum::<u64>();
@@ -376,18 +364,5 @@ mod tests {
         // ties go to the first
         assert_eq!(share(1, &[1, 1, 1]), vec![1, 0, 0]);
         assert!(share(0, &[]).is_empty());
-    }
-
-    #[test]
-    fn the_satisfaction_is_what_the_consumers_got_of_what_they_wanted() {
-        let supply = Supply {
-            fuel: vec![1_000],
-            wants: vec![1_000, 3_000],
-            ..Default::default()
-        };
-        let flow = balance(&supply);
-        assert_eq!(flow.satisfaction_permille(&supply.wants), 250);
-        let idle = Supply::default();
-        assert_eq!(balance(&idle).satisfaction_permille(&idle.wants), 1000);
     }
 }

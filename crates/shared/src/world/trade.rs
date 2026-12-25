@@ -5,6 +5,7 @@
 use bevy::math::IVec3;
 use serde::{Deserialize, Serialize};
 
+use crate::players::inventory::take_from_inventory;
 use crate::players::Inventory;
 use crate::world::{stack, BlockId, ItemId, MobId, MobKind};
 use crate::{DAY_DURATION_IN_TICKS, MAX_INVENTORY_SLOTS};
@@ -208,26 +209,13 @@ pub fn held_count(inventory: &Inventory, item: ItemId) -> u32 {
 impl Offer {
     /// `inventory` once the cost is paid and the goods received.
     pub fn applied_to(&self, inventory: &Inventory) -> Result<Inventory, TradeRefusal> {
-        let (item, mut left) = self.cost;
+        let (item, left) = self.cost;
         if held_count(inventory, item) < left {
             return Err(TradeRefusal::CannotPay);
         }
         let mut after = inventory.clone();
         // The last slots first: the hotbar is kept as long as it can be
-        for slot in (0..MAX_INVENTORY_SLOTS).rev() {
-            let Some(stack) = after.inner.get_mut(&slot).filter(|s| s.item_id == item) else {
-                continue;
-            };
-            let taken = stack.nb.min(left);
-            stack.nb -= taken;
-            left -= taken;
-            if stack.nb == 0 {
-                after.inner.remove(&slot);
-            }
-            if left == 0 {
-                break;
-            }
-        }
+        take_from_inventory(&mut after, item, left);
         if let Goods::Items(item_id, nb) = self.goods {
             let stack = stack(item_id, nb);
             if after.add_item_to_inventory(stack) > 0 {

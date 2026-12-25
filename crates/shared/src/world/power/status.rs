@@ -128,19 +128,7 @@ mod tests {
         let mut keys = std::collections::HashSet::new();
         for status in PowerStatus::ALL {
             let key = status.lang_key();
-            // the variant's name in snake case
-            let snake: String = format!("{status:?}")
-                .chars()
-                .enumerate()
-                .flat_map(|(i, c)| {
-                    let lower = c.to_ascii_lowercase();
-                    if c.is_ascii_uppercase() && i > 0 {
-                        vec!['_', lower]
-                    } else {
-                        vec![lower]
-                    }
-                })
-                .collect();
+            let snake = crate::utils::snake_case(&format!("{status:?}"));
             assert_eq!(key, format!("power.status.{snake}"));
             assert!(keys.insert(key), "{status:?}");
         }

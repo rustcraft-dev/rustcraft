@@ -39,11 +39,8 @@ pub const MAX_WATER_SCORE: u32 = 16;
 
 /// What the sun gives a solar panel in `daylight` (0 to 15, `signal::daylight`) and `weather`,
 /// from 0 to 1: all of it at noon under a clear sky (rain halves it, a storm quarters it), none at
-/// night, nor without the sky over it.
-pub fn sun_factor(daylight: u8, weather: WeatherKind, sees_sky: bool) -> f32 {
-    if !sees_sky {
-        return 0.0;
-    }
+/// night.
+pub fn sun_factor(daylight: u8, weather: WeatherKind) -> f32 {
     let sun = f32::from(daylight.min(MAX_POWER)) / f32::from(MAX_POWER);
     sun * match weather {
         WeatherKind::Clear => 1.0,
@@ -213,33 +210,30 @@ mod tests {
     }
 
     #[test]
-    fn a_panel_makes_nothing_at_night_or_under_a_roof_and_most_at_noon() {
+    fn a_panel_makes_nothing_at_night_and_most_at_noon() {
         let day: Vec<u8> = (0..DAY_DURATION_IN_TICKS)
             .step_by(20)
             .map(daylight)
             .collect();
         let (night, noon) = (*day.iter().min().unwrap(), *day.iter().max().unwrap());
-        assert_eq!(sun_factor(night, WeatherKind::Clear, true), 0.0);
-        assert_eq!(sun_factor(noon, WeatherKind::Clear, false), 0.0, "a roof");
-        let best = sun_factor(noon, WeatherKind::Clear, true);
+        assert_eq!(sun_factor(night, WeatherKind::Clear), 0.0);
+        let best = sun_factor(noon, WeatherKind::Clear);
         assert!(best > 0.0);
         for &light in &day {
             for weather in WeatherKind::ALL {
-                for sky in [true, false] {
-                    assert!(sun_factor(light, weather, sky) <= best);
-                }
+                assert!(sun_factor(light, weather) <= best);
             }
         }
         // the morning rises toward noon
         let dawn = day.iter().copied().find(|&light| light > 0).unwrap();
-        assert!(sun_factor(dawn, WeatherKind::Clear, true) > 0.0);
-        assert!(sun_factor(dawn, WeatherKind::Clear, true) < best);
+        assert!(sun_factor(dawn, WeatherKind::Clear) > 0.0);
+        assert!(sun_factor(dawn, WeatherKind::Clear) < best);
     }
 
     #[test]
     fn a_panel_makes_less_in_rain_than_in_clear_weather() {
         let noon = MAX_POWER;
-        let sun = |weather| sun_factor(noon, weather, true);
+        let sun = |weather| sun_factor(noon, weather);
         assert!(sun(WeatherKind::Rain) < sun(WeatherKind::Clear));
         assert!(sun(WeatherKind::Thunder) < sun(WeatherKind::Rain));
         assert!(sun(WeatherKind::Thunder) > 0.0);

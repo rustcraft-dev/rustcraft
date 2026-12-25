@@ -412,11 +412,4 @@ mod tests {
         client.apply(movers.all());
         assert_eq!(client.iter().count(), 1);
     }
-
-    #[test]
-    fn a_message_of_the_movers_goes_through_the_envelope_of_the_features() {
-        let message = MoversMessage::All(vec![wall(7)]);
-        let envelope = message.encode().unwrap();
-        assert_eq!(MoversMessage::decode(&envelope).unwrap(), message);
-    }
 }

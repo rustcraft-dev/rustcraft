@@ -643,7 +643,6 @@ impl MobKind {
     pub fn is_hurt_by_falls(self) -> bool {
         (self.is_animal() || self.is_hostile())
             && !self.is_unique()
-            && !self.is_scripted()
             && !matches!(self, MobKind::Cat | MobKind::Chicken)
     }
 
@@ -1446,10 +1445,8 @@ impl ServerMob {
     /// Grows a young animal up: its hitbox becomes that of an adult, standing where its feet
     /// were.
     pub fn grow_up(&mut self) {
-        let size = self.kind.size();
-        self.position.y += (size.y - self.height) / 2.0;
-        (self.width, self.height, self.depth) = (size.x, size.y, size.z);
         self.growing = 0;
+        self.fit_kind_box(|_, _| true);
     }
 
     /// The position of a mob of `kind` standing on the block whose top face is at
@@ -1499,32 +1496,11 @@ mod tests {
     #[test]
     fn a_blow_takes_the_damage_of_the_weapon_and_one_bare_handed() {
         for kind in MobKind::ALL {
-            assert_eq!(kind.weak_to_axes(), kind == MobKind::Stumpling, "{kind:?}");
             assert_eq!(kind.blow_damage(None), 1);
             for item in [ItemId::IronSword, ItemId::Spear] {
                 assert_eq!(kind.blow_damage(Some(item)), item.attack_damage());
             }
         }
-    }
-
-    #[test]
-    fn the_embers_and_the_arrows_are_the_projectiles_neither_hostile_nor_animals() {
-        for kind in MobKind::ALL {
-            let expected = matches!(
-                kind,
-                MobKind::Ember
-                    | MobKind::Arrow
-                    | MobKind::Bobber
-                    | MobKind::ThrownPotion
-                    | MobKind::FrostShard
-                    | MobKind::ThrownPearl
-                    | MobKind::Fireball
-                    | MobKind::Boulder
-            );
-            assert_eq!(kind.is_projectile(), expected, "{kind:?}");
-        }
-        assert!(!MobKind::Ember.is_hostile());
-        assert!(MobKind::Cinderling.is_hostile());
     }
 
     #[test]

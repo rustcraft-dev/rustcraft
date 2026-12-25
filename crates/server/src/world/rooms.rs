@@ -33,7 +33,8 @@ use shared::world::rooms::{
     air_fuel_ticks, generator_cell, is_air_generator, pump_cells, seals, Fill, Filling,
     AIR_PER_TICK,
 };
-use shared::world::{signal, BlockData, BlockId, ChunkMap, WorldRules};
+use shared::world::signal::{self, SIDES};
+use shared::world::{BlockData, BlockId, ChunkMap, WorldRules};
 use shared::TICKS_PER_SECOND;
 
 use super::data::ServerWorldMap;
@@ -426,16 +427,6 @@ fn is_regenerator(chunks: &ChunkMap, pos: IVec3) -> bool {
         .is_some_and(|b| b.id.power() == Some(PowerKind::Regenerator))
 }
 
-/// The six steps to the faces of a cell.
-const SIDES: [IVec3; 6] = [
-    IVec3::NEG_Y,
-    IVec3::Y,
-    IVec3::NEG_Z,
-    IVec3::Z,
-    IVec3::NEG_X,
-    IVec3::X,
-];
-
 /// A world tick of the rooms: see the module. Nothing while the rule `vacuum` is off, where
 /// every air is breathed.
 pub fn rooms_system(
@@ -629,12 +620,7 @@ fn burn(rooms: &mut Rooms, chunks: &mut ChunkMap, pos: IVec3, id: Option<RoomId>
         }
         if furnace.burn_left == 0 && !room.pressurised() {
             if let Some(ticks) = furnace.fuel.and_then(|fuel| air_fuel_ticks(fuel.item_id)) {
-                furnace.fuel = furnace.fuel.and_then(|fuel| {
-                    (fuel.nb > 1).then_some(shared::world::ItemStack {
-                        nb: fuel.nb - 1,
-                        ..fuel
-                    })
-                });
+                furnace.fuel = furnace.fuel.and_then(|fuel| fuel.one_less());
                 furnace.burn_left = ticks;
                 furnace.burn_total = ticks;
             }

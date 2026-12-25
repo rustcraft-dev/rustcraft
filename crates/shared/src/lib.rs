@@ -32,7 +32,9 @@ pub use features::{ActiveFeatures, WorldManifest};
 pub use park::ServerPark;
 pub use paths::*;
 // the base under this crate, by the paths the rest of the game names it
-pub use rc_core::{constants, gravity, markup, park, paths, perf, perf_scope, utils, web_files};
+pub use rc_core::{
+    atomic_write, constants, gravity, markup, park, paths, perf, perf_scope, utils, web_files,
+};
 pub use rustcraft_protocol::status;
 
 use players::game_mode::GameMode;

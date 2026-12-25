@@ -247,26 +247,6 @@ mod tests {
     /// The woods of `palette.ron`.
     const WOODS: [&str; 5] = ["oak", "spruce", "jungle", "willow", "acacia"];
 
-    /// The colours of `palette_dyes.ron`.
-    const COLOURS: [&str; 16] = [
-        "white",
-        "orange",
-        "magenta",
-        "light_blue",
-        "yellow",
-        "lime",
-        "pink",
-        "gray",
-        "light_gray",
-        "cyan",
-        "purple",
-        "blue",
-        "brown",
-        "green",
-        "red",
-        "black",
-    ];
-
     #[test]
     fn the_wooden_slab_and_stairs_of_old_worlds_load_as_those_of_oak() {
         use bincode::Options;
@@ -284,8 +264,6 @@ mod tests {
             ItemId::OakSlab,
             "{as_ron}"
         );
-        let old = ron::from_str::<ItemId>("WoodenSlab");
-        assert!(old.is_ok(), "{old:?}");
         assert_eq!(
             ron::from_str::<ItemId>("WoodenSlab").unwrap(),
             ItemId::OakSlab
@@ -368,7 +346,9 @@ mod tests {
 
     #[test]
     fn each_concrete_powder_hardens_into_the_concrete_of_its_colour() {
-        for color in COLOURS {
+        for color in DyeColor::ALL {
+            let dye = color.dye().name();
+            let color = dye.strip_suffix("_dye").unwrap();
             let block =
                 |name: String| BlockId::from_name(&name).unwrap_or_else(|| panic!("{name}"));
             assert_eq!(

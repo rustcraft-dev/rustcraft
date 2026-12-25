@@ -125,21 +125,6 @@ pub enum FarEnd {
 }
 
 impl FarEnd {
-    /// Where the shot lands, in the map.
-    pub fn at(&self) -> Vec3 {
-        match self {
-            FarEnd::Face { hit, .. } => *hit,
-            FarEnd::Ground { at, .. } => *at,
-        }
-    }
-
-    /// The way of the shot where it lands, in the map.
-    pub fn direction(&self) -> Vec3 {
-        match self {
-            FarEnd::Face { direction, .. } | FarEnd::Ground { direction, .. } => *direction,
-        }
-    }
-
     /// The chunk the shot lands in: the middle of those it needs (`END_REACH`).
     pub fn chunk(&self) -> IVec3 {
         let cell = match self {
@@ -387,7 +372,7 @@ pub fn snap(
 
 /// The face `face` of `cell` hit at `hit` along `direction`, at their one place on a round
 /// world: past the edge of a sheet, where the sheet it is on has them (`Globes::seam_of_cell`).
-fn canonical(
+pub(super) fn canonical(
     globes: &Globes,
     (cell, face): (IVec3, FaceDirection),
     hit: Vec3,
@@ -816,12 +801,7 @@ impl<'a> Tracer<'a> {
                     high = high.min(floor);
                 }
             }
-            if frame == Frame::Sun || high > low {
-                let (low, high) = if frame == Frame::Sun {
-                    (a, b)
-                } else {
-                    (low, high)
-                };
+            if high > low {
                 if let Some(hit) = self.chord(map(low), map(high), Ground::Open) {
                     let stop_at = low + hit.t;
                     path.add(frame, &[from, hit_point(&hit.stop)], stop_at - a);
@@ -945,7 +925,7 @@ impl<'a> Tracer<'a> {
             if exit >= long {
                 return None;
             }
-            let axis = least_axis(bounds);
+            let axis = bounds.min_position();
             t = bounds[axis];
             bounds[axis] += delta[axis];
             chunk[axis] += step[axis];
@@ -999,7 +979,7 @@ impl<'a> Tracer<'a> {
                     });
                 }
             }
-            axis = least_axis(bounds);
+            axis = bounds.min_position();
             t = bounds[axis];
             bounds[axis] += delta[axis];
             voxel[axis] += step[axis];
@@ -1084,17 +1064,6 @@ impl<'a> Tracer<'a> {
 fn hit_point(stop: &Stop) -> DVec3 {
     match stop {
         Stop::Block(_, at) | Stop::Ground(at) => *at,
-    }
-}
-
-/// The axis of the least of `bounds`.
-fn least_axis(bounds: DVec3) -> usize {
-    if bounds.x <= bounds.y && bounds.x <= bounds.z {
-        0
-    } else if bounds.y <= bounds.z {
-        1
-    } else {
-        2
     }
 }
 

@@ -23,6 +23,7 @@ use bevy::math::{IVec3, Vec3};
 
 use super::power::PowerCell;
 use super::rooms::{generator_cell, seals, Fill, Filling};
+use super::signal::SIDES;
 use super::{global_block_to_chunk_pos, BlockData, BlockId, ChunkMap};
 use crate::content::Behaviour;
 
@@ -72,16 +73,6 @@ pub fn room_cells(cell: &PowerCell) -> usize {
 pub fn keep_room(cell: &mut PowerCell, cells: usize) {
     cell.work = cells as u64;
 }
-
-/// The six steps to the faces of a cell.
-const SIDES: [IVec3; 6] = [
-    IVec3::NEG_Y,
-    IVec3::Y,
-    IVec3::NEG_Z,
-    IVec3::Z,
-    IVec3::NEG_X,
-    IVec3::X,
-];
 
 /// The room of a generator, as far as it is known.
 #[derive(Debug, Clone, Default)]

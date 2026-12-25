@@ -216,20 +216,12 @@ impl Furnace {
         };
         self.fuel = match fuel_remains(fuel.item_id) {
             Some(remains) => Some(stack(remains, 1)),
-            None => one_less(fuel),
+            None => fuel.one_less(),
         };
         self.burn_left = ticks;
         self.burn_total = ticks;
         true
     }
-}
-
-/// `stack` with an item less, `None` once it is empty.
-fn one_less(stack: ItemStack) -> Option<ItemStack> {
-    (stack.nb > 1).then_some(ItemStack {
-        nb: stack.nb - 1,
-        ..stack
-    })
 }
 
 #[cfg(test)]

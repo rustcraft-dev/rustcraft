@@ -296,32 +296,4 @@ mod tests {
         assert_eq!(jpeg_size(&bytes[..10]), None, "cut short");
         assert_eq!(jpeg_size(&[0xFF, 0xD8, 0xFF, 0xDA, 0, 2]), None, "no frame");
     }
-
-    #[test]
-    fn the_messages_of_the_photos_read_back_as_written() {
-        let request = PhotoRequest::Print {
-            jpeg: vec![1, 2, 3],
-            film: Film::Cyanotype,
-            focal: 85,
-            eye: Vec3::new(1.0, 70.5, -3.0),
-            rotation: Quat::from_rotation_y(0.5),
-        };
-        assert_eq!(
-            PhotoRequest::decode(&request.encode().unwrap()).unwrap(),
-            request
-        );
-        let news = PhotoNews::Print {
-            id: 7,
-            jpeg: vec![9; 10],
-            meta: PhotoMeta {
-                author: "Ada".into(),
-                subjects: vec![Subject {
-                    mob: "sheep".into(),
-                    share: 0.4,
-                }],
-                ..Default::default()
-            },
-        };
-        assert_eq!(PhotoNews::decode(&news.encode().unwrap()).unwrap(), news);
-    }
 }

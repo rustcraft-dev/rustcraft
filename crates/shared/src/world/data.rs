@@ -23,6 +23,14 @@ impl ItemStack {
         }
     }
 
+    /// The stack with an item less, `None` once it is empty.
+    pub fn one_less(self) -> Option<Self> {
+        (self.nb > 1).then_some(Self {
+            nb: self.nb - 1,
+            ..self
+        })
+    }
+
     /// Whether the items of `other` go on this stack, but for its room: the same item, of the
     /// same type, which one of the two would lose, such as where a crate of cargo goes.
     pub fn stacks_with(&self, other: &ItemStack) -> bool {

@@ -12,7 +12,7 @@ use shared::{
     messages::ItemRemoval,
     world::{
         logistics::{
-            conveyor_under, funnel_room, insert, step_funnel, working_funnel, CONVEYOR_SPEED,
+            conveyor_under, insert, room, step_funnel, working_funnel, CONVEYOR_SPEED,
             FUNNEL_TICKS, MAX_TRANSFERS,
         },
         to_global_pos, BlockId, ChunkMap, DroppedItemId, ItemStack, DROPPED_ITEM_SIZE,
@@ -189,7 +189,7 @@ fn pass_on(logistics: &Logistics, map: &mut ServerWorldMap) {
                 continue;
             };
             let stack = item.stack;
-            let room = funnel_room(&map.chunks, pos, &stack);
+            let room = room(&map.chunks, pos, &stack);
             if room == 0 {
                 continue;
             }

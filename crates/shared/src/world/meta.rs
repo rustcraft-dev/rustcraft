@@ -4,8 +4,6 @@
 //! repairs their `world.ron` (`crates/client/src/ui/menus/worlds.rs`).
 
 use std::collections::HashMap;
-use std::fs::File;
-use std::io::Write;
 use std::path::Path;
 
 use bevy::math::IVec3;
@@ -217,12 +215,5 @@ pub const TEMPORARY_SUFFIX: &str = ".tmp";
 /// Writes `contents` to `<path>.tmp`, syncs it, then renames it over `path`, so a crash
 /// leaves either the old file or the new one, never a truncated one.
 pub fn write_atomically(path: &Path, contents: &[u8]) -> std::io::Result<()> {
-    let mut tmp_name = path.as_os_str().to_owned();
-    tmp_name.push(TEMPORARY_SUFFIX);
-    let tmp_path = Path::new(&tmp_name);
-
-    let mut file = File::create(tmp_path)?;
-    file.write_all(contents)?;
-    file.sync_all()?;
-    std::fs::rename(tmp_path, path)
+    rc_core::atomic_write::write_atomically(path, contents, false)
 }

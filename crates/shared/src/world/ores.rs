@@ -24,6 +24,30 @@ pub struct Ore {
     pub chance: Chance,
 }
 
+const SLATE: Ore = Ore {
+    block: BlockId::Slate,
+    lowest: 5,
+    highest: 30,
+    attempts: 12,
+    cluster: (20, 27),
+    vein: (0, 0),
+    veins: 0.0,
+    only_stone: true,
+    chance: ALWAYS,
+};
+
+const LIMESTONE: Ore = Ore {
+    block: BlockId::Limestone,
+    lowest: 40,
+    highest: 100,
+    attempts: 8,
+    cluster: (20, 27),
+    vein: (0, 0),
+    veins: 0.0,
+    only_stone: true,
+    chance: ALWAYS,
+};
+
 /// The commonest first: a rarer ore is placed after, and wins a cell both claim.
 pub const ORES: [Ore; 8] = [
     Ore {
@@ -95,28 +119,8 @@ pub const ORES: [Ore; 8] = [
         chance: ALWAYS,
     },
     // Pockets of rock rather than ores
-    Ore {
-        block: BlockId::Slate,
-        lowest: 5,
-        highest: 30,
-        attempts: 12,
-        cluster: (20, 27),
-        vein: (0, 0),
-        veins: 0.0,
-        only_stone: true,
-        chance: ALWAYS,
-    },
-    Ore {
-        block: BlockId::Limestone,
-        lowest: 40,
-        highest: 100,
-        attempts: 8,
-        cluster: (20, 27),
-        vein: (0, 0),
-        veins: 0.0,
-        only_stone: true,
-        chance: ALWAYS,
-    },
+    SLATE,
+    LIMESTONE,
 ];
 
 /// The ores of a deep world, over its whole height: coal, copper and tin high, iron in the
@@ -196,28 +200,8 @@ pub const DEEP_ORES: [Ore; 8] = [
         only_stone: true,
         chance: ALWAYS,
     },
-    Ore {
-        block: BlockId::Slate,
-        lowest: 5,
-        highest: 30,
-        attempts: 12,
-        cluster: (20, 27),
-        vein: (0, 0),
-        veins: 0.0,
-        only_stone: true,
-        chance: ALWAYS,
-    },
-    Ore {
-        block: BlockId::Limestone,
-        lowest: 40,
-        highest: 100,
-        attempts: 8,
-        cluster: (20, 27),
-        vein: (0, 0),
-        veins: 0.0,
-        only_stone: true,
-        chance: ALWAYS,
-    },
+    SLATE,
+    LIMESTONE,
 ];
 
 /// The share of the attempts of an ore that are kept: `below` up to `rare_above`, `rare` over

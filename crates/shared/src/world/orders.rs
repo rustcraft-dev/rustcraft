@@ -11,6 +11,7 @@
 use bevy::math::{IVec2, IVec3, Vec3};
 use serde::{Deserialize, Serialize};
 
+use crate::players::inventory::take_from_inventory;
 use crate::players::Inventory;
 use crate::world::trade::held_count;
 use crate::world::{ItemId, MobKind};
@@ -294,22 +295,7 @@ impl Standing {
                 continue;
             }
             if let Task::Deliver { item, count } = order.task {
-                let mut left = count;
-                for slot in (0..crate::MAX_INVENTORY_SLOTS).rev() {
-                    let Some(stack) = inventory.inner.get_mut(&slot).filter(|s| s.item_id == item)
-                    else {
-                        continue;
-                    };
-                    let taken = stack.nb.min(left);
-                    stack.nb -= taken;
-                    left -= taken;
-                    if stack.nb == 0 {
-                        inventory.inner.remove(&slot);
-                    }
-                    if left == 0 {
-                        break;
-                    }
-                }
+                take_from_inventory(inventory, item, count);
             }
             self.reputation += order.reputation;
             handed.push(order);

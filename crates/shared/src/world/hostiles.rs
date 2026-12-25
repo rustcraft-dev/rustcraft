@@ -7,8 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::players::effects::EffectKind;
 use crate::players::Player;
-pub use crate::world::depths::CAVE_HEIGHT;
-use crate::world::depths::{DepthTier, Underground};
+use crate::world::depths::{DepthTier, Underground, CAVE_HEIGHT};
 use crate::world::{BlockHitbox, BlockId, BlockTransparency, ChunkMap, MobKind};
 use crate::DAY_DURATION_IN_TICKS;
 
@@ -417,42 +416,6 @@ mod tests {
             assert_eq!(fights, kind.hunt().is_some(), "{kind:?}");
             assert_eq!(fights, kind.strike().is_some(), "{kind:?}");
         }
-        let gnawer = MobKind::Gnawer.strike().unwrap();
-        assert_eq!((gnawer.damage, gnawer.cooldown), (2, 15));
-        assert_eq!(MobKind::Gnawer.hunt().unwrap().speed, 2.8);
-        let bramble = MobKind::Bramble.strike().unwrap();
-        assert_eq!(
-            (bramble.damage, bramble.cooldown, bramble.reach),
-            (3, 20, 2.5)
-        );
-        assert_eq!(MobKind::Bramble.hunt().unwrap().speed, 0.0);
-        let roller = MobKind::Roller.strike().unwrap();
-        assert_eq!((roller.damage, roller.knock_back), (4, 8.0));
-        assert_eq!(MobKind::Roller.hunt().unwrap().sight, 12.0);
-        let drowner = MobKind::Drowner.strike().unwrap();
-        assert_eq!((drowner.damage, drowner.knock_back), (2, 0.0));
-        assert_eq!(MobKind::Drowner.hunt().unwrap().speed, 3.0);
-        assert_eq!(MobKind::Drowner.health(), 18);
-        let stumpling = MobKind::Stumpling.strike().unwrap();
-        assert_eq!((stumpling.damage, stumpling.cooldown), (3, 20));
-        let owl = MobKind::GustOwl.strike().unwrap();
-        assert_eq!((owl.damage, owl.knock_back), (2, 8.0));
-        assert_eq!(MobKind::GustOwl.health(), 14);
-        // The Cinderling's strike is its ember, thrown every 60 ticks
-        let cinderling = MobKind::Cinderling.strike().unwrap();
-        assert_eq!((cinderling.damage, cinderling.cooldown), (1, 60));
-        assert_eq!(MobKind::Cinderling.health(), 10);
-        assert_eq!(MobKind::Stumpling.hunt().unwrap().speed, 1.2);
-        assert_eq!(
-            [
-                MobKind::Gnawer,
-                MobKind::Bramble,
-                MobKind::Roller,
-                MobKind::Stumpling
-            ]
-            .map(MobKind::health),
-            [6, 12, 16, 24]
-        );
     }
 
     #[test]

@@ -89,13 +89,12 @@ pub fn refund_charge(player: &mut Player, slot: u32) {
     let slot = match inventory.get(&slot) {
         Some(stack) if room(stack) => slot,
         _ => {
-            let mut slots: Vec<u32> = inventory
+            let first = inventory
                 .iter()
                 .filter(|(_, stack)| room(stack))
                 .map(|(slot, _)| *slot)
-                .collect();
-            slots.sort_unstable();
-            let Some(&first) = slots.first() else {
+                .min();
+            let Some(first) = first else {
                 return;
             };
             first
@@ -117,9 +116,6 @@ pub fn is_battery(world: &ChunkMap, cell: IVec3) -> bool {
 /// Charges the gun in `slot` of `player` from the battery at `battery`: as many charges as the
 /// gun has room for and the battery's energy pays, which it loses. Returns how many.
 pub fn charge_from(player: &mut Player, slot: u32, world: &mut ChunkMap, battery: IVec3) -> u32 {
-    if !is_battery(world, battery) {
-        return 0;
-    }
     let Some(stack) = player.inventory.inner.get_mut(&slot) else {
         return 0;
     };

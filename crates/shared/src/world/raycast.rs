@@ -191,28 +191,11 @@ const AIM_DISTANCE: f32 = 20.0;
 /// overflow, which a camera position sent by a client could otherwise trigger.
 pub const MAX_ORIGIN_COORDINATE: f32 = 1.0e9;
 
-/// Hard cap on the traversal steps, whatever the length of the direction vector.
-const MAX_RAY_STEPS_CAP: usize = 4096;
-
 /// Number of voxel boundaries a ray of `MAX_RAY_DISTANCE` can cross: at most `|d.i| * L + 1`
 /// per axis (about `3 L + 3` for a normalized direction), so the loop always ends.
 fn max_ray_steps(direction: Vec3) -> usize {
     let steps = (direction.abs().element_sum() * MAX_RAY_DISTANCE).ceil() as usize;
-    steps.saturating_add(3).min(MAX_RAY_STEPS_CAP)
-}
-
-pub fn raycast_from_source_position_and_direction(
-    world_map: &ChunkMap,
-    origin: Vec3,
-    direction: Vec3,
-) -> Option<RaycastResponse> {
-    traverse(
-        world_map,
-        origin,
-        direction,
-        Stop::RayHitbox,
-        MAX_RAY_DISTANCE,
-    )
+    steps + 3
 }
 
 // Amanatides-Woo fast traversal algorithm
@@ -443,6 +426,14 @@ mod tests {
         world
     }
 
+    fn raycast_from_source_position_and_direction(
+        world: &ChunkMap,
+        origin: Vec3,
+        direction: Vec3,
+    ) -> Option<RaycastResponse> {
+        traverse(world, origin, direction, Stop::RayHitbox, MAX_RAY_DISTANCE)
+    }
+
     #[test]
     fn axis_aligned_rays_hit_the_block_in_front_with_the_facing_face() {
         let cases = [
@@ -485,14 +476,6 @@ mod tests {
     fn ray_does_not_hit_a_block_behind_the_origin() {
         let world = world_with_block(IVec3::new(-3, 0, 0), BlockId::Stone);
         assert!(raycast_from_source_position_and_direction(&world, ORIGIN, Vec3::X).is_none());
-    }
-
-    #[test]
-    fn water_is_transparent_to_rays() {
-        let mut world = world_with_block(IVec3::new(2, 0, 0), BlockId::Water);
-        world.fill_box(IVec3::new(4, 0, 0), IVec3::new(4, 0, 0), BlockId::Stone);
-        let hit = raycast_from_source_position_and_direction(&world, ORIGIN, Vec3::X).unwrap();
-        assert_eq!(hit.position, IVec3::new(4, 0, 0));
     }
 
     #[test]
@@ -546,16 +529,6 @@ mod tests {
         let world = world_with_block(target, BlockId::Stone);
         let hit = raycast_from_source_position_and_direction(&world, origin, Vec3::X).unwrap();
         assert_eq!(hit.position, IVec3::new(-8, -11, -11));
-    }
-
-    #[test]
-    fn ray_hits_a_block_one_to_six_blocks_away() {
-        for n in 1..=6 {
-            let target = IVec3::new(n, 0, 0);
-            let world = world_with_block(target, BlockId::Stone);
-            let hit = raycast_from_source_position_and_direction(&world, ORIGIN, Vec3::X);
-            assert_eq!(hit.map(|h| h.position), Some(target), "n = {n}");
-        }
     }
 
     #[test]

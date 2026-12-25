@@ -218,8 +218,7 @@ pub fn landing_spot(chunks: &ChunkMap, at: Vec3, hit: PearlHit, half: Vec3) -> O
     let rises = (0..=reach).flat_map(|k| [k, -k]).skip(1);
     for away in 0..=reach / 2 {
         let from = wished + back * (away as f32 * ROOM_STEP);
-        let candidates = std::iter::once(0).chain(rises.clone());
-        for rise in candidates {
+        for rise in rises.clone() {
             let centre = from + Vec3::Y * (rise as f32 * ROOM_STEP);
             if fits(centre) {
                 return Some(centre);

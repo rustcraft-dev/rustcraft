@@ -13,6 +13,7 @@ use bevy::math::IVec3;
 use super::blocks::BlockHitbox;
 use super::palette::Form;
 use super::power::state::LIVE;
+use super::signal::SIDES;
 use super::{global_block_to_chunk_pos, BlockData, BlockId, ChunkMap, ItemId};
 
 /// The most cells a room holds out of a station (`room_limit`): a fill that reaches more is
@@ -26,16 +27,6 @@ pub const MAX_STATION_ROOM: usize = 32_768;
 /// The cells' worth of air an air generator adds to its room per tick while it burns, and a
 /// pump moves per tick while the signal powers it: 40 a second.
 pub const AIR_PER_TICK: f32 = 2.0;
-
-/// The six steps to the faces of a cell, in a fixed order.
-const SIDES: [IVec3; 6] = [
-    IVec3::NEG_Y,
-    IVec3::Y,
-    IVec3::NEG_Z,
-    IVec3::Z,
-    IVec3::NEG_X,
-    IVec3::X,
-];
 
 /// Whether `block` keeps the air in: a whole block by its collision (glass among them), a pane
 /// of glass, or a door, a trapdoor or a fence gate shut. Slabs, stairs, torches, ladders,

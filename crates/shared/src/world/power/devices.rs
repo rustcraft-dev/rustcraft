@@ -136,16 +136,15 @@ pub(super) struct DeviceState {
     pub(super) job: Option<DrillJob>,
 }
 
-impl DeviceState {
-    fn new(status: PowerStatus) -> Self {
-        Self {
-            status,
-            rates: VecDeque::new(),
-            seen: None,
-            live: None,
-            job: None,
-        }
-    }
+/// The state of the device at `pos`, idle until something is noted of it.
+fn device_state(devices: &mut HashMap<IVec3, DeviceState>, pos: IVec3) -> &mut DeviceState {
+    devices.entry(pos).or_insert_with(|| DeviceState {
+        status: PowerStatus::Idle,
+        rates: VecDeque::new(),
+        seen: None,
+        live: None,
+        job: None,
+    })
 }
 
 /// What a free producer reads of the blocks around it. It is read again only every
@@ -166,9 +165,7 @@ pub(super) enum Surroundings {
 
 /// Notes what the device at `pos` did this step: its status, and what it gave (+) or took (−).
 fn record(devices: &mut HashMap<IVec3, DeviceState>, pos: IVec3, status: PowerStatus, rate: i64) {
-    let device = devices
-        .entry(pos)
-        .or_insert_with(|| DeviceState::new(status));
+    let device = device_state(devices, pos);
     device.status = status;
     push_window(&mut device.rates, rate);
 }
@@ -184,9 +181,7 @@ fn surroundings(
     tick: u64,
     aboard: Option<&Aboard>,
 ) -> Surroundings {
-    let device = devices
-        .entry(pos)
-        .or_insert_with(|| DeviceState::new(PowerStatus::Idle));
+    let device = device_state(devices, pos);
     if let Some((seen, until)) = device.seen {
         if tick < until {
             return seen;
@@ -224,9 +219,6 @@ fn surroundings(
 /// How long a free producer at `pos` that looks at its surroundings every `every` ticks waits
 /// after its first look: 1 to `every` ticks, from a hash of its place.
 fn first_wait(pos: IVec3, every: u64) -> u64 {
-    if every == 0 {
-        return 0;
-    }
     let column = (u64::from(pos.x as u32) << 32) | u64::from(pos.z as u32);
     1 + splitmix64(splitmix64(column) ^ u64::from(pos.y as u32)) % every
 }
@@ -246,7 +238,7 @@ fn free_offer(
         Surroundings::Sky(false) => 0,
         Surroundings::Sky(true) => scaled(match sun.space {
             Some(light) => VOID_SUN_FACTOR * light * sun.up,
-            None => sun_factor(sun.daylight, ctx.weather, true) * sun.up,
+            None => sun_factor(sun.daylight, ctx.weather) * sun.up,
         }),
         Surroundings::Rotor { blocked: true } => 0,
         Surroundings::Rotor { blocked: false } => scaled(wind_factor(pos, ctx.weather, ctx.day)),
@@ -542,11 +534,7 @@ pub(super) fn settle_too_big(world: &mut ChunkMap, net: &mut Net, tick: u64) {
                 _ => {}
             }
         }
-        net.live = Some(Live {
-            on: false,
-            last_flow: tick,
-            since: None,
-        });
+        net.live = Some(Live::start(false, tick));
         set_cables(world, net, false);
     }
 }
@@ -715,9 +703,7 @@ pub(super) fn step_net(
         let want = match block.id.power() {
             Some(PowerKind::Induction) => induction_want(world, pos, &block, stopped),
             Some(PowerKind::Drill) => {
-                let device = devices
-                    .entry(pos)
-                    .or_insert_with(|| DeviceState::new(PowerStatus::Idle));
+                let device = device_state(devices, pos);
                 let found = drill_job(world, pos, &block, ctx, &mut device.job);
                 let want = drill_want(world, pos, &block, &found, stopped);
                 job = Some(found);
@@ -813,11 +799,13 @@ pub(super) fn step_net(
             // it burnt the vehicle's tank, lit while it gives by the rule of the cables: a drive
             // that comes and goes does not make it blink
             effects.burnt += used;
-            let device = devices
-                .entry(pos)
-                .or_insert_with(|| DeviceState::new(PowerStatus::Idle));
             let lit = block.id == BlockId::LitCombustionGenerator;
-            let id = if follow_live(&mut device.live, ctx.tick, used > 0, lit) {
+            let id = if follow_live(
+                &mut device_state(devices, pos).live,
+                ctx.tick,
+                used > 0,
+                lit,
+            ) {
                 BlockId::LitCombustionGenerator
             } else {
                 BlockId::CombustionGenerator
@@ -864,12 +852,7 @@ pub(super) fn step_net(
                 cell.energy -= used;
             }
         }
-        let device = devices
-            .entry(pos)
-            .or_insert_with(|| DeviceState::new(PowerStatus::Idle));
-        let lit = block.level & state::LIVE != 0;
-        let on = follow_live(&mut device.live, ctx.tick, used > 0, lit);
-        set_state(world, pos, block, state::LIVE, on);
+        show_live(world, devices, pos, block, state::LIVE, ctx.tick, used > 0);
         let status = if stopped {
             PowerStatus::StoppedBySignal
         } else if !plugged {
@@ -895,9 +878,6 @@ pub(super) fn step_net(
         match block.id.power() {
             Some(PowerKind::Induction) => induce(world, pos, block, want, got),
             Some(PowerKind::Drill) => {
-                let device = devices
-                    .entry(pos)
-                    .or_insert_with(|| DeviceState::new(PowerStatus::Idle));
                 dig(
                     world,
                     pos,
@@ -905,37 +885,33 @@ pub(super) fn step_net(
                     job,
                     got,
                     ctx.tick,
-                    &mut device.live,
+                    &mut device_state(devices, pos).live,
                     effects,
                 );
             }
             Some(PowerKind::Tesla) => charge_coil(world, pos, block, got, stopped, effects),
             Some(PowerKind::Regenerator) => {
                 regen::deliver(world, pos, got);
-                let device = devices
-                    .entry(pos)
-                    .or_insert_with(|| DeviceState::new(PowerStatus::Idle));
-                let lit = block.level & state::WORKING != 0;
-                let on = follow_live(&mut device.live, ctx.tick, got > 0, lit);
-                set_state(world, pos, block, state::WORKING, on);
+                show_live(
+                    world,
+                    devices,
+                    pos,
+                    block,
+                    state::WORKING,
+                    ctx.tick,
+                    got > 0,
+                );
             }
             // what it got goes into its plug's buffer
             Some(PowerKind::Socket) => {
                 if got > 0 {
                     effects.socketed.push((pos, got));
                 }
-                let device = devices
-                    .entry(pos)
-                    .or_insert_with(|| DeviceState::new(PowerStatus::Idle));
-                let lit = block.level & state::LIVE != 0;
-                let on = follow_live(&mut device.live, ctx.tick, got > 0, lit);
-                set_state(world, pos, block, state::LIVE, on);
+                show_live(world, devices, pos, block, state::LIVE, ctx.tick, got > 0);
             }
             // its curtains hold the air while it gets at least half of what it asks
             Some(PowerKind::Curtain) => {
-                let device = devices
-                    .entry(pos)
-                    .or_insert_with(|| DeviceState::new(PowerStatus::Idle));
+                let device = device_state(devices, pos);
                 let lit = block.level & state::WORKING != 0;
                 let fed = got > 0 && got * 2 >= want;
                 let on = follow_live(&mut device.live, ctx.tick, fed, lit);
@@ -955,13 +931,8 @@ pub(super) fn step_net(
             }
             // it holds the air while it gets at least half of what it asks, as a module's
             Some(PowerKind::Field) => {
-                let device = devices
-                    .entry(pos)
-                    .or_insert_with(|| DeviceState::new(PowerStatus::Idle));
-                let lit = block.level & state::LIVE != 0;
                 let fed = got > 0 && got * 2 >= want;
-                let on = follow_live(&mut device.live, ctx.tick, fed, lit);
-                set_state(world, pos, block, state::LIVE, on);
+                show_live(world, devices, pos, block, state::LIVE, ctx.tick, fed);
             }
             // its vehicle's physics drives or pushes with it until the next tick
             Some(PowerKind::Motor | PowerKind::IonThruster | PowerKind::Pumps)
@@ -1246,6 +1217,22 @@ fn dig(
     let lit = block.level & state::WORKING != 0;
     let on = follow_live(live, tick, got > 0, lit);
     set_state(world, pos, block, state::WORKING, on);
+}
+
+/// Shows by `bit` of the level of `block`, the device at `pos`, that it works, by the rule of the
+/// cables (`follow_live`), after a tick it worked or not (`worked`).
+fn show_live(
+    world: &mut ChunkMap,
+    devices: &mut HashMap<IVec3, DeviceState>,
+    pos: IVec3,
+    block: BlockData,
+    bit: u8,
+    tick: u64,
+    worked: bool,
+) {
+    let lit = block.level & bit != 0;
+    let on = follow_live(&mut device_state(devices, pos).live, tick, worked, lit);
+    set_state(world, pos, block, bit, on);
 }
 
 /// Whether a device that shows it works by the rule of the cables, `live`, shows it after a tick

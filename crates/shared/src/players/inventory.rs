@@ -1247,7 +1247,11 @@ fn fill_crafting_grid(
 
 /// Takes `nb` `item` from the inventory, which holds them, the last slots of the backpack first
 /// and the hotbar last, and returns the type of the stacks they came from.
-fn take_from_inventory(inventory: &mut Inventory, item: ItemId, mut nb: u32) -> ItemType {
+pub(crate) fn take_from_inventory(
+    inventory: &mut Inventory,
+    item: ItemId,
+    mut nb: u32,
+) -> ItemType {
     let mut item_type = item.get_default_type();
     for slot in (0..MAX_INVENTORY_SLOTS).rev() {
         if nb == 0 {

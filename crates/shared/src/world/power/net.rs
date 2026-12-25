@@ -672,12 +672,8 @@ impl PowerSim {
         let held: Vec<(u64, u64)> = batteries
             .iter()
             .map(|&pos| {
-                let capacity = world
-                    .get_block(pos)
-                    .filter(|block| block.id.power() == Some(PowerKind::Battery))
-                    .map_or(0, |block| block.id.power_props().capacity);
-                let energy = world.power_cell(pos).map_or(0, |cell| cell.energy);
-                (energy.min(capacity), capacity - energy.min(capacity))
+                let (energy, capacity) = stored(world, pos);
+                (energy, capacity - energy)
             })
             .collect();
         let rooms: Vec<u64> = held.iter().map(|&(_, room)| room).collect();
@@ -706,9 +702,6 @@ impl PowerSim {
 
     /// Each hot rod cools a tick, and is a rod again once its `PowerCell::timer` is out.
     fn cool_rods(&mut self, world: &mut ChunkMap) {
-        if self.hot.is_empty() {
-            return;
-        }
         let hot: Vec<[i32; 3]> = self.hot.iter().copied().collect();
         for key in hot {
             let pos = IVec3::from_array(key);

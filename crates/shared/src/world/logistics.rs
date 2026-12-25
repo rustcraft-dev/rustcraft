@@ -53,11 +53,6 @@ pub fn working_funnel(world: &ChunkMap, pos: IVec3) -> Option<BlockData> {
     (block.id == BlockId::Funnel && block.level & state::LOCKED == 0).then_some(block)
 }
 
-/// Where a funnel passes its items on: the cell it points to.
-pub fn funnel_output(block: &BlockData) -> IVec3 {
-    facing(block)
-}
-
 /// Adds as much of `stack` as fits to `slot`: an empty slot takes it, a slot of the same item
 /// fills up. Returns what is left, if any.
 pub(crate) fn add_to(slot: &mut Option<ItemStack>, stack: ItemStack) -> Option<ItemStack> {
@@ -214,12 +209,8 @@ pub fn insert(
         1 => add_to(&mut furnace.fuel, stack),
         _ => {
             // a vial at a time
-            let left = (stack.nb > 1).then_some(ItemStack {
-                nb: stack.nb - 1,
-                ..stack
-            });
             furnace.output = Some(ItemStack { nb: 1, ..stack });
-            left
+            stack.one_less()
         }
     }
 }
@@ -263,25 +254,8 @@ pub fn extract_one(
 /// Takes one item of `slot`.
 fn take_one(slot: &mut Option<ItemStack>) -> Option<ItemStack> {
     let stack = (*slot)?;
-    *slot = (stack.nb > 1).then_some(ItemStack {
-        nb: stack.nb - 1,
-        ..stack
-    });
+    *slot = stack.one_less();
     Some(ItemStack { nb: 1, ..stack })
-}
-
-/// Whether the funnel at `pos` has room for all of `stack`.
-pub fn funnel_takes(world: &ChunkMap, pos: IVec3, stack: &ItemStack) -> bool {
-    world
-        .container(pos)
-        .is_some_and(|held| room_in(&held.slots[..FUNNEL_SLOTS], stack) >= stack.nb)
-}
-
-/// How many of `stack` the funnel at `pos` has room for.
-pub fn funnel_room(world: &ChunkMap, pos: IVec3, stack: &ItemStack) -> u32 {
-    world
-        .container(pos)
-        .map_or(0, |held| room_in(&held.slots[..FUNNEL_SLOTS], stack))
 }
 
 /// One turn of the funnel at `pos`: it passes one item to the block it points to, then takes one
@@ -291,7 +265,7 @@ pub fn step_funnel(world: &mut ChunkMap, pos: IVec3) -> usize {
         return 0;
     };
     let mut moves = 0;
-    let output = funnel_output(&block);
+    let output = facing(&block);
     let target = pos + output;
     let from_above = output == IVec3::NEG_Y;
     // the first stack the target takes one of
@@ -502,7 +476,6 @@ mod tests {
         for slot in 0..FUNNEL_SLOTS {
             world.container_mut(funnel).unwrap().slots[slot] = Some(stack(ItemId::Dirt, 64));
         }
-        assert!(!funnel_takes(&world, funnel, &stack(ItemId::Dirt, 1)));
         assert_eq!(
             insert(&mut world, funnel, stack(ItemId::Dirt, 1), true),
             Some(stack(ItemId::Dirt, 1))

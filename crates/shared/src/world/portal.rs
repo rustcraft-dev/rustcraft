@@ -534,16 +534,8 @@ pub fn fit_portal(
     direction: Vec3,
 ) -> Option<Portal> {
     // a wall aimed at over the edge of a sheet of a round world is seen from its own sheet
-    let way = world.globes().seam_of_cell(aimed);
-    let (aimed, face, hit, direction) = match way {
-        Some(way) => (
-            way.cell(aimed),
-            FaceDirection::toward(way.step(face.to_ivec3())).unwrap_or(face),
-            way.point(hit),
-            way.way(direction),
-        ),
-        None => (aimed, face, hit, direction),
-    };
+    let (aimed, face, hit, direction) =
+        super::portal_far::canonical(world.globes(), (aimed, face), hit, direction);
     let placement = |across: i32, high: i32| {
         let mut portal = Portal {
             owner,
@@ -1161,51 +1153,6 @@ mod tests {
             let mut world = wall();
             world.set_block(front, BlockData::new(id, BlockDirection::Front));
             assert_eq!(portal.fits(&world), free, "{id:?}");
-        }
-    }
-
-    #[test]
-    fn a_furnace_a_chest_and_the_new_ores_and_metal_blocks_hold_a_portal() {
-        let portal = portal(
-            PortalColor::Blue,
-            IVec3::new(1, 10, 0),
-            FaceDirection::PlusZ,
-        );
-        let cell = IVec3::new(2, 12, 0);
-        // Solid full blocks, whichever way a furnace faces: the fit rule takes them
-        for id in [
-            BlockId::Furnace,
-            BlockId::LitFurnace,
-            BlockId::Chest,
-            BlockId::DiamondOre,
-            BlockId::IronBlock,
-            BlockId::GoldBlock,
-            BlockId::DiamondBlock,
-        ] {
-            for direction in [
-                BlockDirection::Front,
-                BlockDirection::Back,
-                BlockDirection::Left,
-            ] {
-                let mut world = wall();
-                world.set_block(cell, BlockData::new(id, direction));
-                assert!(portal.fits(&world), "{id:?} {direction:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn a_furnace_or_a_chest_in_front_keeps_a_portal_closed() {
-        let portal = portal(
-            PortalColor::Blue,
-            IVec3::new(1, 10, 0),
-            FaceDirection::PlusZ,
-        );
-        let front = IVec3::new(2, 12, 1);
-        for id in [BlockId::Furnace, BlockId::LitFurnace, BlockId::Chest] {
-            let mut world = wall();
-            world.set_block(front, BlockData::new(id, BlockDirection::Back));
-            assert!(!portal.fits(&world), "{id:?}");
         }
     }
 

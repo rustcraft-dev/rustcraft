@@ -1432,17 +1432,11 @@ impl SignalSim {
         };
         let in_front = world.get_block(front).copied();
         let free = in_front.is_none_or(|b| b.id.is_replaceable() && !is_source(&b));
-        let one_less = |stack: ItemStack| {
-            (stack.nb > 1).then_some(ItemStack {
-                nb: stack.nb - 1,
-                ..stack
-            })
-        };
         let replaced = |item: ItemId| Some(super::stack(item, 1));
         // A seed or a sapling is planted on the soil in front, if it takes it
         let planted = super::logistics::planted(world, front, stack.item_id);
         let (left, placed) = match stack.item_id {
-            _ if planted.is_some() => (one_less(stack), planted),
+            _ if planted.is_some() => (stack.one_less(), planted),
             ItemId::WaterBucket | ItemId::LavaBucket if free => {
                 let liquid = if stack.item_id == ItemId::WaterBucket {
                     BlockId::Water
@@ -1466,7 +1460,7 @@ impl SignalSim {
                     stack: ItemStack { nb: 1, ..stack },
                     shot: matches!(item, ItemId::Arrow | ItemId::Bolt),
                 });
-                (one_less(stack), None)
+                (stack.one_less(), None)
             }
         };
         if let Some(placed) = placed {

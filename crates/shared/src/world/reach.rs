@@ -1155,13 +1155,7 @@ mod tests {
 
     #[test]
     fn the_approach_of_a_player_follows_how_fast_it_may_go() {
-        use crate::players::Player;
-        let mut player = Player::new(
-            1,
-            "PlayerOne".into(),
-            bevy::math::Vec3::ZERO,
-            Default::default(),
-        );
+        let mut player = standing_player();
         assert_eq!(approach_radius(&player), PORTAL_APPROACH_RADIUS);
         player.is_flying = true;
         player.is_sprinting = true;

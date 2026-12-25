@@ -239,9 +239,8 @@ fn rail_beside(world: &ChunkMap, pos: IVec3, side: IVec3) -> Option<(IVec3, i32)
 
 /// Places a rail of `id` at `pos`, laid along `facing` when no rail beside it gives it a way:
 /// it joins at most two rails beside it that lead to it or have a free end, turns those toward
-/// itself, and climbs toward one a block up. Returns its level; the neighbours are changed in
-/// `world`.
-pub fn place_rail(world: &mut ChunkMap, pos: IVec3, id: BlockId, facing: IVec3) -> u8 {
+/// itself, and climbs toward one a block up.
+pub fn place_rail(world: &mut ChunkMap, pos: IVec3, id: BlockId, facing: IVec3) {
     let curves = id == BlockId::Rail;
     // The rails beside that may join it, in the order north, south, west, east
     let mut joins: Vec<(IVec3, IVec3, i32)> = Vec::new();
@@ -312,7 +311,6 @@ pub fn place_rail(world: &mut ChunkMap, pos: IVec3, id: BlockId, facing: IVec3) 
             .map(|end| end.side)
             .find(|&kept| kept != back);
         let turned = match kept {
-            Some(kept) if kept == side => RailShape::straight(back, rise),
             Some(kept) if rail.id == BlockId::Rail && kept != -back => {
                 RailShape::joining(kept, back, None).expect("two sides")
             }
@@ -321,7 +319,6 @@ pub fn place_rail(world: &mut ChunkMap, pos: IVec3, id: BlockId, facing: IVec3) 
         let level = (rail.level & !SHAPE) | turned.level();
         world.set_block(at, BlockData { level, ..rail });
     }
-    own.level()
 }
 
 /// Whether the powered rail at `pos` receives the signal: itself, or a powered rail it is

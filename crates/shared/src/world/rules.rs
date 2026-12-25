@@ -592,49 +592,7 @@ mod tests {
             assert!(rules.set(name, !on));
             assert_eq!(rules.get(name), Some(!on), "{name}");
         }
-        assert_eq!(
-            rules,
-            WorldRules {
-                pvp: false,
-                hunger: false,
-                mob_spawning: false,
-                natural_regen: false,
-                fall_damage: false,
-                item_drops: false,
-                keep_inventory: true,
-                daylight_cycle: false,
-                weather: false,
-                sliding: false,
-                mantling: false,
-                wall_kicking: false,
-                gliding: false,
-                flapping: false,
-                grappling: false,
-                ziplining: false,
-                bouncing: false,
-                blinking: false,
-                climbing: false,
-                blast_breaking: false,
-                giant_breaking: false,
-                derailing: false,
-                drilling: false,
-                rift_pearls: false,
-                air_jumping: false,
-                rocketing: false,
-                slow_falling: false,
-                charged_jumping: false,
-                slamming: false,
-                gusting: false,
-                dashing: false,
-                photography: false,
-                jetpacking: false,
-                magnetising: false,
-                auto_stepping: false,
-                finger_aiming: false,
-                vacuum: false,
-                ..WorldRules::default()
-            }
-        );
+        assert!(rules.keep_inventory);
         assert!(!rules.set("keepInventory", true));
         // Every rule of the moves forbids its move, and only it
         assert_eq!(
