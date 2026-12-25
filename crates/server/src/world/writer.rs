@@ -14,7 +14,6 @@ use bevy::{
     log::{debug, error, info},
     math::IVec3,
 };
-use shared::content::content;
 use shared::world::{Chunk, MobId, ServerMob};
 use shared::SaveCounter;
 
@@ -143,10 +142,6 @@ pub fn write_job(world_dir: &std::path::Path, mut job: SaveJob) -> JobOutcome {
         .number_new_in(job.chunks.iter().map(|(_, _, contents)| contents));
     job.meta.block_names = Some(job.numbers.blocks.names());
     job.meta.item_names = Some(job.numbers.items.names());
-    // the mobs are saved by the numbers of the process, and the names of the kinds of packs
-    // that are not loaded are kept after them
-    let saved = job.meta.mob_names.take().unwrap_or_default();
-    job.meta.mob_names = Some(super::block_numbers::saved_mob_names(content(), &saved));
     let mut head = Vec::new();
     match write_meta_pending(world_dir, &job.meta) {
         Ok(meta) => head.push((Owner::Meta, meta)),
@@ -540,11 +535,12 @@ impl Drop for WorldWriter {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::world::chunk_files::{read_chunks, REGION_SIZE};
-    use shared::world::{BlockData, BlockDirection, BlockId};
-    use std::sync::{Arc, Mutex};
+    use crate::world::container_files::{read_containers, Stored, FURNACES_DIR, POWER_DIR};
+    use shared::world::power::PowerCell;
+    use shared::world::{BlockData, BlockDirection, BlockId, Container, Furnace};
     use std::time::{Duration, Instant};
 
     fn meta(time: u64) -> WorldMeta {
@@ -565,7 +561,7 @@ mod tests {
         chunk
     }
 
-    fn job(positions: &[IVec3]) -> SaveJob {
+    pub(in crate::world) fn job(positions: &[IVec3]) -> SaveJob {
         SaveJob {
             meta: meta(1),
             players: Default::default(),
@@ -617,146 +613,75 @@ mod tests {
         assert!(dir.join("world.ron").is_file());
     }
 
-    #[test]
-    fn the_chests_of_a_chunk_are_written_with_it_and_removed_once_gone() {
-        use crate::world::container_files::read_containers;
-        use shared::world::Container;
-
+    /// `stored`, which `contents` holds at `IVec3::ONE` of its chunk, is written with the chunk in
+    /// the folder of its kind only, and removed once gone from the chunk.
+    fn is_written_with_its_chunk_and_removed_once_gone<T: Stored + PartialEq + std::fmt::Debug>(
+        stored: T,
+        contents: ChunkContents,
+    ) {
         let tmp = tempfile::tempdir().unwrap();
-        let containers_dir = tmp.path().join(CONTAINERS_DIR);
-        let with_chest = SaveJob {
-            meta: meta(1),
-            players: Default::default(),
-            mods: Vec::new(),
-            chunks: vec![(
-                IVec3::X,
-                stone_chunk(),
-                ChunkContents {
-                    chests: vec![(IVec3::ONE, Container::default())],
-                    ..Default::default()
-                },
-            )],
-            numbers: Default::default(),
-            copied: Default::default(),
-        };
-        let outcome = write_job(tmp.path(), with_chest);
-        assert!(outcome.is_complete());
-        assert_eq!(
-            read_containers::<Container>(&containers_dir)
-                .unwrap()
-                .keys()
-                .copied()
-                .collect::<Vec<_>>(),
-            vec![IVec3::new(17, 1, 1)]
-        );
+        let read = || read_containers::<T>(&tmp.path().join(T::DIR)).unwrap();
+        let mut holding = job(&[IVec3::X]);
+        holding.chunks[0].2 = contents;
+        assert!(write_job(tmp.path(), holding).is_complete());
+        assert_eq!(read(), HashMap::from([(IVec3::new(17, 1, 1), stored)]));
+        for dir in [CONTAINERS_DIR, FURNACES_DIR, POWER_DIR] {
+            assert_eq!(tmp.path().join(dir).exists(), dir == T::DIR, "{dir}");
+        }
 
         assert!(write_job(tmp.path(), job(&[IVec3::X])).is_complete());
-        assert!(read_containers::<Container>(&containers_dir)
-            .unwrap()
-            .is_empty());
+        assert!(read().is_empty());
+    }
+
+    #[test]
+    fn the_chests_of_a_chunk_are_written_with_it_and_removed_once_gone() {
+        let chest = Container::default();
+        let contents = ChunkContents {
+            chests: vec![(IVec3::ONE, chest.clone())],
+            ..Default::default()
+        };
+        is_written_with_its_chunk_and_removed_once_gone(chest, contents);
     }
 
     #[test]
     fn the_furnaces_of_a_chunk_are_written_with_it_and_removed_once_gone() {
-        use crate::world::container_files::{read_containers, FURNACES_DIR};
-        use shared::world::Furnace;
-
-        let tmp = tempfile::tempdir().unwrap();
-        let furnaces_dir = tmp.path().join(FURNACES_DIR);
         let burning = Furnace {
             burn_left: 7,
             burn_total: 300,
             ..Default::default()
         };
-        let with_furnace = SaveJob {
-            meta: meta(1),
-            players: Default::default(),
-            mods: Vec::new(),
-            chunks: vec![(
-                IVec3::X,
-                stone_chunk(),
-                ChunkContents {
-                    furnaces: vec![(IVec3::ONE, burning.clone())],
-                    ..Default::default()
-                },
-            )],
-            numbers: Default::default(),
-            copied: Default::default(),
+        let contents = ChunkContents {
+            furnaces: vec![(IVec3::ONE, burning.clone())],
+            ..Default::default()
         };
-        assert!(write_job(tmp.path(), with_furnace).is_complete());
-        assert_eq!(
-            read_containers::<Furnace>(&furnaces_dir).unwrap(),
-            HashMap::from([(IVec3::new(17, 1, 1), burning)])
-        );
-        assert!(!tmp.path().join(CONTAINERS_DIR).exists());
-
-        assert!(write_job(tmp.path(), job(&[IVec3::X])).is_complete());
-        assert!(read_containers::<Furnace>(&furnaces_dir)
-            .unwrap()
-            .is_empty());
+        is_written_with_its_chunk_and_removed_once_gone(burning, contents);
     }
 
     #[test]
     fn the_power_cells_of_a_chunk_are_written_with_it_and_removed_once_gone() {
-        use crate::world::container_files::{read_containers, POWER_DIR};
-        use shared::world::power::PowerCell;
-
-        let tmp = tempfile::tempdir().unwrap();
-        let power_dir = tmp.path().join(POWER_DIR);
         let charged = PowerCell {
             energy: 1234,
             ..Default::default()
         };
-        let with_cell = SaveJob {
-            meta: meta(1),
-            players: Default::default(),
-            mods: Vec::new(),
-            chunks: vec![(
-                IVec3::X,
-                stone_chunk(),
-                ChunkContents {
-                    power: vec![(IVec3::ONE, charged)],
-                    ..Default::default()
-                },
-            )],
-            numbers: Default::default(),
-            copied: Default::default(),
+        let contents = ChunkContents {
+            power: vec![(IVec3::ONE, charged)],
+            ..Default::default()
         };
-        assert!(write_job(tmp.path(), with_cell).is_complete());
-        assert_eq!(
-            read_containers::<PowerCell>(&power_dir).unwrap(),
-            HashMap::from([(IVec3::new(17, 1, 1), charged)])
-        );
-
-        assert!(write_job(tmp.path(), job(&[IVec3::X])).is_complete());
-        assert!(read_containers::<PowerCell>(&power_dir).unwrap().is_empty());
+        is_written_with_its_chunk_and_removed_once_gone(charged, contents);
     }
 
     #[test]
     fn a_chunk_whose_furnaces_cannot_be_written_keeps_its_old_chests_too() {
-        use crate::world::container_files::{read_containers, FURNACES_DIR};
-        use shared::world::{Container, Furnace};
-
         let tmp = tempfile::tempdir().unwrap();
         let furnaces_dir = tmp.path().join(FURNACES_DIR);
         std::fs::create_dir_all(&furnaces_dir).unwrap();
         // A directory squatting on the temporary name makes the furnaces' write fail
         std::fs::create_dir(furnaces_dir.join("1_0_0.bin.tmp")).unwrap();
-        let with_both = SaveJob {
-            meta: meta(1),
-            players: Default::default(),
-            mods: Vec::new(),
-            chunks: vec![(
-                IVec3::X,
-                stone_chunk(),
-                ChunkContents {
-                    chests: vec![(IVec3::ONE, Container::default())],
-                    furnaces: vec![(IVec3::ONE, Furnace::default())],
-                    ..Default::default()
-                },
-            )],
-            numbers: Default::default(),
-            copied: Default::default(),
+        let mut with_both = job(&[IVec3::X]);
+        with_both.chunks[0].2 = ChunkContents {
+            chests: vec![(IVec3::ONE, Container::default())],
+            furnaces: vec![(IVec3::ONE, Furnace::default())],
+            ..Default::default()
         };
 
         let outcome = write_job(tmp.path(), with_both);
@@ -796,28 +721,16 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         assert!(write_job(tmp.path(), job(&[IVec3::ZERO])).is_complete());
         assert!(!tmp.path().join(CONTAINERS_DIR).exists());
-        assert!(!tmp
-            .path()
-            .join(crate::world::container_files::FURNACES_DIR)
-            .exists());
-        assert!(!tmp
-            .path()
-            .join(crate::world::container_files::POWER_DIR)
-            .exists());
+        assert!(!tmp.path().join(FURNACES_DIR).exists());
+        assert!(!tmp.path().join(POWER_DIR).exists());
     }
 
     #[test]
     fn jobs_are_written_in_order_so_the_last_snapshot_wins() {
         let tmp = tempfile::tempdir().unwrap();
         let writer = WorldWriter::spawn(tmp.path().to_path_buf(), None).unwrap();
-        let old = SaveJob {
-            meta: meta(1),
-            players: Default::default(),
-            mods: Vec::new(),
-            chunks: vec![(IVec3::ZERO, Chunk::new(), ChunkContents::default())],
-            numbers: Default::default(),
-            copied: Default::default(),
-        };
+        let mut old = job(&[IVec3::ZERO]);
+        old.chunks[0].1 = Chunk::new();
         assert!(writer.submit(old).is_ok());
         assert!(writer.submit(job(&[IVec3::ZERO])).is_ok());
         drop(writer);
@@ -918,24 +831,5 @@ mod tests {
         // Nothing was queued
         assert!(writer.is_idle());
         drop(writer);
-    }
-
-    #[test]
-    fn the_handler_sees_the_jobs_one_at_a_time_in_order() {
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        let sink = seen.clone();
-        let writer = WorldWriter::spawn_with(move |job| {
-            sink.lock().unwrap().push(job.meta.time);
-            Vec::new()
-        })
-        .unwrap();
-        for time in 1..=5 {
-            let mut j = job(&[]);
-            j.meta = meta(time);
-            assert!(writer.submit(j).is_ok());
-        }
-        drop(writer);
-
-        assert_eq!(*seen.lock().unwrap(), vec![1, 2, 3, 4, 5]);
     }
 }

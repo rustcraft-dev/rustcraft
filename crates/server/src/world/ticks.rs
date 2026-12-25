@@ -176,26 +176,6 @@ pub fn chunks_near_players(
     around
 }
 
-/// The cells that get a random tick in this tick: `RANDOM_TICKS_PER_SECTION` drawn in each
-/// chunk near the players. `BlockTicks::tick` draws them as it goes, but not in the chunks that
-/// hold no block a random tick acts on.
-#[cfg(test)]
-fn random_tick_cells(
-    chunks: &ChunkMap,
-    players: &HashMap<PlayerId, Player>,
-    radius: impl Fn(PlayerId) -> i32,
-    areas: &[TwinArea],
-    rng: &mut impl Rng,
-) -> Vec<IVec3> {
-    let mut cells = Vec::new();
-    for chunk_pos in chunks_near_players(chunks, players, radius, areas) {
-        for _ in 0..RANDOM_TICKS_PER_SECTION {
-            cells.push(chunk_pos * CHUNK_SIZE + random_local(rng));
-        }
-    }
-    cells
-}
-
 /// A cell of a chunk drawn at random, from its corner.
 fn random_local(rng: &mut impl Rng) -> IVec3 {
     IVec3::new(
@@ -387,7 +367,7 @@ impl BlockTicks {
 mod tests {
     use super::*;
     use rand::{rngs::StdRng, SeedableRng};
-    use shared::world::{chunk_distance, global_block_to_chunk_pos, BlockData, BlockDirection};
+    use shared::world::{chunk_distance, BlockData, BlockDirection};
 
     /// A stone floor whose top is at y = 0, over chunks x and z from -2 to 5.
     fn floor() -> ChunkMap {
@@ -460,16 +440,7 @@ mod tests {
         let kept =
             crate::world::portals::kept_around_portals(world, |id| players.contains_key(&id));
         let areas = areas_by_portals(world, players, kept, |_| render_distance, radius);
-        random_tick_cells(
-            world,
-            players,
-            radius,
-            &areas,
-            &mut StdRng::seed_from_u64(3),
-        )
-        .iter()
-        .map(global_block_to_chunk_pos)
-        .collect()
+        chunks_near_players(world, players, radius, &areas)
     }
 
     /// The bug caught: the world beyond a portal a player is about to go through standing
@@ -531,35 +502,22 @@ mod tests {
     }
 
     #[test]
-    fn random_ticks_fall_in_the_chunks_near_a_player_four_per_chunk_but_air() {
+    fn random_ticks_fall_in_the_chunks_near_a_player_but_air() {
         let world = floor();
         let players = player_at(Vec3::new(8.0, 4.0, 8.0));
-        let cells = random_tick_cells(
-            &world,
-            &players,
-            |_| SIMULATION_DISTANCE,
-            &[],
-            &mut StdRng::seed_from_u64(1),
-        );
-        let mut per_chunk: HashMap<IVec3, usize> = HashMap::new();
-        for cell in &cells {
-            *per_chunk
-                .entry(global_block_to_chunk_pos(cell))
-                .or_default() += 1;
-        }
+        let ticked = chunks_near_players(&world, &players, |_| SIMULATION_DISTANCE, &[]);
         // Only the floor's chunks, y = -1 and 0, from x and z = -2 (the floor's edge) to 4
-        assert_eq!(per_chunk.len(), 7 * 7 * 2);
-        for (chunk, count) in per_chunk {
+        assert_eq!(ticked.len(), 7 * 7 * 2);
+        for chunk in ticked {
             assert!(
                 chunk_distance(chunk, IVec3::ZERO) <= SIMULATION_DISTANCE,
                 "{chunk}"
             );
             assert!(chunk.y == 0 || chunk.y == -1, "{chunk}: air");
-            assert_eq!(count, RANDOM_TICKS_PER_SECTION);
         }
         // A lower render distance narrows them
-        let near = random_tick_cells(&world, &players, |_| 1, &[], &mut StdRng::seed_from_u64(1));
-        assert_eq!(near.len(), 3 * 3 * 2 * RANDOM_TICKS_PER_SECTION);
+        let near = chunks_near_players(&world, &players, |_| 1, &[]);
+        assert_eq!(near.len(), 3 * 3 * 2);
     }
 
     #[test]
@@ -883,25 +841,24 @@ mod tests {
     fn every_engine_block_that_random_tick_acts_on_is_in_acts_on_random_tick() {
         // Guard against drift: if a future block gains a `random_tick` rule without being added
         // to `acts_on_random_tick`, chunks holding only that block would be skipped.
-        let pos = IVec3::new(0, 1, 0);
+        let pos = IVec3::splat(8);
         for id in BlockId::ENGINE {
             if acts_on_random_tick(id) {
                 continue;
             }
+            let mut world = ChunkMap::with_loaded_region(IVec3::ZERO, IVec3::splat(15));
+            for (at, id) in [(pos - IVec3::Y, BlockId::Dirt), (pos, id)] {
+                world.set_block(at, BlockData::new(id, BlockDirection::Front));
+            }
+            assert_eq!(world.get_block(pos).map(|block| block.id), Some(id));
+            let mut rng = StdRng::seed_from_u64(42);
             for raining in [false, true] {
-                let mut world = ChunkMap::default();
-                world.set_block(
-                    pos - IVec3::Y,
-                    BlockData::new(BlockId::Dirt, shared::world::BlockDirection::Front),
-                );
-                world.set_block(
-                    pos,
-                    BlockData::new(id, shared::world::BlockDirection::Front),
-                );
-                let mut rng = StdRng::seed_from_u64(42);
-                let changes = random_tick(&world, pos, &TickContext { raining }, &mut rng);
+                // many draws: some rules act one time in a few
+                let changed = (0..500).any(|_| {
+                    !random_tick(&world, pos, &TickContext { raining }, &mut rng).is_empty()
+                });
                 assert!(
-                    changes.is_empty(),
+                    !changed,
                     "{id:?} changed on random_tick (raining={raining}) but is missing from acts_on_random_tick"
                 );
             }

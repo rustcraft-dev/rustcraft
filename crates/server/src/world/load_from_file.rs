@@ -1163,10 +1163,6 @@ mod tests {
             text.contains(&format!("format_version: {FORMAT_VERSION}")),
             "{text}"
         );
-        assert!(
-            text.contains("mob_names: Some("),
-            "version 8 lists the pack kinds: {text}"
-        );
         let numbers = SavedNumbers::open(again.block_names, again.item_names);
         assert_eq!(read(&numbers.blocks, IVec3::new(0, 4, 0)), chunk);
         let read_again =

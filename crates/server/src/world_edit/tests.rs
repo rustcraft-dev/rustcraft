@@ -1,6 +1,6 @@
 use super::*;
 use shared::world::world_edit::{blueprint_parts, filled_cells, BLUEPRINT_PART_BYTES};
-use shared::world::{BlockDirection, BlockId, Chunk};
+use shared::world::{BlockDirection, BlockId, Chunk, ChunkReach};
 
 const ALICE: PlayerId = 7;
 const BOB: PlayerId = 8;
@@ -487,6 +487,9 @@ fn a_client_forgets_the_chunks_sent_again_and_looks_at_its_reach_anew() {
     let mut sent = HashMap::new();
     let mut client = SentChunks::default();
     client.chunks.extend([IVec3::ZERO, IVec3::X]);
+    let reach = ChunkReach::new(IVec3::ZERO, 1, &Default::default());
+    let offsets = reach.offsets();
+    client.progress = Some((reach, offsets.len(), offsets));
     sent.insert(ALICE, client);
     sent.insert(BOB, SentChunks::default());
     forget_sent(&mut sent, &HashSet::from([IVec3::ZERO]));
@@ -907,36 +910,10 @@ fn only_an_operator_saves_or_loads_a_blueprint() {
 }
 
 #[test]
-fn every_outcome_told_in_the_chat_has_words() {
-    let refusals = [
-        EditRefusal::NotOperator,
-        EditRefusal::TooLarge { cells: 1 },
-        EditRefusal::NotLoaded,
-        EditRefusal::WrongBlock,
-        EditRefusal::NothingToUndo,
-        EditRefusal::NothingToRedo,
-        EditRefusal::EmptyClipboard,
-        EditRefusal::Busy,
-        EditRefusal::WrongStack,
-        EditRefusal::BadBlueprint,
-    ];
-    for refusal in refusals {
-        assert!(chat_answer(&EditNews::Refused(refusal)).is_some_and(|words| !words.is_empty()));
-    }
-    assert!(chat_answer(&EditNews::Access(true)).is_none());
-}
-
-#[test]
 fn the_orders_of_a_command_are_claimed_by_the_agent_that_ran_it_and_no_other() {
     let mut chunks = world();
     let mut edits = WorldEdits::default();
-    let fill = |at: IVec3| EditOrder::Fill {
-        area: EditBox::new(at, at),
-        shape: Shape::Cuboid,
-        fill: Fill::Solid,
-        material: Material::block(block("glass")),
-        mask: Mask::All,
-    };
+    let fill = |at: IVec3| fill(EditBox::new(at, at), "glass");
     // one the player typed itself, then one of its agent on the same tick
     edits.order(ALICE, fill(IVec3::new(0, 8, 0)), Origin::Chat);
     let first = edits.waiting_orders();

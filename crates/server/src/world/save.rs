@@ -536,6 +536,10 @@ mod tests {
                 shared::players::game_mode::GameMode::Creative
             );
             assert_eq!(meta.mobs.keys().copied().collect::<Vec<_>>(), [1]);
+            assert!(
+                meta.mob_names.is_some(),
+                "the kinds of the packs are listed"
+            );
         }
 
         #[test]

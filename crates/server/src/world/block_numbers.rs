@@ -904,7 +904,7 @@ mod tests {
             (6, mob_of(MobKind::Cow)),
         ]);
 
-        // saved with the pack, as `writer::write_job` lists the names
+        // saved with the pack, as `save::queue_save` lists the names
         let saved_names = saved_mob_names(&with_pack, &[]);
         assert_eq!(saved_names, ["a_moth", "b_moth"]);
         let meta = WorldMeta {

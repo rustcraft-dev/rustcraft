@@ -376,21 +376,7 @@ mod tests {
                 .chunk_positions()
                 .count() as i32
         };
-        assert!(writer
-            .submit(crate::world::writer::SaveJob {
-                meta: crate::world::format::WorldMeta::new(
-                    "w".into(),
-                    shared::world::WorldSeed(1),
-                    0,
-                    Default::default()
-                ),
-                players: Default::default(),
-                mods: Vec::new(),
-                chunks: Vec::new(),
-                numbers: Default::default(),
-                copied: Default::default(),
-            })
-            .is_ok());
+        assert!(writer.submit(crate::world::writer::tests::job(&[])).is_ok());
         app.insert_resource(writer);
 
         app.update();

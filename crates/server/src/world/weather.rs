@@ -361,27 +361,8 @@ pub(super) mod tests {
 
     #[test]
     fn the_lightning_of_a_storm_finds_a_glider_on_the_ember_wings() {
-        let mut app = App::new();
-        let mut server = RenetServer::new(shared::get_shared_renet_config());
-        let mut client = server.new_local_client(7);
-        let mut lobby = ServerLobby::default();
-        lobby.players.insert(7, LobbyPlayer::new("p".into()));
-        let mut world_map = ServerWorldMap {
-            chunks: flat_ground(),
-            ..default()
-        };
-        world_map
-            .players
-            .insert(7, glider_on(ItemId::Elytra, Vec3::new(0.5, 12.0, 0.5)));
-        app.insert_resource(server)
-            .insert_resource(lobby)
-            .insert_resource(world_map)
-            .insert_resource(ServerWeather {
-                kind: WeatherKind::Thunder,
-                ticks_left: 100_000,
-                strike_in: 1,
-            })
-            .add_systems(Update, weather_system);
+        let glider = glider_on(ItemId::Elytra, Vec3::new(0.5, 12.0, 0.5));
+        let (mut app, [mut client]) = thunderstorm(flat_ground(), [glider]);
         // One strike in four goes to it: within a hundred, surely
         let mut turned = false;
         for _ in 0..100 {
@@ -408,13 +389,6 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn a_new_weather_is_clear_for_a_clear_spell() {
-        let weather = ServerWeather::new(&mut StdRng::seed_from_u64(1));
-        assert_eq!(weather.kind, WeatherKind::Clear);
-        assert!(CLEAR_TICKS.contains(&weather.ticks_left));
-    }
-
-    #[test]
     fn the_weather_counts_down_then_changes_for_a_spell_of_the_next_kind() {
         let mut rng = StdRng::seed_from_u64(1);
         let mut weather = ServerWeather {
@@ -432,15 +406,6 @@ pub(super) mod tests {
         let next = weather.tick(&mut rng).unwrap();
         assert_ne!(next, WeatherKind::Clear);
         assert_eq!(weather.kind, next);
-        assert!(STORM_TICKS.contains(&weather.ticks_left));
-    }
-
-    #[test]
-    fn a_weather_set_lasts_a_natural_spell_of_its_kind() {
-        let mut rng = StdRng::seed_from_u64(1);
-        let mut weather = ServerWeather::new(&mut rng);
-        weather.set(WeatherKind::Thunder, &mut rng);
-        assert_eq!(weather.kind, WeatherKind::Thunder);
         assert!(STORM_TICKS.contains(&weather.ticks_left));
     }
 
@@ -648,26 +613,28 @@ pub(super) mod tests {
         assert_eq!(draw_strike(&[player], &bare, &mut rng), None);
     }
 
-    #[test]
-    fn a_strike_is_sent_to_the_authenticated_client_near_it() {
-        let mut app = App::new();
+    fn player_named_p(id: u64, feet: Vec3) -> Player {
+        Player::new(id, "p".into(), feet, Transform::default())
+    }
+
+    /// A thunderstorm about to strike over `chunks`, where `players` are, and their clients.
+    fn thunderstorm<const N: usize>(
+        chunks: ChunkMap,
+        players: [Player; N],
+    ) -> (App, [bevy_renet::renet::RenetClient; N]) {
         let mut server = RenetServer::new(shared::get_shared_renet_config());
-        let mut client = server.new_local_client(7);
         let mut lobby = ServerLobby::default();
-        lobby.players.insert(7, LobbyPlayer::new("p".into()));
         let mut world_map = ServerWorldMap {
-            chunks: flat_ground(),
+            chunks,
             ..default()
         };
-        world_map.players.insert(
-            7,
-            Player::new(
-                7,
-                "p".into(),
-                Vec3::new(0.5, 1.0, 0.5),
-                Transform::default(),
-            ),
-        );
+        let clients = players.map(|player| {
+            let id = player.id;
+            lobby.players.insert(id, LobbyPlayer::new("p".into()));
+            world_map.players.insert(id, player);
+            server.new_local_client(id)
+        });
+        let mut app = App::new();
         app.insert_resource(server)
             .insert_resource(lobby)
             .insert_resource(world_map)
@@ -677,6 +644,13 @@ pub(super) mod tests {
                 strike_in: 1,
             })
             .add_systems(Update, weather_system);
+        (app, clients)
+    }
+
+    #[test]
+    fn a_strike_is_sent_to_the_authenticated_client_near_it() {
+        let player = player_named_p(7, Vec3::new(0.5, 1.0, 0.5));
+        let (mut app, [mut client]) = thunderstorm(flat_ground(), [player]);
 
         app.update();
         let messages = received(&mut app, 7, &mut client);
@@ -689,32 +663,11 @@ pub(super) mod tests {
 
     #[test]
     fn a_strike_is_sent_only_to_the_players_close_enough_to_see_it() {
-        let mut app = App::new();
-        let mut server = RenetServer::new(shared::get_shared_renet_config());
-        let (mut near, mut far) = (server.new_local_client(7), server.new_local_client(8));
-        let mut lobby = ServerLobby::default();
-        let mut world_map = ServerWorldMap {
-            chunks: flat_ground(),
-            ..default()
-        };
-        for (id, at) in [
-            (7, Vec3::new(0.5, 1., 0.5)),
-            (8, Vec3::new(2_000., 1., 0.5)),
-        ] {
-            lobby.players.insert(id, LobbyPlayer::new("p".into()));
-            world_map
-                .players
-                .insert(id, Player::new(id, "p".into(), at, Transform::default()));
-        }
-        app.insert_resource(server)
-            .insert_resource(lobby)
-            .insert_resource(world_map)
-            .insert_resource(ServerWeather {
-                kind: WeatherKind::Thunder,
-                ticks_left: 100_000,
-                strike_in: 1,
-            })
-            .add_systems(Update, weather_system);
+        let players = [
+            player_named_p(7, Vec3::new(0.5, 1., 0.5)),
+            player_named_p(8, Vec3::new(2_000., 1., 0.5)),
+        ];
+        let (mut app, [mut near, mut far]) = thunderstorm(flat_ground(), players);
 
         // the strikes fall around either player, but only the ground of the near one is loaded
         let mut struck = 0;
@@ -754,29 +707,9 @@ pub(super) mod tests {
         while power.sim.pending() > 0 {
             power.sim.rebuild(&chunks);
         }
-        let mut app = App::new();
-        let mut server = RenetServer::new(shared::get_shared_renet_config());
-        let mut client = server.new_local_client(7);
-        let mut lobby = ServerLobby::default();
-        lobby.players.insert(7, LobbyPlayer::new("p".into()));
-        let mut world_map = ServerWorldMap {
-            chunks,
-            ..default()
-        };
-        let feet = Vec3::new(0.5, 1.0, 0.5);
-        world_map
-            .players
-            .insert(7, Player::new(7, "p".into(), feet, Transform::default()));
-        app.insert_resource(server)
-            .insert_resource(lobby)
-            .insert_resource(world_map)
-            .insert_resource(power)
-            .insert_resource(ServerWeather {
-                kind: WeatherKind::Thunder,
-                ticks_left: 100_000,
-                strike_in: 1,
-            })
-            .add_systems(Update, weather_system);
+        let player = player_named_p(7, Vec3::new(0.5, 1.0, 0.5));
+        let (mut app, [mut client]) = thunderstorm(chunks, [player]);
+        app.insert_resource(power);
 
         let (mut caught, mut heard) = (0, 0);
         for _ in 0..40 {

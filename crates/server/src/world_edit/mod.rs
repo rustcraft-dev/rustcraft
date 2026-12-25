@@ -460,22 +460,11 @@ fn chunk_parts(area: EditBox) -> impl Iterator<Item = (IVec3, IVec3)> {
 /// Whether every chunk the box meets is loaded, in its own place: an edit does not go over an edge
 /// of a round world (`shared::world::globe`).
 fn loaded(chunks: &ChunkMap, area: EditBox) -> bool {
-    let low = global_block_to_chunk_pos(&area.min);
-    let high = global_block_to_chunk_pos(&area.max);
-    (low.x..=high.x).all(|x| {
-        (low.y..=high.y)
-            .all(|y| (low.z..=high.z).all(|z| chunks.chunk(IVec3::new(x, y, z)).is_some()))
-    })
+    chunk_parts(area).all(|(low, _)| chunks.chunk(global_block_to_chunk_pos(&low)).is_some())
 }
 
 fn cell_tasks(area: EditBox, copy: usize) -> impl Iterator<Item = Task> {
     chunk_parts(area).map(move |(low, high)| Task::Cells { low, high, copy })
-}
-
-/// The box `placement` fills.
-fn placed_box(placement: &Placement) -> EditBox {
-    let (min, max) = placement.bounds();
-    EditBox::new(min, max)
 }
 
 impl WorldEdits {
@@ -585,7 +574,6 @@ impl WorldEdits {
         self.histories.retain(|id, _| here(*id));
         self.clipboards.retain(|id, _| here(*id));
         self.uploads.retain(|id, _| here(*id));
-        self.told.retain(|id, _| here(*id));
     }
 
     /// The edits `author` may undo and redo.
@@ -863,7 +851,8 @@ impl WorldEdits {
                     .cloned()
                     .ok_or(EditRefusal::EmptyClipboard)?;
                 let placement = Placement::new(at, turns, map.size);
-                let area = placed_box(&placement);
+                let (min, max) = placement.bounds();
+                let area = EditBox::new(min, max);
                 if !loaded(chunks, area) {
                     return Err(EditRefusal::NotLoaded);
                 }
