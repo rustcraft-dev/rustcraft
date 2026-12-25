@@ -45,7 +45,6 @@ use crate::ui::widgets::list::spawn_scrollbar_shown;
 use crate::ui::widgets::slot::{
     count_label, slot_gem, slot_node, SlotNumber, ENCHANTED_TINT, ICON_SIZE,
 };
-use crate::ui::widgets::sunken_bevel;
 use crate::ui::widgets::tabs::{spawn_tabs, TabChange, TabsOnArrows};
 use crate::visibility::shown_if;
 use crate::world::MaterialResource;
@@ -585,7 +584,7 @@ fn spawn_card(
                 ..slot_node()
             },
             BackgroundColor(theme::slot()),
-            sunken_bevel(),
+            theme::sunken_border(),
             Pickable::IGNORE,
             ChildOf(card),
             children![

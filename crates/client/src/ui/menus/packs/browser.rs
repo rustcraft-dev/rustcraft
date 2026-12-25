@@ -31,7 +31,6 @@ use crate::ui::widgets::dialog::{set_dialog_width, spawn_dialog, Dialog, DialogC
 use crate::ui::widgets::list::{
     card_words, spawn_list_card, spawn_scroll_list, CardSelected, WheelStep,
 };
-use crate::ui::widgets::raised_bevel;
 use crate::ui::widgets::segmented::{spawn_segmented, SegmentChange, Segmented};
 use crate::ui::widgets::switch::{switch, Switch, SwitchChange};
 use crate::ui::widgets::text_field::{spawn_text_field, value_of, Cancel, TextField};
@@ -255,7 +254,7 @@ pub fn spawn_pack_browser(
                 ..default()
             },
             BackgroundColor(theme::panel()),
-            raised_bevel(),
+            theme::panel_border(),
             ChildOf(body),
         ))
         .id();

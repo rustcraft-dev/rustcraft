@@ -187,11 +187,6 @@ fn sized(font: &TextFont, size: f32) -> TextFont {
     }
 }
 
-/// A raised bevel: the light edge on the top and the left.
-fn bevel() -> BorderColor {
-    theme::panel_border()
-}
-
 pub(crate) fn row(gap: f32) -> Node {
     Node {
         flex_direction: FlexDirection::Row,
@@ -218,7 +213,7 @@ pub(crate) fn card(
                 row_gap: px(theme::space_xs()),
                 ..default()
             },
-            bevel(),
+            theme::panel_border(),
             BackgroundColor(theme::panel()),
             ChildOf(parent),
         ))
@@ -359,7 +354,7 @@ pub fn setup_hud(
                 border: UiRect::all(px(2.0)),
                 ..row(theme::space_m())
             },
-            bevel(),
+            theme::panel_border(),
             BackgroundColor(theme::panel()),
             ChildOf(root),
         ))

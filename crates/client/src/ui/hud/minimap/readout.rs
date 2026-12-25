@@ -13,7 +13,6 @@ use crate::i18n::{tr, trf};
 use crate::player::CurrentPlayerMarker;
 use crate::ui::hud::flight::Motion;
 use crate::ui::theme;
-use crate::ui::widgets::raised_bevel;
 use crate::vehicles::pilot::Target;
 use crate::world::solar::{Sight, SolarSight};
 use crate::world::ClientWorldMap;
@@ -201,7 +200,7 @@ pub fn warn_of_the_heat(
         BorderColor::all(theme::danger().mix(&theme::accent(), glow))
     } else {
         *beat = 0.0;
-        raised_bevel()
+        theme::panel_border()
     };
     for mut border in &mut roots {
         border.set_if_neq(wanted);

@@ -57,7 +57,6 @@ use crate::ui::widgets::list::{
     cards_of, spawn_list_card, spawn_scroll_list, CardSelected, WheelStep,
 };
 use crate::ui::widgets::slot::SlotNumber;
-use crate::ui::widgets::sunken_bevel;
 use crate::ui::widgets::tabs::{spawn_tabs, TabChange, Tabs, TabsOnArrows};
 
 pub const WORKSHOP_TITLE: &str = "workshop.title";
@@ -368,7 +367,7 @@ fn spawn_workshop(
             ..default()
         },
         BackgroundColor(theme::slot()),
-        sunken_bevel(),
+        theme::sunken_border(),
         ChildOf(left),
     ));
     commands.spawn((

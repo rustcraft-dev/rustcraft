@@ -4,7 +4,6 @@
 use accesskit::Role;
 use bevy::{a11y::AccessibilityNode, prelude::*, ui::UiSystems};
 
-use super::sunken_bevel;
 use crate::ui::theme;
 
 /// The height of a progress bar, its bevel included.
@@ -40,7 +39,7 @@ pub fn progress_bar_filled(label: &str, fill: Color) -> impl Bundle {
             ..default()
         },
         BackgroundColor(theme::slot()),
-        sunken_bevel(),
+        theme::sunken_border(),
         children![(
             ProgressFill,
             Node {

@@ -4,7 +4,6 @@
 use bevy::prelude::*;
 
 use crate::ui::settings::InterfaceSettings;
-use crate::ui::theme;
 
 pub mod button;
 pub mod corner_button;
@@ -33,16 +32,6 @@ pub mod toast;
 pub mod tooltip;
 pub mod ui_targets;
 pub mod web_link;
-
-/// The border of a raised surface, a panel: `theme::panel_border`.
-pub(super) fn raised_bevel() -> BorderColor {
-    theme::panel_border()
-}
-
-/// The border of a recessed surface, a field or a slot: `theme::sunken_border`.
-pub(super) fn sunken_bevel() -> BorderColor {
-    theme::sunken_border()
-}
 
 /// Shows `node`, or takes it out of the layout.
 pub(crate) fn set_display(node: &mut Mut<Node>, shown: bool) {

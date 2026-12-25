@@ -55,7 +55,6 @@ use crate::ui::widgets::hints::Hint;
 use crate::ui::widgets::list::{
     card_words, spawn_list_card, spawn_scroll_list, CardSelected, WheelStep,
 };
-use crate::ui::widgets::raised_bevel;
 use crate::ui::widgets::tabs::{spawn_tabs, TabChange, Tabs};
 use crate::ui::widgets::text_field::text_field_focused;
 use crate::ui::widgets::toast::{show_toast, ToastKind};
@@ -493,7 +492,7 @@ fn show_notice(
                 ..default()
             },
             BackgroundColor(theme::panel()),
-            raised_bevel(),
+            theme::panel_border(),
             ChildOf(body),
             children![text(title, theme::font_l(), theme::text(), font)],
         ))
@@ -810,7 +809,7 @@ fn show_board(
                 ..default()
             },
             BackgroundColor(theme::panel()),
-            raised_bevel(),
+            theme::panel_border(),
             ChildOf(parts.body),
         ))
         .id();

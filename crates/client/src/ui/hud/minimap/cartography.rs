@@ -43,8 +43,8 @@ use crate::ui::widgets::dialog::{
     close_dialog, spawn_form_dialog, CloseRequest, Dialog, DialogSubmit,
 };
 use crate::ui::widgets::hints::Hint;
+use crate::ui::widgets::set_display;
 use crate::ui::widgets::text_field::{spawn_text_field, value_of, TextField};
-use crate::ui::widgets::{raised_bevel, set_display};
 use crate::world::solar::SolarSight;
 use crate::world::{BlockChanged, ChunkLoadEvent, ClientWorldMap};
 
@@ -317,7 +317,7 @@ fn spawn_held_map(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
             ..default()
         },
         BackgroundColor(Color::srgb_u8(0x8A, 0x6A, 0x3E)),
-        raised_bevel(),
+        theme::panel_border(),
         Pickable::IGNORE,
         DespawnOnExit(GameState::Game),
         children![(

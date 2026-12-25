@@ -56,6 +56,7 @@ use crate::ui::widgets::list::{
     ring_room, spawn_scroll_list, ScrollListParts, WheelStep, SCROLLBAR_WIDTH,
 };
 use crate::ui::widgets::segmented::{spawn_segmented, SegmentChange, Segmented};
+use crate::ui::widgets::set_display;
 use crate::ui::widgets::slider::{
     percent_label, spawn_slider, SliderField, SliderScale, SLIDER_STEP,
 };
@@ -63,7 +64,6 @@ use crate::ui::widgets::switch::{spawn_switch, SwitchChange};
 use crate::ui::widgets::text_field::{
     set_text, spawn_text_field, Cancel as FieldCancel, Submit, TextField,
 };
-use crate::ui::widgets::{raised_bevel, set_display, sunken_bevel};
 
 use super::interface::spawn_row;
 use super::{spawn_hints, CloseSettings, SettingsRoot};
@@ -926,7 +926,7 @@ fn spawn_key_slot(commands: &mut Commands, slot: KeySlot) -> Entity {
                 ..default()
             },
             BackgroundColor(theme::raise()),
-            raised_bevel(),
+            theme::panel_border(),
         ))
         .observe(slot_key)
         .observe(slot_click)
@@ -1095,11 +1095,11 @@ fn style_key_slots(
         } else if conflicting {
             BorderColor::all(theme::danger())
         } else if pressed {
-            sunken_bevel()
+            theme::sunken_border()
         } else if hovered.get() {
             BorderColor::all(theme::line_hover())
         } else {
-            raised_bevel()
+            theme::panel_border()
         };
         border.set_if_neq(edge);
     }

@@ -73,6 +73,7 @@ use crate::ui::widgets::list::{
     spawn_list_card_in_slot, spawn_scroll_list, CardSelected, WheelStep,
 };
 use crate::ui::widgets::segmented::{spawn_segmented, SegmentChange, Segmented};
+use crate::ui::widgets::set_display;
 use crate::ui::widgets::shortened::Shortened;
 use crate::ui::widgets::soft_keyboard::Keyboard;
 use crate::ui::widgets::switch::{switch, Switch, SwitchChange};
@@ -80,7 +81,6 @@ use crate::ui::widgets::tabs::{spawn_tabs, TabButton, TabChange, Tabs};
 use crate::ui::widgets::text_field::{
     spawn_text_field, value_of, Cancel, FieldError, Submit, TextField,
 };
-use crate::ui::widgets::{set_display, sunken_bevel};
 
 /// The width of the drawer, less in a window that is narrower.
 pub const DRAWER_WIDTH: f32 = 392.0;
@@ -829,7 +829,7 @@ fn build_host_foot(commands: &mut Commands, panel: Entity, font: &Handle<Font>) 
                 ..default()
             },
             BackgroundColor(theme::slot()),
-            sunken_bevel(),
+            theme::sunken_border(),
             ChildOf(panel),
         ))
         .id();
@@ -1824,7 +1824,7 @@ fn show_notice(
                 ..default()
             },
             BackgroundColor(theme::slot()),
-            sunken_bevel(),
+            theme::sunken_border(),
             ChildOf(body),
         ))
         .id();

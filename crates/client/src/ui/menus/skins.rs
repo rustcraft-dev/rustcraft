@@ -38,7 +38,7 @@ use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::hints::Hint;
 use crate::ui::widgets::list::{spawn_list_card, spawn_scroll_list, CardSelected, WheelStep};
-use crate::ui::widgets::{raised_bevel, set_display, sunken_bevel};
+use crate::ui::widgets::set_display;
 
 /// The title of the screen, and the label of the button, under the preview of the main menu, that opens it.
 pub const SKINS_TITLE: &str = "skins.title";
@@ -219,7 +219,7 @@ fn skins_setup(
                 ..default()
             },
             BackgroundColor(theme::panel()),
-            raised_bevel(),
+            theme::panel_border(),
             ChildOf(body),
         ))
         .id();
@@ -229,7 +229,7 @@ fn skins_setup(
             ..default()
         },
         BackgroundColor(theme::slot()),
-        sunken_bevel(),
+        theme::sunken_border(),
         ChildOf(pane),
         children![(
             SkinPreview,

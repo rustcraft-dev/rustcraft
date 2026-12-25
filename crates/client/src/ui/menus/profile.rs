@@ -36,7 +36,6 @@ use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::focus::{keep_focus_inside, release_focus};
 use crate::ui::widgets::hints::{hint_bar, Hint};
 use crate::ui::widgets::progress::{progress_bar_filled, ProgressBar};
-use crate::ui::widgets::sunken_bevel;
 use crate::ui::widgets::tabs::{spawn_tabs, TabButton, TabChange, Tabs, TabsOnArrows};
 
 /// The mark of a Braise level, before its number: a character of both fonts.
@@ -359,7 +358,7 @@ fn spawn_row(
                 ..default()
             },
             BackgroundColor(theme::slot()),
-            sunken_bevel(),
+            theme::sunken_border(),
             ChildOf(parent),
             children![
                 text(label, theme::font_m(), theme::muted(), font),
@@ -389,7 +388,7 @@ fn spawn_cell(
             ..default()
         },
         BackgroundColor(theme::slot()),
-        sunken_bevel(),
+        theme::sunken_border(),
         ChildOf(parent),
         children![
             text(label, theme::font_s(), theme::muted(), font),

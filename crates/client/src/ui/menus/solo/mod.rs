@@ -51,8 +51,8 @@ use crate::ui::widgets::hints::Hint;
 use crate::ui::widgets::list::{
     card_words, cards_of, spawn_list_card, spawn_scroll_list, CardSelected, WheelStep,
 };
+use crate::ui::widgets::set_display;
 use crate::ui::widgets::toast::{show_toast, ToastKind};
-use crate::ui::widgets::{raised_bevel, set_display, sunken_bevel};
 use dialogs::{
     open_cloud_conflict_dialog, open_delete_world_dialog, open_rename_dialog, WorldsChanged,
     NEW_WORLD_TITLE,
@@ -353,7 +353,7 @@ fn spawn_detail_pane(commands: &mut Commands, body: Entity, font: &Handle<Font>)
                 ..default()
             },
             BackgroundColor(theme::panel()),
-            raised_bevel(),
+            theme::panel_border(),
             ChildOf(body),
         ))
         .id();
@@ -467,7 +467,7 @@ fn thumbnail(seed: Option<u32>, side: f32) -> impl Bundle {
             ..default()
         },
         BackgroundColor(thumbnail_color(seed)),
-        sunken_bevel(),
+        theme::sunken_border(),
     )
 }
 

@@ -21,7 +21,6 @@ use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::UiDialog;
 use crate::ui::theme;
 use crate::ui::widgets::dialog::DIALOG_Z;
-use crate::ui::widgets::raised_bevel;
 
 /// The title of the card shown while the world is saved before quitting.
 pub const QUITTING_TITLE: &str = "quit.saving";
@@ -204,7 +203,7 @@ pub fn spawn_quitting_card(commands: &mut Commands, assets: &AssetServer) -> Ent
             ..default()
         },
         BackgroundColor(theme::panel()),
-        raised_bevel(),
+        theme::panel_border(),
         ChildOf(root),
         children![
             text(

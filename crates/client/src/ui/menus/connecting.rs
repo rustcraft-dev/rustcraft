@@ -26,7 +26,6 @@ use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::hints::{hint_bar, Hint};
 use crate::ui::widgets::progress::{progress_bar, ProgressBar};
-use crate::ui::widgets::raised_bevel;
 use crate::visibility::shown_if;
 use crate::world::arrival::{ArrivalCover, ARRIVAL_COVER_Z};
 
@@ -221,7 +220,7 @@ pub fn setup_connecting_card(
                 ..default()
             },
             BackgroundColor(theme::panel()),
-            raised_bevel(),
+            theme::panel_border(),
             ChildOf(centre),
         ))
         .id();

@@ -24,7 +24,7 @@ use bevy::{
     },
 };
 
-use super::{focus::FocusRing, raised_bevel, sunken_bevel};
+use super::focus::FocusRing;
 use crate::ui::theme;
 use crate::ui::widgets::set_display;
 
@@ -121,7 +121,7 @@ pub fn spawn_scroll_list(commands: &mut Commands, step: WheelStep) -> ScrollList
                 ..default()
             },
             BackgroundColor(theme::slot()),
-            sunken_bevel(),
+            theme::sunken_border(),
             ChildOf(frame),
         ))
         .id();
@@ -207,7 +207,7 @@ pub(crate) fn spawn_scrollbar_shown(
             ..default()
         },
         BackgroundColor(theme::slot()),
-        sunken_bevel(),
+        theme::sunken_border(),
         ChildOf(frame),
         children![(
             ScrollbarThumb {
@@ -216,7 +216,7 @@ pub(crate) fn spawn_scrollbar_shown(
             },
             Hovered::default(),
             BackgroundColor(theme::line()),
-            raised_bevel(),
+            theme::panel_border(),
         )],
     ));
 }
@@ -312,7 +312,7 @@ pub fn spawn_list_card_in_slot(
                 ..default()
             },
             BackgroundColor(theme::panel()),
-            raised_bevel(),
+            theme::panel_border(),
             ChildOf(slot),
         ))
         .id();
@@ -466,7 +466,7 @@ fn style_cards(
         } else if hovered.get() {
             BorderColor::all(theme::line_hover())
         } else {
-            raised_bevel()
+            theme::panel_border()
         };
         border.set_if_neq(edge);
     }

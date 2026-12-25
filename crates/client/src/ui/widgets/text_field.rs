@@ -16,7 +16,7 @@ use bevy::{
     ui::UiSystems,
 };
 
-use super::{focus::FocusRing, sunken_bevel};
+use super::focus::FocusRing;
 use crate::ui::theme;
 use crate::ui::widgets::set_display;
 use crate::visibility::shown_if;
@@ -107,7 +107,7 @@ pub fn spawn_text_field(commands: &mut Commands, field: &TextField) -> TextField
                 ..default()
             },
             BackgroundColor(theme::slot()),
-            sunken_bevel(),
+            theme::sunken_border(),
             ChildOf(root),
         ))
         .id();
@@ -363,7 +363,7 @@ fn show_errors(
         if let Ok(mut border) = borders.get_mut(parts.frame) {
             *border = match error.0 {
                 Some(_) => BorderColor::all(theme::danger()),
-                None => sunken_bevel(),
+                None => theme::sunken_border(),
             };
         }
         if let Some(message) = &error.0 {

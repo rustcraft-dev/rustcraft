@@ -29,8 +29,8 @@ use crate::ui::hud::mount::decimal;
 use crate::ui::theme;
 use crate::ui::widgets::button::{set_label, small_button, ButtonVariant};
 use crate::ui::widgets::segmented::{spawn_segmented, SegmentChange, Segmented};
+use crate::ui::widgets::set_display;
 use crate::ui::widgets::slider::{spawn_slider, SliderField, SliderScale};
-use crate::ui::widgets::{raised_bevel, set_display};
 use crate::vehicles::pilot::Pilot;
 use crate::world::solar::{Sight, SolarSight};
 use crate::world::vault_look::solar::ball::BallBakes;
@@ -430,7 +430,7 @@ fn spawn_views(commands: &mut Commands, assets: &AssetServer, map: &SystemMap, r
                 ..default()
             },
             BackgroundColor(theme::panel()),
-            raised_bevel(),
+            theme::panel_border(),
             ChildOf(pane),
         ))
         .id();
@@ -459,7 +459,7 @@ fn spawn_views(commands: &mut Commands, assets: &AssetServer, map: &SystemMap, r
                 ..default()
             },
             BackgroundColor(theme::panel()),
-            raised_bevel(),
+            theme::panel_border(),
             ChildOf(pane),
         ))
         .id();

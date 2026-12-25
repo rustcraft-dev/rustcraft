@@ -8,7 +8,6 @@ use accesskit::Role;
 use bevy::{a11y::AccessibilityNode, prelude::*, ui::UiSystems};
 
 use super::hints::key_cap;
-use super::raised_bevel;
 use crate::ui::theme;
 
 /// How long a toast shows.
@@ -161,7 +160,7 @@ fn spawn_toast(commands: &mut Commands, text: &str, kind: ToastKind) -> Entity {
             BackgroundColor(theme::panel()),
             BorderColor {
                 left: edge,
-                ..raised_bevel()
+                ..theme::panel_border()
             },
             Pickable::IGNORE,
             children![(

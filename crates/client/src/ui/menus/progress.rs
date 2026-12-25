@@ -11,7 +11,6 @@ use crate::ui::hud::progress::PlayerProgress;
 use crate::ui::theme;
 use crate::ui::widgets::list::{card_words, spawn_list_card, spawn_scroll_list, WheelStep};
 use crate::ui::widgets::slot::ICON_SIZE;
-use crate::ui::widgets::sunken_bevel;
 use crate::ui::widgets::tabs::{spawn_tabs, TabButton, TabChange, Tabs};
 use crate::world::MaterialResource;
 
@@ -292,7 +291,7 @@ fn spawn_statistics(
                 ..default()
             },
             BackgroundColor(theme::slot()),
-            sunken_bevel(),
+            theme::sunken_border(),
             ChildOf(panel),
             children![
                 text(

@@ -58,7 +58,7 @@ use crate::ui::widgets::hints::Hint;
 use crate::ui::widgets::list::{
     card_words, cards_of, spawn_list_card, spawn_scroll_list, CardSelected, WheelStep,
 };
-use crate::ui::widgets::{raised_bevel, set_display};
+use crate::ui::widgets::set_display;
 use crate::world::GraphicsSettings;
 use dialogs::{
     open_add_server_dialog, open_edit_server_dialog, open_remove_server_dialog, ServersChanged,
@@ -366,7 +366,7 @@ fn spawn_detail_pane(commands: &mut Commands, body: Entity, font: &Handle<Font>)
                 ..default()
             },
             BackgroundColor(theme::panel()),
-            raised_bevel(),
+            theme::panel_border(),
             ChildOf(body),
         ))
         .id();

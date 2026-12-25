@@ -16,7 +16,7 @@ use bevy::{
     ui_widgets::{Checkbox, ValueChange},
 };
 
-use super::{focus::FocusRing, sunken_bevel};
+use super::focus::FocusRing;
 use crate::ui::theme;
 
 /// A toggle switch built by `switch`, and its state. The `Checked` of the checkbox follows it.
@@ -159,7 +159,7 @@ fn switch_look(value: bool, hovered: bool, pressed: bool, disabled: bool) -> Swi
     };
     // a pressed knob sinks
     let knob_border = if pressed {
-        sunken_bevel()
+        theme::sunken_border()
     } else {
         BorderColor::all(knob)
     };

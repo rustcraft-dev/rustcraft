@@ -39,7 +39,6 @@ use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::debug::debug_font;
 use crate::ui::theme;
 use crate::ui::widgets::hints::Hint;
-use crate::ui::widgets::raised_bevel;
 use crate::ui::widgets::scroll::scroll_steps;
 use crate::visibility::shown_if;
 
@@ -231,7 +230,7 @@ pub fn spawn_world_map(
             },
             // what is not loaded, all around the world
             BackgroundColor(theme::slot()),
-            crate::ui::widgets::sunken_bevel(),
+            theme::sunken_border(),
             ChildOf(parent),
         ))
         .id();
@@ -314,7 +313,7 @@ pub fn spawn_world_map(
                 ..default()
             },
             BackgroundColor(theme::panel()),
-            raised_bevel(),
+            theme::panel_border(),
             Pickable::IGNORE,
             ChildOf(root),
         ))

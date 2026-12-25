@@ -24,7 +24,7 @@ use crate::ui::hud::flight::name_of;
 use crate::ui::hud::waiting_room::WaitingRoom;
 use crate::ui::settings::{InterfaceSettings, MinimapChoice};
 use crate::ui::theme;
-use crate::ui::widgets::{raised_bevel, set_display};
+use crate::ui::widgets::set_display;
 use crate::visibility::shown_if;
 use crate::world::solar::SolarSight;
 use crate::world::vault_look::solar::ball::BallBakes;
@@ -277,7 +277,7 @@ pub fn spawn_minimap(
                 ..default()
             },
             BackgroundColor(theme::panel()),
-            raised_bevel(),
+            theme::panel_border(),
             ChildOf(*column),
         ))
         .id();

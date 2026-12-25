@@ -224,11 +224,6 @@ fn inset() -> BorderColor {
     }
 }
 
-/// The raised edges of the plaque.
-fn raised() -> BorderColor {
-    theme::panel_border()
-}
-
 /// Spawns the wheel and the ready glyph, hidden.
 pub fn spawn_spell_wheel(mut commands: Commands, assets: Res<AssetServer>, icons: Res<GlyphIcons>) {
     let font: Handle<Font> = assets.load(FONT_PATH);
@@ -404,7 +399,7 @@ pub fn spawn_spell_wheel(mut commands: Commands, assets: Res<AssetServer>, icons
                 ..centred(Vec2::ZERO, PLAQUE)
             },
             BackgroundColor(theme::panel()),
-            raised(),
+            theme::panel_border(),
             BoxShadow::new(
                 Color::BLACK.with_alpha(0.45),
                 px(3.),
@@ -961,7 +956,7 @@ pub fn draw_spell_wheel(
             theme::panel().with_alpha(0.94),
             open,
         )));
-        let edge = raised();
+        let edge = theme::panel_border();
         border.set_if_neq(BorderColor {
             top: faded(edge.top, open),
             right: faded(edge.right, open),

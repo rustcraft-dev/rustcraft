@@ -10,7 +10,6 @@ use bevy::{
 
 use super::button::{ButtonVariant, ThemedButton};
 use super::focus::FocusRing;
-use super::raised_bevel;
 use crate::i18n::tr;
 use crate::ui::settings::{developer_mode, InterfaceSettings};
 use crate::ui::theme;
@@ -132,7 +131,7 @@ pub fn spawn_dev_pill(
                         align_items: AlignItems::Center,
                         ..default()
                     },
-                    raised_bevel(),
+                    theme::panel_border(),
                     BackgroundColor(theme::raise()),
                     ChildOf(pill),
                     children![(Text::new(*label), small.clone(), TextColor(theme::text()))],
