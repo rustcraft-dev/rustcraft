@@ -65,7 +65,7 @@ runs() {
     } > "$FAKE/actions_workflows_${name}_runs.json"
 }
 
-# jobs ID NAME:CONCLUSION... : the jobs of the run ID, without steps
+# jobs ID NAME:CONCLUSION... : the jobs of the run ID
 jobs() {
     local id=$1 job name conclusion sep=
     shift
@@ -73,27 +73,11 @@ jobs() {
         printf '{"jobs": ['
         for job in "$@"; do
             IFS=: read -r name conclusion <<< "$job"
-            printf '%s{"name": "%s", "conclusion": "%s", "steps": []}' "$sep" "$name" "$conclusion"
+            printf '%s{"name": "%s", "conclusion": "%s"}' "$sep" "$name" "$conclusion"
             sep=,
         done
         printf ']}\n'
     } > "$FAKE/actions_runs_${id}_jobs.json"
-}
-
-# legacy_jobs ID CONCLUSION: a run of ci.yml whose unit tests of the server gave CONCLUSION
-legacy_jobs() {
-    cat > "$FAKE/actions_runs_$1_jobs.json" << EOF
-{"jobs": [
-  {"name": "fmt", "conclusion": "success", "steps": []},
-  {"name": "clippy", "conclusion": "success", "steps": [{"name": "Run clippy", "conclusion": "success"}]},
-  {"name": "client-unit", "conclusion": "failure", "steps": []},
-  {"name": "shared-server", "conclusion": "failure", "steps": [
-    {"name": "Build the mods", "conclusion": "success"},
-    {"name": "Run the tests of shared and the Codex", "conclusion": "success"},
-    {"name": "Run the unit tests of the server", "conclusion": "$2"},
-    {"name": "Run the integration tests of the server", "conclusion": "success"}]}
-]}
-EOF
 }
 
 fresh() {
@@ -143,28 +127,6 @@ expect "a cancelled run is passed over" "would ask for update .* of ${C1:0:8}"
 fresh
 runs check.yml "20:$C2:queued:-"
 expect "nothing ended yet: it waits" "waiting ${C2:0:8} the CI has not ended"
-
-fresh
-runs ci.yml "5:$C2:completed:failure"
-legacy_jobs 5 success
-runs hub.yml
-runs docker-image.yml
-expect "before check.yml, the steps of ci.yml decide, the client left aside" "would ask for update .* of ${C2:0:8}"
-
-legacy_jobs 5 failure
-expect "before check.yml, a red step of the server is not deployed" "ci-red ${C2:0:8} .*Run the unit tests of the server: failure"
-
-legacy_jobs 5 success
-runs hub.yml "6:$C2:in_progress:-"
-expect "before check.yml, it waits for the workflow Hub" "waiting ${C2:0:8} hub.yml has not ended"
-
-fresh
-runs check.yml
-runs ci.yml "5:$C1:completed:success"
-legacy_jobs 5 success
-runs hub.yml
-runs docker-image.yml
-expect "Check without a run yet: the newest commit of ci.yml goes" "would ask for update .* of ${C1:0:8}"
 
 fresh
 expect "GitHub's API does not answer" "api-error - GitHub's API did not answer"

@@ -2093,7 +2093,7 @@ runs `ops/systemd/rustcraft-autoupdate.sh` every 5 minutes, which leaves the sam
 Hub, naming the commit to deploy (`{"id":…,"commit":…}`); the updater fast-forwards the checkout to
 that commit, which must be one of `main`'s, and goes on as for any update. Ship › Deploys lists
 these updates, asked by no one. Nothing is opened to GitHub, and GitHub holds no key of the
-machine: the machine asks (`git fetch`, and GitHub's public API for the CI's results, 4 requests
+machine: the machine asks (`git fetch`, and GitHub's public API for the CI's results, 2 requests
 a run at most, only when there is something to deploy).
 
 What it follows is `AUTO_TRACK`, in `/etc/default/rustcraft-update`:
@@ -2129,10 +2129,7 @@ With `AUTO_TRACK=main`, it asks for an update when all of these hold, and says w
 - the commit is that of the newest run of the workflow Check (`.github/workflows/check.yml`) on
   `main` that ended, and its job `deploy-ok` passed: the jobs of what the machine runs that the
   commit's diff called for (`fmt`, `clippy`, `shared-server`, `native-mods`, `hub`, `hub-admin`),
-  the client's left aside (`CHECK_JOB` in the script). A commit from before check.yml is read as it
-  was: the newest run of the workflow CI (`ci.yml`), the jobs `fmt` and `clippy` and the steps
-  of `shared-server` up to the server's integration tests (`LEGACY_CI_STEPS`), and the newest run
-  of Hub and of Docker Image at or before that commit (when newer than `built`);
+  the client's left aside (`CHECK_JOB` in the script);
 - no update failed on that commit or a newer one, and no rollback left it
   (`autoupdate.rejected`): after a failed update or a rollback, the machine waits for a newer
   commit, or an update asked by hand;

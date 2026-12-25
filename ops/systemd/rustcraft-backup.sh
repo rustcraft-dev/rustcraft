@@ -22,10 +22,7 @@ keep=${KEEP:-7}
 umask 077
 install -d -m 700 "$backups"
 dump=$backups/hub-$(date +%F).dump
-# the hub's folder: `apps/hub`, or `hub` in a tree from before the layout by role (2026-12-14)
-hub=$repo/apps/hub
-[[ -d $hub ]] || hub=$repo/hub
-docker compose -f "$hub/compose.yaml" exec -T db pg_dump -U hub -Fc \
+docker compose -f "$repo/apps/hub/compose.yaml" exec -T db pg_dump -U hub -Fc \
     --exclude-table-data='telemetry_sessions' --exclude-table-data='telemetry_batches' \
     --exclude-table-data='telemetry_seconds*' --exclude-table-data='telemetry_minutes' \
     --exclude-table-data='telemetry_events' --exclude-table-data='telemetry_snapshots' \

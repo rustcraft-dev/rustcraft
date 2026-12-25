@@ -25,7 +25,7 @@
 #     commit of the running images: a push of the client, the docs or the goldens alone deploys
 #     nothing;
 #   - AUTO_CI=0 (the test server's): the candidate is main itself, with no CI read: it goes on
-#     to the rejections and the worlds below, and the lines on Check and ci.yml do not apply;
+#     to the rejections and the worlds below, and the lines on Check do not apply;
 #   - the candidate is the commit of the newest run of the workflow Check (check.yml) on main
 #     that ended (cancelled runs, never started, are passed over); it must be newer than `built`
 #     and change something of `VPS_PATHS` since;
@@ -34,10 +34,6 @@
 #   - the job `deploy-ok` of that run passed: the jobs of what the machine runs that the diff
 #     called for (fmt, clippy, shared-server, native-mods, hub, hub-admin), not the client's: a
 #     red client does not hold the server back (check.yml);
-#   - before check.yml (no run of Check newer than `built`), as it was: the candidate is that of
-#     the newest run of the workflow CI (ci.yml) that ended, and the CI passed on what the
-#     machine runs, the jobs and steps of `LEGACY_CI_STEPS`, and the newest run of the workflows
-#     of `LEGACY_PATH_WORKFLOWS` at or before the candidate succeeded when newer than `built`;
 #   - worlds run (`rustcraft-realm-*`) and the update restarts the hub, which stops them: it
 #     waits for them to stop (10 minutes after their last player left), up to
 #     AUTO_MAX_DEFER_HOURS (6; 0 waits forever), then goes on: their servers save as they stop.
@@ -56,7 +52,7 @@
 # AUTO_MAX_DEFER_HOURS, AUTO_DEFER (0: never wait for the worlds, the test server's), AUTO_CI (0:
 # deploy main without waiting for its CI, the test server's; 1 when unset), STACK (the
 # stack whose worlds are counted, as the updater's: empty for the official server), GITHUB_REPO (rustcraft-dev/rustcraft), GITHUB_TOKEN (optional: the
-# API's 60 requests an hour without one are enough, a run asks 2 at most, 5 before check.yml).
+# API's 60 requests an hour without one are enough, a run asks 2 at most).
 set -euo pipefail
 
 repo=${REPO:-/srv/rustcraft-hub}
@@ -73,47 +69,29 @@ forge_root=${FORGE_ROOT:-/srv/rustcraft-forge}
 
 # What the machine runs is built from these paths: a push that changes none of them is not
 # deployed. Git pathspecs; keep them in step with the Dockerfiles (apps/hub/README.md, "Automatic
-# updates"). Each moved path is named at both places, the old and the new one (the tree's
-# reorganisations: `data/` into `assets/` and `games/`, `scripts/` into `tools/`, the Dockerfile
-# and `hub/deploy` into `deploy/`, `hub/admin` into `web/admin`; then the layout by role of
-# 2026-12-14: `server`, `shared` and `client` into `crates/`, `crates/modapi` and
-# `crates/minigame-kit` into `sdk/`, `hub` and `web` into `apps/`, `deploy` into `ops/`): this
-# script, once installed, must see the changes of either tree. A pathspec that names nothing is
-# no error.
+# updates"). A pathspec that names nothing is no error.
 VPS_PATHS=(
     # the image of the worlds (ops/docker/Dockerfile): the server, the crates it builds with, the
     # packs and their mods (the mod API and the kit of the mini-games)
-    server shared crates/server crates/shared crates/protocol crates/rc_core crates/rc_modhost
-    crates/modapi crates/minigame-kit sdk/modapi sdk/minigame-kit crates/habitants
-    vendor data/content data/network scripts/build-mods.sh Dockerfile .dockerignore
-    assets/content games tools/dev/build-mods.sh deploy/docker ops/docker
+    crates/server crates/shared crates/protocol crates/rc_core crates/rc_modhost
+    sdk/modapi sdk/minigame-kit crates/habitants vendor .dockerignore
+    assets/content games tools/dev/build-mods.sh ops/docker
     # the workspace's manifests, the lock, the toolchain and cargo's configuration
-    Cargo.toml Cargo.lock client/Cargo.toml crates/client/Cargo.toml crates/game/Cargo.toml
+    Cargo.toml Cargo.lock crates/client/Cargo.toml crates/game/Cargo.toml
     crates/codex/Cargo.toml crates/rc_audio/Cargo.toml crates/rc_perf/Cargo.toml
     .cargo rust-toolchain.toml
     # the hub, the realm agent and the web admin (apps/hub/Dockerfile, which copies the perf
     # viewer), Compose, the migrations, the catalogue of the network, and the updaters themselves
-    hub apps/hub tools/perf-viewer web/admin apps/web/admin deploy/systemd ops/systemd
+    apps/hub tools/perf-viewer apps/web/admin ops/systemd
     # what the admin builds with in the workspace of the sites (apps/web/README.md)
     apps/web/package.json apps/web/bun.lock apps/web/bunfig.toml 'apps/web/*/package.json'
     apps/web/config apps/web/ui apps/web/account/static/skins
     # what none of the images holds: the tests, the docs, the probe and the units installed by
     # hand (README.md), the hub's scripts of development, the perf viewer's local server
-    ':(exclude)server/tests' ':(exclude)server/examples' ':(exclude)shared/tests'
     ':(exclude)crates/server/tests' ':(exclude)crates/server/examples' ':(exclude)crates/shared/tests'
-    ':(exclude)hub/tests' ':(exclude)hub/scripts' ':(exclude)hub/probe'
-    ':(exclude)hub/secrets.example' ':(exclude)hub/realm-agent.example.toml'
-    ':(exclude)hub/.gitignore'
     ':(exclude)apps/hub/tests' ':(exclude)apps/hub/scripts' ':(exclude)apps/hub/probe'
     ':(exclude)apps/hub/secrets.example' ':(exclude)apps/hub/realm-agent.example.toml'
     ':(exclude)apps/hub/.gitignore' ':(exclude,glob)**/*.md' ':(exclude)tools/perf-viewer/serve.py'
-    ':(exclude,glob)hub/deploy/*.service' ':(exclude,glob)hub/deploy/*.timer'
-    ':(exclude,glob)hub/deploy/*.path' ':(exclude)hub/deploy/rustcraft-backup.sh'
-    ':(exclude)hub/deploy/rustcraft-docker-firewall.sh' ':(exclude)hub/deploy/probe-status.sh'
-    ':(exclude,glob)deploy/systemd/*.service' ':(exclude,glob)deploy/systemd/*.timer'
-    ':(exclude,glob)deploy/systemd/*.path' ':(exclude)deploy/systemd/rustcraft-backup.sh'
-    ':(exclude)deploy/systemd/rustcraft-docker-firewall.sh'
-    ':(exclude)deploy/systemd/probe-status.sh' ':(exclude)deploy/systemd/rustcraft-web-update.sh'
     ':(exclude,glob)ops/systemd/*.service' ':(exclude,glob)ops/systemd/*.timer'
     ':(exclude,glob)ops/systemd/*.path' ':(exclude)ops/systemd/rustcraft-backup.sh'
     ':(exclude)ops/systemd/rustcraft-docker-firewall.sh'
@@ -126,19 +104,6 @@ VPS_PATHS=(
 # means renaming it here, or nothing deploys (the log says the job is missing).
 CHECK_WORKFLOW=check.yml
 CHECK_JOB=deploy-ok
-
-# Before check.yml: the steps of `ci.yml` that checked what the machine runs, as `job/step`
-# (`job/*`: the whole job), and the workflows that ran only on the pushes of their paths, whose
-# newest run must have succeeded. Read only for a commit that no run of Check checked.
-LEGACY_CI_STEPS=(
-    'fmt/*'
-    'clippy/Run clippy'
-    'shared-server/Build the mods'
-    'shared-server/Run the tests of shared and the Codex'
-    'shared-server/Run the unit tests of the server'
-    'shared-server/Run the integration tests of the server'
-)
-LEGACY_PATH_WORKFLOWS=(hub.yml docker-image.yml)
 
 paused=$state/autoupdate.paused
 log=$state/autoupdate.log
@@ -187,7 +152,7 @@ api() {
 }
 
 # The runs of the workflow $1 on the branch, newest first: sha, status, conclusion, id.
-# Fails, silent, when the API does not answer or knows no such workflow (ci.yml once removed).
+# Fails, silent, when the API does not answer.
 runs_of() {
     local body
     body=$(api "actions/workflows/$1/runs?branch=$branch&event=push&per_page=30" 2> /dev/null) || return 1
@@ -209,29 +174,6 @@ if not found:
 result = found[0].get("conclusion")
 print("ok" if result == "success" else f"{wanted}: {result}")
 ' "$CHECK_JOB"
-}
-
-# Before check.yml: `ok`, or the first of LEGACY_CI_STEPS that did not succeed in the run $1 of CI.
-legacy_ci_verdict() {
-    api "actions/runs/$1/jobs?per_page=100" | python3 -c '
-import json, sys
-jobs = {job["name"]: job for job in json.load(sys.stdin)["jobs"]}
-for wanted in sys.argv[1:]:
-    name, step = wanted.split("/", 1)
-    job = jobs.get(name)
-    if job is None:
-        sys.exit(print(f"no job {name}"))
-    if step == "*":
-        result = job.get("conclusion")
-    else:
-        found = [s for s in job.get("steps", []) if s["name"] == step]
-        if not found:
-            sys.exit(print(f"no step \"{step}\" in {name}"))
-        result = found[0].get("conclusion")
-    if result != "success":
-        sys.exit(print(f"{wanted}: {result}"))
-print("ok")
-' "${LEGACY_CI_STEPS[@]}"
 }
 
 # The updater's status.json: id, state, kind, to, started_at, finished_at, reverted ("-" when
@@ -318,38 +260,11 @@ running_worlds() {
 }
 
 # Whether the update to $1 restarts the hub, which stops the worlds, as the updater installed
-# beside this script tells: one that does not know `--hub-files` always restarts it, and so
-# does a failure to tell.
+# beside this script tells; a failure to tell counts as a restart.
 restarts_hub() {
-    local updater code=0
-    updater=$(dirname "$0")/rustcraft-update.sh
-    grep -q -- '--hub-files' "$updater" 2> /dev/null || return 0
-    "$updater" --hub-files "$1" > /dev/null 2>&1 || code=$?
+    local code=0
+    "$(dirname "$0")/rustcraft-update.sh" --hub-files "$1" > /dev/null 2>&1 || code=$?
     ((code != 1))
-}
-
-# The newest run at or before $1 of the workflow $2, when newer than $3: `ok`, `waiting`, or
-# what failed.
-path_workflow() {
-    local candidate=$1 workflow=$2 built=$3 runs sha status conclusion id
-    runs=$(runs_of "$workflow") || {
-        echo "the API did not answer"
-        return
-    }
-    while read -r sha status conclusion id; do
-        [[ -n $sha ]] && at_or_before "$sha" "$candidate" || continue
-        if at_or_before "$sha" "$built"; then
-            echo ok
-        elif [[ $status != completed ]]; then
-            echo waiting
-        elif [[ $conclusion != success ]]; then
-            echo "$workflow on ${sha:0:8}: $conclusion"
-        else
-            echo ok
-        fi
-        return
-    done <<< "$runs"
-    echo ok
 }
 
 # The newest run of $1 (the lines of `runs_of`) that ended on a commit at or before $2: its
@@ -393,9 +308,8 @@ try:
     channel = json.load(open(sys.argv[1]))
 except Exception:
     sys.exit(1)
-withdrawn = {w if isinstance(w, str) else w.get("version") for w in channel.get("withdrawn") or []}
 for release in channel.get("releases") or []:
-    if release.get("version") in withdrawn or not release.get("commit"):
+    if not release.get("commit"):
         continue
     print(release["version"], release["commit"])
     break
@@ -416,8 +330,8 @@ write_tracking() {
 
 # The hub's migrations of $1 that $2 has not: what deploying $2 over $1 would drop.
 dropped_migrations() {
-    comm -23 <(git_ ls-tree --name-only "$1" apps/hub/migrations/ hub/migrations/ 2> /dev/null | xargs -rn1 basename | sort) \
-        <(git_ ls-tree --name-only "$2" apps/hub/migrations/ hub/migrations/ 2> /dev/null | xargs -rn1 basename | sort)
+    comm -23 <(git_ ls-tree --name-only "$1" apps/hub/migrations/ 2> /dev/null | xargs -rn1 basename | sort) \
+        <(git_ ls-tree --name-only "$2" apps/hub/migrations/ 2> /dev/null | xargs -rn1 basename | sort)
 }
 
 # AUTO_TRACK=stable: deploys the newest stable release, after the checks common to both tracks.
@@ -546,25 +460,14 @@ main() {
         return
     fi
 
-    # the candidate: the newest commit Check ended on; before check.yml, the newest CI ended on
-    local check_runs legacy_runs candidate='' ci_run='' legacy=''
-    check_runs=$(runs_of "$CHECK_WORKFLOW") || check_runs=
+    # the candidate: the newest commit Check ended on
+    local check_runs candidate='' ci_run=''
+    if ! check_runs=$(runs_of "$CHECK_WORKFLOW"); then
+        once api api-error - "GitHub's API did not answer"
+        return
+    fi
     read -r candidate ci_run < <(newest_ended "$check_runs" "$head") || true
     if ! newer_for_machine "$candidate" "$built"; then
-        candidate='' ci_run=''
-        if legacy_runs=$(runs_of ci.yml); then
-            read -r candidate ci_run < <(newest_ended "$legacy_runs" "$head") || true
-            if newer_for_machine "$candidate" "$built"; then
-                legacy=1
-            else
-                candidate='' ci_run=''
-            fi
-        elif [[ -z $check_runs ]]; then
-            once api api-error - "GitHub's API did not answer"
-            return
-        fi
-    fi
-    if [[ -z $candidate ]]; then
         once "wait-ci $head" waiting "$head" "the CI has not ended on a commit newer than ${built:0:8} that changes the machine"
         return
     fi
@@ -576,34 +479,14 @@ main() {
     local verdict
     verdict=$(grep "^$ci_run " "$ci_cache" 2> /dev/null | cut -d' ' -f2- || true)
     if [[ -z $verdict ]]; then
-        if [[ -n $legacy ]]; then
-            verdict=$(legacy_ci_verdict "$ci_run") || verdict="the API did not answer"
-        else
-            verdict=$(check_verdict "$ci_run") || verdict="the API did not answer"
-        fi
+        verdict=$(check_verdict "$ci_run") || verdict="the API did not answer"
         # only a success is kept: a failed job may be run again, in the same run
         [[ -n $dry_run || $verdict != ok ]] || printf '%s ok\n' "$ci_run" >> "$ci_cache"
     fi
     if [[ $verdict != ok ]]; then
-        if [[ -n $legacy ]]; then
-            once "ci $candidate $verdict" ci-red "$candidate" "the CI failed on the machine's side: $verdict"
-        else
-            once "ci $candidate $verdict" ci-red "$candidate" "Check failed: $verdict"
-        fi
+        once "ci $candidate $verdict" ci-red "$candidate" "Check failed: $verdict"
         return
     fi
-    local workflow
-    for workflow in "${LEGACY_PATH_WORKFLOWS[@]}"; do
-        [[ -n $legacy ]] || break
-        verdict=$(path_workflow "$candidate" "$workflow" "$built")
-        if [[ $verdict == waiting ]]; then
-            once "wait $workflow $candidate" waiting "$candidate" "$workflow has not ended"
-            return
-        elif [[ $verdict != ok ]]; then
-            once "red $workflow $candidate $verdict" ci-red "$candidate" "$verdict"
-            return
-        fi
-    done
 
     deploy_when_free "$candidate"
 }

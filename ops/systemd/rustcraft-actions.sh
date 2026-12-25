@@ -194,15 +194,6 @@ print("Cloudflare purged " + ("everything" if target == "all" else target))
 PY
 }
 
-# The hub's folder in the checkout (as rustcraft-update.sh finds it)
-hub_dir() {
-    if [[ -d $repo/apps/hub ]]; then
-        printf '%s' "$repo/apps/hub"
-    else
-        printf '%s' "$repo/hub"
-    fi
-}
-
 rebuild() {
     local site=$1
     # never beside a build of rustcraft-site-update.sh, which takes the same lock
@@ -255,7 +246,7 @@ act() {
             ;;
         cache.purge) run purge "$target" || ok=$? ;;
         container.restart)
-            run docker compose --project-directory "$(hub_dir)" restart "$target" \
+            run docker compose --project-directory "$repo/apps/hub" restart "$target" \
                 && echo "restarted $target" >> "$out" || ok=$?
             ;;
         *) echo "refused: no command for $kind" > "$out"; ok=1 ;;

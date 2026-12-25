@@ -94,18 +94,9 @@ install_scripts=${INSTALL_SCRIPTS:-1}
 request=
 log=$state/update.log
 run=$state/run
-# The hub's folder in the checkout: `apps/hub`, or `hub` in a tree from before the layout by role
-# (2026-12-14). Compose names its project after the folder, `hub` at both places.
-hub_dir() {
-    if [[ -d $repo/apps/hub ]]; then
-        printf '%s' "$repo/apps/hub"
-    else
-        printf '%s' "$repo/hub"
-    fi
-}
 compose() {
-    local files=(-f "$(hub_dir)/compose.yaml")
-    [[ -z $compose_override ]] || files+=(-f "$(hub_dir)/$compose_override")
+    local files=(-f "$repo/apps/hub/compose.yaml")
+    [[ -z $compose_override ]] || files+=(-f "$repo/apps/hub/$compose_override")
     docker compose "${files[@]}" "$@"
 }
 build=(docker build --progress=plain --build-arg "CARGO_BUILD_JOBS=$jobs")
@@ -128,19 +119,14 @@ stack_worlds() {
 # What the images of the hub and of its agent are built from (apps/hub/Dockerfile) and what Compose
 # runs them with (compose.yaml and the files of its `configs`): an update that changes none of
 # them leaves the hub running (see the header). Git pathspecs, as VPS_PATHS of
-# rustcraft-autoupdate.sh; keep them in step with apps/hub/Dockerfile. Not `hub/deploy` (nor
-# `deploy/systemd`, nor `ops/systemd`, where they moved): the updaters install themselves at the
-# end of any update. Each moved path is named at both its places (`hub/admin`, then `web/admin`,
-# then `apps/web/admin`; `hub`, then `apps/hub`), as VPS_PATHS names the moved paths.
+# rustcraft-autoupdate.sh; keep them in step with apps/hub/Dockerfile. Not `ops/systemd`: the
+# updaters install themselves at the end of any update.
 HUB_PATHS=(
-    rust-toolchain.toml Cargo.toml .cargo crates/protocol crates/habitants hub apps/hub
-    tools/perf-viewer web/admin apps/web/admin
+    rust-toolchain.toml Cargo.toml .cargo crates/protocol crates/habitants apps/hub
+    tools/perf-viewer apps/web/admin
     # what the admin builds with in the workspace of the sites (apps/web/README.md)
     apps/web/package.json apps/web/bun.lock apps/web/bunfig.toml 'apps/web/*/package.json'
     apps/web/config apps/web/ui apps/web/account/static/skins
-    ':(exclude)hub/deploy' ':(exclude)hub/tests' ':(exclude)hub/scripts' ':(exclude)hub/probe'
-    ':(exclude)hub/secrets.example' ':(exclude)hub/realm-agent.example.toml'
-    ':(exclude)hub/.gitignore'
     ':(exclude)apps/hub/tests' ':(exclude)apps/hub/scripts' ':(exclude)apps/hub/probe'
     ':(exclude)apps/hub/secrets.example' ':(exclude)apps/hub/realm-agent.example.toml'
     ':(exclude)apps/hub/.gitignore' ':(exclude,glob)**/*.md' ':(exclude)tools/perf-viewer/serve.py'
@@ -477,15 +463,12 @@ rollback() {
     write_status done
 }
 
-# The PROTOCOL_ID of the checkout, or nothing: the constant written in the crate, or else the
-# one its build script counts from `crates/protocol/changes/` (the baseline
-# `0001-baseline-<N>.md` plus one per other change, a change being a `.md` file other than the
-# README).
+# The PROTOCOL_ID of the checkout, or nothing: what the build script of the crate counts from
+# `crates/protocol/changes/` (the baseline `0001-baseline-<N>.md` plus one per other change, a
+# change being a `.md` file other than the README).
 protocol_id() {
-    local id changes=$repo/crates/protocol/changes
-    id=$(sed -n 's/^pub const PROTOCOL_ID: u64 = \([0-9]\{1,9\}\);.*$/\1/p' \
-        "$repo/crates/protocol/src/lib.rs" 2> /dev/null || true)
-    if [[ -z $id && -d $changes ]]; then
+    local id= changes=$repo/crates/protocol/changes
+    if [[ -d $changes ]]; then
         local file name baseline= count=0
         for file in "$changes"/*.md; do
             [[ -f $file ]] || continue
@@ -503,24 +486,12 @@ fail_with() {
     printf '%s' "$1" > "$run/error"
 }
 
-# The Dockerfile of the worlds' image in the checkout: `ops/docker/Dockerfile`, then
-# `deploy/docker/Dockerfile`, or the root's in a tree from before they moved there.
-server_dockerfile() {
-    if [[ -f $repo/ops/docker/Dockerfile ]]; then
-        printf '%s' "$repo/ops/docker/Dockerfile"
-    elif [[ -f $repo/deploy/docker/Dockerfile ]]; then
-        printf '%s' "$repo/deploy/docker/Dockerfile"
-    else
-        printf '%s' "$repo/Dockerfile"
-    fi
-}
-
 # The image of the worlds, tagged `:next`, with the commit and the branch its telemetry tells (the
 # image has no .git). The context is the root of the checkout, wherever the Dockerfile is.
 build_server() {
     "${build[@]}" --build-arg "RUSTCRAFT_COMMIT=$(git -C "$repo" rev-parse --short=7 HEAD)" \
         --build-arg "RUSTCRAFT_BRANCH=$branch" --label "dev.rustcraft.stack=${stack:-official}" \
-        -f "$(server_dockerfile)" -t "${image_prefix}rustcraft-server:next" "$repo" >> "$log" 2>&1
+        -f "$repo/ops/docker/Dockerfile" -t "${image_prefix}rustcraft-server:next" "$repo" >> "$log" 2>&1
 }
 
 # The commit of the images now `:previous`, which a rollback puts back.
@@ -553,15 +524,11 @@ finish() {
     # the updater of the new code, for the next update (a new file: this one keeps running),
     # and the automatic updates' script, the executor of the web admin's actions and the builder
     # of the site (rustcraft-site-update.sh), where they
-    # are installed beside it. Their folder in the
-    # checkout is `ops/systemd`, then `deploy/systemd`, or `hub/deploy` in a tree from before
-    # they moved there.
+    # are installed beside it.
     local script new installed
     [[ $install_scripts == 0 ]] && echo "== the scripts are not installed from this stack (INSTALL_SCRIPTS=0)" >> "$log"
     [[ $install_scripts == 0 ]] || for script in rustcraft-update.sh rustcraft-autoupdate.sh rustcraft-actions.sh rustcraft-site-update.sh; do
         new=$repo/ops/systemd/$script
-        [[ -f $new ]] || new=$repo/deploy/systemd/$script
-        [[ -f $new ]] || new=$repo/hub/deploy/$script
         installed=$(dirname "$0")/$script
         [[ $script == rustcraft-update.sh || -f $installed ]] || continue
         if [[ -f $new ]] && ! cmp -s "$new" "$installed"; then
@@ -693,9 +660,9 @@ main() {
     # the commit the hub tells on the admin's Pulse; both targets share the builder stage, so
     # both get it, or the agent's build would build the hub again
     local hub_build=("${build[@]}" --build-arg "RUSTCRAFT_HUB_COMMIT=$(git -C "$repo" rev-parse HEAD)")
-    "${hub_build[@]}" -f "$(hub_dir)/Dockerfile" --target hub -t "${image_prefix}rustcraft-hub:next" \
+    "${hub_build[@]}" -f "$repo/apps/hub/Dockerfile" --target hub -t "${image_prefix}rustcraft-hub:next" \
         "$repo" >> "$log" 2>&1
-    "${hub_build[@]}" -f "$(hub_dir)/Dockerfile" --target realm-agent \
+    "${hub_build[@]}" -f "$repo/apps/hub/Dockerfile" --target realm-agent \
         -t "${image_prefix}rustcraft-realm-agent:next" "$repo" >> "$log" 2>&1
 
     step saving_worlds
