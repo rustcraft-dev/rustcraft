@@ -8,8 +8,8 @@
 //! netcode`). A transfer that fails goes back to the lobby once, then to the error card; with
 //! an account, the hub is asked for a lobby again, and a token to join it.
 //!
-//! A session of the official network is opened by `open_network_session`; anywhere else, a
-//! transfer is ignored and logged.
+//! A session of the official network is opened by `official::join_official_network` or
+//! `official::join_network_at`; anywhere else, a transfer is ignored and logged.
 
 use std::net::{Ipv4Addr, SocketAddr};
 use web_time::Duration;
@@ -56,46 +56,8 @@ pub(crate) fn host_of(address: &str) -> &str {
     address.rsplit_once(':').map_or(address, |(host, _)| host)
 }
 
-/// Opens a session of the official network called `name` on its lobby at `lobby` (`host:port`,
-/// as the hub announced it): the connecting card shows while its status port does not answer,
-/// for `START_TIMEOUT`, then the session joins it with the account's proof. Only this session
-/// follows the transfers of its servers, and only to the host of `lobby`. Stands down when the
-/// game already leaves the menus this frame. `Err` when `lobby` is not an address.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the e2e tests open a session on a lobby directly; the game joins the network by \
-                  `official::join_official_network`"
-    )
-)]
-pub fn open_network_session(
-    name: &str,
-    lobby: &str,
-    seams: (StatusProbe, AddressResolver),
-    target: &mut TargetServer,
-    commands: &mut Commands,
-    (game, menu): (&mut NextState<GameState>, &mut NextState<MenuState>),
-) -> Result<(), String> {
-    let lobby = normalize_address(lobby).ok_or_else(|| format!("{lobby} is not an address"))?;
-    let network = NetworkSession {
-        host: host_of(&lobby).to_string(),
-        lobby: lobby.clone(),
-        hop: Hop::Opened,
-    };
-    let transfer = PendingTransfer {
-        name: name.to_string(),
-        address: lobby,
-        network,
-        connect_token: None,
-    };
-    let start = HostedStart::waiting(&transfer.address, seams, START_TIMEOUT, None);
-    open_hop(&transfer, start, target, commands, (game, menu));
-    Ok(())
-}
-
 /// Opens the session of `hop`: waits for its server (`start`), then joins it.
-fn open_hop(
+pub(super) fn open_hop(
     hop: &PendingTransfer,
     start: HostedStart,
     target: &mut TargetServer,

@@ -78,8 +78,6 @@ pub struct GuestLink {
 pub struct FriendBridge(pub GuestLink);
 
 impl FriendBridge {
-    /// The token the connection frames its packets for the relay with, in a page; the
-    /// desktop's bridge frames them.
     /// How the game's packets go: straight to the friend once punched, through the relay
     /// otherwise; a page, which cannot punch, always through the relay.
     pub fn route(&self) -> Route {
@@ -89,6 +87,8 @@ impl FriendBridge {
         Route::Relayed
     }
 
+    /// The token the connection frames its packets for the relay with, in a page; the
+    /// desktop's bridge frames them.
     pub fn relay_token(&self) -> Option<RelayToken> {
         #[cfg(target_arch = "wasm32")]
         return Some(self.0.token);

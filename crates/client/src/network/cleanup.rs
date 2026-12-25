@@ -1,7 +1,7 @@
 use crate::network::leave::{Quitting, STOP_TIMEOUT};
 use crate::network::{
-    open_connection, CurrentPlayerProfile, LocalServerAddress, LocalServerHandle,
-    SendGameMessageExtension, TargetServer, TargetServerState,
+    open_connection, LocalServerAddress, LocalServerHandle, SendGameMessageExtension, TargetServer,
+    TargetServerState,
 };
 use bevy::prelude::*;
 use bevy_renet::RenetClient;
@@ -52,7 +52,6 @@ pub fn terminate_server_connection(
     }
 
     target.address = None;
-    target.username = None;
     target.session_token = None;
     target.state = TargetServerState::Initial;
 
@@ -199,7 +198,6 @@ pub fn finish_stopping_local_server(
     transport: Option<ResMut<ClientTransport>>,
     local_server: Option<ResMut<LocalServerHandle>>,
     address: Option<Res<LocalServerAddress>>,
-    profile: Option<Res<CurrentPlayerProfile>>,
     exit_sent: Option<Res<ExitSent>>,
     mut open_failed: Local<bool>,
 ) {
@@ -233,9 +231,7 @@ pub fn finish_stopping_local_server(
             }
         }
         _ => {
-            let (Some(LocalServerAddress(addr)), Some(_)) =
-                (address.as_deref(), profile.as_deref())
-            else {
+            let Some(LocalServerAddress(addr)) = address.as_deref() else {
                 return;
             };
             // the server of a solo world, which the player joins as the solo player
@@ -290,19 +286,17 @@ mod tests {
     use crate::network::add_base_netcode;
     use crate::network::establish_authenticated_connection_to_server;
     use crate::network::init_server_connection;
+    use crate::network::leave::tests::parked;
+    use crate::network::pump::tests::bare_server;
     use crate::network::session::{session_plugin, ConnectError, SessionEnd, SessionOrigin};
     use crate::network::status::StatusProbe;
-    use crate::network::{launch_local_server_system, LastWorldClosing};
+    use crate::network::{launch_local_server_system, CurrentPlayerProfile, LastWorldClosing};
     use crate::state::GameState;
     use crate::world::time::ClientTime;
     use crate::world::ClientWorldMap;
     use bevy::ecs::system::RunSystemOnce;
     use bevy::state::app::StatesPlugin;
-    use bevy_renet::netcode::NetcodeClientTransport;
-    use bevy_renet::netcode::{
-        ClientAuthentication, NetcodeServerTransport, ServerAuthentication, ServerConfig,
-    };
-    use bevy_renet::RenetServer;
+    use bevy_renet::netcode::{ClientAuthentication, NetcodeClientTransport};
     use shared::messages::PlayerSpawnEvent;
     use shared::messages::{AuthRegisterRequest, ServerToClientMessage};
     use shared::{
@@ -637,27 +631,7 @@ mod tests {
         while !stopped.is_finished() {
             std::thread::sleep(Duration::from_millis(1));
         }
-        let mut app = App::new();
-        app.add_plugins((MinimalPlugins, StatesPlugin))
-            .init_state::<GameState>()
-            .insert_resource(LocalServerHandle(Some(stopped)))
-            // no world: the launch ends there, after the busy check
-            .insert_resource(SelectedWorld { name: None })
-            .insert_resource(SessionOrigin::World {
-                name: "world".to_string(),
-            })
-            .insert_resource(GameFolderPaths {
-                game_folder_path: std::env::temp_dir().join("rustcraft-never-used"),
-                assets_folder_path: std::env::temp_dir().join("rustcraft-never-used"),
-            })
-            .insert_resource(TargetServer {
-                address: None,
-                username: None,
-                session_token: None,
-                state: TargetServerState::Initial,
-                connect_token: None,
-            })
-            .add_systems(Update, launch_local_server_system);
+        let mut app = reopening_app(stopped);
         app.update();
 
         assert_eq!(
@@ -731,11 +705,7 @@ mod tests {
 
     #[test]
     fn ending_a_session_never_waits_for_the_local_server() {
-        let (release, wait) = std::sync::mpsc::channel::<()>();
-        let parked = std::thread::spawn(move || {
-            let _ = wait.recv();
-            Ok(())
-        });
+        let (release, parked) = parked();
         let mut local_server = LocalServerHandle(Some(parked));
         let start = Instant::now();
         let left = stop_session(None, None, Some(&mut local_server), true, true);
@@ -754,10 +724,6 @@ mod tests {
         app.insert_resource(local_server)
             .insert_resource(ExitSent)
             .insert_resource(LocalServerAddress("127.0.0.1:9".parse().unwrap()))
-            .insert_resource(CurrentPlayerProfile {
-                id: 18,
-                name: "Tester".into(),
-            })
             .add_systems(Update, finish_stopping_local_server);
         app.update();
         app.update();
@@ -773,19 +739,11 @@ mod tests {
     /// meanwhile sees that it is closing (`ExitSent`).
     #[test]
     fn a_server_left_running_is_told_to_stop_only_once() {
-        let (release, wait) = std::sync::mpsc::channel::<()>();
-        let saving = std::thread::spawn(move || {
-            let _ = wait.recv();
-            Ok(())
-        });
+        let (release, saving) = parked();
         let (client, transport, addr) = connected_to_another_server();
         let mut app = App::new();
         app.insert_resource(LocalServerHandle(Some(saving)))
             .insert_resource(LocalServerAddress(addr))
-            .insert_resource(CurrentPlayerProfile {
-                id: 19,
-                name: "Tester".into(),
-            })
             .insert_resource(client)
             .insert_resource(transport)
             .add_systems(Update, finish_stopping_local_server);
@@ -803,19 +761,7 @@ mod tests {
     /// A client connected to a bare server of the test, at the address returned, which is no
     /// local server. The server is dropped: the client stays connected until it times out.
     fn connected_to_another_server() -> (RenetClient, NetcodeClientTransport, SocketAddr) {
-        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
-        let addr = socket.local_addr().unwrap();
-        let config = ServerConfig {
-            current_time: SystemTime::now()
-                .duration_since(SystemTime::UNIX_EPOCH)
-                .unwrap(),
-            max_clients: 1,
-            protocol_id: PROTOCOL_HASH,
-            public_addresses: vec![addr],
-            authentication: ServerAuthentication::Unsecure,
-        };
-        let mut server = RenetServer::new(get_shared_renet_config());
-        let mut server_transport = NetcodeServerTransport::new(config, socket).unwrap();
+        let (mut server, mut server_transport, addr) = bare_server(1);
         let (mut client, mut transport) = open_connection(addr, 16).unwrap();
         let step = Duration::from_millis(5);
         let start = Instant::now();
@@ -837,19 +783,7 @@ mod tests {
     /// `Unreadable`, the card of another version, not on `NoAnswer` once it timed out.
     #[test]
     fn a_server_whose_answer_cannot_be_read_is_another_version() {
-        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
-        let addr = socket.local_addr().unwrap();
-        let config = ServerConfig {
-            current_time: SystemTime::now()
-                .duration_since(SystemTime::UNIX_EPOCH)
-                .unwrap(),
-            max_clients: 1,
-            protocol_id: PROTOCOL_HASH,
-            public_addresses: vec![addr],
-            authentication: ServerAuthentication::Unsecure,
-        };
-        let mut server = RenetServer::new(get_shared_renet_config());
-        let mut server_transport = NetcodeServerTransport::new(config, socket).unwrap();
+        let (mut server, mut server_transport, addr) = bare_server(1);
 
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin));
@@ -907,11 +841,7 @@ mod tests {
     /// that server, not the world's, and so does not wait for the world.
     #[test]
     fn a_session_to_another_server_ends_without_waiting_for_an_earlier_world() {
-        let (release, wait) = std::sync::mpsc::channel::<()>();
-        let running = std::thread::spawn(move || {
-            let _ = wait.recv();
-            Ok(())
-        });
+        let (release, running) = parked();
         let (client, transport, addr) = connected_to_another_server();
         let mut app = App::new();
         app.init_resource::<UnacknowledgedInputs>()
@@ -922,7 +852,6 @@ mod tests {
             .insert_resource(LocalServerAddress("127.0.0.1:9".parse().unwrap()))
             .insert_resource(TargetServer {
                 address: Some(addr),
-                username: Some("Tester".into()),
                 session_token: Some(16),
                 state: TargetServerState::FullyReady,
                 connect_token: None,
@@ -986,6 +915,7 @@ mod tests {
                 assets_folder_path: std::env::temp_dir().join("rustcraft-never-used"),
             })
             .init_resource::<TargetServer>()
+            .init_resource::<CurrentPlayerProfile>()
             .add_systems(Update, launch_local_server_system);
         app
     }
@@ -994,11 +924,7 @@ mod tests {
     /// card, then starts once its thread is joined.
     #[test]
     fn a_world_reopened_while_the_last_one_closes_waits_for_it() {
-        let (release, wait) = std::sync::mpsc::channel::<()>();
-        let closing = std::thread::spawn(move || {
-            let _ = wait.recv();
-            Ok(())
-        });
+        let (release, closing) = parked();
         let mut app = reopening_app(closing);
         app.insert_resource(ExitSent);
         for _ in 0..3 {
@@ -1028,11 +954,7 @@ mod tests {
     /// so, and the last one finishes in the background.
     #[test]
     fn a_world_reopened_waits_for_the_last_one_only_so_long() {
-        let (release, wait) = std::sync::mpsc::channel::<()>();
-        let closing = std::thread::spawn(move || {
-            let _ = wait.recv();
-            Ok(())
-        });
+        let (release, closing) = parked();
         let mut app = reopening_app(closing);
         app.insert_resource(ExitSent)
             .insert_resource(LastWorldClosing {
@@ -1078,11 +1000,7 @@ mod tests {
     /// last frame does not wait again.
     #[test]
     fn a_quit_never_waits_again_as_the_app_exits() {
-        let (release, wait) = std::sync::mpsc::channel::<()>();
-        let parked = std::thread::spawn(move || {
-            let _ = wait.recv();
-            Ok(())
-        });
+        let (release, parked) = parked();
         let mut app = App::new();
         app.insert_resource(LocalServerHandle(Some(parked)))
             .insert_resource(ExitSent)
@@ -1107,34 +1025,9 @@ mod tests {
 
     #[test]
     fn a_second_local_server_is_refused_while_the_first_one_runs() {
-        let (release, wait) = std::sync::mpsc::channel::<()>();
-        let running = std::thread::spawn(move || {
-            let _ = wait.recv();
-            Ok(())
-        });
+        let (release, running) = parked();
 
-        let mut app = App::new();
-        app.add_plugins((MinimalPlugins, StatesPlugin))
-            .init_state::<GameState>()
-            .insert_resource(LocalServerHandle(Some(running)))
-            .insert_resource(SelectedWorld {
-                name: Some("world".to_string()),
-            })
-            .insert_resource(SessionOrigin::World {
-                name: "world".to_string(),
-            })
-            .insert_resource(GameFolderPaths {
-                game_folder_path: std::env::temp_dir().join("rustcraft-never-used"),
-                assets_folder_path: std::env::temp_dir().join("rustcraft-never-used"),
-            })
-            .insert_resource(TargetServer {
-                address: None,
-                username: None,
-                session_token: None,
-                state: TargetServerState::Initial,
-                connect_token: None,
-            })
-            .add_systems(Update, launch_local_server_system);
+        let mut app = reopening_app(running);
         app.update();
 
         assert!(app.world().resource::<TargetServer>().address.is_none());

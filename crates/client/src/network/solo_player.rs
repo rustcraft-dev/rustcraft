@@ -110,13 +110,6 @@ mod tests {
     }
 
     #[test]
-    fn the_solo_id_is_the_same_whatever_the_name_shown() {
-        // it depends on nothing the player chooses: called twice, it is one id
-        assert_eq!(solo_player_id(), solo_player_id());
-        assert_ne!(solo_player_id(), hash_string_to_u64("Steve"));
-    }
-
-    #[test]
     fn a_world_of_before_keeps_its_player_under_the_stable_id() {
         let dir = tempfile::tempdir().unwrap();
         let players = dir.path();

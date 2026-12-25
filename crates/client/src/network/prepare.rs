@@ -47,11 +47,11 @@ const SETTLE: Duration = Duration::from_millis(300);
 pub struct PreparedWorld {
     pub name: String,
     /// The player it was prepared for: the name of the profile.
-    pub player: Option<String>,
+    pub player: String,
     pub handle: Option<JoinHandle<Result<(), String>>>,
     pub addr: SocketAddr,
     pub saves: SaveCounter,
-    pub solo_host: Option<shared::SoloHost>,
+    pub solo_host: shared::SoloHost,
     pub park: ServerPark,
 }
 
@@ -69,7 +69,7 @@ impl Drop for PreparedWorld {
 #[derive(Resource)]
 pub struct Backstage {
     pub name: String,
-    player: Option<String>,
+    player: String,
     /// The server's: staged, then claimed by Play or discarded.
     pub park: ServerPark,
     /// The session is being left: the menus are back next frame.
@@ -124,7 +124,7 @@ pub(crate) struct Choice<'w, 's> {
     cards: Query<'w, 's, &'static WorldCard, With<Selected>>,
     dialogs: Query<'w, 's, (), With<DialogRoot>>,
     bench: Option<Res<'w, BenchSession>>,
-    profile: Option<Res<'w, CurrentPlayerProfile>>,
+    profile: Res<'w, CurrentPlayerProfile>,
     not_preloaded: Option<Res<'w, NotPreloaded>>,
     cloud: Option<Res<'w, CloudJobs>>,
 }
@@ -152,8 +152,8 @@ impl Choice<'_, '_> {
     }
 
     /// The player the world is preloaded for: the name of the profile.
-    fn player(&self) -> Option<String> {
-        self.profile.as_ref().map(|profile| profile.name.clone())
+    fn player(&self) -> String {
+        self.profile.name.clone()
     }
 }
 
@@ -227,7 +227,7 @@ pub(crate) fn prepare_the_selected_world(
 /// Starts the server of the world `name` for `player`, parked.
 fn prepare(
     name: String,
-    player: Option<String>,
+    player: String,
     paths: &GameFolderPaths,
 ) -> std::io::Result<PreparedWorld> {
     let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))?;
@@ -236,11 +236,9 @@ fn prepare(
     super::solo_player::adopt_older_player(paths, &name);
     let saves = SaveCounter::default();
     // the player of a world is the solo player (`CurrentPlayerProfile::id_in`)
-    let solo_host = player
-        .as_deref()
-        .map(|_| shared::SoloHost::new(super::solo_player::solo_player_id()));
+    let solo_host = shared::SoloHost::new(super::solo_player::solo_player_id());
     let park = ServerPark::default();
-    let config = solo_config(name.clone(), solo_host.clone(), saves.clone(), paths);
+    let config = solo_config(name.clone(), Some(solo_host.clone()), saves.clone(), paths);
     let (paths, server_park) = (paths.clone(), park.clone());
     let handle = thread::spawn(move || {
         let result = crate::local_server::run_parked(socket, config, paths, server_park);

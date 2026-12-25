@@ -132,7 +132,6 @@ impl FromWorld for CurrentPlayerProfile {
 #[derive(Resource, Debug, Clone, Default)]
 pub struct TargetServer {
     pub address: Option<SocketAddr>,
-    pub username: Option<String>,
     pub session_token: Option<u64>,
     pub state: TargetServerState,
     /// The netcode connect token the hub issued to join the server of the session, a server of
@@ -165,7 +164,6 @@ pub fn add_base_netcode(app: &mut App) {
             .run_if(in_state(GameState::Game).and_then(resource_exists::<UnknownBiomesWarning>)),
     );
 
-    // The username is taken from the player profile when the connection starts
     app.init_resource::<TargetServer>();
 }
 
@@ -271,7 +269,7 @@ pub fn launch_local_server_system(
     exit_sent: Option<Res<ExitSent>>,
     closing: Option<Res<LastWorldClosing>>,
     hosted: Option<Res<HostedStart>>,
-    profile: Option<Res<CurrentPlayerProfile>>,
+    profile: Res<CurrentPlayerProfile>,
     bench: Option<Res<crate::bench::BenchSession>>,
     (prepared, backstage): (
         Option<ResMut<super::prepare::PreparedWorld>>,
@@ -338,10 +336,9 @@ pub fn launch_local_server_system(
     // the server prepared in the menus (`super::prepare`) runs, unless it is of another world or
     // player, or stopped on an error, which a server started now tells
     if let Some(mut prepared) = prepared {
-        let player = profile.as_ref().map(|profile| profile.name.clone());
         let usable = bench.is_none()
             && selected_world.name.as_ref() == Some(&prepared.name)
-            && prepared.player == player
+            && prepared.player == profile.name
             && prepared
                 .handle
                 .as_ref()
@@ -357,10 +354,7 @@ pub fn launch_local_server_system(
                 prepared.park.claim();
             }
             commands.insert_resource(LocalSaves(prepared.saves.clone()));
-            match &prepared.solo_host {
-                Some(solo_host) => commands.insert_resource(LocalSoloHost(solo_host.clone())),
-                None => commands.remove_resource::<LocalSoloHost>(),
-            }
+            commands.insert_resource(LocalSoloHost(prepared.solo_host.clone()));
             commands.insert_resource(LocalServerHandle(Some(handle)));
             commands.insert_resource(LocalServerAddress(prepared.addr));
             commands.remove_resource::<ExitSent>();
@@ -401,15 +395,12 @@ pub fn launch_local_server_system(
     let saves = SaveCounter::default();
     commands.insert_resource(LocalSaves(saves.clone()));
     // the player of a world is the solo player (`CurrentPlayerProfile::id_in`)
-    let solo_host = profile.map(|_| shared::SoloHost::new(super::solo_player::solo_player_id()));
-    match &solo_host {
-        Some(solo_host) => commands.insert_resource(LocalSoloHost(solo_host.clone())),
-        None => commands.remove_resource::<LocalSoloHost>(),
-    }
+    let solo_host = shared::SoloHost::new(super::solo_player::solo_player_id());
+    commands.insert_resource(LocalSoloHost(solo_host.clone()));
     // the game of the bench, whose server runs its network pack (`crate::bench`)
     let bench = bench.map(|bench| bench.game.clone());
     let handle = thread::spawn(move || {
-        let config = solo_config(world_name, solo_host, saves, &paths);
+        let config = solo_config(world_name, Some(solo_host), saves, &paths);
         let result = match bench {
             Some(game) => crate::local_server::run_bench(socket, config, paths, &game),
             None => crate::local_server::run(socket, config, paths),
@@ -722,10 +713,6 @@ pub fn establish_authenticated_connection_to_server(
     ),
 ) {
     if target.session_token.is_some() {
-        trace!(
-            "Successfully acquired a session token as {}",
-            target.username.as_deref().unwrap_or_default()
-        );
         return;
     }
 
@@ -772,10 +759,6 @@ pub fn establish_authenticated_connection_to_server(
                     commands.insert_resource(Dismissal(reason));
                     continue;
                 }
-                let username = target
-                    .username
-                    .get_or_insert_with(|| current_profile.name.clone())
-                    .clone();
                 // The proof is bound to the address the player dialed. A server in hub mode
                 // without a proof says why it refuses the player
                 let address = match origin.as_deref() {
@@ -789,7 +772,7 @@ pub fn establish_authenticated_connection_to_server(
                         account.join_proof(&hub, &nonce, &server_key, &address)
                     });
                 let auth_msg = AuthRegisterRequest {
-                    username,
+                    username: current_profile.name.clone(),
                     render_distance: render_distance.distance,
                     skin: chosen_skin.skin.clone(),
                     proof,
@@ -803,9 +786,10 @@ pub fn establish_authenticated_connection_to_server(
                 client.send_game_message(auth_msg.into());
             }
             ServerToClientMessage::AuthRegisterResponse(message) => {
-                target.username = Some(message.username);
                 target.session_token = Some(message.session_token);
                 target.state = TargetServerState::ConnectionEstablished;
+                // `timestamp_ms` is not used yet: the clock starts at the server's tick as it
+                // was when the response left, so it lags by the latency
                 client_time.0 = message.tick;
                 // until the server says the day stands still
                 commands.insert_resource(crate::world::time::DayStill(false));
@@ -871,14 +855,7 @@ pub fn establish_authenticated_connection_to_server(
                         .iter()
                         .find(|player| player.id == message.session_token)
                         .map(|player| player.data.position);
-                    let address = match origin.as_deref() {
-                        Some(SessionOrigin::Server { ip, .. }) if !ip.is_empty() => {
-                            Some(ip.as_str())
-                        }
-                        _ => None,
-                    };
-                    let (cache, held) =
-                        super::chunk_cache::open_session_cache(paths, key, address, spawn);
+                    let (cache, held) = super::chunk_cache::open_session_cache(paths, key, spawn);
                     if let Some(decoding) = decoding.as_mut() {
                         decoding.keep_from(Arc::clone(&cache.world));
                     }
@@ -887,8 +864,6 @@ pub fn establish_authenticated_connection_to_server(
                 }
                 // Joined in the middle of a storm: the storm is there at once
                 commands.insert_resource(ClientWeather::settled(message.weather));
-                // `timestamp_ms` is not used yet: the clock starts at the server's tick as it
-                // was when the response left, so it lags by the latency
                 if let Some(replays) = replays.as_mut() {
                     let own = message.session_token;
                     (replays.tape).start_from(own, &message.players, message.weather);

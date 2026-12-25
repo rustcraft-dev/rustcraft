@@ -1,7 +1,6 @@
-use bevy::{platform::collections::HashSet, prelude::*};
+use bevy::prelude::*;
 use shared::{
     messages::{NetworkAction, PlayerFrameInput},
-    players::{MovementState, ViewMode},
     world::movers::expected_sim_tick,
 };
 
@@ -109,46 +108,23 @@ pub fn expected_tick(sim_offset: Option<i64>, input: &PlayerFrameInput) -> Optio
 #[derive(Resource, Default)]
 pub struct CurrentFrameInputs(pub PlayerFrameInput);
 
-pub trait CurrentFrameInputsExt {
-    fn reset(&mut self, time: u64, delta: u64);
-}
-
-impl CurrentFrameInputsExt for CurrentFrameInputs {
+impl CurrentFrameInputs {
     /// Starts the frame's input, `new_delta` the ms of the fixed steps the frame runs (0 for
     /// none). The inventory actions of a frame that was not queued for the server, because it
     /// was not simulated, are kept for this one: a click is never lost.
-    fn reset(&mut self, new_time: u64, new_delta: u64) {
+    pub fn reset(&mut self, new_time: u64, new_delta: u64) {
         let pending_actions = std::mem::take(&mut self.0.inventory_actions);
         self.0 = PlayerFrameInput {
-            seq: 0,
             time_ms: new_time,
             delta_ms: new_delta,
-            inputs: HashSet::default(),
-            stick: None,
-            pointed: None,
-            camera: Transform::default(),
-            predicted: MovementState::default(),
-            hotbar_slot: 0,
-            view_mode: ViewMode::default(),
             inventory_actions: pending_actions,
-            cast: None,
-            remote_tick: None,
-            sim_tick: None,
-            subtick_frac: 0,
-            interpolation_ms: 0,
-            predicted_block: None,
-            deck_frame: None,
-            next_frame: None,
-            flight: None,
-            consumed: Vec::new(),
-            predicted_place_wait: None,
+            ..default()
         };
     }
 }
 
 // Represents the synchronized time of the client
 // Currently, this is just the UNIX timestamp in milliseconds, assumed to be the same on the server and client
-// A NTP-like system could be implemented in the future
 #[derive(Resource)]
 pub struct SyncTime {
     pub last_time_ms: u64,
@@ -166,12 +142,8 @@ impl Default for SyncTime {
     }
 }
 
-pub trait SyncTimeExt {
-    fn advance(&mut self);
-}
-
-impl SyncTimeExt for SyncTime {
-    fn advance(&mut self) {
+impl SyncTime {
+    pub fn advance(&mut self) {
         self.last_time_ms = self.curr_time_ms;
         self.curr_time_ms = shared::utils::unix_time_ms();
     }

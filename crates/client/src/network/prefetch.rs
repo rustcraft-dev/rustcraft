@@ -67,7 +67,7 @@ impl OfficialPrefetch {
             .is_some_and(|(hub, session)| *hub == file.hub && *session == file.session)
     }
 
-    /// Whether it holds anything, or prepares something.
+    /// Whether it holds nothing and prepares nothing.
     pub fn is_idle(&self) -> bool {
         self.account.is_none()
     }
@@ -193,7 +193,7 @@ impl OfficialPrefetch {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use uuid::Uuid;
@@ -204,7 +204,7 @@ mod tests {
     use crate::network::status::ServerStatus;
     use rustcraft_protocol::api::AccountSummary;
 
-    fn file(hub: &str) -> AccountFile {
+    pub(crate) fn file(hub: &str) -> AccountFile {
         let summary = AccountSummary {
             id: Uuid::from_u128(1),
             username: "Steve".into(),
@@ -212,7 +212,7 @@ mod tests {
         crate::account::file::signed_in(hub, &summary, "tok".into())
     }
 
-    fn local(address: &ServerAddress) -> std::io::Result<SocketAddr> {
+    pub(crate) fn local(address: &ServerAddress) -> std::io::Result<SocketAddr> {
         Ok(SocketAddr::from(([127, 0, 0, 1], address.port)))
     }
 

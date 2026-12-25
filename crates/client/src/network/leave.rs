@@ -60,11 +60,6 @@ pub struct Quitting {
     pub since: Instant,
 }
 
-/// Whether the game is being left on purpose.
-pub fn leaving(leaving: Option<Res<Leaving>>) -> bool {
-    leaving.is_some()
-}
-
 /// Leaving the game on purpose: `LeaveGame` starts it, the title opens once the local server
 /// stopped or `STOP_TIMEOUT` passed.
 pub fn leave_plugin(app: &mut App) {
@@ -131,7 +126,7 @@ fn finish_leaving(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use bevy::state::app::StatesPlugin;
     use std::sync::mpsc::{channel, Sender};
@@ -147,7 +142,7 @@ mod tests {
     }
 
     /// A thread parked until the sender returned is used, as a local server still saving.
-    fn parked() -> (Sender<()>, JoinHandle<Result<(), String>>) {
+    pub(crate) fn parked() -> (Sender<()>, JoinHandle<Result<(), String>>) {
         let (release, wait) = channel::<()>();
         let server = std::thread::spawn(move || {
             let _ = wait.recv();

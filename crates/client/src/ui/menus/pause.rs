@@ -23,7 +23,7 @@ use shared::SaveCounter;
 
 use crate::input::data::GameAction;
 use crate::input::keyboard::is_action_just_pressed;
-use crate::network::leave::{leaving, LeaveGame, Leaving};
+use crate::network::leave::{LeaveGame, Leaving};
 use crate::network::save::send_save_request_to_server;
 use crate::network::session::{end_session, SessionOrigin};
 use crate::network::LocalSaves;
@@ -385,7 +385,7 @@ pub fn pause_plugin(app: &mut App) {
             .run_if(not(text_field_focused))
             // the view of the item browser, then its open drawer, close first
             .run_if(not(browser_takes_escape))
-            .run_if(not(leaving)),
+            .run_if(not(resource_exists::<Leaving>)),
     )
     // after the menu opens: a menu opened while saving never shows "Save now" enabled; never
     // while leaving, whose buttons stay disabled
@@ -395,9 +395,9 @@ pub fn pause_plugin(app: &mut App) {
             .after(toggle_pause_menu)
             .run_if(in_state(GameState::Game))
             .run_if(resource_exists::<SaveNow>)
-            .run_if(not(leaving)),
+            .run_if(not(resource_exists::<Leaving>)),
     )
-    .add_systems(Update, show_leaving.run_if(leaving))
+    .add_systems(Update, show_leaving.run_if(resource_exists::<Leaving>))
     .add_systems(
         Update,
         (
@@ -412,7 +412,7 @@ pub fn pause_plugin(app: &mut App) {
         Update,
         label_ready_button
             .run_if(resource_exists_and_changed::<WaitingRoom>)
-            .run_if(not(leaving)),
+            .run_if(not(resource_exists::<Leaving>)),
     )
     // a failure "Save now" waits for is its to tell; the last save of a world left, or of its
     // server finishing in the background, is still told in the menus

@@ -3,9 +3,7 @@ use crate::camera::CameraController;
 use crate::input::data::GameAction;
 use crate::input::keyboard::*;
 use crate::input::touch::{Fingers, Mode};
-use crate::network::buffered_client::{
-    CurrentFrameInputs, CurrentFrameInputsExt, PlayerTickInputsBuffer, SyncTime, SyncTimeExt,
-};
+use crate::network::buffered_client::{CurrentFrameInputs, PlayerTickInputsBuffer, SyncTime};
 use crate::state::KeyMap;
 use crate::ui::hud::claude::pilot::ClaudePilot;
 use crate::ui::hud::hotbar::Hotbar;

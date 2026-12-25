@@ -18,9 +18,3 @@ pub enum ChatEntry {
     /// language of the game: drawn without an author, in a colour of its own.
     System { text: String, timestamp: u64 },
 }
-
-impl From<FullChatMessage> for ChatEntry {
-    fn from(message: FullChatMessage) -> Self {
-        Self::Said(message)
-    }
-}

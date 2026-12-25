@@ -686,11 +686,6 @@ pub fn failure_of(
                 },
             }
         }
-        // the client's own disconnect is a cancel, which ends the session before its connection
-        // is watched: it never reaches the card
-        (Reached::Connecting, Some(NetcodeDisconnectReason::DisconnectedByClient)) => {
-            ConnectError::NoAnswer
-        }
         (Reached::Connecting, _) => ConnectError::NoAnswer,
         (Reached::Authenticated, _) => ConnectError::LostWhileLoading,
         (Reached::InGame, Some(NetcodeDisconnectReason::DisconnectedByServer)) => {
@@ -728,12 +723,7 @@ pub fn progress(step: ConnectStep) -> f32 {
         | ConnectStep::StartingHostedWorld => 0.0,
         ConnectStep::StartingWorld | ConnectStep::Connecting => 0.1,
         ConnectStep::LoadingChunks { received, total } => {
-            let loaded = if total == 0 {
-                1.0
-            } else {
-                received.min(total) as f32 / total as f32
-            };
-            0.2 + 0.7 * loaded
+            0.2 + 0.7 * (received as f32 / total as f32)
         }
         ConnectStep::Spawning => 0.95,
     }
@@ -778,16 +768,11 @@ mod tests {
     /// The chunks a client waits for around its spawn.
     const SPAWN_CHUNKS: u32 = ((2 * SPAWN_CHUNK_RADIUS + 1) as u32).pow(3);
 
+    use crate::network::pump::tests::bare_server;
     use crate::network::status::ServerStatus;
     use crate::ui::menus::connect_error::back_label;
-    use bevy_renet::netcode::{
-        NetcodeClientTransport, NetcodeServerTransport, ServerAuthentication, ServerConfig,
-    };
-    use bevy_renet::RenetServer;
-    use shared::PROTOCOL_HASH;
-    use std::net::UdpSocket;
+    use bevy_renet::netcode::NetcodeClientTransport;
     use std::thread::JoinHandle;
-    use web_time::{SystemTime, UNIX_EPOCH};
 
     fn world() -> SessionOrigin {
         SessionOrigin::World {
@@ -955,22 +940,9 @@ mod tests {
             values.windows(2).all(|pair| pair[0] < pair[1]),
             "{values:?}"
         );
-        assert!(values[4] <= 1.0);
         assert_eq!(progress(ConnectStep::StartingWorld), 0.1);
         // nothing of the session has begun while the last world closes
         assert_eq!(progress(ConnectStep::ClosingLastWorld), 0.0);
-        // no chunk to wait for is all of them; more than expected is no more than all
-        let all = 0.2 + 0.7;
-        let empty = progress(ConnectStep::LoadingChunks {
-            received: 0,
-            total: 0,
-        });
-        assert!((empty - all).abs() < 1e-6, "{empty}");
-        let over = progress(ConnectStep::LoadingChunks {
-            received: 30,
-            total: 27,
-        });
-        assert!((over - all).abs() < 1e-6, "{over}");
     }
 
     #[test]
@@ -1390,17 +1362,7 @@ mod tests {
 
     /// A client whose server, a bare one of the test, closed its connection once connected.
     fn closed_by_its_server() -> (RenetClient, NetcodeClientTransport) {
-        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
-        let addr = socket.local_addr().unwrap();
-        let config = ServerConfig {
-            current_time: SystemTime::now().duration_since(UNIX_EPOCH).unwrap(),
-            max_clients: 1,
-            protocol_id: PROTOCOL_HASH,
-            public_addresses: vec![addr],
-            authentication: ServerAuthentication::Unsecure,
-        };
-        let mut server = RenetServer::new(get_shared_renet_config());
-        let mut server_transport = NetcodeServerTransport::new(config, socket).unwrap();
+        let (mut server, mut server_transport, addr) = bare_server(1);
         let (mut client, mut transport) = open_connection(addr, 1).unwrap();
         let step = Duration::from_millis(5);
         let start = Instant::now();

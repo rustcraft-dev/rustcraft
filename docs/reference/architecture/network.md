@@ -42,7 +42,7 @@ sent at the end of the tick; the server does not disconnect the player itself. O
 the official network a transfer needs the connect token the hub issued with the place it gave
 (see the authenticated transport below), and `/transfer`, which has none, is refused. The client
 (`crates/client/src/network/transfer.rs`) follows it only in a session of the official network,
-opened by `open_network_session` (`SessionOrigin::Server::network`: the host the hub announced,
+opened by `official::join_official_network` (`SessionOrigin::Server::network`: the host the hub announced,
 the lobby, and how the current server was reached, `Hop`), and only to a port of that host
 (Decision 3); anywhere else it logs and ignores it. Following leaves the game for the menus,
 which open no screen while a `PendingTransfer` waits and open the new session at once: its

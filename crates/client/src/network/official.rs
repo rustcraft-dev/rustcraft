@@ -21,6 +21,7 @@ use super::hosted::{
 use super::prefetch::{OfficialPrefetch, Prepared};
 use super::session::{ConnectError, Hop, NetworkFailure, NetworkSession, SessionOrigin};
 use super::status::{pause, StatusProbe};
+use super::transfer::{open_hop, PendingTransfer};
 use super::{TargetServer, TargetServerState};
 use crate::account::file::AccountFile;
 use crate::account::hub::{HubClient, HubError};
@@ -270,30 +271,28 @@ pub fn join_network_at(
     if !matches!(game, NextState::Unchanged) {
         return;
     }
-    let typed = typed_address(address);
-    info!("Joining the official network at {typed}");
     let token = token_of(address).unwrap_or_else(|error| {
         warn!("The hub sent a connect token that is not one: {error:?}");
         None
     });
-    let origin = SessionOrigin::Server {
+    let hop = PendingTransfer {
         name: crate::i18n::tr(OFFICIAL_SERVER).to_string(),
-        ip: String::new(),
-        address: SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0)),
-        realm: None,
+        address: typed_address(address),
         // the server joined counts as the lobby: a transfer that fails comes back to it
-        network: Some(NetworkSession {
+        network: NetworkSession {
             host: String::new(),
             lobby: String::new(),
             hop: Hop::Opened,
-        }),
+        },
+        connect_token: token,
     };
-    target.address = None;
-    target.state = TargetServerState::Initial;
-    commands.insert_resource(HostedStart::waiting(&typed, seams, START_TIMEOUT, token));
-    commands.insert_resource(origin);
-    game.set(GameState::PreGameLoading);
-    menu.set(MenuState::Disabled);
+    let start = HostedStart::waiting(
+        &hop.address,
+        seams,
+        START_TIMEOUT,
+        hop.connect_token.clone(),
+    );
+    open_hop(&hop, start, target, commands, (game, menu));
 }
 
 #[cfg(test)]
@@ -326,27 +325,13 @@ mod tests {
 
         use bevy::ecs::system::RunSystemOnce;
         use bevy::state::app::StatesPlugin;
-        use rustcraft_protocol::api::AccountSummary;
-        use uuid::Uuid;
 
         use super::*;
-        use crate::network::address::ServerAddress;
+        use crate::network::prefetch::tests::{file as account, local};
         use crate::network::prefetch::{PreparedJoin, FRESH_FOR};
-
-        fn account(hub: &str) -> AccountFile {
-            let summary = AccountSummary {
-                id: Uuid::from_u128(1),
-                username: "Steve".into(),
-            };
-            crate::account::file::signed_in(hub, &summary, "tok".into())
-        }
 
         fn offline(_: &str) -> crate::network::status::ServerStatus {
             crate::network::status::ServerStatus::Offline
-        }
-
-        fn local(address: &ServerAddress) -> std::io::Result<SocketAddr> {
-            Ok(SocketAddr::from(([127, 0, 0, 1], address.port)))
         }
 
         /// Joins the official network with a prefetch holding a join prepared `age` ago.

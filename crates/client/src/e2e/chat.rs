@@ -23,7 +23,7 @@ use super::helpers::ctrl;
 use super::locator::{is_inside, Locator as L};
 use super::netcode::drawn;
 use super::seed::GameFolder;
-use crate::network::CachedChatConversation;
+use crate::network::{CachedChatConversation, ChatEntry};
 use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
 use crate::ui::hud::chat::{
     chat_line_height, font_for, ChatInput, ChatLine, ChatLines, ChatLinkSpan, ChatLog, ChatRoot,
@@ -86,12 +86,11 @@ impl Harness {
             .resource_mut::<CachedChatConversation>()
             .unread
             .extend(indices.map(|index| {
-                FullChatMessage {
+                ChatEntry::Said(FullChatMessage {
                     content: format!("line {index}"),
                     author: "Bot".into(),
                     timestamp: now,
-                }
-                .into()
+                })
             }));
         self.frames(1);
     }

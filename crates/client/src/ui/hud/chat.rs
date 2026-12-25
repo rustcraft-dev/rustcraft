@@ -1261,7 +1261,7 @@ mod tests {
         app.world_mut()
             .resource_mut::<CachedChatConversation>()
             .unread
-            .extend(messages.into_iter().map(ChatEntry::from));
+            .extend(messages.into_iter().map(ChatEntry::Said));
         app.update();
     }
 

@@ -5,7 +5,7 @@
 
 use bevy::prelude::*;
 
-use crate::network::leave::leaving;
+use crate::network::leave::Leaving;
 use crate::state::GameState;
 use crate::ui::hud::{respawn_hud, UiDialog};
 use crate::ui::menus::death::DeathScreen;
@@ -31,7 +31,7 @@ pub fn rebuild_plugin(app: &mut App) {
                 .run_if(in_game_screens_at_rest)
                 .run_if(not(modal_open))
                 .run_if(not(text_field_focused))
-                .run_if(not(leaving)),
+                .run_if(not(resource_exists::<Leaving>)),
         )
             .chain(),
     );

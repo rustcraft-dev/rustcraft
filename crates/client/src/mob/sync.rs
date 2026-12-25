@@ -194,11 +194,11 @@ pub struct Mob {
     pub id: MobId,
     /// The name of the player who tamed the animal.
     pub owner: Option<String>,
-    /// Whether a tamed wolf or cat sits (`sitting_pose`).
+    /// Whether a tamed wolf or cat sits (`model_transform`).
     pub sitting: bool,
-    /// The horse armour a horse wears (`show_gear`).
+    /// The horse armour a horse wears (`show_saddles`).
     pub horse_armour: Option<ItemId>,
-    /// Whether a donkey or a mule carries a chest (`show_gear`).
+    /// Whether a donkey or a mule carries a chest (`show_saddles`).
     pub chested: bool,
     /// What the lead of the mob is tied to: it is drawn (`draw_leads`).
     pub leash: Option<Leash>,
@@ -510,7 +510,6 @@ pub fn apply_mob_updates(
         match entities.0.get(&id).and_then(|&e| mobs.get_mut(e).ok()) {
             Some((mut mob, _)) => mob.end(end),
             None => {
-                client_mobs.updated.remove(&id);
                 client_mobs.removed.insert(id, Removal::Gone);
             }
         }

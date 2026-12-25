@@ -330,7 +330,7 @@ impl NetworkPump {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use bevy_renet::netcode::{
         ClientAuthentication, ConnectToken, NetcodeClientTransport, NetcodeServerTransport,
@@ -338,7 +338,7 @@ mod tests {
     };
     use bevy_renet::RenetServer;
     use shared::{PROTOCOL_HASH, STC_GAMEPLAY_CHANNEL};
-    use std::net::UdpSocket;
+    use std::net::{SocketAddr, UdpSocket};
     use web_time::SystemTime;
 
     #[test]
@@ -358,24 +358,31 @@ mod tests {
         assert!(away(false) > timeout);
     }
 
-    /// A bare server of the test, and a client app connected to it whose netcode times out
-    /// after `timeout_seconds` without a packet, on both sides.
-    fn connected(timeout_seconds: i32) -> (App, RenetServer, NetcodeServerTransport, u64) {
-        let now = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap();
+    /// A server of the test, with nothing of the game, for `max_clients`, and its address.
+    pub(crate) fn bare_server(
+        max_clients: usize,
+    ) -> (RenetServer, NetcodeServerTransport, SocketAddr) {
         let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
         let addr = socket.local_addr().unwrap();
         let config = ServerConfig {
-            current_time: now,
-            // the one of each test, and a second one after it
-            max_clients: 2,
+            current_time: SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap(),
+            max_clients,
             protocol_id: PROTOCOL_HASH,
             public_addresses: vec![addr],
             authentication: ServerAuthentication::Unsecure,
         };
-        let mut server = RenetServer::new(get_shared_renet_config());
-        let mut server_transport = NetcodeServerTransport::new(config, socket).unwrap();
+        let server = RenetServer::new(get_shared_renet_config());
+        let transport = NetcodeServerTransport::new(config, socket).unwrap();
+        (server, transport, addr)
+    }
+
+    /// A bare server of the test, and a client app connected to it whose netcode times out
+    /// after `timeout_seconds` without a packet, on both sides.
+    fn connected(timeout_seconds: i32) -> (App, RenetServer, NetcodeServerTransport, u64) {
+        // the client of each test, and a second one after it
+        let (mut server, mut server_transport, addr) = bare_server(2);
         let client_id = 7;
         let transport = client_transport(addr, client_id, 300, timeout_seconds);
 

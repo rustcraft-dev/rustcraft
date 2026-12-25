@@ -543,7 +543,7 @@ pub fn update_world_from_network(
                 ev_item_motions.write(motions);
             }
             ServerToClientMessage::ChatMessage(message) => {
-                chat.unread.push(message.into());
+                chat.unread.push(super::ChatEntry::Said(message));
             }
             ServerToClientMessage::LinkedChat { message, links } => {
                 chat.unread.push(super::ChatEntry::Linked(message, links));
@@ -650,14 +650,11 @@ pub fn update_world_from_network(
                 commands.insert_resource(ModActionBar(Some(tr_lang(&text))));
             }
             ServerToClientMessage::ModLangChat(text) => {
-                chat.unread.push(
-                    FullChatMessage {
-                        content: tr_lang(&text),
-                        author: "Server".to_string(),
-                        timestamp: shared::utils::unix_time_ms(),
-                    }
-                    .into(),
-                );
+                chat.unread.push(super::ChatEntry::Said(FullChatMessage {
+                    content: tr_lang(&text),
+                    author: "Server".to_string(),
+                    timestamp: shared::utils::unix_time_ms(),
+                }));
             }
             ServerToClientMessage::ModSidebar { title, lines } => {
                 let sidebar = (!lines.is_empty()).then_some((title, lines));
@@ -685,19 +682,13 @@ pub fn update_world_from_network(
                 commands.insert_resource(RoundResults(results));
             }
             ServerToClientMessage::GhostStart(view) => {
-                commands.queue(move |world: &mut World| {
-                    world.write_message(GhostUpdate::Start(view));
-                });
+                commands.write_message(GhostUpdate::Start(view));
             }
             ServerToClientMessage::GhostFrames(frames) => {
-                commands.queue(move |world: &mut World| {
-                    world.write_message(GhostUpdate::Frames(frames));
-                });
+                commands.write_message(GhostUpdate::Frames(frames));
             }
             ServerToClientMessage::GhostStop(id) => {
-                commands.queue(move |world: &mut World| {
-                    world.write_message(GhostUpdate::Stop(id));
-                });
+                commands.write_message(GhostUpdate::Stop(id));
             }
             ServerToClientMessage::PlayerLevels(levels) => {
                 commands.insert_resource(crate::ui::menus::profile::PlayerLevels(

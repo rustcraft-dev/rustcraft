@@ -99,12 +99,8 @@ pub async fn start_and_wait(
             Err(error) => return Err(ConnectError::HostedWorldFailed(hub_message(&error, hub))),
         }
     };
-    let address = RealmAddress {
-        host: started.host,
-        port: started.port,
-        connect_token: None,
-    };
-    wait_until_online(&typed_address(&address), (probe, resolver), timeout, cancel).await
+    let typed = format!("{}:{}", started.host, started.port);
+    wait_until_online(&typed, (probe, resolver), timeout, cancel).await
 }
 
 /// Resolves `typed` (`host:port`), then asks its status port every `POLL_EVERY` until it
@@ -328,19 +324,11 @@ impl HostedStart {
         timeout: Duration,
         connect_token: Option<Vec<u8>>,
     ) -> Self {
-        let cancel = Arc::new(AtomicBool::new(false));
-        let (typed, stop) = (typed.to_string(), Arc::clone(&cancel));
-        Self {
-            result: InFlight::spawn_async(
-                Err(ConnectError::NoConnection(
-                    "no thread to wait for the server on".into(),
-                )),
-                async move { wait_until_online(&typed, seams, timeout, &stop).await },
-            ),
-            account: None,
-            cancel,
-            connect_token: Arc::new(Mutex::new(connect_token)),
-        }
+        let typed = typed.to_string();
+        Self::on_task(None, move |stop| async move {
+            wait_until_online(&typed, seams, timeout, &stop).await
+        })
+        .with_token(Arc::new(Mutex::new(connect_token)))
     }
 }
 

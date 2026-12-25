@@ -26,19 +26,10 @@ impl SendGameMessageExtension for RenetClient {
         &mut self,
         channel: u8,
     ) -> Option<Result<ServerToClientMessage, Box<ErrorKind>>> {
-        let payload = self.receive_message(channel);
-        if let Some(payload) = payload {
-            let res = shared::payload_to_game_message::<ServerToClientMessage>(&payload);
-            match res {
-                Ok(msg) => {
-                    return Some(Ok(msg));
-                }
-                Err(e) => {
-                    warn!("Error deserializing message: {:?}", e);
-                    return Some(Err(e));
-                }
-            }
-        }
-        None
+        let payload = self.receive_message(channel)?;
+        Some(
+            shared::payload_to_game_message::<ServerToClientMessage>(&payload)
+                .inspect_err(|e| warn!("Error deserializing message: {:?}", e)),
+        )
     }
 }

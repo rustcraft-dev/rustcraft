@@ -7,6 +7,7 @@ use web_time::Duration;
 
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
+use rustcraft_protocol::api::RealmAddress;
 
 use super::connecting::spawn_dedicated_server;
 use super::harness::{Harness, Options, SERVER, STARTUP};
@@ -15,9 +16,10 @@ use super::locator::Locator as L;
 use super::raw_client::RawClient;
 use super::seed::GameFolder;
 use crate::network::address::AddressResolver;
+use crate::network::official::join_network_at;
 use crate::network::session::{Hop, SessionOrigin};
 use crate::network::status::StatusProbe;
-use crate::network::transfer::{open_network_session, TransferTimeout};
+use crate::network::transfer::TransferTimeout;
 use crate::network::TargetServer;
 use crate::state::GameState;
 use crate::ui::menus::connecting::{ConnectingCard, TRANSFERRING};
@@ -77,7 +79,11 @@ fn a_transfer_in_the_official_network_is_followed_and_a_failed_one_goes_back_to_
         .insert_resource(TransferTimeout(Duration::from_secs(3)));
 
     // as the Official server button does once the hub told where the lobby is
-    let lobby_address = typed(lobby);
+    let lobby_address = RealmAddress {
+        host: lobby.ip().to_string(),
+        port: lobby.port(),
+        connect_token: None,
+    };
     h.world_mut()
         .run_system_once(
             move |seams: (Res<StatusProbe>, Res<AddressResolver>),
@@ -85,15 +91,13 @@ fn a_transfer_in_the_official_network_is_followed_and_a_failed_one_goes_back_to_
                   mut game: ResMut<NextState<GameState>>,
                   mut menu: ResMut<NextState<MenuState>>,
                   mut commands: Commands| {
-                open_network_session(
-                    "Official server",
+                join_network_at(
                     &lobby_address,
                     (*seams.0, *seams.1),
                     &mut target,
                     &mut commands,
                     (&mut game, &mut menu),
-                )
-                .unwrap();
+                );
             },
         )
         .unwrap();

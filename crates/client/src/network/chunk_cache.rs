@@ -10,10 +10,6 @@
 //! to the spawn first, `MAX_CACHE_BYTES` in all: the worlds least recently written are dropped
 //! first. Only the chunks of varied cells are kept: one of a single kind of cell weighs a few
 //! bytes on the wire.
-//!
-//! The lobby of the official network shows the same map at each visit: `load_cached_chunks`
-//! gives its chunks around a place before any connection, and `last_spawn` where the player
-//! last arrived in it.
 
 use std::collections::HashMap;
 use std::fs::{self, File};
@@ -42,8 +38,6 @@ const INDEX_FILE: &str = "index.bin";
 /// The chunks of a world, each encoded as the files of a save (`shared::encode_stored`: bincode,
 /// lz4), one after the other.
 const CHUNKS_FILE: &str = "chunks.bin";
-/// The key of the world each server address last gave (`key_of_server`).
-const SERVERS_FILE: &str = "servers.ron";
 /// The version of `INDEX_FILE`: one of another version is no cache.
 const FORMAT: u32 = 1;
 
@@ -151,81 +145,6 @@ impl CachedWorld {
         self.loaded.fetch_add(1, Ordering::Relaxed);
         Some(chunk)
     }
-
-    /// The chunks kept within `radius` chunks of `center` (a cube), as a `ClientWorldMap` takes
-    /// them (`ChunkMap::insert_chunk`), the nearest first.
-    #[cfg_attr(
-        not(test),
-        allow(dead_code, reason = "for the preloading of a world to enter")
-    )]
-    pub fn load_around(&self, center: IVec3, radius: i32) -> Vec<(IVec3, Chunk)> {
-        let mut positions: Vec<IVec3> = self
-            .index
-            .keys()
-            .copied()
-            .filter(|position| (*position - center).abs().max_element() <= radius)
-            .collect();
-        positions.sort_by_key(|position| (*position - center).length_squared());
-        positions
-            .into_iter()
-            .filter_map(|position| Some((position, self.load(position)?)))
-            .collect()
-    }
-}
-
-/// The chunks of the world `key` kept within `radius` chunks of `center` (a cube), the nearest
-/// first, ready for `ClientWorldMap::blocks` (`ChunkMap::insert_chunk`). Reads the disk: call
-/// it from a thread.
-#[cfg_attr(
-    not(test),
-    allow(dead_code, reason = "for the preloading of a world to enter")
-)]
-pub fn load_cached_chunks(
-    paths: &GameFolderPaths,
-    key: u64,
-    center: IVec3,
-    radius: i32,
-) -> Vec<(IVec3, Chunk)> {
-    CachedWorld::open(&world_folder(paths, key)).load_around(center, radius)
-}
-
-/// Where the player last arrived in the world `key`, if it was kept.
-#[cfg_attr(
-    not(test),
-    allow(dead_code, reason = "for the preloading of a world to enter")
-)]
-pub fn last_spawn(paths: &GameFolderPaths, key: u64) -> Option<Vec3> {
-    CachedWorld::open(&world_folder(paths, key)).spawn()
-}
-
-/// The key of the world the server at `address` (`host:port`, as dialed) gave when it was
-/// last joined.
-#[cfg_attr(
-    not(test),
-    allow(dead_code, reason = "for the preloading of a world to enter")
-)]
-pub fn key_of_server(paths: &GameFolderPaths, address: &str) -> Option<u64> {
-    read_servers(paths).get(address).copied()
-}
-
-fn read_servers(paths: &GameFolderPaths) -> HashMap<String, u64> {
-    fs::read_to_string(paths.game_folder_path.join(CACHE_FOLDER).join(SERVERS_FILE))
-        .ok()
-        .and_then(|text| ron::from_str(&text).ok())
-        .unwrap_or_default()
-}
-
-/// Notes that the server at `address` gave the key `key`.
-fn remember_server(paths: &GameFolderPaths, address: &str, key: u64) -> io::Result<()> {
-    let mut servers = read_servers(paths);
-    if servers.get(address) == Some(&key) {
-        return Ok(());
-    }
-    servers.insert(address.to_string(), key);
-    let folder = paths.game_folder_path.join(CACHE_FOLDER);
-    fs::create_dir_all(&folder)?;
-    let text = ron::to_string(&servers).map_err(io::Error::other)?;
-    write_replacing(&folder.join(SERVERS_FILE), text.as_bytes())
 }
 
 /// Writes `bytes` to `path` through a file beside it, renamed over it: a crash leaves the old
@@ -357,24 +276,16 @@ pub struct SessionCache {
     pub world: Arc<CachedWorld>,
 }
 
-/// Opens the world `key` the server at `address` gave, notes the key for the address, and
-/// tells the server the chunks held around `spawn`, the `MAX_CACHED_CHUNKS` nearest
-/// (`CachedChunks`, sent even when none is held: the server waits for it before it sends any
-/// chunk).
+/// Opens the world `key`, and tells the server the chunks held around `spawn`, the
+/// `MAX_CACHED_CHUNKS` nearest (`CachedChunks`, sent even when none is held: the server waits for
+/// it before it sends any chunk).
 pub fn open_session_cache(
     paths: &GameFolderPaths,
     key: u64,
-    address: Option<&str>,
     spawn: Option<Vec3>,
 ) -> (SessionCache, ClientToServerMessage) {
     let began = Instant::now();
     let world = CachedWorld::open(&world_folder(paths, key));
-    // a page keeps no cache: it has no files
-    if let Some(address) = address.filter(|_| !crate::web::IS_WEB) {
-        if let Err(e) = remember_server(paths, address, key) {
-            warn!("Cannot note the world of {address}: {e}");
-        }
-    }
     let center = spawn
         .or(world.spawn())
         .map_or(IVec3::ZERO, world_position_to_chunk_position);
@@ -481,8 +392,8 @@ mod tests {
         let saved = save_world(&paths, 7, Some(spawn), chunks.clone()).unwrap();
         assert_eq!((saved.chunks, saved.new), (5, 5));
 
-        assert_eq!(last_spawn(&paths, 7), Some(spawn));
         let world = CachedWorld::open(&world_folder(&paths, 7));
+        assert_eq!(world.spawn(), Some(spawn));
         // air is not kept
         assert_eq!(world.len(), 5);
         let held = world.held_near(IVec3::new(0, 4, 0), 2);
@@ -495,16 +406,6 @@ mod tests {
         );
         assert_eq!(world.load(IVec3::new(3, 4, 0)), Some(varied(3)));
         assert_eq!(world.load(IVec3::new(9, 9, 9)), None);
-        let around = load_cached_chunks(&paths, 7, IVec3::new(0, 4, 0), 1);
-        assert_eq!(
-            around,
-            vec![
-                (IVec3::new(0, 4, 0), varied(0)),
-                (IVec3::new(1, 4, 0), varied(1))
-            ]
-        );
-        // another world
-        assert!(load_cached_chunks(&paths, 8, IVec3::ZERO, 10).is_empty());
     }
 
     #[test]
@@ -553,13 +454,10 @@ mod tests {
     }
 
     #[test]
-    fn the_key_of_each_server_is_remembered() {
+    fn a_world_never_joined_is_told_as_no_chunk_held() {
         let dir = tempfile::tempdir().unwrap();
-        let paths = paths(&dir);
-        assert_eq!(key_of_server(&paths, "play.example:25000"), None);
-        let (cache, message) = open_session_cache(&paths, 42, Some("play.example:25000"), None);
+        let (cache, message) = open_session_cache(&paths(&dir), 42, None);
         assert_eq!(cache.key, 42);
         assert!(matches!(message, ClientToServerMessage::CachedChunks(held) if held.is_empty()));
-        assert_eq!(key_of_server(&paths, "play.example:25000"), Some(42));
     }
 }
