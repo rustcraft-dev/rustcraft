@@ -2088,7 +2088,9 @@ fn a_ghost_is_kept_on_the_hub_and_loaded_back() {
         let player = world_map.players.get_mut(&1).unwrap();
         player.position.x = 1.5 + tick as f32 * 0.25;
         path.push(player.position);
-        world_map.ghosts.tick(&world_map.players);
+        world_map
+            .ghosts
+            .tick(&world_map.players, &mut world_map.chunks);
     }
     let stopped = probe(&mut mods, &mut world_map, "record-stop");
     let ghost = stopped.strip_prefix("ghost ").unwrap().to_string();
@@ -2147,7 +2149,10 @@ fn a_ghost_is_kept_on_the_hub_and_loaded_back() {
     assert!(played.starts_with("playback "), "{played}");
     let mut seen = Vec::new();
     for _ in 0..20 {
-        for (player, message) in world_map.ghosts.tick(&world_map.players) {
+        for (player, message) in world_map
+            .ghosts
+            .tick(&world_map.players, &mut world_map.chunks)
+        {
             assert_eq!(player, 2);
             if let ServerToClientMessage::GhostFrames(frames) = message {
                 seen.push(frames[0].position);
@@ -2227,9 +2232,7 @@ fn a_mod_replays_a_moment_with_the_player_whole_and_the_world_as_it_was() {
             world_map.chunks.remove_block(floor);
         }
         let chunks = &mut world_map.chunks;
-        world_map
-            .ghosts
-            .tick_world(&world_map.players, Some(chunks));
+        world_map.ghosts.tick(&world_map.players, chunks);
     }
     let stopped = probe(&mut mods, &mut world_map, "record-stop");
     let ghost = stopped.strip_prefix("ghost ").unwrap().to_string();
@@ -2244,10 +2247,7 @@ fn a_mod_replays_a_moment_with_the_player_whole_and_the_world_as_it_was() {
     let (mut start, mut acts, mut blocks) = (None, 0, Vec::new());
     for _ in 0..12 {
         let chunks = &mut world_map.chunks;
-        for (player, message) in world_map
-            .ghosts
-            .tick_world(&world_map.players, Some(chunks))
-        {
+        for (player, message) in world_map.ghosts.tick(&world_map.players, chunks) {
             assert_eq!(player, 2);
             match message {
                 ServerToClientMessage::GhostStart(view) => start = Some(view),
@@ -2358,7 +2358,9 @@ fn a_mod_records_the_last_ticks_of_a_player_and_plays_them_in_slow_motion() {
     assert_eq!(probe(&mut mods, &mut world_map, "record-last 10"), "true");
     for tick in 0..30 {
         world_map.players.get_mut(&1).unwrap().position.x = 1.5 + tick as f32 * 0.25;
-        world_map.ghosts.tick(&world_map.players);
+        world_map
+            .ghosts
+            .tick(&world_map.players, &mut world_map.chunks);
     }
     // where it stands as the recording stops is its last sample
     world_map.players.get_mut(&1).unwrap().position.x = 1.5 + 30.0 * 0.25;
@@ -2381,7 +2383,10 @@ fn a_mod_records_the_last_ticks_of_a_player_and_plays_them_in_slow_motion() {
     assert!(played.starts_with("playback "), "{played}");
     let mut seen = Vec::new();
     for _ in 0..19 {
-        for (player, message) in world_map.ghosts.tick(&world_map.players) {
+        for (player, message) in world_map
+            .ghosts
+            .tick(&world_map.players, &mut world_map.chunks)
+        {
             assert_eq!(player, 2);
             if let ServerToClientMessage::GhostFrames(frames) = message {
                 seen.push(frames[0].position.x);

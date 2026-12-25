@@ -43,9 +43,9 @@ impl Clock {
             mods.set_now(self.0);
             mods.tick(self.0, world_map);
             mods.end_tick();
-            let chunks = Some(&mut world_map.chunks);
+            let chunks = &mut world_map.chunks;
             self.1
-                .extend(world_map.ghosts.tick_world(&world_map.players, chunks));
+                .extend(world_map.ghosts.tick(&world_map.players, chunks));
         }
     }
 

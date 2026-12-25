@@ -880,22 +880,14 @@ impl Ghosts {
         })
     }
 
-    /// A tick, without the world: as `tick_world`, the blocks of the replays left out.
-    pub fn tick(
-        &mut self,
-        players: &HashMap<PlayerId, Player>,
-    ) -> Vec<(PlayerId, ServerToClientMessage)> {
-        self.tick_world(players, None)
-    }
-
     /// A tick: each recording takes a sample of its player, and each playback the frame of its
     /// tick, for its viewers still connected, with the blocks of its scene from `chunks`. Gives
     /// the messages for each player: the ghosts that start, the blocks, their frames, and those
     /// that ended.
-    pub fn tick_world(
+    pub fn tick(
         &mut self,
         players: &HashMap<PlayerId, Player>,
-        mut chunks: Option<&mut ChunkMap>,
+        chunks: &mut ChunkMap,
     ) -> Vec<(PlayerId, ServerToClientMessage)> {
         let now = self.now;
         self.recordings.retain(|id, recording| {
@@ -906,16 +898,11 @@ impl Ghosts {
             recording.push(sample, now);
             true
         });
-        if let Some(chunks) = chunks.as_deref_mut() {
-            self.read_journal(chunks);
-        }
+        self.read_journal(chunks);
 
         let mut messages = Vec::new();
         let mut blocks: BTreeMap<PlayerId, Vec<BlockUpdate>> = BTreeMap::new();
-        let as_they_are = |places: &[IVec3], chunks: &Option<&mut ChunkMap>| -> Vec<BlockUpdate> {
-            let Some(chunks) = chunks else {
-                return Vec::new();
-            };
+        let as_they_are = |places: &[IVec3]| -> Vec<BlockUpdate> {
             places
                 .iter()
                 .map(|&at| BlockUpdate {
@@ -926,7 +913,7 @@ impl Ghosts {
                 .collect()
         };
         for (id, viewers, places) in std::mem::take(&mut self.stopped) {
-            let restored = as_they_are(&places, &chunks);
+            let restored = as_they_are(&places);
             for viewer in viewers {
                 if players.contains_key(&viewer) {
                     blocks.entry(viewer).or_default().extend(restored.clone());
@@ -946,7 +933,7 @@ impl Ghosts {
             let last = ghost.samples.len() as f64 - 1.0;
             if playback.cursor > last + LINGER_TICKS as f64 * playback.speed {
                 let places = playback.scene.as_ref().map(|s| &s.places[..]);
-                let restored = as_they_are(places.unwrap_or_default(), &chunks);
+                let restored = as_they_are(places.unwrap_or_default());
                 for &viewer in &playback.viewers {
                     blocks.entry(viewer).or_default().extend(restored.clone());
                     messages.push((viewer, ServerToClientMessage::GhostStop(id)));
@@ -1069,7 +1056,7 @@ pub fn ghosts_system(mut world: ResMut<ServerWorldMap>, mut server: ResMut<Renet
         ghosts.now += 1;
         return;
     }
-    for (player, message) in ghosts.tick_world(&world.players, Some(&mut world.chunks)) {
+    for (player, message) in ghosts.tick(&world.players, &mut world.chunks) {
         server.send_game_message(player, message);
     }
 }
@@ -1226,7 +1213,7 @@ mod tests {
         ghosts.record_start(&players[&1]);
         for tick in 0..5 {
             players.get_mut(&1).unwrap().position.x = 0.5 + tick as f32;
-            assert!(ghosts.tick(&players).is_empty());
+            assert!(ghosts.tick(&players, &mut ChunkMap::default()).is_empty());
         }
         let id = ghosts.record_stop(1, None).unwrap();
         let (ghost, bytes) = ghosts.get(id).unwrap();
@@ -1237,7 +1224,7 @@ mod tests {
 
         ghosts.record_start(&players[&1]);
         for _ in 0..MAX_GHOST_TICKS + 10 {
-            ghosts.tick(&players);
+            ghosts.tick(&players, &mut ChunkMap::default());
         }
         let id = ghosts.record_stop(1, None).unwrap();
         assert_eq!(
@@ -1247,7 +1234,7 @@ mod tests {
 
         // a player who leaves loses its recording
         ghosts.record_start(&players[&1]);
-        ghosts.tick(&HashMap::new());
+        ghosts.tick(&HashMap::new(), &mut ChunkMap::default());
         assert_eq!(ghosts.record_stop(1, None), None);
     }
 
@@ -1262,7 +1249,7 @@ mod tests {
         let playback = ghosts.play(&[2, 2, 9], ghost, -2, 0xFF6A1A).unwrap();
         let mut seen = Vec::new();
         for _ in 0..10 + 2 + LINGER_TICKS as usize + 1 {
-            seen.push(ghosts.tick(&players));
+            seen.push(ghosts.tick(&players, &mut ChunkMap::default()));
         }
         assert!(seen.iter().flatten().all(|(viewer, _)| *viewer == 2));
         let ServerToClientMessage::GhostStart(view) = &seen[0][0].1 else {
@@ -1302,13 +1289,13 @@ mod tests {
             seen.last().unwrap()[..],
             [(2, ServerToClientMessage::GhostStop(id))] if id == playback
         ));
-        assert!(ghosts.tick(&players).is_empty());
+        assert!(ghosts.tick(&players, &mut ChunkMap::default()).is_empty());
 
         // stopped, it ends at the next tick; a ghost of no sample or no viewer plays not
         let playback = ghosts.play(&[1, 3], ghost, 0, 0).unwrap();
-        assert_eq!(ghosts.tick(&players).len(), 4);
+        assert_eq!(ghosts.tick(&players, &mut ChunkMap::default()).len(), 4);
         ghosts.stop(playback);
-        let ended = ghosts.tick(&players);
+        let ended = ghosts.tick(&players, &mut ChunkMap::default());
         assert!(ended
             .iter()
             .all(|(_, message)| matches!(message, ServerToClientMessage::GhostStop(id) if *id == playback)));
@@ -1333,7 +1320,7 @@ mod tests {
         ghosts.record_last(&players[&1], 4);
         for tick in 0..10 {
             players.get_mut(&1).unwrap().position.x = tick as f32;
-            ghosts.tick(&players);
+            ghosts.tick(&players, &mut ChunkMap::default());
         }
         // the last 4, where it stands now the last of them
         players.get_mut(&1).unwrap().position.x = 10.0;
@@ -1351,7 +1338,7 @@ mod tests {
         ghosts.record_last(&players[&1], 4);
         ghosts.record_start(&players[&1]);
         for _ in 0..10 {
-            ghosts.tick(&players);
+            ghosts.tick(&players, &mut ChunkMap::default());
         }
         let id = ghosts.record_stop(1, None).unwrap();
         assert_eq!(ghosts.get(id).unwrap().0.samples.len(), 10);
@@ -1367,7 +1354,7 @@ mod tests {
         let mut frames = Vec::new();
         let mut ticks = 0;
         loop {
-            let messages = ghosts.tick(&players);
+            let messages = ghosts.tick(&players, &mut ChunkMap::default());
             ticks += 1;
             for (_, message) in &messages {
                 if let ServerToClientMessage::GhostFrames(sent) = message {
@@ -1483,7 +1470,7 @@ mod tests {
         ghosts.record_last(&players[&1], 100);
         let mut step = |change: &dyn Fn(&mut Player)| {
             change(players.get_mut(&1).unwrap());
-            ghosts.tick(&players);
+            ghosts.tick(&players, &mut ChunkMap::default());
         };
         // its health and its uses as they are when it starts count for nothing
         step(&|_| {});
@@ -1533,7 +1520,7 @@ mod tests {
         ghosts.record_last(&players[&1], 60);
         for _ in 0..3 {
             players.get_mut(&1).unwrap().position.y -= 1.0;
-            ghosts.tick(&players);
+            ghosts.tick(&players, &mut ChunkMap::default());
         }
         // knocked out: sent to the gallery in the tick the round ends
         players.get_mut(&1).unwrap().position = Vec3::new(30.5, 70.0, 0.5);
@@ -1563,7 +1550,7 @@ mod tests {
         let mut frames = Vec::new();
         let mut start = None;
         for _ in 0..8 {
-            for (_, message) in ghosts.tick_world(&players, Some(&mut chunks)) {
+            for (_, message) in ghosts.tick(&players, &mut chunks) {
                 match message {
                     ServerToClientMessage::GhostFrames(sent) => frames.push(sent[0]),
                     ServerToClientMessage::GhostStart(view) => start = Some(view),
@@ -1622,7 +1609,7 @@ mod tests {
                 chunks.remove_block(crumbled);
                 chunks.set_block(far, stone());
             }
-            ghosts.tick_world(&players, Some(&mut chunks));
+            ghosts.tick(&players, &mut chunks);
         }
         // the round ends: its moment kept, the floor cleared in the same tick, then the replay
         let id = ghosts.record_stop(1, Some(&players[&1])).unwrap();
@@ -1636,7 +1623,7 @@ mod tests {
         let mut ended = false;
         for _ in 0..7 + LINGER_TICKS as usize + 1 {
             let mut updates = Vec::new();
-            for (viewer, message) in ghosts.tick_world(&players, Some(&mut chunks)) {
+            for (viewer, message) in ghosts.tick(&players, &mut chunks) {
                 assert_eq!(viewer, 2);
                 match message {
                     ServerToClientMessage::BlockUpdates(sent) => updates = sent.updates,
@@ -1669,7 +1656,7 @@ mod tests {
         assert_eq!(at(last, crumbled), Some(None));
         // a ghost played as a ghost draws no world
         let plain = ghosts.play(&[2], id, 0, 0).unwrap();
-        let messages = ghosts.tick_world(&players, Some(&mut chunks));
+        let messages = ghosts.tick(&players, &mut chunks);
         assert!(messages
             .iter()
             .all(|(_, m)| !matches!(m, ServerToClientMessage::BlockUpdates(_))));

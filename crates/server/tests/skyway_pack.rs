@@ -198,7 +198,9 @@ impl Game {
             self.now += step;
             self.mods.tick(self.now, &mut self.world_map);
             // the recordings of the ghosts, as `ghosts_system` takes them
-            self.world_map.ghosts.tick(&self.world_map.players);
+            self.world_map
+                .ghosts
+                .tick(&self.world_map.players, &mut self.world_map.chunks);
             self.elapsed += step;
         }
         assert!(self.mods.take_notices().is_empty(), "the pack still runs");

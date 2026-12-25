@@ -87,7 +87,9 @@ impl Game {
             self.now += 1;
             self.mods.set_now(self.now);
             self.mods.tick(self.now, &mut self.world_map);
-            self.world_map.ghosts.tick(&self.world_map.players);
+            self.world_map
+                .ghosts
+                .tick(&self.world_map.players, &mut self.world_map.chunks);
             // the end of the server's tick: the events of the mods (`events_system`), and the
             // budget of the tick closed
             self.mods.events(&mut self.world_map);

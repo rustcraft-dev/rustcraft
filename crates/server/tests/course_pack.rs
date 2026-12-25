@@ -68,7 +68,9 @@ fn start(
     for _ in 0..25 * 20 {
         now += 1;
         mods.tick(now, &mut world_map);
-        world_map.ghosts.tick(&world_map.players);
+        world_map
+            .ghosts
+            .tick(&world_map.players, &mut world_map.chunks);
     }
     assert!(mods.take_notices().is_empty(), "the round started");
     let start = world_map.mod_spawns[&players[0].0];
@@ -174,7 +176,9 @@ fn a_round_of_the_maze_from_the_start_to_the_finish() {
             clock.now += step;
             mods.tick(clock.now, world_map);
             // the recordings of the ghosts, as `ghosts_system` takes them
-            world_map.ghosts.tick(&world_map.players);
+            world_map
+                .ghosts
+                .tick(&world_map.players, &mut world_map.chunks);
         }
     };
     for id in 1..=2 {
@@ -322,7 +326,9 @@ fn a_race_of_three_shuts_the_last_one_out_at_the_first_gate() {
         for _ in 0..ticks {
             now += 1;
             mods.tick(now, world_map);
-            world_map.ghosts.tick(&world_map.players);
+            world_map
+                .ghosts
+                .tick(&world_map.players, &mut world_map.chunks);
         }
     };
     // Ann passes the first gate: one of its two places left, Cid still runs

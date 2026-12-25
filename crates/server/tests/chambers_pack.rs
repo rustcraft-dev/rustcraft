@@ -334,7 +334,9 @@ fn start(mods: &mut Mods, world_map: &mut ServerWorldMap, players: &[(u64, &str)
     for _ in 0..25 * 20 {
         now += 1;
         mods.tick(now, world_map);
-        world_map.ghosts.tick(&world_map.players);
+        world_map
+            .ghosts
+            .tick(&world_map.players, &mut world_map.chunks);
     }
     assert!(mods.take_notices().is_empty(), "the round started");
     lay(mods, &mut world_map.chunks, players.len());
@@ -367,7 +369,9 @@ fn a_round_alone_counts_and_clears_the_portals_and_keeps_the_run_as_a_ghost() {
         for _ in 0..ticks {
             now += 1;
             mods.tick(now, world_map);
-            world_map.ghosts.tick(&world_map.players);
+            world_map
+                .ghosts
+                .tick(&world_map.players, &mut world_map.chunks);
         }
     };
 
@@ -469,7 +473,9 @@ fn a_race_of_three_runs_in_three_lanes_and_shuts_the_last_one_out() {
         for _ in 0..ticks {
             now += 1;
             mods.tick(now, world_map);
-            world_map.ghosts.tick(&world_map.players);
+            world_map
+                .ghosts
+                .tick(&world_map.players, &mut world_map.chunks);
         }
     };
 
