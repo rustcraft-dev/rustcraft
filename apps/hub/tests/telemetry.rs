@@ -10,7 +10,12 @@ use axum::{
 };
 use common::{body, new_account, raw, register, slot_of, token_of, TestHub, PASSWORD, PEER};
 use rand::Rng;
-use rustcraft_hub::{admin, config::RoleArg, telemetry};
+use rustcraft_hub::{
+    admin,
+    config::RoleArg,
+    ratelimit::{TELEMETRY_BATCHES, TELEMETRY_REGISTRATIONS},
+    telemetry,
+};
 use rustcraft_protocol::telemetry::{
     gzip, Build, ClientBatch, Culprit, Display, EventKind, EventSample, Machine, Measure,
     MinuteSample, Outcome, PanicReport, Registered, RunReport, SecondSample, ServerBatch,
@@ -194,6 +199,9 @@ async fn rows(hub: &TestHub, session: Uuid) -> [i64; 5] {
     ]
 }
 
+/// When the snapshots sent were taken, in seconds of their session.
+const SNAPSHOT_AT: f64 = 12.5;
+
 async fn send_snapshot(
     hub: &TestHub,
     installation: &Registered,
@@ -203,7 +211,7 @@ async fn send_snapshot(
     raw(
         hub,
         "POST",
-        &format!("/v1/telemetry/snapshots?session={session}&t=12.5&reason=mark"),
+        &format!("/v1/telemetry/snapshots?session={session}&t={SNAPSHOT_AT}&reason=mark"),
         &[
             credentials(installation),
             (header::CONTENT_ENCODING.as_str(), "gzip".to_owned()),
@@ -417,7 +425,7 @@ async fn an_installation_sends_so_many_batches_a_minute() {
     let hub = TestHub::start().await;
     let installation = register(&hub).await;
     let session = Uuid::new_v4();
-    let most = telemetry::BATCHES_PER_MINUTE as u32;
+    let most = TELEMETRY_BATCHES as u32;
     for seq in 0..most {
         let response = send_batch(&hub, &installation, None, &batch(session, seq, 2)).await;
         assert_eq!(response.status(), 200, "batch {seq}");
@@ -438,7 +446,7 @@ async fn an_installation_sends_so_many_batches_a_minute() {
 #[tokio::test]
 async fn registrations_are_limited_per_address() {
     let hub = TestHub::start().await;
-    for _ in 0..telemetry::REGISTRATIONS_PER_HOUR {
+    for _ in 0..TELEMETRY_REGISTRATIONS {
         register(&hub).await;
     }
     let response = raw(&hub, "POST", "/v1/telemetry/installations", &[], Vec::new()).await;
@@ -539,6 +547,17 @@ async fn snapshots_are_stored_on_disk_within_their_caps() {
         201
     );
     assert_eq!(rows(&hub, early).await, [1, 0, 0, 0, 1]);
+    // its first batch tells when the session began: the snapshot keeps its place in it
+    send_batch(&hub, &installation, None, &batch(early, 0, 2)).await;
+    let t: f64 = sqlx::query_scalar(
+        "SELECT extract(epoch FROM p.at - s.started_at)::float8 FROM telemetry_snapshots p \
+         JOIN telemetry_sessions s ON s.id = p.session_id WHERE s.id = $1",
+    )
+    .bind(early)
+    .fetch_one(&hub.state.db)
+    .await
+    .unwrap();
+    assert_eq!(t, SNAPSHOT_AT);
     age_snapshots(&hub, &installation, 61.).await;
 
     // 9 MiB is too much
@@ -1245,6 +1264,35 @@ async fn a_crash_is_kept_whole_and_told_to_the_admins_once() {
         .await
         .unwrap();
     assert!(digest.contains("crates/client/src/a.rs"), "{digest}");
+}
+
+#[tokio::test]
+async fn the_digest_tells_a_cause_older_than_a_crash_loop() {
+    let hub = TestHub::start().await;
+    let installation = register(&hub).await;
+    let mut old = panicked("the old cause");
+    old.panics[0].location = Some("crates/client/src/old.rs:3:1".into());
+    send_run(&hub, &installation, None, &old).await;
+    let looping = panicked("the loop");
+    send_run(&hub, &installation, None, &looping).await;
+    sqlx::query(
+        "INSERT INTO telemetry_runs \
+         SELECT (jsonb_populate_record(r, jsonb_build_object('run', gen_random_uuid(), \
+                    'ended_at', r.ended_at + n * interval '1 millisecond'))).* \
+         FROM telemetry_runs r, generate_series(1, $2) n WHERE r.run = $1",
+    )
+    .bind(looping.run)
+    .bind(telemetry::runs::MAX_RUNS)
+    .execute(&hub.state.db)
+    .await
+    .unwrap();
+
+    let digest = telemetry::digest::write(&hub.state.db, None, OffsetDateTime::now_utc())
+        .await
+        .unwrap();
+    assert!(digest.contains("crates/client/src/old.rs"), "{digest}");
+    let times = format!("{} time(s)", telemetry::runs::MAX_RUNS + 1);
+    assert!(digest.contains(&times), "{digest}");
 }
 
 #[tokio::test]

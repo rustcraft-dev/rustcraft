@@ -9,3 +9,5 @@ Putting the lobby to sleep is written in the audit log even when the machine fai
 the lobbies at once.
 The Releases page no longer says that a nightly built nothing when GitHub did not tell its jobs, and
 the Pipeline page no longer shows the players' launchers, which the hub never counted.
+The telemetry's digest counts every crash of its period, a cause older than a crash loop included,
+and a report taken with F9 before the first minute of play was sent keeps its true time.

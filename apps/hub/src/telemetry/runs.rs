@@ -17,14 +17,14 @@ use rustcraft_protocol::{
     api::ErrorCode,
     telemetry::{gunzip_limited, Gunzip, Outcome, RunReport, TELEMETRY_SCHEMA},
 };
-use serde::Deserialize;
+use serde::{Serialize, Serializer};
 use serde_json::{json, Value};
 use sqlx::PgPool;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{
-    admin::period,
+    admin::{period, DaysQuery},
     auth::{Installation, MaybeAccount, ServerRealm},
     ingest::{invalid, read_body},
     tokens::Reader,
@@ -46,7 +46,7 @@ pub fn admin_routes() -> Router<AppState> {
 }
 
 /// The most runs a list holds.
-const MAX_RUNS: i64 = 200;
+pub const MAX_RUNS: i64 = 200;
 /// The characters of a message its signature keeps.
 const SIGNATURE_CHARS: usize = 160;
 
@@ -364,18 +364,18 @@ async fn tell(
     Ok(())
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CrashesQuery {
-    days: Option<i64>,
+fn as_unix<S: Serializer>(at: &OffsetDateTime, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_i64(at.unix_timestamp())
 }
 
-#[derive(sqlx::FromRow)]
+#[derive(Serialize, sqlx::FromRow)]
 struct CrashRow {
     run: Uuid,
     player: Option<String>,
+    #[serde(rename = "installation")]
     installation_id: Option<Uuid>,
     realm: Option<String>,
+    #[serde(rename = "session")]
     session_id: Option<Uuid>,
     outcome: String,
     reason: String,
@@ -388,12 +388,18 @@ struct CrashRow {
     platform: String,
     os: String,
     gpu: String,
+    #[serde(serialize_with = "as_unix")]
     started_at: OffsetDateTime,
+    #[serde(serialize_with = "as_unix")]
     ended_at: OffsetDateTime,
 }
 
-/// The crashes since `from`, the last first.
-async fn crash_rows(db: &PgPool, from: OffsetDateTime) -> Result<Vec<CrashRow>, sqlx::Error> {
+/// The crashes since `from`, the last first, `limit` at most.
+async fn crash_rows(
+    db: &PgPool,
+    from: OffsetDateTime,
+    limit: Option<i64>,
+) -> Result<Vec<CrashRow>, sqlx::Error> {
     sqlx::query_as(
         "SELECT c.run, a.username::text AS player, c.installation_id, r.name AS realm, \
              c.session_id, c.outcome, c.reason, c.signature, c.panics, c.exit_code, \
@@ -405,7 +411,7 @@ async fn crash_rows(db: &PgPool, from: OffsetDateTime) -> Result<Vec<CrashRow>, 
          ORDER BY c.ended_at DESC LIMIT $2",
     )
     .bind(from)
-    .bind(MAX_RUNS)
+    .bind(limit)
     .fetch_all(db)
     .await
 }
@@ -414,39 +420,14 @@ async fn crash_rows(db: &PgPool, from: OffsetDateTime) -> Result<Vec<CrashRow>, 
 async fn crashes(
     State(state): State<AppState>,
     _reader: Reader,
-    ApiQuery(query): ApiQuery<CrashesQuery>,
+    ApiQuery(query): ApiQuery<DaysQuery>,
 ) -> Result<Json<Value>, AppError> {
     let (days, from) = period(query.days, OffsetDateTime::now_utc())?;
     let runs: i64 = sqlx::query_scalar("SELECT count(*) FROM telemetry_runs WHERE ended_at >= $1")
         .bind(from)
         .fetch_one(&state.db)
         .await?;
-    let rows: Vec<Value> = crash_rows(&state.db, from)
-        .await?
-        .into_iter()
-        .map(|row| {
-            json!({
-                "run": row.run,
-                "player": row.player,
-                "installation": row.installation_id,
-                "realm": row.realm,
-                "session": row.session_id,
-                "outcome": row.outcome,
-                "reason": row.reason,
-                "signature": row.signature,
-                "panics": row.panics,
-                "exit_code": row.exit_code,
-                "build_version": row.build_version,
-                "build_commit": row.build_commit,
-                "build_profile": row.build_profile,
-                "platform": row.platform,
-                "os": row.os,
-                "gpu": row.gpu,
-                "started_at": row.started_at.unix_timestamp(),
-                "ended_at": row.ended_at.unix_timestamp(),
-            })
-        })
-        .collect();
+    let rows = crash_rows(&state.db, from, Some(MAX_RUNS)).await?;
     Ok(Json(json!({
         "days": days, "runs": runs, "crashes": rows, "limit": MAX_RUNS,
     })))
@@ -563,7 +544,7 @@ fn in_words(report: &RunReport) -> String {
 /// The crashes since `from`, for the digest: each cause once, the most frequent first.
 pub async fn digest(db: &PgPool, from: OffsetDateTime) -> Result<String, sqlx::Error> {
     let mut causes: Vec<(String, Vec<CrashRow>)> = Vec::new();
-    for row in crash_rows(db, from).await? {
+    for row in crash_rows(db, from, None).await? {
         match causes.iter_mut().find(|(cause, _)| *cause == row.signature) {
             Some((_, rows)) => rows.push(row),
             None => causes.push((row.signature.clone(), vec![row])),

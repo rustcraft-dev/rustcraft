@@ -37,10 +37,6 @@ pub use auth::ServerRealm;
 pub use ingest::{store_batch, store_server_batch};
 pub use retention::run_retention;
 
-/// New installations an address registers in an hour.
-pub const REGISTRATIONS_PER_HOUR: usize = crate::ratelimit::TELEMETRY_REGISTRATIONS;
-/// Batches an installation, or a realm, sends in a minute.
-pub const BATCHES_PER_MINUTE: usize = crate::ratelimit::TELEMETRY_BATCHES;
 /// The largest batch, decompressed.
 pub const BATCH_LIMIT: usize = 512 * 1024;
 /// The largest snapshot, compressed as sent.
@@ -129,12 +125,6 @@ impl Drop for SnapshotSlot<'_> {
             .lock()
             .unwrap()
             .remove(&self.installation);
-    }
-}
-
-impl Default for Telemetry {
-    fn default() -> Self {
-        Self::new(None)
     }
 }
 

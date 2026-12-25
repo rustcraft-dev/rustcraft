@@ -30,10 +30,7 @@ pub fn routes() -> Router<AppState> {
 
 /// Who reads the telemetry: an admin by their session, or a token by `Authorization: Bearer
 /// rct_...`, on a GET only.
-pub enum Reader {
-    Admin(AdminSession),
-    Token(Uuid),
-}
+pub struct Reader;
 
 impl FromRequestParts<AppState> for Reader {
     type Rejection = AppError;
@@ -49,7 +46,7 @@ impl FromRequestParts<AppState> for Reader {
         let Some(token) = token else {
             return AdminSession::from_request_parts(parts, state)
                 .await
-                .map(Reader::Admin);
+                .map(|_| Reader);
         };
         let refused = || {
             AppError::new(
@@ -67,7 +64,7 @@ impl FromRequestParts<AppState> for Reader {
         .bind(&hash[..])
         .fetch_optional(&state.db)
         .await?;
-        id.map(Reader::Token).ok_or_else(refused)
+        id.map(|_| Reader).ok_or_else(refused)
     }
 }
 

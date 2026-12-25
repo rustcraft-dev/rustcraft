@@ -16,7 +16,7 @@ use axum::{
     Json, Router,
 };
 use rustcraft_protocol::api::ErrorCode;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{json, Value};
 use sqlx::PgPool;
 use time::{Date, OffsetDateTime};
@@ -24,10 +24,10 @@ use uuid::Uuid;
 
 use super::{
     rollup::daily_rows,
-    stats::{by_commit, figures, CommitFigures, Figures},
+    stats::{by_commit, figures, Figures},
     tokens::Reader,
 };
-use crate::{admin_web::ApiQuery, error::AppError, AppState};
+use crate::{admin_web::ApiQuery, error::AppError, reach::parse_day, AppState};
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -62,14 +62,18 @@ fn unix(at: OffsetDateTime) -> f64 {
     at.unix_timestamp_nanos() as f64 / 1e9
 }
 
+fn as_unix<S: Serializer>(at: &OffsetDateTime, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_f64(unix(*at))
+}
+
 fn not_found() -> AppError {
     AppError::new(ErrorCode::NotFound, "No telemetry has that id.")
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct DaysQuery {
-    days: Option<i64>,
+pub(super) struct DaysQuery {
+    pub(super) days: Option<i64>,
 }
 
 /// The days asked for, within 1 and [`MAX_DAYS`], and the instant they begin.
@@ -116,11 +120,14 @@ pub async fn first_seen(db: &PgPool) -> Result<HashMap<String, i64>, sqlx::Error
 }
 
 /// The overview of the period: its totals, each day, and each commit with its regression.
-pub async fn overview_of(
-    db: &PgPool,
-    days: i64,
-    now: OffsetDateTime,
-) -> Result<(Value, Vec<CommitFigures>), sqlx::Error> {
+async fn overview(
+    State(state): State<AppState>,
+    _reader: Reader,
+    ApiQuery(query): ApiQuery<DaysQuery>,
+) -> Result<Json<Value>, AppError> {
+    let db = &state.db;
+    let now = OffsetDateTime::now_utc();
+    let (days, _) = period(query.days, now)?;
     let first = first_day(days, now);
     let rows = daily_rows(db, first, now).await?;
     let (sessions, players): (i64, i64) = sqlx::query_as(
@@ -156,34 +163,20 @@ pub async fn overview_of(
     }
     let commits = by_commit(&rows, &first_seen(db).await?);
     let totals = figures(&rows);
-    Ok((
-        json!({
-            "days": days,
-            "totals": {
-                "sessions": sessions,
-                "players": players,
-                "hours": totals.hours,
-                "frame_p50": totals.frame_p50,
-                "frame_p95": totals.frame_p95,
-                "under30_share": totals.under30_share,
-                "hitches_per_min": totals.hitches_per_min,
-            },
-            "by_day": by_day,
-        }),
-        commits,
-    ))
-}
-
-async fn overview(
-    State(state): State<AppState>,
-    _reader: Reader,
-    ApiQuery(query): ApiQuery<DaysQuery>,
-) -> Result<Json<Value>, AppError> {
-    let now = OffsetDateTime::now_utc();
-    let (days, _) = period(query.days, now)?;
-    let (mut overview, commits) = overview_of(&state.db, days, now).await?;
-    overview["by_commit"] = serde_json::to_value(commits).unwrap_or_default();
-    Ok(Json(overview))
+    Ok(Json(json!({
+        "days": days,
+        "totals": {
+            "sessions": sessions,
+            "players": players,
+            "hours": totals.hours,
+            "frame_p50": totals.frame_p50,
+            "frame_p95": totals.frame_p95,
+            "under30_share": totals.under30_share,
+            "hitches_per_min": totals.hitches_per_min,
+        },
+        "by_day": by_day,
+        "by_commit": commits,
+    })))
 }
 
 #[derive(Deserialize)]
@@ -648,32 +641,37 @@ async fn culprits(
     })))
 }
 
+#[derive(Serialize, sqlx::FromRow)]
+struct MachineRow {
+    gpu: String,
+    os: String,
+    backend: String,
+    cpus: Vec<String>,
+    drivers: Vec<String>,
+    players: i64,
+    sessions: i64,
+    hours: f64,
+    frame_p50: f64,
+    frame_p95: f64,
+    under30_share: f64,
+    hitches_per_min: f64,
+    cores: i32,
+    ram_mib: i32,
+}
+
 /// The machines of the period, from their seconds in game: their GPU, OS and backend, with the
 /// CPUs and drivers seen on them, the slowest first.
 pub async fn machine_rows(db: &PgPool, from: OffsetDateTime) -> Result<Vec<Value>, sqlx::Error> {
-    #[allow(clippy::type_complexity)]
-    let rows: Vec<(
-        String,
-        String,
-        String,
-        Vec<String>,
-        Vec<String>,
-        i64,
-        i64,
-        f64,
-        f64,
-        f64,
-        f64,
-        f64,
-        i32,
-        i32,
-    )> = sqlx::query_as(
-        "SELECT s.gpu, s.os, s.backend, array_agg(DISTINCT s.cpu), array_agg(DISTINCT s.driver), \
-             count(DISTINCT s.installation_id), count(DISTINCT s.id), (count(*) / 3600.0)::float8, \
-             (percentile_cont(0.5) WITHIN GROUP (ORDER BY x.frame_p50))::float8, \
-             (percentile_cont(0.95) WITHIN GROUP (ORDER BY x.frame_p95))::float8, \
-             avg((x.frames < 30)::int)::float8, (sum(x.hitches) * 60.0 / count(*))::float8, \
-             max(s.cores), max(s.ram_mib) \
+    let rows: Vec<MachineRow> = sqlx::query_as(
+        "SELECT s.gpu, s.os, s.backend, array_agg(DISTINCT s.cpu) AS cpus, \
+             array_agg(DISTINCT s.driver) AS drivers, \
+             count(DISTINCT s.installation_id) AS players, count(DISTINCT s.id) AS sessions, \
+             (count(*) / 3600.0)::float8 AS hours, \
+             (percentile_cont(0.5) WITHIN GROUP (ORDER BY x.frame_p50))::float8 AS frame_p50, \
+             (percentile_cont(0.95) WITHIN GROUP (ORDER BY x.frame_p95))::float8 AS frame_p95, \
+             avg((x.frames < 30)::int)::float8 AS under30_share, \
+             (sum(x.hitches) * 60.0 / count(*))::float8 AS hitches_per_min, \
+             max(s.cores) AS cores, max(s.ram_mib) AS ram_mib \
          FROM telemetry_seconds x JOIN telemetry_sessions s ON s.id = x.session_id \
          WHERE x.at >= $1 AND x.state = 'Game' AND s.build_profile <> 'debug' \
          GROUP BY s.gpu, s.os, s.backend ORDER BY 9 DESC",
@@ -682,44 +680,13 @@ pub async fn machine_rows(db: &PgPool, from: OffsetDateTime) -> Result<Vec<Value
     .fetch_all(db)
     .await?;
     Ok(rows
-        .into_iter()
-        .map(
-            |(
-                gpu,
-                os,
-                backend,
-                cpus,
-                drivers,
-                players,
-                sessions,
-                hours,
-                frame_p50,
-                frame_p95,
-                under30,
-                hitches,
-                cores,
-                ram,
-            )| {
-                json!({
-                    "gpu": gpu,
-                    "os": os,
-                    "backend": backend,
-                    "cpus": cpus,
-                    "drivers": drivers,
-                    "players": players,
-                    "sessions": sessions,
-                    "hours": hours,
-                    "frame_p50": frame_p50,
-                    "frame_p95": frame_p95,
-                    "under30_share": under30,
-                    "hitches_per_min": hitches,
-                    "cores": cores,
-                    "ram_mib": ram,
-                    // under 30 FPS a fifth of the time, or typically under 45
-                    "behind": under30 > 0.2 || frame_p50 > 1000. / 45.,
-                })
-            },
-        )
+        .iter()
+        .map(|row| {
+            let mut value = json!(row);
+            // under 30 FPS a fifth of the time, or typically under 45
+            value["behind"] = json!(row.under30_share > 0.2 || row.frame_p50 > 1000. / 45.);
+            value
+        })
         .collect())
 }
 
@@ -763,19 +730,21 @@ pub async fn slow_work(
         .collect())
 }
 
-/// The time of each mod's hooks since `from`, the costliest first.
-pub async fn mod_times(
+/// The times summed in `column` of the servers' minutes since `from`, the costliest first: `mods`
+/// for each mod's hooks, `work` for each work of the ticks.
+pub async fn measures(
     db: &PgPool,
+    column: &'static str,
     from: OffsetDateTime,
     session: Option<Uuid>,
 ) -> Result<Vec<Value>, sqlx::Error> {
-    let rows: Vec<(String, f64, i64, f64)> = sqlx::query_as(
+    let rows: Vec<(String, f64, i64, f64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT x.item->>'name', sum((x.item->>'total_ms')::float8), \
              sum((x.item->>'runs')::bigint)::bigint, max((x.item->>'max_ms')::float8) \
-         FROM server_telemetry_minutes m, jsonb_array_elements(m.mods) AS x(item) \
+         FROM server_telemetry_minutes m, jsonb_array_elements(m.{column}) AS x(item) \
          WHERE m.at >= $1 AND ($2::uuid IS NULL OR m.session_id = $2) \
-         GROUP BY 1 ORDER BY 2 DESC LIMIT 30",
-    )
+         GROUP BY 1 ORDER BY 2 DESC LIMIT 30"
+    )))
     .bind(from)
     .bind(session)
     .fetch_all(db)
@@ -788,34 +757,39 @@ pub async fn mod_times(
         .collect())
 }
 
+#[derive(Serialize, sqlx::FromRow)]
+struct ServerRow {
+    id: Uuid,
+    realm_id: Uuid,
+    realm_name: Option<String>,
+    realm_kind: Option<String>,
+    game: Option<String>,
+    build_commit: String,
+    cpu: String,
+    #[serde(serialize_with = "as_unix")]
+    started_at: OffsetDateTime,
+    #[serde(serialize_with = "as_unix")]
+    last_at: OffsetDateTime,
+    ended: bool,
+    tick_p50: Option<f64>,
+    tick_p95: Option<f64>,
+    tick_max: Option<f64>,
+    slow_ticks: i64,
+    players: i32,
+    hours: f64,
+}
+
 /// The runs of the servers since `from`, the latest first.
 pub async fn server_rows(
     db: &PgPool,
     from: OffsetDateTime,
     only: Option<Uuid>,
 ) -> Result<Vec<Value>, sqlx::Error> {
-    #[allow(clippy::type_complexity)]
-    let rows: Vec<(
-        Uuid,
-        Uuid,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-        String,
-        String,
-        OffsetDateTime,
-        OffsetDateTime,
-        bool,
-        Option<f64>,
-        Option<f64>,
-        Option<f64>,
-        Option<i64>,
-        Option<i32>,
-        Option<f64>,
-    )> = sqlx::query_as(
-        "SELECT s.id, s.realm_id, r.name, r.kind, s.game, s.build_commit, s.cpu, s.started_at, \
-             s.last_at, s.ended, f.tick_p50, f.tick_p95, f.tick_max, f.slow_ticks, f.players, \
-             f.hours \
+    let rows: Vec<ServerRow> = sqlx::query_as(
+        "SELECT s.id, s.realm_id, r.name AS realm_name, r.kind AS realm_kind, s.game, \
+             s.build_commit, s.cpu, s.started_at, s.last_at, s.ended, f.tick_p50, f.tick_p95, \
+             f.tick_max, COALESCE(f.slow_ticks, 0) AS slow_ticks, \
+             COALESCE(f.players, 0) AS players, COALESCE(f.hours, 0) AS hours \
          FROM server_telemetry_sessions s LEFT JOIN realms r ON r.id = s.realm_id \
          LEFT JOIN LATERAL (SELECT \
                  (percentile_cont(0.5) WITHIN GROUP (ORDER BY x.tick_p50))::float8 AS tick_p50, \
@@ -831,48 +805,7 @@ pub async fn server_rows(
     .bind(only)
     .fetch_all(db)
     .await?;
-    Ok(rows
-        .into_iter()
-        .map(
-            |(
-                id,
-                realm,
-                name,
-                kind,
-                game,
-                commit,
-                cpu,
-                started,
-                last,
-                ended,
-                tick_p50,
-                tick_p95,
-                tick_max,
-                slow,
-                players,
-                hours,
-            )| {
-                json!({
-                    "id": id,
-                    "realm_id": realm,
-                    "realm_name": name,
-                    "realm_kind": kind,
-                    "game": game,
-                    "build_commit": commit,
-                    "cpu": cpu,
-                    "started_at": unix(started),
-                    "last_at": unix(last),
-                    "ended": ended,
-                    "tick_p50": tick_p50,
-                    "tick_p95": tick_p95,
-                    "tick_max": tick_max,
-                    "slow_ticks": slow.unwrap_or(0),
-                    "players": players.unwrap_or(0),
-                    "hours": hours.unwrap_or(0.),
-                })
-            },
-        )
-        .collect())
+    Ok(rows.iter().map(|row| json!(row)).collect())
 }
 
 async fn servers(
@@ -885,7 +818,7 @@ async fn servers(
         "days": days,
         "servers": server_rows(&state.db, from, None).await?,
         "slow_work": slow_work(&state.db, from, None).await?,
-        "mods": mod_times(&state.db, from, None).await?,
+        "mods": measures(&state.db, "mods", from, None).await?,
     })))
 }
 
@@ -928,20 +861,8 @@ async fn server(
     .await?;
     out["slow_ticks_list"] = json!(slow);
     out["slow_work"] = json!(slow_work(db, OffsetDateTime::UNIX_EPOCH, Some(id)).await?);
-    out["mods"] = json!(mod_times(db, OffsetDateTime::UNIX_EPOCH, Some(id)).await?);
-    let work: Vec<(String, f64, i64, f64)> = sqlx::query_as(
-        "SELECT x.item->>'name', sum((x.item->>'total_ms')::float8), \
-             sum((x.item->>'runs')::bigint)::bigint, max((x.item->>'max_ms')::float8) \
-         FROM server_telemetry_minutes m, jsonb_array_elements(m.work) AS x(item) \
-         WHERE m.session_id = $1 GROUP BY 1 ORDER BY 2 DESC LIMIT 30",
-    )
-    .bind(id)
-    .fetch_all(db)
-    .await?;
-    out["work"] = json!(work
-        .into_iter()
-        .map(|(name, total, runs, max)| json!({"name": name, "total_ms": total, "runs": runs, "max_ms": max}))
-        .collect::<Vec<_>>());
+    out["mods"] = json!(measures(db, "mods", OffsetDateTime::UNIX_EPOCH, Some(id)).await?);
+    out["work"] = json!(measures(db, "work", OffsetDateTime::UNIX_EPOCH, Some(id)).await?);
     Ok(Json(out))
 }
 
@@ -1017,15 +938,6 @@ const EXPORT: [&str; 7] = [
     "SELECT (jsonb_build_object('type', 'server_minute') || to_jsonb(x))::text \
      FROM server_telemetry_minutes x WHERE x.at >= $1 AND x.at < $2 ORDER BY x.session_id, x.at",
 ];
-
-/// A day written `YYYY-MM-DD`.
-pub fn parse_day(text: &str) -> Option<Date> {
-    let mut parts = text.splitn(3, '-');
-    let year = parts.next()?.parse().ok()?;
-    let month: u8 = parts.next()?.parse().ok()?;
-    let day = parts.next()?.parse().ok()?;
-    Date::from_calendar_date(year, time::Month::try_from(month).ok()?, day).ok()
-}
 
 /// `GET /v1/admin/telemetry/export?day=YYYY-MM-DD` (yesterday by default, UTC): the day's
 /// sessions, seconds, minutes and events, of the games and of the servers, as JSON lines

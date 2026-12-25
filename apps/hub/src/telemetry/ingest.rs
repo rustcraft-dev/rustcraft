@@ -347,6 +347,15 @@ pub async fn store_batch(
             .and_then(|kind| kind.as_str().map(str::to_owned))
             .unwrap_or_else(|| "unknown".into());
         let machine = &header.machine;
+        // a snapshot that came before counted its time from when it was received
+        sqlx::query(
+            "UPDATE telemetry_snapshots p SET at = p.at + ($2 - s.started_at) \
+             FROM telemetry_sessions s WHERE s.id = p.session_id AND s.id = $1",
+        )
+        .bind(batch.session)
+        .bind(started)
+        .execute(&mut *tx)
+        .await?;
         // the realm is the game's word for it, not checked: a session can name any realm
         sqlx::query(
             "UPDATE telemetry_sessions SET kind = $2, realm_id = $3, game = $4, \

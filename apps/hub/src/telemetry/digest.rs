@@ -17,7 +17,7 @@ use sqlx::PgPool;
 use time::{format_description::well_known::Rfc3339, Duration, OffsetDateTime};
 
 use super::{
-    admin::{culprit_rows, first_seen, machine_rows, mod_times, server_rows, slow_work, BUDGET_MS},
+    admin::{culprit_rows, first_seen, machine_rows, measures, server_rows, slow_work, BUDGET_MS},
     rollup::{daily_rows, rows_between},
     stats::{by_commit, changes, figures, matched, Change, Figures, MIN_HOURS},
     tokens::Reader,
@@ -39,14 +39,11 @@ pub(super) struct DigestQuery {
     since: Option<String>,
 }
 
-/// `GET /v1/admin/telemetry/digest?since=<RFC 3339>` (the last 24 hours by default):
-/// `text/plain`.
-pub(super) async fn digest(
-    State(state): State<AppState>,
-    _reader: Reader,
-    ApiQuery(query): ApiQuery<DigestQuery>,
-) -> Result<Response, AppError> {
-    let now = OffsetDateTime::now_utc();
+/// The start of the period asked for, before `now`; none when the query gives none.
+pub(super) fn since_of(
+    query: &DigestQuery,
+    now: OffsetDateTime,
+) -> Result<Option<OffsetDateTime>, AppError> {
     let since = match query.since.as_deref() {
         None | Some("") => None,
         Some(text) => Some(OffsetDateTime::parse(text, &Rfc3339).map_err(|_| {
@@ -62,6 +59,18 @@ pub(super) async fn digest(
             "since is a time in the past.",
         ));
     }
+    Ok(since)
+}
+
+/// `GET /v1/admin/telemetry/digest?since=<RFC 3339>` (the last 24 hours by default):
+/// `text/plain`.
+pub(super) async fn digest(
+    State(state): State<AppState>,
+    _reader: Reader,
+    ApiQuery(query): ApiQuery<DigestQuery>,
+) -> Result<Response, AppError> {
+    let now = OffsetDateTime::now_utc();
+    let since = since_of(&query, now)?;
     let text = write(&state.db, since, now).await?;
     Ok(([(CONTENT_TYPE, "text/plain; charset=utf-8")], text).into_response())
 }
@@ -320,7 +329,9 @@ pub async fn write(
         );
         let worst: Vec<String> = lever
             .worst
-            .iter()
+            .as_array()
+            .into_iter()
+            .flatten()
             .take(WORST)
             .map(|w| {
                 format!(
@@ -463,7 +474,7 @@ pub async fn write(
                 .collect();
             let _ = writeln!(out, "The work of their slow ticks: {}.", list.join(", "));
         }
-        let mods = mod_times(db, from, None).await?;
+        let mods = measures(db, "mods", from, None).await?;
         if !mods.is_empty() {
             let list: Vec<String> = mods
                 .iter()
@@ -491,6 +502,7 @@ pub async fn write(
 }
 
 /// A server lever: the work that took most of some slow ticks.
+#[derive(sqlx::FromRow)]
 struct TickLever {
     work: String,
     ticks: i64,
@@ -501,7 +513,7 @@ struct TickLever {
     max_ms: f64,
     first_commit: String,
     first_at: OffsetDateTime,
-    worst: Vec<Value>,
+    worst: Value,
 }
 
 /// The slow ticks of the servers since `from` by the work that took most of each, the
@@ -510,19 +522,7 @@ async fn slow_tick_levers(
     db: &PgPool,
     from: OffsetDateTime,
 ) -> Result<Vec<TickLever>, sqlx::Error> {
-    #[allow(clippy::type_complexity)]
-    let rows: Vec<(
-        String,
-        i64,
-        i64,
-        Vec<String>,
-        f64,
-        f64,
-        f64,
-        String,
-        OffsetDateTime,
-        Value,
-    )> = sqlx::query_as(
+    sqlx::query_as(
         "WITH ticks AS ( \
              SELECT m.session_id, s.realm_id, s.build_commit, s.started_at, \
                  (st->>'t')::float8 AS t, (st->>'ms')::float8 AS ms, \
@@ -541,53 +541,22 @@ async fn slow_tick_levers(
                      AND x.at BETWEEN k.started_at + make_interval(secs => k.t - 2) \
                          AND k.started_at + make_interval(secs => k.t + 2) \
                  ORDER BY abs(x.t - k.t) LIMIT 1) p ON true) \
-         SELECT c.work, count(*), count(DISTINCT c.session_id), \
-             array_agg(DISTINCT coalesce(r.name, c.realm_id::text)), \
-             sum(GREATEST(c.ms - $2, 0) * c.players)::float8, \
-             (percentile_cont(0.5) WITHIN GROUP (ORDER BY c.ms))::float8, max(c.ms)::float8, \
-             (array_agg(c.build_commit ORDER BY c.at))[1], min(c.at), \
-             (jsonb_agg(jsonb_build_object('run', c.session_id, 'realm', \
-                 coalesce(r.name, c.realm_id::text), 't', c.t, 'ms', c.ms) ORDER BY c.ms DESC)) \
+         SELECT c.work, count(*) AS ticks, count(DISTINCT c.session_id) AS runs, \
+             array_agg(DISTINCT coalesce(r.name, c.realm_id::text)) AS realms, \
+             sum(GREATEST(c.ms - $2, 0) * c.players)::float8 AS cost_ms, \
+             (percentile_cont(0.5) WITHIN GROUP (ORDER BY c.ms))::float8 AS median_ms, \
+             max(c.ms)::float8 AS max_ms, \
+             (array_agg(c.build_commit ORDER BY c.at))[1] AS first_commit, min(c.at) AS first_at, \
+             jsonb_agg(jsonb_build_object('run', c.session_id, 'realm', \
+                 coalesce(r.name, c.realm_id::text), 't', c.t, 'ms', c.ms) ORDER BY c.ms DESC) \
+                 AS worst \
          FROM costed c LEFT JOIN realms r ON r.id = c.realm_id \
          GROUP BY c.work ORDER BY 5 DESC, 2 DESC",
     )
     .bind(from)
     .bind(TICK_BUDGET_MS)
     .fetch_all(db)
-    .await?;
-    Ok(rows
-        .into_iter()
-        .map(
-            |(
-                work,
-                ticks,
-                runs,
-                realms,
-                cost_ms,
-                median_ms,
-                max_ms,
-                first_commit,
-                first_at,
-                worst,
-            )| {
-                TickLever {
-                    work,
-                    ticks,
-                    runs,
-                    realms,
-                    cost_ms,
-                    median_ms,
-                    max_ms,
-                    first_commit,
-                    first_at,
-                    worst: worst
-                        .as_array()
-                        .map(|list| list.iter().take(WORST).cloned().collect())
-                        .unwrap_or_default(),
-                }
-            },
-        )
-        .collect())
+    .await
 }
 
 /// The first hitch of each culprit kept (90 days): its build and when.
@@ -625,7 +594,7 @@ fn game_code(by: &str, name: Option<&str>) -> String {
         ("system", Some(name)) => system_file(name),
         ("zone", Some(name)) => format!(
             "a span timed by perf_scope!(\"{name}\") (crates/rc_core/src/perf.rs): \
-             grep -rn 'perf_scope!(\"{name}\"' client server shared crates"
+             grep -rn 'perf_scope!(\"{name}\"' crates"
         ),
         ("render", _) => "main waited for the render thread (\"wait render\", measured in \
              crates/rc_perf/src/timing.rs): its passes and the GPU's time are in a full \
@@ -673,10 +642,7 @@ fn system_file(name: &str) -> String {
             "a system of Bevy ({krate}): look at what the game gives it (entities, assets, UI \
              nodes) rather than at Bevy"
         ),
-        _ => format!(
-            "grep -rn 'fn {}' client server shared crates",
-            parts.last().unwrap_or(&name)
-        ),
+        _ => format!("grep -rn 'fn {}' crates", parts.last().unwrap_or(&name)),
     }
 }
 
@@ -890,3 +856,23 @@ Where the measures are taken:
 - To measure a fix: the bench probe (crates/client/src/perf_probe.rs, RUSTCRAFT_PERF) and the rim
   bench (tools/bench-rim/) time the same clocks in a run that can be repeated.
 ";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_greps_search_folders_of_the_repository() {
+        for code in [
+            game_code("zone", Some("client.x")),
+            system_file("elsewhere::system"),
+        ] {
+            let (_, folders) = code.rsplit_once('\'').unwrap();
+            assert!(!folders.trim().is_empty(), "{code}");
+            for folder in folders.split_whitespace() {
+                let path = std::path::Path::new("../..").join(folder);
+                assert!(path.is_dir(), "{code}");
+            }
+        }
+    }
+}

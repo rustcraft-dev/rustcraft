@@ -29,8 +29,9 @@ use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 use uuid::Uuid;
 
 use super::{
-    admin::period,
+    admin::{period, DaysQuery},
     auth::{Installation, MaybeAccount},
+    digest::{since_of, DigestQuery},
     ingest::{invalid, read_body},
     tokens::Reader,
 };
@@ -536,12 +537,6 @@ async fn tell_consent(
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct DaysQuery {
-    days: Option<i64>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct RequestsQuery {
     days: Option<i64>,
     kind: Option<String>,
@@ -680,7 +675,7 @@ async fn overview(
     _reader: Reader,
     ApiQuery(query): ApiQuery<DaysQuery>,
 ) -> Result<Json<Value>, AppError> {
-    let (days, from) = period(query.days.or(Some(14)), OffsetDateTime::now_utc())?;
+    let (days, from) = period(query.days, OffsetDateTime::now_utc())?;
     let rows = rows_since(&state.db, from).await?;
     let players: HashSet<&Option<String>> = rows.iter().map(|r| &r.player).collect();
     let sessions: HashSet<Uuid> = rows.iter().map(|r| r.session_id).collect();
@@ -724,7 +719,7 @@ async fn requests(
     _reader: Reader,
     ApiQuery(query): ApiQuery<RequestsQuery>,
 ) -> Result<Json<Value>, AppError> {
-    let (days, from) = period(query.days.or(Some(14)), OffsetDateTime::now_utc())?;
+    let (days, from) = period(query.days, OffsetDateTime::now_utc())?;
     let kind = query.kind.filter(|kind| !kind.is_empty() && kind != "all");
     let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{ROW} WHERE r.started_at >= $1 AND ($2::text IS NULL OR r.kind = $2) \
@@ -1081,7 +1076,7 @@ async fn tools(
     _reader: Reader,
     ApiQuery(query): ApiQuery<DaysQuery>,
 ) -> Result<Json<Value>, AppError> {
-    let (days, from) = period(query.days.or(Some(14)), OffsetDateTime::now_utc())?;
+    let (days, from) = period(query.days, OffsetDateTime::now_utc())?;
     Ok(Json(json!({
         "days": days,
         "failing_above": TOOL_FAILING,
@@ -1148,17 +1143,11 @@ async fn incidents(
     _reader: Reader,
     ApiQuery(query): ApiQuery<DaysQuery>,
 ) -> Result<Json<Value>, AppError> {
-    let (days, from) = period(query.days.or(Some(14)), OffsetDateTime::now_utc())?;
+    let (days, from) = period(query.days, OffsetDateTime::now_utc())?;
     Ok(Json(json!({
         "days": days,
         "incidents": incident_rows(&state.db, from).await?,
     })))
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct DigestQuery {
-    since: Option<String>,
 }
 
 /// `GET /v1/admin/claude/digest?since=<RFC 3339>` (the last 24 hours by default): `text/plain`.
@@ -1168,21 +1157,7 @@ async fn digest(
     ApiQuery(query): ApiQuery<DigestQuery>,
 ) -> Result<Response, AppError> {
     let now = OffsetDateTime::now_utc();
-    let from = match query.since.as_deref() {
-        None | Some("") => now - time::Duration::days(1),
-        Some(text) => OffsetDateTime::parse(text, &Rfc3339).map_err(|_| {
-            AppError::new(
-                ErrorCode::InvalidRequest,
-                "since is a time in RFC 3339: 2026-12-03T00:00:00Z.",
-            )
-        })?,
-    };
-    if from >= now {
-        return Err(AppError::new(
-            ErrorCode::InvalidRequest,
-            "since is a time in the past.",
-        ));
-    }
+    let from = since_of(&query, now)?.unwrap_or(now - time::Duration::days(1));
     let text = write_digest(&state.db, from, now).await?;
     Ok(([(CONTENT_TYPE, "text/plain; charset=utf-8")], text).into_response())
 }

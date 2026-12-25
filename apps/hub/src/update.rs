@@ -170,11 +170,8 @@ impl Tracking {
         #[derive(Deserialize)]
         struct File {
             track: String,
-            #[serde(default)]
             version: Option<String>,
-            #[serde(default)]
             commit: Option<String>,
-            #[serde(default)]
             checked_at: Option<u64>,
         }
         let file: File = serde_json::from_slice(bytes).ok()?;
@@ -303,7 +300,6 @@ pub struct UpdaterRecord {
 pub struct StepTime {
     pub step: String,
     pub started_at: u64,
-    #[serde(default)]
     pub finished_at: Option<u64>,
 }
 
