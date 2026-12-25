@@ -1,7 +1,7 @@
 # Braise: the one look of every product of rustcraft (the game, the launcher, the sites, the
 # admin). This file is the only source of its tokens; `just tokens` writes from it
 #
-#   apps/web/ui/tokens.css           the block of custom properties between the braise markers
+#   apps/web/ui/braise.css           the block of custom properties between the braise markers
 #   apps/launcher/src/ui/theme.rs    the module `c`, between the braise markers
 #   assets/ui/theme.ron         the theme of the game, whole
 #

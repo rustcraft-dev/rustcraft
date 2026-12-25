@@ -2,9 +2,8 @@
 """Writes the tokens of Braise, the look of every product of rustcraft, from their one source,
 `assets/ui/braise.toml`, into the files that use them:
 
-- `apps/web/ui/tokens.css`: the custom properties between the `braise:begin` and `braise:end` markers,
-  and the same block in the pages that cannot import it: `apps/web/admin/src/app.css` (the admin is
-  built apart from `apps/web/ui`) and `apps/web/play/index.html` (plain HTML);
+- `apps/web/ui/braise.css`: the custom properties between the `braise:begin` and `braise:end` markers,
+  and the same block in the page that cannot import it, `apps/web/play/index.html` (plain HTML);
 - `apps/launcher/src/ui/theme.rs`: the module `c`, between the same markers;
 - `assets/ui/theme.ron`: the theme of the game, whole.
 
@@ -22,9 +21,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "assets/ui/braise.toml"
-CSS = ROOT / "apps/web/ui/tokens.css"
-# The copies of the CSS block, in pages that cannot import apps/web/ui/tokens.css.
-CSS_COPIES = [ROOT / "apps/web/admin/src/app.css", ROOT / "apps/web/play/index.html"]
+CSS = ROOT / "apps/web/ui/braise.css"
+# The copy of the CSS block, in the page that cannot import apps/web/ui/braise.css.
+CSS_COPIES = [ROOT / "apps/web/play/index.html"]
 RUST = ROOT / "apps/launcher/src/ui/theme.rs"
 RON = ROOT / "assets/ui/theme.ron"
 

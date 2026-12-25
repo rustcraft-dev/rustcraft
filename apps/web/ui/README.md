@@ -3,8 +3,8 @@
 Braise, the look shared by the sites of rustcraft.dev (the site, the wiki, the account, the status),
 the same as the launcher's and the game's: warm brown grounds, square corners, 2 px borders,
 bevelled buttons, one ember-orange action per screen, cyan for the focus and the links, rustcraft
-Regular (the game's pixel font) for every text. The admin (apps/web/admin) takes the same values in its
-own `app.css`, and the page of the game in a browser (apps/web/play) a copy of them.
+Regular (the game's pixel font) for every text. The admin (apps/web/admin) takes the same tokens, with
+classes of its own, and the page of the game in a browser (apps/web/play) a copy of them.
 
 It is the package `@rustcraft/ui` of the workspace of the sites (`apps/web/README.md`), sources
 with no build of their own: each app lists it in its `dependencies` (`"@rustcraft/ui":
@@ -12,12 +12,13 @@ with no build of their own: each app lists it in its `dependencies` (`"@rustcraf
 '@rustcraft/ui/SiteHeader.svelte'`), compiled by the app's Vite with the same svelte as the app.
 The fonts are served from `assets/fonts/`, declared by `tokens.css`: no site brings its own.
 
-- `tokens.css`: the tokens, the fonts, and the classes `.band`, `.wrap`, `.lead`, `.btn`
+- `braise.css`: the tokens, the block of custom properties between the `braise` markers, written
+  by `just tokens` from `assets/ui/braise.toml`: edit that file, never the block.
+- `tokens.css`: the tokens (`braise.css`), the fonts, and the classes `.band`, `.wrap`, `.lead`, `.btn`
   (`.primary`, `.danger`, `.sm`, `.big`), `.panel`, `.card` (`.im`, `.ct`), `.g3`, `.g4`, `.stat`,
   `.slot`, `.pill` (`.ok`, `.warn`, `.mode`, `.danger`, `.focus`), `.field`, `.tabs`, `.nr` (a row
-  of a side bar), `.sl`, `.list`, `.pixel`. The block of custom properties between the `braise`
-  markers is written by `just tokens` from `assets/ui/braise.toml`: edit that file, never the
-  block. The names of before Braise (`--gold`, `--panel`, `--text`...) are aliases of its tokens.
+  of a side bar), `.sl`, `.list`, `.pixel`. The names of before Braise (`--gold`, `--panel`, `--text`...) are
+  aliases of the tokens.
 - `links.ts`: every address (the sites: `SITE`, `PLAY`, and `WIKI`, `ACCOUNT`, `STATUS` under
   `SITE`; Discord, GitHub, the launcher...), the header's entries and the footer's columns. A link of
   them is a page of the site (`path`) or a full address (`href`); `linkHref` resolves it.

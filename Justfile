@@ -213,7 +213,7 @@ biome-map seed="42" set="atlas" type="default":
     @echo target/biome-map/{{set}}-{{seed}}-{{type}}.png
 
 # Writes the tokens of Braise, the look of every product (assets/ui/braise.toml), into
-# apps/web/ui/tokens.css, apps/launcher/src/ui/theme.rs (module `c`) and assets/ui/theme.ron;
+# apps/web/ui/braise.css, apps/launcher/src/ui/theme.rs (module `c`) and assets/ui/theme.ron;
 # `just tokens --check` only tells which differ (the CI runs it).
 tokens *args:
     python3 tools/dev/tokens.py {{args}}
