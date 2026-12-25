@@ -87,9 +87,15 @@
 		busy = true;
 		try {
 			await logOut();
-		} catch {
-			// the cookie is gone either way once it expires
+		} catch (e) {
+			// a 401 means there is no session left; after any other error it still lives on the hub
+			if (!(e instanceof HubError && e.status === 401)) {
+				error = why(e);
+				busy = false;
+				return;
+			}
 		}
+		error = '';
 		account = null;
 		friends = null;
 		busy = false;

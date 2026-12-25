@@ -321,7 +321,7 @@
 		<h2>{t('wiki.item.what_it_drops')}</h2>
 		<p>{t(block.requiredTool ? 'wiki.item.broken_with_pickaxe' : 'wiki.item.broken')}</p>
 		<ul>
-			{#each block.drops as d (d.item)}
+			{#each block.drops as d, i (i)}
 				<li>
 					<ItemLink id={d.item} count={d.count} />
 					{#if block.drops.length > 1}({percent(

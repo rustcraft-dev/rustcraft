@@ -19,6 +19,7 @@
 		DialogTrigger
 	} from '@ui-sdk/svelte/dialog';
 	import { api, type AccountItem } from '#lib/api/index.ts';
+	import { chosen } from '#lib/palette-choice.ts';
 	import { palette, type PaletteCommand } from '#lib/palette.svelte.ts';
 
 	/** How long typing pauses before the accounts are searched. */
@@ -70,27 +71,16 @@
 		return () => clearTimeout(timer);
 	});
 
-	function byId(id: string): PaletteCommand | undefined {
-		for (const [, commands] of groups) {
-			const found = commands.find((command) => command.id === id);
-			if (found) return found;
-		}
-	}
-
 	function onAction(value: string) {
-		if (value.startsWith('account:')) {
-			palette.open = false;
-			goto(resolve('/players/[id]', { id: value.slice('account:'.length) }));
+		const choice = chosen(value, groups.flatMap(([, commands]) => commands));
+		if (!choice) return;
+		if ('command' in choice) {
+			palette.run(choice.command);
 			return;
 		}
+		palette.open = false;
 		// the file opens with its mute dialog, which asks the length and the reason
-		if (value.startsWith('mute:')) {
-			palette.open = false;
-			goto(`${resolve('/players/[id]', { id: value.slice('mute:'.length) })}?act=mute`);
-			return;
-		}
-		const command = byId(value);
-		if (command) palette.run(command);
+		goto(resolve('/players/[id]', { id: choice.player }) + (choice.mute ? '?act=mute' : ''));
 	}
 </script>
 

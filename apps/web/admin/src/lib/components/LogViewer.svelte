@@ -86,7 +86,10 @@
 		class="filters"
 		onsubmit={(event) => {
 			event.preventDefault();
-			applied = text.trim();
+			const next = text.trim();
+			// the same filter changes nothing the effect watches: the lines are read again here
+			if (next === applied) load();
+			else applied = next;
 		}}
 	>
 		{#if containers.length > 1}
