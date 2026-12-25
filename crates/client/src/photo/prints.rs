@@ -18,6 +18,7 @@ use super::film::Picture;
 use super::viewfinder::{sound, Viewfinder};
 use crate::audio::PlayNamedSound;
 use crate::i18n::{mob_name, tr, trf};
+use crate::images::srgb_image;
 use crate::network::IncomingFeatureMessage;
 use crate::state::GameState;
 use crate::ui::assets::load_font;
@@ -164,17 +165,7 @@ fn icon_image(print: &Picture) -> Image {
             put(left + x, top + y, &thumb.pixels[at..at + 4]);
         }
     }
-    Image::new(
-        bevy::render::render_resource::Extent3d {
-            width: ICON,
-            height: ICON,
-            depth_or_array_layers: 1,
-        },
-        bevy::render::render_resource::TextureDimension::D2,
-        pixels,
-        bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::RENDER_WORLD,
-    )
+    srgb_image(ICON, ICON, pixels, RenderAssetUsages::RENDER_WORLD)
 }
 
 /// Reads the JPEG of a print.

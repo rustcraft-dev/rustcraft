@@ -3,10 +3,10 @@
 //! draws. The straight strokes get an arrowhead, so that the updraft (up) and the storm (down)
 //! differ. Drawn white over a dark outline and tinted by the `ImageNode`, without smoothing.
 
+use crate::images::srgb_image;
 use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use shared::players::spells::Glyph;
 
 /// The side of a glyph icon, in its pixels.
@@ -71,17 +71,7 @@ pub fn make_glyph_icons(mut commands: Commands, mut images: ResMut<Assets<Image>
 }
 
 fn image(width: u32, height: u32, pixels: Vec<u8>) -> Image {
-    let mut image = Image::new(
-        Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        pixels,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::RENDER_WORLD,
-    );
+    let mut image = srgb_image(width, height, pixels, RenderAssetUsages::RENDER_WORLD);
     image.sampler = ImageSampler::nearest();
     image
 }

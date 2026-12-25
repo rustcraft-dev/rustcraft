@@ -1365,6 +1365,7 @@ fn build_texture_atlas<T: GameElementId>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::images::srgb_image;
     use bevy::ecs::message::Messages;
     use bevy::ecs::system::RunSystemOnce;
     use std::fs;
@@ -1374,17 +1375,7 @@ mod tests {
         let bytes = (0..height)
             .flat_map(|y| (0..width).flat_map(move |x| [x as u8, y as u8, 0, 255]))
             .collect();
-        Image::new(
-            Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            TextureDimension::D2,
-            bytes,
-            TextureFormat::Rgba8UnormSrgb,
-            RenderAssetUsages::all(),
-        )
+        srgb_image(width, height, bytes, RenderAssetUsages::all())
     }
 
     fn pixel(frame: &[u8], size: u32, x: u32, y: u32) -> [u8; 2] {

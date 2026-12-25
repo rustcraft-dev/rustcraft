@@ -348,6 +348,7 @@ fn particle_assets(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::images::srgb_image;
 
     #[test]
     fn a_hidden_skin_takes_the_floor_colour_and_keeps_its_pattern() {
@@ -372,22 +373,11 @@ mod tests {
 
     /// A palette of `colours`, one pixel each, the rest black, as the models' are.
     fn palette(colours: &[[u8; 4]]) -> Image {
-        use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
         let mut pixels = vec![0u8; 8 * 8 * 4];
         for (pixel, colour) in pixels.chunks_mut(4).zip(colours) {
             pixel.copy_from_slice(colour);
         }
-        Image::new(
-            Extent3d {
-                width: 8,
-                height: 8,
-                depth_or_array_layers: 1,
-            },
-            TextureDimension::D2,
-            pixels,
-            TextureFormat::Rgba8UnormSrgb,
-            default(),
-        )
+        srgb_image(8, 8, pixels, default())
     }
 
     #[test]

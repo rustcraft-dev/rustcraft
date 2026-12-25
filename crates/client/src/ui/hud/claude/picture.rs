@@ -12,7 +12,6 @@ use bevy::asset::RenderAssetUsages;
 use bevy::camera::visibility::RenderLayers;
 use bevy::camera::RenderTarget;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use bevy::tasks::{futures::check_ready, AsyncComputeTaskPool, Task};
 use bevy_renet::RenetClient;
@@ -20,6 +19,7 @@ use image::RgbaImage;
 use shared::claude::{ClaudeOrder, ThreadId, PICTURE_BYTES};
 
 use crate::camera::{world_camera, CameraController, ViewSettings};
+use crate::images::srgb_image;
 use crate::photo::capture::encode;
 use crate::photo::film::Picture;
 use crate::render_layers::{BODY_LAYER, PORTAL_CHUNKS_LAYER, SURFACE_LAYER, TURNED_AWAY_LAYER};
@@ -295,16 +295,10 @@ fn written(shot: Image) -> Written {
 
 /// The copy of a picture as an image the UI draws.
 fn image_of(kept: RgbaImage) -> Image {
-    let size = Extent3d {
-        width: kept.width(),
-        height: kept.height(),
-        depth_or_array_layers: 1,
-    };
-    Image::new(
-        size,
-        TextureDimension::D2,
+    srgb_image(
+        kept.width(),
+        kept.height(),
         kept.into_raw(),
-        TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::RENDER_WORLD,
     )
 }

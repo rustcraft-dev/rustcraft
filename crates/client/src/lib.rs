@@ -30,6 +30,7 @@ mod game;
 #[cfg(feature = "hot")]
 mod hot;
 mod i18n;
+mod images;
 mod input;
 #[cfg(not(target_arch = "wasm32"))]
 mod kept_pipelines;

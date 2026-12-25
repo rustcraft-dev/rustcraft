@@ -10,11 +10,11 @@ use ab_glyph::{point, Font, FontRef, GlyphId, PxScale, ScaleFont};
 use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use shared::messages::SIGN_LINES;
 use shared::world::{BlockDirection, BlockId, SIGN};
 
 use super::decor::ClientDecorations;
+use crate::images::srgb_image;
 use crate::state::GameState;
 use crate::world::{BlockChanged, ChunkLoadEvent, ClientWorldMap};
 
@@ -205,15 +205,10 @@ fn place_sign_texts(
         if drawn.contains_key(&at) {
             continue;
         }
-        let mut image = Image::new(
-            Extent3d {
-                width: TEXT_WIDTH,
-                height: TEXT_HEIGHT,
-                depth_or_array_layers: 1,
-            },
-            TextureDimension::D2,
+        let mut image = srgb_image(
+            TEXT_WIDTH,
+            TEXT_HEIGHT,
             sign_pixels(fonts, lines),
-            TextureFormat::Rgba8UnormSrgb,
             RenderAssetUsages::RENDER_WORLD,
         );
         image.sampler = ImageSampler::linear();

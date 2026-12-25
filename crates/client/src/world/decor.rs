@@ -8,10 +8,10 @@ use std::f32::consts::FRAC_PI_4;
 use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use shared::world::{BannerPatterns, BlockDirection, DecorKind, Decorations, Shown};
 
 use crate::dropped_items::mesh::{ItemLook, ItemLooks};
+use crate::images::srgb_image;
 use crate::state::GameState;
 use crate::world::{BlockChanged, ChunkLoadEvent, ClientWorldMap, MaterialResource};
 
@@ -228,15 +228,10 @@ fn place_decorations(
                 spawn_look(&mut commands, &look, &transforms)
             }
             Drawn::Banner(patterns, direction) => {
-                let mut image = Image::new(
-                    Extent3d {
-                        width: CLOTH_WIDTH,
-                        height: CLOTH_HEIGHT,
-                        depth_or_array_layers: 1,
-                    },
-                    TextureDimension::D2,
+                let mut image = srgb_image(
+                    CLOTH_WIDTH,
+                    CLOTH_HEIGHT,
                     banner_pixels(&patterns),
-                    TextureFormat::Rgba8UnormSrgb,
                     RenderAssetUsages::default(),
                 );
                 image.sampler = ImageSampler::nearest();

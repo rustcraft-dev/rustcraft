@@ -17,13 +17,14 @@ use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::prelude::*;
-use bevy::render::render_resource::{AsBindGroup, Extent3d, TextureDimension, TextureFormat};
+use bevy::render::render_resource::AsBindGroup;
 use bevy::shader::ShaderRef;
 use shared::players::constants::WIND_SPEED;
 use shared::world::WindRiver;
 
 use super::ClientWorldMap;
 use crate::camera::CameraController;
+use crate::images::srgb_image;
 use crate::shader_assets::{embed_shader, embedded_shader};
 use crate::state::{GameSet, GameState};
 
@@ -134,17 +135,7 @@ fn streak_image() -> Image {
             data.extend_from_slice(&[255, 255, 255, alpha]);
         }
     }
-    let mut image = Image::new(
-        Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        data,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::RENDER_WORLD,
-    );
+    let mut image = srgb_image(width, height, data, RenderAssetUsages::RENDER_WORLD);
     image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
         address_mode_u: ImageAddressMode::Repeat,
         ..ImageSamplerDescriptor::linear()

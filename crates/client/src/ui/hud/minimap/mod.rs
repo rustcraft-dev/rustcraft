@@ -11,6 +11,7 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::window::ExitSystems;
 
 use crate::i18n::tr;
+use crate::images::srgb_image;
 use crate::input::data::GameAction;
 use crate::input::keyboard::is_action_just_pressed;
 use crate::player::CurrentPlayerMarker;
@@ -506,17 +507,7 @@ fn vignette_image() -> Image {
             pixels.extend([dark[0], dark[1], dark[2], (alpha * 255.0).round() as u8]);
         }
     }
-    let mut image = Image::new(
-        Extent3d {
-            width: MAP_SIZE,
-            height: MAP_SIZE,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        pixels,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::default(),
-    );
+    let mut image = srgb_image(MAP_SIZE, MAP_SIZE, pixels, RenderAssetUsages::default());
     image.sampler = ImageSampler::nearest();
     image
 }

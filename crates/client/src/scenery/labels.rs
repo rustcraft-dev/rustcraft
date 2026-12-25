@@ -16,12 +16,12 @@ use bevy::asset::RenderAssetUsages;
 use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use shared::messages::SceneryLabel;
 
 use super::{color_of, Scenery};
 use crate::camera::CameraController;
 use crate::i18n::{language, tr_lang, Language};
+use crate::images::srgb_image;
 use crate::state::{GameSet, GameState};
 use crate::visibility::shown_if;
 
@@ -314,15 +314,10 @@ pub fn mip_chain(width: usize, height: usize, rgba: &[u8]) -> (Vec<u8>, u32) {
 /// The image of `label` for the GPU: sharp up close, smooth far away.
 fn label_image(label: LabelImage) -> Image {
     let (data, levels) = mip_chain(label.width, label.height, &label.rgba);
-    let mut image = Image::new(
-        Extent3d {
-            width: label.width as u32,
-            height: label.height as u32,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
+    let mut image = srgb_image(
+        label.width as u32,
+        label.height as u32,
         label.rgba,
-        TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::RENDER_WORLD,
     );
     // the levels after the image, which `Image::new` would refuse

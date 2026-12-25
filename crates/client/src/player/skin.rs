@@ -9,18 +9,14 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use bevy::{
-    asset::RenderAssetUsages,
-    image::ImageSampler,
-    prelude::*,
-    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
-};
+use bevy::{asset::RenderAssetUsages, image::ImageSampler, prelude::*};
 use ron::ser::PrettyConfig;
 use serde::{Deserialize, Serialize};
 use shared::players::skin::{PlayerSkin, BUILT_IN_SKINS, SKIN_BYTES, SKIN_SIDE};
 use shared::GameFolderPaths;
 
 use crate::constants::{CUSTOM_SKINS_PATH, SKIN_SETTINGS_PATH};
+use crate::images::srgb_image;
 
 /// Where the skins shipped with the game are, among the assets.
 const BUILT_IN_SKIN_FOLDER: &str = "graphics/skins";
@@ -261,15 +257,10 @@ pub fn import_skin(source: &Path, folder: &Path) -> Result<(String, Vec<u8>), Sk
 
 /// The image of a skin's pixels, `SKIN_BYTES` of RGBA, drawn without smoothing.
 pub fn skin_image(pixels: &[u8]) -> Image {
-    let mut image = Image::new(
-        Extent3d {
-            width: SKIN_SIDE,
-            height: SKIN_SIDE,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
+    let mut image = srgb_image(
+        SKIN_SIDE,
+        SKIN_SIDE,
         pixels.to_vec(),
-        TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::RENDER_WORLD | RenderAssetUsages::MAIN_WORLD,
     );
     image.sampler = ImageSampler::nearest();

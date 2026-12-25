@@ -26,6 +26,7 @@ use super::viewfinder::{frame_rect, paper, sound, Viewfinder};
 use crate::audio::PlayNamedSound;
 use crate::camera::CameraController;
 use crate::i18n::{tr, trf};
+use crate::images::srgb_image;
 use crate::network::SendGameMessageExtension;
 use crate::player::CurrentPlayerMarker;
 
@@ -260,15 +261,10 @@ fn save_negative(negative: &Picture, folder: &Path) -> Result<PathBuf, String> {
 
 /// The picture of a print, for the UI and the world.
 pub(super) fn print_image(print: &Picture) -> Image {
-    Image::new(
-        bevy::render::render_resource::Extent3d {
-            width: print.width,
-            height: print.height,
-            depth_or_array_layers: 1,
-        },
-        bevy::render::render_resource::TextureDimension::D2,
+    srgb_image(
+        print.width,
+        print.height,
         print.pixels.clone(),
-        bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
         bevy::asset::RenderAssetUsages::RENDER_WORLD,
     )
 }

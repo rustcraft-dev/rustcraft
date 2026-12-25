@@ -116,20 +116,15 @@ pub fn compute_minimap_colors(
 #[cfg(test)]
 mod tests {
     use bevy::asset::RenderAssetUsages;
-    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
     use super::*;
+    use crate::images::srgb_image;
 
     fn image(pixels: &[[u8; 4]]) -> Image {
-        Image::new(
-            Extent3d {
-                width: pixels.len() as u32,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
-            TextureDimension::D2,
+        srgb_image(
+            pixels.len() as u32,
+            1,
             pixels.concat(),
-            TextureFormat::Rgba8UnormSrgb,
             RenderAssetUsages::default(),
         )
     }

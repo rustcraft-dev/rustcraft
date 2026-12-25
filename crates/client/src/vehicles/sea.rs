@@ -19,7 +19,6 @@ use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use shared::sea::{self, Swell};
 use shared::vehicles::flight::Axes;
 use shared::vehicles::modules::{core_of, is_filling};
@@ -29,6 +28,7 @@ use shared::vehicles::{Vehicle, VehicleId};
 use shared::world::liquid::{liquid_height, surface_height};
 use shared::world::{ChunkMap, ToolKind};
 
+use crate::images::srgb_image;
 use crate::player::interpolation::RemoteClock;
 use crate::state::GameState;
 use crate::world::weather::ClientWeather;
@@ -478,17 +478,7 @@ fn foam_image() -> Image {
             data.extend_from_slice(&[shade, shade, 255, (alpha * 255.0) as u8]);
         }
     }
-    let mut image = Image::new(
-        Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        data,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::RENDER_WORLD,
-    );
+    let mut image = srgb_image(width, height, data, RenderAssetUsages::RENDER_WORLD);
     image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
         address_mode_v: ImageAddressMode::Repeat,
         ..ImageSamplerDescriptor::linear()

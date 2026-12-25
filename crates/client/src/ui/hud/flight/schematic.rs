@@ -6,7 +6,6 @@
 use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use shared::players::Player;
 use shared::vehicles::aboard::helm_of;
 use shared::vehicles::flight::{Axes, Way};
@@ -15,6 +14,7 @@ use shared::vehicles::{Vehicle, VehicleId};
 use shared::world::BlockId;
 
 use super::text;
+use crate::images::srgb_image;
 use crate::player::CurrentPlayerMarker;
 use crate::ui::hud::minimap::colors::MinimapColors;
 use crate::ui::theme;
@@ -161,15 +161,10 @@ fn draw(vehicle: &Vehicle, axes: &Axes, colour: impl Fn(BlockId) -> [u8; 3]) -> 
             }
         }
     }
-    let mut image = Image::new(
-        Extent3d {
-            width: size.x as u32,
-            height: size.y as u32,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
+    let mut image = srgb_image(
+        size.x as u32,
+        size.y as u32,
         pixels,
-        TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::default(),
     );
     image.sampler = ImageSampler::nearest();

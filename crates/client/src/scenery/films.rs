@@ -22,6 +22,7 @@ use crate::audio::sounds::NamedSounds;
 use crate::audio::weather::{ease, sink_gain};
 use crate::audio::{Voice, VoiceSink};
 use crate::camera::CameraController;
+use crate::images::srgb_image;
 use crate::shader_assets::{embed_shader, embedded_shader};
 use crate::state::{GameSet, GameState};
 use crate::world::rendering::graphics::{GraphicsSettings, ShaderQuality};
@@ -317,15 +318,10 @@ pub(crate) fn glow_image() -> Image {
             data.extend_from_slice(&[255, 255, 255, v]);
         }
     }
-    Image::new(
-        bevy::render::render_resource::Extent3d {
-            width: SIDE as u32,
-            height: SIDE as u32,
-            depth_or_array_layers: 1,
-        },
-        bevy::render::render_resource::TextureDimension::D2,
+    srgb_image(
+        SIDE as u32,
+        SIDE as u32,
         data,
-        bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
         bevy::asset::RenderAssetUsages::RENDER_WORLD,
     )
 }

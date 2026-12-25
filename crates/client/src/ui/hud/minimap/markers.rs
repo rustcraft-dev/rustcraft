@@ -5,7 +5,6 @@ use bevy::asset::RenderAssetUsages;
 use bevy::ecs::entity::EntityHashMap;
 use bevy::image::ImageSampler;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use shared::players::{Player, ViewMode};
 
 use super::compose::MAP_SIZE;
@@ -14,6 +13,7 @@ use super::surface::MinimapSurface;
 use super::world_map::WorldMapArrow;
 use super::{column_of, MinimapImage, MinimapView};
 use crate::camera::CameraController;
+use crate::images::srgb_image;
 use crate::mob::{Mob, MobRoot};
 use crate::player::CurrentPlayerMarker;
 use crate::ui::assets::FONT_PATH;
@@ -139,17 +139,7 @@ fn painted(size: Vec2, sampler: ImageSampler, paint: impl Fn(Vec2) -> Option<Col
             );
         }
     }
-    let mut image = Image::new(
-        Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        pixels,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::default(),
-    );
+    let mut image = srgb_image(width, height, pixels, RenderAssetUsages::default());
     image.sampler = sampler;
     image
 }

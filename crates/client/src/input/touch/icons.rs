@@ -2,10 +2,10 @@
 //! dark outline, tinted by the `ImageNode`, without smoothing, as the icons of the glyphs
 //! (`crate::spells`).
 
+use crate::images::srgb_image;
 use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 /// The side of a drawing, in its pixels, and that of its image, with the outline around it.
 const DRAWN: usize = 14;
@@ -484,16 +484,10 @@ impl FromWorld for TouchIcons {
             TouchIcon::ALL
                 .into_iter()
                 .map(|icon| {
-                    let size = Extent3d {
-                        width: SIDE as u32,
-                        height: SIDE as u32,
-                        depth_or_array_layers: 1,
-                    };
-                    let mut image = Image::new(
-                        size,
-                        TextureDimension::D2,
+                    let mut image = srgb_image(
+                        SIDE as u32,
+                        SIDE as u32,
                         icon.pixels(),
-                        TextureFormat::Rgba8UnormSrgb,
                         RenderAssetUsages::RENDER_WORLD,
                     );
                     image.sampler = ImageSampler::nearest();
