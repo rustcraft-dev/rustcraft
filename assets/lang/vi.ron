@@ -3740,6 +3740,7 @@
     "replica.model.snowman": "Người tuyết",
     "replica.model.tree": "Cái cây",
     "replica.model.well": "Cái giếng",
+    "lobby.name": "Lobby",
     "lobby.sidebar.embers": "Than hồng: {ember}{0}/{1}{/}",
     "lobby.sidebar.game": "{0:<12}{1:<20}{2:>3}",
     "lobby.sidebar.games": "Trò chơi (/play <game>):",

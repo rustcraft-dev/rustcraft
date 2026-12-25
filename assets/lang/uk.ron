@@ -3758,6 +3758,7 @@
     "replica.model.snowman": "Сніговик",
     "replica.model.tree": "Дерево",
     "replica.model.well": "Колодязь",
+    "lobby.name": "Лобі",
     "lobby.sidebar.embers": "Жарини: {ember}{0}/{1}{/}",
     "lobby.sidebar.game": "{0:<12}{1:<20}{2:>3}",
     "lobby.sidebar.games": "Ігри (/play <game>):",

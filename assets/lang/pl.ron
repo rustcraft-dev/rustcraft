@@ -3759,6 +3759,7 @@
     "replica.model.snowman": "Bałwan",
     "replica.model.tree": "Drzewo",
     "replica.model.well": "Studnia",
+    "lobby.name": "Lobby",
     "lobby.sidebar.embers": "Żar: {ember}{0}/{1}{/}",
     "lobby.sidebar.game": "{0:<12}{1:<20}{2:>3}",
     "lobby.sidebar.games": "Gry (/play <gra>):",

@@ -3750,6 +3750,7 @@
     "replica.model.snowman": "Bonhomme de neige",
     "replica.model.tree": "Arbre",
     "replica.model.well": "Puits",
+    "lobby.name": "Lobby",
     "lobby.sidebar.embers": "Braises : {ember}{0}/{1}{/}",
     "lobby.sidebar.game": "{0:<12}{1:<20}{2:>3}",
     "lobby.sidebar.games": "Jeux (/play <jeu>) :",

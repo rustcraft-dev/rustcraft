@@ -3758,6 +3758,7 @@
     "replica.model.snowman": "Sněhulák",
     "replica.model.tree": "Strom",
     "replica.model.well": "Studna",
+    "lobby.name": "Lobby",
     "lobby.sidebar.embers": "Žhavci: {ember}{0}/{1}{/}",
     "lobby.sidebar.game": "{0:<12}{1:<20}{2:>3}",
     "lobby.sidebar.games": "Hry (/play <hra>):",

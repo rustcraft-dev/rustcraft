@@ -3740,6 +3740,7 @@
     "replica.model.snowman": "雪だるま",
     "replica.model.tree": "木",
     "replica.model.well": "井戸",
+    "lobby.name": "ロビー",
     "lobby.sidebar.embers": "残り火：{ember}{0}/{1}{/}",
     "lobby.sidebar.game": "{0:<12}{1:<20}{2:>3}",
     "lobby.sidebar.games": "ゲーム（/play <ゲーム>）：",

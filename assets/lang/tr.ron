@@ -3750,6 +3750,7 @@
     "replica.model.snowman": "Kardan adam",
     "replica.model.tree": "Ağaç",
     "replica.model.well": "Kuyu",
+    "lobby.name": "Lobi",
     "lobby.sidebar.embers": "Közler: {ember}{0}/{1}{/}",
     "lobby.sidebar.game": "{0:<12}{1:<20}{2:>3}",
     "lobby.sidebar.games": "Oyunlar (/play <oyun>):",

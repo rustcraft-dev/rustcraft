@@ -3750,6 +3750,7 @@
     "replica.model.snowman": "Boneco de neve",
     "replica.model.tree": "Árvore",
     "replica.model.well": "Poço",
+    "lobby.name": "Lobby",
     "lobby.sidebar.embers": "Brasas: {ember}{0}/{1}{/}",
     "lobby.sidebar.game": "{0:<12}{1:<20}{2:>3}",
     "lobby.sidebar.games": "Jogos (/play <game>):",

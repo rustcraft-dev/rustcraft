@@ -3749,6 +3749,7 @@
     "replica.model.snowman": "Snögubbe",
     "replica.model.tree": "Träd",
     "replica.model.well": "Brunn",
+    "lobby.name": "Lobby",
     "lobby.sidebar.embers": "Glöd: {ember}{0}/{1}{/}",
     "lobby.sidebar.game": "{0:<12}{1:<20}{2:>3}",
     "lobby.sidebar.games": "Spel (/play <spel>):",

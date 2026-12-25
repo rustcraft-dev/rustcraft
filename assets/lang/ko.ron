@@ -3740,6 +3740,7 @@
     "replica.model.snowman": "눈사람",
     "replica.model.tree": "나무",
     "replica.model.well": "우물",
+    "lobby.name": "로비",
     "lobby.sidebar.embers": "잿불: {ember}{0}/{1}{/}",
     "lobby.sidebar.game": "{0:<12}{1:<20}{2:>3}",
     "lobby.sidebar.games": "게임 (/play <게임>):",

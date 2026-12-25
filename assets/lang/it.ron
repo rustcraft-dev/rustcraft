@@ -3750,6 +3750,7 @@
     "replica.model.snowman": "Pupazzo di neve",
     "replica.model.tree": "Albero",
     "replica.model.well": "Pozzo",
+    "lobby.name": "Lobby",
     "lobby.sidebar.embers": "Braci: {ember}{0}/{1}{/}",
     "lobby.sidebar.game": "{0:<12}{1:<20}{2:>3}",
     "lobby.sidebar.games": "Giochi (/play <game>):",

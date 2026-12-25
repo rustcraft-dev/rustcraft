@@ -3741,6 +3741,7 @@
     "replica.model.snowman": "Manusia salju",
     "replica.model.tree": "Pohon",
     "replica.model.well": "Sumur",
+    "lobby.name": "Lobi",
     "lobby.sidebar.embers": "Bara: {ember}{0}/{1}{/}",
     "lobby.sidebar.game": "{0:<12}{1:<20}{2:>3}",
     "lobby.sidebar.games": "Game (/play <game>):",

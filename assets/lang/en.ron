@@ -3752,6 +3752,7 @@
     "replica.model.snowman": "Snowman",
     "replica.model.tree": "Tree",
     "replica.model.well": "Well",
+    "lobby.name": "Lobby",
     "lobby.sidebar.embers": "Embers: {ember}{0}/{1}{/}",
     "lobby.sidebar.game": "{0:<12}{1:<20}{2:>3}",
     "lobby.sidebar.games": "Games (/play <game>):",
