@@ -62,12 +62,15 @@ impl Descent {
         // a careful one hurt keeps by its player
         let hurt = players::health(bot).is_some_and(|health| bot_ai::backs_off(ctx, bot, health));
         let fighting = matches!(self.step, Step::Explore | Step::Guardian);
-        // a partner to bring back, an ember heart when time is short
-        if fighting {
+        // a partner to bring back, at the camp too: it may be the only player
+        if self.step != Step::Over {
             if let Some(at) = self.brazier_to_hold(ctx, bot, feet) {
                 ctx.host.order_bot(bot, &bot_ai::go_to(at, true));
                 return;
             }
+        }
+        // an ember heart when time is short
+        if fighting {
             if let Some(at) = self.heart_to_take(ctx, bot, feet) {
                 ctx.host.order_bot(bot, &bot_ai::go_to(at, true));
                 return;
