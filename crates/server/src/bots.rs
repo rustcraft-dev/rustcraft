@@ -484,11 +484,6 @@ impl Bots {
         true
     }
 
-    /// The legs of the bot, or the pilot of the player, `id`, if it has some.
-    pub fn legs(&self, id: PlayerId) -> Option<&legs::Legs> {
-        self.driver(id)?.legs.as_deref()
-    }
-
     /// What the legs of `id` noted for the black box since the last call.
     pub fn take_leg_notes(&mut self, id: PlayerId) -> Vec<crate::agent::blackbox::Note> {
         self.driver_mut(id)

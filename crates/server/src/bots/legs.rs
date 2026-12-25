@@ -25,8 +25,8 @@ use std::collections::{BinaryHeap, HashMap};
 use bevy::math::{IVec3, Vec2, Vec3};
 use shared::players::Player;
 use shared::world::{
-    global_block_to_chunk_pos, BlockHitbox, BlockId, BlockTransparency, ChunkMap, Form, ItemType,
-    Tool, SIX_OFFSETS,
+    global_block_to_chunk_pos, BlockData, BlockHitbox, BlockId, BlockTransparency, ChunkMap, Form,
+    ItemType, Tool, SIX_OFFSETS,
 };
 use shared::HOTBAR_SLOTS;
 
@@ -236,17 +236,12 @@ impl Reader<'_> {
         let Some(block) = self.chunks.get_block(pos) else {
             return Cell::Open;
         };
-        let id = block.id;
-        if id.door().is_some() {
-            return Cell::Door {
-                open: matches!(id, BlockId::OpenDoor | BlockId::OpenDoorTop)
-                    || matches!(id.form(), Some(Form::Door { open: true, .. })),
-            };
+        if let Some(open) = door_state(Some(block)) {
+            return Cell::Door { open };
         }
-        match id.form() {
-            Some(Form::FenceGate { open }) => return Cell::Door { open },
-            Some(Form::LowWall) => return Cell::Tall,
-            _ => {}
+        let id = block.id;
+        if id.form() == Some(Form::LowWall) {
+            return Cell::Tall;
         }
         if id.is_climbable() {
             return Cell::Ladder;
@@ -796,8 +791,6 @@ pub struct Legs {
     told_left: f32,
     /// The nearest the body came to its goal.
     best_left: f32,
-    /// The nodes the searches of these legs expanded, in all (for the tests and the reports).
-    pub expanded: usize,
     /// The rule that refused the last way searched to its goal, if one did (for the black box).
     pub refused: Option<&'static str>,
     /// What the legs noted for the black box, until it is taken (`take_notes`), and whether
@@ -844,17 +837,12 @@ fn overlaps(player: &Player, feet: Vec3, cell: IVec3) -> bool {
         && feet.y + player.height > low.y
 }
 
-/// Whether the cell `at` holds a shut door or gate, or an open one.
-fn door_state(chunks: &ChunkMap, at: IVec3) -> Option<bool> {
-    let id = chunks.get_block(at)?.id;
-    if id.door().is_some() {
-        return Some(
-            matches!(id, BlockId::OpenDoor | BlockId::OpenDoorTop)
-                || matches!(id.form(), Some(Form::Door { open: true, .. })),
-        );
-    }
-    match id.form() {
-        Some(Form::FenceGate { open }) => Some(open),
+/// Whether `block` is a shut door or gate, or an open one.
+fn door_state(block: Option<&BlockData>) -> Option<bool> {
+    let id = block?.id;
+    match id.form()? {
+        Form::Door { open, .. } if id.door().is_some() => Some(open),
+        Form::FenceGate { open } => Some(open),
         _ => None,
     }
 }
@@ -880,11 +868,6 @@ impl Legs {
     /// What the legs noted for the black box since the last call.
     pub fn take_notes(&mut self) -> Vec<Note> {
         std::mem::take(&mut self.notes)
-    }
-
-    /// The way still to go.
-    pub fn path(&self) -> &[Leg] {
-        &self.path
     }
 
     /// Forgets the way: a new one is searched at the next tick.
@@ -982,7 +965,6 @@ impl Legs {
                 };
                 let (found, spent) = search.run(&reader, budget);
                 *nodes_left = nodes_left.saturating_sub(spent);
-                self.expanded += spent;
                 if let Some(found) = found {
                     let column = matches!(search.target, Target::Column(..));
                     // no way round: one that breaks and lays blocks, at once
@@ -1149,7 +1131,7 @@ impl Legs {
         self.leg_ticks += 1;
         // A door on the way: in reach of it, the body stops and clicks it open
         if let Some(door) = leg.door {
-            if door_state(chunks, door) == Some(false) {
+            if door_state(chunks.get_block(door)) == Some(false) {
                 if eyes.distance(centre(door)) <= DOOR_REACH {
                     stride.click = self.click(door);
                     if !self.opened.iter().any(|opened| opened.at == door) {
@@ -1264,7 +1246,7 @@ impl Legs {
         let mut i = 0;
         while i < self.opened.len() {
             let opened = self.opened[i];
-            let state = door_state(chunks, opened.at);
+            let state = door_state(chunks.get_block(opened.at));
             let cells = [opened.at, opened.at + IVec3::Y, opened.at - IVec3::Y];
             let in_it = cells.iter().any(|&cell| overlaps(player, feet, cell));
             let near = eyes.distance(centre(opened.at));
@@ -1305,6 +1287,20 @@ impl Legs {
         })
     }
 
+    /// The body is stuck at `at`, `left` blocks from its goal: told once to the black box, with
+    /// `why`.
+    fn stick(&mut self, at: IVec3, left: f32, why: &str) {
+        if self.stuck_at.is_none() {
+            self.told_left = left;
+            let goal = self.path_to.map(|goal| goal.to_array());
+            self.note(
+                "stuck",
+                json!({ "at": at.to_array(), "goal": goal, "why": why }),
+            );
+        }
+        self.stuck_at = Some(at);
+    }
+
     /// Follows how the body gets on: when it does not, the legs try harder, a tier at a time.
     fn follow(
         &mut self,
@@ -1343,15 +1339,7 @@ impl Legs {
             self.still += 1;
             if self.still >= STILL_TICKS * 3 {
                 self.still = 0;
-                if self.stuck_at.is_none() {
-                    self.told_left = left;
-                    let goal = self.path_to.map(|goal| goal.to_array());
-                    self.note(
-                        "stuck",
-                        json!({ "at": feet_cell.to_array(), "goal": goal, "why": "no_way" }),
-                    );
-                }
-                self.stuck_at = Some(feet_cell);
+                self.stick(feet_cell, left, "no_way");
             }
             return;
         }
@@ -1435,15 +1423,7 @@ impl Legs {
                 }
             }
             Tier::Told => {
-                if self.stuck_at.is_none() {
-                    self.told_left = left;
-                    let goal = self.path_to.map(|goal| goal.to_array());
-                    self.note(
-                        "stuck",
-                        json!({ "at": feet_cell.to_array(), "goal": goal, "why": "tried_all" }),
-                    );
-                }
-                self.stuck_at = Some(feet_cell);
+                self.stick(feet_cell, left, "tried_all");
                 // and round the tiers again
                 self.tier = Tier::Walking;
                 self.forget();
@@ -1464,7 +1444,7 @@ mod tests {
     use super::*;
     use crate::agent::brain::skills::tests::stone_pickaxe as pickaxe;
     use shared::players::game_mode::GameMode;
-    use shared::world::{stack, BlockData, BlockDirection, ItemId};
+    use shared::world::{stack, BlockDirection, ItemId};
 
     /// A floor of stone at y = 0 over x, z in -20..20, loaded around, and a body at the origin.
     fn floor() -> (ChunkMap, Player) {

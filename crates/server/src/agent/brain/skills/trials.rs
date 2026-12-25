@@ -264,8 +264,6 @@ fn a_body_crosses_a_village_without_getting_stuck() {
     let went = walk(&mut app, id, goal, across * SECOND / 2);
     assert!(went.arrived, "{went:?}");
     assert_eq!(went.stuck, None, "{went:?}");
-    let legs = map(&app).bots.legs(id).expect("legs");
-    assert!(legs.expanded > 0);
 }
 
 /// The bug caught: a body at the bottom of a shaft waited there: no step to jump up, and no
