@@ -66,19 +66,11 @@ impl Skyblock {
         }
     }
 
-    /// The second of the round now, and whether this tick starts it.
-    fn second(elapsed: u64) -> (u64, bool) {
-        (
-            elapsed / TICKS_PER_SECOND,
-            elapsed.is_multiple_of(TICKS_PER_SECOND),
-        )
-    }
-
     /// Each tick of the round: the moments of the timeline that come, the order that closes, the
     /// stars that fall; once a second, the milestones.
     pub(crate) fn live(&mut self, ctx: &mut Ctx, elapsed: u64) {
-        let (secs, new_second) = Self::second(elapsed);
-        if new_second {
+        let secs = elapsed / TICKS_PER_SECOND;
+        if elapsed.is_multiple_of(TICKS_PER_SECOND) {
             while let Some(&moment) = self.timeline.get(self.fired) {
                 if moment.at > secs {
                     break;
@@ -371,10 +363,5 @@ impl Skyblock {
         let open = self.order.as_ref()?;
         let first = open.takers.first().map(|&t| TEAMS[t].name);
         Some((open.order().key(), open.closes.saturating_sub(secs), first))
-    }
-
-    /// The challenges the team `t` did, for its stats.
-    pub(crate) fn challenges_done(&self, t: usize) -> u32 {
-        self.sides[t].done.count()
     }
 }

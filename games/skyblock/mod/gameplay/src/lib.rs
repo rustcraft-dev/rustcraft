@@ -190,21 +190,15 @@ impl Blocks {
     fn look_up() -> Self {
         let growing = common::GROWING
             .iter()
-            .filter_map(|&name| {
-                let next = common::next_stage(name)?;
-                Some((find(name)?, find(next)?))
-            })
+            .filter_map(|(name, next)| Some((find(name)?, find(next)?)))
             .collect();
         let saplings = common::SAPLINGS
             .iter()
-            .filter_map(|&name| {
-                let (log, leaves) = common::sapling_tree(name)?;
-                Some((find(name)?, find(log)?, find(leaves)?))
-            })
+            .filter_map(|(name, log, leaves)| Some((find(name)?, find(log)?, find(leaves)?)))
             .collect();
         let points = common::valued_blocks()
             .iter()
-            .filter_map(|name| Some((find(name)?, common::points(name))))
+            .filter_map(|(name, points)| Some((find(name)?, *points)))
             .collect();
         Blocks {
             cobblestone: block(common::COBBLESTONE),
@@ -274,7 +268,6 @@ struct Skyblock {
     /// The cells the bots tried to lay a block in, in vain: left for the round.
     skipped: BTreeSet<[i32; 3]>,
     /// The plots a bot left for a while, each with the tick it tries again at.
-    #[serde(default)]
     fallow: Vec<([i32; 3], u64)>,
     /// What each bot is at, until it chooses again.
     #[serde(skip)]
@@ -940,19 +933,11 @@ impl Game for Skyblock {
                 ..Side::default()
             })
             .collect();
-        self.placed.clear();
-        self.skipped.clear();
-        self.fallow.clear();
-        self.tasks.clear();
-        self.rescan_widening(None);
         self.rounds += 1;
         self.draw = Rng::new(self.rounds.wrapping_mul(0x5851_F42D_4C95_7F2D) ^ ctx.now());
         let secs = common::length_secs(ctx.option(LENGTH));
         self.timeline = timeline::timeline(secs);
-        self.fired = 0;
         self.orders = timeline::draw_orders(&mut self.draw);
-        self.order = None;
-        self.traveller = false;
         self.lay_islands(ctx.host);
         world::set_time_of_day(MORNING);
         for index in 0..self.islanders.len() {
@@ -971,7 +956,7 @@ impl Game for Skyblock {
         }
         self.merchants = vec![None; self.mode.teams];
         self.upkeep(ctx);
-        let length = common::length_secs(ctx.option(LENGTH)) * TICKS_PER_SECOND;
+        let length = secs * TICKS_PER_SECOND;
         self.step = Step::Playing {
             start: ctx.now(),
             length,
@@ -1214,7 +1199,7 @@ impl Game for Skyblock {
             ("level".to_string(), i64::from(level)),
             (
                 "challenges".to_string(),
-                i64::from(self.challenges_done(f.team)),
+                i64::from(self.sides[f.team].done.count()),
             ),
             ("orders".to_string(), i64::from(self.sides[f.team].orders)),
             ("ores".to_string(), i64::from(f.ores)),

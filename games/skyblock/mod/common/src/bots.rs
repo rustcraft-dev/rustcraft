@@ -2,7 +2,7 @@
 //! cells they widen their island with, in order, where they plant, and what their "crafting"
 //! gives them (bots have no crafting: the gameplay hands them its yield, slowly).
 
-use crate::{Island, SURFACE_Y, ZONE_RADII};
+use crate::{Island, ZONE_RADII};
 
 /// The cell over which a bot stands to mine its generator, in the island's frame: beside the
 /// generator's cell, on the stone of its basin, so that what it mines pops at its feet.
@@ -18,31 +18,26 @@ const FURNACE_SPOT: ([i32; 2], [i32; 2]) = ([-1, 2], [-1, 1]);
 impl Island {
     /// The top block a bot stands on to mine the generator.
     pub fn mine_stand(&self) -> [i32; 3] {
-        let [x, z] = self.at(MINE_STAND[0], MINE_STAND[1]);
-        [x, SURFACE_Y, z]
+        self.cell(MINE_STAND, 0)
     }
 
     /// The top block a bot stands on to trade.
     pub fn shop_stand(&self) -> [i32; 3] {
-        let [x, z] = self.at(SHOP_STAND[0], SHOP_STAND[1]);
-        [x, SURFACE_Y, z]
+        self.cell(SHOP_STAND, 0)
     }
 
     /// The cell over the grass a bot plants a sapling in, and the top block it stands on beside
     /// it, for each of its spots.
     pub fn sapling_spots(&self) -> Vec<([i32; 3], [i32; 3])> {
-        SAPLING_SPOTS.iter().map(|&spot| self.spot(spot)).collect()
+        SAPLING_SPOTS
+            .iter()
+            .map(|&spot| self.raised(spot, 1))
+            .collect()
     }
 
     /// The cell over the grass a bot lays its furnace in, and the top block it stands on.
     pub fn furnace_spot(&self) -> ([i32; 3], [i32; 3]) {
-        self.spot(FURNACE_SPOT)
-    }
-
-    fn spot(&self, ([a, b], [sa, sb]): ([i32; 2], [i32; 2])) -> ([i32; 3], [i32; 3]) {
-        let [x, z] = self.at(a, b);
-        let [sx, sz] = self.at(sa, sb);
-        ([x, SURFACE_Y + 1, z], [sx, SURFACE_Y, sz])
+        self.raised(FURNACE_SPOT, 1)
     }
 
     /// The cells of the island's top level a bot fills to widen it with the upgrade Expansion at
@@ -53,10 +48,7 @@ impl Island {
     pub fn widen_cells(&self, expansion: usize) -> Vec<([i32; 3], [i32; 3])> {
         // a block in from the zone's edge: a bot does not lay the last ring over the void
         let reach = ZONE_RADII[expansion.min(ZONE_RADII.len() - 1)] - 1;
-        let top = |[a, b]: [i32; 2]| {
-            let [x, z] = self.at(a, b);
-            [x, SURFACE_Y, z]
-        };
+        let top = |at| self.cell(at, 0);
         let mut pending: Vec<(i32, [i32; 2])> = Vec::new();
         for a in -reach..=reach {
             for b in -reach..=reach {

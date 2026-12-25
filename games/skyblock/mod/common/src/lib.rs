@@ -4,7 +4,7 @@
 //! oak tree, the stone generator (a lava source whose flow meets water: the cell between them
 //! fills with cobblestone again and again, which the forge may turn into an ore), the merchant's
 //! stall and the marks of its team's colour on its edge. The map is a saved map of the pack
-//! (`maps/skyblock.ron`), which [`saved_map`] writes from [`map`] and the tests check; the
+//! (`maps/skyblock.ron`), which [`saved_map`] writes from [`cell`] and the tests check; the
 //! gameplay lays it with the kit's `Arena` and puts it back before each round. Pure, with no
 //! dependency but the kit and serde: tested natively.
 //!
@@ -485,61 +485,32 @@ pub fn tree_cells(foot: [i32; 3]) -> Vec<([i32; 3], TreePart)> {
     cells
 }
 
-/// The log and the leaves of the tree a sapling grows into: its own wood, the apple tree's on
-/// oak; none for anything else.
-pub fn sapling_tree(sapling: &str) -> Option<(&'static str, &'static str)> {
-    Some(match sapling {
-        "oak_sapling" => ("oak_log", "oak_leaves"),
-        "spruce_sapling" => ("spruce_log", "spruce_leaves"),
-        "jungle_sapling" => ("jungle_log", "jungle_leaves"),
-        "willow_sapling" => ("willow_log", "willow_leaves"),
-        "acacia_sapling" => ("acacia_log", "acacia_leaves"),
-        "apple_sapling" => ("oak_log", "apple_leaves"),
-        _ => return None,
-    })
-}
-
-/// The saplings the winds grow.
-pub const SAPLINGS: [&str; 6] = [
-    "oak_sapling",
-    "spruce_sapling",
-    "jungle_sapling",
-    "willow_sapling",
-    "acacia_sapling",
-    "apple_sapling",
+/// The saplings the winds grow, each with the log and the leaves of its tree: its own wood, the
+/// apple tree's on oak.
+pub const SAPLINGS: [(&str, &str, &str); 6] = [
+    ("oak_sapling", "oak_log", "oak_leaves"),
+    ("spruce_sapling", "spruce_log", "spruce_leaves"),
+    ("jungle_sapling", "jungle_log", "jungle_leaves"),
+    ("willow_sapling", "willow_log", "willow_leaves"),
+    ("acacia_sapling", "acacia_log", "acacia_leaves"),
+    ("apple_sapling", "oak_log", "apple_leaves"),
 ];
 
 /// What a bot sows, each the item and the crop's harvest.
 pub const SEEDS: [&str; 3] = ["carrot", "potato", "rye"];
 
-/// The stage a crop or a bush grows into on a gust of the Fertile winds, none for a ripe one or
-/// anything else (the game's `growth::next_stage`, with the berries).
-pub fn next_stage(block: &str) -> Option<&'static str> {
-    Some(match block {
-        "rye_sprout" => "young_rye",
-        "young_rye" => "ripe_rye",
-        "carrot_sprout" => "young_carrots",
-        "young_carrots" => "tall_carrots",
-        "tall_carrots" => "ripe_carrots",
-        "potato_sprout" => "young_potatoes",
-        "young_potatoes" => "tall_potatoes",
-        "tall_potatoes" => "ripe_potatoes",
-        "berry_bush" => "ripe_berry_bush",
-        _ => return None,
-    })
-}
-
-/// The crops and bushes [`next_stage`] grows.
-pub const GROWING: [&str; 9] = [
-    "rye_sprout",
-    "young_rye",
-    "carrot_sprout",
-    "young_carrots",
-    "tall_carrots",
-    "potato_sprout",
-    "young_potatoes",
-    "tall_potatoes",
-    "berry_bush",
+/// The crops and bushes a gust of the Fertile winds grows, each with the stage it grows into (the
+/// game's `growth::next_stage`, with the berries).
+pub const GROWING: [(&str, &str); 9] = [
+    ("rye_sprout", "young_rye"),
+    ("young_rye", "ripe_rye"),
+    ("carrot_sprout", "young_carrots"),
+    ("young_carrots", "tall_carrots"),
+    ("tall_carrots", "ripe_carrots"),
+    ("potato_sprout", "young_potatoes"),
+    ("young_potatoes", "tall_potatoes"),
+    ("tall_potatoes", "ripe_potatoes"),
+    ("berry_bush", "ripe_berry_bush"),
 ];
 
 /// The block of the map in the cell `(x, y, z)` of the world, none for air: the islands with the
@@ -635,21 +606,6 @@ fn comptoir_cell(d: f32, x: i32, y: i32, z: i32) -> Option<&'static str> {
         };
     }
     None
-}
-
-/// Every block of the map, by its cell in the world.
-pub fn map() -> Vec<([i32; 3], &'static str)> {
-    let mut cells = Vec::new();
-    for y in MAP_AT[1]..MAP_AT[1] + MAP_SIZE[1] {
-        for z in MAP_AT[2]..MAP_AT[2] + MAP_SIZE[2] {
-            for x in MAP_AT[0]..MAP_AT[0] + MAP_SIZE[0] {
-                if let Some(block) = cell(x, y, z) {
-                    cells.push(([x, y, z], block));
-                }
-            }
-        }
-    }
-    cells
 }
 
 /// The marks of the saved map, from its lowest corner: Le Comptoir, and each island's spawn,
@@ -756,81 +712,49 @@ pub fn generator_yield(block: &str, level: u32) -> Option<(&'static str, u32)> {
     (level >= needs).then_some((item, 1))
 }
 
-/// The points a block is worth to the island level when a player of its team places it in its
-/// zone (and takes back when it is broken): the rarer and the more worked, the more. A block not
-/// named here is worth `DEFAULT_POINTS`; the plants, the liquids and what a click places but is
-/// no building (a torch, a sapling) nothing.
-pub fn points(block: &str) -> u32 {
-    match block {
-        "diamond_block" => 400,
-        "gold_block" => 120,
-        "iron_block" | "bronze_block" => 60,
-        "tin_block" => 50,
-        "copper_block" => 40,
-        "coal_block" => 30,
-        "obsidian" => 10,
-        "furnace" | "crafting_table" | "chest" | "barrel" => 5,
-        "stone" | "hewn_stone" | "brick_wall" | "glass" | "slate" | "limestone" => 3,
-        name if name.ends_with("_log") || name.ends_with("_wool") => 2,
-        name if name.ends_with("_sapling")
-            || name.ends_with("_leaves")
-            || next_stage(name).is_some()
-            || name.starts_with("ripe_")
-            || matches!(name, "water" | "lava" | "torch" | "wall_torch" | "fire") =>
-        {
-            0
-        }
-        _ => DEFAULT_POINTS,
-    }
-}
+/// The points of a block [`valued_blocks`] does not name.
 pub const DEFAULT_POINTS: u32 = 1;
 
-/// The blocks whose points are not `DEFAULT_POINTS`: the gameplay, which knows a block by its
-/// number only, reads their numbers once and counts every other block at the default.
-pub fn valued_blocks() -> Vec<String> {
-    let mut names: Vec<String> = [
-        "diamond_block",
-        "gold_block",
-        "iron_block",
-        "bronze_block",
-        "tin_block",
-        "copper_block",
-        "coal_block",
-        "obsidian",
-        "furnace",
-        "crafting_table",
-        "chest",
-        "barrel",
-        "stone",
-        "hewn_stone",
-        "brick_wall",
-        "glass",
-        "slate",
-        "limestone",
-        "water",
-        "lava",
-        "torch",
-        "wall_torch",
-        "fire",
-        "ripe_rye",
-        "ripe_carrots",
-        "ripe_potatoes",
-        "ripe_berry_bush",
-    ]
-    .iter()
-    .chain(&GROWING)
-    .chain(&SAPLINGS)
-    .map(|name| name.to_string())
-    .collect();
-    for wood in ["oak", "spruce", "jungle", "willow", "acacia"] {
-        names.push(format!("{wood}_log"));
-        names.push(format!("{wood}_leaves"));
+/// The points a block is worth to the island level when a player of its team places it in its
+/// zone (and takes back when it is broken): the rarer and the more worked, the more. Every other
+/// block is worth `DEFAULT_POINTS`; the plants, the liquids and what a click places but is no
+/// building (a torch, a sapling) nothing. The gameplay, which knows a block by its number only,
+/// reads their numbers once.
+pub fn valued_blocks() -> Vec<(String, u32)> {
+    let named: [(u32, &[&str]); 10] = [
+        (400, &["diamond_block"]),
+        (120, &["gold_block"]),
+        (60, &["iron_block", "bronze_block"]),
+        (50, &["tin_block"]),
+        (40, &["copper_block"]),
+        (30, &["coal_block"]),
+        (10, &["obsidian"]),
+        (5, &["furnace", "crafting_table", "chest", "barrel"]),
+        (
+            3,
+            &[
+                "stone",
+                "hewn_stone",
+                "brick_wall",
+                "glass",
+                "slate",
+                "limestone",
+            ],
+        ),
+        (0, &["water", "lava", "torch", "wall_torch", "fire"]),
+    ];
+    let mut blocks: Vec<(String, u32)> = Vec::new();
+    for (points, names) in named {
+        blocks.extend(names.iter().map(|name| (name.to_string(), points)));
     }
-    names.push("apple_leaves".to_string());
-    for colour in WOOL_COLOURS {
-        names.push(format!("{colour}_wool"));
+    for (stage, next) in GROWING {
+        blocks.extend([stage, next].map(|name| (name.to_string(), 0)));
     }
-    names
+    for (sapling, log, leaves) in SAPLINGS {
+        blocks.extend([(sapling, 0), (log, 2), (leaves, 0)].map(|(n, p)| (n.to_string(), p)));
+    }
+    blocks.extend(WOOL_COLOURS.map(|colour| (format!("{colour}_wool"), 2)));
+    blocks
 }
 
 /// The colours of the wool.

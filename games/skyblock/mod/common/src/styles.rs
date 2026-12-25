@@ -5,9 +5,9 @@
 //! (`Style::pursues`), what to do on a plot (`chore`). The gameplay (`bots`) carries it out.
 
 use crate::challenges::{Challenge, Goal};
-use crate::shop::{Upgrades, Ware, EXPANSION_COSTS, FORGE_COSTS, WINDS_COSTS};
+use crate::shop::{Upgrades, Ware, FORGE_COSTS};
 use crate::timeline::HALF_FORGE;
-use crate::{Island, SURFACE_Y};
+use crate::Island;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Style {
@@ -120,12 +120,8 @@ fn showcase(coins: u32) -> Option<u32> {
 
 /// The coins of a ware for an island at `up`, none past the top of an upgrade.
 fn price(ware: Ware, up: &Upgrades) -> Option<u32> {
-    match ware {
-        Ware::Forge => FORGE_COSTS.get(up.forge as usize).copied(),
-        Ware::Expansion => EXPANSION_COSTS.get(up.expansion as usize).copied(),
-        Ware::Winds => WINDS_COSTS.get(up.winds as usize).copied(),
-        _ => ware.purchase().map(|(_, _, cost)| cost),
-    }
+    let offer = ware.offer(up);
+    offer.enabled.then_some(offer.cost.1)
 }
 
 /// What a style saves for next: the first step of its plan its island has not taken.
@@ -283,27 +279,24 @@ impl Island {
 
     /// The top blocks walked over in turn to pick up the stars.
     pub fn sweep(&self) -> Vec<[i32; 3]> {
-        SWEEP
-            .iter()
-            .map(|&[a, b]| {
-                let [x, z] = self.at(a, b);
-                [x, SURFACE_Y, z]
-            })
-            .collect()
+        SWEEP.iter().map(|&at| self.cell(at, 0)).collect()
     }
 
     /// The cell `up` over a top block, and the top block it is worked from.
-    fn raised(&self, ([a, b], [sa, sb]): ([i32; 2], [i32; 2]), up: i32) -> ([i32; 3], [i32; 3]) {
-        let [x, z] = self.at(a, b);
-        let [sx, sz] = self.at(sa, sb);
-        ([x, SURFACE_Y + up, z], [sx, SURFACE_Y, sz])
+    pub(super) fn raised(
+        &self,
+        (at, stand): ([i32; 2], [i32; 2]),
+        up: i32,
+    ) -> ([i32; 3], [i32; 3]) {
+        (self.cell(at, up), self.cell(stand, 0))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{island_of, points, GRASS, TEAMS};
+    use crate::tests::points;
+    use crate::{island_of, GRASS, SURFACE_Y, TEAMS};
 
     fn block_at([x, y, z]: [i32; 3]) -> Option<&'static str> {
         crate::cell(x, y, z)

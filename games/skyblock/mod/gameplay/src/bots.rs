@@ -32,7 +32,7 @@ use common::challenges::{self, Goal};
 use common::shop::{Ware, COIN, FORGE_COSTS};
 use common::styles::{self, Chore, Plot, Purse, Style};
 use common::timeline::{Event, ORDER_OFFER};
-use rustcraft_minigame_kit::bot_ai::{self, BotMind};
+use rustcraft_minigame_kit::bot_ai::{self, on_top as over, BotMind};
 use rustcraft_minigame_kit::{Ctx, TICKS_PER_SECOND};
 use rustcraft_modapi::bots::{standing, Orders};
 use rustcraft_modapi::prelude::*;
@@ -214,11 +214,6 @@ impl Holds {
         self.counted.borrow_mut().push((name, n));
         n
     }
-}
-
-/// The feet of a player standing on the top block `under`.
-fn over(under: [i32; 3]) -> Vec3 {
-    bot_ai::on_top(under)
 }
 
 impl Skyblock {
@@ -725,7 +720,10 @@ impl Skyblock {
     /// sapling; none when it holds none.
     fn sapling_spot(&self, index: usize, holds: &Holds) -> Option<(Spot, &'static str)> {
         let f = &self.islanders[index];
-        let sapling = common::SAPLINGS.into_iter().find(|&s| holds.count(s) > 0)?;
+        let sapling = common::SAPLINGS
+            .into_iter()
+            .map(|(sapling, ..)| sapling)
+            .find(|&s| holds.count(s) > 0)?;
         let grass = block(common::GRASS);
         let dirt = block(common::DIRT);
         common::island_of(f.team)
