@@ -14,7 +14,9 @@ use crate::world::chunk_files::{
     has_chunk_files, read_chunks_with, saved_areas, write_chunk, CHUNKS_DIR,
 };
 use crate::world::data::{world_dir, ServerWorldMap, SAVE_PATH};
-use crate::world::format::{write_meta, WorldData, WorldMeta, FORMAT_VERSION, WORLD_FILE};
+use crate::world::format::{
+    write_meta, SingleFileWorld, WorldData, WorldMeta, FORMAT_VERSION, WORLD_FILE,
+};
 use crate::world::generation::dungeon::region_of;
 use crate::world::legacy::{decode_chunk_v1, LegacyWorldData};
 use crate::world::save::{player_file, player_file_stem};
@@ -56,18 +58,15 @@ pub fn load_world_data(
 /// A new world named `file_name`, made with the `new_world` settings that are set, and a
 /// random seed when it sets none.
 pub fn new_world_data(file_name: &str, new_world: &NewWorldSettings) -> WorldData {
-    WorldData {
-        name: file_name.to_string(),
-        // from the machine: the seeds of the dice are of one server run, this one is saved
-        #[allow(clippy::disallowed_methods)]
-        seed: WorldSeed(new_world.seed.unwrap_or_else(rand::random)),
-        time: NEW_WORLD_TIME,
-        format_version: FORMAT_VERSION,
+    // from the machine: the seeds of the dice are of one server run, this one is saved
+    #[allow(clippy::disallowed_methods)]
+    let seed = WorldSeed(new_world.seed.unwrap_or_else(rand::random));
+    WorldData::from(WorldMeta {
         generation: new_world.generation.clone().unwrap_or_default(),
         game_mode: new_world.game_mode.unwrap_or_default(),
         difficulty: new_world.difficulty.unwrap_or_default(),
-        ..default()
-    }
+        ..WorldMeta::new(file_name.to_string(), seed, NEW_WORLD_TIME, default())
+    })
 }
 
 /// Opens the world `file_name`: its metadata only, the chunks are read from their files when
@@ -131,7 +130,7 @@ pub fn open_world(
 
     info!("Found world data file from disk: {}", file_path.display());
 
-    if world_data.generation.great_structures.is_none() {
+    if world_data.meta.generation.great_structures.is_none() {
         let chunks_dir = dir.join(CHUNKS_DIR);
         let kept = regions_generated(&chunks_dir)
             .map_err(|err| format!("{}: {err}", chunks_dir.display()))?;
@@ -139,10 +138,10 @@ pub fn open_world(
             "The great structures are kept from the {} regions this world already generated",
             kept.len()
         );
-        world_data.generation.great_structures = Some(kept);
+        world_data.meta.generation.great_structures = Some(kept);
     }
     // the official modules added since it was saved, as `adopt_new_modules` turns them on
-    if let Some(manifest) = world_data.manifest.as_mut() {
+    if let Some(manifest) = world_data.meta.manifest.as_mut() {
         manifest.adopt_new_modules();
     }
 
@@ -252,13 +251,15 @@ fn version_written_first(contents: &str) -> Option<u32> {
 /// or by the one before, that stored them as maps. Anything else is an error.
 fn parse_single_file_world(contents: &str) -> Result<WorldData, String> {
     let _holding = HoldingPlaces::begin();
-    from_str::<WorldData>(contents).or_else(|err| {
-        from_str::<LegacyWorldData>(contents)
-            .map(WorldData::from)
-            .map_err(|legacy_err| {
-                format!("not a world file in the current format ({err}) nor in the old one ({legacy_err})")
-            })
-    })
+    from_str::<SingleFileWorld>(contents)
+        .or_else(|err| {
+            from_str::<LegacyWorldData>(contents)
+                .map(SingleFileWorld::from)
+                .map_err(|legacy_err| {
+                    format!("not a world file in the current format ({err}) nor in the old one ({legacy_err})")
+                })
+        })
+        .map(WorldData::from)
 }
 
 /// Writes the world loaded from a single `world.ron` in the current layout, then keeps the old
@@ -932,10 +933,10 @@ mod tests {
 
         let data = open_world("fresh", &paths, &given).unwrap();
 
-        assert_eq!(data.seed.0, 2024);
-        assert_eq!(Some(data.generation), given.generation);
-        assert_eq!(data.game_mode, GameMode::Creative);
-        assert_eq!(data.difficulty, Difficulty::Hard);
+        assert_eq!(data.meta.seed.0, 2024);
+        assert_eq!(Some(data.meta.generation), given.generation);
+        assert_eq!(data.meta.game_mode, GameMode::Creative);
+        assert_eq!(data.meta.difficulty, Difficulty::Hard);
     }
 
     #[test]
@@ -945,10 +946,10 @@ mod tests {
 
         let data = open_world("fresh", &paths, &NewWorldSettings::default()).unwrap();
 
-        assert_eq!(data.generation, WorldGenSettings::default());
-        assert_eq!(data.generation.biomes, shared::world::BiomeSet::Atlas);
-        assert_eq!(data.game_mode, GameMode::Survival);
-        assert_eq!(data.difficulty, Difficulty::Normal);
+        assert_eq!(data.meta.generation, WorldGenSettings::default());
+        assert_eq!(data.meta.generation.biomes, shared::world::BiomeSet::Atlas);
+        assert_eq!(data.meta.game_mode, GameMode::Survival);
+        assert_eq!(data.meta.difficulty, Difficulty::Normal);
     }
 
     #[test]
@@ -964,16 +965,19 @@ mod tests {
 
         let data = open_world(WORLD, &paths, &all_new_world_settings()).unwrap();
 
-        assert_eq!(data.seed.0, 42);
+        assert_eq!(data.meta.seed.0, 42);
         // its great structures measured: it holds no chunk
         let measured = WorldGenSettings {
             great_structures: Some(Vec::new()),
             ..WorldGenSettings::legacy()
         };
-        assert_eq!(data.generation, measured);
-        assert_eq!(data.generation.biomes, shared::world::BiomeSet::Classic);
-        assert_eq!(data.game_mode, GameMode::Survival);
-        assert_eq!(data.difficulty, Difficulty::Normal);
+        assert_eq!(data.meta.generation, measured);
+        assert_eq!(
+            data.meta.generation.biomes,
+            shared::world::BiomeSet::Classic
+        );
+        assert_eq!(data.meta.game_mode, GameMode::Survival);
+        assert_eq!(data.meta.difficulty, Difficulty::Normal);
     }
 
     #[test]
@@ -1006,8 +1010,8 @@ mod tests {
 
         let data = load_world_data(WORLD, &paths).unwrap();
 
-        assert_eq!(data.seed.0, 42);
-        assert_eq!(data.time, 3);
+        assert_eq!(data.meta.seed.0, 42);
+        assert_eq!(data.meta.time, 3);
     }
 
     fn write_world_file(tmp: &tempfile::TempDir, contents: &str) -> GameFolderPaths {
@@ -1025,7 +1029,17 @@ mod tests {
         let config = ron::ser::PrettyConfig::new()
             .with_depth_limit(2)
             .with_separate_tuple_members(true);
-        ron::ser::to_string_pretty(world, config).unwrap()
+        ron::ser::to_string_pretty(&single_file(world), config).unwrap()
+    }
+
+    fn single_file(world: &WorldData) -> SingleFileWorld {
+        SingleFileWorld {
+            map: world.map.clone(),
+            mobs: world.meta.mobs.clone(),
+            seed: world.meta.seed,
+            name: world.meta.name.clone(),
+            time: world.meta.time,
+        }
     }
 
     fn sample_world() -> (WorldData, shared::world::Chunk) {
@@ -1036,12 +1050,7 @@ mod tests {
             IVec3::new(1, 2, 3),
             BlockData::new(BlockId::Stone, BlockDirection::Right),
         );
-        let mut saved = WorldData {
-            name: WORLD.into(),
-            seed: WorldSeed(77),
-            time: 5,
-            ..default()
-        };
+        let mut saved = WorldData::from(WorldMeta::new(WORLD.into(), WorldSeed(77), 5, default()));
         saved.map.insert(IVec3::new(-1, 4, 2), chunk.clone());
         saved.map.insert(IVec3::ZERO, Chunk::new());
         (saved, chunk)
@@ -1094,16 +1103,16 @@ mod tests {
         copy_folder(&fixture, &dir);
 
         let world = open_world(WORLD, &paths, &NewWorldSettings::default()).unwrap();
-        assert_eq!((world.seed.0, world.time), (12345, 1000));
-        assert_eq!(world.block_names, None, "version 5 lists no block");
-        assert_eq!(world.item_names, None, "nor any item");
+        assert_eq!((world.meta.seed.0, world.meta.time), (12345, 1000));
+        assert_eq!(world.meta.block_names, None, "version 5 lists no block");
+        assert_eq!(world.meta.item_names, None, "nor any item");
         assert_eq!(
-            world.dropped_items[0].stack.item_type,
+            world.meta.dropped_items[0].stack.item_type,
             shared::world::ItemType::Block(BlockId::Torch)
         );
         let numbers = Arc::new(SavedNumbers::open(
-            world.block_names.clone(),
-            world.item_names.clone(),
+            world.meta.block_names.clone(),
+            world.meta.item_names.clone(),
         ));
         let chunks_dir = dir.join(CHUNKS_DIR);
         let read = |blocks: &SavedBlocks, pos| blocks.read(read_chunk(&chunks_dir, pos).unwrap());
@@ -1148,18 +1157,23 @@ mod tests {
         assert!(write_job(&dir, job).is_complete());
         let again = open_world(WORLD, &paths, &NewWorldSettings::default()).unwrap();
         let names = again
+            .meta
             .block_names
             .clone()
             .expect("version 6 lists the blocks");
         assert_eq!(names, LEGACY_BLOCK_NAMES);
-        let items = again.item_names.clone().expect("version 7 lists the items");
+        let items = again
+            .meta
+            .item_names
+            .clone()
+            .expect("version 7 lists the items");
         assert_eq!(items, LEGACY_ITEM_NAMES);
         let text = fs::read_to_string(dir.join(WORLD_FILE)).unwrap();
         assert!(
             text.contains(&format!("format_version: {FORMAT_VERSION}")),
             "{text}"
         );
-        let numbers = SavedNumbers::open(again.block_names, again.item_names);
+        let numbers = SavedNumbers::open(again.meta.block_names, again.meta.item_names);
         assert_eq!(read(&numbers.blocks, IVec3::new(0, 4, 0)), chunk);
         let read_again =
             numbers.read_contents(read_chunk_contents(&dir, IVec3::new(0, 4, 0)).unwrap());
@@ -1194,19 +1208,19 @@ mod tests {
         };
         // a world saved under the former name, its slab numbered as the legacy oak slab
         let mut world = open_world(WORLD, &paths, &NewWorldSettings::default()).unwrap();
-        world.block_names = Some(former(&LEGACY_BLOCK_NAMES));
-        world.item_names = Some(former(&LEGACY_ITEM_NAMES));
+        world.meta.block_names = Some(former(&LEGACY_BLOCK_NAMES));
+        world.meta.item_names = Some(former(&LEGACY_ITEM_NAMES));
         write_meta(&dir, &WorldMeta::from(&world)).unwrap();
         let slab = BlockData::new(BlockId::OakSlab, BlockDirection::Front);
         let pos = IVec3::new(0, 6, 0);
         write_chunk(&dir.join(CHUNKS_DIR), pos, &Chunk::filled(slab)).unwrap();
 
         let world = open_world(WORLD, &paths, &NewWorldSettings::default()).unwrap();
-        let listed = world.block_names.clone().unwrap();
+        let listed = world.meta.block_names.clone().unwrap();
         assert!(listed.iter().any(|i| i == "wooden_slab"));
         let numbers = Arc::new(SavedNumbers::open(
-            world.block_names.clone(),
-            world.item_names.clone(),
+            world.meta.block_names.clone(),
+            world.meta.item_names.clone(),
         ));
         let chunk = numbers
             .blocks
@@ -1223,9 +1237,9 @@ mod tests {
         assert!(write_job(&dir, job).is_complete());
 
         let again = open_world(WORLD, &paths, &NewWorldSettings::default()).unwrap();
-        assert_eq!(again.block_names.clone().unwrap(), LEGACY_BLOCK_NAMES);
-        assert_eq!(again.item_names.clone().unwrap(), LEGACY_ITEM_NAMES);
-        let numbers = SavedNumbers::open(again.block_names, again.item_names);
+        assert_eq!(again.meta.block_names.clone().unwrap(), LEGACY_BLOCK_NAMES);
+        assert_eq!(again.meta.item_names.clone().unwrap(), LEGACY_ITEM_NAMES);
+        let numbers = SavedNumbers::open(again.meta.block_names, again.meta.item_names);
         let read = numbers
             .blocks
             .read(read_chunk(&dir.join(CHUNKS_DIR), pos).unwrap());
@@ -1250,7 +1264,7 @@ mod tests {
         assert_eq!(loaded.map[&IVec3::new(-1, 4, 2)], chunk);
         assert!(loaded.map[&IVec3::ZERO].is_empty());
         assert_eq!(
-            (loaded.time, loaded.seed.0, loaded.name),
+            (loaded.meta.time, loaded.meta.seed.0, loaded.meta.name),
             (5, 77, WORLD.into())
         );
         // nothing is converted: no legacy file appears
@@ -1306,7 +1320,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let paths = paths(&tmp);
         let (mut saved, chunk) = sample_world();
-        saved.generation.great_structures = None;
+        saved.meta.generation.great_structures = None;
         let dir = world_dir_of(&tmp);
         write_meta(&dir, &WorldMeta::from(&saved)).unwrap();
         fs::create_dir_all(dir.join(CHUNKS_DIR)).unwrap();
@@ -1320,14 +1334,14 @@ mod tests {
         .unwrap();
         let loaded = open_world(WORLD, &paths, &NewWorldSettings::default()).unwrap();
         assert_eq!(
-            loaded.generation.great_structures,
+            loaded.meta.generation.great_structures,
             Some(vec![[-1, 2], [0, 0]])
         );
         // a world that knows them keeps its own
-        saved.generation.great_structures = Some(vec![[5, 5]]);
+        saved.meta.generation.great_structures = Some(vec![[5, 5]]);
         write_meta(&dir, &WorldMeta::from(&saved)).unwrap();
         let loaded = open_world(WORLD, &paths, &NewWorldSettings::default()).unwrap();
-        assert_eq!(loaded.generation.great_structures, Some(vec![[5, 5]]));
+        assert_eq!(loaded.meta.generation.great_structures, Some(vec![[5, 5]]));
     }
 
     #[test]
@@ -1384,7 +1398,7 @@ mod tests {
         let loaded = load_world_data(WORLD, &paths(tmp)).unwrap();
         assert_eq!(loaded.map.len(), 2);
         assert_eq!(&loaded.map[&IVec3::new(-1, 4, 2)], chunk);
-        assert_eq!((loaded.seed.0, loaded.time), (77, 5));
+        assert_eq!((loaded.meta.seed.0, loaded.meta.time), (77, 5));
         assert!(matches!(
             parse_world_file(&fs::read_to_string(dir.join(WORLD_FILE)).unwrap()),
             Ok(WorldFile::Current(_))
@@ -1437,8 +1451,8 @@ mod tests {
         let text = text.replace(",mob_names:None", "");
         let paths = write_world_file(&tmp, &text);
         let world = load_world_data(WORLD, &paths).unwrap();
-        assert_eq!(world.mobs.len(), 1);
-        assert_eq!(world.mobs[&5].kind, MobKind::Cow);
+        assert_eq!(world.meta.mobs.len(), 1);
+        assert_eq!(world.meta.mobs[&5].kind, MobKind::Cow);
     }
 
     /// A world saved before the animals were born on approach has those of every chunk it
@@ -1457,8 +1471,8 @@ mod tests {
         assert!(text.contains(",unborn:[]"), "{text}");
         let paths = write_world_file(&tmp, &text.replace(",unborn:[]", ""));
         let world = load_world_data(WORLD, &paths).unwrap();
-        assert_eq!(world.mobs.len(), 1);
-        assert!(world.unborn.is_empty());
+        assert_eq!(world.meta.mobs.len(), 1);
+        assert!(world.meta.unborn.is_empty());
     }
 
     #[test]
@@ -1471,7 +1485,7 @@ mod tests {
             ..WorldMeta::new(WORLD.into(), WorldSeed(1), 0, HashMap::new())
         };
         let paths = write_world_file(&tmp, &ron::ser::to_string(&meta).unwrap());
-        assert_eq!(load_world_data(WORLD, &paths).unwrap().unborn, unborn);
+        assert_eq!(load_world_data(WORLD, &paths).unwrap().meta.unborn, unborn);
     }
 
     #[test]
@@ -1541,7 +1555,7 @@ mod tests {
         // the next load reads the new layout and gives the same world
         let again = load_world_data(WORLD, &paths).unwrap();
         assert_eq!(again.map, loaded.map);
-        assert_eq!((again.time, again.seed.0), (5, 77));
+        assert_eq!((again.meta.time, again.meta.seed.0), (5, 77));
         assert!(fs::read_to_string(dir.join("world.ron"))
             .unwrap()
             .contains("format_version"));
@@ -1563,7 +1577,7 @@ mod tests {
 
         assert_eq!(reloaded.map.len(), 2);
         assert!(reloaded.map[&IVec3::X].get(IVec3::new(0, 2, 3)).is_some());
-        assert_eq!((reloaded.seed.0, reloaded.time), (42, 3));
+        assert_eq!((reloaded.meta.seed.0, reloaded.meta.time), (42, 3));
         assert!(world_dir_of(&tmp).join("world.ron.legacy").is_file());
     }
 
@@ -1617,11 +1631,7 @@ mod tests {
         load_world_data(WORLD, &paths).unwrap();
 
         // an old world file put back by hand
-        let mut other = WorldData {
-            name: WORLD.into(),
-            time: 99,
-            ..default()
-        };
+        let mut other = WorldData::from(WorldMeta::new(WORLD.into(), WorldSeed(77), 99, default()));
         other.map.insert(IVec3::ZERO, shared::world::Chunk::new());
         let second_text = dense_single_file(&other);
         fs::write(dir.join("world.ron"), &second_text).unwrap();
@@ -1688,8 +1698,8 @@ mod tests {
 
         let data = load_world_data(WORLD, &paths).unwrap();
 
-        assert_eq!(data.seed.0, 42);
-        assert_eq!(data.time, 3);
+        assert_eq!(data.meta.seed.0, 42);
+        assert_eq!(data.meta.time, 3);
         let stone = data.map[&IVec3::ZERO].get(IVec3::new(1, 2, 3)).unwrap();
         assert_eq!((stone.id, stone.breaking_progress), (BlockId::Stone, 4));
         let leaf = data.map[&IVec3::X].get(IVec3::new(0, 2, 3)).unwrap();
@@ -1720,16 +1730,13 @@ mod tests {
             IVec3::new(4, 5, 6),
             BlockData::new(BlockId::Sand, BlockDirection::Left),
         );
-        let mut world = WorldData {
-            name: WORLD.into(),
-            ..default()
-        };
+        let mut world = WorldData::from(WorldMeta::new(WORLD.into(), WorldSeed(77), 0, default()));
         world.map.insert(IVec3::new(2, 0, -1), chunk.clone());
         let config = ron::ser::PrettyConfig::new()
             .with_depth_limit(3)
             .with_separate_tuple_members(true)
             .with_enumerate_arrays(true);
-        let text = ron::ser::to_string_pretty(&world, config).unwrap();
+        let text = ron::ser::to_string_pretty(&single_file(&world), config).unwrap();
         assert!(text.lines().count() > 4096);
 
         let loaded = parse_single_file_world(&text).unwrap();

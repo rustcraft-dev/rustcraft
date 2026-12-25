@@ -60,7 +60,7 @@ pub struct SavedWeather {
 }
 
 /// What `world.ron` holds: everything about a world but its chunks and players.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct WorldMeta {
     pub format_version: u32,
     pub name: String,

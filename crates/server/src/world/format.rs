@@ -5,131 +5,34 @@
 use bevy::log::{debug, error, warn};
 use bevy::math::IVec3;
 use serde::{Deserialize, Serialize};
-use shared::players::game_mode::GameMode;
-use shared::trains::SavedTrain;
-use shared::world::hostiles::Difficulty;
-use shared::world::power::PowerLine;
-use shared::world::track::TrackMap;
-use shared::world::{
-    Chunk, Container, DroppedItem, MobId, ServerMob, WorldGenSettings, WorldSeed, Zipline,
-};
+use shared::world::{Chunk, Container, MobId, ServerMob, WorldGenSettings, WorldSeed};
 use std::collections::HashMap;
 use std::fs::OpenOptions;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
-use crate::mob::guardians::GuardianPlace;
-
 // What the client reads and writes of a world's folder too (its list of worlds), in `shared` so
 // that the client does not depend on the server.
 pub use shared::world::meta::{
-    meta_text, write_atomically, write_meta, OrphanedMob, SavedWeather, WorldMeta, FORMAT_VERSION,
+    meta_text, write_atomically, write_meta, SavedWeather, WorldMeta, FORMAT_VERSION,
     TEMPORARY_SUFFIX, WORLD_FILE,
 };
 
-/// A whole world as it is loaded: the metadata and every chunk. It is also the `world.ron` of
-/// the single-file format that stored the chunks as sequences of cells.
-#[derive(Serialize, Deserialize, Default)]
+/// A whole world as it is loaded: the metadata and every chunk.
 pub struct WorldData {
     pub map: HashMap<IVec3, Chunk>,
-    /// The contents of the chests, by global position. The single-file formats had none.
-    #[serde(skip)]
+    /// The contents of the chests, by global position.
     pub containers: HashMap<IVec3, Container>,
-    pub mobs: HashMap<MobId, ServerMob>,
-    pub seed: WorldSeed,
-    pub name: String,
-    pub time: u64,
-    #[serde(default)]
-    pub dropped_items: Vec<DroppedItem>,
-    /// The single-file formats had none.
-    #[serde(default)]
-    pub weather: Option<SavedWeather>,
-    /// The single-file formats had none: their worlds are of the default type, shallow as they
-    /// were generated.
-    #[serde(default = "WorldGenSettings::single_file")]
-    pub generation: WorldGenSettings,
-    /// The single-file formats had none: their worlds are normal.
-    #[serde(default)]
-    pub difficulty: Difficulty,
-    /// The single-file formats had none: their worlds are in survival.
-    #[serde(default)]
-    pub game_mode: GameMode,
-    /// Whether the Ember Mother was beaten: she never comes back (`mob::boss`).
-    #[serde(default)]
-    pub boss_defeated: bool,
-    /// The places whose guardian was beaten (`WorldMeta::guardians_defeated`). The single-file
-    /// formats had none.
-    #[serde(default)]
-    pub guardians_defeated: Vec<GuardianPlace>,
-    /// The single-file formats had none: their blocks are those of `LEGACY_BLOCK_NAMES`.
-    #[serde(default)]
-    pub block_names: Option<Vec<String>>,
-    /// The single-file formats had none: their items are those of `LEGACY_ITEM_NAMES`.
-    #[serde(default)]
-    pub item_names: Option<Vec<String>>,
-    /// The chunks whose animals are not born yet (`WorldMeta::unborn`). The single-file
-    /// formats had none.
-    #[serde(default)]
-    pub unborn: Vec<IVec3>,
-    /// The ziplines (`WorldMeta::ziplines`). The single-file formats had none.
-    #[serde(default)]
-    pub ziplines: Vec<Zipline>,
-    /// The overhead lines (`WorldMeta::power_lines`). The single-file formats had none.
-    #[serde(default)]
-    pub power_lines: Vec<PowerLine>,
-    /// The railway tracks (`WorldMeta::tracks`). The single-file formats had none.
-    #[serde(default)]
-    pub tracks: TrackMap,
-    /// The trains (`WorldMeta::trains`). The single-file formats had none.
-    #[serde(default)]
-    pub trains: Vec<SavedTrain>,
-    /// The harbour offices (`WorldMeta::harbours`). The single-file formats had none.
-    #[serde(default)]
-    pub harbours: shared::world::harbour::Harbours,
-    /// The names of the pack kinds of mobs the world listed (`WorldMeta::mob_names`), kept so
-    /// that the next save lists them still. The single-file formats had none.
-    #[serde(skip)]
-    pub mob_names: Option<Vec<String>>,
-    /// The mobs of kinds no loaded pack defines (`WorldMeta::orphaned_mobs`). The single-file
-    /// formats had none.
-    #[serde(skip)]
-    pub orphaned_mobs: Vec<OrphanedMob>,
-    /// What the world was made with (`WorldMeta::manifest`). The single-file formats had none.
-    #[serde(skip)]
-    pub manifest: Option<shared::WorldManifest>,
-    /// The format version it was read in: that of the process for a new world.
-    #[serde(skip)]
-    pub format_version: u32,
+    /// Its `format_version` is the one it was read in: that of the process for a new world.
+    pub meta: WorldMeta,
 }
 
 impl From<&WorldData> for WorldMeta {
     fn from(world: &WorldData) -> Self {
         Self {
-            dropped_items: world.dropped_items.clone(),
-            weather: world.weather,
-            generation: world.generation.clone(),
-            difficulty: world.difficulty,
-            game_mode: world.game_mode,
-            boss_defeated: world.boss_defeated,
-            guardians_defeated: world.guardians_defeated.clone(),
-            block_names: world.block_names.clone(),
-            item_names: world.item_names.clone(),
-            unborn: world.unborn.clone(),
-            ziplines: world.ziplines.clone(),
-            power_lines: world.power_lines.clone(),
-            tracks: world.tracks.clone(),
-            trains: world.trains.clone(),
-            harbours: world.harbours.clone(),
-            mob_names: world.mob_names.clone(),
-            orphaned_mobs: world.orphaned_mobs.clone(),
-            manifest: world.manifest.clone(),
-            ..Self::new(
-                world.name.clone(),
-                world.seed,
-                world.time,
-                world.mobs.clone(),
-            )
+            format_version: FORMAT_VERSION,
+            ..world.meta.clone()
         }
     }
 }
@@ -138,30 +41,33 @@ impl From<&WorldData> for WorldMeta {
 impl From<WorldMeta> for WorldData {
     fn from(meta: WorldMeta) -> Self {
         Self {
-            mobs: meta.mobs,
-            seed: meta.seed,
-            name: meta.name,
-            time: meta.time,
-            dropped_items: meta.dropped_items,
-            weather: meta.weather,
-            generation: meta.generation,
-            difficulty: meta.difficulty,
-            game_mode: meta.game_mode,
-            boss_defeated: meta.boss_defeated,
-            guardians_defeated: meta.guardians_defeated,
-            block_names: meta.block_names,
-            item_names: meta.item_names,
-            unborn: meta.unborn,
-            ziplines: meta.ziplines,
-            power_lines: meta.power_lines,
-            tracks: meta.tracks,
-            trains: meta.trains,
-            harbours: meta.harbours,
-            mob_names: meta.mob_names,
-            orphaned_mobs: meta.orphaned_mobs,
-            manifest: meta.manifest,
-            format_version: meta.format_version,
-            ..Self::default()
+            map: HashMap::new(),
+            containers: HashMap::new(),
+            meta,
+        }
+    }
+}
+
+/// The `world.ron` of the single-file format that stored the chunks as sequences of cells.
+#[derive(Serialize, Deserialize)]
+pub(super) struct SingleFileWorld {
+    pub map: HashMap<IVec3, Chunk>,
+    pub mobs: HashMap<MobId, ServerMob>,
+    pub seed: WorldSeed,
+    pub name: String,
+    pub time: u64,
+}
+
+impl From<SingleFileWorld> for WorldData {
+    fn from(world: SingleFileWorld) -> Self {
+        Self {
+            map: world.map,
+            ..WorldMeta {
+                format_version: 0,
+                generation: WorldGenSettings::single_file(),
+                ..WorldMeta::new(world.name, world.seed, world.time, world.mobs)
+            }
+            .into()
         }
     }
 }
@@ -329,6 +235,9 @@ fn sync_file_system(_: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use shared::players::game_mode::GameMode;
+    use shared::world::hostiles::Difficulty;
+    use shared::world::power::PowerLine;
     use shared::world::WeatherKind;
 
     #[test]
@@ -431,7 +340,7 @@ mod tests {
         assert_eq!(read.power_lines, vec![line]);
         // and through the world loaded from it
         let world = WorldData::from(read);
-        assert_eq!(world.power_lines, vec![line]);
+        assert_eq!(world.meta.power_lines, vec![line]);
         assert_eq!(WorldMeta::from(&world).power_lines, vec![line]);
 
         let before: WorldMeta =
@@ -456,7 +365,7 @@ mod tests {
         assert_eq!(read.weather, Some(weather));
         // and through the world loaded from it
         let world = WorldData::from(read);
-        assert_eq!(world.weather, Some(weather));
+        assert_eq!(world.meta.weather, Some(weather));
         assert_eq!(WorldMeta::from(&world).weather, Some(weather));
 
         let before: WorldMeta =
@@ -477,7 +386,7 @@ mod tests {
         assert_eq!(read.game_mode, GameMode::Creative);
         // and through the world loaded from it
         let world = WorldData::from(read);
-        assert_eq!(world.difficulty, Difficulty::Peaceful);
+        assert_eq!(world.meta.difficulty, Difficulty::Peaceful);
         assert_eq!(WorldMeta::from(&world).difficulty, Difficulty::Peaceful);
         assert_eq!(WorldMeta::from(&world).game_mode, GameMode::Creative);
 

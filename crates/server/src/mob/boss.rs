@@ -884,7 +884,7 @@ mod tests {
         let read: crate::world::format::WorldMeta = ron::from_str(&text).unwrap();
         let data = crate::world::format::WorldData::from(read);
         let mut map = lair();
-        map.boss.defeated = data.boss_defeated;
+        map.boss.defeated = data.meta.boss_defeated;
         assert!(map.boss.defeated);
         assert!(run(&mut map, 10).is_empty() && map.mobs.is_empty());
     }

@@ -854,6 +854,7 @@ pub(crate) fn load_world(
     } else {
         open_world(world_name, game_folder_paths, new_world).map_err(|err| err.to_string())?
     };
+    let (map, world_data) = (world_data.map, world_data.meta);
     let generation = WorldGeneration::new(
         world_data.generation.clone(),
         Biomes::of(world_data.generation.biomes),
@@ -866,7 +867,7 @@ pub(crate) fn load_world(
     chunks.set_earth(world_data.generation.land());
     chunks.set_wind_rivers(world_data.generation.wind_rivers(world_data.seed.0));
     chunks.set_sea_currents(world_data.generation.sea_currents(world_data.seed.0));
-    for (chunk_pos, chunk) in world_data.map {
+    for (chunk_pos, chunk) in map {
         insert_with_contents(&mut chunks, chunk_pos, chunk, Default::default());
     }
     chunks.ziplines_mut().replace(world_data.ziplines);

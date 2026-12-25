@@ -597,7 +597,7 @@ mod tests {
                     .unwrap();
             let world = crate::world::format::WorldData::from(meta);
             let mut loaded = Tracks::default();
-            loaded.replace(world.tracks);
+            loaded.replace(world.meta.tracks);
             assert_eq!(loaded.to_map(), laid);
 
             // a world saved before the tracks has none

@@ -19,7 +19,7 @@ use shared::{
     CHUNK_SIZE,
 };
 
-use super::format::WorldData;
+use super::format::SingleFileWorld;
 
 #[derive(Deserialize)]
 pub(super) struct LegacyWorldData {
@@ -36,7 +36,7 @@ struct LegacyChunk {
     map: HashMap<IVec3, BlockData>,
 }
 
-impl From<LegacyWorldData> for WorldData {
+impl From<LegacyWorldData> for SingleFileWorld {
     /// The generator used to write blocks of a structure outside the local range of their chunk
     /// (a leaf at local x = 16 or y = 17). Such a block goes to the chunk its global position
     /// belongs to, if that chunk is in the file and the cell is still air, and is dropped
@@ -98,32 +98,12 @@ impl From<LegacyWorldData> for WorldData {
             );
         }
 
-        WorldData {
+        SingleFileWorld {
             map: chunks,
-            containers: HashMap::new(),
             mobs: legacy.mobs,
             seed: legacy.seed,
             name: legacy.name,
             time: legacy.time,
-            dropped_items: Vec::new(),
-            weather: None,
-            generation: shared::world::WorldGenSettings::single_file(),
-            difficulty: Default::default(),
-            game_mode: Default::default(),
-            boss_defeated: false,
-            guardians_defeated: Vec::new(),
-            block_names: None,
-            item_names: None,
-            unborn: Vec::new(),
-            ziplines: Vec::new(),
-            power_lines: Vec::new(),
-            tracks: Default::default(),
-            trains: Vec::new(),
-            harbours: Default::default(),
-            mob_names: None,
-            orphaned_mobs: Vec::new(),
-            manifest: None,
-            format_version: 0,
         }
     }
 }
@@ -217,7 +197,7 @@ mod tests {
     time: 9,
 )"#;
 
-    fn convert(text: &str) -> WorldData {
+    fn convert(text: &str) -> SingleFileWorld {
         ron::de::from_str::<LegacyWorldData>(text).unwrap().into()
     }
 
