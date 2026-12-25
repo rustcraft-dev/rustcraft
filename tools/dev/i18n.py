@@ -64,7 +64,6 @@ PLURAL_FORMS = {
     "polish": ["one", "few", "many"],
     "czech": ["one", "few", "other"],
 }
-CATEGORIES = {"zero", "one", "two", "few", "many", "other"}
 HEADER = {"@name", "@decimal_comma", "@plural"}
 CODE = re.compile(r"^[a-z]{2,3}(-[A-Za-z0-9]+)*$")
 PARAMETER = re.compile(r"\{([^{}:]*)(?::[<>]\d+)?\}")
@@ -302,13 +301,13 @@ def read_game(languages: dict[str, Language], fail: list[str]) -> Part:
     return map_part("game", english, maps)
 
 
-def english_keys() -> set[str]:
+def english_texts() -> dict[str, str]:
     path = LANG / f"{ENGLISH}.ron"
     try:
-        return set(parse_ron_map(path.read_text(encoding="utf-8"), path))
-    except RonError:
+        return parse_ron_map(path.read_text(encoding="utf-8"), path)
+    except (RonError, OSError):
         # said by read_game
-        return set()
+        return {}
 
 
 RON_TOKEN = re.compile(
@@ -550,8 +549,6 @@ def site_extra_parameters() -> dict[str, set[str]]:
     (`tools/dev/i18n_site_parameters.json`: a key and the names), which a translation may use in
     place of the English ones, such as a value already lowercased."""
     path = ROOT / "tools/dev/i18n_site_parameters.json"
-    if not path.exists():
-        return {}
     return {key: set(names) for key, names in json.loads(path.read_text()).items()}
 
 
@@ -880,10 +877,11 @@ def main() -> int:
         codes = [args.code]
 
     errors = list(fail)
-    if (LANG / f"{ENGLISH}.ron").is_file() and CLIENT.is_dir():
-        errors.extend(hardcoded_texts(english_keys()))
-    if (LANG / f"{ENGLISH}.ron").is_file() and SERVER.is_dir():
-        errors.extend(server_answers(parse_ron_map((LANG / f"{ENGLISH}.ron").read_text(encoding="utf-8"), LANG)))
+    english = english_texts()
+    if english and CLIENT.is_dir():
+        errors.extend(hardcoded_texts(set(english)))
+    if english and SERVER.is_dir():
+        errors.extend(server_answers(english))
     for code in languages:
         errors.extend(languages[code].errors)
     names = [p.name for p in parts]

@@ -68,9 +68,6 @@ class Tree:
     def write(self, name: str, text: str):
         (self.root / "assets/lang" / name).write_text(text, encoding="utf-8")
 
-    def run(self, *args: str) -> tuple[int, str]:
-        return run(*args)
-
 
 def run(*args: str) -> tuple[int, str]:
     """The exit code and the output of `i18n.py args`."""
@@ -96,24 +93,32 @@ class TestI18n(unittest.TestCase):
             i18n.parse_ron_map('{"a": "x", "a": "y"}', Path("twice.ron"))
 
     def test_an_incomplete_language_passes_and_says_what_it_lacks(self):
-        with Tree({"en.ron": ENGLISH, "es.ron": language("Español", "one", '    "menu.play": "Jugar",\n')}) as tree:
-            code, out = tree.run("es", "--missing")
+        with Tree({"en.ron": ENGLISH, "es.ron": language("Español", "one", '    "menu.play": "Jugar",\n')}):
+            code, out = run("es", "--missing")
             self.assertEqual(code, 0, out)
             self.assertIn("es missing game chat.said", out)
             self.assertIn("es missing game friends[one]", out)
             self.assertNotIn("missing game menu.play", out)
 
+    def test_a_broken_english_file_is_named_with_what_is_wrong_in_it(self):
+        with Tree({"en.ron": ENGLISH.replace('"menu.play": "Play"', '"menu.play" "Play"')}) as tree:
+            for sources in ("crates/client/src", "crates/server/src"):
+                (tree.root / sources).mkdir(parents=True)
+            code, out = run()
+            self.assertEqual(code, 1)
+            self.assertRegex(out, r"error: \S*en\.ron:\d+")
+
     def test_a_wrong_parameter_fails(self):
         wrong = language("Español", "one", '    "chat.said": "{nombre} dijo {text}",\n')
-        with Tree({"en.ron": ENGLISH, "es.ron": wrong}) as tree:
-            code, out = tree.run()
+        with Tree({"en.ron": ENGLISH, "es.ron": wrong}):
+            code, out = run()
             self.assertEqual(code, 1)
             self.assertIn("chat.said", out)
 
     def test_a_key_english_lacks_fails(self):
         extra = language("Español", "one", '    "menu.nothing": "Nada",\n')
-        with Tree({"en.ron": ENGLISH, "es.ron": extra}) as tree:
-            code, out = tree.run()
+        with Tree({"en.ron": ENGLISH, "es.ron": extra}):
+            code, out = run()
             self.assertEqual(code, 1)
             self.assertIn("menu.nothing", out)
 
@@ -126,11 +131,11 @@ class TestI18n(unittest.TestCase):
             '    "friends[many]": "{count} przyjaciół",\n',
         )
         with Tree({"en.ron": ENGLISH, "pl.ron": polish}) as tree:
-            code, out = tree.run("pl", "--missing")
+            code, out = run("pl", "--missing")
             self.assertEqual(code, 0, out)
             self.assertNotIn("friends", out)
             tree.write("pl.ron", polish.replace("friends[few]", "friends[two]"))
-            code, out = tree.run("pl")
+            code, out = run("pl")
             self.assertEqual(code, 1)
             self.assertIn("friends[two]", out)
 
@@ -138,8 +143,8 @@ class TestI18n(unittest.TestCase):
         english = ENGLISH.replace("{\n", '{\n    "event.sub": "",\n', 1)
         spanish = ENGLISH.replace("English", "Español").replace("{\n", '{\n    "event.sub": "",\n', 1)
         for text in (spanish, spanish.replace('    "event.sub": "",\n', "")):
-            with Tree({"en.ron": english, "es.ron": text}) as tree:
-                code, out = tree.run("--missing")
+            with Tree({"en.ron": english, "es.ron": text}):
+                code, out = run("--missing")
                 self.assertEqual(code, 0, out)
                 self.assertNotIn("event.sub", out)
                 self.assertIn("100.0%", out)
@@ -155,10 +160,10 @@ class TestI18n(unittest.TestCase):
                 'text("rustcraft"); // i18n: the name of the game\n'
                 '#[cfg(test)]\nmod tests {\n    fn a() { text("Only a test"); }\n}\n'
             )
-            code, out = tree.run()
+            code, out = run()
             self.assertEqual(code, 0, out)
             screen.write_text('text(\n    "Log in first",\n);\nHint { action: "Submit" };\n')
-            code, out = tree.run()
+            code, out = run()
             self.assertEqual(code, 1)
             self.assertIn("screen.rs:2: ", out)
             self.assertIn("Log in first", out)
@@ -170,7 +175,7 @@ class TestI18n(unittest.TestCase):
             path = tree.root / "crates/server/src" / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(source, encoding="utf-8")
-            return tree.run()
+            return run()
 
     def test_an_answer_of_the_server_without_a_text_fails(self):
         door = '    "server.door": "The door of {name} is shut",\n'
@@ -208,29 +213,29 @@ class TestI18n(unittest.TestCase):
         self.assertIn("world/bridge.rs", out)
 
     def test_a_wrong_header_fails(self):
-        with Tree({"en.ron": ENGLISH, "es.ron": language("Español", "slavic", "")}) as tree:
-            code, out = tree.run()
+        with Tree({"en.ron": ENGLISH, "es.ron": language("Español", "slavic", "")}):
+            code, out = run()
             self.assertEqual(code, 1)
             self.assertIn("@plural", out)
 
     def test_a_translation_is_stale_once_english_changes_until_it_is_translated_again(self):
         spanish = language("Español", "one", '    "menu.play": "Jugar",\n')
         with Tree({"en.ron": ENGLISH, "es.ron": spanish}) as tree:
-            code, out = tree.run("--stamp", "es")
+            code, out = run("--stamp", "es")
             self.assertEqual(code, 0, out)
-            _, out = tree.run("es", "--stale")
+            _, out = run("es", "--stale")
             self.assertNotIn("stale", out)
             tree.write("en.ron", ENGLISH.replace('"Play"', '"Play now"'))
-            _, out = tree.run("es", "--stale")
+            _, out = run("es", "--stale")
             self.assertIn("es stale game menu.play", out)
             # stamping again without a new translation does not hide it
-            tree.run("--stamp", "es")
-            _, out = tree.run("es", "--stale")
+            run("--stamp", "es")
+            _, out = run("es", "--stale")
             self.assertIn("es stale game menu.play", out)
             # translated again, then stamped, it is not stale
             tree.write("es.ron", spanish.replace('"Jugar"', '"Jugar ya"'))
-            tree.run("--stamp", "es")
-            _, out = tree.run("es", "--stale")
+            run("--stamp", "es")
+            _, out = run("es", "--stale")
             self.assertNotIn("stale game menu.play", out)
 
     def test_a_language_names_what_only_a_content_file_names(self):
@@ -271,14 +276,14 @@ class TestI18n(unittest.TestCase):
             pack = tree.root / "assets/content/amber"
             pack.mkdir(parents=True)
             (pack / "amber.ron").write_text(content, encoding="utf-8")
-            code, out = tree.run("es", "--missing")
+            code, out = run("es", "--missing")
             self.assertEqual(code, 0, out)
             for key in names:
                 self.assertNotIn(f"missing game {key}", out)
             self.assertIn("missing game item.StoneSpire", out)
             self.assertNotIn("Nameless", out)
             tree.write("es.ron", language("Español", "one", '    "mob.NoSuchMob": "Nadie",\n'))
-            code, out = tree.run("es")
+            code, out = run("es")
             self.assertEqual(code, 1)
             self.assertIn("mob.NoSuchMob: no such key in English", out)
 
