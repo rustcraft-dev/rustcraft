@@ -383,7 +383,7 @@ From the `master` branch of Pixel Perfection CE (CC BY-SA 4.0), as they are: blo
 items/ItemFrame (`item/item_frame`), items/Painting (`item/painting`).
 
 Drawn by `tools/assetgen/generate_furniture.py` (MIT), from textures of the game: the bedrolls of fifteen
-colours (blocks and items, the red `Bedroll` recoloured with the shades of each wool), the lanterns
+colours (blocks, the red `Bedroll` recoloured with the shades of each wool), the lanterns
 of sixteen colours (`Lantern` with its light tinted), the banners of sixteen colours (blocks, of
 their wool, and items), the carpets' icons, the tables' and the chairs' icons (of the planks of
 each wood), blocks/FlowerPot (our terracotta and dirt), blocks/ItemFrame (our oak planks and

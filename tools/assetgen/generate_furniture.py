@@ -295,12 +295,11 @@ WIDE = {"ValleyPainting": valley, "SeascapePainting": seascape, "ForestPainting"
 
 
 def main():
-    bedroll, bedroll_icon = load(BLOCKS / "Bedroll.png"), load(ITEMS / "Bedroll.png")
+    bedroll = load(BLOCKS / "Bedroll.png")
     lantern = load(BLOCKS / "Lantern.png")
     for color in COLORS:
         if color != "Red":
             recolour_where(bedroll, is_red, wool(color)).save(BLOCKS / f"{color}Bedroll.png")
-            recolour_where(bedroll_icon, is_red, wool(color)).save(ITEMS / f"{color}Bedroll.png")
         tint_light(lantern, DYE_RGB[color]).save(BLOCKS / f"{color}Lantern.png")
         banner_block(color).save(BLOCKS / f"{color}Banner.png")
         banner_icon(color).save(ITEMS / f"{color}Banner.png")

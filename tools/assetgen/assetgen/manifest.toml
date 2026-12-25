@@ -24,6 +24,7 @@
 # (docs/ASSETS.md).
 [covered]
 folders = ["assets/sounds", "assets/music", "assets/models/animated", "assets/graphics/skins", "assets/icons"]
+by_hand = { "assets/models/animated/GlassMoth.glb" = "its script is on feat/ombilic (docs/ASSETS.md)" }
 
 # Scripts run once, kept for the record, never run again.
 [archived]
@@ -752,7 +753,9 @@ outputs = [
     "assets/sounds/player/grapple_release.ogg",
     "assets/sounds/player/grapple_throw.ogg",
     "assets/sounds/player/gust_bellows.ogg",
+    "assets/sounds/player/jetpack_hiss.ogg",
     "assets/sounds/player/level_up.ogg",
+    "assets/sounds/player/magnet_clank.ogg",
     "assets/sounds/player/mount_wingbeat.ogg",
     "assets/sounds/player/orb1.ogg",
     "assets/sounds/player/orb2.ogg",
@@ -801,7 +804,6 @@ outputs = [
 
 [targets.furniture]
 kind = "texture"
-note = "its bedroll icons are overwritten by beds, which runs after it"
 outputs = [
     "assets/graphics/base_textures/blocks/BlackBanner.png",
     "assets/graphics/base_textures/blocks/BlackBedroll.png",
@@ -867,66 +869,51 @@ outputs = [
     "assets/graphics/base_textures/items/BirchChair.png",
     "assets/graphics/base_textures/items/BirchTable.png",
     "assets/graphics/base_textures/items/BlackBanner.png",
-    "assets/graphics/base_textures/items/BlackBedroll.png",
     "assets/graphics/base_textures/items/BlackCarpet.png",
     "assets/graphics/base_textures/items/BlueBanner.png",
-    "assets/graphics/base_textures/items/BlueBedroll.png",
     "assets/graphics/base_textures/items/BlueCarpet.png",
     "assets/graphics/base_textures/items/BrownBanner.png",
-    "assets/graphics/base_textures/items/BrownBedroll.png",
     "assets/graphics/base_textures/items/BrownCarpet.png",
     "assets/graphics/base_textures/items/CyanBanner.png",
-    "assets/graphics/base_textures/items/CyanBedroll.png",
     "assets/graphics/base_textures/items/CyanCarpet.png",
     "assets/graphics/base_textures/items/DarkOakChair.png",
     "assets/graphics/base_textures/items/DarkOakTable.png",
     "assets/graphics/base_textures/items/GrayBanner.png",
-    "assets/graphics/base_textures/items/GrayBedroll.png",
     "assets/graphics/base_textures/items/GrayCarpet.png",
     "assets/graphics/base_textures/items/GreenBanner.png",
-    "assets/graphics/base_textures/items/GreenBedroll.png",
     "assets/graphics/base_textures/items/GreenCarpet.png",
     "assets/graphics/base_textures/items/JungleChair.png",
     "assets/graphics/base_textures/items/JungleTable.png",
     "assets/graphics/base_textures/items/LarchChair.png",
     "assets/graphics/base_textures/items/LarchTable.png",
     "assets/graphics/base_textures/items/LightBlueBanner.png",
-    "assets/graphics/base_textures/items/LightBlueBedroll.png",
     "assets/graphics/base_textures/items/LightBlueCarpet.png",
     "assets/graphics/base_textures/items/LightGrayBanner.png",
-    "assets/graphics/base_textures/items/LightGrayBedroll.png",
     "assets/graphics/base_textures/items/LightGrayCarpet.png",
     "assets/graphics/base_textures/items/LimeBanner.png",
-    "assets/graphics/base_textures/items/LimeBedroll.png",
     "assets/graphics/base_textures/items/LimeCarpet.png",
     "assets/graphics/base_textures/items/MagentaBanner.png",
-    "assets/graphics/base_textures/items/MagentaBedroll.png",
     "assets/graphics/base_textures/items/MagentaCarpet.png",
     "assets/graphics/base_textures/items/MapleChair.png",
     "assets/graphics/base_textures/items/MapleTable.png",
     "assets/graphics/base_textures/items/OakChair.png",
     "assets/graphics/base_textures/items/OakTable.png",
     "assets/graphics/base_textures/items/OrangeBanner.png",
-    "assets/graphics/base_textures/items/OrangeBedroll.png",
     "assets/graphics/base_textures/items/OrangeCarpet.png",
     "assets/graphics/base_textures/items/PinkBanner.png",
-    "assets/graphics/base_textures/items/PinkBedroll.png",
     "assets/graphics/base_textures/items/PinkCarpet.png",
     "assets/graphics/base_textures/items/PurpleBanner.png",
-    "assets/graphics/base_textures/items/PurpleBedroll.png",
     "assets/graphics/base_textures/items/PurpleCarpet.png",
     "assets/graphics/base_textures/items/RedBanner.png",
     "assets/graphics/base_textures/items/RedCarpet.png",
     "assets/graphics/base_textures/items/SpruceChair.png",
     "assets/graphics/base_textures/items/SpruceTable.png",
     "assets/graphics/base_textures/items/WhiteBanner.png",
-    "assets/graphics/base_textures/items/WhiteBedroll.png",
     "assets/graphics/base_textures/items/WhiteCarpet.png",
     "assets/graphics/base_textures/items/WidePainting.png",
     "assets/graphics/base_textures/items/WillowChair.png",
     "assets/graphics/base_textures/items/WillowTable.png",
     "assets/graphics/base_textures/items/YellowBanner.png",
-    "assets/graphics/base_textures/items/YellowBedroll.png",
     "assets/graphics/base_textures/items/YellowCarpet.png",
 ]
 
