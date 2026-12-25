@@ -13,7 +13,7 @@
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::world::Sheets;
+use crate::world::{Rolls, Sheets};
 
 /// The side of a region of the sky, in blocks.
 pub const REGION: i32 = 512;
@@ -65,29 +65,6 @@ pub struct Draught {
     pub strength: f32,
 }
 
-/// A small generator of numbers from a seed: splitmix64, integers only.
-struct Mix(u64);
-
-impl Mix {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    }
-
-    /// A number in [0, 1), exact in an `f32`.
-    fn unit(&mut self) -> f32 {
-        (self.next() >> 40) as f32 / (1u64 << 24) as f32
-    }
-
-    /// A number in [-1, 1).
-    fn signed(&mut self) -> f32 {
-        self.unit() * 2.0 - 1.0
-    }
-}
-
 impl WindRivers {
     pub fn of(seed: u32) -> Self {
         Self { seed, land: None }
@@ -103,8 +80,8 @@ impl WindRivers {
         let key = (u64::from(self.seed) << 32)
             ^ (region.x as u32 as u64).wrapping_mul(0x632B_E59B_D9B4_E019)
             ^ (region.y as u32 as u64).wrapping_mul(0x8CB9_2BA7_2F3D_8DD7);
-        let mut mix = Mix(key);
-        let count = 1 + (mix.next() % RIVERS_PER_REGION as u64) as usize;
+        let mut mix = Rolls(key);
+        let count = 1 + (mix.bits() % RIVERS_PER_REGION as u64) as usize;
         std::array::from_fn(|index| {
             (index < count)
                 .then(|| river(&mut mix, region))
@@ -143,7 +120,7 @@ impl WindRivers {
 }
 
 /// A river of `region`, from the numbers of `mix`.
-fn river(mix: &mut Mix, region: IVec2) -> WindRiver {
+fn river(mix: &mut Rolls, region: IVec2) -> WindRiver {
     let inside = REGION as f32 - 2.0 * START_MARGIN;
     let corner = region.as_vec2() * REGION as f32 + START_MARGIN;
     let start = Vec3::new(

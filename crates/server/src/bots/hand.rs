@@ -6,7 +6,7 @@
 //! idle looks around, hops, crouches or scrolls the hotbar and back; and a dead one clicks
 //! Respawn after one to three seconds and a half. How much of each, per bot, is its
 //! [`BotStyle`]; [`BotStyle::exact`] keeps none of it, for the tests and the games that need a
-//! machine. The chance in it is the bot's own ([`Dice`], seeded with its id): two runs of the
+//! machine. The chance in it is the bot's own ([`Rolls`], seeded with its id): two runs of the
 //! same orders give the same inputs.
 //!
 //! In a fight the hand misses. It follows the player it strikes as a person does ([`Hand::follow`]):
@@ -27,7 +27,7 @@ use bevy::math::{Quat, Vec2, Vec3};
 use bevy::prelude::Transform;
 use shared::messages::PlayerId;
 use shared::players::fencing::BUFFER_MS;
-use shared::world::wrap_angle as wrap;
+use shared::world::{wrap_angle as wrap, Rolls};
 use shared::TICKS_PER_SECOND;
 
 /// The seconds of a tick.
@@ -234,46 +234,6 @@ impl BotStyle {
     }
 }
 
-/// The chance of one bot: a SplitMix64 seeded with its id, the same draws on every run.
-#[derive(Clone, Debug, Default)]
-pub struct Dice(u64);
-
-impl Dice {
-    pub fn seeded(seed: u64) -> Self {
-        Self(seed ^ 0x9E37_79B9_7F4A_7C15)
-    }
-
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    }
-
-    /// A number in [0, 1).
-    pub fn unit(&mut self) -> f32 {
-        (self.next() >> 40) as f32 / (1u64 << 24) as f32
-    }
-
-    /// A number of a normal law, of mean 0 and spread 1.
-    pub fn normal(&mut self) -> f32 {
-        let a = self.unit().max(1e-7);
-        let b = self.unit();
-        (-2.0 * a.ln()).sqrt() * (std::f32::consts::TAU * b).cos()
-    }
-
-    /// True once in `1 / p`.
-    pub fn chance(&mut self, p: f32) -> bool {
-        self.unit() < p
-    }
-
-    /// A number in [low, high).
-    pub fn between(&mut self, low: f32, high: f32) -> f32 {
-        low + (high - low) * self.unit()
-    }
-}
-
 /// What an idle bot is doing for a while.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Gesture {
@@ -308,7 +268,7 @@ struct Followed {
 /// The state of the hand of a bot.
 #[derive(Clone, Debug, Default)]
 pub struct Hand {
-    pub dice: Dice,
+    pub dice: Rolls,
     /// Whether `yaw` and `pitch` were taken from its camera yet.
     aimed: bool,
     /// Where its camera looks, in radians, as `players.teleport-facing`: a yaw of 0 toward -z,
@@ -351,7 +311,7 @@ pub struct Hand {
 impl Hand {
     /// The hand of the bot `id`: its chance and its uneven keys.
     pub fn seeded(id: u64) -> Self {
-        let mut dice = Dice::seeded(id);
+        let mut dice = Rolls::seeded(id);
         let mut press = [0.0; 4];
         let mut release = [0.0; 4];
         for (press, release) in press.iter_mut().zip(&mut release) {
@@ -616,7 +576,7 @@ impl Hand {
     /// Starts a gesture of an idle bot holding `slot`.
     fn start_gesture(&mut self, slot: u32) -> Fidget {
         let roll = self.dice.unit();
-        let ticks = |dice: &mut Dice, low: f32, high: f32| {
+        let ticks = |dice: &mut Rolls, low: f32, high: f32| {
             (dice.between(low, high) * TICKS_PER_SECOND as f32) as u32 + 1
         };
         let mut fidget = Fidget::default();
@@ -708,8 +668,8 @@ mod tests {
 
     #[test]
     fn the_same_seed_draws_the_same_numbers() {
-        let (mut a, mut b, mut c) = (Dice::seeded(7), Dice::seeded(7), Dice::seeded(8));
-        let draws = |dice: &mut Dice| (0..20).map(|_| dice.unit()).collect::<Vec<_>>();
+        let (mut a, mut b, mut c) = (Rolls::seeded(7), Rolls::seeded(7), Rolls::seeded(8));
+        let draws = |dice: &mut Rolls| (0..20).map(|_| dice.unit()).collect::<Vec<_>>();
         let (da, db, dc) = (draws(&mut a), draws(&mut b), draws(&mut c));
         assert_eq!(da, db);
         assert_ne!(da, dc);

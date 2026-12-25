@@ -3,6 +3,7 @@
 //! block, jagged at every scale, and branches leaving it downward, forking and thinning out.
 
 use bevy::prelude::*;
+use shared::world::Rolls;
 
 use crate::world::clouds::ALTITUDE;
 
@@ -35,39 +36,6 @@ const KINKS: f32 = 0.12;
 /// parent the branches start with.
 pub const MAIN_WIDTH: f32 = 0.3;
 const BRANCH_WIDTH: f32 = 0.55;
-
-/// A small generator of random numbers of our own (SplitMix64), so that a seed draws the same
-/// bolt whatever the build, on every client.
-pub struct BoltRng(u64);
-
-impl BoltRng {
-    pub fn new(seed: u32) -> Self {
-        Self(u64::from(seed) ^ 0x9E37_79B9_7F4A_7C15)
-    }
-
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    }
-
-    /// A number in `[0, 1)`.
-    pub fn unit(&mut self) -> f32 {
-        (self.next() >> 40) as f32 / (1u64 << 24) as f32
-    }
-
-    pub fn range(&mut self, [from, to]: [f32; 2]) -> f32 {
-        from + (to - from) * self.unit()
-    }
-
-    /// A number of a normal distribution, of mean 0 and deviation 1.
-    fn normal(&mut self) -> f32 {
-        let (a, b) = (self.unit().max(1e-7), self.unit());
-        (-2. * a.ln()).sqrt() * (std::f32::consts::TAU * b).cos()
-    }
-}
 
 /// A point of a channel: where it is, the width of its core in blocks, and how bright it is, as
 /// a part of the main channel's brightness.
@@ -103,7 +71,7 @@ fn roughness(length: f32) -> f32 {
 
 /// The points of a channel from `from` to `to`, by midpoint displacement: each piece is split
 /// in two at a middle thrown sideways by a part of its length, until the pieces are short.
-pub(crate) fn channel(rng: &mut BoltRng, from: Vec3, to: Vec3) -> Vec<Vec3> {
+pub(crate) fn channel(rng: &mut Rolls, from: Vec3, to: Vec3) -> Vec<Vec3> {
     let mut points = vec![from, to];
     loop {
         let mut split = Vec::with_capacity(points.len() * 2);
@@ -139,12 +107,13 @@ pub(crate) fn channel(rng: &mut BoltRng, from: Vec3, to: Vec3) -> Vec<Vec3> {
 impl Bolt {
     /// The bolt of the strike of seed `seed` on the block at `struck`.
     pub fn new(struck: IVec3, seed: u32) -> Self {
-        let mut rng = BoltRng::new(seed);
+        let mut rng = Rolls::seeded(u64::from(seed));
         let target = struck.as_vec3() + Vec3::new(0.5, 1., 0.5);
         let top_y = CLOUD_BASE.max(target.y + MIN_HEIGHT);
         let height = top_y - target.y;
-        let lean =
-            Vec2::from_angle(rng.range([0., std::f32::consts::TAU])) * rng.range(LEAN) * height;
+        let lean = Vec2::from_angle(rng.between(0., std::f32::consts::TAU))
+            * rng.between(LEAN[0], LEAN[1])
+            * height;
         let top = Vec3::new(target.x + lean.x, top_y, target.z + lean.y);
         let main = channel(&mut rng, top, target);
         let mut branches = vec![Branch {
@@ -177,7 +146,7 @@ impl Bolt {
 /// Grows a branch of depth `depth` from the point `at` of the channel `parent` of `branches`,
 /// down toward `ground` but not to it, and the branches of that branch.
 fn grow(
-    rng: &mut BoltRng,
+    rng: &mut Rolls,
     branches: &mut Vec<Branch>,
     parent: usize,
     at: usize,
@@ -190,19 +159,19 @@ fn grow(
     let parent_direction = (points[(at + 6).min(points.len() - 1)].position - start.position)
         .normalize_or(Vec3::NEG_Y);
     // Away from the parent, outward and down
-    let outward = Vec2::from_angle(rng.range([0., std::f32::consts::TAU])).extend(0.);
+    let outward = Vec2::from_angle(rng.between(0., std::f32::consts::TAU)).extend(0.);
     let outward = Vec3::new(outward.x, 0., outward.y);
-    let angle = rng.range([0.3, 0.85]);
+    let angle = rng.between(0.3, 0.85);
     let direction = (parent_direction * angle.cos() + outward * angle.sin()).normalize();
     let direction = direction.with_y(direction.y.min(-0.5)).normalize();
     let room = (start.position.y - ground).max(2.);
-    let length = room * rng.range([0.18, 0.5]) / (depth as f32).sqrt();
+    let length = room * rng.between(0.18, 0.5) / (depth as f32).sqrt();
     let end = start.position + direction * length;
     let end = end.with_y(end.y.max(ground + 1.));
     let shape = channel(rng, start.position, end);
     let last = (shape.len() - 1) as f32;
     let width = start.width * BRANCH_WIDTH;
-    let brightness = start.brightness * rng.range([0.45, 0.65]);
+    let brightness = start.brightness * rng.between(0.45, 0.65);
     let branch = Branch {
         points: shape
             .iter()
@@ -227,7 +196,7 @@ fn grow(
     }
     let forks = (rng.unit() * (4 - depth) as f32) as usize;
     for _ in 0..forks {
-        let at = (rng.range([0.1, 0.7]) * length as f32) as usize;
+        let at = (rng.between(0.1, 0.7) * length as f32) as usize;
         grow(rng, branches, index, at, ground, depth + 1);
     }
 }
@@ -254,13 +223,13 @@ const LINGER: f32 = 0.16;
 impl Strokes {
     pub fn new(seed: u32) -> Self {
         // A generator apart from the bolt's: the strokes do not depend on the shape
-        let mut rng = BoltRng::new(seed.rotate_left(16) ^ 0x5bd1_e995);
+        let mut rng = Rolls::seeded(u64::from(seed.rotate_left(16) ^ 0x5bd1_e995));
         let mut peaks = vec![(RISE, 1.)];
         let count = if rng.unit() < 0.5 { 2 } else { 3 };
         let mut at = RISE;
         for _ in 1..count {
-            at += rng.range([0.09, 0.17]);
-            peaks.push((at, rng.range([0.6, 0.88])));
+            at += rng.between(0.09, 0.17);
+            peaks.push((at, rng.between(0.6, 0.88)));
         }
         Self { peaks }
     }
@@ -350,7 +319,7 @@ mod tests {
         assert_ne!(Bolt::new(STRUCK, 7), Bolt::new(STRUCK, 8));
         assert_eq!(Strokes::new(7), Strokes::new(7));
         // the generator itself, which every client must share
-        let mut rng = BoltRng::new(1);
+        let mut rng = Rolls::seeded(1);
         let drawn: Vec<u32> = (0..3).map(|_| (rng.unit() * 1000.) as u32).collect();
         assert_eq!(drawn, [912, 219, 426]);
     }

@@ -3,8 +3,9 @@
 //! lightning (`lightning::render`) with the shape of its channels (`lightning::bolt`).
 
 use bevy::prelude::*;
+use shared::world::Rolls;
 
-use crate::world::lightning::bolt::{channel, BoltRng};
+use crate::world::lightning::bolt::channel;
 use crate::world::lightning::render::{BoltVertex, FIRST, LAST};
 
 /// How long an arc is seen, in seconds.
@@ -44,7 +45,7 @@ impl Arcs {
             .iter()
             .flat_map(|point| point.to_array())
             .fold(0u32, |seed, value| seed.rotate_left(5) ^ value.to_bits());
-        let points = channel(&mut BoltRng::new(seed), from, to);
+        let points = channel(&mut Rolls::seeded(u64::from(seed)), from, to);
         self.0.push(LiveArc { points, age: 0.0 });
     }
 

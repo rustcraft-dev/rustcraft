@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::players::inventory::take_from_inventory;
 use crate::players::Inventory;
 use crate::world::trade::held_count;
-use crate::world::{ItemId, MobKind};
+use crate::world::{splitmix64, ItemId, MobKind};
 
 /// The name of the block of the order board in the content files.
 pub const ORDER_BOARD: &str = "order_board";
@@ -93,17 +93,13 @@ pub fn tier(reputation: u32) -> u8 {
 
 /// A number drawn from `board`, `day`, `slot` and `salt`.
 fn draw(board: IVec3, day: u64, slot: u8, salt: u64) -> u64 {
-    let mut x = (board.x as u32 as u64)
+    let x = (board.x as u32 as u64)
         ^ (board.y as u32 as u64).rotate_left(21)
         ^ (board.z as u32 as u64).rotate_left(42)
         ^ day.wrapping_mul(0x9E37_79B9_7F4A_7C15)
         ^ (u64::from(slot) << 56)
         ^ salt.wrapping_mul(0xD6E8_FEB8_6659_FD93);
-    // splitmix64
-    x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
-    x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    x ^ (x >> 31)
+    splitmix64(x)
 }
 
 /// The goods asked for, and how many at the first tier.

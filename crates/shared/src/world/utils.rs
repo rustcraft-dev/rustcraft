@@ -257,6 +257,50 @@ pub fn splitmix64(value: u64) -> u64 {
     z ^ (z >> 31)
 }
 
+/// A small generator of random numbers of our own (SplitMix64), its state inside: a seed draws the
+/// same numbers whatever the build, on the server and on every client.
+#[derive(Clone, Debug, Default)]
+pub struct Rolls(pub u64);
+
+impl Rolls {
+    pub fn seeded(seed: u64) -> Self {
+        Self(seed ^ 0x9E37_79B9_7F4A_7C15)
+    }
+
+    pub fn bits(&mut self) -> u64 {
+        let drawn = splitmix64(self.0);
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        drawn
+    }
+
+    /// A number in [0, 1), exact in an `f32`.
+    pub fn unit(&mut self) -> f32 {
+        (self.bits() >> 40) as f32 / (1u64 << 24) as f32
+    }
+
+    /// A number in [-1, 1).
+    pub fn signed(&mut self) -> f32 {
+        self.unit() * 2.0 - 1.0
+    }
+
+    /// A number of a normal law, of mean 0 and spread 1.
+    pub fn normal(&mut self) -> f32 {
+        let a = self.unit().max(1e-7);
+        let b = self.unit();
+        (-2.0 * a.ln()).sqrt() * (std::f32::consts::TAU * b).cos()
+    }
+
+    /// True once in `1 / p`.
+    pub fn chance(&mut self, p: f32) -> bool {
+        self.unit() < p
+    }
+
+    /// A number in [low, high).
+    pub fn between(&mut self, low: f32, high: f32) -> f32 {
+        low + (high - low) * self.unit()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

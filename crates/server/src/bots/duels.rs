@@ -8,7 +8,7 @@ use crate::mob::rewind::record_boxes_system;
 use crate::world::simulation::{handle_player_inputs_system, tick_damage_timers_system};
 use shared::players::game_mode::{GameMode, MAX_HEALTH};
 use shared::players::inventory::ARMOUR_SLOT_START;
-use shared::world::{stack, BlockId, ItemId, ItemStack, WorldSeed};
+use shared::world::{stack, BlockId, ItemId, ItemStack, Rolls, WorldSeed};
 
 const PREY: PlayerId = 5;
 
@@ -122,7 +122,7 @@ fn duel(style: BotStyle, prey: Prey, seed: u64, seconds: u64) -> Score {
                 .chain(),
         );
 
-    let mut dice = hand::Dice::seeded(seed ^ 0xD0D6E);
+    let mut dice = Rolls::seeded(seed ^ 0xD0D6E);
     let dt = 1.0 / REALTIME_TICKS_PER_SECOND as f32;
     let walk = shared::players::constants::SPEED;
     let (mut way, mut turn_in) = (1.0, 0.0);
