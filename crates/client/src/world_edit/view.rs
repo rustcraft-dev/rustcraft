@@ -228,7 +228,11 @@ fn hints(key_map: &KeyMap) -> [Vec<(String, &'static str)>; 2] {
     [gestures, letters]
 }
 
-fn small_text(text: impl Into<String>, font: &Handle<Font>, color: Color) -> impl Bundle {
+pub(super) fn small_text(
+    text: impl Into<String>,
+    font: &Handle<Font>,
+    color: Color,
+) -> impl Bundle {
     (
         Text::new(text),
         TextFont {

@@ -23,7 +23,7 @@ use shared::world::world_edit::{
 };
 use shared::GameFolderPaths;
 
-use super::view::size_words;
+use super::view::{size_words, small_text};
 use super::Architect;
 use crate::i18n::{tr, trf};
 use crate::network::SendGameMessageExtension;
@@ -121,10 +121,6 @@ pub(crate) struct Library {
     selection: Option<EditBox>,
 }
 
-/// A line of the list, for its blueprint.
-#[derive(Component)]
-struct BlueprintRow;
-
 const LIBRARY_HINTS: [Hint; 3] = [
     Hint {
         keys: "Enter",
@@ -163,18 +159,6 @@ fn send_outbox(mut outbox: ResMut<Outbox>, client: Option<ResMut<RenetClient>>) 
         Ok(msg) => client.send_game_message(ClientToServerMessage::Feature(msg)),
         Err(err) => error!("{err}"),
     }
-}
-
-fn text_line(text: impl Into<String>, font: &Handle<Font>, color: Color) -> impl Bundle {
-    (
-        Text::new(text),
-        TextFont {
-            font: font.clone().into(),
-            font_size: px(theme::font_s()).into(),
-            ..default()
-        },
-        TextColor(color),
-    )
 }
 
 /// Opens the library asked for by Alt+P, unless it is open.
@@ -238,7 +222,7 @@ fn open_library(
             None => tr("world_edit.blueprints.no_selection").to_string(),
         };
         commands.spawn((
-            text_line(selection_line, &font, theme::muted()),
+            small_text(selection_line, &font, theme::muted()),
             ChildOf(form),
         ));
         spawn_list(&mut commands, form, root, &folder, &entries, &font);
@@ -271,7 +255,7 @@ fn spawn_list(
 ) {
     if entries.is_empty() {
         commands.spawn((
-            text_line(tr("world_edit.blueprints.empty"), font, theme::muted()),
+            small_text(tr("world_edit.blueprints.empty"), font, theme::muted()),
             ChildOf(form),
         ));
         return;
@@ -292,7 +276,6 @@ fn spawn_list(
     for entry in entries {
         let row = commands
             .spawn((
-                BlueprintRow,
                 Name::new(entry.name.clone()),
                 Node {
                     align_items: AlignItems::Center,
@@ -304,7 +287,7 @@ fn spawn_list(
             ))
             .id();
         commands.spawn((
-            text_line(entry.name.clone(), font, theme::text()),
+            small_text(entry.name.clone(), font, theme::text()),
             Node {
                 flex_grow: 1.0,
                 ..default()
@@ -315,7 +298,7 @@ fn spawn_list(
             Some(size) => size_words(size),
             None => tr("world_edit.blueprints.unreadable").to_string(),
         };
-        commands.spawn((text_line(size, font, theme::muted()), ChildOf(row)));
+        commands.spawn((small_text(size, font, theme::muted()), ChildOf(row)));
         let (name, at) = (entry.name.clone(), folder.to_path_buf());
         commands
             .spawn((
