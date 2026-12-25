@@ -29,6 +29,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
+. tools/dev/build-common.sh
 
 PACKAGE=dev.rustcraft.game
 ACTIVITY="$PACKAGE/.MainActivity"
@@ -138,17 +139,6 @@ pick_abi() {
     fi
 }
 
-# The commit the app shows and reports (`client::set_build`), as tools/dev/web-build.sh
-name_the_build() {
-    export RUSTCRAFT_COMMIT="${RUSTCRAFT_COMMIT:-$(git rev-parse --short=7 HEAD 2>/dev/null || echo unknown)}"
-    export RUSTCRAFT_BRANCH="${RUSTCRAFT_BRANCH:-$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)}"
-    if [ -z "${RUSTCRAFT_DIRTY:-}" ]; then
-        RUSTCRAFT_DIRTY=0
-        git diff --quiet HEAD 2>/dev/null || RUSTCRAFT_DIRTY=1
-        export RUSTCRAFT_DIRTY
-    fi
-}
-
 apk_path() {
     if [ "$release" = 1 ]; then
         echo apps/android/app/build/outputs/apk/release/app-release.apk
@@ -166,18 +156,10 @@ build() {
     triple=$(triple_of "$abi")
     add_target "$triple"
 
-    # the mods of the packs the app carries; the pack refuses none, so a missing one would
-    # leave its worlds without their mod
-    local packs=()
-    for manifest in assets/content/*/mod/Cargo.toml; do
-        [ -f "$manifest" ] && packs+=("$(basename "$(dirname "$(dirname "$manifest")")")")
-    done
-    if [ ${#packs[@]} -gt 0 ]; then
-        if [ "$release" = 1 ]; then
-            tools/dev/build-mods.sh "${packs[@]}"
-        else
-            tools/dev/build-mods.sh --play "${packs[@]}"
-        fi
+    if [ "$release" = 1 ]; then
+        build_app_mods
+    else
+        build_app_mods --play
     fi
 
     tools/dev/cargo.sh build --target "$triple" -p rustcraft-android --profile "$profile"

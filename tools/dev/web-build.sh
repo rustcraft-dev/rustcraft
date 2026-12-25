@@ -19,6 +19,7 @@
 # minutes.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+. tools/dev/build-common.sh
 
 profile=play
 site=target/web-site
@@ -62,15 +63,7 @@ if [ "$dist" = 1 ]; then
     done
 fi
 
-# The commit the page shows and reports (`client::set_build`)
-export RUSTCRAFT_COMMIT="${RUSTCRAFT_COMMIT:-$(git rev-parse --short=7 HEAD 2>/dev/null || echo unknown)}"
-export RUSTCRAFT_BRANCH="${RUSTCRAFT_BRANCH:-$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)}"
-if [ -z "${RUSTCRAFT_DIRTY:-}" ]; then
-    RUSTCRAFT_DIRTY=0
-    git diff --quiet HEAD 2>/dev/null || RUSTCRAFT_DIRTY=1
-    export RUSTCRAFT_DIRTY
-fi
-
+name_the_build
 tools/dev/cargo.sh build "${cargo_args[@]}"
 
 staging="$site.new"

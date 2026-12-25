@@ -26,6 +26,7 @@ on:
       - 'assets/**'
       - 'apps/web/play/**'
       - 'tools/dev/web-*'
+      - 'tools/dev/build-common.sh'
       - 'tools/dev/cargo.sh'
       - 'Cargo.toml'
       - 'Cargo.lock'

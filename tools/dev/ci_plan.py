@@ -87,6 +87,7 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("tools/xtask/**", ("game",)),
     ("tools/dev/install.sh", ("install",)),
     ("tools/dev/web-*", ("web",)),
+    ("tools/dev/build-common.sh", ("web", "mobile")),
     ("tools/dev/android.sh", ("mobile",)),
     ("tools/dev/ios.sh", ("mobile",)),
     # what the job test-hygiene tests, on every diff
