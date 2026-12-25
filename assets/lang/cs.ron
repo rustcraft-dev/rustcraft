@@ -4451,7 +4451,7 @@
     "wall.results.rounds": "vyhraná kola",
     "wall.results.walls": "prošlé zdi",
     "wall.round": "Kolo",
-    "wall.round_draw": "Nikdo nespadl",
+    "wall.round_draw": "Toto kolo nikdo nevyhrál",
     "wall.round_lost": "Kolo prohráno",
     "wall.round_won": "Kolo vyhráno!",
     "wall.sidebar.endless": "Nekonečno: zeď {0}",

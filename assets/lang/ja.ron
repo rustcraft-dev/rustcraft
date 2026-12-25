@@ -4431,7 +4431,7 @@
     "wall.results.rounds": "勝ったラウンド",
     "wall.results.walls": "抜けた壁",
     "wall.round": "ラウンド",
-    "wall.round_draw": "誰も落ちなかった",
+    "wall.round_draw": "このラウンドは勝者なし",
     "wall.round_lost": "ラウンド敗北",
     "wall.round_won": "ラウンド勝利！",
     "wall.sidebar.endless": "エンドレス：壁{0}",

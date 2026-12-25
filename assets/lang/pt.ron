@@ -4442,7 +4442,7 @@
     "wall.results.rounds": "rodadas ganhas",
     "wall.results.walls": "paredes passadas",
     "wall.round": "Rodada",
-    "wall.round_draw": "Ninguém caiu",
+    "wall.round_draw": "Nenhum vencedor nesta rodada",
     "wall.round_lost": "Rodada perdida",
     "wall.round_won": "Rodada ganha!",
     "wall.sidebar.endless": "Sem fim: parede {0}",

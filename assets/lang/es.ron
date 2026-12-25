@@ -4667,7 +4667,7 @@
     "wall.results.rounds": "rondas ganadas",
     "wall.results.walls": "muros pasados",
     "wall.round": "Ronda",
-    "wall.round_draw": "Nadie ha caído",
+    "wall.round_draw": "Nadie gana esta ronda",
     "wall.round_lost": "Ronda perdida",
     "wall.round_won": "¡Ronda ganada!",
     "wall.sidebar.endless": "Sin fin: muro {0}",

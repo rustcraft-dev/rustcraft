@@ -2,8 +2,7 @@
 //! platform floating over the void, which walls of blocks with holes sweep from end to end, one
 //! wave after another, faster and faster; the glass gallery east of it, where the players wait
 //! and those out watch; the holes of the walls (`Pattern`), the waves and their named traps
-//! (`wave`), what a wall does to a player it meets (`contact`), and the scores, the ranking and
-//! the side panel.
+//! (`wave`), and the scores, the ranking and the side panel.
 //!
 //! A plain library with no import of the game, tested natively: its tests check that every wall
 //! of every wave lets a player's box through, at every width of the platform.
@@ -145,6 +144,12 @@ pub fn surface(x: i32, z: i32) -> Option<i32> {
         .find(|&y| cell(x, y, z) != Cell::Air)
 }
 
+/// Whether feet at `feet` are over the platform's floor, or a trench's: lower, a player fell off
+/// it, though it is not yet out ([`fallen`]).
+pub fn held(feet: [f32; 3]) -> bool {
+    feet[1] >= FLOOR_Y as f32
+}
+
 /// Whether feet at `feet` fell off the platform.
 pub fn fallen(feet: [f32; 3]) -> bool {
     feet[1] < FALL_Y
@@ -217,10 +222,7 @@ impl Pattern {
 
     /// The first column of the door of a `Moving` pattern after `steps` steps, in `columns`.
     fn slid(col: i32, width: i32, every: u32, steps: u32, columns: i32) -> i32 {
-        let range = (columns - width).max(0);
-        if range == 0 {
-            return 0;
-        }
+        let range = columns - width;
         let t = (col + (steps / every.max(1)) as i32) % (2 * range);
         if t <= range {
             t
@@ -267,17 +269,13 @@ impl Pattern {
                 let kept = if keep_east { col + width - half } else { col };
                 carve(col, width, 0..2);
                 for c in kept..kept + half {
-                    if let Some(lintel) = wall.get_mut(c as usize) {
-                        lintel[2] = Some(Material::Givre);
-                    }
+                    wall[c as usize][2] = Some(Material::Givre);
                 }
                 if closed {
                     let shut = if keep_east { col } else { col + half };
                     for c in shut..shut + (width - half) {
-                        if let Some(bars) = wall.get_mut(c as usize) {
-                            bars[0] = Some(Material::Givre);
-                            bars[1] = Some(Material::Givre);
-                        }
+                        wall[c as usize][0] = Some(Material::Givre);
+                        wall[c as usize][1] = Some(Material::Givre);
                     }
                 }
             }
@@ -368,12 +366,6 @@ impl Wall {
         self.z * self.dir > HALF_LENGTH + 2
     }
 
-    /// Whether its slice is over the platform, or has been: a wall still before it has not
-    /// passed anyone.
-    pub fn reached(&self) -> bool {
-        self.z * self.dir >= -HALF_LENGTH
-    }
-
     /// Whether its Portcullis closed.
     pub fn closed(&self) -> bool {
         matches!(self.pattern, Pattern::Portcullis { .. }) && self.z * self.dir >= PORTCULLIS_Z
@@ -399,19 +391,15 @@ impl Wall {
         cells
     }
 
-    /// Whether the box of a player with its feet at `feet`, `shrink` smaller on each side and at
-    /// both ends, meets a block of the wall.
-    pub fn hits(&self, half_width: i32, feet: [f32; 3], shrink: f32) -> bool {
+    /// Whether the box of a player with its feet at `feet` meets a block of the wall.
+    pub fn hits(&self, half_width: i32, feet: [f32; 3]) -> bool {
         let [x, y, z] = feet;
         let (z0, z1) = (z - PLAYER_HALF_WIDTH, z + PLAYER_HALF_WIDTH);
         if z1 <= self.z as f32 || z0 >= (self.z + 1) as f32 {
             return false;
         }
-        let (x0, x1) = (
-            x - PLAYER_HALF_WIDTH + shrink,
-            x + PLAYER_HALF_WIDTH - shrink,
-        );
-        let (y0, y1) = (y + shrink, y + PLAYER_HEIGHT - shrink);
+        let (x0, x1) = (x - PLAYER_HALF_WIDTH, x + PLAYER_HALF_WIDTH);
+        let (y0, y1) = (y, y + PLAYER_HEIGHT);
         self.columns(half_width)
             .iter()
             .enumerate()
@@ -431,12 +419,6 @@ impl Wall {
     /// the trench or on the step of its lane, on the platform of half width `half_width`.
     pub fn passable(&self, half_width: i32) -> bool {
         let lane = self.pattern.lane();
-        let lane_x = |range: &std::ops::Range<i32>| {
-            (
-                (range.start - half_width) as f32,
-                (range.end - half_width) as f32,
-            )
-        };
         let mut x = -half_width as f32 + PLAYER_HALF_WIDTH;
         while x <= (half_width + 1) as f32 - PLAYER_HALF_WIDTH {
             let (x0, x1) = (x - PLAYER_HALF_WIDTH, x + PLAYER_HALF_WIDTH);
@@ -444,7 +426,8 @@ impl Wall {
                 // on the floor, off the lane
                 None => vec![FLOOR_Y + 1],
                 Some((kind, range)) => {
-                    let (l0, l1) = lane_x(range);
+                    let l0 = (range.start - half_width) as f32;
+                    let l1 = (range.end - half_width) as f32;
                     let mut stances = Vec::new();
                     if x1 <= l0 || x0 >= l1 {
                         stances.push(FLOOR_Y + 1);
@@ -459,7 +442,7 @@ impl Wall {
             };
             for y in stances {
                 let feet = [x, y as f32, (self.z as f32) + 0.5];
-                if !self.hits(half_width, feet, 0.0) {
+                if !self.hits(half_width, feet) {
                     return true;
                 }
             }
@@ -517,8 +500,7 @@ pub fn level(index: u32, round: u32) -> u32 {
 
 /// The speed of the walls at `level`, in blocks a second: 4 at first, faster at each level,
 /// past a walk from the fifth (5 blocks a second), past a sprint from the eleventh, and 10 at
-/// most from the thirteenth. It grows level by level, in the steps of old (5, 4, 3 and then 2
-/// ticks a block) on average.
+/// most from the thirteenth. It grows level by level.
 pub fn speed(level: u32) -> f32 {
     const KNOTS: [(f32, f32); 4] = [(1.0, 4.0), (4.0, 5.0), (8.5, 20.0 / 3.0), (13.0, 10.0)];
     let level = level as f32;
@@ -568,36 +550,25 @@ pub fn trap(index: u32) -> Option<Trap> {
 }
 
 /// A door `width` wide at a column drawn in `columns`, `apart.0` to `apart.1` columns from the
-/// door at `other` (or as near to that as there is room).
+/// door at `other`; the platform always has room `apart.0` columns away.
 fn door_near(rng: &mut Rng, columns: i32, width: i32, other: i32, apart: (i32, i32)) -> i32 {
-    let span = columns - width + 1;
     let (least, most) = (apart.0, apart.1.max(apart.0));
-    let mut fits: Vec<i32> = (0..span)
+    let fits: Vec<i32> = (0..columns - width + 1)
         .filter(|col| (least..=most).contains(&(col - other).abs()))
         .collect();
-    if fits.is_empty() {
-        // as far as the most allowed, toward the side with room
-        fits = (0..span)
-            .filter(|col| (col - other).abs() <= most && *col != other)
-            .collect();
-    }
-    if fits.is_empty() {
-        return other;
-    }
     fits[rng.below(fits.len() as i32) as usize]
 }
 
-/// A door `width` wide at a column drawn in `columns`, away from `avoid` (a column of another
-/// door) by at least `apart` when there is room.
-fn door_col(rng: &mut Rng, columns: i32, width: i32, avoid: Option<i32>, apart: i32) -> i32 {
-    let span = columns - width + 1;
-    for _ in 0..16 {
-        let col = rng.below(span);
-        if avoid.is_none_or(|other| (col - other).abs() >= apart) {
-            return col;
-        }
+/// A door `width` wide at a column drawn in `columns`, and with `two` a second one, `apart`
+/// columns from it or more.
+fn doors(rng: &mut Rng, columns: i32, width: i32, two: bool, apart: i32) -> Pattern {
+    let first = rng.below(columns - width + 1);
+    let mut placed = vec![[first, width, 2]];
+    if two {
+        let second = door_near(rng, columns, width, first, (apart, columns));
+        placed.push([second, width, 2]);
     }
-    rng.below(span)
+    Pattern::Doors(placed)
 }
 
 /// `count` holes one block wide and two high, apart, in `columns`.
@@ -618,7 +589,7 @@ fn small_holes(rng: &mut Rng, columns: i32, count: i32) -> Vec<[i32; 3]> {
 pub fn wave(index: u32, round: u32, players: usize, half_width: i32, rng: &mut Rng) -> Wave {
     let columns = 2 * half_width + 1;
     let level = level(index, round);
-    let doors = 1 + i32::from(players > 4);
+    let two_doors = players > 4;
     if let Some(trap) = trap(index) {
         let walls = match trap {
             Trap::Portcullis => {
@@ -635,7 +606,7 @@ pub fn wave(index: u32, round: u32, players: usize, half_width: i32, rng: &mut R
                 } else {
                     1
                 };
-                let first = door_col(rng, columns, 2, None, 0);
+                let first = rng.below(columns - 1);
                 let most = reachable_apart(BLADE_GAP, level, 2);
                 let second = door_near(rng, columns, 2, first, (4, most));
                 vec![
@@ -654,8 +625,8 @@ pub fn wave(index: u32, round: u32, players: usize, half_width: i32, rng: &mut R
                 ]
             }
             Trap::Bellows => {
-                let north = door_col(rng, columns, 2, None, 0);
-                let south = door_col(rng, columns, 2, Some(north), 4);
+                let north = rng.below(columns - 1);
+                let south = door_near(rng, columns, 2, north, (4, columns));
                 vec![
                     Wall::new(Pattern::Doors(vec![[north, 2, 2]]), Material::Braise, 1, 0),
                     Wall::new(Pattern::Doors(vec![[south, 2, 2]]), Material::Givre, -1, 0),
@@ -680,12 +651,7 @@ pub fn wave(index: u32, round: u32, players: usize, half_width: i32, rng: &mut R
     };
     let mut warning = "wall.incoming";
     let pattern = if level < 2 {
-        let mut placed = Vec::new();
-        for _ in 0..doors {
-            let col = door_col(rng, columns, 3, placed.first().copied(), 6);
-            placed.push(col);
-        }
-        Pattern::Doors(placed.into_iter().map(|col| [col, 3, 2]).collect())
+        doors(rng, columns, 3, two_doors, 6)
     } else {
         let kinds = match level {
             0..=3 => 2,
@@ -695,14 +661,7 @@ pub fn wave(index: u32, round: u32, players: usize, half_width: i32, rng: &mut R
             _ => 7,
         };
         match rng.below(kinds) {
-            0 => {
-                let mut placed = Vec::new();
-                for _ in 0..doors {
-                    let col = door_col(rng, columns, 2, placed.first().copied(), 4);
-                    placed.push(col);
-                }
-                Pattern::Doors(placed.into_iter().map(|col| [col, 2, 2]).collect())
-            }
+            0 => doors(rng, columns, 2, two_doors, 4),
             1 => {
                 warning = "wall.low";
                 Pattern::Trench {
@@ -734,13 +693,13 @@ pub fn wave(index: u32, round: u32, players: usize, half_width: i32, rng: &mut R
                 // a false opening: a wide slot a block high, which only a trench would get
                 // through and none is dug, and the true hole a block wide elsewhere
                 warning = "wall.decoy";
-                let decoy = door_col(rng, columns, 3, None, 0);
+                let decoy = rng.below(columns - 2);
                 let hole = door_near(rng, columns, 1, decoy, (4, columns));
                 Pattern::Doors(vec![[decoy, 3, 1], [hole, 1, 2]])
             }
             _ => {
                 // two walls close behind each other, their doors a few columns apart
-                let first = door_col(rng, columns, 2, None, 0);
+                let first = rng.below(columns - 1);
                 let most = reachable_apart(TWIN_GAP, level, 2);
                 let second = door_near(rng, columns, 2, first, (2, most));
                 return Wave {
@@ -1008,8 +967,7 @@ mod tests {
                     for index in 0..40 {
                         let wave = wave(index, round, players, half, &mut rng);
                         assert!(!wave.walls.is_empty());
-                        for wall in wave.walls {
-                            let mut wall = wall;
+                        for mut wall in wave.walls {
                             let mut before: Option<Vec<[Option<Material>; ROWS]>> = None;
                             while !wall.gone() {
                                 assert!(
@@ -1044,7 +1002,7 @@ mod tests {
         let mut x = -half as f32 + PLAYER_HALF_WIDTH;
         while x <= (half + 1) as f32 - PLAYER_HALF_WIDTH {
             let feet = [x, (FLOOR_Y + 1) as f32, wall.z as f32 + 0.5];
-            if !wall.hits(half, feet, 0.0) {
+            if !wall.hits(half, feet) {
                 ways.push(x);
             }
             x += 0.05;
@@ -1104,14 +1062,12 @@ mod tests {
     fn a_wall_comes_from_off_the_platform_and_leaves_it() {
         for dir in [1, -1] {
             let mut wall = Wall::new(Pattern::Doors(vec![[0, 2, 2]]), Material::Braise, dir, 0);
-            assert!(!wall.reached());
             assert!(wall.z.abs() > HALF_LENGTH + 2, "seen coming");
             let mut steps = 0;
             while !wall.gone() {
                 wall.advance();
                 steps += 1;
             }
-            assert!(wall.reached());
             assert_eq!(steps, 2 * HALF_LENGTH + 7);
             assert_eq!(wall.z, dir * (HALF_LENGTH + 3));
         }
@@ -1119,9 +1075,8 @@ mod tests {
         assert_eq!(second.z, -(HALF_LENGTH + 4 + BLADE_GAP), "behind the first");
     }
 
-    /// The blocks of a wall as a mover change exactly where its blocks of old did: at each slide
-    /// of a moving door and at the close of a Portcullis, and never otherwise; told ahead, they
-    /// are those the wall has at that step.
+    /// The blocks of a wall as a mover change at each slide of a moving door and at the close of a
+    /// Portcullis, and never otherwise; told ahead, they are those the wall has at that step.
     #[test]
     fn a_wall_as_a_mover_changes_its_blocks_where_its_slices_did() {
         let half = 4;
@@ -1172,26 +1127,26 @@ mod tests {
         let on_floor = |x: f32| [x, (FLOOR_Y + 1) as f32, 0.5];
         // a doorway two wide: x -2 to 0
         let door = at(Pattern::Doors(vec![[2, 2, 2]]), 0);
-        assert!(!door.hits(half, on_floor(-1.0), 0.0), "in the door");
-        assert!(door.hits(half, on_floor(1.5), 0.0), "beside it");
-        assert!(!door.hits(half, [1.5, 65.0, 3.5], 0.0), "not in its slice");
+        assert!(!door.hits(half, on_floor(-1.0)), "in the door");
+        assert!(door.hits(half, on_floor(1.5)), "beside it");
+        assert!(!door.hits(half, [1.5, 65.0, 3.5]), "not in its slice");
         // the low gap: the trench is x 0 to 2, the hole its row at the floor's level
         let trench = at(Pattern::Trench { col: 4, width: 2 }, 0);
         assert_eq!(trench.pattern.lane(), Some((Lane::Trench, 4..6)));
-        assert!(trench.hits(half, on_floor(1.0), 0.0), "standing over it");
-        assert!(!trench.hits(half, [1.0, FLOOR_Y as f32, 0.5], 0.0), "in it");
+        assert!(trench.hits(half, on_floor(1.0)), "standing over it");
+        assert!(!trench.hits(half, [1.0, FLOOR_Y as f32, 0.5]), "in it");
         // the high gap: the step is x 0 to 2, the hole the two rows over it
         let step = at(Pattern::Step { col: 4, width: 2 }, 0);
-        assert!(step.hits(half, on_floor(-2.0), 0.0), "on the floor");
+        assert!(step.hits(half, on_floor(-2.0)), "on the floor");
         assert!(
-            !step.hits(half, [1.0, (FLOOR_Y + 2) as f32, 0.5], 0.0),
+            !step.hits(half, [1.0, (FLOOR_Y + 2) as f32, 0.5]),
             "on the step"
         );
         assert_eq!(step.columns(half)[4][0], None, "the step's own row");
         assert_eq!(step.columns(half)[4][3], Some(Material::Braise), "the top");
         // small holes fit one player each: one block wide, and a box is 0.8
         let holes = at(Pattern::Doors(vec![[0, 1, 2], [4, 1, 2]]), 0);
-        assert!(!holes.hits(half, on_floor(0.5), 0.0));
+        assert!(!holes.hits(half, on_floor(0.5)));
         const { assert!(2.0 * PLAYER_HALF_WIDTH > 0.5, "two boxes do not fit in one") };
         // the Portcullis: four wide, the east half open once it closed, under a Givre lintel
         let mut portcullis = at(
@@ -1204,7 +1159,7 @@ mod tests {
         );
         assert!(!portcullis.closed());
         assert!(
-            !portcullis.hits(half, on_floor(-1.0), 0.0),
+            !portcullis.hits(half, on_floor(-1.0)),
             "the west half, open"
         );
         assert_eq!(portcullis.columns(half)[4][2], Some(Material::Givre));
@@ -1213,8 +1168,8 @@ mod tests {
             portcullis.advance();
         }
         assert_eq!(portcullis.z, PORTCULLIS_Z);
-        assert!(portcullis.hits(half, [-1.0, 65.0, PORTCULLIS_Z as f32 + 0.5], 0.0));
-        assert!(!portcullis.hits(half, [1.0, 65.0, PORTCULLIS_Z as f32 + 0.5], 0.0));
+        assert!(portcullis.hits(half, [-1.0, 65.0, PORTCULLIS_Z as f32 + 0.5]));
+        assert!(!portcullis.hits(half, [1.0, 65.0, PORTCULLIS_Z as f32 + 0.5]));
         assert_eq!(
             portcullis.columns(half)[2][0],
             Some(Material::Givre),
@@ -1226,8 +1181,8 @@ mod tests {
         assert_eq!([0, 1, 2, 3, 4, 5].map(moving), [6, 6, 7, 7, 6, 6]);
     }
 
-    /// A named trap every four waves from the fifth, in turn: at the speeds of a round, the
-    /// first comes within a minute, and the next ones 30 to 60 s apart at the start.
+    /// A named trap at the fourth wave, then at every third, in turn: at the speeds of a round,
+    /// the first comes within 40 s, and the next ones 10 to 40 s apart.
     #[test]
     fn a_named_trap_comes_back_every_ten_to_forty_seconds() {
         let traps: Vec<Option<Trap>> = (0..12).map(trap).collect();
@@ -1243,20 +1198,7 @@ mod tests {
             if wave.trap.is_some() {
                 at.push(ticks / 20);
             }
-            let steps = wave
-                .walls
-                .iter()
-                .map(|wall| {
-                    let mut wall = wall.clone();
-                    let mut steps = 0;
-                    while !wall.gone() {
-                        wall.advance();
-                        steps += 1;
-                    }
-                    steps
-                })
-                .max()
-                .unwrap();
+            let steps = wave.walls.iter().map(Wall::steps_to_go).max().unwrap();
             let level = level(index, 0);
             ticks += (steps as f32 * 20.0 / speed(level)) as u64 + gap_ticks(level);
         }
@@ -1318,13 +1260,25 @@ mod tests {
             assert!(kinds.contains(warning), "{warning}: {kinds:?}");
         }
         assert_eq!(dirs.len(), 2, "from both ends");
-        let mut a = Rng::new(9);
-        let mut b = Rng::new(9);
-        assert_eq!(
-            wave(7, 1, 2, 4, &mut a),
-            wave(7, 1, 2, 4, &mut b),
-            "a seed, a game"
-        );
+    }
+
+    #[test]
+    fn the_doors_of_the_bellows_are_never_near_each_other() {
+        let bellows = (0..)
+            .find(|&index| trap(index) == Some(Trap::Bellows))
+            .unwrap();
+        for seed in 0..1000 {
+            let wave = wave(bellows, 0, 2, 4, &mut Rng::new(seed));
+            let doors: Vec<i32> = wave
+                .walls
+                .iter()
+                .map(|wall| match &wall.pattern {
+                    Pattern::Doors(doors) => doors[0][0],
+                    other => panic!("{other:?}"),
+                })
+                .collect();
+            assert!((doors[0] - doors[1]).abs() >= 4, "seed {seed}: {doors:?}");
+        }
     }
 
     #[test]

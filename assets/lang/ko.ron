@@ -4431,7 +4431,7 @@
     "wall.results.rounds": "이긴 라운드",
     "wall.results.walls": "통과한 벽",
     "wall.round": "라운드",
-    "wall.round_draw": "아무도 안 떨어졌어요",
+    "wall.round_draw": "이번 라운드는 승자 없음",
     "wall.round_lost": "라운드 패배",
     "wall.round_won": "라운드 승리!",
     "wall.sidebar.endless": "무한: 벽 {0}",

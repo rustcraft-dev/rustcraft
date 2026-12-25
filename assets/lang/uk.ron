@@ -4451,7 +4451,7 @@
     "wall.results.rounds": "виграно раундів",
     "wall.results.walls": "пройдено стін",
     "wall.round": "Раунд",
-    "wall.round_draw": "Ніхто не впав",
+    "wall.round_draw": "Цього раунду без переможця",
     "wall.round_lost": "Раунд програно",
     "wall.round_won": "Раунд виграно!",
     "wall.sidebar.endless": "Безкінечно: стіна {0}",

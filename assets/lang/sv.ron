@@ -4441,7 +4441,7 @@
     "wall.results.rounds": "vunna rundor",
     "wall.results.walls": "klarade väggar",
     "wall.round": "Runda",
-    "wall.round_draw": "Ingen föll",
+    "wall.round_draw": "Ingen vinnare den här rundan",
     "wall.round_lost": "Rundan förlorad",
     "wall.round_won": "Rundan vunnen!",
     "wall.sidebar.endless": "Oändlig: vägg {0}",

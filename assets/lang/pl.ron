@@ -4452,7 +4452,7 @@
     "wall.results.rounds": "wygrane rundy",
     "wall.results.walls": "przebyte mury",
     "wall.round": "Runda",
-    "wall.round_draw": "Nikt nie spadł",
+    "wall.round_draw": "Brak zwycięzcy w tej rundzie",
     "wall.round_lost": "Runda przegrana",
     "wall.round_won": "Runda wygrana!",
     "wall.sidebar.endless": "Bez końca: mur {0}",

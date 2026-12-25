@@ -4442,7 +4442,7 @@
     "wall.results.rounds": "manches gagnées",
     "wall.results.walls": "murs passés",
     "wall.round": "Manche",
-    "wall.round_draw": "Personne n’est tombé",
+    "wall.round_draw": "Pas de vainqueur cette manche",
     "wall.round_lost": "Manche perdue",
     "wall.round_won": "Manche gagnée !",
     "wall.sidebar.endless": "Sans fin : mur {0}",

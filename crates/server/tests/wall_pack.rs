@@ -111,6 +111,13 @@ impl Game {
             .any(|mover| mover.present(tick))
     }
 
+    /// The walls the chat says a player was out after.
+    fn walls_told(&mut self) -> String {
+        let told = self.mods.take_told();
+        let out = told.iter().find(|(_, line)| line.key == "wall.chat.out");
+        out.expect("a player is out").1.args[2].clone()
+    }
+
     /// Ticks through the end of the game (the replay, the winners, the results) until the hub
     /// sent each of the `players` to a lobby: however long the end lasts, not a count of ticks.
     fn end_in_the_lobby(&mut self, players: usize) {
@@ -270,9 +277,48 @@ fn alone_the_wall_is_endless_practice() {
             "never pushed"
         );
     }
+    game.mods.take_told();
     stand(&mut game.world_map, 1, Vec3::new(0.5, 50.0, 0.5));
+    game.tick(1);
+    assert_eq!(game.walls_told(), "2", "the walls of the chat are those passed");
     let standings = game.results(&hub, 20);
     assert_eq!(standings, [(account(1), 1, false, 2)]);
+}
+
+/// Alone, a wall pushes Ann off the platform and goes by while she falls: it counts neither in her
+/// score nor in the chat, which counts the walls she passed.
+#[test]
+fn the_wall_that_pushes_a_player_off_is_not_one_it_passed() {
+    let content = content();
+    let hub = hub();
+    let mut game = Game::start(content.path(), &hub, &[(1, "ann")]);
+    game.ready(&[1]);
+    let (_, holes) = game.wall(5 * 20);
+    stand(
+        &mut game.world_map,
+        1,
+        Vec3::new(holes[0] as f32 + 0.5, 65.0, 0.5),
+    );
+    let gone = |game: &mut Game| {
+        for _ in 0..25 * 6 {
+            game.tick(1);
+            if !game.walls_shown() {
+                return;
+            }
+        }
+        panic!("the wall never went by");
+    };
+    gone(&mut game);
+    game.wall(5 * 20);
+    // off the platform, not fallen far enough to be out yet
+    stand(&mut game.world_map, 1, Vec3::new(0.5, 62.0, 12.5));
+    gone(&mut game);
+    game.mods.take_told();
+    stand(&mut game.world_map, 1, Vec3::new(0.5, 50.0, 12.5));
+    game.tick(1);
+    assert_eq!(game.walls_told(), "1");
+    let standings = game.results(&hub, 20);
+    assert_eq!(standings, [(account(1), 1, false, 1)]);
 }
 
 /// Alone, Play again: the results end at once, the platform is laid whole again (its widest,

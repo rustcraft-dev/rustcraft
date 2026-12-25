@@ -4441,7 +4441,7 @@
     "wall.results.rounds": "rondes gewonnen",
     "wall.results.walls": "muren gehaald",
     "wall.round": "Ronde",
-    "wall.round_draw": "Niemand viel",
+    "wall.round_draw": "Geen winnaar deze ronde",
     "wall.round_lost": "Ronde verloren",
     "wall.round_won": "Ronde gewonnen!",
     "wall.sidebar.endless": "Eindeloos: muur {0}",

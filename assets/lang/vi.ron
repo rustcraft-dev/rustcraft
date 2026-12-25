@@ -4431,7 +4431,7 @@
     "wall.results.rounds": "hiệp đã thắng",
     "wall.results.walls": "tường đã vượt",
     "wall.round": "Hiệp",
-    "wall.round_draw": "Không ai rơi",
+    "wall.round_draw": "Hiệp này không ai thắng",
     "wall.round_lost": "Thua hiệp",
     "wall.round_won": "Thắng hiệp!",
     "wall.sidebar.endless": "Vô tận: tường {0}",

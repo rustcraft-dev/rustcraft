@@ -4442,7 +4442,7 @@
     "wall.results.rounds": "round vinti",
     "wall.results.walls": "muri passati",
     "wall.round": "Round",
-    "wall.round_draw": "Nessuno è caduto",
+    "wall.round_draw": "Nessun vincitore in questo round",
     "wall.round_lost": "Round perso",
     "wall.round_won": "Round vinto!",
     "wall.sidebar.endless": "Infinito: muro {0}",

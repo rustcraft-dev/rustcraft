@@ -4444,7 +4444,7 @@
     "wall.results.rounds": "rounds won",
     "wall.results.walls": "walls passed",
     "wall.round": "Round",
-    "wall.round_draw": "Nobody fell",
+    "wall.round_draw": "No winner this round",
     "wall.round_lost": "Round lost",
     "wall.round_won": "Round won!",
     "wall.sidebar.endless": "Endless: wall {0}",

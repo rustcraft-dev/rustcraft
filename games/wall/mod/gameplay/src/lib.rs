@@ -17,7 +17,7 @@ mod bots;
 use common::{Lane, Material, Mode, Row, Score, Wall, Wave, FLOOR_Y, HALF_LENGTH};
 use rustcraft_minigame_kit::hud::{survival_line, MAX_ENTRIES};
 use rustcraft_minigame_kit::{
-    loadouts, rule, Ctx, Game, MiniGame, ResultLine, Settings, Standing, TICKS_PER_SECOND,
+    bot_ai, loadouts, rule, Ctx, Game, MiniGame, ResultLine, Settings, Standing, TICKS_PER_SECOND,
 };
 use rustcraft_modapi::client::{HudEntry, RoundHud};
 use rustcraft_modapi::movers::{MoverCell, MoverId, MoverKey};
@@ -52,6 +52,8 @@ struct Runner {
     index: usize,
     /// Out of this round: fallen, crushed or gone.
     out: bool,
+    /// The walls it passed this round.
+    passed: u32,
     score: Score,
 }
 
@@ -159,12 +161,6 @@ fn pos([x, y, z]: [i32; 3]) -> BlockPos {
 impl TheWall {
     fn level(&self) -> u32 {
         common::level(self.waves.saturating_sub(1), self.round)
-    }
-
-    /// The feet of `player`, if it is connected.
-    fn feet(ctx: &Ctx, player: PlayerId) -> Option<[f32; 3]> {
-        let at = ctx.host.position(player)?;
-        Some([at.x, at.y - common::PLAYER_HEIGHT / 2.0, at.z])
     }
 
     /// The runners still on the platform this round.
@@ -299,7 +295,7 @@ impl TheWall {
             _ => (0, i32::MIN),
         };
         for player in self.standing(ctx) {
-            let Some([x, y, z]) = Self::feet(ctx, player) else {
+            let Some(Vec3 { x, y, z }) = bot_ai::feet(ctx, player) else {
                 continue;
             };
             let over = x + common::PLAYER_HALF_WIDTH > x0 as f32
@@ -337,6 +333,7 @@ impl TheWall {
         self.waves = 0;
         let players = self.runners.len();
         for runner in &mut self.runners {
+            runner.passed = 0;
             if !ctx.is_alive(runner.player) {
                 runner.out = true;
                 continue;
@@ -411,7 +408,13 @@ impl TheWall {
         if self.sweeps.is_empty() {
             let passed = self.wave_walls;
             for player in self.standing(ctx) {
+                // the wall that pushed it off, still falling, is not one it passed
+                let held = bot_ai::feet(ctx, player).is_some_and(|p| common::held([p.x, p.y, p.z]));
+                if !held {
+                    continue;
+                }
                 if let Some(runner) = self.runners.iter_mut().find(|r| r.player == player) {
+                    runner.passed += passed;
                     runner.score.walls += passed;
                 }
             }
@@ -432,17 +435,14 @@ impl TheWall {
         }
         runner.out = true;
         runner.score.survived_ticks += survived;
+        let walls = runner.passed;
         ctx.host.teleport(player, vec3(common::WAITING_SPAWN));
         ctx.host.show_title(player, title, &common::clock(survived));
         client::play_sound("player/hurt", MIDDLE, 1.0);
         let name = ctx.name(player);
         ctx.tell_all_lang(&client::lang(
             "wall.chat.out",
-            &[
-                &name,
-                &common::clock(survived),
-                &self.waves.saturating_sub(1).to_string(),
-            ],
+            &[&name, &common::clock(survived), &walls.to_string()],
         ));
     }
 
@@ -577,6 +577,7 @@ impl Game for TheWall {
                 player,
                 index,
                 out: false,
+                passed: 0,
                 score: Score::default(),
             })
             .collect();
@@ -598,10 +599,10 @@ impl Game for TheWall {
             if runner.out || !ctx.is_alive(player) {
                 continue;
             }
-            let Some(feet) = Self::feet(ctx, player) else {
+            let Some(Vec3 { x, y, z }) = bot_ai::feet(ctx, player) else {
                 continue;
             };
-            if !common::fallen(feet) {
+            if !common::fallen([x, y, z]) {
                 continue;
             }
             match self.step {

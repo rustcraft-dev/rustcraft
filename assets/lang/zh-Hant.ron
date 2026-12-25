@@ -4431,7 +4431,7 @@
     "wall.results.rounds": "贏得的回合",
     "wall.results.walls": "透過的牆",
     "wall.round": "回合",
-    "wall.round_draw": "沒有人掉下去",
+    "wall.round_draw": "本回合無人獲勝",
     "wall.round_lost": "回合失敗",
     "wall.round_won": "回合勝利！",
     "wall.sidebar.endless": "無盡：第 {0} 堵牆",

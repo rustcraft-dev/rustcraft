@@ -4442,7 +4442,7 @@
     "wall.results.rounds": "megnyert kör",
     "wall.results.walls": "átjutott fal",
     "wall.round": "Kör",
-    "wall.round_draw": "Senki sem esett le",
+    "wall.round_draw": "Ebben a körben nincs győztes",
     "wall.round_lost": "Kör elvesztve",
     "wall.round_won": "Kör megnyerve!",
     "wall.sidebar.endless": "Végtelen: {0}. fal",

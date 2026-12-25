@@ -4442,7 +4442,7 @@
     "wall.results.rounds": "kazanılan raunt",
     "wall.results.walls": "geçilen duvar",
     "wall.round": "Raunt",
-    "wall.round_draw": "Kimse düşmedi",
+    "wall.round_draw": "Bu rauntta kazanan yok",
     "wall.round_lost": "Raunt kaybedildi",
     "wall.round_won": "Raunt kazanıldı!",
     "wall.sidebar.endless": "Sonsuz: duvar {0}",

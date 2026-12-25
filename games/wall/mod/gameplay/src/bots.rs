@@ -55,15 +55,8 @@ impl TheWall {
             .max_by_key(|w| w.z * w.dir)
     }
 
-    /// Where a player gets through `wall` across from `x`: the x of the hole nearest, and the
-    /// height of its feet there (the floor, the trench, the step).
-    fn hole(&self, wall: &Wall, x: f32) -> Option<(f32, i32)> {
-        self.holes(wall)
-            .into_iter()
-            .min_by(|a, b| (a.0 - x).abs().total_cmp(&(b.0 - x).abs()))
-    }
-
-    /// Every place a player gets through `wall`, as [`hole`](Self::hole).
+    /// Every place a player gets through `wall`: the x of the hole, and the height of its feet
+    /// there (the floor, the trench, the step).
     fn holes(&self, wall: &Wall) -> Vec<(f32, i32)> {
         let lane = self.lane.map(|(lane, x0, x1)| (lane, x0..x1));
         let in_lane = |kind: Lane, bx: i32| {
@@ -212,7 +205,7 @@ impl TheWall {
             .clamp(-(HALF_LENGTH - 3) as f32, (HALF_LENGTH - 2) as f32);
         let coming = self.coming(feet).cloned();
         let read = match &coming {
-            Some(wall) if self.hole(wall, feet.x).is_some() => {
+            Some(wall) if !self.holes(wall).is_empty() => {
                 match self.read(ctx, bot, wall, feet) {
                     Some(hole) => Some(hole),
                     // not read yet: on where it went

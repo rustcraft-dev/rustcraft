@@ -4432,7 +4432,7 @@
     "wall.results.rounds": "ronde dimenangkan",
     "wall.results.walls": "dinding dilewati",
     "wall.round": "Ronde",
-    "wall.round_draw": "Tidak ada yang jatuh",
+    "wall.round_draw": "Tidak ada pemenang ronde ini",
     "wall.round_lost": "Ronde kalah",
     "wall.round_won": "Ronde menang!",
     "wall.sidebar.endless": "Tanpa akhir: dinding {0}",

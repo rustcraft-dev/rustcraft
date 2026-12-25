@@ -4441,7 +4441,7 @@
     "wall.results.rounds": "gewonnene Runden",
     "wall.results.walls": "geschaffte Wände",
     "wall.round": "Runde",
-    "wall.round_draw": "Niemand ist gefallen",
+    "wall.round_draw": "Kein Sieger in dieser Runde",
     "wall.round_lost": "Runde verloren",
     "wall.round_won": "Runde gewonnen!",
     "wall.sidebar.endless": "Endlos: Wand {0}",
