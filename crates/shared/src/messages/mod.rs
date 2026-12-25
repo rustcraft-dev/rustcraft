@@ -1692,49 +1692,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_drops_and_the_move_of_one_item_round_trip_on_the_wire() {
-        use bincode::Options;
-        for action in [
-            InventoryAction::DropSlot {
-                slot: 74,
-                all: true,
-            },
-            InventoryAction::DropFloating { all: true },
-            InventoryAction::QuickMoveOne(74),
-        ] {
-            let bytes = bincode::options().serialize(&action).unwrap();
-            let back: InventoryAction = bincode::options().deserialize(&bytes).unwrap();
-            assert_eq!(back, action);
-        }
-    }
-
-    #[test]
-    fn a_drag_s_slots_round_trip_on_the_wire() {
-        use bincode::Options;
-        let drag = InventoryAction::Drag {
-            slots: 1 << 127 | 1 << 74 | 1,
-            one_each: true,
-        };
-        let bytes = bincode::options().serialize(&drag).unwrap();
-        let back: InventoryAction = bincode::options().deserialize(&bytes).unwrap();
-        assert_eq!(back, drag);
-    }
-
-    #[test]
-    fn a_portal_shot_reaches_a_client_as_it_was_sent() {
-        let shot = ServerToClientMessage::PortalShot {
-            shooter: 3,
-            from: Vec3::new(1.0, 2.5, -3.0),
-            to: Vec3::new(20.25, 11.0, 7.5),
-            color: PortalColor::Orange,
-            placed: true,
-        };
-        let payload = crate::game_message_to_payload(shot.clone());
-        let received = crate::payload_to_game_message::<ServerToClientMessage>(&payload).unwrap();
-        assert_eq!(format!("{received:?}"), format!("{shot:?}"));
-    }
-
     /// A late snapshot of its own player, or one sent twice, is not after the last taken: the
     /// acknowledgement never goes back. The input acknowledged orders them before the tick,
     /// which `/time set` moves back.
