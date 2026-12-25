@@ -455,7 +455,9 @@ pub fn failure_text(t: &Texts, action: &Action, failure: &Failure, hub: &str) ->
             _ if !message.is_empty() => message.clone(),
             _ => t.hub_malformed.into(),
         },
-        (Failure::Unreachable, _) => fill(t.account_unreachable, &[crate::account::host_of(hub)]),
+        (Failure::Unreachable, _) => {
+            fill(t.account_unreachable, &[rustcraft_protocol::hub_host(hub)])
+        }
         (Failure::Malformed, _) => t.hub_malformed.into(),
     }
 }

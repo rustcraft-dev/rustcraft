@@ -208,6 +208,13 @@ fn section_of(action: &Action) -> Section {
     }
 }
 
+/// Logs out: the page read with the account of before, if it is on its way, is not shown.
+fn log_out(app: &mut App, ctx: &egui::Context) {
+    signin::log_out(app, ctx);
+    app.account.job = None;
+    app.account.state = State::SignedOut;
+}
+
 /// The session ended on the hub: the page and the side bar say so.
 fn signed_out(app: &mut App) {
     app.account.state = State::SignedOut;
@@ -307,7 +314,8 @@ pub fn poll(app: &mut App, ctx: &egui::Context) {
         if due {
             reload_friends(app, ctx);
         }
-        if let Some(read) = app.account.read {
+        // While they are being read, the end of the thread asks for the frame
+        if let (Some(read), None) = (app.account.read, &app.account.friends_job) {
             ctx.request_repaint_after(FRIENDS_EVERY.saturating_sub(read.elapsed()));
         }
     }
@@ -439,7 +447,7 @@ fn discord_link(ui: &mut Ui, t: &i18n::Texts) {
 
 /// The same page on the site.
 fn web_link(ui: &mut Ui, t: &i18n::Texts) {
-    let host = account::host_of(MANAGE_URL);
+    let host = rustcraft_protocol::hub_host(MANAGE_URL);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         let text = fill(t.account_on_web, &[""]);
@@ -563,8 +571,7 @@ fn profile_card(app: &mut App, ui: &mut Ui, width: f32, page: &Page) {
                         let _ = open::that(profile::ADMIN_URL);
                     }
                     if ui.add(Button::new(t.log_out).min_size(size)).clicked() {
-                        signin::log_out(app, &ctx);
-                        app.account.state = State::SignedOut;
+                        log_out(app, &ctx);
                     }
                 });
             });
@@ -1053,10 +1060,9 @@ fn blocked_tab(app: &mut App, ui: &mut Ui, view: &FriendsView) {
 fn settings_card(app: &mut App, ui: &mut Ui, width: f32, settings: Settings) {
     let t = app.t;
     let ctx = ui.ctx().clone();
-    let saving = matches!(app.account.action, Some((Action::Settings(_), _)));
     card(ui, width, t.friend_settings, None, |ui| {
         let mut next = settings;
-        ui.add_enabled_ui(!saving && !app.account.busy(), |ui| {
+        ui.add_enabled_ui(!app.account.busy(), |ui| {
             ui.spacing_mut().item_spacing.y = 12.0;
             widgets::check(ui, &mut next.accept_requests, t.accept_requests);
             widgets::check(ui, &mut next.appear_offline, t.appear_offline);
@@ -1198,4 +1204,80 @@ fn cloud_card(app: &mut App, ui: &mut Ui, width: f32, cloud: &Result<CloudList, 
             .size(12.5),
         );
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc;
+
+    use super::*;
+    use crate::{
+        config::{Config, Worlds},
+        paths::Layout,
+        profile::Me,
+    };
+
+    /// The launcher on a folder of its own, no installation on the game's default one.
+    fn app(dir: &std::path::Path) -> App {
+        let mut config = Config::default();
+        for installation in &mut config.installations {
+            installation.worlds = Worlds::Own;
+        }
+        App::idle(Layout::new(dir), config)
+    }
+
+    fn page() -> Page {
+        let failed = || Failure::Unreachable;
+        Page {
+            me: Me {
+                username: "Alice".into(),
+                roles: Vec::new(),
+                created_at: 0,
+            },
+            record: Err(failed()),
+            friends: Err(failed()),
+            cloud: Err(failed()),
+        }
+    }
+
+    #[test]
+    fn a_page_read_before_the_log_out_does_not_show_the_account_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = app(dir.path());
+        let ctx = egui::Context::default();
+        let (sender, receiver) = mpsc::channel();
+        app.account.state = State::Ready(Box::new(page()));
+        app.account.job = Some(Job { receiver });
+        log_out(&mut app, &ctx);
+        let _ = sender.send((Ok(page()), GameNames::default(), None));
+        poll(&mut app, &ctx);
+        assert_eq!(app.account.state, State::SignedOut);
+    }
+
+    #[test]
+    fn the_page_asks_for_no_frame_while_the_friends_are_being_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = app(dir.path());
+        app.page = super::super::Page::Account;
+        app.account.state = State::Ready(Box::new(page()));
+        app.account.read = Instant::now().checked_sub(FRIENDS_EVERY);
+        assert!(app.account.read.is_some());
+        let (_sender, receiver) = mpsc::channel();
+        app.account.friends_job = Some(Job { receiver });
+
+        let ctx = egui::Context::default();
+        let mut asked = true;
+        // egui asks for the first frames by itself
+        for _ in 0..5 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                poll(&mut app, ui.ctx());
+            });
+            output.textures_delta.clear();
+            asked = output
+                .viewport_output
+                .values()
+                .any(|viewport| viewport.repaint_delay.is_zero());
+        }
+        assert!(!asked);
+    }
 }

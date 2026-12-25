@@ -14,8 +14,7 @@
 //! launcher and a fake in the tests.
 
 use std::{
-    fs,
-    io::{self, Write},
+    fs, io,
     path::{Path, PathBuf},
 };
 
@@ -44,36 +43,10 @@ pub const MANAGE_URL: &str = "https://rustcraft.dev/account/";
 pub fn hub_url() -> String {
     std::env::var(official::HUB_VARIABLE)
         .ok()
-        .filter(|hub| usable_hub(hub))
+        .filter(|hub| rustcraft_protocol::check_hub_url(hub).is_ok())
         .unwrap_or_else(|| official::HUB_URL.to_string())
         .trim_end_matches('/')
         .to_string()
-}
-
-/// Whether the secrets of an account may go to `url`: `https://`, or `http://` to this computer
-/// only, as the game's `check_hub_url`.
-fn usable_hub(url: &str) -> bool {
-    if url.starts_with("https://") {
-        return true;
-    }
-    let Some(rest) = url.strip_prefix("http://") else {
-        return false;
-    };
-    let host = rest.split(['/', '?', '#']).next().unwrap_or(rest);
-    if host.contains('@') {
-        return false;
-    }
-    let name = match host.strip_prefix('[') {
-        Some(v6) => v6.split(']').next().unwrap_or(v6),
-        None => host.rsplit_once(':').map_or(host, |(name, _)| name),
-    };
-    name == "localhost" || name == "::1" || name.starts_with("127.")
-}
-
-/// The host of a hub's URL, to name it to the player: `hub.rustcraft.dev`.
-pub fn host_of(url: &str) -> &str {
-    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-    rest.split(['/', '?', '#']).next().unwrap_or(rest)
 }
 
 /// The two forms of the sign-in screen.
@@ -213,12 +186,6 @@ impl Transport for Http {
     }
 }
 
-#[derive(Serialize)]
-struct Credentials<'a> {
-    username: &'a str,
-    password: &'a str,
-}
-
 /// The request that logs in, or creates the account, with these credentials. The username is
 /// sent trimmed, as the game sends it; the password as typed.
 pub fn credentials_request(form: Form, username: &str, password: &str) -> Request {
@@ -231,11 +198,7 @@ pub fn credentials_request(form: Form, username: &str, password: &str) -> Reques
         .into(),
         session: None,
         body: Some(
-            serde_json::to_string(&Credentials {
-                username: username.trim(),
-                password,
-            })
-            .expect("two strings make JSON"),
+            serde_json::json!({ "username": username.trim(), "password": password }).to_string(),
         ),
     }
 }
@@ -315,24 +278,11 @@ pub(crate) struct ErrorBody {
 
 /// Reads the hub's answer to a log-in or a sign-up.
 pub fn read_session(answer: Result<Response, String>) -> Result<Session, Failure> {
-    let response = answer.map_err(|_| Failure::Unreachable)?;
-    if (200..300).contains(&response.status) {
-        let session: Session =
-            serde_json::from_str(&response.body).map_err(|_| Failure::Malformed)?;
-        if session.session.is_empty() || session.account.username.is_empty() {
-            return Err(Failure::Malformed);
-        }
-        return Ok(session);
+    let session: Session = crate::profile::read(answer)?;
+    if session.session.is_empty() || session.account.username.is_empty() {
+        return Err(Failure::Malformed);
     }
-    match serde_json::from_str::<ErrorBody>(&response.body) {
-        Ok(body) => Err(Failure::Refused {
-            code: body.error,
-            message: body.message,
-        }),
-        // A proxy's page of error: the hub behind it is not there
-        Err(_) if response.status >= 500 => Err(Failure::Unreachable),
-        Err(_) => Err(Failure::Malformed),
-    }
+    Ok(session)
 }
 
 /// Logs in, or creates the account, on `hub`.
@@ -414,23 +364,7 @@ impl AccountFile {
     /// Writes the file atomically, readable by its owner only on Unix, as the game's
     /// `write_atomically`.
     pub fn save(&self, path: &Path) -> io::Result<()> {
-        if let Some(folder) = path.parent() {
-            fs::create_dir_all(folder)?;
-        }
-        let mut tmp = path.as_os_str().to_owned();
-        tmp.push(".tmp");
-        let _ = fs::remove_file(&tmp);
-        let mut options = fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        let mut file = options.open(&tmp)?;
-        file.write_all(self.to_ron().as_bytes())?;
-        file.sync_all()?;
-        fs::rename(&tmp, path)
+        rc_telemetry::write_atomically(path, self.to_ron().as_bytes())
     }
 }
 
@@ -755,26 +689,5 @@ mod tests {
         forget_everywhere(&[a.clone(), b.clone(), none]).unwrap();
         assert!(!a.join(ACCOUNT_FILE).exists());
         assert!(!b.join(ACCOUNT_FILE).exists());
-    }
-
-    #[test]
-    fn only_a_safe_address_may_take_the_secrets_of_an_account() {
-        for good in [
-            "https://hub.example",
-            "http://localhost:8080",
-            "http://127.0.0.1:3000/",
-            "http://[::1]:8080",
-        ] {
-            assert!(usable_hub(good), "{good}");
-        }
-        for bad in [
-            "http://hub.example",
-            "http://localhost@hub.example",
-            "/tmp/hub",
-            "file:///tmp/hub",
-        ] {
-            assert!(!usable_hub(bad), "{bad}");
-        }
-        assert_eq!(host_of("https://hub.rustcraft.dev/"), "hub.rustcraft.dev");
     }
 }

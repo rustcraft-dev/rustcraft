@@ -169,6 +169,7 @@ mod tests {
         assert!(check_hub_url("https://").is_err());
         assert!(check_hub_url("http://localhost:80@evil.example").is_err());
         assert!(check_hub_url("http://127.0.0.1@evil.example/").is_err());
+        assert!(check_hub_url("http://127.0.0.1.example.com").is_err());
         assert!(check_hub_url("https://user@hub.example").is_err());
         assert_eq!(hub_host("https://hub.example:8443/x"), "hub.example:8443");
         assert_eq!(hub_base("https://hub.example/"), "https://hub.example");

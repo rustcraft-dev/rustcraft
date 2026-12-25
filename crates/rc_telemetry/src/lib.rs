@@ -23,7 +23,7 @@ use std::path::Path;
 pub const FOLDER: &str = "telemetry";
 
 /// Writes `data` to `path` through `<path>.tmp`, readable by its owner only on Unix.
-fn write_atomically(path: &Path, data: &[u8]) -> io::Result<()> {
+pub fn write_atomically(path: &Path, data: &[u8]) -> io::Result<()> {
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder)?;
     }

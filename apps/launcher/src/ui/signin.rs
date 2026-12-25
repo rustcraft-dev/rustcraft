@@ -95,7 +95,7 @@ pub fn failure_text(t: &Texts, failure: &Failure, hub: &str) -> String {
             _ if !message.is_empty() => message.clone(),
             _ => t.hub_malformed.into(),
         },
-        Failure::Unreachable => fill(t.account_unreachable, &[account::host_of(hub)]),
+        Failure::Unreachable => fill(t.account_unreachable, &[rustcraft_protocol::hub_host(hub)]),
         Failure::Malformed => t.hub_malformed.into(),
     }
 }
@@ -474,7 +474,13 @@ fn form(app: &mut App, ui: &mut Ui, screen: &mut SignIn) -> bool {
     ui.add_space(8.0);
     ui.label(theme::faint(t.offline_still_works).size(12.5));
     ui.add_space(4.0);
-    ui.label(theme::faint(fill(t.account_service, &[account::host_of(&screen.hub)])).size(12.0));
+    ui.label(
+        theme::faint(fill(
+            t.account_service,
+            &[rustcraft_protocol::hub_host(&screen.hub)],
+        ))
+        .size(12.0),
+    );
     close
 }
 
