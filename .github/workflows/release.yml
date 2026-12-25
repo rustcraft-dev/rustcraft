@@ -15,7 +15,7 @@ name: Release
 # Then the same jobs build the archives, the .ipa, the APK and the server image of the tagged
 # commit, attest them, and the job `forge` lists the release first in the Forge's stable channel:
 # its success is the release's. The job `web` builds and publishes the browser game of the
-# release's protocol when the Forge has none (web.yml).
+# release's commit when the Forge has none (web.yml).
 #
 # What the workflow's own token pushes starts no other workflow: after a release from a nightly,
 # Check does not run on main's merge, and nothing rebuilds the site. The hub starts them
@@ -255,17 +255,20 @@ jobs:
     # The xtask of the workflow's commit (main's, for a release from a nightly), pointed at the
     # commit released by XTASK_ROOT: `cargo xtask` would build the commit's own, which may be older
     # than the Forge (whole copies, checks)
-    - name: Checkout the xtask of the workflow
+    - &checkout-xtask
+      name: Checkout the xtask of the workflow
       uses: actions/checkout@v7
       with:
         ref: ${{ github.sha }}
         path: .xtask-src
         persist-credentials: false
 
-    - name: Set up cargo xtask
+    - &setup-xtask
+      name: Set up cargo xtask
       uses: ./.github/actions/setup-xtask
 
-    - name: Build the xtask of the workflow
+    - &build-xtask
+      name: Build the xtask of the workflow
       run: |
         cargo build --quiet --manifest-path .xtask-src/Cargo.toml -p xtask
         mkdir -p "$RUNNER_TEMP/xtask-bin"
@@ -488,27 +491,11 @@ jobs:
         ref: ${{ needs.prepare.outputs.commit }}
         persist-credentials: false
 
-    # The xtask of the workflow's commit (main's, for a release from a nightly), pointed at the
-    # commit released by XTASK_ROOT: `cargo xtask` would build the commit's own, which may be older
-    # than the Forge (whole copies, checks)
-    - name: Checkout the xtask of the workflow
-      uses: actions/checkout@v7
-      with:
-        ref: ${{ github.sha }}
-        path: .xtask-src
-        persist-credentials: false
+    - *checkout-xtask
 
-    - name: Set up cargo xtask
-      uses: ./.github/actions/setup-xtask
+    - *setup-xtask
 
-    - name: Build the xtask of the workflow
-      run: |
-        cargo build --quiet --manifest-path .xtask-src/Cargo.toml -p xtask
-        mkdir -p "$RUNNER_TEMP/xtask-bin"
-        cp .xtask-src/target/debug/xtask "$RUNNER_TEMP/xtask-bin/"
-        rm -rf .xtask-src
-        echo "$RUNNER_TEMP/xtask-bin" >> "$GITHUB_PATH"
-        echo "XTASK_ROOT=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+    - *build-xtask
 
     - name: Download the archives
       uses: actions/download-artifact@v8

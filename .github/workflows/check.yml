@@ -119,9 +119,6 @@ jobs:
               python3 tools/dev/ci_plan.py --all "GitHub's API did not answer"
             fi
             ;;
-          *)
-            python3 tools/dev/ci_plan.py --all "the event $GITHUB_EVENT_NAME"
-            ;;
         esac
 
   # Formatting on its own, in a minute: when it failed as the first step of `check`, the mods
@@ -371,7 +368,8 @@ jobs:
       run: sh tools/dev/build-mods.sh
 
     # The report of the goldens that differ is this run's only, never one the cache restored
-    - name: Clear the report of the goldens
+    - &clear-goldens
+      name: Clear the report of the goldens
       run: rm -f target/golden-report.tsv
 
     # lavapipe's threads, one per core by default: two on the runner's 4 cores, where 8 per
@@ -395,13 +393,14 @@ jobs:
       uses: actions/upload-artifact@v7
       with:
         name: golden-failures-unit
-        path: |
+        path: &golden-paths |
           crates/client/tests/golden/*.actual.png
           crates/client/tests/golden/*.diff.png
         if-no-files-found: ignore
 
     # GOLDEN is unset: a golden that differs is reported, never a failure (docs/how-to/update-goldens.md)
-    - name: List the goldens that differ
+    - &list-goldens
+      name: List the goldens that differ
       if: always()
       run: |
         {
@@ -451,9 +450,7 @@ jobs:
       with:
         tool: cargo-nextest
 
-    # The report of the goldens that differ is this run's only, never one the cache restored
-    - name: Clear the report of the goldens
-      run: rm -f target/golden-report.tsv
+    - *clear-goldens
 
     - name: Run the smoke tests of the client
       run: >-
@@ -469,27 +466,10 @@ jobs:
       uses: actions/upload-artifact@v7
       with:
         name: golden-failures-e2e-${{ matrix.shard }}
-        path: |
-          crates/client/tests/golden/*.actual.png
-          crates/client/tests/golden/*.diff.png
+        path: *golden-paths
         if-no-files-found: ignore
 
-    # GOLDEN is unset: a golden that differs is reported, never a failure (docs/how-to/update-goldens.md)
-    - name: List the goldens that differ
-      if: always()
-      run: |
-        {
-          echo '### Goldens that differ (report only, not a failure)'
-          if [ -s target/golden-report.tsv ]; then
-            echo
-            echo '| Golden | Differing pixels |'
-            echo '|---|---|'
-            sort target/golden-report.tsv | awk -F '\t' '{ print "| `" $1 "` | " $2 " |" }'
-          else
-            echo
-            echo 'none'
-          fi
-        } >> "$GITHUB_STEP_SUMMARY"
+    - *list-goldens
 
   hub:
     needs: plan
@@ -854,9 +834,7 @@ jobs:
       uses: actions/upload-artifact@v7
       with:
         name: golden-failures-e2e-${{ matrix.shard }}
-        path: |
-          crates/client/tests/golden/*.actual.png
-          crates/client/tests/golden/*.diff.png
+        path: *golden-paths
         if-no-files-found: ignore
 
   # One issue for the failures of the nightly runs: opened by the first, commented by the next
@@ -915,8 +893,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
-    steps:
-    - name: Check that every job of the machine's side that ran passed
+    steps: &verdict
+    - name: Check that every job this one waits for that ran passed
       env:
         NEEDS: ${{ toJSON(needs) }}
       run: |
@@ -944,20 +922,4 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
-    steps:
-    - name: Check that every job that ran passed
-      env:
-        NEEDS: ${{ toJSON(needs) }}
-      run: |
-        python3 - <<'PY'
-        import json, os, sys
-        needs = json.loads(os.environ["NEEDS"])
-        failed = []
-        for name, job in sorted(needs.items()):
-            print(f"{name}: {job['result']}")
-            if job["result"] not in ("success", "skipped"):
-                failed.append(f"{name} ({job['result']})")
-        if failed:
-            print(f"::error::Failed or cancelled: {', '.join(failed)}")
-            sys.exit(1)
-        PY
+    steps: *verdict
