@@ -154,14 +154,6 @@ fn tryhard(trigger: Trigger) -> &'static [&'static str] {
             "1v1 alors",
             "tkt",
         ],
-        SeesRival => &[
-            "{name} 1v1 ?",
-            "re {name}, prêt ?",
-            "re {name}",
-            "{name} tu vas voir",
-            "encore toi {name}",
-            "revanche {name}",
-        ],
         FoundEmber => &[
             "une de plus",
             "il en reste {n}",
@@ -302,14 +294,6 @@ fn chill(trigger: Trigger) -> &'static [&'static str] {
             "mdr ok",
             "c'est pas gentil",
             "tkt je m'entraîne",
-        ],
-        SeesRival => &[
-            "salut {name}",
-            "{name} encore toi mdr",
-            "re {name}",
-            "oh {name} t'es là",
-            "coucou {name}",
-            "{name} on rejoue ?",
         ],
         FoundEmber => &[
             "oh elle est jolie celle là",
@@ -465,13 +449,6 @@ fn newcomer(trigger: Trigger) -> &'static [&'static str] {
             "méchant",
             "bah aide moi alors",
         ],
-        SeesRival => &[
-            "salut {name}",
-            "encore toi {name}",
-            "re {name}",
-            "{name} tu mas tué tout a lheure",
-            "oh {name}",
-        ],
         FoundEmber => &[
             "jen ai trouvé une",
             "ça brille trop",
@@ -613,14 +590,6 @@ fn competitor(trigger: Trigger) -> &'static [&'static str] {
             "ok on verra",
             "facile à dire",
             "viens en 1v1",
-        ],
-        SeesRival => &[
-            "{name} on se refait une game ?",
-            "salut {name}, prêt ?",
-            "re {name}",
-            "{name} revanche",
-            "tiens {name}",
-            "{name} on remet ça ?",
         ],
         FoundEmber => &[
             "encore {n} à trouver",
@@ -771,14 +740,6 @@ fn joker(trigger: Trigger) -> &'static [&'static str] {
             "merci du compliment",
             "rien à faire je suis génial",
         ],
-        SeesRival => &[
-            "{name} on se retrouve",
-            "tiens tiens {name}",
-            "oh non pas {name}",
-            "{name} mon pire ennemi",
-            "re {name}",
-            "{name} on fait la paix ?",
-        ],
         FoundEmber => &[
             "une braise, je suis le roi",
             "plus que {n}, trop facile",
@@ -866,7 +827,6 @@ fn explorer(trigger: Trigger) -> &'static [&'static str] {
         AskedIfBot => &["quoi ?", "mdr pourquoi", "?", "mdr", "hein", "pk ?"],
         InsistedIfBot => HONEST,
         Mocked => &["tranquille", "ok ok", "ok", "si tu veux", "bof", "mdr"],
-        SeesRival => &["tiens {name}", "re {name}", "oh {name}", "salut {name}"],
         FoundEmber => &[
             "encore {n} quelque part",
             "elle était haute celle là",
@@ -994,12 +954,6 @@ fn grump(trigger: Trigger) -> &'static [&'static str] {
             "t'as eu de la chance",
             "tranquille",
         ],
-        SeesRival => &[
-            "encore {name}",
-            "{name} toujours là",
-            "oh non {name}",
-            "re {name}",
-        ],
         FoundEmber => &[
             "ça sert à rien ces braises",
             "plus que {n}",
@@ -1036,7 +990,6 @@ fn quiet(trigger: Trigger) -> &'static [&'static str] {
         AskedIfBot => &["?", "mdr"],
         InsistedIfBot => HONEST,
         Mocked => &["ok", "."],
-        SeesRival => &["re"],
         FoundEmber => &["trouvé"],
         BackFromAfk => &["re"],
         Mentioned => &["?", "oui"],

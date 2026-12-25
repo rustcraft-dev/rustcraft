@@ -37,11 +37,7 @@ fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
 
 /// The unix time of 01:00 UTC on the last Sunday of `month` of `year`.
 fn last_sunday_1h(year: i64, month: u32) -> i64 {
-    let next = if month == 12 {
-        days_from_civil(year + 1, 1, 1)
-    } else {
-        days_from_civil(year, month + 1, 1)
-    };
+    let next = days_from_civil(year, month + 1, 1);
     let last = next - 1;
     // 1970-01-01 was a Thursday: weekday 0 = Monday.
     let weekday = (last + 3).rem_euclid(7);

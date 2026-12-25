@@ -47,8 +47,6 @@ const MOCKERIES: &[&str] = &[
 const MOCKERY_PHRASES: &[&str] = &[
     "trop facile",
     "trop nul",
-    "t es nul",
-    "tes nul",
     "get good",
     "git gud",
     "so bad",
@@ -66,9 +64,6 @@ const BOT_WORDS: &[&str] = &[
     "npcs",
     "pnj",
     "pnjs",
-    "ordi",
-    "programme",
-    "script",
     "intelligence",
     "artificielle",
     "artificial",
@@ -76,14 +71,15 @@ const BOT_WORDS: &[&str] = &[
 const BOT_PHRASES: &[&str] = &[
     "an ai",
     "a ai",
-    "are you ai",
     "u ai",
     "ur ai",
-    "r u ai",
     "you ai",
+    "es un ordi",
+    "es un programme",
+    "es un script",
 ];
 const ADDRESS: &[&str] = &[
-    "t", "tes", "tu", "es", "est", "c", "toi", "vous", "you", "u", "ur", "are", "r", "re",
+    "t", "tes", "tu", "es", "c", "toi", "vous", "you", "u", "ur", "are", "r", "re",
 ];
 const INSIST: &[&str] = &[
     "serieux",
@@ -232,6 +228,8 @@ mod tests {
             ("kevlar_92 tu viens ?", Some(Trigger::Question)),
             ("j'ai faim", None),
             ("les bots sont partout dans les jeux", None),
+            ("mon ordi est vraiment nul", None),
+            ("t'es un programme ?", Some(Trigger::AskedIfBot)),
             ("", None),
         ];
         for (text, expected) in cases {

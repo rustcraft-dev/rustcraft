@@ -44,11 +44,10 @@ A persona has:
   of the French players of 12 to 25 ("Zeyrox", "tonio13", "lea_mp4", "kevlar_92", "Mathou",
   "sxmuel"): no "bot", no vulgar word, no famous name (`names::NAME_BANNED`). The first eight are
   those of the proposal, one of each archetype. `by_name` and `is_habitant_name` ignore case;
-- an **archetype**, one of eight, each with its base traits, its tics (`Archetype::tics`, in
-  words) and its habits (`Archetype::habits`, as numbers: sprinting, jumping while walking,
-  crouching before a player, AFK pauses, following players, hunting the embers, staying at its
-  spot, jumping into the void, losses before leaving, replaying at once, "gg" only after a win,
-  coming late, rage quits);
+- an **archetype**, one of eight, each with its base traits and its habits
+  (`Archetype::habits`, as numbers: sprinting, crouching before a player, AFK pauses, following
+  players, hunting the embers, staying at its spot, jumping into the void, losses before leaving,
+  replaying at once, "gg" only after a win, rage quits);
 
   | Archetype | Skill | Aggression | Talk | Patience | Curiosity | Tilt | Online |
   |---|---|---|---|---|---|---|---|
@@ -272,8 +271,8 @@ off the network, the bots stay the kit's `Bot Ada`. The option Bots shows everyw
   `bots.spawn-habitant` with its skin and `level_at(now)`; a name the server finds taken gives
   way to another persona (eight tries), and any other refusal to the kit's own bot.
 - **Arrivals and departures.** In a waiting room they all come at once, the tick after the
-  person: a player who joins finds the round full (`habits.late_to_waiting_room` is not used by
-  the kit). Each says it is ready (`/start`, told to the room as a person's) after 1 to 22 s,
+  person: a player who joins finds the round full. Each says it is ready (`/start`, told to the
+  room as a person's) after 1 to 22 s,
   the patient later, and within 1 to 4 s once every person is ready. A person who comes to a full
   room takes the place of the last habitant come, who leaves as a player (the chat says so). Their
   readiness never starts a round: the room waits `people_wait_secs` after the last person came,

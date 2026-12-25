@@ -91,59 +91,10 @@ impl Archetype {
         }
     }
 
-    /// Its tics, in words: what the layers that move a habitant should make it do.
-    pub fn tics(self) -> &'static [&'static str] {
-        match self {
-            Archetype::Tryhard => &[
-                "sprints all the time, jumps while walking",
-                "says gg only after a win",
-                "queues again at once (/play)",
-                "leaves after two losses in a row",
-            ],
-            Archetype::Chill => &[
-                "greets the lobby on arrival",
-                "looks at the crystal for a long time",
-                "plays again with the players it knows",
-            ],
-            Archetype::Newcomer => &[
-                "follows a random player",
-                "falls off the jump pads",
-                "misses the sprint jump",
-                "asks how things work",
-            ],
-            Archetype::Competitor => &[
-                "congratulates the winner by name",
-                "goes after whoever beat them",
-                "comes back for a team game",
-            ],
-            Archetype::Joker => &[
-                "crouches again and again before a player",
-                "places odd blocks in Replica",
-                "jumps into the void on purpose",
-            ],
-            Archetype::Explorer => &[
-                "hunts the 12 embers",
-                "goes AFK for 3 to 8 minutes",
-                "comes late to the waiting room",
-            ],
-            Archetype::Grump => &[
-                "plays worse while grumbling",
-                "leaves in the middle of the results",
-                "comes back 10 minutes later",
-            ],
-            Archetype::Quiet => &[
-                "says gg one game in five",
-                "always stands at the same spot of the lobby",
-                "never answers",
-            ],
-        }
-    }
-
     /// Its habits, as numbers for the layers that move a habitant.
     pub fn habits(self) -> Habits {
         let base = Habits {
             sprint: 0.5,
-            jump_while_walking: 0.05,
             crouch_spam: 0.02,
             afk_chance: 0.25,
             afk_minutes: (2, 5),
@@ -154,20 +105,17 @@ impl Archetype {
             leaves_after_losses: None,
             replays_at_once: 0.5,
             gg_only_after_win: false,
-            late_to_waiting_room: 0.1,
             rage_quit: 0.0,
         };
         match self {
             Archetype::Tryhard => Habits {
                 sprint: 0.95,
-                jump_while_walking: 0.5,
                 afk_chance: 0.05,
                 afk_minutes: (1, 2),
                 seeks_embers: 0.05,
                 leaves_after_losses: Some(2),
                 replays_at_once: 0.95,
                 gg_only_after_win: true,
-                late_to_waiting_room: 0.0,
                 rage_quit: 0.15,
                 ..base
             },
@@ -182,20 +130,16 @@ impl Archetype {
                 follows_players: 0.5,
                 seeks_embers: 0.3,
                 replays_at_once: 0.6,
-                late_to_waiting_room: 0.2,
                 ..base
             },
             Archetype::Competitor => Habits {
                 sprint: 0.75,
-                jump_while_walking: 0.15,
                 afk_chance: 0.1,
                 replays_at_once: 0.85,
-                late_to_waiting_room: 0.03,
                 ..base
             },
             Archetype::Joker => Habits {
                 crouch_spam: 0.3,
-                jump_while_walking: 0.2,
                 jumps_into_void: 0.08,
                 replays_at_once: 0.8,
                 ..base
@@ -206,7 +150,6 @@ impl Archetype {
                 afk_minutes: (3, 8),
                 seeks_embers: 0.9,
                 replays_at_once: 0.3,
-                late_to_waiting_room: 0.4,
                 ..base
             },
             Archetype::Grump => Habits {
@@ -361,8 +304,6 @@ pub struct ChatStyle {
 pub struct Habits {
     /// The share of its moves it sprints.
     pub sprint: f32,
-    /// The chance a second of walking has a jump.
-    pub jump_while_walking: f32,
     /// The chance a pause before a player turns into crouching again and again.
     pub crouch_spam: f32,
     /// The chance a session has an AFK pause.
@@ -383,8 +324,6 @@ pub struct Habits {
     pub replays_at_once: f32,
     /// Whether it says "gg" only after a win.
     pub gg_only_after_win: bool,
-    /// The chance it comes late to a waiting room.
-    pub late_to_waiting_room: f32,
     /// The chance it leaves at once after a loss while tilted.
     pub rage_quit: f32,
 }
@@ -552,12 +491,7 @@ pub fn generate(seed: u64, size: usize) -> Vec<Persona> {
                 let name = loop {
                     let name = names::draw(&mut names);
                     let lower = name.to_ascii_lowercase();
-                    if names::is_acceptable(&name)
-                        && !taken.contains(&lower)
-                        && !FIGUREHEADS
-                            .iter()
-                            .any(|(f, _)| f.eq_ignore_ascii_case(&name))
-                    {
+                    if names::is_acceptable(&name) && !taken.contains(&lower) {
                         break name;
                     }
                 };

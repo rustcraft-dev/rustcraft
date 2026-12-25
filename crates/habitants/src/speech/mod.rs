@@ -53,8 +53,6 @@ pub enum Trigger {
     InsistedIfBot,
     /// Someone mocked it.
     Mocked,
-    /// It sees again a player who beat it, or whom it beat (`{name}`).
-    SeesRival,
     /// It found an ember of the lobby (`{n}`: how many it still misses).
     FoundEmber,
     /// It is back from being AFK (after someone spoke to it meanwhile).
@@ -65,7 +63,7 @@ pub enum Trigger {
 
 impl Trigger {
     /// Every trigger, in order.
-    pub const ALL: [Trigger; 18] = [
+    pub const ALL: [Trigger; 17] = [
         Trigger::Join,
         Trigger::Leave,
         Trigger::RoundStart,
@@ -80,7 +78,6 @@ impl Trigger {
         Trigger::AskedIfBot,
         Trigger::InsistedIfBot,
         Trigger::Mocked,
-        Trigger::SeesRival,
         Trigger::FoundEmber,
         Trigger::BackFromAfk,
         Trigger::Mentioned,
@@ -103,7 +100,6 @@ impl Trigger {
             Trigger::AskedIfBot => 0.6,
             Trigger::InsistedIfBot => 1.0,
             Trigger::Mocked => 0.5,
-            Trigger::SeesRival => 0.3,
             Trigger::FoundEmber => 0.25,
             Trigger::BackFromAfk => 0.4,
             Trigger::Mentioned => 0.55,
@@ -449,17 +445,10 @@ mod tests {
 
     #[test]
     fn a_line_needs_its_placeholders() {
-        let lea = by_name("lea_mp4").unwrap();
-        let mood = Mood::new(lea, crate::clock::EPOCH);
-        // SeesRival lines of the competitor all name the rival: without a name, nothing.
-        let said = compose(lea, &mood, Trigger::SeesRival, &Context::default(), 1);
-        assert!(said.is_empty());
-        let context = Context {
-            name: Some("lou_tchoupi"),
-            count: None,
-        };
-        let said = compose(lea, &mood, Trigger::SeesRival, &context, 1);
-        assert!(said[0].text.to_lowercase().contains("lou"));
+        let context = Context::default();
+        assert_eq!(fill("gg {name}", None, &context), None);
+        let said = fill("gg {name}", Some("lou"), &context);
+        assert!(said.is_some_and(|line| line.contains("lou")));
     }
 
     #[test]

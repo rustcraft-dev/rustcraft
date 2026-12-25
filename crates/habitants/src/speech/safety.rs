@@ -117,7 +117,6 @@ pub const BANNED_WORDS: &[&str] = &[
     "trash",
     "noob",
     "noobs",
-    "idiot",
     "ugly",
     "fat",
     "nigga",
@@ -217,7 +216,6 @@ pub const BANNED_PHRASES: &[&str] = &[
 
 /// Phrases that say the writer is a person, or deny being a bot: a habitant never says them.
 pub const HUMAN_CLAIMS: &[&str] = &[
-    "je suis humain",
     "je suis une humaine",
     "je suis un humain",
     "suis humain",

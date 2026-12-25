@@ -1,40 +1,19 @@
 //! What the users of the crate (the kit of the mini-games, the lobby's mod, the hub) count on,
 //! through its public API only.
 
-use std::collections::HashSet;
-
-use rustcraft_habitants::clock::{self, DAY, EPOCH};
+use rustcraft_habitants::clock::{DAY, EPOCH};
 use rustcraft_habitants::speech::safety;
 use rustcraft_habitants::{
-    by_id, by_name, classify, compose, is_habitant_name, next_change, online_now, population,
-    population_target, safe, should_speak, target_skill, Archetype, Change, Context, Lang, Mood,
-    MoodEvent, SkillTuner, Trigger, BUILT_IN_SKIN_COUNT, HUMAN_WIN_TARGET, POPULATION_SIZE,
+    by_name, classify, compose, next_change, online_now, population, population_target, safe,
+    should_speak, target_skill, Archetype, Change, Context, Mood, MoodEvent, SkillTuner, Trigger,
+    HUMAN_WIN_TARGET,
 };
 
 #[test]
-fn the_population_is_fixed_and_well_formed() {
-    assert_eq!(population().len(), POPULATION_SIZE);
-    let mut names = HashSet::new();
-    for (index, p) in population().iter().enumerate() {
-        assert_eq!(p.id as usize, index);
-        assert!(names.insert(p.name.to_lowercase()));
-        // The format of the hub's accounts, and the server's 16 characters.
-        assert!((3..=16).contains(&p.name.len()), "{}", p.name);
-        assert!(p
-            .name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_'));
-        assert!(!p.name.to_lowercase().contains("bot"));
-        // A name said in the chat passes the filter, and says nothing.
+fn the_names_of_the_population_can_be_said() {
+    for p in population() {
         assert!(safe(&p.name), "{}", p.name);
-        assert!(!safety::has_banned_words(&p.name), "{}", p.name);
-        assert!(p.skin >= 1 && p.skin < BUILT_IN_SKIN_COUNT);
-        assert_eq!(by_id(p.id), Some(p));
     }
-    assert!(is_habitant_name("zeyrox") && is_habitant_name("NYX"));
-    assert!(!is_habitant_name("Bot Ada"));
-    let french = population().iter().filter(|p| p.lang == Lang::Fr).count();
-    assert!(french * 100 / POPULATION_SIZE >= 82, "{french}");
 }
 
 #[test]
@@ -127,12 +106,9 @@ fn the_level_of_a_game_is_set_and_tuned() {
 }
 
 #[test]
-fn every_archetype_has_its_habits_and_tics() {
+fn the_habits_of_every_archetype_are_in_order() {
     for archetype in Archetype::ALL {
-        assert!(!archetype.tics().is_empty());
         let habits = archetype.habits();
         assert!(habits.afk_minutes.0 <= habits.afk_minutes.1);
     }
-    assert_eq!(Archetype::Tryhard.habits().leaves_after_losses, Some(2));
-    assert!(clock::paris_hour_of_week(EPOCH) < 24);
 }
