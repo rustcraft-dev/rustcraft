@@ -463,8 +463,8 @@ const POSE_EASING: f32 = 10.0;
 const QUICK_POSE_EASING: f32 = 25.0;
 /// How far up the arms of a climber hold its ice axes, in radians: the arm of the last bite
 /// higher, over the head, the other at the height of the head.
-const CLIMB_HIGH_ARM: f32 = -2.9;
-const CLIMB_LOW_ARM: f32 = -2.2;
+const CLIMB_HIGH_ARM: f32 = 2.9;
+const CLIMB_LOW_ARM: f32 = 2.2;
 /// The arms of a guard, as in `Pose`, from where the head looks: the right one out ahead of the
 /// chest, the left one below the blade, which it must not hide.
 const GUARD_RIGHT_ARM: Vec3 = Vec3::new(1.2, 0.0, 0.0);
@@ -713,10 +713,10 @@ impl PlayerAnimation {
             // The arms up over the ledge, a knee up onto it, leaning into the wall
             let m = self.mantle;
             pose.body_pitch = pose.body_pitch.lerp(-0.25, m);
-            pose.right_arm = pose.right_arm.lerp(Vec3::new(-2.6, 0.0, 0.2), m);
-            pose.left_arm = pose.left_arm.lerp(Vec3::new(-2.6, 0.0, -0.2), m);
-            pose.right_leg = pose.right_leg.lerp(Vec3::new(-1.2, 0.0, 0.05), m);
-            pose.left_leg = pose.left_leg.lerp(Vec3::new(0.3, 0.0, -0.05), m);
+            pose.right_arm = pose.right_arm.lerp(Vec3::new(2.6, 0.0, 0.2), m);
+            pose.left_arm = pose.left_arm.lerp(Vec3::new(2.6, 0.0, -0.2), m);
+            pose.right_leg = pose.right_leg.lerp(Vec3::new(1.2, 0.0, 0.05), m);
+            pose.left_leg = pose.left_leg.lerp(Vec3::new(-0.3, 0.0, -0.05), m);
         }
 
         if self.kick > 0.0 {
@@ -744,30 +744,30 @@ impl PlayerAnimation {
             pose.left_arm = pose.left_arm.lerp(Vec3::new(left, 0.0, -0.25), c);
             pose.right_leg = pose
                 .right_leg
-                .lerp(Vec3::new(-0.2 - 0.5 * (1.0 - side), 0.0, 0.1), c);
+                .lerp(Vec3::new(0.2 + 0.5 * (1.0 - side), 0.0, 0.1), c);
             pose.left_leg = pose
                 .left_leg
-                .lerp(Vec3::new(-0.2 - 0.5 * (1.0 + side), 0.0, -0.1), c);
+                .lerp(Vec3::new(0.2 + 0.5 * (1.0 + side), 0.0, -0.1), c);
         }
 
         if let Some(t) = self.roll {
             // Tucked into a ball, the chin in, turning once over forward
             let tuck = (t * PI).sin();
             pose.tumble = t;
-            pose.head.x = pose.head.x.lerp(0.6, tuck);
+            pose.head.x = pose.head.x.lerp(-0.6, tuck);
             pose.torso.x = pose.torso.x.lerp(-0.4, tuck);
-            pose.right_leg = pose.right_leg.lerp(Vec3::new(-1.7, 0.0, 0.1), tuck);
-            pose.left_leg = pose.left_leg.lerp(Vec3::new(-1.7, 0.0, -0.1), tuck);
-            pose.right_arm = pose.right_arm.lerp(Vec3::new(-1.2, 0.0, 0.3), tuck);
-            pose.left_arm = pose.left_arm.lerp(Vec3::new(-1.2, 0.0, -0.3), tuck);
+            pose.right_leg = pose.right_leg.lerp(Vec3::new(1.7, 0.0, 0.1), tuck);
+            pose.left_leg = pose.left_leg.lerp(Vec3::new(1.7, 0.0, -0.1), tuck);
+            pose.right_arm = pose.right_arm.lerp(Vec3::new(1.2, 0.0, 0.3), tuck);
+            pose.left_arm = pose.left_arm.lerp(Vec3::new(1.2, 0.0, -0.3), tuck);
         }
 
         if motion.mount_heading.is_some() {
             // Seated: the legs bent forward and apart, the hands on the reins
-            pose.right_leg = Vec3::new(-1.4, 0.0, 0.18);
-            pose.left_leg = Vec3::new(-1.4, 0.0, -0.18);
-            pose.right_arm = Vec3::new(-0.5, 0.0, 0.05);
-            pose.left_arm = Vec3::new(-0.5, 0.0, -0.05);
+            pose.right_leg = Vec3::new(1.4, 0.0, 0.18);
+            pose.left_leg = Vec3::new(1.4, 0.0, -0.18);
+            pose.right_arm = Vec3::new(0.5, 0.0, 0.05);
+            pose.left_arm = Vec3::new(0.5, 0.0, -0.05);
         }
 
         if let Some(heading) = motion.lying {
@@ -1503,7 +1503,8 @@ mod tests {
         };
         let pose = walk(&mut animation, motion, 0.5);
         assert_eq!(pose.right_leg.x, pose.left_leg.x);
-        assert!(pose.right_leg.x < -1.0, "{pose:?}");
+        assert!(ahead(pose.right_leg) > 0.8, "{pose:?}");
+        assert!(ahead(pose.right_arm) > 0.2, "on the reins: {pose:?}");
         assert!((pose.body_yaw - PI).abs() < 1e-4, "{pose:?}");
     }
 
@@ -1620,6 +1621,12 @@ mod tests {
     fn ahead(angles: Vec3) -> f32 {
         let arm = Quat::from_euler(EulerRot::YXZ, angles.y, angles.x, angles.z);
         (arm * Vec3::NEG_Y).dot(Vec3::NEG_Z)
+    }
+
+    /// How far above its shoulder the hand of an arm at `angles` is, in arms.
+    fn above(angles: Vec3) -> f32 {
+        let arm = Quat::from_euler(EulerRot::YXZ, angles.y, angles.x, angles.z);
+        (arm * Vec3::NEG_Y).y
     }
 
     #[test]
@@ -1748,7 +1755,9 @@ mod tests {
         assert!(start.tumble > 0.0 && start.tumble < 0.2, "{start:?}");
         let middle = walk(&mut animation, rolling, ROLL_SECONDS / 2.0 - 0.05);
         assert!((middle.tumble - 0.5).abs() < 0.05, "{middle:?}");
-        assert!(middle.right_leg.x < -1.5, "the knees up: {middle:?}");
+        assert!(ahead(middle.right_leg) > 0.8, "the knees up: {middle:?}");
+        assert!(ahead(middle.right_arm) > 0.8, "{middle:?}");
+        assert!(middle.head.x < 0.0, "the chin in: {middle:?}");
         // Still seen rolling by a late update, it rolls once only
         let after = walk(&mut animation, rolling, ROLL_SECONDS);
         assert_eq!(after.tumble, 0.0);
@@ -1779,11 +1788,10 @@ mod tests {
             ..default()
         };
         let pose = walk(&mut animation, mantling, 0.2);
-        assert!(
-            pose.right_arm.x < -2.4 && pose.left_arm.x < -2.4,
-            "{pose:?}"
-        );
-        assert!(pose.right_leg.x < -1.0, "{pose:?}");
+        for arm in [pose.right_arm, pose.left_arm] {
+            assert!(ahead(arm) > 0.2 && above(arm) > 0.5, "{pose:?}");
+        }
+        assert!(ahead(pose.right_leg) > 0.8, "a knee up: {pose:?}");
 
         let mut animation = PlayerAnimation::default();
         let kicking = Motion {
@@ -1811,18 +1819,20 @@ mod tests {
         };
         let pose = walk(&mut animation, climbing(4), 0.3);
         assert!(pose.body_yaw.abs() < 1e-4, "faces the wall at -Z: {pose:?}");
-        assert!(
-            pose.right_arm.x < -2.8 && pose.left_arm.x < -2.1,
-            "{pose:?}"
-        );
-        assert!(pose.right_arm.x < pose.left_arm.x, "{pose:?}");
+        for arm in [pose.right_arm, pose.left_arm] {
+            assert!(ahead(arm) > 0.2 && above(arm) > 0.5, "{pose:?}");
+        }
+        assert!(above(pose.right_arm) > above(pose.left_arm), "{pose:?}");
+        for leg in [pose.right_leg, pose.left_leg] {
+            assert!(ahead(leg) > 0.0, "a foot in the wall: {pose:?}");
+        }
         let pose = walk(&mut animation, climbing(5), 0.3);
         assert!(
-            pose.left_arm.x < pose.right_arm.x,
+            above(pose.left_arm) > above(pose.right_arm),
             "the other arm: {pose:?}"
         );
         let pose = walk(&mut animation, Motion::default(), 0.3);
-        assert!(pose.right_arm.x > -0.5, "{pose:?}");
+        assert!(above(pose.right_arm) < 0.0, "{pose:?}");
     }
 
     #[test]
