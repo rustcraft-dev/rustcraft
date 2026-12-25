@@ -43,7 +43,7 @@ ARG RUSTCRAFT_VERSION
 ARG RUSTCRAFT_COMMIT
 ARG RUSTCRAFT_BRANCH
 
-# Like `just generate-release-folder-server`, but with the features of the server alone: the
+# Like `just generate-release-folder`, but with the features of the server alone: the
 # workspace unification of .cargo/config.toml would turn on the `dev` feature of the client, and
 # link Bevy as a shared library the image does not have. The mods of the packs are built too
 # (`tools/dev/build-mods.sh`, which builds those of the network packs of `games/` as well),

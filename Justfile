@@ -33,17 +33,13 @@ remove-game-folders:
 create-game-folders:
     # The run folders were in appdata/ before: keep their worlds
     if [ -d appdata ] && [ ! -e .run ]; then mv appdata .run; fi
-    mkdir -p .run
 
-    # client 1
     mkdir -p .run/client-1 .run/client-1/saves
     touch .run/client-1/servers.ron
 
-    # client 2
     mkdir -p .run/client-2 .run/client-2/saves
     touch .run/client-2/servers.ron
 
-    # server
     mkdir -p .run/server .run/server/saves
 
 debug: create-game-folders (build-mods "--play")
@@ -100,8 +96,6 @@ server *args: create-game-folders (build-mods "--play")
 generate-release-folder: build-mods
     tools/dev/cargo.sh build --profile {{dist}} --no-default-features
 
-    # create folder
-    mkdir -p release
     mkdir -p release release/saves release/data release/bin
 
     # the assets, with the built mods of the packs but not their sources, and the packs of the
@@ -114,40 +108,15 @@ generate-release-folder: build-mods
     # add config files 
     touch release/servers.ron
 
-    # add other files 
     cp CHANGELOG.md release/
     cp LICENSE.txt release/
     cp docs/ASSETS.md release/
 
-    # copy paste binaries 
     cp target/{{dist}}/client release/bin/rustcraft
     cp target/{{dist}}/server release/bin/rustcraft-server
 
     # the launcher of the desktop, which names the icon in assets/icons/hicolor
     if [ "$(uname -s)" = Linux ]; then cp ops/linux/rustcraft.desktop release/; fi
-
-generate-release-folder-server: build-mods
-    RUSTCRAFT_COMMIT="${RUSTCRAFT_COMMIT:-$(git rev-parse --short HEAD 2>/dev/null || echo unknown)}" \
-    RUSTCRAFT_BRANCH="${RUSTCRAFT_BRANCH:-$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)}" \
-    tools/dev/cargo.sh build --profile {{dist}} --no-default-features --bin server
-
-    # create folder
-    mkdir -p release
-    mkdir -p release release/bin
-
-    # the content files, which define the blocks and items: run the server with
-    # `--assets-folder-path data` from the release folder
-    mkdir -p release/data
-    cp -r assets/content release/data/
-    # the built mods of the packs stay, their sources go
-    rm -rf release/data/content/*/mod
-
-    # add other files 
-    cp CHANGELOG.md release/
-    cp LICENSE.txt release/
-
-    # copy paste binaries 
-    cp target/{{dist}}/server release/bin/rustcraft-server
 
 # The tasks of the repository written in Rust (tools/xtask), also `cargo xtask <task>`:
 #   just xtask changelog          checks the fragments of changelog.d/ and prints the next version
@@ -210,7 +179,9 @@ rerun *args:
 # tokens and a judge's look at pictures of the work. CASES: ids or tags by commas (all if empty);
 # MODEL: every part's; JUDGE: the judge's. Writes target/claude-bench/<date>/report.md.
 claude-bench cases="" model="" judge="":
-    CLAUDE_BENCH_CASES="{{cases}}" CLAUDE_BENCH_MODEL="{{model}}" CLAUDE_BENCH_JUDGE_MODEL="{{judge}}" tools/dev/cargo.sh test -p server --lib agent::bench::claude_bench -- --ignored --nocapture --exact 2>&1 | grep -E '^BENCH|^\||panicked|test result' || true
+    #!/usr/bin/env bash
+    set -euo pipefail
+    CLAUDE_BENCH_CASES="{{cases}}" CLAUDE_BENCH_MODEL="{{model}}" CLAUDE_BENCH_JUDGE_MODEL="{{judge}}" tools/dev/cargo.sh test -p server --lib agent::bench::claude_bench -- --ignored --nocapture --exact 2>&1 | grep -E '^BENCH|^\||panicked|test result|^error'
 
 # The arena of the bodies of Claude (crates/server/src/agent/brain/arena.rs): whole games a body plays
 # by itself on a generated world of a fixed seed, a diamond from nothing, three nights alive, a
@@ -219,7 +190,9 @@ claude-bench cases="" model="" judge="":
 # ticks, deaths, stuck, food, health, steps). FILTER picks challenges by name. See
 # docs/how-to/run-the-arena.md.
 arena filter="arena_":
-    tools/dev/cargo.sh test -p server --lib {{filter}} -- --include-ignored --nocapture --test-threads=1 2>&1 | grep -E '^ARENA|^test .*arena|test result' || true
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tools/dev/cargo.sh test -p server --lib {{filter}} -- --include-ignored --nocapture --test-threads=1 2>&1 | grep -E '^ARENA|^test .*arena|test result|^error'
 
 # Validates the content files (`assets/content/rustcraft/*.ron`) as the game reads them, without a
 # world, a window or a network: the errors name the file and the key. Pass a folder of `*.ron`
@@ -488,9 +461,7 @@ install-hooks:
     set -eu
     hook="$(git rev-parse --path-format=absolute --git-common-dir)/hooks/pre-push"
     marker="# rustcraft: tools/dev/prepush.sh"
-    # The hook installed before tools/ was named after scripts/prepush.sh: ours too
-    if [ -e "$hook" ] && ! grep -qF "$marker" "$hook" \
-        && ! grep -qF "# rustcraft: scripts/prepush.sh" "$hook"; then
+    if [ -e "$hook" ] && ! grep -qF "$marker" "$hook"; then
         echo "install-hooks: $hook exists and is not ours; left alone" >&2
         exit 1
     fi

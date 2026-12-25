@@ -119,8 +119,8 @@ temporary name, so that a server never reads half a file; a component whose byte
 change is touched instead, so that a `.wasm` is never older than its sources. `just mod-dev`
 needs `inotifywait` (inotify-tools).
 
-`just check`, `just test`, `just play`, `just debug`, `just brp`, `just release` and both
-release folders build the mods first. A server whose pack has `mod/Cargo.toml` and no `.wasm`
+`just check`, `just test`, `just play`, `just debug`, `just brp`, `just release` and
+`just generate-release-folder` build the mods first. A server whose pack has `mod/Cargo.toml` and no `.wasm`
 starts without the mod and tells it (`Mod abyss is not built: run just build-mods abyss`). One
 whose `.wasm` is older than a file of its `mod/` or of a crate its `Cargo.toml` reaches by a path
 (`sdk/modapi`, `sdk/minigame-kit`...) logs a warning, and loads it all the same.
