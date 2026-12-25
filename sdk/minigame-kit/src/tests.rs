@@ -4103,3 +4103,35 @@ fn a_bot_keeps_its_leanings_and_two_bots_differ() {
     let other: Vec<f32> = (0..40).map(|bot| leaning(bot, 2)).collect();
     assert_ne!(first, other);
 }
+
+#[test]
+fn a_steady_hand_hits_what_it_aims_at() {
+    use crate::bot_ai::{aim, ARROW_GRAVITY, ARROW_SPEED};
+    // the arrow flown as the server does, in small steps
+    let (eyes, body) = ([0.0, 66.0, 0.0], [15.0, 65.0, 4.0]);
+    let to = aim(eyes, body, 1.0, [0.0, 0.0]);
+    let d: Vec<f32> = (0..3).map(|i| to[i] - eyes[i]).collect();
+    let length = d.iter().map(|v| v * v).sum::<f32>().sqrt();
+    let mut at = eyes;
+    let mut v: Vec<f32> = d.iter().map(|c| c / length * ARROW_SPEED).collect();
+    let mut nearest = f32::MAX;
+    for _ in 0..1000 {
+        v[1] -= ARROW_GRAVITY * 0.001;
+        for i in 0..3 {
+            at[i] += v[i] * 0.001;
+        }
+        let off: f32 = (0..3).map(|i| (at[i] - body[i]).powi(2)).sum();
+        nearest = nearest.min(off.sqrt());
+    }
+    assert!(nearest < 0.4, "{nearest}");
+}
+
+#[test]
+fn the_side_with_more_is_first_and_a_tie_is_no_ones_victory() {
+    let places = crate::side_placements([5, 3]);
+    assert_eq!(places, [1, 2]);
+    assert!(crate::side_won(places[0], places) && !crate::side_won(places[1], places));
+    let tied = crate::side_placements([2, 2]);
+    assert_eq!(tied, [1, 1]);
+    assert!(!crate::side_won(tied[0], tied));
+}

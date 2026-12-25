@@ -81,7 +81,7 @@ impl Cells {
     pub fn lay(
         &mut self,
         chunk: BlockPos,
-        block: impl Fn(i32, i32, i32) -> Option<BlockId>,
+        mut block: impl FnMut(i32, i32, i32) -> Option<BlockId>,
     ) -> bool {
         let (x0, y0, z0) = (chunk.x * 16, chunk.y * 16, chunk.z * 16);
         let mut changed = false;

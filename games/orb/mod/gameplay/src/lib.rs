@@ -16,8 +16,8 @@
 
 use common::{OrbCheck, Row, Touch};
 use rustcraft_minigame_kit::{
-    loadouts, rule, Ctx, Game, GameOption, MiniGame, ResultLine, Settings, Standing, COLOURS,
-    TICKS_PER_SECOND,
+    loadouts, rule, side_placements, side_won, Ctx, Game, GameOption, MiniGame, ResultLine,
+    Settings, Standing, COLOURS, TICKS_PER_SECOND,
 };
 use rustcraft_modapi::client::{HudEntry, RoundHud};
 use rustcraft_modapi::prelude::*;
@@ -66,42 +66,12 @@ struct Wizard {
     knockouts: u32,
 }
 
-/// The items and the blocks the match hands out and lays.
+/// The items the match hands out, and the orb.
 #[derive(Clone, Copy, Serialize, Deserialize)]
 struct Things {
     staff: ItemId,
     sceptre: ItemId,
     orb: MobKind,
-    air: BlockId,
-    grass: BlockId,
-    dirt: BlockId,
-    bedrock: BlockId,
-    line: BlockId,
-    rune: BlockId,
-    wall: BlockId,
-    glass: BlockId,
-    gold: BlockId,
-    sides: [BlockId; 2],
-    nets: [BlockId; 2],
-}
-
-impl Things {
-    fn block_of(&self, cell: common::Cell) -> BlockId {
-        use common::Cell;
-        match cell {
-            Cell::Air => self.air,
-            Cell::Grass => self.grass,
-            Cell::Dirt => self.dirt,
-            Cell::Bedrock => self.bedrock,
-            Cell::Line => self.line,
-            Cell::Rune => self.rune,
-            Cell::Wall => self.wall,
-            Cell::Glass => self.glass,
-            Cell::Gold => self.gold,
-            Cell::Side(side) => self.sides[side % 2],
-            Cell::Net(side) => self.nets[side % 2],
-        }
-    }
 }
 
 /// The state of the match.
@@ -212,7 +182,7 @@ impl Match {
     fn restore(&self, ctx: &mut Ctx) {
         for (zone, cell) in common::restore() {
             ctx.host
-                .fill(Region::from(zone), self.things.block_of(cell));
+                .fill(Region::from(zone), cell.block().map_or(AIR, block));
         }
     }
 
@@ -270,7 +240,6 @@ impl Match {
         let name = scorer.map_or_else(|| "?".to_string(), |touch| ctx.name(touch.player));
         let assist = credit
             .and_then(|(_, assist)| assist)
-            .filter(|_| !own)
             .map(|assist| ctx.name(assist.player));
         let title = client::lang(if own { "orb.own_goal" } else { "orb.goal" }, &[]);
         let subtitle = client::lang("orb.goal.score", &[&name, &braise, &givre]);
@@ -369,17 +338,6 @@ impl Game for Match {
                 staff: item(common::STAFF_ITEM),
                 sceptre: item(common::SCEPTRE_ITEM),
                 orb: mob(common::ORB_MOB),
-                air: AIR,
-                grass: block(common::GRASS_BLOCK),
-                dirt: block(common::DIRT_BLOCK),
-                bedrock: block(common::BEDROCK_BLOCK),
-                line: block(common::LINE_BLOCK),
-                rune: block(common::RUNE_BLOCK),
-                wall: block(common::WALL_BLOCK),
-                glass: block(common::GLASS_BLOCK),
-                gold: block(common::GOLD_BLOCK),
-                sides: common::SIDE_BLOCKS.map(block),
-                nets: common::NET_BLOCKS.map(block),
             },
             step: Step::Over,
             goals: [0; 2],
@@ -550,13 +508,13 @@ impl Game for Match {
         let present = self.sides_present(ctx);
         let keys =
             [0, 1].map(|side| self.goals[side] + if present[side] { self.needed * 2 } else { 0 });
-        let places = common::placements(keys);
+        let places = side_placements(keys);
         self.wizards
             .iter()
             .map(|wizard| Standing {
                 player: wizard.player,
                 placement: places[wizard.side],
-                won: common::won(places[wizard.side], places),
+                won: side_won(places[wizard.side], places),
                 score: i64::from(self.goals[wizard.side]),
                 time_ms: None,
             })
@@ -564,24 +522,17 @@ impl Game for Match {
     }
 
     /// A match begins, or the players chose to play again: the orb goes, the glyphs lent are
-    /// taken back, the pitch is laid again, and the match forgets its wizards; `on_start` sets
-    /// the rest again.
+    /// taken back and the pitch is laid again; `on_start` sets the match again.
     fn reset(&mut self, ctx: &mut Ctx) {
         self.remove_orb(ctx);
         for player in ctx.connected() {
             ctx.host.set_glyphs(player, &[]);
         }
         self.restore(ctx);
-        self.goals = [0; 2];
-        self.played = 0;
-        self.golden = false;
-        self.wizards.clear();
-        self.touches.clear();
-        self.step = Step::Over;
     }
 
     /// The time left (or the golden goal's), red at its end, and the goals of each side.
-    fn hud(&self, ctx: &Ctx, viewer: PlayerId) -> Option<RoundHud> {
+    fn hud(&self, _: &Ctx, viewer: PlayerId) -> Option<RoundHud> {
         let mine = self.side_of(viewer);
         let entries = (0..2)
             .map(|side| HudEntry {
@@ -592,7 +543,6 @@ impl Game for Match {
                 out: false,
             })
             .collect();
-        let _ = ctx;
         let (left, objective) = if self.golden {
             (common::overtime_left(self.played), "orb.hud.golden_goal")
         } else {

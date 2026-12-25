@@ -15,7 +15,7 @@
 //!
 //! A plain library with no import of the game, tested natively.
 
-pub use rustcraft_minigame_kit::sidebar::lang;
+pub use rustcraft_minigame_kit::sidebar::{clock_left as clock, lang};
 use serde::{Deserialize, Serialize};
 
 /// The height of the pitch's grass, the block the players stand on: the height a new player of a
@@ -111,7 +111,7 @@ pub const SIDE_TAGS: [&str; 2] = ["{ember}", "{frost}"];
 pub const SIDE_NAMES: [&str; 2] = ["Braise", "Givre"];
 
 /// What the stadium holds in a cell.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Cell {
     Air,
     /// The grass of the pitch, the dirt under it and the bedrock under that.
@@ -461,19 +461,6 @@ pub fn goals_needed(choice: &str) -> u32 {
         .unwrap_or(GOALS_DEFAULT)
 }
 
-/// The places of the two sides by their keys (the goals), 1 for the more, a tie sharing it.
-pub fn placements(keys: [u32; 2]) -> [u32; 2] {
-    [
-        1 + u32::from(keys[1] > keys[0]),
-        1 + u32::from(keys[0] > keys[1]),
-    ]
-}
-
-/// Whether the side of place `placement` among `placements` won the match: first, and alone.
-pub fn won(placement: u32, placements: [u32; 2]) -> bool {
-    placement == 1 && placements.iter().filter(|&&p| p == 1).count() == 1
-}
-
 /// The side, if any, whose wizards hold the Ember Sceptre: the one with fewer players.
 pub fn sceptre_side(sizes: [usize; 2]) -> Option<usize> {
     match sizes[0].cmp(&sizes[1]) {
@@ -520,12 +507,6 @@ pub struct Row {
     pub goals: u32,
     pub assists: u32,
     pub knockouts: u32,
-}
-
-/// `ticks` as `m:ss`.
-pub fn clock(ticks: u64) -> String {
-    let seconds = ticks.div_ceil(TICKS_PER_SECOND);
-    format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
 /// The side panel: the goals needed, the score, the time left (or the golden goal), then the

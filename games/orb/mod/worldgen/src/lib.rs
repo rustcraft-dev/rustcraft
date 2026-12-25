@@ -1,57 +1,27 @@
 //! The Orb's worldgen, as the pack's `worldgen.wasm`: lays the stadium (`common::cell`) in the
 //! chunks of a void world: the pitch, its walls and goals, and the gallery over its north wall.
 
+use std::collections::HashMap;
+
 use common::Cell;
 use rustcraft_modapi::prelude::*;
 
-/// The blocks of the stadium, by the cells of `common`.
+/// The blocks of the stadium's cells, resolved by their names as they are first met.
+#[derive(Default)]
 struct Stadium {
-    grass: BlockId,
-    dirt: BlockId,
-    bedrock: BlockId,
-    line: BlockId,
-    rune: BlockId,
-    wall: BlockId,
-    glass: BlockId,
-    gold: BlockId,
-    sides: [BlockId; 2],
-    nets: [BlockId; 2],
+    blocks: HashMap<Cell, BlockId>,
 }
 
 impl Stadium {
-    fn block_of(&self, cell: Cell) -> Option<BlockId> {
-        Some(match cell {
-            Cell::Air => return None,
-            Cell::Grass => self.grass,
-            Cell::Dirt => self.dirt,
-            Cell::Bedrock => self.bedrock,
-            Cell::Line => self.line,
-            Cell::Rune => self.rune,
-            Cell::Wall => self.wall,
-            Cell::Glass => self.glass,
-            Cell::Gold => self.gold,
-            Cell::Side(side) => self.sides[side % 2],
-            Cell::Net(side) => self.nets[side % 2],
-        })
+    fn block_of(&mut self, cell: Cell) -> Option<BlockId> {
+        let name = cell.block()?;
+        Some(*self.blocks.entry(cell).or_insert_with(|| block(name)))
     }
 }
 
 impl Worldgen for Stadium {
     fn init() -> (Self, Vec<Region>) {
-        let region = Region::from(common::region());
-        let stadium = Stadium {
-            grass: block(common::GRASS_BLOCK),
-            dirt: block(common::DIRT_BLOCK),
-            bedrock: block(common::BEDROCK_BLOCK),
-            line: block(common::LINE_BLOCK),
-            rune: block(common::RUNE_BLOCK),
-            wall: block(common::WALL_BLOCK),
-            glass: block(common::GLASS_BLOCK),
-            gold: block(common::GOLD_BLOCK),
-            sides: common::SIDE_BLOCKS.map(block),
-            nets: common::NET_BLOCKS.map(block),
-        };
-        (stadium, vec![region])
+        (Stadium::default(), vec![Region::from(common::region())])
     }
 
     fn generate(&mut self, chunk: BlockPos, cells: &mut Cells) -> bool {

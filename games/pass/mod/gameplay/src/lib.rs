@@ -28,10 +28,9 @@ mod bots;
 
 use common::road::{self, Change, Road};
 use common::{Check, Point, PointEnd, Row, Scoring, Variant, FLOOR_Y};
-use rustcraft_minigame_kit::sidebar::clock;
 use rustcraft_minigame_kit::{
-    options, rule, Ctx, Game, GameOption, Host, MiniGame, ResultLine, Settings, Standing, COLOURS,
-    MOVES_OFF, TICKS_PER_SECOND,
+    options, rule, side_placements, side_won, Ctx, Game, GameOption, Host, MiniGame, ResultLine,
+    Settings, Standing, COLOURS, MOVES_OFF, TICKS_PER_SECOND,
 };
 use rustcraft_modapi::client::{HudEntry, RoundHud};
 use rustcraft_modapi::prelude::*;
@@ -283,10 +282,7 @@ impl Passes {
             ctx.host.play_sound_for(player, sound, 1.0, 1.0);
         }
         client::play_sound("ui/boss_bar", MIDDLE, 1.0);
-        ctx.tell_all_lang(&client::lang(
-            "pass.chat.goal",
-            &[&name, &braise.to_string(), &givre.to_string()],
-        ));
+        ctx.tell_all_lang(&client::lang("pass.chat.goal", &[&name, &braise, &givre]));
     }
 
     /// The point ends by `end`: its measures go to the server's log, and its fireballs in flight
@@ -792,13 +788,13 @@ impl Game for Passes {
                     0
                 }
         });
-        let places = common::placements(keys);
+        let places = side_placements(keys);
         self.fighters
             .iter()
             .map(|fighter| Standing {
                 player: fighter.player,
                 placement: places[fighter.side],
-                won: common::won(places[fighter.side], places),
+                won: side_won(places[fighter.side], places),
                 score: i64::from(self.goals[fighter.side]),
                 time_ms: None,
             })
@@ -829,7 +825,7 @@ impl Game for Passes {
             .collect();
         let left = common::left_ticks(self.elapsed(ctx.now()));
         Some(RoundHud {
-            clock: clock(left),
+            clock: common::clock(left),
             urgent: left <= common::URGENT_SECS * TICKS_PER_SECOND,
             entries,
             objective: "pass.hud.objective".to_string(),

@@ -62,6 +62,11 @@ pub fn clock(ticks: u64) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
+/// The time left, `ticks`, as `m:ss`, the second begun counted: 0:00 only once it is up.
+pub fn clock_left(ticks: u64) -> String {
+    clock(ticks.next_multiple_of(TICKS_PER_SECOND))
+}
+
 /// The panel while the players gather; `ready` are those who said so (`/start`).
 pub fn waiting(
     settings: &Settings,

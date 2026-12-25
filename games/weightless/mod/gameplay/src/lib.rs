@@ -18,8 +18,8 @@
 
 use common::{Row, SIDE_NAMES};
 use rustcraft_minigame_kit::{
-    bot_ai, rule, Ctx, Game, Host, MiniGame, ResultLine, Settings, Standing, COLOURS, MOVES_OFF,
-    TICKS_PER_SECOND,
+    bot_ai, rule, side_placements, side_won, Ctx, Game, Host, MiniGame, ResultLine, Settings,
+    Standing, COLOURS, MOVES_OFF, TICKS_PER_SECOND,
 };
 use rustcraft_modapi::bots::{standing, Orders};
 use rustcraft_modapi::client::{HudEntry, RoundHud};
@@ -584,13 +584,13 @@ impl Game for Room {
                     0
                 }
         });
-        let places = common::placements(keys);
+        let places = side_placements(keys);
         self.fighters
             .iter()
             .map(|fighter| Standing {
                 player: fighter.player,
                 placement: places[fighter.side],
-                won: common::won(places[fighter.side], places),
+                won: side_won(places[fighter.side], places),
                 score: i64::from(self.hits[fighter.side]),
                 time_ms: None,
             })

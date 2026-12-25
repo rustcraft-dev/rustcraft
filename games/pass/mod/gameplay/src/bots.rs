@@ -259,8 +259,7 @@ impl Passes {
             }
             None => {
                 // over the bridge, then straight into the goal at the back of the other base
-                let lane = end_lane;
-                let far_end = bot_ai::on_top([common::x_of(other, BASE_NEAR), FLOOR_Y, lane]);
+                let far_end = bot_ai::on_top([common::x_of(other, BASE_NEAR), FLOOR_Y, end_lane]);
                 if mind.cell.is_some() {
                     // the bridge whole: a moment, maybe, before the run
                     mind.cell = None;
@@ -420,7 +419,7 @@ impl Passes {
                 return None;
             }
             let off = [AIM_ACROSS, AIM_UP].map(|salt| 2.0 * bot_ai::roll(ctx, bot, salt) - 1.0);
-            plan.draw = Some((now, tactics::aim(eyes, body, temper.hand, off)));
+            plan.draw = Some((now, bot_ai::aim(eyes, body, temper.hand, off)));
         }
         let (since, aim) = self.fighters[index].plan.draw?;
         let held = now.saturating_sub(since);
@@ -612,15 +611,14 @@ impl Passes {
         {
             return None;
         }
-        let far = |at: Vec3| {
-            ((at.x - feet.x).powi(2) + (at.y - feet.y).powi(2) + (at.z - feet.z).powi(2)).sqrt()
-        };
         self.foes(ctx, side)
             .filter(|&(foe, _)| bot_ai::may_engage(ctx, bot, foe))
             .filter(|(_, at)| (at.x.floor() as i32).abs() <= CORRIDOR_U)
-            .filter(|&(_, at)| (FIRE_NEAREST..=FIRE_REACH).contains(&far(at)))
+            .filter(|&(_, at)| (FIRE_NEAREST..=FIRE_REACH).contains(&bot_ai::distance(feet, at)))
             .filter(|(_, at)| fighter.fireballs > 1 || common::u_of(side, at.x.floor() as i32) > 0)
-            .min_by(|&(_, a), &(_, b)| far(a).total_cmp(&far(b)))
+            .min_by(|&(_, a), &(_, b)| {
+                bot_ai::distance(feet, a).total_cmp(&bot_ai::distance(feet, b))
+            })
             .map(|(foe, at)| {
                 let y = at.y + 0.3;
                 (foe, Vec3 { y, ..at })

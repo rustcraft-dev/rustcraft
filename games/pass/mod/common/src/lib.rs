@@ -16,7 +16,7 @@
 //! A plain library with no import of the game, tested natively: its tests check the map, the
 //! goals, the falls, the corridor and its zones, the starts and the scoring.
 
-pub use rustcraft_minigame_kit::sidebar::lang;
+pub use rustcraft_minigame_kit::sidebar::{clock_left as clock, lang};
 use serde::{Deserialize, Serialize};
 
 pub mod road;
@@ -371,8 +371,7 @@ pub fn blast_damage(centre: [f32; 3], body: [f32; 3], own: bool) -> Option<u32> 
 /// base, and the yaw that looks across the corridor (degrees, 0 toward -z, 90 toward -x, as
 /// `players::teleport_facing` takes it).
 pub fn start(side: usize, index: usize, count: usize) -> ([f32; 3], f32) {
-    let (feet, yaw) = spot(side, index, count, FLOOR_Y + 1);
-    (feet, yaw)
+    spot(side, index, count, FLOOR_Y + 1)
 }
 
 /// Where player `index` of the `count` of `side` waits in its pen: over its start.
@@ -546,19 +545,6 @@ pub fn decided(goals: [u32; 2], elapsed: u64) -> bool {
     goals.iter().any(|&g| g >= GOALS_TO_WIN) || left_ticks(elapsed) == 0
 }
 
-/// The places of the two sides by their keys (the goals), 1 for the more, a tie sharing it.
-pub fn placements(keys: [u32; 2]) -> [u32; 2] {
-    [
-        1 + u32::from(keys[1] > keys[0]),
-        1 + u32::from(keys[0] > keys[1]),
-    ]
-}
-
-/// Whether the side of place `placement` among `placements` won the game: first, and alone.
-pub fn won(placement: u32, placements: [u32; 2]) -> bool {
-    placement == 1 && placements.iter().filter(|&&p| p == 1).count() == 1
-}
-
 /// A player as the side panel lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {
@@ -569,12 +555,6 @@ pub struct Row {
     pub kills: u32,
     /// Its fireballs left in the point, in Breach.
     pub fireballs: Option<u32>,
-}
-
-/// `ticks` as `m:ss`.
-fn clock(ticks: u64) -> String {
-    let seconds = ticks.div_ceil(TICKS_PER_SECOND);
-    format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
 /// The side panel: the goals of each side, the time left, then the players (with their fireballs
@@ -944,10 +924,6 @@ mod tests {
         assert!(decided([0, 5], 0));
         assert!(!decided([1, 1], TIME_LIMIT_SECS * second - 1));
         assert!(decided([1, 1], TIME_LIMIT_SECS * second));
-        assert_eq!(placements([5, 3]), [1, 2]);
-        assert_eq!(placements([2, 2]), [1, 1]);
-        assert!(won(1, placements([5, 3])));
-        assert!(!won(1, placements([2, 2])), "a draw is no one's victory");
     }
 
     #[test]

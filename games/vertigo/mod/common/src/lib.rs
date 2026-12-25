@@ -27,7 +27,7 @@
 //! CEILING_Y` on y, the shell around them. A plain library with no import of the game, tested
 //! natively.
 
-pub use rustcraft_minigame_kit::sidebar::lang;
+pub use rustcraft_minigame_kit::sidebar::{clock_left as clock, lang};
 use serde::{Deserialize, Serialize};
 
 /// The lowest row of air of the cube, which the players stand in on the floor: the height a new
@@ -710,12 +710,6 @@ pub fn over(elapsed: u64, minutes: u32) -> bool {
 pub fn surge_due(elapsed: u64, minutes: u32) -> bool {
     let every = SURGE_SECS * TICKS_PER_SECOND;
     elapsed > 0 && elapsed.is_multiple_of(every) && elapsed < round_ticks(minutes)
-}
-
-/// `ticks` as `m:ss`.
-pub fn clock(ticks: u64) -> String {
-    let seconds = ticks.div_ceil(TICKS_PER_SECOND);
-    format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
 /// The medals of a player alone, from the least.

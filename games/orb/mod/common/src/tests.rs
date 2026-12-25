@@ -246,10 +246,6 @@ fn a_match_ends_at_the_goals_needed_or_after_its_time_and_golden_goal() {
     assert_eq!(goals_needed("3"), 3);
     assert_eq!(goals_needed("7"), 7);
     assert_eq!(goals_needed("4"), GOALS_DEFAULT);
-    assert_eq!(placements([3, 1]), [1, 2]);
-    assert_eq!(placements([2, 2]), [1, 1]);
-    assert!(won(1, [1, 2]));
-    assert!(!won(1, [1, 1]));
     assert_eq!(sceptre_side([1, 2]), Some(0));
     assert_eq!(sceptre_side([3, 2]), Some(1));
     assert_eq!(sceptre_side([2, 2]), None);

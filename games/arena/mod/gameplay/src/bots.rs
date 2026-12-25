@@ -316,7 +316,7 @@ impl Cages {
                 let eyes = [feet.x, feet.y + EYES_UP, feet.z];
                 let body = [at.x, at.y + common::PLAYER_HEIGHT / 2.0, at.z];
                 let off = [AIM_ACROSS, AIM_UP].map(|salt| 2.0 * bot_ai::roll(ctx, bot, salt) - 1.0);
-                let aim = tactics::aim(eyes, body, temper.hand, off);
+                let aim = bot_ai::aim(eyes, body, temper.hand, off);
                 self.fighters[index].plan.now = Doing::Drawing(now, aim);
                 standing()
             }

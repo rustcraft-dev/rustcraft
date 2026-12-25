@@ -64,8 +64,8 @@ mod tests;
 
 pub use boss::{Arena, BarColour, BossFight, BossState};
 pub use game::{
-    rule, Ctx, Game, Member, Phase, ResultLine, Role, Roster, Settings, Standing, COLOURS,
-    RETURN_COMPASS_COOLDOWN_TICKS, RETURN_COMPASS_SLOT, TICKS_PER_SECOND,
+    rule, side_placements, side_won, Ctx, Game, Member, Phase, ResultLine, Role, Roster, Settings,
+    Standing, COLOURS, RETURN_COMPASS_COOLDOWN_TICKS, RETURN_COMPASS_SLOT, TICKS_PER_SECOND,
 };
 pub use host::{Host, ModHost};
 pub use kit::bots::{bots_option, difficulty_option, BOTS, BOT_NAMES, DIFFICULTY};

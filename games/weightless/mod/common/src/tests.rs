@@ -259,12 +259,6 @@ fn a_side_reaching_the_hits_or_the_clock_ends_the_match() {
     assert!(!decided([HITS_TO_WIN - 1, 3], HITS_TO_WIN, time - 1));
     assert!(decided([2, HITS_TO_WIN], HITS_TO_WIN, 10));
     assert!(decided([3, 3], HITS_TO_WIN, time), "a tie at the time");
-    // the more hits first, a tie shared and won by no one
-    let places = placements([4, 7]);
-    assert!(won(places[1], places) && !won(places[0], places));
-    let tied = placements([5, 5]);
-    assert_eq!(tied[0], tied[1]);
-    assert!(!won(tied[0], tied));
     // a hit counts for the other side
     assert_eq!(scoring_side(0), 1);
     assert_eq!(scoring_side(1), 0);

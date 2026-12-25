@@ -149,6 +149,20 @@ pub struct Standing {
     pub time_ms: Option<u64>,
 }
 
+/// The places of the two sides of a game by their keys (the goals), 1 for the more, a tie sharing
+/// it.
+pub fn side_placements(keys: [u32; 2]) -> [u32; 2] {
+    [
+        1 + u32::from(keys[1] > keys[0]),
+        1 + u32::from(keys[0] > keys[1]),
+    ]
+}
+
+/// Whether the side of place `placement` among `placements` won: first, and alone.
+pub fn side_won(placement: u32, placements: [u32; 2]) -> bool {
+    placement == 1 && placements.iter().filter(|&&p| p == 1).count() == 1
+}
+
 /// Where the round is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Phase {

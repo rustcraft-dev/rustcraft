@@ -185,32 +185,12 @@ pub fn feint(lane: i32, foe_at_home: bool, wool: u32, skill: f32, roll: f32) -> 
     feints.then_some(if lane > 0 { -3 } else { 3 })
 }
 
-/// An arrow at full draw: its speed, in blocks a second, and its fall
-/// (`shared::players::bow::ARROW_SPEED`, the server's `ARROW_GRAVITY`).
-const ARROW_SPEED: f32 = 42.0;
-const ARROW_GRAVITY: f32 = 16.0;
 /// The ticks a bot holds its bow, a little past the full draw, and those it keeps its aim for
 /// once it let go, its hand late.
 pub const DRAW_TICKS: u64 = 24;
 pub const LOOSE_TICKS: u64 = 10;
 /// How near and how far a bot shoots.
 pub const BOW_REACH: std::ops::RangeInclusive<f32> = 6.0..=20.0;
-
-/// Where a bot whose eyes are at `eyes` aims at a body centred at `at`: over it by the fall of
-/// the arrow, and off it by its hand, `off` (each -1 to 1) across and up, less the better it
-/// shoots (`hand`, 0–1). It aims where the foe is, not where it will be: moving dodges.
-pub fn aim(eyes: [f32; 3], at: [f32; 3], hand: f32, off: [f32; 2]) -> [f32; 3] {
-    let (dx, dz) = (at[0] - eyes[0], at[2] - eyes[2]);
-    let far = (dx * dx + dz * dz).sqrt().max(0.1);
-    let time = far / ARROW_SPEED;
-    let spread = (0.3 + 1.1 * (1.0 - hand.clamp(0.0, 1.0))) * far / 12.0;
-    let across = off[0] * spread;
-    [
-        at[0] - dz / far * across,
-        at[1] + 0.5 * ARROW_GRAVITY * time * time + off[1] * 0.6 * spread,
-        at[2] + dx / far * across,
-    ]
-}
 
 #[cfg(test)]
 mod tests {
@@ -335,26 +315,5 @@ mod tests {
         lanes[1].walls = 3;
         lanes[1].held = true;
         assert_eq!(choose_lane(&lanes), 0);
-    }
-
-    #[test]
-    fn a_steady_hand_hits_what_it_aims_at() {
-        // the arrow flown as the server does, in small steps
-        let (eyes, body) = ([0.0, 66.0, 0.0], [15.0, 65.0, 4.0]);
-        let to = aim(eyes, body, 1.0, [0.0, 0.0]);
-        let d: Vec<f32> = (0..3).map(|i| to[i] - eyes[i]).collect();
-        let length = d.iter().map(|v| v * v).sum::<f32>().sqrt();
-        let mut at = eyes;
-        let mut v: Vec<f32> = d.iter().map(|c| c / length * ARROW_SPEED).collect();
-        let mut nearest = f32::MAX;
-        for _ in 0..1000 {
-            v[1] -= ARROW_GRAVITY * 0.001;
-            for i in 0..3 {
-                at[i] += v[i] * 0.001;
-            }
-            let off: f32 = (0..3).map(|i| (at[i] - body[i]).powi(2)).sum();
-            nearest = nearest.min(off.sqrt());
-        }
-        assert!(nearest < 0.4, "{nearest}");
     }
 }

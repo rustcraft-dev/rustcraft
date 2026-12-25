@@ -220,30 +220,10 @@ pub fn choose_kit(taste: [f32; 5], caution: f32, lost: Option<Kit>) -> Kit {
     KITS[best.unwrap_or(0)]
 }
 
-/// An arrow at full draw, in blocks a second, and its fall (`shared::players::bow::ARROW_SPEED`,
-/// the server's `ARROW_GRAVITY`).
-const ARROW_SPEED: f32 = 42.0;
-const ARROW_GRAVITY: f32 = 16.0;
 /// The ticks a bot holds its bow, a little past the full draw, and those it keeps its aim for
 /// once it let go, its hand late.
 pub const DRAW_TICKS: u64 = 24;
 pub const LOOSE_TICKS: u64 = 8;
-
-/// Where a bot whose eyes are at `eyes` aims at a body centred at `at`: over it by the fall of
-/// the arrow, and off it by its hand, `off` (each -1 to 1) across and up, less the better it
-/// shoots (`hand`, 0–1). It aims where the foe is, not where it will be: moving dodges.
-pub fn aim(eyes: [f32; 3], at: [f32; 3], hand: f32, off: [f32; 2]) -> [f32; 3] {
-    let (dx, dz) = (at[0] - eyes[0], at[2] - eyes[2]);
-    let far = (dx * dx + dz * dz).sqrt().max(0.1);
-    let time = far / ARROW_SPEED;
-    let spread = (0.3 + 1.1 * (1.0 - hand.clamp(0.0, 1.0))) * far / 12.0;
-    let across = off[0] * spread;
-    [
-        at[0] - dz / far * across,
-        at[1] + 0.5 * ARROW_GRAVITY * time * time + off[1] * 0.6 * spread,
-        at[2] + dx / far * across,
-    ]
-}
 
 #[cfg(test)]
 mod tests {

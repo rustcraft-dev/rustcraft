@@ -15,7 +15,7 @@
 //!
 //! A plain library with no import of the game, tested natively.
 
-pub use rustcraft_minigame_kit::sidebar::lang;
+pub use rustcraft_minigame_kit::sidebar::{clock_left as clock, lang};
 
 pub mod tactics;
 
@@ -334,19 +334,6 @@ pub fn decided(hits: [u32; 2], needed: u32, elapsed: u64) -> bool {
     hits.iter().any(|&h| h >= needed) || left_ticks(elapsed) == 0
 }
 
-/// The places of the two sides by their keys (the hits), 1 for the more, a tie sharing it.
-pub fn placements(keys: [u32; 2]) -> [u32; 2] {
-    [
-        1 + u32::from(keys[1] > keys[0]),
-        1 + u32::from(keys[0] > keys[1]),
-    ]
-}
-
-/// Whether the side of place `placement` among `placements` won the match: first, and alone.
-pub fn won(placement: u32, placements: [u32; 2]) -> bool {
-    placement == 1 && placements.iter().filter(|&&p| p == 1).count() == 1
-}
-
 /// The side whose players a hit on a player of `struck` counts for: the other one.
 pub fn scoring_side(struck: usize) -> usize {
     1 - struck % 2
@@ -422,12 +409,6 @@ pub fn push(at: [f32; 3], from: Option<[f32; 3]>) -> [f32; 3] {
         return [0.0; 3];
     }
     d.map(|v| v / length * HIT_PUSH)
-}
-
-/// `ticks` as `m:ss`.
-pub fn clock(ticks: u64) -> String {
-    let seconds = ticks.div_ceil(TICKS_PER_SECOND);
-    format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
 /// A player as the side panel lists it.
