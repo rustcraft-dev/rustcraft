@@ -467,7 +467,6 @@ impl Budget {
     /// an unknown rate is probed.
     pub fn new(fps: u32, vsync: bool, refresh_ms: Option<f32>) -> Self {
         let mut target_ms = 1000.0 / fps.max(1) as f32;
-        let refresh_ms = refresh_ms.filter(|ms| ms.is_finite() && *ms > 0.0);
         if vsync {
             if let Some(refresh_ms) = refresh_ms {
                 target_ms = target_ms.max(refresh_ms);
@@ -655,7 +654,7 @@ impl Controller {
         if self.gpu.len() < MIN_GPU_FRAMES {
             return None;
         }
-        mean_without_hitches(self.gpu.iter().copied())
+        Some(mean_without_hitches(self.gpu.iter().copied()))
     }
 
     /// Back to the ceiling, the frames not measured for `grace` seconds.
@@ -699,7 +698,7 @@ impl Controller {
         if self.window < MIN_WINDOW_SECS || self.frames.is_empty() {
             return None;
         }
-        mean_without_hitches(self.frames.iter().copied()).map(|seconds| seconds * 1000.0)
+        Some(mean_without_hitches(self.frames.iter().copied()) * 1000.0)
     }
 
     /// Counts a frame of `dt` seconds against `budget`, on `ladder`, and moves a step when the
@@ -815,21 +814,19 @@ impl Controller {
             return None;
         }
         // The frames have room: the render distance first, then the ladder
-        let room = |rung: Option<Rung>| {
-            let timing = rung.map_or(RungTiming::default_up(), Rung::timing);
+        let room = |rung: Rung| {
+            let timing = rung.timing();
             let wait = timing.restore_after * self.backoff;
             let probe_wait = timing.restore_after.max(PROBE_AFTER_SECS) * self.backoff;
             self.fast_for >= wait || (budget.probe && self.steady_for >= probe_wait)
         };
-        if self.distance_steps > 0 && room(Some(Rung::RenderDistance)) {
+        if self.distance_steps > 0 && room(Rung::RenderDistance) {
             self.distance_steps -= 1;
             return Some(self.trial(Rung::RenderDistance, false));
         }
-        if self.distance_steps == 0 && self.level > 0 {
-            let rung = ladder[self.level].rung;
-            if room(rung) {
+        if self.distance_steps == 0 {
+            if let Some(rung) = ladder[self.level].rung.filter(|&rung| room(rung)) {
                 self.level -= 1;
-                let rung = rung.unwrap_or(Rung::RenderScale);
                 return Some(self.trial(rung, true));
             }
         }
@@ -857,7 +854,7 @@ impl Controller {
 
     /// A step of `rung` taken by `moved`, `limit` holding the frames back.
     fn step(&mut self, moved: Move, rung: Rung, limit: Limit) -> Move {
-        self.moved(Some(rung));
+        self.moved(rung);
         self.probation = 0.0;
         self.trial = None;
         self.before_distance_step = None;
@@ -870,7 +867,7 @@ impl Controller {
 
     /// A step up of `rung`, on trial: of the ladder, or of `distance_steps`.
     fn trial(&mut self, rung: Rung, ladder: bool) -> Move {
-        self.moved(Some(rung));
+        self.moved(rung);
         self.probation = PROBATION_SECS;
         self.before_distance_step = None;
         self.trial = Some(Trial { rung, ladder });
@@ -879,35 +876,23 @@ impl Controller {
     }
 
     /// After a step of `rung`: the frames are measured again once it settled.
-    fn moved(&mut self, rung: Option<Rung>) {
+    fn moved(&mut self, rung: Rung) {
         self.forget_frames();
-        self.settle = rung.map_or(0.0, |rung| rung.timing().settle);
+        self.settle = rung.timing().settle;
     }
 }
 
-/// The mean of `times`, those longer than `OUTLIER_RATIO` times the median left out.
-fn mean_without_hitches(times: impl Iterator<Item = f32>) -> Option<f32> {
+/// The mean of `times`, one at least, those longer than `OUTLIER_RATIO` times the median left
+/// out.
+fn mean_without_hitches(times: impl Iterator<Item = f32>) -> f32 {
     let mut sorted: Vec<f32> = times.collect();
-    if sorted.is_empty() {
-        return None;
-    }
     sorted.sort_by(f32::total_cmp);
     let limit = sorted[sorted.len() / 2] * OUTLIER_RATIO;
     let (sum, count) = sorted
         .iter()
         .filter(|&&time| time <= limit)
         .fold((0.0, 0), |(sum, count), time| (sum + time, count + 1));
-    (count > 0).then_some(sum / count as f32)
-}
-
-impl RungTiming {
-    /// A step of no rung, which the ladder never has past the first.
-    const fn default_up() -> Self {
-        Self {
-            settle: 0.0,
-            restore_after: 0.0,
-        }
-    }
+    sum / count as f32
 }
 
 /// The controller of the target frame rate and the ladder it stands on.
@@ -922,19 +907,9 @@ pub struct AdaptiveQuality {
 }
 
 impl AdaptiveQuality {
-    /// The step drawn, 0 the ceiling.
-    pub fn level(&self) -> usize {
-        self.controller.level()
-    }
-
     /// The steps under the ceiling.
     pub fn depth(&self) -> usize {
         self.ladder.len().saturating_sub(1)
-    }
-
-    /// Whether anything is drawn lower than the ceiling.
-    pub fn lowered(&self) -> bool {
-        self.controller.lowered()
     }
 
     /// What is drawn at the step the controller stands on, once a ladder was made.
@@ -948,24 +923,16 @@ impl AdaptiveQuality {
         ))
     }
 
-    /// Whether the ladder must be made again for `ceiling` in `context`.
-    fn stale(&self, ceiling: &VideoQuality, context: LadderContext) -> bool {
-        self.made_of != Some((*ceiling, context))
-    }
-
     /// Makes the ladder of `ceiling` in `context` again if it changed. A change of what the
     /// controller lowers takes it back to the ceiling: what the player chose shows at once.
     pub fn refresh(&mut self, ceiling: &VideoQuality, context: LadderContext) {
-        if !self.stale(ceiling, context) {
+        if self.made_of == Some((*ceiling, context)) {
             return;
         }
         if let Some((before, _)) = &self.made_of {
             if !before.same_adapted(ceiling) {
                 self.controller.reset(CHANGE_SECS);
             }
-        }
-        if ceiling.graphics.target_fps == TargetFps::Off {
-            self.controller.reset(0.0);
         }
         self.ladder = ladder(ceiling, context);
         self.made_of = Some((*ceiling, context));
@@ -1121,7 +1088,7 @@ fn tell_the_player_system(
     ) else {
         return;
     };
-    if !adaptive.lowered() || told.contains(&limit) {
+    if !adaptive.controller.lowered() || told.contains(&limit) {
         return;
     }
     told.push(limit);
@@ -1131,9 +1098,8 @@ fn tell_the_player_system(
 }
 
 /// Draws the ceiling lowered by the steps of the controller: writes into `GraphicsSettings`,
-/// `RenderDistance` and `CloudStyle` what changed of it since the last frame, whether the ceiling
-/// or the step. Only what changed: a setting written there by other means (a test) stays until
-/// the ceiling or the step changes it.
+/// `RenderDistance` and `CloudStyle` when it changed since the last frame, whether the ceiling
+/// or the step.
 #[allow(clippy::too_many_arguments)]
 pub fn apply_video_quality_system(
     ceiling: Res<VideoCeiling>,
@@ -1150,9 +1116,7 @@ pub fn apply_video_quality_system(
     mut clouds: ResMut<CloudStyle>,
 ) {
     let context = ladder_context(adapter.as_deref(), device.as_deref(), limit.as_deref());
-    if adaptive.stale(&ceiling, context) {
-        adaptive.refresh(&ceiling, context);
-    }
+    adaptive.refresh(&ceiling, context);
     let mut now = adaptive.quality().unwrap_or(ceiling.0);
     if let Some(cap) = guard.and_then(|guard| guard.cap) {
         now.render_distance.distance = now.render_distance.distance.min(cap);
@@ -1162,49 +1126,9 @@ pub fn apply_video_quality_system(
     if before == now {
         return;
     }
-    let mut drawn = VideoQuality {
-        graphics: *graphics,
-        render_distance: *render_distance,
-        clouds: *clouds,
-    };
-    carry_changes(&before, &now, &mut drawn);
-    graphics.set_if_neq(drawn.graphics);
-    render_distance.set_if_neq(drawn.render_distance);
-    clouds.set_if_neq(drawn.clouds);
-}
-
-/// Writes into `drawn` each setting that changed from `before` to `now`.
-pub fn carry_changes(before: &VideoQuality, now: &VideoQuality, drawn: &mut VideoQuality) {
-    macro_rules! carry {
-        ($($field:ident),* $(,)?) => {{
-            // Every field, or this does not compile: a new setting must be carried too
-            let GraphicsSettings { $($field: _),* } = now.graphics;
-            $(
-                if before.graphics.$field != now.graphics.$field {
-                    drawn.graphics.$field = now.graphics.$field;
-                }
-            )*
-        }};
-    }
-    carry!(
-        smooth_lighting,
-        brightness,
-        shadows,
-        effects,
-        shaders,
-        vsync,
-        perf_data,
-        preload,
-        msaa,
-        render_scale,
-        target_fps,
-    );
-    if before.render_distance != now.render_distance {
-        drawn.render_distance = now.render_distance;
-    }
-    if before.clouds != now.clouds {
-        drawn.clouds = now.clouds;
-    }
+    graphics.set_if_neq(now.graphics);
+    render_distance.set_if_neq(now.render_distance);
+    clouds.set_if_neq(now.clouds);
 }
 
 /// What is drawn lower than the ceiling, in words, for the debug overlay: "scale 70%, clouds
@@ -1888,7 +1812,10 @@ mod tests {
             ..ceiling
         };
         assert_eq!(drawn(&app), off);
-        assert_eq!(app.world().resource::<AdaptiveQuality>().level(), 0);
+        assert_eq!(
+            app.world().resource::<AdaptiveQuality>().controller.level(),
+            0
+        );
     }
 
     #[test]
@@ -1906,7 +1833,10 @@ mod tests {
         let now = *app.world().resource::<VideoCeiling>();
         assert_eq!(now.graphics.shaders, ShaderQuality::Medium);
         assert_eq!(drawn(&app), now.0);
-        assert_eq!(app.world().resource::<AdaptiveQuality>().level(), 0);
+        assert_eq!(
+            app.world().resource::<AdaptiveQuality>().controller.level(),
+            0
+        );
         // What the controller does not lower keeps the steps
         lower_to(&mut app, 4);
         let lowered = drawn(&app);
@@ -1915,7 +1845,10 @@ mod tests {
             .graphics
             .brightness = 0.9;
         app.update();
-        assert_eq!(app.world().resource::<AdaptiveQuality>().level(), 4);
+        assert_eq!(
+            app.world().resource::<AdaptiveQuality>().controller.level(),
+            4
+        );
         assert_eq!(drawn(&app).graphics.brightness, 0.9);
         assert_eq!(
             drawn(&app).graphics.render_scale,
@@ -1945,19 +1878,6 @@ mod tests {
         app.update();
         app.update();
         assert_eq!(drawn(&app), ceiling);
-    }
-
-    #[test]
-    fn only_what_changed_is_carried_to_what_is_drawn() {
-        let before = high();
-        let mut now = before;
-        now.graphics.render_scale = 70;
-        // Written by other means, as a test does: kept
-        let mut drawn = before;
-        drawn.graphics.shaders = ShaderQuality::Low;
-        carry_changes(&before, &now, &mut drawn);
-        assert_eq!(drawn.graphics.render_scale, 70);
-        assert_eq!(drawn.graphics.shaders, ShaderQuality::Low);
     }
 
     #[test]

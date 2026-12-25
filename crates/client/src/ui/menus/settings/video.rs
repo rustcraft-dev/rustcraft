@@ -950,7 +950,7 @@ pub(super) fn show_target_fps_note(
     mut notes: Query<&mut Text, With<TargetFpsNote>>,
 ) {
     let lowered = adaptive
-        .filter(|adaptive| adaptive.lowered())
+        .filter(|adaptive| adaptive.controller.lowered())
         .map(|adaptive| adaptive.controller.limit().unwrap_or(Limit::Unknown));
     let note = target_fps_note(ceiling.graphics.target_fps, lowered);
     for mut text in &mut notes {
