@@ -349,24 +349,15 @@ impl Scenery {
         }
     }
 
-    /// Takes away every entry of `pack`, as its mod stopped or another instance takes its place.
-    pub fn clear_pack(&mut self, pack: &str) {
-        if let Some(entries) = self.packs.remove(pack) {
-            self.changes.extend(entries.removals(pack));
-        }
-    }
-
     /// Takes away the entries of the packs `live` does not name.
     pub fn keep_packs(&mut self, live: &[&str]) {
-        let gone: Vec<String> = self
-            .packs
-            .keys()
-            .filter(|pack| !live.contains(&pack.as_str()))
-            .cloned()
-            .collect();
-        for pack in gone {
-            self.clear_pack(&pack);
-        }
+        self.packs.retain(|pack, entries| {
+            let kept = live.contains(&pack.as_str());
+            if !kept {
+                self.changes.extend(entries.removals(pack));
+            }
+            kept
+        });
     }
 
     /// Takes away the marks of the mobs `alive` says are gone.

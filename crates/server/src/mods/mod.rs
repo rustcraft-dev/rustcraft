@@ -65,17 +65,10 @@ use crate::world::data::ServerWorldMap;
 use crate::world::generation::WorldGenerator;
 use crate::world::simulation::LoadedGenerator;
 use crate::world::weather::send_to_players;
-pub use host::{
-    BUILD_ZONES, CELLS_PER_TICK, DROPPED_STACKS_PER_TICK, EFFECT_TICKS, FILL_CELLS,
-    FIND_IN_BOX_CELLS, FIND_IN_BOX_RESULTS, FIND_NEAREST_RADIUS, FLOOD_REMOVE_CELLS, LANG_ARGS,
-    LANG_ARG_BYTES, LANG_KEY_BYTES, LAUNCH_SPEED, LOG_LINES_PER_TICK, LOG_LINE_BYTES,
-    MAP_CELLS_PER_TICK, MARKUP_BYTES, MESSAGES_PER_TICK, SOUND_NAME_BYTES, SOUND_RADIUS,
-    SPAWNS_PER_TICK, TEXT_BYTES, TITLE_BYTES, WORLD_EXTENT,
-};
+use host::block_pos;
+pub use host::{SOUND_RADIUS, TEXT_BYTES, WORLD_EXTENT};
 use network::AnswerKind;
-pub use network::{
-    NetworkHandle, NetworkInstance, PLACE_RETRY_EVERY, PLACE_TRIES, REQUESTS_IN_FLIGHT,
-};
+pub use network::{NetworkHandle, NetworkInstance, PLACE_RETRY_EVERY};
 pub use reload::{check, reload_mods_system, STATES_DIR};
 pub use runtime::reserved_of;
 use runtime::rustcraft::modapi::network::{
@@ -83,7 +76,7 @@ use runtime::rustcraft::modapi::network::{
     LoadedGhost as WitLoadedGhost, NetworkProfile as WitProfile, QueueOutcome,
     SavedGhost as WitSavedGhost,
 };
-use runtime::rustcraft::modapi::types::{self as wit, BlockPos};
+use runtime::rustcraft::modapi::types as wit;
 use runtime::{BlockEvent, Intent, ItemUseEvent, MobUseEvent, MobView, TickEvent, UseEvent};
 pub use runtime::{ModLimits, Runtime};
 use runtime::{Outgoing, Pack, Terrain};
@@ -294,26 +287,15 @@ impl Mods {
         seed: u32,
         settings: &WorldGenSettings,
     ) -> Self {
-        Self::start_with_network(packs_dir, &[], limits, seed, settings)
+        Self::start_on_network(packs_dir, &[], None, limits, seed, settings)
             .expect("no network pack to clash with")
     }
 
     /// `start_with`, and the mods of the network packs `network`, by name and folder, among
     /// those of the packs: a network pack is a pack like the others, but for where it is
     /// (`games/`, never read but by `--network-pack`). Fails when one has the name of a
-    /// pack of the content.
-    pub fn start_with_network(
-        packs_dir: Option<&Path>,
-        network: &[(String, PathBuf)],
-        limits: ModLimits,
-        seed: u32,
-        settings: &WorldGenSettings,
-    ) -> Result<Self, String> {
-        Self::start_on_network(packs_dir, network, None, limits, seed, settings)
-    }
-
-    /// `start_with_network`, on a server of the official network whose link to its hub is
-    /// `hub`: the mods reach it through `network`, from their `init` on.
+    /// pack of the content. On a server of the official network, `hub` is its link to its hub:
+    /// the mods reach it through `network`, from their `init` on.
     pub fn start_on_network(
         packs_dir: Option<&Path>,
         network: &[(String, PathBuf)],
@@ -527,14 +509,14 @@ impl Mods {
         Some(worldgen)
     }
 
-    /// The sky wells of the worldgen mods, as they were loaded or last reloaded: none before
-    /// `worldgen`.
     /// Everything the mods have the clients draw, as the changes that set it: what a player who
     /// joins is sent (`ServerToClientMessage::Scenery`).
     pub fn scenery(&self) -> Vec<shared::messages::SceneryChange> {
         self.scenery.snapshot()
     }
 
+    /// The sky wells of the worldgen mods, as they were loaded or last reloaded: none before
+    /// `worldgen`.
     pub fn sky_wells(&self) -> Vec<SkyWell> {
         self.sky_wells.clone()
     }
@@ -800,11 +782,7 @@ impl Mods {
             }
             views.entry(mob.kind).or_default().push(MobView {
                 id: wit_mob_id(id),
-                position: wit::Vec3 {
-                    x: mob.position.x,
-                    y: mob.position.y,
-                    z: mob.position.z,
-                },
+                position: host::wit_vec3(mob.position),
                 health: mob.max_health().saturating_sub(mob.damage),
                 on_ground: mob.on_ground,
             });
@@ -907,25 +885,17 @@ impl Mods {
             }
         }
         if players {
-            let mut died: Vec<ModEvent> = world_map
+            let mut died: Vec<(PlayerId, Option<PlayerId>)> = world_map
                 .players
                 .values()
                 .filter(|player| player.is_dead() && !self.dead.contains(&player.id))
-                .map(|player| ModEvent::Died {
-                    player: player.id,
-                    killer: killer_of(player),
-                })
+                .map(|player| (player.id, killer_of(player)))
                 .collect();
-            died.sort_by_key(|event| match event {
-                ModEvent::Died { player, .. } => *player,
-                _ => 0,
-            });
-            for event in &died {
-                if let ModEvent::Died { player, .. } = event {
-                    self.dead.insert(*player);
-                }
+            died.sort_unstable();
+            for (player, killer) in died {
+                self.dead.insert(player);
+                events.push(ModEvent::Died { player, killer });
             }
-            events.extend(died);
         } else {
             self.dead.clear();
         }
@@ -1392,14 +1362,6 @@ fn mob_intent(intent: Intent, from: Vec3) -> Option<MobIntent> {
     })
 }
 
-fn block_pos(pos: IVec3) -> BlockPos {
-    BlockPos {
-        x: pos.x,
-        y: pos.y,
-        z: pos.z,
-    }
-}
-
 /// A call of an export of `network`, made of an answer of the hub.
 enum NetworkCall {
     Queue(PlayerId, QueueOutcome),
@@ -1697,9 +1659,7 @@ pub fn flush_system(
     for outgoing in outbox {
         match outgoing {
             Outgoing::Tell { player, text } => {
-                if lobby.players.contains_key(&player) {
-                    server.send_game_message(player, server_chat(text));
-                }
+                send_to_player(&mut server, &lobby, player, server_chat(text));
             }
             Outgoing::Say { bot, text } => {
                 // as a player's message (`handlers::chat_message`): the same rate, the same
@@ -1729,12 +1689,8 @@ pub fn flush_system(
                 title,
                 subtitle,
             } => {
-                if lobby.players.contains_key(&player) {
-                    server.send_game_message(
-                        player,
-                        ServerToClientMessage::ModTitle { title, subtitle },
-                    );
-                }
+                let message = ServerToClientMessage::ModTitle { title, subtitle };
+                send_to_player(&mut server, &lobby, player, message);
             }
             Outgoing::Sidebar {
                 player,
@@ -1744,13 +1700,8 @@ pub fn flush_system(
                 if !lobby.players.contains_key(&player) {
                     continue;
                 }
-                let changed = if lines.is_empty() {
-                    mods.sidebars.remove(&player).is_some()
-                } else {
-                    let sidebar = (title.clone(), lines.clone());
-                    mods.sidebars.insert(player, sidebar.clone()) != Some(sidebar)
-                };
-                if changed {
+                let sidebar = (!lines.is_empty()).then(|| (title.clone(), lines.clone()));
+                if changed(&mut mods.sidebars, player, &sidebar) {
                     server.send_game_message(
                         player,
                         ServerToClientMessage::ModSidebar { title, lines },
@@ -1758,21 +1709,13 @@ pub fn flush_system(
                 }
             }
             Outgoing::ActionBar { player, text } => {
-                if lobby.players.contains_key(&player) {
-                    server.send_game_message(player, ServerToClientMessage::ModActionBar { text });
-                }
+                let message = ServerToClientMessage::ModActionBar { text };
+                send_to_player(&mut server, &lobby, player, message);
             }
             Outgoing::WaitingRoom { player, room } => {
-                if !lobby.players.contains_key(&player) {
-                    continue;
-                }
-                let changed = match &room {
-                    None => mods.waiting_rooms.remove(&player).is_some(),
-                    Some(room) => {
-                        mods.waiting_rooms.insert(player, room.clone()).as_ref() != Some(room)
-                    }
-                };
-                if changed {
+                if lobby.players.contains_key(&player)
+                    && changed(&mut mods.waiting_rooms, player, &room)
+                {
                     server.send_game_message(player, ServerToClientMessage::WaitingRoom(room));
                 }
             }
@@ -2108,7 +2051,7 @@ name = { en = "Extra" }"#,
 
         let lobby = vec![("lobby".to_string(), network.join("lobby"))];
         let mut mods =
-            Mods::start_with_network(Some(&content), &lobby, limits(), 0, &settings).unwrap();
+            Mods::start_on_network(Some(&content), &lobby, None, limits(), 0, &settings).unwrap();
         assert_eq!(
             mods.folders(),
             [
@@ -2128,7 +2071,7 @@ name = { en = "Extra" }"#,
 
         // a network pack never takes the place of a pack of the content
         let clash = vec![("abyss".to_string(), network.join("lobby"))];
-        let error = Mods::start_with_network(Some(&content), &clash, limits(), 0, &settings)
+        let error = Mods::start_on_network(Some(&content), &clash, None, limits(), 0, &settings)
             .err()
             .unwrap();
         assert_eq!(
@@ -2157,9 +2100,15 @@ name = { en = "Extra" }"#,
         let solo = Mods::start(Some(&content), ModLimits::default());
         assert_eq!(names(&solo), ["abyss"]);
         let lobby = vec![("lobby".to_string(), network.join("lobby"))];
-        let on_network =
-            Mods::start_with_network(Some(&content), &lobby, ModLimits::default(), 0, &settings)
-                .unwrap();
+        let on_network = Mods::start_on_network(
+            Some(&content),
+            &lobby,
+            None,
+            ModLimits::default(),
+            0,
+            &settings,
+        )
+        .unwrap();
         assert_eq!(names(&on_network), ["lobby"]);
     }
 

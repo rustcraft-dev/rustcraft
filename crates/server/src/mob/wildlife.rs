@@ -3,7 +3,6 @@
 //! (`WorldGenerator::wild_herds_at`) appearing on the grass of a spot of the ring around it, far
 //! from every player and every bedroll, unless the animals there already reach `ZONE_CAP`.
 
-use bevy::platform::collections::HashMap;
 use std::f32::consts::TAU;
 use std::ops::Range;
 
@@ -12,7 +11,7 @@ use rand::Rng;
 use shared::{
     messages::PlayerId,
     players::Player,
-    world::{ticks::sees_sky, BlockId, ChunkMap, Herd, MobId, ServerMob},
+    world::{ticks::sees_sky, BlockId, ChunkMap, Herd, ServerMob},
 };
 
 use crate::init::ServerTime;
@@ -115,14 +114,7 @@ pub fn wildlife_system(
         let Some(player) = map.players.get(&id) else {
             continue;
         };
-        let herd = herd_back(
-            &map.chunks,
-            &map.players,
-            player,
-            map,
-            &generator.0,
-            &mut rng,
-        );
+        let herd = herd_back(player, map, &generator.0, &mut rng);
         for animal in herd {
             super::add_mob(&mut map.mobs, &mut map.changed_mobs, animal);
         }
@@ -131,13 +123,12 @@ pub fn wildlife_system(
 
 /// The herd that comes back around `player`, if one does.
 fn herd_back(
-    chunks: &ChunkMap,
-    players: &HashMap<PlayerId, Player>,
     player: &Player,
     map: &ServerWorldMap,
     generator: &crate::world::generation::WorldGenerator,
     rng: &mut impl Rng,
 ) -> Vec<ServerMob> {
+    let (chunks, players) = (&map.chunks, &map.players);
     let angle = rng.gen_range(0.0..TAU);
     let distance = rng.gen_range(RETURN_RING);
     let x = (player.position.x + angle.cos() * distance).floor() as i32;
@@ -147,19 +138,18 @@ fn herd_back(
         return Vec::new();
     };
     let spot = floor.as_vec3() + Vec3::new(0.5, 1.0, 0.5);
-    let animals = |mobs: &HashMap<MobId, ServerMob>| -> Vec<Vec3> {
-        mobs.values()
-            .filter(|mob| mob.kind.is_animal())
-            .map(|mob| chunks.globes().nearest(spot, mob.position))
-            .collect()
-    };
     let bedrolls: Vec<Vec3> = map
         .places
         .bedrolls
         .values()
         .map(|bed| chunks.globes().nearest(spot, bed.as_vec3()))
         .collect();
-    let around = animals(&map.mobs);
+    let around: Vec<Vec3> = map
+        .mobs
+        .values()
+        .filter(|mob| mob.kind.is_animal())
+        .map(|mob| chunks.globes().nearest(spot, mob.position))
+        .collect();
     if !may_return_at(
         spot,
         players

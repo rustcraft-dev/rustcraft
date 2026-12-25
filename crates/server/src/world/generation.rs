@@ -3480,11 +3480,7 @@ mod tests {
                     let chunk = generator.generate_chunk(chunk_pos);
                     let caves = generator.caves.carve(chunk_pos * CHUNK_SIZE);
                     for index in 0..CHUNK_SIZE.pow(3) {
-                        let local = IVec3::new(
-                            index / CHUNK_SIZE.pow(2),
-                            index / CHUNK_SIZE % CHUNK_SIZE,
-                            index % CHUNK_SIZE,
-                        );
+                        let local = Chunk::local_pos(index as usize);
                         let column = columns.at(local.x, local.z);
                         let (x, y, z) = (column.x, cy * CHUNK_SIZE + local.y, column.z);
                         let block = chunk.get(local);
@@ -3603,11 +3599,7 @@ mod tests {
                 for cy in -5..=top.div_euclid(CHUNK_SIZE) {
                     let chunk = generator.generate_chunk(IVec3::new(cx, cy, cz));
                     for index in 0..CHUNK_SIZE.pow(3) {
-                        let local = IVec3::new(
-                            index / CHUNK_SIZE.pow(2),
-                            index / CHUNK_SIZE % CHUNK_SIZE,
-                            index % CHUNK_SIZE,
-                        );
+                        let local = Chunk::local_pos(index as usize);
                         let column = columns.at(local.x, local.z);
                         let (x, y, z) = (column.x, cy * CHUNK_SIZE + local.y, column.z);
                         if y > column.height || chunk.get(local).is_some() {

@@ -15,8 +15,7 @@
 //! answers, which `habitants-policy` reads without waiting.
 //!
 //! An instance still starting (202) is asked again by the thread of the request, every
-//! `NetworkHandle::retry_every`, at most `PLACE_TRIES` times and for `PLACE_GIVE_UP`, while its
-//! player is connected.
+//! `NetworkHandle::retry_every`, for `PLACE_GIVE_UP` at most, while its player is connected.
 
 use std::collections::HashMap;
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -40,13 +39,12 @@ use crate::hub::{
 use crate::journal::{heard_as_text, rerunning, Source};
 use crate::network::hub_calls::spawn;
 
-/// How many times a place is asked while its instance starts (202), and how long between two
-/// asks by default, for `PLACE_GIVE_UP` at most, as long as the hub's connect token lasts. A
-/// hub of this version waits for the instance before it answers (up to 5 s), so the asks rarely
-/// wait: an instance that answered just after one waited up to 2 s more before.
-pub const PLACE_TRIES: u32 = 120;
+/// How long between two asks of a place while its instance starts (202), by default. A hub of
+/// this version waits for the instance before it answers (up to 5 s), so the asks rarely wait:
+/// an instance that answered just after one waited up to 2 s more before.
 pub const PLACE_RETRY_EVERY: Duration = Duration::from_millis(500);
-/// How long a place is asked for in all while its instance starts.
+/// How long a place is asked for in all while its instance starts, as long as the hub's connect
+/// token lasts.
 pub const PLACE_GIVE_UP: Duration = Duration::from_secs(60);
 /// How many times a phase, and the results, are sent while the hub cannot be reached.
 const PHASE_TRIES: u32 = 3;
@@ -350,12 +348,9 @@ impl NetworkHandle {
             let _guard = guard;
             let mut told_starting = false;
             let asked = std::time::Instant::now();
-            for _ in 0..PLACE_TRIES {
+            while asked.elapsed() < PLACE_GIVE_UP {
                 if !inner.waits(player, ticket) {
                     return;
-                }
-                if asked.elapsed() >= PLACE_GIVE_UP {
-                    break;
                 }
                 let answer = request_place(&inner.link, account, game.as_deref());
                 if answer != PlaceAnswer::Starting {
@@ -576,7 +571,6 @@ impl NetworkHandle {
     }
 }
 
-/// Sends the phases and the results, in the order they were asked, until the handle is gone.
 /// Reports the habitants of the server to the hub, at once, then when woken and every
 /// [`HABITANTS_EVERY`], keeping the policy it answers, until the handle is gone.
 fn run_habitants(inner: &std::sync::Weak<Inner>, woken: &Receiver<()>) {

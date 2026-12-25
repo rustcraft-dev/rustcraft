@@ -65,11 +65,6 @@ impl PackCapabilities {
         }
     }
 
-    /// Whether the manifest restricts the pack to the capabilities it lists.
-    pub fn is_restricted(&self) -> bool {
-        self.granted.is_some()
-    }
-
     /// Whether the pack may use `capability`.
     pub fn allows(&self, capability: &str) -> bool {
         self.granted
@@ -95,7 +90,6 @@ mod tests {
             PackCapabilities::from_list::<&str>(&[]),
             PackCapabilities::from_list(&["worldgen", "gameplay"]),
         ] {
-            assert!(!caps.is_restricted());
             for capability in KNOWN {
                 assert!(caps.allows(capability), "{capability}");
             }
@@ -105,7 +99,6 @@ mod tests {
     #[test]
     fn a_restricted_pack_has_what_it_lists_and_no_privileged_interface_it_does_not() {
         let caps = PackCapabilities::from_list(&["world", "players", "bots"]);
-        assert!(caps.is_restricted());
         assert!(caps.allows("world"));
         assert!(caps.allows("players"));
         assert!(caps.allows(BOTS));

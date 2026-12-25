@@ -30,9 +30,9 @@ use wasmtime_wasi::{
     WasiView,
 };
 
-use super::host::{Spent, AIR};
+use super::host::{block_pos, ivec, Spent, AIR};
 use super::runtime::rustcraft::modapi::log::Level;
-use super::runtime::rustcraft::modapi::types::{BlockPos, Vec3};
+use super::runtime::rustcraft::modapi::types::Vec3;
 use super::runtime::{
     over_budget, reason_of, source_hash, watch, Runtime, SharedImports, Terrain, Ticker,
     STILL_RUNNING_EPOCHS,
@@ -334,11 +334,7 @@ impl WorldgenMods {
             }
             let (_, store, worldgen) = instances.get_mut(&pack.name).expect("made above");
             let cells = chunk.map_cells(|cell| cell.map_or(AIR, |block| block.id.index() as u16));
-            let at = BlockPos {
-                x: chunk_pos.x,
-                y: chunk_pos.y,
-                z: chunk_pos.z,
-            };
+            let at = block_pos(chunk_pos);
             store.set_epoch_deadline(STILL_RUNNING_EPOCHS);
             store.data_mut().last_error = None;
             store.data_mut().spent = Spent::default();
@@ -549,9 +545,7 @@ impl WorldgenMods {
                 .map(|_| scope.spawn(move || self.instantiate(pack)))
                 .collect();
             let main = self.make_instance(pack).and_then(|(mut store, worldgen)| {
-                let regions = worldgen
-                    .call_init(&mut store)
-                    .map_err(|err| self.init_failure(&err, &mut store))?;
+                let regions = ask(&mut store, "init", |store| worldgen.call_init(store))?;
                 Ok((store, worldgen, regions))
             });
             let helpers: Vec<Result<Instance, String>> = helpers
@@ -579,14 +573,14 @@ impl WorldgenMods {
         let mut well = self.sample_well(&pack, &mut instances)?;
         let (store, worldgen) = &mut instances[0];
         if let Some(well) = well.as_mut() {
-            store.set_epoch_deadline(STILL_RUNNING_EPOCHS);
-            well.veil = ask_veil(worldgen, store)?;
+            // made one the clients draw
+            well.veil = ask(store, "veil", |store| worldgen.call_veil(store))?
+                .map(|veil| normalised(veil.top, veil.bottom, veil.flock));
         }
-        store.set_epoch_deadline(STILL_RUNNING_EPOCHS);
         let zones = ask_zones(worldgen, store)?;
         pack.well = with_zones(well, zones);
-        store.set_epoch_deadline(STILL_RUNNING_EPOCHS);
-        pack.vault = match ask_vault(worldgen, store)?.map(vault_of) {
+        let vault = ask(store, "vault", |store| worldgen.call_vault(store))?;
+        pack.vault = match vault.map(vault_of) {
             Some(Ok(vault)) => Some(vault),
             Some(Err(why)) => {
                 self.tell(format!("Mod {}: its vault left: {why}", pack.name));
@@ -594,15 +588,14 @@ impl WorldgenMods {
             }
             None => None,
         };
-        store.set_epoch_deadline(STILL_RUNNING_EPOCHS);
-        for (index, body) in ask_bodies(worldgen, store)?.into_iter().enumerate() {
+        let bodies = ask(store, "bodies", |store| worldgen.call_bodies(store))?;
+        for (index, body) in bodies.into_iter().enumerate() {
             match declared_of(body) {
                 Ok(body) => pack.bodies.push(body),
                 Err(why) => self.tell(format!("Mod {}: its body {index} left: {why}", pack.name)),
             }
         }
-        store.set_epoch_deadline(STILL_RUNNING_EPOCHS);
-        let declared = ask_solar(worldgen, store)?;
+        let declared = ask(store, "solar", |store| worldgen.call_solar(store))?;
         pack.old_balls = declared.as_ref().map(old_balls_of).unwrap_or_default();
         pack.solar = match declared.map(solar_of) {
             Some(Ok(solar)) => Some(solar),
@@ -714,9 +707,7 @@ impl WorldgenMods {
     /// A new instance of the mod of `pack` whose `init` ran, for this thread.
     fn instantiate(&self, pack: &WorldgenPack) -> Result<(Store<WorldgenState>, Worldgen), String> {
         let (mut store, worldgen) = self.make_instance(pack)?;
-        worldgen
-            .call_init(&mut store)
-            .map_err(|err| self.init_failure(&err, &mut store))?;
+        ask(&mut store, "init", |store| worldgen.call_init(store))?;
         Ok((store, worldgen))
     }
 
@@ -752,12 +743,6 @@ impl WorldgenMods {
         Ok((store, worldgen))
     }
 
-    /// Why the `init` of a worldgen instance failed with `err`.
-    fn init_failure(&self, err: &wasmtime::Error, store: &mut Store<WorldgenState>) -> String {
-        let reason = reason_of(err, store.data_mut().last_error.take());
-        format!("its worldgen init failed: {reason}")
-    }
-
     /// Disables the worldgen mod of `pack`, and tells the operators why, once.
     fn disable(&self, pack: &WorldgenPack, reason: String) {
         if !pack.disabled.swap(true, Ordering::Relaxed) {
@@ -774,13 +759,17 @@ impl WorldgenMods {
     }
 }
 
-/// The veil of a worldgen that has a sky well, made one the clients draw (`normalised`).
-fn ask_veil(worldgen: &Worldgen, store: &mut Store<WorldgenState>) -> Result<Option<Veil>, String> {
-    let veil = worldgen.call_veil(&mut *store).map_err(|err| {
+/// The answer of `call`, a call of the export `what` of a worldgen, or why it failed.
+fn ask<T>(
+    store: &mut Store<WorldgenState>,
+    what: &str,
+    call: impl FnOnce(&mut Store<WorldgenState>) -> wasmtime::Result<T>,
+) -> Result<T, String> {
+    store.set_epoch_deadline(STILL_RUNNING_EPOCHS);
+    call(store).map_err(|err| {
         let reason = reason_of(&err, store.data_mut().last_error.take());
-        format!("its worldgen veil failed: {reason}")
-    })?;
-    Ok(veil.map(|veil| normalised(veil.top, veil.bottom, veil.flock)))
+        format!("its worldgen {what} failed: {reason}")
+    })
 }
 
 /// The sky well of a pack, `well`, with the zones it declares: those of a pack that lowered no
@@ -797,10 +786,7 @@ fn with_zones(well: Option<SkyWell>, zones: Vec<Zone>) -> Option<SkyWell> {
 /// The zones of a worldgen (`Zone`), in its order, each with its heights in
 /// order.
 fn ask_zones(worldgen: &Worldgen, store: &mut Store<WorldgenState>) -> Result<Vec<Zone>, String> {
-    let zones = worldgen.call_zones(&mut *store).map_err(|err| {
-        let reason = reason_of(&err, store.data_mut().last_error.take());
-        format!("its worldgen zones failed: {reason}")
-    })?;
+    let zones = ask(store, "zones", |store| worldgen.call_zones(store))?;
     Ok(zones
         .into_iter()
         .map(|zone| Zone {
@@ -822,39 +808,6 @@ fn ask_zones(worldgen: &Worldgen, store: &mut Store<WorldgenState>) -> Result<Ve
             }),
         })
         .collect())
-}
-
-/// The vault of a worldgen, if it declares one.
-fn ask_vault(
-    worldgen: &Worldgen,
-    store: &mut Store<WorldgenState>,
-) -> Result<Option<WorldgenVault>, String> {
-    worldgen.call_vault(&mut *store).map_err(|err| {
-        let reason = reason_of(&err, store.data_mut().last_error.take());
-        format!("its worldgen vault failed: {reason}")
-    })
-}
-
-/// The bodies a worldgen declares, in its order.
-fn ask_bodies(
-    worldgen: &Worldgen,
-    store: &mut Store<WorldgenState>,
-) -> Result<Vec<WorldgenBody>, String> {
-    worldgen.call_bodies(&mut *store).map_err(|err| {
-        let reason = reason_of(&err, store.data_mut().last_error.take());
-        format!("its worldgen bodies failed: {reason}")
-    })
-}
-
-/// The solar system a worldgen declares, if any.
-fn ask_solar(
-    worldgen: &Worldgen,
-    store: &mut Store<WorldgenState>,
-) -> Result<Option<WorldgenSolar>, String> {
-    worldgen.call_solar(&mut *store).map_err(|err| {
-        let reason = reason_of(&err, store.data_mut().last_error.take());
-        format!("its worldgen solar failed: {reason}")
-    })
 }
 
 /// The engine's vault of the mod API's `vault`, or why it is nonsense: its void not above its
@@ -1103,10 +1056,6 @@ impl HostMonotonicClock for StoppedClock {
     }
 }
 
-fn ivec(pos: BlockPos) -> IVec3 {
-    IVec3::new(pos.x, pos.y, pos.z)
-}
-
 /// Writes in `chunk` the cells of `answer` whose number is not that of `cells`, the chunk's as
 /// it was: the block of the number facing front, or air. Returns how many numbers were of no
 /// block, whose cells are left as they were.
@@ -1117,12 +1066,7 @@ fn write_back(chunk: &mut Chunk, cells: &[u16], answer: &[u16]) -> usize {
         if old == new {
             continue;
         }
-        let index = index as i32;
-        let local = IVec3::new(
-            index / (CHUNK_SIZE * CHUNK_SIZE),
-            index / CHUNK_SIZE % CHUNK_SIZE,
-            index % CHUNK_SIZE,
-        );
+        let local = Chunk::local_pos(index);
         if new == AIR {
             chunk.remove(local);
         } else if usize::from(new) < blocks {
@@ -1142,15 +1086,10 @@ fn write_back(chunk: &mut Chunk, cells: &[u16], answer: &[u16]) -> usize {
 /// for up and down.
 fn write_facings(chunk: &mut Chunk, facings: &[CellFacing]) {
     for &CellFacing { cell, facing } in facings {
-        let index = i32::from(cell);
-        if index >= CHUNK_SIZE.pow(3) {
+        if i32::from(cell) >= CHUNK_SIZE.pow(3) {
             continue;
         }
-        let local = IVec3::new(
-            index / (CHUNK_SIZE * CHUNK_SIZE),
-            index / CHUNK_SIZE % CHUNK_SIZE,
-            index % CHUNK_SIZE,
-        );
+        let local = Chunk::local_pos(usize::from(cell));
         let Some(block) = chunk.get(local).copied() else {
             continue;
         };
@@ -1172,16 +1111,11 @@ fn write_facings(chunk: &mut Chunk, facings: &[CellFacing]) {
 fn write_levels(chunk: &mut Chunk, levels: &[LiquidLevel]) -> usize {
     let mut wrong = 0;
     for &LiquidLevel { cell, level } in levels {
-        let index = i32::from(cell);
-        if index >= CHUNK_SIZE.pow(3) {
+        if i32::from(cell) >= CHUNK_SIZE.pow(3) {
             wrong += 1;
             continue;
         }
-        let local = IVec3::new(
-            index / (CHUNK_SIZE * CHUNK_SIZE),
-            index / CHUNK_SIZE % CHUNK_SIZE,
-            index % CHUNK_SIZE,
-        );
+        let local = Chunk::local_pos(usize::from(cell));
         let liquid = chunk
             .get(local)
             .filter(|block| Liquid::of(block.id).is_some())
@@ -1198,6 +1132,7 @@ fn write_levels(chunk: &mut Chunk, levels: &[LiquidLevel]) -> usize {
 
 #[cfg(test)]
 mod tests {
+    use super::super::runtime::rustcraft::modapi::types::BlockPos;
     use super::*;
 
     #[test]

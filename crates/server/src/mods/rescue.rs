@@ -3,6 +3,8 @@
 //! A game instance tells the hub its round ends, so that the queue sends it no one, and sends
 //! its players to a lobby. A lobby has nowhere better to send them: its mod starts again.
 
+use std::path::Path;
+
 use bevy::log::info;
 use rustcraft_protocol::api::NetworkPhase;
 use shared::TICKS_PER_SECOND;
@@ -38,14 +40,14 @@ impl Mods {
             .network
             .iter()
             .find(|(name, _)| self.is_disabled(name))
-            .map(|(name, _)| name.clone());
-        let Some(pack) = disabled else {
+            .cloned();
+        let Some((pack, dir)) = disabled else {
             self.rescue.ask_at = None;
             return;
         };
         match hub.instance() {
             NetworkInstance::Game(_) => self.empty_game(&hub, &pack, world_map),
-            NetworkInstance::Lobby => self.restart_lobby(&pack, world_map),
+            NetworkInstance::Lobby => self.restart_lobby(&pack, &dir, world_map),
         }
     }
 
@@ -80,7 +82,7 @@ impl Mods {
     /// Starts the mod `pack` of this lobby again, from its `init`, unless it did
     /// [`RESTARTS`] times lately. The bots and the mobs of the instance before go: the new one,
     /// which does not know them, brings its own, and gets the players as they came.
-    fn restart_lobby(&mut self, pack: &str, world_map: &mut ServerWorldMap) {
+    fn restart_lobby(&mut self, pack: &str, dir: &Path, world_map: &mut ServerWorldMap) {
         let now = self.now;
         let restarts = &mut self.rescue.restarts;
         restarts.retain(|&at| at + RESTARTS_WITHIN > now);
@@ -88,9 +90,6 @@ impl Mods {
             return;
         }
         restarts.push(now);
-        let Some((_, dir)) = self.network.iter().find(|(name, _)| name == pack).cloned() else {
-            return;
-        };
         for bot in world_map.bots.ids() {
             crate::bots::remove(world_map, bot);
         }
@@ -100,7 +99,7 @@ impl Mods {
             world_map.mobs.remove(&mob);
             world_map.changed_mobs.remove(&mob);
         }
-        match self.reload_pack(pack, &dir, world_map, true) {
+        match self.reload_pack(pack, dir, world_map, true) {
             Ok(_) => {
                 info!("Mod {pack} started again");
                 self.mark_events(&mut world_map.mod_events);

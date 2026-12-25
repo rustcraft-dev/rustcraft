@@ -27,7 +27,7 @@ use super::runtime::rustcraft::modapi::{
     terrain, types, world,
 };
 use super::runtime::{HostState, Outgoing, SharedImports};
-use super::HallPlinth;
+use super::{wit_mob_id, HallPlinth};
 use crate::world::data::ServerWorldMap;
 use rustcraft_protocol::api::{is_course_id, is_game_id, GameResult, NetworkPhase, RESULT_STATS};
 use shared::messages::{
@@ -77,8 +77,6 @@ pub const FILL_CELLS: u64 = 32_768;
 /// The cells of the saved maps a pack may place and reset in one tick (`maps.place`,
 /// `maps.reset`): each call spends the cells of its map's box.
 pub const MAP_CELLS_PER_TICK: u32 = 1 << 21;
-/// The fastest a launch leaves a player, in blocks per second (`Player::launch`).
-pub use shared::players::LAUNCH_SPEED;
 /// The longest an effect of `add-effect` and a recharge of `set-cooldown` last, in ticks: an
 /// hour.
 pub const EFFECT_TICKS: u32 = 72_000;
@@ -374,6 +372,11 @@ pub(super) fn block_pos(pos: IVec3) -> BlockPos {
     }
 }
 
+/// The id of an account a mod gives as text.
+fn parse_account(account: &str) -> Result<uuid::Uuid, String> {
+    uuid::Uuid::parse_str(account).map_err(|_| format!("{account} is not the uuid of an account"))
+}
+
 /// The point `at` as the contract carries it.
 pub(super) fn wit_vec3(at: Vec3) -> WitVec3 {
     WitVec3 {
@@ -562,11 +565,7 @@ macro_rules! shared_imports {
             fn place_on_ball(&mut self, ground: Sheets, x: i32, z: i32) -> terrain::BallPlace {
                 let sheets = super::worldgen::sheets_of(ground);
                 let place = |way: bevy::math::DVec3, scale: f64| terrain::BallPlace {
-                    way: WitVec3 {
-                        x: way.x as f32,
-                        y: way.y as f32,
-                        z: way.z as f32,
-                    },
+                    way: wit_vec3(way.as_vec3()),
                     scale: scale as f32,
                 };
                 if sheets.check().is_err() {
@@ -1296,11 +1295,10 @@ impl players::Host for HostState {
     }
 
     fn position(&mut self, player: PlayerId) -> Option<WitVec3> {
-        self.world.players.get(&player).map(|p| WitVec3 {
-            x: p.position.x,
-            y: p.position.y,
-            z: p.position.z,
-        })
+        self.world
+            .players
+            .get(&player)
+            .map(|p| wit_vec3(p.position))
     }
 
     fn nearest(&mut self, from: WitVec3, radius: f32) -> Option<PlayerId> {
@@ -1722,11 +1720,7 @@ impl players::Host for HostState {
 
     fn look(&mut self, player: PlayerId) -> Option<WitVec3> {
         let forward = self.world.players.get(&player)?.camera_transform.forward();
-        Some(WitVec3 {
-            x: forward.x,
-            y: forward.y,
-            z: forward.z,
-        })
+        Some(wit_vec3(*forward))
     }
 
     fn open_trade(
@@ -2068,10 +2062,7 @@ impl mobs::Host for HostState {
         let mob = ServerMob::new(kind, ServerMob::standing_at(kind, feet.x, feet.y, feet.z));
         let world = &mut self.world;
         let id = crate::mob::add_mob(&mut world.mobs, &mut world.changed_mobs, mob);
-        Some(types::MobId {
-            hi: (id >> 64) as u64,
-            lo: id as u64,
-        })
+        Some(wit_mob_id(id))
     }
 
     fn remove(&mut self, mob: types::MobId) {
@@ -2092,11 +2083,7 @@ impl mobs::Host for HostState {
 
     fn position(&mut self, mob: types::MobId) -> Option<WitVec3> {
         let at = self.world.mobs.get(&mob_id(mob))?.position;
-        Some(WitVec3 {
-            x: at.x,
-            y: at.y,
-            z: at.z,
-        })
+        Some(wit_vec3(at))
     }
 
     fn touched_by(&mut self, mob: types::MobId) -> Option<(PlayerId, u32)> {
@@ -2137,11 +2124,7 @@ impl mobs::Host for HostState {
 
     fn hatched(&mut self, mob: types::MobId) -> Option<WitVec3> {
         let at = self.world.mobs.get(&mob_id(mob))?.hatched?;
-        Some(WitVec3 {
-            x: at.x,
-            y: at.y,
-            z: at.z,
-        })
+        Some(wit_vec3(at))
     }
 
     fn summon_boss(&mut self, at: WitVec3) -> Option<types::MobId> {
@@ -2151,10 +2134,7 @@ impl mobs::Host for HostState {
             return None;
         }
         let id = crate::mob::boss::summon(&mut self.world, has_lair, feet)?;
-        Some(types::MobId {
-            hi: (id >> 64) as u64,
-            lo: id as u64,
-        })
+        Some(wit_mob_id(id))
     }
 
     fn launch_fireball(
@@ -2177,10 +2157,7 @@ impl mobs::Host for HostState {
             return None;
         }
         let id = crate::mob::fireball::launch(&mut self.world, owner, at, velocity, life);
-        Some(types::MobId {
-            hi: (id >> 64) as u64,
-            lo: id as u64,
-        })
+        Some(wit_mob_id(id))
     }
 
     fn fireball(&mut self, mob: types::MobId) -> Option<mobs::FireballFlight> {
@@ -2190,11 +2167,7 @@ impl mobs::Host for HostState {
             FireballState::Burst(at) => (at, true),
         };
         Some(mobs::FireballFlight {
-            at: WitVec3 {
-                x: at.x,
-                y: at.y,
-                z: at.z,
-            },
+            at: wit_vec3(at),
             burst,
         })
     }
@@ -2638,15 +2611,11 @@ impl network::Host for HostState {
     ) -> Result<(), String> {
         self.require(NETWORK)?;
         let handle = self.network()?.clone();
-        let account_of = |account: &str| {
-            uuid::Uuid::parse_str(account)
-                .map_err(|_| format!("{account} is not the uuid of an account"))
-        };
         let mut results = results
             .into_iter()
             .map(|result| {
                 Ok(GameResult {
-                    account: account_of(&result.account)?,
+                    account: parse_account(&result.account)?,
                     placement: result.placement,
                     won: result.won,
                     score: result.score,
@@ -2665,7 +2634,7 @@ impl network::Host for HostState {
             if !named {
                 return Err(format!("{} is not the name of a stat", stat.name));
             }
-            let account = account_of(&stat.account)?;
+            let account = parse_account(&stat.account)?;
             let result = results
                 .iter_mut()
                 .find(|result| result.account == account)
@@ -2714,8 +2683,7 @@ impl network::Host for HostState {
         if !is_course_id(&course) {
             return Err(format!("{course} is not the id of a course"));
         }
-        let account = uuid::Uuid::parse_str(&account)
-            .map_err(|_| format!("{account} is not the uuid of an account"))?;
+        let account = parse_account(&account)?;
         let (ghost, _) = self
             .world
             .ghosts
@@ -2731,12 +2699,7 @@ impl network::Host for HostState {
         if !is_course_id(&course) {
             return Err(format!("{course} is not the id of a course"));
         }
-        let account = account
-            .map(|account| {
-                uuid::Uuid::parse_str(&account)
-                    .map_err(|_| format!("{account} is not the uuid of an account"))
-            })
-            .transpose()?;
+        let account = account.as_deref().map(parse_account).transpose()?;
         handle.load_ghost(&self.pack, course, account)
     }
 
@@ -2867,12 +2830,7 @@ impl ghosts::Host for HostState {
         start_tick: i32,
         options: ghosts::PlayOptions,
     ) -> Option<u64> {
-        if !self.granted(GHOSTS) || !self.spent.spend(Quota::Messages) {
-            return None;
-        }
-        self.world
-            .ghosts
-            .play(&viewers, ghost, start_tick, options.color)
+        self.play_at_speed(viewers, ghost, start_tick, options, 1.0)
     }
 
     /// As `play`; a speed not finite plays at 1.
@@ -2975,11 +2933,7 @@ mod tests {
         put(&mut state, at(0, 3, 0), BlockId::Glass);
         put(&mut state, at(0, 0, -2), BlockId::Dirt);
         put(&mut state, at(30, 0, 0), BlockId::Sand);
-        let from = WitVec3 {
-            x: 0.5,
-            y: 0.5,
-            z: 0.5,
-        };
+        let from = wit_vec3(Vec3::new(0.5, 0.5, 0.5));
         let find = |state: &mut HostState, radius, blocks: &[BlockId]| {
             let blocks = blocks.iter().copied().map(number).collect();
             world::Host::find_nearest(state, from, radius, blocks).map(ivec)
@@ -3130,11 +3084,7 @@ mod tests {
             min: at(-16, -16, -16),
             max: at(31, 31, 31),
         };
-        let from = WitVec3 {
-            x: 0.5,
-            y: 0.5,
-            z: 0.5,
-        };
+        let from = wit_vec3(Vec3::new(0.5, 0.5, 0.5));
         let start = std::time::Instant::now();
 
         let found = world::Host::find_in_box(&mut state, area, blocks.clone(), 1024);
@@ -3219,21 +3169,9 @@ mod tests {
     #[test]
     fn a_spawn_or_a_drop_at_a_nan_or_in_unloaded_ground_does_nothing() {
         let mut state = state();
-        let nan = WitVec3 {
-            x: f32::NAN,
-            y: 1.0,
-            z: 1.0,
-        };
-        let unloaded = WitVec3 {
-            x: 1000.5,
-            y: 1.0,
-            z: 1.0,
-        };
-        let here = WitVec3 {
-            x: 1.5,
-            y: 1.0,
-            z: 1.5,
-        };
+        let nan = wit_vec3(Vec3::new(f32::NAN, 1.0, 1.0));
+        let unloaded = wit_vec3(Vec3::new(1000.5, 1.0, 1.0));
+        let here = wit_vec3(Vec3::new(1.5, 1.0, 1.5));
         let stone = ItemId::Stone.index() as u16;
 
         for at in [nan, unloaded] {
@@ -3253,11 +3191,7 @@ mod tests {
     fn a_mod_spawns_a_guardian_but_never_the_boss() {
         let mut state = state();
         let kind = |name| content().mob_named(name).expect("a mob").index() as u16;
-        let here = WitVec3 {
-            x: 1.5,
-            y: 1.0,
-            z: 1.5,
-        };
+        let here = wit_vec3(Vec3::new(1.5, 1.0, 1.5));
         assert!(mobs::Host::spawn(&mut state, kind("ember_mother"), here).is_none());
         let king = mobs::Host::spawn(&mut state, kind("hollow_king"), here).unwrap();
         let health = mobs::Host::health(&mut state, king).unwrap();
@@ -3269,11 +3203,7 @@ mod tests {
     fn a_mod_pins_a_mob_and_unpins_it() {
         let mut state = state();
         let kind = |name| content().mob_named(name).expect("a mob").index() as u16;
-        let here = WitVec3 {
-            x: 1.5,
-            y: 1.0,
-            z: 1.5,
-        };
+        let here = wit_vec3(Vec3::new(1.5, 1.0, 1.5));
         let host = mobs::Host::spawn(&mut state, kind("librarian"), here).unwrap();
         assert!(mobs::Host::pin(&mut state, host, true));
         assert!(state.world.mobs[&mob_id(host)].pinned);
@@ -3353,11 +3283,7 @@ mod tests {
     fn a_player_rides_a_minecart_once_and_not_a_sheep() {
         let mut state = state();
         let kind = |name| content().mob_named(name).expect("a mob").index() as u16;
-        let here = WitVec3 {
-            x: 1.5,
-            y: 1.0,
-            z: 1.5,
-        };
+        let here = wit_vec3(Vec3::new(1.5, 1.0, 1.5));
         let cart = mobs::Host::spawn(&mut state, kind("minecart"), here).unwrap();
         let sheep = mobs::Host::spawn(&mut state, kind("sheep"), here).unwrap();
         let player = Player::new(
@@ -3384,11 +3310,7 @@ mod tests {
     #[test]
     fn a_sound_of_a_nan_is_not_sent_and_its_volume_is_finite() {
         let mut state = state();
-        let at = WitVec3 {
-            x: 1.0,
-            y: 2.0,
-            z: 3.0,
-        };
+        let at = wit_vec3(Vec3::new(1.0, 2.0, 3.0));
         for volume in [f32::NAN, f32::INFINITY, 2.0, -1.0] {
             client::Host::play_sound(&mut state, "ui/depth".into(), at, volume);
         }
@@ -3423,11 +3345,7 @@ mod tests {
             );
         }
         state.world.players.insert(1, player);
-        let here = WitVec3 {
-            x: 1.5,
-            y: 1.0,
-            z: 1.5,
-        };
+        let here = wit_vec3(Vec3::new(1.5, 1.0, 1.5));
         let stone = ItemId::Stone.index() as u16;
         let long = "é".repeat(1000);
 
@@ -3478,7 +3396,7 @@ mod tests {
     fn fill_and_copy_write_loaded_cells_within_their_box_and_the_quota_of_the_tick() {
         let mut state = state();
         let stone = number(BlockId::Stone);
-        // 8 cells, 2 of them past the loaded chunks (x below -16): 6 written
+        // 8 cells, 4 of them past the loaded chunks (x below -16): 4 written
         assert_eq!(
             world::Host::fill(&mut state, region(at(-15, 0, 0), at(-18, 1, 0)), stone),
             4
@@ -3594,7 +3512,7 @@ mod tests {
         assert_eq!(state.world.players[&1].velocity, Vec3::new(0.0, 10.0, 0.0));
         assert!(!state.world.players[&1].on_ground);
         players::Host::launch(&mut state, 1, v(1e9, 0.0, 0.0));
-        assert!(state.world.players[&1].velocity.length() <= LAUNCH_SPEED + 1e-3);
+        assert!(state.world.players[&1].velocity.length() <= shared::players::LAUNCH_SPEED + 1e-3);
         players::Host::launch(&mut state, 1, v(f32::NAN, 0.0, 0.0));
         assert!(state.world.players[&1].velocity.is_finite());
 
@@ -3813,15 +3731,7 @@ mod tests {
         state.capabilities = PackCapabilities::from_list(&["world", "players"]);
 
         assert_eq!(
-            bots::Host::spawn(
-                &mut state,
-                "Ada".into(),
-                WitVec3 {
-                    x: 0.5,
-                    y: 1.0,
-                    z: 0.5
-                }
-            ),
+            bots::Host::spawn(&mut state, "Ada".into(), wit_vec3(Vec3::new(0.5, 1.0, 0.5))),
             None
         );
         assert!(state.world.bots.ids().is_empty());
@@ -3837,16 +3747,10 @@ mod tests {
 
         state.capabilities = PackCapabilities::from_list(&["gameplay"]);
         assert!(ghosts::Host::record_start(&mut state, 1));
-        assert!(bots::Host::spawn(
-            &mut state,
-            "Ada".into(),
-            WitVec3 {
-                x: 0.5,
-                y: 1.0,
-                z: 0.5
-            }
-        )
-        .is_some());
+        assert!(
+            bots::Host::spawn(&mut state, "Ada".into(), wit_vec3(Vec3::new(0.5, 1.0, 0.5)))
+                .is_some()
+        );
     }
 
     #[test]
@@ -3918,11 +3822,7 @@ mod tests {
             min: at(-32, -32, -32),
             max: at(31, 31, 31),
         };
-        let from = WitVec3 {
-            x: -20.5,
-            y: 0.5,
-            z: -20.5,
-        };
+        let from = wit_vec3(Vec3::new(-20.5, 0.5, -20.5));
         let median = |run: &mut dyn FnMut()| {
             let mut samples: Vec<f64> = (0..50)
                 .map(|_| {

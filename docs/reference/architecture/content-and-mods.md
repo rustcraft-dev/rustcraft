@@ -60,7 +60,7 @@ to write one: `docs/MODS.md`; the design: `docs/rfcs/wasm-mods.md`.
 - **Network packs** (`games/<pack>/`): the maps and games of the official network,
   packs with a `mod/` and its `gameplay.wasm` and `worldgen.wasm` but no content (Decision 6).
   They are never read but by `--network-pack <pack>` (repeatable, `init::ServerOptions`), whose
-  folders `Mods::start_with_network` adds to those of the content's packs, in the order of all
+  folders `Mods::start_on_network` adds to those of the content's packs, in the order of all
   their names; a network pack named like a pack of the content stops the server. Nothing watches
   them: `/reload` reloads them. `just build-mods` builds them with the others.
 - **The runtime** (`runtime.rs`): one `wasmtime::Engine` per server (no async, epoch

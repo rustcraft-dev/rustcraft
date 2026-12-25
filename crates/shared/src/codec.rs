@@ -494,22 +494,12 @@ mod tests {
         use super::super::wire_chunks;
         use crate::messages::{ServerToClientMessage, WorldUpdate};
         use crate::world::{BlockData, BlockDirection, BlockId, Chunk, HeldCells};
-        use crate::{game_message_to_payload, payload_to_game_message, CHUNK_SIZE};
+        use crate::{game_message_to_payload, payload_to_game_message};
         use bevy::math::IVec3;
         use std::collections::HashMap;
 
         fn block(id: BlockId) -> BlockData {
             BlockData::new(id, BlockDirection::Front)
-        }
-
-        /// The local position of the cell `index`, as `Chunk::index` orders them.
-        fn local(index: usize) -> IVec3 {
-            let index = index as i32;
-            IVec3::new(
-                index / (CHUNK_SIZE * CHUNK_SIZE),
-                index / CHUNK_SIZE % CHUNK_SIZE,
-                index % CHUNK_SIZE,
-            )
         }
 
         /// One of 512 kinds of blocks, told apart by their state.
@@ -529,7 +519,7 @@ mod tests {
         fn layered() -> Chunk {
             let mut chunk = Chunk::new();
             for index in 0..4096 {
-                let pos = local(index);
+                let pos = Chunk::local_pos(index);
                 match pos.y {
                     0..4 => chunk.set(pos, block(BlockId::Stone)),
                     4..7 => chunk.set(pos, block(BlockId::Dirt)),
@@ -551,7 +541,7 @@ mod tests {
         fn wide() -> Chunk {
             let mut chunk = Chunk::new();
             for i in 0..300 {
-                chunk.set(local(i * 13), kind(i));
+                chunk.set(Chunk::local_pos(i * 13), kind(i));
             }
             chunk
         }
@@ -562,7 +552,7 @@ mod tests {
             // air and 255 kinds of blocks
             let mut full = Chunk::new();
             for i in 0..255 {
-                full.set(local(i * 16), kind(i));
+                full.set(Chunk::local_pos(i * 16), kind(i));
             }
             assert!(
                 matches!(full.held_cells(), HeldCells::Paletted { palette, .. } if palette.len() == 256)
@@ -668,7 +658,7 @@ mod tests {
         fn hilly(seed: usize) -> Chunk {
             let mut chunk = Chunk::new();
             for index in 0..4096 {
-                let pos = local(index);
+                let pos = Chunk::local_pos(index);
                 let height = 6 + ((pos.x * 7 + pos.z * 3 + seed as i32) % 9);
                 let scatter = (index + seed * 977).wrapping_mul(2_654_435_761) % 4096;
                 let id = match pos.y {
@@ -721,7 +711,7 @@ mod tests {
             });
             let chunk = &read(&bytes).unwrap()[&IVec3::ZERO];
             assert_eq!(chunk.iter().count(), 1);
-            assert_eq!(chunk.get(local(5)), Some(&block(BlockId::Stone)));
+            assert_eq!(chunk.get(Chunk::local_pos(5)), Some(&block(BlockId::Stone)));
         }
 
         /// `indices` as bytes, as `wire_chunks` writes them.

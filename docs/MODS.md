@@ -311,9 +311,10 @@ tick, at the end of the simulation (`mods::network_system`), to the export that 
 `QueueOutcome` is `Sent`, `Starting`, `Full` or `Failed(why)`. When the hub gives a place, the
 host sends the player there itself (`PendingTransfers`, with the hub's connect token): the mod
 sees neither an address nor a token, and is told `Sent`. When the instance still starts (202),
-the host is told `Starting` once, and asks again by itself every 2 seconds, 30 times at most
-(`PLACE_TRIES`), while the player is connected; then `queue_result` comes once more, with how it
-ended (`Failed("no instance was ready in time")` past the tries). A place is asked once at a time
+the host is told `Starting` once, and asks again by itself every 500 ms, for 60 seconds at most
+(`PLACE_RETRY_EVERY`, `PLACE_GIVE_UP`), while the player is connected; then `queue_result` comes
+once more, with how it ended (`Failed("no instance was ready in time")` past that). A place is
+asked once at a time
 per player: another `queue` waits for the last `queue_result`. A player who leaves is forgotten:
 its request stops, and nothing is told. The phases and the results go in order through one
 worker, sent again while the hub cannot be reached (3 and 5 times); a 409 `already_reported` is

@@ -192,7 +192,7 @@ impl Chunk {
     }
 
     /// The local position of a cell index. Inverse of `index` for `index < CHUNK_VOLUME`.
-    fn local_pos(index: usize) -> IVec3 {
+    pub fn local_pos(index: usize) -> IVec3 {
         let index = index as i32;
         IVec3::new(
             index / (CHUNK_SIZE * CHUNK_SIZE),

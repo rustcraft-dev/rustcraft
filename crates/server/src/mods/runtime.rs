@@ -1068,8 +1068,6 @@ impl Pack {
         told
     }
 
-    /// The verdicts of the results waiting in the outbox, taken out of it
-    /// (`Mods::take_verdicts`).
     pub(super) fn take_replays(&mut self) -> Vec<(PlayerId, Option<shared::messages::ReplayView>)> {
         let outbox = &mut self.store.get().data_mut().outbox;
         let mut replays = Vec::new();
@@ -1083,6 +1081,8 @@ impl Pack {
         replays
     }
 
+    /// The verdicts of the results waiting in the outbox, taken out of it
+    /// (`Mods::take_verdicts`).
     pub(super) fn take_verdicts(&mut self) -> Vec<(PlayerId, shared::messages::RoundVerdict)> {
         let outbox = &mut self.store.get().data_mut().outbox;
         let mut verdicts = Vec::new();
@@ -1164,7 +1164,6 @@ fn mob_named_by_think(number: u16) -> Result<Kind, String> {
     Ok(kind)
 }
 
-/// A hash of the bytes of a `gameplay.wasm` or a `worldgen.wasm`, to tell whether it changed.
 /// The compiled code of the components compiled in this process, by [`compiled_key`]: a server
 /// started again (a world opened again, a game of the bench) does not compile its mods again.
 /// The oldest first, at most [`CACHED_IN_MEMORY`].
@@ -1312,8 +1311,7 @@ pub(super) fn source_hash(bytes: &[u8]) -> u64 {
     hasher.finish()
 }
 
-/// Why a call that failed with `err` failed, from the panic the mod logged when there is one:
-/// `None` when it was interrupted, having run past its deadline.
+/// Why a call that failed with `err` failed, from the panic the mod logged when there is one.
 fn trap_reason(err: &wasmtime::Error, state: &mut HostState) -> String {
     reason_of(err, state.last_error.take())
 }
