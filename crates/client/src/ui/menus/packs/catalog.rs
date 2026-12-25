@@ -153,7 +153,8 @@ impl Catalog {
     }
 
     /// Turns the entry `id` of `manifest` on or off. A locked entry stays on. The packs on stay
-    /// in the order they load, and the rules of the moves of a module off are turned off.
+    /// in the order they load. The rules of the moves of a module turned off are turned off, and
+    /// those of a module turned on are what its experience starts with.
     pub fn set_on(&self, manifest: &mut WorldManifest, id: &str, on: bool) {
         let Some(entry) = self.entry(id) else {
             return;
@@ -161,6 +162,7 @@ impl Catalog {
         if entry.locked {
             return;
         }
+        let before = ActiveFeatures::from_manifest(manifest);
         if entry.pack {
             match manifest.packs.iter_mut().find(|pack| pack.id == id) {
                 Some(pack) => pack.enabled = on,
@@ -175,7 +177,22 @@ impl Catalog {
         } else {
             manifest.modules.insert(id.to_string(), on);
         }
-        ActiveFeatures::from_manifest(manifest).apply_module_gates_to_rules(&mut manifest.rules);
+        let features = ActiveFeatures::from_manifest(manifest);
+        if on && !before.is_enabled(id) {
+            let preset = self.preset_rules(&features);
+            let mut without = preset;
+            before.apply_module_gates_to_rules(&mut without);
+            for rule in WorldRules::NAMES {
+                if preset.get(rule) != without.get(rule) {
+                    manifest.rules.set(rule, true);
+                }
+            }
+            if id == ids::COMBAT {
+                // not that of the experience: Classic asks for the classic blows
+                manifest.rules.combat = WorldRules::default().combat;
+            }
+        }
+        features.apply_module_gates_to_rules(&mut manifest.rules);
     }
 
     /// Puts the packs of `manifest` in the order they load, when they can all be on together.
@@ -336,6 +353,7 @@ fn pack_entry(pack: &DiscoveredPack) -> Entry {
 mod tests {
 
     use super::*;
+    use shared::features::OFFICIAL_MODULES;
 
     fn catalog() -> Catalog {
         let data = shared::paths::source_assets();
@@ -361,6 +379,33 @@ mod tests {
         assert!(!manifest.rules.gliding);
         catalog.set_on(&mut manifest, ids::CORE, false);
         assert!(is_on(&manifest, ids::CORE), "the core stays on");
+    }
+
+    #[test]
+    fn a_module_turned_off_then_on_again_gets_its_rules_back() {
+        let catalog = catalog();
+        for experience in &catalog.experiences {
+            let made = catalog.manifest_of(experience);
+            for module in OFFICIAL_MODULES {
+                if !is_on(&made, module) {
+                    continue;
+                }
+                let mut manifest = made.clone();
+                catalog.set_on(&mut manifest, module, false);
+                catalog.set_on(&mut manifest, module, true);
+                assert_eq!(manifest.rules, made.rules, "{} {module}", experience.id);
+            }
+        }
+    }
+
+    #[test]
+    fn a_module_added_to_an_experience_without_it_works() {
+        let catalog = catalog();
+        let mut manifest = catalog.manifest_of(catalog.experience("classic").unwrap());
+        for module in OFFICIAL_MODULES {
+            catalog.set_on(&mut manifest, module, true);
+        }
+        assert_eq!(manifest.rules, WorldRules::default());
     }
 
     #[test]
