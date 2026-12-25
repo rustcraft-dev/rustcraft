@@ -1394,16 +1394,9 @@ mod tests {
     fn friends_in_a_solo_world_have_the_rights_of_any_server() {
         let host = shared::SoloHost::new(1);
         let mut config = GameServerConfig {
-            world_name: "w".into(),
-            is_solo: true,
             solo_host: Some(host.clone()),
-            saves: None,
             max_render_distance: 32,
-            max_players: shared::MAX_PLAYERS,
-            new_world: Default::default(),
-            auth: Default::default(),
-            content: Default::default(),
-            mods: Default::default(),
+            ..crate::testing::config("w", true)
         };
         assert!(config.is_owner(1));
         assert!(!config.is_owner(2));

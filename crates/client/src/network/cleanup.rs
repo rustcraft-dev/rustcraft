@@ -306,8 +306,8 @@ mod tests {
     use shared::messages::PlayerSpawnEvent;
     use shared::messages::{AuthRegisterRequest, ServerToClientMessage};
     use shared::{
-        get_shared_renet_config, GameFolderPaths, GameServerConfig, PROTOCOL_HASH,
-        STC_AUTH_CHANNEL, STC_CHUNK_DATA_CHANNEL,
+        get_shared_renet_config, GameFolderPaths, PROTOCOL_HASH, STC_AUTH_CHANNEL,
+        STC_CHUNK_DATA_CHANNEL,
     };
     use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
     use std::path::PathBuf;
@@ -373,18 +373,7 @@ mod tests {
                 server::acquire_local_ephemeral_udp_socket(IpAddr::V4(Ipv4Addr::LOCALHOST))
                     .unwrap();
             let addr = socket.local_addr().unwrap();
-            let config = GameServerConfig {
-                world_name: name.to_string(),
-                is_solo: true,
-                solo_host: None,
-                saves: None,
-                max_render_distance: shared::DEFAULT_MAX_RENDER_DISTANCE,
-                max_players: shared::MAX_PLAYERS,
-                new_world: Default::default(),
-                auth: Default::default(),
-                content: Default::default(),
-                mods: Default::default(),
-            };
+            let config = server::testing::config(name, true);
             let server = std::thread::spawn(move || server::init(socket, config, paths));
 
             let mut app = App::new();

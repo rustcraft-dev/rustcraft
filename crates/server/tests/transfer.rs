@@ -9,7 +9,7 @@ use shared::messages::{
 };
 use shared::{
     game_message_to_payload, get_shared_renet_config, payload_to_game_message,
-    ChannelResolvableExt, GameFolderPaths, GameServerConfig, ModSource, ServerAuth, PROTOCOL_HASH,
+    ChannelResolvableExt, GameFolderPaths, PROTOCOL_HASH,
 };
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::thread;
@@ -43,18 +43,7 @@ fn start_server(world_name: &str, ops: &str) -> (tempfile::TempDir, SocketAddr) 
     let socket =
         server::acquire_local_ephemeral_udp_socket(IpAddr::V4(Ipv4Addr::LOCALHOST)).unwrap();
     let addr = socket.local_addr().unwrap();
-    let config = GameServerConfig {
-        world_name: world_name.to_string(),
-        is_solo: false,
-        solo_host: None,
-        saves: None,
-        max_render_distance: shared::DEFAULT_MAX_RENDER_DISTANCE,
-        max_players: shared::MAX_PLAYERS,
-        new_world: Default::default(),
-        auth: ServerAuth::Offline,
-        content: Default::default(),
-        mods: ModSource::Off,
-    };
+    let config = server::testing::config(world_name, false);
     thread::spawn(move || server::init(socket, config, paths).unwrap());
     (tmp, addr)
 }

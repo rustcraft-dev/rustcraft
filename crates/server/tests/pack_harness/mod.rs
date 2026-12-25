@@ -492,16 +492,9 @@ pub fn known_mobs(inbox: &[ServerToClientMessage]) -> HashMap<MobId, ServerMob> 
 /// A solo server of the world `world`, which reads its content files and runs no mod.
 pub fn solo_config(world: &str) -> GameServerConfig {
     GameServerConfig {
-        world_name: world.to_string(),
-        is_solo: true,
-        solo_host: None,
-        saves: None,
         max_render_distance: 2,
-        max_players: shared::MAX_PLAYERS,
-        new_world: Default::default(),
-        auth: Default::default(),
         content: ContentSource::Files,
-        mods: ModSource::Off,
+        ..server::testing::config(world, true)
     }
 }
 

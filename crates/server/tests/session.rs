@@ -840,18 +840,7 @@ fn corrupt_world_file_stops_the_server_without_touching_it() {
     let socket =
         server::acquire_local_ephemeral_udp_socket(IpAddr::V4(Ipv4Addr::LOCALHOST)).unwrap();
     server::testing::generation_at_full_priority();
-    let config = GameServerConfig {
-        world_name: WORLD_NAME.to_string(),
-        is_solo: true,
-        solo_host: None,
-        saves: None,
-        max_render_distance: shared::DEFAULT_MAX_RENDER_DISTANCE,
-        max_players: shared::MAX_PLAYERS,
-        new_world: Default::default(),
-        auth: Default::default(),
-        content: Default::default(),
-        mods: Default::default(),
-    };
+    let config = server::testing::config(WORLD_NAME, true);
 
     let err = server::init(socket, config, paths).unwrap_err();
 

@@ -71,6 +71,23 @@ pub fn realtime_tick(app: &App) -> u64 {
     app.world().resource::<RealtimeTick>().0
 }
 
+/// The configuration of a server of the world `world_name` that runs no mod, everything else at its
+/// default.
+pub fn config(world_name: &str, is_solo: bool) -> GameServerConfig {
+    GameServerConfig {
+        world_name: world_name.to_string(),
+        is_solo,
+        solo_host: None,
+        saves: None,
+        max_render_distance: shared::DEFAULT_MAX_RENDER_DISTANCE,
+        max_players: shared::MAX_PLAYERS,
+        new_world: Default::default(),
+        auth: Default::default(),
+        content: Default::default(),
+        mods: Default::default(),
+    }
+}
+
 fn app_stepping(world_map: ServerWorldMap, time: u64, step: Duration) -> App {
     let mut app = App::new();
     app.add_plugins(TimePlugin)
@@ -78,18 +95,7 @@ fn app_stepping(world_map: ServerWorldMap, time: u64, step: Duration) -> App {
         .insert_resource(Time::<Fixed>::from_duration(REALTIME_TICK))
         .insert_resource(RenetServer::new(shared::get_shared_renet_config()))
         .insert_resource(ServerLobby::default())
-        .insert_resource(GameServerConfig {
-            world_name: world_map.name.clone(),
-            is_solo: false,
-            solo_host: None,
-            saves: None,
-            max_render_distance: shared::DEFAULT_MAX_RENDER_DISTANCE,
-            max_players: shared::MAX_PLAYERS,
-            new_world: Default::default(),
-            auth: Default::default(),
-            content: Default::default(),
-            mods: Default::default(),
-        })
+        .insert_resource(config(&world_map.name, false))
         .insert_resource(GameFolderPaths {
             game_folder_path: "/nonexistent/game".into(),
             assets_folder_path: "/nonexistent/assets".into(),

@@ -20,7 +20,7 @@ use bevy::{
     text::TextLayoutInfo,
     ui::{ComputedNode, InteractionDisabled, Selected},
 };
-use shared::{GameFolderPaths, GameServerConfig};
+use shared::GameFolderPaths;
 
 use super::harness::{scaled, Harness, Options, SCREEN, SERVER, STARTUP};
 use super::helpers::{ctrl, is_in, main_menu_with};
@@ -377,18 +377,7 @@ fn the_keyboard_alone_adds_a_server_sees_it_online_and_joins() {
         game_folder_path: server_folder.path().to_path_buf(),
         assets_folder_path: server_folder.path().join("assets"),
     };
-    let config = GameServerConfig {
-        world_name: "dedicated".to_string(),
-        is_solo: false,
-        solo_host: None,
-        saves: None,
-        max_render_distance: shared::DEFAULT_MAX_RENDER_DISTANCE,
-        max_players: shared::MAX_PLAYERS,
-        new_world: Default::default(),
-        auth: Default::default(),
-        content: Default::default(),
-        mods: Default::default(),
-    };
+    let config = server::testing::config("dedicated", false);
     let (stopped, server_error) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         if let Err(error) = server::init_with_status(socket, status, config, paths) {

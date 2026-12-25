@@ -1256,18 +1256,7 @@ mod tests {
 
         let err = init(
             UdpSocket::bind("127.0.0.1:0").unwrap(),
-            GameServerConfig {
-                world_name: "w".into(),
-                is_solo: true,
-                solo_host: None,
-                saves: None,
-                max_render_distance: shared::DEFAULT_MAX_RENDER_DISTANCE,
-                max_players: shared::MAX_PLAYERS,
-                new_world: Default::default(),
-                auth: Default::default(),
-                content: Default::default(),
-                mods: Default::default(),
-            },
+            crate::testing::config("w", true),
             GameFolderPaths {
                 game_folder_path: tmp.path().into(),
                 assets_folder_path: tmp.path().into(),

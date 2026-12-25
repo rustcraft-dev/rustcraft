@@ -1220,18 +1220,7 @@ mod tests {
             .insert_resource(TimeUpdateStrategy::ManualDuration(update))
             .insert_resource(RenetServer::new(shared::get_shared_renet_config()))
             .insert_resource(ServerLobby::default())
-            .insert_resource(GameServerConfig {
-                world_name: "w".into(),
-                is_solo: true,
-                solo_host: None,
-                saves: None,
-                max_render_distance: shared::DEFAULT_MAX_RENDER_DISTANCE,
-                max_players: shared::MAX_PLAYERS,
-                new_world: Default::default(),
-                auth: Default::default(),
-                content: Default::default(),
-                mods: Default::default(),
-            })
+            .insert_resource(crate::testing::config("w", true))
             .insert_resource(GameFolderPaths {
                 game_folder_path: folder.join("game"),
                 assets_folder_path: folder.join("assets"),
