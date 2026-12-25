@@ -92,17 +92,6 @@
 		flex-direction: column;
 		gap: 16px;
 	}
-	.tiles {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-		gap: 12px;
-	}
-	.columns {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 16px;
-		align-items: flex-start;
-	}
 	.columns :global(.grow) {
 		flex: 1 1 360px;
 		min-width: 0;

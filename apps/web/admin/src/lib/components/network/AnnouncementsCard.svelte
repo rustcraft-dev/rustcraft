@@ -116,6 +116,7 @@
 			<span>Text</span>
 			<input
 				id="announcement-text"
+				class="plain-input"
 				bind:this={textInput}
 				bind:value={text}
 				maxlength={MAX_LENGTH}
@@ -127,12 +128,12 @@
 		</label>
 		<label class="field">
 			<span>Starts</span>
-			<input type="datetime-local" bind:value={startsAt} />
+			<input class="plain-input" type="datetime-local" bind:value={startsAt} />
 			<span class="faint">Now when empty</span>
 		</label>
 		<label class="field">
 			<span>Ends</span>
-			<input type="datetime-local" bind:value={endsAt} />
+			<input class="plain-input" type="datetime-local" bind:value={endsAt} />
 			<span class="faint">Until stopped when empty</span>
 		</label>
 		<div class="submit">
@@ -198,14 +199,6 @@
 	}
 	.wide {
 		flex: 1 1 100%;
-	}
-	.field input {
-		height: 32px;
-		padding: 0 8px;
-		border: 2px solid var(--line-strong);
-		border-radius: 0;
-		background: var(--inset);
-		color: var(--fg);
 	}
 	.submit {
 		padding-bottom: 22px;

@@ -632,12 +632,6 @@
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 	}
-	.columns {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 16px;
-		align-items: flex-start;
-	}
 	.main-col {
 		flex: 3 1 560px;
 		min-width: 0;

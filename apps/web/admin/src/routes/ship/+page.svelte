@@ -730,12 +730,6 @@
 		font-size: var(--size-detail);
 		color: var(--faint);
 	}
-	.columns {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 16px;
-		align-items: flex-start;
-	}
 	.wide {
 		flex: 2 1 520px;
 		min-width: 0;

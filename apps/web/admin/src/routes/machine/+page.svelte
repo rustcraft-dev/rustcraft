@@ -609,12 +609,6 @@
 		flex-wrap: wrap;
 		gap: 8px;
 	}
-	.columns {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 16px;
-		align-items: flex-start;
-	}
 	.col {
 		flex: 1 1 440px;
 		min-width: 0;

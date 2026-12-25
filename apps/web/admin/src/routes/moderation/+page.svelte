@@ -486,30 +486,12 @@
 {/if}
 
 <style>
-	.tiles {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-		gap: 12px;
-	}
-	.columns {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 16px;
-		align-items: flex-start;
-	}
 	.main {
 		flex: 3 1 520px;
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
-	}
-	.side {
-		flex: 2 1 320px;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
 	}
 	.case-list {
 		display: flex;

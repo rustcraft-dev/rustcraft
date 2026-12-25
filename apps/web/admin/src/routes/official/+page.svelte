@@ -596,19 +596,6 @@
 		gap: 8px;
 		margin-left: auto;
 	}
-	.columns {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 16px;
-		align-items: flex-start;
-	}
-	.main {
-		flex: 3 1 560px;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-	}
 	.side {
 		flex: 1 1 280px;
 		min-width: 0;

@@ -148,7 +148,7 @@
 				<label class="visually-hidden" for="publish-note">Note</label>
 				<input
 					id="publish-note"
-					class="note"
+					class="plain-input note"
 					placeholder="What changes, in a few words"
 					maxlength="200"
 					bind:value={note}
@@ -216,12 +216,6 @@
 	}
 	.note {
 		flex: 1 1 16rem;
-		height: 32px;
-		padding: 0 8px;
-		border: 2px solid var(--line-strong);
-		border-radius: 0;
-		background: var(--inset);
-		color: var(--fg);
 		min-width: 0;
 	}
 	textarea {

@@ -179,12 +179,6 @@
 </div>
 
 <style>
-	.columns {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 16px;
-		align-items: flex-start;
-	}
 	.wide {
 		flex: 1 1 440px;
 		min-width: 0;

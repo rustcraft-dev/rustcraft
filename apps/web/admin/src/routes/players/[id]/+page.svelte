@@ -1165,12 +1165,6 @@
 		background: var(--surface-2);
 		color: var(--fg-2);
 	}
-	.columns {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 16px;
-		align-items: flex-start;
-	}
 	.column {
 		flex: 2 1 320px;
 		min-width: 0;

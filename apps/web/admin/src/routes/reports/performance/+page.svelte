@@ -247,17 +247,6 @@
 {/if}
 
 <style>
-	.tiles {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-		gap: 12px;
-	}
-	.columns {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 16px;
-		align-items: flex-start;
-	}
 	.columns :global(.wide) {
 		flex: 3 1 520px;
 		min-width: 0;

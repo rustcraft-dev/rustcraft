@@ -354,6 +354,34 @@ code {
 	grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
 }
 
+.tiles {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+	gap: 12px;
+}
+
+/* Two columns, one under the other when narrow */
+.columns {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 16px;
+	align-items: flex-start;
+}
+:where(.columns) > .main {
+	flex: 3 1 560px;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+}
+:where(.columns) > .side {
+	flex: 2 1 320px;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+}
+
 .stat .label {
 	color: var(--muted);
 	font-size: 0.8125rem;
@@ -570,6 +598,41 @@ td .reason {
 	flex: 0 1 180px;
 }
 
+/* Plain fields, without ui-sdk, and the small form of a few numbers to set */
+
+.plain-input,
+.settings-form input {
+	height: 32px;
+	padding: 0 8px;
+	border: 2px solid var(--line-strong);
+	border-radius: 0;
+	background: var(--inset);
+	color: var(--fg);
+}
+.settings-form {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+.settings-form label {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+.settings-form label span {
+	color: var(--fg-2);
+}
+.settings-form input {
+	width: 7em;
+	font-family: var(--mono);
+}
+.settings-form .form-actions {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+}
+
 /* Buttons: ui-sdk's and ours (.btn, src/lib/ui/Button.svelte), square and beveled */
 
 :is(.btn, [data-slot='button'], [data-slot='dialog-close'], [data-slot='alert-dialog-close'], [data-slot='popover-trigger'], [data-slot='menu-trigger']) {
@@ -633,7 +696,8 @@ td .reason {
 	min-height: 32px;
 	padding: 0 10px;
 	font-size: 0.8125rem;
-}:is(.btn, [data-slot='button']):is([disabled], [data-disabled], [aria-disabled='true']) {
+}
+:is(.btn, [data-slot='button']):is([disabled], [data-disabled], [aria-disabled='true']) {
 	border-color: var(--line);
 	box-shadow: none;
 	background: var(--surface-2);

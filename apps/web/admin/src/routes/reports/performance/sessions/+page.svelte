@@ -61,6 +61,7 @@
 				<label>
 					<span>{filter.label}</span>
 					<select
+						class="plain-input"
 						value={filters[filter.key]}
 						onchange={(event) => setQuery({ [filter.key]: event.currentTarget.value })}
 					>
@@ -158,13 +159,7 @@
 		color: var(--muted);
 	}
 	.filters select {
-		height: 32px;
 		max-width: 22ch;
-		padding: 0 8px;
-		border: 2px solid var(--line-strong);
-		border-radius: 0;
-		background: var(--inset);
-		color: var(--fg);
 	}
 	.gpu {
 		max-width: 22ch;

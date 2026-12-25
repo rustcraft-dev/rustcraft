@@ -196,7 +196,7 @@
 			<div class="side">
 				<Panel title="Population">
 					{#if editing}
-						<form class="factor-form" onsubmit={saveFactor}>
+						<form class="settings-form" onsubmit={saveFactor}>
 							<label>
 								<span>Factor</span>
 								<input
@@ -267,29 +267,7 @@
 		color: var(--fg);
 	}
 	.tiles {
-		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-		gap: 12px;
-	}
-	.columns {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 16px;
-		align-items: flex-start;
-	}
-	.main {
-		flex: 3 1 560px;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-	}
-	.side {
-		flex: 2 1 320px;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
 	}
 	.sub {
 		font-weight: 400;
@@ -300,34 +278,5 @@
 		font-size: 13px;
 		color: var(--fg-2);
 		margin: 0 0 10px;
-	}
-	.factor-form {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-	}
-	.factor-form label {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
-	}
-	.factor-form label span {
-		color: var(--fg-2);
-	}
-	.factor-form input {
-		width: 7em;
-		height: 32px;
-		padding: 0 8px;
-		border: 2px solid var(--line-strong);
-		border-radius: 0;
-		background: var(--inset);
-		color: var(--fg);
-		font-family: var(--mono);
-	}
-	.form-actions {
-		display: flex;
-		gap: 8px;
-		align-items: center;
 	}
 </style>

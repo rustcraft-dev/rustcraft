@@ -148,6 +148,7 @@
 						<td>
 							<label class="switch">
 								<input
+									class="plain-input"
 									type="checkbox"
 									role="switch"
 									checked={game.enabled}
@@ -182,18 +183,18 @@
 				<DialogDescription>Saved to the draft of the configuration; publish it to use it.</DialogDescription>
 				<label class="field">
 					<span>Name</span>
-					<input bind:value={editing.name} maxlength="40" required />
+					<input class="plain-input" bind:value={editing.name} maxlength="40" required />
 					{#if problem('name')}<span class="form-error">{problem('name')}</span>{/if}
 				</label>
 				<div class="pair">
 					<label class="field">
 						<span>Fewest players</span>
-						<input type="number" min="1" max="64" step="1" required bind:value={editing.min_players} />
+						<input class="plain-input" type="number" min="1" max="64" step="1" required bind:value={editing.min_players} />
 						{#if problem('min_players')}<span class="form-error">{problem('min_players')}</span>{/if}
 					</label>
 					<label class="field">
 						<span>Most players</span>
-						<input type="number" min="1" max="64" step="1" required bind:value={editing.max_players} />
+						<input class="plain-input" type="number" min="1" max="64" step="1" required bind:value={editing.max_players} />
 						{#if problem('max_players')}<span class="form-error">{problem('max_players')}</span>{/if}
 					</label>
 				</div>
@@ -204,6 +205,7 @@
 							<label class="field" title={reward.hint}>
 								<span>{reward.label}</span>
 								<input
+									class="plain-input"
 									type="number"
 									min="0"
 									max="1000"
@@ -266,12 +268,6 @@
 		font-size: 0.875rem;
 	}
 	input {
-		height: 32px;
-		padding: 0 8px;
-		border: 2px solid var(--line-strong);
-		border-radius: 0;
-		background: var(--inset);
-		color: var(--fg);
 		min-width: 0;
 	}
 </style>

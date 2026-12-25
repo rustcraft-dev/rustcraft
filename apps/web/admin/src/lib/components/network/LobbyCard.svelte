@@ -124,6 +124,7 @@
 					<label>
 						<span>Without a player</span>
 						<input
+							class="plain-input"
 							type="number"
 							min={sleep.idle_bounds[0] / 60}
 							max={sleep.idle_bounds[1] / 60}
@@ -135,6 +136,7 @@
 					<label>
 						<span>Round over</span>
 						<input
+							class="plain-input"
 							type="number"
 							min={sleep.ending_grace_bounds[0]}
 							max={sleep.ending_grace_bounds[1]}
@@ -178,11 +180,5 @@
 	}
 	input[type='number'] {
 		width: 6em;
-		height: 32px;
-		padding: 0 8px;
-		border: 2px solid var(--line-strong);
-		border-radius: 0;
-		background: var(--inset);
-		color: var(--fg);
 	}
 </style>

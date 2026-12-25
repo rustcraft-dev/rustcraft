@@ -383,7 +383,7 @@
 					{/snippet}
 					{#if editing}
 						{@const bounds = data.limits.bounds}
-						<form class="limits-form" onsubmit={saveLimits}>
+						<form class="settings-form" onsubmit={saveLimits}>
 							<label>
 								<span>Invites at once</span>
 								<input type="number" required min={bounds.max_sessions[0]} max={bounds.max_sessions[1]} step="1" bind:value={form.max_sessions} />
@@ -516,29 +516,7 @@
 		color: var(--muted);
 	}
 	.tiles {
-		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-		gap: 12px;
-	}
-	.columns {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 16px;
-		align-items: flex-start;
-	}
-	.main {
-		flex: 3 1 560px;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-	}
-	.side {
-		flex: 2 1 320px;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
 	}
 	.host {
 		font-weight: 600;
@@ -587,35 +565,6 @@
 		margin: 0;
 		font-family: var(--mono);
 		font-size: 13px;
-	}
-	.limits-form {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-	}
-	.limits-form label {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
-	}
-	.limits-form label span {
-		color: var(--fg-2);
-	}
-	.limits-form input {
-		width: 7em;
-		height: 32px;
-		padding: 0 8px;
-		border: 2px solid var(--line-strong);
-		border-radius: 0;
-		background: var(--inset);
-		color: var(--fg);
-		font-family: var(--mono);
-	}
-	.form-actions {
-		display: flex;
-		gap: 8px;
-		align-items: center;
 	}
 	.grow {
 		flex: 1;

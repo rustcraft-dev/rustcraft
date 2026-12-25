@@ -219,11 +219,11 @@
 			<form class="give" onsubmit={give}>
 				<label>
 					<span>Player</span>
-					<input bind:this={nameInput} bind:value={username} required maxlength="32" autocomplete="off" placeholder="username" />
+					<input class="plain-input" bind:this={nameInput} bind:value={username} required maxlength="32" autocomplete="off" placeholder="username" />
 				</label>
 				<label>
 					<span>Role</span>
-					<select bind:value={role}>
+					<select class="plain-input" bind:value={role}>
 						<option value="moderator">Moderator</option>
 						<option value="host">Realm creator</option>
 						<option value="admin">Admin</option>
@@ -232,7 +232,7 @@
 				{#if role === 'host'}
 					<label>
 						<span>Realms</span>
-						<input type="number" min="1" max={MAX_QUOTA} step="1" required bind:value={quota} />
+						<input class="plain-input" type="number" min="1" max={MAX_QUOTA} step="1" required bind:value={quota} />
 					</label>
 				{/if}
 				<Button type="submit" variant="primary">Give</Button>
@@ -449,12 +449,6 @@
 	.session-what {
 		font-size: 12px;
 	}
-	.columns {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 16px;
-		align-items: flex-start;
-	}
 	.main {
 		flex: 3 1 520px;
 		min-width: 0;
@@ -532,11 +526,6 @@
 	.give input,
 	.give select {
 		height: 34px;
-		padding: 0 8px;
-		border: 2px solid var(--line-strong);
-		border-radius: 0;
-		background: var(--inset);
-		color: var(--fg);
 	}
 	.give input[type='number'] {
 		width: 6em;
