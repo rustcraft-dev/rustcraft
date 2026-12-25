@@ -111,22 +111,16 @@ pub fn spawn_jetpack_fuel_gauge(
         children![
             (
                 DampenersText,
-                Text::new(dampeners_text(false, "")),
-                TextFont {
-                    font: assets.load(FONT_PATH).into(),
-                    font_size: px(theme::font_s()).into(),
-                    ..default()
-                },
-                TextColor(theme::ok()),
-                TextShadow {
-                    offset: Vec2::splat(2.0),
-                    color: theme::bevel_lo(),
-                },
+                theme::shadowed_text(
+                    &assets.load(FONT_PATH),
+                    &dampeners_text(false, ""),
+                    theme::font_s(),
+                    theme::ok()
+                ),
                 Node {
                     margin: UiRect::right(px(theme::space_xs() / 2.0)),
                     ..default()
                 },
-                Pickable::IGNORE,
             ),
             (
                 ImageNode::new(assets.load(JETPACK_PATH)),

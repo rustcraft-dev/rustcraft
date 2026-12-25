@@ -198,10 +198,7 @@ pub fn spawn_plate(
             },
             TextColor(colour),
             BaseColour(colour),
-            TextShadow {
-                offset: Vec2::splat(2.0),
-                color: theme::bevel_lo(),
-            },
+            theme::text_shadow(2.0),
             TextLayout::default().with_no_wrap(),
         )
     };

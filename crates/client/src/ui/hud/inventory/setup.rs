@@ -379,18 +379,8 @@ fn spawn_hotbar(parent: &mut ChildSpawnerCommands, atlas: &AtlasWrapper, font: &
             // Over the row, centred; shown by `show_selected_item_name`
             bar.spawn((
                 HotbarItemName::default(),
-                Text::new(""),
-                TextFont {
-                    font: font.clone().into(),
-                    font_size: px(theme::font_m()).into(),
-                    ..default()
-                },
-                TextColor(theme::text()),
+                theme::shadowed_text(font, "", theme::font_m(), theme::text()),
                 TextLayout::justify(Justify::Center),
-                TextShadow {
-                    offset: Vec2::splat(2.0),
-                    color: theme::bevel_lo(),
-                },
                 Node {
                     position_type: PositionType::Absolute,
                     left: px(0.),
@@ -400,7 +390,6 @@ fn spawn_hotbar(parent: &mut ChildSpawnerCommands, atlas: &AtlasWrapper, font: &
                     ..default()
                 },
                 Visibility::Hidden,
-                Pickable::IGNORE,
             ));
             // Over the name, the line of a mod (`action_bar`)
             bar.spawn(crate::ui::hud::action_bar::action_bar_line(font.clone()));

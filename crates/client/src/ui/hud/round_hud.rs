@@ -52,22 +52,7 @@ pub fn spawn_series_line(
     series: &RoundSeriesView,
     font: &Handle<Font>,
 ) {
-    let text = |text: &str, size: f32, color: Color| {
-        (
-            Text::new(text),
-            TextFont {
-                font: font.clone().into(),
-                font_size: px(size).into(),
-                ..default()
-            },
-            TextColor(color),
-            TextShadow {
-                offset: Vec2::splat(2.0),
-                color: theme::bevel_lo(),
-            },
-            Pickable::IGNORE,
-        )
-    };
+    let text = |text: &str, size: f32, color: Color| theme::shadowed_text(font, text, size, color);
     let line = commands
         .spawn((
             Node {
@@ -184,22 +169,8 @@ pub fn draw_round_hud(
             continue;
         };
         let font = assets.load(FONT_PATH);
-        let text = |text: &str, size: f32, color: Color| {
-            (
-                Text::new(text),
-                TextFont {
-                    font: font.clone().into(),
-                    font_size: px(size).into(),
-                    ..default()
-                },
-                TextColor(color),
-                TextShadow {
-                    offset: Vec2::splat(2.0),
-                    color: theme::bevel_lo(),
-                },
-                Pickable::IGNORE,
-            )
-        };
+        let text =
+            |text: &str, size: f32, color: Color| theme::shadowed_text(&font, text, size, color);
         let row = commands
             .spawn((
                 Node {

@@ -376,6 +376,29 @@ pub fn sunken_border() -> BorderColor {
     }
 }
 
+/// The shadow that keeps a text read over any ground.
+pub fn text_shadow(offset: f32) -> TextShadow {
+    TextShadow {
+        offset: Vec2::splat(offset),
+        color: bevel_lo(),
+    }
+}
+
+/// A text over the world, with its shadow, which the pointer ignores.
+pub fn shadowed_text(font: &Handle<Font>, text: &str, size: f32, color: Color) -> impl Bundle {
+    (
+        Text::new(text),
+        TextFont {
+            font: font.clone().into(),
+            font_size: px(size).into(),
+            ..default()
+        },
+        TextColor(color),
+        text_shadow(2.0),
+        Pickable::IGNORE,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

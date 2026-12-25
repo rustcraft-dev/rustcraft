@@ -130,10 +130,7 @@ pub fn draw_sidebar(
                 Text::new(if text.is_empty() { " " } else { text }),
                 font.clone(),
                 TextColor(color),
-                TextShadow {
-                    offset: Vec2::splat(2.0),
-                    color: theme::bevel_lo(),
-                },
+                theme::text_shadow(2.0),
                 Pickable::IGNORE,
             )
         };

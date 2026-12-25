@@ -94,11 +94,7 @@ pub fn update_effects_column(
     }
     *shown = Shown(Some(column), wanted);
     commands.entity(column).despawn_related::<Children>();
-    let font = TextFont {
-        font: assets.load(FONT_PATH).into(),
-        font_size: px(theme::font_s()).into(),
-        ..default()
-    };
+    let font = assets.load(FONT_PATH);
     for effect in effects {
         let frame = if effect.kind.is_beneficial() {
             theme::ok()
@@ -137,15 +133,11 @@ pub fn update_effects_column(
                     3 => "III ".into(),
                     _ => "IV ".into(),
                 };
-                row.spawn((
-                    Text::new(format!("{level}{}", time_left(effect.seconds_left()))),
-                    font.clone(),
-                    TextColor(theme::text()),
-                    TextShadow {
-                        offset: Vec2::splat(2.0),
-                        color: theme::bevel_lo(),
-                    },
-                    Pickable::IGNORE,
+                row.spawn(theme::shadowed_text(
+                    &font,
+                    &format!("{level}{}", time_left(effect.seconds_left())),
+                    theme::font_s(),
+                    theme::text(),
                 ));
             })
             .id();

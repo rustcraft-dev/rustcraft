@@ -264,22 +264,7 @@ fn spawn_round_results(
     series: Option<&RoundSeriesView>,
 ) {
     let font: Handle<Font> = assets.load(FONT_PATH);
-    let text = |text: &str, size: f32, color: Color| {
-        (
-            Text::new(text),
-            TextFont {
-                font: font.clone().into(),
-                font_size: px(size).into(),
-                ..default()
-            },
-            TextColor(color),
-            TextShadow {
-                offset: Vec2::splat(2.0),
-                color: theme::bevel_lo(),
-            },
-            Pickable::IGNORE,
-        )
-    };
+    let text = |text: &str, size: f32, color: Color| theme::shadowed_text(&font, text, size, color);
     let (verdict, color) = verdict(view.verdict);
     let root = commands
         .spawn((
@@ -495,22 +480,8 @@ pub fn show_round_progress(
         return;
     };
     let font: Handle<Font> = assets.load(FONT_PATH);
-    let text = |text: String, size: f32, color: Color| {
-        (
-            Text::new(text),
-            TextFont {
-                font: font.clone().into(),
-                font_size: px(size).into(),
-                ..default()
-            },
-            TextColor(color),
-            TextShadow {
-                offset: Vec2::splat(2.0),
-                color: theme::bevel_lo(),
-            },
-            Pickable::IGNORE,
-        )
-    };
+    let text =
+        |text: String, size: f32, color: Color| theme::shadowed_text(&font, &text, size, color);
     let level = LevelProgress::of(progress.xp_before);
     commands
         .entity(section)

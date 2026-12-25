@@ -61,19 +61,13 @@ pub fn spawn_sleep_veil(mut commands: Commands, assets: Res<AssetServer>) {
         .id();
     commands.spawn((
         LeaveBedHint,
-        Text::new(tr("hud.sleep.leave")),
-        TextFont {
-            font: assets.load(FONT_PATH).into(),
-            font_size: px(18.).into(),
-            ..default()
-        },
-        TextColor(theme::text()),
-        TextShadow {
-            offset: Vec2::splat(2.0),
-            color: theme::bevel_lo(),
-        },
+        theme::shadowed_text(
+            &assets.load(FONT_PATH),
+            tr("hud.sleep.leave"),
+            18.,
+            theme::text(),
+        ),
         Visibility::Hidden,
-        Pickable::IGNORE,
         ChildOf(veil),
     ));
 }

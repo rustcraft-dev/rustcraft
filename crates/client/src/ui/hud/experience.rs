@@ -93,18 +93,13 @@ pub fn spawn_experience_bar(
             ),
             (
                 LevelText,
-                Text::new(""),
-                TextFont {
-                    font: assets.load(crate::ui::assets::FONT_PATH).into(),
-                    font_size: px(theme::font_m()).into(),
-                    ..default()
-                },
-                TextColor(theme::experience_hi()),
+                theme::shadowed_text(
+                    &assets.load(crate::ui::assets::FONT_PATH),
+                    "",
+                    theme::font_m(),
+                    theme::experience_hi()
+                ),
                 TextLayout::justify(Justify::Center),
-                TextShadow {
-                    offset: Vec2::splat(2.0),
-                    color: theme::bevel_lo(),
-                },
                 Node {
                     position_type: PositionType::Absolute,
                     left: px(0.),
@@ -112,7 +107,6 @@ pub fn spawn_experience_bar(
                     bottom: percent(100.),
                     ..default()
                 },
-                Pickable::IGNORE,
             )
         ],
     ));

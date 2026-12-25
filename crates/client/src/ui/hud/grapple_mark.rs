@@ -163,10 +163,7 @@ pub fn spawn_grapple_mark(mut commands: Commands, assets: Res<AssetServer>) {
                 ..default()
             },
             TextColor(theme::text()),
-            TextShadow {
-                offset: Vec2::splat(1.0),
-                color: theme::bevel_lo(),
-            },
+            theme::text_shadow(1.0),
             TextLayout::default().with_no_wrap(),
             Node {
                 position_type: PositionType::Absolute,

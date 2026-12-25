@@ -111,18 +111,7 @@ pub fn spawn_weight_cue(
             ),
             (
                 WeightText,
-                Text::new(""),
-                TextFont {
-                    font: assets.load(FONT_PATH).into(),
-                    font_size: px(theme::font_s()).into(),
-                    ..default()
-                },
-                TextColor(theme::text()),
-                TextShadow {
-                    offset: Vec2::splat(2.0),
-                    color: theme::bevel_lo(),
-                },
-                Pickable::IGNORE,
+                theme::shadowed_text(&assets.load(FONT_PATH), "", theme::font_s(), theme::text()),
             ),
         ],
     ));

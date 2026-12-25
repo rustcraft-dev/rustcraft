@@ -461,10 +461,7 @@ pub(super) fn text(assets: &AssetServer, colour: Color) -> impl Bundle {
             ..default()
         },
         TextColor(colour),
-        TextShadow {
-            offset: Vec2::splat(1.0),
-            color: theme::bevel_lo(),
-        },
+        theme::text_shadow(1.0),
         TextLayout::default().with_no_wrap(),
         Pickable::IGNORE,
     )

@@ -77,23 +77,12 @@ pub fn spawn_mount_line(mut commands: Commands, assets: Res<AssetServer>) {
         DespawnOnExit(GameState::Game),
         children![(
             MountLine,
-            Text::new(""),
-            TextFont {
-                font: assets.load(FONT_PATH).into(),
-                font_size: px(theme::font_s()).into(),
-                ..default()
-            },
-            TextColor(theme::text()),
-            TextShadow {
-                offset: Vec2::splat(2.0),
-                color: theme::bevel_lo(),
-            },
+            theme::shadowed_text(&assets.load(FONT_PATH), "", theme::font_s(), theme::text()),
             TextLayout::justify(Justify::Center),
             Node {
                 width: percent(WIDTH),
                 ..default()
             },
-            Pickable::IGNORE,
         )],
     ));
 }

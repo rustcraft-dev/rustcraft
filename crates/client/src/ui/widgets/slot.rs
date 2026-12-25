@@ -91,24 +91,13 @@ pub fn slot_icon(icon: ImageNode) -> impl Bundle {
 pub fn slot_count(font: Handle<Font>) -> impl Bundle {
     (
         SlotCount,
-        Text::new(""),
-        TextFont {
-            font: font.into(),
-            font_size: px(theme::font_s()).into(),
-            ..default()
-        },
-        TextColor(theme::text()),
-        TextShadow {
-            offset: Vec2::splat(2.0),
-            color: theme::bevel_lo(),
-        },
+        theme::shadowed_text(&font, "", theme::font_s(), theme::text()),
         Node {
             position_type: PositionType::Absolute,
             right: px(theme::bevel_width()),
             bottom: px(theme::bevel_width()),
             ..default()
         },
-        Pickable::IGNORE,
     )
 }
 
@@ -212,25 +201,14 @@ pub fn slot(label: &str, number: Option<u32>, icon: ImageNode, font: Handle<Font
     let number = number.map(|number| {
         (
             SlotNumber,
-            Text::new(number.to_string()),
-            TextFont {
-                font: font.clone().into(),
-                font_size: px(theme::font_s()).into(),
-                ..default()
-            },
-            TextColor(theme::muted()),
             // Read over any icon, as the count is
-            TextShadow {
-                offset: Vec2::splat(2.0),
-                color: theme::bevel_lo(),
-            },
+            theme::shadowed_text(&font, &number.to_string(), theme::font_s(), theme::muted()),
             Node {
                 position_type: PositionType::Absolute,
                 left: px(theme::bevel_width()),
                 top: px(theme::bevel_width()),
                 ..default()
             },
-            Pickable::IGNORE,
         )
     });
     (

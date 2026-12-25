@@ -160,19 +160,8 @@ pub fn spawn_feed_lines(
 ) {
     let text = |text: String, color: Color| {
         (
-            Text::new(text),
-            TextFont {
-                font: font.clone().into(),
-                font_size: px(theme::font_s()).into(),
-                ..default()
-            },
-            TextColor(color),
-            TextShadow {
-                offset: Vec2::splat(2.0),
-                color: theme::bevel_lo(),
-            },
+            theme::shadowed_text(font, &text, theme::font_s(), color),
             TextLayout::no_wrap(),
-            Pickable::IGNORE,
         )
     };
     for line in &feed.0 {

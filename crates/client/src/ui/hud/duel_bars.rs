@@ -86,19 +86,8 @@ pub fn spawn_duel_bars(
 ) {
     let text = |text: String, size: f32, color: Color| {
         (
-            Text::new(text),
-            TextFont {
-                font: font.clone().into(),
-                font_size: px(size).into(),
-                ..default()
-            },
-            TextColor(color),
-            TextShadow {
-                offset: Vec2::splat(2.0),
-                color: theme::bevel_lo(),
-            },
+            theme::shadowed_text(font, &text, size, color),
             TextLayout::no_wrap(),
-            Pickable::IGNORE,
         )
     };
     let root = commands

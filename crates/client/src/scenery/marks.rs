@@ -467,19 +467,8 @@ fn spawn_hint(mut commands: Commands, assets: Res<AssetServer>) {
                 ))
                 .with_children(|pill| {
                     pill.spawn((
-                        Text::new(""),
-                        TextFont {
-                            font: font.clone().into(),
-                            font_size: theme::font_m().into(),
-                            ..default()
-                        },
-                        TextColor(theme::accent()),
-                        TextShadow {
-                            offset: Vec2::splat(2.0),
-                            color: theme::bevel_lo(),
-                        },
+                        theme::shadowed_text(&font, "", theme::font_m(), theme::accent()),
                         HintKey,
-                        Pickable::IGNORE,
                     ))
                     .with_child((
                         HintPrompt,

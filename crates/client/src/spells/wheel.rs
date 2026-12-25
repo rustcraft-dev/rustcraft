@@ -182,19 +182,8 @@ fn anchor() -> Node {
 
 fn text(font: &Handle<Font>, size: f32, content: String, colour: Color) -> impl Bundle {
     (
-        Text::new(content),
-        TextFont {
-            font: font.clone().into(),
-            font_size: px(size).into(),
-            ..default()
-        },
-        TextColor(colour),
-        TextShadow {
-            offset: Vec2::splat(2.0),
-            color: theme::bevel_lo(),
-        },
+        theme::shadowed_text(font, &content, size, colour),
         ShadowFollowsText,
-        Pickable::IGNORE,
     )
 }
 

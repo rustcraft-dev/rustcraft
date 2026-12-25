@@ -614,10 +614,7 @@ fn place_world_map_marks(
                         ..default()
                     },
                     TextColor(theme::text()),
-                    TextShadow {
-                        offset: Vec2::splat(1.0),
-                        color: theme::bevel_lo(),
-                    },
+                    theme::text_shadow(1.0),
                     Node {
                         position_type: PositionType::Absolute,
                         left: px(MARK_SIZE),

@@ -434,10 +434,7 @@ fn spawn_button(
                     ..default()
                 },
                 TextColor(theme::text()),
-                TextShadow {
-                    offset: Vec2::splat(1.0),
-                    color: theme::bevel_lo(),
-                },
+                theme::text_shadow(1.0),
                 TextLayout::no_wrap(),
                 Pickable::IGNORE,
                 ChildOf(button),

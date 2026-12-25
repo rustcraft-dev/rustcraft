@@ -188,19 +188,11 @@ pub fn show_boss_bar(
         Pickable::IGNORE,
         DespawnOnExit(GameState::Game),
         children![
-            (
-                Text::new(bar.title),
-                TextFont {
-                    font: assets.load(FONT_PATH).into(),
-                    font_size: px(theme::font_l()).into(),
-                    ..default()
-                },
-                TextColor(theme::text()),
-                TextShadow {
-                    offset: Vec2::splat(2.0),
-                    color: theme::bevel_lo(),
-                },
-                Pickable::IGNORE,
+            theme::shadowed_text(
+                &assets.load(FONT_PATH),
+                &bar.title,
+                theme::font_l(),
+                theme::text()
             ),
             (
                 Node {

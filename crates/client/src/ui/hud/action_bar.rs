@@ -36,18 +36,8 @@ pub fn action_bar_line(font: Handle<Font>) -> impl Bundle {
     (
         ActionBarLine { age: SHOWN_SECONDS },
         Name::new("Action bar"),
-        Text::new(""),
-        TextFont {
-            font: font.into(),
-            font_size: px(theme::font_m()).into(),
-            ..default()
-        },
-        TextColor(theme::text()),
+        theme::shadowed_text(&font, "", theme::font_m(), theme::text()),
         TextLayout::justify(Justify::Center),
-        TextShadow {
-            offset: Vec2::splat(2.0),
-            color: theme::bevel_lo(),
-        },
         Node {
             position_type: PositionType::Absolute,
             // as wide as the screen, centred over the hotbar
@@ -58,7 +48,6 @@ pub fn action_bar_line(font: Handle<Font>) -> impl Bundle {
             ..default()
         },
         Visibility::Hidden,
-        Pickable::IGNORE,
     )
 }
 
