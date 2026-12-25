@@ -596,13 +596,12 @@ mod tests {
                 game_message_to_payload(ServerToClientMessage::WorldUpdate(WorldUpdate {
                     tick: 7,
                     generation: 0,
-                    time: 9,
                     new_map: chunks,
                     mobs: HashMap::new(),
                 }));
             match payload_to_game_message::<ServerToClientMessage>(&payload).unwrap() {
                 ServerToClientMessage::WorldUpdate(update) => {
-                    assert_eq!((update.tick, update.time), (7, 9));
+                    assert_eq!(update.tick, 7);
                     update.new_map
                 }
                 other => panic!("unexpected variant: {other:?}"),

@@ -532,7 +532,6 @@ fn bench_chunk_messages() {
         ServerToClientMessage::WorldUpdate(WorldUpdate {
             tick: 1,
             generation: 1,
-            time: 1,
             new_map: nearest.clone(),
             mobs: Default::default(),
         })
@@ -564,7 +563,6 @@ fn bench_chunk_messages() {
             game_message_to_payload(ServerToClientMessage::WorldUpdate(WorldUpdate {
                 tick: 1,
                 generation: 1,
-                time: 1,
                 new_map: batch.iter().cloned().collect(),
                 mobs: Default::default(),
             }))
@@ -694,7 +692,6 @@ fn bench_join_sending() {
         let message = game_message_to_payload(ServerToClientMessage::WorldUpdate(WorldUpdate {
             tick: ticks,
             generation: 1,
-            time: ticks,
             new_map: new_chunks
                 .into_iter()
                 .map(|(pos, chunk)| (pos, chunk.clone()))
@@ -908,7 +905,6 @@ fn bench_portal_area() {
                 game_message_to_payload(ServerToClientMessage::WorldUpdate(WorldUpdate {
                     tick: ticks,
                     generation: 1,
-                    time: ticks,
                     new_map: message
                         .iter()
                         .map(|(pos, chunk)| (*pos, (*chunk).clone()))

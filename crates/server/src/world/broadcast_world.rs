@@ -212,7 +212,6 @@ pub fn broadcast_world_state(
     // tests') counts its broadcasts
     *broadcasts += 1;
     let tick = realtime.map_or(*broadcasts, |realtime| realtime.0);
-    let ts = shared::utils::unix_time_ms();
 
     let world_map = world_map.as_mut();
 
@@ -371,7 +370,7 @@ pub fn broadcast_world_state(
         let payloads = {
             let _work = tick_work(TickWork::Encode, true);
             shared::perf_scope!("server.broadcast.encode");
-            encode_world_updates(new_map, &reach, (time.0, generation), ts)
+            encode_world_updates(new_map, &reach, (time.0, generation))
         };
         {
             let _work = tick_work(TickWork::Enqueue, true);
@@ -438,7 +437,6 @@ fn encode_world_updates(
     new_map: NewChunks<'_>,
     reach: &ChunkReach,
     (tick, generation): (u64, u64),
-    time: u64,
 ) -> Vec<Vec<u8>> {
     let mut chunks: Vec<(IVec3, &Chunk)> = new_map.into_iter().collect();
     // The player's own chunks first, nearest to it first, then those around the twins, nearest
@@ -458,7 +456,6 @@ fn encode_world_updates(
         game_message_to_payload(ServerToClientMessage::WorldUpdate(WorldUpdate {
             tick,
             generation,
-            time,
             new_map: chunks
                 .iter()
                 .map(|&(pos, chunk)| (pos, chunk.clone()))
@@ -1855,7 +1852,7 @@ mod tests {
         let new_map: NewChunks<'_> = (0..70).map(|x| (IVec3::new(x, 0, 0), &varied)).collect();
 
         let reach = ChunkReach::new(IVec3::ZERO, 70, &Default::default());
-        let updates = decoded_updates(&encode_world_updates(new_map, &reach, (3, 1), 4));
+        let updates = decoded_updates(&encode_world_updates(new_map, &reach, (3, 1)));
         let sizes: Vec<usize> = updates.iter().map(|u| u.new_map.len()).collect();
         assert_eq!(
             sizes,
@@ -1867,7 +1864,7 @@ mod tests {
         );
         assert_eq!(xs(updates[0].new_map.keys()), (0..32).collect::<Vec<_>>());
         assert!(updates.iter().all(|u| u.mobs.is_empty()));
-        assert!(updates.iter().all(|u| (u.tick, u.time) == (3, 4)));
+        assert!(updates.iter().all(|u| u.tick == 3));
         assert!(updates
             .iter()
             .flat_map(|u| u.new_map.values())
@@ -1886,7 +1883,7 @@ mod tests {
         let new_map: NewChunks<'_> = (0..MAX_UNIFORM_CHUNKS_PER_BROADCAST as i32)
             .map(|x| (IVec3::new(x, 0, 0), &air))
             .collect();
-        let updates = decoded_updates(&encode_world_updates(new_map, &reach, (0, 0), 0));
+        let updates = decoded_updates(&encode_world_updates(new_map, &reach, (0, 0)));
         let sizes: Vec<usize> = updates.iter().map(|u| u.new_map.len()).collect();
         assert_eq!(sizes, [256, 256]);
         assert_eq!(xs(updates[0].new_map.keys()), (0..256).collect::<Vec<_>>());
@@ -1895,7 +1892,7 @@ mod tests {
         let new_map: NewChunks<'_> = (0..300)
             .map(|x| (IVec3::new(x, 0, 0), if x % 9 == 0 { &varied } else { &air }))
             .collect();
-        let updates = decoded_updates(&encode_world_updates(new_map, &reach, (0, 0), 0));
+        let updates = decoded_updates(&encode_world_updates(new_map, &reach, (0, 0)));
         let weights: Vec<usize> = updates
             .iter()
             .map(|u| u.new_map.values().map(message_weight).sum())
@@ -2933,7 +2930,7 @@ mod tests {
         assert_eq!(new_chunks.len(), MAX_CHUNKS_PER_BROADCAST);
 
         // On the wire, the player's own chunks first, nearest to it first
-        let payloads = encode_world_updates(new_chunks, &reach, (0, 1), 0);
+        let payloads = encode_world_updates(new_chunks, &reach, (0, 1));
         let order: Vec<IVec3> = payloads
             .iter()
             .flat_map(

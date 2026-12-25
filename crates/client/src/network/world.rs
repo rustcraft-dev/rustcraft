@@ -247,7 +247,6 @@ fn decode(
     let update = WorldUpdate {
         tick: 0,
         generation: 0,
-        time: 0,
         new_map,
         mobs: HashMap::new(),
     };
