@@ -35,9 +35,9 @@ use crate::{
         solar::station::thread::{self, End, ThreadRefusal},
         zipline::{self, LinkRefusal},
         BannerPatterns, BlockData, BlockDirection, BlockHitbox, BlockId, BlockTransparency,
-        ChunkMap, Container, DecorKind, Enchantment, FaceDirectionExt, Form, Furnace, ItemId,
-        ItemStack, ItemType, MobKind, PortalColor, RaycastResponse, ServerMob, SignalKind, Tool,
-        ToolKind, BREAK_PROGRESS_FULL,
+        ChunkMap, Container, DecorKind, Enchantment, Form, Furnace, ItemId, ItemStack, ItemType,
+        MobKind, PortalColor, RaycastResponse, ServerMob, SignalKind, Tool, ToolKind,
+        BREAK_PROGRESS_FULL,
     },
     HALF_BLOCK, HOTBAR_SLOTS, MAX_INVENTORY_SLOTS,
 };

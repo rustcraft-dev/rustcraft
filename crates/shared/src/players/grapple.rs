@@ -46,10 +46,7 @@ use super::{
 use crate::{
     messages::{NetworkAction, PlayerFrameInput},
     players::ViewMode,
-    world::{
-        raycast::{raycast_colliding_face, FaceDirectionExt},
-        BlockHitbox, ChunkMap, ItemId,
-    },
+    world::{raycast::raycast_colliding_face, BlockHitbox, ChunkMap, ItemId},
 };
 
 /// The chain of a grapple whose hook caught: where, in which block, and how long it is, from the

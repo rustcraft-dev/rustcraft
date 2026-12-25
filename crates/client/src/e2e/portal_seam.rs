@@ -44,8 +44,8 @@ use bevy::render::camera::TemporalJitter;
 use bevy::transform::TransformSystems;
 use image::{GrayImage, RgbImage};
 use shared::world::{
-    stack, BlockData, BlockDirection, BlockId, ChunkMap, FaceDirection, FaceDirectionExt, ItemId,
-    Portal, PortalColor, WeatherKind, PORTAL_HEIGHT, PORTAL_WIDTH,
+    stack, BlockData, BlockDirection, BlockId, ChunkMap, FaceDirection, ItemId, Portal,
+    PortalColor, WeatherKind, PORTAL_HEIGHT, PORTAL_WIDTH,
 };
 use shared::{DAY_DURATION_IN_TICKS, NOON_IN_DAY};
 

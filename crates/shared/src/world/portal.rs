@@ -11,7 +11,6 @@ use crate::messages::PlayerId;
 use crate::players::constants::GRAVITY;
 use crate::world::{
     world_position_to_chunk_position, BlockHitbox, BlockTransparency, ChunkMap, FaceDirection,
-    FaceDirectionExt,
 };
 
 /// How many wall cells wide a portal is.

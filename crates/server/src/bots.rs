@@ -40,7 +40,7 @@ use shared::messages::{
 use shared::players::inventory::InventoryAction;
 use shared::players::skin::{PlayerSkin, BUILT_IN_SKINS};
 use shared::players::{Player, ViewMode, PLAYER_HEIGHT};
-use shared::world::{raycast, BlockHitbox, ChunkMap, CombatStyle, FaceDirectionExt};
+use shared::world::{raycast, BlockHitbox, ChunkMap, CombatStyle};
 use shared::{
     fixed_step_ms, MAX_INVENTORY_ACTIONS_PER_INPUT, REALTIME_TICKS_PER_SECOND, TICKS_PER_SECOND,
 };

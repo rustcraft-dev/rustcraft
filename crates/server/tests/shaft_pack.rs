@@ -16,9 +16,7 @@ use server::mods::Mods;
 use server::{ServerWorldMap, WorldGenerator};
 use shared::content::{content, install, Content};
 use shared::messages::ServerToClientMessage;
-use shared::world::{
-    raycast, BlockData, BlockDirection, BlockId, ChunkMap, FaceDirectionExt, ItemId, MobIntent,
-};
+use shared::world::{raycast, BlockData, BlockDirection, BlockId, ChunkMap, ItemId, MobIntent};
 
 use crate::pack_harness;
 use pack_harness::*;

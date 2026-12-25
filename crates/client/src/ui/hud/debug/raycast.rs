@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 use shared::players::ViewMode;
-use shared::world::{raycast, FaceDirectionExt};
+use shared::world::raycast;
 
 use crate::camera::CameraController;
 use crate::ui::theme;

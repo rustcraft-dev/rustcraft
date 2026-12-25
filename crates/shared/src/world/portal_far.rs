@@ -27,8 +27,8 @@ use crate::messages::PlayerId;
 use crate::world::raycast::{aabb_ray_hit, colliding_hit};
 use crate::world::solar::{Frame, Solar};
 use crate::world::{
-    fit_portal, global_block_to_chunk_pos, BlockHitbox, Body, ChunkMap, FaceDirection,
-    FaceDirectionExt, Globes, Portal, PortalColor, Portals, RaycastResponse,
+    fit_portal, global_block_to_chunk_pos, BlockHitbox, Body, ChunkMap, FaceDirection, Globes,
+    Portal, PortalColor, Portals, RaycastResponse,
 };
 use crate::{CHUNK_SIZE, TICKS_PER_SECOND};
 

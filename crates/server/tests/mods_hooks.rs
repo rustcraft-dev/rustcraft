@@ -25,8 +25,8 @@ use shared::players::game_mode::{DamageSource, DeathCause, GameMode};
 use shared::players::Player;
 use shared::world::depths::Underground;
 use shared::world::{
-    lair, Biomes, BlockData, BlockDirection, BlockId, ChunkMap, FaceDirectionExt, ItemId,
-    RaycastResponse, TerrainNoises, Veil, WorldGenSettings, WorldRules,
+    lair, Biomes, BlockData, BlockDirection, BlockId, ChunkMap, ItemId, RaycastResponse,
+    TerrainNoises, Veil, WorldGenSettings, WorldRules,
 };
 use shared::{GameFolderPaths, GameServerConfig, ModSource, NewWorldSettings};
 

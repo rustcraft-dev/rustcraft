@@ -34,9 +34,7 @@ use shared::world::world_edit::{
     may_put, EditBox, EditKind, EditNews, EditOrder, EditRefusal, Fill, Mask, Material, Shape,
     MAX_EDIT_CELLS, MAX_STACK, WORLD_EDIT_FEATURE,
 };
-use shared::world::{
-    aim_ray, raycast_far, BlockData, BlockDirection, FaceDirectionExt, ItemType, RaycastResponse,
-};
+use shared::world::{aim_ray, raycast_far, BlockData, BlockDirection, ItemType, RaycastResponse};
 use shared::GameFolderPaths;
 
 use self::gesture::{

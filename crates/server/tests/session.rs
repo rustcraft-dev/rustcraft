@@ -32,8 +32,8 @@ use shared::world::hostiles::Difficulty;
 use shared::world::{
     chunk_distance, global_block_to_chunk_pos, grid_slot, lair, raycast, stack, to_local_pos,
     world_position_to_chunk_position, BlockData, BlockDirection, BlockId, Enchantment,
-    FaceDirection, FaceDirectionExt, ItemId, ItemType, MobKind, Portal, PortalColor, TerrainNoises,
-    WeatherKind, BREAK_PROGRESS_FULL,
+    FaceDirection, ItemId, ItemType, MobKind, Portal, PortalColor, TerrainNoises, WeatherKind,
+    BREAK_PROGRESS_FULL,
 };
 use shared::{
     GameFolderPaths, GameServerConfig, HubTrust, ModSource, ServerAuth, DAY_DURATION_IN_TICKS,

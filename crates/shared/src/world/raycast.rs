@@ -29,14 +29,8 @@ impl FaceDirection {
             .into_iter()
             .find(|face| face.to_ivec3() == step)
     }
-}
 
-pub trait FaceDirectionExt {
-    fn to_ivec3(&self) -> IVec3;
-}
-
-impl FaceDirectionExt for FaceDirection {
-    fn to_ivec3(&self) -> IVec3 {
+    pub fn to_ivec3(&self) -> IVec3 {
         match self {
             FaceDirection::PlusX => IVec3::new(1, 0, 0),
             FaceDirection::MinusX => IVec3::new(-1, 0, 0),

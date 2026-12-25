@@ -15,7 +15,7 @@ use shared::trains::CarShape;
 use shared::vehicles::{aboard, building::aims_at_grid, VehicleId};
 use shared::world::track::{Curve, TrackMsg, TrackNews, TrackPoint, TrackRefusal};
 use shared::world::track_plan::{end_near, nearest, plan, Plan};
-use shared::world::{raycast_far, FaceDirection, FaceDirectionExt, ItemId, RaycastResponse};
+use shared::world::{raycast_far, FaceDirection, ItemId, RaycastResponse};
 
 use super::Trains;
 use crate::audio::PlayNamedSound;

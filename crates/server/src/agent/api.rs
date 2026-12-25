@@ -17,7 +17,7 @@ use shared::players::inventory::{
 use shared::players::Player;
 use shared::world::raycast::raycast_colliding_face;
 use shared::world::world_edit::{may_put, EditBox, EditNews, MAX_EDIT_CELLS};
-use shared::world::{global_block_to_chunk_pos, ChunkMap, FaceDirectionExt};
+use shared::world::{global_block_to_chunk_pos, ChunkMap};
 use shared::world::{
     grid_slot, ItemStack, MobId, ServerMob, CRAFTING_GRID_SIZE, CRAFTING_GRID_START,
 };

@@ -5,7 +5,7 @@ use accesskit::Role;
 use bevy::prelude::*;
 use bevy::ui::{ScrollPosition, UiGlobalTransform};
 use shared::players::inventory::CHEST_SLOT_START;
-use shared::world::{FaceDirectionExt, ItemId};
+use shared::world::ItemId;
 
 use super::game::{aimed_cells, enter_world, floating, hold_click, is_block, place_ahead, slot};
 use super::harness::{Harness, SCREEN, SERVER, STARTUP};

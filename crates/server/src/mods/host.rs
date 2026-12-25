@@ -12,8 +12,8 @@ use shared::world::trade::OwnOffer;
 use shared::world::zipline::{self, LinkRefusal};
 use shared::world::{
     global_block_to_chunk_pos, stack, to_local_pos, BlockData, BlockDirection, BlockId, Chunk,
-    ChunkMap, DroppedItem, FaceDirectionExt, ItemId, ItemOrigin, ItemStack, ItemType, MobId,
-    PortalColor, ServerMob, SEA_LEVEL, SIX_OFFSETS,
+    ChunkMap, DroppedItem, ItemId, ItemOrigin, ItemStack, ItemType, MobId, PortalColor, ServerMob,
+    SEA_LEVEL, SIX_OFFSETS,
 };
 use shared::{CHUNK_SIZE, HOTBAR_SLOTS, MAX_INVENTORY_SLOTS};
 

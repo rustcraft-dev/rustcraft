@@ -23,9 +23,9 @@ use shared::{
         Player, ViewMode,
     },
     world::{
-        aabb_ray_hit, depths::DepthTier, stack, CombatStyle, DroppedItem, Enchantment,
-        FaceDirectionExt, ItemId, Leash, MobAction, MobId, MobKind, MobTarget, ServerMob,
-        KNOCKBACK_PER_LEVEL, LIFE_STEAL_PER_LEVEL, PLUNDER_PER_LEVEL,
+        aabb_ray_hit, depths::DepthTier, stack, CombatStyle, DroppedItem, Enchantment, ItemId,
+        Leash, MobAction, MobId, MobKind, MobTarget, ServerMob, KNOCKBACK_PER_LEVEL,
+        LIFE_STEAL_PER_LEVEL, PLUNDER_PER_LEVEL,
     },
 };
 

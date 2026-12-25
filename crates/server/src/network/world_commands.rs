@@ -1059,7 +1059,6 @@ fn summon(
 /// ahead of the feet `feet`.
 fn ahead(chunks: &ChunkMap, eyes: Vec3, look: Vec3, feet: Vec3) -> Vec3 {
     use shared::world::raycast::raycast_colliding_face;
-    use shared::world::FaceDirectionExt;
     const AIM: f32 = 48.0;
     match raycast_colliding_face(chunks, eyes, look, AIM) {
         Some((at, _, face)) => {

@@ -24,10 +24,7 @@ use crate::{
         sitting::sit,
         Player,
     },
-    world::{
-        furnace::fuel_ticks, raycast, raycast::FaceDirectionExt, BlockData, BlockId, ChunkMap,
-        ItemId,
-    },
+    world::{furnace::fuel_ticks, raycast, BlockData, BlockId, ChunkMap, ItemId},
 };
 
 /// How far a ray is followed to compare the grid's hit with the world's, in blocks.

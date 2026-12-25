@@ -27,9 +27,7 @@ use shared::players::inventory::{
     simulate_inventory_actions, InventoryAction, InventoryActionOutcome,
 };
 use shared::players::{melee, Inventory, Player, ViewMode};
-use shared::world::{
-    aabb_ray_hit, aim_ray, BlockData, BlockId, FaceDirection, FaceDirectionExt, ItemId, Portals,
-};
+use shared::world::{aabb_ray_hit, aim_ray, BlockData, BlockId, FaceDirection, ItemId, Portals};
 
 use super::sim_clock::LatchedInput;
 use super::CurrentPlayerMarker;

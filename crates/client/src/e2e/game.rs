@@ -8,7 +8,7 @@ use accesskit::Role;
 use bevy::{input::keyboard::KeyCode, prelude::*, ui::ComputedStackIndex};
 use shared::players::inventory::CHEST_SLOT_START;
 use shared::players::{Inventory, ViewMode};
-use shared::world::{grid_slot, raycast, FaceDirectionExt, ItemId};
+use shared::world::{grid_slot, raycast, ItemId};
 
 use super::drop::lying;
 use super::harness::{scaled, Harness, Options, SCREEN, SERVER, STARTUP};

@@ -4,7 +4,7 @@
 
 use bevy::math::IVec3;
 use shared::messages::{NetworkAction, PlayerFrameInput};
-use shared::world::{FaceDirectionExt, ItemType};
+use shared::world::ItemType;
 
 use crate::pack_harness::{plain_folder, serve, solo_config, TestClient};
 

@@ -23,8 +23,7 @@ use shared::players::game_mode::GameMode;
 use shared::players::simulation::simulate_player_actions;
 use shared::players::{Player, PLAYER_HEIGHT};
 use shared::world::{
-    stack, BlockId, ChunkMap, FaceDirection, FaceDirectionExt, ItemId, Portal, PortalColor,
-    WorldRules,
+    stack, BlockId, ChunkMap, FaceDirection, ItemId, Portal, PortalColor, WorldRules,
 };
 
 use crate::pack_harness::network::*;

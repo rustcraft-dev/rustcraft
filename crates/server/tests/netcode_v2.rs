@@ -53,9 +53,7 @@ use shared::players::movement::simulate_player_movement;
 use shared::players::{MovementState, Player, ViewMode, PLAYER_HEIGHT};
 use shared::server_clock::ServerClock;
 use shared::world::block_order::BlockOrder;
-use shared::world::{
-    aabb_ray_hit, stack, BlockId, ChunkMap, FaceDirectionExt, ItemId, ItemStack, WorldRules,
-};
+use shared::world::{aabb_ray_hit, stack, BlockId, ChunkMap, ItemId, ItemStack, WorldRules};
 use shared::world::{BlockData, BlockDirection};
 use shared::{
     fixed_step_ms, game_message_to_payload, payload_to_game_message, ChannelResolvableExt,
