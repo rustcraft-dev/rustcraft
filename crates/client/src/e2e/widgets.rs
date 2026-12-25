@@ -498,14 +498,13 @@ fn a_click_on_the_field_padding_focuses_it() {
     h.frames(2);
     assert_focus_on(&mut h, "P");
     // 5 logical px inside the left edge of the frame, in its bevel and padding band of 10
-    let node = h.world().get::<ComputedNode>(frame).unwrap();
-    let (size, inset) = (node.size(), 5.0 / node.inverse_scale_factor());
-    let center = h
-        .world()
-        .get::<UiGlobalTransform>(frame)
-        .unwrap()
-        .translation;
-    h.click_at(Vec2::new(center.x - size.x / 2.0 + inset, center.y));
+    let inset = 5.0
+        / h.world()
+            .get::<ComputedNode>(frame)
+            .unwrap()
+            .inverse_scale_factor();
+    let rect = h.rect_of_entity(frame);
+    h.click_at(Vec2::new(rect.min.x + inset, rect.center().y));
     h.frames(2);
     assert_eq!(focused(&mut h), parts.input);
 }
@@ -602,13 +601,7 @@ fn hovering_an_element_with_a_tooltip_shows_it_by_the_cursor() {
         assert!(h.is_visible(&L::text(text).within(panel())), "{text}");
     }
     let root = h.get(&panel());
-    let size = h.world().get::<ComputedNode>(root).unwrap().size();
-    let center = h
-        .world()
-        .get::<UiGlobalTransform>(root)
-        .unwrap()
-        .translation;
-    let top_left = center - size / 2.0;
+    let top_left = h.rect_of_entity(root).min;
     // 12 logical px right of and below the cursor, which is at the centre of the probe
     let offset = 12.0
         / h.world()
@@ -636,16 +629,11 @@ fn a_screenshot_shows_the_tooltip_of_the_hovered_element() {
     h.hover(&L::name("Tooltip probe"));
     h.frames(3);
     let root = h.get(&L::marker::<TooltipRoot>());
-    let size = h.world().get::<ComputedNode>(root).unwrap().size();
-    let center = h
-        .world()
-        .get::<UiGlobalTransform>(root)
-        .unwrap()
-        .translation;
+    let rect = h.rect_of_entity(root);
     let shot = h.screenshot();
     // The middle of the top edge of the tooltip, in the colour it gives that edge
     let edge = h.world().get::<BorderColor>(root).unwrap().top;
-    let pixel = shot.get_pixel(center.x as u32, (center.y - size.y / 2.0) as u32 + 1);
+    let pixel = shot.get_pixel(rect.center().x as u32, rect.min.y as u32 + 1);
     assert_eq!(pixel.0, edge.to_srgba().to_u8_array_no_alpha());
 }
 
@@ -690,12 +678,7 @@ fn the_tooltip_is_inside_the_window_on_the_first_frame_it_shows() {
     }
     assert!(shown, "the tooltip never showed");
     let root = h.get(&panel());
-    let size = h.world().get::<ComputedNode>(root).unwrap().size();
-    let middle = h
-        .world()
-        .get::<UiGlobalTransform>(root)
-        .unwrap()
-        .translation;
+    let Rect { min, max } = h.rect_of_entity(root);
     let window = h
         .world_mut()
         .query_filtered::<&Window, With<PrimaryWindow>>()
@@ -705,7 +688,6 @@ fn the_tooltip_is_inside_the_window_on_the_first_frame_it_shows() {
         window.physical_width() as f32,
         window.physical_height() as f32,
     );
-    let (min, max) = (middle - size / 2.0, middle + size / 2.0);
     assert!(
         min.x >= -0.5 && min.y >= -0.5 && max.x <= window.x + 0.5 && max.y <= window.y + 0.5,
         "{min} {max} is outside {window}"
@@ -783,10 +765,7 @@ fn a_dialog_focuses_its_chosen_button_and_keeps_the_focus_inside() {
     // a click anywhere that is not a button leaves the focus on the same button, which still
     // reacts to Tab
     let title = h.center_of(&L::text("Probe?"));
-    let title_height = {
-        let entity = h.get(&L::text("Probe?"));
-        h.world().get::<ComputedNode>(entity).unwrap().size().y
-    };
+    let title_height = h.rect_of(&L::text("Probe?")).height();
     let clicks = [
         ("the backdrop", Vec2::new(5.0, 5.0)),
         (
@@ -1132,10 +1111,7 @@ fn a_click_on_the_padding_of_a_form_keeps_the_focus_inside() {
     let mut h = main_menu();
     form_probe(&mut h);
     let title = h.center_of(&L::text("Probe form"));
-    let title_height = {
-        let entity = h.get(&L::text("Probe form"));
-        h.world().get::<ComputedNode>(entity).unwrap().size().y
-    };
+    let title_height = h.rect_of(&L::text("Probe form")).height();
     let padding = title - Vec2::new(0.0, title_height / 2.0 + 8.0);
     for focused in ["Name", "Create"] {
         if focused == "Create" {
@@ -1248,15 +1224,7 @@ fn a_click_and_the_arrows_move_a_slider() {
         let children = h.world().get::<Children>(parts.slider).unwrap();
         [children[0], children[1]]
     };
-    let right_edge = |h: &mut Harness, entity: Entity| {
-        let size = h.world().get::<ComputedNode>(entity).unwrap().size();
-        h.world()
-            .get::<UiGlobalTransform>(entity)
-            .unwrap()
-            .translation
-            .x
-            + size.x / 2.0
-    };
+    let right_edge = |h: &mut Harness, entity: Entity| h.rect_of_entity(entity).max.x;
     let fill_end = right_edge(&mut h, fill);
     let thumb_width = h.world().get::<ComputedNode>(thumb).unwrap().size().x;
     let thumb_centre = right_edge(&mut h, thumb) - thumb_width / 2.0;
@@ -1504,25 +1472,14 @@ fn selected_cards(h: &mut Harness) -> Vec<String> {
         .collect()
 }
 
-/// The rectangle of the entity, in physical pixels.
-fn rect_of_entity(h: &Harness, entity: Entity) -> Rect {
-    let center = h
-        .world()
-        .get::<UiGlobalTransform>(entity)
-        .unwrap()
-        .translation;
-    let size = h.world().get::<ComputedNode>(entity).unwrap().size();
-    Rect::from_center_size(center, size)
-}
-
 /// Asserts that card `n` and its focus ring lie inside the list.
 #[track_caller]
 fn assert_ring_in_list(h: &mut Harness, n: usize, list: Entity) {
     let ring = ring_room() * h.world().resource::<UiScale>().0;
     let entity = h.get(&card(n));
     let (card, list) = (
-        rect_of_entity(h, entity).inflate(ring),
-        rect_of_entity(h, list),
+        h.rect_of_entity(entity).inflate(ring),
+        h.rect_of_entity(list),
     );
     let inside = list.contains(card.min + 0.5) && list.contains(card.max - 0.5);
     assert!(inside, "card {n}: {card:?} in {list:?}");
@@ -1611,7 +1568,7 @@ fn hovering_a_card_lightens_it_and_the_selected_one_has_an_accent_border() {
     h.click(&card(2));
     // the top of Card 3, whose bottom is below the end of the list
     let (two, three) = (h.get(&card(2)), h.get(&card(3)));
-    let rect = rect_of_entity(&h, three);
+    let rect = h.rect_of_entity(three);
     let inset = 10.0 * h.world().resource::<UiScale>().0;
     let rest = h.world().get::<BackgroundColor>(three).unwrap().0;
     h.hover_at(Vec2::new(rect.center().x, rect.min.y + inset));
@@ -1630,13 +1587,13 @@ fn the_wheel_scrolls_the_card_list_under_the_cursor() {
         .query_filtered::<Entity, With<ScrollbarThumb>>()
         .single(h.world())
         .unwrap();
-    let before = rect_of_entity(&h, thumb);
+    let before = h.rect_of_entity(thumb);
     h.hover(&card(1));
     h.scroll(-3.);
     h.frames(2);
     let scrolled = h.world().get::<ScrollPosition>(list).unwrap().y;
     assert!(scrolled > 0.0, "{scrolled}");
-    let moved = rect_of_entity(&h, thumb);
+    let moved = h.rect_of_entity(thumb);
     assert!(moved.min.y > before.min.y, "{before:?} then {moved:?}");
     h.hover(&L::role(Role::Button, "After"));
     h.scroll(-3.);
@@ -1686,7 +1643,7 @@ fn assert_toasts_top_right(h: &mut Harness, first: Entity, second: Entity) {
         .single(h.world())
         .unwrap()
         .physical_width() as f32;
-    let first_rect = rect_of_entity(h, first);
+    let first_rect = h.rect_of_entity(first);
     assert!(
         (window - first_rect.max.x - theme::space_l() * scale).abs() < 1.0,
         "{first_rect:?} in a window {window} px wide"
@@ -1695,7 +1652,7 @@ fn assert_toasts_top_right(h: &mut Harness, first: Entity, second: Entity) {
         (first_rect.min.y - theme::space_l() * scale).abs() < 1.0,
         "{first_rect:?}"
     );
-    let second_rect = rect_of_entity(h, second);
+    let second_rect = h.rect_of_entity(second);
     assert!(first_rect.intersect(second_rect).is_empty());
     assert!(
         (second_rect.min.y - first_rect.max.y - theme::space_s() * scale).abs() < 1.0,
@@ -1748,7 +1705,7 @@ fn a_toast_shows_top_right_and_goes() {
     }
 
     // a toast takes no click
-    h.click_at(rect_of_entity(&h, first).center());
+    h.click_at(h.rect_of_entity(first).center());
     h.frames(1);
     assert_eq!(activations(&mut h), 1);
 

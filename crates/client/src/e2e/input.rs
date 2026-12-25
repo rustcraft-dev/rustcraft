@@ -42,7 +42,7 @@ impl Harness {
         self.hover_at(center);
     }
 
-    fn entity_center(&self, entity: Entity) -> Vec2 {
+    pub(super) fn entity_center(&self, entity: Entity) -> Vec2 {
         self.world()
             .get::<bevy::ui::UiGlobalTransform>(entity)
             .unwrap()

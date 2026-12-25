@@ -8,7 +8,7 @@ use accesskit::{NodeId, Role};
 use bevy::a11y::AccessibilityNode;
 use bevy::input::keyboard::{KeyCode, KeyboardFocusLost};
 use bevy::prelude::*;
-use bevy::ui::{Checked, UiGlobalTransform};
+use bevy::ui::Checked;
 use bevy::ui_widgets::{ScrollArea, Scrollbar, ScrollbarThumb};
 use bevy::window::{PresentMode, PrimaryWindow, WindowMode};
 
@@ -1456,23 +1456,6 @@ fn ctrl_f_comes_back_to_the_controls_and_the_search_outlives_the_tab() {
     );
 }
 
-/// The rectangle of the element, in physical pixels.
-#[track_caller]
-fn rect_of(h: &mut Harness, locator: &L) -> Rect {
-    let entity = h.get(locator);
-    rect_of_entity(h, entity)
-}
-
-fn rect_of_entity(h: &Harness, entity: Entity) -> Rect {
-    let center = h
-        .world()
-        .get::<UiGlobalTransform>(entity)
-        .unwrap()
-        .translation;
-    let size = h.world().get::<ComputedNode>(entity).unwrap().size();
-    Rect::from_center_size(center, size)
-}
-
 /// The fill of the thumb of the controls' scrollbar.
 fn thumb_fill(h: &mut Harness) -> Color {
     h.world_mut()
@@ -1480,16 +1463,6 @@ fn thumb_fill(h: &mut Harness) -> Color {
         .single(h.world())
         .unwrap()
         .0
-}
-
-/// The rectangle of the thumb of the controls' scrollbar, which the scrollbar lays out itself.
-fn thumb_rect(h: &mut Harness) -> Rect {
-    let thumb = h
-        .world_mut()
-        .query_filtered::<Entity, With<ScrollbarThumb>>()
-        .single(h.world())
-        .unwrap();
-    rect_of_entity(h, thumb)
 }
 
 #[test]
@@ -1508,15 +1481,12 @@ fn the_focused_slot_and_its_ring_stay_in_view() {
     h.frames(2);
     let scale = h.world().resource::<UiScale>().0;
     let ring = (theme::focus_ring_width() + theme::focus_ring_offset()) * scale;
-    let slot = rect_of(&mut h, &key_slot("Inventory", "primary")).inflate(ring);
-    let list = rect_of(&mut h, &L::marker::<ScrollArea>());
+    let slot = h.rect_of(&key_slot("Inventory", "primary")).inflate(ring);
+    let list = h.rect_of(&L::marker::<ScrollArea>());
     let inside = |r: Rect| list.contains(r.min + 0.5) && list.contains(r.max - 0.5);
     assert!(inside(slot), "{slot:?} in {list:?}");
     // the label of its category too
-    let label = rect_of(
-        &mut h,
-        &L::text("Interface").within(L::marker::<ScrollArea>()),
-    );
+    let label = h.rect_of(&L::text("Interface").within(L::marker::<ScrollArea>()));
     assert!(inside(label), "{label:?} in {list:?}");
 }
 
@@ -1528,8 +1498,8 @@ fn the_wheel_scrolls_the_controls_list_under_the_cursor() {
     let before = h.center_of(&first);
     // the scrollbar shows how much of the list is in view
     let (thumb, track) = (
-        thumb_rect(&mut h),
-        rect_of(&mut h, &L::marker::<Scrollbar>()),
+        h.rect_of(&L::marker::<ScrollbarThumb>()),
+        h.rect_of(&L::marker::<Scrollbar>()),
     );
     assert!(thumb.height() < track.height(), "{thumb:?} in {track:?}");
     // a notch of the wheel moves the list by one row
@@ -1542,7 +1512,7 @@ fn the_wheel_scrolls_the_controls_list_under_the_cursor() {
     h.frames(2);
     let scrolled = h.center_of(&first);
     assert_eq!(scrolled.y, before.y - 3.0 * row_step);
-    let moved = thumb_rect(&mut h);
+    let moved = h.rect_of(&L::marker::<ScrollbarThumb>());
     assert!(moved.min.y > thumb.min.y, "{thumb:?} then {moved:?}");
     // the thumb lightens under the cursor
     let rest = thumb_fill(&mut h);

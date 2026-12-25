@@ -309,21 +309,15 @@ fn a_drag_scrolls_a_list_of_the_menus_without_clicking_the_button_it_began_on() 
     // Up from a key in the middle of the list: the list follows the finger, which lifts over
     // the same key
     let height = h.window_size().y;
-    let centre = |h: &Harness, slot: Entity| {
-        h.world()
-            .get::<UiGlobalTransform>(slot)
-            .unwrap()
-            .translation
-    };
     let slot = h
         .find(&L::marker::<KeySlot>())
         .into_iter()
         .min_by(|&a, &b| {
-            let off = |slot| (centre(&h, slot).y - height / 2.0).abs();
+            let off = |slot| (h.entity_center(slot).y - height / 2.0).abs();
             off(a).total_cmp(&off(b))
         })
         .unwrap();
-    let from = centre(&h, slot);
+    let from = h.entity_center(slot);
     let to = from - Vec2::new(0.0, height * 0.15);
     h.touch_down(1, from);
     for step in 1..=4 {
@@ -340,7 +334,7 @@ fn a_drag_scrolls_a_list_of_the_menus_without_clicking_the_button_it_began_on() 
     );
 
     // A tap on it does click it
-    let at = centre(&h, slot);
+    let at = h.entity_center(slot);
     h.tap_at(at);
     h.wait_for(&L::lang(PRESS_A_KEY), SCREEN);
 }

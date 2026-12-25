@@ -3,7 +3,6 @@
 
 use bevy::{
     input::keyboard::KeyCode, input_focus::InputFocus, picking::hover::HoverMap, prelude::*,
-    ui::UiGlobalTransform,
 };
 use image::RgbImage;
 use shared::world::{grid_slot, ItemId};
@@ -32,7 +31,7 @@ impl Harness {
         let found = self.find(locator);
         found
             .into_iter()
-            .map(|entity| rect_of(self.world(), entity))
+            .map(|entity| self.rect_of_entity(entity))
             .collect()
     }
 
@@ -42,10 +41,9 @@ impl Harness {
         let mut cells: Vec<(u32, Rect)> = cells
             .into_iter()
             .map(|cell| {
-                let world = self.world();
                 (
-                    world.get::<InventoryCell>(cell).unwrap().id,
-                    rect_of(world, cell),
+                    self.world().get::<InventoryCell>(cell).unwrap().id,
+                    self.rect_of_entity(cell),
                 )
             })
             .collect();
@@ -86,12 +84,6 @@ fn ringed_cells(h: &mut Harness) -> Vec<u32> {
         .filter(|(_, outline)| outline.color == theme::focus())
         .map(|(cell, _)| cell.id)
         .collect()
-}
-
-fn rect_of(world: &World, entity: Entity) -> Rect {
-    let center = world.get::<UiGlobalTransform>(entity).unwrap().translation;
-    let size = world.get::<ComputedNode>(entity).unwrap().size();
-    Rect::from_center_size(center, size)
 }
 
 /// Asserts that every pixel inside `before_rect` of `before`, 2 px in from its edges, is about the

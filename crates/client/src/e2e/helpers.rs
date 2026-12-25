@@ -10,7 +10,6 @@ use bevy::{
     math::{Rect, Vec3},
     prelude::{Component, Entity, State, Visibility, With, World},
     text::EditableText,
-    ui::{ComputedNode, UiGlobalTransform},
 };
 
 use super::harness::{Harness, Options, SCREEN, SERVER, STARTUP};
@@ -167,10 +166,7 @@ impl Harness {
     #[track_caller]
     pub fn rect_of(&mut self, locator: &L) -> Rect {
         let entity = self.get(locator);
-        let world = self.world();
-        let center = world.get::<UiGlobalTransform>(entity).unwrap().translation;
-        let size = world.get::<ComputedNode>(entity).unwrap().size();
-        Rect::from_center_size(center, size)
+        self.rect_of_entity(entity)
     }
 
     /// The accessible label of the focused entity.
@@ -184,12 +180,8 @@ impl Harness {
     /// bright (a luminance above 128): the glyphs of a text on a dark ground.
     #[track_caller]
     pub fn bright_pixels_in(&mut self, locator: &L) -> usize {
-        let entity = self.get(locator);
-        let world = self.world();
-        let center = world.get::<UiGlobalTransform>(entity).unwrap().translation;
-        let half = world.get::<ComputedNode>(entity).unwrap().size() / 2.0;
+        let Rect { min, max } = self.rect_of(locator);
         let shot = self.screenshot();
-        let (min, max) = (center - half, center + half);
         shot.enumerate_pixels()
             .filter(|(x, y, _)| {
                 (min.x..max.x).contains(&(*x as f32)) && (min.y..max.y).contains(&(*y as f32))

@@ -8,11 +8,8 @@ use web_time::{Duration, Instant, SystemTime};
 
 use accesskit::Role;
 use bevy::{
-    a11y::AccessibilityNode,
-    input::keyboard::KeyCode,
-    input_focus::InputFocus,
-    prelude::*,
-    ui::{InteractionDisabled, UiGlobalTransform},
+    a11y::AccessibilityNode, input::keyboard::KeyCode, input_focus::InputFocus, prelude::*,
+    ui::InteractionDisabled,
 };
 
 use super::connecting::spawn_test_server;
@@ -51,13 +48,6 @@ fn pause_menu() -> L {
 /// A button, found by its role and the language key of its label.
 fn button(key: &str) -> L {
     L::role_lang(Role::Button, key)
-}
-
-/// The rectangle of `entity`, in physical pixels.
-fn rect(world: &World, entity: Entity) -> Rect {
-    let center = world.get::<UiGlobalTransform>(entity).unwrap().translation;
-    let size = world.get::<ComputedNode>(entity).unwrap().size();
-    Rect::from_center_size(center, size)
 }
 
 impl Harness {
@@ -272,10 +262,9 @@ fn the_settings_over_the_pause_menu_leave_no_hotbar_beneath_their_hints() {
     let hints = h.get(&L::marker::<HintBar>().within(L::marker::<SettingsRoot>()));
     let mut hud = h.find(&L::marker::<Hotbar>());
     hud.extend(h.find(&L::marker::<InventoryCell>()));
-    let world = h.world();
-    let bar = rect(world, hints);
+    let bar = h.rect_of_entity(hints);
     for entity in hud {
-        let overlap = rect(world, entity).intersect(bar);
+        let overlap = h.rect_of_entity(entity).intersect(bar);
         assert!(overlap.is_empty(), "{entity} shows beneath the hints");
     }
     assert!(!h.is_visible(&L::marker::<HudBottom>()));

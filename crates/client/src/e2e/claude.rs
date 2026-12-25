@@ -74,14 +74,11 @@ fn called(thread: ThreadId, tool: &str, detail: &str) -> ClaudeNews {
 /// Whether the last line of the transcript shown is in the window of its list, as it scrolled.
 fn last_line_shows(h: &mut Harness) -> bool {
     let list = h.get(&L::marker::<Transcript>());
-    let w = h.world();
-    let rect = |entity: Entity| {
-        let size = w.get::<ComputedNode>(entity).unwrap().size();
-        let centre = w.get::<UiGlobalTransform>(entity).unwrap().translation;
-        Rect::from_center_size(centre, size)
-    };
-    let last = w.get::<Children>(list).and_then(|lines| lines.last());
-    last.is_some_and(|&last| rect(list).contains(rect(last).center()))
+    let shown = h.rect_of_entity(list);
+    let lines = h.world().get::<Children>(list);
+    lines
+        .and_then(|lines| lines.last())
+        .is_some_and(|&last| shown.contains(h.rect_of_entity(last).center()))
 }
 
 /// Waits until the drawer is in place and shows `view`.

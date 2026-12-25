@@ -3,9 +3,7 @@
 use web_time::{Duration, Instant};
 
 use accesskit::Role;
-use bevy::{
-    a11y::AccessibilityNode, prelude::*, ui::UiGlobalTransform, ui_widgets::Button as UiButton,
-};
+use bevy::{a11y::AccessibilityNode, prelude::*, ui_widgets::Button as UiButton};
 
 use super::harness::{Harness, LEAST_FRAMES};
 use crate::ui::hud::InventoryCell;
@@ -447,10 +445,7 @@ impl Harness {
     #[track_caller]
     pub fn center_of(&mut self, locator: &Locator) -> Vec2 {
         let entity = self.get(locator);
-        self.world()
-            .get::<UiGlobalTransform>(entity)
-            .unwrap()
-            .translation
+        self.entity_center(entity)
     }
 }
 

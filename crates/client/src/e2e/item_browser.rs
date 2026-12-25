@@ -195,10 +195,7 @@ impl Harness {
     /// cards are out of sight below the list.
     fn first_card_slot(&mut self, name: &str) -> Entity {
         let found = self.find(&card_slot(name));
-        let center = |slot: &Entity| {
-            let at = self.world().get::<UiGlobalTransform>(*slot).unwrap();
-            at.translation
-        };
+        let center = |slot: &Entity| self.entity_center(*slot);
         found
             .into_iter()
             .min_by(|a, b| {
@@ -223,12 +220,7 @@ impl Harness {
         let found = self.find(&L::marker::<CatalogSlot>());
         let mut lefts: Vec<i32> = found
             .into_iter()
-            .map(|entity| {
-                let world = self.world();
-                let center = world.get::<UiGlobalTransform>(entity).unwrap().translation;
-                let size = world.get::<ComputedNode>(entity).unwrap().size();
-                (center.x - size.x / 2.0).round() as i32
-            })
+            .map(|entity| self.rect_of_entity(entity).min.x.round() as i32)
             .collect();
         lefts.sort_unstable();
         lefts.dedup();

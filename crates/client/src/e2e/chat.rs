@@ -137,7 +137,7 @@ impl Harness {
     }
 
     /// The rectangle `entity` takes on screen, in physical pixels.
-    fn rect_of_entity(&self, entity: Entity) -> Rect {
+    pub(super) fn rect_of_entity(&self, entity: Entity) -> Rect {
         let center = self.world().get::<UiGlobalTransform>(entity).unwrap();
         let size = self.world().get::<ComputedNode>(entity).unwrap().size();
         Rect::from_center_size(center.translation, size)
