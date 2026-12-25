@@ -64,11 +64,15 @@ pub fn region_file_name(region: IVec3) -> String {
     format!("{}_{}_{}.region", region.x, region.y, region.z)
 }
 
-/// Whether `name` is a name `region_file_name` writes.
+/// The region a file name stands for, or `None` for any other name than those
+/// `region_file_name` writes.
+fn parse_region_file_name(name: &str) -> Option<IVec3> {
+    let stem = name.strip_suffix(".region")?;
+    parse_chunk_file_name(&format!("{stem}.bin"))
+}
+
 fn is_region_file_name(name: &str) -> bool {
-    name.strip_suffix(".region")
-        .and_then(|stem| parse_chunk_file_name(&format!("{stem}.bin")))
-        .is_some_and(|region| region_file_name(region) == name)
+    parse_region_file_name(name).is_some()
 }
 
 fn invalid(what: impl Into<String>) -> io::Error {
@@ -223,11 +227,8 @@ pub fn forget_regions(chunks_dir: &Path, low: IVec3, high: IVec3) -> io::Result<
         let entry = entry?;
         let name = entry.file_name();
         let Some(name) = name.to_str() else { continue };
-        let region = if is_region_file_name(name) {
-            parse_chunk_file_name(&name.replace(".region", ".bin"))
-        } else {
-            parse_chunk_file_name(name).map(region_of)
-        };
+        let region =
+            parse_region_file_name(name).or_else(|| parse_chunk_file_name(name).map(region_of));
         if region.is_some_and(|region| region.cmpge(low).all() && region.cmple(high).all()) {
             std::fs::create_dir_all(&forgotten)?;
             std::fs::rename(entry.path(), forgotten.join(name))?;
@@ -317,8 +318,7 @@ pub fn saved_areas(chunks_dir: &Path) -> io::Result<Vec<bevy::math::IVec2>> {
         };
         if let Some(chunk_pos) = parse_chunk_file_name(name) {
             areas.push(bevy::math::IVec2::new(chunk_pos.x, chunk_pos.z) * CHUNK_SIZE);
-        } else if is_region_file_name(name) {
-            let region = parse_chunk_file_name(&name.replace(".region", ".bin")).unwrap();
+        } else if let Some(region) = parse_region_file_name(name) {
             areas.push(bevy::math::IVec2::new(region.x, region.z) * REGION_SIZE * CHUNK_SIZE);
         }
     }
@@ -338,26 +338,8 @@ pub fn read_chunks(chunks_dir: &Path) -> io::Result<HashMap<IVec3, Chunk>> {
         return Ok(chunks);
     };
     for entry in entries.flatten() {
-        let name = entry.file_name();
-        let Some(region) = name
-            .to_str()
-            .filter(|name| is_region_file_name(name))
-            .and_then(|name| parse_chunk_file_name(&name.replace(".region", ".bin")))
-        else {
-            continue;
-        };
-        let Ok((slots, _)) = read_region(&entry.path()) else {
-            continue;
-        };
-        for (slot, bytes) in slots.into_iter().enumerate() {
-            let local = IVec3::new(
-                slot as i32 / (REGION_SIZE * REGION_SIZE),
-                slot as i32 / REGION_SIZE % REGION_SIZE,
-                slot as i32 % REGION_SIZE,
-            );
-            if let Some(chunk) = bytes.and_then(|bytes| decode_chunk(&bytes).ok()) {
-                chunks.insert(region * REGION_SIZE + local, chunk);
-            }
+        if let Some(region) = entry.file_name().to_str().and_then(parse_region_file_name) {
+            chunks.extend(read_region_chunks(chunks_dir, region));
         }
     }
     Ok(chunks)
@@ -491,6 +473,7 @@ pub(super) fn read_files_named_by_chunk<T>(
     decode: fn(&[u8]) -> Result<T, String>,
     when_skipped: &str,
 ) -> io::Result<HashMap<IVec3, T>> {
+    remove_interrupted_writes(chunks_dir);
     let entries = match std::fs::read_dir(chunks_dir) {
         Ok(entries) => entries,
         Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(HashMap::new()),
@@ -512,21 +495,7 @@ pub(super) fn read_files_named_by_chunk<T>(
             continue;
         }
         let Some(chunk_pos) = name.to_str().and_then(parse_chunk_file_name) else {
-            let is_orphan = name
-                .to_str()
-                .and_then(|name| name.strip_suffix(TEMPORARY_SUFFIX))
-                .is_some_and(|name| parse_chunk_file_name(name).is_some());
-            if is_orphan && path.is_file() {
-                match std::fs::remove_file(&path) {
-                    Ok(()) => debug!(
-                        "Removed the file left by an interrupted write: {}",
-                        path.display()
-                    ),
-                    Err(err) => warn!("Could not remove {}: {err}", path.display()),
-                }
-            } else {
-                warn!("Ignoring {}: not a chunk file name", path.display());
-            }
+            warn!("Ignoring {}: not a chunk file name", path.display());
             continue;
         };
         match read_chunk_file(&path, max_size, decode) {

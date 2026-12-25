@@ -17,6 +17,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::world::terrain::smoothstep;
+
 /// How the relief of a biome shapes its land. The default changes nothing.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -215,12 +217,6 @@ impl Relief {
 pub const MIN_DUNE_WAVELENGTH: f64 = 8.0;
 /// The widest spire's radius, in blocks.
 pub const MAX_SPIRE_RADIUS: f64 = 32.0;
-
-/// `0` up to `edge0`, `1` from `edge1`, and a smooth S-curve in between.
-fn smoothstep(edge0: f64, edge1: f64, value: f64) -> f64 {
-    let t = ((value - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
 
 #[cfg(test)]
 mod tests {

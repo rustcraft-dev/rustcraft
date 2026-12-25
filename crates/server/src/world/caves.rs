@@ -17,7 +17,7 @@ use noise::NoiseFn;
 use shared::world::depths::Underground;
 use shared::world::simplex::SuperSimplex;
 use shared::{
-    world::{splitmix64, Sheets},
+    world::{lerp, smoothstep, splitmix64, Sheets},
     CHUNK_SIZE,
 };
 
@@ -475,12 +475,6 @@ impl Caves {
     }
 }
 
-/// `0` up to `edge0`, `1` from `edge1`, and a smooth S-curve in between.
-fn smoothstep(edge0: f64, edge1: f64, value: f64) -> f64 {
-    let t = ((value - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
 /// Noise samples taken every `STEP` blocks, `Samples`.
 type Samples = [[[f64; SAMPLES]; SAMPLES]; SAMPLES];
 
@@ -505,10 +499,6 @@ fn corner_range(samples: &Samples, i: usize, j: usize, k: usize) -> (f64, f64) {
 /// How far a coordinate read at `middle` of its block is between two samples, from 0 to 1.
 fn between_samples(v: i32, middle: f64) -> f64 {
     ((v % STEP) as f64 + middle) / STEP as f64
-}
-
-fn lerp(a: f64, b: f64, t: f64) -> f64 {
-    a + (b - a) * t
 }
 
 /// Noise samples interpolated along z, for each sample along x and y and each z of a chunk:
@@ -562,7 +552,6 @@ fn interpolate(samples: &[[[f64; SAMPLES]; SAMPLES]; SAMPLES], local: IVec3) -> 
     );
     let t = |v: i32| (v % STEP) as f64 / STEP as f64;
     let (tx, ty, tz) = (t(local.x), t(local.y), t(local.z));
-    let lerp = |a: f64, b: f64, t: f64| a + (b - a) * t;
     let along_z = |i: usize, j: usize| lerp(samples[i][j][k], samples[i][j][k + 1], tz);
     let along_y = |i: usize| lerp(along_z(i, j), along_z(i, j + 1), ty);
     lerp(along_y(i), along_y(i + 1), tx)

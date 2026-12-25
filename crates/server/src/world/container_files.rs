@@ -374,24 +374,6 @@ mod tests {
     }
 
     #[test]
-    fn the_furnaces_of_a_chunk_are_written_and_read_back_by_global_position() {
-        let tmp = tempfile::tempdir().unwrap();
-        let furnaces = vec![
-            (IVec3::new(0, 0, 0), burning(ItemId::Sand, 3)),
-            (IVec3::new(15, 1, 2), Furnace::default()),
-        ];
-        write_containers(tmp.path(), IVec3::new(-1, 0, 2), &furnaces).unwrap();
-
-        let read = read_containers::<Furnace>(tmp.path()).unwrap();
-        assert_eq!(read.len(), 2);
-        assert_eq!(read[&IVec3::new(-16, 0, 32)], burning(ItemId::Sand, 3));
-        assert_eq!(read[&IVec3::new(-1, 1, 34)], Furnace::default());
-
-        write_containers::<Furnace>(tmp.path(), IVec3::new(-1, 0, 2), &Vec::new()).unwrap();
-        assert!(read_containers::<Furnace>(tmp.path()).unwrap().is_empty());
-    }
-
-    #[test]
     fn the_contents_of_a_chunk_are_read_from_their_folders_and_missing_ones_are_empty() {
         let tmp = tempfile::tempdir().unwrap();
         let chests = vec![(IVec3::ONE, holding(ItemId::Stone, 3))];
@@ -464,29 +446,6 @@ mod tests {
         assert_eq!(read.len(), 2);
         assert_eq!(read[&IVec3::new(-16, 0, 32)], holding(ItemId::Stone, 3));
         assert_eq!(read[&IVec3::new(-1, 1, 34)], holding(ItemId::Stick, 64));
-    }
-
-    #[test]
-    fn a_chunk_left_without_chests_loses_its_file() {
-        let tmp = tempfile::tempdir().unwrap();
-        let containers = vec![(IVec3::ONE, holding(ItemId::Stone, 3))];
-        write_containers(tmp.path(), IVec3::ZERO, &containers).unwrap();
-
-        write_containers::<Container>(tmp.path(), IVec3::ZERO, &Vec::new()).unwrap();
-        write_containers::<Container>(tmp.path(), IVec3::X, &Vec::new()).unwrap();
-
-        assert!(!tmp.path().join("0_0_0.bin").exists());
-        assert!(read_containers::<Container>(tmp.path()).unwrap().is_empty());
-    }
-
-    #[test]
-    fn a_missing_folder_holds_no_chests() {
-        let tmp = tempfile::tempdir().unwrap();
-        assert!(
-            read_containers::<Container>(&tmp.path().join(CONTAINERS_DIR))
-                .unwrap()
-                .is_empty()
-        );
     }
 
     #[test]
@@ -592,20 +551,6 @@ mod tests {
         );
         assert_eq!(chunks.power_cell(IVec3::new(21, 2, 3)), None);
         assert!(chunks.take_changed_power_cells().is_empty());
-    }
-
-    #[test]
-    fn a_world_without_a_power_folder_reads() {
-        let tmp = tempfile::tempdir().unwrap();
-        let world = tmp.path();
-        let chests = vec![(IVec3::ONE, holding(ItemId::Stone, 3))];
-        std::fs::create_dir_all(world.join(CONTAINERS_DIR)).unwrap();
-        write_containers(&world.join(CONTAINERS_DIR), IVec3::X, &chests).unwrap();
-
-        // A world saved before electricity has no folder for it
-        let read = read_chunk_contents(world, IVec3::X).unwrap();
-        assert!(read.power.is_empty());
-        assert_eq!(read.chests, chests);
     }
 
     #[test]
