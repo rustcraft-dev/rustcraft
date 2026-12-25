@@ -35,11 +35,9 @@ use common::{Mode, Rng, Row, LENGTH, TEAMS, TEAM_SIZE, TICKS_PER_SECOND};
 use life::OpenOrder;
 use rustcraft_minigame_kit::sidebar::clock;
 use rustcraft_minigame_kit::{
-    rule, Arena, Ctx, Game, GameOption, Host, MiniGame, ModHost, Phase, ResultLine, Settings,
-    Standing,
+    rule, Arena, Ctx, Game, GameOption, Host, MiniGame, ModHost, ResultLine, Settings, Standing,
 };
-use rustcraft_modapi::client::{HudEntry, RoundHud, Shop, ShopOffer, ShopTab};
-use rustcraft_modapi::network::QueueOutcome;
+use rustcraft_modapi::client::{lang, HudEntry, RoundHud, Shop, ShopOffer, ShopTab};
 use rustcraft_modapi::players::Effect;
 use rustcraft_modapi::prelude::*;
 use rustcraft_modapi::scenery::{self, Label};
@@ -81,10 +79,6 @@ fn mob_id((hi, lo): (u64, u64)) -> MobId {
 
 fn kept(mob: MobId) -> (u64, u64) {
     (mob.hi, mob.lo)
-}
-
-fn lang(key: &str, args: &[&str]) -> LangText {
-    client::lang(key, args)
 }
 
 thread_local! {
@@ -833,6 +827,7 @@ impl Skyblock {
 impl Game for Skyblock {
     fn setup(reg: &mut Registry) -> Self {
         reg.on_blocks();
+        reg.on_use_mob(mob("farmer"));
         reg.command_for_all("buy", "/buy <offer>");
         // a race of islands, not a fight: no harm from the others, nothing to eat, no mob of
         // its own, no fall to fear (the winds bring the fallen back), the morning held
@@ -1022,6 +1017,17 @@ impl Game for Skyblock {
         self.send_home(ctx.host, index, false);
         ctx.host
             .action_bar_lang(player, &lang("skyblock.respawned", &[]));
+    }
+
+    /// A right click on a merchant opens the shop of the player's island.
+    fn on_use_mob(&mut self, ctx: &mut Ctx, event: MobUseEvent) {
+        let Some(index) = self.index_of(event.player) else {
+            return;
+        };
+        let shop = self.shop(index, true);
+        ctx.host.set_shop(event.player, Some(&shop));
+        ctx.host
+            .play_sound_for(event.player, "ui/trade_open", 1.0, 1.0);
     }
 
     /// A block placed: its points to the island, but in the generator's cell, which only the
@@ -1270,87 +1276,4 @@ impl Game for Skyblock {
     }
 }
 
-/// The game, with the right clicks on the merchants, which the kit does not pass on.
-struct TheSkyblock {
-    kit: MiniGame<Skyblock>,
-}
-
-impl Gameplay for TheSkyblock {
-    fn init(reg: &mut Registry) -> Self {
-        let kit = <MiniGame<Skyblock> as Gameplay>::init(reg);
-        reg.on_use_mob(mob("farmer"));
-        TheSkyblock { kit }
-    }
-
-    /// A right click on a merchant opens the shop of the player's island.
-    fn use_mob(&mut self, event: MobUseEvent) {
-        let playing = self.kit.phase() == Phase::Playing
-            && self
-                .kit
-                .state()
-                .roster
-                .get(event.player)
-                .is_some_and(|member| member.alive());
-        let game = self.kit.game();
-        let Some(index) = game.index_of(event.player).filter(|_| playing) else {
-            return;
-        };
-        let shop = game.shop(index, true);
-        ModHost.set_shop(event.player, Some(&shop));
-        ModHost.play_sound_for(event.player, "ui/trade_open", 1.0, 1.0);
-    }
-
-    fn command(&mut self, name: &str, args: &[String], player: PlayerId) -> Result<String, String> {
-        Gameplay::command(&mut self.kit, name, args, player)
-    }
-
-    fn chat(&mut self, player: PlayerId, message: &str) {
-        Gameplay::chat(&mut self.kit, player, message);
-    }
-
-    fn tick(&mut self, now: u64) {
-        Gameplay::tick(&mut self.kit, now);
-    }
-
-    fn player_joined(&mut self, player: PlayerId) {
-        Gameplay::player_joined(&mut self.kit, player);
-    }
-
-    fn player_left(&mut self, player: PlayerId) {
-        Gameplay::player_left(&mut self.kit, player);
-    }
-
-    fn player_died(&mut self, player: PlayerId, killer: Option<PlayerId>) {
-        Gameplay::player_died(&mut self.kit, player, killer);
-    }
-
-    fn player_respawned(&mut self, player: PlayerId) {
-        Gameplay::player_respawned(&mut self.kit, player);
-    }
-
-    fn block_broken(&mut self, event: BlockEvent) {
-        Gameplay::block_broken(&mut self.kit, event);
-    }
-
-    fn block_placed(&mut self, event: BlockEvent) {
-        Gameplay::block_placed(&mut self.kit, event);
-    }
-
-    fn queue_result(&mut self, player: PlayerId, outcome: QueueOutcome) {
-        Gameplay::queue_result(&mut self.kit, player, outcome);
-    }
-
-    fn report_result(&mut self, credited: Result<Vec<rustcraft_modapi::network::Credit>, String>) {
-        Gameplay::report_result(&mut self.kit, credited);
-    }
-
-    fn save(&self) -> Vec<u8> {
-        Gameplay::save(&self.kit)
-    }
-
-    fn load(&mut self, state: &[u8]) {
-        Gameplay::load(&mut self.kit, state);
-    }
-}
-
-rustcraft_modapi::gameplay!(TheSkyblock);
+rustcraft_modapi::gameplay!(MiniGame<Skyblock>);

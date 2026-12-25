@@ -10,7 +10,9 @@ use rustcraft_modapi::client::{
 use rustcraft_modapi::network::{
     Credit, GameResult, LoadedGhost, Phase as NetworkPhase, QueueOutcome, RoundStat, SavedGhost,
 };
-use rustcraft_modapi::{BlockEvent, ItemUseEvent, PlayerId};
+use rustcraft_modapi::{
+    BlockEvent, Intent, ItemUseEvent, MobId, MobKind, MobUseEvent, MobView, PlayerId,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::game::{
@@ -658,6 +660,8 @@ impl<G: Game> MiniGame<G> {
         self.refresh_sidebars(host);
         self.refresh_waiting_rooms(host);
         self.refresh_ceremony(host);
+        let (game, mut ctx) = self.parts(host);
+        game.after_tick(&mut ctx, now);
     }
 
     /// Whether every player waiting said it is ready, and there are enough participants to
@@ -1349,13 +1353,44 @@ impl<G: Game> MiniGame<G> {
         }
     }
 
-    /// A right click with an item the kit registered: the compass of return takes its player,
-    /// a participant in play, back to [`Game::return_point`], unless it used it less than
-    /// [`RETURN_COMPASS_COOLDOWN_TICKS`] ago.
+    /// A right click with an item: the kit's compass of return, or one of the game's, handed to
+    /// [`Game::on_use_item`].
     pub fn use_item(&mut self, host: &mut dyn Host, event: ItemUseEvent) {
-        if self.settings.return_compass != Some(event.item) || self.state.phase != Phase::Playing {
+        if self.state.phase != Phase::Playing {
             return;
         }
+        if self.settings.return_compass == Some(event.item) {
+            self.use_compass(host, event);
+            return;
+        }
+        let (game, mut ctx) = self.parts(host);
+        if ctx.is_alive(event.player) {
+            game.on_use_item(&mut ctx, event);
+        }
+    }
+
+    /// A right click on a mob of a kind the game registered, handed to [`Game::on_use_mob`].
+    pub fn use_mob(&mut self, host: &mut dyn Host, event: MobUseEvent) {
+        let (game, mut ctx) = self.parts(host);
+        if ctx.phase() == Phase::Playing && ctx.is_alive(event.player) {
+            game.on_use_mob(&mut ctx, event);
+        }
+    }
+
+    /// What the mobs of `kind` are to do, asked of [`Game::on_think`].
+    pub fn think(
+        &mut self,
+        host: &mut dyn Host,
+        kind: MobKind,
+        mobs: &[MobView],
+    ) -> Vec<(MobId, Intent)> {
+        let (game, mut ctx) = self.parts(host);
+        game.on_think(&mut ctx, kind, mobs)
+    }
+
+    /// The compass of return takes its player, a participant in play, back to
+    /// [`Game::return_point`], unless it used it less than [`RETURN_COMPASS_COOLDOWN_TICKS`] ago.
+    fn use_compass(&mut self, host: &mut dyn Host, event: ItemUseEvent) {
         let player = event.player;
         let in_play = self
             .state
@@ -1383,12 +1418,17 @@ impl<G: Game> MiniGame<G> {
         let Some(to) = game.return_point(&ctx, player) else {
             return;
         };
+        let before = host.position(player);
         host.teleport(player, to);
         host.play_sound_for(player, "ui/enchant", 0.6, 1.2);
         host.action_bar_lang(player, &lang("minigame.compass.returned", &[]));
         host.set_cooldown(player, event.item, RETURN_COMPASS_COOLDOWN_TICKS as u32);
         self.compass_used.retain(|(id, _)| *id != player);
         self.compass_used.push((player, now));
+        if host.position(player) != before {
+            let (game, mut ctx) = self.parts(host);
+            game.on_returned(&mut ctx, player);
+        }
     }
 
     pub fn block_broken(&mut self, host: &mut dyn Host, event: BlockEvent) {

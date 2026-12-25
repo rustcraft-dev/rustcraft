@@ -18,7 +18,7 @@ use rustcraft_minigame_kit::hud::{GOLD, MAX_ENTRIES};
 use rustcraft_minigame_kit::{
     options, rule, Ctx, Game, GameOption, MiniGame, ResultLine, Settings, Standing,
 };
-use rustcraft_modapi::client::{HudEntry, RoundHud, Verdict};
+use rustcraft_modapi::client::{lang, HudEntry, RoundHud, Verdict};
 use rustcraft_modapi::prelude::*;
 
 /// The rules of the world: no fight, hunger, fall damage, mob or drop; the moves of the air and
@@ -54,10 +54,6 @@ fn vec3([x, y, z]: [f32; 3]) -> Vec3 {
 
 fn pos([x, y, z]: [i32; 3]) -> BlockPos {
     BlockPos { x, y, z }
-}
-
-fn lang(key: &str, args: &[&str]) -> LangText {
-    client::lang(key, args)
 }
 
 /// A player of the round: its run, and the last crystal it grabbed, told over its hotbar.

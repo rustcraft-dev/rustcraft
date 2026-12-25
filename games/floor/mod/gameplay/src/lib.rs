@@ -6,20 +6,16 @@
 //! once in a game, and a modifier (`common::Modifier`: low gravity, rocket shovels); the top floor
 //! falls whole at a third of the round and the second at two thirds. A point a second up, and
 //! `common::WIN_BONUS` to the last one up: losing narrowly still earns.
-//!
-//! The kit does not pass the clicks of an item on, so the mod is the kit wrapped
-//! (`Collapse`), which hands those of the rocket shovel to the game.
 
 mod bots;
 
 use common::{Ember, Hazard, Mode, Modifier, Panel, Row, Score, Sweep, Viewer, FLOORS};
 use rustcraft_minigame_kit::hud::MAX_ENTRIES;
 use rustcraft_minigame_kit::{
-    loadouts, rule, Ctx, Game, GameOption, Host, MiniGame, ModHost, Phase, ResultLine, Settings,
-    Standing, TICKS_PER_SECOND,
+    loadouts, rule, Ctx, Game, GameOption, Host, MiniGame, ResultLine, Settings, Standing,
+    TICKS_PER_SECOND,
 };
 use rustcraft_modapi::client::{HudEntry, RoundHud};
-use rustcraft_modapi::network::{Credit, QueueOutcome};
 use rustcraft_modapi::players::Effect;
 use rustcraft_modapi::prelude::*;
 
@@ -625,7 +621,8 @@ impl Floor {
 }
 
 impl Game for Floor {
-    fn setup(_: &mut Registry) -> Self {
+    fn setup(reg: &mut Registry) -> Self {
+        reg.on_use_item(item(ROCKET_SHOVEL));
         // nothing but the snow, the hazards and the fall: no blows, no hunger, no mob, nothing
         // dropped (the snow gives no snowball), no harm from a fall onto the next floor
         rules::peaceful();
@@ -798,6 +795,10 @@ impl Game for Floor {
         ctx.host.teleport(player, vec3(common::SPECTATOR_SPAWN));
     }
 
+    fn on_use_item(&mut self, ctx: &mut Ctx, event: ItemUseEvent) {
+        self.launch(ctx.host, event.player, event.target);
+    }
+
     /// After the third round, or once a single player is left: the others left the game.
     fn is_over(&self, ctx: &Ctx) -> bool {
         self.step == Step::Over || ctx.alive().len() <= 1
@@ -958,86 +959,4 @@ impl Floor {
     }
 }
 
-/// The mod: the kit's round of `Floor`, with the clicks of the rocket shovel handed to it.
-struct Collapse {
-    kit: MiniGame<Floor>,
-    rocket: ItemId,
-}
-
-impl Gameplay for Collapse {
-    fn init(reg: &mut Registry) -> Self {
-        let kit = <MiniGame<Floor> as Gameplay>::init(reg);
-        let rocket = item(ROCKET_SHOVEL);
-        reg.on_use_item(rocket);
-        Collapse { kit, rocket }
-    }
-
-    fn use_item(&mut self, event: ItemUseEvent) {
-        let playing = self.kit.phase() == Phase::Playing
-            && self
-                .kit
-                .state()
-                .roster
-                .get(event.player)
-                .is_some_and(|member| member.alive());
-        if playing && event.item == self.rocket {
-            self.kit
-                .game_mut()
-                .launch(&mut ModHost, event.player, event.target);
-        }
-    }
-
-    fn command(&mut self, name: &str, args: &[String], player: PlayerId) -> Result<String, String> {
-        Gameplay::command(&mut self.kit, name, args, player)
-    }
-
-    fn chat(&mut self, player: PlayerId, message: &str) {
-        Gameplay::chat(&mut self.kit, player, message);
-    }
-
-    fn tick(&mut self, now: u64) {
-        Gameplay::tick(&mut self.kit, now);
-    }
-
-    fn player_joined(&mut self, player: PlayerId) {
-        Gameplay::player_joined(&mut self.kit, player);
-    }
-
-    fn player_left(&mut self, player: PlayerId) {
-        Gameplay::player_left(&mut self.kit, player);
-    }
-
-    fn player_died(&mut self, player: PlayerId, killer: Option<PlayerId>) {
-        Gameplay::player_died(&mut self.kit, player, killer);
-    }
-
-    fn player_respawned(&mut self, player: PlayerId) {
-        Gameplay::player_respawned(&mut self.kit, player);
-    }
-
-    fn block_broken(&mut self, event: BlockEvent) {
-        Gameplay::block_broken(&mut self.kit, event);
-    }
-
-    fn block_placed(&mut self, event: BlockEvent) {
-        Gameplay::block_placed(&mut self.kit, event);
-    }
-
-    fn queue_result(&mut self, player: PlayerId, outcome: QueueOutcome) {
-        Gameplay::queue_result(&mut self.kit, player, outcome);
-    }
-
-    fn report_result(&mut self, credited: Result<Vec<Credit>, String>) {
-        Gameplay::report_result(&mut self.kit, credited);
-    }
-
-    fn save(&self) -> Vec<u8> {
-        Gameplay::save(&self.kit)
-    }
-
-    fn load(&mut self, state: &[u8]) {
-        Gameplay::load(&mut self.kit, state);
-    }
-}
-
-rustcraft_modapi::gameplay!(Collapse);
+rustcraft_modapi::gameplay!(MiniGame<Floor>);

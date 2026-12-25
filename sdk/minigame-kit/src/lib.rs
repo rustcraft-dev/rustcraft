@@ -86,10 +86,30 @@ pub mod loadouts {
     pub const BODY: [&str; 4] = ["knee_pads", "slide_greaves", "grip_gloves", "crampon_soles"];
 }
 
+/// The rules of the moves the fight games turn off, each with `rules::set(rule, false)`: the
+/// slide alone is left, as fair for all; nothing that saves a player knocked off the edge (a
+/// ledge grabbed, a wall kicked, wings, a hook) nor that flies over the fight. The Cage, Bed Wars,
+/// The Pass and The Room Without Up.
+pub const MOVES_OFF: [&str; 10] = [
+    "mantling",
+    "wall_kicking",
+    "gliding",
+    "flapping",
+    "grappling",
+    "ziplining",
+    "bouncing",
+    "blinking",
+    "climbing",
+    "finger_aiming",
+];
+
 use rustcraft_modapi::network::{
     Credit, GameInfo, LoadedGhost, NetworkProfile, QueueOutcome, SavedGhost,
 };
-use rustcraft_modapi::{BlockEvent, Gameplay, ItemUseEvent, PlayerId, Registry};
+use rustcraft_modapi::{
+    BlockEvent, Gameplay, Intent, ItemUseEvent, MobId, MobKind, MobUseEvent, MobView, PlayerId,
+    Registry,
+};
 
 /// The round as the server's mod: `rustcraft_modapi::gameplay!(MiniGame<MyGame>)`.
 impl<G: Game> Gameplay for MiniGame<G> {
@@ -115,6 +135,14 @@ impl<G: Game> Gameplay for MiniGame<G> {
 
     fn use_item(&mut self, event: ItemUseEvent) {
         MiniGame::use_item(self, &mut ModHost, event);
+    }
+
+    fn use_mob(&mut self, event: MobUseEvent) {
+        MiniGame::use_mob(self, &mut ModHost, event);
+    }
+
+    fn think(&mut self, kind: MobKind, mobs: &[MobView]) -> Vec<(MobId, Intent)> {
+        MiniGame::think(self, &mut ModHost, kind, mobs)
     }
 
     fn command(&mut self, name: &str, args: &[String], player: PlayerId) -> Result<String, String> {

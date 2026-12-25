@@ -15,18 +15,17 @@
 //!
 //! Each player holds a leap feather, its pulser: a right click flings it where it looks, off its
 //! face and across the void into another field. It recharges in a couple of seconds, at once on
-//! a catch. The mod (`Vertigo`) hands those clicks to the hunt, and the rest to the kit.
+//! a catch.
 //!
 //! The round lasts the option Time; the most points win. A player alone plays for a medal,
 //! bronze to Braise, and its best for that length of round, kept with the player.
 
 use common::{Combo, Dir, Kind, Medal, Rng, Row, Spot};
 use rustcraft_minigame_kit::{
-    loadouts, rule, Ctx, Game, GameOption, Host, MiniGame, ModHost, Phase, ResultLine, Settings,
-    Standing, TICKS_PER_SECOND,
+    loadouts, rule, Ctx, Game, GameOption, Host, MiniGame, ResultLine, Settings, Standing,
+    TICKS_PER_SECOND,
 };
 use rustcraft_modapi::client::{BossBar, BossColour, HudEntry, RoundHud, Verdict};
-use rustcraft_modapi::network::{Credit, LoadedGhost, QueueOutcome, SavedGhost};
 use rustcraft_modapi::players::Effect;
 use rustcraft_modapi::prelude::*;
 use rustcraft_modapi::scenery::{FilmStyle, Label, PortalFilm};
@@ -536,7 +535,8 @@ impl Hunt {
 }
 
 impl Game for Hunt {
-    fn setup(_: &mut Registry) -> Self {
+    fn setup(reg: &mut Registry) -> Self {
+        reg.on_use_item(item(common::PULSE_ITEM));
         // the shards and the faces alone: no fight, no hunger, no mob, no harm from a fall (a
         // drop from the ceiling is a way down), no day or weather; the moves of the body stay,
         // but those that leave the faces (wings, the grapple, the ziplines, the runes, the
@@ -715,6 +715,15 @@ impl Game for Hunt {
         Some(vec3(common::start(index, self.hunters.len().max(1)).0))
     }
 
+    /// A player the compass of return moved is turned to the cube.
+    fn on_returned(&mut self, ctx: &mut Ctx, player: PlayerId) {
+        self.returned(ctx.host, player);
+    }
+
+    fn on_use_item(&mut self, ctx: &mut Ctx, event: ItemUseEvent) {
+        self.pulse(ctx.host, event.player);
+    }
+
     fn is_over(&self, ctx: &Ctx) -> bool {
         common::over(ctx.elapsed_ticks(), self.minutes)
     }
@@ -848,101 +857,4 @@ impl Game for Hunt {
     }
 }
 
-/// The mod: the kit's round of `Hunt`, with the clicks of the leap feather handed to it.
-struct Vertigo {
-    kit: MiniGame<Hunt>,
-    feather: ItemId,
-}
-
-impl Gameplay for Vertigo {
-    fn init(reg: &mut Registry) -> Self {
-        let kit = <MiniGame<Hunt> as Gameplay>::init(reg);
-        let feather = item(common::PULSE_ITEM);
-        reg.on_use_item(feather);
-        Vertigo { kit, feather }
-    }
-
-    fn use_item(&mut self, event: ItemUseEvent) {
-        if event.item != self.feather {
-            // the kit's compass of return: a player it moved is turned to the cube
-            let before = ModHost.position(event.player);
-            Gameplay::use_item(&mut self.kit, event);
-            if self.kit.phase() == Phase::Playing && ModHost.position(event.player) != before {
-                self.kit.game_mut().returned(&mut ModHost, event.player);
-            }
-            return;
-        }
-        let playing = self.kit.phase() == Phase::Playing
-            && self
-                .kit
-                .state()
-                .roster
-                .get(event.player)
-                .is_some_and(|member| member.alive());
-        if playing {
-            self.kit.game_mut().pulse(&mut ModHost, event.player);
-        }
-    }
-
-    fn command(&mut self, name: &str, args: &[String], player: PlayerId) -> Result<String, String> {
-        Gameplay::command(&mut self.kit, name, args, player)
-    }
-
-    fn chat(&mut self, player: PlayerId, message: &str) {
-        Gameplay::chat(&mut self.kit, player, message);
-    }
-
-    fn tick(&mut self, now: u64) {
-        Gameplay::tick(&mut self.kit, now);
-    }
-
-    fn player_joined(&mut self, player: PlayerId) {
-        Gameplay::player_joined(&mut self.kit, player);
-    }
-
-    fn player_left(&mut self, player: PlayerId) {
-        Gameplay::player_left(&mut self.kit, player);
-    }
-
-    fn player_died(&mut self, player: PlayerId, killer: Option<PlayerId>) {
-        Gameplay::player_died(&mut self.kit, player, killer);
-    }
-
-    fn player_respawned(&mut self, player: PlayerId) {
-        Gameplay::player_respawned(&mut self.kit, player);
-    }
-
-    fn block_broken(&mut self, event: BlockEvent) {
-        Gameplay::block_broken(&mut self.kit, event);
-    }
-
-    fn block_placed(&mut self, event: BlockEvent) {
-        Gameplay::block_placed(&mut self.kit, event);
-    }
-
-    fn queue_result(&mut self, player: PlayerId, outcome: QueueOutcome) {
-        Gameplay::queue_result(&mut self.kit, player, outcome);
-    }
-
-    fn report_result(&mut self, credited: Result<Vec<Credit>, String>) {
-        Gameplay::report_result(&mut self.kit, credited);
-    }
-
-    fn ghost_saved(&mut self, course: &str, account: &str, saved: Result<SavedGhost, String>) {
-        Gameplay::ghost_saved(&mut self.kit, course, account, saved);
-    }
-
-    fn ghost_loaded(&mut self, request: u64, ghost: Result<Option<LoadedGhost>, String>) {
-        Gameplay::ghost_loaded(&mut self.kit, request, ghost);
-    }
-
-    fn save(&self) -> Vec<u8> {
-        Gameplay::save(&self.kit)
-    }
-
-    fn load(&mut self, state: &[u8]) {
-        Gameplay::load(&mut self.kit, state);
-    }
-}
-
-rustcraft_modapi::gameplay!(Vertigo);
+rustcraft_modapi::gameplay!(MiniGame<Hunt>);

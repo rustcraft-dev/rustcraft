@@ -17,20 +17,20 @@
 //! one with more health takes the round. The side panel keeps the duels each player won on this
 //! server, from a game to the next.
 //!
-//! The frost's shard and the ember are the game's own: a right click with one (`reg.on_use_item`,
-//! which the kit does not pass on: the mod is a `Cage` around the `MiniGame<Cages>`) bursts or
-//! dashes.
+//! The frost's shard and the ember are the game's own: a right click with one
+//! (`Game::on_use_item`) bursts or dashes.
 
 mod bots;
 
 use common::{Capture, Kit, Mode, Outcome, Row, FLOOR_Y};
+use rustcraft_minigame_kit::bot_ai::v_of as vec3;
+use rustcraft_minigame_kit::hud::MAX_ENTRIES;
 use rustcraft_minigame_kit::sidebar::clock;
 use rustcraft_minigame_kit::{
-    loadouts, options, rule, Ctx, Game, GameOption, Host, MiniGame, ModHost, Phase, ResultLine,
-    Settings, Standing, COLOURS, TICKS_PER_SECOND,
+    loadouts, options, rule, Ctx, Game, GameOption, Host, MiniGame, ResultLine, Settings, Standing,
+    COLOURS, MOVES_OFF, TICKS_PER_SECOND,
 };
 use rustcraft_modapi::client::{HudEntry, RoundHud};
-use rustcraft_modapi::network::{Credit, QueueOutcome};
 use rustcraft_modapi::players::Effect;
 use rustcraft_modapi::prelude::*;
 
@@ -42,8 +42,6 @@ const MIDDLE: Vec3 = Vec3 {
 };
 /// How often the capture bar and the hints are shown again, in ticks.
 const SHOW_EVERY: u64 = 10;
-/// The scores the bar at the top shows at most (`hud::MAX_ENTRIES`).
-const HUD_ENTRIES: usize = 6;
 
 /// What the game is doing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -75,13 +73,10 @@ struct Fighter {
     /// Its health and the hits its guard met (`players::parries`) last tick, and who hit it last
     /// this round.
     health: u32,
-    #[serde(default)]
     parries: u32,
     hit_by: Option<PlayerId>,
     /// The times it used the item of its kit, and what it is about if it is a bot.
-    #[serde(default)]
     casts: u32,
-    #[serde(default)]
     plan: bots::Plan,
 }
 
@@ -101,19 +96,12 @@ struct Cages {
     capture: Capture,
     fighters: Vec<Fighter>,
     /// The bots' grudges, (bot, who put it out last), kept from a round to the next of a game.
-    #[serde(default)]
     grudges: Vec<(PlayerId, PlayerId)>,
     /// Whether the game is played under the rules Duel (the option Rules).
-    #[serde(default)]
     duel: bool,
     /// The duels each player won on this server, by name, kept from a game to the next: the hub
     /// ranks the games of the Cage, not the duels alone.
-    #[serde(default)]
     duels_won: Vec<(String, u32)>,
-}
-
-fn vec3([x, y, z]: [f32; 3]) -> Vec3 {
-    Vec3 { x, y, z }
 }
 
 impl Cages {
@@ -637,27 +625,15 @@ impl Game for Cages {
         self.drive_bot(ctx, bot);
     }
 
-    fn setup(_: &mut Registry) -> Self {
+    fn setup(reg: &mut Registry) -> Self {
+        reg.on_use_item(item(common::FROST_ITEM));
+        reg.on_use_item(item(common::EMBER_ITEM));
         // the players fight each other and nothing else: no hunger, no mob, nothing dropped, no
         // harm from a fall: the void is the danger
         rules::peaceful();
-        for (rule, value) in [
-            ("pvp", true),
-            // the moves: the slide alone, as fair for all; nothing that saves a player knocked
-            // off the edge (a ledge grabbed, a wall kicked, wings, a hook) nor that flies over
-            // the fight
-            ("mantling", false),
-            ("wall_kicking", false),
-            ("gliding", false),
-            ("flapping", false),
-            ("grappling", false),
-            ("ziplining", false),
-            ("bouncing", false),
-            ("blinking", false),
-            ("climbing", false),
-            ("finger_aiming", false),
-        ] {
-            rules::set(rule, value);
+        rules::set("pvp", true);
+        for rule in MOVES_OFF {
+            rules::set(rule, false);
         }
         Cages {
             mode: Mode::Duel,
@@ -845,6 +821,10 @@ impl Game for Cages {
         }
     }
 
+    fn on_use_item(&mut self, ctx: &mut Ctx, event: ItemUseEvent) {
+        self.use_item(ctx.host, event.player, event.item);
+    }
+
     fn is_over(&self, ctx: &Ctx) -> bool {
         self.step == Step::Over || self.sides_present(ctx) < 2
     }
@@ -914,7 +894,7 @@ impl Game for Cages {
             (f.player != viewer, std::cmp::Reverse(f.hits))
         });
         for i in order {
-            if entries.len() >= HUD_ENTRIES {
+            if entries.len() >= MAX_ENTRIES {
                 break;
             }
             let f = &self.fighters[i];
@@ -1001,80 +981,4 @@ impl Game for Cages {
     }
 }
 
-/// The mod: the kit's round of `Cages`, with the clicks of the frost and the ember handed to it.
-struct Cage {
-    kit: MiniGame<Cages>,
-    usable: [ItemId; 2],
-}
-
-impl Gameplay for Cage {
-    fn init(reg: &mut Registry) -> Self {
-        let kit = <MiniGame<Cages> as Gameplay>::init(reg);
-        let usable = [item(common::FROST_ITEM), item(common::EMBER_ITEM)];
-        for used in usable {
-            reg.on_use_item(used);
-        }
-        Cage { kit, usable }
-    }
-
-    fn use_item(&mut self, event: ItemUseEvent) {
-        let playing = self.kit.phase() == Phase::Playing
-            && self
-                .kit
-                .state()
-                .roster
-                .get(event.player)
-                .is_some_and(|member| member.alive());
-        if playing && self.usable.contains(&event.item) {
-            self.kit
-                .game_mut()
-                .use_item(&mut ModHost, event.player, event.item);
-        }
-    }
-
-    fn command(&mut self, name: &str, args: &[String], player: PlayerId) -> Result<String, String> {
-        Gameplay::command(&mut self.kit, name, args, player)
-    }
-
-    fn chat(&mut self, player: PlayerId, message: &str) {
-        Gameplay::chat(&mut self.kit, player, message);
-    }
-
-    fn tick(&mut self, now: u64) {
-        Gameplay::tick(&mut self.kit, now);
-    }
-
-    fn player_joined(&mut self, player: PlayerId) {
-        Gameplay::player_joined(&mut self.kit, player);
-    }
-
-    fn player_left(&mut self, player: PlayerId) {
-        Gameplay::player_left(&mut self.kit, player);
-    }
-
-    fn player_died(&mut self, player: PlayerId, killer: Option<PlayerId>) {
-        Gameplay::player_died(&mut self.kit, player, killer);
-    }
-
-    fn player_respawned(&mut self, player: PlayerId) {
-        Gameplay::player_respawned(&mut self.kit, player);
-    }
-
-    fn queue_result(&mut self, player: PlayerId, outcome: QueueOutcome) {
-        Gameplay::queue_result(&mut self.kit, player, outcome);
-    }
-
-    fn report_result(&mut self, credited: Result<Vec<Credit>, String>) {
-        Gameplay::report_result(&mut self.kit, credited);
-    }
-
-    fn save(&self) -> Vec<u8> {
-        Gameplay::save(&self.kit)
-    }
-
-    fn load(&mut self, state: &[u8]) {
-        Gameplay::load(&mut self.kit, state);
-    }
-}
-
-rustcraft_modapi::gameplay!(Cage);
+rustcraft_modapi::gameplay!(MiniGame<Cages>);

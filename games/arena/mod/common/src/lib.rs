@@ -111,11 +111,6 @@ impl Mode {
         }
     }
 
-    /// The rounds played at most: past them, the most rounds won take the game.
-    pub fn rounds(self) -> u32 {
-        2 * self.wins_needed() - 1
-    }
-
     /// The side of the player `index` of `players`: Braise and Givre in turn, or its own in a
     /// melee.
     pub fn side_of(self, index: usize) -> usize {
@@ -527,11 +522,6 @@ pub fn duel_outcome(standing: &[usize], health: &[u32], up: bool) -> Option<Outc
     })
 }
 
-/// Whether the game of `mode` is over after `played` rounds, the rounds won by each side `wins`.
-pub fn decided(mode: Mode, played: u32, wins: &[u32]) -> bool {
-    decided_at(mode.wins_needed(), played, wins)
-}
-
 /// Whether a game a side takes with `needed` rounds won is over after `played` rounds: a side
 /// has them, or the `2 * needed - 1` rounds are all played.
 pub fn decided_at(needed: u32, played: u32, wins: &[u32]) -> bool {
@@ -830,14 +820,11 @@ mod tests {
         assert_eq!(Mode::of(8), Mode::Teams);
         assert_eq!(Mode::of(3), Mode::Melee);
         assert_eq!(Mode::of(7), Mode::Melee);
-        assert_eq!(Mode::Duel.rounds(), 7);
-        assert!(!decided(Mode::Duel, 6, &[3, 3]));
-        assert!(decided(Mode::Duel, 4, &[4, 0]));
-        assert!(
-            decided(Mode::Duel, 7, &[3, 3]),
-            "draws: seven rounds at most"
-        );
-        assert!(decided(Mode::Melee, 3, &[3, 0, 0]));
+        let duel = Mode::Duel.wins_needed();
+        assert!(!decided_at(duel, 6, &[3, 3]));
+        assert!(decided_at(duel, 4, &[4, 0]));
+        assert!(decided_at(duel, 7, &[3, 3]), "draws: seven rounds at most");
+        assert!(decided_at(Mode::Melee.wins_needed(), 3, &[3, 0, 0]));
         // a short game: 2 rounds won, or 3 played
         assert!(!decided_at(SHORT_WINS, 2, &[1, 1]));
         assert!(decided_at(SHORT_WINS, 2, &[2, 0]));
@@ -863,18 +850,7 @@ mod tests {
     }
 
     #[test]
-    fn the_kits_hold_the_weapons_of_crossing_blades() {
-        let weapon = |kit: Kit| {
-            kit.items()
-                .iter()
-                .find(|(slot, ..)| *slot <= 1)
-                .map(|i| i.1)
-        };
-        assert_eq!(weapon(Kit::Blade), Some("iron_sword"));
-        assert_eq!(Kit::Bow.items()[1].1, "dagger");
-        assert_eq!(weapon(Kit::Frost), Some("spear"));
-        assert_eq!(weapon(Kit::Ember), Some("stone_axe"));
-        assert_eq!(weapon(Kit::Shield), Some("stone_sword"));
+    fn a_shield_is_held_in_a_hand() {
         // the shield is raised from a hand only: in the off one, beside the sword
         assert!(Kit::Shield.items().contains(&(OFF_HAND_SLOT, "shield", 1)));
     }

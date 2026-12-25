@@ -256,7 +256,7 @@ Its sketch, one round of crumbling floors, is built step by step in
 
 `MiniGame<G>` implements `Gameplay`: its `init` registers `on_players`, `on_network`, a tick each
 tick, `/lobby` and `/start`, then calls `Game::setup`, where the game registers what else it needs
-(`on_blocks`, its commands) and sets the world's rules. A game that needs a hook the kit does not
+(`on_blocks`, `on_use_item`, its commands) and sets the world's rules. A game that needs a hook the kit does not
 pass on writes its own `Gameplay` around a `MiniGame<G>` field and calls its methods
 (`player_joined`, `tick`...) with `&mut ModHost`.
 
@@ -287,6 +287,10 @@ pass on writes its own `Gameplay` around a `MiniGame<G>` field and calls its met
 | `stats(ctx, standing)` | the results, per player: what the game counted of the round, as `("walls", 12)`, sent with the results, which the hub keeps and the packs' server tests read | none |
 | `reset(ctx)` | before the intro of each round, and when the instance waits again after Play again: put back what a round changed (Collapse's floors, the scores) | nothing |
 | `on_block_broken`, `on_block_placed` | with `reg.on_blocks()` | nothing |
+| `on_use_item(ctx, event)`, `on_use_mob(ctx, event)` | a right click of a participant not out, during the round, with an item of `reg.on_use_item` or on a mob of `reg.on_use_mob` | nothing |
+| `on_returned(ctx, player)` | the compass of return moved the player | nothing |
+| `on_think(ctx, kind, mobs)` | the orders of the mobs of a kind of `reg.think`, in and out of the round | none |
+| `after_tick(ctx, now)` | the end of each tick of the server, in and out of the round | nothing |
 | `on_ghost_saved(ctx, course, account, saved)`, `on_ghost_loaded(ctx, request, ghost)` | the hub's answer to `Host::save_ghost`, `Host::load_ghost` (below) | nothing |
 | `command(ctx, name, args, player)` | a command registered in `setup` | an error |
 | `has_bots()` | when the kit is made: whether the waiting room offers the option Bots (below, "Bots") | false |
@@ -331,8 +335,7 @@ or when it respawns if it is dead. `tell_all` and `title_all` reach every connec
 `select_slot`, `count_item`, `take_item`, `look`, `play_sound_for`, `fill`, `copy`,
 `string_zipline`, `recharge_moves`, `portals` and `clear_portals` (the portals of a player's portal gun), and the texts of the language files `tell_lang`, `show_title_lang`,
 `action_bar_lang`. A game that hands out items of its own
-registers them in its `Gameplay::init` (`reg.on_use_item`) and gets their clicks in `use_item`:
-the kit does not pass them to `Game`.
+registers them in `setup` (`reg.on_use_item`) and gets their clicks in `Game::on_use_item`.
 
 **Ghosts.** The ghosts of the races (`docs/MODS.md`, "Ghosts") are `Host` methods too, that do
 nothing on a host without them: `record_start(p)`, `record_last(p, ticks)` (its last ticks
@@ -708,9 +711,8 @@ round plays again first (`Ctx::replay`), over the floors as they were before the
 intro card gives the goal and three rules
 (`floor.intro.*`), the bar at the top the time left of the round (red over its last 10 s) and
 each player's points so far, and the results each player's points (`floor.results.points`). A
-player left alone, the others gone, wins the game at once. The kit does not pass
-`use_item` on: the gameplay is a `Collapse` around the `MiniGame<Floor>`, which takes the rocket
-shovel's clicks and forwards every other hook. Its 12 native tests check the map, the duel's
+player left alone, the others gone, wins the game at once. The rocket
+shovel's clicks come through `Game::on_use_item`. Its 12 native tests check the map, the duel's
 floors, the walls' gaps and pushes, the embers' falls, the modifiers and the scoring;
 `crates/server/tests/floor_pack.rs` plays a game of three (falls and a death, three rounds, the
 results and the way back to the lobby), the vote of two that skips the countdown, and a duel of
@@ -771,9 +773,8 @@ Breach (`pass.name.breach`, its rules on the card `pass.intro.fireballs` first, 
 `pass.chat.welcome.breach`) arms each player with the sword, half a stack of wool
 (`BREACH_WOOL_COUNT`) and `FIREBALLS` (2) `fireball`s in slot 2, without the bow: given at the
 start of a point and never again in it, a fall or a death giving back those the player held, not
-those it threw (`Fighter::fireballs`, shown in the side panel). The kit does not pass the right
-clicks on: the mod (`ThePass`) wraps the kit's, as Bed Wars and Collapse do, and a click holding
-one throws it as Bed Wars does (`mobs::launch_fireball` from the eyes, 18 blocks a second,
+those it threw (`Fighter::fireballs`, shown in the side panel). A right
+click holding one (`Game::on_use_item`) throws it as Bed Wars does (`mobs::launch_fireball` from the eyes, 18 blocks a second,
 `players::set_cooldown` of half a second). Where it bursts, a blast of power 2 (`world::explode`,
 `only` the wool of the corridor within 4 cells: never a base nor the keystone, laid 3 by 3 by
 `clear_corridor` from the intro on) breaks the wool about 2 blocks around and throws the players
@@ -818,7 +819,7 @@ last, a few within the rim, many over it.
 | `Kit`, `KITS`, `pedestal_at`, `pedestal`, `kit_under` | the five kits and their pedestals: blade (`iron_block`: an `iron_sword`, swiftness for the round), bow (`oak_planks`: a `bow`, a `dagger`, 16 `arrow`s), frost (`ice`: a `spear`, a `snowball` whose right click slows those of another side in a cone 6 ahead for 3 s, every 6 s), ember (`copper_block`: a `stone_axe`, a `mother_ember` whose right click dashes its player 16 blocks a second ahead and 5 up and burns those of another side within 3 for 3 s, every 5 s), shield (`obsidian`: a `stone_sword`, a `shield` in the off hand, an `iron_chestplate` worn, and blows that count two hits) |
 | `Mode`, `base_of`, `start`, `melee_start` | two players a duel, the best of 7 rounds (4 to win); an even count from four two teams, first to 3 rounds; an odd count each for itself (two teams would be unfair), first to 3 rounds. The option Length of the waiting room (`arena.option.length`) makes any of them short: first to 2 rounds (`SHORT_WINS`, `decided_at`). A side chooses in the base of its parity (`base_of`); a melee then starts on a ring 5 out from the centre (`melee_start`) |
 | `knock`, `percent`, `HIT_DAMAGE` | the knock back of a hit, away from the one who struck, level, and up: `4 + 2` blocks a second a hit taken this round (at most 30) and `5 + 0.8` up (at most 12); `percent`, 15 a hit, is what the bar shows. A hit is a fall of health of `HIT_DAMAGE` (2) or more in a tick |
-| `Capture`, `feet_in_zone`, `outcome`, `decided` | the centre: a side alone in it fills its bar a tick at a time (wearing down another's hold twice as fast first), several hold it, none lets it wane; full after `CAPTURE_SECS` (8 s) it takes the round. Else the last side standing wins it; at `ROUND_SECS` (90 s) the side with more standing, then the one holding more of the centre, else a draw |
+| `Capture`, `feet_in_zone`, `outcome`, `decided_at` | the centre: a side alone in it fills its bar a tick at a time (wearing down another's hold twice as fast first), several hold it, none lets it wane; full after `CAPTURE_SECS` (8 s) it takes the round. Else the last side standing wins it; at `ROUND_SECS` (90 s) the side with more standing, then the one holding more of the centre, else a draw |
 | `placements`, `won`, `sidebar` | the places by rounds won; the side panel with the round, the rounds won and each player's kit, knock back % and outs |
 | `duel_outcome` | the round of the Duel rules: the last standing wins it; at `ROUND_SECS` the one with more health, else a draw |
 
@@ -833,8 +834,7 @@ The engine tells a mod no hit: each tick the game reads each player's health
 within 24 blocks (an arrow's included): its hits grow by the striker's kit's weight and
 `players::launch` throws it by `knock`; a hit its weapon's guard met (`players::parries`) throws it
 half as far (`GUARDED_KNOCK`) and is not counted. The frost's and the ember's right clicks come through
-`reg.on_use_item`, which the kit does not pass on: the mod is a `Cage` around the
-`MiniGame<Cages>`. Feet under `FALL_Y` (58) or a death put the player out
+`Game::on_use_item`. Feet under `FALL_Y` (58) or a death put the player out
 (`arena.out`), credited to the last one who hit it or its killer (`arena.knocked`), in the gallery.
 A round ends with a title to each (`arena.round_won`, `arena.round_lost`, `arena.round_draw`,
 `arena.round_over` to the spectators, over `arena.by_capture` or `arena.by_knockout`) and starts
@@ -960,7 +960,7 @@ The operators' `/bedwars skip <seconds>` jumps the round's clock ahead (the even
 once, the dragons at the next tick) and `/bedwars break <player>` breaks the bed of that player's
 team, the author credited when it plays on another team: for a show, or the pictures of
 `e2e::minigame_shots::snapshot_bed_wars_moments`.
-Every cell the game relies on is a mark of the saved map: `middle`, `gallery`, `diamond<k>`, and
+Every cell the game relies on is a mark of the saved map: `middle`, `gallery`, and
 `bed<t>`, `spawn<t>`, `shop<t>`, `upgrades<t>`, `forge<t>` of each slot. The bases nobody holds are taken away for
 the round (`world.fill` of `Base::region`), laid again by `Arena::lay` before the next; the
 broken blocks of the map drop nothing (`item_drops` off), so its decorations are no loot.
@@ -1140,8 +1140,7 @@ follows its hardness and the tool (`docs/reference/content-format.md`); one's ow
 blocks the players place break for good (to the breaker's hand), every other block is put back,
 and the players build freely on the islands, around their bed and their forge: a block goes
 nowhere but in the cell of a spawn and the one over it, the two cells over a generator's pad, and
-the two keepers' stalls with the row in front of each counter (`protected`, `Base::in_stall`,
-`Base::in_upgrades_stall`); a block placed there is taken back to its placer's hand.
+the two keepers' stalls with the row in front of each counter (`protected`); a block placed there is taken back to its placer's hand.
 
 **What the round tells**, as Hypixel's (`common::presentation`, `gameplay/src/presentation.rs`):
 
@@ -1176,7 +1175,7 @@ the keepers' only when they change, to keep within the 128 messages of a tick.
 | `Mode`, `TIMELINE`, `tiers`, `next_event`, `void_y`, generator ticks and caps | the modes (and the teams a player short), the timeline, the rising void and the generators |
 | `Ware`, `Tab`, `QUICK`, `Holding`, `Offer`, `Upgrades`, `Trap` | the shops: each ware's tab, goods, cost and tier for a buyer |
 | `presentation`: `Counter`, `Death`, `Cause`, `shares`, `arrow`, `forge_label`, `bob`, `Note`s, `top_killers` | the two keepers and their tabs, the wordings of the deaths, the share of the forge, the tracker's arrow, the labels, the sequences of sounds, the end's best killers |
-| `Flight`, `blast_push`, `blast_breaks`, `egg_cells`, `tower_cells` | the throws and the instant tower |
+| `Flight`, `blast_damage`, `egg_cells`, `tower_cells` | the throws and the instant tower |
 | `items` | Hypixel's wares (their items, offers, the compact tower), what the defenders, the bed bugs and the dragons do, the dragons of the sudden death and what they break, the quick buy's cards and `/qb` |
 | `per_team`, `max_teams`, `max_players` | the sizes of a team and how many teams and players a round takes |
 | `hud_chips` | the scores of the bar at the top, six at most |
@@ -1640,8 +1639,8 @@ holds out against waves of mobs for points until the clock runs out (the arcade)
 | `Foe`, `wave`, `foe_cells` | the arcade's waves: Gnawers, Stumplings, then Rollers, one more each wave, at least `FOE_DISTANCE` cells from every sapper; a wave cleared gives `WAVE_POINTS` times its number, and the next comes `WAVE_BREAK_SECS` later |
 | `versus_places`, `arcade_places`, `sidebar` | the standings: the last standing first, then the last out (a versus), or by points, won by who is standing at the end of the clock (the arcade); the side panel with the clock, the wave, each sapper and the viewer's kit |
 
-The bombs are TNT in the hotbar, as many as the sapper may still drop: a right click (the gameplay
-wraps the kit's `MiniGame` to hear `use_item`, as Collapse does) lays a TNT where the sapper aims,
+The bombs are TNT in the hotbar, as many as the sapper may still drop: a right click
+(`Game::on_use_item`) lays a TNT where the sapper aims,
 as a block would be placed (`ItemUseEvent::against`), on the floor of that cell if it is free (at
 its feet when it aims at nothing within reach), and primes it without a blast (`Host::prime_tnt`),
 so that it blinks and hisses; at its time the gameplay lights fire blocks along the arms for
@@ -1848,8 +1847,8 @@ next shard comes out where it showed. A boss bar shows each player's combo over 
 running out (`client::set_boss_bar`, in twentieths), the round's bar names the face of the
 nearest shard, and a drop of the combo is told in the action bar with a low click.
 
-Each player holds a leap feather (`leap_feather`, slot 0), its pulser: the mod (`Vertigo`, around
-the kit's `MiniGame<Hunt>`, as Collapse's) takes its right clicks (`reg.on_use_item`) during the
+Each player holds a leap feather (`leap_feather`, slot 0), its pulser: the game
+takes its right clicks (`Game::on_use_item`) during the
 round and flings the player toward where it looks (`players::look`, `players::launch`), off the
 face it stands on by the gravity the mod follows, aimed so as to land where it looks (`aimed_pulse`:
 the ceiling from the floor is past the top of a fling, save under its fields); the feather recharges (`players::set_cooldown`), at once

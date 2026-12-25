@@ -3,7 +3,10 @@
 
 use rustcraft_modapi::client::{CameraOrbit, CameraSubject, IntroRule, RoundHud, Verdict};
 use rustcraft_modapi::network::{LoadedGhost, SavedGhost};
-use rustcraft_modapi::{BlockEvent, GameMode, ItemId, LangText, PlayerId, Registry, Vec3};
+use rustcraft_modapi::{
+    BlockEvent, GameMode, Intent, ItemId, ItemUseEvent, LangText, MobId, MobKind, MobUseEvent,
+    MobView, PlayerId, Registry, Vec3,
+};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 
 use crate::host::Host;
@@ -644,6 +647,36 @@ pub trait Game: Serialize + DeserializeOwned + Sized + 'static {
     fn return_point(&self, ctx: &Ctx, player: PlayerId) -> Option<Vec3> {
         let _ = player;
         Some(ctx.settings().waiting_spawn)
+    }
+
+    /// The compass of return moved `player` to its [`return_point`](Game::return_point).
+    fn on_returned(&mut self, ctx: &mut Ctx, player: PlayerId) {
+        let _ = (ctx, player);
+    }
+
+    /// A right click of a participant not out, during the round, with an item registered with
+    /// `reg.on_use_item` in [`setup`](Game::setup).
+    fn on_use_item(&mut self, ctx: &mut Ctx, event: ItemUseEvent) {
+        let _ = (ctx, event);
+    }
+
+    /// A right click of a participant not out, during the round, on a mob of a kind registered
+    /// with `reg.on_use_mob` in [`setup`](Game::setup).
+    fn on_use_mob(&mut self, ctx: &mut Ctx, event: MobUseEvent) {
+        let _ = (ctx, event);
+    }
+
+    /// What each of `mobs`, of a `kind` registered with `reg.think` in [`setup`](Game::setup),
+    /// is to do (`Gameplay::think`), in and out of the round.
+    fn on_think(&mut self, ctx: &mut Ctx, kind: MobKind, mobs: &[MobView]) -> Vec<(MobId, Intent)> {
+        let _ = (ctx, kind, mobs);
+        Vec::new()
+    }
+
+    /// The end of each tick `now` of the server, in and out of the round, after all the kit does:
+    /// what goes on over the results (the cues of Bed Wars).
+    fn after_tick(&mut self, ctx: &mut Ctx, now: u64) {
+        let _ = (ctx, now);
     }
 
     /// A participant left during the round; it is out already.

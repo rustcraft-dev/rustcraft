@@ -14,18 +14,14 @@
 //! a cell at a time, each warned of by its floor. The arcade, alone or together, sends waves of
 //! mobs (`common::wave`) into the maze, for the points of the crates, the power-ups, the mobs
 //! killed and the waves cleared, until the clock runs out or nobody is left.
-//!
-//! The kit does not pass the clicks of an item on, so the mod is the kit wrapped (`Sapeurs`),
-//! which hands those of the bombs to the game.
 
 use common::{Arena, Blast, Bomb, Cell, Entry, Foe, Kit, Mode, Panel, PowerUp, Row, Tile};
 use common::{FLOOR_Y, HALF, TICKS_PER_SECOND, WALL_HEIGHT};
 use rustcraft_minigame_kit::hud::MAX_ENTRIES;
 use rustcraft_minigame_kit::{
-    rule, Ctx, Game, GameOption, Host, MiniGame, ModHost, Phase, ResultLine, Settings, Standing,
+    rule, Ctx, Game, GameOption, Host, MiniGame, ResultLine, Settings, Standing,
 };
 use rustcraft_modapi::client::{HudEntry, RoundHud, Verdict};
-use rustcraft_modapi::network::{Credit, QueueOutcome};
 use rustcraft_modapi::players::Effect;
 use rustcraft_modapi::prelude::*;
 use rustcraft_modapi::scenery::Label;
@@ -768,7 +764,8 @@ impl Bombercraft {
 }
 
 impl Game for Bombercraft {
-    fn setup(_: &mut Registry) -> Self {
+    fn setup(reg: &mut Registry) -> Self {
+        reg.on_use_item(item(common::BOMB_ITEM));
         // the bombs alone hurt: no blows, no hunger, no mob of the world, nothing dropped, no
         // fall; no move that leaves the maze's floor (a crate, a pillar or a wall is never
         // climbed), and the blasts break nothing (the game breaks the crates)
@@ -985,6 +982,11 @@ impl Game for Bombercraft {
         ctx.host.respawn(player);
     }
 
+    fn on_use_item(&mut self, ctx: &mut Ctx, event: ItemUseEvent) {
+        let now = ctx.elapsed_ticks();
+        self.drop_bomb(ctx.host, event.player, event.against, now);
+    }
+
     /// A sapper hit still counts until its death is told (`on_death`, at the end of the tick):
     /// the round ends after the kit kept the moment for the replay and brought it back, never
     /// with it lying dead under the results.
@@ -1131,78 +1133,4 @@ impl Game for Bombercraft {
     }
 }
 
-/// The mod: the kit's round of `Bombercraft`, with the clicks of the bombs handed to it.
-struct Sapeurs {
-    kit: MiniGame<Bombercraft>,
-    bomb: ItemId,
-}
-
-impl Gameplay for Sapeurs {
-    fn init(reg: &mut Registry) -> Self {
-        let kit = <MiniGame<Bombercraft> as Gameplay>::init(reg);
-        let bomb = item(common::BOMB_ITEM);
-        reg.on_use_item(bomb);
-        Sapeurs { kit, bomb }
-    }
-
-    fn use_item(&mut self, event: ItemUseEvent) {
-        let state = self.kit.state();
-        let playing = self.kit.phase() == Phase::Playing
-            && state
-                .roster
-                .get(event.player)
-                .is_some_and(|member| member.alive());
-        if playing && event.item == self.bomb {
-            let now = state.roster.elapsed;
-            self.kit
-                .game_mut()
-                .drop_bomb(&mut ModHost, event.player, event.against, now);
-        }
-    }
-
-    fn command(&mut self, name: &str, args: &[String], player: PlayerId) -> Result<String, String> {
-        Gameplay::command(&mut self.kit, name, args, player)
-    }
-
-    fn chat(&mut self, player: PlayerId, message: &str) {
-        Gameplay::chat(&mut self.kit, player, message);
-    }
-
-    fn tick(&mut self, now: u64) {
-        Gameplay::tick(&mut self.kit, now);
-    }
-
-    fn player_joined(&mut self, player: PlayerId) {
-        Gameplay::player_joined(&mut self.kit, player);
-    }
-
-    fn player_left(&mut self, player: PlayerId) {
-        Gameplay::player_left(&mut self.kit, player);
-    }
-
-    fn player_died(&mut self, player: PlayerId, killer: Option<PlayerId>) {
-        Gameplay::player_died(&mut self.kit, player, killer);
-    }
-
-    fn player_respawned(&mut self, player: PlayerId) {
-        Gameplay::player_respawned(&mut self.kit, player);
-    }
-
-    fn queue_result(&mut self, player: PlayerId, outcome: QueueOutcome) {
-        Gameplay::queue_result(&mut self.kit, player, outcome);
-    }
-
-    fn report_result(&mut self, credited: Result<Vec<Credit>, String>) {
-        Gameplay::report_result(&mut self.kit, credited);
-    }
-
-    fn save(&self) -> Vec<u8> {
-        Gameplay::save(&self.kit)
-    }
-
-    fn load(&mut self, state: &[u8]) {
-        Gameplay::load(&mut self.kit, state);
-    }
-}
-
-rustcraft_modapi::gameplay!(Sapeurs);
+rustcraft_modapi::gameplay!(MiniGame<Bombercraft>);

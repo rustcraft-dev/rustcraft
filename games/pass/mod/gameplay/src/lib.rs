@@ -15,7 +15,7 @@
 //! The waiting room chooses the variant (`common::Variant`). Breach trades the bow for two
 //! fireballs a point, given at its start and never again in it, which blow up the wool around
 //! where they burst and throw the players near it; its keystone is 3 by 3, which no blast takes.
-//! The kit does not pass the right clicks on: the mod (`ThePass`) wraps it to throw them.
+//! A right click throws one.
 //!
 //! Footprints lays a road of snow from base to base at each point (`common::road`): a block cracks
 //! under the feet, falls a second later and comes back; the wool falls the same way, the gold at
@@ -30,11 +30,10 @@ use common::road::{self, Change, Road};
 use common::{Check, Point, PointEnd, Row, Scoring, Variant, FLOOR_Y};
 use rustcraft_minigame_kit::sidebar::clock;
 use rustcraft_minigame_kit::{
-    options, rule, Ctx, Game, GameOption, Host, MiniGame, ModHost, Phase, ResultLine, Settings,
-    Standing, COLOURS, TICKS_PER_SECOND,
+    options, rule, Ctx, Game, GameOption, Host, MiniGame, ResultLine, Settings, Standing, COLOURS,
+    MOVES_OFF, TICKS_PER_SECOND,
 };
 use rustcraft_modapi::client::{HudEntry, RoundHud};
-use rustcraft_modapi::network::{Credit, QueueOutcome};
 use rustcraft_modapi::prelude::*;
 
 /// Where the sounds of the whole map are played from: over the keystone, heard in the bases and
@@ -80,7 +79,6 @@ struct Fighter {
     /// While it falls under the floor: whether it went through a hole of the road.
     through: Option<bool>,
     /// What it is about, if it is a bot.
-    #[serde(default)]
     plan: bots::Plan,
 }
 
@@ -553,6 +551,7 @@ impl Game for Passes {
     fn setup(reg: &mut Registry) -> Self {
         // the snow a player breaks comes back as the snow that fell (`on_block_broken`)
         reg.on_blocks();
+        reg.on_use_item(item(common::FIREBALL_ITEM));
         // the players fight and build; no hunger, no mob, nothing dropped (the wool broken would
         // pile up); a fall hurts, more than in a fight: one from a tower onto a bridge kills, and
         // `on_death` pens its player as any death
@@ -564,21 +563,11 @@ impl Game for Passes {
             ("fall_damage", true),
             ("daylight_cycle", false),
             ("weather", false),
-            // the moves: the slide alone, as fair for all; nothing that saves a player knocked
-            // off the edge (a ledge grabbed, a wall kicked, wings, a hook) nor that flies over
-            // the fight
-            ("mantling", false),
-            ("wall_kicking", false),
-            ("gliding", false),
-            ("flapping", false),
-            ("grappling", false),
-            ("ziplining", false),
-            ("bouncing", false),
-            ("blinking", false),
-            ("climbing", false),
-            ("finger_aiming", false),
         ] {
             rules::set(rule, value);
+        }
+        for rule in MOVES_OFF {
+            rules::set(rule, false);
         }
         // and harder than elsewhere: a tower is a risk, not a free way across
         rules::set_number("fall_damage_percent", common::FALL_DAMAGE_PERCENT);
@@ -777,6 +766,11 @@ impl Game for Passes {
         self.pen(ctx, index, until);
     }
 
+    fn on_use_item(&mut self, ctx: &mut Ctx, event: ItemUseEvent) {
+        let now = ctx.now();
+        self.fire(ctx.host, now, event.player, event.item);
+    }
+
     fn on_leave(&mut self, ctx: &mut Ctx, _: PlayerId) {
         if self.forfeit.is_none() && self.sides_present(ctx) != [true; 2] {
             self.forfeit = Some(ctx.now() + common::FORFEIT_SECS * TICKS_PER_SECOND);
@@ -879,92 +873,4 @@ impl Game for Passes {
     }
 }
 
-/// The mod: the kit's round of `Passes`, with the right clicks holding a fireball, which the kit
-/// does not pass on, handed to it.
-struct ThePass {
-    kit: MiniGame<Passes>,
-    fireball: ItemId,
-}
-
-impl Gameplay for ThePass {
-    fn init(reg: &mut Registry) -> Self {
-        let kit = <MiniGame<Passes> as Gameplay>::init(reg);
-        let fireball = item(common::FIREBALL_ITEM);
-        reg.on_use_item(fireball);
-        ThePass { kit, fireball }
-    }
-
-    fn use_item(&mut self, event: ItemUseEvent) {
-        if event.item != self.fireball {
-            Gameplay::use_item(&mut self.kit, event);
-            return;
-        }
-        let playing = self.kit.phase() == Phase::Playing
-            && self
-                .kit
-                .state()
-                .roster
-                .get(event.player)
-                .is_some_and(|member| member.alive());
-        if playing {
-            let now = self.kit.state().now();
-            self.kit
-                .game_mut()
-                .fire(&mut ModHost, now, event.player, event.item);
-        }
-    }
-
-    fn command(&mut self, name: &str, args: &[String], player: PlayerId) -> Result<String, String> {
-        Gameplay::command(&mut self.kit, name, args, player)
-    }
-
-    fn chat(&mut self, player: PlayerId, message: &str) {
-        Gameplay::chat(&mut self.kit, player, message);
-    }
-
-    fn tick(&mut self, now: u64) {
-        Gameplay::tick(&mut self.kit, now);
-    }
-
-    fn player_joined(&mut self, player: PlayerId) {
-        Gameplay::player_joined(&mut self.kit, player);
-    }
-
-    fn player_left(&mut self, player: PlayerId) {
-        Gameplay::player_left(&mut self.kit, player);
-    }
-
-    fn player_died(&mut self, player: PlayerId, killer: Option<PlayerId>) {
-        Gameplay::player_died(&mut self.kit, player, killer);
-    }
-
-    fn player_respawned(&mut self, player: PlayerId) {
-        Gameplay::player_respawned(&mut self.kit, player);
-    }
-
-    fn block_broken(&mut self, event: BlockEvent) {
-        Gameplay::block_broken(&mut self.kit, event);
-    }
-
-    fn block_placed(&mut self, event: BlockEvent) {
-        Gameplay::block_placed(&mut self.kit, event);
-    }
-
-    fn queue_result(&mut self, player: PlayerId, outcome: QueueOutcome) {
-        Gameplay::queue_result(&mut self.kit, player, outcome);
-    }
-
-    fn report_result(&mut self, credited: Result<Vec<Credit>, String>) {
-        Gameplay::report_result(&mut self.kit, credited);
-    }
-
-    fn save(&self) -> Vec<u8> {
-        Gameplay::save(&self.kit)
-    }
-
-    fn load(&mut self, state: &[u8]) {
-        Gameplay::load(&mut self.kit, state);
-    }
-}
-
-rustcraft_modapi::gameplay!(ThePass);
+rustcraft_modapi::gameplay!(MiniGame<Passes>);

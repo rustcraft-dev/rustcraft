@@ -18,7 +18,7 @@
 
 use common::{Row, SIDE_NAMES};
 use rustcraft_minigame_kit::{
-    bot_ai, rule, Ctx, Game, Host, MiniGame, ResultLine, Settings, Standing, COLOURS,
+    bot_ai, rule, Ctx, Game, Host, MiniGame, ResultLine, Settings, Standing, COLOURS, MOVES_OFF,
     TICKS_PER_SECOND,
 };
 use rustcraft_modapi::bots::{standing, Orders};
@@ -448,22 +448,11 @@ impl Game for Room {
         // the players fight each other and nothing else: no hunger, no mob, nothing dropped, no
         // harm from a fall (none in the room), and of the moves only the jetpack and the boots
         rules::peaceful();
-        for (rule, value) in [
-            ("pvp", true),
-            ("jetpacking", true),
-            ("magnetising", true),
-            ("mantling", false),
-            ("wall_kicking", false),
-            ("gliding", false),
-            ("flapping", false),
-            ("grappling", false),
-            ("ziplining", false),
-            ("bouncing", false),
-            ("blinking", false),
-            ("climbing", false),
-            ("finger_aiming", false),
-        ] {
+        for (rule, value) in [("pvp", true), ("jetpacking", true), ("magnetising", true)] {
             rules::set(rule, value);
+        }
+        for rule in MOVES_OFF {
+            rules::set(rule, false);
         }
         Room {
             step: Step::Over,
