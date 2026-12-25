@@ -779,14 +779,9 @@ async fn whole(db: &PgPool, id: i64) -> Result<Whole, AppError> {
     .ok_or_else(not_found)
 }
 
-/// The text of a bench case (`agent/bench/cases.ron`) to replay a request, the game's own
-/// when it made one (`request.record.case`), else one proposed from what the hub knows: its
-/// checks are to be written.
+/// The text of a bench case (`agent/bench/cases.ron`) to replay a request, proposed from what the
+/// hub knows: its checks are to be written.
 fn case_of(whole: &Whole) -> String {
-    let record = whole.report.pointer("/request/record");
-    if let Some(case) = record.and_then(|r| r.get("case")).and_then(Value::as_str) {
-        return case.to_owned();
-    }
     let seed = whole.seed.as_deref().unwrap_or("0");
     format!(
         "(id: \"request-{}\", request: {:?},\n world: Seed(seed: {seed}),\n checks: [], minutes: 5)",

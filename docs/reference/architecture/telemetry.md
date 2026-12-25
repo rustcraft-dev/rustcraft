@@ -202,10 +202,8 @@ One finished request a call, from the folder the game made of it (`agent/outbox/
   - `signals`, by name: `undone`, `rephrased`, `proposal_refused`, `hand_taken`,
     `repeated_error`, `said_not_done`, `body_stuck`, `outlier`, `no_effect`. 16 at most; an
     unknown name is kept as it is.
-  - `record`: the whole `request.json`, kept as it is and shown in the admin. When the game made
-    the request's bench case (`case.ron`, lot 6 of the black box), `record.case` holds its text:
-    the admin's "Copy as bench case" gives it, else one the hub proposes from the message and
-    the seed.
+  - `record`: the whole `request.json`, kept as it is and shown in the admin. The admin's "Copy as
+    bench case" gives one the hub proposes from the message and the seed.
 - `claude`: the lines of the request's `claude.jsonl`, whole, as written (the common schema of
   the black box: `t_ms`, `tick`, `day`, `req`, `thread`, `src`, `ev`…). The hub reads one kind
   of line itself, the answers of the tools, for the Tools page:
