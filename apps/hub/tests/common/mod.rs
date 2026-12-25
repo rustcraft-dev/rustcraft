@@ -35,7 +35,7 @@ use rustcraft_hub::{
     realms::{
         agent::{AgentFuture, RealmAgent},
         monitor::{self, Timings},
-        probe::{ProbeFuture, StatusProbe},
+        probe::{Status, StatusFuture, StatusProbe},
         Hosting,
     },
     router,
@@ -166,9 +166,13 @@ impl FakeProbe {
 }
 
 impl StatusProbe for FakeProbe {
-    fn players(&self, port: u16) -> ProbeFuture<'_> {
+    fn status(&self, port: u16) -> StatusFuture<'_> {
         let players = self.players.lock().unwrap().get(&port).copied();
-        Box::pin(async move { players })
+        let status = players.map(|players| Status {
+            players,
+            protocol: None,
+        });
+        Box::pin(async move { status })
     }
 }
 

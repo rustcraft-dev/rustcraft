@@ -42,9 +42,6 @@ pub struct GameVersion {
     pub commit: Option<String>,
 }
 
-/// The largest protocol the hub keeps: anything longer is not a `PROTOCOL_ID`.
-const MAX_PROTOCOL: i64 = 999_999_999;
-
 impl GameVersion {
     /// The version `headers` tell; none when the header is absent or its protocol does not read
     /// (then the session keeps what it had). A commit that does not read is dropped alone.
@@ -55,14 +52,12 @@ impl GameVersion {
             None => (value, None),
         };
         let protocol = protocol.trim();
-        if protocol.is_empty()
-            || protocol.len() > 9
-            || !protocol.bytes().all(|b| b.is_ascii_digit())
-        {
+        // anything longer is not a `PROTOCOL_ID`
+        if protocol.len() > 9 || !protocol.bytes().all(|b| b.is_ascii_digit()) {
             return None;
         }
         let protocol: i64 = protocol.parse().ok()?;
-        if !(1..=MAX_PROTOCOL).contains(&protocol) {
+        if protocol == 0 {
             return None;
         }
         let commit = commit
@@ -201,7 +196,6 @@ impl FromRequestParts<AppState> for StaffSession {
     type Rejection = AppError;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, AppError> {
-        let unauthorized = || AppError::new(ErrorCode::Unauthorized, "Log in first.");
         let token = cookie_token(&parts.headers, ADMIN_COOKIE).ok_or_else(unauthorized)?;
         let hash = token_hash(&token);
         let session = sqlx::query_as(

@@ -253,10 +253,7 @@ pub async fn start(
         port: hosting.game_port(slot),
     };
     let mut tx = state.db.begin().await?;
-    sqlx::query("SELECT pg_advisory_xact_lock($1)")
-        .bind(SLOTS_LOCK)
-        .execute(&mut *tx)
-        .await?;
+    crate::network::lock_slots(&mut tx).await?;
     let (current, slot, Json(settings), kind, game): (
         String,
         Option<i16>,

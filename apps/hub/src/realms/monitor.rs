@@ -13,7 +13,7 @@ use rustcraft_protocol::status::status_port;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::{finish_stop, probe::Status, runs, stop, SLOTS_LOCK};
+use super::{finish_stop, probe::Status, runs, stop};
 use crate::{
     live::Watch,
     network::settings::{self, Sleep},
@@ -284,27 +284,10 @@ pub async fn check_running(
     Ok(())
 }
 
-/// Brings the database in line with the agent, when the hub starts and every day: a world whose
-/// container is gone ends, a stopping one is stopped again, and the container of a world
-/// without a slot, left by a start whose row was cleared while the agent started it, is
-/// stopped. Starting worlds go on with their timeout.
+/// Stops the container of each world without a slot, left by a start whose row was cleared while
+/// the agent started it, when the hub starts and every day. [`check_starting`] and
+/// [`check_running`] look at the worlds with one.
 pub async fn reconcile(state: &AppState) -> Result<(), sqlx::Error> {
-    for realm in active(state, &["starting", "running", "stopping"]).await? {
-        match container(state, realm.id).await {
-            Some(ContainerState::Running) if realm.state == "stopping" => {
-                let _ = stop(state, realm.id, None).await;
-            }
-            Some(container @ (ContainerState::Absent | ContainerState::Exited { .. })) => {
-                let reason = match realm.state.as_str() {
-                    "starting" => Some("The server ended before it answered.".to_owned()),
-                    "running" => exit_failure(container),
-                    _ => None,
-                };
-                gone(state, realm.id, reason).await?;
-            }
-            _ => {}
-        }
-    }
     let idle: Vec<Uuid> =
         sqlx::query_scalar("SELECT id FROM realms WHERE state IN ('stopped', 'failed')")
             .fetch_all(&state.db)
@@ -327,10 +310,7 @@ const STRAY_STOP_TIMEOUT: Duration = Duration::from_secs(120);
 /// container was seen is not stopped, and a start made now waits until the agent has the stop.
 async fn stop_stray(state: &AppState, id: Uuid) -> Result<(), sqlx::Error> {
     let mut tx = state.db.begin().await?;
-    sqlx::query("SELECT pg_advisory_xact_lock($1)")
-        .bind(SLOTS_LOCK)
-        .execute(&mut *tx)
-        .await?;
+    crate::network::lock_slots(&mut tx).await?;
     let slotless: Option<bool> = sqlx::query_scalar(
         "SELECT state IN ('stopped', 'failed') AND slot IS NULL FROM realms \
          WHERE id = $1 FOR UPDATE",

@@ -11,9 +11,6 @@ use std::{
 use rustcraft_protocol::status::{StatusReply, StatusRequest, STATUS_PACKET_LEN};
 use tokio::net::UdpSocket;
 
-/// The number of players, or nothing when the world did not answer.
-pub type ProbeFuture<'a> = Pin<Box<dyn Future<Output = Option<u32>> + Send + 'a>>;
-
 /// What a world answered on its status port.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Status {
@@ -27,19 +24,8 @@ pub type StatusFuture<'a> = Pin<Box<dyn Future<Output = Option<Status>> + Send +
 
 /// What asks the worlds for their status.
 pub trait StatusProbe: Send + Sync {
-    /// Asks the world whose status port is `port`.
-    fn players(&self, port: u16) -> ProbeFuture<'_>;
-
-    /// Asks the world whose status port is `port` its players and its protocol; by default its
-    /// players only.
-    fn status(&self, port: u16) -> StatusFuture<'_> {
-        Box::pin(async move {
-            self.players(port).await.map(|players| Status {
-                players,
-                protocol: None,
-            })
-        })
-    }
+    /// Asks the world whose status port is `port` its players and its protocol.
+    fn status(&self, port: u16) -> StatusFuture<'_>;
 }
 
 /// Asks over UDP, with the status exchange of `rustcraft_protocol::status`, at `host`.
@@ -86,10 +72,6 @@ impl UdpProbe {
 }
 
 impl StatusProbe for UdpProbe {
-    fn players(&self, port: u16) -> ProbeFuture<'_> {
-        Box::pin(async move { Some(self.ask(port).await.ok().flatten()?.players) })
-    }
-
     fn status(&self, port: u16) -> StatusFuture<'_> {
         Box::pin(async move { self.ask(port).await.ok().flatten() })
     }
@@ -129,7 +111,6 @@ mod tests {
             host: "127.0.0.1".into(),
             timeout: Duration::from_millis(500),
         };
-        assert_eq!(probe.players(port).await, Some(3));
         assert_eq!(
             probe.status(port).await,
             Some(Status {
@@ -140,8 +121,8 @@ mod tests {
 
         let silent = UdpSocket::bind("127.0.0.1:0").await.unwrap();
         let silent_port = silent.local_addr().unwrap().port();
-        assert_eq!(probe.players(silent_port).await, None);
+        assert_eq!(probe.status(silent_port).await, None);
         drop(silent);
-        assert_eq!(probe.players(silent_port).await, None);
+        assert_eq!(probe.status(silent_port).await, None);
     }
 }

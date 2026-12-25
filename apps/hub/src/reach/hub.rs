@@ -191,12 +191,11 @@ mod tests {
     }
 
     #[test]
-    fn counting_so_far_never_counts_more_than_the_accounts() {
+    fn counting_so_far_counts_who_came_back_after_the_step() {
         let made = day("2026-12-10");
         let accounts = [(made, Some(day("2026-12-11"))), (made, None)];
         let since = Some(made);
-        let d1 = returned_so_far(&accounts, 1, since).unwrap();
-        let d7 = returned_so_far(&accounts, 7, since).unwrap();
-        assert!(d7 <= d1 && d1 <= accounts.len() as i64);
+        assert_eq!(returned_so_far(&accounts, 1, since), Some(1));
+        assert_eq!(returned_so_far(&accounts, 7, since), Some(0));
     }
 }

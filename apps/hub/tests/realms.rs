@@ -582,7 +582,9 @@ async fn at_start_the_hub_takes_the_agent_s_view() {
         .unwrap();
     hub.agent.containers.lock().unwrap().remove(&vanished);
 
-    monitor::reconcile(&hub.state).await.unwrap();
+    monitor::check_running(&hub.state, &timings(), later(6))
+        .await
+        .unwrap();
     assert_eq!(row(&hub, running).await, ("running".into(), Some(0)));
     assert_eq!(row(&hub, vanished).await, ("failed".into(), None));
     assert_eq!(row(&hub, stopping).await, ("stopped".into(), None));

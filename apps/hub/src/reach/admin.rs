@@ -273,41 +273,32 @@ pub async fn sources(db: &PgPool) -> Result<Vec<SourceView>, sqlx::Error> {
             HUB => accounts_since,
             _ => since.get(source).copied(),
         };
-        let view = match states.get(source) {
-            Some((_, status, reason, last_run, last_ok)) => SourceView {
-                source,
-                status: status.clone(),
-                reason: reason.clone(),
-                last_run: Some(*last_run),
-                last_ok: *last_ok,
-                kept_since,
-                keeps: "forever".into(),
-            },
+        let (status, reason, last_run, last_ok) = match states.get(source) {
+            Some((_, status, reason, last_run, last_ok)) => {
+                (status.clone(), reason.clone(), Some(*last_run), *last_ok)
+            }
             // counted by the hub itself, with no collector: there once it counted one
-            None if matches!(source, FORGE | LAUNCHER) && kept_since.is_some() => SourceView {
-                source,
-                status: "ok".into(),
-                reason: None,
-                last_run: None,
-                last_ok: None,
-                kept_since,
-                keeps: "forever".into(),
-            },
-            None => SourceView {
-                source,
-                status: "not_collected".into(),
-                reason: Some(match source {
-                    FORGE => "no download counted yet".into(),
-                    LAUNCHER => "no launch counted yet".into(),
-                    _ => "not run yet".into(),
-                }),
-                last_run: None,
-                last_ok: None,
-                kept_since,
-                keeps: "forever".into(),
-            },
+            None if matches!(source, FORGE | LAUNCHER) && kept_since.is_some() => {
+                ("ok".into(), None, None, None)
+            }
+            None => {
+                let reason = match source {
+                    FORGE => "no download counted yet",
+                    LAUNCHER => "no launch counted yet",
+                    _ => "not run yet",
+                };
+                ("not_collected".into(), Some(reason.into()), None, None)
+            }
         };
-        views.push(view);
+        views.push(SourceView {
+            source,
+            status,
+            reason,
+            last_run,
+            last_ok,
+            kept_since,
+            keeps: "forever".into(),
+        });
     }
     views.push(SourceView {
         source: SIGNINS,
@@ -732,12 +723,11 @@ async fn last_day(
     source: &str,
     metrics: &[&str],
 ) -> Result<Option<(Date, HashMap<(String, String), i64>)>, sqlx::Error> {
-    let metrics: Vec<String> = metrics.iter().map(|m| (*m).to_owned()).collect();
     let day: Option<Date> = sqlx::query_scalar(
         "SELECT max(day) FROM reach_daily WHERE source = $1 AND metric = ANY($2)",
     )
     .bind(source)
-    .bind(&metrics)
+    .bind(metrics)
     .fetch_one(db)
     .await?;
     let Some(day) = day else {
@@ -748,7 +738,7 @@ async fn last_day(
          WHERE source = $1 AND metric = ANY($2) AND day = $3",
     )
     .bind(source)
-    .bind(&metrics)
+    .bind(metrics)
     .bind(day)
     .fetch_all(db)
     .await?;

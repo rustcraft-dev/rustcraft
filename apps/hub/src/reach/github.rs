@@ -327,14 +327,7 @@ struct DayJson {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::reach::parse_day;
-
-    fn fixture(name: &str) -> serde_json::Value {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("src/reach/fixtures")
-            .join(name);
-        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
-    }
+    use crate::reach::{fixture, parse_day};
 
     fn total(rows: &[Row], metric: &str) -> i64 {
         rows.iter()

@@ -184,14 +184,7 @@ struct CountryJson {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::reach::{Endpoints, Tokens};
-
-    fn fixture(name: &str) -> serde_json::Value {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("src/reach/fixtures")
-            .join(name);
-        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
-    }
+    use crate::reach::{fixture, Endpoints, Tokens};
 
     #[test]
     fn the_visitors_and_countries_of_each_day_are_read() {

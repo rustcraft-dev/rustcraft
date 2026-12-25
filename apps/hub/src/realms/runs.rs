@@ -155,15 +155,14 @@ pub async fn week(
     .bind(first.midnight().assume_utc())
     .fetch_all(db)
     .await?;
-    let format = time::macros::format_description!("[year]-[month]-[day]");
     let mut week = RealmWeek {
         days: Vec::new(),
         played_secs: 0,
         starts: 0,
         failures: 0,
     };
-    let mut day = first;
-    while day <= today {
+    for back in (0..days).rev() {
+        let day = today - time::Duration::days(back);
         let (played_secs, starts, failures) = rows
             .iter()
             .find(|row| row.0 == day)
@@ -172,15 +171,11 @@ pub async fn week(
         week.starts += starts;
         week.failures += failures;
         week.days.push(RealmDay {
-            day: day.format(&format).unwrap_or_default(),
+            day: day.to_string(),
             played_secs,
             starts,
             failures,
         });
-        day = day.next_day().unwrap_or(day);
-        if day == first {
-            break;
-        }
     }
     Ok(week)
 }

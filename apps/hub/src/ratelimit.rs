@@ -174,6 +174,13 @@ fn seconds(wait: time::Duration) -> u64 {
     (wait.whole_seconds() + i64::from(wait.subsec_nanoseconds() > 0)).max(1) as u64
 }
 
+/// The refusal of a limit reached, with the `wait` until it reopens: whole seconds, rounded up,
+/// at least one.
+fn too_many(message: &str, wait: Duration) -> AppError {
+    AppError::new(ErrorCode::RateLimited, message)
+        .retry_after(wait.as_secs_f64().ceil().max(1.0) as u64)
+}
+
 /// Counts events per key over a sliding window.
 pub(crate) struct SlidingWindow<K> {
     limit: usize,
@@ -205,6 +212,15 @@ impl<K: Hash + Eq> SlidingWindow<K> {
 
     pub(crate) fn record(&mut self, key: K, now: Instant) {
         self.hits.entry(key).or_default().push_back(now);
+    }
+
+    /// Counts an event of `key` at `now`, or refuses it with `message` once the limit is reached.
+    fn take(&mut self, key: K, now: Instant, message: &str) -> Result<(), AppError> {
+        if let Some(wait) = self.retry_after(&key, now) {
+            return Err(too_many(message, wait));
+        }
+        self.record(key, now);
+        Ok(())
     }
 
     /// Takes back the event of `key` recorded at `at`.
@@ -254,16 +270,11 @@ impl CertificateLimiter {
     /// Counts a certificate of `account` at `now`, or refuses it once 30 were issued in the
     /// last hour.
     pub fn issue(&self, account: Uuid, now: Instant) -> Result<(), AppError> {
-        let mut issued = self.issued.lock().unwrap();
-        if let Some(wait) = issued.retry_after(&account, now) {
-            return Err(AppError::new(
-                ErrorCode::RateLimited,
-                "Too many certificates were issued for this account. Try again later.",
-            )
-            .retry_after(wait.as_secs_f64().ceil().max(1.0) as u64));
-        }
-        issued.record(account, now);
-        Ok(())
+        self.issued.lock().unwrap().take(
+            account,
+            now,
+            "Too many certificates were issued for this account. Try again later.",
+        )
     }
 
     /// Forgets the accounts with no certificate in the last hour.
@@ -289,16 +300,11 @@ impl RealmStartLimiter {
     /// Counts a start of `realm` at `now`, or refuses it once it was started 10 times in the
     /// last hour.
     pub fn start(&self, realm: Uuid, now: Instant) -> Result<(), AppError> {
-        let mut starts = self.starts.lock().unwrap();
-        if let Some(wait) = starts.retry_after(&realm, now) {
-            return Err(AppError::new(
-                ErrorCode::RateLimited,
-                "This world was started too often. Try again later.",
-            )
-            .retry_after(wait.as_secs_f64().ceil().max(1.0) as u64));
-        }
-        starts.record(realm, now);
-        Ok(())
+        self.starts.lock().unwrap().take(
+            realm,
+            now,
+            "This world was started too often. Try again later.",
+        )
     }
 
     /// Forgets the worlds not started in the last hour.
@@ -354,11 +360,7 @@ impl LoginLimiter {
             .retry_after(&(name.clone(), ip), now)
             .max(failures.per_address.retry_after(&ip, now));
         if let Some(wait) = wait {
-            return Err(AppError::new(
-                ErrorCode::RateLimited,
-                "Too many failed logins. Try again later.",
-            )
-            .retry_after(wait.as_secs_f64().ceil().max(1.0) as u64));
+            return Err(too_many("Too many failed logins. Try again later.", wait));
         }
         failures.per_name.record((name.clone(), ip), now);
         failures.per_address.record(ip, now);
@@ -438,11 +440,10 @@ impl AdminLoginLimiter {
         let known = self.knows(&name, subnet(ip), now);
         let mut failures = self.failures.lock().unwrap();
         if let Some(wait) = failures.retry_after(&name, now).filter(|_| !known) {
-            return Err(AppError::new(
-                ErrorCode::RateLimited,
+            return Err(too_many(
                 "Too many failed logins to this admin account. Try again later.",
-            )
-            .retry_after(wait.as_secs_f64().ceil().max(1.0) as u64));
+                wait,
+            ));
         }
         failures.record(name.clone(), now);
         Ok(AdminLoginAttempt { name, at: now })
@@ -511,15 +512,10 @@ impl HostingJoinLimiter {
     /// Counts an attempt from `ip` at `now` as failed, or refuses it once 10 failed.
     pub fn attempt(&self, ip: IpAddr, now: Instant) -> Result<HostingJoinAttempt, AppError> {
         let ip = subnet(ip);
-        let mut failures = self.failures.lock().unwrap();
-        if let Some(wait) = failures.retry_after(&ip, now) {
-            return Err(AppError::new(
-                ErrorCode::RateLimited,
-                "Too many wrong codes. Try again later.",
-            )
-            .retry_after(wait.as_secs_f64().ceil().max(1.0) as u64));
-        }
-        failures.record(ip, now);
+        self.failures
+            .lock()
+            .unwrap()
+            .take(ip, now, "Too many wrong codes. Try again later.")?;
         Ok(HostingJoinAttempt { ip, at: now })
     }
 
@@ -642,13 +638,7 @@ impl FriendLimiter {
         now: Instant,
         message: &str,
     ) -> Result<(), AppError> {
-        let mut window = window.lock().unwrap();
-        if let Some(wait) = window.retry_after(&account, now) {
-            return Err(AppError::new(ErrorCode::RateLimited, message)
-                .retry_after(wait.as_secs_f64().ceil().max(1.0) as u64));
-        }
-        window.record(account, now);
-        Ok(())
+        window.lock().unwrap().take(account, now, message)
     }
 
     /// Forgets the accounts that sent nothing in the window.
@@ -712,16 +702,11 @@ impl TelemetryLimiter {
     /// Counts a new installation from `ip` at `now`, or refuses it past the limit.
     pub fn register(&self, ip: IpAddr, now: Instant) -> Result<(), AppError> {
         let ip = subnet(ip);
-        let mut registrations = self.registrations.lock().unwrap();
-        if let Some(wait) = registrations.retry_after(&ip, now) {
-            return Err(AppError::new(
-                ErrorCode::RateLimited,
-                "Too many installations were registered from your address. Try again later.",
-            )
-            .retry_after(wait.as_secs_f64().ceil().max(1.0) as u64));
-        }
-        registrations.record(ip, now);
-        Ok(())
+        self.registrations.lock().unwrap().take(
+            ip,
+            now,
+            "Too many installations were registered from your address. Try again later.",
+        )
     }
 
     /// Counts a batch of `sender` (an installation or a realm) at `now`, or refuses it past
@@ -745,16 +730,11 @@ impl TelemetryLimiter {
         sender: Uuid,
         now: Instant,
     ) -> Result<(), AppError> {
-        let mut batches = sent.lock().unwrap();
-        if let Some(wait) = batches.retry_after(&sender, now) {
-            return Err(AppError::new(
-                ErrorCode::RateLimited,
-                "Too many batches in a minute. Send it again later.",
-            )
-            .retry_after(wait.as_secs_f64().ceil().max(1.0) as u64));
-        }
-        batches.record(sender, now);
-        Ok(())
+        sent.lock().unwrap().take(
+            sender,
+            now,
+            "Too many batches in a minute. Send it again later.",
+        )
     }
 
     /// Refuses a batch of `installation` once it sent [`TELEMETRY_DAILY_BYTES`] on the day of

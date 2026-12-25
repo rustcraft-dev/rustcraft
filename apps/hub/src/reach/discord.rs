@@ -7,49 +7,42 @@ use serde::Deserialize;
 use sqlx::PgPool;
 use time::{Date, OffsetDateTime};
 
-use super::{store, Fetched, Outcome, Reach, Row, DISCORD};
+use super::{store, Outcome, Reach, Row, DISCORD};
 
 pub const NO_TOKEN: &str = "no token (--discord-token-file)";
 
-impl Reach {
-    async fn discord<T: for<'de> Deserialize<'de>>(&self, path: &str) -> Option<Fetched<T>> {
-        let api = self.endpoints.discord.as_ref()?;
-        let token = self.tokens.discord.as_ref()?;
-        let request = self
-            .client
-            .get(format!("{api}/guilds/{}{path}", self.discord_guild))
-            .header("authorization", format!("Bot {token}"));
-        Some(self.json(request).await)
-    }
-}
-
 /// The counts of the server and its invites, at `now`.
 pub async fn collect(db: &PgPool, reach: &Reach, now: OffsetDateTime) -> Outcome {
-    if reach.endpoints.discord.is_none() {
+    let Some(api) = &reach.endpoints.discord else {
         return Outcome::Error("offline".into());
-    }
-    if reach.tokens.discord.is_none() {
+    };
+    let Some(token) = &reach.tokens.discord else {
         return Outcome::Blocked(NO_TOKEN.into());
-    }
+    };
     if !valid_guild(&reach.discord_guild) {
         return Outcome::Blocked("the server's id is not a number (--discord-guild)".into());
     }
+    let get = |path: &str| {
+        reach
+            .client
+            .get(format!("{api}/guilds/{}{path}", reach.discord_guild))
+            .header("authorization", format!("Bot {token}"))
+    };
     let today = now.date();
     let refused = |status: u16, _: &str| match status {
         401 => Some("Discord refuses the token (--discord-token-file)".to_owned()),
         403 | 404 => Some("the bot is not in the server (--discord-guild)".to_owned()),
         _ => None,
     };
-    let guild = match reach.discord::<GuildJson>("?with_counts=true").await {
-        Some(Ok(guild)) => guild,
-        Some(Err(fetch)) => return fetch.outcome(refused),
-        None => return Outcome::Blocked(NO_TOKEN.into()),
+    let guild = match reach.json::<GuildJson>(get("?with_counts=true")).await {
+        Ok(guild) => guild,
+        Err(fetch) => return fetch.outcome(refused),
     };
     let mut rows = guild_rows(&guild, today);
     let mut outcome = Outcome::Ok;
-    match reach.discord::<Vec<InviteJson>>("/invites").await {
-        Some(Ok(invites)) => rows.extend(invite_rows(&invites, today)),
-        Some(Err(fetch)) => {
+    match reach.json::<Vec<InviteJson>>(get("/invites")).await {
+        Ok(invites) => rows.extend(invite_rows(&invites, today)),
+        Err(fetch) => {
             // the counts stay; the reason says what is missing
             outcome = match fetch.outcome(|status, _| {
                 (status == 403).then(|| "invites: the bot lacks Manage Server".to_owned())
@@ -60,7 +53,6 @@ pub async fn collect(db: &PgPool, reach: &Reach, now: OffsetDateTime) -> Outcome
                 }
             };
         }
-        None => {}
     }
     if let Err(error) = store(db, DISCORD, &rows).await {
         return Outcome::Error(format!("the database: {error}"));
@@ -110,20 +102,12 @@ pub struct InviteJson {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::reach::{parse_day, Endpoints, Tokens};
-
-    fn fixture(name: &str) -> Vec<u8> {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("src/reach/fixtures")
-            .join(name);
-        std::fs::read(path).unwrap()
-    }
+    use crate::reach::{fixture, parse_day, Endpoints, Tokens};
 
     #[test]
     fn the_counts_of_the_server_are_read() {
-        let bytes = fixture("discord_guild.json");
-        let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-        let guild: GuildJson = serde_json::from_slice(&bytes).unwrap();
+        let value = fixture("discord_guild.json");
+        let guild: GuildJson = serde_json::from_value(value.clone()).unwrap();
         let day = parse_day("2026-12-18").unwrap();
         let rows = guild_rows(&guild, day);
         let of = |metric: &str| {
@@ -140,9 +124,8 @@ mod tests {
 
     #[test]
     fn each_invite_keeps_its_uses_under_its_code() {
-        let bytes = fixture("discord_invites.json");
-        let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-        let invites: Vec<InviteJson> = serde_json::from_slice(&bytes).unwrap();
+        let value = fixture("discord_invites.json");
+        let invites: Vec<InviteJson> = serde_json::from_value(value.clone()).unwrap();
         let rows = invite_rows(&invites, parse_day("2026-12-18").unwrap());
         assert_eq!(rows.len(), value.as_array().unwrap().len());
         for invite in value.as_array().unwrap() {

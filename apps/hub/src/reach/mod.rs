@@ -118,14 +118,9 @@ impl Reach {
             .timeout(TIMEOUT)
             .build()
             .expect("a client of default TLS builds");
-        let keep = |token: Option<String>| token.filter(|token| !token.trim().is_empty());
         Self {
             endpoints,
-            tokens: Tokens {
-                github: keep(tokens.github),
-                discord: keep(tokens.discord),
-                cloudflare: keep(tokens.cloudflare),
-            },
+            tokens,
             discord_guild,
             cloudflare_zone,
             client,
@@ -428,6 +423,15 @@ pub fn parse_day(text: &str) -> Option<Date> {
     Date::from_calendar_date(year, time::Month::try_from(month).ok()?, day).ok()
 }
 
+/// The saved answer `name` of an API, for the tests.
+#[cfg(test)]
+fn fixture(name: &str) -> serde_json::Value {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("src/reach/fixtures")
+        .join(name);
+    serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -465,20 +469,6 @@ mod tests {
         };
         let printed = format!("{tokens:?}");
         assert!(!printed.contains("secret"), "{printed}");
-    }
-
-    #[test]
-    fn an_empty_token_is_no_token() {
-        let reach = Reach::new(
-            Endpoints::default(),
-            Tokens {
-                github: Some("  ".into()),
-                ..Tokens::default()
-            },
-            DEFAULT_DISCORD_GUILD.into(),
-            DEFAULT_CLOUDFLARE_ZONE.into(),
-        );
-        assert!(reach.tokens.github.is_none());
     }
 
     #[test]
