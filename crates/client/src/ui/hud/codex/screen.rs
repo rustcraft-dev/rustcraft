@@ -5,6 +5,7 @@
 use accesskit::Role;
 use bevy::{
     a11y::AccessibilityNode,
+    input_focus::tab_navigation::TabIndex,
     prelude::*,
     text::EditableText,
     ui::{InteractionDisabled, Selected},
@@ -300,6 +301,7 @@ pub fn show_codex_list(
     assets: Res<AssetServer>,
     mut built: Local<ListBuilt>,
     mut fields: Query<&mut EditableText, With<CodexSearchField>>,
+    cards: Query<(Entity, &CodexEntry, Has<Selected>)>,
     mut commands: Commands,
 ) {
     let seen_count = seen_count(&progress);
@@ -310,6 +312,9 @@ pub fn show_codex_list(
         seen: seen_count,
     };
     if *built == now {
+        if state.is_changed() {
+            select_card_of_page(&state, &cards, &mut commands);
+        }
         return;
     }
     let section_changed = built.section != now.section || built.list != now.list;
@@ -393,6 +398,26 @@ pub fn show_codex_list(
     }
 }
 
+/// Selects the card of the page shown in place of another: a link or the back button changes the
+/// page without the list.
+fn select_card_of_page(
+    state: &CodexState,
+    cards: &Query<(Entity, &CodexEntry, Has<Selected>)>,
+    commands: &mut Commands,
+) {
+    for (card, entry, selected) in cards {
+        let shown = state.page.as_ref() == Some(&entry.0);
+        if shown && !selected {
+            commands.entity(card).insert((Selected, TabIndex(0)));
+        } else if selected && !shown {
+            commands
+                .entity(card)
+                .remove::<Selected>()
+                .insert(TabIndex(-1));
+        }
+    }
+}
+
 /// A button of a section chosen shows its list.
 fn choose_section(
     activate: On<Activate>,
@@ -412,7 +437,7 @@ fn choose_section(
 pub fn show_codex_page(
     state: Res<CodexState>,
     progress: Res<PlayerProgress>,
-    body: Single<(Entity, &ChildOf), With<CodexPageBody>>,
+    body: Single<Entity, With<CodexPageBody>>,
     back: Single<Entity, With<BackButton>>,
     wiki: Single<Entity, With<WikiButton>>,
     materials: Res<MaterialResource>,
@@ -423,11 +448,7 @@ pub fn show_codex_page(
     mut commands: Commands,
 ) {
     let seen_count = seen_count(&progress);
-    let now = (body.0, state.page.clone(), seen_count);
-    if built.as_ref() == Some(&now) {
-        return;
-    }
-    *built = Some(now);
+    let now = (*body, state.page.clone(), seen_count);
     let enable = |commands: &mut Commands, entity: Entity, on: bool| {
         if on {
             commands.entity(entity).remove::<InteractionDisabled>();
@@ -435,13 +456,18 @@ pub fn show_codex_page(
             commands.entity(entity).insert(InteractionDisabled);
         }
     };
-    enable(&mut commands, *back, !state.history.is_empty());
-    enable(&mut commands, *wiki, state.page.is_some());
-    let (body, frame) = *body;
-    commands.entity(body).despawn_related::<Children>();
-    if let Ok(mut scroll) = scrolls.get_mut(frame.parent()) {
-        *scroll = ScrollPosition::default();
+    let same = built.as_ref() == Some(&now);
+    // the history changes without the page too
+    if !same || state.is_changed() {
+        enable(&mut commands, *back, !state.history.is_empty());
     }
+    if same {
+        return;
+    }
+    *built = Some(now);
+    enable(&mut commands, *wiki, state.page.is_some());
+    let body = *body;
+    commands.entity(body).despawn_related::<Children>();
     if let Ok(mut scroll) = scrolls.get_mut(body) {
         *scroll = ScrollPosition::default();
     }
@@ -473,5 +499,81 @@ pub fn codex_keys(
 ) {
     if *ui_mode != UIMode::Typing && keys.just_pressed(KeyCode::Backspace) {
         state.back();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The Codex on its list and its page, without the Journal around them.
+    fn codex() -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Font>()
+            .init_resource::<CodexState>()
+            .init_resource::<PlayerProgress>()
+            .init_resource::<MaterialResource>()
+            .add_systems(Update, (show_codex_list, show_codex_page).chain());
+        app.world_mut().spawn(SectionNav);
+        app.world_mut().spawn(CodexList);
+        app.world_mut().spawn(CodexPageBody);
+        app.world_mut().spawn(BackButton);
+        app.world_mut().spawn(WikiButton);
+        app
+    }
+
+    fn show(app: &mut App, change: impl FnOnce(&mut CodexState)) {
+        change(&mut app.world_mut().resource_mut::<CodexState>());
+        app.update();
+    }
+
+    /// The first two items of the list.
+    fn two_items() -> [CodexPage; 2] {
+        let mut items = shared::world::ItemId::all().map(CodexPage::Item);
+        [items.next().unwrap(), items.next().unwrap()]
+    }
+
+    /// The bug caught: a link to a page of the same section left the card of the first one
+    /// selected, which no click could then choose.
+    #[test]
+    fn the_card_selected_is_that_of_the_page_shown() {
+        let mut app = codex();
+        let selected = |app: &mut App| {
+            let mut cards = app
+                .world_mut()
+                .query_filtered::<&CodexEntry, With<Selected>>();
+            let cards = cards.iter(app.world());
+            cards.map(|card| card.0.clone()).collect::<Vec<_>>()
+        };
+        let [first, second] = two_items();
+        show(&mut app, |state| state.page = Some(first.clone()));
+        assert_eq!(selected(&mut app), [first.clone()]);
+        show(&mut app, |state| state.open(second.clone()));
+        assert_eq!(selected(&mut app), [second]);
+        show(&mut app, |state| assert!(state.back()));
+        assert_eq!(selected(&mut app), [first]);
+    }
+
+    /// The bug caught: the back button stayed enabled once the history was empty, when the last
+    /// page it went back to was the one shown.
+    #[test]
+    fn the_back_button_is_enabled_only_with_a_history() {
+        let mut app = codex();
+        let enabled = |app: &mut App| {
+            let mut back = app
+                .world_mut()
+                .query_filtered::<Has<InteractionDisabled>, With<BackButton>>();
+            !back.single(app.world()).unwrap()
+        };
+        let [first, second] = two_items();
+        show(&mut app, |state| state.open(first.clone()));
+        assert!(!enabled(&mut app));
+        show(&mut app, |state| state.open(second));
+        assert!(enabled(&mut app));
+        // its card chosen in the list goes on no history
+        show(&mut app, |state| state.page = Some(first));
+        show(&mut app, |state| assert!(state.back()));
+        assert!(!enabled(&mut app));
     }
 }

@@ -13,6 +13,7 @@ use shared::world::{Biomes, ItemId, MobKind};
 
 use crate::i18n::{effect_kind_name, item_name, mob_name, tr};
 use crate::state::{GameSet, GameState};
+use crate::ui::hud::debug::spaced_words;
 
 pub mod pages;
 mod screen;
@@ -121,19 +122,7 @@ pub fn biome_name(key: &str) -> String {
         .defs()
         .iter()
         .find(|def| def.key.trim_start_matches("rustcraft:") == key)
-        .map_or_else(|| key.replace('_', " "), |def| spaced(&def.name))
-}
-
-/// `IcePlain` reads `Ice Plain`.
-fn spaced(name: &str) -> String {
-    let mut out = String::new();
-    for (i, ch) in name.char_indices() {
-        if i > 0 && ch.is_uppercase() {
-            out.push(' ');
-        }
-        out.push(ch);
-    }
-    out
+        .map_or_else(|| key.replace('_', " "), |def| spaced_words(&def.name))
 }
 
 /// The part of a wiki path a name makes, as the wiki makes it: `OakLog` becomes `oak-log`.
@@ -172,14 +161,10 @@ impl CodexState {
         if self.page.as_ref() == Some(&page) {
             return;
         }
+        let section = page.section();
         if let Some(open) = self.page.replace(page) {
             self.history.push(open);
         }
-        let section = self
-            .page
-            .as_ref()
-            .map(CodexPage::section)
-            .unwrap_or_default();
         if self.section != section {
             self.section = section;
             self.query.clear();

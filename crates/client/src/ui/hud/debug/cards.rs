@@ -522,6 +522,7 @@ mod tests {
     fn names_are_split_into_words() {
         assert_eq!(spaced_words("MediumMountain"), "Medium Mountain");
         assert_eq!(spaced_words("grass_block"), "Grass Block");
+        assert_eq!(spaced_words("Crystal Fields"), "Crystal Fields");
         assert_eq!(spaced_words("clear"), "Clear");
         assert_eq!(spaced_words("Forest"), "Forest");
     }

@@ -39,6 +39,14 @@ impl Look {
         }
     }
 
+    pub fn text(&self, words: impl Into<String>) -> (Text, TextFont, TextColor) {
+        (
+            Text::new(words),
+            self.font(self.size),
+            TextColor(self.color),
+        )
+    }
+
     fn font(&self, size: f32) -> TextFont {
         TextFont {
             font: self.font.clone().into(),

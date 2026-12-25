@@ -1,6 +1,7 @@
 //! What a page of the Codex says, and the pages of each section. Everything a page shows is read
 //! from the tables of the game (`shared`) or from the `codex.*` texts of the languages.
 
+use bevy::platform::collections::HashSet;
 use bevy::prelude::*;
 use codex::facts::{block_sources, mob_sources, trades_with};
 use codex::markup::{Block, Line, Span, Target};
@@ -23,14 +24,9 @@ fn language_code() -> &'static str {
     crate::i18n::language().code()
 }
 
-/// The text of a guide in the language of the game, English when it lacks one.
-pub fn guide_source(slug: &str) -> Option<&'static str> {
-    codex::guides::source(slug, language_code())
-}
-
-/// The blocks of a guide.
+/// The blocks of a guide in the language of the game, English when it lacks one.
 pub fn guide_blocks(slug: &str) -> Vec<Block> {
-    guide_source(slug)
+    codex::guides::source(slug, language_code())
         .and_then(|source| codex::markup::parse(source).ok())
         .unwrap_or_default()
 }
@@ -120,14 +116,6 @@ impl PageContext<'_> {
     }
 }
 
-fn text_span(text: impl Into<String>) -> Span {
-    Span::text(text)
-}
-
-fn link(target: Target) -> Span {
-    Span::link(target)
-}
-
 /// `template`, a text of the languages, with each `{name}` replaced by the runs of `args`.
 pub fn fill_line(template: &str, args: &[(&str, Line)]) -> Line {
     let mut line = Vec::new();
@@ -140,16 +128,16 @@ pub fn fill_line(template: &str, args: &[(&str, Line)]) -> Line {
         match args.iter().find(|(n, _)| *n == name) {
             Some((_, value)) => {
                 if start > 0 {
-                    line.push(text_span(&rest[..start]));
+                    line.push(Span::text(&rest[..start]));
                 }
                 line.extend(value.iter().cloned());
             }
-            None => line.push(text_span(&rest[..start + len + 1])),
+            None => line.push(Span::text(&rest[..start + len + 1])),
         }
         rest = &rest[start + len + 1..];
     }
     if !rest.is_empty() {
-        line.push(text_span(rest));
+        line.push(Span::text(rest));
     }
     line
 }
@@ -159,7 +147,7 @@ fn joined(parts: Vec<Line>) -> Line {
     let mut line = Vec::new();
     for (i, part) in parts.into_iter().enumerate() {
         if i > 0 {
-            line.push(text_span(", "));
+            line.push(Span::text(", "));
         }
         line.extend(part);
     }
@@ -167,7 +155,7 @@ fn joined(parts: Vec<Line>) -> Line {
 }
 
 fn plain_line(text: impl Into<String>) -> Line {
-    vec![text_span(text)]
+    vec![Span::text(text)]
 }
 
 fn number(value: f64) -> String {
@@ -204,13 +192,13 @@ fn roman(level: u8) -> &'static str {
 
 fn ingredient_link(ingredient: Ingredient) -> Line {
     match ingredient {
-        Ingredient::Item(item) => vec![link(Target::Item(item))],
+        Ingredient::Item(item) => vec![Span::link(Target::Item(item))],
         Ingredient::Tag(tag) => plain_line(tag_name(tag)),
     }
 }
 
 fn counted(count: u32, what: Line) -> Line {
-    let mut line = vec![text_span(format!("{count} "))];
+    let mut line = vec![Span::text(format!("{count} "))];
     line.extend(what);
     line
 }
@@ -247,13 +235,7 @@ impl Facts {
             .id();
         for (label, value) in self.rows {
             commands.spawn((
-                Text::new(label),
-                TextFont {
-                    font: ctx.font.clone().into(),
-                    font_size: px(theme::font_s()).into(),
-                    ..default()
-                },
-                TextColor(theme::muted()),
+                ctx.look(theme::font_s(), theme::muted()).text(label),
                 ChildOf(grid),
             ));
             spawn_line(
@@ -268,13 +250,7 @@ impl Facts {
 
 fn heading(commands: &mut Commands, parent: Entity, key: &str, ctx: &PageContext) {
     commands.spawn((
-        Text::new(tr(key)),
-        TextFont {
-            font: ctx.font.clone().into(),
-            font_size: px(theme::font_m()).into(),
-            ..default()
-        },
-        TextColor(theme::text()),
+        ctx.look(theme::font_m(), theme::text()).text(tr(key)),
         Node {
             margin: UiRect::top(px(theme::space_s())),
             ..default()
@@ -337,24 +313,12 @@ fn header(
         ))
         .id();
     commands.spawn((
-        Text::new(page.title()),
-        TextFont {
-            font: ctx.font.clone().into(),
-            font_size: px(theme::font_l()).into(),
-            ..default()
-        },
-        TextColor(theme::text()),
+        ctx.look(theme::font_l(), theme::text()).text(page.title()),
         ChildOf(titles),
     ));
     if let Some(under) = under {
         commands.spawn((
-            Text::new(under),
-            TextFont {
-                font: ctx.font.clone().into(),
-                font_size: px(theme::font_s()).into(),
-                ..default()
-            },
-            TextColor(theme::muted()),
+            ctx.look(theme::font_s(), theme::muted()).text(under),
             ChildOf(titles),
         ));
     }
@@ -374,13 +338,8 @@ pub fn spawn_page(
         CodexPage::Mob(kind) if !(ctx.seen)(*kind) => {
             if with_header {
                 commands.spawn((
-                    Text::new(tr("codex.unknown")),
-                    TextFont {
-                        font: ctx.font.clone().into(),
-                        font_size: px(theme::font_l()).into(),
-                        ..default()
-                    },
-                    TextColor(theme::muted()),
+                    ctx.look(theme::font_l(), theme::muted())
+                        .text(tr("codex.unknown")),
                     ChildOf(parent),
                 ));
             }
@@ -436,7 +395,7 @@ pub fn recipe_lines(item: ItemId) -> Vec<Line> {
             };
             let mut line = fill_line(tr(key), &[("ingredients", ingredients)]);
             if recipe.output.nb > 1 {
-                line.push(text_span(format!(" (×{})", recipe.output.nb)));
+                line.push(Span::text(format!(" (×{})", recipe.output.nb)));
             }
             line
         })
@@ -538,7 +497,7 @@ fn spawn_item(
         );
     }
     if let Some(result) = smelting_result(item) {
-        facts.add("codex.fact.smelts", vec![link(Target::Item(result))]);
+        facts.add("codex.fact.smelts", vec![Span::link(Target::Item(result))]);
     }
     if let Some(material) = repair_material(item) {
         facts.add("codex.fact.repair", ingredient_link(material));
@@ -558,7 +517,7 @@ fn spawn_item(
         }
     }
     if let Some(kind) = item.spawned_mob() {
-        facts.add("codex.fact.spawns", vec![link(Target::Mob(kind))]);
+        facts.add("codex.fact.spawns", vec![Span::link(Target::Mob(kind))]);
     }
     facts.add(
         "codex.fact.stack",
@@ -569,7 +528,7 @@ fn spawn_item(
     // Where it comes from
     let mut sources = recipe_lines(item);
     let inputs: Vec<Line> = smelting_inputs(item)
-        .map(|i| vec![link(Target::Item(i))])
+        .map(|i| vec![Span::link(Target::Item(i))])
         .collect();
     if !inputs.is_empty() {
         sources.push(fill_line(
@@ -582,7 +541,7 @@ fn spawn_item(
         let Some(block_item) = itemfor(source.block) else {
             continue;
         };
-        let what = vec![link(Target::Item(block_item))];
+        let what = vec![Span::link(Target::Item(block_item))];
         let mut count = range(source.count, source.count);
         if source.chance < 1.0 {
             count = format!("{count}, {}", percent(source.chance));
@@ -596,19 +555,19 @@ fn spawn_item(
         sources.push(fill_line(
             tr("codex.line.dropped"),
             &[
-                ("mob", vec![link(Target::Mob(kind))]),
+                ("mob", vec![Span::link(Target::Mob(kind))]),
                 ("count", plain_line(loot_count(&loot))),
             ],
         ));
     }
     let mut uses = Vec::new();
     for (kind, offer) in trades_with(item) {
-        let price = counted(offer.cost.1, vec![link(Target::Item(offer.cost.0))]);
+        let price = counted(offer.cost.1, vec![Span::link(Target::Item(offer.cost.0))]);
         match offer.goods {
             Goods::Items(goods, count) if goods == item => sources.push(fill_line(
                 tr("codex.line.sells"),
                 &[
-                    ("mob", vec![link(Target::Mob(kind))]),
+                    ("mob", vec![Span::link(Target::Mob(kind))]),
                     ("count", plain_line(count.to_string())),
                     ("price", price),
                 ],
@@ -616,9 +575,12 @@ fn spawn_item(
             Goods::Items(goods, count) => uses.push(fill_line(
                 tr("codex.line.buys"),
                 &[
-                    ("mob", vec![link(Target::Mob(kind))]),
+                    ("mob", vec![Span::link(Target::Mob(kind))]),
                     ("price", plain_line(offer.cost.1.to_string())),
-                    ("goods", counted(count, vec![link(Target::Item(goods))])),
+                    (
+                        "goods",
+                        counted(count, vec![Span::link(Target::Item(goods))]),
+                    ),
                 ],
             )),
             Goods::Directions => {}
@@ -630,18 +592,17 @@ fn spawn_item(
     }
 
     // What it is for
-    let mut made: Vec<ItemId> = uses_of(item).map(|r| r.output.item_id).collect();
-    made.dedup();
+    let made = products_of(item);
     if !made.is_empty() {
         let shown = made.len().min(12);
         let mut list = joined(
             made[..shown]
                 .iter()
-                .map(|i| vec![link(Target::Item(*i))])
+                .map(|i| vec![Span::link(Target::Item(*i))])
                 .collect(),
         );
         if made.len() > shown {
-            list.push(text_span(format!(", … (+{})", made.len() - shown)));
+            list.push(Span::text(format!(", … (+{})", made.len() - shown)));
         }
         uses.insert(
             0,
@@ -660,6 +621,15 @@ fn spawn_item(
     }
 }
 
+/// The items made from `item`, each once, in the order of their recipes.
+fn products_of(item: ItemId) -> Vec<ItemId> {
+    let mut seen = HashSet::new();
+    uses_of(item)
+        .map(|recipe| recipe.output.item_id)
+        .filter(|made| seen.insert(*made))
+        .collect()
+}
+
 /// The item a block is placed from, if one is.
 fn itemfor(block: shared::world::BlockId) -> Option<ItemId> {
     ItemId::all().find(|i| i.get_default_type() == shared::world::ItemType::Block(block))
@@ -669,7 +639,7 @@ fn effect_line(effect: EffectKind, level: u8, seconds: u32) -> Line {
     fill_line(
         tr("codex.value.effect"),
         &[
-            ("effect", vec![link(Target::Effect(effect))]),
+            ("effect", vec![Span::link(Target::Effect(effect))]),
             ("level", plain_line(roman(level))),
             ("seconds", plain_line(seconds.to_string())),
         ],
@@ -797,7 +767,7 @@ fn spawn_mob(
             biomes.push(fill_line(
                 tr("codex.line.herd"),
                 &[
-                    ("biome", vec![link(Target::Biome(key))]),
+                    ("biome", vec![Span::link(Target::Biome(key))]),
                     (
                         "count",
                         plain_line(range(herd.fewest as u32, herd.most as u32)),
@@ -817,7 +787,7 @@ fn spawn_mob(
     }
     let eats: Vec<Line> = ItemId::all()
         .filter(|i| kind.eats(*i))
-        .map(|i| vec![link(Target::Item(i))])
+        .map(|i| vec![Span::link(Target::Item(i))])
         .collect();
     if !eats.is_empty() {
         heading(commands, column, "codex.heading.eats", ctx);
@@ -830,7 +800,7 @@ fn spawn_mob(
             fill_line(
                 tr("codex.line.drop"),
                 &[
-                    ("item", vec![link(Target::Item(loot.item))]),
+                    ("item", vec![Span::link(Target::Item(loot.item))]),
                     ("count", plain_line(loot_count(loot))),
                 ],
             )
@@ -843,9 +813,9 @@ fn spawn_mob(
     let trades: Vec<Line> = shared::world::trade::offers(kind)
         .iter()
         .map(|offer| {
-            let price = counted(offer.cost.1, vec![link(Target::Item(offer.cost.0))]);
+            let price = counted(offer.cost.1, vec![Span::link(Target::Item(offer.cost.0))]);
             let goods = match offer.goods {
-                Goods::Items(item, count) => counted(count, vec![link(Target::Item(item))]),
+                Goods::Items(item, count) => counted(count, vec![Span::link(Target::Item(item))]),
                 Goods::Directions => plain_line(tr("codex.value.directions")),
             };
             fill_line(
@@ -880,7 +850,7 @@ fn spawn_biome(commands: &mut Commands, parent: Entity, key: &str, ctx: &PageCon
     };
     let mut facts = Facts::new();
     let ground = |block| match itemfor(block) {
-        Some(item) => vec![link(Target::Item(item))],
+        Some(item) => vec![Span::link(Target::Item(item))],
         None => plain_line(format!("{block:?}")),
     };
     facts.add("codex.fact.surface", ground(def.ground.surface));
@@ -896,7 +866,7 @@ fn spawn_biome(commands: &mut Commands, parent: Entity, key: &str, ctx: &PageCon
             fill_line(
                 tr("codex.line.herd_of"),
                 &[
-                    ("mob", vec![link(Target::Mob(herd.kind))]),
+                    ("mob", vec![Span::link(Target::Mob(herd.kind))]),
                     (
                         "count",
                         plain_line(range(herd.fewest as u32, herd.most as u32)),
@@ -935,21 +905,21 @@ fn spawn_effect(commands: &mut Commands, parent: Entity, kind: EffectKind, ctx: 
     let mut given = Vec::new();
     let potions: Vec<Line> = ItemId::all()
         .filter(|i| i.potion().is_some_and(|p| p.effect == kind))
-        .map(|i| vec![link(Target::Item(i))])
+        .map(|i| vec![Span::link(Target::Item(i))])
         .collect();
     if !potions.is_empty() {
         given.push(joined(potions));
     }
     for item in ItemId::all() {
         if let Some((effect, level, ticks)) = item.food_effect().filter(|f| f.0 == kind) {
-            let mut line = vec![link(Target::Item(item)), text_span(": ")];
+            let mut line = vec![Span::link(Target::Item(item)), Span::text(": ")];
             line.extend(effect_line(effect, level, ticks / TICKS_PER_SECOND as u32));
             given.push(line);
         }
     }
     for mob in creatures() {
         if let Some((effect, level, seconds)) = mob.inflicted_effect().filter(|f| f.0 == kind) {
-            let mut line = vec![link(Target::Mob(mob)), text_span(": ")];
+            let mut line = vec![Span::link(Target::Mob(mob)), Span::text(": ")];
             line.extend(effect_line(effect, level, seconds));
             given.push(line);
         }
@@ -977,7 +947,7 @@ mod tests {
         let line = fill_line(
             "{mob} sells it: {count}.",
             &[
-                ("mob", vec![link(Target::Mob(MobKind::Smith))]),
+                ("mob", vec![Span::link(Target::Mob(MobKind::Smith))]),
                 ("count", plain_line("5")),
             ],
         );
@@ -996,14 +966,22 @@ mod tests {
         });
     }
 
+    /// The bug caught: an item with two recipes, apart in the table, counted twice in what
+    /// another goes into.
     #[test]
-    fn every_section_has_pages_but_the_guides_until_they_are_written() {
+    fn an_item_goes_once_into_each_product() {
+        for item in ItemId::all() {
+            let made = products_of(item);
+            let once: HashSet<ItemId> = made.iter().copied().collect();
+            assert_eq!(made.len(), once.len(), "{item:?}: {made:?}");
+        }
+    }
+
+    #[test]
+    fn every_section_has_pages() {
         let biomes = Biomes::atlas();
         for section in Section::ALL {
-            assert!(
-                !entries(section, &biomes).is_empty() || section == Section::Guides,
-                "{section:?}"
-            );
+            assert!(!entries(section, &biomes).is_empty(), "{section:?}");
         }
         assert!(!entries(Section::Creatures, &biomes).contains(&CodexPage::Mob(MobKind::Boat)));
     }
