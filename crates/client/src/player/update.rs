@@ -1648,38 +1648,10 @@ mod tests {
         world
     }
 
-    /// The flat world with two walls and the portals of player 7 on them: the blue one facing
-    /// +Z, its plane z = -3, at x in 0..2; the orange one facing -X, its plane x = 10, at z in
-    /// 0..2. Through the blue one, north (-Z) turns into west (-X): a quarter turn to the left.
+    /// The flat world with the walls and the portals of `add_portal_walls`.
     fn portal_world() -> ChunkMap {
-        use shared::world::{FaceDirection, Portal, PortalColor};
-
         let mut world = flat_world();
-        world.fill_box(
-            IVec3::new(-3, 64, -4),
-            IVec3::new(4, 68, -4),
-            BlockId::Stone,
-        );
-        world.fill_box(
-            IVec3::new(10, 64, -6),
-            IVec3::new(10, 68, 6),
-            BlockId::Stone,
-        );
-        let portals = world.portals_mut();
-        portals.insert(Portal {
-            owner: 7,
-            color: PortalColor::Blue,
-            anchor: IVec3::new(0, 64, -4),
-            face: FaceDirection::PlusZ,
-            up: FaceDirection::PlusY,
-        });
-        portals.insert(Portal {
-            owner: 7,
-            color: PortalColor::Orange,
-            anchor: IVec3::new(10, 64, 0),
-            face: FaceDirection::MinusX,
-            up: FaceDirection::PlusY,
-        });
+        world.add_portal_walls();
         world
     }
 

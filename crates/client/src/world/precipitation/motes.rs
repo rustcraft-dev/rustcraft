@@ -191,17 +191,8 @@ mod tests {
     fn the_shader_knows_each_kind_by_its_number() {
         let source = include_str!("precipitation.wesl");
         for kind in KINDS {
-            let name: String = format!("{kind:?}")
-                .chars()
-                .flat_map(|c| {
-                    [
-                        c.is_uppercase().then_some('_'),
-                        Some(c.to_ascii_uppercase()),
-                    ]
-                })
-                .flatten()
-                .collect();
-            let declared = format!("const MOTE{name}: u32 = {}u;", kind as u32);
+            let name = shared::utils::snake_case(&format!("{kind:?}")).to_uppercase();
+            let declared = format!("const MOTE_{name}: u32 = {}u;", kind as u32);
             assert!(source.contains(&declared), "no {declared:?} in the shader");
         }
     }

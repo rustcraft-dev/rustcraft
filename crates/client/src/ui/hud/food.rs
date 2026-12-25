@@ -6,11 +6,12 @@ use crate::i18n::{tr, trf};
 use crate::ui::hud::gauges::{gauge_row, spawn_icons, HudGate, RowSide};
 use crate::ui::settings::HudGauge;
 use bevy::prelude::*;
-use shared::players::hunger::{drumstick, Drumstick, DRUMSTICKS, MAX_FOOD};
+use shared::players::hunger::{DRUMSTICKS, MAX_FOOD};
 use shared::players::Player;
 
 use crate::player::CurrentPlayerMarker;
 use crate::ui::hud::experience::experience_band;
+use crate::ui::hud::health::{heart, Heart};
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::InventoryRoot;
 use crate::ui::theme;
@@ -115,13 +116,13 @@ pub fn update_food_bar(
         .entity(bar)
         .insert(AccessibleLabel::new(food_label(player.food)));
     for (fill, mut image, mut visibility) in &mut fills {
-        let path = match drumstick(player.food, fill.index) {
-            Drumstick::Empty => {
+        let path = match heart(u32::from(player.food), u32::from(fill.index)) {
+            Heart::Empty => {
                 *visibility = Visibility::Hidden;
                 continue;
             }
-            Drumstick::Half => FOOD_HALF_PATH,
-            Drumstick::Full => FOOD_FULL_PATH,
+            Heart::Half => FOOD_HALF_PATH,
+            Heart::Full => FOOD_FULL_PATH,
         };
         image.image = assets.load(path);
         *visibility = Visibility::Inherited;

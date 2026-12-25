@@ -51,23 +51,6 @@ pub const DAMAGE_EXHAUSTION: f32 = 0.1;
 /// The exhaustion of a point of health regenerated.
 pub const REGENERATION_EXHAUSTION: f32 = 6.0;
 
-/// How much of a drumstick is filled.
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
-pub enum Drumstick {
-    Empty,
-    Half,
-    Full,
-}
-
-/// The drumstick `index` of the row for `food` points, from the right.
-pub fn drumstick(food: u8, index: u8) -> Drumstick {
-    match food.saturating_sub(index * 2) {
-        0 => Drumstick::Empty,
-        1 => Drumstick::Half,
-        _ => Drumstick::Full,
-    }
-}
-
 pub(super) fn full_food() -> u8 {
     MAX_FOOD
 }
@@ -329,27 +312,5 @@ mod tests {
         assert_eq!(player.food, MAX_FOOD);
         assert_eq!(player.saturation, RESPAWN_SATURATION);
         assert_eq!(player.exhaustion, 0.0);
-    }
-
-    #[test]
-    fn the_drumsticks_fill_from_the_right_two_points_each() {
-        let row = |food| {
-            (0..DRUMSTICKS)
-                .map(|i| drumstick(food, i))
-                .collect::<Vec<_>>()
-        };
-        assert!(row(MAX_FOOD).iter().all(|&d| d == Drumstick::Full));
-        assert!(row(0).iter().all(|&d| d == Drumstick::Empty));
-        let seven = row(7);
-        assert_eq!(
-            &seven[..4],
-            [
-                Drumstick::Full,
-                Drumstick::Full,
-                Drumstick::Full,
-                Drumstick::Half
-            ]
-        );
-        assert!(seven[4..].iter().all(|&d| d == Drumstick::Empty));
     }
 }

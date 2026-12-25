@@ -179,13 +179,13 @@ pub struct Shoal {
 }
 
 /// A number in `[0, 1)` from the state `rng`, which it moves on.
-fn unit(rng: &mut u64) -> f32 {
+pub fn unit(rng: &mut u64) -> f32 {
     *rng = splitmix64(*rng);
     (*rng >> 40) as f32 / (1u64 << 24) as f32
 }
 
 /// A number in `[-1, 1)` from `rng`.
-fn signed(rng: &mut u64) -> f32 {
+pub fn signed(rng: &mut u64) -> f32 {
     2.0 * unit(rng) - 1.0
 }
 
