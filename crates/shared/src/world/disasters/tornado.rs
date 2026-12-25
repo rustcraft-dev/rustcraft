@@ -9,6 +9,7 @@
 use bevy::math::{Vec2, Vec3};
 
 use super::{DisasterSpec, Phase};
+use crate::sea::smoothstep;
 
 /// The seconds between two points of a path.
 const PATH_STEP: f32 = 1.0;
@@ -115,7 +116,10 @@ impl TornadoPath {
 pub fn strength(spec: &DisasterSpec, seconds: f32) -> (f32, f32) {
     match spec.phase_at(seconds) {
         Some((Phase::Omen, progress)) => (0.12 * progress, 1.4),
-        Some((Phase::Rise, progress)) => (smoothstep(progress).max(0.12), 1.4 - 0.4 * progress),
+        Some((Phase::Rise, progress)) => (
+            smoothstep(0.0, 1.0, progress).max(0.12),
+            1.4 - 0.4 * progress,
+        ),
         Some((Phase::Peak, _)) => (1.0, 1.0),
         Some((Phase::Wane, progress)) => (1.0 - 0.75 * progress, 1.0 - 0.6 * progress),
         Some((Phase::Scar, progress)) => (0.25 * (1.0 - progress), 0.4),
@@ -157,7 +161,7 @@ pub fn wind(spec: &DisasterSpec, path: &TornadoPath, pos: Vec3, seconds: f32) ->
         peak * core / distance
     };
     // fade to nothing at the reach so that the field has no edge
-    let fade = 1.0 - smoothstep(((distance / reach) - 0.6) / 0.4);
+    let fade = 1.0 - smoothstep(0.0, 1.0, ((distance / reach) - 0.6) / 0.4);
     let outward = offset / distance;
     let around = Vec2::new(-outward.y, outward.x);
     let height = pos.y - spec.origin.y as f32;
@@ -174,11 +178,6 @@ pub fn wind(spec: &DisasterSpec, path: &TornadoPath, pos: Vec3, seconds: f32) ->
     let travel = path.velocity(seconds) * strength;
     let horizontal = (around * tangential - outward * inflow) * fade + travel;
     Vec3::new(horizontal.x, updraft * fade, horizontal.y)
-}
-
-fn smoothstep(x: f32) -> f32 {
-    let x = x.clamp(0.0, 1.0);
-    x * x * (3.0 - 2.0 * x)
 }
 
 #[cfg(test)]

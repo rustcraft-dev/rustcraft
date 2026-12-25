@@ -17,6 +17,7 @@ use bevy::platform::collections::HashMap;
 use rand::Rng;
 use shared::players::fire::LAVA_BURNING_TICKS;
 use shared::players::game_mode::DamageSource;
+use shared::sea::smoothstep;
 use shared::world::disasters::debris::{DebrisLaunch, DebrisMode};
 use shared::world::disasters::eruption::{self, Cone, Surge};
 use shared::world::disasters::{DisasterSpec, Phase, STEP};
@@ -912,11 +913,6 @@ pub(super) fn random_spin(rng: &mut impl Rng) -> Vec3 {
     )
     .normalize_or(Vec3::X)
         * rng.gen_range(2.0..9.0)
-}
-
-fn smoothstep(from: f32, to: f32, x: f32) -> f32 {
-    let t = ((x - from) / (to - from)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
 }
 
 /// A number in [0, 1) for the cell (x, y, z) of the eruption of seed `seed`.

@@ -20,6 +20,7 @@ use bevy::{
         AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
     },
 };
+pub use shared::sea::smoothstep;
 use shared::DAY_DURATION_IN_TICKS;
 use std::f32::consts::PI;
 
@@ -272,12 +273,6 @@ pub fn sky_rotation(tick: u64) -> Quat {
 /// midnight, as the sine of its height.
 pub fn sun_height(tick: u64) -> f32 {
     (sky_rotation(tick) * Vec3::Z).y
-}
-
-/// 0 up to `from`, 1 from `to`, and a smooth curve between.
-pub fn smoothstep(from: f32, to: f32, x: f32) -> f32 {
-    let t = ((x - from) / (to - from)).clamp(0., 1.);
-    t * t * (3. - 2. * t)
 }
 
 /// Turns the stars with the sun, or as they are around a sun that goes among them (`Sky::stars`).

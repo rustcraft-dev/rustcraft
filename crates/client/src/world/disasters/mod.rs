@@ -12,6 +12,7 @@ pub mod volumes;
 use bevy::prelude::*;
 use shared::features::FeatureCodec;
 use shared::messages::{BossBarColour, LangText, ModBossBarView};
+use shared::sea::smoothstep;
 use shared::world::disasters::net::{DisasterMsg, DISASTERS_FEATURE};
 use shared::world::disasters::{
     eruption, tornado, ActiveDisaster, DisasterKind, DisasterSpec, Phase,
@@ -198,11 +199,6 @@ pub(crate) fn test_spec(kind: DisasterKind, power: u8) -> DisasterSpec {
         power,
         start_tick: 0,
     }
-}
-
-fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
-    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
 }
 
 /// The eye of the player's camera.

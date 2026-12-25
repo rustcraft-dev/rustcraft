@@ -14,6 +14,7 @@ use std::f32::consts::{FRAC_PI_2, PI};
 use bevy::prelude::*;
 use shared::messages::{CameraShotView, CameraSubjectView, PlayerId};
 use shared::players::Player;
+use shared::sea::smoothstep;
 
 use crate::camera::staging::StagedEye;
 use crate::camera::{unobstructed_distance, CameraController, CAMERA_CLEARANCE};
@@ -100,12 +101,6 @@ pub fn run_the_shot(
     }
 }
 
-/// `t` (0 to 1) eased in and out.
-fn ease(t: f32) -> f32 {
-    let t = t.clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
 /// The point at `t` (0 to 1) between `b` and `c` of a Catmull-Rom spline through `a`, `b`, `c`
 /// and `d`.
 fn catmull_rom(a: Vec3, b: Vec3, c: Vec3, d: Vec3, t: f32) -> Vec3 {
@@ -131,7 +126,7 @@ pub fn shot_pose(
     player: impl Fn(PlayerId) -> Seen,
     ghost: impl Fn(u64) -> Seen,
 ) -> Option<Transform> {
-    let u = ease(elapsed / view.seconds.max(f32::EPSILON));
+    let u = smoothstep(0.0, 1.0, elapsed / view.seconds.max(f32::EPSILON));
     let (at, look_at) = match &view.subject {
         CameraSubjectView::Orbit {
             centre,
@@ -256,7 +251,7 @@ pub fn play_the_shot(
                 *release = None;
                 return;
             }
-            let k = ease(*since / RELEASE_SECONDS);
+            let k = smoothstep(0.0, 1.0, *since / RELEASE_SECONDS);
             Transform {
                 translation: last.translation.lerp(transform.translation, k),
                 rotation: last.rotation.slerp(transform.rotation, k),
