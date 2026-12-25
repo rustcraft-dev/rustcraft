@@ -1449,7 +1449,7 @@ fn ctrl_f_comes_back_to_the_controls_and_the_search_outlives_the_tab() {
     h.press(KeyCode::Enter);
     h.wait_for(&L::lang(PRESS_A_KEY), SCREEN);
     h.ctrl_f();
-    h.wait_for(&L::text("F").within(L::row(first)), SCREEN);
+    h.wait_for(&L::text("F").within(L::row(first)), SCREEN); // hygiene: the key the test pressed
     assert_eq!(h.focus_label().as_deref(), Some(first_slot.as_str()));
 }
 
@@ -1483,7 +1483,8 @@ fn the_focused_slot_and_its_ring_stay_in_view() {
     let inside = |r: Rect| list.contains(r.min + 0.5) && list.contains(r.max - 0.5);
     assert!(inside(slot), "{slot:?} in {list:?}");
     // the label of its category too
-    let label = h.rect_of(&L::text("Interface").within(L::marker::<ScrollArea>()));
+    let label =
+        h.rect_of(&L::lang("controls.category.interface").within(L::marker::<ScrollArea>()));
     assert!(inside(label), "{label:?} in {list:?}");
 }
 

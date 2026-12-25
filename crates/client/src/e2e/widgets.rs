@@ -765,7 +765,7 @@ fn a_dialog_focuses_its_chosen_button_and_keeps_the_focus_inside() {
     // a click anywhere that is not a button leaves the focus on the same button, which still
     // reacts to Tab
     let title = h.center_of(&L::text("Probe?"));
-    let title_height = h.rect_of(&L::text("Probe?")).height();
+    let title_height = h.rect_of(&L::text("Probe?")).height(); // hygiene: the title the test gave its dialog
     let clicks = [
         ("the backdrop", Vec2::new(5.0, 5.0)),
         (
@@ -1111,7 +1111,7 @@ fn a_click_on_the_padding_of_a_form_keeps_the_focus_inside() {
     let mut h = main_menu();
     form_probe(&mut h);
     let title = h.center_of(&L::text("Probe form"));
-    let title_height = h.rect_of(&L::text("Probe form")).height();
+    let title_height = h.rect_of(&L::text("Probe form")).height(); // hygiene: the title the test gave its form
     let padding = title - Vec2::new(0.0, title_height / 2.0 + 8.0);
     for focused in ["Name", "Create"] {
         if focused == "Create" {
