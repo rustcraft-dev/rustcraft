@@ -334,7 +334,7 @@ fn the_winner_in_the_air_is_told_with_the_level_it_reached() {
     stand(&mut game.world_map, 2, Vec3::new(30.5, 35.0, 0.5));
     game.tick(1);
     let results = wait_results(&mut game.mods, &mut game.world_map, &hub);
-    let level = |player| of(&results, player).stats["level"].clone();
+    let level = |player| of(&results, player).stats["level"];
     assert!(of(&results, 1).won);
     assert!(level(2) > 1, "{:?}", level(2));
     assert_eq!(level(1), level(2));

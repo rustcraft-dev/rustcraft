@@ -280,7 +280,11 @@ fn alone_the_wall_is_endless_practice() {
     game.mods.take_told();
     stand(&mut game.world_map, 1, Vec3::new(0.5, 50.0, 0.5));
     game.tick(1);
-    assert_eq!(game.walls_told(), "2", "the walls of the chat are those passed");
+    assert_eq!(
+        game.walls_told(),
+        "2",
+        "the walls of the chat are those passed"
+    );
     let standings = game.results(&hub, 20);
     assert_eq!(standings, [(account(1), 1, false, 2)]);
 }
