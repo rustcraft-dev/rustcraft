@@ -8,7 +8,7 @@
 use std::path::Path;
 
 use bevy::math::{IVec3, Vec3};
-use server::mods::{testing, ModEvent, Mods};
+use server::mods::{testing, ModEvent, Mods, NetworkHandle};
 use server::{SavedMap, ServerWorldMap};
 use shared::players::PLAYER_HEIGHT;
 use shared::world::{BlockId, ItemId, MobKind, WorldRules};
@@ -68,7 +68,13 @@ struct Game {
 
 impl Game {
     fn start(content: &Path, hub: &testing::FakeHub, players: &[(u64, &str)]) -> Self {
-        let mut mods = start_mods(content, hub, "descent", SEED);
+        Self::start_on(content, network_handle(hub, "descent"), players)
+    }
+
+    /// `start`, whose server talks to its hub through `handle`.
+    fn start_on(content: &Path, handle: NetworkHandle, players: &[(u64, &str)]) -> Self {
+        let dir = pack_dir("descent");
+        let mut mods = start_mods_in(content, handle, "descent", dir, wide_limits(), SEED);
         // the chunks of the camp and of the five levels, all under the origin
         let generator = generator(&mut mods, SEED);
         let mut world_map = world_of(&generator, [-1, 1, -2], [0, 6, 1]);
@@ -363,4 +369,44 @@ fn the_last_one_standing_falling_loses_the_run() {
     assert!(results
         .iter()
         .all(|result| (result.placement, result.won, result.score) == (1, false, 0)));
+}
+
+/// The bug caught: a player who fell just before the guardian was beaten, whom the bots left in
+/// the cairn at the camp until the ember went out.
+#[test]
+fn a_bot_brings_the_only_player_back_once_the_guardian_is_beaten() {
+    let content = content();
+    let hub = hub();
+    let handle = network_handle(&hub, "descent");
+    // the bots of the network are habitants: they fill the round, and say they are ready
+    // within seconds of her
+    handle.set_habitants_default(true);
+    let mut game = Game::start_on(content.path(), handle, &[(1, "ann")]);
+    let answer = game.mods.run_command("seats max", 1, &mut game.world_map);
+    assert_eq!(answer.as_deref(), Some(""), "the bots are asked for");
+    game.tick(2);
+    game.ready(&[1]);
+    for _ in 0..60 {
+        if game.feet(1) != on(0, ENTRY) {
+            game.tick(20);
+        }
+    }
+    assert_eq!(game.feet(1), on(0, ENTRY), "the run started");
+    game.stand(1, on(0, PAST_THRESHOLD), 2);
+    game.die(1);
+    let cairn = room(0).as_vec3() + CAIRN;
+    assert_eq!(game.feet(1), cairn, "Ann in the cairn");
+    game.beat(MobKind::HollowKing);
+    game.tick(1);
+    // the bots go where their orders say, one of them to the brazier
+    let brazier = on(0, BRAZIER);
+    let bots = &game.world_map.bots;
+    let (bot, goal) = bots
+        .ids()
+        .into_iter()
+        .filter_map(|bot| Some((bot, bots.get(bot)?.orders.goal?)))
+        .find(|(_, goal)| goal.distance(brazier) < 2.0)
+        .expect("a bot goes to the brazier");
+    game.stand(bot, goal, 3 * 20 + 5);
+    assert_eq!(game.feet(1), on(0, REVIVED), "Ann back on her feet");
 }
