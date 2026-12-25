@@ -16,24 +16,17 @@ LEGS = ((36, 1.85, 0.8, 1.42), (74, 2.15, 0.95, 1.62), (113, 1.8, 0.85, 1.45), (
 SIDES = (("L", 1), ("R", -1))
 
 
-def _sculpting():
-    """`Sculpt` and `shades` of the generator, imported when a weaver is built (the generator
-    imports this module)."""
-    import generate_abyss_creatures as gen
-    return gen.Sculpt, gen.shades
-
-
 def joints(k, s):
     """The hip, knee and foot of leg `k` (0 in front) of side `s` (1 left, -1 right)."""
     a, foot, knee, height = LEGS[k]
     d = np.array([math.cos(math.radians(a)), s * math.sin(math.radians(a)), 0.0])
     hip = CEPH + d * 0.13 + (0, 0, 0.02)
-    centre = np.array([0.0, 0.0, 0.0])
-    return hip, centre + d * knee + (0, 0, height), centre + d * foot + (0, 0, 0.04)
+    return hip, d * knee + (0, 0, height), d * foot + (0, 0, 0.04)
 
 
 def weaver():
-    Sculpt, shades = _sculpting()
+    from generate_abyss_creatures import Sculpt, shades
+
     sc = Sculpt((-2.4, -2.4, 0.0), (2.4, 2.4, 1.9), VS, 41)
     M = sc.M
     X, Y, Z = M.X, M.Y, M.Z

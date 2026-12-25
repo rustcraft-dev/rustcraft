@@ -233,14 +233,11 @@ def clips_prowler():
     low and level, the tail swaying; Idle: crouched still, the head sweeping, the tail flicking,
     an ear twitching; Attack: a crouch, a wiggle of the haunches, then a lunge forward with both
     forepaws thrown out at chest height (the shove), jaws wide, and back."""
+    from generate_abyss_creatures import both
+
     def b(x, y, z):
         """An offset of the body in blocks (Blender's axes: -y is forward), in voxels."""
         return (x / VS, y / VS, z / VS)
-
-    def both(clip, part, keyframes):
-        clip[f"{part}_L"] = keyframes
-        clip[f"{part}_R"] = [(fr, off and (-off[0], off[1], off[2]), rot and (rot[0], -rot[1], -rot[2]))
-                             for fr, off, rot in keyframes]
 
     # Walk: a stride of 0.9 s, each paw on the ground two thirds of it, the body carried low
     L, stride, lift, duty = 22, 0.4, 0.12, 0.66

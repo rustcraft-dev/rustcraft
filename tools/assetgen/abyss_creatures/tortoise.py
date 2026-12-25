@@ -15,13 +15,6 @@ HEAD = (2.18, 0.0, 1.55)
 LEGS = {"FL": (0.95, 1), "FR": (0.95, -1), "BL": (-1.45, 1), "BR": (-1.45, -1)}  # x, side
 
 
-def _sculpting():
-    """`Sculpt` and `shades` of the generator, imported when a tortoise is built (the generator
-    imports this module)."""
-    import generate_abyss_creatures as gen
-    return gen.Sculpt, gen.shades
-
-
 def shell_top(x, y):
     """The height of the dome over (x, y) (its rim's where it is outside)."""
     u = ((np.asarray(x) - SHELL[0]) / RADII[0]) ** 2 + ((np.asarray(y) - SHELL[1]) / RADII[1]) ** 2
@@ -34,7 +27,8 @@ def unit(v):
 
 
 def tortoise():
-    Sculpt, shades = _sculpting()
+    from generate_abyss_creatures import Sculpt, shades
+
     sc = Sculpt((-3.0, -2.1, 0.0), (3.2, 2.1, 4.9), VS, 31)
     M = sc.M
     X, Y, Z = M.X, M.Y, M.Z

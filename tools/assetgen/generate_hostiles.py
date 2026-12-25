@@ -858,19 +858,26 @@ def build(name, coll, posed=False):
     return root, objects
 
 
-def add_clip(obj, clip, keyframes, linear):
+def add_clip(obj, clip, keyframes, linear=False):
     """Keys `obj` from its rest pose, then moves the action to an NLA track named after the clip,
-    which the exporter turns into the glTF animation of that name."""
+    which the exporter turns into the glTF animation of that name. A key is a frame, an offset in
+    voxels, a rotation in degrees and, for a part that changes size, a scale."""
     rest = obj.location.copy()
     obj.animation_data_create()
     obj.animation_data.action = None
-    for frame, offset, rotation in keyframes:
+    scaled = any(len(k) > 3 for k in keyframes)
+    for k in keyframes:
+        frame, offset, rotation = k[:3]
         obj.location = tuple(r + o * VOX for r, o in zip(rest, offset or (0, 0, 0)))
         obj.rotation_euler = tuple(math.radians(a) for a in (rotation or (0, 0, 0)))
         obj.keyframe_insert("location", frame=frame)
         obj.keyframe_insert("rotation_euler", frame=frame)
+        if scaled:
+            obj.scale = k[3] if len(k) > 3 and k[3] else (1, 1, 1)
+            obj.keyframe_insert("scale", frame=frame)
     obj.location = rest
     obj.rotation_euler = (0, 0, 0)
+    obj.scale = (1, 1, 1)
     action = obj.animation_data.action
     action.name = f"{obj.name}_{clip}"
     if linear:

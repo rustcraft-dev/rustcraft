@@ -13,9 +13,7 @@ Usage: python3 tools/assetgen/abyss_textures.py
 """
 
 import os
-import struct
 import urllib.request
-import zlib
 from pathlib import Path
 
 from PIL import Image
@@ -43,16 +41,11 @@ class Random:
         return (self.next() >> 8) % count
 
 
-def png(width, height, pixels):
-    """`pixels`, rows of RGBA quadruples, as a PNG."""
-    raw = b"".join(b"\0" + b"".join(bytes(p) for p in row) for row in pixels)
-
-    def chunk(kind, data):
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-
-    header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
-            + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+def image_of(rows):
+    """`rows` of RGBA quadruples, as an image."""
+    image = Image.new("RGBA", (SIZE, SIZE))
+    image.putdata([tuple(p) for row in rows for p in row])
+    return image
 
 
 # The glyph, in the slate's carved panel (x and y 3 to 12): an arrow down into a ring, the
@@ -93,7 +86,7 @@ def glyph():
             else:
                 row.append(slate.getpixel((x, y)))
         rows.append(row)
-    (BLOCKS / "AbyssGlyph.png").write_bytes(png(SIZE, SIZE, rows))
+    image_of(rows).save(BLOCKS / "AbyssGlyph.png")
 
 
 def pp(path):
@@ -148,21 +141,16 @@ def bracket():
         source = cap if y < 11 else rim if y < 14 else gills
         for x in range(SIZE):
             side.putpixel((x, y), source.getpixel((x, y)))
-    (BLOCKS / "AbyssBracketTop.png").write_bytes(png_of(top))
-    (BLOCKS / "AbyssBracket.png").write_bytes(png_of(side))
-    (BLOCKS / "AbyssBracketBottom.png").write_bytes(png_of(gills))
-
-
-def png_of(image):
-    return png(image.width, image.height,
-               [[image.getpixel((x, y)) for x in range(image.width)] for y in range(image.height)])
+    top.save(BLOCKS / "AbyssBracketTop.png")
+    side.save(BLOCKS / "AbyssBracket.png")
+    gills.save(BLOCKS / "AbyssBracketBottom.png")
 
 
 def cliff_beard():
     """Grey-green strands of lichen: Pixel Perfection's vine, greyed and greened."""
     vine = remap(pp("block/vine.png"),
                  lambda l, x, y: (l * 0.78 + 8, l * 0.95 + 22, l * 0.72 + 12))
-    (BLOCKS / "AbyssCliffBeard.png").write_bytes(png_of(vine))
+    vine.save(BLOCKS / "AbyssCliffBeard.png")
 
 
 def leaning_tree():
@@ -188,10 +176,10 @@ def leaning_tree():
                    lambda l, x, y: (l * 0.9 + 14, l * 0.92 + 14, l * 0.9 + 12))
     leaves = remap(pp("block/birch_leaves.png"),
                    lambda l, x, y: (l * 0.72 + 10, l * 0.95 + 14, l * 0.78 + 10))
-    (BLOCKS / "AbyssLeaningLog.png").write_bytes(png_of(log))
-    (BLOCKS / "AbyssLeaningLogTop.png").write_bytes(png_of(heart))
-    (BLOCKS / "AbyssLeaningPlanks.png").write_bytes(png_of(planks))
-    (BLOCKS / "AbyssLeaningLeaves.png").write_bytes(png_of(leaves))
+    log.save(BLOCKS / "AbyssLeaningLog.png")
+    heart.save(BLOCKS / "AbyssLeaningLogTop.png")
+    planks.save(BLOCKS / "AbyssLeaningPlanks.png")
+    leaves.save(BLOCKS / "AbyssLeaningLeaves.png")
 
 
 def drawn(rows, key):
@@ -228,7 +216,7 @@ PLUME_KEY = {
 
 
 def plume():
-    (BLOCKS / "AbyssPlume.png").write_bytes(png(SIZE, SIZE, drawn(PLUME, PLUME_KEY)))
+    image_of(drawn(PLUME, PLUME_KEY)).save(BLOCKS / "AbyssPlume.png")
 
 
 def wyvern_egg():
@@ -250,7 +238,7 @@ def wyvern_egg():
     for _ in range(22):
         x, y = random.below(SIZE), random.below(SIZE)
         rows[y][x] = (84, 80, 84, 255) if random.below(3) else (214, 210, 200, 255)
-    (BLOCKS / "AbyssWyvernEgg.png").write_bytes(png(SIZE, SIZE, rows))
+    image_of(rows).save(BLOCKS / "AbyssWyvernEgg.png")
 
 
 # The scale: slate bands under an outline, lit at the top left. `o` outline, `a` `b` `c` the
@@ -283,7 +271,7 @@ SCALE_KEY = {
 
 
 def wyvern_scale():
-    (ITEMS / "AbyssWyvernScale.png").write_bytes(png(SIZE, SIZE, drawn(SCALE, SCALE_KEY)))
+    image_of(drawn(SCALE, SCALE_KEY)).save(ITEMS / "AbyssWyvernScale.png")
 
 
 def parasol_silk():
@@ -294,7 +282,7 @@ def parasol_silk():
         for x in range(SIZE):
             r, g, b, a = silk.getpixel((x, y))
             silk.putpixel((x, y), (r, g, b, a * 215 // 255))
-    (ITEMS / "AbyssParasolSilk.png").write_bytes(png_of(silk))
+    silk.save(ITEMS / "AbyssParasolSilk.png")
 
 
 def lantern_fruit_pod():
@@ -317,7 +305,7 @@ def lantern_fruit_pod():
             elif distance <= radius + 0.9:
                 rows[y][x] = (150, 70, 20, 255)
     rows[8][6] = rows[8][7] = (255, 244, 176, 255)
-    (BLOCKS / "AbyssLanternFruitPod.png").write_bytes(png(SIZE, SIZE, rows))
+    image_of(rows).save(BLOCKS / "AbyssLanternFruitPod.png")
 
 
 def copies():
@@ -329,7 +317,7 @@ def copies():
         ("block/hay_block_top.png", BLOCKS / "AbyssNestTop.png"),
         ("item/glow_berries.png", ITEMS / "AbyssLanternFruit.png"),
     ]:
-        to.write_bytes(png_of(pp(path)))
+        pp(path).save(to)
 
 
 def tortoise_egg():
@@ -350,8 +338,8 @@ def tortoise_egg():
         rows[y][x] = colour
         if random.below(2) and x + 1 < SIZE:
             rows[y][x + 1] = colour
-    (BLOCKS / "AbyssTortoiseEgg.png").write_bytes(png(SIZE, SIZE, rows))
-    (ITEMS / "AbyssTortoiseEgg.png").write_bytes(png_of(pp("item/turtle_egg.png")))
+    image_of(rows).save(BLOCKS / "AbyssTortoiseEgg.png")
+    pp("item/turtle_egg.png").save(ITEMS / "AbyssTortoiseEgg.png")
 
 
 def weaver_web():
@@ -359,10 +347,10 @@ def weaver_web():
     the lantern of its abdomen."""
     web = remap(pp("block/cobweb.png"),
                 lambda l, x, y: (140 + l * 0.42, 150 + l * 0.42, 160 + l * 0.4))
-    (BLOCKS / "AbyssWeb.png").write_bytes(png_of(web))
+    web.save(BLOCKS / "AbyssWeb.png")
     silk = remap(pp("item/string.png"),
                  lambda l, x, y: (150 + l * 0.42, 122 + l * 0.45, 70 + l * 0.42))
-    (ITEMS / "AbyssWeaverSilk.png").write_bytes(png_of(silk))
+    silk.save(ITEMS / "AbyssWeaverSilk.png")
 
 
 def prowler_claw():
@@ -374,7 +362,7 @@ def prowler_claw():
         point = (170 + l * 0.34, 156 + l * 0.32, 122 + l * 0.3)
         return tuple(base[i] + (point[i] - base[i]) * tip for i in range(3))
 
-    (ITEMS / "AbyssProwlerClaw.png").write_bytes(png_of(remap(pp("item/goat_horn.png"), claw)))
+    remap(pp("item/goat_horn.png"), claw).save(ITEMS / "AbyssProwlerClaw.png")
 
 
 # The climbing claws: a leather cuff, `L` its edge, `l` the leather, `m` its stitches, `b` a
@@ -408,7 +396,7 @@ def climbing_claws():
             rows[y][x] = ivory if last else dark
             if not last and x + 1 < SIZE:
                 rows[y][x + 1] = ivory if k == 5 else mid
-    (ITEMS / "AbyssClimbingClaws.png").write_bytes(png(SIZE, SIZE, rows))
+    image_of(rows).save(ITEMS / "AbyssClimbingClaws.png")
 
 
 def veil_jelly():
@@ -420,7 +408,7 @@ def veil_jelly():
             r, g, b, a = jelly.getpixel((x, y))
             edge = min(x, y, SIZE - 1 - x, SIZE - 1 - y) == 0
             jelly.putpixel((x, y), (r, g, b, a * (230 if edge else 170) // 255))
-    (BLOCKS / "AbyssVeilJelly.png").write_bytes(png_of(jelly))
+    jelly.save(BLOCKS / "AbyssVeilJelly.png")
 
 
 def serpent_scale():
@@ -432,8 +420,7 @@ def serpent_scale():
         pearl = mix((246, 196, 230), (170, 240, 246), sheen)
         return mix(grey, pearl, min(0.75, max(0.0, (l - 70) / 110)))
 
-    (ITEMS / "AbyssSerpentScale.png").write_bytes(
-        png_of(remap(pp("item/armadillo_scute.png"), scale)))
+    remap(pp("item/armadillo_scute.png"), scale).save(ITEMS / "AbyssSerpentScale.png")
 
 
 if __name__ == "__main__":

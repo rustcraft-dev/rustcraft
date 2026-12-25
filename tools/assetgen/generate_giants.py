@@ -504,7 +504,7 @@ def export(name, path):
                 ks = [(0, None, None) + scale, (length, None, None) + scale]
             elif part in hidden and len(ks[0]) < 4:
                 ks = [k + ((1, 1, 1),) for k in ks]
-            ac.add_clip(obj, clip, ks)
+            h.add_clip(obj, clip, ks)
     for part in hidden:
         objects[part].scale = (0, 0, 0)
     for obj in scene.objects:
@@ -655,7 +655,7 @@ def previews(out, name):
     hidden = set(getattr(mod, "HIDDEN", ()))
     for part in hidden:
         objects[part].scale = (0, 0, 0)
-    box = ac.box_outline(scene.collection, mod.BOX, mod.BOX[1] / 2)
+    box = ac.box_outline(mod.BOX)
     ground = floor(scene.collection, 200)
     lo, hi = bounds(Pose(rig))
     centre = (lo + hi) / 2

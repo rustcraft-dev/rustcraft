@@ -55,7 +55,6 @@ from abyss_creatures import tortoise as tortoise_mod  # noqa: E402
 from abyss_creatures import weaver as weaver_mod  # noqa: E402
 
 PI = math.pi
-FPS = h.FPS
 
 
 # ------------------------------------------------------------------ sculpting into parts
@@ -314,6 +313,13 @@ def wyvern(old=False):
     return sc
 
 
+def both(clip, part, keyframes):
+    """Keys `part`_L and, mirrored (its turns about Y and Z the other way), `part`_R."""
+    clip[f"{part}_L"] = keyframes
+    clip[f"{part}_R"] = [(fr, off and (-off[0], off[1], off[2]), rot and (rot[0], -rot[1], -rot[2]))
+                         for fr, off, rot in keyframes]
+
+
 def clips_wyvern(slow=1.0, perch=10.3):
     """Walk: a glide, wings held out with a slow wave through them, a beat every 2 s, the tail
     swaying; Idle: perched, wings folded along the flanks, the body up on its legs, the head
@@ -323,12 +329,6 @@ def clips_wyvern(slow=1.0, perch=10.3):
         return round(n * slow)
 
     L = f(96)  # 4 s: two beats
-
-    def both(clip, part, keyframes):
-        """Keys `part`_L and, mirrored (its turns about Y and Z the other way), `part`_R."""
-        clip[f"{part}_L"] = keyframes
-        clip[f"{part}_R"] = [(fr, off and (-off[0], off[1], off[2]), rot and (rot[0], -rot[1], -rot[2]))
-                             for fr, off, rot in keyframes]
 
     walk = {
         "body": [(fr, (0, 0, 0.6 * math.sin(2 * PI * fr / (L / 2))), None) for fr in range(0, L + 1, f(6))],
@@ -431,10 +431,6 @@ def clips_swift():
         out += [(4 * n, None, (0, -amp * 0.2, 0)), (frames, None, (0, -amp * 0.2, 0))]
         return out
 
-    def both(clip, part, keyframes):
-        clip[f"{part}_L"] = keyframes
-        clip[f"{part}_R"] = [(fr, None, rot and (rot[0], -rot[1], -rot[2])) for fr, _, rot in keyframes]
-
     walk = {"body": [(0, (0, 0, 0), None), (12, (0, 0, 0.8), None), (24, (0, 0, 0), None)],
             "tail": h.swing(8, period=24, frames=24, axis=2)}
     both(walk, "wing", beats(4, 24, 30))
@@ -528,17 +524,17 @@ def clips_parasol():
 
 # ------------------------------------------------------------------ building and exporting
 
-# name in the game: builder, clips, the height its body is centred on (half its box's)
+# name in the game: builder, clips, its box (width, height, depth), its body centred on the middle
 CREATURES = {
-    "AbyssWyvern": (lambda: wyvern(), clips_wyvern, 0.7),
-    "AbyssMatriarch": (lambda: wyvern(old=True), lambda: clips_wyvern(slow=1.3, perch=12.3), 0.9),
-    "AbyssSwift": (swift, clips_swift, 0.15),
-    "AbyssParasol": (parasol, clips_parasol, 0.6),
-    "AbyssProwler": (prowler, clips_prowler, 0.55),
-    "AbyssSnatcher": (snatcher, clips_snatcher, 0.8),
-    "AbyssSerpent": (serpent_mod.serpent, serpent_mod.clips, 1.0),
-    "AbyssTortoise": (tortoise_mod.tortoise, tortoise_mod.clips, 1.1),
-    "AbyssWeaver": (weaver_mod.weaver, weaver_mod.clips, 0.5),
+    "AbyssWyvern": (lambda: wyvern(), clips_wyvern, (2.4, 1.4, 2.4)),
+    "AbyssMatriarch": (lambda: wyvern(old=True), lambda: clips_wyvern(slow=1.3, perch=12.3), (3.2, 1.8, 3.2)),
+    "AbyssSwift": (swift, clips_swift, (0.5, 0.3, 0.5)),
+    "AbyssParasol": (parasol, clips_parasol, (1.2, 1.2, 1.2)),
+    "AbyssProwler": (prowler, clips_prowler, (1.2, 1.1, 1.2)),
+    "AbyssSnatcher": (snatcher, clips_snatcher, (1.6, 1.6, 1.6)),
+    "AbyssSerpent": (serpent_mod.serpent, serpent_mod.clips, (3.0, 2.0, 3.0)),
+    "AbyssTortoise": (tortoise_mod.tortoise, tortoise_mod.clips, (2.6, 2.2, 2.6)),
+    "AbyssWeaver": (weaver_mod.weaver, weaver_mod.clips, (1.4, 1.0, 1.4)),
 }
 
 
@@ -586,33 +582,6 @@ def key_at(keyframes, frame):
     return ks[-1][1:]
 
 
-def add_clip(obj, clip, keyframes):
-    """`generate_hostiles.add_clip`, whose keys may also scale the part: (frame, offset in
-    voxels, rotation in degrees[, scale])."""
-    rest = obj.location.copy()
-    obj.animation_data_create()
-    obj.animation_data.action = None
-    scaled = any(len(k) > 3 for k in keyframes)
-    for k in keyframes:
-        frame, offset, rotation = k[:3]
-        obj.location = tuple(r + o * h.VOX for r, o in zip(rest, offset or (0, 0, 0)))
-        obj.rotation_euler = tuple(math.radians(a) for a in (rotation or (0, 0, 0)))
-        obj.keyframe_insert("location", frame=frame)
-        obj.keyframe_insert("rotation_euler", frame=frame)
-        if scaled:
-            obj.scale = (k[3] if len(k) > 3 and k[3] else (1, 1, 1))
-            obj.keyframe_insert("scale", frame=frame)
-    obj.location = rest
-    obj.rotation_euler = (0, 0, 0)
-    obj.scale = (1, 1, 1)
-    action = obj.animation_data.action
-    action.name = f"{obj.name}_{clip}"
-    track = obj.animation_data.nla_tracks.new()
-    track.name = clip
-    track.strips.new(clip, 0, action)
-    obj.animation_data.action = None
-
-
 def export(name, path):
     scene = h.empty_scene()
     root, objects, _ = build(name, scene.collection)
@@ -622,7 +591,7 @@ def export(name, path):
         assert not unknown, f"{name} {clip}: no part {unknown}"
         clip_len = max(k[0] for ks in per_part.values() for k in ks)
         for part, obj in objects.items():
-            add_clip(obj, clip, per_part.get(part) or [(0, None, None), (clip_len, None, None)])
+            h.add_clip(obj, clip, per_part.get(part) or [(0, None, None), (clip_len, None, None)])
     for obj in scene.objects:
         obj.select_set(True)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -686,7 +655,7 @@ def unpose(objects, rests):
         obj.scale = (1, 1, 1)
 
 
-def box_outline(coll, size, centre_height):
+def box_outline(size):
     """The mob's box in the game, as a wireframe, to see the body is centred on it."""
     w, hh, d = size
     bpy.ops.mesh.primitive_cube_add(size=1)
@@ -716,13 +685,6 @@ def ground_plane(coll, span):
     return obj
 
 
-BOXES = {"AbyssWyvern": (2.4, 1.4, 2.4), "AbyssMatriarch": (3.2, 1.8, 3.2), "AbyssSwift": (0.5, 0.3, 0.5),
-         "AbyssParasol": (1.2, 1.2, 1.2),
-         "AbyssProwler": (1.2, 1.1, 1.2), "AbyssSnatcher": (1.6, 1.6, 1.6),
-         "AbyssSerpent": (3.0, 2.0, 3.0),
-         "AbyssTortoise": (2.6, 2.2, 2.6), "AbyssWeaver": (1.4, 1.0, 1.4)}
-
-
 # long creatures drawn whole: their frames (clip, frame, view) beside the usual views
 LONG = {"AbyssSerpent": [("Walk", f, "top") for f in (0, 24, 48, 72)] + [("Walk", 24, "front"), ("Walk", 48, "joint"),
                                                                            ("Idle", 0, "top"), ("Idle", 72, "top")]
@@ -735,7 +697,7 @@ def previews_long(out, name):
     the side (the rearing)."""
     scene = sky_scene()
     root, objects, sc = build(name, scene.collection)
-    box_outline(scene.collection, BOXES[name], CREATURES[name][2])
+    box_outline(CREATURES[name][2])
     cells = np.array([c for part in sc.rig()[0].values() for c in part], float) * sc.vs
     lo, hi = cells.min(0), cells.max(0) + sc.vs
     mid = (lo + hi) / 2
@@ -779,10 +741,10 @@ def previews(out, names):
             continue
         scene = sky_scene()
         root, objects, sc = build(name, scene.collection)
-        box_outline(scene.collection, BOXES[name], CREATURES[name][2])
+        box_outline(CREATURES[name][2])
         cells = [c for part in sc.rig()[0].values() for c in part]
         span = max(max(abs(v) for c in cells for v in c[:2]) * 2, max(c[2] for c in cells) - min(c[2] for c in cells)) * sc.vs
-        c = CREATURES[name][2]
+        c = CREATURES[name][2][1] / 2
         if name == "AbyssParasol":
             c = -0.9  # the middle of the bell and its threads
         if name == "AbyssSnatcher":

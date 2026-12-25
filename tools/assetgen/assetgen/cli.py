@@ -32,20 +32,7 @@ from pathlib import Path
 MANIFEST = Path(__file__).resolve().with_name("manifest.toml")
 
 
-def repo_root():
-    """The root of the repository: above this package when it is run from the checkout (uv
-    installs the project editable), else the first parent of the working directory that has
-    `tools/assetgen/`."""
-    here = Path(__file__).resolve()
-    if here.parent.parent.name == "assetgen" and here.parent.parent.parent.name == "tools":
-        return here.parents[3]
-    for folder in [Path.cwd(), *Path.cwd().parents]:
-        if (folder / "tools" / "assetgen" / "pyproject.toml").exists():
-            return folder
-    sys.exit("assetgen: run it from inside the repository")
-
-
-ROOT = repo_root()
+ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS = ROOT / "tools" / "assetgen"
 
 
@@ -75,7 +62,7 @@ def tracked_files(folders):
 
 def claims(target, files):
     """The files of `files` a target writes: its outputs, each a path or a glob (`*` within a
-    folder, `**` across folders)."""
+    folder)."""
     found = set()
     for pattern in target["outputs"]:
         if is_glob(pattern):
@@ -86,13 +73,7 @@ def claims(target, files):
 
 
 def match(path, pattern):
-    """`fnmatch` where `*` stays inside a folder and `**/` spans any number of them."""
-    if "**" in pattern:
-        head, _, tail = pattern.partition("**/")
-        if not path.startswith(head):
-            return False
-        rest = path[len(head):].split("/")
-        return any(fnmatch.fnmatchcase("/".join(rest[i:]), tail) for i in range(len(rest)))
+    """`fnmatch` where `*` stays inside a folder."""
     return path.count("/") == pattern.count("/") and fnmatch.fnmatchcase(path, pattern)
 
 
@@ -200,33 +181,16 @@ def cmd_audio_lint(manifest, args):
 
 def cmd_sound_master(manifest, args):
     sys.path.insert(0, str(SCRIPTS))
-    import numpy as np
-    from sound_master import SR, family_of, master
+    from master_unsourced import remaster
+    from sound_master import family_of
 
     if args.family:
         print(family_of(args.name))
         return 0
     if not args.input:
         sys.exit("assetgen sound-master: NAME INPUT [OUTPUT], or NAME --family")
-    source = Path(args.input).read_bytes()
-    probe = subprocess.run(
-        ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=channels", "-of", "csv=p=0", "-"],
-        input=source, capture_output=True, check=True,
-    )
-    channels = int(probe.stdout.decode().strip())
-    raw = subprocess.run(
-        ["ffmpeg", "-loglevel", "error", "-nostdin", "-i", "-", "-ar", str(SR), "-f", "f32le", "-"],
-        input=source, capture_output=True, check=True,
-    ).stdout
-    x = np.frombuffer(raw, dtype=np.float32).reshape(-1, channels).T
-    y = master(args.name, x if channels > 1 else x[0])
-    y = np.atleast_2d(np.clip(y, -1, 1)).T.astype(np.float32)
     output = Path(args.output) if args.output else ROOT / "assets" / "sounds" / f"{args.name}.ogg"
-    subprocess.run(
-        ["ffmpeg", "-y", "-loglevel", "error", "-f", "f32le", "-ar", str(SR), "-ac", str(channels), "-i", "-",
-         "-c:a", "libvorbis", "-q:a", "5", str(output)],
-        input=y.tobytes(), check=True,
-    )
+    remaster(args.name, Path(args.input).read_bytes(), output)
     print(output)
     return 0
 

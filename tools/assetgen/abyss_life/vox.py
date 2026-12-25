@@ -19,6 +19,25 @@ def srgb(c):
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
 
 
+def cycles(scene, samples):
+    """Has `scene` drawn by Cycles, denoised, on the GPU when there is one."""
+    scene.render.engine = "CYCLES"
+    prefs = bpy.context.preferences.addons["cycles"].preferences
+    for dev in ("OPTIX", "CUDA"):
+        try:
+            prefs.compute_device_type = dev
+            prefs.get_devices()
+            if any(d.type == dev for d in prefs.devices):
+                for d in prefs.devices:
+                    d.use = d.type == dev
+                scene.cycles.device = "GPU"
+                break
+        except TypeError:
+            continue
+    scene.cycles.samples = samples
+    scene.cycles.use_denoising = True
+
+
 class Model:
     def __init__(self, lo, hi, vs, seed=1):
         self.vs = vs
@@ -52,16 +71,11 @@ class Model:
     def P(self):
         return self.X, self.Y, self.Z
 
-    def ellipsoid(self, c, r, rot=None):
+    def ellipsoid(self, c, r):
         rm = max(r)
         sl = self._sub(np.asarray(c) - rm, np.asarray(c) + rm)
         X, Y, Z = self.X[sl], self.Y[sl], self.Z[sl]
         dx, dy, dz = X - c[0], Y - c[1], Z - c[2]
-        if rot is not None:
-            R = np.asarray(rot, np.float32)
-            dx, dy, dz = (R[0, 0] * dx + R[1, 0] * dy + R[2, 0] * dz,
-                          R[0, 1] * dx + R[1, 1] * dy + R[2, 1] * dz,
-                          R[0, 2] * dx + R[1, 2] * dy + R[2, 2] * dz)
         return self._full(sl, (dx / r[0]) ** 2 + (dy / r[1]) ** 2 + (dz / r[2]) ** 2 <= 1)
 
     def capsule(self, a, b, ra, rb=None):
@@ -135,12 +149,6 @@ class Model:
 
     def solid(self):
         return self.m > 0
-
-    def mirror_y(self):
-        """Copy the +Y half onto -Y (models are symmetric about Y = 0 when lo/hi are)."""
-        ny = self.shape[1]
-        half = self.m[:, ny // 2:, :]
-        self.m[:, : ny - ny // 2, :] = np.maximum(self.m[:, : ny - ny // 2, :], half[:, ::-1, :][:, : ny - ny // 2, :])
 
     # ----------------------------------------------------------- faces
     def faces(self):

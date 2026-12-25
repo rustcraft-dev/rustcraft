@@ -5,7 +5,7 @@ creatures of the first layer (the Rim, from the lip down to the Veil). It builds
 `docs/rfcs/abyss-rim-v2.md`, which it does not change. Checked against `main` 45743b07. The
 vision is the artifact
 https://claude.ai/artifact/RotwjiRQ91qwUZzHkvTdbu (renders of voxel models placed on the
-prototype of the second vision; its scripts are in `tools/assetgen/abyss_life/`).
+prototype of the second vision; its models are in `tools/assetgen/abyss_life/`).
 
 ## Intent
 

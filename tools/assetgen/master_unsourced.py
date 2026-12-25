@@ -30,27 +30,33 @@ UNSOURCED = [
 ]
 
 
+def remaster(name, source, output):
+    """Writes to `output` the sound `source`, the bytes of an audio file, mastered as `name`."""
+    probe = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=channels", "-of", "csv=p=0", "-"],
+        input=source, capture_output=True, check=True,
+    )
+    channels = int(probe.stdout.decode().strip())
+    raw = subprocess.run(
+        ["ffmpeg", "-loglevel", "error", "-nostdin", "-i", "-", "-ar", str(SR), "-f", "f32le", "-"],
+        input=source, capture_output=True, check=True,
+    ).stdout
+    x = np.frombuffer(raw, dtype=np.float32).reshape(-1, channels).T
+    y = master(name, x if channels > 1 else x[0])
+    y = np.atleast_2d(np.clip(y, -1, 1)).T.astype(np.float32)
+    subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-f", "f32le", "-ar", str(SR), "-ac", str(channels), "-i", "-",
+         "-c:a", "libvorbis", "-q:a", "5", str(output)],
+        input=y.tobytes(), check=True,
+    )
+
+
 def main():
     for name in UNSOURCED:
+        # the sounds were under data/ then
+        source = subprocess.run(["git", "-C", str(ROOT), "show", f"{SOURCE}:data/sounds/{name}.ogg"], capture_output=True, check=True).stdout
         rel = f"assets/sounds/{name}.ogg"
-        source = subprocess.run(["git", "-C", str(ROOT), "show", f"{SOURCE}:{rel}"], capture_output=True, check=True).stdout
-        probe = subprocess.run(
-            ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=channels", "-of", "csv=p=0", "-"],
-            input=source, capture_output=True, check=True,
-        )
-        channels = int(probe.stdout.decode().strip())
-        raw = subprocess.run(
-            ["ffmpeg", "-loglevel", "error", "-nostdin", "-i", "-", "-ar", str(SR), "-f", "f32le", "-"],
-            input=source, capture_output=True, check=True,
-        ).stdout
-        x = np.frombuffer(raw, dtype=np.float32).reshape(-1, channels).T
-        y = master(name, x if channels > 1 else x[0])
-        y = np.atleast_2d(np.clip(y, -1, 1)).T.astype(np.float32)
-        subprocess.run(
-            ["ffmpeg", "-y", "-loglevel", "error", "-f", "f32le", "-ar", str(SR), "-ac", str(channels), "-i", "-",
-             "-c:a", "libvorbis", "-q:a", "5", str(ROOT / rel)],
-            input=y.tobytes(), check=True,
-        )
+        remaster(name, source, ROOT / rel)
         print(rel)
 
 

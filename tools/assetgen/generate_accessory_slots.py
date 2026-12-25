@@ -7,7 +7,7 @@ Every picture is drawn here from shapes of our own.
 Usage: python3 tools/assetgen/generate_accessory_slots.py
 """
 
-from generate_armour import CLEAR, HUD, grid, outline, rgba, write
+from generate_armour import HUD, grid, outline, write
 
 # Two wings spread from the back, their feathers in steps
 WINGS = """
@@ -90,15 +90,6 @@ PADLOCK = """
 """
 
 
-def padlock(art):
-    """The padlock, brighter than an outline: it says the slot takes nothing."""
-    return [
-        CLEAR if c == "." else rgba("#c8ccd4", 190 if c == "o" else 80)
-        for row in grid(art)
-        for c in row
-    ]
-
-
 if __name__ == "__main__":
     for art in (WINGS, HOOK, BUCKLE, PADLOCK):
         rows = grid(art)
@@ -106,4 +97,5 @@ if __name__ == "__main__":
     write(HUD / "slot_back.png", 16, outline(WINGS))
     write(HUD / "slot_active.png", 16, outline(HOOK))
     write(HUD / "slot_passive.png", 16, outline(BUCKLE))
-    write(HUD / "slot_locked.png", 16, padlock(PADLOCK))
+    # brighter than an outline: it says the slot takes nothing
+    write(HUD / "slot_locked.png", 16, outline(PADLOCK, 190, 80))

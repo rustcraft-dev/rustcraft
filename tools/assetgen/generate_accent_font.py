@@ -15,7 +15,7 @@ A letter with a diacritic is not drawn: it is composed from its base (`BASES`, `
 marks (`MARKS`), in the order of its Unicode decomposition (`unicodedata`), by `compose`:
 
 - small letters take a mark of one row on row 6 (row 5 empty), of two rows on rows 5 and 6;
-  capitals, and small letters with an ascender (d, h, l...), keep their full height and take it
+  capitals, and small letters with an ascender (h, k, l...), keep their full height and take it
   on rows 8 and 9, after an empty row 7. All of it inside the ascent of the line (1000);
 - a second mark above (the tones of Vietnamese on â ă ê ô) goes two rows over the first: on
   rows 8 and 9 for a small letter, its first on rows 5 and 6. A capital that takes two marks is
@@ -101,22 +101,10 @@ def g(*rows, bottom=0, advance=None):
 
 # The bases: the Latin letters the marks go on, drawn as the pixel font draws them. The bottom row
 # sits on the baseline unless `bottom` says otherwise.
-A_SMALL = [".###.", "....#", ".####", "#...#", ".####"]
-O_SMALL = [".###.", "#...#", "#...#", "#...#", ".###."]
-E_SMALL = [".###.", "#...#", "#####", "#....", ".####"]
-I_SMALL = [".#", ".#", ".#", ".#", ".#"]
-A_CAP = [".###.", "#...#", "#####", "#...#", "#...#", "#...#", "#...#"]
-E_CAP = ["#####", "#....", "###..", "#....", "#....", "#....", "#####"]
-I_CAP = ["###", ".#.", ".#.", ".#.", ".#.", ".#.", "###"]
-O_CAP = [".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."]
-U_CAP = ["#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."]
-Y_CAP = ["#...#", ".#.#.", "..#..", "..#..", "..#..", "..#..", "..#.."]
-
 BASES = {
-    "a": g(*A_SMALL),
+    "a": g(".###.", "....#", ".####", "#...#", ".####"),
     "c": g(".###.", "#...#", "#....", "#...#", ".###."),
-    "d": g("....#", "....#", ".##.#", "#..##", "#...#", "#...#", ".####"),
-    "e": g(*E_SMALL),
+    "e": g(".###.", "#...#", "#####", "#....", ".####"),
     "g": g(".####", "#...#", "#...#", ".####", "....#", "####.", bottom=-1),
     "h": g("#....", "#....", "#.##.", "##..#", "#...#", "#...#", "#...#"),
     # the dotless i and j, which take the marks of i and j
@@ -126,7 +114,7 @@ BASES = {
     "k": g("#....", "#....", "#..#.", "#.#..", "##...", "#.#..", "#..#."),
     "l": g("#..", "#..", "#..", "#..", "#..", "#..", ".#."),
     "n": g("####.", "#...#", "#...#", "#...#", "#...#"),
-    "o": g(*O_SMALL),
+    "o": g(".###.", "#...#", "#...#", "#...#", ".###."),
     "r": g("#.##.", "##..#", "#....", "#....", "#...."),
     "s": g(".####", "#....", ".###.", "....#", "####."),
     "t": g(".#..", ".#..", "###.", ".#..", ".#..", ".#..", "..#."),
@@ -134,24 +122,24 @@ BASES = {
     "w": g("#...#", "#...#", "#.#.#", "#.#.#", ".####"),
     "y": g("#...#", "#...#", "#...#", ".####", "....#", "####.", bottom=-1),
     "z": g("#####", "...#.", "..#..", ".#...", "#####"),
-    "A": g(*A_CAP),
+    "A": g(".###.", "#...#", "#####", "#...#", "#...#", "#...#", "#...#"),
     "C": g(".###.", "#...#", "#....", "#....", "#....", "#...#", ".###."),
     "D": g("####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."),
-    "E": g(*E_CAP),
+    "E": g("#####", "#....", "###..", "#....", "#....", "#....", "#####"),
     "G": g(".####", "#....", "#..##", "#...#", "#...#", "#...#", ".###."),
     "H": g("#...#", "#...#", "#####", "#...#", "#...#", "#...#", "#...#"),
-    "I": g(*I_CAP),
+    "I": g("###", ".#.", ".#.", ".#.", ".#.", ".#.", "###"),
     "J": g("....#", "....#", "....#", "....#", "....#", "#...#", ".###."),
     "K": g("#...#", "#..#.", "###..", "#..#.", "#...#", "#...#", "#...#"),
     "L": g("#....", "#....", "#....", "#....", "#....", "#....", "#####"),
     "N": g("#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#", "#...#"),
-    "O": g(*O_CAP),
+    "O": g(".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."),
     "R": g("####.", "#...#", "####.", "#...#", "#...#", "#...#", "#...#"),
     "S": g(".####", "#....", ".###.", "....#", "....#", "#...#", ".###."),
     "T": g("#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."),
-    "U": g(*U_CAP),
+    "U": g("#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."),
     "W": g("#...#", "#...#", "#...#", "#...#", "#.#.#", "##.##", "#...#"),
-    "Y": g(*Y_CAP),
+    "Y": g("#...#", ".#.#.", "..#..", "..#..", "..#..", "..#..", "..#.."),
     "Z": g("#####", "....#", "...#.", "..#..", ".#...", "#....", "#####"),
 }
 
@@ -267,7 +255,7 @@ SHORT_MARKS = {
 CAPITAL_DIAERESIS = (["#...#"], ["#.#"])
 
 # Marks below: the rows (top first, the top one on row -1) and the column of their left pixel,
-# from the left of the letter or, negative, from its right.
+# from the right of the letter; none for those centred.
 BELOW = {
     "̣": (["", "#"], None),  # dot below, centred, on row -2
     "̦": (["#", "#."], None),  # comma below, centred
@@ -288,7 +276,6 @@ DRAWN = {
     "þ": g("#....", "#....", "####.", "#...#", "#...#", "####.", "#....", "#....", bottom=-1),
     "ß": g(".##.", "#..#", "#.#.", "#..#", "#..#", "#..#", "#.#."),
     "ẞ": g(".###.", "#...#", "#..#.", "#.#..", "#..#.", "#...#", "#.##."),
-    "ı": BASES["ı"],
     "ħ": g(".#....", "####..", ".#.##.", ".##..#", ".#...#", ".#...#", ".#...#"),
     "Ħ": g(".#...#.", "#######", ".#...#.", ".#####.", ".#...#.", ".#...#.", ".#...#."),
     "ŧ": g(".#..", ".#..", "###.", ".#..", "###.", ".#..", "..#."),
@@ -309,37 +296,12 @@ DRAWN = {
     "Ľ": g("#..#.", "#..#.", "#....", "#....", "#....", "#....", "#####"),
     # the dot of ỵ beside its tail, which fills the row under the line
     "ỵ": g("#...#", "#...#", "#...#", ".####", "....#", "####.", ".....#", bottom=-2),
-    "Ỵ": g(*Y_CAP, ".....", "..#.."[:5], bottom=-2),
     # the cedilla of ģ, which hangs no lower than its tail, turned over it
     "ģ": g("..#..", ".#...", ".####", "#...#", "#...#", ".####", "....#", "####.", bottom=-1),
     # the Cyrillic Ukrainian ї, as the accents font's ï
     "ї": g("#.#", "...", ".#.", ".#.", ".#.", ".#.", ".#."),
-    # The glyphs drawn before the letters were composed, kept as they were.
-    "Ã": g(".##..", "#..##", ".....", *A_CAP),
-    "Á": g("...##", ".....", *A_CAP),
-    "Í": g("..#", "...", *I_CAP),
-    "Ó": g("...##", ".....", *O_CAP),
-    "Õ": g(".##..", "#..##", ".....", *O_CAP),
-    "Ú": g("...##", ".....", *U_CAP),
-    "ã": g(".##..", "#..##", *A_SMALL),
-    "õ": g(".##..", "#..##", *O_SMALL),
-    "é": g("...##", ".....", *E_SMALL),
-    "è": g("##...", ".....", *E_SMALL),
-    "ï": g("#.#", "...", ".#.", ".#.", ".#.", ".#.", ".#."),
     "œ": g(".##.##.", "#..#..#", "#..####", "#..#...", ".##.###"),
     "Œ": g(".######", "#..#...", "#..#...", "#..####", "#..#...", "#..#...", ".######"),
-    "À": g("##...", ".....", *A_CAP),
-    "Â": g(".###.", "#...#", ".....", *A_CAP),
-    "É": g("...##", ".....", *E_CAP),
-    "È": g("##...", ".....", *E_CAP),
-    "Ê": g(".###.", "#...#", ".....", *E_CAP),
-    "Ë": g("#...#", ".....", *E_CAP),
-    "Î": g(".#.", "#.#", "...", *I_CAP),
-    "Ï": g("#.#", "...", *I_CAP),
-    "Ô": g(".###.", "#...#", ".....", *O_CAP),
-    "Ù": g("##...", ".....", *U_CAP),
-    "Û": g(".###.", "#...#", ".....", *U_CAP),
-    "Ÿ": g("#...#", ".....", *Y_CAP),
 }
 
 PUNCTUATION = {
@@ -423,10 +385,8 @@ def compose(char):
         width = max(len(r) for r in rows)
         if column is None:
             left = (body_width - width) // 2
-        elif column < 0:
-            left = max(0, body_width + column)
         else:
-            left = column
+            left = max(0, body_width + column)
         bottom = min(glyph.bottom, 0) - len(rows)
         glyph = glyph.paint([r or "." for r in rows], bottom, left)
     return glyph
@@ -451,11 +411,10 @@ def glyphs():
         if ord(char) in regular or char in out or not unicodedata.category(char).startswith("L"):
             continue
         glyph = DRAWN.get(char) or CYRILLIC.get(char) or compose(char)
-        if glyph is not None:
-            out[char] = glyph
-    for char, glyph in PUNCTUATION.items():
+        if glyph is None:
+            sys.exit(f"no glyph for {char}")
         out[char] = glyph
-    return out
+    return out | PUNCTUATION
 
 
 def draw(glyph):
@@ -482,10 +441,6 @@ def draw(glyph):
 
 def main():
     table = glyphs()
-    missing = [c for c in wanted() if c not in table and ord(c) not in set(TTFont(REGULAR).getBestCmap())]
-    missing = [c for c in missing if unicodedata.category(c).startswith("L")]
-    if missing:
-        sys.exit(f"no glyph for {''.join(missing)}")
     for char, glyph in table.items():
         if glyph.top > 9 or glyph.bottom < -2:
             sys.exit(f"{char} goes out of the line: rows {glyph.bottom} to {glyph.top}")

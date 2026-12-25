@@ -10,7 +10,6 @@ import sys
 import os
 import json
 import math
-import importlib
 import bpy
 from mathutils import Vector
 
@@ -80,21 +79,7 @@ cam.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
 cam.data.lens = spec.get("lens", 50)
 cam.data.clip_end = 5000
 
-scene.render.engine = "CYCLES"
-prefs = bpy.context.preferences.addons["cycles"].preferences
-for dev in ("OPTIX", "CUDA"):
-    try:
-        prefs.compute_device_type = dev
-        prefs.get_devices()
-        if any(d.type == dev for d in prefs.devices):
-            for d in prefs.devices:
-                d.use = d.type == dev
-            scene.cycles.device = "GPU"
-            break
-    except TypeError:
-        continue
-scene.cycles.samples = samples
-scene.cycles.use_denoising = True
+vox.cycles(scene, samples)
 scene.render.film_transparent = spec.get("transparent", False)
 scene.view_settings.view_transform = "AgX"
 try:

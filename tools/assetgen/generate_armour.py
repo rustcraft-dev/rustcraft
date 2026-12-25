@@ -156,10 +156,10 @@ def icon(art, palette):
     return [colours.get(c, CLEAR) for row in grid(art) for c in row]
 
 
-def outline(art):
+def outline(art, edge=110, fill=45):
     """The shape of a piece, faint, for its empty slot."""
     return [
-        CLEAR if c == "." else rgba("#c8ccd4", 110 if c == "o" else 45)
+        CLEAR if c == "." else rgba("#c8ccd4", edge if c == "o" else fill)
         for row in grid(art)
         for c in row
     ]

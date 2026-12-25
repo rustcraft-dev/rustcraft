@@ -117,8 +117,6 @@ def vouivre(pose="glide", vs=0.2, old=False, seed=3):
             for d in ((0.45, 0.1), (0.4, -0.2), (0.3, 0.35)):
                 M.put(M.capsule(w, w + np.array([d[0], s * d[1], -0.05]), 0.08, 0.05), dark)
         # membrane: from the arm, finger to finger, scalloped, back to the hip
-        poly = [J["sh"], J["el"], J["wr"]] + J["f"] + [J["hip"]]
-        prev = None
         mem = np.zeros(M.shape, bool)
         mem |= M.fan([J["sh"], J["el"], J["wr"]])
         F = J["f"]

@@ -39,13 +39,6 @@ PECTORAL = (-3.3, 0.85, -0.35)
 EYE = (1.67, 0.6, 0.2)
 
 
-def _sculpting():
-    """`Sculpt` and `shades` of the generator, imported when a serpent is built (the generator
-    imports this module)."""
-    import generate_abyss_creatures as gen
-    return gen.Sculpt, gen.shades
-
-
 def radius(x):
     """The body's radius at model `x` (round in section), thickest a third of the way back."""
     s = J0 - np.asarray(x, float)
@@ -59,7 +52,8 @@ def head_radius(x):
 
 
 def serpent():
-    Sculpt, shades = _sculpting()
+    from generate_abyss_creatures import Sculpt, shades
+
     sc = Sculpt((TIP - 0.6, -3.4, -1.0), (SNOUT + 0.4, 3.4, 4.6), VS, 59)
     M = sc.M
     X, Y, Z = M.X, M.Y, M.Z

@@ -3,6 +3,7 @@ there is one). Units are blocks; +Z up."""
 import math
 
 import bpy
+import vox
 from mathutils import Vector
 
 R = math.radians
@@ -255,21 +256,7 @@ def fire_volume(loc, size, rot=(0, 0, 0), strength=30.0, density=0.8, color=(1.0
 
 
 def render(scene, path, w, h, samples=96, exposure=0.0, look="AgX - Punchy", bounces=6, view="AgX"):
-    scene.render.engine = "CYCLES"
-    prefs = bpy.context.preferences.addons["cycles"].preferences
-    for dev in ("OPTIX", "CUDA"):
-        try:
-            prefs.compute_device_type = dev
-            prefs.get_devices()
-            if any(d.type == dev for d in prefs.devices):
-                for d in prefs.devices:
-                    d.use = d.type == dev
-                scene.cycles.device = "GPU"
-                break
-        except TypeError:
-            continue
-    scene.cycles.samples = samples
-    scene.cycles.use_denoising = True
+    vox.cycles(scene, samples)
     scene.cycles.max_bounces = bounces
     scene.cycles.volume_bounces = 1
     scene.cycles.volume_step_rate = 4.0
