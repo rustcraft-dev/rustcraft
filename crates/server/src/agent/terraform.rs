@@ -39,40 +39,29 @@ pub enum Brush {
 #[serde(deny_unknown_fields)]
 pub struct Terraform {
     pub brush: Brush,
-    #[serde(default)]
     pub min: Option<[i32; 2]>,
-    #[serde(default)]
     pub max: Option<[i32; 2]>,
-    #[serde(default)]
     pub center: Option<Vec<i32>>,
-    #[serde(default)]
     pub radius: Option<f32>,
     /// Raise, lower: by how many blocks; smooth: how far it looks around each column.
-    #[serde(default)]
     pub amount: Option<i32>,
     /// Flatten: to which height (the top of the ground); that of the middle by default.
-    #[serde(default)]
     pub height: Option<i32>,
     /// How many columns the edge of the zone eases over.
-    #[serde(default)]
     pub soft: Option<f32>,
     /// Paint: the surface laid (a block or a mix); the others: the surface of the ground moved,
     /// its own by default.
-    #[serde(default)]
     pub block: Option<String>,
     /// Carve: the line of the riverbed, `[x, z]` or `[x, y, z]` each; one point starts from
     /// where the player asked.
     #[serde(default)]
     pub points: Vec<Vec<i32>>,
-    #[serde(default)]
     pub width: Option<f32>,
-    #[serde(default)]
     pub depth: Option<i32>,
     /// Carve: fills the bed with water up to `level`.
     #[serde(default)]
     pub water: bool,
     /// Carve: the top of its water; a block under the lowest ground of the line by default.
-    #[serde(default)]
     pub level: Option<i32>,
 }
 
@@ -162,6 +151,9 @@ pub fn terraform(
         }
     }
 
+    let river =
+        (order.brush == Brush::Carve && order.water).then(|| carve_level(order, &grounds, &line));
+
     // the new height of each column worked
     let mut targets: Vec<(IVec2, i32)> = Vec::new();
     match order.brush {
@@ -176,10 +168,7 @@ pub fn terraform(
             let middle = (zone.min + zone.max).div_euclid(IVec2::splat(2));
             let height = match order.height {
                 Some(height) => height,
-                None => grounds
-                    .get(&middle)
-                    .or_else(|| grounds.get(&origin.xz()))
-                    .map_or(origin.y - 1, |ground| ground.y),
+                None => grounds[&middle].y,
             };
             for at in &columns {
                 let ground = grounds[at].y;
@@ -213,7 +202,6 @@ pub fn terraform(
                 return Err(format!("a riverbed is 1 to {MAX_AMOUNT} blocks deep"));
             }
             let half = order.width.unwrap_or(5.0) / 2.0;
-            let level = carve_level(order, &grounds, &line, origin);
             for at in &columns {
                 let distance = distance_to_line(at.as_vec2() + 0.5, &line);
                 if distance > half {
@@ -222,9 +210,9 @@ pub fn terraform(
                 let t = distance / half;
                 let sink = (depth as f32 * (1.0 - t * t)).round().max(0.0) as i32;
                 let ground = grounds[at].y;
-                let to = match order.water {
-                    true => ground.min(level.saturating_sub(sink)),
-                    false => ground - sink.max(1),
+                let to = match river {
+                    Some(level) => ground.min(level.saturating_sub(sink)),
+                    None => ground - sink.max(1),
                 };
                 targets.push((*at, to));
             }
@@ -236,8 +224,6 @@ pub fn terraform(
         }
     }
 
-    let river = (order.brush == Brush::Carve && order.water)
-        .then(|| carve_level(order, &grounds, &line, origin));
     let chunks = land.chunks;
     let mut draft = Draft::new(chunks);
     let (mut worked, mut kept, mut moved, mut removed) = (0, 0, 0, 0);
@@ -301,12 +287,7 @@ pub fn terraform(
 
 /// The top of the water of a riverbed: its `level`, or a block under the lowest ground (or water)
 /// of its bed, so that the water never stands over its banks.
-fn carve_level(
-    order: &Terraform,
-    grounds: &HashMap<IVec2, Ground>,
-    line: &[Vec2],
-    origin: IVec3,
-) -> i32 {
+fn carve_level(order: &Terraform, grounds: &HashMap<IVec2, Ground>, line: &[Vec2]) -> i32 {
     if let Some(level) = order.level {
         return level;
     }
@@ -316,5 +297,5 @@ fn carve_level(
         .filter(|(at, _)| distance_to_line(at.as_vec2() + 0.5, line) <= half)
         .map(|(_, ground)| ground.water.unwrap_or(ground.y))
         .min();
-    lowest.unwrap_or(origin.y - 1) - 1
+    lowest.expect("the columns of the line are read") - 1
 }

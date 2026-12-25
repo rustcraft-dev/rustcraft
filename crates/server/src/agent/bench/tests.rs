@@ -4,6 +4,7 @@ use shared::world::{BlockId, ItemId};
 
 use super::judge::read_verdict;
 use super::*;
+use crate::agent::tests::at_work::stand_in;
 
 /// The bug caught: a request of the bench checks a block or an item the game does not have, and
 /// can never be reached.
@@ -61,8 +62,6 @@ fn the_verdict_of_the_judge_is_read_from_its_json_even_in_a_fence() {
 /// Its JSON goes out through `printf '%s'`: the `echo` of dash, `/bin/sh` on the CI's
 /// Ubuntu, turns the `\n` of the fence into line breaks, and the judge read no result.
 fn building_claude(dir: &Path) -> PathBuf {
-    use std::os::unix::fs::PermissionsExt;
-    let script = dir.join("claude");
     let text = r#"#!/bin/sh
 config=""
 while [ $# -gt 0 ]; do
@@ -87,9 +86,7 @@ while IFS= read -r line; do
   echo '{"type":"result","is_error":false,"duration_ms":10,"num_turns":2,"result":"Built.","total_cost_usd":0.002,"usage":{"input_tokens":10,"output_tokens":30}}'
 done
 "#;
-    std::fs::write(&script, text).unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    script
+    stand_in(dir, text)
 }
 
 /// The bug caught: the bench lost what a run did: its checks read nothing of the world, the

@@ -1159,7 +1159,7 @@ mod hands {
 /// its endpoint hands them, Claude Code a stand-in that reads its messages and never answers: the
 /// threads stay at work.
 #[cfg(unix)]
-mod at_work {
+pub(super) mod at_work {
     use std::path::{Path, PathBuf};
     use std::sync::mpsc::{self, Receiver, Sender};
 
@@ -1186,9 +1186,14 @@ mod at_work {
 
     /// A stand-in for `claude` in `dir` that reads its messages and says nothing.
     fn silent_claude(dir: &Path) -> PathBuf {
+        stand_in(dir, "#!/bin/sh\nwhile IFS= read -r line; do :; done\n")
+    }
+
+    /// The program `claude` in `dir` that the shell script `text` makes.
+    pub fn stand_in(dir: &Path, text: &str) -> PathBuf {
         use std::os::unix::fs::PermissionsExt;
         let script = dir.join("claude");
-        std::fs::write(&script, "#!/bin/sh\nwhile IFS= read -r line; do :; done\n").unwrap();
+        std::fs::write(&script, text).unwrap();
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
         script
     }
@@ -1217,6 +1222,26 @@ mod at_work {
         world_map
     }
 
+    /// A solo world of the game folder in `dir`, its player connected, `program` in the place of
+    /// Claude Code.
+    pub fn solo_app(dir: &Path, program: PathBuf) -> (App, RenetClient) {
+        let mut app = tick_app(world(), 1);
+        {
+            let mut config = app.world_mut().resource_mut::<GameServerConfig>();
+            config.is_solo = true;
+            config.solo_host = Some(SoloHost::new(HOST));
+        }
+        app.world_mut()
+            .resource_mut::<GameFolderPaths>()
+            .game_folder_path = dir.join("game");
+        let host = connect_local(&mut app, HOST);
+        app.world_mut()
+            .resource_mut::<AgentBridge>()
+            .threads
+            .program = Some(program);
+        (app, host)
+    }
+
     /// A solo world whose player wrote `message` to Claude, which works on it; where the calls
     /// of its threads go.
     pub struct Desk {
@@ -1237,20 +1262,7 @@ mod at_work {
         /// The solo world of the game folder in `dir`, opened again, whose player writes
         /// `message` to Claude, which `program` stands in for.
         pub fn open(dir: tempfile::TempDir, program: PathBuf, message: &str) -> Self {
-            let mut app = tick_app(world(), 1);
-            {
-                let mut config = app.world_mut().resource_mut::<GameServerConfig>();
-                config.is_solo = true;
-                config.solo_host = Some(SoloHost::new(HOST));
-            }
-            app.world_mut()
-                .resource_mut::<GameFolderPaths>()
-                .game_folder_path = dir.path().join("game");
-            let host = connect_local(&mut app, HOST);
-            app.world_mut()
-                .resource_mut::<AgentBridge>()
-                .threads
-                .program = Some(program);
+            let (mut app, host) = solo_app(dir.path(), program);
             app.world_mut()
                 .resource_mut::<ServerWorldMap>()
                 .claude_messages
@@ -1713,15 +1725,13 @@ mod memory {
     use shared::claude::{ClaudeNews, ThreadLine, MAIN_THREAD};
 
     use super::super::memory::{Store, MEMORY_DIR};
-    use super::at_work::{feet_block, Desk};
+    use super::at_work::{feet_block, stand_in, Desk};
     use bevy::math::Vec3;
 
     /// A stand-in for `claude` in `dir` that writes its arguments in `args.log` and its input in
     /// `input.log`, tells its conversation (`s-1`) and each message it read, and ends its answer to a message that says
     /// "finish". It cannot resume the conversation `gone`.
     pub fn recording_claude(dir: &Path) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt;
-        let script = dir.join("claude");
         let text = r#"#!/bin/sh
 dir=$(dirname "$0")
 printf '%s' "$*" | tr '\n' ' ' >> "$dir/args.log"; echo >> "$dir/args.log"
@@ -1733,9 +1743,7 @@ while IFS= read -r line; do
   case "$line" in *finish*) echo '{"type":"result","is_error":false,"duration_ms":1,"num_turns":1,"result":"done"}';; esac
 done
 "#;
-        std::fs::write(&script, text).unwrap();
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-        script
+        stand_in(dir, text)
     }
 
     pub fn open(dir: tempfile::TempDir, message: &str) -> Desk {
@@ -1748,7 +1756,7 @@ done
     }
 
     /// The memory of the world of the desk.
-    fn store(desk: &Desk) -> Store {
+    pub fn store(desk: &Desk) -> Store {
         let world = desk.folder().join("game").join("saves").join("bridge");
         Store::new(world.join(MEMORY_DIR), "bridge")
     }
@@ -1904,7 +1912,6 @@ done
             json!({ "op": "start_agent", "title": title, "task": "", "resume": true }),
         );
         assert_eq!(again["ok"], false, "{again}");
-        let _ = agent;
     }
 
     /// The bug caught: the work of the agents was not written in the journal of the world.
@@ -1940,16 +1947,10 @@ mod builds {
     use shared::world::{BlockData, BlockDirection, BlockId};
 
     use super::super::builds::file_of;
-    use super::super::memory::{Store, MEMORY_DIR};
     use super::super::AgentBridge;
     use super::at_work::{feet_block, Desk};
-    use super::memory::open;
+    use super::memory::{open, store};
     use crate::ServerWorldMap;
-
-    fn store(desk: &Desk) -> Store {
-        let world = desk.folder().join("game").join("saves").join("bridge");
-        Store::new(world.join(MEMORY_DIR), "bridge")
-    }
 
     fn build(desk: &mut Desk, thread: ThreadId, cells: &[IVec3]) -> Value {
         let cells: Vec<i32> = cells.iter().flat_map(|at| [at.x, at.y, at.z, 0]).collect();
@@ -2062,18 +2063,18 @@ mod builds {
 mod initiative {
     use std::path::Path;
 
-    use bevy::math::IVec3;
-    use serde_json::{json, Value};
+    use serde_json::json;
     use shared::claude::MAIN_THREAD;
-    use shared::{GameFolderPaths, GameServerConfig, SoloHost, DAY_DURATION_IN_TICKS};
+    use shared::DAY_DURATION_IN_TICKS;
 
     use super::super::memory::{Store, MEMORY_DIR};
     use super::super::watch::{self, NIGHT_NOTICE};
     use super::super::AgentBridge;
-    use super::at_work::{feet_block, world, Desk, HOST};
+    use super::at_work::{solo_app, HOST};
+    use super::friends::{glass, told};
     use super::memory::{open, read, recording_claude};
     use crate::init::ServerTime;
-    use crate::testing::{connect_local, tick_app};
+    use crate::testing::connect_local;
 
     /// Sets the time of the world a little before the night `night` falls.
     fn dusk(app: &mut bevy::prelude::App, night: u64) {
@@ -2089,16 +2090,6 @@ mod initiative {
             .join(MEMORY_DIR)
     }
 
-    fn told(desk: &Desk, what: &str) -> bool {
-        read(desk.folder(), "input.log").contains(what)
-    }
-
-    fn glass(desk: &mut Desk, x: i32) -> Value {
-        let at = feet_block(desk.player()) + IVec3::new(x, 0, 0);
-        let build = json!({ "op": "build", "palette": ["glass"], "cells": [at.x, at.y, at.z, 0] });
-        desk.call(MAIN_THREAD, build)
-    }
-
     /// The bugs caught: the watch never woke Claude, or woke it and let it act on its own; a
     /// routine was kept without the player's words, or did not run when its time came, or not
     /// after the world opened again.
@@ -2110,7 +2101,7 @@ mod initiative {
         let _visitor = connect_local(&mut desk.app, HOST + 1);
         desk.until(|desk| told(desk, "[Watch:"));
         assert!(!told(&desk, "night falls"), "the night woke Claude");
-        let refused = glass(&mut desk, 3);
+        let refused = glass(&mut desk, MAIN_THREAD, 3);
         assert_eq!(refused["ok"], false, "{refused}");
         desk.done(MAIN_THREAD, json!({ "op": "here" }));
 
@@ -2124,7 +2115,7 @@ mod initiative {
         desk.tell(MAIN_THREAD, "finish");
         dusk(&mut desk.app, 3);
         desk.until(|desk| told(desk, "[Routine"));
-        let built = glass(&mut desk, 4);
+        let built = glass(&mut desk, MAIN_THREAD, 4);
         assert_eq!(built["ok"], true, "{built}");
 
         // the routine comes back with the world, and Claude sees it in its memory
@@ -2148,20 +2139,7 @@ mod initiative {
     fn a_watch_never_starts_claude_but_a_routine_the_player_asked_does() {
         let dir = tempfile::tempdir().unwrap();
         let program = recording_claude(dir.path());
-        let mut app = tick_app(world(), 1);
-        {
-            let mut config = app.world_mut().resource_mut::<GameServerConfig>();
-            config.is_solo = true;
-            config.solo_host = Some(SoloHost::new(HOST));
-        }
-        app.world_mut()
-            .resource_mut::<GameFolderPaths>()
-            .game_folder_path = dir.path().join("game");
-        let _host = connect_local(&mut app, HOST);
-        app.world_mut()
-            .resource_mut::<AgentBridge>()
-            .threads
-            .program = Some(program);
+        let (mut app, _host) = solo_app(dir.path(), program);
         dusk(&mut app, 2);
         for _ in 0..watch::WATCH_EVERY * 4 {
             app.update();
@@ -2207,20 +2185,11 @@ mod inspection {
     use super::super::threads::{Threads, MAX_CORRECTIONS};
     use super::super::AgentBridge;
     use super::at_work::{feet_block, Desk};
+    use super::friends::glass;
     use super::memory::{open, read};
 
     fn threads(desk: &Desk) -> &Threads {
         &desk.app.world().resource::<AgentBridge>().threads
-    }
-
-    /// The agent `agent` builds a block of glass `x` blocks ahead of where the player stands.
-    fn build(desk: &mut Desk, agent: ThreadId, x: i32) -> IVec3 {
-        let at = feet_block(desk.player()) + IVec3::new(x, 0, 0);
-        desk.done(
-            agent,
-            json!({ "op": "build", "palette": ["glass"], "cells": [at.x, at.y, at.z, 0] }),
-        );
-        at
     }
 
     /// Sets the settings of `/claude` of the desk to `settings`.
@@ -2238,7 +2207,7 @@ mod inspection {
         };
         set(desk, &settings);
         let builder = desk.start_agent();
-        build(desk, builder, 3);
+        assert_eq!(glass(desk, builder, 3)["ok"], true);
         desk.tell(builder, "finish");
         desk.until(|desk| threads(desk).inspector_of(builder).is_some());
         (builder, threads(desk).inspector_of(builder).unwrap())
@@ -2543,11 +2512,14 @@ mod bodies {
         );
     }
 
-    fn spawn(desk: &mut Desk) {
+    /// Spawns the Claude player: its id.
+    fn spawn(desk: &mut Desk) -> u64 {
         desk.done(
             MAIN_THREAD,
             json!({ "op": "body_control", "body": "claude", "action": "spawn" }),
         );
+        let bridge = desk.app.world().resource::<AgentBridge>();
+        bridge.bodies.claude().expect("spawned")
     }
 
     fn feet_of(player: &shared::players::Player) -> Vec3 {
@@ -2677,6 +2649,25 @@ mod bodies {
             .collect()
     }
 
+    fn plan_cells(desk: &Desk, shapes: &Value) -> Vec<(IVec3, Option<BlockId>)> {
+        let world_map = desk.app.world().resource::<ServerWorldMap>();
+        cells_of(&world_map.chunks, shapes)
+    }
+
+    /// Around the column built at x = 9, z = -3, only air above the floor.
+    fn assert_no_scaffolding_left(desk: &Desk) {
+        for dx in -2..=2 {
+            for dz in -2..=2 {
+                for y in 1..=7 {
+                    let at = IVec3::new(9 + dx, y, -3 + dz);
+                    if (dx, dz) != (0, 0) {
+                        assert_eq!(desk.block(at), None, "scaffolding left at {at}");
+                    }
+                }
+            }
+        }
+    }
+
     /// The cells of a plan the world holds as the plan wants them.
     fn built(desk: &Desk, cells: &[(IVec3, Option<BlockId>)]) -> usize {
         cells
@@ -2702,10 +2693,7 @@ mod bodies {
             { "shape": "box", "from": [4, 1, 4], "to": [6, 2, 6], "block": "oak_planks", "fill": "walls" },
             { "shape": "line", "from": [9, 1, -3], "to": [9, 7, -3], "block": "cobblestone" },
         ]);
-        let cells = {
-            let world_map = desk.app.world().resource::<ServerWorldMap>();
-            cells_of(&world_map.chunks, &shapes)
-        };
+        let cells = plan_cells(&desk, &shapes);
         let answer = desk.done(
             MAIN_THREAD,
             json!({ "op": "body_build", "body": "claude", "shapes": shapes }),
@@ -2733,17 +2721,7 @@ mod bodies {
         let state = finished(&mut desk, "claude");
         assert_eq!(state["order"]["state"], "done", "{state}");
         assert_eq!(built(&desk, &cells), cells.len(), "the whole plan");
-        // no scaffolding left: around the column, only air above the floor
-        for dx in -2..=2 {
-            for dz in -2..=2 {
-                for y in 1..=7 {
-                    let at = IVec3::new(9 + dx, y, -3 + dz);
-                    if (dx, dz) != (0, 0) {
-                        assert_eq!(desk.block(at), None, "scaffolding left at {at}");
-                    }
-                }
-            }
-        }
+        assert_no_scaffolding_left(&desk);
     }
 
     /// The bug caught: a build the inventory cannot pay for started and stopped half way. In
@@ -2910,7 +2888,7 @@ mod bodies {
     }
 
     /// The items `id` holds of `item`.
-    fn held(desk: &Desk, id: u64, item: shared::world::ItemId) -> u32 {
+    pub fn held(desk: &Desk, id: u64, item: shared::world::ItemId) -> u32 {
         let world_map = desk.app.world().resource::<ServerWorldMap>();
         world_map.players[&id].inventory.total_of(item)
     }
@@ -2932,23 +2910,13 @@ mod bodies {
     #[test]
     fn in_survival_the_scaffolding_is_a_cheap_block_and_comes_back_to_the_inventory() {
         let mut desk = desk();
-        spawn(&mut desk);
-        let id = desk
-            .app
-            .world()
-            .resource::<AgentBridge>()
-            .bodies
-            .claude()
-            .unwrap();
+        let id = spawn(&mut desk);
         let plan_block = BlockId::Cobblestone;
         let cheap = a_cheap_block(plan_block);
         let shapes = json!([
             { "shape": "line", "from": [9, 1, -3], "to": [9, 7, -3], "block": plan_block.name().unwrap() },
         ]);
-        let cells = {
-            let world_map = desk.app.world().resource::<ServerWorldMap>();
-            cells_of(&world_map.chunks, &shapes)
-        };
+        let cells = plan_cells(&desk, &shapes);
         let (plan_item, cheap_item) = (
             plan_block.picked_item().unwrap(),
             cheap.picked_item().unwrap(),
@@ -2966,14 +2934,7 @@ mod bodies {
         let lowest = std::cell::Cell::new(u32::MAX);
         desk.until(|desk| {
             lowest.set(lowest.get().min(held(desk, id, cheap_item)));
-            built(desk, &cells) == cells.len()
-                && !desk
-                    .app
-                    .world()
-                    .resource::<AgentBridge>()
-                    .bodies
-                    .brain(super::super::body::Body::Claude)
-                    .is_busy()
+            built(desk, &cells) == cells.len() && !is_busy(desk)
         });
         assert!(
             lowest.get() < 32,
@@ -2986,16 +2947,7 @@ mod bodies {
         );
         // what was taken down is picked up
         desk.until(|desk| held(desk, id, cheap_item) == 32);
-        for dx in -2..=2 {
-            for dz in -2..=2 {
-                for y in 1..=7 {
-                    let at = IVec3::new(9 + dx, y, -3 + dz);
-                    if (dx, dz) != (0, 0) {
-                        assert_eq!(desk.block(at), None, "scaffolding left at {at}");
-                    }
-                }
-            }
-        }
+        assert_no_scaffolding_left(&desk);
     }
 
     /// The bug caught: a body low on health before a pack stood and died, went up a pillar and
@@ -3007,17 +2959,10 @@ mod bodies {
     fn a_body_low_on_health_before_a_pack_heals_on_a_pillar_and_resumes_its_task() {
         use crate::agent::brain::instincts::Doctrine;
         let mut desk = desk();
-        spawn(&mut desk);
-        let id = desk
-            .app
-            .world()
-            .resource::<AgentBridge>()
-            .bodies
-            .claude()
-            .unwrap();
+        let id = spawn(&mut desk);
         let food = a_wholesome_food();
         let block = a_cheap_block(BlockId::Cobblestone).picked_item().unwrap();
-        put_in_slot(&mut desk, id, 0, the_best_weapon());
+        put_stack(&mut desk, id, 0, the_best_weapon(), 1);
         put_stack(&mut desk, id, 1, block, 16);
         put_stack(&mut desk, id, 2, food, 16);
         let goal = Vec3::new(-10.5, 1.0, 10.5);
@@ -3089,14 +3034,7 @@ mod bodies {
     fn a_body_killed_on_its_pillar_leaves_the_ground_it_comes_back_on() {
         use crate::agent::brain::instincts::Doctrine;
         let mut desk = desk();
-        spawn(&mut desk);
-        let id = desk
-            .app
-            .world()
-            .resource::<AgentBridge>()
-            .bodies
-            .claude()
-            .unwrap();
+        let id = spawn(&mut desk);
         let block = a_cheap_block(BlockId::Cobblestone);
         put_stack(&mut desk, id, 1, block.picked_item().unwrap(), 16);
         let ground = {
@@ -3148,14 +3086,7 @@ mod bodies {
     fn a_body_with_some_health_left_lives_through_a_pack_it_cannot_beat() {
         use crate::agent::brain::instincts;
         let mut desk = desk();
-        spawn(&mut desk);
-        let id = desk
-            .app
-            .world()
-            .resource::<AgentBridge>()
-            .bodies
-            .claude()
-            .unwrap();
+        let id = spawn(&mut desk);
         let food = a_wholesome_food();
         let block = a_cheap_block(BlockId::Cobblestone).picked_item().unwrap();
         put_stack(&mut desk, id, 1, block, 16);
@@ -3228,15 +3159,8 @@ mod bodies {
     #[test]
     fn a_body_never_strikes_through_a_player_in_its_line_of_fire() {
         let mut desk = desk();
-        spawn(&mut desk);
-        let id = desk
-            .app
-            .world()
-            .resource::<AgentBridge>()
-            .bodies
-            .claude()
-            .unwrap();
-        put_in_slot(&mut desk, id, 0, the_best_weapon());
+        let id = spawn(&mut desk);
+        put_stack(&mut desk, id, 0, the_best_weapon(), 1);
         {
             let mut world_map = desk.app.world_mut().resource_mut::<ServerWorldMap>();
             world_map.mobs.clear();
@@ -3282,14 +3206,7 @@ mod bodies {
     #[test]
     fn a_body_that_dies_during_a_task_comes_back_to_it_as_its_doctrine_says() {
         let mut desk = desk();
-        spawn(&mut desk);
-        let id = desk
-            .app
-            .world()
-            .resource::<AgentBridge>()
-            .bodies
-            .claude()
-            .unwrap();
+        let id = spawn(&mut desk);
         let goal = Vec3::new(-12.5, 1.0, 12.5);
         let walk = json!({ "op": "body_go", "body": "claude", "to": goal.to_array() });
         desk.done(MAIN_THREAD, walk.clone());
@@ -3595,7 +3512,7 @@ mod bodies {
     #[test]
     fn a_wait_answers_as_soon_as_the_body_is_hurt() {
         let mut desk = desk();
-        spawn(&mut desk);
+        let id = spawn(&mut desk);
         desk.done(
             MAIN_THREAD,
             json!({ "op": "body_go", "body": "claude", "to": [28.5, 1.0, 28.5] }),
@@ -3605,13 +3522,6 @@ mod bodies {
         for _ in 0..5 {
             desk.app.update();
         }
-        let id = desk
-            .app
-            .world()
-            .resource::<AgentBridge>()
-            .bodies
-            .claude()
-            .unwrap();
         desk.app
             .world_mut()
             .resource_mut::<ServerWorldMap>()
@@ -3670,19 +3580,6 @@ mod bodies {
             .unwrap()
     }
 
-    fn put_in_slot(desk: &mut Desk, id: u64, slot: u32, item: shared::world::ItemId) {
-        let mut world_map = desk.app.world_mut().resource_mut::<ServerWorldMap>();
-        let player = world_map.players.get_mut(&id).unwrap();
-        player.inventory.inner.insert(
-            slot,
-            shared::world::ItemStack {
-                item_id: item,
-                item_type: item.get_default_type(),
-                nb: 1,
-            },
-        );
-    }
-
     /// The bug caught: a body played by Claude stood still under the blows of a hostile until
     /// Claude, polling, noticed it, and lost its task if it fought. With no order about it, the
     /// Claude player strikes back at a hostile hunting it, kills it before it dies, and then
@@ -3690,31 +3587,14 @@ mod bodies {
     #[test]
     fn a_hunted_body_strikes_back_unordered_kills_the_hostile_and_resumes_its_task() {
         let mut desk = desk();
-        spawn(&mut desk);
-        let id = desk
-            .app
-            .world()
-            .resource::<AgentBridge>()
-            .bodies
-            .claude()
-            .unwrap();
-        put_in_slot(&mut desk, id, 0, the_best_weapon());
+        let id = spawn(&mut desk);
+        put_stack(&mut desk, id, 0, the_best_weapon(), 1);
         let goal = Vec3::new(-12.5, 1.0, 12.5);
         desk.done(
             MAIN_THREAD,
             json!({ "op": "body_go", "body": "claude", "to": goal.to_array() }),
         );
-        let mob = {
-            let mut world_map = desk.app.world_mut().resource_mut::<ServerWorldMap>();
-            let feet = world_map.players[&id].position - Vec3::Y * 0.9;
-            let kind = a_melee_hunter();
-            let mut mob = shared::world::ServerMob::new(kind, feet + Vec3::new(5.0, 0.0, 0.0));
-            mob.position += Vec3::Y * mob.height / 2.0;
-            mob.target = shared::world::MobTarget::Player(id);
-            let mob_id = world_map.mobs.keys().max().map_or(1, |id| id + 1);
-            world_map.mobs.insert(mob_id, mob);
-            mob_id
-        };
+        let mob = a_hunter_at(&mut desk, id, a_melee_hunter(), Vec3::new(5.0, 0.0, 0.0));
         desk.until(|desk| {
             let world_map = desk.app.world().resource::<ServerWorldMap>();
             !world_map.mobs.contains_key(&mob) || world_map.players[&id].is_dead()
@@ -3737,15 +3617,8 @@ mod bodies {
     #[test]
     fn a_body_never_strikes_a_player_with_the_default_doctrine() {
         let mut desk = desk();
-        spawn(&mut desk);
-        let id = desk
-            .app
-            .world()
-            .resource::<AgentBridge>()
-            .bodies
-            .claude()
-            .unwrap();
-        put_in_slot(&mut desk, id, 0, the_best_weapon());
+        let id = spawn(&mut desk);
+        put_stack(&mut desk, id, 0, the_best_weapon(), 1);
         let health = desk.player().health;
         {
             let mut world_map = desk.app.world_mut().resource_mut::<ServerWorldMap>();
@@ -4018,13 +3891,12 @@ mod traces {
     use shared::claude::{ClaudeNews, MAIN_THREAD};
 
     use super::super::AgentBridge;
-    use super::at_work::Desk;
+    use super::at_work::{stand_in, Desk};
+    use super::black_box::lines;
 
     /// A stand-in for `claude` that calls `here`, is answered with a refusal, and ends its
     /// answer with the tokens and the cost Claude Code tells.
     fn costly_claude(dir: &Path) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt;
-        let script = dir.join("claude");
         let text = r#"#!/bin/sh
 while IFS= read -r line; do
   echo '{"type":"system","subtype":"init","session_id":"s-1"}'
@@ -4034,17 +3906,13 @@ while IFS= read -r line; do
   echo '{"type":"result","is_error":false,"duration_ms":2000,"num_turns":2,"result":"done","total_cost_usd":0.05,"usage":{"input_tokens":7,"cache_read_input_tokens":900,"cache_creation_input_tokens":100,"output_tokens":40}}'
 done
 "#;
-        std::fs::write(&script, text).unwrap();
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-        script
+        stand_in(dir, text)
     }
 
     /// A stand-in for `claude` that answers the messages that say "answer", telling, as Claude
     /// Code does, the total of its process at each answer, each answer costing $0.10 and 1000
     /// tokens, and takes back the total of the conversation it resumes.
     fn adding_claude(dir: &Path) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt;
-        let script = dir.join("claude");
         let text = r#"#!/bin/sh
 dir=$(dirname "$0")
 session="s-$$"
@@ -4062,9 +3930,7 @@ while IFS= read -r line; do
   echo "{\"type\":\"result\",\"is_error\":false,\"result\":\"done\",\"total_cost_usd\":0.$answers,\"usage\":{\"input_tokens\":1000,\"output_tokens\":0},\"modelUsage\":{\"m\":{\"inputTokens\":${answers}000,\"outputTokens\":0}}}"
 done
 "#;
-        std::fs::write(&script, text).unwrap();
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-        script
+        stand_in(dir, text)
     }
 
     /// The bug caught: an agent written to again, whose new process resumed its conversation
@@ -4114,12 +3980,6 @@ done
 
         let bridge = desk.app.world().resource::<AgentBridge>();
         let file = bridge.threads.trace_file().expect("a file").to_path_buf();
-        let lines = |file: &Path| -> Vec<Value> {
-            let text = std::fs::read_to_string(file).unwrap_or_default();
-            text.lines()
-                .map(|l| serde_json::from_str(l).unwrap())
-                .collect()
-        };
         let events: Vec<Value> = lines(&file).iter().map(|l| l["event"].clone()).collect();
         for event in ["call", "answer", "end"] {
             assert!(events.contains(&Value::from(event)), "{event}: {events:?}");
@@ -4133,6 +3993,7 @@ done
 }
 
 /// The scripts of the agents (`super::script`), run by the bridge in the world.
+#[cfg(unix)]
 mod scripts {
     use bevy::math::IVec3;
     use serde_json::json;
@@ -4241,6 +4102,7 @@ mod scripts {
 }
 
 /// The library of skills (`super::skills`), fed by the scripts of the agents.
+#[cfg(unix)]
 mod skills {
     use serde_json::json;
 
@@ -4310,15 +4172,13 @@ mod tool_timeout {
 
     use serde_json::Value;
 
-    use super::at_work::Desk;
+    use super::at_work::{stand_in, Desk};
     use super::memory::read;
 
     /// A stand-in for `claude` that writes how long it was told to wait for a tool
     /// (`timeout.log`) and the configuration of its MCP servers (`config.log`), then reads its
     /// messages.
     fn telling_claude(dir: &Path) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt;
-        let script = dir.join("claude");
         let text = r#"#!/bin/sh
 dir=$(dirname "$0")
 while [ $# -gt 0 ]; do
@@ -4328,9 +4188,7 @@ done
 printf '%s' "$MCP_TOOL_TIMEOUT" > "$dir/timeout.partial" && mv "$dir/timeout.partial" "$dir/timeout.log"
 while IFS= read -r line; do :; done
 "#;
-        std::fs::write(&script, text).unwrap();
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-        script
+        stand_in(dir, text)
     }
 
     /// The bug caught: Claude Code gave up on a `run_script` after 60 s, its own default for a
@@ -4443,6 +4301,7 @@ mod sketches {
     }
 }
 
+#[cfg(unix)]
 mod invented {
     use serde_json::json;
     use shared::claude::{ClaudeNews, MAIN_THREAD};
@@ -4540,13 +4399,14 @@ mod invented {
     }
 }
 
+#[cfg(unix)]
 mod gestures {
     use std::path::{Path, PathBuf};
 
     use shared::claude::{ClaudeNews, ClaudeOrder, MAIN_THREAD};
 
     use super::super::AgentBridge;
-    use super::at_work::{Desk, HOST};
+    use super::at_work::{stand_in, Desk, HOST};
     use super::memory::{open, read};
 
     /// The bug caught: the box the player drew with the wand never reached Claude, which could
@@ -4581,8 +4441,6 @@ mod gestures {
     /// A stand-in for `claude` in `dir` that answers each message with a sentence and a line of
     /// suggestions.
     fn suggesting_claude(dir: &Path) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt;
-        let script = dir.join("claude");
         let text = r#"#!/bin/sh
 echo '{"type":"system","subtype":"init","session_id":"s-1"}'
 while IFS= read -r line; do
@@ -4590,9 +4448,7 @@ while IFS= read -r line; do
   echo '{"type":"result","is_error":false,"duration_ms":1,"num_turns":1,"result":"done"}'
 done
 "#;
-        std::fs::write(&script, text).unwrap();
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-        script
+        stand_in(dir, text)
     }
 
     /// The bug caught: the line of suggestions showed in the chat and the transcript as text,
@@ -4624,6 +4480,7 @@ done
     }
 }
 
+#[cfg(unix)]
 mod friends {
     use bevy::math::IVec3;
     use bevy_renet::{RenetClient, RenetServer};
@@ -4697,11 +4554,13 @@ mod friends {
         bridge.friends.right_of(NAME)
     }
 
-    fn told(desk: &Desk, what: &str) -> bool {
+    /// Whether Claude read `what`.
+    pub fn told(desk: &Desk, what: &str) -> bool {
         read(desk.folder(), "input.log").contains(what)
     }
 
-    fn glass(desk: &mut Desk, thread: u32, x: i32) -> Value {
+    /// What `thread` is answered as it builds a block of glass `x` blocks ahead of the player.
+    pub fn glass(desk: &mut Desk, thread: u32, x: i32) -> Value {
         let at = feet_block(desk.player()) + IVec3::new(x, 0, 0);
         let build = json!({ "op": "build", "palette": ["glass"], "cells": [at.x, at.y, at.z, 0] });
         desk.call(thread, build)
@@ -4888,6 +4747,7 @@ mod fair_play {
     use shared::world::ItemId;
 
     use super::at_work::{Desk, HOST};
+    use super::bodies::held;
     use crate::ServerWorldMap;
 
     /// A solo world in survival, its player too, whose player asked Claude to play.
@@ -4897,11 +4757,6 @@ mod fair_play {
         world_map.game_mode = GameMode::Survival;
         world_map.players.get_mut(&HOST).unwrap().game_mode = GameMode::Survival;
         desk
-    }
-
-    fn diamonds(desk: &Desk) -> u32 {
-        let world_map = desk.app.world().resource::<ServerWorldMap>();
-        world_map.players[&HOST].inventory.total_of(ItemId::Diamond)
     }
 
     fn take_hand(desk: &mut Desk) {
@@ -4926,10 +4781,14 @@ mod fair_play {
             refused.to_string().contains("give"),
             "it says which: {refused}"
         );
-        assert_eq!(diamonds(&desk), 0);
+        assert_eq!(held(&desk, HOST, ItemId::Diamond), 0);
 
         desk.types("/give diamond 1");
-        assert_eq!(diamonds(&desk), 1, "the player's own command runs");
+        assert_eq!(
+            held(&desk, HOST, ItemId::Diamond),
+            1,
+            "the player's own command runs"
+        );
         assert!(
             desk.app
                 .world()
@@ -4945,7 +4804,7 @@ mod fair_play {
         );
         desk.done(MAIN_THREAD, give);
         assert_eq!(
-            diamonds(&desk),
+            held(&desk, HOST, ItemId::Diamond),
             2,
             "given back, Claude's command runs again"
         );
@@ -5046,13 +4905,11 @@ mod black_box {
     use super::super::blackbox::effects::{AFTER, BEFORE};
     use super::super::blackbox::{BlackBox, REQUESTS_DIR, REQUEST_FILE, SESSION_FILE};
     use super::super::AgentBridge;
-    use super::at_work::{feet_block, Desk};
+    use super::at_work::{feet_block, stand_in, Desk};
 
     /// A stand-in for `claude` that tells back each message it reads and, to one that says
     /// "finish", says a word, calls `here`, is answered, and ends its answer with a cost.
     fn talking_claude(dir: &Path) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt;
-        let script = dir.join("claude");
         let text = r#"#!/bin/sh
 echo '{"type":"system","subtype":"init","session_id":"s-1"}'
 while IFS= read -r line; do
@@ -5063,9 +4920,7 @@ while IFS= read -r line; do
   printf '%s\n' '{"type":"result","is_error":false,"duration_ms":1500,"num_turns":2,"result":"done","total_cost_usd":0.03,"usage":{"input_tokens":7,"cache_read_input_tokens":900,"cache_creation_input_tokens":100,"output_tokens":40}}'
 done
 "#;
-        std::fs::write(&script, text).unwrap();
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-        script
+        stand_in(dir, text)
     }
 
     fn blackbox(desk: &Desk) -> BlackBox {
@@ -5076,7 +4931,7 @@ done
             .clone()
     }
 
-    fn lines(file: &Path) -> Vec<Value> {
+    pub fn lines(file: &Path) -> Vec<Value> {
         let text = std::fs::read_to_string(file).unwrap_or_default();
         text.lines()
             .map(|line| serde_json::from_str(line).expect("a JSON line"))

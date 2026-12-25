@@ -15,11 +15,9 @@ use shared::players::effects::EffectKind;
 use shared::players::Player;
 use shared::world::furnace::{fuel_ticks, smelting_inputs, smelting_result};
 use shared::world::liquid::Liquid;
-use shared::world::world_edit::may_put;
 use shared::world::{
-    global_block_to_chunk_pos, recipes_for, uses_of, BlockData, BlockDirection, BlockHitbox,
-    BlockId, ChunkMap, Enchantment, Furnace, Ingredient, ItemId, MobId, MobKind, RecipeView,
-    ServerMob,
+    global_block_to_chunk_pos, recipes_for, uses_of, BlockData, BlockHitbox, BlockId, ChunkMap,
+    Enchantment, Furnace, Ingredient, ItemId, MobId, MobKind, RecipeView, ServerMob,
 };
 use shared::{CHUNK_SIZE, TICKS_PER_SECOND};
 
@@ -117,18 +115,13 @@ pub(super) fn column(chunks: &ChunkMap, x: i32, z: i32, from: i32, is_top: bool)
 
 /// The height of the ground of the column `x`, `z`, where its chunks are loaded down to it.
 pub fn ground_at(chunks: &ChunkMap, x: i32, z: i32) -> Option<i32> {
-    column_at(chunks, x, z).map(|column| column.ground)
-}
-
-/// The column of `x`, `z` read from the sky, where its chunks are loaded down to its ground.
-pub(super) fn column_at(chunks: &ChunkMap, x: i32, z: i32) -> Option<Column> {
     let chunk = global_block_to_chunk_pos(&IVec3::new(x, 0, z)).xz();
     let highest = chunks
         .chunk_positions()
         .filter(|at| at.xz() == chunk)
         .map(|at| at.y)
         .max()?;
-    column(chunks, x, z, (highest + 1) * CHUNK_SIZE - 1, true)
+    column(chunks, x, z, (highest + 1) * CHUNK_SIZE - 1, true).map(|column| column.ground)
 }
 
 /// The answer to `terrain`: the columns from `min` to `max`, one every `step` blocks, read from
@@ -394,14 +387,11 @@ pub fn search(
     biomes: &[String],
     (game_folder, assets_folder): (&Path, &Path),
 ) -> Value {
-    let owned = |names: Vec<&str>| names.into_iter().map(str::to_string).collect::<Vec<_>>();
     let names: Vec<String> = match what {
-        Catalogue::Blocks => owned(
-            BlockId::all()
-                .filter(|id| may_put(&BlockData::new(*id, BlockDirection::Front)))
-                .filter_map(BlockId::name)
-                .collect(),
-        ),
+        Catalogue::Blocks => BlockId::all()
+            .filter_map(BlockId::name)
+            .map(str::to_string)
+            .collect(),
         Catalogue::Items => ItemId::all().map(|item| item.name()).collect(),
         Catalogue::Mobs => summoned_mobs().collect(),
         Catalogue::Sounds => sounds(assets_folder),

@@ -6,6 +6,8 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use shared::claude::{ClaudeNews, PlanStep, StepState, ThreadId, PLAN_STEPS, STEP_CHARS};
 
+use super::threads::words;
+
 /// A step as Claude writes it.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -110,12 +112,6 @@ fn shown(name: &AgentName) -> String {
 /// The agent `name` names: by its number, or by its title, whatever its case and spaces; the last
 /// started of those of that title.
 fn agent_of(name: &AgentName, agents: &[(ThreadId, &str)]) -> Option<ThreadId> {
-    let words = |text: &str| {
-        text.split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ")
-            .to_lowercase()
-    };
     match name {
         AgentName::Number(number) => agents.iter().find(|(id, _)| id == number).map(|a| a.0),
         AgentName::Title(title) => {

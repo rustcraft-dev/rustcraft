@@ -159,7 +159,7 @@ pub struct Memory {
 }
 
 /// `text` on one line, trimmed and cut at `chars` characters.
-fn one_line(text: &str, chars: usize) -> String {
+pub(super) fn one_line(text: &str, chars: usize) -> String {
     let words: Vec<&str> = text.split_whitespace().collect();
     words.join(" ").chars().take(chars).collect()
 }
@@ -641,6 +641,11 @@ pub fn stamp(ms: u64) -> String {
         .unwrap_or_default()
         .format("%Y-%m-%d %H:%M UTC")
         .to_string()
+}
+
+/// `stamp` for the name of a file: `2026-12-12-14-03`.
+pub fn file_stamp(ms: u64) -> String {
+    stamp(ms).trim_end_matches(" UTC").replace([' ', ':'], "-")
 }
 
 /// The folder of the memory of the world in `world_dir`.

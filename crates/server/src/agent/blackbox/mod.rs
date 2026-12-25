@@ -728,12 +728,7 @@ impl Recorder {
 
 /// The name of the folder of a session started at `ms` (Unix) in the world `world`.
 pub(crate) fn session_name(ms: u64, world: &str) -> String {
-    let stamp = super::memory::stamp(ms);
-    let date: String = stamp
-        .trim_end_matches(" UTC")
-        .chars()
-        .map(|c| if c.is_ascii_digit() { c } else { '-' })
-        .collect();
+    let date = super::memory::file_stamp(ms);
     let world: String = world
         .chars()
         .map(|c| match c.is_alphanumeric() || c == '-' || c == '_' {

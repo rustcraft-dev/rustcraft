@@ -151,11 +151,6 @@ impl Trace {
         (cost > 0.0 && weight > 0.0).then_some(cost / weight)
     }
 
-    /// The calls not answered yet, the oldest first, with when they were made.
-    pub fn open_calls(&self) -> VecDeque<(String, Instant)> {
-        self.open.clone()
-    }
-
     fn tool(&mut self, tool: &str) -> &mut ToolTrace {
         self.tools
             .entry(tool.to_string())
@@ -198,12 +193,7 @@ pub struct TraceLog {
 impl TraceLog {
     /// The file of a session that starts now, in the folder `dir` of the bridge.
     pub fn new(dir: &Path) -> Self {
-        let stamp = super::memory::stamp(shared::utils::unix_time_ms());
-        let name: String = stamp
-            .trim_end_matches(" UTC")
-            .chars()
-            .map(|c| if c.is_ascii_digit() { c } else { '-' })
-            .collect();
+        let name = super::memory::file_stamp(shared::utils::unix_time_ms());
         let mut path = dir.join(TRACES_DIR).join(format!("{name}.jsonl"));
         // two sessions in a minute
         let mut again = 1;

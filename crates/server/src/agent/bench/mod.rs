@@ -1093,12 +1093,7 @@ pub fn options_from_env() -> (Vec<String>, Options) {
         })
         .unwrap_or_default();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let stamp = super::memory::stamp(shared::utils::unix_time_ms());
-    let stamp: String = stamp
-        .trim_end_matches(" UTC")
-        .chars()
-        .map(|c| if c.is_ascii_digit() { c } else { '-' })
-        .collect();
+    let stamp = super::memory::file_stamp(shared::utils::unix_time_ms());
     let options = Options {
         program: var("CLAUDE_BENCH_PROGRAM").map(PathBuf::from),
         models: models_of(

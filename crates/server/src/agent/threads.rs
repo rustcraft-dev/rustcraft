@@ -240,7 +240,7 @@ fn role_of(kit: Kit) -> Role {
 const ASKED_KEPT: usize = 4;
 
 /// The words of `text`, in lower case, for a quote of it to be found whatever its spaces.
-fn words(text: &str) -> String {
+pub(super) fn words(text: &str) -> String {
     let words: Vec<&str> = text.split_whitespace().collect();
     words.join(" ").to_lowercase()
 }
@@ -595,7 +595,6 @@ impl Threads {
     /// had in it.
     fn open_claude(&mut self, desk: &Desk) {
         if self.threads.is_empty() {
-            // what Claude remembers of the world, and the conversation it had in it
             let settings = Settings::load(desk.dir);
             let mut system = guide::claude(desk.player, desk.world, settings.direct_cells);
             let remembered = desk.memory.map(Store::load).unwrap_or_default();
@@ -1046,26 +1045,23 @@ impl Threads {
             let role = thread.role;
             let was_busy = thread.talk.is_busy();
             let mut events = thread.talk.events();
+            let now = Instant::now();
+            let cost_before = thread.trace.view().cost_usd;
+            let mut traced = false;
             // the black box has them whole, before the suggestions are taken out
-            let mut open = thread.trace.open_calls();
-            let at = Instant::now();
             for event in &events {
-                let answered = match event {
-                    Event::Called { tool, .. } => {
-                        open.push_back((tool.clone(), at));
-                        None
-                    }
-                    Event::Answered { .. } => open.pop_front().map(|(tool, since)| {
-                        (tool, at.saturating_duration_since(since).as_millis() as u64)
-                    }),
-                    Event::Ended { .. } | Event::Failed(_) => {
-                        open.clear();
-                        None
-                    }
-                    _ => None,
-                };
-                let answered = answered.as_ref().map(|(tool, ms)| (tool.as_str(), *ms));
+                let line = thread.trace.take(event, now);
+                // the tool of an answer and its time
+                let answered = line
+                    .as_ref()
+                    .and_then(|line| line["tool"].as_str().zip(line["ms"].as_u64()));
                 self.blackbox.claude(id, event, answered);
+                if let Some(line) = line {
+                    traced = true;
+                    if let Some(log) = self.log.as_mut() {
+                        log.write((id, role, &thread.head.title), line);
+                    }
+                }
             }
             // the suggestions Claude ends an answer with go to the game as buttons
             let mut suggested = Vec::new();
@@ -1085,17 +1081,6 @@ impl Threads {
                     .collect();
             }
             let ended = was_busy && !thread.talk.is_busy();
-            let now = Instant::now();
-            let cost_before = thread.trace.view().cost_usd;
-            let mut traced = false;
-            for event in &events {
-                if let Some(line) = thread.trace.take(event, now) {
-                    traced = true;
-                    if let Some(log) = self.log.as_mut() {
-                        log.write((id, role, &thread.head.title), line);
-                    }
-                }
-            }
             if traced {
                 let trace = thread.trace.view();
                 if let Some(friend) = friend {

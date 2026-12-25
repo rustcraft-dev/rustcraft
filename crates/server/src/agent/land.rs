@@ -186,7 +186,7 @@ pub struct Nature {
 }
 
 /// Grounds the world lays beside the surfaces of its biomes: its rocks, its beds and its shores.
-const NATURAL: [&str; 18] = [
+pub(crate) const NATURAL: [&str; 18] = [
     "stone",
     "dirt",
     "grass",

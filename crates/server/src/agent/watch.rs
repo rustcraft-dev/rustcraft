@@ -27,6 +27,8 @@ use shared::world::ores::ORES;
 use shared::world::{BlockId, ChunkMap, MobId, MobKind};
 use shared::{DAY_DURATION_IN_TICKS, TICKS_PER_SECOND};
 
+use super::memory::one_line;
+
 /// The ticks of the world in a minute.
 const MINUTE: u64 = 60 * TICKS_PER_SECOND;
 /// The fewest ticks between two lines the server tells of the watch: 5 minutes.
@@ -220,12 +222,6 @@ pub fn rare_ores() -> Vec<BlockId> {
         .filter(|ore| ore.attempts < median)
         .map(|ore| ore.block)
         .collect()
-}
-
-/// `text` on one line, cut at `chars` characters.
-fn one_line(text: &str, chars: usize) -> String {
-    let words: Vec<&str> = text.split_whitespace().collect();
-    words.join(" ").chars().take(chars).collect()
 }
 
 fn at(position: Vec3) -> String {
@@ -482,11 +478,8 @@ impl Watcher {
     }
 
     /// Notes the event `kind`, told as `text`: for the routines it runs, and for the watch, which
-    /// wakes Claude for it, or tells the player itself when it is a simple one.
+    /// wakes Claude for it.
     pub fn note(&mut self, kind: Kind, text: String) {
-        if kind.said().is_some() {
-            return self.note_simple(kind, text, Vec::new());
-        }
         self.run_routines(kind, &text);
         if self.is_on(kind) {
             self.pending.insert(kind, (self.now, text));
@@ -594,8 +587,7 @@ impl Watcher {
     }
 }
 
-/// What the watch sees of the world: the hostiles, the bare rare ores near the player and the
-/// others, for `Watcher::look`.
+/// The hostile mobs among `mobs`, for `Watcher::look`.
 pub fn hostiles_of<'a>(
     mobs: impl Iterator<Item = (&'a MobId, &'a shared::world::ServerMob)>,
 ) -> Vec<(MobId, MobKind, Vec3)> {
@@ -833,8 +825,8 @@ mod tests {
             run(&mut watcher, 1, awake())[..],
             [Wake::Watch(_)]
         ));
-        watcher.note(Kind::Night, "night falls".into());
-        watcher.note(Kind::Night, "night falls".into());
+        watcher.note_simple(Kind::Night, "night falls".into(), Vec::new());
+        watcher.note_simple(Kind::Night, "night falls".into(), Vec::new());
         let wakes = run(&mut watcher, ROUTINE_GAP / 2, awake());
         assert!(
             matches!(&wakes[..], [Wake::Routine(name, _)] if name == "Torches"),
@@ -847,7 +839,7 @@ mod tests {
             ..awake()
         };
         run(&mut watcher, ROUTINE_GAP, cold);
-        watcher.note(Kind::Night, "night falls".into());
+        watcher.note_simple(Kind::Night, "night falls".into(), Vec::new());
         assert_eq!(run(&mut watcher, 1, cold).len(), 1);
         // kept for the next time the world opens
         let mut again = Watcher::default();
