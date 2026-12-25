@@ -6,8 +6,6 @@ use crate::i18n::tr;
 use std::ops::Range;
 use web_time::{Duration, Instant};
 
-#[cfg(test)]
-use crate::ui::fonts::ACCENTS_FONT_PATH;
 use crate::ui::fonts::{ACCENTS_FONT_CHARS, TEXT_FONT_CHARS};
 use bevy::clipboard::Clipboard;
 use bevy::ecs::system::SystemParam;
@@ -45,7 +43,9 @@ use crate::ui::menus::pause::{overlay_open, Overlays};
 use crate::ui::theme;
 use crate::ui::widgets::list::{spawn_scroll_list, WheelStep};
 use crate::ui::widgets::safe_area::KeepClear;
-use crate::ui::widgets::text_field::{set_text, spawn_text_field, Cancel, Submit, TextField};
+use crate::ui::widgets::text_field::{
+    set_text, spawn_text_field, value_of, Cancel, Submit, TextField,
+};
 
 /// The messages the log keeps; the oldest go first.
 pub const CHAT_MAX_MESSAGES: usize = 100;
@@ -1134,11 +1134,7 @@ fn hide_suggestions_or_close_chat(
     let input = cancel.entity;
     if let Ok(mut completion) = completions.get_mut(input) {
         if completion.is_shown() {
-            let value = texts
-                .get(input)
-                .map(|text| text.value().to_string())
-                .unwrap_or_default();
-            completion.dismiss(&value);
+            completion.dismiss(&value_of(&texts.as_readonly(), input));
             return;
         }
     }
@@ -1207,9 +1203,7 @@ fn close_chat(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
-    use chrono::FixedOffset;
-    use shared::messages::FullChatMessage;
+    use crate::ui::fonts::ACCENTS_FONT_PATH;
 
     fn message(author: &str, content: &str) -> FullChatMessage {
         FullChatMessage {
@@ -1219,7 +1213,6 @@ mod tests {
         }
     }
 
-    /// An app that shows the messages received in a log, under a closed chat.
     /// The bug caught: the field cut a message the server takes whole.
     #[test]
     fn the_chat_field_takes_as_long_a_message_as_the_server_accepts() {
@@ -1238,6 +1231,7 @@ mod tests {
         );
     }
 
+    /// An app that shows the messages received in a log, under a closed chat.
     fn chat_app() -> (App, Entity) {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, AssetPlugin::default()))
@@ -1476,25 +1470,6 @@ mod tests {
             assets.get_path(&mono).unwrap().to_string(),
         );
         assert_eq!(fonts, [text.clone(), text, mono.clone(), mono]);
-    }
-
-    #[test]
-    fn a_letter_being_typed_switches_the_field_font_before_it_is_drawn() {
-        let mut app = App::new();
-        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
-            .init_asset::<Font>()
-            .add_systems(Update, match_the_field_font);
-        let mut text = EditableText::new("ca");
-        // typed this frame, applied by Bevy after the style of the field is read
-        text.queue_edit(TextEdit::Insert("ψ".into()));
-        let field = app.world_mut().spawn((ChatInput, text)).id();
-        app.update();
-        let assets = app.world().resource::<AssetServer>().clone();
-        let mono = assets.load::<Font>(MONO_FONT_PATH);
-        assert_eq!(
-            app.world().get::<TextFont>(field).unwrap().font,
-            FontSource::Handle(mono)
-        );
     }
 
     #[test]

@@ -17,7 +17,7 @@ use crate::ui::assets::FONT_PATH;
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::set_display;
-use crate::ui::widgets::text_field::{Cancel, Submit};
+use crate::ui::widgets::text_field::{value_of, Cancel, Submit};
 
 /// The quick replies, keys of the language files.
 pub const QUICK_REPLIES: [&str; 5] = [
@@ -51,13 +51,9 @@ pub(super) fn spawn_touch_chat(
 ) {
     let font: Handle<Font> = assets.load(FONT_PATH);
     let send = move |_: On<Activate>, texts: Query<&EditableText>, mut commands: Commands| {
-        let value = texts
-            .get(input)
-            .map(|text| text.value().to_string())
-            .unwrap_or_default();
         commands.trigger(Submit {
             entity: input,
-            value,
+            value: value_of(&texts, input),
         });
     };
     let close = move |_: On<Activate>, mut commands: Commands| {

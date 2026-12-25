@@ -275,17 +275,15 @@ pub fn spawn_command_completion(
             Pickable::IGNORE,
         )
     };
-    let spans = |commands: &mut Commands, parent: Entity, colors: [Color; 3]| {
-        colors.map(|color| {
-            commands
-                .spawn((
-                    TextSpan::default(),
-                    text_font.clone(),
-                    TextColor(color),
-                    ChildOf(parent),
-                ))
-                .id()
-        })
+    let span = |commands: &mut Commands, parent: Entity, color: Color| {
+        commands
+            .spawn((
+                TextSpan::default(),
+                text_font.clone(),
+                TextColor(color),
+                ChildOf(parent),
+            ))
+            .id()
     };
 
     let ghost = commands
@@ -343,11 +341,8 @@ pub fn spawn_command_completion(
         ))
         .id();
     let header = commands.spawn((text(theme::muted()), ChildOf(top))).id();
-    let usage = spans(
-        commands,
-        header,
-        [theme::muted(), theme::accent(), theme::muted()],
-    );
+    let usage = [theme::muted(), theme::accent(), theme::muted()]
+        .map(|color| span(commands, header, color));
     let counter = commands.spawn((text(theme::muted()), ChildOf(top))).id();
 
     let column = commands
@@ -377,16 +372,14 @@ pub fn spawn_command_completion(
             .observe(take_on_click)
             .id();
         let label = commands.spawn((text(theme::text()), ChildOf(row))).id();
-        let [before, matched, after] = spans(
-            commands,
-            label,
-            [theme::text(), theme::accent(), theme::text()],
-        );
-        let [detail, ..] = spans(commands, label, [theme::muted(); 3]);
-        RowParts {
-            row,
-            spans: [before, matched, after, detail],
-        }
+        let spans = [
+            theme::text(),
+            theme::accent(),
+            theme::text(),
+            theme::muted(),
+        ]
+        .map(|color| span(commands, label, color));
+        RowParts { row, spans }
     });
 
     let glyph_font: Handle<Font> = asset_server.load(MONO_FONT_PATH);
@@ -793,7 +786,8 @@ fn choose_on_hover(
         return;
     };
     let index = completion.first + row.0;
-    if completion.selected != index {
+    // the rows hidden keep their place under the pointer until the next layout
+    if index < completion.suggestions().len() && completion.selected != index {
         completion.selected = index;
         completion.chosen = true;
     }
@@ -819,6 +813,9 @@ fn take_on_click(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::camera::NormalizedRenderTarget;
+    use bevy::picking::backend::HitData;
+    use bevy::picking::pointer::{Location, PointerId};
     use shared::commands::complete;
 
     /// The completion of `line`, typed with the caret at its end.
@@ -831,6 +828,32 @@ mod tests {
     /// A context that knows nothing.
     fn none() -> CompletionContext {
         CompletionContext::default()
+    }
+
+    /// The bug caught: a crash when the pointer entered a row left over from a longer list, in
+    /// the frame before the layout hid it.
+    #[test]
+    fn the_pointer_over_a_row_without_a_suggestion_chooses_none() {
+        let mut app = App::new();
+        app.world_mut().spawn(typed("/give oa"));
+        let row = app.world_mut().spawn(SuggestionRow(MAX_ROWS - 1)).id();
+        app.world_mut().entity_mut(row).observe(choose_on_hover);
+        let target = bevy::window::WindowRef::Entity(row)
+            .normalize(None)
+            .unwrap();
+        let place = Location {
+            target: NormalizedRenderTarget::Window(target),
+            position: Vec2::ZERO,
+        };
+        app.world_mut().trigger(PointerOver {
+            entity: row,
+            pointer: Pointer::new(PointerId::Mouse, place),
+            hit: HitData::new(row, 0.0, None, None),
+        });
+        let mut completions = app.world_mut().query::<&CommandCompletion>();
+        let completion = completions.single(app.world()).unwrap();
+        assert!(completion.selected < completion.suggestions().len());
+        completion.ghost();
     }
 
     #[test]
