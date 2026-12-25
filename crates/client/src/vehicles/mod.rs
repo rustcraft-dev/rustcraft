@@ -30,8 +30,6 @@ mod smoke;
 mod track;
 pub mod wind;
 
-use std::f32::consts::{PI, TAU};
-
 use bevy::prelude::*;
 use shared::messages::vehicle::{VehicleMotions, VehicleNews};
 use shared::players::Player;
@@ -40,6 +38,7 @@ use shared::world::solar::Crossing;
 
 use crate::camera::{CameraController, GravityTurn};
 use crate::player::interpolation::RemoteClock;
+use crate::player::model::angle_between;
 use crate::player::smoothing::VisualErrorOffset;
 use crate::player::CurrentPlayerMarker;
 use crate::state::{GameSet, GameState};
@@ -328,8 +327,7 @@ fn follow_decks(
         .0
         .and_then(|(last_id, last)| Some((last, world.blocks.vehicles().get(last_id)?)));
     if let Some((last, left)) = left {
-        let turn = aboard::yaw_of(left.pose.rotation) - aboard::yaw_of(last);
-        let turn = (turn + PI).rem_euclid(TAU) - PI;
+        let turn = angle_between(aboard::yaw_of(last), aboard::yaw_of(left.pose.rotation));
         for mut camera in &mut cameras {
             camera.angle_x += turn;
         }

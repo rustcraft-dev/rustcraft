@@ -36,6 +36,7 @@ use shared::world::{BlockData, BlockHitbox, BlockId, ChunkMap};
 use super::effects::push_of;
 use super::mesh::VehicleMeshes;
 use super::wind::{SeaWind, WIND_SPEED};
+use crate::player::model::angle_between;
 use crate::portal::PortalCamera;
 use crate::world::ClientWorldMap;
 
@@ -810,8 +811,7 @@ fn crane_pose(lift: Option<&Lift>) -> (f32, f32, f32, bool) {
     let ((t0, a), (t1, b)) = (keys[next - 1], keys[next]);
     let k = ((u - t0) / (t1 - t0).max(f32::EPSILON)).clamp(0.0, 1.0);
     let k = k * k * (3.0 - 2.0 * k);
-    let turn =
-        (b.0 - a.0 + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+    let turn = angle_between(a.0, b.0);
     (
         a.0 + turn * k,
         a.1 + (b.1 - a.1) * k,
@@ -973,9 +973,7 @@ pub(super) fn move_nodes(
                     * Mat3::from_quat(vehicle.pose.rotation.inverse());
                 let local = to_local * felt;
                 let wanted = f32::atan2(-local.x, -local.z);
-                let turn = (wanted - *angle + std::f32::consts::PI)
-                    .rem_euclid(std::f32::consts::TAU)
-                    - std::f32::consts::PI;
+                let turn = angle_between(*angle, wanted);
                 *angle += turn * (4.0 * dt).min(1.0);
                 // it flutters the faster, the harder it blows
                 let rate = 8.0 + 10.0 * felt.length() / WIND_SPEED;

@@ -20,6 +20,7 @@ use crate::camera::{view_rotation, CameraController, GravityTurn};
 use crate::input::data::GameAction;
 use crate::input::keyboard::{is_action_just_pressed, is_action_pressed};
 use crate::network::buffered_client::CurrentFrameInputs;
+use crate::player::model::angle_between;
 use crate::player::CurrentPlayerMarker;
 use crate::state::KeyMap;
 use crate::ui::hud::UIMode;
@@ -151,9 +152,7 @@ impl Ride {
         if !self.free {
             let left = (-secs / VIEW_BACK).exp();
             // the short way back
-            self.look.yaw = (self.look.yaw + std::f32::consts::PI)
-                .rem_euclid(std::f32::consts::TAU)
-                - std::f32::consts::PI;
+            self.look.yaw = angle_between(0.0, self.look.yaw);
             self.look.yaw *= left;
             self.look.pitch *= left;
         }

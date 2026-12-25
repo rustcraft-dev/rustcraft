@@ -5,6 +5,8 @@ use bevy::prelude::*;
 use shared::content::content;
 use shared::world::MobKind;
 
+use crate::player::model::angle_between;
+
 use super::{Mob, MobModel};
 
 /// The most a flyer pitches or rolls, in radians.
@@ -64,8 +66,7 @@ pub fn tilt_flyers(
         let yaw = transform.rotation.to_euler(EulerRot::YXZ).0;
         if let Some((position, last_yaw)) = attitude.last {
             let velocity = (transform.translation - position) / dt;
-            let turn = (yaw - last_yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
-                - std::f32::consts::PI;
+            let turn = angle_between(last_yaw, yaw);
             attitude.velocity = attitude.velocity.lerp(velocity, ease);
             attitude.yaw_rate += (turn / dt - attitude.yaw_rate) * ease;
         }

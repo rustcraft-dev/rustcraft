@@ -422,7 +422,7 @@ impl Pose {
 
     /// Between this pose and the next one `to`, `t` of the way, each joint the short way round.
     pub fn mix(&self, to: &Self, t: f32) -> Self {
-        let turn = |a: f32, b: f32| a + ((b - a + PI).rem_euclid(TAU) - PI) * t;
+        let turn = |a: f32, b: f32| a + angle_between(a, b) * t;
         let joint = |a: Vec3, b: Vec3| Vec3::new(turn(a.x, b.x), turn(a.y, b.y), turn(a.z, b.z));
         Self {
             head: joint(self.head, to.head),
@@ -524,7 +524,7 @@ fn advance_swing(swing: Option<f32>, held: bool, used: bool, delta: f32) -> Opti
 }
 
 /// The angle from `a` to `b`, between -π and π.
-fn angle_between(a: f32, b: f32) -> f32 {
+pub(crate) fn angle_between(a: f32, b: f32) -> f32 {
     (b - a + PI).rem_euclid(TAU) - PI
 }
 
