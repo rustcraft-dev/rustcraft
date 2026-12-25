@@ -22,6 +22,7 @@ use super::recipes::{
     empty_view_message, fill_button, fuel_note, ingredient_label, item_keys_hint, recipe_problem,
     smelting_note, station_label, tab_label, view_title, BrowserCard,
 };
+use super::setup::{icon, label, prose};
 use super::{
     BackButton, BookmarkBar, BookmarkSlot, BrowserRequests, BrowserTitle, CatalogPart,
     CatalogShown, CatalogSlot, CraftableNow, FillGridButton, ItemBrowserState, ItemCount, ItemView,
@@ -61,39 +62,6 @@ pub const FILL_GRID: &str = "browser.fill_grid";
 /// The text of a disabled `+ Fill grid`.
 fn fill_disabled_text() -> Color {
     theme::muted().with_alpha(theme::disabled_alpha() * 2.0)
-}
-
-/// A text in the game font.
-fn label(text: &str, font: &Handle<Font>, size: f32, color: Color) -> impl Bundle {
-    (
-        Text::new(text),
-        TextFont {
-            font: font.clone().into(),
-            font_size: px(size).into(),
-            ..default()
-        },
-        TextColor(color),
-        Pickable::IGNORE,
-    )
-}
-
-/// A text to read in the browser (a name, a note, a hint), in the text font: the
-/// titles, the chips and the figures keep the display font of `label`.
-fn prose(text: &str, font: &Handle<Font>, size: f32, color: Color) -> impl Bundle {
-    (
-        Text::new(text),
-        crate::ui::fonts::reading_font(font, size),
-        TextColor(color),
-        Pickable::IGNORE,
-    )
-}
-
-/// The icon of `item`, on its sprite of the items atlas.
-fn icon(atlas: &AtlasWrapper, item: ItemId) -> ImageNode {
-    ImageNode::from_atlas_image(
-        atlas.texture.clone(),
-        atlas.sprite(&format!("{item:?}")).unwrap_or_default(),
-    )
 }
 
 /// A small raised button of the view, labelled `text` in `color`.
@@ -385,12 +353,7 @@ fn spawn_card_frame(commands: &mut Commands, cards: Entity, name: String) -> (En
                 ..default()
             },
             BackgroundColor(theme::panel()),
-            BorderColor {
-                top: theme::bevel_lo(),
-                left: theme::bevel_lo(),
-                bottom: theme::bevel_hi(),
-                right: theme::bevel_hi(),
-            },
+            theme::inset(),
             ChildOf(cards),
         ))
         .id();
@@ -730,7 +693,7 @@ pub fn show_view(
         let content = match (is_title, is_name, view) {
             (true, _, None) => crate::i18n::tr(super::ITEM_BROWSER_TITLE).to_string(),
             (true, _, Some(view)) => view_title(view.tab).to_string(),
-            (false, true, Some(view)) => item_name(view.item),
+            (false, true, Some(view)) => item_name(view.item).to_string(),
             (false, false, Some(view)) => {
                 bookmarked_detail(view.item, bookmarks.contains(view.item))
             }
@@ -829,7 +792,7 @@ pub fn show_view(
     if shown.is_empty() {
         commands.spawn((
             prose(
-                &empty_view_message(view),
+                &empty_view_message(view, features),
                 &font,
                 theme::font_s(),
                 theme::text(),
@@ -999,7 +962,7 @@ pub fn style_fill_buttons(
 }
 
 /// A raised bevel: `light` on the top and left edges, `dark` on the others.
-fn bevel(light: Color, dark: Color) -> BorderColor {
+pub(super) fn bevel(light: Color, dark: Color) -> BorderColor {
     BorderColor {
         top: light,
         left: light,

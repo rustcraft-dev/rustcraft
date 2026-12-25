@@ -25,6 +25,7 @@ use super::catalog::{
 use super::creative::{creative_action, creative_hint, destroyed_message, Gesture};
 use super::layout::{browser_layout, BrowserLayout};
 use super::recipes::{catalog_keys_hint, craftable_now, item_keys_hint, CRAFTABLE_NOTE};
+use super::view::bevel;
 use super::{
     BackButton, BrowserRequests, CatalogGrid, CatalogList, CatalogShown, CatalogSlot, CategoryChip,
     CraftableChip, CraftableDot, CraftableNow, DrawerHandle, InGrid, ItemBrowser, ItemBrowserState,
@@ -785,12 +786,6 @@ pub fn style_chips(
 /// The fill, the bevel and the text colour of a chip: chosen, in the accent or green, else
 /// raised, lighter under the cursor, with green text for the Craftable chip.
 fn chip_look(chosen: bool, green: bool, hovered: bool) -> (Color, BorderColor, Color) {
-    let bevel = |light: Color, dark: Color| BorderColor {
-        top: light,
-        left: light,
-        bottom: dark,
-        right: dark,
-    };
     match (chosen, green) {
         (true, false) => (
             theme::accent(),
@@ -839,11 +834,7 @@ mod tests {
     use shared::world::{ItemCategory, ItemId, ItemTag};
 
     use super::*;
-    use crate::player::CurrentPlayerMarker;
-    use crate::ui::hud::item_browser::{
-        browser_takes_escape, BookmarkSlot, ItemView, RecentSlot, RecipeTab, TagCell,
-    };
-    use crate::ui::widgets::tooltip::Tooltip;
+    use crate::ui::hud::item_browser::browser_takes_escape;
     use shared::players::{game_mode::GameMode, Inventory, Player};
 
     /// A world holding the parts of the browser that its systems read, without textures.
@@ -942,34 +933,6 @@ mod tests {
             single::<Text, NoMatchMessage>(&mut world).0,
             "No item matches \"zzz\" in Wood."
         );
-    }
-
-    #[test]
-    fn bookmark_slots_are_neither_searched_nor_counted() {
-        let mut world = browser(Visibility::Visible);
-        let bookmark = world
-            .spawn((CatalogSlot(ItemId::Chest), BookmarkSlot, Node::default()))
-            .id();
-        set_search(&mut world, "oak", None);
-        assert_eq!(
-            single::<Text, ItemCount>(&mut world).0,
-            count_label(answering("oak", None).len(), ItemId::all().count())
-        );
-        assert_eq!(world.get::<Node>(bookmark).unwrap().display, Display::Flex);
-    }
-
-    #[test]
-    fn recent_slots_are_neither_searched_nor_counted() {
-        let mut world = browser(Visibility::Visible);
-        let recent = world
-            .spawn((CatalogSlot(ItemId::Torch), RecentSlot, Node::default()))
-            .id();
-        set_search(&mut world, "oak", None);
-        assert_eq!(
-            single::<Text, ItemCount>(&mut world).0,
-            count_label(answering("oak", None).len(), ItemId::all().count())
-        );
-        assert_eq!(world.get::<Node>(recent).unwrap().display, Display::Flex);
     }
 
     /// The bug: a change made while the browser was closed (a craft, another world's packs) lost

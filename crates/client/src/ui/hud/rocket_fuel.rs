@@ -30,7 +30,7 @@ pub const FLAME_PATH: &str = "./graphics/hud/rocket_fuel.png";
 /// The width of the upright gauge, in logical px, inside its bevel.
 const FILL_WIDTH: f32 = 4.0;
 /// Under this part of the fuel left, the gauge turns red.
-const LOW: f32 = 0.25;
+pub const LOW: f32 = 0.25;
 /// The colours of the fuel: a flame, lit on top and darker under.
 const FUEL: Color = Color::srgb(1.0, 0.59, 0.2);
 const FUEL_HI: Color = Color::srgb(1.0, 0.86, 0.45);
@@ -104,38 +104,43 @@ pub fn spawn_rocket_fuel_gauge(
                 },
                 Pickable::IGNORE,
             ),
-            (
-                Node {
-                    width: px(FILL_WIDTH + 2.0 * theme::bevel_width()),
-                    height: percent(100.),
-                    border: UiRect::all(px(theme::bevel_width())),
-                    // The fill empties from the top
-                    flex_direction: FlexDirection::Column,
-                    justify_content: JustifyContent::FlexEnd,
-                    ..default()
-                },
-                BackgroundColor(theme::slot()),
-                BorderColor::all(theme::bevel_lo()),
-                Pickable::IGNORE,
-                children![(
-                    RocketFuelFill,
-                    Node {
-                        width: percent(100.),
-                        height: percent(100.),
-                        border: UiRect::horizontal(px(1.)),
-                        ..default()
-                    },
-                    BackgroundColor(FUEL),
-                    BorderColor {
-                        left: FUEL_HI,
-                        right: FUEL_LO,
-                        ..BorderColor::DEFAULT
-                    },
-                    Pickable::IGNORE,
-                )],
-            ),
+            fuel_tank(RocketFuelFill, [FUEL, FUEL_HI, FUEL_LO]),
         ],
     ));
+}
+
+/// An upright gauge, its fill `fill` coloured `fuel`, lit on its left and darker on its right.
+pub fn fuel_tank(fill: impl Component, [fuel, hi, lo]: [Color; 3]) -> impl Bundle {
+    (
+        Node {
+            width: px(FILL_WIDTH + 2.0 * theme::bevel_width()),
+            height: percent(100.),
+            border: UiRect::all(px(theme::bevel_width())),
+            // The fill empties from the top
+            flex_direction: FlexDirection::Column,
+            justify_content: JustifyContent::FlexEnd,
+            ..default()
+        },
+        BackgroundColor(theme::slot()),
+        BorderColor::all(theme::bevel_lo()),
+        Pickable::IGNORE,
+        children![(
+            fill,
+            Node {
+                width: percent(100.),
+                height: percent(100.),
+                border: UiRect::horizontal(px(1.)),
+                ..default()
+            },
+            BackgroundColor(fuel),
+            BorderColor {
+                left: hi,
+                right: lo,
+                ..BorderColor::DEFAULT
+            },
+            Pickable::IGNORE,
+        )],
+    )
 }
 
 /// Shows the fuel of the local player's Rocket Boots while they thrust or fill again, the

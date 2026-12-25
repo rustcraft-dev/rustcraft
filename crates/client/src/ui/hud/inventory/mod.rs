@@ -1,7 +1,6 @@
 //! The inventory panel, whose bottom row is the hotbar.
 
 use bevy::prelude::Component;
-use shared::world::ItemId;
 
 mod accessories;
 mod anvil;
@@ -31,16 +30,13 @@ pub use ghost::*;
 pub use setup::*;
 pub use trade::*;
 
-/// The name of an item as a player reads it, in the language of the game.
-pub fn item_name(item: ItemId) -> String {
-    crate::i18n::item_name(item).to_string()
-}
+pub use crate::i18n::item_name;
 
 /// The name of a stack as a player reads it: the one an anvil gave it, else that of its item.
 pub fn stack_name(stack: &shared::world::ItemStack) -> String {
     match stack.custom_name() {
         Some(name) => name.to_string(),
-        None => item_name(stack.item_id),
+        None => item_name(stack.item_id).to_string(),
     }
 }
 
@@ -117,6 +113,7 @@ pub struct FloatingStack;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use shared::world::ItemId;
 
     #[test]
     fn item_names_are_split_into_words() {

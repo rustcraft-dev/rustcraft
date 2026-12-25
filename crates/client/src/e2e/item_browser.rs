@@ -138,10 +138,11 @@ fn destroyed(count: u32, item: ItemId) -> L {
 
 /// What the recipes of `item`, which has none, say: where it comes from, and its uses.
 fn gathered(item: ItemId) -> String {
-    empty_view_message(ItemView {
+    let recipes = ItemView {
         item,
         tab: RecipeTab::Recipes,
-    })
+    };
+    empty_view_message(recipes, None)
 }
 
 /// How many items of the catalog the search `query` keeps.

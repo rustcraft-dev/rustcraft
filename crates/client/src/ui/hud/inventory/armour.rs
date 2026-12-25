@@ -10,7 +10,7 @@ use shared::players::Inventory;
 use super::setup::icon;
 use crate::ui::hud::InventoryCell;
 use crate::ui::theme;
-use crate::ui::widgets::slot::{slot, ICON_SIZE, SLOT_SIZE};
+use crate::ui::widgets::slot::{inner_icon_node, slot};
 use crate::ui::widgets::tooltip::Tooltip;
 use crate::visibility::shown_if;
 use crate::world::AtlasWrapper;
@@ -36,7 +36,6 @@ pub(super) fn spawn_armour_slots(
     font: &Handle<Font>,
     assets: &AssetServer,
 ) {
-    let inset = px((SLOT_SIZE - 2.0 * theme::bevel_width() - ICON_SIZE) / 2.0);
     parent
         .spawn(Node {
             display: Display::Grid,
@@ -58,7 +57,7 @@ pub(super) fn spawn_armour_slots(
                         font.clone(),
                     ),
                 ))
-                .with_child(outline(Some(piece), assets, inset));
+                .with_child(outline(Some(piece), assets));
             }
         });
     // The off hand, level with the lower row of the armour
@@ -78,23 +77,16 @@ pub(super) fn spawn_armour_slots(
             margin: UiRect::left(px(theme::space_s())),
             ..crate::ui::widgets::slot::slot_node()
         })
-        .with_child(outline(None, assets, inset));
+        .with_child(outline(None, assets));
 }
 
-/// The outline of the empty slot of `piece`, or of the off hand, `inset` in its cell.
-fn outline(piece: Option<ArmourPiece>, assets: &AssetServer, inset: Val) -> impl Bundle {
+/// The outline of the empty slot of `piece`, or of the off hand.
+fn outline(piece: Option<ArmourPiece>, assets: &AssetServer) -> impl Bundle {
     let path = piece.map_or("./graphics/hud/slot_shield.png".to_string(), outline_path);
     (
         ArmourOutline(piece),
         ImageNode::new(assets.load(path)),
-        Node {
-            position_type: PositionType::Absolute,
-            left: inset,
-            top: inset,
-            width: px(ICON_SIZE),
-            height: px(ICON_SIZE),
-            ..default()
-        },
+        inner_icon_node(),
         Pickable::IGNORE,
     )
 }

@@ -8,7 +8,7 @@ use shared::players::inventory::{plan_grid_fill, InventoryAction};
 use shared::players::Inventory;
 use shared::world::{recipes, recipes_for, ItemId, RecipeView};
 
-use super::recipes::{fill_button, FillButton};
+use super::recipes::{fill_button, grid_replaced, FillButton};
 use super::{BrowserRequests, CatalogSlot};
 use crate::network::buffered_client::CurrentFrameInputs;
 use crate::ui::hud::inventory::{ghost_of, grid_in_use, GridGhost};
@@ -19,10 +19,7 @@ use crate::ui::widgets::slot::ActionRefused;
 /// once the grid is back in the inventory, as `FillCraftingGrid` plans it (`plan_grid_fill`),
 /// and no other block takes the place of the grid in the panel.
 pub fn fills_now(inventory: &Inventory, recipe: &RecipeView, grid_size: u32) -> bool {
-    !inventory.has_chest_open()
-        && inventory.open_furnace.is_none()
-        && inventory.open_engraver.is_none()
-        && inventory.open_anvil.is_none()
+    grid_replaced(inventory).is_none()
         && plan_grid_fill(inventory, recipe.index, 1, grid_size)
             .is_ok_and(|fill| fill.plan.is_some())
 }

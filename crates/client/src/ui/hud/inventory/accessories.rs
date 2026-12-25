@@ -8,7 +8,7 @@
 use bevy::prelude::*;
 use bevy::ui::prelude::AccessibleLabel;
 use shared::players::accessories::{
-    passive_slots, AccessoryMove, ACTIVE_SLOT, BACK_SLOT, BUCKLES, PASSIVE_SLOT_START,
+    passive_slots, AccessoryMove, ACTIVE_SLOT, BACK_SLOT, PASSIVE_SLOT_START,
 };
 use shared::players::{Inventory, Player};
 
@@ -20,10 +20,11 @@ use crate::input::data::GameAction;
 use crate::input::keyboard::default_bindings;
 use crate::player::CurrentPlayerMarker;
 use crate::state::KeyMap;
+use crate::ui::hud::item_browser::label;
 use crate::ui::menus::settings::controls::key_label;
 use crate::ui::theme;
 use crate::ui::widgets::set_display;
-use crate::ui::widgets::slot::{slot, ICON_SIZE, SLOT_SIZE};
+use crate::ui::widgets::slot::{inner_icon_node, slot, ICON_SIZE, SLOT_SIZE};
 use crate::ui::widgets::tooltip::Tooltip;
 use crate::visibility::shown_if;
 use crate::world::AtlasWrapper;
@@ -75,13 +76,9 @@ fn slot_label(slot: u32, opens: Option<&str>) -> String {
 /// What opens the closed passive slots of `inventory`: the harness buckles it has not used yet,
 /// by name.
 fn closed_detail(inventory: &Inventory) -> String {
-    let mut names: Vec<String> = inventory.unused_buckles().map(item_name).collect();
-    if names.is_empty() {
-        // Only buckles of old saves or of the tests: any
-        names = BUCKLES.map(item_name).to_vec();
-    }
-    let buckles = names
-        .into_iter()
+    let buckles = inventory
+        .unused_buckles()
+        .map(|buckle| item_name(buckle).to_string())
         .reduce(|a, b| trf("inventory.slot.passive.or", &[("a", &a), ("b", &b)]))
         .unwrap_or_default();
     trf("inventory.slot.passive.opens", &[("buckles", &buckles)])
@@ -133,7 +130,6 @@ pub(super) fn spawn_accessory_column(
     font: &Handle<Font>,
     assets: &AssetServer,
 ) {
-    let inset = px((SLOT_SIZE - 2.0 * theme::bevel_width() - ICON_SIZE) / 2.0);
     let padlock: Handle<Image> = assets.load("./graphics/hud/slot_locked.png");
     let lock = padlock.clone();
     let cell = |column: &mut ChildSpawnerCommands, id: u32| {
@@ -149,19 +145,7 @@ pub(super) fn spawn_accessory_column(
                 Tooltip::default(),
                 slot(&slot_label(id, None), None, icon(atlas), font.clone()),
             ))
-            .with_child((
-                outline,
-                image,
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: inset,
-                    top: inset,
-                    width: px(ICON_SIZE),
-                    height: px(ICON_SIZE),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
+            .with_child((outline, image, inner_icon_node(), Pickable::IGNORE))
             .with_child((
                 AccessoryLock,
                 ImageNode::new(lock.clone()),
@@ -220,13 +204,7 @@ pub(super) fn spawn_accessory_column(
 pub(crate) fn key_badge(font: &Handle<Font>) -> impl Bundle {
     (
         UseAccessoryKey,
-        Text::new("V"),
-        TextFont {
-            font: font.clone().into(),
-            font_size: px(theme::font_s()).into(),
-            ..default()
-        },
-        TextColor(theme::panel()),
+        label("V", font, theme::font_s(), theme::panel()),
         BackgroundColor(theme::accent()),
         Node {
             position_type: PositionType::Absolute,
@@ -235,7 +213,6 @@ pub(crate) fn key_badge(font: &Handle<Font>) -> impl Bundle {
             padding: UiRect::horizontal(px(theme::bevel_width())),
             ..default()
         },
-        Pickable::IGNORE,
     )
 }
 

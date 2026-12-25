@@ -203,16 +203,6 @@ pub fn fade_text_shadows(
     }
 }
 
-/// The inset edges of a stone: dark above and left, light below and right, as the hotbar's.
-fn inset() -> BorderColor {
-    BorderColor {
-        top: theme::bevel_lo(),
-        left: theme::bevel_lo(),
-        bottom: theme::bevel_hi(),
-        right: theme::bevel_hi(),
-    }
-}
-
 /// Spawns the wheel and the ready glyph, hidden.
 pub fn spawn_spell_wheel(mut commands: Commands, assets: Res<AssetServer>, icons: Res<GlyphIcons>) {
     let font: Handle<Font> = assets.load(FONT_PATH);
@@ -267,7 +257,7 @@ pub fn spawn_spell_wheel(mut commands: Commands, assets: Res<AssetServer>, icons
                     ..centred(at, Vec2::splat(TILE))
                 },
                 BackgroundColor(theme::slot()),
-                inset(),
+                theme::inset(),
                 BoxShadow::default(),
                 UiTransform::IDENTITY,
                 Pickable::IGNORE,
@@ -831,7 +821,7 @@ pub fn draw_spell_wheel(
                 theme::accent_lo()
             })
         } else {
-            inset()
+            theme::inset()
         };
         border.set_if_neq(BorderColor {
             top: faded(edge.top, open),

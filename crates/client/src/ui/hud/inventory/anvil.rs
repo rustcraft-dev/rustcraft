@@ -20,8 +20,9 @@ use super::setup::icon;
 use super::{item_name, AnvilRow, InventoryCell};
 use crate::network::buffered_client::CurrentFrameInputs;
 use crate::player::CurrentPlayerMarker;
+use crate::ui::hud::item_browser::label;
 use crate::ui::theme;
-use crate::ui::widgets::button::{button, ButtonVariant};
+use crate::ui::widgets::button::{button, set_disabled, ButtonVariant};
 use crate::ui::widgets::slot::slot;
 use crate::ui::widgets::text_field::{set_text, spawn_text_field, Cancel, Submit, TextField};
 use crate::ui::widgets::tooltip::Tooltip;
@@ -55,18 +56,7 @@ pub(super) fn spawn_anvil_row(
     atlas: &AtlasWrapper,
     font: &Handle<Font>,
 ) {
-    let text = |color: Color| {
-        (
-            Text::new(""),
-            TextFont {
-                font: font.clone().into(),
-                font_size: px(theme::font_s()).into(),
-                ..default()
-            },
-            TextColor(color),
-            Pickable::IGNORE,
-        )
-    };
+    let text = |color: Color| label("", font, theme::font_s(), color);
     parent
         .spawn((
             AnvilRow,
@@ -85,16 +75,7 @@ pub(super) fn spawn_anvil_row(
                 Tooltip::default(),
                 slot(tr("anvil.item_slot"), None, icon(atlas), font.clone()),
             ));
-            row.spawn((
-                Text::new("+"),
-                TextFont {
-                    font: font.clone().into(),
-                    font_size: px(theme::font_l()).into(),
-                    ..default()
-                },
-                TextColor(theme::muted()),
-                Pickable::IGNORE,
-            ));
+            row.spawn(label("+", font, theme::font_l(), theme::muted()));
             row.spawn((
                 InventoryCell {
                     id: ANVIL_RIGHT_SLOT,
@@ -212,7 +193,7 @@ fn forge_submitted(
 /// The name of what repairs `item`, as the line of a wrong material writes it.
 fn material_name(material: Ingredient) -> String {
     match material {
-        Ingredient::Item(item) => item_name(item),
+        Ingredient::Item(item) => item_name(item).to_string(),
         Ingredient::Tag(tag) => crate::i18n::tag_name(tag).to_string(),
     }
 }
@@ -322,12 +303,6 @@ pub fn display_anvil(
         color.set_if_neq(TextColor(cost_color));
     }
     if let Ok((entity, disabled)) = button.single() {
-        if possible == disabled {
-            if possible {
-                commands.entity(entity).remove::<InteractionDisabled>();
-            } else {
-                commands.entity(entity).insert(InteractionDisabled);
-            }
-        }
+        set_disabled(&mut commands, entity, disabled, !possible);
     }
 }

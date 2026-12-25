@@ -84,7 +84,6 @@ pub fn browser_layout(window: Vec2, inventory_width: f32) -> BrowserLayout {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::theme;
 
     /// The width of the inventory panel: 9 slots, 8 gaps, its padding and its bevel.
     const INVENTORY: f32 = 502.0;

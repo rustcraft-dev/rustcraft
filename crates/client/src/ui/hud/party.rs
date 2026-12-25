@@ -201,22 +201,7 @@ mod tests {
 
     /// Every text of the panel, in order.
     fn shown(app: &mut App) -> Vec<String> {
-        let world = app.world_mut();
-        let root = world
-            .query_filtered::<Entity, With<PartyPanelRoot>>()
-            .single(world)
-            .unwrap();
-        let mut texts = Vec::new();
-        let mut stack = vec![root];
-        while let Some(entity) = stack.pop() {
-            if let Some(text) = world.get::<Text>(entity) {
-                texts.push(text.0.clone());
-            }
-            if let Some(children) = world.get::<Children>(entity) {
-                stack.extend(children.iter().rev());
-            }
-        }
-        texts
+        crate::ui::hud::texts_under::<PartyPanelRoot>(app.world_mut())
     }
 
     #[test]

@@ -47,6 +47,13 @@ impl HighlightFeed {
         }
     }
 
+    /// Whether a line is in its last moments, in which it fades.
+    fn fading(&self) -> bool {
+        self.0
+            .iter()
+            .any(|line| line.age > LINE_SECONDS - FADE_SECONDS)
+    }
+
     /// Ages the lines `delta` seconds; those older than `LINE_SECONDS` go. Whether one went.
     pub fn age(&mut self, delta: f32) -> bool {
         let before = self.0.len();
@@ -145,7 +152,8 @@ pub fn feed_highlights(
     if feed.0.is_empty() {
         return;
     }
-    if !feed.bypass_change_detection().age(time.delta_secs()) && !changed {
+    let gone = feed.bypass_change_detection().age(time.delta_secs());
+    if !gone && !changed && !feed.fading() {
         return;
     }
     feed.set_changed();
@@ -194,7 +202,8 @@ pub fn draw_highlight_feed(
     feed: Res<HighlightFeed>,
     roots: Query<(Entity, Ref<HighlightFeedRoot>)>,
     children: Query<&Children>,
-    mut grounds: Query<&mut BackgroundColor>,
+    mut grounds: Query<(&mut BackgroundColor, &mut BorderColor)>,
+    mut words: Query<(&mut TextColor, &mut TextShadow)>,
     assets: Res<AssetServer>,
     mut drawn: Local<(u32, usize)>,
     mut commands: Commands,
@@ -213,8 +222,16 @@ pub fn draw_highlight_feed(
         let rows = children.get(root).into_iter().flat_map(|rows| rows.iter());
         for (row, line) in rows.zip(&feed.0) {
             let left = ((LINE_SECONDS - line.age) / FADE_SECONDS).clamp(0.0, 1.0);
-            if let Ok(mut ground) = grounds.get_mut(row) {
+            if let Ok((mut ground, mut edge)) = grounds.get_mut(row) {
                 ground.0 = theme::panel().with_alpha(GROUND_ALPHA * left);
+                *edge = BorderColor::all(colour(line.kind).with_alpha(left));
+            }
+            for word in children.get(row).into_iter().flat_map(|row| row.iter()) {
+                if let Ok((mut ink, mut shadow)) = words.get_mut(word) {
+                    ink.0.set_alpha(left);
+                    let dark = theme::bevel_lo();
+                    shadow.color = dark.with_alpha(dark.alpha() * left);
+                }
             }
         }
     }
@@ -223,6 +240,8 @@ pub fn draw_highlight_feed(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::time::TimeUpdateStrategy;
+    use web_time::Duration;
 
     fn line(kind: HighlightKind, age: f32) -> FeedLine {
         FeedLine {
@@ -254,6 +273,39 @@ mod tests {
         assert!(!feed.age(3.9));
         assert!(feed.age(0.2));
         assert!(feed.0.is_empty());
+    }
+
+    /// The bug caught: a line alone stayed whole for four seconds, then went at once.
+    #[test]
+    fn a_line_fades_whole_in_its_last_moments() {
+        const STEP: Duration = Duration::from_millis(100);
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Font>()
+            .add_message::<Highlight>()
+            .init_resource::<HighlightFeed>()
+            .insert_resource(TimeUpdateStrategy::ManualDuration(STEP))
+            .add_systems(Startup, spawn_highlight_feed)
+            .add_systems(Update, (feed_highlights, draw_highlight_feed).chain());
+        app.update();
+        app.world_mut()
+            .resource_mut::<HighlightFeed>()
+            .push(line(HighlightKind::Splat, 0.0));
+        let mut alphas = Vec::new();
+        for _ in 0..(LINE_SECONDS / STEP.as_secs_f32()) as usize {
+            app.update();
+            let world = app.world_mut();
+            let mut rows = world.query_filtered::<(&BackgroundColor, &Children), With<ChildOf>>();
+            let Ok((ground, words)) = rows.single(world) else {
+                break;
+            };
+            let ink = words.iter().map(|word| world.get::<TextColor>(word));
+            let ink = ink.map(|ink| ink.unwrap().alpha()).fold(0.0, f32::max);
+            alphas.push((ground.0.alpha(), ink));
+        }
+        let (first, last) = (alphas[0], alphas[alphas.len() - 1]);
+        assert!(last.0 < first.0, "its ground fades: {alphas:?}");
+        assert!(last.1 < first.1, "its words fade: {alphas:?}");
     }
 
     #[test]

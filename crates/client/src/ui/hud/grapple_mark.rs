@@ -323,20 +323,19 @@ pub fn show_grapple_mark(
             return None;
         }
         let aim = view_mode.look(camera_transform);
-        if let Some((hook, ledge)) = aimed(player, blocks, &aim, *view_mode, tier) {
-            let (origin, _) = throw_ray(player, &aim, *view_mode);
-            return Some((player, hook.point, origin, MarkLook::Catch { ledge }));
-        }
         let (origin, direction) = throw_ray(player, &aim, *view_mode);
+        if let Some((hook, ledge)) = aimed(player, blocks, &aim, *view_mode, tier) {
+            return Some((hook.point, origin, MarkLook::Catch { ledge }));
+        }
         let (_, point, _) =
             raycast_colliding_face(blocks, origin, direction, tier.reach * FAR_SHARE)?;
-        Some((player, point, origin, MarkLook::TooFar))
+        Some((point, origin, MarkLook::TooFar))
     })();
 
     // The lines in the world: the arc before a throw, the way off the chain on it
     if let Ok(player) = player.single() {
         let roped = player.footwork.rope.is_some();
-        if let (Some((_, point, _, MarkLook::Catch { .. })), false) = (found, roped) {
+        if let (Some((point, _, MarkLook::Catch { .. })), false) = (found, roped) {
             if let Some(arc) = swing_arc(player, blocks, point) {
                 let colour = theme::reticle().with_alpha(0.55);
                 // Seen from the player, the arc lies edge-on: ticks across it tell how far each
@@ -356,7 +355,7 @@ pub fn show_grapple_mark(
     }
 
     // The mark on the point, if the camera sees it
-    let placed = found.and_then(|(_, point, origin, seen)| {
+    let placed = found.and_then(|(point, origin, seen)| {
         let global = now.compute_global_transform(camera_entity).ok()?;
         let chart = chart.and_then(|chart| chart.seen_from(global.translation()));
         let drawn = chart.map_or(point, |chart| chart.point(point));

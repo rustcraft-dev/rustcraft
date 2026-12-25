@@ -17,7 +17,7 @@ use super::setup::{
     GRAPH_BARS,
 };
 use crate::camera::CameraController;
-use crate::i18n::tr;
+use crate::i18n::{item_name, tr};
 use crate::mob::Mob;
 use crate::player::CurrentPlayerMarker;
 use crate::ui::hud::fps_counter::{bucket_of, frame_graph, FrameTimes, BARS};
@@ -357,8 +357,7 @@ pub fn face_name(face: FaceDirection) -> &'static str {
 pub fn target_words(block: &BlockData, position: IVec3, face: FaceDirection) -> (String, String) {
     let key = block.id.name().unwrap_or("?");
     let name = ItemId::from_name(key)
-        .map(crate::ui::hud::inventory::item_name)
-        .unwrap_or_else(|| spaced_words(key));
+        .map_or_else(|| spaced_words(key), |item| item_name(item).to_string());
     (
         name,
         format!(

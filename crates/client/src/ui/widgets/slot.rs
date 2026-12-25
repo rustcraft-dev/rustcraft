@@ -101,13 +101,30 @@ pub fn slot_count(font: Handle<Font>) -> impl Bundle {
     )
 }
 
+/// How far the icon of a slot is from the inside of its border.
+fn icon_inset() -> Val {
+    px((SLOT_SIZE - 2.0 * theme::bevel_width() - ICON_SIZE) / 2.0)
+}
+
+/// The node of a picture where the icon of a slot sits, over it or in its place.
+pub fn inner_icon_node() -> Node {
+    Node {
+        position_type: PositionType::Absolute,
+        left: icon_inset(),
+        top: icon_inset(),
+        width: px(ICON_SIZE),
+        height: px(ICON_SIZE),
+        ..default()
+    }
+}
+
 /// The durability bar of a slot, under its icon, hidden until a worn tool shows in it.
 pub fn slot_durability() -> impl Bundle {
     (
         SlotDurability,
         Node {
             position_type: PositionType::Absolute,
-            left: px((SLOT_SIZE - 2.0 * theme::bevel_width() - ICON_SIZE) / 2.0),
+            left: icon_inset(),
             bottom: px(theme::bevel_width()),
             width: px(ICON_SIZE),
             height: px(DURABILITY_BAR_HEIGHT),

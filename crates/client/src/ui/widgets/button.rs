@@ -144,6 +144,15 @@ pub fn set_label(label: &str) -> impl EntityCommand {
     }
 }
 
+/// Disables or enables the button `entity`, `was` or not disabled, when `wanted` is not `was`.
+pub fn set_disabled(commands: &mut Commands, entity: Entity, was: bool, wanted: bool) {
+    if wanted && !was {
+        commands.entity(entity).insert(InteractionDisabled);
+    } else if was && !wanted {
+        commands.entity(entity).remove::<InteractionDisabled>();
+    }
+}
+
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(Update, (style_buttons, style_released_buttons))
         .add_observer(add_bevel)

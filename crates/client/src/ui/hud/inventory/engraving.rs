@@ -21,8 +21,9 @@ use super::setup::icon;
 use super::{EngravingRow, InventoryCell};
 use crate::network::buffered_client::CurrentFrameInputs;
 use crate::player::CurrentPlayerMarker;
+use crate::ui::hud::item_browser::label;
 use crate::ui::theme;
-use crate::ui::widgets::button::{ButtonVariant, ThemedButton};
+use crate::ui::widgets::button::{set_disabled, ButtonVariant, ThemedButton};
 use crate::ui::widgets::focus::FocusRing;
 use crate::ui::widgets::slot::slot;
 use crate::ui::widgets::tooltip::Tooltip;
@@ -62,18 +63,7 @@ pub(super) fn spawn_engraving_row(
     atlas: &AtlasWrapper,
     font: &Handle<Font>,
 ) {
-    let text = |color: Color| {
-        (
-            Text::new(""),
-            TextFont {
-                font: font.clone().into(),
-                font_size: px(theme::font_s()).into(),
-                ..default()
-            },
-            TextColor(color),
-            Pickable::IGNORE,
-        )
-    };
+    let text = |color: Color| label("", font, theme::font_s(), color);
     let column = || Node {
         flex_direction: FlexDirection::Column,
         row_gap: px(theme::space_xs()),
@@ -281,13 +271,7 @@ pub fn display_engraving(
         } else {
             None
         };
-        if refusal.is_some() != disabled {
-            if disabled {
-                commands.entity(entity).remove::<InteractionDisabled>();
-            } else {
-                commands.entity(entity).insert(InteractionDisabled);
-            }
-        }
+        set_disabled(&mut commands, entity, disabled, refusal.is_some());
         let price = match refusal {
             _ if full => tr("engraving.complete").to_string(),
             Some(InventoryRefusal::NoScroll) => tr("engraving.needs_scroll").to_string(),

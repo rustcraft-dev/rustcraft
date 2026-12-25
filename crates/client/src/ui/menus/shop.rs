@@ -164,7 +164,7 @@ fn resources(view: &ShopView) -> Vec<ItemId> {
 /// The name of an offer: its own, else its item's.
 fn offer_name(offer: &ShopOfferView) -> String {
     if offer.name.key.is_empty() {
-        item_name(offer.goods)
+        item_name(offer.goods).to_string()
     } else {
         tr_lang(&offer.name)
     }

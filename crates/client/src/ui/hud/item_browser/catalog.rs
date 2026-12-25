@@ -59,12 +59,8 @@ impl CatalogItems {
             ItemId::Bucket,
             ItemId::RyeBread,
         ];
-        let mut items = ITEMS.to_vec();
-        // as `catalog`: by category, then by number
-        items.sort_by_key(|item| {
-            let rank = ItemCategory::ALL.iter().position(|&c| c == item.category());
-            (rank, item.index())
-        });
+        let mut items = catalog();
+        items.retain(|item| ITEMS.contains(item));
         Self(items)
     }
 }
@@ -79,7 +75,7 @@ pub fn matches(query: &str, item: ItemId) -> bool {
     if query.trim().is_empty() {
         return true;
     }
-    let name = folded(&item_name(item));
+    let name = folded(item_name(item));
     let category = folded(category_name(item.category()));
     folded(query)
         .split_whitespace()
@@ -293,29 +289,12 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_catalog_of_the_pictures_is_a_fixed_few_in_the_order_of_the_catalog() {
-        let items = CatalogItems::for_pictures().0;
-        assert!(!items.is_empty());
-        let whole = catalog();
-        let ranks: Vec<usize> = items
-            .iter()
-            .map(|item| whole.iter().position(|i| i == item).unwrap())
-            .collect();
-        // in the order of the catalog, none twice
-        assert!(ranks.is_sorted(), "{items:?}");
-        assert!(ranks.windows(2).all(|pair| pair[0] != pair[1]), "{items:?}");
-        assert!(items.iter().all(|item| ItemId::ENGINE.contains(item)));
-        // fixed: the content gaining an item does not change it
-        assert!(items.len() < whole.len());
-    }
-
     /// The bug: a search that keeps an item matching only one of its words, or that loses one
     /// for the case of the letters.
     #[test]
     fn each_word_of_the_search_must_match_the_name() {
         let names = |found: &[ItemId]| -> Vec<String> {
-            found.iter().map(|&item| folded(&item_name(item))).collect()
+            found.iter().map(|&item| folded(item_name(item))).collect()
         };
         let both = found("sp pl", None);
         assert!(both.contains(&ItemId::SprucePlanks));

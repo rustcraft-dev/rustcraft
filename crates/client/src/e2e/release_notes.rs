@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use super::harness::{Harness, SCREEN};
 use super::helpers::main_menu;
 use super::locator::Locator as L;
+use crate::ui::hud::texts_under;
 use crate::ui::menus::home::current_build_label;
 use crate::ui::menus::settings::about::{ReleaseNotes, ThisRelease};
 
@@ -30,22 +31,7 @@ fn close_settings(h: &mut Harness) {
 
 /// How many texts the list of the notes holds, at any depth.
 fn texts_in_notes(h: &mut Harness) -> usize {
-    let world = h.world_mut();
-    let list = world
-        .query_filtered::<Entity, With<ReleaseNotes>>()
-        .single(world)
-        .expect("one list of notes");
-    let mut count = 0;
-    let mut stack = vec![list];
-    while let Some(entity) = stack.pop() {
-        if world.get::<Text>(entity).is_some() {
-            count += 1;
-        }
-        if let Some(children) = world.get::<Children>(entity) {
-            stack.extend(children.iter());
-        }
-    }
-    count
+    texts_under::<ReleaseNotes>(h.world_mut()).len()
 }
 
 /// A stable build shows the page of its version under a heading that names it, a nightly the

@@ -3,7 +3,7 @@
 //! are Pixel Perfection's `gui/sprites/hud/food_*.png`.
 
 use crate::i18n::{tr, trf};
-use crate::ui::hud::gauges::{gauge_row, HudGate, RowSide};
+use crate::ui::hud::gauges::{gauge_row, spawn_icons, HudGate, RowSide};
 use crate::ui::settings::HudGauge;
 use bevy::prelude::*;
 use shared::players::hunger::{drumstick, Drumstick, DRUMSTICKS, MAX_FOOD};
@@ -72,29 +72,8 @@ pub fn spawn_food_bar(
             ),
         ))
         .id();
-    for index in 0..DRUMSTICKS {
-        commands.spawn((
-            ImageNode::new(empty.clone()),
-            Node {
-                width: px(DRUMSTICK_SIZE),
-                height: px(DRUMSTICK_SIZE),
-                ..default()
-            },
-            Pickable::IGNORE,
-            ChildOf(row),
-            children![(
-                DrumstickFill { index },
-                ImageNode::new(full.clone()),
-                Node {
-                    position_type: PositionType::Absolute,
-                    width: percent(100.),
-                    height: percent(100.),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            )],
-        ));
-    }
+    let fills = (0..DRUMSTICKS).map(|index| DrumstickFill { index });
+    spawn_icons(&mut commands, row, DRUMSTICK_SIZE, [empty, full], fills);
 }
 
 /// Fills the drumsticks with the food of the local player, and shows them as the hearts: in

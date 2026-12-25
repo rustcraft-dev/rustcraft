@@ -150,16 +150,7 @@ mod tests {
         let bar = world
             .spawn(hint_bar(&hints, Handle::default(), Handle::default()))
             .id();
-        let mut texts = Vec::new();
-        let mut stack = vec![bar];
-        while let Some(entity) = stack.pop() {
-            if let Some(text) = world.get::<Text>(entity) {
-                texts.push(text.0.clone());
-            }
-            if let Some(children) = world.get::<Children>(entity) {
-                stack.extend(children.iter().rev());
-            }
-        }
+        let texts = crate::ui::hud::texts_under::<HintBar>(&mut world);
         assert_eq!(texts, ["Enter", "Select", "Esc", "Quit"]);
         assert!(world.get::<HintBar>(bar).is_some());
     }

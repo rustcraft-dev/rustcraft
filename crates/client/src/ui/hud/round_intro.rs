@@ -160,7 +160,6 @@ pub fn draw_round_intro(
                     ..default()
                 },
                 BackgroundColor(theme::panel().with_alpha(CARD_ALPHA)),
-                // lit along its top, as the frost edge the band had
                 BorderColor {
                     top: FROST,
                     ..BorderColor::all(FROST.with_alpha(0.55))

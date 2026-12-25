@@ -276,38 +276,36 @@ pub fn update_mount_line(
     let Ok(player) = player.single() else {
         return;
     };
-    let driven = helm_of(player, &world.blocks).and_then(|id| world.blocks.vehicles().get(id));
+    let driven =
+        helm_of(player, &world.blocks).and_then(|id| Some((id, world.blocks.vehicles().get(id)?)));
     let mut telling_keys = false;
-    let train = helm_of(player, &world.blocks).and_then(|id| trains.of(id));
-    let text = match (player.riding, driven) {
-        (None, Some(vehicle)) if train.is_some() => {
+    let train = driven.and_then(|(id, _)| trains.of(id));
+    let text = match (player.riding, driven, train) {
+        (None, Some((_, vehicle)), Some((train, ahead))) => {
             let helm = player.sitting.map_or(IVec3::ZERO, |seat| seat.at);
             let forward = helm_way(vehicle, helm) > 0;
-            train.map_or_else(String::new, |(train, ahead)| {
-                train_text(
-                    train,
-                    vehicle.velocity.length(),
-                    ahead == forward,
-                    player.game_mode.is_creative(),
-                    key_map.as_deref(),
-                )
-            })
+            train_text(
+                train,
+                vehicle.velocity.length(),
+                ahead == forward,
+                player.game_mode.is_creative(),
+                key_map.as_deref(),
+            )
         }
-        (Some(riding), _) => {
+        (Some(riding), ..) => {
             let mob = entities.get(riding.mob).and_then(|e| mobs.get(e).ok());
             mount_text(&riding, mob)
         }
-        (None, Some(vehicle)) => {
-            let aboard = helm_of(player, &world.blocks)
-                .map_or_else(|| Parts::of(vehicle), |id| helm_parts.of(id, vehicle));
+        (None, Some((id, vehicle)), None) => {
+            let aboard = helm_parts.of(id, vehicle);
             // a car built badly rests on its hull, which its wheels cannot drive
             let wheeled = aboard.wheels;
             let dragging = wheeled && vehicle.hull_on_ground(&world.blocks);
             let leave = leave_text(key_map.as_deref());
             // the screens of a cockpit say it themselves
-            let flown = helm_of(player, &world.blocks).filter(|_| !cockpit.has_screens());
-            let connector =
-                flown.and_then(|id| connector_text(&world.blocks, id, key_map.as_deref()));
+            let connector = (!cockpit.has_screens())
+                .then(|| connector_text(&world.blocks, id, key_map.as_deref()))
+                .flatten();
             if let Some(connector) = connector {
                 connector
             } else if aboard.jets {
@@ -337,7 +335,7 @@ pub fn update_mount_line(
             }
         }
         // the track layer says what it would do
-        (None, None) => layer.line.clone(),
+        (None, None, _) => layer.line.clone(),
     };
     if line.0 != text {
         line.0 = text;

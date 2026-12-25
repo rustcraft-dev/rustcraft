@@ -3,7 +3,7 @@
 //! Perfection's `gui/sprites/hud/heart/`.
 
 use crate::i18n::{tr, trf};
-use crate::ui::hud::gauges::{gauge_row, HudGate, RowSide};
+use crate::ui::hud::gauges::{gauge_row, spawn_icons, HudGate, RowSide};
 use crate::ui::settings::HudGauge;
 use bevy::prelude::*;
 use shared::players::game_mode::{GameMode, MAX_HEALTH};
@@ -92,29 +92,8 @@ pub fn spawn_health_bar(
             ),
         ))
         .id();
-    for index in 0..HEARTS {
-        commands.spawn((
-            ImageNode::new(container.clone()),
-            Node {
-                width: px(HEART_SIZE),
-                height: px(HEART_SIZE),
-                ..default()
-            },
-            Pickable::IGNORE,
-            ChildOf(row),
-            children![(
-                HeartFill { index },
-                ImageNode::new(full.clone()),
-                Node {
-                    position_type: PositionType::Absolute,
-                    width: percent(100.),
-                    height: percent(100.),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            )],
-        ));
-    }
+    let fills = (0..HEARTS).map(|index| HeartFill { index });
+    spawn_icons(&mut commands, row, HEART_SIZE, [container, full], fills);
 }
 
 /// Fills the hearts with the health of the local player, and shows them in survival only, while

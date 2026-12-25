@@ -376,6 +376,16 @@ pub fn sunken_border() -> BorderColor {
     }
 }
 
+/// The inset edges of a slot or a stone: dark above and left, light below and right.
+pub fn inset() -> BorderColor {
+    BorderColor {
+        top: bevel_lo(),
+        left: bevel_lo(),
+        bottom: bevel_hi(),
+        right: bevel_hi(),
+    }
+}
+
 /// The shadow that keeps a text read over any ground.
 pub fn text_shadow(offset: f32) -> TextShadow {
     TextShadow {

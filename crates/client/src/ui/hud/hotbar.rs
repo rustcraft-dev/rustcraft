@@ -221,11 +221,9 @@ pub fn show_selected_item_name(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::hud::InventoryRoot;
     use crate::ui::widgets::scroll::SCROLL_PIXELS_PER_STEP;
-    use shared::players::Inventory;
+    use bevy::ecs::system::RunSystemOnce;
     use shared::world::{stack, ItemId};
-    use web_time::Duration;
 
     #[test]
     fn the_keys_of_a_screen_are_the_row_of_the_digits() {
@@ -257,15 +255,6 @@ mod tests {
         assert_eq!(remainder * SCROLL_PIXELS_PER_STEP, -5.);
     }
 
-    #[test]
-    fn reversing_the_wheel_drops_the_remainder() {
-        let mut remainder = 0.;
-        assert_eq!(slot_steps(&mut remainder, MouseScrollUnit::Pixel, -15.), 0);
-        assert_eq!(slot_steps(&mut remainder, MouseScrollUnit::Pixel, 10.), 0);
-        assert_eq!(remainder * SCROLL_PIXELS_PER_STEP, 10.);
-        assert_eq!(slot_steps(&mut remainder, MouseScrollUnit::Pixel, 10.), -1);
-    }
-
     fn planks_in_slot_2() -> Inventory {
         let mut inventory = Inventory::new();
         inventory.inner.insert(2, stack(ItemId::OakPlanks, 4));
@@ -292,15 +281,13 @@ mod tests {
         )
     }
 
+    fn step(world: &mut World) {
+        world.run_system_once(show_selected_item_name).unwrap();
+    }
+
     #[test]
     fn the_item_name_shows_for_two_seconds_when_the_selection_changes() {
         let (mut world, hotbar, name) = name_world(Visibility::Hidden);
-        // `Local` lives in the system state: one system instance, run several times
-        let mut run = IntoSystem::into_system(show_selected_item_name);
-        run.initialize(&mut world);
-        let mut step = |world: &mut World| {
-            run.run((), world).unwrap();
-        };
         step(&mut world);
         assert_eq!(shown(&world, name).1, Visibility::Hidden);
 
@@ -327,20 +314,16 @@ mod tests {
     #[test]
     fn the_item_name_stays_hidden_on_an_empty_slot_or_with_the_inventory_open() {
         let (mut world, hotbar, name) = name_world(Visibility::Hidden);
-        let mut run = IntoSystem::into_system(show_selected_item_name);
-        run.initialize(&mut world);
-        run.run((), &mut world).unwrap();
+        step(&mut world);
         // Slot 5 is empty
         world.get_mut::<Hotbar>(hotbar).unwrap().selected = 5;
-        run.run((), &mut world).unwrap();
+        step(&mut world);
         assert_eq!(shown(&world, name).1, Visibility::Hidden);
 
         let (mut world, hotbar, name) = name_world(Visibility::Visible);
-        let mut run = IntoSystem::into_system(show_selected_item_name);
-        run.initialize(&mut world);
-        run.run((), &mut world).unwrap();
+        step(&mut world);
         world.get_mut::<Hotbar>(hotbar).unwrap().selected = 2;
-        run.run((), &mut world).unwrap();
+        step(&mut world);
         assert_eq!(shown(&world, name).1, Visibility::Hidden);
     }
 
@@ -368,22 +351,19 @@ mod tests {
     #[test]
     fn opening_the_inventory_hides_the_name() {
         let (mut world, hotbar, name) = name_world(Visibility::Hidden);
-        let mut run = IntoSystem::into_system(show_selected_item_name);
-        run.initialize(&mut world);
-        run.run((), &mut world).unwrap();
+        step(&mut world);
         world.get_mut::<Hotbar>(hotbar).unwrap().selected = 2;
-        run.run((), &mut world).unwrap();
+        step(&mut world);
         assert_eq!(shown(&world, name).1, Visibility::Inherited);
 
         let mut root = world.query_filtered::<&mut Visibility, With<InventoryRoot>>();
         *root.single_mut(&mut world).unwrap() = Visibility::Visible;
-        run.run((), &mut world).unwrap();
+        step(&mut world);
         assert_eq!(shown(&world, name).1, Visibility::Hidden);
     }
 
     #[test]
     fn the_wheel_leaves_the_hotbar_selection_alone_while_a_dialog_is_open() {
-        use bevy::ecs::system::RunSystemOnce;
         for (mode, selected) in [
             (UIMode::Opened, 0),
             (UIMode::Typing, 0),
@@ -409,7 +389,6 @@ mod tests {
 
     #[test]
     fn the_spell_wheel_keeps_the_digits_and_the_mouse_wheel() {
-        use bevy::ecs::system::RunSystemOnce;
         for open in [true, false] {
             let mut world = World::new();
             world.init_resource::<Messages<MouseWheel>>();

@@ -63,3 +63,36 @@ pub fn gauge_row(
         ChildOf(hotbar),
     )
 }
+
+/// Spawns in `row` an icon of `size` for each of `fills`: `empty`, and over it `full`, the fill.
+pub fn spawn_icons<F: Component>(
+    commands: &mut Commands,
+    row: Entity,
+    size: f32,
+    [empty, full]: [Handle<Image>; 2],
+    fills: impl Iterator<Item = F>,
+) {
+    for fill in fills {
+        commands.spawn((
+            ImageNode::new(empty.clone()),
+            Node {
+                width: px(size),
+                height: px(size),
+                ..default()
+            },
+            Pickable::IGNORE,
+            ChildOf(row),
+            children![(
+                fill,
+                ImageNode::new(full.clone()),
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: percent(100.),
+                    height: percent(100.),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            )],
+        ));
+    }
+}

@@ -23,7 +23,7 @@ use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::food::food_band;
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::inventory::bound_key;
-use crate::ui::hud::rocket_fuel::RocketFuelGauge;
+use crate::ui::hud::rocket_fuel::{fuel_tank, RocketFuelGauge, LOW};
 use crate::ui::hud::wings::FEATHER_SIZE;
 use crate::ui::hud::InventoryRoot;
 use crate::ui::theme;
@@ -31,10 +31,6 @@ use crate::visibility::shown_if;
 
 pub const JETPACK_PATH: &str = "./graphics/base_textures/items/Jetpack.png";
 
-/// The width of the upright gauge, in logical px, inside its bevel.
-const FILL_WIDTH: f32 = 4.0;
-/// Under this part of the fuel left, the gauge turns red.
-const LOW: f32 = 0.25;
 /// The colours of the fuel: a cold blue gas, lit on its left and darker on its right.
 const FUEL: Color = Color::srgb(0.45, 0.75, 0.98);
 const FUEL_HI: Color = Color::srgb(0.75, 0.9, 1.0);
@@ -131,36 +127,7 @@ pub fn spawn_jetpack_fuel_gauge(
                 },
                 Pickable::IGNORE,
             ),
-            (
-                Node {
-                    width: px(FILL_WIDTH + 2.0 * theme::bevel_width()),
-                    height: percent(100.),
-                    border: UiRect::all(px(theme::bevel_width())),
-                    // The fill empties from the top
-                    flex_direction: FlexDirection::Column,
-                    justify_content: JustifyContent::FlexEnd,
-                    ..default()
-                },
-                BackgroundColor(theme::slot()),
-                BorderColor::all(theme::bevel_lo()),
-                Pickable::IGNORE,
-                children![(
-                    JetpackFuelFill,
-                    Node {
-                        width: percent(100.),
-                        height: percent(100.),
-                        border: UiRect::horizontal(px(1.)),
-                        ..default()
-                    },
-                    BackgroundColor(FUEL),
-                    BorderColor {
-                        left: FUEL_HI,
-                        right: FUEL_LO,
-                        ..BorderColor::DEFAULT
-                    },
-                    Pickable::IGNORE,
-                )],
-            ),
+            fuel_tank(JetpackFuelFill, [FUEL, FUEL_HI, FUEL_LO]),
         ],
     ));
 }

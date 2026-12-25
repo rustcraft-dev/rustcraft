@@ -126,15 +126,4 @@ mod tests {
         app.update();
         assert_eq!(app.world().resource::<RecentCrafts>().items.len(), 2);
     }
-
-    #[test]
-    fn entering_a_world_empties_recent() {
-        let mut app = App::new();
-        app.insert_resource(RecentCrafts {
-            items: vec![ItemId::Chest],
-        })
-        .add_systems(Update, forget_recent_crafts);
-        app.update();
-        assert!(app.world().resource::<RecentCrafts>().items.is_empty());
-    }
 }

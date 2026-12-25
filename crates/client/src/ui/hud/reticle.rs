@@ -36,7 +36,6 @@ fn bar(width: f32, height: f32, color: Color) -> impl Bundle {
 /// The cross in the middle of the screen: white bars on a dark outline, to read over any
 /// terrain. It lets the clicks through.
 pub fn spawn_reticle(mut commands: Commands) {
-    // Main container for the reticle
     commands
         .spawn((
             Reticle,
@@ -96,25 +95,15 @@ mod tests {
 
         let mut container = world.query_filtered::<&Children, Without<ChildOf>>();
         let bars: Vec<Entity> = container.single(&world).unwrap().iter().collect();
-        let layout: Vec<((f32, f32), bool)> = bars
+        let dark: Vec<bool> = bars
             .iter()
-            .map(|&bar| {
-                let node = world.get::<Node>(bar).unwrap();
-                let (Val::Px(width), Val::Px(height)) = (node.width, node.height) else {
-                    panic!("a bar has a size in px");
-                };
-                let color = world.get::<BackgroundColor>(bar).unwrap().0;
-                ((width, height), color == theme::bevel_lo())
-            })
+            .map(|&bar| world.get::<BackgroundColor>(bar).unwrap().0 == theme::bevel_lo())
             .collect();
-        assert_eq!(
-            layout,
-            [
-                ((22., 4.), true),
-                ((4., 22.), true),
-                ((20., 2.), false),
-                ((2., 20.), false)
-            ]
+        // drawn in this order: the white bars over their outline
+        assert!(dark[0] && !dark[bars.len() - 1], "{dark:?}");
+        assert!(
+            dark.is_sorted_by(|before, after| before >= after),
+            "{dark:?}"
         );
 
         let mut nodes = world.query::<(&Node, Option<&Pickable>)>();

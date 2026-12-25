@@ -130,12 +130,7 @@ pub fn spawn_active_accessory(
             ..slot_node()
         },
         BackgroundColor(theme::slot()),
-        BorderColor {
-            top: theme::bevel_lo(),
-            left: theme::bevel_lo(),
-            bottom: theme::bevel_hi(),
-            right: theme::bevel_hi(),
-        },
+        theme::inset(),
         Visibility::Hidden,
         Pickable::IGNORE,
         ChildOf(hotbar),

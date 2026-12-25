@@ -45,7 +45,7 @@ const HANDLE_WIDTH: f32 = 34.0;
 const HANDLE_TITLE_LENGTH: f32 = 48.0;
 
 /// A text in the game font.
-fn label(text: &str, font: &Handle<Font>, size: f32, color: Color) -> impl Bundle {
+pub(crate) fn label(text: &str, font: &Handle<Font>, size: f32, color: Color) -> impl Bundle {
     (
         Text::new(text),
         TextFont {
@@ -60,7 +60,7 @@ fn label(text: &str, font: &Handle<Font>, size: f32, color: Color) -> impl Bundl
 
 /// A text to read in the browser (a name, a note, a hint), in the text font: the
 /// titles, the chips and the figures keep the display font of `label`.
-fn prose(text: &str, font: &Handle<Font>, size: f32, color: Color) -> impl Bundle {
+pub(super) fn prose(text: &str, font: &Handle<Font>, size: f32, color: Color) -> impl Bundle {
     (
         Text::new(text),
         crate::ui::fonts::reading_font(font, size),
@@ -69,8 +69,8 @@ fn prose(text: &str, font: &Handle<Font>, size: f32, color: Color) -> impl Bundl
     )
 }
 
-/// The icon of the catalog slot of `item`, on its sprite of the items atlas.
-fn icon(atlas: &AtlasWrapper, item: ItemId) -> ImageNode {
+/// The icon of `item`, on its sprite of the items atlas.
+pub(super) fn icon(atlas: &AtlasWrapper, item: ItemId) -> ImageNode {
     ImageNode::from_atlas_image(
         atlas.texture.clone(),
         atlas.sprite(&format!("{item:?}")).unwrap_or_default(),
@@ -147,8 +147,22 @@ pub fn setup_item_browser(
     spawn_handle(&mut commands, *bottom, &font, &glyph_font);
     spawn_search_field(&mut commands, panel, &state, &font, &glyph_font);
     spawn_chips(&mut commands, panel, &state, &font);
-    spawn_bookmark_bar(&mut commands, panel, &font);
-    spawn_recent_bar(&mut commands, panel, &font);
+    spawn_shelf_bar(
+        &mut commands,
+        panel,
+        &font,
+        tr(BOOKMARKS_LABEL),
+        BookmarkBar,
+        BookmarkRow,
+    );
+    spawn_shelf_bar(
+        &mut commands,
+        panel,
+        &font,
+        tr(RECENT_LABEL),
+        RecentBar,
+        RecentRow,
+    );
     spawn_grid(&mut commands, panel, &font);
     spawn_recipe_panel(&mut commands, panel, atlas, &font, &glyph_font);
 
@@ -408,75 +422,37 @@ fn spawn_chips(
     for category in chips {
         let name = category.map_or(tr("browser.all"), crate::i18n::category_name);
         commands
-            .spawn((
-                // the widget before the label: its `Role::Button` must win over the label's node
-                UiButton,
-                AccessibleLabel::new(name),
-                CategoryChip(category),
-                TabIndex(0),
-                FocusRing,
-                Hovered::default(),
-                Node {
-                    flex_shrink: 0.0,
-                    padding: UiRect::axes(px(theme::space_xs()), px(CHIP_PADDING_Y)),
-                    border: UiRect::all(px(theme::bevel_width())),
-                    ..default()
-                },
-                BackgroundColor(theme::raise()),
-                theme::panel_border(),
-                ChildOf(row),
-                children![label(name, font, theme::font_s(), theme::muted())],
-            ))
+            .spawn((CategoryChip(category), chip(name, font), ChildOf(row)))
             .observe(choose_category);
     }
     commands
-        .spawn((
-            // the widget before the label: its `Role::Button` must win over the label's node
-            UiButton,
-            AccessibleLabel::new(crate::i18n::tr(CRAFTABLE_CHIP)),
-            CraftableChip,
-            TabIndex(0),
-            FocusRing,
-            Hovered::default(),
-            Node {
-                flex_shrink: 0.0,
-                padding: UiRect::axes(px(theme::space_xs()), px(CHIP_PADDING_Y)),
-                border: UiRect::all(px(theme::bevel_width())),
-                ..default()
-            },
-            BackgroundColor(theme::raise()),
-            theme::panel_border(),
-            ChildOf(row),
-            children![label(
-                crate::i18n::tr(CRAFTABLE_CHIP),
-                font,
-                theme::font_s(),
-                theme::muted()
-            )],
-        ))
+        .spawn((CraftableChip, chip(tr(CRAFTABLE_CHIP), font), ChildOf(row)))
         .observe(toggle_craftable);
     let pack = pack_label(state.pack.as_deref());
     commands
-        .spawn((
-            // the widget before the label: its `Role::Button` must win over the label's node
-            UiButton,
-            AccessibleLabel::new(pack.clone()),
-            PackChip,
-            TabIndex(0),
-            FocusRing,
-            Hovered::default(),
-            Node {
-                flex_shrink: 0.0,
-                padding: UiRect::axes(px(theme::space_xs()), px(CHIP_PADDING_Y)),
-                border: UiRect::all(px(theme::bevel_width())),
-                ..default()
-            },
-            BackgroundColor(theme::raise()),
-            theme::panel_border(),
-            ChildOf(row),
-            children![label(&pack, font, theme::font_s(), theme::muted())],
-        ))
+        .spawn((PackChip, chip(&pack, font), ChildOf(row)))
         .observe(cycle_pack);
+}
+
+/// A chip called `name`.
+fn chip(name: &str, font: &Handle<Font>) -> impl Bundle {
+    (
+        // the widget before the label: its `Role::Button` must win over the label's node
+        UiButton,
+        AccessibleLabel::new(name),
+        TabIndex(0),
+        FocusRing,
+        Hovered::default(),
+        Node {
+            flex_shrink: 0.0,
+            padding: UiRect::axes(px(theme::space_xs()), px(CHIP_PADDING_Y)),
+            border: UiRect::all(px(theme::bevel_width())),
+            ..default()
+        },
+        BackgroundColor(theme::raise()),
+        theme::panel_border(),
+        children![label(name, font, theme::font_s(), theme::muted())],
+    )
 }
 
 /// The slot of `item` in the catalog, in `parent`: the grid or the row of bookmarks. Its tooltip
@@ -492,7 +468,7 @@ pub(super) fn spawn_catalog_slot(
         .spawn((
             CatalogSlot(item),
             Tooltip {
-                title: name.clone(),
+                title: name.to_string(),
                 about: crate::i18n::item_summary(item)
                     .unwrap_or_default()
                     .to_string(),
@@ -500,7 +476,7 @@ pub(super) fn spawn_catalog_slot(
                 note: String::new(),
                 hint: item_keys_hint(false),
             },
-            icon_slot(&name, icon(atlas, item)),
+            icon_slot(name, icon(atlas, item)),
             ChildOf(parent),
         ))
         // after the icon: drawn over it
@@ -521,31 +497,6 @@ pub(super) fn spawn_catalog_slot(
             Pickable::IGNORE,
         ))
         .id()
-}
-
-/// The bookmarks, hidden until there is one: a label over a row of slots, which wraps as the
-/// chips do. `show_shelf` fills the row.
-fn spawn_bookmark_bar(commands: &mut Commands, panel: Entity, font: &Handle<Font>) {
-    spawn_shelf_bar(
-        commands,
-        panel,
-        font,
-        crate::i18n::tr(BOOKMARKS_LABEL),
-        BookmarkBar,
-        BookmarkRow,
-    );
-}
-
-/// The recent crafts, under the bookmarks, hidden until there is one, as the bookmarks.
-fn spawn_recent_bar(commands: &mut Commands, panel: Entity, font: &Handle<Font>) {
-    spawn_shelf_bar(
-        commands,
-        panel,
-        font,
-        crate::i18n::tr(RECENT_LABEL),
-        RecentBar,
-        RecentRow,
-    );
 }
 
 /// A shelf of the catalog named `name`, hidden: `bar`, a label over `row`, which wraps.

@@ -88,7 +88,7 @@ pub fn station_label(recipe: &RecipeView) -> &'static str {
 /// The name of `ingredient`: its item's, or its family's, as in `Missing 3 Planks`.
 pub fn ingredient_name(ingredient: Ingredient) -> String {
     match ingredient {
-        Ingredient::Item(item) => item_name(item),
+        Ingredient::Item(item) => item_name(item).to_string(),
         Ingredient::Tag(tag) => crate::i18n::tag_name(tag).to_string(),
     }
 }
@@ -96,7 +96,7 @@ pub fn ingredient_name(ingredient: Ingredient) -> String {
 /// The name of a cell of `ingredient` on a card: its item's, or `Any` and its family's.
 pub fn ingredient_label(ingredient: Ingredient) -> String {
     match ingredient {
-        Ingredient::Item(item) => item_name(item),
+        Ingredient::Item(item) => item_name(item).to_string(),
         Ingredient::Tag(tag) => trf("browser.any", &[("tag", &crate::i18n::tag_name(tag))]),
     }
 }
@@ -120,20 +120,24 @@ pub fn recipe_problem(
     if !recipe.fits(grid_size) {
         return Some(tr("browser.needs_table").to_string());
     }
-    // The chest or the furnace takes the place of the crafting grid in the panel
+    grid_replaced(inventory).map(|key| tr(key).to_string())
+}
+
+/// Why a recipe cannot fill the grid while another block takes its place in the panel, by its
+/// lang key: `None` while the grid is there.
+pub fn grid_replaced(inventory: &Inventory) -> Option<&'static str> {
     if inventory.has_chest_open() {
-        return Some(crate::i18n::tr(NOT_BESIDE_A_CHEST).to_string());
+        Some("browser.not_beside_chest")
+    } else if inventory.open_engraver.is_some() {
+        Some("browser.not_beside_engraving")
+    } else if inventory.open_anvil.is_some() {
+        Some("browser.not_beside_anvil")
+    } else {
+        inventory
+            .open_furnace
+            .is_some()
+            .then_some("browser.not_beside_furnace")
     }
-    if inventory.open_engraver.is_some() {
-        return Some(crate::i18n::tr(NOT_BESIDE_AN_ENGRAVING_TABLE).to_string());
-    }
-    if inventory.open_anvil.is_some() {
-        return Some(crate::i18n::tr(NOT_BESIDE_AN_ANVIL).to_string());
-    }
-    inventory
-        .open_furnace
-        .is_some()
-        .then(|| crate::i18n::tr(NOT_BESIDE_A_FURNACE).to_string())
 }
 
 /// What `+ Fill grid` does on a card: fill the grid with its recipe, or lay a ghost of it.
@@ -156,21 +160,9 @@ pub fn fill_button(
     }
     let only_missing = !missing(inventory, recipe).is_empty()
         && recipe.fits(grid_size)
-        && !inventory.has_chest_open()
-        && inventory.open_furnace.is_none()
-        && inventory.open_engraver.is_none()
-        && inventory.open_anvil.is_none();
+        && grid_replaced(inventory).is_none();
     only_missing.then_some(FillButton::Ghost)
 }
-
-/// Why a recipe cannot fill the grid while an engraving table is open.
-pub const NOT_BESIDE_AN_ENGRAVING_TABLE: &str = "browser.not_beside_engraving";
-/// Why a recipe cannot fill the grid while an anvil is open.
-pub const NOT_BESIDE_AN_ANVIL: &str = "browser.not_beside_anvil";
-/// Why a recipe cannot fill the grid while a chest is open.
-pub const NOT_BESIDE_A_CHEST: &str = "browser.not_beside_chest";
-/// Why a recipe cannot fill the grid while a furnace is open.
-pub const NOT_BESIDE_A_FURNACE: &str = "browser.not_beside_furnace";
 
 /// A card of the view: a recipe of the crafting grid, or one of the furnace.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -352,16 +344,19 @@ fn uses_sentence(uses: usize) -> String {
     }
 }
 
-/// What the view says when it has no recipe to show.
-pub fn empty_view_message(view: ItemView) -> String {
+/// What the view says when it has no recipe to show, in a world with the modules of `features`.
+pub fn empty_view_message(view: ItemView, features: Option<&shared::ActiveFeatures>) -> String {
     let name = item_name(view.item);
     match view.tab {
         RecipeTab::Recipes => {
             let uses = uses_sentence(
-                cards_of(ItemView {
-                    tab: RecipeTab::Uses,
-                    ..view
-                })
+                cards_shown(
+                    ItemView {
+                        tab: RecipeTab::Uses,
+                        ..view
+                    },
+                    features,
+                )
                 .len(),
             );
             trf("browser.gathered", &[("name", &name), ("uses", &uses)])
@@ -680,33 +675,56 @@ mod tests {
         assert_eq!(card_label(&fuel), "Coal as fuel");
     }
 
+    /// The bug: an item said to go into the recipes of modules the world has off, which its uses
+    /// do not show.
+    #[test]
+    fn an_item_goes_into_the_recipes_of_the_world_only() {
+        let all = shared::ActiveFeatures::all_default();
+        let core_only = shared::ActiveFeatures {
+            enabled_modules: Default::default(),
+            enabled_packs: Default::default(),
+            ..all.clone()
+        };
+        let uses =
+            |features| cards_shown(view(ItemId::OakLog, RecipeTab::Uses), Some(features)).len();
+        assert!(uses(&core_only) < uses(&all));
+        for features in [&all, &core_only] {
+            let message =
+                empty_view_message(view(ItemId::OakLog, RecipeTab::Recipes), Some(features));
+            assert!(
+                message.ends_with(&uses_sentence(uses(features))),
+                "{message}"
+            );
+        }
+    }
+
     #[test]
     fn an_item_without_recipe_or_use_says_so() {
         // Its uses count its smelting and its burning
         let uses = cards_of(view(ItemId::Cobblestone, RecipeTab::Uses)).len();
         assert!(uses > 1);
         assert_eq!(
-            empty_view_message(view(ItemId::Cobblestone, RecipeTab::Recipes)),
+            empty_view_message(view(ItemId::Cobblestone, RecipeTab::Recipes), None),
             format!("Cobblestone is gathered, not crafted. It goes into {uses} recipes: see Uses.")
         );
         assert_eq!(
-            empty_view_message(view(ItemId::IronOre, RecipeTab::Recipes)),
+            empty_view_message(view(ItemId::IronOre, RecipeTab::Recipes), None),
             "Iron Ore is gathered, not crafted. It goes into 1 recipe: see Uses."
         );
         assert_eq!(
-            empty_view_message(view(ItemId::SpruceLog, RecipeTab::Recipes)),
+            empty_view_message(view(ItemId::SpruceLog, RecipeTab::Recipes), None),
             "Spruce Log is gathered, not crafted. It goes into 4 recipes: see Uses."
         );
         assert_eq!(
-            empty_view_message(view(ItemId::Bedrock, RecipeTab::Recipes)),
+            empty_view_message(view(ItemId::Bedrock, RecipeTab::Recipes), None),
             "Bedrock is gathered, not crafted."
         );
         assert_eq!(
-            empty_view_message(view(ItemId::Bedrock, RecipeTab::Uses)),
+            empty_view_message(view(ItemId::Bedrock, RecipeTab::Uses), None),
             "No recipe uses Bedrock yet."
         );
         assert_eq!(
-            empty_view_message(view(ItemId::StoneSword, RecipeTab::Uses)),
+            empty_view_message(view(ItemId::StoneSword, RecipeTab::Uses), None),
             "No recipe uses Stone Sword yet."
         );
         // A plural once there are more

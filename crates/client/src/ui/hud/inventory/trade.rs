@@ -17,10 +17,12 @@ use shared::world::{ItemId, MobId, TradeView};
 use super::setup::icon;
 use super::{item_name, InventoryRoot, TradeGrid};
 use crate::network::SendGameMessageExtension;
+use crate::ui::hud::item_browser::label;
 use crate::ui::hud::UIMode;
 use crate::ui::theme;
-use crate::ui::widgets::button::{ButtonVariant, ThemedButton};
+use crate::ui::widgets::button::{set_disabled, ButtonVariant, ThemedButton};
 use crate::ui::widgets::focus::FocusRing;
+use crate::ui::widgets::set_display;
 use crate::ui::widgets::slot::{
     count_label, slot_count, slot_icon, slot_node, SlotCount, SlotIcon, ICON_SIZE,
 };
@@ -65,18 +67,7 @@ pub(super) fn spawn_trade_grid(
     font: &Handle<Font>,
     assets: &AssetServer,
 ) {
-    let text = |text: &str| {
-        (
-            Text::new(text),
-            TextFont {
-                font: font.clone().into(),
-                font_size: px(theme::font_s()).into(),
-                ..default()
-            },
-            TextColor(theme::muted()),
-            Pickable::IGNORE,
-        )
-    };
+    let text = |text: &str| label(text, font, theme::font_s(), theme::muted());
     parent
         .spawn((
             TradeGrid,
@@ -114,12 +105,7 @@ pub(super) fn spawn_trade_grid(
                         (
                             slot_node(),
                             BackgroundColor(theme::slot()),
-                            BorderColor {
-                                top: theme::bevel_lo(),
-                                left: theme::bevel_lo(),
-                                bottom: theme::bevel_hi(),
-                                right: theme::bevel_hi(),
-                            },
+                            theme::inset(),
                             Pickable::IGNORE,
                         )
                     };
@@ -260,6 +246,7 @@ pub fn display_trade(
         &mut Tooltip,
         &AccessibleLabel,
         Has<InteractionDisabled>,
+        &mut Node,
         &Children,
     )>,
     sides: Query<(&TradeSide, &Children)>,
@@ -269,7 +256,7 @@ pub fn display_trade(
     mut directions: Query<&mut Visibility, With<DirectionsIcon>>,
     mut commands: Commands,
 ) {
-    for (entity, &TradeOffer(index), mut tab, mut tooltip, label, disabled, children) in
+    for (entity, &TradeOffer(index), mut tab, mut tooltip, label, disabled, mut node, children) in
         &mut buttons
     {
         let own = trade.0.as_ref().is_some_and(|trade| !trade.own.is_empty());
@@ -277,6 +264,8 @@ pub fn display_trade(
             let offer = trade.offers().get(index).copied()?;
             Some((offer, trade.left.get(index).copied().unwrap_or(0)))
         });
+        // a merchant of a mod may have fewer offers than there are buttons
+        set_display(&mut node, offer.is_some());
         let Some((offer, left)) = offer else {
             tab.set_if_neq(TabIndex(-1));
             tooltip.set_if_neq(Tooltip::default());
@@ -291,13 +280,7 @@ pub fn display_trade(
         } else {
             offer.applied_to(&inventory).err()
         };
-        if refusal.is_some() != disabled {
-            if disabled {
-                commands.entity(entity).remove::<InteractionDisabled>();
-            } else {
-                commands.entity(entity).insert(InteractionDisabled);
-            }
-        }
+        set_disabled(&mut commands, entity, disabled, refusal.is_some());
         let title = match offer.goods {
             Goods::Items(item, nb) => counted((item, nb)),
             Goods::Directions => crate::i18n::tr(DIRECTIONS_TITLE).to_string(),

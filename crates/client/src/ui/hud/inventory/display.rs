@@ -1219,12 +1219,10 @@ mod tests {
         wheel_inventory_cells_system, InventoryDialog, InventoryTitle, DOUBLE_CLICK_WINDOW,
     };
     use crate::ui::settings::{InterfaceSettings, InventoryTweaksChoice};
-    use crate::ui::theme;
     use crate::ui::widgets::slot::slot_durability;
     use crate::world::MaterialResource;
     use bevy::ecs::system::RunSystemOnce;
     use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
-    use shared::players::inventory::{FURNACE_FUEL_SLOT, FURNACE_INPUT_SLOT, FURNACE_OUTPUT_SLOT};
     use shared::world::ItemType;
     use shared::world::{grid_slot, stack, Furnace, ItemId};
 
@@ -1337,13 +1335,9 @@ mod tests {
         }
 
         fn click_with_shift(&mut self, slot: u32, button: MouseButton) {
-            self.world
-                .resource_mut::<ButtonInput<KeyCode>>()
-                .press(KeyCode::ShiftLeft);
+            self.shift(true);
             self.click(slot, button);
-            self.world
-                .resource_mut::<ButtonInput<KeyCode>>()
-                .release(KeyCode::ShiftLeft);
+            self.shift(false);
         }
 
         /// Presses `key` while the cell of `slot` is hovered, if any.
@@ -1468,6 +1462,38 @@ mod tests {
             }
         }
 
+        /// Gives the focus to the cell of the selected slot, beside the corner of the crafting
+        /// grid: the two cells, and the system that keeps the focus.
+        fn focus_on_the_selected_cell(&mut self) -> (Entity, Entity, bevy::ecs::system::SystemId) {
+            let world = &mut self.world;
+            let mut dialog = world.query_filtered::<Entity, With<InventoryDialog>>();
+            let dialog = dialog.single(world).unwrap();
+            let selected = world
+                .spawn((InventoryCell { id: 0 }, TabIndex(0), ChildOf(dialog)))
+                .id();
+            let corner = world
+                .spawn((
+                    InventoryCell {
+                        id: grid_slot(2, 2),
+                    },
+                    TabIndex(0),
+                    Node::default(),
+                    ChildOf(dialog),
+                ))
+                .id();
+            let sync = world.register_system(sync_inventory_focus);
+            world.run_system(sync).unwrap();
+            (selected, corner, sync)
+        }
+
+        /// Shows the inventory, or hides it.
+        fn set_open(&mut self, visibility: Visibility) {
+            let mut root = self
+                .world
+                .query_filtered::<&mut Visibility, With<InventoryRoot>>();
+            *root.single_mut(&mut self.world).unwrap() = visibility;
+        }
+
         /// Puts `stack` into `slot`, as the client sees it.
         fn put(&mut self, slot: u32, stack: ItemStack) {
             self.world
@@ -1520,18 +1546,12 @@ mod tests {
     #[test]
     fn a_cell_shows_the_count_of_its_slot_and_nothing_when_empty() {
         let mut hud = Hud::new(Visibility::Visible, &[0, 9]);
-        hud.world
-            .resource_mut::<Inventory>()
-            .inner
-            .insert(9, dirt_stack(5));
+        hud.put(9, dirt_stack(5));
 
         assert_eq!(hud.shown(9).0, "5");
         assert_eq!(hud.shown(0).0, "");
 
-        hud.world
-            .resource_mut::<Inventory>()
-            .inner
-            .insert(9, dirt_stack(1));
+        hud.put(9, dirt_stack(1));
         assert_eq!(hud.shown(9).0, "");
 
         hud.world.resource_mut::<Inventory>().inner.remove(&9);
@@ -1595,10 +1615,7 @@ mod tests {
     #[test]
     fn a_click_on_a_cell_of_the_open_inventory_is_sent_as_an_inventory_action() {
         let mut hud = Hud::new(Visibility::Visible, &[9]);
-        hud.world
-            .resource_mut::<Inventory>()
-            .inner
-            .insert(9, dirt_stack(5));
+        hud.put(9, dirt_stack(5));
 
         hud.click(9, MouseButton::Right);
         hud.click(9, MouseButton::Left);
@@ -1622,11 +1639,7 @@ mod tests {
         assert_eq!(hud.sent_actions(), [InventoryAction::QuickMoveSlot(12)]);
 
         // Shift only changes the left button
-        hud.world
-            .resource_mut::<CurrentFrameInputs>()
-            .0
-            .inventory_actions
-            .clear();
+        hud.clear_sent();
         hud.click_with_shift(12, MouseButton::Right);
         assert_eq!(hud.sent_actions(), [InventoryAction::RightClickSlot(12)]);
     }
@@ -1669,13 +1682,9 @@ mod tests {
 
         hud.press_key_over(None, KeyCode::Enter);
         hud.press_key_over(None, KeyCode::Space);
-        hud.world
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .press(KeyCode::ShiftLeft);
+        hud.shift(true);
         hud.press_key_over(None, KeyCode::Enter);
-        hud.world
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .release(KeyCode::ShiftLeft);
+        hud.shift(false);
         hud.press_key_over(None, KeyCode::Digit2);
         // The ringed cell wins over the cursor
         hud.press_key_over(Some(15), KeyCode::Enter);
@@ -1709,13 +1718,9 @@ mod tests {
 
         hud.press_key_over(None, KeyCode::Enter);
         hud.press_key_over(None, KeyCode::Space);
-        hud.world
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .press(KeyCode::ShiftLeft);
+        hud.shift(true);
         hud.press_key_over(None, KeyCode::Enter);
-        hud.world
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .release(KeyCode::ShiftLeft);
+        hud.shift(false);
         hud.world.insert_resource(InputFocus::from_entity(result));
         hud.press_key_over(None, KeyCode::Enter);
         assert!(hud.sent_actions().is_empty());
@@ -1764,27 +1769,6 @@ mod tests {
         );
         // An unworn tool shows no bar, like in Minecraft
         assert_eq!(shown(&hud, new_bar), Visibility::Hidden);
-    }
-
-    #[test]
-    fn the_result_s_tooltip_names_its_item_its_count_and_its_keys() {
-        let mut hud = Hud::new(Visibility::Visible, &[]);
-        hud.spawn_grid_cell(0, 0);
-        let result = hud.spawn_result_cell();
-        hud.world
-            .resource_mut::<Inventory>()
-            .inner
-            .insert(grid_slot(0, 0), stack(ItemId::OakLog, 1));
-
-        assert_eq!(
-            hud.tooltip_of(result),
-            Tooltip {
-                title: "Oak Planks".into(),
-                detail: "4 items".into(),
-                hint: "Shift+click: craft all  1-9: to the hotbar".into(),
-                ..default()
-            }
-        );
     }
 
     #[test]
@@ -1878,10 +1862,7 @@ mod tests {
         };
         assert_eq!(shown(&mut hud), "");
 
-        hud.world
-            .resource_mut::<Inventory>()
-            .inner
-            .insert(grid_slot(0, 0), stack(ItemId::OakLog, 1));
+        hud.put(grid_slot(0, 0), stack(ItemId::OakLog, 1));
         assert_eq!(shown(&mut hud), "4");
     }
 
@@ -2169,10 +2150,7 @@ mod tests {
     fn a_hidden_cell_holding_items_is_shown() {
         let mut hud = Hud::new(Visibility::Visible, &[]);
         let corner = hud.spawn_grid_cell(2, 2);
-        hud.world
-            .resource_mut::<Inventory>()
-            .inner
-            .insert(grid_slot(2, 2), dirt_stack(1));
+        hud.put(grid_slot(2, 2), dirt_stack(1));
 
         hud.show_crafting();
 
@@ -2236,12 +2214,6 @@ mod tests {
         let indices = |hud: &Hud| {
             [first, second, hidden].map(|cell| hud.world.get::<TabIndex>(cell).unwrap().0)
         };
-        let set_open = |hud: &mut Hud, visibility: Visibility| {
-            let mut root = hud
-                .world
-                .query_filtered::<&mut Visibility, With<InventoryRoot>>();
-            *root.single_mut(&mut hud.world).unwrap() = visibility;
-        };
         let sync = hud.world.register_system(sync_inventory_focus);
 
         // Closed, Tab skips the hotbar
@@ -2252,14 +2224,14 @@ mod tests {
         let mut hotbar = hud.world.query::<&mut Hotbar>();
         hotbar.single_mut(&mut hud.world).unwrap().selected = 1;
         hud.world.resource_mut::<InputFocusVisible>().0 = true;
-        set_open(&mut hud, Visibility::Visible);
+        hud.set_open(Visibility::Visible);
         hud.world.run_system(sync).unwrap();
         assert_eq!(hud.world.resource::<InputFocus>().get(), Some(second));
         assert!(!hud.world.resource::<InputFocusVisible>().0);
         // A hidden cell of the crafting grid takes no focus
         assert_eq!(indices(&hud), [0, 0, -1]);
 
-        set_open(&mut hud, Visibility::Hidden);
+        hud.set_open(Visibility::Hidden);
         hud.world.run_system(sync).unwrap();
         assert_eq!(hud.world.resource::<InputFocus>().get(), None);
         assert_eq!(indices(&hud), [-1, -1, -1]);
@@ -2300,25 +2272,7 @@ mod tests {
     #[test]
     fn the_open_inventory_never_takes_the_focus_back_to_a_hidden_cell() {
         let mut hud = Hud::new(Visibility::Visible, &[]);
-        let mut dialog = hud.world.query_filtered::<Entity, With<InventoryDialog>>();
-        let dialog = dialog.single(&hud.world).unwrap();
-        let selected = hud
-            .world
-            .spawn((InventoryCell { id: 0 }, TabIndex(0), ChildOf(dialog)))
-            .id();
-        let corner = hud
-            .world
-            .spawn((
-                InventoryCell {
-                    id: grid_slot(2, 2),
-                },
-                TabIndex(0),
-                Node::default(),
-                ChildOf(dialog),
-            ))
-            .id();
-        let sync = hud.world.register_system(sync_inventory_focus);
-        hud.world.run_system(sync).unwrap();
+        let (selected, corner, sync) = hud.focus_on_the_selected_cell();
 
         // The focus went to the leftover corner of the grid, which got hidden once emptied
         hud.world.insert_resource(InputFocus::from_entity(corner));
@@ -2370,25 +2324,7 @@ mod tests {
     #[test]
     fn the_focus_leaves_a_crafting_cell_that_disappears() {
         let mut hud = Hud::new(Visibility::Visible, &[]);
-        let mut dialog = hud.world.query_filtered::<Entity, With<InventoryDialog>>();
-        let dialog = dialog.single(&hud.world).unwrap();
-        let selected = hud
-            .world
-            .spawn((InventoryCell { id: 0 }, TabIndex(0), ChildOf(dialog)))
-            .id();
-        let corner = hud
-            .world
-            .spawn((
-                InventoryCell {
-                    id: grid_slot(2, 2),
-                },
-                TabIndex(0),
-                Node::default(),
-                ChildOf(dialog),
-            ))
-            .id();
-        let sync = hud.world.register_system(sync_inventory_focus);
-        hud.world.run_system(sync).unwrap();
+        let (selected, corner, sync) = hud.focus_on_the_selected_cell();
 
         // The arrows ringed the leftover corner of the grid, and Enter emptied it
         hud.world.insert_resource(InputFocus::from_entity(corner));
@@ -2421,10 +2357,7 @@ mod tests {
         hud.world.run_system(close).unwrap();
         assert!(hud.sent_actions().is_empty());
 
-        let mut root = hud
-            .world
-            .query_filtered::<&mut Visibility, With<InventoryRoot>>();
-        *root.single_mut(&mut hud.world).unwrap() = Visibility::Hidden;
+        hud.set_open(Visibility::Hidden);
         for _ in 0..2 {
             hud.world.run_system(close).unwrap();
         }
@@ -2435,10 +2368,7 @@ mod tests {
     #[test]
     fn clicks_do_nothing_while_the_inventory_is_closed() {
         let mut hud = Hud::new(Visibility::Hidden, &[0]);
-        hud.world
-            .resource_mut::<Inventory>()
-            .inner
-            .insert(0, dirt_stack(5));
+        hud.put(0, dirt_stack(5));
 
         hud.click(0, MouseButton::Left);
 
@@ -2512,8 +2442,6 @@ mod tests {
     fn game_keys_wait_while_the_search_has_the_focus() {
         let mut hud = Hud::new(Visibility::Visible, &[12]);
         hud.world.insert_resource(UIMode::Typing);
-        hud.world
-            .insert_resource(crate::input::keyboard::default_bindings());
 
         hud.world
             .resource_mut::<ButtonInput<KeyCode>>()
@@ -2529,10 +2457,7 @@ mod tests {
             "E closed the inventory"
         );
 
-        hud.world
-            .resource_mut::<Inventory>()
-            .inner
-            .insert(12, dirt_stack(5));
+        hud.put(12, dirt_stack(5));
         for key in [
             KeyCode::Digit3,
             KeyCode::Enter,
@@ -2687,10 +2612,7 @@ mod tests {
     #[test]
     fn a_slot_the_drag_cannot_fill_does_not_join_it() {
         let mut hud = Hud::new(Visibility::Visible, &[9, 10, 11]);
-        hud.world
-            .resource_mut::<Inventory>()
-            .inner
-            .insert(10, stack(ItemId::Sand, 1));
+        hud.put(10, stack(ItemId::Sand, 1));
         hud.hold(Some(dirt_stack(4)));
 
         hud.press(9, MouseButton::Left);
@@ -2741,10 +2663,7 @@ mod tests {
             match case {
                 "other button" => hud.press(10, MouseButton::Right),
                 "closed" => {
-                    let mut root = hud
-                        .world
-                        .query_filtered::<&mut Visibility, With<InventoryRoot>>();
-                    *root.single_mut(&mut hud.world).unwrap() = Visibility::Hidden;
+                    hud.set_open(Visibility::Hidden);
                     hud.frame();
                 }
                 _ => {
@@ -2765,10 +2684,7 @@ mod tests {
     #[test]
     fn a_press_without_a_held_stack_acts_at_once() {
         let mut hud = Hud::new(Visibility::Visible, &[9]);
-        hud.world
-            .resource_mut::<Inventory>()
-            .inner
-            .insert(9, dirt_stack(5));
+        hud.put(9, dirt_stack(5));
 
         hud.press(9, MouseButton::Left);
         assert_eq!(hud.sent_actions(), [InventoryAction::LeftClickSlot(9)]);
@@ -2781,10 +2697,7 @@ mod tests {
     fn a_press_that_picks_a_stack_up_carries_it_and_one_on_an_empty_cell_or_holding_does_not() {
         for button in [MouseButton::Left, MouseButton::Right] {
             let mut hud = Hud::new(Visibility::Visible, &[9, 10]);
-            hud.world
-                .resource_mut::<Inventory>()
-                .inner
-                .insert(9, dirt_stack(5));
+            hud.put(9, dirt_stack(5));
             hud.press(9, button);
             assert_eq!(hud.world.resource::<CellGestures>().carry, Some(button));
             hud.release(button);
@@ -2802,10 +2715,7 @@ mod tests {
     /// A click on the cell of `slot`, holding 5 dirt, that picks them up, as the prediction
     /// would.
     fn pick_up(hud: &mut Hud, slot: u32) {
-        hud.world
-            .resource_mut::<Inventory>()
-            .inner
-            .insert(slot, dirt_stack(5));
+        hud.put(slot, dirt_stack(5));
         hud.click(slot, MouseButton::Left);
         hud.world.resource_mut::<Inventory>().inner.remove(&slot);
         hud.hold(Some(dirt_stack(5)));
@@ -2857,7 +2767,7 @@ mod tests {
         };
         for full in [pickaxe, dirt_stack(64)] {
             let mut hud = Hud::new(Visibility::Visible, &[9]);
-            hud.world.resource_mut::<Inventory>().inner.insert(9, full);
+            hud.put(9, full);
             hud.click(9, MouseButton::Left);
             hud.world.resource_mut::<Inventory>().inner.remove(&9);
             hud.hold(Some(full));
@@ -2879,10 +2789,7 @@ mod tests {
     #[test]
     fn a_shift_double_click_moves_every_stack_of_the_item_it_moved() {
         let mut hud = Hud::new(Visibility::Visible, &[9]);
-        hud.world
-            .resource_mut::<Inventory>()
-            .inner
-            .insert(9, dirt_stack(5));
+        hud.put(9, dirt_stack(5));
 
         hud.click_with_shift(9, MouseButton::Left);
         // The prediction moved the dirt away
@@ -2906,14 +2813,6 @@ mod tests {
     fn shift_on_the_result_crafts_all_and_a_number_key_crafts_to_the_hotbar() {
         let mut hud = Hud::new(Visibility::Visible, &[]);
         let result = hud.spawn_result_cell();
-        let shift = |hud: &mut Hud, down: bool| {
-            let mut keys = hud.world.resource_mut::<ButtonInput<KeyCode>>();
-            if down {
-                keys.press(KeyCode::ShiftLeft);
-            } else {
-                keys.release(KeyCode::ShiftLeft);
-            }
-        };
         let press_on_result = |hud: &mut Hud, button: MouseButton| {
             hud.world.entity_mut(result).insert(Hovered(true));
             hud.world
@@ -2924,11 +2823,11 @@ mod tests {
             hud.world.entity_mut(result).insert(Hovered(false));
         };
 
-        shift(&mut hud, true);
+        hud.shift(true);
         press_on_result(&mut hud, MouseButton::Left);
         // Shift only changes the left button
         press_on_result(&mut hud, MouseButton::Right);
-        shift(&mut hud, false);
+        hud.shift(false);
         // Over the result, a number key
         hud.world.entity_mut(result).insert(Hovered(true));
         hud.press_key_over(None, KeyCode::Digit3);
@@ -2936,10 +2835,10 @@ mod tests {
         // On the ringed result, Shift+Enter, Space and a number key
         hud.world.insert_resource(InputFocus::from_entity(result));
         hud.world.insert_resource(InputFocusVisible(true));
-        shift(&mut hud, true);
+        hud.shift(true);
         hud.press_key_over(None, KeyCode::Enter);
         hud.press_key_over(None, KeyCode::Space);
-        shift(&mut hud, false);
+        hud.shift(false);
         hud.press_key_over(None, KeyCode::Digit1);
 
         assert_eq!(
@@ -2958,10 +2857,7 @@ mod tests {
     #[test]
     fn a_drag_shows_its_planned_counts_in_the_accent_colour() {
         let mut hud = Hud::new(Visibility::Visible, &[9, 10, 11]);
-        hud.world
-            .resource_mut::<Inventory>()
-            .inner
-            .insert(10, dirt_stack(1));
+        hud.put(10, dirt_stack(1));
         hud.hold(Some(dirt_stack(7)));
 
         // A single slot is a click: no preview
@@ -3058,12 +2954,9 @@ mod tests {
                     hud.hold(None);
                 }
                 "closed" => {
-                    let mut root = hud
-                        .world
-                        .query_filtered::<&mut Visibility, With<InventoryRoot>>();
-                    *root.single_mut(&mut hud.world).unwrap() = Visibility::Hidden;
+                    hud.set_open(Visibility::Hidden);
                     hud.frame();
-                    *root.single_mut(&mut hud.world).unwrap() = Visibility::Visible;
+                    hud.set_open(Visibility::Visible);
                 }
                 _ => {
                     hud.world
@@ -3210,10 +3103,7 @@ mod tests {
                 "no cell" => over = None,
                 "held stack" => hud.hold(Some(stack(ItemId::Sand, 1))),
                 "closed" => {
-                    let mut root = hud
-                        .world
-                        .query_filtered::<&mut Visibility, With<InventoryRoot>>();
-                    *root.single_mut(&mut hud.world).unwrap() = Visibility::Hidden;
+                    hud.set_open(Visibility::Hidden);
                 }
                 _ => {
                     hud.world

@@ -22,6 +22,7 @@ use shared::world::{BlockId, ChunkMap, Furnace, Station};
 
 use super::setup::icon;
 use super::{FurnaceRow, InventoryCell};
+use crate::ui::hud::item_browser::label;
 use crate::ui::theme;
 use crate::ui::widgets::set_display;
 use crate::ui::widgets::slot::{slot, slot_node, SLOT_SIZE};
@@ -327,19 +328,12 @@ pub(super) fn spawn_furnace_row(
                 });
             row.spawn((
                 RoomLine,
-                Text::new(""),
-                TextFont {
-                    font: font.clone().into(),
-                    font_size: px(theme::font_s()).into(),
-                    ..default()
-                },
-                TextColor(theme::muted()),
+                label("", font, theme::font_s(), theme::muted()),
                 Node {
                     display: Display::None,
                     max_width: px(4.0 * SLOT_SIZE),
                     ..default()
                 },
-                Pickable::IGNORE,
             ));
         });
 }
