@@ -74,17 +74,22 @@ pub(super) fn drawn(w: &World) -> Vec<VehicleId> {
         .collect()
 }
 
+/// Spawns the vehicle `name` in front of the player and waits for it to be drawn.
+pub(super) fn launch_drawn(h: &mut Harness, name: &str) -> VehicleId {
+    // drawn or not: one of before may be drawn meanwhile
+    let before: Vec<_> = {
+        let world = h.world().resource::<ClientWorldMap>();
+        world.blocks.vehicles().ids().collect()
+    };
+    h.command(&format!("/vehicle spawn {name}"));
+    let new = |w: &World| drawn(w).into_iter().find(|id| !before.contains(id));
+    h.wait_until("the vehicle drawn", SERVER, |w| new(w).is_some());
+    new(h.world()).unwrap()
+}
+
 /// Launches a Sparrow in front of the player and waits for it to be drawn.
 pub(super) fn launch_sparrow(h: &mut Harness) -> VehicleId {
-    let before = drawn(h.world());
-    h.command("/vehicle spawn sparrow");
-    h.wait_until("the Sparrow drawn", SERVER, |w| {
-        drawn(w).len() > before.len()
-    });
-    let id = drawn(h.world())
-        .into_iter()
-        .find(|id| !before.contains(id))
-        .unwrap();
+    let id = launch_drawn(h, "sparrow");
     // its meshes made and its parts placed
     h.frames(20);
     id

@@ -492,13 +492,14 @@ fn typing_in_the_chat_keeps_the_game_keys_quiet() {
     assert!(!h.is_visible(&L::marker::<InventoryRoot>()));
     // Neither the digit, the debug keys nor the wheel reach the game
     h.type_text("3");
-    for key in [
+    let debug_keys = [
         KeyCode::F3,
         KeyCode::F4,
         KeyCode::F6,
         KeyCode::F7,
         KeyCode::F8,
-    ] {
+    ];
+    for key in debug_keys {
         h.press(key);
     }
     h.scroll(-1.);
@@ -530,13 +531,7 @@ fn typing_in_the_chat_keeps_the_game_keys_quiet() {
     assert!(!h.is_visible(&L::marker::<InventoryRoot>()));
     h.press(KeyCode::Escape);
     assert!(h.is_visible(&L::role_lang(Role::Button, "pause.back")));
-    for key in [
-        KeyCode::F3,
-        KeyCode::F4,
-        KeyCode::F6,
-        KeyCode::F7,
-        KeyCode::F8,
-    ] {
+    for key in debug_keys {
         h.press(key);
     }
     assert!(!h.is_visible(&L::marker::<HudRoot>()));

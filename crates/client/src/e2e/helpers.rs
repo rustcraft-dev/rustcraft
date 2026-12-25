@@ -8,15 +8,17 @@ use bevy::{
     input::keyboard::KeyCode,
     input_focus::InputFocus,
     math::{Rect, Vec3},
-    prelude::{Component, Entity, State, Visibility, With, World},
+    prelude::{ChildOf, Component, Display, Entity, Node, State, Visibility, With, Without, World},
     text::EditableText,
 };
+use web_time::Instant;
 
 use super::harness::{Harness, Options, SCREEN, SERVER, STARTUP};
 use super::locator::Locator as L;
 use super::netcode::drawn;
 use super::seed::GameFolder;
 use crate::camera::CameraController;
+use crate::player::PlayerBody;
 use crate::state::GameState;
 use crate::ui::menus::solo::dialogs::NEW_WORLD_TITLE;
 use crate::ui::menus::MenuState;
@@ -64,6 +66,24 @@ pub fn ctrl_n(h: &mut Harness) {
     h.wait_for(&L::role_lang(Role::Dialog, NEW_WORLD_TITLE), SCREEN);
 }
 
+/// The value of the environment variable `name`, `default` when it is not set or is no value.
+pub fn env_or<T: std::str::FromStr>(name: &str, default: T) -> T {
+    let value = std::env::var(name).ok();
+    value.and_then(|v| v.parse().ok()).unwrap_or(default)
+}
+
+/// Runs frames for `seconds`, and times each, in milliseconds.
+pub fn frame_times_for(h: &mut Harness, seconds: f64) -> Vec<f64> {
+    let start = Instant::now();
+    let mut frames = Vec::new();
+    while start.elapsed().as_secs_f64() < seconds {
+        let frame = Instant::now();
+        h.frames(1);
+        frames.push(frame.elapsed().as_secs_f64() * 1e3);
+    }
+    frames
+}
+
 /// Whether the game is in the state `state`.
 pub fn is_in(world: &World, state: GameState) -> bool {
     world
@@ -72,6 +92,27 @@ pub fn is_in(world: &World, state: GameState) -> bool {
 }
 
 impl Harness {
+    /// Hides the whole interface, for a picture of the world alone.
+    pub(super) fn hide_the_ui(&mut self) {
+        let world = self.world_mut();
+        let mut nodes = world.query_filtered::<&mut Node, Without<ChildOf>>();
+        for mut node in nodes.iter_mut(world) {
+            node.display = Display::None;
+        }
+    }
+
+    /// Hides the interface, the bodies of the players and the view model, for a picture of the
+    /// world alone.
+    pub(super) fn hide_the_ui_and_the_players(&mut self) {
+        self.hide_the_ui();
+        let world = self.world_mut();
+        let mut bodies = world.query_filtered::<&mut Visibility, With<PlayerBody>>();
+        for mut body in bodies.iter_mut(world) {
+            *body = Visibility::Hidden;
+        }
+        self.hide_the_view_model();
+    }
+
     /// Hides the arm and the item the local player sees in its own hand, for a test that
     /// measures the pixels of the world itself, as it hides the bodies of the players. The
     /// parts of the view model are hidden rather than its root, which `move_the_hand` shows

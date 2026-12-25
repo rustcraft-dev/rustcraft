@@ -12,9 +12,10 @@ use rustcraft_protocol::api::{
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-use super::account::{client, logged_in_folder, logged_out_folder};
+use super::account::{client, logged_in_folder};
 use super::harness::{scaled, Harness, SCREEN};
 use super::locator::Locator as L;
+use super::seed::GameFolder;
 use crate::account::test_hub::{Canned, Recorded, Route, TestHub};
 use crate::account::Account;
 use crate::i18n::{in_language, trf, Language};
@@ -203,7 +204,7 @@ fn an_operator_reads_the_members_and_a_member_has_no_controls() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn a_logged_out_player_is_offered_the_account_dialog() {
-    let mut h = client(logged_out_folder(), "http://127.0.0.1:1");
+    let mut h = client(GameFolder::new(), "http://127.0.0.1:1");
     h.click(&L::lang("home.multiplayer"));
     h.wait_for(&L::role(Role::Tab, HOSTED_TITLE), SCREEN);
     h.click(&L::role(Role::Tab, HOSTED_TITLE));

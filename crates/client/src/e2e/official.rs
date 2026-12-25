@@ -7,13 +7,14 @@
 use accesskit::Role;
 use bevy::prelude::*;
 
-use super::account::{client, logged_in_folder, logged_out_folder};
+use super::account::{client, logged_in_folder};
 use super::connecting::spawn_dedicated_server;
 
 use super::harness::{Harness, Options, SCREEN, SERVER, STARTUP};
 use super::helpers::is_in;
 use super::locator::Locator as L;
 use super::places::settle_frames;
+use super::seed::GameFolder;
 use crate::account::test_hub::{Canned, TestHub};
 use crate::i18n::tr;
 use crate::network::prefetch::{OfficialPrefetch, PREPARE_AFTER};
@@ -54,7 +55,7 @@ fn a_game_started_for_the_official_server_joins_it_without_a_click() {
         official_at_start: true,
         ..Options::default()
     };
-    let mut h = Harness::start(logged_out_folder(), options);
+    let mut h = Harness::start(GameFolder::new(), options);
     h.wait_for(&L::role(Role::Dialog, ACCOUNT_TITLE), STARTUP);
     assert_eq!(h.game_state(), GameState::Menu);
 }
@@ -62,7 +63,7 @@ fn a_game_started_for_the_official_server_joins_it_without_a_click() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn a_logged_out_player_is_asked_to_log_in_first() {
-    let mut h = client(logged_out_folder(), "http://127.0.0.1:1");
+    let mut h = client(GameFolder::new(), "http://127.0.0.1:1");
     assert!(
         !h.is_visible(&L::role(Role::Button, OFFICIAL)),
         "not on the main menu"
@@ -228,7 +229,7 @@ fn an_admin_updates_a_hub_behind_the_game_from_the_official_server_then_joins_it
 
 /// A client with the game folder `folder`, logged in to `hub`, that prepares things in the
 /// background (`GraphicsSettings::preload`).
-fn preloading_client(folder: super::seed::GameFolder, hub: &str) -> Harness {
+fn preloading_client(folder: GameFolder, hub: &str) -> Harness {
     let options = Options {
         player_name: None,
         hub: Some(hub.to_string()),

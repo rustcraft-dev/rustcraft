@@ -7,14 +7,14 @@ use bevy::prelude::*;
 use shared::players::game_mode::{GameMode, MAX_HEALTH};
 use shared::world::{ItemId, MobAction, MobKind};
 
-use super::game::{aimed_cells, enter_world, hold_click, slot};
+use super::claude::how_many;
+use super::game::{aimed_cells, enter_world, enter_world_holding, hold_click, slot};
 use super::harness::{scaled, Harness, SERVER};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
 use super::space_living::local_player;
 use crate::camera::CameraController;
 use crate::mob::Mob;
-use crate::player::CurrentPlayerMarker;
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::{InventoryRoot, OpenTrade};
 use crate::ui::menus::death::DEATH_TITLE;
@@ -29,6 +29,22 @@ pub(super) fn animals(w: &World) -> Vec<(MobKind, Vec3)> {
     mobs.iter(w)
         .map(|(mob, transform)| (mob.kind, transform.translation))
         .collect()
+}
+
+/// Where a drawn mob of `kind` is.
+fn position_of(w: &World, kind: MobKind) -> Vec3 {
+    let (_, at) = animals(w).into_iter().find(|&(k, _)| k == kind).unwrap();
+    at
+}
+
+/// Waits for a mob of `kind` hatched near `player`.
+#[track_caller]
+fn wait_hatched(h: &mut Harness, kind: MobKind, player: Vec3) {
+    h.wait_until(&format!("the hatched {kind:?}"), SERVER, |w| {
+        animals(w)
+            .iter()
+            .any(|&(k, at)| k == kind && at.distance(player) < 5.0)
+    });
 }
 
 /// Turns the camera of the player toward `target`, from the camera: the server casts the aim from
@@ -47,19 +63,14 @@ pub(super) fn look_at(h: &mut Harness, target: Vec3) {
 /// Looks down at the ground ahead of the player, once it is within reach and the player settled
 /// on the ground, where the player then is.
 pub(super) fn look_at_the_ground_ahead(h: &mut Harness) -> Vec3 {
-    let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<CameraController>>()
-        .single(world)
-        .unwrap();
-    let player_entity = world
-        .query_filtered::<Entity, With<CurrentPlayerMarker>>()
-        .single(world)
-        .unwrap();
-    world.get_mut::<CameraController>(camera).unwrap().angle_y = 0.9;
+    let (camera, player) = h.camera_and_player();
+    h.world_mut()
+        .get_mut::<CameraController>(camera)
+        .unwrap()
+        .angle_y = 0.9;
     h.wait_until("the ground within reach", SERVER, |w| {
-        aimed_cells(w, camera, player_entity).is_some_and(|(target, _)| {
-            let centre = w.get::<Transform>(player_entity).unwrap().translation;
+        aimed_cells(w, camera, player).is_some_and(|(target, _)| {
+            let centre = w.get::<Transform>(player).unwrap().translation;
             target.as_vec3().distance(centre) < 3.
         })
     });
@@ -71,6 +82,33 @@ pub(super) fn look_at_the_ground_ahead(h: &mut Harness) -> Vec3 {
 /// Clicks the right button over the hotbar, which the world reads as a use of the held item.
 pub(super) fn right_click(h: &mut Harness) {
     hold_click(h, &L::marker::<Hotbar>(), MouseButton::Right, 3);
+}
+
+/// Flies the player to an eye and right clicks what it looks at, both given by `spot` at each
+/// attempt, until `done`; gives up at the fourth with a picture named `failure`.
+#[track_caller]
+pub(super) fn click_until(
+    h: &mut Harness,
+    failure: &str,
+    spot: impl Fn(&World) -> (Vec3, Vec3),
+    done: impl Fn(&World) -> bool,
+) {
+    for attempt in 0.. {
+        if attempt == 4 {
+            h.snapshot(failure);
+            panic!("{failure}");
+        }
+        let (eye, at) = spot(h.world());
+        h.command(&format!("/tp {:.3} {:.3} {:.3}", eye.x, eye.y, eye.z));
+        h.frames(60);
+        look_at(h, at);
+        h.frames(3);
+        right_click(h);
+        h.frames(60);
+        if done(h.world()) {
+            break;
+        }
+    }
 }
 
 #[test]
@@ -100,23 +138,11 @@ fn animals_live_in_a_new_world_and_stand_on_the_ground() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn a_spawn_egg_used_on_the_ground_hatches_its_animal_there() {
-    let folder = GameFolder::new().with_world("Eggs").with_items(
-        "Eggs",
-        "Tester",
-        &[(0, ItemId::SheepSpawnEgg, 1)],
-    );
-    let mut h = enter_world(folder, "Eggs");
-    h.wait_until("the saved inventory", SERVER, |w| {
-        slot(w, 0) == Some((ItemId::SheepSpawnEgg, 1))
-    });
+    let mut h = enter_world_holding("Eggs", &[(0, ItemId::SheepSpawnEgg, 1)]);
     let player = look_at_the_ground_ahead(&mut h);
 
     right_click(&mut h);
-    h.wait_until("the hatched sheep", SERVER, |w| {
-        animals(w)
-            .iter()
-            .any(|&(kind, at)| kind == MobKind::Sheep && at.distance(player) < 5.0)
-    });
+    wait_hatched(&mut h, MobKind::Sheep, player);
     assert_eq!(slot(h.world(), 0), None);
     h.frames(60);
     h.snapshot("hatched_sheep");
@@ -125,24 +151,12 @@ fn a_spawn_egg_used_on_the_ground_hatches_its_animal_there() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn a_gnawer_hatched_next_to_a_survival_player_bites_it() {
-    let folder = GameFolder::new().with_world("Rats").with_items(
-        "Rats",
-        "Tester",
-        &[(0, ItemId::GnawerSpawnEgg, 1)],
-    );
-    let mut h = enter_world(folder, "Rats");
-    h.wait_until("the saved inventory", SERVER, |w| {
-        slot(w, 0) == Some((ItemId::GnawerSpawnEgg, 1))
-    });
+    let mut h = enter_world_holding("Rats", &[(0, ItemId::GnawerSpawnEgg, 1)]);
     assert_eq!(local_player(h.world()).game_mode, GameMode::Survival);
     let player = look_at_the_ground_ahead(&mut h);
 
     right_click(&mut h);
-    h.wait_until("the hatched gnawer", SERVER, |w| {
-        animals(w)
-            .iter()
-            .any(|&(kind, at)| kind == MobKind::Gnawer && at.distance(player) < 5.0)
-    });
+    wait_hatched(&mut h, MobKind::Gnawer, player);
     h.wait_until("a bite", SERVER, |w| local_player(w).health < MAX_HEALTH);
     // Not the 2 points of a bite to the point: a client under load may see the health after
     // a bite and a point regained
@@ -159,15 +173,7 @@ fn a_gnawer_hatched_next_to_a_survival_player_bites_it() {
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn a_stumpling_hatched_at_night_next_to_a_survival_player_hits_it() {
     // A world at its time 0 is at the start of the night: the Stumpling stays out
-    let folder = GameFolder::new().with_world("Stumps").with_items(
-        "Stumps",
-        "Tester",
-        &[(0, ItemId::StumplingSpawnEgg, 1)],
-    );
-    let mut h = enter_world(folder, "Stumps");
-    h.wait_until("the saved inventory", SERVER, |w| {
-        slot(w, 0) == Some((ItemId::StumplingSpawnEgg, 1))
-    });
+    let mut h = enter_world_holding("Stumps", &[(0, ItemId::StumplingSpawnEgg, 1)]);
     assert_eq!(local_player(h.world()).game_mode, GameMode::Survival);
     // No health comes back by itself: a client under load, which draws several ticks a frame,
     // once saw a blow of 3 and a point regained as one loss of 2
@@ -176,15 +182,8 @@ fn a_stumpling_hatched_at_night_next_to_a_survival_player_hits_it() {
     let player = look_at_the_ground_ahead(&mut h);
 
     right_click(&mut h);
-    h.wait_until("the hatched stumpling", SERVER, |w| {
-        animals(w)
-            .iter()
-            .any(|&(kind, at)| kind == MobKind::Stumpling && at.distance(player) < 5.0)
-    });
-    let (_, stumpling) = animals(h.world())
-        .into_iter()
-        .find(|&(kind, _)| kind == MobKind::Stumpling)
-        .unwrap();
+    wait_hatched(&mut h, MobKind::Stumpling, player);
+    let stumpling = position_of(h.world(), MobKind::Stumpling);
     look_at(&mut h, stumpling);
     // The night brings hostiles of its own, which may strike first on a slow machine: the blow
     // counted is a loss of health while the Stumpling strikes and no other hostile does, the
@@ -246,11 +245,7 @@ fn a_drowner_hatched_in_a_lake_grabs_a_survival_player_and_drags_it_down() {
     let player = look_at_the_ground_ahead(&mut h);
 
     right_click(&mut h);
-    h.wait_until("the hatched drowner", SERVER, |w| {
-        animals(w)
-            .iter()
-            .any(|&(kind, at)| kind == MobKind::Drowner && at.distance(player) < 5.0)
-    });
+    wait_hatched(&mut h, MobKind::Drowner, player);
     // The client's prediction is told of the grab: the player is dragged down
     h.wait_until("a grab", SERVER, |w| {
         let player = local_player(w);
@@ -258,10 +253,7 @@ fn a_drowner_hatched_in_a_lake_grabs_a_survival_player_and_drags_it_down() {
     });
     // Not the 2 points of a grab to the point: a client under load may see the health after a
     // grab and a point regained
-    let (_, drowner) = animals(h.world())
-        .into_iter()
-        .find(|&(kind, _)| kind == MobKind::Drowner)
-        .unwrap();
+    let drowner = position_of(h.world(), MobKind::Drowner);
     look_at(&mut h, drowner);
     h.frames(5);
     h.snapshot("grabbed");
@@ -270,24 +262,12 @@ fn a_drowner_hatched_in_a_lake_grabs_a_survival_player_and_drags_it_down() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn a_cinderling_hatched_next_to_a_survival_player_sets_it_burning_with_its_embers() {
-    let folder = GameFolder::new().with_world("Embers").with_items(
-        "Embers",
-        "Tester",
-        &[(0, ItemId::CinderlingSpawnEgg, 1)],
-    );
-    let mut h = enter_world(folder, "Embers");
-    h.wait_until("the saved inventory", SERVER, |w| {
-        slot(w, 0) == Some((ItemId::CinderlingSpawnEgg, 1))
-    });
+    let mut h = enter_world_holding("Embers", &[(0, ItemId::CinderlingSpawnEgg, 1)]);
     assert_eq!(local_player(h.world()).game_mode, GameMode::Survival);
     let player = look_at_the_ground_ahead(&mut h);
 
     right_click(&mut h);
-    h.wait_until("the hatched cinderling", SERVER, |w| {
-        animals(w)
-            .iter()
-            .any(|&(kind, at)| kind == MobKind::Cinderling && at.distance(player) < 5.0)
-    });
+    wait_hatched(&mut h, MobKind::Cinderling, player);
     // An ember in flight, once the Cinderling keeps its distance
     h.wait_until("an ember from afar", SERVER, |w| {
         let drawn = animals(w);
@@ -297,10 +277,7 @@ fn a_cinderling_hatched_next_to_a_survival_player_sets_it_burning_with_its_ember
         far && drawn.iter().any(|&(kind, _)| kind == MobKind::Ember)
     });
     // Where the wait saw it: a few frames later, on a slow machine, it may have hit already
-    let (_, ember) = animals(h.world())
-        .into_iter()
-        .find(|&(kind, _)| kind == MobKind::Ember)
-        .unwrap();
+    let ember = position_of(h.world(), MobKind::Ember);
     look_at(&mut h, ember);
     h.frames(3);
     h.snapshot("ember");
@@ -308,10 +285,7 @@ fn a_cinderling_hatched_next_to_a_survival_player_sets_it_burning_with_its_ember
         let player = local_player(w);
         player.health < MAX_HEALTH && player.is_burning()
     });
-    let (_, cinderling) = animals(h.world())
-        .into_iter()
-        .find(|&(kind, _)| kind == MobKind::Cinderling)
-        .unwrap();
+    let cinderling = position_of(h.world(), MobKind::Cinderling);
     look_at(&mut h, cinderling);
     h.frames(5);
     h.snapshot("cinderling");
@@ -320,15 +294,7 @@ fn a_cinderling_hatched_next_to_a_survival_player_sets_it_burning_with_its_ember
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn a_gust_owl_hatched_next_to_a_survival_player_circles_over_it_and_dives_at_it() {
-    let folder = GameFolder::new().with_world("Owls").with_items(
-        "Owls",
-        "Tester",
-        &[(0, ItemId::GustOwlSpawnEgg, 1)],
-    );
-    let mut h = enter_world(folder, "Owls");
-    h.wait_until("the saved inventory", SERVER, |w| {
-        slot(w, 0) == Some((ItemId::GustOwlSpawnEgg, 1))
-    });
+    let mut h = enter_world_holding("Owls", &[(0, ItemId::GustOwlSpawnEgg, 1)]);
     assert_eq!(local_player(h.world()).game_mode, GameMode::Survival);
     let player = look_at_the_ground_ahead(&mut h);
 
@@ -338,10 +304,7 @@ fn a_gust_owl_hatched_next_to_a_survival_player_circles_over_it_and_dives_at_it(
             .iter()
             .any(|&(kind, at)| kind == MobKind::GustOwl && at.y > player.y + 5.0)
     });
-    let (_, owl) = animals(h.world())
-        .into_iter()
-        .find(|&(kind, _)| kind == MobKind::GustOwl)
-        .unwrap();
+    let owl = position_of(h.world(), MobKind::GustOwl);
     look_at(&mut h, owl);
     h.frames(3);
     h.snapshot("circling");
@@ -458,11 +421,7 @@ fn a_cow_held_rye_eats_one_and_hearts_rise_over_it() {
     });
     let player = look_at_the_ground_ahead(&mut h);
     right_click(&mut h);
-    h.wait_until("the hatched cow", SERVER, |w| {
-        animals(w)
-            .iter()
-            .any(|&(kind, at)| kind == MobKind::Cow && at.distance(player) < 5.0)
-    });
+    wait_hatched(&mut h, MobKind::Cow, player);
     h.press(KeyCode::Digit2);
     h.frames(2);
     // The cow may walk: it is looked at again before each try, for as long as a server may take,
@@ -470,11 +429,7 @@ fn a_cow_held_rye_eats_one_and_hearts_rise_over_it() {
     let start = Instant::now();
     while slot(h.world(), 1) != Some((ItemId::Rye, 4)) {
         assert!(start.elapsed() < scaled(SERVER), "no rye eaten");
-        let cow = animals(h.world())
-            .into_iter()
-            .find(|&(kind, _)| kind == MobKind::Cow)
-            .unwrap()
-            .1;
+        let cow = position_of(h.world(), MobKind::Cow);
         look_at(&mut h, cow);
         let me = h.player_position();
         if cow.xz().distance(me.xz()) > 2.0 {
@@ -491,10 +446,7 @@ fn a_cow_held_rye_eats_one_and_hearts_rise_over_it() {
         let in_love = w
             .try_query::<&Mob>()
             .is_some_and(|mut mobs| mobs.iter(w).any(|mob| mob.in_love));
-        let hearts = w
-            .try_query::<&crate::portal::particles::Particle>()
-            .is_some_and(|mut hearts| hearts.iter(w).count() > 0);
-        in_love && hearts
+        in_love && how_many::<crate::portal::particles::Particle>(w) > 0
     });
     h.snapshot("cow_in_love");
 }
@@ -510,12 +462,7 @@ fn a_villager_buys_what_a_player_sells() {
     ];
     let folder = GameFolder::new()
         .with_world("Market")
-        .with_player("Market", "Tester", |player| {
-            for (slot, item_id, nb) in eggs {
-                let stack = shared::world::stack(item_id, nb);
-                player.inventory.inner.insert(slot, stack);
-            }
-        });
+        .with_items("Market", "Tester", &eggs);
     let mut h = enter_world(folder, "Market");
     h.wait_until("the saved inventory", SERVER, |w| {
         slot(w, 3) == Some((ItemId::Rye, 30))
@@ -538,12 +485,11 @@ fn a_villager_buys_what_a_player_sells() {
         controller.angle_x += 0.9;
         h.frames(5);
     }
-    let at = |w: &World, kind| animals(w).into_iter().find(|&(k, _)| k == kind).unwrap().1;
     // The farmer, with rye in hand
     h.press(KeyCode::Digit4);
     let shown = |w: &World| w.resource::<OpenTrade>().0.is_some();
     for _ in 0..10 {
-        let farmer = at(h.world(), MobKind::Farmer);
+        let farmer = position_of(h.world(), MobKind::Farmer);
         if shown(h.world()) {
             break;
         }
@@ -574,7 +520,7 @@ fn a_villager_buys_what_a_player_sells() {
         (local_player(w).position - start).xz().length() > 3.0
     });
     h.key_up(KeyCode::KeyS);
-    let smith = at(h.world(), MobKind::Smith);
+    let smith = position_of(h.world(), MobKind::Smith);
     look_at(&mut h, smith);
     // Only the sky of the client: the villagers stay
     h.world_mut().resource_mut::<ClientTime>().0 = shared::NOON_IN_DAY;

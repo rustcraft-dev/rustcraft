@@ -7,9 +7,8 @@ use shared::world::{BlockData, BlockId, ItemId};
 use super::game::{aimed_cells, enter_world, hold_click, slot};
 use super::harness::SERVER;
 use super::locator::Locator as L;
+use super::mobs::look_at_the_ground_ahead;
 use super::seed::GameFolder;
-use crate::camera::CameraController;
-use crate::player::CurrentPlayerMarker;
 use crate::ui::hud::hotbar::Hotbar;
 use crate::world::ClientWorldMap;
 
@@ -35,24 +34,8 @@ fn a_player_pours_water_from_a_bucket_and_takes_it_back() {
         slot(w, 0) == Some((ItemId::WaterBucket, 1))
     });
 
-    // Look down at the ground ahead, once settled on it
-    let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<CameraController>>()
-        .single(world)
-        .unwrap();
-    let player = world
-        .query_filtered::<Entity, With<CurrentPlayerMarker>>()
-        .single(world)
-        .unwrap();
-    world.get_mut::<CameraController>(camera).unwrap().angle_y = 0.9;
-    h.wait_until("the ground within reach", SERVER, |w| {
-        aimed_cells(w, camera, player).is_some_and(|(target, _)| {
-            let centre = w.get::<Transform>(player).unwrap().translation;
-            target.as_vec3().distance(centre) < 3.
-        })
-    });
-    h.frames(30);
+    look_at_the_ground_ahead(&mut h);
+    let (camera, player) = h.camera_and_player();
     let (_, cell) = aimed_cells(h.world(), camera, player).unwrap();
 
     // A right click pours a source there, which spreads, and leaves an empty bucket

@@ -3,19 +3,17 @@
 
 use web_time::Duration;
 
-use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 use shared::players::game_mode::GameMode;
 use shared::world::{lair, stack, ItemId, TerrainNoises};
 use shared::{DAY_DURATION_IN_TICKS, NOON_IN_DAY};
 
+use super::caves::shoot;
 use super::game::enter_world;
 use super::harness::SERVER;
 use super::locator::Locator as L;
 use super::places::{settle, settle_frames};
 use super::seed::GameFolder;
-use super::shaders::looking;
-use crate::camera::{underwater_fog_system, CameraController};
 use crate::constants::SAVE_PATH;
 use crate::ui::credits::{Credits, CreditsDue};
 use crate::ui::hud::boss::BossBarRoot;
@@ -58,14 +56,7 @@ fn snapshot_the_lair_the_boss_and_the_credits() {
         ("lair", heart + Vec3::new(17., 7., 17.), heart),
         ("shore", stand + Vec3::Y, heart + Vec3::Y),
     ] {
-        let rotation = looking(from, to);
-        let world = h.world_mut();
-        *world.get_mut::<Transform>(camera).unwrap() =
-            Transform::from_translation(from).with_rotation(rotation);
-        world.entity_mut(camera).insert(CameraController::default());
-        world.run_system_once(underwater_fog_system).unwrap();
-        world.entity_mut(camera).remove::<CameraController>();
-        h.frames(10);
+        shoot(&mut h, camera, from, to, noon);
         h.snapshot(name);
     }
     h.world_mut().resource_mut::<CreditsDue>().0 = true;

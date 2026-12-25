@@ -186,10 +186,7 @@ fn longest_frame() -> Duration {
 /// [`longest_frame`]. A frame stuck in the renderer cannot be timed out from the test thread, and
 /// would otherwise block the whole run. A test that is only slow, on the few cores of a CI
 /// machine, is left to its own timeouts.
-struct Watchdog(
-    // Only held for its drop
-    #[allow(dead_code)] Stop,
-);
+struct Watchdog(Stop);
 
 /// What a watchdog is told.
 enum Sign {

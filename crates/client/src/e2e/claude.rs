@@ -98,8 +98,7 @@ fn wait_for_view(h: &mut Harness, view: View) {
 /// Waits until the drawer slid out.
 fn wait_for_no_drawer(h: &mut Harness) {
     h.wait_until("the drawer gone", SCREEN, |w| {
-        w.try_query::<&ClaudePanel>()
-            .is_some_and(|mut panels| panels.iter(w).next().is_none())
+        how_many::<ClaudePanel>(w) == 0
     });
 }
 
@@ -365,7 +364,7 @@ fn the_threads_of_claude_open_from_their_badge_their_key_and_their_cards() {
 }
 
 /// How many entities have the component `C`.
-fn how_many<C: Component>(w: &World) -> usize {
+pub(super) fn how_many<C: Component>(w: &World) -> usize {
     w.try_query::<&C>()
         .map_or(0, |mut found| found.iter(w).count())
 }
@@ -571,8 +570,7 @@ fn a_goal_played_by_a_body_shows_its_quest_card_and_the_ghost_of_its_build() {
     };
     tell(&mut h, [ClaudeNews::Quest(Some(Box::new(whole)))]);
     h.wait_until("a step for each stage", SCREEN, |w| {
-        w.try_query::<&QuestStep>()
-            .is_some_and(|mut steps| steps.iter(w).count() >= stages.len())
+        how_many::<QuestStep>(w) >= stages.len()
     });
     h.frames(6);
     h.assert_layout_sane();
@@ -583,13 +581,7 @@ fn a_goal_played_by_a_body_shows_its_quest_card_and_the_ghost_of_its_build() {
         [ClaudeNews::Quest(None), ClaudeNews::Ghost(Vec::new())],
     );
     h.wait_until("the card and the ghost gone", SCREEN, |w| {
-        let cards = w
-            .try_query::<&QuestCard>()
-            .is_some_and(|mut cards| cards.iter(w).next().is_some());
-        let ghost = w
-            .try_query::<&GhostBlock>()
-            .is_some_and(|mut blocks| blocks.iter(w).next().is_some());
-        !cards && !ghost
+        how_many::<QuestCard>(w) == 0 && how_many::<GhostBlock>(w) == 0
     });
 }
 

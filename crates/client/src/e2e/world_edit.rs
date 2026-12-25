@@ -12,22 +12,12 @@ use super::harness::{Harness, SCREEN, SERVER};
 use super::locator::Locator as L;
 use super::mobs::look_at_the_ground_ahead;
 use super::seed::GameFolder;
-use crate::camera::CameraController;
-use crate::player::CurrentPlayerMarker;
 use crate::ui::hud::hotbar::Hotbar;
 use crate::world_edit::{Architect, ArchitectPanel, Library, Mode};
 
 /// The cell a block placed against the block aimed at would take.
 fn cell_in_front(h: &mut Harness) -> IVec3 {
-    let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<CameraController>>()
-        .single(world)
-        .unwrap();
-    let player = world
-        .query_filtered::<Entity, With<CurrentPlayerMarker>>()
-        .single(world)
-        .unwrap();
+    let (camera, player) = h.camera_and_player();
     aimed_cells(h.world(), camera, player).unwrap().1
 }
 

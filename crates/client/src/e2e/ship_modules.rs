@@ -25,6 +25,7 @@ use super::locator::Locator as L;
 use super::mobs::{look_at, right_click};
 use super::places::{enter_as, settle, settle_frames};
 use super::seed::GameFolder;
+use super::space_living::launch_drawn;
 use crate::camera::CameraController;
 use crate::player::CurrentPlayerMarker;
 use crate::portal::TURNED_AWAY_LAYER;
@@ -34,7 +35,6 @@ use crate::ui::menus::gantry::{PlanButton, WorkButton};
 use crate::ui::menus::link::{LetGoButton, LinkRoot, Sendable};
 use crate::vehicles::cockpit::Cockpit;
 use crate::vehicles::power_view::PowerView;
-use crate::vehicles::VehicleMeshes;
 use crate::world::ClientWorldMap;
 
 const SEED: u32 = 42;
@@ -170,18 +170,7 @@ fn launch(h: &mut Harness, name: &str) -> VehicleId {
     let eye = player(h.world()).position + Vec3::Y * 0.6;
     look_at(h, eye + Vec3::new(0.0, -0.5, -10.0));
     h.frames(10);
-    let before = vehicles(h.world());
-    h.command(&format!("/vehicle spawn {name}"));
-    let drawn = |w: &World| {
-        let meshes = w.resource::<VehicleMeshes>();
-        let world = w.resource::<ClientWorldMap>();
-        let vehicles = world.blocks.vehicles();
-        vehicles
-            .ids()
-            .find(|id| meshes.root(*id).is_some() && !before.contains(id))
-    };
-    h.wait_until("the vehicle drawn", SERVER, |w| drawn(w).is_some());
-    let id = drawn(h.world()).unwrap();
+    let id = launch_drawn(h, name);
     // its models loaded, and the ship at rest on its legs
     settle_frames(h, 4.0);
     id

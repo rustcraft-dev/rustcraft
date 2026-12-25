@@ -2,17 +2,14 @@
 
 use web_time::Duration;
 
-use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 use shared::{DAY_DURATION_IN_TICKS, NOON_IN_DAY};
 
+use super::caves::shoot;
 use super::game::enter_world;
 use super::places::settle;
 use super::seed::GameFolder;
-use super::shaders::looking;
-use crate::camera::{underwater_fog_system, CameraController};
 use crate::constants::SAVE_PATH;
-use crate::player::PlayerBody;
 
 const SEED: u32 = 42;
 /// The doors of three dungeons of the world of `SEED`, near one another, and the way out of
@@ -44,16 +41,7 @@ fn snapshot_the_dungeons() {
     let camera = h.take_the_camera();
     settle(&mut h);
     h.frames(60);
-    let world = h.world_mut();
-    let mut nodes = world.query_filtered::<&mut Node, Without<ChildOf>>();
-    for mut node in nodes.iter_mut(world) {
-        node.display = Display::None;
-    }
-    let mut bodies = world.query_filtered::<&mut Visibility, With<PlayerBody>>();
-    for mut body in bodies.iter_mut(world) {
-        *body = Visibility::Hidden;
-    }
-    h.hide_the_view_model();
+    h.hide_the_ui_and_the_players();
 
     let inside = |(door, out): (Vec3, Vec3)| {
         let eye = door + Vec3::new(0.5, 2.7, 0.5) - out;
@@ -66,14 +54,7 @@ fn snapshot_the_dungeons() {
         ("crypt", inside(CRYPT)),
         ("sanctuary", inside(SANCTUARY)),
     ] {
-        let rotation = looking(from, to);
-        let world = h.world_mut();
-        *world.get_mut::<Transform>(camera).unwrap() =
-            Transform::from_translation(from).with_rotation(rotation);
-        world.entity_mut(camera).insert(CameraController::default());
-        world.run_system_once(underwater_fog_system).unwrap();
-        world.entity_mut(camera).remove::<CameraController>();
-        h.frames(10);
+        shoot(&mut h, camera, from, to, noon);
         h.snapshot(name);
     }
 }

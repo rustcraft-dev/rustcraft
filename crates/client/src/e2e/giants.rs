@@ -11,7 +11,7 @@
 //! asserted of what they show: a scene that cannot be played (no slope for a behemoth to run
 //! into) is told and passed.
 
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use bevy::prelude::*;
@@ -23,13 +23,14 @@ use shared::world::hostiles::Difficulty;
 use shared::world::{
     BlockHitbox, BlockId, BlockTransparency, MobKind, ToolKind, WorldGenSettings, WorldPreset,
 };
-use shared::{GameFolderPaths, GameServerConfig, NewWorldSettings, WORLD_TICK_RATIO};
+use shared::{NewWorldSettings, WORLD_TICK_RATIO};
 
 use super::harness::{scaled, Harness, Options, SERVER, STARTUP};
 use super::locator::Locator as L;
 use super::places::settle;
 use super::raw_client::{Acts, RawClient};
 use super::seed::GameFolder;
+use super::waiting_room::start_server;
 use crate::mob::Mob;
 use crate::player::hand::ViewModelFrame;
 use crate::state::GameState;
@@ -60,52 +61,24 @@ fn spawn_world(seed: u32, biome: &str, clock: server::ServerClock) -> SocketAddr
         .map(server::Entry::named)
         .collect();
     server::Permissions::add_operators(folder.path(), &ops).expect("the operators");
-    let (socket, status) = server::acquire_local_socket_pair(IpAddr::V4(Ipv4Addr::LOCALHOST))
-        .expect("the sockets of the server");
-    let addr = socket.local_addr().unwrap();
-    let paths = GameFolderPaths {
-        game_folder_path: folder.path().to_path_buf(),
-        assets_folder_path: folder.path().join("assets"),
-    };
-    let config = GameServerConfig {
-        world_name: "Giants".to_string(),
-        is_solo: false,
-        solo_host: None,
-        saves: None,
-        max_render_distance: shared::DEFAULT_MAX_RENDER_DISTANCE,
-        max_players: shared::MAX_PLAYERS,
-        new_world: NewWorldSettings {
-            seed: Some(seed),
-            generation: Some(WorldGenSettings {
-                preset: WorldPreset::SingleBiome(biome.to_string()),
-                villages: false,
-                dungeons: false,
-                deep: true,
-                ..Default::default()
-            }),
-            game_mode: Some(GameMode::Survival),
-            difficulty: Some(Difficulty::Easy),
-        },
-        auth: Default::default(),
-        content: Default::default(),
-        mods: Default::default(),
+    let new_world = NewWorldSettings {
+        seed: Some(seed),
+        generation: Some(WorldGenSettings {
+            preset: WorldPreset::SingleBiome(biome.to_string()),
+            villages: false,
+            dungeons: false,
+            deep: true,
+            ..Default::default()
+        }),
+        game_mode: Some(GameMode::Survival),
+        difficulty: Some(Difficulty::Easy),
     };
     let options = server::ServerOptions {
-        network_packs: Vec::new(),
         ephemeral: true,
-        telemetry: false,
         clock,
-        bench: false,
-        spawn_at_rim: None,
-        vehicle_showground: false,
-        park: None,
-        habitants: false,
+        ..Default::default()
     };
-    std::thread::spawn(move || {
-        let _folder = folder;
-        server::init_with_options(socket, Some(status), config, paths, None, options)
-    });
-    addr
+    start_server(folder, "Giants", new_world, options)
 }
 
 /// What the client shows of the giant nearest to a point.

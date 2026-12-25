@@ -8,10 +8,9 @@ use shared::players::game_mode::GameMode;
 use shared::world::{BiomeSet, BlockId};
 
 use super::harness::{Harness, SERVER};
-use super::mobs::{look_at, right_click};
+use super::mobs::{click_until, look_at};
 use super::places::{enter_as, set_effects, settle, shoot};
-use super::space_living::local_player as player;
-use crate::vehicles::VehicleMeshes;
+use super::space_living::{launch_drawn, local_player as player};
 use crate::world::weather::ClientWeather;
 use crate::world::ClientWorldMap;
 use shared::vehicles::VehicleId;
@@ -20,7 +19,7 @@ use shared::vehicles::VehicleId;
 const STAND: Vec3 = Vec3::new(0.5, 66.0, 0.5);
 
 /// The seat of the boat `id`, its pose and its velocity, as the client draws it.
-fn of_boat(w: &World, id: VehicleId) -> (Vec3, shared::vehicles::VehiclePose, Vec3) {
+pub(super) fn of_boat(w: &World, id: VehicleId) -> (Vec3, shared::vehicles::VehiclePose, Vec3) {
     let world = w.resource::<ClientWorldMap>();
     let boat = world.blocks.vehicles().get(id).expect("the motorboat");
     let (seat, _) = boat
@@ -32,6 +31,16 @@ fn of_boat(w: &World, id: VehicleId) -> (Vec3, shared::vehicles::VehiclePose, Ve
         boat.pose,
         boat.velocity,
     )
+}
+
+/// Seats the player at the helm of the boat `id`, as a player boards it: a right click on the
+/// seat from beside it.
+pub(super) fn board(h: &mut Harness, id: VehicleId) {
+    let seat = |w: &World| {
+        let (seat, pose, _) = of_boat(w, id);
+        (seat + pose.dir_to_world(Vec3::new(2.0, 1.0, 0.5)), seat)
+    };
+    click_until(h, "not-seated", seat, |w| player(w).sitting.is_some());
 }
 
 /// Shots of the boat `id` beside it, low over the water: at rest, three a second apart.
@@ -53,12 +62,28 @@ fn at_rest(h: &mut Harness, id: VehicleId, name: &str) {
 /// Shots of the boat `id` under way, round and round: its spray from beside, its wake from
 /// behind and above, then from right above.
 fn under_way(h: &mut Harness, id: VehicleId, name: &str) {
+    spray_and_wake(h, id, name, 90);
+    let (at, _, _) = of_boat(h.world(), id);
+    shoot(
+        h,
+        &format!("{name}-wake-top"),
+        at + Vec3::new(0.0, 36.0, 0.1),
+        at,
+        Vec3::NEG_Z,
+    );
+    h.key_up(KeyCode::KeyD);
+    h.key_up(KeyCode::KeyW);
+}
+
+/// Sets the boat `id` going round and round, `frames` once it is under way, and shoots its
+/// spray from beside, then its wake from behind and above. The keys stay down.
+pub(super) fn spray_and_wake(h: &mut Harness, id: VehicleId, name: &str, frames: usize) {
     h.key_down(KeyCode::KeyW);
     h.key_down(KeyCode::KeyD);
     h.wait_until("the motorboat under way", SERVER, |w| {
         of_boat(w, id).2.length() > 4.0
     });
-    h.frames(90);
+    h.frames(frames);
     let (at, pose, velocity) = of_boat(h.world(), id);
     let back = -velocity
         .with_y(0.0)
@@ -80,16 +105,6 @@ fn under_way(h: &mut Harness, id: VehicleId, name: &str) {
         Vec3::Y,
     );
     h.frames(30);
-    let (at, _, _) = of_boat(h.world(), id);
-    shoot(
-        h,
-        &format!("{name}-wake-top"),
-        at + Vec3::new(0.0, 36.0, 0.1),
-        at,
-        Vec3::NEG_Z,
-    );
-    h.key_up(KeyCode::KeyD);
-    h.key_up(KeyCode::KeyW);
 }
 
 #[test]
@@ -105,41 +120,10 @@ fn the_boats_ride_the_living_sea() {
     h.hide_the_view_model();
     look_at(&mut h, STAND + Vec3::new(0.0, -4.0, -10.0));
     h.frames(5);
-    let before: Vec<_> = {
-        let world = h.world().resource::<ClientWorldMap>();
-        world.blocks.vehicles().ids().collect()
-    };
-    h.command("/vehicle spawn motorboat");
-    let spawned = |w: &World| {
-        let meshes = w.resource::<VehicleMeshes>();
-        let world = w.resource::<ClientWorldMap>();
-        let vehicles = world.blocks.vehicles();
-        vehicles
-            .ids()
-            .find(|id| meshes.root(*id).is_some() && !before.contains(id))
-    };
-    h.wait_until("the motorboat drawn", SERVER, |w| spawned(w).is_some());
-    let id = spawned(h.world()).unwrap();
+    let id = launch_drawn(&mut h, "motorboat");
     h.frames(300);
 
-    // seated at its helm, as a player boards it: a right click on the seat from beside it
-    for attempt in 0.. {
-        if attempt == 4 {
-            h.snapshot("not-seated");
-            panic!("not seated at the helm");
-        }
-        let (seat, pose, _) = of_boat(h.world(), id);
-        let eye = seat + pose.dir_to_world(Vec3::new(2.0, 1.0, 0.5));
-        h.command(&format!("/tp {:.3} {:.3} {:.3}", eye.x, eye.y, eye.z));
-        h.frames(60);
-        look_at(&mut h, seat);
-        h.frames(3);
-        right_click(&mut h);
-        h.frames(60);
-        if player(h.world()).sitting.is_some() {
-            break;
-        }
-    }
+    board(&mut h, id);
 
     at_rest(&mut h, id, "calm");
     under_way(&mut h, id, "calm");

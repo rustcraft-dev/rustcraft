@@ -5,20 +5,15 @@
 
 use web_time::{Duration, Instant};
 
-use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 use shared::players::game_mode::GameMode;
-use shared::players::Player;
 use shared::world::{BlockData, BlockDirection, BlockId};
 
+use super::disasters::refresh_the_fog;
 use super::game::enter_world;
 use super::harness::{scaled, Harness};
 use super::seed::GameFolder;
 use super::shaders::{hour, looking, surface};
-use crate::camera::{underwater_fog_system, CameraController};
-use crate::constants::SAVE_PATH;
-use crate::network::solo_player::solo_player_id;
-use crate::player::PlayerBody;
 use crate::world::time::ClientTime;
 use crate::world::{BlockChanged, ClientWorldMap, GraphicsSettings, WorldRenderRequestUpdateEvent};
 
@@ -62,22 +57,12 @@ pub(super) fn place(h: &mut Harness, blocks: Vec<(IVec3, Option<BlockData>)>) {
 /// the UI and the body of the player in the pictures.
 pub(super) fn settled_world() -> (Harness, Entity) {
     // in creative: it does not die while the pictures are taken
-    let folder = GameFolder::new().with_world("Caves");
-    let id = solo_player_id();
-    let mut player = Player::new(
-        id,
-        "Tester".to_string(),
-        Vec3::new(0.5, 110., 0.5),
-        Transform::default(),
-    );
-    player.game_mode = GameMode::Creative;
-    let players = folder.path().join(SAVE_PATH).join("Caves").join("players");
-    std::fs::create_dir_all(&players).unwrap();
-    std::fs::write(
-        players.join(format!("{id}.ron")),
-        ron::ser::to_string(&player).unwrap(),
-    )
-    .unwrap();
+    let folder = GameFolder::new()
+        .with_world("Caves")
+        .with_player("Caves", "Tester", |player| {
+            player.position = Vec3::new(0.5, 110., 0.5);
+            player.game_mode = GameMode::Creative;
+        });
     let mut h = enter_world(folder, "Caves");
     let camera = h.take_the_camera();
     // Drawn once the chunks held did not change for two seconds
@@ -101,19 +86,7 @@ pub(super) fn settled_world() -> (Harness, Entity) {
             last = (held, Instant::now());
         }
     }
-    let world = h.world_mut();
-    let mut nodes = world.query_filtered::<&mut Node, Without<ChildOf>>();
-    for mut node in nodes.iter_mut(world) {
-        node.display = Display::None;
-    }
-    let bodies: Vec<Entity> = world
-        .query_filtered::<Entity, With<PlayerBody>>()
-        .iter(world)
-        .collect();
-    for body in bodies {
-        world.entity_mut(body).insert(Visibility::Hidden);
-    }
-    h.hide_the_view_model();
+    h.hide_the_ui_and_the_players();
     (h, camera)
 }
 
@@ -123,9 +96,8 @@ pub(super) fn shoot(h: &mut Harness, camera: Entity, from: Vec3, to: Vec3, tick:
     world.resource_mut::<ClientTime>().0 = tick;
     *world.get_mut::<Transform>(camera).unwrap() =
         Transform::from_translation(from).with_rotation(looking(from, to));
-    world.entity_mut(camera).insert(CameraController::default());
-    world.run_system_once(underwater_fog_system).unwrap();
-    world.entity_mut(camera).remove::<CameraController>();
+    refresh_the_fog(h, camera);
+    // Long enough for effects that accumulate over frames to settle
     h.frames(10);
 }
 

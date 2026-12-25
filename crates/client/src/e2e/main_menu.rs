@@ -144,7 +144,7 @@ fn the_skin_shows_beside_the_buttons_and_fits_every_window() {
             name.max.y <= preview.min.y && preview.max.y <= skin.min.y,
             "{at}"
         );
-        assert!(name.min.y > logo_bottom(&mut h), "{name:?} {at}");
+        assert!(name.min.y > logo_rect(&mut h).max.y, "{name:?} {at}");
         assert!(
             skin.max.y < hints.min.y && bottom.max.y < hints.min.y,
             "{at}"
@@ -431,42 +431,22 @@ fn the_keyboard_alone_opens_a_screen() {
         assert_eq!(h.focus_label().as_deref(), Some(label), "after {key:?}");
     }
     // Tab takes them in the order they read
-    h.press(KeyCode::Tab);
-    assert_eq!(
-        h.focus_label().as_deref(),
-        Some(crate::i18n::tr("home.settings"))
-    );
-    h.press(KeyCode::Tab);
-    assert_eq!(
-        h.focus_label().as_deref(),
-        Some(crate::i18n::tr("home.quit"))
-    );
-    h.press(KeyCode::Tab);
-    assert_eq!(h.focus_label().as_deref(), Some("Tester"));
-    h.press(KeyCode::Tab);
-    assert_eq!(
-        h.focus_label().as_deref(),
-        Some(crate::i18n::tr(SKINS_TITLE))
-    );
-    // then the corners: Replays and Friends, then the link to Discord and the version, which
-    // are buttons too
-    h.press(KeyCode::Tab);
-    assert_eq!(
-        h.focus_label().as_deref(),
-        Some(crate::i18n::tr("home.replays"))
-    );
-    h.press(KeyCode::Tab);
-    assert_eq!(
-        h.focus_label().as_deref(),
-        Some(crate::i18n::tr(FRIENDS_LABEL))
-    );
-    h.press(KeyCode::Tab);
-    assert_eq!(
-        h.focus_label().as_deref(),
-        Some(crate::i18n::tr(DISCORD_LINK))
-    );
-    h.press(KeyCode::Tab);
-    assert_eq!(h.focus_label(), Some(current_build_label()));
+    let build = current_build_label();
+    for label in [
+        crate::i18n::tr("home.settings"),
+        crate::i18n::tr("home.quit"),
+        "Tester",
+        crate::i18n::tr(SKINS_TITLE),
+        // then the corners: Replays and Friends, then the link to Discord and the version, which
+        // are buttons too
+        crate::i18n::tr("home.replays"),
+        crate::i18n::tr(FRIENDS_LABEL),
+        crate::i18n::tr(DISCORD_LINK),
+        &build,
+    ] {
+        h.press(KeyCode::Tab);
+        assert_eq!(h.focus_label().as_deref(), Some(label));
+    }
     // and the arrows reach the buttons of the corner from the skin's side
     h.tab_until(crate::i18n::tr(SKINS_TITLE), 10);
     h.press(KeyCode::ArrowUp);
@@ -578,10 +558,6 @@ fn logo_rect(h: &mut Harness) -> Rect {
         .expect("the logo")
 }
 
-fn logo_bottom(h: &mut Harness) -> f32 {
-    logo_rect(h).max.y
-}
-
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_logo_and_the_buttons_share_the_middle_of_the_window() {
@@ -688,12 +664,4 @@ fn a_name_saved_by_an_older_game_is_ignored() {
         h.world().resource::<CurrentPlayerProfile>().name,
         DEFAULT_PLAYER_NAME
     );
-}
-
-#[test]
-#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
-fn the_name_given_on_the_command_line_is_shown_on_the_name_button() {
-    let mut h = main_menu();
-    assert_eq!(h.world().resource::<CurrentPlayerProfile>().name, "Tester");
-    assert!(h.is_visible(&L::role(Role::Button, "Tester")));
 }

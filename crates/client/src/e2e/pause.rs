@@ -12,6 +12,7 @@ use bevy::{
     ui::InteractionDisabled,
 };
 
+use super::claude::how_many;
 use super::connecting::spawn_test_server;
 use super::game::{enter_world, enter_world_with};
 use super::harness::{scaled, Harness, Options, SCREEN, SERVER};
@@ -53,8 +54,7 @@ fn button(key: &str) -> L {
 impl Harness {
     /// How many entities carry `C`, shown or not.
     pub(super) fn count<C: Component>(&mut self) -> usize {
-        let world = self.world_mut();
-        world.query_filtered::<(), With<C>>().iter(world).count()
+        how_many::<C>(self.world())
     }
 
     /// The focused entity.

@@ -6,23 +6,18 @@
 
 use web_time::Duration;
 
-use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
-use shared::players::Player;
 use shared::world::BlockId;
 use shared::DAY_DURATION_IN_TICKS;
 
+use super::caves::shoot;
 use super::game::enter_world_with;
 use super::harness::{Options, TexturesBound};
 use super::places::settle;
 use super::seed::GameFolder;
-use crate::camera::{underwater_fog_system, CameraController};
-use crate::constants::SAVE_PATH;
-use crate::network::solo_player::solo_player_id;
-use crate::player::PlayerBody;
+use crate::camera::CameraController;
 use crate::world::clouds::Clouds;
 use crate::world::rendering::shaders::{Antialiasing, ShaderFeatures};
-use crate::world::time::ClientTime;
 use crate::world::{ClientWorldMap, GraphicsSettings, ShaderQuality};
 use bevy::anti_alias::taa::TemporalAntiAliasing;
 use bevy::camera::Hdr;
@@ -36,24 +31,13 @@ const PLAYER: &str = "Tester";
 
 /// A world of `SEED` whose player `PLAYER` flies at `SITE`.
 pub(super) fn folder() -> GameFolder {
-    let folder = GameFolder::new()
+    GameFolder::new()
         .with_file("video.ron", "(render_distance: 16)")
-        .with_seeded_world("Shaders", SEED, 0, Duration::ZERO);
-    let id = solo_player_id();
-    let mut player = Player::new(id, PLAYER.to_string(), SITE, Transform::default());
-    player.is_flying = true;
-    let players = folder
-        .path()
-        .join(SAVE_PATH)
-        .join("Shaders")
-        .join("players");
-    std::fs::create_dir_all(&players).unwrap();
-    std::fs::write(
-        players.join(format!("{id}.ron")),
-        ron::ser::to_string(&player).unwrap(),
-    )
-    .unwrap();
-    folder
+        .with_seeded_world("Shaders", SEED, 0, Duration::ZERO)
+        .with_player("Shaders", PLAYER, |player| {
+            player.position = SITE;
+            player.is_flying = true;
+        })
 }
 
 /// The tick at `fraction` of the tenth day: noon is at 0.75, the sun sets at 1.0.
@@ -98,19 +82,7 @@ fn snapshot_the_shaders() {
     h.frames(60);
 
     // The UI and the body of the player are out of the pictures
-    let world = h.world_mut();
-    let mut nodes = world.query_filtered::<&mut Node, Without<ChildOf>>();
-    for mut node in nodes.iter_mut(world) {
-        node.display = Display::None;
-    }
-    let bodies: Vec<Entity> = world
-        .query_filtered::<Entity, With<PlayerBody>>()
-        .iter(world)
-        .collect();
-    for body in bodies {
-        world.entity_mut(body).insert(Visibility::Hidden);
-    }
-    h.hide_the_view_model();
+    h.hide_the_ui_and_the_players();
 
     // The nearest water to the site, a shore point beside it, and the ground under the site
     let map = h.world().resource::<ClientWorldMap>();
@@ -166,13 +138,6 @@ fn snapshot_the_shaders() {
     ];
     for (name, from, to, tick) in scenes {
         let world = h.world_mut();
-        world.resource_mut::<ClientTime>().0 = tick;
-        *world.get_mut::<Transform>(camera).unwrap() =
-            Transform::from_translation(from).with_rotation(looking(from, to));
-        // The sky of the hour, which the fog system only gives to the camera of the player
-        world.entity_mut(camera).insert(CameraController::default());
-        world.run_system_once(underwater_fog_system).unwrap();
-        world.entity_mut(camera).remove::<CameraController>();
         // The sky itself, without the clouds that would hide it
         let clouds: Vec<Entity> = world
             .query_filtered::<Entity, With<Clouds>>()
@@ -186,8 +151,7 @@ fn snapshot_the_shaders() {
         for cloud in clouds {
             world.entity_mut(cloud).insert(shown);
         }
-        // Long enough for effects that accumulate over frames to settle
-        h.frames(10);
+        shoot(&mut h, camera, from, to, tick);
         h.snapshot(&format!("{tag}_{name}"));
     }
 }

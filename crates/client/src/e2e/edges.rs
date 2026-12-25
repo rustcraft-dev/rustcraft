@@ -6,6 +6,7 @@ use shared::players::game_mode::GameMode;
 use shared::world::{BiomeSet, Sheets, WorldGenSettings};
 
 use super::harness::Harness;
+use super::helpers::frame_times_for;
 use super::mobs::look_at;
 use super::places::{enter_generated, flat_world, settle};
 use super::space_living::local_player;
@@ -112,13 +113,7 @@ fn bench_a_flight_over_flat_and_round_land() {
                 h.key_down(KeyCode::ControlLeft);
                 h.key_down(KeyCode::KeyW);
             }
-            let start = web_time::Instant::now();
-            let mut frames = Vec::new();
-            while start.elapsed().as_secs() < 20 {
-                let frame = web_time::Instant::now();
-                h.frames(1);
-                frames.push(frame.elapsed().as_secs_f64() * 1e3);
-            }
+            let mut frames = frame_times_for(&mut h, 20.);
             frames.sort_by(f64::total_cmp);
             let at = |share: f64| frames[(share * (frames.len() - 1) as f64) as usize];
             println!(

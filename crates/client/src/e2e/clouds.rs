@@ -1,13 +1,12 @@
 //! Pictures of the clouds from below, from inside and from above, for a human to look at.
 
-use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 use shared::{DAY_DURATION_IN_TICKS, MIDNIGHT_IN_DAY, NOON_IN_DAY};
 
+use super::disasters::refresh_the_fog;
 use super::game::enter_world;
 use super::places::settle_within;
 use super::seed::GameFolder;
-use crate::camera::{underwater_fog_system, CameraController};
 use crate::world::clouds::field::{drift, is_full};
 use crate::world::clouds::{camera_cell, ALTITUDE, CELL, THICKNESS};
 use crate::world::time::ClientTime;
@@ -91,10 +90,7 @@ fn snapshot_the_clouds() {
         world.resource_mut::<ClientTime>().0 = tick;
         *world.get_mut::<Transform>(camera).unwrap() = Transform::from_translation(position)
             .with_rotation(Quat::from_rotation_y(0.6) * Quat::from_rotation_x(pitch.to_radians()));
-        // The sky of the hour, which the fog system only gives to the camera of the player
-        world.entity_mut(camera).insert(CameraController::default());
-        world.run_system_once(underwater_fog_system).unwrap();
-        world.entity_mut(camera).remove::<CameraController>();
+        refresh_the_fog(&mut h, camera);
         h.frames(5);
         h.snapshot(name);
     }

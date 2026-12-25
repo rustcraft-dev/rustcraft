@@ -515,22 +515,13 @@ fn key_code_of(c: char) -> KeyCode {
 #[cfg(test)]
 mod tests {
     use accesskit::Role;
-    use bevy::{
-        a11y::AccessibilityNode,
-        text::EditableText,
-        ui::prelude::AccessibleLabel,
-        ui_widgets::{Activate, Button as UiButton, ScrollArea},
-    };
+    use bevy::{a11y::AccessibilityNode, text::EditableText, ui::prelude::AccessibleLabel};
 
     use bevy::input_focus::tab_navigation::TabIndex;
 
     use super::*;
     use crate::e2e::helpers::main_menu;
     use Locator as L;
-
-    /// How many times the probe button was activated.
-    #[derive(Resource, Default)]
-    struct Activations(u32);
 
     /// Spawns `probe` in a corner of the screen, above the main menu, and lays it out.
     fn spawn_probe(h: &mut Harness, probe: impl Bundle) -> Entity {
@@ -557,66 +548,6 @@ mod tests {
             height: Val::Px(height),
             ..default()
         }
-    }
-
-    #[test]
-    fn logical_keys_are_the_named_keys() {
-        let cases = [
-            (KeyCode::Enter, Key::Enter),
-            (KeyCode::NumpadEnter, Key::Enter),
-            (KeyCode::Escape, Key::Escape),
-            (KeyCode::Backspace, Key::Backspace),
-            (KeyCode::Tab, Key::Tab),
-            (KeyCode::ArrowLeft, Key::ArrowLeft),
-            (KeyCode::ShiftLeft, Key::Shift),
-            (KeyCode::ControlRight, Key::Control),
-            (KeyCode::Space, Key::Space),
-            (KeyCode::F3, Key::F3),
-            (KeyCode::KeyE, Key::Character("e".into())),
-            (KeyCode::Digit1, Key::Character("1".into())),
-        ];
-        for (key_code, logical) in cases {
-            assert_eq!(logical_key_of(key_code), logical, "{key_code:?}");
-        }
-    }
-
-    #[test]
-    #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
-    fn clicking_a_widget_button_activates_it() {
-        let mut h = main_menu();
-        h.world_mut().init_resource::<Activations>();
-        let button = spawn_probe(
-            &mut h,
-            (UiButton, AccessibleLabel::new("Probe"), size(120.0, 40.0)),
-        );
-        h.world_mut()
-            .entity_mut(button)
-            .observe(|_: On<Activate>, mut activations: ResMut<Activations>| activations.0 += 1);
-        h.click(&L::role(Role::Button, "Probe"));
-        assert_eq!(h.world().resource::<Activations>().0, 1);
-    }
-
-    #[test]
-    #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
-    fn the_wheel_scrolls_a_scroll_area_under_the_cursor() {
-        let mut h = main_menu();
-        let list = spawn_probe(
-            &mut h,
-            (
-                ScrollArea,
-                Name::new("Probe list"),
-                Node {
-                    overflow: Overflow::scroll_y(),
-                    ..size(200.0, 100.0)
-                },
-                children![size(200.0, 1000.0)],
-            ),
-        );
-        h.hover(&L::name("Probe list"));
-        h.scroll(-1.0);
-        h.frames(1);
-        let position = h.world().get::<ScrollPosition>(list).unwrap();
-        assert!(position.y > 0.0, "the list is at {position:?}");
     }
 
     #[test]

@@ -77,6 +77,32 @@ fn spawn(name: &str, pack: PathBuf, ops: &[&str], clock: server::ServerClock) ->
         let ops: Vec<server::Entry> = ops.iter().map(|&name| server::Entry::named(name)).collect();
         server::Permissions::add_operators(folder.path(), &ops).expect("the operators");
     }
+    let new_world = NewWorldSettings {
+        generation: Some(WorldGenSettings {
+            preset: WorldPreset::Void,
+            villages: false,
+            dungeons: false,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let options = server::ServerOptions {
+        network_packs: vec![(name.to_string(), pack)],
+        ephemeral: true,
+        clock,
+        ..Default::default()
+    };
+    start_server(folder, name, new_world, options)
+}
+
+/// A server of the new world `name`, off the network, whose game folder is `folder`, on its own
+/// thread. It stops only with the process.
+pub(super) fn start_server(
+    folder: GameFolder,
+    name: &str,
+    new_world: NewWorldSettings,
+    options: server::ServerOptions,
+) -> SocketAddr {
     let (socket, status) = server::acquire_local_socket_pair(IpAddr::V4(Ipv4Addr::LOCALHOST))
         .expect("the sockets of the server");
     let addr = socket.local_addr().unwrap();
@@ -91,29 +117,10 @@ fn spawn(name: &str, pack: PathBuf, ops: &[&str], clock: server::ServerClock) ->
         saves: None,
         max_render_distance: shared::DEFAULT_MAX_RENDER_DISTANCE,
         max_players: shared::MAX_PLAYERS,
-        new_world: NewWorldSettings {
-            generation: Some(WorldGenSettings {
-                preset: WorldPreset::Void,
-                villages: false,
-                dungeons: false,
-                ..Default::default()
-            }),
-            ..Default::default()
-        },
+        new_world,
         auth: Default::default(),
         content: Default::default(),
         mods: Default::default(),
-    };
-    let options = server::ServerOptions {
-        network_packs: vec![(name.to_string(), pack)],
-        ephemeral: true,
-        telemetry: false,
-        clock,
-        bench: false,
-        spawn_at_rim: None,
-        vehicle_showground: false,
-        park: None,
-        habitants: false,
     };
     std::thread::spawn(move || {
         let _folder = folder;

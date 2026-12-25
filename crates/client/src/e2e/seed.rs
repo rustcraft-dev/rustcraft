@@ -178,13 +178,7 @@ impl GameFolder {
     /// Saves the solo player, named `player`, of `world` standing at `position`, with nothing
     /// in hand.
     pub fn with_player_at(self, world: &str, player: &str, position: Vec3) -> Self {
-        let id = solo_player_id();
-        let saved = Player::new(id, player.to_string(), position, Transform::default());
-        let players = self.path().join(SAVE_PATH).join(world).join("players");
-        fs::create_dir_all(&players).expect("a players folder");
-        let data = ron::ser::to_string(&saved).expect("a serialised player");
-        fs::write(players.join(format!("{id}.ron")), data).expect("a player file");
-        self
+        self.with_player(world, player, |saved| saved.position = position)
     }
 
     /// Adds the mod of the server's probe pack, whose `/probe` builds what a test needs

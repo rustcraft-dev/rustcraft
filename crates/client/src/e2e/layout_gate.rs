@@ -171,12 +171,7 @@ fn the_ui_laid_out_only_on_a_change_matches_a_full_layout_after_each_kind_of_cha
 
     // a still frame lays nothing out again: what the layout wrote is left as it is
     let stale = Vec2::splat(-1.0);
-    let world = h.world_mut();
-    world
-        .get_mut::<ComputedNode>(a)
-        .unwrap()
-        .bypass_change_detection()
-        .size = stale;
+    set_size(h.world_mut(), a, stale);
     h.frames(1);
     assert_eq!(
         h.world().get::<ComputedNode>(a).unwrap().size(),

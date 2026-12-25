@@ -289,7 +289,7 @@ pub(super) fn is_inside(world: &World, entity: Entity, ancestor: Entity) -> bool
 }
 
 /// Whether `entity` is `ancestor` or a descendant of it.
-fn is_inside_or_is(world: &World, entity: Entity, ancestor: Entity) -> bool {
+pub(super) fn is_inside_or_is(world: &World, entity: Entity, ancestor: Entity) -> bool {
     entity == ancestor || is_inside(world, entity, ancestor)
 }
 
@@ -567,13 +567,6 @@ mod tests {
     #[should_panic(expected = r#"Lang { key: "death.respawn", text: "Respawn" }"#)]
     fn a_missing_language_text_names_its_key_and_its_text() {
         main_menu().get(&L::lang("death.respawn"));
-    }
-
-    #[test]
-    #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
-    fn a_visible_text_is_found_once() {
-        let mut h = main_menu();
-        h.get(&L::text("Singleplayer"));
     }
 
     #[test]

@@ -124,7 +124,6 @@ pub(super) fn selected_server(h: &mut Harness) -> Option<String> {
     names.into_iter().next()
 }
 
-/// The detail pane.
 fn pane() -> L {
     L::marker::<ServerDetail>()
 }
@@ -134,13 +133,11 @@ fn pane_button(key: &str) -> L {
     L::role_lang(Role::Button, key).within(pane())
 }
 
-/// Whether the element has `InteractionDisabled`.
 fn is_disabled(h: &mut Harness, locator: &L) -> bool {
     let entity = h.get(locator);
     h.world().get::<InteractionDisabled>(entity).is_some()
 }
 
-/// The Add server dialog.
 fn dialog() -> L {
     L::role_lang(Role::Dialog, ADD_SERVER_TITLE)
 }
@@ -153,7 +150,6 @@ fn remove_dialog(name: &str) -> L {
     )
 }
 
-/// The Add button of the Add server dialog.
 fn add_button() -> L {
     L::role_lang(Role::Button, "servers.add_button")
 }
@@ -165,7 +161,6 @@ fn add_dialog(h: &mut Harness) {
     h.wait_for(&dialog(), SCREEN);
 }
 
-/// Whether the Add server dialog is open.
 fn dialog_is_open(h: &mut Harness) -> bool {
     h.is_visible(&dialog())
 }
@@ -185,14 +180,12 @@ fn saved_file(h: &Harness) -> String {
     fs::read_to_string(h.folder().join(SERVER_LIST_SAVE_NAME)).expect("a saved server list")
 }
 
-/// Presses Backspace `n` times.
 fn backspace(h: &mut Harness, n: usize) {
     for _ in 0..n {
         h.press(KeyCode::Backspace);
     }
 }
 
-/// Presses Shift+Tab.
 fn shift_tab(h: &mut Harness) {
     h.key_down(KeyCode::ShiftLeft);
     h.press(KeyCode::Tab);
@@ -530,7 +523,6 @@ fn a_join_still_looking_up_is_dropped_by_another_card_or_a_dialog() {
     assert_eq!(h.menu_state(), MenuState::Multi);
 }
 
-/// Finds no host.
 fn no_such_host(address: &ServerAddress) -> io::Result<SocketAddr> {
     Err(io::Error::new(
         io::ErrorKind::NotFound,

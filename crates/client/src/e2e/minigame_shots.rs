@@ -18,12 +18,14 @@ use bevy::prelude::*;
 
 use super::harness::{Harness, SERVER};
 use super::locator::Locator as L;
+use super::mobs;
 use super::netcode::drawn;
 use super::places::{settle_frames, settle_within};
 use super::raw_client::RawClient;
 use super::waiting_room::join_pack;
 use crate::camera::CameraController;
-use crate::mob::Mob;
+use crate::network::pump::NetworkPump;
+use crate::network::SendGameMessageExtension;
 use crate::player::CurrentPlayerMarker;
 use crate::scenery::frost::Frozen;
 use crate::ui::hud::boss::ModBossBar;
@@ -31,6 +33,7 @@ use crate::ui::hud::round_hud::RoundHud;
 use crate::ui::hud::round_intro::RoundIntro;
 use crate::ui::menus::round_results::RoundResults;
 use crate::world::ClientWorldMap;
+use shared::messages::{ChatMessageRequest, ClientToServerMessage};
 use shared::world::{BlockId, MobKind};
 
 /// Lets the frames run until the chunks held did not change for two seconds.
@@ -44,17 +47,7 @@ struct Overview;
 
 /// The camera, taken from the player, looking from `from` at `at`.
 fn overview(h: &mut Harness, from: Vec3, at: Vec3) {
-    let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, Or<(With<CameraController>, With<Overview>)>>()
-        .single(world)
-        .unwrap();
-    world
-        .entity_mut(camera)
-        .remove::<CameraController>()
-        .insert(Overview);
-    *world.get_mut::<Transform>(camera).unwrap() =
-        Transform::from_translation(from).looking_at(at, Vec3::Y);
+    glance(h, from, at);
     settle(h);
 }
 
@@ -74,13 +67,7 @@ fn to_the_player(h: &mut Harness) {
 
 /// Turns the player's eyes toward `at`.
 fn look_at(h: &mut Harness, at: Vec3) {
-    let world = h.world_mut();
-    let mut cameras = world.query::<(&GlobalTransform, &mut CameraController)>();
-    let (transform, mut controller) = cameras.single_mut(world).unwrap();
-    let way = at - transform.translation();
-    let flat = Vec2::new(way.x, way.z).length();
-    controller.angle_x = (-way.x).atan2(-way.z);
-    controller.angle_y = (-way.y).atan2(flat);
+    mobs::look_at(h, at);
     h.frames(10);
 }
 
@@ -159,13 +146,8 @@ fn snapshot_the_descent() {
 
 /// Where the mobs of `kind` are, as the client draws them.
 fn mobs_of(w: &World, kind: MobKind) -> Vec<Vec3> {
-    let Some(mut mobs) = w.try_query::<(&Mob, &Transform)>() else {
-        return Vec::new();
-    };
-    mobs.iter(w)
-        .filter(|(mob, _)| mob.kind == kind)
-        .map(|(_, transform)| transform.translation)
-        .collect()
+    let mobs = mobs::animals(w).into_iter();
+    mobs.filter(|&(k, _)| k == kind).map(|(_, at)| at).collect()
 }
 
 /// A base in the frame its map lays it in: its spawn (the feet of its players), the way out from
@@ -358,11 +340,7 @@ fn bed_wars_on(map: &str, all: bool) {
             look_at(h, at);
             right_click(h);
         };
-        let packs = |w: &World| {
-            w.try_query::<&Mob>().map_or(0, |mut mobs| {
-                mobs.iter(w).filter(|mob| mob.kind.is_scripted()).count()
-            })
-        };
+        let packs = |w: &World| pack_mobs(w).len();
         let before = packs(h.world());
         use_at(
             &mut h,
@@ -413,12 +391,8 @@ fn bed_wars_on(map: &str, all: bool) {
         if poll(&mut h, 10, |w| packs(w) > before) {
             h.frames(60);
             // the highest of the mobs of the pack: it flies
-            let dragon = h
-                .world_mut()
-                .query::<(&Mob, &Transform)>()
-                .iter(h.world())
-                .filter(|(mob, _)| mob.kind.is_scripted())
-                .map(|(_, at)| at.translation)
+            let dragon = pack_mobs(h.world())
+                .into_iter()
                 .max_by(|a, b| a.y.total_cmp(&b.y));
             if let Some(dragon) = dragon {
                 overview(&mut h, dragon + Vec3::new(9., 4., 9.), dragon);
@@ -487,12 +461,9 @@ fn player_at(w: &World, name: &str) -> Option<Vec3> {
 
 /// The mobs of the pack (the Dream Defenders, the dragons), as the client draws them.
 fn pack_mobs(w: &World) -> Vec<Vec3> {
-    let Some(mut mobs) = w.try_query::<(&Mob, &Transform)>() else {
-        return Vec::new();
-    };
-    mobs.iter(w)
-        .filter(|(mob, _)| mob.kind.is_scripted())
-        .map(|(_, at)| at.translation)
+    let mobs = mobs::animals(w).into_iter();
+    mobs.filter(|(kind, _)| kind.is_scripted())
+        .map(|(_, at)| at)
         .collect()
 }
 
@@ -720,27 +691,11 @@ fn snapshot_skyblock() {
     let at = merchant(h.world()).unwrap();
     look_at(&mut h, at + Vec3::Y);
     h.snapshot("skyblock_stall");
-    let shown = |w: &World| w.resource::<crate::ui::menus::shop::ModShop>().0.is_some();
-    // a few heights of his head, from his chin up
-    for i in 0..12 {
-        if shown(h.world()) {
-            break;
-        }
-        let head = Vec3::Y * [1.0, 0.8, 1.2][i % 3];
-        let at = merchant(h.world()).unwrap();
-        look_at(&mut h, at + head);
-        let start = Instant::now();
-        h.key_down(KeyCode::KeyW);
-        while h.player_position().distance(at) > 2.8 && start.elapsed() < Duration::from_secs(3) {
-            h.frames(1);
-        }
-        h.key_up(KeyCode::KeyW);
-        let at = merchant(h.world()).unwrap();
-        look_at(&mut h, at + head);
-        right_click(&mut h);
-        h.frames(10);
-    }
-    h.wait_until("the shop", SERVER, shown);
+    assert!(open_keeper(
+        &mut h,
+        MobKind::Farmer,
+        skyblock_cell(side, -3., -3., 65.)
+    ));
     h.frames(20);
     h.snapshot("skyblock_shop_challenges");
     // the next tabs, by the key of the tabs (the hint of the footer reads "Buy" too)
@@ -973,15 +928,8 @@ fn snapshot_the_room_without_up() {
             .query_filtered::<&GlobalTransform, (With<Frozen>, Without<CurrentPlayerMarker>)>();
         frozen.iter(world).next().unwrap().translation()
     };
-    let camera = |h: &mut Harness, from: Vec3| {
-        let world = h.world_mut();
-        let mut cameras = world.query_filtered::<&mut Transform, With<Overview>>();
-        *cameras.single_mut(world).unwrap() =
-            Transform::from_translation(from).looking_at(at, Vec3::Y);
-        h.frames(2);
-    };
     let toward_middle = (Vec3::new(0.0, 101.0, 0.0) - at).normalize_or(Vec3::X);
-    camera(&mut h, at + toward_middle * 3.5 + Vec3::Y * 0.8);
+    glance(&mut h, at + toward_middle * 3.5 + Vec3::Y * 0.8, at);
     h.snapshot("weightless_frozen");
     // from the local player's eyes, wherever it is, its look in the frame of its gravity (the
     // boots turn it to its wall), its plate over the frozen player
@@ -1036,29 +984,13 @@ fn redline_pads(h: &Harness, z: i32, after: f32) -> Vec<Vec3> {
         .collect()
 }
 
-/// The teleports to send in the next frame, without typing them in the chat.
-#[derive(Resource, Default)]
-struct Teleports(Vec<Vec3>);
-
-/// Sends the teleports asked, as lines of the chat: in a frame, while the client holds its
-/// connection (between frames, the network pump does).
-fn send_teleports(mut asked: ResMut<Teleports>, client: Option<ResMut<bevy_renet::RenetClient>>) {
-    use crate::network::SendGameMessageExtension;
-    let Some(mut client) = client else {
-        return;
-    };
-    for to in asked.0.drain(..) {
-        client.send_game_message(shared::messages::ClientToServerMessage::ChatMessage(
-            shared::messages::ChatMessageRequest {
-                content: format!("/tp {} {} {}", to.x, to.y, to.z),
-            },
-        ));
-    }
-}
-
 /// Asks the server to teleport the player's feet to `to`, in the next frame.
 fn send_tp(h: &mut Harness, to: Vec3) {
-    h.world_mut().resource_mut::<Teleports>().0.push(to);
+    let content = format!("/tp {} {} {}", to.x, to.y, to.z);
+    let message = ClientToServerMessage::ChatMessage(ChatMessageRequest { content });
+    // between two frames the connection is lent to the pump
+    let pump = h.world().resource::<NetworkPump>();
+    pump.with_lent(|client| client.expect("a connection").send_game_message(message));
 }
 
 /// Teleports the player's feet to `to` and waits for the client to draw it there.
@@ -1109,8 +1041,6 @@ fn redline_strike(h: &mut Harness, z: i32, safe: Vec3) {
 #[ignore = "pictures for a human: UI_SNAPSHOTS=1 cargo test -p client e2e::minigame_shots -- --ignored"]
 fn snapshot_la_ligne_rouge_finished() {
     let (mut h, _) = join_pack("redline", &["Tester"], 8);
-    h.app.init_resource::<Teleports>();
-    h.app.add_systems(Update, send_teleports);
     h.wait_for(&L::lang("waiting_room.ready"), SERVER);
     h.frames(30);
     h.press(KeyCode::KeyG);

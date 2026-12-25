@@ -11,6 +11,7 @@ use shared::world::signal::state;
 use shared::world::{BlockData, BlockDirection, BlockId, Chunk};
 use shared::CHUNK_SIZE;
 
+use super::claude::how_many;
 use super::game::enter_world;
 use super::harness::SERVER;
 use super::seed::GameFolder;
@@ -44,10 +45,6 @@ fn room() -> Chunk {
         chunk.set(cell - origin, crystal);
     }
     chunk
-}
-
-fn count<C: Component>(w: &World) -> usize {
-    w.try_query::<&C>().unwrap().iter(w).count()
 }
 
 #[test]
@@ -84,7 +81,7 @@ fn a_player_under_a_crystal_on_a_ceiling_stands_on_it_upside_down_by_its_floatin
     assert!((player.position.y - centre).abs() < 0.05, "{player:?}");
 
     // Each crystal has its gem, floating under its socket: a third of a block below the ceiling
-    h.wait_until("the gems", SERVER, |w| count::<Gem>(w) == CRYSTALS.len());
+    h.wait_until("the gems", SERVER, |w| how_many::<Gem>(w) == CRYSTALS.len());
     let gems: Vec<(IVec3, Vec3)> = {
         let w = h.world_mut();
         w.query::<(&Gem, &Transform)>()
@@ -103,7 +100,7 @@ fn a_player_under_a_crystal_on_a_ceiling_stands_on_it_upside_down_by_its_floatin
     }
     // Motes fall about them, within their fields, and the nearest hums
     h.wait_until("the motes and the hum", SERVER, |w| {
-        count::<CrystalMote>(w) >= 4 && count::<CrystalHum>(w) >= 1
+        how_many::<CrystalMote>(w) >= 4 && how_many::<CrystalHum>(w) >= 1
     });
     {
         let w = h.world_mut();

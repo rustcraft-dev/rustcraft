@@ -11,6 +11,7 @@ use super::game::{aimed_cells, enter_world, floating, hold_click, is_block, plac
 use super::harness::{Harness, SCREEN, SERVER, STARTUP};
 use super::helpers::main_menu_with;
 use super::locator::Locator as L;
+use super::mobs::look_at_the_ground_ahead;
 use super::seed::GameFolder;
 use crate::camera::CameraController;
 use crate::input::data::GameAction;
@@ -56,7 +57,7 @@ impl Harness {
     }
 
     /// The camera and the local player.
-    fn camera_and_player(&mut self) -> (Entity, Entity) {
+    pub(super) fn camera_and_player(&mut self) -> (Entity, Entity) {
         let world = self.world_mut();
         let camera = world
             .query_filtered::<Entity, With<CameraController>>()
@@ -183,18 +184,7 @@ fn a_tap_places_a_block_and_a_long_press_breaks_it() {
     let (camera, player) = h.camera_and_player();
     h.use_touch();
 
-    // Look down at the ground ahead, once settled on it
-    h.world_mut()
-        .get_mut::<CameraController>(camera)
-        .unwrap()
-        .angle_y = 0.9;
-    h.wait_until("the ground within reach", SERVER, |w| {
-        aimed_cells(w, camera, player).is_some_and(|(target, _)| {
-            let centre = w.get::<Transform>(player).unwrap().translation;
-            target.as_vec3().distance(centre) < 3.
-        })
-    });
-    h.frames(30);
+    look_at_the_ground_ahead(&mut h);
 
     // A tap uses the dirt in hand: it is placed
     let (_, placed) = aimed_cells(h.world(), camera, player).unwrap();
@@ -359,17 +349,7 @@ fn a_finger_places_and_breaks_where_it_points_and_the_joystick_climbs_the_block(
         .resource_mut::<InterfaceSettings>()
         .touch
         .scheme = TouchScheme::Finger;
-    h.world_mut()
-        .get_mut::<CameraController>(camera)
-        .unwrap()
-        .angle_y = 0.9;
-    h.wait_until("the ground within reach", SERVER, |w| {
-        aimed_cells(w, camera, player).is_some_and(|(target, _)| {
-            let centre = w.get::<Transform>(player).unwrap().translation;
-            target.as_vec3().distance(centre) < 3.
-        })
-    });
-    h.frames(30);
+    look_at_the_ground_ahead(&mut h);
 
     // Over the crosshair, the finger points further ahead
     let window = h.window_size();

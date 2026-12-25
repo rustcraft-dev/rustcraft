@@ -15,14 +15,6 @@ use crate::world::disasters::volumes::VOLUME_VIEWS_DRAWN;
 use crate::world::disasters::ClientDisasters;
 use crate::world::{ClientWorldMap, ShaderQuality};
 
-fn shown(h: &Harness, kind: DisasterKind) -> bool {
-    h.world()
-        .resource::<ClientDisasters>()
-        .shown
-        .iter()
-        .any(|shown| shown.spec().kind == kind && !shown.ended)
-}
-
 /// Calls a disaster of `kind` near the player, sees it drawn and in the bar, then stops it.
 fn call_and_stop(kind: DisasterKind) {
     let folder = GameFolder::new().with_seeded_world("Disasters", 1, 0, Duration::ZERO);
@@ -37,12 +29,8 @@ fn call_and_stop(kind: DisasterKind) {
     );
     h.command(&format!("/disaster {} 2 60", kind.name()));
     h.wait_until("the disaster told to the client", SERVER, |w| {
-        w.resource::<ClientDisasters>()
-            .shown
-            .iter()
-            .any(|shown| shown.spec().kind == kind)
+        shown_in(w, kind)
     });
-    assert!(shown(&h, kind));
     // the prediction of the player's movement knows of it
     assert!(!h
         .world()
@@ -243,7 +231,7 @@ fn hold_the_sky(
 
 /// Gives the camera `camera`, its controller taken off, the fog of where it is now, as the fog
 /// system gives it to the camera of the player.
-fn refresh_the_fog(h: &mut Harness, camera: bevy::prelude::Entity) {
+pub(super) fn refresh_the_fog(h: &mut Harness, camera: bevy::prelude::Entity) {
     use bevy::ecs::system::RunSystemOnce;
     let world = h.world_mut();
     world
@@ -257,6 +245,27 @@ fn refresh_the_fog(h: &mut Harness, camera: bevy::prelude::Entity) {
         .remove::<crate::camera::CameraController>();
 }
 
+/// Takes the picture `name` with `camera` from `from`, looking at `to`, without the interface,
+/// where the bar of the disaster shows by now.
+fn take(
+    h: &mut Harness,
+    camera: bevy::prelude::Entity,
+    from: bevy::prelude::Vec3,
+    to: bevy::prelude::Vec3,
+    name: &str,
+) {
+    use bevy::prelude::Transform;
+
+    *h.world_mut().get_mut::<Transform>(camera).unwrap() =
+        Transform::from_translation(from).with_rotation(super::shaders::looking(from, to));
+    h.frames(2);
+    refresh_the_fog(h, camera);
+    h.frames(10);
+    h.hide_the_ui();
+    h.frames(2);
+    h.snapshot(name);
+}
+
 /// Pictures of the disasters at their phases, by day, at dusk and by night, from near and far:
 /// the disaster is shown on the client alone, its clock held, in the world of `e2e::shaders`.
 #[test]
@@ -265,7 +274,7 @@ fn snapshot_the_disasters() {
     use bevy::prelude::*;
     use shared::world::disasters::{ActiveDisaster, DisasterId, DisasterSpec, Phase, TICK_HZ};
 
-    use super::shaders::{folder, hour, looking, surface, SITE};
+    use super::shaders::{folder, hour, surface, SITE};
     use crate::world::disasters::{local_sky, read_the_clock, Shown};
     use crate::world::time::{ClientTime, DayStill};
 
@@ -313,18 +322,7 @@ fn snapshot_the_disasters() {
             ash: 0.0,
         };
         world.resource_mut::<ClientDisasters>().shown.clear();
-        *world.get_mut::<Transform>(camera).unwrap() =
-            Transform::from_translation(from).with_rotation(looking(from, to));
-        h.frames(2);
-        refresh_the_fog(&mut h, camera);
-        h.frames(10);
-        let world = h.world_mut();
-        let mut nodes = world.query_filtered::<&mut Node, Without<ChildOf>>();
-        for mut node in nodes.iter_mut(world) {
-            node.display = Display::None;
-        }
-        h.frames(2);
-        h.snapshot(&format!("disaster_{name}"));
+        take(&mut h, camera, from, to, &format!("disaster_{name}"));
     }
     // (name, kind, power, phase, progress, hour, distance, height of the eye)
     let scenes = [
@@ -484,19 +482,7 @@ fn snapshot_the_disasters() {
             presence: 1.0,
             ended: false,
         }];
-        *world.get_mut::<Transform>(camera).unwrap() =
-            Transform::from_translation(from).with_rotation(looking(from, to));
-        h.frames(2);
-        refresh_the_fog(&mut h, camera);
-        h.frames(10);
-        // Nothing of the interface: the bar of the disaster shows by now
-        let world = h.world_mut();
-        let mut nodes = world.query_filtered::<&mut Node, Without<ChildOf>>();
-        for mut node in nodes.iter_mut(world) {
-            node.display = Display::None;
-        }
-        h.frames(2);
-        h.snapshot(&format!("disaster_{name}"));
+        take(&mut h, camera, from, to, &format!("disaster_{name}"));
     }
 }
 
@@ -508,7 +494,7 @@ fn snapshot_an_eruption_called_at_its_peak() {
     use bevy::prelude::*;
     use shared::world::disasters::{DisasterId, DisasterSpec, Phase};
 
-    use super::shaders::{folder, hour, looking};
+    use super::shaders::{folder, hour};
     use crate::world::time::{ClientTime, DayStill};
 
     let mut h = enter_world_with(
@@ -589,18 +575,7 @@ fn snapshot_an_eruption_called_at_its_peak() {
         let world = h.world_mut();
         world.resource_mut::<ClientTime>().0 = hour(day);
         let (from, to) = (vent + from, vent + to);
-        *world.get_mut::<Transform>(camera).unwrap() =
-            Transform::from_translation(from).with_rotation(looking(from, to));
-        h.frames(2);
-        refresh_the_fog(h, camera);
-        h.frames(10);
-        let world = h.world_mut();
-        let mut nodes = world.query_filtered::<&mut Node, Without<ChildOf>>();
-        for mut node in nodes.iter_mut(world) {
-            node.display = Display::None;
-        }
-        h.frames(2);
-        h.snapshot(&format!("eruption_real_{name}"));
+        take(h, camera, from, to, &format!("eruption_real_{name}"));
     };
     for (name, into, day, from, to) in shots {
         h.wait_until("the moment of the picture", Duration::from_secs(300), |w| {
@@ -626,7 +601,7 @@ fn snapshot_a_tsunami() {
     use bevy::prelude::*;
     use shared::world::disasters::Phase;
 
-    use super::shaders::{hour, looking};
+    use super::shaders::hour;
     use crate::world::time::{ClientTime, DayStill};
 
     let (mut h, (land, way)) = on_a_coast(ShaderQuality::High, 16);
@@ -653,19 +628,7 @@ fn snapshot_a_tsunami() {
     let trough = spec.durations()[Phase::Omen as usize];
     let shoot = |h: &mut Harness, name: &str, from: Vec3, to: Vec3| {
         let (from, to) = (coast + from, coast + to);
-        let world = h.world_mut();
-        *world.get_mut::<Transform>(camera).unwrap() =
-            Transform::from_translation(from).with_rotation(looking(from, to));
-        h.frames(2);
-        refresh_the_fog(h, camera);
-        h.frames(10);
-        let world = h.world_mut();
-        let mut nodes = world.query_filtered::<&mut Node, Without<ChildOf>>();
-        for mut node in nodes.iter_mut(world) {
-            node.display = Display::None;
-        }
-        h.frames(2);
-        h.snapshot(&format!("tsunami_real_{name}"));
+        take(h, camera, from, to, &format!("tsunami_real_{name}"));
     };
     // the moments of the pictures, by the water the client runs: each when it comes, or at its
     // latest

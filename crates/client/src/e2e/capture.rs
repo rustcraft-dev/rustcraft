@@ -228,7 +228,6 @@ impl Harness {
             .single_mut(world)
             .unwrap();
         window.resolution.set_physical_resolution(width, height);
-        // The cameras only read the new size of a window from this event
         world.write_message(WindowResized {
             window: entity,
             width: width as f32,
@@ -247,8 +246,6 @@ impl Harness {
         self.frames(1);
     }
 
-    /// Points the cameras of the screen, those that render to the window or to the screenshot,
-    /// at `target`. A camera that renders into an image of its own, as a portal's, keeps it.
     /// Keeps the cameras of the screen drawing into the picture of `screenshot`, which has no
     /// window to draw into: what the game takes of its screen, as a photo's shot, is then drawn.
     /// The next `screenshot` puts them back on the window.
@@ -257,6 +254,8 @@ impl Harness {
         self.frames(1);
     }
 
+    /// Points the cameras of the screen, those that render to the window or to the screenshot,
+    /// at `target`. A camera that renders into an image of its own, as a portal's, keeps it.
     pub(super) fn set_camera_targets(&mut self, target: RenderTarget) {
         let screenshot = self.target.id();
         let world = self.world_mut();

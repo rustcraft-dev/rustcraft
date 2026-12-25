@@ -15,7 +15,7 @@ use crate::mob::Mob;
 use crate::player::hand::HeldItemMesh;
 use crate::ui::hud::hotbar::Hotbar;
 
-fn arrows(w: &World) -> Vec<(MobAction, Vec3)> {
+pub(super) fn arrows(w: &World) -> Vec<(MobAction, Vec3)> {
     let Some(mut mobs) = w.try_query::<(&Mob, &Transform)>() else {
         return Vec::new();
     };

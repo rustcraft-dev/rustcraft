@@ -4,8 +4,8 @@
 use bevy::prelude::*;
 use shared::world::ItemId;
 
-use super::game::{enter_world, slot};
-use super::harness::{Harness, SCREEN, SERVER};
+use super::game::{enter_world, enter_world_holding};
+use super::harness::{Harness, SCREEN};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
 use crate::ui::hud::chat::ChatRoot;
@@ -26,15 +26,7 @@ fn selected(h: &mut Harness) -> u32 {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn number_keys_the_trackpad_and_the_item_name_drive_the_hotbar() {
-    let folder = GameFolder::new().with_world("Keys").with_items(
-        "Keys",
-        "Tester",
-        &[(2, ItemId::OakPlanks, 4)],
-    );
-    let mut h = enter_world(folder, "Keys");
-    h.wait_until("the saved inventory", SERVER, |w| {
-        slot(w, 2) == Some((ItemId::OakPlanks, 4))
-    });
+    let mut h = enter_world_holding("Keys", &[(2, ItemId::OakPlanks, 4)]);
     let name = L::text("Oak Planks");
     assert!(!h.is_visible(&name));
 

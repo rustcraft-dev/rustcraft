@@ -48,17 +48,16 @@
 use web_time::{Duration, Instant};
 
 use bevy::camera::visibility::RenderLayers;
-use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 use shared::players::game_mode::GameMode;
 use shared::players::Player;
 use shared::world::{BiomeSet, Vault, WeatherKind, WorldGenSettings};
 use shared::{DAY_DURATION_IN_TICKS, MIDNIGHT_IN_DAY, NOON_IN_DAY};
 
+use super::disasters::refresh_the_fog;
 use super::game::enter_world_with;
 use super::harness::{Harness, Options};
 use super::seed::GameFolder;
-use crate::camera::{underwater_fog_system, CameraController};
 use crate::constants::SAVE_PATH;
 use crate::network::TEST_PACKS_FOLDER;
 use crate::portal::TURNED_AWAY_LAYER;
@@ -800,10 +799,8 @@ pub(super) fn shoot(h: &mut Harness, name: &str, from: Vec3, to: Vec3, up: Vec3)
         .unwrap();
     *world.get_mut::<Transform>(camera).unwrap() =
         Transform::from_translation(from).looking_at(to, up);
-    // the fog of the water the camera is in, found for the camera of the player only
-    world.entity_mut(camera).insert(CameraController::default());
-    world.run_system_once(underwater_fog_system).unwrap();
-    world.entity_mut(camera).remove::<CameraController>();
+    refresh_the_fog(h, camera);
+    let world = h.world_mut();
     // The faces the player's eye sees from behind are left out of its view by group
     // (`meshing::turned_away`), the eye taken where the player stands without a camera
     // controller: a shot far from the stand saw through the faces turned to it, stripes of sky

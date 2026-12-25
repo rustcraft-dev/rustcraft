@@ -1,14 +1,12 @@
 //! Pictures of the vines hanging from two giant trees of the seed 42, for a human to look at.
 
-use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
-use shared::{DAY_DURATION_IN_TICKS, NOON_IN_DAY};
 
+use super::caves::shoot;
 use super::game::enter_world;
 use super::places::settle_within;
 use super::seed::GameFolder;
-use crate::camera::{underwater_fog_system, CameraController};
-use crate::world::time::ClientTime;
+use super::shaders::hour;
 
 /// The camera of a world of the seed 42 at noon, north of two giant trees whose trunks stand
 /// at (-213, 59) and (-199, 59): from the ground, looking up at the vines hanging from the
@@ -42,15 +40,7 @@ fn snapshot_the_vines() {
             Vec3::new(-208.5, 88.5, 55.9),
         ),
     ] {
-        let world = h.world_mut();
-        world.resource_mut::<ClientTime>().0 = 10 * DAY_DURATION_IN_TICKS + NOON_IN_DAY;
-        *world.get_mut::<Transform>(camera).unwrap() =
-            Transform::from_translation(position).looking_at(target, Vec3::Y);
-        // The sky of the hour, which the fog system only gives to the camera of the player
-        world.entity_mut(camera).insert(CameraController::default());
-        world.run_system_once(underwater_fog_system).unwrap();
-        world.entity_mut(camera).remove::<CameraController>();
-        h.frames(5);
+        shoot(&mut h, camera, position, target, hour(0.75));
         h.snapshot(name);
     }
 }

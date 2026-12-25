@@ -14,8 +14,10 @@ use shared::world::{
 };
 use shared::{CHUNK_SIZE, DAY_DURATION_IN_TICKS, NOON_IN_DAY};
 
+use super::claude::how_many;
 use super::game::{enter_world, enter_world_with, hold_click, slot};
 use super::harness::{scaled, Harness, Options, SERVER};
+use super::helpers::env_or;
 use super::locator::Locator as L;
 use super::mobs::look_at;
 use super::portal_far_shot::look_along;
@@ -797,16 +799,10 @@ fn bench_portal_spikes() {
 
     /// The frames summed after each event.
     const WINDOW: usize = 4;
-    let env = |name: &str, default: usize| {
-        std::env::var(name)
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(default)
-    };
     let (distance, away, rounds) = (
-        env("BENCH_RD", 6),
-        env("BENCH_AWAY", 10),
-        env("BENCH_ROUNDS", 6),
+        env_or("BENCH_RD", 6),
+        env_or("BENCH_AWAY", 10),
+        env_or("BENCH_ROUNDS", 6),
     );
     let census = super::harness::ViewCensus::default();
     let folder = GameFolder::new()
@@ -2545,10 +2541,7 @@ fn bolts(w: &World) -> Vec<(f32, f32)> {
 
 /// How many entities draw a portal: its box, its rim and its surfaces.
 fn portal_drawings(w: &World) -> usize {
-    w.try_query::<&MeshMaterial3d<PortalMaterial>>()
-        .unwrap()
-        .iter(w)
-        .count()
+    how_many::<MeshMaterial3d<PortalMaterial>>(w)
 }
 
 /// Whether a pixel of `shot` within 8 pixels of `at` is the bright blue of a bolt.
@@ -2627,13 +2620,7 @@ fn the_shot_flies_to_the_wall_and_the_portal_opens_where_it_lands() {
     let mut bolt = world.query::<&mut Bolt>().single_mut(world).unwrap();
     bolt.age = bolt.flight();
     h.frames(1);
-    let sparks = {
-        let world = h.world_mut();
-        world
-            .query::<&crate::portal::particles::Particle>()
-            .iter(world)
-            .count()
-    };
+    let sparks = how_many::<crate::portal::particles::Particle>(h.world());
     assert!(sparks > 0, "no sparks");
     assert!(
         portal_drawings(h.world()) > 0,

@@ -23,6 +23,7 @@ use bevy::{
 
 use super::harness::{Harness, Options, SCREEN, STARTUP};
 use super::helpers::main_menu;
+use super::inventory::focus_in;
 use super::locator::Locator as L;
 use super::seed::GameFolder;
 use crate::ui::assets::MONO_FONT_PATH;
@@ -740,19 +741,6 @@ fn closes(h: &mut Harness) -> Vec<Option<usize>> {
     h.world().resource::<Closes>().0.clone()
 }
 
-/// Whether the focus is on the dialog or inside it.
-fn focus_in_dialog(h: &mut Harness) -> bool {
-    let root = h.get(&L::marker::<DialogRoot>());
-    let mut at = Some(focused(h));
-    while let Some(entity) = at {
-        if entity == root {
-            return true;
-        }
-        at = h.world().get::<ChildOf>(entity).map(ChildOf::parent);
-    }
-    false
-}
-
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn a_dialog_focuses_its_chosen_button_and_keeps_the_focus_inside() {
@@ -760,7 +748,7 @@ fn a_dialog_focuses_its_chosen_button_and_keeps_the_focus_inside() {
     assert_eq!(h.focus_label().as_deref(), Some("Cancel"));
     for _ in 0..4 {
         h.press(KeyCode::Tab);
-        assert!(focus_in_dialog(&mut h), "Tab left the dialog");
+        assert!(focus_in::<DialogRoot>(h.world()), "Tab left the dialog");
     }
     // a click anywhere that is not a button leaves the focus on the same button, which still
     // reacts to Tab
@@ -1123,7 +1111,7 @@ fn a_click_on_the_padding_of_a_form_keeps_the_focus_inside() {
         h.click_at(padding);
         h.frames(2);
         assert!(
-            focus_in_dialog(&mut h),
+            focus_in::<DialogRoot>(h.world()),
             "a click on the padding from {focused}"
         );
         assert_eq!(h.focus_label().as_deref(), Some(focused));

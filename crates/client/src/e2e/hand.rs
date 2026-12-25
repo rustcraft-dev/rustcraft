@@ -12,7 +12,7 @@ use bevy::time::TimeUpdateStrategy;
 use shared::world::{stack, BlockId, Enchantment, ItemId};
 
 use super::bow::aim;
-use super::game::{enter_world, slot};
+use super::game::{enter_world, enter_world_holding, slot};
 use super::harness::{Harness, SERVER};
 use super::seed::GameFolder;
 use super::space_living::local_player as player;
@@ -141,15 +141,10 @@ fn item_and_arm_pixels(h: &mut Harness) -> (usize, usize) {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_player_sees_its_arm_and_the_item_it_holds_and_the_model_holds_it_too() {
-    let folder = GameFolder::new().with_world("Hand").with_items(
+    let mut h = enter_world_holding(
         "Hand",
-        "Tester",
         &[(0, ItemId::WoodenPickaxe, 1), (1, ItemId::Dirt, 5)],
     );
-    let mut h = enter_world(folder, "Hand");
-    h.wait_until("the saved inventory", SERVER, |w| {
-        slot(w, 0) == Some((ItemId::WoodenPickaxe, 1))
-    });
     h.wait_until("the player on the ground", SERVER, |w| player(w).on_ground);
     // At noon, the light and the sky the same for a while
     h.set_time("day");
@@ -357,15 +352,10 @@ fn ground_brightness(shot: &image::RgbImage) -> f32 {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn a_torch_in_the_hand_lights_the_ground_around_the_player_at_night() {
-    let folder = GameFolder::new().with_world("Torchlight").with_items(
+    let mut h = enter_world_holding(
         "Torchlight",
-        "Tester",
         &[(0, ItemId::Torch, 1), (1, ItemId::Stick, 1)],
     );
-    let mut h = enter_world(folder, "Torchlight");
-    h.wait_until("the saved inventory", SERVER, |w| {
-        slot(w, 0) == Some((ItemId::Torch, 1))
-    });
     h.wait_until("the player on the ground", SERVER, |w| player(w).on_ground);
     // on dirt under a roof, whatever the biome and the moon: the moon lights snow as brightly
     // as a torch does
@@ -436,18 +426,13 @@ fn off_hand(w: &World) -> (HandMotion, Visibility) {
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_left_arm_holds_the_off_hand_item_and_pushes_when_it_places_it() {
     use shared::players::inventory::OFFHAND_SLOT;
-    let folder = GameFolder::new().with_world("Hands").with_items(
+    let mut h = enter_world_holding(
         "Hands",
-        "Tester",
         &[
             (0, ItemId::WoodenPickaxe, 1),
             (OFFHAND_SLOT, ItemId::Torch, 4),
         ],
     );
-    let mut h = enter_world(folder, "Hands");
-    h.wait_until("the saved inventory", SERVER, |w| {
-        slot(w, OFFHAND_SLOT) == Some((ItemId::Torch, 4))
-    });
     h.wait_until("the player on the ground", SERVER, |w| player(w).on_ground);
     h.set_time("day");
     h.frames(30);

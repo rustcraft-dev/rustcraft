@@ -8,13 +8,15 @@ use accesskit::Role;
 use bevy::input::keyboard::KeyCode;
 use bevy::input_focus::{FocusCause, InputFocus};
 use bevy::math::Vec2;
-use bevy::prelude::{ChildOf, State, Text, With};
+use bevy::prelude::{State, Text, With};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
 use super::account::logged_in_folder;
+use super::claude::how_many;
 use super::game::enter_world_with;
 use super::harness::{Harness, Options, SCREEN, SERVER, STARTUP};
+use super::inventory::focus_in;
 use super::locator::Locator as L;
 use crate::account::test_hub::{Canned, Recorded, Route, TestHub};
 use crate::friends::presence::left;
@@ -104,9 +106,7 @@ fn wait_for_the_drawer(h: &mut Harness) {
 #[track_caller]
 fn wait_for_no_drawer(h: &mut Harness) {
     h.wait_until("the friends' drawer gone", SCREEN, |world| {
-        world
-            .try_query::<&FriendsRoot>()
-            .is_some_and(|mut roots| roots.iter(world).next().is_none())
+        how_many::<FriendsRoot>(world) == 0
     });
 }
 
@@ -134,39 +134,12 @@ fn row_button(name: &str, key: &str) -> L {
     L::role_lang(Role::Button, key).within(card(name))
 }
 
-/// Whether the focus is in the drawer of the friends.
-fn focus_in_the_drawer(h: &Harness) -> bool {
-    let world = h.world();
-    let Some(mut entity) = world.resource::<InputFocus>().get() else {
-        return false;
-    };
-    loop {
-        if world.get::<FriendsRoot>(entity).is_some() {
-            return true;
-        }
-        match world.get::<ChildOf>(entity) {
-            Some(parent) => entity = parent.parent(),
-            None => return false,
-        }
-    }
-}
-
-fn count<C: bevy::prelude::Component>(h: &Harness) -> usize {
-    h.world()
-        .try_query::<&C>()
-        .map_or(0, |mut query| query.iter(h.world()).count())
-}
-
 #[track_caller]
 fn wait_for_no_toast(h: &mut Harness) {
     h.wait_until(
         "the toasts gone",
         scaled(Duration::from_secs(12)),
-        |world| {
-            world
-                .try_query::<&crate::ui::widgets::toast::Toast>()
-                .is_some_and(|mut toasts| toasts.iter(world).next().is_none())
-        },
+        |world| how_many::<crate::ui::widgets::toast::Toast>(world) == 0,
     );
 }
 
@@ -205,17 +178,17 @@ fn the_drawer_slides_over_the_main_menu_keeps_tab_and_escape_gives_the_focus_bac
     h.assert_layout_sane();
     h.snapshot("drawer_over_the_main_menu");
     // Tab never leaves the drawer
-    assert!(focus_in_the_drawer(&h));
+    assert!(focus_in::<FriendsRoot>(h.world()));
     for _ in 0..24 {
         h.press(KeyCode::Tab);
-        assert!(focus_in_the_drawer(&h), "Tab left the drawer");
+        assert!(focus_in::<FriendsRoot>(h.world()), "Tab left the drawer");
     }
     // Escape closes it, and asks nothing of the main menu behind it
     h.press(KeyCode::Escape);
     wait_for_no_drawer(&mut h);
     assert_eq!(h.world().resource::<InputFocus>().get(), before);
     assert_eq!(h.menu_state(), MenuState::Main);
-    assert_eq!(count::<DialogRoot>(&h), 0);
+    assert_eq!(h.count::<DialogRoot>(), 0);
     // its key opens it again and closes it, a click on the veil too
     h.press(KeyCode::F2);
     wait_for_the_drawer(&mut h);
@@ -392,12 +365,12 @@ fn the_settings_of_the_friends_go_to_the_hub() {
 
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
-fn joining_a_friend_that_hosts_its_world_goes_through_the_relay() {
+fn a_friend_s_world_is_joined_through_the_relay_and_tried_again_with_another_guest_token() {
     let join = format!("/v1/friends/{}/join", id(CASEY));
     let ticket = json!({
         "kind": "hosting",
         "host": "Casey",
-        // nothing listens there: the bridge starts all the same
+        // nothing listens there: the bridge starts all the same, the session finds no answer
         "guest": {"guest_token": "01".repeat(16), "relay": "127.0.0.1:9"},
     });
     let hub = hub_with(
@@ -416,25 +389,6 @@ fn joining_a_friend_that_hosts_its_world_goes_through_the_relay() {
     assert!(h.world().contains_resource::<FriendBridge>());
     // the drawer goes with the menus
     wait_for_no_drawer(&mut h);
-}
-
-#[test]
-#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
-fn trying_a_friend_s_world_again_asks_the_hub_for_another_guest_token() {
-    let join = format!("/v1/friends/{}/join", id(CASEY));
-    let ticket = json!({
-        "kind": "hosting",
-        "host": "Casey",
-        // nothing listens there: the session finds no answer
-        "guest": {"guest_token": "01".repeat(16), "relay": "127.0.0.1:9"},
-    });
-    let hub = hub_with(
-        view(),
-        vec![("POST", join.clone(), vec![Canned::ok(&ticket.to_string())])],
-    );
-    let mut h = friends_drawer(&hub);
-    h.click(&row_button("Casey", "friends.list.join"));
-    wait_for_request(&mut h, &hub, "POST", &join);
     // the bridge stopped with the session, and a page's token was spent on its connection
     let world = trf("friends.join.world_of", &[("name", &"Casey")]);
     let unreachable = trf("connect.cannot_reach", &[("name", &world)]);
@@ -481,7 +435,7 @@ fn the_drawer_slides_over_a_solo_world_and_an_invite_opens_it_to_friends() {
     h.press(KeyCode::F2);
     wait_for_the_drawer(&mut h);
     h.wait_for(&card("Casey"), SCREEN);
-    assert!(focus_in_the_drawer(&h));
+    assert!(focus_in::<FriendsRoot>(h.world()));
     // in a world of the player's own: a friend online is invited from its row, and the foot
     // opens the world to friends
     assert!(h.is_visible(&row_button("Robin", "friends.list.invite")));
@@ -495,7 +449,7 @@ fn the_drawer_slides_over_a_solo_world_and_an_invite_opens_it_to_friends() {
     // Escape closes it, and does not open the game menu behind it
     h.press(KeyCode::Escape);
     wait_for_no_drawer(&mut h);
-    assert_eq!(count::<PauseMenu>(&h), 0);
+    assert_eq!(h.count::<PauseMenu>(), 0);
     assert_eq!(h.world().resource::<InputFocus>().get(), None);
     // from the game menu, its button opens the drawer, and gets the focus back
     h.press(KeyCode::Escape);
@@ -503,7 +457,7 @@ fn the_drawer_slides_over_a_solo_world_and_an_invite_opens_it_to_friends() {
     wait_for_the_drawer(&mut h);
     h.press(KeyCode::Escape);
     wait_for_no_drawer(&mut h);
-    assert_eq!(count::<PauseMenu>(&h), 1);
+    assert_eq!(h.count::<PauseMenu>(), 1);
     assert_eq!(h.focus_label().as_deref(), Some(tr(FRIENDS_LABEL)));
     // and the key of the friends opens it over the game menu
     h.press(KeyCode::F2);

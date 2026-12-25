@@ -25,16 +25,15 @@ use std::path::Path;
 use web_time::Instant;
 
 use accesskit::Role;
-use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 use image::{imageops, Rgb, RgbImage};
 use shared::world::BiomeSet;
 
+use super::disasters::refresh_the_fog;
 use super::harness::{Harness, Options, SCREEN, SERVER, STARTUP};
 use super::locator::Locator as L;
 use super::places;
 use super::seed::GameFolder;
-use crate::camera::{underwater_fog_system, CameraController};
 use crate::i18n::tr;
 use crate::mob::MobRoot;
 use crate::player::PlayerBody;
@@ -206,11 +205,8 @@ pub(super) fn take_the_faces(
 
     // The UI, the bodies of the players, the creatures and the floating titles are out of the
     // pictures: the menu draws its own over them, and a title would show as a smear
+    h.hide_the_ui();
     let world = h.world_mut();
-    let mut nodes = world.query_filtered::<&mut Node, Without<ChildOf>>();
-    for mut node in nodes.iter_mut(world) {
-        node.display = Display::None;
-    }
     let hidden: Vec<Entity> = world
         .query_filtered::<Entity, Or<(With<PlayerBody>, With<MobRoot>, With<LabelSprite>)>>()
         .iter(world)
@@ -240,10 +236,7 @@ pub(super) fn take_the_faces(
         world.resource_mut::<ClientTime>().0 = tick;
         *world.get_mut::<Transform>(camera).unwrap() =
             Transform::from_translation(eye).looking_to(forward, up);
-        // The fog of the place, which the fog system only gives to the camera of the player
-        world.entity_mut(camera).insert(CameraController::default());
-        world.run_system_once(underwater_fog_system).unwrap();
-        world.entity_mut(camera).remove::<CameraController>();
+        refresh_the_fog(h, camera);
         // Long enough for the effects that accumulate over frames to settle, at the same hour
         // whatever the server says meanwhile
         for _ in 0..30 {

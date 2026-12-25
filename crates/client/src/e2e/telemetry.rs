@@ -13,6 +13,7 @@ use rc_telemetry::hub::LAST_BATCH_FILE;
 use rustcraft_protocol::api::{AccountSummary, Me};
 
 use super::harness::{Harness, Options, SERVER, STARTUP};
+use super::helpers::{env_or, frame_times_for};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
 use crate::account::file::AccountFile;
@@ -318,15 +319,9 @@ fn bench_telemetry_cost() {
     use shared::players::game_mode::GameMode;
     use web_time::Instant;
 
-    let env = |name: &str, default: f64| {
-        std::env::var(name)
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(default)
-    };
-    let render = env("BENCH_RD", 8.) as u32;
-    let seconds = env("BENCH_SECONDS", 30.);
-    let runs = env("BENCH_RUNS", 2.) as usize;
+    let render = env_or("BENCH_RD", 8.) as u32;
+    let seconds = env_or("BENCH_SECONDS", 30.);
+    let runs = env_or("BENCH_RUNS", 2.) as usize;
     let hub = hub();
     for run in 0..runs * 2 {
         let on = run % 2 == 1;
@@ -366,13 +361,7 @@ fn bench_telemetry_cost() {
             .map(|r| r.t(Instant::now()));
         h.key_down(KeyCode::ControlLeft);
         h.key_down(KeyCode::KeyW);
-        let mut frames = Vec::new();
-        let flight = Instant::now();
-        while flight.elapsed().as_secs_f64() < seconds {
-            let frame = Instant::now();
-            h.frames(1);
-            frames.push(frame.elapsed().as_secs_f64() * 1e3);
-        }
+        let mut frames = frame_times_for(&mut h, seconds);
         h.key_up(KeyCode::KeyW);
         h.key_up(KeyCode::ControlLeft);
         let count = frames.len();

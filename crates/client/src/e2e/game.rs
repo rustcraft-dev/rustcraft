@@ -10,13 +10,14 @@ use shared::players::inventory::CHEST_SLOT_START;
 use shared::players::{Inventory, ViewMode};
 use shared::world::{grid_slot, raycast, FaceDirectionExt, ItemId};
 
+use super::drop::lying;
 use super::harness::{scaled, Harness, Options, SCREEN, SERVER, STARTUP};
 use super::locator::{is_shown, Locator as L};
+use super::mobs::look_at_the_ground_ahead;
 use super::seed::GameFolder;
 use crate::camera::CameraController;
 use crate::constants::SAVE_PATH;
 use crate::dropped_items::DroppedItemRoot;
-use crate::player::CurrentPlayerMarker;
 use crate::state::GameState;
 use crate::ui::hud::chat::ChatRoot;
 use crate::ui::hud::debug::{Field, HudRoot, TargetIcon};
@@ -34,6 +35,22 @@ use crate::world::{ClientWorldMap, MaterialResource};
 #[track_caller]
 pub fn enter_world(folder: GameFolder, world: &str) -> Harness {
     enter_world_with(folder, world, Options::default())
+}
+
+/// A client in the game, in a new world `world` where its player holds `items`, each a slot, an
+/// item and a count, once they came in.
+#[track_caller]
+pub(super) fn enter_world_holding(world: &str, items: &[(u32, ItemId, u32)]) -> Harness {
+    let folder = GameFolder::new()
+        .with_world(world)
+        .with_items(world, "Tester", items);
+    let mut h = enter_world(folder, world);
+    h.wait_until("the saved inventory", SERVER, |w| {
+        items
+            .iter()
+            .all(|&(at, item, nb)| slot(w, at) == Some((item, nb)))
+    });
+    h
 }
 
 /// A client started with `options` in the game, in the world `world` of `folder`, with its
@@ -322,24 +339,8 @@ pub(super) fn hold_click_at(h: &mut Harness, position: Vec2, button: MouseButton
 /// stands, which the player then aims at.
 #[track_caller]
 pub(super) fn place_ahead(h: &mut Harness) -> IVec3 {
-    let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<CameraController>>()
-        .single(world)
-        .unwrap();
-    let player = world
-        .query_filtered::<Entity, With<CurrentPlayerMarker>>()
-        .single(world)
-        .unwrap();
-    world.get_mut::<CameraController>(camera).unwrap().angle_y = 0.9;
-    h.wait_until("the ground within reach", SERVER, |w| {
-        aimed_cells(w, camera, player).is_some_and(|(target, _)| {
-            let centre = w.get::<Transform>(player).unwrap().translation;
-            target.as_vec3().distance(centre) < 3.
-        })
-    });
-    // Settled on the ground
-    h.frames(30);
+    look_at_the_ground_ahead(h);
+    let (camera, player) = h.camera_and_player();
     let (_, placed) = aimed_cells(h.world(), camera, player).unwrap();
     hold_click(h, &L::marker::<Hotbar>(), MouseButton::Right, 1);
     h.wait_until("the placed block", SERVER, |w| is_block(w, placed));
@@ -360,26 +361,9 @@ fn the_click_that_closes_a_ui_does_not_reach_the_world() {
         slot(w, 0) == Some((ItemId::Dirt, 64))
     });
 
-    // Look down ahead of the player, at the top of a block, and wait for it to land within reach of the ground it
-    // aims at: the cell a block placed there takes
-    let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<CameraController>>()
-        .single(world)
-        .unwrap();
-    let player = world
-        .query_filtered::<Entity, With<CurrentPlayerMarker>>()
-        .single(world)
-        .unwrap();
-    world.get_mut::<CameraController>(camera).unwrap().angle_y = 0.9;
-    h.wait_until("the ground within reach", SERVER, |w| {
-        aimed_cells(w, camera, player).is_some_and(|(target, _)| {
-            let feet = w.get::<Transform>(player).unwrap().translation;
-            target.as_vec3().distance(feet) < 3.
-        })
-    });
-    // Settled on the ground
-    h.frames(30);
+    // The ground a block placed there would cover, and its cell
+    look_at_the_ground_ahead(&mut h);
+    let (camera, player) = h.camera_and_player();
     let (target, cell) = aimed_cells(h.world(), camera, player).unwrap();
     assert!(is_block(h.world(), target) && !is_block(h.world(), cell));
 
@@ -415,11 +399,6 @@ fn the_click_that_closes_a_ui_does_not_reach_the_world() {
     h.wait_until("the placed block", SERVER, |w| is_block(w, cell));
 }
 
-/// How many items lying in the world the client shows.
-fn dropped_items(w: &mut World) -> usize {
-    w.query::<&DroppedItemRoot>().iter(w).count()
-}
-
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn a_broken_block_drops_an_item_that_the_player_picks_up() {
@@ -433,36 +412,13 @@ fn a_broken_block_drops_an_item_that_the_player_picks_up() {
         slot(w, 0) == Some((ItemId::Dirt, 1))
     });
 
-    // Look down, at the ground ahead of the player
-    let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<CameraController>>()
-        .single(world)
-        .unwrap();
-    let player = world
-        .query_filtered::<Entity, With<CurrentPlayerMarker>>()
-        .single(world)
-        .unwrap();
-    world.get_mut::<CameraController>(camera).unwrap().angle_y = 0.9;
-    h.wait_until("the ground within reach", SERVER, |w| {
-        aimed_cells(w, camera, player).is_some_and(|(target, _)| {
-            let centre = w.get::<Transform>(player).unwrap().translation;
-            target.as_vec3().distance(centre) < 3.
-        })
-    });
-    // Settled on the ground
-    h.frames(30);
-
     // Place the dirt, whatever the ground is, and aim at it. A click, not a hold: a loaded
     // client draws a few frames in more than the time a held button takes to place again, and
     // predicts a second dirt over the first while the server has not yet told it the dirt is
     // spent; the server refuses that one and takes it back, but the aim meanwhile is on it
-    let (_, target) = aimed_cells(h.world(), camera, player).unwrap();
-    hold_click(&mut h, &L::marker::<Hotbar>(), MouseButton::Right, 1);
-    h.wait_until("the placed dirt", SERVER, |w| {
-        is_block(w, target) && slot(w, 0).is_none()
-    });
-    assert_eq!(aimed_cells(h.world(), camera, player).unwrap().0, target);
+    let target = place_ahead(&mut h);
+    h.wait_until("the dirt spent", SERVER, |w| slot(w, 0).is_none());
+    let (camera, player) = h.camera_and_player();
 
     // Mine it: the block goes, and nothing reaches the inventory at once
     h.mouse_down(&L::marker::<Hotbar>());
@@ -474,10 +430,7 @@ fn a_broken_block_drops_an_item_that_the_player_picks_up() {
     // that fell within reach may be picked up in the frame it is shown: a client under load
     // draws few frames, and the pick-up waits only half a second.
     h.wait_until("the dropped item", SERVER, |w| {
-        let shown = w
-            .try_query::<&DroppedItemRoot>()
-            .is_some_and(|mut items| items.iter(w).count() == 1);
-        shown || slot(w, 0) == Some((ItemId::Dirt, 1))
+        lying(w).len() == 1 || slot(w, 0) == Some((ItemId::Dirt, 1))
     });
     // It pops out in a random direction: the player turns toward it on every frame
     h.key_down(KeyCode::KeyW);
@@ -502,7 +455,7 @@ fn a_broken_block_drops_an_item_that_the_player_picks_up() {
     }
     h.key_up(KeyCode::KeyW);
     h.frames(30);
-    assert_eq!(dropped_items(h.world_mut()), 0);
+    assert!(lying(h.world()).is_empty());
 }
 
 /// What the chest at `position` holds in its slot `index`, as the client knows it.
@@ -524,34 +477,9 @@ fn a_chest_keeps_what_is_put_in_it() {
         slot(w, 0) == Some((ItemId::Chest, 1))
     });
 
-    // Look down, at the ground ahead of the player
-    let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<CameraController>>()
-        .single(world)
-        .unwrap();
-    let player = world
-        .query_filtered::<Entity, With<CurrentPlayerMarker>>()
-        .single(world)
-        .unwrap();
-    world.get_mut::<CameraController>(camera).unwrap().angle_y = 0.9;
-    h.wait_until("the ground within reach", SERVER, |w| {
-        aimed_cells(w, camera, player).is_some_and(|(target, _)| {
-            let centre = w.get::<Transform>(player).unwrap().translation;
-            target.as_vec3().distance(centre) < 3.
-        })
-    });
-    // Settled on the ground
-    h.frames(30);
-
     // Place the chest, whatever the ground is: it is aimed at then, and opens on a right click
-    let (_, chest) = aimed_cells(h.world(), camera, player).unwrap();
-    hold_click(&mut h, &L::marker::<Hotbar>(), MouseButton::Right, 1);
-    h.wait_until("the placed chest", SERVER, |w| {
-        is_block(w, chest) && slot(w, 0).is_none()
-    });
-    h.frames(5);
-    assert_eq!(aimed_cells(h.world(), camera, player).unwrap().0, chest);
+    let chest = place_ahead(&mut h);
+    h.wait_until("the chest spent", SERVER, |w| slot(w, 0).is_none());
     hold_click(&mut h, &L::marker::<Hotbar>(), MouseButton::Right, 1);
     h.wait_for(&L::lang(CHEST_TITLE), SCREEN);
     // Its lid opens: the chest is drawn as a model of its own, out of the chunk meshes
@@ -616,7 +544,11 @@ fn a_chest_keeps_what_is_put_in_it() {
     if std::env::var_os("UI_SNAPSHOTS").is_some_and(|value| value == "1") {
         use shared::world::{BlockData, BlockDirection, BlockId};
         let world = h.world_mut();
-        world.get_mut::<CameraController>(camera).unwrap().angle_y = 0.45;
+        let mut camera = world
+            .query::<&mut CameraController>()
+            .single_mut(world)
+            .unwrap();
+        camera.angle_y = 0.45;
         let at = |x, z| chest + IVec3::new(x, 0, z);
         let placed = [
             (at(-2, -3), BlockDirection::Back),

@@ -9,22 +9,14 @@ use shared::players::hunger::MAX_FOOD;
 use shared::players::PLAYER_HEIGHT;
 use shared::world::{stack, ItemId};
 
+use super::drop::lying;
 use super::game::{enter_game, slot};
 use super::harness::{Harness, Options, SERVER};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
 use super::space_living::local_player as player;
-use crate::dropped_items::DroppedItemRoot;
 use crate::ui::menus::death::{DEATH_TITLE, RESPAWN};
 use server::WorldGenerator;
-
-/// Where the items lying in the world are, as the client shows them.
-fn lying(w: &World) -> Vec<Vec3> {
-    let Some(mut items) = w.try_query::<(&DroppedItemRoot, &Transform)>() else {
-        return Vec::new();
-    };
-    items.iter(w).map(|(_, at)| at.translation).collect()
-}
 
 impl Harness {
     /// Waits for the death screen, and checks that it says the text of the language key

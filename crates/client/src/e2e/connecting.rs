@@ -41,10 +41,16 @@ use crate::world::arrival::ArrivalCover;
 use crate::world::ClientWorldMap;
 
 /// A server of the world `world` on this computer, on its own thread, in a folder of its own
-/// deleted once it stops. A solo server, which any client's `Exit` stops: a dedicated server
-/// stops only with its process.
-pub(super) fn spawn_test_server(world: &str) -> (SocketAddr, JoinHandle<Result<(), String>>) {
+/// deleted once it stops, where `lists` gives the content of files written first.
+fn spawn_server(
+    world: &str,
+    is_solo: bool,
+    lists: &[(&str, &str)],
+) -> (SocketAddr, JoinHandle<Result<(), String>>) {
     let folder = GameFolder::new();
+    for (file, content) in lists {
+        fs::write(folder.path().join(file), content).expect("a list of the server");
+    }
     let (socket, status) = server::acquire_local_socket_pair(IpAddr::V4(Ipv4Addr::LOCALHOST))
         .expect("the sockets of the server");
     let addr = socket.local_addr().unwrap();
@@ -54,7 +60,7 @@ pub(super) fn spawn_test_server(world: &str) -> (SocketAddr, JoinHandle<Result<(
     };
     let config = GameServerConfig {
         world_name: world.to_string(),
-        is_solo: true,
+        is_solo,
         solo_host: None,
         saves: None,
         max_render_distance: shared::DEFAULT_MAX_RENDER_DISTANCE,
@@ -71,38 +77,16 @@ pub(super) fn spawn_test_server(world: &str) -> (SocketAddr, JoinHandle<Result<(
     (addr, server)
 }
 
-/// A dedicated server of the world `world` on this computer, on its own thread, in a folder of
-/// its own where `lists` gives the content of files written first (its operators, bans and
-/// whitelist). It stops only with the process.
+/// A solo server of the world `world`, which any client's `Exit` stops: a dedicated server
+/// stops only with its process.
+pub(super) fn spawn_test_server(world: &str) -> (SocketAddr, JoinHandle<Result<(), String>>) {
+    spawn_server(world, true, &[])
+}
+
+/// A dedicated server of the world `world`, whose folder starts with `lists` (its operators,
+/// bans and whitelist). It stops only with the process.
 pub(super) fn spawn_dedicated_server(world: &str, lists: &[(&str, &str)]) -> SocketAddr {
-    let folder = GameFolder::new();
-    for (file, content) in lists {
-        fs::write(folder.path().join(file), content).expect("a list of the server");
-    }
-    let (socket, status) = server::acquire_local_socket_pair(IpAddr::V4(Ipv4Addr::LOCALHOST))
-        .expect("the sockets of the server");
-    let addr = socket.local_addr().unwrap();
-    let paths = GameFolderPaths {
-        game_folder_path: folder.path().to_path_buf(),
-        assets_folder_path: folder.path().join("assets"),
-    };
-    let config = GameServerConfig {
-        world_name: world.to_string(),
-        is_solo: false,
-        solo_host: None,
-        saves: None,
-        max_render_distance: shared::DEFAULT_MAX_RENDER_DISTANCE,
-        max_players: shared::MAX_PLAYERS,
-        new_world: Default::default(),
-        auth: Default::default(),
-        content: Default::default(),
-        mods: Default::default(),
-    };
-    std::thread::spawn(move || {
-        let _folder = folder;
-        server::init_with_status(socket, status, config, paths)
-    });
-    addr
+    spawn_server(world, false, lists).0
 }
 
 /// A game folder with the server `Nowhere`, on the discard port, where nothing answers.

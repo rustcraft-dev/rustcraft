@@ -17,9 +17,10 @@ use shared::players::{inventory::craft_result, Inventory};
 use shared::world::grid_slot;
 use shared::world::{Ingredient, ItemCategory, ItemId, ItemTag, CRAFTING_GRID_SIZE};
 
-use super::game::{enter_world, floating, hold_click, place_ahead, slot};
+use super::game::{enter_world, enter_world_holding, floating, hold_click, place_ahead, slot};
 use super::harness::{Harness, SCREEN, SERVER};
 use super::helpers::{ctrl, is_in};
+use super::inventory::focus_in;
 use super::locator::Locator as L;
 use super::seed::GameFolder;
 use crate::constants::ITEM_BROWSER_PATH;
@@ -175,6 +176,14 @@ impl Harness {
         self.frames(2);
     }
 
+    /// Opens the inventory with the item browser beside it, its slots laid out.
+    #[track_caller]
+    fn open_browser(&mut self) {
+        self.press(KeyCode::KeyE);
+        self.wait_for(&L::lang(ITEM_BROWSER_TITLE), SCREEN);
+        self.wait_for_catalog();
+    }
+
     /// The items of the slots of the grid that are wholly in sight.
     fn items_in_sight(&mut self) -> Vec<ItemId> {
         let list = self.rect_of(&L::marker::<CatalogList>());
@@ -262,15 +271,7 @@ impl Harness {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_item_browser_lists_searches_and_filters_the_items() {
-    let folder = GameFolder::new().with_world("Catalog").with_items(
-        "Catalog",
-        "Tester",
-        &[(0, ItemId::Dirt, 5)],
-    );
-    let mut h = enter_world(folder, "Catalog");
-    h.wait_until("the saved inventory", SERVER, |w| {
-        slot(w, 0) == Some((ItemId::Dirt, 5))
-    });
+    let mut h = enter_world_holding("Catalog", &[(0, ItemId::Dirt, 5)]);
     assert!(!h.is_visible(&L::marker::<ItemBrowser>()));
 
     // Open, the browser has the slots of the rows in view only, and closed, none: they would
@@ -283,10 +284,7 @@ fn the_item_browser_lists_searches_and_filters_the_items() {
     assert_eq!(catalog_grid_slots(h.world()), 0);
 
     // Beside the open inventory, every item, in 8 columns at 1280x720
-    h.press(KeyCode::KeyE);
-    h.wait_for(&L::lang(ITEM_BROWSER_TITLE), SCREEN);
-    h.wait_for_catalog();
-    h.frames(2);
+    h.open_browser();
     assert_eq!(h.item_count(), every_item());
     assert_eq!(h.shown_items().len(), ItemId::all().count());
     assert_eq!(h.catalog_columns(), 8);
@@ -309,11 +307,7 @@ fn the_item_browser_lists_searches_and_filters_the_items() {
     h.erase(7);
     h.type_text("#tools");
     h.frames(1);
-    let tools = catalog::catalog()
-        .into_iter()
-        .filter(|&item| catalog::matches("#tools", item))
-        .count();
-    assert_eq!(h.item_count(), of_every_item(tools));
+    assert_eq!(h.item_count(), of_every_item(matching("#tools")));
 
     // Nothing matches
     h.type_text("zzz");
@@ -382,9 +376,7 @@ fn the_item_browser_lists_searches_and_filters_the_items() {
     h.frames(2);
     assert!(!h.is_visible(&L::marker::<InventoryRoot>()));
     assert!(!h.is_visible(&L::marker::<ItemBrowser>()));
-    h.press(KeyCode::KeyE);
-    h.wait_for(&L::lang(ITEM_BROWSER_TITLE), SCREEN);
-    h.wait_for_catalog();
+    h.open_browser();
     assert_eq!(h.value_of::<ItemSearchField>(), "oak");
     assert_eq!(h.item_count(), of_every_item(matching("oak")));
 }
@@ -395,9 +387,7 @@ fn the_item_browser_lists_searches_and_filters_the_items() {
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_arrows_and_the_wheel_reach_every_item_of_the_catalog() {
     let mut h = enter_world(GameFolder::new().with_world("Rows"), "Rows");
-    h.press(KeyCode::KeyE);
-    h.wait_for(&L::lang(ITEM_BROWSER_TITLE), SCREEN);
-    h.wait_for_catalog();
+    h.open_browser();
     let items = h.shown_items();
     let columns = h.catalog_columns();
     let rows = items.len().div_ceil(columns);
@@ -449,9 +439,7 @@ fn the_arrows_and_the_wheel_reach_every_item_of_the_catalog() {
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_item_browser_becomes_a_drawer_in_a_small_window() {
     let mut h = enter_world(GameFolder::new().with_world("Drawer"), "Drawer");
-    h.press(KeyCode::KeyE);
-    h.wait_for(&L::lang(ITEM_BROWSER_TITLE), SCREEN);
-    h.wait_for_catalog();
+    h.open_browser();
 
     // Four columns still fit beside the panel and its accessories at 900x480
     h.resize(900, 480);
@@ -524,37 +512,11 @@ fn the_item_browser_becomes_a_drawer_in_a_small_window() {
     assert!(!h.is_visible(&L::marker::<DrawerHandle>()));
 }
 
-/// Whether the focus is on `HudBottom` or inside it: the inventory panel or the item browser.
-fn focus_in_hud_bottom(w: &World) -> bool {
-    let Some(mut entity) = w.resource::<InputFocus>().get() else {
-        return false;
-    };
-    loop {
-        if w.get::<HudBottom>(entity).is_some() {
-            return true;
-        }
-        match w.get::<ChildOf>(entity) {
-            Some(parent) => entity = parent.parent(),
-            None => return false,
-        }
-    }
-}
-
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_keyboard_reaches_the_item_browser_and_typing_in_it_moves_nothing() {
-    let folder = GameFolder::new().with_world("Keys").with_items(
-        "Keys",
-        "Tester",
-        &[(0, ItemId::Dirt, 5), (12, ItemId::Sand, 3)],
-    );
-    let mut h = enter_world(folder, "Keys");
-    h.wait_until("the saved inventory", SERVER, |w| {
-        slot(w, 12) == Some((ItemId::Sand, 3))
-    });
-    h.press(KeyCode::KeyE);
-    h.wait_for(&L::lang(ITEM_BROWSER_TITLE), SCREEN);
-    h.wait_for_catalog();
+    let mut h = enter_world_holding("Keys", &[(0, ItemId::Dirt, 5), (12, ItemId::Sand, 3)]);
+    h.open_browser();
     let field = h.get(&search_field());
     let focused = |h: &Harness| h.world().resource::<InputFocus>().get();
 
@@ -581,7 +543,7 @@ fn the_keyboard_reaches_the_item_browser_and_typing_in_it_moves_nothing() {
     h.press(KeyCode::Escape);
     h.frames(1);
     assert_ne!(focused(&h), Some(field));
-    assert!(focus_in_hud_bottom(h.world()));
+    assert!(focus_in::<HudBottom>(h.world()));
     assert!(h.is_visible(&L::marker::<InventoryRoot>()));
 
     // Ctrl+F focuses it too; Down goes to the first result, its ring and its tooltip showing
@@ -625,7 +587,7 @@ fn the_keyboard_reaches_the_item_browser_and_typing_in_it_moves_nothing() {
         h.press(KeyCode::Tab);
         let w = h.world();
         assert!(
-            focus_in_hud_bottom(w),
+            focus_in::<HudBottom>(w),
             "Tab left the inventory and the browser"
         );
         let focus = w.resource::<InputFocus>().get().unwrap();
@@ -650,18 +612,11 @@ fn cards_scrolled(world: &mut World) -> f32 {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn recipes_and_uses_open_from_the_browser_and_the_history_walks_back() {
-    let folder = GameFolder::new().with_world("Recipes").with_items(
+    let mut h = enter_world_holding(
         "Recipes",
-        "Tester",
         &[(0, ItemId::OakPlanks, 5), (1, ItemId::OakLog, 2)],
     );
-    let mut h = enter_world(folder, "Recipes");
-    h.wait_until("the saved inventory", SERVER, |w| {
-        slot(w, 1) == Some((ItemId::OakLog, 2))
-    });
-    h.press(KeyCode::KeyE);
-    h.wait_for(&L::lang(ITEM_BROWSER_TITLE), SCREEN);
-    h.wait_for_catalog();
+    h.open_browser();
     let tooltip = L::marker::<TooltipRoot>;
 
     // A new player is in Survival: an item craftable now says so, and the keys of the browser
@@ -775,20 +730,9 @@ fn recipes_and_uses_open_from_the_browser_and_the_history_walks_back() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn r_and_u_work_over_any_slot_in_both_modes_and_open_the_drawer() {
-    let folder = GameFolder::new().with_world("Keys").with_items(
-        "Keys",
-        "Tester",
-        &[(0, ItemId::OakPlanks, 5)],
-    );
-    let mut h = enter_world(folder, "Keys");
-    h.wait_until("the saved inventory", SERVER, |w| {
-        slot(w, 0) == Some((ItemId::OakPlanks, 5))
-    });
+    let mut h = enter_world_holding("Keys", &[(0, ItemId::OakPlanks, 5)]);
     h.set_game_mode(GameMode::Creative);
-    h.press(KeyCode::KeyE);
-    h.wait_for(&L::lang(ITEM_BROWSER_TITLE), SCREEN);
-    h.wait_for_catalog();
-    h.frames(2);
+    h.open_browser();
 
     // In Creative, no Craftable chip, and a click on an item takes it rather than showing its
     // recipes; a second one gives it back
@@ -854,20 +798,9 @@ fn r_and_u_work_over_any_slot_in_both_modes_and_open_the_drawer() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn creative_takes_from_the_catalog_and_the_list_destroys_the_held_stack() {
-    let folder = GameFolder::new().with_world("Creative").with_items(
-        "Creative",
-        "Tester",
-        &[(0, ItemId::Sand, 3)],
-    );
-    let mut h = enter_world(folder, "Creative");
-    h.wait_until("the saved inventory", SERVER, |w| {
-        slot(w, 0) == Some((ItemId::Sand, 3))
-    });
+    let mut h = enter_world_holding("Creative", &[(0, ItemId::Sand, 3)]);
     h.set_game_mode(GameMode::Creative);
-    h.press(KeyCode::KeyE);
-    h.wait_for(&L::lang(ITEM_BROWSER_TITLE), SCREEN);
-    h.wait_for_catalog();
-    h.frames(2);
+    h.open_browser();
     assert!(h.is_visible(&L::lang(TRASH_HINT)));
     let held = |h: &mut Harness, what: &str, expected: Option<(ItemId, u32)>| {
         h.wait_until(what, SERVER, |w| floating(w) == expected);
@@ -941,10 +874,7 @@ fn creative_takes_from_the_catalog_and_the_list_destroys_the_held_stack() {
     h.press(KeyCode::KeyE);
     h.frames(2);
     h.set_game_mode(GameMode::Survival);
-    h.press(KeyCode::KeyE);
-    h.wait_for(&L::lang(ITEM_BROWSER_TITLE), SCREEN);
-    h.wait_for_catalog();
-    h.frames(2);
+    h.open_browser();
     assert!(!h.is_visible(&L::lang(TRASH_HINT)));
     h.click(&L::cell(0));
     held(&mut h, "the sand", Some((ItemId::Sand, 3)));
@@ -958,19 +888,8 @@ fn creative_takes_from_the_catalog_and_the_list_destroys_the_held_stack() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn fill_grid_moves_a_recipe_into_the_grid() {
-    let folder = GameFolder::new().with_world("Fill").with_items(
-        "Fill",
-        "Tester",
-        &[(0, ItemId::OakLog, 1), (1, ItemId::OakPlanks, 6)],
-    );
-    let mut h = enter_world(folder, "Fill");
-    h.wait_until("the saved inventory", SERVER, |w| {
-        slot(w, 1) == Some((ItemId::OakPlanks, 6))
-    });
-    h.press(KeyCode::KeyE);
-    h.wait_for(&L::lang(ITEM_BROWSER_TITLE), SCREEN);
-    h.wait_for_catalog();
-    h.frames(2);
+    let mut h = enter_world_holding("Fill", &[(0, ItemId::OakLog, 1), (1, ItemId::OakPlanks, 6)]);
+    h.open_browser();
 
     // The sticks can be made: their button is enabled
     h.reveal(&catalog_slot(ItemId::Stick));
@@ -1035,19 +954,14 @@ fn icons_of(w: &World, cells: &[Entity], item: ItemId) -> (Vec<Option<usize>>, O
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn fill_grid_mixes_the_species_of_planks_at_a_table() {
-    let folder = GameFolder::new().with_world("Species").with_items(
+    let mut h = enter_world_holding(
         "Species",
-        "Tester",
         &[
             (0, ItemId::CraftingTable, 1),
             (9, ItemId::OakPlanks, 5),
             (10, ItemId::SprucePlanks, 4),
         ],
     );
-    let mut h = enter_world(folder, "Species");
-    h.wait_until("the saved inventory", SERVER, |w| {
-        slot(w, 10) == Some((ItemId::SprucePlanks, 4))
-    });
     place_ahead(&mut h);
     hold_click(&mut h, &L::marker::<Hotbar>(), MouseButton::Right, 1);
     h.wait_for(&L::lang(CRAFTING_TABLE_TITLE), SCREEN);
@@ -1121,17 +1035,8 @@ fn fill_grid_mixes_the_species_of_planks_at_a_table() {
 fn hovering_an_item_says_what_it_is_for_in_the_inventory_and_the_browser() {
     let worn = [ItemId::ChainGrapple, ItemId::IronChestplate, ItemId::Shield];
     let held: Vec<(u32, ItemId, u32)> = (12..).zip(worn).map(|(at, item)| (at, item, 1)).collect();
-    let folder = GameFolder::new()
-        .with_world("Summaries")
-        .with_items("Summaries", "Tester", &held);
-    let mut h = enter_world(folder, "Summaries");
-    h.wait_until("the saved inventory", SERVER, |w| {
-        slot(w, 12) == Some((worn[0], 1))
-    });
-    h.press(KeyCode::KeyE);
-    h.wait_for(&L::lang(ITEM_BROWSER_TITLE), SCREEN);
-    h.wait_for_catalog();
-    h.frames(2);
+    let mut h = enter_world_holding("Summaries", &held);
+    h.open_browser();
     for (cell, item, _) in held {
         let summary = item_summary(item).expect("a summary");
         let shown = L::text(summary).within(L::marker::<TooltipRoot>());
@@ -1162,10 +1067,7 @@ fn a_bookmarks_any_item_and_the_bookmarks_are_kept_per_world() {
     h.wait_until("the saved inventory", SERVER, |w| {
         slot(w, 0) == Some((ItemId::WoodenPickaxe, 1))
     });
-    h.press(KeyCode::KeyE);
-    h.wait_for(&L::lang(ITEM_BROWSER_TITLE), SCREEN);
-    h.wait_for_catalog();
-    h.frames(2);
+    h.open_browser();
     let tooltip = L::marker::<TooltipRoot>;
     let saved = |h: &Harness| -> ItemBrowserFile {
         let text = std::fs::read_to_string(h.folder().join(ITEM_BROWSER_PATH)).unwrap();
@@ -1252,10 +1154,7 @@ fn a_bookmarks_any_item_and_the_bookmarks_are_kept_per_world() {
     h.press(KeyCode::KeyE);
     h.wait_for(&bookmark_slot(ItemId::Chest), SCREEN);
     leave_and_enter(&mut h, "Elsewhere");
-    h.press(KeyCode::KeyE);
-    h.wait_for(&L::lang(ITEM_BROWSER_TITLE), SCREEN);
-    h.wait_for_catalog();
-    h.frames(2);
+    h.open_browser();
     assert!(!h.is_visible(&L::marker::<BookmarkBar>()));
     assert!(h.find(&L::marker::<BookmarkSlot>()).is_empty());
     let file = saved(&h);
@@ -1330,19 +1229,8 @@ fn ghost_shown(w: &World) -> (Vec<u32>, Vec<u32>) {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn ctrl_click_fills_the_grid_from_the_browser() {
-    let folder = GameFolder::new().with_world("Express").with_items(
-        "Express",
-        "Tester",
-        &[(9, ItemId::OakPlanks, 6)],
-    );
-    let mut h = enter_world(folder, "Express");
-    h.wait_until("the saved inventory", SERVER, |w| {
-        slot(w, 9) == Some((ItemId::OakPlanks, 6))
-    });
-    h.press(KeyCode::KeyE);
-    h.wait_for(&L::lang(ITEM_BROWSER_TITLE), SCREEN);
-    h.wait_for_catalog();
-    h.frames(2);
+    let mut h = enter_world_holding("Express", &[(9, ItemId::OakPlanks, 6)]);
+    h.open_browser();
     let planks = |n| Some((ItemId::OakPlanks, n));
     let ctrl = [KeyCode::ControlLeft];
 
@@ -1397,10 +1285,7 @@ fn ctrl_click_fills_the_grid_from_the_browser() {
     h.press(KeyCode::KeyE);
     h.frames(2);
     h.set_game_mode(GameMode::Creative);
-    h.press(KeyCode::KeyE);
-    h.wait_for(&L::lang(ITEM_BROWSER_TITLE), SCREEN);
-    h.wait_for_catalog();
-    h.frames(2);
+    h.open_browser();
     h.reveal(&catalog_slot(ItemId::CraftingTable));
     h.click_holding(&ctrl, &catalog_slot(ItemId::CraftingTable));
     h.wait_until("the square of planks in the grid", SERVER, |w| {
@@ -1417,24 +1302,16 @@ fn ctrl_click_fills_the_grid_from_the_browser() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn a_card_missing_ingredients_lays_a_ghost_until_the_grid_changes() {
-    let folder = GameFolder::new().with_world("Ghost").with_items(
+    let mut h = enter_world_holding(
         "Ghost",
-        "Tester",
         &[
             (9, ItemId::Stick, 1),
             (10, ItemId::OakPlanks, 4),
             (11, ItemId::Dirt, 3),
         ],
     );
-    let mut h = enter_world(folder, "Ghost");
-    h.wait_until("the saved inventory", SERVER, |w| {
-        slot(w, 11) == Some((ItemId::Dirt, 3))
-    });
     let open_torches = |h: &mut Harness| {
-        h.press(KeyCode::KeyE);
-        h.wait_for(&L::lang(ITEM_BROWSER_TITLE), SCREEN);
-        h.wait_for_catalog();
-        h.frames(2);
+        h.open_browser();
         h.reveal(&catalog_slot(ItemId::Torch));
         h.click(&catalog_slot(ItemId::Torch));
         h.wait_for(&tab(ItemId::Torch, RecipeTab::Recipes), SCREEN);
@@ -1514,19 +1391,8 @@ fn a_card_missing_ingredients_lays_a_ghost_until_the_grid_changes() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_items_crafted_go_into_recent() {
-    let folder = GameFolder::new().with_world("Recent").with_items(
-        "Recent",
-        "Tester",
-        &[(9, ItemId::OakLog, 2)],
-    );
-    let mut h = enter_world(folder, "Recent");
-    h.wait_until("the saved inventory", SERVER, |w| {
-        slot(w, 9) == Some((ItemId::OakLog, 2))
-    });
-    h.press(KeyCode::KeyE);
-    h.wait_for(&L::lang(ITEM_BROWSER_TITLE), SCREEN);
-    h.wait_for_catalog();
-    h.frames(2);
+    let mut h = enter_world_holding("Recent", &[(9, ItemId::OakLog, 2)]);
+    h.open_browser();
     assert!(!h.is_visible(&L::marker::<RecentBar>()));
     let ctrl = [KeyCode::ControlLeft];
     let craft_all = |h: &mut Harness| {

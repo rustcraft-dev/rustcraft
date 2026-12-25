@@ -7,7 +7,7 @@ use bevy::{
 use image::RgbImage;
 use shared::world::{grid_slot, ItemId};
 
-use super::game::{enter_world, enter_world_with, floating, slot};
+use super::game::{enter_world, enter_world_holding, enter_world_with, floating, slot};
 use super::harness::{Harness, Options, SCREEN, SERVER};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
@@ -59,14 +59,14 @@ pub(super) fn focused_cell(w: &World) -> Option<u32> {
     w.get::<InventoryCell>(focus).map(|cell| cell.id)
 }
 
-/// Whether the focus is inside the inventory panel or the item browser beside it, both in
-/// `HudBottom`.
-fn focus_in_panel(w: &World) -> bool {
+/// Whether the focus is on an element marked `M` or inside it. The inventory panel and the item
+/// browser beside it are both in `HudBottom`.
+pub(super) fn focus_in<M: Component>(w: &World) -> bool {
     let Some(mut entity) = w.resource::<InputFocus>().get() else {
         return false;
     };
     loop {
-        if w.get::<HudBottom>(entity).is_some() {
+        if w.get::<M>(entity).is_some() {
             return true;
         }
         match w.get::<ChildOf>(entity) {
@@ -117,19 +117,14 @@ fn assert_same_pixels(before: &RgbImage, before_rect: Rect, after: &RgbImage, af
 fn the_open_inventory_keeps_its_hotbar_whole_and_fits_beside_the_item_browser() {
     // The cobblestone left beyond the 2x2 grid gives the crafting row its 3x3 height, at the
     // first and smallest size: closing the inventory then empties the grid
-    let folder = GameFolder::new().with_world("Panel").with_items(
+    let mut h = enter_world_holding(
         "Panel",
-        "Tester",
         &[
             (0, ItemId::Dirt, 64),
             (10, ItemId::Sand, 33),
             (grid_slot(2, 2), ItemId::Cobblestone, 1),
         ],
     );
-    let mut h = enter_world(folder, "Panel");
-    h.wait_until("the saved inventory", SERVER, |w| {
-        slot(w, 10) == Some((ItemId::Sand, 33))
-    });
 
     for (width, height) in [(800, 600), (1280, 720), (1366, 768)] {
         h.resize(width, height);
@@ -314,15 +309,7 @@ fn the_held_stack_follows_the_cursor_and_stray_clicks_do_nothing() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn shift_click_number_keys_and_tooltips_in_the_open_inventory() {
-    let folder = GameFolder::new().with_world("Moves").with_items(
-        "Moves",
-        "Tester",
-        &[(2, ItemId::Stick, 3), (10, ItemId::Dirt, 5)],
-    );
-    let mut h = enter_world(folder, "Moves");
-    h.wait_until("the saved inventory", SERVER, |w| {
-        slot(w, 10) == Some((ItemId::Dirt, 5))
-    });
+    let mut h = enter_world_holding("Moves", &[(2, ItemId::Stick, 3), (10, ItemId::Dirt, 5)]);
     h.press(KeyCode::KeyE);
     h.wait_for(&L::marker::<InventoryRoot>(), SCREEN);
 
@@ -363,15 +350,7 @@ fn shift_click_number_keys_and_tooltips_in_the_open_inventory() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_keyboard_alone_moves_stacks_in_the_inventory() {
-    let folder = GameFolder::new().with_world("Keyboard").with_items(
-        "Keyboard",
-        "Tester",
-        &[(10, ItemId::Dirt, 5)],
-    );
-    let mut h = enter_world(folder, "Keyboard");
-    h.wait_until("the saved inventory", SERVER, |w| {
-        slot(w, 10) == Some((ItemId::Dirt, 5))
-    });
+    let mut h = enter_world_holding("Keyboard", &[(10, ItemId::Dirt, 5)]);
 
     // Opening puts the focus on the selected hotbar slot, without its ring
     h.press(KeyCode::KeyE);
@@ -445,7 +424,7 @@ fn the_keyboard_alone_moves_stacks_in_the_inventory() {
     // The panel and the item browser keep Tab to themselves
     for _ in 0..50 {
         h.press(KeyCode::Tab);
-        assert!(focus_in_panel(h.world()), "Tab left the panel");
+        assert!(focus_in::<HudBottom>(h.world()), "Tab left the panel");
     }
 
     // Closing it lets go of the focus, and E opens it again
@@ -458,19 +437,14 @@ fn the_keyboard_alone_moves_stacks_in_the_inventory() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn keys_act_only_on_a_slot_the_player_can_see() {
-    let folder = GameFolder::new().with_world("Unseen").with_items(
+    let mut h = enter_world_holding(
         "Unseen",
-        "Tester",
         &[
             (0, ItemId::Dirt, 5),
             (2, ItemId::Stick, 3),
             (4, ItemId::Sand, 2),
         ],
     );
-    let mut h = enter_world(folder, "Unseen");
-    h.wait_until("the saved inventory", SERVER, |w| {
-        slot(w, 4) == Some((ItemId::Sand, 2))
-    });
     let unchanged = |h: &Harness| {
         let w = h.world();
         (slot(w, 0), slot(w, 2), slot(w, 4), slot(w, 20), floating(w))

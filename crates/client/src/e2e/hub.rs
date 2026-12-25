@@ -6,14 +6,14 @@ use web_time::Instant;
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 
+use super::disasters::refresh_the_fog;
 use super::harness::SERVER;
 use super::locator::Locator as L;
 use super::netcode::look;
 use super::places::settle;
 use super::shaders::looking;
 use super::waiting_room::join_pack;
-use crate::camera::{underwater_fog_system, CameraController};
-use crate::player::PlayerBody;
+use crate::camera::CameraController;
 use crate::scenery::films::FilmSheet;
 use crate::scenery::labels::face_labels;
 
@@ -31,16 +31,7 @@ fn snapshot_the_hub() {
     settle(&mut h);
     h.frames(60);
     let camera = h.take_the_camera();
-    let world = h.world_mut();
-    let mut nodes = world.query_filtered::<&mut Node, Without<ChildOf>>();
-    for mut node in nodes.iter_mut(world) {
-        node.display = Display::None;
-    }
-    let mut bodies = world.query_filtered::<&mut Visibility, With<PlayerBody>>();
-    for mut body in bodies.iter_mut(world) {
-        *body = Visibility::Hidden;
-    }
-    h.hide_the_view_model();
+    h.hide_the_ui_and_the_players();
 
     for (name, from, to) in [
         // the panorama from the spawn, north to the crystal first
@@ -162,9 +153,7 @@ fn snapshot_the_hub() {
         let world = h.world_mut();
         *world.get_mut::<Transform>(camera).unwrap() =
             Transform::from_translation(from).with_rotation(looking(from, to));
-        world.entity_mut(camera).insert(CameraController::default());
-        world.run_system_once(underwater_fog_system).unwrap();
-        world.entity_mut(camera).remove::<CameraController>();
+        refresh_the_fog(&mut h, camera);
         // the chunks newly in view are meshed
         h.frames(90);
         // the labels face this camera, which they know by its controller

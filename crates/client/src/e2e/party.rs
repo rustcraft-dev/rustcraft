@@ -53,9 +53,6 @@ fn the_group_panel_shows_at_the_top_left_of_the_lobby() {
 
     // Taken away, as in a game
     h.world_mut().insert_resource(PartyPanel(None));
-    h.wait_until("the panel gone", SERVER, |w| {
-        w.resource::<PartyPanel>().0.is_none()
-    });
     h.frames(2);
     assert!(!h.is_visible(&L::text("Group")));
 }

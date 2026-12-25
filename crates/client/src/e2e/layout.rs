@@ -11,7 +11,7 @@ use bevy::ui::{CalculatedClip, UiGlobalTransform, UiTargetCamera};
 use bevy::window::PrimaryWindow;
 
 use super::harness::Harness;
-use super::locator::is_shown;
+use super::locator::{is_inside_or_is, is_shown};
 
 /// How far, in physical pixels, an element may go past the window or into another one: the
 /// rounding of the layout.
@@ -155,20 +155,6 @@ fn show(rect: Rect) -> String {
     )
 }
 
-/// Whether `ancestor` holds `entity`, or is it.
-fn is_within(world: &World, entity: Entity, ancestor: Entity) -> bool {
-    let mut current = entity;
-    loop {
-        if current == ancestor {
-            return true;
-        }
-        match world.get::<ChildOf>(current) {
-            Some(parent) => current = parent.parent(),
-            None => return false,
-        }
-    }
-}
-
 /// What is wrong with the layout of the screen of `world`, one line each.
 fn layout_defects(world: &mut World) -> Vec<String> {
     let Ok(window) = world
@@ -221,8 +207,8 @@ fn layout_defects(world: &mut World) -> Vec<String> {
     for (i, a) in controls.iter().enumerate() {
         for b in &controls[i + 1..] {
             if a.root != b.root
-                || is_within(world, a.entity, b.entity)
-                || is_within(world, b.entity, a.entity)
+                || is_inside_or_is(world, a.entity, b.entity)
+                || is_inside_or_is(world, b.entity, a.entity)
             {
                 continue;
             }

@@ -11,9 +11,9 @@ use web_time::Instant;
 use accesskit::Role;
 use bevy::{input::mouse::MouseMotion, prelude::*};
 
-use super::game::enter_world;
+use super::game::{enter_game, enter_world};
 use super::harness::{SCREEN, SERVER};
-use super::helpers::{ctrl, is_in};
+use super::helpers::{ctrl, env_or, frame_times_for, is_in};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
 use crate::state::GameState;
@@ -84,6 +84,22 @@ fn bench_join_meshing() {
     );
 }
 
+/// A client of 1920x1080 of the player `player`, on the main menu.
+fn start_full_hd(folder: GameFolder, player: &str) -> super::harness::Harness {
+    use super::harness::{Harness, Options, STARTUP};
+
+    let options = Options {
+        width: 1920,
+        height: 1080,
+        player_name: Some(player.to_string()),
+        ..Options::default()
+    };
+    let mut h = Harness::start(folder, options);
+    h.wait_for(&L::lang("home.singleplayer"), STARTUP);
+    h.frames(10);
+    h
+}
+
 /// The life of a world as a player meets it: Ctrl+Enter on the main menu, the game, every chunk
 /// of the render distance received and drawn, Save and quit to title; then the same world opened
 /// again, Save now, and Save and quit. Times each step, the loads from the press of Ctrl+Enter,
@@ -96,8 +112,6 @@ fn bench_join_meshing() {
 #[test]
 #[ignore = "benchmark: run it in release with --ignored"]
 fn bench_world_lifecycle() {
-    use super::harness::{Options, STARTUP};
-
     let folder = match std::env::var_os("BENCH_DISK") {
         Some(disk) => GameFolder::new_in(std::path::Path::new(&disk)),
         None => GameFolder::new(),
@@ -113,17 +127,7 @@ fn bench_world_lifecycle() {
     // The copy is on the disk before the world opens, as a world saved long ago
     let _ = std::process::Command::new("sync").status();
     let player = std::env::var("BENCH_PLAYER").unwrap_or_else(|_| "PlayerOne".to_string());
-    let mut h = super::harness::Harness::start(
-        folder,
-        Options {
-            width: 1920,
-            height: 1080,
-            player_name: Some(player),
-            ..Options::default()
-        },
-    );
-    h.wait_for(&L::lang("home.singleplayer"), STARTUP);
-    h.frames(10);
+    let mut h = start_full_hd(folder, &player);
 
     let first = load_with_ctrl_enter(&mut h);
     let first_quit = save_and_quit(&mut h);
@@ -265,14 +269,9 @@ fn frame_times(
         })
         .collect();
     let fps = count as f64 / start.elapsed().as_secs_f64();
-    frames.sort_by(f64::total_cmp);
-    let percentile = |p: f64| frames[((frames.len() - 1) as f64 * p) as usize];
-    serde_json::json!({
-        "fps": fps,
-        "frame_ms_p50": percentile(0.5),
-        "frame_ms_p99": percentile(0.99),
-        "frame_ms_max": percentile(1.0),
-    })
+    let mut result = percentiles(&mut frames);
+    result["fps"] = fps.into();
+    result
 }
 
 /// Opens the pause menu unless it is open, clicks Save and quit to title, and times it until the
@@ -300,31 +299,17 @@ fn save_and_quit(h: &mut super::harness::Harness) -> f64 {
 fn bench_render_distance() {
     use std::sync::atomic::Ordering;
 
-    use super::harness::{Options, STARTUP};
     use crate::world::rendering::render::{MESHES_SHOWN, MESHES_STARTED};
     use crate::world::ClientWorldMap;
 
-    let radius: u32 = std::env::var("BENCH_RD")
-        .ok()
-        .and_then(|rd| rd.parse().ok())
-        .unwrap_or(8);
+    let radius: u32 = env_or("BENCH_RD", 8);
     let folder = match std::env::var_os("BENCH_DISK") {
         Some(disk) => GameFolder::new_in(std::path::Path::new(&disk)),
         None => GameFolder::new(),
     }
     .with_file("video.ron", &format!("(render_distance: {radius})"))
     .with_world("Far");
-    let mut h = super::harness::Harness::start(
-        folder,
-        Options {
-            width: 1920,
-            height: 1080,
-            player_name: Some("PlayerOne".to_string()),
-            ..Options::default()
-        },
-    );
-    h.wait_for(&L::lang("home.singleplayer"), STARTUP);
-    h.frames(10);
+    let mut h = start_full_hd(folder, "PlayerOne");
 
     let start = Instant::now();
     ctrl(&mut h, KeyCode::Enter);
@@ -493,10 +478,7 @@ fn bench_chunk_look_change() {
 
     const AFTER: usize = 3;
     const SAMPLES: usize = 40;
-    let radius: u32 = std::env::var("BENCH_RD")
-        .ok()
-        .and_then(|rd| rd.parse().ok())
-        .unwrap_or(8);
+    let radius: u32 = env_or("BENCH_RD", 8);
     let folder = GameFolder::new()
         .with_file("video.ron", &format!("(render_distance: {radius})"))
         .with_world("Look");
@@ -513,10 +495,7 @@ fn bench_chunk_look_change() {
     // As many entities drawn with the chunk materials as the owner's render distance of 32
     // has (`BENCH_ENTITIES`, 15,700 by default): copies of the smallest mesh of a chunk, shrunk
     // to cover few pixels, the software renderer's cost being the pixels it fills
-    let entities: usize = std::env::var("BENCH_ENTITIES")
-        .ok()
-        .and_then(|count| count.parse().ok())
-        .unwrap_or(15_700);
+    let entities: usize = env_or("BENCH_ENTITIES", 15_700);
     let world = h.world_mut();
     let smallest = {
         let mut chunks = world.query::<(
@@ -606,27 +585,13 @@ fn bench_chunk_look_change() {
 #[test]
 #[ignore = "a picture for a human: run it in release with --ignored and UI_SNAPSHOTS=1"]
 fn snapshot_the_horizon() {
-    use super::harness::{Options, STARTUP};
     use super::netcode::drawn;
 
-    let radius: u32 = std::env::var("BENCH_RD")
-        .ok()
-        .and_then(|rd| rd.parse().ok())
-        .unwrap_or(8);
+    let radius: u32 = env_or("BENCH_RD", 8);
     let folder = GameFolder::new()
         .with_file("video.ron", &format!("(render_distance: {radius})"))
         .with_world("Far");
-    let mut h = super::harness::Harness::start(
-        folder,
-        Options {
-            width: 1920,
-            height: 1080,
-            player_name: Some("PlayerOne".to_string()),
-            ..Options::default()
-        },
-    );
-    h.wait_for(&L::lang("home.singleplayer"), STARTUP);
-    h.frames(10);
+    let mut h = start_full_hd(folder, "PlayerOne");
     ctrl(&mut h, KeyCode::Enter);
     h.wait_for_game_state(GameState::Game, SERVER);
 
@@ -708,21 +673,14 @@ fn memory() -> serde_json::Value {
 #[test]
 #[ignore = "benchmark: run it in release with --ignored"]
 fn bench_flight() {
-    use super::harness::{Harness, Options};
+    use super::harness::Options;
     use crate::perf_report::recorder::Recorder;
-    use crate::perf_report::{WriteReport, REPORTS_FOLDER};
     use crate::world::ClientWorldMap;
     use shared::players::game_mode::GameMode;
     use web_time::Duration;
 
-    let env = |name: &str, default: f64| {
-        std::env::var(name)
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(default)
-    };
-    let render = env("BENCH_RD", 12.) as u32;
-    let seconds = env("BENCH_SECONDS", 20.);
+    let render = env_or("BENCH_RD", 12.) as u32;
+    let seconds = env_or("BENCH_SECONDS", 20.);
     let folder = GameFolder::new()
         .with_file(
             "video.ron",
@@ -736,8 +694,9 @@ fn bench_flight() {
         });
     // the performance data goes to the hub too: to one that answers nothing, not the real one
     let hub = crate::account::test_hub::TestHub::routes(Vec::new());
-    let mut h = Harness::start(
+    let mut h = enter_game(
         folder,
+        "Flight",
         Options {
             width: 640,
             height: 360,
@@ -745,22 +704,18 @@ fn bench_flight() {
             ..Options::default()
         },
     );
-    h.wait_for(&L::lang("home.singleplayer"), super::harness::STARTUP);
-    h.click(&L::lang("home.singleplayer"));
-    h.play_world("Flight");
-    h.wait_for_game_state(GameState::Game, SERVER);
 
     // The chunks around the start arrive and are shown
     let start = Instant::now();
     super::places::settle_within(&mut h, 3., 180., |h| h.frames(1));
     let settled = start.elapsed().as_secs_f64();
 
-    let disasters = env("BENCH_DISASTERS", 0.);
+    let disasters = env_or("BENCH_DISASTERS", 0.);
     if disasters > 0. {
         for disaster in ["tornado 5 40", "eruption 5 60", "tsunami 5 50"] {
             h.command(&format!("/disaster {disaster}"));
         }
-        let map = env("BENCH_MAP", 0.).min(disasters);
+        let map = env_or("BENCH_MAP", 0_f64).min(disasters);
         super::places::settle_frames(&mut h, disasters - map);
         if map > 0. {
             h.press(KeyCode::KeyM);
@@ -777,13 +732,7 @@ fn bench_flight() {
 
     h.key_down(KeyCode::ControlLeft);
     h.key_down(KeyCode::KeyW);
-    let mut frames = Vec::new();
-    let flight = Instant::now();
-    while flight.elapsed().as_secs_f64() < seconds {
-        let frame = Instant::now();
-        h.frames(1);
-        frames.push(frame.elapsed().as_secs_f64() * 1e3);
-    }
+    let mut frames = frame_times_for(&mut h, seconds);
     h.key_up(KeyCode::KeyW);
     h.key_up(KeyCode::ControlLeft);
 
@@ -826,30 +775,47 @@ fn bench_flight() {
     });
     println!("BENCH_RESULT {result}");
 
-    h.world_mut().trigger(WriteReport("the flight ended"));
+    write_report(&mut h, "the flight ended", "flight");
+}
+
+/// Writes the performance report, and copies its text and its JSON for the viewer to `BENCH_OUT`
+/// (`target/bench`), as `<prefix>-<BENCH_LABEL>`. Returns the copies.
+fn write_report(
+    h: &mut super::harness::Harness,
+    reason: &'static str,
+    prefix: &str,
+) -> Vec<std::path::PathBuf> {
+    use crate::perf_report::{WriteReport, REPORTS_FOLDER};
+    use std::path::PathBuf;
+
+    h.world_mut().trigger(WriteReport(reason));
     let written = h.folder().join(REPORTS_FOLDER);
+    // its thread writes it, the JSON last
     h.wait_until("the report written", SERVER, |_| {
-        std::fs::read_dir(&written).is_ok_and(|mut d| d.next().is_some())
+        std::fs::read_dir(&written).is_ok_and(|d| {
+            d.filter_map(Result::ok)
+                .any(|e| e.path().extension().is_some_and(|e| e == "json"))
+        })
     });
-    // its thread writes it
     h.frames(30);
     let out = std::env::var("BENCH_OUT").map_or_else(
-        |_| std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/bench"),
-        std::path::PathBuf::from,
+        |_| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/bench"),
+        PathBuf::from,
     );
     std::fs::create_dir_all(&out).unwrap();
     let label = std::env::var("BENCH_LABEL").unwrap_or_else(|_| "run".into());
-    // the text and its JSON for the viewer
-    for report in std::fs::read_dir(&written)
+    std::fs::read_dir(&written)
         .unwrap()
         .filter_map(Result::ok)
-        .map(|e| e.path())
-    {
-        let extension = report.extension().unwrap().to_string_lossy();
-        let copy = out.join(format!("flight-{label}.{extension}"));
-        std::fs::copy(&report, &copy).unwrap();
-        println!("report: {}", copy.display());
-    }
+        .map(|report| {
+            let report = report.path();
+            let extension = report.extension().unwrap().to_string_lossy();
+            let copy = out.join(format!("{prefix}-{label}.{extension}"));
+            std::fs::copy(&report, &copy).unwrap();
+            println!("report: {}", copy.display());
+            copy
+        })
+        .collect()
 }
 
 /// What a chunk mesh shown costs the main thread. The player jumps far (`/tp`) and stands still
@@ -918,15 +884,9 @@ fn bench_mesh_shown() {
         shown.laid_out = laid_out;
     }
 
-    let env = |name: &str, default: f64| {
-        std::env::var(name)
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(default)
-    };
-    let render = env("BENCH_RD", 16.) as u32;
-    let jumps = env("BENCH_JUMPS", 4.) as u32;
-    let fly = env("BENCH_FLY", 0.);
+    let render = env_or("BENCH_RD", 16.) as u32;
+    let jumps = env_or("BENCH_JUMPS", 4.) as u32;
+    let fly = env_or("BENCH_FLY", 0.);
     let folder = GameFolder::new()
         .with_file(
             "video.ron",
@@ -948,8 +908,9 @@ fn bench_mesh_shown() {
                 player.is_flying = true;
             }),
     };
-    let mut h = Harness::start(
+    let mut h = enter_game(
         folder,
+        "Shown",
         Options {
             width: 1280,
             height: 720,
@@ -957,10 +918,6 @@ fn bench_mesh_shown() {
             ..Options::default()
         },
     );
-    h.wait_for(&L::lang("home.singleplayer"), super::harness::STARTUP);
-    h.click(&L::lang("home.singleplayer"));
-    h.play_world("Shown");
-    h.wait_for_game_state(GameState::Game, SERVER);
 
     settle_within(&mut h, 3., 180., |h| h.frames(1));
     h.world_mut().init_resource::<Shown>();
@@ -1138,21 +1095,14 @@ fn bench_mesh_shown() {
 #[test]
 #[ignore = "benchmark: run it in release with --ignored"]
 fn bench_render_thread() {
-    use super::harness::{Harness, Options};
-    use crate::perf_report::{WriteReport, REPORTS_FOLDER};
+    use super::harness::Options;
     use crate::world::ClientWorldMap;
     use crate::world::ShaderQuality;
     use shared::players::game_mode::GameMode;
     use web_time::Duration;
 
-    let env = |name: &str, default: f64| {
-        std::env::var(name)
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(default)
-    };
-    let render = env("BENCH_RD", 24.) as u32;
-    let seconds = env("BENCH_SECONDS", 20.);
+    let render = env_or("BENCH_RD", 24.) as u32;
+    let seconds = env_or("BENCH_SECONDS", 20.);
     let folder = GameFolder::new()
         .with_file(
             "video.ron",
@@ -1168,8 +1118,9 @@ fn bench_render_thread() {
     let hub = crate::account::test_hub::TestHub::routes(Vec::new());
     let refused = super::harness::RefusedPipelines::default();
     let census = super::harness::ViewCensus::default();
-    let mut h = Harness::start(
+    let mut h = enter_game(
         folder,
+        "Still",
         Options {
             width: 640,
             height: 360,
@@ -1181,10 +1132,6 @@ fn bench_render_thread() {
             ..Options::default()
         },
     );
-    h.wait_for(&L::lang("home.singleplayer"), super::harness::STARTUP);
-    h.click(&L::lang("home.singleplayer"));
-    h.play_world("Still");
-    h.wait_for_game_state(GameState::Game, SERVER);
     // The sun stands still: at the second a frame lavapipe takes, it would turn far enough
     // between two frames for the map of the sky to be made again on each, which at 60 FPS it
     // turns in a hundred
@@ -1199,7 +1146,7 @@ fn bench_render_thread() {
     let settled = start.elapsed().as_secs_f64();
     // `BENCH_EXTRA_TEXTURES` textures more, alive but never drawn: what the count of textures
     // alone costs the render thread
-    let extra = env("BENCH_EXTRA_TEXTURES", 0.) as usize;
+    let extra = env_or("BENCH_EXTRA_TEXTURES", 0.) as usize;
     let _extra: Vec<Handle<Image>> = (0..extra)
         .map(|_| {
             h.world_mut()
@@ -1207,10 +1154,7 @@ fn bench_render_thread() {
                 .add(Image::default())
         })
         .collect();
-    // The player's camera draws into the image of the screen: a window without a surface draws
-    // nothing
-    let image = bevy::camera::RenderTarget::Image(h.target.clone().into());
-    h.set_camera_targets(image);
+    h.draw_off_screen();
     h.frames(20);
     // The report covers only the frames standing still
     {
@@ -1221,13 +1165,7 @@ fn bench_render_thread() {
         recorder.frames.clear();
         recorder.events.clear();
     }
-    let still = Instant::now();
-    let mut frames = Vec::new();
-    while still.elapsed().as_secs_f64() < seconds {
-        let frame = Instant::now();
-        h.frames(1);
-        frames.push(frame.elapsed().as_secs_f64() * 1e3);
-    }
+    let mut frames = frame_times_for(&mut h, seconds);
     let result = serde_json::json!({
         "render_distance": render,
         "settled_s": settled,
@@ -1243,42 +1181,18 @@ fn bench_render_thread() {
     let refused = refused.lock().unwrap().clone();
     assert!(refused.is_empty(), "pipelines refused: {refused:?}");
 
-    h.world_mut().trigger(WriteReport("standing still ended"));
-    let written = h.folder().join(REPORTS_FOLDER);
-    h.wait_until("the report written", SERVER, |_| {
-        std::fs::read_dir(&written).is_ok_and(|d| {
-            d.filter_map(Result::ok)
-                .any(|e| e.path().extension().is_some_and(|e| e == "json"))
-        })
-    });
-    h.frames(30);
-    let out = std::env::var("BENCH_OUT").map_or_else(
-        |_| std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/bench"),
-        std::path::PathBuf::from,
-    );
-    std::fs::create_dir_all(&out).unwrap();
-    let label = std::env::var("BENCH_LABEL").unwrap_or_else(|_| "run".into());
-    for report in std::fs::read_dir(&written)
+    let copies = write_report(&mut h, "standing still ended", "render");
+    let is_text = |copy: &&std::path::PathBuf| copy.extension().is_some_and(|e| e == "txt");
+    let report = copies.iter().find(is_text).unwrap();
+    for line in std::fs::read_to_string(report)
         .unwrap()
-        .filter_map(Result::ok)
-        .map(|e| e.path())
+        .lines()
+        .filter(|l| l.contains("render world") || l.contains("run_render_schedule"))
     {
-        let extension = report.extension().unwrap().to_string_lossy();
-        let copy = out.join(format!("render-{label}.{extension}"));
-        std::fs::copy(&report, &copy).unwrap();
-        if extension == "txt" {
-            let text = std::fs::read_to_string(&copy).unwrap();
-            for line in text
-                .lines()
-                .filter(|l| l.contains("render world") || l.contains("run_render_schedule"))
-            {
-                println!("{line}");
-            }
-        }
-        println!("report: {}", copy.display());
+        println!("{line}");
     }
     // The picture, to compare the frames of two builds
-    let shot = out.join(format!("render-{label}.png"));
+    let shot = report.with_extension("png");
     h.screenshot().save(&shot).unwrap();
     println!("picture: {}", shot.display());
 }
@@ -1438,10 +1352,7 @@ fn far_frames(
     mut before: impl FnMut(&mut super::harness::Harness, usize),
 ) -> serde_json::Value {
     use crate::world::rendering::bench::GPU_FRAMES_MS;
-    // the player's camera draws into the image of the screen: a window without a surface draws
-    // nothing
-    let image = bevy::camera::RenderTarget::Image(h.target.clone().into());
-    h.set_camera_targets(image);
+    h.draw_off_screen();
     h.frames(20);
     GPU_FRAMES_MS.lock().unwrap().clear();
     crate::local_server::take_perf();
@@ -1978,28 +1889,7 @@ fn bench_hud_ui() {
     let changes = std::mem::take(&mut *h.world_mut().resource_mut::<Changes>());
     let world = h.world();
     println!("Changed nodes per frame, over {} frames:", changes.frames);
-    let mut kinds: Vec<_> = changes.by_kind.iter().collect();
-    kinds.sort_by_key(|(kind, _)| *kind);
-    for (kind, counts) in kinds {
-        let total: u32 = counts.values().sum();
-        println!(
-            "  {kind:<16} {:.1} per frame ({} entities)",
-            total as f64 / changes.frames as f64,
-            counts.len()
-        );
-        let mut by_label: HashMap<String, u32> = HashMap::new();
-        for (entity, count) in counts {
-            *by_label.entry(label(world, *entity)).or_default() += count;
-        }
-        let mut by_label: Vec<_> = by_label.into_iter().collect();
-        by_label.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
-        for (label, count) in by_label.into_iter().take(12) {
-            println!(
-                "    {:>6.2} per frame  {label}",
-                count as f64 / changes.frames as f64
-            );
-        }
-    }
+    print_changes(world, &changes.by_kind, changes.frames);
 
     // The frames of an opening of the inventory, until its catalog is full, then the HUD once it
     // closed again
@@ -2474,7 +2364,16 @@ fn print_world_changes(h: &mut super::harness::Harness, frames: usize) {
         .iter(world)
         .count();
     println!("{bodies} roots with a transform and a visibility (bodies bent over a round world)");
-    let mut kinds: Vec<_> = changes.by_kind.iter().collect();
+    print_changes(world, &changes.by_kind, frames as u32);
+}
+
+/// Prints the entities changed by kind, in each of `frames` frames, and the labels most changed.
+fn print_changes(
+    world: &World,
+    by_kind: &std::collections::HashMap<&'static str, std::collections::HashMap<Entity, u32>>,
+    frames: u32,
+) {
+    let mut kinds: Vec<_> = by_kind.iter().collect();
     kinds.sort_by_key(|(kind, _)| *kind);
     for (kind, counts) in kinds {
         let total: u32 = counts.values().sum();
@@ -2483,7 +2382,7 @@ fn print_world_changes(h: &mut super::harness::Harness, frames: usize) {
             total as f64 / frames as f64,
             counts.len()
         );
-        let mut by_label: HashMap<String, u32> = HashMap::new();
+        let mut by_label = std::collections::HashMap::<String, u32>::new();
         for (entity, count) in counts {
             *by_label.entry(label(world, *entity)).or_default() += count;
         }

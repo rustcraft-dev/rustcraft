@@ -10,7 +10,7 @@
 //! the machine. A frame may last from 0 to 33 ms of that time, as the frames of a game do.
 
 use std::collections::HashSet;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::SocketAddr;
 use web_time::{Duration, Instant};
 
 use bevy::input::ButtonState;
@@ -21,23 +21,20 @@ use shared::players::bow::FULL_DRAW_MS;
 use shared::players::game_mode::GameMode;
 use shared::players::melee::StruckKind;
 use shared::players::{Inventory, Player};
-use shared::world::{
-    BlockId, CombatStyle, ItemId, MobAction, MobKind, WorldGenSettings, WorldPreset,
-};
-use shared::{
-    GameFolderPaths, GameServerConfig, NewWorldSettings, REALTIME_TICKS_PER_SECOND,
-    WORLD_TICKS_PER_SECOND,
-};
+use shared::world::{BlockId, CombatStyle, ItemId, MobAction, WorldGenSettings, WorldPreset};
+use shared::{NewWorldSettings, REALTIME_TICKS_PER_SECOND, WORLD_TICKS_PER_SECOND};
 
+use super::bow::arrows;
 use super::game::{aimed_cells, is_block};
 use super::harness::{scaled, Harness, Options, SERVER, STARTUP};
 use super::locator::Locator as L;
+use super::portal_far_shot::look_along;
 use super::portals::local_player as me;
 use super::raw_client::{Acts, RawClient};
 use super::seed::GameFolder;
+use super::waiting_room::start_server;
 use crate::camera::CameraController;
 use crate::mob::strikes::PlayerStruckSeen;
-use crate::mob::Mob;
 use crate::player::ghost::Ghost;
 use crate::player::hand::{HandMotion, HeldItem, ViewModel};
 use crate::player::interpolation::{RemoteClock, RemoteMotion};
@@ -70,51 +67,23 @@ fn spawn_server(clock: server::ServerClock) -> SocketAddr {
     let folder = GameFolder::new();
     let ops = [server::Entry::named("Tester"), server::Entry::named(FRIEND)];
     server::Permissions::add_operators(folder.path(), &ops).expect("the operators");
-    let (socket, status) = server::acquire_local_socket_pair(IpAddr::V4(Ipv4Addr::LOCALHOST))
-        .expect("the sockets of the server");
-    let addr = socket.local_addr().unwrap();
-    let paths = GameFolderPaths {
-        game_folder_path: folder.path().to_path_buf(),
-        assets_folder_path: folder.path().join("assets"),
-    };
-    let config = GameServerConfig {
-        world_name: "netcode".to_string(),
-        is_solo: false,
-        solo_host: None,
-        saves: None,
-        max_render_distance: shared::DEFAULT_MAX_RENDER_DISTANCE,
-        max_players: shared::MAX_PLAYERS,
-        new_world: NewWorldSettings {
-            // the same plains each run: a tree in the way of a sprint on one in a few
-            seed: Some(SEED),
-            generation: Some(WorldGenSettings {
-                preset: WorldPreset::SingleBiome("plains".to_string()),
-                villages: false,
-                dungeons: false,
-                ..Default::default()
-            }),
+    let new_world = NewWorldSettings {
+        // the same plains each run: a tree in the way of a sprint on one in a few
+        seed: Some(SEED),
+        generation: Some(WorldGenSettings {
+            preset: WorldPreset::SingleBiome("plains".to_string()),
+            villages: false,
+            dungeons: false,
             ..Default::default()
-        },
-        auth: Default::default(),
-        content: Default::default(),
-        mods: Default::default(),
+        }),
+        ..Default::default()
     };
     let options = server::ServerOptions {
-        network_packs: Vec::new(),
         ephemeral: true,
-        telemetry: false,
         clock,
-        bench: false,
-        spawn_at_rim: None,
-        vehicle_showground: false,
-        park: None,
-        habitants: false,
+        ..Default::default()
     };
-    std::thread::spawn(move || {
-        let _folder = folder;
-        server::init_with_options(socket, Some(status), config, paths, None, options)
-    });
-    addr
+    start_server(folder, "netcode", new_world, options)
 }
 
 /// The clock of the server the client is in lockstep with, and the time of the client so far.
@@ -347,16 +316,6 @@ fn give(h: &mut Harness, item: ItemId, name: &str, count_of: u32) {
     });
 }
 
-/// Turns the camera of the local player to look along `direction`.
-fn look_along(h: &mut Harness, direction: Vec3) {
-    let d = direction.normalize();
-    let world = h.world_mut();
-    let mut cameras = world.query::<&mut CameraController>();
-    let mut camera = cameras.single_mut(world).unwrap();
-    camera.angle_x = (-d.x).atan2(-d.z);
-    camera.angle_y = (-d.y).asin();
-}
-
 /// Turns the camera to `yaw` and `pitch` (down positive).
 pub(super) fn look(h: &mut Harness, yaw: f32, pitch: f32) {
     let world = h.world_mut();
@@ -376,15 +335,7 @@ fn cursor_on_the_game(h: &mut Harness) {
 #[track_caller]
 fn aim_at_the_ground(h: &mut Harness, yaw: f32) -> (IVec3, IVec3) {
     look(h, yaw, 0.9);
-    let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<CameraController>>()
-        .single(world)
-        .unwrap();
-    let player = world
-        .query_filtered::<Entity, With<CurrentPlayerMarker>>()
-        .single(world)
-        .unwrap();
+    let (camera, player) = h.camera_and_player();
     h.wait_until("the ground within reach", SERVER, |w| {
         aimed_cells(w, camera, player).is_some_and(|(target, _)| {
             let centre = w.get::<Transform>(player).unwrap().translation;
@@ -840,7 +791,7 @@ fn the_friend_is_drawn_smoothly_crouching_swinging_and_striking_and_an_arrow_fli
     h.frames(30);
     let (drawn_friend, at) = other(h.world()).unwrap();
     let mine = me(h.world()).unwrap();
-    look_along(h, at.unwrap() - mine.position);
+    look_along(h, (at.unwrap() - mine.position).normalize());
     let striker = Transform::from_translation(drawn_friend.eye_position())
         .looking_at(mine.eye_position(), Vec3::Y);
     friend.act(Acts {
@@ -889,13 +840,6 @@ fn the_friend_is_drawn_smoothly_crouching_swinging_and_striking_and_an_arrow_fli
     h.wait_until("the bow fully drawn", SERVER, |w| {
         me(w).is_some_and(|me| me.bow_draw_ms == FULL_DRAW_MS)
     });
-    let arrows = |w: &World| -> Vec<(MobAction, Vec3)> {
-        let mut mobs = w.try_query::<(&Mob, &Transform)>().unwrap();
-        mobs.iter(w)
-            .filter(|(mob, _)| mob.kind == MobKind::Arrow)
-            .map(|(mob, at)| (mob.action, at.translation))
-            .collect()
-    };
     h.write_button(MouseButton::Right, ButtonState::Released);
     h.wait_until("the arrow in flight", SERVER, |w| !arrows(w).is_empty());
     let mut path = vec![arrows(h.world())[0].1];
@@ -962,7 +906,7 @@ fn the_guard_of_the_friend_is_seen_and_the_killcam_holds_its_sword() {
     });
     let mine = me(h.world()).unwrap();
     let (there, _) = other(h.world()).unwrap();
-    look_along(h, there.position - mine.position);
+    look_along(h, (there.position - mine.position).normalize());
     let acts = |keys: Vec<NetworkAction>| Acts {
         keys,
         camera: Transform::from_translation(there.eye_position())

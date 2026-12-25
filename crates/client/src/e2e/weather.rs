@@ -10,7 +10,6 @@
 
 use web_time::{Duration, Instant};
 
-use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 use shared::world::{BlockId, WeatherKind};
 
@@ -22,12 +21,9 @@ use super::shaders::{folder, hour, looking, surface, SITE};
 use crate::audio::sounds::Sound;
 use crate::audio::weather::{ThunderFrom, WeatherLoop};
 use crate::audio::VoiceSink;
-use crate::camera::{underwater_fog_system, CameraController};
-use crate::player::PlayerBody;
 use crate::world::lightning::{
     advance_strikes_system, bolt::Strokes, shown_reach, Lightning, LiveStrike, Strike,
 };
-use crate::world::time::ClientTime;
 use crate::world::weather::{ease_weather_system, ClientWeather};
 use crate::world::{BlockChanged, ClientWorldMap, ShaderQuality, WorldRenderRequestUpdateEvent};
 use crate::world::{RenderDistance, ServerRenderDistanceLimit};
@@ -88,24 +84,13 @@ fn enter_with(folder: GameFolder, world: &str, options: Options) -> (Harness, En
     h.frames(30);
 
     let world = h.world_mut();
-    let mut nodes = world.query_filtered::<&mut Node, Without<ChildOf>>();
-    for mut node in nodes.iter_mut(world) {
-        node.display = Display::None;
-    }
-    let bodies: Vec<Entity> = world
-        .query_filtered::<Entity, With<PlayerBody>>()
-        .iter(world)
-        .collect();
-    for body in bodies {
-        world.entity_mut(body).insert(Visibility::Hidden);
-    }
     // Nor the outline of the block aimed at
     world
         .resource_mut::<GizmoConfigStore>()
         .config_mut::<DefaultGizmoConfigGroup>()
         .0
         .enabled = false;
-    h.hide_the_view_model();
+    h.hide_the_ui_and_the_players();
     h.app
         .init_resource::<HeldWeather>()
         .init_resource::<HeldLightning>()
@@ -206,17 +191,9 @@ fn shoot(
     weather: ClientWeather,
 ) {
     let world = h.world_mut();
-    world.resource_mut::<ClientTime>().0 = tick;
     world.insert_resource(weather.clone());
     world.insert_resource(HeldWeather(weather));
-    *world.get_mut::<Transform>(camera).unwrap() =
-        Transform::from_translation(from).with_rotation(looking(from, to));
-    // The sky of the hour, which the fog system only gives to the camera of the player
-    world.entity_mut(camera).insert(CameraController::default());
-    world.run_system_once(underwater_fog_system).unwrap();
-    world.entity_mut(camera).remove::<CameraController>();
-    // Long enough for effects that accumulate over frames to settle
-    h.frames(10);
+    super::caves::shoot(h, camera, from, to, tick);
     h.snapshot(&format!("weather_{name}"));
 }
 

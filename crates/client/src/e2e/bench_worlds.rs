@@ -9,8 +9,9 @@ use bevy::prelude::*;
 use super::harness::{Harness, SCREEN, SERVER};
 use super::helpers::main_menu_with;
 use super::locator::Locator as L;
+use super::mobs::look_at;
 use super::seed::GameFolder;
-use super::space_living::local_player as player;
+use super::space_living::{launch_drawn, local_player as player};
 use crate::bench::{BENCH_VEHICLES, VEHICLES_PACK};
 use crate::camera::CameraController;
 use crate::constants::{INTERFACE_SETTINGS_PATH, VIDEO_SETTINGS_PATH};
@@ -80,12 +81,9 @@ fn the_abyss_opens_from_the_bench_in_creative_looking_into_the_shaft() {
     h.snapshot("abyss_rim");
 }
 
-/// The world of the vehicles opens from the bench, its player in Creative before the vehicles,
-/// which the client is sent. The Space's mods are those of the data folder, built by `just
-/// build-mods`.
-#[test]
-#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
-fn the_vehicles_open_from_the_bench_in_creative_before_them() {
+/// The world of the vehicles, opened from the bench. The Space's mods are those of the data
+/// folder, built by `just build-mods`.
+fn open_the_showground() -> Harness {
     let space = shared::paths::source_assets()
         .join("content")
         .join(VEHICLES_PACK);
@@ -102,6 +100,15 @@ fn the_vehicles_open_from_the_bench_in_creative_before_them() {
         .expect("the button of the vehicles");
     h.click_entity(vehicles, MouseButton::Left);
     h.wait_for_game_state(GameState::Game, SERVER);
+    h
+}
+
+/// The world of the vehicles opens from the bench, its player in Creative before the vehicles,
+/// which the client is sent.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn the_vehicles_open_from_the_bench_in_creative_before_them() {
+    let mut h = open_the_showground();
     // turned to the vehicles at its first input
     let pitch = server::vehicles::showground::LOOK_PITCH;
     h.wait_until("the look at the vehicles", SERVER, |w| {
@@ -136,21 +143,7 @@ type Boat = (&'static str, shared::vehicles::VehicleId, Vec3, Vec3);
 fn into_the_basin() -> (Harness, Vec<Boat>) {
     use shared::world::BlockId;
 
-    let space = shared::paths::source_assets()
-        .join("content")
-        .join(VEHICLES_PACK);
-    server::mods::testing::assert_built(&space);
-    let folder = GameFolder::new().with_file(VIDEO_SETTINGS_PATH, "(render_distance: 8)");
-    let mut h = bench_menu_in(folder);
-    let world = h.world_mut();
-    let mut buttons = world.query::<(Entity, &BenchGameButton)>();
-    let vehicles = buttons
-        .iter(world)
-        .find(|(_, button)| button.0 == BENCH_VEHICLES)
-        .map(|(entity, _)| entity)
-        .expect("the button of the vehicles");
-    h.click_entity(vehicles, MouseButton::Left);
-    h.wait_for_game_state(GameState::Game, SERVER);
+    let mut h = open_the_showground();
     h.wait_until("the vehicles", SERVER, |w| {
         w.get_resource::<ClientWorldMap>()
             .is_some_and(|world| !world.blocks.vehicles().is_empty())
@@ -336,6 +329,17 @@ fn open_sea(h: &mut Harness, boats: &[Boat]) -> IVec3 {
         "air",
     );
     fill(h, centre - half - IVec3::Y * 11, centre + half, "water");
+    if !player(h.world()).is_flying {
+        h.press(KeyCode::KeyF);
+    }
+    let stand = centre.as_vec3() + Vec3::new(0.5, 4.0, 12.0);
+    h.command(&format!("/tp {} {} {}", stand.x, stand.y, stand.z));
+    h.wait_until("at the sea", SERVER, |w| {
+        player(w).position.distance(stand) < 2.0
+    });
+    h.frames(120);
+    look_at(h, stand + Vec3::new(0.0, -3.0, -10.0));
+    h.frames(5);
     centre
 }
 
@@ -346,109 +350,26 @@ fn open_sea(h: &mut Harness, boats: &[Boat]) -> IVec3 {
 #[test]
 #[ignore = "review: UI_SNAPSHOTS=1 cargo test --release -p client --lib the_boats_make_way -- --ignored"]
 fn the_boats_make_way() {
-    use super::mobs::{look_at, right_click};
-    use crate::vehicles::VehicleMeshes;
-    use shared::world::BlockId;
+    use super::storm_at_sea::{board, of_boat, spray_and_wake};
 
     let (mut h, boats) = into_the_basin();
     let centre = open_sea(&mut h, &boats);
-    if !player(h.world()).is_flying {
-        h.press(KeyCode::KeyF);
-    }
-    let stand = centre.as_vec3() + Vec3::new(0.5, 4.0, 12.0);
-    h.command(&format!("/tp {} {} {}", stand.x, stand.y, stand.z));
-    h.wait_until("at the sea", SERVER, |w| {
-        player(w).position.distance(stand) < 2.0
-    });
+    let id = launch_drawn(&mut h, "motorboat");
     h.frames(120);
-    look_at(&mut h, stand + Vec3::new(0.0, -3.0, -10.0));
-    h.frames(5);
-    let before: Vec<_> = {
-        let world = h.world().resource::<ClientWorldMap>();
-        world.blocks.vehicles().ids().collect()
-    };
-    h.command("/vehicle spawn motorboat");
-    let spawned = |w: &World| {
-        let meshes = w.resource::<VehicleMeshes>();
-        let world = w.resource::<ClientWorldMap>();
-        let vehicles = world.blocks.vehicles();
-        vehicles
-            .ids()
-            .find(|id| meshes.root(*id).is_some() && !before.contains(id))
-    };
-    h.wait_until("the motorboat drawn", SERVER, |w| spawned(w).is_some());
-    let id = spawned(h.world()).unwrap();
-    h.frames(120);
-    let of_boat = |w: &World| {
-        let world = w.resource::<ClientWorldMap>();
-        let boat = world.blocks.vehicles().get(id).expect("the motorboat");
-        let (seat, _) = boat
-            .blocks()
-            .find(|(_, block)| block.id == BlockId::HelmSeat)
-            .expect("its helm seat");
-        (
-            boat.pose.to_world(seat.as_vec3() + 0.5),
-            boat.pose,
-            boat.velocity,
-        )
-    };
-    // seated at its helm, as a player boards it: a right click on the seat from beside it
-    for attempt in 0.. {
-        if attempt == 4 {
-            h.snapshot("not-seated");
-            panic!("not seated at the helm");
-        }
-        let (seat, pose, _) = of_boat(h.world());
-        let eye = seat + pose.dir_to_world(Vec3::new(2.0, 1.0, 0.5));
-        h.command(&format!("/tp {:.3} {:.3} {:.3}", eye.x, eye.y, eye.z));
-        h.frames(60);
-        look_at(&mut h, seat);
-        h.frames(3);
-        right_click(&mut h);
-        h.frames(60);
-        if player(h.world()).sitting.is_some() {
-            break;
-        }
-    }
+    board(&mut h, id);
 
     let sea = centre.as_vec3() + Vec3::new(0.5, 1.0, 0.5);
     let shots = |h: &mut Harness, name: &str| {
         // round and round on the sea
-        h.key_down(KeyCode::KeyW);
-        h.key_down(KeyCode::KeyD);
-        h.wait_until("the motorboat under way", SERVER, |w| {
-            of_boat(w).2.length() > 4.0
-        });
-        h.frames(60);
-        let (at, pose, velocity) = of_boat(h.world());
-        let back = -velocity
-            .with_y(0.0)
-            .normalize_or(pose.dir_to_world(Vec3::NEG_Z));
-        let side = Vec3::Y.cross(back).normalize();
-        super::places::shoot(
-            h,
-            &format!("{name}-spray"),
-            at - back * 6.0 + side * 5.0 + Vec3::Y * 1.2,
-            at - back * 2.0,
-            Vec3::Y,
-        );
-        let (at, _, _) = of_boat(h.world());
-        super::places::shoot(
-            h,
-            &format!("{name}-wake"),
-            at + back * 16.0 + side * 4.0 + Vec3::Y * 10.0,
-            at + back * 5.0,
-            Vec3::Y,
-        );
-        h.frames(30);
+        spray_and_wake(h, id, name, 60);
         let above = sea + Vec3::Y * 40.0 + Vec3::Z * 0.1;
-        let (at, _, _) = of_boat(h.world());
+        let (at, _, _) = of_boat(h.world(), id);
         super::places::shoot(h, &format!("{name}-wake-turning"), above, at, Vec3::NEG_Z);
         h.key_up(KeyCode::KeyD);
         h.key_up(KeyCode::KeyW);
         h.frames(90);
         super::places::shoot(h, &format!("{name}-wake-lingers"), above, at, Vec3::NEG_Z);
-        let (at, pose, _) = of_boat(h.world());
+        let (at, pose, _) = of_boat(h.world(), id);
         let side = pose.dir_to_world(Vec3::X);
         super::places::shoot(
             h,
@@ -464,10 +385,7 @@ fn the_boats_make_way() {
         w.resource::<crate::world::weather::ClientWeather>().thunder > 0.95
     });
     // the swell of the server grows over half a minute
-    let start = web_time::Instant::now();
-    h.wait_until("the storm swell", SERVER, |_| {
-        start.elapsed().as_secs() > 30
-    });
+    super::places::settle_frames(&mut h, 31.0);
     shots(&mut h, "storm");
 }
 
@@ -479,40 +397,15 @@ fn the_boats_make_way() {
 #[test]
 #[ignore = "review: UI_SNAPSHOTS=1 cargo test --release -p client --lib the_trades_of_the_sea -- --ignored"]
 fn the_trades_of_the_sea() {
-    use super::mobs::{look_at, right_click};
-    use crate::vehicles::VehicleMeshes;
+    use super::mobs::{click_until, right_click};
+    use super::space_living::drawn;
     use shared::players::inventory::CHEST_SLOT_START;
-    use shared::vehicles::{lifeboat, trawl, VehicleId};
+    use shared::vehicles::{lifeboat, trawl};
     use shared::world::{BlockData, BlockId};
 
     let (mut h, boats) = into_the_basin();
     let centre = open_sea(&mut h, &boats);
-    if !player(h.world()).is_flying {
-        h.press(KeyCode::KeyF);
-    }
-    let stand = centre.as_vec3() + Vec3::new(0.5, 4.0, 12.0);
-    h.command(&format!("/tp {} {} {}", stand.x, stand.y, stand.z));
-    h.wait_until("at the sea", SERVER, |w| {
-        player(w).position.distance(stand) < 2.0
-    });
-    h.frames(120);
-    look_at(&mut h, stand + Vec3::new(0.0, -3.0, -10.0));
-    h.frames(5);
-    let drawn = |w: &World| -> Vec<VehicleId> {
-        let meshes = w.resource::<VehicleMeshes>();
-        let world = w.resource::<ClientWorldMap>();
-        let ids = world.blocks.vehicles().ids();
-        ids.filter(|id| meshes.root(*id).is_some()).collect()
-    };
-    let before = drawn(h.world());
-    h.command("/vehicle spawn trawler");
-    h.wait_until("the trawler drawn", SERVER, |w| {
-        drawn(w).len() > before.len()
-    });
-    let ship = *drawn(h.world())
-        .iter()
-        .find(|id| !before.contains(id))
-        .unwrap();
+    let ship = launch_drawn(&mut h, "trawler");
     h.frames(240);
     // the core of the module `id` of the trawler as the client has it, and where it is
     let module = |w: &World, id: BlockId| -> (IVec3, BlockData, Vec3) {
@@ -537,20 +430,13 @@ fn the_trades_of_the_sea() {
     // a module used by a right click from `off` it, in the trawler's frame, until `done`
     let use_module =
         |h: &mut Harness, id: BlockId, off: Vec3, done: &dyn Fn(&BlockData) -> bool| {
-            for attempt in 0.. {
-                assert!(attempt < 4, "{id:?} not used");
-                let (_, _, at) = module(h.world(), id);
-                let eye = at + towards(h.world(), off);
-                h.command(&format!("/tp {:.3} {:.3} {:.3}", eye.x, eye.y, eye.z));
-                h.frames(60);
-                look_at(h, at);
-                h.frames(3);
-                right_click(h);
-                h.frames(60);
-                if done(&module(h.world(), id).1) {
-                    break;
-                }
-            }
+            let spot = |w: &World| {
+                let (_, _, at) = module(w, id);
+                (at + towards(w, off), at)
+            };
+            click_until(h, &format!("{id:?}-not-used"), spot, |w| {
+                done(&module(w, id).1)
+            });
         };
 
     // the lifeboat lowered beside the ship, from the deck beside its chocks
@@ -982,7 +868,7 @@ fn the_harbour() {
 #[test]
 #[ignore = "review: UI_SNAPSHOTS=1 cargo test --release -p client --lib under_the_sea -- --ignored"]
 fn under_the_sea() {
-    use super::mobs::{look_at, right_click};
+    use super::mobs::click_until;
     use shared::vehicles::{bell, submarine, VehicleId};
     use shared::world::BlockId;
 
@@ -1046,22 +932,13 @@ fn under_the_sea() {
         let world = h.world().resource::<ClientWorldMap>();
         world.blocks.vehicles().get(sub).unwrap().pose
     };
-    for attempt in 0.. {
-        if attempt == 4 {
-            h.snapshot("sub-not-seated");
-            panic!("not seated at the helm");
-        }
-        let stand = seat + pose.dir_to_world(Vec3::Z) + Vec3::Y * 0.2;
-        h.command(&format!("/tp {:.3} {:.3} {:.3}", stand.x, stand.y, stand.z));
-        h.frames(60);
-        look_at(&mut h, seat);
-        h.frames(3);
-        right_click(&mut h);
-        h.frames(60);
-        if player(h.world()).sitting.is_some() {
-            break;
-        }
-    }
+    let stand = seat + pose.dir_to_world(Vec3::Z) + Vec3::Y * 0.2;
+    click_until(
+        &mut h,
+        "sub-not-seated",
+        |_| (stand, seat),
+        |w| player(w).sitting.is_some(),
+    );
     let ballast = |w: &World| {
         let world = w.resource::<ClientWorldMap>();
         world.blocks.vehicles().get(sub).unwrap().ballast
@@ -1123,23 +1000,14 @@ fn under_the_sea() {
             .find(|(_, block)| block.id == BlockId::DivingBell)
             .map_or(0, |(_, block)| bell::depth_of(&block))
     };
-    for attempt in 0.. {
-        if attempt == 4 {
-            h.snapshot("bell-not-lowered");
-            panic!("the bell did not go down");
-        }
-        // on the deck, inboard of the davit, which swings its bell out over the stern
-        let stand = davit + Vec3::new(0.0, 1.5, -2.5);
-        h.command(&format!("/tp {:.3} {:.3} {:.3}", stand.x, stand.y, stand.z));
-        h.frames(60);
-        look_at(&mut h, davit);
-        h.frames(3);
-        right_click(&mut h);
-        h.frames(60);
-        if depth(h.world()) > 0 {
-            break;
-        }
-    }
+    // on the deck, inboard of the davit, which swings its bell out over the stern
+    let stand = davit + Vec3::new(0.0, 1.5, -2.5);
+    click_until(
+        &mut h,
+        "bell-not-lowered",
+        |_| (stand, davit),
+        |w| depth(w) > 0,
+    );
     h.frames(240);
     let air = {
         let world = h.world().resource::<ClientWorldMap>();

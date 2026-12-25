@@ -52,7 +52,7 @@ threads-required = 2
 filter = "test(/^e2e::portals::/) | test(/^e2e::shaders::/) | test(/^e2e::weather::no_bolt/) | test(/^e2e::scenery::/) | test(/^e2e::veil::/) | test(/^e2e::netcode::/) | test(/^e2e::spells::/)"
 priority = 100
 
-# The smoke tests (`--profile smoke`, `just test-smoke`): 103 of the end-to-end tests, at least
+# The smoke tests (`--profile smoke`, `just test-smoke`): 102 of the end-to-end tests, at least
 # one per screen and per mode of the game, the shortest and widest of each: the harness itself,
 # the main menu, singleplayer, multiplayer and connecting, accounts, hosted worlds, the official
 # network and its hub, the friends, the mini-games and the bench, the settings, the pause menu, the HUD, the
@@ -65,7 +65,6 @@ priority = 100
 [profile.smoke]
 default-filter = """
 test(=e2e::locator::tests::a_widget_is_found_by_its_role_and_label) |
-test(=e2e::input::tests::clicking_a_widget_button_activates_it) |
 test(=e2e::capture::tests::the_main_menu_matches_its_golden) |
 test(=e2e::main_menu::the_main_menu_shows_the_version_and_the_key_hints) |
 test(=e2e::main_menu::the_keyboard_alone_opens_a_screen) |

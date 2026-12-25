@@ -8,7 +8,7 @@ use accesskit::Role;
 use bevy::{input::keyboard::KeyCode, prelude::*, time::TimeUpdateStrategy};
 use shared::players::inventory::craft_result;
 use shared::players::Inventory;
-use shared::world::{grid_slot, ItemId, CRAFTING_GRID_SIZE};
+use shared::world::{grid_slot, Container, ItemId, CRAFTING_GRID_SIZE};
 
 use super::game::{enter_world, floating, hold_click, place_ahead, slot};
 use super::harness::{Harness, SCREEN, SERVER};
@@ -48,14 +48,35 @@ fn count_color(h: &mut Harness, slot: u32) -> Color {
     h.world().get::<TextColor>(count).unwrap().0
 }
 
-/// Runs `clicks` with a clock that moves 20 ms a frame, whatever a frame takes under load, so
+/// Clicks twice with a clock that moves 20 ms a frame, whatever a frame takes under load, so
 /// that two clicks a few frames apart make a double click.
-fn with_steady_clock(h: &mut Harness, clicks: impl FnOnce(&mut Harness)) {
+fn double_click(h: &mut Harness) {
     let step = Duration::from_millis(20);
     h.world_mut()
         .insert_resource(TimeUpdateStrategy::ManualDuration(step));
-    clicks(h);
+    for _ in 0..2 {
+        h.button_down(MouseButton::Left);
+        h.button_up(MouseButton::Left);
+    }
     h.world_mut().insert_resource(TimeUpdateStrategy::Automatic);
+}
+
+/// What the chest at `chest` holds, once the client knows it.
+fn contents(w: &World, chest: IVec3) -> Option<Container> {
+    let blocks = &w.resource::<ClientWorldMap>().blocks;
+    blocks.container(chest).cloned()
+}
+
+/// Places the empty chest of the first slot ahead and opens it.
+#[track_caller]
+fn open_chest(h: &mut Harness) -> IVec3 {
+    let chest = place_ahead(h);
+    hold_click(h, &L::marker::<Hotbar>(), MouseButton::Right, 1);
+    h.wait_for(&L::lang(CHEST_TITLE), SCREEN);
+    h.wait_until("its empty slots", SERVER, |w| {
+        contents(w, chest).is_some_and(|contents| contents.is_empty())
+    });
+    chest
 }
 
 /// Clicks the cell of `slot` and waits until the cursor holds `held`.
@@ -204,12 +225,7 @@ fn a_double_click_gathers_the_smallest_stacks_onto_the_cursor() {
 
     // Two clicks 40 ms apart
     h.hover(&L::cell(9));
-    with_steady_clock(&mut h, |h| {
-        for _ in 0..2 {
-            h.button_down(MouseButton::Left);
-            h.button_up(MouseButton::Left);
-        }
-    });
+    double_click(&mut h);
 
     let gathered = |w: &World| {
         floating(w) == Some((planks, 64))
@@ -224,12 +240,7 @@ fn a_double_click_gathers_the_smallest_stacks_onto_the_cursor() {
 
     // Put back, then picked up and put back quickly: a full stack has no room to gather into
     put_down(&mut h, 9, planks);
-    with_steady_clock(&mut h, |h| {
-        for _ in 0..2 {
-            h.button_down(MouseButton::Left);
-            h.button_up(MouseButton::Left);
-        }
-    });
+    double_click(&mut h);
     let put_back = |w: &World| slot(w, 9) == Some((planks, 64)) && floating(w).is_none();
     h.wait_until("the full stack put back", SERVER, put_back);
     h.frames(30);
@@ -290,33 +301,17 @@ fn a_shift_double_click_moves_every_stack_of_its_item_into_the_chest() {
     h.wait_until("the saved inventory", SERVER, |w| {
         slot(w, 20) == Some((ItemId::Dirt, 7))
     });
-    let chest = place_ahead(&mut h);
-    hold_click(&mut h, &L::marker::<Hotbar>(), MouseButton::Right, 1);
-    h.wait_for(&L::lang(CHEST_TITLE), SCREEN);
-    let contents = |w: &World| {
-        w.resource::<ClientWorldMap>()
-            .blocks
-            .container(chest)
-            .cloned()
-    };
-    h.wait_until("its empty slots", SERVER, |w| {
-        contents(w).is_some_and(|contents| contents.is_empty())
-    });
+    let chest = open_chest(&mut h);
 
     // Shift held, two clicks 40 ms apart on the dirt of slot 9
     h.key_down(KeyCode::ShiftLeft);
     h.hover(&L::cell(9));
-    with_steady_clock(&mut h, |h| {
-        for _ in 0..2 {
-            h.button_down(MouseButton::Left);
-            h.button_up(MouseButton::Left);
-        }
-    });
+    double_click(&mut h);
     h.key_up(KeyCode::ShiftLeft);
 
     // The 14 dirt in the chest, the sand left alone
     let moved = |w: &World| {
-        let in_chest: Vec<_> = contents(w)
+        let in_chest: Vec<_> = contents(w, chest)
             .map(|contents| contents.slots.iter().flatten().copied().collect())
             .unwrap_or_default();
         let dirt: u32 = in_chest
@@ -351,18 +346,7 @@ fn a_shift_drag_moves_every_stack_swept_into_the_chest() {
     h.wait_until("the saved inventory", SERVER, |w| {
         slot(w, 12) == Some((ItemId::Cobblestone, 7))
     });
-    let chest = place_ahead(&mut h);
-    hold_click(&mut h, &L::marker::<Hotbar>(), MouseButton::Right, 1);
-    h.wait_for(&L::lang(CHEST_TITLE), SCREEN);
-    let contents = |w: &World| {
-        w.resource::<ClientWorldMap>()
-            .blocks
-            .container(chest)
-            .cloned()
-    };
-    h.wait_until("its empty slots", SERVER, |w| {
-        contents(w).is_some_and(|contents| contents.is_empty())
-    });
+    let chest = open_chest(&mut h);
 
     // Shift held, from the dirt over the sand, back over it, over an empty cell, the stone, and
     // up onto the chest's first slot, where the dirt went
@@ -375,7 +359,7 @@ fn a_shift_drag_moves_every_stack_swept_into_the_chest() {
     h.key_up(KeyCode::ShiftLeft);
 
     let swept = |w: &World| {
-        let in_chest = contents(w).map(|contents| contents.slots[..4].to_vec());
+        let in_chest = contents(w, chest).map(|contents| contents.slots[..4].to_vec());
         let shown = in_chest.map(|slots| {
             slots
                 .iter()

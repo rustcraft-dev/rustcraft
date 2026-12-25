@@ -58,11 +58,6 @@ pub(super) fn client(folder: GameFolder, hub: &str) -> Harness {
 /// The label of the name button of a player without an account: Log in.
 const LOGGED_OUT: &str = "account.log_in";
 
-/// A folder of a player without an account, as on a first launch.
-pub(super) fn logged_out_folder() -> GameFolder {
-    GameFolder::new()
-}
-
 /// A folder of a player logged in as Steve to `hub`, with a certificate that needs no renewal.
 pub(super) fn logged_in_folder(hub: &str) -> GameFolder {
     let folder = GameFolder::new();
@@ -135,7 +130,7 @@ fn wait_for_requests(h: &mut Harness, hub: &TestHub, count: usize) {
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn logging_in_makes_the_account_the_player_and_asks_for_a_certificate() {
     let hub = TestHub::start(vec![Canned::ok(SESSION), Canned::ok(&certificate_json())]);
-    let mut h = client(logged_out_folder(), &hub.url);
+    let mut h = client(GameFolder::new(), &hub.url);
     open_account(&mut h, LOGGED_OUT);
     golden(&mut h, ACCOUNT_TITLE, "account_login");
     let log_in = h.get(&button("Log in", ACCOUNT_TITLE));
@@ -181,7 +176,7 @@ fn logging_in_makes_the_account_the_player_and_asks_for_a_certificate() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn copying_or_cutting_a_password_leaves_the_clipboard_alone() {
-    let mut h = client(logged_out_folder(), "http://127.0.0.1:1");
+    let mut h = client(GameFolder::new(), "http://127.0.0.1:1");
     open_account(&mut h, LOGGED_OUT);
     let sentinel = "not the password";
     let has_clipboard = h
@@ -216,7 +211,7 @@ fn a_wrong_password_is_said_under_the_field_and_the_dialog_stays() {
         "bad_credentials",
         "Wrong username or password.",
     )]);
-    let mut h = client(logged_out_folder(), &hub.url);
+    let mut h = client(GameFolder::new(), &hub.url);
     open_account(&mut h, LOGGED_OUT);
     fill_in(&mut h, "Steve", PASSWORD);
     h.press(KeyCode::Enter);
@@ -237,7 +232,7 @@ fn a_hub_that_cannot_be_reached_is_said_in_a_toast() {
     // a privileged port, which no test binds: a port freed a moment ago could be taken by the
     // hub of another test meanwhile, which then answers "No such route."
     let port = 1;
-    let mut h = client(logged_out_folder(), &format!("http://127.0.0.1:{port}"));
+    let mut h = client(GameFolder::new(), &format!("http://127.0.0.1:{port}"));
     open_account(&mut h, LOGGED_OUT);
     fill_in(&mut h, "Steve", PASSWORD);
     h.press(KeyCode::Enter);
@@ -255,7 +250,7 @@ fn a_hub_that_cannot_be_reached_is_said_in_a_toast() {
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn creating_an_account_shows_the_recovery_code_until_it_is_written_down() {
     let hub = TestHub::start(vec![Canned::ok(CREATED), Canned::ok(&certificate_json())]);
-    let mut h = client(logged_out_folder(), &hub.url);
+    let mut h = client(GameFolder::new(), &hub.url);
     open_account(&mut h, LOGGED_OUT);
     h.click(&L::role(Role::Tab, "Create account"));
     h.wait_for(&L::role(Role::TextInput, "Confirm password"), SCREEN);
@@ -298,7 +293,7 @@ fn creating_an_account_shows_the_recovery_code_until_it_is_written_down() {
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_forgotten_password_is_recovered_with_the_code() {
     let hub = TestHub::start(vec![Canned::ok(CREATED), Canned::ok(&certificate_json())]);
-    let mut h = client(logged_out_folder(), &hub.url);
+    let mut h = client(GameFolder::new(), &hub.url);
     open_account(&mut h, LOGGED_OUT);
     h.click(&L::text("Forgot password?"));
     h.wait_for(&dialog(RECOVER_TITLE), SCREEN);
@@ -323,7 +318,7 @@ fn the_forgotten_password_is_recovered_with_the_code() {
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn an_action_that_needs_an_account_asks_for_one_then_goes_on_once_logged_in() {
     let hub = TestHub::start(vec![Canned::ok(SESSION), Canned::ok(&certificate_json())]);
-    let mut h = client(logged_out_folder(), &hub.url);
+    let mut h = client(GameFolder::new(), &hub.url);
     h.click(&L::role_lang(Role::Button, SKINS_TITLE));
     h.wait_for(&dialog(ACCOUNT_TITLE), SCREEN);
     h.frames(2);
@@ -339,7 +334,7 @@ fn an_action_that_needs_an_account_asks_for_one_then_goes_on_once_logged_in() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn closing_the_account_dialog_drops_what_needed_it_and_solo_needs_none() {
-    let mut h = client(logged_out_folder(), "http://127.0.0.1:1");
+    let mut h = client(GameFolder::new(), "http://127.0.0.1:1");
     h.click(&L::role_lang(Role::Button, SKINS_TITLE));
     h.wait_for(&dialog(ACCOUNT_TITLE), SCREEN);
     h.frames(2);

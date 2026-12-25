@@ -9,6 +9,7 @@ use shared::world::ItemId;
 
 use super::game::{enter_world, floating, hold_click_at, slot};
 use super::harness::{Harness, SCREEN, SERVER};
+use super::helpers::ctrl;
 use super::locator::Locator as L;
 use super::seed::GameFolder;
 use crate::camera::CameraController;
@@ -16,7 +17,7 @@ use crate::dropped_items::DroppedItemRoot;
 use crate::ui::hud::InventoryRoot;
 
 /// Where the items lying in the world are, as the client shows them.
-fn lying(w: &World) -> Vec<Vec3> {
+pub(super) fn lying(w: &World) -> Vec<Vec3> {
     let Some(mut items) = w.try_query::<(&DroppedItemRoot, &Transform)>() else {
         return Vec::new();
     };
@@ -28,13 +29,6 @@ fn lying(w: &World) -> Vec<Vec3> {
 fn lies(w: &World, item: ItemId) -> bool {
     w.try_query::<&DroppedItemRoot>()
         .is_some_and(|mut items| items.iter(w).any(|root| root.item == Some(item)))
-}
-
-/// Presses `key` with Ctrl held.
-fn with_ctrl(h: &mut Harness, key: KeyCode) {
-    h.key_down(KeyCode::ControlLeft);
-    h.press(key);
-    h.key_up(KeyCode::ControlLeft);
 }
 
 /// Lets `duration` go by, the frames running.
@@ -83,7 +77,7 @@ fn q_in_game_throws_an_item_ahead_that_is_not_picked_up_at_once() {
     assert_eq!(lying(h.world()).len(), 1);
 
     // Ctrl+Q throws the rest of the stack
-    with_ctrl(&mut h, KeyCode::KeyQ);
+    ctrl(&mut h, KeyCode::KeyQ);
     h.wait_until("the slot emptied", SERVER, |w| slot(w, 0).is_none());
     wait(&mut h, Duration::from_secs(1));
     assert_eq!(slot(h.world(), 0), None);
@@ -109,7 +103,7 @@ fn q_over_a_slot_of_the_open_inventory_throws_from_it() {
     h.wait_until("one dirt thrown", SERVER, |w| {
         slot(w, 10) == Some((ItemId::Dirt, 4)) && lying(w).len() == 1
     });
-    with_ctrl(&mut h, KeyCode::KeyQ);
+    ctrl(&mut h, KeyCode::KeyQ);
     h.wait_until("the stack thrown", SERVER, |w| slot(w, 10).is_none());
     assert!(h.is_visible(&L::marker::<InventoryRoot>()));
 }
