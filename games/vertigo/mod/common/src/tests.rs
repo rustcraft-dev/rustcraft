@@ -19,10 +19,7 @@ fn wall_cell(dir: Dir, along: i32, y: i32) -> [i32; 3] {
     }
 }
 
-const WALLS: [Dir; 4] = [Dir::East, Dir::West, Dir::South, Dir::North];
-
-/// The centre of a body standing on the face a `dir` away from the cell of air `cell`, its feet
-/// against the face, shifted `side` along the face.
+/// The centre of a body in the cell of air `cell`, its feet against the face a `dir` away.
 fn standing(cell: [i32; 3], dir: Dir) -> [f32; 3] {
     let up = dir.up();
     let c = centre(cell);
@@ -69,7 +66,7 @@ fn inside_the_cube_only_the_prism_and_the_crystals_are_not_air() {
 
 #[test]
 fn each_wall_has_its_colour_and_dark_lanes_at_its_corners() {
-    for dir in WALLS {
+    for dir in WALL_DIRS {
         let pull = dir.pull();
         let face = |along, y| plus(wall_cell(dir, along, y), pull);
         let [x, y, z] = face(0, FLOOR_Y + 1);
@@ -135,7 +132,7 @@ fn the_sticky_rule_keeps_a_gravity_its_field_holds_and_else_takes_the_nearest() 
 #[test]
 fn a_player_standing_anywhere_on_a_wall_between_its_lanes_keeps_its_gravity() {
     let all = crystals();
-    for dir in WALLS {
+    for dir in WALL_DIRS {
         for along in -WALL_REACH..=WALL_REACH {
             for y in FLOOR_Y..=WALL_TOP {
                 let body = standing(wall_cell(dir, along, y), dir);
@@ -148,7 +145,7 @@ fn a_player_standing_anywhere_on_a_wall_between_its_lanes_keeps_its_gravity() {
 #[test]
 fn walking_along_a_wall_into_a_lane_takes_its_gravity_away_and_drops_the_player() {
     let all = crystals();
-    for dir in WALLS {
+    for dir in WALL_DIRS {
         for along in [WALL_REACH + 1, -WALL_REACH - 1] {
             // under the ceiling's reach: down to the floor
             for y in FLOOR_Y..CEILING_Y - FIELD_DEPTH + 1 {
@@ -167,7 +164,7 @@ fn walking_along_a_wall_into_a_lane_takes_its_gravity_away_and_drops_the_player(
 #[test]
 fn walking_up_a_wall_past_its_fields_stands_the_player_on_the_ceiling() {
     let all = crystals();
-    for dir in WALLS {
+    for dir in WALL_DIRS {
         for along in -WALL_REACH..=WALL_REACH {
             // just past the walls' last row, the ceiling's field takes the body...
             let body = standing(wall_cell(dir, along, WALL_TOP + 1), dir);
@@ -215,7 +212,7 @@ fn the_floor_is_down_away_from_the_walls_and_walking_to_a_wall_stands_the_player
             }
         }
     }
-    for dir in WALLS {
+    for dir in WALL_DIRS {
         for along in -WALL_REACH..=WALL_REACH {
             // 2 cells from the wall, on the floor: the wall's field takes the body, and keeps it
             // where its feet turn it, lying 0.9 nearer the middle
@@ -350,7 +347,7 @@ fn every_face_of_the_cube_and_of_the_prism_has_spots() {
         Surface::PrismTop,
         Surface::PrismBottom,
     ];
-    for dir in WALLS {
+    for dir in WALL_DIRS {
         faces.push(Surface::Wall(dir));
         faces.push(Surface::PrismSide(dir));
     }

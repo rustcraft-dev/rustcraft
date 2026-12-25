@@ -5,17 +5,9 @@
 use common::{Cell, Dir};
 use rustcraft_modapi::prelude::*;
 
-/// The blocks of the cube, by the cells of `common`.
+/// The blocks of the cube, by [`Cell::block`].
 struct Cube {
-    floor: BlockId,
-    ceiling: BlockId,
-    skylight: BlockId,
-    /// The walls, by their gravity: east, west, south, north.
-    walls: [BlockId; 4],
-    lane: BlockId,
-    light: BlockId,
-    prism: BlockId,
-    crystal: BlockId,
+    blocks: [BlockId; common::BLOCKS.len()],
 }
 
 fn way(dir: Dir) -> Way {
@@ -29,36 +21,12 @@ fn way(dir: Dir) -> Way {
     }
 }
 
-impl Cube {
-    fn block_of(&self, cell: Cell) -> Option<BlockId> {
-        Some(match cell {
-            Cell::Air => return None,
-            Cell::Floor => self.floor,
-            Cell::Ceiling => self.ceiling,
-            Cell::Skylight => self.skylight,
-            Cell::Wall(dir) => self.walls[common::WALL_DIRS.iter().position(|&d| d == dir)?],
-            Cell::Lane | Cell::PrismEdge => self.lane,
-            Cell::Light => self.light,
-            Cell::Prism => self.prism,
-            Cell::Crystal(_) => self.crystal,
-        })
-    }
-}
-
 impl Worldgen for Cube {
     fn init() -> (Self, Vec<Region>) {
-        let region = Region::from(common::region());
         let cube = Cube {
-            floor: block(common::FLOOR_BLOCK),
-            ceiling: block(common::CEILING_BLOCK),
-            skylight: block(common::SKYLIGHT_BLOCK),
-            walls: common::WALL_BLOCKS.map(block),
-            lane: block(common::LANE_BLOCK),
-            light: block(common::LIGHT_BLOCK),
-            prism: block(common::PRISM_BLOCK),
-            crystal: block(common::CRYSTAL_BLOCK),
+            blocks: common::BLOCKS.map(block),
         };
-        (cube, vec![region])
+        (cube, vec![Region::from(common::region())])
     }
 
     fn generate(&mut self, chunk: BlockPos, cells: &mut Cells) -> bool {
@@ -68,9 +36,9 @@ impl Worldgen for Cube {
             for y in 0..16 {
                 for z in 0..16 {
                     let cell = common::cell(x0 + x as i32, y0 + y as i32, z0 + z as i32);
-                    if let Some(id) = self.block_of(cell) {
+                    if let Some(kind) = cell.block() {
                         let index = cell_index(x, y, z);
-                        cells[index] = id;
+                        cells[index] = self.blocks[kind];
                         if let Cell::Crystal(pull) = cell {
                             cells.set_facing(index, way(pull));
                         }

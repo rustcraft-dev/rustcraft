@@ -99,33 +99,18 @@ impl Hunter {
 /// shards.
 #[derive(Clone, Copy, Serialize, Deserialize)]
 struct Things {
-    floor: BlockId,
-    ceiling: BlockId,
-    skylight: BlockId,
-    walls: [BlockId; 4],
-    lane: BlockId,
-    light: BlockId,
-    prism: BlockId,
+    /// The solid ones of `common::BLOCKS`, all but its last, the crystals.
+    faces: [BlockId; common::BLOCKS.len() - 1],
     tiles: [BlockId; 3],
 }
 
 impl Things {
     /// The block the worldgen laid in the face cell `at`.
     fn face(&self, [x, y, z]: [i32; 3]) -> BlockId {
-        use common::Cell;
-        match common::cell(x, y, z) {
-            Cell::Floor => self.floor,
-            Cell::Ceiling => self.ceiling,
-            Cell::Skylight => self.skylight,
-            Cell::Wall(dir) => common::WALL_DIRS
-                .iter()
-                .position(|&d| d == dir)
-                .map_or(self.lane, |i| self.walls[i]),
-            Cell::Lane | Cell::PrismEdge => self.lane,
-            Cell::Light => self.light,
-            Cell::Prism => self.prism,
-            Cell::Air | Cell::Crystal(_) => AIR,
-        }
+        common::cell(x, y, z)
+            .block()
+            .and_then(|kind| self.faces.get(kind).copied())
+            .unwrap_or(AIR)
     }
 
     fn tile(&self, kind: Kind) -> BlockId {
@@ -340,6 +325,7 @@ impl Hunt {
         let hunter = &mut self.hunters[index];
         let before = hunter.combo.multiplier();
         let multiplier = hunter.combo.catch(gravity, now);
+        let step = hunter.combo.step();
         let points = common::points(shard.kind, multiplier, overcharged);
         hunter.score += points;
         hunter.shards += 1;
@@ -352,10 +338,6 @@ impl Hunt {
         };
         let text = client::lang(key, &[&points.to_string(), &multiplier.to_string()]);
         ctx.host.action_bar_lang(player, &text);
-        let step = common::MULTIPLIERS
-            .iter()
-            .position(|&m| m == multiplier)
-            .unwrap_or(0);
         let (sound, pitch) = match shard.kind {
             Kind::Spark => ("player/orb1", 0.9 + 0.15 * step as f32),
             Kind::Gold => ("ui/achievement", 1.0),
@@ -403,10 +385,10 @@ impl Hunt {
         }
     }
 
-    /// The compass took `player` back to its start (`Game::return_point`): there it faces the
-    /// cube as at the start of the round, not where it looked on the face it left (which, kept
-    /// as the floor's gravity comes back, is mostly the floor or the ceiling), under the
-    /// floor's gravity.
+    /// `player` is back at its start, by the compass (`Game::return_point`) or for having left
+    /// the cube: there it faces the cube as at the start of the round, not where it looked on the
+    /// face it left (which, kept as the floor's gravity comes back, is mostly the floor or the
+    /// ceiling), under the floor's gravity.
     fn returned(&mut self, host: &mut dyn Host, player: PlayerId) {
         let Some(index) = self.index_of(player) else {
             return;
@@ -470,7 +452,7 @@ impl Hunt {
     /// A surge: a gravity overcharged for a while, and an ember shard on the Prism.
     fn surge(&mut self, ctx: &mut Ctx) {
         let now = ctx.now();
-        let dir = Dir::ALL[self.rng.below(Dir::ALL.len())];
+        let dir = Dir::ALL[self.rng.index(Dir::ALL.len())];
         self.overcharged = Some((dir, now + common::OVERCHARGE_SECS * TICKS_PER_SECOND));
         if let Some(index) = self.shards.iter().position(|s| s.kind == Kind::Ember) {
             self.remove(ctx, index);
@@ -557,13 +539,7 @@ impl Game for Hunt {
         world::set_time_of_day(6000);
         Hunt {
             things: Things {
-                floor: block(common::FLOOR_BLOCK),
-                ceiling: block(common::CEILING_BLOCK),
-                skylight: block(common::SKYLIGHT_BLOCK),
-                walls: common::WALL_BLOCKS.map(block),
-                lane: block(common::LANE_BLOCK),
-                light: block(common::LIGHT_BLOCK),
-                prism: block(common::PRISM_BLOCK),
+                faces: std::array::from_fn(|kind| block(common::BLOCKS[kind])),
                 tiles: common::SHARD_BLOCKS.map(block),
             },
             feather: item(common::PULSE_ITEM),
@@ -659,10 +635,7 @@ impl Game for Hunt {
                 continue;
             }
             let player = hunter.player;
-            hunter.gravity = Dir::Down;
-            hunter.last_at = None;
-            let (feet, yaw) = common::start(index, self.hunters.len());
-            ctx.host.teleport_facing(player, vec3(feet), yaw, 0.0);
+            self.returned(ctx.host, player);
             ctx.host
                 .action_bar_lang(player, &client::lang("vertigo.rescued", &[]));
         }
@@ -709,9 +682,8 @@ impl Game for Hunt {
         ctx.host.respawn(player);
     }
 
-    fn return_point(&self, ctx: &Ctx, player: PlayerId) -> Option<Vec3> {
+    fn return_point(&self, _: &Ctx, player: PlayerId) -> Option<Vec3> {
         let index = self.index_of(player).unwrap_or(0);
-        let _ = ctx;
         Some(vec3(common::start(index, self.hunters.len().max(1)).0))
     }
 
@@ -728,10 +700,9 @@ impl Game for Hunt {
         common::over(ctx.elapsed_ticks(), self.minutes)
     }
 
-    fn results(&self, ctx: &Ctx) -> Vec<Standing> {
+    fn results(&self, _: &Ctx) -> Vec<Standing> {
         let scores: Vec<u32> = self.hunters.iter().map(|h| h.score).collect();
         let places = common::placements(&scores);
-        let _ = ctx;
         self.hunters
             .iter()
             .zip(places)

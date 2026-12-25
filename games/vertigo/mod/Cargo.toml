@@ -11,6 +11,7 @@ members = ["common", "gameplay", "worldgen"]
 [workspace.dependencies]
 common = { path = "common" }
 rustcraft-modapi = { path = "../../../sdk/modapi" }
+rustcraft-habitants = { path = "../../../crates/habitants" }
 rustcraft-minigame-kit = { path = "../../../sdk/minigame-kit" }
 serde = { version = "1", features = ["derive"] }
 

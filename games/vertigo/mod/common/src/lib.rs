@@ -27,6 +27,7 @@
 //! CEILING_Y` on y, the shell around them. A plain library with no import of the game, tested
 //! natively.
 
+pub use rustcraft_habitants::rng::Rng;
 pub use rustcraft_minigame_kit::sidebar::{clock_left as clock, lang};
 use serde::{Deserialize, Serialize};
 
@@ -60,26 +61,28 @@ pub const FIELD_DEPTH: i32 = 4;
 /// The half height of a player's body (`shared::players::PLAYER_HEIGHT`, 1.8).
 pub const HALF_HEIGHT: f32 = 0.9;
 
-/// The blocks of the cube, by name: the floor, the ceiling's ring and its skylight, the walls by
-/// their gravity (`WALL_DIRS`), the dark lanes and edges, the lights, the Prism and the crystals.
-pub const FLOOR_BLOCK: &str = "white_concrete";
-pub const CEILING_BLOCK: &str = "purple_stained_glass";
-pub const SKYLIGHT_BLOCK: &str = "glass";
+/// The walls, by their gravity, in the order of their blocks.
 pub const WALL_DIRS: [Dir; 4] = [Dir::East, Dir::West, Dir::South, Dir::North];
-pub const WALL_BLOCKS: [&str; 4] = [
+/// The blocks of the cube, by name ([`Cell::block`]): the floor, the ceiling's ring and its
+/// skylight, the walls (`WALL_DIRS`), the dark lanes and edges, the lights, the Prism and the
+/// crystals.
+pub const BLOCKS: [&str; 11] = [
+    "white_concrete",
+    "purple_stained_glass",
+    "glass",
     "red_concrete",
     "lime_concrete",
     "yellow_concrete",
     "blue_concrete",
+    "black_concrete",
+    "glowcrystal",
+    "cyan_concrete",
+    CRYSTAL_BLOCK,
 ];
-pub const LANE_BLOCK: &str = "black_concrete";
-pub const LIGHT_BLOCK: &str = "glowcrystal";
-pub const PRISM_BLOCK: &str = "cyan_concrete";
 pub const CRYSTAL_BLOCK: &str = "gravity_crystal";
 /// The face under a shard, lit while it is out: a spark, a gold shard, an ember shard.
 pub const SHARD_BLOCKS: [&str; 3] = ["rune_crown", "gold_block", "ember_heart"];
 
-/// The ticks of a second.
 pub const TICKS_PER_SECOND: u64 = 20;
 /// The lengths of a round the option Time offers, in minutes, and the default.
 pub const MINUTES_CHOICES: [u32; 3] = [2, 3, 5];
@@ -327,6 +330,21 @@ impl Cell {
     /// Whether a body stands on it, or is stopped by it.
     pub fn is_solid(self) -> bool {
         !matches!(self, Cell::Air | Cell::Crystal(_))
+    }
+
+    /// Its block, as an index of [`BLOCKS`]; none for air.
+    pub fn block(self) -> Option<usize> {
+        Some(match self {
+            Cell::Air => return None,
+            Cell::Floor => 0,
+            Cell::Ceiling => 1,
+            Cell::Skylight => 2,
+            Cell::Wall(gravity) => 3 + WALL_DIRS.iter().position(|&d| d == gravity)?,
+            Cell::Lane | Cell::PrismEdge => 7,
+            Cell::Light => 8,
+            Cell::Prism => 9,
+            Cell::Crystal(_) => 10,
+        })
     }
 }
 
@@ -625,7 +643,6 @@ pub struct Combo {
 }
 
 impl Combo {
-    /// The multiplier now.
     pub fn multiplier(&self) -> u32 {
         MULTIPLIERS[self.step]
     }
@@ -675,7 +692,6 @@ impl Combo {
         (COMBO_SECS * TICKS_PER_SECOND).checked_sub(now.saturating_sub(at))
     }
 
-    /// The gravity of the last catch.
     pub fn last_gravity(&self) -> Option<Dir> {
         self.last.map(|(gravity, _)| gravity)
     }
@@ -690,7 +706,6 @@ pub fn minutes(choice: &str) -> u32 {
         .unwrap_or(MINUTES_DEFAULT)
 }
 
-/// The ticks of a round of `minutes`.
 pub fn round_ticks(minutes: u32) -> u64 {
     u64::from(minutes) * 60 * TICKS_PER_SECOND
 }
@@ -783,34 +798,6 @@ pub fn shard_count(players: usize) -> usize {
     }
 }
 
-/// A number generator of the round, the same for the same seed (splitmix64).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Rng(u64);
-
-impl Rng {
-    pub fn new(seed: u64) -> Self {
-        Rng(seed)
-    }
-
-    pub fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    }
-
-    /// A number in `0..n` (0 for none).
-    pub fn below(&mut self, n: usize) -> usize {
-        if n == 0 {
-            0
-        } else {
-            (self.next_u64() % n as u64) as usize
-        }
-    }
-}
-
-/// How far apart `a` and `b` are.
 pub fn distance(a: [f32; 3], b: [f32; 3]) -> f32 {
     distance_squared(a, b).sqrt()
 }
@@ -850,7 +837,7 @@ pub fn pick_spot(
         faces.clone(),
     ];
     let faces = choices.into_iter().find(|faces| !faces.is_empty())?;
-    let face = faces[rng.below(faces.len())];
+    let face = faces[rng.index(faces.len())];
     let on_face: Vec<&Spot> = free.iter().copied().filter(|s| s.surface == face).collect();
     let clear: Vec<&Spot> = on_face
         .iter()
@@ -862,7 +849,7 @@ pub fn pick_spot(
         })
         .collect();
     let pool = if clear.is_empty() { on_face } else { clear };
-    Some(*pool[rng.below(pool.len())])
+    Some(*pool[rng.index(pool.len())])
 }
 
 /// Where the shard after one at `from` appears, among `spots`: on a face of another gravity
@@ -899,9 +886,9 @@ pub fn pick_next(
     let mut faces: Vec<Surface> = pool.iter().map(|spot| spot.surface).collect();
     faces.sort();
     faces.dedup();
-    let face = faces[rng.below(faces.len())];
+    let face = faces[rng.index(faces.len())];
     let on_face: Vec<&Spot> = pool.into_iter().filter(|s| s.surface == face).collect();
-    Some(*on_face[rng.below(on_face.len())])
+    Some(*on_face[rng.index(on_face.len())])
 }
 
 /// How near `point` the segment from `a` to `b` passes, squared.
