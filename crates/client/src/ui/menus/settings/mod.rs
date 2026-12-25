@@ -33,11 +33,11 @@ use crate::state::{GameState, KeyMap};
 use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
 use crate::ui::credits::scroll_credits;
 use crate::ui::hud::UiDialog;
-use crate::ui::menus::modal_open;
+use crate::ui::menus::{centred_node, modal_open, spawn_panel};
 use crate::ui::settings::InterfaceSettings;
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
-use crate::ui::widgets::hints::{hint_bar, Hint, HintBar, HINT_BAR_HEIGHT};
+use crate::ui::widgets::hints::{hint_bar, Hint, HintBar};
 use crate::ui::widgets::tabs::{spawn_tabs, TabButton, TabChange, Tabs};
 use crate::ui::widgets::text_field::text_field_focused;
 use crate::world::{BiomeBlend, VideoCeiling};
@@ -266,42 +266,9 @@ pub fn spawn_settings_on(
     commands.insert_resource(ControlsView::default());
     // the panel in the middle of the space the key hints leave
     let content = commands
-        .spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                width: percent(100),
-                height: percent(100),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                padding: UiRect {
-                    top: px(theme::space_xl()),
-                    bottom: px(HINT_BAR_HEIGHT + theme::space_xl()),
-                    left: px(theme::space_l()),
-                    right: px(theme::space_l()),
-                },
-                ..default()
-            },
-            ChildOf(root),
-        ))
+        .spawn((centred_node(theme::space_xl()), ChildOf(root)))
         .id();
-    let panel = commands
-        .spawn((
-            Node {
-                width: px(PANEL_WIDTH),
-                max_width: percent(100),
-                height: px(PANEL_HEIGHT),
-                max_height: percent(100),
-                flex_direction: FlexDirection::Column,
-                row_gap: px(theme::space_m()),
-                padding: UiRect::all(px(theme::space_l())),
-                border: UiRect::all(px(theme::bevel_width())),
-                ..default()
-            },
-            BackgroundColor(theme::panel()),
-            theme::panel_border(),
-            ChildOf(content),
-        ))
-        .id();
+    let panel = spawn_panel(commands, content, PANEL_WIDTH, PANEL_HEIGHT);
     commands.spawn((
         Text::new(tr("settings.title")),
         TextFont {

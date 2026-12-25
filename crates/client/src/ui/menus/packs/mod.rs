@@ -22,9 +22,9 @@ use super::worlds::{backup_world, save_world_manifest};
 use super::{modal_open, text, MenuState};
 use crate::i18n::tr;
 use crate::ui::assets::FONT_PATH;
+use crate::ui::menus::spawn_screen_content;
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
-use crate::ui::widgets::hints::HINT_BAR_HEIGHT;
 use crate::ui::widgets::list::{spawn_list_card, spawn_scroll_list, WheelStep};
 use crate::ui::widgets::set_display;
 use crate::ui::widgets::tabs::{spawn_tabs, TabChange, Tabs};
@@ -132,24 +132,7 @@ fn packs_setup(
             TabGroup::new(0),
         ))
         .id();
-    let content = commands
-        .spawn((
-            Node {
-                width: percent(100),
-                height: percent(100),
-                flex_direction: FlexDirection::Column,
-                padding: UiRect {
-                    left: px(theme::space_xl()),
-                    right: px(theme::space_xl()),
-                    top: px(theme::space_xl()),
-                    bottom: px(HINT_BAR_HEIGHT + theme::space_xl()),
-                },
-                row_gap: px(theme::space_m()),
-                ..default()
-            },
-            ChildOf(root),
-        ))
-        .id();
+    let content = spawn_screen_content(&mut commands, root);
     let header = commands
         .spawn((
             Node {

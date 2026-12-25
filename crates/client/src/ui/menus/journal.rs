@@ -11,7 +11,7 @@ use accesskit::{NodeId, Role};
 use bevy::{
     a11y::AccessibilityNode,
     ecs::entity::Entities,
-    input_focus::{tab_navigation::TabGroup, AutoFocus, FocusCause, InputFocus, InputFocusVisible},
+    input_focus::{AutoFocus, FocusCause, InputFocus, InputFocusVisible},
     prelude::*,
     ui_widgets::{observe, Activate, ValueChange},
 };
@@ -26,15 +26,14 @@ use crate::ui::hud::minimap::world_map::{
     spawn_world_map, WorldMap, WORLD_MAP_HINTS, WORLD_MAP_TITLE,
 };
 use crate::ui::hud::{InventoryRoot, UIMode, UiDialog};
-use crate::ui::menus::modal_open;
 use crate::ui::menus::pause::PauseMenu;
 use crate::ui::menus::progress::{spawn_progress, PROGRESS_TITLE};
 use crate::ui::menus::rules::{spawn_world_rules, RulesOfTheWorld};
+use crate::ui::menus::{modal_open, modal_root, spawn_panel};
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::focus::keep_focus_inside;
-use crate::ui::widgets::hints::{hint_bar, Hint, HintBar, HINT_BAR_HEIGHT};
-use crate::ui::widgets::raised_bevel;
+use crate::ui::widgets::hints::{hint_bar, Hint, HintBar};
 use crate::ui::widgets::tabs::{spawn_tabs, TabButton, TabChange, Tabs};
 
 /// The title of the Journal.
@@ -275,50 +274,10 @@ fn spawn_journal(
         .spawn((
             JournalRoot { opener },
             Name::new("Journal"),
-            UiDialog,
-            // the role before the label: the label's default node must not win
-            AccessibilityNode(accesskit::Node::new(Role::Dialog)),
-            AccessibleLabel::new(tr(JOURNAL_TITLE)),
-            Node {
-                position_type: PositionType::Absolute,
-                width: percent(100),
-                height: percent(100),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                padding: UiRect {
-                    top: px(theme::space_l()),
-                    bottom: px(HINT_BAR_HEIGHT + theme::space_l()),
-                    left: px(theme::space_l()),
-                    right: px(theme::space_l()),
-                },
-                ..default()
-            },
-            BackgroundColor(theme::bevel_lo().with_alpha(0.75)),
-            Visibility::Visible,
-            // over the pause menu (5)
-            GlobalZIndex(6),
-            TabGroup::modal(),
-            DespawnOnExit(GameState::Game),
+            modal_root(tr(JOURNAL_TITLE), theme::space_l(), 0.75),
         ))
         .id();
-    let panel = commands
-        .spawn((
-            Node {
-                width: px(PANEL_WIDTH),
-                max_width: percent(100),
-                height: px(PANEL_HEIGHT),
-                max_height: percent(100),
-                flex_direction: FlexDirection::Column,
-                row_gap: px(theme::space_m()),
-                padding: UiRect::all(px(theme::space_l())),
-                border: UiRect::all(px(theme::bevel_width())),
-                ..default()
-            },
-            BackgroundColor(theme::panel()),
-            raised_bevel(),
-            ChildOf(root),
-        ))
-        .id();
+    let panel = spawn_panel(commands, root, PANEL_WIDTH, PANEL_HEIGHT);
     commands.spawn((
         Text::new(tr(JOURNAL_TITLE)),
         TextFont {

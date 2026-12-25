@@ -28,6 +28,9 @@ pub mod station;
 pub mod workshop;
 pub mod worlds;
 
+use accesskit::Role;
+use bevy::a11y::AccessibilityNode;
+use bevy::input_focus::tab_navigation::TabGroup;
 use bevy::prelude::*;
 use bevy_inspector_egui::bevy_egui::PrimaryEguiContext;
 pub use home::*;
@@ -40,9 +43,11 @@ use crate::network::session::{SessionEnd, SessionOrigin};
 use crate::state::{GameState, MenuCamera};
 use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
 use crate::ui::credits::{scroll_credits, Credits};
+use crate::ui::hud::UiDialog;
+use crate::ui::theme;
 use crate::ui::widgets::dialog::{CloseRequest, DialogRoot};
 use crate::ui::widgets::drawer::Drawer;
-use crate::ui::widgets::hints::{hint_bar, Hint};
+use crate::ui::widgets::hints::{hint_bar, Hint, HINT_BAR_HEIGHT};
 use crate::ui::widgets::list::ListCard;
 use crate::ui::widgets::text_field::text_field_focused;
 
@@ -132,6 +137,87 @@ pub fn menu_plugin(app: &mut App) {
     crate::bench::bench_plugin(app);
     panorama::panorama_plugin(app);
     account::account_screen_plugin(app);
+}
+
+/// The content column of a menu screen, over the whole of `root` but the hint bar.
+fn spawn_screen_content(commands: &mut Commands, root: Entity) -> Entity {
+    commands
+        .spawn((
+            Node {
+                width: percent(100),
+                height: percent(100),
+                flex_direction: FlexDirection::Column,
+                padding: UiRect {
+                    left: px(theme::space_xl()),
+                    right: px(theme::space_xl()),
+                    top: px(theme::space_xl()),
+                    bottom: px(HINT_BAR_HEIGHT + theme::space_xl()),
+                },
+                row_gap: px(theme::space_m()),
+                ..default()
+            },
+            ChildOf(root),
+        ))
+        .id()
+}
+
+/// The node of a screen that centres its panel in the space the hint bar leaves, `margin` from
+/// its top and bottom.
+fn centred_node(margin: f32) -> Node {
+    Node {
+        position_type: PositionType::Absolute,
+        width: percent(100),
+        height: percent(100),
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::Center,
+        padding: UiRect {
+            top: px(margin),
+            bottom: px(HINT_BAR_HEIGHT + margin),
+            left: px(theme::space_l()),
+            right: px(theme::space_l()),
+        },
+        ..default()
+    }
+}
+
+/// The root of a screen opened over the game: a modal dialog called `label`, on a ground of
+/// `ground_alpha` over the HUD, the results and the pause menu.
+fn modal_root(label: impl Into<String>, margin: f32, ground_alpha: f32) -> impl Bundle {
+    (
+        UiDialog,
+        Visibility::Visible,
+        // the role before the label: the label's default node must not win
+        AccessibilityNode(accesskit::Node::new(Role::Dialog)),
+        AccessibleLabel::new(label),
+        centred_node(margin),
+        BackgroundColor(theme::bevel_lo().with_alpha(ground_alpha)),
+        // over the pause menu (5)
+        GlobalZIndex(6),
+        TabGroup::modal(),
+        DespawnOnExit(GameState::Game),
+    )
+}
+
+/// The panel of a screen, a column in its middle.
+fn spawn_panel(commands: &mut Commands, parent: Entity, width: f32, height: f32) -> Entity {
+    commands
+        .spawn((
+            Node {
+                width: px(width),
+                max_width: percent(100),
+                height: px(height),
+                max_height: percent(100),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(theme::space_m()),
+                padding: UiRect::all(px(theme::space_l())),
+                border: UiRect::all(px(theme::bevel_width())),
+                ..default()
+            },
+            BackgroundColor(theme::panel()),
+            theme::panel_border(),
+            ChildOf(parent),
+        ))
+        .id()
 }
 
 /// Whether a dialog or a drawer (that of the friends) is open, or the card of the quit shows

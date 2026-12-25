@@ -33,9 +33,10 @@ use crate::player::skin::{
     skin_texture, write_skin_choice, ChosenSkin, SkinChoice,
 };
 use crate::ui::assets::FONT_PATH;
+use crate::ui::menus::spawn_screen_content;
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
-use crate::ui::widgets::hints::{Hint, HINT_BAR_HEIGHT};
+use crate::ui::widgets::hints::Hint;
 use crate::ui::widgets::list::{spawn_list_card, spawn_scroll_list, CardSelected, WheelStep};
 use crate::ui::widgets::{raised_bevel, set_display, sunken_bevel};
 
@@ -167,24 +168,7 @@ fn skins_setup(
             TabGroup::new(0),
         ))
         .id();
-    let content = commands
-        .spawn((
-            Node {
-                width: percent(100),
-                height: percent(100),
-                flex_direction: FlexDirection::Column,
-                padding: UiRect {
-                    left: px(theme::space_xl()),
-                    right: px(theme::space_xl()),
-                    top: px(theme::space_xl()),
-                    bottom: px(HINT_BAR_HEIGHT + theme::space_xl()),
-                },
-                row_gap: px(theme::space_m()),
-                ..default()
-            },
-            ChildOf(root),
-        ))
-        .id();
+    let content = spawn_screen_content(&mut commands, root);
     commands.spawn((
         text(tr(SKINS_TITLE), theme::font_xl(), theme::text(), &font),
         ChildOf(content),

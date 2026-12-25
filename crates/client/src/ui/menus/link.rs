@@ -3,10 +3,8 @@
 //! holds, side by side, which a click sends across; the way the power and the ergol go; and the
 //! button that lets go. Escape closes it; what it started goes on.
 
-use accesskit::Role;
 use bevy::{
-    a11y::AccessibilityNode,
-    input_focus::{tab_navigation::TabGroup, InputFocus},
+    input_focus::InputFocus,
     prelude::*,
     ui::Checked,
     ui_widgets::{observe, Activate},
@@ -23,14 +21,14 @@ use crate::input::keyboard::is_action_just_pressed;
 use crate::state::{GameState, KeyMap};
 use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
 use crate::ui::hud::inventory::bound_key;
-use crate::ui::hud::{UIMode, UiDialog};
+use crate::ui::hud::UIMode;
+use crate::ui::menus::{modal_root, spawn_panel};
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::focus::{keep_focus_inside, release_focus};
-use crate::ui::widgets::hints::{hint_bar, Hint, HINT_BAR_HEIGHT};
+use crate::ui::widgets::hints::{hint_bar, Hint};
 use crate::ui::widgets::list::spawn_scroll_page;
 use crate::ui::widgets::progress::{progress_bar_filled, ProgressBar};
-use crate::ui::widgets::raised_bevel;
 use crate::ui::widgets::segmented::{
     select_segment, spawn_segmented, Segment, SegmentChange, Segmented,
 };
@@ -264,46 +262,10 @@ fn spawn_screen(commands: &mut Commands, assets: &AssetServer, view: &LinkView, 
     let root = commands
         .spawn((
             LinkRoot,
-            UiDialog,
-            Visibility::Visible,
-            AccessibilityNode(accesskit::Node::new(Role::Dialog)),
-            AccessibleLabel::new(tr("link.title")),
-            Node {
-                position_type: PositionType::Absolute,
-                width: percent(100),
-                height: percent(100),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                padding: UiRect {
-                    top: px(theme::space_l()),
-                    bottom: px(HINT_BAR_HEIGHT + theme::space_l()),
-                    left: px(theme::space_l()),
-                    right: px(theme::space_l()),
-                },
-                ..default()
-            },
-            BackgroundColor(theme::bevel_lo().with_alpha(0.55)),
-            GlobalZIndex(6),
-            TabGroup::modal(),
-            DespawnOnExit(GameState::Game),
+            modal_root(tr("link.title"), theme::space_l(), 0.55),
         ))
         .id();
-    let panel = commands
-        .spawn((
-            Node {
-                width: px(PANEL_WIDTH),
-                max_width: percent(100),
-                height: px(PANEL_HEIGHT),
-                max_height: percent(100),
-                padding: UiRect::all(px(theme::space_l())),
-                border: UiRect::all(px(theme::bevel_width())),
-                ..column(theme::space_m())
-            },
-            BackgroundColor(theme::panel()),
-            raised_bevel(),
-            ChildOf(root),
-        ))
-        .id();
+    let panel = spawn_panel(commands, root, PANEL_WIDTH, PANEL_HEIGHT);
     commands.spawn((
         text(tr("link.title"), theme::font_xl(), theme::text(), &font),
         ChildOf(panel),

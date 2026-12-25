@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use accesskit::{NodeId, Role};
 use bevy::{
     a11y::AccessibilityNode,
-    input_focus::{tab_navigation::TabGroup, AutoFocus, InputFocus},
+    input_focus::{AutoFocus, InputFocus},
     prelude::*,
     ui_widgets::{observe, Activate},
 };
@@ -29,14 +29,15 @@ use crate::ui::hud::chat::ChatOpensOver;
 use crate::ui::hud::round_intro::{EMBER, FROST, GOLD};
 use crate::ui::hud::waiting_room::with_escape;
 use crate::ui::hud::waiting_room::WaitingRoomCommand;
-use crate::ui::hud::{UIMode, UiDialog};
+use crate::ui::hud::UIMode;
+use crate::ui::menus::{modal_root, spawn_panel};
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::focus::{keep_focus_inside, release_focus};
-use crate::ui::widgets::hints::{hint_bar, Hint, HINT_BAR_HEIGHT};
+use crate::ui::widgets::hints::{hint_bar, Hint};
 use crate::ui::widgets::progress::{progress_bar_filled, ProgressBar};
+use crate::ui::widgets::sunken_bevel;
 use crate::ui::widgets::tabs::{spawn_tabs, TabButton, TabChange, Tabs, TabsOnArrows};
-use crate::ui::widgets::{raised_bevel, sunken_bevel};
 
 /// The mark of a Braise level, before its number: a character of both fonts.
 pub const LEVEL_MARK: &str = "♦";
@@ -235,49 +236,10 @@ fn spawn_profile(
         .spawn((
             ProfileRoot,
             ChatOpensOver,
-            UiDialog,
-            AccessibilityNode(accesskit::Node::new(Role::Dialog)),
-            AccessibleLabel::new(tr(PROFILE_TITLE)),
-            Node {
-                position_type: PositionType::Absolute,
-                width: percent(100),
-                height: percent(100),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                padding: UiRect {
-                    top: px(theme::space_xl()),
-                    bottom: px(HINT_BAR_HEIGHT + theme::space_xl()),
-                    left: px(theme::space_l()),
-                    right: px(theme::space_l()),
-                },
-                ..default()
-            },
-            BackgroundColor(theme::bevel_lo().with_alpha(0.7)),
-            Visibility::Visible,
-            // as the Codex, over the HUD and the results
-            GlobalZIndex(6),
-            TabGroup::modal(),
-            DespawnOnExit(GameState::Game),
+            modal_root(tr(PROFILE_TITLE), theme::space_xl(), 0.7),
         ))
         .id();
-    let panel = commands
-        .spawn((
-            Node {
-                width: px(PANEL_WIDTH),
-                max_width: percent(100),
-                height: px(PANEL_HEIGHT),
-                max_height: percent(100),
-                flex_direction: FlexDirection::Column,
-                row_gap: px(theme::space_m()),
-                padding: UiRect::all(px(theme::space_l())),
-                border: UiRect::all(px(theme::bevel_width())),
-                ..default()
-            },
-            BackgroundColor(theme::panel()),
-            raised_bevel(),
-            ChildOf(root),
-        ))
-        .id();
+    let panel = spawn_panel(commands, root, PANEL_WIDTH, PANEL_HEIGHT);
     commands.spawn((
         Node {
             justify_content: JustifyContent::SpaceBetween,

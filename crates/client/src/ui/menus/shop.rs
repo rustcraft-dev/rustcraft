@@ -15,10 +15,7 @@ use std::sync::{Mutex, PoisonError};
 use accesskit::Role;
 use bevy::{
     a11y::AccessibilityNode,
-    input_focus::{
-        tab_navigation::{TabGroup, TabIndex},
-        FocusGained, InputFocus,
-    },
+    input_focus::{tab_navigation::TabIndex, FocusGained, InputFocus},
     picking::hover::Hovered,
     prelude::*,
     ui::InteractionDisabled,
@@ -38,17 +35,18 @@ use crate::ui::hud::hotbar::{screen_key_index, screen_key_label};
 use crate::ui::hud::inventory::item_name;
 use crate::ui::hud::round_intro::GOLD;
 use crate::ui::hud::waiting_room::WaitingRoomCommand;
-use crate::ui::hud::{UIMode, UiDialog};
+use crate::ui::hud::UIMode;
+use crate::ui::menus::{modal_root, spawn_panel};
 use crate::ui::theme;
 use crate::ui::widgets::button::{ButtonVariant, ThemedButton};
 use crate::ui::widgets::focus::{keep_focus_inside, release_focus, FocusRing};
-use crate::ui::widgets::hints::{hint_bar, Hint, HINT_BAR_HEIGHT};
+use crate::ui::widgets::hints::{hint_bar, Hint};
 use crate::ui::widgets::list::spawn_scrollbar_shown;
 use crate::ui::widgets::slot::{
     count_label, slot_gem, slot_node, SlotNumber, ENCHANTED_TINT, ICON_SIZE,
 };
+use crate::ui::widgets::sunken_bevel;
 use crate::ui::widgets::tabs::{spawn_tabs, TabChange, TabsOnArrows};
-use crate::ui::widgets::{raised_bevel, sunken_bevel};
 use crate::visibility::shown_if;
 use crate::world::MaterialResource;
 
@@ -356,49 +354,11 @@ fn spawn_shop(
     let root = commands
         .spawn((
             ShopRoot { tab: 0 },
-            UiDialog,
             ChatOpensOver,
-            Visibility::Visible,
-            AccessibilityNode(accesskit::Node::new(Role::Dialog)),
-            AccessibleLabel::new(title.clone()),
-            Node {
-                position_type: PositionType::Absolute,
-                width: percent(100),
-                height: percent(100),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                padding: UiRect {
-                    top: px(theme::space_xl()),
-                    bottom: px(HINT_BAR_HEIGHT + theme::space_xl()),
-                    left: px(theme::space_l()),
-                    right: px(theme::space_l()),
-                },
-                ..default()
-            },
-            BackgroundColor(theme::bevel_lo().with_alpha(0.55)),
-            GlobalZIndex(6),
-            TabGroup::modal(),
-            DespawnOnExit(GameState::Game),
+            modal_root(title.clone(), theme::space_xl(), 0.55),
         ))
         .id();
-    let panel = commands
-        .spawn((
-            Node {
-                width: px(PANEL_WIDTH),
-                max_width: percent(100),
-                height: px(PANEL_HEIGHT),
-                max_height: percent(100),
-                flex_direction: FlexDirection::Column,
-                row_gap: px(theme::space_m()),
-                padding: UiRect::all(px(theme::space_l())),
-                border: UiRect::all(px(theme::bevel_width())),
-                ..default()
-            },
-            BackgroundColor(theme::panel()),
-            raised_bevel(),
-            ChildOf(root),
-        ))
-        .id();
+    let panel = spawn_panel(commands, root, PANEL_WIDTH, PANEL_HEIGHT);
     let header = commands
         .spawn((
             ShopHeader,
