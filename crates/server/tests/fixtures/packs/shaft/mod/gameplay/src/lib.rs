@@ -11,8 +11,7 @@ use common::{Site, Stratum};
 use rustcraft_modapi::prelude::*;
 use rustcraft_modapi::terrain;
 
-pub use moth::{Moth, MOTH_SIGHT, NEST_MOTHS, NEST_RADIUS, SETTLE_THINKS};
-pub use seals::KEYS_NEEDED;
+use moth::Moth;
 
 /// How `/abyss` is written.
 const USAGE: &str = "/abyss | /abyss moth";

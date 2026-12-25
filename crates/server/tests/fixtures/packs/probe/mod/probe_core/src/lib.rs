@@ -1,65 +1,20 @@
-//! The probe mod of the server's tests: `/probe` and its words do what a test needs a mod to do,
-//! and its hooks: a right click on `probe_seal` with a stone held takes the stone and removes
-//! the seal and the seals joined to it; a random tick turns a torch into `probe_block`; a timer
-//! counts every 20 ticks; `/locate probe` answers (123, 64, -45); `/probe spawn` makes a
-//! `probe_moth` appear where the caller stands, and its `think` sends each moth to the top of the
-//! nearest `probe_block`, counting its calls (`/probe thinks`); `/probe ground` tells the seed
-//! and the reserved boxes its `init` read. The hooks of the blocks and of
-//! the moth are registered only when the content has them, which a test may leave out. It gets
-//! the events of the players and of the blocks, which `/probe events` lists, and `/probe-open`,
-//! which every player may run, answers `open`. The words `account`, `tp`, `health`,
-//! `set-health`, `hunger`, `clear`, `mode`, `spawn-at`, `team` and `rule` call the imports of the
-//! players and of the rules; `net`, `queue`, `lobby`, `phase`, `report`, `profile` and `games`
-//! those of the network, whose answers `/probe events` lists too. A right click with a stick
-//! held goes to its `use_item`, which `/probe events` lists; `launch`, `effect`, `clear-effects`,
-//! `cooldown`, `zones`, `tp-facing`, `set-slot`, `select-slot`, `sound-for`, `world-fill`,
-//! `world-copy`, `item-of`, `item-light`, `off-hand`, `tell-lang`, `title-lang` and `actionbar-lang` call the imports of
-//! the second batch of the API. `record-start`, `record-stop`, `ghost-info`, `ghost-near`,
-//! `ghost-play`, `ghost-stop` and `ghost-forget` call those of the ghosts, `ghost-save` and
-//! `ghost-load` those of the network that keep them, whose answers `/probe events` lists.
-//! A right click on a sheep goes to its `use_mob`, which `/probe events` lists; `time` sets the
-//! time of day.
-//! `bossbar` shows a boss bar to the caller, and `map-place` places a saved map of the pack.
-//! `spectate` tells the caller it watches, its camera free to follow the players named, and
-//! `shot` plays it a shot of the camera.
-//! The right click on a sheep also opens a trade with it, a stick for two dirt, and `summon`
-//! summons the Ember Mother. `label`, `film`, `mark-block`, `mark-spawn`, `mark-mob` and
-//! `remove-mob` call the imports of the scenery.
+//! The probe mod of the server's tests: `/probe` and its words do what a test needs a mod to do
+//! (the match of `command` lists them), and its hooks: a right click on `probe_seal` with a stone
+//! held takes the stone and removes the seal and the seals joined to it; a random tick turns a
+//! torch into `probe_block`; a timer counts every 20 ticks; `/locate probe` answers
+//! (123, 64, -45); the `think` of the moths of `/probe spawn` sends each to the top of the
+//! nearest `probe_block`. The hooks of the blocks and of the moth are registered only when the
+//! content has them, which a test may leave out. It gets the events of the players and of the
+//! blocks, the answers of the network, the right clicks with a stick held (`use_item`) and those
+//! on a sheep (`use_mob`), which `/probe events` lists; the right click on a sheep also opens a
+//! trade with it, a stick for two dirt. `/probe-open`, which every player may run, answers `open`.
 
 use rustcraft_modapi::bindings::rustcraft::modapi::content as names;
 use rustcraft_modapi::prelude::*;
 use rustcraft_modapi::FALLING_LEVEL;
 
 /// How `/probe` is written.
-const USAGE: &str = "/probe count | version | set <x> <y> <z> <block> | fill <dx0> <dy0> <dz0> \
-                     <dx1> <dy1> <dz1> <block>... | where | show | spawn | thinks | quiet | ticks | \
-                     timer | spin <turns> | panic | panic-on-save | alloc <MiB> | register | flood <n> | \
-                     ground | events | account | tp <x> <y> <z> | health | set-health <n> | \
-                     hunger <n> | clear | mode [<mode>] | spawn-at <x> <y> <z> | spawn-at none | \
-                     team [<name> | none] | equip <item> | respawn | rule <name> [<value>] | net | queue <game> | lobby | \
-                     phase <phase> | report | profile | games | launch <x> <y> <z> | \
-                     effect <kind> <level> <ticks> | clear-effects | cooldown <item> <ticks> | \
-                     zones none | zones (<x0> <y0> <z0> <x1> <y1> <z1>)... | \
-                     tp-facing <x> <y> <z> <yaw> <pitch> | set-slot <slot> <item> <count> | \
-                     select-slot <slot> | sound-for <name> <volume> <pitch> | \
-                     world-fill <x0> <y0> <z0> <x1> <y1> <z1> <block> | \
-                     world-copy <x0> <y0> <z0> <x1> <y1> <z1> <x> <y> <z> | item-of <block> | \
-                     item-light <item> | off-hand | \
-                     tell-lang <key> <arg>... | title-lang <key> <arg> | actionbar-lang <key> <arg>... | \
-                     record-start | record-stop | ghost-info <id> | ghost-near <id> <x> <y> <z> | \
-                     ghost-play <id> <start> <color> <viewer>... | ghost-stop <id> | \
-                     ghost-forget <id> | ghost-save <id> <course> <ms> | \
-                     ghost-load <course> [me] | time <tick> | bossbar <fraction> <colour> | \
-                     bossbar - | map-place <name> <x> <y> <z> | summon <x> <y> <z> | \
-                     shop - | shop <command> <tabs> <offers> | shop-update <command> <tabs> <offers> | \
-                     enchant <item> <level> | \
-                     spectate - | spectate <id>... | shot - | shot orbit <seconds> <radius> | \
-                     shot path <keys> <seconds> | shot lost | shot players <id>... | \
-                     shot ghosts <playback>... | label <id> - | \
-                     label <id> <x> <y> <z> <key> [<subtitle key>] | film <id> - | \
-                     film <id> <x0> <y0> <z0> <x1> <y1> <z1> <style> | mark-block <x> <y> <z> - | \
-                     mark-block <x> <y> <z> <key> | mark-spawn | mark-mob <hi> <lo> - | \
-                     remove-mob <hi> <lo>";
+const USAGE: &str = "/probe <word> <arguments of the word>...";
 
 /// How far from a moth `think` looks for a `probe_block`, in blocks.
 const MOTH_SIGHT: u32 = 16;
@@ -341,11 +296,7 @@ impl<const VERSION: u32> Gameplay for Probe<VERSION> {
         match args[..] {
             ["count"] => Ok(self.count.to_string()),
             ["set", x, y, z, name] => {
-                let pos = BlockPos {
-                    x: number(x)?,
-                    y: number(y)?,
-                    z: number(z)?,
-                };
+                let pos = pos(x, y, z)?;
                 if world::set_block(pos, block_named(name)) {
                     Ok("ok".to_owned())
                 } else {
@@ -614,11 +565,7 @@ impl<const VERSION: u32> Gameplay for Probe<VERSION> {
             ["account"] => Ok(players::account(player).unwrap_or_else(|| "none".to_owned())),
             // The feet of the caller to `x y z`
             ["tp", x, y, z] => {
-                let to = Vec3 {
-                    x: number(x)?,
-                    y: number(y)?,
-                    z: number(z)?,
-                };
+                let to = vec(x, y, z)?;
                 if players::teleport(player, to) {
                     Ok("ok".to_owned())
                 } else {
@@ -652,11 +599,7 @@ impl<const VERSION: u32> Gameplay for Probe<VERSION> {
                 Ok("ok".to_owned())
             }
             ["spawn-at", x, y, z] => {
-                let at = Vec3 {
-                    x: number(x)?,
-                    y: number(y)?,
-                    z: number(z)?,
-                };
+                let at = vec(x, y, z)?;
                 players::set_spawn(player, Some(at));
                 Ok("ok".to_owned())
             }
@@ -868,11 +811,7 @@ impl<const VERSION: u32> Gameplay for Probe<VERSION> {
             }
             ["label", id, x, y, z, key, ref sub @ ..] => {
                 let label = scenery::Label {
-                    pos: Vec3 {
-                        x: number(x)?,
-                        y: number(y)?,
-                        z: number(z)?,
-                    },
+                    pos: vec(x, y, z)?,
                     text: client::lang(key, &[]),
                     color: 0xFFC14D,
                     size: 3.0,
@@ -899,16 +838,9 @@ impl<const VERSION: u32> Gameplay for Probe<VERSION> {
                     "gold" => scenery::FilmStyle::Gold,
                     other => return Err(format!("no style {other}")),
                 };
-                let corner = |x: &str, y: &str, z: &str| -> Result<Vec3, String> {
-                    Ok(Vec3 {
-                        x: number(x)?,
-                        y: number(y)?,
-                        z: number(z)?,
-                    })
-                };
                 let film = scenery::PortalFilm {
-                    min: corner(x0, y0, z0)?,
-                    max: corner(x1, y1, z1)?,
+                    min: vec(x0, y0, z0)?,
+                    max: vec(x1, y1, z1)?,
                     color: 0x9B5CFF,
                     style,
                 };
@@ -918,11 +850,7 @@ impl<const VERSION: u32> Gameplay for Probe<VERSION> {
             // The block at a cell marked as used with a right click, its hint of the key `key`,
             // in the Braise's orange; `-` unmarks it
             ["mark-block", x, y, z, key] => {
-                let pos = BlockPos {
-                    x: number(x)?,
-                    y: number(y)?,
-                    z: number(z)?,
-                };
+                let pos = pos(x, y, z)?;
                 let prompt = (key != "-").then(|| client::lang(key, &[]));
                 scenery::set_block_interactable(pos, prompt.as_ref(), 0xFF6A1A);
                 Ok("ok".to_owned())
@@ -938,14 +866,6 @@ impl<const VERSION: u32> Gameplay for Probe<VERSION> {
                     0x5FE1FF,
                 );
                 Ok(format!("{} {}", mob.hi, mob.lo))
-            }
-            ["mark-mob", hi, lo, "-"] => {
-                let mob = MobId {
-                    hi: number(hi)?,
-                    lo: number(lo)?,
-                };
-                scenery::set_mob_interactable(mob, None, 0);
-                Ok("ok".to_owned())
             }
             ["remove-mob", hi, lo] => {
                 mobs::remove(MobId {
@@ -1100,20 +1020,12 @@ impl<const VERSION: u32> Gameplay for Probe<VERSION> {
             }
             // The saved map `name` of the pack placed at a corner: its placement, or why not
             ["map-place", name, x, y, z] => {
-                let at = BlockPos {
-                    x: number(x)?,
-                    y: number(y)?,
-                    z: number(z)?,
-                };
+                let at = pos(x, y, z)?;
                 maps::place(name, at, 0).map(|placement| format!("placed {placement}"))
             }
             // The Ember Mother summoned standing there: her id, or none
             ["summon", x, y, z] => {
-                let at = Vec3 {
-                    x: number(x)?,
-                    y: number(y)?,
-                    z: number(z)?,
-                };
+                let at = vec(x, y, z)?;
                 Ok(mobs::summon_boss(at).map_or("none".to_owned(), |_| "summoned".to_owned()))
             }
             ["record-start"] => Ok(ghosts::record_start(player).to_string()),
@@ -1139,7 +1051,7 @@ impl<const VERSION: u32> Gameplay for Probe<VERSION> {
                         .map_or("none".to_owned(), |playback| format!("playback {playback}")),
                 )
             }
-            ["ghost-play-at", ghost, start, speed, color, ref viewers @ ..] => {
+            [kind @ ("ghost-play-at" | "ghost-replay"), ghost, start, speed, color, ref viewers @ ..] => {
                 let viewers = viewers
                     .iter()
                     .map(|viewer| number(viewer))
@@ -1148,32 +1060,15 @@ impl<const VERSION: u32> Gameplay for Probe<VERSION> {
                     color: number(color)?,
                 };
                 let speed: f32 = speed.parse().map_err(|_| format!("{speed} is no speed"))?;
-                Ok(
-                    ghosts::play_at_speed(&viewers, number(ghost)?, number(start)?, options, speed)
-                        .map_or("none".to_owned(), |playback| format!("playback {playback}")),
-                )
-            }
-            ["ghost-replay", ghost, start, speed, color, ref viewers @ ..] => {
-                let viewers = viewers
-                    .iter()
-                    .map(|viewer| number(viewer))
-                    .collect::<Result<Vec<PlayerId>, String>>()?;
-                let options = ghosts::PlayOptions {
-                    color: number(color)?,
+                let play = if kind == "ghost-replay" {
+                    ghosts::play_replay
+                } else {
+                    ghosts::play_at_speed
                 };
-                let speed: f32 = speed.parse().map_err(|_| format!("{speed} is no speed"))?;
                 Ok(
-                    ghosts::play_replay(&viewers, number(ghost)?, number(start)?, options, speed)
+                    play(&viewers, number(ghost)?, number(start)?, options, speed)
                         .map_or("none".to_owned(), |playback| format!("playback {playback}")),
                 )
-            }
-            ["ghost-stop", playback] => {
-                ghosts::stop(number(playback)?);
-                Ok("ok".to_owned())
-            }
-            ["ghost-forget", ghost] => {
-                ghosts::forget(number(ghost)?);
-                Ok("ok".to_owned())
             }
             // the caller's run of `ms` on `course`
             ["ghost-save", ghost, course, ms] => {

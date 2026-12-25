@@ -17,9 +17,8 @@ use server::{ServerWorldMap, WorldGenerator};
 use shared::content::{content as installed, install, Content};
 use shared::messages::{
     BossBarColour, CameraSubjectView, ClientToServerMessage, FilmStyle, GhostFrame, GhostStyle,
-    InteractMark, LangText, ModBossBarView, NetworkAction, PlayerFrameInput, RoundHudView,
-    RoundIntroView, RoundResultsView, RoundVerdict, SceneryChange, ServerToClientMessage,
-    WaitingRoomView,
+    InteractMark, LangText, NetworkAction, PlayerFrameInput, RoundHudView, RoundIntroView,
+    RoundResultsView, RoundVerdict, SceneryChange, ServerToClientMessage,
 };
 use shared::players::blocks::{UsedBlock, UsedItem};
 use shared::players::game_mode::{DamageSource, DeathCause, GameMode};
@@ -48,6 +47,29 @@ impl TestClient {
             world.get_block(at).map(|block| block.id) == Some(seal)
         });
         (ground, camera)
+    }
+
+    /// Has the probe write a line over the hotbar and waits for it: what its mod told the client
+    /// before has come.
+    fn wait_shown(&mut self) {
+        assert_eq!(self.ask("/probe actionbar done"), "ok");
+        self.wait_for("the action bar", |m| match m {
+            ServerToClientMessage::ModActionBar { .. } => Some(()),
+            _ => None,
+        });
+    }
+
+    /// Takes what `pick` picks of the messages that came, in order.
+    fn take_all<T>(&mut self, mut pick: impl FnMut(&ServerToClientMessage) -> Option<T>) -> Vec<T> {
+        let mut taken = Vec::new();
+        self.inbox.retain(|message| match pick(message) {
+            Some(found) => {
+                taken.push(found);
+                false
+            }
+            None => true,
+        });
+        taken
     }
 }
 
@@ -89,60 +111,26 @@ fn game_folder_with_worldgen() -> (tempfile::TempDir, GameFolderPaths) {
 }
 
 /// The server loads its worldgen mods when it starts, before it answers a join: the first
-/// player, who has sent no input yet, is sent the sky well of the probe's worldgen, which says
-/// the columns of `x` and `z` in `0..16` lie at -100.
+/// player, who has sent no input yet, is sent what the probe's worldgen declares. Its sky well
+/// says the columns of `x` and `z` in `0..16` lie at -100, under a veil from -90 up to -60; its
+/// vault and its body weigh and pull the player of the client as the server does.
 #[test]
-fn the_first_join_answer_carries_the_sky_wells() {
+fn the_first_join_answer_carries_the_sky_wells_the_veil_the_vault_and_the_bodies() {
     let (_tmp, paths) = game_folder_with_worldgen();
     let (addr, server) = start_server(&paths);
     let mut client = TestClient::join(addr, "prober");
 
-    let wells = client.wait_for("the answer to the join", |m| match m {
-        ServerToClientMessage::AuthRegisterResponse(answer) => Some(answer.sky_wells.clone()),
+    let (wells, vault, bodies) = client.wait_for("the answer to the join", |m| match m {
+        ServerToClientMessage::AuthRegisterResponse(answer) => Some((
+            answer.sky_wells.clone(),
+            answer.vault,
+            answer.bodies.clone(),
+        )),
         _ => None,
     });
 
     assert_eq!(wells.len(), 1);
     assert_eq!(wells[0].surface(4, 12), Some(-100));
-    client.exit(server);
-}
-
-/// The probe's worldgen declares a vault and a body: the answer to a join carries them, for the
-/// client to weigh and pull its player as the server does.
-#[test]
-fn the_join_answer_carries_the_vault_and_the_declared_bodies() {
-    let (_tmp, paths) = game_folder_with_worldgen();
-    let (addr, server) = start_server(&paths);
-    let mut client = TestClient::join(addr, "prober");
-
-    let (vault, bodies) = client.wait_for("the answer to the join", |m| match m {
-        ServerToClientMessage::AuthRegisterResponse(answer) => {
-            Some((answer.vault, answer.bodies.clone()))
-        }
-        _ => None,
-    });
-
-    let vault = vault.expect("the probe's vault");
-    assert!(vault.void_bottom > vault.fade_bottom);
-    assert_eq!(bodies.len(), 1);
-    assert_eq!(bodies[0].look, shared::world::BlockId::Stone);
-    client.exit(server);
-}
-
-/// The probe's worldgen lays a veil from -90 up to -60 in its well, whose surface is at -100:
-/// the answer to a join carries it with the well, for the clients to draw.
-#[test]
-fn the_join_answer_carries_the_veil() {
-    let (_tmp, paths) = game_folder_with_worldgen();
-    let (addr, server) = start_server(&paths);
-    let mut client = TestClient::join(addr, "prober");
-
-    let wells = client.wait_for("the answer to the join", |m| match m {
-        ServerToClientMessage::AuthRegisterResponse(answer) => Some(answer.sky_wells.clone()),
-        _ => None,
-    });
-
-    assert_eq!(wells.len(), 1);
     assert_eq!(
         wells[0].veil,
         Some(Veil {
@@ -151,6 +139,10 @@ fn the_join_answer_carries_the_veil() {
             flock: 3
         })
     );
+    let vault = vault.expect("the probe's vault");
+    assert!(vault.void_bottom > vault.fade_bottom);
+    assert_eq!(bodies.len(), 1);
+    assert_eq!(bodies[0].look, shared::world::BlockId::Stone);
     client.exit(server);
 }
 
@@ -293,15 +285,12 @@ fn the_side_panel_is_sent_cut_and_only_when_it_changed_and_the_action_bar_each_t
     let (addr, server) = start_server(&paths);
     let mut client = TestClient::join(addr, "prober");
     let sidebars = |client: &mut TestClient| -> Vec<(String, Vec<String>)> {
-        let mut sent = Vec::new();
-        client.inbox.retain(|m| match m {
+        client.take_all(|m| match m {
             ServerToClientMessage::ModSidebar { title, lines } => {
-                sent.push((title.clone(), lines.clone()));
-                false
+                Some((title.clone(), lines.clone()))
             }
-            _ => true,
-        });
-        sent
+            _ => None,
+        })
     };
     let action_bar = |client: &mut TestClient| {
         client.wait_for("the action bar", |m| match m {
@@ -347,17 +336,6 @@ fn the_boss_bar_of_a_mod_is_sent_only_when_it_changed_and_a_map_it_lacks_is_refu
     let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
     let mut client = TestClient::join(addr, "prober");
-    let bars = |client: &mut TestClient| -> Vec<Option<ModBossBarView>> {
-        let mut sent = Vec::new();
-        client.inbox.retain(|m| match m {
-            ServerToClientMessage::ModBossBar(bar) => {
-                sent.push(bar.clone());
-                false
-            }
-            _ => true,
-        });
-        sent
-    };
     // twice the same bar, then a lower one past its 0 to 1, then taken away twice; a line over
     // the hotbar after them tells they were all sent
     for _ in 0..2 {
@@ -367,12 +345,11 @@ fn the_boss_bar_of_a_mod_is_sent_only_when_it_changed_and_a_map_it_lacks_is_refu
     for _ in 0..2 {
         assert_eq!(client.ask("/probe bossbar -"), "ok");
     }
-    assert_eq!(client.ask("/probe actionbar done"), "ok");
-    client.wait_for("the action bar", |m| match m {
-        ServerToClientMessage::ModActionBar { text } => Some(text.clone()),
+    client.wait_shown();
+    let sent = client.take_all(|m| match m {
+        ServerToClientMessage::ModBossBar(bar) => Some(bar.clone()),
         _ => None,
     });
-    let sent = bars(&mut client);
     assert_eq!(sent.len(), 3, "{sent:?}");
     let first = sent[0].as_ref().unwrap();
     assert_eq!(first.title.key, "probe.boss");
@@ -560,18 +537,10 @@ fn the_players_a_spectator_may_follow_are_sent_cut_and_only_when_they_changed() 
     for _ in 0..2 {
         assert_eq!(client.ask("/probe spectate -"), "ok");
     }
-    assert_eq!(client.ask("/probe actionbar done"), "ok");
-    client.wait_for("the action bar", |m| match m {
-        ServerToClientMessage::ModActionBar { text } => Some(text.clone()),
+    client.wait_shown();
+    let sent = client.take_all(|m| match m {
+        ServerToClientMessage::Spectating(players) => Some(players.clone()),
         _ => None,
-    });
-    let mut sent = Vec::new();
-    client.inbox.retain(|m| match m {
-        ServerToClientMessage::Spectating(players) => {
-            sent.push(players.clone());
-            false
-        }
-        _ => true,
     });
     assert_eq!(sent.len(), 3, "{sent:?}");
     let first = sent[0].as_ref().unwrap();
@@ -691,17 +660,6 @@ fn the_waiting_room_is_sent_cut_and_only_when_it_changed() {
     let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
     let mut client = TestClient::join(addr, "prober");
-    let rooms = |client: &mut TestClient| -> Vec<Option<WaitingRoomView>> {
-        let mut sent = Vec::new();
-        client.inbox.retain(|m| match m {
-            ServerToClientMessage::WaitingRoom(room) => {
-                sent.push(room.clone());
-                false
-            }
-            _ => true,
-        });
-        sent
-    };
 
     // twice the same room: sent once, its players cut to 32, the long name to 40 characters
     for _ in 0..2 {
@@ -713,12 +671,11 @@ fn the_waiting_room_is_sent_cut_and_only_when_it_changed() {
         assert_eq!(client.ask("/probe waitingroom -"), "ok");
     }
     // a line over the hotbar after them: once it came, they did
-    assert_eq!(client.ask("/probe actionbar done"), "ok");
-    client.wait_for("the action bar", |m| match m {
-        ServerToClientMessage::ModActionBar { text } => Some(text.clone()),
+    client.wait_shown();
+    let sent = client.take_all(|m| match m {
+        ServerToClientMessage::WaitingRoom(room) => Some(room.clone()),
         _ => None,
     });
-    let sent = rooms(&mut client);
     assert_eq!(sent.len(), 3, "{sent:?}");
     let room = sent[0].as_ref().expect("a room");
     assert_eq!(room.title, "Probe");
@@ -745,22 +702,14 @@ fn the_options_of_a_waiting_room_and_a_series_are_sent_cut_and_only_when_they_ch
     for what in ["all", "all", "-", "-"] {
         assert_eq!(client.ask(&format!("/probe series {what}")), "ok");
     }
-    assert_eq!(client.ask("/probe actionbar done"), "ok");
-    client.wait_for("the action bar", |m| match m {
-        ServerToClientMessage::ModActionBar { text } => Some(text.clone()),
+    client.wait_shown();
+    let rooms = client.take_all(|m| match m {
+        ServerToClientMessage::WaitingRoom(room) => Some(room.clone()),
         _ => None,
     });
-    let (mut rooms, mut series) = (Vec::new(), Vec::new());
-    client.inbox.retain(|m| match m {
-        ServerToClientMessage::WaitingRoom(room) => {
-            rooms.push(room.clone());
-            false
-        }
-        ServerToClientMessage::RoundSeries(view) => {
-            series.push(view.clone());
-            false
-        }
-        _ => true,
+    let series = client.take_all(|m| match m {
+        ServerToClientMessage::RoundSeries(view) => Some(view.clone()),
+        _ => None,
     });
     assert_eq!(rooms.len(), 1, "{rooms:?}");
     let options = &rooms[0].as_ref().expect("a room").options;
@@ -789,26 +738,18 @@ fn the_ceremony_of_a_round_is_sent_cut_and_only_when_it_changed() {
     for what in ["all", "all", "-", "-"] {
         assert_eq!(client.ask(&format!("/probe ceremony {what}")), "ok");
     }
-    assert_eq!(client.ask("/probe actionbar done"), "ok");
-    client.wait_for("the action bar", |m| match m {
-        ServerToClientMessage::ModActionBar { text } => Some(text.clone()),
+    client.wait_shown();
+    let intros = client.take_all(|m| match m {
+        ServerToClientMessage::RoundIntro(view) => Some(view.clone()),
         _ => None,
     });
-    let (mut intros, mut huds, mut results) = (Vec::new(), Vec::new(), Vec::new());
-    client.inbox.retain(|m| match m {
-        ServerToClientMessage::RoundIntro(view) => {
-            intros.push(view.clone());
-            false
-        }
-        ServerToClientMessage::RoundHud(view) => {
-            huds.push(view.clone());
-            false
-        }
-        ServerToClientMessage::RoundResults(view) => {
-            results.push(view.clone());
-            false
-        }
-        _ => true,
+    let huds = client.take_all(|m| match m {
+        ServerToClientMessage::RoundHud(view) => Some(view.clone()),
+        _ => None,
+    });
+    let results = client.take_all(|m| match m {
+        ServerToClientMessage::RoundResults(view) => Some(view.clone()),
+        _ => None,
     });
     assert_eq!((intros.len(), huds.len(), results.len()), (2, 2, 2));
     assert!(intros[1].is_none() && huds[1].is_none() && results[1].is_none());
@@ -959,7 +900,12 @@ fn the_timer_runs_every_twenty_ticks() {
 
 /// What the probe heard of the players and of the blocks, as `/probe events` lists it.
 fn heard(mods: &mut Mods, world_map: &mut ServerWorldMap) -> String {
-    mods.run_command("probe events", 1, world_map)
+    probe(mods, world_map, "events")
+}
+
+/// What `/probe <line>` answers the player of `probe_and_world`.
+fn probe(mods: &mut Mods, world_map: &mut ServerWorldMap, line: &str) -> String {
+    mods.run_command(&format!("probe {line}"), 1, world_map)
         .expect("the probe runs")
 }
 
@@ -1099,10 +1045,6 @@ fn a_mod_lends_a_loadout_and_the_players_own_accessories_come_back() {
         passive_slots, AccessoryMove, ACTIVE_SLOT, BACK_SLOT, PASSIVE_SLOT_START,
     };
     let (_tmp, mut mods, mut world_map) = probe_and_world();
-    let mut probe = |line: &str, world_map: &mut ServerWorldMap| {
-        mods.run_command(&format!("probe {line}"), 1, world_map)
-            .expect("the probe runs")
-    };
     let n = |item: ItemId| item.index().to_string();
     let one = |item: ItemId| shared::world::ItemStack {
         item_id: item,
@@ -1119,7 +1061,7 @@ fn a_mod_lends_a_loadout_and_the_players_own_accessories_come_back() {
         inventory.inner.insert(3, one(ItemId::Stone));
     }
     assert_eq!(
-        probe("accessories", &mut world_map),
+        probe(&mut mods, &mut world_map, "accessories"),
         format!(
             "{} - {},-,-,- 2 false",
             n(ItemId::VeilWings),
@@ -1127,12 +1069,12 @@ fn a_mod_lends_a_loadout_and_the_players_own_accessories_come_back() {
         )
     );
     // `clear` empties the inventory, never the accessories
-    assert_eq!(probe("clear", &mut world_map), "ok");
+    assert_eq!(probe(&mut mods, &mut world_map, "clear"), "ok");
     let inventory = &world_map.players[&1].inventory;
     assert!(!inventory.inner.contains_key(&3));
     assert_eq!(inventory.inner.len(), 2, "the wings and the axes stay");
     assert_eq!(
-        probe("count-item ice_axe", &mut world_map),
+        probe(&mut mods, &mut world_map, "count-item ice_axe"),
         "1",
         "worn, counted"
     );
@@ -1141,13 +1083,14 @@ fn a_mod_lends_a_loadout_and_the_players_own_accessories_come_back() {
     let crampons = ItemId::from_name("probe_crampons").expect("the probe's accessory");
     assert_eq!(
         probe(
-            "lock knee_pads slide_greaves grip_gloves probe_crampons",
-            &mut world_map
+            &mut mods,
+            &mut world_map,
+            "lock knee_pads slide_greaves grip_gloves probe_crampons"
         ),
         "true"
     );
     assert_eq!(
-        probe("accessories", &mut world_map),
+        probe(&mut mods, &mut world_map, "accessories"),
         format!(
             "- - {},{},{},{} 4 true",
             n(ItemId::KneePads),
@@ -1159,21 +1102,27 @@ fn a_mod_lends_a_loadout_and_the_players_own_accessories_come_back() {
     let player = &world_map.players[&1];
     assert!(player.may(AccessoryMove::WallKick), "the pack's accessory");
     assert!(!player.may(AccessoryMove::Climb), "the own axes are aside");
-    assert_eq!(probe("count-item ice_axe", &mut world_map), "0");
+    assert_eq!(probe(&mut mods, &mut world_map, "count-item ice_axe"), "0");
 
     // Locked, the mod may still set a slot: the grapple in the active slot, a lent piece gone
     assert_eq!(
-        probe("set-accessory 1 chain_grapple", &mut world_map),
+        probe(&mut mods, &mut world_map, "set-accessory 1 chain_grapple"),
         "true"
     );
-    assert_eq!(probe("set-accessory 2 none", &mut world_map), "true");
     assert_eq!(
-        probe("set-accessory 0 chain_grapple", &mut world_map),
+        probe(&mut mods, &mut world_map, "set-accessory 2 none"),
+        "true"
+    );
+    assert_eq!(
+        probe(&mut mods, &mut world_map, "set-accessory 0 chain_grapple"),
         "false"
     );
-    assert_eq!(probe("set-accessory 6 knee_pads", &mut world_map), "false");
     assert_eq!(
-        probe("set-accessory 3 grip_gloves", &mut world_map),
+        probe(&mut mods, &mut world_map, "set-accessory 6 knee_pads"),
+        "false"
+    );
+    assert_eq!(
+        probe(&mut mods, &mut world_map, "set-accessory 3 grip_gloves"),
         "false",
         "worn"
     );
@@ -1187,22 +1136,35 @@ fn a_mod_lends_a_loadout_and_the_players_own_accessories_come_back() {
         "the lent knee pads are gone, not given"
     );
     // `equip` while locked replaces a lent piece without giving it
-    assert_eq!(probe("equip light_tether", &mut world_map), "true");
+    assert_eq!(
+        probe(&mut mods, &mut world_map, "equip light_tether"),
+        "true"
+    );
     assert!(!world_map.players[&1]
         .inventory
         .inner
         .values()
         .any(|stack| stack.item_id == ItemId::ChainGrapple));
     // `take_item` takes from the accessory slots, lent or not
-    assert_eq!(probe("take-item grip_gloves 5", &mut world_map), "1");
+    assert_eq!(
+        probe(&mut mods, &mut world_map, "take-item grip_gloves 5"),
+        "1"
+    );
     assert!(world_map.players[&1].inventory.accessories_locked());
     // A loadout that does not fit changes nothing
-    assert_eq!(probe("lock elytra storm_wings", &mut world_map), "false");
-    assert_eq!(probe("lock stone", &mut world_map), "false");
+    assert_eq!(
+        probe(&mut mods, &mut world_map, "lock elytra storm_wings"),
+        "false"
+    );
+    assert_eq!(probe(&mut mods, &mut world_map, "lock stone"), "false");
 
     // Given back: its own, unlocked
-    assert_eq!(probe("unlock", &mut world_map), "true");
-    assert_eq!(probe("unlock", &mut world_map), "false", "nothing lent");
+    assert_eq!(probe(&mut mods, &mut world_map, "unlock"), "true");
+    assert_eq!(
+        probe(&mut mods, &mut world_map, "unlock"),
+        "false",
+        "nothing lent"
+    );
     let inventory = &world_map.players[&1].inventory;
     assert!(!inventory.accessories_locked());
     let worn: Vec<_> = [BACK_SLOT, ACTIVE_SLOT]
@@ -1218,8 +1180,14 @@ fn a_mod_lends_a_loadout_and_the_players_own_accessories_come_back() {
         ]
     );
     // Unlocked, a piece taken off goes to the inventory
-    assert_eq!(probe("set-accessory 0 none", &mut world_map), "true");
-    assert_eq!(probe("count-item veil_wings", &mut world_map), "1");
+    assert_eq!(
+        probe(&mut mods, &mut world_map, "set-accessory 0 none"),
+        "true"
+    );
+    assert_eq!(
+        probe(&mut mods, &mut world_map, "count-item veil_wings"),
+        "1"
+    );
     assert!(!world_map.players[&1]
         .inventory
         .inner
@@ -1229,33 +1197,43 @@ fn a_mod_lends_a_loadout_and_the_players_own_accessories_come_back() {
 #[test]
 fn a_mod_reads_and_changes_the_players() {
     let (_tmp, mut mods, mut world_map) = probe_and_world();
-    let mut probe = |line: &str, world_map: &mut ServerWorldMap| {
-        mods.run_command(&format!("probe {line}"), 1, world_map)
-            .expect("the probe runs")
-    };
 
-    assert_eq!(probe("account", &mut world_map), "none", "not in hub mode");
+    assert_eq!(
+        probe(&mut mods, &mut world_map, "account"),
+        "none",
+        "not in hub mode"
+    );
     let account = uuid::Uuid::from_u128(0x1234);
     world_map.accounts.insert(1, account);
-    assert_eq!(probe("account", &mut world_map), account.to_string());
+    assert_eq!(
+        probe(&mut mods, &mut world_map, "account"),
+        account.to_string()
+    );
 
-    assert_eq!(probe("tp 10 20.5 -30", &mut world_map), "ok");
+    assert_eq!(probe(&mut mods, &mut world_map, "tp 10 20.5 -30"), "ok");
     let steve = &world_map.players[&1];
     let feet = steve.position - Vec3::Y * shared::players::PLAYER_HEIGHT / 2.0;
     assert!(feet.distance(Vec3::new(10.0, 20.5, -30.0)) < 1e-4, "{feet}");
-    assert_eq!(probe("tp 1e10 0 0", &mut world_map), "not teleported");
+    assert_eq!(
+        probe(&mut mods, &mut world_map, "tp 1e10 0 0"),
+        "not teleported"
+    );
 
-    assert_eq!(probe("health", &mut world_map), "20");
-    assert_eq!(probe("set-health 7", &mut world_map), "ok");
+    assert_eq!(probe(&mut mods, &mut world_map, "health"), "20");
+    assert_eq!(probe(&mut mods, &mut world_map, "set-health 7"), "ok");
     assert_eq!(world_map.players[&1].health, 7);
-    probe("set-health 99", &mut world_map);
-    assert_eq!(probe("health", &mut world_map), "20", "at most 20");
+    probe(&mut mods, &mut world_map, "set-health 99");
+    assert_eq!(
+        probe(&mut mods, &mut world_map, "health"),
+        "20",
+        "at most 20"
+    );
 
     world_map.players.get_mut(&1).unwrap().saturation = 5.0;
-    assert_eq!(probe("hunger 3", &mut world_map), "ok");
+    assert_eq!(probe(&mut mods, &mut world_map, "hunger 3"), "ok");
     assert_eq!(world_map.players[&1].food, 3);
     assert_eq!(world_map.players[&1].saturation, 3.0);
-    probe("hunger 300", &mut world_map);
+    probe(&mut mods, &mut world_map, "hunger 300");
     assert_eq!(world_map.players[&1].food, 20);
 
     world_map
@@ -1268,17 +1246,17 @@ fn a_mod_reads_and_changes_the_players() {
             item_type: ItemId::Stone.get_default_type(),
             nb: 5,
         });
-    assert_eq!(probe("clear", &mut world_map), "ok");
+    assert_eq!(probe(&mut mods, &mut world_map, "clear"), "ok");
     assert!(world_map.players[&1].inventory.inner.is_empty());
 
-    assert_eq!(probe("mode", &mut world_map), "survival");
-    assert_eq!(probe("mode adventure", &mut world_map), "ok");
+    assert_eq!(probe(&mut mods, &mut world_map, "mode"), "survival");
+    assert_eq!(probe(&mut mods, &mut world_map, "mode adventure"), "ok");
     assert_eq!(world_map.players[&1].game_mode, GameMode::Adventure);
-    assert_eq!(probe("mode", &mut world_map), "adventure");
+    assert_eq!(probe(&mut mods, &mut world_map, "mode"), "adventure");
 
-    assert_eq!(probe("spawn-at 5 6 7", &mut world_map), "ok");
+    assert_eq!(probe(&mut mods, &mut world_map, "spawn-at 5 6 7"), "ok");
     assert_eq!(world_map.mod_spawns[&1], Vec3::new(5.0, 6.0, 7.0));
-    probe("spawn-at none", &mut world_map);
+    probe(&mut mods, &mut world_map, "spawn-at none");
     assert!(world_map.mod_spawns.is_empty());
 
     // a team keeps its players from hurting each other; none, or an empty name, is no team
@@ -1286,27 +1264,33 @@ fn a_mod_reads_and_changes_the_players() {
         2,
         Player::new(2, "alex".into(), Vec3::ZERO, Default::default()),
     );
-    assert_eq!(probe("team", &mut world_map), "none");
-    assert_eq!(probe("team red", &mut world_map), "ok");
+    assert_eq!(probe(&mut mods, &mut world_map, "team"), "none");
+    assert_eq!(probe(&mut mods, &mut world_map, "team red"), "ok");
     assert_eq!(world_map.duels.team(1), Some("red"));
-    assert_eq!(probe("team", &mut world_map), "red");
+    assert_eq!(probe(&mut mods, &mut world_map, "team"), "red");
     assert!(world_map.duels.may_hurt(1, 2));
     world_map.duels.set_team(2, Some("red".into()));
     assert!(!world_map.duels.may_hurt(1, 2), "friendly fire");
     assert!(!world_map.duels.may_hurt(2, 1));
-    probe("team none", &mut world_map);
+    probe(&mut mods, &mut world_map, "team none");
     assert_eq!(world_map.duels.team(1), None);
     assert!(world_map.duels.may_hurt(1, 2));
     world_map.players.remove(&2);
 
     // a piece of armour goes on in its slot, and the one it replaces into the inventory
     let helmet = shared::players::armour::ArmourPiece::Helmet.slot();
-    assert_eq!(probe("equip iron_helmet", &mut world_map), "true");
+    assert_eq!(
+        probe(&mut mods, &mut world_map, "equip iron_helmet"),
+        "true"
+    );
     assert_eq!(
         world_map.players[&1].inventory.inner[&helmet].item_id,
         ItemId::IronHelmet
     );
-    assert_eq!(probe("equip leather_helmet", &mut world_map), "true");
+    assert_eq!(
+        probe(&mut mods, &mut world_map, "equip leather_helmet"),
+        "true"
+    );
     let inventory = &world_map.players[&1].inventory.inner;
     assert_eq!(inventory[&helmet].item_id, ItemId::LeatherHelmet);
     assert_eq!(
@@ -1316,9 +1300,13 @@ fn a_mod_reads_and_changes_the_players() {
             .count(),
         1
     );
-    assert_eq!(probe("equip stone", &mut world_map), "false", "no armour");
+    assert_eq!(
+        probe(&mut mods, &mut world_map, "equip stone"),
+        "false",
+        "no armour"
+    );
     // the wings go on the back, not in the chest slot
-    assert_eq!(probe("equip elytra", &mut world_map), "true");
+    assert_eq!(probe(&mut mods, &mut world_map, "equip elytra"), "true");
     let inventory = &world_map.players[&1].inventory;
     assert_eq!(
         inventory.wings(),
@@ -1327,10 +1315,13 @@ fn a_mod_reads_and_changes_the_players() {
     let chest = shared::players::armour::ArmourPiece::Chestplate.slot();
     assert!(!inventory.inner.contains_key(&chest));
     // the grapple in the active slot, the ice axes in a free passive slot, once
-    assert_eq!(probe("equip chain_grapple", &mut world_map), "true");
-    assert_eq!(probe("equip ice_axe", &mut world_map), "true");
     assert_eq!(
-        probe("equip ice_axe", &mut world_map),
+        probe(&mut mods, &mut world_map, "equip chain_grapple"),
+        "true"
+    );
+    assert_eq!(probe(&mut mods, &mut world_map, "equip ice_axe"), "true");
+    assert_eq!(
+        probe(&mut mods, &mut world_map, "equip ice_axe"),
         "true",
         "already worn"
     );
@@ -1351,20 +1342,28 @@ fn a_mod_reads_and_changes_the_players() {
         .inner
         .iter()
         .any(|(slot, stack)| *slot < 36 && stack.item_id == ItemId::IceAxe));
-    assert_eq!(probe("respawn", &mut world_map), "false", "alive");
+    assert_eq!(
+        probe(&mut mods, &mut world_map, "respawn"),
+        "false",
+        "alive"
+    );
 
     // 0 kills, as the void does; a dead player is left dead
-    assert_eq!(probe("set-health 0", &mut world_map), "ok");
+    assert_eq!(probe(&mut mods, &mut world_map, "set-health 0"), "ok");
     assert!(world_map.players[&1].is_dead());
-    probe("set-health 10", &mut world_map);
+    probe(&mut mods, &mut world_map, "set-health 10");
     assert!(world_map.players[&1].is_dead());
-    assert_eq!(probe("equip iron_helmet", &mut world_map), "false", "dead");
+    assert_eq!(
+        probe(&mut mods, &mut world_map, "equip iron_helmet"),
+        "false",
+        "dead"
+    );
 
     // a dead player brought back where it respawns, as by its click on Respawn
-    probe("spawn-at 5 6 7", &mut world_map);
+    probe(&mut mods, &mut world_map, "spawn-at 5 6 7");
     world_map.mod_events.queue.clear();
     world_map.mod_events.players = true;
-    assert_eq!(probe("respawn", &mut world_map), "true");
+    assert_eq!(probe(&mut mods, &mut world_map, "respawn"), "true");
     let steve = &world_map.players[&1];
     assert!(!steve.is_dead());
     assert_eq!(steve.health, 20);
@@ -1485,33 +1484,42 @@ fn an_item_of_a_mod_hands_its_right_clicks_to_it_until_its_cooldown() {
 #[test]
 fn a_mod_fills_and_copies_boxes_and_gives_effects_launches_and_zones() {
     let (_tmp, mut mods, mut world_map) = probe_and_world();
-    let mut probe = |line: &str, world_map: &mut ServerWorldMap| {
-        mods.run_command(&format!("probe {line}"), 1, world_map)
-            .expect("the probe runs")
-    };
 
-    assert_eq!(probe("world-fill 0 0 0 3 1 3 stone", &mut world_map), "32");
+    assert_eq!(
+        probe(&mut mods, &mut world_map, "world-fill 0 0 0 3 1 3 stone"),
+        "32"
+    );
     assert_eq!(
         block_at(&world_map, IVec3::new(3, 1, 3)),
         Some(BlockId::Stone)
     );
-    assert_eq!(probe("world-copy 0 0 0 3 1 3 10 0 0", &mut world_map), "32");
+    assert_eq!(
+        probe(&mut mods, &mut world_map, "world-copy 0 0 0 3 1 3 10 0 0"),
+        "32"
+    );
     assert_eq!(
         block_at(&world_map, IVec3::new(13, 1, 3)),
         Some(BlockId::Stone)
     );
     assert_eq!(
-        probe("world-fill 0 0 0 100 100 100 stone", &mut world_map),
+        probe(
+            &mut mods,
+            &mut world_map,
+            "world-fill 0 0 0 100 100 100 stone"
+        ),
         "0",
         "too big"
     );
-    assert_eq!(probe("world-fill 0 0 0 3 1 3 air", &mut world_map), "32");
+    assert_eq!(
+        probe(&mut mods, &mut world_map, "world-fill 0 0 0 3 1 3 air"),
+        "32"
+    );
     assert_eq!(block_at(&world_map, IVec3::ZERO), None);
 
-    probe("launch 0 12 0", &mut world_map);
+    probe(&mut mods, &mut world_map, "launch 0 12 0");
     assert_eq!(world_map.players[&1].velocity, Vec3::new(0.0, 12.0, 0.0));
-    probe("effect jump-boost 2 100", &mut world_map);
-    probe("effect swiftness 1 100", &mut world_map);
+    probe(&mut mods, &mut world_map, "effect jump-boost 2 100");
+    probe(&mut mods, &mut world_map, "effect swiftness 1 100");
     let effects = &world_map.players[&1].effects;
     assert_eq!(
         effects.level(shared::players::effects::EffectKind::JumpBoost),
@@ -1521,29 +1529,42 @@ fn a_mod_fills_and_copies_boxes_and_gives_effects_launches_and_zones() {
         effects.level(shared::players::effects::EffectKind::Swiftness),
         1
     );
-    probe("clear-effects", &mut world_map);
+    probe(&mut mods, &mut world_map, "clear-effects");
     assert!(world_map.players[&1].effects.is_empty());
 
     assert_eq!(
-        probe("zones 0 0 0 4 4 4 10 0 10 12 2 12", &mut world_map),
+        probe(
+            &mut mods,
+            &mut world_map,
+            "zones 0 0 0 4 4 4 10 0 10 12 2 12"
+        ),
         "ok"
     );
     let steve = &world_map.players[&1];
     assert!(steve.may_build_at(IVec3::new(11, 1, 11)));
     assert!(!steve.may_build_at(IVec3::new(5, 0, 0)));
-    probe("zones none", &mut world_map);
+    probe(&mut mods, &mut world_map, "zones none");
     assert!(world_map.players[&1].may_build_at(IVec3::new(5, 0, 0)));
 
-    assert_eq!(probe("set-slot 2 stone 10", &mut world_map), "true");
+    assert_eq!(
+        probe(&mut mods, &mut world_map, "set-slot 2 stone 10"),
+        "true"
+    );
     assert_eq!(world_map.players[&1].inventory.inner[&2].nb, 10);
-    probe("select-slot 2", &mut world_map);
+    probe(&mut mods, &mut world_map, "select-slot 2");
     assert_eq!(world_map.players[&1].hotbar_slot, 2);
     // the off hand, read back
-    assert_eq!(probe("off-hand", &mut world_map), "none");
-    assert_eq!(probe("set-slot 36 torch 3", &mut world_map), "true");
+    assert_eq!(probe(&mut mods, &mut world_map, "off-hand"), "none");
+    assert_eq!(
+        probe(&mut mods, &mut world_map, "set-slot 36 torch 3"),
+        "true"
+    );
     let torch = ItemId::Torch.index().to_string();
-    assert_eq!(probe("off-hand", &mut world_map), torch);
-    assert_eq!(probe("tp-facing 4 5 6 180 0", &mut world_map), "true");
+    assert_eq!(probe(&mut mods, &mut world_map, "off-hand"), torch);
+    assert_eq!(
+        probe(&mut mods, &mut world_map, "tp-facing 4 5 6 180 0"),
+        "true"
+    );
     let forward = world_map.players[&1].camera_transform.forward();
     assert!(forward.z > 0.99, "a yaw of 180 looks toward +z: {forward}");
 }
@@ -1636,8 +1657,6 @@ fn a_server_tells_the_mods_what_its_players_do() {
         update if update.health == 0 => Some(()),
         _ => None,
     });
-    // the updates from before the death
-    client.inbox.clear();
     client.send(ClientToServerMessage::Respawn);
     let back = client.wait_for_player("the respawn", |m| match m {
         update if update.health > 0 => Some(update.movement.position),
@@ -1758,29 +1777,6 @@ fn compact(request: &str) -> String {
 /// The account of the player of `probe_and_world`.
 const STEVE: uuid::Uuid = uuid::Uuid::from_u128(0x5735);
 
-/// `probe_and_world`, on a server of the official network, `instance`, whose hub is `url`; the
-/// player has its account.
-fn probe_on_network(
-    url: &str,
-    instance: NetworkInstance,
-) -> (tempfile::TempDir, Mods, ServerWorldMap) {
-    let (tmp, _, mut world_map) = probe_and_world();
-    let content = tmp.path().join("assets").join("content");
-    let link = RealmLink::new(url, uuid::Uuid::nil(), "s3cret".into());
-    let handle = NetworkHandle::new(link, instance, Duration::from_millis(20));
-    let mods = Mods::start_on_network(
-        Some(&content),
-        &[],
-        Some(handle),
-        Default::default(),
-        0,
-        &WorldGenSettings::default(),
-    )
-    .unwrap();
-    world_map.accounts.insert(1, STEVE);
-    (tmp, mods, world_map)
-}
-
 /// Hands the answers of the hub to the mods until what the probe heard holds `what`.
 fn wait_heard(
     mods: &mut Mods,
@@ -1807,18 +1803,14 @@ fn wait_heard(
 fn a_mod_of_the_network_queues_a_player_who_is_sent_and_reports_once() {
     let hub = network_hub();
     let (_tmp, mut mods, mut world_map) =
-        probe_on_network(&hub.url, NetworkInstance::Game("floor".into()));
+        probe_as_the_pack_of(&hub.url, NetworkInstance::Game("floor".into()));
     let mut transfers = PendingTransfers::with_tokens();
-    let mut probe = |line: &str, world_map: &mut ServerWorldMap| {
-        mods.run_command(&format!("probe {line}"), 1, world_map)
-            .expect("the probe runs")
-    };
-    assert_eq!(probe("net", &mut world_map), "game floor");
+    assert_eq!(probe(&mut mods, &mut world_map, "net"), "game floor");
 
     // The instance starts: the host asks again by itself, then sends the player
-    assert_eq!(probe("queue floor", &mut world_map), "ok");
+    assert_eq!(probe(&mut mods, &mut world_map, "queue floor"), "ok");
     assert_eq!(
-        probe("queue floor", &mut world_map),
+        probe(&mut mods, &mut world_map, "queue floor"),
         "a place was already asked for this player"
     );
     let heard = wait_heard(
@@ -1856,11 +1848,7 @@ fn a_mod_of_the_network_queues_a_player_who_is_sent_and_reports_once() {
     assert!(queued[0].contains(r#""game":"floor""#), "{}", queued[0]);
 
     // A full network is told as such, and the player may be queued again
-    let mut probe = |line: &str, world_map: &mut ServerWorldMap| {
-        mods.run_command(&format!("probe {line}"), 1, world_map)
-            .expect("the probe runs")
-    };
-    assert_eq!(probe("lobby", &mut world_map), "ok");
+    assert_eq!(probe(&mut mods, &mut world_map, "lobby"), "ok");
     wait_heard(
         &mut mods,
         &mut world_map,
@@ -1869,18 +1857,14 @@ fn a_mod_of_the_network_queues_a_player_who_is_sent_and_reports_once() {
     );
 
     // The phase, the results once, the profile and the catalogue
-    let mut probe = |line: &str, world_map: &mut ServerWorldMap| {
-        mods.run_command(&format!("probe {line}"), 1, world_map)
-            .expect("the probe runs")
-    };
-    assert_eq!(probe("phase playing", &mut world_map), "ok");
-    assert_eq!(probe("report", &mut world_map), "ok");
+    assert_eq!(probe(&mut mods, &mut world_map, "phase playing"), "ok");
+    assert_eq!(probe(&mut mods, &mut world_map, "report"), "ok");
     assert_eq!(
-        probe("report", &mut world_map),
+        probe(&mut mods, &mut world_map, "report"),
         "the results of this round were already reported"
     );
-    assert_eq!(probe("profile", &mut world_map), "ok");
-    assert_eq!(probe("games", &mut world_map), "ok");
+    assert_eq!(probe(&mut mods, &mut world_map, "profile"), "ok");
+    assert_eq!(probe(&mut mods, &mut world_map, "games"), "ok");
     wait_heard(
         &mut mods,
         &mut world_map,
@@ -1947,27 +1931,23 @@ fn the_network_is_unavailable_off_it_and_a_lobby_has_no_phase() {
 
     // nothing answers there: the requests are refused before they are sent
     let (_tmp, mut mods, mut world_map) =
-        probe_on_network("http://127.0.0.1:1", NetworkInstance::Lobby);
-    let mut probe = |line: &str, world_map: &mut ServerWorldMap| {
-        mods.run_command(&format!("probe {line}"), 1, world_map)
-            .expect("the probe runs")
-    };
-    assert_eq!(probe("net", &mut world_map), "lobby");
+        probe_as_the_pack_of("http://127.0.0.1:1", NetworkInstance::Lobby);
+    assert_eq!(probe(&mut mods, &mut world_map, "net"), "lobby");
     assert_eq!(
-        probe("phase playing", &mut world_map),
+        probe(&mut mods, &mut world_map, "phase playing"),
         "only a game instance has a phase"
     );
     assert_eq!(
-        probe("report", &mut world_map),
+        probe(&mut mods, &mut world_map, "report"),
         "only a game instance has results"
     );
     assert_eq!(
-        probe("queue Not-A-Game", &mut world_map),
+        probe(&mut mods, &mut world_map, "queue Not-A-Game"),
         "Not-A-Game is not the id of a game"
     );
     world_map.accounts.clear();
     assert_eq!(
-        probe("queue floor", &mut world_map),
+        probe(&mut mods, &mut world_map, "queue floor"),
         "the player 1 has no account of the hub"
     );
 }
@@ -2096,12 +2076,8 @@ fn a_ghost_is_kept_on_the_hub_and_loaded_back() {
         _ => (404, r#"{"error":"not_found","message":"No."}"#.into()),
     });
     let (_tmp, mut mods, mut world_map) =
-        probe_on_network(&hub.url, NetworkInstance::Game("course".into()));
+        probe_as_the_pack_of(&hub.url, NetworkInstance::Game("course".into()));
     let mut transfers = PendingTransfers::with_tokens();
-    let probe = |mods: &mut Mods, world_map: &mut ServerWorldMap, line: &str| {
-        mods.run_command(&format!("probe {line}"), 1, world_map)
-            .expect("the probe runs")
-    };
     assert_eq!(
         probe(&mut mods, &mut world_map, "ghost-load main"),
         "request 1"
@@ -2192,7 +2168,7 @@ fn a_ghost_is_kept_on_the_hub_and_loaded_back() {
     }
     // off a game instance, a ghost is not kept
     let (_tmp, mut mods, mut world_map) =
-        probe_on_network("http://127.0.0.1:1", NetworkInstance::Lobby);
+        probe_as_the_pack_of("http://127.0.0.1:1", NetworkInstance::Lobby);
     assert_eq!(
         probe(&mut mods, &mut world_map, "ghost-load main"),
         "only a game instance has ghosts"
@@ -2214,18 +2190,10 @@ fn a_shot_of_the_camera_is_sent_within_its_bounds_and_only_when_it_changed() {
     assert_eq!(client.ask("/probe shot lost"), "ok");
     assert_eq!(client.ask("/probe shot -"), "ok");
     assert_eq!(client.ask("/probe shot players 3 4"), "ok");
-    assert_eq!(client.ask("/probe actionbar done"), "ok");
-    client.wait_for("the action bar", |m| match m {
-        ServerToClientMessage::ModActionBar { text } => Some(text.clone()),
+    client.wait_shown();
+    let sent = client.take_all(|m| match m {
+        ServerToClientMessage::CameraShot(shot) => Some(shot.clone()),
         _ => None,
-    });
-    let mut sent = Vec::new();
-    client.inbox.retain(|m| match m {
-        ServerToClientMessage::CameraShot(shot) => {
-            sent.push(shot.clone());
-            false
-        }
-        _ => true,
     });
     assert_eq!(sent.len(), 4, "{sent:?}");
     let orbit = sent[0].as_ref().unwrap();
@@ -2252,10 +2220,6 @@ fn a_shot_of_the_camera_is_sent_within_its_bounds_and_only_when_it_changed() {
 #[test]
 fn a_mod_replays_a_moment_with_the_player_whole_and_the_world_as_it_was() {
     let (_tmp, mut mods, mut world_map) = probe_and_world();
-    let probe = |mods: &mut Mods, world_map: &mut ServerWorldMap, line: &str| {
-        mods.run_command(&format!("probe {line}"), 1, world_map)
-            .expect("the probe runs")
-    };
     let floor = IVec3::new(1, 1, 3);
     let stone = BlockData::new(BlockId::Stone, BlockDirection::Front);
     world_map.chunks.set_block(floor, stone);
@@ -2331,18 +2295,10 @@ fn a_shop_is_sent_within_its_bounds_when_it_opens_or_changed() {
     assert_eq!(client.ask("/probe shop-update buy 1 2"), "ok");
     assert_eq!(client.ask("/probe shop Buy! 1 2"), "ok");
     assert_eq!(client.ask("/probe shop -"), "ok");
-    assert_eq!(client.ask("/probe actionbar done"), "ok");
-    client.wait_for("the action bar", |m| match m {
-        ServerToClientMessage::ModActionBar { text } => Some(text.clone()),
+    client.wait_shown();
+    let sent = client.take_all(|m| match m {
+        ServerToClientMessage::Shop(shop) => Some(shop.clone()),
         _ => None,
-    });
-    let mut sent = Vec::new();
-    client.inbox.retain(|m| match m {
-        ServerToClientMessage::Shop(shop) => {
-            sent.push(shop.clone());
-            false
-        }
-        _ => true,
     });
     assert_eq!(sent.len(), 4, "{sent:?}");
     for opened in &sent[..2] {
@@ -2411,10 +2367,6 @@ fn enchant_puts_an_enchantment_on_every_stack_that_can_carry_it() {
 #[test]
 fn a_mod_records_the_last_ticks_of_a_player_and_plays_them_in_slow_motion() {
     let (_tmp, mut mods, mut world_map) = probe_and_world();
-    let probe = |mods: &mut Mods, world_map: &mut ServerWorldMap, line: &str| {
-        mods.run_command(&format!("probe {line}"), 1, world_map)
-            .expect("the probe runs")
-    };
     assert_eq!(probe(&mut mods, &mut world_map, "record-last 10"), "true");
     for tick in 0..30 {
         world_map.players.get_mut(&1).unwrap().position.x = 1.5 + tick as f32 * 0.25;
@@ -2464,14 +2416,15 @@ fn a_mod_records_the_last_ticks_of_a_player_and_plays_them_in_slow_motion() {
     );
 }
 
-/// A server of the network, `instance`, whose own pack is the probe, its player with its account.
+/// A server of the network, `instance`, whose hub is `url` and own pack the probe, its player with
+/// its account.
 fn probe_as_the_pack_of(
-    hub: &testing::FakeHub,
+    url: &str,
     instance: NetworkInstance,
 ) -> (tempfile::TempDir, Mods, ServerWorldMap) {
     let (tmp, _, mut world_map) = probe_and_world();
     let probe = tmp.path().join("assets/content/probe");
-    let link = RealmLink::new(&hub.url, uuid::Uuid::nil(), "s3cret".into());
+    let link = RealmLink::new(url, uuid::Uuid::nil(), "s3cret".into());
     let mods = Mods::start_on_network(
         None,
         &[("probe".to_string(), probe)],
@@ -2511,7 +2464,7 @@ fn the_players_of_a_game_whose_mod_traps_go_to_a_lobby() {
         _ => (404, r#"{"error":"not_found","message":"No."}"#.into()),
     });
     let (_tmp, mut mods, mut world_map) =
-        probe_as_the_pack_of(&hub, NetworkInstance::Game("floor".into()));
+        probe_as_the_pack_of(&hub.url, NetworkInstance::Game("floor".into()));
     let mut transfers = PendingTransfers::with_tokens();
     mods.rescue(&mut world_map);
     assert!(hub.requests("POST /v1/network/lobby").is_empty(), "it runs");
@@ -2540,7 +2493,7 @@ fn the_players_of_a_game_whose_mod_traps_go_to_a_lobby() {
 #[test]
 fn the_mod_of_a_lobby_that_traps_starts_again_a_few_times_at_most() {
     let hub = network_hub();
-    let (_tmp, mut mods, mut world_map) = probe_as_the_pack_of(&hub, NetworkInstance::Lobby);
+    let (_tmp, mut mods, mut world_map) = probe_as_the_pack_of(&hub.url, NetworkInstance::Lobby);
     let mob = mods.run_command("probe spawn", 1, &mut world_map);
     let bot = server::bots::spawn(&mut world_map, "Bot 1", Vec3::new(1.5, 2.0, 1.5)).unwrap();
     assert!(!world_map.mobs.is_empty(), "{mob:?}");
