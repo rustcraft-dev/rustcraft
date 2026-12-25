@@ -6,16 +6,13 @@
 mod animals;
 mod combat;
 mod commands;
-mod controls;
 mod depths;
 mod ember_mother;
 mod farming;
-mod first_day;
 mod fishing;
 mod game_modes;
 mod giants;
 mod health;
-mod multiplayer;
 mod ores;
 mod progression;
 mod structures;
@@ -40,16 +37,13 @@ pub fn expand(name: &str, args: &[String], language: &str) -> Result<Vec<Block>,
         "animals" => animals::table(&t),
         "combat" => combat::table(&t),
         "commands" => commands::table(&t),
-        "controls" => controls::table(&t),
         "depths" => depths::table(&t),
         "ember-mother" => ember_mother::table(&t),
         "farming" => farming::table(&t),
-        "first-day" => first_day::table(&t),
         "fishing" => fishing::table(&t),
         "game-modes" => game_modes::table(&t),
         "giants" => giants::table(&t),
         "health" => health::table(&t),
-        "multiplayer" => multiplayer::table(&t),
         "ores" => ores::table(&t),
         "progression" => progression::table(&t),
         "structures" => structures::table(&t),

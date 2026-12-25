@@ -1,5 +1,6 @@
 //! The tables of the guide `farming`.
 
+use super::ores::range;
 use super::{item, words, Table};
 use crate::markup::Block;
 use shared::constants::{CHUNK_SIZE, TICKS_PER_SECOND};
@@ -58,13 +59,8 @@ pub fn table(t: &Table) -> Result<Vec<Block>, String> {
                 .map(|&seed| {
                     let (stages, ripe) = growth(seed)?;
                     let counts = ripe.get_drop_table().into_iter().map(|(_, _, n)| n);
-                    let (min, max) =
-                        counts.fold((u32::MAX, 0), |(lo, hi), n| (lo.min(n), hi.max(n)));
-                    let harvest = if min == max {
-                        min.to_string()
-                    } else {
-                        format!("{min}-{max}")
-                    };
+                    let harvest =
+                        range(counts.fold((u32::MAX, 0), |(lo, hi), n| (lo.min(n), hi.max(n))));
                     let time = f64::from(stages) * stage_minutes();
                     Ok(vec![
                         item(seed, 1),

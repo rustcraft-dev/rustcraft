@@ -1,8 +1,9 @@
 //! The tables of the guide `progression`.
 
+use super::combat::{piece as suit_piece, MATERIALS};
 use super::{item, words, Table};
 use crate::markup::{Block, Line, Target};
-use shared::players::armour::{Armour, ArmourMaterial, ArmourPiece, ABSORBED_PER_POINT};
+use shared::players::armour::{Armour, ArmourPiece, ABSORBED_PER_POINT};
 use shared::players::progress::Achievement;
 use shared::world::{recipes_for, Ingredient, ItemId, ItemTag, ToolKind, ToolTier};
 
@@ -14,13 +15,6 @@ const TIERS: [ToolTier; 6] = [
     ToolTier::Iron,
     ToolTier::Diamond,
     ToolTier::Gold,
-];
-
-const MATERIALS: [ArmourMaterial; 4] = [
-    ArmourMaterial::Leather,
-    ArmourMaterial::Bronze,
-    ArmourMaterial::Iron,
-    ArmourMaterial::Diamond,
 ];
 
 pub fn table(t: &Table) -> Result<Vec<Block>, String> {
@@ -59,9 +53,7 @@ pub fn table(t: &Table) -> Result<Vec<Block>, String> {
                     let mut points = 0;
                     for piece in ArmourPiece::ALL {
                         let armour = Armour { piece, material };
-                        let id = ItemId::all()
-                            .find(|id| id.armour() == Some(armour))
-                            .ok_or_else(|| format!("no {material:?} {piece:?}"))?;
+                        let id = suit_piece(material, piece)?;
                         points += armour.points();
                         let template = t.arg(
                             if armour.points() > 1 { 12 } else { 11 },

@@ -41,7 +41,7 @@ fn scattering(ore: ItemId, underground: Underground) -> Result<&'static Ore, Str
 }
 
 /// `1-4`, or `1` when both ends are the same.
-fn range((least, most): (u64, u64)) -> String {
+pub(super) fn range<T: PartialEq + std::fmt::Display>((least, most): (T, T)) -> String {
     if least == most {
         least.to_string()
     } else {

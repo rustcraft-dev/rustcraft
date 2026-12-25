@@ -1,5 +1,6 @@
 //! The tables of the guide `structures`.
 
+use super::ores::range;
 use super::{item, table as grid, words, Table};
 use crate::markup::{inline, Block, Line, Span, Target};
 use shared::world::structure_loot::{self, LootEntry};
@@ -64,15 +65,10 @@ fn loot_table(t: &Table, loot: &[LootEntry]) -> Result<Vec<Block>, String> {
     let rows = loot
         .iter()
         .map(|&(id, chance, fewest, most)| {
-            let count = if fewest == most {
-                fewest.to_string()
-            } else {
-                format!("{fewest}-{most}")
-            };
             vec![
                 item(id, 1),
                 words(t.percent(f64::from(chance))),
-                words(count),
+                words(range((fewest, most))),
             ]
         })
         .collect();

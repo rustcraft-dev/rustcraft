@@ -203,11 +203,9 @@ pub fn parse(source: &str) -> Result<Vec<Block>, MarkupError> {
             });
             continue;
         }
-        if let Some(ordered) = item_marker(line).map(|(o, _)| o) {
+        if let Some((ordered, first)) = item_marker(line) {
             let mut items = Vec::new();
-            let mut current = item_marker(line)
-                .map(|(_, t)| t.to_string())
-                .unwrap_or_default();
+            let mut current = first.to_string();
             let mut start = n;
             while let Some(&(m, next)) = lines.peek() {
                 let next = next.trim();

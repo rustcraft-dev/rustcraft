@@ -31,7 +31,7 @@ const MELEE: [ItemId; 17] = [
 ];
 
 /// The materials of the suits, from the softest; the guide names them in this order.
-const MATERIALS: [ArmourMaterial; 4] = [
+pub(super) const MATERIALS: [ArmourMaterial; 4] = [
     ArmourMaterial::Leather,
     ArmourMaterial::Bronze,
     ArmourMaterial::Iron,
@@ -87,7 +87,7 @@ fn melee(t: &Table) -> Result<Vec<Block>, String> {
 }
 
 /// The armour item of `material` for `piece`.
-fn piece(material: ArmourMaterial, piece: ArmourPiece) -> Result<ItemId, String> {
+pub(super) fn piece(material: ArmourMaterial, piece: ArmourPiece) -> Result<ItemId, String> {
     ItemId::all()
         .find(|id| id.armour() == Some(Armour { piece, material }))
         .ok_or_else(|| format!("no {material:?} {piece:?}"))

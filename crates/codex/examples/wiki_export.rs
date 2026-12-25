@@ -18,17 +18,9 @@ use shared::world::fishing::CatchKind;
 use shared::world::trade::{offers, Goods};
 use shared::world::{
     fuel_ticks, recipes, repair_material, smelting_result, Biomes, BlockId, Enchantment,
-    Ingredient, ItemCategory, ItemId, ItemType, LootCount, MobKind, ToolKind, COOK_TICKS,
+    Ingredient, ItemId, ItemType, LootCount, MobKind, ToolKind, COOK_TICKS,
 };
 use shared::TICKS_PER_SECOND;
-
-const TOOL_KINDS: [ToolKind; 5] = [
-    ToolKind::Pickaxe,
-    ToolKind::Axe,
-    ToolKind::Shovel,
-    ToolKind::Hoe,
-    ToolKind::Sword,
-];
 
 fn main() {
     let out = std::env::args()
@@ -103,7 +95,7 @@ fn main() {
                 "id": key,
                 "slug": id.name(),
                 "name": name,
-                "category": category(id.category()),
+                "category": id.category().name(),
                 "icon": icon,
                 // A block with its own top, drawn on the cube of the icon
                 "iconTop": (icon.as_deref().is_some_and(|i| i.starts_with("blocks/")) && has("blocks", &top))
@@ -160,7 +152,7 @@ fn main() {
                 "hardness": id.get_hardness(),
                 "breakTime": id.break_hits(None, 1),
                 "requiredTool": id.get_required_tool().map(|t| json!({ "kind": format!("{:?}", t.kind), "level": t.level })),
-                "fasterWith": TOOL_KINDS.iter().filter(|k| id.is_mined_faster_by(**k)).map(|k| format!("{k:?}")).collect::<Vec<_>>(),
+                "fasterWith": ToolKind::ALL.iter().filter(|k| id.is_mined_faster_by(**k)).map(|k| format!("{k:?}")).collect::<Vec<_>>(),
                 "drops": drops,
                 "light": id.light_emission(),
                 "container": id.is_container(),
@@ -382,7 +374,7 @@ fn main() {
         })
         .collect();
 
-    let game = json!({
+    let mut game = json!({
         "ticksPerSecond": TICKS_PER_SECOND,
         "cookSeconds": seconds(COOK_TICKS as u32),
         "distillSeconds": seconds(alchemy::DISTILL_TICKS as u32),
@@ -402,7 +394,6 @@ fn main() {
         "fishing": fishing,
         "guides": guides,
     });
-    let mut game = game;
     name_links(&mut game, "en");
     std::fs::write(&out, serde_json::to_string_pretty(&game).unwrap() + "\n")
         .unwrap_or_else(|e| panic!("cannot write {out}: {e}"));
@@ -420,8 +411,7 @@ fn name_links(value: &mut Value, language: &str) {
                     map.insert("text".into(), Value::String(name));
                 }
             }
-            for (key, child) in map.iter_mut() {
-                let language = if key == "fr" { "fr" } else { language };
+            for child in map.values_mut() {
                 name_links(child, language);
             }
         }
@@ -481,10 +471,6 @@ fn ingredient(ingredient: Ingredient) -> String {
         Ingredient::Item(item) => format!("{item:?}"),
         Ingredient::Tag(tag) => format!("#{tag:?}"),
     }
-}
-
-fn category(category: ItemCategory) -> &'static str {
-    category.name()
 }
 
 /// The texts of a language file: a map of keys to texts, in RON.
