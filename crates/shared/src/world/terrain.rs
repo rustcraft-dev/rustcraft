@@ -336,18 +336,6 @@ impl WorldGenSettings {
         }
     }
 
-    /// The settings of a world of the single-file formats: the default type, shallow, its
-    /// great structures to be measured, of the Classic biomes.
-    pub fn single_file() -> Self {
-        Self {
-            deep: false,
-            great_structures: None,
-            biomes: BiomeSet::legacy(),
-            round: false,
-            ..Self::default()
-        }
-    }
-
     /// The sheets of the Earth, where it is round: never in the void, whose maps are flat.
     pub fn land(&self) -> Option<crate::world::Sheets> {
         (self.round && self.preset != WorldPreset::Void).then(crate::world::Sheets::earth)
@@ -2972,7 +2960,6 @@ mod tests {
             ron::from_str("(preset: Default, villages: true, dungeons: true, deep: true)").unwrap();
         assert_eq!(before.biomes, BiomeSet::Classic);
         assert_eq!(WorldGenSettings::legacy().biomes, BiomeSet::Classic);
-        assert_eq!(WorldGenSettings::single_file().biomes, BiomeSet::Classic);
         let new = WorldGenSettings::default();
         assert_eq!(new.biomes, BiomeSet::Atlas);
         let saved = ron::to_string(&new).unwrap();

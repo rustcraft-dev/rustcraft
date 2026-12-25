@@ -64,7 +64,7 @@ impl From<SingleFileWorld> for WorldData {
             map: world.map,
             ..WorldMeta {
                 format_version: 0,
-                generation: WorldGenSettings::single_file(),
+                generation: WorldGenSettings::legacy(),
                 ..WorldMeta::new(world.name, world.seed, world.time, world.mobs)
             }
             .into()

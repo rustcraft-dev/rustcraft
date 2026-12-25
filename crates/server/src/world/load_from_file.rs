@@ -1527,6 +1527,20 @@ mod tests {
         assert_eq!(file_names(&world_dir_of(&tmp)), ["players", "world.ron"]);
     }
 
+    /// The bug caught: villages and dungeons cut by the chunks the world already holds.
+    #[test]
+    fn a_single_file_world_gets_no_village_nor_dungeon_once_converted() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (saved, _) = sample_world();
+        let paths = write_world_file(&tmp, &dense_single_file(&saved));
+
+        load_world_data(WORLD, &paths).unwrap();
+
+        let converted = load_world_data(WORLD, &paths).unwrap().meta.generation;
+        assert!(!converted.villages);
+        assert!(!converted.dungeons);
+    }
+
     #[test]
     fn a_single_file_world_is_converted_to_the_current_layout() {
         let tmp = tempfile::tempdir().unwrap();
