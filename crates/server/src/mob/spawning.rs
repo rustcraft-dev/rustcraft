@@ -59,7 +59,8 @@ pub fn player_cap(tier: Option<DepthTier>) -> usize {
 /// far from every player and gives each player a spawn attempt, up to
 /// twice as many in the deep tiers.
 ///
-/// Without `WorldRules::mob_spawning`, none spawns; a peaceful world still loses its hostiles.
+/// Without `WorldRules::mob_spawning`, none spawns; a peaceful world still loses its hostiles, and
+/// a Stumpling that was burrowing still goes.
 pub fn hostile_spawning_system(
     mut world_map: ResMut<ServerWorldMap>,
     time: Res<ServerTime>,
@@ -68,6 +69,8 @@ pub fn hostile_spawning_system(
     shared::perf_scope!("server.mobs.spawning");
     let spawning = crate::world::rules::rules_of(rules.as_deref()).mob_spawning;
     if !spawning && world_map.difficulty.has_hostiles() {
+        let map = &mut *world_map;
+        remove_burrowed(&mut map.mobs, &map.awake_mobs);
         return;
     }
     spawning_tick(&mut world_map, time.0, &mut shared::dice::rng());
@@ -122,16 +125,8 @@ fn spawning_tick(world_map: &mut ServerWorldMap, tick: u64, rng: &mut impl Rng) 
     }
 }
 
-/// Removes the Stumplings that burrowed all the way (`MobAction::Burrow` with no ticks left),
-/// and, by day where they are (`night_at` false), starts the others burrowing
-/// (`hostile::BURROW_TICKS`). Only the awake ones (`AwakeMobs`): a sleeping one is far from every
-/// player, where the hostiles are despawned.
-fn burrow_at_dawn(
-    mobs: &mut HashMap<MobId, ServerMob>,
-    awake: &AwakeMobs,
-    changed: &mut HashSet<MobId>,
-    night_at: impl Fn(Vec3) -> bool,
-) {
+/// Removes the Stumplings that burrowed all the way (`MobAction::Burrow` with no ticks left).
+fn remove_burrowed(mobs: &mut HashMap<MobId, ServerMob>, awake: &AwakeMobs) {
     let burrowed: Vec<MobId> = awake
         .iter(mobs)
         .filter(|(_, mob)| mob.action == MobAction::Burrow && mob.action_ticks == 0)
@@ -140,6 +135,18 @@ fn burrow_at_dawn(
     for id in burrowed {
         mobs.remove(&id);
     }
+}
+
+/// Removes the Stumplings that burrowed all the way (`remove_burrowed`), and, by day where they are (`night_at` false), starts the others burrowing
+/// (`hostile::BURROW_TICKS`). Only the awake ones (`AwakeMobs`): a sleeping one is far from every
+/// player, where the hostiles are despawned.
+fn burrow_at_dawn(
+    mobs: &mut HashMap<MobId, ServerMob>,
+    awake: &AwakeMobs,
+    changed: &mut HashSet<MobId>,
+    night_at: impl Fn(Vec3) -> bool,
+) {
+    remove_burrowed(mobs, awake);
     awake.for_each_mut(mobs, |id, mob| {
         if mob.kind == MobKind::Stumpling
             && mob.action != MobAction::Burrow
@@ -629,6 +636,29 @@ mod tests {
             map = run(map, i * SPAWN_INTERVAL_TICKS);
         }
         assert_eq!(map.mobs.len(), 1);
+    }
+
+    #[test]
+    fn a_stumpling_in_the_ground_goes_even_once_nothing_spawns() {
+        let mut map = ServerWorldMap::default();
+        let burrowed = ServerMob {
+            action: MobAction::Burrow,
+            action_ticks: 0,
+            ..ServerMob::new(MobKind::Stumpling, Vec3::ZERO)
+        };
+        map.mobs.insert(1, burrowed);
+        map.mobs
+            .insert(2, ServerMob::new(MobKind::Gnawer, Vec3::ZERO));
+        let mut world = World::new();
+        world.insert_resource(map);
+        world.insert_resource(ServerTime(MIDNIGHT_IN_DAY));
+        world.insert_resource(shared::world::WorldRules {
+            mob_spawning: false,
+            ..Default::default()
+        });
+        world.run_system_once(hostile_spawning_system).unwrap();
+        let mobs = &world.resource::<ServerWorldMap>().mobs;
+        assert!(!mobs.contains_key(&1) && mobs.contains_key(&2));
     }
 
     #[test]

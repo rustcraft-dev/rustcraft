@@ -13,7 +13,7 @@
 //! left, no victory told) or sent away (`mobs.remove`) she is gone, nothing saved. Her bar is
 //! the mod's to show (`client.set-boss-bar`).
 
-use bevy::platform::collections::{HashMap, HashSet};
+use bevy::platform::collections::HashSet;
 use std::collections::VecDeque;
 use std::f32::consts::TAU;
 
@@ -32,6 +32,7 @@ use shared::world::{
 };
 use shared::CHUNK_SIZE;
 
+use super::bars::BarOf;
 use super::cinder::ember;
 use super::hostile::ATTACK_SHOW_TICKS;
 use crate::network::extensions::SendGameMessageExtension;
@@ -88,8 +89,6 @@ pub struct Boss {
     fires: VecDeque<IVec3>,
     /// The chunks of the lake whose lava turned to obsidian since she was beaten, or the load.
     cooled: HashSet<IVec3>,
-    /// The bar each player was last told of.
-    told: HashMap<PlayerId, BossBar>,
     /// The middle block of the ground where a mod summoned her ([`summon`]), while she is there.
     summoned: Option<IVec3>,
     /// The Cinderlings she called, summoned: the only ones that go with her, the others being
@@ -264,13 +263,8 @@ fn step(
 
 /// Forgets the Ember Mother summoned, gone: her bar, where the engine showed it, goes too.
 fn forget(map: &mut ServerWorldMap, messages: &mut Vec<(PlayerId, ServerToClientMessage)>) {
-    let shown = std::mem::take(&mut map.boss).told;
-    messages.extend(
-        shown
-            .into_keys()
-            .filter(|id| map.players.contains_key(id))
-            .map(|id| (id, ServerToClientMessage::BossBar(None))),
-    );
+    map.boss = Boss::default();
+    messages.extend(map.fight_bars.tell(BarOf::Mother, &map.players, |_| None));
 }
 
 /// Where she sleeps.
@@ -399,29 +393,18 @@ fn tell(
     centre: IVec3,
     messages: &mut Vec<(PlayerId, ServerToClientMessage)>,
 ) {
-    let Boss {
-        awake, id, told, ..
-    } = &mut map.boss;
-    let mother = id.filter(|_| *awake).and_then(|id| map.mobs.get(&id));
-    let bar = mother.map(|mother| BossBar {
+    let id = map.boss.id.filter(|_| map.boss.awake);
+    let bar = id.and_then(|id| map.mobs.get(&id)).map(|mother| BossBar {
         kind: mother.kind,
         health: mother.max_health().saturating_sub(mother.damage),
         max_health: mother.max_health(),
         size: None,
     });
-    told.retain(|id, _| map.players.contains_key(id));
-    for player in map.players.values() {
+    messages.extend(map.fight_bars.tell(BarOf::Mother, &map.players, |player| {
         let towards = heart(centre) - player.position;
         let nearer = player.position + towards.clamp_length_max(BAR_MARGIN);
-        let shown = bar.filter(|_| holds(centre, nearer));
-        if told.get(&player.id).copied() != shown {
-            messages.push((player.id, ServerToClientMessage::BossBar(shown)));
-            match shown {
-                Some(bar) => told.insert(player.id, bar),
-                None => told.remove(&player.id),
-            };
-        }
-    }
+        bar.filter(|_| holds(centre, nearer))
+    }));
 }
 
 /// One tick of her, alive.
@@ -814,7 +797,7 @@ mod tests {
         assert_eq!(mother(&mut map).position, bed(CENTRE));
         assert_eq!(count(&map, MobKind::Cinderling), 0);
         // asleep, the clients are shown no bar
-        assert!(map.boss.told.is_empty());
+        assert!(map.fight_bars.told.is_empty());
     }
 
     #[test]
@@ -1006,7 +989,7 @@ mod tests {
         assert!(hatch(&mut map, false, 1, heart(CENTRE)).is_none());
         run(&mut map, 600);
         let id = map.boss.id.expect("hatched");
-        assert!(!map.boss.told.is_empty(), "her bar shows");
+        assert!(!map.fight_bars.told.is_empty(), "her bar shows");
         map.mobs.remove(&id);
         assert!(bar_goes(&run(&mut map, 1)));
     }

@@ -136,6 +136,8 @@ pub struct ServerWorldMap {
     pub game_mode: GameMode,
     /// The Ember Mother and her fight.
     pub boss: Boss,
+    /// The bar of the fights at each player (`mob::bars`).
+    pub fight_bars: crate::mob::bars::FightBars,
     /// The guardians of the structures, and those beaten (`mob::guardians`).
     pub guardians: crate::mob::guardians::Guardians,
     /// The paper maps, and what the players were sent of them and of their waypoints.

@@ -947,6 +947,7 @@ pub(crate) fn load_world(
         game_mode: world_data.game_mode,
         boss: crate::mob::boss::Boss::saved(world_data.boss_defeated),
         guardians: crate::mob::guardians::Guardians::saved(world_data.guardians_defeated),
+        fight_bars: Default::default(),
         paper_maps: Default::default(),
         photos: Default::default(),
         fishing: Default::default(),

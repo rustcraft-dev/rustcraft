@@ -54,10 +54,10 @@ pub fn cell_at(chunks: &ChunkMap, pos: IVec3) -> Cell {
     let Some(block) = chunks.get_block(pos) else {
         return Cell::Open;
     };
+    if let Some(open) = door_state(block.id) {
+        return Cell::Door { open };
+    }
     match block.id {
-        id if id.door().is_some() => Cell::Door {
-            open: is_open_door(id),
-        },
         id if id.is_tall() => Cell::Tall,
         BlockId::Fire | BlockId::Lava => Cell::Hazard,
         id if id.get_visibility() == BlockTransparency::Liquid => Cell::Hazard,
@@ -66,14 +66,13 @@ pub fn cell_at(chunks: &ChunkMap, pos: IVec3) -> Cell {
     }
 }
 
-/// Whether `id` is a half of an open door, of any wood.
-fn is_open_door(id: BlockId) -> bool {
-    matches!(id.form(), Some(Form::Door { open: true, .. }))
-}
-
-/// Whether `id` is a half of a shut door, of any wood.
-fn is_shut_door(id: BlockId) -> bool {
-    id.door().is_some() && !is_open_door(id)
+/// Whether `id` is a half of an open door, or of a shut one that a hand opens. A shut one that only
+/// the signal opens (the vaults' of the great structures) is a wall.
+fn door_state(id: BlockId) -> Option<bool> {
+    match id.form()? {
+        Form::Door { open, .. } if open || id.is_usable() => Some(open),
+        _ => None,
+    }
 }
 
 /// How a walker goes about.
@@ -117,21 +116,17 @@ impl Default for Pathing {
 
 /// Opens each closed door of `doors`, with its other half.
 pub fn open_doors(chunks: &mut ChunkMap, doors: &[IVec3]) {
+    let shut = |chunks: &ChunkMap, at: IVec3| {
+        let block = chunks.get_block(at).copied();
+        block.filter(|block| door_state(block.id) == Some(false))
+    };
     for &pos in doors {
-        let Some(block) = chunks.get_block(pos).copied() else {
+        let Some((_, step)) = shut(chunks, pos).and_then(|block| block.id.door()) else {
             continue;
         };
-        if !is_shut_door(block.id) {
-            continue;
-        }
-        let Some((opened, step)) = block.id.door() else {
-            continue;
-        };
-        chunks.set_block(pos, shared::world::BlockData::new(opened, block.direction));
-        let other = pos + step;
-        if let Some(half) = chunks.get_block(other).copied() {
-            if let (true, Some((opened, _))) = (is_shut_door(half.id), half.id.door()) {
-                chunks.set_block(other, shared::world::BlockData::new(opened, half.direction));
+        for half in [pos, pos + step] {
+            if let Some(opened) = shut(chunks, half).and_then(|block| block.door_turned()) {
+                chunks.set_block(half, opened);
             }
         }
     }
@@ -540,5 +535,36 @@ mod tests {
             chunks.get_block(at(0) + IVec3::Y).unwrap().id,
             BlockId::OpenSpruceDoorTop
         );
+    }
+
+    #[test]
+    fn a_door_opened_by_a_walker_keeps_its_hinge_and_one_only_the_signal_opens_stays_shut() {
+        use shared::world::{signal::state, BlockData, BlockDirection};
+        let mut chunks = ChunkMap::with_loaded_region(IVec3::splat(-16), IVec3::splat(15));
+        let vault = |name| shared::content::content().block_named(name).unwrap();
+        let (hinged, vaulted) = (IVec3::new(0, 1, 0), IVec3::new(4, 1, 0));
+        for (at, lower, upper) in [
+            (hinged, BlockId::Door, BlockId::DoorTop),
+            (vaulted, vault("vault_door"), vault("vault_door_top")),
+        ] {
+            for (at, id) in [(at, lower), (at + IVec3::Y, upper)] {
+                let door = BlockData {
+                    level: state::HINGE_RIGHT,
+                    ..BlockData::new(id, BlockDirection::Front)
+                };
+                chunks.set_block(at, door);
+            }
+        }
+        let before = chunks.clone();
+        open_doors(&mut chunks, &[hinged, vaulted]);
+        for at in [hinged, hinged + IVec3::Y] {
+            assert_eq!(cell_at(&chunks, at), Cell::Door { open: true });
+            let shut_again = chunks.get_block(at).unwrap().door_turned();
+            assert_eq!(shut_again.as_ref(), before.get_block(at));
+        }
+        for at in [vaulted, vaulted + IVec3::Y] {
+            assert_eq!(cell_at(&chunks, at), Cell::Solid);
+            assert_eq!(chunks.get_block(at), before.get_block(at));
+        }
     }
 }

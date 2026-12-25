@@ -1,4 +1,5 @@
 pub mod arrow;
+pub mod bars;
 pub mod behavior;
 pub mod bestiary;
 pub mod birth;

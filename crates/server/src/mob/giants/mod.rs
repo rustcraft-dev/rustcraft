@@ -44,6 +44,7 @@ use shared::world::{
 use shared::CHUNK_SIZE;
 
 use crate::edges::bring;
+use crate::mob::bars::BarOf;
 use crate::network::extensions::SendGameMessageExtension;
 use crate::world::data::ServerWorldMap;
 use crate::world::explosion::{explode, Blast};
@@ -64,7 +65,7 @@ pub fn view_distance(render_distance: i32, size: f32) -> f32 {
 }
 
 /// What the giants leave to the rest of the world from one tick to the next: the quakes to send,
-/// the cells to crush, their fights, the boulders in flight and the bars shown.
+/// the cells to crush, their fights and the boulders in flight.
 #[derive(Default)]
 pub struct GiantWorld {
     /// The quakes since the last broadcast (`broadcast_quakes_system`).
@@ -74,8 +75,6 @@ pub struct GiantWorld {
     fights: HashMap<MobId, Fight>,
     /// The boulders the titans threw, in flight.
     boulders: Vec<MobId>,
-    /// What each player was last told its bar shows (`tell`).
-    told: HashMap<PlayerId, BossBar>,
     /// What each whale does (`whale`): not saved, a whale loaded starts cruising.
     whales: HashMap<MobId, whale::Mind>,
 }
@@ -786,11 +785,8 @@ fn tell(map: &mut ServerWorldMap) -> Vec<(PlayerId, ServerToClientMessage)> {
                 && matches!(mob.target, MobTarget::Player(_))
         })
         .collect();
-    let told = &mut map.giants.told;
-    told.retain(|id, _| map.players.contains_key(id));
-    let mut messages = Vec::new();
-    for player in map.players.values() {
-        let shown = fighting
+    (map.fight_bars).tell(BarOf::Giant, &map.players, |player| {
+        fighting
             .iter()
             .filter_map(|mob| {
                 let size = mob.giant.as_ref()?.size;
@@ -803,16 +799,8 @@ fn tell(map: &mut ServerWorldMap) -> Vec<(PlayerId, ServerToClientMessage)> {
                 health: mob.max_health().saturating_sub(mob.damage),
                 max_health: mob.max_health(),
                 size: Some(size.round().clamp(0.0, u16::MAX as f32) as u16),
-            });
-        if told.get(&player.id).copied() != shown {
-            messages.push((player.id, ServerToClientMessage::BossBar(shown)));
-            match shown {
-                Some(bar) => told.insert(player.id, bar),
-                None => told.remove(&player.id),
-            };
-        }
-    }
-    messages
+            })
+    })
 }
 
 /// Sends each quake of the tick to the players within its reach (`Quake::reach`), in the

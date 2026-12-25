@@ -34,6 +34,7 @@ use shared::players::{effects::EffectKind, movement::is_terrain_loaded, Player};
 use shared::world::hostiles::{is_prey, line_of_sight, Hunt, Strike};
 use shared::world::{BlockHitbox, ChunkMap, MobAction, MobId, MobKind, MobTarget, ServerMob};
 
+use super::bars::BarOf;
 use super::behavior::may_move_to;
 use super::combat::{drop_loot, loot};
 use super::guards::distance_to;
@@ -155,8 +156,6 @@ pub struct Guardians {
     pub defeated: HashSet<GuardianPlace>,
     /// The guardian alive at each place.
     live: HashMap<GuardianPlace, MobId>,
-    /// The bar each player was last told of.
-    told: HashMap<PlayerId, BossBar>,
 }
 
 impl Guardians {
@@ -409,11 +408,8 @@ fn tell(map: &mut ServerWorldMap) -> Vec<(PlayerId, ServerToClientMessage)> {
         .chain(hatched)
         .filter(|guardian| matches!(guardian.target, MobTarget::Player(_)) || guardian.damage > 0)
         .collect();
-    let told = &mut map.guardians.told;
-    told.retain(|id, _| map.players.contains_key(id));
-    let mut messages = Vec::new();
-    for player in map.players.values() {
-        let shown = fighting
+    (map.fight_bars).tell(BarOf::Guardian, &map.players, |player| {
+        fighting
             .iter()
             .map(|guardian| (guardian, guardian.position.distance(player.position)))
             .filter(|&(_, d)| d <= BAR_DISTANCE)
@@ -423,16 +419,8 @@ fn tell(map: &mut ServerWorldMap) -> Vec<(PlayerId, ServerToClientMessage)> {
                 health: guardian.max_health().saturating_sub(guardian.damage),
                 max_health: guardian.max_health(),
                 size: None,
-            });
-        if told.get(&player.id).copied() != shown {
-            messages.push((player.id, ServerToClientMessage::BossBar(shown)));
-            match shown {
-                Some(bar) => told.insert(player.id, bar),
-                None => told.remove(&player.id),
-            };
-        }
-    }
-    messages
+            })
+    })
 }
 
 /// One step of the hunt of a guardian (`hostile::act`): it lets go a prey beyond its leash and

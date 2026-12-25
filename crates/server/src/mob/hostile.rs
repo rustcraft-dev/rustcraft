@@ -528,7 +528,7 @@ enum MobBlow {
 /// lands may leave its effect (`MobKind::inflicted_effect`). A spawn shield
 /// (`Player::damage_immune`) stops it whole, not even a push: a game's creatures (Bed Wars' defenders, bugs and dragons) spare a player back at its
 /// base as the other players do.
-fn strike_player(mob: &ServerMob, player: &mut Player, strike: &Strike, away: Vec3) -> MobBlow {
+fn strike_player(mob: &mut ServerMob, player: &mut Player, strike: &Strike, away: Vec3) -> MobBlow {
     if player.damage_immune {
         return MobBlow::Stopped;
     }
@@ -564,6 +564,7 @@ fn strike_player(mob: &ServerMob, player: &mut Player, strike: &Strike, away: Ve
         player.give_effect(kind, level, seconds);
     }
     if landed {
+        prick(mob, player);
         MobBlow::Landed
     } else {
         MobBlow::Stopped
@@ -585,9 +586,6 @@ pub(super) fn strike_in_reach(mob: &mut ServerMob, player: &mut Player, strike: 
     if distance(mob, player) <= strike.reach && mob.attack_wait == 0 {
         let away = player.position - mob.position;
         let blow = strike_player(mob, player, strike, away);
-        if blow == MobBlow::Landed {
-            prick(mob, player);
-        }
         mob.attack_wait = strike.cooldown;
         if blow == MobBlow::Parried {
             mob.attack_wait += PARRIED_STAGGER_TICKS;
@@ -1629,6 +1627,37 @@ mod tests {
             DeathCause::ThrownOff(MobKind::GustOwl).message(),
             "A Gust Owl threw you off a ledge"
         );
+    }
+
+    #[test]
+    fn thorns_prick_what_strikes_from_above_or_rolls_in_as_what_bites() {
+        use shared::world::{stack, Enchantment, Enchantments, ItemId, ItemStack, ItemType};
+        let chestplate = ItemId::IronChestplate;
+        let thorny = ItemStack {
+            item_type: ItemType::Enchanted {
+                wear: 0,
+                enchantments: Enchantments::default().with(Enchantment::Thorns, 1),
+            },
+            ..stack(chestplate, 1)
+        };
+        for striker in [
+            mob_at(MobKind::Gnawer, 1.7, 0.5),
+            owl_at(Vec3::new(4.5, 10.0, 0.5), true),
+            mob_at(MobKind::Roller, 4.5, 0.5),
+        ] {
+            let kind = striker.kind;
+            let mut wearer = player_at(1, 0.5, 0.5);
+            let slot = chestplate.worn_piece().unwrap().slot();
+            wearer.inventory.inner.insert(slot, thorny);
+            let mut w = with(striker, vec![wearer]);
+            let mut ticks = 0;
+            while player(&w, 1).health == MAX_HEALTH && ticks < 100 {
+                run(&mut w, 1);
+                ticks += 1;
+            }
+            assert!(player(&w, 1).health < MAX_HEALTH, "{kind:?} never struck");
+            assert!(mob(&w).damage > 0, "{kind:?} was not pricked");
+        }
     }
 
     #[test]
