@@ -28,8 +28,8 @@ use uuid::Uuid;
 
 use super::super::background::menu_background;
 use super::super::{
-    back_row, follow_focus_with_hints, list_hint_bar, neighbour, text, ListEmpty, ListFocus,
-    ListHints, MenuState, BACK_HINT,
+    back_row, follow_focus_with_hints, list_hint_bar, neighbour, spawn_pane, text, ListEmpty,
+    ListFocus, ListHints, MenuState, BACK_HINT,
 };
 use super::hosted_dialogs::{
     self, open_create_dialog, open_delete_dialog, open_members_dialog, open_stop_dialog,
@@ -755,24 +755,7 @@ fn show_board(
             AccessibleLabel::new(tr(HOSTED_TITLE)),
         ))
         .observe(show_selected_world);
-    let pane = commands
-        .spawn((
-            HostedPane,
-            Node {
-                width: px(DETAIL_WIDTH),
-                flex_shrink: 0.0,
-                flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::SpaceBetween,
-                padding: UiRect::all(px(theme::space_l())),
-                border: UiRect::all(px(theme::bevel_width())),
-                row_gap: px(theme::space_l()),
-                ..default()
-            },
-            BackgroundColor(theme::panel()),
-            theme::panel_border(),
-            ChildOf(parts.body),
-        ))
-        .id();
+    let pane = spawn_pane(commands, parts.body, DETAIL_WIDTH, HostedPane);
     let chosen = focus
         .and_then(|id| board.realms.iter().position(|realm| realm.id == id))
         .unwrap_or(0);

@@ -45,7 +45,9 @@ use crate::ui::menus::death::DeathScreen;
 use crate::ui::menus::journal::{JournalRoot, OpenJournal};
 use crate::ui::menus::modal_open;
 use crate::ui::menus::settings::controls::KeyCapture;
-use crate::ui::menus::settings::{close_settings, spawn_settings, SettingsContext, SettingsRoot};
+use crate::ui::menus::settings::{
+    close_settings, spawn_settings_on, SettingsContext, SettingsRoot, SettingsTab,
+};
 use crate::ui::menus::worlds::day_of;
 use crate::ui::quit::QuittingCard;
 use crate::ui::theme;
@@ -956,7 +958,8 @@ pub(crate) fn act_on_pause_button(
         PauseButton::Settings => {
             if settings.is_empty() {
                 let opener = Some(event.entity);
-                spawn_settings(&mut commands, &assets, SettingsContext::Game, opener);
+                let tab = SettingsTab::Controls.index();
+                spawn_settings_on(&mut commands, &assets, SettingsContext::Game, opener, tab);
             }
         }
         PauseButton::SaveNow => {

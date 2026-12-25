@@ -7,7 +7,7 @@
 //! the game, or the pause menu, whose button gets the focus back. Anything else opens it with
 //! `OpenJournal`.
 
-use accesskit::{NodeId, Role};
+use accesskit::Role;
 use bevy::{
     a11y::AccessibilityNode,
     ecs::entity::Entities,
@@ -34,7 +34,7 @@ use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::focus::keep_focus_inside;
 use crate::ui::widgets::hints::{hint_bar, Hint, HintBar};
-use crate::ui::widgets::tabs::{spawn_tabs, TabButton, TabChange, Tabs};
+use crate::ui::widgets::tabs::{label_by_tab, spawn_tabs, TabButton, TabChange, Tabs};
 
 pub const JOURNAL_TITLE: &str = "journal.title";
 
@@ -42,7 +42,7 @@ pub const JOURNAL_TITLE: &str = "journal.title";
 const PANEL_WIDTH: f32 = 1160.0;
 const PANEL_HEIGHT: f32 = 760.0;
 
-const PROGRESS_HINTS: [Hint; 4] = [
+pub(super) const PROGRESS_HINTS: [Hint; 4] = [
     Hint {
         keys: "Tab",
         action: "Move",
@@ -350,11 +350,7 @@ fn show_journal_tab(
     body.shown = Some(tab);
     state.tab = tab;
     node.set_label(tab.label());
-    if let Some((button, ..)) = tabs.iter().find(|(_, button, child_of)| {
-        button.0 == change.index && child_of.parent() == change.entity
-    }) {
-        node.set_labelled_by(vec![NodeId(button.to_bits())]);
-    }
+    label_by_tab(&mut node, &change, &tabs);
     commands.entity(panel).despawn_related::<Children>();
     for (bar, child_of) in &hint_bars {
         if child_of.parent() == *root {

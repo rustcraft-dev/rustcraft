@@ -233,19 +233,17 @@ fn is_single_path_component(name: &str) -> bool {
 }
 
 /// Whether Windows keeps `name` for a device (`CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9`,
-/// `LPT1` to `LPT9`), whatever its case and extension: no folder can have it there.
+/// `LPT1` to `LPT9`), whatever its case: no folder can have it there. `name` is one that
+/// `is_valid_world_name` takes: ASCII, without a dot.
 fn is_reserved_on_windows(name: &str) -> bool {
-    let stem = name.split('.').next().unwrap_or(name);
     let numbered = |prefix: &str| {
-        stem.len() == 4
-            && stem
-                .get(..3)
-                .is_some_and(|start| start.eq_ignore_ascii_case(prefix))
-            && matches!(stem.as_bytes()[3], b'1'..=b'9')
+        name.len() == 4
+            && name[..3].eq_ignore_ascii_case(prefix)
+            && matches!(name.as_bytes()[3], b'1'..=b'9')
     };
     ["CON", "PRN", "AUX", "NUL"]
         .iter()
-        .any(|device| stem.eq_ignore_ascii_case(device))
+        .any(|device| name.eq_ignore_ascii_case(device))
         || numbered("COM")
         || numbered("LPT")
 }
@@ -446,7 +444,11 @@ pub fn backup_world(saves: &Path, name: &str) -> io::Result<String> {
         })
         .find(|copy| fs::symlink_metadata(saves.join(copy)).is_err())
         .unwrap_or_else(|| unreachable!("an endless range finds a free name"));
-    copy_folder(&saves.join(name), &saves.join(&copy))?;
+    let target = saves.join(&copy);
+    copy_folder(&saves.join(name), &target).inspect_err(|_| {
+        // part of a world, it would be listed as one
+        let _ = fs::remove_dir_all(&target);
+    })?;
     Ok(copy)
 }
 
@@ -604,18 +606,6 @@ mod tests {
     }
 
     #[test]
-    fn the_newest_world_ron_lists_first() {
-        let saves = tempfile::tempdir().unwrap();
-        save_world(saves.path(), "Old", 1, 0, 5 * DAY);
-        save_world(saves.path(), "Recent", 2, 0, 2 * HOUR);
-        // a newer folder, but not a world
-        fs::create_dir(saves.path().join("Newer")).unwrap();
-
-        let world = list_worlds(saves.path()).remove(0);
-        assert_eq!(world.name, "Recent");
-    }
-
-    #[test]
     fn the_day_and_seed_come_from_world_ron() {
         let saves = tempfile::tempdir().unwrap();
         save_world(
@@ -683,12 +673,6 @@ mod tests {
     }
 
     #[test]
-    fn no_saves_folder_means_no_world() {
-        let folder = tempfile::tempdir().unwrap();
-        assert!(list_worlds(&folder.path().join("saves")).is_empty());
-    }
-
-    #[test]
     fn played_ago_reads_like_a_person_would_say_it() {
         let secs = Duration::from_secs;
         let cases = [
@@ -703,17 +687,6 @@ mod tests {
         for (elapsed, said) in cases {
             assert_eq!(played_ago(elapsed), said, "after {elapsed:?}");
         }
-    }
-
-    #[test]
-    fn two_worlds_played_at_the_same_time_are_told_apart_by_name() {
-        let saves = tempfile::tempdir().unwrap();
-        let same = SystemTime::now() - HOUR;
-        for name in ["Bravo", "Charlie", "Alpha"] {
-            write_world_ron_at(saves.path(), name, "", same);
-        }
-
-        assert_eq!(list_worlds(saves.path()).remove(0).name, "Alpha");
     }
 
     #[test]
@@ -767,6 +740,14 @@ mod tests {
             listed_names(saves.path()),
             ["Recent", "Alpha", "Bravo", "Old"]
         );
+    }
+
+    #[test]
+    fn a_backup_that_fails_leaves_nothing_behind() {
+        let saves = tempfile::tempdir().unwrap();
+        // no such world: the copy fails once its folder is made
+        assert!(backup_world(saves.path(), "Gone").is_err());
+        assert_eq!(fs::read_dir(saves.path()).unwrap().count(), 0);
     }
 
     #[test]

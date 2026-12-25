@@ -10,7 +10,7 @@ use crate::player::CurrentPlayerMarker;
 use crate::ui::hud::minimap::face::{Kind, MinimapFace};
 use crate::ui::hud::minimap::markers::{dot_corner, map_offset};
 use crate::ui::hud::minimap::{column_of, MinimapImage, MinimapView};
-use crate::ui::settings::{InterfaceSettings, MinimapChoice};
+use crate::ui::settings::{InterfaceSettings, OnOff};
 use crate::ui::theme;
 
 /// The side of a mark, its outline included, in logical px.
@@ -32,7 +32,7 @@ pub(super) fn place_site_marks(
     mut commands: Commands,
 ) {
     let plan = face.is_none_or(|face| face.kind == Kind::Plan);
-    let shown = settings.minimap != MinimapChoice::Off && plan;
+    let shown = settings.minimap != OnOff::Off && plan;
     let ready = image.zip(view.single().ok()).zip(player.single().ok());
     let Some(((image, view), player)) = ready.filter(|_| shown) else {
         for (mark, ..) in &marks {

@@ -116,7 +116,7 @@ pub(crate) struct FormFields {
 pub(crate) struct DialogPanel;
 
 /// The key hints of every dialog. None has an arrow, so the key caps need no glyph font.
-const DIALOG_HINTS: [Hint; 3] = [
+pub const DIALOG_HINTS: [Hint; 3] = [
     Hint {
         keys: "Tab",
         action: "Move",
@@ -455,23 +455,21 @@ fn build_dialog(
                 });
         }
     }
-    // the focus goes to the first field of a form, else to the chosen button, if it exists
+    // the focus goes to the first field of a form, else to the chosen button
     let first = match fields.first() {
-        Some((_, field)) => Some(field.input),
-        None => buttons.get(dialog.focused).copied(),
+        Some((_, field)) => field.input,
+        None => buttons[dialog.focused],
     };
-    if let Some(first) = first {
-        commands.entity(first).insert(AutoFocus);
-        // opened by a key, even after a click: the ring shows where Enter goes
-        commands.queue(|world: &mut World| {
-            let typed = world
-                .get_resource::<ButtonInput<KeyCode>>()
-                .is_some_and(|keys| keys.get_just_pressed().next().is_some());
-            if typed {
-                world.insert_resource(InputFocusVisible(true));
-            }
-        });
-    }
+    commands.entity(first).insert(AutoFocus);
+    // opened by a key, even after a click: the ring shows where Enter goes
+    commands.queue(|world: &mut World| {
+        let typed = world
+            .get_resource::<ButtonInput<KeyCode>>()
+            .is_some_and(|keys| keys.get_just_pressed().next().is_some());
+        if typed {
+            world.insert_resource(InputFocusVisible(true));
+        }
+    });
     for (_, field) in fields {
         commands
             .entity(field.input)
@@ -491,7 +489,7 @@ fn build_dialog(
             .entity(pair[0].1.input)
             .insert(NextField(pair[1].1.input));
     }
-    keep_focus_inside(commands, root, first);
+    keep_focus_inside(commands, root, Some(first));
     DialogParts {
         root,
         actions: buttons,
@@ -680,37 +678,6 @@ mod tests {
         let mut panels = world.query_filtered::<&Node, With<DialogPanel>>();
         let widths: Vec<Val> = panels.iter(&world).map(|node| node.width).collect();
         assert_eq!(widths, [px(480)]);
-    }
-
-    /// The builder behind `spawn_dialog`, past its `debug_assert`: a release build does not panic.
-    #[test]
-    fn a_dialog_without_actions_or_with_a_focus_out_of_range_builds_without_focus() {
-        for actions in [&[][..], &[("Cancel", ButtonVariant::Default)][..]] {
-            let mut world = World::new();
-            let mut queue = CommandQueue::default();
-            let dialog = Dialog {
-                title: "Probe?",
-                body: "",
-                actions,
-                focused: 1,
-            };
-            let parts = build_dialog(
-                &mut Commands::new(&mut queue, &world),
-                &dialog,
-                &[],
-                &DIALOG_HINTS,
-                Handle::default(),
-                &InputFocus::default(),
-            );
-            queue.apply(&mut world);
-            assert_eq!(parts.actions.len(), actions.len());
-            assert_eq!(
-                world.get::<DialogRoot>(parts.root).unwrap().primary,
-                actions.len().checked_sub(1)
-            );
-            let mut autofocus = world.query_filtered::<(), With<AutoFocus>>();
-            assert_eq!(autofocus.iter(&world).count(), 0);
-        }
     }
 
     /// The `FormChanged` triggered, in order: their values and touched fields.

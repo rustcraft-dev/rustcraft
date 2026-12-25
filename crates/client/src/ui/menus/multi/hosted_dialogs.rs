@@ -14,7 +14,7 @@ use bevy::{
 use rustcraft_protocol::api::{CreateRealmRequest, MemberRole, Realm, RealmSettings};
 use uuid::Uuid;
 
-use super::super::solo::dialogs::{spawn_world_choices, NewWorldChoices};
+use super::super::solo::dialogs::{spawn_world_choices, NewWorldChoices, SEED_DIGITS};
 use super::super::text;
 use super::super::worlds::{parse_seed, NewWorldOptions, EMPTY_WORLD_NAME};
 use super::hosted::{Answer, HostedBoard, HubCalls};
@@ -38,8 +38,6 @@ use crate::ui::widgets::toast::{show_toast, ToastKind};
 pub const CREATE_TITLE: &str = "hosted.create";
 /// The longest name of a world, in characters, as the hub takes it.
 const NAME_LENGTH: usize = 32;
-/// The most digits a seed has: the hub takes a `u32`.
-const SEED_DIGITS: usize = 10;
 /// The longest username of the hub.
 const USERNAME_LENGTH: usize = 20;
 /// The most friends offered under the members of a world.

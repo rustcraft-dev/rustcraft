@@ -30,7 +30,7 @@ use super::super::worlds::{
     MAX_WORLD_NAME_LENGTH,
 };
 use super::super::{modal_open, text, MenuState};
-use super::dialogs::{create_failure, spawn_world_choices};
+use super::dialogs::{create_failure, spawn_world_choices, SEED_DIGITS};
 use super::SelectedWorld;
 use crate::constants::SAVE_PATH;
 use crate::i18n::{language, tr, trf};
@@ -49,9 +49,6 @@ use crate::ui::widgets::text_field::{
     set_text, spawn_form_field, text_field_focused, value_of, Cancel, FieldError,
 };
 use crate::ui::widgets::toast::{show_toast, ToastKind};
-
-/// The most digits a seed has: a `u32` has at most 10.
-const SEED_DIGITS: usize = 10;
 
 /// The world being made, on the root of the screen.
 #[derive(Component)]
@@ -641,7 +638,6 @@ fn create_the_world(
     }
 }
 
-/// Escape goes back to the Singleplayer screen, making nothing.
 /// Gives a field that Create World found wrong the error of its value whenever the value
 /// changes: the message goes once the value is mended, rather than staying until the next try.
 fn follow_field_errors(mut fields: Query<(&EditableText, &mut FieldError, &mut FollowedError)>) {

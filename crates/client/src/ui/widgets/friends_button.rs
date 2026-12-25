@@ -1,7 +1,6 @@
 //! The Friends button: in the top-right corner of a screen, a dot, "Friends", how many friends
-//! are online, and over its corner how many requests and invites wait. Activated, it asks for
-//! the friends with `OpenFriends`, which `open_friends` carries out: the one place that says what
-//! opening the friends shows.
+//! are online, and over its corner how many requests and invites wait. Activated, it opens the
+//! friends (`OpenFriendsPanel`).
 
 use bevy::{
     prelude::*,
@@ -34,26 +33,12 @@ struct Parts {
     waiting_text: Entity,
 }
 
-/// Asks to open the friends; `opener` gets the focus back once they close.
-#[derive(Event)]
-pub struct OpenFriends {
-    pub opener: Option<Entity>,
-}
-
 /// How far the mark of what waits goes past the corner of the button.
 const WAITING_OVERHANG: f32 = 10.0;
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<Friends>()
-        .add_systems(Update, show_the_friends)
-        .add_observer(open_friends);
-}
-
-/// Opens the friends: their drawer, over the menus as over the game.
-pub fn open_friends(open: On<OpenFriends>, mut commands: Commands) {
-    commands.trigger(OpenFriendsPanel {
-        opener: open.opener,
-    });
+        .add_systems(Update, show_the_friends);
 }
 
 /// Spawns a Friends button in `parent`, a corner of a screen (`corner_button::spawn_corner`), and
@@ -72,7 +57,7 @@ pub fn spawn_friends_button(commands: &mut Commands, parent: Entity, font: Handl
     commands.entity(button).insert((
         FriendsButton::default(),
         observe(|event: On<Activate>, mut commands: Commands| {
-            commands.trigger(OpenFriends {
+            commands.trigger(OpenFriendsPanel {
                 opener: Some(event.entity),
             });
         }),

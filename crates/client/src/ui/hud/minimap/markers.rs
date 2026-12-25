@@ -17,7 +17,7 @@ use crate::images::srgb_image;
 use crate::mob::{Mob, MobRoot};
 use crate::player::CurrentPlayerMarker;
 use crate::ui::assets::FONT_PATH;
-use crate::ui::settings::{InterfaceSettings, MinimapChoice};
+use crate::ui::settings::{InterfaceSettings, OnOff};
 use crate::ui::theme;
 use crate::world::solar::{Sight, SolarSight};
 use bevy::platform::collections::HashMap;
@@ -554,7 +554,7 @@ pub fn place_minimap_dots(
     };
     // a logical px, in the tests where nothing was laid out
     let pixel = view_node.map_or(1.0, |node| node.inverse_scale_factor());
-    if settings.minimap == MinimapChoice::Off {
+    if settings.minimap == OnOff::Off {
         for dot in dots
             .iter()
             .map(|(dot, ..)| dot)
@@ -764,9 +764,7 @@ pub fn place_station_marks(
 ) {
     let sight = sight.as_ref().and_then(|sight| sight.0.as_ref());
     let wanted = match (face.as_deref(), sight) {
-        (Some(face), Some(sight)) if settings.minimap != MinimapChoice::Off => {
-            station_marks(face, sight)
-        }
+        (Some(face), Some(sight)) if settings.minimap != OnOff::Off => station_marks(face, sight),
         _ => Vec::new(),
     };
     let mut wanted: HashMap<u32, (Vec2, String)> = wanted
@@ -1154,13 +1152,13 @@ mod tests {
         place(&mut world);
         assert_eq!(dotted(&mut world).len(), 2);
 
-        world.resource_mut::<InterfaceSettings>().minimap = MinimapChoice::Off;
+        world.resource_mut::<InterfaceSettings>().minimap = OnOff::Off;
         place(&mut world);
         assert!(dotted(&mut world).is_empty());
         place(&mut world);
         assert!(dotted(&mut world).is_empty());
 
-        world.resource_mut::<InterfaceSettings>().minimap = MinimapChoice::On;
+        world.resource_mut::<InterfaceSettings>().minimap = OnOff::On;
         place(&mut world);
         let mut both = mobs.clone();
         both.sort();

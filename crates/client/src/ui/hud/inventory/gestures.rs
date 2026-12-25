@@ -18,7 +18,7 @@ use shared::world::{ItemId, ItemStack};
 use super::{stack_in, InventoryCell, InventoryRoot};
 use crate::network::buffered_client::CurrentFrameInputs;
 use crate::player::CurrentPlayerMarker;
-use crate::ui::settings::{InterfaceSettings, InventoryTweaksChoice};
+use crate::ui::settings::{InterfaceSettings, OnOff};
 use crate::ui::widgets::scroll::scroll_steps;
 use crate::world::ClientWorldMap;
 
@@ -302,7 +302,7 @@ pub fn shift_drag_inventory_cells_system(
     };
     let is_open = matches!(inventory_root.single(), Ok(&Visibility::Visible));
     let goes_on = is_open
-        && settings.inventory_tweaks == InventoryTweaksChoice::On
+        && settings.inventory_tweaks == OnOff::On
         && mouse_input.pressed(MouseButton::Left)
         && !mouse_input.just_pressed(MouseButton::Right)
         && keyboard_input.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight])
@@ -354,9 +354,7 @@ pub fn wheel_inventory_cells_system(
         .find(|(hovered, _)| hovered.0)
         .map(|(_, cell)| cell.id)
         .filter(|_| {
-            is_open
-                && settings.inventory_tweaks == InventoryTweaksChoice::On
-                && inventory.floating.is_none()
+            is_open && settings.inventory_tweaks == OnOff::On && inventory.floating.is_none()
         })
         .and_then(|slot| Some((slot, stack_in(slot, &inventory, &world_map)?)));
     let Some((slot, stack)) = target else {

@@ -4,7 +4,7 @@
 //! content of the chosen tab. A bar with `TabsOnArrows` also changes tab on Left and Right while
 //! the focus is elsewhere in its screen (a card of a shop), unless the player is typing.
 
-use accesskit::Role;
+use accesskit::{NodeId, Role};
 use bevy::{
     a11y::AccessibilityNode,
     input_focus::{tab_navigation::TabIndex, InputFocus},
@@ -46,10 +46,10 @@ pub struct TabChange {
     pub index: usize,
 }
 
-/// Spawns a tab bar, without a parent, and returns it.
 /// The height of the line under a tab.
 const TAB_LINE: f32 = 3.0;
 
+/// Spawns a tab bar, without a parent, and returns it.
 pub fn spawn_tabs(commands: &mut Commands, tabs: &Tabs, font: Handle<Font>) -> Entity {
     let bar = commands
         .spawn((
@@ -103,6 +103,19 @@ pub fn spawn_tabs(commands: &mut Commands, tabs: &Tabs, font: Handle<Font>) -> E
         }
     }
     bar
+}
+
+/// Labels `panel`, the tab panel under a tab bar, by the tab `change` chose.
+pub fn label_by_tab(
+    panel: &mut AccessibilityNode,
+    change: &TabChange,
+    tabs: &Query<(Entity, &TabButton, &ChildOf)>,
+) {
+    if let Some((button, ..)) = tabs.iter().find(|(_, button, child_of)| {
+        button.0 == change.index && child_of.parent() == change.entity
+    }) {
+        panel.set_labelled_by(vec![NodeId(button.to_bits())]);
+    }
 }
 
 pub(super) fn plugin(app: &mut App) {
@@ -189,9 +202,6 @@ impl ChoiceOption for TabButton {
 
 #[cfg(test)]
 mod tests {
-    use accesskit::Role;
-    use bevy::a11y::AccessibilityNode;
-
     use super::*;
 
     #[test]

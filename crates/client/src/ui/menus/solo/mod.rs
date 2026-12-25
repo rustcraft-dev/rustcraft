@@ -33,8 +33,8 @@ use super::worlds::{
     elapsed_since, list_worlds, played_ago, thumbnail_color, world_manifest, WorldSummary,
 };
 use super::{
-    back_row, follow_focus_with_hints, list_hint_bar, neighbour, returning_card, text, ListFocus,
-    ListHints, MenuState, BACK_HINT,
+    back_row, follow_focus_with_hints, list_hint_bar, neighbour, returning_card, show_empty,
+    spawn_pane, spawn_pane_columns, text, ListFocus, ListHints, MenuState, BACK_HINT,
 };
 use crate::cloud::{self, CloudDone, CloudJob, CloudJobs, CloudWorlds, Conflict};
 use crate::constants::SAVE_PATH;
@@ -46,7 +46,6 @@ use crate::ui::assets::FONT_PATH;
 use crate::ui::menus::{spawn_body_row, spawn_screen_content};
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, label_size, small_button, ButtonVariant};
-use crate::ui::widgets::focus::ArrowNav;
 use crate::ui::widgets::hints::Hint;
 use crate::ui::widgets::list::{
     card_words, cards_of, spawn_list_card, spawn_scroll_list, CardSelected, WheelStep,
@@ -324,55 +323,8 @@ fn solo_setup(
 /// Spawns the detail pane in `body`: the facts of the selected world, Play, Rename, Delete, and
 /// the line of a failure.
 fn spawn_detail_pane(commands: &mut Commands, body: Entity, font: &Handle<Font>) {
-    let pane = commands
-        .spawn((
-            WorldDetail,
-            Node {
-                width: px(DETAIL_WIDTH),
-                flex_shrink: 0.0,
-                flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::SpaceBetween,
-                padding: UiRect::all(px(theme::space_l())),
-                border: UiRect::all(px(theme::bevel_width())),
-                row_gap: px(theme::space_l()),
-                ..default()
-            },
-            BackgroundColor(theme::panel()),
-            theme::panel_border(),
-            ChildOf(body),
-        ))
-        .id();
-    commands.spawn((
-        WorldFacts,
-        Node {
-            flex_direction: FlexDirection::Column,
-            row_gap: px(theme::space_xs()),
-            min_width: px(0),
-            ..default()
-        },
-        ChildOf(pane),
-    ));
-    let actions = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: px(theme::space_s()),
-                ..default()
-            },
-            ChildOf(pane),
-        ))
-        .id();
-    let buttons = commands
-        .spawn((
-            ArrowNav,
-            Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: px(theme::space_s()),
-                ..default()
-            },
-            ChildOf(actions),
-        ))
-        .id();
+    let pane = spawn_pane(commands, body, DETAIL_WIDTH, WorldDetail);
+    let (actions, buttons) = spawn_pane_columns(commands, pane, WorldFacts);
     // the one primary action of the screen, larger than the buttons under it
     commands
         .spawn((
@@ -469,38 +421,13 @@ fn show_worlds(
 ) -> Vec<Entity> {
     commands.entity(list).despawn_related::<Children>();
     if worlds.is_empty() && in_cloud.is_empty() {
-        let empty = commands
-            .spawn((
-                Node {
-                    flex_grow: 1.0,
-                    flex_direction: FlexDirection::Column,
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
-                    row_gap: px(theme::space_s()),
-                    ..default()
-                },
-                ChildOf(list),
-                children![
-                    text(tr("worlds.empty"), theme::font_l(), theme::text(), font),
-                    text(
-                        tr(if touch {
-                            "worlds.empty_hint.touch"
-                        } else {
-                            "worlds.empty_hint"
-                        }),
-                        theme::font_s(),
-                        theme::muted(),
-                        font
-                    ),
-                ],
-            ))
-            .id();
-        if let Some(message) = error {
-            commands.spawn((
-                text(tr(message), theme::font_s(), theme::danger(), font),
-                ChildOf(empty),
-            ));
-        }
+        let hint = if touch {
+            "worlds.empty_hint.touch"
+        } else {
+            "worlds.empty_hint"
+        };
+        let empty = (tr("worlds.empty"), tr(hint));
+        show_empty(commands, list, empty, error.map(tr), font);
         return Vec::new();
     }
     worlds

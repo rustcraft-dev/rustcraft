@@ -1653,9 +1653,9 @@ fn paint_card(
     // the whole name again, cut anew to the room the row now leaves it
     if renamed || rebuilt.is_some() || was.is_none_or(|was| was.tag != model.tag) {
         paint.set(parts.name, &model.name, None);
-        commands.entity(parts.name).insert(Shortened {
-            full: model.name.clone(),
-        });
+        commands
+            .entity(parts.name)
+            .insert(Shortened::new(model.name.clone()));
     }
     rebuilt
 }
@@ -1960,9 +1960,7 @@ fn spawn_card(
                 flex_shrink: 0.0,
                 ..default()
             },
-            Shortened {
-                full: model.name.clone(),
-            },
+            Shortened::new(model.name.clone()),
             ChildOf(name_box),
         ))
         .id();

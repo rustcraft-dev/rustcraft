@@ -15,7 +15,7 @@ use crate::network::session::SessionOrigin;
 use crate::state::GameState;
 use crate::ui::hud::round_hud::{RoundHud, RoundSeries};
 use crate::ui::hud::waiting_room::WaitingRoom;
-use crate::ui::settings::{DiscordStatusChoice, InterfaceSettings};
+use crate::ui::settings::{InterfaceSettings, OnOff};
 
 // The tests drive the worker with a connector of their own, and never open the socket
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
@@ -162,7 +162,7 @@ fn tell_discord(
         round.as_deref(),
         series.as_deref(),
     );
-    let wanted = (settings.discord_status == DiscordStatusChoice::On)
+    let wanted = (settings.discord_status == OnOff::On)
         .then(|| activity(&doing(*state.get(), origin.as_deref(), game.as_deref())));
     if presence.told.as_ref() == Some(&wanted) {
         return;
@@ -304,7 +304,7 @@ mod tests {
         );
     }
 
-    fn app(choice: DiscordStatusChoice) -> App {
+    fn app(choice: OnOff) -> App {
         let mut app = App::new();
         app.add_plugins(bevy::state::app::StatesPlugin)
             .init_state::<GameState>()
@@ -318,7 +318,7 @@ mod tests {
 
     #[test]
     fn a_status_turned_off_never_starts_the_thread_that_reaches_discord() {
-        let mut app = app(DiscordStatusChoice::Off);
+        let mut app = app(OnOff::Off);
         for _ in 0..3 {
             app.update();
         }
@@ -327,7 +327,7 @@ mod tests {
 
     #[test]
     fn a_status_turned_on_starts_the_thread_once_and_tells_it_the_menus() {
-        let mut app = app(DiscordStatusChoice::On);
+        let mut app = app(OnOff::On);
         app.update();
         app.update();
         let presence = app.world().resource::<DiscordPresence>();
@@ -338,11 +338,11 @@ mod tests {
 
     #[test]
     fn a_status_turned_off_after_it_showed_is_taken_away() {
-        let mut app = app(DiscordStatusChoice::On);
+        let mut app = app(OnOff::On);
         app.update();
         app.world_mut()
             .resource_mut::<InterfaceSettings>()
-            .discord_status = DiscordStatusChoice::Off;
+            .discord_status = OnOff::Off;
         app.update();
         let presence = app.world().resource::<DiscordPresence>();
         let told = presence.worker.as_ref().unwrap().told();

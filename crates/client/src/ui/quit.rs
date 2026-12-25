@@ -224,11 +224,9 @@ pub fn spawn_quitting_card(commands: &mut Commands, assets: &AssetServer) -> Ent
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::network::finish_stopping_local_server;
     use crate::network::session::SessionEnd;
     use bevy::input_focus::FocusCause;
     use bevy::state::app::StatesPlugin;
-    use bevy::window::WindowCloseRequested;
     use std::sync::mpsc::{channel, Sender};
     use std::thread::JoinHandle;
 
@@ -319,18 +317,15 @@ mod tests {
         assert!(app.world().resource::<LocalServerHandle>().0.is_none());
     }
 
-    /// A world still starting is cancelled, back to the menus, where its server is waited for.
-    #[test]
-    fn quitting_while_a_world_starts_cancels_it_then_waits_for_its_server() {
+    /// Quits from the session of `origin`, in the state `state`, with a local server still running:
+    /// back to the menus, its server is waited for, and the app exits once it is joined.
+    fn quit_from(origin: SessionOrigin, state: GameState) {
         let (release, server) = parked();
         let mut app = menu_app(server);
-        let origin = SessionOrigin::World {
-            name: "Slow".to_string(),
-        };
         app.insert_resource(origin.clone())
             .world_mut()
             .resource_mut::<NextState<GameState>>()
-            .set(GameState::PreGameLoading);
+            .set(state);
         app.update();
 
         app.world_mut().trigger(QuitRequested);
@@ -351,13 +346,20 @@ mod tests {
         assert!(app.world().resource::<LocalServerHandle>().0.is_none());
     }
 
+    /// A world still starting is cancelled, back to the menus, where its server is waited for.
+    #[test]
+    fn quitting_while_a_world_starts_cancels_it_then_waits_for_its_server() {
+        let origin = SessionOrigin::World {
+            name: "Slow".to_string(),
+        };
+        quit_from(origin, GameState::PreGameLoading);
+    }
+
     /// A server session joined after a world cancelled before its server answered: that
     /// server, never told to stop, is told from the menus the server session is left for, and
     /// the app exits once it is joined.
     #[test]
     fn quitting_a_server_session_tells_a_local_server_left_running_to_stop() {
-        let (release, server) = parked();
-        let mut app = menu_app(server);
         let origin = SessionOrigin::Server {
             name: "Friends".to_string(),
             ip: "127.0.0.1".to_string(),
@@ -365,28 +367,7 @@ mod tests {
             realm: None,
             network: None,
         };
-        app.insert_resource(origin.clone())
-            .world_mut()
-            .resource_mut::<NextState<GameState>>()
-            .set(GameState::Game);
-        app.update();
-
-        app.world_mut().trigger(QuitRequested);
-        for _ in 0..3 {
-            app.update();
-            assert!(app.should_exit().is_none());
-        }
-        assert_eq!(
-            *app.world().resource::<State<GameState>>().get(),
-            GameState::Menu
-        );
-        let end = app.world().resource::<SessionEnd>();
-        assert_eq!((&end.origin, &end.error), (&origin, &None));
-        assert_eq!(cards(&mut app), 1);
-
-        release.send(()).unwrap();
-        update_until_exit(&mut app);
-        assert!(app.world().resource::<LocalServerHandle>().0.is_none());
+        quit_from(origin, GameState::Game);
     }
 
     /// A server whose thread finished is joined before the app exits, which logs why it stopped

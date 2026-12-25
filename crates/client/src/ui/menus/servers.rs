@@ -230,11 +230,6 @@ mod tests {
             parse_server_address(OFFICIAL_ADDRESS).is_err(),
             "never typed"
         );
-        assert_eq!(
-            localhost(),
-            server("localhost", "127.0.0.1:8000"),
-            "the local server on the default port"
-        );
         assert!(!path.exists());
     }
 

@@ -7,6 +7,7 @@ use bevy::{prelude::*, ui_widgets::Activate};
 use shared::{ActiveFeatures, GameFolderPaths};
 
 use crate::i18n::tr;
+use crate::ui::fonts::reading_font;
 use crate::ui::settings::{
     write_interface_settings, HudGauge, HudGaugeSettings, InterfaceSettings,
 };
@@ -51,11 +52,6 @@ const COLUMNS: [&[(&str, &[HudGauge])]; 2] = [
     ],
 ];
 
-/// The text of the tab, in the text font.
-fn text_font(font: &Handle<Font>, size: f32) -> TextFont {
-    crate::ui::fonts::reading_font(font, size)
-}
-
 /// Spawns the switches of the gauges under `panel`, showing the choices of `settings`, with the
 /// note of the gauges whose module `features` has off, and the presets under `footer`.
 pub fn spawn_hud_tab(
@@ -91,7 +87,7 @@ pub fn spawn_hud_tab(
         for (index, (heading, gauges)) in groups.iter().enumerate() {
             commands.spawn((
                 Text::new(tr(heading)),
-                text_font(&font, theme::font_s()),
+                reading_font(&font, theme::font_s()),
                 TextColor(theme::muted()),
                 Node {
                     margin: UiRect::top(px(if index == 0 { 0.0 } else { theme::space_m() })),
@@ -169,7 +165,7 @@ fn spawn_gauge_row(
         .id();
     commands.spawn((
         Text::new(gauge.label()),
-        text_font(font, theme::font_m()),
+        reading_font(font, theme::font_m()),
         TextColor(if module_off {
             theme::muted()
         } else {
@@ -189,7 +185,7 @@ fn spawn_gauge_row(
     if module_off {
         commands.spawn((
             Text::new(tr("settings.hud.module_off_hint")),
-            text_font(font, theme::font_s()),
+            reading_font(font, theme::font_s()),
             TextColor(theme::muted()),
             ChildOf(row),
         ));

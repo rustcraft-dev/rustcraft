@@ -140,12 +140,9 @@ fn arrow_nav(
 
 #[cfg(test)]
 mod tests {
-    use bevy::input_focus::{InputFocus, InputFocusVisible};
-
     use bevy::ecs::system::RunSystemOnce;
 
     use super::*;
-    use crate::ui::theme;
 
     fn ring_color(app: &App, entity: Entity) -> Color {
         app.world().get::<Outline>(entity).unwrap().color

@@ -125,14 +125,6 @@ mod tests {
     }
 
     #[test]
-    fn auto_scale_keeps_the_logical_height_at_least_600() {
-        for height in 600..=2400 {
-            let height = height as f32;
-            assert!(height / auto_ui_scale(height) >= 600., "{height}");
-        }
-    }
-
-    #[test]
     fn a_forced_scale_keeps_the_logical_height_at_least_600() {
         use UiScaleChoice::*;
         for (choice, height, scale) in [

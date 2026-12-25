@@ -24,6 +24,7 @@ use shared::WorldManifest;
 use super::catalog::{is_on, Catalog, Entry, Issue};
 use crate::i18n::{tr, trf};
 use crate::ui::assets::FONT_PATH;
+use crate::ui::fonts::reading_font;
 use crate::ui::menus::{spawn_body_row, spawn_editor_frame};
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
@@ -138,14 +139,6 @@ pub(super) fn plugin(app: &mut App) {
             .chain()
             .run_if(any_with_component::<PackBrowser>),
     );
-}
-
-fn text_font(font: &Handle<Font>, size: f32) -> TextFont {
-    TextFont {
-        font: font.clone().into(),
-        font_size: px(size).into(),
-        ..default()
-    }
 }
 
 /// Spawns a browser of the packs of `catalog`, without a parent, and returns its root, which
@@ -347,7 +340,7 @@ fn badge(label: &str, color: Color, font: &Handle<Font>) -> impl Bundle {
         BackgroundColor(color.with_alpha(0.25)),
         children![(
             Text::new(label),
-            text_font(font, theme::font_s()),
+            reading_font(font, theme::font_s()),
             TextColor(color),
             TextLayout::no_wrap(),
         )],
@@ -381,7 +374,7 @@ fn spawn_cards(commands: &mut Commands, root: Entity, browser: &PackBrowser) {
         }
         commands.spawn((
             Text::new(tr(key)),
-            text_font(font, theme::font_s()),
+            reading_font(font, theme::font_s()),
             TextColor(theme::muted()),
             Node {
                 margin: UiRect::top(px(theme::space_s())),
@@ -411,7 +404,7 @@ fn spawn_cards(commands: &mut Commands, root: Entity, browser: &PackBrowser) {
                 .id();
             commands.spawn((
                 Text::new(entry.name()),
-                text_font(font, theme::font_m()),
+                reading_font(font, theme::font_m()),
                 TextColor(theme::text()),
                 ChildOf(title),
             ));
@@ -446,7 +439,7 @@ fn spawn_cards(commands: &mut Commands, root: Entity, browser: &PackBrowser) {
                 });
             commands.spawn((
                 Text::new(entry.summary()),
-                text_font(font, theme::font_s()),
+                reading_font(font, theme::font_s()),
                 TextColor(theme::muted()),
                 TextLayout::linebreak(LineBreak::WordOrCharacter),
                 ChildOf(words),
@@ -566,7 +559,7 @@ fn spawn_inspector(commands: &mut Commands, root: Entity, browser: &PackBrowser)
     let line = |commands: &mut Commands, content: &str, size: f32, color: Color| {
         commands.spawn((
             Text::new(content),
-            text_font(font, size),
+            reading_font(font, size),
             TextColor(color),
             TextLayout::linebreak(LineBreak::WordOrCharacter),
             ChildOf(pane),

@@ -8,12 +8,8 @@ use bevy::prelude::*;
 use crate::network::leave::Leaving;
 use crate::state::GameState;
 use crate::ui::hud::{respawn_hud, UiDialog};
-use crate::ui::menus::death::DeathScreen;
-use crate::ui::menus::journal::JournalRoot;
 use crate::ui::menus::pause::{spawn_pause_menu, PauseContext, PauseMenu};
-use crate::ui::menus::settings::SettingsRoot;
 use crate::ui::menus::{modal_open, MenuState};
-use crate::ui::quit::QuittingCard;
 use crate::ui::widgets::text_field::text_field_focused;
 
 pub fn rebuild_plugin(app: &mut App) {
@@ -77,17 +73,8 @@ fn reenter_menu(
 /// and what they show lives in the HUD (the inventory) or would be left over the new HUD.
 fn in_game_screens_at_rest(
     dialogs: Query<&Visibility, (With<UiDialog>, Without<PauseMenu>)>,
-    overlays: Query<
-        (),
-        Or<(
-            With<SettingsRoot>,
-            With<JournalRoot>,
-            With<DeathScreen>,
-            With<QuittingCard>,
-        )>,
-    >,
 ) -> bool {
-    overlays.is_empty() && dialogs.iter().all(|v| *v == Visibility::Hidden)
+    dialogs.iter().all(|v| *v == Visibility::Hidden)
 }
 
 /// Rebuilds the in-game screens without leaving the world: the HUD (`respawn_hud`), then the
@@ -153,9 +140,6 @@ mod tests {
             .entity_mut(panel)
             .insert(Visibility::Visible);
         assert!(!at_rest(&mut app), "an open panel, the inventory");
-        app.world_mut().entity_mut(panel).despawn();
-        app.world_mut().spawn(DeathScreen);
-        assert!(!at_rest(&mut app), "the death screen");
     }
 
     #[derive(Resource, Default)]

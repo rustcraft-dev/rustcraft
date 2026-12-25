@@ -1218,7 +1218,7 @@ mod tests {
         drag_inventory_cells_system, shift_drag_inventory_cells_system,
         wheel_inventory_cells_system, InventoryDialog, InventoryTitle, DOUBLE_CLICK_WINDOW,
     };
-    use crate::ui::settings::{InterfaceSettings, InventoryTweaksChoice};
+    use crate::ui::settings::{InterfaceSettings, OnOff};
     use crate::ui::widgets::slot::slot_durability;
     use crate::world::MaterialResource;
     use bevy::ecs::system::RunSystemOnce;
@@ -3047,7 +3047,7 @@ mod tests {
         let mut hud = Hud::new(Visibility::Visible, &[9, 10]);
         hud.world
             .resource_mut::<InterfaceSettings>()
-            .inventory_tweaks = InventoryTweaksChoice::Off;
+            .inventory_tweaks = OnOff::Off;
         hud.put(9, dirt_stack(5));
         hud.put(10, dirt_stack(5));
         hud.shift(true);
@@ -3108,7 +3108,7 @@ mod tests {
                 _ => {
                     hud.world
                         .resource_mut::<InterfaceSettings>()
-                        .inventory_tweaks = InventoryTweaksChoice::Off
+                        .inventory_tweaks = OnOff::Off
                 }
             }
 

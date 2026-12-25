@@ -8,10 +8,9 @@ use shared::GameFolderPaths;
 
 use super::{spawn_settings_on, SettingsRoot, SettingsTab};
 use crate::i18n::{set_language, Language};
+use crate::ui::fonts::reading_font;
 use crate::ui::settings::{
-    write_interface_settings, ClaudeInWorldChoice, DeveloperModeChoice, DiscordStatusChoice,
-    FpsCounterChoice, GrapplePreviewChoice, HintsChoice, InterfaceSettings, MinimapChoice,
-    UiScaleChoice,
+    write_interface_settings, FpsCounterChoice, InterfaceSettings, OnOff, UiScaleChoice,
 };
 use crate::ui::theme;
 use crate::ui::widgets::list::spawn_scroll_page;
@@ -22,11 +21,6 @@ use crate::ui::widgets::slider::LABEL_WIDTH;
 /// The note saying that the window is too small for the chosen UI scale.
 #[derive(Component)]
 pub struct ScaleLimitNote;
-
-/// The text of the tab, in the text font.
-fn text_font(_font: &Handle<Font>, size: f32) -> TextFont {
-    crate::ui::fonts::text_font(size)
-}
 
 /// Spawns a row under `parent` with `label` on the left, as wide as the labels of the sliders,
 /// and returns it to take the control.
@@ -59,7 +53,7 @@ pub(super) fn spawn_row(
         .id();
     commands.spawn((
         Text::new(label),
-        text_font(font, theme::font_m()),
+        reading_font(font, theme::font_m()),
         TextColor(theme::strong()),
         Node {
             max_width: percent(100),
@@ -68,6 +62,30 @@ pub(super) fn spawn_row(
         ChildOf(label_box),
     ));
     row
+}
+
+/// Spawns a row under `parent` with the segmented control `label` of the options `all`, each read
+/// by `name`, the `current` one checked, and returns the control to observe.
+pub(super) fn spawn_options<'a, T: Copy + PartialEq, const N: usize>(
+    commands: &'a mut Commands,
+    (parent, font): (Entity, &Handle<Font>),
+    label: &str,
+    (all, name): ([T; N], fn(T) -> &'static str),
+    current: T,
+) -> EntityCommands<'a> {
+    let row = spawn_row(commands, parent, label, font);
+    let segmented = Segmented {
+        label,
+        options: &all.map(name),
+        selected: all
+            .iter()
+            .position(|&choice| choice == current)
+            .unwrap_or_default(),
+    };
+    let group = spawn_segmented(commands, &segmented, font.clone());
+    let mut control = commands.entity(group);
+    control.insert(ChildOf(row));
+    control
 }
 
 /// Spawns the UI scale control and its note, then the FPS counter, the minimap, the hints and
@@ -107,7 +125,7 @@ pub fn spawn_interface_tab(
     if settings.language().is_translated_by_machine() {
         commands.spawn((
             Text::new(tr("interface.language.machine")),
-            text_font(&font, theme::font_s()),
+            reading_font(&font, theme::font_s()),
             TextColor(theme::muted()),
             Node {
                 margin: UiRect::left(px(LABEL_WIDTH + theme::space_m())),
@@ -157,27 +175,21 @@ pub fn spawn_interface_tab(
             ChildOf(panel),
         ))
         .id();
-    let row = spawn_row(commands, column, tr("interface.ui_scale"), &font);
-    let labels = UiScaleChoice::ALL.map(UiScaleChoice::label);
-    let selected = UiScaleChoice::ALL
-        .iter()
-        .position(|&choice| choice == settings.ui_scale)
-        .unwrap_or_default();
-    let segmented = Segmented {
-        label: tr("interface.ui_scale"),
-        options: &labels,
-        selected,
-    };
-    let group = spawn_segmented(commands, &segmented, font.clone());
-    commands
-        .entity(group)
-        .insert(ChildOf(row))
-        .observe(choose_scale);
+    spawn_options(
+        commands,
+        (column, &font),
+        tr("interface.ui_scale"),
+        (UiScaleChoice::ALL, UiScaleChoice::label),
+        settings.ui_scale,
+    )
+    .observe(choose(|settings, index| {
+        settings.ui_scale = UiScaleChoice::ALL[index]
+    }));
     // under the control, shown by `show_scale_limit`
     commands.spawn((
         ScaleLimitNote,
         Text::default(),
-        text_font(&font, theme::font_s()),
+        reading_font(&font, theme::font_s()),
         TextColor(theme::muted()),
         Node {
             display: Display::None,
@@ -187,96 +199,64 @@ pub fn spawn_interface_tab(
         ChildOf(column),
     ));
 
-    let row = spawn_row(commands, panel, tr("interface.fps_counter"), &font);
-    let labels = FpsCounterChoice::ALL.map(FpsCounterChoice::label);
-    let selected = FpsCounterChoice::ALL
-        .iter()
-        .position(|&choice| choice == settings.fps_counter)
-        .unwrap_or_default();
-    let segmented = Segmented {
-        label: tr("interface.fps_counter"),
-        options: &labels,
-        selected,
-    };
-    let group = spawn_segmented(commands, &segmented, font.clone());
-    commands
-        .entity(group)
-        .insert(ChildOf(row))
-        .observe(choose_fps_counter);
+    spawn_options(
+        commands,
+        (panel, &font),
+        tr("interface.fps_counter"),
+        (FpsCounterChoice::ALL, FpsCounterChoice::label),
+        settings.fps_counter,
+    )
+    .observe(choose(|settings, index| {
+        settings.fps_counter = FpsCounterChoice::ALL[index]
+    }));
 
-    let row = spawn_row(commands, panel, tr("interface.minimap"), &font);
-    let labels = MinimapChoice::ALL.map(MinimapChoice::label);
-    let selected = MinimapChoice::ALL
-        .iter()
-        .position(|&choice| choice == settings.minimap)
-        .unwrap_or_default();
-    let segmented = Segmented {
-        label: tr("interface.minimap"),
-        options: &labels,
-        selected,
-    };
-    let group = spawn_segmented(commands, &segmented, font.clone());
-    commands
-        .entity(group)
-        .insert(ChildOf(row))
-        .observe(choose_minimap);
+    spawn_options(
+        commands,
+        (panel, &font),
+        tr("interface.minimap"),
+        (OnOff::ALL, OnOff::label),
+        settings.minimap,
+    )
+    .observe(choose(|settings, index| {
+        settings.minimap = OnOff::ALL[index]
+    }));
 
-    let row = spawn_row(commands, panel, tr("interface.hints"), &font);
-    let labels = HintsChoice::ALL.map(HintsChoice::label);
-    let selected = HintsChoice::ALL
-        .iter()
-        .position(|&choice| choice == settings.hints)
-        .unwrap_or_default();
-    let segmented = Segmented {
-        label: tr("interface.hints"),
-        options: &labels,
-        selected,
-    };
-    let group = spawn_segmented(commands, &segmented, font.clone());
-    commands
-        .entity(group)
-        .insert(ChildOf(row))
-        .observe(choose_hints);
+    spawn_options(
+        commands,
+        (panel, &font),
+        tr("interface.hints"),
+        (OnOff::ALL, OnOff::label),
+        settings.hints,
+    )
+    .observe(choose(|settings, index| settings.hints = OnOff::ALL[index]));
 
-    let row = spawn_row(commands, panel, tr("interface.grapple_preview"), &font);
-    let labels = GrapplePreviewChoice::ALL.map(GrapplePreviewChoice::label);
-    let selected = GrapplePreviewChoice::ALL
-        .iter()
-        .position(|&choice| choice == settings.grapple_preview)
-        .unwrap_or_default();
-    let segmented = Segmented {
-        label: tr("interface.grapple_preview"),
-        options: &labels,
-        selected,
-    };
-    let group = spawn_segmented(commands, &segmented, font.clone());
-    commands
-        .entity(group)
-        .insert(ChildOf(row))
-        .observe(choose_grapple_preview);
+    spawn_options(
+        commands,
+        (panel, &font),
+        tr("interface.grapple_preview"),
+        (OnOff::ALL, OnOff::label),
+        settings.grapple_preview,
+    )
+    .observe(choose(|settings, index| {
+        settings.grapple_preview = OnOff::ALL[index]
+    }));
 
-    let row = spawn_row(commands, panel, tr(CLAUDE_IN_WORLD), &font);
-    let labels = ClaudeInWorldChoice::ALL.map(ClaudeInWorldChoice::label);
-    let selected = ClaudeInWorldChoice::ALL
-        .iter()
-        .position(|&choice| choice == settings.claude_in_world)
-        .unwrap_or_default();
-    let segmented = Segmented {
-        label: tr(CLAUDE_IN_WORLD),
-        options: &labels,
-        selected,
-    };
-    let group = spawn_segmented(commands, &segmented, font.clone());
-    commands
-        .entity(group)
-        .insert(ChildOf(row))
-        .observe(choose_claude_in_world);
+    spawn_options(
+        commands,
+        (panel, &font),
+        tr(CLAUDE_IN_WORLD),
+        (OnOff::ALL, OnOff::label),
+        settings.claude_in_world,
+    )
+    .observe(choose(|settings, index| {
+        settings.claude_in_world = OnOff::ALL[index]
+    }));
 
     // a phone or a page has no Discord to tell
     if crate::discord_presence::SUPPORTED {
         let row = spawn_row(commands, panel, tr(DISCORD_STATUS), &font);
-        let labels = DiscordStatusChoice::ALL.map(DiscordStatusChoice::label);
-        let selected = DiscordStatusChoice::ALL
+        let labels = OnOff::ALL.map(OnOff::label);
+        let selected = OnOff::ALL
             .iter()
             .position(|&choice| choice == settings.discord_status)
             .unwrap_or_default();
@@ -289,10 +269,12 @@ pub fn spawn_interface_tab(
         commands
             .entity(group)
             .insert(ChildOf(row))
-            .observe(choose_discord_status);
+            .observe(choose(|settings, index| {
+                settings.discord_status = OnOff::ALL[index]
+            }));
         commands.spawn((
             Text::new(tr("interface.discord_status.note")),
-            text_font(&font, theme::font_s()),
+            reading_font(&font, theme::font_s()),
             TextColor(theme::muted()),
             Node {
                 flex_grow: 1.0,
@@ -314,7 +296,7 @@ pub fn spawn_interface_tab(
         ChildOf(panel),
     ));
     let row = spawn_row(commands, panel, tr(DEVELOPER_MODE), &font);
-    let labels = DeveloperModeChoice::ALL.map(DeveloperModeChoice::label);
+    let labels = OnOff::ALL.map(OnOff::label);
     let segmented = Segmented {
         label: tr(DEVELOPER_MODE),
         options: &labels,
@@ -324,10 +306,12 @@ pub fn spawn_interface_tab(
     commands
         .entity(group)
         .insert(ChildOf(row))
-        .observe(choose_developer_mode);
+        .observe(choose(|settings, index| {
+            settings.developer_mode = OnOff::ALL[index] == OnOff::On
+        }));
     commands.spawn((
         Text::new(tr("interface.developer_mode.note")),
-        text_font(&font, theme::font_s()),
+        reading_font(&font, theme::font_s()),
         TextColor(theme::muted()),
         Node {
             flex_grow: 1.0,
@@ -341,14 +325,14 @@ pub fn spawn_interface_tab(
 /// The label of the developer mode control.
 pub const DEVELOPER_MODE: &str = "interface.developer_mode";
 
-/// Applies and saves whether the tools of those who build the game show.
-fn choose_developer_mode(
-    change: On<SegmentChange>,
-    mut settings: ResMut<InterfaceSettings>,
-    paths: Res<GameFolderPaths>,
-) {
-    settings.developer_mode = DeveloperModeChoice::ALL[change.index] == DeveloperModeChoice::On;
-    write_interface_settings(&settings, &paths);
+/// Applies and saves the option chosen: `set` writes it from its index.
+fn choose(
+    set: impl Fn(&mut InterfaceSettings, usize) + Send + Sync + 'static,
+) -> impl Fn(On<SegmentChange>, ResMut<InterfaceSettings>, Res<GameFolderPaths>) {
+    move |change, mut settings, paths| {
+        set(&mut settings, change.index);
+        write_interface_settings(&settings, &paths);
+    }
 }
 
 /// Applies and saves the chosen language, and spawns the settings again in it, on this tab. The
@@ -377,81 +361,11 @@ fn choose_language(
     spawn_settings_on(&mut commands, &assets, context, restore_focus, tab);
 }
 
-/// Applies and saves the chosen UI scale.
-fn choose_scale(
-    change: On<SegmentChange>,
-    mut settings: ResMut<InterfaceSettings>,
-    paths: Res<GameFolderPaths>,
-) {
-    settings.ui_scale = UiScaleChoice::ALL[change.index];
-    write_interface_settings(&settings, &paths);
-}
-
-/// Applies and saves what the FPS counter shows.
-fn choose_fps_counter(
-    change: On<SegmentChange>,
-    mut settings: ResMut<InterfaceSettings>,
-    paths: Res<GameFolderPaths>,
-) {
-    settings.fps_counter = FpsCounterChoice::ALL[change.index];
-    write_interface_settings(&settings, &paths);
-}
-
-/// Applies and saves whether the minimap shows.
-fn choose_minimap(
-    change: On<SegmentChange>,
-    mut settings: ResMut<InterfaceSettings>,
-    paths: Res<GameFolderPaths>,
-) {
-    settings.minimap = MinimapChoice::ALL[change.index];
-    write_interface_settings(&settings, &paths);
-}
-
-/// Applies and saves whether the hints of the first minutes show.
-fn choose_hints(
-    change: On<SegmentChange>,
-    mut settings: ResMut<InterfaceSettings>,
-    paths: Res<GameFolderPaths>,
-) {
-    settings.hints = HintsChoice::ALL[change.index];
-    write_interface_settings(&settings, &paths);
-}
-
-/// Applies and saves whether the way off the grapple's chain is drawn.
-fn choose_grapple_preview(
-    change: On<SegmentChange>,
-    mut settings: ResMut<InterfaceSettings>,
-    paths: Res<GameFolderPaths>,
-) {
-    settings.grapple_preview = GrapplePreviewChoice::ALL[change.index];
-    write_interface_settings(&settings, &paths);
-}
-
 /// The label of the control of the work of Claude in the world.
 pub const CLAUDE_IN_WORLD: &str = "interface.claude_in_world";
 
-/// Applies and saves whether the work of Claude shows in the world.
-fn choose_claude_in_world(
-    change: On<SegmentChange>,
-    mut settings: ResMut<InterfaceSettings>,
-    paths: Res<GameFolderPaths>,
-) {
-    settings.claude_in_world = ClaudeInWorldChoice::ALL[change.index];
-    write_interface_settings(&settings, &paths);
-}
-
 /// The label of the control of the status on Discord.
 pub const DISCORD_STATUS: &str = "interface.discord_status";
-
-/// Applies and saves whether Discord shows that the player plays.
-fn choose_discord_status(
-    change: On<SegmentChange>,
-    mut settings: ResMut<InterfaceSettings>,
-    paths: Res<GameFolderPaths>,
-) {
-    settings.discord_status = DiscordStatusChoice::ALL[change.index];
-    write_interface_settings(&settings, &paths);
-}
 
 /// What the note says for the `choice` of the player in a window of this logical height:
 /// nothing when the scale is the one chosen.

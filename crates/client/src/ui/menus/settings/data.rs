@@ -18,6 +18,7 @@ use shared::GameFolderPaths;
 use super::interface::spawn_row;
 use crate::account::Account;
 use crate::perf_report::telemetry::consent::{account_id, TelemetryConsent};
+use crate::ui::fonts::text_font;
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::list::spawn_scroll_page;
@@ -73,10 +74,6 @@ pub fn state_key(topic: Topic, consent: &Consent, account: Option<&str>) -> &'st
     }
 }
 
-fn note_font() -> TextFont {
-    crate::ui::fonts::text_font(theme::font_s())
-}
-
 fn note_node() -> Node {
     Node {
         margin: UiRect::left(px(LABEL_WIDTH + theme::space_m())),
@@ -121,14 +118,14 @@ pub fn spawn_data_tab(
         commands.spawn((
             SentState(topic),
             Text::new(tr(state_key(topic, &consent, account.as_deref()))),
-            note_font(),
+            text_font(theme::font_s()),
             TextColor(theme::text()),
             note_node(),
             ChildOf(column),
         ));
         commands.spawn((
             Text::new(note(topic)),
-            note_font(),
+            text_font(theme::font_s()),
             TextColor(theme::muted()),
             note_node(),
             ChildOf(column),
@@ -162,7 +159,7 @@ pub fn spawn_data_tab(
     ));
     commands.spawn((
         Text::new(tr("data.see_sent.note")),
-        note_font(),
+        text_font(theme::font_s()),
         TextColor(theme::muted()),
         ChildOf(row),
     ));

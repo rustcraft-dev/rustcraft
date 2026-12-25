@@ -96,15 +96,7 @@ pub fn shrink(world: &mut World, control: Entity, padding: UiRect) {
     if let Some(mut node) = entity.get_mut::<Node>() {
         node.padding = padding;
     }
-    let children: Vec<Entity> = entity
-        .get::<Children>()
-        .map(|children| children.to_vec())
-        .unwrap_or_default();
-    for child in children {
-        if let Some(mut font) = world.get_mut::<TextFont>(child) {
-            font.font_size = px(theme::font_button_s()).into();
-        }
-    }
+    label_size(theme::font_button_s()).apply(entity);
 }
 
 /// Draws the label of a button built by `button` at `size`: the wide buttons of the home screen,

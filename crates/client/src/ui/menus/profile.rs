@@ -9,7 +9,7 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 
-use accesskit::{NodeId, Role};
+use accesskit::Role;
 use bevy::{
     a11y::AccessibilityNode,
     input_focus::{AutoFocus, InputFocus},
@@ -32,14 +32,17 @@ use crate::ui::hud::round_intro::{EMBER, FROST, GOLD};
 use crate::ui::hud::waiting_room::with_escape;
 use crate::ui::hud::waiting_room::WaitingRoomCommand;
 use crate::ui::hud::UIMode;
+use crate::ui::menus::journal::PROGRESS_HINTS;
 use crate::ui::menus::shop::text;
 use crate::ui::menus::{modal_root, spawn_panel};
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::focus::{keep_focus_inside, release_focus};
-use crate::ui::widgets::hints::{hint_bar, Hint};
+use crate::ui::widgets::hints::hint_bar;
 use crate::ui::widgets::progress::{progress_bar_filled, ProgressBar};
-use crate::ui::widgets::tabs::{spawn_tabs, TabButton, TabChange, Tabs, TabsOnArrows};
+use crate::ui::widgets::tabs::{
+    label_by_tab, spawn_tabs, TabButton, TabChange, Tabs, TabsOnArrows,
+};
 
 /// The mark of a Braise level, before its number: a character of both fonts.
 pub const LEVEL_MARK: &str = "♦";
@@ -48,25 +51,6 @@ pub const LEVEL_MARK: &str = "♦";
 pub const PROFILE_COMMAND: WaitingRoomCommand = WaitingRoomCommand(Cow::Borrowed("profile"));
 
 pub const PROFILE_TITLE: &str = "profile.title";
-
-const HINTS: [Hint; 4] = [
-    Hint {
-        keys: "Tab",
-        action: "Move",
-    },
-    Hint {
-        keys: "←→",
-        action: "Tabs",
-    },
-    Hint {
-        keys: "↑↓",
-        action: "Scroll",
-    },
-    Hint {
-        keys: "Esc",
-        action: "Back",
-    },
-];
 
 /// Those of the settings.
 const PANEL_WIDTH: f32 = 720.0;
@@ -280,7 +264,7 @@ fn spawn_profile(
         )],
     ));
     commands.spawn((
-        hint_bar(&HINTS, font, assets.load(MONO_FONT_PATH)),
+        hint_bar(&PROGRESS_HINTS, font, assets.load(MONO_FONT_PATH)),
         ChildOf(root),
     ));
     keep_focus_inside(commands, root, Some(bar));
@@ -302,11 +286,7 @@ fn show_tab(
     let (entity, mut panel, mut node) = panel.into_inner();
     panel.tab = ProfileTab::ALL[change.index];
     node.set_label(panel.tab.label());
-    if let Some((button, ..)) = tabs.iter().find(|(_, button, child_of)| {
-        button.0 == change.index && child_of.parent() == change.entity
-    }) {
-        node.set_labelled_by(vec![NodeId(button.to_bits())]);
-    }
+    label_by_tab(&mut node, &change, &tabs);
     if let Some(view) = &profile.0 {
         fill(&mut commands, entity, panel.tab, view, &assets);
     }

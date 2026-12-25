@@ -47,7 +47,7 @@ pub const NEW_WORLD_TITLE: &str = "worlds.new";
 pub const DELETE_PERMISSION: &str = "worlds.delete_permission";
 
 /// The most digits a seed has: a `u32` has at most 10.
-const SEED_DIGITS: usize = 10;
+pub(crate) const SEED_DIGITS: usize = 10;
 
 /// The key hints of the New world dialog.
 const NEW_WORLD_HINTS: [Hint; 3] = [
@@ -277,14 +277,13 @@ pub(super) fn plugin(app: &mut App) {
 }
 
 /// Opens the New world dialog: its name field holds a free name, entirely selected, and its seed
-/// field is empty for a random seed. `others` are the names of the worlds on disk. Returns the
-/// root of the dialog.
+/// field is empty for a random seed. `others` are the names of the worlds on disk.
 pub fn open_new_world_dialog(
     commands: &mut Commands,
     assets: &AssetServer,
     focus: &InputFocus,
     others: Vec<String>,
-) -> Entity {
+) {
     let font: Handle<Font> = assets.load(FONT_PATH);
     let mut field = |label, placeholder, max_characters| {
         spawn_form_field(commands, label, placeholder, max_characters)
@@ -343,19 +342,18 @@ pub fn open_new_world_dialog(
         ))
         .observe(check_world_form)
         .observe(create_world_on_submit);
-    root
 }
 
 /// Opens the Rename dialog of `world`: its name field holds the current name, entirely selected.
 /// `others` are the names of the other worlds on disk. Rename stays disabled while the name is
-/// unchanged. Returns the root of the dialog.
+/// unchanged.
 pub fn open_rename_dialog(
     commands: &mut Commands,
     assets: &AssetServer,
     focus: &InputFocus,
     world: &str,
     others: Vec<String>,
-) -> Entity {
+) {
     let font: Handle<Font> = assets.load(FONT_PATH);
     let name = spawn_form_field(commands, tr("worlds.field.name"), "", MAX_WORLD_NAME_LENGTH);
     let current = world.to_string();
@@ -396,7 +394,6 @@ pub fn open_rename_dialog(
         ))
         .observe(check_world_form)
         .observe(rename_world_on_submit);
-    parts.root
 }
 
 /// Opens the New world dialog on Ctrl+N, with the names of the listed worlds.
@@ -582,7 +579,7 @@ pub fn open_delete_world_dialog(
     saves: &Path,
     world: &WorldSummary,
     next: Option<String>,
-) -> Entity {
+) {
     let title = trf("worlds.delete_title", &[("world", &world.name)]);
     // not measured yet when the player is quick: this world alone is, then
     let size = (world.size).unwrap_or_else(|| folder_size(&saves.join(&world.name)));
@@ -621,7 +618,6 @@ pub fn open_delete_world_dialog(
             commands.trigger(changed);
         },
     );
-    root
 }
 
 /// Asks which copy of a world to keep when it changed on this device and in the cloud since
@@ -632,7 +628,7 @@ pub fn open_cloud_conflict_dialog(
     assets: &AssetServer,
     focus: &InputFocus,
     conflict: &crate::cloud::Conflict,
-) -> Entity {
+) {
     let title = trf("cloud.conflict_title", &[("world", &conflict.name)]);
     let body = trf(
         "cloud.conflict_body",
@@ -672,7 +668,6 @@ pub fn open_cloud_conflict_dialog(
             });
         },
     );
-    root
 }
 
 #[cfg(test)]
@@ -695,25 +690,20 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_delete_says_why_in_a_few_words() {
-        let cases = [
-            (
+    fn every_failure_of_a_world_has_its_text() {
+        type Said = fn(&io::Error) -> &'static str;
+        for said in [create_failure as Said, rename_failure, delete_failure] {
+            for kind in [
+                io::ErrorKind::StorageFull,
                 io::ErrorKind::PermissionDenied,
-                crate::i18n::tr(DELETE_PERMISSION),
-            ),
-            (
                 io::ErrorKind::ReadOnlyFilesystem,
-                crate::i18n::tr(DELETE_PERMISSION),
-            ),
-            (io::ErrorKind::ResourceBusy, "The world is in use"),
-            (io::ErrorKind::Other, "Could not delete the world"),
-        ];
-        for (kind, message) in cases {
-            assert_eq!(
-                crate::i18n::tr(delete_failure(&io::Error::from(kind))),
-                message,
-                "{kind:?}"
-            );
+                io::ErrorKind::AlreadyExists,
+                io::ErrorKind::ResourceBusy,
+                io::ErrorKind::Other,
+            ] {
+                let key = said(&io::Error::from(kind));
+                assert!(crate::i18n::tr_known(key).is_some(), "{key}");
+            }
         }
     }
 
@@ -821,53 +811,6 @@ mod tests {
         assert_eq!(meta.generation.preset, WorldPreset::Archipelago);
     }
 
-    #[test]
-    fn a_failed_rename_says_why_in_a_few_words() {
-        let cases = [
-            (io::ErrorKind::StorageFull, "The disk is full"),
-            (
-                io::ErrorKind::PermissionDenied,
-                "No permission to rename this world",
-            ),
-            (io::ErrorKind::ResourceBusy, "The world is in use"),
-            (io::ErrorKind::Other, "Could not rename the world"),
-        ];
-        for (kind, message) in cases {
-            assert_eq!(
-                crate::i18n::tr(rename_failure(&io::Error::from(kind))),
-                message,
-                "{kind:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn the_unchanged_name_of_a_renamed_world_cannot_be_submitted() {
-        let mut world = World::new();
-        let folder = tempfile::TempDir::new().unwrap();
-        world.insert_resource(GameFolderPaths {
-            game_folder_path: folder.path().to_path_buf(),
-            assets_folder_path: folder.path().to_path_buf(),
-        });
-        let saves = folder.path().join(SAVE_PATH);
-        create_world(&saves, "Survie", 1, Default::default()).unwrap();
-        let name = world
-            .spawn((EditableText::new(" Survie "), FieldError(None)))
-            .id();
-        let root = world
-            .spawn(WorldForm::new(
-                name,
-                None,
-                Vec::new(),
-                Some("Survie".into()),
-            ))
-            .observe(rename_world_on_submit)
-            .id();
-        world.commands().trigger(DialogSubmit { entity: root });
-        world.flush();
-        assert!(saves.join("Survie").is_dir());
-    }
-
     /// A world whose saves are in a temporary folder, with a Rename dialog of `from` whose name
     /// field holds `typed`. Returns the folder, the dialog's root and its name field.
     fn rename_form(world: &mut World, from: &str, typed: &str) -> (TempDir, Entity, Entity) {
@@ -884,6 +827,16 @@ mod tests {
             .observe(rename_world_on_submit)
             .id();
         (folder, root, name)
+    }
+
+    #[test]
+    fn the_unchanged_name_of_a_renamed_world_cannot_be_submitted() {
+        let mut world = World::new();
+        // no world on disk: a rename tried would fail and say so
+        let (_folder, root, name) = rename_form(&mut world, "Survie", " Survie ");
+        world.commands().trigger(DialogSubmit { entity: root });
+        world.flush();
+        assert_eq!(world.get::<FieldError>(name).unwrap().0, None);
     }
 
     #[test]
@@ -926,31 +879,4 @@ mod tests {
     /// The `WorldsChanged` triggered, in order: their focus and error.
     #[derive(Resource, Default)]
     struct Changes(Vec<(Option<String>, Option<&'static str>)>);
-
-    #[test]
-    fn a_failed_create_says_why_in_a_few_words() {
-        let cases = [
-            (io::ErrorKind::StorageFull, "The disk is full"),
-            (
-                io::ErrorKind::PermissionDenied,
-                "No permission to write here",
-            ),
-            (
-                io::ErrorKind::ReadOnlyFilesystem,
-                "No permission to write here",
-            ),
-            (
-                io::ErrorKind::AlreadyExists,
-                "A folder with this name already exists",
-            ),
-            (io::ErrorKind::Other, "Could not create the world"),
-        ];
-        for (kind, message) in cases {
-            assert_eq!(
-                crate::i18n::tr(create_failure(&io::Error::from(kind))),
-                message,
-                "{kind:?}"
-            );
-        }
-    }
 }

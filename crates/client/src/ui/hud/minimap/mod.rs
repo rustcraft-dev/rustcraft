@@ -22,7 +22,7 @@ use crate::ui::hud::debug::debug_font;
 use crate::ui::hud::debug::in_gameplay;
 use crate::ui::hud::flight::name_of;
 use crate::ui::hud::waiting_room::WaitingRoom;
-use crate::ui::settings::{InterfaceSettings, MinimapChoice};
+use crate::ui::settings::{InterfaceSettings, OnOff};
 use crate::ui::theme;
 use crate::ui::widgets::set_display;
 use crate::visibility::shown_if;
@@ -645,7 +645,7 @@ fn show_minimap(
     mut roots: Query<&mut Node, With<MinimapRoot>>,
 ) {
     let waiting = room.is_some_and(|room| room.0.is_some());
-    let shown = settings.minimap == MinimapChoice::On && !waiting;
+    let shown = settings.minimap == OnOff::On && !waiting;
     for mut node in &mut roots {
         set_display(&mut node, shown);
     }
@@ -777,7 +777,7 @@ fn draw_the_face(
     let (Some(mut image), Some(sight), Some(bakes)) = (image, sight, bakes) else {
         return;
     };
-    let off = settings.minimap == MinimapChoice::Off || face.kind == Kind::Plan;
+    let off = settings.minimap == OnOff::Off || face.kind == Kind::Plan;
     if off || *since < FACE_EVERY {
         return;
     }
@@ -821,7 +821,7 @@ fn draw_minimap(
         return;
     };
     let plan = face.is_none_or(|face| face.kind == Kind::Plan);
-    if settings.minimap == MinimapChoice::Off || !plan {
+    if settings.minimap == OnOff::Off || !plan {
         return;
     }
     let state = (

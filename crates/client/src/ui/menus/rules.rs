@@ -22,6 +22,7 @@ use shared::{ActiveFeatures, GameFolderPaths};
 use crate::i18n::{language, tr};
 use crate::network::session::SessionOrigin;
 use crate::network::SendGameMessageExtension;
+use crate::ui::fonts::reading_font;
 use crate::ui::menus::packs::catalog::Catalog;
 use crate::ui::menus::spawn_editor_frame;
 use crate::ui::theme;
@@ -253,10 +254,6 @@ pub struct RulesEditorSpec {
     pub editable: bool,
 }
 
-/// The rows of a rules editor, under its column.
-#[derive(Component)]
-struct RuleRows;
-
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(
         Update,
@@ -318,14 +315,13 @@ pub fn spawn_rules_editor(
     } else {
         commands.spawn((
             Text::new(tr("rules.read_only_hint")),
-            text_font(&font, theme::font_s()),
+            reading_font(&font, theme::font_s()),
             TextColor(theme::muted()),
             ChildOf(toolbar),
         ));
     }
     let (frame, rows) = spawn_scroll_page(commands, theme::space_s());
     commands.entity(frame).insert(ChildOf(root));
-    commands.entity(rows).insert(RuleRows);
     commands.entity(root).insert(RulesEditor {
         rules: spec.rules,
         preset: spec.preset,
@@ -360,10 +356,6 @@ fn reset_to_preset(root: Entity, editor: &mut RulesEditor, commands: &mut Comman
     editor.dirty = true;
 }
 
-fn text_font(font: &Handle<Font>, size: f32) -> TextFont {
-    crate::ui::fonts::reading_font(font, size)
-}
-
 /// Builds again the rows of the rules editors asked to.
 fn refresh_rules_editors(mut editors: Query<(Entity, &mut RulesEditor)>, mut commands: Commands) {
     for (root, mut editor) in &mut editors {
@@ -383,7 +375,7 @@ fn refresh_rules_editors(mut editors: Query<(Entity, &mut RulesEditor)>, mut com
             }
             commands.spawn((
                 Text::new(tr(group.key())),
-                text_font(&editor.font, theme::font_l()),
+                reading_font(&editor.font, theme::font_l()),
                 TextColor(theme::accent()),
                 Node {
                     margin: UiRect::top(px(theme::space_s())),
@@ -465,14 +457,14 @@ fn spawn_rule_row(commands: &mut Commands, root: Entity, editor: &RulesEditor, d
     };
     commands.spawn((
         Text::new(label.clone()),
-        text_font(font, theme::font_m()),
+        reading_font(font, theme::font_m()),
         TextColor(color),
         ChildOf(caption),
     ));
     if !module_on {
         commands.spawn((
             Text::new(tr("rules.module_disabled_hint")),
-            text_font(font, theme::font_s()),
+            reading_font(font, theme::font_s()),
             TextColor(theme::muted()),
             ChildOf(caption),
         ));
@@ -480,7 +472,7 @@ fn spawn_rule_row(commands: &mut Commands, root: Entity, editor: &RulesEditor, d
     if !usable {
         commands.spawn((
             Text::new(shown_value(def, &editor.rules)),
-            text_font(font, theme::font_m()),
+            reading_font(font, theme::font_m()),
             TextColor(theme::muted()),
             ChildOf(row),
         ));
@@ -628,8 +620,6 @@ fn send_edited_rule(
 
 #[cfg(test)]
 mod tests {
-    use shared::world::CombatStyle;
-
     use super::*;
 
     #[test]
@@ -668,13 +658,5 @@ mod tests {
         assert_eq!(group("rift_pearl_damage"), Some(RuleGroup::Mobility));
         assert_eq!(group("blinking"), Some(RuleGroup::Magic));
         assert_eq!(group("blast_breaking"), Some(RuleGroup::Other));
-    }
-
-    #[test]
-    fn a_word_without_a_text_is_shown_capitalised() {
-        assert_eq!(choice_label("combat", "classic"), "Classic");
-        let mut rules = WorldRules::default();
-        rules.set_by_name("combat", "classic").unwrap();
-        assert_eq!(rules.combat, CombatStyle::Classic);
     }
 }

@@ -36,8 +36,9 @@ use super::account::require_account;
 use super::background::menu_background;
 use super::servers::{offer_official_server, read_servers, ServerItem};
 use super::{
-    back_row, follow_focus_with_hints, list_hint_bar, neighbour, returning_card, text, BackButton,
-    ListEmpty, ListFocus, ListHints, ListUnreadable, LockedCard, MenuState, BACK_HINT,
+    back_row, follow_focus_with_hints, list_hint_bar, neighbour, returning_card, show_empty,
+    spawn_pane, spawn_pane_columns, text, BackButton, ListEmpty, ListFocus, ListHints,
+    ListUnreadable, LockedCard, MenuState, BACK_HINT,
 };
 use crate::account::{Account, ExplicitPlayerName};
 use crate::constants::SERVER_LIST_SAVE_NAME;
@@ -53,7 +54,6 @@ use crate::ui::assets::FONT_PATH;
 use crate::ui::menus::{modal_open, spawn_body_row, spawn_screen_content};
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, label_size, ButtonVariant};
-use crate::ui::widgets::focus::ArrowNav;
 use crate::ui::widgets::hints::Hint;
 use crate::ui::widgets::list::{
     card_words, cards_of, spawn_list_card, spawn_scroll_list, CardSelected, WheelStep,
@@ -331,55 +331,8 @@ fn multi_setup(
 /// Spawns the detail pane in `body`: the facts of the selected server, Join, Edit and Remove, and
 /// the line of a failure.
 fn spawn_detail_pane(commands: &mut Commands, body: Entity, font: &Handle<Font>) {
-    let pane = commands
-        .spawn((
-            ServerDetail,
-            Node {
-                width: px(DETAIL_WIDTH),
-                flex_shrink: 0.0,
-                flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::SpaceBetween,
-                padding: UiRect::all(px(theme::space_l())),
-                border: UiRect::all(px(theme::bevel_width())),
-                row_gap: px(theme::space_l()),
-                ..default()
-            },
-            BackgroundColor(theme::panel()),
-            theme::panel_border(),
-            ChildOf(body),
-        ))
-        .id();
-    commands.spawn((
-        ServerFacts,
-        Node {
-            flex_direction: FlexDirection::Column,
-            row_gap: px(theme::space_xs()),
-            min_width: px(0),
-            ..default()
-        },
-        ChildOf(pane),
-    ));
-    let actions = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: px(theme::space_s()),
-                ..default()
-            },
-            ChildOf(pane),
-        ))
-        .id();
-    let buttons = commands
-        .spawn((
-            ArrowNav,
-            Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: px(theme::space_s()),
-                ..default()
-            },
-            ChildOf(actions),
-        ))
-        .id();
+    let pane = spawn_pane(commands, body, DETAIL_WIDTH, ServerDetail);
+    let (actions, buttons) = spawn_pane_columns(commands, pane, ServerFacts);
     // the one primary action of the screen, larger than the buttons under it
     commands
         .spawn((
@@ -427,41 +380,6 @@ fn spawn_detail_pane(commands: &mut Commands, body: Entity, font: &Handle<Font>)
         },
         ChildOf(actions),
     ));
-}
-
-/// Despawns what `list` shows and shows the empty state: `title`, `line` under it, and `error`
-/// under them; the detail pane, which shows it otherwise, is hidden.
-fn show_empty(
-    commands: &mut Commands,
-    list: Entity,
-    (title, line): (&str, &str),
-    error: Option<&str>,
-    font: &Handle<Font>,
-) {
-    commands.entity(list).despawn_related::<Children>();
-    let empty = commands
-        .spawn((
-            Node {
-                flex_grow: 1.0,
-                flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                row_gap: px(theme::space_s()),
-                ..default()
-            },
-            ChildOf(list),
-            children![
-                text(title, theme::font_l(), theme::text(), font),
-                text(line, theme::font_s(), theme::muted(), font),
-            ],
-        ))
-        .id();
-    if let Some(message) = error {
-        commands.spawn((
-            text(message, theme::font_s(), theme::danger(), font),
-            ChildOf(empty),
-        ));
-    }
 }
 
 /// Despawns the cards and spawns one per server, in order, with what `board` knows of it;

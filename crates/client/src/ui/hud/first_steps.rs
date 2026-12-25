@@ -26,7 +26,7 @@ use crate::state::{GameSet, GameState, KeyMap};
 use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
 use crate::ui::menus::pause::PauseMenu;
 use crate::ui::menus::settings::controls::key_label;
-use crate::ui::settings::{HintsChoice, InterfaceSettings};
+use crate::ui::settings::{InterfaceSettings, OnOff};
 use crate::ui::theme;
 use crate::ui::widgets::hints::key_cap;
 
@@ -114,7 +114,7 @@ fn hints_show(
     origin: Option<&SessionOrigin>,
     bench: bool,
 ) -> bool {
-    settings.hints == HintsChoice::On
+    settings.hints == OnOff::On
         && player.game_mode == GameMode::Survival
         && origin.is_none_or(|origin| origin.network().is_none())
         && !bench
@@ -398,7 +398,7 @@ mod tests {
     fn the_hints_never_show_on_the_official_network_nor_on_the_bench() {
         use crate::network::session::{Hop, NetworkSession};
         let settings = InterfaceSettings {
-            hints: HintsChoice::On,
+            hints: OnOff::On,
             ..default()
         };
         let mut player = Player::new(1, "Tester".into(), Vec3::ZERO, Transform::default());

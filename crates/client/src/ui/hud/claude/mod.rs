@@ -197,9 +197,7 @@ fn spawn_cut(
                 flex_shrink: 0.0,
                 ..default()
             },
-            Shortened {
-                full: content.to_string(),
-            },
+            Shortened::new(content.to_string()),
             ChildOf(holder),
         ))
         .id()

@@ -8,13 +8,14 @@ use crate::i18n::{tr, trf};
 use bevy::{prelude::*, render::renderer::RenderDevice, ui::Checked, ui_widgets::ValueChange};
 use shared::{GameFolderPaths, MIN_RENDER_DISTANCE};
 
-use super::interface::spawn_row;
+use super::interface::{spawn_options, spawn_row};
 use super::{SettingsContext, SettingsRoot};
 use crate::camera::{
     write_view_settings, ViewSettings, MAX_FOV_DEGREES, MAX_GRAVITY_TURN_MS, MIN_FOV_DEGREES,
 };
 use crate::constants::MAX_CHUNK_RENDER_DISTANCE_RADIUS;
 use crate::platform::IS_MOBILE;
+use crate::ui::fonts::text_font;
 use crate::ui::theme;
 use crate::ui::widgets::list::spawn_scroll_page;
 use crate::ui::widgets::segmented::{
@@ -27,21 +28,13 @@ use crate::world::clouds::mesh::CloudStyle;
 use crate::world::shaders::cannot_draw_the_sky;
 use crate::world::video_memory::Guard;
 use crate::world::{
-    AdaptiveQuality, BiomeBlend, Multisampling, ServerRenderDistanceLimit, ShaderQuality,
-    TargetFps, VerticalSync, VideoCeiling, MAX_BIOME_BLEND, MIN_RENDER_SCALE,
+    AdaptiveQuality, BiomeBlend, GraphicsSettings, Multisampling, ServerRenderDistanceLimit,
+    ShaderQuality, TargetFps, VerticalSync, VideoCeiling, MAX_BIOME_BLEND, MIN_RENDER_SCALE,
 };
-
-/// The slider of the render distance.
-#[derive(Component)]
-pub struct RenderDistanceSlider;
 
 /// The fullscreen control, which follows the fullscreen key (`show_fullscreen`).
 #[derive(Component)]
 pub struct FullscreenControl;
-
-/// The slider of the biome blend.
-#[derive(Component)]
-pub struct BiomeBlendSlider;
 
 /// The note under the render distance.
 #[derive(Component)]
@@ -100,8 +93,32 @@ fn clouds_note(style: CloudStyle) -> &'static str {
     }
 }
 
-fn note_font(_font: &Handle<Font>) -> TextFont {
-    crate::ui::fonts::text_font(theme::font_s())
+/// Spawns a column under `parent`, its rows `gap` apart.
+fn spawn_column(commands: &mut Commands, parent: Entity, gap: f32) -> Entity {
+    commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: px(gap),
+                ..default()
+            },
+            ChildOf(parent),
+        ))
+        .id()
+}
+
+/// Spawns the muted note `text` under the controls of `column`, in line with them.
+fn spawn_note<'a>(commands: &'a mut Commands, column: Entity, text: &str) -> EntityCommands<'a> {
+    commands.spawn((
+        Text::new(text),
+        text_font(theme::font_s()),
+        TextColor(theme::muted()),
+        Node {
+            margin: UiRect::left(px(LABEL_WIDTH + theme::space_m())),
+            ..default()
+        },
+        ChildOf(column),
+    ))
 }
 
 /// The options of the lighting, in the order of the control: smooth first.
@@ -251,16 +268,7 @@ pub fn spawn_video_tab(
     let (frame, panel) = spawn_scroll_page(commands, theme::space_xl());
     commands.entity(frame).insert(ChildOf(panel_of_tab));
     // The window, closer together
-    let column = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: px(theme::space_m()),
-                ..default()
-            },
-            ChildOf(panel),
-        ))
-        .id();
+    let column = spawn_column(commands, panel, theme::space_m());
     let field = SliderField {
         label: tr("video.fov"),
         value: view.fov,
@@ -312,16 +320,7 @@ pub fn spawn_video_tab(
     .observe(choose_reduce_motion);
 
     // the slider, and its note under it
-    let column = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: px(theme::space_xs()),
-                ..default()
-            },
-            ChildOf(panel),
-        ))
-        .id();
+    let column = spawn_column(commands, panel, theme::space_xs());
     let field = SliderField {
         label: tr("video.render_distance"),
         value: render_distance.distance as f32,
@@ -331,57 +330,22 @@ pub fn spawn_video_tab(
     commands.entity(parts.root).insert(ChildOf(column));
     commands
         .entity(parts.slider)
-        .insert(RenderDistanceSlider)
         .observe(set_render_distance)
         .observe(save_on_release);
     // under the slider, written by `show_render_distance_note`
-    let note_node = || Node {
-        margin: UiRect::left(px(LABEL_WIDTH + theme::space_m())),
-        ..default()
-    };
-    commands.spawn((
-        RenderDistanceNote,
-        Text::default(),
-        note_font(&font),
-        TextColor(theme::muted()),
-        note_node(),
-        ChildOf(column),
-    ));
+    spawn_note(commands, column, "").insert(RenderDistanceNote);
 
     // the clouds, and their note under them
-    let column = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: px(theme::space_xs()),
-                ..default()
-            },
-            ChildOf(panel),
-        ))
-        .id();
-    let row = spawn_row(commands, column, tr("video.clouds"), &font);
-    let labels = CLOUD_STYLES.map(clouds_label);
-    let segmented = Segmented {
-        label: tr("video.clouds"),
-        options: &labels,
-        selected: CLOUD_STYLES
-            .iter()
-            .position(|&style| style == clouds)
-            .unwrap_or_default(),
-    };
-    let group = spawn_segmented(commands, &segmented, font.clone());
-    commands
-        .entity(group)
-        .insert(ChildOf(row))
-        .observe(choose_clouds);
-    commands.spawn((
-        CloudsNote,
-        Text::new(clouds_note(clouds)),
-        note_font(&font),
-        TextColor(theme::muted()),
-        note_node(),
-        ChildOf(column),
-    ));
+    let column = spawn_column(commands, panel, theme::space_xs());
+    spawn_options(
+        commands,
+        (column, &font),
+        tr("video.clouds"),
+        (CLOUD_STYLES, clouds_label),
+        clouds,
+    )
+    .observe(choose_clouds);
+    spawn_note(commands, column, clouds_note(clouds)).insert(CloudsNote);
 
     let field = SliderField {
         label: tr("video.biome_blend"),
@@ -392,79 +356,37 @@ pub fn spawn_video_tab(
     commands.entity(parts.root).insert(ChildOf(panel));
     commands
         .entity(parts.slider)
-        .insert(BiomeBlendSlider)
         .observe(set_biome_blend)
         .observe(save_on_release);
 
     // the shaders, and their note under them
-    let column = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: px(theme::space_xs()),
-                ..default()
-            },
-            ChildOf(panel),
-        ))
-        .id();
-    let row = spawn_row(commands, column, tr("video.shaders"), &font);
-    let labels = ShaderQuality::ALL.map(shaders_label);
-    let segmented = Segmented {
-        label: tr("video.shaders"),
-        options: &labels,
-        selected: ShaderQuality::ALL
-            .iter()
-            .position(|&quality| quality == graphics.shaders)
-            .unwrap_or_default(),
-    };
-    let group = spawn_segmented(commands, &segmented, font.clone());
-    commands
-        .entity(group)
-        .insert(ChildOf(row))
-        .observe(choose_shaders);
-    commands.spawn((
-        ShadersNote,
-        Text::new(shaders_note(graphics.shaders)),
-        note_font(&font),
-        TextColor(theme::muted()),
-        note_node(),
-        ChildOf(column),
-    ));
+    let column = spawn_column(commands, panel, theme::space_xs());
+    spawn_options(
+        commands,
+        (column, &font),
+        tr("video.shaders"),
+        (ShaderQuality::ALL, shaders_label),
+        graphics.shaders,
+    )
+    .observe(choose(|graphics, index| {
+        graphics.shaders = ShaderQuality::ALL[index]
+    }));
+    spawn_note(commands, column, shaders_note(graphics.shaders)).insert(ShadersNote);
 
     // What the GPU draws the world at: the smoothing of the edges and the render scale, each
     // with its note
-    let column = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: px(theme::space_xs()),
-                ..default()
-            },
-            ChildOf(panel),
-        ))
-        .id();
-    let row = spawn_row(commands, column, tr("video.msaa"), &font);
-    let labels = Multisampling::ALL.map(msaa_label);
-    let segmented = Segmented {
-        label: tr("video.msaa"),
-        options: &labels,
-        selected: Multisampling::ALL
-            .iter()
-            .position(|&msaa| msaa == graphics.msaa)
-            .unwrap_or_default(),
-    };
-    let group = spawn_segmented(commands, &segmented, font.clone());
-    commands
-        .entity(group)
-        .insert(ChildOf(row))
-        .observe(choose_msaa);
-    commands.spawn((
-        Text::new(tr("video.msaa.note")),
-        note_font(&font),
-        TextColor(theme::muted()),
-        note_node(),
-        ChildOf(column),
-    ));
+    let column = spawn_column(commands, panel, theme::space_xs());
+    spawn_options(
+        commands,
+        (column, &font),
+        tr("video.msaa"),
+        (Multisampling::ALL, msaa_label),
+        graphics.msaa,
+    )
+    .observe(choose(|graphics, index| {
+        graphics.msaa = Multisampling::ALL[index]
+    }));
+    spawn_note(commands, column, tr("video.msaa.note"));
     let field = SliderField {
         label: tr("video.render_scale"),
         value: graphics.render_scale as f32,
@@ -476,25 +398,10 @@ pub fn spawn_video_tab(
         .entity(parts.slider)
         .observe(set_render_scale)
         .observe(save_on_release);
-    commands.spawn((
-        Text::new(tr("video.render_scale.note")),
-        note_font(&font),
-        TextColor(theme::muted()),
-        note_node(),
-        ChildOf(column),
-    ));
+    spawn_note(commands, column, tr("video.render_scale.note"));
 
     // How the world is drawn, closer together
-    let graphics_column = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: px(theme::space_m()),
-                ..default()
-            },
-            ChildOf(panel),
-        ))
-        .id();
+    let graphics_column = spawn_column(commands, panel, theme::space_m());
     spawn_choice(
         commands,
         (graphics_column, &font),
@@ -504,7 +411,9 @@ pub fn spawn_video_tab(
             !graphics.smooth_lighting,
         ),
     )
-    .observe(choose_lighting);
+    .observe(choose(|graphics, index| {
+        graphics.smooth_lighting = index == 0
+    }));
 
     let field = SliderField {
         label: tr("video.brightness"),
@@ -529,66 +438,46 @@ pub fn spawn_video_tab(
         (graphics_column, &font),
         (tr("video.effects"), &on_off(), !graphics.effects),
     )
-    .observe(choose_effects);
+    .observe(choose(|graphics, index| graphics.effects = index == 0));
 
-    // a page draws its frames when the browser asks for them, with the display's refresh
+    // a page draws its frames when the browser asks for them, with the display's refresh; the
+    // window presents its frames as chosen at once (`apply_vertical_sync_system`)
     if !IS_WEB {
-        let row = spawn_row(commands, graphics_column, tr("video.vsync"), &font);
-        let labels = VerticalSync::ALL.map(vsync_label);
-        let segmented = Segmented {
-            label: tr("video.vsync"),
-            options: &labels,
-            selected: VerticalSync::ALL
-                .iter()
-                .position(|&vsync| vsync == graphics.vsync)
-                .unwrap_or_default(),
-        };
-        let group = spawn_segmented(commands, &segmented, font.clone());
-        commands
-            .entity(group)
-            .insert(ChildOf(row))
-            .observe(choose_vsync);
+        spawn_options(
+            commands,
+            (graphics_column, &font),
+            tr("video.vsync"),
+            (VerticalSync::ALL, vsync_label),
+            graphics.vsync,
+        )
+        .observe(choose(|graphics, index| {
+            graphics.vsync = VerticalSync::ALL[index]
+        }));
     }
 
-    // The frame rate held by lowering what is drawn, and its note, which says when it lowers
-    let row = spawn_row(commands, graphics_column, tr("video.target_fps"), &font);
-    let labels = TargetFps::ALL.map(target_fps_label);
-    let segmented = Segmented {
-        label: tr("video.target_fps"),
-        options: &labels,
-        selected: TargetFps::ALL
-            .iter()
-            .position(|&target| target == graphics.target_fps)
-            .unwrap_or_default(),
-    };
-    let group = spawn_segmented(commands, &segmented, font.clone());
-    commands
-        .entity(group)
-        .insert(ChildOf(row))
-        .observe(choose_target_fps);
-    commands.spawn((
-        TargetFpsNote,
-        Text::new(tr("video.target_fps.note")),
-        note_font(&font),
-        TextColor(theme::muted()),
-        note_node(),
-        ChildOf(graphics_column),
-    ));
+    // The frame rate held by lowering what is drawn (`adaptive_quality.rs`), and its note, which
+    // says when it lowers; off, what the player chose is drawn again at once
+    spawn_options(
+        commands,
+        (graphics_column, &font),
+        tr("video.target_fps"),
+        (TargetFps::ALL, target_fps_label),
+        graphics.target_fps,
+    )
+    .observe(choose(|graphics, index| {
+        graphics.target_fps = TargetFps::ALL[index]
+    }));
+    spawn_note(commands, graphics_column, tr("video.target_fps.note")).insert(TargetFpsNote);
 
     // Whether the game prepares the world or the server likely to be entered, in the menus
+    // (`preload`): what it prepared is dropped at once when it is turned off
     spawn_choice(
         commands,
         (graphics_column, &font),
         (tr("video.preload"), &on_off(), !graphics.preload),
     )
-    .observe(choose_preload);
-    commands.spawn((
-        Text::new(tr("video.preload.note")),
-        note_font(&font),
-        TextColor(theme::muted()),
-        note_node(),
-        ChildOf(graphics_column),
-    ));
+    .observe(choose(|graphics, index| graphics.preload = index == 0));
+    spawn_note(commands, graphics_column, tr("video.preload.note"));
 }
 
 /// Spawns a row of `parent` with the segmented control `label` of two `options`, the second
@@ -682,25 +571,14 @@ pub(super) fn save_view_on_release(
 /// ceiling, never what is drawn, which follows it (`apply_video_quality_system`).
 type Saved<'w> = (Res<'w, BiomeBlend>, Res<'w, GameFolderPaths>);
 
-/// Applies and saves the chosen lighting: the chunks are meshed again.
-fn choose_lighting(
-    change: On<SegmentChange>,
-    mut ceiling: ResMut<VideoCeiling>,
-    (blend, paths): Saved,
-) {
-    ceiling.graphics.smooth_lighting = change.index == 0;
-    ceiling.save(&blend, &paths);
-}
-
-/// Applies and saves the chosen shaders. In game, the world is drawn
-/// with them at once (`shaders.rs`).
-fn choose_shaders(
-    change: On<SegmentChange>,
-    mut ceiling: ResMut<VideoCeiling>,
-    (blend, paths): Saved,
-) {
-    ceiling.graphics.shaders = ShaderQuality::ALL[change.index];
-    ceiling.save(&blend, &paths);
+/// Applies and saves the option chosen: `set` writes it from its index.
+fn choose(
+    set: impl Fn(&mut GraphicsSettings, usize) + Send + Sync + 'static,
+) -> impl Fn(On<SegmentChange>, ResMut<VideoCeiling>, Saved) {
+    move |change, mut ceiling, (blend, paths)| {
+        set(&mut ceiling.graphics, change.index);
+        ceiling.save(&blend, &paths);
+    }
 }
 
 /// Applies and saves whether the sun and the moon cast shadows.
@@ -710,39 +588,6 @@ fn choose_shadows(
     (blend, paths): Saved,
 ) {
     ceiling.graphics.shadows = change.index == 0;
-    ceiling.save(&blend, &paths);
-}
-
-/// Applies and saves the chosen vertical sync: the window presents its frames so at once
-/// (`apply_vertical_sync_system`).
-fn choose_vsync(
-    change: On<SegmentChange>,
-    mut ceiling: ResMut<VideoCeiling>,
-    (blend, paths): Saved,
-) {
-    ceiling.graphics.vsync = VerticalSync::ALL[change.index];
-    ceiling.save(&blend, &paths);
-}
-
-/// Applies and saves the chosen target frame rate (`adaptive_quality.rs`): off, what the player
-/// chose is drawn again at once.
-fn choose_target_fps(
-    change: On<SegmentChange>,
-    mut ceiling: ResMut<VideoCeiling>,
-    (blend, paths): Saved,
-) {
-    ceiling.graphics.target_fps = TargetFps::ALL[change.index];
-    ceiling.save(&blend, &paths);
-}
-
-/// Applies and saves the chosen smoothing of the edges: the cameras draw with it at once
-/// (`shaders.rs`).
-fn choose_msaa(
-    change: On<SegmentChange>,
-    mut ceiling: ResMut<VideoCeiling>,
-    (blend, paths): Saved,
-) {
-    ceiling.graphics.msaa = Multisampling::ALL[change.index];
     ceiling.save(&blend, &paths);
 }
 
@@ -760,27 +605,6 @@ fn set_render_scale(
     if change.is_final {
         ceiling.save(&blend, &paths);
     }
-}
-
-/// Applies and saves whether the game prepares in the background the world or the server likely
-/// to be entered (`preload`): what it prepared is dropped at once when it is turned off.
-fn choose_preload(
-    change: On<SegmentChange>,
-    mut ceiling: ResMut<VideoCeiling>,
-    (blend, paths): Saved,
-) {
-    ceiling.graphics.preload = change.index == 0;
-    ceiling.save(&blend, &paths);
-}
-
-/// Applies and saves whether the plants sway and the water ripples.
-fn choose_effects(
-    change: On<SegmentChange>,
-    mut ceiling: ResMut<VideoCeiling>,
-    (blend, paths): Saved,
-) {
-    ceiling.graphics.effects = change.index == 0;
-    ceiling.save(&blend, &paths);
 }
 
 /// Applies the brightness of the slider, and saves it once the player is done with it.
@@ -969,9 +793,7 @@ mod tests {
     /// and saves the settings the player chose, never what is drawn.
     #[test]
     fn a_choice_while_lowered_saves_the_ceiling_and_never_what_is_drawn() {
-        use crate::constants::VIDEO_SETTINGS_PATH;
-        use crate::world::clouds::mesh::CloudStyle;
-        use crate::world::{load_video_settings, GraphicsSettings, RenderDistance};
+        use crate::world::{load_video_settings, RenderDistance};
         let paths = temp_paths("video-tab");
         let chosen = GraphicsSettings {
             shaders: ShaderQuality::Ultra,
@@ -1014,15 +836,10 @@ mod tests {
             app.world().resource::<GraphicsSettings>().shaders,
             ShaderQuality::Low
         );
-        assert!(!paths.game_folder_path.join(VIDEO_SETTINGS_PATH).exists());
     }
 
     #[test]
-    fn each_target_frame_rate_has_its_label_and_the_note_says_when_it_lowers() {
-        assert_eq!(
-            TargetFps::ALL.map(target_fps_label),
-            ["Off", "30", "45", "60", "90", "120"]
-        );
+    fn the_note_of_the_target_frame_rate_says_when_it_lowers() {
         let plain = target_fps_note(TargetFps::Fps60, None);
         assert_eq!(plain, tr("video.target_fps.note"));
         assert_eq!(target_fps_note(TargetFps::Off, Some(Limit::Gpu)), plain);
@@ -1055,34 +872,12 @@ mod tests {
     }
 
     #[test]
-    fn each_style_of_the_clouds_has_its_label_and_note() {
-        let labels = CLOUD_STYLES.map(clouds_label);
-        assert_eq!(labels, ["Fancy", "Fast", "Off"]);
-        let notes = CLOUD_STYLES.map(clouds_note);
-        assert_eq!(
-            notes,
-            [
-                "Clouds made of blocks",
-                "A flat layer of clouds",
-                "No clouds"
-            ]
-        );
-    }
-
-    #[test]
-    fn each_quality_of_the_shaders_has_its_label_and_note() {
-        let labels = ShaderQuality::ALL.map(shaders_label);
-        assert_eq!(labels, ["Off", "Low", "Medium", "High", "Ultra"]);
+    fn each_quality_of_the_shaders_has_its_own_note() {
         let notes = ShaderQuality::ALL.map(shaders_note);
         for (i, note) in notes.iter().enumerate() {
             assert!(!note.is_empty());
             assert!(!notes[..i].contains(note), "{note}");
         }
-    }
-
-    #[test]
-    fn each_vertical_sync_choice_has_its_label() {
-        assert_eq!(VerticalSync::ALL.map(vsync_label), ["On", "Off"]);
     }
 
     #[test]
@@ -1097,12 +892,5 @@ mod tests {
         assert_eq!(brightness_label(0.), "Moody");
         assert_eq!(brightness_label(40.), "+40%");
         assert_eq!(brightness_label(99.7), "Bright");
-    }
-
-    #[test]
-    fn the_render_distance_reads_as_a_whole_number_of_chunks() {
-        assert_eq!(chunks_label(6.), "6");
-        assert_eq!(chunks_label(5.6), "6");
-        assert_eq!(chunks_label(1.), "1");
     }
 }

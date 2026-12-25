@@ -23,9 +23,8 @@ use crate::ui::theme;
 use crate::ui::widgets::button::ButtonVariant;
 use crate::ui::widgets::dialog::{
     apply_form_check, close_dialog, spawn_form_dialog, CloseRequest, Dialog, DialogSubmit,
-    FormChanged,
+    FormChanged, DIALOG_HINTS,
 };
-use crate::ui::widgets::hints::Hint;
 use crate::ui::widgets::segmented::{spawn_segmented, SegmentChange, Segmented};
 use crate::ui::widgets::text_field::{set_text, spawn_text_field, value_of, TextField};
 use crate::ui::widgets::toast::{show_toast, ToastKind};
@@ -68,21 +67,6 @@ impl StationForm {
 /// The line under the orbits that says why the orbit chosen is refused.
 #[derive(Component)]
 pub struct StationRefusal;
-
-const HINTS: [Hint; 3] = [
-    Hint {
-        keys: "Tab",
-        action: "Move",
-    },
-    Hint {
-        keys: "Enter",
-        action: "Select",
-    },
-    Hint {
-        keys: "Esc",
-        action: "Cancel",
-    },
-];
 
 pub fn station_plugin(app: &mut App) {
     app.init_resource::<StationScreen>()
@@ -247,7 +231,7 @@ fn open_screen(
         &mut commands,
         &dialog,
         &[(tr("station.name"), field)],
-        &HINTS,
+        &DIALOG_HINTS,
         font.clone(),
         &focus,
     );

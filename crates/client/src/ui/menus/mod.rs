@@ -50,6 +50,7 @@ use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::dialog::{CloseRequest, DialogRoot};
 use crate::ui::widgets::drawer::Drawer;
+use crate::ui::widgets::focus::ArrowNav;
 use crate::ui::widgets::hints::{hint_bar, Hint, HINT_BAR_HEIGHT};
 use crate::ui::widgets::list::ListCard;
 use crate::ui::widgets::text_field::text_field_focused;
@@ -261,6 +262,92 @@ fn spawn_editor_frame(commands: &mut Commands) -> (Entity, Entity) {
         ))
         .id();
     (root, toolbar)
+}
+
+/// Despawns what `list` shows and shows the empty state: `title`, `line` under it, and `error`
+/// under them; the detail pane, which shows it otherwise, is hidden.
+fn show_empty(
+    commands: &mut Commands,
+    list: Entity,
+    (title, line): (&str, &str),
+    error: Option<&str>,
+    font: &Handle<Font>,
+) {
+    commands.entity(list).despawn_related::<Children>();
+    let empty = commands
+        .spawn((
+            Node {
+                flex_grow: 1.0,
+                flex_direction: FlexDirection::Column,
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                row_gap: px(theme::space_s()),
+                ..default()
+            },
+            ChildOf(list),
+            children![
+                text(title, theme::font_l(), theme::text(), font),
+                text(line, theme::font_s(), theme::muted(), font),
+            ],
+        ))
+        .id();
+    if let Some(message) = error {
+        commands.spawn((
+            text(message, theme::font_s(), theme::danger(), font),
+            ChildOf(empty),
+        ));
+    }
+}
+
+/// Spawns the detail pane of a list screen in `body`, `width` wide, and returns it.
+fn spawn_pane(commands: &mut Commands, body: Entity, width: f32, marker: impl Component) -> Entity {
+    commands
+        .spawn((
+            marker,
+            Node {
+                width: px(width),
+                flex_shrink: 0.0,
+                flex_direction: FlexDirection::Column,
+                justify_content: JustifyContent::SpaceBetween,
+                padding: UiRect::all(px(theme::space_l())),
+                border: UiRect::all(px(theme::bevel_width())),
+                row_gap: px(theme::space_l()),
+                ..default()
+            },
+            BackgroundColor(theme::panel()),
+            theme::panel_border(),
+            ChildOf(body),
+        ))
+        .id()
+}
+
+/// Spawns in the detail pane `pane` the column of the facts of the entry selected, marked by
+/// `facts`, then that of its actions, which holds the one of their buttons. Returns the last two.
+fn spawn_pane_columns(
+    commands: &mut Commands,
+    pane: Entity,
+    facts: impl Component,
+) -> (Entity, Entity) {
+    let column = |gap: f32| Node {
+        flex_direction: FlexDirection::Column,
+        row_gap: px(gap),
+        ..default()
+    };
+    commands.spawn((
+        facts,
+        Node {
+            min_width: px(0),
+            ..column(theme::space_xs())
+        },
+        ChildOf(pane),
+    ));
+    let actions = commands
+        .spawn((column(theme::space_s()), ChildOf(pane)))
+        .id();
+    let buttons = commands
+        .spawn((ArrowNav, column(theme::space_s()), ChildOf(actions)))
+        .id();
+    (actions, buttons)
 }
 
 /// Whether a dialog or a drawer (that of the friends) is open, or the card of the quit shows

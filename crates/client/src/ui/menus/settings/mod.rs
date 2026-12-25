@@ -12,7 +12,7 @@ pub mod touch;
 pub mod video;
 
 use crate::i18n::tr;
-use accesskit::{NodeId, Role};
+use accesskit::Role;
 use bevy::{
     a11y::AccessibilityNode,
     ecs::entity::Entities,
@@ -38,7 +38,7 @@ use crate::ui::settings::InterfaceSettings;
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::hints::{hint_bar, Hint, HintBar};
-use crate::ui::widgets::tabs::{spawn_tabs, TabButton, TabChange, Tabs};
+use crate::ui::widgets::tabs::{label_by_tab, spawn_tabs, TabButton, TabChange, Tabs};
 use crate::ui::widgets::text_field::text_field_focused;
 use crate::world::{BiomeBlend, VideoCeiling};
 use about::{spawn_about_tab, ABOUT_HINTS};
@@ -213,25 +213,15 @@ fn open_menu_settings(
     );
 }
 
-/// Spawns the settings, open on the Controls tab, and returns their root. Closed in game, they
-/// give the focus back to `restore_focus`.
-pub fn spawn_settings(
-    commands: &mut Commands,
-    assets: &AssetServer,
-    context: SettingsContext,
-    restore_focus: Option<Entity>,
-) -> Entity {
-    spawn_settings_on(commands, assets, context, restore_focus, 0)
-}
-
-/// Spawns the settings open on the tab `tab` of `SettingsTab::ALL`.
+/// Spawns the settings open on the tab `tab` of `SettingsTab::ALL`. Closed in game, they give the
+/// focus back to `restore_focus`.
 pub fn spawn_settings_on(
     commands: &mut Commands,
     assets: &AssetServer,
     context: SettingsContext,
     restore_focus: Option<Entity>,
     tab: usize,
-) -> Entity {
+) {
     let font: Handle<Font> = assets.load(FONT_PATH);
     let root = match context {
         SettingsContext::Menu => commands
@@ -331,7 +321,6 @@ pub fn spawn_settings_on(
         entity: bar,
         index: tab,
     });
-    root
 }
 
 /// Replaces the content of the settings panel by the content of the chosen tab, which labels it,
@@ -357,11 +346,7 @@ fn show_tab(
     let tab = SettingsTab::ALL[change.index];
     let (panel, mut node) = panel.into_inner();
     node.set_label(tab.label());
-    if let Some((button, ..)) = tabs.iter().find(|(_, button, child_of)| {
-        button.0 == change.index && child_of.parent() == change.entity
-    }) {
-        node.set_labelled_by(vec![NodeId(button.to_bits())]);
-    }
+    label_by_tab(&mut node, &change, &tabs);
     commands.entity(panel).despawn_related::<Children>();
     commands.entity(*footer).despawn_related::<Children>();
     let font: Handle<Font> = assets.load(FONT_PATH);
@@ -463,13 +448,11 @@ fn focus_key_search(
     if ctrl && keys.just_pressed(KeyCode::KeyF) && !capture.is_active() {
         *requested = true;
         if fields.is_empty() {
-            let controls = SettingsTab::ALL
-                .iter()
-                .position(|&tab| tab == SettingsTab::Controls);
+            let controls = SettingsTab::Controls.index();
             for (bar, children) in &bars {
                 let tab = children
                     .iter()
-                    .find(|&child| tabs.get(child).is_ok_and(|tab| Some(tab.0) == controls));
+                    .find(|&child| tabs.get(child).is_ok_and(|tab| tab.0 == controls));
                 if let Some(tab) = tab {
                     commands.trigger(ValueChange {
                         source: bar,

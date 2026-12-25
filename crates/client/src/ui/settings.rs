@@ -89,141 +89,21 @@ impl FpsCounterChoice {
     }
 }
 
-/// Whether the minimap shows in the top-right corner of the game.
+/// The choice of a setting that is on unless the player turns it off.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum MinimapChoice {
+pub enum OnOff {
     Off,
     #[default]
     On,
 }
 
-impl MinimapChoice {
-    pub const ALL: [MinimapChoice; 2] = [MinimapChoice::Off, MinimapChoice::On];
+impl OnOff {
+    pub const ALL: [OnOff; 2] = [OnOff::Off, OnOff::On];
 
     pub fn label(self) -> &'static str {
         match self {
-            MinimapChoice::Off => tr("common.off"),
-            MinimapChoice::On => tr("common.on"),
-        }
-    }
-}
-
-/// Whether the hints of the first minutes show (`hud::first_steps`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum HintsChoice {
-    Off,
-    #[default]
-    On,
-}
-
-impl HintsChoice {
-    pub const ALL: [HintsChoice; 2] = [HintsChoice::Off, HintsChoice::On];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            HintsChoice::Off => tr("common.off"),
-            HintsChoice::On => tr("common.on"),
-        }
-    }
-}
-
-/// Whether the way a press of jump would let the grapple's chain go along is drawn while the
-/// player hangs from it (`hud::grapple_mark`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum GrapplePreviewChoice {
-    Off,
-    #[default]
-    On,
-}
-
-impl GrapplePreviewChoice {
-    pub const ALL: [GrapplePreviewChoice; 2] =
-        [GrapplePreviewChoice::Off, GrapplePreviewChoice::On];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            GrapplePreviewChoice::Off => tr("common.off"),
-            GrapplePreviewChoice::On => tr("common.on"),
-        }
-    }
-}
-
-/// Whether the work of Claude shows in the world: its spark, the builders of its agents, their
-/// beams and sites, their marks on the minimap and their sounds (`hud::claude::scene`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ClaudeInWorldChoice {
-    Off,
-    #[default]
-    On,
-}
-
-impl ClaudeInWorldChoice {
-    pub const ALL: [ClaudeInWorldChoice; 2] = [ClaudeInWorldChoice::Off, ClaudeInWorldChoice::On];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            ClaudeInWorldChoice::Off => tr("common.off"),
-            ClaudeInWorldChoice::On => tr("common.on"),
-        }
-    }
-}
-
-/// Whether the profile of the player on Discord says that they play rustcraft, while Discord runs
-/// on the computer (`crate::discord_presence`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum DiscordStatusChoice {
-    Off,
-    #[default]
-    On,
-}
-
-impl DiscordStatusChoice {
-    pub const ALL: [DiscordStatusChoice; 2] = [DiscordStatusChoice::Off, DiscordStatusChoice::On];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            DiscordStatusChoice::Off => tr("common.off"),
-            DiscordStatusChoice::On => tr("common.on"),
-        }
-    }
-}
-
-/// The choices of the developer mode control (`InterfaceSettings::developer_mode`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum DeveloperModeChoice {
-    #[default]
-    Off,
-    On,
-}
-
-impl DeveloperModeChoice {
-    pub const ALL: [DeveloperModeChoice; 2] = [DeveloperModeChoice::Off, DeveloperModeChoice::On];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            DeveloperModeChoice::Off => tr("common.off"),
-            DeveloperModeChoice::On => tr("common.on"),
-        }
-    }
-}
-
-/// Whether the Mouse Tweaks gestures work in the inventory: Shift+drag quick-moves every cell
-/// the pointer enters, and a notch of the wheel over a stack moves one item of it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum InventoryTweaksChoice {
-    Off,
-    #[default]
-    On,
-}
-
-impl InventoryTweaksChoice {
-    pub const ALL: [InventoryTweaksChoice; 2] =
-        [InventoryTweaksChoice::Off, InventoryTweaksChoice::On];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            InventoryTweaksChoice::Off => tr("common.off"),
-            InventoryTweaksChoice::On => tr("common.on"),
+            OnOff::Off => tr("common.off"),
+            OnOff::On => tr("common.on"),
         }
     }
 }
@@ -440,16 +320,23 @@ impl LanguageOfBefore {
 pub struct InterfaceSettings {
     pub ui_scale: UiScaleChoice,
     pub fps_counter: FpsCounterChoice,
-    pub minimap: MinimapChoice,
-    pub hints: HintsChoice,
-    /// Chosen on the Controls tab.
-    pub inventory_tweaks: InventoryTweaksChoice,
-    /// Whether the way a jump would let go along shows on the grapple's chain.
-    pub grapple_preview: GrapplePreviewChoice,
-    /// Whether the work of Claude shows in the world.
-    pub claude_in_world: ClaudeInWorldChoice,
-    /// Whether Discord shows that the player plays; chosen on the Interface tab.
-    pub discord_status: DiscordStatusChoice,
+    /// Whether the minimap shows in the top-right corner of the game.
+    pub minimap: OnOff,
+    /// Whether the hints of the first minutes show (`hud::first_steps`).
+    pub hints: OnOff,
+    /// Whether the Mouse Tweaks gestures work in the inventory: Shift+drag quick-moves every cell
+    /// the pointer enters, and a notch of the wheel over a stack moves one item of it. Chosen on
+    /// the Controls tab.
+    pub inventory_tweaks: OnOff,
+    /// Whether the way a press of jump would let the grapple's chain go along is drawn while the
+    /// player hangs from it (`hud::grapple_mark`).
+    pub grapple_preview: OnOff,
+    /// Whether the work of Claude shows in the world: its spark, the builders of its agents, their
+    /// beams and sites, their marks on the minimap and their sounds (`hud::claude::scene`).
+    pub claude_in_world: OnOff,
+    /// Whether the profile of the player on Discord says that they play rustcraft, while Discord
+    /// runs on the computer (`crate::discord_presence`).
+    pub discord_status: OnOff,
     /// The language of the game; that of the system until the player chooses one. Saved by its
     /// code, `language_code: Some("fr")`.
     #[serde(rename = "language_code")]
@@ -472,7 +359,7 @@ pub struct InterfaceSettings {
 
 /// Whether the work of Claude shows in the world: a run condition.
 pub fn claude_in_world(settings: Res<InterfaceSettings>) -> bool {
-    settings.claude_in_world == ClaudeInWorldChoice::On
+    settings.claude_in_world == OnOff::On
 }
 
 /// Whether the developer mode is on: a run condition, for what only shows or works in it.
@@ -526,12 +413,12 @@ mod tests {
         let settings = InterfaceSettings {
             ui_scale: UiScaleChoice::X1_5,
             fps_counter: FpsCounterChoice::Graph,
-            minimap: MinimapChoice::Off,
-            hints: HintsChoice::Off,
-            inventory_tweaks: InventoryTweaksChoice::Off,
-            grapple_preview: GrapplePreviewChoice::Off,
-            claude_in_world: ClaudeInWorldChoice::Off,
-            discord_status: DiscordStatusChoice::Off,
+            minimap: OnOff::Off,
+            hints: OnOff::Off,
+            inventory_tweaks: OnOff::Off,
+            grapple_preview: OnOff::Off,
+            claude_in_world: OnOff::Off,
+            discord_status: OnOff::Off,
             language: Some(Language::new("zh-Hant")),
             saved_language_of_before: None,
             mute_friends_online: true,
@@ -606,26 +493,6 @@ mod tests {
     }
 
     #[test]
-    fn the_minimap_shows_unless_saved_off() {
-        let paths = temp_paths("interface-minimap");
-        let file = paths.game_folder_path.join(INTERFACE_SETTINGS_PATH);
-        assert_eq!(load_interface_settings(&paths).minimap, MinimapChoice::On);
-        for (content, expected) in [
-            // a file saved before the minimap existed
-            ("(ui_scale: X2, fps_counter: Graph)", MinimapChoice::On),
-            ("(minimap: Off)", MinimapChoice::Off),
-        ] {
-            fs::write(&file, content).unwrap();
-            assert_eq!(
-                load_interface_settings(&paths).minimap,
-                expected,
-                "{content}"
-            );
-        }
-        fs::remove_dir_all(&paths.game_folder_path).unwrap();
-    }
-
-    #[test]
     fn every_hud_gauge_shows_unless_saved_off() {
         let old: InterfaceSettings = from_str("(ui_scale: X2, minimap: Off)").unwrap();
         assert_eq!(
@@ -666,39 +533,6 @@ mod tests {
     }
 
     #[test]
-    fn the_inventory_tweaks_are_on_unless_saved_off() {
-        let paths = temp_paths("interface-tweaks");
-        let file = paths.game_folder_path.join(INTERFACE_SETTINGS_PATH);
-        assert_eq!(
-            load_interface_settings(&paths).inventory_tweaks,
-            InventoryTweaksChoice::On
-        );
-        for (content, expected) in [
-            // a file saved before the tweaks existed
-            ("(ui_scale: X2, minimap: Off)", InventoryTweaksChoice::On),
-            ("(inventory_tweaks: Off)", InventoryTweaksChoice::Off),
-        ] {
-            fs::write(&file, content).unwrap();
-            assert_eq!(
-                load_interface_settings(&paths).inventory_tweaks,
-                expected,
-                "{content}"
-            );
-        }
-        fs::remove_dir_all(&paths.game_folder_path).unwrap();
-    }
-
-    #[test]
-    fn the_developer_mode_is_off_unless_saved_on() {
-        assert!(!InterfaceSettings::default().developer_mode);
-        // a file saved before the developer mode existed
-        let old: InterfaceSettings = from_str("(ui_scale: X2, minimap: Off)").unwrap();
-        assert!(!old.developer_mode);
-        let on: InterfaceSettings = from_str("(developer_mode: true)").unwrap();
-        assert!(on.developer_mode);
-    }
-
-    #[test]
     fn the_fps_counter_choices_go_round() {
         use FpsCounterChoice::*;
         assert_eq!(Off.next(), Number);
@@ -706,23 +540,23 @@ mod tests {
         assert_eq!(Graph.next(), Off);
     }
 
+    /// The names of the fields are those of the files players have.
     #[test]
-    fn the_fps_counter_shows_as_saved_and_its_default_when_not_saved() {
-        let paths = temp_paths("interface-fps");
-        let file = paths.game_folder_path.join(INTERFACE_SETTINGS_PATH);
-        for (content, expected) in [
-            ("(ui_scale: X2)", FpsCounterChoice::default()),
-            ("(fps_counter: Off)", FpsCounterChoice::Off),
-            ("(fps_counter: Number)", FpsCounterChoice::Number),
-            ("(fps_counter: Graph)", FpsCounterChoice::Graph),
-        ] {
-            fs::write(&file, content).unwrap();
-            assert_eq!(
-                load_interface_settings(&paths).fps_counter,
-                expected,
-                "{content}"
-            );
-        }
-        fs::remove_dir_all(&paths.game_folder_path).unwrap();
+    fn a_choice_reads_as_saved_and_as_its_default_in_a_file_without_it() {
+        let choices = |content: &str| {
+            let read: InterfaceSettings = from_str(content).unwrap();
+            let on_off = (read.minimap, read.inventory_tweaks);
+            (on_off, read.fps_counter, read.developer_mode)
+        };
+        assert_eq!(
+            choices(
+                "(minimap: Off, inventory_tweaks: Off, fps_counter: Graph, developer_mode: true)"
+            ),
+            ((OnOff::Off, OnOff::Off), FpsCounterChoice::Graph, true)
+        );
+        assert_eq!(
+            choices("(ui_scale: X2)"),
+            ((OnOff::On, OnOff::On), FpsCounterChoice::Number, false)
+        );
     }
 }

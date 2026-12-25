@@ -32,9 +32,7 @@ use crate::ui::hud::InventoryRoot;
 use crate::ui::menus::pause::PAUSE_TITLE;
 use crate::ui::menus::settings::controls::{PRESS_A_KEY, SEARCH_LABEL};
 use crate::ui::menus::MenuState;
-use crate::ui::settings::{
-    FpsCounterChoice, InterfaceSettings, InventoryTweaksChoice, UiScaleChoice,
-};
+use crate::ui::settings::{FpsCounterChoice, InterfaceSettings, OnOff, UiScaleChoice};
 use crate::ui::theme;
 use crate::ui::widgets::hints::HintBar;
 use crate::world::clouds::mesh::CloudStyle;
@@ -921,7 +919,7 @@ fn the_inventory_tweaks_switch_is_saved_and_honoured() {
 
     h.click(&L::role(Role::RadioButton, "Off").within(switch()));
     let saved: InterfaceSettings = h.saved(INTERFACE_SETTINGS_PATH);
-    assert_eq!(saved.inventory_tweaks, InventoryTweaksChoice::Off);
+    assert_eq!(saved.inventory_tweaks, OnOff::Off);
     drop(h);
 
     // Off: a Shift+sweep moves the stack pressed alone, and the wheel moves nothing

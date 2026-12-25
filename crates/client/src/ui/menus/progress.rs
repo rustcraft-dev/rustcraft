@@ -2,7 +2,7 @@
 //! achievements, earned or not, and its statistics.
 
 use crate::i18n::{tr, trf};
-use accesskit::{NodeId, Role};
+use accesskit::Role;
 use bevy::{a11y::AccessibilityNode, prelude::*};
 use shared::players::progress::{Achievement, Stats};
 
@@ -12,7 +12,7 @@ use crate::ui::menus::shop::text;
 use crate::ui::theme;
 use crate::ui::widgets::list::{card_words, spawn_list_card, spawn_scroll_list, WheelStep};
 use crate::ui::widgets::slot::ICON_SIZE;
-use crate::ui::widgets::tabs::{spawn_tabs, TabButton, TabChange, Tabs};
+use crate::ui::widgets::tabs::{label_by_tab, spawn_tabs, TabButton, TabChange, Tabs};
 use crate::world::MaterialResource;
 
 pub const PROGRESS_TITLE: &str = "progress.title";
@@ -116,11 +116,7 @@ fn show_tab(
     let (entity, mut panel, mut node) = panel.into_inner();
     panel.tab = ProgressTab::ALL[change.index];
     node.set_label(panel.tab.label());
-    if let Some((button, ..)) = tabs.iter().find(|(_, button, child_of)| {
-        button.0 == change.index && child_of.parent() == change.entity
-    }) {
-        node.set_labelled_by(vec![NodeId(button.to_bits())]);
-    }
+    label_by_tab(&mut node, &change, &tabs);
     fill(
         &mut commands,
         entity,

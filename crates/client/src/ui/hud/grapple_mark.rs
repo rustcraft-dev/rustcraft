@@ -30,7 +30,7 @@ use crate::state::GameState;
 use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::gauges::HudGate;
 use crate::ui::settings::HudGauge;
-use crate::ui::settings::{GrapplePreviewChoice, InterfaceSettings};
+use crate::ui::settings::{InterfaceSettings, OnOff};
 use crate::ui::theme;
 use crate::world::chart::WorldChart;
 use crate::world::rendering::render_scale::to_window;
@@ -348,7 +348,7 @@ pub fn show_grapple_mark(
                 gizmos.linestrip(arc, colour);
             }
         }
-        if roped && !player.on_ground && settings.grapple_preview == GrapplePreviewChoice::On {
+        if roped && !player.on_ground && settings.grapple_preview == OnOff::On {
             let path = release_path(player, blocks);
             gizmos.linestrip(path, theme::accent().with_alpha(0.7));
         }

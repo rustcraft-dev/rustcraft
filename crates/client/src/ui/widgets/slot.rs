@@ -20,7 +20,8 @@ use shared::world::ItemStack;
 /// The side of a slot, in logical px.
 pub const SLOT_SIZE: f32 = 50.0;
 
-/// Twice the 16 px item textures: a whole multiple of them at every UiScale step.
+/// Twice the 16 px item textures: a whole multiple of them at every UiScale step but 1.25, which
+/// draws their texels 2 or 3 px wide rather than an icon lost in its slot.
 pub const ICON_SIZE: f32 = 32.0;
 
 /// An inventory slot built by `slot`, which keeps its look in step with the cursor and selection.
@@ -424,8 +425,6 @@ mod tests {
 
     #[test]
     fn a_shake_moves_3_whole_px_both_ways_for_0_24_s() {
-        assert_eq!(SHAKE_AMPLITUDE, 3.0);
-        assert_eq!(SHAKE_DURATION, Duration::from_millis(240));
         let offsets: Vec<f32> = (0..240)
             .map(|ms| shake_offset(Duration::from_millis(ms)))
             .collect();

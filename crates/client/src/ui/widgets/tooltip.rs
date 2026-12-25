@@ -256,7 +256,6 @@ fn show_tooltip(
 mod tests {
     use super::*;
     use bevy::ecs::system::RunSystemOnce;
-    use bevy::input_focus::{InputFocus, InputFocusVisible};
     use bevy::math::Affine2;
 
     /// A window of 800 by 600 with the cursor at its centre, over an element whose tooltip says

@@ -28,7 +28,7 @@ use crate::camera::CameraController;
 use crate::player::CurrentPlayerMarker;
 use crate::render_layers::CLAUDE_LAYER;
 use crate::state::{GameSet, GameState};
-use crate::ui::settings::{claude_in_world, ClaudeInWorldChoice, InterfaceSettings};
+use crate::ui::settings::{claude_in_world, InterfaceSettings, OnOff};
 use crate::ui::theme;
 
 /// Where the spark rests from the eye of the player, in the frame of where it looks (x to the
@@ -169,7 +169,7 @@ fn follow_the_crew(
 ) {
     crew.follow(&threads);
     let now = time.elapsed_secs();
-    let heard = settings.claude_in_world == ClaudeInWorldChoice::On;
+    let heard = settings.claude_in_world == OnOff::On;
     for ClaudeActivity(activity) in activities.read() {
         let state = threads.get(activity.thread).map(|thread| thread.head.state);
         let laid = crew.take(activity, state);

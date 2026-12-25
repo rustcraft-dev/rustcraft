@@ -12,7 +12,7 @@
 use accesskit::Role;
 use bevy::{
     a11y::AccessibilityNode,
-    input_focus::{tab_navigation::TabIndex, FocusGained, InputFocus},
+    input_focus::{tab_navigation::TabIndex, FocusCause, FocusGained, InputFocus},
     picking::hover::Hovered,
     prelude::*,
     ui::InteractionDisabled,
@@ -42,7 +42,7 @@ use crate::ui::widgets::list::spawn_scrollbar_shown;
 use crate::ui::widgets::slot::{
     count_label, slot_gem, slot_node, SlotNumber, ENCHANTED_TINT, ICON_SIZE,
 };
-use crate::ui::widgets::tabs::{spawn_tabs, TabChange, TabsOnArrows};
+use crate::ui::widgets::tabs::{spawn_tabs, TabChange, Tabs, TabsOnArrows};
 use crate::visibility::shown_if;
 use crate::world::MaterialResource;
 
@@ -97,6 +97,8 @@ pub struct ShopRoot {
 /// The parts filled again when the shop, the tab or the inventory change.
 #[derive(Component)]
 struct ShopHeader;
+#[derive(Component)]
+struct ShopTabs;
 #[derive(Component)]
 struct ShopGrid;
 /// The column the grid scrolls in.
@@ -218,8 +220,8 @@ impl Shown {
     }
 }
 
-/// Opens the screen when a shop comes, fills its header or its cards again when what they show
-/// changes, and closes it when it goes. A change of the inventory that changes nothing of them
+/// Opens the screen when a shop comes, fills its header, its tab bar or its cards again when what
+/// they show changes, and closes it when it goes. A change of the inventory that changes nothing of them
 /// leaves them as they are: the cards are rebuilt when filled again, and a card rebuilt between
 /// the press and the release of a click is never clicked.
 #[allow(clippy::too_many_arguments)]
@@ -229,6 +231,7 @@ fn show_shop(
     materials: Res<MaterialResource>,
     mut roots: Query<(Entity, &mut ShopRoot)>,
     headers: Query<Entity, With<ShopHeader>>,
+    bars: Query<(Entity, &ChildOf), With<ShopTabs>>,
     grids: Query<Entity, With<ShopGrid>>,
     assets: Res<AssetServer>,
     mut focus: ResMut<InputFocus>,
@@ -253,6 +256,10 @@ fn show_shop(
     if root.tab >= view.tabs.len() {
         root.tab = 0;
     }
+    let same_tabs = filled.as_ref().is_some_and(|before| {
+        let names = before.view.tabs.iter().map(|tab| &tab.name);
+        names.eq(view.tabs.iter().map(|tab| &tab.name))
+    });
     let now = Shown::of(view, root.tab, &inventory);
     let (same_header, same_cards) = filled.as_ref().map_or((false, false), |before| {
         let same_view = before.view == now.view;
@@ -265,6 +272,15 @@ fn show_shop(
     if !same_header {
         for header in &headers {
             fill_header(&mut commands, header, view, &inventory, &materials, &font);
+        }
+    }
+    if !same_tabs {
+        for (bar, panel) in &bars {
+            commands.entity(bar).despawn();
+            let new = spawn_tab_bar(&mut commands, panel.parent(), view, root.tab, font.clone());
+            if focus.get() == Some(bar) {
+                focus.set(new, FocusCause::Navigated);
+            }
         }
     }
     if !same_cards {
@@ -320,6 +336,31 @@ pub(super) fn item_icon(
     )
 }
 
+/// Spawns the tab bar of `view` in `panel`, under its header, on the tab `selected`, and returns
+/// it.
+fn spawn_tab_bar(
+    commands: &mut Commands,
+    panel: Entity,
+    view: &ShopView,
+    selected: usize,
+    font: Handle<Font>,
+) -> Entity {
+    let labels: Vec<String> = view.tabs.iter().map(|tab| tr_lang(&tab.name)).collect();
+    let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+    let tabs = Tabs {
+        label: &tr_lang(&view.title),
+        tabs: &labels,
+        selected,
+    };
+    let bar = spawn_tabs(commands, &tabs, font);
+    commands
+        .entity(bar)
+        .insert((ShopTabs, TabsOnArrows))
+        .observe(choose_tab);
+    commands.entity(panel).insert_children(1, &[bar]);
+    bar
+}
+
 /// The screen of `view`, on its first tab.
 fn spawn_shop(
     commands: &mut Commands,
@@ -351,21 +392,7 @@ fn spawn_shop(
         ))
         .id();
     fill_header(commands, header, view, inventory, materials, &font);
-    let labels: Vec<String> = view.tabs.iter().map(|tab| tr_lang(&tab.name)).collect();
-    let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
-    let bar = spawn_tabs(
-        commands,
-        &crate::ui::widgets::tabs::Tabs {
-            label: &title,
-            tabs: &labels,
-            selected: 0,
-        },
-        font.clone(),
-    );
-    commands
-        .entity(bar)
-        .insert((ChildOf(panel), TabsOnArrows))
-        .observe(choose_tab);
+    let bar = spawn_tab_bar(commands, panel, view, 0, font.clone());
     // the cards scroll under the wheel where a tab holds more than fit, a scrollbar beside them
     let frame = commands
         .spawn((
@@ -687,6 +714,7 @@ mod tests {
     use shared::world::{ItemStack, ItemType};
 
     use super::*;
+    use crate::ui::widgets::tabs::TabButton;
 
     fn lang(key: &str) -> LangText {
         LangText {
@@ -898,5 +926,32 @@ mod tests {
             .world_mut()
             .get::<InteractionDisabled>(again[1])
             .is_none());
+    }
+
+    /// The travelling merchant of Skyblock comes while the shop is open, and leaves.
+    #[test]
+    #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+    fn the_tab_bar_follows_the_tabs_of_the_open_shop() {
+        let mut golden = crate::ui::golden::UiGolden::new();
+        let world = golden.world_mut();
+        world.init_resource::<InputFocus>();
+        world.insert_resource(MaterialResource::default());
+        world.insert_resource(iron(5));
+        let alone = shop(true);
+        let mut visited = alone.clone();
+        visited.tabs.push(ShopTabView {
+            name: lang("Traveller"),
+            ..alone.tabs[0].clone()
+        });
+        let show = world.register_system(show_shop);
+        let mut tabs_of = |view: &ShopView| {
+            world.insert_resource(ModShop(Some(view.clone())));
+            world.run_system(show).unwrap();
+            let mut tabs = world.query::<&TabButton>();
+            tabs.iter(world).count()
+        };
+        for (view, tabs) in [(&alone, 1), (&visited, 2), (&alone, 1)] {
+            assert_eq!(tabs_of(view), tabs);
+        }
     }
 }

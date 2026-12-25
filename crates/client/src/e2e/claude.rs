@@ -35,7 +35,7 @@ use crate::ui::hud::claude::scene::ClaudeSpark;
 use crate::ui::hud::claude::threads::View;
 use crate::ui::hud::claude::transcript::{CallRow, Transcript};
 use crate::ui::menus::pause::PauseMenu;
-use crate::ui::settings::{ClaudeInWorldChoice, InterfaceSettings};
+use crate::ui::settings::{InterfaceSettings, OnOff};
 use crate::ui::widgets::drawer::Drawer;
 use crate::ui::widgets::friends_button::FriendsButton;
 
@@ -454,7 +454,7 @@ fn the_work_of_claude_shows_in_the_world_until_it_ends_or_is_hidden() {
         how_many::<ClaudeBuilder>(w) == 1
     });
     let mut settings = h.world_mut().resource_mut::<InterfaceSettings>();
-    settings.claude_in_world = ClaudeInWorldChoice::Off;
+    settings.claude_in_world = OnOff::Off;
     h.wait_until("nothing of Claude in the world", SCREEN, |w| {
         how_many::<ClaudeSpark>(w)
             + how_many::<ClaudeBuilder>(w)
@@ -465,7 +465,7 @@ fn the_work_of_claude_shows_in_the_world_until_it_ends_or_is_hidden() {
     h.frames(10);
     assert_eq!(how_many::<ClaudeBuilder>(h.world()), 0, "it stays hidden");
     let mut settings = h.world_mut().resource_mut::<InterfaceSettings>();
-    settings.claude_in_world = ClaudeInWorldChoice::On;
+    settings.claude_in_world = OnOff::On;
     h.wait_until("the spark and the builder back", SCREEN, |w| {
         how_many::<ClaudeSpark>(w) == 1 && how_many::<ClaudeBuilder>(w) == 1
     });

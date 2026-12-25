@@ -46,7 +46,7 @@ use crate::input::keyboard::{
 };
 use crate::state::KeyMap;
 use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
-use crate::ui::settings::{write_interface_settings, InterfaceSettings, InventoryTweaksChoice};
+use crate::ui::settings::{write_interface_settings, InterfaceSettings, OnOff};
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, set_label, ButtonVariant};
 use crate::ui::widgets::dialog::{spawn_dialog, Dialog, DialogClosed};
@@ -150,10 +150,6 @@ pub struct KeySearchField;
 pub struct KeySearch {
     pub query: String,
 }
-
-/// The button bringing back the default keys of every action, after a confirmation.
-#[derive(Component)]
-pub struct ResetBindings;
 
 /// The key slot waiting for a key to bind, if any.
 #[derive(Resource, Default)]
@@ -753,7 +749,6 @@ pub fn spawn_controls_tab(
     ));
     commands.spawn((
         button(tr("controls.reset_defaults"), ButtonVariant::Default, font),
-        ResetBindings,
         observe(ask_reset),
         ChildOf(footer),
     ));
@@ -815,8 +810,8 @@ fn spawn_tweaks_switch(
     font: &Handle<Font>,
 ) {
     let row = spawn_row(commands, content, tr("controls.tweaks"), font);
-    let labels = InventoryTweaksChoice::ALL.map(InventoryTweaksChoice::label);
-    let selected = InventoryTweaksChoice::ALL
+    let labels = OnOff::ALL.map(OnOff::label);
+    let selected = OnOff::ALL
         .iter()
         .position(|&choice| choice == interface.inventory_tweaks)
         .unwrap_or_default();
@@ -873,7 +868,7 @@ fn choose_inventory_tweaks(
     mut settings: ResMut<InterfaceSettings>,
     paths: Res<GameFolderPaths>,
 ) {
-    settings.inventory_tweaks = InventoryTweaksChoice::ALL[change.index];
+    settings.inventory_tweaks = OnOff::ALL[change.index];
     write_interface_settings(&settings, &paths);
 }
 

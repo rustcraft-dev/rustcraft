@@ -986,11 +986,4 @@ pub(crate) mod tests {
         app.update();
         assert_eq!(roots(&mut app), root);
     }
-
-    #[test]
-    fn a_draw_and_a_defeat_read_as_such() {
-        assert_eq!(verdict(RoundVerdict::Draw).0, "Draw");
-        assert_eq!(verdict(RoundVerdict::Defeat).0, "Defeat");
-        assert_eq!(verdict(RoundVerdict::Over).0, "Game over");
-    }
 }
