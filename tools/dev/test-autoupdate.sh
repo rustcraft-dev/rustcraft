@@ -25,7 +25,8 @@ file=$FAKE/${path//\//_}.json
 [[ -f $file ]] || exit 22
 cat "$file"
 EOF
-printf '#!/bin/sh\necho inactive\n' > "$work/bin/systemctl"
+# every unit is inactive, but the one $BUSY names
+printf '#!/bin/sh\n[ "$2" = "$BUSY" ] && echo activating || echo inactive\n' > "$work/bin/systemctl"
 printf '#!/bin/sh\nexit 0\n' > "$work/bin/docker"
 chmod +x "$work/bin/"*
 
@@ -45,7 +46,7 @@ C2=$(git_ rev-parse HEAD)
 git_ push -q origin main
 echo "$C0" > "$work/state/built"
 
-export PATH=$work/bin:$PATH REPO=$work/repo STATE=$work/state FAKE=$work/fake
+export PATH=$work/bin:$PATH REPO=$work/repo STATE=$work/state FAKE=$work/fake BUSY=
 
 # runs NAME ID:SHA:STATUS:CONCLUSION... : the runs of the workflow NAME, newest first
 runs() {
@@ -186,6 +187,14 @@ AUTO_CI=0 expect "AUTO_CI=0 does not wait for a Check still queued" "would ask f
 fresh
 echo "$C2 update 1 failed" > "$STATE/autoupdate.rejected"
 AUTO_CI=0 expect "AUTO_CI=0 still passes over a commit an update failed on" "skipped ${C2:0:8}"
+
+fresh
+BUSY=rustcraft-update@test.service STACK=test AUTO_CI=0 \
+    expect "a second stack waits for its own updater" "^the updater runs"
+BUSY=rustcraft-update.service STACK=test AUTO_CI=0 \
+    expect "a second stack does not wait for the official server's updater" "would ask for update .* of ${C2:0:8}"
+BUSY=rustcraft-update.service AUTO_CI=0 \
+    expect "the official server waits for its own updater" "^the updater runs"
 
 fresh
 touch "$STATE/autoupdate.paused"

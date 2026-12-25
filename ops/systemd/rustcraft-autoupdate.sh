@@ -298,7 +298,7 @@ is_rejected() {
 
 updater_busy() {
     # a oneshot service is `activating` while it runs, and `is-active` fails on that state
-    case $(systemctl is-active rustcraft-update.service) in
+    case $(systemctl is-active "rustcraft-update${stack:+@$stack}.service") in
         active | activating | reloading | deactivating) return 0 ;;
     esac
     [[ -e $state/request/update || -e $state/request/rollback ]]

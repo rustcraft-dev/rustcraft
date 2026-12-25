@@ -67,6 +67,11 @@ got=$(ask 0000000000000001 '{"id": "0000000000000001", "kind": "timer.run", "tar
 [[ $got == "done started rustcraft-backup.service" ]] || fail "timer.run: $got"
 calls | grep -qx 'systemctl start --no-block rustcraft-backup.service' || fail "timer.run ran: $(calls)"
 
+# the firewall's service stays active once run: only a restart runs it again
+got=$(ask 0000000000000008 '{"id": "0000000000000008", "kind": "timer.run", "target": "docker-firewall"}')
+[[ $got == "done started rustcraft-docker-firewall.service" ]] || fail "timer.run of the firewall: $got"
+calls | grep -qx 'systemctl restart --no-block rustcraft-docker-firewall.service' || fail "timer.run of the firewall ran: $(calls)"
+
 got=$(ask 0000000000000002 '{"id": "0000000000000002", "kind": "autoupdate.pause"}')
 [[ $got == done* && -e $work/state/autoupdate.paused ]] || fail "autoupdate.pause: $got"
 got=$(ask 0000000000000003 '{"id": "0000000000000003", "kind": "autoupdate.resume"}')

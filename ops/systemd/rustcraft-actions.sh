@@ -226,7 +226,10 @@ act() {
         autoupdate.pause) run touch "$state/autoupdate.paused" && echo "auto-update paused" > "$out" || ok=$? ;;
         autoupdate.resume) run rm -f "$state/autoupdate.paused" && echo "auto-update resumed" > "$out" || ok=$? ;;
         timer.run)
-            run systemctl start --no-block "rustcraft-$target.service" \
+            # a service run at boot stays active: a start would leave it as it is
+            local verb=start
+            in_list "$target" "${NO_TIMER[@]}" && verb=restart
+            run systemctl "$verb" --no-block "rustcraft-$target.service" \
                 && echo "started rustcraft-$target.service" > "$out" || ok=$?
             ;;
         timer.pause)

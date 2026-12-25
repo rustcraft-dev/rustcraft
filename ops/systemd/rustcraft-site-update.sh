@@ -12,7 +12,8 @@
 # When it differs from the one of the last build that succeeded (`STATE/sites/site.stamp`), it
 # pulls the checkout and builds the site as the web admin's `sites.rebuild` does (bun install
 # --frozen-lockfile, bun run build:site), in place: Caddy serves `apps/web/site/build`. The
-# account and the status pages are built again too when their folder changed in the pull. A build
+# account and the status pages are built again too when their folder changed since the commit they
+# were last built at (`STATE/sites/account`, `STATE/sites/status`). A build
 # that fails leaves the stamp, so the next run tries again, but at most once every 30 minutes for
 # the same fingerprint (`site.failed`). It never runs beside a build of `rustcraft-actions.sh`:
 # both take the lock `STATE/sites.lock`.
@@ -57,17 +58,17 @@ fingerprint() {
     printf 'code %s\n' "$(git_ log -1 --format=%H FETCH_HEAD -- apps/web "${READS[@]}")"
 }
 
-# Pulls the checkout and builds the site, and the account and the status when the pull changed
-# them.
+# Pulls the checkout and builds the site, and the account and the status when they changed since
+# their last build.
 build() {
-    local before after other
-    before=$(git_ rev-parse HEAD)
+    local other built
     git_ pull --ff-only --quiet || return
-    after=$(git_ rev-parse HEAD)
     (cd "$web_repo/apps/web" && "$bun" install --frozen-lockfile && "$bun" run build:site) || return
     for other in account status; do
-        [[ -n $(git_ diff --name-only "$before" "$after" -- "apps/web/$other" apps/web/ui \
-            apps/web/package.json apps/web/bun.lock) ]] || continue
+        built=$(cat "$state/sites/$other" 2> /dev/null || true)
+        # a commit unknown or never written fails here, and the page is built
+        git_ diff --quiet "${built:-none}" HEAD -- "apps/web/$other" apps/web/ui \
+            apps/web/package.json apps/web/bun.lock 2> /dev/null && continue
         (cd "$web_repo/apps/web" && "$bun" run "build:$other") || return
         git_ rev-parse HEAD > "$state/sites/$other"
     done
