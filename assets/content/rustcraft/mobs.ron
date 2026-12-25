@@ -1,10 +1,7 @@
-// The spawn eggs, and the kinds of mobs: their numbers, how they are drawn and heard. Every
-// `*.ron` of this folder is read at start, and again once one is saved (or on `/reload`), by the
-// server, which sends the content to its players; a set of files with an error changes nothing,
-// and the error goes to the log and to the chat. The fields of an item are those of `ItemDef`
-// in `crates/shared/src/content/files.rs`, those of a mob those of `MobDef` in
-// `crates/shared/src/content/mobs.rs`. Every kind of `MobKind` has its entry, and only those: a new
-// kind is a change to the Rust code, which gives it its behaviour.
+// The spawn eggs, and the kinds of mobs: their numbers, how they are drawn and heard. The fields
+// of an item are those of `ItemDef` in `crates/shared/src/content/files.rs`, those of a mob those
+// of `MobDef` in `crates/shared/src/content/mobs.rs`. Every kind of `MobKind` has its entry, and
+// only those: a new kind is a change to the Rust code, which gives it its behaviour.
 //
 // A mob: `health` in points; `size` the width, height and depth of its box, in blocks;
 // `walk_speed` in blocks/s; `hunt` (blocks, blocks, blocks/s) and `strike` (points, blocks,

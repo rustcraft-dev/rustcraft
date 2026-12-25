@@ -1,8 +1,3 @@
-// Blocks and items of the base game, named as the commands name them. Every `*.ron` of this
-// folder is read at start, and again once one is saved (or on `/reload`), by the server, which
-// sends the content to its players; a set of files with an error changes nothing, and the error
-// goes to the log and to the chat. The fields, and their defaults, are those of `BlockDef` and
-// `ItemDef` in `crates/shared/src/content/files.rs`. A block or an item is defined in one file only.
 (
     blocks: {
         "coal_ore": (hardness: 3.0, tools: [Pickaxe], needs_tool: (kind: Pickaxe, level: 0), drops: [(1, "coal", 1)]),
