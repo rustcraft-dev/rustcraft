@@ -11,7 +11,7 @@ use shared::world::giants::{model_point, GiantPose, WHALE_BLOWHOLE, WHALE_BREACH
 use super::giants::{far_sound, VOICE_REACH};
 use super::Mob;
 use crate::audio::PlayNamedSound;
-use crate::portal::particles::spawn_particle;
+use crate::portal::particles::{flat, spawn_particle};
 use crate::portal::PortalCamera;
 
 /// How long a blow throws spray, in seconds, and the drops a second, at the native size.
@@ -200,12 +200,7 @@ fn spray_assets(
     Handle<StandardMaterial>,
     Handle<StandardMaterial>,
 ) {
-    let spray = |alpha: f32| StandardMaterial {
-        base_color: Color::srgba(0.93, 0.97, 1.0, alpha),
-        unlit: true,
-        alpha_mode: AlphaMode::Blend,
-        ..default()
-    };
+    let spray = |alpha: f32| flat(Color::srgba(0.93, 0.97, 1.0, alpha));
     (
         meshes.add(Cuboid::from_length(1.0)),
         materials.add(spray(0.85)),

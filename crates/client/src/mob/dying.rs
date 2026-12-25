@@ -16,7 +16,7 @@ use super::{
     sync::model_transform,
     Mob, MobModel,
 };
-use crate::portal::particles::spawn_particle;
+use crate::portal::particles::{flat, spawn_particle};
 use crate::state::GameState;
 
 /// How long a corpse is drawn, in seconds.
@@ -197,12 +197,7 @@ fn puff(
         .get_or_insert_with(|| {
             (
                 meshes.add(Cuboid::from_length(1.0)),
-                materials.add(StandardMaterial {
-                    base_color: Color::srgba(0.85, 0.85, 0.85, 0.8),
-                    unlit: true,
-                    alpha_mode: AlphaMode::Blend,
-                    ..default()
-                }),
+                materials.add(flat(Color::srgba(0.85, 0.85, 0.85, 0.8))),
             )
         })
         .clone();

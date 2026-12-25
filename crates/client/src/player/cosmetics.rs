@@ -35,11 +35,6 @@ const AURA_RADIUS: f32 = 0.6;
 /// The motes of an aura that flares on a win.
 const FLARE_MOTES: usize = 40;
 
-/// A colour of the catalogue, `0xRRGGBB`.
-pub fn colour(rgb: u32) -> Color {
-    Color::srgb_u8((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
-}
-
 /// A glowing cube that drifts at `velocity`, pulled by `gravity`, slowing, and shrinks from
 /// `size` to nothing in `life` seconds.
 #[derive(Component, Debug)]
@@ -73,7 +68,7 @@ impl MoteAssets {
         self.materials
             .entry(rgb)
             .or_insert_with(|| {
-                let glow = colour(rgb);
+                let glow = crate::scenery::color_of(rgb);
                 materials.add(StandardMaterial {
                     base_color: glow,
                     emissive: glow.to_linear() * 2.0,
@@ -366,6 +361,5 @@ mod tests {
             aura_motes(aura, Vec3::ZERO, true, &mut rng).len(),
             FLARE_MOTES
         );
-        assert_eq!(colour(0xFF6A1A), Color::srgb_u8(0xFF, 0x6A, 0x1A));
     }
 }

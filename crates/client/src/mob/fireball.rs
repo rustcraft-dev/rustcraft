@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use rand::Rng;
 
 use super::Mob;
-use crate::portal::particles::spawn_particle;
+use crate::portal::particles::{flat, spawn_particle};
 use shared::world::MobKind;
 
 /// The embers a fireball sheds per block it flies.
@@ -70,14 +70,7 @@ pub fn trail_fireballs(
         if embers.materials.is_empty() {
             embers.materials = EMBER_COLORS
                 .iter()
-                .map(|&[r, g, b]| {
-                    materials.add(StandardMaterial {
-                        base_color: Color::srgba_u8(r, g, b, 230),
-                        unlit: true,
-                        alpha_mode: AlphaMode::Blend,
-                        ..default()
-                    })
-                })
+                .map(|&[r, g, b]| materials.add(flat(Color::srgba_u8(r, g, b, 230))))
                 .collect();
         }
         for k in 0..count {

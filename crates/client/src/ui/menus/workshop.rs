@@ -36,9 +36,10 @@ use crate::i18n::{tr, trf};
 use crate::input::data::GameAction;
 use crate::input::keyboard::is_action_just_pressed;
 use crate::input::touch::{shown_keys, ActiveInput};
-use crate::player::cosmetics::{aura_motes, colour, trail_motes, MoteSpec, Motes};
+use crate::player::cosmetics::{aura_motes, trail_motes, MoteSpec, Motes};
 use crate::player::model::{skin_material, spawn_player_model};
 use crate::player::skin::{skin_texture, ChosenSkin};
+use crate::scenery::color_of;
 use crate::state::{GameState, KeyMap};
 use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
 use crate::ui::hud::chat::ChatOpensOver;
@@ -520,7 +521,7 @@ fn fill_list(
         if state.tried == Some(cosmetic.id) {
             commands.entity(card).insert(Selected);
         }
-        let [main, light] = cosmetic.colours.map(colour);
+        let [main, light] = cosmetic.colours.map(color_of);
         // its key, as on the cards of a shop
         let key = screen_key_label(index);
         let swatch = |tint: Color| {
@@ -583,7 +584,7 @@ fn fill_details(
         text(
             tr(&format!("cosmetic.{}", cosmetic.id)),
             theme::font_l(),
-            colour(cosmetic.colours[0]),
+            color_of(cosmetic.colours[0]),
             font,
         ),
         ChildOf(panel),

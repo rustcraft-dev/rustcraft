@@ -114,8 +114,7 @@ impl TrailLooks {
             .materials
             .entry(colour)
             .or_insert_with(|| {
-                let colour =
-                    Color::srgb_u8((colour >> 16) as u8, (colour >> 8) as u8, colour as u8);
+                let colour = crate::scenery::color_of(colour);
                 materials.add(StandardMaterial {
                     base_color: colour,
                     emissive: colour.to_linear() * 1.5,

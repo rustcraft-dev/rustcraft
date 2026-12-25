@@ -7,7 +7,7 @@ use shared::players::Player;
 use shared::world::MobKind;
 
 use super::Mob;
-use crate::portal::particles::spawn_particle;
+use crate::portal::particles::{flat, spawn_particle};
 
 /// A fish bit the float at `at`.
 #[derive(Message, Debug, Clone, Copy)]
@@ -47,12 +47,7 @@ pub fn show_bites(
             .get_or_insert_with(|| {
                 (
                     meshes.add(Cuboid::from_length(1.0)),
-                    materials.add(StandardMaterial {
-                        base_color: BUBBLE_WHITE,
-                        unlit: true,
-                        alpha_mode: AlphaMode::Blend,
-                        ..default()
-                    }),
+                    materials.add(flat(BUBBLE_WHITE)),
                 )
             })
             .clone();

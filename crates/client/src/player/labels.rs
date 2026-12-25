@@ -20,6 +20,7 @@ use crate::friends::here::{friend_names, is_friend};
 use crate::friends::Friends;
 use crate::i18n::tr;
 use crate::network::session::SessionOrigin;
+use crate::scenery::color_of;
 use crate::scenery::frost::Frozen;
 use crate::state::GameState;
 use crate::ui::assets::FONT_PATH;
@@ -29,7 +30,7 @@ use crate::world::chart::WorldChart;
 use crate::world::rendering::render_scale::to_window;
 use crate::world::ClientWorldMap;
 
-use super::cosmetics::{colour, PlayerLooks};
+use super::cosmetics::PlayerLooks;
 use super::figures::NearLabel;
 use super::ghost::GhostLabel;
 use super::CurrentPlayerMarker;
@@ -676,7 +677,7 @@ pub fn label_titles_system(
         let (line, tint) = match title {
             Some(title) => (
                 tr(&format!("cosmetic.{}", title.id)).to_string(),
-                colour(title.colours[0]),
+                color_of(title.colours[0]),
             ),
             None => (String::new(), theme::text()),
         };

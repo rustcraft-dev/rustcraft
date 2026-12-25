@@ -12,7 +12,7 @@ use shared::world::{BlockId, MobAction, MobKind};
 
 use super::hurt::OwnMaterial;
 use super::Mob;
-use crate::portal::particles::spawn_particle;
+use crate::portal::particles::{flat, spawn_particle};
 use crate::ui::hud::minimap::colors::MinimapColors;
 use crate::world::ClientWorldMap;
 
@@ -338,12 +338,6 @@ fn particle_assets(
     Handle<StandardMaterial>,
     Handle<StandardMaterial>,
 ) {
-    let flat = |colour: Color| StandardMaterial {
-        base_color: colour,
-        unlit: true,
-        alpha_mode: AlphaMode::Blend,
-        ..default()
-    };
     (
         meshes.add(Cuboid::from_length(1.0)),
         materials.add(flat(Color::srgba(0.93, 0.97, 1.0, 0.8))),

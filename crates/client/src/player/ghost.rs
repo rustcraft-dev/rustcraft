@@ -136,8 +136,7 @@ pub struct Unshaded;
 /// The material of a ghost: its skin, lightened toward `color` (`0xRRGGBB`), see-through, and
 /// glowing a little with it.
 pub fn ghost_material(texture: Handle<Image>, color: u32) -> StandardMaterial {
-    let [_, r, g, b] = color.to_be_bytes();
-    let tint = Color::srgb_u8(r, g, b);
+    let tint = crate::scenery::color_of(color);
     let base = Color::WHITE.mix(&tint, 0.6).with_alpha(GHOST_ALPHA);
     StandardMaterial {
         base_color: base,
@@ -235,8 +234,7 @@ fn spawn_label(commands: &mut Commands, assets: &AssetServer, ghost: Entity, vie
         GhostStyle::Ghost => trf("ghost.label", &[("0", &view.name)]),
         GhostStyle::Replay => view.name.clone(),
     };
-    let [_, r, g, b] = view.color.to_be_bytes();
-    let colour = Color::WHITE.mix(&Color::srgb_u8(r, g, b), 0.7);
+    let colour = Color::WHITE.mix(&crate::scenery::color_of(view.color), 0.7);
     let label = spawn_plate(commands, assets, ghost, &name, colour, None);
     commands.entity(label).insert(GhostLabel);
 }

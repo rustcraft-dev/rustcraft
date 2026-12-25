@@ -14,7 +14,7 @@ use shared::world::{BlockId, ItemId};
 use crate::audio::PlayNamedSound;
 use crate::camera::CameraController;
 use crate::dropped_items::mesh::{ItemLook, ItemLooks};
-use crate::portal::particles::spawn_particle;
+use crate::portal::particles::{flat, spawn_particle};
 use crate::state::{GameSet, GameState};
 use crate::world::MaterialResource;
 
@@ -174,14 +174,7 @@ fn show_primed(
             .clone();
         let white = blast_looks
             .blink
-            .get_or_insert_with(|| {
-                materials.add(StandardMaterial {
-                    base_color: Color::srgba(1.0, 1.0, 1.0, 0.55),
-                    unlit: true,
-                    alpha_mode: AlphaMode::Blend,
-                    ..default()
-                })
-            })
+            .get_or_insert_with(|| materials.add(flat(Color::srgba(1.0, 1.0, 1.0, 0.55))))
             .clone();
         let mut entity = commands.spawn((
             PrimedTnt {

@@ -24,6 +24,16 @@ pub fn simulate_particles(
     }
 }
 
+/// The material of particles seen through, of one flat colour.
+pub(crate) fn flat(color: Color) -> StandardMaterial {
+    StandardMaterial {
+        base_color: color,
+        unlit: true,
+        alpha_mode: AlphaMode::Blend,
+        ..default()
+    }
+}
+
 /// Spawns a particle of `size` at `translation`, thrown at `velocity`, which slows down and
 /// shrinks to nothing in `lifetime` seconds, or goes when the game is left.
 pub(crate) fn spawn_particle<M: Material>(

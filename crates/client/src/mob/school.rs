@@ -86,9 +86,7 @@ fn look_of(kind: MobKind) -> Look {
 }
 
 fn linear(srgb: u32) -> [f32; 4] {
-    Color::srgb_u8((srgb >> 16) as u8, (srgb >> 8) as u8, srgb as u8)
-        .to_linear()
-        .to_f32_array()
+    crate::scenery::color_of(srgb).to_linear().to_f32_array()
 }
 
 /// The fish of a school as they are drawn: their colours, and for each fish its size and the

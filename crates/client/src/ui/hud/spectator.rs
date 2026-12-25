@@ -51,10 +51,9 @@ pub fn hint_line(spectating: &Spectating, camera: &SpectatorCamera) -> Option<(S
         WatchMode::Free(_) => (tr("spectator.free").to_string(), theme::text()),
         WatchMode::Follow(id) => {
             let watched = players.iter().find(|watched| watched.id == id)?;
-            let [_, r, g, b] = watched.color.to_be_bytes();
             (
                 trf("spectator.watching", &[("name", &watched.name)]),
-                Color::srgb_u8(r, g, b),
+                crate::scenery::color_of(watched.color),
             )
         }
     })

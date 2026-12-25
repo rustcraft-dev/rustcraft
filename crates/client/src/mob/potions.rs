@@ -6,7 +6,7 @@ use rand::Rng;
 use shared::world::ItemId;
 use std::collections::HashMap;
 
-use crate::portal::particles::spawn_particle;
+use crate::portal::particles::{flat, spawn_particle};
 
 /// A splash potion burst at `at`.
 #[derive(Message)]
@@ -58,12 +58,7 @@ pub fn show_bursts(
             .materials
             .entry(color)
             .or_insert_with(|| {
-                materials.add(StandardMaterial {
-                    base_color: Color::srgba_u8(color[0], color[1], color[2], 230),
-                    unlit: true,
-                    alpha_mode: AlphaMode::Blend,
-                    ..default()
-                })
+                materials.add(flat(Color::srgba_u8(color[0], color[1], color[2], 230)))
             })
             .clone();
         for _ in 0..DROPS {

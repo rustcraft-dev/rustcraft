@@ -19,7 +19,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use shared::messages::SceneryLabel;
 
-use super::Scenery;
+use super::{color_of, Scenery};
 use crate::camera::CameraController;
 use crate::i18n::{language, tr_lang, Language};
 use crate::state::{GameSet, GameState};
@@ -219,11 +219,6 @@ fn blit(
     }
 }
 
-/// The colour `0xRRGGBB` as three fractions, in sRGB.
-fn rgb(colour: u32) -> [f32; 3] {
-    [16, 8, 0].map(|shift| ((colour >> shift) & 0xFF) as f32 / 255.0)
-}
-
 /// The image of the label `title`, and `subtitle` under it, centred, in `colour` (`0xRRGGBB`).
 pub fn draw_label(title: &str, subtitle: Option<&str>, colour: u32) -> LabelImage {
     let title = line_mask(title);
@@ -248,7 +243,7 @@ pub fn draw_label(title: &str, subtitle: Option<&str>, colour: u32) -> LabelImag
     let height = (LabelImage::TITLE_HEIGHT + gap + sub_size.1).next_multiple_of(4);
     let width = width.next_multiple_of(4);
     let mut rgba = vec![0; width * height * 4];
-    let colour = rgb(colour);
+    let colour = color_of(colour).to_srgba().to_f32_array_no_alpha();
     plate(&mut rgba, width, height, SUBTITLE_TEXELS, colour);
     blit(
         &mut rgba,

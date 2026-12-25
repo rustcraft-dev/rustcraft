@@ -9,6 +9,7 @@ use bevy::prelude::*;
 use shared::messages::{HudEntryView, RoundHudView, RoundSeriesView};
 
 use crate::i18n::{tr, trf};
+use crate::scenery::color_of;
 use crate::state::GameState;
 use crate::ui::assets::FONT_PATH;
 use crate::ui::theme;
@@ -127,7 +128,7 @@ pub fn spawn_series_line(
                 ChildOf(score),
             ));
         }
-        let name = text(tr(&side.label), theme::font_s(), rgb(side.color));
+        let name = text(tr(&side.label), theme::font_s(), color_of(side.color));
         // the player's own side's wins lit
         let lit = if side.you {
             theme::accent()
@@ -164,12 +165,6 @@ pub fn spawn_round_hud(mut commands: Commands) {
         Pickable::IGNORE,
         DespawnOnExit(GameState::Game),
     ));
-}
-
-/// The colour `0xRRGGBB` of the server.
-pub fn rgb(color: u32) -> Color {
-    let [_, r, g, b] = color.to_be_bytes();
-    Color::srgb_u8(r, g, b)
 }
 
 /// Draws the bar again when the server changed it, or when the HUD was spawned again.
@@ -257,7 +252,7 @@ pub fn draw_round_hud(
                 out,
             } = entry;
             let alpha = if *out { OUT_ALPHA } else { 1.0 };
-            let color = rgb(*color).with_alpha(alpha);
+            let color = color_of(*color).with_alpha(alpha);
             let id = chip(&mut commands, Some(color), *you);
             let name_color = if *you { theme::text() } else { theme::muted() };
             commands.spawn((
@@ -415,7 +410,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_colours_of_the_server_are_srgb() {
-        assert_eq!(rgb(0xFF6A1A), Color::srgb_u8(0xFF, 0x6A, 0x1A));
-        assert_eq!(rgb(0x5FE1FF), Color::srgb_u8(0x5F, 0xE1, 0xFF));
+        assert_eq!(color_of(0xFF6A1A), Color::srgb_u8(0xFF, 0x6A, 0x1A));
+        assert_eq!(color_of(0x5FE1FF), Color::srgb_u8(0x5F, 0xE1, 0xFF));
     }
 }

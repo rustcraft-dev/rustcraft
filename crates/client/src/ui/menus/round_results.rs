@@ -32,11 +32,12 @@ use crate::i18n::{tr, trf, trn};
 use crate::input::data::GameAction;
 use crate::input::keyboard::is_action_just_pressed;
 use crate::input::touch::{shown_keys, ActiveInput};
+use crate::scenery::color_of;
 use crate::state::GameState;
 use crate::state::KeyMap;
 use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::chat::ChatOpensOver;
-use crate::ui::hud::round_hud::{rgb, spawn_series_line, RoundSeries};
+use crate::ui::hud::round_hud::{spawn_series_line, RoundSeries};
 use crate::ui::hud::round_intro::{EMBER, FROST, GOLD};
 use crate::ui::hud::waiting_room::{lobby_label, with_key, WaitingRoomCommand, LOBBY_COMMAND};
 use crate::ui::hud::UIMode;
@@ -377,7 +378,7 @@ fn spawn_round_results(
                 flex_shrink: 0.0,
                 ..default()
             },
-            BackgroundColor(rgb(row.color)),
+            BackgroundColor(color_of(row.color)),
             ChildOf(line),
         ));
         let name_color = if row.you {

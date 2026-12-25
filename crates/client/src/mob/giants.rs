@@ -16,7 +16,7 @@ use super::models::MobClip;
 use super::{Mob, MobAnimator};
 use crate::audio::PlayNamedSound;
 use crate::network::IncomingFeatureMessage;
-use crate::portal::particles::spawn_particle;
+use crate::portal::particles::{flat, spawn_particle};
 use crate::portal::PortalCamera;
 use crate::state::GameState;
 use crate::world::tnt::{shake_of, CameraShake};
@@ -164,12 +164,7 @@ fn ring_of_dust(
         .get_or_insert_with(|| {
             (
                 meshes.add(Cuboid::from_length(1.0)),
-                materials.add(StandardMaterial {
-                    base_color: Color::srgba(0.62, 0.56, 0.47, 0.7),
-                    unlit: true,
-                    alpha_mode: AlphaMode::Blend,
-                    ..default()
-                }),
+                materials.add(flat(Color::srgba(0.62, 0.56, 0.47, 0.7))),
             )
         })
         .clone();
@@ -664,12 +659,7 @@ fn breath_assets(
             Color::srgb(1.0, 0.3, 0.05),
             LinearRgba::rgb(5.0, 1.0, 0.1),
         )),
-        smoke: materials.add(StandardMaterial {
-            base_color: Color::srgba(0.22, 0.2, 0.19, 0.6),
-            unlit: true,
-            alpha_mode: AlphaMode::Blend,
-            ..default()
-        }),
+        smoke: materials.add(flat(Color::srgba(0.22, 0.2, 0.19, 0.6))),
     }
 }
 
