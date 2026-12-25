@@ -27,6 +27,7 @@ use shared::{GameFolderPaths, GameServerConfig, NewWorldSettings, WORLD_TICK_RAT
 
 use super::harness::{scaled, Harness, Options, SERVER, STARTUP};
 use super::locator::Locator as L;
+use super::places::settle;
 use super::raw_client::{Acts, RawClient};
 use super::seed::GameFolder;
 use crate::camera::CameraController;
@@ -213,28 +214,12 @@ impl Stage {
     /// Runs frames, the server free, until no chunk came for 3 s.
     fn settle(&mut self) {
         assert!(!self.held);
-        let mut last = (usize::MAX, Instant::now());
-        while last.1.elapsed().as_secs_f64() < 3. {
-            self.h.frames(1);
-            let held = self
-                .h
-                .world()
-                .resource::<ClientWorldMap>()
-                .blocks
-                .chunk_positions()
-                .count();
-            if held != last.0 {
-                last = (held, Instant::now());
-            }
-        }
+        settle(&mut self.h);
     }
 
     /// Where the test's client stands.
     fn player(&mut self) -> Vec3 {
-        let world = self.h.world_mut();
-        let mut players =
-            world.query_filtered::<&Transform, With<crate::player::CurrentPlayerMarker>>();
-        players.single(world).unwrap().translation
+        self.h.player_position()
     }
 
     /// The height of the ground the client holds at `x`, `z`: the top of the highest cell a

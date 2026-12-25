@@ -1,16 +1,14 @@
 //! Pictures of the pods of cocoa on two jungle trees of the seed 42, for a human to look at.
 
-use web_time::Instant;
-
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 use shared::{DAY_DURATION_IN_TICKS, NOON_IN_DAY};
 
 use super::game::enter_world;
+use super::places::settle_within;
 use super::seed::GameFolder;
 use crate::camera::{underwater_fog_system, CameraController};
 use crate::world::time::ClientTime;
-use crate::world::ClientWorldMap;
 
 /// The camera of a world of the seed 42 at noon, beside two jungle trees: the one whose trunk
 /// stands at (-204, 51) holds a pod on its south side and one on its east side, seen from
@@ -33,20 +31,7 @@ fn snapshot_the_cocoa() {
         .unwrap();
     // The camera is placed by hand from now on
     world.entity_mut(camera).remove::<CameraController>();
-    // Drawn once the chunks held did not change for two seconds
-    let mut last = (usize::MAX, Instant::now());
-    while last.1.elapsed().as_secs_f64() < 2. {
-        h.frames(1);
-        let held = h
-            .world()
-            .resource::<ClientWorldMap>()
-            .blocks
-            .chunk_positions()
-            .count();
-        if held != last.0 {
-            last = (held, Instant::now());
-        }
-    }
+    settle_within(&mut h, 2., f64::INFINITY, |h| h.frames(1));
     for (name, position, target) in [
         (
             "cocoa_on_a_jungle_tree",

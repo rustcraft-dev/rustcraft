@@ -5,13 +5,12 @@
 
 use bevy::prelude::*;
 use shared::players::game_mode::GameMode;
-use shared::players::Player;
 use shared::world::{BiomeSet, BlockId};
 
 use super::harness::{Harness, SERVER};
 use super::mobs::{look_at, right_click};
 use super::places::{enter_as, set_effects, settle, shoot};
-use crate::player::CurrentPlayerMarker;
+use super::space_living::local_player as player;
 use crate::vehicles::VehicleMeshes;
 use crate::world::weather::ClientWeather;
 use crate::world::ClientWorldMap;
@@ -19,13 +18,6 @@ use shared::vehicles::VehicleId;
 
 /// Where the player starts: over the deep ocean.
 const STAND: Vec3 = Vec3::new(0.5, 66.0, 0.5);
-
-fn player(w: &World) -> Player {
-    let mut players = w
-        .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-        .unwrap();
-    players.single(w).unwrap().clone()
-}
 
 /// The seat of the boat `id`, its pose and its velocity, as the client draws it.
 fn of_boat(w: &World, id: VehicleId) -> (Vec3, shared::vehicles::VehiclePose, Vec3) {

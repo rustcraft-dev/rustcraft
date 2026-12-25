@@ -1,19 +1,16 @@
 //! Pictures of the clouds from below, from inside and from above, for a human to look at.
 
-use web_time::Instant;
-
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 use shared::{DAY_DURATION_IN_TICKS, MIDNIGHT_IN_DAY, NOON_IN_DAY};
 
 use super::game::enter_world;
+use super::places::settle_within;
 use super::seed::GameFolder;
 use crate::camera::{underwater_fog_system, CameraController};
-use crate::player::CurrentPlayerMarker;
 use crate::world::clouds::field::{drift, is_full};
 use crate::world::clouds::{camera_cell, ALTITUDE, CELL, THICKNESS};
 use crate::world::time::ClientTime;
-use crate::world::ClientWorldMap;
 
 /// The camera of a new world at the default render distance, around the player: at noon on the
 /// ground looking up, in the middle of the layer of clouds looking ahead (between the clouds
@@ -34,25 +31,8 @@ fn snapshot_the_clouds() {
         .unwrap();
     // The camera is placed by hand from now on
     world.entity_mut(camera).remove::<CameraController>();
-    let player = world
-        .query_filtered::<&Transform, With<CurrentPlayerMarker>>()
-        .single(world)
-        .unwrap()
-        .translation;
-    // Drawn once the chunks held did not change for two seconds
-    let mut last = (usize::MAX, Instant::now());
-    while last.1.elapsed().as_secs_f64() < 2. {
-        h.frames(1);
-        let held = h
-            .world()
-            .resource::<ClientWorldMap>()
-            .blocks
-            .chunk_positions()
-            .count();
-        if held != last.0 {
-            last = (held, Instant::now());
-        }
-    }
+    let player = h.player_position();
+    settle_within(&mut h, 2., f64::INFINITY, |h| h.frames(1));
 
     let ground = Vec3::new(player.x, player.y + 1.6, player.z);
     let middle = ALTITUDE as f32 + THICKNESS as f32 / 2.;

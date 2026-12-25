@@ -43,7 +43,7 @@ use crate::state::GameState;
 use crate::ui::menus::bench::BENCH_TITLE;
 use crate::ui::menus::panorama::PANORAMA_FACES;
 use crate::world::time::ClientTime;
-use crate::world::{ClientWorldMap, MeshBacklog, ShaderQuality};
+use crate::world::{MeshBacklog, ShaderQuality};
 
 /// The side of a face, in pixels: blurred, it needs no more.
 const PANORAMA_FACE_SIZE: u32 = 512;
@@ -199,19 +199,7 @@ pub(super) fn take_the_faces(
     // The hour of the world as it is now, held while the chunks settle and the faces are taken
     let tick = h.world().resource::<ClientTime>().0;
     // Taken once the chunks held did not change for three seconds, and all are meshed
-    let mut last = (usize::MAX, Instant::now());
-    while last.1.elapsed().as_secs_f64() < 3. {
-        h.frames(1);
-        let held = h
-            .world()
-            .resource::<ClientWorldMap>()
-            .blocks
-            .chunk_positions()
-            .count();
-        if held != last.0 {
-            last = (held, Instant::now());
-        }
-    }
+    places::settle(h);
     let start = Instant::now();
     let mut idle = 0;
     while idle < 10 && start.elapsed().as_secs() < 60 {

@@ -16,13 +16,14 @@ use shared::world::{BlockId, WeatherKind};
 
 use super::game::enter_world_with;
 use super::harness::{scaled, Harness, Options};
+use super::places::settle;
 use super::seed::GameFolder;
 use super::shaders::{folder, hour, looking, surface, SITE};
 use crate::audio::sounds::Sound;
 use crate::audio::weather::{ThunderFrom, WeatherLoop};
 use crate::audio::VoiceSink;
 use crate::camera::{underwater_fog_system, CameraController};
-use crate::player::{CurrentPlayerMarker, PlayerBody};
+use crate::player::PlayerBody;
 use crate::world::lightning::{
     advance_strikes_system, bolt::Strokes, shown_reach, Lightning, LiveStrike, Strike,
 };
@@ -88,20 +89,7 @@ fn enter_with(folder: GameFolder, world: &str, options: Options) -> (Harness, En
         .single(world)
         .unwrap();
     world.entity_mut(camera).remove::<CameraController>();
-    // Drawn once the chunks held did not change for three seconds
-    let mut last = (usize::MAX, Instant::now());
-    while last.1.elapsed().as_secs_f64() < 3. {
-        h.frames(1);
-        let held = h
-            .world()
-            .resource::<ClientWorldMap>()
-            .blocks
-            .chunk_positions()
-            .count();
-        if held != last.0 {
-            last = (held, Instant::now());
-        }
-    }
+    settle(&mut h);
     h.frames(30);
 
     let world = h.world_mut();
@@ -466,12 +454,7 @@ fn snapshot_the_snow() {
         .with_file("video.ron", "(render_distance: 12)")
         .with_seeded_world("Snow", 147, 0, web_time::Duration::ZERO);
     let (mut h, camera) = enter(folder, "Snow", ShaderQuality::High);
-    let world = h.world_mut();
-    let player = world
-        .query_filtered::<&Transform, With<CurrentPlayerMarker>>()
-        .single(world)
-        .unwrap()
-        .translation;
+    let player = h.player_position();
     let eye = player + Vec3::Y * 1.6;
     let snow = ClientWeather::settled(WeatherKind::Rain);
     let ahead = eye + Vec3::new(30., -2., 12.);

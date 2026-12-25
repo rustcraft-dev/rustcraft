@@ -766,15 +766,21 @@ pub(super) fn copy_mods(packs: &[String], content: &std::path::Path) {
 
 /// Runs frames until no chunk has come for 3 s.
 pub(super) fn settle(h: &mut Harness) {
-    let mut last = (usize::MAX, Instant::now());
-    while last.1.elapsed().as_secs_f64() < 3. {
-        h.frames(1);
-        let held = h
-            .world()
-            .resource::<ClientWorldMap>()
-            .blocks
-            .chunk_positions()
-            .count();
+    settle_within(h, 3., f64::INFINITY, |h| h.frames(1));
+}
+
+/// Runs `frame` until no chunk has come for `quiet` seconds, at most `limit` seconds.
+pub(super) fn settle_within(
+    h: &mut Harness,
+    quiet: f64,
+    limit: f64,
+    mut frame: impl FnMut(&mut Harness),
+) {
+    let start = Instant::now();
+    let mut last = (usize::MAX, start);
+    while last.1.elapsed().as_secs_f64() < quiet && start.elapsed().as_secs_f64() < limit {
+        frame(h);
+        let held = h.world().resource::<ClientWorldMap>().blocks.chunk_count();
         if held != last.0 {
             last = (held, Instant::now());
         }

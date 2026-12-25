@@ -6,25 +6,18 @@
 use bevy::prelude::*;
 use shared::messages::PlayerSlain;
 use shared::players::inventory::OFFHAND_SLOT;
-use shared::players::Player;
 use shared::world::ItemId;
 
 use super::game::{enter_world, slot};
 use super::harness::{Harness, SCREEN, SERVER};
 use super::seed::GameFolder;
+use super::space_living::local_player as player;
 use crate::camera::CameraController;
 use crate::player::burst::{PlayerSlainSeen, Shard};
 use crate::player::hand::HandMotion;
 use crate::player::model::PlayerAnimation;
 use crate::player::off_hand::OffHandViewModel;
 use crate::player::{CurrentPlayerMarker, PlayerBody};
-
-fn player(w: &World) -> Player {
-    let mut players = w
-        .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-        .unwrap();
-    players.single(w).unwrap().clone()
-}
 
 /// How far the shield in the off hand's view model is up, and the model's.
 fn raised(w: &World) -> (f32, f32) {

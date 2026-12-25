@@ -3,7 +3,7 @@
 //! whose print its slot and the hand show.
 
 use bevy::prelude::*;
-use shared::players::{Inventory, Player};
+use shared::players::Inventory;
 use shared::world::photos::{Film, DEFAULT_FOCAL};
 use shared::world::{ItemId, ItemType};
 use shared::MAX_INVENTORY_SLOTS;
@@ -11,16 +11,9 @@ use shared::MAX_INVENTORY_SLOTS;
 use super::game::enter_world;
 use super::harness::{Harness, SCREEN, SERVER};
 use super::seed::GameFolder;
+use super::space_living::local_player as player;
 use crate::photo::{Part, Prints, Viewfinder};
-use crate::player::CurrentPlayerMarker;
 use crate::ui::hud::hotbar::Hotbar;
-
-fn player(w: &World) -> Player {
-    let mut players = w
-        .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-        .unwrap();
-    players.single(w).unwrap().clone()
-}
 
 fn viewfinder(h: &Harness) -> &Viewfinder {
     h.world().resource::<Viewfinder>()

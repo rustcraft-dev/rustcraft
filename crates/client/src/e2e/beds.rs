@@ -3,7 +3,7 @@
 
 use bevy::input::mouse::MouseButton;
 use bevy::prelude::*;
-use shared::players::{Player, ViewMode};
+use shared::players::ViewMode;
 use shared::world::decor::{bed_head_step, BED_HEAD};
 use shared::world::{BlockData, BlockDirection, BlockId, ItemId};
 use shared::DAY_DURATION_IN_TICKS;
@@ -12,20 +12,12 @@ use super::game::{enter_world, hold_click, is_block, place_ahead, slot};
 use super::harness::{Harness, SERVER};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
+use super::space_living::local_player;
 use crate::camera::CameraController;
-use crate::player::CurrentPlayerMarker;
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::sleep::SleepVeil;
 use crate::world::time::ClientTime;
 use crate::world::ClientWorldMap;
-
-fn local_player(w: &World) -> Player {
-    w.try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-        .unwrap()
-        .single(w)
-        .unwrap()
-        .clone()
-}
 
 /// How dark the veil of a sleeper is (`hud::sleep`).
 fn darkness(w: &World) -> f32 {

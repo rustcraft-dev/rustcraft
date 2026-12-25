@@ -8,7 +8,7 @@ use bevy::prelude::*;
 use shared::players::air::MAX_AIR;
 use shared::players::game_mode::{GameMode, MAX_HEALTH};
 use shared::players::hunger::MAX_FOOD;
-use shared::players::{Player, PLAYER_HEIGHT};
+use shared::players::PLAYER_HEIGHT;
 use shared::world::{ItemId, SEA_LEVEL};
 
 use super::game::{enter_world, hold_click, slot};
@@ -16,8 +16,9 @@ use super::harness::{Harness, SCREEN, SERVER};
 use super::locator::Locator as L;
 use super::netcode::Session;
 use super::seed::GameFolder;
+use super::space_living::local_player as player;
 use crate::camera::{CameraController, FOV_DEGREES, LAVA_FOG_COLOR, ZOOM_SCALE};
-use crate::player::{CurrentPlayerMarker, HurtVignette, PlayerBody, SNEAK_BODY_SCALE};
+use crate::player::{HurtVignette, PlayerBody, SNEAK_BODY_SCALE};
 use crate::ui::hud::air::{air_label, AirBar};
 use crate::ui::hud::burning::BurningFlames;
 use crate::ui::hud::food::{food_label, FoodBar};
@@ -26,14 +27,6 @@ use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::{HudBottom, InventoryRoot};
 use crate::ui::menus::death::{DeathScreen, DEATH_TITLE, RESPAWN};
 use server::WorldGenerator;
-
-/// The local player, as the client predicts it.
-fn player(w: &World) -> Player {
-    let mut players = w
-        .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-        .unwrap();
-    players.single(w).unwrap().clone()
-}
 
 impl Harness {
     /// Runs `/gamemode <mode>` from the chat, and waits for the client to be told the mode.

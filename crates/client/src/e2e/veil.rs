@@ -93,17 +93,13 @@ fn at_noon(options: Options) -> (super::harness::Harness, Vec3) {
         .with_file("video.ron", "(render_distance: 6)")
         .with_peaceful_world("Veil");
     let mut h = enter_world_with(folder, "Veil", options);
+    let player = h.player_position();
     let world = h.world_mut();
     let camera = world
         .query_filtered::<Entity, With<CameraController>>()
         .single(world)
         .unwrap();
     world.entity_mut(camera).remove::<CameraController>();
-    let player = world
-        .query_filtered::<&Transform, With<CurrentPlayerMarker>>()
-        .single(world)
-        .unwrap()
-        .translation;
     let noon = 10 * DAY_DURATION_IN_TICKS + NOON_IN_DAY;
     world.insert_resource(ClientTime(noon));
     h.frames(10);

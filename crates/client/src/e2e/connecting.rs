@@ -32,7 +32,6 @@ use crate::network::session::{
 };
 use crate::network::status::{query_status, ServerStatus, StatusProbe};
 use crate::network::{TargetServer, TargetServerState};
-use crate::player::CurrentPlayerMarker;
 use crate::state::GameState;
 use crate::ui::menus::connect_error::TRY_AGAIN;
 use crate::ui::menus::connecting::{ConnectingCard, CLOSING_LAST_WORLD};
@@ -143,12 +142,7 @@ fn card_title(title: &str) -> L {
 /// The chunk of the local player.
 #[track_caller]
 fn player_chunk(h: &mut Harness) -> IVec3 {
-    let world = h.world_mut();
-    let player = world
-        .query_filtered::<&Transform, With<CurrentPlayerMarker>>()
-        .single(world)
-        .unwrap();
-    world_position_to_chunk_position(player.translation)
+    world_position_to_chunk_position(h.player_position())
 }
 
 /// The chunks within one chunk of `center`.

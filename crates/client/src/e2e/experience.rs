@@ -9,17 +9,9 @@ use super::game::enter_world;
 use super::harness::{SCREEN, SERVER};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
-use crate::player::CurrentPlayerMarker;
+use super::space_living::local_player as player;
 use crate::ui::hud::experience::{experience_label, ExperienceBar};
 use crate::ui::hud::health::HealthBar;
-use shared::players::Player;
-
-fn player(w: &World) -> Player {
-    let mut players = w
-        .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-        .unwrap();
-    players.single(w).unwrap().clone()
-}
 
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]

@@ -11,25 +11,17 @@ use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
 use shared::players::spells::Glyph;
 use shared::players::spells::{Spell, MAX_ETHER};
-use shared::players::Player;
 use shared::world::ItemId;
 
 use super::game::enter_world;
 use super::harness::{Harness, SCREEN, SERVER};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
+use super::space_living::local_player as player;
 use crate::camera::CameraController;
-use crate::player::CurrentPlayerMarker;
 use crate::spells::{Phase, Ring, WheelPlaque};
 use crate::ui::hud::hotbar::Hotbar;
 use crate::world::GraphicsSettings;
-
-fn player(w: &World) -> Player {
-    let mut players = w
-        .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-        .unwrap();
-    players.single(w).unwrap().clone()
-}
 
 fn ether(h: &Harness) -> f32 {
     player(h.world()).spellbook.ether

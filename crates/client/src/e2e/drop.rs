@@ -13,7 +13,6 @@ use super::locator::Locator as L;
 use super::seed::GameFolder;
 use crate::camera::CameraController;
 use crate::dropped_items::DroppedItemRoot;
-use crate::player::CurrentPlayerMarker;
 use crate::ui::hud::InventoryRoot;
 
 /// Where the items lying in the world are, as the client shows them.
@@ -60,12 +59,8 @@ fn q_in_game_throws_an_item_ahead_that_is_not_picked_up_at_once() {
     });
     // Settled on the ground
     h.frames(60);
+    let player = h.player_position();
     let world = h.world_mut();
-    let player = world
-        .query_filtered::<&Transform, With<CurrentPlayerMarker>>()
-        .single(world)
-        .unwrap()
-        .translation;
     let ahead = world
         .query_filtered::<&Transform, With<CameraController>>()
         .single(world)

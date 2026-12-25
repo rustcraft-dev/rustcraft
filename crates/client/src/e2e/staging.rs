@@ -17,6 +17,7 @@ use super::harness::{Harness, Options, SERVER, STARTUP};
 use super::locator::Locator as L;
 use super::raw_client::RawClient;
 use super::seed::GameFolder;
+use super::space_living::local_player;
 use super::waiting_room::{
     no_bots, spawn_floor_server_with_clock, spawn_pack_server_with_ops, step_until,
 };
@@ -32,13 +33,6 @@ use crate::ui::hud::round_hud::RoundHud;
 use crate::ui::hud::UIMode;
 use crate::ui::menus::round_results::{RoundResults, RoundResultsRoot};
 use shared::messages::{CameraShotView, CameraSubjectView, GhostFrame, GhostView, LangText};
-
-/// The local player's centre.
-fn centre(h: &mut Harness) -> Vec3 {
-    let world = h.world_mut();
-    let mut players = world.query_filtered::<&Transform, With<CurrentPlayerMarker>>();
-    players.single(world).unwrap().translation
-}
 
 /// Where the camera is drawn from.
 fn camera(h: &mut Harness) -> Vec3 {
@@ -127,7 +121,7 @@ fn out_of_the_round_the_player_follows_those_in_play_or_flies_free() {
         w.resource::<SpectatorCamera>().mode == WatchMode::Follow(77)
     });
     h.frames(40);
-    let body = centre(&mut h);
+    let body = h.player_position();
     let near = camera(&mut h).distance(other(&mut h, 77));
     assert!(near < FOLLOW_DISTANCE + 1.5, "{near} from the friend");
     assert!(h.is_visible(&L::text("Watching Friend")));
@@ -162,7 +156,7 @@ fn out_of_the_round_the_player_follows_those_in_play_or_flies_free() {
     h.frames(2);
     let flown = camera(&mut h).distance(from);
     assert!(flown > 1.0, "the camera flew {flown}");
-    let moved = centre(&mut h).distance(body);
+    let moved = h.player_position().distance(body);
     assert!(moved < 0.2, "the body moved {moved}");
     h.snapshot("spectate_free");
 
@@ -174,7 +168,7 @@ fn out_of_the_round_the_player_follows_those_in_play_or_flies_free() {
     assert_eq!(mode(&h), WatchMode::Own);
     h.wait_for(&L::text("Your own eyes"), SERVER);
     h.frames(2);
-    let eyes = camera(&mut h).distance(centre(&mut h));
+    let eyes = camera(&mut h).distance(h.player_position());
     assert!(eyes < 1.0, "the camera is {eyes} from the body");
     drop(friends);
 }
@@ -223,7 +217,7 @@ fn the_camera_turns_about_the_arena_in_the_intro_and_about_the_winner_before_the
     assert_eq!(view.seconds, 5.0);
     // the camera flies out and the hint shows, looked at while the shot plays
     loop {
-        let away = camera(&mut h).distance(centre(&mut h));
+        let away = camera(&mut h).distance(h.player_position());
         if away > 10.0 && h.is_visible(&L::text("Space: skip")) {
             break;
         }
@@ -243,7 +237,7 @@ fn the_camera_turns_about_the_arena_in_the_intro_and_about_the_winner_before_the
     });
     h.wait_until("the flyover over", SERVER, |w| !shot_plays(w));
     h.frames(30);
-    let eyes = camera(&mut h).distance(centre(&mut h));
+    let eyes = camera(&mut h).distance(h.player_position());
     assert!(eyes < 1.0, "the camera is {eyes} from the body");
     assert!(!h.is_visible(&L::text("Space: skip")));
 
@@ -299,7 +293,7 @@ fn the_camera_turns_about_the_arena_in_the_intro_and_about_the_winner_before_the
     let back = || L::text("[L] Back to lobby").within(L::marker::<RoundResultsRoot>());
     assert!(!h.is_visible(&back()), "the results wait");
     assert!(*h.world().resource::<UIMode>() != UIMode::Opened);
-    let near = camera(&mut h).distance(centre(&mut h));
+    let near = camera(&mut h).distance(h.player_position());
     assert!(
         near > 2.0 && near < 8.0,
         "the camera is {near} from the winner"
@@ -337,10 +331,7 @@ fn a_replay_turns_about_the_players_it_plays_drawn_whole_their_bodies_hidden() {
     let folder = GameFolder::new().with_played_world("Replay", NOON_IN_DAY, Duration::ZERO);
     let mut h = enter_world(folder, "Replay");
     h.wait_until("the player on the ground", SERVER, |w| {
-        let mut players = w
-            .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-            .unwrap();
-        players.single(w).is_ok_and(|player| player.on_ground)
+        local_player(w).on_ground
     });
     let bodies = |h: &mut Harness| -> Vec<Visibility> {
         let w = h.world_mut();
@@ -351,7 +342,7 @@ fn a_replay_turns_about_the_players_it_plays_drawn_whole_their_bodies_hidden() {
 
     // A player five blocks away, played back as a replay: a sword in hand, a shield in the other,
     // in iron armour, striking
-    let at = centre(&mut h) + Vec3::new(5.0, 0.0, 0.0);
+    let at = h.player_position() + Vec3::new(5.0, 0.0, 0.0);
     // on a floor of stone, the grass about it cleared, for the pictures
     let feet = (at - Vec3::Y * 0.85).floor().as_ivec3();
     {
@@ -472,6 +463,6 @@ fn a_replay_turns_about_the_players_it_plays_drawn_whole_their_bodies_hidden() {
         bodies(&mut h).iter().all(|v| *v == Visibility::Inherited),
         "the bodies shown again"
     );
-    let eyes = camera(&mut h).distance(centre(&mut h));
+    let eyes = camera(&mut h).distance(h.player_position());
     assert!(eyes < 1.0, "the camera is {eyes} from the body");
 }

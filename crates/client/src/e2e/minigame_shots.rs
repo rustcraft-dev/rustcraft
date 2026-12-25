@@ -21,6 +21,8 @@ use bevy::window::{PrimaryWindow, WindowEvent};
 
 use super::harness::{Harness, Options, SERVER, STARTUP};
 use super::locator::Locator as L;
+use super::netcode::drawn;
+use super::places::settle_within;
 use super::raw_client::RawClient;
 use super::seed::GameFolder;
 use super::waiting_room::spawn_pack_server_with_ops;
@@ -36,31 +38,9 @@ use crate::ui::menus::round_results::RoundResults;
 use crate::world::ClientWorldMap;
 use shared::world::{BlockId, MobKind};
 
-/// The local player's position.
-fn centre(h: &mut Harness) -> Vec3 {
-    let world = h.world_mut();
-    let player = world
-        .query_filtered::<Entity, With<CurrentPlayerMarker>>()
-        .single(world)
-        .unwrap();
-    world.get::<Transform>(player).unwrap().translation
-}
-
 /// Lets the frames run until the chunks held did not change for two seconds.
 fn settle(h: &mut Harness) {
-    let mut last = (usize::MAX, Instant::now());
-    while last.1.elapsed().as_secs_f64() < 2. {
-        h.frames(1);
-        let held = h
-            .world()
-            .resource::<ClientWorldMap>()
-            .blocks
-            .chunk_positions()
-            .count();
-        if held != last.0 {
-            last = (held, Instant::now());
-        }
-    }
+    settle_within(h, 2., f64::INFINITY, |h| h.frames(1));
 }
 
 /// The camera, once taken from the player.
@@ -280,7 +260,7 @@ fn open_keeper(h: &mut Harness, kind: MobKind, near: Vec3) -> bool {
         look_at(h, at + head);
         let start = Instant::now();
         h.key_down(KeyCode::KeyW);
-        while centre(h).distance(at) > 2.8 && start.elapsed() < Duration::from_secs(3) {
+        while h.player_position().distance(at) > 2.8 && start.elapsed() < Duration::from_secs(3) {
             h.frames(1);
         }
         h.key_up(KeyCode::KeyW);
@@ -330,15 +310,11 @@ fn bed_wars_on(map: &str, all: bool) {
         w.resource::<RoundHud>().0.is_some() && w.resource::<RoundIntro>().0.is_none()
     });
     h.wait_until("at the base", SERVER, |w| {
-        let mut players = w.try_query_filtered::<&Transform, With<CurrentPlayerMarker>>();
-        players
-            .as_mut()
-            .and_then(|q| q.single(w).ok())
-            .is_some_and(|at| at.translation.y < 70. && at.translation.xz().length() > 30.)
+        drawn(w).y < 70. && drawn(w).xz().length() > 30.
     });
     settle(&mut h);
     h.frames(60);
-    let feet = centre(&mut h);
+    let feet = h.player_position();
     let base = Frame::of(Vec3::new(feet.x.floor() + 0.5, 65., feet.z.floor() + 0.5));
     shot(&mut h, "spawn");
     // behind: the bed's nook, the forge and its label
@@ -610,14 +586,10 @@ fn snapshot_bed_wars_moments() {
         w.resource::<RoundHud>().0.is_some() && w.resource::<RoundIntro>().0.is_none()
     });
     h.wait_until("at the base", SERVER, |w| {
-        let mut players = w.try_query_filtered::<&Transform, With<CurrentPlayerMarker>>();
-        players
-            .as_mut()
-            .and_then(|q| q.single(w).ok())
-            .is_some_and(|at| at.translation.y < 70. && at.translation.xz().length() > 30.)
+        drawn(w).y < 70. && drawn(w).xz().length() > 30.
     });
     settle(&mut h);
-    let feet = centre(&mut h);
+    let feet = h.player_position();
     let base = Frame::of(Vec3::new(feet.x.floor() + 0.5, 65., feet.z.floor() + 0.5));
 
     // the gallery: from the base, close over its rail, from under it, and from far
@@ -715,7 +687,7 @@ fn snapshot_bed_wars_moments() {
     // a FINAL KILL: Friend struck, then into the void, its bed gone
     h.command("/gamemode survival");
     friend.run_command("/gamemode survival", SERVER);
-    let feet = centre(&mut h);
+    let feet = h.player_position();
     let before = feet + (base.at(-30., 0., feet.y) - feet).normalize() * 2.0;
     friend.run_command(
         &format!("/tp {} {} {}", before.x, feet.y - 0.9, before.z),
@@ -788,14 +760,8 @@ fn snapshot_skyblock() {
         w.resource::<RoundHud>().0.is_some() && w.resource::<RoundIntro>().0.is_none()
     });
     // on a home island, on the axis x: its side of the middle
-    h.wait_until("at home", SERVER, |w| {
-        let mut players = w.try_query_filtered::<&Transform, With<CurrentPlayerMarker>>();
-        players
-            .as_mut()
-            .and_then(|q| q.single(w).ok())
-            .is_some_and(|at| at.translation.x.abs() > 40.)
-    });
-    let side = centre(&mut h).x.signum();
+    h.wait_until("at home", SERVER, |w| drawn(w).x.abs() > 40.);
+    let side = h.player_position().x.signum();
     settle(&mut h);
     h.frames(60);
     h.snapshot("skyblock_home");
@@ -824,7 +790,7 @@ fn snapshot_skyblock() {
         look_at(&mut h, at + head);
         let start = Instant::now();
         h.key_down(KeyCode::KeyW);
-        while centre(&mut h).distance(at) > 2.8 && start.elapsed() < Duration::from_secs(3) {
+        while h.player_position().distance(at) > 2.8 && start.elapsed() < Duration::from_secs(3) {
             h.frames(1);
         }
         h.key_up(KeyCode::KeyW);
@@ -939,13 +905,7 @@ fn snapshot_the_skyway_advanced() {
     });
     for (stage, (corner, size, pad)) in skyway_stages().into_iter().enumerate() {
         h.command(&format!("/tp {} {} {}", pad.x, pad.y, pad.z));
-        h.wait_until("on the pad", SERVER, |w| {
-            let mut players = w.try_query_filtered::<&Transform, With<CurrentPlayerMarker>>();
-            players
-                .as_mut()
-                .and_then(|q| q.single(w).ok())
-                .is_some_and(|at| at.translation.distance(pad) < 3.)
-        });
+        h.wait_until("on the pad", SERVER, |w| drawn(w).distance(pad) < 3.);
         let middle = corner.as_vec3() + size.as_vec3() * Vec3::new(0.5, 0.4, 0.5);
         let back = (size.x as f32 * 0.5).max(24.);
         let from = middle + Vec3::new(0., size.y as f32 * 0.3 + 10., -back);
@@ -983,13 +943,7 @@ fn snapshot_the_orb() {
             .is_some_and(|hud| hud.entries.len() == 2)
             && w.resource::<RoundIntro>().0.is_none()
     });
-    h.wait_until("on the pitch", SERVER, |w| {
-        let mut players = w.try_query_filtered::<&Transform, With<CurrentPlayerMarker>>();
-        players
-            .as_mut()
-            .and_then(|q| q.single(w).ok())
-            .is_some_and(|at| at.translation.y < 70.)
-    });
+    h.wait_until("on the pitch", SERVER, |w| drawn(w).y < 70.);
     settle(&mut h);
     h.snapshot("orb_kickoff");
     // the orb drops on the centre spot after the countdown
@@ -1068,13 +1022,7 @@ fn snapshot_the_room_without_up() {
             .is_some_and(|hud| hud.entries.len() == 2)
             && w.resource::<RoundIntro>().0.is_none()
     });
-    h.wait_until("in the room", SERVER, |w| {
-        let mut players = w.try_query_filtered::<&Transform, With<CurrentPlayerMarker>>();
-        players
-            .as_mut()
-            .and_then(|q| q.single(w).ok())
-            .is_some_and(|at| at.translation.y > 80.)
-    });
+    h.wait_until("in the room", SERVER, |w| drawn(w).y > 80.);
     settle(&mut h);
     h.snapshot("weightless_wall");
     // the bow drawn at the player straight across, loosed, and its hit
@@ -1143,7 +1091,7 @@ fn snapshot_the_room_without_up() {
 
 /// The feet of the player as the client draws it.
 fn feet_of(h: &mut Harness) -> Vec3 {
-    centre(h) - Vec3::Y * shared::players::PLAYER_HEIGHT / 2.0
+    h.player_position() - Vec3::Y * shared::players::PLAYER_HEIGHT / 2.0
 }
 
 /// The checkpoints of a lane of La Ligne Rouge east of `after`, along its middle row `z`, as the
@@ -1199,13 +1147,7 @@ fn send_tp(h: &mut Harness, to: Vec3) {
 /// Teleports the player's feet to `to` and waits for the client to draw it there.
 fn tp_to(h: &mut Harness, to: Vec3) {
     send_tp(h, to);
-    h.wait_until("teleported", SERVER, |w| {
-        let mut players = w.try_query_filtered::<&Transform, With<CurrentPlayerMarker>>();
-        players
-            .as_mut()
-            .and_then(|q| q.single(w).ok())
-            .is_some_and(|at| at.translation.distance(to) < 2.5)
-    });
+    h.wait_until("teleported", SERVER, |w| drawn(w).distance(to) < 2.5);
 }
 
 /// Strikes down every target of the lane of middle row `z` the client draws, west to east: the

@@ -33,6 +33,7 @@ use shared::{
 use super::game::{aimed_cells, is_block};
 use super::harness::{scaled, Harness, Options, SERVER, STARTUP};
 use super::locator::Locator as L;
+use super::portals::local_player as me;
 use super::raw_client::{Acts, RawClient};
 use super::seed::GameFolder;
 use crate::camera::CameraController;
@@ -270,14 +271,8 @@ fn set_frame_ms(h: &mut Harness, ms: f64) {
 // What the client shows
 // ---------------------------------------------------------------------------------------------
 
-/// The local player.
-fn me(w: &World) -> Option<Player> {
-    let mut players = w.try_query_filtered::<&Player, With<CurrentPlayerMarker>>()?;
-    players.single(w).ok().cloned()
-}
-
 /// Where the local player is drawn this frame, its correction drawn away included.
-fn drawn(w: &World) -> Vec3 {
+pub(super) fn drawn(w: &World) -> Vec3 {
     let mut players = w
         .try_query_filtered::<&Transform, With<CurrentPlayerMarker>>()
         .unwrap();

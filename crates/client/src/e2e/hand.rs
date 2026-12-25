@@ -9,12 +9,12 @@ use web_time::Duration;
 use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
-use shared::players::Player;
 use shared::world::{BlockId, Enchantment, ItemId, ItemStack};
 
 use super::game::{enter_world, slot};
 use super::harness::{Harness, SERVER};
 use super::seed::GameFolder;
+use super::space_living::local_player as player;
 use crate::camera::CameraController;
 use crate::dropped_items::glint::Glint;
 use crate::dropped_items::DroppedItemRoot;
@@ -23,16 +23,8 @@ use crate::player::hand::{
     ViewModelArm,
 };
 use crate::player::off_hand::{OffHandArm, OffHandHolder, OffHandViewModel};
-use crate::player::CurrentPlayerMarker;
 use crate::portal::{BODY_LAYER, VIEW_MODEL_LAYER};
 use crate::world::ClientWorldMap;
-
-fn player(w: &World) -> Player {
-    let mut players = w
-        .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-        .unwrap();
-    players.single(w).unwrap().clone()
-}
 
 /// The item the holder of `grip` of the right hand wants, and the items drawn in it with their
 /// layers. The off hand has holders of both grips too.

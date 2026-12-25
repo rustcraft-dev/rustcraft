@@ -6,7 +6,7 @@
 
 use bevy::prelude::*;
 use shared::gravity::Gravity;
-use shared::players::{Player, PLAYER_HEIGHT};
+use shared::players::PLAYER_HEIGHT;
 use shared::world::signal::state;
 use shared::world::{BlockData, BlockDirection, BlockId, Chunk};
 use shared::CHUNK_SIZE;
@@ -14,9 +14,9 @@ use shared::CHUNK_SIZE;
 use super::game::enter_world;
 use super::harness::SERVER;
 use super::seed::GameFolder;
+use super::space_living::local_player;
 use crate::camera::CameraController;
 use crate::constants::{SAVE_PATH, VIDEO_SETTINGS_PATH};
-use crate::player::CurrentPlayerMarker;
 use crate::world::crystals::{CrystalHum, CrystalMote, Gem};
 use crate::world::rendering::graphics::{GraphicsSettings, ShaderQuality};
 
@@ -45,14 +45,6 @@ fn room() -> Chunk {
         chunk.set(cell - origin, crystal);
     }
     chunk
-}
-
-fn local_player(w: &World) -> Player {
-    w.try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-        .unwrap()
-        .single(w)
-        .unwrap()
-        .clone()
 }
 
 fn count<C: Component>(w: &World) -> usize {

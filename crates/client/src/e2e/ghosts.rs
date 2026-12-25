@@ -4,21 +4,14 @@
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use shared::messages::{GhostFrame, GhostView};
-use shared::players::Player;
 
 use super::game::enter_world;
 use super::harness::{Harness, SCREEN, SERVER};
 use super::seed::GameFolder;
+use super::space_living::local_player as player;
 use crate::player::ghost::{Ghost, GhostLabel, GhostUpdate, GHOST_ALPHA};
 use crate::player::model::BodyPart;
-use crate::player::{CurrentPlayerMarker, PlayerLabel};
-
-fn player(w: &World) -> Player {
-    let mut players = w
-        .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-        .unwrap();
-    players.single(w).unwrap().clone()
-}
+use crate::player::PlayerLabel;
 
 fn send(h: &mut Harness, update: GhostUpdate) {
     h.world_mut().write_message(update);

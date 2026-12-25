@@ -13,6 +13,7 @@ use shared::world::{BlockData, BlockDirection, BlockId};
 use super::game::enter_world;
 use super::harness::SCREEN;
 use super::seed::GameFolder;
+use super::space_living::local_player;
 use crate::camera::CameraController;
 use crate::player::cosmetics::PlayerLooks;
 use crate::player::{
@@ -21,14 +22,6 @@ use crate::player::{
 use crate::ui::menus::profile::PlayerLevels;
 use crate::world::rendering::render_scale::to_window;
 use crate::world::ClientWorldMap;
-
-fn local_player(w: &World) -> Player {
-    w.try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-        .unwrap()
-        .single(w)
-        .unwrap()
-        .clone()
-}
 
 /// The plate over the player `id`: its root, and its look.
 fn plate_of(w: &World, id: u64) -> Option<(Entity, PlateLook, Visibility)> {

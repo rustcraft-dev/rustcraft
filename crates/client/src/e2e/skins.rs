@@ -8,7 +8,6 @@ use accesskit::Role;
 use bevy::prelude::*;
 use bevy::window::{FileDragAndDrop, PrimaryWindow};
 use shared::players::skin::PlayerSkin;
-use shared::players::Player;
 use shared::GameFolderPaths;
 
 use super::game::enter_world;
@@ -16,8 +15,8 @@ use super::harness::{Harness, SCREEN};
 use super::helpers::main_menu;
 use super::locator::Locator as L;
 use super::seed::GameFolder;
+use super::space_living::local_player;
 use crate::player::skin::{load_skin_choice, ChosenSkin, SkinChoice};
-use crate::player::CurrentPlayerMarker;
 use crate::ui::menus::skins::{SkinName, SkinPreview, SkinPreviewModel, IMPORT_NOTE, SKINS_TITLE};
 use crate::ui::menus::MenuState;
 use crate::ui::theme;
@@ -181,9 +180,6 @@ fn the_chosen_skin_comes_back_from_the_server_with_the_player() {
         .with_file("skin.ron", "(skin: BuiltIn(\"Sailor\"))");
     let mut h = enter_world(folder, "Skins");
     h.wait_until("the local player", SCREEN, |w| {
-        w.try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-            .unwrap()
-            .single(w)
-            .is_ok_and(|player| player.skin == PlayerSkin::BuiltIn("Sailor".into()))
+        local_player(w).skin == PlayerSkin::BuiltIn("Sailor".into())
     });
 }

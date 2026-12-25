@@ -4,26 +4,18 @@
 
 use bevy::prelude::*;
 use shared::players::accessories::PASSIVE_SLOT_START;
-use shared::players::Player;
 use shared::world::ItemId;
 
 use super::game::{enter_world, slot};
 use super::harness::{SCREEN, SERVER};
 use super::seed::GameFolder;
-use crate::player::CurrentPlayerMarker;
+use super::space_living::local_player as player;
 use crate::ui::hud::stamina::StaminaGauge;
 use crate::world::ClientWorldMap;
 
 /// A command of the probe's mod (`e2e::seed::GameFolder::with_probe`): a stone wall 5 wide and
 /// 12 high, 2 blocks north of its author's feet.
 const WALL: &str = "/probe fill -2 0 -2 2 11 -2 stone";
-
-fn player(w: &World) -> Player {
-    let mut players = w
-        .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-        .unwrap();
-    players.single(w).unwrap().clone()
-}
 
 fn gauge_shown(w: &World) -> bool {
     let Some(mut query) = w.try_query_filtered::<&Visibility, With<StaminaGauge>>() else {

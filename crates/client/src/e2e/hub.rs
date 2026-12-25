@@ -8,6 +8,7 @@ use bevy::prelude::*;
 
 use super::harness::{Harness, Options, SERVER, STARTUP};
 use super::locator::Locator as L;
+use super::places::settle;
 use super::seed::GameFolder;
 use super::shaders::looking;
 use super::waiting_room::spawn_pack_server;
@@ -16,7 +17,6 @@ use crate::player::PlayerBody;
 use crate::scenery::films::FilmSheet;
 use crate::scenery::labels::face_labels;
 use crate::state::GameState;
-use crate::world::ClientWorldMap;
 
 /// The hub from the spawn (a panorama of four views), from above, each islet from the side of
 /// the Heart, a portal, the crystal, a waterfall, the cliffs of La Voie du Vertige, the Hall and
@@ -37,20 +37,7 @@ fn snapshot_the_hub() {
     h.wait_for(&L::text("Games (/play <game>):"), SERVER);
     h.snapshot("hub_arrival");
 
-    // Drawn once the chunks held did not change for three seconds
-    let mut last = (usize::MAX, Instant::now());
-    while last.1.elapsed().as_secs_f64() < 3. {
-        h.frames(1);
-        let held = h
-            .world()
-            .resource::<ClientWorldMap>()
-            .blocks
-            .chunk_positions()
-            .count();
-        if held != last.0 {
-            last = (held, Instant::now());
-        }
-    }
+    settle(&mut h);
     h.frames(60);
     let world = h.world_mut();
     let camera = world
@@ -285,10 +272,10 @@ fn snapshot_a_pad_flight() {
 #[ignore = "pictures for a human: UI_SNAPSHOTS=1 cargo test -p client --release e2e::hub -- --ignored"]
 fn snapshot_the_workshop() {
     use shared::messages::{LooksView, WorkshopScreenView};
-    use shared::players::{Player, ViewMode};
+    use shared::players::ViewMode;
 
+    use super::space_living::local_player;
     use crate::player::cosmetics::PlayerLooks;
-    use crate::player::CurrentPlayerMarker;
     use crate::ui::menus::workshop::Workshop;
 
     let addr = spawn_pack_server("lobby");
@@ -340,11 +327,7 @@ fn snapshot_the_workshop() {
 
     // the player wears the embers, the hearth and its title, seen from the front as it walks
     let world = h.world_mut();
-    let id = world
-        .query_filtered::<&Player, With<CurrentPlayerMarker>>()
-        .single(world)
-        .unwrap()
-        .id;
+    let id = local_player(world).id;
     world.insert_resource(PlayerLooks(
         [(
             id,

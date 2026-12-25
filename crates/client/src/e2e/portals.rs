@@ -68,13 +68,8 @@ pub(super) fn settle(h: &mut Harness) -> IVec3 {
     // Settled
     h.frames(60);
 
-    let world = h.world_mut();
-    let player = world
-        .query_filtered::<&Transform, With<CurrentPlayerMarker>>()
-        .single(world)
-        .unwrap()
-        .translation;
-    let blocks = &world.resource::<ClientWorldMap>().blocks;
+    let player = h.player_position();
+    let blocks = &h.world().resource::<ClientWorldMap>().blocks;
     IVec3::new(
         player.x.floor() as i32,
         blocks.get_height_ground(player) + 1,
@@ -1099,10 +1094,7 @@ impl Harness {
 
 /// The portal of the local player of colour `color`, as the client knows it.
 pub(super) fn own_portal(w: &World, color: PortalColor) -> Option<Portal> {
-    let mut players = w
-        .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-        .unwrap();
-    let id = players.single(w).ok()?.id;
+    let id = local_player(w)?.id;
     let portals = w.resource::<ClientWorldMap>().blocks.portals();
     portals.get(id, color).copied()
 }

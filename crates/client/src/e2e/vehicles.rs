@@ -5,7 +5,7 @@
 
 use accesskit::Role;
 use bevy::prelude::*;
-use shared::players::{game_mode::GameMode, Player};
+use shared::players::game_mode::GameMode;
 use shared::vehicles::flight::Way;
 use shared::vehicles::{Controls, VehicleId};
 use shared::world::BlockId;
@@ -15,21 +15,13 @@ use super::harness::{Harness, SERVER};
 use super::locator::Locator as L;
 use super::mobs::{look_at, right_click};
 use super::seed::GameFolder;
+use super::space_living::local_player;
 use crate::constants::VIDEO_SETTINGS_PATH;
 use crate::i18n::{tr, trf};
-use crate::player::CurrentPlayerMarker;
 use crate::state::GameState;
 use crate::ui::hud::mount::MountLine;
 use crate::vehicles::VehicleMeshes;
 use crate::world::ClientWorldMap;
-
-pub(super) fn local_player(w: &World) -> Player {
-    w.try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-        .unwrap()
-        .single(w)
-        .unwrap()
-        .clone()
-}
 
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]

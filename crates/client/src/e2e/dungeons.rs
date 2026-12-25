@@ -1,18 +1,18 @@
 //! Pictures of a dungeon of each kind, for a human to look at.
 
-use web_time::{Duration, Instant};
+use web_time::Duration;
 
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 use shared::{DAY_DURATION_IN_TICKS, NOON_IN_DAY};
 
 use super::game::enter_world;
+use super::places::settle;
 use super::seed::GameFolder;
 use super::shaders::looking;
 use crate::camera::{underwater_fog_system, CameraController};
 use crate::constants::SAVE_PATH;
 use crate::player::PlayerBody;
-use crate::world::ClientWorldMap;
 
 const SEED: u32 = 42;
 /// The doors of three dungeons of the world of `SEED`, near one another, and the way out of
@@ -47,20 +47,7 @@ fn snapshot_the_dungeons() {
         .single(world)
         .unwrap();
     world.entity_mut(camera).remove::<CameraController>();
-    // Drawn once the chunks held did not change for three seconds
-    let mut last = (usize::MAX, Instant::now());
-    while last.1.elapsed().as_secs_f64() < 3. {
-        h.frames(1);
-        let held = h
-            .world()
-            .resource::<ClientWorldMap>()
-            .blocks
-            .chunk_positions()
-            .count();
-        if held != last.0 {
-            last = (held, Instant::now());
-        }
-    }
+    settle(&mut h);
     h.frames(60);
     let world = h.world_mut();
     let mut nodes = world.query_filtered::<&mut Node, Without<ChildOf>>();

@@ -488,7 +488,7 @@ fn texture_census(h: &mut super::harness::Harness) -> serde_json::Value {
 #[ignore = "benchmark: run it in release with --ignored"]
 fn bench_chunk_look_change() {
     use crate::world::rendering::render::MeshTriangles;
-    use crate::world::{ChunkLook, ChunkMaterial, ClientWorldMap, MaterialResource};
+    use crate::world::{ChunkLook, ChunkMaterial, MaterialResource};
 
     const AFTER: usize = 3;
     const SAMPLES: usize = 40;
@@ -508,20 +508,7 @@ fn bench_chunk_look_change() {
             ..default()
         },
     );
-    // Drawn once the chunks held did not change for two seconds
-    let mut last = (usize::MAX, Instant::now());
-    while last.1.elapsed().as_secs_f64() < 2. {
-        h.frames(1);
-        let held = h
-            .world()
-            .resource::<ClientWorldMap>()
-            .blocks
-            .chunk_positions()
-            .count();
-        if held != last.0 {
-            last = (held, Instant::now());
-        }
-    }
+    super::places::settle_within(&mut h, 2., f64::INFINITY, |h| h.frames(1));
     // As many entities drawn with the chunk materials as the owner's render distance of 32
     // has (`BENCH_ENTITIES`, 15,700 by default): copies of the smallest mesh of a chunk, shrunk
     // to cover few pixels, the software renderer's cost being the pixels it fills
@@ -619,8 +606,7 @@ fn bench_chunk_look_change() {
 #[ignore = "a picture for a human: run it in release with --ignored and UI_SNAPSHOTS=1"]
 fn snapshot_the_horizon() {
     use super::harness::{Options, STARTUP};
-    use crate::player::CurrentPlayerMarker;
-    use crate::world::ClientWorldMap;
+    use super::netcode::drawn;
 
     let radius: u32 = std::env::var("BENCH_RD")
         .ok()
@@ -647,31 +633,13 @@ fn snapshot_the_horizon() {
     h.frames(2);
     h.key_up(KeyCode::KeyF);
     h.key_down(KeyCode::Space);
-    h.wait_until("the player up in the air", SERVER, |w| {
-        let mut players = w
-            .try_query_filtered::<&Transform, With<CurrentPlayerMarker>>()
-            .unwrap();
-        players.iter(w).any(|player| player.translation.y > 150.)
-    });
+    h.wait_until("the player up in the air", SERVER, |w| drawn(w).y > 150.);
     h.key_up(KeyCode::Space);
     h.world_mut().write_message(MouseMotion {
         delta: Vec2::new(0., 40.),
     });
 
-    // Drawn once the chunks held did not change for two seconds
-    let mut last = (usize::MAX, Instant::now());
-    while last.1.elapsed().as_secs_f64() < 2. {
-        h.frames(1);
-        let held = h
-            .world()
-            .resource::<ClientWorldMap>()
-            .blocks
-            .chunk_positions()
-            .count();
-        if held != last.0 {
-            last = (held, Instant::now());
-        }
-    }
+    super::places::settle_within(&mut h, 2., f64::INFINITY, |h| h.frames(1));
     h.frames(30);
     h.snapshot(&format!("horizon_rd{radius}"));
 }
@@ -783,14 +751,7 @@ fn bench_flight() {
 
     // The chunks around the start arrive and are shown
     let start = Instant::now();
-    let mut last = (usize::MAX, Instant::now());
-    while last.1.elapsed().as_secs_f64() < 3. && start.elapsed().as_secs() < 180 {
-        h.frames(1);
-        let held = h.world().resource::<ClientWorldMap>().blocks.chunk_count();
-        if held != last.0 {
-            last = (held, Instant::now());
-        }
-    }
+    super::places::settle_within(&mut h, 3., 180., |h| h.frames(1));
     let settled = start.elapsed().as_secs_f64();
 
     let disasters = env("BENCH_DISASTERS", 0.);
@@ -918,8 +879,9 @@ fn bench_mesh_shown() {
     use bevy::ui::{ComputedUiRenderTargetInfo, ContentSize};
 
     use super::harness::{Harness, Options};
+    use super::places::settle_within;
     use crate::perf_report::systems::Place;
-    use crate::world::{ClientWorldMap, MeshTriangles};
+    use crate::world::MeshTriangles;
     use shared::players::game_mode::GameMode;
 
     /// The chunk meshes shown in the frame, and the UI's entities whose change forces a layout.
@@ -1005,19 +967,7 @@ fn bench_mesh_shown() {
     h.play_world("Shown");
     h.wait_for_game_state(GameState::Game, SERVER);
 
-    /// Runs frames until the chunks held stop changing for 3 s, at most `limit` s.
-    fn settle(h: &mut Harness, limit: f64, mut each: impl FnMut(&mut Harness)) {
-        let start = Instant::now();
-        let mut last = (usize::MAX, Instant::now());
-        while last.1.elapsed().as_secs_f64() < 3. && start.elapsed().as_secs_f64() < limit {
-            each(h);
-            let held = h.world().resource::<ClientWorldMap>().blocks.chunk_count();
-            if held != last.0 {
-                last = (held, Instant::now());
-            }
-        }
-    }
-    settle(&mut h, 180., |h| h.frames(1));
+    settle_within(&mut h, 3., 180., |h| h.frames(1));
     h.world_mut().init_resource::<Shown>();
     h.world_mut()
         .resource_mut::<Schedules>()
@@ -1091,7 +1041,7 @@ fn bench_mesh_shown() {
         for jump in 0..jumps {
             let x = 3000. * (jump + 1) as f32;
             h.command(&format!("/tp {x} 140 0"));
-            settle(&mut h, 120., &mut frame);
+            settle_within(&mut h, 3., 120., &mut frame);
         }
     }
 
@@ -1250,14 +1200,7 @@ fn bench_render_thread() {
 
     // The chunks around the player arrive and are shown
     let start = Instant::now();
-    let mut last = (usize::MAX, Instant::now());
-    while last.1.elapsed().as_secs_f64() < 5. && start.elapsed().as_secs() < 300 {
-        h.frames(1);
-        let held = h.world().resource::<ClientWorldMap>().blocks.chunk_count();
-        if held != last.0 {
-            last = (held, Instant::now());
-        }
-    }
+    super::places::settle_within(&mut h, 5., 300., |h| h.frames(1));
     let settled = start.elapsed().as_secs_f64();
     // `BENCH_EXTRA_TEXTURES` textures more, alive but never drawn: what the count of textures
     // alone costs the render thread

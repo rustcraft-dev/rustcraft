@@ -3,18 +3,19 @@
 //! a human to look at: the start of a point and a goal of The Pass, the choice of the kits and the
 //! fight of The Cage, and each map from above.
 
-use web_time::{Duration, Instant};
+use web_time::Duration;
 
 use bevy::prelude::*;
-use shared::players::Player;
 
 use super::harness::{Harness, Options, SERVER, STARTUP};
 use super::locator::Locator as L;
+use super::netcode::drawn;
+use super::places::settle_within;
 use super::raw_client::RawClient;
 use super::seed::GameFolder;
+use super::space_living::local_player;
 use super::waiting_room::{no_bots, spawn_pack_server_with_ops};
 use crate::camera::CameraController;
-use crate::player::CurrentPlayerMarker;
 use crate::state::GameState;
 use crate::ui::hud::round_hud::RoundHud;
 use crate::world::ClientWorldMap;
@@ -55,47 +56,17 @@ fn play_with(pack: &str, entries: usize, option: Option<&str>) -> (Harness, RawC
     (h, friend)
 }
 
-/// The local player.
-fn player(h: &mut Harness) -> Entity {
-    let world = h.world_mut();
-    world
-        .query_filtered::<Entity, With<CurrentPlayerMarker>>()
-        .single(world)
-        .unwrap()
-}
-
-fn centre(h: &mut Harness) -> Vec3 {
-    let player = player(h);
-    h.world().get::<Transform>(player).unwrap().translation
-}
-
 /// Puts the local player's feet at `at` (`/tp`).
 fn put(h: &mut Harness, at: Vec3) {
     h.command(&format!("/tp {} {} {}", at.x, at.y, at.z));
     h.wait_until("the player there", SERVER, |w| {
-        let mut players = w.try_query_filtered::<&Player, With<CurrentPlayerMarker>>();
-        players
-            .as_mut()
-            .and_then(|q| q.single(w).ok())
-            .is_some_and(|player| player.position.distance(at) < 2.5)
+        local_player(w).position.distance(at) < 2.5
     });
 }
 
 /// Lets the frames run until the chunks held did not change for two seconds.
 fn settle(h: &mut Harness) {
-    let mut last = (usize::MAX, Instant::now());
-    while last.1.elapsed().as_secs_f64() < 2. {
-        h.frames(1);
-        let held = h
-            .world()
-            .resource::<ClientWorldMap>()
-            .blocks
-            .chunk_positions()
-            .count();
-        if held != last.0 {
-            last = (held, Instant::now());
-        }
-    }
+    settle_within(h, 2., f64::INFINITY, |h| h.frames(1));
 }
 
 /// The camera, taken from the player, looking from `from` at `at`.
@@ -118,18 +89,12 @@ fn overview(h: &mut Harness, from: Vec3, at: Vec3) {
 fn snapshot_the_pass() {
     let (mut h, _friend) = play("pass", 2);
     // the point starts once the pens let the players go
-    h.wait_until("the start", SERVER, |w| {
-        let mut players = w.try_query_filtered::<&Transform, With<CurrentPlayerMarker>>();
-        players
-            .as_mut()
-            .and_then(|q| q.single(w).ok())
-            .is_some_and(|at| at.translation.y < 67.)
-    });
+    h.wait_until("the start", SERVER, |w| drawn(w).y < 67.);
     settle(&mut h);
     h.snapshot("pass_start");
 
     // a drop into the other side's goal
-    let west = centre(&mut h).x < 0.;
+    let west = h.player_position().x < 0.;
     let goal = if west { 19.5 } else { -18.5 };
     // the goal sends the player to its pen at once: no waiting for it there
     h.command(&format!("/tp {goal} 63 0.5"));
@@ -150,24 +115,12 @@ fn snapshot_the_pass() {
 #[ignore = "pictures for a human: UI_SNAPSHOTS=1 cargo test -p client e2e::duels -- --ignored"]
 fn snapshot_footprints() {
     let (mut h, _friend) = play_with("pass", 2, Some("variant footprints"));
-    h.wait_until("the start", SERVER, |w| {
-        let mut players = w.try_query_filtered::<&Transform, With<CurrentPlayerMarker>>();
-        players
-            .as_mut()
-            .and_then(|q| q.single(w).ok())
-            .is_some_and(|at| at.translation.y < 67.)
-    });
+    h.wait_until("the start", SERVER, |w| drawn(w).y < 67.);
     settle(&mut h);
     h.snapshot("footprints_start");
     // along the road, a key held: what is behind cracks and falls
     h.key_down(KeyCode::KeyW);
-    h.wait_until("on the road", SERVER, |w| {
-        let mut players = w.try_query_filtered::<&Transform, With<CurrentPlayerMarker>>();
-        players
-            .as_mut()
-            .and_then(|q| q.single(w).ok())
-            .is_some_and(|at| at.translation.x.abs() < 4.)
-    });
+    h.wait_until("on the road", SERVER, |w| drawn(w).x.abs() < 4.);
     h.snapshot("footprints_run");
     overview(&mut h, Vec3::new(0.5, 76., 16.), Vec3::new(0.5, 64., 0.5));
     h.snapshot("footprints_overview");
@@ -192,7 +145,7 @@ fn snapshot_the_cage() {
     // Braise and Givre, and both players
     let (mut h, _friend) = play("arena", 4);
     // the choice, 6 s: on the ember's pedestal at once, turned toward the centre
-    let west = centre(&mut h).x < 0.;
+    let west = h.player_position().x < 0.;
     let toward = if west { -1. } else { 1. };
     put(&mut h, Vec3::new(8. * toward + 0.5, 65., 2.5));
     {

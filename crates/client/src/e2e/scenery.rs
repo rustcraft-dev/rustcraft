@@ -233,21 +233,13 @@ fn a_marked_villager_aimed_at_glows_and_says_what_a_right_click_does() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn standing_in_a_film_veils_the_screen_in_its_colour_until_one_steps_out() {
-    use crate::player::CurrentPlayerMarker;
+    use super::space_living::local_player;
     use crate::scenery::veil::{PortalVeil, VeilScreen};
-    use shared::players::Player;
 
     let mut h = enter_world(folder(), "Scenery");
     h.hide_the_view_model();
     h.frames(30);
-    let at = {
-        let world = h.world_mut();
-        world
-            .query_filtered::<&Player, With<CurrentPlayerMarker>>()
-            .single(world)
-            .unwrap()
-            .position
-    };
+    let at = local_player(h.world()).position;
     // A gate of the Abyss's style across the player, 4 wide and 5 tall, as an islet's portal of
     // the lobby with a player waiting in its frame
     let film = PortalFilm {

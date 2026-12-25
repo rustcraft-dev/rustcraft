@@ -24,6 +24,7 @@ use super::harness::{Harness, Options, SERVER, STARTUP};
 use super::locator::Locator as L;
 use super::raw_client::{Acts, RawClient};
 use super::seed::GameFolder;
+use super::space_living::local_player as local;
 use crate::dropped_items::DroppedItemEntities;
 use crate::input::data::GameAction;
 use crate::mob::Mob;
@@ -176,11 +177,6 @@ fn friend_of(world: &mut World) -> Option<Player> {
     players.iter(world).find(|p| p.name == "Friend").cloned()
 }
 
-fn local(world: &mut World) -> Player {
-    let mut players = world.query_filtered::<&Player, With<CurrentPlayerMarker>>();
-    players.single(world).unwrap().clone()
-}
-
 fn fill(at: IVec3, block: &str) -> String {
     format!(
         "/fill {} {} {} {} {} {} {block} solid cuboid",
@@ -206,12 +202,7 @@ fn a_replay_draws_at_each_tick_what_the_game_drew_at_that_tick() {
     h.click(&L::lang("home.multiplayer"));
     h.join_server_card("Replay");
     h.wait_for_game_state(GameState::Game, SERVER);
-    h.wait_until("the player on the ground", SERVER, |w| {
-        let mut players = w
-            .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-            .unwrap();
-        players.single(w).is_ok_and(|player| player.on_ground)
-    });
+    h.wait_until("the player on the ground", SERVER, |w| local(w).on_ground);
     let friend = RawClient::join(addr, 77, Some("Friend"));
     friend.wait_ready(SERVER);
     h.wait_until("the friend drawn", SERVER, |w| {
@@ -220,7 +211,7 @@ fn a_replay_draws_at_each_tick_what_the_game_drew_at_that_tick() {
             .unwrap();
         players.iter(w).any(|player| player.name == "Friend")
     });
-    let me = local(h.world_mut());
+    let me = local(h.world());
     // high in the air, above the trees: nothing there but the blocks of the scene
     let base = me.position.floor().as_ivec3() + IVec3::Y * 20;
     // far from the scene: a minute's walk of the scene's chunks, still in those the client has
@@ -522,7 +513,7 @@ fn a_replay_draws_at_each_tick_what_the_game_drew_at_that_tick() {
         }
     }
     assert_eq!(eyes(scene.h.world()), Some(Eyes::Auto));
-    let (body, looked) = (local(scene.h.world_mut()).position, look(&mut scene.h));
+    let (body, looked) = (local(scene.h.world()).position, look(&mut scene.h));
     let placed = camera(&mut scene.h);
     let forward = scene.h.world().resource::<KeyMap>().map[&GameAction::MoveForward][0];
     scene.h.key_down(forward);
@@ -546,7 +537,7 @@ fn a_replay_draws_at_each_tick_what_the_game_drew_at_that_tick() {
     assert!((turned.translation - flown.translation).length() < 0.01);
     scene.h.snapshot("free");
     assert_eq!(look(&mut scene.h), looked, "the view of the player itself");
-    let now = local(scene.h.world_mut()).position;
+    let now = local(scene.h.world()).position;
     assert!(now.distance(body) < 0.01, "the player stays: {body} {now}");
     scene.h.press(key);
     scene.h.frames(2);

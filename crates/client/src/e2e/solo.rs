@@ -19,8 +19,8 @@ use super::harness::{Harness, Options, SCREEN, SERVER, STARTUP};
 use super::helpers::{ctrl_n, main_menu_with};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
+use super::space_living::local_player;
 use crate::constants::SAVE_PATH;
-use crate::player::CurrentPlayerMarker;
 use crate::state::GameState;
 use crate::ui::menus::solo::dialogs::DELETE_PERMISSION;
 use crate::ui::menus::solo::dialogs::{WorldNameInput, WorldSeedInput, NEW_WORLD_TITLE};
@@ -32,7 +32,6 @@ use crate::ui::menus::MenuState;
 use crate::ui::widgets::hints::{HintBar, HINT_BAR_HEIGHT};
 use crate::ui::widgets::list::cards_of;
 use shared::players::game_mode::GameMode;
-use shared::players::Player;
 use shared::world::hostiles::Difficulty;
 use shared::DAY_DURATION_IN_TICKS;
 
@@ -646,9 +645,7 @@ fn the_game_mode_and_the_difficulty_are_chosen_with_the_world() {
     // its player starts in the mode of the world
     let mut h = enter_world(folder, "Made");
     h.wait_until("a creative player", SERVER, |w| {
-        w.try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-            .and_then(|mut players| players.single(w).ok())
-            .is_some_and(|player| player.game_mode == GameMode::Creative)
+        local_player(w).game_mode == GameMode::Creative
     });
 }
 

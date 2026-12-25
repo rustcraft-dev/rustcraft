@@ -21,9 +21,9 @@ use super::game::{enter_world, enter_world_with, hold_click_at, slot};
 use super::harness::{Harness, Options, SCREEN, SERVER};
 use super::helpers::ctrl;
 use super::locator::{is_inside, Locator as L};
+use super::netcode::drawn;
 use super::seed::GameFolder;
 use crate::network::CachedChatConversation;
-use crate::player::CurrentPlayerMarker;
 use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
 use crate::ui::hud::chat::{
     chat_line_height, font_for, ChatInput, ChatLine, ChatLines, ChatLinkSpan, ChatLog, ChatRoot,
@@ -836,15 +836,7 @@ fn a_click_on_the_link_of_locate_takes_the_player_there() {
     };
     let at = run.center() + h.rect_of_entity(text).min;
     h.snapshot("link");
-    let place = |h: &mut Harness| {
-        let world = h.world_mut();
-        world
-            .query_filtered::<&Transform, With<CurrentPlayerMarker>>()
-            .single(world)
-            .unwrap()
-            .translation
-    };
-    let start = place(&mut h);
+    let start = h.player_position();
 
     // a drag that ends on the link where it started selects
     h.hover_at(at - Vec2::X * run.width() / 3.0);
@@ -866,15 +858,10 @@ fn a_click_on_the_link_of_locate_takes_the_player_there() {
         .collect();
     let to = Vec3::new(to[0] + 0.5, to[1], to[2] + 0.5);
     assert!(start.distance(to) > 4.0, "{start} is there already");
-    h.wait_until("the player there", SERVER, |w| {
-        w.try_query_filtered::<&Transform, With<CurrentPlayerMarker>>()
-            .unwrap()
-            .single(w)
-            .is_ok_and(|player| player.translation.distance(to) < 3.0)
-    });
+    h.wait_until("the player there", SERVER, |w| drawn(w).distance(to) < 3.0);
     // it stands there, rather than falling or stuck in a block
     h.frames(30);
-    let stands = place(&mut h);
+    let stands = h.player_position();
     assert!(stands.distance(to) < 3.0, "{stands} from {to}");
     h.snapshot("there");
 }

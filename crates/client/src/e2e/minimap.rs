@@ -11,7 +11,6 @@ use super::locator::Locator as L;
 use super::seed::GameFolder;
 use crate::network::pump::NetworkPump;
 use crate::network::SendGameMessageExtension;
-use crate::player::CurrentPlayerMarker;
 use crate::ui::hud::chat::ChatRoot;
 use crate::ui::hud::fps_counter::FpsCounter;
 use crate::ui::hud::minimap::cartography::{MarkKind, MarkerEditor, WorldMapMark};
@@ -58,12 +57,7 @@ fn the_minimap_draws_the_world_top_right_and_its_key_opens_the_world_map() {
     let map = h.rect_of(&minimap);
     assert!(map.max.x > window * 0.97, "{map:?} in {window} px");
     assert!(map.min.y < 20.0, "{map:?}");
-    let player = h
-        .world_mut()
-        .query_filtered::<&Transform, With<CurrentPlayerMarker>>()
-        .single(h.world())
-        .unwrap()
-        .translation;
+    let player = h.player_position();
     let coords: Vec<(usize, String)> = h
         .world_mut()
         .query::<(&MinimapAxis, &Text)>()
@@ -210,12 +204,7 @@ fn the_minimap_draws_the_world_top_right_and_its_key_opens_the_world_map() {
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn a_long_press_of_a_finger_takes_a_marker_off_the_world_map() {
     let mut h = enter_world(GameFolder::new().with_world("Marks"), "Marks");
-    let player = h
-        .world_mut()
-        .query_filtered::<&Transform, With<CurrentPlayerMarker>>()
-        .single(h.world())
-        .unwrap()
-        .translation;
+    let player = h.player_position();
     h.press(KeyCode::KeyM);
     h.wait_for(&L::marker::<WorldMapView>(), SCREEN);
     let marks = |w: &World| {

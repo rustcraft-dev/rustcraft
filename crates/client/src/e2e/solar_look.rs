@@ -1112,12 +1112,8 @@ fn hold_beside(
 /// picture `name`: the camera is held beside the player, which goes on riding meanwhile.
 fn follow_the_cabin(h: &mut Harness, name: &str) {
     use super::space_living::local_player;
+    let drawn = h.player_position();
     let world = h.world_mut();
-    let drawn = world
-        .query_filtered::<&Transform, With<CurrentPlayerMarker>>()
-        .single(world)
-        .unwrap()
-        .translation;
     let me = local_player(world);
     let solar = world
         .resource::<ClientWorldMap>()

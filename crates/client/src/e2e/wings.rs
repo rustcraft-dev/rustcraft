@@ -5,24 +5,16 @@
 use bevy::prelude::*;
 use shared::players::accessories::BACK_SLOT;
 use shared::players::constants::FLAPS;
-use shared::players::Player;
 use shared::world::{ItemId, ItemStack};
 
 use super::game::enter_world;
 use super::harness::{Harness, SCREEN, SERVER};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
+use super::space_living::local_player as player;
 use crate::camera::CameraController;
 use crate::player::armour::WornMesh;
-use crate::player::CurrentPlayerMarker;
 use crate::ui::hud::wings::{flaps_label, FlapsBar};
-
-fn player(w: &World) -> Player {
-    let mut players = w
-        .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-        .unwrap();
-    players.single(w).unwrap().clone()
-}
 
 impl Harness {
     /// The label the feathers of the flaps give the accessibility tree.

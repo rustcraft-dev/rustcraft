@@ -6,25 +6,17 @@
 use bevy::prelude::*;
 use shared::players::air::MAX_AIR;
 use shared::players::hunger::MAX_FOOD;
-use shared::players::{Player, PLAYER_HEIGHT};
+use shared::players::PLAYER_HEIGHT;
 use shared::world::{ItemId, ItemStack};
 
 use super::game::{enter_game, slot};
 use super::harness::{Harness, Options, SERVER};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
+use super::space_living::local_player as player;
 use crate::dropped_items::DroppedItemRoot;
-use crate::player::CurrentPlayerMarker;
 use crate::ui::menus::death::{DEATH_TITLE, RESPAWN};
 use server::WorldGenerator;
-
-/// The local player, as the client predicts it.
-fn player(w: &World) -> Player {
-    let mut players = w
-        .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-        .unwrap();
-    players.single(w).unwrap().clone()
-}
 
 /// Where the items lying in the world are, as the client shows them.
 fn lying(w: &World) -> Vec<Vec3> {

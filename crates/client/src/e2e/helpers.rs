@@ -5,7 +5,7 @@ use bevy::{
     a11y::AccessibilityNode,
     input::keyboard::KeyCode,
     input_focus::InputFocus,
-    math::Rect,
+    math::{Rect, Vec3},
     prelude::{Component, Entity, State, Visibility, With, World},
     text::EditableText,
     ui::{ComputedNode, UiGlobalTransform},
@@ -13,6 +13,7 @@ use bevy::{
 
 use super::harness::{Harness, Options, SCREEN, STARTUP};
 use super::locator::Locator as L;
+use super::netcode::drawn;
 use super::seed::GameFolder;
 use crate::state::GameState;
 use crate::ui::menus::solo::dialogs::NEW_WORLD_TITLE;
@@ -86,6 +87,11 @@ impl Harness {
         for river in rivers.iter(world).collect::<Vec<_>>() {
             world.entity_mut(river).insert(Visibility::Hidden);
         }
+    }
+
+    /// Where the local player is drawn.
+    pub fn player_position(&self) -> Vec3 {
+        drawn(self.world())
     }
 
     /// Waits for the locator to be visible, then clicks it: a screen takes a few frames to appear.

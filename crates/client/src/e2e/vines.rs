@@ -1,16 +1,14 @@
 //! Pictures of the vines hanging from two giant trees of the seed 42, for a human to look at.
 
-use web_time::Instant;
-
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 use shared::{DAY_DURATION_IN_TICKS, NOON_IN_DAY};
 
 use super::game::enter_world;
+use super::places::settle_within;
 use super::seed::GameFolder;
 use crate::camera::{underwater_fog_system, CameraController};
 use crate::world::time::ClientTime;
-use crate::world::ClientWorldMap;
 
 /// The camera of a world of the seed 42 at noon, north of two giant trees whose trunks stand
 /// at (-213, 59) and (-199, 59): from the ground, looking up at the vines hanging from the
@@ -32,20 +30,7 @@ fn snapshot_the_vines() {
         .unwrap();
     // The camera is placed by hand from now on
     world.entity_mut(camera).remove::<CameraController>();
-    // Drawn once the chunks held did not change for two seconds
-    let mut last = (usize::MAX, Instant::now());
-    while last.1.elapsed().as_secs_f64() < 2. {
-        h.frames(1);
-        let held = h
-            .world()
-            .resource::<ClientWorldMap>()
-            .blocks
-            .chunk_positions()
-            .count();
-        if held != last.0 {
-            last = (held, Instant::now());
-        }
-    }
+    settle_within(&mut h, 2., f64::INFINITY, |h| h.frames(1));
     for (name, position, target) in [
         (
             "vines_under_the_crowns",

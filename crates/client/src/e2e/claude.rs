@@ -21,7 +21,6 @@ use super::harness::{Harness, SCREEN, SERVER};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
 use crate::network::IncomingFeatureMessage;
-use crate::player::CurrentPlayerMarker;
 use crate::ui::hud::claude::badges::ClaudeBadge;
 use crate::ui::hud::claude::builders::{BuilderBeam, ClaudeBuilder};
 use crate::ui::hud::claude::button::ClaudeButton;
@@ -390,12 +389,7 @@ fn the_work_of_claude_shows_in_the_world_until_it_ends_or_is_hidden() {
     );
 
     // a site a few blocks ahead of the player, where its agent lays a layer
-    let player = h
-        .world_mut()
-        .query_filtered::<&Transform, With<CurrentPlayerMarker>>()
-        .single(h.world())
-        .unwrap()
-        .translation;
+    let player = h.player_position();
     let site = player.floor().as_ivec3() + IVec3::new(0, 0, -16);
     let layer = Activity {
         thread: 1,
@@ -545,7 +539,7 @@ fn a_goal_played_by_a_body_shows_its_quest_card_and_the_ghost_of_its_build() {
         route: None,
     };
     // the ghost of a little wall over the head of the player
-    let above = player_position(&mut h).floor().as_ivec3() + IVec3::Y * 4;
+    let above = h.player_position().floor().as_ivec3() + IVec3::Y * 4;
     let cells: Vec<GhostCell> = (0..3)
         .map(|x| GhostCell {
             at: (above + IVec3::X * x).to_array(),
@@ -604,14 +598,6 @@ fn a_goal_played_by_a_body_shows_its_quest_card_and_the_ghost_of_its_build() {
     });
 }
 
-fn player_position(h: &mut Harness) -> Vec3 {
-    h.world_mut()
-        .query_filtered::<&Transform, With<CurrentPlayerMarker>>()
-        .single(h.world())
-        .unwrap()
-        .translation
-}
-
 fn yaw(h: &mut Harness) -> f32 {
     h.world_mut()
         .query::<&crate::camera::CameraController>()
@@ -649,14 +635,14 @@ fn claude_walks_the_player_until_a_key_of_its_own_takes_the_hand_back() {
         (yaw(&mut h) - turned).abs() > 0.1,
         "the view starts elsewhere"
     );
-    let start = player_position(&mut h);
+    let start = h.player_position();
 
     tell(&mut h, [ClaudeNews::Piloting(true)]);
     pilot_for(&mut h, 40, turned);
     // the view turned as Claude looks, and the player walked that way
     assert!((yaw(&mut h) - turned).abs() < 1e-3, "{}", yaw(&mut h));
     let ahead = Quat::from_rotation_y(turned) * Vec3::NEG_Z;
-    let walked = player_position(&mut h) - start;
+    let walked = h.player_position() - start;
     assert!(walked.dot(ahead) > 1.0, "walked {walked} along {ahead}");
     assert_eq!(h.count::<PilotBanner>(), 1);
     h.assert_layout_sane();
@@ -702,7 +688,7 @@ fn claude_walks_the_player_until_a_key_of_its_own_takes_the_hand_back() {
 fn propose_walls(h: &mut Harness) -> usize {
     use crate::ui::hud::claude::proposal::ProposalCard;
     use shared::claude::{CellChange, Proposal, ProposalVariant, ProposedCell};
-    let at = player_position(h).floor().as_ivec3() + IVec3::new(0, 1, -6);
+    let at = h.player_position().floor().as_ivec3() + IVec3::new(0, 1, -6);
     let wall = |change: CellChange| -> Vec<ProposedCell> {
         (0..3)
             .flat_map(|x| (0..2).map(move |y| IVec3::new(x, y, 0)))

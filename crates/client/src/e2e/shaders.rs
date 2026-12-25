@@ -4,7 +4,7 @@
 //! `UI_SNAPSHOTS=1` as `<SHADER_TAG>_<scene>`, the tag `baseline` by default. A tag that names a
 //! quality of the shaders, such as `high`, draws with it; any other without them.
 
-use web_time::{Duration, Instant};
+use web_time::Duration;
 
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
@@ -14,6 +14,7 @@ use shared::DAY_DURATION_IN_TICKS;
 
 use super::game::enter_world_with;
 use super::harness::{Options, TexturesBound};
+use super::places::settle;
 use super::seed::GameFolder;
 use crate::camera::{underwater_fog_system, CameraController};
 use crate::constants::SAVE_PATH;
@@ -98,20 +99,7 @@ fn snapshot_the_shaders() {
         .single(world)
         .unwrap();
     world.entity_mut(camera).remove::<CameraController>();
-    // Drawn once the chunks held did not change for three seconds
-    let mut last = (usize::MAX, Instant::now());
-    while last.1.elapsed().as_secs_f64() < 3. {
-        h.frames(1);
-        let held = h
-            .world()
-            .resource::<ClientWorldMap>()
-            .blocks
-            .chunk_positions()
-            .count();
-        if held != last.0 {
-            last = (held, Instant::now());
-        }
-    }
+    settle(&mut h);
     h.frames(60);
 
     // The UI and the body of the player are out of the pictures

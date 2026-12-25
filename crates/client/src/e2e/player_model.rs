@@ -2,20 +2,13 @@
 //! its legs as it walks.
 
 use bevy::prelude::*;
-use shared::players::Player;
 
 use super::game::enter_world;
 use super::harness::{Harness, SCREEN, SERVER};
 use super::seed::GameFolder;
+use super::space_living::local_player as player;
 use crate::player::model::{BodyPart, PlayerModelRoot};
-use crate::player::{CurrentPlayerMarker, PlayerBody};
-
-fn player(w: &World) -> Player {
-    let mut players = w
-        .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-        .unwrap();
-    players.single(w).unwrap().clone()
-}
+use crate::player::PlayerBody;
 
 /// The pitch of the local player's right leg.
 fn right_leg(w: &World) -> f32 {

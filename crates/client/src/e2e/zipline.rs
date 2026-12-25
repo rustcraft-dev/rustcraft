@@ -4,27 +4,19 @@
 use bevy::input::{mouse::MouseButtonInput, ButtonState};
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowEvent};
-use shared::players::Player;
 use shared::world::{BlockId, ItemId, Zipline};
 
 use super::game::{enter_world, slot};
 use super::harness::{Harness, SCREEN, SERVER};
 use super::seed::GameFolder;
+use super::space_living::local_player as player;
 use crate::player::zipline::CablePiece;
-use crate::player::CurrentPlayerMarker;
 use crate::world::ClientWorldMap;
 
 /// A command of the probe's mod (`e2e::seed::GameFolder::with_probe`): clears a box 2 to 4
 /// blocks north of its author, and stands two posts there, 4 blocks apart, 2 over its feet.
 const POSTS: &str =
     "/probe fill -3 1 -4 3 4 -2 air -2 2 -3 -2 2 -3 zipline_post 2 2 -3 2 2 -3 zipline_post";
-
-fn player(w: &World) -> Player {
-    let mut players = w
-        .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-        .unwrap();
-    players.single(w).unwrap().clone()
-}
 
 fn cable_pieces(w: &World) -> usize {
     let Some(mut query) = w.try_query_filtered::<&Visibility, With<CablePiece>>() else {

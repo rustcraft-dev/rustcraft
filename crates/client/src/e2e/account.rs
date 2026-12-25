@@ -11,13 +11,13 @@ use super::harness::{Harness, Options, SCREEN, SERVER, STARTUP};
 use super::helpers::ctrl;
 use super::locator::Locator as L;
 use super::seed::GameFolder;
+use super::space_living::local_player;
 use crate::account::file::{unix_now, AccountFile};
 use crate::account::test_hub::{Canned, TestHub};
 use crate::account::Account;
 use crate::constants::ACCOUNT_PATH;
 use crate::network::solo_player::solo_player_id;
 use crate::network::CurrentPlayerProfile;
-use crate::player::CurrentPlayerMarker;
 use crate::state::GameState;
 use crate::ui::menus::account::AfterLogIn;
 use crate::ui::menus::account::{ACCOUNT_TITLE, RECOVERY_CODE_TITLE, RECOVER_TITLE};
@@ -26,7 +26,6 @@ use crate::ui::menus::MenuState;
 use crate::ui::widgets::dialog::DialogPanel;
 use rustcraft_protocol::api::AccountSummary;
 use rustcraft_protocol::identity::player_id;
-use shared::players::Player;
 use shared::world::ItemId;
 use uuid::Uuid;
 
@@ -462,9 +461,7 @@ fn logging_in_leaves_the_player_its_solo_worlds() {
     h.wait_for_game_state(GameState::Game, SERVER);
     // the world was seeded for the solo player, whatever its name: logged in, it is still it
     h.wait_until("the solo player", SERVER, |w| {
-        w.try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-            .and_then(|mut players| players.single(w).ok().map(|player| player.id))
-            == Some(solo_player_id())
+        local_player(w).id == solo_player_id()
     });
     h.wait_until("the inventory saved before the log-in", SERVER, |w| {
         slot(w, 0) == Some((ItemId::Stick, 5))

@@ -7,15 +7,15 @@
 use bevy::prelude::*;
 use shared::players::accessories::ACTIVE_SLOT;
 use shared::players::constants::ROPE_MIN_LENGTH;
-use shared::players::{Inventory, Player};
+use shared::players::Inventory;
 use shared::world::ItemId;
 
 use super::game::enter_world;
 use super::harness::{SCREEN, SERVER};
 use super::seed::GameFolder;
+use super::space_living::local_player as player;
 use crate::camera::CameraController;
 use crate::player::grapple::{ChainLink, GrappleHook};
-use crate::player::CurrentPlayerMarker;
 use crate::ui::hud::active_accessory::ActiveAccessorySlot;
 use crate::ui::hud::grapple_mark::{GrappleMark, MarkLook};
 use crate::world::ClientWorldMap;
@@ -23,13 +23,6 @@ use crate::world::ClientWorldMap;
 /// A command of the probe's mod (`e2e::seed::GameFolder::with_probe`): a stone roof 5 wide, 7
 /// blocks over the feet of its author, from 5 to 9 blocks north of it.
 const ROOF: &str = "/probe fill -2 7 -9 2 7 -5 stone";
-
-fn player(w: &World) -> Player {
-    let mut players = w
-        .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-        .unwrap();
-    players.single(w).unwrap().clone()
-}
 
 /// What the mark of the grapple shows.
 fn mark(w: &World) -> MarkLook {

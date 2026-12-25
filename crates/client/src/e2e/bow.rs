@@ -3,25 +3,18 @@
 use bevy::input::{mouse::MouseButtonInput, ButtonState};
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowEvent};
-use shared::players::{bow::FULL_DRAW_MS, Inventory, Player};
+use shared::players::{bow::FULL_DRAW_MS, Inventory};
 use shared::world::{ItemId, MobAction, MobKind};
 
 use super::game::enter_world;
 use super::harness::{Harness, SERVER};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
+use super::space_living::local_player as player;
 use crate::camera::CameraController;
 use crate::mob::Mob;
 use crate::player::hand::HeldItemMesh;
-use crate::player::CurrentPlayerMarker;
 use crate::ui::hud::hotbar::Hotbar;
-
-fn player(w: &World) -> Player {
-    let mut players = w
-        .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-        .unwrap();
-    players.single(w).unwrap().clone()
-}
 
 fn arrows(w: &World) -> Vec<(MobAction, Vec3)> {
     let Some(mut mobs) = w.try_query::<(&Mob, &Transform)>() else {

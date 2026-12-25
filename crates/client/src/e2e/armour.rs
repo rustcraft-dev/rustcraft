@@ -4,24 +4,17 @@
 use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
 use shared::players::armour::ArmourPiece;
-use shared::players::{Inventory, Player};
+use shared::players::Inventory;
 use shared::world::ItemId;
 
 use super::game::enter_world;
 use super::harness::{Harness, SCREEN, SERVER};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
+use super::space_living::local_player as player;
 use crate::camera::CameraController;
 use crate::player::armour::WornMesh;
-use crate::player::CurrentPlayerMarker;
 use crate::ui::hud::armour::{armour_label, ArmourBar};
-
-fn player(w: &World) -> Player {
-    let mut players = w
-        .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-        .unwrap();
-    players.single(w).unwrap().clone()
-}
 
 /// The layers of the boxes of armour drawn.
 fn boxes(w: &World) -> Vec<Option<RenderLayers>> {

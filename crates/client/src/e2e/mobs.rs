@@ -7,13 +7,13 @@ use bevy::input::{mouse::MouseButtonInput, ButtonState};
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowEvent};
 use shared::players::game_mode::{GameMode, MAX_HEALTH};
-use shared::players::Player;
 use shared::world::{ItemId, MobAction, MobKind};
 
 use super::game::{aimed_cells, enter_world, slot};
 use super::harness::{scaled, Harness, SERVER};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
+use super::space_living::local_player;
 use crate::camera::CameraController;
 use crate::mob::Mob;
 use crate::player::CurrentPlayerMarker;
@@ -31,13 +31,6 @@ pub(super) fn animals(w: &World) -> Vec<(MobKind, Vec3)> {
     mobs.iter(w)
         .map(|(mob, transform)| (mob.kind, transform.translation))
         .collect()
-}
-
-fn player_position(w: &mut World) -> Vec3 {
-    w.query_filtered::<&Transform, With<CurrentPlayerMarker>>()
-        .single(w)
-        .unwrap()
-        .translation
 }
 
 /// Turns the camera of the player toward `target`, from the camera: the server casts the aim from
@@ -74,15 +67,7 @@ pub(super) fn look_at_the_ground_ahead(h: &mut Harness) -> Vec3 {
     });
     // Settled on the ground
     h.frames(30);
-    player_position(h.world_mut())
-}
-
-/// The local player, as the client predicts it and the server corrects it.
-fn local_player(w: &World) -> Player {
-    let mut players = w
-        .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-        .unwrap();
-    players.single(w).unwrap().clone()
+    h.player_position()
 }
 
 /// Clicks the right button over the hotbar, which the world reads as a use of the held item.
@@ -384,7 +369,7 @@ fn a_gust_owl_hatched_next_to_a_survival_player_circles_over_it_and_dives_at_it(
     look_at(&mut h, owl);
     h.frames(3);
     h.snapshot("circling");
-    let before = player_position(h.world_mut());
+    let before = h.player_position();
     // A slow start may have cost a fall already
     let health = local_player(h.world()).health;
     h.wait_until("a dive", SERVER, |w| local_player(w).health < health);
@@ -394,7 +379,7 @@ fn a_gust_owl_hatched_next_to_a_survival_player_circles_over_it_and_dives_at_it(
     assert!((1..=2).contains(&lost), "lost {lost}");
     // Knocked back
     h.frames(30);
-    let after = player_position(h.world_mut());
+    let after = h.player_position();
     let pushed = (after - before).xz().length();
     assert!(pushed > 1.0, "pushed {pushed} blocks");
     h.snapshot("dived");
@@ -519,7 +504,7 @@ fn a_cow_held_rye_eats_one_and_hearts_rise_over_it() {
             .unwrap()
             .1;
         look_at(&mut h, cow);
-        let me = player_position(h.world_mut());
+        let me = h.player_position();
         if cow.xz().distance(me.xz()) > 2.0 {
             h.key_down(KeyCode::KeyW);
             h.frames(2);

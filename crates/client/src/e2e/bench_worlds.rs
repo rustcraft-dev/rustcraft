@@ -10,17 +10,16 @@ use super::harness::{Harness, SCREEN, SERVER};
 use super::helpers::main_menu_with;
 use super::locator::Locator as L;
 use super::seed::GameFolder;
+use super::space_living::local_player as player;
 use crate::bench::{BENCH_VEHICLES, VEHICLES_PACK};
 use crate::camera::CameraController;
 use crate::constants::{INTERFACE_SETTINGS_PATH, VIDEO_SETTINGS_PATH};
 use crate::i18n::tr;
-use crate::player::CurrentPlayerMarker;
 use crate::state::GameState;
 use crate::ui::menus::bench::{BenchGameButton, BENCH_TITLE};
 use crate::ui::menus::home::BENCH_LABEL;
 use crate::world::ClientWorldMap;
 use shared::players::game_mode::GameMode;
-use shared::players::Player;
 
 /// The bench's screen, opened from the home menu, where the developer mode shows it.
 fn bench_menu() -> Harness {
@@ -75,12 +74,7 @@ fn the_abyss_opens_from_the_bench_in_creative_looking_into_the_shaft() {
         })
     });
     h.wait_until("the game mode", SERVER, |w| {
-        let mut players = w.try_query_filtered::<&Player, With<CurrentPlayerMarker>>();
-        players.as_mut().is_some_and(|players| {
-            players
-                .iter(w)
-                .any(|player| player.game_mode == GameMode::Creative)
-        })
+        player(w).game_mode == GameMode::Creative
     });
     h.frames(120);
     h.snapshot("abyss_rim");
@@ -129,12 +123,7 @@ fn the_vehicles_open_from_the_bench_in_creative_before_them() {
             .unwrap_or(false)
     });
     h.wait_until("the game mode", SERVER, |w| {
-        let mut players = w.try_query_filtered::<&Player, With<CurrentPlayerMarker>>();
-        players.as_mut().is_some_and(|players| {
-            players
-                .iter(w)
-                .any(|player| player.game_mode == GameMode::Creative)
-        })
+        player(w).game_mode == GameMode::Creative
     });
     h.frames(120);
     h.snapshot("vehicles");
@@ -363,12 +352,6 @@ fn the_boats_make_way() {
 
     let (mut h, boats) = into_the_basin();
     let centre = open_sea(&mut h, &boats);
-    let player = |w: &World| {
-        let mut players = w
-            .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-            .unwrap();
-        players.single(w).unwrap().clone()
-    };
     if !player(h.world()).is_flying {
         h.press(KeyCode::KeyF);
     }
@@ -504,12 +487,6 @@ fn the_trades_of_the_sea() {
 
     let (mut h, boats) = into_the_basin();
     let centre = open_sea(&mut h, &boats);
-    let player = |w: &World| {
-        let mut players = w
-            .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-            .unwrap();
-        players.single(w).unwrap().clone()
-    };
     if !player(h.world()).is_flying {
         h.press(KeyCode::KeyF);
     }
@@ -1011,12 +988,6 @@ fn under_the_sea() {
 
     let (mut h, boats) = into_the_basin();
     let boat = |name: &str| *boats.iter().find(|boat| boat.0 == name).expect(name);
-    let player = |w: &World| {
-        let mut players = w
-            .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-            .unwrap();
-        players.single(w).unwrap().clone()
-    };
     // a cell of a block of the vehicle `id`, in the world, and its box
     let cell_of = |w: &World, id: VehicleId, of: BlockId, offset: Vec3| {
         let world = w.resource::<ClientWorldMap>();

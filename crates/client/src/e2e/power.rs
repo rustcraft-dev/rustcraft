@@ -4,7 +4,6 @@
 
 use bevy::input::keyboard::KeyCode;
 use bevy::prelude::*;
-use shared::players::Player;
 use shared::world::power::state;
 use shared::world::{BlockData, BlockId, ItemId};
 
@@ -12,7 +11,7 @@ use super::game::{enter_world, hold_click, place_ahead, slot};
 use super::harness::{SCREEN, SERVER};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
-use crate::player::CurrentPlayerMarker;
+use super::space_living::local_player;
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::GENERATOR_TITLE;
 use crate::world::power::meter::{MeterCard, MeterReadings};
@@ -82,10 +81,7 @@ fn block_at(w: &World, at: IVec3) -> Option<BlockData> {
 }
 
 fn feet(w: &World) -> IVec3 {
-    let mut players = w
-        .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-        .unwrap();
-    players.single(w).unwrap().position.floor().as_ivec3()
+    local_player(w).position.floor().as_ivec3()
 }
 
 #[test]
@@ -104,10 +100,7 @@ fn coal_put_in_a_generator_makes_its_cables_live_and_fills_its_battery() {
         slot(w, 9) == Some((ItemId::Coal, 8))
     });
     h.wait_until("the player on the ground", SERVER, |w| {
-        let mut players = w
-            .try_query_filtered::<&Player, With<CurrentPlayerMarker>>()
-            .unwrap();
-        players.single(w).is_ok_and(|player| player.on_ground)
+        local_player(w).on_ground
     });
     let feet = feet(h.world());
     h.command(PLANT);

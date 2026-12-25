@@ -313,7 +313,6 @@ fn off_nothing_goes() {
 #[test]
 #[ignore = "benchmark: run it in release with --ignored"]
 fn bench_telemetry_cost() {
-    use crate::world::ClientWorldMap;
     use bevy::input::keyboard::KeyCode;
     use bevy::math::Vec3;
     use shared::players::game_mode::GameMode;
@@ -360,15 +359,7 @@ fn bench_telemetry_cost() {
         h.play_world("Flight");
         h.wait_for_game_state(GameState::Game, SERVER);
         // the chunks around the start arrive and are shown
-        let start = Instant::now();
-        let mut last = (usize::MAX, Instant::now());
-        while last.1.elapsed().as_secs_f64() < 3. && start.elapsed().as_secs() < 180 {
-            h.frames(1);
-            let held = h.world().resource::<ClientWorldMap>().blocks.chunk_count();
-            if held != last.0 {
-                last = (held, Instant::now());
-            }
-        }
+        super::places::settle_within(&mut h, 3., 180., |h| h.frames(1));
         let from = h
             .world()
             .get_resource::<Recorder>()

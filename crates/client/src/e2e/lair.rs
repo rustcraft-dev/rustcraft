@@ -12,13 +12,13 @@ use shared::{DAY_DURATION_IN_TICKS, NOON_IN_DAY};
 use super::game::enter_world;
 use super::harness::SERVER;
 use super::locator::Locator as L;
+use super::places::settle;
 use super::seed::GameFolder;
 use super::shaders::looking;
 use crate::camera::{underwater_fog_system, CameraController};
 use crate::constants::SAVE_PATH;
 use crate::ui::credits::{Credits, CreditsDue};
 use crate::ui::hud::boss::BossBarRoot;
-use crate::world::ClientWorldMap;
 
 const SEED: u32 = 42;
 
@@ -63,19 +63,7 @@ fn snapshot_the_lair_the_boss_and_the_credits() {
         .single(world)
         .unwrap();
     world.entity_mut(camera).remove::<CameraController>();
-    let mut last = (usize::MAX, Instant::now());
-    while last.1.elapsed().as_secs_f64() < 3. {
-        h.frames(1);
-        let held = h
-            .world()
-            .resource::<ClientWorldMap>()
-            .blocks
-            .chunk_positions()
-            .count();
-        if held != last.0 {
-            last = (held, Instant::now());
-        }
-    }
+    settle(&mut h);
     h.wait_for(&L::marker::<BossBarRoot>(), SERVER);
     for (name, from, to) in [
         ("lair", heart + Vec3::new(17., 7., 17.), heart),
