@@ -12,6 +12,8 @@ use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use bevy::tasks::{futures::check_ready, AsyncComputeTaskPool, Task};
 use bevy_renet::RenetClient;
+use image::buffer::ConvertBuffer;
+use image::{imageops, RgbImage, RgbaImage};
 use shared::features::FeatureCodec;
 use shared::messages::ClientToServerMessage;
 use shared::paths::GameFolderPaths;
@@ -21,7 +23,7 @@ use shared::world::photos::{
 };
 use shared::world::WorldRules;
 
-use super::film::{develop, Picture};
+use super::film::{develop, resized};
 use super::viewfinder::{frame_rect, paper, sound, Viewfinder};
 use crate::audio::PlayNamedSound;
 use crate::camera::CameraController;
@@ -51,7 +53,7 @@ struct Exposure {
 /// A shot developed: its print, as a picture and as a JPEG, and where its negative went.
 struct Developed {
     exposure: Exposure,
-    print: Picture,
+    print: RgbaImage,
     jpeg: Option<Vec<u8>>,
     negative: Result<PathBuf, String>,
 }
@@ -65,7 +67,7 @@ pub struct Darkroom {
     developing: Vec<Task<Developed>>,
     /// The pictures of the prints sent, oldest first: each is that of the next print the server
     /// says it printed (`PhotoNews::Printed`).
-    pub(super) awaiting: VecDeque<(Handle<Image>, Picture)>,
+    pub(super) awaiting: VecDeque<(Handle<Image>, RgbaImage)>,
     /// Whether the player was told where the negatives go.
     told_negatives: bool,
 }
@@ -130,6 +132,8 @@ pub fn shoot(
     });
     viewfinder.exposing = Some(0);
     sounds.write(sound("camera/shutter", 1.0, None));
+    // a cell of its own: the screen of a shot given up may still come, and is not this one's
+    darkroom.captured = Arc::default();
     let captured = darkroom.captured.clone();
     // What the eye's camera draws into: the window, which the HUD hidden leaves to the world
     commands
@@ -173,17 +177,12 @@ pub fn expose(
         return;
     };
     sounds.write(sound("camera/advance", 0.6, None));
-    let rgba = match screen.try_into_dynamic() {
+    let screen = match screen.try_into_dynamic() {
         Ok(picture) => picture.to_rgba8(),
         Err(err) => {
             warn!("Could not read the screen of a shot: {err}");
             return;
         }
-    };
-    let screen = Picture {
-        width: rgba.width(),
-        height: rgba.height(),
-        pixels: rgba.into_raw(),
     };
     let folder = paths.map(|paths| paths.game_folder_path.join(NEGATIVES_FOLDER));
     let task =
@@ -193,14 +192,14 @@ pub fn expose(
 
 /// Crops `screen` to the frame of the viewfinder and develops it: the print, written as a JPEG,
 /// and the negative, full size, saved into `folder`.
-fn develop_shot(screen: Picture, exposure: Exposure, folder: Option<PathBuf>) -> Developed {
-    let frame = frame_rect(Vec2::new(screen.width as f32, screen.height as f32));
-    let x = (frame.min.x.round().max(0.0) as u32).min(screen.width.saturating_sub(1));
-    let y = (frame.min.y.round().max(0.0) as u32).min(screen.height.saturating_sub(1));
-    let width = (frame.width().round() as u32).clamp(1, screen.width - x);
-    let height = (frame.height().round() as u32).clamp(1, screen.height - y);
-    let mut shot = screen.crop(x, y, width, height);
-    let mut print = shot.resized(PRINT_WIDTH, PRINT_HEIGHT);
+fn develop_shot(screen: RgbaImage, exposure: Exposure, folder: Option<PathBuf>) -> Developed {
+    let frame = frame_rect(UVec2::from(screen.dimensions()).as_vec2());
+    let x = (frame.min.x.round().max(0.0) as u32).min(screen.width().saturating_sub(1));
+    let y = (frame.min.y.round().max(0.0) as u32).min(screen.height().saturating_sub(1));
+    let width = (frame.width().round() as u32).clamp(1, screen.width() - x);
+    let height = (frame.height().round() as u32).clamp(1, screen.height() - y);
+    let mut shot = imageops::crop_imm(&screen, x, y, width, height).to_image();
+    let mut print = resized(&shot, PRINT_WIDTH, PRINT_HEIGHT);
     develop(&mut print, exposure.film);
     let jpeg = encode(&print);
     develop(&mut shot, exposure.film);
@@ -217,11 +216,11 @@ fn develop_shot(screen: Picture, exposure: Exposure, folder: Option<PathBuf>) ->
 }
 
 /// `print` as a JPEG of at most `MAX_PRINT_BYTES`, at the best quality that fits.
-pub(crate) fn encode(print: &Picture) -> Option<Vec<u8>> {
-    let rgb = print.rgb();
+pub(crate) fn encode(print: &RgbaImage) -> Option<Vec<u8>> {
+    let rgb: RgbImage = print.convert();
     let (width, height) = (
-        u16::try_from(print.width).ok()?,
-        u16::try_from(print.height).ok()?,
+        u16::try_from(print.width()).ok()?,
+        u16::try_from(print.height()).ok()?,
     );
     for quality in QUALITIES {
         let mut jpeg = Vec::new();
@@ -238,7 +237,7 @@ pub(crate) fn encode(print: &Picture) -> Option<Vec<u8>> {
 }
 
 /// Saves `negative` as a PNG into `folder`, named by the local time: its path.
-fn save_negative(negative: &Picture, folder: &Path) -> Result<PathBuf, String> {
+fn save_negative(negative: &RgbaImage, folder: &Path) -> Result<PathBuf, String> {
     std::fs::create_dir_all(folder).map_err(|err| err.to_string())?;
     let stamp = chrono::Local::now().format("%Y-%m-%d_%H.%M.%S").to_string();
     let path = (0..100)
@@ -248,23 +247,17 @@ fn save_negative(negative: &Picture, folder: &Path) -> Result<PathBuf, String> {
         })
         .find(|path| !path.exists())
         .ok_or_else(|| "too many shots in one second".to_string())?;
-    image::save_buffer(
-        &path,
-        &negative.rgb(),
-        negative.width,
-        negative.height,
-        image::ColorType::Rgb8,
-    )
-    .map_err(|err| err.to_string())?;
+    let rgb: RgbImage = negative.convert();
+    rgb.save(&path).map_err(|err| err.to_string())?;
     Ok(path)
 }
 
 /// The picture of a print, for the UI and the world.
-pub(super) fn print_image(print: &Picture) -> Image {
+pub(super) fn print_image(print: &RgbaImage) -> Image {
     srgb_image(
-        print.width,
-        print.height,
-        print.pixels.clone(),
+        print.width(),
+        print.height(),
+        print.to_vec(),
         bevy::asset::RenderAssetUsages::RENDER_WORLD,
     )
 }
@@ -343,22 +336,15 @@ mod tests {
         // A wide screen, its middle white and its sides black: the frame keeps the middle
         let (width, height) = (320u32, 120u32);
         let frame = frame_rect(Vec2::new(width as f32, height as f32));
-        let pixels = (0..width * height)
-            .flat_map(|index| {
-                let x = (index % width) as f32 + 0.5;
-                let c = if x > frame.min.x && x < frame.max.x {
-                    230
-                } else {
-                    0
-                };
-                [c, c, c, 255]
-            })
-            .collect();
-        let screen = Picture {
-            width,
-            height,
-            pixels,
-        };
+        let screen = RgbaImage::from_fn(width, height, |x, _| {
+            let x = x as f32 + 0.5;
+            let c = if x > frame.min.x && x < frame.max.x {
+                230
+            } else {
+                0
+            };
+            image::Rgba([c, c, c, 255])
+        });
         let exposure = Exposure {
             film: Film::Colour,
             focal: 35,
@@ -371,10 +357,7 @@ mod tests {
         assert!(jpeg.len() <= MAX_PRINT_BYTES);
         assert_eq!(jpeg_size(&jpeg), Some((PRINT_WIDTH, PRINT_HEIGHT)));
         // no black of the sides came into the print: its middle column is bright at both ends
-        let column = |x: u32| {
-            let at = ((PRINT_HEIGHT / 2 * PRINT_WIDTH + x) * 4) as usize;
-            developed.print.pixels[at]
-        };
+        let column = |x: u32| developed.print.get_pixel(x, PRINT_HEIGHT / 2)[0];
         assert!(column(2) > 100 && column(PRINT_WIDTH - 3) > 100);
         // the negative is the whole frame, saved
         let negative = developed.negative.expect("the negative is saved");
@@ -383,8 +366,8 @@ mod tests {
         assert!((saved.width() as f32 - frame.width()).abs() <= 1.0);
     }
 
-    /// Whether the left button takes a shot for a player in `mode` with no paper.
-    fn shoots_without_paper(mode: GameMode) -> bool {
+    /// A player in `mode` with no paper, its camera raised and the left button pressed.
+    fn aiming(mode: GameMode) -> World {
         let mut world = World::new();
         let mut mouse = ButtonInput::default();
         mouse.press(MouseButton::Left);
@@ -406,8 +389,45 @@ mod tests {
             ..default()
         };
         world.spawn((player, CurrentPlayerMarker {}));
+        world
+    }
+
+    /// Whether the left button takes a shot for a player in `mode` with no paper.
+    fn shoots_without_paper(mode: GameMode) -> bool {
+        let mut world = aiming(mode);
         world.run_system_once(shoot).unwrap();
         world.resource::<Viewfinder>().exposing.is_some()
+    }
+
+    #[test]
+    fn the_late_screen_of_a_shot_given_up_is_not_that_of_the_next_one() {
+        let mut world = aiming(GameMode::Creative);
+        world.run_system_once(shoot).unwrap();
+        let mut shots = world.query_filtered::<Entity, With<Screenshot>>();
+        let given_up = shots.single(&world).unwrap();
+        world.resource_mut::<Viewfinder>().exposing = None;
+        world.run_system_once(shoot).unwrap();
+        world.trigger(ScreenshotCaptured {
+            entity: given_up,
+            image: Image::default(),
+        });
+        assert!(world
+            .resource::<Darkroom>()
+            .captured
+            .lock()
+            .unwrap()
+            .is_none());
+        let next = shots.iter(&world).find(|shot| *shot != given_up).unwrap();
+        world.trigger(ScreenshotCaptured {
+            entity: next,
+            image: Image::default(),
+        });
+        assert!(world
+            .resource::<Darkroom>()
+            .captured
+            .lock()
+            .unwrap()
+            .is_some());
     }
 
     #[test]

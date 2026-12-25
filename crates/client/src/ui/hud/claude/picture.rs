@@ -21,7 +21,6 @@ use shared::claude::{ClaudeOrder, ThreadId, PICTURE_BYTES};
 use crate::camera::{world_camera, CameraController, ViewSettings};
 use crate::images::srgb_image;
 use crate::photo::capture::encode;
-use crate::photo::film::Picture;
 use crate::render_layers::{BODY_LAYER, PORTAL_CHUNKS_LAYER, SURFACE_LAYER, TURNED_AWAY_LAYER};
 use crate::state::GameState;
 use crate::world::render_scale::view_image;
@@ -284,12 +283,7 @@ fn written(shot: Image) -> Written {
         KEPT_SIZE.y,
         image::imageops::FilterType::Triangle,
     );
-    let jpeg = encode(&Picture {
-        width: rgba.width(),
-        height: rgba.height(),
-        pixels: rgba.into_raw(),
-    })
-    .filter(|jpeg| jpeg.len() <= PICTURE_BYTES);
+    let jpeg = encode(&rgba).filter(|jpeg| jpeg.len() <= PICTURE_BYTES);
     (jpeg, Some(kept))
 }
 

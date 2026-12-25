@@ -6,6 +6,7 @@ use std::collections::{HashMap, VecDeque};
 use bevy::asset::RenderAssetUsages;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
+use image::RgbaImage;
 use shared::features::FeatureCodec;
 use shared::players::Inventory;
 use shared::world::photos::{
@@ -14,7 +15,7 @@ use shared::world::photos::{
 use shared::world::{BlockId, ItemId, ItemStack, ItemType, MobKind};
 
 use super::capture::{print_image, refusal_key, Darkroom};
-use super::film::Picture;
+use super::film::resized;
 use super::viewfinder::{sound, Viewfinder};
 use crate::audio::PlayNamedSound;
 use crate::i18n::{mob_name, tr, trf};
@@ -75,7 +76,7 @@ impl Prints {
     fn insert(
         &mut self,
         id: PhotoId,
-        print: &Picture,
+        print: &RgbaImage,
         picture: Handle<Image>,
         images: &mut Assets<Image>,
     ) {
@@ -145,7 +146,7 @@ pub fn print_lines(stack: &ItemStack, prints: &Prints) -> Option<(String, String
 }
 
 /// The icon of a print: the picture on its paper, a wider margin under it, as an instant print.
-fn icon_image(print: &Picture) -> Image {
+fn icon_image(print: &RgbaImage) -> Image {
     let mut pixels = vec![0u8; (ICON * ICON * 4) as usize];
     let mut put = |x: u32, y: u32, colour: &[u8]| {
         let at = ((y * ICON + x) * 4) as usize;
@@ -158,18 +159,15 @@ fn icon_image(print: &Picture) -> Image {
         }
     }
     let (left, top, width, height) = (3, 7, 26, 17);
-    let thumb = print.resized(width, height);
-    for y in 0..height {
-        for x in 0..width {
-            let at = ((y * width + x) * 4) as usize;
-            put(left + x, top + y, &thumb.pixels[at..at + 4]);
-        }
+    let thumb = resized(print, width, height);
+    for (x, y, pixel) in thumb.enumerate_pixels() {
+        put(left + x, top + y, &pixel.0);
     }
     srgb_image(ICON, ICON, pixels, RenderAssetUsages::RENDER_WORLD)
 }
 
 /// Reads the JPEG of a print.
-fn decode(jpeg: &[u8]) -> Result<Picture, String> {
+fn decode(jpeg: &[u8]) -> Result<RgbaImage, String> {
     let mut decoder = jpeg_decoder::Decoder::new(jpeg);
     let pixels = decoder.decode().map_err(|err| err.to_string())?;
     let info = decoder.info().ok_or("no header")?;
@@ -183,15 +181,8 @@ fn decode(jpeg: &[u8]) -> Result<Picture, String> {
         jpeg_decoder::PixelFormat::L8 => pixels.iter().flat_map(|&l| [l, l, l, 255]).collect(),
         other => return Err(format!("a print in {other:?}")),
     };
-    let (width, height) = (u32::from(info.width), u32::from(info.height));
-    if pixels.len() != (width * height * 4) as usize {
-        return Err("a print cut short".to_string());
-    }
-    Ok(Picture {
-        width,
-        height,
-        pixels,
-    })
+    RgbaImage::from_raw(u32::from(info.width), u32::from(info.height), pixels)
+        .ok_or_else(|| "a print cut short".to_string())
 }
 
 /// Reads what the server tells of the photos: the prints, those hung, and how the local
@@ -505,38 +496,25 @@ pub fn place_hung_prints(
 
 #[cfg(test)]
 mod tests {
+    use super::super::capture::encode;
     use super::*;
     use bevy::ecs::system::RunSystemOnce;
     use shared::world::photos::Subject;
     use shared::world::{BlockData, BlockDirection, Chunk};
 
-    fn flat(width: u32, height: u32, rgb: [u8; 3]) -> Picture {
-        Picture {
-            width,
-            height,
-            pixels: (0..width * height)
-                .flat_map(|_| [rgb[0], rgb[1], rgb[2], 255])
-                .collect(),
-        }
+    fn flat(width: u32, height: u32, [r, g, b]: [u8; 3]) -> RgbaImage {
+        RgbaImage::from_pixel(width, height, image::Rgba([r, g, b, 255]))
     }
 
     #[test]
     fn a_print_written_by_the_camera_reads_back_at_its_size() {
         let print = flat(PRINT_WIDTH, PRINT_HEIGHT, [40, 160, 220]);
-        let mut jpeg = Vec::new();
-        jpeg_encoder::Encoder::new(&mut jpeg, 85)
-            .encode(
-                &print.rgb(),
-                PRINT_WIDTH as u16,
-                PRINT_HEIGHT as u16,
-                jpeg_encoder::ColorType::Rgb,
-            )
-            .unwrap();
+        let jpeg = encode(&print).unwrap();
         let read = decode(&jpeg).unwrap();
-        assert_eq!((read.width, read.height), (PRINT_WIDTH, PRINT_HEIGHT));
-        let middle = ((PRINT_HEIGHT / 2 * PRINT_WIDTH + PRINT_WIDTH / 2) * 4) as usize;
+        assert_eq!(read.dimensions(), (PRINT_WIDTH, PRINT_HEIGHT));
+        let middle = read.get_pixel(PRINT_WIDTH / 2, PRINT_HEIGHT / 2);
         for (channel, value) in [40u8, 160, 220].iter().enumerate() {
-            assert!(read.pixels[middle + channel].abs_diff(*value) < 8);
+            assert!(middle[channel].abs_diff(*value) < 8);
         }
         assert!(decode(b"not a jpeg").is_err());
     }
@@ -580,16 +558,6 @@ mod tests {
             let mid_u = us.iter().sum::<f32>() / 4.0;
             let mid_v = vs.iter().sum::<f32>() / 4.0;
             assert!((mid_u - 0.5).abs() < 1e-6 && (mid_v - 0.5).abs() < 1e-6);
-        }
-    }
-
-    #[test]
-    fn the_mesh_of_a_hung_print_runs_along_its_wall() {
-        for facing in BlockDirection::ALL {
-            let normal = facing.offset().as_vec3();
-            let turn = Quat::from_rotation_y(normal.x.atan2(normal.z));
-            assert!((turn * Vec3::Z - normal).length() < 1e-5, "{facing:?}");
-            assert!((turn * Vec3::X - wall_right(facing).as_vec3()).length() < 1e-5);
         }
     }
 

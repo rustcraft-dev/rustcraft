@@ -279,7 +279,6 @@ fn absolute() -> Node {
 }
 
 pub fn spawn_viewfinder(mut commands: Commands, asset_server: Res<AssetServer>) {
-    commands.init_resource::<HiddenHud>();
     let font = load_font(&asset_server);
     let glyphs: Handle<Font> = asset_server.load(MONO_FONT_PATH);
     let text = |size: f32, colour: Color| {
@@ -740,12 +739,9 @@ pub fn hide_the_hud(
 /// Gives the HUD back what `hide_the_hud` hid, before the frame's systems: the visibility of a
 /// node is worked out again only when it changes.
 pub fn show_the_hud_again(
-    hidden: Option<ResMut<HiddenHud>>,
+    mut hidden: ResMut<HiddenHud>,
     mut drawn: Query<&mut InheritedVisibility>,
 ) {
-    let Some(mut hidden) = hidden.filter(|hidden| !hidden.0.is_empty()) else {
-        return;
-    };
     for node in hidden.0.drain(..) {
         if let Ok(mut visibility) = drawn.get_mut(node) {
             *visibility = InheritedVisibility::VISIBLE;

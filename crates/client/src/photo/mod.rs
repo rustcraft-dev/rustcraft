@@ -28,6 +28,7 @@ pub use viewfinder::Viewfinder;
 
 pub fn photo_plugin(app: &mut App) {
     app.init_resource::<Viewfinder>()
+        .init_resource::<viewfinder::HiddenHud>()
         .init_resource::<Prints>()
         .init_resource::<prints::HungLooks>()
         .init_resource::<capture::Darkroom>()

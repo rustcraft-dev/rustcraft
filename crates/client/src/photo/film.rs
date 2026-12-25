@@ -2,51 +2,16 @@
 //! the screen into those of its print, then darkens its corners and adds its grain. They work on
 //! the sRGB values as they are, as a print is looked at, not on the light of the scene.
 
+use image::RgbaImage;
 use shared::world::photos::Film;
 
-/// The pixels of a picture, RGBA, 8 bits a channel, row by row.
-pub struct Picture {
-    pub width: u32,
-    pub height: u32,
-    pub pixels: Vec<u8>,
-}
-
-impl Picture {
-    /// The part of the picture inside `(x, y, width, height)`, which must lie in it.
-    pub fn crop(&self, x: u32, y: u32, width: u32, height: u32) -> Picture {
-        let mut pixels = Vec::with_capacity((width * height * 4) as usize);
-        for row in y..y + height {
-            let start = ((row * self.width + x) * 4) as usize;
-            pixels.extend_from_slice(&self.pixels[start..start + (width * 4) as usize]);
-        }
-        Picture {
-            width,
-            height,
-            pixels,
-        }
-    }
-
-    /// The picture at `width` by `height`: each pixel the mean of the part of this one it
-    /// covers, so that a large shot shrinks without shimmering.
-    pub fn resized(&self, width: u32, height: u32) -> Picture {
-        let across = resample_rows(&self.pixels, self.width, self.height, width);
-        let pixels = resample_columns(&across, width, self.height, height);
-        Picture {
-            width,
-            height,
-            pixels,
-        }
-    }
-
-    /// The RGB bytes of the picture, without its alpha: what the JPEG encoder takes.
-    pub fn rgb(&self) -> Vec<u8> {
-        self.pixels
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .flat_map(|&[r, g, b, _]| [r, g, b])
-            .collect()
-    }
+/// `picture` at `width` by `height`: each pixel the mean of the part of it that it covers, so that a
+/// large shot shrinks without shimmering.
+pub fn resized(picture: &RgbaImage, width: u32, height: u32) -> RgbaImage {
+    let (from_width, from_height) = picture.dimensions();
+    let across = resample_rows(picture, from_width, from_height, width);
+    let pixels = resample_columns(&across, width, from_height, height);
+    RgbaImage::from_raw(width, height, pixels).expect("four bytes a pixel")
 }
 
 /// The weights of the source cells `[start, end)` over the cell `index` of `to` cells laid on
@@ -193,13 +158,12 @@ fn noise(x: u32, y: u32) -> f32 {
 }
 
 /// Develops `picture` on `film`, in place.
-pub fn develop(picture: &mut Picture, film: Film) {
+pub fn develop(picture: &mut RgbaImage, film: Film) {
     let (grain, vignette) = grain_and_vignette(film);
-    let (width, height) = (picture.width, picture.height);
+    let (width, height) = picture.dimensions();
     // The grain is as coarse on every size of picture: about that of a print
     let grain_scale = (width as f32 / shared::world::photos::PRINT_WIDTH as f32).max(1.0);
-    for (index, pixel) in picture.pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-        let (x, y) = (index as u32 % width, index as u32 / width);
+    for (x, y, pixel) in picture.enumerate_pixels_mut() {
         let rgb = [pixel[0], pixel[1], pixel[2]].map(|c| f32::from(c) / 255.0);
         let toned = tone(film, rgb);
         let dx = (x as f32 + 0.5) / width as f32 * 2.0 - 1.0;
@@ -220,15 +184,10 @@ pub fn develop(picture: &mut Picture, film: Film) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use image::Rgba;
 
-    fn flat(width: u32, height: u32, rgb: [u8; 3]) -> Picture {
-        Picture {
-            width,
-            height,
-            pixels: (0..width * height)
-                .flat_map(|_| [rgb[0], rgb[1], rgb[2], 255])
-                .collect(),
-        }
+    fn flat(width: u32, height: u32, [r, g, b]: [u8; 3]) -> RgbaImage {
+        RgbaImage::from_pixel(width, height, Rgba([r, g, b, 255]))
     }
 
     #[test]
@@ -271,8 +230,7 @@ mod tests {
                 let mut sum = 0u32;
                 for y in y0..y0 + 4 {
                     for x in x0..x0 + 4 {
-                        let at = ((y * 60 + x) * 4) as usize;
-                        sum += picture.pixels[at..at + 3]
+                        sum += picture.get_pixel(x, y).0[..3]
                             .iter()
                             .map(|&c| u32::from(c))
                             .sum::<u32>();
@@ -281,12 +239,7 @@ mod tests {
                 sum
             };
             assert!(mean(0, 0) < mean(28, 18), "{film:?}");
-            assert!(picture
-                .pixels
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .all(|p| p[3] == 255));
+            assert!(picture.pixels().all(|p| p[3] == 255));
         }
     }
 
@@ -296,34 +249,16 @@ mod tests {
         let mut picture = flat(4, 2, [0, 0, 0]);
         for y in 0..2 {
             for x in 2..4 {
-                let at = ((y * 4 + x) * 4) as usize;
-                picture.pixels[at..at + 3].copy_from_slice(&[255, 255, 255]);
+                picture.put_pixel(x, y, Rgba([255; 4]));
             }
         }
-        let shrunk = picture.resized(1, 1);
-        assert!((i32::from(shrunk.pixels[0]) - 128).abs() <= 1);
+        let shrunk = resized(&picture, 1, 1);
+        assert!((i32::from(shrunk.get_pixel(0, 0)[0]) - 128).abs() <= 1);
         // a size that does not divide keeps a flat picture flat, and grows as well
         for (width, height) in [(3, 2), (7, 5), (9, 9)] {
-            let resized = flat(8, 6, [10, 120, 230]).resized(width, height);
-            assert_eq!(resized.pixels.len(), (width * height * 4) as usize);
-            assert!(resized
-                .pixels
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .all(|p| *p == [10, 120, 230, 255]));
+            let resized = resized(&flat(8, 6, [10, 120, 230]), width, height);
+            assert_eq!(resized.dimensions(), (width, height));
+            assert!(resized.pixels().all(|p| p.0 == [10, 120, 230, 255]));
         }
-    }
-
-    #[test]
-    fn a_crop_keeps_the_pixels_of_its_rectangle() {
-        let mut picture = flat(5, 4, [0, 0, 0]);
-        let at = ((2 * 5 + 3) * 4) as usize;
-        picture.pixels[at] = 99;
-        let crop = picture.crop(2, 1, 2, 2);
-        assert_eq!((crop.width, crop.height), (2, 2));
-        // (3, 2) of the picture is (1, 1) of the crop
-        assert_eq!(crop.pixels[(2 + 1) * 4], 99);
-        assert_eq!(crop.rgb().len(), (crop.width * crop.height * 3) as usize);
     }
 }
