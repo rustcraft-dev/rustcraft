@@ -750,19 +750,37 @@ impl EruptionState {
             };
             let base = self.base as f32 + self.cone.height;
             for player in map.players.values_mut() {
-                if caught(player.position, base) {
+                if caught(player.position, base) && !self.is_buried(&map.chunks, player.position) {
                     player.burning_ticks = player.burning_ticks.max(LAVA_BURNING_TICKS);
                     player.hurt(3, DamageSource::Fire);
                 }
             }
             for (&id, mob) in map.mobs.iter_mut() {
-                if !mob.kind.is_projectile() && !mob.kind.is_vehicle() && caught(mob.position, base)
+                if !mob.kind.is_projectile()
+                    && !mob.kind.is_vehicle()
+                    && caught(mob.position, base)
+                    && !self.is_buried(&map.chunks, mob.position)
                 {
                     mob.hex.burning = mob.hex.burning.max(MOB_BURNING_TICKS);
                     map.changed_mobs.insert(id);
                 }
             }
         }
+    }
+
+    /// Whether a body at `at` is under three solid blocks or more, however high the first is: in a
+    /// cave, a cellar or a thick building, where no flow comes.
+    fn is_buried(&self, world: &ChunkMap, at: Vec3) -> bool {
+        let head = at.floor().as_ivec3() + IVec3::Y;
+        let top = self.ceiling(head.x, head.z).max(head.y) + 24;
+        (head.y + 1..=top)
+            .filter(|&y| {
+                world
+                    .get_block(IVec3::new(head.x, y, head.z))
+                    .is_some_and(|block| block.id.get_visibility() == BlockTransparency::Solid)
+            })
+            .nth(2)
+            .is_some()
     }
 
     /// Burns the column `column` from its treetops down to its land.
@@ -919,6 +937,7 @@ fn hash(seed: u64, x: i32, y: i32, z: i32) -> f32 {
 mod tests {
     use super::*;
     use crate::world::disasters::edits::BUDGET;
+    use shared::players::Player;
     use shared::world::disasters::{DisasterId, DisasterKind};
     use shared::world::WorldRules;
 
@@ -1049,6 +1068,40 @@ mod tests {
         );
         let foot = cone.base_radius as i32 + 4;
         assert_eq!(height(&map, foot, 0), FIELD, "nothing beyond its foot");
+    }
+
+    /// The bug caught: a flow that burns who mines or shelters deep under its path.
+    #[test]
+    fn a_pyroclastic_flow_burns_who_stands_in_its_path_and_none_under_the_ground() {
+        let spec = spec();
+        let mut map = field(&spec);
+        let mut state = EruptionState::new(&spec, &map.chunks);
+        let surge = state.surges[0];
+        let at = state.vent_centre() + surge.direction * surge.reach * 0.6;
+        let (outside, miner) = (1, 2);
+        for (id, feet) in [(outside, FIELD + 1), (miner, 1)] {
+            let cell = IVec3::new(at.x.floor() as i32, feet, at.y.floor() as i32);
+            map.chunks.remove_block(cell);
+            map.chunks.remove_block(cell + IVec3::Y);
+            let position = cell.as_vec3() + Vec3::new(0.5, 0.9, 0.5);
+            let player = Player::new(
+                id,
+                format!("{id}"),
+                position,
+                bevy::prelude::Transform::default(),
+            );
+            map.players.insert(id, player);
+        }
+        let mut edits = EditStream::default();
+        let mut rng = <rand::rngs::StdRng as rand::SeedableRng>::seed_from_u64(11);
+        let mut seconds = surge.start;
+        while surge.front(seconds).is_some() {
+            state.roll_surges(&mut map, seconds, &mut edits, &mut rng);
+            seconds += STEP;
+        }
+        assert!(map.players[&outside].burning_ticks > 0);
+        assert!(map.players[&outside].health < map.players[&miner].health);
+        assert_eq!(map.players[&miner].burning_ticks, 0);
     }
 
     #[test]
