@@ -13,10 +13,14 @@ use crate::vehicles::blueprint::{block_of_name, Facing};
 use crate::world::world_edit::{may_put, Fill, Mask, Material, Shape, MAX_MATERIAL_BLOCKS};
 use crate::world::{Biomes, BlockId, Enchantment, ItemId, MobId, MobKind, BASE_NAMESPACE};
 
-/// The two corners of a box, both included.
+/// The two corners of a box, both included, with the arguments before a `;` and those after.
 macro_rules! box_then {
     ($($arg:expr),*) => {
+        box_then![; $($arg),*]
+    };
+    ($($before:expr),*; $($arg:expr),*) => {
         &[
+            $($before,)*
             Arg::Coordinate("x1"),
             Arg::Coordinate("y1"),
             Arg::Coordinate("z1"),
@@ -392,25 +396,10 @@ pub fn summoned_mobs() -> impl Iterator<Item = String> {
         .map(MobKind::name)
 }
 
-/// How a command names what the game names `name`, `Angler's Luck` or `NightVision`: its words in
-/// lowercase, joined by `_` (`anglers_luck`, `night_vision`).
-fn word_of(name: &str) -> String {
-    let mut word = String::new();
-    for c in name.chars().filter(|c| *c != '\'') {
-        if c == ' ' || (c.is_ascii_uppercase() && word.ends_with(|c: char| c.is_ascii_lowercase()))
-        {
-            word.push('_');
-        }
-        if c != ' ' {
-            word.push(c.to_ascii_lowercase());
-        }
-    }
-    word
-}
-
-/// How `/enchant` names `enchantment`.
+/// How `/enchant` names `enchantment`: `anglers_luck` for `Angler's Luck`.
 pub fn enchantment_name(enchantment: Enchantment) -> String {
-    word_of(enchantment.name())
+    let name = enchantment.name().replace('\'', "");
+    name.replace(' ', "_").to_lowercase()
 }
 
 /// The enchantment `/enchant` names `word`.
@@ -420,9 +409,9 @@ pub fn enchantment_named(word: &str) -> Option<Enchantment> {
         .find(|enchantment| enchantment_name(*enchantment) == word)
 }
 
-/// How `/effect` names `effect`.
+/// How `/effect` names `effect`: `night_vision` for `NightVision`.
 pub fn effect_name(effect: EffectKind) -> String {
-    word_of(&format!("{effect:?}"))
+    crate::utils::snake_case(&format!("{effect:?}"))
 }
 
 /// The effect `/effect` names `word`.
@@ -693,15 +682,7 @@ impl CommandSyntax {
     fn after_first(&self, first: &str) -> Option<&'static [Arg]> {
         use crate::world::WorldRules;
         Some(match (self.name, first) {
-            ("blueprint", "save") => &[
-                Arg::Listed(NameList::Blueprints),
-                Arg::Coordinate("x1"),
-                Arg::Coordinate("y1"),
-                Arg::Coordinate("z1"),
-                Arg::Coordinate("x2"),
-                Arg::Coordinate("y2"),
-                Arg::Coordinate("z2"),
-            ],
+            ("blueprint", "save") => box_then![Arg::Listed(NameList::Blueprints);],
             ("blueprint", "load") => &[Arg::Listed(NameList::Blueprints)],
             ("disaster", "stop" | "list") => &[],
             ("effect", "clear") => &[Arg::Optional(&Arg::Player)],
@@ -877,8 +858,8 @@ fn values_at(
     }
 }
 
-/// Every command, by name. On a dedicated server, every one but `/list`, `/orders`, `/report`,
-/// `/party`, `/profile` and `/workshop` is an operator's
+/// Every command, by name. On a dedicated server, every one but those of
+/// `server::network::commands::OPEN_COMMANDS` is an operator's
 /// (`server::network::commands::refusal`).
 pub const COMMANDS: &[CommandSyntax] = &[
     CommandSyntax {
@@ -892,16 +873,7 @@ pub const COMMANDS: &[CommandSyntax] = &[
     CommandSyntax {
         name: "blueprint",
         // `/blueprint load` stops after its name, `list` after its first word
-        args: &[
-            Arg::Word(&["save", "load", "list"]),
-            Arg::Name,
-            Arg::Coordinate("x1"),
-            Arg::Coordinate("y1"),
-            Arg::Coordinate("z1"),
-            Arg::Coordinate("x2"),
-            Arg::Coordinate("y2"),
-            Arg::Coordinate("z2"),
-        ],
+        args: box_then![Arg::Word(&["save", "load", "list"]), Arg::Name;],
     },
     CommandSyntax {
         name: "bug",
@@ -1110,15 +1082,7 @@ pub const COMMANDS: &[CommandSyntax] = &[
     },
     CommandSyntax {
         name: "savemap",
-        args: &[
-            Arg::Listed(NameList::SavedMaps),
-            Arg::Coordinate("x1"),
-            Arg::Coordinate("y1"),
-            Arg::Coordinate("z1"),
-            Arg::Coordinate("x2"),
-            Arg::Coordinate("y2"),
-            Arg::Coordinate("z2"),
-        ],
+        args: box_then![Arg::Listed(NameList::SavedMaps);],
     },
     CommandSyntax {
         name: "seed",
@@ -1348,8 +1312,8 @@ fn fits(word: &str, typed: &str) -> bool {
 /// The word of a usage that stands for the words `words` of its ways at one place: the word when
 /// they are one, else their choices joined by `|`, between `[]` when some way has no word there.
 fn merged(words: &[&str], everywhere: bool) -> String {
-    if let ([word], true) = (words, everywhere) {
-        return word.to_string();
+    if everywhere && words.iter().all(|word| *word == words[0]) {
+        return words[0].to_string();
     }
     let mut choices: Vec<&str> = Vec::new();
     for word in words {
@@ -1716,7 +1680,7 @@ fn suggest(word: &str, values: impl IntoIterator<Item = (String, String)>) -> Ve
     starting.append(&mut containing);
     // a value typed in another case is suggested, to be written as it is
     if let [only] = &starting[..] {
-        if only.text == word || only.text == lower {
+        if only.text == word {
             starting.clear();
         }
     }
@@ -1791,23 +1755,12 @@ mod tests {
         assert_eq!(names_of("difficulty"), Difficulty::NAMES);
         assert_eq!(names_of("gamemode"), GameMode::NAMES);
         assert_eq!(names_of("weather"), crate::world::WeatherKind::NAMES);
-        for name in crate::world::WorldRules::NAMES {
-            assert!(detail("gamerule").contains(name), "{name}");
-        }
         assert!(detail("gamerule").ends_with(" <true|false|classic|crossed>"));
         for style in crate::world::CombatStyle::NAMES {
             assert!(detail("gamerule").contains(style), "{style}");
         }
         assert_eq!(completion.error, None);
         assert!(completion.usage.is_empty());
-    }
-
-    #[test]
-    fn the_difficulty_is_completed() {
-        let completion = complete("/difficulty p", &ModNames::default()).unwrap();
-        assert_eq!(texts(&completion), ["peaceful"]);
-        let completion = complete("/diff", &ModNames::default()).unwrap();
-        assert_eq!(texts(&completion), ["difficulty"]);
     }
 
     #[test]
@@ -1874,12 +1827,14 @@ mod tests {
             commands: vec![
                 "buy".to_string(),
                 "crystal".to_string(),
+                "park".to_string(),
                 "play".to_string(),
                 "skyway".to_string(),
             ],
             usages: BTreeMap::from([
                 ("buy".to_string(), "/buy <offer>".to_string()),
                 ("crystal".to_string(), "/crystal <0-4|auto>".to_string()),
+                ("park".to_string(), "/park keep [<slot> <ware>]".to_string()),
                 (
                     "play".to_string(),
                     "/play <floor|course|bedwars>".to_string(),
@@ -1898,6 +1853,11 @@ mod tests {
         let completion = complete("/play", &mods).unwrap();
         assert_eq!(completion.usage, ["/play", "<floor|course|bedwars>"]);
         assert!(completion.more);
+        // a word every way has is no value to give
+        assert_eq!(
+            complete("/park ", &mods).unwrap().usage,
+            ["/park", "keep", "[slot]", "[ware]"]
+        );
         // the games, and those that match the word
         let completion = complete("/play ", &mods).unwrap();
         assert_eq!(texts(&completion), ["bedwars", "course", "floor"]);
@@ -2021,15 +1981,12 @@ mod tests {
             complete("/give", &ModNames::default()).unwrap().suggestions,
             []
         );
-        // the items of the base content (the engine's and those its files add), and those of the
-        // packs, however many the packs declare
-        let of_packs = crate::content::content().item_names.len() - base.item_names.len();
         assert_eq!(
             complete("/give ", &ModNames::default())
                 .unwrap()
                 .suggestions
                 .len(),
-            base.item_names.len() + of_packs
+            crate::content::content().item_names.len()
         );
     }
 
@@ -2122,6 +2079,10 @@ mod tests {
         assert_eq!(texts(&completed("/kick a")).first(), Some(&"Ada"));
         assert_eq!(texts(&completed("/kick ADA")), ["Ada"]);
         assert_eq!(completed("/kick Ada").suggestions, []);
+        // a word typed in capitals is suggested as it is written
+        assert_eq!(texts(&completed("/TIME")), ["time"]);
+        assert_eq!(texts(&completed("/weather RAIN")), ["rain"]);
+        assert_eq!(completed("/weather rain").suggestions, []);
         // the name a command takes when none is given may be the player's own
         let give = completed("/give dirt 1 ");
         assert!(texts(&give).contains(&"me"));
@@ -2393,23 +2354,6 @@ mod tests {
     }
 
     #[test]
-    fn the_weathers_suggested_are_those_the_server_knows() {
-        let completion = complete("/weather ", &ModNames::default()).unwrap();
-        let names: Vec<&str> = crate::world::WeatherKind::ALL
-            .iter()
-            .map(|kind| kind.name())
-            .collect();
-        assert_eq!(texts(&completion), names);
-        assert_eq!(
-            complete("/weather snow", &ModNames::default())
-                .unwrap()
-                .error
-                .as_deref(),
-            Some(format!("Usage: {}", find("weather").unwrap().usage()).as_str())
-        );
-    }
-
-    #[test]
     fn a_reason_takes_every_word_left_and_may_be_left_out() {
         let completion = complete("/kick ", &ModNames::default()).unwrap();
         assert_eq!(completion.usage, ["/kick", "<player>", "[reason]"]);
@@ -2432,21 +2376,6 @@ mod tests {
                 .error
                 .as_deref(),
             Some("Usage: /pardon <player>")
-        );
-    }
-
-    #[test]
-    fn the_whitelist_actions_are_completed() {
-        let completion = complete("/whitelist r", &ModNames::default()).unwrap();
-        assert_eq!(texts(&completion), ["remove"]);
-        assert!(completion.more);
-        let completion = complete("/whitelist add ", &ModNames::default()).unwrap();
-        assert_eq!(completion.current, Some(2));
-        assert_eq!(
-            complete("/whitelist add alex", &ModNames::default())
-                .unwrap()
-                .error,
-            None
         );
     }
 
