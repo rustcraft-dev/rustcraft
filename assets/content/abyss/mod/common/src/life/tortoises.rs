@@ -78,14 +78,21 @@ fn day(now: u64) -> u64 {
 }
 
 /// What each of `views`, the tortoises awake, is to do at `now`, with what `tortoises`
-/// remember of them; the tortoises no longer among the views are forgotten.
+/// remember of them. One no longer among the views is forgotten, but until the day it was last
+/// harvested or laid is over: it may only be asleep, and would be ripe again when it wakes.
 pub fn think(
     now: u64,
     tortoises: &mut Vec<(u128, Tortoise)>,
     views: &[View],
 ) -> Vec<(u128, Order)> {
     let sound = |t: &Tortoise| t.home.iter().all(|v| v.is_finite());
+    let today = Some(day(now));
+    let mut asleep = tortoises.clone();
+    asleep.retain(|(id, t)| {
+        (t.harvested == today || t.laid == today) && views.iter().all(|view| view.id != *id)
+    });
     let slots = remember(tortoises, views, sound, |view| Tortoise::new(view.at));
+    tortoises.append(&mut asleep);
     views
         .iter()
         .zip(slots)
@@ -322,6 +329,28 @@ mod tests {
         assert!(glowcaps > 250 && glowcaps < 350, "{glowcaps}");
         // a lantern fruit now and then, rarely
         assert!((10..=60).contains(&fruits), "{fruits}");
+    }
+
+    #[test]
+    fn one_asleep_keeps_the_day_of_its_harvest_and_of_its_egg() {
+        let here = view([0.0; 3]);
+        let other = View { id: 7, ..here };
+        let now = DAY + clock::DAY - 100;
+        let mut tortoises = Vec::new();
+        think(now, &mut tortoises, &[here]);
+        assert!(harvest(&mut tortoises[0].1, here.id, now).is_some());
+        assert!(lays(&mut tortoises[0].1, here.id, now + 99));
+        // asleep while another is awake, then awake again
+        think(now + 4, &mut tortoises, &[other]);
+        let orders = think(now + 8, &mut tortoises, &[other, here]);
+        assert_eq!(orders.iter().map(|o| o.0).collect::<Vec<_>>(), [7, here.id]);
+        let slot = tortoises.iter().position(|(id, _)| *id == here.id);
+        let t = &mut tortoises[slot.expect("remembered")].1;
+        assert_eq!(harvest(t, here.id, now + 8), None);
+        assert!(!lays(t, here.id, now + 99));
+        // the next day, one still away is forgotten
+        think(now + clock::DAY, &mut tortoises, &[other]);
+        assert_eq!(tortoises.len(), 1);
     }
 
     #[test]
