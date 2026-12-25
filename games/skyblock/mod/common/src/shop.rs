@@ -90,7 +90,7 @@ pub const WINDS_COSTS: [u32; 2] = [12, 30];
 /// gust grows every crop of the island a stage, and each sapling into its tree one time in
 /// `SAPLING_ODDS`.
 pub const WINDS_SECS: [u64; 2] = [20, 10];
-pub const SAPLING_ODDS: u32 = 3;
+pub const SAPLING_ODDS: i32 = 3;
 
 /// What the shop deals in. Its number is the id of its offer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

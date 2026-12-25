@@ -46,7 +46,7 @@ fn every_arena_is_walled_with_pillars_on_even_cells_and_crates_only_on_free_cell
     for size in SIZES {
         for seed in 0..8 {
             let starts = starts(size, 8);
-            let arena = Arena::generate(size, &starts, &mut Rng(seed));
+            let arena = Arena::generate(size, &starts, &mut Rng::new(seed));
             for cell in arena.cells() {
                 let (i, j) = cell;
                 let border = i == 0 || j == 0 || i == size - 1 || j == size - 1;
@@ -77,7 +77,7 @@ fn every_start_is_free_and_its_safe_zone_has_no_crate() {
                 assert!(!starts[..k].contains(start), "{start:?} once");
             }
             for seed in 0..4 {
-                let arena = Arena::generate(size, &starts, &mut Rng(seed));
+                let arena = Arena::generate(size, &starts, &mut Rng::new(seed));
                 for &start in &starts {
                     let zone = safe_zone(size, start);
                     assert!(zone.len() >= 3, "an L or a T: {zone:?}");
@@ -98,7 +98,7 @@ fn a_sapper_can_drop_its_first_bomb_where_it_starts_and_shelter_from_it() {
     for boosted in [false, true] {
         let range = Kit::start(boosted).range;
         for size in SIZES {
-            let arena = Arena::generate(size, &starts(size, 8), &mut Rng(3));
+            let arena = Arena::generate(size, &starts(size, 8), &mut Rng::new(3));
             for start in spawns(size) {
                 let zone = safe_zone(size, start);
                 let burnt = cross(&arena, start, range);
@@ -260,7 +260,7 @@ fn the_kit_takes_power_ups_up_to_what_a_sapper_holds_at_most() {
 
 #[test]
 fn every_power_up_is_drawn_and_the_bombs_and_range_the_most() {
-    let mut rng = Rng(11);
+    let mut rng = Rng::new(11);
     let mut counts = [0; 4];
     for _ in 0..4000 {
         let drawn = PowerUp::draw(&mut rng);
@@ -333,8 +333,8 @@ fn the_waves_grow_and_bring_tougher_mobs_later() {
 fn the_mobs_of_a_wave_come_far_from_the_sappers() {
     for size in SIZES {
         let starts = starts(size, 2);
-        let arena = Arena::generate(size, &starts, &mut Rng(5));
-        let cells = foe_cells(&arena, &starts, 6, &mut Rng(9));
+        let arena = Arena::generate(size, &starts, &mut Rng::new(5));
+        let cells = foe_cells(&arena, &starts, 6, &mut Rng::new(9));
         assert_eq!(cells.len(), 6);
         for (k, &cell) in cells.iter().enumerate() {
             assert!(!arena.tile(cell).is_solid());
@@ -351,7 +351,7 @@ fn the_mobs_of_a_wave_come_far_from_the_sappers() {
         .cells()
         .filter(|&cell| arena.tile(cell) == Tile::Open && cell.0 > 3)
         .collect();
-    let cells = foe_cells(&arena, &everywhere, 3, &mut Rng(1));
+    let cells = foe_cells(&arena, &everywhere, 3, &mut Rng::new(1));
     assert_eq!(cells.len(), 3);
     assert!(cells.iter().all(|cell| !everywhere.contains(cell)));
 }

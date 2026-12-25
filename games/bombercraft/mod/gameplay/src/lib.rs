@@ -803,7 +803,7 @@ impl Game for Bombercraft {
             },
             mode: Mode::Versus,
             arena: Arena::empty(size),
-            rng: common::Rng(0),
+            rng: common::Rng::new(0),
             sappers: Vec::new(),
             started: 0,
             bombs: Vec::new(),
@@ -883,7 +883,7 @@ impl Game for Bombercraft {
         self.mode = Mode::of(ctx.option(MODE), players.len());
         let size = common::size_of(ctx.option(ARENA), players.len());
         let boosted = ctx.option(START) == "boosted";
-        self.rng = common::Rng(terrain::seed() ^ ctx.now().rotate_left(17));
+        self.rng = common::Rng::new(terrain::seed() ^ ctx.now().rotate_left(17));
         let starts = common::starts(size, players.len());
         self.arena = Arena::generate(size, &starts, &mut self.rng);
         self.lay(ctx.host);

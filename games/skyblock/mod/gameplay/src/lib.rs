@@ -31,7 +31,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use common::challenges::{self, Done};
 use common::shop::{Deal, Tab, Upgrades, Ware, COIN, FORGE_COSTS, WARES};
 use common::timeline::{self, Event, Moment, HALF_FORGE, ORDERS_PER_ROUND, ORDER_OFFER, TRAVELLER};
-use common::{Draw, Mode, Row, LENGTH, TEAMS, TEAM_SIZE, TICKS_PER_SECOND};
+use common::{Mode, Rng, Row, LENGTH, TEAMS, TEAM_SIZE, TICKS_PER_SECOND};
 use life::OpenOrder;
 use rustcraft_minigame_kit::sidebar::clock;
 use rustcraft_minigame_kit::{
@@ -267,7 +267,7 @@ struct Skyblock {
     /// The cells the players placed a block in: its team, and the points it counted.
     placed: BTreeMap<[i32; 3], (usize, u32)>,
     /// The draw of the forges, seeded at the start of each round.
-    draw: Draw,
+    draw: Rng,
     /// The rounds played on this instance, which seed the draws.
     rounds: u64,
     /// The timeline of the round (`common::timeline`), the moments of it that came, the orders
@@ -434,7 +434,7 @@ impl Skyblock {
             // the flow formed cobblestone where lava was: none a player placed
             if now == blocks.cobblestone && side.last == blocks.lava {
                 side.formed += 1;
-                let ore = common::forged(side.upgrades.forge as usize, self.draw.below(100));
+                let ore = common::forged(side.upgrades.forge as usize, self.draw.below(100) as u32);
                 if ore > 0 {
                     side.forged += 1;
                     now = blocks.ores[ore];
@@ -864,7 +864,7 @@ impl Game for Skyblock {
             sides: Vec::new(),
             merchants: Vec::new(),
             placed: BTreeMap::new(),
-            draw: Draw::default(),
+            draw: Rng::new(0),
             rounds: 0,
             timeline: Vec::new(),
             fired: 0,
@@ -951,7 +951,7 @@ impl Game for Skyblock {
         self.tasks.clear();
         self.rescan_widening(None);
         self.rounds += 1;
-        self.draw = Draw(self.rounds.wrapping_mul(0x5851_F42D_4C95_7F2D) ^ ctx.now());
+        self.draw = Rng::new(self.rounds.wrapping_mul(0x5851_F42D_4C95_7F2D) ^ ctx.now());
         let secs = common::length_secs(ctx.option(LENGTH));
         self.timeline = timeline::timeline(secs);
         self.fired = 0;

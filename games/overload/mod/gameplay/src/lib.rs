@@ -252,7 +252,7 @@ impl Game for Overload {
             mode: Mode::Solo,
             pace: Pace::Normal,
             gear: Gear::Bellows,
-            rng: common::Rng(0),
+            rng: common::Rng::new(0),
             seats: Vec::new(),
             active: Vec::new(),
             level: 1,
@@ -307,7 +307,7 @@ impl Game for Overload {
         self.mode = Mode::of(players.len());
         self.pace = Pace::of(ctx.option(Pace::OPTION));
         self.gear = Gear::of(ctx.option(Gear::OPTION));
-        self.rng = common::Rng(terrain::seed() ^ ctx.now());
+        self.rng = common::Rng::new(terrain::seed() ^ ctx.now());
         self.level = 1;
         self.over = false;
         self.clear_crystals();

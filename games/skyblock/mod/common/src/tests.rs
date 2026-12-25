@@ -253,17 +253,17 @@ fn the_rows_of_the_forge_sum_to_a_hundred_and_rise_with_its_tier() {
 
 #[test]
 fn the_draw_of_a_round_is_the_same_for_the_same_seed() {
-    let (mut a, mut b, mut c) = (Draw(7), Draw(7), Draw(8));
-    let first: Vec<u32> = (0..32).map(|_| a.below(100)).collect();
-    let again: Vec<u32> = (0..32).map(|_| b.below(100)).collect();
-    let other: Vec<u32> = (0..32).map(|_| c.below(100)).collect();
+    let (mut a, mut b, mut c) = (Rng::new(7), Rng::new(7), Rng::new(8));
+    let first: Vec<i32> = (0..32).map(|_| a.below(100)).collect();
+    let again: Vec<i32> = (0..32).map(|_| b.below(100)).collect();
+    let other: Vec<i32> = (0..32).map(|_| c.below(100)).collect();
     assert_eq!(first, again);
     assert_ne!(first, other);
     assert!(first.iter().all(|&n| n < 100));
     // over many rolls the forge of tier IV gives about its share of diamonds
-    let mut draw = Draw(1);
+    let mut draw = Rng::new(1);
     let diamonds = (0..10_000)
-        .filter(|_| forged(4, draw.below(100)) == 6)
+        .filter(|_| forged(4, draw.below(100) as u32) == 6)
         .count();
     assert!((550..850).contains(&diamonds), "{diamonds}");
 }
@@ -564,7 +564,7 @@ fn the_orders_of_a_round_fit_their_time_and_the_last_is_worth_double() {
         assert!(n >= if s == 3 { 3 } else { 2 }, "stage {s}: {n}");
     }
     for seed in 0..200 {
-        let drawn = draw_orders(&mut Draw(seed));
+        let drawn = draw_orders(&mut Rng::new(seed));
         for (slot, id) in drawn.iter().enumerate() {
             let o = order(*id).unwrap();
             assert_eq!(o.stage, stage(slot as u8), "seed {seed}");
@@ -572,7 +572,7 @@ fn the_orders_of_a_round_fit_their_time_and_the_last_is_worth_double() {
         let unique: HashSet<u8> = drawn.iter().copied().collect();
         assert_eq!(unique.len(), drawn.len(), "never one twice");
     }
-    assert_eq!(draw_orders(&mut Draw(5)), draw_orders(&mut Draw(5)));
+    assert_eq!(draw_orders(&mut Rng::new(5)), draw_orders(&mut Rng::new(5)));
     assert!((0..LAST_ORDER).all(|s| order_points(s) < order_points(s + 1)));
     assert_eq!(order_points(LAST_ORDER), 2 * order_points(LAST_ORDER - 1));
 }
@@ -581,9 +581,9 @@ fn the_orders_of_a_round_fit_their_time_and_the_last_is_worth_double() {
 fn the_stars_fall_by_their_weights_and_the_traveller_sells_apart() {
     use timeline::{star, HALF_FORGE, STARS, TRAVELLER};
     let mut seen = [0u32; STARS.len()];
-    let mut draw = Draw(9);
+    let mut draw = Rng::new(9);
     for _ in 0..10_000 {
-        seen[star(draw.below(1000))] += 1;
+        seen[star(draw.below(1000) as u32)] += 1;
     }
     assert!(seen.iter().all(|&n| n > 0), "{seen:?}");
     assert!(seen[0] > seen[9] * 3, "coins far more often than diamonds");

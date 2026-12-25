@@ -8,6 +8,7 @@
 //! A plain library with no import of the game, tested natively: its tests check that every wall
 //! of every wave lets a player's box through, at every width of the platform.
 
+pub use rustcraft_habitants::rng::Rng;
 pub use rustcraft_minigame_kit::sidebar::lang;
 use serde::{Deserialize, Serialize};
 
@@ -465,28 +466,6 @@ impl Wall {
             x += 0.05;
         }
         false
-    }
-}
-
-/// A generator of numbers, for the holes and the traps of a game: the same seed, the same game.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Rng(pub u64);
-
-impl Rng {
-    pub fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut h = self.0;
-        h = (h ^ (h >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        h = (h ^ (h >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        h ^ (h >> 31)
-    }
-
-    /// A number in `0..n` (0 when `n` is 0 or less).
-    pub fn below(&mut self, n: i32) -> i32 {
-        if n <= 0 {
-            return 0;
-        }
-        (self.next_u64() % n as u64) as i32
     }
 }
 
@@ -1029,7 +1008,7 @@ mod tests {
         for players in 1..=8 {
             let half = half_width(players);
             for seed in 0..40 {
-                let mut rng = Rng(seed);
+                let mut rng = Rng::new(seed);
                 for round in 0..ROUNDS {
                     for index in 0..40 {
                         let wave = wave(index, round, players, half, &mut rng);
@@ -1083,7 +1062,7 @@ mod tests {
         for players in 1..=8 {
             let half = half_width(players);
             for seed in 0..40 {
-                let mut rng = Rng(seed);
+                let mut rng = Rng::new(seed);
                 for round in 0..ROUNDS {
                     for index in 0..40 {
                         let wave = wave(index, round, players, half, &mut rng);
@@ -1261,7 +1240,7 @@ mod tests {
         assert_eq!(traps[6], Some(Trap::DoubleBlade));
         assert_eq!(traps[9], Some(Trap::Bellows));
         assert_eq!(traps.iter().flatten().count(), 3);
-        let mut rng = Rng(3);
+        let mut rng = Rng::new(3);
         let mut ticks = 0;
         let mut at = Vec::new();
         for index in 0..13 {
@@ -1303,7 +1282,7 @@ mod tests {
         let mut kinds = std::collections::HashSet::new();
         let mut dirs = std::collections::HashSet::new();
         for seed in 0..20 {
-            let mut rng = Rng(seed);
+            let mut rng = Rng::new(seed);
             for index in 0..30 {
                 let wave = wave(index, 0, 2, 4, &mut rng);
                 kinds.insert(wave.warning.clone());
@@ -1344,8 +1323,8 @@ mod tests {
             assert!(kinds.contains(warning), "{warning}: {kinds:?}");
         }
         assert_eq!(dirs.len(), 2, "from both ends");
-        let mut a = Rng(9);
-        let mut b = Rng(9);
+        let mut a = Rng::new(9);
+        let mut b = Rng::new(9);
         assert_eq!(
             wave(7, 1, 2, 4, &mut a),
             wave(7, 1, 2, 4, &mut b),

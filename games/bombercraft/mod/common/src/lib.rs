@@ -15,6 +15,7 @@
 //! minute ([`shrink_order`]); and the arcade, alone or together against waves of mobs
 //! ([`wave`]), for points, until the clock runs out.
 
+pub use rustcraft_habitants::rng::Rng;
 pub use rustcraft_minigame_kit::sidebar::lang;
 use serde::{Deserialize, Serialize};
 
@@ -100,28 +101,6 @@ pub type Cell = (i32, i32);
 
 /// The four axes a blast follows.
 pub const AXES: [Cell; 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
-
-/// A small generator of numbers, kept in the game's state.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Rng(pub u64);
-
-impl Rng {
-    pub fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut h = self.0;
-        h = (h ^ (h >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        h = (h ^ (h >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        h ^ (h >> 31)
-    }
-
-    /// A number in `0..n` (0 when `n` is 0 or less).
-    pub fn below(&mut self, n: i32) -> i32 {
-        if n <= 0 {
-            return 0;
-        }
-        (self.next_u64() % n as u64) as i32
-    }
-}
 
 /// What a cell of the arena holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

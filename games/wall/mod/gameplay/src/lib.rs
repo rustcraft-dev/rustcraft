@@ -531,7 +531,7 @@ impl Game for TheWall {
             },
             mode: Mode::Solo,
             half: common::MAX_HALF_WIDTH,
-            rng: common::Rng(0),
+            rng: common::Rng::new(0),
             step: Step::Over,
             round: 0,
             played: 0,
@@ -568,7 +568,7 @@ impl Game for TheWall {
         let players = ctx.alive();
         self.mode = Mode::of(players.len());
         self.half = common::half_width(players.len());
-        self.rng = common::Rng(terrain::seed() ^ ctx.now());
+        self.rng = common::Rng::new(terrain::seed() ^ ctx.now());
         self.played = 0;
         self.lay_platform();
         self.runners = players

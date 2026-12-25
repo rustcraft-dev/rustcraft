@@ -645,7 +645,7 @@ impl Game for Floor {
             rocket: item(ROCKET_SHOVEL),
             mode: Mode::Duel,
             radius: common::FLOOR_RADIUS,
-            rng: common::Rng(0),
+            rng: common::Rng::new(0),
             step: Step::Over,
             round: 0,
             played: 0,
@@ -712,7 +712,7 @@ impl Game for Floor {
         let players = ctx.alive();
         self.mode = Mode::of(players.len());
         self.radius = common::radius_for(players.len());
-        self.rng = common::Rng(terrain::seed() ^ ctx.now());
+        self.rng = common::Rng::new(terrain::seed() ^ ctx.now());
         self.hazards = match ctx.option("hazards") {
             "colours" => [Hazard::Colours; 3],
             "walls" => [Hazard::Walls; 3],

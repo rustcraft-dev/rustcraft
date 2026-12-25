@@ -16,6 +16,7 @@
 
 use std::collections::HashMap;
 
+pub use rustcraft_habitants::rng::Rng;
 pub use rustcraft_minigame_kit::sidebar::lang;
 use serde::{Deserialize, Serialize};
 
@@ -676,20 +677,6 @@ pub fn pick(
         .collect();
     let from = if clear.is_empty() { &free } else { &clear };
     (!from.is_empty()).then(|| from[(roll % from.len() as u64) as usize])
-}
-
-/// A small generator of numbers, seeded by the round.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Rng(pub u64);
-
-impl Rng {
-    pub fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut h = self.0;
-        h = (h ^ (h >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        h = (h ^ (h >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        h ^ (h >> 31)
-    }
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -340,14 +340,14 @@ impl Skyblock {
         for t in 0..self.sides.len() {
             let island = common::island_of(t);
             let (a, b) = loop {
-                let a = self.draw.below(11) as i32 - 5;
-                let b = self.draw.below(11) as i32 - 5;
+                let a = self.draw.below(11) - 5;
+                let b = self.draw.below(11) - 5;
                 let [x, z] = island.at(a, b);
                 if island.holds(x, z) {
                     break (x, z);
                 }
             };
-            let (name, count, _) = STARS[timeline::star(self.draw.below(1000))];
+            let (name, count, _) = STARS[timeline::star(self.draw.below(1000) as u32)];
             let at = [a as f32 + 0.5, common::FEET_Y + STAR_HEIGHT, b as f32 + 0.5];
             world::drop_item(item(name), count, vec3(at));
         }

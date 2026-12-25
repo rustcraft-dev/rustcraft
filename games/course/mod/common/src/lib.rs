@@ -10,6 +10,7 @@
 //! A plain library with no import of the game, tested natively: its tests check that every jump
 //! of the course can be made with the player's physics (`shared::players::constants`).
 
+use rustcraft_habitants::rng::Rng;
 use rustcraft_minigame_kit::race::Track;
 
 pub mod pace;
@@ -189,28 +190,6 @@ impl Default for Course {
     }
 }
 
-/// A random generator of the lines (splitmix64): the same seed, the same course.
-struct Dice(u64);
-
-impl Dice {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    }
-
-    /// A number of `lo..=hi`.
-    fn range(&mut self, lo: i32, hi: i32) -> i32 {
-        lo + (self.next() % (hi - lo + 1) as u64) as i32
-    }
-
-    fn pick(&mut self, among: &[i32]) -> i32 {
-        among[(self.next() % among.len() as u64) as usize]
-    }
-}
-
 /// How a line of a section is drawn: the sides of its platforms, its gaps (the empty columns
 /// between two along x), how it rises and falls, and the widest gap it may leave before the
 /// checkpoint at its end.
@@ -264,20 +243,15 @@ pub const EXPERT_BRAKES: usize = 2;
 /// block aside, which a sprint held in the air overshoots (`sprint_overshoots`): the player lets
 /// go of the key, or aims a short jump. A sprint held straight ahead falls. None when the draw
 /// leads nowhere (the caller draws again).
-fn lay_expert(
-    a: &Platform,
-    b: &Platform,
-    section: usize,
-    dice: &mut Dice,
-) -> Option<Vec<Platform>> {
+fn lay_expert(a: &Platform, b: &Platform, section: usize, dice: &mut Rng) -> Option<Vec<Platform>> {
     const LAST_GAP: i32 = 3;
     let (low, high) = (a.y, a.y + 2);
     let z0 = a.centre.1;
     let long_gaps = (3, 3);
     // the hops after which a drop comes, apart, and none in the last ones
     let total = 40 / 4;
-    let first = dice.range(1, 3) as usize;
-    let second = first + dice.range(3, 4) as usize;
+    let first = dice.within(1, 3) as usize;
+    let second = first + dice.within(3, 4) as usize;
     let mut brakes = 0;
     let mut platforms: Vec<Platform> = Vec::new();
     let mut previous = *a;
@@ -306,7 +280,7 @@ fn lay_expert(
                 return None;
             }
             let dz = match aside.signum() {
-                0 => dice.pick(&[-1, 1]),
+                0 => *dice.pick(&[-1, 1]).unwrap(),
                 sign => -sign,
             };
             let platform = new(
@@ -327,16 +301,16 @@ fn lay_expert(
             } else if drop_next || previous.y <= low {
                 1
             } else {
-                dice.pick(&[0, 0, 0, 1])
+                *dice.pick(&[0, 0, 0, 1]).unwrap()
             };
-            let mut gap = dice.range(long_gaps.0, long_gaps.1).min(left - 2);
+            let mut gap = dice.within(long_gaps.0, long_gaps.1).min(left - 2);
             if rise > 0 {
                 gap = gap.min(2);
             }
             // a block aside: off the row, or back onto it
             let to = match aside {
-                0 => dice.pick(&[-EXPERT_ASIDE, EXPERT_ASIDE]),
-                _ => dice.pick(&[0, 0, aside]),
+                0 => *dice.pick(&[-EXPERT_ASIDE, EXPERT_ASIDE]).unwrap(),
+                _ => *dice.pick(&[0, 0, aside]).unwrap(),
             };
             let mut platform = new(
                 previous.centre.0 + previous.half + 1 + gap,
@@ -373,13 +347,13 @@ fn lay_line(
     section: usize,
     line: Line,
     side: i32,
-    dice: &mut Dice,
+    dice: &mut Rng,
 ) -> Option<Vec<Platform>> {
     if line == Line::Expert {
         return lay_expert(a, b, section, dice);
     }
     let style = style(section, line);
-    let (amp, waves) = (dice.range(10, 13), dice.range(2, 3));
+    let (amp, waves) = (dice.within(10, 13), dice.within(2, 3));
     let (low, high) = (a.y, a.y + 2);
     let z0 = a.centre.1;
     let cell = match line {
@@ -396,13 +370,13 @@ fn lay_line(
         if left < 3 {
             return None;
         }
-        let mut size = dice.pick(style.sizes);
+        let mut size = *dice.pick(style.sizes).unwrap();
         if left < size + 2 {
             size = 1;
         }
         let half = size / 2;
-        let mut gap = dice.range(style.gaps.0, style.gaps.1).min(left - size - 1);
-        let rise = dice.pick(style.rises);
+        let mut gap = dice.within(style.gaps.0, style.gaps.1).min(left - size - 1);
+        let rise = *dice.pick(style.rises).unwrap();
         // how far aside from the checkpoints' row: the normal line winds out and back in waves,
         // in close by its end, three blocks aside a jump at most
         let from = previous.centre.1 - z0;
@@ -423,7 +397,7 @@ fn lay_line(
                     stepped
                 }
             }
-            Line::Expert => dice.pick(&[-1, 0, 0, 1]),
+            Line::Expert => *dice.pick(&[-1, 0, 0, 1]).unwrap(),
         };
         // whether the platform may come a block nearer the previous one aside
         let nearer = |z: i32| {
@@ -487,7 +461,7 @@ impl Course {
                 let laid = (0..256)
                     .find_map(|attempt: u64| {
                         let seed = (section as u64) << 16 | attempt << 1;
-                        let mut dice = Dice(seed | index as u64);
+                        let mut dice = Rng::new(seed | index as u64);
                         lay_line(&a, &b, section, line, side, &mut dice)
                     })
                     .expect("a line to the checkpoint");

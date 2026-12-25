@@ -10,6 +10,7 @@
 //! stratum of every seed lets a diver through, that the ceiling never reaches the bottom, and
 //! the combo, the medals and the rankings.
 
+pub use rustcraft_habitants::rng::Rng;
 pub use rustcraft_minigame_kit::sidebar::lang;
 use serde::{Deserialize, Serialize};
 
@@ -178,33 +179,6 @@ pub fn depth(y: f32) -> i32 {
 /// Whether feet at `feet` stand at the bottom: inside the shaft, on its floor.
 pub fn at_bottom(feet: [f32; 3]) -> bool {
     feet[1] < (BOTTOM_Y + 1) as f32 + 0.5 && inside(feet[0].floor() as i32, feet[2].floor() as i32)
-}
-
-/// A generator of numbers, for the strata of a round: the same seed, the same shaft.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Rng(pub u64);
-
-impl Rng {
-    pub fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut h = self.0;
-        h = (h ^ (h >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        h = (h ^ (h >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        h ^ (h >> 31)
-    }
-
-    /// A number in `0..n` (0 when `n` is 0 or less).
-    pub fn below(&mut self, n: i32) -> i32 {
-        if n <= 0 {
-            return 0;
-        }
-        (self.next_u64() % n as u64) as i32
-    }
-
-    /// A number in `lo..=hi`.
-    pub fn within(&mut self, lo: i32, hi: i32) -> i32 {
-        lo + self.below(hi - lo + 1)
-    }
 }
 
 /// What a stratum holds in a cell.
@@ -527,7 +501,7 @@ fn build(kind: Kind, y: i32, depth: f32, rng: &mut Rng, layout: &mut Layout) -> 
 /// The strata of the round of `seed`, from `FIRST_DROP` under the lid down to `LAST_ROOM` over
 /// the bottom, `GAP_MIN` to `GAP_MAX` apart.
 pub fn layout(seed: u64) -> Layout {
-    let mut rng = Rng(seed);
+    let mut rng = Rng::new(seed);
     let mut layout = Layout::default();
     let mut kinds: Vec<Kind> = Vec::new();
     let mut y = RIM_Y - FIRST_DROP;

@@ -7,6 +7,7 @@
 //! the waiting room): how good their hands are, and how many of them go at one person at a time
 //! ([`may_engage`], which [`pick_target`] and [`keep_target`] follow).
 
+use rustcraft_habitants::rng::Rng;
 use rustcraft_modapi::bots::{standing, Orders};
 use rustcraft_modapi::{world, BlockPos, PlayerId, Vec3, AIR};
 use serde::{Deserialize, Serialize};
@@ -135,10 +136,7 @@ impl Difficulty {
 /// A number from `seed`, the same for the same seed (splitmix64): to vary the bots without a
 /// state.
 pub fn noise(seed: u64) -> u64 {
-    let mut z = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^ (z >> 31)
+    Rng::new(seed).next_u64()
 }
 
 /// A number in `0.0..1.0` from `seed`.

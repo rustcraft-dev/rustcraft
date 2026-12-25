@@ -18,7 +18,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::Draw;
+use crate::Rng;
 
 /// The length the timeline is written for, in seconds.
 pub const BASE_SECS: u64 = 15 * 60;
@@ -207,7 +207,7 @@ pub fn order_points(slot: u8) -> u32 {
 }
 
 /// The orders of a round, one per slot, drawn among those of its stage, never one twice.
-pub fn draw_orders(draw: &mut Draw) -> [u8; ORDERS_PER_ROUND] {
+pub fn draw_orders(draw: &mut Rng) -> [u8; ORDERS_PER_ROUND] {
     let mut chosen = [0u8; ORDERS_PER_ROUND];
     for slot in 0..ORDERS_PER_ROUND {
         let pool: Vec<u8> = ORDERS
@@ -215,7 +215,7 @@ pub fn draw_orders(draw: &mut Draw) -> [u8; ORDERS_PER_ROUND] {
             .filter(|o| o.stage == stage(slot as u8) && !chosen.contains(&o.id))
             .map(|o| o.id)
             .collect();
-        chosen[slot] = pool[draw.below(pool.len() as u32) as usize];
+        chosen[slot] = pool[draw.index(pool.len())];
     }
     chosen
 }

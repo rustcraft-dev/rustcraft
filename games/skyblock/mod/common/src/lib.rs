@@ -14,6 +14,7 @@
 
 use std::collections::BTreeMap;
 
+pub use rustcraft_habitants::rng::Rng;
 pub use rustcraft_minigame_kit::sidebar::lang;
 use serde::{Deserialize, Serialize};
 
@@ -779,26 +780,6 @@ pub fn generator_yield(block: &str, level: u32) -> Option<(&'static str, u32)> {
         _ => return None,
     };
     (level >= needs).then_some((item, 1))
-}
-
-/// A small random draw of the round (SplitMix64), seeded when it starts: the same seed draws the
-/// same ores.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Draw(pub u64);
-
-impl Draw {
-    pub fn roll(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    }
-
-    /// A number below `n`.
-    pub fn below(&mut self, n: u32) -> u32 {
-        (self.roll() % u64::from(n.max(1))) as u32
-    }
 }
 
 /// The points a block is worth to the island level when a player of its team places it in its

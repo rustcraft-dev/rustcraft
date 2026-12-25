@@ -7,6 +7,7 @@
 //!
 //! A plain library with no import of the game, tested natively.
 
+pub use rustcraft_habitants::rng::Rng;
 pub use rustcraft_minigame_kit::sidebar::lang;
 use serde::{Deserialize, Serialize};
 
@@ -197,28 +198,6 @@ const TICKS_PER_SECOND: u64 = 20;
 /// third of the round, the second at two thirds; the last one stays.
 pub fn collapse_ticks(mode: Mode, index: usize) -> Option<u64> {
     (index + 1 < FLOORS.len()).then(|| mode.cap_secs() * TICKS_PER_SECOND * (index as u64 + 1) / 3)
-}
-
-/// A generator of numbers, for the hazards and their places: the same seed, the same game.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Rng(pub u64);
-
-impl Rng {
-    pub fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut h = self.0;
-        h = (h ^ (h >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        h = (h ^ (h >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        h ^ (h >> 31)
-    }
-
-    /// A number in `0..n` (0 when `n` is 0 or less).
-    pub fn below(&mut self, n: i32) -> i32 {
-        if n <= 0 {
-            return 0;
-        }
-        (self.next_u64() % n as u64) as i32
-    }
 }
 
 /// The second hazard of a round, besides the snow that crumbles under the feet.
@@ -786,7 +765,7 @@ mod tests {
     fn each_round_draws_its_hazard_and_its_modifier() {
         let mut orders = Vec::new();
         for seed in 0..60 {
-            let mut rng = Rng(seed);
+            let mut rng = Rng::new(seed);
             let order = hazards(&mut rng);
             for hazard in Hazard::ALL {
                 assert!(order.contains(&hazard), "each once: {order:?}");
@@ -822,7 +801,7 @@ mod tests {
     fn a_wall_sweeps_a_floor_and_pushes_who_it_catches_but_through_its_hole() {
         let radius = 8;
         for seed in 0..50 {
-            let gap = Sweep::random_gap(&mut Rng(seed), radius);
+            let gap = Sweep::random_gap(&mut Rng::new(seed), radius);
             // the whole hole is over the floor where the wall meets the middle
             assert!(gap > -radius && gap + WALL_GAP - 1 < radius, "{gap}");
         }

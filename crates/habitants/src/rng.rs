@@ -2,9 +2,11 @@
 //! seeds, the same on every machine and every target. No float function but `+ - * /` touches
 //! what is persisted, so the personas come out bit for bit the same everywhere.
 
+use serde::{Deserialize, Serialize};
+
 /// A deterministic generator of numbers, SplitMix64. Cheap to make: make one per decision from a
 /// seed mixed with what the decision is about ([`mix`]).
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rng {
     state: u64,
 }
@@ -47,6 +49,16 @@ impl Rng {
         } else {
             (self.next_u64() % len as u64) as usize
         }
+    }
+
+    /// A number in `0..n` (0 when `n` is 0 or less).
+    pub fn below(&mut self, n: i32) -> i32 {
+        self.index(n.max(0) as usize) as i32
+    }
+
+    /// A number in `low..=high` (`low` when `high < low`).
+    pub fn within(&mut self, low: i32, high: i32) -> i32 {
+        low + self.below(high - low + 1)
     }
 
     /// True with the probability `p`.
