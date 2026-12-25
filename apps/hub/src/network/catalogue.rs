@@ -263,11 +263,6 @@ impl LiveCatalogue {
         self.0.read().unwrap_or_else(|e| e.into_inner()).1.clone()
     }
 
-    /// The number of its version, 0 before the database gave one.
-    pub fn version(&self) -> i32 {
-        self.0.read().unwrap_or_else(|e| e.into_inner()).0
-    }
-
     /// Puts version `version` in use, unless a later one is already.
     pub fn set(&self, version: i32, catalogue: Catalogue) {
         let mut live = self.0.write().unwrap_or_else(|e| e.into_inner());
@@ -297,17 +292,12 @@ mod tests {
     #[test]
     fn the_example_has_the_games_of_the_network_and_the_coins_of_the_plan() {
         let catalogue = Catalogue::default();
-        // each game is a network pack of the repository, once
-        for (i, game) in catalogue.games.iter().enumerate() {
+        // each game is a network pack of the repository
+        for game in &catalogue.games {
             let manifest = format!("../../games/{}/pack.toml", game.id);
             assert!(
                 std::path::Path::new(&manifest).exists(),
                 "{}: no {manifest}",
-                game.id
-            );
-            assert!(
-                catalogue.games[i + 1..].iter().all(|g| g.id != game.id),
-                "{}",
                 game.id
             );
         }

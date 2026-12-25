@@ -34,7 +34,7 @@ use rustcraft_protocol::api::{
     ErrorCode, LobbyPending, MemberRole, NetworkGame, NetworkGameInfo, NetworkLobby, NetworkPlace,
     RealmAddress, RealmKind, RealmMember, RealmSettings, StartRealmResponse,
 };
-use sqlx::{PgPool, Postgres, Transaction};
+use sqlx::{PgExecutor, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::{
@@ -261,7 +261,7 @@ pub struct Slept {
 /// Puts the lobby to sleep at once for `admin`: every lobby starting or running stops, as the
 /// monitor stops one after its time without a player. With players in them, only when `force`
 /// (they are disconnected; the next player who comes wakes a lobby again). Audited
-/// `network_lobby_slept` when one stopped.
+/// `network_lobby_slept` when one was told to stop, those the agent failed to stop included.
 pub async fn sleep_lobby(state: &AppState, admin: &Actor, force: bool) -> Result<Slept, AppError> {
     let lobbies: Vec<(Uuid, i32)> = sqlx::query_as(
         "SELECT id, players FROM realms \
@@ -281,13 +281,17 @@ pub async fn sleep_lobby(state: &AppState, admin: &Actor, force: bool) -> Result
         ));
     }
     let mut stopped = Vec::new();
+    let mut failed = None;
     for &(id, _) in &lobbies {
         // asleep by an admin's hand, not for its time without a player
         sqlx::query("UPDATE realms SET idle_stopped_after = NULL WHERE id = $1")
             .bind(id)
             .execute(&state.db)
             .await?;
-        realms::stop(state, id, None).await?;
+        // one the agent does not stop now stays `stopping`, and the monitor stops it later
+        if let Err(error) = realms::stop(state, id, None).await {
+            failed = failed.or(Some(error));
+        }
         stopped.push(id);
     }
     if !stopped.is_empty() {
@@ -302,7 +306,10 @@ pub async fn sleep_lobby(state: &AppState, admin: &Actor, force: bool) -> Result
             )
             .await?;
     }
-    Ok(Slept { stopped, players })
+    match failed {
+        Some(error) => Err(error),
+        None => Ok(Slept { stopped, players }),
+    }
 }
 
 /// The games that have instances starting or running, with their players, by id.
@@ -393,6 +400,21 @@ pub(crate) async fn check_account(db: &PgPool, account: Uuid) -> Result<(), AppE
         return Err(AppError::new(
             ErrorCode::NotFound,
             "No active account has that id.",
+        ));
+    }
+    Ok(())
+}
+
+/// Fails unless `account` is an account of the hub, whatever its state.
+pub(crate) async fn check_known(db: impl PgExecutor<'_>, account: Uuid) -> Result<(), AppError> {
+    let known: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1)")
+        .bind(account)
+        .fetch_one(db)
+        .await?;
+    if !known {
+        return Err(AppError::new(
+            ErrorCode::NotFound,
+            "No account has that id.",
         ));
     }
     Ok(())

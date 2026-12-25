@@ -69,16 +69,7 @@ pub async fn report(db: &PgPool, realm: Uuid, request: &ReportRequest) -> Result
         ));
     }
     super::check_account(db, request.reporter).await?;
-    let reported: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1)")
-        .bind(request.reported)
-        .fetch_one(db)
-        .await?;
-    if !reported {
-        return Err(AppError::new(
-            ErrorCode::NotFound,
-            "No account has that id.",
-        ));
-    }
+    super::check_known(db, request.reported).await?;
     let mut tx = db.begin().await?;
     // one report at a time per reporter, so that the count holds
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 7))")

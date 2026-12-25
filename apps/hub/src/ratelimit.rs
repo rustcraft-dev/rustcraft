@@ -175,14 +175,14 @@ fn seconds(wait: time::Duration) -> u64 {
 }
 
 /// Counts events per key over a sliding window.
-struct SlidingWindow<K> {
+pub(crate) struct SlidingWindow<K> {
     limit: usize,
     window: Duration,
     hits: HashMap<K, VecDeque<Instant>>,
 }
 
 impl<K: Hash + Eq> SlidingWindow<K> {
-    fn new(limit: usize, window: Duration) -> Self {
+    pub(crate) fn new(limit: usize, window: Duration) -> Self {
         Self {
             limit,
             window,
@@ -191,7 +191,7 @@ impl<K: Hash + Eq> SlidingWindow<K> {
     }
 
     /// How long to wait when `key` has reached the limit at `now`.
-    fn retry_after(&mut self, key: &K, now: Instant) -> Option<Duration> {
+    pub(crate) fn retry_after(&mut self, key: &K, now: Instant) -> Option<Duration> {
         let hits = self.hits.get_mut(key)?;
         while hits
             .front()
@@ -203,7 +203,7 @@ impl<K: Hash + Eq> SlidingWindow<K> {
             .then(|| (hits[hits.len() - self.limit] + self.window).saturating_duration_since(now))
     }
 
-    fn record(&mut self, key: K, now: Instant) {
+    pub(crate) fn record(&mut self, key: K, now: Instant) {
         self.hits.entry(key).or_default().push_back(now);
     }
 
@@ -228,7 +228,7 @@ impl<K: Hash + Eq> SlidingWindow<K> {
     }
 
     /// Drops the keys with no event left in the window.
-    fn prune(&mut self, now: Instant) {
+    pub(crate) fn prune(&mut self, now: Instant) {
         let window = self.window;
         self.hits.retain(|_, hits| {
             hits.back()

@@ -7,11 +7,16 @@ use axum::{
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use rand::{rand_core::UnwrapErr, rngs::SysRng, Rng};
-use rustcraft_protocol::{api::ErrorCode, telemetry::TELEMETRY_HEADER, REALM_AUTH_SCHEME};
+use rustcraft_protocol::{api::ErrorCode, telemetry::TELEMETRY_HEADER};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use crate::{error::AppError, realms::token_hash, sessions::Session, AppState};
+use crate::{
+    error::AppError,
+    realms::{realm_token, token_hash},
+    sessions::Session,
+    AppState,
+};
 
 /// A new installation key: 32 random bytes, base64url, and the SHA-256 the hub keeps of it.
 pub fn new_key() -> (String, [u8; 32]) {
@@ -93,14 +98,7 @@ impl FromRequestParts<AppState> for ServerRealm {
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, AppError> {
         let unauthorized =
             || AppError::new(ErrorCode::Unauthorized, "This is not a realm's token.");
-        let token = parts
-            .headers
-            .get(AUTHORIZATION)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.strip_prefix(REALM_AUTH_SCHEME))
-            .and_then(|value| value.strip_prefix(' '))
-            .and_then(|token| URL_SAFE_NO_PAD.decode(token.trim()).ok())
-            .ok_or_else(unauthorized)?;
+        let token = realm_token(&parts.headers).ok_or_else(unauthorized)?;
         let found: Option<(Uuid, Option<String>)> = sqlx::query_as(
             "SELECT id, game FROM realms \
              WHERE token_hash = $1 AND state IN ('starting', 'running')",

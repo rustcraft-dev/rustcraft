@@ -294,18 +294,16 @@ pub async fn profile(
     account: Uuid,
 ) -> Result<NetworkProfile, sqlx::Error> {
     let games: Vec<String> = catalogue.games.iter().map(|game| game.id.clone()).collect();
-    let games = &games[..];
     let mut conn = db.acquire().await?;
     let looks = workshop::looks(&mut conn, &[account])
         .await?
         .remove(&account)
         .unwrap_or_default();
-    drop(conn);
     let totals: Option<(i64, i32, i32, i64)> = sqlx::query_as(
         "SELECT coins, played, wins, xp FROM network_profiles WHERE account_id = $1",
     )
     .bind(account)
-    .fetch_optional(db)
+    .fetch_optional(&mut *conn)
     .await?;
     let Some((coins, played, wins, xp)) = totals else {
         return Ok(NetworkProfile {
@@ -320,11 +318,9 @@ pub async fn profile(
     )
     .bind(account)
     .bind(games)
-    .fetch_all(db)
+    .fetch_all(&mut *conn)
     .await?;
-    let mut conn = db.acquire().await?;
     let cosmetics = workshop::owned_by(&mut conn, account, u64::try_from(xp).unwrap_or(0)).await?;
-    drop(conn);
     let count = |n: i32| u32::try_from(n).unwrap_or(0);
     Ok(NetworkProfile {
         coins: u64::try_from(coins).unwrap_or(0),

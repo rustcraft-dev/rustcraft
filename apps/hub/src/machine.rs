@@ -118,13 +118,13 @@ struct HostNow {
 
 #[derive(Deserialize)]
 struct HostCounters {
-    memory: Option<MemoryCounters>,
+    memory: Option<Capacity>,
     #[serde(default)]
     network: Option<NetworkCounters>,
 }
 
 #[derive(Deserialize)]
-struct MemoryCounters {
+struct Capacity {
     total: u64,
     available: u64,
 }
@@ -170,21 +170,9 @@ struct OverviewHealth {
 
 #[derive(Deserialize)]
 struct HostHealth {
-    disk: Option<DiskHealth>,
+    disk: Option<Capacity>,
     #[serde(default)]
-    memory: Option<MemoryHealth>,
-}
-
-#[derive(Deserialize)]
-struct MemoryHealth {
-    total: u64,
-    available: u64,
-}
-
-#[derive(Deserialize)]
-struct DiskHealth {
-    total: u64,
-    available: u64,
+    memory: Option<Capacity>,
 }
 
 #[derive(Deserialize)]

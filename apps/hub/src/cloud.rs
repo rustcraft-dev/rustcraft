@@ -10,7 +10,7 @@
 //! the player settles (`force`).
 
 use std::{
-    collections::{HashMap, HashSet, VecDeque},
+    collections::HashSet,
     path::{Path, PathBuf},
     sync::Mutex,
     time::{Duration, Instant},
@@ -37,7 +37,7 @@ use rustcraft_protocol::{
 };
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use sqlx::{PgConnection, PgPool};
+use sqlx::{PgConnection, PgExecutor, PgPool};
 use time::OffsetDateTime;
 use tokio::io::AsyncWriteExt;
 use tower::ServiceExt;
@@ -47,6 +47,7 @@ use uuid::Uuid;
 use crate::{
     admin_web::ApiQuery,
     error::AppError,
+    ratelimit::SlidingWindow,
     sessions::{GameVersion, Session},
     AppState,
 };
@@ -88,22 +89,24 @@ impl Default for Limits {
 }
 
 /// The cloud's share of the hub's state.
-#[derive(Default)]
 pub struct Cloud {
     /// Where the archives are kept (`--cloud-dir`); without it, the hub keeps no world.
     pub dir: Option<PathBuf>,
     limits: Mutex<Limits>,
     /// The recent uploads of each account.
-    uploads: Mutex<HashMap<Uuid, VecDeque<Instant>>>,
+    uploads: Mutex<SlidingWindow<Uuid>>,
     /// The accounts uploading now: one upload at a time each.
     in_flight: Mutex<HashSet<Uuid>>,
 }
 
 impl Cloud {
     pub fn new(dir: Option<PathBuf>) -> Self {
+        let limits = Limits::default();
         Self {
             dir,
-            ..Default::default()
+            limits: Mutex::new(limits),
+            uploads: Mutex::new(SlidingWindow::new(limits.uploads, limits.window)),
+            in_flight: Mutex::default(),
         }
     }
 
@@ -114,6 +117,7 @@ impl Cloud {
     /// Changes the limits: for the tests.
     pub fn set_limits(&self, limits: Limits) {
         *self.limits.lock().unwrap() = limits;
+        *self.uploads.lock().unwrap() = SlidingWindow::new(limits.uploads, limits.window);
     }
 
     pub fn dir(&self) -> Result<&Path, AppError> {
@@ -126,29 +130,16 @@ impl Cloud {
 
     /// Counts an upload of `account` at `now`, or refuses it past the limit.
     fn count_upload(&self, account: Uuid, now: Instant) -> Result<(), AppError> {
-        let limits = self.limits();
         let mut uploads = self.uploads.lock().unwrap();
-        uploads.retain(|_, hits| {
-            hits.back()
-                .is_some_and(|&t| now.saturating_duration_since(t) < limits.window)
-        });
-        let hits = uploads.entry(account).or_default();
-        while hits
-            .front()
-            .is_some_and(|&t| now.saturating_duration_since(t) >= limits.window)
-        {
-            hits.pop_front();
-        }
-        if hits.len() >= limits.uploads {
-            let wait =
-                (hits[hits.len() - limits.uploads] + limits.window).saturating_duration_since(now);
+        uploads.prune(now);
+        if let Some(wait) = uploads.retry_after(&account, now) {
             return Err(AppError::new(
                 ErrorCode::RateLimited,
                 "You uploaded many worlds in a short time. Try again later.",
             )
             .retry_after(wait.as_secs().max(1)));
         }
-        hits.push_back(now);
+        uploads.record(account, now);
         Ok(())
     }
 
@@ -472,12 +463,6 @@ pub fn upload_allowed(kept: Option<i64>, base: Option<u64>, force: bool) -> bool
     force || kept.map(unsigned) == base
 }
 
-/// The bytes the account's archives would take once `world` holds `new` bytes and its backup the
-/// archive it holds now: `others` for the other worlds, and the archive now, if any.
-pub fn total_after_upload(others: u64, current: Option<u64>, new: u64) -> u64 {
-    others + current.unwrap_or(0) + new
-}
-
 /// `PUT /v1/cloud/worlds/{id}?name=…&base=…`, the archive as the body.
 async fn upload(
     State(state): State<AppState>,
@@ -552,7 +537,7 @@ async fn upload(
 
 /// Refuses a new world past the most worlds of an account.
 async fn check_count(
-    db: &PgPool,
+    db: impl PgExecutor<'_>,
     account: Uuid,
     world: Uuid,
     limits: Limits,
@@ -672,14 +657,8 @@ async fn place(
     if !upload_allowed(current.map(|row| row.3), query.base, query.force) {
         return Err(conflict(current.map_or(0, |row| row.3)));
     }
-    if current.is_none() && rows.len() as u64 >= u64::from(limits.max_worlds) {
-        return Err(AppError::new(
-            ErrorCode::QuotaReached,
-            format!(
-                "The cloud keeps {} worlds at most. Delete one first.",
-                limits.max_worlds
-            ),
-        ));
+    if current.is_none() {
+        check_count(&mut *tx, account, world, limits).await?;
     }
     // the same archive again: nothing to keep, and the backup stays
     if let Some(row) = current.filter(|row| row.4 == fingerprint) {
@@ -697,7 +676,8 @@ async fn place(
         .filter(|row| row.0 != world)
         .map(|row| unsigned(row.1) + row.2.map_or(0, unsigned))
         .sum();
-    let total = total_after_upload(others, current.map(|row| unsigned(row.1)), size);
+    // the archive kept now becomes the backup
+    let total = others + current.map_or(0, |row| unsigned(row.1)) + size;
     if total > limits.max_total_bytes {
         return Err(AppError::new(
             ErrorCode::QuotaReached,
@@ -763,13 +743,6 @@ mod tests {
         // the player chose this copy
         assert!(upload_allowed(Some(3), Some(2), true));
         assert!(upload_allowed(Some(3), None, true));
-    }
-
-    #[test]
-    fn the_archive_replaced_counts_as_the_backup() {
-        let first = total_after_upload(100, None, 10);
-        let again = total_after_upload(100, Some(10), 10);
-        assert!(again > first, "the backup takes room too");
     }
 
     #[test]

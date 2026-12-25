@@ -28,6 +28,7 @@ use crate::{error::AppError, ratelimit::RealmStartLimiter, AppState};
 use agent::{failure, RealmAgent};
 use probe::StatusProbe;
 
+pub(crate) use routes::realm_token;
 pub use routes::routes;
 
 /// The advisory lock under which a start counts the running worlds and takes a slot.

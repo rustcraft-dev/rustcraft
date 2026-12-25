@@ -194,16 +194,7 @@ pub async fn workshop(
     action: &WorkshopAction,
 ) -> Result<WorkshopView, AppError> {
     let mut tx = db.begin().await?;
-    let known: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1)")
-        .bind(account)
-        .fetch_one(&mut *tx)
-        .await?;
-    if !known {
-        return Err(AppError::new(
-            ErrorCode::NotFound,
-            "No account has that id.",
-        ));
-    }
+    super::check_known(&mut *tx, account).await?;
     let refused = act(&mut tx, account, action).await?;
     let view = view(&mut tx, account).await?;
     tx.commit().await?;

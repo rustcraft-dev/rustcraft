@@ -727,13 +727,13 @@ async fn accept(
         .execute(&mut **tx)
         .await?;
     let name = name_of(tx, account).await?;
-    for member in members(tx, party).await? {
+    let members = members(tx, party).await?;
+    for member in &members {
         if member.account != account {
             notify(tx, member.account, &chat("party.joined", &[&name])).await?;
         }
     }
-    let leader = members(tx, party)
-        .await?
+    let leader = members
         .into_iter()
         .find(|member| member.leader)
         .map_or(inviter_name, |member| member.name);

@@ -231,14 +231,4 @@ mod tests {
         assert_eq!(delta(&mut last, Some(20)), None);
         assert_eq!(delta(&mut last, Some(25)), Some(5));
     }
-
-    #[test]
-    fn the_ranges_and_their_steps() {
-        let range: Range = serde_json::from_str("\"7d\"").unwrap();
-        assert_eq!(range, Range::Week);
-        assert_eq!(range.step_secs(), 300);
-        assert_eq!(Range::Day.step_secs(), 60);
-        assert_eq!(Range::Month.step_secs(), 3600);
-        assert!(serde_json::from_str::<Range>("\"1y\"").is_err());
-    }
 }

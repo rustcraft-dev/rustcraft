@@ -380,7 +380,7 @@ fn same_bytes(a: &[u8], b: &[u8]) -> bool {
 const PLAYERS_TOLD: usize = 256;
 
 /// The realm token of `headers`, decoded; none when there is none or it is not base64.
-fn realm_token(headers: &HeaderMap) -> Option<Vec<u8>> {
+pub(crate) fn realm_token(headers: &HeaderMap) -> Option<Vec<u8>> {
     headers
         .get(AUTHORIZATION)
         .and_then(|value| value.to_str().ok())

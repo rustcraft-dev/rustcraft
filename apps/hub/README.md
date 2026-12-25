@@ -374,7 +374,7 @@ commands still can.
   lobby starting or running stops now, as the monitor stops one after its time without a player.
   With players in it, 400 `invalid_request` ("The lobby has 2 players: confirm…") unless
   `force`, which disconnects them; the next player who comes wakes a lobby again. Audited
-  `network_lobby_slept` (`realm_ids`, `players`) when one stopped. The overview says who woke the
+  `network_lobby_slept` (`realm_ids`, `players`) when one was told to stop. The overview says who woke the
   lobby (`lobby.woken_by`, from `network_lobby_woken`) or put it to sleep (`lobby.slept_by`).
 - **The queue** (`queue` of the overview): the game instances that wait for players (`phase`
   waiting or none) with their players, what their round needs (`min_players`) and since when the

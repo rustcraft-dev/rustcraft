@@ -249,7 +249,6 @@ async fn a_draft_is_checked_published_and_rolled_back() {
     assert_eq!(published["author"], "admin:Sam");
     let live = hub.state.realms.games.get();
     assert_eq!(live.game("arena").unwrap().name, "The Big Cage");
-    assert_eq!(hub.state.realms.games.version(), 2);
     let audit = audited(&hub, "network_config_published").await;
     assert_eq!(audit.len(), 1);
     assert_eq!(audit[0]["version"], 2);

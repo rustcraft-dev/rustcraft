@@ -31,16 +31,7 @@ pub async fn save(
         .ok_or_else(|| AppError::new(ErrorCode::InvalidRequest, "Not a ghost."))?;
     let time_ms = i64::try_from(upload.time_ms)
         .map_err(|_| AppError::new(ErrorCode::InvalidRequest, "Not a time."))?;
-    let known: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1)")
-        .bind(account)
-        .fetch_one(db)
-        .await?;
-    if !known {
-        return Err(AppError::new(
-            ErrorCode::NotFound,
-            "No account has that id.",
-        ));
-    }
+    super::check_known(db, account).await?;
     // a run as fast as the best kept does not replace it
     let best = sqlx::query(
         "INSERT INTO network_ghosts (game, course, account_id, time_ms, data) \

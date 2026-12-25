@@ -4,7 +4,7 @@
 mod common;
 
 use common::{answer, new_account, realm_call, staff_cookie as new_staff, TestHub, PEER};
-use rustcraft_agent_protocol::Request;
+use rustcraft_agent_protocol::{Request, Response};
 use rustcraft_hub::{config::RoleArg, network::waits};
 use serde_json::{json, Value};
 use time::OffsetDateTime;
@@ -394,4 +394,31 @@ async fn the_habitants_page_lists_who_runs_where_and_an_admin_sets_them() {
     assert_eq!(policy["enabled"], false);
     assert_eq!(policy["population_factor"], 0.5);
     assert_eq!(policy["excluded"], json!([persona.id]));
+}
+
+#[tokio::test]
+async fn a_lobby_the_agent_fails_to_stop_is_audited_all_the_same() {
+    let hub = TestHub::start().await;
+    let admin = new_staff(&hub, "Ada", RoleArg::Admin).await;
+    let lobby = running_lobby(&hub, 1).await;
+    *hub.agent.stop_answer.lock().unwrap() = Some(Response::Failed {
+        error: "no answer".into(),
+    });
+    let (status, _) = admin_call(
+        &hub,
+        "POST",
+        "/v1/admin/network/lobby/sleep",
+        &admin,
+        Some(json!({"force": true})),
+    )
+    .await;
+    assert_eq!(status, 500);
+    let audit: Vec<(String, Value)> =
+        sqlx::query_as("SELECT actor, details FROM audit_log WHERE action = 'network_lobby_slept'")
+            .fetch_all(&hub.state.db)
+            .await
+            .unwrap();
+    assert_eq!(audit.len(), 1);
+    assert_eq!(audit[0].0, "admin:Ada");
+    assert_eq!(audit[0].1["realm_ids"], json!([lobby.to_string()]));
 }

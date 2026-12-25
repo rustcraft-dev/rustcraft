@@ -3,20 +3,16 @@
 
 use axum::{
     extract::{DefaultBodyLimit, FromRequestParts, Path, State},
-    http::{header::AUTHORIZATION, request::Parts, StatusCode},
+    http::{request::Parts, StatusCode},
     routing::{get, post, put},
     Json, Router,
 };
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use rustcraft_protocol::{
-    api::{
-        ErrorCode, GhostRun, GhostSaved, GhostUpload, HabitantsPolicy, HabitantsReport, HallView,
-        LobbyRequest, NetworkGameInfo, NetworkPlace, NetworkProfile, NetworkStatus,
-        PartyCommandRequest, PartyCommandResponse, PartyPresence, PartyPresenceResponse,
-        PhaseRequest, QueueRequest, RealmKind, ReportRequest, ResultsRequest, ResultsResponse,
-        WarningsDelivered, WorkshopRequest, WorkshopView,
-    },
-    REALM_AUTH_SCHEME,
+use rustcraft_protocol::api::{
+    ErrorCode, GhostRun, GhostSaved, GhostUpload, HabitantsPolicy, HabitantsReport, HallView,
+    LobbyRequest, NetworkGameInfo, NetworkPlace, NetworkProfile, NetworkStatus,
+    PartyCommandRequest, PartyCommandResponse, PartyPresence, PartyPresenceResponse, PhaseRequest,
+    QueueRequest, RealmKind, ReportRequest, ResultsRequest, ResultsResponse, WarningsDelivered,
+    WorkshopRequest, WorkshopView,
 };
 use uuid::Uuid;
 
@@ -24,7 +20,7 @@ use super::{ghosts, hall, moderation, parties, profiles, workshop};
 use crate::{
     error::AppError,
     live::Topic,
-    realms::{parse_kind, token_hash},
+    realms::{parse_kind, realm_token, token_hash},
     routes::ApiJson,
     sessions::Session,
     AppState,
@@ -75,14 +71,7 @@ impl FromRequestParts<AppState> for Caller {
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, AppError> {
         let unauthorized =
             || AppError::new(ErrorCode::Unauthorized, "This is not a realm's token.");
-        let token = parts
-            .headers
-            .get(AUTHORIZATION)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.strip_prefix(REALM_AUTH_SCHEME))
-            .and_then(|value| value.strip_prefix(' '))
-            .and_then(|token| URL_SAFE_NO_PAD.decode(token.trim()).ok())
-            .ok_or_else(unauthorized)?;
+        let token = realm_token(&parts.headers).ok_or_else(unauthorized)?;
         let run = token_hash(&token);
         // a lookup by the hash of a random 256-bit token tells nothing of the tokens
         let found: Option<(Uuid, String, Option<String>)> = sqlx::query_as(

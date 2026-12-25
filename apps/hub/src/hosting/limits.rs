@@ -12,6 +12,7 @@ use super::{
     relay::{IDLE_SECS_BOUNDS, MAX_GUESTS_BOUNDS, MAX_SESSIONS_BOUNDS, RATE_KIB_BOUNDS},
     Limits, Relay,
 };
+use crate::network::settings;
 
 /// The key of `hub_settings`: the whole [`Limits`], as JSON.
 pub const KEY: &str = "relay.limits";
@@ -86,17 +87,8 @@ pub async fn store(
     actor: &str,
     limits: &Limits,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "INSERT INTO hub_settings (key, value, updated_by) VALUES ($1, $2, $3) \
-         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, \
-             updated_by = EXCLUDED.updated_by, updated_at = now()",
-    )
-    .bind(KEY)
-    .bind(serde_json::to_value(limits).expect("limits are JSON"))
-    .bind(actor)
-    .execute(conn)
-    .await?;
-    Ok(())
+    let limits = serde_json::to_value(limits).expect("limits are JSON");
+    settings::put(conn, actor, KEY, limits).await
 }
 
 pub fn apply(relay: &Relay, limits: Limits) {

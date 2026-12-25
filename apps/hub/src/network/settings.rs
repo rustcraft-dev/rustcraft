@@ -46,12 +46,7 @@ pub struct SleepView {
 }
 
 async fn value(db: &PgPool, key: &str) -> Result<Option<i64>, sqlx::Error> {
-    let value: Option<serde_json::Value> =
-        sqlx::query_scalar("SELECT value FROM hub_settings WHERE key = $1")
-            .bind(key)
-            .fetch_optional(db)
-            .await?;
-    Ok(value.and_then(|value| value.as_i64()))
+    Ok(json_value(db, key).await?.and_then(|value| value.as_i64()))
 }
 
 /// When the realms of the network sleep: the admins' settings, or `timings`'.
@@ -96,6 +91,26 @@ pub fn check(idle_seconds: i64, ending_grace_seconds: i64) -> Result<(), String>
     Ok(())
 }
 
+/// Keeps `value` under `key`, as `actor`, in the transaction of its audit row.
+pub(crate) async fn put(
+    conn: &mut PgConnection,
+    actor: &str,
+    key: &str,
+    value: serde_json::Value,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO hub_settings (key, value, updated_by) VALUES ($1, $2, $3) \
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, \
+             updated_by = EXCLUDED.updated_by, updated_at = now()",
+    )
+    .bind(key)
+    .bind(value)
+    .bind(actor)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 /// Sets both, as `actor`, in the transaction of its audit row.
 pub async fn set(
     conn: &mut PgConnection,
@@ -104,16 +119,7 @@ pub async fn set(
     ending_grace_seconds: i64,
 ) -> Result<(), sqlx::Error> {
     for (key, seconds) in [(IDLE_KEY, idle_seconds), (GRACE_KEY, ending_grace_seconds)] {
-        sqlx::query(
-            "INSERT INTO hub_settings (key, value, updated_by) VALUES ($1, $2, $3) \
-             ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, \
-                 updated_by = EXCLUDED.updated_by, updated_at = now()",
-        )
-        .bind(key)
-        .bind(json!(seconds))
-        .bind(actor)
-        .execute(&mut *conn)
-        .await?;
+        put(conn, actor, key, json!(seconds)).await?;
     }
     Ok(())
 }
@@ -181,16 +187,7 @@ pub async fn set_habitants(
         (HABITANTS_ENABLED_KEY, json!(settings.enabled)),
         (HABITANTS_FACTOR_KEY, json!(settings.population_factor)),
     ] {
-        sqlx::query(
-            "INSERT INTO hub_settings (key, value, updated_by) VALUES ($1, $2, $3) \
-             ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, \
-                 updated_by = EXCLUDED.updated_by, updated_at = now()",
-        )
-        .bind(key)
-        .bind(value)
-        .bind(actor)
-        .execute(&mut *conn)
-        .await?;
+        put(conn, actor, key, value).await?;
     }
     Ok(())
 }
