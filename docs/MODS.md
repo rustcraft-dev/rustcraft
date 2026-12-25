@@ -357,7 +357,7 @@ on the tick of `play(.., 0, ..)` runs beside the ghost as it ran (a negative `st
 it on its first sample that many ticks). At its end the ghost stands on its last sample 2
 seconds, then goes; `stop` takes it away at once. Each `play` is a message of the quota.
 `record_last(p, ticks)` records as `record_start` does but keeps the last `ticks` samples alone
-(1 to 6000), the older dropped as it goes, and `record_stop` keeps them with where it stands now:
+(1 to 12 000), the older dropped as it goes, and `record_stop` keeps them with where it stands now:
 the seconds before a moment, for its replay. `play_at_speed(.., speed)` plays a ghost at `speed`
 ticks of it a tick (0.1 to 4, not finite 1): at 0.5 in slow motion, twice as long, each frame
 eased between two samples, standing at its end 2 seconds as `play`; it is a message of the quota

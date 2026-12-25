@@ -237,8 +237,9 @@ impl Registry {
     }
 }
 
-/// The value of the mod of a [`gameplay!`](crate::gameplay!), set by `init`.
-type Slot<M> = LocalKey<RefCell<Option<M>>>;
+/// The value of the mod of a [`gameplay!`](crate::gameplay!) or a
+/// [`worldgen!`](crate::worldgen!), set by `init`.
+pub(crate) type Slot<M> = LocalKey<RefCell<Option<M>>>;
 
 /// Sends the panics of the mod to the log, as errors: the host tells the message of the panic
 /// with the trap.
@@ -260,7 +261,7 @@ pub fn init<M: Gameplay>(slot: &'static Slot<M>) {
 }
 
 /// Runs `f` on the mod's value.
-fn with<M: Gameplay, R>(slot: &'static Slot<M>, f: impl FnOnce(&mut M) -> R) -> R {
+pub(crate) fn with<M: 'static, R>(slot: &'static Slot<M>, f: impl FnOnce(&mut M) -> R) -> R {
     slot.with_borrow_mut(|value| f(value.as_mut().expect("init ran first")))
 }
 

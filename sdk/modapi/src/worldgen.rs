@@ -1,12 +1,9 @@
 //! What a pack adds to the generated chunks, and the glue that [`worldgen!`](crate::worldgen!)
 //! exports.
 
-use std::{
-    cell::RefCell,
-    ops::{Deref, DerefMut},
-    thread::LocalKey,
-};
+use std::ops::{Deref, DerefMut};
 
+use crate::gameplay::{with, Slot};
 use crate::worldgen_bindings::{CellFacing, Generated, LiquidLevel};
 use crate::{BlockId, BlockPos, Body, Region, Solar, Vault, Veil, Way, Zone};
 
@@ -45,10 +42,11 @@ impl Cells {
     /// leaves the level of a cell that is no liquid, or of a level over `FALLING_LEVEL`, and
     /// tells the operators once.
     pub fn set_level(&mut self, index: usize, level: u8) {
-        let cell = u16::try_from(index)
-            .ok()
-            .filter(|&cell| usize::from(cell) < CHUNK_CELLS)
-            .unwrap_or_else(|| panic!("cell {index} of a chunk of {CHUNK_CELLS}"));
+        assert!(
+            index < CHUNK_CELLS,
+            "cell {index} of a chunk of {CHUNK_CELLS}"
+        );
+        let cell = index as u16;
         self.levels.retain(|l| l.cell != cell);
         if level != 0 {
             self.levels.push(LiquidLevel { cell, level });
@@ -59,10 +57,11 @@ impl Cells {
     /// faces the block that holds it, and pulls that way. The engine reads it once the chunk is
     /// generated; the blocks that face no way leave it.
     pub fn set_facing(&mut self, index: usize, facing: Way) {
-        let cell = u16::try_from(index)
-            .ok()
-            .filter(|&cell| usize::from(cell) < CHUNK_CELLS)
-            .unwrap_or_else(|| panic!("cell {index} of a chunk of {CHUNK_CELLS}"));
+        assert!(
+            index < CHUNK_CELLS,
+            "cell {index} of a chunk of {CHUNK_CELLS}"
+        );
+        let cell = index as u16;
         self.facings.retain(|f| f.cell != cell);
         self.facings.push(CellFacing { cell, facing });
     }
@@ -192,9 +191,6 @@ pub trait Worldgen: Sized + 'static {
     }
 }
 
-/// The value of the mod of a [`worldgen!`](crate::worldgen!), set by `init`.
-type Slot<M> = LocalKey<RefCell<Option<M>>>;
-
 /// The export `init`: sends the panics to the log, keeps the mod's first value and returns its
 /// regions.
 pub fn init<M: Worldgen>(slot: &'static Slot<M>) -> Vec<Region> {
@@ -215,12 +211,7 @@ pub fn generate<M: Worldgen>(
         .try_into()
         .unwrap_or_else(|cells: Box<[BlockId]>| panic!("{} cells, not 4096", cells.len()));
     let mut cells = Cells::new(blocks);
-    let changed = slot.with_borrow_mut(|value| {
-        value
-            .as_mut()
-            .expect("init ran first")
-            .generate(chunk, &mut cells)
-    });
+    let changed = with(slot, |value| value.generate(chunk, &mut cells));
     changed.then(|| Generated {
         cells: Vec::from(cells.blocks as Box<[BlockId]>),
         levels: cells.levels,
@@ -230,32 +221,32 @@ pub fn generate<M: Worldgen>(
 
 /// The export `surface`.
 pub fn surface<M: Worldgen>(slot: &'static Slot<M>, x: i32, z: i32) -> Option<i32> {
-    slot.with_borrow(|value| value.as_ref().expect("init ran first").surface(x, z))
+    with(slot, |value| value.surface(x, z))
 }
 
 /// The export `veil`.
 pub fn veil<M: Worldgen>(slot: &'static Slot<M>) -> Option<Veil> {
-    slot.with_borrow(|value| value.as_ref().expect("init ran first").veil())
+    with(slot, |value| value.veil())
 }
 
 /// The export `zones`.
 pub fn zones<M: Worldgen>(slot: &'static Slot<M>) -> Vec<Zone> {
-    slot.with_borrow(|value| value.as_ref().expect("init ran first").zones())
+    with(slot, |value| value.zones())
 }
 
 /// The export `vault`.
 pub fn vault<M: Worldgen>(slot: &'static Slot<M>) -> Option<Vault> {
-    slot.with_borrow(|value| value.as_ref().expect("init ran first").vault())
+    with(slot, |value| value.vault())
 }
 
 /// The export `bodies`.
 pub fn bodies<M: Worldgen>(slot: &'static Slot<M>) -> Vec<Body> {
-    slot.with_borrow(|value| value.as_ref().expect("init ran first").bodies())
+    with(slot, |value| value.bodies())
 }
 
 /// The export `solar`.
 pub fn solar<M: Worldgen>(slot: &'static Slot<M>) -> Option<Solar> {
-    slot.with_borrow(|value| value.as_ref().expect("init ran first").solar())
+    with(slot, |value| value.solar())
 }
 
 /// Exports the [`Worldgen`] `$mod` as the pack's worldgen component.

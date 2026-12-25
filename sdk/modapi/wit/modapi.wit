@@ -1096,12 +1096,12 @@ interface ghosts {
 
   /// Starts recording `player`: the centre of its body, its look, its pose (sneaking,
   /// flying, swimming, seated), its blows, the uses of its hands, its hurts and what it holds
-  /// and wears, at the end of each tick from this one, for at most 6000 ticks
-  /// (5 minutes), past which the ghost keeps its first 6000. A recording of the player already
+  /// and wears, at the end of each tick from this one, for at most 12 000 ticks
+  /// (10 minutes), past which the ghost keeps its first 12 000. A recording of the player already
   /// running starts over. False when it is not connected.
   record-start: func(player: player-id) -> bool;
   /// Starts recording `player` as `record-start` does, keeping its last `ticks` samples alone
-  /// (1 to 6000), the older dropped as it goes: the last seconds before a moment, for its
+  /// (1 to 12 000), the older dropped as it goes: the last seconds before a moment, for its
   /// replay. False when it is not connected.
   record-last: func(player: player-id, ticks: u32) -> bool;
   /// Stops recording `player`, and keeps what was recorded, with where it stands now as its last
