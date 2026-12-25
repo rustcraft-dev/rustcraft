@@ -168,6 +168,7 @@
     "delete_explain": "De installatie verdwijnt; haar versie blijft op schijf tot geen installatie haar gebruikt.",
     "delete_blocked": "{} installaties delen haar map: wijs ze eerst ergens anders heen.",
     "delete_worlds_too": "Ook haar werelden verwijderen",
+    "delete_failed": "De werelden konden niet worden verwijderd",
     "save_failed": "De instellingen kunnen niet opgeslagen worden",
     "unknown_version": "Onbekende versie",
     "no_build_for_system": "Deze versie heeft geen build voor dit systeem.",

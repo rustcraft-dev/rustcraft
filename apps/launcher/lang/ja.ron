@@ -168,6 +168,7 @@
     "delete_explain": "インストールは消え、そのバージョンはどのインストールも使わなくなるまでディスクに残る。",
     "delete_blocked": "{}個のインストールがそのフォルダーを共有している：先に別の場所に向けよう。",
     "delete_worlds_too": "ワールドも削除",
+    "delete_failed": "ワールドを削除できなかった",
     "save_failed": "設定を保存できない",
     "unknown_version": "不明なバージョン",
     "no_build_for_system": "このバージョンにはこのシステム向けのビルドがない。",

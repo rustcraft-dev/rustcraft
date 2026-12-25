@@ -168,6 +168,7 @@
     "delete_explain": "Die Installation verschwindet; ihre Version bleibt auf der Festplatte, bis keine Installation sie mehr nutzt.",
     "delete_blocked": "{} Installationen teilen ihren Ordner: Leite sie zuerst anderswohin.",
     "delete_worlds_too": "Auch ihre Welten löschen",
+    "delete_failed": "Die Welten konnten nicht gelöscht werden",
     "save_failed": "Die Einstellungen können nicht gespeichert werden",
     "unknown_version": "Unbekannte Version",
     "no_build_for_system": "Diese Version hat keinen Build für dieses System.",

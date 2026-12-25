@@ -179,6 +179,8 @@ pub fn move_shown(
 /// How long a click on a card waits for a second one (a double click plays) before it opens
 /// the card.
 const DOUBLE_CLICK: f64 = 0.3;
+/// How old a click may be to open its card: an older one was made before the player left the tab.
+const CLICK_KEPT: f64 = 1.0;
 
 pub fn tab(app: &mut App, ui: &mut Ui, rect: Rect) {
     let t = app.t;
@@ -189,7 +191,8 @@ pub fn tab(app: &mut App, ui: &mut Ui, rect: Rect) {
     if let Some((id, at)) = ctx.data(|d| d.get_temp::<(String, f64)>(pending_id)) {
         if now - at >= DOUBLE_CLICK {
             ctx.data_mut(|d| d.remove::<(String, f64)>(pending_id));
-            if let Some(installation) = app.config.get(&id).cloned() {
+            let recent = now - at < CLICK_KEPT;
+            if let Some(installation) = app.config.get(&id).filter(|_| recent).cloned() {
                 app.form = Some(Draft::edit(app, &installation));
                 return;
             }
@@ -1905,6 +1908,37 @@ mod tests {
         let mut none = None;
         close_unchanged(&mut none);
         assert!(none.is_none());
+    }
+
+    #[test]
+    fn a_click_on_a_card_opens_it_unless_the_player_left_the_tab_since() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = Config::default();
+        let mut card = named(&config, "mine", "Mine", release(), None);
+        card.worlds = Worlds::Own;
+        config.installations.push(card);
+        let mut app = App::idle(crate::paths::Layout::new(dir.path()), config);
+        // The seconds from the click to the next time the tab is drawn
+        for (after, opens) in [(DOUBLE_CLICK * 1.5, true), (60.0, false)] {
+            app.form = None;
+            let ctx = egui::Context::default();
+            let clicked = ("mine".to_string(), 10.0);
+            ctx.data_mut(|d| d.insert_temp(egui::Id::unique("card-click"), clicked));
+            for frame in 0..2 {
+                let input = egui::RawInput {
+                    time: Some(10.0 + after + f64::from(frame) / 60.0),
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| {
+                    if app.form.is_none() {
+                        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(1120.0, 700.0));
+                        tab(&mut app, ui, rect);
+                    }
+                });
+                output.textures_delta.clear();
+            }
+            assert_eq!(app.form.is_some(), opens, "{after} s after the click");
+        }
     }
 
     #[test]

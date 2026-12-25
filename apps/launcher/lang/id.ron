@@ -168,6 +168,7 @@
     "delete_explain": "Instalasinya dihapus; versinya tetap di disk sampai tidak ada instalasi yang memakainya.",
     "delete_blocked": "{} instalasi berbagi foldernya: arahkan mereka ke tempat lain dulu.",
     "delete_worlds_too": "Hapus juga dunia-dunianya",
+    "delete_failed": "Dunia tidak bisa dihapus",
     "save_failed": "Pengaturan tidak bisa disimpan",
     "unknown_version": "Versi tidak dikenal",
     "no_build_for_system": "Versi ini tidak punya build untuk sistem ini.",

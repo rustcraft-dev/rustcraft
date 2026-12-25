@@ -168,6 +168,7 @@
     "delete_explain": "Installationen försvinner; dess version stannar på disken tills ingen installation använder den.",
     "delete_blocked": "{} installationer delar dess mapp: peka dem någon annanstans först.",
     "delete_worlds_too": "Ta bort dess världar också",
+    "delete_failed": "Världarna kunde inte tas bort",
     "save_failed": "Inställningarna går inte att spara",
     "unknown_version": "Okänd version",
     "no_build_for_system": "Den här versionen har inget bygge för det här systemet.",

@@ -168,6 +168,7 @@
     "delete_explain": "Remove a instalação da lista. A versão fica no disco enquanto outra instalação a usar.",
     "delete_blocked": "As instalações {} usam a mesma pasta. Altere as pastas delas primeiro.",
     "delete_worlds_too": "Excluir os mundos também",
+    "delete_failed": "Não foi possível excluir os mundos",
     "save_failed": "As configurações não podem ser salvas",
     "unknown_version": "Versão desconhecida",
     "no_build_for_system": "Esta versão não está disponível para este sistema.",

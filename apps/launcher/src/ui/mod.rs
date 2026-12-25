@@ -198,7 +198,7 @@ pub struct App {
     pub notes_search: String,
     /// The section of the open notes asked from their contents, scrolled to at the next frame.
     pub notes_jump: Option<usize>,
-    /// When the index was last asked for, in seconds since 1970.
+    /// When the index was last read from the network, in seconds since 1970.
     pub index_checked: Option<u64>,
     /// The window's last size and place, saved a moment after it stops changing.
     window_moved: Option<Instant>,
@@ -600,6 +600,15 @@ impl App {
         self.save();
         self.tab = Tab::Play;
         self.install(ctx, &id);
+    }
+
+    /// Installs `build` without playing it, on the installation fixed on it, made the first time:
+    /// a version of no installation would go with the next game played.
+    pub fn install_version(&mut self, ctx: &egui::Context, build: &Build) {
+        let shortcut = self.config.shortcut(build.channel).map(|s| s.id.clone());
+        let id = shortcut.and_then(|shortcut| self.config.pin(&shortcut, &build.version));
+        self.save();
+        self.download(ctx, &build.version, id, false);
     }
 
     /// The Install button of installation `id`: downloads its version, without playing it.
@@ -1004,9 +1013,11 @@ impl App {
             // the releases it read are known now: what they download too
             self.download_sizes.borrow_mut().clear();
             self.index_read = Some(Instant::now());
-            self.index_checked = Some(config::now());
             match result {
                 Ok((index, offline)) => {
+                    if !offline {
+                        self.index_checked = Some(config::now());
+                    }
                     self.index = Some(index);
                     self.index_offline = offline;
                     self.index_error = None;
@@ -1407,6 +1418,42 @@ mod tests {
         install(serde_json::json!({"version": "9.1.0", "channel": "stable"}));
         let app = App::idle(layout.clone(), Config::default());
         assert_eq!(app.previous_to("9.2.0").as_deref(), Some("9.1.0"));
+    }
+
+    #[test]
+    fn a_version_installed_from_its_notes_is_not_removed_as_unused() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = App::idle(Layout::new(dir.path()), Config::default());
+        // files that are not there: the download ends at once, and asks no network
+        let nowhere = dir.path().join("nowhere").display().to_string();
+        app.index = Some(Index::parse(&sample(&nowhere)).unwrap());
+        let nightlies: Vec<Build> = app
+            .builds()
+            .into_iter()
+            .filter(|b| b.channel == Channel::Nightly)
+            .collect();
+        // the newest is the Nightly shortcut's
+        let older = nightlies.last().unwrap();
+        assert_ne!(older.version, nightlies[0].version);
+        app.install_version(&egui::Context::default(), older);
+        app.downloads.clear();
+        app.installed = vec![older.version.clone()];
+        assert!(app.unused_versions().is_empty());
+    }
+
+    #[test]
+    fn an_index_read_from_the_cache_is_not_a_check_for_updates() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = App::idle(Layout::new(dir.path()), Config::default());
+        let ctx = egui::Context::default();
+        for offline in [true, false] {
+            let (sender, receiver) = mpsc::channel();
+            sender.send(Ok((Index::default(), offline))).unwrap();
+            app.index_job = Some(Job { receiver });
+            app.poll(&ctx);
+            assert!(app.index.is_some());
+            assert_eq!(app.index_checked.is_none(), offline);
+        }
     }
 
     #[test]

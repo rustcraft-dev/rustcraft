@@ -387,7 +387,15 @@ pub fn delete_installation(app: &mut App, id: &str, worlds_too: bool) {
         return;
     };
     if worlds_too && installation.worlds == Worlds::Own {
-        let _ = std::fs::remove_dir_all(app.layout.profile(&installation.id));
+        match std::fs::remove_dir_all(app.layout.profile(&installation.id)) {
+            // It stays in the list, which is what leads to its folder
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                app.error(format!("{}: {e}", app.t.delete_failed));
+                app.disk.changed();
+                return;
+            }
+            _ => {}
+        }
     }
     for other in app.config.installations.iter_mut() {
         if other.worlds == Worlds::SharedWith(installation.id.clone()) {
@@ -599,5 +607,25 @@ mod tests {
             level_of("12:00:00 INFO client::chat someone wrote ERROR in the chat"),
             Level::Info
         );
+    }
+
+    #[test]
+    fn an_installation_whose_worlds_cannot_be_deleted_stays_in_the_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = crate::config::Config::default();
+        let id = config.older_installation("0.7.0");
+        let mut app = App::idle(crate::paths::Layout::new(dir.path()), config);
+        // a file where its folder should be: it cannot be removed as one
+        let folder = app.layout.profile(&id);
+        std::fs::create_dir_all(folder.parent().unwrap()).unwrap();
+        std::fs::write(&folder, "").unwrap();
+        delete_installation(&mut app, &id, true);
+        assert!(app.config.get(&id).is_some());
+        assert!(app.toast.as_ref().is_some_and(|toast| toast.error));
+
+        // never played, it has no folder: nothing to delete
+        std::fs::remove_file(&folder).unwrap();
+        delete_installation(&mut app, &id, true);
+        assert!(app.config.get(&id).is_none());
     }
 }

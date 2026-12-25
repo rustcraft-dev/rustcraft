@@ -168,6 +168,7 @@
     "delete_explain": "Kurulum gider; sürümü, onu kullanan kurulum kalmayana kadar diskte kalır.",
     "delete_blocked": "{} kurulum klasörünü paylaşıyor: önce onları başka yere yönlendir.",
     "delete_worlds_too": "Dünyalarını da sil",
+    "delete_failed": "Dünyalar silinemedi",
     "save_failed": "Ayarlar kaydedilemiyor",
     "unknown_version": "Bilinmeyen sürüm",
     "no_build_for_system": "Bu sürümün bu sistem için derlemesi yok.",

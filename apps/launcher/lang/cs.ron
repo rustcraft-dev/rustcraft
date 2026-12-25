@@ -168,6 +168,7 @@
     "delete_explain": "Instalace zmizí; její verze zůstane na disku, dokud ji žádná instalace nepoužívá.",
     "delete_blocked": "Její složku sdílí instalace: {}. Nejdřív je nasměruj jinam.",
     "delete_worlds_too": "Smazat i její světy",
+    "delete_failed": "Světy se nepodařilo smazat",
     "save_failed": "Nastavení nelze uložit",
     "unknown_version": "Neznámá verze",
     "no_build_for_system": "Tato verze nemá sestavení pro tento systém.",

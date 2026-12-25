@@ -196,6 +196,7 @@ texts! {
     delete_explain,
     delete_blocked,
     delete_worlds_too,
+    delete_failed,
     save_failed,
     unknown_version,
     no_build_for_system,

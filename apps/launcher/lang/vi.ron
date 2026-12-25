@@ -168,6 +168,7 @@
     "delete_explain": "Bản cài đặt bị xóa; phiên bản của nó ở lại trên đĩa cho tới khi không bản cài đặt nào dùng.",
     "delete_blocked": "{} bản cài đặt dùng chung thư mục của nó: hãy trỏ chúng sang chỗ khác trước.",
     "delete_worlds_too": "Xóa cả thế giới của nó",
+    "delete_failed": "Không thể xóa các thế giới",
     "save_failed": "Không lưu được cài đặt",
     "unknown_version": "Phiên bản không rõ",
     "no_build_for_system": "Phiên bản này không có bản dựng cho hệ thống này.",

@@ -168,6 +168,7 @@
     "delete_explain": "安裝配置會被刪除；它的版本保留在磁碟上，直到沒有安裝配置使用它。",
     "delete_blocked": "有 {} 個安裝配置共用它的資料夾：請先把它們指向別處。",
     "delete_worlds_too": "同時刪除它的世界",
+    "delete_failed": "無法刪除世界",
     "save_failed": "無法儲存設定",
     "unknown_version": "未知版本",
     "no_build_for_system": "此版本沒有適用於此系統的構建。",

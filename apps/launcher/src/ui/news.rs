@@ -462,7 +462,7 @@ fn installed_state(app: &mut App, ui: &mut Ui, build: &Build) {
         widgets::pill(ui, t.version_installed, Tone::Ok);
     } else {
         if build.file().is_some() && ui.add(Button::new(t.install_version).small()).clicked() {
-            app.download(&ctx, &build.version, None, false);
+            app.install_version(&ctx, build);
         }
         ui.label(theme::faint(t.not_installed));
     }

@@ -168,6 +168,7 @@
     "delete_explain": "A telepítés törlődik; a verziója a lemezen marad, amíg egy telepítés is használja.",
     "delete_blocked": "{} telepítés osztozik a mappáján: előbb irányítsd át őket máshová.",
     "delete_worlds_too": "A világait is töröld",
+    "delete_failed": "A világokat nem sikerült törölni",
     "save_failed": "A beállítások nem menthetők",
     "unknown_version": "Ismeretlen verzió",
     "no_build_for_system": "Ehhez a verzióhoz nincs build erre a rendszerre.",

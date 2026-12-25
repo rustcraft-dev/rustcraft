@@ -168,6 +168,7 @@
     "delete_explain": "Instalacja znika; jej wersja zostaje na dysku, dopóki używa jej jakaś instalacja.",
     "delete_blocked": "Instalacje dzielące jej folder: {}. Najpierw skieruj je gdzie indziej.",
     "delete_worlds_too": "Usuń też jej światy",
+    "delete_failed": "Nie udało się usunąć światów",
     "save_failed": "Nie można zapisać ustawień",
     "unknown_version": "Nieznana wersja",
     "no_build_for_system": "Ta wersja nie ma wydania na ten system.",
