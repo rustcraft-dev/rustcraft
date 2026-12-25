@@ -87,7 +87,7 @@ struct Cloud {
 }
 
 /// The smoke there is.
-#[derive(Default)]
+#[derive(Resource, Default)]
 pub(super) struct Smoking {
     trails: HashMap<(VehicleId, IVec3), Trail>,
     clouds: Vec<Cloud>,
@@ -109,16 +109,21 @@ fn gathered<'a>(
     (middle, spread, area.sqrt())
 }
 
-pub(super) fn clear_smoke(mut more: ResMut<MoreVolumes>, mut jets: ResMut<Jets>) {
+pub(super) fn clear_smoke(
+    mut more: ResMut<MoreVolumes>,
+    mut jets: ResMut<Jets>,
+    mut smoking: ResMut<Smoking>,
+) {
     more.0.clear();
     jets.0.clear();
+    *smoking = default();
 }
 
 /// Feeds the smoke with the fires of this frame, and tells the pass its volumes.
 pub(super) fn smoke(
     time: Res<Time>,
     jets: Res<Jets>,
-    mut smoking: Local<Smoking>,
+    mut smoking: ResMut<Smoking>,
     mut more: ResMut<MoreVolumes>,
 ) {
     let dt = time.delta_secs();
@@ -257,4 +262,48 @@ fn length_of_trail(newer: &Point, older: &Point, lit: f32) -> Option<Volume> {
         extra: along.extend(newer.at.y - low),
         bound: Vec4::new(middle.x, middle.z, along.xz().length() / 2.0 + wide, lit),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    /// The bug caught: the cloud of a take-off left behind with its world, drawn again at the
+    /// same place of the next one.
+    #[test]
+    fn the_smoke_of_a_world_left_is_not_in_the_next_one() {
+        let mut world = World::new();
+        world.init_resource::<Time>();
+        world.init_resource::<MoreVolumes>();
+        world.init_resource::<Smoking>();
+        world.insert_resource(Jets(vec![Jet {
+            vehicle: VehicleId(1),
+            side: IVec3::NEG_Y,
+            out: Vec3::NEG_Y,
+            mouth: Vec3::Y * 3.0,
+            radius: 1.0,
+            length: 8.0,
+            ground: Some(3.0),
+            throttle: 1.0,
+            air: 1.0,
+            smoky: 1.0,
+        }]));
+        let burn = world.register_system(smoke);
+        let volumes = |world: &mut World| {
+            let mut time = world.resource_mut::<Time>();
+            time.advance_by(Duration::from_millis(50));
+            world.run_system(burn).unwrap();
+            world.resource::<MoreVolumes>().0.len()
+        };
+        assert_eq!(volumes(&mut world), 1);
+        // it stays a while once the fire is out
+        world.resource_mut::<Jets>().0.clear();
+        assert_eq!(volumes(&mut world), 1);
+
+        let leave = world.register_system(clear_smoke);
+        world.run_system(leave).unwrap();
+        assert_eq!(volumes(&mut world), 0);
+    }
 }

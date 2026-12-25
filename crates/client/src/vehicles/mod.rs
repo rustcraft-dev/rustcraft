@@ -64,6 +64,7 @@ pub fn vehicles_plugin(app: &mut App) {
         .init_resource::<DeckTurn>()
         .init_resource::<modules::ModuleModels>()
         .init_resource::<smoke::Jets>()
+        .init_resource::<smoke::Smoking>()
         .init_resource::<holds::DryHolds>()
         .init_resource::<wind::SeaWind>()
         .add_plugins((
@@ -271,7 +272,7 @@ fn pose_vehicles(
                 }
             }
         }
-        if let Some(state) = tracks.state_at(id, render_tick, vehicle) {
+        if let Some(state) = tracks.state_at(id, render_tick) {
             vehicle.pose = state.pose;
             vehicle.velocity = state.velocity;
             vehicle.spin = state.spin;

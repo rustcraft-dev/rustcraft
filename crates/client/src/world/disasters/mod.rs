@@ -14,7 +14,7 @@ use shared::features::FeatureCodec;
 use shared::messages::{BossBarColour, LangText, ModBossBarView};
 use shared::world::disasters::net::{DisasterMsg, DISASTERS_FEATURE};
 use shared::world::disasters::{
-    eruption, tornado, ActiveDisaster, DisasterId, DisasterKind, DisasterSpec, Phase,
+    eruption, tornado, ActiveDisaster, DisasterKind, DisasterSpec, Phase,
 };
 
 use crate::camera::ViewSettings;
@@ -190,7 +190,7 @@ fn ash_cover(spec: &DisasterSpec, seconds: f32, distance: f32) -> f32 {
 #[cfg(test)]
 pub(crate) fn test_spec(kind: DisasterKind, power: u8) -> DisasterSpec {
     DisasterSpec {
-        id: DisasterId(1),
+        id: shared::world::disasters::DisasterId(1),
         kind,
         seed: 7,
         origin: IVec3::new(0, 64, 0),
@@ -304,9 +304,10 @@ fn disaster_bar(
     disasters: Res<ClientDisasters>,
     camera: Query<&GlobalTransform, With<crate::camera::CameraController>>,
     mut bar: ResMut<ModBossBar>,
-    mut ours: Local<Option<DisasterId>>,
+    // the last bar shown here: any other is a mod's
+    mut ours: Local<Option<ModBossBarView>>,
 ) {
-    let mods_bar = bar.0.is_some() && ours.is_none();
+    let mods_bar = bar.0.is_some() && bar.0 != *ours;
     if mods_bar {
         return;
     }
@@ -341,8 +342,50 @@ fn disaster_bar(
         },
         music: false,
     };
-    *ours = Some(spec.id);
     if bar.0.as_ref() != Some(&view) {
-        bar.0 = Some(view);
+        bar.0 = Some(view.clone());
+        *ours = Some(view);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The bug caught: the bar of a boss that came during a disaster, taken by the disaster's and
+    /// gone with it.
+    #[test]
+    fn the_bar_of_a_mods_boss_stays_through_a_disaster() {
+        let mut world = World::new();
+        let disaster = Shown {
+            disaster: ActiveDisaster::new(test_spec(DisasterKind::Tornado, 3)),
+            presence: 1.0,
+            ended: false,
+        };
+        world.insert_resource(ClientDisasters {
+            shown: vec![disaster],
+            tick: Some(10.0),
+        });
+        world.init_resource::<ModBossBar>();
+        let show = world.register_system(disaster_bar);
+        world.run_system(show).unwrap();
+        assert!(world.resource::<ModBossBar>().0.is_some());
+
+        let boss = ModBossBarView {
+            title: LangText {
+                key: "boss".to_string(),
+                args: Vec::new(),
+            },
+            fraction: 0.5,
+            colour: BossBarColour::Braise,
+            music: false,
+        };
+        world.insert_resource(ModBossBar(Some(boss.clone())));
+        world.resource_mut::<ClientDisasters>().tick = Some(20.0);
+        world.run_system(show).unwrap();
+        assert_eq!(world.resource::<ModBossBar>().0, Some(boss.clone()));
+        world.resource_mut::<ClientDisasters>().shown.clear();
+        world.run_system(show).unwrap();
+        assert_eq!(world.resource::<ModBossBar>().0, Some(boss));
     }
 }

@@ -274,7 +274,7 @@ impl VehicleTracks {
     }
 
     /// The state of the vehicle `id` at the real-time tick `tick`.
-    pub fn state_at(&self, id: VehicleId, tick: Option<f64>, _vehicle: &Vehicle) -> Option<State> {
+    pub fn state_at(&self, id: VehicleId, tick: Option<f64>) -> Option<State> {
         self.tracks.get(&id)?.state_at(tick)
     }
 }

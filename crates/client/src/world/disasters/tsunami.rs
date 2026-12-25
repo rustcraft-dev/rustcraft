@@ -18,6 +18,7 @@ use shared::world::disasters::tsunami::{
     forcing, index, CurrentField, Domain, ShallowWater, CELL, DRY, GRID,
 };
 use shared::world::disasters::{DisasterId, Phase, STEP};
+use shared::world::{global_block_to_chunk_pos, ChunkMap};
 
 use super::ClientDisasters;
 use crate::state::GameState;
@@ -54,7 +55,7 @@ pub(super) struct Run {
     /// The seconds since it began that the water was stepped to.
     stepped: f32,
     /// The cells of the sea laid bare since it began: the server drained their voxel water, so
-    /// the wave is drawn on them.
+    /// the wave is drawn on them (`find_drained`).
     bare: Vec<bool>,
     mesh: Handle<Mesh>,
     material: Handle<StandardMaterial>,
@@ -156,6 +157,7 @@ pub(super) fn run_tsunamis(
         } else {
             run.water.blend_toward(&depth, KEYFRAME_PULL);
         }
+        find_drained(&run.water, &world_map.blocks, &mut run.bare);
     }
 
     // the runs of the tsunamis no longer shown end
@@ -199,6 +201,21 @@ pub(super) fn run_tsunamis(
         if let Some(mut material) = materials.get_mut(&run.material) {
             material.base_color = Color::linear_rgba(1.0, 1.0, 1.0, shown.presence);
         }
+    }
+}
+
+/// Marks in `bare` the cells of the sea whose voxel water is gone from the loaded chunks of
+/// `world`: laid bare before the player came within reach, or before its chunk came.
+fn find_drained(water: &ShallowWater, world: &ChunkMap, bare: &mut [bool]) {
+    let top = water.sea_level as i32 - 1;
+    for (cell, bare) in bare.iter_mut().enumerate() {
+        if *bare || !water.sea[cell] {
+            continue;
+        }
+        let column = water.domain.block_of(cell % GRID, cell / GRID);
+        let at = IVec3::new(column.x, top, column.y);
+        *bare =
+            world.is_chunk_loaded(global_block_to_chunk_pos(&at)) && world.get_block(at).is_none();
     }
 }
 
@@ -377,6 +394,28 @@ mod tests {
             height < water.bed[MIDDLE],
             "a dry cell's vertex is under its ground"
         );
+    }
+
+    /// The bug caught: who comes to a coast once the sea has drawn back sees its bed dry under the
+    /// water come back.
+    #[test]
+    fn a_sea_drained_before_the_player_came_shows_its_water() {
+        use shared::world::{BlockData, BlockDirection, BlockId};
+        let water = sea();
+        let (drained, kept, unloaded) = (MIDDLE, MIDDLE + 1, index(1, 1));
+        let top = |cell: usize| {
+            let column = water.domain.block_of(cell % GRID, cell / GRID);
+            IVec3::new(column.x, water.sea_level as i32 - 1, column.y)
+        };
+        let mut world = ChunkMap::with_loaded_region(top(drained) - 8, top(drained) + 8);
+        let block = BlockData::new(BlockId::Water, BlockDirection::Front);
+        world.set_block(top(kept), block);
+        let mut bare = vec![false; GRID * GRID];
+        find_drained(&water, &world, &mut bare);
+        let opacity = |cell: usize| cell_look(&water, cell, bare[cell], false).1;
+        assert!(opacity(drained) > 0.0);
+        assert_eq!(opacity(kept), 0.0);
+        assert_eq!(opacity(unloaded), 0.0);
     }
 
     #[test]
