@@ -21,8 +21,6 @@ use crate::world::weather::ServerWeather;
 use bevy::prelude::*;
 use bevy_renet::renet::{ClientId, DisconnectReason, ServerEvent};
 use bevy_renet::{RenetReceive, RenetServer, RenetServerEvent};
-#[cfg(test)]
-use shared::features::ids;
 use shared::messages::{ChatConversation, ClientToServerMessage, MAX_CACHED_CHUNKS};
 use shared::world::{WorldRules, WorldSeed};
 use shared::{
@@ -174,7 +172,7 @@ pub enum SimulateStage {
 /// The features of the game, each a set of the systems that run it, whichever the stage they
 /// are in. A set carries no ordering of its own: the order is that of `ServerSet` and
 /// `SimulateStage`, so gating a feature never moves another system. A module off turns its
-/// features off by a condition on their sets (`FEATURE_MODULES`).
+/// features off by a condition on their sets (`crate::modules::ServerModule::build`).
 ///
 /// The systems in no feature set are the core of the server: networking, inputs, chunks,
 /// mobs, dropped items, block ticks, saves.
@@ -660,37 +658,6 @@ pub fn register_systems(app: &mut App) {
     );
 }
 
-/// The official module each gated feature set belongs to (`shared::features::ids`): off in a
-/// world's `ActiveFeatures`, its systems do not run. The sets of no module, or whose moves the
-/// world rules turn off (`ActiveFeatures::apply_module_gates_to_rules`), always run.
-#[cfg(test)]
-pub const FEATURE_MODULES: [(FeatureSet, &str); 16] = [
-    (FeatureSet::Survival, ids::SURVIVAL),
-    (FeatureSet::Spells, ids::MAGIC),
-    (FeatureSet::Ether, ids::MAGIC),
-    (FeatureSet::Boss, ids::BOSSES),
-    (FeatureSet::Guardians, ids::BOSSES),
-    (FeatureSet::Villages, ids::VILLAGES),
-    (FeatureSet::Orders, ids::VILLAGES),
-    (FeatureSet::Portals, ids::PORTALS),
-    (FeatureSet::Ziplines, ids::TRAVERSAL),
-    (FeatureSet::Signal, ids::ENGINEERING),
-    (FeatureSet::Logistics, ids::ENGINEERING),
-    (FeatureSet::Tnt, ids::ENGINEERING),
-    (FeatureSet::Combat, ids::COMBAT),
-    (FeatureSet::Disasters, ids::DISASTERS),
-    (FeatureSet::Power, ids::ELECTRICITY),
-    (FeatureSet::Rooms, ids::SPACE_LIVING),
-];
-
-/// Gives each set of `FEATURE_MODULES` the condition that its module is on, through the
-/// server's modules (`crate::modules::ServerModule::build`): the features of the modules a world
-/// has off do not run (`shared::ActiveFeatures`). A condition on a set skips its systems alone:
-/// the systems ordered before and after them still run, in their order.
-pub fn gate_features(app: &mut App) {
-    crate::modules::build_official_modules(app);
-}
-
 /// Whether the world runs: always, but for a solo world loaded behind the menus and not played
 /// yet (`shared::ServerPark`).
 pub fn world_runs(options: Option<Res<ServerOptions>>) -> bool {
@@ -740,7 +707,7 @@ fn handle_connection_events_system(
             }
         }
         match left {
-            None => handlers::client_connected(client_id),
+            None => info!("Player {} connected.", client_id),
             Some(reason) => {
                 let announced = dismissals.forget(client_id);
                 handlers::client_disconnected(
@@ -994,7 +961,6 @@ fn handle_client_messages_system(
                             lookups: &mut lookups,
                         },
                         Join {
-                            auth: &config.auth,
                             nonce: challenges.get(client_id),
                             server_key: &server_key.0,
                             world_cache,
@@ -1100,7 +1066,7 @@ fn handle_client_messages_system(
                     }
                 }
                 ClientToServerMessage::Feature(msg) => {
-                    handlers::feature_message(&mut commands, client_id, msg);
+                    crate::modules::queue_feature_message(&mut commands, client_id, msg);
                 }
                 ClientToServerMessage::AskNames(list) => {
                     handlers::ask_names(
@@ -1281,7 +1247,7 @@ mod tests {
         if let Some(features) = features {
             app.insert_resource(features);
         }
-        gate_features(&mut app);
+        crate::modules::build_official_modules(&mut app);
         app
     }
 
@@ -1301,17 +1267,6 @@ mod tests {
             let waiting = app.world().resource::<ServerWorldMap>().spells.cast.len();
             assert_eq!(waiting, usize::from(!runs), "{features:?}");
             assert_eq!(app.world().resource::<AfterSpells>().0, 1, "{features:?}");
-        }
-    }
-
-    /// Every set of a module is gated by one of the official modules.
-    #[test]
-    fn each_gated_feature_belongs_to_an_official_module() {
-        for (set, module) in FEATURE_MODULES {
-            assert!(
-                shared::features::OFFICIAL_MODULES.contains(&module),
-                "{set:?} {module}"
-            );
         }
     }
 

@@ -4,7 +4,6 @@
 //! theirs with their groups (`super::party`).
 
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
-use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use bevy::prelude::*;
@@ -21,17 +20,14 @@ pub const REALM_PLAYERS_EVERY: Duration = Duration::from_secs(30);
 #[derive(Resource)]
 pub struct RealmPlayers {
     sent: Option<Vec<Uuid>>,
-    sender: Mutex<Sender<Vec<Uuid>>>,
+    sender: Sender<Vec<Uuid>>,
 }
 
 impl RealmPlayers {
     /// Lists handed to `sender` instead of a thread.
     #[cfg(test)]
     fn to(sender: Sender<Vec<Uuid>>) -> Self {
-        Self {
-            sent: None,
-            sender: Mutex::new(sender),
-        }
+        Self { sent: None, sender }
     }
 
     /// Tells the hub of the hosted world `link` its players, every `every` and when they change.
@@ -41,10 +37,7 @@ impl RealmPlayers {
             .name("realm-players".to_string())
             .spawn(move || tell(&link, &lists, every))
             .expect("a thread for the players of the realm");
-        Self {
-            sent: None,
-            sender: Mutex::new(sender),
-        }
+        Self { sent: None, sender }
     }
 }
 
@@ -98,11 +91,7 @@ pub fn realm_players_system(lobby: Res<ServerLobby>, mut players: ResMut<RealmPl
     if players.sent.as_ref() == Some(&accounts) {
         return;
     }
-    let _ = players
-        .sender
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .send(accounts.clone());
+    let _ = players.sender.send(accounts.clone());
     players.sent = Some(accounts);
 }
 

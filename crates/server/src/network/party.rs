@@ -31,7 +31,6 @@ use rustcraft_protocol::api::{
     HallView, NetworkProfile, PartyCommand, PartyPlace, PartyPlayer, PartyPresenceResponse,
     PartyText, WorkshopAction, WorkshopView,
 };
-use rustcraft_protocol::netcode::decode_token;
 use serde::{Deserialize, Serialize};
 use shared::messages::{
     FigureView, LangText, LooksView, PartyPanelMember, PartyPanelPlace, PartyPanelView, PlayerId,
@@ -48,7 +47,7 @@ use crate::hub::{
 };
 use crate::init::ServerLobby;
 use crate::journal::{heard_as_text, rerunning, Source};
-use crate::mods::{HallPlinth, Mods};
+use crate::mods::{send_to, HallPlinth, Mods, QueueOutcome};
 
 /// How often the server tells the hub who is connected, and learns what they must.
 pub const POLL_EVERY: Duration = Duration::from_secs(2);
@@ -82,7 +81,7 @@ pub struct Parties {
     /// The accounts connected, which the thread tells the hub: it ends once they are dropped.
     connected: Arc<Mutex<Vec<Uuid>>>,
     events: Mutex<Receiver<Event>>,
-    event: Mutex<Sender<Event>>,
+    event: Sender<Event>,
     /// The calls of the players waiting for the hub.
     calls: HubCalls,
     /// What the hub last said of each player in a group or invited to one, by account.
@@ -125,7 +124,7 @@ impl Parties {
             lobby,
             connected,
             events: Mutex::new(events),
-            event: Mutex::new(event),
+            event,
             calls: HubCalls::default(),
             known: HashMap::new(),
             panels: HashMap::new(),
@@ -144,11 +143,7 @@ impl Parties {
     /// its own: its screen opens on a later tick (`/profile`).
     pub fn profile(&self, client: ClientId, account: Uuid) {
         let link = self.link.clone();
-        let event = self
-            .event
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
+        let event = self.event.clone();
         let refused = event.clone();
         let started = self.calls.start(client, move || {
             let profile = network_profile(&link, account);
@@ -163,11 +158,7 @@ impl Parties {
     fn ask_hall(&mut self) {
         self.hall_asked = Some(Instant::now());
         let link = self.link.clone();
-        let event = self
-            .event
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
+        let event = self.event.clone();
         let refused = event.clone();
         let started = hub_calls::spawn(move || {
             let _ = event.send(Event::Hall(network_hall(&link)));
@@ -181,11 +172,7 @@ impl Parties {
     /// thread of its own: its screen opens on a later tick (`/workshop`).
     pub fn workshop(&self, client: ClientId, account: Uuid, action: WorkshopAction) {
         let link = self.link.clone();
-        let event = self
-            .event
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
+        let event = self.event.clone();
         let refused = event.clone();
         let started = self.calls.start(client, move || {
             let workshop = network_workshop(&link, account, action);
@@ -200,11 +187,7 @@ impl Parties {
     /// its own: the player is told the answer on a later tick.
     pub fn command(&self, client: ClientId, account: Uuid, command: PartyCommand) {
         let link = self.link.clone();
-        let event = self
-            .event
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
+        let event = self.event.clone();
         let refused = event.clone();
         let started = self.calls.start(client, move || {
             let lines = party_command(&link, account, command);
@@ -317,20 +300,15 @@ pub fn party_system(
     mut server: ResMut<RenetServer>,
     mut transfers: ResMut<PendingTransfers>,
     mut mods: ResMut<Mods>,
-    mut world_map: Option<ResMut<crate::world::data::ServerWorldMap>>,
+    mut world_map: ResMut<crate::world::data::ServerWorldMap>,
 ) {
     let parties = &mut *parties;
     // the habitants show their level and title as accounts do (`bots::spawn_habitant`)
     let habitants: Vec<(PlayerId, crate::bots::HabitantLook)> = world_map
-        .as_deref()
-        .map(|world_map| {
-            world_map
-                .bots
-                .habitants()
-                .map(|(id, look)| (id, look.clone()))
-                .collect()
-        })
-        .unwrap_or_default();
+        .bots
+        .habitants()
+        .map(|(id, look)| (id, look.clone()))
+        .collect();
     // the panels are weighed again only when the players or their groups may have changed
     let mut changed = lobby.is_changed();
     let clients: HashMap<Uuid, ClientId> = lobby
@@ -351,23 +329,14 @@ pub fn party_system(
             *connected = clients.keys().copied().collect();
         }
     }
-    let tell = |server: &mut RenetServer, client: ClientId, message: ServerToClientMessage| {
-        server.send_game_message(client, message);
-    };
-
     for client in std::mem::take(&mut mods.party_refusals) {
         if lobby.players.contains_key(&client) {
             let text = PartyText::new("party.queue.not_leader", &[]);
-            tell(
-                &mut server,
+            server.send_game_message(
                 client,
                 ServerToClientMessage::ModLangActionBar(lang(text.clone())),
             );
-            tell(
-                &mut server,
-                client,
-                ServerToClientMessage::ModLangChat(lang(text)),
-            );
+            server.send_game_message(client, ServerToClientMessage::ModLangChat(lang(text)));
         }
     }
 
@@ -407,36 +376,25 @@ pub fn party_system(
             Event::Answer(client, _) if !lobby.players.contains_key(&client) => {}
             Event::Answer(client, Ok(lines)) => {
                 for line in lines {
-                    tell(
-                        &mut server,
-                        client,
-                        ServerToClientMessage::ModLangChat(lang(line)),
-                    );
+                    server
+                        .send_game_message(client, ServerToClientMessage::ModLangChat(lang(line)));
                 }
             }
             Event::Answer(client, Err(err)) => {
                 warn!("Could not run a /party on the hub: {err}");
                 let text = PartyText::new("party.unavailable", &[]);
-                tell(
-                    &mut server,
-                    client,
-                    ServerToClientMessage::ModLangChat(lang(text)),
-                );
+                server.send_game_message(client, ServerToClientMessage::ModLangChat(lang(text)));
             }
             Event::Profile(client, _) if !lobby.players.contains_key(&client) => {}
             Event::Profile(client, Ok(profile)) => {
                 let name = &lobby.players[&client].name;
                 let view = profile_view(name, &profile);
-                tell(&mut server, client, ServerToClientMessage::Profile(view));
+                server.send_game_message(client, ServerToClientMessage::Profile(view));
             }
             Event::Profile(client, Err(err)) => {
                 warn!("Could not ask the hub for a profile: {err}");
                 let text = PartyText::new("profile.unavailable", &[]);
-                tell(
-                    &mut server,
-                    client,
-                    ServerToClientMessage::ModLangChat(lang(text)),
-                );
+                server.send_game_message(client, ServerToClientMessage::ModLangChat(lang(text)));
             }
             Event::Workshop(client, _, _) if !lobby.players.contains_key(&client) => {}
             Event::Workshop(client, account, Ok(workshop)) => {
@@ -449,23 +407,16 @@ pub fn party_system(
                 }
                 if let Some(refused) = &workshop.refused {
                     let text = PartyText::new(refused, &[]);
-                    tell(
-                        &mut server,
-                        client,
-                        ServerToClientMessage::ModLangChat(lang(text)),
-                    );
+                    server
+                        .send_game_message(client, ServerToClientMessage::ModLangChat(lang(text)));
                 }
                 let view = workshop_view(&workshop);
-                tell(&mut server, client, ServerToClientMessage::Workshop(view));
+                server.send_game_message(client, ServerToClientMessage::Workshop(view));
             }
             Event::Workshop(client, _, Err(err)) => {
                 warn!("Could not ask the hub for the Workshop: {err}");
                 let text = PartyText::new("workshop.unavailable", &[]);
-                tell(
-                    &mut server,
-                    client,
-                    ServerToClientMessage::ModLangChat(lang(text)),
-                );
+                server.send_game_message(client, ServerToClientMessage::ModLangChat(lang(text)));
             }
             Event::Hall(Ok(hall)) => parties.hall = hall,
             Event::Hall(Err(err)) => warn!("Could not ask the hub for the Hall of Records: {err}"),
@@ -473,23 +424,17 @@ pub fn party_system(
                 changed = true;
                 // those the hub did not name are in no group and invited to none
                 parties.known.clear();
-                if let Some(world_map) = world_map.as_deref_mut() {
-                    world_map.parties = party_keys(&answer).into_iter().collect();
-                }
+                world_map.parties = party_keys(&answer).into_iter().collect();
                 for player in answer.players {
                     let Some(&client) = clients.get(&player.account) else {
                         continue;
                     };
                     for notice in &player.notices {
                         let chat = lang(notice.chat.clone());
-                        tell(
-                            &mut server,
-                            client,
-                            ServerToClientMessage::ModLangChat(chat),
-                        );
+                        server.send_game_message(client, ServerToClientMessage::ModLangChat(chat));
                         if let Some(text) = notice.action_bar.clone() {
                             let bar = ServerToClientMessage::ModLangActionBar(lang(text));
-                            tell(&mut server, client, bar);
+                            server.send_game_message(client, bar);
                         }
                     }
                     if let Some(address) = &player.transfer {
@@ -543,7 +488,7 @@ pub fn party_system(
             continue;
         }
         parties.panels.insert(client, wanted.clone());
-        tell(&mut server, client, ServerToClientMessage::Party(wanted));
+        server.send_game_message(client, ServerToClientMessage::Party(wanted));
     }
 }
 
@@ -629,26 +574,8 @@ fn follow(
     client: ClientId,
     address: &rustcraft_protocol::api::RealmAddress,
 ) {
-    let token = match address.connect_token.as_deref() {
-        None => None,
-        Some(text) => match decode_token(text) {
-            Some(token) => Some(token),
-            None => {
-                warn!("The hub's connect token for client {client} is not readable");
-                return;
-            }
-        },
-    };
-    let host = if address.host.contains(':') && !address.host.starts_with('[') {
-        format!("[{}]", address.host)
-    } else {
-        address.host.clone()
-    };
-    if transfers
-        .push(client, format!("{host}:{}", address.port), token)
-        .is_err()
-    {
-        warn!("The hub gave no connect token for client {client} to follow its group");
+    if let QueueOutcome::Failed(why) = send_to(client, address, transfers) {
+        warn!("Client {client} cannot follow its group: {why}");
     }
 }
 

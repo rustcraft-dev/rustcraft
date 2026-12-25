@@ -71,10 +71,10 @@ use network::AnswerKind;
 pub use network::{NetworkHandle, NetworkInstance, PLACE_RETRY_EVERY};
 pub use reload::{check, reload_mods_system, STATES_DIR};
 pub use runtime::reserved_of;
+pub(crate) use runtime::rustcraft::modapi::network::QueueOutcome;
 use runtime::rustcraft::modapi::network::{
     Credit as WitCredit, GameInfo as WitGameInfo, GameStats as WitGameStats,
-    LoadedGhost as WitLoadedGhost, NetworkProfile as WitProfile, QueueOutcome,
-    SavedGhost as WitSavedGhost,
+    LoadedGhost as WitLoadedGhost, NetworkProfile as WitProfile, SavedGhost as WitSavedGhost,
 };
 use runtime::rustcraft::modapi::types as wit;
 use runtime::{BlockEvent, Intent, ItemUseEvent, MobUseEvent, MobView, TickEvent, UseEvent};
@@ -1394,7 +1394,7 @@ fn hold_ghost(
 }
 
 /// Sends `player` to the place `address` the hub gave it, with its connect token: how it went.
-fn send_to(
+pub(crate) fn send_to(
     player: PlayerId,
     address: &RealmAddress,
     transfers: &mut PendingTransfers,

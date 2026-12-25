@@ -7,18 +7,6 @@ use crate::world::{
     save::{queue_player_save, SaveRequestEvent},
 };
 
-pub fn cleanup_all_players_from_world(world_map: &mut ServerWorldMap) {
-    for p in world_map.players.values_mut() {
-        p.last_input_processed = 0;
-        p.last_input_seq = 0;
-    }
-    world_map.sent_chunks.clear();
-    world_map.sent_items.clear();
-    world_map.sent_mobs.clear();
-    world_map.sent_players.clear();
-    world_map.render_distances = Default::default();
-}
-
 pub fn cleanup_player_from_world(
     world_map: &mut ServerWorldMap,
     player_id: &PlayerId,
@@ -71,23 +59,12 @@ mod tests {
                 id,
                 SentChunks {
                     chunks: HashSet::from([IVec3::ZERO, IVec3::X]),
-                    progress: None,
-                    portal_progress: None,
-                    kept: Default::default(),
                     ..Default::default()
                 },
             );
             world_map.render_distances.set(id, 4, 6);
         }
         world_map
-    }
-
-    #[test]
-    fn cleaning_up_every_player_forgets_what_was_sent() {
-        let mut world_map = world_with_two_clients();
-        cleanup_all_players_from_world(&mut world_map);
-        assert!(world_map.sent_chunks.is_empty());
-        assert_eq!(world_map.render_distances.get(1), 1);
     }
 
     #[test]

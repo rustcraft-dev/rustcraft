@@ -182,7 +182,7 @@ pub struct Place<'a> {
     pub assets_folder: &'a Path,
 }
 
-fn coordinate(word: &str) -> Result<Coordinate, String> {
+pub(super) fn coordinate(word: &str) -> Result<Coordinate, String> {
     Coordinate::parse(word).ok_or_else(|| format!("Invalid coordinate: {word}"))
 }
 

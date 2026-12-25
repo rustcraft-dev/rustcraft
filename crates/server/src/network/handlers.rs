@@ -7,11 +7,12 @@ use std::time::Instant;
 use bevy::prelude::*;
 use bevy_renet::renet::ClientId;
 use bevy_renet::RenetServer;
+use rustcraft_protocol::api::REPORT_REASON_LENGTH;
 use shared::commands::NameList;
 use shared::features::FeatureCodec;
 use shared::messages::{
     sanitize_username, AuthRegisterRequest, AuthRegisterResponse, ChatConversation,
-    ChatMessageRequest, FeatureMessage, LangText, PlayerFrameInput, PlayerSave, PlayerSpawnEvent,
+    ChatMessageRequest, LangText, PlayerFrameInput, PlayerSave, PlayerSpawnEvent,
     ServerToClientMessage,
 };
 use shared::players::Player;
@@ -76,7 +77,6 @@ pub(super) struct Clients<'a> {
 
 /// What a player proves its account against, in hub mode.
 pub(super) struct Join<'a> {
-    pub auth: &'a ServerAuth,
     /// The challenge of this connection.
     pub nonce: Option<&'a [u8; 32]>,
     pub server_key: &'a [u8; 32],
@@ -269,10 +269,6 @@ fn announce_admin(
     }
 }
 
-pub(super) fn client_connected(client_id: ClientId) {
-    info!("Player {} connected.", client_id);
-}
-
 /// Forgets a client that left, cleanly or timed out, and has the others take its player out of
 /// their worlds.
 pub(super) fn client_disconnected(
@@ -327,7 +323,7 @@ pub(super) fn auth_register_request(
         return ControlFlow::Break(());
     }
     // In hub mode the player is the account of its certificate, whatever name it asks for
-    let (username, certificate) = match join.auth {
+    let (username, certificate) = match access.auth {
         ServerAuth::Offline => {
             let Some(username) = sanitize_username(&auth_req.username) else {
                 warn!("Invalid username, disconnecting client {client_id}");
@@ -553,9 +549,6 @@ fn spawn_event(id: ClientId, player: &Player) -> PlayerSpawnEvent {
     }
 }
 
-/// The longest reason of a `/report`, in `char`s: the hub's.
-const REPORT_REASON_LENGTH: usize = rustcraft_protocol::api::REPORT_REASON_LENGTH;
-
 /// `/report <player> <reason>` of the player `reporter`: on a realm of the official network
 /// (`realm`), the report goes to the hub from a thread, and the player is told how it went on a
 /// later tick (`realm::realm_system`); the immediate answer, empty then, is a refusal.
@@ -733,10 +726,6 @@ pub(super) fn chat_message(
                 }
                 None => "This server reads no content files".to_string(), // i18n: for the operators
             },
-            Ok(Command::GameRule { name, value: None }) => match rules.get(&name) {
-                Some(value) => format!("{name} is {value}"),
-                None => format!("Unknown rule: {name}"),
-            },
             Ok(Command::Packs) => {
                 let all = shared::ActiveFeatures::all_default();
                 let features = features.unwrap_or(&all);
@@ -760,23 +749,11 @@ pub(super) fn chat_message(
                 let all = shared::ActiveFeatures::all_default();
                 send_lines(server, client_id, modules_answer(features.unwrap_or(&all)))
             }
-            Ok(Command::GameRule {
-                name,
-                value: Some(value),
-            }) => {
-                if rules.set(&name, value) {
-                    info!("{author} set the rule {name} to {value}");
-                    keep_rules_of_command(world_map, features, *rules);
-                    format!("{name} set to {value}")
-                } else {
-                    format!("Unknown rule: {name}")
-                }
-            }
-            Ok(Command::GameRuleChoice { name, value: None }) => match rules.get_by_name(&name) {
+            Ok(Command::GameRule { name, value: None }) => match rules.get_by_name(&name) {
                 Some(value) => format!("{name} is {value}"),
                 None => format!("Unknown rule: {name}"),
             },
-            Ok(Command::GameRuleChoice {
+            Ok(Command::GameRule {
                 name,
                 value: Some(value),
             }) => match rules.set_by_name(&name, &value) {
@@ -1101,10 +1078,7 @@ pub(super) fn chat_message(
                 ServerToClientMessage::WeatherSet(weather.kind),
             );
         }
-        if answer.is_empty() {
-            return Some(answer);
-        }
-        if feedback {
+        if feedback && !answer.is_empty() {
             let line = system_line("feedback", &[&author, &answer]);
             for (&id, player) in &lobby.players {
                 if id != client_id && access.permissions.is_operator(&player.name, player.account) {
@@ -1139,13 +1113,6 @@ pub(super) fn chat_message(
     }
     mods.heard(client_id, &message.content);
     None
-}
-
-/// A message of a feature module from `client_id` (`ClientToServerMessage::Feature`): routed to
-/// the module on that handles it once the commands apply (`crate::modules::FeatureMessageRouter`),
-/// dropped when none does.
-pub(super) fn feature_message(commands: &mut Commands, client_id: ClientId, msg: FeatureMessage) {
-    crate::modules::queue_feature_message(commands, client_id, msg);
 }
 
 /// Sends `client_id` the names of `list`, which its chat suggests, when it may run the command
@@ -1246,8 +1213,7 @@ pub(super) fn save_world_request(
 ) {
     debug!("Save request received from client with session token");
 
-    // Only the solo player may ask for a save: a dedicated server has no notion of admin
-    // yet and relies on its autosave.
+    // Only the solo player may ask for a save: a dedicated server relies on its autosave.
     if config.is_owner(client_id) {
         ev_save_request.write(SaveRequestEvent::World);
         ev_save_request.write(SaveRequestEvent::Player(client_id));
@@ -1388,8 +1354,6 @@ mod tests {
         assert_eq!(world_map.dropped_items.to_saved().len(), 2);
     }
 
-    /// A world whose spawn is at (0, 10, 0), with a bedroll at (20, 1, 0) for the player
-    /// "sleeper", who died there starving, out of air and burning.
     #[test]
     fn friends_in_a_solo_world_have_the_rights_of_any_server() {
         let host = shared::SoloHost::new(1);
@@ -1421,6 +1385,8 @@ mod tests {
         assert_eq!(config.max_render_distance_of(2), 32);
     }
 
+    /// A world whose spawn is at (0, 10, 0), with a bedroll at (20, 1, 0) for the player
+    /// "sleeper", who died there starving, out of air and burning.
     fn world_with_a_bedroll() -> ServerWorldMap {
         let bedroll = IVec3::new(20, 1, 0);
         let mut chunks =

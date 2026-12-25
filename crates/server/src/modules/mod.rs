@@ -2,9 +2,8 @@
 //! game as sets (`FeatureSet`), gated by the official module of `shared::features` that turns it
 //! on, and may handle the messages of its feature (`ClientToServerMessage::Feature`).
 //!
-//! `register_server_modules` registers them all at once when the server starts: their gates,
-//! what is on (`ServerModuleRegistry`), and the routing of the feature messages
-//! (`FeatureMessageRouter`).
+//! `register_server_modules` registers them all at once when the server starts: their gates and
+//! the routing of the feature messages (`FeatureMessageRouter`).
 
 use std::sync::Arc;
 
@@ -53,16 +52,15 @@ pub trait ServerModule: Send + Sync + 'static {
     }
 }
 
-/// Declares an official module of the server: its id, its official module, its sets and the
-/// modules it needs.
+/// Declares an official module of the server that needs no other: its id, its official module
+/// and its sets.
 macro_rules! official_module {
     (
         $(#[$doc:meta])*
         $name:ident {
             id: $id:literal,
             feature: $feature:expr,
-            sets: [$($set:ident),* $(,)?],
-            depends_on: [$($dep:literal),* $(,)?] $(,)?
+            sets: [$($set:ident),* $(,)?] $(,)?
         }
     ) => {
         $(#[$doc])*
@@ -71,9 +69,6 @@ macro_rules! official_module {
         impl ServerModule for $name {
             fn id(&self) -> &'static str {
                 $id
-            }
-            fn depends_on(&self) -> &'static [&'static str] {
-                &[$($dep),*]
             }
             fn feature(&self) -> Option<&'static str> {
                 $feature
@@ -91,7 +86,6 @@ official_module! {
         id: "survival",
         feature: Some(ids::SURVIVAL),
         sets: [Survival],
-        depends_on: [],
     }
 }
 official_module! {
@@ -100,7 +94,6 @@ official_module! {
         id: "spells",
         feature: Some(ids::MAGIC),
         sets: [Spells, Ether],
-        depends_on: [],
     }
 }
 official_module! {
@@ -109,7 +102,6 @@ official_module! {
         id: "boss",
         feature: Some(ids::BOSSES),
         sets: [Boss],
-        depends_on: [],
     }
 }
 official_module! {
@@ -118,7 +110,6 @@ official_module! {
         id: "guardians",
         feature: Some(ids::BOSSES),
         sets: [Guardians],
-        depends_on: [],
     }
 }
 official_module! {
@@ -127,7 +118,6 @@ official_module! {
         id: "villages",
         feature: Some(ids::VILLAGES),
         sets: [Villages, Orders],
-        depends_on: [],
     }
 }
 official_module! {
@@ -136,7 +126,6 @@ official_module! {
         id: "portals",
         feature: Some(ids::PORTALS),
         sets: [Portals],
-        depends_on: [],
     }
 }
 official_module! {
@@ -146,7 +135,6 @@ official_module! {
         id: "traversal",
         feature: Some(ids::TRAVERSAL),
         sets: [Ziplines],
-        depends_on: [],
     }
 }
 official_module! {
@@ -155,7 +143,6 @@ official_module! {
         id: "engineering",
         feature: Some(ids::ENGINEERING),
         sets: [Signal, Logistics, Tnt],
-        depends_on: [],
     }
 }
 official_module! {
@@ -164,25 +151,6 @@ official_module! {
         id: "combat",
         feature: Some(ids::COMBAT),
         sets: [Combat],
-        depends_on: [],
-    }
-}
-official_module! {
-    /// The bots, always on.
-    BotsModule {
-        id: "bots",
-        feature: None,
-        sets: [Bots],
-        depends_on: [],
-    }
-}
-official_module! {
-    /// The ghosts of the runs, always on.
-    GhostsModule {
-        id: "ghosts",
-        feature: None,
-        sets: [Ghosts],
-        depends_on: [],
     }
 }
 
@@ -193,7 +161,6 @@ official_module! {
         id: "space_living",
         feature: Some(ids::SPACE_LIVING),
         sets: [Rooms],
-        depends_on: [],
     }
 }
 
@@ -203,7 +170,6 @@ official_module! {
         id: "disasters",
         feature: Some(ids::DISASTERS),
         sets: [Disasters],
-        depends_on: [],
     }
 }
 
@@ -219,8 +185,6 @@ pub fn official_modules() -> Vec<Arc<dyn ServerModule>> {
         Arc::new(TraversalModule),
         Arc::new(EngineeringModule),
         Arc::new(CombatModule),
-        Arc::new(BotsModule),
-        Arc::new(GhostsModule),
         Arc::new(DisastersModule),
         Arc::new(SpaceLivingModule),
         Arc::new(crate::photos::PhotosModule),
@@ -233,22 +197,19 @@ pub fn official_modules() -> Vec<Arc<dyn ServerModule>> {
     ]
 }
 
-/// Builds every official module in `app`: the gates of their sets.
+/// Builds every official module in `app`: the gates of their sets. A condition on a set skips
+/// its systems alone: the systems ordered before and after them still run, in their order.
 pub fn build_official_modules(app: &mut App) {
     for module in official_modules() {
         module.build(app);
     }
 }
 
-/// Registers the official modules in the server's app: builds them, and keeps what is on with
-/// `features` (`ServerModuleRegistry`) and the routing of their messages
-/// (`FeatureMessageRouter`).
-pub fn register_server_modules(app: &mut App, features: &ActiveFeatures) {
-    // the gates of the feature sets, built by each module
-    crate::network::dispatcher::gate_features(app);
-    let modules = official_modules();
-    app.insert_resource(ServerModuleRegistry::new(&modules, Some(features)))
-        .insert_resource(FeatureMessageRouter::new(modules));
+/// Registers the official modules in the server's app: builds them, and keeps the routing of
+/// their messages (`FeatureMessageRouter`).
+pub fn register_server_modules(app: &mut App) {
+    build_official_modules(app);
+    app.insert_resource(FeatureMessageRouter::new(official_modules()));
 }
 
 /// Whether `module` is on with `features` (everything when there are none): its official module
@@ -259,82 +220,16 @@ fn module_enabled(
     module: &dyn ServerModule,
     features: Option<&ActiveFeatures>,
 ) -> bool {
-    // a cycle of dependencies cannot go deeper than the modules there are
-    fn on(
-        modules: &[Arc<dyn ServerModule>],
-        module: &dyn ServerModule,
-        features: Option<&ActiveFeatures>,
-        depth: usize,
-    ) -> bool {
-        if depth > modules.len() {
-            return false;
-        }
-        let feature_on = module
-            .feature()
-            .is_none_or(|id| features.is_none_or(|features| features.is_enabled(id)));
-        feature_on
-            && module.depends_on().iter().all(|dep| {
-                modules
-                    .iter()
-                    .find(|other| other.id() == *dep)
-                    .is_some_and(|other| on(modules, other.as_ref(), features, depth + 1))
-            })
-    }
-    on(modules, module, features, 0)
-}
-
-/// A module the server registered, and whether it is on.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ModuleInfo {
-    pub id: &'static str,
-    pub feature: Option<&'static str>,
-    pub depends_on: &'static [&'static str],
-    pub enabled: bool,
-}
-
-/// The modules of the server, in their order, and which are on in the world it runs.
-#[derive(Resource, Clone, Debug, Default)]
-pub struct ServerModuleRegistry {
-    modules: Vec<ModuleInfo>,
-}
-
-impl ServerModuleRegistry {
-    pub fn new(modules: &[Arc<dyn ServerModule>], features: Option<&ActiveFeatures>) -> Self {
-        Self {
-            modules: modules
+    let feature_on = module
+        .feature()
+        .is_none_or(|id| features.is_none_or(|features| features.is_enabled(id)));
+    feature_on
+        && module.depends_on().iter().all(|dep| {
+            modules
                 .iter()
-                .map(|module| {
-                    for dep in module.depends_on() {
-                        if !modules.iter().any(|other| other.id() == *dep) {
-                            warn!(
-                                "The server module {} needs {dep}, which is not registered: it is off",
-                                module.id()
-                            );
-                        }
-                    }
-                    ModuleInfo {
-                        id: module.id(),
-                        feature: module.feature(),
-                        depends_on: module.depends_on(),
-                        enabled: module_enabled(modules, module.as_ref(), features),
-                    }
-                })
-                .collect(),
-        }
-    }
-
-    pub fn modules(&self) -> &[ModuleInfo] {
-        &self.modules
-    }
-
-    pub fn get(&self, id: &str) -> Option<&ModuleInfo> {
-        self.modules.iter().find(|module| module.id == id)
-    }
-
-    /// Whether the module `id` is registered and on.
-    pub fn is_enabled(&self, id: &str) -> bool {
-        self.get(id).is_some_and(|module| module.enabled)
-    }
+                .find(|other| other.id() == *dep)
+                .is_some_and(|other| module_enabled(modules, other.as_ref(), features))
+        })
 }
 
 /// Hands each message of a feature from a client (`ClientToServerMessage::Feature`) to the
@@ -395,7 +290,6 @@ mod tests {
     use shared::messages::ClientToServerMessage;
 
     use super::*;
-    use crate::network::dispatcher::FEATURE_MODULES;
 
     fn core_only() -> ActiveFeatures {
         ActiveFeatures {
@@ -406,67 +300,22 @@ mod tests {
     }
 
     #[test]
-    fn the_registry_holds_every_official_module() {
+    fn the_official_modules_are_told_apart_and_need_what_exists() {
         let modules = official_modules();
-        let registry = ServerModuleRegistry::new(&modules, Some(&ActiveFeatures::all_default()));
-        // each official module once, in the order of `official_modules`
-        let ids: Vec<&str> = registry.modules().iter().map(|module| module.id).collect();
-        let official: Vec<&str> = modules.iter().map(|module| module.id()).collect();
-        assert_eq!(ids, official);
-        let unique: std::collections::HashSet<&str> = ids.iter().copied().collect();
-        assert_eq!(unique.len(), ids.len(), "two modules share an id: {ids:?}");
-        assert!(registry.modules().iter().all(|module| module.enabled));
-        // each official module of the server is gated by an official module of the game
-        for module in registry.modules() {
-            if let Some(feature) = module.feature {
+        let ids: std::collections::HashSet<&str> =
+            modules.iter().map(|module| module.id()).collect();
+        assert_eq!(ids.len(), modules.len(), "two modules share an id");
+        for module in &modules {
+            if let Some(feature) = module.feature() {
                 assert!(
                     shared::features::OFFICIAL_MODULES.contains(&feature),
                     "{}",
-                    module.id
+                    module.id()
                 );
             }
-            for dep in module.depends_on {
-                assert!(registry.get(dep).is_some(), "{} needs {dep}", module.id);
+            for dep in module.depends_on() {
+                assert!(ids.contains(dep), "{} needs {dep}", module.id());
             }
-        }
-        // a server that keeps no features has everything on
-        let registry = ServerModuleRegistry::new(&modules, None);
-        assert!(registry.modules().iter().all(|module| module.enabled));
-    }
-
-    #[test]
-    fn the_registry_follows_the_features_of_the_world() {
-        let registry = ServerModuleRegistry::new(&official_modules(), Some(&core_only()));
-        for module in registry.modules() {
-            assert_eq!(module.enabled, module.feature.is_none(), "{}", module.id);
-        }
-        assert!(registry.is_enabled("bots") && registry.is_enabled("ghosts"));
-        assert!(!registry.is_enabled("spells") && !registry.is_enabled("unknown"));
-
-        let mut features = ActiveFeatures::all_default();
-        features.enabled_modules.remove(ids::BOSSES);
-        let registry = ServerModuleRegistry::new(&official_modules(), Some(&features));
-        assert!(!registry.is_enabled("boss") && !registry.is_enabled("guardians"));
-        assert!(registry.is_enabled("spells") && registry.is_enabled("villages"));
-    }
-
-    /// The modules gate exactly the sets the dispatcher lists (`FEATURE_MODULES`).
-    #[test]
-    fn the_modules_gate_the_feature_sets_of_the_dispatcher() {
-        let mut gated: Vec<(FeatureSet, &str)> = official_modules()
-            .iter()
-            .filter_map(|module| module.feature().map(|feature| (module, feature)))
-            .flat_map(|(module, feature)| {
-                module.sets().iter().map(move |set| (set.clone(), feature))
-            })
-            .collect();
-        assert_eq!(gated.len(), FEATURE_MODULES.len(), "{gated:?}");
-        for entry in FEATURE_MODULES {
-            let index = gated
-                .iter()
-                .position(|gate| *gate == entry)
-                .unwrap_or_else(|| panic!("{entry:?} is gated by no module"));
-            gated.remove(index);
         }
     }
 
@@ -609,14 +458,5 @@ mod tests {
             7,
             &message("magic")
         ));
-    }
-
-    #[test]
-    fn registering_the_modules_keeps_what_is_on() {
-        let mut app = App::new();
-        register_server_modules(&mut app, &core_only());
-        let registry = app.world().resource::<ServerModuleRegistry>();
-        assert!(!registry.is_enabled("combat") && registry.is_enabled("bots"));
-        assert!(app.world().contains_resource::<FeatureMessageRouter>());
     }
 }

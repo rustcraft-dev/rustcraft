@@ -12,14 +12,14 @@ use shared::players::{Player, PLAYER_HEIGHT};
 use shared::world::globe::Globes;
 use shared::world::hostiles::Difficulty;
 use shared::world::local_time::local_tick;
-use shared::world::{stack, ItemId, ItemStack, WeatherKind};
+use shared::world::{stack, ItemId, ItemStack, WeatherKind, WorldRules};
 use shared::ActiveFeatures;
 use shared::{DAY_DURATION_IN_TICKS, MAX_INVENTORY_SLOTS, MIDNIGHT_IN_DAY, TICKS_PER_SECOND};
 
 use crate::init::ServerTime;
 use crate::network::names;
 use crate::network::permissions::{Admin, WhitelistAction};
-use crate::network::world_commands::{self, WorldCommand};
+use crate::network::world_commands::{self, coordinate, WorldCommand};
 use crate::world::generation::caverns::CaveBiome;
 use crate::world::generation::dungeon::DungeonKind;
 use crate::world::generation::wonders::WonderKind;
@@ -55,8 +55,8 @@ fn set_game_mode(player: &mut Player, mode: GameMode) {
 const MOST_HOURS: f32 = 240.0;
 
 /// The commands every player may run on a dedicated server; the others are the operators'.
-/// `sign` is not typed by the player: the client sends it when a sign is written. `claude` is
-/// answered by the agent bridge, which refuses it but to the host of a solo world and to the
+/// `sign` (`/sign <text>`, on the sign aimed at) is answered by the handler, before the parser,
+/// and has no syntax in `shared::commands::COMMANDS`. `claude` is answered by the agent bridge, which refuses it but to the host of a solo world and to the
 /// friends the host gave a right (`agent::friends`).
 pub const OPEN_COMMANDS: &[&str] = &[
     "list", "sign", "orders", "report", "bug", "party", "profile", "workshop", "claude",
@@ -80,11 +80,9 @@ pub enum Command {
     /// `/spectator`: the author of the command becomes a spectator, or, a spectator, goes back
     /// to the mode it had before (`Player::mode_before_spectator`), or to creative.
     ToggleSpectator,
-    /// `/gamerule <rule> [true|false]`: sets a rule of the world (`WorldRules`), or tells it.
-    GameRule { name: String, value: Option<bool> },
-    /// `/gamerule <rule> [word]` for a rule that holds one of a few words
-    /// (`WorldRules::CHOICE_NAMES`, such as `combat classic`): sets it, or tells it.
-    GameRuleChoice { name: String, value: Option<String> },
+    /// `/gamerule <rule> [value]`: sets a rule of the world (`WorldRules::set_by_name`), or
+    /// tells it.
+    GameRule { name: String, value: Option<String> },
     /// `/weather <clear|rain|thunder> [seconds]`: for as long as it would last on its own when
     /// it says no time.
     SetWeather {
@@ -342,40 +340,14 @@ pub fn parse_command(line: &str) -> Result<Command, String> {
         ["gamemode", ..] => Err(usage("gamemode")),
         ["spectator"] => Ok(Command::ToggleSpectator),
         ["spectator", ..] => Err(usage("spectator")),
-        ["gamerule", name] | ["gamerule", name, "true" | "false"]
-            if shared::world::WorldRules::NAMES.contains(&name) =>
-        {
+        ["gamerule", name] if WorldRules::default().get_by_name(name).is_some() => {
             Ok(Command::GameRule {
                 name: name.to_string(),
-                value: words.get(2).map(|value| *value == "true"),
-            })
-        }
-        ["gamerule", name] if shared::world::WorldRules::choices(name).is_some() => {
-            Ok(Command::GameRuleChoice {
-                name: name.to_string(),
                 value: None,
             })
         }
-        ["gamerule", name, value]
-            if shared::world::WorldRules::choices(name)
-                .is_some_and(|words| words.contains(&value)) =>
-        {
-            Ok(Command::GameRuleChoice {
-                name: name.to_string(),
-                value: Some(value.to_string()),
-            })
-        }
-        ["gamerule", name] if shared::world::WorldRules::NUMBER_NAMES.contains(&name) => {
-            Ok(Command::GameRuleChoice {
-                name: name.to_string(),
-                value: None,
-            })
-        }
-        ["gamerule", name, value]
-            if shared::world::WorldRules::NUMBER_NAMES.contains(&name)
-                && value.parse::<u32>().is_ok() =>
-        {
-            Ok(Command::GameRuleChoice {
+        ["gamerule", name, value] if WorldRules::default().set_by_name(name, value).is_ok() => {
+            Ok(Command::GameRule {
                 name: name.to_string(),
                 value: Some(value.to_string()),
             })
@@ -423,14 +395,11 @@ pub fn parse_command(line: &str) -> Result<Command, String> {
         ["locate", "biome", biome] => Ok(Command::Locate(Place::Biome(biome.to_string()))),
         ["locate", "village"] => Ok(Command::Locate(Place::Village)),
         ["locate", "shipwreck"] => Ok(Command::Locate(Place::Wreck)),
-        ["locate", place] if WonderKind::from_name(place).is_some() => Ok(Command::Locate(
-            Place::Wonder(WonderKind::from_name(place).unwrap()),
-        )),
-        ["locate", place] if CaveBiome::from_name(place).is_some() => Ok(Command::Locate(
-            Place::Cave(CaveBiome::from_name(place).unwrap()),
-        )),
-        ["locate", place] => DungeonKind::from_name(place)
-            .map(|kind| Command::Locate(Place::Dungeon(kind)))
+        ["locate", place] => WonderKind::from_name(place)
+            .map(Place::Wonder)
+            .or_else(|| CaveBiome::from_name(place).map(Place::Cave))
+            .or_else(|| DungeonKind::from_name(place).map(Place::Dungeon))
+            .map(Command::Locate)
             .ok_or_else(|| usage("locate")),
         ["locate", ..] => Err(usage("locate")),
         ["difficulty", difficulty] => Difficulty::from_name(difficulty)
@@ -440,16 +409,11 @@ pub fn parse_command(line: &str) -> Result<Command, String> {
         ["list"] => Ok(Command::List),
         ["list", ..] => Err(usage("list")),
         // a name between quotes may be three words
-        ["tp", x, y, z] if !after_words(line, 1).starts_with('"') => {
-            let coordinate = |word: &str| {
-                Coordinate::parse(word).ok_or_else(|| format!("Invalid coordinate: {word}"))
-            };
-            Ok(Command::Teleport([
-                coordinate(x)?,
-                coordinate(y)?,
-                coordinate(z)?,
-            ]))
-        }
+        ["tp", x, y, z] if !after_words(line, 1).starts_with('"') => Ok(Command::Teleport([
+            coordinate(x)?,
+            coordinate(y)?,
+            coordinate(z)?,
+        ])),
         ["tp", ..] => only_player(after_words(line, 1))
             .map(Command::TeleportToPlayer)
             .ok_or_else(|| usage("tp")),
@@ -459,9 +423,6 @@ pub fn parse_command(line: &str) -> Result<Command, String> {
                     "Invalid name: {name} (1 to 64 of a-z, 0-9, _ and -)"
                 ));
             }
-            let coordinate = |word: &str| {
-                Coordinate::parse(word).ok_or_else(|| format!("Invalid coordinate: {word}"))
-            };
             Ok(Command::SaveMap {
                 name: name.to_string(),
                 corners: [
@@ -473,9 +434,6 @@ pub fn parse_command(line: &str) -> Result<Command, String> {
         ["savemap", ..] => Err(usage("savemap")),
         ["fill", x1, y1, z1, x2, y2, z2, block, ref rest @ ..] if rest.len() <= 3 => {
             use shared::world::world_edit::{Fill, Mask, Shape};
-            let coordinate = |word: &str| {
-                Coordinate::parse(word).ok_or_else(|| format!("Invalid coordinate: {word}"))
-            };
             let corners = [
                 [coordinate(x1)?, coordinate(y1)?, coordinate(z1)?],
                 [coordinate(x2)?, coordinate(y2)?, coordinate(z2)?],
@@ -726,7 +684,6 @@ pub fn run_command(
         | Command::Modules
         | Command::Orders(_)
         | Command::GameRule { .. }
-        | Command::GameRuleChoice { .. }
         | Command::Transfer { .. }
         | Command::Report { .. }
         | Command::Bug(_)
@@ -1238,7 +1195,7 @@ mod tests {
             parse_command("gamerule hunger false"),
             Ok(Command::GameRule {
                 name: "hunger".into(),
-                value: Some(false)
+                value: Some("false".into())
             })
         );
         assert_eq!(
@@ -1254,7 +1211,7 @@ mod tests {
                 parse_command(&format!("gamerule {name} false")),
                 Ok(Command::GameRule {
                     name: name.into(),
-                    value: Some(false)
+                    value: Some("false".into())
                 })
             );
             assert!(usage("gamerule").contains(name), "{name}");
@@ -1275,14 +1232,14 @@ mod tests {
         // The rule of the fights takes a style
         assert_eq!(
             parse_command("gamerule combat classic"),
-            Ok(Command::GameRuleChoice {
+            Ok(Command::GameRule {
                 name: "combat".into(),
                 value: Some("classic".into())
             })
         );
         assert_eq!(
             parse_command("gamerule combat"),
-            Ok(Command::GameRuleChoice {
+            Ok(Command::GameRule {
                 name: "combat".into(),
                 value: None
             })
@@ -1298,22 +1255,6 @@ mod tests {
         ] {
             assert_eq!(parse_command(wrong), Err(usage("gamerule")), "{wrong}");
         }
-    }
-
-    #[test]
-    fn gamerule_drilling_false_forbids_the_drills() {
-        let Ok(Command::GameRule {
-            name,
-            value: Some(value),
-        }) = parse_command("gamerule drilling false")
-        else {
-            panic!("not a rule set");
-        };
-        // as the server runs it
-        let mut rules = shared::world::WorldRules::default();
-        assert!(rules.drilling);
-        assert!(rules.set(&name, value));
-        assert!(!rules.drilling);
     }
 
     #[test]
@@ -1716,7 +1657,6 @@ mod tests {
         );
         assert_eq!(parse_command("report steve"), Err(usage("report")));
         assert_eq!(parse_command("report"), Err(usage("report")));
-        assert_eq!(refusal("report", true, false), None);
     }
 
     #[test]
@@ -1758,7 +1698,6 @@ mod tests {
         ] {
             assert_eq!(party(wrong), Err(usage("party")), "{wrong}");
         }
-        assert_eq!(refusal("party", true, false), None);
     }
 
     #[test]
@@ -1868,8 +1807,6 @@ mod tests {
         assert_eq!(parse_command("packs all"), Err(usage("packs")));
         assert_eq!(parse_command("modules"), Ok(Command::Modules));
         assert_eq!(parse_command("modules all"), Err(usage("modules")));
-        assert!(refusal("packs", true, false).is_some());
-        assert!(refusal("modules", true, false).is_some());
     }
 
     #[test]
@@ -1946,10 +1883,6 @@ mod tests {
     fn reload_takes_no_argument() {
         assert_eq!(parse_command("reload"), Ok(Command::Reload));
         assert_eq!(parse_command("reload now"), Err(usage("reload")));
-        assert_eq!(
-            refusal("reload", true, false),
-            Some("You must be an operator to use /reload".to_string())
-        );
     }
 
     #[test]

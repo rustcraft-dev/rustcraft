@@ -4,7 +4,6 @@ use crate::{
     hub::RealmWatch,
     mods::{ModLimits, Mods, NetworkHandle, NetworkInstance, PLACE_RETRY_EVERY},
     network::{
-        cleanup::cleanup_all_players_from_world,
         dispatcher::{self, setup_resources_and_events},
         join::ServerKey,
         party::{Parties, POLL_EVERY as PARTY_POLL_EVERY},
@@ -576,7 +575,7 @@ pub fn init_with_options(
     );
     app.insert_resource(rules);
     // The feature modules of the server, their gates and the routing of their messages
-    crate::modules::register_server_modules(&mut app, &features);
+    crate::modules::register_server_modules(&mut app);
     app.insert_resource(features);
     app.insert_resource(world_map);
     app.insert_resource(seed);
@@ -977,7 +976,6 @@ pub(crate) fn load_world(
         day_time_asked: None,
         manifest: world_data.manifest,
     };
-    cleanup_all_players_from_world(&mut world_map);
     if !ephemeral {
         crate::vehicles::save::load_vehicles(
             &world_dir,

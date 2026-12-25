@@ -27,10 +27,6 @@ impl ServerModule for ShipsModule {
         "space_ships"
     }
 
-    fn depends_on(&self) -> &'static [&'static str] {
-        &[]
-    }
-
     fn feature(&self) -> Option<&'static str> {
         Some(ids::SPACE_SHIPS)
     }

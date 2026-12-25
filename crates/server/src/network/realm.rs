@@ -30,14 +30,14 @@ use crate::world::data::ServerWorldMap;
 use crate::world::save::SaveRequestEvent;
 
 /// What the thread that reads the members sends, taken once per tick, and the answers to the
-/// reports sent. In mutexes only for the resource to be shared between threads: nobody else
-/// reads them.
+/// reports sent. The receivers are in mutexes only for the resource to be shared between
+/// threads: nobody else reads them.
 #[derive(Resource)]
 pub struct RealmEvents {
     events: Mutex<Receiver<RealmEvent>>,
     link: RealmLink,
     answers: Mutex<Receiver<(ClientId, String)>>,
-    answer: Mutex<Sender<(ClientId, String)>>,
+    answer: Sender<(ClientId, String)>,
     /// The reports waiting for the hub.
     calls: HubCalls,
 }
@@ -49,7 +49,7 @@ impl RealmEvents {
             events: Mutex::new(watch.events),
             link: watch.link,
             answers: Mutex::new(answers),
-            answer: Mutex::new(answer),
+            answer,
             calls: HubCalls::default(),
         }
     }
@@ -58,11 +58,7 @@ impl RealmEvents {
     /// from a thread of its own: the player is told how it went on a later tick.
     pub fn report(&self, client: ClientId, name: String, report: ReportRequest) {
         let link = self.link.clone();
-        let answer = self
-            .answer
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone();
+        let answer = self.answer.clone();
         let refused = answer.clone();
         let started = self.calls.start(client, move || {
             let text = match send_report(&link, &report) {
@@ -185,7 +181,7 @@ pub fn announce_system(
 /// exits, and the hub starts it again, with a new token, if it must.
 pub fn realm_system(
     events: Res<RealmEvents>,
-    notices: Option<ResMut<RealmNotices>>,
+    mut notices: ResMut<RealmNotices>,
     mut permissions: ResMut<Permissions>,
     lobby: Res<ServerLobby>,
     mut dismissals: ResMut<Dismissals>,
@@ -227,18 +223,13 @@ pub fn realm_system(
         return;
     };
     permissions.follow(&config);
-    let warned = match notices {
-        Some(mut notices) => {
-            notices.announcements = config.announcements.clone();
-            let players: Vec<(ClientId, Option<Uuid>)> = lobby
-                .players
-                .iter()
-                .map(|(id, player)| (*id, player.account))
-                .collect();
-            notices.warnings_due(&config.warnings, &players)
-        }
-        None => Vec::new(),
-    };
+    notices.announcements = config.announcements.clone();
+    let players: Vec<(ClientId, Option<Uuid>)> = lobby
+        .players
+        .iter()
+        .map(|(id, player)| (*id, player.account))
+        .collect();
+    let warned = notices.warnings_due(&config.warnings, &players);
     if !warned.is_empty() {
         let mut ids = Vec::new();
         for (client, id, content) in warned {
