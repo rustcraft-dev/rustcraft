@@ -5,9 +5,9 @@ and the treasure map. The same seeds draw them again. The blocks of the caves ar
 Usage: python3 tools/assetgen/generate_caverns_textures.py
 """
 
-import struct
-import zlib
 from pathlib import Path
+
+from generate_village_textures import write
 
 ROOT = Path(__file__).resolve().parents[2] / "assets" / "graphics" / "base_textures"
 SIZE = 16
@@ -32,18 +32,6 @@ def rgba(colour, alpha=255):
 
 
 CLEAR = bytes(4)
-
-
-def png(pixels):
-    """`pixels`, 16 rows of 16 RGBA quadruples, as a PNG."""
-    raw = b"".join(b"\0" + b"".join(row) for row in pixels)
-
-    def chunk(kind, data):
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-
-    header = struct.pack(">IIBBBBB", SIZE, SIZE, 8, 6, 0, 0, 0)
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
-            + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
 
 
 def crystal_shard():
@@ -78,4 +66,4 @@ def treasure_map():
 ITEMS = {"CrystalShard": crystal_shard, "TreasureMap": treasure_map}
 
 for name, draw in ITEMS.items():
-    (ROOT / "items" / f"{name}.png").write_bytes(png(draw()))
+    write(ROOT / "items" / f"{name}.png", draw())

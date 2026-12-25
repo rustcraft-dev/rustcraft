@@ -4,9 +4,9 @@ obsidian top carved with a ring of teal strokes round a diamond point.
 Usage: python3 tools/assetgen/generate_engraving_table.py
 """
 
-import struct
-import zlib
 from pathlib import Path
+
+from generate_volcanic import png
 
 BLOCKS = Path(__file__).resolve().parents[2] / "assets" / "graphics" / "base_textures" / "blocks"
 COLOURS = {
@@ -52,17 +52,5 @@ rrrrrxxxxxxrrrrr
 """
 
 
-def png(art):
-    rows = art.split()
-    assert len(rows) == 16 and all(len(row) == 16 for row in rows), rows
-    pixels = b"".join(b"\0" + b"".join(bytes.fromhex(COLOURS[c]) for c in row) for row in rows)
-
-    def chunk(kind, data):
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-    header = struct.pack(">IIBBBBB", 16, 16, 8, 2, 0, 0, 0)
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
-            + chunk(b"IDAT", zlib.compress(pixels, 9)) + chunk(b"IEND", b""))
-
-
-(BLOCKS / "EngravingTable.png").write_bytes(png(SIDE))
-(BLOCKS / "EngravingTableTop.png").write_bytes(png(TOP))
+(BLOCKS / "EngravingTable.png").write_bytes(png(SIDE.split(), COLOURS))
+(BLOCKS / "EngravingTableTop.png").write_bytes(png(TOP.split(), COLOURS))

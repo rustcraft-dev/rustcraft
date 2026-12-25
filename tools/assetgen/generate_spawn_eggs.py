@@ -6,9 +6,9 @@ Usage: python3 tools/assetgen/generate_spawn_eggs.py
 """
 
 import random
-import struct
-import zlib
 from pathlib import Path
+
+from generate_armour import write
 
 OUT = Path(__file__).resolve().parents[2] / "assets" / "graphics" / "base_textures" / "items"
 EGGS = {
@@ -107,36 +107,26 @@ def pip_cells(count):
 
 def egg(base, spot, rng, pips=0):
     marked = pip_cells(pips)
-    rows = []
+    pixels = []
     patches = [(rng.randint(3, 12), rng.randint(4, 13), rng.uniform(1.2, 2.0)) for _ in range(6)]
     for y in range(16):
-        row = b"\0"
         for x in range(16):
             if not inside(x, y):
-                row += bytes(4)
+                pixels.append(bytes(4))
                 continue
             edge = not all(inside(x + dx, y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
             patched = any((x - px) ** 2 + (y - py) ** 2 < r * r for px, py, r in patches)
             light = 0.55 if edge else 1.1 - 0.025 * (x + y - 8)
             if (x, y) in marked:
-                row += shade(PIP, 1.0)
+                pixels.append(shade(PIP, 1.0))
                 continue
-            row += shade(spot if patched else base, light)
-        rows.append(row)
-    return b"".join(rows)
-
-
-def png(pixels):
-    def chunk(kind, data):
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-    header = struct.pack(">IIBBBBB", 16, 16, 8, 6, 0, 0, 0)
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
-            + chunk(b"IDAT", zlib.compress(pixels, 9)) + chunk(b"IEND", b""))
+            pixels.append(shade(spot if patched else base, light))
+    return pixels
 
 
 for name, (base, spot) in EGGS.items():
-    (OUT / f"{name}SpawnEgg.png").write_bytes(png(egg(base, spot, random.Random(name))))
+    write(OUT / f"{name}SpawnEgg.png", 16, egg(base, spot, random.Random(name)))
 for name, (base, spot) in GIANTS.items():
     for pips, tier in enumerate(TIERS):
         rng = random.Random(name)
-        (OUT / f"{tier}{name}SpawnEgg.png").write_bytes(png(egg(base, spot, rng, pips)))
+        write(OUT / f"{tier}{name}SpawnEgg.png", 16, egg(base, spot, rng, pips))

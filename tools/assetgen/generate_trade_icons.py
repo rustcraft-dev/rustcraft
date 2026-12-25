@@ -4,9 +4,9 @@ four rays, and the directions a cartographer sells, a strip of parchment with a 
 Usage: python3 tools/assetgen/generate_trade_icons.py
 """
 
-import struct
-import zlib
 from pathlib import Path
+
+from generate_armour import write
 
 GRAPHICS = Path(__file__).resolve().parents[2] / "assets" / "graphics"
 COLOURS = {
@@ -51,17 +51,11 @@ DIRECTIONS = """
 """
 
 
-def png(art):
+def pixels(art):
     rows = art.split()
     assert len(rows) == 16 and all(len(row) == 16 for row in rows), rows
-    pixels = b"".join(b"\0" + b"".join(bytes.fromhex(COLOURS[c]) for c in row) for row in rows)
-
-    def chunk(kind, data):
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-    header = struct.pack(">IIBBBBB", 16, 16, 8, 6, 0, 0, 0)
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
-            + chunk(b"IDAT", zlib.compress(pixels, 9)) + chunk(b"IEND", b""))
+    return [bytes.fromhex(COLOURS[c]) for row in rows for c in row]
 
 
-(GRAPHICS / "base_textures" / "items" / "Coin.png").write_bytes(png(COIN))
-(GRAPHICS / "hud" / "directions.png").write_bytes(png(DIRECTIONS))
+write(GRAPHICS / "base_textures" / "items" / "Coin.png", 16, pixels(COIN))
+write(GRAPHICS / "hud" / "directions.png", 16, pixels(DIRECTIONS))

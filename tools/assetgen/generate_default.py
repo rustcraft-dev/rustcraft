@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Draws `_Default.png`, shown in place of a missing texture: a framed question mark."""
 
-import struct
-import zlib
 from pathlib import Path
+
+from generate_village_textures import write
 
 ROOT = Path(__file__).resolve().parents[2] / "assets/graphics"
 TARGETS = [
@@ -34,17 +34,5 @@ def pixel(x, y):
     return BACK
 
 
-def chunk(kind, data):
-    body = kind + data
-    return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
-
-
-rows = b"".join(b"\0" + bytes(c for x in range(16) for c in pixel(x, y)) for y in range(16))
-png = (
-    b"\x89PNG\r\n\x1a\n"
-    + chunk(b"IHDR", struct.pack(">IIBBBBB", 16, 16, 8, 6, 0, 0, 0))
-    + chunk(b"IDAT", zlib.compress(rows, 9))
-    + chunk(b"IEND", b"")
-)
 for target in TARGETS:
-    (ROOT / target).write_bytes(png)
+    write(ROOT / target, [[pixel(x, y) for x in range(16)] for y in range(16)])

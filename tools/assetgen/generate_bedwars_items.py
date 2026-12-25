@@ -20,56 +20,15 @@ only the icons that need none of them (the towers, the Dream Defender, the bed b
 milk).
 """
 
-import struct
 import sys
-import zlib
 from pathlib import Path
 
 from generate_armour import ITEMS, write
-
-
-def read(path):
-    """The pixels of an 8-bit RGBA png, as a list of (r, g, b, a) rows."""
-    data = path.read_bytes()
-    assert data[:8] == b"\x89PNG\r\n\x1a\n", path
-    at, idat, width, height = 8, b"", 0, 0
-    while at < len(data):
-        (length,) = struct.unpack(">I", data[at : at + 4])
-        kind = data[at + 4 : at + 8]
-        body = data[at + 8 : at + 8 + length]
-        if kind == b"IHDR":
-            width, height, depth, colour = struct.unpack(">IIBB", body[:10])
-            assert (depth, colour) == (8, 6), f"{path}: only 8-bit RGBA"
-        elif kind == b"IDAT":
-            idat += body
-        at += 12 + length
-    raw = zlib.decompress(idat)
-    stride = width * 4
-    rows, previous = [], bytearray(stride)
-    for y in range(height):
-        kind = raw[y * (stride + 1)]
-        line = bytearray(raw[y * (stride + 1) + 1 : (y + 1) * (stride + 1)])
-        for i in range(stride):
-            left = line[i - 4] if i >= 4 else 0
-            up = previous[i]
-            corner = previous[i - 4] if i >= 4 else 0
-            if kind == 1:
-                line[i] = (line[i] + left) & 255
-            elif kind == 2:
-                line[i] = (line[i] + up) & 255
-            elif kind == 3:
-                line[i] = (line[i] + (left + up) // 2) & 255
-            elif kind == 4:
-                p = left + up - corner
-                pa, pb, pc = abs(p - left), abs(p - up), abs(p - corner)
-                pred = left if pa <= pb and pa <= pc else up if pb <= pc else corner
-                line[i] = (line[i] + pred) & 255
-        rows.append([tuple(line[x * 4 : x * 4 + 4]) for x in range(width)])
-        previous = line
-    return rows[:16]
+from generate_village_textures import read
 
 
 def save(name, rows):
+    rows = rows[:16]
     assert len(rows) == 16 and all(len(row) == 16 for row in rows), name
     write(ITEMS / f"{name}.png", 16, [bytes(pixel) for row in rows for pixel in row])
 
