@@ -17,7 +17,8 @@ use crate::lagoon::{self, FloorTree, TreeKind, LOG};
 use crate::leaning::Planter;
 use crate::rivers::SPILL;
 use crate::site::{draw, mix};
-use crate::{floor_ground, wall_radius, Material, Shape, Site, VEIL_BOTTOM, WATER_TOP};
+use crate::wall::uniform;
+use crate::{floor_ground, wall_radius, Material, Shape, VEIL_BOTTOM, WATER_TOP};
 
 /// How many cliff trees a site draws at most, out of how many tries.
 const CLIFF_TREES: usize = 150;
@@ -38,12 +39,6 @@ const UNDER_VEIL: i32 = 3;
 /// The draws of the cliff trees.
 const DRAWS: u64 = 7 << 32;
 
-/// A number in `[lo, hi)` from the draw `n` of the site.
-fn between(site: &Site, n: u64, (lo, hi): (f32, f32)) -> f32 {
-    let u = (draw(site, DRAWS + n) >> 40) as f32 / (1u64 << 24) as f32;
-    lo + u * (hi - lo)
-}
-
 /// Plants the cliff trees of `shape`, whose needles, islands, terraces, rivers, basins, cradles
 /// and roots are planned, in `planter`.
 pub(crate) fn plant(shape: &Shape, planter: &mut Planter) {
@@ -54,11 +49,11 @@ pub(crate) fn plant(shape: &Shape, planter: &mut Planter) {
             break;
         }
         let n = t * 8;
-        let angle = between(site, n, (0.0, TAU));
-        let y = between(site, n + 1, HEIGHTS).round() as i32;
-        let out = between(site, n + 2, OUT);
-        let up = between(site, n + 3, UP).round() as i32;
-        let crown = between(site, n + 4, CROWN);
+        let angle = uniform(site, DRAWS + n, (0.0, TAU));
+        let y = uniform(site, DRAWS + n + 1, HEIGHTS).round() as i32;
+        let out = uniform(site, DRAWS + n + 2, OUT);
+        let up = uniform(site, DRAWS + n + 3, UP).round() as i32;
+        let crown = uniform(site, DRAWS + n + 4, CROWN);
         let kind = if draw(site, DRAWS + n + 5).is_multiple_of(3) {
             TreeKind::Jungle
         } else {

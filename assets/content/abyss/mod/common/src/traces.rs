@@ -990,14 +990,6 @@ pub(crate) mod tests {
         })
     }
 
-    /// The column `t` out on the ray of `angle`, of the shape centred on the origin.
-    fn on_ray(angle: f32, t: f32) -> (i32, i32) {
-        (
-            (t * angle.cos()).round() as i32,
-            (t * angle.sin()).round() as i32,
-        )
-    }
-
     /// The floor of the Vire's arc block whose reach holds the column, if one does.
     pub(crate) fn on_the_vire(c: &Column) -> Option<i32> {
         c.traces.vire.as_ref()?.claim.map(|(floor, _)| floor)
@@ -1200,15 +1192,7 @@ pub(crate) mod tests {
                         continue;
                     }
                     air += 1;
-                    let sides = [
-                        (1, 0, 0),
-                        (-1, 0, 0),
-                        (0, 0, 1),
-                        (0, 0, -1),
-                        (0, 1, 0),
-                        (0, -1, 0),
-                    ];
-                    for (dx, dy, dz) in sides {
+                    for (dx, dy, dz) in SIX_SIDES {
                         let (nx, ny, nz) = (x + dx, y + dy, z + dz);
                         let g = ground(nx, nz);
                         if ny > g - 3 {

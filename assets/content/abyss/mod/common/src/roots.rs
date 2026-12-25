@@ -61,6 +61,7 @@ use crate::needles::{self, NeedlePlan};
 use crate::noise::plane;
 use crate::rivers::SPILL;
 use crate::site::{draw, mix};
+use crate::wall::{uniform, unit};
 use crate::woods::bare_cell;
 use crate::{
     centre_polar, column, floor_ground, wall_radius, Cell, Column, Material, Shape, Site, FLOOR_Y,
@@ -263,16 +264,6 @@ const HANG_SALT: u64 = 2;
 
 type P3 = [f32; 3];
 
-/// A number in `[0, 1)` drawn from the site and `n`.
-fn unit(site: &Site, n: u64) -> f32 {
-    (draw(site, n) >> 40) as f32 / (1u64 << 24) as f32
-}
-
-/// `lo + u (hi - lo)` for `u` drawn from the site and `n`.
-fn between(site: &Site, n: u64, (lo, hi): (f32, f32)) -> f32 {
-    lo + unit(site, n) * (hi - lo)
-}
-
 /// A number drawn from the site, a salt and the cell `(x, y, z)`.
 fn hash(site: &Site, salt: u64, x: i32, y: i32, z: i32) -> u64 {
     let column = u64::from(x as u32) << 32 | u64::from(z as u32);
@@ -459,7 +450,7 @@ fn nodules(
             continue;
         };
         let d = side(n + 2 * k + 1, i);
-        let radius = between(site, n + 2 * k + 1, AMBER);
+        let radius = uniform(site, n + 2 * k + 1, AMBER);
         let c = [0, 1, 2].map(|j| [x, y, z][j] + d[j] * (r - AMBER_SUNK));
         ball(planter, site, c, radius, AMBER_RANK, Material::Amber);
     }
@@ -729,7 +720,7 @@ fn plan_wrapping(shape: &Shape, roots: &mut Roots, planter: &mut Planter) {
         for j in 0..count {
             for attempt in 0..WRAP_TRIES {
                 let m = n + 8 + (j * WRAP_TRIES + attempt) * 8;
-                let turns = between(site, m, TURNS);
+                let turns = uniform(site, m, TURNS);
                 let start =
                     phase + (j as f32 + 0.5 * (unit(site, m + 1) - 0.5)) * TAU / count as f32;
                 // a meander's swing: the face but the root's own width, less at each attempt
@@ -1393,10 +1384,10 @@ fn build_bridge(
     stamp(planter, site, &main);
     mark(&main);
     // the braided strands, sinking into the main strand over its crest
-    let turns = between(site, n, STRAND_TURNS);
+    let turns = uniform(site, n, STRAND_TURNS);
     let phase = unit(site, n + 1) * TAU;
     for k in 0..STRANDS {
-        let share = between(site, n + 2 + k as u64, STRAND_SHARE);
+        let share = uniform(site, n + 2 + k as u64, STRAND_SHARE);
         let points: Vec<P3> = (0..path.len())
             .map(|i| {
                 let (_, across, up) = frame(path, i);
@@ -1440,8 +1431,8 @@ fn build_bridge(
         for g in 0..2u64 {
             let m = n + 200 + (e as u64 * 2 + g) * 8;
             let way = if unit(site, m) < 0.5 { -1.0 } else { 1.0 };
-            let around = way * between(site, m + 1, GRIP_AROUND);
-            let drop = between(site, m + 2, GRIP_DROP) * if g == 0 { 1.0 } else { -1.0 };
+            let around = way * uniform(site, m + 1, GRIP_AROUND);
+            let drop = uniform(site, m + 2, GRIP_DROP) * if g == 0 { 1.0 } else { -1.0 };
             let points: Vec<P3> = (0..=48)
                 .map(|i| {
                     let s = i as f32 / 48.0;
@@ -1473,8 +1464,8 @@ fn build_bridge(
         let (t, _, _) = frame(path, i);
         let angle = t[2].atan2(t[0]);
         let (a, w) = (
-            between(site, n + 300, CRADLE_ALONG),
-            between(site, n + 301, CRADLE_ACROSS),
+            uniform(site, n + 300, CRADLE_ALONG),
+            uniform(site, n + 301, CRADLE_ACROSS),
         );
         let tops = bottoms.clone();
         let under = move |x: i32, z: i32, from: i32| {
@@ -1560,8 +1551,8 @@ fn plan_aerial(shape: &Shape, roots: &mut Roots, planter: &mut Planter) {
         for attempt in 0..AERIAL_ATTEMPTS {
             let m = AERIAL_DRAWS + (i * AERIAL_ATTEMPTS + attempt) * 16;
             let angle = unit(site, m) * TAU;
-            let r = between(site, m + 1, AERIAL_R);
-            let thick = between(site, m + 2, AERIAL_THICK);
+            let r = uniform(site, m + 1, AERIAL_R);
+            let thick = uniform(site, m + 2, AERIAL_THICK);
             let (x, z) = (cx + r * angle.cos(), cz + r * angle.sin());
             let reach = thick * (1.0 + AERIAL_SWELL) + PROP_OUT.1 + PROP_THICK.1;
             let clear_of = AERIAL_CLEAR + thick * (1.0 + AERIAL_SWELL);
@@ -1653,8 +1644,8 @@ fn aerial(shape: &Shape, k: usize, (x, z): (f32, f32), thick: f32, n: u64) -> Op
     for j in 0..props {
         let m = n + 8 + j * 4;
         let a = turn + (j as f32 + 0.6 * (unit(site, m) - 0.5)) * TAU / props as f32;
-        let high = foot + between(site, m + 1, PROP_HIGH);
-        let out = between(site, m + 2, PROP_OUT);
+        let high = foot + uniform(site, m + 1, PROP_HIGH);
+        let out = uniform(site, m + 2, PROP_OUT);
         let from = *points
             .iter()
             .min_by(|a, b| (a[1] - high).abs().total_cmp(&(b[1] - high).abs()))

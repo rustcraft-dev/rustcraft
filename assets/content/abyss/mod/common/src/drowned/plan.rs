@@ -11,7 +11,7 @@ use super::{
 };
 use crate::lagoon::TALUS_Y;
 use crate::needles::NeedlePlan;
-use crate::site::draw;
+use crate::wall::unit;
 use crate::{
     hall_door, wall_radius, window_centre, Material, Shape, Site, FLOOR_Y, HALL_RADIUS, SLAB_TOP,
     WATER_TOP,
@@ -190,7 +190,7 @@ struct Dice {
 impl Dice {
     fn unit(&mut self) -> f32 {
         self.n += 1;
-        (draw(&self.site, DRAWS + self.n) >> 40) as f32 / (1u64 << 24) as f32
+        unit(&self.site, DRAWS + self.n)
     }
 
     fn range(&mut self, (lo, hi): (f32, f32)) -> f32 {

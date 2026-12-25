@@ -28,7 +28,7 @@ use crate::nests::{POOL_CLEAR, SEAT};
 use crate::noise::plane;
 use crate::site::{draw, mix};
 use crate::trees::{self, Giant, SmallTree};
-use crate::wall::{bed, least_radius, WallAngle, BED_OFFSET};
+use crate::wall::{bed, least_radius, unit, WallAngle, BED_OFFSET};
 use crate::woods::bare_cell;
 use crate::{
     wall_radius, Cell, Column, Material, Shape, Site, FLOOR_Y, VEIL_BOTTOM, VEIL_TOP, WATER_TOP,
@@ -183,11 +183,6 @@ pub(crate) struct NeedlePlan {
 pub(crate) struct Chain {
     columns: BTreeMap<(i32, i32), Vec<(i32, Material)>>,
     rows: BTreeMap<i32, Vec<(i32, i32)>>,
-}
-
-/// A number in `[0, 1)` drawn from the site and `n`.
-fn unit(site: &Site, n: u64) -> f32 {
-    (draw(site, n) >> 40) as f32 / (1u64 << 24) as f32
 }
 
 /// A number drawn from the site, a salt and the cell `(x, y, z)`.
@@ -985,16 +980,9 @@ fn chain(shape: &Shape, p: &NeedlePlan) -> Chain {
 
 /// Whether a cell of the needle's rock has a face to what is not.
 fn skin(needles: &Needles, shape: &Shape, p: &NeedlePlan, x: i32, y: i32, z: i32) -> bool {
-    [
-        (1, 0, 0),
-        (-1, 0, 0),
-        (0, 0, 1),
-        (0, 0, -1),
-        (0, 1, 0),
-        (0, -1, 0),
-    ]
-    .iter()
-    .any(|&(dx, dy, dz)| !solid(needles, shape, p, x + dx, y + dy, z + dz))
+    crate::SIX_SIDES
+        .iter()
+        .any(|&(dx, dy, dz)| !solid(needles, shape, p, x + dx, y + dy, z + dz))
 }
 
 /// A column's cap on a needle: its highest cell of standing rock within `CAP_DEPTH` of the

@@ -730,14 +730,7 @@ pub(crate) mod tests {
                     out = true;
                     break;
                 }
-                for (a, b, c) in [
-                    (1, 0, 0),
-                    (-1, 0, 0),
-                    (0, 1, 0),
-                    (0, -1, 0),
-                    (0, 0, 1),
-                    (0, 0, -1),
-                ] {
+                for (a, b, c) in crate::SIX_SIDES {
                     let q = [p[0] + a, p[1] + b, p[2] + c];
                     let near = (q[0] - dx).abs() <= 8
                         && (q[2] - dz).abs() <= 8

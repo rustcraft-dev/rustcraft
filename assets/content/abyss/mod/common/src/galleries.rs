@@ -4,7 +4,8 @@
 use std::f32::consts::{PI, TAU};
 
 use crate::ledges::LedgePlan;
-use crate::site::draw;
+use crate::site::{draw, on_ray};
+use crate::wall::uniform;
 use crate::{wall_radius, Shape, Site};
 
 /// A gallery, in world coordinates: its mouth, the first point of its floor's line in the rock
@@ -49,21 +50,17 @@ pub(crate) struct GalleryPlan {
     max: (f32, f32),
 }
 
-/// A number in `[-1, 1]` drawn from the site and `n`.
-fn signed(site: &Site, n: u64) -> f32 {
-    (draw(site, n) >> 40) as f32 / (1u64 << 23) as f32 - 1.0
-}
-
 /// From the ledge's top at 2 blocks inside the wall, the nearest of the rows of its height (the
 /// beds step in and out), out to the chamber: the radius grows evenly while the angle bows to
 /// one side and turns.
 pub(crate) fn gallery_plans(shape: &Shape, ledges: &[LedgePlan]) -> Vec<GalleryPlan> {
     let site = &shape.site;
+    let signed = |n| uniform(site, n, (-1.0, 1.0));
     (FIRST..ledges.len())
         .map(|n| {
             let ledge = &ledges[n].ledge;
             let salt = 36 + 3 * n as u64;
-            let (bow, turn) = (BOW * signed(site, salt), TURN * signed(site, salt + 1));
+            let (bow, turn) = (BOW * signed(salt), TURN * signed(salt + 1));
             let far = (CHAMBER_NEAREST
                 + draw(site, salt + 2) % (CHAMBER_FARTHEST - CHAMBER_NEAREST + 1))
                 as f32;
@@ -149,10 +146,7 @@ fn chamber_amber(site: &Site, n: u64, end: [i32; 3]) -> Vec<[i32; 3]> {
         .map(|k| {
             let angle = phase + k as f32 * TAU / count as f32;
             let out = (3 + (h >> (24 + 4 * k) & 3)) as f32;
-            let (dx, dz) = (
-                (out * angle.cos()).round() as i32,
-                (out * angle.sin()).round() as i32,
-            );
+            let (dx, dz) = on_ray(angle, out);
             let d2 = dx * dx + dz * dz;
             let up = (1..)
                 .find(|&h| d2 + h * h >= CHAMBER_RADIUS * CHAMBER_RADIUS)
@@ -297,10 +291,7 @@ mod tests {
             // walked from the cradle's grass, halfway out of the wall on the ledge's ray
             let wall = wall_radius(tested(), cradle.y, cradle.angle);
             let t = wall - cradle.out / 2.0;
-            let (x, z) = (
-                (t * cradle.angle.cos()).round() as i32,
-                (t * cradle.angle.sin()).round() as i32,
-            );
+            let (x, z) = on_ray(cradle.angle, t);
             let walked = reach_from((x, cradle.y, z), |x, y, z| {
                 (ey - 2..=ey + 1).contains(&y) && x.abs().max(z.abs()) <= REACH
             });

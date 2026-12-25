@@ -960,14 +960,7 @@ pub(super) mod tests {
             }
             while let Some((x, y, z)) = queue.pop_front() {
                 let here = steps[&(x, y, z)];
-                for (dx, dy, dz) in [
-                    (1, 0, 0),
-                    (-1, 0, 0),
-                    (0, 1, 0),
-                    (0, -1, 0),
-                    (0, 0, 1),
-                    (0, 0, -1),
-                ] {
+                for (dx, dy, dz) in SIX_SIDES {
                     let next = (x + dx, y + dy, z + dz);
                     if next.1 > FLOOR_Y
                         || steps.contains_key(&next)

@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use super::forest::Class;
 use super::*;
+use crate::leaning::on_ray;
 use crate::{column, tested, Shape, DIVIDE_Y, SITES, SLAB_TOP, TEST_GROUND};
 use Material::*;
 
@@ -71,10 +72,7 @@ fn skin_columns(shape: &Shape) -> Vec<(i32, i32)> {
     for k in 0..48 {
         let angle = k as f32 * std::f32::consts::TAU / 48.0;
         for r in 215..=300 {
-            columns.push((
-                site.x + (r as f32 * angle.cos()).round() as i32,
-                site.z + (r as f32 * angle.sin()).round() as i32,
-            ));
+            columns.push(on_ray(shape, angle, r as f32));
         }
     }
     for p in &deep.pillars {

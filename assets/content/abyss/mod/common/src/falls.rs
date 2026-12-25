@@ -8,7 +8,7 @@
 pub(crate) mod tests {
     use std::collections::{BTreeSet, HashMap};
 
-    use crate::{column, water_level, Cell, Column, Material, Shape};
+    use crate::{column, water_level, Cell, Column, Material, Shape, SIX_SIDES};
 
     /// The highest level of water that flows on the ground, and that of falling water.
     const MAX_FLOW: u8 = 7;
@@ -158,19 +158,15 @@ pub(crate) mod tests {
         world: &mut World,
         falls: &[(i32, i32, i32)],
     ) -> Vec<((i32, i32, i32), Flow, Option<u8>)> {
-        const SIX: [(i32, i32, i32); 6] = [
-            (1, 0, 0),
-            (-1, 0, 0),
-            (0, 1, 0),
-            (0, -1, 0),
-            (0, 0, 1),
-            (0, 0, -1),
-        ];
         let mut near: BTreeSet<(i32, i32, i32)> = falls.iter().copied().collect();
         for _ in 0..2 {
             let ring: Vec<(i32, i32, i32)> = near.iter().copied().collect();
             for (x, y, z) in ring {
-                near.extend(SIX.iter().map(|&(dx, dy, dz)| (x + dx, y + dy, z + dz)));
+                near.extend(
+                    SIX_SIDES
+                        .iter()
+                        .map(|&(dx, dy, dz)| (x + dx, y + dy, z + dz)),
+                );
             }
         }
         near.into_iter()

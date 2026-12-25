@@ -3,6 +3,7 @@
 //! A tree reaches over the columns around its trunk: a column finds the few whose cells may be
 //! in it (`small_trees`), so that each cell stays a pure function of the shape and `(x, y, z)`.
 
+use crate::life::unit;
 use crate::needles::{
     cap, hash, Cap, NeedlePlan, Needles, CAP_DEPTH, LEAF_SALT, POD_SALT, SMALL_TREE_SALT,
 };
@@ -43,11 +44,6 @@ pub(crate) struct SmallTree {
     base: i32,
     trunk: i32,
     leaves: i32,
-}
-
-/// A number in `[0, 1)` from a hash.
-fn unit(h: u64) -> f32 {
-    (h >> 40) as f32 / (1u64 << 24) as f32
 }
 
 /// Places the giant of `plan` on its top: toward `away` from its axis, `offset` out, or nearer

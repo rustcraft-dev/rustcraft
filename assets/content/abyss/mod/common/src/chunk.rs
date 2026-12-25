@@ -389,12 +389,7 @@ mod tests {
         let mut looked = 0;
         for k in 0..48 {
             let angle = 0.05 + k as f32 * TAU / 48.0;
-            let at = |t: i32| {
-                (
-                    (t as f32 * angle.cos()).round() as i32,
-                    (t as f32 * angle.sin()).round() as i32,
-                )
-            };
+            let at = |t: i32| on_ray(angle, t as f32);
             let (lx, lz) = (150..300)
                 .map(at)
                 .find(|&(x, z)| {
@@ -449,14 +444,7 @@ mod tests {
                 if !inside(x, y, z) || block(x, y, z) != 0xFFFF || !joined.insert((x, y, z)) {
                     continue;
                 }
-                for (dx, dy, dz) in [
-                    (1, 0, 0),
-                    (-1, 0, 0),
-                    (0, 1, 0),
-                    (0, -1, 0),
-                    (0, 0, 1),
-                    (0, 0, -1),
-                ] {
+                for (dx, dy, dz) in SIX_SIDES {
                     todo.push((x + dx, y + dy, z + dz));
                 }
             }

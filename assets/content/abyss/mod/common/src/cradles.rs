@@ -386,15 +386,7 @@ mod tests {
                 // every cell of its soil is held by the wall: joined to its rock through the
                 // soil, face to face
                 let sides = |(x, y, z): (i32, i32, i32)| {
-                    [
-                        (1, 0, 0),
-                        (-1, 0, 0),
-                        (0, 1, 0),
-                        (0, -1, 0),
-                        (0, 0, 1),
-                        (0, 0, -1),
-                    ]
-                    .map(|(dx, dy, dz)| (x + dx, y + dy, z + dz))
+                    SIX_SIDES.map(|(dx, dy, dz)| (x + dx, y + dy, z + dz))
                 };
                 let rock = |p| {
                     matches!(

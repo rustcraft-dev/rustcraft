@@ -24,6 +24,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::f32::consts::TAU;
 
+use crate::life::unit;
 use crate::rivers::in_gorge;
 use crate::site::{draw, mix};
 use crate::traces::in_headroom;
@@ -285,7 +286,7 @@ impl Leaning {
 }
 
 /// The column at `r` out along the ray of `angle`.
-fn on_ray(shape: &Shape, angle: f32, r: f32) -> (i32, i32) {
+pub(crate) fn on_ray(shape: &Shape, angle: f32, r: f32) -> (i32, i32) {
     (
         shape.site.x + (r * angle.cos()).round() as i32,
         shape.site.z + (r * angle.sin()).round() as i32,
@@ -365,7 +366,7 @@ fn tree(
                 let at = (ex * ex + ez * ez) / (crown * crown) + (ey / CROWN_HIGH).powi(2);
                 let h = mix(key ^ LEAF_SALT ^ mix(u64::from(x as u32) << 32 | u64::from(z as u32)))
                     ^ u64::from(y as u32);
-                let jitter = JITTER * ((mix(h) >> 40) as f32 / (1u64 << 24) as f32) - JITTER / 2.0;
+                let jitter = JITTER * unit(mix(h)) - JITTER / 2.0;
                 if at < 1.0 + jitter && !logs.contains(&(x, z, y)) {
                     leaves.insert((x, z, y));
                 }

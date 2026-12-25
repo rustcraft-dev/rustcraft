@@ -25,6 +25,7 @@ use std::collections::BTreeMap;
 use std::f32::consts::TAU;
 use std::rc::Rc;
 
+use crate::leaning::on_ray;
 use crate::rivers::in_gorge;
 use crate::site::{draw, mix};
 use crate::traces::in_headroom;
@@ -318,10 +319,7 @@ fn staircase(plot: &Plot, angle: f32, draws: u64) -> Option<(Staircase, Staircas
     let (shape, site) = (plot.shape, &plot.shape.site);
     let top = {
         let rw = wall_radius(shape, LIP_REF - FIRST_UNDER, angle);
-        let (x, z) = (
-            site.x + (rw * angle.cos()).round() as i32,
-            site.z + (rw * angle.sin()).round() as i32,
-        );
+        let (x, z) = on_ray(shape, angle, rw);
         (LIP_REF - FIRST_UNDER).min((plot.ground)(x, z) - FIRST_UNDER_GROUND)
     };
     let first = shelf(plot, &Planned::new(), angle, top, FIRST_RADIUS)?;
@@ -661,10 +659,7 @@ mod tests {
         for k in 0..90 {
             let angle = k as f32 * TAU / 90.0;
             for t in 160..280 {
-                let (x, z) = (
-                    (t as f32 * angle.cos()).round() as i32,
-                    (t as f32 * angle.sin()).round() as i32,
-                );
+                let (x, z) = on_ray(angle, t as f32);
                 look(x, z, VEIL_BOTTOM..=TEST_GROUND + 2);
             }
         }

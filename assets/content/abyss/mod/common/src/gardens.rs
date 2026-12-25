@@ -32,13 +32,14 @@
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 
+use crate::inverted::unit as bits;
 use crate::lagoon::{self, FloorTree, TreeKind, HANGER, LEAF, LOG};
 use crate::leaning::Planter;
 use crate::needles::{self, moss, Needle, NeedlePlan, NeedleTree, Needles, DEEP_MOSS_PATCH};
 use crate::noise::plane;
 use crate::rivers::SPILL;
 use crate::site::{draw, mix};
-use crate::wall::{apart, bed};
+use crate::wall::{apart, bed, unit};
 use crate::{
     floor_ground, wall_radius, Column, Material, Shape, Site, FLOOR_Y, VOID_RADIUS, WATER_TOP,
 };
@@ -151,16 +152,6 @@ const TERRACE_DRAWS: u64 = 2 << 32;
 const WOBBLE_SALT: u64 = 60;
 const RISE_SALT: u64 = 61;
 const KEY: u64 = 0x4741_5244_454E_5321;
-
-/// A number in `[0, 1)` drawn from the site and `n`.
-fn unit(site: &Site, n: u64) -> f32 {
-    (draw(site, n) >> 40) as f32 / (1u64 << 24) as f32
-}
-
-/// A number in `[0, 1)` from 24 bits of `h` from `shift`.
-fn bits(h: u64, shift: u32) -> f32 {
-    (h >> shift & 0xFF_FFFF) as f32 / (1u64 << 24) as f32
-}
 
 /// A number drawn from the site, a salt and the column `(x, z)`.
 fn hash(site: &Site, salt: u64, x: i32, z: i32) -> u64 {

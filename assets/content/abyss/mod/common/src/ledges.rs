@@ -8,6 +8,7 @@ use std::f32::consts::TAU;
 
 use crate::galleries::{gallery_plans, GalleryPlan};
 use crate::site::draw;
+use crate::wall::unit;
 use crate::{wall_radius, Shape, Site, LEDGE_TOPS};
 
 /// A ledge: its level (0 the highest), the height of its flat top, the world angle of its ray,
@@ -67,11 +68,6 @@ pub(crate) struct Plan {
     pub(crate) galleries: Vec<GalleryPlan>,
 }
 
-/// A number in `[0, 1)` drawn from the site and `n`.
-fn unit(shape: &Shape, n: u64) -> f32 {
-    (draw(&shape.site, n) >> 40) as f32 / (1u64 << 24) as f32
-}
-
 impl Plan {
     /// The plan on the wall of `shape`, whose own plan is not made yet. On each level, the two
     /// neighbouring ledges whose walls are the nearest in radius are bridged: their tips are
@@ -102,7 +98,7 @@ impl Plan {
             // leaves; were they farther, the tips would be the nearest they can)
             let (lo, hi) = (a.max(b) - REACH_MOST as f32, a.min(b) - REACH_LEAST as f32);
             let tips = if lo <= hi {
-                lo + unit(shape, 30 + level as u64) * (hi - lo)
+                lo + unit(site, 30 + level as u64) * (hi - lo)
             } else {
                 (lo + hi) / 2.0
             };

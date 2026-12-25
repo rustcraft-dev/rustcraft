@@ -56,6 +56,14 @@ pub(crate) fn draw(site: &Site, n: u64) -> u64 {
     mix(p0 ^ mix(p1 ^ mix(u64::from(site.turn.to_bits()) ^ mix(n))))
 }
 
+/// The column `t` out on the ray of `angle`, from the centre column.
+pub(crate) fn on_ray(angle: f32, t: f32) -> (i32, i32) {
+    (
+        (t * angle.cos()).round() as i32,
+        (t * angle.sin()).round() as i32,
+    )
+}
+
 /// The candidate `i` of `seed`, `NEAREST` to `FARTHEST` blocks from the origin.
 fn candidate(seed: u64, i: u64) -> (i32, i32) {
     let hash = mix(seed ^ mix(i));

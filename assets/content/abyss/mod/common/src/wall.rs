@@ -190,9 +190,14 @@ pub(crate) struct WallPlan {
     bells: Vec<f32>,
 }
 
+/// A number in `[0, 1)` drawn from the site and `n`.
+pub(crate) fn unit(site: &Site, n: u64) -> f32 {
+    (draw(site, n) >> 40) as f32 / (1u64 << 24) as f32
+}
+
 /// A number in `[lo, hi)` drawn from the site and `n`.
 pub(crate) fn uniform(site: &Site, n: u64, (lo, hi): (f32, f32)) -> f32 {
-    lo + (hi - lo) * ((draw(site, n) >> 40) as f32 / (1u64 << 24) as f32)
+    lo + (hi - lo) * unit(site, n)
 }
 
 /// A number drawn from the site's key, a salt and the column `(x, z)`, to draw the cells of the
@@ -1047,14 +1052,6 @@ mod tests {
     use super::{wall_cell, LIP_ROWS};
     use crate::*;
     use {Cell::*, Material::*};
-
-    /// The column `t` blocks out on the ray of `angle`.
-    fn on_ray(angle: f32, t: f32) -> (i32, i32) {
-        (
-            (t * angle.cos()).round() as i32,
-            (t * angle.sin()).round() as i32,
-        )
-    }
 
     /// Whether the cell is the rock of the wall, as a liana hangs from it.
     fn rock(cell: Cell) -> bool {

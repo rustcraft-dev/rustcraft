@@ -100,6 +100,16 @@ pub const HALL_DOOR_DISTANCE: f32 = 47.0;
 /// How far the forest's cavern reaches from the centre column, at most.
 pub const CAVERN_RADIUS: i32 = 300;
 
+/// The steps to the six cells that share a face with one.
+pub(crate) const SIX_SIDES: [(i32, i32, i32); 6] = [
+    (1, 0, 0),
+    (-1, 0, 0),
+    (0, 0, 1),
+    (0, 0, -1),
+    (0, 1, 0),
+    (0, -1, 0),
+];
+
 /// What the shaft puts in a block.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Material {
@@ -684,10 +694,7 @@ mod tests {
         for k in 0..12 {
             let angle = k as f32 * std::f32::consts::TAU / 12.0;
             let t = wall_radius(&shape, TEST_GROUND - 3, angle) - 3.0;
-            let (x, z) = (
-                (t * angle.cos()).round() as i32,
-                (t * angle.sin()).round() as i32,
-            );
+            let (x, z) = on_ray(angle, t);
             let surface = s(x, z).expect("a surface");
             assert!(surface < TEST_GROUND - 3, "({x}, {z}): {surface}");
         }
@@ -782,10 +789,7 @@ mod tests {
                     for k in 0..24 {
                         let angle = k as f32 * std::f32::consts::TAU / 24.0;
                         for r in 150..=300 {
-                            columns.push((
-                                (r as f32 * angle.cos()).round() as i32,
-                                (r as f32 * angle.sin()).round() as i32,
-                            ));
+                            columns.push(on_ray(angle, r as f32));
                         }
                     }
                     // across the rivers: from inside the curtain, then every 4 blocks of the centre
@@ -822,10 +826,7 @@ mod tests {
                     for (k, b) in shape.traces.vire.blocks.iter().enumerate().step_by(3) {
                         let angle = start + (k as f32 + 0.5) / 200.0;
                         for t in (b.inner - 6.0) as i32..=(b.outer + 6.0) as i32 {
-                            let column = (
-                                (t as f32 * angle.cos()).round() as i32,
-                                (t as f32 * angle.sin()).round() as i32,
-                            );
+                            let column = on_ray(angle, t as f32);
                             if !columns.contains(&column) {
                                 columns.push(column);
                             }

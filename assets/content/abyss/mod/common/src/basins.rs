@@ -63,11 +63,11 @@ use std::f32::consts::{PI, TAU};
 
 use crate::gardens::clear_of_cradles;
 use crate::lagoon::{self, FloorTree, TreeKind};
-use crate::leaning::Planter;
+use crate::leaning::{on_ray, Planter};
 use crate::noise::plane;
 use crate::rivers::{RiverPlan, SPILL};
 use crate::site::{draw, mix};
-use crate::wall::{apart, WallAngle};
+use crate::wall::{apart, unit, WallAngle};
 use crate::{
     centre_polar, floor_ground, wall_radius, Cell, Column, Material, Shape, Site, WATER_TOP,
 };
@@ -286,11 +286,6 @@ enum Land {
 /// `a` in `(-PI, PI]`.
 fn wrap(a: f32) -> f32 {
     (a + PI).rem_euclid(TAU) - PI
-}
-
-/// A number in `[0, 1)` drawn from the site and `n`.
-fn unit(site: &Site, n: u64) -> f32 {
-    (draw(site, n) >> 40) as f32 / (1u64 << 24) as f32
 }
 
 /// A number drawn from the site, a salt and the column `(x, z)`.
@@ -912,10 +907,7 @@ fn stair(shape: &Shape, k: usize, plans: &mut Vec<BasinPlan>) -> Vec<usize> {
         let mut v = 0.0;
         while v <= b7 {
             let r = wall - v;
-            let (x, z) = (
-                site.x + (r * angle.cos()).round() as i32,
-                site.z + (r * angle.sin()).round() as i32,
-            );
+            let (x, z) = on_ray(shape, angle, r);
             highest = highest.max(floor_ground(shape, x, z));
             v += 3.0;
         }
@@ -1239,7 +1231,7 @@ fn hits(column: &Column) -> Vec<BasinHit> {
                     lowest_water = Some(bottom + FLOOR_ROWS);
                 }
                 let k = hash(site, DRIP_SALT ^ n as u64, column.x, column.z);
-                let h = (k >> 40) as f32 / (1u64 << 24) as f32;
+                let h = crate::life::unit(k);
                 let heart = cluster();
                 if heart > 0.0 {
                     if e < DRIP_INSIDE && k.is_multiple_of(DRIP_ONE_IN) {

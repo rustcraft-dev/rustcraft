@@ -96,10 +96,7 @@ mod tests {
             let angle = k as f32 * std::f32::consts::TAU / 12.0;
             let rw = wall_radius(shape, -254, angle);
             for t in (rw - 6.0) as i32..(rw + 6.0) as i32 {
-                let (x, z) = (
-                    (t as f32 * angle.cos()).round() as i32,
-                    (t as f32 * angle.sin()).round() as i32,
-                );
+                let (x, z) = on_ray(angle, t as f32);
                 let c = column(shape, x, z, TEST_GROUND);
                 let own = wall_radius(shape, -254, c.angle);
                 let here = c.cell(-254);

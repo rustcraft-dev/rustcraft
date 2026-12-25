@@ -346,7 +346,7 @@ pub(crate) mod tests {
 
     use super::distance;
     use crate::galleries::{gallery_air, gallery_amber};
-    use crate::leaning::span_at;
+    use crate::leaning::{on_ray, span_at};
     use crate::ledges::tests::{hashed_shape, hashed_site};
     use crate::needles::needle_cell;
     use crate::*;
@@ -383,14 +383,6 @@ pub(crate) mod tests {
     fn apart(a: f32, b: f32) -> f32 {
         let d = (a - b).rem_euclid(TAU);
         d.min(TAU - d)
-    }
-
-    /// The column `t` out on the ray of `angle`.
-    fn on_ray(shape: &Shape, angle: f32, t: f32) -> (i32, i32) {
-        (
-            shape.site.x + (t * angle.cos()).round() as i32,
-            shape.site.z + (t * angle.sin()).round() as i32,
-        )
     }
 
     /// Whether the cell at `y` of the column is of a cradle or of a needle, or in a gallery:

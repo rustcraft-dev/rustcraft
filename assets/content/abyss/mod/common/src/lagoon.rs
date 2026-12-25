@@ -23,6 +23,7 @@ use std::f32::consts::TAU;
 
 use crate::cradles::Cradle;
 use crate::gardens::near_terrace;
+use crate::inverted::unit;
 use crate::leaning::{span_at, Planter, Span};
 use crate::noise::{plane, Circle};
 use crate::rivers::SPILL;
@@ -191,11 +192,6 @@ impl Lagoon {
 fn hash(site: &Site, salt: u64, x: i32, y: i32, z: i32) -> u64 {
     let column = u64::from(x as u32) << 32 | u64::from(z as u32);
     draw(site, mix(KEY ^ salt) ^ mix(column) ^ u64::from(y as u32))
-}
-
-/// A number in `[0, 1)` from 24 bits of `h` from `shift`.
-fn unit(h: u64, shift: u32) -> f32 {
-    (h >> shift & 0xFF_FFFF) as f32 / (1u64 << 24) as f32
 }
 
 /// The column `(x, z)` from the centre column.

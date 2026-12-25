@@ -38,7 +38,7 @@ use std::f32::consts::TAU;
 
 use super::deep::{self, Footing, Probe};
 use super::{distance, hash, nearest, remember, unit, Order, Seen, View, P3, THINK_TICKS};
-use crate::Shape;
+use crate::{on_ray, Shape};
 
 /// The weavers near a player, at most, and how near.
 pub const CAP: u32 = 1;
@@ -145,10 +145,7 @@ impl Web {
         // by half cells, so that the strand is a line of cells touching by a face or an edge
         for step in 1..=(2.0 * (SPAN + 1.5)) as i32 {
             let t = step as f32 * 0.5;
-            let at = (
-                (t * angle.cos()).round() as i32,
-                (t * angle.sin()).round() as i32,
-            );
+            let at = on_ray(angle, t);
             if at == (0, 0) || cells.last() == Some(&at) {
                 continue;
             }
@@ -204,10 +201,7 @@ impl Web {
                 let steps = (arc * r * 3.0).ceil() as i32;
                 for s in 0..=steps {
                     let angle = from + arc * s as f32 / steps as f32;
-                    order.push((
-                        (r * angle.cos()).round() as i32,
-                        (r * angle.sin()).round() as i32,
-                    ));
+                    order.push(on_ray(angle, r));
                 }
             }
         }
