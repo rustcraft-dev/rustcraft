@@ -424,8 +424,6 @@ struct RowMatch {
 /// word of the query there, regardless of case: in its name or its category, or at the start of
 /// a word of the name of one of its keys ("shi" finds Left Shift). An empty query finds every row.
 fn search_row(query: &str, action: GameAction, keys: &[KeyCode]) -> Option<RowMatch> {
-    // the names are ASCII: the ranges in their lower case are ranges in them
-    let name = action.name().to_lowercase();
     let category = action.category().label().to_lowercase();
     let key_words: Vec<(usize, String)> = keys
         .iter()
@@ -440,7 +438,7 @@ fn search_row(query: &str, action: GameAction, keys: &[KeyCode]) -> Option<RowMa
         .collect();
     let mut found = RowMatch::default();
     for word in query.to_lowercase().split_whitespace() {
-        let in_name = name.find(word).map(|start| start..start + word.len());
+        let in_name = find_in_name(action.name(), word);
         let slots: Vec<usize> = key_words
             .iter()
             .filter(|(_, key_word)| key_word.starts_with(word))
@@ -455,6 +453,19 @@ fn search_row(query: &str, action: GameAction, keys: &[KeyCode]) -> Option<RowMa
     found.slots.sort_unstable();
     found.slots.dedup();
     Some(found)
+}
+
+/// The bytes of the letters of `name` that hold `word`, a word in lower case, regardless of case.
+fn find_in_name(name: &str, word: &str) -> Option<Range<usize>> {
+    // the lower case of a letter may be longer than it ("İ"): each byte keeps its letter
+    let mut lower = String::new();
+    let mut letters = Vec::new();
+    for (start, letter) in name.char_indices() {
+        lower.extend(letter.to_lowercase());
+        letters.resize(lower.len(), start..start + letter.len_utf8());
+    }
+    let start = lower.find(word)?;
+    Some(letters[start].start..letters[start + word.len() - 1].end)
 }
 
 /// `name` cut into the parts outside and inside `ranges`, each with whether it is inside.
@@ -1622,6 +1633,29 @@ mod tests {
             highlight("Move forward", &[2..6, 5..8, 11..12]),
             [("Mo", false), ("ve for", true), ("war", false), ("d", true)]
         );
+    }
+
+    #[test]
+    fn a_name_whose_lower_case_is_longer_is_searched_and_lit_up() {
+        use crate::i18n::{in_language, Language};
+
+        in_language(Language::new("tr"), || {
+            let lit = |query: &str, action: GameAction| -> Option<String> {
+                let found = search_row(query, action, &[])?;
+                let parts = highlight(action.name(), &found.name);
+                let whole: String = parts.iter().map(|(part, _)| *part).collect();
+                assert_eq!(whole, action.name());
+                Some(parts.iter().filter(|p| p.1).map(|p| p.0).collect())
+            };
+            for action in GameAction::LISTED {
+                let letters = action.name().split("").map(str::trim);
+                for query in letters.chain(action.name().split_whitespace()) {
+                    let found = lit(query, action).expect("a part of the name");
+                    let (found, query) = (found.to_lowercase(), query.to_lowercase());
+                    assert!(found.contains(&query), "{query:?} lit {found:?}");
+                }
+            }
+        });
     }
 
     #[test]
