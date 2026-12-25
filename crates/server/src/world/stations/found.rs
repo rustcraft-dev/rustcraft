@@ -10,7 +10,7 @@ use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use bevy_renet::RenetServer;
 use shared::features::FeatureCodec;
-use shared::messages::{FeatureMessage, PlayerId, ServerToClientMessage};
+use shared::messages::{FeatureMessage, PlayerId};
 use shared::vehicles::aboard;
 use shared::vehicles::{Vehicle, VehicleId};
 use shared::world::solar::station::{
@@ -316,12 +316,7 @@ pub fn found_stations_system(world: &mut World) {
                     Ok(station) => StationMsg::Founded { name: station.name },
                     Err(refusal) => StationMsg::Refused(refusal),
                 };
-                match answer.encode() {
-                    Ok(msg) => {
-                        server.send_game_message(order.player, ServerToClientMessage::Feature(msg))
-                    }
-                    Err(err) => error!("{err}"),
-                }
+                server.send_feature(order.player, &answer);
             }
         }
     });

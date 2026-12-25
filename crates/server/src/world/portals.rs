@@ -9,7 +9,7 @@ use shared::messages::{PlayerId, ServerToClientMessage};
 use shared::players::blocks::PortalShot;
 use shared::world::{ChunkMap, Portal, TwinArea, MAX_REACH_MARGIN};
 
-use crate::network::extensions::SendGameMessageExtension;
+use crate::network::extensions::{send_to_world, SendGameMessageExtension};
 use crate::world::data::ServerWorldMap;
 use crate::world::portal_far::{Fired, Outcome};
 
@@ -165,11 +165,7 @@ pub fn broadcast_portals_system(
     let Some(message) = portal_updates(&mut world_map.chunks) else {
         return;
     };
-    for client in server.clients_id() {
-        if world_map.players.contains_key(&client) {
-            server.send_game_message(client, message.clone());
-        }
-    }
+    send_to_world(&mut server, &world_map, message);
 }
 
 #[cfg(test)]

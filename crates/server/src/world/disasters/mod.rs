@@ -16,7 +16,6 @@ use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use bevy_renet::RenetServer;
 use rand::Rng;
-use shared::features::FeatureCodec;
 use shared::messages::{LangText, PlayerId, ServerToClientMessage};
 use shared::world::disasters::debris::{DebrisLaunch, DebrisMode, Flight, Landing};
 use shared::world::disasters::net::DisasterMsg;
@@ -148,10 +147,7 @@ fn lang(key: &str, args: Vec<String>) -> ServerToClientMessage {
 }
 
 fn send(server: &mut RenetServer, id: PlayerId, msg: &DisasterMsg) {
-    match msg.encode() {
-        Ok(msg) => server.send_game_message(id, ServerToClientMessage::Feature(msg)),
-        Err(err) => error!("{err}"),
-    }
+    server.send_feature(id, msg);
 }
 
 /// The compass word of a direction on the ground, for the lang keys (`disaster.dir.*`).

@@ -8,7 +8,7 @@ use shared::messages::ServerToClientMessage;
 use shared::world::{BlockId, Chunk, ChunkMap};
 use shared::TICKS_PER_SECOND;
 
-use crate::network::extensions::SendGameMessageExtension;
+use crate::network::extensions::send_to_world;
 use crate::world::data::ServerWorldMap;
 
 /// The simulated ms of a tick.
@@ -42,11 +42,7 @@ pub fn broadcast_columns_system(
         return;
     }
     let message = all_columns(&world_map.chunks);
-    for client in server.clients_id() {
-        if world_map.players.contains_key(&client) {
-            server.send_game_message(client, message.clone());
-        }
-    }
+    send_to_world(&mut server, &world_map, message);
 }
 
 /// `chunk` as a save keeps it: without the slabs of the ether bridges, which last seconds and

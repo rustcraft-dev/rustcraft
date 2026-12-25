@@ -250,10 +250,7 @@ fn give(world_map: &mut ServerWorldMap, id: PlayerId, stack: ItemStack) {
 }
 
 fn send(server: &mut RenetServer, id: PlayerId, news: PhotoNews) {
-    match news.encode() {
-        Ok(msg) => server.send_game_message(id, ServerToClientMessage::Feature(msg)),
-        Err(err) => error!("{err}"),
-    }
+    server.send_feature(id, &news);
 }
 
 /// Lets the players near `id` hear its shutter: it hears its own as it shoots.

@@ -4,12 +4,11 @@
 
 use bevy::prelude::*;
 use bevy_renet::RenetServer;
-use shared::features::FeatureCodec;
 use shared::messages::ServerToClientMessage;
 use shared::trains::{TrainMsg, TrainView};
 
 use super::{Train, TrainEvent, Trains};
-use crate::network::extensions::SendGameMessageExtension;
+use crate::network::extensions::{send_to_world, wrapped, SendGameMessageExtension};
 use crate::world::data::ServerWorldMap;
 
 /// How far what happens to a train is heard, in blocks.
@@ -48,13 +47,7 @@ impl Trains {
 
 /// The message that tells a client of every train.
 pub fn all_trains(views: Vec<TrainView>) -> Option<ServerToClientMessage> {
-    match TrainMsg::All(views).encode() {
-        Ok(msg) => Some(ServerToClientMessage::Feature(msg)),
-        Err(err) => {
-            error!("{err}");
-            None
-        }
-    }
+    wrapped(&TrainMsg::All(views))
 }
 
 /// Tells the players in the world of the trains that changed, and of what happened to them.
@@ -103,9 +96,5 @@ pub fn broadcast_trains_system(
     let Some(message) = all_trains(views) else {
         return;
     };
-    for client in server.clients_id() {
-        if world_map.players.contains_key(&client) {
-            server.send_game_message(client, message.clone());
-        }
-    }
+    send_to_world(&mut server, world_map, message);
 }

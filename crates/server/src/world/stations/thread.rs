@@ -7,8 +7,7 @@
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bevy_renet::RenetServer;
-use shared::features::FeatureCodec;
-use shared::messages::{PlayerId, ServerToClientMessage};
+use shared::messages::PlayerId;
 use shared::world::global_block_to_chunk_pos;
 use shared::world::solar::station::thread::{self, End};
 use shared::world::solar::station::StationMsg;
@@ -149,10 +148,7 @@ pub fn threads_system(
                 continue;
             }
         }
-        match note.encode() {
-            Ok(msg) => server.send_game_message(player, ServerToClientMessage::Feature(msg)),
-            Err(err) => error!("{err}"),
-        }
+        server.send_feature(player, &note);
     }
 }
 

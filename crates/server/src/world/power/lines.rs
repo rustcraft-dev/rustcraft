@@ -8,13 +8,12 @@ use std::collections::HashSet;
 use bevy::prelude::*;
 use bevy_renet::RenetServer;
 use rand::Rng;
-use shared::features::FeatureCodec;
 use shared::messages::ServerToClientMessage;
 use shared::world::power::{PowerLine, PowerMsg};
 use shared::world::{global_block_to_chunk_pos, BlockId, ChunkMap, ItemId, ItemStack};
 use shared::HALF_BLOCK;
 
-use crate::network::extensions::SendGameMessageExtension;
+use crate::network::extensions::{send_to_world, wrapped};
 use crate::world::data::ServerWorldMap;
 use crate::world::dropped_items::DroppedItems;
 
@@ -90,13 +89,7 @@ pub fn drop_spools(cut: &[(PowerLine, IVec3)], items: &mut DroppedItems, rng: &m
 /// The message that tells a client every line of the world (`PowerMsg::Lines`).
 pub fn all_power_lines(chunks: &ChunkMap) -> Option<ServerToClientMessage> {
     let lines = chunks.power_lines().iter().copied().collect();
-    match PowerMsg::Lines(lines).encode() {
-        Ok(msg) => Some(ServerToClientMessage::Feature(msg)),
-        Err(err) => {
-            error!("{err}");
-            None
-        }
-    }
+    wrapped(&PowerMsg::Lines(lines))
 }
 
 /// Sends every line to every player in the world when they changed in this tick, or were told
@@ -111,11 +104,7 @@ pub fn broadcast_power_lines_system(
     let Some(message) = all_power_lines(&world_map.chunks) else {
         return;
     };
-    for client in server.clients_id() {
-        if world_map.players.contains_key(&client) {
-            server.send_game_message(client, message.clone());
-        }
-    }
+    send_to_world(&mut server, &world_map, message);
 }
 
 #[cfg(test)]

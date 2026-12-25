@@ -21,7 +21,7 @@ use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use bevy_renet::RenetServer;
 use shared::features::FeatureCodec;
-use shared::messages::{FeatureMessage, PlayerId, ServerToClientMessage};
+use shared::messages::{FeatureMessage, PlayerId};
 use shared::world::world_edit::{
     is_blueprint_name, is_filled, may_put, other_half, EditBox, EditKind, EditNews, EditOrder,
     EditRefusal, Fill, Mask, Material, Shape, MAX_BLUEPRINT_BYTES, MAX_EDIT_CELLS,
@@ -1142,10 +1142,7 @@ fn may_edit_in(world: &World, id: PlayerId) -> bool {
 }
 
 fn send(server: &mut RenetServer, id: PlayerId, news: &EditNews) {
-    match news.encode() {
-        Ok(msg) => server.send_game_message(id, ServerToClientMessage::Feature(msg)),
-        Err(err) => error!("{err}"),
-    }
+    server.send_feature(id, news);
 }
 
 /// The answer in the chat to a command whose edit ended so.

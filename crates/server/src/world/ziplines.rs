@@ -8,7 +8,7 @@ use shared::messages::ServerToClientMessage;
 use shared::world::{BlockId, ChunkMap, ItemId, ItemStack, Zipline};
 use shared::HALF_BLOCK;
 
-use crate::network::extensions::SendGameMessageExtension;
+use crate::network::extensions::send_to_world;
 use crate::world::data::ServerWorldMap;
 use crate::world::dropped_items::DroppedItems;
 
@@ -75,11 +75,7 @@ pub fn broadcast_ziplines_system(
         return;
     }
     let message = all_ziplines(&world_map.chunks);
-    for client in server.clients_id() {
-        if world_map.players.contains_key(&client) {
-            server.send_game_message(client, message.clone());
-        }
-    }
+    send_to_world(&mut server, &world_map, message);
 }
 
 #[cfg(test)]

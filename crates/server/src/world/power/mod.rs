@@ -26,7 +26,7 @@ use std::collections::HashMap;
 use bevy::prelude::*;
 use bevy_renet::RenetServer;
 use shared::features::{ids, FeatureCodec};
-use shared::messages::{FeatureMessage, ServerToClientMessage};
+use shared::messages::FeatureMessage;
 use shared::players::blocks::INTERACTION_DISTANCE;
 use shared::vehicles::VehicleId;
 use shared::world::power::{PowerContext, PowerMsg, PowerReading, PowerSim};
@@ -257,10 +257,10 @@ fn answer_ship_probes(power: &mut Power, map: &ServerWorldMap, server: &mut Rene
         else {
             continue;
         };
-        match PowerMsg::Ship(sim.ship_reading(&vehicle.grid, id)).encode() {
-            Ok(msg) => server.send_game_message(client_id, ServerToClientMessage::Feature(msg)),
-            Err(err) => error!("{err}"),
-        }
+        server.send_feature(
+            client_id,
+            &PowerMsg::Ship(sim.ship_reading(&vehicle.grid, id)),
+        );
     }
 }
 
@@ -297,9 +297,6 @@ fn answer_probes(power: &mut Power, map: &ServerWorldMap, server: &mut RenetServ
         let Some(reading) = reading else {
             continue;
         };
-        match PowerMsg::Reading(reading).encode() {
-            Ok(msg) => server.send_game_message(client_id, ServerToClientMessage::Feature(msg)),
-            Err(err) => error!("{err}"),
-        }
+        server.send_feature(client_id, &PowerMsg::Reading(reading));
     }
 }

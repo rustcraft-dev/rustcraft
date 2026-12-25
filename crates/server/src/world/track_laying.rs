@@ -6,7 +6,7 @@ use bevy::math::Vec3;
 use bevy::prelude::*;
 use bevy_renet::RenetServer;
 use shared::features::{ids, FeatureCodec};
-use shared::messages::{FeatureMessage, ServerToClientMessage};
+use shared::messages::FeatureMessage;
 use shared::players::Player;
 use shared::vehicles::VehicleId;
 use shared::world::track::{Section, TrackMsg, TrackNews, TrackPoint};
@@ -60,10 +60,7 @@ impl ServerModule for RailwaysModule {
             return true;
         };
         if let Some(mut server) = world.get_resource_mut::<RenetServer>() {
-            match TrackMsg::Told(news).encode() {
-                Ok(msg) => server.send_game_message(client_id, ServerToClientMessage::Feature(msg)),
-                Err(err) => error!("{err}"),
-            }
+            server.send_feature(client_id, &TrackMsg::Told(news));
         }
         true
     }

@@ -1,14 +1,19 @@
 use bevy::prelude::*;
 use bevy_renet::renet::{ClientId, RenetServer};
 use shared::{
+    features::FeatureCodec,
     get_customized_client_to_server_channels,
     messages::{ClientToServerMessage, ServerToClientMessage},
     utils::format_bytes,
     ChannelResolvableExt,
 };
 
+use crate::world::data::ServerWorldMap;
+
 pub trait SendGameMessageExtension {
     fn send_game_message(&mut self, client_id: ClientId, message: ServerToClientMessage);
+    /// Sends `message` in the envelope of the features (`wrapped`).
+    fn send_feature(&mut self, client_id: ClientId, message: &impl FeatureCodec);
     fn broadcast_game_message(&mut self, message: ServerToClientMessage);
     fn receive_game_message(
         &mut self,
@@ -41,6 +46,12 @@ impl SendGameMessageExtension for RenetServer {
             info!("Sending game message of size: {}", format_bytes(size));
         }
         self.send_message(client_id, channel, payload);
+    }
+
+    fn send_feature(&mut self, client_id: ClientId, message: &impl FeatureCodec) {
+        if let Some(message) = wrapped(message) {
+            self.send_game_message(client_id, message);
+        }
     }
 
     fn broadcast_game_message(&mut self, message: ServerToClientMessage) {
@@ -76,6 +87,30 @@ impl SendGameMessageExtension for RenetServer {
         get_customized_client_to_server_channels()
             .into_iter()
             .find_map(|channel| self.receive_game_message_by_channel(client_id, channel.channel_id))
+    }
+}
+
+/// `message` in the envelope of the features; none, logged, if it cannot be encoded.
+pub fn wrapped(message: &impl FeatureCodec) -> Option<ServerToClientMessage> {
+    match message.encode() {
+        Ok(message) => Some(ServerToClientMessage::Feature(message)),
+        Err(err) => {
+            error!("{err}");
+            None
+        }
+    }
+}
+
+/// Sends `message` to every connected player in the world.
+pub fn send_to_world(
+    server: &mut RenetServer,
+    world_map: &ServerWorldMap,
+    message: ServerToClientMessage,
+) {
+    for client in server.clients_id() {
+        if world_map.players.contains_key(&client) {
+            server.send_game_message(client, message.clone());
+        }
     }
 }
 

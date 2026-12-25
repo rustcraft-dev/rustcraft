@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use bevy::prelude::*;
 use bevy_renet::RenetServer;
 use shared::features::{ids, FeatureCodec};
-use shared::messages::{FeatureMessage, ServerToClientMessage};
+use shared::messages::FeatureMessage;
 use shared::vehicles::aboard::helm_of;
 use shared::vehicles::msg::ShipMsg;
 use shared::vehicles::stages::{self, Staged};
@@ -90,10 +90,7 @@ impl ServerModule for ShipsModule {
 
 /// Sends `msg` to the client `client_id`.
 pub(super) fn send(server: &mut RenetServer, client_id: u64, msg: &ShipMsg) {
-    match msg.encode() {
-        Ok(msg) => server.send_game_message(client_id, ServerToClientMessage::Feature(msg)),
-        Err(err) => error!("{err}"),
-    }
+    server.send_feature(client_id, msg);
 }
 
 /// The key of the stages of the pilot `client_id`: lights the boosters of its ship, or drops a

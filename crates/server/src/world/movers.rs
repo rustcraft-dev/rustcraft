@@ -5,13 +5,12 @@
 
 use bevy::prelude::*;
 use bevy_renet::RenetServer;
-use shared::features::FeatureCodec;
 use shared::messages::PlayerId;
 use shared::messages::ServerToClientMessage;
-use shared::world::{ChunkMap, MoverId, MoversMessage};
+use shared::world::{ChunkMap, MoverId};
 
 use crate::init::RealtimeTick;
-use crate::network::extensions::SendGameMessageExtension;
+use crate::network::extensions::{send_to_world, wrapped};
 use crate::world::data::ServerWorldMap;
 
 /// How long a squeeze is kept for the mods, in real-time ticks: two seconds, more than the
@@ -25,17 +24,6 @@ pub struct Squeeze {
     pub tick: u64,
     pub player: PlayerId,
     pub mover: MoverId,
-}
-
-/// `message` in the envelope of the features.
-fn wrapped(message: &MoversMessage) -> Option<ServerToClientMessage> {
-    match message.encode() {
-        Ok(message) => Some(ServerToClientMessage::Feature(message)),
-        Err(err) => {
-            error!("{err}");
-            None
-        }
-    }
 }
 
 /// The message that tells a client that joins every mover; none in a world without any.
@@ -67,9 +55,5 @@ pub fn broadcast_movers_system(
     else {
         return;
     };
-    for client in server.clients_id() {
-        if world_map.players.contains_key(&client) {
-            server.send_game_message(client, message.clone());
-        }
-    }
+    send_to_world(&mut server, &world_map, message);
 }

@@ -8,7 +8,6 @@ use std::f32::consts::FRAC_PI_4;
 use bevy::math::{Quat, Vec3};
 use bevy::prelude::*;
 use bevy_renet::RenetServer;
-use shared::features::FeatureCodec;
 use shared::messages::ServerToClientMessage;
 use shared::players::PLAYER_HEIGHT;
 use shared::world::track::{
@@ -16,7 +15,7 @@ use shared::world::track::{
 };
 use shared::world::{ChunkMap, Globes};
 
-use crate::network::extensions::SendGameMessageExtension;
+use crate::network::extensions::{send_to_world, wrapped};
 use crate::world::data::ServerWorldMap;
 
 /// How far from its author `/track` finds the node it goes on from, or the section it takes up.
@@ -316,13 +315,7 @@ fn lay(
 
 /// The message that tells a client every track of the world.
 pub fn all_tracks(chunks: &ChunkMap) -> Option<ServerToClientMessage> {
-    match TrackMsg::All(chunks.tracks().to_map()).encode() {
-        Ok(msg) => Some(ServerToClientMessage::Feature(msg)),
-        Err(err) => {
-            error!("{err}");
-            None
-        }
-    }
+    wrapped(&TrackMsg::All(chunks.tracks().to_map()))
 }
 
 /// Sends every track to every player in the world when they changed in this tick.
@@ -336,11 +329,7 @@ pub fn broadcast_tracks_system(
     let Some(message) = all_tracks(&world_map.chunks) else {
         return;
     };
-    for client in server.clients_id() {
-        if world_map.players.contains_key(&client) {
-            server.send_game_message(client, message.clone());
-        }
-    }
+    send_to_world(&mut server, &world_map, message);
 }
 
 #[cfg(test)]
