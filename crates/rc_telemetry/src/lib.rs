@@ -50,3 +50,21 @@ pub fn now_ms() -> i64 {
         .duration_since(web_time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64)
 }
+
+/// The cargo profile of the binary run: `target/<profile>/<binary>` (release, dist, play, debug,
+/// bench), or `unknown` (a release in its archive or its Docker image).
+pub fn cargo_profile() -> String {
+    let exe = std::env::current_exe().ok();
+    // a test binary is in `target/<profile>/deps`
+    let dir = exe
+        .as_ref()
+        .and_then(|exe| exe.parent())
+        .map(|dir| match dir.file_name() {
+            Some(name) if name == "deps" => dir.parent().unwrap_or(dir),
+            _ => dir,
+        });
+    dir.and_then(|dir| dir.file_name())
+        .map(|dir| dir.to_string_lossy().into_owned())
+        .filter(|dir| ["debug", "release", "dist", "play", "bench"].contains(&dir.as_str()))
+        .unwrap_or_else(|| "unknown".into())
+}

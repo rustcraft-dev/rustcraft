@@ -295,23 +295,6 @@ fn send_panics(link: RealmLink, run: RunReport) {
     }));
 }
 
-/// The cargo profile of the binary run: `target/<profile>/server`, or `unknown` (a release in
-/// its Docker image).
-fn profile() -> String {
-    std::env::current_exe()
-        .ok()
-        .and_then(|exe| {
-            let dir = exe.parent()?;
-            let dir = match dir.file_name() {
-                Some(name) if name == "deps" => dir.parent()?,
-                _ => dir,
-            };
-            Some(dir.file_name()?.to_string_lossy().into_owned())
-        })
-        .filter(|dir| ["debug", "release", "dist", "play", "bench"].contains(&dir.as_str()))
-        .unwrap_or_else(|| "unknown".into())
-}
-
 /// The version of the server, the commit it was built from and whether its tree had changes, told
 /// once at the start by the binary run (`set_build`).
 static BUILD: std::sync::OnceLock<(&str, &str, bool)> = std::sync::OnceLock::new();
@@ -342,7 +325,7 @@ pub fn header(game: Option<String>) -> ServerHeader {
             version: version.into(),
             commit: commit.into(),
             dirty,
-            profile: profile(),
+            profile: rc_telemetry::cargo_profile(),
         },
         game,
         os,

@@ -95,31 +95,13 @@ pub fn dirty() -> bool {
     BUILD_INFO.get().is_some_and(|build| build.dirty)
 }
 
-/// The cargo profile of the binary run: `target/<profile>/client` (release, dist, play, debug,
-/// bench), or `unknown`.
-fn profile() -> String {
-    let exe = std::env::current_exe().ok();
-    // a test binary is in `target/<profile>/deps`
-    let dir = exe
-        .as_ref()
-        .and_then(|exe| exe.parent())
-        .map(|dir| match dir.file_name() {
-            Some(name) if name == "deps" => dir.parent().unwrap_or(dir),
-            _ => dir,
-        });
-    dir.and_then(|dir| dir.file_name())
-        .map(|dir| dir.to_string_lossy().into_owned())
-        .filter(|dir| ["debug", "release", "dist", "play", "bench"].contains(&dir.as_str()))
-        .unwrap_or_else(|| "unknown".into())
-}
-
 /// The build, as telemetry sends it.
 pub fn build_info() -> Build {
     Build {
         version: version().into(),
         commit: commit().into(),
         dirty: dirty(),
-        profile: profile(),
+        profile: rc_telemetry::cargo_profile(),
     }
 }
 
@@ -136,7 +118,7 @@ pub fn build() -> String {
         env!("CARGO_PKG_NAME"),
         version(),
         commit(),
-        profile(),
+        rc_telemetry::cargo_profile(),
     )
 }
 
