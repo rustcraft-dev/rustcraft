@@ -578,10 +578,7 @@ async fn check_count(
 
 fn internal(error: std::io::Error) -> AppError {
     tracing::error!(%error, "writing a world of the cloud failed");
-    AppError::new(
-        ErrorCode::Internal,
-        "Something went wrong on rustcraft's side.",
-    )
+    AppError::internal()
 }
 
 /// Writes `body` to `path`, at most `max` bytes, and returns its size and SHA-256. Refuses what

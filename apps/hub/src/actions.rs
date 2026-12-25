@@ -792,10 +792,7 @@ async fn ask_machine(
     )
     .map_err(|error| {
         tracing::error!(%error, "cannot write the action's request");
-        AppError::new(
-            ErrorCode::Internal,
-            "Something went wrong on rustcraft's side.",
-        )
+        AppError::internal()
     })?;
     record(state, &id, kind, target, params, "queued", None, asker).await?;
     Ok(id)

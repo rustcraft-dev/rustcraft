@@ -291,9 +291,7 @@ pub async fn save_draft(
             json!({"base_version": base}),
         )
         .await?;
-    let draft = draft_in(&mut tx)
-        .await?
-        .ok_or_else(crate::realms::internal)?;
+    let draft = draft_in(&mut tx).await?.ok_or_else(AppError::internal)?;
     tx.commit().await?;
     state.notify(Topic::Config);
     Ok(draft)

@@ -29,6 +29,14 @@ impl AppError {
         }
     }
 
+    /// A failure of the hub itself: the client is told nothing of its cause.
+    pub fn internal() -> Self {
+        Self::new(
+            ErrorCode::Internal,
+            "Something went wrong on rustcraft's side.",
+        )
+    }
+
     /// A body larger than the route takes: 413, `invalid_request`.
     pub fn too_large(message: impl Into<String>) -> Self {
         Self {
@@ -106,10 +114,7 @@ impl From<sqlx::Error> for AppError {
     /// The cause is logged and never sent to the client.
     fn from(error: sqlx::Error) -> Self {
         tracing::error!(%error, "database error");
-        Self::new(
-            ErrorCode::Internal,
-            "Something went wrong on rustcraft's side.",
-        )
+        Self::internal()
     }
 }
 

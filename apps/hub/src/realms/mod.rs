@@ -129,13 +129,6 @@ pub(crate) fn token_hash(token: &[u8]) -> [u8; 32] {
     Sha256::digest(token).into()
 }
 
-pub(crate) fn internal() -> AppError {
-    AppError::new(
-        ErrorCode::Internal,
-        "Something went wrong on rustcraft's side.",
-    )
-}
-
 fn not_found() -> AppError {
     AppError::new(ErrorCode::NotFound, "There is no such world.")
 }
@@ -278,7 +271,7 @@ pub async fn start(
     .ok_or_else(not_found)?;
     match parse_state(&current) {
         current @ (RealmState::Starting | RealmState::Running) => {
-            return Ok(response(current, slot.ok_or_else(internal)?));
+            return Ok(response(current, slot.ok_or_else(AppError::internal)?));
         }
         RealmState::Stopping => {
             return Err(AppError::new(
@@ -319,7 +312,7 @@ pub async fn stop(
     }
     if let Some(reason) = failure(&state.realms.agent.call(Request::Stop { realm: id }).await) {
         tracing::warn!(%id, reason, "a world did not stop");
-        return Err(internal());
+        return Err(AppError::internal());
     }
     finish_stop(&state.db, id).await?;
     Ok(())

@@ -395,10 +395,7 @@ pub fn updates(state: &AppState) -> Result<&Updates, AppError> {
 
 fn unreadable(path: &Path, error: io::Error) -> AppError {
     tracing::error!(path = %path.display(), %error, "cannot read or write the update folder");
-    AppError::new(
-        ErrorCode::Internal,
-        "Something went wrong on rustcraft's side.",
-    )
+    AppError::internal()
 }
 
 async fn status(State(state): State<AppState>) -> Result<Json<UpdateStatus>, AppError> {

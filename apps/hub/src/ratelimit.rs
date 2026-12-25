@@ -32,10 +32,7 @@ impl FromRequestParts<AppState> for ClientIp {
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, AppError> {
         let Some(ConnectInfo(peer)) = parts.extensions.get::<ConnectInfo<SocketAddr>>() else {
             tracing::error!("the router is served without its connection info");
-            return Err(AppError::new(
-                ErrorCode::Internal,
-                "Something went wrong on rustcraft's side.",
-            ));
+            return Err(AppError::internal());
         };
         Ok(Self(client_ip(
             peer.ip(),

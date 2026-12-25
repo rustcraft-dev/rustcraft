@@ -262,7 +262,7 @@ async fn start(
     let by = session.account_id;
     tokio::spawn(async move { super::start(&state, id, Some(by)).await })
         .await
-        .map_err(|_| super::internal())?
+        .map_err(|_| AppError::internal())?
         .map(Json)
 }
 
@@ -486,7 +486,7 @@ async fn config(
             warnings: crate::network::moderation::undelivered(&state.db, id).await?,
         }));
     }
-    let owner = owner_id.zip(owner_name).ok_or_else(super::internal)?;
+    let owner = owner_id.zip(owner_name).ok_or_else(AppError::internal)?;
     Ok(Json(RealmConfig {
         members: members(&state.db, &[id], true)
             .await?

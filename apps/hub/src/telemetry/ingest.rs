@@ -600,12 +600,7 @@ async fn snapshot(
         (bytes, checked)
     })
     .await
-    .map_err(|_| {
-        AppError::new(
-            ErrorCode::Internal,
-            "Something went wrong on rustcraft's side.",
-        )
-    })?;
+    .map_err(|_| AppError::internal())?;
     match checked {
         Ok(()) => {}
         Err(Gunzip::Invalid) => return Err(invalid("A snapshot is a gzip JSON report.")),
@@ -630,18 +625,10 @@ async fn snapshot(
             std::fs::rename(&part, dir.join(&file))
         })
         .await
-        .map_err(|_| {
-            AppError::new(
-                ErrorCode::Internal,
-                "Something went wrong on rustcraft's side.",
-            )
-        })?
+        .map_err(|_| AppError::internal())?
         .map_err(|error| {
             tracing::error!(%error, "could not write a snapshot");
-            AppError::new(
-                ErrorCode::Internal,
-                "Something went wrong on rustcraft's side.",
-            )
+            AppError::internal()
         })?;
     }
     let stored: Result<(), AppError> = async {

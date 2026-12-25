@@ -218,7 +218,7 @@ async fn start_lobby(
     // the start runs to its end even if the one who asked goes away
     tokio::spawn(async move { launch(&state, claim).await })
         .await
-        .map_err(|_| realms::internal())??;
+        .map_err(|_| AppError::internal())??;
     Ok(id)
 }
 
@@ -561,7 +561,7 @@ async fn queue_once(state: &AppState, account: Uuid, game: &str) -> Result<Netwo
     // the start runs to its end even if the server that asked goes away
     tokio::spawn(async move { launch(&state, claim).await })
         .await
-        .map_err(|_| realms::internal())??;
+        .map_err(|_| AppError::internal())??;
     Ok(pending)
 }
 
