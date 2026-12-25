@@ -1,8 +1,7 @@
 use bevy::prelude::*;
-use serde::{Deserialize, Serialize};
 use shared::world::local_time::local_tick;
 
-#[derive(Resource, Serialize, Deserialize, Debug, Clone)]
+#[derive(Resource, Debug, Clone)]
 pub struct ClientTime(pub u64);
 
 /// Whether the time of day stands still on the server (`WorldRules::daylight_cycle` off,

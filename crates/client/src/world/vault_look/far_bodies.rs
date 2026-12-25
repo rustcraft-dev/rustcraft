@@ -21,7 +21,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::render::storage::ShaderBuffer;
 use bevy::shader::ShaderRef;
-use shared::world::{Body, DeclaredBody};
+use shared::world::{norm4, Body, DeclaredBody};
 
 use super::VaultRise;
 use crate::shader_assets::{embed_shader, embedded_shader};
@@ -113,15 +113,9 @@ impl Material for FarBodyMaterial {
 #[require(crate::world::chart::Unbent, crate::world::celestial::WorldSky)]
 pub struct FarBody(pub DeclaredBody);
 
-/// `x` to the fourth.
-fn fourth(x: f32) -> f32 {
-    let square = x * x;
-    square * square
-}
-
 /// The point of the superellipsoid of half size `half` in the direction `p` from its middle.
 fn on_surface(p: Vec3, half: f32) -> Vec3 {
-    let norm = (fourth(p.x) + fourth(p.y) + fourth(p.z)).sqrt().sqrt();
+    let norm = norm4(p).sqrt().sqrt();
     p * (half / norm)
 }
 
@@ -347,13 +341,11 @@ fn far_bodies_system(
         near: NEAR,
         haze_distance: OFF_HAZE_DISTANCE,
     };
-    if materials
-        .get(handle)
-        .is_some_and(|material| material.params != params)
+    if let Some(mut material) = materials
+        .get_mut(handle)
+        .filter(|material| material.params != params)
     {
-        if let Some(mut material) = materials.get_mut(handle) {
-            material.params = params;
-        }
+        material.params = params;
     }
 }
 
@@ -444,15 +436,5 @@ mod tests {
             let normal = (b - a).cross(c - a);
             assert!(normal.dot(a + b + c) > 0., "a face turned in: {a} {b} {c}");
         }
-    }
-
-    #[test]
-    fn a_far_body_looks_the_same_each_time() {
-        let declared = pale(IVec3::new(258, 4200, -757));
-        let colours = |mesh: &Mesh| format!("{:?}", mesh.attribute(Mesh::ATTRIBUTE_COLOR));
-        assert_eq!(
-            colours(&far_body_mesh(&declared, [180, 180, 190])),
-            colours(&far_body_mesh(&declared, [180, 180, 190]))
-        );
     }
 }

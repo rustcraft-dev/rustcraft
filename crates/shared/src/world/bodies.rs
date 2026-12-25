@@ -63,7 +63,7 @@ fn fourth(v: f32) -> f32 {
 }
 
 /// `|x|⁴ + |y|⁴ + |z|⁴`.
-fn norm4(v: Vec3) -> f32 {
+pub fn norm4(v: Vec3) -> f32 {
     fourth(v.x) + fourth(v.y) + fourth(v.z)
 }
 

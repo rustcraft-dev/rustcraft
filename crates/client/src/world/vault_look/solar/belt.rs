@@ -181,12 +181,10 @@ pub fn belt_system(
         return;
     }
     shown.set_if_neq(shown_if(visible > 0.));
-    if materials
-        .get(handle)
-        .is_some_and(|material| material.params != params)
+    if let Some(mut material) = materials
+        .get_mut(handle)
+        .filter(|material| material.params != params)
     {
-        if let Some(mut material) = materials.get_mut(handle) {
-            material.params = params;
-        }
+        material.params = params;
     }
 }

@@ -83,7 +83,7 @@ pub use anvil::*;
 pub use biome::*;
 pub use block_names::*;
 pub use blocks::*;
-pub use bodies::{Bodies, Body, DeclaredBody};
+pub use bodies::{norm4, Bodies, Body, DeclaredBody};
 pub use chunk::*;
 pub use chunk_map::*;
 pub use container::*;

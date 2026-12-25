@@ -370,13 +370,11 @@ fn far_stations_system(
             hidden: overcast * (1. - sky.open),
             farther: FARTHER.lerp(1., sky.open),
         };
-        if materials
-            .get(handle)
-            .is_some_and(|material| material.params != params)
+        if let Some(mut material) = materials
+            .get_mut(handle)
+            .filter(|material| material.params != params)
         {
-            if let Some(mut material) = materials.get_mut(handle) {
-                material.params = params;
-            }
+            material.params = params;
         }
     }
 }

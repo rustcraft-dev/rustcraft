@@ -37,7 +37,7 @@ const LIFT: f32 = 0.004;
 /// The game's font, the one of its menus and of the sign editor, then those that draw the letters
 /// it lacks (`ui/fonts.rs`). They share the size of their em and their heights: a letter is as
 /// large in each at one scale.
-static FONTS: LazyLock<Option<Vec<FontRef<'static>>>> = LazyLock::new(|| {
+static FONTS: LazyLock<Vec<FontRef<'static>>> = LazyLock::new(|| {
     let files: [&[u8]; 3] = [
         include_bytes!("../../../../assets/fonts/rustcraft-regular.otf"),
         include_bytes!("../../../../assets/fonts/rustcraft-accents.ttf"),
@@ -47,8 +47,7 @@ static FONTS: LazyLock<Option<Vec<FontRef<'static>>>> = LazyLock::new(|| {
         .into_iter()
         .map(FontRef::try_from_slice)
         .collect::<Result<_, _>>()
-        .inspect_err(|err| warn!("The fonts of the signs cannot be read: {err}"))
-        .ok()
+        .expect("the fonts of the signs are fonts")
 });
 
 /// Whether `lines` say nothing: such a sign is drawn blank, without a picture.
@@ -169,9 +168,6 @@ fn place_sign_texts(
         return;
     }
     *chunks_seen = chunks;
-    let Some(fonts) = FONTS.as_ref() else {
-        return;
-    };
     let direction_at = |at: IVec3| {
         world
             .blocks
@@ -208,7 +204,7 @@ fn place_sign_texts(
         let mut image = srgb_image(
             TEXT_WIDTH,
             TEXT_HEIGHT,
-            sign_pixels(fonts, lines),
+            sign_pixels(&FONTS, lines),
             RenderAssetUsages::RENDER_WORLD,
         );
         image.sampler = ImageSampler::linear();
@@ -267,13 +263,8 @@ mod tests {
     }
 
     #[test]
-    fn the_fonts_of_the_signs_are_read() {
-        assert!(FONTS.is_some());
-    }
-
-    #[test]
     fn a_letter_the_game_s_font_lacks_is_drawn_too() {
-        let fonts = FONTS.as_ref().unwrap();
+        let fonts = &*FONTS;
         let ink = |line: &str| inked(&sign_pixels(fonts, &lines([line, "", "", ""]))).0;
         let letters = ACCENTS_FONT_CHARS.chars().chain("新しい세계".chars());
         for letter in letters.filter(|c| !c.is_whitespace()) {
@@ -283,7 +274,7 @@ mod tests {
 
     #[test]
     fn a_blank_sign_has_no_ink() {
-        let fonts = FONTS.as_ref().unwrap();
+        let fonts = &*FONTS;
         assert!(is_blank(&lines(["", " ", "", ""])));
         assert!(!is_blank(&lines(["", "", "", "x"])));
         let pixels = sign_pixels(fonts, &lines(["", "", "", ""]));
@@ -293,7 +284,7 @@ mod tests {
 
     #[test]
     fn a_line_is_centred_across_the_board() {
-        let fonts = FONTS.as_ref().unwrap();
+        let fonts = &*FONTS;
         let (columns, _) = inked(&sign_pixels(fonts, &lines(["Home", "", "", ""])));
         let (left, right) = (columns.iter().min().unwrap(), columns.iter().max().unwrap());
         let (before, after) = (*left as i32, (TEXT_WIDTH - 1 - right) as i32);
@@ -302,7 +293,7 @@ mod tests {
 
     #[test]
     fn the_lines_go_down_the_board_in_their_rows() {
-        let fonts = FONTS.as_ref().unwrap();
+        let fonts = &*FONTS;
         let quarter = TEXT_HEIGHT / SIGN_LINES as u32;
         for row in 0..SIGN_LINES {
             let mut text = lines(["", "", "", ""]);
@@ -315,7 +306,7 @@ mod tests {
 
     #[test]
     fn a_full_line_of_wide_letters_stays_on_the_board() {
-        let fonts = FONTS.as_ref().unwrap();
+        let fonts = &*FONTS;
         let wide = "W".repeat(shared::messages::SIGN_LINE_LENGTH);
         let (columns, _) = inked(&sign_pixels(fonts, &lines([&wide, "", "", ""])));
         assert!(*columns.iter().min().unwrap() >= (MARGIN_X as u32).saturating_sub(2));

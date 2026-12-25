@@ -287,8 +287,7 @@ pub fn sun_system(
             kind: part.0,
             ..now
         };
-        let stale = materials.get(handle).is_some_and(|m| m.params != now);
-        if let Some(mut material) = stale.then(|| materials.get_mut(handle)).flatten() {
+        if let Some(mut material) = materials.get_mut(handle).filter(|m| m.params != now) {
             material.params = now;
         }
     }

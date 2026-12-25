@@ -949,10 +949,9 @@ pub fn balls_system(
             Some((_, _, handle, mut transform, mut visibility)) => {
                 transform.set_if_neq(at);
                 visibility.set_if_neq(shown);
-                let stale = halo_materials
-                    .get(handle)
-                    .is_some_and(|material| material.params != now);
-                if let Some(mut material) = stale.then(|| halo_materials.get_mut(handle)).flatten()
+                if let Some(mut material) = halo_materials
+                    .get_mut(handle)
+                    .filter(|material| material.params != now)
                 {
                     material.params = now;
                 }
