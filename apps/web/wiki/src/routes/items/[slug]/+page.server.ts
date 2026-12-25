@@ -5,6 +5,7 @@ import {
 	creatures,
 	effectName,
 	enchantmentName,
+	fuelGroups,
 	game,
 	members,
 
@@ -81,13 +82,6 @@ export function load({ params, url }) {
 	}, ['Furnace', 'Alembic', 'Anvil', 'EngravingTable', 'FishingRod'], lang);
 	// Its picture is drawn by scripts/og.ts, named after the page
 	return { ...page, seo: { ...itemSeo(item, lang), image: `/og/items/${params.slug}.png` } };
-}
-
-/// The fuels, grouped by how long each burns.
-function fuelGroups() {
-	const by = new Map<number, string[]>();
-	for (const i of game.items) if (i.fuelSeconds) by.set(i.fuelSeconds, [...(by.get(i.fuelSeconds) ?? []), i.id]);
-	return [...by].sort((a, b) => b[0] - a[0]).map(([seconds, ids]) => ({ seconds, ids }));
 }
 
 /// The tools of each tier that break the block faster, and how long each takes.

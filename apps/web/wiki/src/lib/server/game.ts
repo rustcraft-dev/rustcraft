@@ -28,6 +28,8 @@ export type Item = {
 	block: string | null;
 	maxStack: number;
 	attackDamage: number;
+	/// How long a blow with it takes to recharge.
+	rechargeSeconds: number;
 	durability: number | null;
 	food: { hunger: number; saturation: number } | null;
 	foodEffect: { effect: string; level: number; seconds: number } | null;
@@ -302,6 +304,13 @@ export const members = (cell: string) =>
 export const recipesFor = (id: string) => game.recipes.filter((r) => r.output === id);
 export const usesOf = (id: string) =>
 	game.recipes.filter((r) => r.cells.some((c) => c !== null && members(c).includes(id)));
+
+/** The fuels grouped by how long each burns, longest first. */
+export function fuelGroups() {
+	const by = new Map<number, string[]>();
+	for (const i of game.items) if (i.fuelSeconds) by.set(i.fuelSeconds, [...(by.get(i.fuelSeconds) ?? []), i.id]);
+	return [...by].sort((a, b) => b[0] - a[0]).map(([seconds, ids]) => ({ seconds, ids }));
+}
 
 export const smeltingInputs = (id: string) => game.items.filter((i) => i.smeltsInto === id);
 

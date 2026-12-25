@@ -17,14 +17,6 @@
 			}, {})
 		)
 	);
-	let fuelGroups = $derived(
-		Object.entries(
-			data.fuels.reduce<Record<number, string[]>>((acc, f) => {
-				(acc[f.seconds] ??= []).push(f.id);
-				return acc;
-			}, {})
-		).sort((a, b) => +b[0] - +a[0])
-	);
 </script>
 
 <Page
@@ -74,11 +66,11 @@
 			></thead
 		>
 		<tbody>
-			{#each fuelGroups as [seconds, ids] (seconds)}
+			{#each data.fuels as { seconds, ids } (seconds)}
 				<tr>
 					<td class="ins">{#each ids as id (id)}<Slot {id} />{/each}</td>
-					<td class="n">{duration(+seconds)}</td>
-					<td class="n">{t('wiki.smelting.items', { n: decimal(+(+seconds / data.cookSeconds).toFixed(2)) })}</td>
+					<td class="n">{duration(seconds)}</td>
+					<td class="n">{t('wiki.smelting.items', { n: decimal(+(seconds / data.cookSeconds).toFixed(2)) })}</td>
 				</tr>
 			{/each}
 		</tbody>
@@ -92,13 +84,7 @@
 
 <style>
 	.ins {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px 14px;
 		max-width: 640px;
-	}
-	td.ins {
-		display: table-cell;
 	}
 	td.ins > :global(*) {
 		margin: 2px 12px 2px 0;

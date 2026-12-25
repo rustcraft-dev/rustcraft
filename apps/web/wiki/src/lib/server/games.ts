@@ -111,7 +111,7 @@ export function packOrigin(pack: string, lang = 'en'): { name: string; href: str
 const missing = GAMES.filter((g) => !g.page && !GUIDE[g.id]);
 if (missing.length)
 	throw new Error(
-		`games without a page: ${missing.map((g) => g.id).join(', ')}. Write docs/play/games/<id>.md (web/wiki/README.md).`
+		`games without a page: ${missing.map((g) => g.id).join(', ')}. Write docs/play/games/<id>.md (apps/web/wiki/README.md).`
 	);
 
 /** "1 to 8 players", "2 players". */

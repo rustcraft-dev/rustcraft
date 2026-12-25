@@ -50,7 +50,7 @@
 	</div>
 	<p class="src">
 		<Words text={t('wiki.games.source')}
-			>{#snippet pack()}<code>pack.toml</code>{/snippet}{#snippet network()}<code>hub/network.example.toml</code>{/snippet}</Words
+			>{#snippet pack()}<code>pack.toml</code>{/snippet}{#snippet network()}<code>apps/hub/network.example.toml</code>{/snippet}</Words
 		>
 	</p>
 </Page>

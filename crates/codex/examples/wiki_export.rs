@@ -12,6 +12,7 @@ use std::path::Path;
 use codex::markup;
 use serde_json::{json, Value};
 use shared::players::effects::EffectKind;
+use shared::players::melee::WeaponClass;
 use shared::world::alchemy;
 use shared::world::fishing::CatchKind;
 use shared::world::trade::{offers, Goods};
@@ -110,6 +111,7 @@ fn main() {
                 "block": block,
                 "maxStack": id.get_max_stack(),
                 "attackDamage": id.attack_damage(),
+                "rechargeSeconds": f64::from(WeaponClass::of(Some(id)).recharge_ms()) / 1000.0,
                 "durability": id.durability(),
                 "food": id.food_value().map(|(hunger, saturation)| json!({ "hunger": hunger, "saturation": saturation })),
                 "foodEffect": id.food_effect().map(|(kind, level, ticks)| json!({ "effect": format!("{kind:?}"), "level": level, "seconds": seconds(ticks) })),

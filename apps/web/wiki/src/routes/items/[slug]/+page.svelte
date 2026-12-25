@@ -511,7 +511,7 @@
 		<Words text={t('wiki.item.source')}
 			>{#snippet folder()}<a href="{REPO}/tree/main/assets/content"><code>assets/content/</code></a>{/snippet}{#snippet command()}<code
 					>bun run data</code
-				>{/snippet}{#snippet dir()}<code>web/wiki</code>{/snippet}</Words
+				>{/snippet}{#snippet dir()}<code>apps/web/wiki</code>{/snippet}</Words
 		>
 	</p>
 </Page>
