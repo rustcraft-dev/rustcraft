@@ -68,17 +68,6 @@ class LauncherVersion(unittest.TestCase):
         self.assertEqual(launcher_version.launcher_version(root, at_ten), "0.10")
         self.assertEqual(launcher_version.launcher_version(root), "0.11")
 
-    def test_a_launcher_moved_unchanged_since_a_tag_of_its_former_folder_keeps_its_version(self):
-        root, commit, git = self.repository()
-        commit("launcher/src/main.rs")
-        git("tag", "launcher-v0.3")
-        Path(root, "apps").mkdir()
-        git("mv", "launcher", "apps/launcher")
-        git("commit", "-q", "-m", "move")
-        self.assertEqual(launcher_version.launcher_version(root), "0.3")
-        commit("apps/launcher/src/main.rs")
-        self.assertEqual(launcher_version.launcher_version(root), "0.4")
-
     def test_a_repository_without_a_launcher_tag_is_refused(self):
         root, commit, _ = self.repository()
         commit("apps/launcher/a.rs")

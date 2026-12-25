@@ -20,8 +20,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 FOLDER = "apps/launcher"
-# Where the launcher was before the layout by role (2026-12-14), for the tags made before it
-FORMER_FOLDERS = ("launcher",)
 TAG = re.compile(r"launcher-v0\.(\d+)")
 
 
@@ -32,16 +30,6 @@ class Unknown(Exception):
 def git(root, *args):
     command = ["git", "-C", str(root), *args]
     return subprocess.run(command, check=True, capture_output=True, text=True).stdout.strip()
-
-
-def folder_tree(root, commit):
-    """The tree of the launcher's folder at `commit`, wherever it was then."""
-    for folder in (FOLDER, *FORMER_FOLDERS):
-        try:
-            return git(root, "rev-parse", f"{commit}:{folder}")
-        except subprocess.CalledProcessError:
-            continue
-    return git(root, "rev-parse", f"{commit}:{FOLDER}")
 
 
 def launcher_version(root=ROOT, head="HEAD"):
@@ -65,7 +53,7 @@ def launcher_version(root=ROOT, head="HEAD"):
 
     number, last_tag = max(found)
     try:
-        before = folder_tree(root, last_tag)
+        before = git(root, "rev-parse", f"{last_tag}:{FOLDER}")
         now = git(root, "rev-parse", f"{head}:{FOLDER}")
     except subprocess.CalledProcessError as error:
         raise Unknown(

@@ -104,8 +104,7 @@ def parse_args(argv):
     opts = {
         "site": ROOT / "target/web-site", "url": None, "hash": "", "seconds": 40.0,
         "shots": [10.0, 20.0, 35.0], "out": ROOT / "target/web-chrome/run", "actions": [],
-        "size": (1280, 720), "scale": 1.0, "headless": False, "chrome": None, "profile": None,
-        "scripts": [],
+        "size": (1280, 720), "scale": 1.0, "headless": False, "chrome": None, "scripts": [],
     }
     i = 0
 
@@ -142,7 +141,6 @@ def parse_args(argv):
             opts["actions"].append((at, arg[2:], what))
         elif arg == "--profile":
             start, _, stop = value().partition("-")
-            opts["profile"] = (float(start), float(stop))
             opts["actions"] += [(float(start), "profile-start", None),
                                 (float(stop), "profile-stop", None)]
         elif arg == "--size":
@@ -168,13 +166,6 @@ def serve(site: Path, log):
         sys.exit(f"web-chrome: {site}/index.html is missing: run tools/dev/web-build.sh first")
 
     class Handler(http.server.SimpleHTTPRequestHandler):
-        extensions_map = {
-            **http.server.SimpleHTTPRequestHandler.extensions_map,
-            ".wasm": "application/wasm",
-            ".pack": "application/octet-stream",
-            ".js": "text/javascript",
-        }
-
         def log_message(self, fmt, *args):
             log.write(f"http: {fmt % args}\n")
 

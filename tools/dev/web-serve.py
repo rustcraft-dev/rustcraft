@@ -31,8 +31,7 @@ def main() -> None:
     class Handler(http.server.SimpleHTTPRequestHandler):
         extensions_map = {
             **http.server.SimpleHTTPRequestHandler.extensions_map,
-            ".wasm": "application/wasm",
-            ".pack": "application/octet-stream",
+            # Windows may say another type, and a browser runs no module of another type
             ".js": "text/javascript",
         }
 

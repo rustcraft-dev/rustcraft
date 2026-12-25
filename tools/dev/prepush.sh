@@ -32,10 +32,8 @@ python3 tools/dev/tokens.py --check || failed=1
 
 step "cargo fmt --check (root)"
 cargo fmt --all -- --check || { failed=1; echo "prepush: run cargo fmt --all" >&2; }
-if [ -d apps/hub ]; then
-    step "cargo fmt --check (hub)"
-    (cd apps/hub && cargo fmt --check) || { failed=1; echo "prepush: run cargo fmt in apps/hub/" >&2; }
-fi
+step "cargo fmt --check (hub)"
+(cd apps/hub && cargo fmt --check) || { failed=1; echo "prepush: run cargo fmt in apps/hub/" >&2; }
 
 if grep -qE '^crates/|^Cargo\.(toml|lock)$|^\.cargo/|^rust-toolchain\.toml$' <<< "$changed"; then
     step "cargo clippy (root workspace)"
