@@ -431,8 +431,9 @@ fn print_mesh(width: f32, height: f32) -> Mesh {
     .with_inserted_indices(Indices::U32(vec![0, 1, 2, 0, 2, 3]))
 }
 
-/// The meshes and the materials of the hung prints, made once each.
-#[derive(Default)]
+/// The meshes and the materials of the hung prints, made once each in a game: another world
+/// numbers its prints from 0 too.
+#[derive(Resource, Default)]
 pub(super) struct HungLooks {
     meshes: HashMap<(u8, u8), Handle<Mesh>>,
     materials: HashMap<PhotoId, Handle<StandardMaterial>>,
@@ -450,7 +451,7 @@ pub fn place_hung_prints(
     shown: Query<(Entity, &HungPrint)>,
     (mut changes, mut loads): (MessageReader<BlockChanged>, MessageReader<ChunkLoadEvent>),
     mut seen: Local<Option<(u64, usize)>>,
-    mut looks: Local<HungLooks>,
+    mut looks: ResMut<HungLooks>,
 ) {
     let moved = !changes.is_empty() || !loads.is_empty();
     changes.clear();
@@ -525,8 +526,9 @@ pub fn place_hung_prints(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::ecs::system::RunSystemOnce;
     use shared::world::photos::Subject;
-    use shared::world::BlockDirection;
+    use shared::world::{BlockData, BlockDirection, Chunk};
 
     fn flat(width: u32, height: u32, rgb: [u8; 3]) -> Picture {
         Picture {
@@ -652,5 +654,57 @@ mod tests {
             nb: 1,
         };
         assert!(print_lines(&other, &prints).is_none());
+    }
+
+    #[test]
+    fn a_print_hung_in_another_world_shows_its_own_picture() {
+        let hung = HungPhoto {
+            id: 0,
+            at: IVec3::new(1, 2, 3),
+            facing: BlockDirection::Front,
+            width: 1,
+            height: 1,
+        };
+        let mut chunk = Chunk::new();
+        chunk.set(hung.at, BlockData::new(BlockId::PhotoFrame, hung.facing));
+        let mut map = ClientWorldMap::default();
+        map.blocks.insert_chunk(IVec3::ZERO, chunk);
+        let mut app = App::new();
+        app.insert_resource(map)
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<Mesh>>()
+            .init_resource::<Assets<StandardMaterial>>()
+            .init_resource::<crate::camera::Zoom>()
+            .add_message::<BlockChanged>()
+            .add_message::<ChunkLoadEvent>()
+            .add_systems(Update, place_hung_prints);
+        // Each world numbers its prints from 0
+        for _world in 0..2 {
+            let world = app.world_mut();
+            world.run_system_once(super::super::reset).unwrap();
+            let mut shown = world.query_filtered::<Entity, With<HungPrint>>();
+            for print in shown.iter(world).collect::<Vec<_>>() {
+                world.despawn(print);
+            }
+            // the first frame of a world, before its prints come
+            app.update();
+            let world = app.world_mut();
+            let picture = world.resource_mut::<Assets<Image>>().add(Image::default());
+            world.resource_scope(|world, mut images: Mut<Assets<Image>>| {
+                let mut prints = world.resource_mut::<Prints>();
+                let print = flat(PRINT_WIDTH, PRINT_HEIGHT, [40, 160, 220]);
+                prints.insert(hung.id, &print, picture.clone(), &mut images);
+                prints.hung.push(hung);
+            });
+            app.update();
+            let world = app.world_mut();
+            let material = world
+                .query_filtered::<&MeshMaterial3d<StandardMaterial>, With<HungPrint>>()
+                .single(world)
+                .unwrap();
+            let materials = world.resource::<Assets<StandardMaterial>>();
+            let shown = &materials.get(&material.0).unwrap().base_color_texture;
+            assert_eq!(*shown, Some(picture));
+        }
     }
 }

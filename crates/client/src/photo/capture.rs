@@ -15,7 +15,7 @@ use bevy_renet::RenetClient;
 use shared::features::FeatureCodec;
 use shared::messages::ClientToServerMessage;
 use shared::paths::GameFolderPaths;
-use shared::players::Inventory;
+use shared::players::{Inventory, Player};
 use shared::world::photos::{
     Film, PhotoRequest, PrintRefusal, MAX_PRINT_BYTES, PRINT_HEIGHT, PRINT_WIDTH,
 };
@@ -27,6 +27,7 @@ use crate::audio::PlayNamedSound;
 use crate::camera::CameraController;
 use crate::i18n::{tr, trf};
 use crate::network::SendGameMessageExtension;
+use crate::player::CurrentPlayerMarker;
 
 /// The folder of the negatives, in the game folder.
 pub const NEGATIVES_FOLDER: &str = "photos";
@@ -85,6 +86,7 @@ pub(super) fn refusal_key(refusal: PrintRefusal) -> &'static str {
 pub fn shoot(
     mouse: Res<ButtonInput<MouseButton>>,
     inventory: Res<Inventory>,
+    player: Query<&Player, With<CurrentPlayerMarker>>,
     rules: Option<Res<WorldRules>>,
     camera: Query<(&GlobalTransform, &RenderTarget), With<CameraController>>,
     time: Res<Time<Real>>,
@@ -101,9 +103,12 @@ pub fn shoot(
     if viewfinder.exposing.is_some() || winding {
         return;
     }
+    let creative = player
+        .single()
+        .is_ok_and(|player| player.game_mode.is_creative());
     let refusal = if rules.is_some_and(|rules| !rules.photography) {
         Some(PrintRefusal::Off)
-    } else if !inventory.in_creative && paper(&inventory) == 0 {
+    } else if !creative && paper(&inventory) == 0 {
         Some(PrintRefusal::NoPaper)
     } else {
         None
@@ -333,6 +338,8 @@ pub fn collect_developed(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::ecs::system::RunSystemOnce;
+    use shared::players::game_mode::GameMode;
     use shared::world::photos::jpeg_size;
 
     #[test]
@@ -378,5 +385,38 @@ mod tests {
         let saved = image::open(&negative).unwrap();
         assert_eq!(saved.height(), height);
         assert!((saved.width() as f32 - frame.width()).abs() <= 1.0);
+    }
+
+    /// Whether the left button takes a shot for a player in `mode` with no paper.
+    fn shoots_without_paper(mode: GameMode) -> bool {
+        let mut world = World::new();
+        let mut mouse = ButtonInput::default();
+        mouse.press(MouseButton::Left);
+        world.insert_resource(mouse);
+        world.init_resource::<Inventory>();
+        world.init_resource::<Time<Real>>();
+        world.init_resource::<Darkroom>();
+        world.init_resource::<Messages<PlayNamedSound>>();
+        let mut viewfinder = Viewfinder::default();
+        viewfinder.raised = true;
+        world.insert_resource(viewfinder);
+        world.spawn((
+            CameraController::default(),
+            GlobalTransform::default(),
+            RenderTarget::default(),
+        ));
+        let player = Player {
+            game_mode: mode,
+            ..default()
+        };
+        world.spawn((player, CurrentPlayerMarker {}));
+        world.run_system_once(shoot).unwrap();
+        world.resource::<Viewfinder>().exposing.is_some()
+    }
+
+    #[test]
+    fn only_a_creative_player_shoots_without_paper() {
+        assert!(shoots_without_paper(GameMode::Creative));
+        assert!(!shoots_without_paper(GameMode::Survival));
     }
 }

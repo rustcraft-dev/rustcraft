@@ -54,7 +54,7 @@ const PREVIEW_WIDTH: f32 = 210.0;
 /// from a raise to the next, and the shot being taken.
 #[derive(Resource)]
 pub struct Viewfinder {
-    raised: bool,
+    pub(super) raised: bool,
     pub focal: u16,
     pub film: Film,
     /// When it was raised, on the real clock, in seconds.
@@ -584,6 +584,7 @@ fn blind(since: f32, time: f32) -> f32 {
 pub fn draw_viewfinder(
     viewfinder: Res<Viewfinder>,
     inventory: Res<Inventory>,
+    player: Query<&Player, With<CurrentPlayerMarker>>,
     window: Query<&Window, With<PrimaryWindow>>,
     ui_scale: Res<UiScale>,
     time: Res<Time<Real>>,
@@ -674,7 +675,10 @@ pub fn draw_viewfinder(
             }
         }
     }
-    let paper = if inventory.in_creative {
+    let creative = player
+        .single()
+        .is_ok_and(|player| player.game_mode.is_creative());
+    let paper = if creative {
         tr("photo.paper_free").to_string()
     } else {
         match paper(&inventory) {

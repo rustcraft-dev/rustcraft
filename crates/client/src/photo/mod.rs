@@ -29,6 +29,7 @@ pub use viewfinder::Viewfinder;
 pub fn photo_plugin(app: &mut App) {
     app.init_resource::<Viewfinder>()
         .init_resource::<Prints>()
+        .init_resource::<prints::HungLooks>()
         .init_resource::<capture::Darkroom>()
         .add_systems(
             OnEnter(GameState::Game),
@@ -77,6 +78,7 @@ pub fn photo_plugin(app: &mut App) {
 fn reset(mut commands: Commands, mut zoom: ResMut<crate::camera::Zoom>) {
     commands.insert_resource(Viewfinder::default());
     commands.insert_resource(Prints::default());
+    commands.insert_resource(prints::HungLooks::default());
     commands.insert_resource(capture::Darkroom::default());
     zoom.lens = None;
 }
