@@ -62,8 +62,6 @@ enum Step {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Plunger {
     player: PlayerId,
-    /// Its place on the lid.
-    index: usize,
     diver: Diver,
     /// Its count of slams landed (`AirState::slams`) when the game last looked.
     slams: u8,
@@ -794,10 +792,8 @@ impl Game for Pit {
         let count = players.len();
         self.divers = players
             .into_iter()
-            .enumerate()
-            .map(|(index, player)| Plunger {
+            .map(|player| Plunger {
                 player,
-                index,
                 diver: Diver::new(),
                 slams: players::air_moves(player).map_or(0, |air| air.slams),
                 last_feet: None,
@@ -806,10 +802,9 @@ impl Game for Pit {
                 on_glass: 0,
             })
             .collect();
-        for plunger in &self.divers {
+        for (index, plunger) in self.divers.iter().enumerate() {
             let player = plunger.player;
-            ctx.host
-                .teleport(player, vec3(common::start(plunger.index, count)));
+            ctx.host.teleport(player, vec3(common::start(index, count)));
             ctx.host.set_game_mode(player, GameMode::Adventure);
             // the magma is the game's: it ends a combo or a run, never a life
             ctx.host
@@ -832,11 +827,11 @@ impl Game for Pit {
         match self.step {
             Step::Ready(until) => {
                 // a diver off the lid before the go stands on it again
-                for plunger in &self.divers {
+                for (index, plunger) in self.divers.iter().enumerate() {
                     let below = feet_of(ctx, plunger.player)
                         .is_some_and(|feet| feet[1] < RIM_Y as f32 - 1.0);
                     if below {
-                        let at = common::start(plunger.index, self.divers.len());
+                        let at = common::start(index, self.divers.len());
                         ctx.host.teleport(plunger.player, vec3(at));
                     }
                 }
@@ -996,7 +991,6 @@ impl Game for Pit {
         ]
     }
 
-    /// A race: the time at the bottom, or the depth reached; else the points.
     /// Alone, a dive that earned a medal is a victory and one without a defeat, not the kit's
     /// draw of a round nobody won; two or more keep the kit's verdict.
     fn verdict(&self, _: &Ctx, viewer: PlayerId) -> Option<Verdict> {

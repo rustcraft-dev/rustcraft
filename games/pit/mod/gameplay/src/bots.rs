@@ -103,8 +103,8 @@ impl Pit {
             .strata
             .iter()
             .find(|stratum| (stratum.y as f32) < feet.y - 0.5);
-        // past the last one, or at the bottom: nothing more to do but land
-        let Some(stratum) = next.filter(|_| feet.y >= (BOTTOM_Y + 3) as f32) else {
+        // past the last one: nothing more to do but land
+        let Some(stratum) = next else {
             ctx.host.order_bot(bot, &standing());
             return;
         };

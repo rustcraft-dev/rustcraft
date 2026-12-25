@@ -5,7 +5,7 @@
 //! costs the least steering; greedy, it goes for the ember hearts, the rings and the targets on
 //! the ledges, which grow the combo.
 
-use crate::{shatter_cells, under_box, Layout, Stratum, Tile, BOTTOM_Y};
+use crate::{shatter_cells, under_box, Layout, Stratum, Tile};
 
 /// What a slam ends on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,9 +109,6 @@ fn worth(layout: &Layout, next: &Stratum, fall: &Fall, x: f32, z: f32) -> f32 {
 pub fn way(layout: &Layout, fall: &Fall, standing: &[usize]) -> Option<Way> {
     let [x, y, z] = fall.feet;
     let next = layout.strata.iter().find(|s| (s.y as f32) < y - 0.5)?;
-    if next.y <= BOTTOM_Y {
-        return None;
-    }
     // a spot out of reach is hardly better than none: the diver lands on its way there
     let steering = |wx: f32, wz: f32| {
         let far = ((wx - x).powi(2) + (wz - z).powi(2)).sqrt();

@@ -198,18 +198,6 @@ pub enum Tile {
 }
 
 impl Tile {
-    /// The name of the block of the tile in the content; none for air.
-    pub fn block(self) -> Option<&'static str> {
-        match self {
-            Tile::Air => None,
-            Tile::Glass(colour) => Some(GLASS_BLOCKS[colour as usize % GLASS_BLOCKS.len()]),
-            Tile::Ember => Some(EMBER_BLOCK),
-            Tile::Ledge => Some(LEDGE_BLOCK),
-            Tile::Magma => Some(MAGMA_BLOCK),
-            Tile::Gold => Some(GOLD_BLOCK),
-        }
-    }
-
     /// Whether a slam shatters it.
     pub fn fragile(self) -> bool {
         matches!(self, Tile::Glass(_) | Tile::Ember)
@@ -431,19 +419,13 @@ fn build(kind: Kind, y: i32, depth: f32, rng: &mut Rng, layout: &mut Layout) -> 
         Kind::Hazard => {
             let embers = 1 + rng.below(2);
             glass_floor(&mut stratum, rng, embers);
-            let inside = Stratum::cells().count();
             for _ in 0..rng.within(2, 3) + deeper {
                 let (w, d) = (rng.within(3, 4), rng.within(3, 4));
                 let (x, z) = (
                     rng.within(-HALF, HALF - w + 1),
                     rng.within(-HALF, HALF - d + 1),
                 );
-                let mut next = stratum.clone();
-                next.rect(x, z, w, d, Tile::Magma);
-                if next.count(|tile| tile == Tile::Magma) * 100 > inside * MAGMA_MAX_PERCENT {
-                    break;
-                }
-                stratum = next;
+                stratum.rect(x, z, w, d, Tile::Magma);
             }
         }
         Kind::Ledges => {
@@ -466,15 +448,9 @@ fn build(kind: Kind, y: i32, depth: f32, rng: &mut Rng, layout: &mut Layout) -> 
                 let (x, z, w, d) = ledge_on_wall(rng, w, 2);
                 stratum.rect(x, z, w, d, Tile::Ledge);
             }
-            let inside = Stratum::cells().count();
             for _ in 0..rng.within(2, 3) + deeper {
                 let (x, z) = (rng.within(-HALF, HALF - 2), rng.within(-HALF, HALF - 2));
-                let mut next = stratum.clone();
-                next.rect(x, z, 3, 3, Tile::Magma);
-                if next.count(|tile| tile == Tile::Magma) * 100 > inside * MAGMA_MAX_PERCENT {
-                    break;
-                }
-                stratum = next;
+                stratum.rect(x, z, 3, 3, Tile::Magma);
             }
         }
         Kind::Rings => {
@@ -490,10 +466,6 @@ fn build(kind: Kind, y: i32, depth: f32, rng: &mut Rng, layout: &mut Layout) -> 
                 layout.rings.push([cx, y, cz]);
             }
         }
-    }
-    if !stratum.passable() {
-        // never so: a window of glass in the middle all the same
-        stratum.rect(-1, -1, 3, 3, Tile::Glass(0));
     }
     stratum
 }
@@ -621,8 +593,6 @@ pub struct Diver {
     pub points: i64,
     pub shattered: u32,
     pub crushed: u32,
-    pub rings: u32,
-    pub burns: u32,
     /// The ticks it has stood on the ground since its last hit.
     pub grounded: u32,
     /// The tick of the round it reached the bottom at, and in which place.
@@ -655,10 +625,7 @@ impl Diver {
                 self.crushed += 1;
                 CRUSH_POINTS
             }
-            Hit::Ring => {
-                self.rings += 1;
-                RING_POINTS
-            }
+            Hit::Ring => RING_POINTS,
         };
         let gained = base * multiplier(self.combo);
         self.points += gained;
@@ -681,7 +648,6 @@ impl Diver {
 
     /// A burn of the magma, alone: the combo ends and `BURN_POINTS` are lost.
     pub fn burn(&mut self) {
-        self.burns += 1;
         self.combo = 0;
         self.points = (self.points - BURN_POINTS).max(0);
     }
