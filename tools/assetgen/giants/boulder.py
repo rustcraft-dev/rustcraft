@@ -9,8 +9,6 @@ The game scales it with the titan that threw it (`mobs.ron`'s size of the boulde
 | Idle, Attack, 1 s | still |
 | Walk, 1 s | one tumble forward, as it flies |"""
 
-import math
-
 VS = 1 / 5
 RADIUS = 1.3
 BOX = (2 * RADIUS, 2 * RADIUS, 2 * RADIUS)  # width, height, depth

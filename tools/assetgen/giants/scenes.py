@@ -35,7 +35,7 @@ def sovereign_valley(scene):
                  avoid=avoid)
     for k, (x, y) in enumerate(((-100, -6), (-92, -16), (-108, -20), (-84, 4), (-114, -4), (-80, -24))):
         world.house(land, x, y, w=5 + k % 2, d=6, h=4)
-    world.mesh_land(land)
+    land.to_blender("land")
     ob = beast("sovereign", stride=5.0)
     vox.place(ob, (gx, gy, land.top(gx, gy) - 3), R(186))
     explorer((-136, 24, land.top(-136, 24)), yaw=R(-15), scale=1.0)
@@ -67,20 +67,12 @@ def flowers(land, x, y, r, seed=0, cols=((230, 70, 60), (250, 220, 80), (240, 24
             land.set(px, py, z, ids[int(rng.integers(len(ids)))])
 
 
-def paint_prints(land, pts, w, ln, cols):
-    """Colours the top of footprints (`cols` drawn at random): magma cooling, ice, flowers."""
+def paint_prints(land, cells, cols):
+    """Colours the top of the cells of footprints (`cols` drawn at random): magma cooling, ice, flowers."""
     rng = np.random.default_rng(5)
     ids = [land.named("pp%s" % (c[0],), c[0], **c[1]) for c in cols]
-    for (x, y, yaw) in pts:
-        c, s = math.cos(yaw), math.sin(yaw)
-        for i in range(-ln, ln + 1):
-            for j in range(-w, w + 1):
-                if (i / ln) ** 2 + (j / w) ** 2 > 1:
-                    continue
-                px, py = x + c * i * 0.5 - s * j * 0.5, y + s * i * 0.5 + c * j * 0.5
-                ii, jj = land.ij(px, py)
-                if 0 <= ii < land.shape[0] and 0 <= jj < land.shape[1]:
-                    land.m[ii, jj, land.height[ii, jj] - 1] = ids[int(rng.integers(len(ids)))]
+    for ii, jj in cells:
+        land.m[ii, jj, land.height[ii, jj] - 1] = ids[int(rng.integers(len(ids)))]
 
 
 def bolt(a, b, seed=0, color=(150, 225, 255)):
@@ -165,14 +157,14 @@ def forge_night(scene):
     world.terrain(land, 4, 6, 50, seed=9, biome="ash")
     gx, gy = 0, 0
     trail = [(gx + 16 + 13 * k, gy + (4 if k % 2 else -4), 0.0) for k in range(9)]
-    footprints(land, trail, w=3, ln=5, sink=1)
-    paint_prints(land, trail, 3, 5, [((255, 110, 30), dict(emit=5.0, jitter=0.1)), ((40, 26, 44), dict(jitter=0.05)),
-                                     ((255, 170, 60), dict(emit=8.0, jitter=0.05))])
+    prints = footprints(land, trail, w=3, ln=5, sink=1)
+    paint_prints(land, prints, [((255, 110, 30), dict(emit=5.0, jitter=0.1)), ((40, 26, 44), dict(jitter=0.05)),
+                                ((255, 170, 60), dict(emit=8.0, jitter=0.05))])
     world.forest(land, 160, (40, -140), (160, 160), kinds=("oak", "spruce"), seed=10,
                  avoid=clear_trees_near([(p[0], p[1]) for p in trail], 9), leaves=(54, 92, 44))
     world.forest(land, 60, (-60, -140), (40, 160), kinds=("oak",), seed=11, avoid=clear_trees_near([(gx, gy), (-110, 18)], 24),
                  leaves=(40, 40, 36), trunk=(30, 28, 28))
-    world.mesh_land(land)
+    land.to_blender("land")
     ob = beast("forge", stride=2.0)
     vox.place(ob, (gx, gy, land.top(gx, gy) - 0.5), R(180))
     for k, (fx, fy) in enumerate(((60, -30), (75, 20), (95, -10), (110, 35), (70, 55))):
@@ -202,7 +194,7 @@ def grove_forest(scene):
     path = [(-150 + 4 * k, -6 + 3 * math.sin(k * 0.2)) for k in range(45)]
     world.forest(land, 700, (-150, -150), (150, 150), kinds=("oak", "oak", "spruce"), seed=14,
                  avoid=clear_trees_near([(p[0], p[1]) for p in trail] + [(gx, gy)] + path, 8))
-    world.mesh_land(land)
+    land.to_blender("land")
     ob = beast("grove", stride=3.0)
     vox.place(ob, (gx, gy, land.top(gx, gy) - 0.5), R(180))
     explorer((-62, -5, land.top(-62, -5)), yaw=R(0))
@@ -219,7 +211,7 @@ def hillcrab_coast(scene):
                   shape=lambda X, Y, H: H + np.clip(-(Y - 20) * 0.16, -14, 16))
     world.forest(land, 120, (-130, -130), (130, -10), kinds=("oak",), seed=17, min_top=4,
                  avoid=clear_trees_near([(0, 10), (-40, -30), (-58, -44), (-45, -30), (-30, -18)], 20))
-    world.mesh_land(land)
+    land.to_blender("land")
     world.water(land, 0)
     ob = beast("hillcrab", raise_claw=0.7)
     vox.place(ob, (0, 10, land.top(0, 10) - 2.0), R(215))
@@ -240,7 +232,7 @@ def tusker_tundra(scene):
         land.m[i, j, land.height[i, j] - 1] = ice
     world.forest(land, 150, (-140, -120), (160, 120), kinds=("spruce",), seed=20, leaves=(200, 216, 214),
                  avoid=clear_trees_near([(10, -5), (45, -12), (62, 2), (78, -10), (-60, 10)], 16))
-    world.mesh_land(land)
+    land.to_blender("land")
     ob = beast("tusker", stride=2.5, trunk_up=0.7)
     vox.place(ob, (10, -5, land.top(10, -5) - 0.5), R(190))
     for k, (x, y) in enumerate(((45, -12), (62, 2), (78, -10))):
@@ -266,7 +258,7 @@ def wanderer_sunset(scene):
             land.m[ii, jj, land.height[ii, jj] - 1] = road
     world.forest(land, 90, (-170, -150), (170, 150), kinds=("oak",), seed=23,
                  avoid=clear_trees_near([(20, 0), (-105, 16), (36, 17), (36, -17), (4, 17), (4, -17)], 16))
-    world.mesh_land(land)
+    land.to_blender("land")
     ob = beast("wanderer", stride=5.0)
     vox.place(ob, (20, 0, land.top(20, 0) - 0.5), R(170))
     explorer((-88, 14, land.top(-88, 14)), yaw=R(-5))
@@ -283,7 +275,7 @@ def turtle_sea(scene):
                   shape=lambda X, Y, H: H + 26 * np.exp(-((X + 120) ** 2 + (Y + 20) ** 2) / 900))
     world.forest(land, 30, (-170, -60), (-80, 30), kinds=("oak",), seed=26, min_top=3,
                  avoid=clear_trees_near([(-98, -14), (-118, -22), (-108, -18), (-128, -26)], 24))
-    world.mesh_land(land)
+    land.to_blender("land")
     world.water(land, 0)
     ob = beast("turtle", head_up=0.35)
     vox.place(ob, (40, 10, -1.5), R(235))
@@ -309,7 +301,7 @@ def worm_desert(scene):
                 land.height[i, j] = max(1, h - int(6 * (1 - d / 13)))
     debris(land, gx - 40, gy, land.top(gx - 40, gy), 12, 160, seed=3)
     debris(land, gx + 22, gy, land.top(gx + 22, gy), 10, 90, seed=4)
-    world.mesh_land(land)
+    land.to_blender("land")
     ob = beast("worm")
     vox.place(ob, (gx, gy, land.top(gx, gy) - 4), R(180))
     explorer((-52, -14, land.top(-52, -14)), yaw=R(160))
@@ -335,9 +327,9 @@ def drake_glacier(scene):
                 land.m[i, j, int(-land.lo[2])] = ice
     world.forest(land, 160, (-140, -130), (140, 130), kinds=("spruce",), seed=31, min_top=2, leaves=(196, 214, 214),
                  avoid=clear_trees_near([(-80, 32), (-70, 28), (-60, 22), (-50, 18)], 16))
-    world.mesh_land(land)
+    land.to_blender("land")
     world.water(land, 0)
-    ob = beast("drake", pose="glide")
+    ob = beast("drake")
     vox.place(ob, (-2, 8, 26), R(200), pitch=R(-14))
     spray((-14.5, 4.5, 21.5), (-0.55, -0.15, -0.82), 30, 7, [((235, 250, 255), 4.0, 0.0), ((180, 230, 255), 2.0, 0.3),
                                                           ((150, 210, 250), 1.0, 0.5)], seed=3, n=1500)
@@ -353,7 +345,7 @@ def tempest_storm(scene):
     land = world.Land(-150, -140, -10, 300, 280, 80, seed=32)
     world.terrain(land, 4, 8, 60, seed=33, biome="meadow")
     world.forest(land, 160, (-150, -140), (150, 140), kinds=("oak",), seed=34, avoid=clear_trees_near([(-70, 10)], 14))
-    world.mesh_land(land)
+    land.to_blender("land")
     ob = beast("tempest")
     vox.place(ob, (10, 0, 60), R(165), pitch=R(-6))
     for k, (bx, by) in enumerate(((30, -30), (-10, 40))):
@@ -375,7 +367,7 @@ def whale_clouds(scene):
     land = world.Land(-130, -100, 0, 200, 200, 120, seed=35)
     world.terrain(land, 10, 6, 40, seed=36, biome="tundra", snow_line=70,
                   shape=lambda X, Y, H: H + 90 * np.exp(-((X + 70) ** 2 + (Y + 5) ** 2) / 700))
-    world.mesh_land(land)
+    land.to_blender("land")
     for k in range(9):
         stage.clouds((-160 + 55 * k, 0, 66), (60, 160, 9), density=9.0, seed=20 + k, color=(1.0, 0.99, 0.98))
     stage.clouds((60, 0, 58), (300, 200, 6), density=10.0, seed=29, color=(1.0, 0.99, 0.98))
@@ -431,7 +423,7 @@ def _game_bounds(piv):
 
 
 def lineup(scene, names=("hillcrab", "tusker", "forge", "drake", "behemoth48", "grove", "titan64", "wyrm70",
-                         "wanderer", "worm", "sovereign", "turtle", "tempest", "whale"), gap=10, extra=None):
+                         "wanderer", "worm", "sovereign", "turtle", "tempest", "whale"), gap=10):
     """Every concept giant side by side, seen from the side with no perspective, against a wall
     ruled every 10 blocks; an explorer, an oak and a house first, for scale. Writes the x span
     of each into lineup.json beside the picture, for the page's labels."""
@@ -446,7 +438,7 @@ def lineup(scene, names=("hillcrab", "tusker", "forge", "drake", "behemoth48", "
     land.m[:, :, 0] = land.named("g", (96, 150, 58))
     world.house(land, -24, -3, w=6, d=6, h=4)
     world.oak(land, -10, 0, h=5)
-    world.mesh_land(land)
+    land.to_blender("land")
     explorer((-3, 0, 0), yaw=R(-90))
     spans["refs"] = [-30, 0]
     flyers = {"drake": 18, "tempest": 30, "whale": 46, "wyrm70": 24}
@@ -462,11 +454,8 @@ def lineup(scene, names=("hillcrab", "tusker", "forge", "drake", "behemoth48", "
             hi = max(c.x for c in bb)
             zlo = min(c.z for c in bb)
         ob.location.x = cursor + gap - lo
-        z = flyers.get(name, 0.0)
         if name in flyers:
-            ob.location.z = z - zlo
-        elif name == "worm":
-            ob.location.z = 0
+            ob.location.z = flyers[name] - zlo
         elif name == "turtle":
             ob.location.z = -zlo - 8
         spans[name] = [cursor + gap, cursor + gap + hi - lo]
@@ -539,7 +528,7 @@ def keyart(scene):
     keep = [(x, y) for x, y, _ in herd] + [(140, 40), (-128, 40), (-100, 30), (330, -150)]
     world.forest(land, 520, (-150, -230), (410, 230), kinds=("oak", "oak", "spruce"), seed=62,
                  avoid=clear_trees_near(keep, 26), min_top=2)
-    world.mesh_land(land)
+    land.to_blender("land")
     world.water(land, -1)
     for k, (x, y, s) in enumerate(herd):
         ob = beast("tusker", stride=1.5 * (k % 2), seed=51 + k)
@@ -602,7 +591,7 @@ def titan_forest(scene):
                  avoid=lambda x, y: (abs(y - gy) < 22 and x > gx - 18) or math.hypot(x + 60, y - 110) < 18
                  or math.hypot(x - gx, y - gy) < 20)
     fallen_logs(land, gx + 10, gy, gx + 150, gy, 26, seed=73)
-    world.mesh_land(land)
+    land.to_blender("land")
     game_model("CairnTitan", clip="Walk", frame=30, scale=s, loc=(gx, gy, land.top(gx, gy) - 1), yaw=R(185))
     explorer((-58, 106, land.top(-58, 106)), yaw=R(-50))
     stage.sky(scene, sun_az=-60, sun_el=22, haze=0.0005, haze_color=(0.84, 0.9, 1.0), sun_color=(1.0, 0.86, 0.7),
@@ -619,7 +608,7 @@ def wyrm_fire(scene):
     world.terrain(land, 4, 8, 60, seed=76, biome="forest")
     world.forest(land, 420, (-160, -150), (160, 150), kinds=("spruce", "oak", "spruce"), seed=77,
                  avoid=lambda x, y: math.hypot(x + 96, y + 30) < 30)
-    world.mesh_land(land)
+    land.to_blender("land")
     s = 70 / 20
     wx, wy, wz = 0, -10, 46
     game_model("EmberWyrm", clip="Breath", frame=26, scale=s, loc=(wx, wy, wz), yaw=R(90))
@@ -662,7 +651,7 @@ def behemoth_charge(scene):
     hx = gx - 7.9 * s
     debris(land, hx - 6, gy, land.top(hx, gy) + 6, 12, 70, seed=89,
            cols=((112, 88, 62), (106, 80, 52), (64, 116, 44), (130, 128, 126)))
-    world.mesh_land(land)
+    land.to_blender("land")
     game_model("StoneBehemoth", clip="Charge", frame=6, scale=s, loc=(gx, gy, land.top(gx, gy)), yaw=R(180))
     explorer((-66, 20, land.top(-66, 20) + 1.5), yaw=R(70))
     stage.sky(scene, sun_az=-120, sun_el=38, haze=0.0003, strength=0.6, sun_energy=5.0,

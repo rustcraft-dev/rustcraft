@@ -3,42 +3,23 @@ explorer for scale, footprints."""
 import importlib
 import math
 import os
-import sys
 
 import bpy
 
+import vox
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
-for p in (HERE, os.path.join(HERE, "beasts"), os.path.join(HERE, "..", "abyss_life")):
-    if p not in sys.path:
-        sys.path.insert(0, p)
-import vox  # noqa: E402
 
 R = math.radians
 
-# name: (module, function, kwargs, size in blocks for framing)
-BEASTS = {
-    "sovereign": ("sovereign", "sovereign", {}, 100),
-    "forge": ("forge", "forge", {}, 38),
-    "grove": ("grove", "grove", {}, 60),
-    "hillcrab": ("hillcrab", "hillcrab", {}, 28),
-    "tusker": ("tusker", "tusker", {}, 34),
-    "wanderer": ("wanderer", "wanderer", {}, 84),
-    "turtle": ("turtle", "turtle", {}, 100),
-    "worm": ("worm", "worm", {}, 70),
-    "drake": ("drake", "drake", {}, 44),
-    "tempest": ("tempest", "tempest", {}, 120),
-    "whale": ("whale", "whale", {}, 126),
-}
+# The size in blocks of each giant, for framing
+BEASTS = {"sovereign": 100, "forge": 38, "grove": 60, "hillcrab": 28, "tusker": 34, "wanderer": 84, "turtle": 100,
+          "worm": 70, "drake": 44, "tempest": 120, "whale": 126}
 
 
 def beast(name, **kw):
-    mod, fn, args, _ = BEASTS[name]
-    m = importlib.import_module(mod)
-    a = dict(args)
-    a.update(kw)
-    M = getattr(m, fn)(**a)
-    return M.to_blender(name)
+    return getattr(importlib.import_module(name), name)(**kw).to_blender(name)
 
 
 def game_model(name, clip=None, frame=None, scale=1.0, loc=(0, 0, 0), yaw=0.0):
@@ -78,7 +59,9 @@ def explorer(loc, yaw=0.0, scale=1.0):
 
 
 def footprints(land, pts, w=7, ln=11, sink=1):
-    """Flattened, sunk prints along `pts` [(x, y, yaw)]: the trail a giant leaves."""
+    """Flattened, sunk prints along `pts` [(x, y, yaw)]: the trail a giant leaves.
+    Returns the cells sunk."""
+    cells = []
     dirt = land.named("print", (104, 82, 60), jitter=0.12)
     for (x, y, yaw) in pts:
         c, s = math.cos(yaw), math.sin(yaw)
@@ -94,5 +77,7 @@ def footprints(land, pts, w=7, ln=11, sink=1):
                 land.m[ii, jj, h - sink:] = 0
                 land.m[ii, jj, h - sink - 1] = dirt
                 land.height[ii, jj] = h - sink
+                cells.append((ii, jj))
+    return cells
 
 

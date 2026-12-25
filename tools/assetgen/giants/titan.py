@@ -261,19 +261,18 @@ KNEE_POLE = _perp(HIP, KNEE, ANKLE)  # where the knees point at rest (the left o
 ELBOW_POLE = _perp(SHOULDER, ELBOW, WRIST)
 
 
-def foot(p, side, target, pitch=0.0, roll=0.0):
+def foot(p, side, target, pitch=0.0):
     """Sets a leg so that its sole's middle is on `target`, turned by `pitch` in the world."""
     s = 1 if side == "L" else -1
     pole = _toward(p, "pelvis", mirror(KNEE_POLE, s))
-    return p.limb(f"thigh_{side}", f"shin_{side}", f"foot_{side}", target, pole, end_rot=(pitch, roll, 0),
+    return p.limb(f"thigh_{side}", f"shin_{side}", f"foot_{side}", target, pole, end_rot=(pitch, 0, 0),
                   end_point=mirror(SOLE, s))
 
 
-def stand(p, skip=()):
+def stand(p):
     """Both feet where they rest, flat."""
     for side, s in SIDES:
-        if side not in skip:
-            foot(p, side, mirror(SOLE, s))
+        foot(p, side, mirror(SOLE, s))
 
 
 def reach(p, side, grip, pole=ELBOW_POLE, w=1.0):

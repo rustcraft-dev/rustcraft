@@ -91,7 +91,6 @@ def jetpack():
         "olmmdo",
         "oddddo",
     ]
-    nozzle = ["okkko", "oyyro", "oYyro", ".rr.."]
     for x0 in (1, 9):
         for dy, row in enumerate(tank):
             for dx, ch in enumerate(row):
@@ -101,14 +100,9 @@ def jetpack():
                 if ch != ".":
                     img.putpixel((x0 + 1 + dx, 12 + dy), rgba(c[ch]))
     # connector pipe between the tanks, and a strap hint
-    for y, cols in ((5, "mm"), (9, "mm")):
-        for dx, ch in enumerate(cols):
-            img.putpixel((7 + dx, y), rgba(c["m"]))
-    for x in (7, 8):
-        img.putpixel((x, 4), rgba(c["o"]))
-        img.putpixel((x, 6), rgba(c["o"]))
-        img.putpixel((x, 8), rgba(c["o"]))
-        img.putpixel((x, 10), rgba(c["o"]))
+    for y, ch in zip((4, 5, 6, 8, 9, 10), "omoomo"):
+        for x in (7, 8):
+            img.putpixel((x, y), rgba(c[ch]))
     return img
 
 

@@ -4,14 +4,10 @@ Everything is in blocks (1 Blender unit = 1 block): +X east, +Y north, +Z up. A 
 dense grid of block colours (`Land`), meshed by the vision's voxel mesher (`abyss_life/vox.py`).
 """
 import math
-import os
-import sys
 
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "abyss_life"))
-import vox  # noqa: E402
+import vox
 
 
 def noise2(shape, scale, seed, octaves=4, persistence=0.5):
@@ -67,9 +63,7 @@ class Land:
 
     # vox.Model's mesher only reads m, pal, lo, vs, shape
     faces = vox.Model.faces
-
-    def to_blender(self, name, mat=None):
-        return vox.Model.to_blender(self, name, mat)
+    to_blender = vox.Model.to_blender
 
     def ij(self, x, y):
         return int(math.floor(x - self.lo[0])), int(math.floor(y - self.lo[1]))
@@ -103,9 +97,6 @@ class Land:
             sub[sub == 0] = idx
         else:
             self.m[sl] = idx
-
-    def clear_box(self, lo, hi):
-        self.fill_box(lo, hi, 0)
 
 
 # ------------------------------------------------------------------ terrain
@@ -159,8 +150,6 @@ def terrain(land, base, relief, scale, seed, biome="meadow", sea=None, snow_line
     land.m[cap] = top
     if sea is not None:
         s = int(round(sea - land.lo[2]))
-        beach = cap & (Hk <= s + sand_band)
-        land.m[beach] = sand
         land.m[(k >= Hk - 3) & solid & (Hk <= s + sand_band)] = sand
         land.m[(k == Hk - 1) & (Hk < s - 2)] = gravel
     if snow_line is not None:
@@ -187,11 +176,6 @@ def water(land, sea, name="water"):
     b.inputs["Roughness"].default_value = 0.06
     b.inputs["Transmission Weight"].default_value = 0.85
     b.inputs["IOR"].default_value = 1.33
-    nt = m.node_tree
-    next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
-    vol = nt.nodes.new("ShaderNodeVolumeAbsorption")
-    vol.inputs["Color"].default_value = (0.2, 0.55, 0.62, 1)
-    vol.inputs["Density"].default_value = 0.12
     ob.data.materials.append(m)
     # a slab under the surface so that light through it is absorbed
     bpy.ops.mesh.primitive_cube_add(size=1)
@@ -248,7 +232,7 @@ def spruce(land, x, y, h=None, leaves=(44, 84, 52), trunk=(84, 62, 44)):
     land.set(x, y, z + h + 1, lf)
 
 
-def forest(land, n, lo, hi, kinds=("oak",), seed=3, avoid=None, density_fn=None, min_top=None, max_top=None, **kw):
+def forest(land, n, lo, hi, kinds=("oak",), seed=3, avoid=None, min_top=None, max_top=None, **kw):
     rng = np.random.default_rng(seed)
     placed = 0
     tries = 0
@@ -257,8 +241,6 @@ def forest(land, n, lo, hi, kinds=("oak",), seed=3, avoid=None, density_fn=None,
         x = int(rng.uniform(lo[0], hi[0]))
         y = int(rng.uniform(lo[1], hi[1]))
         if avoid is not None and avoid(x, y):
-            continue
-        if density_fn is not None and rng.random() > density_fn(x, y):
             continue
         i, j = land.ij(x, y)
         if not (2 <= i < land.shape[0] - 2 and 2 <= j < land.shape[1] - 2):
@@ -277,7 +259,7 @@ def forest(land, n, lo, hi, kinds=("oak",), seed=3, avoid=None, density_fn=None,
         placed += 1
 
 
-def house(land, x, y, w=5, d=6, h=4, roof=(150, 64, 48), wall=(214, 196, 160), beam=(98, 70, 46), yaw_x=True):
+def house(land, x, y, w=5, d=6, h=4, roof=(150, 64, 48), wall=(214, 196, 160), beam=(98, 70, 46)):
     z = land.top(x, y)
     W = land.named("wall%s" % (wall,), wall, jitter=0.05)
     B = land.named("beam%s" % (beam,), beam, jitter=0.05)
@@ -285,7 +267,7 @@ def house(land, x, y, w=5, d=6, h=4, roof=(150, 64, 48), wall=(214, 196, 160), b
     G = land.named("window", (255, 196, 110), emit=3.0, jitter=0.0)
     land.fill_box((x - 1, y - 1, z - 3), (x + w + 1, y + d + 1, z), land.named("found", (120, 118, 116)), only_empty=False)
     land.fill_box((x, y, z), (x + w, y + d, z + h), W)
-    land.clear_box((x + 1, y + 1, z), (x + w - 1, y + d - 1, z + h))
+    land.fill_box((x + 1, y + 1, z), (x + w - 1, y + d - 1, z + h), 0)
     for cx in (x, x + w - 1):
         for cy in (y, y + d - 1):
             land.fill_box((cx, cy, z), (cx + 1, cy + 1, z + h), B)
@@ -293,12 +275,3 @@ def house(land, x, y, w=5, d=6, h=4, roof=(150, 64, 48), wall=(214, 196, 160), b
     land.set(x, y + d // 2, z + 1, G)
     for k in range(0, w // 2 + 2):
         land.fill_box((x - 1 + k, y - 1, z + h + k), (x + w + 1 - k, y + d + 1, z + h + k + 1), R)
-
-
-def explorer():
-    import creatures
-    return creatures.explorer()
-
-
-def mesh_land(land, name="land"):
-    return land.to_blender(name)

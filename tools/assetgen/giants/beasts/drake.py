@@ -9,7 +9,7 @@ import numpy as np
 from common import Model, lerp, spline, v
 
 
-def drake(vs=0.4, seed=91, pose="glide"):
+def drake(vs=0.4, seed=91):
     M = Model((-24, -22, -8), (16, 22, 12), vs, seed)
     X, Y, Z = M.P()
     pale = M.color((206, 222, 236), jitter=0.05)
@@ -19,7 +19,6 @@ def drake(vs=0.4, seed=91, pose="glide"):
     memb = M.color((190, 226, 246), trans=0.75, rough=0.3, jitter=0.08)
     memb2 = M.color((150, 200, 236), trans=0.75, rough=0.3, jitter=0.08)
     eye = M.color((140, 240, 255), emit=8.0, jitter=0.0)
-    M.color((220, 250, 255), emit=3.0, trans=0.6, jitter=0.05)
 
     spine = [v(-22, 0, 1.0), v(-16, 0, 0.2), v(-10, 0, -0.2), v(-4, 0, 0), v(1, 0, 0.4), v(5, 0, 1.4),
              v(9, 0, 2.2), v(12, 0, 2.0)]
@@ -43,12 +42,8 @@ def drake(vs=0.4, seed=91, pose="glide"):
     # wings: the arms, a long hand of four fingers
     sh = S[33] + v(0, 0, 0.6)
     for s in (1, -1):
-        if pose == "glide":
-            J = dict(sh=sh + v(0, s * 1.2, 0), el=v(-1.5, s * 7, 3.0), wr=v(1.0, s * 12, 3.6),
-                     f=[v(-1.0, s * 20, 2.4), v(-5.0, s * 18.5, 1.4), v(-9.0, s * 15, 0.6), v(-11.0, s * 9, 0.4)])
-        else:  # downstroke
-            J = dict(sh=sh + v(0, s * 1.2, 0), el=v(-0.5, s * 6.5, -1.0), wr=v(1.5, s * 10.5, -4.0),
-                     f=[v(-0.5, s * 15, -9.0), v(-4.5, s * 14, -8.0), v(-8.0, s * 12, -5.5), v(-10.0, s * 8, -2.5)])
+        J = dict(sh=sh + v(0, s * 1.2, 0), el=v(-1.5, s * 7, 3.0), wr=v(1.0, s * 12, 3.6),
+                 f=[v(-1.0, s * 20, 2.4), v(-5.0, s * 18.5, 1.4), v(-9.0, s * 15, 0.6), v(-11.0, s * 9, 0.4)])
         M.put(M.tube([J["sh"], J["el"], J["wr"]], [0.6, 0.45, 0.35]), deep)
         hip = S[16] + v(0, s * 0.8, 0)
         mem = M.fan([J["sh"], J["el"], J["wr"]])

@@ -6,7 +6,7 @@ smelling its way. It migrates along the same roads each year; its people trade w
 """
 import numpy as np
 
-from common import Model, noise3, tops, v
+from common import Model, noise3, spline, tops, v
 
 
 def wanderer(vs=0.6, seed=61, stride=0.0):
@@ -77,7 +77,6 @@ def wanderer(vs=0.6, seed=61, stride=0.0):
     M.put((np.abs(Y - 4) < 1.2) & (X < -21) & (X > -23.5) & (Z > 8) & (Z < 62), water)
     # the neck, hanging forward and low, the small grave head near the ground
     neck = [v(22, 0, 58), v(32, 0, 52), v(36, 0, 36), v(35, 0, 18), v(33, 0, 10)]
-    from common import spline
     M.put(M.tube(spline(neck, 16), np.linspace(4.0, 1.8, 16)), hide2)
     M.put(M.ellipsoid(v(34, 0, 7), (4.2, 3.0, 3.0)), hide)
     for s in (1, -1):

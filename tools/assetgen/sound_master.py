@@ -245,21 +245,19 @@ def presence_dip(x, depth, sr=SR):
 
 
 def soften(name, x, sr=SR):
-    """The low-pass and the presence dip of `name`'s family. Returns the softened sound and the
-    depth of the dip (0 when none)."""
+    """The low-pass and the presence dip of `name`'s family."""
     family = family_of(name)
     loop = name in LOOPS
     if family.lowpass:
         sos = butter(2, family.lowpass, "lowpass", fs=sr, output="sos")
         x = _filter(lambda y: sosfilt(sos, y, axis=-1), x, loop)
-    depth = 0.0
     if family.presence and band_share(x, sr=sr) > PRESENCE_SOFT:
         for depth in np.arange(3.0, PRESENCE_MAX_DEPTH + 0.1, 1.0):
             y = _filter(lambda z, d=depth: presence_dip(z, d, sr), x, loop)
             if band_share(y, sr=sr) <= PRESENCE_GOAL:
                 break
         x = y
-    return x, float(depth)
+    return x
 
 
 def harshness_drop(share, limit=PRESENCE_LIMIT):
@@ -274,7 +272,7 @@ def master(name, x, sr=SR):
     family = family_of(name)
     x = np.asarray(x, dtype=np.float64)
     designed = level(x, family, sr)
-    x, _ = soften(name, x, sr)
+    x = soften(name, x, sr)
     wanted = family.target + np.clip(family.keep * (designed - family.usual), -family.span, family.span)
     if family.presence:
         # Half a dB more than the lint asks, for the encoder

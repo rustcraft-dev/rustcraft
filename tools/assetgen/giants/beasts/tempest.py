@@ -6,7 +6,7 @@ down to the ground. It never lands.
 """
 import numpy as np
 
-from common import Model, spline, v
+from common import Model, along, spline, v
 
 
 def tempest(vs=0.7, seed=101):
@@ -29,19 +29,10 @@ def tempest(vs=0.7, seed=101):
     body = M.tube(S, rad)
     M.put(body, slate)
     # bands of light along it
-    acc = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(S, axis=0), axis=1))])
-    P = np.stack([X[body], Y[body], Z[body]], 1)
-    best = np.full(len(P), 1e9, np.float32)
-    bi = np.zeros(len(P), np.int32)
-    for i, s in enumerate(S):
-        d = ((P - s) ** 2).sum(1)
-        m = d < best
-        best[m] = d[m]
-        bi[m] = i
-    along = acc[bi]
+    dist, bi = along(M, body, S)
     rel = Z[body] - S[bi, 2]
-    col = np.where(rel < -rad[bi] * 0.45, belly, np.where(np.mod(along, 7.0) < 0.7, bolt,
-                   np.where(np.mod(along, 7.0) < 2.5, slate2, slate)))
+    col = np.where(rel < -rad[bi] * 0.45, belly, np.where(np.mod(dist, 7.0) < 0.7, bolt,
+                   np.where(np.mod(dist, 7.0) < 2.5, slate2, slate)))
     M.m[body] = col
     # sails along the back: fans every few samples
     for i in range(8, 80, 4):

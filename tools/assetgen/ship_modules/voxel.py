@@ -166,27 +166,21 @@ def _rects(mask):
     return out
 
 
-class Atlas:
-    """Rectangles of pixels put on shelves."""
-
-    def __init__(self, width):
-        self.width, self.x, self.y, self.shelf = width, 0, 0, 0
-        self.items = []
-
-    def pack(self, sizes):
-        order = sorted(range(len(sizes)), key=lambda i: (-sizes[i][0], -sizes[i][1]))
-        at = [None] * len(sizes)
-        for i in order:
-            h, w = sizes[i]
-            if self.x + w > self.width:
-                self.x, self.y, self.shelf = 0, self.y + self.shelf, 0
-            at[i] = (self.y, self.x)
-            self.x += w
-            self.shelf = max(self.shelf, h)
-        return at, self.y + self.shelf
+def _pack(sizes, width):
+    """Puts rectangles of pixels on shelves `width` wide: their corners, and the height."""
+    x = y = shelf = 0
+    at = [None] * len(sizes)
+    for i in sorted(range(len(sizes)), key=lambda i: (-sizes[i][0], -sizes[i][1])):
+        h, w = sizes[i]
+        if x + w > width:
+            x, y, shelf = 0, y + shelf, 0
+        at[i] = (y, x)
+        x += w
+        shelf = max(shelf, h)
+    return at, y + shelf
 
 
-def _faces(part, others):
+def _faces(part):
     """The rectangles of the faces of a part that show, with the voxels they cover."""
     solid = part.v > 0
     out = []
@@ -211,10 +205,9 @@ def write_glb(path, parts, salt=1):
     """Writes `parts`, a dict of a part, or of a (part, pivot in voxels), by name, and each again
     under its name and `_far`, coarser (`Part.far`)."""
     for name, entry in list(parts.items()):
-        if isinstance(entry, tuple):
-            parts[f"{name}_far"] = (entry[0].far(), entry[1])
-        else:
-            parts[f"{name}_far"] = entry.far()
+        part, pivot = entry if isinstance(entry, tuple) else (entry, (0, 0, 0))
+        parts[name] = (part, pivot)
+        parts[f"{name}_far"] = (part.far(), pivot)
     mats = Mat.all
     table = lambda get: np.array([0.0] + [get(m) for m in mats], np.float32)  # noqa: E731
     colour = np.vstack([[0, 0, 0]] + [m.colour for m in mats])
@@ -223,16 +216,15 @@ def write_glb(path, parts, salt=1):
     paint = table(lambda m: m.paint)
 
     all_faces, sizes = [], []
-    for name, part in parts.items():
-        part = part[0] if isinstance(part, tuple) else part
-        for face in _faces(part, parts):
+    for name, (part, _) in parts.items():
+        for face in _faces(part):
             all_faces.append((name, face))
             sizes.append((face[5], face[6]))
     area = sum(h * w for h, w in sizes)
     width = 256
     while width * width < area * 1.08:
         width *= 2
-    at, height = Atlas(width).pack(sizes)
+    at, height = _pack(sizes, width)
     height = int(np.ceil(height / 4) * 4)
     base = np.zeros((height, width, 3), np.float32)
     emit = np.zeros((height, width, 3), np.float32)
@@ -240,15 +232,13 @@ def write_glb(path, parts, salt=1):
     slots = np.zeros((height, width, 3), np.float32)
 
     near, wide = {}, {}
-    for name, part in parts.items():
-        part = part[0] if isinstance(part, tuple) else part
+    for name, (part, _) in parts.items():
         solid = np.pad((part.v > 0).astype(np.float32), 8)
         near[name], wide[name] = uniform_filter(solid, 5), uniform_filter(solid, 13)
 
     geo = {name: ([], [], [], []) for name in parts}
     for (name, (axis, sign, layer, i, j, h, w)), (v0, u0) in zip(all_faces, at):
-        entry = parts[name]
-        part, pivot = entry if isinstance(entry, tuple) else (entry, (0, 0, 0))
+        part, pivot = parts[name]
         others = [a for a in range(3) if a != axis]
         # the voxels of the rectangle, and the empty ones before them
         idx = [None] * 3
@@ -312,8 +302,7 @@ def write_glb(path, parts, salt=1):
         return len(views) - 1
 
     triangles = 0
-    for name, entry in parts.items():
-        pivot = entry[1] if isinstance(entry, tuple) else (0, 0, 0)
+    for name, (_, pivot) in parts.items():
         pos, nor, uvs, ind = geo[name]
         if not pos:
             continue

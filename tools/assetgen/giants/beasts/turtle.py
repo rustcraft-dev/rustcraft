@@ -6,7 +6,7 @@ the next sea; when it dives, a whirlpool.
 """
 import numpy as np
 
-from common import Model, noise3, tops, v
+from common import Model, noise3, spline, tops, v
 
 
 def turtle(vs=0.8, seed=71, head_up=1.0):
@@ -61,7 +61,6 @@ def turtle(vs=0.8, seed=71, head_up=1.0):
     M.put(M.box((8, -6, 25), (10, 2, 27)), rock)
     # the head, out of the water, on a thick neck
     neck = [v(40, 0, 0), v(48, 0, 4 + 4 * head_up), v(54, 0, 8 + 8 * head_up)]
-    from common import spline
     M.put(M.tube(spline(neck, 10), np.linspace(8, 6.5, 10)), skin)
     hd = neck[-1] + v(4, 0, 2)
     M.put(M.ellipsoid(hd, (8, 6.5, 5.5)), skin)

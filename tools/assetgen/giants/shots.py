@@ -13,7 +13,6 @@ import bpy
 from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
 for p in (HERE, os.path.join(HERE, "beasts"), os.path.join(HERE, "..", "abyss_life")):
     sys.path.insert(0, p)
 import stage  # noqa: E402
@@ -25,7 +24,7 @@ from scenes import SCENES  # noqa: E402
 
 def sheet(name, out, w, h, samples):
     scene = stage.reset()
-    size = BEASTS[name][3]
+    size = BEASTS[name]
     ob = beast(name)
     lo = Vector(ob.bound_box[0])
     hi = Vector(ob.bound_box[6])
@@ -59,9 +58,7 @@ def main():
         sheet(name, out, w, h, samples)
         return
     scene = stage.reset()
-    opts = SCENES[name](scene) or {}
-    stage.render(scene, out, w, h, samples, exposure=opts.get("exposure", 0.0), look=opts.get("look", "AgX - Punchy"),
-                 view=opts.get("view", "AgX"))
+    stage.render(scene, out, w, h, samples, **SCENES[name](scene))
 
 
 main()

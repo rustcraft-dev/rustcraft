@@ -1,14 +1,10 @@
 """Helpers shared by the concept giants: noise, surfaces, painting by bands."""
 import math
-import os
-import sys
 
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "..", "abyss_life"))
-from vox import Model  # noqa: E402,F401
-from creatures import spline, lerp  # noqa: E402,F401
+from vox import Model  # noqa: F401
+from creatures import spline, lerp  # noqa: F401
 
 
 def noise3(M, scale, seed=0, octaves=3):
@@ -41,14 +37,6 @@ def tops(M, depth=1):
     return t
 
 
-def under(M):
-    """Voxels with no voxel below them."""
-    s = M.m > 0
-    below = np.zeros_like(s)
-    below[:, :, 1:] = s[:, :, :-1]
-    return s & ~below
-
-
 def shell(M, mask=None):
     """Voxels of `mask` (default: all solid) that touch an empty voxel."""
     s = M.m > 0 if mask is None else mask
@@ -67,14 +55,24 @@ def bands(M, mask, cols, n, edges):
         lo = hi
 
 
+def along(M, body, S):
+    """For each voxel of `body`, how far along the spine `S` its nearest sample is, and the
+    index of that sample."""
+    acc = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(S, axis=0), axis=1))])
+    P = np.stack([M.X[body], M.Y[body], M.Z[body]], 1)
+    best = np.full(len(P), 1e9, np.float32)
+    bi = np.zeros(len(P), np.int32)
+    for i, s in enumerate(S):
+        d = ((P - s) ** 2).sum(1)
+        m = d < best
+        best[m] = d[m]
+        bi[m] = i
+    return acc[bi], bi
+
+
 def scatter(M, mask, col, p, seed=0):
     rng = np.random.default_rng(seed)
     M.put(mask & (rng.random(M.shape) < p), col)
-
-
-def rot_z(a):
-    c, s = math.cos(a), math.sin(a)
-    return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]], np.float32)
 
 
 def v(*a):

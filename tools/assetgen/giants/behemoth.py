@@ -26,6 +26,8 @@ import math
 
 import numpy as np
 
+from giants.titan import _perp, _toward, mirror
+
 PI = math.pi
 VS = 1 / 5
 BOX = (9.0, 10.0, 9.0)  # width, height, depth
@@ -53,10 +55,6 @@ PREVIEW = {"Walk": [0, 6, 12, 18, 24, 36], "Charge": [0, 3, 6, 9, 12, 15], "Idle
            "Roar": [0, 10, 18, 26, 34, 38, 48, 60], "Stunned": [0, 6, 12, 18, 24, 36],
            "Fall": [0, 14, 24, 32, 42, 60]}
 HERO = ("Walk", 6, (0.72, 0.62, 0.24), 50)
-
-
-def mirror(p, s):
-    return (p[0], s * p[1], p[2])
 
 
 def _along(mask, Mo, pts):
@@ -153,9 +151,8 @@ def sculpt():
     flesh = np.zeros(Mo.shape, bool)
     for c, rad in masses:
         flesh |= r(c, rad, p=2.3)
-    axis_z = np.interp
     for row, x in enumerate(np.arange(5.6, -8.0, -1.12)):
-        zc = float(axis_z(x, [-8, -5, 0, 3, 6], [7.6, 7.8, 7.6, 8.3, 8.0]))
+        zc = float(np.interp(x, [-8, -5, 0, 3, 6], [7.6, 7.8, 7.6, 8.3, 8.0]))
         offs = 0.5 if row % 2 else 0.0
         for k in np.arange(-3.5, 3.6, 1.0):
             phi = math.radians((k + offs) * 21)
@@ -231,19 +228,7 @@ def sculpt():
 
 # ------------------------------------------------------------------ posing
 
-def _perp(a, b, c):
-    u, v = np.subtract(b, a), np.subtract(c, a)
-    v = v / np.linalg.norm(v)
-    w = u - np.dot(u, v) * v
-    return tuple(w / np.linalg.norm(w))
-
-
 POLES = {"F": _perp(*FRONT[:3]), "H": _perp(*HIND[:3])}
-
-
-def _toward(p, part, direction):
-    import generate_giants as gg
-    return gg.M(p.axes(part) @ gg.B(direction))
 
 
 def hoof(p, leg, target, pitch=0.0):
@@ -254,9 +239,9 @@ def hoof(p, leg, target, pitch=0.0):
                   end_point=mirror(joints[3], s))
 
 
-def rest(leg, dx=0.0, dz=0.0, dy=0.0):
+def rest(leg, dx=0.0, dz=0.0):
     joints, s = LEGS[leg]
-    return (joints[3][0] + dx, s * (joints[3][1] + dy), joints[3][2] + dz)
+    return (joints[3][0] + dx, s * joints[3][1], joints[3][2] + dz)
 
 
 def stand(p):

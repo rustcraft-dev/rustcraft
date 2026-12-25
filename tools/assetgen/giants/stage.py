@@ -36,25 +36,10 @@ def sky(scene, sun_az=-40, sun_el=35, strength=1.0, haze=0.0012, haze_color=(0.8
         bg.inputs[1].default_value = 1.0
     else:
         sk = nt.nodes.new("ShaderNodeTexSky")
-        for t in ("MULTIPLE_SCATTERING", "SINGLE_SCATTERING", "NISHITA"):
-            try:
-                sk.sky_type = t
-                break
-            except TypeError:
-                continue
-        for attr, val in (("sun_direction", sdir),):
-            try:
-                setattr(sk, attr, val)
-            except Exception:
-                pass
-        for attr, val in (("sun_elevation", el), ("sun_rotation", az - math.pi / 2), ("altitude", 200.0)):
-            if hasattr(sk, attr):
-                try:
-                    setattr(sk, attr, val)
-                except Exception:
-                    pass
-        if hasattr(sk, "sun_disc"):
-            sk.sun_disc = True
+        sk.sky_type = "MULTIPLE_SCATTERING"
+        sk.sun_elevation = el
+        sk.sun_rotation = az - math.pi / 2
+        sk.altitude = 200.0
         if tint is not None:
             mix = nt.nodes.new("ShaderNodeMix")
             mix.data_type = "RGBA"
@@ -126,7 +111,7 @@ def point(loc, energy=2000, color=(1.0, 0.55, 0.2), radius=2.0):
     return o
 
 
-def camera(scene, loc, target, lens=35, roll=0.0, dof=None):
+def camera(scene, loc, target, lens=35):
     cd = bpy.data.cameras.new("cam")
     cd.lens = lens
     cd.clip_start = 0.1
@@ -135,12 +120,6 @@ def camera(scene, loc, target, lens=35, roll=0.0, dof=None):
     scene.collection.objects.link(o)
     o.location = loc
     o.rotation_euler = (Vector(target) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
-    if roll:
-        o.rotation_euler.rotate_axis("Z", R(roll))
-    if dof:
-        cd.dof.use_dof = True
-        cd.dof.focus_distance = dof[0]
-        cd.dof.aperture_fstop = dof[1]
     scene.camera = o
     return o
 
@@ -211,59 +190,15 @@ def clouds(loc, size, density=0.6, seed=0, color=(1, 1, 1)):
     return o
 
 
-def fire_volume(loc, size, rot=(0, 0, 0), strength=30.0, density=0.8, color=(1.0, 0.45, 0.1), seed=0):
-    """A cone/box of glowing smoke for breath and burning forests."""
-    bpy.ops.mesh.primitive_cone_add(vertices=24, radius1=1, radius2=0.15, depth=2)
-    o = bpy.context.active_object
-    o.name = "fire"
-    o.location = loc
-    o.rotation_euler = rot
-    o.scale = size
-    m = bpy.data.materials.new("fire")
-    m.use_nodes = True
-    nt = m.node_tree
-    for n in list(nt.nodes):
-        if n.type == "BSDF_PRINCIPLED":
-            nt.nodes.remove(n)
-    out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
-    tc = nt.nodes.new("ShaderNodeTexCoord")
-    noise = nt.nodes.new("ShaderNodeTexNoise")
-    noise.inputs["Scale"].default_value = 3.5
-    noise.inputs["Detail"].default_value = 8
-    noise.noise_dimensions = "4D"
-    noise.inputs["W"].default_value = seed
-    nt.links.new(tc.outputs["Object"], noise.inputs["Vector"])
-    ramp = nt.nodes.new("ShaderNodeValToRGB")
-    ramp.color_ramp.elements[0].position = 0.45
-    ramp.color_ramp.elements[1].position = 0.75
-    nt.links.new(noise.outputs["Fac"], ramp.inputs["Fac"])
-    vol = nt.nodes.new("ShaderNodeVolumePrincipled")
-    vol.inputs["Color"].default_value = (0.08, 0.06, 0.05, 1)
-    vol.inputs["Emission Color"].default_value = (*color, 1)
-    dm = nt.nodes.new("ShaderNodeMath")
-    dm.operation = "MULTIPLY"
-    dm.inputs[1].default_value = density
-    nt.links.new(ramp.outputs["Color"], dm.inputs[0])
-    em = nt.nodes.new("ShaderNodeMath")
-    em.operation = "MULTIPLY"
-    em.inputs[1].default_value = strength
-    nt.links.new(ramp.outputs["Color"], em.inputs[0])
-    nt.links.new(dm.outputs[0], vol.inputs["Density"])
-    nt.links.new(em.outputs[0], vol.inputs["Emission Strength"])
-    nt.links.new(vol.outputs[0], out.inputs["Volume"])
-    o.data.materials.append(m)
-    return o
-
-
-def render(scene, path, w, h, samples=96, exposure=0.0, look="AgX - Punchy", bounces=6, view="AgX"):
+def render(scene, path, w, h, samples=96, exposure=0.0):
     vox.cycles(scene, samples)
-    scene.cycles.max_bounces = bounces
+    scene.cycles.max_bounces = 6
     scene.cycles.volume_bounces = 1
     scene.cycles.volume_step_rate = 4.0
     scene.cycles.volume_max_steps = 256
-    scene.view_settings.view_transform = view
+    scene.view_settings.view_transform = "AgX"
     try:
-        scene.view_settings.look = look
+        scene.view_settings.look = "AgX - Punchy"
     except TypeError:
         pass
     scene.view_settings.exposure = exposure

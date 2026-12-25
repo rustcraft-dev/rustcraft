@@ -6,12 +6,11 @@ of ore, and the ground behind it caves in. Its head is the only part that sees d
 """
 import numpy as np
 
-from common import Model, spline, v
+from common import Model, along, spline, v
 
 
 def worm(vs=0.6, seed=81, arc=1.0):
     M = Model((-48, -14, -12), (40, 14, 62), vs, seed)
-    X, Y, Z = M.P()
     plate = M.color((84, 80, 90), jitter=0.07)
     plate2 = M.color((110, 104, 112), jitter=0.07)
     flesh = M.color((178, 92, 88), jitter=0.08)
@@ -25,20 +24,7 @@ def worm(vs=0.6, seed=81, arc=1.0):
     body = M.tube(S, rad)
     M.put(body, plate)
     # rings: every segment a band of a lighter plate and a seam of flesh
-    acc = [0.0]
-    for i in range(1, len(S)):
-        acc.append(acc[-1] + float(np.linalg.norm(S[i] - S[i - 1])))
-    # nearest spine sample per voxel of the body (coarse)
-    P = np.stack([X[body], Y[body], Z[body]], 1)
-    best = np.full(len(P), 1e9, np.float32)
-    bi = np.zeros(len(P), np.int32)
-    for i, s in enumerate(S):
-        d = ((P - s) ** 2).sum(1)
-        m = d < best
-        best[m] = d[m]
-        bi[m] = i
-    along = np.asarray(acc, np.float32)[bi]
-    ring = np.mod(along, 6.0)
+    ring = np.mod(along(M, body, S)[0], 6.0)
     col = np.where(ring < 0.8, flesh, np.where(ring < 2.8, plate2, plate))
     M.m[body] = col
     # the head: the end turned down, a crown of petal-jaws round the mouth

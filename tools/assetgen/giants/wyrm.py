@@ -28,9 +28,12 @@ the 5 x 4 x 5 box (the wings, the neck and the tail reach out of it); L is +left
 
 The exact positions are printed by `generate_giants.py --render`."""
 
+import functools
 import math
 
 import numpy as np
+
+from giants.titan import _perp, _toward, mirror
 
 PI = math.pi
 VS = 1 / 5
@@ -67,10 +70,6 @@ PREVIEW = {"Fly": [0, 6, 12, 18, 24, 30], "Breath": [0, 12, 24, 36], "Walk": [0,
            "Idle": [0, 24, 48, 72], "Land": [0, 6, 12, 16, 22, 29], "Bite": [0, 8, 11, 13, 17, 22],
            "Roar": [0, 10, 18, 30, 46, 60], "Fall": [0, 10, 20, 30, 34, 44, 60]}
 HERO = ("Roar", 30, (0.78, 0.58, 0.2), 50)
-
-
-def mirror(p, s):
-    return (p[0], s * p[1], p[2])
 
 
 # ------------------------------------------------------------------ the sculpt
@@ -283,20 +282,7 @@ def sculpt():
 
 # ------------------------------------------------------------------ posing
 
-def _perp(a, b, c):
-    """The direction from the line a-c to b, square to it."""
-    u, v = np.subtract(b, a), np.subtract(c, a)
-    v = v / np.linalg.norm(v)
-    w = u - np.dot(u, v) * v
-    return tuple(w / np.linalg.norm(w))
-
-
 POLES = {"F": _perp(FRONT[0], FRONT[1], FRONT[2]), "H": _perp(HIND[0], HIND[1], HIND[2])}
-
-
-def _toward(p, part, direction):
-    import generate_giants as gg
-    return gg.M(p.axes(part) @ gg.B(direction))
 
 
 def foot(p, leg, target, pitch=0.0):
@@ -314,10 +300,9 @@ def sole(leg, dx=0.0, dz=0.0):
     return (x + dx, s * y, z + dz)
 
 
-def stand(p, skip=()):
+def stand(p):
     for leg in LEGS:
-        if leg not in skip:
-            foot(p, leg, sole(leg))
+        foot(p, leg, sole(leg))
 
 
 def _frame(a, n):
@@ -329,6 +314,7 @@ def _frame(a, n):
     return np.stack([a, n, np.cross(a, n)], 1)
 
 
+@functools.cache
 def _fold():
     """The turns of the left wing folded along the flank: the inner part's arm up and back along
     it, the wrist above the hips, its membrane hanging down the flank; the outer one hanging back
@@ -336,16 +322,6 @@ def _fold():
     inner = _frame((-0.85, 0.3, 0.45), (0, -1, 0)) @ _frame(np.subtract(WRIST, WSH), (0, 0, 1)).T
     outer = _frame((-0.62, 0.16, -0.76), (0, 1, 0)) @ _frame(np.subtract(FINGERS[1], WRIST), (0, 0, 1)).T
     return inner, inner.T @ outer
-
-
-FOLD = None
-
-
-def _slerp(R, w):
-    """The turn `R` taken `w` of the way from none."""
-    from mathutils import Matrix, Quaternion
-    q = Matrix([list(r) for r in R]).to_quaternion()
-    return np.array(Quaternion().slerp(q, w).to_matrix())
 
 
 def _mirrored(R):
@@ -360,14 +336,12 @@ def wings(p, fold, rot_in=(0, 0, 0), rot_out=(0, 0, 0), fold_out=None, right=Non
     the left wing: the right one is mirrored); `right` overrides the right wing's
     (fold, rot_in, rot_out, fold_out)."""
     import generate_giants as gg
-    global FOLD
-    if FOLD is None:
-        FOLD = _fold()
+    inner, outer = _fold()
     for side in ("L", "R"):
         f, ri, ro, fo = (fold, rot_in, rot_out, fold_out) if side == "L" or right is None else right
         fo = f if fo is None else fo
-        Ri = gg.rmat(ri) @ _slerp(FOLD[0], f)
-        Ro = gg.rmat(ro) @ _slerp(FOLD[1], fo)
+        Ri = gg.rmat(ri) @ _slerp_between(np.eye(3), inner, f)
+        Ro = gg.rmat(ro) @ _slerp_between(np.eye(3), outer, fo)
         if side == "R":
             Ri, Ro = _mirrored(Ri), _mirrored(Ro)
         p.set(f"wing_in_{side}", rot=Ri)
