@@ -103,11 +103,7 @@ mod tests {
     use shared::world::{ItemId, ItemStack};
 
     fn stack(item_id: ItemId, nb: u32) -> Option<ItemStack> {
-        Some(ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        })
+        Some(shared::world::stack(item_id, nb))
     }
 
     fn outcome(

@@ -5,7 +5,7 @@
 use bevy::prelude::*;
 use shared::players::accessories::BACK_SLOT;
 use shared::players::constants::FLAPS;
-use shared::world::{ItemId, ItemStack};
+use shared::world::{stack, ItemId};
 
 use super::game::enter_world;
 use super::harness::{Harness, SCREEN, SERVER};
@@ -43,14 +43,10 @@ fn the_wings_show_their_flaps_spread_to_glide_and_beat_on_a_flap() {
     let folder = GameFolder::new()
         .with_world("Wings")
         .with_player("Wings", "Tester", |player| {
-            player.inventory.inner.insert(
-                BACK_SLOT,
-                ItemStack {
-                    item_id: ItemId::Elytra,
-                    item_type: ItemId::Elytra.get_default_type(),
-                    nb: 1,
-                },
-            );
+            player
+                .inventory
+                .inner
+                .insert(BACK_SLOT, stack(ItemId::Elytra, 1));
         });
     let mut h = enter_world(folder, "Wings");
     h.wait_until("the player on the ground", SERVER, |w| player(w).on_ground);

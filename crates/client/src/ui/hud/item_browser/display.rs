@@ -872,7 +872,6 @@ mod tests {
     };
     use crate::ui::widgets::tooltip::Tooltip;
     use shared::players::{game_mode::GameMode, Inventory, Player};
-    use shared::world::ItemStack;
 
     /// A world holding the parts of the browser that its systems read, without textures.
     fn browser(inventory: Visibility) -> World {
@@ -1058,11 +1057,7 @@ mod tests {
 
     /// The world holds `nb` of `item` in the backpack, and the systems that follow it ran.
     fn give(world: &mut World, item_id: ItemId, nb: u32) {
-        let stack = ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        };
+        let stack = shared::world::stack(item_id, nb);
         world.resource_mut::<Inventory>().inner.insert(9, stack);
         world.run_system_once(update_craftable_now).unwrap();
         world.run_system_once(filter_catalog).unwrap();

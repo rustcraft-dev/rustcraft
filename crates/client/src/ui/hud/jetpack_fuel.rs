@@ -265,6 +265,7 @@ pub fn update_jetpack_fuel_gauge(
 mod tests {
     use super::*;
     use shared::players::constants::{DRIFT_WEIGHT, JETPACK_FUEL_MS};
+    use shared::world::stack;
 
     fn wearer(weight: f32) -> Player {
         let mut player = Player::new(1, "tester".into(), Vec3::ZERO, Transform::default());
@@ -301,7 +302,7 @@ mod tests {
     fn the_gauge_follows_the_fuel_the_jetpack_spends_pushing_a_drifter() {
         use shared::players::accessories::{BACK_SLOT, BUCKLES};
         use shared::players::movement::simulate_player_movement;
-        use shared::world::{ChunkMap, ItemId, ItemStack, Zone, ZoneGravity, Zones};
+        use shared::world::{ChunkMap, ItemId, Zone, ZoneGravity, Zones};
 
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
@@ -324,14 +325,7 @@ mod tests {
         let mut drifter = Player::new(1, "tester".into(), Vec3::ZERO, Transform::default());
         drifter.inventory.buckles = BUCKLES.to_vec();
         let jetpack = ItemId::from_name("jetpack").unwrap();
-        drifter.inventory.inner.insert(
-            BACK_SLOT,
-            ItemStack {
-                item_id: jetpack,
-                item_type: jetpack.get_default_type(),
-                nb: 1,
-            },
-        );
+        drifter.inventory.inner.insert(BACK_SLOT, stack(jetpack, 1));
         let input = |key| shared::messages::PlayerFrameInput {
             delta_ms: 16,
             inputs: [key].into_iter().collect(),

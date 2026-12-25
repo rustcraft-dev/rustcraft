@@ -224,7 +224,7 @@ mod tests {
     use crate::ui::hud::InventoryRoot;
     use crate::ui::widgets::scroll::SCROLL_PIXELS_PER_STEP;
     use shared::players::Inventory;
-    use shared::world::{ItemId, ItemStack};
+    use shared::world::{stack, ItemId};
     use web_time::Duration;
 
     #[test]
@@ -268,14 +268,7 @@ mod tests {
 
     fn planks_in_slot_2() -> Inventory {
         let mut inventory = Inventory::new();
-        inventory.inner.insert(
-            2,
-            ItemStack {
-                item_id: ItemId::OakPlanks,
-                item_type: ItemId::OakPlanks.get_default_type(),
-                nb: 4,
-            },
-        );
+        inventory.inner.insert(2, stack(ItemId::OakPlanks, 4));
         inventory
     }
 

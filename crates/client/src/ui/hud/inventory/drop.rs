@@ -190,7 +190,7 @@ mod tests {
     use crate::ui::hud::CellDrag;
     use bevy::ecs::system::RunSystemOnce;
     use bevy::math::DVec2;
-    use shared::world::{ItemId, ItemStack};
+    use shared::world::{stack, ItemId};
 
     /// The centre of the panel, and its size, in physical pixels.
     const PANEL_CENTRE: Vec2 = Vec2::new(640.0, 500.0);
@@ -203,11 +203,7 @@ mod tests {
         let mut world = World::new();
         world.insert_resource(ButtonInput::<MouseButton>::default());
         let mut inventory = Inventory::new();
-        inventory.floating = Some(ItemStack {
-            item_id: ItemId::Dirt,
-            item_type: ItemId::Dirt.get_default_type(),
-            nb: 5,
-        });
+        inventory.floating = Some(stack(ItemId::Dirt, 5));
         world.insert_resource(inventory);
         world.init_resource::<CellGestures>();
         world.init_resource::<BrowserLayout>();
@@ -404,14 +400,7 @@ mod tests {
         world.insert_resource(crate::input::keyboard::default_bindings());
         world.insert_resource(UIMode::Closed);
         let mut inventory = Inventory::new();
-        inventory.inner.insert(
-            2,
-            ItemStack {
-                item_id: ItemId::Dirt,
-                item_type: ItemId::Dirt.get_default_type(),
-                nb: 5,
-            },
-        );
+        inventory.inner.insert(2, stack(ItemId::Dirt, 5));
         world.insert_resource(inventory);
         world.init_resource::<CurrentFrameInputs>();
         world.spawn(Hotbar { selected: 2 });

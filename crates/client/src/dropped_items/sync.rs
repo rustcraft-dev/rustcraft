@@ -273,15 +273,11 @@ fn spawn_item(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shared::world::{ItemId, ItemStack};
+    use shared::world::ItemId;
 
     fn state(position: Vec3, passes: u32) -> DroppedItemState {
         DroppedItemState {
-            stack: ItemStack {
-                item_id: ItemId::Dirt,
-                item_type: ItemId::Dirt.get_default_type(),
-                nb: 1,
-            },
+            stack: shared::world::stack(ItemId::Dirt, 1),
             position,
             velocity: Vec3::new(-8.0, 0.0, 0.0),
             passes,

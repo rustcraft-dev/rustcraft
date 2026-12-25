@@ -111,17 +111,10 @@ pub fn tell_buckles(
 mod tests {
     use super::*;
     use shared::players::accessories::{BUCKLES, PASSIVE_SLOT_START};
-    use shared::world::{ItemId, ItemStack};
+    use shared::world::{stack, ItemId};
 
     fn wear(player: &mut Player, slot: u32, item: ItemId) {
-        player.inventory.inner.insert(
-            slot,
-            ItemStack {
-                item_id: item,
-                item_type: item.get_default_type(),
-                nb: 1,
-            },
-        );
+        player.inventory.inner.insert(slot, stack(item, 1));
     }
 
     #[test]

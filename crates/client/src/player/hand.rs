@@ -1030,6 +1030,7 @@ pub fn draw_held_items(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use shared::world::stack;
     use std::f32::consts::FRAC_PI_2;
 
     const FRAME: f32 = 1.0 / 60.0;
@@ -1195,11 +1196,6 @@ mod tests {
 
     #[test]
     fn using_up_some_of_the_stack_in_the_hand_is_a_use_and_picking_up_is_not() {
-        let stack = |item_id: ItemId, nb| ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        };
         let (one, two) = (stack(ItemId::Dirt, 1), stack(ItemId::Dirt, 2));
         assert!(is_used_up(Some(&two), Some(&one)));
         assert!(is_used_up(Some(&one), None));

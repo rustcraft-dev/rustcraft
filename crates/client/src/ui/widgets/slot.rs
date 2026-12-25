@@ -367,7 +367,7 @@ pub(crate) fn style_slots(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shared::world::ItemType;
+    use shared::world::{stack, ItemType};
 
     #[test]
     fn a_count_shows_from_two_items() {
@@ -387,11 +387,7 @@ mod tests {
 
     #[test]
     fn only_a_worn_tool_shows_a_durability_bar() {
-        let dirt = ItemStack {
-            item_id: shared::world::ItemId::Dirt,
-            item_type: shared::world::ItemId::Dirt.get_default_type(),
-            nb: 3,
-        };
+        let dirt = stack(shared::world::ItemId::Dirt, 3);
         assert_eq!(durability_bar(&dirt), None);
         assert_eq!(durability_bar(&tool(0)), None);
         let durability = tool(0).item_id.tool().unwrap().durability;

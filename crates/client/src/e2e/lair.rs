@@ -6,7 +6,7 @@ use web_time::Duration;
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 use shared::players::game_mode::GameMode;
-use shared::world::{lair, ItemId, ItemStack, TerrainNoises};
+use shared::world::{lair, stack, ItemId, TerrainNoises};
 use shared::{DAY_DURATION_IN_TICKS, NOON_IN_DAY};
 
 use super::game::enter_world;
@@ -41,13 +41,7 @@ fn snapshot_the_lair_the_boss_and_the_credits() {
             player.game_mode = GameMode::Survival;
             player.health = 5000;
             for (slot, item_id) in [(0, ItemId::DepthsCompass), (1, ItemId::EmberHeart)] {
-                let item_type = item_id.get_default_type();
-                let stack = ItemStack {
-                    item_id,
-                    item_type,
-                    nb: 1,
-                };
-                player.inventory.inner.insert(slot, stack);
+                player.inventory.inner.insert(slot, stack(item_id, 1));
             }
         });
     let meta = format!(

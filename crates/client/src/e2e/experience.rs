@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 use shared::messages::{DroppedItemState, DroppedItemsUpdate};
 use shared::players::armour::ArmourPiece;
-use shared::world::{DroppedItem, ItemId, ItemStack};
+use shared::world::{stack, DroppedItem, ItemId};
 
 use super::game::enter_world;
 use super::harness::{SCREEN, SERVER};
@@ -24,14 +24,10 @@ fn the_bar_shows_the_saved_levels_under_the_hearts() {
                 .gain(8 + 11 + 14 + 17 + 20 + 23 + 26 + 29 + 32 + 35 + 38 + 41);
             player.experience.gain(27);
             let item_id = ItemId::IronChestplate;
-            player.inventory.inner.insert(
-                ArmourPiece::Chestplate.slot(),
-                ItemStack {
-                    item_id,
-                    item_type: item_id.get_default_type(),
-                    nb: 1,
-                },
-            );
+            player
+                .inventory
+                .inner
+                .insert(ArmourPiece::Chestplate.slot(), stack(item_id, 1));
         });
     let mut h = enter_world(folder, "Levels");
     h.wait_until("the saved levels", SERVER, |w| {

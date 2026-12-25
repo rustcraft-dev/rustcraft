@@ -236,11 +236,7 @@ fn a_drowner_hatched_in_a_lake_grabs_a_survival_player_and_drags_it_down() {
         .with_player("Lake", "Tester", |player| {
             player.position = super::survival::lake_bottom();
             let item_id = ItemId::DrownerSpawnEgg;
-            let stack = shared::world::ItemStack {
-                item_id,
-                item_type: item_id.get_default_type(),
-                nb: 1,
-            };
+            let stack = shared::world::stack(item_id, 1);
             player.inventory.inner.insert(0, stack);
         });
     let mut h = enter_world(folder, "Lake");
@@ -392,11 +388,7 @@ fn the_hostiles_are_drawn_where_their_eggs_hatch_them() {
             // Left alone, to be looked at
             player.game_mode = GameMode::Creative;
             for (slot, item_id, nb) in eggs {
-                let stack = shared::world::ItemStack {
-                    item_id,
-                    item_type: item_id.get_default_type(),
-                    nb,
-                };
+                let stack = shared::world::stack(item_id, nb);
                 player.inventory.inner.insert(slot, stack);
             }
         });
@@ -520,11 +512,7 @@ fn a_villager_buys_what_a_player_sells() {
         .with_world("Market")
         .with_player("Market", "Tester", |player| {
             for (slot, item_id, nb) in eggs {
-                let stack = shared::world::ItemStack {
-                    item_id,
-                    item_type: item_id.get_default_type(),
-                    nb,
-                };
+                let stack = shared::world::stack(item_id, nb);
                 player.inventory.inner.insert(slot, stack);
             }
         });

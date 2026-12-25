@@ -9,7 +9,7 @@ use shared::players::air::MAX_AIR;
 use shared::players::game_mode::{GameMode, MAX_HEALTH};
 use shared::players::hunger::MAX_FOOD;
 use shared::players::PLAYER_HEIGHT;
-use shared::world::{ItemId, SEA_LEVEL};
+use shared::world::{stack, ItemId, SEA_LEVEL};
 
 use super::game::{enter_world, hold_click, slot};
 use super::harness::{Harness, SCREEN, SERVER};
@@ -356,14 +356,7 @@ fn a_fire_lit_at_the_feet_burns_the_player_who_sees_its_flames_and_goes_up_in_th
         .with_player("Fire", "Tester", |player| {
             player.health = HEALTH;
             let item_id = ItemId::FlintAndSteel;
-            player.inventory.inner.insert(
-                0,
-                shared::world::ItemStack {
-                    item_id,
-                    item_type: item_id.get_default_type(),
-                    nb: 1,
-                },
-            );
+            player.inventory.inner.insert(0, stack(item_id, 1));
         });
     let mut h = enter_world(folder, "Fire");
     h.wait_until("the saved inventory", SERVER, |w| {
@@ -395,14 +388,7 @@ fn a_hungry_player_cannot_sprint_until_it_eats_and_its_drumsticks_fill() {
             player.food = 4;
             player.saturation = 0.0;
             let item_id = ItemId::RoastBeef;
-            player.inventory.inner.insert(
-                0,
-                shared::world::ItemStack {
-                    item_id,
-                    item_type: item_id.get_default_type(),
-                    nb: 2,
-                },
-            );
+            player.inventory.inner.insert(0, stack(item_id, 2));
         });
     let mut h = enter_world(folder, "Hungry");
     h.wait_until("the saved food", SERVER, |w| player(w).food == 4);

@@ -660,7 +660,7 @@ mod tests {
     use super::*;
     use shared::players::blocks::PORTAL_GUN_REACH;
     use shared::players::inventory::{InventoryActionOutcome, InventoryRefusal};
-    use shared::world::{ItemId, ItemStack, Portal, PortalColor};
+    use shared::world::{stack, ItemId, Portal, PortalColor};
 
     #[test]
     fn the_prediction_reports_each_inventory_action_of_the_frame() {
@@ -670,11 +670,7 @@ mod tests {
             .init_resource::<CurrentFrameInputs>()
             .insert_resource(Inventory::new())
             .add_systems(Update, predict_inventory_system);
-        let dirt = ItemStack {
-            item_id: ItemId::Dirt,
-            item_type: ItemId::Dirt.get_default_type(),
-            nb: 5,
-        };
+        let dirt = stack(ItemId::Dirt, 5);
         let mut player = Player::default();
         player.inventory.inner.insert(0, dirt);
         app.world_mut().spawn((player, CurrentPlayerMarker {}));

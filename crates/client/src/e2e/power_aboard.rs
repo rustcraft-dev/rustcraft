@@ -12,7 +12,7 @@ use shared::players::game_mode::GameMode;
 use shared::players::{Player, PLAYER_HEIGHT};
 use shared::vehicles::{Vehicle, VehicleId};
 use shared::world::power::{state, PowerStatus};
-use shared::world::{BiomeSet, BlockId, ItemId, ItemStack};
+use shared::world::{stack, BiomeSet, BlockId, ItemId};
 
 use super::game::hold_click;
 use super::harness::{Harness, SCREEN, SERVER};
@@ -103,14 +103,7 @@ fn feet(w: &World) -> Vec3 {
 
 /// Puts `nb` of `item_id` in the slot `slot` of `player`.
 fn give(player: &mut Player, slot: u32, item_id: ItemId, nb: u32) {
-    player.inventory.inner.insert(
-        slot,
-        ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        },
-    );
+    player.inventory.inner.insert(slot, stack(item_id, nb));
 }
 
 /// Runs frames until `condition` holds, or `seconds` went by; whether it held.

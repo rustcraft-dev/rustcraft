@@ -46,8 +46,8 @@ use bevy::render::camera::TemporalJitter;
 use bevy::transform::TransformSystems;
 use image::{GrayImage, RgbImage};
 use shared::world::{
-    BlockData, BlockDirection, BlockId, ChunkMap, FaceDirection, FaceDirectionExt, ItemId, Portal,
-    PortalColor, WeatherKind, PORTAL_HEIGHT, PORTAL_WIDTH,
+    stack, BlockData, BlockDirection, BlockId, ChunkMap, FaceDirection, FaceDirectionExt, ItemId,
+    Portal, PortalColor, WeatherKind, PORTAL_HEIGHT, PORTAL_WIDTH,
 };
 use shared::{DAY_DURATION_IN_TICKS, NOON_IN_DAY};
 
@@ -927,14 +927,10 @@ fn folder_at(
             player.game_mode = shared::players::game_mode::GameMode::Creative;
             player.is_flying = true;
             if with_gun {
-                player.inventory.inner.insert(
-                    0,
-                    shared::world::ItemStack {
-                        item_id: ItemId::PortalGun,
-                        item_type: ItemId::PortalGun.get_default_type(),
-                        nb: 1,
-                    },
-                );
+                player
+                    .inventory
+                    .inner
+                    .insert(0, stack(ItemId::PortalGun, 1));
             }
         })
         .with_file(

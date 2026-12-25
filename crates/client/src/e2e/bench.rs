@@ -19,6 +19,7 @@ use super::seed::GameFolder;
 use crate::state::GameState;
 use crate::ui::menus::pause::WORLD_SAVED;
 use crate::ui::menus::MenuState;
+use shared::world::stack;
 
 #[test]
 #[ignore = "benchmark: run it in release with --ignored"]
@@ -1591,14 +1592,10 @@ fn bench_portal_far() {
                 player.position = Vec3::new(0.5, 140.9, 0.5);
                 player.game_mode = shared::players::game_mode::GameMode::Creative;
                 player.is_flying = true;
-                player.inventory.inner.insert(
-                    0,
-                    shared::world::ItemStack {
-                        item_id: shared::world::ItemId::PortalGun,
-                        item_type: shared::world::ItemId::PortalGun.get_default_type(),
-                        nb: 1,
-                    },
-                );
+                player
+                    .inventory
+                    .inner
+                    .insert(0, stack(shared::world::ItemId::PortalGun, 1));
             });
         let mut h = enter_world(folder, name);
         h.resize(1920, 1080);

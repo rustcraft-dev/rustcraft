@@ -379,17 +379,13 @@ pub fn craftable_now(inventory: &Inventory, item: ItemId) -> bool {
 #[cfg(test)]
 mod tests {
     use shared::players::Inventory;
-    use shared::world::{grid_slot, recipes_for, Ingredient, ItemId, ItemStack, ItemTag};
+    use shared::world::{grid_slot, recipes_for, Ingredient, ItemId, ItemTag};
 
     use super::*;
     use crate::ui::hud::item_browser::{ItemView, RecipeTab};
 
     fn put(inventory: &mut Inventory, slot: u32, item_id: ItemId, nb: u32) {
-        let stack = ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        };
+        let stack = shared::world::stack(item_id, nb);
         inventory.inner.insert(slot, stack);
     }
 

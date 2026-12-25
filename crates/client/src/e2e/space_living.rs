@@ -18,7 +18,7 @@ use shared::players::inventory::{FURNACE_FUEL_SLOT, FURNACE_INPUT_SLOT};
 use shared::players::{Player, ViewMode, PLAYER_HEIGHT};
 use shared::vehicles::parts::is_cockpit;
 use shared::vehicles::VehicleId;
-use shared::world::{BiomeSet, BlockId, ItemId, ItemStack};
+use shared::world::{stack, BiomeSet, BlockId, ItemId};
 
 use super::game::{hold_click, place_ahead};
 use super::harness::{Harness, SCREEN, SERVER};
@@ -235,14 +235,10 @@ fn a_suited_player_and_the_sparrow_in_the_void() {
                 ItemId::SpaceBoots,
             ];
             for (piece, item_id) in ArmourPiece::ALL.into_iter().zip(suit) {
-                player.inventory.inner.insert(
-                    piece.slot(),
-                    ItemStack {
-                        item_id,
-                        item_type: item_id.get_default_type(),
-                        nb: 1,
-                    },
-                );
+                player
+                    .inventory
+                    .inner
+                    .insert(piece.slot(), stack(item_id, 1));
             }
         },
     );
@@ -308,14 +304,7 @@ fn a_lit_air_generator_in_a_room_on_the_pale() {
             player.game_mode = GameMode::Creative;
             player.is_flying = false;
             for (slot, item_id, nb) in [(0, ItemId::AirGenerator, 1), (9, ItemId::Ice, 16)] {
-                player.inventory.inner.insert(
-                    slot,
-                    ItemStack {
-                        item_id,
-                        item_type: item_id.get_default_type(),
-                        nb,
-                    },
-                );
+                player.inventory.inner.insert(slot, stack(item_id, nb));
             }
         },
     );
@@ -445,14 +434,10 @@ fn wear_the_suit(player: &mut Player) {
         ItemId::SpaceBoots,
     ];
     for (piece, item_id) in ArmourPiece::ALL.into_iter().zip(suit) {
-        player.inventory.inner.insert(
-            piece.slot(),
-            ItemStack {
-                item_id,
-                item_type: item_id.get_default_type(),
-                nb: 1,
-            },
-        );
+        player
+            .inventory
+            .inner
+            .insert(piece.slot(), stack(item_id, 1));
     }
 }
 
@@ -752,14 +737,7 @@ fn the_sparrow_landed_on_the_pale_where_nobody_breathes() {
             player.position = PALE_EAST;
             player.game_mode = GameMode::Creative;
             player.is_flying = false;
-            player.inventory.inner.insert(
-                0,
-                ItemStack {
-                    item_id: ItemId::Bedroll,
-                    item_type: ItemId::Bedroll.get_default_type(),
-                    nb: 1,
-                },
-            );
+            player.inventory.inner.insert(0, stack(ItemId::Bedroll, 1));
         },
     );
     settle(&mut h);
@@ -864,14 +842,7 @@ fn a_base_with_its_greenhouse_beacon_and_airlock_on_the_pale() {
                 (2, ItemId::Door, 2),
                 (9, ItemId::Ice, 16),
             ] {
-                player.inventory.inner.insert(
-                    slot,
-                    ItemStack {
-                        item_id,
-                        item_type: item_id.get_default_type(),
-                        nb,
-                    },
-                );
+                player.inventory.inner.insert(slot, stack(item_id, nb));
             }
         },
     );

@@ -1242,11 +1242,7 @@ mod tests {
     use shared::world::{grid_slot, stack, Furnace, ItemId};
 
     fn dirt_stack(nb: u32) -> ItemStack {
-        ItemStack {
-            item_id: ItemId::Dirt,
-            item_type: ItemId::Dirt.get_default_type(),
-            nb,
-        }
+        stack(ItemId::Dirt, nb)
     }
 
     /// A world holding an inventory panel, a hotbar and one cell per given slot, without
@@ -1788,14 +1784,10 @@ mod tests {
         let mut hud = Hud::new(Visibility::Visible, &[]);
         hud.spawn_grid_cell(0, 0);
         let result = hud.spawn_result_cell();
-        hud.world.resource_mut::<Inventory>().inner.insert(
-            grid_slot(0, 0),
-            ItemStack {
-                item_id: ItemId::OakLog,
-                item_type: ItemId::OakLog.get_default_type(),
-                nb: 1,
-            },
-        );
+        hud.world
+            .resource_mut::<Inventory>()
+            .inner
+            .insert(grid_slot(0, 0), stack(ItemId::OakLog, 1));
 
         assert_eq!(
             hud.tooltip_of(result),
@@ -1817,14 +1809,9 @@ mod tests {
             let mut inventory = hud.world.resource_mut::<Inventory>();
             inventory.inner.insert(12, dirt_stack(5));
             inventory.inner.insert(0, dirt_stack(1));
-            inventory.inner.insert(
-                grid_slot(0, 0),
-                ItemStack {
-                    item_id: ItemId::OakLog,
-                    item_type: ItemId::OakLog.get_default_type(),
-                    nb: 1,
-                },
-            );
+            inventory
+                .inner
+                .insert(grid_slot(0, 0), stack(ItemId::OakLog, 1));
         }
         let (backpack, hotbar) = (hud.cell(12), hud.cell(0));
 
@@ -1880,14 +1867,9 @@ mod tests {
             if case != "empty" {
                 inventory.inner.insert(12, dirt_stack(5));
                 inventory.inner.insert(0, dirt_stack(5));
-                inventory.inner.insert(
-                    grid_slot(0, 0),
-                    ItemStack {
-                        item_id: ItemId::OakLog,
-                        item_type: ItemId::OakLog.get_default_type(),
-                        nb: 1,
-                    },
-                );
+                inventory
+                    .inner
+                    .insert(grid_slot(0, 0), stack(ItemId::OakLog, 1));
             }
             if case == "holding" {
                 inventory.floating = Some(dirt_stack(2));
@@ -1909,14 +1891,10 @@ mod tests {
         };
         assert_eq!(shown(&mut hud), "");
 
-        hud.world.resource_mut::<Inventory>().inner.insert(
-            grid_slot(0, 0),
-            ItemStack {
-                item_id: ItemId::OakLog,
-                item_type: ItemId::OakLog.get_default_type(),
-                nb: 1,
-            },
-        );
+        hud.world
+            .resource_mut::<Inventory>()
+            .inner
+            .insert(grid_slot(0, 0), stack(ItemId::OakLog, 1));
         assert_eq!(shown(&mut hud), "4");
     }
 
@@ -2222,11 +2200,7 @@ mod tests {
         let mut hud = Hud::new(Visibility::Visible, &[]);
         let result = hud.spawn_result_cell();
         // A furnace left in the grid of a closed table: the inventory alone cannot make it
-        let cobblestone = ItemStack {
-            item_id: ItemId::Cobblestone,
-            item_type: ItemId::Cobblestone.get_default_type(),
-            nb: 1,
-        };
+        let cobblestone = stack(ItemId::Cobblestone, 1);
         let mut inventory = hud.world.resource_mut::<Inventory>();
         for (row, col) in [
             (0, 0),
@@ -2619,14 +2593,9 @@ mod tests {
         });
         let mut inventory = Inventory::new();
         inventory.inner.insert(0, dirt_stack(5));
-        inventory.inner.insert(
-            MAX_HOTBAR_SLOTS,
-            ItemStack {
-                item_id: ItemId::Sand,
-                item_type: ItemId::Sand.get_default_type(),
-                nb: 2,
-            },
-        );
+        inventory
+            .inner
+            .insert(MAX_HOTBAR_SLOTS, stack(ItemId::Sand, 2));
         world.insert_resource(inventory);
         world.init_resource::<ClientWorldMap>();
         world.init_resource::<UiScale>();

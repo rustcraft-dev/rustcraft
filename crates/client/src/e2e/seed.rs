@@ -10,7 +10,7 @@ use bevy::prelude::{Transform, Vec3};
 use server::WorldGenerator;
 use shared::players::progress::{Achievement, FirstStep};
 use shared::players::Player;
-use shared::world::{ItemId, ItemStack};
+use shared::world::{stack, ItemId};
 use tempfile::TempDir;
 
 use crate::constants::{INTERFACE_SETTINGS_PATH, SAVE_PATH, SERVER_LIST_SAVE_NAME};
@@ -150,15 +150,7 @@ impl GameFolder {
     pub fn with_items(self, world: &str, player: &str, items: &[(u32, ItemId, u32)]) -> Self {
         self.with_player(world, player, |saved| {
             for &(slot, item_id, nb) in items {
-                let item_type = item_id.get_default_type();
-                saved.inventory.inner.insert(
-                    slot,
-                    ItemStack {
-                        item_id,
-                        item_type,
-                        nb,
-                    },
-                );
+                saved.inventory.inner.insert(slot, stack(item_id, nb));
             }
         })
     }

@@ -8,7 +8,7 @@ use bevy::camera::visibility::{RenderLayers, VisibleEntities};
 use bevy::prelude::*;
 use shared::players::game_mode::GameMode;
 use shared::world::solar::Frame;
-use shared::world::{ItemId, ItemStack, PortalColor};
+use shared::world::{stack, ItemId, PortalColor};
 use shared::NOON_IN_DAY;
 
 use super::game::{enter_world, hold_click, slot};
@@ -44,14 +44,10 @@ pub(super) fn space_world_with_the_gun(name: &str) -> Harness {
             player.position = Vec3::new(0.5, 140.9, 0.5);
             player.game_mode = GameMode::Creative;
             player.is_flying = true;
-            player.inventory.inner.insert(
-                0,
-                ItemStack {
-                    item_id: ItemId::PortalGun,
-                    item_type: ItemId::PortalGun.get_default_type(),
-                    nb: 1,
-                },
-            );
+            player
+                .inventory
+                .inner
+                .insert(0, stack(ItemId::PortalGun, 1));
         });
     let mut h = enter_world(folder, name);
     h.wait_until("the gun in the hand", SERVER, |w| {

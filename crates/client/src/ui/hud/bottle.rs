@@ -190,7 +190,7 @@ mod tests {
     use super::*;
     use shared::players::air::MAX_BOTTLE;
     use shared::players::game_mode::GameMode;
-    use shared::world::{ItemId, ItemStack};
+    use shared::world::ItemId;
 
     fn suited() -> Player {
         let mut player = Player::new(1, "spacer".into(), Vec3::ZERO, Transform::default());
@@ -201,11 +201,7 @@ mod tests {
             ItemId::SpaceBoots,
         ] {
             let slot = item_id.worn_piece().unwrap().slot();
-            let stack = ItemStack {
-                item_id,
-                item_type: item_id.get_default_type(),
-                nb: 1,
-            };
+            let stack = shared::world::stack(item_id, 1);
             player.inventory.inner.insert(slot, stack);
         }
         player

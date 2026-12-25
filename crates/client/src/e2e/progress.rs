@@ -5,7 +5,7 @@ use accesskit::Role;
 use bevy::prelude::*;
 use shared::messages::ClientToServerMessage;
 use shared::players::progress::{Achievement, FirstStep};
-use shared::world::{ItemId, ItemStack};
+use shared::world::{stack, ItemId};
 
 use super::game::enter_world_with;
 use super::harness::{Options, SCREEN, SERVER};
@@ -34,15 +34,10 @@ fn an_achievement_earned_is_told_then_listed_with_the_others() {
             player.progress.stats.play_ticks = 20 * 60 * 125;
             player.progress.stats.blocks_mined = 321;
             player.progress.achievements = vec![Achievement::Tool, Achievement::Night];
-            let item_id = ItemId::IronIngot;
-            let item_type = item_id.get_default_type();
-            let nb = 1;
-            let stack = ItemStack {
-                item_id,
-                item_type,
-                nb,
-            };
-            player.inventory.inner.insert(0, stack);
+            player
+                .inventory
+                .inner
+                .insert(0, stack(ItemId::IronIngot, 1));
         });
     let mut h = enter_world_with(folder, "Feats", Options::default());
     h.wait_for(&L::text("Achievement: Worth the Climb Down"), SERVER);

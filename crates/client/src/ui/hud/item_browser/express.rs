@@ -100,16 +100,12 @@ pub fn express_fill(
 #[cfg(test)]
 mod tests {
     use bevy::ecs::system::RunSystemOnce;
-    use shared::world::{grid_slot, ItemStack};
+    use shared::world::grid_slot;
 
     use super::*;
 
     fn put(world: &mut World, slot: u32, item_id: ItemId, nb: u32) {
-        let stack = ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        };
+        let stack = shared::world::stack(item_id, nb);
         world.resource_mut::<Inventory>().inner.insert(slot, stack);
     }
 

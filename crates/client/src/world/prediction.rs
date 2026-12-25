@@ -166,7 +166,7 @@ pub fn forget_block_predictions(mut ledger: ResMut<BlockPredictionLedger>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shared::world::{BlockData, BlockDirection, BlockId};
+    use shared::world::{stack, BlockData, BlockDirection, BlockId};
 
     const CELL: IVec3 = IVec3::new(3, 4, 5);
 
@@ -487,14 +487,10 @@ mod tests {
         let eyes = Vec3::new(0.5, 0.5, 2.5);
         let camera = Transform::from_translation(eyes);
         let mut player = Player::new(ME, "builder".into(), eyes, camera);
-        player.inventory.inner.insert(
-            0,
-            shared::world::ItemStack {
-                item_id: shared::world::ItemId::Dirt,
-                item_type: shared::world::ItemId::Dirt.get_default_type(),
-                nb: 2,
-            },
-        );
+        player
+            .inventory
+            .inner
+            .insert(0, stack(shared::world::ItemId::Dirt, 2));
         let server = ChunkMap::with_loaded_region(IVec3::new(0, 0, -1), IVec3::ZERO);
         let mut client = server.clone();
         // another player broke the block the client still draws

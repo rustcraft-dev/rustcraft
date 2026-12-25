@@ -9,7 +9,7 @@ use bevy::prelude::*;
 use shared::messages::{
     FilmStyle, InteractMark, LangText, PortalFilm, SceneryChange, SceneryLabel,
 };
-use shared::world::{ItemId, ItemStack, MobKind};
+use shared::world::{ItemId, MobKind};
 
 use super::game::{enter_world, slot};
 use super::harness::{Harness, SERVER};
@@ -51,11 +51,7 @@ fn folder() -> GameFolder {
     GameFolder::new()
         .with_peaceful_world("Scenery")
         .with_player("Scenery", "Tester", |player| {
-            let stack = ItemStack {
-                item_id: ItemId::FarmerSpawnEgg,
-                item_type: ItemId::FarmerSpawnEgg.get_default_type(),
-                nb: 1,
-            };
+            let stack = shared::world::stack(ItemId::FarmerSpawnEgg, 1);
             player.inventory.inner.insert(0, stack);
         })
 }

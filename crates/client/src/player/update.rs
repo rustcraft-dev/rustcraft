@@ -713,7 +713,7 @@ mod tests {
     use shared::messages::{NetworkAction, PlayerFrameInput};
     use shared::players::game_mode::GameMode;
     use shared::players::{blocks::CallerType, simulation::simulate_player_actions, MovementState};
-    use shared::world::{BlockId, ChunkMap};
+    use shared::world::{stack, BlockId, ChunkMap};
     use std::collections::{BTreeMap, VecDeque};
 
     const PLAYER_ID: u64 = 1;
@@ -1514,17 +1514,13 @@ mod tests {
     #[test]
     fn unacknowledged_inventory_actions_survive_a_server_update() {
         use shared::players::inventory::InventoryAction;
-        use shared::world::{ItemId, ItemStack};
+        use shared::world::ItemId;
 
         let (mut app, player) = app_with_player();
         app.world_mut().resource_mut::<UnacknowledgedInputs>().0[1]
             .inventory_actions
             .push(InventoryAction::LeftClickSlot(0));
-        let dirt = ItemStack {
-            item_id: ItemId::Dirt,
-            item_type: ItemId::Dirt.get_default_type(),
-            nb: 5,
-        };
+        let dirt = stack(ItemId::Dirt, 5);
         let mut server_inventory = Inventory::new();
         server_inventory.inner.insert(0, dirt);
 
@@ -1613,13 +1609,9 @@ mod tests {
     #[test]
     fn the_last_two_blocks_of_a_stack_placed_within_a_round_trip_never_come_back() {
         use shared::players::consumption::Consumption;
-        use shared::world::{ItemId, ItemStack};
+        use shared::world::ItemId;
 
-        let dirt = |nb| ItemStack {
-            item_id: ItemId::Dirt,
-            item_type: ItemId::Dirt.get_default_type(),
-            nb,
-        };
+        let dirt = |nb| stack(ItemId::Dirt, nb);
         let placed = Consumption {
             slot: 0,
             item: ItemId::Dirt,
@@ -1736,14 +1728,10 @@ mod tests {
     #[test]
     fn unacknowledged_chest_actions_are_replayed_once_on_the_chest_the_server_sends() {
         use shared::players::inventory::{InventoryAction, CHEST_SLOT_START};
-        use shared::world::{Container, ItemId, ItemStack};
+        use shared::world::{Container, ItemId};
 
         let chest = IVec3::new(0, 0, -2);
-        let stone = ItemStack {
-            item_id: ItemId::Stone,
-            item_type: ItemId::Stone.get_default_type(),
-            nb: 4,
-        };
+        let stone = stack(ItemId::Stone, 4);
         let (mut app, player) = app_with_player();
         let mut blocks = ChunkMap::with_loaded_region(IVec3::splat(-16), IVec3::splat(15));
         blocks.fill_box(chest, chest, BlockId::Chest);
@@ -1808,14 +1796,10 @@ mod tests {
     #[test]
     fn unacknowledged_furnace_actions_are_replayed_once_on_the_furnace_the_server_sends() {
         use shared::players::inventory::{InventoryAction, FURNACE_INPUT_SLOT};
-        use shared::world::{Furnace, ItemId, ItemStack};
+        use shared::world::{Furnace, ItemId};
 
         let furnace = IVec3::new(0, 0, -2);
-        let sand = ItemStack {
-            item_id: ItemId::Sand,
-            item_type: ItemId::Sand.get_default_type(),
-            nb: 4,
-        };
+        let sand = stack(ItemId::Sand, 4);
         let (mut app, player) = app_with_player();
         let mut blocks = ChunkMap::with_loaded_region(IVec3::splat(-16), IVec3::splat(15));
         blocks.fill_box(furnace, furnace, BlockId::LitFurnace);
@@ -2843,17 +2827,13 @@ mod tests {
     #[test]
     fn a_click_of_an_input_the_server_made_up_is_not_taken_back() {
         use shared::players::inventory::InventoryAction;
-        use shared::world::{ItemId, ItemStack};
+        use shared::world::ItemId;
 
         let (mut app, _) = app_with_player();
         let mut click = input(20);
         click.inventory_actions = vec![InventoryAction::LeftClickSlot(0)];
         app.insert_resource(UnacknowledgedInputs(vec![input(10), click]));
-        let sticks = ItemStack {
-            item_id: ItemId::Stick,
-            item_type: ItemId::Stick.get_default_type(),
-            nb: 3,
-        };
+        let sticks = stack(ItemId::Stick, 3);
         let mut before = own_inventory(10);
         before.inventory.inner.insert(0, sticks);
         let held = |app: &App| app.world().resource::<Inventory>().floating;

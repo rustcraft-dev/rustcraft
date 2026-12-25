@@ -244,18 +244,11 @@ pub fn update_active_accessory(
 mod tests {
     use super::*;
     use shared::players::accessories::ACTIVE_SLOT;
-    use shared::world::ItemStack;
+    use shared::world::stack;
 
     fn wearing(item: ItemId) -> Player {
         let mut player = Player::default();
-        player.inventory.inner.insert(
-            ACTIVE_SLOT,
-            ItemStack {
-                item_id: item,
-                item_type: item.get_default_type(),
-                nb: 1,
-            },
-        );
+        player.inventory.inner.insert(ACTIVE_SLOT, stack(item, 1));
         player
     }
 

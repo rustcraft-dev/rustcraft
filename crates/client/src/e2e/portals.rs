@@ -9,7 +9,7 @@ use bevy::input::ButtonState;
 use bevy::{camera::RenderTarget, prelude::*, time::TimeUpdateStrategy};
 use image::RgbImage;
 use shared::world::{
-    BlockData, BlockDirection, BlockId, FaceDirection, Portal, PortalColor, PORTAL_HEIGHT,
+    stack, BlockData, BlockDirection, BlockId, FaceDirection, Portal, PortalColor, PORTAL_HEIGHT,
     PORTAL_WIDTH,
 };
 use shared::{CHUNK_SIZE, DAY_DURATION_IN_TICKS, NOON_IN_DAY};
@@ -1297,14 +1297,10 @@ fn walking_through_a_portal_is_seamless() {
             player.position = Vec3::new(0.5, 120.9, 0.5);
             player.game_mode = shared::players::game_mode::GameMode::Creative;
             player.is_flying = true;
-            player.inventory.inner.insert(
-                0,
-                shared::world::ItemStack {
-                    item_id: ItemId::PortalGun,
-                    item_type: ItemId::PortalGun.get_default_type(),
-                    nb: 1,
-                },
-            );
+            player
+                .inventory
+                .inner
+                .insert(0, stack(ItemId::PortalGun, 1));
         })
         .with_probe();
     let mut h = enter_world(folder, "Course");
@@ -1561,14 +1557,10 @@ fn the_view_through_a_portal_reaches_a_far_place() {
             player.position = Vec3::new(0.5, 140.9, 0.5);
             player.game_mode = shared::players::game_mode::GameMode::Creative;
             player.is_flying = true;
-            player.inventory.inner.insert(
-                0,
-                shared::world::ItemStack {
-                    item_id: ItemId::PortalGun,
-                    item_type: ItemId::PortalGun.get_default_type(),
-                    nb: 1,
-                },
-            );
+            player
+                .inventory
+                .inner
+                .insert(0, stack(ItemId::PortalGun, 1));
         })
         .with_probe()
         // No clouds, which drift with the clock over the sky and the sun this test looks at
@@ -1895,14 +1887,10 @@ fn falling_through_a_floor_portal_comes_out_of_a_wall() {
             player.position = Vec3::new(0.5, 120.9, 0.5);
             player.game_mode = shared::players::game_mode::GameMode::Creative;
             player.is_flying = true;
-            player.inventory.inner.insert(
-                0,
-                shared::world::ItemStack {
-                    item_id: ItemId::PortalGun,
-                    item_type: ItemId::PortalGun.get_default_type(),
-                    nb: 1,
-                },
-            );
+            player
+                .inventory
+                .inner
+                .insert(0, stack(ItemId::PortalGun, 1));
         })
         .with_probe();
     let mut h = enter_world(folder, "FloorCourse");
@@ -2094,14 +2082,10 @@ fn falling_out_of_a_ceiling_portal_the_eye_is_never_drawn_in_the_ceiling() {
             player.position = Vec3::new(0.5, 120.9, 0.5);
             player.game_mode = shared::players::game_mode::GameMode::Creative;
             player.is_flying = true;
-            player.inventory.inner.insert(
-                0,
-                shared::world::ItemStack {
-                    item_id: ItemId::PortalGun,
-                    item_type: ItemId::PortalGun.get_default_type(),
-                    nb: 1,
-                },
-            );
+            player
+                .inventory
+                .inner
+                .insert(0, stack(ItemId::PortalGun, 1));
         })
         .with_probe();
     let mut h = enter_world(folder, "CeilingCourse");
@@ -2389,11 +2373,6 @@ fn an_item_thrown_into_a_floor_portal_comes_out_of_a_wall() {
             player.position = Vec3::new(0.5, 120.9, 0.5);
             player.game_mode = shared::players::game_mode::GameMode::Creative;
             player.is_flying = true;
-            let stack = |item_id: ItemId, nb| shared::world::ItemStack {
-                item_id,
-                item_type: item_id.get_default_type(),
-                nb,
-            };
             let inventory = &mut player.inventory.inner;
             inventory.insert(0, stack(ItemId::PortalGun, 1));
             inventory.insert(1, stack(ItemId::Bucket, 2));

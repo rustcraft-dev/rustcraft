@@ -9,7 +9,7 @@ use web_time::Duration;
 use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
-use shared::world::{BlockId, Enchantment, ItemId, ItemStack};
+use shared::world::{stack, BlockId, Enchantment, ItemId};
 
 use super::bow::aim;
 use super::game::{enter_world, slot};
@@ -274,11 +274,7 @@ fn glints(w: &World) -> Vec<Option<RenderLayers>> {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn an_enchanted_item_glints_in_the_hand_on_the_model_and_on_the_ground() {
-    let sword = ItemStack {
-        item_id: ItemId::IronSword,
-        item_type: ItemId::IronSword.get_default_type(),
-        nb: 1,
-    };
+    let sword = stack(ItemId::IronSword, 1);
     let enchanted = sword.enchanted(Enchantment::Sharpness).unwrap();
     let folder = GameFolder::new()
         .with_world("Glint")
