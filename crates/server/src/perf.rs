@@ -26,6 +26,8 @@ pub use tick::{
 // not depend on this crate (`crates/client/src/local_server.rs`)
 pub use shared::perf::server::{ServerPerf, ServerThreads};
 
+pub use shared::perf::enabled;
+
 /// A counter which can be read across a tick even if the client samples it mid-tick.
 struct ChunkCounter {
     total: AtomicU64,
@@ -69,11 +71,6 @@ static STATS: LazyLock<Mutex<ServerPerf>> = LazyLock::new(Mutex::default);
 
 /// Beyond this many loop runs not taken (no probe drains them), the oldest are dropped.
 const MAX_RUNS: usize = 10_000;
-
-/// Whether the measures are on (`shared::perf::enabled`).
-pub fn enabled() -> bool {
-    shared::perf::enabled()
-}
 
 /// What was measured since the last call.
 pub fn take() -> ServerPerf {

@@ -155,6 +155,37 @@ fn distance_to(globes: &Globes, world_box: (Vec3, Vec3), at: Vec3) -> f32 {
     at.clamp(world_box.0, world_box.1).distance(at)
 }
 
+/// The players of `world_map` within `reach` of `at` read `text` over their hotbar and hear
+/// `sound` from there.
+pub(crate) fn tell_near(
+    server: &mut RenetServer,
+    world_map: &ServerWorldMap,
+    at: Vec3,
+    reach: f32,
+    text: &str,
+    sound: &str,
+) {
+    for client in server.clients_id() {
+        let near = world_map
+            .players
+            .get(&client)
+            .is_some_and(|player| world_map.chunks.globes().distance(player.position, at) <= reach);
+        if !near {
+            continue;
+        }
+        server.send_game_message(
+            client,
+            ServerToClientMessage::ModActionBar { text: text.into() },
+        );
+        let sound = ServerToClientMessage::ModSound {
+            name: sound.into(),
+            at,
+            volume: 1.0,
+        };
+        server.send_game_message(client, sound);
+    }
+}
+
 /// Tells each client of the blocks changed on the vehicles it knows, at every real-time tick;
 /// at a world tick, also of the vehicles come into or gone out of its view, and of their
 /// motions.
@@ -239,25 +270,7 @@ pub fn broadcast_vehicles_system(
             (true, true) => ("hud.vehicle.landed", "vehicle/anchor_drop"),
             (false, true) => ("hud.vehicle.lifted", "vehicle/anchor_lift"),
         };
-        for client in &clients {
-            let near = world_map.players.get(client).is_some_and(|player| {
-                world_map.chunks.globes().distance(player.position, at) <= ANCHOR_HEARD
-            });
-            if near {
-                server.send_game_message(
-                    *client,
-                    ServerToClientMessage::ModActionBar { text: text.into() },
-                );
-                server.send_game_message(
-                    *client,
-                    ServerToClientMessage::ModSound {
-                        name: sound.into(),
-                        at,
-                        volume: 1.0,
-                    },
-                );
-            }
-        }
+        tell_near(&mut server, &world_map, at, ANCHOR_HEARD, text, sound);
         // its motion tells the clients, at rest as it may be
         views.moving.insert(id);
     }

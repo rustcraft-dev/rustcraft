@@ -48,13 +48,8 @@ fn tell(link: &RealmLink, lists: &Receiver<Vec<Uuid>>, every: Duration) {
     let mut failing = false;
     loop {
         match lists.recv_timeout(every) {
-            Ok(list) => {
-                accounts = list;
-                // a burst of joins makes one call
-                if let Some(last) = lists.try_iter().last() {
-                    accounts = last;
-                }
-            }
+            // a burst of joins makes one call
+            Ok(list) => accounts = lists.try_iter().last().unwrap_or(list),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }

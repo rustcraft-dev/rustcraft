@@ -7185,6 +7185,7 @@ dependencies = [
  "rand 0.8.8",
  "rapier3d",
  "rc_modhost",
+ "rc_telemetry",
  "rhai",
  "ron 0.6.6",
  "rustcraft-protocol",

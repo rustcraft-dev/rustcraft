@@ -5,6 +5,8 @@
 //! trees; the gust blows the creatures away; the grand shadow step throws them back where it
 //! arrives.
 
+use std::ops::RangeInclusive;
+
 use bevy::prelude::*;
 use rand::seq::SliceRandom;
 use rand::Rng;
@@ -462,36 +464,23 @@ fn light_tnt(map: &mut ServerWorldMap, at: Vec3) {
 
 /// The ground under or over `at`: the top of the first solid block within a few of it.
 fn ground_near(map: &ServerWorldMap, at: Vec3) -> Vec3 {
-    let column = at.floor().as_ivec3();
-    for dy in (-8..=8).rev() {
-        let cell = column + IVec3::Y * dy;
-        let ground = map.chunks.get_block(cell).is_some_and(|b| solid(b.id));
-        let free = map
-            .chunks
-            .get_block(cell + IVec3::Y)
-            .is_none_or(|b| !solid(b.id));
-        if ground && free {
-            return Vec3::new(at.x, (cell.y + 1) as f32, at.z);
-        }
-    }
-    at
+    free_over_solid(map, at.floor().as_ivec3(), -7..=9)
+        .map_or(at, |cell| Vec3::new(at.x, cell.y as f32, at.z))
 }
 
-/// The cell of the ground a column rises from near `at`: the first empty cell over a solid one,
-/// looked for a few blocks up and down.
+/// The cell of the ground a column rises from near `at`, looked for a few blocks up and down.
 fn wall_base(map: &ServerWorldMap, at: IVec3) -> Option<IVec3> {
-    for dy in (-6..=4).rev() {
-        let cell = at + IVec3::Y * dy;
-        let below = map
-            .chunks
-            .get_block(cell - IVec3::Y)
-            .is_some_and(|b| solid(b.id));
-        let here = map.chunks.get_block(cell).is_none_or(|b| !solid(b.id));
-        if below && here {
-            return Some(cell);
-        }
-    }
-    None
+    free_over_solid(map, at, -6..=4)
+}
+
+/// The first cell that is not solid over a solid one, at one of `heights` over `at`, the highest
+/// first.
+fn free_over_solid(map: &ServerWorldMap, at: IVec3, heights: RangeInclusive<i32>) -> Option<IVec3> {
+    let is_solid = |cell: IVec3| map.chunks.get_block(cell).is_some_and(|b| solid(b.id));
+    heights
+        .rev()
+        .map(|dy| at + IVec3::Y * dy)
+        .find(|&cell| is_solid(cell - IVec3::Y) && !is_solid(cell))
 }
 
 /// Raises the columns of a bulwark across the view at `to`: 5 of 3 blocks and a crown, 13 of 6

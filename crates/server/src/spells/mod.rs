@@ -55,9 +55,8 @@ pub struct Spells {
     seen: Vec<SpellSeen>,
     impacts: Vec<SpellImpact>,
     strikes: Vec<IVec3>,
-    /// The rituals of the sky cast in the tick, which `broadcast_spells_system` makes happen:
-    /// they change the weather and the time of the world.
-    /// The rituals of the sky, with where they were cast.
+    /// The rituals of the sky cast in the tick, each with where, which `broadcast_spells_system`
+    /// makes happen: they change the weather and the time of the world.
     skies: Vec<(Ritual, Vec3)>,
 }
 
@@ -73,11 +72,6 @@ impl Spells {
             power,
             seed: rng.gen(),
         });
-    }
-
-    /// What `cell` is saved as, if a spell raised the block in it: what it stands in for.
-    pub fn saved_as(&self, cell: IVec3) -> Option<Option<shared::world::BlockData>> {
-        self.conjured.saved_as(cell)
     }
 }
 

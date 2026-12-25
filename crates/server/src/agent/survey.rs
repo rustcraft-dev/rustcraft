@@ -23,9 +23,7 @@ use shared::{CHUNK_SIZE, TICKS_PER_SECOND};
 
 use super::api::{error, ivec3, ok, stack_name, vec3};
 use crate::network::names;
-use crate::network::world_commands::{
-    blueprints, enchantments_of, find_blocks, sounds, FIND_RADIUS,
-};
+use crate::network::world_commands::{blueprints, find_blocks, sounds, FIND_RADIUS};
 use crate::world::data::ServerWorldMap;
 use crate::world::home::{sign_lines, Places};
 
@@ -462,7 +460,7 @@ pub fn recipe(name: &str) -> Value {
         "smelts_into": smelting_result(item).map(|smelted| smelted.name()),
         "burns_seconds": fuel_ticks(item).map(|ticks| u64::from(ticks) / TICKS_PER_SECOND),
         "goes_into": uses,
-        "enchantments": enchantments_of(item),
+        "enchantments": item.enchantments().map(enchantment_name).collect::<Vec<_>>(),
     }))
 }
 

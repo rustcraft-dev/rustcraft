@@ -54,11 +54,6 @@ impl PendingTransfers {
         }
     }
 
-    /// Whether a transfer from this server needs a connect token.
-    pub fn needs_token(&self) -> bool {
-        self.needs_token
-    }
-
     /// Sends the player of `client` to the server at `address` (`host:port`) at the end of the
     /// tick, with the connect token the hub issued for it there. Refused without a token on a
     /// server of the official network.

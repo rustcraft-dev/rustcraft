@@ -35,7 +35,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex, Once, Weak};
 use std::thread::JoinHandle;
-use web_time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use web_time::{Duration, Instant};
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
@@ -519,14 +519,11 @@ fn follow_session(
     let now = Instant::now();
     match (in_world, live.as_mut()) {
         (true, None) => {
-            let started_at_ms = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_or(0, |d| d.as_millis() as i64);
             let session = batch::Session::new(
                 Uuid::new_v4(),
                 &recorder,
                 recorder.t(now),
-                started_at_ms,
+                rc_telemetry::now_ms(),
                 header.header(&graphics),
             );
             tell_run(Some(session.id));

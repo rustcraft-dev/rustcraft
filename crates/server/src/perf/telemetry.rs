@@ -15,13 +15,15 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::Mutex;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use bevy::prelude::*;
+use rc_telemetry::hub::{verdict, Verdict};
 use rustcraft_protocol::telemetry::{
     gzip, Build, Measure, Outcome, PanicReport, RunReport, ServerBatch, ServerHeader,
     ServerMinuteSample, ServerSecondSample, SlowTickSample, TELEMETRY_SCHEMA,
 };
+use shared::utils::unix_time_ms;
 use uuid::Uuid;
 
 use super::{ServerPerf, SlowTick, WorkSum, TICK_PART_NAMES, TICK_WORK_NAMES};
@@ -245,12 +247,6 @@ impl Stats {
     }
 }
 
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64)
-}
-
 /// `run` with one more panic, as it is sent.
 fn with_panic(run: &mut RunReport, panic: PanicReport) -> Vec<u8> {
     run.ended_at_ms = panic.at_ms;
@@ -278,7 +274,7 @@ fn send_panics(link: RealmLink, run: RunReport) {
             .or_else(|| payload.downcast_ref::<String>().cloned())
             .unwrap_or_else(|| "a panic".into());
         let panic = PanicReport {
-            at_ms: now_ms(),
+            at_ms: unix_time_ms() as i64,
             thread: std::thread::current().name().unwrap_or("unnamed").into(),
             message,
             location: info.location().map(|l| l.to_string()),
@@ -416,7 +412,7 @@ struct Telemetry {
 pub fn plugin(app: &mut App, link: RealmLink, game: Option<String>) {
     shared::perf::set_enabled(true);
     let now = Instant::now();
-    let collector = Collector::new(header(game), now, now_ms());
+    let collector = Collector::new(header(game), now, unix_time_ms() as i64);
     send_panics(link.clone(), collector.run_report());
     let (send, batches) = channel();
     let spawned = std::thread::Builder::new()
@@ -470,25 +466,6 @@ fn send_last_batch(mut telemetry: ResMut<Telemetry>) {
     }
 }
 
-/// What the hub's answer means for the batch sent.
-#[derive(Debug, PartialEq, Eq)]
-enum Verdict {
-    Accepted,
-    Drop,
-    Retry,
-    RateLimited,
-}
-
-fn verdict(status: Option<u16>) -> Verdict {
-    match status {
-        Some(200..=299) => Verdict::Accepted,
-        Some(400 | 413 | 415 | 422) => Verdict::Drop,
-        Some(429) => Verdict::RateLimited,
-        // a token refused, a hub down or older than telemetry: later
-        _ => Verdict::Retry,
-    }
-}
-
 /// The sending thread: the oldest batch first, waiting longer after each failure.
 fn run(batches: Receiver<ToSend>, link: &RealmLink) {
     let mut queue: VecDeque<ServerBatch> = VecDeque::new();
@@ -497,16 +474,12 @@ fn run(batches: Receiver<ToSend>, link: &RealmLink) {
     let mut warned: Option<Instant> = None;
     let mut flush: Option<Sender<()>> = None;
     loop {
-        let wait = match (queue.is_empty(), not_before) {
-            (true, _) => Duration::from_secs(3600),
-            (false, Some(at)) => at.saturating_duration_since(Instant::now()),
-            (false, None) => Duration::ZERO,
-        };
-        // when stopping, the batches are tried once each, without waiting
-        let wait = if flush.is_some() {
-            Duration::ZERO
-        } else {
-            wait
+        let wait = match not_before {
+            // when stopping, the batches are tried once each, without waiting
+            _ if flush.is_some() => Duration::ZERO,
+            _ if queue.is_empty() => Duration::from_secs(3600),
+            Some(at) => at.saturating_duration_since(Instant::now()),
+            None => Duration::ZERO,
         };
         match batches.recv_timeout(wait) {
             Ok(ToSend::Batch(batch)) => {
@@ -559,7 +532,8 @@ fn run(batches: Receiver<ToSend>, link: &RealmLink) {
             Verdict::RateLimited => {
                 not_before = Some(now + retry_after.unwrap_or(RATE_LIMITED_WAIT).min(BACKOFF_MAX));
             }
-            Verdict::Retry => {
+            // a token refused, a hub down or older than telemetry: later
+            Verdict::Retry | Verdict::Unauthorized => {
                 failures += 1;
                 let wait = (BACKOFF_FIRST * 2u32.pow((failures - 1).min(16))).min(BACKOFF_MAX);
                 not_before = Some(now + wait);
@@ -654,7 +628,7 @@ mod tests {
         let mut collector = Collector::new(header(), origin, 1_000);
         for second in 1..=3u64 {
             let now = origin + Duration::from_secs(second);
-            let perf = ServerPerf {
+            let mut perf = ServerPerf {
                 runs: vec![(10., 1), (20., 1), (5., 0)],
                 fixed_ticks_ms: vec![8., 9., 60.],
                 slow_ticks_count: 1,
@@ -666,7 +640,6 @@ mod tests {
                 bytes_sent_per_second: 2048.,
                 ..ServerPerf::default()
             };
-            let mut perf = perf;
             perf.tick_work[4] = WorkSum {
                 total_ms: 30.,
                 runs: 20,
@@ -725,7 +698,7 @@ mod tests {
         assert_eq!(verdict(Some(400)), Verdict::Drop);
         assert_eq!(verdict(Some(413)), Verdict::Drop);
         assert_eq!(verdict(Some(429)), Verdict::RateLimited);
-        assert_eq!(verdict(Some(401)), Verdict::Retry);
+        assert_eq!(verdict(Some(401)), Verdict::Unauthorized);
         assert_eq!(verdict(Some(503)), Verdict::Retry);
         assert_eq!(verdict(None), Verdict::Retry);
     }

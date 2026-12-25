@@ -12,8 +12,8 @@ pub const MOST_SUBJECTS: usize = 8;
 
 /// A creature that may be in the frame: the name of its kind, the centre of its box and its
 /// size.
-pub struct Seen<'a> {
-    pub mob: &'a str,
+pub struct Seen {
+    pub mob: String,
     pub centre: Vec3,
     pub size: Vec3,
 }
@@ -22,12 +22,12 @@ pub struct Seen<'a> {
 /// its frame of field of view `fov` (vertical, in radians) and of `aspect` (width over height):
 /// those whose centre is in the frame, near enough, big enough, and that `sight` says nothing
 /// hides from the eye; the largest first.
-pub fn subjects<'a>(
+pub fn subjects(
     eye: Vec3,
     rotation: Quat,
     fov: f32,
     aspect: f32,
-    seen: impl IntoIterator<Item = Seen<'a>>,
+    seen: impl IntoIterator<Item = Seen>,
     sight: impl Fn(Vec3, Vec3) -> bool,
 ) -> Vec<Subject> {
     let half_height = (fov / 2.0).tan();
@@ -48,8 +48,8 @@ pub fn subjects<'a>(
             }
             // Its tallest side across the frame, as the camera sees it from there
             let share = mob.size.max_element() / (2.0 * depth * half_height);
-            (share >= LEAST_SHARE && sight(eye, mob.centre)).then(|| Subject {
-                mob: mob.mob.to_string(),
+            (share >= LEAST_SHARE && sight(eye, mob.centre)).then_some(Subject {
+                mob: mob.mob,
                 share,
             })
         })
@@ -63,9 +63,9 @@ pub fn subjects<'a>(
 mod tests {
     use super::*;
 
-    fn seen(mob: &str, centre: Vec3) -> Seen<'_> {
+    fn seen(mob: &str, centre: Vec3) -> Seen {
         Seen {
-            mob,
+            mob: mob.to_string(),
             centre,
             size: Vec3::new(0.9, 1.3, 0.9),
         }
@@ -145,13 +145,13 @@ mod tests {
         assert!(found.is_empty(), "{found:?}");
         // A narrower field makes a distant creature big enough
         let tiny = Seen {
-            mob: "speck",
+            mob: "speck".to_string(),
             centre: Vec3::new(0.0, 0.0, -100.0),
             size: Vec3::splat(0.3),
         };
         assert!(subjects(Vec3::ZERO, Quat::IDENTITY, 1.2, 1.5, [tiny], |_, _| true).is_empty());
         let tiny = Seen {
-            mob: "speck",
+            mob: "speck".to_string(),
             centre: Vec3::new(0.0, 0.0, -100.0),
             size: Vec3::splat(0.3),
         };

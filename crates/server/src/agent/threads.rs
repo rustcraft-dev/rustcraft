@@ -631,8 +631,12 @@ impl Threads {
                 // what happened since the last talk, told by the game, without a call of the
                 // model
                 let last = desk.memory.and_then(Store::last_talk);
-                self.notes
-                    .push(return_note(&remembered, last, now_ms(), true));
+                self.notes.push(return_note(
+                    &remembered,
+                    last,
+                    shared::utils::unix_time_ms(),
+                    true,
+                ));
             }
             let kit = match settings.direct_cells {
                 0 => Kit::Director,
@@ -650,7 +654,7 @@ impl Threads {
         desk: &Desk,
     ) -> Result<(), Failure> {
         // back after a long time away in the same session: told what happened meanwhile, once
-        let now = now_ms();
+        let now = shared::utils::unix_time_ms();
         if let Some(last) = self.last_asked_ms {
             if now.saturating_sub(last) >= RETURN_AFTER_MS {
                 let remembered = desk.memory.map(Store::load).unwrap_or_default();
@@ -1480,10 +1484,6 @@ impl Threads {
 /// How long the player may not write to Claude before their next message tells it what
 /// happened meanwhile.
 pub const RETURN_AFTER_MS: u64 = 20 * 60 * 1000;
-
-fn now_ms() -> u64 {
-    shared::utils::unix_time_ms()
-}
 
 /// The record of the build `id` of `memory` kept on the disk, empty when it has none.
 fn known_record(dir: &Path, memory: &memory::Memory, id: &str) -> Record {

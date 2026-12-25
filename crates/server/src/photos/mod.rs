@@ -324,24 +324,17 @@ fn print_shot(
         .mobs
         .values()
         .filter(|mob| !mob.kind.is_projectile())
-        .map(|mob| {
-            (
-                mob.kind.name(),
-                mob.position,
-                Vec3::new(mob.width, mob.height, mob.width),
-            )
+        .map(|mob| subjects::Seen {
+            mob: mob.kind.name(),
+            centre: mob.position,
+            size: Vec3::new(mob.width, mob.height, mob.width),
         });
-    let seen: Vec<(String, Vec3, Vec3)> = seen.collect();
     let subjects = subjects::subjects(
         eye,
         rotation,
         focal_fov(f32::from(focal)),
         PRINT_WIDTH as f32 / PRINT_HEIGHT as f32,
-        seen.iter().map(|(mob, centre, size)| subjects::Seen {
-            mob,
-            centre: *centre,
-            size: *size,
-        }),
+        seen,
         |from, to| line_of_sight(chunks, from, to),
     );
     // the hour of where it was taken
@@ -531,11 +524,7 @@ pub fn photos_system(
             if sent_now >= SENT_AT_ONCE {
                 break;
             }
-            if photos
-                .sent
-                .get(&id)
-                .is_some_and(|sent| sent.contains(&photo))
-            {
+            if !photos.sent.entry(id).or_default().insert(photo) {
                 continue;
             }
             let (Some(meta), Some(jpeg)) = (
@@ -543,10 +532,8 @@ pub fn photos_system(
                 photos.picture(dir.as_deref(), photo),
             ) else {
                 // A print lost: never asked again
-                photos.sent.entry(id).or_default().insert(photo);
                 continue;
             };
-            photos.sent.entry(id).or_default().insert(photo);
             let jpeg = jpeg.as_ref().clone();
             send(
                 &mut server,

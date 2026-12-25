@@ -9,13 +9,12 @@ use std::time::Duration;
 use bevy::prelude::*;
 use bevy::time::{TimePlugin, TimeUpdateStrategy};
 use bevy_renet::{RenetClient, RenetServer};
-use shared::messages::{PlayerFrameInput, PlayerId, PoseFlags, ServerToClientMessage};
+use shared::messages::{PlayerFrameInput, PlayerId, ServerToClientMessage};
 use shared::players::{
-    accessories::WornPassives, armour::WornArmour, effects::StatusEffects, experience::Experience,
-    game_mode::DeathCause, game_mode::GameMode, hands::HandUses, wings::WingKind, Held, Inventory,
-    MovementState,
+    accessories::WornPassives, armour::WornArmour, game_mode::DeathCause, game_mode::GameMode,
+    Held, Inventory, MovementState,
 };
-use shared::world::{ChunkMap, Container, Furnace, WorldSeed};
+use shared::world::{ChunkMap, Furnace, WorldSeed};
 use shared::{GameFolderPaths, GameServerConfig, WORLD_TICK_RATIO};
 
 use crate::init::{LobbyPlayer, RealtimeTick, ServerLobby, ServerTime};
@@ -245,74 +244,25 @@ pub const STC_READ_ORDER: [u8; 5] = [
 
 /// What a client of the tests knows of a player: what the messages of the players tell of it
 /// in parts (`PlayerSnapshot`, `PlayerState`, `OwnInventory`, `OwnVitals`), put together.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct PlayerView {
     pub id: PlayerId,
     /// The tick of the last snapshot that moved it.
     pub tick: u64,
     pub movement: MovementState,
-    pub orientation: Quat,
     /// The last input the server simulated, of the client's own player only.
     pub last_ack_seq: u32,
     pub last_ack_time: u64,
-    /// The inventory and the open containers, of the client's own player only, once sent.
+    /// The inventory and the open furnace, of the client's own player only, once sent.
     pub inventory: Option<Inventory>,
-    pub open_chest: Option<Box<Container>>,
-    pub open_chest_half: Option<Box<Container>>,
     pub open_furnace: Option<Box<Furnace>>,
     pub health: u32,
-    pub air: u16,
-    pub food: u8,
-    pub experience: Experience,
     pub burning_ticks: u16,
-    pub effects: StatusEffects,
     pub game_mode: GameMode,
     pub death_cause: Option<DeathCause>,
-    pub swinging: bool,
-    pub eat_ms: u32,
-    pub parries: u8,
-    pub hand_uses: HandUses,
     pub held: Option<Held>,
     pub worn: WornArmour,
     pub passives: WornPassives,
-    pub wings: Option<WingKind>,
-    pub cape: bool,
-    pub off_hand: Option<Held>,
-}
-
-impl PlayerView {
-    fn new(id: PlayerId) -> Self {
-        Self {
-            id,
-            tick: 0,
-            movement: MovementState::default(),
-            orientation: Quat::IDENTITY,
-            last_ack_seq: 0,
-            last_ack_time: 0,
-            inventory: None,
-            open_chest: None,
-            open_chest_half: None,
-            open_furnace: None,
-            health: 0,
-            air: 0,
-            food: 0,
-            experience: Experience::default(),
-            burning_ticks: 0,
-            effects: StatusEffects::default(),
-            game_mode: GameMode::default(),
-            death_cause: None,
-            swinging: false,
-            eat_ms: 0,
-            parries: 0,
-            hand_uses: HandUses::default(),
-            held: None,
-            worn: WornArmour::default(),
-            passives: WornPassives::default(),
-            wings: None,
-            cape: false,
-            off_hand: None,
-        }
-    }
 }
 
 /// Puts together the messages of the players a client of the tests reads into a `PlayerView`
@@ -348,21 +298,14 @@ impl PlayerViews {
                     self.queue(own, |view| {
                         view.tick = snapshot.tick;
                         view.movement = motion.movement;
-                        view.orientation = motion.orientation;
                         view.last_ack_seq = motion.last_ack_seq;
                         view.last_ack_time = motion.last_ack_time;
-                        view.parries = motion.parries;
                     });
                 }
                 for motion in &snapshot.others {
                     self.queue(motion.id, |view| {
                         view.tick = snapshot.tick;
                         view.movement = motion.movement();
-                        view.orientation = motion.orientation.rotation();
-                        view.swinging = motion.pose.flags.has(PoseFlags::SWINGING);
-                        view.eat_ms = motion.pose.eat_ms;
-                        view.parries = motion.pose.parries;
-                        view.hand_uses = motion.pose.hand_uses;
                     });
                 }
             }
@@ -374,9 +317,6 @@ impl PlayerViews {
                     view.held = state.held;
                     view.worn = state.worn;
                     view.passives = state.passives;
-                    view.wings = state.wings;
-                    view.cape = state.cape;
-                    view.off_hand = state.off_hand;
                 });
                 if state.id != own {
                     self.queued.push(self.players[&state.id].clone());
@@ -384,16 +324,10 @@ impl PlayerViews {
             }
             ServerToClientMessage::OwnInventory(inventory) => self.tell(own, |view| {
                 view.inventory = Some(inventory.inventory.clone());
-                view.open_chest.clone_from(&inventory.open_chest);
-                view.open_chest_half.clone_from(&inventory.open_chest_half);
                 view.open_furnace.clone_from(&inventory.open_furnace);
             }),
             ServerToClientMessage::OwnVitals(vitals) => self.tell(own, |view| {
-                view.air = vitals.air;
-                view.food = vitals.food;
-                view.experience = vitals.experience;
                 view.burning_ticks = vitals.burning_ticks;
-                view.effects = vitals.effects.clone();
             }),
             _ => {}
         }
@@ -403,7 +337,7 @@ impl PlayerViews {
         change(
             self.players
                 .entry(id)
-                .or_insert_with(|| PlayerView::new(id)),
+                .or_insert_with(|| PlayerView { id, ..default() }),
         );
     }
 

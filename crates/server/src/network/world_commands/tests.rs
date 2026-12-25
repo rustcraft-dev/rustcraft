@@ -1,6 +1,7 @@
 //! The commands of `world_commands`, read and run.
 
 use bevy::prelude::Transform;
+use shared::commands::enchantment_name;
 use shared::world::world_edit::EditNews;
 use shared::world::BlockDirection;
 
@@ -215,12 +216,6 @@ fn kill_takes_the_mobs_it_names_and_never_a_pet_or_a_boss() {
         .into_iter()
         .find(|kind| kind.is_boss())
         .expect("a boss");
-    let put = |world: &mut World, kind, owner: Option<&str>| {
-        let mut mob = ServerMob::new(kind, FEET + Vec3::Y);
-        mob.owner = owner.map(str::to_string);
-        let map = &mut world.world_map;
-        crate::mob::add_mob(&mut map.mobs, &mut map.changed_mobs, mob);
-    };
     put(&mut world, animal, None);
     put(&mut world, hostile, None);
     put(&mut world, pet, Some("Bob Lee"));

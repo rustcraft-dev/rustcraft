@@ -9,6 +9,7 @@ use shared::trains::{TrainMsg, TrainView};
 
 use super::{Train, TrainEvent, Trains};
 use crate::network::extensions::{send_to_world, wrapped, SendGameMessageExtension};
+use crate::vehicles::broadcast::tell_near;
 use crate::world::data::ServerWorldMap;
 
 /// How far what happens to a train is heard, in blocks.
@@ -69,24 +70,7 @@ pub fn broadcast_trains_system(
             TrainEvent::Uncoupled(at) => (at, "hud.train.uncoupled", "train/uncouple"),
             TrainEvent::Derailed(at) => (at, "hud.train.derailed", "train/derail"),
         };
-        for client in server.clients_id() {
-            let near = world_map.players.get(&client).is_some_and(|player| {
-                world_map.chunks.globes().distance(player.position, at) <= HEARD
-            });
-            if !near {
-                continue;
-            }
-            server.send_game_message(
-                client,
-                ServerToClientMessage::ModActionBar { text: text.into() },
-            );
-            let sound = ServerToClientMessage::ModSound {
-                name: sound.into(),
-                at,
-                volume: 1.0,
-            };
-            server.send_game_message(client, sound);
-        }
+        tell_near(&mut server, world_map, at, HEARD, text, sound);
     }
     let views = world_map.trains.views(&world_map.chunks);
     if views == *told {

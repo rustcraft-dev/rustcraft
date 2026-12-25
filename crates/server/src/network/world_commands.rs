@@ -11,8 +11,7 @@ use bevy::math::{IVec3, Vec3};
 use bevy_renet::RenetServer;
 use rand::Rng;
 use shared::commands::{
-    effect_name, effect_named, enchantment_name, enchantment_named, may_summon, Coordinate,
-    MOB_TRAITS, WAYS,
+    effect_name, effect_named, enchantment_named, may_summon, Coordinate, MOB_TRAITS, WAYS,
 };
 use shared::messages::{ItemRemoval, PlayerId, ServerToClientMessage};
 use shared::players::accessories::accessory_slots;
@@ -1162,11 +1161,6 @@ fn kill(
         answer.push_str(&format!(", spared {count}: {}", spared.join(", ")));
     }
     Ok(answer)
-}
-
-/// How `/enchant` names the enchantments that `item` takes.
-pub fn enchantments_of(item: ItemId) -> Vec<String> {
-    item.enchantments().map(enchantment_name).collect()
 }
 
 #[cfg(test)]

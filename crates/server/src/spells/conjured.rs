@@ -34,13 +34,6 @@ pub fn is_conjured(id: BlockId) -> bool {
     )
 }
 
-impl Conjured {
-    /// What `cell` is saved as, if a spell raised its block.
-    pub fn saved_as(&self, cell: IVec3) -> Option<Option<BlockData>> {
-        self.cells.get(&cell).map(|raised| raised.before)
-    }
-}
-
 /// Raises `block` at `cell` until `ends_ms`, in the place of what is there: air, a plant, a
 /// liquid, or a fire, which it remembers. Returns whether it was raised: a solid block, or one a
 /// spell already raised, stays.
@@ -81,19 +74,7 @@ pub fn freeze(map: &mut ServerWorldMap, cell: IVec3, ends_ms: u64) -> bool {
     if before.id != BlockId::Water || !shared::world::liquid::is_source(&before) {
         return false;
     }
-    map.chunks.set_block(
-        cell,
-        BlockData::new(BlockId::RimeIce, shared::world::BlockDirection::Front),
-    );
-    map.spells.conjured.cells.insert(
-        cell,
-        Raised {
-            block: BlockId::RimeIce,
-            before: Some(before),
-            ends_ms,
-        },
-    );
-    true
+    raise(map, cell, BlockId::RimeIce, ends_ms)
 }
 
 /// Lets `cell` go back to what it stood in for now, if a spell raised it and it is still there.
@@ -149,7 +130,7 @@ pub fn expire(map: &mut ServerWorldMap, rng: &mut impl Rng) {
 }
 
 /// `chunk` at `chunk_pos` as a save keeps it: each block a spell raised as what it stood in
-/// for (`Conjured::saved_as`), or as nothing when the server forgot it.
+/// for (`Raised::before`), or as nothing when the server forgot it.
 pub fn without_conjured(chunk: Chunk, chunk_pos: IVec3, map: &ServerWorldMap) -> Chunk {
     if !chunk.may_hold(|block| block.is_some_and(|b| is_conjured(b.id))) {
         return chunk;
@@ -162,7 +143,8 @@ pub fn without_conjured(chunk: Chunk, chunk_pos: IVec3, map: &ServerWorldMap) ->
         .collect();
     for local in raised {
         let cell = chunk_pos * CHUNK_SIZE + local;
-        match map.spells.saved_as(cell).flatten() {
+        let raised = map.spells.conjured.cells.get(&cell);
+        match raised.and_then(|raised| raised.before) {
             Some(before) => chunk.set(local, before),
             None => {
                 chunk.remove(local);

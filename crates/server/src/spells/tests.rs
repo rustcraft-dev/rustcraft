@@ -248,7 +248,6 @@ fn lightning_strikes_where_it_was_traced_and_runs_through_the_water() {
     let mut map = floor();
     player_at(&mut map, 1, Vec3::new(0.5, 1.0, 0.5));
     player_at(&mut map, 2, Vec3::new(10.5, 1.0, 0.5));
-    map.spells_rules_pvp();
     cast(
         &mut map,
         Spell::Glyph(Glyph::Storm),
@@ -346,13 +345,6 @@ fn a_wizard_tracing_in_a_thunderstorm_learns_the_storm() {
     run(&mut map, 1100);
     assert!(map.players[&1].spellbook.known.contains(Glyph::Storm));
     assert_eq!(map.spells.learned, [(1, Glyph::Storm)]);
-}
-
-impl ServerWorldMap {
-    /// Lets the players hurt one another, as the spells of a duel do.
-    fn spells_rules_pvp(&mut self) {
-        self.duels.pvp = true;
-    }
 }
 
 #[test]
