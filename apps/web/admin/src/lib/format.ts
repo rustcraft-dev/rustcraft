@@ -24,12 +24,6 @@ const fullFormat = new Intl.DateTimeFormat(LOCALE, {
 	...HOURS
 });
 const weekdayUtc = new Intl.DateTimeFormat(LOCALE, { weekday: 'short', timeZone: 'UTC' });
-const shortDayUtc = new Intl.DateTimeFormat(LOCALE, {
-	weekday: 'short',
-	day: 'numeric',
-	month: 'short',
-	timeZone: 'UTC'
-});
 const dayMonthUtcFormat = new Intl.DateTimeFormat(LOCALE, {
 	day: 'numeric',
 	month: 'short',
@@ -89,11 +83,6 @@ export function weekday(isoDay: string): string {
 	return weekdayUtc.format(new Date(`${isoDay}T12:00:00Z`));
 }
 
-/** "Mon 7 Dec", for a day written YYYY-MM-DD (UTC). */
-export function shortDay(isoDay: string): string {
-	return shortDayUtc.format(new Date(`${isoDay}T12:00:00Z`)).replace(',', '');
-}
-
 /** "26 Nov", for a midnight UTC in unix seconds (the days of the performance charts). */
 export function dayMonthUtc(seconds: number): string {
 	return dayMonthUtcFormat.format(date(seconds));
@@ -127,6 +116,20 @@ export function waitFor(seconds: number): string {
 	if (seconds < 60) return `${seconds} second${seconds === 1 ? '' : 's'}`;
 	const minutes = Math.ceil(seconds / 60);
 	return `${minutes} minute${minutes === 1 ? '' : 's'}`;
+}
+
+/** "3 min 10", "45 s", "1 h 05". */
+export function waitText(seconds: number): string {
+	const whole = Math.round(seconds);
+	if (whole < 60) return `${whole} s`;
+	const minutes = Math.floor(whole / 60);
+	if (minutes < 60) return `${minutes} min ${String(whole % 60).padStart(2, '0')}`;
+	return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`;
+}
+
+/** The staff member who did it, without the role the hub writes before their name (`admin:tob`). */
+export function staffName(actor: string): string {
+	return actor.replace(/^(admin|moderator):/, '');
 }
 
 /** The details of an audit row as short "key: value" pairs, without the admin's id, nor the diff

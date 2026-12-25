@@ -153,10 +153,6 @@
 		setQuery({ state: id === 'all' ? null : id, realm: null });
 	}
 
-	function count(id: 'all' | RealmState): number | undefined {
-		return data?.counts[id];
-	}
-
 	/** "now" for a world with players, "failed at 19:42", or when it was last played. */
 	function lastLine(realm: AdminRealm): string | null {
 		if (realm.state === 'running' && realm.players > 0) return 'now';
@@ -403,7 +399,7 @@
 						<Chip
 							pressed={filter === item.id}
 							color={REALM}
-							count={count(item.id)}
+							count={data?.counts[item.id]}
 							onclick={() => pickFilter(item.id)}>{item.label}</Chip
 						>
 					{/each}

@@ -368,7 +368,7 @@ async fn a_moderator_deals_with_players_and_nothing_else() {
         assert_eq!(status, 200, "GET {path}");
     }
     // What only an admin reads
-    for path in ["/v1/admin/overview", "/v1/admin/realms"] {
+    for path in ["/v1/admin/machine", "/v1/admin/realms"] {
         let (status, body) = admin_call(&hub, "GET", path, Some(&cookie), None).await;
         assert_eq!(status, 403, "GET {path}");
         assert_eq!(body["message"], "Only an admin can do this.");

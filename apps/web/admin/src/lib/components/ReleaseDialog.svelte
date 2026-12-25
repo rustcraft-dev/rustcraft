@@ -20,7 +20,7 @@
 	import { short } from '#lib/api/releases.ts';
 	import { when } from '#lib/format.ts';
 	import { requests } from '#lib/requests.svelte.ts';
-	import { allowed, releaseChecks, releaseWord, versionLabel } from '#lib/releases.ts';
+	import { allowed, releaseChecks, versionLabel } from '#lib/releases.ts';
 
 	interface Props {
 		open: boolean;
@@ -64,7 +64,7 @@
 		...releases.filter((release) => release.channel === 'stable' && !release.version.includes('-')).map((release) => release.version)
 	]);
 	const checks = $derived(nightly ? releaseChecks(version, nightly, releases, released) : []);
-	const word = $derived(releaseWord(version));
+	const word = $derived(versionLabel(version));
 	const ready = $derived(
 		!!nightly && !blocked && allowed(checks) && summary.trim().length > 0 && typed.trim() === word && !busy
 	);
@@ -97,10 +97,7 @@
 				{
 					kind: 'release.start',
 					target: version,
-					params: { nightly: nightly.version, summary: summary.trim() },
-					title: `Release ${word}`,
-					description: '',
-					confirmLabel: `Build and publish ${word}`
+					params: { nightly: nightly.version, summary: summary.trim() }
 				},
 				typed.trim()
 			);

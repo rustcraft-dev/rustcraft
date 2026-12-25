@@ -264,7 +264,7 @@ pub(super) async fn pulse(
             kind: "reports",
             title: format!("{} to read", plural(reports, "open report", "open reports")),
             detail: None,
-            href: "/accounts".into(),
+            href: "/moderation".into(),
             action: "Read them",
         });
     }

@@ -167,7 +167,4 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	tr.clickable {
-		cursor: pointer;
-	}
 </style>

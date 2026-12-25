@@ -3,6 +3,8 @@
 // frame or a tick milliseconds, `t` seconds since a session began.
 
 import { request } from './api/client.ts';
+import { isoTime } from './format.ts';
+import type { PerfChange } from './api/perf.ts';
 
 export interface Figures {
 	hours: number;
@@ -19,19 +21,11 @@ export interface DayFigures extends Figures {
 	players: number;
 }
 
-export interface Change {
-	metric: 'frame_p95' | 'under30_share' | 'hitches_per_min';
-	before: number;
-	after: number;
-	/** 0.25 is 25 % worse. */
-	worse: number;
-}
-
 export interface CommitFigures extends Figures {
 	commit: string;
 	first_day: string;
 	last_day: string;
-	regression: { against: string; changes: Change[] } | null;
+	regression: { against: string; changes: PerfChange[] } | null;
 }
 
 export interface Overview {
@@ -311,6 +305,11 @@ export function daysOf(search: { get(name: string): string | null }): number {
 	return PERIODS.some((p) => Number(p.value) === days) ? days : 14;
 }
 
+/** What was sent in the last `days`, in plain text for an agent. */
+export function digestHref(days: number): string {
+	return `/v1/admin/telemetry/digest?since=${encodeURIComponent(isoTime(Date.now() / 1000 - days * 86400))}`;
+}
+
 /** The perf viewer's page of a snapshot, which it reads from the hub. */
 export function viewerHref(snapshot: string): string {
 	return `/admin/perf-viewer/?url=${encodeURIComponent(`/v1/admin/telemetry/snapshots/${snapshot}`)}`;
@@ -339,6 +338,26 @@ export function hours(value: number): string {
 	return `${value < 10 ? value.toFixed(1) : Math.round(value)} h`;
 }
 
+/** 12.4 s, 850 ms: the time a cause cost past the frame budget. */
+export function lost(value: number): string {
+	return value >= 1000 ? `${(value / 1000).toFixed(1)} s` : `${Math.round(value)} ms`;
+}
+
+/** The hitches at their second, from the time each second of the series ended at: the longest frame
+ * of each, null elsewhere. A long freeze is one row, so a row is not a second of the clock. */
+export function hitchValues(ends: readonly number[], events: readonly TelemetryEvent[]): (number | null)[] {
+	const values: (number | null)[] = ends.map(() => null);
+	for (const event of events) {
+		if (event.kind !== 'hitch' || event.ms === null) continue;
+		// `t` is the frame's start: its middle is in its row whatever the rounding
+		const middle = event.t + event.ms / 2000;
+		const found = ends.findIndex((end) => end >= middle);
+		const row = found === -1 ? ends.length - 1 : found;
+		values[row] = Math.max(values[row] ?? 0, event.ms);
+	}
+	return values;
+}
+
 /** 12 min, 1 h 05: the length of a session. */
 export function span(seconds: number): string {
 	const minutes = Math.round(seconds / 60);
@@ -362,14 +381,14 @@ export function shortName(name: string): string {
 	return parts.length > 2 ? parts.slice(-2).join('::') : plain;
 }
 
-const METRICS: Record<Change['metric'], string> = {
+const METRICS: Record<PerfChange['metric'], string> = {
 	frame_p95: 'frame p95',
 	under30_share: 'time under 30 FPS',
 	hitches_per_min: 'hitches / min'
 };
 
 /** "hitches / min +116 %". */
-export function changeText(change: Change): string {
+export function changeText(change: PerfChange): string {
 	return `${METRICS[change.metric]} +${Math.round(change.worse * 100)} %`;
 }
 

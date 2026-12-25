@@ -63,8 +63,7 @@ export async function request<T>(
 	if (body !== undefined) headers['Content-Type'] = 'application/json';
 
 	// In `vite dev` there is no hub behind the page: a request it fails answers with the data of
-	// fixtures.ts, written after the contract of the rework. Never in a build (the import goes
-	// with the dead branch), nor with VITE_ADMIN_HUB, a hub the dev server sends the API to.
+	// fixtures.ts. Never in a build (the import goes with the dead branch), nor with VITE_ADMIN_HUB, a hub the dev server sends the API to.
 	if (import.meta.env.DEV && !import.meta.env.VITE_ADMIN_HUB) {
 		const { devAnswer } = await import('./fixtures.ts');
 		try {
@@ -151,7 +150,6 @@ export function toLogin() {
 
 /** The message to show for a failed call. */
 export function messageOf(error: unknown): string {
-	if (error instanceof ApiError) return error.message;
 	if (error instanceof Error) return error.message;
 	return 'Something went wrong.';
 }

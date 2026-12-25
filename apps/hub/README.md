@@ -86,16 +86,17 @@ Moderation and Audit only, and a page of an admin's whose address they type says
 admin's. The addresses before these reworks (`/network`, `/worlds`, `/accounts`,
 `/accounts/<id>`, `/log`, `/releases`, `/performance/...`, `/insight/...`) lead to the new ones. Each entry of the sidebar has the dot of its mode (gold for friend invites,
 jade for the official server, amethyst for realms, blue for the hub, pink for performance, light orange for Claude) and, when the API gives it,
-a badge: the players on the official server and in realms, the open reports, and on Deploys the
-CI of `main` failing, the hub behind `main` or an update that failed. Its foot says whether the
+a badge: the players on the official server and in realms, the open reports, what Pipeline needs of
+an admin, the timers that failed on Services, and on Deploys the CI of `main` failing, the hub
+behind `main` or an update that failed. Its foot says whether the
 page is live, the build of the hub and who is signed in. The pages are listed in
 `apps/web/admin/src/lib/nav.ts`, the components they share are in `apps/web/admin/src/lib/ui/` and the calls
 of the API in `apps/web/admin/src/lib/api/`, one module per zone. Dark only, in the Brasier palette,
 square, in rustcraft regular served from the admin's own files. `Ctrl K` (`Cmd K`), or
 the search field, opens a palette of commands: the pages, the players by name (`mute <name>`
 opens their file on the mute dialog, `open <name>` their file), and what the page shown adds
-(`apps/web/admin/src/lib/palette.svelte.ts`, `useCommands`); a command that changes something asks
-first, as its button does.
+(`apps/web/admin/src/lib/palette.svelte.ts`, `useCommands`); a destructive command and a
+deployment ask first, as their buttons do, and the others are sent at once.
 The Log (`GET /v1/admin/audit`, `?account=`, `?action=`, `?actor=`, `?area=`, `?before=`)
 holds every action written in `audit_log`, the newest first, by pages of ids (`next_before`),
 with how many rows the filters match (`matching`) and how many the session may read (`total`).
@@ -119,7 +120,7 @@ commands still can.
   sanctions themselves (403). The rest is an admin's, and the hub refuses a moderator there with
   403 `forbidden` ("Only an admin can do this.", the `AdminSession` extractor; the routes a
   moderator may use take a `StaffSession`): the roles and quotas, passwords and sessions of
-  accounts, the hosted worlds, the overview, stopping an instance; the admin's pages hide
+  accounts, the hosted worlds, the machine, stopping an instance; the admin's pages hide
   it. A moderator's actions are written as `moderator:<username>`.
 
 - Its source is `apps/web/admin/`, a SvelteKit app of the workspace of the sites
@@ -367,9 +368,9 @@ commands still can.
   memory from the probe (`memory` of `GET /v1/admin/network`, by instance, admins only), Logs and
   Stop, the queue, the games now with their average wait, and cards that open the other tabs),
   **Games** (each game, its switch and Edit, and the Hall of Records), **Events** (the
-  announcements), **Economy** (admins only) and **Configuration
+  announcements, admins only), **Economy** (admins only) and **Configuration
   · vN** (the version published, its draft, diff and history, and the lobby's sleep). A moderator
-  reads Live, Games, Events and Configuration without their controls.
+  reads Live, Games and Configuration without their controls.
 - **Put the lobby to sleep** (`POST /v1/admin/network/lobby/sleep {"force"}`, admins only): every
   lobby starting or running stops now, as the monitor stops one after its time without a player.
   With players in it, 400 `invalid_request` ("The lobby has 2 players: confirm…") unless
@@ -796,8 +797,8 @@ The Hall of Records and the economy, on the Official server page, for admins onl
   "kind", "bought", "coins"}`. Read only.
 
 A ban is the suspension of the account. The Worlds page and `/v1/admin/realms` list the hosted
-worlds only, and the overview counts the slots of each budget apart (`running` of `max_running`,
-`network_running` of `network_max_running`).
+worlds only, and the pulse counts the slots of each budget apart (`worlds.slots_used` of
+`max_running`, `network.slots_used` of `slots`).
 
 Every server, of the network or not, takes 5 chat messages in 10 seconds from a player at most
 (commands are not counted, nor a solo world's player).
@@ -941,7 +942,7 @@ profiles (it knows no `[profiles]`), so they are added after the update.
    or `/play floor|course|arena|replica|wall|pass|descent|bedwars|skyway|skyblock|orb` queue for a game. The web admin, `https://hub.rustcraft.dev/admin/`,
    lists the running lobby and games on its **Network** page (kind, game, state, phase, players;
    Stop stops one), with the reports and the mutes; the Worlds page keeps the hosted worlds only,
-   and the overview counts the network's slots apart (`network_running` of 6).
+   and the Overview counts the network's slots apart.
 
 An instance stops after 10 minutes without players, as a hosted world does (a game that ends
 empty, 30 s after its last player left; both are set on the web admin), and the next player starts one again. Rolling back is that of the hub ("Update and roll back by hand"); before

@@ -3,7 +3,7 @@
      open the other tabs. Games: every game with its switch, coins and records. Events: the
      announcements. Economy: the coins. Configuration: the
      published version, its draft and history, and the lobby's sleep. A moderator reads Live,
-     Games, Events and Configuration without their controls, which the hub refuses them. -->
+     Games and Configuration without their controls, which the hub refuses them. -->
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { resolve } from '$app/paths';
@@ -12,28 +12,27 @@
 	import { api, messageOf } from '#lib/api/index.ts';
 	import { bytes, realmContainer } from '#lib/api/machine.ts';
 	import {
-		clock,
 		duration,
+		LOBBY_LABEL,
+		LOBBY_TONE,
 		minutesSeconds,
 		networkApi,
-		waitText,
 		type AnnouncementItem,
 		type ConfigPage,
 		type Economy,
 		type GameItem,
 		type HallRecord,
 		type InstanceItem,
-		type LobbyCardState,
 		type NetworkOverview
 	} from '#lib/api/official.ts';
 	import { ask } from '#lib/confirm.ts';
-	import { plural, when } from '#lib/format.ts';
+	import { clock, plural, staffName, waitText, when } from '#lib/format.ts';
 	import { onTopics } from '#lib/live.svelte.ts';
 	import { useCommands } from '#lib/palette.svelte.ts';
 	import { isAdmin } from '#lib/session.svelte.ts';
 	import { perfApi, TICK_BUDGET_MS, type WorldTick } from '#lib/api/perf.ts';
 	import { setQuery } from '#lib/url.ts';
-	import { Button, LinkButton, PageHeader, Panel, Pill, Table, Tabs, type TabItem, type Tone } from '#lib/ui/index.ts';
+	import { Button, LinkButton, PageHeader, Panel, Pill, Table, Tabs, type TabItem } from '#lib/ui/index.ts';
 	import AnnouncementsCard from '#lib/components/network/AnnouncementsCard.svelte';
 	import ConfigCard from '#lib/components/network/ConfigCard.svelte';
 	import EconomyCard from '#lib/components/network/EconomyCard.svelte';
@@ -58,7 +57,7 @@
 			const [nextOverview, nextConfig, network] = await Promise.all([
 				networkApi.overview(),
 				networkApi.config(),
-				networkApi.instances(false)
+				networkApi.instances()
 			]);
 			if (ticket !== latest) return;
 			overview = nextOverview;
@@ -102,36 +101,22 @@
 	const tabs = $derived<TabItem[]>([
 		{ id: 'live', label: 'Live' },
 		{ id: 'games', label: 'Games' },
-		{ id: 'events', label: 'Events' },
-		...(isAdmin() ? [{ id: 'economy', label: 'Economy' }] : []),
+		...(isAdmin()
+			? [
+					{ id: 'events', label: 'Events' },
+					{ id: 'economy', label: 'Economy' }
+				]
+			: []),
 		{ id: 'config', label: overview ? `Configuration · v${overview.config.version}` : 'Configuration' }
 	]);
 	const tab = $derived(page.url.searchParams.get('tab') ?? 'live');
 	function go(id: string) {
-		setQuery({ tab: id === 'live' ? null : id });
+		return setQuery({ tab: id === 'live' ? null : id });
 	}
 
 	// The lobby
 
-	const lobbyLabel: Record<LobbyCardState, string> = {
-		asleep: 'Lobby asleep',
-		starting: 'Lobby starting',
-		open: 'Lobby open',
-		stopping: 'Lobby stopping',
-		failed: 'Lobby failed'
-	};
-	const lobbyTone: Record<LobbyCardState, Tone> = {
-		asleep: 'off',
-		starting: 'info',
-		open: 'ok',
-		stopping: 'warn',
-		failed: 'danger'
-	};
 	const awake = $derived(overview?.lobby.state === 'open' || overview?.lobby.state === 'starting');
-
-	function who(actor: string): string {
-		return actor.replace(/^(admin|moderator):/, '');
-	}
 
 	const lobbyLine = $derived.by(() => {
 		const lobby = overview?.lobby;
@@ -140,10 +125,10 @@
 		switch (lobby.state) {
 			case 'open':
 			case 'starting':
-				return `since ${at ?? '?'}, ${lobby.woken_by ? `woken by ${who(lobby.woken_by)}` : 'woken by a player'}`;
+				return `since ${at ?? '?'}, ${lobby.woken_by ? `woken by ${staffName(lobby.woken_by)}` : 'woken by a player'}`;
 			case 'asleep':
 				if (at === null) return 'no lobby has run yet; the first player wakes it';
-				if (lobby.slept_by) return `since ${at}, put to sleep by ${who(lobby.slept_by)}`;
+				if (lobby.slept_by) return `since ${at}, put to sleep by ${staffName(lobby.slept_by)}`;
 				if (lobby.idle_stopped_after !== null)
 					return `since ${at}, after ${duration(lobby.idle_stopped_after)} without a player`;
 				return `since ${at}; the next player wakes it`;
@@ -185,7 +170,7 @@
 	}
 
 	async function newAnnouncement() {
-		go('events');
+		await go('events');
 		await tick();
 		document.getElementById('announcement-text')?.focus();
 	}
@@ -391,7 +376,7 @@
 					<div class="tab">
 						<section class="state" aria-label="State">
 							<div class="state-lobby">
-								<Pill tone={lobbyTone[overview.lobby.state]} size="lg" dot>{lobbyLabel[overview.lobby.state]}</Pill>
+								<Pill tone={LOBBY_TONE[overview.lobby.state]} size="lg" dot>Lobby {LOBBY_LABEL[overview.lobby.state].toLowerCase()}</Pill>
 								<span class="muted">{lobbyLine}</span>
 							</div>
 							<div class="figure">
@@ -530,16 +515,14 @@
 						<GamesTable overview={overview!} config={config!} reload={load} />
 						{#if isAdmin()}<HallCard games={overview!.games} />{/if}
 					</div>
-				{:else if id === 'events'}
-					<div class="tab" class:readonly={!isAdmin()} inert={!isAdmin()}>
-						{#if isAdmin()}<AnnouncementsCard />{/if}
-					</div>
+				{:else if id === 'events' && isAdmin()}
+					<div class="tab"><AnnouncementsCard /></div>
 				{:else if id === 'economy' && isAdmin()}
 					<div class="tab"><EconomyCard /></div>
 				{:else if id === 'config'}
 					<div class="tab" class:readonly={!isAdmin()} inert={!isAdmin()}>
 						<ConfigCard config={config!} reload={load} />
-						<LobbyCard overview={overview!} reload={load} />
+						<LobbyCard overview={overview!} reload={load} {wake} />
 					</div>
 				{/if}
 			{/snippet}

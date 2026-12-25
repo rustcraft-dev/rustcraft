@@ -19,12 +19,13 @@
 	} from '#lib/api/ship.ts';
 	import type { ActionKind } from '#lib/api/requests.ts';
 	import { forgeApi, type BuildRun } from '#lib/api/forge.ts';
-	import { runTitle, versionLabel } from '#lib/releases.ts';
+	import { olderThan, runTitle, versionLabel } from '#lib/releases.ts';
 	import ActionButton from '#lib/components/ActionButton.svelte';
 	import LiveFeed from '#lib/components/LiveFeed.svelte';
 	import { askDeploy } from '#lib/deploy.ts';
 	import { fullTime, plural, sinceNow, when } from '#lib/format.ts';
 	import { adminHref, isExternal } from '#lib/links.ts';
+	import { NIGHTLY, PAUSE, RESUME } from '#lib/global-actions.ts';
 	import { onTopics } from '#lib/live.svelte.ts';
 	import { requests, useRequests, type ActionAsk } from '#lib/requests.svelte.ts';
 
@@ -115,7 +116,7 @@
 				: 'on deploy-ok of Check';
 		const gamesTotal = players?.protocols.reduce((sum, protocol) => sum + protocol.games, 0) ?? 0;
 		const gamesCurrent = players?.protocols.find((protocol) => protocol.id === vps?.protocol)?.games ?? 0;
-		const olderProtocols = players?.protocols.filter((protocol) => protocol.id !== vps?.protocol) ?? [];
+		const older = olderThan(players?.protocols ?? [], vps?.protocol);
 
 		const stable = forge?.channels.find((channel) => channel.name === 'stable');
 		const night = forge?.channels.find((channel) => channel.name === 'nightly');
@@ -165,7 +166,7 @@
 					? {
 							type: 'request',
 							label: 'Rerun the failed jobs',
-							ask: { kind: 'check.rerun', target: String(check.run_id), title: 'Rerun the failed jobs of Check?', description: `GitHub runs again the jobs that failed in run #${check.run_id}.`, confirmLabel: 'Rerun the failed jobs' },
+							ask: { kind: 'check.rerun', target: String(check.run_id), confirmLabel: 'Rerun the failed jobs' },
 							blocked: blockedOf('check.rerun', checkRunning ? 'The run is still going.' : check.state === 'success' ? 'Nothing failed to rerun.' : null)
 						}
 					: null,
@@ -284,11 +285,11 @@
 					? {
 							value: `${players.online} online`,
 							state: gamesTotal === 0 ? 'no game today' : `${Math.round((gamesCurrent / gamesTotal) * 100)} % on protocol ${vps?.protocol ?? '?'}`,
-							tone: (gamesTotal === 0 ? 'off' : olderProtocols.length > 0 ? 'warn' : 'ok') as Tone,
+							tone: (gamesTotal === 0 ? 'off' : older.length > 0 ? 'warn' : 'ok') as Tone,
 							stale: !!players.stale,
 							lines: [
 								{ k: 'Games seen today', v: `${plural(players.sessions_today, 'session')}, ${plural(players.players_today, 'player')}` },
-								{ k: 'On an older protocol', v: olderProtocols.length === 0 ? 'none' : olderProtocols.map((p) => `${plural(p.games, 'game')} on ${p.id}`).join(', ') },
+								{ k: 'On an older protocol', v: older.length === 0 ? 'none' : older.map((p) => `${plural(p.games, 'game')} on ${p.id}`).join(', ') },
 								{ k: 'Crashes since the deploy', v: players.crashes_since_deploy === 0 ? 'none' : String(players.crashes_since_deploy) }
 							]
 						}
@@ -302,29 +303,10 @@
 
 	const selected = $derived(steps.find((step) => step.id === picked) ?? steps[0]);
 
-	const NIGHTLY: ActionAsk = {
-		kind: 'nightly.start',
-		title: 'Start a nightly?',
-		description: 'GitHub builds a nightly of main for every platform and publishes it.',
-		confirmLabel: 'Start a nightly'
-	};
-	const PAUSE: ActionAsk = {
-		kind: 'autoupdate.pause',
-		title: 'Pause the auto-update?',
-		description: 'The VPS stops deploying the new versions by itself until it is resumed.',
-		confirmLabel: 'Pause auto-update'
-	};
-	const RESUME: ActionAsk = {
-		kind: 'autoupdate.resume',
-		title: 'Resume the auto-update?',
-		description: 'The VPS deploys the new versions by itself again.',
-		confirmLabel: 'Resume auto-update'
-	};
-
 	// The header's actions
 	const checkAsk = $derived<ActionAsk | null>(
 		data?.check
-			? { kind: 'check.rerun', target: String(data.check.run_id), title: 'Rerun Check?', description: `GitHub runs again the failed jobs of run #${data.check.run_id}.`, confirmLabel: 'Run Check' }
+			? { kind: 'check.rerun', target: String(data.check.run_id), confirmLabel: 'Run Check' }
 			: null
 	);
 	const checkBlocked = $derived(

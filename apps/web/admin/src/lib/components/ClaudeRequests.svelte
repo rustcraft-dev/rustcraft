@@ -3,7 +3,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import Time from '#lib/components/Time.svelte';
-	import { dollars, duration, kindLabel, outcomeOf, signalLabel, type ClaudeRequest } from '#lib/claude.ts';
+	import { dollars, kindLabel, outcomeOf, signalLabel, type ClaudeRequest } from '#lib/claude.ts';
+	import { waitText } from '#lib/format.ts';
 	import { Pill, Table } from '#lib/ui/index.ts';
 
 	let { requests, label }: { requests: ClaudeRequest[]; label: string } = $props();
@@ -33,7 +34,7 @@
 					<a href={resolve('/reports/claude/requests/[id]', { id: String(request.id) })}>« {request.message} »</a>
 				</td>
 				<td><Pill tone={outcome.tone}>{outcome.label}</Pill></td>
-				<td class="num nowrap">{duration(request.duration_ms)}</td>
+				<td class="num nowrap">{waitText(request.duration_ms / 1000)}</td>
 				<td class="num nowrap">{dollars(request.cost_usd)}</td>
 				<td>
 					<div class="signals">

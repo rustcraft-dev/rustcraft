@@ -3,20 +3,7 @@
 // After a gap (the hub restarted, the network dropped), every listener reads again, since
 // events may have been missed.
 
-export type Topic =
-	| 'pulse'
-	| 'network'
-	| 'realms'
-	| 'reports'
-	| 'accounts'
-	| 'update'
-	| 'config'
-	| 'invites'
-	| 'habitants'
-	/** An action of Ship or Machine changed state (POST /v1/admin/requests). */
-	| 'actions';
-
-export const TOPICS: readonly Topic[] = [
+export const TOPICS = [
 	'pulse',
 	'network',
 	'realms',
@@ -26,8 +13,10 @@ export const TOPICS: readonly Topic[] = [
 	'config',
 	'invites',
 	'habitants',
+	/** An action of Ship or Machine changed state (POST /v1/admin/requests). */
 	'actions'
-];
+] as const;
+export type Topic = (typeof TOPICS)[number];
 
 const STREAM = '/v1/admin/stream';
 /** How long a closed stream waits before it opens again (a 401 closes it for good). */
@@ -53,12 +42,12 @@ class Live {
 		if (this.#source || typeof EventSource === 'undefined') return;
 		const source = new EventSource(STREAM);
 		this.#source = source;
-		for (const topic of TOPICS) source.addEventListener(topic, () => this.#emit([topic]));
+		for (const topic of TOPICS) source.addEventListener(topic, () => this.notify([topic]));
 		source.onopen = () => {
 			this.connected = true;
 			if (this.#gap) {
 				this.#gap = false;
-				this.#emit(TOPICS);
+				this.notify(TOPICS);
 			}
 		};
 		source.onerror = () => {
@@ -95,13 +84,8 @@ class Live {
 		return () => this.#listeners.delete(listener);
 	}
 
-	/** Tells the listeners of `topics`, as an event of the stream would: for the fixtures of
-	 * `vite dev`, which have no stream. */
+	/** Tells the listeners of `topics`. The fixtures of `vite dev`, which have no stream, call it too. */
 	notify(topics: readonly Topic[]) {
-		this.#emit(topics);
-	}
-
-	#emit(topics: readonly Topic[]) {
 		for (const listener of this.#listeners) {
 			if (topics.some((topic) => listener.topics.has(topic))) listener.run();
 		}

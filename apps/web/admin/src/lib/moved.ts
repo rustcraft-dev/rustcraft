@@ -1,5 +1,5 @@
-// The addresses the admin's pages had before its six groups (Now, Ship, Machine, World, People,
-// Reports) and before Insight became Reports, and where each one is now. An old link (a bookmark,
+// The addresses the admin's pages had before its rework, before its six groups (Now, Ship, Machine,
+// World, People, Reports) and before Insight became Reports, and where each one is now. An old link (a bookmark,
 // a mail of the hub, a page of the docs) still opens its page: each old route redirects through `movedTo`, which keeps the rest of
 // the path and the query.
 //
@@ -7,6 +7,9 @@
 
 /** Old prefix, new prefix: the first that matches wins, so the longer come first. */
 export const MOVED: readonly (readonly [string, string])[] = [
+	['/worlds', '/realms'],
+	['/network', '/official'],
+	['/accounts', '/players'],
 	['/releases', '/ship/deploys'],
 	// Ship › Forge became Ship › Releases with the releases made from the admin
 	['/ship/forge', '/ship/releases'],

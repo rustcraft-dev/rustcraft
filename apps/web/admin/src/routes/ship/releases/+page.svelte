@@ -17,8 +17,9 @@
 	import LiveFeed from '#lib/components/LiveFeed.svelte';
 	import ReleaseDialog from '#lib/components/ReleaseDialog.svelte';
 	import RunProgress from '#lib/components/RunProgress.svelte';
-	import { releaseKey } from '#lib/forge.ts';
+	import { STATE_TONE, releaseKey, restore, withdraw } from '#lib/forge.ts';
 	import { fullTime, sinceNow, when } from '#lib/format.ts';
+	import { GC_PREVIEW, GC_RUN, NIGHTLY } from '#lib/global-actions.ts';
 	import { onTopics } from '#lib/live.svelte.ts';
 	import { PLATFORMS, runTitle, versionLabel } from '#lib/releases.ts';
 	import { requests, useRequests, type ActionAsk } from '#lib/requests.svelte.ts';
@@ -88,27 +89,6 @@
 	const releaseRunning = $derived(data?.runs?.release?.state === 'running');
 
 	// The actions, with the words their dialogs say
-	function withdraw(release: ForgeRelease): ActionAsk {
-		const label = versionLabel(release.version);
-		return {
-			kind: 'forge.withdraw',
-			target: release.version,
-			title: `Withdraw ${label}?`,
-			description: `The CI writes the ${release.channel} channel again without ${label}. Launchers stop offering it; those that installed it keep it. Restore puts it back.`,
-			confirmLabel: 'Withdraw'
-		};
-	}
-	function restore(release: ForgeRelease): ActionAsk {
-		const label = versionLabel(release.version);
-		return {
-			kind: 'forge.restore',
-			target: release.version,
-			title: `Restore ${label}?`,
-			description: `The CI lists ${label} in the ${release.channel} channel again, in its place by date.`,
-			confirmLabel: 'Restore',
-			destructive: false
-		};
-	}
 	function backBefore(release: ForgeRelease): ActionAsk {
 		return {
 			...withdraw(release),
@@ -133,43 +113,17 @@
 		return {
 			kind: 'release.rerun',
 			target: String(run.id),
-			title: 'Rerun the failed jobs?',
-			description: `GitHub runs again the jobs of ${runTitle(run.title)} that failed, and those after them.`,
 			confirmLabel: 'Rerun the failed jobs'
 		};
 	}
-	const NIGHTLY: ActionAsk = {
-		kind: 'nightly.start',
-		title: 'Start a nightly?',
-		description: 'GitHub builds a nightly of main for every platform and publishes it to the nightly channel.',
-		confirmLabel: 'Start a nightly'
-	};
 	const paused = $derived(data?.nightly?.paused ?? null);
 	const PAUSE: ActionAsk = {
 		kind: 'nightly.pause',
-		title: 'Pause the nightly?',
-		description: 'GitHub disables nightly.yml: no nightly is built, by the clock or by Check, until it is resumed.',
 		confirmLabel: 'Pause the nightly'
 	};
 	const RESUME: ActionAsk = {
 		kind: 'nightly.resume',
-		title: 'Resume the nightly?',
-		description: 'GitHub enables nightly.yml again: the next green Check of main builds one.',
 		confirmLabel: 'Resume the nightly'
-	};
-	const GC_PREVIEW: ActionAsk = {
-		kind: 'forge.gc',
-		target: 'dry-run',
-		title: 'Preview forge-gc?',
-		description: 'forge-gc lists what no channel keeps, without removing anything.',
-		confirmLabel: 'Preview forge-gc'
-	};
-	const GC_RUN: ActionAsk = {
-		kind: 'forge.gc',
-		target: 'run',
-		title: 'Run forge-gc?',
-		description: 'forge-gc removes the releases and the files that no channel keeps any more. They cannot be restored.',
-		confirmLabel: 'Run forge-gc'
 	};
 
 	// New release
@@ -201,7 +155,6 @@
 			filter === 'all' ? true : filter === 'withdrawn' ? release.state === 'withdrawn' : release.channel === filter
 		)
 	);
-	const STATE_TONE: Record<string, Tone> = { current: 'ok', kept: 'off', withdrawn: 'danger', expiring: 'warn' };
 	function stateWord(release: ForgeRelease): string {
 		if (release.state === 'expiring' && release.expires_at) return `expires ${sinceNow(release.expires_at)}`;
 		return release.state;

@@ -1,30 +1,17 @@
 <script lang="ts">
 	import { Button } from '@ui-sdk/svelte/button';
 	import { toast } from '@ui-sdk/svelte/toast';
-	import { messageOf } from '#lib/api/index.ts';
 	import { ask } from '#lib/confirm.ts';
-	import type { Tone } from '#lib/ui/index.ts';
-	import { plural } from '#lib/format.ts';
-	import { clock, duration, networkApi, type LobbyCardState, type NetworkOverview } from '#lib/api/official.ts';
+	import { clock, plural } from '#lib/format.ts';
+	import { duration, LOBBY_LABEL, LOBBY_TONE, networkApi, type NetworkOverview } from '#lib/api/official.ts';
 	import { useCommands } from '#lib/palette.svelte.ts';
 	import { Panel, Pill } from '#lib/ui/index.ts';
 
-	let { overview, reload }: { overview: NetworkOverview; reload: () => unknown } = $props();
-
-	const label: Record<LobbyCardState, string> = {
-		asleep: 'Asleep',
-		starting: 'Starting',
-		open: 'Open',
-		stopping: 'Stopping',
-		failed: 'Failed'
-	};
-	const tone: Record<LobbyCardState, Tone> = {
-		asleep: 'off',
-		starting: 'info',
-		open: 'ok',
-		stopping: 'warn',
-		failed: 'danger'
-	};
+	let {
+		overview,
+		reload,
+		wake
+	}: { overview: NetworkOverview; reload: () => unknown; wake: () => unknown } = $props();
 
 	const lobby = $derived(overview.lobby);
 	const sleep = $derived(overview.sleep);
@@ -48,17 +35,6 @@
 				return `${plural(lobby.lobbies, 'lobby', 'lobbies')} open · sleeps after ${duration(sleep.idle_seconds)} without a player`;
 		}
 	});
-
-	async function wake() {
-		try {
-			const woke = await networkApi.wake();
-			if (woke.started) toast.success('The lobby is starting.', { description: 'It opens in a few seconds.' });
-			else toast.info('The lobby is already up.');
-			await reload();
-		} catch (failure) {
-			toast.error('Not woken', { description: messageOf(failure) });
-		}
-	}
 
 	// Sleep settings
 
@@ -96,7 +72,7 @@
 						id: 'network:wake',
 						label: 'Wake the lobby',
 						group: 'Official server',
-						hint: label[lobby.state],
+						hint: LOBBY_LABEL[lobby.state],
 						keywords: ['start', 'lobby', 'official'],
 						run: wake
 					}
@@ -106,12 +82,12 @@
 
 <Panel title="Lobby and its sleep">
 	{#snippet aside()}
-		<Pill tone={tone[lobby.state]}>{label[lobby.state]}</Pill>
+		<Pill tone={LOBBY_TONE[lobby.state]}>{LOBBY_LABEL[lobby.state]}</Pill>
 		{#if !awake}
 			<Button data-variant="solid" onclick={wake}>Wake it now</Button>
 		{/if}
 	{/snippet}
-	<p class="muted why">{why}</p>
+	<p class="muted">{why}</p>
 	<dl class="facts">
 		<dt>Players</dt>
 		<dd>{lobby.players} in lobbies · {overview.players} on the network</dd>
@@ -161,9 +137,6 @@
 </Panel>
 
 <style>
-	.why {
-		margin: 0;
-	}
 	.sleep-form {
 		display: flex;
 		flex-wrap: wrap;

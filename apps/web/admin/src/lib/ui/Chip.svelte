@@ -4,7 +4,7 @@
 	import type { Snippet } from 'svelte';
 
 	let {
-		pressed = $bindable(false),
+		pressed = false,
 		color = 'var(--mode-invites)',
 		count,
 		dot,
@@ -18,7 +18,8 @@
 		count?: number;
 		/** A square dot before the label, of this color (a mode). */
 		dot?: string;
-		/** Called after `pressed` flips; without it the chip only toggles. */
+		/** Called with the state asked for: the page changes `pressed`, or not when the chip was
+		 * the chosen one of many. */
 		onclick?: (pressed: boolean) => void;
 		children: Snippet;
 	} = $props();
@@ -29,10 +30,7 @@
 	class="chip"
 	aria-pressed={pressed}
 	style:--chip-on={color}
-	onclick={() => {
-		pressed = !pressed;
-		onclick?.(pressed);
-	}}
+	onclick={() => onclick?.(!pressed)}
 >
 	{#if dot}<span class="dot" aria-hidden="true" style:background={dot}></span>{/if}
 	{@render children()}

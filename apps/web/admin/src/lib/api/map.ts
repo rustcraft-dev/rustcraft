@@ -3,6 +3,7 @@
 // reads them all, without the friend invites (null or absent).
 
 import { request } from './client.ts';
+import type { ModeTotals } from './players.ts';
 
 export type PresenceMode = 'official' | 'realm' | 'invite_host' | 'invite_guest';
 
@@ -36,13 +37,7 @@ export interface Presence {
 	players: PresencePlayer[];
 	realms: PresenceRealm[];
 	/** The invitations are null for a moderator, and `total` leaves them out. */
-	totals: {
-		official: number;
-		realm: number;
-		invite_host: number | null;
-		invite_guest: number | null;
-		total: number;
-	};
+	totals: ModeTotals;
 }
 
 export interface MetricsPoint {

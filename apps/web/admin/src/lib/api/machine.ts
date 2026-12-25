@@ -117,13 +117,16 @@ export function realmContainer(id: string): string {
 }
 
 /** 1.4 GB, 512 MB… */
-export function bytes(count: number | null | undefined): string {
+export function bytes(
+	count: number | null | undefined,
+	base = 1000,
+	units = ['B', 'kB', 'MB', 'GB', 'TB']
+): string {
 	if (count === null || count === undefined) return '—';
-	const units = ['B', 'kB', 'MB', 'GB', 'TB'];
 	let value = count;
 	let unit = 0;
-	while (value >= 1000 && unit < units.length - 1) {
-		value /= 1000;
+	while (value >= base && unit < units.length - 1) {
+		value /= base;
 		unit++;
 	}
 	return `${value >= 10 || unit === 0 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`;

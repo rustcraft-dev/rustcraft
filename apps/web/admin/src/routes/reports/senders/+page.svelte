@@ -27,7 +27,7 @@
 	{:else if !list}
 		<p class="empty" aria-live="polite">Loading…</p>
 	{:else}
-		<div class="stats">
+		<div class="tiles">
 			<Stat label="Send performance" value={list.performance} unit="players" note="with an account" />
 			<Stat label="Send Claude reports" value={list.claude} unit="players" />
 			<Stat label="Held" value={megabytes(list.held_bytes)} note="Claude reports and snapshots" />
@@ -76,11 +76,3 @@
 		</p>
 	{/if}
 </div>
-
-<style>
-	.stats {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-		gap: 12px;
-	}
-</style>

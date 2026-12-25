@@ -781,7 +781,7 @@ async fn a_moderator_s_ticket_opens_a_moderator_s_admin() {
     let response = raw(
         &hub,
         "GET",
-        "/v1/admin/overview",
+        "/v1/admin/machine",
         &[("cookie", &admin)],
         Vec::new(),
     )

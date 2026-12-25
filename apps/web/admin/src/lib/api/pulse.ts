@@ -1,26 +1,6 @@
-// The Map's calls: the pulse of every brick (GET /v1/admin/pulse), and the overview of the
-// accounts and worlds (GET /v1/admin/overview, admins only).
+// The Map's call: the pulse of every brick (GET /v1/admin/pulse).
 
 import { request } from './client.ts';
-import type { SessionKind, Status } from './players.ts';
-import type { RealmState } from './realms.ts';
-
-export interface Overview {
-	accounts: Record<Status, number>;
-	admins: number;
-	hosts: number;
-	sessions: Record<SessionKind, number>;
-	signups: { last_24h: number; last_7d: number };
-	failed_logins_24h: number;
-	/** The hosted worlds, by state. */
-	realms: Record<RealmState, number>;
-	/** Hosted worlds holding a slot, of `max_running`. */
-	running: number;
-	max_running: number;
-	/** Realms of the official network holding a slot, of `network_max_running`. */
-	network_running: number;
-	network_max_running: number;
-}
 
 export type LobbyState = 'asleep' | 'starting' | 'open';
 export type Severity = 'critical' | 'warning' | 'notice';
@@ -121,6 +101,5 @@ export interface Pulse {
 }
 
 export const pulseApi = {
-	overview: () => request<Overview>('GET', '/overview'),
 	pulse: () => request<Pulse>('GET', '/pulse')
 };

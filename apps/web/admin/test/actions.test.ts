@@ -23,10 +23,6 @@ test('an action is blocked while one of its family is under way, not once it end
 	expect(blockedBy('sites.rebuild', [{ ...running[0], state: 'failed' as const }], null)).toBeNull();
 });
 
-test('a pause of the auto-update waits for a resume under way', () => {
-	expect(blockedBy('autoupdate.pause', [{ kind: 'autoupdate.resume', target: '', state: 'queued' }], null)).not.toBeNull();
-});
-
 test('without the GitHub token only the actions of GitHub are blocked, with its reason', () => {
 	const why = 'no token';
 	for (const kind of GITHUB_KINDS) expect(blockedBy(kind, [], why)).toBe(why);

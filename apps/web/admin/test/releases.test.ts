@@ -6,9 +6,9 @@ import {
 	runTitle,
 	isPatch,
 	numbers,
+	olderThan,
 	proposedVersions,
 	releaseChecks,
-	releaseWord,
 	versionLabel,
 	type Built
 } from '../src/lib/releases.ts';
@@ -112,8 +112,10 @@ test('a nightly without every platform is warned of, not refused', () => {
 	expect(checks.filter((check) => check.level === 'warn').length).toBeGreaterThan(1);
 });
 
-test('the word to type is the version as it reads', () => {
-	for (const version of ['0.30', '0.29.1']) expect(releaseWord(version)).toBe(versionLabel(version));
+test('a game on a newer protocol is not on an older one', () => {
+	const protocols = [{ id: 210 }, { id: 213 }, { id: 218 }];
+	expect(olderThan(protocols, 213)).toEqual([{ id: 210 }]);
+	expect(olderThan(protocols, undefined)).toEqual([]);
 });
 
 test('a run title reads its versions as the rest of the admin does', () => {

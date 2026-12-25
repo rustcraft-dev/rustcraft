@@ -2,36 +2,23 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { toast } from '@ui-sdk/svelte/toast';
-	import { messageOf } from '#lib/api/index.ts';
 	import { ask } from '#lib/confirm.ts';
 	import ActionButton from '#lib/components/ActionButton.svelte';
 	import { onTopics } from '#lib/live.svelte.ts';
 	import { Panel, Table } from '#lib/ui/index.ts';
 	import { networkApi, type HallRecord, type RecordValue } from '#lib/api/official.ts';
 	import { useCommands } from '#lib/palette.svelte.ts';
+	import { Reader } from '#lib/reader.svelte.ts';
 
 	/** The games of the catalogue, for their names. */
 	let { games }: { games: { id: string; name: string }[] } = $props();
 
-	let records = $state<HallRecord[]>([]);
-	let loaded = $state(false);
-	let error = $state<string | null>(null);
+	/** Null until the first answer. */
+	let read = $state<HallRecord[] | null>(null);
+	const records = $derived(read ?? []);
 
-	let latest = 0;
-	async function load() {
-		const ticket = ++latest;
-		try {
-			const hall = await networkApi.hall();
-			if (ticket !== latest) return;
-			records = hall.records;
-			error = null;
-		} catch (failure) {
-			if (ticket !== latest) return;
-			error = messageOf(failure);
-		} finally {
-			if (ticket === latest) loaded = true;
-		}
-	}
+	const reader = new Reader();
+	const load = () => reader.run(networkApi.hall, (hall) => (read = hall.records));
 
 	onMount(load);
 	onTopics(['network'], load);
@@ -92,9 +79,9 @@
 	{#snippet footer()}
 		A record that looks wrong is removed with its ghosts; the next best takes its place.
 	{/snippet}
-	{#if error}
-		<p class="empty form-error" role="alert">{error}</p>
-	{:else if loaded && records.length === 0}
+	{#if reader.error}
+		<p class="empty form-error" role="alert">{reader.error}</p>
+	{:else if read?.length === 0}
 		<p class="empty">No record yet.</p>
 	{:else}
 		<Table label="Records" minWidth={520}>

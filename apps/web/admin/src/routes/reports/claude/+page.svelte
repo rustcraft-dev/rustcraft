@@ -45,7 +45,7 @@
 		turned on Claude reports, on the account page or in the game's settings.
 	</p>
 {:else}
-	<div class="stats">
+	<div class="tiles">
 		<Stat
 			label="Requests"
 			value={overview.requests}
@@ -133,11 +133,6 @@
 {/if}
 
 <style>
-	.stats {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-		gap: 12px;
-	}
 	.cols {
 		display: grid;
 		grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);

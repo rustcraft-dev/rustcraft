@@ -1,4 +1,4 @@
-<!-- The head of a page: an eyebrow with its mode (`The hub`), the title, a sentence that says
+<!-- The head of a page: an eyebrow with its mode (`Realms`), the title, a sentence that says
      what the page is for, and the page's actions on the right. -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -17,7 +17,7 @@
 	}: {
 		title: string;
 		subtitle?: string;
-		/** Shows the mode's dot and name above the title (`The hub`, `Realms`). */
+		/** Shows the mode's dot and name above the title (`Realms`). */
 		mode?: Mode;
 		/** The text above the title, instead of the mode's name. */
 		eyebrow?: string;
@@ -35,7 +35,7 @@
 <header class="page-header">
 	<div class="text">
 		{#if above}
-			<div class="eyebrow" data-mode={mode}>
+			<div class="eyebrow">
 				{#if mode}<ModeDot {mode} />{/if}{above}
 			</div>
 		{/if}
@@ -77,9 +77,6 @@
 		letter-spacing: 0.1em;
 		text-transform: uppercase;
 		color: var(--muted);
-	}
-	.eyebrow[data-mode='hub'] {
-		color: var(--mode-hub-label);
 	}
 	.sub {
 		color: var(--muted);

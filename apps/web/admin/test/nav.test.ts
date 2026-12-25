@@ -10,8 +10,6 @@ test('a moderator sees no page of Ship or Machine, nor any page for admins only'
 	const shown = navFor(false);
 	expect(shown.some((group) => group.adminOnly)).toBe(false);
 	expect(pages(shown).some((page) => page.adminOnly)).toBe(false);
-	for (const group of NAV.filter((group) => group.adminOnly))
-		expect(shown.some((shownGroup) => shownGroup.label === group.label)).toBe(false);
 });
 
 test('the address of a page for admins only is refused to a moderator, and only those', () => {

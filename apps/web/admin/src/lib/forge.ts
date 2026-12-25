@@ -1,6 +1,12 @@
 // The rows of Ship › Releases, the address of a version's page, and the notes of a release read
 // as blocks. Pure, without SvelteKit, so that a test reads it (admin/test/forge.test.ts).
 import type { ForgeRelease } from './api/forge.ts';
+import { versionLabel } from './releases.ts';
+import type { ActionAsk } from './requests.svelte.ts';
+import type { Tone } from './ui/modes.ts';
+
+/** The colour of a release's state. */
+export const STATE_TONE: Record<string, Tone> = { current: 'ok', kept: 'off', withdrawn: 'danger', expiring: 'warn' };
 
 /** A release's row: a nightly promoted before the releases of the admin is in both channels
  * under one version. */
@@ -33,6 +39,31 @@ export function releaseBefore(releases: readonly ForgeRelease[], release: ForgeR
 			)
 			.sort((a, b) => b.published_at - a.published_at)[0] ?? null
 	);
+}
+
+/** What Withdraw asks. */
+export function withdraw(release: ForgeRelease): ActionAsk {
+	const label = versionLabel(release.version);
+	return {
+		kind: 'forge.withdraw',
+		target: release.version,
+		title: `Withdraw ${label}?`,
+		description: `The CI writes the ${release.channel} channel again without ${label}. Launchers stop offering it; those that installed it keep it. Restore puts it back.`,
+		confirmLabel: 'Withdraw'
+	};
+}
+
+/** What Restore asks. */
+export function restore(release: ForgeRelease): ActionAsk {
+	const label = versionLabel(release.version);
+	return {
+		kind: 'forge.restore',
+		target: release.version,
+		title: `Restore ${label}?`,
+		description: `The CI lists ${label} in the ${release.channel} channel again, in its place by date.`,
+		confirmLabel: 'Restore',
+		destructive: false
+	};
 }
 
 export type NoteBlock = { kind: 'heading'; text: string } | { kind: 'list'; items: string[] } | { kind: 'text'; text: string };

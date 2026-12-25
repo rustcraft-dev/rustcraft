@@ -86,7 +86,6 @@ pub fn routes(state: &AppState) -> Router<AppState> {
     let api = Router::new()
         .route("/session", post(log_in).delete(log_out))
         .route("/me", get(me))
-        .route("/overview", get(overview))
         .route("/pulse", get(pulse::pulse))
         .route("/today", get(today::today))
         .route("/stream", get(live::stream))
@@ -443,132 +442,6 @@ async fn me(
     }))
 }
 
-#[derive(Debug, Serialize, sqlx::FromRow)]
-struct AccountCounts {
-    active: i64,
-    suspended: i64,
-    deleted: i64,
-}
-
-#[derive(Debug, Serialize, sqlx::FromRow)]
-struct SessionCounts {
-    game: i64,
-    admin_web: i64,
-}
-
-#[derive(Debug, Serialize, sqlx::FromRow)]
-struct SignupCounts {
-    last_24h: i64,
-    last_7d: i64,
-}
-
-#[derive(Debug, Default, Serialize)]
-struct RealmCounts {
-    stopped: i64,
-    starting: i64,
-    running: i64,
-    stopping: i64,
-    failed: i64,
-    archived: i64,
-}
-
-#[derive(Debug, Serialize)]
-struct Overview {
-    accounts: AccountCounts,
-    /// Accounts not deleted that hold the role.
-    admins: i64,
-    hosts: i64,
-    /// Sessions not expired, by kind.
-    sessions: SessionCounts,
-    signups: SignupCounts,
-    failed_logins_24h: i64,
-    /// The hosted worlds, by state.
-    realms: RealmCounts,
-    /// The hosted worlds that hold a slot, which `max_running` bounds.
-    running: i64,
-    max_running: u16,
-    /// The realms of the official network that hold a slot, which `network_max_running` bounds.
-    network_running: i64,
-    network_max_running: u16,
-}
-
-async fn overview(
-    State(state): State<AppState>,
-    _session: AdminSession,
-) -> Result<Json<Overview>, AppError> {
-    let db = &state.db;
-    let accounts = sqlx::query_as(
-        "SELECT count(*) FILTER (WHERE status = 'active') AS active, \
-             count(*) FILTER (WHERE status = 'suspended') AS suspended, \
-             count(*) FILTER (WHERE status = 'deleted') AS deleted \
-         FROM accounts",
-    )
-    .fetch_one(db)
-    .await?;
-    let (admins, hosts): (i64, i64) = sqlx::query_as(
-        "SELECT count(*) FILTER (WHERE r.role = 'admin'), count(*) FILTER (WHERE r.role = 'host') \
-         FROM account_roles r JOIN accounts a ON a.id = r.account_id \
-         WHERE a.status <> 'deleted'",
-    )
-    .fetch_one(db)
-    .await?;
-    let sessions = sqlx::query_as(
-        "SELECT count(*) FILTER (WHERE kind = 'game') AS game, \
-             count(*) FILTER (WHERE kind = 'admin_web') AS admin_web \
-         FROM sessions WHERE expires_at > now()",
-    )
-    .fetch_one(db)
-    .await?;
-    let signups = sqlx::query_as(
-        "SELECT count(*) FILTER (WHERE created_at > now() - interval '24 hours') AS last_24h, \
-             count(*) AS last_7d \
-         FROM accounts WHERE created_at > now() - interval '7 days'",
-    )
-    .fetch_one(db)
-    .await?;
-    let failed_logins_24h: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM audit_log \
-         WHERE action = 'login_failed' AND at > now() - interval '24 hours'",
-    )
-    .fetch_one(db)
-    .await?;
-    let by_state: Vec<(String, i64)> =
-        sqlx::query_as("SELECT state, count(*) FROM realms WHERE kind = 'hosted' GROUP BY state")
-            .fetch_all(db)
-            .await?;
-    let mut realms = RealmCounts::default();
-    for (name, count) in by_state {
-        match name.as_str() {
-            "stopped" => realms.stopped = count,
-            "starting" => realms.starting = count,
-            "running" => realms.running = count,
-            "stopping" => realms.stopping = count,
-            "failed" => realms.failed = count,
-            "archived" => realms.archived = count,
-            _ => {}
-        }
-    }
-    let (running, network_running): (i64, i64) = sqlx::query_as(
-        "SELECT count(*) FILTER (WHERE kind = 'hosted'), count(*) FILTER (WHERE kind <> 'hosted') \
-         FROM realms WHERE slot IS NOT NULL",
-    )
-    .fetch_one(db)
-    .await?;
-    Ok(Json(Overview {
-        accounts,
-        admins,
-        hosts,
-        sessions,
-        signups,
-        failed_logins_24h,
-        realms,
-        running,
-        max_running: state.realms.max_running,
-        network_running,
-        network_max_running: state.realms.network_max_running,
-    }))
-}
-
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct AccountsQuery {
@@ -690,13 +563,15 @@ struct AccountPage {
 }
 
 /// A page of the accounts: those online now first (as the presence shows them to the session:
-/// a moderator does not see who invites friends), then the newest.
+/// a moderator does not see who invites friends), then the newest. The account whose whole name
+/// is `q` comes before all.
 async fn accounts(
     State(state): State<AppState>,
     session: StaffSession,
     ApiQuery(query): ApiQuery<AccountsQuery>,
 ) -> Result<Json<AccountPage>, AppError> {
-    let pattern = filter(query.q)?.map(|q| {
+    let q = filter(query.q)?;
+    let pattern = q.as_deref().map(|q| {
         let escaped = q
             .replace('\\', "\\\\")
             .replace('%', "\\%")
@@ -742,7 +617,7 @@ async fn accounts(
     .await?;
     let rows: Vec<AccountRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{ACCOUNT_ROW} {ACCOUNTS_FILTER} \
-         ORDER BY a.id = ANY($5) DESC, a.created_at DESC, a.id DESC \
+         ORDER BY a.username = $8::citext DESC, a.id = ANY($5) DESC, a.created_at DESC, a.id DESC \
          LIMIT $6 OFFSET $7"
     )))
     .bind(&pattern)
@@ -752,6 +627,7 @@ async fn accounts(
     .bind(&online)
     .bind(limit)
     .bind(offset)
+    .bind(&q)
     .fetch_all(&state.db)
     .await?;
     Ok(Json(AccountPage {
@@ -769,7 +645,7 @@ async fn online_accounts(state: &AppState, admin: bool) -> Result<Vec<Uuid>, App
 #[derive(Debug, Serialize)]
 struct SessionItem {
     id: Uuid,
-    /// `game` or `admin_web`.
+    /// `game`, `admin_web` or `account_web`.
     kind: String,
     device_name: Option<String>,
     created_at: i64,

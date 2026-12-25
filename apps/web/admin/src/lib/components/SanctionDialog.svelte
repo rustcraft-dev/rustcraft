@@ -29,6 +29,8 @@
 		hours?: string;
 		/** The open reports are always dismissed with it: no box to tick. */
 		alwaysResolve?: boolean;
+		/** The player's name is typed to confirm it: a suspension from their file. */
+		confirmName?: boolean;
 		ondone?: () => unknown;
 	}
 
@@ -40,6 +42,7 @@
 		reason: given = '',
 		hours = '24',
 		alwaysResolve = false,
+		confirmName = false,
 		ondone
 	}: Props = $props();
 
@@ -55,8 +58,10 @@
 	let reason = $state('');
 	let duration = $state('24');
 	let resolve = $state(true);
+	let typedName = $state('');
 	let error = $state<string | null>(null);
 	let busy = $state(false);
+	const nameTyped = $derived(typedName.trim().toLowerCase() === account.username.toLowerCase());
 
 	// Each opening starts afresh.
 	$effect(() => {
@@ -64,11 +69,13 @@
 		reason = given;
 		duration = hours;
 		resolve = true;
+		typedName = '';
 		error = null;
 	});
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
+		if (confirmName && !nameTyped) return;
 		error = null;
 		busy = true;
 		const dismiss = (alwaysResolve || resolve) && openReports > 0;
@@ -76,7 +83,9 @@
 			if (kind === 'suspend') {
 				await api.suspend(account.id, reason.trim(), dismiss);
 				toast.success(`${account.username} is suspended.`, {
-					description: 'Their sessions end and they cannot log in until unsuspended.'
+					description: confirmName
+						? 'Their sessions ended and their certificates were revoked.'
+						: 'Their sessions end and they cannot log in until unsuspended.'
 				});
 			} else if (kind === 'warn') {
 				await api.warn(account.id, reason.trim(), dismiss);
@@ -104,9 +113,12 @@
 	<DialogBackdrop />
 	<DialogContent>
 		<div class="stack-tight">
-			<DialogTitle>{label[kind]} {account.username}</DialogTitle>
+			<DialogTitle>{label[kind]} {account.username}{confirmName ? '?' : ''}</DialogTitle>
 			<DialogDescription>
-				{#if kind === 'suspend'}
+				{#if confirmName}
+					{account.username} is logged out everywhere, their certificates are revoked, and they cannot log
+					in until you unsuspend them. They see the reason when they try.
+				{:else if kind === 'suspend'}
 					Their account closes everywhere: the game, realms and invites. Their sessions end at once.
 					It can be unsuspended.
 				{:else if kind === 'warn'}
@@ -145,9 +157,15 @@
 					Dismiss their {plural(openReports, 'open report')}
 				</label>
 			{/if}
+			{#if confirmName}
+				<Field>
+					<FieldLabel>Type {account.username} to confirm</FieldLabel>
+					<Input bind:value={typedName} required autocomplete="off" spellcheck={false} />
+				</Field>
+			{/if}
 			<div class="dialog-actions">
 				<DialogClose>Cancel</DialogClose>
-				<Button type="submit" data-variant="destructive" disabled={busy}
+				<Button type="submit" data-variant="destructive" disabled={busy || (confirmName && !nameTyped)}
 					>{label[kind]}</Button
 				>
 			</div>

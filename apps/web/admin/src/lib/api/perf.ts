@@ -88,8 +88,3 @@ export function worstChange(changes: PerfChange[]): string | null {
 	const short = { frame_p95: 'p95', under30_share: 'under 30', hitches_per_min: 'hitches' }[worst.metric];
 	return `${short} +${Math.round(worst.worse * 100)} %`;
 }
-
-/** The short form of a commit. */
-export function shortCommit(sha: string): string {
-	return /^[0-9a-f]{8,}$/i.test(sha) ? sha.slice(0, 7) : sha;
-}

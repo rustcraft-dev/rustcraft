@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { RealmState } from '#lib/api/index.ts';
-	import Badge, { type Tone } from './Badge.svelte';
+	import { Pill, type Tone } from '#lib/ui/index.ts';
 
 	let { state }: { state: RealmState } = $props();
 
@@ -8,10 +8,10 @@
 		running: 'ok',
 		starting: 'info',
 		stopping: 'info',
-		stopped: 'muted',
+		stopped: 'off',
 		failed: 'danger',
-		archived: 'muted'
+		archived: 'off'
 	};
 </script>
 
-<Badge tone={tones[state]}>{state}</Badge>
+<Pill tone={tones[state]}>{state.charAt(0).toUpperCase() + state.slice(1)}</Pill>

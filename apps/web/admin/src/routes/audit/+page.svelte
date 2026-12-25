@@ -234,12 +234,6 @@
 		gap: 4px 12px;
 		padding: 14px 16px;
 	}
-	.head h2 {
-		margin: 0;
-		font-family: var(--display);
-		font-size: 16px;
-		font-weight: 600;
-	}
 	.small {
 		font-size: 13px;
 	}

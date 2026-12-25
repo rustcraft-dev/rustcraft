@@ -164,9 +164,9 @@ export function allowed(checks: readonly ReleaseCheck[]): boolean {
 	return !checks.some((check) => check.level === 'refuse');
 }
 
-/** The word New release asks to type: the version as it reads, `v0.30`. The hub checks the same. */
-export function releaseWord(version: string): string {
-	return versionLabel(version);
+/** The protocols older than `current`: a game may also be ahead, on a nightly. None without it. */
+export function olderThan<P extends { id: number }>(protocols: readonly P[], current: number | undefined): P[] {
+	return protocols.filter((protocol) => current !== undefined && protocol.id < current);
 }
 
 /** A run's title as GitHub gives it (`Release v0.30 from 0.30.0-nightly.20261216`), with each

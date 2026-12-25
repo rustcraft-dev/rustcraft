@@ -19,7 +19,7 @@
 	import ChatExtract from '#lib/components/ChatExtract.svelte';
 	import SanctionDialog from '#lib/components/SanctionDialog.svelte';
 	import Time from '#lib/components/Time.svelte';
-	import { clock as clockOf, place, plural, sinceNow, when as whenOf } from '#lib/format.ts';
+	import { clock as clockOf, place, plural, sinceNow, staffName, when } from '#lib/format.ts';
 	import { onTopics } from '#lib/live.svelte.ts';
 	import { useCommands } from '#lib/palette.svelte.ts';
 	import { Button, ModeDot, PageHeader, Panel, Stat, Tag } from '#lib/ui/index.ts';
@@ -53,15 +53,6 @@
 
 	const open = $derived(cases.find((item) => item.reported.id === chosen) ?? cases[0] ?? null);
 
-	function who(actor: string): string {
-		return actor.replace(/^(admin|moderator):/, '');
-	}
-
-	// Today an hour (20:31), then a day of the week or a date: one format for the whole admin
-	function when(seconds: number): string {
-		return whenOf(seconds);
-	}
-
 	// The case open
 
 	function reportersOf(item: Case): number {
@@ -89,7 +80,7 @@
 		if (warnings.length > 0) {
 			const last = warnings[0];
 			lines.push(
-				`${plural(history.warnings_total, 'warning')}, the latest ${when(last.created_at)} by ${who(last.warned_by)}: “${last.reason}”. ${last.delivered_at === null ? 'They have not seen it yet.' : 'They have seen it.'}`
+				`${plural(history.warnings_total, 'warning')}, the latest ${when(last.created_at)} by ${staffName(last.warned_by)}: “${last.reason}”. ${last.delivered_at === null ? 'They have not seen it yet.' : 'They have seen it.'}`
 			);
 		} else lines.push('Never warned.');
 		const age = Math.floor((Date.now() / 1000 - history.created_at) / (24 * 3600));
@@ -100,7 +91,7 @@
 		lines.push(`Account made ${made}. ${mutes[0].toUpperCase()}${mutes.slice(1)}, ${suspensions}.`);
 		if (open.mute) {
 			lines.push(
-				`Muted now${open.mute.expires_at ? `, until ${clockOf(open.mute.expires_at)}` : ', until unmuted'}, by ${who(open.mute.muted_by)}.`
+				`Muted now${open.mute.expires_at ? `, until ${clockOf(open.mute.expires_at)}` : ', until unmuted'}, by ${staffName(open.mute.muted_by)}.`
 			);
 		}
 		return lines;
@@ -211,7 +202,7 @@
 	// Closed, last 7 days
 
 	function closedText(item: ClosedItem): string {
-		const actor = who(item.actor);
+		const actor = staffName(item.actor);
 		const name = item.account?.username ?? 'a player';
 		const details = item.details;
 		const count = (key: string) => (Array.isArray(details[key]) ? (details[key] as unknown[]).length : 0);
@@ -396,7 +387,7 @@
 										<a href={resolve('/players/[id]', { id: mute.account.id })}>{mute.account.username}</a>
 										<span class="muted"
 											>{mute.expires_at ? `until ${clockOf(mute.expires_at)}` : 'until unmuted'} · by
-											{who(mute.muted_by)}{mute.reason ? ` · “${mute.reason}”` : ''}</span
+											{staffName(mute.muted_by)}{mute.reason ? ` · “${mute.reason}”` : ''}</span
 										>
 									</span>
 									<Button size="sm" aria-label="Unmute {mute.account.username}" onclick={() => unmute(mute.account)}
@@ -409,7 +400,7 @@
 									<Tag tone="info">Warned</Tag>
 									<span class="force-text">
 										<a href={resolve('/players/[id]', { id: warning.account.id })}>{warning.account.username}</a>
-										<span class="muted">not seen yet · by {who(warning.warned_by)} · “{warning.reason}”</span>
+										<span class="muted">not seen yet · by {staffName(warning.warned_by)} · “{warning.reason}”</span>
 									</span>
 									<Button
 										size="sm"
@@ -425,7 +416,7 @@
 										<a href={resolve('/players/[id]', { id: item.account.id })}>{item.account.username}</a>
 										<span class="muted"
 											>{item.since ? `since ${when(item.since)}` : ''}{item.suspended_by
-												? ` · by ${who(item.suspended_by)}`
+												? ` · by ${staffName(item.suspended_by)}`
 												: ''}{item.reason ? ` · “${item.reason}”` : ''}</span
 										>
 									</span>
@@ -544,8 +535,6 @@
 		color: var(--muted);
 	}
 	h2 {
-		margin: 0;
-		font-family: var(--display);
 		font-size: 24px;
 	}
 	h3 {

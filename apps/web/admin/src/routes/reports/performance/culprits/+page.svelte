@@ -8,6 +8,7 @@
 		clock,
 		culpritLabel,
 		daysOf,
+		lost,
 		ms,
 		shortName,
 		telemetryApi,
@@ -19,11 +20,6 @@
 	const culprits = $derived(read.data?.culprits ?? null);
 
 	const most = $derived(Math.max(1, ...(culprits ?? []).map((c) => c.lost_ms)));
-
-	/** 12.4 s, 850 ms: the time a culprit cost past the frame budget. */
-	function lost(value: number): string {
-		return value >= 1000 ? `${(value / 1000).toFixed(1)} s` : `${Math.round(value)} ms`;
-	}
 </script>
 
 <svelte:head>

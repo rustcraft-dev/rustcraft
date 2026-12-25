@@ -1,7 +1,5 @@
 // The answers of a hub, for `vite dev` only (client.ts imports this file under
-// `import.meta.env.DEV`, so a build has none of it). They follow the contract of the rework
-// (rapports/2026-12-14-overhaul/admin-contrat.md) for Ship and Machine, so that the pages can be
-// drawn before the hub has them, and cover what those pages read of the rest.
+// `import.meta.env.DEV`, so a build has none of it), to draw the pages without one.
 //
 // `?fixture=<variant>` in the address (kept for the tab) draws the hard cases:
 // - `stale`: the blocks keep their last state, marked `stale`;

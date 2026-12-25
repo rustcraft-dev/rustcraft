@@ -4,6 +4,7 @@
 // told by its host and when it opened: the hub never gives its code.
 
 import { request } from './client.ts';
+import { bytes } from './machine.ts';
 
 export interface InviteFriend {
 	account_id: string;
@@ -90,14 +91,7 @@ export const invitesApi = {
 
 /** Bytes in binary units, as the relay's limits are: `1.3 GiB`, `512 KiB`. */
 export function binary(count: number): string {
-	const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
-	let value = count;
-	let unit = 0;
-	while (value >= 1024 && unit < units.length - 1) {
-		value /= 1024;
-		unit++;
-	}
-	return `${value >= 10 || unit === 0 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`;
+	return bytes(count, 1024, ['B', 'KiB', 'MiB', 'GiB', 'TiB']);
 }
 
 /** A rate in MiB/s with two decimals: `0.42`. */

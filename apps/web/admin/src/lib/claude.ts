@@ -224,15 +224,6 @@ export function dollars(value: number): string {
 	return `${value < 1 ? value.toFixed(3) : value.toFixed(2)} $`;
 }
 
-/** 8 s, 2 min 04. */
-export function duration(ms: number): string {
-	const seconds = Math.round(ms / 1000);
-	if (seconds < 60) return `${seconds} s`;
-	const minutes = Math.floor(seconds / 60);
-	if (minutes < 60) return `${minutes} min ${String(seconds % 60).padStart(2, '0')}`;
-	return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`;
-}
-
 /** 4:05, a time within a request, from its milliseconds. */
 export function elapsed(ms: number): string {
 	const whole = Math.max(0, Math.floor(ms / 1000));

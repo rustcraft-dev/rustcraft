@@ -177,7 +177,7 @@ async fn the_pulse_shows_the_bricks_what_needs_attention_and_the_feed() {
     assert_eq!(
         attention,
         [
-            ("reports", "warning", "/accounts"),
+            ("reports", "warning", "/moderation"),
             ("worlds_failed", "warning", "/worlds?state=failed"),
         ]
     );

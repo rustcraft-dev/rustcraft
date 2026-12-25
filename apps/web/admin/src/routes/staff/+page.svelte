@@ -5,11 +5,11 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { toast } from '@ui-sdk/svelte/toast';
-	import { api, messageOf, type AccountRef, type Role } from '#lib/api/index.ts';
+	import { api, messageOf, ROLE_NAME, type AccountRef, type Role } from '#lib/api/index.ts';
 	import { MAX_QUOTA, staffApi, type AdminWebSession, type Holder, type StaffPage } from '#lib/api/staff.ts';
 	import { ask } from '#lib/confirm.ts';
 	import AgentTokens from '#lib/components/AgentTokens.svelte';
-	import { clock as clockOf, day as dayOf, plural, sinceNow } from '#lib/format.ts';
+	import { clock as clockOf, day as dayOf, plural, sinceNow, staffName } from '#lib/format.ts';
 	import { onTopics } from '#lib/live.svelte.ts';
 	import { NAV } from '#lib/nav.ts';
 	import { session } from '#lib/session.svelte.ts';
@@ -25,10 +25,6 @@
 	onTopics(['accounts', 'realms'], load);
 
 	const me = $derived(session.me?.id ?? null);
-
-	function by(actor: string | null): string {
-		return actor ? actor.replace(/^(admin|moderator):/, '') : '';
-	}
 
 	// The roles
 
@@ -74,7 +70,7 @@
 			if (creator) return `${creator.used} of ${creator.quota}`;
 		}
 		const since = `since ${dayOf(holder.granted_at)}`;
-		return holder.granted_by ? `given by ${by(holder.granted_by)}, ${sinceNow(holder.granted_at)}` : since;
+		return holder.granted_by ? `given by ${staffName(holder.granted_by)}, ${sinceNow(holder.granted_at)}` : since;
 	}
 
 	async function takeBack(card: RoleCard, account: AccountRef) {
@@ -106,8 +102,6 @@
 	let giveError = $state<string | null>(null);
 	let nameInput = $state<HTMLInputElement | null>(null);
 
-	const roleNames: Record<Role, string> = { admin: 'Admin', moderator: 'Moderator', host: 'Realm creator' };
-
 	async function startGiving() {
 		giving = true;
 		giveError = null;
@@ -133,7 +127,7 @@
 		}
 		const account = found;
 		const ok = await ask({
-			title: `Make ${account.username} ${roleNames[role].toLowerCase()}?`,
+			title: `Make ${account.username} ${ROLE_NAME[role].toLowerCase()}?`,
 			description:
 				role === 'admin'
 					? 'An admin can do everything here, give and take rights, and update the hub from the game.'
@@ -144,7 +138,7 @@
 			run: () => api.grant(account.id, role, role === 'host' ? quota : undefined)
 		});
 		if (ok) {
-			toast.success(`${account.username} is ${roleNames[role].toLowerCase()}.`);
+			toast.success(`${account.username} is ${ROLE_NAME[role].toLowerCase()}.`);
 			giving = false;
 			username = '';
 			await load();
@@ -308,7 +302,7 @@
 												<span class="faint">none yet</span>
 											{:else}
 												{#each creator.realms as realm, index (realm.id)}{index > 0 ? ', ' : ''}<a
-														href={resolve('/realms')}>{realm.name}</a
+														href="{resolve('/realms')}?realm={realm.id}">{realm.name}</a
 													>{/each}
 											{/if}
 										</td>

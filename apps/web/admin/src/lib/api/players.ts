@@ -2,12 +2,28 @@
 // file, roles, quotas, passwords, sessions and suspensions (GET /v1/admin/accounts…).
 
 import { request } from './client.ts';
+import type { PresenceMode } from './map.ts';
 import type { MuteItem, ReportItem } from './moderation.ts';
 import type { RealmItem } from './realms.ts';
 
 export type Status = 'active' | 'suspended' | 'deleted';
 export type Role = 'admin' | 'host' | 'moderator';
-export type SessionKind = 'game' | 'admin_web';
+
+export const ROLE_NAME: Record<Role, string> = {
+	admin: 'Admin',
+	moderator: 'Moderator',
+	host: 'Realm creator'
+};
+
+/** "Admin · Realm creator"; empty without a role. */
+export function roleNames(roles: readonly Role[]): string {
+	return (['admin', 'moderator', 'host'] as const)
+		.filter((role) => roles.includes(role))
+		.map((role) => ROLE_NAME[role])
+		.join(' · ');
+}
+
+export type SessionKind = 'game' | 'admin_web' | 'account_web';
 
 export interface AccountRef {
 	id: string;
@@ -32,9 +48,6 @@ export interface TimelineItem {
 	details: Record<string, unknown>;
 }
 
-/** Where players play. */
-export type PresenceMode = 'official' | 'realm' | 'invite_host' | 'invite_guest';
-
 /** A player online now (GET /v1/admin/presence): a moderator gets no `invite_*` one. */
 export interface Present {
 	account_id: string;
@@ -54,12 +67,6 @@ export interface ModeTotals {
 	invite_host: number | null;
 	invite_guest: number | null;
 	total: number;
-}
-
-export interface Presence {
-	at: number;
-	players: Present[];
-	totals: ModeTotals;
 }
 
 /** GET /v1/admin/players/summary: the tiles and the right column of the Players page. */
@@ -193,7 +200,6 @@ export interface AccountDetail extends AccountItem {
 
 export const playersApi = {
 	summary: () => request<PlayersSummary>('GET', '/players/summary'),
-	presence: () => request<Presence>('GET', '/presence'),
 	/** The online first, then the newest; `show` is `online`, `staff` or `muted`. */
 	accounts: (query: {
 		q?: string;

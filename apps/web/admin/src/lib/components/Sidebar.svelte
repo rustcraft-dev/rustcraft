@@ -1,14 +1,17 @@
 <!-- The sidebar: the brand, the search (Ctrl K), the pages in their six groups with their dots
      and badges, and at the foot whether the page is live, the hub's build and who is signed in.
      The pages are in src/lib/nav.ts; the badges' numbers are read here, from what the API
-     already gives (the pulse, the inbox of reports, the presence, the invites), and stay empty
-     when unknown. -->
+     already gives (the pulse, the inbox of reports, the presence, the invites, what Ship needs,
+     the timers), and stay empty when unknown. -->
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { api, request, type Pulse } from '#lib/api/index.ts';
 	import { perfApi } from '#lib/api/perf.ts';
+	import { short } from '#lib/api/releases.ts';
+	import { servicesApi } from '#lib/api/services.ts';
+	import { shipApi } from '#lib/api/ship.ts';
 	import { live, onTopics } from '#lib/live.svelte.ts';
 	import { navFor, type NavBadge } from '#lib/nav.ts';
 	import { isAdmin, session } from '#lib/session.svelte.ts';
@@ -41,6 +44,8 @@
 	let invitePlayers = $state<number | null>(null);
 	/** Whether the build the hub runs is marked worse by the telemetry: an admin's only. */
 	let perfWorse = $state(false);
+	let shipNeeds = $state<number | null>(null);
+	let failedTimers = $state<number | null>(null);
 
 	async function loadPulse() {
 		try {
@@ -90,18 +95,41 @@
 		}
 	}
 
+	/** What the pipeline needs of an admin. */
+	async function loadShip() {
+		if (!isAdmin()) return;
+		try {
+			shipNeeds = (await shipApi.ship()).needs_you.length;
+		} catch {
+			shipNeeds = null;
+		}
+	}
+	async function loadTimers() {
+		if (!isAdmin()) return;
+		try {
+			const { timers } = await servicesApi.services();
+			failedTimers = timers.filter((timer) => timer.state === 'failed').length;
+		} catch {
+			failedTimers = null;
+		}
+	}
+
 	onMount(() => {
 		loadPulse();
 		loadPerf();
 		loadReports();
 		loadRealms();
 		loadInvites();
+		loadShip();
+		loadTimers();
 	});
 	onTopics(['pulse', 'network', 'update'], loadPulse);
 	onTopics(['pulse', 'update'], loadPerf);
 	onTopics(['reports'], loadReports);
 	onTopics(['realms'], loadRealms);
 	onTopics(['invites'], loadInvites);
+	onTopics(['pulse', 'update', 'actions'], loadShip);
+	onTopics(['pulse', 'update', 'actions'], loadTimers);
 
 	/** What a badge shows, and whether it is an alert. Empty when there is nothing, or nothing known. */
 	function badge(kind: NavBadge | undefined): { text: string; alert: boolean } | null {
@@ -114,6 +142,10 @@
 				return shown(realmPlayers);
 			case 'moderation':
 				return shown(openReports, true);
+			case 'pipeline':
+				return shown(shipNeeds, true);
+			case 'services':
+				return shown(failedTimers, true);
 			case 'deploys': {
 				const hub = pulse?.hub;
 				if (!hub) return null;
@@ -128,7 +160,7 @@
 			// an alert without a number: the build in service got worse
 			case 'performance':
 				return perfWorse ? { text: '!', alert: true } : null;
-			default:
+			case undefined:
 				return null;
 		}
 	}
@@ -144,10 +176,6 @@
 		services: ' failed timers',
 		performance: ': the build in service is worse'
 	};
-
-	function short(sha: string): string {
-		return /^[0-9a-f]{7,}$/i.test(sha) ? sha.slice(0, 7) : sha;
-	}
 </script>
 
 <aside class="side">

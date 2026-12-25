@@ -5,14 +5,14 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { useRead } from '#lib/reader.svelte.ts';
+	import PeriodChips from '#lib/components/PeriodChips.svelte';
 	import Time from '#lib/components/Time.svelte';
-	import { isoTime } from '#lib/format.ts';
-	import { setQuery } from '#lib/url.ts';
-	import { Chip, LinkButton, PageHeader, Panel, Stat, Table } from '#lib/ui/index.ts';
+	import { plural } from '#lib/format.ts';
+	import { LinkButton, PageHeader, Panel, Stat, Table } from '#lib/ui/index.ts';
 	import {
-		PERIODS,
 		crashHref,
 		daysOf,
+		digestHref,
 		percent,
 		span,
 		telemetryApi,
@@ -38,13 +38,6 @@
 		return crash.realm ?? crash.player ?? crash.installation?.slice(0, 8) ?? '—';
 	}
 
-	function plural(count: number, word: string, many: string): string {
-		return `${count} ${count === 1 ? word : many}`;
-	}
-
-	const digest = $derived(
-		`/v1/admin/telemetry/digest?since=${encodeURIComponent(isoTime(Date.now() / 1000 - days * 86400))}`
-	);
 	/** The runs that ended without a crash; the crashes listed are the latest `limit` at most. */
 	const crashFree = $derived(
 		list && list.runs > 0 ? Math.max(0, list.runs - list.crashes.length) / list.runs : null
@@ -64,21 +57,13 @@
 	subtitle="Every crash the games and the servers sent, grouped by cause. Each report holds the stacks and the end of the log."
 >
 	{#snippet actions()}
-		<LinkButton href={digest} external title="The period in plain text, for an agent">Digest for an agent</LinkButton>
+		<LinkButton href={digestHref(days)} external title="The period in plain text, for an agent">Digest for an agent</LinkButton>
 	{/snippet}
-	<div class="periods" role="group" aria-label="Period">
-		{#each PERIODS as period (period.value)}
-			<Chip
-				color="var(--mode-perf)"
-				pressed={String(days) === period.value}
-				onclick={() => setQuery({ days: period.value === '14' ? null : period.value })}>{period.label}</Chip
-			>
-		{/each}
-	</div>
+	<PeriodChips mode="perf" />
 </PageHeader>
 
 {#if list && !read.error}
-	<div class="stats">
+	<div class="tiles">
 		<Stat label="Crashes" value={list.crashes.length} note={plural(causes.length, 'cause', 'causes')} />
 		<Stat label="Runs reported" value={list.runs} note={plural(players, 'sender', 'senders') + ' crashed'} />
 		<Stat label="Crash-free runs" value={percent(crashFree)} note="of the period" />
@@ -142,17 +127,3 @@
 	{/each}
 {/if}
 </div>
-
-<style>
-	.periods {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-		margin-top: 10px;
-	}
-	.stats {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-		gap: 12px;
-	}
-</style>

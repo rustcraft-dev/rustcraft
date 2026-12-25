@@ -5,17 +5,17 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { LinkButton, PageHeader, Panel, Pill, Table, type Tone } from '#lib/ui/index.ts';
+	import { LinkButton, PageHeader, Panel, Pill, Table } from '#lib/ui/index.ts';
 	import { messageOf } from '#lib/api/index.ts';
 	import { short } from '#lib/api/releases.ts';
 	import { bytes } from '#lib/api/machine.ts';
-	import { forgeApi, type ForgePage, type ForgeRelease } from '#lib/api/forge.ts';
+	import { forgeApi, type ForgePage } from '#lib/api/forge.ts';
 	import ActionButton from '#lib/components/ActionButton.svelte';
-	import { noteBlocks, pickRelease, releaseBefore } from '#lib/forge.ts';
+	import { STATE_TONE, noteBlocks, pickRelease, releaseBefore, restore, withdraw } from '#lib/forge.ts';
 	import { fullTime, sinceNow, when } from '#lib/format.ts';
 	import { onTopics } from '#lib/live.svelte.ts';
 	import { PLATFORMS, sameProtocol, versionLabel } from '#lib/releases.ts';
-	import { requests, useRequests, type ActionAsk } from '#lib/requests.svelte.ts';
+	import { requests, useRequests } from '#lib/requests.svelte.ts';
 
 	let data = $state<ForgePage | null>(null);
 	let error = $state<string | null>(null);
@@ -37,27 +37,6 @@
 	const before = $derived(data && release ? releaseBefore(data.releases, release) : null);
 	const label = $derived(versionLabel(version));
 	const blocks = $derived(release?.notes ? noteBlocks(release.notes) : []);
-
-	const TONE: Record<string, Tone> = { current: 'ok', kept: 'off', withdrawn: 'danger', expiring: 'warn' };
-
-	function ask(target: ForgeRelease): ActionAsk {
-		return target.state === 'withdrawn'
-			? {
-					kind: 'forge.restore',
-					target: target.version,
-					title: `Restore ${label}?`,
-					description: `The CI lists ${label} in the ${target.channel} channel again, in its place by date.`,
-					confirmLabel: 'Restore',
-					destructive: false
-				}
-			: {
-					kind: 'forge.withdraw',
-					target: target.version,
-					title: `Withdraw ${label}?`,
-					description: `The CI writes the ${target.channel} channel again without ${label}. Launchers stop offering it; those that installed it keep it. Restore puts it back.`,
-					confirmLabel: 'Withdraw'
-				};
-	}
 
 	function systemOf(key: string): string {
 		return key.split('-')[0];
@@ -111,11 +90,11 @@
 						: 'kept 14 days'}"
 		>
 			{#snippet actions()}
-				<Pill tone={TONE[release.state] ?? 'off'} size="lg">{release.channel} · {release.state}</Pill>
+				<Pill tone={STATE_TONE[release.state] ?? 'off'} size="lg">{release.channel} · {release.state}</Pill>
 				<ActionButton
 					variant={release.state === 'withdrawn' ? 'plain' : 'destructive'}
 					blocked={requests.blocked(release.state === 'withdrawn' ? 'forge.restore' : 'forge.withdraw')}
-					onclick={() => requests.run(ask(release))}>{release.state === 'withdrawn' ? 'Restore…' : 'Withdraw…'}</ActionButton
+					onclick={() => requests.run(release.state === 'withdrawn' ? restore(release) : withdraw(release))}>{release.state === 'withdrawn' ? 'Restore…' : 'Withdraw…'}</ActionButton
 				>
 			{/snippet}
 		</PageHeader>

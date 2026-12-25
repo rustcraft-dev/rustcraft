@@ -2,6 +2,7 @@
 // Machine › Containers (the table): read from the worlds the hub knows and from the names.
 
 import type { Container, World } from './api/machine.ts';
+import type { ActionAsk } from './requests.svelte.ts';
 import type { Tone } from './ui/modes.ts';
 
 export type ContainerGroup = 'realm' | 'lobby' | 'game' | 'database' | 'hub';
@@ -27,6 +28,17 @@ export const RESTARTABLE: readonly string[] = ['realm-agent'];
 export function restartTarget(container: Container): string | null {
 	// compose names it `<project>-realm-agent-1`
 	return RESTARTABLE.find((id) => container.name.includes(id)) ?? null;
+}
+
+/** The restart of the container `name`, by its id `target`. */
+export function restart(name: string, target: string): ActionAsk {
+	return {
+		kind: 'container.restart',
+		target,
+		title: `Restart ${target}?`,
+		description: `Docker restarts ${name}. The worlds keep running; none starts or stops until it is back, in a few seconds.`,
+		confirmLabel: 'Restart'
+	};
 }
 
 export function kindOf(container: Container, worlds: Map<string, World>): ContainerKind {

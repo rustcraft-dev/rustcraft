@@ -1,7 +1,7 @@
 // Machine › Services (GET /v1/admin/machine/services, admins only): the systemd timers of the
-// VPS, the sites built on it, and the last actions asked from this admin. The shapes are those
-// of the contract of the rework (section 3). The gauges, the containers and the backups stay
-// those of GET /v1/admin/machine (machine.ts).
+// VPS, the sites built on it, and the last actions asked from this admin. hub-samples.ts,
+// written by a test of the hub, holds these types to what it answers. The gauges, the containers
+// and the backups are those of GET /v1/admin/machine (machine.ts).
 
 import { request } from './client.ts';
 import type { Action } from './requests.ts';

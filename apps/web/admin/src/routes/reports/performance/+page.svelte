@@ -12,6 +12,7 @@
 		daysOf,
 		fps,
 		hours,
+		lost,
 		ms,
 		percent,
 		shortName,
@@ -30,20 +31,16 @@
 		])
 	);
 	const [overview, causes, machines] = $derived(read.data ?? [null, null, null]);
-	const culprits = $derived(causes?.culprits ?? []);
+	/** Null when they could not be read. */
+	const culprits = $derived(causes?.culprits ?? null);
 	const gpus = $derived(machines ? new Set(machines.machines.map((machine) => machine.gpu)).size : null);
 
 	const played = $derived(overview?.by_day.filter((day) => day.hours > 0) ?? []);
 	const dayX = $derived(played.map((day) => Date.parse(`${day.day}T00:00:00Z`) / 1000));
 	/** The latest first. */
 	const commits = $derived([...(overview?.by_commit ?? [])].reverse());
-	const top = $derived(culprits.slice(0, 3));
+	const top = $derived(culprits?.slice(0, 3) ?? []);
 	const mostLost = $derived(Math.max(1, ...top.map((culprit) => culprit.lost_ms)));
-
-	/** 12.4 s, 850 ms: the time a cause cost past the frame budget. */
-	function lost(value: number): string {
-		return value >= 1000 ? `${(value / 1000).toFixed(1)} s` : `${Math.round(value)} ms`;
-	}
 
 	function playedText(commit: CommitFigures): string {
 		const today = todayUtc();
@@ -82,7 +79,11 @@
 		<Stat
 			label="Hitches a minute"
 			value={totals.hitches_per_min.toFixed(1)}
-			note={top[0] ? `most from ${top[0].name ? shortName(top[0].name) : culpritLabel(top[0].by)}` : 'none'}
+			note={top[0]
+				? `most from ${top[0].name ? shortName(top[0].name) : culpritLabel(top[0].by)}`
+				: culprits
+					? 'none'
+					: undefined}
 		/>
 		<Stat
 			label="Sending"
@@ -144,7 +145,9 @@
 					Ranked by the time past a 16.7 ms frame, over every player.
 					<a href={resolve('/reports/performance/culprits') + query}>All causes</a>
 				{/snippet}
-				{#if top.length === 0}
+				{#if !culprits}
+					<p class="form-error" role="alert">The causes could not be read.</p>
+				{:else if top.length === 0}
 					<p class="muted">No hitch in this period.</p>
 				{:else}
 					<ol class="causes">

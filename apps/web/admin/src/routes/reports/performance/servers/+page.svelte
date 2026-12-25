@@ -92,7 +92,4 @@
 		gap: 16px;
 		align-items: start;
 	}
-	tr.clickable {
-		cursor: pointer;
-	}
 </style>

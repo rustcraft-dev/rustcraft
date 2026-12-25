@@ -25,7 +25,7 @@
 </script>
 
 {#if jobs.length === 0}
-	<p class="muted waits">GitHub has not started its jobs yet.</p>
+	<p class="muted">GitHub has not started its jobs yet.</p>
 {:else}
 	<ol class="jobs" aria-label="Jobs">
 		{#each jobs as job (job.name)}
@@ -88,16 +88,11 @@
 		background: var(--accent);
 		opacity: 0.55;
 	}
-	[data-phase='skipped'] .took,
-	[data-phase='waits'] .took,
 	.took {
 		color: var(--faint);
 	}
 	[data-phase='failed'] .took {
 		color: var(--danger);
-	}
-	.waits {
-		margin: 0;
 	}
 	@media (max-width: 640px) {
 		.jobs li {

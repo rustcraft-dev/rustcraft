@@ -1,7 +1,7 @@
 // Ship › Pipeline (GET /v1/admin/ship, admins only): the chain from a commit on main to what
 // the players run, in six steps (main, Check, the nightly, the Forge, the VPS, the players), the
-// last commits through it and what needs the admin. The shapes are those of the contract of the
-// rework (rapports/2026-12-14-overhaul/admin-contrat.md, section 1).
+// last commits through it and what needs the admin. hub-samples.ts, written by a test of the
+// hub, holds these types to what it answers.
 //
 // A block the hub could not read (GitHub silent, the Forge unreachable) is `null`, or keeps its
 // last state with `stale: true`: the page shows either way.

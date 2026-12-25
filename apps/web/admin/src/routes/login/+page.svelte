@@ -44,16 +44,11 @@
 			await goto(next(), { replace: true });
 		} catch (failure) {
 			password = '';
-			if (failure instanceof ApiError) {
-				if (failure.code === 'bad_credentials') error = 'Wrong username or password.';
-				else if (failure.code === 'rate_limited')
-					error = failure.retryAfter
-						? `Too many failed attempts. Try again in ${waitFor(failure.retryAfter)}.`
-						: failure.message;
-				else error = failure.message;
-			} else {
-				error = messageOf(failure);
-			}
+			if (failure instanceof ApiError && failure.code === 'bad_credentials')
+				error = 'Wrong username or password.';
+			else if (failure instanceof ApiError && failure.code === 'rate_limited' && failure.retryAfter)
+				error = `Too many failed attempts. Try again in ${waitFor(failure.retryAfter)}.`;
+			else error = messageOf(failure);
 		} finally {
 			busy = false;
 		}

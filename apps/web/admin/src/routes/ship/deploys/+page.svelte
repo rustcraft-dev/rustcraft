@@ -114,15 +114,13 @@
 	]);
 
 	// The chain: tone of each step's dot.
-	const ciTone = $derived<Tone>(
-		chain?.ci.state === 'failure'
-			? 'warn'
-			: chain?.ci.state === 'running'
-				? 'info'
-				: chain?.ci.state === 'success'
-					? 'ok'
-					: 'off'
-	);
+	const runTone: Record<WorkflowRun['state'], Tone> = {
+		success: 'ok',
+		failure: 'warn',
+		running: 'info',
+		other: 'off'
+	};
+	const ciTone = $derived<Tone>(chain?.ci.state ? runTone[chain.ci.state] : 'off');
 	const ciWord: Record<string, string> = {
 		failure: 'Failing',
 		running: 'Running',
@@ -228,12 +226,6 @@
 		return rows.map((row) => ({ ...row, share: (row.seconds ?? 0) / longest }));
 	});
 
-	const runTone: Record<WorkflowRun['state'], Tone> = {
-		success: 'ok',
-		failure: 'warn',
-		running: 'info',
-		other: 'off'
-	};
 	const runWord: Record<WorkflowRun['state'], string> = {
 		success: 'Passed',
 		failure: 'Failing',

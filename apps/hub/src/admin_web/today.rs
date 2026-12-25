@@ -167,7 +167,7 @@ pub(super) async fn today(
                 at,
                 kind: kind.into(),
                 text,
-                href: Some("/releases"),
+                href: Some("/ship/deploys"),
             });
         }
 

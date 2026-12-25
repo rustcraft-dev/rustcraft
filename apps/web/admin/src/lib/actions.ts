@@ -3,7 +3,7 @@
 // test reads it (admin/test/actions.test.ts).
 
 import type { Action, ActionKind } from './api/requests.ts';
-import { releaseWord } from './releases.ts';
+import { versionLabel } from './releases.ts';
 
 /** The kinds the hub hands to GitHub: without its token, it answers them 503. */
 export const GITHUB_KINDS: readonly ActionKind[] = [
@@ -37,7 +37,7 @@ export function confirmWord(kind: ActionKind, target?: string): string | null {
 			return 'cancel';
 		case 'release.start':
 			// the version as it reads: `v0.30`
-			return target ? releaseWord(target) : null;
+			return target ? versionLabel(target) : null;
 		default:
 			return null;
 	}

@@ -253,13 +253,9 @@ async fn the_network_page_lists_the_instances_apart_from_the_hosted_worlds() {
     assert_eq!(page["running"], 2);
     assert_eq!(page["max_running"], hub.state.realms.network_max_running);
 
-    // They are not hosted worlds: not on the Worlds page, nor in their budget
+    // They are not hosted worlds: not on the Worlds page
     let (_, worlds) = admin_call(&hub, "GET", "/v1/admin/realms", Some(&cookie), None).await;
     assert_eq!(worlds["realms"], json!([]));
-    let (_, overview) = admin_call(&hub, "GET", "/v1/admin/overview", Some(&cookie), None).await;
-    assert_eq!(overview["running"], 0);
-    assert_eq!(overview["network_running"], 2);
-    assert_eq!(overview["realms"]["running"], 0);
 
     // An admin stops one as a world
     let (status, _) = admin_call(

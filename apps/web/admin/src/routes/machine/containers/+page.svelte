@@ -6,7 +6,7 @@
 	import { Button, LinkButton, PageHeader, Panel, Table } from '#lib/ui/index.ts';
 	import { Reader } from '#lib/reader.svelte.ts';
 	import { bytes, machineApi, type MachinePage } from '#lib/api/machine.ts';
-	import { kindOf, restartTarget, stateTone, stateWord, upFor } from '#lib/containers.ts';
+	import { kindOf, restart, restartTarget, stateTone, stateWord, upFor } from '#lib/containers.ts';
 	import ActionButton from '#lib/components/ActionButton.svelte';
 	import { onTopics } from '#lib/live.svelte.ts';
 	import { requests, useRequests } from '#lib/requests.svelte.ts';
@@ -25,10 +25,6 @@
 	const rows = $derived(
 		(overview?.containers ?? []).map((container) => ({ container, kind: kindOf(container, worlds) }))
 	);
-
-	function logsOf(name: string): string {
-		return `${resolve('/machine/logs')}?logs=${encodeURIComponent(name)}`;
-	}
 </script>
 
 <svelte:head>
@@ -92,21 +88,14 @@
 									<td class="nowrap">{container.state === 'running' ? upFor(container) : '—'}</td>
 									<td class="actions">
 										<span class="buttons">
-											<LinkButton size="sm" href={logsOf(container.name)} aria-label="Logs of {container.name}"
+											<LinkButton size="sm" href="{resolve('/machine/logs')}?logs={encodeURIComponent(container.name)}" aria-label="Logs of {container.name}"
 												>Logs</LinkButton
 											>
 											{#if target}
 												<ActionButton
 													variant="destructive"
 													blocked={requests.blocked('container.restart')}
-													onclick={() =>
-														requests.run({
-															kind: 'container.restart',
-															target,
-															title: `Restart ${target}?`,
-															description: `Docker restarts ${container.name}. The worlds keep running; none starts or stops until it is back, in a few seconds.`,
-															confirmLabel: 'Restart'
-														})}>Restart…<span class="visually-hidden"> {target}</span></ActionButton
+													onclick={() => requests.run(restart(container.name, target))}>Restart…<span class="visually-hidden"> {target}</span></ActionButton
 												>
 											{/if}
 										</span>

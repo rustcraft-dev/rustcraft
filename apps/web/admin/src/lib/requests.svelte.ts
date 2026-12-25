@@ -1,13 +1,13 @@
 // The actions of Ship and Machine as the pages send them (api/requests.ts): the last ones known,
 // read from GET /v1/admin/machine/services and again on each event of the live topic `actions`,
-// and the one way to send an action, which asks first. A destructive action opens the
-// confirmation where its word is typed; an action that cannot run now (one of its kind under
+// and the one way to send an action. A destructive action opens the confirmation where its word is
+// typed, the others are sent at once; an action that cannot run now (one of its kind under
 // way, GitHub out of reach) is not sent, and its button says why (`blocked`).
 
 import { onMount } from 'svelte';
 import { toast } from '@ui-sdk/svelte/toast';
 import { ApiError, messageOf } from './api/client.ts';
-import { requestsApi, type Action, type ActionKind, type ReleaseParams } from './api/requests.ts';
+import { requestsApi, type Action, type ActionKind, type ActionRequest, type ReleaseParams } from './api/requests.ts';
 import { servicesApi, type ServicesPage } from './api/services.ts';
 import { blockedBy, confirmWord } from './actions.ts';
 import { ask } from './confirm.ts';
@@ -17,11 +17,11 @@ import { session } from './session.svelte.ts';
 export interface ActionAsk {
 	kind: ActionKind;
 	target?: string;
-	/** The question, or for one without a word the toast: `Rebuild the sites?` */
-	title: string;
+	/** The question, for one with a word to type: `Purge the cache?` */
+	title?: string;
 	/** What it does, as the dialog says it. */
-	description: string;
-	/** The button of the dialog: `Rebuild`. */
+	description?: string;
+	/** The button of the dialog, and what the toast names: `Purge the cache`. */
 	confirmLabel: string;
 	/** Only `release.start`'s nightly and summary. */
 	params?: ReleaseParams;
@@ -58,7 +58,7 @@ class Requests {
 		return blockedBy(kind, this.actions, this.github);
 	}
 
-	/** Asks, then sends; resolves true once the hub took the action. */
+	/** Asks for the word of a destructive action, then sends; resolves true once the hub took the action. */
 	async run(action: ActionAsk): Promise<boolean> {
 		const why = this.blocked(action.kind);
 		if (why) {
@@ -69,8 +69,8 @@ class Requests {
 		let sent: boolean;
 		if (word) {
 			sent = await ask({
-				title: action.title,
-				description: action.description,
+				title: action.title ?? action.confirmLabel,
+				description: action.description ?? '',
 				confirmLabel: action.confirmLabel,
 				destructive: action.destructive ?? true,
 				confirmWord: word,
@@ -91,7 +91,7 @@ class Requests {
 
 	/** Sends without asking: for a window that asked itself (New release). Throws the hub's
 	 * refusal. */
-	async send(action: ActionAsk, confirm?: string) {
+	async send(action: ActionRequest, confirm?: string) {
 		try {
 			const answer = await requestsApi.send({
 				kind: action.kind,

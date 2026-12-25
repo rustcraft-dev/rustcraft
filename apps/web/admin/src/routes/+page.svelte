@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { api, messageOf, type Attention, type LobbyState, type Pulse } from '#lib/api/index.ts';
+	import { api, messageOf, type Attention, type Pulse } from '#lib/api/index.ts';
 	import {
 		mapApi,
 		type Metrics,
@@ -10,13 +10,15 @@
 		type PresenceMode,
 		type TodayLine
 	} from '#lib/api/map.ts';
+	import { LOBBY_LABEL, LOBBY_TONE } from '#lib/api/official.ts';
 	import { short } from '#lib/api/releases.ts';
 	import { Button, PageHeader, Pill, Sparkline, type Tone } from '#lib/ui/index.ts';
 	import { fullTime, plural, when } from '#lib/format.ts';
+	import { adminHref, isExternal } from '#lib/links.ts';
 	import { onTopics } from '#lib/live.svelte.ts';
 	import { useCommands } from '#lib/palette.svelte.ts';
 	import { isAdmin } from '#lib/session.svelte.ts';
-	import { METRIC_LABEL, perfApi, shortCommit, type PerfHealth } from '#lib/api/perf.ts';
+	import { METRIC_LABEL, perfApi, type PerfHealth } from '#lib/api/perf.ts';
 
 	let pulse = $state<Pulse | null>(null);
 	let presence = $state<Presence | null>(null);
@@ -75,41 +77,6 @@
 	});
 	onTopics(['pulse', 'network', 'realms', 'invites', 'accounts', 'update'], load);
 
-	/** The pages of this admin an attention item may lead to, by the path the hub gives (the
-	 * names before the rework of the admin, which the hub still uses for some). */
-	const pages: Record<string, string> = {
-		'/': resolve('/'),
-		'/network': resolve('/official'),
-		'/official': resolve('/official'),
-		'/accounts': resolve('/moderation'),
-		'/moderation': resolve('/moderation'),
-		'/players': resolve('/players'),
-		'/worlds': resolve('/realms'),
-		'/realms': resolve('/realms'),
-		'/invites': resolve('/invites'),
-		'/machine': resolve('/machine'),
-		'/releases': resolve('/ship/deploys'),
-		'/ship': resolve('/ship'),
-		'/ship/forge': resolve('/ship/releases'),
-		'/ship/releases': resolve('/ship/releases'),
-		'/ship/deploys': resolve('/ship/deploys'),
-		'/machine/containers': resolve('/machine/containers'),
-		'/machine/logs': resolve('/machine/logs'),
-		'/audit': resolve('/audit'),
-		'/log': resolve('/audit'),
-		'/insight/audit': resolve('/audit'),
-		'/performance': resolve('/reports/performance'),
-		'/insight/performance': resolve('/reports/performance'),
-		'/reports/performance': resolve('/reports/performance'),
-		'/reports/crashes': resolve('/reports/crashes'),
-		'/reports/claude': resolve('/reports/claude'),
-		'/reports/senders': resolve('/reports/senders')
-	};
-	/** The pages the hub may link to that a moderator cannot open. */
-	const ADMIN_ONLY = ['/realms', '/invites', '/releases', '/ship', '/machine', '/performance', '/insight/performance', '/reports'];
-	function adminOnly(href: string): boolean {
-		return ADMIN_ONLY.some((path) => href === path || href.startsWith(`${path}/`));
-	}
 	/** Where each kind of attention is, as its label says. */
 	const where: Record<string, string> = {
 		ci_failed: 'Pipeline',
@@ -136,8 +103,8 @@
 				severity: 'warning',
 				kind: 'perf_worse',
 				title: worst
-					? `Build ${shortCommit(build.commit)} is ${Math.round(worst.worse * 100)} % worse on ${METRIC_LABEL[worst.metric]}`
-					: `Build ${shortCommit(build.commit)} is worse`,
+					? `Build ${short(build.commit)} is ${Math.round(worst.worse * 100)} % worse on ${METRIC_LABEL[worst.metric]}`
+					: `Build ${short(build.commit)} is worse`,
 				detail: cause
 					? `Most of it from ${cause.name} hitches, on ${cause.gpus} of ${plural(cause.of_gpus, 'GPU')}.${build.running ? '' : ' It is not the build the hub runs.'}`
 					: build.running
@@ -150,20 +117,9 @@
 		return items;
 	});
 
-	function external(href: string): boolean {
-		return /^https?:\/\//.test(href);
-	}
-
-	function internal(href: string): string {
-		const at = href.indexOf('?');
-		const path = at < 0 ? href : href.slice(0, at);
-		const query = at < 0 ? '' : href.slice(at);
-		return (pages[path] ?? resolve('/')) + query;
-	}
-
 	function follow(item: Attention) {
-		if (external(item.href)) window.open(item.href, '_blank', 'noopener');
-		else goto(internal(item.href));
+		if (isExternal(item.href)) window.open(item.href, '_blank', 'noopener');
+		else goto(adminHref(item.href));
 	}
 
 	useCommands('map', () => [
@@ -183,13 +139,6 @@
 		notice: 'Notice'
 	};
 
-	const lobbyLabel: Record<LobbyState, string> = {
-		asleep: 'Lobby asleep',
-		starting: 'Lobby starting',
-		open: 'Lobby open'
-	};
-	const lobbyTone: Record<LobbyState, Tone> = { asleep: 'off', starting: 'info', open: 'ok' };
-
 	const modeColor: Record<PresenceMode, string> = {
 		official: 'var(--mode-official)',
 		realm: 'var(--mode-realms)',
@@ -206,9 +155,6 @@
 		if (minutes < 60) return `${minutes} min`;
 		return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`;
 	}
-
-	/** "20:31" today, "Tue 21:15" within the week (`format.ts`). */
-	const at = (seconds: number) => when(seconds);
 
 	// Online now
 	const totals = $derived(presence?.totals ?? null);
@@ -231,7 +177,7 @@
 		const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / Math.max(values.length, 1);
 		const [before, after] = [mean(curve.slice(0, half)), mean(curve.slice(half))];
 		const trend = after > before * 1.2 ? 'rising' : after < before * 0.8 ? 'falling' : 'steady';
-		return `Players online over the last 24 hours, ${trend}${metrics?.peak ? `, peak ${metrics.peak.players} at ${at(metrics.peak.at)}` : ''}`;
+		return `Players online over the last 24 hours, ${trend}${metrics?.peak ? `, peak ${metrics.peak.players} at ${when(metrics.peak.at)}` : ''}`;
 	});
 
 	// Friend invites
@@ -343,7 +289,7 @@
 			items.push({
 				label: 'Backup',
 				value: machine.last_backup
-					? `${at(machine.last_backup)}, ${machine.backups_kept} kept`
+					? `${when(machine.last_backup)}, ${machine.backups_kept} kept`
 					: 'none yet',
 				tone:
 					machine.last_backup && now - machine.last_backup < 36 * 3600 ? 'ok' : 'warn'
@@ -400,7 +346,7 @@
 				<div class="curve-label">
 					Last 24 hours{#if metrics?.peak}&nbsp;· peak {metrics.peak.players} at
 						<time datetime={new Date(metrics.peak.at * 1000).toISOString()} title={fullTime(metrics.peak.at)}
-							>{at(metrics.peak.at)}</time
+							>{when(metrics.peak.at)}</time
 						>{/if}
 				</div>
 				{#if curve.length > 1}
@@ -451,7 +397,7 @@
 					<a class="tile" href={resolve('/official')}>
 						<div class="tile-head">
 							<span class="tile-title">Official server</span>
-							<Pill tone={lobbyTone[network.lobby]}>{lobbyLabel[network.lobby]}</Pill>
+							<Pill tone={LOBBY_TONE[network.lobby]}>Lobby {LOBBY_LABEL[network.lobby].toLowerCase()}</Pill>
 						</div>
 						<div class="figures">
 							<div><div class="figure">{network.players}</div><div class="figure-label">players</div></div>
@@ -519,10 +465,10 @@
 							</div>
 							<div class="attention-title">{item.title}</div>
 							{#if item.detail}<div class="muted small">{item.detail}</div>{/if}
-							{#if external(item.href)}
+							{#if isExternal(item.href)}
 								<a class="go" href={item.href} target="_blank" rel="noopener noreferrer">{item.action} ↗</a>
 							{:else}
-								<a class="go" href={internal(item.href)}>{item.action}</a>
+								<a class="go" href={adminHref(item.href)}>{item.action}</a>
 							{/if}
 						</div>
 					{/each}
@@ -558,9 +504,9 @@
 					<ul class="day">
 						{#each dayLines as line, index (index)}
 							<li>
-								<time class="day-at" datetime={new Date(line.at * 1000).toISOString()} title={fullTime(line.at)}>{at(line.at)}</time>
-								{#if line.href && (isAdmin() || !adminOnly(line.href))}
-									<a class="day-text" href={internal(line.href)}>{line.text}</a>
+								<time class="day-at" datetime={new Date(line.at * 1000).toISOString()} title={fullTime(line.at)}>{when(line.at)}</time>
+								{#if line.href}
+									<a class="day-text" href={adminHref(line.href)}>{line.text}</a>
 								{:else}
 									<span class="day-text">{line.text}</span>
 								{/if}
@@ -772,12 +718,6 @@
 		padding: 16px;
 		background: var(--surface);
 		border: 2px solid var(--line);
-	}
-	.column h2 {
-		margin: 0;
-		font-family: var(--display);
-		font-size: 16px;
-		font-weight: 600;
 	}
 	.count {
 		color: var(--muted);

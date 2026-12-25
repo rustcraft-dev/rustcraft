@@ -566,7 +566,7 @@ async fn revoking_the_role_ends_access_at_once() {
     admin::revoke(&hub.state.db, "Alex", RoleArg::Admin)
         .await
         .unwrap();
-    let response = get(&hub, "/v1/admin/overview", &cookie).await;
+    let response = get(&hub, "/v1/admin/machine", &cookie).await;
     let status = response.status();
     let body = body(response).await;
     assert_eq!(status, 403);
@@ -574,7 +574,7 @@ async fn revoking_the_role_ends_access_at_once() {
     admin::grant(&hub.state.db, "Alex", RoleArg::Admin, None)
         .await
         .unwrap();
-    assert_eq!(get(&hub, "/v1/admin/overview", &cookie).await.status(), 200);
+    assert_eq!(get(&hub, "/v1/admin/machine", &cookie).await.status(), 200);
 }
 
 /// Checks that the last audit row is `action` on `account`, by the admin, and returns its details.
@@ -1147,6 +1147,8 @@ async fn the_lists_page_within_their_bounds() {
     assert_eq!(page["accounts"][0]["username"], "Sam_2");
     let page = body(get(&hub, "/v1/admin/accounts?q=SAM", &cookie).await).await;
     assert_eq!(page["total"], 2);
+    // the whole name comes first, though Sam_2 is newer
+    assert_eq!(page["accounts"][0]["username"], "Sam");
     // `_` is a character, not a wildcard.
     let page = body(get(&hub, "/v1/admin/accounts?q=m_", &cookie).await).await;
     assert_eq!(page["total"], 1);
@@ -1233,7 +1235,7 @@ async fn the_lists_page_within_their_bounds() {
 }
 
 #[tokio::test]
-async fn the_overview_detail_and_worlds_show_the_hub() {
+async fn the_detail_and_worlds_show_the_hub() {
     let hub = TestHub::start().await;
     let db = &hub.state.db;
     let alex = new_admin(&hub, "Alex").await;
@@ -1279,25 +1281,6 @@ async fn the_overview_detail_and_worlds_show_the_hub() {
         .status(),
         204
     );
-    let _ = log_in(&hub, "Robin", "a wrong password here").await;
-
-    let overview = body(get(&hub, "/v1/admin/overview", &cookie).await).await;
-    assert_eq!(
-        overview["accounts"],
-        json!({"active": 2, "suspended": 1, "deleted": 0})
-    );
-    assert_eq!(overview["admins"], 1);
-    assert_eq!(overview["hosts"], 1);
-    // Alex and Robin's sign-ups; Sam's ended with the suspension.
-    assert_eq!(overview["sessions"], json!({"game": 2, "admin_web": 1}));
-    assert_eq!(overview["signups"], json!({"last_24h": 3, "last_7d": 3}));
-    assert_eq!(overview["failed_logins_24h"], 1);
-    assert_eq!(
-        overview["realms"],
-        json!({"stopped": 0, "starting": 1, "running": 0, "stopping": 0, "failed": 0, "archived": 1})
-    );
-    assert_eq!(overview["max_running"], common::MAX_RUNNING);
-    assert!(overview["running"].as_i64().unwrap() >= 1);
 
     let list = body(get(&hub, "/v1/admin/realms", &cookie).await).await;
     let list = list["realms"].as_array().unwrap();

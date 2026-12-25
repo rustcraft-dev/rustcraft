@@ -16,13 +16,13 @@
 	import {
 		api,
 		messageOf,
+		roleNames,
 		type AccountItem,
 		type Case,
 		type Present,
-		type PresenceMode,
-		type PlayersSummary,
-		type Role
+		type PlayersSummary
 	} from '#lib/api/index.ts';
+	import { mapApi, type PresenceMode } from '#lib/api/map.ts';
 	import { playersApi } from '#lib/api/players.ts';
 	import Time from '#lib/components/Time.svelte';
 	import { monthYear, plural } from '#lib/format.ts';
@@ -100,7 +100,7 @@
 			(next) => (summary = next),
 			() => {}
 		);
-		playersApi.presence().then(
+		mapApi.presence().then(
 			(next) => (where = new Map(next.players.map((present) => [present.account_id, present]))),
 			() => {}
 		);
@@ -144,17 +144,6 @@
 		return `since ${monthYear(created)}`;
 	}
 
-	const roleName: Record<Role, string> = {
-		admin: 'Admin',
-		moderator: 'Moderator',
-		host: 'Realm creator'
-	};
-	const roleOrder: Role[] = ['admin', 'moderator', 'host'];
-	function rights(account: AccountItem): string {
-		const names = roleOrder.filter((role) => account.roles.includes(role)).map((role) => roleName[role]);
-		return names.length ? names.join(' · ') : 'none';
-	}
-
 	function realms(account: AccountItem): string {
 		if (account.roles.includes('host')) return `${account.realms_owned} of ${account.realm_quota}`;
 		return String(account.realms_owned);
@@ -168,10 +157,6 @@
 			summary !== null &&
 			protocol < summary.versions.current
 		);
-	}
-
-	function count(id: FilterId): number | undefined {
-		return summary?.filters[id];
 	}
 
 	/** "5 on the official server, 2 in realms, 5 with friends". */
@@ -254,7 +239,7 @@
 						<Chip
 							pressed={shown === item.id}
 							color="var(--info-dot)"
-							count={count(item.id)}
+							count={summary?.filters[item.id]}
 							onclick={() => pick(item.id)}>{item.label}</Chip
 						>
 					{/each}
@@ -294,7 +279,7 @@
 										>
 									{/if}
 								</td>
-								<td class:muted={account.roles.length === 0}>{rights(account)}</td>
+								<td class:muted={account.roles.length === 0}>{roleNames(account.roles) || 'none'}</td>
 								<td class="num">{realms(account)}</td>
 								<td>
 									{#if account.status !== 'active'}

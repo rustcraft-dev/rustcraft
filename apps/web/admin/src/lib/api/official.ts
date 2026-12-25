@@ -3,6 +3,7 @@
 
 import { request } from './client.ts';
 import type { RealmState } from './realms.ts';
+import type { Tone } from '../ui/modes.ts';
 
 export type NetworkKind = 'lobby' | 'game';
 export type NetworkPhase = 'waiting' | 'playing' | 'ending';
@@ -22,6 +23,21 @@ export interface InstanceItem {
 }
 
 export type LobbyCardState = 'asleep' | 'starting' | 'open' | 'stopping' | 'failed';
+
+export const LOBBY_LABEL: Record<LobbyCardState, string> = {
+	asleep: 'Asleep',
+	starting: 'Starting',
+	open: 'Open',
+	stopping: 'Stopping',
+	failed: 'Failed'
+};
+export const LOBBY_TONE: Record<LobbyCardState, Tone> = {
+	asleep: 'off',
+	starting: 'info',
+	open: 'ok',
+	stopping: 'warn',
+	failed: 'danger'
+};
 
 export interface Rewards {
 	participation?: number;
@@ -57,7 +73,6 @@ export interface NetworkConfig {
 }
 
 export interface GameItem extends GameConfig {
-	rewards: Rewards;
 	rounds_week: number;
 	/** Humans only. */
 	players: number;
@@ -193,20 +208,15 @@ export interface Economy {
 }
 
 export const networkApi = {
-	/** The lobby and game instances, running ones only unless `all`. */
-	instances: (all = false) =>
+	/** The lobby and game instances that run. */
+	instances: () =>
 		request<{
 			instances: InstanceItem[];
 			running: number;
 			max_running: number;
 			/** Bytes of each instance's container, by id: an admin's, with the probe. */
 			memory: Record<string, number>;
-		}>(
-			'GET',
-			'/network',
-			undefined,
-			{ all: all ? 'true' : undefined }
-		),
+		}>('GET', '/network'),
 	overview: () => request<NetworkOverview>('GET', '/network/overview'),
 	wake: () => request<{ started: boolean; realm_id: string | null }>('POST', '/network/lobby/wake'),
 	/** Stops the lobby now; with players in it only when `force`. */
@@ -250,18 +260,6 @@ export function minutesSeconds(seconds: number): string {
 	const whole = Math.round(seconds);
 	return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
-
-/** "3 min 10", "45 s", "1 h 05". */
-export function waitText(seconds: number): string {
-	const whole = Math.round(seconds);
-	if (whole < 60) return `${whole} s`;
-	const minutes = Math.floor(whole / 60);
-	if (minutes < 60) return `${minutes} min ${String(whole % 60).padStart(2, '0')}`;
-	return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`;
-}
-
-// The admin's times are written in one place.
-export { clock, shortDay } from '../format.ts';
 
 /** The coins of a game's rewards, short: "2 + 10 win". */
 export function rewardText(rewards: Rewards): string {

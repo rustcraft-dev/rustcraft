@@ -128,7 +128,7 @@
 	</PageHeader>
 
 	{#if reader.error}
-		<p class="error" role="alert">{reader.error}</p>
+		<p class="form-error" role="alert">{reader.error}</p>
 	{/if}
 
 	{#if data}
@@ -251,12 +251,7 @@
 
 <style>
 	.page {
-		display: flex;
-		flex-direction: column;
 		gap: 16px;
-	}
-	.error {
-		color: var(--danger);
 	}
 	.off {
 		display: flex;

@@ -31,7 +31,9 @@
 					error = null;
 				}
 			},
-			(failure) => (error = messageOf(failure))
+			(failure) => {
+				if (current === id) error = messageOf(failure);
+			}
 		);
 	});
 

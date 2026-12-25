@@ -10,7 +10,6 @@
 	import {
 		claudeApi,
 		dollars,
-		duration,
 		elapsed,
 		hotLine,
 		imageHref,
@@ -21,6 +20,7 @@
 		signalLabel,
 		type ClaudeRequestPage
 	} from '#lib/claude.ts';
+	import { waitText } from '#lib/format.ts';
 	import { Button, Facts, LinkButton, PageHeader, Panel, Pill, Table, type Fact } from '#lib/ui/index.ts';
 
 	const id = $derived(Number(page.params.id));
@@ -51,7 +51,7 @@
 		if (!request) return [];
 		const session = request.session;
 		return [
-			{ label: 'Time', value: duration(request.duration_ms) },
+			{ label: 'Time', value: waitText(request.duration_ms / 1000) },
 			{ label: 'Cost', value: dollars(request.cost_usd) },
 			{ label: 'Turns of Claude', value: String(request.turns) },
 			{ label: 'Model', value: request.model || '—' },

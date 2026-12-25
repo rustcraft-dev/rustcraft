@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { Button } from '@ui-sdk/svelte/button';
@@ -12,7 +12,6 @@
 		DialogTitle
 	} from '@ui-sdk/svelte/dialog';
 	import { Field, FieldDescription, FieldError, FieldLabel } from '@ui-sdk/svelte/field';
-	import { Input } from '@ui-sdk/svelte/input';
 	import {
 		NumberInput,
 		NumberInputControl,
@@ -25,18 +24,18 @@
 		api,
 		ApiError,
 		messageOf,
+		roleNames,
 		type AccountDetail,
 		type PlayerFile,
-		type ReportItem
+		type SessionKind
 	} from '#lib/api/index.ts';
 	import { ask } from '#lib/confirm.ts';
 	import ActionButton from '#lib/components/ActionButton.svelte';
-	import Badge from '#lib/components/Badge.svelte';
 	import ChatExtract from '#lib/components/ChatExtract.svelte';
 	import SanctionDialog from '#lib/components/SanctionDialog.svelte';
 	import RealmStateBadge from '#lib/components/RealmStateBadge.svelte';
 	import Time from '#lib/components/Time.svelte';
-	import { day, detailPairs, fullTime, place, plural } from '#lib/format.ts';
+	import { day, detailPairs, fullTime, place, plural, staffName } from '#lib/format.ts';
 	import { onTopics } from '#lib/live.svelte.ts';
 	import { useCommands } from '#lib/palette.svelte.ts';
 	import { isAdmin, session } from '#lib/session.svelte.ts';
@@ -44,7 +43,6 @@
 	import { setQuery } from '#lib/url.ts';
 	import { duration } from '#lib/api/machine.ts';
 	import { perfApi, type PlayerGame } from '#lib/api/perf.ts';
-	import type { Role } from '#lib/api/index.ts';
 	import { LinkButton, ModeDot, Panel, Pill, Stat, type Mode } from '#lib/ui/index.ts';
 
 	const id = $derived(page.params.id ?? '');
@@ -74,11 +72,10 @@
 					},
 					() => {}
 				);
+			if (!quotaChanged) quota = next.realm_quota;
 			account = next;
 			file = nextFile;
-			quota = next.realm_quota;
 			error = null;
-			openAsked();
 		} catch (failure) {
 			if (!alive || wanted !== id) return;
 			if (failure instanceof ApiError && failure.status === 404) missing = true;
@@ -91,6 +88,7 @@
 		account = null;
 		file = null;
 		game = null;
+		quota = null;
 		missing = false;
 		error = null;
 		load();
@@ -221,38 +219,6 @@
 
 	// Suspension
 
-	let suspendOpen = $state(false);
-	let reason = $state('');
-	let typedName = $state('');
-	let suspendError = $state<string | null>(null);
-	const nameTyped = $derived(
-		account !== null && typedName.trim().toLowerCase() === account.username.toLowerCase()
-	);
-
-	function openSuspend() {
-		reason = '';
-		typedName = '';
-		suspendError = null;
-		suspendOpen = true;
-	}
-
-	async function suspend(event: SubmitEvent) {
-		event.preventDefault();
-		if (!account || !nameTyped) return;
-		suspendError = null;
-		try {
-			await api.suspend(account.id, reason.trim());
-			suspendOpen = false;
-			reason = '';
-			toast.success(`${account.username} is suspended.`, {
-				description: 'Their sessions ended and their certificates were revoked.'
-			});
-			await load();
-		} catch (failure) {
-			suspendError = messageOf(failure);
-		}
-	}
-
 	async function unsuspend() {
 		if (!account) return;
 		try {
@@ -315,20 +281,23 @@
 
 	// Sanctions
 
-	let sanctionKind = $state<'warn' | 'mute'>('warn');
+	let sanctionKind = $state<'warn' | 'mute' | 'suspend'>('warn');
 	let sanctionOpen = $state(false);
 
-	function sanction(kind: 'warn' | 'mute') {
+	function sanction(kind: 'warn' | 'mute' | 'suspend') {
 		sanctionKind = kind;
 		sanctionOpen = true;
 	}
 
-	/** `?act=mute`, from the palette: the mute dialog opens once the file is read. */
-	function openAsked() {
-		if (page.url.searchParams.get('act') !== 'mute') return;
-		setQuery({ act: null });
-		if (!sanctionBlocked && !file?.mute) sanction('mute');
-	}
+	// `?act=mute`, from the palette, on this file or another: the mute dialog opens once the file
+	// is read
+	$effect(() => {
+		if (!file || page.url.searchParams.get('act') !== 'mute') return;
+		untrack(() => {
+			setQuery({ act: null });
+			if (!sanctionBlocked && !file?.mute) sanction('mute');
+		});
+	});
 
 	async function unmute() {
 		if (!account) return;
@@ -375,27 +344,9 @@
 		'network_report_resolved'
 	]);
 
-	function reportOther(report: ReportItem, received: boolean) {
-		return received ? report.reporter : report.reported;
-	}
-
 	// The head of the file and its panels
 
-	const roleName: Record<Role, string> = {
-		admin: 'Admin',
-		moderator: 'Moderator',
-		host: 'Realm creator'
-	};
-
-	/** "Admin · Realm creator", or "no rights". */
-	const rightsLine = $derived.by(() => {
-		const roles = (['admin', 'moderator', 'host'] as Role[]).filter((role) =>
-			account?.roles.includes(role)
-		);
-		return roles.length ? roles.map((role) => roleName[role]).join(' · ') : 'no rights';
-	});
-
-	const nowSecs = $derived(Date.now() / 1000);
+	const rightsLine = $derived(roleNames(account?.roles ?? []) || 'no rights');
 
 	/** "In the lobby of the official server, for 31 min", from the presence. */
 	const whereNow = $derived.by((): { mode: Mode; text: string } | null => {
@@ -411,7 +362,7 @@
 					: `On the official server: ${now.place}`;
 		else if (now.mode === 'realm') text = `In the ${now.place.replace(/^Realm /, 'realm ')}`;
 		else text = now.place;
-		if (now.since) text += `, for ${duration(Math.max(60, nowSecs - now.since))}`;
+		if (now.since) text += `, for ${duration(Math.max(60, Date.now() / 1000 - now.since))}`;
 		return { mode, text };
 	});
 
@@ -432,10 +383,8 @@
 				label: 'Realms',
 				secs: time.realm,
 				note:
-					(account?.realms.filter((realm) => realm.state !== 'archived').length ?? 0) +
-						file.member_of.length >
-					0
-						? `owns ${account?.realms.filter((realm) => realm.state !== 'archived').length ?? 0}, member of ${file.member_of.length}`
+					(account?.realms_owned ?? 0) + file.member_of.length > 0
+						? `owns ${account?.realms_owned ?? 0}, member of ${file.member_of.length}`
 						: 'member of no realm'
 			}
 		];
@@ -480,6 +429,8 @@
 	}
 
 	const gameSessions = $derived(account?.sessions.filter((item) => item.kind === 'game') ?? []);
+	const sessionsOf = (kind: SessionKind) => account?.sessions.filter((item) => item.kind === kind).length ?? 0;
+	const SESSION_KIND: Record<SessionKind, string> = { game: 'game', admin_web: 'web admin', account_web: 'site' };
 	const lastDevice = $derived(gameSessions[0] ?? null);
 
 	// What changes the account asks first, as the buttons do.
@@ -494,7 +445,7 @@
 			else commands.push({ id: 'account:mute', label: `Mute ${group}`, group, run: () => sanction('mute') });
 			if (account.status === 'suspended')
 				commands.push({ id: 'account:unsuspend', label: 'Unsuspend', group, run: unsuspend });
-			else commands.push({ id: 'account:suspend', label: `Suspend ${group}…`, group, run: openSuspend });
+			else commands.push({ id: 'account:suspend', label: `Suspend ${group}…`, group, run: () => sanction('suspend') });
 			if (openReports > 0)
 				commands.push({ id: 'account:dismiss', label: 'Dismiss the open reports', group, run: dismissReports });
 		}
@@ -556,7 +507,7 @@
 				{#if account.status === 'suspended'}
 					<ActionButton variant="solid" blocked={sanctionBlocked} onclick={unsuspend}>Unsuspend</ActionButton>
 				{:else}
-					<ActionButton variant="destructive" blocked={sanctionBlocked} onclick={openSuspend}
+					<ActionButton variant="destructive" blocked={sanctionBlocked} onclick={() => sanction('suspend')}
 						>Suspend…</ActionButton
 					>
 				{/if}
@@ -687,7 +638,7 @@
 										<span class="what">
 											{eventText(item)}
 											{#if item.kind === 'audit'}
-												<span class="faint">· {item.actor}</span>
+												<span class="faint">· {staffName(item.actor)}</span>
 												{#each detailPairs(item.details) as [key, value] (key)}
 													<span class="pair"><span class="faint">{key}:</span> {value}</span>
 												{/each}
@@ -723,7 +674,7 @@
 						<p>
 							{#if file.mute}
 								Muted {#if file.mute.expires_at}until <Time at={file.mute.expires_at} exact />{:else}until unmuted{/if}
-								by {file.mute.muted_by}{#if file.mute.reason}: “{file.mute.reason}”{/if}.
+								by {staffName(file.mute.muted_by)}{#if file.mute.reason}: “{file.mute.reason}”{/if}.
 							{:else}
 								Not muted.
 							{/if}
@@ -733,7 +684,7 @@
 							<ul class="warnings" aria-label="Warnings">
 								{#each file.warnings as warning (warning.id)}
 									<li>
-										Warned by {warning.warned_by}, <Time at={warning.created_at} />: “{warning.reason}”.
+										Warned by {staffName(warning.warned_by)}, <Time at={warning.created_at} />: “{warning.reason}”.
 										<span class="muted"
 											>{#if warning.delivered_at}Seen <Time at={warning.delivered_at} />.{:else}Not seen yet.{/if}</span
 										>
@@ -749,14 +700,14 @@
 									<summary>{side.received ? 'Reports about them' : 'Reports they sent'} ({side.list.length})</summary>
 									<ol class="report-list">
 										{#each side.list as report (report.id)}
-											{@const other = reportOther(report, side.received)}
+											{@const other = side.received ? report.reporter : report.reported}
 											<li>
 												<p>
 													{side.received ? 'By' : 'About'}
 													<a href={resolve('/players/[id]', { id: other.id })}>{other.username}</a>: “{report.reason}”
 													<span class="muted">· {place(report.place)} · <Time at={report.created_at} /></span>
-													{#if report.resolved_at === null}<Badge tone="warn">open</Badge>{:else}<span class="faint"
-															>· dismissed by {report.resolved_by}</span
+													{#if report.resolved_at === null}<Pill tone="warn">Open</Pill>{:else}<span class="faint"
+															>· dismissed by {report.resolved_by && staffName(report.resolved_by)}</span
 														>{/if}
 												</p>
 												{#if report.has_chat}
@@ -798,8 +749,8 @@
 						<div>
 							<dt>Blocked by</dt>
 							<dd>
-								{#if friends.blocked_by === 0}nobody{:else}<Badge tone={friends.blocked_by >= 3 ? 'warn' : undefined}
-										>{plural(friends.blocked_by, 'account')}</Badge
+								{#if friends.blocked_by === 0}nobody{:else}<Pill tone={friends.blocked_by >= 3 ? 'warn' : undefined}
+										>{plural(friends.blocked_by, 'Account')}</Pill
 									>{/if}
 							</dd>
 						</div>
@@ -841,7 +792,7 @@
 							<dt>Sessions</dt>
 							<dd>
 								{#if account.sessions_total === 0}none{:else}{account.sessions_total}: {gameSessions.length} in the
-									game, {account.sessions.length - gameSessions.length} in this admin{/if}
+									game, {sessionsOf('account_web')} on the site, {sessionsOf('admin_web')} in this admin{/if}
 							</dd>
 						</div>
 						<div>
@@ -891,7 +842,7 @@
 									<tbody>
 										{#each account.sessions as item (item.id)}
 											<tr>
-												<td>{item.kind === 'admin_web' ? 'web admin' : 'game'}</td>
+												<td>{SESSION_KIND[item.kind]}</td>
 												<td>{item.device_name ?? '—'}</td>
 												<td class="nowrap"><Time at={item.last_used_at} /></td>
 												<td class="nowrap"><Time at={item.expires_at} /></td>
@@ -922,7 +873,7 @@
 					<p>
 						{account.roles.length === 0 ? 'No right.' : `${rightsLine}.`}
 						{#if isHost}May own {plural(account.realm_quota, 'realm')}{:else}Cannot create a realm{/if}, owns
-						{account.realms.filter((realm) => realm.state !== 'archived').length}{#if archivedWorlds > 0}
+						{account.realms_owned}{#if archivedWorlds > 0}
 							(and {archivedWorlds} archived){/if}, member of {#if file && file.member_of.length > 0}{#each file.member_of as realm, index (realm.id)}{index > 0 ? ', ' : ''}{realm.name}
 								<span class="faint">({realm.role} · {realm.owner})</span>{/each}{:else}none{/if}.
 					</p>
@@ -1023,7 +974,8 @@
 			bind:open={sanctionOpen}
 			kind={sanctionKind}
 			account={{ id: account.id, username: account.username }}
-			{openReports}
+			openReports={sanctionKind === 'suspend' ? 0 : openReports}
+			confirmName={sanctionKind === 'suspend'}
 			ondone={load}
 		/>
 
@@ -1055,42 +1007,6 @@
 			</DialogContent>
 		</Dialog>
 
-		<!-- Suspend, with a reason -->
-		<Dialog bind:open={suspendOpen}>
-			<DialogBackdrop />
-			<DialogContent>
-				<div class="stack-tight">
-					<DialogTitle>Suspend {account.username}?</DialogTitle>
-					<DialogDescription>
-						{account.username} is logged out everywhere, their certificates are revoked, and they cannot log
-						in until you unsuspend them. They see the reason when they try.
-					</DialogDescription>
-				</div>
-				<form class="stack" onsubmit={suspend}>
-					<Field invalid={suspendError ? true : undefined}>
-						<FieldLabel>Reason</FieldLabel>
-						<Input
-							bind:value={reason}
-							required
-							maxlength={200}
-							autocomplete="off"
-							onValueChange={() => (suspendError = null)}
-						/>
-						<FieldDescription>Up to 200 characters. {200 - reason.length} left.</FieldDescription>
-						<FieldError match="valueMissing">Give a reason.</FieldError>
-						{#if suspendError}<FieldError match>{suspendError}</FieldError>{/if}
-					</Field>
-					<Field>
-						<FieldLabel>Type {account.username} to confirm</FieldLabel>
-						<Input bind:value={typedName} required autocomplete="off" spellcheck={false} />
-					</Field>
-					<div class="dialog-actions">
-						<DialogClose>Cancel</DialogClose>
-						<Button type="submit" data-variant="destructive" disabled={!nameTyped}>Suspend</Button>
-					</div>
-				</form>
-			</DialogContent>
-		</Dialog>
 	{/if}
 </div>
 

@@ -1,8 +1,5 @@
-// The old address of this page, before the rework of the admin: it moved to /official.
-import { redirect } from '@sveltejs/kit';
-import { resolve } from '$app/paths';
+// An old address of the admin (src/lib/moved.ts): it redirects to where its page is now.
+import { redirectMoved } from '#lib/redirect.ts';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = ({ url }) => {
-	redirect(308, resolve('/official') + url.search);
-};
+export const load: PageLoad = ({ url }) => redirectMoved(url);

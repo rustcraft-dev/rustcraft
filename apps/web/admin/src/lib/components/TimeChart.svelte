@@ -33,6 +33,7 @@
 	import uPlot from 'uplot';
 	import 'uplot/dist/uPlot.min.css';
 	import { clock as wallClock, clockSeconds, dayMonthUtc } from '#lib/format.ts';
+	import { clock as clockText } from '#lib/telemetry.ts';
 
 	interface Props {
 		/** What the x values are: seconds since a session began, or the unix seconds of midnights UTC. */
@@ -85,14 +86,6 @@
 	function cssFont(size: number): string {
 		const family = getComputedStyle(document.documentElement).getPropertyValue('--body').trim();
 		return `${size}px ${family || 'system-ui, sans-serif'}`;
-	}
-
-	function clockText(t: number): string {
-		const whole = Math.round(t);
-		const h = Math.floor(whole / 3600);
-		const m = Math.floor((whole % 3600) / 60);
-		const s = String(whole % 60).padStart(2, '0');
-		return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
 	}
 
 	/** Days are midnights UTC, shown as such, one tick a day at least. */

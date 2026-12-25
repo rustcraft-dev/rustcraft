@@ -22,6 +22,7 @@
 	import { bytes } from '#lib/api/machine.ts';
 	import {
 		fps,
+		hitchValues,
 		ms,
 		percent,
 		plainKind,
@@ -46,6 +47,7 @@
 		const current = id;
 		session = null;
 		minute = null;
+		latestMinute++;
 		telemetryApi.session(current).then(
 			(result) => {
 				if (current === id) {
@@ -53,31 +55,27 @@
 					error = null;
 				}
 			},
-			(failure) => (error = messageOf(failure))
+			(failure) => {
+				if (current === id) error = messageOf(failure);
+			}
 		);
 	});
 
+	let latestMinute = 0;
 	async function pick(t: number) {
+		const ticket = ++latestMinute;
 		minuteError = null;
 		try {
-			minute = await telemetryApi.minute(id, t);
+			const next = await telemetryApi.minute(id, t);
+			if (ticket !== latestMinute) return;
+			minute = next;
 			minuteCard?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 		} catch (failure) {
-			minuteError = messageOf(failure);
+			if (ticket === latestMinute) minuteError = messageOf(failure);
 		}
 	}
 
-	/** The hitches at their second: the longest frame of each, null elsewhere. */
-	const hitchValues = $derived.by(() => {
-		if (!session) return [];
-		const values: (number | null)[] = session.series.t.map(() => null);
-		for (const event of session.events) {
-			if (event.kind !== 'hitch' || event.ms === null) continue;
-			const index = Math.min(Math.max(Math.ceil(event.t) - 1, 0), values.length - 1);
-			values[index] = Math.max(values[index] ?? 0, event.ms);
-		}
-		return values;
-	});
+	const hitches = $derived(session ? hitchValues(session.series.t, session.events) : []);
 
 	/** The server's longest tick at each second: the paired server's, or the integrated one's. */
 	const tickValues = $derived.by(() => {
@@ -106,13 +104,6 @@
 			.map((event) => ({ x: event.t, color: '--mode-perf' })),
 		...(session?.snapshots ?? []).map((snapshot) => ({ x: snapshot.t, color: '--info' }))
 	]);
-
-	const gameSeconds = $derived(
-		session ? session.series.frames.filter((_, i) => session!.series.t[i] > 0) : []
-	);
-
-	/** The events worth a line: all but the state changes into the same state. */
-	const shownEvents = $derived(session?.events ?? []);
 
 	function eventText(event: TelemetryEvent): string {
 		const detail = event.detail as Record<string, unknown>;
@@ -281,7 +272,7 @@
 						...(hasTicks
 							? [{ label: 'Server tick (max)', values: tickValues, color: '--warn', width: 1, format: (v: number) => `${v.toFixed(1)} ms` }]
 							: []),
-						{ label: 'Hitch', values: hitchValues, color: '--danger', points: true, format: (v) => `${Math.round(v)} ms` }
+						{ label: 'Hitch', values: hitches, color: '--danger', points: true, format: (v) => `${Math.round(v)} ms` }
 					]}
 				/>
 				<p class="legend muted">
@@ -289,7 +280,7 @@
 					<span><i class="swatch line-mark"></i>player's mark</span>
 					<span><i class="swatch line-info"></i>full report</span>
 					<span><i class="swatch dash-ok"></i>60 FPS</span>
-					<span>{gameSeconds.length} seconds</span>
+					<span>{session.series.t.length} seconds</span>
 				</p>
 			{/if}
 		</Panel>
@@ -394,9 +385,9 @@
 			</Panel>
 		{/if}
 
-		<Panel title="Events" count={shownEvents.length} flush>
+		<Panel title="Events" count={session.events.length} flush>
 			{#snippet footer()}Last batch <Time at={session!.last_at} />{/snippet}
-			{#if shownEvents.length === 0}
+			{#if session.events.length === 0}
 				<p class="empty">Nothing happened worth a line.</p>
 			{:else}
 				<div class="events">
@@ -410,7 +401,7 @@
 							</tr>
 						</thead>
 						<tbody>
-							{#each shownEvents as event, index (index)}
+							{#each session.events as event, index (index)}
 								<tr>
 									<td class="nowrap"
 										><button class="linkish" onclick={() => pick(event.t)} title="See its minute"

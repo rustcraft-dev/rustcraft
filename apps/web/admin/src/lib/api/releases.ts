@@ -6,6 +6,7 @@ import type { Verdict } from './perf.ts';
 import { request } from './client.ts';
 import type { UpdateStatus } from './pulse.ts';
 import type { WorkflowRun } from './machine.ts';
+import { staffName } from '../format.ts';
 
 export interface MainCommit {
 	sha: string;
@@ -178,5 +179,5 @@ export function byWhom(by: RequestedBy | null): string {
 	if (!by) return 'by hand';
 	if (by.username) return by.username;
 	if (by.actor === 'self') return 'from the game';
-	return by.actor.replace(/^(admin|moderator):/, '');
+	return staffName(by.actor);
 }

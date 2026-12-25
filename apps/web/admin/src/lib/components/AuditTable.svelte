@@ -8,12 +8,7 @@
 	import Diff from './network/Diff.svelte';
 	import Time from './Time.svelte';
 
-	let {
-		entries,
-		showAccount = true,
-		label = 'Audit log'
-	}: { entries: AuditItem[]; showAccount?: boolean; label?: string } = $props();
-
+	let { entries }: { entries: AuditItem[] } = $props();
 
 	/** The rows whose diff is shown. */
 	const expanded = new SvelteSet<number>();
@@ -29,8 +24,6 @@
 		else expanded.add(id);
 	}
 
-	const columns = 5;
-
 	/** The details a sentence does not already tell. */
 	function details(entry: AuditItem): [string, string][] {
 		return detailPairs(
@@ -43,7 +36,7 @@
 	<p class="empty">Nothing recorded yet.</p>
 {:else}
 	<div class="table-wrap">
-		<table class="audit" aria-label={label}>
+		<table class="audit" aria-label="Audit log">
 			<thead>
 				<tr>
 					<th scope="col">When</th>
@@ -68,7 +61,7 @@
 						</td>
 						<td class="what">
 							<span title={entry.action}>
-								{#each whatOf(entry) as part, index (index)}{#if part.account && entry.account_id && entry.username && showAccount}<a
+								{#each whatOf(entry) as part, index (index)}{#if part.account && entry.account_id && entry.username}<a
 											href={resolve('/players/[id]', { id: entry.account_id })}>{part.text}</a
 										>{:else}{part.text}{/if}{/each}
 							</span>
@@ -90,7 +83,7 @@
 					</tr>
 					{#if diff && expanded.has(entry.id)}
 						<tr class="diff-row">
-							<td colspan={columns}><Diff hunks={hunksOf(diff)} /></td>
+							<td colspan="5"><Diff hunks={hunksOf(diff)} /></td>
 						</tr>
 					{/if}
 				{/each}

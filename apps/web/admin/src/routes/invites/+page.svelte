@@ -19,7 +19,7 @@
 	import { duration } from '#lib/api/machine.ts';
 	import { ask } from '#lib/confirm.ts';
 	import Time from '#lib/components/Time.svelte';
-	import { clock, plural, sinceNow, weekday } from '#lib/format.ts';
+	import { clock, plural, sinceNow, staffName, weekday } from '#lib/format.ts';
 	import { onTopics } from '#lib/live.svelte.ts';
 	import { useCommands } from '#lib/palette.svelte.ts';
 	import { Bars, Button, PageHeader, Panel, Pill, Stat, Table, type Bar } from '#lib/ui/index.ts';
@@ -198,7 +198,7 @@
 	</PageHeader>
 
 	{#if reader.error}
-		<p class="error" role="alert">{reader.error}</p>
+		<p class="form-error" role="alert">{reader.error}</p>
 	{/if}
 
 	{#if data && !data.enabled}
@@ -374,7 +374,7 @@
 					{/snippet}
 					{#snippet footer()}
 						{#if data?.limits.updated_by && data.limits.updated_at !== null}
-							Set by {data.limits.updated_by.replace(/^(admin|moderator):/, '')}
+							Set by {staffName(data.limits.updated_by)}
 							<Time at={data.limits.updated_at} />. They apply without a restart.
 						{:else}
 							From the hub's start (<code>--relay-max-sessions</code> and the built-in values). Changed
@@ -447,10 +447,6 @@
 </div>
 
 <style>
-	.error {
-		margin: 0;
-		color: var(--danger);
-	}
 	.paused {
 		display: flex;
 		flex-wrap: wrap;

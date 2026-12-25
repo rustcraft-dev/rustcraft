@@ -163,7 +163,7 @@
 	</PageHeader>
 
 	{#if read.error}
-		<p class="error" role="alert">{read.error}</p>
+		<p class="form-error" role="alert">{read.error}</p>
 	{/if}
 
 	{#if summary}
@@ -459,10 +459,6 @@
 {/snippet}
 
 <style>
-	.error {
-		margin: 0;
-		color: var(--danger);
-	}
 	.periods,
 	.series {
 		display: flex;
@@ -572,8 +568,5 @@
 	.n {
 		text-align: end;
 		font-variant-numeric: tabular-nums;
-	}
-	.faint {
-		color: var(--faint);
 	}
 </style>

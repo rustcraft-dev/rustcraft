@@ -201,15 +201,6 @@
 </Panel>
 
 <style>
-	h3 {
-		margin: 0;
-	}
-	h3 {
-		font-size: 0.9375rem;
-	}
-	p {
-		margin: 0;
-	}
 	.draft {
 		border-left: 3px solid var(--accent);
 		padding-left: 12px;

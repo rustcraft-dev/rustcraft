@@ -14,8 +14,9 @@
 	import ActionButton from '#lib/components/ActionButton.svelte';
 	import LiveFeed from '#lib/components/LiveFeed.svelte';
 	import Time from '#lib/components/Time.svelte';
-	import { GROUP_ORDER, kindOf, restartTarget, upFor, type ContainerGroup } from '#lib/containers.ts';
+	import { GROUP_ORDER, kindOf, restart, restartTarget, upFor, type ContainerGroup } from '#lib/containers.ts';
 	import { fullTime, plural, sinceNow, when } from '#lib/format.ts';
+	import { PAUSE, PURGE, RESUME, rebuild } from '#lib/global-actions.ts';
 	import { onTopics } from '#lib/live.svelte.ts';
 	import { useCommands } from '#lib/palette.svelte.ts';
 	import { requests, useRequests, type ActionAsk } from '#lib/requests.svelte.ts';
@@ -75,18 +76,6 @@
 	// The switch of the auto-update
 	const autoupdate = $derived(services?.timers.find((timer) => timer.id === 'autoupdate') ?? null);
 	const paused = $derived(autoupdate?.state === 'paused');
-	const PAUSE: ActionAsk = {
-		kind: 'autoupdate.pause',
-		title: 'Pause the auto-update?',
-		description: 'The VPS stops deploying the new versions by itself until it is resumed.',
-		confirmLabel: 'Pause auto-update'
-	};
-	const RESUME: ActionAsk = {
-		kind: 'autoupdate.resume',
-		title: 'Resume the auto-update?',
-		description: 'The VPS deploys the new versions by itself again.',
-		confirmLabel: 'Resume auto-update'
-	};
 	const switchBlocked = $derived(
 		!autoupdate
 			? 'The hub does not tell the auto-update’s timer.'
@@ -107,8 +96,6 @@
 		return {
 			kind: 'timer.run',
 			target: timer.id,
-			title: `Run ${timer.id} now?`,
-			description: `${timer.unit.replace(/\.timer$/, '.service')} starts once now, beside its schedule.`,
 			confirmLabel: `Run ${timer.id}`
 		};
 	}
@@ -118,8 +105,6 @@
 		return {
 			kind: resume ? 'timer.resume' : 'timer.pause',
 			target: timer.id,
-			title: `${resume ? 'Resume' : 'Pause'} ${timer.id}?`,
-			description: resume ? `${timer.unit} starts again on its schedule.` : `${timer.unit} stops until it is resumed.`,
 			confirmLabel: `${resume ? 'Resume' : 'Pause'} ${timer.id}`
 		};
 	}
@@ -142,24 +127,6 @@
 	/** The ones the VPS builds itself, which `sites.rebuild` names. */
 	const REBUILDS = ['site', 'account', 'status'];
 	const SITE_NAME: Record<string, string> = { site: 'Site', account: 'Account', status: 'Status', wiki: 'Wiki', play: 'Play' };
-	function rebuild(target: string): ActionAsk {
-		const which = target === 'all' ? 'the site, the account and the status' : `the ${target}`;
-		return {
-			kind: 'sites.rebuild',
-			target,
-			title: `Rebuild ${which}?`,
-			description: `The VPS pulls main and builds ${which} from apps/web, in place.`,
-			confirmLabel: target === 'all' ? 'Rebuild the sites' : `Rebuild ${target}`
-		};
-	}
-	const PURGE: ActionAsk = {
-		kind: 'cache.purge',
-		target: 'all',
-		title: 'Purge the Cloudflare cache?',
-		description:
-			'Cloudflare forgets every page and file it keeps of rustcraft.dev; the next visits read them from the VPS again, slower for a while.',
-		confirmLabel: 'Purge the cache'
-	};
 	function builtOf(site: BuiltSite): string {
 		if (site.built_at) return `built ${when(site.built_at)}`;
 		return site.id === 'wiki' ? 'sent by the CI' : 'not built here';
@@ -169,15 +136,6 @@
 
 	// The containers, in short (the table is on Containers)
 	const services_ = $derived(rows.filter(({ kind }) => !kind.world));
-	function restart(name: string, target: string): ActionAsk {
-		return {
-			kind: 'container.restart',
-			target,
-			title: `Restart ${target}?`,
-			description: `Docker restarts ${name}. The worlds keep running; none starts or stops until it is back, in a few seconds.`,
-			confirmLabel: 'Restart'
-		};
-	}
 
 	// Memory, by what uses it
 	const memoryTotal = $derived(host?.memory?.total ?? 0);

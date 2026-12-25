@@ -1,8 +1,7 @@
 // The actions of Ship and Machine (POST /v1/admin/requests, admins only): pause the auto-update,
 // run a timer, rebuild the sites, run forge-gc, purge the cache, restart the realm agent, rerun
 // Check; and those of Ship › Releases: start, cancel or rerun a release, withdraw or restore a
-// version, start, pause or resume the nightly. The shapes are those of the contract of
-// the rework (section 4). The hub answers 202 with the id of the action, whose state then comes
+// version, start, pause or resume the nightly. The hub answers 202 with the id of the action, whose state then comes
 // by the live topic `actions` and in `actions` of GET /v1/admin/machine/services.
 //
 // What each kind asks (its word to type, who runs it) is in ../actions.ts.
