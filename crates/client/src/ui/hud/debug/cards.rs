@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 use bevy_renet::RenetClient;
+use shared::players::blocks::INTERACTION_DISTANCE;
 use shared::players::{Player, ViewMode};
 use shared::world::solar::Frame;
 use shared::world::{block_to_chunk_coord, raycast, BlockData, FaceDirection, ItemId};
@@ -16,7 +17,6 @@ use super::setup::{
     GRAPH_BARS,
 };
 use crate::camera::CameraController;
-use crate::constants::INTERACTION_DISTANCE;
 use crate::i18n::tr;
 use crate::mob::Mob;
 use crate::player::CurrentPlayerMarker;
@@ -389,7 +389,7 @@ pub fn write_target(
     let look = view_mode.look(camera);
     let aimed =
         raycast::raycast(&world_map.blocks, &look, &player.translation, *view_mode).filter(|res| {
-            (res.position.as_vec3() - player.translation).length() < INTERACTION_DISTANCE
+            (res.position.as_vec3() + 0.5).distance(player.translation) <= INTERACTION_DISTANCE
         });
     let words = aimed.as_ref().map(|res| {
         let (name, detail) = target_words(&res.block, res.position, res.face);
@@ -486,8 +486,37 @@ pub fn write_network(
 mod tests {
     use super::*;
     use bevy::ecs::system::RunSystemOnce;
-    use shared::world::{TerrainNoises, WeatherKind};
+    use shared::world::{BlockId, ChunkMap, TerrainNoises, WeatherKind};
     use std::sync::Arc;
+
+    #[test]
+    fn the_target_shown_is_a_block_the_hand_reaches() {
+        let mut app = App::new();
+        app.init_resource::<MaterialResource>()
+            .insert_resource(ViewMode::FirstPerson)
+            .add_systems(Update, write_target);
+        let eyes = Vec3::new(8.5, 8.5, 0.5);
+        let looking = Transform::from_translation(eyes).looking_to(Vec3::Z, Vec3::Y);
+        app.world_mut().spawn((CurrentPlayerMarker {}, looking));
+        app.world_mut()
+            .spawn((CameraController::default(), looking));
+        let field = |field| (field, Text::default());
+        let name = app.world_mut().spawn(field(Field::TargetName)).id();
+        app.world_mut().spawn(field(Field::TargetDistance));
+        let far = INTERACTION_DISTANCE.ceil() as i32 + 4;
+        for away in 1..far {
+            let mut world = ClientWorldMap {
+                blocks: ChunkMap::with_loaded_region(IVec3::ZERO, IVec3::splat(15)),
+                ..default()
+            };
+            let cell = IVec3::new(8, 8, away);
+            world.blocks.fill_box(cell, cell, BlockId::Stone);
+            app.insert_resource(world);
+            app.update();
+            let shown = app.world().get::<Text>(name).unwrap().0 != "Nothing in reach";
+            assert_eq!(shown, away as f32 <= INTERACTION_DISTANCE, "{away} away");
+        }
+    }
 
     #[test]
     fn names_are_split_into_words() {
