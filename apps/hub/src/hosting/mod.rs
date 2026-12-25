@@ -36,6 +36,7 @@ pub use relay::{
     ClosedSession, Flow, FriendSession, GuestSnapshot, Limits, Outgoing, Refusal, Refusals,
     RelaySnapshot, SessionSnapshot, Sessions, Totals,
 };
+pub(crate) use routes::relay_address;
 pub use routes::routes;
 
 /// The relay's options.

@@ -147,15 +147,11 @@ impl Habitants {
 
     /// The personas run by another realm than `realm`, now.
     pub fn elsewhere(&self, realm: Uuid, now: Instant) -> Vec<u32> {
-        let mut ids: Vec<u32> = self
-            .running(now)
+        self.running(now)
             .into_iter()
             .filter(|(other, _)| *other != realm)
             .flat_map(|(_, habitants)| habitants.into_iter().map(|running| running.persona))
-            .collect();
-        ids.sort_unstable();
-        ids.dedup();
-        ids
+            .collect()
     }
 
     /// How many habitants each realm runs now.

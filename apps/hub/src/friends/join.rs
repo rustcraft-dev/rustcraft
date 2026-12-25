@@ -32,7 +32,7 @@ use super::presence::{self, Place};
 use crate::{
     audit,
     error::AppError,
-    hosting::relay::JoinError,
+    hosting::{relay::JoinError, relay_address},
     network::{self, netcode, parties},
     AppState,
 };
@@ -94,11 +94,7 @@ pub async fn join(state: &AppState, account: Uuid, friend: Uuid) -> Result<JoinT
         // `check` let none of the others through
         _ => return Err(not_joinable(format!("{name} cannot be joined now."))),
     };
-    sqlx::query("DELETE FROM friend_invites WHERE from_id = $1 AND to_id = $2")
-        .bind(friend)
-        .bind(account)
-        .execute(&state.db)
-        .await?;
+    decline(state, account, friend).await?;
     Ok(ticket)
 }
 
@@ -162,12 +158,7 @@ fn guest_of(
     host: Uuid,
     host_name: String,
 ) -> Result<JoinTicket, AppError> {
-    let relay = state.relay.public().map(str::to_owned).ok_or_else(|| {
-        AppError::new(
-            ErrorCode::RelayUnavailable,
-            "This hub cannot open worlds to friends.",
-        )
-    })?;
+    let relay = relay_address(state)?;
     let mut out = Vec::new();
     let joined = state.relay.with_sessions(|sessions| {
         sessions.join_host(

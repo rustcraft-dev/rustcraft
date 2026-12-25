@@ -101,8 +101,6 @@ pub(crate) enum Refusal {
     AlreadyThere,
     /// A hosted world the player may not enter.
     NotMember,
-    /// The hub runs no relay.
-    NoRelay,
     /// In the world of `host`, whom the player may not join: its name, empty when it is not
     /// told.
     GuestOfStranger(String),
@@ -127,7 +125,6 @@ impl Refusal {
             Refusal::NotMember => {
                 format!("{friend} is in a hosted world you are not a member of.")
             }
-            Refusal::NoRelay => "This hub cannot open worlds to friends.".into(),
             Refusal::GuestOfStranger(host) if host.is_empty() => {
                 format!("{friend} is in the world of a player you cannot join.")
             }
@@ -154,7 +151,6 @@ impl Refusal {
             Refusal::NotMember => {
                 "Only the owner of this world can invite players to it.".into()
             }
-            Refusal::NoRelay => "This hub cannot open worlds to friends.".into(),
             Refusal::GuestOfStranger(_) => {
                 "You are in a friend's world: only its host can invite players to it.".into()
             }
@@ -210,6 +206,8 @@ struct RealmRow {
     owner_id: Uuid,
     slot: Option<i16>,
     connected: Vec<Uuid>,
+    /// Whether the one who looks is a member of it.
+    viewer_member: bool,
 }
 
 fn secs(secs: i64) -> u64 {
@@ -230,7 +228,6 @@ pub(crate) async fn look(
     let db = &state.db;
     let mut accounts: Vec<Uuid> = friends.to_vec();
     accounts.push(viewer);
-    let relay_up = state.relay.public().is_some();
     let relay = state.relay.friends_of(&accounts);
     // the hosts whose world a friend is in, whom the viewer may join too
     let hosts: Vec<Uuid> = relay
@@ -273,30 +270,18 @@ pub(crate) async fn look(
     .await?;
 
     let realms: Vec<RealmRow> = sqlx::query_as(
-        "SELECT id, name, owner_id, slot, connected FROM realms \
+        "SELECT id, name, owner_id, slot, connected, \
+             EXISTS (SELECT 1 FROM realm_members m \
+                     WHERE m.realm_id = realms.id AND m.account_id = $3) AS viewer_member \
+         FROM realms \
          WHERE kind = 'hosted' AND state = 'running' AND owner_id IS NOT NULL \
              AND connected && $1 AND connected_at > now() - $2 * interval '1 second'",
     )
     .bind(&accounts)
     .bind(CONNECTED_SECS as f64)
+    .bind(viewer)
     .fetch_all(db)
     .await?;
-    let realm_ids: Vec<Uuid> = realms.iter().map(|realm| realm.id).collect();
-    let roles: HashMap<(Uuid, Uuid), String> = if realm_ids.is_empty() {
-        HashMap::new()
-    } else {
-        sqlx::query_as::<_, (Uuid, Uuid, String)>(
-            "SELECT realm_id, account_id, role FROM realm_members \
-             WHERE realm_id = ANY($1) AND account_id = ANY($2)",
-        )
-        .bind(&realm_ids)
-        .bind(&accounts)
-        .fetch_all(db)
-        .await?
-        .into_iter()
-        .map(|(realm, account, role)| ((realm, account), role))
-        .collect()
-    };
 
     let activity: Vec<(Uuid, String, bool, i64)> = sqlx::query_as(
         "SELECT account_id, activity, seen_at > now() - $2 * interval '1 second', \
@@ -361,7 +346,12 @@ pub(crate) async fn look(
                 .map(|realm| realm.id),
             guest_of: relay
                 .iter()
-                .find(|session| session.guests.iter().any(|&(guest, _)| guest == viewer))
+                .find(|session| {
+                    session
+                        .guests
+                        .iter()
+                        .any(|&(guest, arrived)| arrived && guest == viewer)
+                })
                 .map(|session| session.host),
         },
         places: HashMap::new(),
@@ -390,19 +380,18 @@ pub(crate) async fn look(
             .iter()
             .find(|realm| realm.connected.contains(&friend))
         {
-            let role = |account| roles.get(&(realm.id, account)).map(String::as_str);
             Place::Realm(RealmPlace {
                 realm: realm.id,
                 name: realm.name.clone(),
                 slot: realm.slot,
-                viewer_member: realm.owner_id == viewer || role(viewer).is_some(),
+                viewer_member: realm.owner_id == viewer || realm.viewer_member,
                 friend_owns: realm.owner_id == friend,
             })
         } else if let Some(session) = relay.iter().find(|s| s.host == friend) {
             Place::Hosting {
                 guests: count(session.guests.iter().filter(|&&(_, came)| came).count()),
                 max: count(session.max),
-                room: relay_up && session.room,
+                room: session.room,
             }
         } else if let Some(session) = relay.iter().find(|session| {
             session
@@ -419,7 +408,7 @@ pub(crate) async fn look(
                     true => host_names.get(&host).cloned().unwrap_or_default(),
                     false => String::new(),
                 },
-                joinable_host: relay_up && told && host != viewer && session.room,
+                joinable_host: told && host != viewer && session.room,
             }
         } else if let Some((_, told, _, _)) = activity
             .iter()
@@ -556,8 +545,6 @@ impl Looked {
             Some(&Place::Hosting { room, .. }) => {
                 if viewer.guest_of == Some(friend) {
                     Err(Refusal::AlreadyThere)
-                } else if state.relay.public().is_none() {
-                    Err(Refusal::NoRelay)
                 } else if !room {
                     Err(Refusal::Full)
                 } else {

@@ -493,6 +493,21 @@ async fn a_friend_hosting_through_the_relay_is_joined_without_a_code() {
     assert_eq!(guests.len(), 1);
     assert_eq!(guests[0].account, alex.id);
 
+    // nothing of alex reached the relay: it tries again, and gets a token in place of the first
+    let (status, again) = call(
+        &hub,
+        &alex,
+        "POST",
+        &format!("/v1/friends/{}/join", bea.id),
+        None,
+    )
+    .await;
+    assert_eq!(status, 200, "{again}");
+    assert_ne!(
+        again["guest"]["guest_token"],
+        ticket["guest"]["guest_token"]
+    );
+
     // carl is no friend of bea's
     let (status, error) = call(
         &hub,

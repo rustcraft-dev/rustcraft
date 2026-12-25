@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use rustcraft_protocol::relay::{Packet, HEADER_BYTES, MAX_PACKET_BYTES};
+use rustcraft_protocol::relay::MAX_PACKET_BYTES;
 
 use super::relay::encode_outgoing;
 use tokio::{net::UdpSocket, task::JoinHandle};
@@ -60,15 +60,12 @@ async fn send(socket: &UdpSocket, datagram: &[u8], out: &[Outgoing]) {
     for outgoing in out {
         let result = match *outgoing {
             Outgoing::Forward { to } => socket.send_to(datagram, to).await,
-            Outgoing::Control { to, token, kind } => {
-                let mut bytes = [0; HEADER_BYTES];
-                Packet::control(token, kind).encode_into(&mut bytes);
-                socket.send_to(&bytes, to).await
+            Outgoing::Control { to, .. } | Outgoing::Peer { to, .. } => {
+                match encode_outgoing(outgoing) {
+                    Some(bytes) => socket.send_to(&bytes, to).await,
+                    None => continue,
+                }
             }
-            Outgoing::Peer { to, .. } => match encode_outgoing(outgoing) {
-                Some(bytes) => socket.send_to(&bytes, to).await,
-                None => continue,
-            },
         };
         if let Err(error) = result {
             tracing::debug!(%error, "relay send");
@@ -80,7 +77,7 @@ async fn send(socket: &UdpSocket, datagram: &[u8], out: &[Outgoing]) {
 mod tests {
     use super::*;
     use crate::hosting::RelayConfig;
-    use rustcraft_protocol::relay::PacketKind;
+    use rustcraft_protocol::relay::{Packet, PacketKind, RelayToken};
     use uuid::Uuid;
 
     async fn recv(socket: &UdpSocket) -> Vec<u8> {
@@ -92,8 +89,9 @@ mod tests {
         buffer[..len].to_vec()
     }
 
-    #[tokio::test]
-    async fn a_guest_and_its_host_talk_through_the_relay() {
+    /// A relay on 127.0.0.1 with a session open and a friend let in: its address, the token of
+    /// the host and the one of the guest.
+    async fn open_with_guest() -> (Arc<Relay>, SocketAddr, RelayToken, RelayToken) {
         let relay = Arc::new(Relay::new(Some(RelayConfig {
             public: "127.0.0.1:0".into(),
             max_sessions: 1,
@@ -123,6 +121,12 @@ mod tests {
                 )
             })
             .unwrap();
+        (relay, address, host_token, guest_token)
+    }
+
+    #[tokio::test]
+    async fn a_guest_and_its_host_talk_through_the_relay() {
+        let (relay, address, host_token, guest_token) = open_with_guest().await;
 
         let host = UdpSocket::bind("127.0.0.1:0").await.unwrap();
         let guest = UdpSocket::bind("127.0.0.1:0").await.unwrap();
@@ -185,41 +189,8 @@ mod tests {
 
         /// A relay, a session, its host's bridge to a server socket and a friend's bridge.
         async fn open(guest_options: BridgeOptions) -> World {
-            let relay = Arc::new(Relay::new(Some(RelayConfig {
-                public: "127.0.0.1:0".into(),
-                max_sessions: 1,
-            })));
-            spawn(relay.clone(), "127.0.0.1:0".parse().unwrap())
-                .await
-                .unwrap();
-            let at = relay
-                .socket
-                .get()
-                .unwrap()
-                .local_addr()
-                .unwrap()
-                .to_string();
-            let now = Instant::now();
-            let (code, host_token) = relay
-                .with_sessions(|s| {
-                    s.open(
-                        Uuid::from_u128(1),
-                        &mut rand::rand_core::UnwrapErr(rand::rngs::SysRng),
-                        now,
-                        &mut vec![],
-                    )
-                })
-                .unwrap();
-            let guest_token = relay
-                .with_sessions(|s| {
-                    s.join(
-                        &code,
-                        Uuid::from_u128(2),
-                        &mut rand::rand_core::UnwrapErr(rand::rngs::SysRng),
-                        now,
-                    )
-                })
-                .unwrap();
+            let (relay, address, host_token, guest_token) = open_with_guest().await;
+            let at = address.to_string();
             let server = StdSocket::bind("127.0.0.1:0").unwrap();
             server
                 .set_read_timeout(Some(Duration::from_millis(5)))

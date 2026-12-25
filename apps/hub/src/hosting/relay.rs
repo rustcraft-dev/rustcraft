@@ -159,10 +159,6 @@ pub struct TokenBucket {
 }
 
 impl TokenBucket {
-    pub fn full(now: Instant) -> Self {
-        Self::with_rate(now, RATE_BYTES_PER_SEC, BURST_BYTES)
-    }
-
     pub fn with_rate(now: Instant, rate: f64, burst: f64) -> Self {
         Self {
             bytes: burst,
@@ -380,7 +376,6 @@ struct Session {
 }
 
 impl Session {
-    /// The `Close` of every peer whose address is known: the host and each guest.
     /// Tells the guest `token` and the host where to reach each other, when both said they
     /// can punch and the guest was paired less than [`MAX_PAIRINGS`] times, the last one at
     /// least [`PAIRING_EVERY`] ago. Their own networks' addresses only go to a peer behind the
@@ -1042,6 +1037,11 @@ mod tests {
             self.send(HOST, Packet::control(host, PacketKind::Hello), 0);
             (host, self.join(&code).unwrap())
         }
+
+        /// The code of the only session open.
+        fn code(&self) -> String {
+            self.sessions.sessions.values().next().unwrap().code.clone()
+        }
     }
 
     fn forward(port: u16) -> Vec<Outgoing> {
@@ -1381,7 +1381,9 @@ mod tests {
     #[test]
     fn opening_again_ends_the_old_session() {
         let mut world = World::new();
-        let (code, host) = world.hosted_with_guest_at(2000);
+        let (host, guest) = world.hosted();
+        let code = world.code();
+        world.send(2000, Packet::data(guest, &[1]), 0);
         let mut out = Vec::new();
         let now = world.start;
         let (new_code, new_host) = world
@@ -1397,16 +1399,6 @@ mod tests {
             world.send(HOST, Packet::control(host, PacketKind::Hello), 0),
             vec![]
         );
-    }
-
-    impl World {
-        fn hosted_with_guest_at(&mut self, port: u16) -> (String, RelayToken) {
-            let (code, host) = self.open(1);
-            self.send(HOST, Packet::control(host, PacketKind::Hello), 0);
-            let guest = self.join(&code).unwrap();
-            self.send(port, Packet::data(guest, &[1]), 0);
-            (code, host)
-        }
     }
 
     #[test]
@@ -1450,14 +1442,7 @@ mod tests {
         );
         assert_eq!(world.send(2000, Packet::data(guest, &[1]), 0), vec![]);
 
-        let code = world
-            .sessions
-            .sessions
-            .values()
-            .next()
-            .unwrap()
-            .code
-            .clone();
+        let code = world.code();
         let other = world.join(&code).unwrap();
         world.send(2002, Packet::data(other, &[1]), 0);
         assert_eq!(
@@ -1495,14 +1480,7 @@ mod tests {
     fn a_silent_guest_is_forgotten_after_a_minute() {
         let mut world = World::new();
         let (host, guest) = world.hosted();
-        let code = world
-            .sessions
-            .sessions
-            .values()
-            .next()
-            .unwrap()
-            .code
-            .clone();
+        let code = world.code();
         let unused = world.join(&code).unwrap();
         world.send(2000, Packet::data(guest, &[1]), 10);
         world.send(HOST, Packet::control(host, PacketKind::Hello), 50);
@@ -1552,7 +1530,7 @@ mod tests {
     #[test]
     fn a_bucket_refills_at_its_rate_up_to_its_burst() {
         let start = Instant::now();
-        let mut bucket = TokenBucket::full(start);
+        let mut bucket = TokenBucket::with_rate(start, RATE_BYTES_PER_SEC, BURST_BYTES);
         assert!(bucket.take(BURST_BYTES as usize, start));
         assert!(!bucket.take(1, start));
         let half = start + Duration::from_millis(250);
@@ -1609,14 +1587,7 @@ mod tests {
         );
         assert_eq!(snapshot.totals.sessions_opened, 1);
         // nothing of a code or a token in what the admin reads
-        let code = world
-            .sessions
-            .sessions
-            .values()
-            .next()
-            .unwrap()
-            .code
-            .clone();
+        let code = world.code();
         let json = serde_json::to_string(&snapshot).unwrap();
         assert!(!json.contains(&code), "{json}");
         for token in [host, guest] {
@@ -1772,14 +1743,7 @@ mod tests {
     fn a_pause_refuses_new_invites_and_keeps_those_open() {
         let mut world = World::new();
         let (host, guest) = world.hosted();
-        let code = world
-            .sessions
-            .sessions
-            .values()
-            .next()
-            .unwrap()
-            .code
-            .clone();
+        let code = world.code();
         let paused = Limits {
             paused: true,
             ..world.sessions.limits()
@@ -1813,14 +1777,7 @@ mod tests {
     fn new_limits_apply_to_the_sessions_open() {
         let mut world = World::new();
         let (host, guest) = world.hosted();
-        let code = world
-            .sessions
-            .sessions
-            .values()
-            .next()
-            .unwrap()
-            .code
-            .clone();
+        let code = world.code();
         let before = world.sessions.generation();
         let limits = Limits {
             max_guests: 2,

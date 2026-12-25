@@ -19,7 +19,7 @@ pub fn routes() -> Router<AppState> {
 }
 
 /// The relay's public address, or the refusal of a hub that runs none.
-fn relay_address(state: &AppState) -> Result<String, AppError> {
+pub(crate) fn relay_address(state: &AppState) -> Result<String, AppError> {
     state.relay.public().map(str::to_owned).ok_or_else(|| {
         AppError::new(
             ErrorCode::RelayUnavailable,
@@ -114,10 +114,6 @@ async fn join(
 
 /// Closes the account's session: its tokens die. 204 even when it had none.
 async fn close(State(state): State<AppState>, session: Session) -> StatusCode {
-    let mut out = Vec::new();
-    state
-        .relay
-        .with_sessions(|sessions| sessions.close(session.account_id, Instant::now(), &mut out));
-    state.relay.send_now(&out);
+    state.relay.end(session.account_id);
     StatusCode::NO_CONTENT
 }

@@ -19,7 +19,7 @@ pub struct FeedItem {
     pub id: i64,
     /// Unix seconds.
     pub at: i64,
-    /// `record` or `peak` (`night` in the lines of before, the end of a Game Night).
+    /// `record`, `peak` or `crash` (`night` in the lines of before, the end of a Game Night).
     pub kind: String,
     pub text: String,
     pub data: Value,

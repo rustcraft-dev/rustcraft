@@ -88,7 +88,6 @@ pub async fn summary(
     days: u32,
     now: OffsetDateTime,
 ) -> Result<InviteSummary, sqlx::Error> {
-    let days = days.max(1);
     let first = now.date() - time::Duration::days(i64::from(days) - 1);
     let from = first.midnight().assume_utc();
     let (invites, friends, median, bytes): (i64, i64, Option<f64>, i64) = sqlx::query_as(
@@ -138,11 +137,6 @@ mod day {
     use time::Date;
 
     pub fn serialize<S: Serializer>(day: &Date, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.collect_str(&format_args!(
-            "{:04}-{:02}-{:02}",
-            day.year(),
-            u8::from(day.month()),
-            day.day()
-        ))
+        serializer.collect_str(day)
     }
 }

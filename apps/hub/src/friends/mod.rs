@@ -10,7 +10,7 @@
 //!
 //! A friend is joined where it is without a code ([`join`]): the hub hands the place's address
 //! and token, moves a player already on the official network itself, makes a player invited
-//! to a hosted world by its owner or an operator a member of it, and gives a guest token of the
+//! to a hosted world by its owner a member of it, and gives a guest token of the
 //! relay. An invite to play is a friend asking to be joined, for
 //! [`rustcraft_protocol::friends::INVITE_SECS`].
 //!
@@ -250,13 +250,18 @@ async fn befriend(tx: &mut Transaction<'_, Postgres>, a: Uuid, b: Uuid) -> Resul
     .bind(b)
     .execute(&mut **tx)
     .await?;
+    delete_requests(tx, a, b).await
+}
+
+/// Deletes the requests between `a` and `b`, both ways.
+async fn delete_requests(conn: &mut PgConnection, a: Uuid, b: Uuid) -> Result<(), sqlx::Error> {
     sqlx::query(
         "DELETE FROM friend_requests \
          WHERE (from_id = $1 AND to_id = $2) OR (from_id = $2 AND to_id = $1)",
     )
     .bind(a)
     .bind(b)
-    .execute(&mut **tx)
+    .execute(conn)
     .await?;
     Ok(())
 }
@@ -492,14 +497,8 @@ pub async fn drop_requests(state: &AppState, account: Uuid, other: Uuid) -> Resu
             .await?;
         return Ok(());
     }
-    sqlx::query(
-        "DELETE FROM friend_requests \
-         WHERE (from_id = $1 AND to_id = $2) OR (from_id = $2 AND to_id = $1)",
-    )
-    .bind(account)
-    .bind(other)
-    .execute(&state.db)
-    .await?;
+    let mut conn = state.db.acquire().await?;
+    delete_requests(&mut conn, account, other).await?;
     Ok(())
 }
 
@@ -549,14 +548,7 @@ pub async fn block(state: &AppState, account: Uuid, other: Uuid) -> Result<(), A
     .execute(&mut *tx)
     .await?;
     unfriend(&mut tx, account, other).await?;
-    sqlx::query(
-        "DELETE FROM friend_requests \
-         WHERE (from_id = $1 AND to_id = $2) OR (from_id = $2 AND to_id = $1)",
-    )
-    .bind(account)
-    .bind(other)
-    .execute(&mut *tx)
-    .await?;
+    delete_requests(&mut tx, account, other).await?;
     tx.commit().await?;
     Ok(())
 }
