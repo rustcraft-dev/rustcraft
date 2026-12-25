@@ -935,11 +935,10 @@ mod tests {
 
     /// The noises of seed 42 whose deserts tint their water.
     fn tinted_water_noises() -> TerrainNoises {
-        let mut registry = vanilla::registry();
-        registry.modify("rustcraft:desert", |def| {
-            def.look.water = Some(shared::world::Tint::new([200, 120, 40], 0.8));
-        });
-        let biomes = Arc::new(registry.finish().unwrap());
+        let mut defs = vanilla::definitions();
+        defs[vanilla::DESERT.0 as usize].look.water =
+            Some(shared::world::Tint::new([200, 120, 40], 0.8));
+        let biomes = Arc::new(shared::world::Biomes::from_defs(defs).unwrap());
         TerrainNoises::with(42, &shared::world::WorldGenSettings::flat(), biomes)
     }
 

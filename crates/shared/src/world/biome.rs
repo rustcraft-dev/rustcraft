@@ -1,7 +1,6 @@
 //! Biomes as data. Each biome is a `BiomeDef`: where it stands in the space of the climate
 //! parameters (one or more `ClimateBox`es), what covers its ground, what grows and lives on it,
-//! and how the client draws it. A `BiomeRegistry` gathers them, the base game's first
-//! (`vanilla`), then any other; frozen into `Biomes`, it picks the biome of a climate point.
+//! and how the client draws it. Frozen into `Biomes`, they give the biome of a climate point.
 //!
 //! A world is generated with one set of biomes (`BiomeSet`), saved with it: the Classic set,
 //! frozen in Rust (`vanilla`), for the worlds saved before the sets, and the Atlas set, read from
@@ -637,40 +636,6 @@ impl BiomeDef {
     }
 }
 
-/// The biomes of a world as they are being gathered.
-#[derive(Default, Clone)]
-pub struct BiomeRegistry {
-    defs: Vec<BiomeDef>,
-}
-
-impl BiomeRegistry {
-    /// Adds a biome. Its key must be new.
-    pub fn register(&mut self, def: BiomeDef) {
-        assert!(
-            !self.defs.iter().any(|other| other.key == def.key),
-            "the biome {} is registered twice",
-            def.key
-        );
-        self.defs.push(def);
-    }
-
-    /// Changes the biome `key` before the registry is frozen, such as to shrink a biome of the
-    /// base game to make room for another. Returns whether there is one.
-    pub fn modify(&mut self, key: &str, change: impl FnOnce(&mut BiomeDef)) -> bool {
-        let def = self.defs.iter_mut().find(|def| def.key == key);
-        def.map(change).is_some()
-    }
-
-    /// Freezes the registry. The biomes of the base game keep their ids; the others follow, in
-    /// the order of their keys, so that the same biomes get the same ids whatever the order they
-    /// were registered in.
-    pub fn finish(mut self) -> Result<Biomes, String> {
-        let vanilla = vanilla::KEYS.len().min(self.defs.len());
-        self.defs[vanilla..].sort_by(|a, b| a.key.cmp(&b.key));
-        Biomes::from_defs(self.defs)
-    }
-}
-
 /// The links of a biome to others, resolved to ids.
 #[derive(Debug, Clone, Default)]
 struct Links {
@@ -886,7 +851,7 @@ impl Biomes {
     pub fn classic() -> Arc<Biomes> {
         static CLASSIC: OnceLock<Arc<Biomes>> = OnceLock::new();
         CLASSIC
-            .get_or_init(|| Arc::new(vanilla::registry().finish().unwrap()))
+            .get_or_init(|| Arc::new(Biomes::from_defs(vanilla::definitions()).unwrap()))
             .clone()
     }
 
@@ -1152,9 +1117,9 @@ mod tests {
 
     #[test]
     fn every_climate_has_a_biome_even_outside_every_box() {
-        let mut biomes = vanilla::registry();
-        biomes.modify("rustcraft:desert", |def| def.climate.clear());
-        let biomes = biomes.finish().unwrap();
+        let mut defs = definitions();
+        defs[DESERT.0 as usize].climate.clear();
+        let biomes = Biomes::from_defs(defs).unwrap();
         // where the desert was, the savanna next to it is the nearest
         let pick = biomes.pick(&point(0.9, -0.9, 0.5), 0.5);
         assert_eq!(pick.biome, SAVANNA);
@@ -1173,20 +1138,19 @@ mod tests {
         assert_eq!(biomes.pick(&cold(0.5), 0.0).biome, ICE_PLAIN);
     }
 
-    /// A registry with two biomes sharing a box, of weights 1 and `weight`.
+    /// Two biomes sharing a box, of weights 1 and `weight`.
     fn shared(weight: f64) -> Biomes {
-        let mut registry = BiomeRegistry::default();
         let climate = vec![ClimateBox::default()];
-        registry.register(BiomeDef {
+        let first = BiomeDef {
             climate: climate.clone(),
             ..BiomeDef::new("test:a", "A")
-        });
-        registry.register(BiomeDef {
+        };
+        let second = BiomeDef {
             climate,
             weight,
             ..BiomeDef::new("test:b", "B")
-        });
-        registry.finish().unwrap()
+        };
+        Biomes::from_defs(vec![first, second]).unwrap()
     }
 
     #[test]
@@ -1233,50 +1197,14 @@ mod tests {
     }
 
     #[test]
-    fn ids_follow_the_keys_whatever_the_order_of_registration() {
-        let def = |key: &str| BiomeDef::new(key, key);
-        let mut first = vanilla::registry();
-        first.register(def("mod:b"));
-        first.register(def("mod:a"));
-        let mut second = vanilla::registry();
-        second.register(def("mod:a"));
-        second.register(def("mod:b"));
-        let (first, second) = (first.finish().unwrap(), second.finish().unwrap());
-        assert_eq!(first.defs(), second.defs());
-        assert_eq!(first.id("mod:a"), Some(BiomeId(KEYS.len() as u16)));
-        assert_eq!(first.id("jungle"), Some(JUNGLE));
-    }
-
-    #[test]
     fn a_biome_naming_an_unknown_one_is_refused() {
-        let mut registry = vanilla::registry();
-        registry.register(BiomeDef {
+        let mut defs = definitions();
+        defs.push(BiomeDef {
             sub_biomes: vec![("mod:nowhere".into(), 0.5)],
             ..BiomeDef::new("mod:somewhere", "Somewhere")
         });
-        let err = registry.finish().unwrap_err();
+        let err = Biomes::from_defs(defs).unwrap_err();
         assert!(err.contains("mod:nowhere"), "{err}");
-    }
-
-    #[test]
-    fn a_mod_can_add_a_biome_and_shrink_a_vanilla_one() {
-        let mut registry = vanilla::registry();
-        assert!(registry.modify("rustcraft:desert", |def| {
-            def.climate[0].humidity.max = -0.7;
-        }));
-        registry.register(BiomeDef {
-            climate: vec![ClimateBox {
-                temperature: Span::new(0.2, 1.0),
-                humidity: Span::new(-0.7, -0.5),
-                continentalness: Span::new(COAST, 1.0),
-                ..ClimateBox::default()
-            }],
-            ..BiomeDef::new("mymod:badlands", "Badlands")
-        });
-        let biomes = registry.finish().unwrap();
-        let badlands = biomes.id("mymod:badlands").unwrap();
-        assert_eq!(biomes.pick(&point(0.9, -0.6, 0.5), 0.0).biome, badlands);
-        assert_eq!(biomes.pick(&point(0.9, -0.9, 0.5), 0.0).biome, DESERT);
     }
 
     #[test]

@@ -72,14 +72,14 @@ the corners of cells of 4 blocks, interpolated between (`column_shapes` reads an
 sharing the corners). The continentalness and the erosion shape the ground, with the hills,
 the mountain ranges, the rivers and the lakes.
 
-A biome is data, a `BiomeDef` registered by its key (`rustcraft:jungle`) in a `BiomeRegistry`:
+A biome is data, a `BiomeDef` named by its key (`rustcraft:jungle`):
 the boxes of the climate it holds, its priority and weight against the boxes it shares, its
 ground, its plants and trees (`Flora`), its herds, its look (colours, precipitation, map
 colour), its tags (`ocean`, `snowy`...) and the keys of the biomes it leads to: its variants
 by altitude (the mountains), its sub-biomes, in patches deep inside it (the grove in the
-plains), and the biome along its border (the jungle's edge). `BiomeRegistry::finish` gives
-the ids: the biomes of the base game first, in the order of `vanilla::KEYS`, then the others
-by key, so that a biome added or changed by code (`register`, `modify`) never moves another.
+plains), and the biome along its border (the jungle's edge). Its id is its
+place among the definitions of the world (`Biomes::from_defs`), which for the Classic set is that
+of its key in `vanilla::KEYS`.
 A column takes the biome of the highest priority whose box holds its climate, moved a little
 by a white noise across the borders where both biomes allow it, one of several sharing a box
 by a slow noise (`Biomes::pick`), else the nearest box; then its border or its sub-biome,
