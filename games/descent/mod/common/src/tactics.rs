@@ -90,6 +90,14 @@ pub fn out_of(guardian: [f32; 2], me: [f32; 2], reach: f32) -> [f32; 2] {
     in_arena([guardian[0] + side * away, guardian[1] + 2.0])
 }
 
+/// The mob a bot goes for among those it sees, each whether it is the guardian and how far: the
+/// guardian, else the nearest. Its index.
+pub fn prey(seen: impl Iterator<Item = (bool, f32)>) -> Option<usize> {
+    seen.enumerate()
+        .min_by(|(_, a), (_, b)| b.0.cmp(&a.0).then(a.1.total_cmp(&b.1)))
+        .map(|(index, _)| index)
+}
+
 /// What a bot knows of a partner fallen.
 #[derive(Clone, Copy, Debug)]
 pub struct Fallen {
@@ -145,6 +153,13 @@ mod tests {
         // alone, it stays on its side
         let alone = draw_away(KING, [KING[0], KING[1] + 6.0], &[], 2.0);
         assert!(alone[1] > KING[1]);
+    }
+
+    #[test]
+    fn the_guardian_is_struck_first_then_the_nearest_mob() {
+        assert_eq!(prey([(false, 3.0), (true, 6.0)].into_iter()), Some(1));
+        assert_eq!(prey([(false, 5.0), (false, 2.0)].into_iter()), Some(1));
+        assert_eq!(prey(std::iter::empty()), None);
     }
 
     #[test]

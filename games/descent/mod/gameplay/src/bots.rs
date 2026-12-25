@@ -78,14 +78,19 @@ impl Descent {
         }
         // a mob in sight: the guardian, else the nearest of the hall
         let guardian = self.fight.as_ref().map(|fight| fight.mob());
-        let prey = guardian
+        let seen: Vec<(MobId, Vec3, f32)> = guardian
             .into_iter()
             .chain(self.hall_mobs())
             .filter_map(|mob| Some((mob, mobs::position(mob)?)))
             .map(|(mob, at)| (mob, at, bot_ai::distance(feet, at)))
             .filter(|&(_, _, far)| far <= SIGHT)
-            .min_by(|a, b| a.2.total_cmp(&b.2));
-        if let (Some((mob, at, _)), true, false) = (prey, fighting, hurt) {
+            .collect();
+        let prey = tactics::prey(
+            seen.iter()
+                .map(|&(mob, _, far)| (guardian == Some(mob), far)),
+        );
+        if let (Some(prey), true, false) = (prey, fighting, hurt) {
+            let (mob, at, _) = seen[prey];
             let aim = bot_ai::v(at.x, at.y + 0.8, at.z);
             let (goal, strike) = match guardian == Some(mob) {
                 true => self.guardian_stand(ctx, bot, feet, at),
