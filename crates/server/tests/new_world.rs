@@ -11,11 +11,11 @@ use std::time::{Duration, Instant};
 
 /// What a wait gives up after: a hang, never a loaded machine, is that slow
 /// (`docs/how-to/run-the-tests.md`, "A loaded machine").
-const TIMEOUT: Duration = Duration::from_secs(60);
+pub const TIMEOUT: Duration = Duration::from_secs(60);
 const WORLD_NAME: &str = "new-world-test";
 
 /// Kills the child at the end of the test, whatever happened.
-struct KillOnDrop(Child);
+pub struct KillOnDrop(pub Child);
 
 impl Drop for KillOnDrop {
     fn drop(&mut self) {
@@ -24,8 +24,8 @@ impl Drop for KillOnDrop {
     }
 }
 
-/// Whether the status port at `port` answers a request.
-fn answers_status(port: u16) -> bool {
+/// What the status port at `port` answers a request, if it does.
+fn status(port: u16) -> Option<StatusReply> {
     let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
     socket.connect(("127.0.0.1", port)).unwrap();
     socket
@@ -33,23 +33,20 @@ fn answers_status(port: u16) -> bool {
         .unwrap();
     socket.send(&StatusRequest { nonce: 1 }.encode()).unwrap();
     let mut buffer = [0; 64];
-    socket
-        .recv(&mut buffer)
-        .ok()
-        .and_then(|len| StatusReply::decode(&buffer[..len]))
-        .is_some()
+    let len = socket.recv(&mut buffer).ok()?;
+    StatusReply::decode(&buffer[..len])
 }
 
-/// Runs the server in `folder` with `options`, until its status answers, and returns what the
-/// status says of its places, after stopping it with SIGTERM.
-fn run_server(folder: &Path, options: &[&str]) -> u32 {
-    let (game, status) = server::acquire_local_socket_pair("127.0.0.1".parse().unwrap()).unwrap();
+/// Starts the server of `world` in `folder` with `options`, and waits until its status answers.
+pub fn start_server(folder: &Path, world: &str, options: &[&str]) -> (KillOnDrop, StatusReply) {
+    let (game, status_socket) =
+        server::acquire_local_socket_pair("127.0.0.1".parse().unwrap()).unwrap();
     let port = game.local_addr().unwrap().port();
-    let status_port = status.local_addr().unwrap().port();
-    drop((game, status));
+    let status_port = status_socket.local_addr().unwrap().port();
+    drop((game, status_socket));
 
     let child = Command::new(env!("CARGO_BIN_EXE_server"))
-        .args(["--port", &port.to_string(), "--world", WORLD_NAME])
+        .args(["--port", &port.to_string(), "--world", world])
         .arg("--game-folder-path")
         .arg(folder)
         .args(options)
@@ -58,11 +55,19 @@ fn run_server(folder: &Path, options: &[&str]) -> u32 {
     let mut child = KillOnDrop(child);
 
     let start = Instant::now();
-    while !answers_status(status_port) {
+    loop {
+        if let Some(reply) = status(status_port) {
+            return (child, reply);
+        }
         assert!(start.elapsed() < TIMEOUT, "the server did not start");
         assert!(child.0.try_wait().unwrap().is_none(), "the server exited");
     }
-    let max_players = status_max_players(status_port);
+}
+
+/// Runs the server in `folder` with `options`, until its status answers, and returns what the
+/// status says of its places, after stopping it with SIGTERM.
+fn run_server(folder: &Path, options: &[&str]) -> u32 {
+    let (mut child, reply) = start_server(folder, WORLD_NAME, options);
 
     assert_eq!(unsafe { libc::kill(child.0.id() as i32, libc::SIGTERM) }, 0);
     let start = Instant::now();
@@ -70,17 +75,7 @@ fn run_server(folder: &Path, options: &[&str]) -> u32 {
         assert!(start.elapsed() < TIMEOUT, "the server did not exit");
         std::thread::sleep(Duration::from_millis(20));
     }
-    max_players
-}
-
-fn status_max_players(port: u16) -> u32 {
-    let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
-    socket.connect(("127.0.0.1", port)).unwrap();
-    socket.set_read_timeout(Some(TIMEOUT)).unwrap();
-    socket.send(&StatusRequest { nonce: 1 }.encode()).unwrap();
-    let mut buffer = [0; 64];
-    let len = socket.recv(&mut buffer).unwrap();
-    StatusReply::decode(&buffer[..len]).unwrap().max_players
+    reply.max_players
 }
 
 fn world_file(folder: &Path) -> String {

@@ -5,7 +5,7 @@
 //! against a shore socket carries the shore's power aboard, none made or lost.
 
 use bevy::math::{IVec3, Quat, Vec3};
-use bevy::prelude::{App, Transform};
+use bevy::prelude::App;
 use bevy_renet::{RenetClient, RenetServer};
 use server::modules::FeatureMessageRouter;
 use server::power::Power;
@@ -15,53 +15,17 @@ use shared::features::FeatureCodec;
 use shared::messages::vehicle::VehicleNews;
 use shared::messages::ServerToClientMessage;
 use shared::players::blocks::INTERACTION_DISTANCE;
-use shared::players::{Player, PLAYER_HEIGHT};
 use shared::vehicles::{Vehicle, VehicleId, VehiclePose};
 use shared::world::power::{PowerCell, PowerKind, PowerMsg, PowerReading, PowerStatus};
-use shared::world::{BlockData, BlockDirection, BlockId, ChunkMap, Furnace, ItemId, ItemStack};
+use shared::world::{BlockData, BlockDirection, BlockId, ItemId, ItemStack};
+
+use crate::power::{energy, map, put, ticks, world};
 
 const ID: u64 = 1;
 const SHIP: VehicleId = VehicleId(1);
-/// The half side of the world loaded, in blocks.
-const HALF: i32 = 32;
-
-/// A floor of stone whose top is at y = 0, the air above it loaded, and a player standing at
-/// the origin.
-fn world() -> ServerWorldMap {
-    let mut chunks = ChunkMap::with_loaded_region(
-        IVec3::new(-HALF, -16, -HALF),
-        IVec3::new(HALF - 1, 31, HALF - 1),
-    );
-    chunks.fill_box(
-        IVec3::new(-HALF, -16, -HALF),
-        IVec3::new(HALF - 1, 0, HALF - 1),
-        BlockId::Stone,
-    );
-    chunks.take_changed_blocks();
-    let mut world_map = ServerWorldMap {
-        name: "power aboard".into(),
-        chunks,
-        ..Default::default()
-    };
-    let feet = Vec3::new(0.5, 1.0 + PLAYER_HEIGHT / 2.0, 0.5);
-    let player = Player::new(ID, "Ada".into(), feet, Transform::default());
-    world_map.players.insert(ID, player);
-    world_map
-}
 
 fn block(id: BlockId) -> BlockData {
     BlockData::new(id, BlockDirection::Front)
-}
-
-/// Places `id` at `pos` of the world as a player does: with its furnace and its power cell.
-fn put(chunks: &mut ChunkMap, pos: IVec3, id: BlockId) {
-    chunks.set_block(pos, block(id));
-    if id.holds_furnace() {
-        chunks.insert_furnace(pos, Furnace::default());
-    }
-    if id.holds_power_cell() {
-        chunks.insert_power_cell(pos, PowerCell::default());
-    }
 }
 
 /// Lays an anchored ship of `blocks` with its grid's origin at the world cell `at`, unturned,
@@ -80,10 +44,6 @@ fn ship(world_map: &mut ServerWorldMap, at: IVec3, blocks: &[(IVec3, BlockId)]) 
     world_map.chunks.vehicles_mut().insert(SHIP, vehicle);
 }
 
-fn map(app: &App) -> &ServerWorldMap {
-    app.world().resource::<ServerWorldMap>()
-}
-
 fn vehicle(app: &App) -> &Vehicle {
     map(app).chunks.vehicles().get(SHIP).expect("the ship")
 }
@@ -93,19 +53,6 @@ fn energy_aboard(app: &App, cell: IVec3) -> u64 {
         .grid
         .power_cell(cell)
         .map_or(0, |cell| cell.energy)
-}
-
-fn energy(app: &App, pos: IVec3) -> u64 {
-    map(app)
-        .chunks
-        .power_cell(pos)
-        .map_or(0, |cell| cell.energy)
-}
-
-fn ticks(app: &mut App, n: u64) {
-    for _ in 0..n {
-        app.update();
-    }
 }
 
 /// The tick of the brightest noon of the first day.
@@ -202,7 +149,7 @@ fn probe(app: &mut App, at: IVec3, vehicle: Option<VehicleId>) {
 }
 
 /// The messages the server sent to `client` since the last call.
-fn received(app: &mut App, client: &mut RenetClient) -> Vec<ServerToClientMessage> {
+pub(crate) fn received(app: &mut App, client: &mut RenetClient) -> Vec<ServerToClientMessage> {
     let mut server = app.world_mut().resource_mut::<RenetServer>();
     for packet in server.get_packets_to_send(ID).unwrap() {
         client.process_packet(&packet);
@@ -216,7 +163,7 @@ fn received(app: &mut App, client: &mut RenetClient) -> Vec<ServerToClientMessag
     messages
 }
 
-fn readings(messages: &[ServerToClientMessage]) -> Vec<PowerReading> {
+pub(crate) fn readings(messages: &[ServerToClientMessage]) -> Vec<PowerReading> {
     messages
         .iter()
         .filter_map(|message| match message {
@@ -279,25 +226,36 @@ fn the_multimeter_reads_a_battery_aboard_within_reach_only() {
     assert_eq!(readings(&received(&mut app, &mut client)), Vec::new());
 }
 
-/// The charges of `SHIP` the client was told, by its sighting and its motions, in order.
-fn charges(messages: &[ServerToClientMessage]) -> Vec<Option<u8>> {
+/// The charge of `SHIP`, and whether its motors got what they asked, as the client was told by its
+/// sighting and its motions, in order.
+fn told_of_ship(messages: &[ServerToClientMessage]) -> Vec<(Option<u8>, bool)> {
     let mut told = Vec::new();
     for message in messages {
         match message {
             ServerToClientMessage::Vehicles(VehicleNews::Spawned(view)) if view.id == SHIP => {
-                told.push(view.charge);
+                told.push((view.charge, view.powered));
             }
             ServerToClientMessage::VehicleMotions(motions) => told.extend(
                 motions
                     .motions
                     .iter()
                     .filter(|motion| motion.id == SHIP)
-                    .map(|motion| motion.charge),
+                    .map(|motion| (motion.charge, motion.powered)),
             ),
             _ => {}
         }
     }
     told
+}
+
+fn charges(messages: &[ServerToClientMessage]) -> Vec<Option<u8>> {
+    let told = told_of_ship(messages).into_iter();
+    told.map(|(charge, _)| charge).collect()
+}
+
+fn powers(messages: &[ServerToClientMessage]) -> Vec<bool> {
+    let told = told_of_ship(messages).into_iter();
+    told.map(|(_, powered)| powered).collect()
 }
 
 /// The bug caught: a ship resting at anchor, whose motion the server does not send, never
@@ -369,28 +327,6 @@ fn the_charge_of_a_ship_at_rest_is_told_again_each_second() {
         "not at every tick: {told:?}"
     );
     assert!(told.iter().all(|charge| *charge == Some(50)), "{told:?}");
-}
-
-/// Whether the motors of `SHIP` got what they asked, as the client was told by its sighting and
-/// its motions, in order.
-fn powers(messages: &[ServerToClientMessage]) -> Vec<bool> {
-    let mut told = Vec::new();
-    for message in messages {
-        match message {
-            ServerToClientMessage::Vehicles(VehicleNews::Spawned(view)) if view.id == SHIP => {
-                told.push(view.powered);
-            }
-            ServerToClientMessage::VehicleMotions(motions) => told.extend(
-                motions
-                    .motions
-                    .iter()
-                    .filter(|motion| motion.id == SHIP)
-                    .map(|motion| motion.powered),
-            ),
-            _ => {}
-        }
-    }
-    told
 }
 
 /// `n` world ticks of `app`, `SHIP`'s physics asking a motor's full power of its motors before

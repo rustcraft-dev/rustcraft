@@ -9,7 +9,7 @@
 
 use bevy::math::{IVec3, Vec3};
 use bevy::prelude::{App, Mut, Transform};
-use bevy_renet::{RenetClient, RenetServer};
+use bevy_renet::RenetClient;
 use server::modules::FeatureMessageRouter;
 use server::power::strikes::{rod_takes_strike, ROD_REACH};
 use server::power::Power;
@@ -20,11 +20,13 @@ use shared::messages::ServerToClientMessage;
 use shared::players::blocks::INTERACTION_DISTANCE;
 use shared::players::{Player, PLAYER_HEIGHT};
 use shared::world::power::specs::INDUCTION_COOK_TICKS;
-use shared::world::power::{PowerCell, PowerKind, PowerMsg, PowerReading, HOT_ROD_TICKS};
+use shared::world::power::{PowerCell, PowerKind, PowerMsg, HOT_ROD_TICKS};
 use shared::world::signal::state;
 use shared::world::{
     BlockData, BlockDirection, BlockId, ChunkMap, Container, Furnace, ItemId, ItemStack,
 };
+
+use crate::power_aboard::{readings, received};
 
 const ID: u64 = 1;
 /// The half side of the world loaded, in blocks.
@@ -32,7 +34,7 @@ const HALF: i32 = 48;
 
 /// A floor of stone whose top is at y = 0, the air above it loaded, and a player standing at
 /// the origin.
-fn world() -> ServerWorldMap {
+pub(crate) fn world() -> ServerWorldMap {
     let mut chunks = ChunkMap::with_loaded_region(
         IVec3::new(-HALF, -16, -HALF),
         IVec3::new(HALF - 1, 15, HALF - 1),
@@ -62,12 +64,12 @@ fn chunks_mut(app: &mut App) -> &mut ChunkMap {
         .chunks
 }
 
-fn map(app: &App) -> &ServerWorldMap {
+pub(crate) fn map(app: &App) -> &ServerWorldMap {
     app.world().resource::<ServerWorldMap>()
 }
 
 /// Places `id` at `pos` as a player does: with its furnace and its power cell.
-fn put(chunks: &mut ChunkMap, pos: IVec3, id: BlockId) {
+pub(crate) fn put(chunks: &mut ChunkMap, pos: IVec3, id: BlockId) {
     put_block(chunks, pos, BlockData::new(id, BlockDirection::Front));
 }
 
@@ -104,7 +106,7 @@ fn induction(chunks: &mut ChunkMap, pos: IVec3, sand: u32) {
     chunks.furnace_mut(pos).unwrap().input = Some(stack(ItemId::Sand, sand));
 }
 
-fn energy(app: &App, pos: IVec3) -> u64 {
+pub(crate) fn energy(app: &App, pos: IVec3) -> u64 {
     map(app)
         .chunks
         .power_cell(pos)
@@ -119,7 +121,7 @@ fn block_at(app: &App, pos: IVec3) -> Option<BlockData> {
     map(app).chunks.get_block(pos).copied()
 }
 
-fn ticks(app: &mut App, n: u64) {
+pub(crate) fn ticks(app: &mut App, n: u64) {
     for _ in 0..n {
         app.update();
     }
@@ -731,26 +733,6 @@ fn probe(app: &mut App, at: IVec3) {
     assert!(FeatureMessageRouter::route(app.world_mut(), ID, &msg));
 }
 
-/// The readings the server sent to `client` since the last call.
-fn readings(app: &mut App, client: &mut RenetClient) -> Vec<PowerReading> {
-    let mut server = app.world_mut().resource_mut::<RenetServer>();
-    for packet in server.get_packets_to_send(ID).unwrap() {
-        client.process_packet(&packet);
-    }
-    let mut read = Vec::new();
-    for channel in shared::STC_CHANNELS {
-        while let Some(payload) = client.receive_message(channel) {
-            let message = shared::payload_to_game_message(&payload).unwrap();
-            if let ServerToClientMessage::Feature(msg) = message {
-                if let Ok(PowerMsg::Reading(reading)) = PowerMsg::decode(&msg) {
-                    read.push(reading);
-                }
-            }
-        }
-    }
-    read
-}
-
 #[test]
 fn a_probe_within_reach_is_answered_and_one_out_of_reach_is_not() {
     let mut world_map = world();
@@ -763,11 +745,11 @@ fn a_probe_within_reach_is_answered_and_one_out_of_reach_is_not() {
     let mut app = tick_app(world_map, 1);
     let mut client = connect_local(&mut app, ID);
     ticks(&mut app, 2);
-    readings(&mut app, &mut client);
+    received(&mut app, &mut client);
 
     probe(&mut app, near);
     ticks(&mut app, 1);
-    let read = readings(&mut app, &mut client);
+    let read = readings(&received(&mut app, &mut client));
     assert_eq!(read.len(), 1, "{read:?}");
     assert_eq!(read[0].at, near);
     assert_eq!(read[0].device.kind, PowerKind::Battery);
@@ -777,7 +759,7 @@ fn a_probe_within_reach_is_answered_and_one_out_of_reach_is_not() {
     ticks(&mut app, 1);
     probe(&mut app, near + IVec3::Y);
     ticks(&mut app, 1);
-    assert_eq!(readings(&mut app, &mut client), Vec::new());
+    assert_eq!(readings(&received(&mut app, &mut client)), Vec::new());
 }
 
 const DRILL: IVec3 = IVec3::new(0, 1, 6);
@@ -1382,22 +1364,16 @@ fn mob_damage(app: &App, id: u128) -> u32 {
 
 /// The arcs the server sent to `client` since the last call.
 fn arcs(app: &mut App, client: &mut RenetClient) -> Vec<(Vec3, Vec3)> {
-    let mut server = app.world_mut().resource_mut::<RenetServer>();
-    for packet in server.get_packets_to_send(ID).unwrap() {
-        client.process_packet(&packet);
-    }
-    let mut arcs = Vec::new();
-    for channel in shared::STC_CHANNELS {
-        while let Some(payload) = client.receive_message(channel) {
-            let message = shared::payload_to_game_message(&payload).unwrap();
-            if let ServerToClientMessage::Feature(msg) = message {
-                if let Ok(PowerMsg::Arc { from, to }) = PowerMsg::decode(&msg) {
-                    arcs.push((from, to));
-                }
-            }
-        }
-    }
-    arcs
+    received(app, client)
+        .iter()
+        .filter_map(|message| match message {
+            ServerToClientMessage::Feature(msg) => match PowerMsg::decode(msg) {
+                Ok(PowerMsg::Arc { from, to }) => Some((from, to)),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect()
 }
 
 #[test]
@@ -1432,7 +1408,7 @@ fn a_tesla_coil_never_hurts_a_player_a_villager_or_a_tame_animal() {
     use shared::world::MobKind;
     let mut world_map = coil_world();
     // the player stands at the origin, within its reach
-    let health = map_player_health(&world_map);
+    let health = world_map.players[&ID].health;
     let villager = add_mob(
         &mut world_map,
         MobKind::Farmer,
@@ -1456,7 +1432,7 @@ fn a_tesla_coil_never_hurts_a_player_a_villager_or_a_tame_animal() {
     for id in [villager, wolf, tamed] {
         assert_eq!(mob_damage(&app, id), 0);
     }
-    assert_eq!(map_player_health(map(&app)), health);
+    assert_eq!(map(&app).players[&ID].health, health);
     let capacity = BlockId::TeslaCoil.power_props().capacity;
     assert_eq!(
         energy(&app, COIL),
@@ -1500,10 +1476,6 @@ fn a_tesla_coil_never_strikes_a_boss_nor_a_guardian() {
     }
     let capacity = BlockId::TeslaCoil.power_props().capacity;
     assert_eq!(energy(&app, COIL), capacity, "nothing struck");
-}
-
-fn map_player_health(world_map: &ServerWorldMap) -> u32 {
-    world_map.players[&ID].health
 }
 
 #[test]
