@@ -21,16 +21,7 @@ pub fn agent() -> &'static ureq::Agent {
 
 /// The text at `url`, or the file it names when it is not an HTTP address (tests, mirrors).
 pub fn get_text(url: &str) -> Result<String> {
-    if !url.starts_with("http://") && !url.starts_with("https://") {
-        return Ok(std::fs::read_to_string(url.trim_start_matches("file://"))?);
-    }
-    Ok(agent()
-        .get(url)
-        .call()?
-        .body_mut()
-        .with_config()
-        .limit(16 * 1024 * 1024)
-        .read_to_string()?)
+    Ok(String::from_utf8(get_bytes(url, 16 * 1024 * 1024)?)?)
 }
 
 /// The bytes at `url` (at most `limit`), or the file it names when it is not an HTTP address.
@@ -45,26 +36,4 @@ pub fn get_bytes(url: &str, limit: u64) -> Result<Vec<u8>> {
         .with_config()
         .limit(limit)
         .read_to_vec()?)
-}
-
-/// Whether `error` is the server's refusal of the credentials (401): a session it no longer
-/// knows.
-pub fn is_unauthorized(error: &Error) -> bool {
-    matches!(
-        error.downcast_ref::<ureq::Error>(),
-        Some(ureq::Error::StatusCode(401))
-    )
-}
-
-/// The text at `url`, asked with `Authorization: Bearer <token>`. A status of 4xx or 5xx is an
-/// error ([`is_unauthorized`] tells a 401).
-pub fn get_text_authorized(url: &str, token: &str) -> Result<String> {
-    Ok(agent()
-        .get(url)
-        .header("Authorization", &format!("Bearer {token}"))
-        .call()?
-        .body_mut()
-        .with_config()
-        .limit(4 * 1024 * 1024)
-        .read_to_string()?)
 }

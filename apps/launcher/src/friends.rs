@@ -7,11 +7,6 @@
 //! [`FriendsFeed`] asks on a thread when the launcher opens, then every [`REFRESH`] while it
 //! stays open. Without an `account.ron`, or with a session the hub no longer knows (401), it is
 //! [`Friends::NoAccount`].
-//!
-//! Joining a friend from the launcher needs the game to take a friend on its command line,
-//! which it does not yet (`--join <ip:port>` reaches no game of the official network, no
-//! hosted world and no world opened through the relay): [`Friend::joinable`] only says that
-//! the game, once open, can join that friend.
 
 use std::{
     collections::HashMap,
@@ -25,9 +20,9 @@ use serde::Deserialize;
 
 use crate::{
     config::{Config, Installation, Language},
-    net,
     official::Server,
     paths::Layout,
+    profile::{self, FriendsView},
 };
 
 /// How often the list is asked again while the launcher is open.
@@ -37,11 +32,12 @@ pub const REFRESH: Duration = Duration::from_secs(60);
 pub const ACCOUNT_FILE: &str = "account.ron";
 
 /// What the friends' panel shows.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Friends {
     /// The game is not logged in to an account, or its session ended.
     NoAccount,
     /// The first answer has not come yet.
+    #[default]
     Loading,
     /// The friends, in the hub's order: those the player can join first, then those online,
     /// then by name.
@@ -108,6 +104,7 @@ impl Source {
 type Answer = ((Friends, usize), Option<String>, Option<Vec<u8>>);
 
 /// The friends' list, asked in the background and kept fresh.
+#[derive(Default)]
 pub struct FriendsFeed {
     state: Friends,
     /// The name of the account the game is logged in to.
@@ -124,25 +121,7 @@ pub struct FriendsFeed {
     frozen: bool,
 }
 
-impl Default for FriendsFeed {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl FriendsFeed {
-    pub fn new() -> Self {
-        Self {
-            state: Friends::Loading,
-            player: None,
-            requests: 0,
-            head: None,
-            job: None,
-            read: None,
-            frozen: false,
-        }
-    }
-
     pub fn state(&self) -> &Friends {
         &self.state
     }
@@ -210,8 +189,8 @@ impl FriendsFeed {
             let ctx = ctx.clone();
             thread::spawn(move || {
                 let player = read_account(&source.folders).map(|a| a.username);
-                let head = crate::profile::skin(&source.folders, source.data.as_deref())
-                    .map(|skin| skin.head());
+                let head =
+                    profile::skin(&source.folders, source.data.as_deref()).map(|skin| skin.head());
                 let _ = sender.send((fetch_with_requests(&source), player, head));
                 ctx.request_repaint();
             });
@@ -256,32 +235,23 @@ fn next_state(current: &Friends, answer: Friends) -> Friends {
     }
 }
 
-/// Asks the hub of the account for its friends.
-#[cfg(test)]
-fn fetch(source: &Source) -> Friends {
-    fetch_with_requests(source).0
-}
-
 /// Asks the hub of the account for its friends, and the requests that wait for an answer.
 fn fetch_with_requests(source: &Source) -> (Friends, usize) {
-    let Some(account) = read_account(&source.folders) else {
+    let Some(mut account) = read_account(&source.folders) else {
         return (Friends::NoAccount, 0);
     };
-    let url = format!("{}/v1/friends", friends_hub(&account.hub, source.server));
-    match net::get_text_authorized(&url, &account.session) {
-        Err(e) if net::is_unauthorized(&e) => (Friends::NoAccount, 0),
-        Err(e) => (Friends::Error(e.to_string()), 0),
-        Ok(text) => match parse_view(&text) {
-            Ok(view) => {
-                let names = GameNames::load(source.data.as_deref(), source.language, &view);
-                let requests = view.incoming.len();
-                (
-                    Friends::Ready(friends_of(view, &names, source.language)),
-                    requests,
-                )
-            }
-            Err(e) => (Friends::Error(e.to_string()), 0),
-        },
+    account.hub = friends_hub(&account.hub, source.server);
+    match profile::fetch_friends(&crate::account::Http, &account) {
+        Err(e) if profile::unauthorized(&e) => (Friends::NoAccount, 0),
+        Err(e) => (Friends::Error(format!("{e:?}")), 0),
+        Ok(view) => {
+            let names = GameNames::load(source.data.as_deref(), source.language, &view);
+            let requests = view.incoming.len();
+            (
+                Friends::Ready(friends_of(view, &names, source.language)),
+                requests,
+            )
+        }
     }
 }
 
@@ -340,26 +310,6 @@ pub(crate) fn read_account(folders: &[PathBuf]) -> Option<Account> {
         .map(|(_, account)| account)
 }
 
-/// What the launcher reads of the hub's `FriendsView` (`crates/protocol/src/friends.rs`):
-/// the rest (requests, invites, settings) is the game's.
-#[derive(Debug, Deserialize)]
-struct View {
-    #[serde(default)]
-    friends: Vec<HubFriend>,
-    /// The requests sent to the player: only counted.
-    #[serde(default)]
-    incoming: Vec<serde::de::IgnoredAny>,
-}
-
-#[derive(Debug, Deserialize)]
-struct HubFriend {
-    account: String,
-    name: String,
-    presence: Presence,
-    #[serde(default)]
-    joinable: bool,
-}
-
 /// Where a friend is, as the hub tells it (`crates/protocol/src/friends.rs`). A place a newer
 /// hub adds reads as `Other`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -395,11 +345,7 @@ pub(crate) enum Presence {
     Other,
 }
 
-fn parse_view(text: &str) -> Result<View, serde_json::Error> {
-    serde_json::from_str(text)
-}
-
-fn friends_of(view: View, names: &GameNames, language: Language) -> Vec<Friend> {
+fn friends_of(view: FriendsView, names: &GameNames, language: Language) -> Vec<Friend> {
     view.friends
         .into_iter()
         .map(|friend| {
@@ -423,7 +369,6 @@ fn activity(presence: &Presence, names: &GameNames, language: Language) -> Optio
     Some(match presence {
         Presence::Offline { .. } => return None,
         Presence::Menus => t.presence_sidebar_menus.to_string(),
-        Presence::Solo => t.presence_solo.to_string(),
         Presence::Lobby => t.presence_sidebar_lobby.to_string(),
         Presence::Game { game, phase } => {
             let name = names.name(game);
@@ -434,14 +379,7 @@ fn activity(presence: &Presence, names: &GameNames, language: Language) -> Optio
             }
         }
         Presence::Realm { name: Some(name) } => fill(t.presence_sidebar_realm, &[name]),
-        Presence::Realm { name: None } => t.presence_a_realm.to_string(),
-        Presence::Hosting { guests, max } => {
-            fill(t.presence_hosting, &[&guests.to_string(), &max.to_string()])
-        }
-        Presence::Guest { host } if host.is_empty() => t.presence_guest_hidden.to_string(),
-        Presence::Guest { host } => fill(t.presence_guest, &[host]),
-        Presence::Elsewhere => t.presence_elsewhere.to_string(),
-        Presence::Other => t.presence_online.to_string(),
+        other => profile::presence_line(t, names, other),
     })
 }
 
@@ -451,7 +389,7 @@ pub(crate) struct GameNames(HashMap<String, String>);
 
 impl GameNames {
     /// The names of the build's `data/lang/`, in the active language, with English fallback. Read only when a friend is in a game.
-    fn load(data: Option<&Path>, language: Language, view: &View) -> Self {
+    fn load(data: Option<&Path>, language: Language, view: &FriendsView) -> Self {
         let in_a_game = view
             .friends
             .iter()
@@ -593,14 +531,14 @@ mod tests {
     fn no_account_file_means_no_account_without_asking_the_hub() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(
-            fetch(&source(vec![dir.path().to_path_buf()])),
+            fetch_with_requests(&source(vec![dir.path().to_path_buf()])).0,
             Friends::NoAccount
         );
     }
 
     #[test]
     fn every_place_of_the_hub_reads_and_only_offline_friends_have_no_activity() {
-        let view = parse_view(
+        let view = serde_json::from_str::<FriendsView>(
             r#"{"friends":[
                 {"account":"a","name":"A","presence":{"state":"game","game":"bedwars","phase":"waiting"},"joinable":true},
                 {"account":"b","name":"B","presence":{"state":"menus"}},
@@ -629,7 +567,7 @@ mod tests {
 
     #[test]
     fn the_requests_to_answer_are_counted_and_none_is_none() {
-        let view = parse_view(
+        let view = serde_json::from_str::<FriendsView>(
             r#"{"friends":[],"incoming":[
                 {"player":{"account":"f","name":"F"},"sent_secs":600},
                 {"player":{"account":"g","name":"G"},"sent_secs":9}
@@ -638,7 +576,10 @@ mod tests {
         .unwrap();
         // Those the player sent wait for others, not for the player
         assert_eq!(view.incoming.len(), 2);
-        assert!(parse_view(r#"{"friends":[]}"#).unwrap().incoming.is_empty());
+        assert!(serde_json::from_str::<FriendsView>(r#"{"friends":[]}"#)
+            .unwrap()
+            .incoming
+            .is_empty());
     }
 
     #[test]
@@ -661,7 +602,7 @@ mod tests {
             r#"{"bedwars.name": "Bedwars em português"}"#,
         )
         .unwrap();
-        let view = parse_view(
+        let view = serde_json::from_str::<FriendsView>(
             r#"{"friends":[{"account":"a","name":"A","presence":{"state":"game","game":"floor"}}]}"#,
         )
         .unwrap();
@@ -677,9 +618,10 @@ mod tests {
         );
         assert_eq!(GameNames::default().name("skyway"), "Skyway");
 
-        let in_menus =
-            parse_view(r#"{"friends":[{"account":"a","name":"A","presence":{"state":"menus"}}]}"#)
-                .unwrap();
+        let in_menus = serde_json::from_str::<FriendsView>(
+            r#"{"friends":[{"account":"a","name":"A","presence":{"state":"menus"}}]}"#,
+        )
+        .unwrap();
         assert!(
             GameNames::load(Some(dir.path()), Language::French, &in_menus)
                 .0
@@ -743,7 +685,9 @@ mod tests {
             account_ron(&url, "Alice", "tok"),
         )
         .unwrap();
-        let Friends::Ready(friends) = fetch(&source(vec![dir.path().to_path_buf()])) else {
+        let Friends::Ready(friends) =
+            fetch_with_requests(&source(vec![dir.path().to_path_buf()])).0
+        else {
             panic!("no list");
         };
         assert_eq!(friends[0].name, "Bob");
@@ -761,7 +705,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            fetch(&source(vec![dir.path().to_path_buf()])),
+            fetch_with_requests(&source(vec![dir.path().to_path_buf()])).0,
             Friends::NoAccount
         );
     }

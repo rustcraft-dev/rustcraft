@@ -299,7 +299,7 @@ impl App {
             index_checked: None,
             window_moved: None,
             copied: None,
-            friends: friends::FriendsFeed::new(),
+            friends: friends::FriendsFeed::default(),
             join_friend: None,
             sign_in: None,
             account: account::AccountPage::default(),
@@ -628,13 +628,12 @@ impl App {
     /// Plays `version` on installation `id`'s folder: download it if missing, check the worlds,
     /// run.
     fn play_version(&mut self, ctx: &egui::Context, id: &str, version: &str) {
-        let version = version.to_string();
         self.config.selected = Some(id.to_string());
-        if !install::is_installed(&self.layout, &version) {
-            self.download(ctx, &version, Some(id.to_string()), true);
+        if !install::is_installed(&self.layout, version) {
+            self.download(ctx, version, Some(id.to_string()), true);
             return;
         }
-        self.check_worlds(ctx, id, &version);
+        self.check_worlds(ctx, id, version);
     }
 
     /// Before a build opens a folder: worlds of an older format are copied first, or the
