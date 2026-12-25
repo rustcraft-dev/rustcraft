@@ -6,7 +6,7 @@ use bevy::prelude::App;
 use shared::messages::PlayerId;
 use shared::players::game_mode::GameMode;
 use shared::world::hostiles::Difficulty;
-use shared::world::{BlockId, ChunkMap, MobKind};
+use shared::world::{BlockId, ChunkMap, ItemId, MobKind};
 
 use super::{lock, GoalState, Goals, Pursue, SharedBoard, WakeMe};
 use crate::agent::body::{Bodies, Body};
@@ -14,7 +14,10 @@ use crate::agent::brain::events::BodyEvent;
 use crate::agent::brain::planner::Goal;
 use crate::agent::brain::skill::Skill;
 use crate::agent::brain::skills::count;
-use crate::agent::brain::skills::tests::{a_tree, map, play, stone_pickaxe, End, NOON};
+use crate::agent::brain::skills::tests::{
+    a_tree, give, map, play, play_brain, stone_pickaxe, End, NOON,
+};
+use crate::agent::brain::Brain;
 use crate::bots::{self, BotStyle};
 use crate::testing::tick_app;
 use crate::world::data::ServerWorldMap;
@@ -119,6 +122,41 @@ fn a_step_failing_again_and_again_asks_for_a_choice() {
         .events
         .iter()
         .any(|event| matches!(event, BodyEvent::NeedsChoice { .. })));
+}
+
+/// The bug caught: a body that died goes on with the plan it had, whose steps count on what it
+/// lost. Back with nothing, it plans what a body with nothing does.
+#[test]
+fn a_body_back_from_the_dead_plans_from_what_it_holds_then() {
+    let (mut app, id) = surface_world(0, |chunks| plant(chunks, IVec3::new(4, 1, 2)));
+    let mut brain = Brain::default();
+    let planned = |app: &mut App, brain: &mut Brain| {
+        let board = board();
+        let goal = Goal::Have {
+            item: stone_pickaxe(),
+            count: 1,
+        };
+        brain.replace(Box::new(Pursue::new(goal, board.clone())));
+        play_brain(app, id, brain, 2, |_| {});
+        let steps = lock(&board).steps.clone();
+        (board, steps)
+    };
+    let (_, from_nothing) = planned(&mut app, &mut brain);
+    give(&mut app, id, ItemId::Cobblestone, 8);
+    give(&mut app, id, a_tree().2, 16);
+    let (board, with_materials) = planned(&mut app, &mut brain);
+    assert_ne!(with_materials, from_nothing);
+
+    let mut world_map = app.world_mut().resource_mut::<ServerWorldMap>();
+    world_map.players.get_mut(&id).unwrap().health = 0;
+    while map(&app).players[&id].is_dead() {
+        play_brain(&mut app, id, &mut brain, 1, |_| {});
+        // what it dropped is not there to be picked up
+        let mut world_map = app.world_mut().resource_mut::<ServerWorldMap>();
+        world_map.dropped_items = Default::default();
+    }
+    play_brain(&mut app, id, &mut brain, 2, |_| {});
+    assert_eq!(lock(&board).steps, from_nothing);
 }
 
 /// The bug caught: a goal replaced by another order still shown under way on the quest card.
@@ -281,7 +319,6 @@ fn the_leaves_of_a_tree_over_a_body_are_no_roof() {
 fn a_need_raised_notes_the_values_that_raised_it() {
     use crate::agent::brain::memory::WorldMemory;
     use crate::agent::brain::skill::SkillCtx;
-    use crate::agent::brain::skills::tests::give;
 
     // a chamber of rock, its floor 12 blocks under the surface
     let (mut app, id) = surface_world(0, |chunks| {

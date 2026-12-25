@@ -218,7 +218,6 @@ pub struct Pursue {
     failed: Option<(String, u32)>,
     /// The height of the surface, last seen under the sky.
     surface_y: Option<i32>,
-    was_dead: bool,
     /// Whether the mob of a `Kill` goal fell.
     killed: bool,
     /// The kinds of blocks the body saw during the goal, which its plans prefer.
@@ -252,7 +251,6 @@ impl Pursue {
             minds_needs: true,
             failed: None,
             surface_y: None,
-            was_dead: false,
             killed: false,
             seen: BTreeSet::new(),
             missing: BTreeSet::new(),
@@ -762,18 +760,6 @@ impl Skill for Pursue {
             self.end(GoalState::Impossible("the body left the world".to_string()));
             return Step::Failed("the body is not in the world".to_string());
         };
-        if player.is_dead() {
-            // it respawns with nothing: the plan starts over then
-            self.was_dead = true;
-            self.step = None;
-            self.detour = None;
-            return idle();
-        }
-        if self.was_dead {
-            self.was_dead = false;
-            self.planned = false;
-            self.why = Some("the body died".to_string());
-        }
         let feet = feet_cell(player);
         if on_open_ground(&ctx.world_map.chunks, feet) {
             self.surface_y = Some(feet.y);
@@ -838,6 +824,14 @@ impl Skill for Pursue {
             self.publish();
         }
         step
+    }
+
+    fn resumed(&mut self) {
+        // it came back with nothing: the plan starts over
+        self.step = None;
+        self.detour = None;
+        self.planned = false;
+        self.why = Some("the body died".to_string());
     }
 
     fn saved(&self) -> Option<super::saved::SavedTask> {
