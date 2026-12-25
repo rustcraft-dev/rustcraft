@@ -93,7 +93,8 @@ pub fn shield_slot(player: &Player, selected: u32) -> Option<u32> {
 /// Raises the shield while the right button is down, and lowers it otherwise: part of the
 /// movement, which a client replays. A press a block took (`Player::place_wait_ms`) raises
 /// nothing, nor one while the bow is drawn or the shield knocked down, which counts down here,
-/// nor, under crossing blades, while stunned or hooked aside by an axe (`Fencing::hooked`).
+/// nor, under crossing blades, while stunned or hooked aside by an axe (`Fencing::hooked`), nor
+/// before a blow under way has struck, which a guard would hold back.
 pub fn raise_shield(player: &mut Player, action: &PlayerFrameInput) {
     let delta = action.delta_ms.min(MAX_FRAME_DELTA_MS) as u32;
     player.shield_disabled_ms = player.shield_disabled_ms.saturating_sub(delta);
@@ -103,7 +104,10 @@ pub fn raise_shield(player: &mut Player, action: &PlayerFrameInput) {
         && player.bow_draw_ms == 0
         && player.shield_disabled_ms == 0
         && !(player.combat == CombatStyle::Crossed
-            && (player.fencing.stunned() || player.fencing.hooked()))
+            && (player.fencing.stunned()
+                || player.fencing.hooked()
+                || player.fencing.winding_up()
+                || player.fencing.lunging()))
         && player.riding.is_none()
         && (raised_ms > 0 || player.place_wait_ms == 0)
         && shield_slot(player, action.hotbar_slot).is_some()
@@ -399,6 +403,47 @@ mod tests {
             player.parry_shot(ahead, 4),
             Some(Parry::Perfect { shield: true })
         );
+    }
+
+    /// The bug caught: a shield raised after the press of a finisher or of a lunge held its blow
+    /// back, which struck by itself once the shield was lowered.
+    #[test]
+    fn a_shield_raised_during_a_finisher_or_a_lunge_waits_for_its_blow() {
+        use fencing::{Blow, Hands};
+        let sword = Some(ItemId::IronSword);
+        let step = |player: &mut Player, attack: bool| {
+            let hands = Hands {
+                held: sword,
+                attack,
+                shield: player.shield_ms > 0,
+                on_ground: true,
+                delta_ms: 10,
+                ..Default::default()
+            };
+            player.fencing.step(&hands).swing.map(|swing| swing.blow)
+        };
+        for blow in [Blow::Finisher, Blow::Lunge] {
+            let mut player = crossed(&[(0, ItemId::IronSword), (OFFHAND_SLOT, ItemId::Shield)]);
+            // clicks as the weapon recharges, or the button held then let go
+            for tick in 0..200 {
+                if player.fencing.winding_up() || player.fencing.lunging() {
+                    break;
+                }
+                let attack = match blow {
+                    Blow::Finisher => player.fencing.recharge(sword) >= 1.0 && tick % 2 == 0,
+                    _ => tick < 150,
+                };
+                step(&mut player, attack);
+            }
+            assert!(player.fencing.winding_up() || player.fencing.lunging());
+            let mut struck = Vec::new();
+            for _ in 0..50 {
+                hold_right(&mut player, 0, 50);
+                struck.extend(step(&mut player, false));
+            }
+            assert_eq!(struck, [blow]);
+            assert!(is_raised(&player), "raised once it struck");
+        }
     }
 
     #[test]

@@ -459,7 +459,8 @@ fn fly(
 const POISON_SPLASH_DAMAGE: f32 = 4.0;
 
 /// A splash potion bursts at `at`: each living player within `alchemy::SPLASH_RADIUS` gets its
-/// effect, for a share of its time by how far it is (`alchemy::splash_share`), and a splash of
+/// effect, for a share of its time by how far it is (`alchemy::splash_share`), but those its
+/// thrower may not hurt (`Duels::may_hurt`) and those under a spawn shield; and a splash of
 /// poison hurts the mobs around, but the villagers.
 fn burst(flight: &ArrowFlight, at: Vec3, map: &mut ServerWorldMap, rng: &mut impl Rng) {
     let stack = ItemStack {
@@ -472,7 +473,8 @@ fn burst(flight: &ArrowFlight, at: Vec3, map: &mut ServerWorldMap, rng: &mut imp
     };
     for player in map.players.values_mut() {
         let share = alchemy::splash_share(player.position.distance(at));
-        if share > 0.0 && !player.is_dead() && player.game_mode.takes_damage() {
+        let spared = player.damage_immune || !map.duels.may_hurt(flight.shooter, player.id);
+        if share > 0.0 && !spared && !player.is_dead() && player.game_mode.takes_damage() {
             player.take_effect(kind, level, (ticks as f32 * share).round() as u32);
         }
     }
@@ -730,6 +732,40 @@ mod tests {
         assert!(near.ticks_left < hit.ticks_left);
         // The thrower, far away, is spared
         assert!(map(&w).players[&1].effects.is_empty());
+    }
+
+    /// The bug caught: a splash potion that poisons the players a blow or an arrow of its thrower
+    /// spares.
+    #[test]
+    fn a_splash_potion_spares_the_players_its_thrower_may_not_hurt() {
+        let reached = |set: &dyn Fn(&mut ServerWorldMap)| {
+            let mut w = world(Some(player_at(2, 9.5)));
+            let mut map_ = w.resource_mut::<ServerWorldMap>();
+            set(&mut map_);
+            let shot = BowShot::splash(
+                &ItemStack {
+                    item_id: ItemId::SplashPoisonPotion,
+                    item_type: shared::world::ItemType::Generic,
+                    nb: 1,
+                },
+                600,
+            );
+            // to the wall behind the player, over its head
+            map_.mobs.insert(9, arrow(1, EYES + Vec3::Y, Vec3::X, shot));
+            run(&mut w, 20);
+            assert!(map(&w).mobs.is_empty(), "it burst");
+            !map(&w).players[&2].effects.is_empty()
+        };
+        assert!(reached(&|_| {}));
+        assert!(!reached(&|map| map.duels.pvp = false));
+        assert!(!reached(&|map| {
+            map.players.get_mut(&2).unwrap().damage_immune = true;
+        }));
+        assert!(!reached(&|map| {
+            for player in [1, 2] {
+                map.duels.set_team(player, Some("red".into()));
+            }
+        }));
     }
 
     #[test]

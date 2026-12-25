@@ -155,9 +155,10 @@ at a right click (`blocks::drink_potion`) and leaves its vial. A splash potion i
 thrown as a throwing axe (`BowShot::splash`, which carries its `ItemType` in `ammo_type`): the
 server flies it as `MobKind::ThrownPotion`, whose `ServerMob::potion` the clients colour it by,
 through `arrow_system`, and it bursts on the first player, mob, block or water it meets
-(`arrow::burst`): every player within `SPLASH_RADIUS` (4 blocks) takes its effect for a share of
-its time (`splash_share`: all of it at the burst, half at the edge), and a splash of poison hurts
-the mobs around, which have no status effects, 4 points at the burst. The client shatters it in
+(`arrow::burst`): every player within `SPLASH_RADIUS` (4 blocks) that its thrower may hurt
+(`ServerWorldMap::duels`) and no spawn shield covers takes its effect for a share of its time
+(`splash_share`: all of it at the burst, half at the edge), and a splash of poison hurts the mobs
+around, which have no status effects, 4 points at the burst. The client shatters it in
 drops of its colour (`mob/potions.rs`) as it is removed. The Gnawer drops its fang, the strength
 of the potions. The recipe view lists the distillations (`BrowserCard::Distilling`).
 
