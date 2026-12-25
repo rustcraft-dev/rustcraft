@@ -155,7 +155,8 @@ pub(crate) enum Form {
 }
 
 /// A form, its water line (air over it; `i32::MAX` none, `i32::MIN` all air), its zone, the
-/// water line of the bell it is near (`AMBER_REACH`), and the box of its skin, along x and z.
+/// water line of the bell it is near (`AMBER_REACH`; `i32::MIN` none), and the box of its skin,
+/// along x and z.
 #[derive(Clone, Debug)]
 pub(crate) struct Prim {
     pub(crate) form: Form,
@@ -638,7 +639,7 @@ impl DrownedColumn {
     fn colour(&self, y: i32, of: impl Fn(&Hit) -> Span) -> Colour {
         let mut colour = Colour::Teal;
         for h in self.hits.iter().filter(|h| holds(of(h), y)) {
-            if y >= h.amber.saturating_sub(AMBER_REACH) {
+            if h.amber != i32::MIN && y >= h.amber - AMBER_REACH {
                 return Colour::Amber;
             }
             if h.zone == Zone::DeadEnd {
@@ -737,6 +738,7 @@ impl DrownedColumn {
 #[cfg(test)]
 pub(super) mod tests {
     use std::collections::{BinaryHeap, HashMap};
+    use std::f32::consts::SQRT_2;
 
     use super::*;
     use crate::*;
@@ -1127,6 +1129,45 @@ pub(super) mod tests {
             println!("{:?}: {tops} cells of water under air", shape.site);
             assert!(tops > 2000, "{:?}: {tops}", shape.site);
         }
+    }
+
+    #[test]
+    fn a_dead_end_far_from_any_bell_never_shows_the_colour_of_air() {
+        let mut violet = 0;
+        for (shape, scan) in scans() {
+            let grottos = shape.drowned.prims.iter().filter(|p| {
+                let half = (p.max.0 - p.min.0) as f32 / 2.0;
+                let (x, z) = (p.min.0 as f32 + half, p.min.1 as f32 + half);
+                p.zone == Zone::DeadEnd
+                    && matches!(p.form, Form::Blob(_))
+                    && drowned_layout(shape).bells.iter().all(|b| {
+                        (b.x - x).hypot(b.z - z) > b.r + AMBER_REACH as f32 + half * SQRT_2
+                    })
+            });
+            for p in grottos {
+                for x in p.min.0..=p.max.0 {
+                    for z in p.min.1..=p.max.1 {
+                        let c = column(shape, x, z, TEST_GROUND);
+                        for hit in &c.drowned.get_or_init(|| column_hits(&c)).hits {
+                            if hit.zone != Zone::DeadEnd {
+                                continue;
+                            }
+                            for y in hit.near.0..=hit.near.1 {
+                                let cell = scan.at(x, y, z);
+                                assert_ne!(
+                                    cell,
+                                    Cell::Put(Material::CrystalAmber),
+                                    "{:?}: ({x}, {y}, {z})",
+                                    shape.site
+                                );
+                                violet += usize::from(cell == Cell::Put(Material::CrystalViolet));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(violet > 0, "no violet crystal in any dead end");
     }
 
     #[test]
