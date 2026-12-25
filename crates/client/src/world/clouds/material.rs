@@ -1,5 +1,4 @@
 use bevy::{
-    asset::embedded_path,
     mesh::MeshVertexBufferLayoutRef,
     pbr::{MaterialPipeline, MaterialPipelineKey},
     prelude::*,
@@ -8,11 +7,10 @@ use bevy::{
         SpecializedMeshPipelineError,
     },
     render::storage::ShaderBuffer,
-    shader::ShaderRef,
 };
 
 use super::mesh::{ATTRIBUTE_DENSITIES, ATTRIBUTE_SHADE};
-use crate::shader_assets::{embed_shader, embedded_shader};
+use crate::shader_assets::{drawn_over_by, embed_shader};
 
 /// What the clouds are drawn with: unlit, seen from both sides, faded out with the horizontal
 /// distance to the camera (`clouds.wesl`).
@@ -69,13 +67,7 @@ pub struct CloudParams {
 pub const CLOUDS_DEPTH_BIAS: f32 = -4e5;
 
 impl Material for CloudMaterial {
-    fn vertex_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("clouds.wesl"))
-    }
-
-    fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("clouds.wesl"))
-    }
+    drawn_over_by!("clouds.wesl");
 
     /// Both drawings are among the transparent meshes, after the terrain, which they let
     /// through.
@@ -94,14 +86,6 @@ impl Material for CloudMaterial {
         } else {
             CLOUDS_DEPTH_BIAS
         }
-    }
-
-    fn enable_prepass() -> bool {
-        false
-    }
-
-    fn enable_shadows() -> bool {
-        false
     }
 
     fn specialize(

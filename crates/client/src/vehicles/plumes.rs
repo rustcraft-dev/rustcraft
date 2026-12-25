@@ -2,7 +2,6 @@
 //! each mouth (`plume.wesl`), the light it throws on the blocks around, the clods and the embers it
 //! throws, and the shake of the camera near it. Its smoke is `smoke`'s.
 
-use bevy::asset::embedded_path;
 use bevy::light::NotShadowCaster;
 use bevy::mesh::MeshVertexBufferLayoutRef;
 use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
@@ -10,7 +9,6 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{
     AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
 };
-use bevy::shader::ShaderRef;
 use rand::Rng;
 use shared::vehicles::modules;
 use shared::vehicles::parts::PartKind;
@@ -19,7 +17,7 @@ use shared::world::BlockId;
 use super::modules::{ground_along, ShipModule};
 use super::smoke::{Jet, Jets};
 use crate::portal::PortalCamera;
-use crate::shader_assets::{embed_shader, embedded_shader};
+use crate::shader_assets::{drawn_over_by, embed_shader};
 use crate::state::GameState;
 use crate::ui::hud::minimap::colors::MinimapColors;
 use crate::visibility::shown_if;
@@ -187,24 +185,10 @@ impl PlumeMaterial {
 }
 
 impl Material for PlumeMaterial {
-    fn vertex_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("plume.wesl"))
-    }
-
-    fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("plume.wesl"))
-    }
+    drawn_over_by!("plume.wesl");
 
     fn alpha_mode(&self) -> AlphaMode {
         AlphaMode::Premultiplied
-    }
-
-    fn enable_prepass() -> bool {
-        false
-    }
-
-    fn enable_shadows() -> bool {
-        false
     }
 
     fn specialize(

@@ -53,6 +53,29 @@ macro_rules! embed_shader {
 }
 pub(crate) use embed_shader;
 
+/// The methods of `Material` of what is drawn over the scene by the shader at `$path`, relative to
+/// the calling file, for both stages: no prepass and no shadows.
+macro_rules! drawn_over_by {
+    ($path: expr) => {
+        fn vertex_shader() -> bevy::shader::ShaderRef {
+            $crate::shader_assets::embedded_shader(bevy::asset::embedded_path!($path))
+        }
+
+        fn fragment_shader() -> bevy::shader::ShaderRef {
+            $crate::shader_assets::embedded_shader(bevy::asset::embedded_path!($path))
+        }
+
+        fn enable_prepass() -> bool {
+            false
+        }
+
+        fn enable_shadows() -> bool {
+            false
+        }
+    };
+}
+pub(crate) use drawn_over_by;
+
 /// Where the `embedded_watcher` finds the shader at `path` next to `source_file` (the `file!()`
 /// of the file that embeds it): relative to Bevy's base path when the shader is under it.
 pub fn watched_path(source_file: &str, path: &str) -> PathBuf {

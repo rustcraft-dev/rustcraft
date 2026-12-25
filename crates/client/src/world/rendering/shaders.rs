@@ -17,7 +17,7 @@
 
 use bevy::anti_alias::smaa::{Smaa, SmaaPreset};
 use bevy::anti_alias::taa::TemporalAntiAliasing;
-use bevy::asset::{embedded_path, RenderAssetUsages};
+use bevy::asset::RenderAssetUsages;
 use bevy::camera::{Exposure, Hdr};
 use bevy::core_pipeline::prepass::{
     BackgroundMotionVectorsBindGroup, BackgroundMotionVectorsPipelineId, DepthPrepass,
@@ -45,14 +45,13 @@ use bevy::render::render_resource::{
 use bevy::render::renderer::{RenderAdapterInfo, RenderDevice};
 use bevy::render::storage::ShaderBuffer;
 use bevy::render::view::{ColorGrading, ColorGradingGlobal};
-use bevy::shader::ShaderRef;
 use wgpu::{DeviceType, Features};
 
 use super::adaptive_quality::apply_video_quality_system;
 use super::volumetric_fog::{drawn_in, one_camera_offset, HazePerCamera};
 use crate::camera::{underwater_fog_system, CameraController, EyesInLiquid};
 use crate::portal::PortalCamera;
-use crate::shader_assets::{embed_shader, embedded_shader};
+use crate::shader_assets::{drawn_over_by, embed_shader};
 use crate::world::celestial::{celestial_light_system, smoothstep, CelestialRoot, SkyLight};
 use crate::world::lightning::{flash_ambient, flash_exposure, Lightning};
 use crate::world::overcast::Overcast;
@@ -1475,13 +1474,7 @@ pub struct HorizonMaterial {
 }
 
 impl Material for HorizonMaterial {
-    fn vertex_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("horizon.wesl"))
-    }
-
-    fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("horizon.wesl"))
-    }
+    drawn_over_by!("horizon.wesl");
 
     // Its top fades into the sky drawn by the atmosphere, which is a bit different
     fn alpha_mode(&self) -> AlphaMode {
@@ -1492,14 +1485,6 @@ impl Material for HorizonMaterial {
     // is seen through and writes no depth, the fire of an engine high in the sky.
     fn depth_bias(&self) -> f32 {
         crate::world::clouds::material::CLOUDS_DEPTH_BIAS + 10_000.
-    }
-
-    fn enable_prepass() -> bool {
-        false
-    }
-
-    fn enable_shadows() -> bool {
-        false
     }
 
     fn specialize(

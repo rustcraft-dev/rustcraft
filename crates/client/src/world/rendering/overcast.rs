@@ -22,7 +22,7 @@ use bevy::render::storage::ShaderBuffer;
 use bevy::shader::ShaderRef;
 
 use crate::portal::PortalCamera;
-use crate::shader_assets::{embed_shader, embedded_shader};
+use crate::shader_assets::{drawn_over_by, embed_shader, embedded_shader};
 use crate::state::{GameSet, GameState};
 use crate::visibility::shown_if;
 use crate::world::biome_look::{AirLook, BiomeAir};
@@ -544,13 +544,7 @@ pub struct OvercastMaterial {
 }
 
 impl Material for OvercastMaterial {
-    fn vertex_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("overcast.wesl"))
-    }
-
-    fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("overcast.wesl"))
-    }
+    drawn_over_by!("overcast.wesl");
 
     fn alpha_mode(&self) -> AlphaMode {
         AlphaMode::Blend
@@ -559,14 +553,6 @@ impl Material for OvercastMaterial {
     /// After the sun and the moon (-1e6), before everything near.
     fn depth_bias(&self) -> f32 {
         -5e5
-    }
-
-    fn enable_prepass() -> bool {
-        false
-    }
-
-    fn enable_shadows() -> bool {
-        false
     }
 
     fn specialize(

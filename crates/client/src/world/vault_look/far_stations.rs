@@ -12,7 +12,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
-use bevy::asset::{embedded_path, RenderAssetUsages};
+use bevy::asset::RenderAssetUsages;
 use bevy::camera::visibility::NoFrustumCulling;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology};
@@ -22,7 +22,6 @@ use bevy::render::render_resource::{
     AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
 };
 use bevy::render::storage::ShaderBuffer;
-use bevy::shader::ShaderRef;
 use shared::world::solar::station::picture::{Picture, CELL};
 use shared::world::solar::station::STATION_BUILD;
 use shared::world::solar::Frame;
@@ -30,7 +29,7 @@ use shared::world::BlockId;
 
 use super::solar::ball::{Lighting, FARTHER, PLAIN_HAZE};
 use super::solar::sky::SolarSky;
-use crate::shader_assets::{embed_shader, embedded_shader};
+use crate::shader_assets::{drawn_over_by, embed_shader};
 use crate::state::{GameSet, GameState};
 use crate::ui::hud::minimap::colors::MinimapColors;
 use crate::world::overcast::Overcast;
@@ -73,22 +72,8 @@ pub struct FarStationMaterial {
 }
 
 impl Material for FarStationMaterial {
-    fn vertex_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("far_stations.wesl"))
-    }
-
-    fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("far_stations.wesl"))
-    }
-
     // Drawn farther than it is
-    fn enable_prepass() -> bool {
-        false
-    }
-
-    fn enable_shadows() -> bool {
-        false
-    }
+    drawn_over_by!("far_stations.wesl");
 
     fn specialize(
         _pipeline: &MaterialPipeline,

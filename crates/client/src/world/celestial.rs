@@ -1,6 +1,6 @@
 use crate::player::CurrentPlayerMarker;
 use crate::render_layers::{LIT_LAYERS, SKY_LIGHT_LAYER};
-use crate::shader_assets::{embed_shader, embedded_shader};
+use crate::shader_assets::{drawn_over_by, embed_shader};
 use crate::state::GameState;
 use crate::visibility::shown_if;
 use crate::world::overcast::Overcast;
@@ -11,7 +11,6 @@ use crate::world::vault_look::{horizon_dip, star_visibility, VaultRise};
 use crate::world::weather::ClientWeather;
 use crate::world::{GraphicsSettings, ShaderQuality};
 use bevy::{
-    asset::embedded_path,
     camera::visibility::{NoFrustumCulling, RenderLayers},
     light::{NotShadowCaster, NotShadowReceiver},
     mesh::MeshVertexBufferLayoutRef,
@@ -20,7 +19,6 @@ use bevy::{
     render::render_resource::{
         AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
     },
-    shader::ShaderRef,
 };
 use shared::DAY_DURATION_IN_TICKS;
 use std::f32::consts::PI;
@@ -125,13 +123,7 @@ pub enum CelestialKind {
 }
 
 impl Material for CelestialMaterial {
-    fn vertex_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("celestial.wesl"))
-    }
-
-    fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("celestial.wesl"))
-    }
+    drawn_over_by!("celestial.wesl");
 
     fn alpha_mode(&self) -> AlphaMode {
         AlphaMode::Add
@@ -146,14 +138,6 @@ impl Material for CelestialMaterial {
         } else {
             -3. * CELESTIAL_DISTANCE
         }
-    }
-
-    fn enable_prepass() -> bool {
-        false
-    }
-
-    fn enable_shadows() -> bool {
-        false
     }
 
     fn specialize(

@@ -10,7 +10,7 @@
 
 use std::sync::Arc;
 
-use bevy::asset::{embedded_path, RenderAssetUsages};
+use bevy::asset::RenderAssetUsages;
 use bevy::camera::visibility::NoFrustumCulling;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::mesh::{Indices, MeshTag, MeshVertexBufferLayoutRef, PrimitiveTopology};
@@ -20,7 +20,6 @@ use bevy::render::render_resource::{
     AsBindGroup, Face, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
 };
 use bevy::render::storage::ShaderBuffer;
-use bevy::shader::ShaderRef;
 use bevy::tasks::{block_on, futures_lite::future};
 use shared::world::solar::{hidden_share, sky_axis, Frame, Planet, Solar};
 use shared::world::{lowest_in_reach, vertical_render_distance, TerrainNoises, GROUND_SEEN_FROM};
@@ -34,7 +33,7 @@ use super::palette::LandColours;
 use super::sky::{Sky, SolarSky};
 use crate::frame_work::{self, Work};
 use crate::portal::PortalCamera;
-use crate::shader_assets::embedded_shader;
+use crate::shader_assets::drawn_over_by;
 use crate::state::GameState;
 use crate::ui::hud::minimap::colors::MinimapColors;
 use crate::visibility::shown_if;
@@ -140,22 +139,8 @@ pub struct BallMaterial {
 }
 
 impl Material for BallMaterial {
-    fn vertex_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("ball.wesl"))
-    }
-
-    fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("ball.wesl"))
-    }
-
     // Raised in its vertex shader only, and drawn farther than it is
-    fn enable_prepass() -> bool {
-        false
-    }
-
-    fn enable_shadows() -> bool {
-        false
-    }
+    drawn_over_by!("ball.wesl");
 
     fn specialize(
         _pipeline: &MaterialPipeline,
@@ -186,24 +171,10 @@ pub struct HaloMaterial {
 }
 
 impl Material for HaloMaterial {
-    fn vertex_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("halo.wesl"))
-    }
-
-    fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("halo.wesl"))
-    }
+    drawn_over_by!("halo.wesl");
 
     fn alpha_mode(&self) -> AlphaMode {
         AlphaMode::Add
-    }
-
-    fn enable_prepass() -> bool {
-        false
-    }
-
-    fn enable_shadows() -> bool {
-        false
     }
 
     fn specialize(

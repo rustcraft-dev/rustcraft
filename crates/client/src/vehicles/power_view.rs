@@ -6,7 +6,7 @@
 
 use std::collections::VecDeque;
 
-use bevy::asset::{embedded_path, RenderAssetUsages};
+use bevy::asset::RenderAssetUsages;
 use bevy::light::NotShadowCaster;
 use bevy::mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology};
 use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
@@ -15,7 +15,6 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{
     AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
 };
-use bevy::shader::ShaderRef;
 use bevy_renet::RenetClient;
 use shared::features::FeatureCodec;
 use shared::messages::ClientToServerMessage;
@@ -32,7 +31,7 @@ use crate::input::data::GameAction;
 use crate::input::keyboard::is_action_just_pressed;
 use crate::network::SendGameMessageExtension;
 use crate::player::CurrentPlayerMarker;
-use crate::shader_assets::{embed_shader, embedded_shader};
+use crate::shader_assets::{drawn_over_by, embed_shader};
 use crate::state::{GameSet, GameState, KeyMap};
 use crate::ui::hud::corner::TopLeftColumn;
 use crate::ui::hud::debug::setup::{card, debug_line, row, Fonts};
@@ -104,24 +103,10 @@ struct HoloParams {
 }
 
 impl Material for HoloMaterial {
-    fn vertex_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("holo.wesl"))
-    }
-
-    fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("holo.wesl"))
-    }
+    drawn_over_by!("holo.wesl");
 
     fn alpha_mode(&self) -> AlphaMode {
         AlphaMode::Premultiplied
-    }
-
-    fn enable_prepass() -> bool {
-        false
-    }
-
-    fn enable_shadows() -> bool {
-        false
     }
 
     fn specialize(

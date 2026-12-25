@@ -4,7 +4,7 @@
 
 use std::f32::consts::PI;
 
-use bevy::asset::{embedded_path, RenderAssetUsages};
+use bevy::asset::RenderAssetUsages;
 use bevy::camera::visibility::NoFrustumCulling;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology};
@@ -14,12 +14,11 @@ use bevy::render::render_resource::{
     AsBindGroup, Face, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
 };
 use bevy::render::storage::ShaderBuffer;
-use bevy::shader::ShaderRef;
 
 use super::ball::{unit_ball, FARTHER};
 use super::sky::{Sky, SolarSky};
 use crate::portal::PortalCamera;
-use crate::shader_assets::embedded_shader;
+use crate::shader_assets::drawn_over_by;
 use crate::state::GameState;
 use crate::world::celestial::{air_tint, smoothstep};
 use crate::world::overcast::Overcast;
@@ -81,13 +80,7 @@ const GLOW: SunPart = SunPart(1);
 const ARCH: SunPart = SunPart(2);
 
 impl Material for SunMaterial {
-    fn vertex_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("sun.wesl"))
-    }
-
-    fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("sun.wesl"))
-    }
+    drawn_over_by!("sun.wesl");
 
     fn alpha_mode(&self) -> AlphaMode {
         match self.part {
@@ -102,14 +95,6 @@ impl Material for SunMaterial {
             GLOW => -3e6,
             _ => 0.,
         }
-    }
-
-    fn enable_prepass() -> bool {
-        false
-    }
-
-    fn enable_shadows() -> bool {
-        false
     }
 
     fn specialize(

@@ -5,7 +5,7 @@
 use std::f32::consts::TAU;
 use std::sync::Arc;
 
-use bevy::asset::{embedded_path, RenderAssetUsages};
+use bevy::asset::RenderAssetUsages;
 use bevy::camera::visibility::NoFrustumCulling;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology};
@@ -14,11 +14,10 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{
     AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
 };
-use bevy::shader::ShaderRef;
 use shared::world::solar::{Belt, Solar};
 
 use super::sky::SolarSky;
-use crate::shader_assets::embedded_shader;
+use crate::shader_assets::drawn_over_by;
 use crate::state::GameState;
 use crate::visibility::shown_if;
 use crate::world::celestial::smoothstep;
@@ -51,13 +50,7 @@ pub struct BeltMaterial {
 }
 
 impl Material for BeltMaterial {
-    fn vertex_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("belt.wesl"))
-    }
-
-    fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("belt.wesl"))
-    }
+    drawn_over_by!("belt.wesl");
 
     fn alpha_mode(&self) -> AlphaMode {
         AlphaMode::Add
@@ -66,14 +59,6 @@ impl Material for BeltMaterial {
     /// After the sun and the stars, before the clouds and the horizon of the world.
     fn depth_bias(&self) -> f32 {
         -2e6
-    }
-
-    fn enable_prepass() -> bool {
-        false
-    }
-
-    fn enable_shadows() -> bool {
-        false
     }
 
     fn specialize(
