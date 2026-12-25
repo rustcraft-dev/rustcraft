@@ -2640,6 +2640,17 @@ mod bodies {
         panic!("never finished");
     }
 
+    /// The cells of the plan `shapes`, a JSON list, and the blocks they hold once built.
+    fn cells_of(chunks: &shared::world::ChunkMap, shapes: &Value) -> Vec<(IVec3, Option<BlockId>)> {
+        let shapes: Vec<crate::agent::shapes::ShapeOrder> =
+            serde_json::from_value(shapes.clone()).unwrap();
+        crate::agent::brain::build::turned_cells_of(chunks, &shapes)
+            .unwrap()
+            .into_iter()
+            .map(|(cell, block)| (cell, block.map(|block| block.id)))
+            .collect()
+    }
+
     /// The cells of a plan the world holds as the plan wants them.
     fn built(desk: &Desk, cells: &[(IVec3, Option<BlockId>)]) -> usize {
         cells
@@ -2667,9 +2678,7 @@ mod bodies {
         ]);
         let cells = {
             let world_map = desk.app.world().resource::<ServerWorldMap>();
-            let shapes: Vec<crate::agent::shapes::ShapeOrder> =
-                serde_json::from_value(shapes.clone()).unwrap();
-            crate::agent::brain::build::cells_of(&world_map.chunks, &shapes).unwrap()
+            cells_of(&world_map.chunks, &shapes)
         };
         let answer = desk.done(
             MAIN_THREAD,
@@ -2725,7 +2734,7 @@ mod bodies {
             ] }),
         );
         assert_eq!(refused["ok"], false, "{refused}");
-        let item = crate::agent::brain::build::item_of(BlockId::Cobblestone).unwrap();
+        let item = BlockId::Cobblestone.picked_item().unwrap();
         let why = refused["error"].as_str().unwrap_or_default();
         assert!(why.contains(&item.name()), "{why}");
         assert_eq!(desk.block(IVec3::new(4, 1, 4)), None, "nothing started");
@@ -2738,7 +2747,7 @@ mod bodies {
         use shared::world::world_edit::may_put;
         let sides = [IVec3::NEG_Z, IVec3::Z, IVec3::X, IVec3::NEG_X];
         BlockId::all()
-            .filter(|id| id.name().is_some() && crate::agent::brain::build::item_of(*id).is_some())
+            .filter(|id| id.name().is_some() && id.picked_item().is_some())
             .filter(|id| !matches!(id.get_hitbox(), shared::world::BlockHitbox::None))
             .filter(|id| {
                 sides.iter().all(|side| {
@@ -2804,7 +2813,7 @@ mod bodies {
         {
             let player = claude_player(&desk);
             for id in blocks.iter().take(2) {
-                let item = crate::agent::brain::build::item_of(*id).unwrap();
+                let item = id.picked_item().unwrap();
                 let stacks = player
                     .inventory
                     .inner
@@ -2830,7 +2839,6 @@ mod bodies {
     /// A cheap block, read from the data: full, broken by a hand into itself, the softest; not
     /// `but`.
     fn a_cheap_block(but: BlockId) -> BlockId {
-        use crate::agent::brain::build::item_of;
         BlockId::all()
             .filter(|block| *block != but && !block.is_container())
             .filter(|block| {
@@ -2839,7 +2847,7 @@ mod bodies {
                     && block.get_hardness().is_some_and(|hardness| hardness > 0.0)
             })
             .filter(|block| {
-                item_of(*block).is_some_and(|item| {
+                block.picked_item().is_some_and(|item| {
                     matches!(block.get_drop_table().as_slice(), [(_, dropped, 1)] if *dropped == item)
                 })
             })
@@ -2897,7 +2905,6 @@ mod bodies {
     /// lays every block of the plan, and has all its scaffolding back in its inventory.
     #[test]
     fn in_survival_the_scaffolding_is_a_cheap_block_and_comes_back_to_the_inventory() {
-        use crate::agent::brain::build::item_of;
         let mut desk = desk();
         spawn(&mut desk);
         let id = desk
@@ -2914,11 +2921,12 @@ mod bodies {
         ]);
         let cells = {
             let world_map = desk.app.world().resource::<ServerWorldMap>();
-            let shapes: Vec<crate::agent::shapes::ShapeOrder> =
-                serde_json::from_value(shapes.clone()).unwrap();
-            crate::agent::brain::build::cells_of(&world_map.chunks, &shapes).unwrap()
+            cells_of(&world_map.chunks, &shapes)
         };
-        let (plan_item, cheap_item) = (item_of(plan_block).unwrap(), item_of(cheap).unwrap());
+        let (plan_item, cheap_item) = (
+            plan_block.picked_item().unwrap(),
+            cheap.picked_item().unwrap(),
+        );
         put_stack(&mut desk, id, 10, plan_item, cells.len() as u32);
         put_stack(&mut desk, id, 11, cheap_item, 32);
         let answer = desk.done(
@@ -2971,7 +2979,6 @@ mod bodies {
     /// it was on.
     #[test]
     fn a_body_low_on_health_before_a_pack_heals_on_a_pillar_and_resumes_its_task() {
-        use crate::agent::brain::build::item_of;
         use crate::agent::brain::instincts::Doctrine;
         let mut desk = desk();
         spawn(&mut desk);
@@ -2983,7 +2990,7 @@ mod bodies {
             .claude()
             .unwrap();
         let food = a_wholesome_food();
-        let block = item_of(a_cheap_block(BlockId::Cobblestone)).unwrap();
+        let block = a_cheap_block(BlockId::Cobblestone).picked_item().unwrap();
         put_in_slot(&mut desk, id, 0, the_best_weapon());
         put_stack(&mut desk, id, 1, block, 16);
         put_stack(&mut desk, id, 2, food, 16);
@@ -3054,7 +3061,6 @@ mod bodies {
     /// down to the height of the foot of that pillar, a shaft it never got out of.
     #[test]
     fn a_body_killed_on_its_pillar_leaves_the_ground_it_comes_back_on() {
-        use crate::agent::brain::build::item_of;
         use crate::agent::brain::instincts::Doctrine;
         let mut desk = desk();
         spawn(&mut desk);
@@ -3066,7 +3072,7 @@ mod bodies {
             .claude()
             .unwrap();
         let block = a_cheap_block(BlockId::Cobblestone);
-        put_stack(&mut desk, id, 1, item_of(block).unwrap(), 16);
+        put_stack(&mut desk, id, 1, block.picked_item().unwrap(), 16);
         let ground = {
             let mut world_map = desk.app.world_mut().resource_mut::<ServerWorldMap>();
             let player = world_map.players.get_mut(&id).unwrap();
@@ -3114,7 +3120,6 @@ mod bodies {
     /// minute of it, and walks on once it is gone.
     #[test]
     fn a_body_with_some_health_left_lives_through_a_pack_it_cannot_beat() {
-        use crate::agent::brain::build::item_of;
         use crate::agent::brain::instincts;
         let mut desk = desk();
         spawn(&mut desk);
@@ -3126,7 +3131,7 @@ mod bodies {
             .claude()
             .unwrap();
         let food = a_wholesome_food();
-        let block = item_of(a_cheap_block(BlockId::Cobblestone)).unwrap();
+        let block = a_cheap_block(BlockId::Cobblestone).picked_item().unwrap();
         put_stack(&mut desk, id, 1, block, 16);
         put_stack(&mut desk, id, 2, food, 16);
         let goal = Vec3::new(-10.5, 1.0, 10.5);

@@ -79,16 +79,9 @@ impl Witness {
         (at.len() == 3).then(|| IVec3::new(at[0], at[1], at[2]))
     }
 
-    /// What `incident.json` tells of the incident `kind` of the request `req`, at `t_ms`: what
+    /// What `incident.json` tells of the incident `kind`, beside its request and its time: what
     /// the note `note` said, the body's state `body`.
-    pub fn incident(
-        &self,
-        kind: &str,
-        req: Option<u32>,
-        t_ms: u64,
-        note: &Value,
-        body: Value,
-    ) -> Value {
+    pub fn incident(&self, kind: &str, note: &Value, body: Value) -> Value {
         let rule = self.refused.as_ref().map(|refused| refused["rule"].clone());
         let reason = match kind {
             "died" => note["line"].clone(),
@@ -107,8 +100,6 @@ impl Witness {
         };
         json!({
             "type": kind,
-            "req": req,
-            "t_ms": t_ms,
             "goal": self.goal,
             "stage": self.stage.clone().or_else(|| note["task"].as_str().map(str::to_string)),
             "reason": reason,

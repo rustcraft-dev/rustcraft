@@ -123,11 +123,7 @@ pub fn seen_blocks(
 
 /// How many of `item` the slots of the inventory hold.
 pub fn count(player: &Player, item: ItemId) -> u32 {
-    (0..shared::MAX_INVENTORY_SLOTS)
-        .filter_map(|slot| player.inventory.inner.get(&slot))
-        .filter(|stack| stack.item_id == item)
-        .map(|stack| stack.nb)
-        .sum()
+    shared::world::trade::held_count(&player.inventory, item)
 }
 
 /// The slot of the inventory holding the item `wanted` takes, the hotbar first; the best by

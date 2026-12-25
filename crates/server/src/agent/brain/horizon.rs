@@ -50,16 +50,12 @@ pub fn column(
 ) -> Option<Column> {
     let top = y + ABOVE;
     if chunks.is_chunk_loaded(global_block_to_chunk_pos(&IVec3::new(x, y, z))) {
-        let trees = &content().trees;
         return (y - BELOW..=top).rev().find_map(|at| {
             let block = chunks.get_block(IVec3::new(x, at, z))?.id;
-            let of_tree = trees
-                .iter()
-                .any(|tree| tree.log == block || tree.leaves == block);
             Some(Column {
                 top: at,
                 water: block.get_visibility() == BlockTransparency::Liquid,
-                wooded: of_tree,
+                wooded: of_tree(block),
             })
         });
     }

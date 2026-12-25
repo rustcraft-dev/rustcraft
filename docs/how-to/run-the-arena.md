@@ -6,10 +6,9 @@ respawn, as for a player. Each challenge gives the body one goal (`brain::goal::
 `body_goal` starts) from an empty inventory, played through its brain as a body of Claude plays
 it: its instincts first (it fights, flees, swims and eats by itself):
 
-- `arena_a_first_pickaxe`: the first pickaxe that harvests stone, within a day;
-- `arena_a_first_pickaxe_from_an_islet`: the same from the sandy islet out at sea the bench of
-  /claude starts from (seed 20261214), no tree within a hundred blocks: the sea crossed, its
-  Drowners lived through;
+- `arena_a_first_pickaxe_from_an_islet`: the first pickaxe that harvests stone, from the sandy
+  islet out at sea the bench of /claude starts from (seed 20261214), no tree within a hundred
+  blocks, within a day: the sea crossed, its Drowners lived through;
 - `arena_a_stone_pickaxe_from_an_islet`: from the same islet, the pickaxe of the tier over the
   first (stone to mine, a table, sticks), within a day;
 - `arena_a_field_from_nothing`: a crop farmed from nothing (a hoe, seeds, a field tilled,
@@ -22,8 +21,8 @@ it: its instincts first (it fights, flees, swims and eats by itself):
 
 ## Saved states and the stages of the route
 
-A challenge starts from a saved state (`Saved`): the world (a seed and a spot of it, a world built
-for the challenge, or a seed with something built over it), the height of the body (on the ground,
+A challenge starts from a saved state (`Saved`): the world (a seed and a spot of it, or a world built
+for the challenge), the height of the body (on the ground,
 on the top of a tree, or in a pocket dug for it underground), what it holds (its armour worn), the
 difficulty and the hour. `run` plays its goals from there, each to a cap of ticks, and tells how
 it went: reached or not, the ticks, the deaths, each time the body got stuck and where, the steps

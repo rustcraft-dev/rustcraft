@@ -95,13 +95,6 @@ impl Signs {
                 }
             }
             Src::Tool if ev == "effect" => {
-                let tool = short(line["tool"].as_str().unwrap_or_default());
-                if tool == "propose"
-                    && (line["refused"] == Value::Bool(true)
-                        || line["chosen"] == Value::Bool(false))
-                {
-                    self.proposal_refused = true;
-                }
                 if line["laid"].as_u64().is_some_and(|laid| laid > 0) {
                     self.changed = true;
                 }

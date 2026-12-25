@@ -254,20 +254,7 @@ fn a_request_started_in_the_woods_stands_on_dry_ground_with_a_tree_in_sight() {
             .next()
             .expect("a case")
     };
-    let options = Options {
-        program: None,
-        models: Models::default(),
-        judge_model: None,
-        judge: false,
-        inspection: false,
-        inspect_from: None,
-        direct_cells: None,
-        speed: 0.0,
-        land: Land::Generated,
-        out: PathBuf::new(),
-        assets: PathBuf::new(),
-    };
-    let (world_map, _) = world(&case, &options);
+    let (world_map, _) = world(&case, Land::Generated);
     let player = &world_map.players[&HOST];
     let feet = (player.position - bevy::math::Vec3::Y * PLAYER_HEIGHT / 2.0)
         .floor()
@@ -305,20 +292,7 @@ fn a_case_from_a_game_starts_where_its_player_stood_in_the_world_of_its_seed() {
             .next()
             .expect("a case")
     };
-    let options = Options {
-        program: None,
-        models: Models::default(),
-        judge_model: None,
-        judge: false,
-        inspection: false,
-        inspect_from: None,
-        direct_cells: None,
-        speed: 0.0,
-        land: Land::Generated,
-        out: PathBuf::new(),
-        assets: PathBuf::new(),
-    };
-    let (world_map, generator) = world(&case, &options);
+    let (world_map, generator) = world(&case, Land::Generated);
     let player = &world_map.players[&HOST];
     let feet = (player.position - bevy::math::Vec3::Y * PLAYER_HEIGHT / 2.0)
         .floor()

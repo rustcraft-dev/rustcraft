@@ -146,13 +146,10 @@ impl Trial {
     pub fn saved(&self, dir: &Path) -> Result<Saved, String> {
         let (x, y, z) = self.feet;
         let world = match &self.world {
-            TrialWorld::Seed(seed) => World::Seed {
-                spot: Spot::At {
-                    seed: *seed,
-                    column: (x, z),
-                },
-                build: None,
-            },
+            TrialWorld::Seed(seed) => World::Seed(Spot::At {
+                seed: *seed,
+                column: (x, z),
+            }),
             TrialWorld::Region { chunks, seed } => World::Region {
                 chunks: dir.join(chunks),
                 seed: *seed,
@@ -364,7 +361,7 @@ fn a_region_saved_by_a_game_is_read_where_it_was() {
             }
         }
     }
-    let read = super::region(folder.path(), None, IVec3::new(0, 1, 0));
+    let read = super::region(Some(folder.path()), None, IVec3::new(0, 1, 0));
     for cell in [
         marked,
         IVec3::new(0, 0, 0),

@@ -19,7 +19,7 @@ use shared::world::raycast::raycast_colliding_face;
 use shared::world::world_edit::{may_put, EditBox, EditNews, MAX_EDIT_CELLS};
 use shared::world::{global_block_to_chunk_pos, ChunkMap, FaceDirectionExt};
 use shared::world::{
-    grid_slot, ItemId, ItemStack, MobId, ServerMob, CRAFTING_GRID_SIZE, CRAFTING_GRID_START,
+    grid_slot, ItemStack, MobId, ServerMob, CRAFTING_GRID_SIZE, CRAFTING_GRID_START,
 };
 use shared::{HOTBAR_SLOTS, MAX_INVENTORY_SLOTS};
 
@@ -411,7 +411,7 @@ pub enum Request {
         #[serde(default)]
         farm: Option<bool>,
         #[serde(default)]
-        doctrine: Option<super::brain::goal::GoalDoctrine>,
+        doctrine: Option<super::body::DoctrineChange>,
         #[serde(default)]
         wake_me: Option<super::brain::goal::WakeMe>,
         #[serde(default)]
@@ -507,17 +507,7 @@ impl Request {
 
     /// Whether it is about the bodies Claude plays (`super::body`).
     pub fn is_body(&self) -> bool {
-        matches!(
-            self,
-            Self::BodyControl { .. }
-                | Self::BodySay { .. }
-                | Self::BodyState { .. }
-                | Self::BodyMemory { .. }
-                | Self::BodyDoctrine { .. }
-                | Self::TeamBoard { .. }
-                | Self::BodyGoal { .. }
-                | Self::BodyPlan { .. }
-        ) || self.body_order().is_some()
+        self.op().starts_with("body_") || matches!(self, Self::TeamBoard { .. })
     }
 
     /// Whether it cheats when Claude plays the hand of the player in survival: it builds,
@@ -843,17 +833,11 @@ pub fn say_name_allowed<'a>(name: &str, mut taken: impl Iterator<Item = &'a str>
         && !taken.any(|other| other.eq_ignore_ascii_case(name))
 }
 
-/// The name of an item as `/give` takes it.
-pub fn item_name(id: ItemId) -> String {
-    id.content_name()
-        .map_or_else(|| format!("{id:?}"), str::to_string)
-}
-
 /// A stack as the answers write it: its item, and its count past one (`bread x12`).
 pub fn stack_name(stack: &ItemStack) -> String {
     match stack.nb {
-        1 => item_name(stack.item_id),
-        nb => format!("{} x{nb}", item_name(stack.item_id)),
+        1 => stack.item_id.name(),
+        nb => format!("{} x{nb}", stack.item_id.name()),
     }
 }
 

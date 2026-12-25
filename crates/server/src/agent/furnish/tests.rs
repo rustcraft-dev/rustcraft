@@ -92,7 +92,7 @@ fn a_furnace_takes_what_it_smelts_and_what_it_burns() {
     let burnt = ItemId::all()
         .find(|item| fuel_ticks(*item).is_some() && smelting_result(*item).is_none())
         .expect("a fuel");
-    let name = |item: ItemId| crate::agent::api::item_name(item);
+    let name = |item: ItemId| item.name();
     let answer = furnish(
         &mut world_map,
         &order(json!({ "items": [{ "item": name(smelted) }, { "item": name(burnt) }] })),
@@ -117,7 +117,7 @@ fn a_frame_shows_an_item_and_a_pot_a_plant_only() {
     let frame = first("frame", |id| id.decor_kind() == Some(DecorKind::ItemFrame));
     let pot = first("pot", |id| id.decor_kind() == Some(DecorKind::FlowerPot));
     let plant = ItemId::all().find(|item| item.fits_flower_pot());
-    let plant = crate::agent::api::item_name(plant.expect("a plant"));
+    let plant = plant.expect("a plant").name();
     let mut world_map = world_with(frame);
     let answer = furnish(&mut world_map, &order(json!({ "show": "dirt" })));
     assert_eq!(answer["shows"], "dirt", "{answer}");

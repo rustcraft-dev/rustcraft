@@ -11,6 +11,7 @@ use shared::claude::ThreadId;
 use shared::world::world_edit::EditNews;
 use shared::world::ChunkMap;
 
+use super::super::api::ivec3;
 use super::super::sketch::{self, Palette};
 use super::{BlackBox, Src};
 
@@ -56,13 +57,9 @@ pub struct Effects {
     done: VecDeque<(u32, u32, Option<ThreadId>, &'static str)>,
 }
 
-fn corner(at: IVec3) -> Value {
-    json!([at.x, at.y, at.z])
-}
-
 fn bbox(area: Option<(IVec3, IVec3)>) -> Value {
     match area {
-        Some((min, max)) => json!([corner(min), corner(max)]),
+        Some((min, max)) => json!([ivec3(min), ivec3(max)]),
         None => Value::Null,
     }
 }

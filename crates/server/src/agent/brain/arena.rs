@@ -5,11 +5,11 @@
 //! `just arena` prints. Long, and ignored by the CI: nothing in them is frozen, they tell how
 //! well the brain plays a real world. How to run them: `docs/how-to/run-the-arena.md`.
 //!
-//! A challenge starts from a saved state ([`Saved`]): the world (a seed, a world built for it,
-//! a seed with something built over it, or a region saved by a game), where the body stands and
-//! how high, what it holds, its life, the hour. [`run`] plays goals from there to a cap of ticks and tells how it went
-//! ([`Outcome`]): reached or not, the ticks, the deaths, the times the body got stuck and where,
-//! the steps played. The stages of the route to the Ember Mother are challenges of their own
+//! A challenge starts from a saved state ([`Saved`]): the world (a seed, a world built for it, or
+//! a region saved by a game), where the body stands and how high, what it holds, its life, the
+//! hour. [`run`] plays goals from there to a cap of ticks and tells how it went ([`Outcome`]):
+//! reached or not, the ticks, the deaths, the times the body got stuck and where, the steps
+//! played. The stages of the route to the Ember Mother are challenges of their own
 //! (`stages`), and the whole game from nothing, stage after stage (`finish`). A moment of a real
 //! game that went wrong is replayed as a trial (`trials`), written in a `trial.ron`.
 
@@ -30,6 +30,7 @@ use shared::world::{stack, BlockId, ChunkMap, ItemId, ToolKind, WorldSeed};
 use shared::{CHUNK_SIZE, DAY_DURATION_IN_TICKS};
 
 use super::goal::{lock, GoalState, Pursue, SharedBoard};
+use super::horizon::of_tree;
 use super::planner::Goal;
 use super::skills::is_solid;
 use super::skills::tests::{play_brain_watched, End};
@@ -53,12 +54,8 @@ const NOON: u64 = DAY_DURATION_IN_TICKS * 3 / 4;
 /// The world of a saved state.
 #[derive(Clone)]
 enum World {
-    /// Generated from a seed around a column (`Spot`); `build`, if any, done over it before the
-    /// body arrives, given the cell of its feet.
-    Seed {
-        spot: Spot,
-        build: Option<fn(&mut ChunkMap, IVec3)>,
-    },
+    /// Generated from a seed around a column (`Spot`).
+    Seed(Spot),
     /// Built for the challenge, with nothing generated: a loaded region the function fills, and
     /// the cell the feet of the body stand in.
     Built(fn() -> (ChunkMap, IVec3)),
@@ -126,7 +123,7 @@ impl Saved {
     /// On the ground of `spot`, holding nothing, at noon, in Normal.
     fn at(spot: Spot) -> Self {
         Self {
-            world: World::Seed { spot, build: None },
+            world: World::Seed(spot),
             height: Height::Ground,
             inventory: Vec::new(),
             difficulty: Difficulty::Normal,
@@ -157,40 +154,21 @@ impl Saved {
 /// holding what it says.
 fn arena(saved: &Saved) -> (App, PlayerId) {
     crate::testing::generation_at_full_priority();
-    let (mut chunks, feet, generated) = match &saved.world {
-        World::Seed { spot, build } => {
+    let (mut chunks, column, ceiling, generated) = match &saved.world {
+        World::Seed(spot) => {
             let (seed, chunks, column, ceiling) = generated(*spot);
-            let mut chunks = chunks;
-            let feet = feet_in(&mut chunks, column, ceiling, saved.height);
-            if let Some(build) = build {
-                build(&mut chunks, feet);
-            }
-            (chunks, feet, Some(seed))
+            (chunks, column, ceiling, Some(seed))
         }
         World::Built(build) => {
-            let (mut chunks, feet) = build();
-            if let Height::Pocket(y) = saved.height {
-                dig_pocket(&mut chunks, feet.with_y(y));
-            }
-            let feet = match saved.height {
-                Height::Pocket(y) | Height::Feet(y) => feet.with_y(y),
-                Height::Ground | Height::Top => feet,
-            };
-            (chunks, feet, None)
+            let (chunks, feet) = build();
+            (chunks, (feet.x, feet.z), None, None)
         }
         World::Region { chunks, seed, feet } => {
-            let mut chunks = region(chunks, *seed, *feet);
-            let feet = match saved.height {
-                Height::Pocket(y) => {
-                    dig_pocket(&mut chunks, feet.with_y(y));
-                    feet.with_y(y)
-                }
-                Height::Feet(y) => feet.with_y(y),
-                Height::Ground | Height::Top => *feet,
-            };
-            (chunks, feet, *seed)
+            let chunks = region(Some(chunks), *seed, *feet);
+            (chunks, (feet.x, feet.z), None, *seed)
         }
     };
+    let feet = feet_in(&mut chunks, column, ceiling, saved.height);
     chunks.take_changed_blocks();
     let mut world_map = ServerWorldMap {
         name: "arena".into(),
@@ -278,28 +256,13 @@ fn generated(spot: Spot) -> (u32, ChunkMap, (i32, i32), Option<i32>) {
             )
         }
     };
-    let generator = WorldGenerator::new(seed);
-    let mut chunks = ChunkMap::default();
-    let bottom = shared::world::depths::WORLD_BOTTOM.div_euclid(CHUNK_SIZE);
-    let top = 160 / CHUNK_SIZE;
-    let (cx, cz) = (
-        column.0.div_euclid(CHUNK_SIZE),
-        column.1.div_euclid(CHUNK_SIZE),
-    );
-    for x in cx - READY_CHUNKS..cx + READY_CHUNKS {
-        for z in cz - READY_CHUNKS..cz + READY_CHUNKS {
-            for y in bottom..=top {
-                let at = IVec3::new(x, y, z);
-                chunks.insert_chunk(at, generator.generate_chunk(at));
-            }
-        }
-    }
+    let chunks = region(None, Some(seed), IVec3::new(column.0, 0, column.1));
     (seed, chunks, column, ceiling)
 }
 
-/// The chunks saved in `dir` around `feet`, as many as `generated` makes ready; those not saved
-/// generated from `seed`, if any.
-fn region(dir: &std::path::Path, seed: Option<u32>, feet: IVec3) -> ChunkMap {
+/// The chunks made ready around `feet`: those saved in `dir`, if any, the others generated from
+/// `seed`, if any.
+fn region(dir: Option<&std::path::Path>, seed: Option<u32>, feet: IVec3) -> ChunkMap {
     let generator = seed.map(WorldGenerator::new);
     let mut chunks = ChunkMap::default();
     let bottom = shared::world::depths::WORLD_BOTTOM.div_euclid(CHUNK_SIZE);
@@ -309,11 +272,13 @@ fn region(dir: &std::path::Path, seed: Option<u32>, feet: IVec3) -> ChunkMap {
         for z in cz - READY_CHUNKS..cz + READY_CHUNKS {
             for y in bottom..=top {
                 let at = IVec3::new(x, y, z);
-                let chunk = crate::world::chunk_files::read_chunk(dir, at).or_else(|| {
-                    generator
-                        .as_ref()
-                        .map(|generator| generator.generate_chunk(at))
-                });
+                let chunk = dir
+                    .and_then(|dir| crate::world::chunk_files::read_chunk(dir, at))
+                    .or_else(|| {
+                        generator
+                            .as_ref()
+                            .map(|generator| generator.generate_chunk(at))
+                    });
                 if let Some(chunk) = chunk {
                     chunks.insert_chunk(at, chunk);
                 }
@@ -343,14 +308,8 @@ fn feet_in(
         Height::Ground | Height::Top => {
             let bottom = shared::world::depths::WORLD_BOTTOM;
             let top = ceiling.unwrap_or(160 + CHUNK_SIZE);
-            let trees = &shared::content::content().trees;
-            let of_a_tree = |cell: IVec3| {
-                super::skills::block_at(chunks, cell).is_some_and(|block| {
-                    trees
-                        .iter()
-                        .any(|tree| tree.log == block || tree.leaves == block)
-                })
-            };
+            let of_a_tree =
+                |cell: IVec3| super::skills::block_at(chunks, cell).is_some_and(of_tree);
             // the highest solid cell with room over it for the body, the trees passed through
             let open = |cell: IVec3| !is_solid(chunks, cell) || of_a_tree(cell);
             let ground = (bottom..top)
@@ -818,14 +777,7 @@ fn challenge_at(
 
 /// The tool of `kind` of the lowest tier that harvests `block`, from the data.
 fn tool_for(kind: ToolKind, block: BlockId) -> ItemId {
-    let required = block.get_required_tool();
-    ItemId::all()
-        .filter(|item| item.tool().is_some_and(|tool| tool.kind == kind))
-        .filter(|item| {
-            required.is_none_or(|required| super::planner::tool_reaches(*item, required))
-        })
-        .min_by_key(|item| item.tool().map(|tool| tool.tier.mining_level()))
-        .expect("a tool harvests the block")
+    super::goal::finish::tool_for(kind, block).expect("a tool harvests the block")
 }
 
 /// The tool of `kind` of the tier of `like`.
@@ -974,46 +926,13 @@ fn arena_three_nights() {
     assert_eq!(summary.deaths, 0, "the body died");
 }
 
-/// A pickaxe from nothing, the shortest game: a quick look at the arena.
-#[test]
-#[ignore = "arena: run by `just arena`"]
-fn arena_a_first_pickaxe() {
-    let pickaxe = shared::world::ItemId::all()
-        .filter(|item| item.tool().is_some())
-        .filter(|item| {
-            BlockId::Stone
-                .get_required_tool()
-                .is_none_or(|required| super::planner::tool_reaches(*item, required))
-        })
-        .min_by_key(|item| item.tool().map(|tool| tool.tier.mining_level()))
-        .expect("a tool harvests stone");
-    let summary = challenge(
-        "first-pickaxe",
-        Goal::Have {
-            item: pickaxe,
-            count: 1,
-        },
-        (Difficulty::Normal, NOON),
-        DAY_DURATION_IN_TICKS,
-    );
-    assert!(summary.reached, "no pickaxe");
-}
-
 /// A pickaxe from nothing, from the sandy islet out at sea of the bench of /claude: the body has
 /// to cross the sea to the nearest wooded coast, living through its Drowners, and come back to
 /// the stone.
 #[test]
 #[ignore = "arena: run by `just arena`"]
 fn arena_a_first_pickaxe_from_an_islet() {
-    let pickaxe = shared::world::ItemId::all()
-        .filter(|item| item.tool().is_some())
-        .filter(|item| {
-            BlockId::Stone
-                .get_required_tool()
-                .is_none_or(|required| super::planner::tool_reaches(*item, required))
-        })
-        .min_by_key(|item| item.tool().map(|tool| tool.tier.mining_level()))
-        .expect("a tool harvests stone");
+    let pickaxe = tool_for(ToolKind::Pickaxe, BlockId::Stone);
     let summary = challenge_at(
         "pickaxe-islet",
         Spot::Islet,

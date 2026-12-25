@@ -73,11 +73,6 @@ impl BodyEvent {
         }
     }
 
-    /// Whether Claude should hear of it at once, waking it: an end, a danger, a choice.
-    pub fn wakes(&self) -> bool {
-        true
-    }
-
     /// Whether it answers what Claude asked of the body (a task, a goal, a choice), rather than
     /// telling what happened to it on the way: the others go through the cap of the watch
     /// (`super::super::watch`).

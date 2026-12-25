@@ -103,8 +103,7 @@ impl TurnEnd {
     }
 }
 
-/// How a request went, as far as the black box knows it: a later lot tells it better with the
-/// signals.
+/// How a request went, as far as the black box knows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
     /// A thread still works on it.
@@ -135,14 +134,11 @@ impl Outcome {
 #[derive(Debug, Clone)]
 pub struct Request {
     pub req: u32,
-    pub origin: Origin,
-    pub message: String,
-    pub context: String,
     /// The thread it was asked of, then those that worked on it.
     pub threads: Vec<ThreadId>,
     pub follows: Option<u32>,
     pub corrected_by: Option<u32>,
-    setup: Setup,
+    pub(super) setup: Setup,
     /// When it began and when a turn of it last ended, from the start of the session.
     pub start_ms: u64,
     pub end_ms: Option<u64>,
@@ -175,9 +171,6 @@ impl Request {
     ) -> Self {
         Self {
             req,
-            origin: setup.origin.clone(),
-            message: setup.message.clone(),
-            context: setup.context.clone(),
             threads: vec![thread],
             follows,
             corrected_by: None,
@@ -267,7 +260,7 @@ impl Request {
     pub fn signals(&self) -> Vec<&'static str> {
         let ended = !self.running && self.failed.is_none() && !self.closed && !self.stopped;
         self.signs.names(
-            &self.origin,
+            &self.setup.origin,
             self.corrected_by.is_some(),
             self.stopped,
             ended,
@@ -277,7 +270,7 @@ impl Request {
 
     /// Its kind, as the reports name it (`Signs::kind`).
     pub fn kind(&self) -> &'static str {
-        self.signs.kind(&self.origin)
+        self.signs.kind(&self.setup.origin)
     }
 
     /// What `request.json` tells.
@@ -285,15 +278,15 @@ impl Request {
         let setup = &self.setup;
         json!({
             "req": self.req,
-            "origin": self.origin.view(),
+            "origin": setup.origin.view(),
             "thread": self.threads.first(),
             "threads": self.threads,
             "title": setup.title,
             "follows": self.follows,
             "corrected_by": self.corrected_by,
-            "message": self.message,
-            "lang": guess_lang(&self.message),
-            "context": self.context,
+            "message": setup.message,
+            "lang": guess_lang(&setup.message),
+            "context": setup.context,
             "memory_bytes": setup.memory_bytes,
             "prompt": setup.prompt.as_ref().map(|(fingerprint, chars)| json!({
                 "fingerprint": fingerprint,
@@ -407,12 +400,7 @@ pub fn guess_lang(message: &str) -> Option<&'static str> {
 /// The fingerprint of a text: its 64-bit FNV-1a hash, in hexadecimal. Stable from a build to
 /// the next, for two requests to tell whether they had the same system prompt.
 pub fn fingerprint(text: &str) -> String {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in text.bytes() {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
-    format!("{hash:016x}")
+    format!("{:016x}", shared::stable_hash(text.as_bytes()))
 }
 
 /// The line of `claude.jsonl` of the event `event`: its name and its fields, whole; `answered`

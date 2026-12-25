@@ -1,7 +1,6 @@
 //! The black box of `/claude`: what each request of the player to Claude did, written as it
 //! happens so that it can be read back after a game, whatever went wrong
-//! (`rapports/a-venir/claude-boite-noire/plan.md` of the owner, `docs/how-to/` once it has a
-//! reader).
+//! (`docs/how-to/read-a-claude-session.md`).
 //!
 //! A session of the threads (from the first thread of `/claude` to the world closing) is a
 //! folder, `<game folder>/agent/sessions/<date>-<world>/`:
@@ -88,8 +87,6 @@ pub enum Src {
     Legs,
     /// The state of a body: life, food, inventory, damage.
     Body,
-    /// The game of the player.
-    Client,
 }
 
 impl Src {
@@ -104,7 +101,6 @@ impl Src {
             Self::Brain => "brain",
             Self::Legs => "legs",
             Self::Body => "body",
-            Self::Client => "client",
         }
     }
 }
@@ -220,16 +216,6 @@ impl BlackBox {
     /// What the next sessions tell of their world.
     pub fn set_world(&self, world: WorldInfo) {
         self.lock().world = Some(world);
-    }
-
-    /// What writing cost so far in the session open.
-    pub fn cost(&self) -> Option<Cost> {
-        Some(self.lock().session.as_ref()?.cost)
-    }
-
-    /// The request `req` as told in its file.
-    pub fn request(&self, req: u32) -> Option<Request> {
-        self.lock().session.as_ref()?.requests.get(&req).cloned()
     }
 
     /// Opens a session in the folder `bridge_dir` of the bridge for the world `world`, unless
@@ -409,8 +395,7 @@ impl BlackBox {
         self.lock().session.as_ref()?.builds.get(build).copied()
     }
 
-    /// Whether the request `req` still runs, and when a turn of it last ended: what `request`
-    /// tells, without its copy.
+    /// Whether the request `req` still runs, and when a turn of it last ended.
     pub fn request_end(&self, req: u32) -> Option<(bool, Option<u64>)> {
         let recorder = self.lock();
         let request = recorder.session.as_ref()?.requests.get(&req)?;
@@ -688,7 +673,7 @@ impl Recorder {
             .requests
             .values()
             .rev()
-            .find(|request| request.origin.same_asker(&setup.origin));
+            .find(|request| request.setup.origin.same_asker(&setup.origin));
         let follows = last
             .filter(|last| {
                 let since = (!last.running).then(|| t_ms.saturating_sub(last.last_ms()));
@@ -699,8 +684,8 @@ impl Recorder {
         session.requests.insert(req, request);
         session.current.insert(thread, req);
         let mut fields = json!({
-            "origin": session.requests[&req].origin.view(),
-            "message": session.requests[&req].message,
+            "origin": session.requests[&req].setup.origin.view(),
+            "message": session.requests[&req].setup.message,
         });
         if let Some(follows) = follows {
             fields["follows"] = json!(follows);

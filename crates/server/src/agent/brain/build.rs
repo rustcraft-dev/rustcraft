@@ -61,18 +61,6 @@ impl Move {
     }
 }
 
-/// The cells of the plan `shapes` in the world `chunks`: what each holds once built, none for
-/// air.
-pub fn cells_of(
-    chunks: &ChunkMap,
-    shapes: &[ShapeOrder],
-) -> Result<Vec<(IVec3, Option<BlockId>)>, String> {
-    Ok(turned_cells_of(chunks, shapes)?
-        .into_iter()
-        .map(|(cell, block)| (cell, block.map(|block| block.id)))
-        .collect())
-}
-
 /// The cells of the plan `shapes` in the world `chunks`: what each holds once built, turned as
 /// the plan turns it (`name@side`), none for air.
 pub fn turned_cells_of(
@@ -97,11 +85,6 @@ fn is_free(chunks: &ChunkMap, cell: IVec3) -> bool {
     chunks
         .get_block(cell)
         .is_none_or(|block| block.id.is_replaceable())
-}
-
-/// The item a body holds to lay `block`.
-pub fn item_of(block: BlockId) -> Option<ItemId> {
-    block.picked_item()
 }
 
 fn list(cells: &[IVec3]) -> String {
@@ -154,19 +137,10 @@ fn may_turn_against(cell: IVec3, step: IVec3, turn: &BlockData) -> bool {
     lays_turned_as(turn, -step, (face - eyes).normalize_or_zero())
 }
 
-/// Compiles the cells of a plan into the moves of a body that starts with its feet at `feet`:
-/// or why it cannot be built.
-pub fn compile(
-    chunks: &ChunkMap,
-    cells: &[(IVec3, Option<BlockId>)],
-    feet: IVec3,
-) -> Result<Vec<Move>, String> {
-    compile_turned(chunks, cells, feet, &HashMap::new())
-}
-
-/// Compiles the cells of a plan into the moves of a body, as `compile`, the blocks of `turns`
-/// laid turned as they are there: one of them already in its cell but turned otherwise is
-/// broken and laid again, and each is laid against a block that lets it be turned so.
+/// Compiles the cells of a plan into the moves of a body that starts with its feet at `feet`, or
+/// why it cannot be built. The blocks of `turns` are laid turned as they are there: one of them
+/// already in its cell but turned otherwise is broken and laid again, and each is laid against a
+/// block that lets it be turned so.
 pub fn compile_turned(
     chunks: &ChunkMap,
     cells: &[(IVec3, Option<BlockId>)],
@@ -202,7 +176,7 @@ pub fn compile_turned(
         {
             continue;
         }
-        if item_of(block).is_none() {
+        if block.picked_item().is_none() {
             return Err(format!("{block:?} cannot be laid by hand"));
         }
         if !is_free(chunks, cell) && !removed_set.contains(&cell) {
@@ -448,7 +422,7 @@ pub fn needs(moves: &[Move]) -> HashMap<ItemId, u32> {
             block, scaffold: s, ..
         } = step
         {
-            let Some(item) = item_of(*block) else {
+            let Some(item) = block.picked_item() else {
                 continue;
             };
             if *s {
@@ -474,19 +448,12 @@ pub fn scaffold_block(player: &Player, moves: &[Move]) -> Option<BlockId> {
     if high == 0 {
         return None;
     }
-    let mut plan: HashMap<ItemId, u32> = HashMap::new();
-    for step in moves {
-        if let Move::Lay {
-            block,
-            scaffold: false,
-            ..
-        } = step
-        {
-            if let Some(item) = item_of(*block) {
-                *plan.entry(item).or_default() += 1;
-            }
-        }
-    }
+    let laid: Vec<Move> = moves
+        .iter()
+        .filter(|step| !step.is_scaffold())
+        .copied()
+        .collect();
+    let plan = needs(&laid);
     let mut held: HashMap<ItemId, u32> = HashMap::new();
     for stack in player.inventory.inner.values() {
         *held.entry(stack.item_id).or_default() += stack.nb;
@@ -507,7 +474,7 @@ pub fn scaffold_block(player: &Player, moves: &[Move]) -> Option<BlockId> {
                 && matches!(block.get_hitbox(), BlockHitbox::FullBlock)
                 && !block.is_container()
                 && block.get_hardness().is_some()
-                && item_of(block) == Some(*item)
+                && block.picked_item() == Some(*item)
                 && matches!(block.get_drop_table().as_slice(), [(_, dropped, 1)] if dropped == item)
                 && (block.is_harvested_by(None)
                     || tools.iter().any(|tool| block.is_harvested_by(Some(*tool))));
@@ -614,21 +581,6 @@ impl BuildSkill {
         self
     }
 
-    /// The blocks of the plan still to lay, in the order they will be: the ghost of the plan.
-    pub fn remaining(&self) -> Vec<(IVec3, BlockId)> {
-        self.moves[self.next.min(self.moves.len())..]
-            .iter()
-            .filter_map(|step| match *step {
-                Move::Lay {
-                    cell,
-                    block,
-                    scaffold: false,
-                } => Some((cell, block)),
-                _ => None,
-            })
-            .collect()
-    }
-
     /// The blocks of the plan laid, and all of them.
     pub fn counts(&self) -> (usize, usize) {
         let plan = |step: &Move| !step.is_scaffold();
@@ -642,7 +594,7 @@ impl BuildSkill {
 
     /// The inventory actions that put the item of `block` in hand, or the slot that holds it.
     fn hold(&self, player: &Player, block: BlockId) -> Result<u32, Vec<InventoryAction>> {
-        let Some(item) = item_of(block) else {
+        let Some(item) = block.picked_item() else {
             return Ok(player.hotbar_slot);
         };
         let holds = |slot: &u32| {
@@ -844,12 +796,22 @@ impl Skill for BuildSkill {
     }
 
     fn remaining_cells(&self) -> Vec<(IVec3, BlockId)> {
-        self.remaining()
+        self.moves[self.next.min(self.moves.len())..]
+            .iter()
+            .filter_map(|step| match *step {
+                Move::Lay {
+                    cell,
+                    block,
+                    scaffold: false,
+                } => Some((cell, block)),
+                _ => None,
+            })
+            .collect()
     }
 
     fn saved(&self) -> Option<super::saved::SavedTask> {
         let cells: Vec<super::saved::SavedCell> = self
-            .remaining()
+            .remaining_cells()
             .into_iter()
             .filter_map(|(at, block)| {
                 Some(super::saved::SavedCell {
@@ -879,7 +841,11 @@ mod tests {
 
     fn plan(chunks: &ChunkMap, json: serde_json::Value) -> Vec<(IVec3, Option<BlockId>)> {
         let shapes: Vec<ShapeOrder> = serde_json::from_value(json).unwrap();
-        cells_of(chunks, &shapes).unwrap()
+        let cells = turned_cells_of(chunks, &shapes).unwrap();
+        cells
+            .into_iter()
+            .map(|(cell, block)| (cell, block.map(|block| block.id)))
+            .collect()
     }
 
     /// The bug caught: the foreman laid a block with nothing beside it (the server refuses it,
@@ -896,7 +862,7 @@ mod tests {
                 { "shape": "line", "from": [8, 1, 8], "to": [8, 9, 8], "block": "cobblestone" },
             ]),
         );
-        let moves = compile(&chunks, &cells, IVec3::new(0, 1, 0)).unwrap();
+        let moves = compile_turned(&chunks, &cells, IVec3::new(0, 1, 0), &HashMap::new()).unwrap();
         let mut solid: HashSet<IVec3> = HashSet::new();
         let mut laid_plan = Vec::new();
         for step in &moves {
@@ -935,11 +901,11 @@ mod tests {
             &chunks,
             serde_json::json!([{ "shape": "box", "from": [0, 0, 0], "to": [1, 1, 0], "block": "oak_planks" }]),
         );
-        assert!(compile(&chunks, &over, IVec3::new(4, 1, 4)).is_err());
+        assert!(compile_turned(&chunks, &over, IVec3::new(4, 1, 4), &HashMap::new()).is_err());
         let hanging = plan(
             &chunks,
             serde_json::json!([{ "shape": "box", "from": [0, 5, 0], "to": [1, 5, 0], "block": "oak_planks" }]),
         );
-        assert!(compile(&chunks, &hanging, IVec3::new(4, 1, 4)).is_err());
+        assert!(compile_turned(&chunks, &hanging, IVec3::new(4, 1, 4), &HashMap::new()).is_err());
     }
 }

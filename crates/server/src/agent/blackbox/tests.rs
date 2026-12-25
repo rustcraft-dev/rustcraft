@@ -122,9 +122,9 @@ fn an_agent_put_to_work_on_a_request_writes_under_its_number() {
     assert!(claude
         .iter()
         .any(|line| line["thread"] == 1 && line["ev"] == "text"));
-    let request = blackbox.request(first).unwrap();
-    assert!(request.threads.contains(&1));
-    assert_eq!(request.outcome(), Outcome::Running);
+    let request = read_json(&request_file(&blackbox, first, REQUEST_FILE));
+    assert!(request["threads"].as_array().unwrap().contains(&json!(1)));
+    assert_eq!(request["outcome"], "running");
 }
 
 /// The bug caught: Claude's events were cut or dropped: the arguments and the answers of the
@@ -193,16 +193,13 @@ fn every_event_of_claude_is_written_whole_and_its_cost_counts_in_the_request() {
 fn a_message_that_corrects_the_last_follows_it_and_marks_it_corrected() {
     let dir = tempfile::tempdir().unwrap();
     let blackbox = opened(dir.path());
+    let request = |req| read_json(&request_file(&blackbox, req, REQUEST_FILE));
     let first = blackbox.begin(0, asked("build a tower")).unwrap();
     blackbox.turn_end(0, TurnEnd::Done, false);
-    assert_eq!(
-        blackbox.request(first).unwrap().outcome(),
-        Outcome::Succeeded
-    );
+    assert_eq!(request(first)["outcome"], "succeeded");
     let second = blackbox.begin(0, asked("non, plus haute")).unwrap();
-    let request = blackbox.request(second).unwrap();
-    assert_eq!(request.follows, Some(first));
-    let written = read_json(&request_file(&blackbox, first, REQUEST_FILE));
+    assert_eq!(request(second)["follows"], json!(first));
+    let written = request(first);
     assert_eq!(written["outcome"], "corrected");
     assert_eq!(written["corrected_by"], json!(second));
     // the watch follows nothing, and nothing follows it
@@ -211,16 +208,16 @@ fn a_message_that_corrects_the_last_follows_it_and_marks_it_corrected() {
         ..asked("[Watch: night falls]")
     };
     let woken = blackbox.begin(0, watch).unwrap();
-    assert_eq!(blackbox.request(woken).unwrap().follows, None);
+    assert_eq!(request(woken)["follows"], Value::Null);
     let third = blackbox.begin(0, asked("encore une")).unwrap();
-    assert_eq!(blackbox.request(third).unwrap().follows, Some(second));
+    assert_eq!(request(third)["follows"], json!(second));
     // a friend's message never follows the host's
     let friend = Setup {
         origin: Origin::Friend("Alex".into()),
         ..asked("non")
     };
     let friend = blackbox.begin(0, friend).unwrap();
-    assert_eq!(blackbox.request(friend).unwrap().follows, None);
+    assert_eq!(request(friend)["follows"], Value::Null);
 }
 
 #[test]
@@ -249,7 +246,6 @@ fn the_language_of_a_message_is_guessed_from_its_words() {
     assert_eq!(request::guess_lang("42"), None);
 }
 
-/// The bug caught: the sessions piled up on the disk with no end.
 /// The signals `request.json` of a request on the thread 0 tells once `lines` were written under
 /// it and its turn ended as `end`.
 fn signals_of(lines: impl FnOnce(&BlackBox), end: TurnEnd) -> Vec<String> {
@@ -576,11 +572,11 @@ fn a_session_tells_its_world_and_what_writing_cost_its_ticks() {
         blackbox.clock(tick, 0.0);
         blackbox.record(Src::Body, "state", None, json!({ "tick": tick }));
     }
-    let cost = blackbox.cost().unwrap();
-    assert!(cost.ticks >= 20 && cost.lines >= 20 && cost.bytes > 0);
     blackbox.close();
     assert!(!blackbox.is_open());
     let head = read_json(&session.join(SESSION_FILE));
+    let cost = |of: &str| head["cost"][of].as_u64().unwrap();
+    assert!(cost("ticks") >= 20 && cost("lines") >= 20 && cost("bytes") > 0);
     assert!(head["cost"]["ms_per_tick"].is_number() && head["ended_at"].is_string());
     // closed, nothing more is written
     blackbox.record(Src::Body, "late", None, json!({}));

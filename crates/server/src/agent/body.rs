@@ -194,7 +194,8 @@ pub enum Control {
 }
 
 /// What `body_doctrine` changes of the doctrine of a body: the fields given.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
 pub struct DoctrineChange {
     pub posture: Option<Posture>,
     pub protect: Option<Vec<String>>,
@@ -578,13 +579,6 @@ impl Default for Bodies {
     }
 }
 
-/// What the bodies tell the player's game, once a request or a tick changed it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Told {
-    /// Claude takes, or gives back, the hand of the player (`ClaudeNews::Piloting`).
-    Piloting(bool),
-}
-
 impl Bodies {
     /// Whether Claude holds the hand of the player.
     pub fn piloting(&self) -> bool {
@@ -741,14 +735,14 @@ impl Bodies {
     }
 
     /// Does what `body_control` asks, for the player `host`: the answer, and what to tell its
-    /// game.
+    /// game, whether Claude now holds the hand (`ClaudeNews::Piloting`).
     pub fn control(
         &mut self,
         world_map: &mut ServerWorldMap,
         host: PlayerId,
         body: Body,
         control: Control,
-    ) -> (Value, Option<Told>) {
+    ) -> (Value, Option<bool>) {
         match (body, control) {
             (Body::Player, Control::TakeHand) => {
                 if self.piloting {
@@ -766,13 +760,13 @@ impl Bodies {
                 self.taken_back = false;
                 self.forget(Body::Player);
                 self.restore_queue(Body::Player);
-                (ok(json!({})), Some(Told::Piloting(true)))
+                (ok(json!({})), Some(true))
             }
             (Body::Player, Control::GiveBack) => match self.let_go(world_map, host) {
                 true => {
                     // given back on purpose: nothing waits for the next time
                     self.queues.set(&Body::Player.name(), Vec::new());
-                    (ok(json!({})), Some(Told::Piloting(false)))
+                    (ok(json!({})), Some(false))
                 }
                 false => (error("you do not hold the hand of the player"), None),
             },
@@ -833,10 +827,6 @@ impl Bodies {
         // what it was doing waits for the hand to be taken again (Claude told to go on)
         self.snapshot_queue(Body::Player);
         let held = self.let_go(world_map, host);
-        if held {
-            self.brain_mut(Body::Player)
-                .stop("the player took their hand back");
-        }
         self.taken_back |= held;
         held
     }
@@ -912,12 +902,10 @@ impl Bodies {
         // what the bodies were doing is kept for when they come back
         self.snapshot_queue(Body::Claude);
         self.snapshot_queue(Body::Player);
-        let queues = self.queues.clone();
         if let Some(host) = host {
             self.let_go(world_map, host);
         }
         self.dismiss(world_map);
-        self.queues = queues;
         for (reply, _, _) in self.waits.drain(..) {
             reply.send(error("the bridge closed"));
         }
@@ -1248,7 +1236,6 @@ impl Bodies {
             .partition(|(body, _)| waiting.contains(body));
         self.events = kept;
         told.into_iter()
-            .filter(|(_, event)| event.wakes())
             .map(|(body, event)| {
                 let agent = match body {
                     Body::Agent(thread) => Some(thread),
@@ -1439,13 +1426,11 @@ impl Bodies {
                     .values()
                     .any(|stack| stack.item_id == item)
             {
-                mind.brain.emit(BodyEvent::ItemLost {
-                    item: api::item_name(item),
-                });
+                mind.brain.emit(BodyEvent::ItemLost { item: item.name() });
             }
         }
         if in_hand.map(|(_, item)| item) != mind.in_hand.map(|(_, item)| item) {
-            let item = in_hand.map(|(_, item)| api::item_name(item));
+            let item = in_hand.map(|(_, item)| item.name());
             mind.brain
                 .note((Src::Body, "held", json!({ "item": item })));
         }
@@ -1455,7 +1440,7 @@ impl Bodies {
                 "pos": player.position.floor().as_ivec3().to_array(),
                 "health": player.health,
                 "food": player.food,
-                "held": in_hand.map(|(_, item)| api::item_name(item)),
+                "held": in_hand.map(|(_, item)| item.name()),
                 "on_ground": player.on_ground,
             });
             mind.brain.note((Src::Body, "sample", fields));
@@ -1572,7 +1557,7 @@ impl TeamBoard {
             .map(|chest| {
                 let mut held: BTreeMap<String, u32> = BTreeMap::new();
                 for stack in chest.slots.iter().flatten() {
-                    *held.entry(api::item_name(stack.item_id)).or_default() += stack.nb;
+                    *held.entry(stack.item_id.name()).or_default() += stack.nb;
                 }
                 held
             });
@@ -1633,7 +1618,7 @@ fn held_items(player: &Player) -> Vec<String> {
     slots.sort_by_key(|(slot, _)| **slot);
     slots
         .into_iter()
-        .map(|(_, stack)| format!("{} {}", stack.nb, api::item_name(stack.item_id)))
+        .map(|(_, stack)| format!("{} {}", stack.nb, stack.item_id.name()))
         .collect()
 }
 
@@ -1825,7 +1810,7 @@ fn checked(
                         format!(
                             "{} cannot be crafted now: its ingredients are missing, or it needs \
                              a crafting table opened (`OpenCraftingTable`)",
-                            api::item_name(item)
+                            item.name()
                         )
                     })?;
                 actions.push(InventoryAction::FillCraftingGrid {

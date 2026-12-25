@@ -169,16 +169,10 @@ fn a_goal_another_order_replaced_is_told_stopped() {
     let goal = Pursue::new(Goal::ReachY(4), shared);
     let mut bodies = Bodies::default();
     goals.tick(&mut bodies, NOON);
-    assert_eq!(
-        goals.board_copy(Body::Claude).unwrap().state,
-        GoalState::Working
-    );
+    assert_eq!(lock(&goals.boards[&Body::Claude]).state, GoalState::Working);
     drop(goal);
     goals.tick(&mut bodies, NOON);
-    assert_eq!(
-        goals.board_copy(Body::Claude).unwrap().state,
-        GoalState::Stopped
-    );
+    assert_eq!(lock(&goals.boards[&Body::Claude]).state, GoalState::Stopped);
 }
 
 /// The bug caught: a body that never got a diamond, stalled on the way (no descent to an ore it

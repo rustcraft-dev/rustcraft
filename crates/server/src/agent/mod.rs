@@ -2178,7 +2178,7 @@ fn body_request(
     match (request, body) {
         (Request::BodyControl { action, .. }, Some(body)) => {
             let (answer, told) = bodies.control(world_map, host, body, action);
-            if let Some(body::Told::Piloting(on)) = told {
+            if let Some(on) = told {
                 tell_news(server, host, ClaudeNews::Piloting(on));
                 let fields = json!({ "held": on, "by": "claude" });
                 let blackbox = bridge.threads.blackbox();
@@ -2799,14 +2799,14 @@ pub fn agent_replies_system(
                 .inventory
                 .inner
                 .get(&player.hotbar_slot)
-                .map(|stack| api::item_name(stack.item_id));
+                .map(|stack| stack.item_id.name());
             let state = json!({
                 "feet": feet.to_array(),
                 "health": player.health,
                 "food": player.food,
                 "held": held,
             });
-            let told = witness.incident(kind, None, 0, &note.2, state);
+            let told = witness.incident(kind, &note.2, state);
             let cells = blackbox::incident::cells_ron(&world_map.chunks, feet, witness.target());
             blackbox.incident(thread, kind, told, &cells);
         }

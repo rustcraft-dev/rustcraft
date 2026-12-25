@@ -1519,6 +1519,7 @@ impl Legs {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agent::brain::skills::tests::stone_pickaxe as pickaxe;
     use shared::players::game_mode::GameMode;
     use shared::world::{stack, BlockData, BlockDirection, ItemId};
 
@@ -1538,17 +1539,6 @@ mod tests {
         );
         player.game_mode = GameMode::Survival;
         (chunks, player)
-    }
-
-    /// The lowest tool that harvests stone, from the data.
-    fn pickaxe() -> ItemId {
-        ItemId::all()
-            .filter(|item| {
-                item.tool()
-                    .is_some_and(|tool| BlockId::Stone.is_harvested_by(Some(tool)))
-            })
-            .min_by_key(|item| item.tool().map(|tool| tool.tier.mining_level()))
-            .expect("a tool harvests stone")
     }
 
     fn give(player: &mut Player, item: ItemId, nb: u32) {

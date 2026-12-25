@@ -210,7 +210,7 @@ fn search_keeps_the_names_that_hold_every_word() {
 fn a_recipe_names_the_members_of_each_family_of_its_grid() {
     let mut families = 0;
     for item in ItemId::all() {
-        let read = recipe(&item_name(item));
+        let read = recipe(&item.name());
         for crafted in read["crafted"].as_array().unwrap() {
             assert!(crafted["makes"].as_u64() > Some(0));
             let rows = crafted["grid"].as_array().unwrap();

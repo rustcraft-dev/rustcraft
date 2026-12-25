@@ -375,11 +375,11 @@ fn dry_ground_near(chunks: &ChunkMap, at: IVec3) -> Option<IVec3> {
     })
 }
 
-/// A world for `case`: the land of `options`, the player standing at the origin (the dry land
+/// A world for `case`: its `land`, the player standing at the origin (the dry land
 /// nearest it, in a generated world), looking north.
-fn world(case: &Case, options: &Options) -> (ServerWorldMap, Option<Arc<WorldGenerator>>) {
+fn world(case: &Case, land: Land) -> (ServerWorldMap, Option<Arc<WorldGenerator>>) {
     let mut corner = IVec3::ZERO;
-    let (chunks, generator) = match options.land {
+    let (chunks, generator) = match land {
         Land::Flat => {
             let mut chunks =
                 ChunkMap::with_loaded_region(IVec3::new(-64, -16, -64), IVec3::new(63, 47, 63));
@@ -429,7 +429,7 @@ fn world(case: &Case, options: &Options) -> (ServerWorldMap, Option<Arc<WorldGen
     };
     let ground = match case.start {
         // where the player stood, whatever is under it
-        Start::At(_, y, _) if options.land == Land::Generated => y - 1,
+        Start::At(_, y, _) if land == Land::Generated => y - 1,
         _ => top_block(&chunks, corner.x, corner.z, 200).map_or(0, |(y, _)| y),
     };
     let game_mode = match case.mode {
@@ -621,7 +621,7 @@ fn run_case(case: &Case, options: &Options, palette: &Palette) -> Outcome {
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::create_dir_all(&dir);
     let game_folder = dir.join("game");
-    let (world_map, generator) = world(case, options);
+    let (world_map, generator) = world(case, options.land);
     let origin = {
         let player = &world_map.players[&HOST];
         (player.position - Vec3::Y * PLAYER_HEIGHT / 2.0)
@@ -770,6 +770,7 @@ fn run_case(case: &Case, options: &Options, palette: &Palette) -> Outcome {
     let mut bridge = game.app.world_mut().resource_mut::<AgentBridge>();
     outcome.skills = bridge.keep_skills(None, outcome.reached, "bench");
     let file = game.bridge().threads.trace_file().map(Path::to_path_buf);
+    outcome.session = game.bridge().blackbox().session_dir();
     game.app
         .world_mut()
         .resource_mut::<AgentBridge>()
@@ -778,7 +779,6 @@ fn run_case(case: &Case, options: &Options, palette: &Palette) -> Outcome {
     if let Some(file) = file {
         let _ = std::fs::copy(file, dir.join("trace.jsonl"));
     }
-    outcome.session = newest_session(&game_folder.join(super::AGENT_DIR));
     drop(game);
     if let (true, Some(brief), false) = (options.judge, &case.brief, pictures.is_empty()) {
         match judge::judge(options, &case.prompt, brief, &pictures) {
@@ -794,19 +794,6 @@ fn run_case(case: &Case, options: &Options, palette: &Palette) -> Outcome {
     // the world itself is not kept: it is big, and the pictures show it
     let _ = std::fs::remove_dir_all(dir.join("game").join("saves"));
     outcome
-}
-
-/// The newest session of the black box in the folder `agent_dir` of the bridge.
-fn newest_session(agent_dir: &Path) -> Option<PathBuf> {
-    let root = agent_dir.join(super::blackbox::SESSIONS_DIR);
-    let mut sessions: Vec<PathBuf> = std::fs::read_dir(root)
-        .ok()?
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| path.is_dir())
-        .collect();
-    sessions.sort();
-    sessions.pop()
 }
 
 /// What Claude wrote in the chat.

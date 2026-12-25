@@ -10,7 +10,7 @@ use shared::messages::PlayerId;
 use shared::players::game_mode::GameMode;
 use shared::players::hunger::MAX_FOOD;
 use shared::world::hostiles::Difficulty;
-use shared::world::{BlockId, ChunkMap, ItemId, ItemType};
+use shared::world::{BlockId, ChunkMap, ItemId, ToolKind};
 
 use super::craft::{Craft, Smelt};
 use super::gather::Gather;
@@ -18,6 +18,7 @@ use super::home::Shelter;
 use super::hunt::Eat;
 use super::stairs::{BranchMine, Staircase};
 use super::{block_at, count, feet_cell, is_solid};
+use crate::agent::brain::goal::finish::tool_for;
 use crate::agent::brain::memory::WorldMemory;
 use crate::agent::brain::planner::{plan, Goal, PlanState, PlanStep};
 use crate::agent::brain::skill::{Skill, SkillCtx, Step};
@@ -196,15 +197,7 @@ pub(crate) fn play_brain_watched(
 
 /// A tool that harvests stone, the lowest that does, from the data.
 pub(crate) fn stone_pickaxe() -> ItemId {
-    let required = BlockId::Stone.get_required_tool();
-    ItemId::all()
-        .filter(|item| item.tool().is_some())
-        .filter(|item| {
-            required
-                .is_none_or(|required| crate::agent::brain::planner::tool_reaches(*item, required))
-        })
-        .min_by_key(|item| item.tool().map(|tool| tool.tier.mining_level()))
-        .expect("a tool harvests stone")
+    tool_for(ToolKind::Pickaxe, BlockId::Stone).expect("a tool harvests stone")
 }
 
 pub(crate) fn feet_of(app: &App, id: PlayerId) -> IVec3 {
@@ -482,18 +475,7 @@ fn smelting_burns_only_the_fuel_it_was_told_and_takes_out_what_it_made() {
     give(&mut app, id, ItemId::Furnace, 1);
     give(&mut app, id, input, smelted);
     give(&mut app, id, fuel, fuel_count + spare);
-    let pickaxe = ItemId::all()
-        .find(|item| {
-            let furnace = match ItemId::Furnace.get_default_type() {
-                ItemType::Block(block) => block,
-                _ => return false,
-            };
-            furnace
-                .get_required_tool()
-                .is_none_or(|required| crate::agent::brain::planner::tool_reaches(*item, required))
-                && item.tool().is_some()
-        })
-        .expect("a tool breaks a furnace");
+    let pickaxe = tool_for(ToolKind::Pickaxe, BlockId::Furnace).expect("a tool breaks a furnace");
     give(&mut app, id, pickaxe, 1);
     let _ = log_item;
     let mut smelt = Smelt::new(input, output, smelted, fuel, fuel_count);
@@ -552,11 +534,7 @@ fn mining_in_branches_takes_an_ore_seen_in_a_wall() {
         chunks.remove_block(IVec3::new(0, 2, 0));
         chunks.fill_box(wall, wall, ore);
     });
-    let pickaxe = ItemId::all()
-        .find(|item| {
-            crate::agent::brain::planner::tool_reaches(*item, ore.get_required_tool().unwrap())
-        })
-        .expect("a pickaxe");
+    let pickaxe = tool_for(ToolKind::Pickaxe, ore).expect("a pickaxe");
     give(&mut app, id, pickaxe, 1);
     let mut mine = BranchMine::new(1, IVec3::X, Some((item, 1)));
     let end = play(&mut app, id, &mut mine, 20 * 240, |_| {});

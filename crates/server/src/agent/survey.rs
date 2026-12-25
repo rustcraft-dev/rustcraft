@@ -23,7 +23,7 @@ use shared::world::{
 };
 use shared::{CHUNK_SIZE, TICKS_PER_SECOND};
 
-use super::api::{error, item_name, ivec3, ok, stack_name, vec3};
+use super::api::{error, ivec3, ok, stack_name, vec3};
 use crate::network::names;
 use crate::network::world_commands::{
     blueprints, enchantments_of, find_blocks, sounds, FIND_RADIUS,
@@ -382,7 +382,7 @@ fn said_and_shown(places: &Places, at: IVec3, view: &mut Map<String, Value>) {
         view.insert("sign".into(), json!(sign_lines(text)));
     }
     if let Some(shown) = places.displays.get(&at) {
-        view.insert("shows".into(), item_name(shown.item).into());
+        view.insert("shows".into(), shown.item.name().into());
     }
 }
 
@@ -402,7 +402,7 @@ pub fn search(
                 .filter_map(BlockId::name)
                 .collect(),
         ),
-        Catalogue::Items => ItemId::all().map(item_name).collect(),
+        Catalogue::Items => ItemId::all().map(|item| item.name()).collect(),
         Catalogue::Mobs => summoned_mobs().collect(),
         Catalogue::Sounds => sounds(assets_folder),
         Catalogue::Effects => EffectKind::ALL.into_iter().map(effect_name).collect(),
@@ -426,7 +426,7 @@ pub fn search(
 /// How a recipe names what a cell of its grid takes: an item, or a family as `#planks`.
 fn ingredient_name(ingredient: Ingredient) -> String {
     match ingredient {
-        Ingredient::Item(item) => item_name(item),
+        Ingredient::Item(item) => item.name(),
         Ingredient::Tag(tag) => format!("#{}", tag.name()),
     }
 }
@@ -448,9 +448,9 @@ pub fn recipe(name: &str) -> Value {
         Err(unknown) => return error(unknown),
     };
     let crafted: Vec<Value> = recipes_for(item).map(recipe_view).collect();
-    let smelted: Vec<String> = smelting_inputs(item).map(item_name).collect();
+    let smelted: Vec<String> = smelting_inputs(item).map(|input| input.name()).collect();
     let mut uses: Vec<String> = uses_of(item)
-        .map(|recipe| item_name(recipe.output.item_id))
+        .map(|recipe| recipe.output.item_id.name())
         .collect();
     uses.dedup();
     uses.truncate(MOST_USES);
@@ -459,17 +459,17 @@ pub fn recipe(name: &str) -> Value {
         .filter_map(|ingredient| match ingredient {
             Ingredient::Tag(tag) => Some((
                 format!("#{}", tag.name()),
-                tag.members().iter().copied().map(item_name).collect(),
+                tag.members().iter().map(|member| member.name()).collect(),
             )),
             Ingredient::Item(_) => None,
         })
         .collect();
     ok(json!({
-        "item": item_name(item),
+        "item": item.name(),
         "crafted": crafted,
         "families": families,
         "smelted_from": smelted,
-        "smelts_into": smelting_result(item).map(item_name),
+        "smelts_into": smelting_result(item).map(|smelted| smelted.name()),
         "burns_seconds": fuel_ticks(item).map(|ticks| u64::from(ticks) / TICKS_PER_SECOND),
         "goes_into": uses,
         "enchantments": enchantments_of(item),

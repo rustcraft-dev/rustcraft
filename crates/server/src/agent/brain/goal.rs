@@ -28,7 +28,7 @@ use shared::world::{BlockId, ChunkMap, ItemId};
 use shared::DAY_DURATION_IN_TICKS;
 
 use super::events::BodyEvent;
-use super::instincts::{After, Posture};
+use super::horizon::of_tree;
 use super::memory::MemoryKind;
 use super::needs::{gives_light, Need, NeedKind, Needs, Snapshot, Thresholds};
 use super::planner::{plan, Goal, PlanState, PlanStep};
@@ -371,11 +371,14 @@ impl Pursue {
         let chunks = &ctx.world_map.chunks;
         let day_tick = lock(&self.board).day_tick;
         let roofed = (2..2 + ROOF_REACH).any(|up| is_solid(chunks, feet + IVec3::Y * up));
-        let underground = !sees_sky(chunks, feet)
-            && self
-                .surface_y
-                .is_some_and(|surface| feet.y < surface - UNDERGROUND)
-            || under_a_roof(chunks, feet) && self.surface_y.is_some_and(|surface| feet.y < surface);
+        let open_sky = sees_sky(chunks, feet);
+        let roof = under_a_roof(chunks, feet);
+        let below = |depth| {
+            self.surface_y
+                .is_some_and(|surface| feet.y < surface - depth)
+        };
+        let deep = !open_sky && below(UNDERGROUND);
+        let underground = deep || roof && below(0);
         // with no time kept, the night never comes
         let sheltered = roofed || day_tick.is_none();
         let snapshot = Snapshot::of(player, day_tick.unwrap_or(0), sheltered, underground);
@@ -393,18 +396,10 @@ impl Pursue {
             thresholds.worn = thresholds.worn.max(share);
         }
         let mut needs = self.needs.check(&snapshot, &thresholds);
-        let open_sky = sees_sky(chunks, feet);
-        let roof = under_a_roof(chunks, feet);
         self.check = json!({
             "underground": underground,
             // the test that made it true, the deep one first
-            "by": match underground {
-                false => None,
-                true if !open_sky && self.surface_y.is_some_and(|y| feet.y < y - UNDERGROUND) => {
-                    Some("sees_sky")
-                }
-                true => Some("under_a_roof"),
-            },
+            "by": underground.then_some(if deep { "sees_sky" } else { "under_a_roof" }),
             "sees_sky": open_sky,
             "under_a_roof": roof,
             "roofed": roofed,
@@ -964,7 +959,6 @@ fn blocks_seen(chunks: &ChunkMap, feet: IVec3) -> BTreeSet<BlockId> {
     seen
 }
 
-/// Whether nothing solid stands over the head of a body whose feet are in `feet`.
 /// The name of the need `kind` in the black box.
 fn need_name(kind: NeedKind) -> &'static str {
     match kind {
@@ -986,20 +980,12 @@ fn sees_sky(chunks: &ChunkMap, feet: IVec3) -> bool {
 /// Whether something other than a tree stands over the head of a body whose feet are in
 /// `feet`: in a grove, the leaves over it are no roof of rock, and it is not underground.
 fn under_a_roof(chunks: &ChunkMap, feet: IVec3) -> bool {
-    let trees = &content().trees;
     (2..2 + SKY_REACH).any(|up| {
         let cell = feet + IVec3::Y * up;
-        is_solid(chunks, cell)
-            && block_at(chunks, cell).is_none_or(|block| {
-                !trees
-                    .iter()
-                    .any(|tree| tree.log == block || tree.leaves == block)
-            })
+        is_solid(chunks, cell) && block_at(chunks, cell).is_none_or(|block| !of_tree(block))
     })
 }
 
-/// Whether a body whose feet are in `feet` stands on the open ground of the surface: the sky
-/// over it, and most of the cells around its head open, not at the bottom of a shaft it dug.
 /// The height of the feet of a body standing on the ground over `feet`, seen through the loaded
 /// cells of its column: the cell over the topmost solid one that is not a tree, with the sky
 /// over it (`feet` itself under trees only). None when the column is not loaded that far up.
@@ -1012,12 +998,7 @@ fn ground_over(chunks: &ChunkMap, feet: IVec3) -> Option<i32> {
             return None;
         }
         // the trees over a body are not the ground
-        let tree = block_at(chunks, cell).is_some_and(|block| {
-            content()
-                .trees
-                .iter()
-                .any(|tree| tree.log == block || tree.leaves == block)
-        });
+        let tree = block_at(chunks, cell).is_some_and(of_tree);
         if is_solid(chunks, cell) && !tree {
             top = Some(cell.y);
             open = 0;
@@ -1037,17 +1018,14 @@ fn best_pickaxe_life(player: &Player) -> Option<f32> {
         .inventory
         .inner
         .values()
-        .filter(|stack| {
-            stack
-                .item_id
-                .tool()
-                .is_some_and(|tool| tool.kind == shared::world::ToolKind::Pickaxe)
-        })
+        .filter(|stack| is_pickaxe(stack.item_id))
         .filter_map(|stack| stack.item_id.durability())
         .max()
         .map(|life| life as f32)
 }
 
+/// Whether a body whose feet are in `feet` stands on the open ground of the surface: the sky
+/// over it, and most of the cells around its head open, not at the bottom of a shaft it dug.
 fn on_open_ground(chunks: &ChunkMap, feet: IVec3) -> bool {
     let head = feet + IVec3::Y;
     let open = (-1..=1)
@@ -1127,43 +1105,6 @@ impl Skill for Take {
     }
 }
 
-/// How a goal changes the doctrine of its body: the fields of `body_doctrine`.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct GoalDoctrine {
-    #[serde(default)]
-    pub posture: Option<Posture>,
-    #[serde(default)]
-    pub protect: Option<Vec<String>>,
-    #[serde(default)]
-    pub engage: Option<f32>,
-    #[serde(default)]
-    pub retreat: Option<u32>,
-    #[serde(default)]
-    pub eat: Option<u8>,
-    #[serde(default)]
-    pub weapon: Option<String>,
-    #[serde(default)]
-    pub never_hit: Option<Vec<String>>,
-    #[serde(default)]
-    pub after: Option<After>,
-}
-
-impl From<GoalDoctrine> for DoctrineChange {
-    fn from(doctrine: GoalDoctrine) -> Self {
-        DoctrineChange {
-            posture: doctrine.posture,
-            protect: doctrine.protect,
-            engage: doctrine.engage,
-            retreat: doctrine.retreat,
-            eat: doctrine.eat,
-            weapon: doctrine.weapon,
-            never_hit: doctrine.never_hit,
-            after: doctrine.after,
-        }
-    }
-}
-
 /// What `body_goal` asks: exactly one of `have`, `reach_y` and `kill`.
 #[derive(Debug, Clone, Default)]
 pub struct GoalOrder {
@@ -1173,7 +1114,8 @@ pub struct GoalOrder {
     pub kill: Option<String>,
     /// Whether the item of `have` is grown in a field, rather than found.
     pub farm: Option<bool>,
-    pub doctrine: Option<GoalDoctrine>,
+    /// How the goal changes the doctrine of its body.
+    pub doctrine: Option<DoctrineChange>,
     pub wake_me: Option<WakeMe>,
     /// The whole game, to the Ember Mother (`finish`), in place of the others.
     pub finish: Option<bool>,
@@ -1182,9 +1124,6 @@ pub struct GoalOrder {
 impl GoalOrder {
     /// The goal it names, or why it names none.
     pub fn goal(&self) -> Result<Goal, String> {
-        if self.finish == Some(true) {
-            return Err("`finish` is the whole game, played by `Finish`".to_string());
-        }
         match (&self.have, self.reach_y, &self.kill) {
             (Some(item), None, None) => {
                 let item = crate::network::names::item(item)?;
@@ -1215,11 +1154,6 @@ pub struct Goals {
 impl Goals {
     fn board(&self, body: Body) -> Option<&SharedBoard> {
         self.boards.get(&body)
-    }
-
-    /// The board of the goal of `body`, a copy, if it was given one.
-    pub fn board_copy(&self, body: Body) -> Option<Board> {
-        self.board(body).map(|board| lock(board).clone())
     }
 
     /// Gives `body` the goal `order`, for the player `host`: its plan at once, or why not.
@@ -1261,7 +1195,7 @@ impl Goals {
             Err(why) => return error(format!("{goal} is impossible: {why}")),
         };
         if let Some(doctrine) = order.doctrine {
-            let answer = bodies.doctrine(host, body, doctrine.into());
+            let answer = bodies.doctrine(host, body, doctrine);
             if answer.get("error").is_some() {
                 return answer;
             }
@@ -1293,7 +1227,7 @@ impl Goals {
         order: GoalOrder,
     ) -> Value {
         if let Some(doctrine) = order.doctrine {
-            let answer = bodies.doctrine(host, body, doctrine.into());
+            let answer = bodies.doctrine(host, body, doctrine);
             if answer.get("error").is_some() {
                 return answer;
             }
@@ -1329,31 +1263,7 @@ impl Goals {
             let mut taken = Vec::new();
             for (index, task) in tasks.iter().enumerate() {
                 let answer = if let Some(order) = task.goal_order() {
-                    if index == 0 {
-                        self.start(bodies, world_map, host, body, order)
-                    } else {
-                        // a goal behind another task waits its turn
-                        if order.finish == Some(true) {
-                            let board = SharedBoard::new(Mutex::new(Board::default()));
-                            bodies
-                                .brain_mut(body)
-                                .push_back(Box::new(finish::Finish::new(board.clone())));
-                            self.boards.insert(body, board);
-                            taken.push(task.describe());
-                            continue;
-                        }
-                        match order.goal() {
-                            Ok(goal) => {
-                                let board = SharedBoard::new(Mutex::new(Board::default()));
-                                bodies
-                                    .brain_mut(body)
-                                    .push_back(Box::new(Pursue::new(goal, board.clone())));
-                                self.boards.insert(body, board);
-                                ok(json!({}))
-                            }
-                            Err(why) => error(why),
-                        }
-                    }
+                    self.start(bodies, world_map, host, body, order)
                 } else if let Some(shapes) = task.build_shapes() {
                     bodies.order(
                         world_map,
@@ -1424,14 +1334,6 @@ impl Goals {
             .filter(|stack| gives_light(stack.item_id))
             .map(|stack| stack.nb)
             .sum();
-        let last = |steps: &[String], from_end: bool| -> Vec<String> {
-            let skip = steps.len().saturating_sub(QUEST_STEPS);
-            if from_end {
-                steps[skip..].to_vec()
-            } else {
-                steps[..steps.len() - skip].to_vec()
-            }
-        };
         Some(Quest {
             body: body.name(),
             goal: board.goal.clone(),
@@ -1442,8 +1344,8 @@ impl Goals {
                 GoalState::Impossible(_) => QuestState::Impossible,
                 GoalState::Stopped => QuestState::Stopped,
             },
-            done: last(&board.done, true),
-            steps: last(&board.steps, false),
+            done: board.done[board.done.len().saturating_sub(QUEST_STEPS)..].to_vec(),
+            steps: board.steps.iter().take(QUEST_STEPS).cloned().collect(),
             current: board.current.clone(),
             detour: board.detour.clone(),
             health: player.health,
