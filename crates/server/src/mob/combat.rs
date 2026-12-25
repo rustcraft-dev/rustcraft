@@ -40,7 +40,7 @@ use crate::world::data::ServerWorldMap;
 use bevy::shape::{Aabb3d, BoundingVolume, IntersectsVolume};
 use shared::messages::{PlayerStruck, STRUCK_SEEN};
 use shared::players::melee::StruckKind;
-use shared::world::hostiles::line_of_sight;
+use shared::world::hostiles::{distance_to_box, line_of_sight};
 use shared::world::{roll_loot, ChunkMap, LootState};
 
 use super::grid::MobsNear;
@@ -111,7 +111,7 @@ pub struct MobWorld<'a> {
 /// on a player (`foes`). None of it, the present.
 #[derive(Clone, Copy)]
 pub struct Rewind<'a> {
-    pub history: Option<&'a super::rewind::WorldHistory>,
+    pub history: &'a super::rewind::WorldHistory,
     pub seen: Option<f64>,
     pub cap_ticks: f64,
 }
@@ -119,10 +119,8 @@ pub struct Rewind<'a> {
 impl Rewind<'_> {
     /// The box of the mob `id`, `mob`, where the striker saw it.
     fn mob_box(&self, id: MobId, mob: &ServerMob) -> Aabb3d {
-        match self.history {
-            Some(history) => history.seen_mob_box(id, mob, self.seen, self.cap_ticks),
-            None => Aabb3d::new(mob.position, super::rewind::mob_half(mob)),
-        }
+        self.history
+            .seen_mob_box(id, mob, self.seen, self.cap_ticks)
     }
 }
 
@@ -908,13 +906,8 @@ pub fn interact(
             } else {
                 "dummy.rests"
             };
-            world.reports.push((
-                player.id,
-                shared::messages::LangText {
-                    key: key.to_string(),
-                    args: Vec::new(),
-                },
-            ));
+            let report = super::dummy::lang(key, &[]);
+            world.reports.push((player.id, report));
         }
         return TakenClicks {
             left: false,
@@ -1141,7 +1134,6 @@ pub fn strike(
     }
     let held = aim.held;
     let position = mob.position;
-    let mut drops = Vec::new();
     let mut sweep = None;
     let mut rallies = false;
     if !mob.kind.is_villager() {
@@ -1164,7 +1156,7 @@ pub fn strike(
                 mob.guard_down = GUARD_DOWN_TICKS;
                 mob.parries = mob.parries.wrapping_add(1);
             }
-            player.exhaust(BLOW_EXHAUSTION);
+            let blow = blow_of(player, input, swing, player.id);
             let away = (mob.position - player.position)
                 .with_y(0.0)
                 .try_normalize()
@@ -1174,9 +1166,8 @@ pub fn strike(
             let base = mob.kind.blow_damage(held)
                 + sharpness.map_or(0, |weapon| weapon.bonus_blow_damage());
             let base = player.effects.weakened(base);
-            let critical = swing.critical(player);
             let sweeps = melee::sweeps(class, charge, player.on_ground);
-            let damage = swing.damage(base, critical);
+            let damage = swing.damage(base, blow.critical);
             // Splatted against a wall, the mob takes a riposte (`behavior::splat`)
             let riposte = std::mem::take(&mut mob.exposed_ticks) > 0;
             let damage = if riposte {
@@ -1194,9 +1185,6 @@ pub fn strike(
                 * class.knock_back()
                 * swing.knock_back()
                 * (1.0 + knockback as f32 / 100.0);
-            let life_steal = weapon.map_or(0, |weapon| {
-                weapon.enchantment_level(Enchantment::LifeSteal) * LIFE_STEAL_PER_LEVEL
-            });
             let dies = wound(mob, player.id, damage, push);
             // A training dummy tells the blow, and is healed and still at once
             let dies = if mob.kind.is_dummy() {
@@ -1217,15 +1205,7 @@ pub fn strike(
                 && !mob.kind.is_boss()
                 && !mob.pinned
                 && !mob.kind.is_dummy();
-            if life_steal > 0 && damage > 0 {
-                // At least a point of health for a blow that hurt
-                let healed = (damage * life_steal / 100).max(1);
-                player.health = (player.health + healed).min(MAX_HEALTH);
-            }
-            if held.is_some_and(drinks_blood) {
-                player.health = (player.health + DRAINED_HEALTH).min(MAX_HEALTH);
-            }
-            mob.struck = if critical || riposte {
+            mob.struck = if blow.critical || riposte {
                 Some(Strike::Critical)
             } else if sweeps {
                 Some(Strike::Sweep)
@@ -1236,17 +1216,14 @@ pub fn strike(
                 sweep = Some(melee::sweep_damage(damage));
             }
             world.changed.insert(id);
-            if let Some(item) = held {
-                player.wear_tool(input.hotbar_slot, item.blow_wear());
-            }
+            strike_back(&blow, player, damage);
             if dies {
-                defeat(player, id, world, rng, &mut drops);
+                defeat(player, id, world, rng);
             } else {
                 rallies = true;
             }
         }
     }
-    drop_loot(world.items, drops, position);
     // The wolves of the player go at what it struck
     if rallies {
         super::companions::rally(world.mobs, world.chunks.globes(), &player.name, id);
@@ -1265,7 +1242,6 @@ pub fn strike(
     }
 }
 
-/// Puts one `item` into the inventory of `player`, or into `drops` without room.
 /// Puts one `fuel` into the furnace of a furnace minecart, by a player at `from`: it burns
 /// `FURNACE_FUEL_FACTOR` times as long as in a furnace, up to `MAX_FURNACE_FUEL`, and the
 /// minecart pushes itself away from the player.
@@ -1308,20 +1284,14 @@ fn milk(player: &mut Player, slot: u32, drops: &mut Vec<(ItemId, u32)>) {
     }
 }
 
-/// The mob `id`, dead of a blow of `player`: the player beat it, its loot goes into `drops` and its
-/// experience is dropped where it was, and it is taken out of the world.
-fn defeat(
-    player: &mut Player,
-    id: MobId,
-    world: &mut MobWorld,
-    rng: &mut impl Rng,
-    drops: &mut Vec<(ItemId, u32)>,
-) {
+/// The mob `id`, dead of a blow of `player`: the player beat it, its loot and its experience are
+/// dropped where it was, and it is taken out of the world.
+fn defeat(player: &mut Player, id: MobId, world: &mut MobWorld, rng: &mut impl Rng) {
     let Some(mob) = world.mobs.remove(&id) else {
         return;
     };
     player.beat(mob.kind);
-    drops.extend(loot(&mob, rng));
+    let mut drops = loot(&mob, rng);
     // Plunder: each level a chance of the loot of its body once more, never of what it wore
     let plunder = player
         .inventory
@@ -1338,6 +1308,7 @@ fn defeat(
     // The clients are told by the next broadcast, which no longer finds it and says it died
     world.changed.remove(&id);
     world.slain.insert(id);
+    drop_loot(world.items, drops, mob.position);
 }
 
 /// The sweep of a full blow of a sword of `player` looking along `forward` on the mob `target`,
@@ -1377,10 +1348,7 @@ fn sweep_around(
         mob.struck = Some(Strike::Sweep);
         world.changed.insert(id);
         if dies {
-            let position = mob.position;
-            let mut drops = Vec::new();
-            defeat(player, id, world, rng, &mut drops);
-            drop_loot(world.items, drops, position);
+            defeat(player, id, world, rng);
         }
     }
 }
@@ -1399,10 +1367,6 @@ pub fn slam(
     at: Vec3,
     rng: &mut impl Rng,
 ) -> Vec<PlayerId> {
-    let reaches = |hitbox: Aabb3d| {
-        let near = at.clamp(hitbox.min.into(), hitbox.max.into());
-        near.distance(at) <= SLAM_RADIUS
-    };
     let away = |position: Vec3| (position - at).with_y(0.0).normalize_or_zero();
     let mut killed = Vec::new();
     for target in map.players.values_mut() {
@@ -1412,7 +1376,7 @@ pub fn slam(
             || target.invulnerable_ticks > 0
             || target.damage_immune
             || !map.duels.may_hurt(striker, target.id)
-            || !reaches(Aabb3d::new(target.position, target.half_size()))
+            || distance_to_box(at, target.position, target.half_size()) > SLAM_RADIUS
         {
             continue;
         }
@@ -1438,10 +1402,6 @@ fn shake_mobs(
     damage: u32,
     rng: &mut impl Rng,
 ) {
-    let reaches = |hitbox: Aabb3d| {
-        let near = at.clamp(hitbox.min.into(), hitbox.max.into());
-        near.distance(at) <= radius
-    };
     let struck: Vec<MobId> = map
         .mobs
         .iter()
@@ -1452,10 +1412,7 @@ fn shake_mobs(
                 && !mob.is_school()
                 && !mob.kind.is_villager()
                 && !mob.kind.is_vehicle()
-                && reaches(Aabb3d::new(
-                    mob.position,
-                    Vec3::new(mob.width, mob.height, mob.depth) / 2.0,
-                ))
+                && distance_to_box(at, mob.position, super::rewind::mob_half(mob)) <= radius
         })
         .map(|(&id, _)| id)
         .collect();
@@ -1465,20 +1422,9 @@ fn shake_mobs(
         };
         let push = (mob.position - at).with_y(0.0).normalize_or_zero() * KNOCK_BACK_SPEED;
         map.changed_mobs.insert(id);
-        if !wound(mob, striker, damage, push) {
-            continue;
+        if wound(mob, striker, damage, push) {
+            kill(map, id, Some(striker), rng);
         }
-        let Some(mob) = map.mobs.remove(&id) else {
-            continue;
-        };
-        if let Some(player) = map.players.get_mut(&striker) {
-            player.beat(mob.kind);
-        }
-        drop_remains(&mut map.dropped_items, &mob, rng);
-        map.dropped_items
-            .drop_orb(mob.experience(), mob.position, rng);
-        map.changed_mobs.remove(&id);
-        map.slain_mobs.insert(id);
     }
 }
 
@@ -1497,15 +1443,13 @@ pub fn plunge(
         .swing
         .and_then(|swing| swing.blow.radius())
         .unwrap_or(fencing::PLUNGE_RADIUS);
-    let reaches = |player: &Player| {
-        let hitbox = Aabb3d::new(player.position, player.half_size());
-        let near = at.clamp(hitbox.min.into(), hitbox.max.into());
-        near.distance(at) <= radius
-    };
     let shaken: Vec<PlayerId> = map
         .players
         .values()
-        .filter(|player| player.id != blow.striker && reaches(player))
+        .filter(|player| {
+            player.id != blow.striker
+                && distance_to_box(at, player.position, player.half_size()) <= radius
+        })
         .map(|player| player.id)
         .collect();
     let mut struck = Vec::new();
@@ -1753,6 +1697,22 @@ pub fn drop_remains(items: &mut DroppedItems, mob: &ServerMob, rng: &mut impl Rn
     super::pack::drop_pack(items, mob);
 }
 
+/// The mob `id` dies away from any blow, of a shot, a spell or a blast of `killer` if it is a
+/// player's: it leaves its remains and its experience.
+pub fn kill(map: &mut ServerWorldMap, id: MobId, killer: Option<PlayerId>, rng: &mut impl Rng) {
+    let Some(mob) = map.mobs.remove(&id) else {
+        return;
+    };
+    if let Some(player) = killer.and_then(|killer| map.players.get_mut(&killer)) {
+        player.beat(mob.kind);
+    }
+    drop_remains(&mut map.dropped_items, &mob, rng);
+    map.dropped_items
+        .drop_orb(mob.experience(), mob.position, rng);
+    map.changed_mobs.remove(&id);
+    map.slain_mobs.insert(id);
+}
+
 /// Drops `drops` where a mob was.
 pub fn drop_loot(items: &mut DroppedItems, drops: Vec<(ItemId, u32)>, position: Vec3) {
     if items.off {
@@ -1921,12 +1881,8 @@ impl Reach {
 /// mobs of a world, a blow meets none of them, and the walks to each of them took 776 ms a
 /// tick for twenty players among 2000 mobs, 2.7 ms now (`bench_combat_aim`).
 fn aimed_mob(player: &Player, reach: &Reach, world: &MobWorld) -> Option<(MobId, f32)> {
-    let (drift, widest) = world.rewind.history.map_or((0.0, 0.0), |history| {
-        (
-            super::rewind::max_drift(world.rewind.cap_ticks),
-            history.widest_mob(),
-        )
-    });
+    let drift = super::rewind::max_drift(world.rewind.cap_ticks);
+    let widest = world.rewind.history.widest_mob();
     // Those of the columns within the farthest reach of any, rather than every mob of the world
     let mobs: Box<dyn Iterator<Item = (&MobId, &ServerMob)>> = match world.near {
         Some(near) => {
@@ -2081,7 +2037,7 @@ mod tests {
                     shots: &mut arena.shots,
                     reports: &mut arena.reports,
                     rewind: Rewind {
-                        history: Some(&history),
+                        history: &history,
                         seen: Some(now - f64::from(back)),
                         cap_ticks,
                     },
@@ -2117,7 +2073,7 @@ mod tests {
         reports: Vec<(PlayerId, shared::messages::LangText)>,
         rng: StdRng,
         /// The boxes of the mobs kept, and the tick the striker draws them at.
-        history: Option<super::super::rewind::WorldHistory>,
+        history: super::super::rewind::WorldHistory,
         seen: Option<f64>,
     }
 
@@ -2140,7 +2096,7 @@ mod tests {
                 shots: Vec::new(),
                 reports: Vec::new(),
                 rng: StdRng::seed_from_u64(1),
-                history: None,
+                history: Default::default(),
                 seen: None,
             }
         }
@@ -2171,7 +2127,7 @@ mod tests {
                 shots: &mut self.shots,
                 reports: &mut self.reports,
                 rewind: Rewind {
-                    history: self.history.as_ref(),
+                    history: &self.history,
                     seen: self.seen,
                     cap_ticks: super::super::rewind::rewind_cap_ticks(None, 0),
                 },
@@ -2332,7 +2288,7 @@ mod tests {
             history.record_mobs(tick, mobs.iter().map(|(&id, mob)| (id, mob)), mobs);
         }
         history.record(15, []);
-        arena.history = Some(history);
+        arena.history = history;
         if wall {
             arena.chunks.fill_box(
                 IVec3::new(1, -1, -2),
@@ -2794,7 +2750,6 @@ mod tests {
         assert_eq!(pig.action, MobAction::Flee);
         assert!(matches!(pig.target, MobTarget::Player(3)));
         assert_eq!(pig.action_ticks, FLEE_TICKS);
-        assert_eq!(FLEE_TICKS, 5 * 20);
     }
 
     #[test]
@@ -2941,17 +2896,14 @@ mod tests {
         // What a kind dropped over many deaths: each item, the fewest and the most at once
         let mut drops = |kind| {
             let mut seen: HashMap<ItemId, (u32, u32)> = HashMap::new();
-            let mut deaths = 0;
             for _ in 0..200 {
                 let dropped = loot(&ServerMob::new(kind, AHEAD), &mut rng);
-                deaths += 1;
                 for (item, nb) in dropped {
                     assert!(nb > 0, "{kind:?} dropped no {item:?}");
                     let (low, high) = seen.entry(item).or_insert((nb, nb));
                     (*low, *high) = ((*low).min(nb), (*high).max(nb));
                 }
             }
-            assert_eq!(deaths, 200);
             let mut seen: Vec<_> = seen.into_iter().collect();
             seen.sort();
             seen

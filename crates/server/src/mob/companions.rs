@@ -180,11 +180,6 @@ pub fn guard(
     });
 }
 
-/// How far the centre of `mob` is from the box at `target`.
-fn reach_of(mob: &ServerMob, (centre, size): (Vec3, Vec3)) -> f32 {
-    distance_to_box(mob.position, centre, size / 2.0)
-}
-
 /// What a wolf `id` with a prey does this step: it forgets a prey gone, or too far from it or
 /// from its owner at `owner`; it runs at it along the way it finds (`hostile::chase_to`), and
 /// bites it in reach once its last bite is far enough behind (`Pack::bites`). Returns whether
@@ -215,13 +210,9 @@ pub fn hunt(
         }
         return false;
     };
-    let towards = (target.0 - mob.position).with_y(0.0);
-    if towards.length_squared() > 1e-6 {
-        mob.rotation =
-            bevy::math::Quat::from_rotation_y(bevy::math::ops::atan2(towards.x, towards.z));
-    }
+    super::hostile::face(mob, target.0);
     mob.target = MobTarget::Position(target.0);
-    if reach_of(mob, target) <= BITE_REACH {
+    if distance_to_box(mob.position, target.0, target.1 / 2.0) <= BITE_REACH {
         mob.velocity.x = 0.0;
         mob.velocity.z = 0.0;
         if mob.attack_wait == 0 {
@@ -286,21 +277,16 @@ pub fn apply_bites(
     rng: &mut impl Rng,
 ) {
     for (wolf_id, prey_id) in bites {
-        let Some(wolf) = mobs.get(&wolf_id) else {
+        // Another wolf may have killed the prey in the same step
+        let [Some(wolf), Some(prey)] = mobs.get_disjoint_mut([&wolf_id, &prey_id]) else {
             continue;
         };
-        let prey_at = mobs
-            .get(&prey_id)
-            .map_or(wolf.position, |prey| prey.position);
-        let way = globes.unfolding(prey_at, wolf.position);
+        let way = globes.unfolding(prey.position, wolf.position);
         let (wolf_at, wolf_size, owner) = (
             way.map_or(wolf.position, |way| way.point(wolf.position)),
             Vec3::new(wolf.width, wolf.height, wolf.depth),
             wolf.owner.clone(),
         );
-        let Some(prey) = mobs.get_mut(&prey_id) else {
-            continue;
-        };
         if prey.hurt_ticks > 0 {
             continue;
         }

@@ -279,12 +279,7 @@ fn blow_up(
             mob.on_ground = false;
         }
         if mob.damage >= mob.max_health() && !mob.kind.is_unique() && !mob.kind.is_giant() {
-            crate::mob::combat::drop_remains(&mut map.dropped_items, mob, rng);
-            map.dropped_items
-                .drop_orb(mob.experience(), mob.position, rng);
-            map.mobs.remove(&id);
-            map.changed_mobs.remove(&id);
-            map.slain_mobs.insert(id);
+            crate::mob::combat::kill(map, id, None, rng);
         }
     }
     for tnt in map.tnt.primed.values_mut() {

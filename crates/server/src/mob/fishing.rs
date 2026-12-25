@@ -166,11 +166,6 @@ fn surface(chunks: &ChunkMap, cell: IVec3) -> f32 {
     top.y as f32 + 1.0 - FLOAT_DEPTH
 }
 
-/// A wait for a bite of a rod of `lure`, drawn from `rng`.
-fn wait(lure: u32, rng: &mut impl Rng) -> u32 {
-    rng.gen_range(bite_wait(lure))
-}
-
 /// One step of every float: it flies, floats, waits for a bite and bites; one whose angler is
 /// gone, dead, far or no longer holds a rod is drawn in for nothing.
 pub fn fishing_system(mut world_map: ResMut<ServerWorldMap>, tick: Res<ServerTime>) {
@@ -247,7 +242,7 @@ fn step(
                     float.position = next.with_y(surface(chunks, next_cell));
                     float.velocity = Vec3::ZERO;
                     float.action = MobAction::Idle;
-                    float.action_ticks = wait(bobber.lure, rng);
+                    float.action_ticks = rng.gen_range(bite_wait(bobber.lure));
                     bobber.in_water = true;
                     return;
                 }
@@ -289,7 +284,7 @@ fn step(
             if float.action_ticks == 0 {
                 // The fish got away
                 float.action = MobAction::Idle;
-                float.action_ticks = wait(bobber.lure, rng);
+                float.action_ticks = rng.gen_range(bite_wait(bobber.lure));
                 float.position.y += BITE_DIP;
             }
         }

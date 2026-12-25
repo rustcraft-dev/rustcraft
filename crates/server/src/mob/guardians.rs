@@ -282,8 +282,9 @@ fn step(
         .filter(|(_, mob)| is_hatched(mob) && mob.damage >= mob.max_health())
         .map(|(id, _)| *id)
         .collect();
+    // no place is beaten, nor any player credited with it
     for id in hatched_beaten {
-        hatched_beaten_off(map, id, rng);
+        leave_remains(map, id, rng);
     }
     for site in sites {
         let guardians = &map.guardians;
@@ -375,13 +376,16 @@ fn is_hatched(mob: &ServerMob) -> bool {
     mob.kind.is_guardian() && mob.hatched.is_some()
 }
 
-/// The guardian `id` hatched from a spawn egg is beaten: it leaves its loot and its orb, and is
-/// gone; no place is beaten, nor any player credited with it.
-fn hatched_beaten_off(map: &mut ServerWorldMap, id: MobId, rng: &mut impl Rng) {
+/// The guardian or the boss `id` is beaten: it leaves its loot and its orb, and is gone.
+/// Returns it.
+pub(super) fn leave_remains(
+    map: &mut ServerWorldMap,
+    id: MobId,
+    rng: &mut impl Rng,
+) -> Option<ServerMob> {
+    // The clients are told by the next broadcast, which no longer finds it
     map.changed_mobs.remove(&id);
-    let Some(guardian) = map.mobs.remove(&id) else {
-        return;
-    };
+    let guardian = map.mobs.remove(&id)?;
     map.slain_mobs.insert(id);
     drop_loot(
         &mut map.dropped_items,
@@ -390,21 +394,15 @@ fn hatched_beaten_off(map: &mut ServerWorldMap, id: MobId, rng: &mut impl Rng) {
     );
     map.dropped_items
         .drop_orb(guardian.experience(), guardian.position, rng);
+    Some(guardian)
 }
 
 /// The guardian `id` of `place` is beaten for good: it leaves its loot and its orb, and the
 /// players near beat it.
 fn beaten(map: &mut ServerWorldMap, id: MobId, place: GuardianPlace, rng: &mut impl Rng) {
-    // The clients are told by the next broadcast, which no longer finds it
-    map.changed_mobs.remove(&id);
-    let Some(guardian) = map.mobs.remove(&id) else {
+    let Some(guardian) = leave_remains(map, id, rng) else {
         return;
     };
-    map.slain_mobs.insert(id);
-    let drops = loot(&guardian, rng);
-    drop_loot(&mut map.dropped_items, drops, guardian.position);
-    map.dropped_items
-        .drop_orb(guardian.experience(), guardian.position, rng);
     for player in map.players.values_mut() {
         if player.position.distance(guardian.position) <= CREDIT_DISTANCE {
             player.beat(guardian.kind);

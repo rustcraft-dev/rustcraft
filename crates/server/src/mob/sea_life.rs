@@ -670,7 +670,7 @@ fn stingray(
 }
 
 /// The nearest living player within `within` of `mob`.
-fn nearest_within(
+pub(super) fn nearest_within(
     mob: &ServerMob,
     players: &HashMap<PlayerId, Player>,
     within: f32,

@@ -33,7 +33,7 @@ use shared::{
     },
 };
 
-use super::behavior::{flee, is_in_water, jump, may_move_to, rest, walk, walk_speed, wander};
+use super::behavior::{flee, is_in_water, jump, may_move_to, rest, walk, wander};
 use super::float::{climb_out, is_afloat, swim_speed};
 use super::path::{cell_at, find_path, Cell, Pathing, Walker, MAX_DROP, MAX_NODES};
 
@@ -842,7 +842,7 @@ fn swim(
             mob.action = MobAction::Walk;
             mob.target = prey.map_or(MobTarget::None, MobTarget::Player);
             let towards = (water - mob.position).with_y(0.0).normalize_or_zero();
-            walk(mob, chunks, towards, walk_speed(mob.kind), delta);
+            walk(mob, chunks, towards, mob.kind.walk_speed(), delta);
         }
         None => {
             if mob.action == MobAction::Walk && !matches!(mob.target, MobTarget::Position(_)) {

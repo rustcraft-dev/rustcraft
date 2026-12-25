@@ -1021,7 +1021,7 @@ pub fn handle_player_inputs_system(
             shots: &mut shots,
             reports: &mut world_map.training_reports,
             rewind: combat::Rewind {
-                history: Some(&world_map.history),
+                history: &world_map.history,
                 seen,
                 cap_ticks,
             },

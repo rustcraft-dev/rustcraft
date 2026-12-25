@@ -33,7 +33,6 @@ use shared::world::{
 use shared::CHUNK_SIZE;
 
 use super::cinder::ember;
-use super::combat::{drop_loot, loot};
 use super::hostile::ATTACK_SHOW_TICKS;
 use crate::network::extensions::SendGameMessageExtension;
 use crate::world::data::ServerWorldMap;
@@ -196,12 +195,8 @@ pub fn boss_system(
             server.send_game_message(id, message);
         }
     }
-    let centre = match generator.as_ref().and_then(|made| made.0.lair()) {
-        Some(lair) => lair.centre,
-        None => match world_map.boss.summoned {
-            Some(centre) => centre,
-            None => return,
-        },
+    let Some(centre) = lair.map(|lair| lair.centre).or(world_map.boss.summoned) else {
+        return;
     };
     let map = &mut *world_map;
     for (id, message) in step(
@@ -339,13 +334,8 @@ fn beaten(map: &mut ServerWorldMap, centre: IVec3, id: MobId, rng: &mut impl Rng
         for z in -REACH..=REACH {
             for y in -6..=1 {
                 let cell = centre + IVec3::new(x, y, z);
-                let is_lava = map
-                    .chunks
-                    .get_block(cell)
-                    .is_some_and(|b| b.id == BlockId::Lava);
-                if is_lava && holds(centre, cell.as_vec3() + 0.5) {
-                    let obsidian = BlockData::new(BlockId::Obsidian, BlockDirection::Front);
-                    map.chunks.set_block(cell, obsidian);
+                if holds(centre, cell.as_vec3() + 0.5) {
+                    turn_to_obsidian(&mut map.chunks, cell, cell);
                 }
             }
         }
@@ -354,15 +344,7 @@ fn beaten(map: &mut ServerWorldMap, centre: IVec3, id: MobId, rng: &mut impl Rng
 
 /// She falls: her loot where she was, and what she called and lit gone.
 fn leave_loot(map: &mut ServerWorldMap, centre: IVec3, id: MobId, rng: &mut impl Rng) {
-    // The clients are told by the next broadcast, which no longer finds her
-    map.changed_mobs.remove(&id);
-    if let Some(mother) = map.mobs.remove(&id) {
-        map.slain_mobs.insert(id);
-        let drops = loot(&mother, rng);
-        drop_loot(&mut map.dropped_items, drops, mother.position);
-        map.dropped_items
-            .drop_orb(mother.experience(), mother.position, rng);
-    }
+    super::guardians::leave_remains(map, id, rng);
     clear(map, centre);
 }
 

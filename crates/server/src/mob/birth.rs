@@ -164,10 +164,6 @@ impl Unborn {
             .is_some_and(|ys| ys.contains(&chunk.y))
     }
 
-    pub fn len(&self) -> usize {
-        self.columns.values().map(Vec::len).sum()
-    }
-
     pub fn is_empty(&self) -> bool {
         self.columns.is_empty()
     }
@@ -198,10 +194,6 @@ impl Unborn {
         let area = BirthArea::of(reaches);
         let key = area.key();
         let fresh = std::mem::take(&mut self.fresh);
-        if self.columns.is_empty() {
-            self.key = Some(key);
-            return Vec::new();
-        }
         let mut approached = Vec::new();
         if self.key.as_ref() == Some(&key) {
             approached.extend(fresh.into_iter().filter(|&chunk| area.holds(chunk)));
@@ -284,7 +276,7 @@ impl<'a> BirthArea<'a> {
 /// Bears the animals of the unborn chunks of `world_map` that its players came near, as
 /// `generator` puts them, and gives them to `born`.
 pub fn bear(world_map: &mut ServerWorldMap, generator: &WorldGenerator, born: &mut Vec<ServerMob>) {
-    if world_map.unborn.is_empty() && world_map.unborn.fresh.is_empty() {
+    if world_map.unborn.is_empty() {
         return;
     }
     shared::perf_scope!("server.mobs.birth");
@@ -373,6 +365,6 @@ mod tests {
     fn no_chunk_is_born_without_a_player() {
         let mut unborn = Unborn::from_saved([IVec3::ZERO]);
         assert!(unborn.approached(&[]).is_empty());
-        assert_eq!(unborn.len(), 1);
+        assert!(unborn.contains(IVec3::ZERO));
     }
 }

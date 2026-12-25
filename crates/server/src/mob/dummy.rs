@@ -52,7 +52,7 @@ pub fn toggle(mob: &mut ServerMob) {
     mob.action = MobAction::Idle;
 }
 
-fn lang(key: &str, args: &[String]) -> LangText {
+pub(super) fn lang(key: &str, args: &[String]) -> LangText {
     LangText {
         key: key.to_string(),
         args: args.to_vec(),

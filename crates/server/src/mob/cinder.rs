@@ -5,7 +5,7 @@
 
 use bevy::platform::collections::{HashMap, HashSet};
 
-use bevy::math::{IVec3, Vec3};
+use bevy::math::Vec3;
 use bevy::shape::Aabb3d;
 use bevy::shape::IntersectsVolume;
 use bevy_ecs::system::{Res, ResMut};
@@ -231,26 +231,9 @@ fn quench(mobs: &mut HashMap<MobId, ServerMob>, chunks: &ChunkMap, raining: bool
             return true;
         }
         let rained_on = raining && sees_sky(chunks, mob.position.floor().as_ivec3());
-        !(rained_on || touches_water(chunks, mob))
+        let hitbox = Aabb3d::new(mob.position, super::rewind::mob_half(mob));
+        !(rained_on || chunks.touches_block(&hitbox, BlockId::Water))
     });
-}
-
-/// Whether a cell of water is in the box of `mob`.
-fn touches_water(chunks: &ChunkMap, mob: &ServerMob) -> bool {
-    let half = Vec3::new(mob.width, mob.height, mob.depth) / 2.0;
-    let (low, high) = (
-        (mob.position - half).floor().as_ivec3(),
-        (mob.position + half).floor().as_ivec3(),
-    );
-    (low.x..=high.x).any(|x| {
-        (low.y..=high.y).any(|y| {
-            (low.z..=high.z).any(|z| {
-                chunks
-                    .get_block(IVec3::new(x, y, z))
-                    .is_some_and(|block| block.id == BlockId::Water)
-            })
-        })
-    })
 }
 
 #[cfg(test)]
@@ -258,6 +241,7 @@ mod tests {
     use super::*;
     use crate::mob::behavior::mob_behavior_system;
     use bevy::ecs::system::RunSystemOnce;
+    use bevy::math::IVec3;
     use bevy::prelude::{Transform, World};
     use shared::players::game_mode::{DeathCause, GameMode, MAX_HEALTH};
 

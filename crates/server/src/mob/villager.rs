@@ -25,7 +25,7 @@ use shared::world::{
 };
 use shared::TICKS_PER_SECOND;
 
-use super::behavior::{jump, may_move_to, rest, walk_speed, wander};
+use super::behavior::{jump, may_move_to, rest, wander};
 use super::float::is_afloat;
 use crate::content::server_chat;
 use crate::init::{ServerLobby, ServerTime};
@@ -196,7 +196,7 @@ fn follow_route(mob: &mut ServerMob, chunks: &ChunkMap, delta: f32, rng: &mut im
         }
         return;
     }
-    let speed = walk_speed(mob.kind);
+    let speed = mob.kind.walk_speed();
     let step = towards.normalize_or_zero() * (speed * delta).min(left);
     let climbs = middle.y - mob.position.y > 0.6;
     mob.action = MobAction::Walk;

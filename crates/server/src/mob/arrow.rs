@@ -11,7 +11,6 @@ use bevy::{
 };
 use rand::Rng;
 use shared::{
-    gravity::Gravity,
     messages::PlayerId,
     players::{
         bow::{BowShot, ARROW_SPEED},
@@ -21,13 +20,13 @@ use shared::{
         shield::Parry,
     },
     world::{
-        alchemy, crystals::body_pull, hostiles::is_prey, stack, ArrowFlight, BlockHitbox,
+        alchemy, crystals::body_pull, hostiles::is_prey, pearl::is_in_block, stack, ArrowFlight,
         BlockTransparency, ChunkMap, DroppedItem, ItemId, ItemStack, MobAction, MobKind, ServerMob,
     },
     TICKS_PER_SECOND,
 };
 
-use super::combat::{drop_remains, wound};
+use super::combat::{kill, wound};
 use crate::edges::beside;
 use crate::init::RealtimeTick;
 use crate::world::{data::ServerWorldMap, dropped_items::within_reach};
@@ -90,11 +89,7 @@ pub fn arrow(shooter: PlayerId, from: Vec3, direction: Vec3, shot: BowShot) -> S
 /// weight: none in a weightless zone, where it flies straight (`crystals::body_pull`).
 pub(super) fn pull_on(chunks: &ChunkMap, centre: Vec3, half: Vec3, strength: f32) -> Vec3 {
     let pull = body_pull(chunks, centre, half);
-    let strength = strength * pull.weight;
-    match pull.gravity {
-        Gravity::Down => Vec3::Y * strength,
-        gravity => gravity.up() * strength,
-    }
+    pull.gravity.up() * (strength * pull.weight)
 }
 
 /// The rotation of an arrow, whose model faces +Z, that points along `direction`.
@@ -294,12 +289,8 @@ fn fly(
     (seen, cap_ticks): Seen,
 ) -> bool {
     let start = arrow.position;
-    let pull = pull_on(
-        &map.chunks,
-        start,
-        Vec3::new(arrow.width, arrow.height, arrow.depth) / 2.0,
-        ARROW_GRAVITY,
-    );
+    let half = Vec3::new(arrow.width, arrow.height, arrow.depth) / 2.0;
+    let pull = pull_on(&map.chunks, start, half, ARROW_GRAVITY);
     let moved = arrow.velocity * delta + pull * (delta * delta / 2.0);
     arrow.velocity += pull * delta;
     if is_liquid(&map.chunks, start) {
@@ -311,7 +302,6 @@ fn fly(
     }
     let push = direction.with_y(0.0).normalize_or_zero()
         * (PUSH_SPEED.0 + (PUSH_SPEED.1 - PUSH_SPEED.0) * flight.shot.power);
-    let half = Vec3::new(arrow.width, arrow.height, arrow.depth) / 2.0;
     let safe = arrow.action_ticks + SHOOTER_SAFE_TICKS >= ARROW_LIFE_TICKS;
 
     let steps = (moved.length() / ARROW_STEP).ceil().max(1.0) as u32;
@@ -368,7 +358,6 @@ fn fly(
             let parry = player.parry_shot(at - direction * 2.0, flight.shot.damage);
             if let Some(Parry::Perfect { .. }) = parry {
                 // A shield raised just before sends it back the way it came, its own now
-                arrow.position = at;
                 arrow.velocity = -arrow.velocity;
                 arrow.rotation = pointing(-direction);
                 arrow.action_ticks = ARROW_LIFE_TICKS;
@@ -400,15 +389,7 @@ fn fly(
                     map.changed_mobs.insert(*id);
                     let damage = flight.shot.damage + flame_seconds(flight.shot.flame);
                     if wound(mob, flight.shooter, damage, push) {
-                        if let Some(shooter) = map.players.get_mut(&flight.shooter) {
-                            shooter.beat(mob.kind);
-                        }
-                        drop_remains(&mut map.dropped_items, mob, rng);
-                        map.dropped_items
-                            .drop_orb(mob.experience(), mob.position, rng);
-                        map.mobs.remove(id);
-                        map.changed_mobs.remove(id);
-                        map.slain_mobs.insert(*id);
+                        kill(map, *id, Some(flight.shooter), rng);
                     }
                 }
             }
@@ -416,7 +397,6 @@ fn fly(
                 flight.pierce_left -= 1;
                 arrow.arrow = Some(flight);
                 passed.push(*id);
-                arrow.position = at;
                 continue;
             }
             if falls_back(flight.shot.ammo) {
@@ -445,7 +425,6 @@ fn fly(
             });
             return true;
         }
-        arrow.position = at;
     }
     true
 }
@@ -491,15 +470,7 @@ fn burst(flight: &ArrowFlight, at: Vec3, map: &mut ServerWorldMap, rng: &mut imp
         let damage = (POISON_SPLASH_DAMAGE * share * level as f32).round() as u32;
         map.changed_mobs.insert(id);
         if wound(mob, flight.shooter, damage.max(1), Vec3::ZERO) {
-            if let Some(shooter) = map.players.get_mut(&flight.shooter) {
-                shooter.beat(mob.kind);
-            }
-            drop_remains(&mut map.dropped_items, mob, rng);
-            map.dropped_items
-                .drop_orb(mob.experience(), mob.position, rng);
-            map.mobs.remove(&id);
-            map.changed_mobs.remove(&id);
-            map.slain_mobs.insert(id);
+            kill(map, id, Some(flight.shooter), rng);
         }
     }
 }
@@ -510,29 +481,13 @@ fn is_liquid(chunks: &ChunkMap, at: Vec3) -> bool {
         .is_some_and(|block| block.id.get_visibility() == BlockTransparency::Liquid)
 }
 
-/// Whether the point `at` is in the hitbox of a block.
-fn is_in_block(chunks: &ChunkMap, at: Vec3) -> bool {
-    let cell = at.floor();
-    let Some(block) = chunks.get_block(cell.as_ivec3()) else {
-        return false;
-    };
-    match block.get_hitbox() {
-        _ if is_liquid(chunks, at) => false,
-        BlockHitbox::None => false,
-        BlockHitbox::FullBlock => true,
-        BlockHitbox::Aabb(hitbox) => {
-            let inside = bevy::math::Vec3A::from(at - cell);
-            inside.cmpge(hitbox.min).all() && inside.cmple(hitbox.max).all()
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use bevy::ecs::system::RunSystemOnce;
     use bevy::math::IVec3;
     use bevy::prelude::{Transform, World};
+    use shared::gravity::Gravity;
     use shared::players::game_mode::{DeathCause, MAX_HEALTH};
     use shared::players::Player;
     use shared::world::BlockId;

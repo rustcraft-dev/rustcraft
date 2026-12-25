@@ -1319,7 +1319,7 @@ fn bench_combat_aim() {
             shots: &mut Vec::new(),
             reports: &mut Vec::new(),
             rewind: Rewind {
-                history: Some(&history),
+                history: &history,
                 seen: Some(tick as f64 - 5.0),
                 cap_ticks: rewind_cap_ticks(None, 0),
             },

@@ -16,7 +16,7 @@ use shared::{
     world::{hostiles::is_prey, ChunkMap, MobAction, MobIntent, MobTarget, ServerMob},
 };
 
-use super::behavior::{walk_speed, wander};
+use super::behavior::wander;
 use super::hostile::{chase_to, distance, face, fly_to, stand, strike_in_reach};
 use super::path::Pathing;
 
@@ -84,7 +84,7 @@ fn walk_to(
     delta: f32,
     pathing: &mut Pathing,
 ) {
-    let speed = walk_speed(mob.kind);
+    let speed = mob.kind.walk_speed();
     if speed == 0.0 || (target.0 - mob.position).with_y(0.0).length() < ARRIVED {
         return stand_still(mob);
     }
@@ -95,7 +95,7 @@ fn walk_to(
 /// One step of `mob` flying straight toward `to` at its walking speed, as far as the blocks let
 /// it (`hostile::fly_to`); it stands where it arrived, or where a block stops it.
 fn fly(mob: &mut ServerMob, chunks: &ChunkMap, to: Vec3, delta: f32) {
-    let speed = walk_speed(mob.kind);
+    let speed = mob.kind.walk_speed();
     let start = mob.position;
     if speed > 0.0 {
         fly_to(mob, chunks, to, speed, delta);
@@ -233,7 +233,7 @@ mod tests {
             intent: MobIntent::FlyTo(to),
             ..ServerMob::new(MobKind::Fox, start)
         };
-        assert_eq!(walk_speed(mob.kind), 1.6);
+        assert_eq!(mob.kind.walk_speed(), 1.6);
         let mut lowest = f32::MAX;
         let mut off_line: f32 = 0.0;
         run(

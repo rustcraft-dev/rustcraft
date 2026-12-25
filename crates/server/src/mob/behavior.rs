@@ -22,8 +22,8 @@ use shared::{
         Player,
     },
     world::{
-        crystals::body_pull, BlockHitbox, BlockId, BlockTransparency, ChunkMap, MobAction, MobId,
-        MobKind, MobTarget, Passage, Passer, ServerMob, Shy, WorldRules,
+        crystals::body_pull, BlockHitbox, BlockTransparency, ChunkMap, MobAction, MobId, MobKind,
+        MobTarget, Passage, Passer, ServerMob, Shy, WorldRules,
     },
     TICKS_PER_SECOND,
 };
@@ -61,11 +61,6 @@ const PUSH_SLACK: f32 = 0.01;
 /// The side of the cells the mobs are sorted into to find those that touch, in blocks: more than
 /// the width of any of them.
 const PUSH_CELL: f32 = 2.0;
-
-/// Speed of a walking mob (`MobKind::walk_speed`).
-pub(super) fn walk_speed(kind: MobKind) -> f32 {
-    kind.walk_speed()
-}
 
 /// Speed of a fleeing mob, in blocks per second; of a hostile, how fast it goes by itself
 /// (`hostile::own_speed`).
@@ -304,37 +299,25 @@ fn step_mobs(
         if mob.hex.frozen > 0 {
             return;
         }
-        // An orb of ether has no will: it flies, bounces and rolls (`orb`)
-        if mob.kind.is_orb() && !mob.pinned {
-            let brought = bring(chunks.globes(), mob.position, players);
-            super::orb::step(mob, chunks, &*players, delta);
-            brought.back(chunks.globes(), players);
-            if before != (mob.position, mob.rotation, mob.action, mob.splats) {
-                changed.insert(id);
-            }
-            return;
-        }
-        // A pinned mob stays where a mod put it (`mobs.pin`)
-        if mob.pinned {
-            let brought = bring(chunks.globes(), mob.position, players);
-            stand_pinned(mob, players);
-            brought.back(chunks.globes(), players);
-            if before != (mob.position, mob.rotation, mob.action, mob.splats) {
-                changed.insert(id);
-            }
-            return;
-        }
         // the players over an edge of a round world are hunted, fled and followed as on flat land
         let brought = bring(chunks.globes(), mob.position, players);
-        thrown.extend(step_mob(
-            (id, mob),
-            chunks,
-            players,
-            difficulty,
-            delta,
-            rng,
-            (&mut pathing, &mut *pack),
-        ));
+        if mob.pinned {
+            // it stays where a mod put it (`mobs.pin`)
+            stand_pinned(mob, players);
+        } else if mob.kind.is_orb() {
+            // An orb of ether has no will: it flies, bounces and rolls (`orb`)
+            super::orb::step(mob, chunks, &*players, delta);
+        } else {
+            thrown.extend(step_mob(
+                (id, mob),
+                chunks,
+                players,
+                difficulty,
+                delta,
+                rng,
+                (&mut pathing, &mut *pack),
+            ));
+        }
         brought.back(chunks.globes(), players);
         if before != (mob.position, mob.rotation, mob.action, mob.splats) {
             changed.insert(id);
@@ -354,18 +337,8 @@ const PINNED_LOOK_RANGE: f32 = 8.0;
 pub(super) fn stand_pinned(mob: &mut ServerMob, players: &HashMap<PlayerId, Player>) {
     (mob.action, mob.target) = (MobAction::Idle, MobTarget::None);
     mob.velocity = Vec3::ZERO;
-    let nearest = players
-        .values()
-        .filter(|player| !player.is_dead() && !player.game_mode.is_spectator())
-        .filter(|player| player.position.is_finite())
-        .map(|player| player.position)
-        .filter(|at| at.distance_squared(mob.position) <= PINNED_LOOK_RANGE * PINNED_LOOK_RANGE)
-        .min_by(|a, b| {
-            a.distance_squared(mob.position)
-                .total_cmp(&b.distance_squared(mob.position))
-        });
-    if let Some(at) = nearest {
-        super::hostile::face(mob, at);
+    if let Some(id) = super::sea_life::nearest_within(mob, players, PINNED_LOOK_RANGE) {
+        super::hostile::face(mob, players[&id].position);
     }
 }
 
@@ -768,7 +741,7 @@ pub(super) fn wander(
     delta: f32,
     rng: &mut impl Rng,
 ) {
-    if walk_speed(mob.kind) > 0.0 && is_afloat(mob, chunks) {
+    if mob.kind.walk_speed() > 0.0 && is_afloat(mob, chunks) {
         swim_ashore(mob, chunks, rng);
     }
     match mob.action {
@@ -787,7 +760,7 @@ pub(super) fn wander(
                 mob,
                 chunks,
                 towards.normalize_or_zero(),
-                walk_speed(mob.kind),
+                mob.kind.walk_speed(),
                 delta,
             );
         }
@@ -853,7 +826,7 @@ pub(super) fn rest(mob: &mut ServerMob, rng: &mut impl Rng) {
 /// Sends the mob to a spot nearby it can stand on, on no way through a liquid (a crab wades), or lets it rest again when it finds none. A
 /// mob that does not walk (`walk_speed` 0) rests.
 fn start_walk(mob: &mut ServerMob, chunks: &ChunkMap, rng: &mut impl Rng) {
-    if walk_speed(mob.kind) == 0.0 {
+    if mob.kind.walk_speed() == 0.0 {
         return rest(mob, rng);
     }
     let feet = (mob.position.y - mob.height / 2.0).floor() as i32;
@@ -938,8 +911,7 @@ pub(super) fn passer(mob: &ServerMob) -> Passer {
 
 /// Whether `mob` would be inside a block at `position`. The wall cells of the open portals that
 /// let it in from where it is do not count (`Portals::passable_cells`), as for a player; nor do
-/// the doors for a villager, who walks through them, nor the open doors for a hostile that opens
-/// them (`hostile::opens_doors`).
+/// the doors for a villager, who walks through them.
 pub(super) fn collides_at(mob: &ServerMob, chunks: &ChunkMap, position: Vec3) -> bool {
     let passable = chunks.portals().passable_cells(mob.position, passer(mob));
     chunks.check_collision_box_except(
@@ -950,10 +922,6 @@ pub(super) fn collides_at(mob: &ServerMob, chunks: &ChunkMap, position: Vec3) ->
                     && chunks
                         .get_block(cell)
                         .is_some_and(|block| super::villager::is_door(block.id))
-                || super::hostile::opens_doors(mob.kind)
-                    && chunks.get_block(cell).is_some_and(|block| {
-                        matches!(block.id, BlockId::OpenDoor | BlockId::OpenDoorTop)
-                    })
         },
     )
 }
@@ -1240,12 +1208,6 @@ mod tests {
     use shared::world::{
         BlockId, ChunkMap, FaceDirection, MobKind, Portal, PortalColor, ServerMob,
     };
-    use std::time::Duration;
-
-    /// What `Time<Fixed>` is on the server: the duration of a tick.
-    fn tick() -> Duration {
-        Duration::from_secs_f64(1.0 / TICKS_PER_SECOND as f64)
-    }
 
     fn mob_at(position: Vec3, target: MobTarget) -> ServerMob {
         ServerMob {
@@ -1566,7 +1528,7 @@ mod tests {
         let mut rng = StdRng::seed_from_u64(1);
         let mut changed = HashSet::new();
         let mut step = |map: &mut ServerWorldMap, changed: &mut HashSet<MobId>| {
-            let delta = tick().as_secs_f32();
+            let delta = shared::WORLD_TICK_SECS;
             step_mobs(
                 &mut map.mobs,
                 &AwakeMobs::default(),
@@ -1614,7 +1576,7 @@ mod tests {
             },
         );
         let mut changed = HashSet::new();
-        let delta = tick().as_secs_f32();
+        let delta = shared::WORLD_TICK_SECS;
         let mut rng = StdRng::seed_from_u64(1);
         step_mobs(
             &mut map.mobs,
@@ -1663,7 +1625,7 @@ mod tests {
                 &mut map.players,
                 &mut HashSet::new(),
                 Difficulty::Normal,
-                tick().as_secs_f32(),
+                shared::WORLD_TICK_SECS,
                 &mut rng,
                 &mut Default::default(),
             );
@@ -1834,21 +1796,9 @@ mod tests {
     /// Steps the mob 0 of `map` until it went through a portal, and returns it as it was
     /// before that step.
     fn step_through(map: &mut ServerWorldMap) -> ServerMob {
-        let mut rng = StdRng::seed_from_u64(1);
-        let delta = tick().as_secs_f32();
         for _ in 0..10 * TICKS_PER_SECOND {
             let before = map.mobs[&0].clone();
-            step_mobs(
-                &mut map.mobs,
-                &AwakeMobs::default(),
-                &map.chunks,
-                &mut map.players,
-                &mut HashSet::new(),
-                Difficulty::Normal,
-                delta,
-                &mut rng,
-                &mut Default::default(),
-            );
+            run_ticks(map, 1);
             if map.mobs[&0].passes != before.passes {
                 return before;
             }
@@ -1898,18 +1848,7 @@ mod tests {
 
         // It walks on to its target, west, and rests there
         for _ in 0..10 * TICKS_PER_SECOND {
-            let mut changed = HashSet::new();
-            step_mobs(
-                &mut map.mobs,
-                &AwakeMobs::default(),
-                &map.chunks,
-                &mut map.players,
-                &mut changed,
-                Difficulty::Normal,
-                tick().as_secs_f32(),
-                &mut StdRng::seed_from_u64(2),
-                &mut Default::default(),
-            );
+            run_ticks(&mut map, 1);
             if map.mobs[&0].action != MobAction::Walk {
                 break;
             }
@@ -1957,17 +1896,7 @@ mod tests {
 
         // On the Earth, out of the orange portal, it walks on to its target there and rests
         for _ in 0..10 * TICKS_PER_SECOND {
-            step_mobs(
-                &mut map.mobs,
-                &AwakeMobs::default(),
-                &map.chunks,
-                &mut map.players,
-                &mut HashSet::new(),
-                Difficulty::Normal,
-                tick().as_secs_f32(),
-                &mut StdRng::seed_from_u64(2),
-                &mut Default::default(),
-            );
+            run_ticks(&mut map, 1);
             if map.mobs[&0].action != MobAction::Walk {
                 break;
             }
@@ -2028,7 +1957,8 @@ mod tests {
         );
         // Its velocity turned west, as fast as it fell, within a step of gravity
         assert!(
-            (sheep.velocity.x - before.velocity.y).abs() < -GRAVITY * tick().as_secs_f32() + 1e-3,
+            (sheep.velocity.x - before.velocity.y).abs()
+                < -GRAVITY * shared::WORLD_TICK_SECS + 1e-3,
             "{} out, {} in",
             sheep.velocity,
             before.velocity

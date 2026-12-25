@@ -11,7 +11,7 @@ use shared::players::effects::EffectKind;
 use shared::players::game_mode::DamageSource;
 use shared::world::{hostiles::is_prey, MobId, ServerMob};
 
-use crate::mob::combat::{drop_remains, wound};
+use crate::mob::combat::{kill, wound};
 use crate::world::data::ServerWorldMap;
 
 /// What a spell does to each body it reaches.
@@ -256,23 +256,8 @@ pub fn hurt_mob(
     }
     map.changed_mobs.insert(id);
     if dies {
-        kill(map, id, caster, rng);
+        kill(map, id, Some(caster), rng);
     }
-}
-
-/// The mob `id` dies of a spell of `caster`: it drops its loot and its experience.
-fn kill(map: &mut ServerWorldMap, id: MobId, caster: PlayerId, rng: &mut impl Rng) {
-    let Some(mob) = map.mobs.remove(&id) else {
-        return;
-    };
-    if let Some(player) = map.players.get_mut(&caster) {
-        player.beat(mob.kind);
-    }
-    drop_remains(&mut map.dropped_items, &mob, rng);
-    map.dropped_items
-        .drop_orb(mob.experience(), mob.position, rng);
-    map.changed_mobs.remove(&id);
-    map.slain_mobs.insert(id);
 }
 
 /// Counts the hexes of the mobs down: a frozen mob thaws, a burning one is hurt each second, and
@@ -318,7 +303,7 @@ pub fn tick_hexes(map: &mut ServerWorldMap, rng: &mut impl Rng) {
                 shared::world::MobTarget::Player(player) => player,
                 _ => 0,
             };
-            kill(map, id, striker, rng);
+            kill(map, id, Some(striker), rng);
         }
     }
 }
