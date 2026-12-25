@@ -33,8 +33,8 @@ use super::worlds::{
     elapsed_since, list_worlds, played_ago, thumbnail_color, world_manifest, WorldSummary,
 };
 use super::{
-    follow_focus_with_hints, list_hint_bar, neighbour, returning_card, text, ListFocus, ListHints,
-    MenuState,
+    back_row, follow_focus_with_hints, list_hint_bar, neighbour, returning_card, text, ListFocus,
+    ListHints, MenuState, BACK_HINT,
 };
 use crate::cloud::{self, CloudDone, CloudJob, CloudJobs, CloudWorlds, Conflict};
 use crate::constants::SAVE_PATH;
@@ -148,10 +148,6 @@ struct SoloHints;
 const NEW_WORLD_HINT: Hint = Hint {
     keys: "Ctrl+N",
     action: "New world",
-};
-const BACK_HINT: Hint = Hint {
-    keys: "Esc",
-    action: "Back",
 };
 
 /// The key hints while a card has the focus.
@@ -274,7 +270,7 @@ fn solo_setup(
     let root = commands
         .spawn((
             SoloScreen,
-            menu_background(&assets),
+            menu_background(),
             DespawnOnExit(MenuState::Solo),
             TabGroup::new(0),
         ))
@@ -316,18 +312,7 @@ fn solo_setup(
         ))
         .observe(show_selected_world);
     spawn_detail_pane(&mut commands, body, &font);
-    commands.spawn((
-        Node::default(),
-        ChildOf(content),
-        children![(
-            button(tr("common.back"), ButtonVariant::Default, font.clone()),
-            observe(
-                |_: On<Activate>, mut menu_state: ResMut<NextState<MenuState>>| {
-                    menu_state.set(MenuState::Main);
-                }
-            ),
-        )],
-    ));
+    commands.spawn(back_row(content, &font));
     commands.spawn((list_hint_bar::<SoloHints>(&assets), ChildOf(root)));
     commands.trigger(WorldsChanged {
         focus: returning_card(end.as_deref(), true),

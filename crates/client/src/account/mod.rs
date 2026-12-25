@@ -95,8 +95,14 @@ impl Account {
 
     /// The name and the id the account gives the player, when signed in.
     pub fn profile(&self) -> Option<(String, PlayerId)> {
+        self.file()
+            .map(|file| (file.username.clone(), player_id(&file.account)))
+    }
+
+    /// The account signed in, if any.
+    pub fn file(&self) -> Option<&AccountFile> {
         match self {
-            Account::LoggedIn(file) => Some((file.username.clone(), player_id(&file.account))),
+            Account::LoggedIn(file) => Some(file),
             Account::LoggedOut => None,
         }
     }

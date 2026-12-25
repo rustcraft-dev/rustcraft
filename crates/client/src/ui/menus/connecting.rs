@@ -183,7 +183,7 @@ pub fn setup_connecting_card(
     // Kept over the first frames of the game, until the world is drawn (`arrival`)
     let root = commands
         .spawn((
-            menu_background(&assets),
+            menu_background(),
             ArrivalCover,
             GlobalZIndex(ARRIVAL_COVER_Z),
             DespawnOnExit(GameState::Game),

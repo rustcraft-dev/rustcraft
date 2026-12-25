@@ -37,14 +37,17 @@ pub use home::*;
 
 use bevy::ecs::system::SystemParam;
 use bevy::input_focus::{FocusCause, InputFocus, InputFocusVisible};
+use bevy::ui_widgets::{observe, Activate};
 
+use crate::i18n::tr;
 use crate::network::leave::Quitting;
 use crate::network::session::{SessionEnd, SessionOrigin};
-use crate::state::{GameState, MenuCamera};
+use crate::state::GameState;
 use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
 use crate::ui::credits::{scroll_credits, Credits};
 use crate::ui::hud::UiDialog;
 use crate::ui::theme;
+use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::dialog::{CloseRequest, DialogRoot};
 use crate::ui::widgets::drawer::Drawer;
 use crate::ui::widgets::hints::{hint_bar, Hint, HINT_BAR_HEIGHT};
@@ -235,6 +238,31 @@ fn spawn_panel(commands: &mut Commands, parent: Entity, width: f32, height: f32)
         .id()
 }
 
+/// The frame of an editor of a world, without a parent: a column that grows to fill it, and the
+/// toolbar at its top.
+fn spawn_editor_frame(commands: &mut Commands) -> (Entity, Entity) {
+    let root = commands
+        .spawn(Node {
+            flex_direction: FlexDirection::Column,
+            flex_grow: 1.0,
+            min_height: px(0),
+            row_gap: px(theme::space_m()),
+            ..default()
+        })
+        .id();
+    let toolbar = commands
+        .spawn((
+            Node {
+                align_items: AlignItems::Center,
+                column_gap: px(theme::space_m()),
+                ..default()
+            },
+            ChildOf(root),
+        ))
+        .id();
+    (root, toolbar)
+}
+
 /// Whether a dialog or a drawer (that of the friends) is open, or the card of the quit shows
 /// (`Quitting`): the key handlers of the screens behind them stand down.
 pub fn modal_open(
@@ -253,12 +281,7 @@ fn menu_setup(
     mut menu_state: ResMut<NextState<MenuState>>,
     mut commands: Commands,
 ) {
-    commands.spawn((
-        Camera2d,
-        MenuCamera,
-        PrimaryEguiContext,
-        DespawnOnExit(GameState::Menu),
-    ));
+    commands.spawn((Camera2d, PrimaryEguiContext, DespawnOnExit(GameState::Menu)));
     // the session loaded behind the Singleplayer screen left: the screen stays as it is
     if crate::network::prepare::back_from_backstage(backstage.as_deref(), &mut commands) {
         return;
@@ -286,8 +309,8 @@ pub fn first_menu(end: Option<&SessionEnd>) -> MenuState {
     }
 }
 
-/// The list a session was started from: the worlds, the servers or the hosted worlds; the main
-/// menu for the official network, opened by its button.
+/// The list a session was started from: the worlds, the hosted worlds, or the servers, the
+/// official network among them.
 pub fn list_of(origin: &SessionOrigin) -> MenuState {
     if origin.is_world() {
         MenuState::Solo
@@ -340,19 +363,45 @@ fn text(content: &str, size: f32, color: Color, font: &Handle<Font>) -> impl Bun
     )
 }
 
-/// The card that takes the focus once the card `name` of a list of `names` is gone: the next
+/// The card that takes the focus once the card `item` of a list of `items` is gone: the next
 /// one, else the previous.
-fn neighbour(names: &[String], name: &str) -> Option<String> {
-    let index = names.iter().position(|other| other == name)?;
-    names
+fn neighbour<T: Clone + PartialEq<Q>, Q: ?Sized>(items: &[T], item: &Q) -> Option<T> {
+    let index = items.iter().position(|other| other == item)?;
+    items
         .get(index + 1)
         .or_else(|| {
             index
                 .checked_sub(1)
-                .and_then(|previous| names.get(previous))
+                .and_then(|previous| items.get(previous))
         })
         .cloned()
 }
+
+/// The Back button of a list screen, which has the focus while its list cannot be read.
+#[derive(Component)]
+struct BackButton;
+
+/// The row under the body of a list screen: Back, to the main menu, as Escape.
+fn back_row(content: Entity, font: &Handle<Font>) -> impl Bundle {
+    (
+        Node::default(),
+        ChildOf(content),
+        children![(
+            button(tr("common.back"), ButtonVariant::Default, font.clone()),
+            BackButton,
+            observe(
+                |_: On<Activate>, mut menu_state: ResMut<NextState<MenuState>>| {
+                    menu_state.set(MenuState::Main);
+                }
+            ),
+        )],
+    )
+}
+
+const BACK_HINT: Hint = Hint {
+    keys: "Esc",
+    action: "Back",
+};
 
 /// The key hints of a list screen, named by the marker of its hint bar: those shown while a card
 /// of the list has the focus, those shown otherwise, those shown while the list is empty, and

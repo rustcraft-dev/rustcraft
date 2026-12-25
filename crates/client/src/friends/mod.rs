@@ -22,7 +22,8 @@ use web_time::{Duration, Instant};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use rustcraft_protocol::friends::{
-    Activity, FriendsSync, FriendsView, INVITE_SECS, ONLINE_SECS, SYNC_OPEN_SECS, SYNC_SECS,
+    Activity, FriendSettings, FriendsSync, FriendsView, INVITE_SECS, ONLINE_SECS, SYNC_OPEN_SECS,
+    SYNC_SECS,
 };
 use uuid::Uuid;
 
@@ -38,7 +39,6 @@ use crate::network::{CachedChatConversation, ChatEntry};
 use crate::state::{GameState, KeyMap};
 use crate::ui::assets::{load_font, MONO_FONT_PATH};
 use crate::ui::menus::account::end_revoked_session;
-use crate::ui::menus::settings::controls::key_label;
 use crate::ui::settings::InterfaceSettings;
 use crate::ui::widgets::toast::{show_toast, show_toast_with_key, ToastKey, ToastKind};
 use notify::{notices, Notice};
@@ -103,6 +103,13 @@ impl Friends {
     /// The friends, requests and invites, once the hub told them.
     pub fn view(&self) -> Option<&FriendsView> {
         self.view.as_ref()
+    }
+
+    /// The settings just sent to the hub, until it tells them itself.
+    pub fn set_settings(&mut self, settings: FriendSettings) {
+        if let Some(view) = &mut self.view {
+            view.settings = settings;
+        }
     }
 
     /// The view while it tells where the friends are now: none while the hub cannot be asked, nor
@@ -296,10 +303,7 @@ fn sync_friends(
     mut teller: Teller,
     mut commands: Commands,
 ) {
-    let file = match &*account {
-        Account::LoggedIn(file) => Some(file),
-        Account::LoggedOut => None,
-    };
+    let file = account.file();
     let id = file.map(|file| file.account);
     let now = Instant::now();
     if friends.account != id {
@@ -436,11 +440,7 @@ fn take_answer(
 
 /// The key that opens the friends, as its cap shows it, when it has one.
 pub fn friends_key(key_map: &KeyMap) -> Option<String> {
-    key_map
-        .map
-        .get(&GameAction::OpenFriends)
-        .and_then(|keys| keys.first())
-        .map(|&key| key_label(key))
+    key_map.first_key(GameAction::OpenFriends)
 }
 
 /// Tells the player of `notice` in a toast, with the key that opens the friends; an invite during

@@ -887,6 +887,7 @@
     "connect.network.unreachable": "{host}의 rustcraft 계정 서비스에 연결할 수 없어요. 연결을 확인한 뒤 다시 해 보세요.",
     "connect.network.updating": "공식 서버가 새 버전으로 다시 시작하는 중이에요. 잠시 뒤에 다시 해 보세요.",
     "connect.network_failed": "공식 서버에 들어갈 수 없어요",
+    "connect.no_answer": "{ip}에서 응답이 없어요. 서버가 켜져 있고 포트가 열려 있는지 확인한 뒤 다시 해 보세요.",
     "connect.no_network": "네트워크 연결을 열지 못했어요: {reason}",
     "connect.no_world": "선택한 월드가 없어요",
     "connect.open_timeout": "월드를 여는 동안 응답이 없었어요. 잠시 뒤에 다시 해 보세요.",

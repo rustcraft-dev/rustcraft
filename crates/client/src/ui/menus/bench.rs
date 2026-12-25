@@ -11,12 +11,12 @@ use std::time::SystemTime;
 use bevy::{
     input_focus::{tab_navigation::TabGroup, AutoFocus},
     prelude::*,
-    ui_widgets::{observe, Activate},
+    ui_widgets::Activate,
 };
 use shared::GameFolderPaths;
 
 use super::background::menu_background;
-use super::{text, MenuState};
+use super::{back_row, text, MenuState};
 use crate::bench::{
     bench_games, bench_test_worlds, bench_worlds, built_at, game_name, pack_name, start_bench,
     BenchGame, BenchSession,
@@ -91,7 +91,7 @@ fn bench_setup(paths: Res<GameFolderPaths>, assets: Res<AssetServer>, mut comman
     commands.remove_resource::<crate::bench::BenchLobby>();
     let root = commands
         .spawn((
-            menu_background(&assets),
+            menu_background(),
             DespawnOnExit(MenuState::Bench),
             TabGroup::new(0),
         ))
@@ -161,23 +161,11 @@ fn bench_setup(paths: Res<GameFolderPaths>, assets: Res<AssetServer>, mut comman
             }
         }
     }
-    commands.spawn((
-        Node::default(),
-        ChildOf(content),
-        children![(
-            button(tr("common.back"), ButtonVariant::Default, font.clone()),
-            observe(
-                |_: On<Activate>, mut menu_state: ResMut<NextState<MenuState>>| {
-                    menu_state.set(MenuState::Main);
-                }
-            ),
-        )],
-    ));
+    commands.spawn(back_row(content, &font));
 }
 
 /// Opens the game of the button activated, once its mod is built: at once when it is, else
 /// after a build started now. Nothing while a build runs.
-#[allow(clippy::too_many_arguments)]
 fn open_game(
     activate: On<Activate>,
     buttons: Query<&BenchGameButton>,

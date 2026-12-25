@@ -84,11 +84,10 @@ impl std::error::Error for HubError {}
 pub fn hub_message(error: &HubError, hub: &str) -> String {
     match error {
         HubError::Api { message, .. } => message.clone(),
-        HubError::Unreachable(_) => {
-            let host = hub.split_once("://").map_or(hub, |(_, rest)| rest);
-            let host = host.trim_end_matches('/');
-            crate::i18n::trf("hub.unreachable", &[("host", &host)])
-        }
+        HubError::Unreachable(_) => crate::i18n::trf(
+            "hub.unreachable",
+            &[("host", &rustcraft_protocol::hub_host(hub))],
+        ),
         HubError::Malformed(why) => crate::i18n::trf("hub.malformed", &[("why", why)]),
     }
 }

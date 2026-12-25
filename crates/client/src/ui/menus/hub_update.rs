@@ -357,14 +357,6 @@ pub fn hub_update_plugin(app: &mut App) {
         });
 }
 
-/// The account logged in, if any.
-fn logged_in(account: Option<&Account>) -> Option<&crate::account::file::AccountFile> {
-    match account? {
-        Account::LoggedIn(file) => Some(file),
-        Account::LoggedOut => None,
-    }
-}
-
 /// Asks the hub whether to offer its update, when a hosted world or the official server runs
 /// another version and the player is logged in.
 fn check_for_an_offer(
@@ -380,7 +372,11 @@ fn check_for_an_offer(
         return;
     };
     let of_the_hub = origin.realm().is_some() || origin.network().is_some();
-    let Some(file) = logged_in(account.as_deref()).filter(|_| of_the_hub) else {
+    let Some(file) = account
+        .as_deref()
+        .and_then(Account::file)
+        .filter(|_| of_the_hub)
+    else {
         return;
     };
     let (client, session) = (HubClient::new(&file.hub), file.session.clone());
@@ -603,7 +599,7 @@ pub(super) fn act_on_offer_card(
     mut menu: ResMut<NextState<MenuState>>,
     mut commands: Commands,
 ) {
-    let file = logged_in(account.as_deref());
+    let file = account.as_deref().and_then(Account::file);
     match (closed.action, offer.as_deref(), file) {
         (Some(UPDATE_ACTION), Some(offer), Some(file)) if offer.running => {
             commands.insert_resource(UpdateRun::new(&file.hub, offer.id.clone()));
@@ -619,7 +615,8 @@ pub(super) fn act_on_offer_card(
     }
 }
 
-/// The list the screens of the update go back to: the hosted worlds.
+/// The list the screens of the update go back to: that the session came from, else the hosted
+/// worlds.
 fn back_to(end: Option<&SessionEnd>) -> MenuState {
     end.map_or(MenuState::Hosted, |end| list_of(&end.origin))
 }
@@ -700,7 +697,7 @@ fn act_on_confirm(
         next.0 = Some(NextErrorCard::Error);
         return;
     }
-    let Some(file) = logged_in(account.as_deref()) else {
+    let Some(file) = account.as_deref().and_then(Account::file) else {
         menu.set(back_to(end.as_deref()));
         return;
     };
@@ -728,7 +725,6 @@ fn forget_the_offer(mut next: ResMut<NextCard>, mut commands: Commands) {
 fn update_screen_setup(
     run: Option<Res<UpdateRun>>,
     end: Option<Res<SessionEnd>>,
-    assets: Res<AssetServer>,
     mut menu: ResMut<NextState<MenuState>>,
     mut commands: Commands,
 ) {
@@ -738,7 +734,7 @@ fn update_screen_setup(
         return;
     }
     commands.spawn((
-        menu_background(&assets),
+        menu_background(),
         UpdateScreen,
         DespawnOnExit(MenuState::HubUpdate),
     ));
@@ -950,7 +946,6 @@ fn log_box(commands: &mut Commands, log: &[String], mono: &Handle<Font>) -> Enti
         .id()
 }
 
-/// Shows the time the update has run.
 fn show_elapsed(run: Res<UpdateRun>, mut lines: Query<&mut Text, With<ElapsedLine>>) {
     let elapsed = elapsed_text(run.elapsed());
     for mut line in &mut lines {
@@ -977,7 +972,7 @@ fn act_on_update_card(
     let up_to_date = cards
         .get(closed.entity)
         .is_ok_and(|card| card.0 == UpdateView::Done(Some(true)));
-    let file = logged_in(account.as_deref());
+    let file = account.as_deref().and_then(Account::file);
     let joinable = end
         .as_deref()
         .is_some_and(|end| end.origin.realm().is_some() || end.origin.network().is_some());

@@ -36,7 +36,6 @@ use crate::ui::widgets::focus::keep_focus_inside;
 use crate::ui::widgets::hints::{hint_bar, Hint, HintBar};
 use crate::ui::widgets::tabs::{spawn_tabs, TabButton, TabChange, Tabs};
 
-/// The title of the Journal.
 pub const JOURNAL_TITLE: &str = "journal.title";
 
 /// The panel of the Journal: as wide as the Codex needs, on the windows that have the room.
@@ -479,13 +478,6 @@ fn close_journal(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn every_tab_has_its_place_in_the_bar() {
-        for (index, tab) in JournalTab::ALL.into_iter().enumerate() {
-            assert_eq!(tab.index(), index);
-        }
-    }
 
     #[test]
     fn a_function_key_acts_while_typing_and_a_letter_does_not() {

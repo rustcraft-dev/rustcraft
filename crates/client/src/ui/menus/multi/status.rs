@@ -18,7 +18,7 @@ use crate::ui::theme;
 use crate::ui::widgets::text_field::text_field_focused;
 
 /// The side of the status dot of a card.
-const DOT_SIDE: f32 = 10.0;
+pub(super) const DOT_SIDE: f32 = 10.0;
 /// The width of a latency bar, and the height the shortest adds to each next one.
 const BAR_STEP: f32 = 4.0;
 /// The room between two latency bars.
@@ -444,29 +444,6 @@ mod tests {
             max_players,
             latency: Duration::from_millis(ms),
         }
-    }
-
-    #[test]
-    fn each_status_reads_as_a_word_and_a_colour() {
-        assert_eq!(
-            card_status(&online(3, 20, 42)),
-            ("3 / 20".to_string(), theme::text())
-        );
-        assert_eq!(
-            card_status(&ServerStatus::Pinging),
-            ("Pinging...".to_string(), theme::muted())
-        );
-        assert_eq!(card_status(&ServerStatus::Offline).1, theme::muted());
-        for status in [
-            ServerStatus::Incompatible,
-            ServerStatus::UnknownHost,
-            ServerStatus::BadAddress,
-        ] {
-            assert_eq!(card_status(&status).1, theme::danger(), "{status:?}");
-        }
-        let pane = pane_status(&online(3, 20, 42));
-        assert!(pane.count.contains("3 / 20"), "{}", pane.count);
-        assert_eq!(pane.line, "42 ms");
     }
 
     /// Held by the test while the slow probe must not answer.

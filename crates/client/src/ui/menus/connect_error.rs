@@ -125,10 +125,7 @@ pub fn error_text(error: &ConnectError, origin: &SessionOrigin) -> (String, Stri
         ConnectError::NoAnswer => match origin {
             SessionOrigin::Server { ip, .. } => (
                 trf("connect.cannot_reach", &[("name", &name)]),
-                format!(
-                    "No answer from {ip}. Check that the server is running and that its port \
-                     is open, then try again."
-                ),
+                trf("connect.no_answer", &[("ip", ip)]),
             ),
             SessionOrigin::World { .. } => (
                 trf("connect.cannot_open", &[("name", &name)]),
@@ -281,7 +278,7 @@ fn connect_error_setup(
     };
     let root = commands
         .spawn((
-            menu_background(&assets),
+            menu_background(),
             ErrorScreen,
             DespawnOnExit(MenuState::ConnectError),
         ))
@@ -340,7 +337,6 @@ pub(super) fn spawn_error_card(
 
 /// Try again opens the session again, as it was started; Back and Escape go to the list it came
 /// from, which focuses its card. In a page, the card of another version reloads it instead.
-#[allow(clippy::too_many_arguments)]
 fn act_on_error_card(
     closed: On<DialogClosed>,
     end: Option<Res<SessionEnd>>,
@@ -365,10 +361,7 @@ fn act_on_error_card(
     let relay = relay.filter(|relay| relay.is_of(&end.origin));
     // a hosted world, or the official network, is joined with the account, which may have
     // logged out since
-    let account = account.as_deref().and_then(|account| match account {
-        Account::LoggedIn(file) => Some(file),
-        Account::LoggedOut => None,
-    });
+    let account = account.as_deref().and_then(Account::file);
     let needs_account = hosted.is_some() || end.origin.network().is_some() || relay.is_some();
     if closed.action != Some(TRY_AGAIN_ACTION) || (needs_account && account.is_none()) {
         menu.set(list_of(&end.origin));
@@ -453,6 +446,7 @@ fn act_on_error_card(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::i18n::{in_language, Language};
 
     fn server() -> SessionOrigin {
         SessionOrigin::Server {
@@ -563,119 +557,71 @@ mod tests {
         ));
     }
 
+    /// The bugs caught: an error without a text or with a hole left in it, a world told as a
+    /// server, and a text the player reads in English whatever the language of the game.
     #[test]
     fn every_error_says_what_happened_and_what_to_do() {
-        let server = server();
-        says(
+        let reason = || "the reason".to_string();
+        let (server, world) = (server(), world());
+        for origin in [&server, &world] {
+            for error in [
+                ConnectError::NoAnswer,
+                ConnectError::Incompatible,
+                ConnectError::Unreadable,
+                ConnectError::Full,
+                ConnectError::Refused { name: reason() },
+                ConnectError::InvalidName { name: reason() },
+                ConnectError::LostWhileLoading,
+                ConnectError::Dismissed(reason()),
+                ConnectError::NoConnection(reason()),
+                ConnectError::WorldFailed(reason()),
+                ConnectError::WorldBusy,
+                ConnectError::ServerStopped,
+                ConnectError::ConnectionLost,
+            ] {
+                let (title, body) = error_text(&error, origin);
+                for text in [&title, &body] {
+                    assert!(!text.is_empty() && !text.contains('{'), "{error:?}: {text}");
+                }
+                let unnamed = matches!(
+                    error,
+                    ConnectError::InvalidName { .. } | ConnectError::NoConnection(_)
+                );
+                assert!(
+                    unnamed || title.contains(origin.name()),
+                    "{error:?}: {title}"
+                );
+                let told = matches!(
+                    error,
+                    ConnectError::Refused { .. }
+                        | ConnectError::Dismissed(_)
+                        | ConnectError::NoConnection(_)
+                        | ConnectError::WorldFailed(_)
+                );
+                assert!(!told || body.contains(&reason()), "{error:?}: {body}");
+                // the words of the server are its own
+                if !matches!(error, ConnectError::Dismissed(_)) {
+                    let french = in_language(Language::FRENCH, || error_text(&error, origin));
+                    assert!(
+                        french.0 != title && french.1 != body,
+                        "{error:?}: {french:?}"
+                    );
+                }
+            }
+        }
+        for error in [
             ConnectError::NoAnswer,
-            &server,
-            "Cannot reach \"Nowhere\"",
-            "No answer from 127.0.0.1:9. Check that the server is running and that its port is \
-             open, then try again.",
-        );
-        says(
-            ConnectError::Incompatible,
-            &server,
-            "\"Nowhere\" runs another version",
-            "This server runs another version of rustcraft. Join it with the same version as the \
-             server.",
-        );
-        says(
-            ConnectError::Full,
-            &server,
-            "\"Nowhere\" is full",
-            "The server has no room for another player. Try again later.",
-        );
-        says(
-            ConnectError::Refused {
-                name: "Tester".into(),
-            },
-            &server,
-            "\"Nowhere\" refused you",
-            "The server closed the connection before letting you in. Another player may already \
-             be using the name \"Tester\".",
-        );
-        let invalid_name = "Player names have 1 to 32 characters and no control characters. \
-                            Change yours on the main menu.";
-        for origin in [&server, &world()] {
-            says(
-                ConnectError::InvalidName { name: "".into() },
-                origin,
-                "Your name is not accepted",
-                invalid_name,
+            ConnectError::LostWhileLoading,
+            ConnectError::ServerStopped,
+            ConnectError::ConnectionLost,
+        ] {
+            assert_ne!(
+                error_text(&error, &server).1,
+                error_text(&error, &world).1,
+                "{error:?}"
             );
         }
-        says(
-            ConnectError::LostWhileLoading,
-            &server,
-            "Connection to \"Nowhere\" lost",
-            "The server stopped answering while the world was loading.",
-        );
-        says(
-            ConnectError::Dismissed("You were kicked from the server: too loud".into()),
-            &server,
-            "Disconnected from \"Nowhere\"",
-            "You were kicked from the server: too loud",
-        );
-        says(
-            ConnectError::NoConnection("no socket".into()),
-            &server,
-            "Cannot connect",
-            "Could not open a network connection: no socket",
-        );
-        says(
-            ConnectError::ServerStopped,
-            &server,
-            "\"Nowhere\" stopped",
-            "The server shut down or closed your connection.",
-        );
-        says(
-            ConnectError::ConnectionLost,
-            &server,
-            "Connection to \"Nowhere\" lost",
-            "The server stopped answering. Check your network, then try again.",
-        );
-
-        let world = world();
-        says(
-            ConnectError::LostWhileLoading,
-            &world,
-            "Connection to \"Survie\" lost",
-            "The world stopped while loading.",
-        );
-        says(
-            ConnectError::WorldFailed("bad ron".into()),
-            &world,
-            "Cannot open \"Survie\"",
-            "The world could not be loaded: bad ron",
-        );
-        says(
-            ConnectError::WorldBusy,
-            &world,
-            "Cannot open \"Survie\"",
-            "The last world is still closing. Try again in a moment.",
-        );
-        says(
-            ConnectError::NoConnection("no socket".into()),
-            &world,
-            "Cannot connect",
-            "Could not open a network connection: no socket",
-        );
-        says(
-            ConnectError::ServerStopped,
-            &world,
-            "\"Survie\" stopped",
-            "The world stopped unexpectedly.",
-        );
-        says(
-            ConnectError::ConnectionLost,
-            &world,
-            "Connection to \"Survie\" lost",
-            "The world stopped answering.",
-        );
-
-        assert_eq!(back_label(&world), "Back to Worlds");
-        assert_eq!(back_label(&server), "Back to Servers");
+        assert_ne!(back_label(&world), back_label(&server));
     }
 
     #[test]

@@ -11,8 +11,9 @@ use super::ghost::GhostLabel;
 use super::model::{skin_material, spawn_standing_body};
 use super::skin::skin_texture;
 use super::spawn_plate;
+use crate::friends::presence::game_name;
 use crate::state::GameState;
-use crate::ui::menus::profile::{game_name, record_text};
+use crate::ui::menus::profile::record_text;
 use crate::ui::theme;
 
 /// The statues the server last sent.

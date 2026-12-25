@@ -24,9 +24,9 @@ use shared::SaveCounter;
 use crate::input::data::GameAction;
 use crate::input::keyboard::is_action_just_pressed;
 use crate::network::leave::{LeaveGame, Leaving};
-use crate::network::save::send_save_request_to_server;
 use crate::network::session::{end_session, SessionOrigin};
 use crate::network::LocalSaves;
+use crate::network::SendGameMessageExtension;
 use crate::player::CurrentPlayerMarker;
 use crate::state::{GameSet, GameState, KeyMap};
 use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
@@ -44,7 +44,7 @@ use crate::ui::hud::{HudBottom, InventoryRoot, UIMode, UiDialog};
 use crate::ui::menus::death::DeathScreen;
 use crate::ui::menus::journal::{JournalRoot, OpenJournal};
 use crate::ui::menus::modal_open;
-use crate::ui::menus::settings::controls::{key_label, KeyCapture};
+use crate::ui::menus::settings::controls::KeyCapture;
 use crate::ui::menus::settings::{close_settings, spawn_settings, SettingsContext, SettingsRoot};
 use crate::ui::menus::worlds::day_of;
 use crate::ui::quit::QuittingCard;
@@ -344,7 +344,6 @@ pub(crate) struct PauseContext<'w, 's> {
     time: Option<Res<'w, ClientTime>>,
     local: Option<Res<'w, LocalHour>>,
     client: Option<Res<'w, RenetClient>>,
-    link: Option<Res<'w, crate::network::friends::FriendLink>>,
     players: Query<'w, 's, &'static Player, With<CurrentPlayerMarker>>,
     assets: Res<'w, AssetServer>,
 }
@@ -369,8 +368,7 @@ impl PauseContext<'_, '_> {
 
     /// The first key of `action`, as the screen writes it.
     fn key(&self, action: GameAction) -> Option<String> {
-        let keys = self.key_map.as_ref()?.map.get(&action)?;
-        keys.first().map(|&key| key_label(key))
+        self.key_map.as_ref()?.first_key(action)
     }
 }
 
@@ -692,19 +690,14 @@ pub(crate) fn spawn_pause_menu(commands: &mut Commands, context: &PauseContext) 
             ));
         }
     }
-    // in a world with friends: how the game reaches them (`show_friend_link_line`)
-    let link = context.link.as_deref().and_then(|link| link.line());
+    // in a world with friends, how the game reaches them: written by `show_friend_link_line`
     commands.spawn((
         FriendLinkLine,
-        Text::new(link.clone().unwrap_or_default()),
+        Text::default(),
         small.clone(),
         TextColor(theme::muted()),
         Node {
-            display: if link.is_some() {
-                Display::Flex
-            } else {
-                Display::None
-            },
+            display: Display::None,
             ..default()
         },
         ChildOf(header),
@@ -967,7 +960,7 @@ pub(crate) fn act_on_pause_button(
             }
         }
         PauseButton::SaveNow => {
-            send_save_request_to_server(&mut client);
+            client.send_game_message(shared::messages::ClientToServerMessage::SaveWorldRequest);
             // the embedded server counts its saves: the button waits for this one
             if let Some(saves) = saves {
                 commands.insert_resource(SaveNow {
@@ -1622,14 +1615,10 @@ mod tests {
             (tr("pause.save_now").to_string(), false)
         );
         assert!(!app.world().contains_resource::<SaveNow>());
-        let world = app.world_mut();
-        let alerts: Vec<Option<String>> = world
-            .query::<&AccessibilityNode>()
-            .iter(world)
-            .filter(|node| node.role() == Role::Alert)
-            .map(|node| node.label().map(str::to_string))
-            .collect();
-        assert_eq!(alerts, [Some(tr(SAVE_FAILED).to_string())]);
+        assert_eq!(
+            toasts(&mut app, Role::Alert),
+            [Some(tr(SAVE_FAILED).to_string())]
+        );
     }
 
     /// The line of the state of the save.
@@ -1807,9 +1796,7 @@ mod tests {
         let mut app = saving_app(&SaveCounter::default());
         app.world_mut().remove_resource::<SaveNow>();
         app.add_message::<WindowCloseRequested>()
-            .insert_resource(SessionOrigin::World {
-                name: "Survie".to_string(),
-            })
+            .insert_resource(a_world())
             .add_plugins(quit_plugin);
         let hud = app
             .world_mut()
@@ -1857,13 +1844,7 @@ mod tests {
     fn a_server_session_watches_no_saves() {
         let mut app = saving_app(&SaveCounter::default());
         app.world_mut().remove_resource::<SaveNow>();
-        app.insert_resource(SessionOrigin::Server {
-            name: "Friends".to_string(),
-            ip: "127.0.0.1".to_string(),
-            address: "127.0.0.1:8000".parse().unwrap(),
-            realm: None,
-            network: None,
-        });
+        app.insert_resource(a_server());
         app.update();
         assert!(!app.world().contains_resource::<AutosaveWatch>());
     }

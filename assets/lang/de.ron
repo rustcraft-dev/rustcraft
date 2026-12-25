@@ -894,6 +894,7 @@
     "connect.network.unreachable": "Der rustcraft-Kontodienst unter {host} ist nicht erreichbar. Prüf deine Verbindung und versuch es dann nochmal.",
     "connect.network.updating": "Der offizielle Server startet mit einer neuen Version neu. Versuch es gleich nochmal.",
     "connect.network_failed": "Beitritt zum offiziellen Server nicht möglich",
+    "connect.no_answer": "Keine Antwort von {ip}. Prüf, ob der Server läuft und sein Port offen ist, und versuch es dann nochmal.",
     "connect.no_network": "Netzwerkverbindung konnte nicht geöffnet werden: {reason}",
     "connect.no_world": "Keine Welt ausgewählt",
     "connect.open_timeout": "Die Welt hat beim Öffnen nicht geantwortet. Versuch es gleich nochmal.",

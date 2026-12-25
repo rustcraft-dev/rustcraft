@@ -39,14 +39,12 @@ pub const RESPAWN: &str = "death.respawn";
 /// The label of Respawn once clicked, until the server brings the player back.
 pub const RESPAWNING: &str = "death.respawning";
 
-/// The width of the buttons of the death screen.
 const BUTTON_WIDTH: f32 = 320.0;
 
 /// The root of the death screen.
 #[derive(Component)]
 pub struct DeathScreen;
 
-/// The Respawn button.
 #[derive(Component)]
 pub struct RespawnButton;
 

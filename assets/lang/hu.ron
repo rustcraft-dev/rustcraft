@@ -894,6 +894,7 @@
     "connect.network.unreachable": "A rustcraft fiókszolgáltatás nem érhető el: {host}. Ellenőrizd a kapcsolatot, aztán próbáld újra.",
     "connect.network.updating": "A hivatalos szerver új verzióval indul újra. Próbáld újra egy kicsit később.",
     "connect.network_failed": "Nem sikerült csatlakozni a hivatalos szerverhez",
+    "connect.no_answer": "Nem érkezett válasz innen: {ip}. Ellenőrizd, hogy fut-e a szerver, és nyitva van-e a portja, aztán próbáld újra.",
     "connect.no_network": "Nem sikerült hálózati kapcsolatot nyitni: {reason}",
     "connect.no_world": "Nincs kiválasztva világ",
     "connect.open_timeout": "A világ nem válaszolt megnyitás közben. Próbáld újra egy kicsit később.",

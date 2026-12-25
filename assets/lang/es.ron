@@ -894,6 +894,7 @@
     "connect.network.unreachable": "No se puede contactar con el servicio de cuentas de rustcraft en {host}. Comprueba tu conexión y vuelve a intentarlo.",
     "connect.network.updating": "El servidor oficial se está reiniciando con una nueva versión. Vuelve a intentarlo en un momento.",
     "connect.network_failed": "No se puede entrar en el servidor oficial",
+    "connect.no_answer": "{ip} no responde. Comprueba que el servidor está en marcha y que su puerto está abierto, y vuelve a intentarlo.",
     "connect.no_network": "No se ha podido abrir una conexión de red: {reason}",
     "connect.no_world": "No se ha elegido ningún mundo",
     "connect.open_timeout": "El mundo no ha respondido mientras se abría. Vuelve a intentarlo en un momento.",

@@ -20,6 +20,7 @@ use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::progress::PlayerProgress;
 use crate::ui::hud::UIMode;
 use crate::ui::menus::journal::{JournalTab, OpenJournal};
+use crate::ui::menus::shop::text;
 use crate::ui::menus::spawn_body_row;
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
@@ -93,15 +94,6 @@ impl Command for OpenCodex {
 /// Whether the Codex shows.
 pub fn codex_open(roots: Query<(), With<CodexRoot>>) -> bool {
     !roots.is_empty()
-}
-
-fn text(content: impl Into<String>, size: f32, color: Color, font: &Handle<Font>) -> impl Bundle {
-    (
-        Text::new(content),
-        crate::ui::fonts::reading_font(font, size),
-        TextColor(color),
-        Pickable::IGNORE,
-    )
 }
 
 /// Spawns the Codex under `parent`, which it fills, and returns the field of its search, which

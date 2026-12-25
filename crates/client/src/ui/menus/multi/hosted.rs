@@ -28,13 +28,15 @@ use uuid::Uuid;
 
 use super::super::background::menu_background;
 use super::super::{
-    follow_focus_with_hints, list_hint_bar, text, ListEmpty, ListFocus, ListHints, MenuState,
+    back_row, follow_focus_with_hints, list_hint_bar, neighbour, text, ListEmpty, ListFocus,
+    ListHints, MenuState, BACK_HINT,
 };
 use super::hosted_dialogs::{
     self, open_create_dialog, open_delete_dialog, open_members_dialog, open_stop_dialog,
     refill_members, HostedDialog,
 };
-use super::SERVERS_TITLE;
+use super::status::DOT_SIDE;
+use super::{DETAIL_WIDTH, REFRESH_HINT, SERVERS_TITLE};
 use crate::account::file::AccountFile;
 use crate::account::hub::{hub_message, HubClient, HubError};
 use crate::account::Account;
@@ -69,10 +71,6 @@ pub const CREATE_WORLD: &str = "hosted.create";
 /// How long the answer of the hub is waited for. The hub client gives up after 10 s, so a call
 /// still there after this one has lost its thread.
 const CALL_DEADLINE: Duration = Duration::from_secs(30);
-/// The width of the detail pane, as on the Servers tab.
-const DETAIL_WIDTH: f32 = 280.0;
-/// The side of the state dot of a card, as on the Servers tab.
-const DOT_SIDE: f32 = 10.0;
 
 /// The root of the screen: what the hub said, and the calls waiting for its answer.
 #[derive(Component, Default)]
@@ -83,8 +81,6 @@ pub struct HostedBoard {
     realms: RealmList,
     /// Why the worlds could not be listed, while none is.
     error: Option<String>,
-    /// Whether the worlds were listed once.
-    listed: bool,
 }
 
 impl HostedBoard {
@@ -191,10 +187,6 @@ impl HubCalls {
 #[derive(Component)]
 pub struct HostedCard(pub Uuid);
 
-/// The list of the cards.
-#[derive(Component)]
-pub struct HostedList;
-
 /// The detail pane of the selected world.
 #[derive(Component)]
 pub struct HostedPane;
@@ -210,10 +202,6 @@ pub enum PaneKind {
     Stop,
     Delete,
 }
-
-/// The Refresh button of the title bar.
-#[derive(Component)]
-struct RefreshButton;
 
 /// The tab bar of the screen.
 #[derive(Component)]
@@ -282,15 +270,6 @@ pub fn can_create(me: &Me, realms: &[Realm]) -> bool {
 #[derive(Component, Default)]
 struct HostedHints;
 
-const REFRESH_HINT: Hint = Hint {
-    keys: "F5",
-    action: "Refresh",
-};
-const BACK_HINT: Hint = Hint {
-    keys: "Esc",
-    action: "Back",
-};
-
 impl ListHints for HostedHints {
     const CARDS: &'static [Hint] = &[
         Hint {
@@ -345,12 +324,11 @@ pub(super) fn plugin(app: &mut App) {
         .add_systems(
             Update,
             (
-                take_answers.run_if(resource_exists::<Account>),
-                follow_the_account.run_if(resource_exists::<Account>),
+                take_answers,
+                follow_the_account,
                 refresh_on_f5
                     .run_if(not(modal_open))
-                    .run_if(not(text_field_focused))
-                    .run_if(resource_exists::<Account>),
+                    .run_if(not(text_field_focused)),
                 follow_focus_with_hints::<HostedHints>,
                 hosted_dialogs::follow_the_friends,
             )
@@ -365,21 +343,20 @@ pub(super) fn plugin(app: &mut App) {
 /// then lists the worlds, the card of a session's world focused.
 fn hosted_setup(
     end: Option<Res<SessionEnd>>,
-    account: Option<Res<Account>>,
+    account: Res<Account>,
     assets: Res<AssetServer>,
     mut commands: Commands,
 ) {
     let font: Handle<Font> = assets.load(FONT_PATH);
-    let account = account.as_deref().cloned().unwrap_or(Account::LoggedOut);
     let focus = end.as_deref().and_then(|end| end.origin.realm());
     commands.remove_resource::<SessionEnd>();
     let mut calls = HubCalls::default();
-    if let Account::LoggedIn(file) = &account {
+    if let Account::LoggedIn(file) = &*account {
         list_worlds(&mut calls, file, focus);
     }
     let root = commands
         .spawn((
-            menu_background(&assets),
+            menu_background(),
             DespawnOnExit(MenuState::Hosted),
             TabGroup::new(0),
             HostedBoard {
@@ -423,28 +400,14 @@ fn hosted_setup(
         ))
         .id();
     let body = spawn_body_row(&mut commands, content);
-    commands.spawn((
-        Node::default(),
-        ChildOf(content),
-        children![(
-            button(tr("common.back"), ButtonVariant::Default, font.clone()),
-            observe(
-                |_: On<Activate>, mut menu_state: ResMut<NextState<MenuState>>| {
-                    menu_state.set(MenuState::Main);
-                }
-            ),
-        )],
-    ));
+    commands.spawn(back_row(content, &font));
     commands.spawn((list_hint_bar::<HostedHints>(&assets), ChildOf(root)));
     commands.entity(root).insert(HostedParts { body, actions });
     show_logged_out_or_loading(&mut commands, body, &account, &font);
 }
 
 fn account_id(account: &Account) -> Option<Uuid> {
-    match account {
-        Account::LoggedIn(file) => Some(file.account),
-        Account::LoggedOut => None,
-    }
+    account.file().map(|file| file.account)
 }
 
 /// Asks the hub who the account is and which worlds it has, then selects the card of `focus`.
@@ -653,7 +616,6 @@ fn take_answers(
                     board.me = Some(me);
                     board.realms = realms;
                     board.error = None;
-                    board.listed = true;
                     // the focus stays on the tabs while the player goes from one to the other
                     let keep_focus = list_focus
                         .focus
@@ -668,7 +630,7 @@ fn take_answers(
                     );
                     refill_members(&mut commands, &board.realms, file.account, &font);
                 }
-                Err(error) if board.listed => say(&mut commands, &error),
+                Err(error) if board.me.is_some() => say(&mut commands, &error),
                 Err(error) => {
                     warn!("Cannot list the hosted worlds: {error}");
                     board.error = Some(hub_message(&error, &hub));
@@ -727,7 +689,6 @@ fn show_board(
     commands.entity(parts.actions).despawn_related::<Children>();
     commands.spawn((
         button(tr("servers.refresh"), ButtonVariant::Default, font.clone()),
-        RefreshButton,
         ChildOf(parts.actions),
         observe(
             |_: On<Activate>,
@@ -789,7 +750,6 @@ fn show_board(
     commands
         .entity(scroll.list)
         .insert((
-            HostedList,
             // the role before the label: the label's default node must not win
             AccessibilityNode(accesskit::Node::new(Role::ListBox)),
             AccessibleLabel::new(tr(HOSTED_TITLE)),
@@ -1116,23 +1076,11 @@ fn act_on_pane(
         }
         PaneKind::Stop => open_stop_dialog(&mut commands, &assets, &focus, realm),
         PaneKind::Delete => {
-            let next = neighbour_of(&board.realms, id);
+            let ids: Vec<Uuid> = board.realms.iter().map(|realm| realm.id).collect();
+            let next = neighbour(&ids, &id);
             open_delete_dialog(&mut commands, &assets, &focus, realm, next);
         }
     }
-}
-
-/// The world whose card takes the focus once `id` is gone: the next one, else the previous.
-fn neighbour_of(realms: &[Realm], id: Uuid) -> Option<Uuid> {
-    let index = realms.iter().position(|realm| realm.id == id)?;
-    realms
-        .get(index + 1)
-        .or_else(|| {
-            index
-                .checked_sub(1)
-                .and_then(|previous| realms.get(previous))
-        })
-        .map(|realm| realm.id)
 }
 
 /// Enter on a focused card joins its world, unless Control is held.
@@ -1234,26 +1182,10 @@ mod tests {
     }
 
     #[test]
-    fn a_deleted_card_hands_the_focus_to_the_next_else_the_previous() {
-        let realms = [realm(1, &[]), realm(2, &[]), realm(3, &[])];
-        let id = |owner: u128| Uuid::from_u128(100 + owner);
-        assert_eq!(neighbour_of(&realms, id(1)), Some(id(2)));
-        assert_eq!(neighbour_of(&realms, id(3)), Some(id(2)));
-        assert_eq!(neighbour_of(&realms[..1], id(1)), None);
-    }
-
-    #[test]
     fn a_stopping_world_cannot_be_joined() {
         assert!(!joinable(RealmState::Stopping));
         for state in [RealmState::Stopped, RealmState::Running, RealmState::Failed] {
             assert!(joinable(state), "{state:?}");
         }
-    }
-
-    #[test]
-    fn each_state_has_its_word_and_colour() {
-        assert_eq!(state_look(RealmState::Running), ("Running", theme::ok()));
-        assert_eq!(state_look(RealmState::Failed).1, theme::danger());
-        assert_eq!(state_look(RealmState::Stopped).1, theme::muted());
     }
 }

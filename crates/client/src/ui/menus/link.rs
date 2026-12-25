@@ -134,11 +134,9 @@ pub fn link_plugin(app: &mut App) {
 }
 
 fn ask_link(mut screen: ResMut<LinkScreen>, mut client: Option<ResMut<RenetClient>>) {
-    if screen.asked.is_some() {
-        if let Some(vehicle) = screen.asked.take() {
-            screen.wanted = true;
-            send(&mut client, &ShipMsg::OpenLink { vehicle });
-        }
+    if let Some(vehicle) = screen.asked.take() {
+        screen.wanted = true;
+        send(&mut client, &ShipMsg::OpenLink { vehicle });
     }
 }
 
@@ -239,7 +237,7 @@ fn show_link(
     }
 }
 
-fn column(gap: f32) -> Node {
+pub(super) fn column(gap: f32) -> Node {
     Node {
         flex_direction: FlexDirection::Column,
         row_gap: px(gap),

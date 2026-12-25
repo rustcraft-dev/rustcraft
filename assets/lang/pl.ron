@@ -901,6 +901,7 @@
     "connect.network.unreachable": "Brak połączenia z usługą kont rustcraft pod {host}. Sprawdź połączenie i spróbuj ponownie.",
     "connect.network.updating": "Serwer oficjalny uruchamia się na nowej wersji. Spróbuj za chwilę.",
     "connect.network_failed": "Nie można dołączyć do serwera oficjalnego",
+    "connect.no_answer": "Brak odpowiedzi od {ip}. Sprawdź, czy serwer działa i czy jego port jest otwarty, i spróbuj ponownie.",
     "connect.no_network": "Nie udało się otworzyć połączenia sieciowego: {reason}",
     "connect.no_world": "Nie wybrano świata",
     "connect.open_timeout": "Świat nie odpowiedział podczas otwierania. Spróbuj za chwilę.",

@@ -318,7 +318,7 @@ fn cover_far_teleports(
     let root = commands
         .spawn((
             ArrivalCover,
-            menu_background(&assets),
+            menu_background(),
             GlobalZIndex(ARRIVAL_COVER_Z),
             DespawnOnExit(GameState::Game),
         ))

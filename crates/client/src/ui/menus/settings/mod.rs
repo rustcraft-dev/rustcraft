@@ -236,7 +236,7 @@ pub fn spawn_settings_on(
     let root = match context {
         SettingsContext::Menu => commands
             .spawn((
-                menu_background(assets),
+                menu_background(),
                 DespawnOnExit(MenuState::Settings),
                 TabGroup::new(0),
             ))

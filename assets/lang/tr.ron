@@ -894,6 +894,7 @@
     "connect.network.unreachable": "{host} adresindeki rustcraft hesap hizmetine ulaşılamıyor. Bağlantını kontrol et, sonra yeniden dene.",
     "connect.network.updating": "Resmî sunucu yeni bir sürümle yeniden başlıyor. Birazdan yeniden dene.",
     "connect.network_failed": "Resmî sunucuya katılınamıyor",
+    "connect.no_answer": "{ip} yanıt vermiyor. Sunucunun çalıştığını ve portunun açık olduğunu kontrol et, sonra yeniden dene.",
     "connect.no_network": "Ağ bağlantısı açılamadı: {reason}",
     "connect.no_world": "Hiçbir dünya seçilmedi",
     "connect.open_timeout": "Dünya açılırken yanıt vermedi. Birazdan yeniden dene.",

@@ -901,6 +901,7 @@
     "connect.network.unreachable": "Služba účtů rustcraft na {host} je nedostupná. Zkontroluj připojení a zkus to znovu.",
     "connect.network.updating": "Oficiální server se restartuje na novou verzi. Zkus to za chvíli.",
     "connect.network_failed": "K oficiálnímu serveru se nelze připojit",
+    "connect.no_answer": "Z {ip} nepřišla žádná odpověď. Zkontroluj, že server běží a že má otevřený port, a zkus to znovu.",
     "connect.no_network": "Nepodařilo se otevřít síťové spojení: {reason}",
     "connect.no_world": "Nebyl vybrán žádný svět",
     "connect.open_timeout": "Svět během otevírání neodpověděl. Zkus to za chvíli.",

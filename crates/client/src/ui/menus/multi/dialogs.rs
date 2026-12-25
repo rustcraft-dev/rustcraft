@@ -126,7 +126,7 @@ pub fn open_add_server_dialog(
     others: Vec<ServerItem>,
 ) -> Entity {
     let root = open_server_dialog(commands, assets, focus, others, None);
-    commands.entity(root).observe(add_server_on_submit);
+    commands.entity(root).observe(save_server_on_submit);
     root
 }
 
@@ -141,7 +141,7 @@ pub fn open_edit_server_dialog(
     others: Vec<ServerItem>,
 ) -> Entity {
     let root = open_server_dialog(commands, assets, focus, others, Some(server.clone()));
-    commands.entity(root).observe(edit_server_on_submit);
+    commands.entity(root).observe(save_server_on_submit);
     root
 }
 
@@ -292,11 +292,11 @@ fn save_failure(error: &io::Error) -> &'static str {
     }
 }
 
-/// Adds the server of the Add server dialog to `servers.ron`, checking its fields again, then
-/// closes it and lists the servers with the focus on the new one; on a failure the dialog stays
-/// open and says why under the address. A dialog already closing was submitted before in this
-/// update.
-fn add_server_on_submit(
+/// Writes the server of a server dialog to `servers.ron`, checking its fields again: a new one,
+/// or the one edited in its place. Then closes the dialog and lists the servers with the focus on
+/// that one; on a failure the dialog stays open and says why under the address. A dialog already
+/// closing was submitted before in this update.
+fn save_server_on_submit(
     submit: On<DialogSubmit>,
     forms: Query<&ServerForm, Without<CloseRequest>>,
     texts: Query<&EditableText>,
@@ -310,71 +310,40 @@ fn add_server_on_submit(
     let Some(server) = typed_server(form, &texts) else {
         return;
     };
-    let ServerItem { name, ip } = server.clone();
-    let path = paths.game_folder_path.join(SERVER_LIST_SAVE_NAME);
-    match add_server(&path, server) {
-        Ok(()) => {
-            info!("Added the server {name:?} at {ip:?}");
-            // closing first: the card of the new server takes the focus
-            close_dialog(&mut commands, root, false);
-            commands.trigger(ServersChanged {
-                focus: Some(name),
-                error: None,
-            });
-        }
-        Err(e) => {
-            error!("Could not add the server {name:?} to {path:?}: {e}");
-            commands
-                .entity(form.address)
-                .insert(FieldError(Some(save_failure(&e).to_string())));
-        }
+    if form.editing.as_ref() == Some(&server) {
+        return;
     }
-}
-
-/// Saves the server of the Edit dialog in its place in `servers.ron`, checking its fields again,
-/// then closes it and lists the servers with the focus on it: a new address is asked for its
-/// status as the list is rebuilt. On a failure the dialog stays open and says why under the
-/// address, and the servers are listed again. A dialog already closing was submitted before in
-/// this update.
-fn edit_server_on_submit(
-    submit: On<DialogSubmit>,
-    forms: Query<&ServerForm, Without<CloseRequest>>,
-    texts: Query<&EditableText>,
-    paths: Res<GameFolderPaths>,
-    mut commands: Commands,
-) {
-    let root = submit.entity;
-    let Ok(form) = forms.get(root) else {
-        return;
-    };
-    let Some(server) = typed_server(form, &texts) else {
-        return;
-    };
-    let Some(old) = form.editing.as_ref().filter(|old| **old != server) else {
-        return;
-    };
     let ServerItem { name, ip } = server.clone();
     let path = paths.game_folder_path.join(SERVER_LIST_SAVE_NAME);
-    match edit_server(&path, &old.name, server) {
+    let saved = match &form.editing {
+        Some(old) => edit_server(&path, &old.name, server),
+        None => add_server(&path, server),
+    };
+    match saved {
         Ok(()) => {
-            info!("Edited the server {:?} into {name:?} at {ip:?}", old.name);
-            // closing first: the card of the edited server takes the focus
+            match &form.editing {
+                Some(old) => info!("Edited the server {:?} into {name:?} at {ip:?}", old.name),
+                None => info!("Added the server {name:?} at {ip:?}"),
+            }
+            // closing first: the card of the server takes the focus
             close_dialog(&mut commands, root, false);
             commands.trigger(ServersChanged {
                 focus: Some(name),
                 error: None,
             });
         }
-        // the cards show what the file holds, and the dialog, still open, keeps the focus
         Err(e) => {
-            error!("Could not edit the server {:?} in {path:?}: {e}", old.name);
+            error!("Could not save the server {name:?} to {path:?}: {e}");
             commands
                 .entity(form.address)
                 .insert(FieldError(Some(save_failure(&e).to_string())));
-            commands.trigger(ServersChanged {
-                focus: Some(old.name.clone()),
-                error: None,
-            });
+            // the cards show what the file holds, and the dialog, still open, keeps the focus
+            if let Some(old) = &form.editing {
+                commands.trigger(ServersChanged {
+                    focus: Some(old.name.clone()),
+                    error: None,
+                });
+            }
         }
     }
 }
@@ -469,7 +438,7 @@ mod tests {
                 others: Vec::new(),
                 editing: None,
             })
-            .observe(add_server_on_submit)
+            .observe(save_server_on_submit)
             .id();
         (root, address)
     }
@@ -598,7 +567,7 @@ mod tests {
                 others: Vec::new(),
                 editing: Some(friends),
             })
-            .observe(edit_server_on_submit)
+            .observe(save_server_on_submit)
             .id();
         (root, address)
     }

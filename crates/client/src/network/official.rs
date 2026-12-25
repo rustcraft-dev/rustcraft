@@ -46,8 +46,7 @@ fn failure_of(error: HubError, hub: &str) -> ConnectError {
             ..
         } => NetworkFailure::Updating,
         HubError::Unreachable(_) => {
-            let host = hub.split_once("://").map_or(hub, |(_, rest)| rest);
-            NetworkFailure::Unreachable(host.trim_end_matches('/').to_string())
+            NetworkFailure::Unreachable(rustcraft_protocol::hub_host(hub).to_string())
         }
         HubError::Api { message, .. } => NetworkFailure::Refused(message),
         error @ HubError::Malformed(_) => NetworkFailure::Refused(error.to_string()),

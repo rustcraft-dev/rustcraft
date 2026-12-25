@@ -36,8 +36,8 @@ use super::account::require_account;
 use super::background::menu_background;
 use super::servers::{offer_official_server, read_servers, ServerItem};
 use super::{
-    follow_focus_with_hints, list_hint_bar, neighbour, returning_card, text, ListEmpty, ListFocus,
-    ListHints, ListUnreadable, LockedCard, MenuState,
+    back_row, follow_focus_with_hints, list_hint_bar, neighbour, returning_card, text, BackButton,
+    ListEmpty, ListFocus, ListHints, ListUnreadable, LockedCard, MenuState, BACK_HINT,
 };
 use crate::account::{Account, ExplicitPlayerName};
 use crate::constants::SERVER_LIST_SAVE_NAME;
@@ -108,10 +108,6 @@ pub struct AddServerButton;
 #[derive(Component)]
 pub struct RefreshButton;
 
-/// The Back button, which has the focus while the list cannot be read.
-#[derive(Component)]
-struct BackButton;
-
 /// A join of `server` waiting for its address to resolve, on the screen's root: leaving the
 /// screen drops it.
 #[derive(Component)]
@@ -127,10 +123,6 @@ struct MultiHints;
 const REFRESH_HINT: Hint = Hint {
     keys: "F5",
     action: "Refresh",
-};
-const BACK_HINT: Hint = Hint {
-    keys: "Esc",
-    action: "Back",
 };
 
 /// The key hints while a card has the focus.
@@ -271,7 +263,7 @@ fn multi_setup(
     let font: Handle<Font> = assets.load(FONT_PATH);
     let root = commands
         .spawn((
-            menu_background(&assets),
+            menu_background(),
             DespawnOnExit(MenuState::Multi),
             TabGroup::new(0),
             StatusBoard::default(),
@@ -299,7 +291,6 @@ fn multi_setup(
     ));
     commands.spawn((
         button(tr("friends.join"), ButtonVariant::Default, font.clone()),
-        friends::JoinCodeButton,
         observe(friends::open_join_code_dialog),
         ChildOf(title),
     ));
@@ -328,19 +319,7 @@ fn multi_setup(
         ))
         .observe(show_selected_server);
     spawn_detail_pane(&mut commands, body, &font);
-    commands.spawn((
-        Node::default(),
-        ChildOf(content),
-        children![(
-            button(tr("common.back"), ButtonVariant::Default, font.clone()),
-            BackButton,
-            observe(
-                |_: On<Activate>, mut menu_state: ResMut<NextState<MenuState>>| {
-                    menu_state.set(MenuState::Main);
-                }
-            ),
-        )],
-    ));
+    commands.spawn(back_row(content, &font));
     commands.spawn((list_hint_bar::<MultiHints>(&assets), ChildOf(root)));
     commands.trigger(ServersChanged {
         focus: returning_card(end.as_deref(), false),
@@ -879,17 +858,19 @@ fn show_selected_server(
 }
 
 /// Starts joining `server`, unless its status says it cannot be joined: its address resolves on
-/// a thread, and `finish_join` hands it over. The screen's `root` holds the join, and the pane
+/// a thread, and `finish_join` hands it over. The screen's root holds the join, and the pane
 /// says which host is looked up while it is not an IP address.
 fn start_join(
     commands: &mut Commands,
-    root: Entity,
+    roots: &Query<(Entity, &StatusBoard)>,
     server: &ServerItem,
-    status: &ServerStatus,
     (resolver, gate): (AddressResolver, (Option<&Account>, bool)),
     errors: &mut ErrorLines,
 ) {
-    if !can_join(status) {
+    let Ok((root, board)) = roots.single() else {
+        return;
+    };
+    if !can_join(&board.status(&server.ip)) {
         return;
     }
     if server.is_official() {
@@ -981,17 +962,13 @@ fn join_after_log_in(
     resolver: Res<AddressResolver>,
     mut commands: Commands,
 ) {
-    if let Ok((root, board)) = roots.single() {
-        let status = board.status(&join.0.ip);
-        start_join(
-            &mut commands,
-            root,
-            &join.0,
-            &status,
-            (*resolver, (account.as_deref(), explicit.is_some())),
-            &mut errors,
-        );
-    }
+    start_join(
+        &mut commands,
+        &roots,
+        &join.0,
+        (*resolver, (account.as_deref(), explicit.is_some())),
+        &mut errors,
+    );
 }
 
 /// Prepares the join of the official server while its card is selected on this screen, with an
@@ -1134,17 +1111,13 @@ fn join_or_remove_on_key(
     let control = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
     match input.key_code {
         KeyCode::Enter | KeyCode::NumpadEnter if !control => {
-            if let Ok((root, board)) = roots.single() {
-                let status = board.status(&card.0.ip);
-                start_join(
-                    &mut commands,
-                    root,
-                    &card.0,
-                    &status,
-                    (*resolver, (account.as_deref(), explicit.is_some())),
-                    &mut errors,
-                );
-            }
+            start_join(
+                &mut commands,
+                &roots,
+                &card.0,
+                (*resolver, (account.as_deref(), explicit.is_some())),
+                &mut errors,
+            );
         }
         // the official server stays
         KeyCode::Delete if !card.0.is_official() => {
@@ -1181,17 +1154,13 @@ fn act_on_selected_server(
     };
     match action {
         ServerAction::Join => {
-            if let Ok((root, board)) = roots.single() {
-                let status = board.status(&card.0.ip);
-                start_join(
-                    &mut commands,
-                    root,
-                    &card.0,
-                    &status,
-                    (*resolver, (account.as_deref(), explicit.is_some())),
-                    &mut errors,
-                );
-            }
+            start_join(
+                &mut commands,
+                &roots,
+                &card.0,
+                (*resolver, (account.as_deref(), explicit.is_some())),
+                &mut errors,
+            );
         }
         // disabled for the official server, which stays as it is
         ServerAction::Edit | ServerAction::Remove if card.0.is_official() => {}

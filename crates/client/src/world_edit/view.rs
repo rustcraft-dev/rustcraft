@@ -13,7 +13,6 @@ use crate::input::data::GameAction;
 use crate::state::{GameSet, GameState, KeyMap};
 use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
 use crate::ui::hud::corner::TopLeftColumn;
-use crate::ui::menus::settings::controls::key_label;
 use crate::ui::theme;
 use crate::ui::widgets::hints::key_cap;
 use crate::ui::widgets::set_display;
@@ -203,13 +202,8 @@ fn hints(key_map: &KeyMap) -> [Vec<(String, &'static str)>; 2] {
     let cap = |name: &str| tr_as("keycap", name).to_string();
     let twice = |name: &str| format!("{} ×2", cap(name));
     let mode_key = key_map
-        .map
-        .get(&GameAction::ArchitectMode)
-        .and_then(|keys| keys.first())
-        .map_or_else(
-            || tr("hint.first.no_key").to_string(),
-            |&key| key_label(key),
-        );
+        .first_key(GameAction::ArchitectMode)
+        .unwrap_or_else(|| tr("hint.first.no_key").to_string());
     let gestures = vec![
         (twice("RMB"), "world_edit.hint.build"),
         (twice("LMB"), "world_edit.hint.carve"),

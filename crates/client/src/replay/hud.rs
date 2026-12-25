@@ -30,11 +30,13 @@ use crate::ui::hud::{UIMode, UiDialog};
 use crate::ui::menus::pause::PauseMenu;
 use crate::ui::theme;
 use crate::ui::widgets::button::{small_button, ButtonVariant};
+use std::borrow::Cow;
 
 /// The command of the vote of a replay (`minigame-kit`, `REPLAYED`).
-pub const REPLAYED_COMMAND: WaitingRoomCommand = WaitingRoomCommand("replayed");
+pub const REPLAYED_COMMAND: WaitingRoomCommand = WaitingRoomCommand(Cow::Borrowed("replayed"));
 /// What the client says by itself once it played every pass (`minigame-kit`, `REPLAYED_OVER`).
-pub const REPLAYED_OVER_COMMAND: WaitingRoomCommand = WaitingRoomCommand("replayed over");
+pub const REPLAYED_OVER_COMMAND: WaitingRoomCommand =
+    WaitingRoomCommand(Cow::Borrowed("replayed over"));
 
 /// The side of a heart, in pixels.
 const HEART: f32 = 14.0;

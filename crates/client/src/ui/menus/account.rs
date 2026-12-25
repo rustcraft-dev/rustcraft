@@ -21,6 +21,7 @@ use bevy::{
     ui_widgets::Activate,
 };
 use rustcraft_protocol::api::{Me, NetworkProfile};
+use rustcraft_protocol::hub_host;
 use shared::GameFolderPaths;
 use uuid::Uuid;
 
@@ -290,12 +291,6 @@ pub fn open_account_on_activate(
     next.0 = Some(Screen::Account);
 }
 
-/// The host of a hub URL, to say it to people: `hub.rustcraft.dev`.
-fn host_of(url: &str) -> &str {
-    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-    rest.split('/').next().unwrap_or(rest)
-}
-
 /// Opens what `NextDialog` holds, a frame after the dialog before it closed.
 fn open_next_dialog(
     mut next: ResMut<NextDialog>,
@@ -314,13 +309,9 @@ fn open_next_dialog(
         Screen::Account => match &*account {
             Account::LoggedOut => open_form(&mut commands, FormKind::LogIn, font, &focus),
             Account::LoggedIn(file) => {
-                let (client, session, id) = (
-                    HubClient::new(&file.hub),
-                    file.session.clone(),
-                    file.account,
-                );
-                session_check.0 = Some((id, client.me(&session).spawn()));
-                profile_request.0 = Some(client.network_profile(&session).spawn());
+                let client = HubClient::new(&file.hub);
+                session_check.0 = Some((file.account, client.me(&file.session).spawn()));
+                profile_request.0 = Some(client.network_profile(&file.session).spawn());
                 open_signed_in(&mut commands, file, font, &focus);
             }
         },
@@ -740,7 +731,6 @@ fn hint_beside(error: &HubError, kind: FormKind) -> Option<String> {
 }
 
 /// Takes the answer of the hub when it came: the account is logged in, or the failure is shown.
-#[allow(clippy::too_many_arguments)]
 fn poll_call(
     mut call: ResMut<Call>,
     mut account: ResMut<Account>,
@@ -779,14 +769,13 @@ fn poll_call(
                     .entity(form.inputs[0])
                     .insert(FieldError(Some(hint)));
             }
-            match failure(&error, kind, host_of(&hub)) {
-                Failure::Field(index, message) if open => {
-                    let input = forms.get(form).map(|f| f.inputs[index]);
-                    if let Ok(input) = input {
-                        commands.entity(input).insert(FieldError(Some(message)));
-                    }
+            match (failure(&error, kind, hub_host(&hub)), forms.get(form)) {
+                (Failure::Field(index, message), Ok(form)) => {
+                    commands
+                        .entity(form.inputs[index])
+                        .insert(FieldError(Some(message)));
                 }
-                Failure::Field(_, message) | Failure::Toast(message) => {
+                (Failure::Field(_, message) | Failure::Toast(message), _) => {
                     show_toast(&mut commands, &message, ToastKind::Error);
                 }
             }
@@ -960,7 +949,7 @@ fn open_signed_in(
             .id(),
         commands
             .spawn(text_bundle(
-                &trf("account.signed_in_to", &[("host", &host_of(&file.hub))]),
+                &trf("account.signed_in_to", &[("host", &hub_host(&file.hub))]),
                 theme::font_m(),
                 theme::muted(),
                 font.clone(),
@@ -1201,13 +1190,6 @@ mod tests {
         ];
         without_copy_and_cut(&mut edits);
         assert_eq!(edits, [TextEdit::Insert("a".into()), TextEdit::SelectAll]);
-    }
-
-    #[test]
-    fn a_hub_is_named_by_its_host() {
-        assert_eq!(host_of("https://hub.rustcraft.dev"), "hub.rustcraft.dev");
-        assert_eq!(host_of("http://127.0.0.1:8080/"), "127.0.0.1:8080");
-        assert_eq!(host_of("hub.example"), "hub.example");
     }
 
     #[test]

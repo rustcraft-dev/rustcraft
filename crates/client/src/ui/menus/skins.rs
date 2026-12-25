@@ -17,7 +17,6 @@ use bevy::{
     prelude::*,
     render::render_resource::TextureFormat,
     ui::Selected,
-    ui_widgets::{observe, Activate},
     window::FileDragAndDrop,
 };
 use shared::players::skin::{PlayerSkin, BUILT_IN_SKINS};
@@ -25,7 +24,10 @@ use shared::players::PLAYER_HEIGHT;
 use shared::GameFolderPaths;
 
 use super::background::menu_background;
-use super::{follow_focus_with_hints, list_hint_bar, text, ListFocus, ListHints, MenuState};
+use super::{
+    back_row, follow_focus_with_hints, list_hint_bar, text, ListFocus, ListHints, MenuState,
+    BACK_HINT,
+};
 use crate::audio::{PlaySound, Sound};
 use crate::player::model::{skin_material, spawn_player_model};
 use crate::player::skin::{
@@ -35,7 +37,6 @@ use crate::player::skin::{
 use crate::ui::assets::FONT_PATH;
 use crate::ui::menus::{spawn_body_row, spawn_screen_content};
 use crate::ui::theme;
-use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::hints::Hint;
 use crate::ui::widgets::list::{spawn_list_card, spawn_scroll_list, CardSelected, WheelStep};
 use crate::ui::widgets::set_display;
@@ -99,11 +100,6 @@ pub struct SkinMessage;
 #[derive(Component, Default)]
 struct SkinsHints;
 
-const BACK_HINT: Hint = Hint {
-    keys: "Esc",
-    action: "Back",
-};
-
 impl ListHints for SkinsHints {
     const CARDS: &'static [Hint] = &[
         Hint {
@@ -162,7 +158,7 @@ fn skins_setup(
     let font: Handle<Font> = assets.load(FONT_PATH);
     let root = commands
         .spawn((
-            menu_background(&assets),
+            menu_background(),
             DespawnOnExit(MenuState::Skins),
             TabGroup::new(0),
         ))
@@ -263,18 +259,7 @@ fn skins_setup(
         ChildOf(pane),
     ));
 
-    commands.spawn((
-        Node::default(),
-        ChildOf(content),
-        children![(
-            button(tr("common.back"), ButtonVariant::Default, font.clone()),
-            observe(
-                |_: On<Activate>, mut menu_state: ResMut<NextState<MenuState>>| {
-                    menu_state.set(MenuState::Main);
-                }
-            ),
-        )],
-    ));
+    commands.spawn(back_row(content, &font));
     commands.spawn((list_hint_bar::<SkinsHints>(&assets), ChildOf(root)));
     commands.trigger(SkinsChanged { error: None });
 }

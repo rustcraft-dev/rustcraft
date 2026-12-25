@@ -14,6 +14,7 @@ use shared::players::{Inventory, Player};
 use shared::vehicles::flight::Way;
 use shared::vehicles::msg::{GantryWork, Plan, ShipMsg};
 
+use super::link::column;
 use super::shop::{carried, item_icon, text};
 use crate::i18n::{item_name, tr, tr_known, trf};
 use crate::input::data::GameAction;
@@ -108,10 +109,6 @@ struct PlanDetail;
 #[derive(Component)]
 pub struct WorkButton;
 
-/// The button that starts it with the maneuvering ring the plan lacks.
-#[derive(Component)]
-pub struct RingButton;
-
 /// A plan of the list.
 #[derive(Component)]
 pub struct PlanButton;
@@ -137,10 +134,8 @@ fn plan_name(name: &str) -> String {
 }
 
 fn ask_plans(mut screen: ResMut<GantryScreen>, mut client: Option<ResMut<RenetClient>>) {
-    if screen.asked.is_some() {
-        if let Some(at) = screen.asked.take() {
-            send(&mut client, &ShipMsg::OpenGantry { at });
-        }
+    if let Some(at) = screen.asked.take() {
+        send(&mut client, &ShipMsg::OpenGantry { at });
     }
 }
 
@@ -220,14 +215,6 @@ fn show_gantry(
     }
     for detail in &details {
         fill_detail(&mut commands, detail, &now, &materials, &font);
-    }
-}
-
-fn column(gap: f32) -> Node {
-    Node {
-        flex_direction: FlexDirection::Column,
-        row_gap: px(gap),
-        ..default()
     }
 }
 
@@ -406,13 +393,7 @@ fn fill_detail(
     show_flight(commands, detail, plan, font);
     let (frame, parts) = spawn_scroll_page(commands, theme::space_xs());
     commands.entity(frame).insert(ChildOf(detail));
-    let has = shown.carried.iter().copied().chain(std::iter::repeat(0));
-    for ((item, count), has) in plan.parts.iter().rev().zip(
-        has.take(plan.parts.len())
-            .collect::<Vec<_>>()
-            .into_iter()
-            .rev(),
-    ) {
+    for ((item, count), &has) in plan.parts.iter().zip(&shown.carried).rev() {
         // a gantry takes from the chests beside it too: what is carried is told, never refused
         let tint = if shown.free || has >= *count {
             theme::ok()
@@ -480,7 +461,6 @@ fn fill_detail(
         let label = tr("gantry.build_ring");
         let action = commands
             .spawn((
-                RingButton,
                 button(label, ButtonVariant::Primary, font.clone()),
                 ChildOf(foot),
                 observe(

@@ -12,13 +12,11 @@ use bevy::{
     ui_widgets::Activate,
 };
 use rustcraft_protocol::api::{CreateRealmRequest, MemberRole, Realm, RealmSettings};
-use shared::players::game_mode::GameMode;
-use shared::world::{hostiles::Difficulty, WorldPreset};
 use uuid::Uuid;
 
-use super::super::solo::dialogs::{spawn_world_choice, DIFFICULTIES, GAME_MODES, WORLD_TYPES};
+use super::super::solo::dialogs::{spawn_world_choices, NewWorldChoices};
 use super::super::text;
-use super::super::worlds::{parse_seed, EMPTY_WORLD_NAME};
+use super::super::worlds::{parse_seed, NewWorldOptions, EMPTY_WORLD_NAME};
 use super::hosted::{Answer, HostedBoard, HubCalls};
 use crate::account::hub::{hub_message, HubClient, HubError};
 use crate::account::Account;
@@ -93,30 +91,12 @@ struct CreateForm {
     busy: bool,
 }
 
-/// What the form of a new world has checked in its choices.
-#[derive(Component)]
-struct HostedChoices {
-    game_mode: GameMode,
-    difficulty: Difficulty,
-    preset: WorldPreset,
-}
-
-impl Default for HostedChoices {
-    fn default() -> Self {
-        Self {
-            game_mode: GAME_MODES[0].1,
-            difficulty: Difficulty::default(),
-            preset: WORLD_TYPES[0].1.clone(),
-        }
-    }
-}
-
 /// The settings of a new world, as the server's flags take their names: `--world-type` in
 /// kebab-case.
-fn settings_of(choices: &HostedChoices, seed: Option<u32>) -> RealmSettings {
+fn settings_of(choices: &NewWorldOptions, seed: Option<u32>) -> RealmSettings {
     RealmSettings {
         seed: seed.map(u64::from),
-        world_type: Some(choices.preset.name().replace('_', "-")),
+        world_type: Some(choices.generation.preset.name().replace('_', "-")),
         game_mode: Some(choices.game_mode.name().to_string()),
         difficulty: Some(choices.difficulty.name().to_string()),
     }
@@ -218,44 +198,11 @@ pub fn open_create_dialog(commands: &mut Commands, assets: &AssetServer, focus: 
     );
     let root = parts.root;
     if let Some(form) = parts.form {
-        spawn_world_choice(
+        spawn_world_choices(
             commands,
             (root, form),
-            (
-                tr("worlds.game_mode"),
-                &GAME_MODES.map(|(caption, _)| tr(caption)),
-                0,
-            ),
             &font,
-            |choices: &mut HostedChoices, index| choices.game_mode = GAME_MODES[index].1,
-        );
-        let normal = DIFFICULTIES
-            .iter()
-            .position(|&(_, difficulty)| difficulty == Difficulty::default())
-            .unwrap_or_default();
-        spawn_world_choice(
-            commands,
-            (root, form),
-            (
-                tr("worlds.difficulty"),
-                &DIFFICULTIES.map(|(caption, _)| tr(caption)),
-                normal,
-            ),
-            &font,
-            |choices: &mut HostedChoices, index| choices.difficulty = DIFFICULTIES[index].1,
-        );
-        spawn_world_choice(
-            commands,
-            (root, form),
-            (
-                tr("worlds.world_type"),
-                &WORLD_TYPES.map(|(caption, _)| tr(caption)),
-                0,
-            ),
-            &font,
-            |choices: &mut HostedChoices, index| {
-                choices.preset = WORLD_TYPES[index].1.clone();
-            },
+            |choices: &mut NewWorldChoices| &mut choices.0,
         );
     }
     commands
@@ -267,7 +214,7 @@ pub fn open_create_dialog(commands: &mut Commands, assets: &AssetServer, focus: 
                 seed: seed.input,
                 busy: false,
             },
-            HostedChoices::default(),
+            NewWorldChoices::default(),
         ))
         .observe(check_create_form)
         .observe(create_on_submit);
@@ -293,8 +240,7 @@ fn check_create_form(changed: On<FormChanged>, forms: Query<&CreateForm>, mut co
     let Ok(form) = forms.get(changed.entity) else {
         return;
     };
-    let [name, seed] = [0, 1].map(|i| changed.values.get(i).cloned().unwrap_or_default());
-    let (errors, submittable) = check_create(&name, &seed);
+    let (errors, submittable) = check_create(&changed.values[0], &changed.values[1]);
     let shown = errors
         .into_iter()
         .zip(&changed.touched)
@@ -311,7 +257,7 @@ fn check_create_form(changed: On<FormChanged>, forms: Query<&CreateForm>, mut co
 /// Asks the hub to create the world of the form.
 fn create_on_submit(
     submit: On<DialogSubmit>,
-    mut forms: Query<(&mut CreateForm, &HostedChoices)>,
+    mut forms: Query<(&mut CreateForm, &NewWorldChoices)>,
     texts: Query<&EditableText>,
     account: Res<Account>,
     mut calls: Query<&mut HubCalls>,
@@ -327,7 +273,7 @@ fn create_on_submit(
     }
     let request = CreateRealmRequest {
         name: name.trim().to_string(),
-        settings: settings_of(choices, parse_seed(&seed).ok().flatten()),
+        settings: settings_of(&choices.0, parse_seed(&seed).ok().flatten()),
     };
     form.busy = true;
     apply_form_check(&mut commands, form_root, vec![None, None], false);
@@ -972,7 +918,11 @@ pub fn open_delete_dialog(
 
 #[cfg(test)]
 mod tests {
+    use shared::players::game_mode::GameMode;
+    use shared::world::{hostiles::Difficulty, WorldGenSettings, WorldPreset};
+
     use super::*;
+    use crate::ui::menus::solo::dialogs::{DIFFICULTIES, GAME_MODES, WORLD_TYPES};
     use crate::ui::menus::worlds::INVALID_SEED;
 
     /// The hub's copy of the world settings a hosted world may have.
@@ -982,7 +932,7 @@ mod tests {
 
     #[test]
     fn the_settings_the_form_offers_are_those_the_hub_allows() {
-        let names = |choices: Vec<HostedChoices>| -> Vec<RealmSettings> {
+        let names = |choices: Vec<NewWorldOptions>| -> Vec<RealmSettings> {
             choices
                 .iter()
                 .map(|choices| settings_of(choices, None))
@@ -991,8 +941,11 @@ mod tests {
         let world_types: Vec<String> = names(
             WORLD_TYPES
                 .iter()
-                .map(|(_, preset)| HostedChoices {
-                    preset: preset.clone(),
+                .map(|(_, preset)| NewWorldOptions {
+                    generation: WorldGenSettings {
+                        preset: preset.clone(),
+                        ..default()
+                    },
                     ..default()
                 })
                 .collect(),
@@ -1004,7 +957,7 @@ mod tests {
         let game_modes: Vec<String> = names(
             GAME_MODES
                 .iter()
-                .map(|&(_, game_mode)| HostedChoices {
+                .map(|&(_, game_mode)| NewWorldOptions {
                     game_mode,
                     ..default()
                 })
@@ -1017,7 +970,7 @@ mod tests {
         let difficulties: Vec<String> = names(
             DIFFICULTIES
                 .iter()
-                .map(|&(_, difficulty)| HostedChoices {
+                .map(|&(_, difficulty)| NewWorldOptions {
                     difficulty,
                     ..default()
                 })
@@ -1031,10 +984,14 @@ mod tests {
 
     #[test]
     fn a_new_world_is_sent_with_its_seed_and_its_choices() {
-        let choices = HostedChoices {
+        let choices = NewWorldOptions {
             game_mode: GameMode::Creative,
             difficulty: Difficulty::Hard,
-            preset: WorldPreset::LargeBiomes,
+            generation: WorldGenSettings {
+                preset: WorldPreset::LargeBiomes,
+                ..default()
+            },
+            ..default()
         };
         assert_eq!(
             settings_of(&choices, Some(42)),

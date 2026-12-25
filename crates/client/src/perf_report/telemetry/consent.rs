@@ -84,10 +84,7 @@ fn load(paths: &GameFolderPaths, _: bool) -> Consent {
 
 /// The account logged in, as `telemetry.json` names it.
 pub fn account_id(account: &Account) -> Option<String> {
-    match account {
-        Account::LoggedIn(file) => Some(file.account.to_string()),
-        Account::LoggedOut => None,
-    }
+    account.file().map(|file| file.account.to_string())
 }
 
 impl TelemetryConsent {

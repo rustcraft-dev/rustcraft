@@ -6,6 +6,7 @@
 //! The levels of the players the server sends (`PlayerLevels`) show before their names, on the
 //! name plates and in the group panel.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use accesskit::{NodeId, Role};
@@ -18,6 +19,7 @@ use bevy::{
 use rustcraft_protocol::progression::LevelProgress;
 use shared::messages::{GameBestView, PlayerId, ProfileView, RecordView};
 
+use crate::friends::presence::game_name;
 use crate::i18n::{tr, trf};
 use crate::input::data::GameAction;
 use crate::input::keyboard::is_action_just_pressed;
@@ -30,6 +32,7 @@ use crate::ui::hud::round_intro::{EMBER, FROST, GOLD};
 use crate::ui::hud::waiting_room::with_escape;
 use crate::ui::hud::waiting_room::WaitingRoomCommand;
 use crate::ui::hud::UIMode;
+use crate::ui::menus::shop::text;
 use crate::ui::menus::{modal_root, spawn_panel};
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
@@ -42,7 +45,7 @@ use crate::ui::widgets::tabs::{spawn_tabs, TabButton, TabChange, Tabs, TabsOnArr
 pub const LEVEL_MARK: &str = "♦";
 
 /// `/profile`: the server answers with the profile of the player.
-pub const PROFILE_COMMAND: WaitingRoomCommand = WaitingRoomCommand("profile");
+pub const PROFILE_COMMAND: WaitingRoomCommand = WaitingRoomCommand(Cow::Borrowed("profile"));
 
 pub const PROFILE_TITLE: &str = "profile.title";
 
@@ -83,11 +86,6 @@ pub struct Profile(pub Option<ProfileView>);
 /// A level as it shows before a name: `♦7`.
 pub fn level_label(level: u32) -> String {
     format!("{LEVEL_MARK}{level}")
-}
-
-/// The name of a game, for the records.
-pub fn game_name(game: &str) -> String {
-    tr(&format!("{game}.name")).to_string()
 }
 
 /// A record as it reads: a time `1:05.3`, `50 points`, `7 wins`.
@@ -211,15 +209,6 @@ fn show_profile(
     for (panel, shown) in &panels {
         fill(&mut commands, panel, shown.tab, view, &assets);
     }
-}
-
-fn text(content: impl Into<String>, size: f32, color: Color, font: &Handle<Font>) -> impl Bundle {
-    (
-        Text::new(content),
-        crate::ui::fonts::reading_font(font, size),
-        TextColor(color),
-        Pickable::IGNORE,
-    )
 }
 
 /// The screen, on the tab `tab`, for what plays now, `active`.

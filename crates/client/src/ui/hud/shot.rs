@@ -11,7 +11,6 @@ use crate::input::touch::ActiveInput;
 use crate::state::{GameState, KeyMap};
 use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::round_intro::GOLD;
-use crate::ui::menus::settings::controls::key_label;
 use crate::ui::theme;
 use crate::visibility::shown_if;
 
@@ -99,7 +98,6 @@ pub fn spawn_shot_bands(mut commands: Commands, assets: Res<AssetServer>) {
 
 /// Shows the bands while a shot plays, sliding them in, with its line and the key that skips
 /// it.
-#[allow(clippy::type_complexity)]
 pub fn draw_shot_bands(
     shot: Res<Shot>,
     (key_map, active): (Res<KeyMap>, Option<Res<ActiveInput>>),
@@ -139,10 +137,8 @@ pub fn draw_shot_bands(
         tr("touch.jump").to_string()
     } else {
         key_map
-            .map
-            .get(&GameAction::Jump)
-            .and_then(|keys| keys.first())
-            .map_or_else(|| "?".to_string(), |&key| key_label(key))
+            .first_key(GameAction::Jump)
+            .unwrap_or_else(|| "?".to_string())
     };
     let hint = trf("shot.skip", &[("key", &key)]);
     for mut text in &mut skip {

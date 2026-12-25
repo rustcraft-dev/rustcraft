@@ -887,6 +887,7 @@
     "connect.network.unreachable": "Không kết nối được dịch vụ tài khoản rustcraft tại {host}. Kiểm tra kết nối, rồi thử lại.",
     "connect.network.updating": "Máy chủ chính thức đang khởi động lại với phiên bản mới. Thử lại sau một lát.",
     "connect.network_failed": "Không vào được máy chủ chính thức",
+    "connect.no_answer": "{ip} không trả lời. Kiểm tra xem máy chủ có đang chạy và cổng của nó có mở không, rồi thử lại.",
     "connect.no_network": "Không mở được kết nối mạng: {reason}",
     "connect.no_world": "Chưa chọn thế giới nào",
     "connect.open_timeout": "Thế giới không trả lời khi đang mở. Thử lại sau một lát.",

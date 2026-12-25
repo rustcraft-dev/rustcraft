@@ -10,6 +10,8 @@
 //! panel leaves the focus where it is, so that the chat open stays open with its text. The pause
 //! menu has Ready and Back to lobby too.
 
+use std::borrow::Cow;
+
 use bevy::input_focus::{tab_navigation::TabIndex, AcquireFocus};
 use bevy::prelude::*;
 use bevy::ui_widgets::{observe, Activate};
@@ -43,21 +45,18 @@ pub struct WaitingRoom(pub Option<WaitingRoomView>);
 
 /// A command of the waiting room for the server, without its `/`: `start` or `lobby`. Sent as a
 /// line of the chat by `send_waiting_room_commands`.
-#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
-pub struct WaitingRoomCommand(pub &'static str);
+#[derive(Message, Debug, Clone, PartialEq, Eq)]
+pub struct WaitingRoomCommand(pub Cow<'static, str>);
 
 /// `/start`: the player says it is ready, or no longer is.
-pub const READY_COMMAND: WaitingRoomCommand = WaitingRoomCommand("start");
+pub const READY_COMMAND: WaitingRoomCommand = WaitingRoomCommand(Cow::Borrowed("start"));
 /// `/lobby`: back to the lobby.
-pub const LOBBY_COMMAND: WaitingRoomCommand = WaitingRoomCommand("lobby");
+pub const LOBBY_COMMAND: WaitingRoomCommand = WaitingRoomCommand(Cow::Borrowed("lobby"));
 
 /// `/option <id>`: the option of the rules `id` takes its next value, for everyone in the room.
-#[derive(Message, Debug, Clone, PartialEq, Eq)]
-pub struct WaitingRoomOption(pub String);
-
-/// The button of an option of the rules, by its id.
-#[derive(Component, Clone, PartialEq, Eq, Debug)]
-pub struct WaitingOptionButton(pub String);
+fn option_command(id: &str) -> WaitingRoomCommand {
+    WaitingRoomCommand(format!("option {id}").into())
+}
 
 /// The column at the right of the screen that holds the panel, spawned with the HUD; its
 /// children are drawn again each time the room changes.
@@ -65,7 +64,7 @@ pub struct WaitingOptionButton(pub String);
 pub struct WaitingRoomRoot;
 
 /// A button of the panel, and the command it runs.
-#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Component, Clone, PartialEq, Eq, Debug)]
 pub struct WaitingRoomButton(pub WaitingRoomCommand);
 
 /// Forgets the room of an earlier session.
@@ -273,8 +272,8 @@ pub fn draw_waiting_room(
                         ButtonVariant::Default,
                         font.clone(),
                     ),
-                    WaitingOptionButton(option.id.clone()),
-                    observe(act_on_option_button),
+                    WaitingRoomButton(option_command(&option.id)),
+                    observe(act_on_waiting_room_button),
                     ChildOf(row),
                 ))
                 // as the other buttons, a click does not focus it
@@ -308,17 +307,7 @@ fn act_on_waiting_room_button(
     mut commands: MessageWriter<WaitingRoomCommand>,
 ) {
     if let Ok(button) = buttons.get(event.entity) {
-        commands.write(button.0);
-    }
-}
-
-fn act_on_option_button(
-    event: On<Activate>,
-    buttons: Query<&WaitingOptionButton>,
-    mut options: MessageWriter<WaitingRoomOption>,
-) {
-    if let Ok(button) = buttons.get(event.entity) {
-        options.write(WaitingRoomOption(button.0.clone()));
+        commands.write(button.0.clone());
     }
 }
 
@@ -343,7 +332,7 @@ pub fn cycle_options_with_the_keys(
     key_map: Res<KeyMap>,
     ui_mode: Res<UIMode>,
     room: Res<WaitingRoom>,
-    mut options: MessageWriter<WaitingRoomOption>,
+    mut commands: MessageWriter<WaitingRoomCommand>,
 ) {
     let Some(room) = &room.0 else {
         return;
@@ -353,7 +342,7 @@ pub fn cycle_options_with_the_keys(
     }
     for (option, action) in room.options.iter().zip(ROOM_OPTIONS) {
         if is_action_just_pressed(action, &keys, &key_map) {
-            options.write(WaitingRoomOption(option.id.clone()));
+            commands.write(option_command(&option.id));
         }
     }
 }
@@ -383,18 +372,6 @@ pub fn send_waiting_room_commands(
     for command in commands.read() {
         client.send_game_message(ClientToServerMessage::ChatMessage(ChatMessageRequest {
             content: format!("/{}", command.0),
-        }));
-    }
-}
-
-/// Sends the options clicked in the waiting room to the server, as lines of the chat.
-pub fn send_waiting_room_options(
-    mut options: MessageReader<WaitingRoomOption>,
-    mut client: ResMut<RenetClient>,
-) {
-    for option in options.read() {
-        client.send_game_message(ClientToServerMessage::ChatMessage(ChatMessageRequest {
-            content: format!("/option {}", option.0),
         }));
     }
 }
@@ -459,7 +436,6 @@ mod tests {
             .insert_resource(key_map())
             .insert_resource(UIMode::Closed)
             .add_message::<WaitingRoomCommand>()
-            .add_message::<WaitingRoomOption>()
             .add_systems(Startup, spawn_waiting_room)
             .add_systems(
                 Update,
@@ -536,24 +512,19 @@ mod tests {
         cursor: &mut MessageCursor<WaitingRoomCommand>,
     ) -> Vec<WaitingRoomCommand> {
         let messages = app.world().resource::<Messages<WaitingRoomCommand>>();
-        cursor.read(messages).copied().collect()
+        cursor.read(messages).cloned().collect()
     }
 
     #[test]
     fn the_key_says_ready_during_gameplay_only() {
         let mut app = app();
         let mut cursor = MessageCursor::default();
-        let mut press = |app: &mut App| {
-            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
-            keys.release(KeyCode::KeyG);
-            keys.clear();
-            keys.press(KeyCode::KeyG);
-            app.update();
-            written(app, &mut cursor)
-        };
-        assert_eq!(press(&mut app), [READY_COMMAND]);
+        assert_eq!(
+            press_key(&mut app, KeyCode::KeyG, &mut cursor),
+            [READY_COMMAND]
+        );
         app.insert_resource(UIMode::Typing);
-        assert!(press(&mut app).is_empty());
+        assert!(press_key(&mut app, KeyCode::KeyG, &mut cursor).is_empty());
     }
 
     /// Presses `key` for a frame: the commands it wrote.
@@ -606,80 +577,46 @@ mod tests {
         let buttons: Vec<(Entity, WaitingRoomButton)> = world
             .query::<(Entity, &WaitingRoomButton)>()
             .iter(world)
-            .map(|(entity, button)| (entity, *button))
+            .map(|(entity, button)| (entity, button.clone()))
             .collect();
-        assert_eq!(buttons.len(), 2);
+        for command in [
+            READY_COMMAND,
+            LOBBY_COMMAND,
+            option_command("match"),
+            option_command("length"),
+        ] {
+            let found = buttons.iter().filter(|(_, button)| button.0 == command);
+            assert_eq!(found.count(), 1, "{command:?}");
+        }
         let mut cursor = MessageCursor::default();
         for (entity, button) in buttons {
             app.world_mut().trigger(Activate { entity });
             assert_eq!(written(&app, &mut cursor), [button.0]);
-            // neither takes the focus of a click
+            // none takes the focus of a click
             assert!(app.world().get::<TabIndex>(entity).is_none());
         }
-    }
-
-    #[test]
-    fn a_click_on_an_option_asks_for_its_next_value() {
-        let mut app = app();
-        app.insert_resource(WaitingRoom(Some(room(false, None))));
-        app.update();
-        let world = app.world_mut();
-        let buttons: Vec<(Entity, WaitingOptionButton)> = world
-            .query::<(Entity, &WaitingOptionButton)>()
-            .iter(world)
-            .map(|(entity, button)| (entity, button.clone()))
-            .collect();
-        let ids: Vec<&str> = buttons
-            .iter()
-            .map(|(_, button)| button.0.as_str())
-            .collect();
-        assert_eq!(ids, ["match", "length"]);
-        let mut cursor = MessageCursor::default();
-        for (entity, button) in buttons {
-            app.world_mut().trigger(Activate { entity });
-            let messages = app.world().resource::<Messages<WaitingRoomOption>>();
-            let written: Vec<_> = cursor.read(messages).cloned().collect();
-            assert_eq!(written, [WaitingRoomOption(button.0)]);
-            assert!(app.world().get::<TabIndex>(entity).is_none());
-        }
-    }
-
-    /// The options written since `cursor` last read them.
-    fn options_written(
-        app: &App,
-        cursor: &mut MessageCursor<WaitingRoomOption>,
-    ) -> Vec<WaitingRoomOption> {
-        let messages = app.world().resource::<Messages<WaitingRoomOption>>();
-        cursor.read(messages).cloned().collect()
     }
 
     #[test]
     fn the_keys_of_the_options_ask_for_their_next_value_during_gameplay_only() {
         let mut app = app();
-        let mut commands = MessageCursor::default();
         let mut cursor = MessageCursor::default();
         // no room, no option
-        press_key(&mut app, KeyCode::KeyY, &mut commands);
-        assert!(options_written(&app, &mut cursor).is_empty());
+        assert!(press_key(&mut app, KeyCode::KeyY, &mut cursor).is_empty());
         app.insert_resource(WaitingRoom(Some(room(false, None))));
-        press_key(&mut app, KeyCode::KeyY, &mut commands);
         assert_eq!(
-            options_written(&app, &mut cursor),
-            [WaitingRoomOption("match".to_string())]
+            press_key(&mut app, KeyCode::KeyY, &mut cursor),
+            [option_command("match")]
         );
-        press_key(&mut app, KeyCode::KeyU, &mut commands);
         assert_eq!(
-            options_written(&app, &mut cursor),
-            [WaitingRoomOption("length".to_string())]
+            press_key(&mut app, KeyCode::KeyU, &mut cursor),
+            [option_command("length")]
         );
         // the chat has the focus: the letters are typed, not keys
         app.insert_resource(UIMode::Typing);
-        press_key(&mut app, KeyCode::KeyY, &mut commands);
-        assert!(options_written(&app, &mut cursor).is_empty());
+        assert!(press_key(&mut app, KeyCode::KeyY, &mut cursor).is_empty());
         app.insert_resource(UIMode::Opened);
-        press_key(&mut app, KeyCode::KeyU, &mut commands);
-        assert!(options_written(&app, &mut cursor).is_empty());
-        assert!(written(&app, &mut commands).is_empty());
+        assert!(press_key(&mut app, KeyCode::KeyU, &mut cursor).is_empty());
     }
 
     #[test]
@@ -691,7 +628,7 @@ mod tests {
         app.update();
         let world = app.world_mut();
         let button = world
-            .query_filtered::<Entity, With<WaitingOptionButton>>()
+            .query_filtered::<Entity, With<WaitingRoomButton>>()
             .iter(world)
             .next()
             .unwrap();

@@ -199,13 +199,8 @@ mod tests {
     use shared::players::constants::ROCKET_FUEL_MS;
 
     #[test]
-    fn the_label_gives_the_fuel_left() {
-        assert_eq!(fuel_label(100), "Rocket fuel: 100%");
-        assert_eq!(fuel_label(0), "Rocket fuel: 0%");
-    }
-
-    #[test]
     fn the_gauge_shows_while_thrusting_and_until_the_fuel_is_back() {
+        assert!(!fuel_label(50).contains('{'));
         assert_eq!(shown(&Footwork::default(), true), (false, 100));
         let thrusting = Footwork {
             rocketing: true,

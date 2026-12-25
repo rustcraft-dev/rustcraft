@@ -111,9 +111,9 @@ pub(crate) const DIFFICULTIES: [(&str, Difficulty); 4] = [
     ("worlds.difficulty.hard", Difficulty::Hard),
 ];
 
-/// What is checked in the controls of the New world dialog, on its root.
+/// What is checked in the controls of the form of a new world, on the root of its dialog.
 #[derive(Component, Default)]
-struct NewWorldChoices(NewWorldOptions);
+pub(crate) struct NewWorldChoices(pub(crate) NewWorldOptions);
 
 /// The width of the labels of the choices, beside their controls: above them, the dialog would be
 /// taller than the smallest window (`MIN_LOGICAL_HEIGHT`).
@@ -174,6 +174,55 @@ pub(crate) fn spawn_world_choice<C: Component<Mutability = Mutable>>(
             if let Ok(mut choices) = choices.get_mut(root) {
                 choose(&mut choices, change.index);
             }
+        },
+    );
+}
+
+/// Spawns under `form` the game mode, the difficulty and the world type of a new world, kept in
+/// the `options` of the component `C` of `root`, its defaults checked.
+pub(crate) fn spawn_world_choices<C: Component<Mutability = Mutable>>(
+    commands: &mut Commands,
+    (root, form): (Entity, Entity),
+    font: &Handle<Font>,
+    options: fn(&mut C) -> &mut NewWorldOptions,
+) {
+    spawn_world_choice(
+        commands,
+        (root, form),
+        (
+            tr("worlds.game_mode"),
+            &GAME_MODES.map(|(caption, _)| tr(caption)),
+            0,
+        ),
+        font,
+        move |choices: &mut C, index| options(choices).game_mode = GAME_MODES[index].1,
+    );
+    let normal = DIFFICULTIES
+        .iter()
+        .position(|&(_, difficulty)| difficulty == Difficulty::default())
+        .unwrap_or_default();
+    spawn_world_choice(
+        commands,
+        (root, form),
+        (
+            tr("worlds.difficulty"),
+            &DIFFICULTIES.map(|(caption, _)| tr(caption)),
+            normal,
+        ),
+        font,
+        move |choices: &mut C, index| options(choices).difficulty = DIFFICULTIES[index].1,
+    );
+    spawn_world_choice(
+        commands,
+        (root, form),
+        (
+            tr("worlds.world_type"),
+            &WORLD_TYPES.map(|(caption, _)| tr(caption)),
+            0,
+        ),
+        font,
+        move |choices: &mut C, index| {
+            options(choices).generation.preset = WORLD_TYPES[index].1.clone();
         },
     );
 }
@@ -279,44 +328,11 @@ pub fn open_new_world_dialog(
     );
     let root = parts.root;
     if let Some(form) = parts.form {
-        spawn_world_choice(
+        spawn_world_choices(
             commands,
             (root, form),
-            (
-                tr("worlds.game_mode"),
-                &GAME_MODES.map(|(caption, _)| tr(caption)),
-                0,
-            ),
             &font,
-            |choices: &mut NewWorldChoices, index| choices.0.game_mode = GAME_MODES[index].1,
-        );
-        let normal = DIFFICULTIES
-            .iter()
-            .position(|&(_, difficulty)| difficulty == Difficulty::default())
-            .unwrap_or_default();
-        spawn_world_choice(
-            commands,
-            (root, form),
-            (
-                tr("worlds.difficulty"),
-                &DIFFICULTIES.map(|(caption, _)| tr(caption)),
-                normal,
-            ),
-            &font,
-            |choices: &mut NewWorldChoices, index| choices.0.difficulty = DIFFICULTIES[index].1,
-        );
-        spawn_world_choice(
-            commands,
-            (root, form),
-            (
-                tr("worlds.world_type"),
-                &WORLD_TYPES.map(|(caption, _)| tr(caption)),
-                0,
-            ),
-            &font,
-            |choices: &mut NewWorldChoices, index| {
-                choices.0.generation.preset = WORLD_TYPES[index].1.clone();
-            },
+            |choices: &mut NewWorldChoices| &mut choices.0,
         );
     }
     commands

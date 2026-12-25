@@ -218,11 +218,7 @@ impl Catalog {
     /// there, and its rules, those of the modules off turned off.
     pub fn manifest_of(&self, experience: &ExperiencePreset) -> WorldManifest {
         let features = ActiveFeatures::from_experience(experience, &self.discovered);
-        let mut rules = WorldRules::default();
-        if let Err(err) = experience.apply_rule_overrides(&mut rules) {
-            bevy::log::warn!("{err}");
-        }
-        features.apply_module_gates_to_rules(&mut rules);
+        let rules = self.preset_rules(&features);
         features.to_manifest(rules)
     }
 

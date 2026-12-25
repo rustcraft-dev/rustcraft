@@ -8,6 +8,7 @@ use shared::players::progress::{Achievement, Stats};
 
 use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::progress::PlayerProgress;
+use crate::ui::menus::shop::text;
 use crate::ui::theme;
 use crate::ui::widgets::list::{card_words, spawn_list_card, spawn_scroll_list, WheelStep};
 use crate::ui::widgets::slot::ICON_SIZE;
@@ -54,15 +55,6 @@ pub fn progress_screen_plugin(app: &mut App) {
             .run_if(resource_changed::<PlayerProgress>)
             .run_if(any_with_component::<ProgressRoot>),
     );
-}
-
-fn text(content: impl Into<String>, size: f32, color: Color, font: &Handle<Font>) -> impl Bundle {
-    (
-        Text::new(content),
-        crate::ui::fonts::reading_font(font, size),
-        TextColor(color),
-        Pickable::IGNORE,
-    )
 }
 
 /// Spawns the progress under `parent`, which it fills: its two tabs, on the achievements.

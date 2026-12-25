@@ -146,7 +146,6 @@ fn spawn_dial(panel: &mut ChildSpawnerCommands) {
         position_type: PositionType::Absolute,
         width: px(width),
         height: px(height),
-        left: px((DIAL - width) / 2.0),
         ..default()
     };
     panel
@@ -173,12 +172,9 @@ fn spawn_dial(panel: &mut ChildSpawnerCommands) {
             ] {
                 dial.spawn((
                     Node {
-                        position_type: PositionType::Absolute,
-                        width: px(width),
-                        height: px(height),
                         top: px(top),
                         left: px(left),
-                        ..default()
+                        ..fill(width, height)
                     },
                     BackgroundColor(theme::muted()),
                     Pickable::IGNORE,
@@ -198,12 +194,7 @@ fn spawn_dial(panel: &mut ChildSpawnerCommands) {
             // the needle, from the rim where the wind comes from to the middle
             dial.spawn((
                 WindNeedle,
-                Node {
-                    position_type: PositionType::Absolute,
-                    width: px(DIAL - 4.0),
-                    height: px(DIAL - 4.0),
-                    ..default()
-                },
+                fill(DIAL - 4.0, DIAL - 4.0),
                 UiTransform::IDENTITY,
                 Pickable::IGNORE,
             ))
@@ -335,7 +326,6 @@ fn place(node: &mut Mut<Node>, wide: f32, hotbar: f32, touch: Option<f32>) {
 }
 
 /// Shows the rose to who is at the helm of a boat with sails, and reads the wind into it.
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_wind_rose(
     player: Query<&Player, With<CurrentPlayerMarker>>,
     (world, wind): (Res<ClientWorldMap>, Res<SeaWind>),

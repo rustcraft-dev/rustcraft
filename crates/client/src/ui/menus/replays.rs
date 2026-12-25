@@ -5,12 +5,12 @@
 use bevy::{
     input_focus::{tab_navigation::TabGroup, AutoFocus},
     prelude::*,
-    ui_widgets::{observe, Activate},
+    ui_widgets::Activate,
 };
 use shared::GameFolderPaths;
 
 use super::background::menu_background;
-use super::{text, MenuState};
+use super::{back_row, text, MenuState};
 use crate::i18n::{tr, tr_lang, trf};
 use crate::network::session::SessionEnd;
 use crate::replay::file::{list, FileError, SavedReplay};
@@ -69,7 +69,7 @@ fn replays_setup(paths: Res<GameFolderPaths>, assets: Res<AssetServer>, mut comm
     commands.remove_resource::<SessionEnd>();
     let root = commands
         .spawn((
-            menu_background(&assets),
+            menu_background(),
             DespawnOnExit(MenuState::Replays),
             TabGroup::new(0),
             Name::new("Replays"),
@@ -130,18 +130,7 @@ fn replays_setup(paths: Res<GameFolderPaths>, assets: Res<AssetServer>, mut comm
             }
         }
     }
-    commands.spawn((
-        Node::default(),
-        ChildOf(content),
-        children![(
-            button(tr("common.back"), ButtonVariant::Default, font.clone()),
-            observe(
-                |_: On<Activate>, mut menu_state: ResMut<NextState<MenuState>>| {
-                    menu_state.set(MenuState::Main);
-                }
-            ),
-        )],
-    ));
+    commands.spawn(back_row(content, &font));
 }
 
 /// Watches the replay of the button activated: read again from its file, which may have gone.

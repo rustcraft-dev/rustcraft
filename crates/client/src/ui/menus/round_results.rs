@@ -47,9 +47,10 @@ use crate::ui::theme;
 use crate::ui::widgets::button::{button, set_label, ButtonVariant};
 use crate::ui::widgets::focus::{keep_focus_inside, release_focus, ArrowNav};
 use crate::ui::widgets::progress::{progress_bar_filled, ProgressBar};
+use std::borrow::Cow;
 
 /// `/again`: the player chooses to play again, or no longer does.
-pub const AGAIN_COMMAND: WaitingRoomCommand = WaitingRoomCommand("again");
+pub const AGAIN_COMMAND: WaitingRoomCommand = WaitingRoomCommand(Cow::Borrowed("again"));
 
 /// The mark of a choice made: a character of the pixel font.
 const CHOSEN_MARK: &str = "√";
@@ -75,7 +76,7 @@ pub struct RoundResultsRoot;
 pub struct ShardsText;
 #[derive(Component)]
 pub struct NextText;
-#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Component, Clone, PartialEq, Eq, Debug)]
 pub struct ResultsButton(pub WaitingRoomCommand);
 
 /// The section of the experience of the round, filled once the hub's progress came.
@@ -615,7 +616,7 @@ fn act_on_results_button(
     mut commands: MessageWriter<WaitingRoomCommand>,
 ) {
     if let Ok(button) = buttons.get(event.entity) {
-        commands.write(button.0);
+        commands.write(button.0.clone());
     }
 }
 
@@ -865,7 +866,7 @@ pub(crate) mod tests {
             keys.press(KeyCode::KeyG);
             app.update();
             let messages = app.world().resource::<Messages<WaitingRoomCommand>>();
-            cursor.read(messages).copied().collect::<Vec<_>>()
+            cursor.read(messages).cloned().collect::<Vec<_>>()
         };
         // no results
         assert!(press(&mut app).is_empty());
@@ -892,14 +893,14 @@ pub(crate) mod tests {
         let mut buttons: Vec<(Entity, ResultsButton)> = world
             .query::<(Entity, &ResultsButton)>()
             .iter(world)
-            .map(|(entity, button)| (entity, *button))
+            .map(|(entity, button)| (entity, button.clone()))
             .collect();
         // a query goes through its archetypes in no set order
-        buttons.sort_by_key(|(_, button)| button.0 .0);
+        buttons.sort_by_key(|(_, button)| button.0 .0.clone());
         assert_eq!(
             buttons
                 .iter()
-                .map(|(_, button)| button.0)
+                .map(|(_, button)| button.0.clone())
                 .collect::<Vec<_>>(),
             [AGAIN_COMMAND, LOBBY_COMMAND]
         );
@@ -908,7 +909,7 @@ pub(crate) mod tests {
             app.world_mut().trigger(Activate { entity });
             let messages = app.world().resource::<Messages<WaitingRoomCommand>>();
             assert_eq!(
-                cursor.read(messages).copied().collect::<Vec<_>>(),
+                cursor.read(messages).cloned().collect::<Vec<_>>(),
                 [button.0]
             );
         }

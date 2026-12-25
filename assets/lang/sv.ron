@@ -894,6 +894,7 @@
     "connect.network.unreachable": "Kan inte nå rustcrafts kontotjänst på {host}. Kontrollera din anslutning och försök sedan igen.",
     "connect.network.updating": "Den officiella servern startar om på en ny version. Försök igen om en stund.",
     "connect.network_failed": "Kan inte gå med på den officiella servern",
+    "connect.no_answer": "Inget svar från {ip}. Kontrollera att servern är igång och att dess port är öppen, och försök sedan igen.",
     "connect.no_network": "Kunde inte öppna en nätverksanslutning: {reason}",
     "connect.no_world": "Ingen värld valdes",
     "connect.open_timeout": "Världen svarade inte när den öppnades. Försök igen om en stund.",

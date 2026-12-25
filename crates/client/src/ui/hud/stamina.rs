@@ -138,13 +138,8 @@ mod tests {
     use shared::players::ice_axes::Cling;
 
     #[test]
-    fn the_label_gives_the_stamina_left() {
-        assert_eq!(stamina_label(100), "Climbing stamina: 100%");
-        assert_eq!(stamina_label(0), "Climbing stamina: 0%");
-    }
-
-    #[test]
     fn the_gauge_shows_while_climbing_and_until_the_stamina_is_back() {
+        assert!(!stamina_label(50).contains('{'));
         assert_eq!(shown(&Footwork::default()), (false, 100));
         let cling = Some(Cling {
             wall: Vec3::NEG_Z,

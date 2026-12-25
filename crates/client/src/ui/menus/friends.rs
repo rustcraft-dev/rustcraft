@@ -24,7 +24,7 @@ use bevy::{
     input_focus::{tab_navigation::TabIndex, AutoFocus, FocusCause, FocusedInput, InputFocus},
     prelude::*,
     text::EditableText,
-    ui::{InteractionDisabled, Selected},
+    ui::Selected,
     ui_widgets::{observe, Activate},
 };
 use rustcraft_protocol::api::ErrorCode;
@@ -212,7 +212,6 @@ struct ActButton {
     label: String,
     act: Act,
     variant: ButtonVariant,
-    enabled: bool,
 }
 
 impl ActButton {
@@ -221,7 +220,6 @@ impl ActButton {
             label: tr(key).to_string(),
             act,
             variant: ButtonVariant::Default,
-            enabled: true,
         }
     }
 
@@ -373,10 +371,6 @@ impl Paint<'_, '_> {
         }
     }
 }
-
-/// The field of a friend's name.
-#[derive(Component)]
-pub struct AddFriendField;
 
 /// The foot of the drawer in a world of the player's own: what opens it to friends.
 #[derive(Component)]
@@ -554,7 +548,6 @@ fn open_panel(
     keep_focus_inside(&mut commands, root, Some(tabs));
 }
 
-/// Closes the drawer of the friends.
 fn close_panel(
     _: On<CloseFriendsPanel>,
     roots: Query<Entity, With<FriendsRoot>>,
@@ -737,7 +730,7 @@ fn build_board(
         });
     commands
         .entity(field.input)
-        .insert((AddFriendField, Keyboard::Name))
+        .insert(Keyboard::Name)
         .observe(|submit: On<Submit>, mut adding: Adding| {
             adding.send(submit.entity, &submit.value);
         })
@@ -1041,7 +1034,6 @@ fn show_hosting(
     }
 }
 
-/// Shows the tab chosen.
 fn choose_tab(change: On<TabChange>, mut boards: Query<&mut Board>) {
     for mut board in &mut boards {
         if board.parts.tabs == change.entity {
@@ -2068,9 +2060,6 @@ fn spawn_act_button(
         ActOrder(order),
         ChildOf(parent),
     ));
-    if !button.enabled {
-        commands.entity(entity).insert(InteractionDisabled);
-    }
     entity
 }
 
@@ -2186,8 +2175,8 @@ fn show_facts(commands: &mut Commands, facts: Entity, model: &MoreModel, font: &
     }
 }
 
-/// Shows the labels of `new` on the buttons `buttons` of `old`, which do the same, and whether
-/// they can be pressed; `renamed` is their item under its new name.
+/// Shows the labels of `new` on the buttons `buttons` of `old`, which do the same; `renamed` is
+/// their item under its new name.
 fn relabel(
     commands: &mut Commands,
     buttons: &[Entity],
@@ -2197,13 +2186,6 @@ fn relabel(
     for ((before, after), &button) in old.iter().zip(new).zip(buttons) {
         if before.label != after.label {
             commands.entity(button).queue(set_label(&after.label));
-        }
-        if before.enabled != after.enabled {
-            if after.enabled {
-                commands.entity(button).remove::<InteractionDisabled>();
-            } else {
-                commands.entity(button).insert(InteractionDisabled);
-            }
         }
         if let Some((item, name)) = renamed {
             commands
@@ -2247,15 +2229,7 @@ fn label_tabs(
             let Ok(TabButton(index)) = tabs.get(tab) else {
                 continue;
             };
-            let label = &wanted[*index];
-            commands
-                .entity(tab)
-                .insert(AccessibleLabel::new(label.clone()));
-            for &child in children.get(tab).into_iter().flatten() {
-                if let Ok(mut text) = texts.get_mut(child) {
-                    text.0.clone_from(label);
-                }
-            }
+            commands.entity(tab).queue(set_label(&wanted[*index]));
         }
         if let Ok(mut text) = texts.get_mut(board.parts.online) {
             text.0.clone_from(&online);
@@ -2339,7 +2313,7 @@ impl Adding<'_, '_> {
 /// of a removal or a block.
 fn act_on_button(
     activate: On<Activate>,
-    acts: Query<&PaneAct, Without<InteractionDisabled>>,
+    acts: Query<&PaneAct>,
     account: Res<Account>,
     mut calls: ResMut<FriendCalls>,
     assets: Res<AssetServer>,
@@ -2464,7 +2438,7 @@ fn act_on_enter(
     mut event: On<FocusedInput<KeyboardInput>>,
     cards: Query<&FriendCard>,
     keys: Res<ButtonInput<KeyCode>>,
-    acts: Query<(Entity, &PaneAct, &ActOrder), Without<InteractionDisabled>>,
+    acts: Query<(Entity, &PaneAct, &ActOrder)>,
     mut focus: ResMut<InputFocus>,
     mut commands: Commands,
 ) {
@@ -2604,7 +2578,7 @@ enum Setting {
 fn change_setting(
     change: On<SegmentChange>,
     settings: Query<&Setting>,
-    friends: Res<Friends>,
+    mut friends: ResMut<Friends>,
     account: Res<Account>,
     mut calls: ResMut<FriendCalls>,
     mut interface: ResMut<InterfaceSettings>,
@@ -2630,6 +2604,8 @@ fn change_setting(
         Setting::AcceptRequests => wanted.accept_requests = on,
         _ => wanted.appear_offline = on,
     }
+    // the hub takes both settings at once: the next change is made on this one, answered or not
+    friends.set_settings(wanted.clone());
     calls.spawn(file, None, move |client, session| async move {
         client
             .set_friend_settings(&session, &wanted)
@@ -2842,5 +2818,44 @@ mod tests {
         assert_eq!(more_of(&view, Item::Outgoing(id(ALEX)), false), None);
         assert_eq!(more_of(&view, Item::Blocked(id(GRIEFER)), false), None);
         assert!(more_of(&view, Item::Incoming(id(ROBIN)), false).is_some());
+    }
+
+    /// The bug caught: two settings changed before the hub told the first one, the second change
+    /// sent the first one back as it was.
+    #[test]
+    fn a_setting_changed_keeps_the_one_changed_just_before() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut app = App::new();
+        let mut friends = Friends::default();
+        friends.show_for_test(view());
+        let before = view().settings;
+        let me = rustcraft_protocol::api::AccountSummary {
+            id: Uuid::from_u128(9),
+            username: "Alex".into(),
+        };
+        let file = crate::account::file::signed_in("http://127.0.0.1:9", &me, "session".into());
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(friends)
+            .insert_resource(Account::LoggedIn(file))
+            .init_resource::<FriendCalls>()
+            .init_resource::<InterfaceSettings>()
+            .insert_resource(GameFolderPaths {
+                game_folder_path: folder.path().to_path_buf(),
+                assets_folder_path: folder.path().to_path_buf(),
+            })
+            .add_observer(change_setting);
+        for (setting, was) in [
+            (Setting::AcceptRequests, before.accept_requests),
+            (Setting::AppearOffline, before.appear_offline),
+        ] {
+            let entity = app.world_mut().spawn(setting).id();
+            let index = usize::from(was);
+            app.world_mut().trigger(SegmentChange { entity, index });
+        }
+        let after = &app.world().resource::<Friends>().view().unwrap().settings;
+        assert_eq!(
+            (after.accept_requests, after.appear_offline),
+            (!before.accept_requests, !before.appear_offline)
+        );
     }
 }

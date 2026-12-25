@@ -9,7 +9,7 @@ use crate::ui::widgets::safe_area::KeepClear;
 
 /// A background over the whole window: the flat ground, a little lighter at the top. Spawn the
 /// screen's content as its children.
-pub fn menu_background(_assets: &AssetServer) -> impl Bundle {
+pub fn menu_background() -> impl Bundle {
     (
         Node {
             width: percent(100),

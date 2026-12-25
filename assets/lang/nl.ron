@@ -894,6 +894,7 @@
     "connect.network.unreachable": "Kan de rustcraft-accountdienst op {host} niet bereiken. Controleer je verbinding en probeer het opnieuw.",
     "connect.network.updating": "De officiële server herstart op een nieuwe versie. Probeer het zo meteen opnieuw.",
     "connect.network_failed": "Kan niet naar de officiële server",
+    "connect.no_answer": "Geen antwoord van {ip}. Controleer of de server draait en of zijn poort openstaat, en probeer het opnieuw.",
     "connect.no_network": "Kon geen netwerkverbinding openen: {reason}",
     "connect.no_world": "Er is geen wereld gekozen",
     "connect.open_timeout": "De wereld antwoordde niet tijdens het openen. Probeer het zo meteen opnieuw.",

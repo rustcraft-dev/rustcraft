@@ -127,7 +127,7 @@ fn packs_setup(
     let catalog = Arc::new(Catalog::load(&paths.assets_folder_path));
     let root = commands
         .spawn((
-            menu_background(&assets),
+            menu_background(),
             DespawnOnExit(MenuState::Packs),
             TabGroup::new(0),
         ))

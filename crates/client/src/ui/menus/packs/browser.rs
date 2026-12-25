@@ -24,7 +24,7 @@ use shared::WorldManifest;
 use super::catalog::{is_on, Catalog, Entry, Issue};
 use crate::i18n::{tr, trf};
 use crate::ui::assets::FONT_PATH;
-use crate::ui::menus::spawn_body_row;
+use crate::ui::menus::{spawn_body_row, spawn_editor_frame};
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::dialog::{set_dialog_width, spawn_dialog, Dialog, DialogClosed};
@@ -156,25 +156,7 @@ pub fn spawn_pack_browser(
     manifest: Option<WorldManifest>,
     font: Handle<Font>,
 ) -> Entity {
-    let root = commands
-        .spawn(Node {
-            flex_direction: FlexDirection::Column,
-            flex_grow: 1.0,
-            min_height: px(0),
-            row_gap: px(theme::space_m()),
-            ..default()
-        })
-        .id();
-    let toolbar = commands
-        .spawn((
-            Node {
-                align_items: AlignItems::Center,
-                column_gap: px(theme::space_m()),
-                ..default()
-            },
-            ChildOf(root),
-        ))
-        .id();
+    let (root, toolbar) = spawn_editor_frame(commands);
     if manifest.is_some() {
         let filters = Filter::ALL.map(|filter| tr(filter.key()));
         let group = spawn_segmented(

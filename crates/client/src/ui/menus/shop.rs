@@ -9,9 +9,6 @@
 //! A shop that `open`s opens the screen; another only updates the screen open, and is dropped
 //! once the player closed it (Escape). `None` closes it.
 
-use std::collections::HashSet;
-use std::sync::{Mutex, PoisonError};
-
 use accesskit::Role;
 use bevy::{
     a11y::AccessibilityNode,
@@ -123,21 +120,9 @@ pub fn forget_shop(mut shop: ResMut<ModShop>) {
     shop.0 = None;
 }
 
-/// The line a click on the offer `id` of `view` sends, made once for each.
+/// The line a click on the offer `id` of `view` sends.
 fn command(view: &ShopView, id: u32) -> WaitingRoomCommand {
-    static LINES: Mutex<Option<HashSet<&'static str>>> = Mutex::new(None);
-    let line = format!("{} {id}", view.command);
-    let mut lines = LINES.lock().unwrap_or_else(PoisonError::into_inner);
-    let lines = lines.get_or_insert_with(HashSet::new);
-    let line = match lines.get(line.as_str()) {
-        Some(&known) => known,
-        None => {
-            let made: &'static str = Box::leak(line.into_boxed_str());
-            lines.insert(made);
-            made
-        }
-    };
-    WaitingRoomCommand(line)
+    WaitingRoomCommand(format!("{} {id}", view.command).into())
 }
 
 /// How many of `item` the player carries.
@@ -297,7 +282,7 @@ fn show_shop(
     }
 }
 
-pub(super) fn text(
+pub(crate) fn text(
     content: impl Into<String>,
     size: f32,
     color: Color,
@@ -552,7 +537,7 @@ fn spawn_card(
             ChildOf(grid),
             observe(
                 move |_: On<Activate>, mut sent: MessageWriter<WaitingRoomCommand>| {
-                    sent.write(line);
+                    sent.write(line.clone());
                 },
             ),
         ))
@@ -790,7 +775,6 @@ mod tests {
         assert!(!affordable(&offers[3], &iron(64)), "owned");
         assert_eq!(resources(&view), [ItemId::IronIngot, ItemId::GoldIngot]);
         assert_eq!(command(&view, 12).0, "buy 12");
-        assert!(std::ptr::eq(command(&view, 12).0, command(&view, 12).0));
     }
 
     #[test]

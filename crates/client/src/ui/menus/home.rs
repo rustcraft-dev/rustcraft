@@ -104,7 +104,6 @@ pub const BUTTON_COLUMN_WIDTH: f32 = 400.0;
 fn button_gap() -> f32 {
     theme::space_s()
 }
-/// The least space between the column and the skin beside it.
 /// The version of the game as its release is tagged, as the launcher shows it
 /// (`apps/launcher/src/index.rs`, `version_label`): `v0.26` for 0.26.0, the patch only when there
 /// is one (`v0.26.1`), and a nightly without the `.0` of its core (`v0.30-nightly.20261216`).
@@ -172,6 +171,7 @@ pub fn build_label(version: &str, branch: &str, commit: &str, dirty: bool) -> St
     format!("{version} · {branch}@{commit}{mark}")
 }
 
+/// The least space between the column and the skin beside it.
 pub fn side_gap() -> f32 {
     theme::space_xxl()
 }

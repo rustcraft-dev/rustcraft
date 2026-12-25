@@ -13,9 +13,7 @@
 //! the tab, the key of `GameAction::ToggleReady` (G by default, the main button of the mini-games'
 //! screens) presses the button of the cosmetic tried.
 
-use std::collections::HashSet;
 use std::f32::consts::TAU;
-use std::sync::{Mutex, PoisonError};
 
 use accesskit::Role;
 use bevy::{
@@ -48,6 +46,7 @@ use crate::ui::hud::round_intro::{EMBER, GOLD};
 use crate::ui::hud::waiting_room::with_escape;
 use crate::ui::hud::waiting_room::{with_key, WaitingRoomCommand};
 use crate::ui::hud::UIMode;
+use crate::ui::menus::shop::text;
 use crate::ui::menus::{modal_root, spawn_body_row, spawn_panel};
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
@@ -116,7 +115,7 @@ struct Details;
 struct Header;
 
 /// The button of the cosmetic tried, and the command it runs: what the main key presses.
-#[derive(Component, Clone, Copy)]
+#[derive(Component)]
 struct TriedButton(WaitingRoomCommand);
 
 /// A card of the list, and the cosmetic it shows.
@@ -158,23 +157,6 @@ pub fn forget_workshop(mut workshop: ResMut<Workshop>) {
 /// The kind of each tab, and its label.
 fn tab_label(kind: CosmeticKind) -> String {
     tr(&format!("workshop.kind.{}", kind.name())).to_string()
-}
-
-/// A command of the Workshop for the server, as a line of the chat. The lines are few (a buy and
-/// a wear of each cosmetic, a take-off of each kind), each made once.
-fn command(line: String) -> WaitingRoomCommand {
-    static LINES: Mutex<Option<HashSet<&'static str>>> = Mutex::new(None);
-    let mut lines = LINES.lock().unwrap_or_else(PoisonError::into_inner);
-    let lines = lines.get_or_insert_with(HashSet::new);
-    let line = match lines.get(line.as_str()) {
-        Some(&known) => known,
-        None => {
-            let made: &'static str = Box::leak(line.into_boxed_str());
-            lines.insert(made);
-            made
-        }
-    };
-    WaitingRoomCommand(line)
 }
 
 /// What a cosmetic is for `view`: owned, worn, and the line of its state.
@@ -243,7 +225,7 @@ fn workshop_keys(
     }
     if is_action_just_pressed(GameAction::ToggleReady, &keys, &key_map) {
         for button in &tried {
-            sent.write(button.0);
+            sent.write(button.0.clone());
         }
     }
 }
@@ -414,15 +396,6 @@ fn spawn_workshop(
     });
 }
 
-fn text(content: impl Into<String>, size: f32, color: Color, font: &Handle<Font>) -> impl Bundle {
-    (
-        Text::new(content),
-        crate::ui::fonts::reading_font(font, size),
-        TextColor(color),
-        Pickable::IGNORE,
-    )
-}
-
 /// The title and the shards.
 fn fill_header(
     commands: &mut Commands,
@@ -560,19 +533,19 @@ fn fill_details(
     let (label, sent, variant) = if worn {
         (
             tr("workshop.unequip").to_string(),
-            command(format!("workshop unequip {}", cosmetic.kind.name())),
+            WaitingRoomCommand(format!("workshop unequip {}", cosmetic.kind.name()).into()),
             ButtonVariant::Default,
         )
     } else if owned {
         (
             tr("workshop.equip").to_string(),
-            command(format!("workshop equip {}", cosmetic.id)),
+            WaitingRoomCommand(format!("workshop equip {}", cosmetic.id).into()),
             ButtonVariant::Primary,
         )
     } else if let Unlock::Shards(price) = cosmetic.unlock {
         (
             trf("workshop.buy", &[("price", &price)]),
-            command(format!("workshop buy {}", cosmetic.id)),
+            WaitingRoomCommand(format!("workshop buy {}", cosmetic.id).into()),
             ButtonVariant::Primary,
         )
     } else {
@@ -587,10 +560,10 @@ fn fill_details(
                 variant,
                 font.clone()
             ),
-            TriedButton(sent),
+            TriedButton(sent.clone()),
             observe(
                 move |_: On<Activate>, mut sent_commands: MessageWriter<WaitingRoomCommand>| {
-                    sent_commands.write(sent);
+                    sent_commands.write(sent.clone());
                 }
             ),
         )],
@@ -818,10 +791,6 @@ mod tests {
             assert_eq!(line("trail_ash"), (true, false, "Owned".to_string()));
             assert_eq!(line("trail_embers").2, "150 shards");
             assert_eq!(line("title_legend").2, "Earned at level 25");
-            assert_eq!(
-                command("workshop buy x".into()),
-                command("workshop buy x".into())
-            );
         });
     }
 

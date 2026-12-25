@@ -887,6 +887,7 @@
     "connect.network.unreachable": "Layanan akun rustcraft di {host} tidak terjangkau. Periksa koneksimu, lalu coba lagi.",
     "connect.network.updating": "Server resmi sedang dimulai ulang dengan versi baru. Coba lagi sebentar lagi.",
     "connect.network_failed": "Tidak bisa bergabung ke server resmi",
+    "connect.no_answer": "Tidak ada jawaban dari {ip}. Pastikan server berjalan dan portnya terbuka, lalu coba lagi.",
     "connect.no_network": "Tidak bisa membuka koneksi jaringan: {reason}",
     "connect.no_world": "Tidak ada dunia yang dipilih",
     "connect.open_timeout": "Dunia tidak menjawab saat dibuka. Coba lagi sebentar lagi.",

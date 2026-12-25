@@ -17,7 +17,7 @@ use bevy::window::AppLifecycle;
 use bevy_renet::RenetClient;
 use rc_audio::voices::MixMaster;
 
-use crate::network::save::send_save_request_to_server;
+use crate::network::SendGameMessageExtension;
 use crate::state::GameState;
 
 pub fn lifecycle_plugin(app: &mut App) {
@@ -118,7 +118,9 @@ fn follow_the_lifecycle(
             AppLifecycle::WillSuspend | AppLifecycle::Suspended => {
                 if !background.saved && *state.get() == GameState::Game {
                     if let Some(client) = client.as_mut().filter(|c| c.is_connected()) {
-                        send_save_request_to_server(client);
+                        client.send_game_message(
+                            shared::messages::ClientToServerMessage::SaveWorldRequest,
+                        );
                         background.saved = true;
                     }
                 }

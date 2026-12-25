@@ -172,13 +172,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_label_counts_the_flaps_left() {
-        assert_eq!(flaps_label(3), "Wing flaps: 3 of 3");
-        assert_eq!(flaps_label(0), "Wing flaps: 0 of 3");
-    }
-
-    #[test]
     fn the_row_shows_the_flaps_the_hover_or_the_charge_of_each_species() {
+        assert!(!flaps_label(2).contains('{'));
         let footwork = Footwork {
             flaps: 1,
             hover_ms: 1000,

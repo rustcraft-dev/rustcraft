@@ -18,6 +18,7 @@ use crate::network::{IncomingFeatureMessage, SendGameMessageExtension};
 use crate::state::GameState;
 use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::UiDialog;
+use crate::ui::menus::shop::text;
 use crate::ui::theme;
 use crate::ui::widgets::button::ButtonVariant;
 use crate::ui::widgets::dialog::{
@@ -182,15 +183,6 @@ fn figures_line(kind: OrbitKind, figures: &Result<OrbitFigures, Refusal>) -> Str
     }
 }
 
-fn line(content: String, color: Color, font: &Handle<Font>) -> impl Bundle {
-    (
-        Text::new(content),
-        crate::ui::fonts::reading_font(font, theme::font_s()),
-        TextColor(color),
-        Pickable::IGNORE,
-    )
-}
-
 fn open_screen(
     mut screen: ResMut<StationScreen>,
     open: Query<(), With<StationForm>>,
@@ -270,17 +262,25 @@ fn open_screen(
         font.clone(),
     );
     let refusal = commands
-        .spawn((StationRefusal, line(String::new(), theme::danger(), &font)))
+        .spawn((
+            StationRefusal,
+            text(String::new(), theme::font_s(), theme::danger(), &font),
+        ))
         .id();
     if let Some(form) = parts.form {
         commands.spawn((
-            line(tr("station.orbit").to_string(), theme::text(), &font),
+            text(tr("station.orbit"), theme::font_s(), theme::text(), &font),
             ChildOf(form),
         ));
         commands.entity(orbits).insert(ChildOf(form));
         for (kind, figures) in OrbitKind::ALL.into_iter().zip(&figures) {
             commands.spawn((
-                line(figures_line(kind, figures), theme::muted(), &font),
+                text(
+                    figures_line(kind, figures),
+                    theme::font_s(),
+                    theme::muted(),
+                    &font,
+                ),
                 ChildOf(form),
             ));
         }

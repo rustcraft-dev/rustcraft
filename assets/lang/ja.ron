@@ -887,6 +887,7 @@
     "connect.network.unreachable": "{host}のrustcraftアカウントサービスに接続できない。接続を確認して、もう一度試して。",
     "connect.network.updating": "公式サーバーが新しいバージョンで再起動中。少ししてからまた試して。",
     "connect.network_failed": "公式サーバーに参加できない",
+    "connect.no_answer": "{ip}から応答がない。サーバーが動いていて、ポートが開いているか確認して、もう一度試して。",
     "connect.no_network": "ネットワーク接続を開けなかった：{reason}",
     "connect.no_world": "ワールドが選ばれていない",
     "connect.open_timeout": "ワールドが開く途中で応答しなかった。少ししてからまた試して。",

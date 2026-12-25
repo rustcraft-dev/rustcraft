@@ -43,10 +43,6 @@ const JOIN_CODE_HINTS: [Hint; 2] = [
     },
 ];
 
-/// The Join with a code button of the title bar.
-#[derive(Component)]
-pub struct JoinCodeButton;
-
 /// The field of the dialog, on its root.
 #[derive(Component)]
 struct CodeForm {

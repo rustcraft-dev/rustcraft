@@ -887,6 +887,7 @@
     "connect.network.unreachable": "無法連線 {host} 上的 rustcraft 賬號服務。請檢查網路後再試。",
     "connect.network.updating": "官方伺服器正在以新版本重啟。請稍後再試。",
     "connect.network_failed": "無法加入官方伺服器",
+    "connect.no_answer": "{ip} 沒有回應。請檢查伺服器是否在執行、連接埠是否開放，然後再試。",
     "connect.no_network": "無法開啟網路連線：{reason}",
     "connect.no_world": "沒有選擇世界",
     "connect.open_timeout": "世界在開啟時沒有響應。請稍後再試。",

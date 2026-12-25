@@ -30,9 +30,6 @@ pub enum GameSet {
     Meshing,
 }
 
-#[derive(Component)]
-pub struct MenuCamera;
-
 #[derive(Clone, Copy, Default, Eq, PartialEq, Debug, Hash, States)]
 pub enum GameState {
     #[default]
@@ -46,6 +43,15 @@ pub struct KeyMap {
     /// Read with the actions the game no longer has left out (`known_actions`).
     #[serde(deserialize_with = "crate::input::data::known_actions")]
     pub map: BTreeMap<GameAction, Vec<KeyCode>>,
+}
+
+impl KeyMap {
+    /// The first key of `action`, as its cap shows it, when it has one.
+    pub fn first_key(&self, action: GameAction) -> Option<String> {
+        let keys = self.map.get(&action)?;
+        keys.first()
+            .map(|&key| crate::ui::menus::settings::controls::key_label(key))
+    }
 }
 
 #[derive(Resource)]

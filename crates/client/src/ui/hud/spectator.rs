@@ -14,7 +14,6 @@ use crate::state::KeyMap;
 use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::health::health_band;
 use crate::ui::hud::inventory::hotbar_top;
-use crate::ui::menus::settings::controls::key_label;
 use crate::ui::theme;
 
 /// How opaque the ground of the line is.
@@ -124,14 +123,7 @@ pub fn draw_spectator_hint(
 /// The line of the keys under the view: the clicks and the keys of `SpectateNext` and
 /// `SpectatePrevious` that change the player followed, and the move keys of the free camera.
 pub fn keys_line(mode: &WatchMode, key_map: &KeyMap) -> String {
-    let key = |action| {
-        key_map
-            .map
-            .get(&action)
-            .and_then(|keys| keys.first())
-            .map(|&key| key_label(key))
-            .unwrap_or_else(|| "-".to_string())
-    };
+    let key = |action| key_map.first_key(action).unwrap_or_else(|| "-".to_string());
     let line = match mode {
         WatchMode::Free(_) => "spectator.keys.free",
         _ => "spectator.keys",

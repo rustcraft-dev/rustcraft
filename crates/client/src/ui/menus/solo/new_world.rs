@@ -18,7 +18,6 @@ use bevy::{
     ui_widgets::{observe, Activate, SelectAllOnFocus},
 };
 use shared::features::FULL_EXPERIENCE;
-use shared::world::hostiles::Difficulty;
 use shared::{ActiveFeatures, GameFolderPaths, WorldManifest};
 
 use super::super::background::menu_background;
@@ -31,7 +30,7 @@ use super::super::worlds::{
     MAX_WORLD_NAME_LENGTH,
 };
 use super::super::{modal_open, text, MenuState};
-use super::dialogs::{create_failure, spawn_world_choice, DIFFICULTIES, GAME_MODES, WORLD_TYPES};
+use super::dialogs::{create_failure, spawn_world_choices};
 use super::SelectedWorld;
 use crate::constants::SAVE_PATH;
 use crate::i18n::{language, tr, trf};
@@ -178,7 +177,7 @@ fn new_world_setup(paths: Res<GameFolderPaths>, assets: Res<AssetServer>, mut co
 
     let root = commands
         .spawn((
-            menu_background(&assets),
+            menu_background(),
             DespawnOnExit(MenuState::NewWorld),
             TabGroup::new(0),
         ))
@@ -343,45 +342,9 @@ fn spawn_general(
             });
     }
 
-    spawn_world_choice(
-        commands,
-        (root, form),
-        (
-            tr("worlds.game_mode"),
-            &GAME_MODES.map(|(caption, _)| tr(caption)),
-            0,
-        ),
-        font,
-        |draft: &mut NewWorldDraft, index| draft.options.game_mode = GAME_MODES[index].1,
-    );
-    let normal = DIFFICULTIES
-        .iter()
-        .position(|&(_, difficulty)| difficulty == Difficulty::default())
-        .unwrap_or_default();
-    spawn_world_choice(
-        commands,
-        (root, form),
-        (
-            tr("worlds.difficulty"),
-            &DIFFICULTIES.map(|(caption, _)| tr(caption)),
-            normal,
-        ),
-        font,
-        |draft: &mut NewWorldDraft, index| draft.options.difficulty = DIFFICULTIES[index].1,
-    );
-    spawn_world_choice(
-        commands,
-        (root, form),
-        (
-            tr("worlds.world_type"),
-            &WORLD_TYPES.map(|(caption, _)| tr(caption)),
-            0,
-        ),
-        font,
-        |draft: &mut NewWorldDraft, index| {
-            draft.options.generation.preset = WORLD_TYPES[index].1.clone();
-        },
-    );
+    spawn_world_choices(commands, (root, form), font, |draft: &mut NewWorldDraft| {
+        &mut draft.options
+    });
     commands.spawn((
         DraftSummary,
         text("", theme::font_s(), theme::accent(), font),
