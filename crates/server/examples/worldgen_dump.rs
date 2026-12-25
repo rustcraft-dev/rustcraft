@@ -18,15 +18,17 @@
 //! `single_biome:desert`; the default one when it is left out.
 //!
 //! Every file starts with its width and height as two little-endian `u32`. A `map` then holds,
-//! per column, row by row: the height of its top block (`i16`), that block (`u8`), the height of
+//! per column, row by row: the height of its top block (`i16`), that block (`u16`), the height of
 //! its highest ground block, not water nor anything growing (`i16`) and its biome (`u16`). A
 //! `climate` holds, for one column every `step` blocks, row by row: its temperature, humidity,
 //! continentalness, erosion and weirdness (`i8` each, the parameter times 127) and its biome
 //! (`u16`). Both come with `<out>.biomes`, a line per biome by id: its key, its name and its
 //! map colour as `r,g,b`, separated by tabs. `shapes` holds, for one column every `step` blocks,
 //! its height (`i16`) and its biome (`u16`), before any block (`worldgen_preview.py depth` draws
-//! it). A `slice` (the blocks of the plane `z`, from the bottom of the world, `WORLD_BOTTOM`, up) and a `layer` (the blocks at height `y`) hold one `u8` per cell: the `BlockId`, or 255
-//! for air.
+//! it). A `slice` (the blocks of the plane `z`, from the bottom of the world, `WORLD_BOTTOM`,
+//! up) and a `layer` (the blocks at height `y`) hold one `u16` per cell: the number of the block, or
+//! 65535 for air. A `map`, a `slice` and a `layer` come with `<out>.blocks`, the name of the textures
+//! of each block, a line per block by number.
 
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
@@ -39,7 +41,7 @@ use shared::world::{
 };
 use shared::CHUNK_SIZE;
 
-const AIR: u8 = 255;
+const AIR: u16 = u16::MAX;
 /// Slices go from the bottom of the world to this height, over all that is generated.
 const SLICE_TOP: i32 = 384;
 const SLICE_BOTTOM: i32 = shared::world::depths::WORLD_BOTTOM;
@@ -108,6 +110,12 @@ fn write_biomes(path: &str, terrain: &TerrainNoises) {
     std::fs::write(format!("{path}.biomes"), lines).unwrap();
 }
 
+/// Writes the names of the blocks next to the dump `path`, as `<path>.blocks`.
+fn write_blocks(path: &str) {
+    let lines: String = BlockId::all().map(|block| format!("{block:?}\n")).collect();
+    std::fs::write(format!("{path}.blocks"), lines).unwrap();
+}
+
 fn write(path: &str, width: usize, height: usize, data: &[u8]) {
     let mut file = std::fs::File::create(path).unwrap();
     file.write_all(&(width as u32).to_le_bytes()).unwrap();
@@ -162,10 +170,10 @@ fn chunk_column_tops(
     terrain: &TerrainNoises,
     cx: i32,
     cz: i32,
-) -> Vec<(i16, u8, i16, u16)> {
+) -> Vec<(i16, u16, i16, u16)> {
     let size = CHUNK_SIZE as usize;
     let top_chunk = (SLICE_TOP - 1).div_euclid(CHUNK_SIZE);
-    let mut tops: Vec<Option<(i16, u8)>> = vec![None; size * size];
+    let mut tops: Vec<Option<(i16, u16)>> = vec![None; size * size];
     let mut floors: Vec<Option<i16>> = vec![None; size * size];
     for cy in (SLICE_BOTTOM.div_euclid(CHUNK_SIZE)..=top_chunk).rev() {
         let chunk = generator.generate_chunk(IVec3::new(cx, cy, cz));
@@ -178,7 +186,7 @@ fn chunk_column_tops(
                     };
                     let y = (cy * CHUNK_SIZE + dy) as i16;
                     if tops[i].is_none() {
-                        tops[i] = Some((y, block.index() as u8));
+                        tops[i] = Some((y, block.index() as u16));
                     }
                     if floors[i].is_none() && is_ground(block) {
                         floors[i] = Some(y);
@@ -229,7 +237,7 @@ fn map(seed: u32, x0: i32, z0: i32, size: i32, out: &str, settings: &WorldGenSet
         .collect();
 
     let width = (chunks * CHUNK_SIZE) as usize;
-    let mut data = Vec::with_capacity(width * width * 7);
+    let mut data = Vec::with_capacity(width * width * 8);
     for z in 0..width as i32 {
         for x in 0..width as i32 {
             let at = place(x, z);
@@ -238,13 +246,14 @@ fn map(seed: u32, x0: i32, z0: i32, size: i32, out: &str, settings: &WorldGenSet
             let column = &columns[&(chunk.x, chunk.z)];
             let (top, block, floor, biome) = column[(local.z * CHUNK_SIZE + local.x) as usize];
             data.extend(top.to_le_bytes());
-            data.push(block);
+            data.extend(block.to_le_bytes());
             data.extend(floor.to_le_bytes());
             data.extend(biome.to_le_bytes());
         }
     }
     write(out, width, width, &data);
     write_biomes(out, &terrain);
+    write_blocks(out);
 }
 
 /// The climate of one column every `step` blocks of the square of `size` from `(x0, z0)`.
@@ -283,16 +292,18 @@ fn climate(
     write_biomes(out, &terrain);
 }
 
-/// The blocks of `cells`, a byte each.
+/// The blocks of `cells`, two bytes each.
 fn blocks_of(generator: &WorldGenerator, cells: &[IVec3]) -> Vec<u8> {
     let chunks = chunks_of(generator, cells.iter().copied());
     cells
         .iter()
-        .map(|&cell| {
+        .flat_map(|&cell| {
             let at = on_land(generator, cell);
             let chunk = &chunks[&at.div_euclid(IVec3::splat(CHUNK_SIZE))];
             let local = at.rem_euclid(IVec3::splat(CHUNK_SIZE));
-            block_at(chunk, local).map_or(AIR, |b| b.index() as u8)
+            block_at(chunk, local)
+                .map_or(AIR, |b| b.index() as u16)
+                .to_le_bytes()
         })
         .collect()
 }
@@ -310,6 +321,7 @@ fn slice(seed: u32, z: i32, x0: i32, width: i32, out: &str) {
         (SLICE_TOP - SLICE_BOTTOM) as usize,
         &data,
     );
+    write_blocks(out);
 }
 
 fn layer(seed: u32, y: i32, x0: i32, z0: i32, size: i32, out: &str) {
@@ -319,6 +331,7 @@ fn layer(seed: u32, y: i32, x0: i32, z0: i32, size: i32, out: &str) {
         .collect();
     let data = blocks_of(&generator, &cells);
     write(out, size as usize, size as usize, &data);
+    write_blocks(out);
 }
 
 fn generator(seed: u32) -> WorldGenerator {

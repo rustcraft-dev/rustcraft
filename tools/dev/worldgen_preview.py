@@ -15,59 +15,66 @@
                                                  every 20 blocks; prints the depths of the sea
 
 `map` and `biome` also print the height statistics and the share of each biome, `climate`
-the share of each biome. The biomes, their names and colours are read from `<dump>.biomes`.
+the share of each biome. The biomes, their names and colours are read from `<dump>.biomes`, the
+names of the blocks from `<dump>.blocks`.
 Needs Pillow and NumPy.
 """
 
 import sys
+from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
-# In the order of the variants of BlockId (crates/shared/src/world/blocks.rs)
-BLOCKS = [
-    ("Dirt", (134, 96, 67)),
-    ("Debug", (255, 0, 255)),
-    ("Grass", (95, 159, 53)),
-    ("Stone", (125, 125, 125)),
-    ("OakLog", (102, 81, 50)),
-    ("OakPlanks", (162, 130, 78)),
-    ("OakLeaves", (48, 105, 30)),
-    ("Sand", (219, 207, 163)),
-    ("Cactus", (88, 140, 45)),
-    ("Ice", (160, 190, 245)),
-    ("Glass", (200, 230, 240)),
-    ("Bedrock", (40, 40, 40)),
-    ("Dandelion", (95, 159, 53)),
-    ("Poppy", (95, 159, 53)),
-    ("TallGrass", (95, 159, 53)),
-    ("Cobblestone", (110, 110, 110)),
-    ("Snow", (245, 250, 252)),
-    ("SpruceLeaves", (40, 80, 50)),
-    ("SpruceLog", (70, 50, 30)),
-    ("Water", (52, 92, 196)),
-    ("CraftingTable", (150, 100, 60)),
-    ("SprucePlanks", (110, 80, 50)),
-    ("Furnace", (90, 90, 90)),
-    ("Chest", (160, 110, 40)),
-    ("CoalOre", (20, 20, 20)),
-    ("IronOre", (216, 160, 120)),
-    ("GoldOre", (250, 210, 40)),
-    ("Gravel", (176, 146, 120)),
-    ("Torch", (255, 214, 102)),
-    ("JungleLog", (89, 56, 41)),
-    ("JunglePlanks", (121, 81, 57)),
-    ("JungleLeaves", (32, 109, 23)),
-    ("Fern", (95, 159, 53)),
-    ("Vine", (88, 168, 48)),
-    ("Cocoa", (131, 46, 37)),
-    ("LitFurnace", (90, 90, 90)),
-    ("DiamondOre", (90, 230, 230)),
-    ("IronBlock", (220, 220, 220)),
-    ("GoldBlock", (255, 230, 90)),
-    ("DiamondBlock", (100, 235, 225)),
-]
-AIR = 255
+TEXTURES = Path(__file__).resolve().parents[2] / "assets/graphics/base_textures/blocks"
+
+# The colours of the blocks whose texture does not tell them: tinted by the biome, seen from their
+# side, or told apart better this way. The others have the mean colour of their texture.
+COLOURS = {
+    "Dirt": (134, 96, 67),
+    "Debug": (255, 0, 255),
+    "Grass": (95, 159, 53),
+    "Stone": (125, 125, 125),
+    "OakLog": (102, 81, 50),
+    "OakPlanks": (162, 130, 78),
+    "OakLeaves": (48, 105, 30),
+    "Sand": (219, 207, 163),
+    "Cactus": (88, 140, 45),
+    "Ice": (160, 190, 245),
+    "Glass": (200, 230, 240),
+    "Bedrock": (40, 40, 40),
+    "Dandelion": (95, 159, 53),
+    "Poppy": (95, 159, 53),
+    "TallGrass": (95, 159, 53),
+    "Cobblestone": (110, 110, 110),
+    "Snow": (245, 250, 252),
+    "SpruceLeaves": (40, 80, 50),
+    "SpruceLog": (70, 50, 30),
+    "Water": (52, 92, 196),
+    "CraftingTable": (150, 100, 60),
+    "SprucePlanks": (110, 80, 50),
+    "Furnace": (90, 90, 90),
+    "Chest": (160, 110, 40),
+    "CoalOre": (20, 20, 20),
+    "IronOre": (216, 160, 120),
+    "GoldOre": (250, 210, 40),
+    "Gravel": (176, 146, 120),
+    "Torch": (255, 214, 102),
+    "JungleLog": (89, 56, 41),
+    "JunglePlanks": (121, 81, 57),
+    "JungleLeaves": (32, 109, 23),
+    "Fern": (95, 159, 53),
+    "Vine": (88, 168, 48),
+    "Cocoa": (131, 46, 37),
+    "LitFurnace": (90, 90, 90),
+    "DiamondOre": (90, 230, 230),
+    "IronBlock": (220, 220, 220),
+    "GoldBlock": (255, 230, 90),
+    "DiamondBlock": (100, 235, 225),
+    "WillowLeaves": (86, 122, 58),
+    "AcaciaLeaves": (112, 140, 52),
+}
+AIR = 0xFFFF
 WATER = 19
 ICE = 9
 SEA_LEVEL = 62
@@ -85,10 +92,34 @@ def read_biomes(path):
     return biomes
 
 
-def palette(table, size=256):
-    colours = np.zeros((max(size, len(table)), 3), np.float32)
-    for i, (_, colour) in enumerate(table):
-        colours[i] = colour
+def palette(table):
+    return np.array([colour for _, colour in table], np.float32)
+
+
+def read_blocks(path):
+    """The name of each block of the dump `path`, by number, from `<path>.blocks`."""
+    return Path(path + ".blocks").read_text(encoding="utf-8").split()
+
+
+def block_colour(name):
+    """The colour of the block `name`, magenta when nothing tells it."""
+    if name in COLOURS:
+        return COLOURS[name]
+    for face in ("", "Top", "Side", "Front"):
+        texture = TEXTURES / f"{name}{face}.png"
+        if texture.is_file():
+            pixels = np.asarray(Image.open(texture).convert("RGBA"), np.float32).reshape(-1, 4)
+            seen = pixels[pixels[:, 3] > 0]
+            if len(seen):
+                return tuple(seen[:, :3].mean(axis=0))
+    return COLOURS["Debug"]
+
+
+def block_palette(names, cells, air):
+    """The colour of each number of the blocks of `cells`, `air` for the air."""
+    colours = np.zeros((AIR + 1, 3), np.float32)
+    for i in np.unique(cells):
+        colours[i] = air if i == AIR else block_colour(names[i])
     return colours
 
 
@@ -100,7 +131,7 @@ def read(path):
 
 def read_map(path):
     width, height, data = read(path)
-    record = np.dtype([("top", "<i2"), ("block", "u1"), ("floor", "<i2"), ("biome", "<u2")])
+    record = np.dtype([("top", "<i2"), ("block", "<u2"), ("floor", "<i2"), ("biome", "<u2")])
     columns = data.view(record).reshape(height, width)
     return columns["top"].astype(np.float32), columns["block"], columns["floor"].astype(np.float32), columns["biome"]
 
@@ -128,8 +159,8 @@ def height_map(block, floor):
     return np.clip(colours, 0, 255).astype(np.uint8)
 
 
-def coloured_map(top, block, floor):
-    colours = palette(BLOCKS)[block]
+def coloured_map(top, block, floor, names):
+    colours = block_palette(names, block, (0, 0, 0))[block]
     water = block == WATER
     depth = np.clip((top - floor) / 12.0, 0, 1)[..., None]
     colours = np.where(water[..., None], colours * (1.15 - 0.55 * depth), colours)
@@ -238,10 +269,10 @@ def depth_stats(heights):
     print(f"depth of the sea's columns: {shares}")
 
 
-def oblique(top, block, floor, scale=1.0):
+def oblique(top, block, floor, names, scale=1.0):
     """The map seen from the south, 30 degrees up: one column of pixels per x, painted from
     the nearest row of the map to the farthest."""
-    colours = coloured_map(top, block, floor).astype(np.float32)
+    colours = coloured_map(top, block, floor, names).astype(np.float32)
     height, width = top.shape
     lift = 1.2 * scale
     depth = 0.5
@@ -267,13 +298,13 @@ def main():
         top, block, floor, biome = read_map(path)
         biomes = read_biomes(path)
         if mode == "map":
-            image = coloured_map(top, block, floor)
+            image = coloured_map(top, block, floor, read_blocks(path))
         elif mode == "height":
             image = height_map(block, floor)
         elif mode == "biome":
             image = (palette(biomes)[biome] * relief(floor)[..., None]).clip(0, 255).astype(np.uint8)
         else:
-            image = oblique(top, block, floor)
+            image = oblique(top, block, floor, read_blocks(path))
         if mode != "view":
             stats(top, block, floor, biome, biomes)
     elif mode == "atlas":
@@ -298,11 +329,11 @@ def main():
         depth_stats(heights)
     elif mode in ("slice", "layer"):
         width, height, data = read(path)
-        cells = data.reshape(height, width)
-        colours = palette(BLOCKS)
-        colours[AIR] = (15, 15, 22) if mode == "slice" else (70, 110, 170)
+        cells = data.view("<u2").reshape(height, width)
+        names = read_blocks(path)
+        colours = block_palette(names, cells, (15, 15, 22) if mode == "slice" else (70, 110, 170))
         image = colours[cells].astype(np.uint8)
-        found = {BLOCKS[i][0]: int((cells == i).sum()) for i in (24, 25, 26)}
+        found = {names[i]: int((cells == i).sum()) for i in (24, 25, 26)}
         print(f"air {100 * (cells == AIR).mean():.1f}%, ores {found}")
     else:
         sys.exit(__doc__)
