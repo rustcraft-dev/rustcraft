@@ -30,8 +30,6 @@
 	--link: #7fe6ff; /* Links. */
 	--focus: #7fe6ff; /* The focus of the keyboard and of a gamepad. */
 	--focus-bg: #10262c; /* The ground of a pill in the focus colour. */
-	--focus-hi: #c4f5ff; /* The light edge of a bevel in the focus colour. */
-	--focus-lo: #2c7d8f; /* The dark edge of a bevel in the focus colour. */
 
 	/* Accent */
 	--accent: #ff6a1a; /* The one primary action of a screen (Play, Join, Install, Download): ember orange. */
@@ -66,14 +64,6 @@
 
 	/* Sizes, in px */
 	--radius: 0px;
-	--border: 2px;
-	--bevel-top: 2px;
-	--bevel-bottom: 3px;
-	--size-page-title: 40px;
-	--size-block-title: 22px;
-	--size-button: 16px;
-	--size-label: 14px;
-	--size-text: 15px;
 	--size-detail: 12px;
 
 	/* Fonts */

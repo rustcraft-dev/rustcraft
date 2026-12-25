@@ -55,10 +55,6 @@ pub mod c {
     pub const FOCUS: Color32 = hex(0x7fe6ff);
     /// The ground of a pill in the focus colour.
     pub const FOCUS_BG: Color32 = hex(0x10262c);
-    /// The light edge of a bevel in the focus colour.
-    pub const FOCUS_HI: Color32 = hex(0xc4f5ff);
-    /// The dark edge of a bevel in the focus colour.
-    pub const FOCUS_LO: Color32 = hex(0x2c7d8f);
 
     // Accent
     /// The one primary action of a screen (Play, Join, Install, Download): ember orange.

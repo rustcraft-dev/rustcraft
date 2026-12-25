@@ -36,8 +36,6 @@ faint = "#9c9085"
 link = "#7fe6ff"
 focus = "#7fe6ff"
 focus-bg = "#10262c"
-focus-hi = "#c4f5ff"
-focus-lo = "#2c7d8f"
 
 [color.accent]
 accent = "#ff6a1a"
@@ -82,8 +80,6 @@ line-hover = "The border of what the pointer is over: it lights up."
 link = "Links."
 focus = "The focus of the keyboard and of a gamepad."
 focus-bg = "The ground of a pill in the focus colour."
-focus-hi = "The light edge of a bevel in the focus colour."
-focus-lo = "The dark edge of a bevel in the focus colour."
 accent = "The one primary action of a screen (Play, Join, Install, Download): ember orange."
 accent-fg = "The text on the accent."
 accent-edge = "The border and the dark edge of the accent's bevel."
@@ -94,21 +90,11 @@ danger-dot = "The dot of a danger pill, and a filled danger control."
 [size]
 # Square corners everywhere
 radius = 0
-# The border of a control or a panel
-border = 2
-# The bevel of a button: its light top edge and its dark bottom edge
-bevel-top = 2
-bevel-bottom = 3
 
 # The type: rustcraft regular, the game's pixel font, for every text, titles and buttons as the
 # rest (with rustcraft accents for the letters it lacks, and rustcraft cjk for the Chinese, Japanese
 # and Korean texts); a fixed width only for code
 [size.font]
-page-title = 40
-block-title = 22
-button = 16
-label = 14
-text = 15
 detail = 12
 
 [font]
