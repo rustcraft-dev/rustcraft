@@ -23,7 +23,7 @@ use crate::player::hand::{
     ViewModelArm,
 };
 use crate::player::off_hand::{OffHandArm, OffHandHolder, OffHandViewModel};
-use crate::portal::{BODY_LAYER, VIEW_MODEL_LAYER};
+use crate::render_layers::{BODY_LAYER, VIEW_MODEL_LAYER};
 use crate::world::ClientWorldMap;
 
 /// The item the holder of `grip` of the right hand wants, and the items drawn in it with their

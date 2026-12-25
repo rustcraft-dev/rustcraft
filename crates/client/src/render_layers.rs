@@ -1,6 +1,5 @@
 //! The render layers of the engine: which camera draws what. They belong to the rendering of
-//! the world, not to any optional feature; the portals (`portal`) re-export them, as they were
-//! first defined there.
+//! the world, not to any optional feature.
 
 /// The layer of the surfaces that show the view through a portal to the player's camera, its
 /// only. The views seen by the portal cameras are on layers of their own (`portal::view_layer`).

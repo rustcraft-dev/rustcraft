@@ -592,29 +592,27 @@ pub(super) fn draw_the_other_skies(
                 continue;
             };
             balls_drawn.push((slot, ball));
-            {
-                let params = ball_params(ball, maps.texel);
-                commands.spawn((
-                    OtherSkyOf(slot),
-                    OtherBall(ball),
-                    Mesh3d(shape.clone()),
-                    MeshMaterial3d(ball_materials.add(BallMaterial {
-                        params,
-                        surface: maps.surface.clone(),
-                        height: maps.height.clone(),
-                        clouds: bakes.clouds.clone(),
-                        detail_surface: None,
-                        detail_height: None,
-                        weather: resources.weather.clone(),
-                    })),
-                    Transform::from_translation(params.centre.truncate()),
-                    layer.clone(),
-                    NotShadowCaster,
-                    NotShadowReceiver,
-                    NoFrustumCulling,
-                    DespawnOnExit(GameState::Game),
-                ));
-            }
+            let params = ball_params(ball, maps.texel);
+            commands.spawn((
+                OtherSkyOf(slot),
+                OtherBall(ball),
+                Mesh3d(shape.clone()),
+                MeshMaterial3d(ball_materials.add(BallMaterial {
+                    params,
+                    surface: maps.surface.clone(),
+                    height: maps.height.clone(),
+                    clouds: bakes.clouds.clone(),
+                    detail_surface: None,
+                    detail_height: None,
+                    weather: resources.weather.clone(),
+                })),
+                Transform::from_translation(params.centre.truncate()),
+                layer.clone(),
+                NotShadowCaster,
+                NotShadowReceiver,
+                NoFrustumCulling,
+                DespawnOnExit(GameState::Game),
+            ));
         }
         if !drawn[slot] {
             continue;
@@ -855,9 +853,9 @@ fn restore_light_layers(mut views: Query<&mut RenderLayers>, mut swapped: ResMut
 }
 
 /// Takes from the cameras of the views into other frames the atmosphere Bevy extracted for them
-/// (Bevy 0.19.1 draws one atmosphere for every camera with `AtmosphereSettings`, which a portal
-/// camera keeps: taken from it, Bevy would keep the one it last extracted), so that neither the
-/// sky nor the tables of the player's air are drawn for them; their sky is their clear colour.
+/// (Bevy draws one atmosphere for every camera with `AtmosphereSettings`, which a portal camera
+/// keeps), so that neither the sky nor the tables of the player's air are drawn for them; their
+/// sky is their clear colour.
 fn forget_their_atmosphere(
     views: Query<Entity, (With<ElsewhereView>, With<bevy::pbr::ExtractedAtmosphere>)>,
     mut commands: Commands,

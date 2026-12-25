@@ -60,7 +60,7 @@ use super::harness::{Harness, Options};
 use super::seed::GameFolder;
 use crate::constants::SAVE_PATH;
 use crate::network::TEST_PACKS_FOLDER;
-use crate::portal::TURNED_AWAY_LAYER;
+use crate::render_layers::TURNED_AWAY_LAYER;
 use crate::world::rendering::graphics::ShaderQuality;
 use crate::world::rendering::GraphicsSettings;
 use crate::world::time::ClientTime;

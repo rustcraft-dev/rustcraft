@@ -43,9 +43,8 @@ use held::{track_held_areas, HeldAreas};
 use material::{portal_material_plugin, PortalLook, PortalMaterial};
 use shot::{fly_bolts, hold_shot_portals, spawn_bolts, ShotFired, ShownPortals};
 
-pub use crate::render_layers::{
-    BODY_LAYER, PORTAL_CHUNKS_LAYER, SURFACE_LAYER, TURNED_AWAY_LAYER, VIEW_MODEL_LAYER,
-};
+use crate::render_layers::{BODY_LAYER, PORTAL_CHUNKS_LAYER, SURFACE_LAYER, TURNED_AWAY_LAYER};
+
 /// The first of the layers of each portal (`stand_in_layer`, `view_layer`).
 const FIRST_PORTAL_LAYER: usize = 6;
 /// How many levels of portals are seen through portals: through a portal, the portal seen
@@ -125,8 +124,6 @@ pub fn portal_color(color: PortalColor) -> Color {
 /// What is drawn of a portal: its entities, as they were spawned for it.
 struct DrawnPortal {
     portal: Portal,
-    /// Whether the portal had a twin when it was drawn.
-    open: bool,
     /// Which of the layers of the portals are its own (`stand_in_layer`, `view_layer`).
     slot: usize,
     /// The frame of the portal, parent of its surfaces, its stand-in and its rim.
@@ -322,10 +319,10 @@ fn sync_portals(
     drawn.0.retain(|(owner, color), drawn| {
         let current = portals.get(*owner, *color);
         let unchanged = current.is_some_and(|portal| {
-            *portal == drawn.portal && portals.twin(portal).is_some() == drawn.open
+            *portal == drawn.portal && portals.twin(portal).is_some() == drawn.views.is_some()
         });
         let moved_open = current
-            .filter(|portal| drawn.open && portals.twin(portal).is_some())
+            .filter(|portal| drawn.views.is_some() && portals.twin(portal).is_some())
             .filter(|portal| **portal != drawn.portal);
         if let Some(portal) = moved_open {
             walls.extend(drawn.portal.cells());
@@ -438,7 +435,6 @@ fn sync_portals(
             (portal.owner, portal.color),
             DrawnPortal {
                 portal: *portal,
-                open,
                 slot,
                 root,
                 stand_in,
@@ -1064,6 +1060,19 @@ mod tests {
             .insert(DistanceFog { color, ..default() });
     }
 
+    /// Puts on the player's camera a fog that begins at `start` and hides all from `end`.
+    fn set_player_fog_between(app: &mut App, start: f32, end: f32) {
+        let world = app.world_mut();
+        let camera = world
+            .query_filtered::<Entity, With<CameraController>>()
+            .single(world)
+            .unwrap();
+        world.entity_mut(camera).insert(DistanceFog {
+            falloff: FogFalloff::Linear { start, end },
+            ..default()
+        });
+    }
+
     #[test]
     fn a_portal_camera_turned_on_has_the_fog_of_the_player_camera() {
         let mut app = app();
@@ -1091,18 +1100,7 @@ mod tests {
     #[test]
     fn a_portal_cameras_fog_follows_the_distance_to_the_portal() {
         let mut app = app();
-        let world = app.world_mut();
-        let camera = world
-            .query_filtered::<Entity, With<CameraController>>()
-            .single(world)
-            .unwrap();
-        world.entity_mut(camera).insert(DistanceFog {
-            falloff: FogFalloff::Linear {
-                start: 200.0,
-                end: 384.0,
-            },
-            ..default()
-        });
+        set_player_fog_between(&mut app, 200.0, 384.0);
         insert(&mut app, blue());
         insert(&mut app, orange());
         hold_around(&mut app, orange());
@@ -1169,18 +1167,7 @@ mod tests {
     #[test]
     fn a_portal_beyond_the_players_fog_is_neither_drawn_nor_seen_through() {
         let mut app = app();
-        let world = app.world_mut();
-        let camera = world
-            .query_filtered::<Entity, With<CameraController>>()
-            .single(world)
-            .unwrap();
-        world.entity_mut(camera).insert(DistanceFog {
-            falloff: FogFalloff::Linear {
-                start: 12.0,
-                end: 20.0,
-            },
-            ..default()
-        });
+        set_player_fog_between(&mut app, 12.0, 20.0);
         insert(&mut app, blue());
         insert(&mut app, orange());
         app.update();
@@ -1291,19 +1278,7 @@ mod tests {
     #[test]
     fn facing_portals_are_seen_through_themselves_down_to_three_levels() {
         let mut app = app();
-        set_player_fog(&mut app, Color::WHITE);
-        let world = app.world_mut();
-        let camera = world
-            .query_filtered::<Entity, With<CameraController>>()
-            .single(world)
-            .unwrap();
-        world.entity_mut(camera).insert(DistanceFog {
-            falloff: FogFalloff::Linear {
-                start: 200.0,
-                end: 384.0,
-            },
-            ..default()
-        });
+        set_player_fog_between(&mut app, 200.0, 384.0);
         insert(&mut app, blue());
         insert(&mut app, facing_orange());
         hold_around(&mut app, blue());
@@ -1463,18 +1438,7 @@ mod tests {
     #[test]
     fn a_portal_beyond_the_fog_of_a_portal_camera_is_not_drawn_by_it() {
         let mut app = app();
-        let world = app.world_mut();
-        let camera = world
-            .query_filtered::<Entity, With<CameraController>>()
-            .single(world)
-            .unwrap();
-        world.entity_mut(camera).insert(DistanceFog {
-            falloff: FogFalloff::Linear {
-                start: 10.0,
-                end: 15.0,
-            },
-            ..default()
-        });
+        set_player_fog_between(&mut app, 10.0, 15.0);
         insert(&mut app, blue());
         insert(&mut app, facing_orange());
         app.update();

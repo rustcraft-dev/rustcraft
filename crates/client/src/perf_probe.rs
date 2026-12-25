@@ -393,7 +393,8 @@ fn frame_end(
                     continue;
                 };
                 ents[0] += 1;
-                let turned = render.view.layer(bucket) == Some(crate::portal::TURNED_AWAY_LAYER);
+                let turned =
+                    render.view.layer(bucket) == Some(crate::render_layers::TURNED_AWAY_LAYER);
                 away += turned as usize;
                 if visible(e, origin, Vec3::splat(32.)) {
                     ents_vis[0] += 1;

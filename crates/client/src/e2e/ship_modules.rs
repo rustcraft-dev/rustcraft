@@ -28,7 +28,7 @@ use super::space_living::{
     camera_back_to_the_player, launch_drawn, local_player as player, until_within as until,
 };
 use crate::camera::CameraController;
-use crate::portal::TURNED_AWAY_LAYER;
+use crate::render_layers::TURNED_AWAY_LAYER;
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::inventory::HOLD_TITLE;
 use crate::ui::menus::gantry::{PlanButton, WorkButton};

@@ -1723,7 +1723,7 @@ approach_seam_regression! {
 #[test]
 #[ignore = "benchmark: run it in release with --ignored"]
 fn bench_far_twin_shadows() {
-    use crate::portal::PORTAL_CHUNKS_LAYER;
+    use crate::render_layers::PORTAL_CHUNKS_LAYER;
     use crate::world::rendering::bench::GPU_FRAMES_MS;
     use bevy::camera::visibility::RenderLayers;
 

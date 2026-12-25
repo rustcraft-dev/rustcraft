@@ -689,9 +689,7 @@ pub(super) fn hold_shot_portals(
     }
     let held: Vec<_> = latest.values().filter_map(|bolt| bolt.holds()).collect();
     if held.is_empty() {
-        if shown.0.is_some() {
-            shown.0 = None;
-        }
+        shown.0 = None;
         return;
     }
     let mut portals = world_map.blocks.portals().clone();

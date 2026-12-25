@@ -15,7 +15,7 @@ use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
 
 use crate::camera::{world_camera, ViewSettings};
-use crate::portal::{BODY_LAYER, PORTAL_CHUNKS_LAYER, TURNED_AWAY_LAYER};
+use crate::render_layers::{BODY_LAYER, PORTAL_CHUNKS_LAYER, TURNED_AWAY_LAYER};
 use crate::state::GameState;
 use crate::world::arrival::RenderReadiness;
 use crate::world::celestial::{CelestialMaterial, SkyLight};

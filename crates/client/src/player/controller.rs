@@ -21,7 +21,7 @@ use super::interpolation::RemoteClock;
 use super::sim_clock::{LatchedInput, SimClock};
 use super::smoothing::{StepBack, VisualErrorOffset};
 use super::{CurrentPlayerMarker, PlayerBody};
-use crate::portal::BODY_LAYER;
+use crate::render_layers::BODY_LAYER;
 use bevy::camera::visibility::RenderLayers;
 
 pub fn update_frame_inputs_system(
@@ -536,7 +536,7 @@ mod tests {
         );
         // The player's camera does not draw that layer
         assert!(
-            !RenderLayers::from_layers(&[0, crate::portal::SURFACE_LAYER])
+            !RenderLayers::from_layers(&[0, crate::render_layers::SURFACE_LAYER])
                 .intersects(&RenderLayers::layer(BODY_LAYER))
         );
     }

@@ -32,7 +32,7 @@ use shared::world::{CombatStyle, ItemId, ItemStack};
 use crate::camera::{CameraController, FOV_DEGREES};
 use crate::dropped_items::glint::Glints;
 use crate::dropped_items::mesh::{ItemLook, ItemLooks};
-use crate::portal::VIEW_MODEL_LAYER;
+use crate::render_layers::VIEW_MODEL_LAYER;
 use crate::replay::view::ReplayEyes;
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::UIMode;

@@ -18,7 +18,7 @@ use super::hand::{Grip, HeldItemMesh, ItemHolder, ViewModelFrame};
 use super::off_hand::OffHandHolder;
 use super::{CurrentPlayerMarker, PlayerTeams};
 use crate::portal::particles::Particle;
-use crate::portal::VIEW_MODEL_LAYER;
+use crate::render_layers::VIEW_MODEL_LAYER;
 use crate::replay::view::ReplayEyes;
 use crate::state::GameState;
 

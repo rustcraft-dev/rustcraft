@@ -19,8 +19,7 @@ use super::staging::{
     give_the_staged_eye_back, stage_the_camera, watch_where_the_camera_is, watching, CameraAway,
     DuelFraming, Spectating, SpectatorCamera, StagedEye,
 };
-use crate::portal::{SURFACE_LAYER, VIEW_MODEL_LAYER};
-use crate::render_layers::CLAUDE_LAYER;
+use crate::render_layers::{CLAUDE_LAYER, SURFACE_LAYER, VIEW_MODEL_LAYER};
 use crate::state::{GameSet, GameState};
 use crate::world::clouds::veil_render::VeilView;
 use crate::world::precipitation::render::PrecipitationView;

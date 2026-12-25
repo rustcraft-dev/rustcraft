@@ -1589,7 +1589,7 @@ fn the_view_through_a_portal_reaches_a_far_place() {
         assert_eq!(
             world.get::<bevy::camera::visibility::RenderLayers>(entity),
             Some(&bevy::camera::visibility::RenderLayers::layer(
-                crate::portal::PORTAL_CHUNKS_LAYER
+                crate::render_layers::PORTAL_CHUNKS_LAYER
             ))
         );
     }

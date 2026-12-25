@@ -60,7 +60,7 @@ impl Approach {
 
     /// The twins approached from `reach`: those approached now, and those approached before that
     /// are still within the margin.
-    fn follow(&mut self, reach: &ChunkReach) {
+    fn follow(&self, reach: &ChunkReach) -> Vec<IVec3> {
         let now = reach.approached_twins();
         let kept = reach.approached_twins_within(APPROACH_MARGIN);
         let mut twins: Vec<IVec3> = self
@@ -74,9 +74,7 @@ impl Approach {
                 twins.push(twin);
             }
         }
-        if twins != self.twins {
-            self.twins = twins;
-        }
+        twins
     }
 }
 
@@ -103,10 +101,9 @@ pub fn track_approach(
         &world_map,
     );
     // Only on a change, so that the systems that follow it see one
-    let mut next = approach.clone();
-    next.follow(&reach);
-    if next.twins != approach.twins {
-        approach.twins = next.twins;
+    let twins = approach.follow(&reach);
+    if approach.twins != twins {
+        approach.twins = twins;
     }
 }
 
@@ -114,7 +111,6 @@ pub fn track_approach(
 mod tests {
     use super::*;
     use shared::world::{FaceDirection, Portal, PortalColor};
-    use shared::CHUNK_SIZE;
 
     const TWIN: IVec3 = IVec3::new(40, 4, 0);
 

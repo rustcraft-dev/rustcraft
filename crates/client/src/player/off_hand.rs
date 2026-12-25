@@ -17,7 +17,7 @@ use super::hand::{
 use super::model::{BodyPart, PlayerAnimation};
 use super::CurrentPlayerMarker;
 use crate::camera::CameraController;
-use crate::portal::VIEW_MODEL_LAYER;
+use crate::render_layers::VIEW_MODEL_LAYER;
 use crate::replay::view::ReplayEyes;
 use crate::visibility::shown_if;
 
@@ -256,7 +256,12 @@ mod tests {
             ..default()
         };
         let root = world
-            .spawn((OffHandViewModel, holding, Visibility::Hidden))
+            .spawn((
+                OffHandViewModel,
+                holding,
+                Transform::default(),
+                Visibility::Hidden,
+            ))
             .with_child(ItemHolder::new(Grip::FirstPerson))
             .id();
         let mut seen = |sleeping| {

@@ -20,7 +20,7 @@ use crate::player::{
     turn_bodies_to_their_gravity, update_hurt_vignette, CurrentPlayerMarker, HurtFeedback,
     PlayerBody,
 };
-use crate::portal::BODY_LAYER;
+use crate::render_layers::BODY_LAYER;
 use crate::state::{GameSet, GameState};
 use crate::visibility::shown_if;
 use crate::world::ClientWorldMap;
@@ -205,7 +205,6 @@ fn hide_the_local_player(
 /// Puts the camera where the view of the replay has it: on its way (`director`), behind the player
 /// it follows, at its eyes (where the camera was, with its field of view, for the player of the
 /// client that kept the tape), or where it was flown (`fly`).
-#[allow(clippy::type_complexity)]
 fn aim_the_camera(
     mut replays: ResMut<Replays>,
     mut eye: ResMut<StagedEye>,

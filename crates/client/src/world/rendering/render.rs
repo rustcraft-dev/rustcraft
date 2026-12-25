@@ -38,10 +38,8 @@ use shared::{CHUNK_SIZE, UNLOAD_MARGIN};
 use crate::{
     camera::CameraController,
     input::{data::GameAction, keyboard::is_action_just_pressed},
-    portal::{
-        approach::Approach, shot::ShownPortals, PortalCamera, PORTAL_CHUNKS_LAYER,
-        TURNED_AWAY_LAYER,
-    },
+    portal::{approach::Approach, shot::ShownPortals, PortalCamera},
+    render_layers::{PORTAL_CHUNKS_LAYER, TURNED_AWAY_LAYER},
     state::{GameState, KeyMap},
     ui::hud::UIMode,
     world::{self, MaterialResource, WorldRenderRequestUpdateEvent},
@@ -3411,7 +3409,7 @@ mod tests {
 
     #[test]
     fn the_buckets_the_camera_sees_from_behind_leave_its_view_as_it_crosses_the_groups() {
-        use crate::portal::TURNED_AWAY_LAYER;
+        use crate::render_layers::TURNED_AWAY_LAYER;
         let mut world = World::new();
         let mut map = ClientWorldMap::default();
         // A group east of the player, with faces turned east, west and every way
@@ -3454,7 +3452,7 @@ mod tests {
 
     #[test]
     fn the_groups_beyond_the_players_reach_are_drawn_by_the_portal_cameras_only() {
-        use crate::portal::PORTAL_CHUNKS_LAYER;
+        use crate::render_layers::PORTAL_CHUNKS_LAYER;
         use bevy::camera::visibility::RenderLayers;
         let mut world = World::new();
         let mut map = ClientWorldMap::default();
