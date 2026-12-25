@@ -3,7 +3,6 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::Player;
 use crate::world::{BlockId, ItemId, MobKind};
 
 /// How near a living player draws an orb to itself, in blocks.
@@ -74,18 +73,6 @@ impl Experience {
     pub fn lose_at_death(&mut self) -> u32 {
         let total = std::mem::take(self).total();
         (total / 2).min(DEATH_ORB_CAP)
-    }
-}
-
-impl Player {
-    pub fn has_levels(&self, levels: u32) -> bool {
-        self.experience.has_levels(levels)
-    }
-
-    /// Takes `levels` levels of experience, if the player has them: see
-    /// `Experience::spend_levels`.
-    pub fn spend_levels(&mut self, levels: u32) -> bool {
-        self.experience.spend_levels(levels)
     }
 }
 

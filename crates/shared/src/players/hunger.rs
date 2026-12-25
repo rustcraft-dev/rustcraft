@@ -103,14 +103,8 @@ impl Player {
     /// The metabolism, every `REGENERATION_TICKS`: a survival player with
     /// `REGENERATION_MIN_FOOD` or more gets a point of health back, which tires it, and one with
     /// no food starves by `STARVATION_DAMAGE`, to death. In creative the health comes back
-    /// without food.
-    pub fn metabolise(&mut self) {
-        self.metabolise_ruled(true);
-    }
-
-    /// `metabolise`, where the health comes back by itself only with `natural_regen`: without,
-    /// a starving player still loses it.
-    pub fn metabolise_ruled(&mut self, natural_regen: bool) {
+    /// without food. Without `natural_regen` it never comes back.
+    pub fn metabolise(&mut self, natural_regen: bool) {
         if self.is_dead() {
             return;
         }
@@ -213,19 +207,19 @@ mod tests {
         let mut player = survivor();
         player.health = 10;
         player.food = REGENERATION_MIN_FOOD;
-        player.metabolise();
+        player.metabolise(true);
         assert_eq!(player.health, 11);
         // 6 of exhaustion: a point of saturation, 2 left
         assert_eq!(player.saturation, RESPAWN_SATURATION - 1.0);
         assert!((player.exhaustion - 2.0).abs() < 1e-5);
 
         player.food = REGENERATION_MIN_FOOD - 1;
-        player.metabolise();
+        player.metabolise(true);
         assert_eq!(player.health, 11);
 
         // In full health, nothing is regenerated nor tired
         let mut full = survivor();
-        full.metabolise();
+        full.metabolise(true);
         assert_eq!(full.exhaustion, 0.0);
     }
 
@@ -237,7 +231,7 @@ mod tests {
             health: 5,
             ..survivor()
         };
-        player.metabolise();
+        player.metabolise(true);
         assert_eq!(player.health, 6);
         assert_eq!(player.food, 0);
     }
@@ -249,13 +243,13 @@ mod tests {
             saturation: 0.0,
             ..survivor()
         };
-        player.metabolise();
+        player.metabolise(true);
         assert_eq!(player.health, MAX_HEALTH - STARVATION_DAMAGE);
         // It pierces the invulnerability of the hit just taken
-        player.metabolise();
+        player.metabolise(true);
         assert_eq!(player.health, MAX_HEALTH - 2 * STARVATION_DAMAGE);
         for _ in 0..MAX_HEALTH {
-            player.metabolise();
+            player.metabolise(true);
         }
         assert!(player.is_dead());
         assert_eq!(player.death_cause, Some(DeathCause::Starvation));
@@ -266,7 +260,7 @@ mod tests {
             food: 0,
             ..survivor()
         };
-        creative.metabolise();
+        creative.metabolise(true);
         assert_eq!(creative.health, MAX_HEALTH);
     }
 

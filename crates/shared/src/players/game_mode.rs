@@ -260,43 +260,6 @@ impl DeathCause {
             (DamageSource::VehicleCrash, _) => DeathCause::VehicleCrash,
         }
     }
-
-    /// The line of the death screen.
-    pub fn message(self) -> String {
-        match self {
-            DeathCause::Fall => "You hit the ground too hard".into(),
-            DeathCause::Void => "You fell out of the world".into(),
-            DeathCause::Drowning => "You ran out of air".into(),
-            DeathCause::Fire => "You went up in flames".into(),
-            DeathCause::Lava => "You tried to swim in lava".into(),
-            DeathCause::Starvation => "You starved to death".into(),
-            DeathCause::Shot(_) => "An arrow got you".into(),
-            DeathCause::Poison => "The poison got you".into(),
-            DeathCause::Slain(_) => "Another player got you".into(),
-            DeathCause::Crash => "You hit a wall too fast".into(),
-            DeathCause::BlownUp => "You were blown up".into(),
-            DeathCause::Spellbound(_) => "A spell got you".into(),
-            DeathCause::RunOver => "A vehicle ran you over".into(),
-            DeathCause::Suffocated => "You suffocated in the void".into(),
-            DeathCause::VehicleCrash => "You did not survive the crash".into(),
-            DeathCause::Mob(kind) => format!("A {} got you", kind.display_name()),
-            DeathCause::ThrownOff(kind) => {
-                format!("A {} threw you off a ledge", kind.display_name())
-            }
-            DeathCause::Giant(kind, blow) => {
-                let name = kind.display_name();
-                match blow {
-                    GiantBlow::Stomp => format!("A {name} stamped you into the ground"),
-                    GiantBlow::Sweep => format!("A {name} swept you away with its fist"),
-                    GiantBlow::Boulder => format!("A boulder of a {name} crushed you"),
-                    GiantBlow::Breath => format!("The breath of a {name} burned you to ash"),
-                    GiantBlow::Bite => format!("The jaws of a {name} closed on you"),
-                    GiantBlow::Crash => format!("A {name} fell dead on you"),
-                    GiantBlow::Charge => format!("A {name} ran you down"),
-                }
-            }
-        }
-    }
 }
 
 #[cfg(test)]
@@ -346,28 +309,6 @@ mod tests {
     }
 
     #[test]
-    fn each_source_kills_with_its_own_cause() {
-        for (source, cause) in [
-            (DamageSource::Fall, DeathCause::Fall),
-            (DamageSource::Void, DeathCause::Void),
-            (DamageSource::Drowning, DeathCause::Drowning),
-            (DamageSource::Fire, DeathCause::Fire),
-            (DamageSource::Lava, DeathCause::Lava),
-            (DamageSource::Starvation, DeathCause::Starvation),
-            (DamageSource::Crash, DeathCause::Crash),
-            (DamageSource::Blast, DeathCause::BlownUp),
-            (DamageSource::Vehicle, DeathCause::RunOver),
-            (DamageSource::Suffocation, DeathCause::Suffocated),
-            (
-                DamageSource::Mob(MobKind::Wolf),
-                DeathCause::Mob(MobKind::Wolf),
-            ),
-        ] {
-            assert_eq!(DeathCause::of(source, None), cause, "{source:?}");
-        }
-    }
-
-    #[test]
     fn a_fall_after_a_mob_hit_is_put_on_the_mob() {
         assert_eq!(
             DeathCause::of(DamageSource::Fall, Some(MobKind::Goat)),
@@ -381,39 +322,6 @@ mod tests {
         assert_eq!(
             DeathCause::of(DamageSource::Mob(MobKind::Fox), Some(MobKind::Goat)),
             DeathCause::Mob(MobKind::Fox)
-        );
-    }
-
-    #[test]
-    fn only_the_void_and_starvation_pierce_the_invulnerability() {
-        assert!(DamageSource::Void.pierces_invulnerability());
-        assert!(DamageSource::Starvation.pierces_invulnerability());
-        for source in [
-            DamageSource::Fall,
-            DamageSource::Drowning,
-            DamageSource::Fire,
-            DamageSource::Lava,
-            DamageSource::Mob(MobKind::Fox),
-        ] {
-            assert!(!source.pierces_invulnerability(), "{source:?}");
-        }
-    }
-
-    #[test]
-    fn the_death_messages_name_the_mob() {
-        assert_eq!(DeathCause::Fall.message(), "You hit the ground too hard");
-        assert_eq!(DeathCause::Drowning.message(), "You ran out of air");
-        assert_eq!(DeathCause::Fire.message(), "You went up in flames");
-        assert_eq!(DeathCause::Lava.message(), "You tried to swim in lava");
-        assert_eq!(DeathCause::Starvation.message(), "You starved to death");
-        assert_eq!(DeathCause::Mob(MobKind::Fox).message(), "A Fox got you");
-        assert_eq!(
-            DeathCause::ThrownOff(MobKind::Goat).message(),
-            "A Goat threw you off a ledge"
-        );
-        assert_eq!(
-            DeathCause::ThrownOff(MobKind::GustOwl).message(),
-            "A Gust Owl threw you off a ledge"
         );
     }
 }

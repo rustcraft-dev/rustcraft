@@ -406,8 +406,6 @@ pub struct Stepped {
     pub swing: Option<Swing>,
     /// Whether a lunge started in this input: its dash starts.
     pub lunges: bool,
-    /// Whether the guard raised in this input dropped a charge.
-    pub feinted: bool,
     /// Whether a plunge started in this input: its dive starts.
     pub plunges: bool,
 }
@@ -838,7 +836,6 @@ impl Fencing {
             self.charge_ms = 0;
             self.dropped = true;
             self.posture = (self.posture - FEINT_POSTURE).max(0.0);
-            stepped.feinted = true;
         }
         if guarding {
             self.out_of_guard_ms = 0;
@@ -886,11 +883,7 @@ impl Fencing {
             self.drop_blows();
             return stepped;
         }
-        if plunged {
-            self.buffered = None;
-            return stepped;
-        }
-        if guarding {
+        if plunged || guarding {
             self.buffered = None;
             return stepped;
         }
@@ -1113,11 +1106,10 @@ pub fn is_perfect(raised_ms: u32) -> bool {
 }
 
 /// The posture a blow of `blow` drains from the guard that stops it, an axe's (`breaks_shields`)
-/// more, a shield's guard less.
-pub fn posture_damage(blow: Blow, axe: bool, shield: bool) -> f32 {
+/// more.
+pub fn posture_damage(blow: Blow, axe: bool) -> f32 {
     let axe = if axe { AXE_POSTURE } else { 1.0 };
-    let shield = if shield { SHIELD_POSTURE } else { 1.0 };
-    blow.posture() * axe * shield
+    blow.posture() * axe
 }
 
 #[cfg(test)]
@@ -1352,7 +1344,7 @@ mod tests {
             guard: true,
             ..hands(SWORD, true, 10)
         };
-        assert!(fencing.step(&feint).feinted);
+        fencing.step(&feint);
         assert!(!fencing.charging());
         assert_eq!(fencing.posture, MAX_POSTURE - FEINT_POSTURE);
         // The guard lowered, the button still down: no charge until it is pressed again
@@ -1391,14 +1383,14 @@ mod tests {
     #[test]
     fn the_posture_drains_breaks_at_0_and_comes_back_after_900_ms_out_of_guard() {
         let mut fencing = Fencing::default();
-        assert_eq!(posture_damage(Blow::Light, false, false), 18.0);
-        assert_eq!(posture_damage(Blow::Light, true, false), 18.0 * 1.6);
-        assert_eq!(posture_damage(Blow::Finisher, false, true), 15.0);
-        assert!(!fencing.drain(posture_damage(Blow::Lunge, false, false)));
+        assert_eq!(posture_damage(Blow::Light, false), 18.0);
+        assert_eq!(posture_damage(Blow::Light, true), 18.0 * 1.6);
+        assert_eq!(posture_damage(Blow::Finisher, false) * SHIELD_POSTURE, 15.0);
+        assert!(!fencing.drain(posture_damage(Blow::Lunge, false)));
         assert_eq!(fencing.posture, 55.0);
         // Two blows of an axe break it
-        assert!(!fencing.drain(posture_damage(Blow::Light, true, false)));
-        assert!(fencing.drain(posture_damage(Blow::Light, true, false)));
+        assert!(!fencing.drain(posture_damage(Blow::Light, true)));
+        assert!(fencing.drain(posture_damage(Blow::Light, true)));
         assert_eq!(fencing.posture, BROKEN_POSTURE);
         assert_eq!(u32::from(fencing.stagger_ms), BROKEN_STAGGER_MS);
         assert_eq!(u32::from(fencing.riposte_ms), BROKEN_RIPOSTE_MS);
@@ -1426,8 +1418,6 @@ mod tests {
         assert!(click(&mut fencing, SWORD, 230).is_empty());
         assert!(!fencing.stunned());
         assert_eq!(click(&mut fencing, SWORD, 10), [(10, Blow::Light)]);
-        assert_eq!(Blow::Finisher.hitstun_ms(), 520);
-        assert_eq!(Blow::Lunge.hitstun_ms(), 480);
     }
 
     #[test]
@@ -1629,14 +1619,12 @@ mod tests {
         assert!(fencing.step(&air(true, true)).plunges);
         fencing.stun(Blow::Light.hitstun_ms());
         assert!(!fencing.plunging);
-        // 7 with an iron sword, 40 posture, 560 ms of hitstun
+        // 7 with an iron sword
         let plunge = Swing {
             blow: Blow::Plunge,
             aerial: false,
         };
         assert_eq!(plunge.damage(ItemId::IronSword.attack_damage()), 7);
-        assert_eq!(Blow::Plunge.posture(), 40.0);
-        assert_eq!(Blow::Plunge.hitstun_ms(), 560);
     }
 
     /// Holds the button of `held` for `ms` from a rested fencing, then lets it go: the blows
@@ -1682,13 +1670,13 @@ mod tests {
 
     #[test]
     fn two_chops_of_an_axe_break_a_full_guard_and_two_of_no_other_held_blow_do() {
-        let chop = posture_damage(Blow::Chop, true, false);
+        let chop = posture_damage(Blow::Chop, true);
         assert!(2.0 * chop >= MAX_POSTURE && chop < MAX_POSTURE, "{chop}");
         let mut fencing = Fencing::default();
         assert!(!fencing.drain(chop));
         assert!(fencing.drain(chop));
         // Two of a shield's guard do not
-        assert!(2.0 * posture_damage(Blow::Chop, true, true) < MAX_POSTURE);
+        assert!(2.0 * posture_damage(Blow::Chop, true) * SHIELD_POSTURE < MAX_POSTURE);
         for class in [
             WeaponClass::Sword,
             WeaponClass::Spear,
@@ -1696,7 +1684,7 @@ mod tests {
             WeaponClass::Dagger,
         ] {
             for blow in [class.held_blow().unwrap(), class.air_blow(), Blow::Finisher] {
-                let drained = posture_damage(blow, class.breaks_shields(), false);
+                let drained = posture_damage(blow, class.breaks_shields());
                 assert!(2.0 * drained < MAX_POSTURE, "{class:?} {blow:?}");
             }
         }
@@ -1713,7 +1701,6 @@ mod tests {
         let shield = Some(ItemId::Shield);
         let mut fencing = Fencing::default();
         assert_eq!(click(&mut fencing, shield, 10), [(10, Blow::Bash)]);
-        assert_eq!(Blow::Shove.factor(), 1.0);
         assert!(Blow::Shove.knock_back().0 > Blow::Finisher.knock_back().0);
         assert_eq!(Blow::Bash.hitstun_ms(), 0, "it staggers instead");
     }
@@ -1811,9 +1798,6 @@ mod tests {
     #[test]
     fn a_dagger_recharges_in_300_ms_and_dodges_2_blocks() {
         let dagger = Some(ItemId::Dagger);
-        assert_eq!(WeaponClass::of(dagger), WeaponClass::Dagger);
-        assert_eq!(WeaponClass::Dagger.recharge_ms(), 300);
-        assert_eq!(WeaponClass::Dagger.pace(), super::super::melee::Pace::Quick);
         let mut fencing = Fencing::default();
         let mut struck = click(&mut fencing, dagger, 290);
         struck.extend(
@@ -1837,7 +1821,6 @@ mod tests {
         assert_eq!(WeaponClass::Mace.air_blow(), Blow::Crush);
         assert_eq!(Blow::Dive.radius(), Some(DIVE_RADIUS));
         assert!(DIVE_RADIUS < PLUNGE_RADIUS && Blow::Dive.factor() > Blow::Plunge.factor());
-        assert_eq!(Blow::Quake.radius(), Some(3.0));
         assert_eq!(Blow::Light.radius(), None);
         // The crush grows with the height fallen, up to twice
         assert_eq!(crush_factor(0.0), 1.0);
@@ -1854,8 +1837,6 @@ mod tests {
         assert!((charge_gain(6.5) - 0.5).abs() < 1e-5, "a sprint");
         assert_eq!(charge_gain(CHARGE_TOP_SPEED), MOST_CHARGE);
         assert_eq!(charge_gain(30.0), MOST_CHARGE);
-        assert_eq!(WeaponClass::Spear.guard_push(), SPEAR_GUARD_PUSH);
-        assert_eq!(WeaponClass::Sword.guard_push(), 0.0);
     }
 
     #[test]

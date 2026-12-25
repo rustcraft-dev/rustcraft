@@ -129,7 +129,7 @@ impl Player {
             return Ok(0);
         }
         let cost = engraving_cost(next, shelves);
-        if self.has_levels(cost) {
+        if self.experience.has_levels(cost) {
             Ok(cost)
         } else {
             Err(InventoryRefusal::NotEnoughLevels(cost))
@@ -153,7 +153,7 @@ impl Player {
         if let Some(slot) = scroll_slot(&self.inventory, enchantment) {
             self.inventory.remove_item_from_stack(slot, 1);
         }
-        self.spend_levels(cost);
+        self.experience.spend_levels(cost);
         self.earn(Achievement::Enchantment);
         Ok(())
     }

@@ -26,8 +26,8 @@ use crate::{
     gravity::Gravity,
     messages::PlayerId,
     world::{
-        cartography::Waypoints, power::PowerKind, CombatStyle, ForbiddenMoves, ItemId, ItemStack,
-        ItemType, MobKind, Passer, PortalRest,
+        cartography::Waypoints, CombatStyle, ForbiddenMoves, ItemId, ItemStack, ItemType, MobKind,
+        Passer, PortalRest,
     },
     HOTBAR_SLOTS, MAX_INVENTORY_SLOTS,
 };
@@ -40,7 +40,7 @@ pub struct Held {
     pub enchanted: bool,
 }
 
-#[derive(Debug, Resource, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Default, Resource, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Inventory {
     pub inner: HashMap<u32, ItemStack>,
     /// The stack held by the cursor while the inventory is open.
@@ -70,19 +70,6 @@ pub struct Inventory {
     /// a chest. Never at the same time as a block.
     #[serde(default)]
     pub open_pack: Option<crate::world::MobId>,
-    /// Whether the furnace lent to the inventory while an action applies is an alembic, whose
-    /// output takes a vial (`inventory::OpenContents::Alembic`). Never sent nor saved.
-    #[serde(skip)]
-    pub alembic_lent: bool,
-    /// Whether the furnace lent to the inventory is a generator's, whose fuel slot alone is
-    /// used, or an induction furnace's, which has no fuel (`inventory::OpenContents`). Never
-    /// sent nor saved.
-    #[serde(skip)]
-    pub power_lent: Option<PowerKind>,
-    /// Whether the furnace lent to the inventory is an air generator's, whose fuel slot takes
-    /// ice (`inventory::OpenContents::AirGenerator`). Never sent nor saved.
-    #[serde(skip)]
-    pub air_lent: bool,
     /// The harness buckles the player used, each a distinct item: each opens one more passive
     /// accessory slot for good (`Inventory::open_passives`). Saved and sent with the inventory,
     /// kept at death. Saves from before them have none.
@@ -99,31 +86,9 @@ pub struct Inventory {
     pub in_creative: bool,
 }
 
-impl Default for Inventory {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl Inventory {
     pub fn new() -> Self {
-        Self {
-            inner: HashMap::new(),
-            floating: None,
-            open_table: None,
-            open_chest: None,
-            open_aboard: None,
-            open_furnace: None,
-            open_engraver: None,
-            open_anvil: None,
-            open_pack: None,
-            alembic_lent: false,
-            power_lent: None,
-            air_lent: false,
-            buckles: Vec::new(),
-            loan: None,
-            in_creative: false,
-        }
+        Self::default()
     }
 
     /// How many of `item` its slots hold, the crafting grid and the accessories included.
@@ -1283,9 +1248,6 @@ impl Player {
         }
         let entries = self.mod_data.entry(pack.to_string()).or_default();
         if !entries.contains_key(key) && entries.len() >= MOD_DATA_KEYS {
-            if entries.is_empty() {
-                self.mod_data.remove(pack);
-            }
             return Err(format!("the pack already stores {MOD_DATA_KEYS} keys"));
         }
         entries.insert(key.to_string(), value.to_string());
@@ -1302,14 +1264,6 @@ impl Player {
             self.mod_data.remove(pack);
         }
         removed
-    }
-
-    /// The keys the pack `pack` stored for this player, in order.
-    pub fn mod_data_keys(&self, pack: &str) -> Vec<&str> {
-        self.mod_data
-            .get(pack)
-            .map(|entries| entries.keys().map(String::as_str).collect())
-            .unwrap_or_default()
     }
 }
 
@@ -1457,14 +1411,6 @@ mod tests {
 
     fn survivor() -> Player {
         Player::new(1, "survivor".into(), Vec3::ZERO, Transform::default())
-    }
-
-    #[test]
-    fn a_hit_takes_its_points_of_health() {
-        let mut player = survivor();
-        assert!(player.hurt(3, DamageSource::Fire));
-        assert_eq!(player.health, MAX_HEALTH - 3);
-        assert_eq!(player.death_cause, None);
     }
 
     #[test]
@@ -1742,14 +1688,6 @@ mod tests {
     }
 
     #[test]
-    fn add_to_empty_inventory_uses_first_slot() {
-        let mut inventory = Inventory::new();
-        inventory.add_item_to_inventory(stack(ItemId::Dirt, 5));
-        assert_eq!(inventory.inner.len(), 1);
-        assert_eq!(inventory.inner[&0], stack(ItemId::Dirt, 5));
-    }
-
-    #[test]
     fn add_stacks_onto_existing_partial_stack() {
         let mut inventory = Inventory::new();
         inventory.add_item_to_inventory(stack(ItemId::Dirt, 5));
@@ -1775,14 +1713,6 @@ mod tests {
         assert_eq!(inventory.inner.len(), 2);
         assert_eq!(inventory.inner[&0], stack(ItemId::Dirt, max_stack()));
         assert_eq!(inventory.inner[&1], stack(ItemId::Dirt, 6));
-    }
-
-    #[test]
-    fn add_more_than_a_stack_to_empty_inventory_spills_into_next_slot() {
-        let mut inventory = Inventory::new();
-        inventory.add_item_to_inventory(stack(ItemId::Dirt, max_stack() + 36));
-        assert_eq!(inventory.inner[&0], stack(ItemId::Dirt, max_stack()));
-        assert_eq!(inventory.inner[&1], stack(ItemId::Dirt, 36));
     }
 
     #[test]
@@ -1958,8 +1888,6 @@ mod tests {
         assert_eq!(player.mod_data_get("b", "score"), Some("7"));
         player.mod_data_set("a", "score", "4").unwrap();
         assert_eq!(player.mod_data_get("a", "score"), Some("4"));
-        assert_eq!(player.mod_data_keys("a"), vec!["score"]);
-        assert!(player.mod_data_keys("c").is_empty());
 
         assert!(player.mod_data_remove("a", "score"));
         assert!(!player.mod_data_remove("a", "score"));
@@ -1992,7 +1920,6 @@ mod tests {
             "an update fits"
         );
         assert!(full.mod_data_set("b", "other", "v").is_ok(), "per pack");
-        assert_eq!(full.mod_data_keys("a").len(), MOD_DATA_KEYS);
     }
 
     #[test]

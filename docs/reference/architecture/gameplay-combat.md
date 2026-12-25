@@ -145,7 +145,7 @@ make the neutral base, the base and an ingredient a potion (`alchemy::RECIPES`),
 with moss (`LONGER`) or a crystal shard (`STRONGER`) is kept as `ItemType::Brewed { longer,
 stronger }`, once each: twice the time, or a level more for half the time
 (`PotionKind::effect`). `tick_furnaces` (server) never lights an alembic's block. While an alembic
-is lent to the inventory (`OpenContents::Alembic`, `Inventory::alembic_lent`), its output takes
+is lent to the inventory (`OpenContents::Alembic`), its output takes
 what goes in a vial (`ItemId::is_vial`), and a quick move sends a vial there, an ingredient to the
 input and a fuel to the fuel slot. A filled vial stacks to one, so that the modifiers of a potion
 never mix with another's.
@@ -294,7 +294,7 @@ a player with room who touches it, or after 3 minutes. The pictures of the drawn
 `players/experience.rs` (shared) holds `Player::experience`, an `Experience`: a level and the points
 toward the next, which costs `level_cost(level)`, 8 points and 3 more per level. Only the server
 changes it; every `PlayerUpdateEvent` sends it and the save of the player keeps it. The engraving
-table asks `Player::has_levels` and takes `Player::spend_levels`. An orb is a `DroppedItem` whose
+table asks `Experience::has_levels` and takes `Experience::spend_levels`. An orb is a `DroppedItem` whose
 `experience` is above 0 (its stack means nothing): it moves, lasts, is saved and sent as an item,
 merges with any orb within 1 block, flies to the nearest living player within 6
 (`DroppedItems::attract_orbs`) and gives its points on contact. Orbs come from the hostiles the

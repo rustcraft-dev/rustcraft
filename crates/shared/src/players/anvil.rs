@@ -18,7 +18,7 @@ impl Player {
         let mut forging = forge(left, right, name).map_err(InventoryRefusal::CannotForge)?;
         if self.game_mode.is_creative() {
             forging.cost = 0;
-        } else if !self.has_levels(forging.cost) {
+        } else if !self.experience.has_levels(forging.cost) {
             return Err(InventoryRefusal::NotEnoughLevels(forging.cost));
         }
         Ok(forging)
@@ -31,7 +31,7 @@ impl Player {
         self.inventory.inner.insert(ANVIL_LEFT_SLOT, forging.result);
         self.inventory
             .remove_item_from_stack(ANVIL_RIGHT_SLOT, forging.used);
-        self.spend_levels(forging.cost);
+        self.experience.spend_levels(forging.cost);
         if forging.work == ForgeWork::Temper {
             self.earn(Achievement::Emberforged);
         }

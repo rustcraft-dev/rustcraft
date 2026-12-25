@@ -63,22 +63,17 @@ pub struct Rope {
     /// The length of the chain, at least `ROPE_MIN_LENGTH`.
     pub length: f32,
     /// Whether it is the beam of a light tether (`GrappleTier::TETHER`), drawn as light.
-    #[serde(default)]
     pub light: bool,
     /// The face of `block` the hook caught on, outward, in the world.
-    #[serde(default)]
     pub face: IVec3,
     /// The length the chain takes itself in to, at `GRAPPLE_LIFT`, for its swing to pass over
     /// the blocks (`swing_length`).
-    #[serde(default)]
     pub lift_to: Option<f32>,
     /// Where a pull sets the player down, a point of the world: the centre of its box standing
     /// on top of the block the hook holds (`ledge_stand`).
-    #[serde(default)]
     pub ledge: Option<Vec3>,
     /// Whether the hook caught in this input, and the swing and the ledge are still to be worked
     /// out in the frame of the player (`settle`).
-    #[serde(default)]
     pub fresh: bool,
 }
 
@@ -142,8 +137,6 @@ pub struct Hook {
     pub point: Vec3,
     /// The face hit, outward, in the world.
     pub face: IVec3,
-    /// Whether the ray along the look caught nothing, and the cone around it found the point.
-    pub assisted: bool,
 }
 
 /// The cone a hook searches when the ray along the look catches nothing: rings of rays at 1.5°,
@@ -207,7 +200,6 @@ fn hook_ray(world_map: &ChunkMap, origin: Vec3, direction: Vec3, reach: f32) -> 
         block,
         point,
         face: face.to_ivec3(),
-        assisted: false,
     })
 }
 
@@ -232,20 +224,12 @@ pub fn aim_hook(world_map: &ChunkMap, origin: Vec3, direction: Vec3, reach: f32)
                 let off = (right * *turn_cos + up * *turn_sin) * sin;
                 hook_ray(world_map, origin, direction * cos + off, reach)
             })
-            .fold(None::<Hook>, |best, hook| match best {
-                Some(best)
-                    if best.point.distance_squared(origin)
-                        <= hook.point.distance_squared(origin) =>
-                {
-                    Some(best)
-                }
-                _ => Some(hook),
+            .min_by(|a, b| {
+                let distance = |hook: &Hook| hook.point.distance_squared(origin);
+                distance(a).total_cmp(&distance(b))
             });
-        if let Some(hook) = found {
-            return Some(Hook {
-                assisted: true,
-                ..hook
-            });
+        if found.is_some() {
+            return found;
         }
     }
     None

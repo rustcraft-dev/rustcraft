@@ -279,8 +279,7 @@ pub const WIND_GRIP: f32 = 1.6;
 /// How fast a river pulls a glider toward its axis, per second, by the blocks it is off it.
 pub const WIND_CENTRING: f32 = 1.2;
 
-// The ether runes (`ether`, `world::ether`): the passage spells of the spells study, cast from
-// runes until the glyphs are decided. The study's prototype: a blink of 5 blocks, swept by
+// The ether runes (`ether`, `world::ether`): the passage spells. A blink of 5 blocks, swept by
 // quarters, every 1.2 s.
 /// How far the ether step blinks along the look, at most, in blocks, how finely the way is
 /// swept for the body's box, and the shortest way that is a blink: shorter, the rune rests not.

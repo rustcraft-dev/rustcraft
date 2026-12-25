@@ -1623,10 +1623,6 @@ mod tests {
             player(&w, 1).death_cause,
             Some(DeathCause::ThrownOff(MobKind::GustOwl))
         );
-        assert_eq!(
-            DeathCause::ThrownOff(MobKind::GustOwl).message(),
-            "A Gust Owl threw you off a ledge"
-        );
     }
 
     #[test]

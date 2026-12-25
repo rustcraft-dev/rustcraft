@@ -14,12 +14,7 @@ use crate::{
 /// A stone ceiling from y = 90 to 91 over x and z in -40..=40, loaded from y = 48 to 111,
 /// with a stone floor from y = 60 to 63.
 fn ceiling_world() -> ChunkMap {
-    let mut world = ChunkMap::with_loaded_region(IVec3::new(-48, 48, -48), IVec3::new(47, 111, 47));
-    world.fill_box(
-        IVec3::new(-40, 60, -40),
-        IVec3::new(40, 63, 40),
-        BlockId::Stone,
-    );
+    let mut world = flat_world();
     world.fill_box(
         IVec3::new(-40, 90, -40),
         IVec3::new(40, 91, 40),
@@ -39,8 +34,9 @@ fn flat_world() -> ChunkMap {
     world
 }
 
-/// A player wearing `item` in its active slot, at `position`, in the air.
-fn wearing(item_id: ItemId, position: Vec3) -> Player {
+/// A player wearing a chain grapple in its active slot, at `position`, in the air.
+fn grappler(position: Vec3) -> Player {
+    let item_id = ItemId::ChainGrapple;
     let id: PlayerId = 1;
     let mut player = Player::new(id, "grappler".into(), position, Transform::default());
     player
@@ -49,11 +45,6 @@ fn wearing(item_id: ItemId, position: Vec3) -> Player {
         .insert(ACTIVE_SLOT, stack(item_id, 1));
     player.on_ground = false;
     player
-}
-
-/// A player wearing a chain grapple in its active slot, at `position`, in the air.
-fn grappler(position: Vec3) -> Player {
-    wearing(ItemId::ChainGrapple, position)
 }
 
 /// An input of `delta_ms` with `actions` held, the player looking along `look`.
@@ -125,7 +116,6 @@ fn the_hook_catches_on_the_first_solid_block_within_reach_and_misses_beyond() {
     );
     // On the face toward the thrower, along the ray itself
     assert_eq!(hook.face, IVec3::Z);
-    assert!(!hook.assisted);
     // Moved back, the wall is 20 blocks away: out of reach, and so is all of the cone
     let far = eye + Vec3::Z * 10.0;
     assert_eq!(aim_hook(&world, far, Vec3::NEG_Z, GRAPPLE_REACH), None);
@@ -146,7 +136,7 @@ fn a_ray_that_catches_nothing_is_helped_by_the_cone_to_the_nearest_point_around_
     let eye = Vec3::new(-0.025, 70.5, 0.5);
     let off = |degrees: f32| Vec3::new(-degrees.to_radians().sin(), 0.0, -1.0).normalize();
     let hook = aim_hook(&world, eye, off(2.5), GRAPPLE_REACH).expect("helped");
-    assert!(hook.assisted, "{hook:?}");
+    assert!(hook_ray(&world, eye, off(2.5), GRAPPLE_REACH).is_none());
     assert_eq!(hook.block, IVec3::new(0, 70, -12));
     // Further off than the cone, nothing
     assert_eq!(aim_hook(&world, eye, off(8.0), GRAPPLE_REACH), None);
@@ -158,7 +148,7 @@ fn a_ray_that_catches_nothing_is_helped_by_the_cone_to_the_nearest_point_around_
     );
     let wide = Vec3::new(-6.0 + 0.5, 70.5, -30.0) - eye;
     let ahead = aim_hook(&world, eye, wide, 40.0).expect("a hit");
-    assert!(!ahead.assisted && ahead.block.z == -30, "{ahead:?}");
+    assert_eq!(ahead.block.z, -30, "{ahead:?}");
 }
 
 #[test]
@@ -360,7 +350,7 @@ fn a_press_of_jump_lets_go_with_a_hop_and_the_speed_of_the_swing() {
         Vec3::X,
         1,
     );
-    assert!(!player.footwork.jump_spent || player.footwork.jump_buffer_ms == 0);
+    assert_eq!(player.footwork.jump_buffer_ms, 0);
     // It flies on with it, the air keeps it
     let x = player.position.x;
     run(&mut player, &world, &[], Vec3::X, 30);

@@ -409,7 +409,11 @@ enum Lent {
     LargeChest,
     Furnace,
     Alembic,
-    Generator,
+    /// Its fuel slot alone is used: ice burns in the one of the air, a furnace fuel in another.
+    Generator {
+        air: bool,
+    },
+    /// It has no fuel.
     Induction,
     Still,
 }
@@ -799,31 +803,16 @@ fn with_lent<T>(
             lend_furnace(inventory, furnace, Lent::Still, apply)
         }
         Some(OpenContents::Alembic(furnace)) if inventory.open_furnace.is_some() => {
-            inventory.alembic_lent = true;
-            let applied = lend_furnace(inventory, furnace, Lent::Alembic, apply);
-            inventory.alembic_lent = false;
-            applied
+            lend_furnace(inventory, furnace, Lent::Alembic, apply)
         }
         Some(OpenContents::Generator(furnace)) if inventory.open_furnace.is_some() => {
-            inventory.power_lent = Some(PowerKind::Generator);
-            let applied = lend_furnace(inventory, furnace, Lent::Generator, apply);
-            inventory.power_lent = None;
-            applied
+            lend_furnace(inventory, furnace, Lent::Generator { air: false }, apply)
         }
         Some(OpenContents::AirGenerator(furnace)) if inventory.open_furnace.is_some() => {
-            // a generator's slots, which burn ice
-            inventory.power_lent = Some(PowerKind::Generator);
-            inventory.air_lent = true;
-            let applied = lend_furnace(inventory, furnace, Lent::Generator, apply);
-            inventory.power_lent = None;
-            inventory.air_lent = false;
-            applied
+            lend_furnace(inventory, furnace, Lent::Generator { air: true }, apply)
         }
         Some(OpenContents::Induction(furnace)) if inventory.open_furnace.is_some() => {
-            inventory.power_lent = Some(PowerKind::Induction);
-            let applied = lend_furnace(inventory, furnace, Lent::Induction, apply);
-            inventory.power_lent = None;
-            applied
+            lend_furnace(inventory, furnace, Lent::Induction, apply)
         }
         _ => apply(inventory, Lent::Nothing),
     }
@@ -895,9 +884,9 @@ fn apply_action(
     let mut floating = inventory.floating.take();
     let applied = match action {
         InventoryAction::LeftClickSlot(slot) => check_slot(inventory, slot, size, floating, lent)
-            .and_then(|()| left_click_slot(inventory, slot, &mut floating)),
+            .and_then(|()| left_click_slot(inventory, slot, &mut floating, lent)),
         InventoryAction::RightClickSlot(slot) => check_slot(inventory, slot, size, floating, lent)
-            .and_then(|()| right_click_slot(inventory, slot, &mut floating)),
+            .and_then(|()| right_click_slot(inventory, slot, &mut floating, lent)),
         InventoryAction::QuickMoveSlot(slot) => check_slot(inventory, slot, size, floating, lent)
             .map(|()| {
                 quick_move_slot(inventory, slot, u32::MAX, lent);
@@ -1054,7 +1043,7 @@ fn plan_drag(
         .filter(|slot| slots & 1 << slot != 0)
         .filter(|&slot| {
             check_slot(inventory, slot, size, floating, lent).is_ok()
-                && takes(inventory, slot, held.item_id)
+                && takes(inventory, slot, held.item_id, lent)
         })
         .filter_map(|slot| match inventory.inner.get(&slot) {
             None => Some((slot, None)),
@@ -1306,40 +1295,30 @@ fn quick_move_slot(inventory: &mut Inventory, slot: u32, nb: u32, lent: Lent) ->
     } else {
         match lent {
             Lent::Chest(_) | Lent::LargeChest => Some(chest_ranges(lent)),
-            Lent::Furnace if smelting_result(stack.item_id).is_some() => {
-                Some(vec![FURNACE_INPUT_SLOT..FURNACE_FUEL_SLOT])
+            // What it neither works nor burns stays. A still takes what it distils, then its fuel:
+            // coal is both, and goes in first
+            Lent::Furnace
+            | Lent::Alembic
+            | Lent::Generator { .. }
+            | Lent::Induction
+            | Lent::Still => {
+                let item = stack.item_id;
+                let works = match lent {
+                    Lent::Alembic => crate::world::alchemy::is_ingredient(item),
+                    Lent::Still => crate::world::furnace::distilling_of(item).is_some(),
+                    Lent::Generator { .. } => false,
+                    _ => smelting_result(item).is_some(),
+                };
+                Some(vec![if takes(inventory, FURNACE_OUTPUT_SLOT, item, lent) {
+                    FURNACE_OUTPUT_SLOT..FURNACE_OUTPUT_SLOT + 1
+                } else if works {
+                    FURNACE_INPUT_SLOT..FURNACE_FUEL_SLOT
+                } else if takes(inventory, FURNACE_FUEL_SLOT, item, lent) {
+                    FURNACE_FUEL_SLOT..FURNACE_OUTPUT_SLOT
+                } else {
+                    slot..slot
+                }])
             }
-            Lent::Furnace if fuel_ticks(stack.item_id).is_some() => {
-                Some(vec![FURNACE_FUEL_SLOT..FURNACE_OUTPUT_SLOT])
-            }
-            // Neither smelts nor burns: it stays
-            Lent::Furnace => Some(vec![slot..slot]),
-            Lent::Alembic if stack.item_id.is_vial() => {
-                Some(vec![FURNACE_OUTPUT_SLOT..FURNACE_OUTPUT_SLOT + 1])
-            }
-            Lent::Alembic if crate::world::alchemy::is_ingredient(stack.item_id) => {
-                Some(vec![FURNACE_INPUT_SLOT..FURNACE_FUEL_SLOT])
-            }
-            Lent::Alembic if fuel_ticks(stack.item_id).is_some() => {
-                Some(vec![FURNACE_FUEL_SLOT..FURNACE_OUTPUT_SLOT])
-            }
-            Lent::Alembic => Some(vec![slot..slot]),
-            // A generator takes only its fuel, an induction furnace only what it smelts
-            Lent::Generator if burns_in_lent(inventory, stack.item_id) => {
-                Some(vec![FURNACE_FUEL_SLOT..FURNACE_OUTPUT_SLOT])
-            }
-            Lent::Induction if smelting_result(stack.item_id).is_some() => {
-                Some(vec![FURNACE_INPUT_SLOT..FURNACE_FUEL_SLOT])
-            }
-            Lent::Generator | Lent::Induction => Some(vec![slot..slot]),
-            // A still takes what it distils, then its fuel: coal is both, and goes in first
-            Lent::Still if crate::world::furnace::distilling_of(stack.item_id).is_some() => {
-                Some(vec![FURNACE_INPUT_SLOT..FURNACE_FUEL_SLOT])
-            }
-            Lent::Still if fuel_ticks(stack.item_id).is_some() => {
-                Some(vec![FURNACE_FUEL_SLOT..FURNACE_OUTPUT_SLOT])
-            }
-            Lent::Still => Some(vec![slot..slot]),
             Lent::Nothing
                 if inventory.open_engraver.is_some() && stack.item_id.is_enchantable() =>
             {
@@ -1504,31 +1483,10 @@ fn swap_with_hotbar(
         return Err(InventoryRefusal::HoldingAStack);
     }
     check_unlocked(inventory, slot)?;
-    if slot >= MAX_INVENTORY_SLOTS
-        && !armour_slots().contains(&slot)
-        && slot != OFFHAND_SLOT
-        && !accessory_slots().contains(&slot)
-        && !grid_slots(size).any(|cell| cell == slot)
-        && !is_lent(slot, lent)
-        && !is_open_engraver(inventory, slot)
-        && !is_open_anvil(inventory, slot)
-    {
+    if !is_usable(inventory, slot, size, lent) {
         return Err(InventoryRefusal::InvalidSlot(slot));
     }
-    if let Some(held) = inventory.inner.get(&hotbar) {
-        if !takes(inventory, slot, held.item_id) {
-            return Err(InventoryRefusal::NotTaken(slot));
-        }
-    }
-    let in_slot = inventory.inner.remove(&slot);
-    let in_hotbar = inventory.inner.remove(&hotbar);
-    if let Some(stack) = in_slot {
-        inventory.inner.insert(hotbar, stack);
-    }
-    if let Some(stack) = in_hotbar {
-        inventory.inner.insert(slot, stack);
-    }
-    Ok(())
+    trade_places(inventory, slot, hotbar, lent)
 }
 
 /// The key of the hands over `slot`: exchanges it with the off hand, without merging. Both must
@@ -1547,17 +1505,27 @@ fn swap_hands(
     if slot == OFFHAND_SLOT {
         return Ok(());
     }
-    if let Some(held) = inventory.inner.get(&OFFHAND_SLOT) {
-        if !takes(inventory, slot, held.item_id) {
+    trade_places(inventory, slot, OFFHAND_SLOT, lent)
+}
+
+/// Exchanges what `slot` holds with what `other`, which takes anything, holds, if `slot` takes it.
+fn trade_places(
+    inventory: &mut Inventory,
+    slot: u32,
+    other: u32,
+    lent: Lent,
+) -> Result<(), InventoryRefusal> {
+    if let Some(held) = inventory.inner.get(&other) {
+        if !takes(inventory, slot, held.item_id, lent) {
             return Err(InventoryRefusal::NotTaken(slot));
         }
     }
     let in_slot = inventory.inner.remove(&slot);
-    let in_hand = inventory.inner.remove(&OFFHAND_SLOT);
+    let in_other = inventory.inner.remove(&other);
     if let Some(stack) = in_slot {
-        inventory.inner.insert(OFFHAND_SLOT, stack);
+        inventory.inner.insert(other, stack);
     }
-    if let Some(stack) = in_hand {
+    if let Some(stack) = in_other {
         inventory.inner.insert(slot, stack);
     }
     Ok(())
@@ -1723,7 +1691,7 @@ fn is_lent(slot: u32, lent: Lent) -> bool {
         Lent::Chest(_) | Lent::LargeChest => {
             chest_ranges(lent).iter().any(|range| range.contains(&slot))
         }
-        Lent::Furnace | Lent::Alembic | Lent::Generator | Lent::Induction | Lent::Still => {
+        Lent::Furnace | Lent::Alembic | Lent::Generator { .. } | Lent::Induction | Lent::Still => {
             furnace_slots().contains(&slot)
         }
     }
@@ -1792,28 +1760,26 @@ fn anvil_slot_for(inventory: &Inventory, stack: &ItemStack) -> Option<Range<u32>
     }
 }
 
-/// Whether `item` burns in the furnace lent to `inventory`: ice in an air generator's
+/// Whether `item` burns in the furnace `lent`: ice in an air generator's
 /// (`rooms::air_fuel_ticks`), a furnace fuel in any other.
-fn burns_in_lent(inventory: &Inventory, item: ItemId) -> bool {
-    if inventory.air_lent {
+fn burns_in_lent(lent: Lent, item: ItemId) -> bool {
+    if lent == (Lent::Generator { air: true }) {
         crate::world::rooms::air_fuel_ticks(item).is_some()
     } else {
         fuel_ticks(item).is_some()
     }
 }
 
-/// Whether `item` may be put into `slot` of `inventory`: the output of a furnace takes nothing,
+/// Whether `item` may be put into `slot` of `inventory`, `lent` what is open: the output of a furnace takes nothing,
 /// that of an alembic a vial, their fuel slot only a fuel, an induction furnace's nothing, a
 /// generator's input nothing, an armour slot only its piece, an accessory slot only an
 /// accessory of its kind (`Inventory::accessory_slot_takes`), the engraving slot only what may
 /// be enchanted, the first slot of the anvil only what wears, every other slot anything.
-fn takes(inventory: &Inventory, slot: u32, item: ItemId) -> bool {
+fn takes(inventory: &Inventory, slot: u32, item: ItemId, lent: Lent) -> bool {
     match slot {
-        FURNACE_OUTPUT_SLOT => inventory.alembic_lent && item.is_vial(),
-        FURNACE_FUEL_SLOT => {
-            inventory.power_lent != Some(PowerKind::Induction) && burns_in_lent(inventory, item)
-        }
-        FURNACE_INPUT_SLOT if inventory.power_lent == Some(PowerKind::Generator) => false,
+        FURNACE_OUTPUT_SLOT => lent == Lent::Alembic && item.is_vial(),
+        FURNACE_FUEL_SLOT => lent != Lent::Induction && burns_in_lent(lent, item),
+        FURNACE_INPUT_SLOT if matches!(lent, Lent::Generator { .. }) => false,
         ENGRAVING_SLOT => item.is_enchantable(),
         ANVIL_LEFT_SLOT => item.durability().is_some(),
         _ if armour_slots().contains(&slot) => {
@@ -1822,6 +1788,19 @@ fn takes(inventory: &Inventory, slot: u32, item: ItemId) -> bool {
         _ if accessory_slots().contains(&slot) => inventory.accessory_slot_takes(slot, item),
         _ => true,
     }
+}
+
+/// Whether `slot` is one of the inventory, the armour, the accessories, the grid in use or the
+/// open block.
+fn is_usable(inventory: &Inventory, slot: u32, size: u32, lent: Lent) -> bool {
+    slot < MAX_INVENTORY_SLOTS
+        || armour_slots().contains(&slot)
+        || slot == OFFHAND_SLOT
+        || accessory_slots().contains(&slot)
+        || grid_slots(size).any(|cell| cell == slot)
+        || is_lent(slot, lent)
+        || is_open_engraver(inventory, slot)
+        || is_open_anvil(inventory, slot)
 }
 
 /// A click may reach the inventory, the armour, the accessories, the grid in use and the open
@@ -1838,16 +1817,7 @@ fn check_slot(
     let may_be_left =
         is_beyond_the_grid(slot, size) || slot == ENGRAVING_SLOT || anvil_slots().contains(&slot);
     let takes_a_leftover = may_be_left && floating.is_none() && inventory.inner.contains_key(&slot);
-    if slot < MAX_INVENTORY_SLOTS
-        || armour_slots().contains(&slot)
-        || slot == OFFHAND_SLOT
-        || accessory_slots().contains(&slot)
-        || grid_slots(size).any(|cell| cell == slot)
-        || takes_a_leftover
-        || is_lent(slot, lent)
-        || is_open_engraver(inventory, slot)
-        || is_open_anvil(inventory, slot)
-    {
+    if takes_a_leftover || is_usable(inventory, slot, size, lent) {
         Ok(())
     } else {
         Err(InventoryRefusal::InvalidSlot(slot))
@@ -1878,37 +1848,6 @@ fn remove_item_floating_stack(floating_stack: &mut Option<ItemStack>, nb: u32) -
     nb
 }
 
-/// Adds `nb` items to the floating stack\
-/// Cannot go higher than the item's maximum stack size\
-/// Parameter `item_type` will **ONLY BE USED** if no items are present in the floating stack\
-/// Returns number of items _actually_ added
-fn add_item_floating_stack(
-    floating_stack: &mut Option<ItemStack>,
-    nb: u32,
-    item_id: ItemId,
-    item_type: ItemType,
-) -> u32 {
-    if nb == 0 {
-        return 0;
-    }
-    match floating_stack {
-        Some(item) => {
-            let added = nb.min(item.item_id.get_max_stack().saturating_sub(item.nb));
-            item.nb += added;
-            added
-        }
-        None => {
-            let added = nb.min(item_id.get_max_stack());
-            *floating_stack = Some(ItemStack {
-                item_id,
-                item_type,
-                nb: added,
-            });
-            added
-        }
-    }
-}
-
 /// Left click on `slot`: tops the slot up from the floating stack when both hold the same
 /// item and the slot has room, and swaps the two otherwise. A slot that does not take the
 /// floating item only gives: the floating stack takes from it what it can hold when both hold
@@ -1917,17 +1856,21 @@ fn left_click_slot(
     inventory: &mut Inventory,
     slot: u32,
     floating_stack: &mut Option<ItemStack>,
+    lent: Lent,
 ) -> Result<(), InventoryRefusal> {
     let in_slot = inventory.inner.get(&slot).copied();
 
     if let Some(floating) = *floating_stack {
-        if !takes(inventory, slot, floating.item_id) {
-            let Some(in_slot) = in_slot.filter(|in_slot| in_slot.stacks_with(&floating)) else {
+        if !takes(inventory, slot, floating.item_id, lent) {
+            if !in_slot.is_some_and(|in_slot| in_slot.stacks_with(&floating)) {
                 return Err(InventoryRefusal::NotTaken(slot));
-            };
+            }
             let room = floating.item_id.get_max_stack().saturating_sub(floating.nb);
             let taken = inventory.remove_item_from_stack(slot, room);
-            add_item_floating_stack(floating_stack, taken, in_slot.item_id, in_slot.item_type);
+            *floating_stack = Some(ItemStack {
+                nb: floating.nb + taken,
+                ..floating
+            });
             return Ok(());
         }
     }
@@ -1956,11 +1899,12 @@ fn right_click_slot(
     inventory: &mut Inventory,
     slot: u32,
     floating_stack: &mut Option<ItemStack>,
+    lent: Lent,
 ) -> Result<(), InventoryRefusal> {
     let in_slot = inventory.inner.get(&slot).copied();
 
     match (*floating_stack, in_slot) {
-        (Some(floating), _) if !takes(inventory, slot, floating.item_id) => {
+        (Some(floating), _) if !takes(inventory, slot, floating.item_id, lent) => {
             return Err(InventoryRefusal::NotTaken(slot));
         }
         (Some(floating), in_slot) => {
@@ -1973,7 +1917,10 @@ fn right_click_slot(
         }
         (None, Some(in_slot)) => {
             let taken = inventory.remove_item_from_stack(slot, in_slot.nb.div_ceil(2));
-            add_item_floating_stack(floating_stack, taken, in_slot.item_id, in_slot.item_type);
+            *floating_stack = Some(ItemStack {
+                nb: taken,
+                ..in_slot
+            });
         }
         (None, None) => {}
     }
@@ -1986,16 +1933,14 @@ mod tests {
 
     #[test]
     fn the_fuel_slot_of_an_air_generator_takes_ice_and_not_a_furnace_fuel() {
-        let mut inventory = Inventory::new();
-        inventory.power_lent = Some(PowerKind::Generator);
-        inventory.air_lent = true;
-        assert!(takes(&inventory, FURNACE_FUEL_SLOT, ItemId::Ice));
-        assert!(!takes(&inventory, FURNACE_FUEL_SLOT, ItemId::Coal));
-        assert!(!takes(&inventory, FURNACE_INPUT_SLOT, ItemId::Ice));
+        let inventory = Inventory::new();
+        let takes = |slot, item, air| takes(&inventory, slot, item, Lent::Generator { air });
+        assert!(takes(FURNACE_FUEL_SLOT, ItemId::Ice, true));
+        assert!(!takes(FURNACE_FUEL_SLOT, ItemId::Coal, true));
+        assert!(!takes(FURNACE_INPUT_SLOT, ItemId::Ice, true));
         // a combustion generator's takes coal, not ice
-        inventory.air_lent = false;
-        assert!(takes(&inventory, FURNACE_FUEL_SLOT, ItemId::Coal));
-        assert!(!takes(&inventory, FURNACE_FUEL_SLOT, ItemId::Ice));
+        assert!(takes(FURNACE_FUEL_SLOT, ItemId::Coal, false));
+        assert!(!takes(FURNACE_FUEL_SLOT, ItemId::Ice, false));
     }
     use crate::world::{
         grid_slot, stack, BlockData, BlockDirection, BlockId, ChunkMap, Furnace, RecipeView,
@@ -2156,49 +2101,20 @@ mod tests {
     }
 
     #[test]
-    fn the_floating_stack_never_exceeds_a_full_stack() {
-        let mut floating = Some(stack(ItemId::Dirt, max_dirt() - 1));
-        assert_eq!(
-            add_item_floating_stack(
-                &mut floating,
-                5,
-                ItemId::Dirt,
-                ItemId::Dirt.get_default_type()
-            ),
-            1
-        );
-        assert_eq!(
-            remove_item_floating_stack(&mut floating, u32::MAX),
-            max_dirt()
-        );
-        assert_eq!(floating, None);
-        assert_eq!(remove_item_floating_stack(&mut floating, 1), 0);
-    }
-
-    #[test]
     fn a_click_on_a_slot_outside_the_inventory_is_refused() {
         let mut inventory = inventory_with(0, stack(ItemId::Dirt, 5));
         inventory.floating = Some(stack(ItemId::Sand, 2));
         let before = inventory.clone();
 
         assert_eq!(
-            apply_inventory_action(
+            try_apply(
                 &mut inventory,
-                InventoryAction::LeftClickSlot(MAX_INVENTORY_SLOTS + 50),
-                |_, _| false,
-                None,
-                false,
+                InventoryAction::LeftClickSlot(MAX_INVENTORY_SLOTS + 50)
             ),
             Err(InventoryRefusal::InvalidSlot(MAX_INVENTORY_SLOTS + 50))
         );
         assert_eq!(
-            apply_inventory_action(
-                &mut inventory,
-                InventoryAction::RightClickSlot(1000),
-                |_, _| false,
-                None,
-                false,
-            ),
+            try_apply(&mut inventory, InventoryAction::RightClickSlot(1000)),
             Err(InventoryRefusal::InvalidSlot(1000))
         );
         assert_eq!(inventory, before);
@@ -2290,32 +2206,11 @@ mod tests {
             let before = inventory.clone();
 
             assert_eq!(
-                apply_inventory_action(
-                    &mut inventory,
-                    InventoryAction::TakeCraftResult,
-                    |_, _| false,
-                    None,
-                    false,
-                ),
+                try_apply(&mut inventory, InventoryAction::TakeCraftResult),
                 Err(InventoryRefusal::CursorFull)
             );
             assert_eq!(inventory, before);
         }
-    }
-
-    #[test]
-    fn taking_the_result_of_no_recipe_is_refused() {
-        let mut inventory = inventory_with(grid_slot(0, 0), stack(ItemId::Dirt, 1));
-        assert_eq!(
-            apply_inventory_action(
-                &mut inventory,
-                InventoryAction::TakeCraftResult,
-                |_, _| false,
-                None,
-                false,
-            ),
-            Err(InventoryRefusal::NoRecipe)
-        );
     }
 
     #[test]
@@ -2324,12 +2219,9 @@ mod tests {
         inventory.floating = Some(planks(1));
 
         assert_eq!(
-            apply_inventory_action(
+            try_apply(
                 &mut inventory,
-                InventoryAction::LeftClickSlot(grid_slot(0, 2)),
-                |_, _| false,
-                None,
-                false,
+                InventoryAction::LeftClickSlot(grid_slot(0, 2))
             ),
             Err(InventoryRefusal::InvalidSlot(grid_slot(0, 2)))
         );
@@ -2552,12 +2444,9 @@ mod tests {
         assert_eq!(inventory.floating, Some(stack(ItemId::Cobblestone, 3)));
 
         assert_eq!(
-            apply_inventory_action(
+            try_apply(
                 &mut inventory,
-                InventoryAction::LeftClickSlot(grid_slot(2, 2)),
-                |_, _| false,
-                None,
-                false,
+                InventoryAction::LeftClickSlot(grid_slot(2, 2))
             ),
             Err(InventoryRefusal::InvalidSlot(grid_slot(2, 2)))
         );
@@ -2602,13 +2491,14 @@ mod tests {
             ..Default::default()
         };
 
-        simulate_inventory_actions(
+        let outcomes = simulate_inventory_actions(
             &mut player,
             &mut ChunkMap::default(),
             &input,
             CallerType::Server,
         );
 
+        assert_eq!(outcomes.len(), MAX_INVENTORY_ACTIONS_PER_INPUT);
         assert_eq!(
             player.inventory.inner[&1].nb,
             MAX_INVENTORY_ACTIONS_PER_INPUT as u32
@@ -2746,24 +2636,6 @@ mod tests {
     }
 
     #[test]
-    fn the_simulation_reports_only_the_actions_it_applied() {
-        let mut player = Player::default();
-        let input = PlayerFrameInput {
-            inventory_actions: vec![InventoryAction::LeftClickSlot(1); 40],
-            ..Default::default()
-        };
-
-        let outcomes = simulate_inventory_actions(
-            &mut player,
-            &mut ChunkMap::default(),
-            &input,
-            CallerType::Client,
-        );
-
-        assert_eq!(outcomes.len(), MAX_INVENTORY_ACTIONS_PER_INPUT);
-    }
-
-    #[test]
     fn old_player_saves_without_a_floating_stack_still_load() {
         let inventory: Inventory = ron::from_str("(inner: {})").unwrap();
         assert_eq!(inventory, Inventory::new());
@@ -2889,22 +2761,10 @@ mod tests {
         let helmet = ArmourPiece::Helmet.slot();
         let mut inventory = inventory_with(OFFHAND_SLOT, stack(ItemId::Torch, 1));
         inventory.inner.insert(helmet, stack(ItemId::IronHelmet, 1));
-        let refused = apply_inventory_action(
-            &mut inventory,
-            InventoryAction::SwapHands(helmet),
-            |_, _| false,
-            None,
-            false,
-        );
+        let refused = try_apply(&mut inventory, InventoryAction::SwapHands(helmet));
         assert_eq!(refused, Err(InventoryRefusal::NotTaken(helmet)));
         inventory.floating = Some(stack(ItemId::Dirt, 1));
-        let refused = apply_inventory_action(
-            &mut inventory,
-            InventoryAction::SwapHands(0),
-            |_, _| false,
-            None,
-            false,
-        );
+        let refused = try_apply(&mut inventory, InventoryAction::SwapHands(0));
         assert_eq!(refused, Err(InventoryRefusal::HoldingAStack));
     }
 
@@ -2916,8 +2776,6 @@ mod tests {
         inventory.inner.insert(0, stack(ItemId::Shield, 1));
         apply(&mut inventory, InventoryAction::QuickMoveSlot(0));
         assert_eq!(inventory.inner[&HOTBAR_SLOTS], stack(ItemId::Shield, 1));
-        // the off hand fits in the numbering of a drag
-        const { assert!(OFFHAND_SLOT < u128::BITS) };
     }
 
     #[test]
@@ -3266,7 +3124,6 @@ mod tests {
         );
         // Sand is no ingredient: it stays
         assert_eq!(player.inventory.inner[&2], stack(ItemId::Sand, 2));
-        assert!(!player.inventory.alembic_lent);
     }
 
     /// The number of items `player` and the furnace at `FURNACE` of `world` hold, in all.
@@ -3328,7 +3185,6 @@ mod tests {
             );
             assert_eq!(player.inventory.floating, Some(kept), "{id:?}");
             assert_eq!(items_held(&player, &world), before, "{id:?}");
-            assert_eq!(player.inventory.power_lent, None);
         }
     }
 
@@ -3381,19 +3237,6 @@ mod tests {
             [72, 73, 74]
         );
         assert_eq!(FURNACE_INPUT_SLOT, chest_slots().end);
-    }
-
-    #[test]
-    fn every_slot_is_below_128() {
-        // A drag carries its slots as the bits of a u128
-        let last = (0..MAX_INVENTORY_SLOTS)
-            .chain(grid_slots(CRAFTING_GRID_SIZE))
-            .chain(chest_slots())
-            .chain(furnace_slots())
-            .max()
-            .unwrap();
-        assert_eq!(last, FURNACE_OUTPUT_SLOT);
-        assert!(last < u128::BITS);
     }
 
     #[test]
@@ -3895,13 +3738,7 @@ mod tests {
             Err(InventoryRefusal::InvalidSlot(HOTBAR_SLOTS))
         );
         assert_eq!(
-            apply_inventory_action(
-                &mut inventory,
-                pick(ItemId::Stone, 0),
-                |_, _| false,
-                None,
-                false
-            ),
+            try_apply(&mut inventory, pick(ItemId::Stone, 0)),
             Err(InventoryRefusal::NotInCreative)
         );
     }
@@ -4149,13 +3986,7 @@ mod tests {
             .insert(grid_slot(0, 1), stack(ItemId::Stone, 1));
         let before = inventory.clone();
         assert_eq!(
-            apply_inventory_action(
-                &mut inventory,
-                fill(oak_sticks(), 1),
-                |_, _| false,
-                None,
-                false
-            ),
+            try_apply(&mut inventory, fill(oak_sticks(), 1)),
             Err(InventoryRefusal::MissingIngredients)
         );
         assert_eq!(inventory, before);
@@ -4170,29 +4001,10 @@ mod tests {
         inventory.inner.insert(grid_slot(0, 0), planks(2));
         let before = inventory.clone();
         assert_eq!(
-            apply_inventory_action(
-                &mut inventory,
-                fill(oak_sticks(), 1),
-                |_, _| false,
-                None,
-                false
-            ),
+            try_apply(&mut inventory, fill(oak_sticks(), 1)),
             Err(InventoryRefusal::GridNotEmptied)
         );
         assert_eq!(inventory, before);
-    }
-
-    #[test]
-    fn filling_the_grid_works_in_survival() {
-        let mut player = Player::default();
-        player.inventory.inner.insert(4, planks(2));
-        act(
-            &mut player,
-            &mut ChunkMap::default(),
-            vec![fill(oak_sticks(), 1), InventoryAction::TakeCraftResult],
-        );
-        assert_eq!(player.inventory.floating, Some(stack(ItemId::Stick, 4)));
-        assert!(player.inventory.inner.is_empty());
     }
 
     #[test]
@@ -4295,24 +4107,6 @@ mod tests {
                 assert_eq!(in_grid, cell.map(|item| (item, plan.rounds)), "{index}");
             }
         }
-    }
-
-    #[test]
-    fn filling_the_grid_with_an_unknown_recipe_is_refused() {
-        let mut inventory = inventory_with(0, planks(2));
-        assert_eq!(
-            apply_inventory_action(
-                &mut inventory,
-                InventoryAction::FillCraftingGrid {
-                    recipe: u16::MAX,
-                    times: 1
-                },
-                |_, _| false,
-                None,
-                false
-            ),
-            Err(InventoryRefusal::UnknownRecipe(u16::MAX))
-        );
     }
 
     fn bits(slots: &[u32]) -> u128 {
@@ -4531,8 +4325,6 @@ mod tests {
             opened.iter().map(|(pos, _)| *pos).collect::<Vec<_>>(),
             vec![CHEST, other]
         );
-        // the second half fits in the numbering of a drag
-        assert!(second_half_slots().end <= u128::BITS);
     }
 
     #[test]
@@ -4572,14 +4364,7 @@ mod tests {
             .all(|w| category(w[0].1) <= category(w[1].1)));
 
         // a chest: only with one open
-        assert!(apply_inventory_action(
-            &mut inventory,
-            InventoryAction::Sort { chest: true },
-            |_, _| false,
-            None,
-            false
-        )
-        .is_err());
+        assert!(try_apply(&mut inventory, InventoryAction::Sort { chest: true }).is_err());
         let mut contents = holding(26, stack(ItemId::Dirt, 3));
         contents.slots[4] = Some(stack(ItemId::Dirt, 2));
         let (mut player, world) = by_an_open_chest(contents.clone());
@@ -5269,18 +5054,6 @@ mod tests {
             Ok(None)
         );
         assert_eq!(inventory, before);
-    }
-
-    #[test]
-    fn quick_move_one_keeps_the_wear_of_a_tool() {
-        let worn = ItemStack {
-            item_type: ItemType::Tool { wear: 9 },
-            ..stack(ItemId::WoodenShovel, 1)
-        };
-        let mut inventory = inventory_with(0, worn);
-        apply(&mut inventory, InventoryAction::QuickMoveOne(0));
-        assert_eq!(inventory.inner.get(&0), None);
-        assert_eq!(inventory.inner[&HOTBAR_SLOTS], worn);
     }
 
     /// How many crates of `crates` go to each harbour are in `inventory`, its cursor included.

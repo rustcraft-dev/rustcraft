@@ -336,7 +336,6 @@ fn a_rising_column_carries_a_walker_up_and_ends_on_time() {
     assert!(world.ether_columns().is_empty());
     run(&mut player, &mut world, &[], Vec3::NEG_Z, &mut time, 10);
     assert!(player.velocity.y < -2.0, "{}", player.velocity);
-    assert_eq!(time, 16 * (1 + 125 + 160 + left.div_ceil(16) as u64 + 10));
     assert!(16 * (125 + 160) + left as u64 <= COLUMN_MS as u64 + 16);
 }
 

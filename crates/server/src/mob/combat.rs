@@ -414,7 +414,7 @@ fn land_crossed(
         return Some(StruckKind::Hooked);
     }
     let away = away_from(blow, striker, target);
-    let posture = fencing::posture_damage(swing.blow, blow.breaks_shields, false);
+    let posture = fencing::posture_damage(swing.blow, blow.breaks_shields);
     let source = DamageSource::Player(striker.id);
     let hit = if swing.blow.radius().is_some() {
         Hit::Shockwave { posture, source }

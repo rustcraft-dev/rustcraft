@@ -233,7 +233,7 @@ fn two_chops_of_an_axe_break_a_full_guard_and_the_next_blow_is_a_riposte() {
     let target = fight.player(TARGET);
     let after_one = target.health;
     assert!(after_one < MAX_HEALTH, "half of it goes through");
-    let chop = fencing::posture_damage(Blow::Chop, true, false);
+    let chop = fencing::posture_damage(Blow::Chop, true);
     assert!(chop > fencing::MAX_POSTURE / 2.0);
     assert_eq!(target.fencing.posture, fencing::MAX_POSTURE - chop);
     assert_eq!(target.fencing.stagger_ms, 0);

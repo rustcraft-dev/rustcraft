@@ -1,10 +1,7 @@
 //! The passage spells: the ether step (a blink), the rising column (a thermal at the feet) and
-//! the ether bridge (slabs of light under the feet over the void). The spells study casts them
-//! by glyphs traced in the air, which are not decided yet: they are cast from **ether runes**
-//! for now, accessories worn in the active slot (`accessories::ACTIVE_SLOT`) and cast by the key
-//! of the accessory (`cast_rune`), each resting for its cooldown after a cast. Each
-//! spell is its own function (`blink`, `rising_column`, `open_bridge`), which a glyph can cast
-//! the same way later.
+//! the ether bridge (slabs of light under the feet over the void). They are cast from **ether
+//! runes**, accessories worn in the active slot (`accessories::ACTIVE_SLOT`) and cast by the key
+//! of the accessory (`cast_rune`), each resting for its cooldown after a cast.
 //!
 //! The casts and their state are part of the movement (`Footwork::ether`), which the client
 //! predicts and replays: everything here is arithmetic over ms of input. What the spells leave
@@ -43,8 +40,6 @@ pub enum Rune {
 }
 
 impl Rune {
-    pub const ALL: [Self; 3] = [Self::EtherStep, Self::RisingColumn, Self::EtherBridge];
-
     /// The rune `item` is, if it is one.
     pub fn of(item: ItemId) -> Option<Self> {
         match item {
@@ -52,14 +47,6 @@ impl Rune {
             ItemId::RisingColumnRune => Some(Self::RisingColumn),
             ItemId::EtherBridgeRune => Some(Self::EtherBridge),
             _ => None,
-        }
-    }
-
-    pub fn item(self) -> ItemId {
-        match self {
-            Self::EtherStep => ItemId::EtherStepRune,
-            Self::RisingColumn => ItemId::RisingColumnRune,
-            Self::EtherBridge => ItemId::EtherBridgeRune,
         }
     }
 
@@ -88,7 +75,7 @@ pub struct Ether {
     /// Whether the press of the key of the accessory still held cast a rune, or was refused: it
     /// casts again once let go.
     pub spent: bool,
-    /// Left of the rest of each rune, in ms of input, in the order of `Rune::ALL`.
+    /// Left of the rest of each rune, in ms of input, in the order of `Rune`.
     pub cooldown_ms: [u32; 3],
     /// The ether bridge open, if any.
     pub bridge: Option<Bridge>,

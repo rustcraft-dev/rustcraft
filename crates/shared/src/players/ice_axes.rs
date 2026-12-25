@@ -109,7 +109,6 @@ pub(super) fn climb_wall(
         && !player.is_flying
         && !player.is_gliding
         && player.footwork.mantle.is_none()
-        && player.footwork.rope.is_none()
         && player.may(AccessoryMove::Climb)
         && !on_ladder(player, world_map);
     if !may {

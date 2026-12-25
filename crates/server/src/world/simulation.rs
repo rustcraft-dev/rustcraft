@@ -1718,7 +1718,7 @@ pub fn metabolism_system(
         return;
     }
     for player in world_map.players.values_mut() {
-        player.metabolise_ruled(rules.natural_regen);
+        player.metabolise(rules.natural_regen);
     }
 }
 

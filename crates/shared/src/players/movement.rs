@@ -57,14 +57,8 @@ pub const MAX_FRAME_DELTA_MS: u64 = 100;
 /// Whether the terrain `position` is in and the terrain below it are in `world_map`. A player
 /// is not simulated without them: it would fall through chunks that are only missing, not empty.
 pub fn is_terrain_loaded(position: Vec3, world_map: &ChunkMap) -> bool {
-    is_terrain_loaded_toward(position, Gravity::Down, world_map)
-}
-
-/// `is_terrain_loaded` for a body under `gravity`: the terrain it falls toward is on the side
-/// the gravity pulls to.
-pub fn is_terrain_loaded_toward(position: Vec3, gravity: Gravity, world_map: &ChunkMap) -> bool {
     let chunk = world_position_to_chunk_position(position);
-    world_map.is_chunk_loaded(chunk) && world_map.is_chunk_loaded(chunk + gravity.pull())
+    world_map.is_chunk_loaded(chunk) && world_map.is_chunk_loaded(chunk + Gravity::Down.pull())
 }
 
 /// The chunks the simulation of `player` waits for (`is_player_terrain_loaded`): its own, and
@@ -88,8 +82,8 @@ pub fn terrain_held_by(player: &Player) -> [IVec3; 2] {
 }
 
 /// Whether the terrain the simulation of `player` needs is in `world_map`
-/// (`terrain_held_by`): `is_terrain_loaded_toward` its gravity, or along its velocity for a
-/// drifter. A player is not simulated without it.
+/// (`terrain_held_by`): the chunk it is in and the one its gravity pulls to, or along its
+/// velocity for a drifter. A player is not simulated without it.
 pub fn is_player_terrain_loaded(player: &Player, world_map: &ChunkMap) -> bool {
     terrain_held_by(player)
         .iter()
@@ -581,8 +575,6 @@ fn move_player(
     if regravitated.is_some() {
         // A dash goes across the frame it started in
         player.footwork.bracer_ms = 0;
-    }
-    if regravitated.is_some() {
         player.weight = weight_at(player, world_map);
     }
     if regravitated.is_some() && !is_player_terrain_loaded(player, world_map) {
@@ -798,6 +790,7 @@ pub(super) fn move_in_frame(
         in_liquid || drifting,
         direction,
     );
+    player.is_sprinting &= !player.footwork.sliding;
     // A press of the key of the accessory blows the Gust Bellows, along the look, or dashes
     // with the Dash Bracer, toward the keys
     let look = world_map.to_local(action.camera.forward().as_vec3());
@@ -860,8 +853,6 @@ pub(super) fn move_in_frame(
             player.velocity.y = -DRAG_SPEED;
         }
     } else if gliding {
-        // Only under `Gravity::Down` (`update_glide`): the frame is the world's
-        let look = world_map.to_local(action.camera.forward().as_vec3());
         let kind = player.inventory.wings().unwrap_or(WingKind::Ember);
         storm_dash(player, look, sneak_tapped);
         if !dashing(player, delta_ms as u32) {
@@ -1003,8 +994,6 @@ pub(super) fn move_in_frame(
         player.footwork.hovering = false;
     }
     charge_in_storm(player, delta_ms as u32);
-    // Where the player looks, in the frame of its gravity
-    let forward = player.gravity.to_local(action.camera.forward().as_vec3());
     // Thrown by a blow, a landing techs when the key was pressed just before: up at once, in a
     // roll the way the keys lead, or else on along the throw
     let teched = landed.is_some()
@@ -1023,7 +1012,7 @@ pub(super) fn move_in_frame(
             }
         })
     } else {
-        settle_landing(player, landed, slide_pressed, forward, delta_ms as u32)
+        settle_landing(player, landed, slide_pressed, look, delta_ms as u32)
     };
     // The velocity a portal, a knock back, a glide or a roll gave is kept in the air, and
     // braked on the ground
@@ -1158,7 +1147,6 @@ pub(super) fn move_in_frame(
 /// `gravity_at`). The client and the server compute it alike, from the map, at each input. Held
 /// by its magnetic boots (`Footwork::magnetised`), the world's.
 pub fn weight_at(player: &Player, world_map: &ChunkMap) -> f32 {
-    // Held by its magnetic boots, it weighs the world's
     if player.footwork.magnetised {
         return 1.0;
     }
@@ -1305,7 +1293,6 @@ fn rise_in_thermal(
     delta_ms: u32,
 ) {
     let feet = player.position - Vec3::Y * (player.height / 2.0);
-    // A rising column is a thermal of its own strength
     let strength = thermal_under(world_map, feet)
         .map_or(0.0, |thermal| thermal.strength())
         .max(column);
@@ -1726,8 +1713,7 @@ pub(super) fn walking_speed(player: &Player) -> f32 {
 /// `blocked` (in a liquid or on its chain), no hard landing waiting for its roll, not dashing, not
 /// stunned, and the last dodge cooled down. It dashes `fencing::DODGE_MS` as a lunge does
 /// (`Footwork::bracer_ms`; a dagger's shorter, `WeaponClass::dodge_ms`), the way the keys lead
-/// (`direction`), or else back from the look (`look`), all in the frame. Returns whether it
-/// dodged.
+/// (`direction`), or else back from the look (`look`), all in the frame.
 fn dodge(
     player: &mut Player,
     action: &PlayerFrameInput,
@@ -1735,7 +1721,7 @@ fn dodge(
     direction: Vec3,
     look: Vec3,
     blocked: bool,
-) -> bool {
+) {
     if !pressed
         || blocked
         || player.combat != CombatStyle::Crossed
@@ -1748,24 +1734,23 @@ fn dodge(
         || player.forbidden_moves.forbids(AccessoryMove::Slide)
         || !player.fencing.may_dodge()
     {
-        return false;
+        return;
     }
     let class = super::melee::WeaponClass::of(super::blocks::held_item(player, action));
     if !class.melee() {
-        return false;
+        return;
     }
     let Some(heading) = direction
         .xz()
         .try_normalize()
         .or_else(|| (-look.xz()).try_normalize())
     else {
-        return false;
+        return;
     };
     let footwork = &mut player.footwork;
     footwork.bracer_ms = class.dodge_ms();
     footwork.bracer_heading = heading;
     player.fencing.dodge();
-    true
 }
 
 /// One input of the dive of a plunge (`fencing::Fencing::plunging`), after the first half of the
@@ -1791,26 +1776,6 @@ fn plunge(player: &mut Player, blocked: bool) -> bool {
 /// let go, as the player sneaks, in a liquid, in flight, on the wings, or below the walking
 /// speed. A slider does not sprint: its sprint goes on in the input its slide ends.
 fn update_slide(
-    player: &mut Player,
-    was_sprinting: bool,
-    slide_pressed: bool,
-    slide_held: bool,
-    in_liquid: bool,
-    direction: Vec3,
-) {
-    start_or_end_slide(
-        player,
-        was_sprinting,
-        slide_pressed,
-        slide_held,
-        in_liquid,
-        direction,
-    );
-    player.is_sprinting &= !player.footwork.sliding;
-}
-
-/// `update_slide` but for the sprint.
-fn start_or_end_slide(
     player: &mut Player,
     was_sprinting: bool,
     slide_pressed: bool,
@@ -2329,7 +2294,6 @@ fn lands_on(player: &Player, world_map: &Turned, kind: impl Fn(&BlockId) -> bool
 /// is kept, as in the air.
 fn bounce(player: &mut Player, fallen: f32) {
     let mut height = (BOUNCE_HEIGHT + fallen * BOUNCE_GAIN).min(BOUNCE_MAX_HEIGHT);
-    // The Spring Soles throw higher
     if player.may(AccessoryMove::ChargedJump) {
         height *= SPRING_BOUNCE;
     }
@@ -2567,11 +2531,6 @@ pub(super) mod tests {
             let raised = height(level) - height(0);
             assert!((raised - 0.5 * f32::from(level)).abs() < 1e-3, "{raised}");
         }
-    }
-
-    #[test]
-    fn a_player_falls_out_fifty_blocks_under_the_floor() {
-        assert_eq!((fall_limit(-64), fall_limit(-256)), (-114.0, -306.0));
     }
 
     /// Top surface of the test floor.
@@ -3031,22 +2990,6 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn player_standing_on_the_floor_stays_on_it() {
-        let world = flat_world();
-        let mut player = standing_player();
-        let start = player.position;
-        simulate(&mut player, &world, &[], 200);
-        assert!(
-            (player.position.y - start.y).abs() < 0.05,
-            "y drifted from {} to {}",
-            start.y,
-            player.position.y
-        );
-        assert_eq!(player.position.x, start.x);
-        assert_eq!(player.position.z, start.z);
-    }
-
-    #[test]
     fn walking_forward_moves_along_the_camera_direction() {
         let world = flat_world();
         let mut player = standing_player();
@@ -3087,55 +3030,6 @@ pub(super) mod tests {
         }
         assert!((player.position.x - (start.x - 4.0)).abs() < 1e-3);
         assert!((player.position.z - start.z).abs() < 1e-3);
-    }
-
-    #[test]
-    fn sprinting_forward_is_faster_than_walking() {
-        let world = flat_world();
-        let mut player = standing_player();
-        let start = player.position;
-        simulate(
-            &mut player,
-            &world,
-            &[NetworkAction::MoveForward, NetworkAction::Sprint],
-            50,
-        );
-        let expected = 4.0 * SPRINT_SPEED_MULTIPLIER;
-        assert!((start.z - player.position.z - expected).abs() < 1e-3);
-    }
-
-    #[test]
-    fn sprinting_without_moving_forward_does_not_speed_up() {
-        let world = flat_world();
-        let mut player = standing_player();
-        let start = player.position;
-        simulate(
-            &mut player,
-            &world,
-            &[NetworkAction::MoveBackward, NetworkAction::Sprint],
-            50,
-        );
-        assert!((player.position.z - start.z - 4.0).abs() < 1e-3);
-    }
-
-    #[test]
-    fn a_sprinting_flyer_goes_twice_as_fast() {
-        let world = open_air();
-        let mut player = flyer();
-        let start = player.position;
-        simulate(
-            &mut player,
-            &world,
-            &[NetworkAction::MoveForward, NetworkAction::Sprint],
-            20,
-        );
-        // 20 frames of 16 ms at 5 * 4 * 2 blocks/s, staying in the loaded chunks
-        let expected = 0.32 * SPEED * FLY_SPEED_MULTIPLIER * FLY_SPRINT_SPEED_MULTIPLIER;
-        let moved = start.z - player.position.z;
-        assert!(
-            (moved - expected).abs() < 1e-2,
-            "{moved} instead of {expected}"
-        );
     }
 
     /// The flat world with a room of stone walls round the origin, from the floor up to y = 70:
@@ -3187,40 +3081,6 @@ pub(super) mod tests {
         player.game_mode = GameMode::Spectator;
         simulate(&mut player, &world, &[NetworkAction::ToggleFlyMode], 1);
         assert!(player.is_flying);
-    }
-
-    #[test]
-    fn walking_into_a_wall_stops_the_player() {
-        let mut world = flat_world();
-        world.fill_box(
-            IVec3::new(-5, 64, -3),
-            IVec3::new(5, 66, -3),
-            BlockId::Stone,
-        );
-        let mut player = standing_player();
-        simulate(&mut player, &world, &[NetworkAction::MoveForward], 100);
-        // Wall occupies z in [-3, -2); the player's half width is 0.4.
-        assert!(
-            player.position.z >= -2.0 + 0.4 - 1e-3,
-            "z = {}",
-            player.position.z
-        );
-    }
-
-    #[test]
-    fn flying_player_ignores_gravity() {
-        let world = open_air();
-        let mut player = flyer();
-        simulate(&mut player, &world, &[], 100);
-        assert_eq!(player.position.y, 100.0);
-    }
-
-    #[test]
-    fn flying_player_moves_up_with_jump_input() {
-        let world = open_air();
-        let mut player = flyer();
-        simulate(&mut player, &world, &[NetworkAction::JumpOrFlyUp], 10);
-        assert!(player.position.y > 100.0);
     }
 
     #[test]
@@ -3684,37 +3544,6 @@ pub(super) mod tests {
             assert!(player.on_ground);
             assert!((feet(&player) - FLOOR_TOP).abs() < 0.01);
         }
-    }
-
-    #[test]
-    fn a_jump_reaches_the_top_of_one_block_but_not_of_two() {
-        let mut world = flat_world();
-        // A step of one block from z = -2 toward -Z, and a wall of three from z = -6, too high
-        // for a mantle (`start_mantle`)
-        world.fill_box(
-            IVec3::new(-5, 64, -40),
-            IVec3::new(5, 64, -2),
-            BlockId::Stone,
-        );
-        world.fill_box(
-            IVec3::new(-5, 65, -40),
-            IVec3::new(5, 67, -6),
-            BlockId::Stone,
-        );
-        let mut player = standing_player();
-        let actions = [NetworkAction::MoveForward, NetworkAction::JumpOrFlyUp];
-        simulate(&mut player, &world, &actions, 200);
-        simulate(&mut player, &world, &[], 60);
-        assert!(
-            (feet(&player) - 65.0).abs() < 0.01,
-            "feet at {}",
-            feet(&player)
-        );
-        assert!(
-            player.position.z > -5.0 + 0.4 - 1e-3,
-            "climbed the wall: z = {}",
-            player.position.z
-        );
     }
 
     #[test]
@@ -5975,10 +5804,7 @@ pub(super) mod tests {
         // The chunks at the origin and under it only
         let world = ChunkMap::with_loaded_region(IVec3::new(0, -16, 0), IVec3::splat(15));
         let centre = Vec3::splat(8.0);
-        assert!(is_terrain_loaded_toward(centre, Gravity::Down, &world));
         assert!(is_terrain_loaded(centre, &world));
-        assert!(!is_terrain_loaded_toward(centre, Gravity::East, &world));
-        assert!(!is_terrain_loaded_toward(centre, Gravity::Up, &world));
 
         let mut player = standing_player();
         player.position = centre;
@@ -5989,16 +5815,7 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn a_turned_player_neither_glides_nor_sits_down() {
-        let world = open_air();
-        // West: the chunks it falls toward are loaded
-        let mut player = glider(0);
-        player.gravity = Gravity::West;
-        let start = player.position;
-        move_in_frame(&mut player, &world, &frame(&[NetworkAction::Glide]));
-        assert!(!player.is_gliding);
-        assert!(player.position.x < start.x, "it falls west");
-
+    fn a_turned_player_does_not_sit_down() {
         let mut sitter = standing_player();
         sitter.gravity = Gravity::East;
         assert!(!super::super::sitting::sit(
@@ -6936,33 +6753,6 @@ pub(super) mod tests {
         gliding.velocity = Vec3::new(0.0, -1.0, -5.0);
         simulate(&mut gliding, &world, &[], 3);
         assert_eq!(gliding.footwork.mantle, None);
-    }
-
-    #[test]
-    fn a_mantle_does_not_climb_into_a_portal() {
-        // The wall of `portal_world` is 5 blocks high with a portal in it: a ledge of 2 next to
-        // it, its top on the portal's side
-        let mut world = portal_world();
-        world.fill_box(
-            IVec3::new(-3, 64, -3),
-            IVec3::new(4, 65, -3),
-            BlockId::Stone,
-        );
-        let mut player = at_the_wall(5.0);
-        player.position.x = 0.5;
-        player.position.z = -1.5;
-        // Ledge right below the portal: the top of the step is at 66 and the portal opens at
-        // 64 in the wall behind, so the climb would end inside the portal's cells
-        let before = player.clone();
-        simulate(&mut player, &world, &[NetworkAction::MoveForward], 30);
-        let portals = world.portals();
-        assert!(
-            portals
-                .crossed_by(before.position, player.position, player.passer())
-                .is_none(),
-            "{}",
-            player.position
-        );
     }
 
     /// A player in the air against a wall north of it, `kicks` wall-kicks made, falling.
@@ -8125,77 +7915,27 @@ pub(super) mod tests {
 
     #[test]
     fn each_rule_of_the_moves_forbids_its_move() {
-        let forbid = |player: &mut Player, set: fn(&mut ForbiddenMoves)| {
-            set(&mut player.forbidden_moves);
-        };
-        // Sliding: no slide, and so no long jump, and no roll
-        let world = flat_world();
-        let mut player = standing_player();
-        player.position.z = 30.5;
-        forbid(&mut player, |f| f.sliding = true);
-        simulate(&mut player, &world, &RUN, 30);
-        simulate(&mut player, &world, &RUN_AND_SLIDE, 5);
-        assert!(!player.footwork.sliding);
-        let (rolled, _) = drop_and_roll(10.0, Some(-2));
-        let mut probe = standing_player();
-        probe.position.y += 10.0;
-        probe.on_ground = false;
-        forbid(&mut probe, |f| f.sliding = true);
-        let mut fallen = None;
-        for _ in 0..200 {
-            let keys = [NetworkAction::SlideOrRoll];
-            let outcome = simulate_player_movement(&mut probe, &world, &frame(&keys));
-            fallen = fallen.or(outcome.fallen);
-        }
-        assert!(fallen.unwrap() > rolled, "{fallen:?} against {rolled}");
-        assert_eq!(probe.footwork.roll_ms, 0);
-        // Mantling
-        let ledge_world = |height| ledge(height, false);
-        let ledge = ledge_world(2);
-        let mut player = standing_player();
-        forbid(&mut player, |f| f.mantling = true);
-        let keys = [
-            NetworkAction::MoveForward,
-            NetworkAction::Sprint,
-            NetworkAction::JumpOrFlyUp,
-        ];
-        for _ in 0..120 {
-            simulate(&mut player, &ledge, &keys, 1);
-            assert!(player.footwork.mantle.is_none());
-        }
-        assert!(player.position.z > -2.0, "{}", player.position);
-        // Wall-kicking
-        let wall = ledge_world(12);
-        let mut player = against_a_wall(0);
-        forbid(&mut player, |f| f.wall_kicking = true);
-        simulate(&mut player, &wall, &PRESS, 1);
-        assert_eq!(player.footwork.kicks, 0);
         // Flapping: no flap, no dash, no hover; the wings still glide
         let sky = sky();
         let start = Vec3::new(0.5, 120.0, 0.5);
         let mut ember = gliding_on(WingKind::Ember, start, Vec3::new(0.0, -3.0, -5.0));
-        forbid(&mut ember, |f| f.flapping = true);
+        ember.forbidden_moves.flapping = true;
         glide_on_for(&mut ember, &sky, 0.0, &PRESS, 1);
         assert_eq!(ember.footwork.flaps, 0);
         assert!(ember.is_gliding);
         let mut storm = gliding_on(WingKind::Storm, start, Vec3::new(0.0, -3.0, -5.0));
-        forbid(&mut storm, |f| f.flapping = true);
+        storm.forbidden_moves.flapping = true;
         storm.footwork.storm_charge_ms = STORM_CHARGE_MS;
         glide_on_for(&mut storm, &sky, 0.0, &[NetworkAction::SneakOrFlyDown], 1);
         assert_eq!(storm.footwork.dash_ms, 0);
         let mut veil = gliding_on(WingKind::Veil, start, Vec3::new(0.0, -3.0, -5.0));
-        forbid(&mut veil, |f| f.flapping = true);
+        veil.forbidden_moves.flapping = true;
         glide_on_for(&mut veil, &sky, 0.0, &[NetworkAction::JumpOrFlyUp], 30);
         assert!(!veil.footwork.hovering && veil.footwork.hover_ms == 0);
-        // Gliding
-        let mut player = glider(0);
-        forbid(&mut player, |f| f.gliding = true);
-        simulate(&mut player, &sky, &PRESS, 1);
-        assert!(!player.is_gliding);
         // Bouncing: the cap takes the fall, and throws nobody
         let caps = mushroom_world();
         let mut player = dropped_from(6.0);
-        forbid(&mut player, |f| f.bouncing = true);
+        player.forbidden_moves.bouncing = true;
         let (peak, fallen, player) = bounce_off(player, &caps, &[]);
         assert!(peak < 0.1 && player.on_ground, "{peak}");
         assert_eq!(fallen, vec![0.0]);

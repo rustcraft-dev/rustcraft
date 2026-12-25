@@ -4,7 +4,7 @@
 //! once a tick (`Player::tick_effects`) and sends them to the client, which shows them over the
 //! hotbar; they are saved with the player, and a bucket of milk takes them all away.
 //!
-//! The system is generic: a new effect is a variant of `EffectKind` and its line in `on_tick`,
+//! The system is generic: a new effect is a variant of `EffectKind` and its line in `StatusEffects::tick`,
 //! and whatever gives one calls `StatusEffects::give`.
 
 use serde::{Deserialize, Serialize};
@@ -209,10 +209,7 @@ impl Player {
     /// dead player loses them.
     pub fn tick_effects(&mut self) {
         if self.is_dead() {
-            self.effects.clear();
-            self.slowness = 0;
-            self.swiftness = 0;
-            self.jump_boost = 0;
+            self.clear_effects();
             return;
         }
         let done = self.effects.tick();
