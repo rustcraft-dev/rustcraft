@@ -185,14 +185,14 @@ pub struct Looks {
 }
 
 impl Looks {
-    fn cube(&mut self, meshes: &mut Assets<Mesh>) -> Handle<Mesh> {
+    pub(crate) fn cube(&mut self, meshes: &mut Assets<Mesh>) -> Handle<Mesh> {
         self.cube
             .get_or_insert_with(|| meshes.add(Cuboid::from_length(1.0)))
             .clone()
     }
 
     /// A plain material of `colour`, or one that glows of its own light.
-    fn material(
+    pub(crate) fn material(
         &mut self,
         materials: &mut Assets<StandardMaterial>,
         colour: [u8; 3],
@@ -220,7 +220,7 @@ impl Looks {
 
 /// How many particles to throw this frame at `rate` a second: the whole ones, and one more by
 /// chance for what is left.
-fn count(rate: f32, secs: f32, rng: &mut impl Rng) -> usize {
+pub(crate) fn count(rate: f32, secs: f32, rng: &mut impl Rng) -> usize {
     let expected = (rate * secs).max(0.0);
     let whole = expected.floor();
     whole as usize + usize::from(rng.gen_range(0.0..1.0) < expected - whole)

@@ -21,6 +21,7 @@ use crate::shader_assets::{drawn_over_by, embed_shader};
 use crate::state::GameState;
 use crate::ui::hud::minimap::colors::MinimapColors;
 use crate::visibility::shown_if;
+use crate::world::power::effects::count;
 use crate::world::tnt::CameraShake;
 use crate::world::{ClientWorldMap, GraphicsSettings, ShaderQuality};
 
@@ -347,12 +348,6 @@ fn aside(out: Vec3, rng: &mut impl Rng) -> Vec3 {
     let (a, b) = out.any_orthonormal_pair();
     let (sin, cos) = rng.gen_range(0.0..std::f32::consts::TAU).sin_cos();
     a * cos + b * sin
-}
-
-/// How many to throw this frame at `rate` a second, by chance for the part left.
-fn count(rate: f32, secs: f32, rng: &mut impl Rng) -> usize {
-    let expected = (rate * secs).max(0.0);
-    expected.floor() as usize + usize::from(rng.gen_range(0.0..1.0) < expected.fract())
 }
 
 /// Burns the big engines: their plumes, their light, their smoke and the shake near them.

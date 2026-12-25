@@ -20,6 +20,7 @@ use crate::audio::sounds::Sound;
 use crate::audio::PlaySound;
 use crate::portal::particles::{spawn_particle, spawn_turned_particle};
 use crate::state::GameState;
+use crate::world::power::effects::count;
 use crate::world::{BlockChanged, ClientWorldMap};
 
 /// The meshes and the materials of the ether, made once: the body of an afterimage, the column,
@@ -298,9 +299,7 @@ pub fn draw_columns(
         if heard.insert((column.caster, column.cast_ms)) {
             sounds.write(PlaySound::at(Sound::RisingColumn, column.base));
         }
-        let motes = MOTES_PER_SECOND * time.delta_secs();
-        let count = motes.floor() as usize + usize::from(rng.gen_bool(motes.fract() as f64));
-        for _ in 0..count {
+        for _ in 0..count(MOTES_PER_SECOND, time.delta_secs(), &mut rng) {
             let angle = rng.gen_range(0.0..std::f32::consts::TAU);
             let out = COLUMN_RADIUS * rng.gen_range(0.0f32..1.0).sqrt();
             let at = column.base

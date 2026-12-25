@@ -23,6 +23,7 @@ use super::{plumes, VehicleNewsSeen};
 use crate::player::CurrentPlayerMarker;
 use crate::portal::particles::spawn_particle;
 use crate::ui::hud::minimap::colors::MinimapColors;
+use crate::world::power::effects::{count, Looks};
 use crate::world::tnt::{shake_of, CameraShake};
 use crate::world::ClientWorldMap;
 
@@ -86,46 +87,6 @@ const SPARK: [u8; 3] = [255, 214, 130];
 const ION_GLOW: [u8; 3] = [127, 232, 255];
 const PUFF: [u8; 3] = [196, 222, 255];
 const SPRAY: [u8; 3] = [230, 240, 245];
-
-/// The meshes and materials of the particles, made once.
-#[derive(Default)]
-pub struct Looks {
-    cube: Option<Handle<Mesh>>,
-    colours: HashMap<[u8; 3], Handle<StandardMaterial>>,
-}
-
-impl Looks {
-    fn cube(&mut self, meshes: &mut Assets<Mesh>) -> Handle<Mesh> {
-        self.cube
-            .get_or_insert_with(|| meshes.add(Cuboid::from_length(1.0)))
-            .clone()
-    }
-
-    fn material(
-        &mut self,
-        materials: &mut Assets<StandardMaterial>,
-        colour: [u8; 3],
-        glows: bool,
-    ) -> Handle<StandardMaterial> {
-        self.colours
-            .entry(colour)
-            .or_insert_with(|| {
-                let base_color = Color::srgb_u8(colour[0], colour[1], colour[2]);
-                materials.add(StandardMaterial {
-                    base_color,
-                    emissive: if glows {
-                        base_color.to_linear() * 4.0
-                    } else {
-                        LinearRgba::BLACK
-                    },
-                    perceptual_roughness: 1.0,
-                    unlit: glows,
-                    ..default()
-                })
-            })
-            .clone()
-    }
-}
 
 /// The parts of a vehicle that throw anything, read again when its blocks change: its engines,
 /// its jets, its wheels, and the cells of its hull with nothing under them.
@@ -195,14 +156,6 @@ fn faults_of(vehicle: &Vehicle) -> Vec<Vec<(Vec3, Vec3)>> {
         .filter(|faces| !faces.is_empty())
         .take(MOST_SOURCES)
         .collect()
-}
-
-/// How many particles to throw this frame at `rate` a second: the whole ones, and one more by
-/// chance for what is left.
-fn count(rate: f32, secs: f32, rng: &mut impl Rng) -> usize {
-    let expected = (rate * secs).max(0.0);
-    let whole = expected.floor();
-    whole as usize + usize::from(rng.gen_range(0.0..1.0) < expected - whole)
 }
 
 /// How much the motion of a hull or a wheel going at `speed` blocks/s throws: none below

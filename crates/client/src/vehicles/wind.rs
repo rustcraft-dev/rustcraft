@@ -11,6 +11,7 @@ use shared::world::liquid::liquid_height;
 use shared::world::{BlockId, ChunkMap, WeatherKind};
 
 use crate::state::GameState;
+use crate::world::power::effects::count;
 use crate::world::solar::SolarClock;
 use crate::world::weather::ClientWeather;
 use crate::world::ClientWorldMap;
@@ -138,8 +139,7 @@ pub fn streak_the_water(
         .clone();
     let mut rng = rand::thread_rng();
     let strength = wind.strength;
-    let expected = STREAK_RATE * strength * strength * dt;
-    let count = expected.floor() as usize + usize::from(rng.gen_range(0.0..1.0) < expected.fract());
+    let count = count(STREAK_RATE * strength * strength, dt, &mut rng);
     let drift = wind.to * (WIND_SPEED * strength * 0.6);
     for _ in 0..count.min(MOST_STREAKS.saturating_sub(alive)) {
         let angle = rng.gen_range(0.0..std::f32::consts::TAU);

@@ -11,6 +11,7 @@ use super::SeaShading;
 use crate::portal::particles::spawn_particle;
 use crate::portal::PortalCamera;
 use crate::world::celestial::{smoothstep, sun_height};
+use crate::world::power::effects::count;
 use crate::world::time::{local_clock, ClientTime, LocalHour};
 use crate::world::ClientWorldMap;
 
@@ -100,8 +101,7 @@ pub(super) fn throw_spray(
     }
     let mut rng = rand::thread_rng();
     let downwind = Vec2::from(WAVES[0].direction);
-    let tries = TRIES * storm * time.delta_secs();
-    let tries = tries.floor() as usize + usize::from(rng.gen_range(0.0..1.0) < tries.fract());
+    let tries = count(TRIES * storm, time.delta_secs(), &mut rng);
     let amplitude = sea::amplitude(wind);
     for _ in 0..tries {
         let angle = rng.gen_range(0.0..std::f32::consts::TAU);

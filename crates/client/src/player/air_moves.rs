@@ -32,6 +32,7 @@ use crate::audio::sounds::Sound;
 use crate::audio::PlaySound;
 use crate::player::CurrentPlayerMarker;
 use crate::portal::particles::spawn_particle;
+use crate::world::power::effects::count;
 
 /// The mesh and the materials of the wind, the flames, the dust and the streak, made once.
 #[derive(Resource, Default)]
@@ -301,10 +302,7 @@ pub fn show_air_moves(
             let share = jet.length().min(1.0);
             let out = -jet.normalize();
             for nozzle in [-NOZZLE_SPREAD, NOZZLE_SPREAD] {
-                let jets = JET_RATE * share * time.delta_secs();
-                let count =
-                    jets.floor() as usize + usize::from(rng.gen_range(0.0..1.0) < jets.fract());
-                for _ in 0..count {
+                for _ in 0..count(JET_RATE * share, time.delta_secs(), &mut rng) {
                     let spread = Vec3::new(
                         rng.gen_range(-1.0..1.0),
                         rng.gen_range(-1.0..1.0),
@@ -331,10 +329,7 @@ pub fn show_air_moves(
         // The step of a lunge is a dash too, but not the bracer's
         if footwork.bracer_ms > 0 && !player.is_dead() && !player.fencing.lunging() {
             // Specks of air left behind along the body as it goes
-            let specks = DASH_STREAK_RATE * time.delta_secs();
-            let count =
-                specks.floor() as usize + usize::from(rng.gen_range(0.0..1.0) < specks.fract());
-            for _ in 0..count {
+            for _ in 0..count(DASH_STREAK_RATE, time.delta_secs(), &mut rng) {
                 let across = Vec3::new(rng.gen_range(-0.25..0.25), 0.0, rng.gen_range(-0.25..0.25));
                 let along = rng.gen_range(0.1..player.height);
                 commands.queue(spawn_particle(
@@ -349,10 +344,7 @@ pub fn show_air_moves(
         }
         if (footwork.slamming || player.fencing.plunging) && !player.is_dead() {
             // Specks of air left behind along the drop
-            let specks = STREAK_RATE * time.delta_secs();
-            let count =
-                specks.floor() as usize + usize::from(rng.gen_range(0.0..1.0) < specks.fract());
-            for _ in 0..count {
+            for _ in 0..count(STREAK_RATE, time.delta_secs(), &mut rng) {
                 let across = Vec3::new(rng.gen_range(-0.3..0.3), 0.0, rng.gen_range(-0.3..0.3));
                 let along = rng.gen_range(0.0..player.height);
                 commands.queue(spawn_particle(
@@ -372,9 +364,7 @@ pub fn show_air_moves(
         let side = drawn.rotation * Vec3::X;
         let back = drawn.rotation * Vec3::Z;
         for heel in [-HEEL_SPREAD, HEEL_SPREAD] {
-            let jets = FLAME_RATE * time.delta_secs();
-            let count = jets.floor() as usize + usize::from(rng.gen_range(0.0..1.0) < jets.fract());
-            for _ in 0..count {
+            for _ in 0..count(FLAME_RATE, time.delta_secs(), &mut rng) {
                 let spread = Vec3::new(
                     rng.gen_range(-1.0..1.0),
                     rng.gen_range(-1.0..1.0),
