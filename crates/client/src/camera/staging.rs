@@ -335,7 +335,7 @@ pub fn stage_the_camera(
     mut eye: ResMut<StagedEye>,
     mut glide: Local<Option<Transform>>,
     time: Res<Time>,
-    (duels, framing): (Option<Res<Duels>>, Option<Res<DuelFraming>>),
+    (duels, framing): (Option<Res<Duels>>, Res<DuelFraming>),
     world_map: Res<ClientWorldMap>,
     players: Query<
         (&Player, &Transform),
@@ -347,7 +347,6 @@ pub fn stage_the_camera(
         return;
     };
     let now = time.elapsed_secs();
-    let framing = framing.as_deref().copied().unwrap_or_default();
     let at = |id: PlayerId| {
         players
             .iter()
@@ -499,7 +498,6 @@ mod tests {
             ChunkMap::with_loaded_region(IVec3::new(-32, 32, -32), IVec3::new(32, 95, 32));
         let target = Vec3::new(0.5, 70.5, 0.5);
         let controller = CameraController {
-            distance: 0.0,
             angle_x: 0.0,
             angle_y: 0.3,
             ..default()

@@ -117,8 +117,7 @@ text = "'rustcraft', 'rustcraft accents', 'rustcraft cjk', ui-monospace, monospa
 mono = "ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace"
 
 # The theme of the game (`assets/ui/theme.ron`, read by `crates/client/src/ui/theme.rs`), key by key in
-# its order: "@name" is a colour above, anything else is written as is. The gold of the game's
-# accent becomes the ember orange, its focus the cyan; its green is for the states only.
+# its order: "@name" is a colour above, anything else is written as is.
 [game]
 panel = "@surface"
 raise = "@surface-2"

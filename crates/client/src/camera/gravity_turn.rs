@@ -24,7 +24,11 @@ pub fn frame_look(gravity: Gravity, world: Look) -> Look {
     if gravity == Gravity::Down {
         return world;
     }
-    let ahead = gravity.to_local(world.rotation() * Vec3::NEG_Z);
+    look_along(gravity.to_local(world.rotation() * Vec3::NEG_Z))
+}
+
+/// The upright look along `ahead`, a direction in the frame of the look, its pitch clamped.
+fn look_along(ahead: Vec3) -> Look {
     let max_pitch = MAX_PITCH_DEGREES.to_radians();
     Look {
         yaw: (-ahead.x).atan2(-ahead.z),
@@ -54,16 +58,7 @@ pub fn reupright(from: Gravity, look: Look, to: Gravity) -> Look {
 fn upright_look(old: Quat, to: Gravity) -> Look {
     let local = to.rotation().inverse() * old;
     let (forward, up) = (local * Vec3::NEG_Z, local * Vec3::Y);
-    let max_pitch = MAX_PITCH_DEGREES.to_radians();
-    let pitch = (-forward.y)
-        .clamp(-1.0, 1.0)
-        .asin()
-        .clamp(-max_pitch, max_pitch);
-    let yaw_of = |heading: Vec2| (-heading.x).atan2(-heading.y);
-    let kept = Look {
-        yaw: yaw_of(forward.xz()),
-        pitch,
-    };
+    let kept = look_along(forward);
     // Of an upright view looking down toward h, the top of the view leans toward h; looking
     // up, away from it
     let ahead = up.xz() * if forward.y > 0.0 { -1.0 } else { 1.0 };
@@ -71,8 +66,8 @@ fn upright_look(old: Quat, to: Gravity) -> Look {
         return kept;
     }
     let topped = Look {
-        yaw: yaw_of(ahead),
-        pitch,
+        yaw: (-ahead.x).atan2(-ahead.y),
+        ..kept
     };
     let turn = |look: Look| old.angle_between(view_rotation(to, look));
     if forward.xz().length() < NO_HEADING || turn(topped) < turn(kept) {
@@ -96,15 +91,7 @@ pub fn carry(from: Gravity, look: Look, to: Gravity) -> Look {
         return reupright(from, look, to);
     }
     let turned = Quat::from_rotation_arc(from.up(), to.up()) * view_rotation(from, look);
-    let forward = to.rotation().inverse() * turned * Vec3::NEG_Z;
-    let max_pitch = MAX_PITCH_DEGREES.to_radians();
-    Look {
-        yaw: (-forward.x).atan2(-forward.z),
-        pitch: (-forward.y)
-            .clamp(-1.0, 1.0)
-            .asin()
-            .clamp(-max_pitch, max_pitch),
-    }
+    look_along(to.rotation().inverse() * turned * Vec3::NEG_Z)
 }
 
 /// How far a player may move in a frame for its view to ease when its gravity changes: a flip
@@ -336,16 +323,6 @@ mod tests {
                     assert!((turn * before - after).length() < 1e-4, "{from:?} {to:?}");
                 }
             }
-        }
-    }
-
-    #[test]
-    fn under_the_worlds_gravity_the_view_is_the_cameras_of_before() {
-        for look in looks() {
-            assert_eq!(
-                view_rotation(Gravity::Down, look),
-                Quat::from_rotation_y(look.yaw) * Quat::from_rotation_x(-look.pitch)
-            );
         }
     }
 

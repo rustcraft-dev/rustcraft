@@ -77,7 +77,7 @@ pub(super) fn light_dropped_items(
     mut lights: ResMut<ChunkLights>,
     mut meshed_again: MessageReader<WorldRenderRequestUpdateEvent>,
     world_map: Res<ClientWorldMap>,
-    surfaces: Option<Res<WorldSurfaces>>,
+    surfaces: Res<WorldSurfaces>,
     mut items: Query<(Entity, &Transform, Option<&mut ItemLight>), With<DroppedItemRoot>>,
     mut commands: Commands,
 ) {
@@ -101,10 +101,10 @@ pub(super) fn light_dropped_items(
         let chunk_pos = chunk_of(position);
         occupied.insert(chunk_pos);
         let Some(volume) = lights.volumes.get(&chunk_pos) else {
-            lights.tasks.entry(chunk_pos).or_insert_with(|| {
-                let surfaces = surfaces.as_ref().and_then(|surfaces| surfaces.0.clone());
-                light_chunk(&world_map.blocks, chunk_pos, surfaces)
-            });
+            lights
+                .tasks
+                .entry(chunk_pos)
+                .or_insert_with(|| light_chunk(&world_map.blocks, chunk_pos, surfaces.0.clone()));
             continue;
         };
         let light = ItemLight(light_at(volume, position));

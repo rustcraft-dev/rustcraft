@@ -1738,6 +1738,7 @@ mod tests {
             .world_mut()
             .spawn((
                 Camera::default(),
+                DistanceFog::default(),
                 Transform::from_xyz(5.5, 2.5, 5.5),
                 CameraController::default(),
             ))

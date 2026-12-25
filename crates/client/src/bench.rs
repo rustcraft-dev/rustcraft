@@ -30,6 +30,7 @@ use crate::ui::menus::worlds::start_world;
 use crate::ui::menus::MenuState;
 use crate::ui::widgets::toast::{show_toast, ToastKind};
 use shared::messages::FullChatMessage;
+use shared::paths::network_folder;
 use shared::GameFolderPaths;
 
 /// The start of the host of the places the bench hub gives (`server::bench::BENCH_HOST_PREFIX`),
@@ -102,11 +103,6 @@ pub struct BenchGame {
     pub built: Option<SystemTime>,
 }
 
-/// The folder of the network packs of the data folder `assets` (`shared::paths::network_folder`).
-pub fn network_folder(assets: &Path) -> PathBuf {
-    shared::paths::network_folder(assets)
-}
-
 /// The pack of the content whose world the bench entry `id` is, none for a game of the network.
 pub fn world_pack(id: &str) -> Option<&str> {
     id.strip_prefix(BENCH_WORLD_PREFIX)
@@ -115,11 +111,7 @@ pub fn world_pack(id: &str) -> Option<&str> {
 /// The pack of the bench entry `id`, as its mods and its builds name it: the pack of a world,
 /// the Space for the vehicles', or the game.
 pub fn pack_name(id: &str) -> &str {
-    match world_pack(id) {
-        Some(pack) => pack,
-        None if id == BENCH_VEHICLES => VEHICLES_PACK,
-        None => id,
-    }
+    content_pack(id).unwrap_or(id)
 }
 
 /// The pack of the content whose mods the bench entry `id` runs, none for a game of the network.
@@ -259,23 +251,8 @@ pub fn start_bench(
     start_world(&game_name(game), selected, commands, state, menu);
 }
 
-/// Leaves the game for the bench's menu, or for `again`, a game the menus open at once.
-pub fn leave_for(
-    again: Option<String>,
-    origin: &SessionOrigin,
-    commands: &mut Commands,
-    state: &mut NextState<GameState>,
-) {
-    if !matches!(state, NextState::Unchanged) {
-        return;
-    }
-    if let Some(game) = again {
-        commands.insert_resource(BenchAutostart(game));
-    }
-    end_session(commands, state, origin, None);
-}
-
-/// Takes the place the bench hub gave a player of the bench: its menu, or another game.
+/// Takes the place the bench hub gave a player of the bench: its menu, or another game, which
+/// the menus open at once.
 pub fn follow_bench_place(
     place: BenchPlace,
     origin: &SessionOrigin,
@@ -283,11 +260,13 @@ pub fn follow_bench_place(
     state: &mut NextState<GameState>,
 ) {
     info!("The bench sends the player to {place:?}");
-    let again = match place {
-        BenchPlace::Back => None,
-        BenchPlace::Game(game) => Some(game),
-    };
-    leave_for(again, origin, commands, state);
+    if !matches!(state, NextState::Unchanged) {
+        return;
+    }
+    if let BenchPlace::Game(game) = place {
+        commands.insert_resource(BenchAutostart(game));
+    }
+    end_session(commands, state, origin, None);
 }
 
 /// A server to join as soon as the menus first open, given on the command line (`--join`): the

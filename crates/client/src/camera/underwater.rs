@@ -126,7 +126,6 @@ pub fn flashed_sky_color(sky: Color, flash: f32) -> Color {
     Color::linear_rgb(lit.x, lit.y, lit.z)
 }
 
-/// Whether an eye at `eye` is under the surface of a liquid, as the server reads it for the air.
 /// The colour of the sky out of the water at the world clock `tick`, under `overcast`, lit by a
 /// flash of lightning as bright as `flash`, `rise` up the vault (`VaultRise`), tinted by the air of
 /// the biomes around (`air`) and by the dust of a planet (`solar`).
@@ -204,7 +203,7 @@ pub fn underwater_fog_system(
             Entity,
             &Transform,
             &mut Camera,
-            Option<&mut DistanceFog>,
+            &mut DistanceFog,
             Has<EyesInLiquid>,
         ),
         With<CameraController>,
@@ -221,7 +220,7 @@ pub fn underwater_fog_system(
     let beyond = globe.and_then(|globe| globe.0).filter(|_| round);
     let solar = solar.and_then(|solar| solar.0);
     let air = air.as_deref().map(|air| air.shown);
-    for (entity, transform, mut camera, fog, marked) in &mut cameras {
+    for (entity, transform, mut camera, mut fog, marked) in &mut cameras {
         let wet = eye_liquid(&world_map.blocks, transform.translation);
         if wet.is_some() && !marked {
             commands.entity(entity).insert(EyesInLiquid);
@@ -288,23 +287,11 @@ pub fn underwater_fog_system(
                 }
             }
         };
-        let falloff = FogFalloff::Linear { start, end };
-        match fog {
-            Some(mut fog) => {
-                let same = fog.color == color
-                    && matches!(fog.falloff, FogFalloff::Linear { start: s, end: e } if s == start && e == end);
-                if !same {
-                    fog.color = color;
-                    fog.falloff = falloff;
-                }
-            }
-            None => {
-                commands.entity(entity).insert(DistanceFog {
-                    color,
-                    falloff,
-                    ..default()
-                });
-            }
+        let same = fog.color == color
+            && matches!(fog.falloff, FogFalloff::Linear { start: s, end: e } if s == start && e == end);
+        if !same {
+            fog.color = color;
+            fog.falloff = FogFalloff::Linear { start, end };
         }
         if !matches!(camera.clear_color, ClearColorConfig::Custom(c) if c == clear) {
             camera.clear_color = ClearColorConfig::Custom(clear);
@@ -365,6 +352,33 @@ mod tests {
         }
     }
 
+    /// The fog's system at noon over `blocks`, `distance` chunks shown, and a camera at `eye`.
+    fn fog_app(blocks: ChunkMap, distance: u32, eye: Vec3) -> (App, Entity) {
+        let mut app = App::new();
+        app.insert_resource(ClientWorldMap {
+            blocks,
+            ..default()
+        })
+        .insert_resource(ClientTime(NOON_IN_DAY))
+        .insert_resource(RenderDistance { distance })
+        .add_systems(Update, underwater_fog_system);
+        let camera = app
+            .world_mut()
+            .spawn((
+                Camera::default(),
+                DistanceFog::default(),
+                Transform::from_translation(eye),
+                CameraController::default(),
+            ))
+            .id();
+        (app, camera)
+    }
+
+    fn eye_at(app: &mut App, camera: Entity, y: f32) {
+        let mut transform = app.world_mut().get_mut::<Transform>(camera).unwrap();
+        transform.translation.y = y;
+    }
+
     fn fog_of(app: &App, camera: Entity) -> (Color, f32) {
         let fog = app.world().get::<DistanceFog>(camera).unwrap();
         let FogFalloff::Linear { end, .. } = fog.falloff else {
@@ -377,22 +391,7 @@ mod tests {
     fn under_water_the_fog_is_near_and_out_of_it_at_the_end_of_the_render_distance() {
         let mut blocks = ChunkMap::with_loaded_region(IVec3::ZERO, IVec3::splat(15));
         blocks.fill_box(IVec3::ZERO, IVec3::new(15, 3, 15), BlockId::Water);
-        let mut app = App::new();
-        app.insert_resource(ClientWorldMap {
-            blocks,
-            ..default()
-        })
-        .insert_resource(ClientTime(NOON_IN_DAY))
-        .insert_resource(RenderDistance { distance: 24 })
-        .add_systems(Update, underwater_fog_system);
-        let camera = app
-            .world_mut()
-            .spawn((
-                Camera::default(),
-                Transform::from_xyz(5.5, 2.5, 5.5),
-                CameraController::default(),
-            ))
-            .id();
+        let (mut app, camera) = fog_app(blocks, 24, Vec3::new(5.5, 2.5, 5.5));
         let sun = app
             .world_mut()
             .spawn((CelestialBody, Visibility::Inherited))
@@ -405,11 +404,7 @@ mod tests {
         assert_eq!(sun_visibility(&app), Visibility::Hidden);
 
         // In the top cell of the water, above its surface
-        app.world_mut()
-            .get_mut::<Transform>(camera)
-            .unwrap()
-            .translation
-            .y = 3.95;
+        eye_at(&mut app, camera, 3.95);
         app.update();
         assert_eq!(fog_of(&app, camera), (SKY_COLOR, 24.0 * 16.0));
         assert_eq!(sun_visibility(&app), Visibility::Inherited);
@@ -425,11 +420,7 @@ mod tests {
 
         // Under water too, the fog ends no farther than the chunks shown, whose edge would show
         app.insert_resource(ServerRenderDistanceLimit(2));
-        app.world_mut()
-            .get_mut::<Transform>(camera)
-            .unwrap()
-            .translation
-            .y = 2.5;
+        eye_at(&mut app, camera, 2.5);
         app.update();
         let (color, end) = fog_of(&app, camera);
         assert_eq!(color, UNDERWATER_COLOR);
@@ -440,29 +431,10 @@ mod tests {
     fn the_deeper_the_eye_the_darker_and_bluer_the_water_never_black() {
         let mut blocks = ChunkMap::with_loaded_region(IVec3::ZERO, IVec3::new(15, 79, 15));
         blocks.fill_box(IVec3::ZERO, IVec3::new(15, 69, 15), BlockId::Water);
-        let mut app = App::new();
-        app.insert_resource(ClientWorldMap {
-            blocks,
-            ..default()
-        })
-        .insert_resource(ClientTime(NOON_IN_DAY))
-        .insert_resource(RenderDistance { distance: 16 })
-        .add_systems(Update, underwater_fog_system);
-        let camera = app
-            .world_mut()
-            .spawn((
-                Camera::default(),
-                Transform::from_xyz(5.5, 68.5, 5.5),
-                CameraController::default(),
-            ))
-            .id();
+        let (mut app, camera) = fog_app(blocks, 16, Vec3::new(5.5, 68.5, 5.5));
         let mut fogs = Vec::new();
         for y in [68.5, 50.5, 30.5, 1.5] {
-            app.world_mut()
-                .get_mut::<Transform>(camera)
-                .unwrap()
-                .translation
-                .y = y;
+            eye_at(&mut app, camera, y);
             app.update();
             let fog = fog_of(&app, camera).0.to_linear();
             assert_eq!(clear_color_of(&app, camera), fog_of(&app, camera).0);
@@ -487,22 +459,7 @@ mod tests {
     fn in_lava_the_fog_is_orange_and_hides_all_but_two_blocks() {
         let mut blocks = ChunkMap::with_loaded_region(IVec3::ZERO, IVec3::splat(15));
         blocks.fill_box(IVec3::ZERO, IVec3::new(15, 3, 15), BlockId::Lava);
-        let mut app = App::new();
-        app.insert_resource(ClientWorldMap {
-            blocks,
-            ..default()
-        })
-        .insert_resource(ClientTime(NOON_IN_DAY))
-        .insert_resource(RenderDistance { distance: 24 })
-        .add_systems(Update, underwater_fog_system);
-        let camera = app
-            .world_mut()
-            .spawn((
-                Camera::default(),
-                Transform::from_xyz(5.5, 2.5, 5.5),
-                CameraController::default(),
-            ))
-            .id();
+        let (mut app, camera) = fog_app(blocks, 24, Vec3::new(5.5, 2.5, 5.5));
         app.update();
         assert_eq!(fog_of(&app, camera), (LAVA_FOG_COLOR, 2.0));
         let orange = srgb(LAVA_FOG_COLOR);
@@ -521,14 +478,8 @@ mod tests {
         let mut blocks =
             ChunkMap::with_loaded_region(IVec3::new(0, -96, 0), IVec3::new(15, -65, 15));
         blocks.fill_box(IVec3::new(0, -80, 0), IVec3::new(7, -76, 7), BlockId::Water);
-        let mut app = App::new();
-        app.insert_resource(ClientWorldMap {
-            blocks,
-            ..default()
-        })
-        .insert_resource(ClientTime(NOON_IN_DAY))
-        .insert_resource(RenderDistance { distance: 16 })
-        .insert_resource(WorldSkyWells(Arc::from(vec![SkyWell {
+        let (mut app, camera) = fog_app(blocks, 16, Vec3::new(4.5, 10.5, 4.5));
+        app.insert_resource(WorldSkyWells(Arc::from(vec![SkyWell {
             zones: Vec::new(),
             min: IVec2::ZERO,
             size: IVec2::ONE,
@@ -538,26 +489,13 @@ mod tests {
                 bottom: -90,
                 flock: 0,
             }),
-        }])))
-        .add_systems(Update, underwater_fog_system);
-        let camera = app
-            .world_mut()
-            .spawn((
-                Camera::default(),
-                Transform::from_xyz(4.5, 10.5, 4.5),
-                CameraController::default(),
-            ))
-            .id();
+        }])));
         let sun = app
             .world_mut()
             .spawn((CelestialBody, Visibility::Inherited))
             .id();
         let at = |app: &mut App, y: f32| {
-            app.world_mut()
-                .get_mut::<Transform>(camera)
-                .unwrap()
-                .translation
-                .y = y;
+            eye_at(app, camera, y);
             app.update();
             let fog = app.world().get::<DistanceFog>(camera).unwrap();
             let FogFalloff::Linear { start, end } = fog.falloff else {
@@ -591,29 +529,12 @@ mod tests {
         }
     }
 
-    /// The fog of the sky, tonemapped as the shaders do, shows as the clear colour, by night as
-    /// by day.
     #[test]
     fn the_fog_closes_in_and_greys_under_rain() {
         let mut blocks = ChunkMap::with_loaded_region(IVec3::ZERO, IVec3::splat(15));
         blocks.fill_box(IVec3::ZERO, IVec3::new(15, 3, 15), BlockId::Water);
-        let mut app = App::new();
-        app.insert_resource(ClientWorldMap {
-            blocks,
-            ..default()
-        })
-        .insert_resource(ClientTime(NOON_IN_DAY))
-        .insert_resource(ClientWeather::settled(WeatherKind::Rain))
-        .insert_resource(RenderDistance { distance: 16 })
-        .add_systems(Update, underwater_fog_system);
-        let camera = app
-            .world_mut()
-            .spawn((
-                Camera::default(),
-                Transform::from_xyz(5.5, 10.5, 5.5),
-                CameraController::default(),
-            ))
-            .id();
+        let (mut app, camera) = fog_app(blocks, 16, Vec3::new(5.5, 10.5, 5.5));
+        app.insert_resource(ClientWeather::settled(WeatherKind::Rain));
         app.update();
         let overcast = Overcast::of(&ClientWeather::settled(WeatherKind::Rain));
         let (horizon, _) = overcast.colors(sun_height(NOON_IN_DAY), false);
@@ -631,36 +552,19 @@ mod tests {
         assert_eq!(clear_color_of(&app, camera), fog.color);
 
         // under water, as under a clear sky
-        app.world_mut()
-            .get_mut::<Transform>(camera)
-            .unwrap()
-            .translation
-            .y = 2.5;
+        eye_at(&mut app, camera, 2.5);
         app.update();
         assert_eq!(fog_of(&app, camera), (UNDERWATER_COLOR, UNDERWATER_FOG_END));
     }
 
+    /// The fog of the sky, tonemapped as the shaders do, shows as the clear colour, by night as
+    /// by day.
     #[test]
     fn the_sky_follows_the_hour_out_of_the_water_and_not_in_it() {
         let mut blocks = ChunkMap::with_loaded_region(IVec3::ZERO, IVec3::splat(15));
         blocks.fill_box(IVec3::ZERO, IVec3::new(15, 3, 15), BlockId::Water);
-        let mut app = App::new();
-        app.insert_resource(ClientWorldMap {
-            blocks,
-            ..default()
-        })
-        .insert_resource(ClientTime(NOON_IN_DAY))
-        .insert_resource(RenderDistance { distance: 8 })
-        .insert_resource(tony_mc_mapface())
-        .add_systems(Update, underwater_fog_system);
-        let camera = app
-            .world_mut()
-            .spawn((
-                Camera::default(),
-                Transform::from_xyz(5.5, 10.5, 5.5),
-                CameraController::default(),
-            ))
-            .id();
+        let (mut app, camera) = fog_app(blocks, 8, Vec3::new(5.5, 10.5, 5.5));
+        app.insert_resource(tony_mc_mapface());
         app.update();
         // a part of the fog this system does not set, to see that it is changed in place
         let sun_glow = Color::srgb(1., 0.5, 0.);
@@ -686,11 +590,7 @@ mod tests {
         assert_eq!(fog.directional_light_color, sun_glow);
 
         // under water, whatever the hour
-        app.world_mut()
-            .get_mut::<Transform>(camera)
-            .unwrap()
-            .translation
-            .y = 2.5;
+        eye_at(&mut app, camera, 2.5);
         for tick in [MIDNIGHT_IN_DAY, NOON_IN_DAY] {
             app.insert_resource(ClientTime(tick));
             app.update();

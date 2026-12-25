@@ -115,12 +115,9 @@ pub enum SyncAction {
     Gone,
 }
 
-/// What to do with a world: its `file` (none: its cloud is off), whether its folder changed
+/// What to do with a world whose cloud is on: its `file`, whether its folder changed
 /// since the last sync, and the cloud's copy, if any.
-pub fn decide(file: Option<&CloudFile>, changed: bool, cloud: Option<&CloudWorld>) -> SyncAction {
-    let Some(file) = file.filter(|file| file.enabled) else {
-        return SyncAction::Nothing;
-    };
+pub fn decide(file: &CloudFile, changed: bool, cloud: Option<&CloudWorld>) -> SyncAction {
     match (file.revision, cloud) {
         // never synced, and the cloud does not have it: its first upload
         (None, None) => SyncAction::Upload { base: None },
@@ -165,23 +162,6 @@ mod tests {
     }
 
     #[test]
-    fn a_world_whose_cloud_is_off_is_never_sent() {
-        for changed in [false, true] {
-            for kept in [None, Some(cloud(1))] {
-                assert_eq!(decide(None, changed, kept.as_ref()), SyncAction::Nothing);
-                assert_eq!(
-                    decide(Some(&file(false, Some(1))), changed, kept.as_ref()),
-                    SyncAction::Nothing
-                );
-                assert_eq!(
-                    decide(Some(&file(false, None)), changed, kept.as_ref()),
-                    SyncAction::Nothing
-                );
-            }
-        }
-    }
-
-    #[test]
     fn a_new_cloud_file_is_off() {
         assert!(!CloudFile::default().enabled);
         // and its id is its own
@@ -195,33 +175,24 @@ mod tests {
     #[test]
     fn the_side_that_changed_wins_and_both_changed_is_a_conflict() {
         let on = file(true, Some(2));
+        assert_eq!(decide(&on, false, Some(&cloud(2))), SyncAction::Nothing);
         assert_eq!(
-            decide(Some(&on), false, Some(&cloud(2))),
-            SyncAction::Nothing
-        );
-        assert_eq!(
-            decide(Some(&on), true, Some(&cloud(2))),
+            decide(&on, true, Some(&cloud(2))),
             SyncAction::Upload { base: Some(2) }
         );
-        assert_eq!(
-            decide(Some(&on), false, Some(&cloud(3))),
-            SyncAction::Download
-        );
-        assert_eq!(
-            decide(Some(&on), true, Some(&cloud(3))),
-            SyncAction::Conflict
-        );
+        assert_eq!(decide(&on, false, Some(&cloud(3))), SyncAction::Download);
+        assert_eq!(decide(&on, true, Some(&cloud(3))), SyncAction::Conflict);
         // turned on for the first time
         assert_eq!(
-            decide(Some(&file(true, None)), true, None),
+            decide(&file(true, None), true, None),
             SyncAction::Upload { base: None }
         );
         // turned on while the cloud has a world of that id the device never synced
         assert_eq!(
-            decide(Some(&file(true, None)), false, Some(&cloud(1))),
+            decide(&file(true, None), false, Some(&cloud(1))),
             SyncAction::Conflict
         );
-        assert_eq!(decide(Some(&on), true, None), SyncAction::Gone);
+        assert_eq!(decide(&on, true, None), SyncAction::Gone);
     }
 
     #[test]

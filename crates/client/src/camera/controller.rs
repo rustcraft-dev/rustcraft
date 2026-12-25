@@ -164,19 +164,17 @@ pub fn camera_control_system(
             *camera_transform = match (*view_mode, ship) {
                 (ViewMode::FirstPerson, ship) => {
                     let up = ship.map_or(Vec3::Y, |ship| ship.pose.dir_to_world(Vec3::Y));
-                    controller.distance = 0.0;
                     Transform::from_translation(player_position + up * eyes.length())
                         .with_rotation(view)
                 }
                 (mode, ship) => {
-                    controller.distance =
-                        crate::vehicles::chase_distance(player, &world_map.blocks)
-                            .unwrap_or(THIRD_PERSON_DISTANCE);
+                    let reach = crate::vehicles::chase_distance(player, &world_map.blocks)
+                        .unwrap_or(THIRD_PERSON_DISTANCE);
                     // around the ship, from a little over it: what is ahead shows
                     let middle = ship
                         .filter(|_| ride.steers)
                         .map_or(player_position, |ship| ship.centre_of_mass())
-                        + view * Vec3::Y * (controller.distance * CHASE_OVER);
+                        + view * Vec3::Y * (reach * CHASE_OVER);
                     let view = match mode {
                         ViewMode::ThirdPersonFront => {
                             view * Quat::from_rotation_y(std::f32::consts::PI)
@@ -184,12 +182,7 @@ pub fn camera_control_system(
                         _ => view,
                     } * Quat::from_rotation_x(-CHASE_TILT);
                     let behind = view * Vec3::Z;
-                    let distance = unobstructed_distance(
-                        &world_map.blocks,
-                        middle,
-                        behind,
-                        controller.distance,
-                    );
+                    let distance = unobstructed_distance(&world_map.blocks, middle, behind, reach);
                     Transform::from_translation(middle + behind * distance).with_rotation(view)
                 }
             };
@@ -246,22 +239,21 @@ pub fn camera_control_system(
         controller.angle_y =
             (controller.angle_y + delta.y * sensitivity).clamp(-max_pitch, max_pitch);
 
+        let look = Look {
+            yaw: controller.angle_x,
+            pitch: controller.angle_y,
+        };
         match *view_mode {
             ViewMode::FirstPerson => {
-                controller.distance = 0.0;
                 camera_transform.translation = player_position + eyes;
                 // Horizontal rotation first, then the vertical one, inverted so that moving
                 // the mouse up looks up
-                let look = Look {
-                    yaw: controller.angle_x,
-                    pitch: controller.angle_y,
-                };
                 camera_transform.rotation =
                     view_rotation(frame, look) * Quat::from_rotation_z(*roll);
             }
             ViewMode::ThirdPerson | ViewMode::ThirdPersonFront => {
                 // At the helm of a vehicle, far enough to see it whole
-                controller.distance = crate::vehicles::chase_distance(player, &world_map.blocks)
+                let reach = crate::vehicles::chase_distance(player, &world_map.blocks)
                     .unwrap_or(THIRD_PERSON_DISTANCE);
                 // The driver of a train sees it from over its roofs: behind the cab are the coaches
                 let in_cab = aboard::helm_of(player, &world_map.blocks).is_some_and(|car| {
@@ -276,22 +268,13 @@ pub fn camera_control_system(
                 };
                 // From the player toward the camera behind it, which looks the way the player
                 // does; the camera in front of the player is on the other side, looking back
-                let behind = frame.to_world(Vec3::new(
-                    controller.angle_y.cos() * controller.angle_x.sin(),
-                    controller.angle_y.sin(),
-                    controller.angle_y.cos() * controller.angle_x.cos(),
-                ));
+                let behind = view_rotation(frame, look) * Vec3::Z;
                 let direction = if *view_mode == ViewMode::ThirdPersonFront {
                     -behind
                 } else {
                     behind
                 };
-                let distance = unobstructed_distance(
-                    &world_map.blocks,
-                    centre,
-                    direction,
-                    controller.distance,
-                );
+                let distance = unobstructed_distance(&world_map.blocks, centre, direction, reach);
                 // `looking_at` needs the camera away from the player to give a rotation
                 let distance = distance.max(CAMERA_CLEARANCE);
                 *camera_transform = Transform::from_translation(centre + direction * distance)

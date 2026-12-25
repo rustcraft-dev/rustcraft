@@ -36,9 +36,7 @@ pub(crate) struct DroppedItemRoot {
     /// The copies of the item drawn, which tell how big the stack is; the size of an orb
     /// (`mesh::orb_class`).
     copies: usize,
-    /// Whether it is an orb of experience.
-    orb: bool,
-    /// The item drawn, `None` for an orb, which glows by itself.
+    /// The item drawn, `None` for an orb of experience, which glows by itself.
     pub(crate) item: Option<shared::world::ItemId>,
 }
 

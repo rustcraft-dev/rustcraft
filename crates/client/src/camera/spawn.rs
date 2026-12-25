@@ -33,13 +33,10 @@ use bevy::render::render_resource::TextureUsages;
 /// player when it changes (`gravity_turn`).
 #[derive(Component)]
 pub struct CameraController {
-    pub distance: f32,
     pub angle_x: f32,
     pub angle_y: f32,
     pub gravity: Gravity,
 }
-
-const DEFAULT_DISTANCE: f32 = 10.0;
 
 /// How far from the camera its near plane is. The eye is only 0.1 below the top of the
 /// player's box (`EYE_HEIGHT`), against a ceiling when the head touches it: Bevy's 0.1 would put
@@ -50,7 +47,6 @@ const NEAR: f32 = 0.04;
 impl Default for CameraController {
     fn default() -> Self {
         Self {
-            distance: DEFAULT_DISTANCE,
             angle_x: 0.0,
             angle_y: 20.0f32.to_radians(),
             gravity: Gravity::Down,
@@ -62,7 +58,6 @@ impl From<Quat> for CameraController {
     fn from(quat: Quat) -> Self {
         let look = Look::upright(quat, false);
         Self {
-            distance: DEFAULT_DISTANCE,
             angle_x: look.yaw,
             angle_y: look.pitch,
             gravity: Gravity::Down,

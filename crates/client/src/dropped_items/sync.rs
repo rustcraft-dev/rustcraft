@@ -123,7 +123,7 @@ pub(super) fn apply_dropped_items_updates(
                 ItemRemoval::Gone => None,
                 ItemRemoval::PickedUp(player_id) => {
                     if *player_id == profile.id_in(origin.as_deref()) {
-                        let orb = roots.get(entity).is_ok_and(|(root, _)| root.orb);
+                        let orb = roots.get(entity).is_ok_and(|(root, _)| root.item.is_none());
                         picked_up.write(ItemPickedUp { orb });
                     }
                     players
@@ -210,7 +210,6 @@ fn roots_of(
                     track
                 },
                 copies,
-                orb: state.experience > 0,
                 item: (state.experience == 0).then_some(state.stack.item_id),
             },
             Transform::from_translation(shown_at),
@@ -292,7 +291,6 @@ mod tests {
         let mut root = DroppedItemRoot {
             track: Track::default(),
             copies: 1,
-            orb: false,
             item: Some(ItemId::Dirt),
         };
         follow_update(&mut root, 3, &state(shown, 0));

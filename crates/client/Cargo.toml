@@ -201,8 +201,6 @@ workspace = true
 # Its default features link Bevy dynamically: a release would not start without its library.
 server = { path = "../server", default-features = false }
 tempfile.workspace = true
-# The version Bevy uses, to time whole frames on the GPU in the benchmark of the shaders
-wgpu.workspace = true
 # The version Bevy uses, to read and write the clipboard of the system in the tests
 arboard = { workspace = true, features = ["wayland-data-control"] }
 # The time the main thread spent on the CPU, in the benchmark of the schedule's steps: under the

@@ -378,12 +378,6 @@ impl Packed {
     }
 }
 
-/// The name of the device, kept with what it uploads.
-#[cfg(not(target_arch = "wasm32"))]
-fn device() -> String {
-    std::env::consts::OS.to_string()
-}
-
 #[cfg(not(target_arch = "wasm32"))]
 impl Context {
     fn run(&self, job: CloudJob) -> Outcome {
@@ -471,7 +465,7 @@ impl Context {
         let cloud = list.worlds.iter().find(|world| world.id == file.id);
         let (changed, packed) = Self::changed(&folder, &file)?;
         outcome.done.focus = Some(name.to_string());
-        match decide(Some(&file), changed, cloud) {
+        match decide(&file, changed, cloud) {
             SyncAction::Nothing => {}
             SyncAction::Upload { base } => {
                 let packed = match packed {
@@ -523,7 +517,7 @@ impl Context {
             name: name.to_string(),
             base,
             force,
-            device: Some(device()),
+            device: Some(std::env::consts::OS.to_string()),
         };
         match self
             .hub
@@ -769,12 +763,7 @@ mod tests {
         fs::create_dir_all(home.join("chunks")).unwrap();
         fs::write(home.join("world.ron"), "(seed: 1, time: 2)").unwrap();
         fs::write(home.join("chunks/0_0_0.region"), [1u8; 64]).unwrap();
-        let context = Context {
-            hub: HubClient::new(&hub.url),
-            session: "token".into(),
-            saves: dir.path().to_path_buf(),
-            gate: WorldGate::default(),
-        };
+        let context = on(hub, dir.path());
         (dir, context)
     }
 
@@ -816,12 +805,7 @@ mod tests {
                 }],
             ),
         ]);
-        let context = Context {
-            hub: HubClient::new(&hub.url),
-            session: "token".into(),
-            saves: dir.path().to_path_buf(),
-            gate: WorldGate::default(),
-        };
+        let context = on(&hub, dir.path());
         let outcome = context.run(CloudJob::Sync("Home".into()));
         assert!(!outcome.done.error, "{:?}", outcome.done);
         let puts: Vec<_> = hub
@@ -859,12 +843,7 @@ mod tests {
             "/v1/cloud/worlds".into(),
             vec![listed(&[cloud_world(file.id, 2)])],
         )]);
-        let context = Context {
-            hub: HubClient::new(&hub.url),
-            session: "token".into(),
-            saves: dir.path().to_path_buf(),
-            gate: WorldGate::default(),
-        };
+        let context = on(&hub, dir.path());
         let outcome = context.run(CloudJob::Sync("Home".into()));
         let conflict = outcome.conflict.expect("the player is asked");
         assert_eq!(conflict.name, "Home");
