@@ -204,8 +204,9 @@ pub fn read(mut reader: impl Read) -> Result<SavedReplay, FileError> {
 
 /// The seconds since 1970.
 fn now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    // not the clock of std, which panics in a browser
+    web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs())
 }
 
