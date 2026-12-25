@@ -51,7 +51,7 @@ pub const STAGE: [f32; 3] = [0.5, 74.0, 0.5];
 pub const STAGE_RADIUS: f32 = 24.0;
 /// The height of a player, and its half width, as the server's.
 pub const PLAYER_HEIGHT: f32 = 1.8;
-pub const PLAYER_HALF_WIDTH: f32 = 0.3;
+pub const PLAYER_HALF_WIDTH: f32 = 0.4;
 
 /// The blocks of the arena.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

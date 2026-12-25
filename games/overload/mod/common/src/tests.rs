@@ -201,6 +201,8 @@ fn a_body_grabs_a_crystal_it_reaches_and_not_one_away() {
     assert!(touches(&spot, [0.5, floor, 0.5]));
     // flying by it, a block aside
     assert!(touches(&spot, [1.6, floor + 1.0, 0.5]));
+    // the side of its body, 0.8 blocks wide (the server's `PLAYER_WIDTH`), just within the reach
+    assert!(touches(&spot, [0.5 + 0.4 + 0.95, floor + 1.0, 0.5]));
     // jumping at it from beside
     assert!(!touches(&spot, [3.5, floor, 0.5]));
     assert!(!touches(&spot, [0.5, floor + 5.0, 0.5]));

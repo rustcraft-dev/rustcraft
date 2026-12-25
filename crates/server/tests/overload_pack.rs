@@ -313,3 +313,29 @@ fn together_the_last_one_in_the_air_wins() {
     assert_eq!(results[&account(3)], (2, false, 0), "Cat out last");
     assert_eq!(results[&account(2)], (3, false, 0), "Bob out first");
 }
+
+/// Two hold on past the second level of the overload, then one falls: the one still in the air
+/// reached as high a level as the one who fell, and the hub is told so.
+#[test]
+fn the_winner_in_the_air_is_told_with_the_level_it_reached() {
+    let content = content();
+    let hub = hub();
+    let mut game = Game::start(content.path(), &hub, &[(1, "ann"), (2, "bob")]);
+    game.ready(&[1, 2]);
+    for _ in 0..15 {
+        for id in 1..=2 {
+            let (cyan, _) = game.crystals();
+            game.grab(id, cyan[0]);
+            stand(&mut game.world_map, id, AWAY[id as usize - 1]);
+        }
+        game.tick(2 * TICKS_PER_SECOND);
+    }
+    assert!(!game.reported(&hub), "both in the air");
+    stand(&mut game.world_map, 2, Vec3::new(30.5, 35.0, 0.5));
+    game.tick(1);
+    let results = wait_results(&mut game.mods, &mut game.world_map, &hub);
+    let level = |player| of(&results, player).stats["level"].clone();
+    assert!(of(&results, 1).won);
+    assert!(level(2) > 1, "{:?}", level(2));
+    assert_eq!(level(1), level(2));
+}

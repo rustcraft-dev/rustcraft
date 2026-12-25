@@ -70,14 +70,12 @@ struct Seat {
 struct Overload {
     mode: Mode,
     pace: Pace,
-    gear: Gear,
     rng: common::Rng,
     seats: Vec<Seat>,
     /// The crystals shining, as indices of `spots`.
     active: Vec<usize>,
     /// The level of the overload told last.
     level: u32,
-    over: bool,
     #[serde(skip, default = "common::spots")]
     spots: Vec<Spot>,
 }
@@ -247,12 +245,10 @@ impl Game for Overload {
         Overload {
             mode: Mode::Solo,
             pace: Pace::Normal,
-            gear: Gear::Bellows,
             rng: common::Rng::new(0),
             seats: Vec::new(),
             active: Vec::new(),
             level: 1,
-            over: false,
             spots: common::spots(),
         }
     }
@@ -260,7 +256,6 @@ impl Game for Overload {
     fn settings(&self) -> Settings {
         let mut settings = Settings::new("overload.name", 1, 8, vec3(common::WAITING_SPAWN));
         settings.loadout = Some(loadout(Gear::default()));
-        settings.spectator_spawn = vec3(common::WAITING_SPAWN);
         settings.stage = vec3(common::STAGE);
         settings.stage_radius = common::STAGE_RADIUS;
         settings.intro_goal = "overload.intro.goal".to_string();
@@ -302,20 +297,15 @@ impl Game for Overload {
         let players = ctx.alive();
         self.mode = Mode::of(players.len());
         self.pace = Pace::of(ctx.option(Pace::OPTION));
-        self.gear = Gear::of(ctx.option(Gear::OPTION));
         self.rng = common::Rng::new(terrain::seed() ^ ctx.now());
         self.level = 1;
-        self.over = false;
         self.clear_crystals();
-        let lent = loadout(self.gear);
         self.seats = players
             .iter()
             .enumerate()
             .map(|(index, &player)| {
                 let (feet, yaw) = common::start(index, players.len());
                 ctx.host.teleport_facing(player, vec3(feet), yaw, 0.0);
-                ctx.host.set_game_mode(player, GameMode::Adventure);
-                ctx.host.lock_accessories(player, &lent);
                 ctx.host.recharge_moves(player);
                 Seat {
                     player,
@@ -333,9 +323,6 @@ impl Game for Overload {
     }
 
     fn on_tick(&mut self, ctx: &mut Ctx) {
-        if self.over {
-            return;
-        }
         let now = ctx.elapsed_ticks();
         let level = common::level(now);
         if level > self.level {
@@ -383,12 +370,6 @@ impl Game for Overload {
                 }
             }
         }
-        let left = (0..self.seats.len())
-            .filter(|&index| self.in_play(ctx, index))
-            .count();
-        if common::decided(self.mode, left, now) {
-            self.over = true;
-        }
     }
 
     /// Nothing hurts in the arena; a player who dies anyway is out, as one who fell.
@@ -406,16 +387,13 @@ impl Game for Overload {
                 seat.runner.out = Some((now, Out::Left));
             }
         }
+    }
+
+    fn is_over(&self, ctx: &Ctx) -> bool {
         let left = (0..self.seats.len())
             .filter(|&index| self.in_play(ctx, index))
             .count();
-        if common::decided(self.mode, left, now) {
-            self.over = true;
-        }
-    }
-
-    fn is_over(&self, _: &Ctx) -> bool {
-        self.over
+        common::decided(self.mode, left, ctx.elapsed_ticks())
     }
 
     fn results(&self, _: &Ctx) -> Vec<Standing> {
@@ -464,7 +442,9 @@ impl Game for Overload {
             return Vec::new();
         };
         let runner = &seat.runner;
-        let reached = common::level(runner.out.map_or(0, |(tick, _)| tick));
+        let reached = runner
+            .out
+            .map_or(self.level, |(tick, _)| common::level(tick));
         vec![
             ("crystals".to_string(), i64::from(runner.crystals)),
             ("overcharged".to_string(), i64::from(runner.overcharged)),
@@ -483,8 +463,6 @@ impl Game for Overload {
         }
         self.clear_crystals();
         self.seats.clear();
-        self.level = 1;
-        self.over = false;
     }
 
     /// The player's own clock (red in its last seconds), or the time of the round for one out;
