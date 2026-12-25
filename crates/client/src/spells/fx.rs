@@ -1170,6 +1170,9 @@ fn fly_bolts(
         };
         let at = bolt.from.lerp(bolt.to, t) + arc;
         transform.translation = at;
+        if t >= 1.0 {
+            commands.entity(entity).despawn();
+        }
         // nothing trails it before the caster's face, which it would fill
         if at.distance(bolt.from) < NEAR_FACE {
             continue;
@@ -1230,9 +1233,6 @@ fn fly_bolts(
                 size * rng.gen_range(0.6..1.3),
                 random_dir(&mut rng, -1.0, 1.0) * 0.6 - direction * 1.5,
             ));
-        }
-        if t >= 1.0 {
-            commands.entity(entity).despawn();
         }
     }
 }
@@ -1564,5 +1564,42 @@ mod tests {
         let mut carry = 0.0;
         let in_a_tenth = trail_count(&mut carry, 14.0, LONGEST_TRAIL_FRAME);
         assert!(after_a_hitch <= in_a_tenth);
+    }
+
+    #[test]
+    fn a_bolt_is_gone_once_it_arrived_however_near_its_target() {
+        for distance in [0.5, 2.0, 3.0, 12.0] {
+            let mut app = App::new();
+            app.init_resource::<FxLooks>()
+                .init_resource::<Later>()
+                .init_resource::<Time>()
+                .init_resource::<Assets<Mesh>>()
+                .init_resource::<Assets<StandardMaterial>>()
+                .init_resource::<crate::ui::hud::action_bar::ModActionBar>()
+                .add_message::<SeenCast>()
+                .add_message::<PlayNamedSound>()
+                .add_systems(Update, (show_casts, fly_bolts).chain());
+            let cast = SpellSeen {
+                caster: 1,
+                spell: Spell::Spark,
+                grand: false,
+                power: 1.0,
+                from: Vec3::ZERO,
+                to: Vec3::X * distance,
+                seed: 0,
+                ritual: None,
+            };
+            app.world_mut().write_message(SeenCast(cast));
+            app.update();
+            let world = app.world_mut();
+            let mut bolts = world.query::<&Bolt>();
+            let flight = bolts.single(world).unwrap().flight;
+            world
+                .resource_mut::<Time>()
+                .advance_by(std::time::Duration::from_secs_f32(flight * 1.1));
+            app.update();
+            let left = bolts.iter(app.world()).count();
+            assert_eq!(left, 0, "cast {distance} blocks away");
+        }
     }
 }
