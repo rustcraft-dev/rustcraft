@@ -8,6 +8,7 @@ license.workspace = true
 # wait to be sent (`spool`), the calls to the hub (`hub`), and the report of each run of the game
 # with its watcher (`run`, `native`, `watcher`). The game, its server and the launcher use it.
 [dependencies]
+base64.workspace = true
 # The types sent to the hub
 rustcraft-protocol = { path = "../protocol" }
 ron.workspace = true

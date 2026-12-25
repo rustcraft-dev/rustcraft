@@ -110,8 +110,7 @@ function request(id: number): ClaudeRequestPage | undefined {
 		incidents: play ? [{ type: 'stuck', goal: 'torches, stage 2 of 9', reason: 'vertical shaft', summary: INCIDENTS[0].summary }] : [],
 		images: [],
 		tools: { body_break: { calls: 50, failed: 2, ms: [], why: { 'out of reach': 2 } } },
-		case: `(id: "request-${row.id}", request: ${JSON.stringify(row.message)},\n world: Seed(seed: 2640073401),\n checks: [], minutes: 5)`,
-		trial: play ? '(id: "stuck-coal-under-feet", world: Seed(seed: 2640073401, at: (388, 78, 268)),\n goal: Finish, expect: StagePassed(2, within_minutes: 3))' : null
+		case: `(id: "request-${row.id}", request: ${JSON.stringify(row.message)},\n world: Seed(seed: 2640073401),\n checks: [], minutes: 5)`
 	} as ClaudeRequestPage;
 }
 

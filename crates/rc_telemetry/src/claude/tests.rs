@@ -1,8 +1,11 @@
-use std::io::{Read, Write};
-use std::net::TcpListener;
 use std::sync::mpsc::{channel, Receiver};
 
+use rustcraft_protocol::telemetry::TELEMETRY_HEADER;
+
 use super::*;
+
+#[path = "../../tests/stand_in/mod.rs"]
+mod stand_in;
 
 /// Now, in the tests: well after the requests of `session`.
 const NOW: i64 = 1_797_541_380_000 + 60 * 60 * 1000;
@@ -110,7 +113,7 @@ fn line(n: u64, ev: &str, fields: Value) -> Value {
 fn a_finished_request_is_packed_once_and_a_running_one_waits() {
     let game = Game::new(false);
     game.request(
-        record(1, "done", 10_000),
+        record(1, "succeeded", 10_000),
         &[line(1, "called", json!({"tool": "build", "input": {}}))],
     );
     game.request(record(2, "running", 20_000), &[]);
@@ -129,7 +132,7 @@ fn a_finished_request_is_packed_once_and_a_running_one_waits() {
 fn a_request_that_a_message_may_still_correct_waits_until_its_session_closes() {
     let game = Game::new(false);
     let just_ended = NOW - STARTED - FOLLOW_MS / 2;
-    game.request(record(1, "done", just_ended), &[]);
+    game.request(record(1, "succeeded", just_ended), &[]);
     assert_eq!(pack(&game.folders(), "account", &build(), NOW).unwrap(), 0);
     assert_eq!(
         pack(&game.folders(), "account", &build(), NOW + FOLLOW_MS).unwrap(),
@@ -137,7 +140,7 @@ fn a_request_that_a_message_may_still_correct_waits_until_its_session_closes() {
     );
 
     let closed = Game::new(true);
-    closed.request(record(1, "done", just_ended), &[]);
+    closed.request(record(1, "succeeded", just_ended), &[]);
     assert_eq!(
         pack(&closed.folders(), "account", &build(), NOW).unwrap(),
         1
@@ -147,7 +150,7 @@ fn a_request_that_a_message_may_still_correct_waits_until_its_session_closes() {
 #[test]
 fn a_request_written_again_is_packed_again_in_the_same_session() {
     let game = Game::new(true);
-    game.request(record(1, "done", 10_000), &[]);
+    game.request(record(1, "succeeded", 10_000), &[]);
     pack(&game.folders(), "account", &build(), NOW).unwrap();
     let mut corrected = record(1, "corrected", 10_000);
     corrected["corrected_by"] = json!(2);
@@ -168,7 +171,7 @@ fn a_request_written_again_is_packed_again_in_the_same_session() {
 fn a_report_follows_the_contract_and_never_names_the_world() {
     let game = Game::new(true);
     game.request(
-        record(1, "done", 10_000),
+        record(1, "succeeded", 10_000),
         &[
             line(
                 1,
@@ -188,10 +191,7 @@ fn a_report_follows_the_contract_and_never_names_the_world() {
     assert_eq!(report["consent"], "on");
     assert!(uuid::Uuid::parse_str(report["session"]["id"].as_str().unwrap()).is_ok());
     assert_eq!(report["session"]["seed"], 42);
-    assert_eq!(
-        report["request"]["outcome"], "succeeded",
-        "done is succeeded"
-    );
+    assert_eq!(report["request"]["outcome"], "succeeded");
     assert_eq!(report["request"]["kind"], "build");
     assert_eq!(report["request"]["started_at_ms"], STARTED + 5000);
     assert!(report["request"]["record"].is_object());
@@ -206,7 +206,7 @@ fn a_report_follows_the_contract_and_never_names_the_world() {
 #[test]
 fn a_friend_s_message_leaves_as_a_message_from_a_friend_wherever_it_is_written() {
     let game = Game::new(true);
-    let mut friend = record(1, "done", 10_000);
+    let mut friend = record(1, "succeeded", 10_000);
     friend["origin"] = json!({"kind": "friend", "name": "Bob"});
     friend["message"] = json!("meet me at my secret base");
     friend["context"] = json!("Bob says: meet me at my secret base\n[Game: {}]");
@@ -227,10 +227,39 @@ fn a_friend_s_message_leaves_as_a_message_from_a_friend_wherever_it_is_written()
 }
 
 #[test]
+fn a_friend_s_short_message_spoils_no_field_of_the_report() {
+    for message in ["ok", "build", "e"] {
+        let game = Game::new(true);
+        let mut friend = record(1, "succeeded", 10_000);
+        friend["origin"] = json!({"kind": "friend", "name": "Bob"});
+        friend["message"] = json!(message);
+        friend["context"] = json!(format!("Bob says: {message}"));
+        let answered = json!({"tool": "build", "ok": false, "text": "no room"});
+        game.request(
+            friend,
+            &[
+                line(1, "called", json!({"tool": "build", "input": {}})),
+                line(1, "answered", answered),
+            ],
+        );
+        pack(&game.folders(), "account", &build(), NOW).unwrap();
+        let report = &game.outbox()[0];
+        assert_eq!(report["request"]["kind"], "build", "{message}");
+        assert_eq!(report["request"]["outcome"], "succeeded", "{message}");
+        assert_eq!(report["session"]["build"]["profile"], "release");
+        let answered = &report["claude"][1];
+        assert_eq!(answered["ev"], "answered", "{message}");
+        assert_eq!(answered["tool"], "build", "{message}");
+        assert_eq!(answered["ok"], false, "{message}");
+        assert_ne!(report["request"]["context"], format!("Bob says: {message}"));
+    }
+}
+
+#[test]
 fn what_looks_like_a_key_or_names_the_player_is_taken_out() {
     let game = Game::new(true);
     let folder = game.dir.path().display().to_string();
-    let mut asked = record(1, "done", 10_000);
+    let mut asked = record(1, "succeeded", 10_000);
     asked["message"] = json!("use sk-ant-api03-AbC_d-9xyz please");
     game.request(
         asked,
@@ -254,18 +283,9 @@ fn keys_are_cut_at_their_end() {
 }
 
 #[test]
-fn base64_is_the_standard_one() {
-    assert_eq!(base64(b""), "");
-    assert_eq!(base64(b"f"), "Zg==");
-    assert_eq!(base64(b"fo"), "Zm8=");
-    assert_eq!(base64(b"foo"), "Zm9v");
-    assert_eq!(base64(b"foobar"), "Zm9vYmFy");
-}
-
-#[test]
 fn only_jpeg_pictures_go_and_the_blocks_of_an_incident_stay() {
     let game = Game::new(true);
-    game.request(record(1, "done", 10_000), &[]);
+    game.request(record(1, "succeeded", 10_000), &[]);
     let dir = game.session().join("requests/0001");
     std::fs::write(dir.join("before.jpg"), [0xFF, 0xD8, 0xFF, 0xD9]).unwrap();
     std::fs::write(dir.join("after.jpg"), b"not a jpeg").unwrap();
@@ -277,14 +297,12 @@ fn only_jpeg_pictures_go_and_the_blocks_of_an_incident_stay() {
     )
     .unwrap();
     std::fs::write(incident.join("cells.ron"), "(cells: [])").unwrap();
-    std::fs::write(incident.join("trial.ron"), "(goal: Coal)").unwrap();
     pack(&game.folders(), "account", &build(), NOW).unwrap();
     let report = &game.outbox()[0];
     let images = report["images"].as_array().unwrap();
     assert_eq!(images.len(), 1);
     assert_eq!(images[0]["kind"], "before");
     assert_eq!(report["incidents"][0]["goal"], "coal");
-    assert_eq!(report["incidents"][0]["trial"], "(goal: Coal)");
     assert!(
         !report.to_string().contains("cells"),
         "the blocks stay on the machine"
@@ -293,60 +311,21 @@ fn only_jpeg_pictures_go_and_the_blocks_of_an_incident_stay() {
 
 /// A stand-in for the hub: registers, answers `status` to each report, and tells what it got.
 fn hub(status: u16) -> (String, Receiver<(String, Value)>) {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
     let (tell, told) = channel();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(mut stream) = stream else { return };
-            let mut bytes = Vec::new();
-            let mut part = [0; 65536];
-            let (head, length) = loop {
-                let read = stream.read(&mut part).unwrap_or(0);
-                bytes.extend_from_slice(&part[..read]);
-                if let Some(end) = bytes.windows(4).position(|w| w == b"\r\n\r\n") {
-                    let head = String::from_utf8_lossy(&bytes[..end]).to_lowercase();
-                    let length = head
-                        .lines()
-                        .find_map(|line| line.strip_prefix("content-length: "))
-                        .map_or(0, |n| n.trim().parse::<usize>().unwrap());
-                    bytes.drain(..end + 4);
-                    break (head, length);
-                }
-                if read == 0 {
-                    break (String::new(), 0);
-                }
-            };
-            while bytes.len() < length {
-                let read = stream.read(&mut part).unwrap_or(0);
-                if read == 0 {
-                    break;
-                }
-                bytes.extend_from_slice(&part[..read]);
-            }
-            let (code, body) = if head.starts_with("post /v1/telemetry/installations") {
-                (
-                    200,
-                    r#"{"id":"00000000-0000-0000-0000-000000000007","key":"k"}"#.to_string(),
-                )
-            } else {
-                let json = gunzip_limited(&bytes, 1 << 26).unwrap();
-                let _ = tell.send((head.clone(), serde_json::from_slice(&json).unwrap()));
-                (status, "{}".to_string())
-            };
-            let _ = write!(
-                stream,
-                "HTTP/1.1 {code} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
-            );
+    let url = stand_in::serve(move |head, body| {
+        if head.starts_with("post /v1/telemetry/installations") {
+            return (200, stand_in::REGISTERED);
         }
+        let json = gunzip_limited(body, 1 << 26).unwrap();
+        let _ = tell.send((head.to_string(), serde_json::from_slice(&json).unwrap()));
+        (status, "{}")
     });
     (url, told)
 }
 
 fn packed_game() -> Game {
     let game = Game::new(true);
-    game.request(record(1, "done", 10_000), &[]);
+    game.request(record(1, "succeeded", 10_000), &[]);
     game.request(record(2, "failed", 20_000), &[]);
     pack(&game.folders(), "account", &build(), NOW).unwrap();
     game
@@ -469,9 +448,6 @@ fn every_finished_request_of_the_reader_s_example_session_packs_to_the_contract(
         ] {
             assert!(!report[key].is_null(), "{key}");
         }
-        if std::env::var_os("SHOW_REPORT").is_some() {
-            println!("{}", serde_json::to_string_pretty(&report).unwrap());
-        }
     }
 }
 
@@ -480,13 +456,13 @@ fn turned_on_the_reports_never_send_a_request_begun_before() {
     let game = Game::new(true);
     std::fs::remove_file(game.folders().outbox().join(STATE_FILE)).unwrap();
     // begun 10 s into the session, then turned on at 20 s
-    game.request(record(1, "done", 15_000), &[]);
+    game.request(record(1, "succeeded", 15_000), &[]);
     let turned_on = STARTED + 20_000;
     assert_eq!(
         pack(&game.folders(), "account", &build(), turned_on).unwrap(),
         0
     );
-    let mut after = record(2, "done", 40_000);
+    let mut after = record(2, "succeeded", 40_000);
     after["start_ms"] = json!(25_000);
     game.request(after, &[]);
     assert_eq!(pack(&game.folders(), "account", &build(), NOW).unwrap(), 1);
@@ -496,7 +472,7 @@ fn turned_on_the_reports_never_send_a_request_begun_before() {
 
     // turned off, then on again: from the new date
     turned_off(&game.folders()).unwrap();
-    let mut meanwhile = record(3, "done", 60_000);
+    let mut meanwhile = record(3, "succeeded", 60_000);
     meanwhile["start_ms"] = json!(50_000);
     game.request(meanwhile, &[]);
     assert_eq!(

@@ -15,6 +15,19 @@ pub const TELEMETRY_SCHEMA: u32 = 1;
 /// The header of an installation's requests: `<installation id>:<key>`.
 pub const TELEMETRY_HEADER: &str = "x-rustcraft-telemetry";
 
+/// The tools of `/claude` that change the world, by their edit: a request that calls one is of the
+/// kind `build` in its report.
+pub const WORLD_TOOLS: [&str; 8] = [
+    "build",
+    "furnish",
+    "terraform",
+    "path",
+    "scatter",
+    "undo",
+    "undo_build",
+    "redo",
+];
+
 /// What the hub answers to a new installation.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Registered {

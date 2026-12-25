@@ -93,19 +93,4 @@ mod tests {
             assert!(!sent.contains("ann"), "{sent}");
         }
     }
-
-    #[test]
-    fn the_log_lines_sent_lose_the_player_s_paths() {
-        let private = vec![
-            ("/home/ann/.rustcraft".to_string(), "<game folder>"),
-            ("/home/ann".to_string(), "~"),
-        ];
-        assert_eq!(
-            scrub(
-                "Cannot read \"/home/ann/.rustcraft/account.ron\" nor /home/ann/x",
-                &private
-            ),
-            "Cannot read \"<game folder>/account.ron\" nor ~/x"
-        );
-    }
 }

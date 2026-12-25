@@ -1,7 +1,7 @@
 <!-- A request made to /claude, whole: how it ended and its signals, its facts, what happened (the
      chronology of the black box), why the body stopped for a request that played the player, the
      pictures before and after, the context Claude was given, the tools it called. Its bench case
-     or arena trial is copied to replay it; its text opens for an agent. -->
+     is copied to replay it; its text opens for an agent. -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -63,16 +63,16 @@
 		];
 	});
 	const tools = $derived(Object.entries(request?.tools ?? {}));
-	/** What the copy button gives: the arena trial of a body played, else the bench case. */
-	const replay = $derived(isPlay && request?.trial ? { label: 'Copy as arena trial', text: request.trial } : { label: 'Copy as bench case', text: request?.case ?? '' });
+	/** What the copy button gives. */
+	const benchCase = $derived(request?.case ?? '');
 
 	async function copy() {
 		try {
-			await navigator.clipboard.writeText(replay.text);
+			await navigator.clipboard.writeText(benchCase);
 		} catch {
 			// shown below anyway, to copy by hand
 		}
-		copied = replay.text;
+		copied = benchCase;
 	}
 </script>
 
@@ -98,7 +98,7 @@
 				: ''}"
 		>
 			{#snippet actions()}
-				<Button onclick={copy}>{replay.label}</Button>
+				<Button onclick={copy}>Copy as bench case</Button>
 				<LinkButton href={requestTextHref(request!.id)} external title="This request in plain text, for an agent"
 					>Digest for an agent</LinkButton
 				>

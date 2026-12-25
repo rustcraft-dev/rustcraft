@@ -6,22 +6,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use rustcraft_protocol::telemetry::WORLD_TOOLS;
 use serde_json::Value;
 
 use super::request::{fingerprint, Origin};
 use super::Src;
-
-/// The tools that change the world, by their edit (as the reader counts them).
-const WORLD_TOOLS: [&str; 8] = [
-    "build",
-    "furnish",
-    "terraform",
-    "path",
-    "scatter",
-    "undo",
-    "undo_build",
-    "redo",
-];
 
 /// The words by which Claude says it did something: a simple heuristic, as the reader's.
 const SAID_DONE: [&str; 14] = [

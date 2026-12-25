@@ -119,8 +119,6 @@ export interface ClaudeRequestPage extends Omit<ClaudeRequest, 'session'> {
 	tools: Record<string, { calls: number; failed: number; ms: number[]; why: Record<string, number> }>;
 	/** The bench case to replay it (`agent/bench/cases.ron`), to read before keeping. */
 	case: string;
-	/** The arena trial of its first incident, when the game made one. */
-	trial: string | null;
 }
 
 export interface Sender {

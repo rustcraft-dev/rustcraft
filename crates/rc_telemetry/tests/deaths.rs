@@ -2,8 +2,6 @@
 //! hub: no crash may be missed, nor told as another. This binary is the test, the process that
 //! dies and its watcher in turn.
 
-use std::io::{Read, Write};
-use std::net::TcpListener;
 use std::path::Path;
 use std::process::Command;
 use std::sync::mpsc::{channel, Receiver};
@@ -12,6 +10,8 @@ use std::time::Duration;
 use rc_telemetry::consent::{Choice, Consent};
 use rc_telemetry::{run, watcher};
 use rustcraft_protocol::telemetry::{gunzip_limited, Build, Outcome, RunReport};
+
+mod stand_in;
 
 fn main() {
     if watcher::ran() {
@@ -182,50 +182,13 @@ fn nothing_goes_without_the_players_agreement() {
 
 /// A stand-in for the hub, and the runs it is sent.
 fn hub() -> (String, Receiver<RunReport>) {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
     let (send, runs) = channel();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let mut stream = stream.unwrap();
-            let mut bytes = Vec::new();
-            let mut part = [0; 65536];
-            let (head, length) = loop {
-                let read = stream.read(&mut part).unwrap_or(0);
-                bytes.extend_from_slice(&part[..read]);
-                if let Some(end) = bytes.windows(4).position(|w| w == b"\r\n\r\n") {
-                    let head = String::from_utf8_lossy(&bytes[..end]).to_lowercase();
-                    let length = head
-                        .lines()
-                        .find_map(|line| line.strip_prefix("content-length: "))
-                        .map_or(0, |n| n.trim().parse::<usize>().unwrap());
-                    bytes.drain(..end + 4);
-                    break (head, length);
-                }
-                if read == 0 {
-                    break (String::new(), 0);
-                }
-            };
-            while bytes.len() < length {
-                let read = stream.read(&mut part).unwrap_or(0);
-                if read == 0 {
-                    break;
-                }
-                bytes.extend_from_slice(&part[..read]);
-            }
-            let body = r#"{"id":"00000000-0000-0000-0000-000000000007","key":"k"}"#;
-            let _ = write!(
-                stream,
-                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
-            );
-            if head.starts_with("post /v1/telemetry/runs") {
-                let json = gunzip_limited(&bytes, 1 << 24).unwrap();
-                if send.send(serde_json::from_slice(&json).unwrap()).is_err() {
-                    return;
-                }
-            }
+    let url = stand_in::serve(move |head, body| {
+        if head.starts_with("post /v1/telemetry/runs") {
+            let json = gunzip_limited(body, 1 << 24).unwrap();
+            let _ = send.send(serde_json::from_slice(&json).unwrap());
         }
+        (200, stand_in::REGISTERED)
     });
     (url, runs)
 }

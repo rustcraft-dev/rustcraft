@@ -145,11 +145,6 @@ impl Spool {
             }
         }
     }
-
-    /// Removes every file, and the folder.
-    pub fn clear(&self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
 }
 
 #[cfg(test)]
@@ -184,8 +179,6 @@ mod tests {
         // a file left half written is not sent
         std::fs::write(spool.dir.join("x.batch.gz.tmp"), b"half").unwrap();
         assert_eq!(spool.files().len(), 3);
-        spool.clear();
-        assert!(spool.files().is_empty());
     }
 
     #[test]

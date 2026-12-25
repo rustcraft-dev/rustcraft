@@ -216,8 +216,7 @@ One finished request a call, from the folder the game made of it (`agent/outbox/
 - `incidents`: one object per `incidents/NN-<type>/incident.json` of the request, whole, with
   at least `type` (`stuck`, `death`), `goal` (what the body was after: `torches`, `stage 2 of
   9`…) and `reason` (why it stopped, in a few words), and `summary`, a sentence for a person,
-  when the game can say it, and `trial`, the text of its `trial.ron` when the game made one
-  (the admin's "Copy as arena trial"). The admin groups the incidents by `goal` and `reason`. `cells.ron`
+  when the game can say it. The admin groups the incidents by `goal` and `reason`. `cells.ron`
   and `shot.jpg` stay on the player's machine.
 - `images`: 2 at most, `before` and `after`, JPEG (512 px at most, 512 KiB at most each),
   base64.

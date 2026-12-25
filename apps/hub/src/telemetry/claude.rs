@@ -794,16 +794,6 @@ fn case_of(whole: &Whole) -> String {
     )
 }
 
-/// The text of an arena trial (`agent/brain/arena.rs`) for the first incident of a body played
-/// by Claude: the game's own when it made one (`trial`), else none.
-fn trial_of(whole: &Whole) -> Option<String> {
-    let incidents = whole.incidents.as_array()?;
-    incidents
-        .iter()
-        .find_map(|incident| incident.get("trial").and_then(Value::as_str))
-        .map(str::to_owned)
-}
-
 /// `GET /v1/admin/claude/requests/{id}`: the whole report, but its images (`…/images/{kind}`).
 async fn request(
     State(state): State<AppState>,
@@ -852,7 +842,6 @@ async fn request(
     out["tools"] = whole.tools.clone();
     out["images"] = json!(whole.images);
     out["case"] = json!(case_of(&whole));
-    out["trial"] = json!(trial_of(&whole));
     Ok(Json(out))
 }
 
@@ -1012,9 +1001,6 @@ fn in_words(whole: &Whole) -> String {
         let _ = writeln!(out, "{line}");
     }
     let _ = writeln!(out, "\n## Bench case\n\n{}", case_of(whole));
-    if let Some(trial) = trial_of(whole) {
-        let _ = writeln!(out, "\n## Arena trial\n\n{trial}");
-    }
     out
 }
 

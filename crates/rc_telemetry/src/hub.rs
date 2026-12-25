@@ -1,5 +1,4 @@
-//! The calls to the hub: registering the installation, sending a file of the spool, and erasing
-//! what was sent.
+//! The calls to the hub: registering the installation, and sending a file of the spool.
 
 use std::path::Path;
 
@@ -7,10 +6,10 @@ use rustcraft_protocol::telemetry::{Registered, TELEMETRY_HEADER};
 use serde::{Deserialize, Serialize};
 use web_time::Duration;
 
-use crate::spool::{Item, Spool};
+use crate::spool::Item;
 
 /// What the game keeps of its installation on the hub, in the telemetry folder.
-pub const INSTALLATION_FILE: &str = "installation.ron";
+const INSTALLATION_FILE: &str = "installation.ron";
 /// The last batch the hub took, in clear, for the curious player.
 pub const LAST_BATCH_FILE: &str = "last-batch.json";
 /// How long the hub may take to be reached, then to answer.
@@ -154,8 +153,19 @@ pub fn post(
             format!("/v1/telemetry/snapshots?session={session}&t={t}&reason={reason}")
         }
     };
+    post_to(agent, link, installation, &path, bytes)
+}
+
+/// Sends `bytes`, a gzip JSON, to `path` of the hub.
+pub fn post_to(
+    agent: &ureq::Agent,
+    link: &HubLink,
+    installation: &Installation,
+    path: &str,
+    bytes: &[u8],
+) -> Answer {
     let mut request = agent
-        .post(url(&link.url, &path))
+        .post(url(&link.url, path))
         .header(TELEMETRY_HEADER, installation.header())
         .header("Content-Encoding", "gzip")
         .header("Content-Type", "application/json");
@@ -197,30 +207,4 @@ pub fn send_now(folder: &Path, link: &HubLink, item: &Item, bytes: &[u8]) -> Ver
         }
     }
     Verdict::Unauthorized
-}
-
-/// Erases on `hub` everything this installation sent, then the spool, the installation and the
-/// last batch kept in `folder`. When the hub cannot be reached, nothing is removed: the key is
-/// what erases.
-pub fn erase(folder: &Path, hub: &str) -> Result<(), String> {
-    if let Some(installation) = Installation::load(folder, hub) {
-        let response = agent()
-            .delete(url(
-                hub,
-                &format!("/v1/telemetry/installations/{}", installation.id),
-            ))
-            .header(TELEMETRY_HEADER, installation.header())
-            .call()
-            .map_err(|e| e.to_string())?;
-        match response.status().as_u16() {
-            // 401, 404: the hub no longer knows it
-            200..=299 | 401 | 404 => {}
-            status => return Err(format!("the hub answered {status}")),
-        }
-    }
-    Spool::new(folder.join("spool")).clear();
-    for file in [INSTALLATION_FILE, LAST_BATCH_FILE] {
-        let _ = std::fs::remove_file(folder.join(file));
-    }
-    Ok(())
 }

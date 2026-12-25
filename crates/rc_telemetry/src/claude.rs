@@ -15,8 +15,10 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
 use rustcraft_protocol::stable_hash;
-use rustcraft_protocol::telemetry::{gunzip_limited, gzip, TELEMETRY_HEADER};
+use rustcraft_protocol::telemetry::{gunzip_limited, gzip, Build, WORLD_TOOLS};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use web_time::Duration;
@@ -148,9 +150,6 @@ impl State {
 fn day_of(ms: i64) -> i64 {
     ms.div_euclid(24 * 60 * 60 * 1000)
 }
-
-/// What a report says of the game that sends it.
-pub use rustcraft_protocol::telemetry::Build;
 
 /// Packs into the outbox each finished request not packed yet (or changed since), with the
 /// consent `consent` (`account` or `on`); `now_ms` is now. Returns how many were packed.
@@ -327,16 +326,6 @@ pub fn report(
                 .trim()
                 .to_string()
         });
-    let signals: Vec<Value> = (record.get("signals").and_then(Value::as_array))
-        .map(|signals| {
-            signals
-                .iter()
-                .filter_map(|s| s.as_str().or_else(|| s.get("name").and_then(Value::as_str)))
-                .take(16)
-                .map(|s| json!(s))
-                .collect()
-        })
-        .unwrap_or_default();
     let request = json!({
         "n": n,
         "follows": field("follows"),
@@ -346,14 +335,14 @@ pub fn report(
         "message": field("message"),
         "language": field("lang"),
         "context": field("context"),
-        "outcome": outcome(record.get("outcome").and_then(Value::as_str)),
+        "outcome": field("outcome"),
         "started_at_ms": started_at.zip(record.get("start_ms").and_then(Value::as_i64)).map(|(a, b)| a + b),
         "duration_ms": field("ms"),
         "cost_usd": field("cost_usd"),
         "turns": field("turns"),
         "model": field("model"),
         "prompt": prompt,
-        "signals": signals,
+        "signals": field("signals"),
         "record": record,
     });
     let models = head.get("models").cloned().unwrap_or(json!({}));
@@ -363,12 +352,7 @@ pub fn report(
         "session": {
             "id": id,
             "started_at_ms": started_at,
-            "build": {
-                "version": build.version,
-                "commit": build.commit,
-                "dirty": build.dirty,
-                "profile": build.profile,
-            },
+            "build": build,
             "platform": std::env::consts::OS,
             "seed": head.get("seed").cloned().unwrap_or(Value::Null),
             "mode": head.get("mode").cloned().unwrap_or(Value::Null),
@@ -383,30 +367,6 @@ pub fn report(
         "images": images(request_dir),
     })
 }
-
-/// The outcome of the reports for that of `request.json`.
-fn outcome(written: Option<&str>) -> &'static str {
-    match written {
-        Some("done" | "succeeded") => "succeeded",
-        Some("corrected") => "corrected",
-        Some("failed") => "failed",
-        Some("abandoned" | "interrupted") => "abandoned",
-        _ => "running",
-    }
-}
-
-/// The tools that change the world.
-const WORLD_TOOLS: [&str; 9] = [
-    "build",
-    "furnish",
-    "terraform",
-    "path",
-    "scatter",
-    "copy_style",
-    "undo",
-    "undo_build",
-    "redo",
-];
 
 fn changes_world(effect: &Value) -> bool {
     if effect.get("src").and_then(Value::as_str) == Some("world") {
@@ -449,8 +409,8 @@ fn kind(claude: &[Value], origin: &str, changed: bool) -> &'static str {
     }
 }
 
-/// The incidents of a request: each `incidents/*/incident.json`, with its `trial.ron` when there
-/// is one. Their blocks and their picture stay on the machine.
+/// The incidents of a request: each `incidents/*/incident.json`. Their blocks and their picture
+/// stay on the machine.
 fn incidents(request_dir: &Path) -> Vec<Value> {
     let Ok(entries) = std::fs::read_dir(request_dir.join("incidents")) else {
         return Vec::new();
@@ -458,58 +418,26 @@ fn incidents(request_dir: &Path) -> Vec<Value> {
     let mut dirs: Vec<PathBuf> = entries.filter_map(Result::ok).map(|e| e.path()).collect();
     dirs.sort();
     dirs.into_iter()
-        .filter_map(|dir| {
-            let mut incident = read_json(&dir.join("incident.json"));
-            let fields = incident.as_object_mut()?;
-            if let Ok(trial) = std::fs::read_to_string(dir.join("trial.ron")) {
-                fields.insert("trial".into(), json!(trial));
-            }
-            Some(incident)
-        })
+        .map(|dir| read_json(&dir.join("incident.json")))
+        .filter(Value::is_object)
         .take(MAX_LINES)
         .collect()
 }
 
-/// `before.jpg` and `after.jpg` of a request (or of its `world/`), JPEG and small enough.
+/// `before.jpg` and `after.jpg` of a request, JPEG and small enough.
 fn images(request_dir: &Path) -> Vec<Value> {
     ["before", "after"]
         .iter()
         .filter_map(|kind| {
-            let bytes = [
-                request_dir.join(format!("{kind}.jpg")),
-                request_dir.join("world").join(format!("{kind}.jpg")),
-            ]
-            .iter()
-            .find_map(|path| std::fs::read(path).ok())?;
+            let bytes = std::fs::read(request_dir.join(format!("{kind}.jpg"))).ok()?;
             (bytes.len() <= MAX_IMAGE && bytes.starts_with(&[0xFF, 0xD8, 0xFF]))
-                .then(|| json!({ "kind": kind, "jpeg": base64(&bytes) }))
+                .then(|| json!({ "kind": kind, "jpeg": STANDARD.encode(&bytes) }))
         })
         .collect()
 }
 
-fn base64(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let b = [
-            chunk[0],
-            *chunk.get(1).unwrap_or(&0),
-            *chunk.get(2).unwrap_or(&0),
-        ];
-        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
-        for (i, shift) in [18, 12, 6, 0].iter().enumerate() {
-            if i <= chunk.len() {
-                out.push(ALPHABET[((n >> shift) & 63) as usize] as char);
-            } else {
-                out.push('=');
-            }
-        }
-    }
-    out
-}
-
 /// `report` as it may leave the game: a friend's message replaced wherever it is written
-/// (`FRIEND_MESSAGE`), the keys of an API (`sk-ant-…`) and what names the player (their folders,
+/// (`FRIEND_MESSAGE`, `hide`), the keys of an API (`sk-ant-…`) and what names the player (their folders,
 /// the session of their account: `scrub::private`) taken out of every text.
 pub fn filtered(mut report: Value, private: &Private) -> Value {
     let friend = report.pointer("/request/origin").and_then(Value::as_str) == Some("friend");
@@ -518,19 +446,38 @@ pub fn filtered(mut report: Value, private: &Private) -> Value {
         .and_then(Value::as_str)
         .map(str::to_string)
         .filter(|message| friend && !message.trim().is_empty());
+    if let Some(message) = message {
+        for part in ["request", "claude", "timeline", "effects", "incidents"] {
+            hide(&mut report[part], &message);
+        }
+    }
     walk(&mut report, &mut |text| {
-        let mut text = match &message {
-            Some(message) => text.replace(message.as_str(), FRIEND_MESSAGE),
-            None => text.to_string(),
-        };
-        text = without_keys(&text);
-        scrub::scrub(&text, private)
+        scrub::scrub(&without_keys(text), private)
     });
     if friend {
         report["request"]["message"] = json!(FRIEND_MESSAGE);
         report["request"]["record"]["message"] = json!(FRIEND_MESSAGE);
     }
     report
+}
+
+/// The fields that hold a name of the game, never the words of someone: the hub counts by them.
+const NAMES: [&str; 11] = [
+    "ev", "src", "tool", "kind", "type", "origin", "outcome", "signals", "lang", "language",
+    "model",
+];
+
+/// Replaces a friend's `message` in the texts of `value`. A short one ("ok", "build") is also
+/// part of the keys and of the `NAMES` of a report, which stay.
+fn hide(value: &mut Value, message: &str) {
+    match value {
+        Value::String(text) => *text = text.replace(message, FRIEND_MESSAGE),
+        Value::Array(items) => items.iter_mut().for_each(|item| hide(item, message)),
+        Value::Object(fields) => (fields.iter_mut())
+            .filter(|(key, _)| !NAMES.contains(&key.as_str()))
+            .for_each(|(_, item)| hide(item, message)),
+        _ => {}
+    }
 }
 
 fn walk(value: &mut Value, change: &mut impl FnMut(&str) -> String) {
@@ -652,36 +599,13 @@ fn post(agent: &ureq::Agent, folders: &Folders, link: &HubLink, bytes: &[u8]) ->
                 Err(_) => return Posted::Later(None),
             },
         };
-        let mut request = agent
-            .post(format!(
-                "{}/v1/telemetry/claude",
-                rustcraft_protocol::hub_base(&link.url)
-            ))
-            .header(
-                TELEMETRY_HEADER,
-                format!("{}:{}", installation.id, installation.key),
-            )
-            .header("Content-Encoding", "gzip")
-            .header("Content-Type", "application/json");
-        if let Some(bearer) = &link.bearer {
-            request = request.header("Authorization", format!("Bearer {bearer}"));
-        }
-        let response = match request.send(bytes) {
-            Ok(response) => response,
-            Err(_) => return Posted::Later(None),
-        };
-        let retry_after = response
-            .headers()
-            .get("retry-after")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.trim().parse::<u64>().ok())
-            .map(Duration::from_secs);
-        match response.status().as_u16() {
-            200..=299 => return Posted::Taken,
-            401 => Installation::forget(&telemetry),
-            403 => return Posted::Refused,
-            400 | 413 | 415 | 422 => return Posted::Drop,
-            _ => return Posted::Later(retry_after),
+        let answer = hub::post_to(agent, link, &installation, "/v1/telemetry/claude", bytes);
+        match answer.status {
+            Some(200..=299) => return Posted::Taken,
+            Some(401) => Installation::forget(&telemetry),
+            Some(403) => return Posted::Refused,
+            Some(400 | 413 | 415 | 422) => return Posted::Drop,
+            _ => return Posted::Later(answer.retry_after),
         }
     }
     Posted::Later(None)

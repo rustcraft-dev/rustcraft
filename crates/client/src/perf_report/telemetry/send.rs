@@ -294,7 +294,6 @@ pub fn run(
 mod tests {
     use super::*;
     use crate::account::test_hub::{Canned, TestHub};
-    use rc_telemetry::hub::{erase, INSTALLATION_FILE};
     use rustcraft_protocol::telemetry::{gzip, ClientBatch, TELEMETRY_HEADER, TELEMETRY_SCHEMA};
     use std::sync::mpsc::channel;
     use uuid::Uuid;
@@ -493,41 +492,5 @@ mod tests {
         // on, a hub that answers 404 to all: registering fails, the batch stays
         send_until(&hub, folder.path(), None, 2);
         assert_eq!(spool.files().len(), 1);
-    }
-
-    #[test]
-    fn erasing_asks_the_hub_then_forgets_everything_kept() {
-        let folder = tempfile::tempdir().unwrap();
-        let spool = Spool::new(folder.path().join("spool"));
-        spool.push(&Item::Batch, &batch(0)).unwrap();
-        let down = TestHub::start(vec![Canned::error(500, "internal", "down")]);
-        let installation = Installation {
-            hub: down.url.clone(),
-            id: Uuid::from_u128(3),
-            key: "secret".into(),
-        };
-        installation.save(folder.path()).unwrap();
-        assert!(erase(folder.path(), &down.url).is_err());
-        assert_eq!(spool.files().len(), 1, "kept when the hub could not erase");
-
-        let hub = TestHub::start(vec![Canned::empty(204)]);
-        let moved = Installation {
-            hub: hub.url.clone(),
-            ..installation
-        };
-        moved.save(folder.path()).unwrap();
-        erase(folder.path(), &hub.url).unwrap();
-        let request = &hub.requests()[0];
-        assert_eq!(request.method, "DELETE");
-        assert_eq!(
-            request.path,
-            format!("/v1/telemetry/installations/{}", Uuid::from_u128(3))
-        );
-        assert_eq!(
-            request.header(TELEMETRY_HEADER),
-            Some(format!("{}:secret", Uuid::from_u128(3)).as_str())
-        );
-        assert!(spool.files().is_empty());
-        assert!(!folder.path().join(INSTALLATION_FILE).exists());
     }
 }

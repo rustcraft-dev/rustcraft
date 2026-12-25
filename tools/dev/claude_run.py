@@ -24,8 +24,8 @@ slices.
 The reader is tolerant: a file or a field that is missing is no error, a line that is no JSON is
 left out with a note on stderr, an event it does not know is shown as it is. The kinds, outcomes
 and signals are those of the reports sent to the hub (`docs/reference/architecture/telemetry.md`,
-"Claude reports"): the outcome `done` of `request.json` reads `succeeded` and `interrupted` reads
-`abandoned`. The signals a session does not write yet are derived here from its lines, and marked
+"Claude reports"): the outcomes `done` and `interrupted`, written before 2026-12-18, read `succeeded`
+and `abandoned`. The signals a session does not write yet are derived here from its lines, and marked
 `*`.
 
 The first time it reads a session that is over (closed, or not the newest), the reader writes
@@ -64,7 +64,7 @@ SIGNALS = [
     "outlier",
     "no_effect",
 ]
-# what request.json tells, in the names of the reports
+# what request.json told before 2026-12-18, in the names of the reports
 OUTCOME_NAMES = {"done": "succeeded", "interrupted": "abandoned"}
 # the tools that change the world, and those of the kinds
 WORLD_TOOLS = {"build", "furnish", "terraform", "path", "scatter", "undo", "undo_build", "redo"}

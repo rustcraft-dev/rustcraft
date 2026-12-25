@@ -78,8 +78,7 @@ writes this text beside it in `summary.md`, and leaves a `summary.md` it finds a
   expectation, the stage passed in less than 3 times its time in the arena. What the body carried
   is not in the black box: its inventory is to be written.
 
-The same texts are the admin's "Copy as bench case" and "Copy as arena trial" of a report sent
-to the hub.
+The admin has a "Copy as bench case" too, on a report sent to the hub.
 
 ## The kinds, outcomes and signals
 
@@ -89,7 +88,8 @@ They are named as in the reports sent to the hub (`docs/reference/architecture/t
 - kinds: `play` (Claude took the body: `take_hand`, `body_goal`), `script`, `propose`, `build`
   (a tool that changes the world), `routine` (a routine or the watch), `question`;
 - outcomes: `succeeded`, `corrected`, `failed`, `abandoned`, `running` (`request.json` writes
-  `done` for `succeeded` and `interrupted`, the world closed on it, for `abandoned`);
+  the same names; before 2026-12-18 it wrote `done` and `interrupted`, read as `succeeded` and
+  `abandoned`);
 - signals: `undone`, `rephrased`, `proposal_refused`, `hand_taken`, `repeated_error`,
   `said_not_done`, `body_stuck`, `outlier`, `no_effect`.
 
