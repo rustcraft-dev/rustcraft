@@ -94,16 +94,20 @@ impl Photos {
                 .file_stem()
                 .and_then(|stem| stem.to_str())
                 .and_then(|stem| stem.parse::<PhotoId>().ok());
-            let Some(id) = id.filter(|_| path.extension().is_some_and(|ext| ext == "ron")) else {
+            let Some(id) = id else {
                 continue;
             };
+            // a print that cannot be read keeps its id, and what is left of it on the disk
+            self.next_id = self.next_id.max(id + 1);
+            if path.extension().is_none_or(|ext| ext != "ron") {
+                continue;
+            }
             let meta = std::fs::read_to_string(&path)
                 .map_err(|err| err.to_string())
                 .and_then(|text| ron::from_str::<PhotoMeta>(&text).map_err(|e| e.to_string()));
             match meta {
                 Ok(meta) => {
                     self.metas.insert(id, meta);
-                    self.next_id = self.next_id.max(id + 1);
                 }
                 Err(err) => error!("Could not read the print {}: {err}", path.display()),
             }
@@ -623,6 +627,29 @@ mod tests {
         // the next print takes an id of its own
         let third = read.print(Some(dir.path()), vec![6], meta);
         assert!(third != first && third != second);
+    }
+
+    /// The bug caught: a print whose file is damaged or missing written over by the next one.
+    #[test]
+    fn a_print_that_cannot_be_read_is_never_written_over() {
+        for damaged in [Some("not a print"), None] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut photos = Photos::default();
+            let lost = photos.print(Some(dir.path()), vec![1, 2, 3], PhotoMeta::default());
+            let meta = dir.path().join(PHOTOS_DIR).join(format!("{lost}.ron"));
+            match damaged {
+                Some(text) => std::fs::write(&meta, text).unwrap(),
+                None => std::fs::remove_file(&meta).unwrap(),
+            }
+            let mut read = Photos::default();
+            read.load(Some(dir.path()));
+            let next = read.print(Some(dir.path()), vec![4], PhotoMeta::default());
+            assert_ne!(next, lost);
+            assert_eq!(
+                read.picture(Some(dir.path()), lost).as_deref(),
+                Some(&vec![1, 2, 3])
+            );
+        }
     }
 
     #[test]

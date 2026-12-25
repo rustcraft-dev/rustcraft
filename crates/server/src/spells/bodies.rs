@@ -262,7 +262,7 @@ pub fn hurt_mob(
 
 /// Counts the hexes of the mobs down: a frozen mob thaws, a burning one is hurt each second, and
 /// put out in water or rain.
-pub fn tick_hexes(map: &mut ServerWorldMap, rng: &mut impl Rng) {
+pub fn tick_hexes(map: &mut ServerWorldMap, raining: bool, rng: &mut impl Rng) {
     let mut burnt = Vec::new();
     for (id, mob) in map.mobs.iter_mut() {
         let hex = &mut mob.hex;
@@ -278,10 +278,12 @@ pub fn tick_hexes(map: &mut ServerWorldMap, rng: &mut impl Rng) {
             }
         }
         if hex.burning > 0 {
+            let cell = mob.position.floor().as_ivec3();
             let wet = map
                 .chunks
-                .get_block(mob.position.floor().as_ivec3())
-                .is_some_and(|block| block.id == shared::world::BlockId::Water);
+                .get_block(cell)
+                .is_some_and(|block| block.id == shared::world::BlockId::Water)
+                || raining && shared::world::ticks::sees_sky(&map.chunks, cell);
             hex.burning = if wet { 0 } else { hex.burning - 1 };
             if hex.burning % 20 == 19 {
                 burnt.push(*id);

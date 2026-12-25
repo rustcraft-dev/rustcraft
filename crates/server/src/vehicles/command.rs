@@ -16,6 +16,7 @@ use shared::vehicles::{Vehicle, VehicleId, VehiclePose, MAX_VEHICLES};
 use shared::world::power::{PowerCell, PowerKind};
 use shared::world::ChunkMap;
 
+use super::broadcast::distance_to;
 use crate::journal::{heard, Source};
 use crate::world::data::ServerWorldMap;
 
@@ -228,6 +229,7 @@ pub fn run(
             if vehicles.is_empty() {
                 return "No vehicle in this world".to_string();
             }
+            let globes = world_map.chunks.globes();
             let mut lines = vec![format!("{} vehicles:", vehicles.len())];
             for (id, vehicle) in vehicles.iter() {
                 let at = vehicle.centre_of_mass();
@@ -238,7 +240,7 @@ pub fn run(
                     at.x,
                     at.y,
                     at.z,
-                    at.distance(feet),
+                    globes.distance(at, feet),
                     if vehicle.anchored { ", anchored" } else { "" }
                 ));
             }
@@ -300,8 +302,8 @@ fn nearest(chunks: &ChunkMap, at: Vec3) -> Option<(VehicleId, &Vehicle)> {
         .vehicles()
         .iter()
         .filter_map(|(id, vehicle)| {
-            let (lo, hi) = vehicle.world_box()?;
-            Some((at.clamp(lo, hi).distance(at), id, vehicle))
+            let world_box = vehicle.world_box()?;
+            Some((distance_to(chunks.globes(), world_box, at), id, vehicle))
         })
         .filter(|(distance, ..)| *distance <= NEAREST_REACH)
         .min_by(|a, b| a.0.total_cmp(&b.0))
@@ -441,6 +443,24 @@ mod tests {
             bevy::prelude::Transform::default().looking_to(Vec3::Z, Vec3::Y);
         let answer = spawn(&mut world_map);
         assert_eq!(world_map.chunks.vehicles().len(), 2, "{answer}");
+    }
+
+    /// The bug caught: a vehicle in plain view over the edge of a sheet of a round world, which
+    /// no command finds.
+    #[test]
+    fn a_vehicle_over_an_edge_of_a_round_world_is_found_from_beside_it() {
+        use crate::world::edge_tests::{edges, foot, round_land};
+        use shared::world::{BlockData, BlockDirection, BlockId};
+        let planks = BlockData::new(BlockId::OakPlanks, BlockDirection::Front);
+        for (cell, out) in edges() {
+            let mut chunks = round_land();
+            let past = chunks.globes().cell(cell + out * 5);
+            let vehicle =
+                Vehicle::from_blocks([(IVec3::ZERO, planks)], VehiclePose::at(past.as_vec3()));
+            chunks.vehicles_mut().insert(VehicleId(1), vehicle);
+            assert!(nearest(&chunks, foot(cell - out * 3)).is_some());
+            assert!(nearest(&chunks, foot(cell - out * 60)).is_none());
+        }
     }
 
     /// The bug caught: a vehicle launched across another, in the room its blocks leave (a frame

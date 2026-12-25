@@ -61,7 +61,7 @@ fn cast(map: &mut ServerWorldMap, spell: Spell, grand: bool, target: Vec3) {
 fn run(map: &mut ServerWorldMap, ms: u64) {
     let rules = WorldRules::default();
     for _ in 0..ms / TICK_MS {
-        tick(map, &rules);
+        tick(map, &rules, false);
     }
 }
 
@@ -241,6 +241,52 @@ fn a_frozen_creature_neither_moves_nor_strikes() {
     map.mobs.get_mut(&gnawer).unwrap().velocity = Vec3::new(5.0, 0.0, 0.0);
     run(&mut map, 50);
     assert_eq!(map.mobs[&gnawer].velocity.x, 0.0);
+}
+
+/// The bug caught: water frozen over the edge of a sheet of a round world saved as air.
+#[test]
+fn water_frozen_over_an_edge_of_a_round_world_is_saved_as_water_and_thaws() {
+    use crate::world::edge_tests::{edges, round_land};
+    for (cell, out) in edges() {
+        let mut map = ServerWorldMap {
+            chunks: round_land(),
+            ..Default::default()
+        };
+        let past = cell + out * 3 - IVec3::Y;
+        let real = map.chunks.globes().cell(past);
+        assert_ne!(real, past);
+        map.chunks.fill_box(real, real, BlockId::Water);
+        assert!(conjured::freeze(&mut map, past, 1_000_000));
+        assert_eq!(block(&map, real), Some(BlockId::RimeIce));
+        let pos = shared::world::global_block_to_chunk_pos(&real);
+        let chunk = map.chunks.chunk(pos).unwrap().clone();
+        let saved = without_conjured(chunk, pos, &map);
+        assert_eq!(
+            saved.get(real - pos * shared::CHUNK_SIZE).map(|b| b.id),
+            Some(BlockId::Water)
+        );
+        assert!(conjured::release(&mut map, past));
+        assert_eq!(block(&map, real), Some(BlockId::Water));
+    }
+}
+
+/// The bug caught: a creature set alight that burns on under the rain.
+#[test]
+fn the_rain_puts_out_a_burning_creature_under_the_open_sky_and_not_under_a_roof() {
+    let mut map = floor();
+    let open = mob_at(&mut map, MobKind::Gnawer, Vec3::new(4.5, 1.0, 0.5));
+    let sheltered = mob_at(&mut map, MobKind::Gnawer, Vec3::new(20.5, 1.0, 0.5));
+    map.chunks
+        .fill_box(IVec3::new(18, 6, -2), IVec3::new(22, 6, 2), BlockId::Stone);
+    for id in [open, sheltered] {
+        map.mobs.get_mut(&id).unwrap().hex.burning = 100;
+    }
+    let rules = WorldRules::default();
+    tick(&mut map, &rules, false);
+    assert!(map.mobs[&open].hex.burning > 0, "it burns in fair weather");
+    tick(&mut map, &rules, true);
+    assert_eq!(map.mobs[&open].hex.burning, 0);
+    assert!(map.mobs[&sheltered].hex.burning > 0);
 }
 
 #[test]

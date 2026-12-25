@@ -160,18 +160,23 @@ pub fn use_line(
             match ready {
                 Some((id, cell, Some(length))) => {
                     let vehicle = chunks.vehicles_mut().get_mut(id).expect("just found");
-                    vehicle.moorings.push(Mooring {
-                        cleat: cell,
-                        post,
-                        length,
-                    });
                     lines.pending.remove(&player.id);
-                    if !creative {
-                        player
-                            .inventory
-                            .remove_item_from_stack(input.hotbar_slot, 1);
+                    // another player may have moored it since the cleat was clicked
+                    if vehicle.moorings.len() >= MOST_LINES {
+                        Note::Full
+                    } else {
+                        vehicle.moorings.push(Mooring {
+                            cleat: cell,
+                            post,
+                            length,
+                        });
+                        if !creative {
+                            player
+                                .inventory
+                                .remove_item_from_stack(input.hotbar_slot, 1);
+                        }
+                        Note::Moored
                     }
-                    Note::Moored
                 }
                 Some((_, _, None)) => Note::TooFar,
                 None => {
@@ -650,5 +655,41 @@ mod tests {
         assert_eq!(told, Some(Note::CastOff));
         assert!(moorings(&chunks).is_empty());
         assert_eq!(lines_held(&player), 2);
+    }
+
+    /// The bug caught: a boat held by more lines than it takes, two players each making one fast
+    /// while there was room for one.
+    #[test]
+    fn two_players_moor_a_boat_with_no_more_lines_than_it_takes() {
+        let post = IVec3::new(6, WATER_TOP + 1, 0);
+        let mut chunks = sea(Some(post));
+        let mut boat = prefab("motorboat");
+        boat.moorings = (1..MOST_LINES as i32)
+            .map(|line| Mooring {
+                cleat: IVec3::NEG_Y * line,
+                post,
+                length: LONGEST,
+            })
+            .collect();
+        chunks.vehicles_mut().insert(BOAT, boat);
+        let vehicle = chunks.vehicles().get(BOAT).unwrap();
+        let cleat = nearest_cleat(vehicle, &chunks, post);
+        let on_cleat = cleat_point(vehicle, cleat) - Vec3::Y * 0.1;
+        let on_post = post.as_vec3() + Vec3::splat(0.5);
+        let mut bob = ann(1);
+        bob.id = 2;
+        let mut players = [ann(1), bob];
+        let mut lines = Lines::default();
+        for player in &mut players {
+            let told = click(player, &mut chunks, &mut lines, on_cleat, 0);
+            assert_eq!(told, Some(Note::Fast));
+        }
+        let told = players
+            .each_mut()
+            .map(|player| click(player, &mut chunks, &mut lines, on_post, 0));
+        assert_eq!(told, [Some(Note::Moored), Some(Note::Full)]);
+        let boat = chunks.vehicles().get(BOAT).unwrap();
+        assert_eq!(boat.moorings.len(), MOST_LINES);
+        assert_eq!(players.map(|player| lines_held(&player)), [0, 1]);
     }
 }

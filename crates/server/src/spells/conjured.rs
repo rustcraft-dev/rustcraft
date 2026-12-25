@@ -38,6 +38,8 @@ pub fn is_conjured(id: BlockId) -> bool {
 /// liquid, or a fire, which it remembers. Returns whether it was raised: a solid block, or one a
 /// spell already raised, stays.
 pub fn raise(map: &mut ServerWorldMap, cell: IVec3, block: BlockId, ends_ms: u64) -> bool {
+    // over an edge of a round world, where the cell is: a save looks for it there
+    let cell = map.chunks.globes().cell(cell);
     let chunk = shared::world::global_block_to_chunk_pos(&cell);
     if !map.chunks.is_chunk_loaded(chunk) {
         return false;
@@ -79,6 +81,7 @@ pub fn freeze(map: &mut ServerWorldMap, cell: IVec3, ends_ms: u64) -> bool {
 
 /// Lets `cell` go back to what it stood in for now, if a spell raised it and it is still there.
 pub fn release(map: &mut ServerWorldMap, cell: IVec3) -> bool {
+    let cell = map.chunks.globes().cell(cell);
     let Some(raised) = map.spells.conjured.cells.remove(&cell) else {
         return false;
     };

@@ -150,7 +150,7 @@ fn core_of(vehicle: &Vehicle) -> Vec3 {
 }
 
 /// The distance from `at` to the vehicle's world box, 0 inside it.
-fn distance_to(globes: &Globes, world_box: (Vec3, Vec3), at: Vec3) -> f32 {
+pub(super) fn distance_to(globes: &Globes, world_box: (Vec3, Vec3), at: Vec3) -> f32 {
     let at = globes.nearest((world_box.0 + world_box.1) / 2.0, at);
     at.clamp(world_box.0, world_box.1).distance(at)
 }

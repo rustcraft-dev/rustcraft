@@ -1235,6 +1235,7 @@ mod tests {
                 ritual: None,
             });
         app.insert_resource(world_map)
+            .insert_resource(ServerWeather::new(&mut shared::dice::rng()))
             .init_resource::<AfterSpells>()
             .add_systems(
                 FixedUpdate,

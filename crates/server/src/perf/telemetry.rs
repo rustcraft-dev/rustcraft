@@ -314,7 +314,7 @@ fn profile() -> String {
             };
             Some(dir.file_name()?.to_string_lossy().into_owned())
         })
-        .filter(|dir| ["debug", "release", "play", "bench"].contains(&dir.as_str()))
+        .filter(|dir| ["debug", "release", "dist", "play", "bench"].contains(&dir.as_str()))
         .unwrap_or_else(|| "unknown".into())
 }
 
@@ -466,9 +466,44 @@ fn send_last_batch(mut telemetry: ResMut<Telemetry>) {
     }
 }
 
+/// The batches that wait to go, the oldest first.
+#[derive(Default)]
+struct Queue {
+    batches: VecDeque<ServerBatch>,
+    /// The header of a batch dropped: only the first batch of a session has one, which tells the
+    /// hub its build and its machine, so it goes with the next batch.
+    header: Option<ServerHeader>,
+}
+
+impl Queue {
+    fn push(&mut self, batch: ServerBatch) {
+        if self.batches.len() >= QUEUE {
+            self.drop_first();
+        }
+        self.batches.push_back(batch);
+    }
+
+    /// The batch to send, if any.
+    fn first(&mut self) -> Option<&ServerBatch> {
+        let first = self.batches.front_mut()?;
+        if first.header.is_none() {
+            first.header = self.header.take();
+        }
+        Some(first)
+    }
+
+    /// Forgets the first batch, which the hub did not take.
+    fn drop_first(&mut self) {
+        let dropped = self.batches.pop_front();
+        self.header = dropped
+            .and_then(|batch| batch.header)
+            .or(self.header.take());
+    }
+}
+
 /// The sending thread: the oldest batch first, waiting longer after each failure.
 fn run(batches: Receiver<ToSend>, link: &RealmLink) {
-    let mut queue: VecDeque<ServerBatch> = VecDeque::new();
+    let mut queue = Queue::default();
     let mut not_before: Option<Instant> = None;
     let mut failures = 0u32;
     let mut warned: Option<Instant> = None;
@@ -477,16 +512,13 @@ fn run(batches: Receiver<ToSend>, link: &RealmLink) {
         let wait = match not_before {
             // when stopping, the batches are tried once each, without waiting
             _ if flush.is_some() => Duration::ZERO,
-            _ if queue.is_empty() => Duration::from_secs(3600),
+            _ if queue.batches.is_empty() => Duration::from_secs(3600),
             Some(at) => at.saturating_duration_since(Instant::now()),
             None => Duration::ZERO,
         };
         match batches.recv_timeout(wait) {
             Ok(ToSend::Batch(batch)) => {
-                if queue.len() >= QUEUE {
-                    queue.pop_front();
-                }
-                queue.push_back(*batch);
+                queue.push(*batch);
                 continue;
             }
             Ok(ToSend::Flush(done)) => {
@@ -497,7 +529,7 @@ fn run(batches: Receiver<ToSend>, link: &RealmLink) {
             // the server is gone without a word: what is left is lost
             Err(RecvTimeoutError::Disconnected) => return,
         }
-        let Some(batch) = queue.front() else {
+        let Some(batch) = queue.first() else {
             if let Some(done) = flush.take() {
                 let _ = done.send(());
                 return;
@@ -507,7 +539,7 @@ fn run(batches: Receiver<ToSend>, link: &RealmLink) {
         let body = match serde_json::to_vec(batch) {
             Ok(json) => gzip(&json),
             Err(_) => {
-                queue.pop_front();
+                queue.drop_first();
                 continue;
             }
         };
@@ -515,7 +547,7 @@ fn run(batches: Receiver<ToSend>, link: &RealmLink) {
         let now = Instant::now();
         match verdict(status) {
             Verdict::Accepted => {
-                queue.pop_front();
+                queue.batches.pop_front();
                 failures = 0;
                 not_before = None;
                 if warned.take().is_some() {
@@ -523,7 +555,7 @@ fn run(batches: Receiver<ToSend>, link: &RealmLink) {
                 }
             }
             Verdict::Drop => {
-                queue.pop_front();
+                queue.drop_first();
                 warn!(
                     "Telemetry: the hub refused a batch ({}), dropped",
                     status.unwrap_or_default()
@@ -690,6 +722,28 @@ mod tests {
         assert_eq!(next.seq, 1);
         assert!(next.header.is_none() && next.seconds.is_empty() && next.minutes.is_empty());
         assert!(next.ended);
+    }
+
+    /// The bug caught: the hub never told the build and the machine of a server whose first
+    /// batches it could not take.
+    #[test]
+    fn the_header_of_a_batch_dropped_goes_with_the_next_one() {
+        let mut collector = Collector::new(header(), Instant::now(), 5);
+        let mut queue = Queue::default();
+        // the hub is down until the first batch makes room for the last
+        for _ in 0..=QUEUE {
+            queue.push(collector.batch(false));
+        }
+        let first = queue.first().unwrap();
+        assert!(first.seq > 0, "the first batch was dropped");
+        assert_eq!(first.header, Some(header()));
+        // the hub refuses all of them
+        for _ in 0..QUEUE {
+            queue.drop_first();
+        }
+        assert!(queue.first().is_none());
+        queue.push(collector.batch(false));
+        assert_eq!(queue.first().unwrap().header, Some(header()));
     }
 
     #[test]
