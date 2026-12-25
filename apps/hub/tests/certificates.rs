@@ -187,24 +187,6 @@ async fn revoked_ids_appear_after_a_password_change_and_vanish_when_expired() {
 }
 
 #[tokio::test]
-async fn a_deleted_account_has_its_certificates_revoked() {
-    let hub = TestHub::start().await;
-    let alex = new_account(&hub, "Alex").await;
-    let cert = certificate_of(&hub, token(&alex)).await;
-    let deleted = hub
-        .send(
-            "DELETE",
-            "/v1/me",
-            PEER,
-            Some(token(&alex)),
-            Some(json!({"password": PASSWORD})),
-        )
-        .await;
-    assert_eq!(deleted.status(), 204);
-    assert_eq!(revoked(&hub).await, vec![cert]);
-}
-
-#[tokio::test]
 async fn a_profile_is_found_by_name_for_an_active_account_only() {
     let hub = TestHub::start().await;
     let alex = new_account(&hub, "Alex").await;

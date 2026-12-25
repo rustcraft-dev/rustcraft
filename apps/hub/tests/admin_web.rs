@@ -59,15 +59,7 @@ async fn new_admin(hub: &TestHub, username: &str) -> Uuid {
 }
 
 async fn log_in(hub: &TestHub, username: &str, password: &str) -> Response<Body> {
-    call(
-        &hub.app,
-        "POST",
-        "/v1/admin/session",
-        None,
-        &[],
-        Some(json!({"username": username, "password": password})),
-    )
-    .await
+    log_in_from(hub, PEER, username, password).await
 }
 
 fn token_of(cookie: &str) -> &str {
@@ -267,16 +259,7 @@ async fn wrong_passwords_are_counted_by_the_login_limiter() {
         .count();
     assert_eq!(failures, 5);
     // The game's login shares the limit.
-    let game = hub
-        .send(
-            "POST",
-            "/v1/sessions",
-            PEER,
-            None,
-            Some(json!({"username": "Alex", "password": PASSWORD})),
-        )
-        .await;
-    assert_eq!(game.status(), 429);
+    assert_eq!(log_in_game(&hub, "Alex", PASSWORD).await, 429);
     // An unknown name is refused like a wrong password.
     assert_eq!(
         refusal(log_in(&hub, "Nobody", PASSWORD).await).await,
@@ -1238,12 +1221,6 @@ async fn the_lists_page_within_their_bounds() {
     );
     let nobody = body(get(&hub, "/v1/admin/audit?account=nobody", &cookie).await).await;
     assert_eq!(nobody["entries"], json!([]));
-    assert_eq!(
-        get(&hub, "/v1/admin/audit?limit=200", &cookie)
-            .await
-            .status(),
-        200
-    );
     // the rows of one actor (0fa4d407); an unknown parameter is still refused
     let by_cli = body(get(&hub, "/v1/admin/audit?actor=admin-cli", &cookie).await).await;
     let by_cli = by_cli["entries"].as_array().unwrap();

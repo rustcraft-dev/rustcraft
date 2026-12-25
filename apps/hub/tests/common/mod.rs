@@ -733,7 +733,8 @@ async fn drop_stale_databases(admin: &mut PgConnection, ours: &str) {
 
 impl Drop for TestHub {
     fn drop(&mut self) {
-        if let Some(dir) = &self.state.telemetry.dir {
+        let dirs = [&self.state.telemetry.dir, &self.state.cloud.dir];
+        for dir in dirs.into_iter().flatten() {
             let _ = std::fs::remove_dir_all(dir);
         }
         let options = self.admin_options.clone();

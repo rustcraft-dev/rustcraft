@@ -358,22 +358,33 @@ async fn an_account_reaches_its_own_worlds_only_and_deletes_them_whole() {
         .is_empty());
 }
 
-/// Logs in on the account pages from the site and returns the `Cookie` header to send.
-async fn account_cookie(hub: &TestHub, username: &str) -> String {
-    let response = raw(
+/// Posts a name and a password to `path` of the account pages, from `origin`.
+async fn site_credentials(
+    hub: &TestHub,
+    origin: &str,
+    path: &str,
+    username: &str,
+    password: &str,
+) -> Response<Body> {
+    raw(
         hub,
         "POST",
-        "/v1/account/session",
+        path,
         &[
-            ("origin", SITE),
+            ("origin", origin),
             ("content-type", "application/json"),
             ("x-rustcraft-account", "1"),
         ],
-        json!({"username": username, "password": PASSWORD})
+        json!({"username": username, "password": password})
             .to_string()
             .into_bytes(),
     )
-    .await;
+    .await
+}
+
+/// Logs in on the account pages from the site and returns the `Cookie` header to send.
+async fn account_cookie(hub: &TestHub, username: &str) -> String {
+    let response = site_credentials(hub, SITE, "/v1/account/session", username, PASSWORD).await;
     assert_eq!(response.status(), 200);
     assert_eq!(
         response.headers()[header::ACCESS_CONTROL_ALLOW_CREDENTIALS],
@@ -448,34 +459,12 @@ async fn the_site_shows_a_player_their_account_and_worlds() {
     )
     .await;
     assert_eq!(response.status(), 403);
-    let response = raw(
-        &hub,
-        "DELETE",
-        &path,
-        &[
-            ("origin", SITE),
-            ("cookie", &cookie),
-            ("x-rustcraft-account", "1"),
-        ],
-        Vec::new(),
-    )
-    .await;
+    let response = site_call(&hub, "DELETE", &path, &cookie, None).await;
     assert_eq!(response.status(), 204);
     assert_eq!(download(&hub, &session, world, false).await.status(), 404);
 
     // logged out, the cookie is no longer taken
-    let response = raw(
-        &hub,
-        "DELETE",
-        "/v1/account/session",
-        &[
-            ("origin", SITE),
-            ("cookie", &cookie),
-            ("x-rustcraft-account", "1"),
-        ],
-        Vec::new(),
-    )
-    .await;
+    let response = site_call(&hub, "DELETE", "/v1/account/session", &cookie, None).await;
     assert_eq!(response.status(), 204);
     let response = raw(
         &hub,
@@ -542,18 +531,12 @@ async fn the_account_cookie_and_the_game_session_are_not_interchangeable() {
 async fn a_wrong_password_on_the_site_is_refused() {
     let hub = TestHub::start().await;
     new_account(&hub, "Robin").await;
-    let response = raw(
+    let response = site_credentials(
         &hub,
-        "POST",
+        SITE,
         "/v1/account/session",
-        &[
-            ("origin", SITE),
-            ("content-type", "application/json"),
-            ("x-rustcraft-account", "1"),
-        ],
-        json!({"username": "Robin", "password": "not the password at all"})
-            .to_string()
-            .into_bytes(),
+        "Robin",
+        "not the password at all",
     )
     .await;
     assert_eq!(response.status(), 401);
@@ -604,20 +587,7 @@ async fn deleting_an_account_deletes_its_worlds() {
 
 /// A sign-up on the site, from [`SITE`].
 async fn site_sign_up(hub: &TestHub, username: &str, password: &str) -> Response<Body> {
-    raw(
-        hub,
-        "POST",
-        "/v1/account/signup",
-        &[
-            ("origin", SITE),
-            ("content-type", "application/json"),
-            ("x-rustcraft-account", "1"),
-        ],
-        json!({"username": username, "password": password})
-            .to_string()
-            .into_bytes(),
-    )
-    .await
+    site_credentials(hub, SITE, "/v1/account/signup", username, password).await
 }
 
 #[tokio::test]
@@ -706,18 +676,12 @@ async fn sign_ups_on_the_site_count_with_those_of_the_game() {
 #[tokio::test]
 async fn a_sign_up_from_another_site_is_refused() {
     let hub = TestHub::start().await;
-    let response = raw(
+    let response = site_credentials(
         &hub,
-        "POST",
+        "https://evil.example",
         "/v1/account/signup",
-        &[
-            ("origin", "https://evil.example"),
-            ("content-type", "application/json"),
-            ("x-rustcraft-account", "1"),
-        ],
-        json!({"username": "Robin", "password": PASSWORD})
-            .to_string()
-            .into_bytes(),
+        "Robin",
+        PASSWORD,
     )
     .await;
     assert_eq!(response.status(), 403);
@@ -725,18 +689,7 @@ async fn a_sign_up_from_another_site_is_refused() {
 
 /// Asks a ticket to the web admin from the account page.
 async fn admin_ticket(hub: &TestHub, cookie: &str) -> Response<Body> {
-    raw(
-        hub,
-        "POST",
-        "/v1/account/admin-ticket",
-        &[
-            ("origin", SITE),
-            ("cookie", cookie),
-            ("x-rustcraft-account", "1"),
-        ],
-        Vec::new(),
-    )
-    .await
+    site_call(hub, "POST", "/v1/account/admin-ticket", cookie, None).await
 }
 
 /// Posts a ticket to the web admin as the account page's form does, from `origin`.
@@ -1010,17 +963,12 @@ async fn telemetry_turned_on_on_the_site_is_told_to_the_games_of_the_account() {
     };
     assert_eq!(told().await, false);
     for on in [true, false] {
-        let response = raw(
+        let response = site_call(
             &hub,
             "PUT",
             "/v1/account/telemetry",
-            &[
-                ("origin", SITE),
-                ("cookie", &cookie),
-                ("x-rustcraft-account", "1"),
-                ("content-type", "application/json"),
-            ],
-            json!({ "on": on }).to_string().into_bytes(),
+            &cookie,
+            Some(json!({ "on": on })),
         )
         .await;
         assert_eq!(response.status(), 204);
