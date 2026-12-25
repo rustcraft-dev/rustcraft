@@ -37,6 +37,7 @@ use rand::Rng;
 use shared::features::FeatureCodec;
 use shared::messages::{BossBar, PlayerId, ServerToClientMessage};
 use shared::world::giants::{self, Giant, GiantPose, Quake, QuakeKind};
+use shared::world::wrap_angle as wrap;
 use shared::world::{
     global_block_to_chunk_pos, ChunkMap, MobAction, MobId, MobKind, MobTarget, ServerMob,
     WorldRules,
@@ -438,11 +439,6 @@ fn step(
 /// The yaw of `rotation`, about y: 0 facing +z.
 fn yaw_of(rotation: Quat) -> f32 {
     rotation.to_euler(EulerRot::YXZ).0
-}
-
-/// `angle` brought within -π..π.
-fn wrap(angle: f32) -> f32 {
-    (angle + PI).rem_euclid(TAU) - PI
 }
 
 /// Its feet follow the ground under its centre, eased, at least as fast as `speed`.

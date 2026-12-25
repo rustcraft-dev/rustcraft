@@ -27,6 +27,7 @@ use bevy::math::{Quat, Vec2, Vec3};
 use bevy::prelude::Transform;
 use shared::messages::PlayerId;
 use shared::players::fencing::BUFFER_MS;
+use shared::world::wrap_angle as wrap;
 use shared::TICKS_PER_SECOND;
 
 /// The seconds of a tick.
@@ -667,12 +668,6 @@ fn spring_step(
     let pull = stiffness * stiffness * off - 2.0 * damping * stiffness * speed;
     let speed = (speed + pull * seconds).clamp(-fastest, fastest);
     (at + speed * seconds, speed)
-}
-
-/// `angle` within -pi..pi.
-fn wrap(angle: f32) -> f32 {
-    use std::f32::consts::{PI, TAU};
-    (angle + PI).rem_euclid(TAU) - PI
 }
 
 /// The yaw and the pitch of the direction `look`, as `Hand::yaw` and `Hand::pitch`.

@@ -1610,7 +1610,7 @@ mod tests {
     use crate::vehicles::command::prefab_blocks as prefab;
     use shared::vehicles::parts::facing_block;
     use shared::vehicles::{Controls, VehiclePose};
-    use shared::world::{liquid::surface_height, BlockData, BlockDirection, BlockId};
+    use shared::world::{liquid::surface_height, wrap_angle, BlockData, BlockDirection, BlockId};
 
     const WATER_TOP: i32 = 9;
 
@@ -1990,12 +1990,6 @@ mod tests {
         shared::vehicles::aboard::yaw_of(chunks.vehicles().get(id).unwrap().pose.rotation)
     }
 
-    /// The turn from `from` to `to`, in `-PI..PI`.
-    fn turned(from: f32, to: f32) -> f32 {
-        use std::f32::consts::{PI, TAU};
-        (to - from + PI).rem_euclid(TAU) - PI
-    }
-
     #[test]
     fn a_driver_at_the_helm_steers_its_vehicle_and_lets_go_once_it_stands_up() {
         use shared::messages::{NetworkAction, PlayerFrameInput};
@@ -2076,7 +2070,7 @@ mod tests {
             );
             ticks(&mut chunks, &mut physics, 300, 120);
             // A turn to the right lowers the yaw, which grows to the left
-            let turn = turned(straight, yaw(&chunks, id));
+            let turn = wrap_angle(yaw(&chunks, id) - straight);
             assert!(
                 turn * -side > 0.3,
                 "turned {turn} for {side} (from {from_yaw})"
@@ -2163,7 +2157,7 @@ mod tests {
             },
         );
         ticks(&mut chunks, &mut physics, 300, 60);
-        assert!(turned(straight, yaw(&chunks, id)) > 0.3, "turned left");
+        assert!(wrap_angle(yaw(&chunks, id) - straight) > 0.3, "turned left");
         drive(&mut chunks, id, Controls::IDLE);
         ticks(&mut chunks, &mut physics, 360, 600);
         let speed = chunks.vehicles().get(id).unwrap().velocity.length();
@@ -2463,7 +2457,7 @@ mod tests {
         let vehicle = chunks.vehicles().get(id).unwrap();
         assert!(vehicle.pose.tilt() < 0.5, "it stays up");
         // the yaw grows to the left
-        (went, -turned(before, yaw(&chunks, id)))
+        (went, -wrap_angle(yaw(&chunks, id) - before))
     }
 
     /// The bug caught: an outboard motor that does not drive, or that steers its boat the wrong

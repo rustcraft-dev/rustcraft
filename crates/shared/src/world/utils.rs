@@ -224,6 +224,12 @@ pub fn heading_key_along(c: IVec3, direction: Option<bevy::math::Vec2>) -> (bool
     (true, (length * (1.0 - HEADING_LEAD * along) * 256.0) as u32)
 }
 
+/// `angle` brought within -π..π.
+pub fn wrap_angle(angle: f32) -> f32 {
+    use std::f32::consts::{PI, TAU};
+    (angle + PI).rem_euclid(TAU) - PI
+}
+
 /// The heading (`HEADINGS`) of a move by `moved` along x and z at `speed` blocks a second, given
 /// the heading `was` before: none under 8 blocks a second (walking, a sprint on foot: the order
 /// matters little), kept down to 6, and past 200, a teleport. A heading is kept until the move
@@ -237,9 +243,7 @@ pub fn heading_of(moved: bevy::math::Vec2, speed: f32, was: Option<u8>) -> Optio
     let step = std::f32::consts::TAU / f32::from(HEADINGS);
     let angle = moved.y.atan2(moved.x).rem_euclid(std::f32::consts::TAU);
     if let Some(was) = was {
-        let off = (angle - f32::from(was) * step + std::f32::consts::PI)
-            .rem_euclid(std::f32::consts::TAU)
-            - std::f32::consts::PI;
+        let off = wrap_angle(angle - f32::from(was) * step);
         if off.abs() <= 0.75 * step {
             return Some(was);
         }

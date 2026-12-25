@@ -526,7 +526,7 @@ fn advance_swing(swing: Option<f32>, held: bool, used: bool, delta: f32) -> Opti
 
 /// The angle from `a` to `b`, between -π and π.
 pub(crate) fn angle_between(a: f32, b: f32) -> f32 {
-    (b - a + PI).rem_euclid(TAU) - PI
+    shared::world::wrap_angle(b - a)
 }
 
 impl PlayerAnimation {

@@ -20,7 +20,7 @@
 
 use bevy::platform::collections::HashMap;
 use std::collections::{BTreeMap, VecDeque};
-use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use std::f32::consts::{FRAC_PI_2, TAU};
 use std::sync::Arc;
 
 use bevy::math::{IVec3, Vec3};
@@ -33,7 +33,7 @@ use shared::players::hands::HandUses;
 use shared::players::skin::{PlayerSkin, BUILT_IN_SKINS};
 use shared::players::wings::WingKind;
 use shared::players::{Held, Player};
-use shared::world::{BlockData, ChunkMap, ItemId};
+use shared::world::{wrap_angle, BlockData, ChunkMap, ItemId};
 
 use crate::network::extensions::SendGameMessageExtension;
 use crate::world::data::ServerWorldMap;
@@ -1033,7 +1033,7 @@ fn frame_at(samples: &[Sample], at: f64, id: u64) -> GhostFrame {
     if from.position.distance(to.position) > TELEPORT {
         return from;
     }
-    let turn = (to.yaw - from.yaw + PI).rem_euclid(TAU) - PI;
+    let turn = wrap_angle(to.yaw - from.yaw);
     GhostFrame {
         position: from.position.lerp(to.position, t),
         yaw: (from.yaw + turn * t).rem_euclid(TAU),
