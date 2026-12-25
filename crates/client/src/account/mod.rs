@@ -29,8 +29,7 @@ use hub::{HubClient, HubError};
 /// How often the game looks whether its certificate is due for renewal, the first look being at
 /// start.
 const RENEWAL_CHECK_EVERY: Duration = Duration::from_secs(10 * 60);
-/// How long a request for a certificate may be waited for. The hub client gives up after 10 s,
-/// so a request still there after this one has lost its thread (a panic), and a new one may go.
+/// Past the `TIMEOUT` of the hub client, a request still there has lost its thread (a panic).
 const RENEWAL_DEADLINE: Duration = Duration::from_secs(30);
 
 /// Whether the player is signed in to a hub.

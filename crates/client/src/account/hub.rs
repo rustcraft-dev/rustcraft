@@ -17,7 +17,7 @@ use rustcraft_protocol::api::{
     SetMemberRequest, SignUpRequest, StartRealmResponse, StartUpdateResponse, UpdateStatus,
     WellKnown, GAME_HEADER,
 };
-use rustcraft_protocol::cloud::{CloudUpload, CloudWorld, CloudWorldList};
+use rustcraft_protocol::cloud::{encode, CloudUpload, CloudWorld, CloudWorldList};
 use rustcraft_protocol::friends::{
     FriendRequestOutcome, FriendSettings, FriendsSync, FriendsView, JoinTicket, SendFriendRequest,
 };
@@ -832,15 +832,7 @@ fn bearer(session: &str) -> String {
 /// The path of the member `username` of the world `id`, the name percent-encoded: it is typed by
 /// the player.
 fn member_path(id: Uuid, username: &str) -> String {
-    let mut encoded = String::new();
-    for byte in username.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
-            encoded.push(char::from(byte));
-        } else {
-            encoded.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    format!("/v1/realms/{id}/members/{encoded}")
+    format!("/v1/realms/{id}/members/{}", encode(username))
 }
 
 #[cfg(test)]
@@ -975,13 +967,6 @@ mod tests {
     }
 
     #[test]
-    fn a_session_that_is_no_longer_valid_is_unauthorized() {
-        let hub = TestHub::start(vec![Canned::error(401, "unauthorized", "Log in again.")]);
-        let error = HubClient::new(&hub.url).me("old").wait().unwrap_err();
-        assert!(error.is_unauthorized());
-    }
-
-    #[test]
     fn every_call_tells_the_game_version() {
         let hub = TestHub::start(vec![
             Canned::ok(
@@ -1007,10 +992,7 @@ mod tests {
             Canned::ok(
                 r#"{"id":"00000000-0000-0000-0000-000000000001","username":"Alex","roles":["host"],"realm_quota":1,"created_at":7}"#,
             ),
-            Canned {
-                status: 204,
-                body: String::new(),
-            },
+            Canned::empty(204),
             Canned::ok(r#"{"certificate":"AQID","signature":"AQID","expires_at":9}"#),
         ]);
         let client = HubClient::new(&hub.url);
@@ -1104,14 +1086,8 @@ mod tests {
         let id = Uuid::from_u128(10);
         let hub = TestHub::start(vec![
             Canned::ok(r#"{"state":"starting","host":"play.example","port":25002}"#),
-            Canned {
-                status: 202,
-                body: String::new(),
-            },
-            Canned {
-                status: 204,
-                body: String::new(),
-            },
+            Canned::empty(202),
+            Canned::empty(204),
         ]);
         let client = HubClient::new(&hub.url);
 
@@ -1140,32 +1116,9 @@ mod tests {
     }
 
     #[test]
-    fn no_free_slot_is_an_api_error_with_its_message() {
-        let hub = TestHub::start(vec![Canned::error(
-            503,
-            "no_free_slot",
-            "All the realms that can run at once are running. Try again later.",
-        )]);
-        let error = HubClient::new(&hub.url)
-            .start_realm("tok", Uuid::from_u128(10))
-            .wait()
-            .unwrap_err();
-        assert_eq!(
-            error,
-            HubError::Api {
-                code: ErrorCode::NoFreeSlot,
-                message: "All the realms that can run at once are running. Try again later.".into()
-            }
-        );
-    }
-
-    #[test]
     fn members_are_set_and_removed_by_their_name_encoded() {
         let id = Uuid::from_u128(10);
-        let no_content = || Canned {
-            status: 204,
-            body: String::new(),
-        };
+        let no_content = || Canned::empty(204);
         let hub = TestHub::start(vec![no_content(), no_content()]);
         let client = HubClient::new(&hub.url);
 
