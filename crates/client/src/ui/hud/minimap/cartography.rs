@@ -6,12 +6,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use bevy::asset::RenderAssetUsages;
-use bevy::image::ImageSampler;
 use bevy::input_focus::InputFocus;
 use bevy::picking::pointer::PointerButton;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::ui::UiGlobalTransform;
 use bevy::window::PrimaryWindow;
 use bevy_renet::RenetClient;
@@ -27,7 +24,7 @@ use super::compose::shade;
 use super::face::{Kind, MinimapFace};
 use super::markers::{dot_corner, face_offset};
 use super::surface::MinimapSurface;
-use super::world_map::{from_view_centre, WorldMap, WorldMapPicture, WorldMapView};
+use super::world_map::{from_view_centre, map_image, WorldMap, WorldMapPicture, WorldMapView};
 use super::{column_of, MinimapImage, MinimapView};
 use crate::i18n::tr;
 use crate::input::touch::{ActiveInput, TouchCursor};
@@ -94,22 +91,7 @@ impl Cartography {
     fn image(&mut self, id: MapId, images: &mut Assets<Image>) -> Handle<Image> {
         self.images
             .entry(id)
-            .or_insert_with(|| {
-                let side = PAPER_MAP_SIDE as u32;
-                let mut image = Image::new_fill(
-                    Extent3d {
-                        width: side,
-                        height: side,
-                        depth_or_array_layers: 1,
-                    },
-                    TextureDimension::D2,
-                    &[PAPER[0], PAPER[1], PAPER[2], 255],
-                    TextureFormat::Rgba8UnormSrgb,
-                    RenderAssetUsages::default(),
-                );
-                image.sampler = ImageSampler::nearest();
-                images.add(image)
-            })
+            .or_insert_with(|| images.add(map_image(PAPER_MAP_SIDE as u32, PAPER)))
             .clone()
     }
 }
@@ -504,12 +486,8 @@ fn place_minimap_marks(
     };
     // a logical px, in the tests where nothing was laid out
     let pixel = view_node.map_or(1.0, |node| node.inverse_scale_factor());
-    let wanted = cartography
-        .waypoints
-        .as_ref()
-        .map(marks_of)
-        .unwrap_or_default();
     if spawned.0 != cartography.revision || spawned.1.len() != marks.iter().len() {
+        let wanted: Vec<Mark> = cartography.waypoints.iter().flat_map(marks_of).collect();
         for (entity, ..) in &marks {
             commands.entity(entity).despawn();
         }

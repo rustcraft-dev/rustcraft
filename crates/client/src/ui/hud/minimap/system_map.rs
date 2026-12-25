@@ -3,12 +3,10 @@
 //! heat of the sun and the way to the body chosen, on the day a slider says; and the ball of that
 //! body, which a drag turns. They lie over the plan (`world_map`), under the same title.
 
-use bevy::asset::RenderAssetUsages;
-use bevy::image::ImageSampler;
 use bevy::input::mouse::MouseScrollUnit;
 use bevy::picking::pointer::PointerButton;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use bevy::render::render_resource::Extent3d;
 use bevy::ui::UiGlobalTransform;
 use bevy::ui_widgets::{Activate, SliderValue, ValueChange};
 use shared::vehicles::flight::Lock;
@@ -16,11 +14,11 @@ use shared::world::solar::route::{Route, DAYS_AHEAD};
 use shared::world::solar::{Around, Frame, Orbit, Solar};
 use shared::DAY_DURATION_IN_TICKS;
 
-use super::cartography::{marks_of, Cartography};
+use super::cartography::{marks_of, Cartography, Mark};
 use super::compose::UNLOADED;
 use super::face::{paint_stars, to_ground, Axes, Canvas, Grounds};
 use super::readout::distance_short;
-use super::world_map::{from_view_centre, view_size, WorldMapRoot};
+use super::world_map::{from_view_centre, map_image, view_size, WorldMapRoot};
 use crate::i18n::{tr, trf};
 use crate::player::CurrentPlayerMarker;
 use crate::ui::assets::FONT_PATH;
@@ -145,10 +143,10 @@ fn rank_of(lock: Lock) -> Option<Option<usize>> {
     }
 }
 
-/// The body whose ground the player is over, if any.
-fn home_of(sight: &Sight) -> Option<Lock> {
-    let afloat = matches!(sight.frame, Frame::Space | Frame::Sun | Frame::Station(_));
-    (!afloat).then(|| body_of(sight.frame))
+/// The body whose ground `frame` is over, if any.
+fn home_of(frame: Frame) -> Option<Lock> {
+    let afloat = matches!(frame, Frame::Space | Frame::Sun | Frame::Station(_));
+    (!afloat).then(|| body_of(frame))
 }
 
 /// Where the body `lock` is at `time`, from what is in the middle: the sun, or the Earth where
@@ -277,20 +275,8 @@ impl SystemMap {
 
 /// The image of the views, drawn while they show.
 pub fn start_system_map(mut images: ResMut<Assets<Image>>, mut commands: Commands) {
-    let mut image = Image::new_fill(
-        Extent3d {
-            width: 1,
-            height: 1,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        &[UNLOADED[0], UNLOADED[1], UNLOADED[2], 255],
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::default(),
-    );
-    image.sampler = ImageSampler::nearest();
     commands.insert_resource(SystemMap {
-        handle: images.add(image),
+        handle: images.add(map_image(1, UNLOADED)),
         view: MapView::default(),
         chosen: Lock::Earth,
         ahead: 0.0,
@@ -308,7 +294,7 @@ pub fn start_system_map(mut images: ResMut<Assets<Image>>, mut commands: Command
 /// The turn from a picture of the ball `lock` to its ground: that of the plan of the land under
 /// the player, or with its home in the middle.
 fn turn_to(sight: &Sight, lock: Lock) -> Mat3 {
-    if home_of(sight) == Some(lock) {
+    if home_of(sight.frame) == Some(lock) {
         let up = match rank_of(lock).flatten() {
             Some(rank) if sight.solar.planets[rank].sheets.is_none() => {
                 (sight.eye - sight.planet(&sight.solar.planets[rank])).normalize_or(Vec3::Y)
@@ -336,7 +322,7 @@ pub fn open_system_map(
     else {
         return;
     };
-    let home = home_of(sight);
+    let home = home_of(sight.frame);
     map.ahead = 0.0;
     map.plays = false;
     map.zoom = 1.0;
@@ -595,23 +581,14 @@ fn drag_the_views(
     if map.view == MapView::Globe {
         let by = moved / (ball_radius(view, map.near));
         let turn = Mat3::from_quat(Quat::from_rotation_y(by.x) * Quat::from_rotation_x(by.y));
-        map.turn = (map.turn * turn.transpose()).orthonormalized();
+        // back to a turn, which the many small ones of a drag wear off
+        let turned = map.turn * turn.transpose();
+        map.turn = Mat3::from_quat(Quat::from_mat3(&turned).normalize());
         return;
     }
     let chart = Chart::of(&map, &sight.solar, view);
     let far = farthest(&sight.solar);
     map.middle = (map.middle - moved / chart.scale).clamp(Vec2::splat(-far), Vec2::splat(far));
-}
-
-/// Takes the turn back to one, which the many small ones of a drag wear off.
-trait Orthonormalized {
-    fn orthonormalized(self) -> Self;
-}
-
-impl Orthonormalized for Mat3 {
-    fn orthonormalized(self) -> Self {
-        Mat3::from_quat(Quat::from_mat3(&self).normalize())
-    }
 }
 
 /// The radius of the ball in a view of `view` px.
@@ -734,7 +711,7 @@ struct Label {
 
 /// The flight to the body chosen, leaving when the map shows: none to where one is.
 fn route_shown(map: &SystemMap, sight: &Sight) -> Option<Route> {
-    if home_of(sight) == Some(map.chosen) {
+    if home_of(sight.frame) == Some(map.chosen) {
         return None;
     }
     let leaves = sight.time + map.ahead;
@@ -795,11 +772,7 @@ pub fn paint_system_map(
             let marks = cartography
                 .and_then(|cartography| cartography.waypoints.as_ref().map(marks_of))
                 .unwrap_or_default();
-            let marks: Vec<(Vec3, String, Color)> = marks
-                .into_iter()
-                .map(|mark| (mark.at, mark.label, mark.color))
-                .collect();
-            paint_ball(&mut canvas, &map, sight, &bakes, &marks)
+            paint_ball(&mut canvas, &map, sight, &bakes, marks)
         }
         _ => paint_system(&mut canvas, &map, sight, &bakes, |lock| {
             name_of(&world.blocks, lock)
@@ -968,7 +941,7 @@ fn paint_system(
     let kept = apart(labels);
 
     // the player, on its body or in the open
-    let own = match home_of(sight) {
+    let own = match home_of(sight.frame) {
         Some(home) => {
             let top = Vec2::NEG_Y * (chart.radius(solar, home) + 4.0);
             chart.at(place_of(solar, home, time)) + top
@@ -1066,8 +1039,7 @@ fn sun_way(solar: &Solar, rank: Option<usize>, time: f64) -> Vec3 {
 /// The way of the point `at` of the map from the middle of the ball `lock` it is on the ground
 /// of, in the axes of that ground.
 fn way_on(solar: &Solar, lock: Lock, at: Vec3) -> Option<Vec3> {
-    let afloat = matches!(solar.frame_of(at), Frame::Space | Frame::Station(_));
-    if body_of(solar.frame_of(at)) != lock || afloat {
+    if home_of(solar.frame_of(at)) != Some(lock) {
         return None;
     }
     let sheets = match rank_of(lock)? {
@@ -1089,7 +1061,7 @@ fn paint_ball(
     map: &SystemMap,
     sight: &Sight,
     bakes: &BallBakes,
-    marks: &[(Vec3, String, Color)],
+    marks: Vec<Mark>,
 ) -> Vec<Label> {
     let size = canvas.size.as_vec2();
     let (middle, radius) = (middle_of(size), ball_radius(size, map.near));
@@ -1105,7 +1077,10 @@ fn paint_ball(
     canvas.ball(middle, radius, &grounds, map.turn, sun);
     let mut labels = Vec::new();
     let you = (sight.eye, tr("map.system.you").to_string(), theme::accent());
-    for (at, text, colour) in marks.iter().cloned().chain([you]) {
+    let marks = marks
+        .into_iter()
+        .map(|mark| (mark.at, mark.label, mark.color));
+    for (at, text, colour) in marks.chain([you]) {
         let Some(way) = way_on(solar, map.chosen, at).map(|way| to_picture * way) else {
             continue;
         };
@@ -1146,7 +1121,7 @@ fn facts(map: &SystemMap, sight: &Sight, places: &[String]) -> Vec<String> {
     let solar = &sight.solar;
     let line = |key: &str, value: &dyn std::fmt::Display| trf(key, &[("value", value)]);
     let mut lines = Vec::new();
-    let home = home_of(sight);
+    let home = home_of(sight.frame);
     if home == Some(map.chosen) {
         lines.push(tr("map.system.here").to_string());
     } else {
@@ -1223,19 +1198,24 @@ pub fn tell_the_body(
     (pilot, cartography): (Option<Res<Pilot>>, Option<Res<Cartography>>),
     mut texts: Query<(&mut Text, Has<SystemTitle>), Or<(With<SystemTitle>, With<SystemFacts>)>>,
     mut buttons: Query<(Entity, &SystemButton, &mut Node)>,
+    added: Query<(), Added<SystemButton>>,
     mut said: Local<Option<(bool, bool)>>,
     player: Query<(), With<CurrentPlayerMarker>>,
 ) {
     let (Some(mut map), Some(sight)) = (map, &sight.0) else {
         return;
     };
+    // the buttons of a map opened again say what they were spawned with
+    if !added.is_empty() {
+        *said = None;
+    }
     if texts.is_empty() || player.is_empty() {
         *said = None;
         return;
     }
     let solar = &sight.solar;
     // the next good departure, looked for again as the day goes
-    let home = home_of(sight);
+    let home = home_of(sight.frame);
     let hour = (sight.time / 200.0) as i64;
     let asked = followed(sight).map(|from| (from, map.chosen, hour));
     let known = map
@@ -1254,11 +1234,7 @@ pub fn tell_the_body(
         .and_then(|cartography| cartography.waypoints.as_ref().map(marks_of))
         .unwrap_or_default()
         .into_iter()
-        .filter(|mark| {
-            let frame = solar.frame_of(mark.at);
-            let afloat = matches!(frame, Frame::Space | Frame::Sun | Frame::Station(_));
-            !afloat && body_of(frame) == map.chosen
-        })
+        .filter(|mark| home_of(solar.frame_of(mark.at)) == Some(map.chosen))
         .map(|mark| mark.label)
         .take(NAMED)
         .collect();
@@ -1355,6 +1331,42 @@ mod tests {
                 assert_eq!(body_at(&map, &sight, view, at), Some(lock));
             }
             assert_eq!(body_at(&map, &sight, view, Vec2::ZERO), None);
+        }
+    }
+
+    /// The bug caught: the map opened again on a body locked says "Lock", and the button unlocks.
+    #[test]
+    fn the_button_of_a_locked_body_says_so_each_time_the_map_opens() {
+        let mut world = World::new();
+        let locked = map(0.0);
+        let mut pilot = Pilot::default();
+        pilot.lock = Some(locked.chosen);
+        world.insert_resource(pilot);
+        world.insert_resource(locked);
+        world.insert_resource(SolarSight(Some(sight(0.0, Vec3::new(0.0, 70.0, 0.0)))));
+        world.init_resource::<ClientWorldMap>();
+        world.spawn((CurrentPlayerMarker {}, Transform::default()));
+        let tell = world.register_system(tell_the_body);
+        for opened in ["first", "again"] {
+            let title = world.spawn((SystemTitle, Text::default())).id();
+            let lock = small_button(
+                &mut world.commands(),
+                tr("map.system.lock"),
+                ButtonVariant::Default,
+                &Handle::default(),
+            );
+            world.flush();
+            world.entity_mut(lock).insert(SystemButton::Lock);
+            world.run_system(tell).unwrap();
+            let label = world.get::<Children>(lock).unwrap()[0];
+            assert_eq!(
+                world.get::<Text>(label).unwrap().0,
+                tr("map.system.unlock"),
+                "{opened}"
+            );
+            // closed: the system does not run meanwhile
+            world.despawn(title);
+            world.despawn(lock);
         }
     }
 

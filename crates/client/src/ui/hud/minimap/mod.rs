@@ -7,10 +7,9 @@
 use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::window::ExitSystems;
 
-use crate::i18n::tr;
+use crate::i18n::{tr, trf};
 use crate::images::srgb_image;
 use crate::input::data::GameAction;
 use crate::input::keyboard::is_action_just_pressed;
@@ -56,7 +55,7 @@ use markers::{
     place_minimap_dots, place_station_marks, point_minimap_arrow, spawn_arrow, PaintedCone,
 };
 use memory::{keep_the_land, recall_the_land, remember_the_land, LandMemory};
-use readout::{heat_text, sun_heat, warn_of_the_heat, write_minimap_coords};
+use readout::{warn_of_the_heat, write_minimap_coords};
 use surface::{MinimapSurface, COLUMNS_PER_FRAME};
 use system_map::{
     open_system_map, paint_system_map, run_the_days, start_system_map, tell_the_body,
@@ -242,19 +241,7 @@ pub fn spawn_minimap(
     assets: Res<AssetServer>,
     mut cone: Local<PaintedCone>,
 ) {
-    let mut image = Image::new_fill(
-        Extent3d {
-            width: MAP_SIZE,
-            height: MAP_SIZE,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        &[UNLOADED[0], UNLOADED[1], UNLOADED[2], 255],
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::default(),
-    );
-    image.sampler = ImageSampler::nearest();
-    let handle = images.add(image);
+    let handle = images.add(world_map::map_image(MAP_SIZE, UNLOADED));
     commands.insert_resource(MinimapImage {
         handle: handle.clone(),
         zoom: 0,
@@ -593,7 +580,9 @@ fn write_minimap_context(
     };
     let column = column_of(player.translation);
     let sight = sight.as_ref().and_then(|sight| sight.0.as_ref());
-    let heat = sight.map_or(0., |sight| sun_heat(sight, player.translation));
+    let heat = sight.map_or(0., |sight| {
+        sight.solar.heat_at(player.translation, sight.time)
+    });
     let body = face.as_ref().and_then(|face| face.body);
     let place = match sight.map(|sight| sight.frame) {
         _ if heat > 0. => MinimapPlace::Heat((heat * 100.).round().max(1.) as u32),
@@ -626,7 +615,7 @@ fn write_minimap_context(
             let world = world.as_ref().map(|world| name_of(&world.blocks, body));
             (world.unwrap_or_default(), SPACE_SWATCH)
         }
-        MinimapPlace::Heat(percent) => (heat_text(percent as f32 / 100.), HEAT_SWATCH),
+        MinimapPlace::Heat(percent) => (trf("minimap.heat", &[("percent", &percent)]), HEAT_SWATCH),
         MinimapPlace::Planet(rank) => {
             let planet = sight.and_then(|sight| sight.solar.planets.get(rank));
             let key = planet.map_or(String::new(), |planet| format!("planet.{}", planet.id));

@@ -274,9 +274,6 @@ pub fn choose_the_face(
         now.chosen = None;
     }
     now.kind = now.chosen.unwrap_or(home.1);
-    if now.kind == Kind::Plan && !now.has_a_plan() {
-        now.kind = Kind::Globe;
-    }
     now.eye = player
         .single()
         .map_or(sight.eye, |player| player.translation);

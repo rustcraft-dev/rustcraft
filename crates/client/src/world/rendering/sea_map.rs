@@ -739,6 +739,47 @@ fn column_chunks(map: &ChunkMap, column: IVec2, top: i32, bottom: i32) -> Vec<(i
         .collect()
 }
 
+/// Numbers drawn at random from `seed`, each under the bound it is asked with.
+#[cfg(test)]
+pub(crate) fn random_below(mut seed: u64) -> impl FnMut(u64) -> u64 {
+    move |below| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed % below
+    }
+}
+
+/// A chunk of air, of stone, of water, or of a floor at a height of its own in each column with
+/// water over it, `on_the_floor` between the two or air a few blocks up.
+#[cfg(test)]
+pub(crate) fn random_chunk(random: &mut dyn FnMut(u64) -> u64, on_the_floor: BlockId) -> Chunk {
+    let block = |id| BlockData::new(id, shared::world::BlockDirection::Front);
+    match random(5) {
+        0 => Chunk::new(),
+        1 => Chunk::filled(block(BlockId::Stone)),
+        2 => Chunk::filled(block(BlockId::Water)),
+        kind => {
+            let mut chunk = Chunk::new();
+            for x in 0..CHUNK_SIZE {
+                for z in 0..CHUNK_SIZE {
+                    let floor = random(CHUNK_SIZE as u64) as i32;
+                    for y in 0..CHUNK_SIZE {
+                        let id = match y.cmp(&floor) {
+                            std::cmp::Ordering::Less => BlockId::Stone,
+                            std::cmp::Ordering::Equal if kind == 3 => on_the_floor,
+                            _ if kind == 4 && y > floor + 4 => continue,
+                            _ => BlockId::Water,
+                        };
+                        chunk.set(IVec3::new(x, y, z), block(id));
+                    }
+                }
+            }
+            chunk
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::climate::write_column;
@@ -896,43 +937,16 @@ mod tests {
     /// moving up and down.
     #[test]
     fn a_chunk_the_last_scan_did_not_read_changes_nothing_a_scan_finds() {
-        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
-        let mut random = |below: u64| {
-            seed ^= seed << 13;
-            seed ^= seed >> 7;
-            seed ^= seed << 17;
-            seed % below
-        };
-        let chunk_of = |random: &mut dyn FnMut(u64) -> u64| match random(5) {
-            0 => Chunk::new(),
-            1 => Chunk::filled(block(BlockId::Stone)),
-            2 => Chunk::filled(block(BlockId::Water)),
-            kind => {
-                // a floor at a height of its own in each column, water over it
-                let mut chunk = Chunk::new();
-                for x in 0..CHUNK_SIZE {
-                    for z in 0..CHUNK_SIZE {
-                        let floor = random(CHUNK_SIZE as u64) as i32;
-                        for y in 0..CHUNK_SIZE {
-                            let id = match y.cmp(&floor) {
-                                std::cmp::Ordering::Less => BlockId::Stone,
-                                std::cmp::Ordering::Equal if kind == 3 => BlockId::Seagrass,
-                                _ if kind == 4 && y > floor + 4 => continue,
-                                _ => BlockId::Water,
-                            };
-                            chunk.set(IVec3::new(x, y, z), block(id));
-                        }
-                    }
-                }
-                chunk
-            }
-        };
+        let mut random = random_below(0x9e37_79b9_7f4a_7c15_u64);
         let (mut skipped, mut events) = (0, 0);
         for _ in 0..60 {
             let mut map = ChunkMap::default();
             for y in -14..14 {
                 if random(3) > 0 {
-                    map.insert_chunk(IVec3::new(0, y, 0), chunk_of(&mut random));
+                    map.insert_chunk(
+                        IVec3::new(0, y, 0),
+                        random_chunk(&mut random, BlockId::Seagrass),
+                    );
                 }
             }
             let mut eye = random(10) as i32 - 5;
@@ -957,7 +971,7 @@ mod tests {
                 if random(3) == 0 {
                     map.remove_chunk(at);
                 } else {
-                    map.insert_chunk(at, chunk_of(&mut random));
+                    map.insert_chunk(at, random_chunk(&mut random, BlockId::Seagrass));
                 }
                 events += 1;
                 if read.changed_by(&map, at, eye) {
@@ -1076,13 +1090,7 @@ mod tests {
         let mut sea = SeaMap::default();
         let mut image = new_sea_map();
         let mut last: HashMap<IVec2, Vec<[u8; 4]>> = HashMap::default();
-        let mut seed = 0x2545_f491_4f6c_dd1d_u64;
-        let mut random = |below: u64| {
-            seed ^= seed << 13;
-            seed ^= seed >> 7;
-            seed ^= seed << 17;
-            seed % below
-        };
+        let mut random = random_below(0x2545_f491_4f6c_dd1d_u64);
         let side = 6;
         for frame in 0..400 {
             let batch: Vec<(IVec2, Vec<[u8; 4]>)> = (0..random(8))

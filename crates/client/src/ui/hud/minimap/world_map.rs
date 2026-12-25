@@ -176,20 +176,26 @@ pub fn world_map_open(roots: Query<(), With<WorldMapRoot>>) -> bool {
     !roots.is_empty()
 }
 
-/// An empty image for the world map, drawn when it opens.
-pub fn start_world_map(mut images: ResMut<Assets<Image>>, mut commands: Commands) {
+/// A square image of a map, `side` px wide, all of one colour, its pixels shown whole.
+pub fn map_image(side: u32, [r, g, b]: [u8; 3]) -> Image {
     let mut image = Image::new_fill(
         Extent3d {
-            width: 1,
-            height: 1,
+            width: side,
+            height: side,
             depth_or_array_layers: 1,
         },
         TextureDimension::D2,
-        &[UNLOADED[0], UNLOADED[1], UNLOADED[2], 255],
+        &[r, g, b, 255],
         TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::default(),
     );
     image.sampler = ImageSampler::nearest();
+    image
+}
+
+/// An empty image for the world map, drawn when it opens.
+pub fn start_world_map(mut images: ResMut<Assets<Image>>, mut commands: Commands) {
+    let image = map_image(1, UNLOADED);
     let far_handle = images.add(image.clone());
     let handle = images.add(image);
     commands.insert_resource(WorldMap {
@@ -592,8 +598,7 @@ pub struct PlayerMarkAt {
 }
 
 /// The mark of another player called `name` at `position`, the player at `from`: on the image
-/// while `px`, where it falls in the view, is within it (or the view has no size yet), else held
-/// at its edge.
+/// while `px`, where it falls in the view, is within it, else held at its edge.
 pub fn player_mark_at(
     name: &str,
     position: Vec3,
@@ -603,7 +608,7 @@ pub fn player_mark_at(
     view: Vec2,
 ) -> PlayerMarkAt {
     let half = Vec2::splat(PLAYER_MARK_SIZE / 2.0);
-    if view.cmple(Vec2::ZERO).any() || (px.cmpge(half).all() && px.cmple(view - half).all()) {
+    if px.cmpge(half).all() && px.cmple(view - half).all() {
         return PlayerMarkAt {
             look: PlayerMarkLook {
                 held: false,
@@ -764,10 +769,12 @@ pub fn place_world_map(
     else {
         return;
     };
-    let view_entity = views.single().ok().map(|(entity, _)| entity);
+    let Ok((view_entity, view_node)) = views.single() else {
+        return;
+    };
     let block_px = map.block_px();
     // placed once the view has a size: the frame after the map shows
-    let Some(view) = view_size(views.single().ok().map(|(_, node)| node)) else {
+    let Some(view) = view_size(Some(view_node)) else {
         return;
     };
     visibility.set_if_neq(Visibility::Inherited);
@@ -794,12 +801,11 @@ pub fn place_world_map(
         set_percent(&mut arrow, at(player.translation));
     }
 
-    // shown when on the world and within the view, a dot at its edge included; before the view
-    // has a size, everywhere on the world
+    // shown when on the world and within the view, a dot at its edge included
     let margin = Vec2::splat(DOT_SIZE / 2.0);
     let in_view = |percent: Vec2| {
         let at = corner + percent / 100.0 * size;
-        view.cmple(Vec2::ZERO).any() || (at.cmpge(-margin).all() && at.cmple(view + margin).all())
+        at.cmpge(-margin).all() && at.cmple(view + margin).all()
     };
 
     // where the dot of every mob the map shows goes
@@ -843,9 +849,6 @@ pub fn place_world_map(
     }
 
     // every other player, over the mobs (#201)
-    let Some(view_entity) = view_entity else {
-        return;
-    };
     shown_players.clear();
     for (entity, transform, other) in &players.others {
         let shown = surface
@@ -962,11 +965,11 @@ mod tests {
         assert_eq!(corner, Vec2::splat(50.0));
     }
 
-    #[test]
-    fn only_the_mobs_within_the_view_have_a_dot_and_dragging_moves_which() {
+    /// A world map open on 128 blocks from (-64, -64), at 2 px a block, in a view of 100 px, the
+    /// player at 0, 0: the world, the view and the picture.
+    fn opened_map() -> (World, Entity, Entity) {
         let mut world = World::new();
         world.insert_resource(UiScale::default());
-        // 128 blocks wide from (-64, -64), at 2 px a block, in a view of 100 px
         world.insert_resource(WorldMap {
             handle: Handle::default(),
             arrow: (Handle::default(), Vec2::ONE),
@@ -981,15 +984,23 @@ mod tests {
             columns: HashSet::new(),
             dragged: false,
         });
-        world.spawn((
-            WorldMapView,
-            ComputedNode {
-                size: Vec2::splat(100.0),
-                ..default()
-            },
-        ));
-        world.spawn((WorldMapPicture, Node::default()));
+        let view = world
+            .spawn((
+                WorldMapView,
+                ComputedNode {
+                    size: Vec2::splat(100.0),
+                    ..default()
+                },
+            ))
+            .id();
+        let picture = world.spawn((WorldMapPicture, Node::default())).id();
         world.spawn((CurrentPlayerMarker {}, Transform::from_xyz(0.0, 64.0, 0.0)));
+        (world, view, picture)
+    }
+
+    #[test]
+    fn only_the_mobs_within_the_view_have_a_dot_and_dragging_moves_which() {
+        let (mut world, ..) = opened_map();
         let mut mob = |x: f32| {
             world
                 .spawn((MobRoot, GlobalTransform::from_xyz(x, 64.0, 0.0)))
@@ -1053,43 +1064,11 @@ mod tests {
         assert!(!mark.look.label_left);
         assert_eq!(mark.look.label, "300 m");
         assert!((mark.angle + std::f32::consts::FRAC_PI_4).abs() < 1e-5);
-        // before the view has a size, on the image
-        assert!(
-            !player_mark_at("Sam", east, from, Vec2::ZERO, Vec2::splat(-9.0), Vec2::ZERO)
-                .look
-                .held
-        );
     }
 
     #[test]
     fn the_mark_of_a_player_follows_them_from_the_image_to_the_edge() {
-        let mut world = World::new();
-        world.insert_resource(UiScale::default());
-        world.insert_resource(WorldMap {
-            handle: Handle::default(),
-            arrow: (Handle::default(), Vec2::ONE),
-            chevron: Handle::default(),
-            far: FarLand::default(),
-            far_handle: Handle::default(),
-            scale: FIRST_SCALE,
-            focus: None,
-            corner: IVec2::splat(-64),
-            size: UVec2::splat(128),
-            drawn: None,
-            columns: HashSet::new(),
-            dragged: false,
-        });
-        let view = world
-            .spawn((
-                WorldMapView,
-                ComputedNode {
-                    size: Vec2::splat(100.0),
-                    ..default()
-                },
-            ))
-            .id();
-        let picture = world.spawn((WorldMapPicture, Node::default())).id();
-        world.spawn((CurrentPlayerMarker {}, Transform::from_xyz(0.0, 64.0, 0.0)));
+        let (mut world, view, picture) = opened_map();
         let sam = world
             .spawn((
                 Player {

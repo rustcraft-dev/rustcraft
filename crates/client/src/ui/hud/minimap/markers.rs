@@ -466,16 +466,13 @@ fn spawn_mark(
         top: px(0),
         ..default()
     };
-    let mark = commands
-        .spawn((
-            MinimapDot {
-                target,
-                look: shown.look,
-            },
-            ChildOf(view),
-        ))
-        .id();
-    let mut mark = commands.entity(mark);
+    let mut mark = commands.spawn((
+        MinimapDot {
+            target,
+            look: shown.look,
+        },
+        ChildOf(view),
+    ));
     match shown.look {
         MarkLook::Passive | MarkLook::Hostile | MarkLook::Player => {
             node.border = UiRect::all(px(1));

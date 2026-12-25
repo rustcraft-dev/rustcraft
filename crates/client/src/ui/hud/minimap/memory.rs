@@ -8,14 +8,14 @@ use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use bevy::render::render_resource::Extent3d;
 use serde::{Deserialize, Serialize};
-use shared::world::{BlockId, Seam, SEA_LEVEL};
+use shared::world::{BlockId, SEA_LEVEL};
 use shared::{decode_stored_limited, encode_stored, GameFolderPaths, CHUNK_SIZE};
 use web_time::Duration;
 
 use super::colors::MinimapColors;
 use super::compose::shade;
 use super::face::MinimapFace;
-use super::surface::{MinimapSurface, Surface};
+use super::surface::{onto, MinimapSurface};
 use crate::network::session::SessionOrigin;
 use crate::player::CurrentPlayerMarker;
 
@@ -192,7 +192,7 @@ fn seen_column(
         };
         let local = IVec2::new(index as i32 / CHUNK_SIZE, index as i32 % CHUNK_SIZE);
         let north = (local.y > 0).then(|| cells[index - 1]).flatten();
-        let [r, g, b] = shaded(colors, water, here, north);
+        let [r, g, b] = shade(colors.get(here.block), water, here, north);
         let at = onto(back, shown * CHUNK_SIZE + local) - from * CHUNK_SIZE;
         let at = at / CELL;
         let sum = &mut sums[(at.x * SIDE + at.y) as usize];
@@ -210,19 +210,6 @@ fn seen_column(
         .iter()
         .any(|cell| *cell != 0)
         .then_some((from, column))
-}
-
-fn shaded(
-    colors: &MinimapColors,
-    water: [u8; 3],
-    here: Surface,
-    north: Option<Surface>,
-) -> [u8; 3] {
-    shade(colors.get(here.block), water, here, north)
-}
-
-fn onto(seam: Option<Seam>, at: IVec2) -> IVec2 {
-    seam.map_or(at, |seam| seam.cell(IVec3::new(at.x, 0, at.y)).xz())
 }
 
 /// Reads what was remembered of the world the player enters.

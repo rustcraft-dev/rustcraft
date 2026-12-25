@@ -103,7 +103,7 @@ fn split_at(at: IVec2) -> (IVec2, usize) {
 }
 
 /// The column `at`, taken the way `seam`.
-fn onto(seam: Option<Seam>, at: IVec2) -> IVec2 {
+pub(super) fn onto(seam: Option<Seam>, at: IVec2) -> IVec2 {
     seam.map_or(at, |seam| seam.cell(IVec3::new(at.x, 0, at.y)).xz())
 }
 
@@ -400,6 +400,7 @@ mod tests {
     use shared::world::{BlockData, BlockDirection, BlockId, Chunk};
 
     use super::*;
+    use crate::world::rendering::sea_map::{random_below, random_chunk};
 
     fn block(id: BlockId) -> BlockData {
         BlockData::new(id, BlockDirection::Front)
@@ -615,44 +616,18 @@ mod tests {
     /// shallow water at any height, loaded, replaced and unloaded at random, and blocks changed.
     #[test]
     fn a_chunk_the_last_scan_did_not_read_changes_nothing_a_scan_finds() {
-        let mut seed = 0x2545_f491_4f6c_dd1d_u64;
-        let mut random = |below: u64| {
-            seed ^= seed << 13;
-            seed ^= seed >> 7;
-            seed ^= seed << 17;
-            seed % below
-        };
-        let chunk_of = |random: &mut dyn FnMut(u64) -> u64| match random(5) {
-            0 => Chunk::new(),
-            1 => Chunk::filled(block(BlockId::Stone)),
-            2 => Chunk::filled(block(BlockId::Water)),
-            kind => {
-                let mut chunk = Chunk::new();
-                for x in 0..CHUNK_SIZE {
-                    for z in 0..CHUNK_SIZE {
-                        let floor = random(CHUNK_SIZE as u64) as i32;
-                        for y in 0..CHUNK_SIZE {
-                            let id = match y.cmp(&floor) {
-                                std::cmp::Ordering::Less => BlockId::Stone,
-                                std::cmp::Ordering::Equal if kind == 3 => BlockId::Glass,
-                                _ if kind == 4 && y > floor + 4 => continue,
-                                _ => BlockId::Water,
-                            };
-                            chunk.set(IVec3::new(x, y, z), block(id));
-                        }
-                    }
-                }
-                chunk
-            }
-        };
+        let mut random = random_below(0x2545_f491_4f6c_dd1d_u64);
         let cells = |surface: &MinimapSurface| *surface.tile(IVec2::ZERO).unwrap();
         let (mut kept, mut events) = (0, 0);
         for _ in 0..60 {
             let mut map = ChunkMap::default();
-            map.insert_chunk(IVec3::ZERO, chunk_of(&mut random));
+            map.insert_chunk(IVec3::ZERO, random_chunk(&mut random, BlockId::Glass));
             for y in -6..6 {
                 if random(3) > 0 {
-                    map.insert_chunk(IVec3::new(0, y, 0), chunk_of(&mut random));
+                    map.insert_chunk(
+                        IVec3::new(0, y, 0),
+                        random_chunk(&mut random, BlockId::Glass),
+                    );
                 }
             }
             let mut surface = scanned(&map);
@@ -673,7 +648,7 @@ mod tests {
                         surface.block_changed(&map, cell, IVec2::ZERO, i32::MAX);
                     }
                     _ => {
-                        map.insert_chunk(at, chunk_of(&mut random));
+                        map.insert_chunk(at, random_chunk(&mut random, BlockId::Glass));
                         surface.chunk_loaded(&map, at);
                     }
                 }

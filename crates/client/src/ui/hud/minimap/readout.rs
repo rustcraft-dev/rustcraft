@@ -170,17 +170,6 @@ pub fn write_minimap_coords(
     }
 }
 
-/// How much the sun heats where the player is, from 0: for the alert of the minimap.
-pub fn sun_heat(sight: &Sight, at: Vec3) -> f32 {
-    sight.solar.heat_at(at, sight.time)
-}
-
-/// What the alert of a heat of `heat` says, and whether it burns.
-pub fn heat_text(heat: f32) -> String {
-    let percent = (heat * 100.0).round().max(1.0) as i32;
-    trf("minimap.heat", &[("percent", &percent)])
-}
-
 /// The frame of the minimap turns to the colour of fire in the heat of the sun, and beats faster
 /// the nearer it burns.
 pub fn warn_of_the_heat(
@@ -193,7 +182,9 @@ pub fn warn_of_the_heat(
     let sight = sight.as_ref().and_then(|sight| sight.0.as_ref());
     let heat = sight
         .zip(player.single().ok())
-        .map_or(0.0, |(sight, player)| sun_heat(sight, player.translation));
+        .map_or(0.0, |(sight, player)| {
+            sight.solar.heat_at(player.translation, sight.time)
+        });
     let wanted = if heat > 0.0 {
         *beat += time.delta_secs() * (1.0 + 3.0 * heat.min(1.0));
         let glow = 0.5 + 0.5 * (*beat * std::f32::consts::TAU).cos();
