@@ -510,7 +510,12 @@ pub fn stage(root: &Path, mut options: Options) -> Result<(Release, Summary), St
 
     let forge = options.out.join(ROOT);
     let blobs_folder = forge.join("blobs");
-    let work = options.out.join(".work");
+    // where a dry run unpacks too: it writes nothing in the staging folder
+    let scratch = options.dry_run.then(Temporary::new).transpose()?;
+    let work = scratch
+        .as_ref()
+        .map_or(&options.out, |scratch| &scratch.0)
+        .join(".work");
     if !options.dry_run {
         fs::create_dir_all(&blobs_folder).map_err(io(&blobs_folder))?;
         fs::create_dir_all(forge.join("releases")).map_err(io(&forge))?;
@@ -524,11 +529,7 @@ pub fn stage(root: &Path, mut options: Options) -> Result<(Release, Summary), St
         stored: BTreeMap::new(),
         known: std::mem::take(&mut options.known),
         remote: BTreeSet::new(),
-        scratch: if options.dry_run {
-            Some(Temporary::new()?)
-        } else {
-            None
-        },
+        scratch,
         summary: Summary::default(),
     };
 

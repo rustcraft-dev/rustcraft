@@ -192,7 +192,7 @@ fn a_dry_stage_writes_nothing() {
     dry.dry_run = true;
     let (_, summary) = stage::stage(&crate::repository(), dry).unwrap();
     assert!(summary.new_blobs > 0);
-    assert!(!out.join("v1").exists());
+    assert!(!out.exists());
 }
 
 #[test]
