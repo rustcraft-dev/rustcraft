@@ -10,7 +10,7 @@
 //! the armour it wore (`GhostFrame::gear`), and a red flash at each hurt (`ReplayFlash`), as a
 //! player's. Neither is a player: nothing collides with it, nothing aims at it.
 
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::PI;
 
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
@@ -90,7 +90,7 @@ impl Ghost {
         if from.position.distance(to.position) > TELEPORT {
             return to;
         }
-        let turn = (to.yaw - from.yaw + PI).rem_euclid(TAU) - PI;
+        let turn = shared::world::wrap_angle(to.yaw - from.yaw);
         GhostFrame {
             position: from.position.lerp(to.position, t),
             yaw: from.yaw + turn * t,
@@ -384,7 +384,7 @@ mod tests {
         assert!((half.position.x - 0.5).abs() < 1e-5);
         assert!((half.yaw - 0.1).abs() < 1e-5);
         // the next one eases on from where it was shown, the short way round
-        ghost.push(frame(2.0, TAU - 0.1));
+        ghost.push(frame(2.0, std::f32::consts::TAU - 0.1));
         assert!((ghost.shown().position.x - 0.5).abs() < 1e-5);
         ghost.t = 0.5;
         assert!(

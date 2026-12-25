@@ -342,7 +342,7 @@ fn move_spark(
     spark.flash = (spark.flash - dt / FLASH_SECONDS).max(0.0);
 
     // it follows the turns of the player the short way round
-    let turn = (yaw - spark.yaw + PI).rem_euclid(TAU) - PI;
+    let turn = shared::world::wrap_angle(yaw - spark.yaw);
     spark.yaw += turn * eased(SPARK_TURN_EASE, dt);
     let frame = Quat::from_rotation_y(spark.yaw);
     // and slides a little toward what Claude looks at, staying behind the eye
