@@ -12,7 +12,7 @@ use super::helpers::ctrl;
 use super::locator::Locator as L;
 use super::seed::GameFolder;
 use super::space_living::local_player;
-use crate::account::file::{unix_now, AccountFile};
+use crate::account::file::{self, unix_now};
 use crate::account::test_hub::{Canned, TestHub};
 use crate::account::Account;
 use crate::constants::ACCOUNT_PATH;
@@ -65,11 +65,11 @@ pub(super) fn logged_in_folder(hub: &str) -> GameFolder {
         id: Uuid::from_u128(1),
         username: "Steve".into(),
     };
-    let mut file = AccountFile::new(hub, &summary, "tok".into());
+    let mut file = file::signed_in(hub, &summary, "tok".into());
     file.certificate = Some("AQID".into());
     file.signature = Some(format!("{}==", "A".repeat(86)));
     file.expires_at = Some(FAR);
-    file.save(&folder.path().join(ACCOUNT_PATH)).unwrap();
+    file::save(&file, &folder.path().join(ACCOUNT_PATH)).unwrap();
     folder
 }
 
@@ -157,9 +157,7 @@ fn logging_in_makes_the_account_the_player_and_asks_for_a_certificate() {
     };
     assert_eq!(file.username, "Steve");
     assert_eq!(file.hub, hub.url);
-    let saved = AccountFile::load(&h.folder().join(ACCOUNT_PATH))
-        .unwrap()
-        .unwrap();
+    let saved = file::load(&h.folder().join(ACCOUNT_PATH)).unwrap().unwrap();
     assert_eq!(saved.session, "tok");
     // a certificate is asked at once
     wait_for_requests(&mut h, &hub, 2);
@@ -465,10 +463,10 @@ fn a_session_the_hub_no_longer_knows_at_renewal_logs_out() {
     let hub = TestHub::start(vec![Canned::error(401, "unauthorized", "Log in again.")]);
     let folder = logged_in_folder(&hub.url);
     let path = folder.path().join(ACCOUNT_PATH);
-    let mut file = AccountFile::load(&path).unwrap().unwrap();
+    let mut file = file::load(&path).unwrap().unwrap();
     // a certificate past half of its life, which the game renews at start
     file.expires_at = Some(unix_now() + 60);
-    file.save(&path).unwrap();
+    file::save(&file, &path).unwrap();
     let mut h = client(folder, &hub.url);
 
     h.wait_for(&L::text("Your session ended. Log in again."), SCREEN);

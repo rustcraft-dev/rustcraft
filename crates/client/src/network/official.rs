@@ -338,7 +338,7 @@ mod tests {
                 id: Uuid::from_u128(1),
                 username: "Steve".into(),
             };
-            AccountFile::new(hub, &summary, "tok".into())
+            crate::account::file::signed_in(hub, &summary, "tok".into())
         }
 
         fn offline(_: &str) -> crate::network::status::ServerStatus {

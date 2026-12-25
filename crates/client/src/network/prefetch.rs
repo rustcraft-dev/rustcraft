@@ -209,7 +209,7 @@ mod tests {
             id: Uuid::from_u128(1),
             username: "Steve".into(),
         };
-        AccountFile::new(hub, &summary, "tok".into())
+        crate::account::file::signed_in(hub, &summary, "tok".into())
     }
 
     fn local(address: &ServerAddress) -> std::io::Result<SocketAddr> {

@@ -10,7 +10,7 @@ use super::{
     App, Job,
 };
 use crate::{
-    account::{self, AccountFile, Failure, Field, Form, Problem, Session},
+    account::{self, Failure, Field, Form, Problem, Session},
     i18n::{fill, Texts},
 };
 
@@ -125,7 +125,7 @@ pub fn poll(app: &mut App) {
         }
     };
     let hub = screen.hub.clone();
-    let saved = AccountFile::new(&hub, &session).and_then(|file| {
+    let saved = account::signed_in(&hub, &session).and_then(|file| {
         account::save_everywhere(
             &file,
             &account::folders(&app.config, &app.layout),

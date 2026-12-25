@@ -1,7 +1,7 @@
 //! The player's rustcraft account, from the launcher: log in (`POST /v1/sessions`), create an
 //! account (`POST /v1/accounts`) and log out (`DELETE /v1/sessions/current`) on the hub, and keep
 //! the session in the game's own `account.ron`, written as the game writes it
-//! (`crates/client/src/account/file.rs`), so that the game the launcher starts is signed in and the
+//! (`crates/protocol/src/account.rs`), so that the game the launcher starts is signed in and the
 //! friends' list works.
 //!
 //! Where: the account is the launcher's, not an installation's. It goes to every game folder
@@ -18,7 +18,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use serde::{Deserialize, Serialize};
+use rustcraft_protocol::{account::AccountFile, api::AccountSummary};
+use serde::Deserialize;
 
 use crate::{
     config::Config,
@@ -213,17 +214,10 @@ pub fn log_out_request(session: &str) -> Request {
     }
 }
 
-/// An account as the hub's answers carry it.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-pub struct Summary {
-    pub id: String,
-    pub username: String,
-}
-
 /// What the hub gives for a log-in or a new account. Its `Debug` hides the secrets.
 #[derive(Clone, PartialEq, Eq, Deserialize)]
 pub struct Session {
-    pub account: Summary,
+    pub account: AccountSummary,
     pub session: String,
     /// Only for a new account: the code that recovers it, shown once.
     #[serde(default)]
@@ -303,69 +297,25 @@ pub fn log_out(transport: &dyn Transport, hub: &str, session: &str) {
     let _ = transport.send(hub, &log_out_request(session));
 }
 
-/// `account.ron`, field for field and in the same order as the game's `AccountFile`
-/// (`crates/client/src/account/file.rs`). It holds secrets: no `Debug` that prints them.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AccountFile {
-    /// The base URL of the hub the account is on.
-    pub hub: String,
-    pub username: String,
-    /// The account's id, a UUID as text (how the game's `Uuid` reads and writes in RON).
-    pub account: String,
-    /// The bearer token of the session.
-    pub session: String,
-    /// The seed of the Ed25519 device key, 32 bytes in hex, made with the file.
-    pub device_key: String,
-    /// The certificate the game asks for at its start, when it has none.
-    #[serde(default)]
-    pub certificate: Option<String>,
-    #[serde(default)]
-    pub signature: Option<String>,
-    #[serde(default)]
-    pub expires_at: Option<u64>,
+/// The file of a `session` on `hub`, with a new device key and no certificate yet: the game asks
+/// for one at its start.
+pub fn signed_in(hub: &str, session: &Session) -> io::Result<AccountFile> {
+    let mut seed = [0u8; 32];
+    getrandom::fill(&mut seed).map_err(io::Error::other)?;
+    let token = session.session.clone();
+    Ok(AccountFile::new(hub, &session.account, token, &seed))
 }
 
-impl std::fmt::Debug for AccountFile {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("AccountFile")
-            .field("hub", &self.hub)
-            .field("username", &self.username)
-            .field("account", &self.account)
-            .field("session", &"<redacted>")
-            .field("device_key", &"<redacted>")
-            .finish_non_exhaustive()
-    }
+/// The text of the file, as the game writes it: pretty RON.
+fn to_ron(file: &AccountFile) -> String {
+    ron::ser::to_string_pretty(file, ron::ser::PrettyConfig::new())
+        .expect("strings and numbers make RON")
 }
 
-impl AccountFile {
-    /// A signed-in account on `hub` with a new device key and no certificate yet, as the game
-    /// makes it after a log-in (`AccountFile::new`).
-    pub fn new(hub: &str, session: &Session) -> io::Result<Self> {
-        let mut seed = [0u8; 32];
-        getrandom::fill(&mut seed).map_err(io::Error::other)?;
-        Ok(Self {
-            hub: hub.to_string(),
-            username: session.account.username.clone(),
-            account: session.account.id.clone(),
-            session: session.session.clone(),
-            device_key: hex::encode(seed),
-            certificate: None,
-            signature: None,
-            expires_at: None,
-        })
-    }
-
-    /// The text of the file, as the game's `save` writes it: pretty RON.
-    pub fn to_ron(&self) -> String {
-        ron::ser::to_string_pretty(self, ron::ser::PrettyConfig::new())
-            .expect("strings and numbers make RON")
-    }
-
-    /// Writes the file atomically, readable by its owner only on Unix, as the game's
-    /// `write_atomically`.
-    pub fn save(&self, path: &Path) -> io::Result<()> {
-        rc_telemetry::write_atomically(path, self.to_ron().as_bytes())
-    }
+/// Writes the file atomically, readable by its owner only on Unix, as the game's
+/// `write_atomically`.
+fn save(file: &AccountFile, path: &Path) -> io::Result<()> {
+    rc_telemetry::write_atomically(path, to_ron(file).as_bytes())
 }
 
 /// The folders the account is written to and deleted from: the shared settings when they are
@@ -394,7 +344,7 @@ pub fn save_everywhere(file: &AccountFile, folders: &[PathBuf], layout: &Layout)
         launch::settings_in(&shared, &paths::default_game_folder(), &shared)?;
     }
     for folder in folders {
-        file.save(&folder.join(ACCOUNT_FILE))?;
+        save(file, &folder.join(ACCOUNT_FILE))?;
     }
     Ok(())
 }
@@ -417,7 +367,7 @@ mod tests {
 
     use super::*;
 
-    /// `account.ron` as the game's `AccountFile::save` writes it: ron's pretty output, its
+    /// `account.ron` as the game writes it: ron's pretty output, its
     /// fields in their order, the trailing commas, a certificate kept.
     const GAME_FILE: &str = "(\n    hub: \"https://hub.example\",\n    username: \"Alex\",\n    \
         account: \"01020304-0506-0708-090a-0b0c0d0e0f10\",\n    session: \"tok\",\n    \
@@ -593,7 +543,7 @@ mod tests {
         let file: AccountFile = ron::from_str(GAME_FILE).unwrap();
         assert_eq!(file.username, "Alex");
         assert_eq!(file.expires_at, Some(1_800_000_000));
-        assert_eq!(file.to_ron(), GAME_FILE);
+        assert_eq!(to_ron(&file), GAME_FILE);
     }
 
     fn session() -> Session {
@@ -604,8 +554,8 @@ mod tests {
     fn a_signed_in_file_is_what_the_game_and_the_friends_list_read() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(ACCOUNT_FILE);
-        let file = AccountFile::new("https://hub.example", &session()).unwrap();
-        file.save(&path).unwrap();
+        let file = signed_in("https://hub.example", &session()).unwrap();
+        save(&file, &path).unwrap();
 
         let text = fs::read_to_string(&path).unwrap();
         let back: AccountFile = ron::from_str(&text).unwrap();
@@ -630,7 +580,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let layout = Layout::new(dir.path().join("home"));
         let folder = dir.path().join("game");
-        let file = AccountFile::new("https://hub.example", &session()).unwrap();
+        let file = signed_in("https://hub.example", &session()).unwrap();
         save_everywhere(&file, std::slice::from_ref(&folder), &layout).unwrap();
         let read = crate::friends::read_account(&[folder]).unwrap();
         assert_eq!(read.username, "Alex");
@@ -640,8 +590,8 @@ mod tests {
 
     #[test]
     fn every_sign_in_gets_its_own_device_key() {
-        let one = AccountFile::new("h", &session()).unwrap();
-        let two = AccountFile::new("h", &session()).unwrap();
+        let one = signed_in("h", &session()).unwrap();
+        let two = signed_in("h", &session()).unwrap();
         assert_ne!(one.device_key, two.device_key);
     }
 
@@ -679,7 +629,7 @@ mod tests {
             dir.path().join("c"),
         );
         let layout = Layout::new(dir.path().join("home"));
-        let file = AccountFile::new("https://h", &session()).unwrap();
+        let file = signed_in("https://h", &session()).unwrap();
         save_everywhere(&file, &[a.clone(), b.clone()], &layout).unwrap();
         for folder in [&a, &b] {
             let back: AccountFile =

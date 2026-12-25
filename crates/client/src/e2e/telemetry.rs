@@ -16,7 +16,7 @@ use super::harness::{Harness, Options, SERVER, STARTUP};
 use super::helpers::{env_or, frame_times_for};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
-use crate::account::file::AccountFile;
+use crate::account::file;
 use crate::account::test_hub::{Canned, TestHub};
 use crate::perf_report::recorder::{EventKind, Recorder, OUTSIDE, PHASES};
 use crate::perf_report::telemetry::{send, TelemetryConfig, FOLDER, SHORTEST_REPORTED};
@@ -231,10 +231,9 @@ fn logged_in(hub: &TestHub, world: &str, choice: Choice) -> GameFolder {
         id: uuid::Uuid::from_u128(5),
         username: "Alex".into(),
     };
-    let file = AccountFile::new(&hub.url, &account, "session".into());
+    let file = file::signed_in(&hub.url, &account, "session".into());
     let folder = GameFolder::new().with_world(world);
-    file.save(&folder.path().join(crate::constants::ACCOUNT_PATH))
-        .unwrap();
+    file::save(&file, &folder.path().join(crate::constants::ACCOUNT_PATH)).unwrap();
     let consent = Consent {
         choice,
         account: None,

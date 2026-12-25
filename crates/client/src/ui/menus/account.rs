@@ -24,7 +24,7 @@ use rustcraft_protocol::api::{Me, NetworkProfile};
 use shared::GameFolderPaths;
 use uuid::Uuid;
 
-use crate::account::file::{unix_now, AccountFile};
+use crate::account::file::{self, unix_now, AccountFile};
 use crate::account::hub::{HubClient, HubError};
 use crate::account::{Account, ExplicitPlayerName, HubUrl, Renewal};
 use crate::constants::ACCOUNT_PATH;
@@ -792,8 +792,8 @@ fn poll_call(
             }
         }
         Ok(answer) => {
-            let file = AccountFile::new(&hub, &answer.account, answer.session);
-            if let Err(e) = file.save(&paths.game_folder_path.join(ACCOUNT_PATH)) {
+            let file = file::signed_in(&hub, &answer.account, answer.session);
+            if let Err(e) = file::save(&file, &paths.game_folder_path.join(ACCOUNT_PATH)) {
                 error!("Cannot save {ACCOUNT_PATH}: {e}");
                 show_toast(&mut commands, tr("account.save_failed"), ToastKind::Error);
             }
@@ -1061,7 +1061,7 @@ fn log_out_on_close(
             warn!("The hub was not told of the log-out: {e}");
         }
     }));
-    if let Err(e) = AccountFile::forget(&paths.game_folder_path.join(ACCOUNT_PATH)) {
+    if let Err(e) = file::forget(&paths.game_folder_path.join(ACCOUNT_PATH)) {
         error!("Cannot delete {ACCOUNT_PATH}: {e}");
     }
     *account = Account::LoggedOut;
@@ -1165,7 +1165,7 @@ pub(crate) fn end_revoked_session(commands: &mut Commands, id: Uuid) {
             .resource::<GameFolderPaths>()
             .game_folder_path
             .join(ACCOUNT_PATH);
-        if let Err(e) = AccountFile::forget(&path) {
+        if let Err(e) = file::forget(&path) {
             error!("Cannot delete {ACCOUNT_PATH}: {e}");
         }
         *world.resource_mut::<Account>() = Account::LoggedOut;

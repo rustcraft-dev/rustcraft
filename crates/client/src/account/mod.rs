@@ -44,7 +44,7 @@ impl Account {
     /// warning.
     pub fn load(paths: &GameFolderPaths) -> Self {
         let path = paths.game_folder_path.join(ACCOUNT_PATH);
-        match AccountFile::load(&path) {
+        match file::load(&path) {
             Ok(Some(file)) => Account::LoggedIn(file),
             Ok(None) => Account::LoggedOut,
             Err(e) => {
@@ -250,7 +250,7 @@ fn keep_certificate(account: &mut Account, paths: &GameFolderPaths, answer: Rene
         warn!("The hub sent a certificate that is not well formed, keeping the old one");
         return;
     }
-    if let Err(e) = renewed.save(&paths.game_folder_path.join(ACCOUNT_PATH)) {
+    if let Err(e) = file::save(&renewed, &paths.game_folder_path.join(ACCOUNT_PATH)) {
         warn!("Cannot save the certificate in account.ron: {e}");
     }
     *file = renewed;
@@ -295,7 +295,7 @@ mod tests {
 
     #[test]
     fn a_logged_in_account_gives_its_username_and_id_and_a_logged_out_one_nothing() {
-        let account = Account::LoggedIn(AccountFile::new("h", &summary(), "t".into()));
+        let account = Account::LoggedIn(file::signed_in("h", &summary(), "t".into()));
         assert_eq!(
             account.profile(),
             Some(("Alex".to_string(), player_id(&Uuid::from_u128(UUID))))
@@ -306,7 +306,7 @@ mod tests {
     #[test]
     fn a_join_proof_is_made_for_the_hub_of_the_account_only() {
         let (nonce, server_key, address) = ([1u8; 32], [2u8; 32], "play.example:8000");
-        let mut file = AccountFile::new("https://hub.example", &summary(), "t".into());
+        let mut file = file::signed_in("https://hub.example", &summary(), "t".into());
         let without_certificate = Account::LoggedIn(file.clone());
         assert_eq!(
             without_certificate.join_proof("https://hub.example", &nonce, &server_key, address),
@@ -347,8 +347,8 @@ mod tests {
     fn the_account_loads_from_the_game_folder() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(Account::load(&paths(&dir)), Account::LoggedOut);
-        let file = AccountFile::new("h", &summary(), "t".into());
-        file.save(&dir.path().join(ACCOUNT_PATH)).unwrap();
+        let file = file::signed_in("h", &summary(), "t".into());
+        file::save(&file, &dir.path().join(ACCOUNT_PATH)).unwrap();
         assert_eq!(Account::load(&paths(&dir)), Account::LoggedIn(file));
         std::fs::write(dir.path().join(ACCOUNT_PATH), "(broken").unwrap();
         assert_eq!(Account::load(&paths(&dir)), Account::LoggedOut);
@@ -372,7 +372,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("player.ron"), "(name: \"Steve\")").unwrap();
         let mut app = app_with(
-            Account::LoggedIn(AccountFile::new("h", &summary(), "t".into())),
+            Account::LoggedIn(file::signed_in("h", &summary(), "t".into())),
             &dir,
         );
 
@@ -391,7 +391,7 @@ mod tests {
     fn an_explicit_player_name_wins_over_the_account() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = app_with(
-            Account::LoggedIn(AccountFile::new(
+            Account::LoggedIn(file::signed_in(
                 "http://127.0.0.1:1",
                 &summary(),
                 "t".into(),
@@ -427,7 +427,7 @@ mod tests {
         let expires_at = unix_now() + CERTIFICATE_LIFETIME_SECS;
         let hub = TestHub::start(vec![Canned::ok(&certificate_json(expires_at))]);
         let dir = tempfile::tempdir().unwrap();
-        let file = AccountFile::new(&hub.url, &summary(), "tok".into());
+        let file = file::signed_in(&hub.url, &summary(), "tok".into());
         let public_key = file.signing_key().unwrap().verifying_key().to_bytes();
         let mut app = app_with(Account::LoggedIn(file), &dir);
 
@@ -436,9 +436,7 @@ mod tests {
                 Account::LoggedIn(file) if file.expires_at == Some(expires_at))
         });
 
-        let saved = AccountFile::load(&dir.path().join(ACCOUNT_PATH))
-            .unwrap()
-            .unwrap();
+        let saved = file::load(&dir.path().join(ACCOUNT_PATH)).unwrap().unwrap();
         assert_eq!(saved.expires_at, Some(expires_at));
         let request = &hub.requests()[0];
         assert_eq!(request.path, "/v1/certificates");
@@ -452,7 +450,7 @@ mod tests {
     fn the_old_certificate_stays_when_the_hub_refuses() {
         let hub = TestHub::start(vec![Canned::error(429, "rate_limited", "Slow down.")]);
         let dir = tempfile::tempdir().unwrap();
-        let mut file = AccountFile::new(&hub.url, &summary(), "tok".into());
+        let mut file = file::signed_in(&hub.url, &summary(), "tok".into());
         file.certificate = Some("AQID".into());
         file.signature = Some("AQID".into());
         file.expires_at = Some(unix_now() + 1);
@@ -470,7 +468,7 @@ mod tests {
     fn a_fresh_certificate_is_not_asked_again() {
         let hub = TestHub::start(vec![Canned::ok("{}")]);
         let dir = tempfile::tempdir().unwrap();
-        let mut file = AccountFile::new(&hub.url, &summary(), "tok".into());
+        let mut file = file::signed_in(&hub.url, &summary(), "tok".into());
         file.certificate = Some("AQID".into());
         file.signature = Some("AQID".into());
         file.expires_at = Some(unix_now() + CERTIFICATE_LIFETIME_SECS);
@@ -490,7 +488,7 @@ mod tests {
         let hub = TestHub::start(vec![Canned::ok(&certificate_json(expires_at))]);
         let dir = tempfile::tempdir().unwrap();
         let mut app = app_with(
-            Account::LoggedIn(AccountFile::new(&hub.url, &summary(), "tok".into())),
+            Account::LoggedIn(file::signed_in(&hub.url, &summary(), "tok".into())),
             &dir,
         );
         // A request whose thread never gives an answer, as one that panicked

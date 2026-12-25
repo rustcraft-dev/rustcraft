@@ -44,7 +44,7 @@ The account (`src/account.rs`, `src/ui/signin.rs`): the block at the top of the 
 sign-in page over the main area, and so does the first start without an account (never in the way:
 "Play without an account" closes it). It logs in (`POST /v1/sessions`) or creates the account
 (`POST /v1/accounts`, then shows the recovery code once) on the hub, on a thread, and writes the
-session as the game's own `account.ron` (same fields and format as `crates/client/src/account/file.rs`,
+session as the game's own `account.ron` (same fields and format as `crates/protocol/src/account.rs`,
 a new device key, no certificate: the game asks for one at start) to the shared settings when
 they are shared and to the game folder of every installation, so that every game it starts is
 signed in. Logging out (on the account page) tells the hub (`DELETE /v1/sessions/current`) and
