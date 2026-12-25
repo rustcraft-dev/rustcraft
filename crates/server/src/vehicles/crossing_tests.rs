@@ -1,23 +1,23 @@
 //! Ships through the frames of the solar system (`shared::world::solar`).
 
+use std::collections::VecDeque;
+
 use bevy::prelude::*;
 use shared::messages::PlayerFrameInput;
 use shared::players::movement::simulate_player_movement;
 use shared::players::Player;
-use shared::vehicles::aboard::{carry, cross_input, frame_for, Deck};
+use shared::vehicles::aboard::{carry, cross_input, frame_for, Deck, DeckFrame};
 use shared::vehicles::parts::facing_block;
 use shared::vehicles::{Vehicle, VehicleId, VehiclePose, MAX_VEHICLE_SPEED};
 use shared::world::solar::{
     sunny_test_system, test_system, Frame, PlanetClock, CRUISE_SPEED, SPACE_SPEED,
 };
-use shared::world::{
-    world_position_to_chunk_position, BlockData, BlockDirection, BlockId, Bodies, Chunk, ChunkMap,
-    Solar, Vault,
-};
+use shared::world::{BlockData, BlockDirection, BlockId, Bodies, ChunkMap, Solar, Vault};
 
 use crate::world::edge_tests::{edges, foot, round_land, GROUND};
 
 use super::physics::{step, VehiclePhysics, STEP};
+use super::station_tests::{load_around, the_ship};
 
 const SHIP: VehicleId = VehicleId(1);
 
@@ -44,20 +44,48 @@ fn ship(chunks: &mut ChunkMap, at: Vec3, velocity: Vec3) {
     chunks.vehicles_mut().insert(SHIP, vehicle);
 }
 
-fn the_ship(chunks: &ChunkMap) -> &Vehicle {
-    chunks.vehicles().get(SHIP).expect("the ship")
+/// A player who stands on the deck of the ship, and where on it.
+fn passenger(chunks: &ChunkMap) -> (Player, Vec3) {
+    let mut player = Player::default();
+    let stands = Vec3::new(2.5, 1.0 + player.height / 2.0, 2.5);
+    player.on_ground = true;
+    player.deck = Some(Deck {
+        vehicle: SHIP,
+        position: stands,
+        velocity: Vec3::ZERO,
+    });
+    carry(&mut player, chunks);
+    (player, stands)
 }
 
-/// Loads the chunks around `at`, empty.
-fn load_around(chunks: &mut ChunkMap, at: Vec3, radius: i32) {
-    let middle = world_position_to_chunk_position(at);
-    for x in -radius..=radius {
-        for y in -radius..=radius {
-            for z in -radius..=radius {
-                chunks.insert_chunk(middle + IVec3::new(x, y, z), Chunk::new());
-            }
-        }
-    }
+/// A tick of the ship and of the `player` on its deck, whose client sees the ship some ticks
+/// behind (`seen`): the ship before it.
+fn sail(
+    chunks: &mut ChunkMap,
+    physics: &mut VehiclePhysics,
+    player: &mut Player,
+    seen: &mut VecDeque<Option<DeckFrame>>,
+    tick: u64,
+) -> Vehicle {
+    seen.push_back(frame_for(player, chunks));
+    let deck_frame = if seen.len() > 6 {
+        seen.pop_front().unwrap()
+    } else {
+        seen[0]
+    };
+    let mut input = PlayerFrameInput {
+        delta_ms: 16 + u64::from(tick % 3 != 0),
+        sim_tick: Some(tick),
+        camera: player.camera_transform,
+        deck_frame,
+        ..Default::default()
+    };
+    cross_input(&mut input, chunks);
+    simulate_player_movement(player, chunks, &input);
+    let before = the_ship(chunks).clone();
+    step(physics, chunks, tick);
+    carry(player, chunks);
+    before
 }
 
 /// The bug caught: a passenger left behind, thrown off or sunk in the deck as its ship goes
@@ -79,38 +107,12 @@ fn leaves_the_world(solar: Solar) {
     let velocity = Vec3::new(8.0, 30.0, -5.0);
     load_around(&mut chunks, start, 3);
     ship(&mut chunks, start, velocity);
-    let mut player = Player::default();
-    let stands = Vec3::new(2.5, 1.0 + player.height / 2.0, 2.5);
-    player.on_ground = true;
-    player.deck = Some(Deck {
-        vehicle: SHIP,
-        position: stands,
-        velocity: Vec3::ZERO,
-    });
-    carry(&mut player, &chunks);
+    let (mut player, stands) = passenger(&chunks);
     let mut physics = VehiclePhysics::default();
-    // what the client sees is some ticks behind
-    let mut seen = std::collections::VecDeque::new();
+    let mut seen = VecDeque::new();
     let mut crossed = None;
     for tick in 0..240u64 {
-        seen.push_back(frame_for(&player, &chunks));
-        let deck_frame = if seen.len() > 6 {
-            seen.pop_front().unwrap()
-        } else {
-            seen[0]
-        };
-        let mut input = PlayerFrameInput {
-            delta_ms: 16 + u64::from(tick % 3 != 0),
-            sim_tick: Some(tick),
-            camera: player.camera_transform,
-            deck_frame,
-            ..Default::default()
-        };
-        cross_input(&mut input, &chunks);
-        simulate_player_movement(&mut player, &chunks, &input);
-        let before = the_ship(&chunks).clone();
-        step(&mut physics, &mut chunks, tick);
-        carry(&mut player, &chunks);
+        let before = sail(&mut chunks, &mut physics, &mut player, &mut seen, tick);
         let ship = the_ship(&chunks);
         let (from, to) = (before.centre_of_mass(), ship.centre_of_mass());
         if solar.frame_of(from) != solar.frame_of(to) {
@@ -237,7 +239,7 @@ fn a_ship_still_in_space_is_met_by_the_moon_and_a_ship_leaving_it_keeps_its_spee
         (velocity - goes - slow).length() < goes.length() * 0.1,
         "{velocity}"
     );
-    the_ship_stops(&mut chunks);
+    chunks.vehicles_mut().get_mut(SHIP).unwrap().velocity = Vec3::ZERO;
     let mut physics = VehiclePhysics::default();
     let gap = |chunks: &ChunkMap, tick: u64| {
         let time = chunks.planet_clock().at(tick as f64);
@@ -254,10 +256,6 @@ fn a_ship_still_in_space_is_met_by_the_moon_and_a_ship_leaving_it_keeps_its_spee
         after - before > goes.length() * 300.0 * STEP * 0.8,
         "left behind: {before} -> {after}"
     );
-}
-
-fn the_ship_stops(chunks: &mut ChunkMap) {
-    chunks.vehicles_mut().get_mut(SHIP).unwrap().velocity = Vec3::ZERO;
 }
 
 /// The bug caught: a ship at its full speed in the open space waiting for chunks no one loads,
@@ -450,37 +448,12 @@ fn a_vehicle_goes_over_an_edge_of_a_round_world_with_its_speed_and_its_passenger
         let mut chunks = round_land();
         let velocity = out.as_vec3() * 14.0;
         ship(&mut chunks, foot(cell - out * 2) + Vec3::Y * 0.55, velocity);
-        let mut player = Player::default();
-        let stands = Vec3::new(2.5, 1.0 + player.height / 2.0, 2.5);
-        player.on_ground = true;
-        player.deck = Some(Deck {
-            vehicle: SHIP,
-            position: stands,
-            velocity: Vec3::ZERO,
-        });
-        carry(&mut player, &chunks);
+        let (mut player, stands) = passenger(&chunks);
         let mut physics = VehiclePhysics::default();
-        let mut seen = std::collections::VecDeque::new();
+        let mut seen = VecDeque::new();
         let mut crossed = 0;
         for tick in 0..90u64 {
-            seen.push_back(frame_for(&player, &chunks));
-            let deck_frame = if seen.len() > 6 {
-                seen.pop_front().unwrap()
-            } else {
-                seen[0]
-            };
-            let mut input = PlayerFrameInput {
-                delta_ms: 16 + u64::from(tick % 3 != 0),
-                sim_tick: Some(tick),
-                camera: player.camera_transform,
-                deck_frame,
-                ..Default::default()
-            };
-            cross_input(&mut input, &chunks);
-            simulate_player_movement(&mut player, &chunks, &input);
-            let before = the_ship(&chunks).clone();
-            step(&mut physics, &mut chunks, tick);
-            carry(&mut player, &chunks);
+            let before = sail(&mut chunks, &mut physics, &mut player, &mut seen, tick);
             let ship = the_ship(&chunks);
             let (from, to) = (before.centre_of_mass(), ship.centre_of_mass());
             let (was, is) = (before.velocity.length(), ship.velocity.length());

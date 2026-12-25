@@ -53,6 +53,10 @@ fn quat_from_r(q: r::Rotation) -> Quat {
     Quat::from_xyzw(q.x, q.y, q.z, q.w)
 }
 
+fn pose_to_r(pose: VehiclePose) -> r::Pose {
+    r::Pose::from_parts(to_r(pose.translation), quat_to_r(pose.rotation))
+}
+
 /// A vehicle's body, and the revisions of its grid and of its mass it was built from.
 struct Body {
     handle: r::RigidBodyHandle,
@@ -168,10 +172,7 @@ impl VehiclePhysics {
         let Some(rb) = self.world.bodies.get_mut(body.handle) else {
             return;
         };
-        let pose = r::Pose::from_parts(
-            to_r(vehicle.pose.translation),
-            quat_to_r(vehicle.pose.rotation),
-        );
+        let pose = pose_to_r(vehicle.pose);
         rb.set_position(pose, true);
         if !body.anchored && !body.frozen {
             rb.set_linvel(to_r(vehicle.velocity), true);
@@ -183,13 +184,6 @@ impl VehiclePhysics {
     pub fn feel_weather(&mut self, kind: WeatherKind) {
         self.sea.follow(kind, STEP);
     }
-
-    /// Wakes the vehicle's body: something changed that the physics must see.
-    pub fn wake(&mut self, id: VehicleId) {
-        if let Some(body) = self.bodies.get(&id) {
-            self.world.wake_up(body.handle, true);
-        }
-    }
 }
 
 /// Steps the vehicles of the world by a real-time tick: their bodies follow their grids, the
@@ -198,23 +192,13 @@ impl VehiclePhysics {
 pub fn vehicle_physics_system(
     mut world_map: ResMut<ServerWorldMap>,
     mut physics: ResMut<VehiclePhysics>,
-    (tick, rules, weather): (
-        Option<Res<RealtimeTick>>,
-        Option<Res<WorldRules>>,
-        Option<Res<ServerWeather>>,
-    ),
+    tick: Res<RealtimeTick>,
+    rules: Res<WorldRules>,
+    weather: Res<ServerWeather>,
 ) {
-    let tick = tick.map_or(0, |tick| tick.0);
-    let weather_kind = weather
-        .as_ref()
-        .map_or(WeatherKind::Clear, |weather| weather.kind);
-    if physics.weather != weather_kind {
-        physics.weather = weather_kind;
-    }
+    physics.weather = weather.kind;
     // the sea follows the weather while no boat floats too, to be as rough as it when one does
-    if let Some(weather) = weather {
-        physics.feel_weather(weather.kind);
-    }
+    physics.feel_weather(weather.kind);
     if world_map.chunks.vehicles().is_empty()
         && physics.bodies.is_empty()
         && world_map.trains.placed.is_empty()
@@ -229,11 +213,10 @@ pub fn vehicle_physics_system(
     trains.step(
         &mut world_map.chunks,
         world_map.players.values(),
-        rules.as_deref().is_none_or(|rules| rules.derailing),
+        rules.derailing,
     );
-    let crashes = step(&mut physics, &mut world_map.chunks, tick);
+    let crashes = step(&mut physics, &mut world_map.chunks, tick.0);
     for crash in &crashes {
-        let rules = rules.as_deref().cloned().unwrap_or_default();
         settle_crash(world_map, &rules, crash);
     }
     // The players aboard go where their decks went, and those in the way are hit
@@ -595,10 +578,7 @@ fn hold_docked(physics: &mut VehiclePhysics, chunks: &ChunkMap, held: &[VehicleI
             continue;
         };
         if let Some(rb) = physics.world.bodies.get_mut(body.handle) {
-            let pose = r::Pose::from_parts(
-                to_r(vehicle.pose.translation),
-                quat_to_r(vehicle.pose.rotation),
-            );
+            let pose = pose_to_r(vehicle.pose);
             rb.set_position(pose, true);
             rb.set_linvel(r::Vector::ZERO, true);
             rb.set_angvel(r::Vector::ZERO, true);
@@ -945,10 +925,7 @@ fn make_flaps(vehicle: &Vehicle) -> Vec<r::Collider> {
 
 fn make_body(world: &mut r::PhysicsWorld, id: VehicleId, vehicle: &Vehicle) -> Body {
     let rb = r::RigidBodyBuilder::new(body_type(is_held(vehicle)))
-        .pose(r::Pose::from_parts(
-            to_r(vehicle.pose.translation),
-            quat_to_r(vehicle.pose.rotation),
-        ))
+        .pose(pose_to_r(vehicle.pose))
         .linvel(to_r(vehicle.velocity))
         .angvel(to_r(vehicle.spin))
         .ccd_enabled(true)
@@ -1455,10 +1432,7 @@ fn carry(physics: &mut VehiclePhysics, chunks: &mut ChunkMap) {
             .get(&id)
             .and_then(|body| physics.world.bodies.get_mut(body.handle));
         if let Some(rb) = rb {
-            let at = r::Pose::from_parts(
-                to_r(vehicle.pose.translation),
-                quat_to_r(vehicle.pose.rotation),
-            );
+            let at = pose_to_r(vehicle.pose);
             rb.set_position(at, true);
         }
     }
@@ -1582,24 +1556,12 @@ fn cross_frames(physics: &mut VehiclePhysics, chunks: &mut ChunkMap, tick: u64) 
             continue;
         };
         vehicle.cross(&crossing);
-        physics.blows.forget(id);
-        let Some(body) = physics.bodies.get_mut(&id) else {
-            continue;
-        };
-        body.held = (
-            to_r(crossing.velocity(from_r(body.held.0))),
-            to_r(crossing.turn * from_r(body.held.1)),
-        );
-        if let Some(rb) = physics.world.bodies.get_mut(body.handle) {
-            let pose = r::Pose::from_parts(
-                to_r(vehicle.pose.translation),
-                quat_to_r(vehicle.pose.rotation),
+        physics.moved(id, vehicle);
+        if let Some(body) = physics.bodies.get_mut(&id) {
+            body.held = (
+                to_r(crossing.velocity(from_r(body.held.0))),
+                to_r(crossing.turn * from_r(body.held.1)),
             );
-            rb.set_position(pose, true);
-            if !body.anchored && !body.frozen {
-                rb.set_linvel(to_r(vehicle.velocity), true);
-                rb.set_angvel(to_r(vehicle.spin), true);
-            }
         }
     }
 }
@@ -1780,7 +1742,6 @@ mod tests {
                 }
             }
         }
-        physics.wake(id);
         for tick in 120..240 {
             step(&mut physics, &mut chunks, tick);
         }
@@ -2064,7 +2025,6 @@ mod tests {
                 Controls {
                     forward: 1.0,
                     turn: side,
-                    rise: 0.0,
                     ..Controls::IDLE
                 },
             );
@@ -2152,7 +2112,6 @@ mod tests {
             Controls {
                 forward: 1.0,
                 turn: -1.0,
-                rise: 0.0,
                 ..Controls::IDLE
             },
         );
@@ -2197,7 +2156,6 @@ mod tests {
                 id,
                 Controls {
                     forward: 1.0,
-                    turn: 0.0,
                     rise,
                     ..Controls::IDLE
                 },
@@ -3008,8 +2966,6 @@ mod tests {
     }
 
     const CLIMB: Controls = Controls {
-        forward: 0.0,
-        turn: 0.0,
         rise: 1.0,
         ..Controls::IDLE
     };

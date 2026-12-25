@@ -14,9 +14,8 @@ use shared::vehicles::cargo::contents_mut;
 use shared::vehicles::ergol::{self, ERGOL_PER_ITEM};
 use shared::vehicles::links::{coupling_of, drawn_to, mouth, side_of, Link, Place, Side};
 use shared::vehicles::msg::{Carrying, Flow, Flowing, LinkView, ShipMsg, SideView};
-use shared::vehicles::parts::PartKind;
 use shared::vehicles::VehicleId;
-use shared::world::logistics::into_container;
+use shared::world::logistics::{extract_one, into_container};
 use shared::world::{ChunkMap, ItemId, ItemStack};
 use shared::WORLD_TICKS_PER_SECOND;
 
@@ -201,11 +200,7 @@ impl Links {
 }
 
 fn has_helm(chunks: &ChunkMap, id: VehicleId) -> bool {
-    chunks.vehicles().get(id).is_some_and(|vehicle| {
-        vehicle
-            .blocks()
-            .any(|(_, block)| PartKind::of(block.id) == Some(PartKind::Helm))
-    })
+    chunks.vehicles().get(id).is_some_and(dock::has_helm)
 }
 
 /// Locks the ship `flown` to the connector in its reach, or the one that came to it.
@@ -391,39 +386,14 @@ fn take_one(
     item: Option<ItemId>,
     fits: impl Fn(&ItemStack) -> bool,
 ) -> Option<ItemStack> {
-    // the kinds already found not to fit
-    let mut refused: Vec<ItemId> = Vec::new();
-    for place in &side.stores {
-        let Some((map, at)) = place.of(chunks) else {
-            continue;
-        };
-        let Some(contents) = map.container(at) else {
-            continue;
-        };
-        let found = contents.slots.iter().position(|slot| {
-            slot.is_some_and(|stack| {
-                let wanted = item.is_none_or(|item| stack.item_id == item);
-                let one = ItemStack { nb: 1, ..stack };
-                let takes = wanted && !refused.contains(&stack.item_id) && fits(&one);
-                if wanted && !takes {
-                    refused.push(stack.item_id);
-                }
-                takes
-            })
-        });
-        let Some(slot) = found else {
-            continue;
-        };
+    side.stores.iter().find_map(|place| {
         let (map, at) = place.of_mut(chunks)?;
-        let slot = &mut map.container_mut(at)?.slots[slot];
-        let stack = (*slot)?;
-        *slot = (stack.nb > 1).then_some(ItemStack {
-            nb: stack.nb - 1,
-            ..stack
-        });
-        return Some(ItemStack { nb: 1, ..stack });
-    }
-    None
+        // a furnace may stand there since the stores were looked for
+        map.container(at)?;
+        extract_one(map, at, |one| {
+            item.is_none_or(|item| one.item_id == item) && fits(one)
+        })
+    })
 }
 
 /// Where in `side` the item `one` goes: where some of it is already, else the first place with

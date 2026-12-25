@@ -266,7 +266,7 @@ struct Met {
 }
 
 /// Whether someone can fly `vehicle`.
-fn has_helm(vehicle: &Vehicle) -> bool {
+pub(super) fn has_helm(vehicle: &Vehicle) -> bool {
     vehicle
         .blocks()
         .any(|(_, block)| PartKind::of(block.id) == Some(PartKind::Helm))

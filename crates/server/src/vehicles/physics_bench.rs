@@ -127,6 +127,8 @@ fn bench_resting_vehicles() {
         app.insert_resource(map);
         app.insert_resource(VehiclePhysics::default());
         app.insert_resource(RealtimeTick(0));
+        app.insert_resource(WorldRules::default());
+        app.insert_resource(ServerWeather::new(&mut shared::dice::rng()));
         app.add_systems(bevy::app::Update, vehicle_physics_system);
         // settles: bodies made, terrain made solid, those at rest fall asleep
         for tick in 0..600 {

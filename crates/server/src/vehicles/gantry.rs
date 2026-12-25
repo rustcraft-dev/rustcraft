@@ -19,6 +19,7 @@ use shared::vehicles::msg::{GantryWork, Plan, ShipMsg};
 use shared::vehicles::naval;
 use shared::vehicles::parts::{facing_block, parts_of, Part, PartKind};
 use shared::vehicles::{Vehicle, VehicleId, VehiclePose, FACES, MAX_VEHICLES, MAX_VEHICLE_BLOCKS};
+use shared::world::logistics::extract_one;
 use shared::world::{BlockData, BlockId, ChunkMap, ItemId};
 use shared::GameFolderPaths;
 
@@ -128,14 +129,12 @@ fn plans(world: &World) -> Vec<(String, Vec<(IVec3, BlockData)>)> {
     found
 }
 
-/// The item that places `block`.
-fn item_of(block: &BlockData) -> Option<ItemId> {
-    block.id.picked_item()
-}
-
 fn plan_of(name: &str, blocks: &[(IVec3, BlockData)]) -> Plan {
     let mut parts: Vec<(ItemId, u32)> = Vec::new();
-    for item in blocks.iter().filter_map(|(_, block)| item_of(block)) {
+    for item in blocks
+        .iter()
+        .filter_map(|(_, block)| block.id.picked_item())
+    {
         match parts.iter_mut().find(|(other, _)| *other == item) {
             Some((_, count)) => *count += 1,
             None => parts.push((item, 1)),
@@ -153,7 +152,7 @@ fn plan_of(name: &str, blocks: &[(IVec3, BlockData)]) -> Plan {
         parts,
         size: hi - lo + IVec3::ONE,
         pushed: GridForces::of(&ship).thrusts().map(|thrust| thrust / mass),
-        ring: ring_for(blocks).and_then(|(_, block)| item_of(&block)),
+        ring: ring_for(blocks).and_then(|(_, block)| block.id.picked_item()),
     }
 }
 
@@ -439,29 +438,11 @@ fn take(map: &mut ServerWorldMap, builder: u64, at: IVec3, item: ItemId) -> bool
             return player.inventory.remove_item_from_stack(slot, 1) == 1;
         }
     }
-    for side in FACES {
-        let Some(chest) = map.chunks.container(at + side) else {
-            continue;
-        };
-        let found = chest
-            .slots
-            .iter()
-            .position(|stack| stack.is_some_and(|stack| stack.item_id == item));
-        let Some(stack) = found.and_then(|slot| {
-            let chest = map.chunks.container_mut(at + side)?;
-            Some(&mut chest.slots[slot])
-        }) else {
-            continue;
-        };
-        *stack = stack
-            .filter(|stack| stack.nb > 1)
-            .map(|stack| shared::world::ItemStack {
-                nb: stack.nb - 1,
-                ..stack
-            });
-        return true;
-    }
-    false
+    FACES.iter().any(|&side| {
+        let chest = at + side;
+        map.chunks.container(chest).is_some()
+            && extract_one(&mut map.chunks, chest, |one| one.item_id == item).is_some()
+    })
 }
 
 /// A world tick of the gantries: each places a part every `TICKS_PER_PART`, if it finds one.
@@ -543,7 +524,7 @@ fn step(map: &mut ServerWorldMap, at: IVec3, work: &mut Work) -> bool {
         work.missing = None;
         return true;
     }
-    if let Some(item) = item_of(&block) {
+    if let Some(item) = block.id.picked_item() {
         if !take(map, work.builder, at, item) {
             work.missing = Some(item);
             return true;
@@ -627,7 +608,7 @@ mod tests {
             let pieces = full(&blocks).split_off().len();
             let told = plan_of(name, &blocks);
             let ring = ring_for(&blocks).unwrap_or_else(|| panic!("{name}: no room"));
-            assert_eq!(told.ring, item_of(&ring.1), "{name}");
+            assert_eq!(told.ring, ring.1.id.picked_item(), "{name}");
             assert!(told.pushed.contains(&0.0), "{name}");
             blocks.push(ring);
             let told = plan_of(name, &blocks);
@@ -682,7 +663,7 @@ mod tests {
         assert_eq!(map.chunks.vehicles().len(), 0);
         // a part in the hand, then one in the chest, each time the one it waits for
         for turn in 0..4 {
-            let item = item_of(&work.left.last().unwrap().1).unwrap();
+            let item = work.left.last().unwrap().1.id.picked_item().unwrap();
             let stack = stack(item, 1);
             if turn % 2 == 0 {
                 let player = map.players.get_mut(&1).unwrap();
@@ -724,7 +705,7 @@ mod tests {
         let iron = BlockData::new(BlockId::IronBlock, BlockDirection::Front);
         ship.set_block(frame, Some(iron)).unwrap();
 
-        let item = item_of(&core.1).unwrap();
+        let item = core.1.id.picked_item().unwrap();
         let stack = stack(item, 1);
         let player = map.players.get_mut(&1).unwrap();
         player.game_mode = GameMode::Survival;
@@ -786,7 +767,7 @@ mod tests {
 
         let mut needed: HashMap<ItemId, u32> = HashMap::new();
         for (_, block) in prefab(name) {
-            if let Some(item) = item_of(&block) {
+            if let Some(item) = block.id.picked_item() {
                 *needed.entry(item).or_default() += 1;
             }
         }

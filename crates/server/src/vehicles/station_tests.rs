@@ -39,7 +39,7 @@ pub(super) fn station_world(radius: i32) -> (Solar, ChunkMap) {
 }
 
 /// Loads the chunks within `radius` chunks of `at`, empty.
-fn load_around(chunks: &mut ChunkMap, at: Vec3, radius: i32) {
+pub(super) fn load_around(chunks: &mut ChunkMap, at: Vec3, radius: i32) {
     let middle = world_position_to_chunk_position(at);
     for x in -radius..=radius {
         for y in -radius..=radius {
@@ -58,13 +58,17 @@ fn sparrow(chunks: &mut ChunkMap, at: Vec3) {
     chunks.vehicles_mut().insert(SHIP, vehicle);
 }
 
-fn the_ship(chunks: &ChunkMap) -> &Vehicle {
+pub(super) fn the_ship(chunks: &ChunkMap) -> &Vehicle {
     chunks.vehicles().get(SHIP).expect("the ship")
 }
 
 /// Steps of the physics over `ticks`, with a world tick of the networks aboard when it is due:
 /// what the batteries give the maneuvering rings.
-fn run(chunks: &mut ChunkMap, physics: &mut VehiclePhysics, ticks: std::ops::Range<u64>) {
+pub(super) fn run(
+    chunks: &mut ChunkMap,
+    physics: &mut VehiclePhysics,
+    ticks: std::ops::Range<u64>,
+) {
     let mut sims = std::collections::HashMap::new();
     for tick in ticks {
         step(physics, chunks, tick);

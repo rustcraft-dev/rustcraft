@@ -13,6 +13,7 @@ use shared::world::{BlockData, BlockDirection, BlockId, ChunkMap, Vault};
 
 use super::command::prefab_blocks;
 use super::physics::{step, VehiclePhysics};
+use super::station_tests::run as run_powered;
 
 const SHIP: VehicleId = VehicleId(1);
 const SECOND: u64 = shared::REALTIME_TICKS_PER_SECOND;
@@ -399,10 +400,6 @@ fn a_ship_at_the_speed_limit_burns_no_more_than_what_holds_its_weight() {
         assert!(tick < 120 * SECOND, "it never came out");
     }
     let burnt = full - ergol(&chunks);
-    eprintln!(
-        "out of the world in {} s on {burnt} of {full}",
-        tick / SECOND
-    );
     assert!(burnt < full / 3.0, "it burnt {burnt} of {full}");
 }
 
@@ -538,10 +535,9 @@ fn a_ship_too_hot_pushes_less_until_it_cooled() {
         let ship = chunks.vehicles_mut().get_mut(SHIP).unwrap();
         (ship.heat, ship.overheated, ship.velocity) = (heat, overheated, Vec3::ZERO);
         ship.controls = asking(Way::Ahead);
-        let before = ship.velocity;
         run(chunks, &mut physics, 5);
         let ship = chunks.vehicles().get(SHIP).unwrap();
-        (ship.velocity - before)
+        ship.velocity
             .length()
             .min(ship.throttles.iter().copied().fold(0.0, f32::max))
     };
@@ -549,19 +545,6 @@ fn a_ship_too_hot_pushes_less_until_it_cooled() {
     assert!(chunks.vehicles().get(SHIP).unwrap().heat > 0.0, "it warms");
     let held = push(&mut chunks, 1.0, true);
     assert!(held < whole * 0.5 && held > 0.0, "{held} of {whole}");
-}
-
-/// As `run`, with a world tick of the networks aboard when it is due: what the batteries give.
-fn run_powered(chunks: &mut ChunkMap, physics: &mut VehiclePhysics, ticks: u64) {
-    let mut sims = std::collections::HashMap::new();
-    for tick in 0..ticks {
-        step(physics, chunks, tick);
-        if tick.is_multiple_of(shared::WORLD_TICK_RATIO) {
-            let context =
-                shared::world::power::PowerContext::clear(tick / shared::WORLD_TICK_RATIO, 0);
-            crate::world::power::aboard::step_vehicles(&mut sims, chunks, &context, &[]);
-        }
-    }
 }
 
 /// The prefabs that leave the ground, by name, full and charged.
@@ -605,17 +588,16 @@ fn every_plan_that_flies_goes_all_six_ways_and_stops() {
             };
             flown(&mut chunks, steady(Quat::IDENTITY), asking(way));
             // its power comes at the first world ticks
-            run_powered(&mut chunks, &mut physics, SECOND / 4);
+            run_powered(&mut chunks, &mut physics, 0..SECOND / 4);
             let before = along(&chunks);
-            run_powered(&mut chunks, &mut physics, SECOND);
+            run_powered(&mut chunks, &mut physics, 0..SECOND);
             let gained = along(&chunks) - before;
-            eprintln!("{name} {way:?}: {gained}");
             assert!(gained > 5.0, "{name} {way:?}: {gained}");
             let ship = chunks.vehicles_mut().get_mut(SHIP).unwrap();
             ship.velocity = axes.toward(way) * 20.0;
             let mut physics = VehiclePhysics::default();
             flown(&mut chunks, steady(Quat::IDENTITY), Controls::IDLE);
-            run_powered(&mut chunks, &mut physics, 4 * SECOND);
+            run_powered(&mut chunks, &mut physics, 0..4 * SECOND);
             let left = chunks.vehicles().get(SHIP).unwrap().velocity;
             assert!(left.length() < 0.5, "{name} {way:?}: still at {left}");
         }

@@ -128,7 +128,6 @@ pub fn found_on_cores(chunks: &mut ChunkMap, placed_at: &[IVec3], sky_anchor: IV
         vehicle.anchored = true;
         // a windlass holds the anchor as the Core does: no throttle lifts it
         vehicle.gear_held = module.is_some() && PartKind::of(block.id) != Some(PartKind::Core);
-        vehicle.velocity = Vec3::ZERO;
         vehicle.sky_anchor = sky_anchor;
         let id = super::command::new_id(chunks);
         chunks.vehicles_mut().insert(id, vehicle);

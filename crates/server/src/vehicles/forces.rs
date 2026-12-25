@@ -427,11 +427,6 @@ impl GridForces {
         thrusts
     }
 
-    /// How many empty cells of the grid displace water.
-    pub fn sealed_air(&self) -> usize {
-        self.air.len()
-    }
-
     /// Its ballast tanks.
     pub fn tanks(&self) -> Tanks {
         self.tanks
@@ -824,7 +819,11 @@ pub fn apply(
         let k = (PLATE_AIR * world.air_at(at) * (1.0 - share) + PLATE_WATER * share) * plate.size;
         let across = velocity.dot(normal);
         let force = -normal * (k * across * velocity.length());
-        push.at(clamp_length(force, 50.0 * standard_gravity()), at, centre);
+        push.at(
+            force.clamp_length_max(50.0 * standard_gravity()),
+            at,
+            centre,
+        );
     }
 
     let frame = grid.frame();
@@ -1079,7 +1078,7 @@ pub fn apply(
                 let drag = -velocity * (CHUTE_DRAG * world.air_at(at) * velocity.length());
                 // never more than half of what stops the vehicle in a step
                 let most = state.mass * velocity.length() / super::physics::STEP * 0.5;
-                push.at(clamp_length(drag, most), at, centre);
+                push.at(drag.clamp_length_max(most), at, centre);
             }
             _ => {}
         }
@@ -1139,7 +1138,7 @@ pub fn apply(
                 long = -(v_long * 4.0).clamp(-1.0, 1.0) * grip * controls.rise;
             }
             let lat = -(v_lat * 3.0).clamp(-1.0, 1.0) * grip;
-            let tyre = clamp_length(rolling * long + lateral * lat, grip);
+            let tyre = (rolling * long + lateral * lat).clamp_length_max(grip);
             // put the grip partly at the height of the centre of mass: less roll
             let lever = ground + up_w * ((centre - ground).dot(up_w) * ANTI_ROLL);
             push.at(tyre, lever, centre);
@@ -1162,7 +1161,6 @@ pub fn apply(
             push.torque += torque;
         }
     } else if gyros > 0.0 {
-        let up_w = dir(up);
         let world_up = -down;
         let righting = up_w.cross(world_up) * GYRO_RIGHTING;
         let yaw_rate = state.spin.dot(world_up);
@@ -1171,7 +1169,7 @@ pub fn apply(
             + world_up * ((wanted_yaw - yaw_rate) * GYRO_YAW);
         // and they hold it against the wind on a hull larger on a side, which would lean a
         // rocket on its climb
-        let torque = clamp_length((righting + damping) * gyros - windage, gyros * 1500.0);
+        let torque = ((righting + damping) * gyros - windage).clamp_length_max(gyros * 1500.0);
         if torque.is_finite() {
             push.torque += torque;
         }
@@ -1252,12 +1250,11 @@ fn space_throttles(
     running: Running,
     state: &BodyState,
     world: &ChunkMap,
-    load: Vec3,
+    mut load: Vec3,
 ) -> Vec<f32> {
     let gravity = gravity_at(world, state.centre);
     let down = gravity.normalize_or_zero();
     let mut drift = state.velocity - running.reference;
-    let mut load = load;
     let mut landing = false;
     if let (true, Some(height)) = (flight.dampeners && down != Vec3::ZERO, running.height) {
         let up = grid.frame.up;
@@ -1361,7 +1358,7 @@ fn hold_attitude(flight: &Flight, state: &BodyState, strength: f32, jets: Vec3) 
     // the fastest turn it can still stop in time
     let stopped = (2.0 * BRAKING_SHARE * strength / heavy * angle).sqrt();
     let wanted = axis * MAX_TURN.min(stopped).min(ATTITUDE_GAIN * angle);
-    clamp_length(inertia * (wanted - state.spin) / SPIN_LAG - jets, strength)
+    (inertia * (wanted - state.spin) / SPIN_LAG - jets).clamp_length_max(strength)
 }
 
 /// The throttle of a jet in the air: it pushes away from its mouth, read from the
@@ -1374,23 +1371,11 @@ fn jet_throttle(jet: &Jet, grid: &GridForces, controls: &Controls) -> f32 {
         -1.0
     };
     match jet.way {
-        Way::Ahead => controls.forward,
-        Way::Back => -controls.forward,
-        Way::Up => controls.rise,
-        Way::Down => -controls.rise,
         // a ring does not turn its vehicle by pushing it aside
         Way::Right | Way::Left if jet.part.kind == PartKind::Ring => 0.0,
         Way::Right => controls.turn * ahead,
         Way::Left => -controls.turn * ahead,
-    }
-}
-
-fn clamp_length(v: Vec3, max: f32) -> Vec3 {
-    let length = v.length();
-    if length > max && length > 0.0 {
-        v * (max / length)
-    } else {
-        v
+        way => asked(controls, way),
     }
 }
 
@@ -1488,16 +1473,24 @@ mod tests {
         let vehicle = Vehicle::from_blocks(blocks, VehiclePose::at(Vec3::new(0.0, y, 0.0)));
         let grid = GridForces::of(&vehicle);
         let state = BodyState {
+            velocity,
+            ..still(&vehicle)
+        };
+        apply(&grid, &controls, running, &state, world, &|_, _, _| None)
+    }
+
+    /// `vehicle` as it stands, at rest under a clear sky.
+    fn still(vehicle: &Vehicle) -> BodyState {
+        BodyState {
             pose: vehicle.pose,
             centre: vehicle.centre_of_mass(),
-            velocity,
+            velocity: Vec3::ZERO,
             spin: Vec3::ZERO,
             mass: vehicle.mass().mass,
             inertia: vehicle.mass().inertia,
             time: 0.0,
             weather: WeatherKind::Clear,
-        };
-        apply(&grid, &controls, running, &state, world, &|_, _, _| None)
+        }
     }
 
     /// What lifts a vehicle against the world's down, its weight taken out.
@@ -1513,9 +1506,7 @@ mod tests {
             IVec3::ZERO,
             BlockData::new(BlockId::VehicleWing, BlockDirection::Front),
         )];
-        let mass = Vehicle::from_blocks(wing.clone(), VehiclePose::default())
-            .mass()
-            .mass;
+        let mass = mass_of(&wing);
         let ahead = Vec3::new(0.0, 0.0, -30.0);
         let at = |world: &ChunkMap, y: f32| {
             let push = push_on(world, wing.clone(), y, ahead, Controls::IDLE);
@@ -1538,13 +1529,8 @@ mod tests {
     /// The bug caught: an air-breathing thruster pushing in the Void.
     #[test]
     fn a_thruster_pushes_in_the_air_and_does_nothing_in_the_void() {
-        let thruster = vec![(
-            IVec3::ZERO,
-            shared::vehicles::parts::facing_block(BlockId::VehicleThruster, IVec3::NEG_Y),
-        )];
-        let mass = Vehicle::from_blocks(thruster.clone(), VehiclePose::default())
-            .mass()
-            .mass;
+        let thruster = vec![part(BlockId::VehicleThruster, IVec3::ZERO, IVec3::NEG_Y)];
+        let mass = mass_of(&thruster);
         let rise = Controls {
             rise: 1.0,
             ..Controls::IDLE
@@ -1573,12 +1559,7 @@ mod tests {
     /// ergol, or that burns the engines' fuel (`docs/rfcs/space-living.md`, 5.2).
     #[test]
     fn a_nozzle_pushes_harder_than_a_thruster_and_as_well_in_the_void_on_ergol_alone() {
-        let one = |id| {
-            vec![(
-                IVec3::ZERO,
-                shared::vehicles::parts::facing_block(id, IVec3::NEG_Y),
-            )]
-        };
+        let one = |id| vec![part(id, IVec3::ZERO, IVec3::NEG_Y)];
         let (nozzle, thruster) = (one(BlockId::RocketNozzle), one(BlockId::VehicleThruster));
         let rise = Controls {
             rise: 1.0,
@@ -1851,16 +1832,7 @@ mod tests {
         let vehicle = Vehicle::from_blocks(blocks, VehiclePose::at(Vec3::new(0.0, 10.0, 0.0)));
         let grid = GridForces::of(&vehicle);
         assert!(grid.rise_brakes);
-        let state = BodyState {
-            pose: vehicle.pose,
-            centre: vehicle.centre_of_mass(),
-            velocity: Vec3::ZERO,
-            spin: Vec3::ZERO,
-            mass: vehicle.mass().mass,
-            inertia: vehicle.mass().inertia,
-            time: 0.0,
-            weather: WeatherKind::Clear,
-        };
+        let state = still(&vehicle);
         let fed = [(motor, 1.0)];
         let running = Running { fed: &fed, ..FULL };
         // its wheels on the ground, their springs half pressed
@@ -1947,10 +1919,7 @@ mod tests {
     /// The bug caught: a parachute that brakes in the Void, or not at all in the air.
     #[test]
     fn an_open_parachute_holds_back_a_fall_in_the_air_and_not_in_the_void() {
-        let chute = vec![(
-            IVec3::ZERO,
-            shared::vehicles::parts::facing_block(BlockId::VehicleParachute, IVec3::Y),
-        )];
+        let chute = vec![part(BlockId::VehicleParachute, IVec3::ZERO, IVec3::Y)];
         let mass = mass_of(&chute);
         let falling = Vec3::new(0.0, -20.0, 0.0);
         let world = vaulted();

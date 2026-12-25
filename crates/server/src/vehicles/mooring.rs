@@ -42,11 +42,6 @@ pub struct Lines {
 const PARTS_AFTER: u32 = 5;
 
 impl Lines {
-    /// The cleat `player` made a line fast to, waiting for its post.
-    pub fn pending(&self, player: PlayerId) -> Option<(VehicleId, IVec3)> {
-        self.pending.get(&player).copied()
-    }
-
     /// What the players are to be told, taken.
     pub fn take_told(&mut self) -> Vec<(PlayerId, Note)> {
         std::mem::take(&mut self.told)
@@ -379,6 +374,22 @@ mod tests {
             .unwrap()
     }
 
+    /// Moors the boat to `post` from its nearest cleat: the line.
+    fn moor(chunks: &mut ChunkMap, post: IVec3) -> Mooring {
+        let vehicle = chunks.vehicles().get(BOAT).unwrap();
+        let cleat = nearest_cleat(vehicle, chunks, post);
+        let length = length_for(cleat_point(vehicle, cleat), post_point(chunks, post))
+            .expect("within a line's reach");
+        let line = Mooring {
+            cleat,
+            post,
+            length,
+        };
+        let boat = chunks.vehicles_mut().get_mut(BOAT).unwrap();
+        boat.moorings.push(line);
+        line
+    }
+
     /// How a run of a boat went.
     struct Run {
         /// Its centre of mass at the start and at the end.
@@ -404,21 +415,7 @@ mod tests {
         let mut physics = VehiclePhysics::default();
         ticks(&mut chunks, &mut physics, 0, 180);
         if let Some(post) = post {
-            let vehicle = chunks.vehicles().get(BOAT).unwrap();
-            let cleat = nearest_cleat(vehicle, &chunks, post);
-            let length = length_for(cleat_point(vehicle, cleat), post_point(&chunks, post))
-                .expect("within a line's reach");
-            let line = Mooring {
-                cleat,
-                post,
-                length,
-            };
-            chunks
-                .vehicles_mut()
-                .get_mut(BOAT)
-                .unwrap()
-                .moorings
-                .push(line);
+            moor(&mut chunks, post);
         }
         let from = centre(&chunks);
         chunks.vehicles_mut().get_mut(BOAT).unwrap().controls = controls;
@@ -508,20 +505,7 @@ mod tests {
         chunks.vehicles_mut().insert(BOAT, prefab("motorboat"));
         let mut physics = VehiclePhysics::default();
         ticks(&mut chunks, &mut physics, 0, 180);
-        let vehicle = chunks.vehicles().get(BOAT).unwrap();
-        let cleat = nearest_cleat(vehicle, &chunks, post);
-        let length = length_for(cleat_point(vehicle, cleat), post_point(&chunks, post)).unwrap();
-        let line = Mooring {
-            cleat,
-            post,
-            length,
-        };
-        chunks
-            .vehicles_mut()
-            .get_mut(BOAT)
-            .unwrap()
-            .moorings
-            .push(line);
+        let line = moor(&mut chunks, post);
 
         let tmp = tempfile::tempdir().unwrap();
         let numbers = SavedNumbers::open(None, None);
@@ -535,10 +519,11 @@ mod tests {
         let mut physics = VehiclePhysics::default();
         ticks(&mut loaded, &mut physics, 0, 600);
         let boat = loaded.vehicles().get(BOAT).unwrap();
-        let span = cleat_point(boat, cleat).distance(post_point(&loaded, post));
+        let span = cleat_point(boat, line.cleat).distance(post_point(&loaded, post));
         assert!(
-            span < length + 1.0,
-            "held within reach: {span} for {length}"
+            span < line.length + 1.0,
+            "held within reach: {span} for {}",
+            line.length
         );
         assert!((boat.centre_of_mass() - from).length() < LONGEST);
     }
