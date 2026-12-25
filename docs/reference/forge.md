@@ -269,10 +269,11 @@ compresses and sends only what changed (mostly the binaries). `--zstd-level` set
 `upload` sends with rsync, as the user `forge` (`rrsync /srv/rustcraft-forge`), in four
 passes: the blobs (`--ignore-existing`: only the new ones travel), the whole copies
 (`--ignore-existing`), then the releases (`--ignore-existing`), then the channels
-(`--checksum`), so that a client never reads a manifest that cites a file not yet there. It
-deletes nothing, and refuses to send an unsigned manifest, a release whose blobs are not all
-staged, or one whose whole copies are not. Every task takes `--dry-run`. `--prefix test/` sends
-under `test/` instead of the root, for a try (`https://dl.rustcraft.dev/test/v1/…`).
+(`--checksum`), so that a client never reads a manifest that cites a file not yet there. A pass
+that finds the Forge busy with another sender waits for its turn. It deletes nothing, and refuses
+to send an unsigned manifest, a release whose blobs are not all staged, or one whose whole copies
+are not. Every task takes `--dry-run`. `--prefix test/` sends under `test/` instead of the root,
+for a try (`https://dl.rustcraft.dev/test/v1/…`).
 
 ## Withdrawing and restoring a release
 

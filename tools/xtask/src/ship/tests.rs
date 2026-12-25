@@ -1,4 +1,4 @@
-use std::{fs, path::Path, process::Command};
+use std::{fs, path::Path, process::Command, time::Duration};
 
 use super::{
     channel, check,
@@ -291,6 +291,31 @@ fn the_upload_sends_the_blobs_then_the_releases_then_the_channels() {
     assert!(dry
         .iter()
         .all(|command| command.iter().any(|i: &String| i == "--dry-run")));
+}
+
+/// An upload that finds another sender in the Forge comes back for its turn; one that fails for
+/// another reason, or always finds it busy, ends.
+#[cfg(unix)]
+#[test]
+fn an_upload_waits_for_its_turn_while_the_forge_is_busy() {
+    let scratch = Scratch::new();
+    let calls = scratch.root().join("calls");
+    let send = |script: &str| {
+        let _ = fs::remove_file(&calls);
+        let script = format!("echo >> {}; {script}", calls.display());
+        let status =
+            upload::send(&["sh".into(), "-c".into(), script], Duration::ZERO).expect("sh runs");
+        (
+            status.success(),
+            fs::read_to_string(&calls).unwrap().lines().count(),
+        )
+    };
+    let busy = "echo 'Another instance of rrsync is already accessing this directory.' >&2; exit 1";
+    let turn = format!("[ $(wc -l < {}) = 3 ] || {{ {busy}; }}", calls.display());
+    assert_eq!(send(&turn), (true, 3));
+    assert_eq!(send("echo 'no route to host' >&2; exit 1"), (false, 1));
+    let (sent, tries) = send(busy);
+    assert!(!sent && tries > 1, "{tries} tries");
 }
 
 #[test]

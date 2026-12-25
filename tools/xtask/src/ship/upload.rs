@@ -5,12 +5,18 @@
 //! whole copies and releases never change once sent (`--ignore-existing`); a channel is replaced
 //! when its content differs (`--checksum`). Nothing is ever deleted: that is the collector's
 //! work on the machine (ops/forge/forge-gc.sh).
+//!
+//! `rrsync` lets one sender at a time into the Forge, and others than the channels' jobs send there
+//! (the builds of the web, .github/workflows/web.yml): each pass waits for its turn.
 
 use std::{
     collections::BTreeSet,
     fs,
+    io::{BufRead, BufReader},
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, ExitStatus, Stdio},
+    thread,
+    time::Duration,
 };
 
 use super::{
@@ -144,6 +150,40 @@ pub fn check(out: &Path) -> Result<(), String> {
     }
 }
 
+/// What `rrsync` says to a sender while another one is in.
+const BUSY: &str = "Another instance of rrsync";
+/// How many times a pass is tried while the Forge is busy, and how long between two.
+const TRIES: u32 = 10;
+const WAIT: Duration = Duration::from_secs(60);
+
+/// Runs `command`, again after `wait` as long as another sender holds the Forge. Sending again is
+/// safe: what is there already is skipped.
+pub fn send(command: &[String], wait: Duration) -> Result<ExitStatus, String> {
+    let failed = |err: std::io::Error| format!("{}: {err}", command[0]);
+    let mut tries = 1;
+    loop {
+        let mut child = Command::new(&command[0])
+            .args(&command[1..])
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(failed)?;
+        let mut busy = false;
+        for line in BufReader::new(child.stderr.take().unwrap()).split(b'\n') {
+            let line = line.map_err(failed)?;
+            let line = String::from_utf8_lossy(&line);
+            eprintln!("{line}");
+            busy |= line.contains(BUSY);
+        }
+        let status = child.wait().map_err(failed)?;
+        if status.success() || !busy || tries == TRIES {
+            return Ok(status);
+        }
+        eprintln!("ship upload: the Forge is busy with another upload, again soon ({tries})");
+        tries += 1;
+        thread::sleep(wait);
+    }
+}
+
 pub fn upload(options: &Options) -> Result<(), String> {
     if options.host.is_empty() {
         return Err("--host: where is the Forge?".into());
@@ -155,10 +195,7 @@ pub fn upload(options: &Options) -> Result<(), String> {
     check(&options.out)?;
     for (command, (folder, _)) in commands(options).iter().zip(PASSES) {
         eprintln!("ship upload: {folder}");
-        let status = Command::new(&command[0])
-            .args(&command[1..])
-            .status()
-            .map_err(|err| format!("rsync: {err}"))?;
+        let status = send(command, WAIT)?;
         if !status.success() {
             return Err(format!(
                 "rsync of the {folder} failed ({status}): nothing after it was sent"
