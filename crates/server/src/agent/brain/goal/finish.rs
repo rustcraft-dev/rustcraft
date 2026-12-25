@@ -188,7 +188,6 @@ pub struct Finish {
     started: Option<u64>,
     ticks: u64,
     deaths: u32,
-    was_dead: bool,
 }
 
 impl Finish {
@@ -211,7 +210,6 @@ impl Finish {
             started: None,
             ticks: 0,
             deaths: 0,
-            was_dead: false,
         };
         finish.publish(None);
         finish
@@ -291,17 +289,12 @@ impl Skill for Finish {
     }
 
     fn tick(&mut self, ctx: &SkillCtx) -> Step {
-        let Some(player) = ctx.player() else {
+        if ctx.player().is_none() {
             self.end(GoalState::Impossible("the body left the world".to_string()));
             return Step::Failed("the body is not in the world".to_string());
-        };
+        }
         let started = *self.started.get_or_insert(ctx.now);
         self.ticks = ctx.now.saturating_sub(started);
-        let dead = player.is_dead();
-        if dead && !self.was_dead {
-            self.deaths += 1;
-        }
-        self.was_dead = dead;
         let Some(stage) = self.stages.get(self.stage) else {
             self.end(GoalState::Reached);
             self.publish(None);
@@ -360,30 +353,16 @@ impl Skill for Finish {
             self.publish(None);
             return idle();
         };
-        if dead {
-            // it comes back, then plays the skill of the stage again
-            if self.then.take().is_some() {
-                self.tries += 1;
-                if self.tries > MOST_TRIES {
-                    let why = format!(
-                        "{} ({}): the body died there {} times",
-                        self.at(),
-                        self.label(),
-                        self.tries
-                    );
-                    self.publish(None);
-                    self.end(GoalState::Impossible(why.clone()));
-                    return Step::Failed(why);
-                }
-                let news = format!(
-                    "{NAME}: {} ({}): the body died; it goes again ({} of {MOST_TRIES})",
-                    self.at(),
-                    self.label(),
-                    self.tries
-                );
-                lock(&self.board).raise(WakeMe::Replan, BodyEvent::Goal { news });
-            }
-            return idle();
+        if self.tries > MOST_TRIES {
+            let why = format!(
+                "{} ({}): the body died there {} times",
+                self.at(),
+                self.label(),
+                self.tries
+            );
+            self.publish(None);
+            self.end(GoalState::Impossible(why.clone()));
+            return Step::Failed(why);
         }
         let skill = self.then.get_or_insert_with(make);
         let step = skill.tick(ctx);
@@ -425,11 +404,22 @@ impl Skill for Finish {
     }
 
     fn resumed(&mut self) {
+        self.deaths += 1;
         if let Some((pursue, _)) = &mut self.playing {
             pursue.resumed();
         }
-        if let Some(skill) = &mut self.then {
-            skill.resumed();
+        // the skill of the stage is played again from its start
+        if self.then.take().is_some() {
+            self.tries += 1;
+            if self.tries <= MOST_TRIES {
+                let news = format!(
+                    "{NAME}: {} ({}): the body died; it goes again ({} of {MOST_TRIES})",
+                    self.at(),
+                    self.label(),
+                    self.tries
+                );
+                lock(&self.board).raise(WakeMe::Replan, BodyEvent::Goal { news });
+            }
         }
     }
 
@@ -466,6 +456,56 @@ mod tests {
             FightTheMother::new().name(),
             "the route ends with the Ember Mother"
         );
+    }
+
+    /// A skill that never ends.
+    struct Stand;
+
+    impl Skill for Stand {
+        fn name(&self) -> String {
+            "stand".to_string()
+        }
+
+        fn tick(&mut self, _ctx: &SkillCtx) -> Step {
+            idle()
+        }
+
+        fn progress(&self) -> String {
+            "stands".to_string()
+        }
+    }
+
+    /// The bug caught: a body that dies again and again in the skill of a stage, its deaths
+    /// neither counted on the quest card nor ever ending the goal.
+    #[test]
+    fn the_deaths_of_the_body_are_counted_and_end_a_stage_played_too_many_times() {
+        use crate::agent::brain::skills::tests::{play_brain, world, End};
+        use crate::agent::brain::Brain;
+        use crate::world::data::ServerWorldMap;
+
+        let (mut app, id) = world(|_| {});
+        let board = SharedBoard::default();
+        let mut finish = Finish::new(board.clone());
+        finish.stages = vec![Stage {
+            key: "stand",
+            label: "stand there",
+            goals: Vec::new(),
+            then: Some(|| Box::new(Stand)),
+        }];
+        let mut brain = Brain::default();
+        brain.push_back(Box::new(finish));
+        let mut played = play_brain(&mut app, id, &mut brain, 20, |_| {});
+        for death in 1..=MOST_TRIES + 1 {
+            assert_eq!(played, End::TimedOut, "before death {death}");
+            let mut map = app.world_mut().resource_mut::<ServerWorldMap>();
+            map.players.get_mut(&id).unwrap().health = 0;
+            // it comes back by itself
+            played = play_brain(&mut app, id, &mut brain, 400, |_| {});
+            let deaths = lock(&board).route.as_ref().map(|route| route.deaths);
+            assert_eq!(deaths, Some(death));
+        }
+        assert!(matches!(played, End::Failed(_)));
+        assert!(matches!(lock(&board).state, GoalState::Impossible(_)));
     }
 
     /// The bug caught: a stage the game cannot name, its card showing a raw key. Every stage

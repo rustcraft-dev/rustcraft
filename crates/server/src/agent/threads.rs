@@ -1483,9 +1483,12 @@ impl Threads {
         let done = store
             .change(|memory| memory.remember(section, key, text, at))
             .map_err(|err| format!("the memory could not be written: {err}"))??;
+        let memory = store
+            .try_load()
+            .map_err(|err| format!("the memory could not be read: {err}"))?;
         // the files of the builds forgotten go with them
-        builds::prune(&store.dir, &store.load());
-        Ok(json!({ "done": done, "places": store.load().places_view() }))
+        builds::prune(&store.dir, &memory);
+        Ok(json!({ "done": done, "places": memory.places_view() }))
     }
 }
 

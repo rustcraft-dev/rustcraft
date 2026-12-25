@@ -743,25 +743,21 @@ fn weapon_to_hotbar(player: &Player, doctrine: &Doctrine) -> Option<Vec<Inventor
     }])
 }
 
-/// The slot of the food `player` eats first: the one that feeds most.
-fn food_slot(player: &Player) -> Option<u32> {
+/// The slot of the food `player` eats first: the one that feeds most, those that give an effect
+/// (a golden apple) kept for last.
+pub(super) fn food_slot(player: &Player) -> Option<u32> {
     let mut slots: Vec<_> = player
         .inventory
         .inner
         .iter()
         .filter(|(slot, _)| **slot < shared::MAX_INVENTORY_SLOTS)
         .filter_map(|(slot, stack)| {
-            let (food, _) = stack.item_id.food_value()?;
-            // what poisons is left alone
-            stack
-                .item_id
-                .food_effect()
-                .is_none()
-                .then_some((*slot, food))
+            let food = super::needs::feeds(stack.item_id)?;
+            Some((*slot, food, stack.item_id.food_effect().is_some()))
         })
         .collect();
-    slots.sort_by_key(|(slot, food)| (std::cmp::Reverse(*food), *slot));
-    slots.first().map(|(slot, _)| *slot)
+    slots.sort_by_key(|(slot, food, effect)| (*effect, std::cmp::Reverse(*food), *slot));
+    slots.first().map(|(slot, ..)| *slot)
 }
 
 fn is_solid(chunks: &ChunkMap, cell: IVec3) -> bool {

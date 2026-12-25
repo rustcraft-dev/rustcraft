@@ -298,6 +298,23 @@ fn a_zone_not_loaded_whole_is_refused_whole() {
     );
 }
 
+/// The bug caught: a height or a level far off the land, whose cells were all drawn before they
+/// were counted, until the memory was full.
+#[test]
+fn a_height_or_a_level_far_off_the_land_is_refused() {
+    let chunks = hills();
+    for far in [i32::MAX, i32::MIN] {
+        let mut land = Land::new(&chunks);
+        let flat = order(json!({ "brush": "flatten", "radius": 6, "height": far }));
+        assert!(terraform(&mut land, &nature(), &flat, IVec3::ZERO).is_err());
+        let river = order(json!({
+            "brush": "carve", "points": [[-8, 0], [8, 0]], "water": true, "level": far,
+            "block": "sand",
+        }));
+        assert!(terraform(&mut land, &nature(), &river, IVec3::ZERO).is_err());
+    }
+}
+
 mod roads {
     use bevy::math::{IVec2, IVec3};
     use serde_json::{json, Value};

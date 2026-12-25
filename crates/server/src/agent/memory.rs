@@ -507,11 +507,23 @@ impl Store {
         self.dir.join(MEMORY_FILE)
     }
 
-    /// What is remembered, as the file now reads: nothing when there is none.
+    /// What is remembered, as the file now reads: nothing when there is none, nor, told in the
+    /// log, when it cannot be read.
     pub fn load(&self) -> Memory {
-        std::fs::read_to_string(self.file())
-            .map(|text| Memory::parse(&text))
-            .unwrap_or_default()
+        self.try_load().unwrap_or_else(|err| {
+            bevy::log::warn!("Claude's memory cannot be read: {err}");
+            Memory::default()
+        })
+    }
+
+    /// `load`, but the error of a file that is there and cannot be read (saved by an editor in
+    /// another encoding than UTF-8): what is remembered is unknown then, not empty.
+    pub fn try_load(&self) -> std::io::Result<Memory> {
+        match std::fs::read_to_string(self.file()) {
+            Ok(text) => Ok(Memory::parse(&text)),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Memory::default()),
+            Err(err) => Err(err),
+        }
     }
 
     /// Writes `memory` over the file.
@@ -519,9 +531,10 @@ impl Store {
         super::write_private(&self.file(), &memory.render(&self.world))
     }
 
-    /// Changes what is remembered as the file now reads, and writes it back.
+    /// Changes what is remembered as the file now reads, and writes it back: a file that cannot
+    /// be read is left as it is.
     pub fn change<T>(&self, change: impl FnOnce(&mut Memory) -> T) -> std::io::Result<T> {
-        let mut memory = self.load();
+        let mut memory = self.try_load()?;
         let done = change(&mut memory);
         self.save(&memory)?;
         Ok(done)
@@ -879,6 +892,23 @@ mod tests {
         let memory = store.load();
         assert!(memory.tastes.iter().any(|(key, _)| key == "colour"));
         assert!(memory.ongoing.iter().any(|(key, _)| key == "bridge"));
+    }
+
+    /// The bug caught: a file saved in another encoding read as an empty memory, which the next
+    /// change wrote over it.
+    #[test]
+    fn a_change_leaves_a_file_it_cannot_read_as_it_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path().join(MEMORY_DIR), "w");
+        // no file yet is an empty memory, which a change begins
+        store.change(|memory| memory.log("begun")).unwrap();
+        let file = store.dir.join(MEMORY_FILE);
+        let mut latin = std::fs::read(&file).unwrap();
+        latin.extend(b"- caf\xe9\n");
+        std::fs::write(&file, &latin).unwrap();
+
+        assert!(store.change(|memory| memory.log("lost")).is_err());
+        assert_eq!(std::fs::read(&file).unwrap(), latin);
     }
 
     #[test]

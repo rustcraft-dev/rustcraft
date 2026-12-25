@@ -121,7 +121,7 @@ impl Snapshot {
     fn best_food(&self) -> Option<ItemId> {
         self.held
             .iter()
-            .filter_map(|(item, ..)| item.food_value().map(|(food, _)| (*item, food)))
+            .filter_map(|(item, ..)| Some((*item, feeds(*item)?)))
             .max_by_key(|(_, food)| *food)
             .map(|(item, _)| item)
     }
@@ -333,6 +333,16 @@ fn has_spare(snapshot: &Snapshot, tool: ItemId, fresh: f32) -> bool {
             .any(|(item, _, left)| *item == tool && left.is_some_and(|left| left > fresh))
 }
 
+/// How much `item` feeds the body, none when it is no food or one whose effect harms: what the
+/// instincts eat and what counts as food held are the same.
+pub(super) fn feeds(item: ItemId) -> Option<u8> {
+    let harms = item
+        .food_effect()
+        .is_some_and(|(kind, ..)| !kind.is_beneficial());
+    let (food, _) = item.food_value()?;
+    (!harms).then_some(food)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -363,6 +373,27 @@ mod tests {
         ItemId::all()
             .find(|item| item.tool().is_some() && item.durability().is_some_and(|d| d > 0))
             .expect("the content has a tool that wears")
+    }
+
+    /// The bug caught: a food held that the body counts on but never eats, and starves beside.
+    #[test]
+    fn a_body_eats_whatever_food_it_counts_on() {
+        for item in ItemId::all().filter(|item| item.food_value().is_some()) {
+            let mut player = Player::default();
+            player
+                .inventory
+                .add_item_to_inventory(shared::world::ItemStack {
+                    item_id: item,
+                    item_type: item.get_default_type(),
+                    nb: 1,
+                });
+            let mut snapshot = calm();
+            snapshot.held = vec![(item, 1, None)];
+            let eaten = super::super::instincts::food_slot(&player).is_some();
+            assert_eq!(eaten, snapshot.best_food().is_some(), "{item:?}");
+            let harms = (item.food_effect()).is_some_and(|(kind, ..)| !kind.is_beneficial());
+            assert_eq!(eaten, !harms, "{item:?}");
+        }
     }
 
     #[test]

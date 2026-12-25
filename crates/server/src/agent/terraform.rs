@@ -7,6 +7,7 @@ use bevy::math::{IVec2, IVec3, Vec2, Vec3Swizzles};
 use bevy::platform::collections::HashMap;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use shared::world::world_edit::MAX_EDIT_CELLS;
 
 use super::land::{
     self, distance_to_line, flat, move_tree, reshape, Draft, Ground, Land, Nature, Zone,
@@ -185,7 +186,7 @@ pub fn terraform(
                 let w = zone.weight(*at, soft);
                 targets.push((
                     *at,
-                    (ground as f32 + (height - ground) as f32 * w).round() as i32,
+                    (ground as f32 + height.saturating_sub(ground) as f32 * w).round() as i32,
                 ));
             }
         }
@@ -222,7 +223,7 @@ pub fn terraform(
                 let sink = (depth as f32 * (1.0 - t * t)).round().max(0.0) as i32;
                 let ground = grounds[at].y;
                 let to = match order.water {
-                    true => ground.min(level - sink),
+                    true => ground.min(level.saturating_sub(sink)),
                     false => ground - sink.max(1),
                 };
                 targets.push((*at, to));
@@ -253,6 +254,12 @@ pub fn terraform(
             .and_then(|surface| surface.at(IVec3::new(at.x, *to, at.y)));
         if *to == ground.y && top.is_none() {
             continue;
+        }
+        // refused before it is drawn: a height or a level far off would fill the memory
+        let water = river.map_or(0, |level| (i64::from(level) - i64::from(*to)).max(0) as u64);
+        let cells = draft.edit.len() as u64 + u64::from(ground.y.abs_diff(*to)) + water;
+        if cells > MAX_EDIT_CELLS {
+            return Err(land::too_large(cells));
         }
         worked += 1;
         lowest = lowest.min(*to);

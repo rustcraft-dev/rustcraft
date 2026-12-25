@@ -337,6 +337,11 @@ impl<'a> Land<'a> {
     }
 }
 
+/// What an edit of `cells` cells, more than one may put, is refused with.
+pub fn too_large(cells: u64) -> String {
+    format!("{cells} cells: an edit puts at most {MAX_EDIT_CELLS}; work on a smaller zone")
+}
+
 /// An edit drawn over the world: what each cell holds once it is done.
 pub struct Draft<'a> {
     pub chunks: &'a ChunkMap,
@@ -370,10 +375,7 @@ impl<'a> Draft<'a> {
     pub fn finish(self) -> Result<CellEdit, String> {
         let mut edit = self.edit;
         if edit.len() as u64 > MAX_EDIT_CELLS {
-            return Err(format!(
-                "{} cells: an edit puts at most {MAX_EDIT_CELLS}; work on a smaller zone",
-                edit.len()
-            ));
+            return Err(too_large(edit.len() as u64));
         }
         edit.complete();
         Ok(edit)
