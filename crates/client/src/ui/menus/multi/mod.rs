@@ -607,7 +607,7 @@ pub(super) fn pill(word: &str, ground: Color, color: Color, dot: Color) -> impl 
             ),
             (
                 Text::new(word),
-                crate::ui::fonts::label_font(theme::font_s() * 0.8),
+                crate::ui::fonts::text_font(theme::font_s() * 0.8),
                 TextColor(color),
             ),
         ],

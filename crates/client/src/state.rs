@@ -33,7 +33,6 @@ pub enum GameSet {
 #[derive(Component)]
 pub struct MenuCamera;
 
-// Enum that will be used as a global state for the game
 #[derive(Clone, Copy, Default, Eq, PartialEq, Debug, Hash, States)]
 pub enum GameState {
     #[default]

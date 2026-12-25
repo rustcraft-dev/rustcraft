@@ -2,7 +2,7 @@
 //! or empty, hidden while it wears none, and while the inventory is open, as the hearts.
 
 use crate::i18n::{tr, trf};
-use crate::ui::hud::gauges::HudGate;
+use crate::ui::hud::gauges::{gauge_row, HudGate, RowSide};
 use crate::ui::settings::HudGauge;
 use bevy::prelude::*;
 use shared::players::armour::MAX_ARMOUR_POINTS;
@@ -63,18 +63,13 @@ pub fn spawn_armour_bar(
     let row = commands
         .spawn((
             ArmourBar,
-            Name::new(tr("hud.armour")),
-            AccessibleLabel::new(armour_label(0)),
-            Node {
-                position_type: PositionType::Absolute,
-                left: px(0.),
-                bottom: percent(100.),
-                margin: UiRect::bottom(px(health_band() + theme::space_xs())),
-                ..default()
-            },
-            Visibility::Hidden,
-            Pickable::IGNORE,
-            ChildOf(hotbar),
+            gauge_row(
+                hotbar,
+                RowSide::Left,
+                health_band(),
+                Name::new(tr("hud.armour")),
+                AccessibleLabel::new(armour_label(0)),
+            ),
         ))
         .id();
     for index in 0..SHIELDS {

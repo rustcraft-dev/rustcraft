@@ -4,13 +4,8 @@ use bevy::prelude::*;
 // text, as in the launcher and on the sites. Fira Mono for what needs a fixed width (F3, the
 // characters the pixel font and its accents lack).
 pub const FONT_PATH: &str = "fonts/rustcraft-regular.otf";
-/// The font of the text: the display font too, the game is pixel all through.
-pub const TEXT_FONT_PATH: &str = FONT_PATH;
-/// The font of the names and the labels: the display font too.
-pub const TEXT_MEDIUM_FONT_PATH: &str = FONT_PATH;
 pub const MONO_FONT_PATH: &str = "fonts/FiraMono-Medium.ttf";
 
-// Path to icons
 pub const TITLE_IMAGE_PATH: &str = "./graphics/title.png";
 
 /// The display font, rustcraft regular: titles, tabs, buttons, the figures of the HUD.

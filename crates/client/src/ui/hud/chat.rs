@@ -39,7 +39,7 @@ use crate::input::data::GameAction;
 use crate::network::SendGameMessageExtension;
 use crate::network::{CachedChatConversation, ChatEntry};
 use crate::state::KeyMap;
-use crate::ui::assets::{MONO_FONT_PATH, TEXT_FONT_PATH};
+use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
 use crate::ui::hud::UiDialog;
 use crate::ui::menus::pause::{overlay_open, Overlays};
 use crate::ui::theme;
@@ -362,7 +362,7 @@ pub fn setup_chat(mut commands: Commands, asset_server: Res<AssetServer>) {
             label: tr("chat.label"),
             placeholder: tr("chat.placeholder"),
             max_characters: Some(shared::messages::CHAT_MAX_MESSAGE_LENGTH),
-            font: asset_server.load(TEXT_FONT_PATH),
+            font: asset_server.load(FONT_PATH),
             font_size: theme::font_s(),
             reserve_error: false,
         },
@@ -457,7 +457,7 @@ pub(crate) fn font_for(text: &str) -> &'static str {
         .chars()
         .all(|c| TEXT_FONT_CHARS.contains(c) || ACCENTS_FONT_CHARS.contains(c))
     {
-        TEXT_FONT_PATH
+        FONT_PATH
     } else {
         MONO_FONT_PATH
     }
@@ -715,7 +715,7 @@ pub fn display_chat_messages_system(
             Pickable::IGNORE,
             ChildOf(column),
             children![(
-                line_text(time, asset_server.load(TEXT_FONT_PATH), theme::muted()),
+                line_text(time, asset_server.load(FONT_PATH), theme::muted()),
                 Node {
                     flex_shrink: 0.0,
                     ..default()
@@ -1207,7 +1207,7 @@ fn close_chat(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::assets::{MONO_FONT_PATH, TEXT_FONT_PATH};
+    use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
     use chrono::FixedOffset;
     use shared::messages::FullChatMessage;
 
@@ -1468,7 +1468,7 @@ mod tests {
             })
             .collect();
         let (text, mono) = (
-            assets.load::<Font>(TEXT_FONT_PATH),
+            assets.load::<Font>(FONT_PATH),
             assets.load::<Font>(MONO_FONT_PATH),
         );
         let (text, mono) = (
@@ -1565,12 +1565,8 @@ mod tests {
 
     #[test]
     fn the_characters_of_the_fonts_of_the_ui_are_those_of_their_files() {
-        use crate::ui::assets::{FONT_PATH, TEXT_MEDIUM_FONT_PATH};
-        use crate::ui::fonts::DISPLAY_FONT_CHARS;
         for (path, chars) in [
-            (FONT_PATH, DISPLAY_FONT_CHARS),
-            (TEXT_FONT_PATH, TEXT_FONT_CHARS),
-            (TEXT_MEDIUM_FONT_PATH, TEXT_FONT_CHARS),
+            (FONT_PATH, TEXT_FONT_CHARS),
             (ACCENTS_FONT_PATH, ACCENTS_FONT_CHARS),
         ] {
             let font = std::fs::read(shared::paths::source_assets().join(path)).unwrap();
@@ -1587,7 +1583,6 @@ mod tests {
     /// The characters of `text` that no font of the UI draws: a text may be a title, in the
     /// display font, or read, in the text font; the accents of the accents font included.
     fn missing_glyphs(text: &str) -> String {
-        use crate::ui::fonts::DISPLAY_FONT_CHARS;
         // and the Chinese, Japanese and Korean ones by the CJK font, cut down to the characters
         // of the texts: what its file maps
         static CJK: std::sync::OnceLock<std::collections::BTreeSet<char>> =
@@ -1602,7 +1597,7 @@ mod tests {
                 !c.is_whitespace()
                     && !ACCENTS_FONT_CHARS.contains(c)
                     && !cjk.contains(&c)
-                    && !(DISPLAY_FONT_CHARS.contains(c) && TEXT_FONT_CHARS.contains(c))
+                    && !TEXT_FONT_CHARS.contains(c)
             })
             .collect()
     }

@@ -51,7 +51,7 @@ const COLUMNS: [&[(&str, &[HudGauge])]; 2] = [
     ],
 ];
 
-/// The text of the tab, in the text font: its labels in the label font.
+/// The text of the tab, in the text font.
 fn text_font(font: &Handle<Font>, size: f32) -> TextFont {
     crate::ui::fonts::reading_font(font, size)
 }

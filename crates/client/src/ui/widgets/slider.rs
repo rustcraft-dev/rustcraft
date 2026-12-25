@@ -116,7 +116,7 @@ pub fn spawn_slider(
         .id();
     commands.spawn((
         Text::new(field.label),
-        crate::ui::fonts::label_font(theme::font_m()),
+        crate::ui::fonts::text_font(theme::font_m()),
         TextColor(theme::strong()),
         Node {
             max_width: percent(100),

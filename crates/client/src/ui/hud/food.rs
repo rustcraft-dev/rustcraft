@@ -3,7 +3,7 @@
 //! are Pixel Perfection's `gui/sprites/hud/food_*.png`.
 
 use crate::i18n::{tr, trf};
-use crate::ui::hud::gauges::HudGate;
+use crate::ui::hud::gauges::{gauge_row, HudGate, RowSide};
 use crate::ui::settings::HudGauge;
 use bevy::prelude::*;
 use shared::players::hunger::{drumstick, Drumstick, DRUMSTICKS, MAX_FOOD};
@@ -63,20 +63,13 @@ pub fn spawn_food_bar(
     let row = commands
         .spawn((
             FoodBar,
-            Name::new(tr("hud.food")),
-            AccessibleLabel::new(food_label(MAX_FOOD)),
-            Node {
-                position_type: PositionType::Absolute,
-                right: px(0.),
-                bottom: percent(100.),
-                margin: UiRect::bottom(px(experience_band() + theme::space_xs())),
-                // The first drumstick on the right
-                flex_direction: FlexDirection::RowReverse,
-                ..default()
-            },
-            Visibility::Hidden,
-            Pickable::IGNORE,
-            ChildOf(hotbar),
+            gauge_row(
+                hotbar,
+                RowSide::Right,
+                experience_band(),
+                Name::new(tr("hud.food")),
+                AccessibleLabel::new(food_label(MAX_FOOD)),
+            ),
         ))
         .id();
     for index in 0..DRUMSTICKS {

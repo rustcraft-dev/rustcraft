@@ -6,7 +6,7 @@
 //! under water, where the bubbles take their place. The textures are drawn by
 //! `tools/assetgen/generate_ember_wings.py`.
 
-use crate::ui::hud::gauges::HudGate;
+use crate::ui::hud::gauges::{gauge_row, HudGate, RowSide};
 use crate::ui::settings::HudGauge;
 use bevy::prelude::*;
 use shared::players::air::MAX_AIR;
@@ -20,7 +20,6 @@ use crate::player::CurrentPlayerMarker;
 use crate::ui::hud::food::food_band;
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::InventoryRoot;
-use crate::ui::theme;
 use crate::visibility::shown_if;
 
 pub const FLAP_PATH: &str = "./graphics/hud/flap.png";
@@ -79,20 +78,13 @@ pub fn spawn_flaps_bar(
     let row = commands
         .spawn((
             FlapsBar,
-            Name::new(tr("hud.flaps")),
-            AccessibleLabel::new(flaps_label(FLAPS)),
-            Node {
-                position_type: PositionType::Absolute,
-                right: px(0.),
-                bottom: percent(100.),
-                margin: UiRect::bottom(px(food_band() + theme::space_xs())),
-                // The first feather on the right
-                flex_direction: FlexDirection::RowReverse,
-                ..default()
-            },
-            Visibility::Hidden,
-            Pickable::IGNORE,
-            ChildOf(hotbar),
+            gauge_row(
+                hotbar,
+                RowSide::Right,
+                food_band(),
+                Name::new(tr("hud.flaps")),
+                AccessibleLabel::new(flaps_label(FLAPS)),
+            ),
         ))
         .id();
     for index in 0..FLAPS {

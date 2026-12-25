@@ -3,7 +3,7 @@
 //! last one bursting before it goes. The textures are Pixel Perfection's `gui/sprites/hud/air*.png`.
 
 use crate::i18n::{tr, trf};
-use crate::ui::hud::gauges::HudGate;
+use crate::ui::hud::gauges::{gauge_row, HudGate, RowSide};
 use crate::ui::settings::HudGauge;
 use bevy::prelude::*;
 use shared::players::air::{bubble, Bubble, BUBBLES, MAX_AIR};
@@ -13,7 +13,6 @@ use crate::player::CurrentPlayerMarker;
 use crate::ui::hud::food::food_band;
 use crate::ui::hud::hotbar::Hotbar;
 use crate::ui::hud::InventoryRoot;
-use crate::ui::theme;
 use crate::visibility::shown_if;
 
 pub const AIR_PATH: &str = "./graphics/hud/air.png";
@@ -53,20 +52,13 @@ pub fn spawn_air_bar(
     let row = commands
         .spawn((
             AirBar,
-            Name::new(tr("hud.air")),
-            AccessibleLabel::new(air_label(MAX_AIR)),
-            Node {
-                position_type: PositionType::Absolute,
-                right: px(0.),
-                bottom: percent(100.),
-                margin: UiRect::bottom(px(food_band() + theme::space_xs())),
-                // The first bubble on the right
-                flex_direction: FlexDirection::RowReverse,
-                ..default()
-            },
-            Visibility::Hidden,
-            Pickable::IGNORE,
-            ChildOf(hotbar),
+            gauge_row(
+                hotbar,
+                RowSide::Right,
+                food_band(),
+                Name::new(tr("hud.air")),
+                AccessibleLabel::new(air_label(MAX_AIR)),
+            ),
         ))
         .id();
     for index in 0..BUBBLES {

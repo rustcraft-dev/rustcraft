@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use shared::ActiveFeatures;
 
 use crate::ui::settings::{HudGauge, InterfaceSettings};
+use crate::ui::theme;
 
 /// What the update systems of the gauges ask before they show one. Every gauge shows when
 /// neither resource is there, as in the tests that spawn the HUD alone.
@@ -23,4 +24,42 @@ impl HudGate<'_> {
             self.features.as_deref(),
         )
     }
+}
+
+/// The end of the hotbar the row of a gauge starts from.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum RowSide {
+    Left,
+    Right,
+}
+
+/// The row of a gauge over the `hotbar`, from its `side`, above the `band` px that the gauges
+/// under it take; hidden until its gauge shows. `label` is what the accessibility tree reads.
+pub fn gauge_row(
+    hotbar: Entity,
+    side: RowSide,
+    band: f32,
+    name: Name,
+    label: AccessibleLabel,
+) -> impl Bundle {
+    let (left, right, flex_direction) = match side {
+        RowSide::Left => (px(0.), auto(), FlexDirection::Row),
+        RowSide::Right => (auto(), px(0.), FlexDirection::RowReverse),
+    };
+    (
+        name,
+        label,
+        Node {
+            position_type: PositionType::Absolute,
+            left,
+            right,
+            bottom: percent(100.),
+            margin: UiRect::bottom(px(band + theme::space_xs())),
+            flex_direction,
+            ..default()
+        },
+        Visibility::Hidden,
+        Pickable::IGNORE,
+        ChildOf(hotbar),
+    )
 }

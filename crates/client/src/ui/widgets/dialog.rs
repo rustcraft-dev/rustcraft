@@ -400,7 +400,7 @@ fn build_dialog(
             commands.spawn((
                 text(
                     caption,
-                    crate::ui::fonts::label_font(theme::font_s()),
+                    crate::ui::fonts::text_font(theme::font_s()),
                     theme::muted(),
                 ),
                 ChildOf(column),

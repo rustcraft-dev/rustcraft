@@ -165,7 +165,7 @@ fn spawn_toast(commands: &mut Commands, text: &str, kind: ToastKind) -> Entity {
             Pickable::IGNORE,
             children![(
                 Text::new(text),
-                crate::ui::fonts::label_font(theme::font_s()),
+                crate::ui::fonts::text_font(theme::font_s()),
                 TextColor(theme::text()),
                 TextLayout::linebreak(LineBreak::WordOrCharacter),
                 Pickable::IGNORE,

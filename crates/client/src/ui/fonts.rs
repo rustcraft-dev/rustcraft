@@ -35,12 +35,7 @@ const FALLBACKS: [(&str, &str, &[[u8; 4]]); 2] = [
 ];
 
 /// Every character rustcraft regular (`FONT_PATH`) draws, read from its character map: the tests
-/// check the texts against it, the chat falls back by the text font's.
-#[cfg(test)]
-pub const DISPLAY_FONT_CHARS: &str = TEXT_FONT_CHARS;
-
-/// Every character the text font (`TEXT_FONT_PATH`, rustcraft regular as the display font) draws,
-/// read from its character map.
+/// check the texts against it, the chat falls back by it.
 pub const TEXT_FONT_CHARS: &str = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_abcdefghijklmnopqrstuvwxyz{|}~¡¢£¤§«¬\u{ad}®±¶·¸»¿ÄÅÆÇÑØÜàáâåæçêëíîñòóôö÷øùúûüÿƒΩ—•∑√∞≈⌂☺☻☼♀♂♠♣♥♦";
 
 /// The characters of rustcraft accents.
@@ -66,14 +61,12 @@ impl FallbackFonts {
 /// world, a transfer between servers included, while the old atlases are never freed.
 #[derive(Resource)]
 struct KeptFonts {
-    _handles: [Handle<Font>; 4],
+    _handles: [Handle<Font>; 2],
 }
 
 /// The text font, rustcraft regular, built into the game: a widget takes it with no
 /// `AssetServer`, and it is there from the first frame.
 pub const TEXT_FONT: Handle<Font> = uuid_handle!("6a1c5e0b-3f7d-4a8e-9b21-5c4d7e8f9a01");
-/// The font of the names and the labels, rustcraft regular too, built into the game.
-pub const TEXT_MEDIUM_FONT: Handle<Font> = uuid_handle!("6a1c5e0b-3f7d-4a8e-9b21-5c4d7e8f9a02");
 
 /// The text font at `size`: what is read rather than pressed.
 pub fn text_font(size: f32) -> TextFont {
@@ -84,19 +77,9 @@ pub fn text_font(size: f32) -> TextFont {
     }
 }
 
-/// The font of the names and the labels at `size`.
-pub fn label_font(size: f32) -> TextFont {
-    TextFont {
-        font: TEXT_MEDIUM_FONT.into(),
-        font_size: px(size).into(),
-        ..default()
-    }
-}
-
 /// The font of a text of `size` in a screen: the display font `display` for a title, from `font_l`
-/// up; the text font below it, the labels' from `font_m` (the names, the labels). All of them are
-/// rustcraft regular in the game. Buttons, tabs and the figures of the HUD
-/// take the display font of their own.
+/// up; the text font below it. Both are rustcraft regular in the game. Buttons, tabs and the
+/// figures of the HUD take the display font of their own.
 pub fn reading_font(display: &Handle<Font>, size: f32) -> TextFont {
     use super::theme;
     if size >= theme::font_l() {
@@ -105,8 +88,6 @@ pub fn reading_font(display: &Handle<Font>, size: f32) -> TextFont {
             font_size: px(size).into(),
             ..default()
         }
-    } else if size >= theme::font_m() {
-        label_font(size)
     } else {
         text_font(size)
     }
@@ -115,18 +96,8 @@ pub fn reading_font(display: &Handle<Font>, size: f32) -> TextFont {
 pub fn plugin(app: &mut App) {
     if app.world().contains_resource::<Assets<Font>>() {
         let mut fonts = app.world_mut().resource_mut::<Assets<Font>>();
-        for (handle, bytes) in [
-            (
-                &TEXT_FONT,
-                &include_bytes!("../../../../assets/fonts/rustcraft-regular.otf")[..],
-            ),
-            (
-                &TEXT_MEDIUM_FONT,
-                &include_bytes!("../../../../assets/fonts/rustcraft-regular.otf")[..],
-            ),
-        ] {
-            let _ = fonts.insert(handle.id(), Font::from_bytes(bytes.to_vec()));
-        }
+        let bytes = include_bytes!("../../../../assets/fonts/rustcraft-regular.otf");
+        let _ = fonts.insert(TEXT_FONT.id(), Font::from_bytes(bytes.to_vec()));
     }
     app.add_systems(Startup, (load_fallbacks, keep_fonts))
         .add_systems(
@@ -154,8 +125,6 @@ fn keep_fonts(mut commands: Commands, assets: Option<Res<AssetServer>>) {
         commands.insert_resource(KeptFonts {
             _handles: [
                 assets.load(super::assets::FONT_PATH),
-                assets.load(super::assets::TEXT_FONT_PATH),
-                assets.load(super::assets::TEXT_MEDIUM_FONT_PATH),
                 assets.load(super::assets::MONO_FONT_PATH),
             ],
         });

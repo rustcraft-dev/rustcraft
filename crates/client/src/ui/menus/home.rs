@@ -397,7 +397,7 @@ pub fn home_setup(
             ChildOf(skin),
         ))
         .id();
-    // a name, not an action: framed, in the label font
+    // a name, not an action: framed, in the text font
     commands.queue(move |world: &mut World| {
         let children: Vec<Entity> = world
             .get::<Children>(name)
@@ -405,7 +405,7 @@ pub fn home_setup(
             .unwrap_or_default();
         for child in children {
             if let Some(mut text) = world.get_mut::<TextFont>(child) {
-                *text = crate::ui::fonts::label_font(theme::font_button());
+                *text = crate::ui::fonts::text_font(theme::font_button());
             }
         }
     });

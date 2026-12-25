@@ -23,13 +23,9 @@ use crate::ui::widgets::slider::LABEL_WIDTH;
 #[derive(Component)]
 pub struct ScaleLimitNote;
 
-/// The text of the tab, in the text font: its labels in the label font.
+/// The text of the tab, in the text font.
 fn text_font(_font: &Handle<Font>, size: f32) -> TextFont {
-    if size >= theme::font_m() {
-        crate::ui::fonts::label_font(size)
-    } else {
-        crate::ui::fonts::text_font(size)
-    }
+    crate::ui::fonts::text_font(size)
 }
 
 /// Spawns a row under `parent` with `label` on the left, as wide as the labels of the sliders,

@@ -3,7 +3,7 @@
 //! Perfection's `gui/sprites/hud/heart/`.
 
 use crate::i18n::{tr, trf};
-use crate::ui::hud::gauges::HudGate;
+use crate::ui::hud::gauges::{gauge_row, HudGate, RowSide};
 use crate::ui::settings::HudGauge;
 use bevy::prelude::*;
 use shared::players::game_mode::{GameMode, MAX_HEALTH};
@@ -83,18 +83,13 @@ pub fn spawn_health_bar(
     let row = commands
         .spawn((
             HealthBar,
-            Name::new(tr("hud.health")),
-            AccessibleLabel::new(health_label(MAX_HEALTH)),
-            Node {
-                position_type: PositionType::Absolute,
-                left: px(0.),
-                bottom: percent(100.),
-                margin: UiRect::bottom(px(experience_band() + theme::space_xs())),
-                ..default()
-            },
-            Visibility::Hidden,
-            Pickable::IGNORE,
-            ChildOf(hotbar),
+            gauge_row(
+                hotbar,
+                RowSide::Left,
+                experience_band(),
+                Name::new(tr("hud.health")),
+                AccessibleLabel::new(health_label(MAX_HEALTH)),
+            ),
         ))
         .id();
     for index in 0..HEARTS {

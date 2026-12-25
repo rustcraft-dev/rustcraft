@@ -831,9 +831,9 @@ fn spawn_pill(
     (pill, dot)
 }
 
-/// The text of a pill: the label font, smaller than the lines.
+/// The text of a pill: the text font, smaller than the lines.
 fn pill_font() -> TextFont {
-    crate::ui::fonts::label_font(theme::font_button_s())
+    crate::ui::fonts::text_font(theme::font_button_s())
 }
 
 /// Spawns, at the foot of the buttons in `column`, "Save now" and "Save and quit" side by side,

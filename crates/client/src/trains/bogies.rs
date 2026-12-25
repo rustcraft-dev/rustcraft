@@ -35,12 +35,6 @@ pub struct BogieWheel {
     angle: f32,
 }
 
-impl BogieWheel {
-    fn rotation(&self) -> Quat {
-        Quat::from_rotation_x(self.angle)
-    }
-}
-
 impl BogieLooks {
     pub fn new(meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>) -> Self {
         let mut frame = Bars::default();
@@ -149,7 +143,7 @@ pub(super) fn roll_wheels(
         let turning = rolling(car, wheel.centre, Vec3::X, WHEEL);
         if turning != 0.0 {
             wheel.angle = (wheel.angle + turning * time.delta_secs()).rem_euclid(TAU);
-            transform.rotation = wheel.rotation();
+            transform.rotation = Quat::from_rotation_x(wheel.angle);
         }
     }
 }

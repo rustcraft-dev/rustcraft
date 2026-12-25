@@ -57,7 +57,7 @@ pub fn new_move_text(granted: AccessoryMove, key: &str) -> String {
 /// in the session.
 pub fn tell_new_moves(
     player: Query<(Entity, &Player), With<CurrentPlayerMarker>>,
-    mut known: Local<Option<(Entity, KnownMoves)>>,
+    mut known: Local<(Option<Entity>, KnownMoves)>,
     key_map: Option<Res<KeyMap>>,
     mut commands: Commands,
 ) {
@@ -65,13 +65,10 @@ pub fn tell_new_moves(
         return;
     };
     // The player of another session starts afresh
-    if known.as_ref().is_none_or(|(of, _)| *of != entity) {
-        *known = Some((entity, KnownMoves::default()));
+    if known.0 != Some(entity) {
+        *known = (Some(entity), KnownMoves::default());
     }
-    let Some((_, known)) = known.as_mut() else {
-        return;
-    };
-    let new = known.new_moves(player);
+    let new = known.1.new_moves(player);
     if new.is_empty() {
         return;
     }
@@ -154,7 +151,6 @@ mod tests {
     /// left unfilled), or that names another key than the one the player bound the move to.
     #[test]
     fn the_toast_names_the_move_and_its_input() {
-        use crate::i18n::{accessory_move, tr};
         let keys = MoveKeys::of(None);
         let other_key = "\u{2318}F13";
         for granted in AccessoryMove::ALL {
@@ -195,6 +191,5 @@ mod tests {
                 "the toast of {granted:?} does not name its key"
             );
         }
-        assert!(tr("accessory.new_move").contains("{move}"));
     }
 }
