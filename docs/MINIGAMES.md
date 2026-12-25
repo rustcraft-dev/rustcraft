@@ -1257,7 +1257,7 @@ fall damage, adventure, a death eliminates no one, gates for a race of three or 
 **The modules and the runs.** Each module is built by its function of `modules.rs` and saved as
 `maps/<section>-<variant>.ron`; the native tests check every move of `feats` against the physics
 (`common::physics`, a copy of the game's numbers) and the map against its file. Each module has
-two reference runs, `runs/<module>.ron`: steps of `(ticks, keys, look, slot, on)` (keys `W A S D`,
+two reference runs, `runs/<module>.ron`: steps of `(ticks, keys, look, on)` (keys `W A S D`,
 `R` sprint, `J` jump, `C` sneak, `U` use), which `crates/server/tests/skyway_runs.rs` replays through
 `simulate_player_actions` in an empty world, from the `start` mark to the checkpoint's zone; an
 expert run touches `purple_concrete` at two steps at least, and is faster than the normal run.

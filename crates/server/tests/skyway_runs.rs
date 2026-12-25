@@ -30,7 +30,7 @@ use bevy::math::{IVec3, Quat, Vec3};
 use bevy::prelude::Transform;
 use serde::Deserialize;
 use server::SavedMap;
-use shared::content::{content, install, Content};
+use shared::content::content;
 use shared::messages::{NetworkAction, PlayerFrameInput};
 
 use shared::players::blocks::CallerType;
@@ -74,8 +74,8 @@ struct RunsFile {
 /// A step of a run: `ticks` inputs with `keys` held (letters, spaces ignored: `W` forward, `S`
 /// back, `A` left, `D` right, `R` sprint, `J` jump, `C` sneak, `L` slide or roll, `U` use, `V`
 /// the key of the accessory), looking `look` from this step on (yaw and pitch in degrees: yaw 0
-/// east along the course, 90 toward +z, the side of the expert lines; pitch up), holding the hotbar slot `slot` from this step on, and, at its
-/// end, touching a block named `on`.
+/// east along the course, 90 toward +z, the side of the expert lines; pitch up), and, at its end,
+/// touching a block named `on`.
 #[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 struct Step {
@@ -84,8 +84,6 @@ struct Step {
     keys: String,
     #[serde(default)]
     look: Option<(f32, f32)>,
-    #[serde(default)]
-    slot: Option<u32>,
     #[serde(default)]
     on: Option<String>,
 }
@@ -120,21 +118,6 @@ struct Laid {
 
 fn pack() -> PathBuf {
     shared::paths::source_games().join("skyway")
-}
-
-/// A folder of packs holding the game's content, installed in the process.
-fn install_content() -> tempfile::TempDir {
-    let tmp = tempfile::tempdir().unwrap();
-    let base = tmp.path().join("rustcraft");
-    std::fs::create_dir_all(&base).unwrap();
-    let game = shared::paths::source_assets().join("content/rustcraft");
-    for entry in std::fs::read_dir(game).unwrap() {
-        let path = entry.unwrap().path();
-        std::fs::copy(&path, base.join(path.file_name().unwrap())).unwrap();
-    }
-    let (loaded, ..) = Content::load_packs(&base, None).unwrap();
-    install(loaded);
-    tmp
 }
 
 /// FNV-1a, 64 bits: `common::fingerprint`.
@@ -381,14 +364,13 @@ fn replay(
     steps: &[Step],
     tracing: bool,
 ) -> Result<u32, String> {
-    let (mut player, mut slot) = runner(laid, kit);
+    let (mut player, slot) = runner(laid, kit);
     let mut look = (0.0, 0.0);
     let mut tick = 0;
     let mut jump_held = false;
     let half = laid.half;
     for (index, step) in steps.iter().enumerate() {
         look = step.look.unwrap_or(look);
-        slot = step.slot.unwrap_or(slot);
         let held = actions(&step.keys);
         for _ in 0..step.ticks {
             tick += 1;
@@ -575,7 +557,6 @@ fn run_module(laid: &mut Laid, trace: Option<&str>, failures: &mut Vec<String>) 
 
 #[test]
 fn every_module_is_run_through_on_both_lines_in_its_reference_time() {
-    let _content = install_content();
     let only = std::env::var("SKYWAY_ONLY").ok();
     let trace = std::env::var("SKYWAY_TRACE").ok();
     let mut times = BTreeMap::new();
@@ -621,11 +602,10 @@ type Held = (Vec<NetworkAction>, (f32, f32), u32);
 
 /// The inputs of `steps`, one by one.
 fn inputs(steps: &[Step]) -> Vec<Held> {
-    let (mut look, mut slot) = ((0.0, 0.0), 0);
+    let (mut look, slot) = ((0.0, 0.0), 0);
     let mut all = Vec::new();
     for step in steps {
         look = step.look.unwrap_or(look);
-        slot = step.slot.unwrap_or(slot);
         let held = (actions(&step.keys), look, slot);
         all.extend((0..step.ticks).map(|_| held.clone()));
     }
@@ -687,7 +667,6 @@ fn floors(way: &[(Vec3, bool)]) -> String {
 /// from that rest (`from_rest`) do.
 #[test]
 fn a_runner_back_on_a_rest_can_run_on_to_the_checkpoint() {
-    let _content = install_content();
     let only = std::env::var("SKYWAY_ONLY").ok();
     let classic = (0..SECTIONS.len()).flat_map(|s| (0..VARIANTS).map(move |v| lay(s, v)));
     let advanced = advanced_names().into_iter().map(|n| lay_named(&n, None));
@@ -767,7 +746,6 @@ fn a_runner_back_on_a_rest_can_run_on_to_the_checkpoint() {
 /// with its hand empty or a grapple in it (another than the one worn), and hangs from the cable.
 #[test]
 fn the_zipline_of_the_islets_is_caught_standing_under_it() {
-    let _content = install_content();
     for variant in 0..VARIANTS {
         let mut laid = lay(2, variant);
         let top = laid

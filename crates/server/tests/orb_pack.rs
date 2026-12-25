@@ -283,7 +283,7 @@ fn a_duel_of_the_orb_with_an_own_goal_an_out_and_a_knockout_won_at_five() {
             serde_json::json!({"goals": 1, "assists": 0, "knockouts": 0}),
         ]
     );
-    // the orb is gone, and the glyphs lent are taken back
+    // the orb is gone
     assert!(game.orbs().is_empty());
 
     // The results for 15 s, then everyone goes back to the lobby

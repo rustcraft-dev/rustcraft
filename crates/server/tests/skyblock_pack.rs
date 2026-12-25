@@ -12,7 +12,7 @@ use server::mods::{testing, ModEvent, Mods};
 use server::{LiquidFlow, SavedMap, ServerWorldMap};
 use shared::players::game_mode::{DamageSource, GameMode};
 use shared::players::PLAYER_HEIGHT;
-use shared::world::{BlockData, BlockDirection, BlockId, ItemId, ItemStack, MobKind};
+use shared::world::{BlockData, BlockDirection, BlockId, ItemId, MobKind};
 
 use crate::pack_harness::{named as block, network::*};
 
@@ -130,22 +130,6 @@ impl Game {
 
     fn count(&self, player: u64, item: ItemId) -> u32 {
         self.world_map.players[&player].inventory.total_of(item)
-    }
-
-    fn give(&mut self, player: u64, item: ItemId, nb: u32) {
-        let stack = ItemStack {
-            item_id: item,
-            item_type: item.get_default_type(),
-            nb,
-        };
-        let left = self
-            .world_map
-            .players
-            .get_mut(&player)
-            .unwrap()
-            .inventory
-            .add_item_to_inventory(stack);
-        assert_eq!(left, 0, "room in the inventory");
     }
 
     fn mobs(&self, kind: MobKind) -> Vec<shared::world::MobId> {
@@ -316,13 +300,12 @@ fn two_islands_mine_their_generator_trade_upgrade_build_and_the_richest_wins() {
 
     // the merchant's shop opens on a right click, with every ware of the content
     game.mods.use_mob(1, farmers[0], &mut game.world_map);
-    game.mods.use_mob(1, farmers[1], &mut game.world_map);
     game.tick(1);
 
     // a sale, a purchase, a refusal, and too far from the merchant
     let coin = item("sky_coin");
     game.stand(1, game.mark("shop0").as_vec3() + Vec3::new(2.5, 0.0, 0.5));
-    game.give(1, item("cobblestone"), 16);
+    give(&mut game.world_map, 1, item("cobblestone"), 16);
     game.buy(1, SELL_COBBLESTONE);
     assert_eq!(game.count(1, coin), 2, "16 cobblestone sold");
     assert_eq!(game.count(1, item("cobblestone")), 5, "the ones mined");
@@ -331,19 +314,19 @@ fn two_islands_mine_their_generator_trade_upgrade_build_and_the_richest_wins() {
     assert_eq!(game.count(1, coin), 0);
     game.buy(1, FORGE);
     assert_eq!(game.count(1, item("furnace")), 0, "too poor: nothing");
-    game.give(1, coin, 8);
+    give(&mut game.world_map, 1, coin, 8);
     game.stand(1, COMPTOIR);
     game.buy(1, FORGE);
     assert_eq!(game.count(1, coin), 8, "too far from the merchant");
     game.stand(1, home);
 
     // an animal comes to the island
-    game.give(1, coin, 12);
+    give(&mut game.world_map, 1, coin, 12);
     game.buy(1, COW);
     assert_eq!(game.mobs(MobKind::Cow).len(), 1, "a cow called");
 
     // the forge to its top: the generator's stone turns to ore, mined and counted
-    game.give(1, coin, 8 + 20 + 40 + 70 - 8);
+    give(&mut game.world_map, 1, coin, 8 + 20 + 40 + 70 - 8);
     for _ in 0..4 {
         game.buy(1, FORGE);
     }
@@ -369,7 +352,7 @@ fn two_islands_mine_their_generator_trade_upgrade_build_and_the_richest_wins() {
     // Expansion widens the zone
     let far = IVec3::new(65, 70, 0);
     assert!(!game.world_map.players[&1].may_build_at(far));
-    game.give(1, coin, 15);
+    give(&mut game.world_map, 1, coin, 15);
     game.buy(1, EXPANSION);
     assert!(game.world_map.players[&1].may_build_at(far), "radius 14");
     assert!(
@@ -379,7 +362,7 @@ fn two_islands_mine_their_generator_trade_upgrade_build_and_the_richest_wins() {
 
     // the level: what is placed counts, the map's blocks broken take nothing
     let spot = home.floor().as_ivec3() + IVec3::new(1, 0, 0);
-    game.give(1, coin, 160);
+    give(&mut game.world_map, 1, coin, 160);
     game.buy(1, DIAMOND_BLOCK);
     game.buy(1, DIAMOND_BLOCK);
     assert_eq!(game.count(1, item("diamond_block")), 2, "from the showcase");
@@ -457,7 +440,7 @@ fn a_pair_shares_an_island_and_its_upgrades() {
     // Bob's Expansion is Ann's too, and the points of both count for their island
     let far = IVec3::new(65, 70, 0);
     game.stand(2, game.mark("shop0").as_vec3() + Vec3::new(2.5, 0.0, 0.5));
-    game.give(2, item("sky_coin"), 15);
+    give(&mut game.world_map, 2, item("sky_coin"), 15);
     game.buy(2, EXPANSION);
     assert!(game.world_map.players[&1].may_build_at(far));
     let spot = home.floor().as_ivec3() + IVec3::new(1, 0, 0);
@@ -465,7 +448,7 @@ fn a_pair_shares_an_island_and_its_upgrades() {
     game.place_block(2, spot + IVec3::Y, "iron_block");
 
     // the Fertile winds grow the island's rye and its saplings, worth nothing to the level
-    game.give(2, item("sky_coin"), 12 + 30);
+    give(&mut game.world_map, 2, item("sky_coin"), 12 + 30);
     game.buy(2, WINDS);
     game.buy(2, WINDS);
     assert_eq!(game.count(2, item("sky_coin")), 0, "Fertile winds I and II");
@@ -543,7 +526,7 @@ impl Game {
 /// items went.
 fn delivered(game: &mut Game, player: u64) -> (u32, &'static str, u32, (&'static str, u32)) {
     for &(_, name, count, _) in &FIRST_ORDERS {
-        game.give(player, item(name), count);
+        give(&mut game.world_map, player, item(name), count);
     }
     for &(id, ..) in &FIRST_ORDERS {
         game.buy(player, ORDER_OFFER + id);
@@ -568,30 +551,25 @@ fn challenges_orders_and_the_events_of_a_round() {
     let start = game.now;
     let home = game.on_mark("spawn0");
 
-    // the shop opens on its tab of the challenges
-    let farmers = game.mobs(MobKind::Farmer);
-    game.mods.use_mob(1, farmers[0], &mut game.world_map);
-    game.tick(1);
-
     // a delivery: 64 cobblestone for the Stonecutter, its reward given, once only
     game.at_counter(1, 0);
     let (coin, cobblestone) = (item("sky_coin"), item("cobblestone"));
-    game.give(1, cobblestone, 64);
+    give(&mut game.world_map, 1, cobblestone, 64);
     game.buy(1, STONECUTTER);
     assert_eq!(game.count(1, cobblestone), 0, "delivered");
     assert_eq!(game.count(1, coin), 8, "its reward");
-    game.give(1, cobblestone, 64);
+    give(&mut game.world_map, 1, cobblestone, 64);
     game.buy(1, STONECUTTER);
     assert_eq!(game.count(1, cobblestone), 64, "done once per island");
     // the Artisan stays locked while four Novice are not done
-    game.give(1, item("iron_ingot"), 8);
+    give(&mut game.world_map, 1, item("iron_ingot"), 8);
     game.buy(1, SMITH);
     assert_eq!(game.count(1, item("iron_ingot")), 8, "locked");
 
     // milestones reach themselves: a furnace placed, Forge I bought, and the level 1 they make
     let spot = home.floor().as_ivec3() + IVec3::new(1, 0, 0);
     game.place_block(1, spot, "furnace");
-    game.give(1, item("rye"), 16);
+    give(&mut game.world_map, 1, item("rye"), 16);
     game.buy(1, FARMER);
     assert_eq!(game.count(1, item("carrot")), 4, "the Farmer's carrots");
     game.buy(1, FORGE);
@@ -622,7 +600,7 @@ fn challenges_orders_and_the_events_of_a_round() {
     // the first order, posted at 1:20 of a short round: Bob's island first, Ann's second
     game.tick_to(start, 79);
     game.at_counter(2, 1);
-    game.give(2, item("oak_log"), 4);
+    give(&mut game.world_map, 2, item("oak_log"), 4);
     game.buy(2, ORDER_OFFER + 2);
     assert_eq!(game.count(2, item("oak_log")), 4, "no order yet");
     game.tick_to(start, 82);
@@ -640,7 +618,7 @@ fn challenges_orders_and_the_events_of_a_round() {
         "no reward for the second"
     );
     // taken twice, it is closed: Bob cannot deliver again
-    game.give(2, item(name), count);
+    give(&mut game.world_map, 2, item(name), count);
     for &(id, ..) in &FIRST_ORDERS {
         game.buy(2, ORDER_OFFER + id);
     }
@@ -661,7 +639,7 @@ fn challenges_orders_and_the_events_of_a_round() {
 
     // the travelling merchant at 5:00, for 90 s: an iron pickaxe, Forge II at half price
     game.tick_to(start, 290);
-    game.give(1, coin, 20);
+    give(&mut game.world_map, 1, coin, 20);
     game.at_counter(1, 0);
     game.buy(1, IRON_PICKAXE);
     assert_eq!(game.count(1, coin), 20, "not there yet");

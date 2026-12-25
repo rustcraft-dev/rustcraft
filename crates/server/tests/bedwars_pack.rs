@@ -170,22 +170,6 @@ impl Game {
         self.world_map.players[&player].inventory.total_of(item)
     }
 
-    fn give(&mut self, player: u64, item: ItemId, nb: u32) {
-        let stack = ItemStack {
-            item_id: item,
-            item_type: item.get_default_type(),
-            nb,
-        };
-        let left = self
-            .world_map
-            .players
-            .get_mut(&player)
-            .unwrap()
-            .inventory
-            .add_item_to_inventory(stack);
-        assert_eq!(left, 0, "room in the inventory");
-    }
-
     fn mobs(&self, kind: MobKind) -> Vec<(MobId, Vec3)> {
         self.world_map
             .mobs
@@ -401,7 +385,7 @@ fn a_duel_buys_bridges_breaks_a_bed_and_ends_with_a_final_kill() {
 
     // buying: wool of its colour, a stone sword in place of the wooden one, bronze armour worn
     let iron = item("iron_ingot");
-    game.give(1, iron, 40);
+    give(&mut game.world_map, 1, iron, 40);
     game.buy(1, WOOL);
     assert_eq!(game.count(1, item("orange_wool")), 16);
     assert_eq!(game.count(1, iron), 36);
@@ -417,7 +401,7 @@ fn a_duel_buys_bridges_breaks_a_bed_and_ends_with_a_final_kill() {
     assert_eq!(game.count(1, item("wooden_pickaxe")), 0);
     assert_eq!(game.count(1, iron), 2);
     // too far from a shopkeeper: likewise
-    game.give(1, iron, 10);
+    give(&mut game.world_map, 1, iron, 10);
     game.stand(1, Vec3::new(0.5, 65.0, 0.5));
     game.buy(1, PICKAXE);
     assert_eq!(game.count(1, item("wooden_pickaxe")), 0);
@@ -477,7 +461,7 @@ fn a_duel_buys_bridges_breaks_a_bed_and_ends_with_a_final_kill() {
     assert_eq!(game.block(bed0), Some(block("orange_bedroll")));
 
     // while his bed stands, Bob killed comes back, his iron to Ann
-    game.give(2, iron, 5);
+    give(&mut game.world_map, 2, iron, 5);
     let before = game.count(1, iron);
     game.kill(2, DamageSource::Player(1));
     assert_eq!(game.feet(2), GALLERY);
@@ -655,12 +639,12 @@ fn four_play_two_against_two_with_upgrades_traps_and_throws() {
 
     // a team upgrade, bought by one, for both
     let diamond = item("diamond");
-    game.give(1, diamond, 4);
+    give(&mut game.world_map, 1, diamond, 4);
     game.buy(1, SHARPNESS);
     assert_eq!(game.count(1, diamond), 0, "Sharpness bought");
 
     // a trap: the next comes cheaper once the first sprang
-    game.give(3, diamond, 3);
+    give(&mut game.world_map, 3, diamond, 3);
     game.buy(3, ALARM);
     assert_eq!(game.count(3, diamond), 2);
     game.stand(1, east + Vec3::new(-5.0, 0.0, 0.0));
@@ -673,7 +657,7 @@ fn four_play_two_against_two_with_upgrades_traps_and_throws() {
     let wall = west.floor().as_ivec3() + IVec3::new(3, 1, 0);
     game.place_block(1, wall, "orange_wool");
     let fireball = item("fireball");
-    game.give(1, fireball, 1);
+    give(&mut game.world_map, 1, fireball, 1);
     game.use_item(1, fireball, None);
     game.fly(10);
     assert_eq!(game.block(wall), None, "blown up");
@@ -686,7 +670,7 @@ fn four_play_two_against_two_with_upgrades_traps_and_throws() {
     // a bridge egg lays a path of wool toward the middle
     game.stand(1, west);
     let egg = item("bridge_egg");
-    game.give(1, egg, 1);
+    give(&mut game.world_map, 1, egg, 1);
     game.use_item(1, egg, None);
     game.tick(20);
     let path = west.floor().as_ivec3() + IVec3::new(13, -1, 0);
@@ -774,7 +758,7 @@ fn two_keepers_a_base_the_forge_shared_and_the_round_told_as_hypixel_tells_it() 
     // the item shop no longer sells the upgrades: before its counter, nothing is bought
     let diamond = item("diamond");
     let iron = item("iron_ingot");
-    game.give(1, diamond, 4);
+    give(&mut game.world_map, 1, diamond, 4);
     let at_shop = game.on_mark("shop0") - 2.0 * Vec3::Z;
     game.stand(1, at_shop);
     game.buy(1, SHARPNESS);
@@ -782,7 +766,7 @@ fn two_keepers_a_base_the_forge_shared_and_the_round_told_as_hypixel_tells_it() 
     // the keeper of the upgrades does, and sells no item
     let at_upgrades = upgrades + 2.0 * Vec3::Z;
     game.stand(1, at_upgrades);
-    game.give(1, iron, 4);
+    give(&mut game.world_map, 1, iron, 4);
     game.buy(1, WOOL);
     assert_eq!(game.count(1, item("orange_wool")), 0, "no wool here");
     game.buy(1, SHARPNESS);
@@ -804,8 +788,8 @@ fn two_keepers_a_base_the_forge_shared_and_the_round_told_as_hypixel_tells_it() 
     game.stand(2, forge + Vec3::new(0.0, 0.0, 1.0));
     game.tick(4);
     let (bob_iron, bob_gold) = (game.count(2, iron), game.count(2, item("gold_ingot")));
-    game.give(1, iron, 5);
-    game.give(1, item("gold_ingot"), 2);
+    give(&mut game.world_map, 1, iron, 5);
+    give(&mut game.world_map, 1, item("gold_ingot"), 2);
     game.tick(4);
     assert_eq!(game.count(2, iron), bob_iron + 5, "Bob's copy of the iron");
     assert_eq!(
@@ -817,7 +801,7 @@ fn two_keepers_a_base_the_forge_shared_and_the_round_told_as_hypixel_tells_it() 
     // off the pad, nothing
     game.stand(2, west);
     game.tick(2);
-    game.give(1, iron, 3);
+    give(&mut game.world_map, 1, iron, 3);
     game.tick(4);
     assert_eq!(game.count(2, iron), bob_iron + 5, "Bob off the pad");
     game.stand(1, west);
@@ -892,7 +876,7 @@ fn a_fireball_flies_as_a_projectile_and_bursts_on_the_wool_or_the_enemy_it_meets
     let wall = west.floor().as_ivec3() + IVec3::new(6, 1, 0);
     game.place_block(1, wall, "orange_wool");
     let fireball = item("fireball");
-    game.give(1, fireball, 2);
+    give(&mut game.world_map, 1, fireball, 2);
     game.use_item(1, fireball, None);
     let flying = game.mobs(MobKind::Fireball);
     assert_eq!(flying.len(), 1, "a projectile of the base game");
@@ -944,7 +928,7 @@ fn a_tnt_bought_lights_itself_breaks_what_was_placed_spares_the_enemy_bed_and_hu
 
     // bought for gold in the utility tab
     let (gold, tnt) = (item("gold_ingot"), item("tnt"));
-    game.give(1, gold, 4);
+    give(&mut game.world_map, 1, gold, 4);
     game.buy(1, TNT);
     assert_eq!(game.count(1, tnt), 1, "bought");
     assert_eq!(game.count(1, gold), 0);
@@ -1031,9 +1015,9 @@ fn the_spawn_shields_a_tower_rises_an_apple_heals_and_the_void_rises_to_the_end(
         item("gold_ingot"),
         item("crystal_shard"),
     );
-    game.give(1, iron, 24);
-    game.give(1, gold, 8);
-    game.give(1, crystal, 1);
+    give(&mut game.world_map, 1, iron, 24);
+    give(&mut game.world_map, 1, gold, 8);
+    give(&mut game.world_map, 1, crystal, 1);
     for ware in [KNOCKBACK_SWORD, GOLDEN_APPLE, LEAP, TOWER] {
         game.buy(1, ware);
     }
@@ -1157,7 +1141,7 @@ fn eight_play_one_a_team_on_the_glacier_each_at_its_base_of_its_colour() {
     // Garnet, the fifth, buys red wool, Pearl white
     let iron = item("iron_ingot");
     for (id, wool) in [(5, "red_wool"), (7, "wool")] {
-        game.give(id, iron, 4);
+        give(&mut game.world_map, id, iron, 4);
         game.buy(id, WOOL);
         assert_eq!(game.count(id, item(wool)), 16, "{id}'s {wool}");
     }
@@ -1210,7 +1194,7 @@ fn sixteen_play_four_a_team_on_the_four_bases_of_a_square() {
 
     // a team's upgrade is for its four
     let diamond = item("diamond");
-    game.give(5, diamond, 4);
+    give(&mut game.world_map, 5, diamond, 4);
     game.buy(5, SHARPNESS);
     assert_eq!(
         game.count(5, diamond),
@@ -1301,7 +1285,7 @@ fn a_defender_guards_its_base_a_bug_bites_milk_spares_a_trap_and_a_compact_tower
     // Ann and Bob hold the west, Cid and Dan the east
     let (west, east) = (game.on_mark("spawn0"), game.on_mark("spawn1"));
     let (iron, gold, diamond) = (item("iron_ingot"), item("gold_ingot"), item("diamond"));
-    game.give(1, iron, 120 + 24 + 24);
+    give(&mut game.world_map, 1, iron, 120 + 24 + 24);
     for ware in [DREAM_DEFENDER, BED_BUG, COMPACT_TOWER] {
         game.buy(1, ware);
     }
@@ -1368,10 +1352,10 @@ fn a_defender_guards_its_base_a_bug_bites_milk_spares_a_trap_and_a_compact_tower
 
     // the east sets a trap; Ann drinks a magic milk and comes in: it does not spring
     game.stand(3, east);
-    game.give(3, diamond, 3);
+    give(&mut game.world_map, 3, diamond, 3);
     game.buy(3, ALARM);
     assert_eq!(game.count(3, diamond), 2);
-    game.give(1, gold, 4);
+    give(&mut game.world_map, 1, gold, 4);
     game.buy(1, MAGIC_MILK);
     game.use_item(1, item("magic_milk"), None);
     game.tick(1);
@@ -1390,7 +1374,7 @@ fn a_defender_guards_its_base_a_bug_bites_milk_spares_a_trap_and_a_compact_tower
     game.stand(1, east + Vec3::new(-5.0, 0.0, 0.0));
     game.tick(25);
     game.stand(1, west);
-    game.give(3, diamond, 2);
+    give(&mut game.world_map, 3, diamond, 2);
     game.buy(3, ALARM);
     assert_eq!(
         game.count(3, diamond),
@@ -1449,7 +1433,7 @@ fn the_dragons_come_at_the_sudden_death_go_at_the_enemies_and_break_what_was_pla
     game.ready(&[1, 2]);
     let west = game.on_mark("spawn0");
     // Ann's team buys the Dragon Buff: one more dragon
-    game.give(1, item("diamond"), 5);
+    give(&mut game.world_map, 1, item("diamond"), 5);
     game.buy(1, DRAGON_BUFF);
     assert_eq!(game.count(1, item("diamond")), 0, "bought");
     let dragons = kind("bedwars_dragon");
@@ -1576,7 +1560,7 @@ fn a_player_edits_its_quick_buy_in_the_shop_and_with_qb() {
 
     // in the shop: the card of the editing, a ware picked (not bought), a slot clicked
     let iron = item("iron_ingot");
-    game.give(1, iron, 40);
+    give(&mut game.world_map, 1, iron, 40);
     game.buy(1, 1000);
     game.buy(1, 21);
     assert_eq!(game.count(1, iron), 40, "picked, not bought");

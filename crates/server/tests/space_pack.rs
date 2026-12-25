@@ -93,14 +93,7 @@ fn the_open_space_is_empty_but_for_the_ring_of_asteroids() {
     let solar = mods.solar().expect("the solar system of the pack");
     let belt = solar.belt.expect("the ring");
     let chunk_at = |at: Vec3| at.floor().as_ivec3().div_euclid(IVec3::splat(16));
-    let empty = |chunk: IVec3| {
-        let chunk = generator.generate_chunk(chunk);
-        (0..4096).all(|i| {
-            chunk
-                .get(IVec3::new(i / 256, i / 16 % 16, i % 16))
-                .is_none()
-        })
-    };
+    let empty = |chunk: IVec3| generator.generate_chunk(chunk).is_empty();
     // what the ships fly through without waiting for it holds nothing
     for k in 0..40 {
         let turn = bevy::math::Quat::from_rotation_z(k as f32 * 0.9);

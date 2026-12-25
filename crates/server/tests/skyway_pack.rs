@@ -11,8 +11,6 @@
 //! taken out of the world, and its zipline strung; the course laid stays the next round. Its mods are built by `just build-mods skyway`.
 
 use std::path::Path;
-use std::thread;
-use std::time::{Duration, Instant};
 
 use bevy::math::{IVec3, Vec3};
 use server::mods::{testing, Mods};
@@ -204,6 +202,15 @@ impl Game {
             self.elapsed += step;
         }
         assert!(self.mods.take_notices().is_empty(), "the pack still runs");
+    }
+
+    fn wait_hub(
+        &mut self,
+        transfers: &mut PendingTransfers,
+        what: &str,
+        done: impl Fn(&PendingTransfers) -> bool,
+    ) {
+        wait_hub(&mut self.mods, &mut self.world_map, transfers, what, done);
     }
 
     /// Puts the feet of `player` at `feet`, as if it moved there, for a tick.
@@ -535,13 +542,9 @@ fn a_round_of_the_skyway_with_its_kit_from_the_start_to_the_finish() {
     // her run goes to the hub as a ghost of the Skyway's course, never The Maze's
     let mut transfers = PendingTransfers::with_tokens();
     let saved = format!("PUT /v1/network/ghosts/skyway-00/{}", account(1));
-    let start = Instant::now();
-    while hub.requests(&saved).is_empty() {
-        game.mods
-            .network_answers(&mut game.world_map, &mut transfers);
-        assert!(start.elapsed() < WAIT_TIMEOUT, "never sent the ghost");
-        thread::sleep(Duration::from_millis(10));
-    }
+    game.wait_hub(&mut transfers, "sent the ghost", |_| {
+        !hub.requests(&saved).is_empty()
+    });
     let [upload] = &bodies(&hub, &saved)[..] else {
         panic!("the ghost once");
     };
@@ -574,19 +577,9 @@ fn a_round_of_the_skyway_with_its_kit_from_the_start_to_the_finish() {
 
     // The results for 15 s, then everyone goes back to the lobby; no second report
     game.tick(15 * 20, 1);
-    let start = Instant::now();
-    loop {
-        game.mods
-            .network_answers(&mut game.world_map, &mut transfers);
-        if transfers.pending().len() == 2 {
-            break;
-        }
-        assert!(
-            start.elapsed() < WAIT_TIMEOUT,
-            "never sent everyone to the lobby"
-        );
-        thread::sleep(Duration::from_millis(10));
-    }
+    game.wait_hub(&mut transfers, "sent everyone to the lobby", |transfers| {
+        transfers.pending().len() == 2
+    });
     let mut sent: Vec<u64> = transfers
         .pending()
         .iter()
@@ -675,13 +668,9 @@ fn another_course_lays_other_modules_with_their_zipline_and_the_same_kit() {
     game.put(1, points[4]);
     let mut transfers = PendingTransfers::with_tokens();
     let saved = format!("PUT /v1/network/ghosts/skyway-80/{}", account(1));
-    let start = Instant::now();
-    while hub.requests(&saved).is_empty() {
-        game.mods
-            .network_answers(&mut game.world_map, &mut transfers);
-        assert!(start.elapsed() < WAIT_TIMEOUT, "never sent the ghost");
-        thread::sleep(Duration::from_millis(10));
-    }
+    game.wait_hub(&mut transfers, "sent the ghost", |_| {
+        !hub.requests(&saved).is_empty()
+    });
 
     // A course an operator laid stays round after round
     game.tick(20, 1);
@@ -758,13 +747,9 @@ fn the_advanced_route_chosen_in_the_waiting_room_lends_each_stage_its_own_gear()
     assert_eq!(game.world_map.mod_spawns.get(&1), Some(&points[finish]));
     let mut transfers = PendingTransfers::with_tokens();
     let saved = format!("PUT /v1/network/ghosts/skyway-advanced/{}", account(1));
-    let start = Instant::now();
-    while hub.requests(&saved).is_empty() {
-        game.mods
-            .network_answers(&mut game.world_map, &mut transfers);
-        assert!(start.elapsed() < WAIT_TIMEOUT, "never sent the ghost");
-        thread::sleep(Duration::from_millis(10));
-    }
+    game.wait_hub(&mut transfers, "sent the ghost", |_| {
+        !hub.requests(&saved).is_empty()
+    });
     assert!(
         hub.requests(&format!("PUT /v1/network/ghosts/skyway-00/{}", account(1)))
             .is_empty(),
@@ -785,13 +770,9 @@ fn a_run_of_another_route_is_kept_though_slower_than_the_best_of_the_first() {
     };
     let wait_ghost = |game: &mut Game, course: &str| {
         let mut transfers = PendingTransfers::with_tokens();
-        let start = Instant::now();
-        while ghosts("PUT", course) == 0 {
-            game.mods
-                .network_answers(&mut game.world_map, &mut transfers);
-            assert!(start.elapsed() < WAIT_TIMEOUT, "never sent {course}");
-            thread::sleep(Duration::from_millis(10));
-        }
+        game.wait_hub(&mut transfers, &format!("sent {course}"), |_| {
+            ghosts("PUT", course) > 0
+        });
     };
     // a quick run of the classic route
     game.begin();
