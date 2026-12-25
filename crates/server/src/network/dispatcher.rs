@@ -360,6 +360,7 @@ pub fn register_systems(app: &mut App) {
                     // After every source of damage of the tick, the mobs' included
                     (
                         crate::spells::spells_system.in_set(FeatureSet::Spells),
+                        crate::spells::hexes_system,
                         drop_on_death_system,
                     )
                         .chain(),
@@ -1269,6 +1270,35 @@ mod tests {
             assert_eq!(waiting, usize::from(!runs), "{features:?}");
             assert_eq!(app.world().resource::<AfterSpells>().0, 1, "{features:?}");
         }
+    }
+
+    /// The bug caught: a creature an eruption set alight that burns for ever, unhurt, in a world
+    /// without magic.
+    #[test]
+    fn a_burning_creature_burns_out_in_a_world_without_magic() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut world_map = ServerWorldMap {
+            name: "w".into(),
+            ..default()
+        };
+        let mut cow = shared::world::ServerMob::new(shared::world::MobKind::Cow, Vec3::Y);
+        cow.hex.burning = 100;
+        world_map.mobs.insert(1, cow);
+        let mut app = server_app(tmp.path(), world_map, TICK);
+        let mut features = shared::ActiveFeatures::all_default();
+        features
+            .enabled_modules
+            .remove(shared::features::ids::MAGIC);
+        app.insert_resource(features);
+        crate::modules::build_official_modules(&mut app);
+        // the first update only starts the clock
+        app.update();
+        app.update();
+        drop(app.world_mut().remove_resource::<WorldWriter>());
+        let burning = app.world().resource::<ServerWorldMap>().mobs[&1]
+            .hex
+            .burning;
+        assert!(burning < 100);
     }
 
     /// A player who asks to join between two ticks is accepted at once, and a tick runs in the

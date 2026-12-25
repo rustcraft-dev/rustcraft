@@ -123,7 +123,7 @@ pub struct EruptionState {
 }
 
 impl EruptionState {
-    pub fn new(spec: &DisasterSpec, _world: &ChunkMap) -> Self {
+    pub fn new(spec: &DisasterSpec) -> Self {
         let cone = Cone::of(spec);
         let reach = cone.base_radius.ceil() as i32 + 2;
         let side = (2 * reach + 1) as usize;
@@ -1017,7 +1017,7 @@ mod tests {
         let spec = spec();
         let cone = Cone::of(&spec);
         let mut map = field(&spec);
-        let mut state = EruptionState::new(&spec, &map.chunks);
+        let mut state = EruptionState::new(&spec);
         let mut edits = EditStream::default();
         // columns of the flanks, off the crater the blast digs
         let columns: Vec<(i32, i32)> = (0..8)
@@ -1075,7 +1075,7 @@ mod tests {
     fn a_pyroclastic_flow_burns_who_stands_in_its_path_and_none_under_the_ground() {
         let spec = spec();
         let mut map = field(&spec);
-        let mut state = EruptionState::new(&spec, &map.chunks);
+        let mut state = EruptionState::new(&spec);
         let surge = state.surges[0];
         let at = state.vent_centre() + surge.direction * surge.reach * 0.6;
         let (outside, miner) = (1, 2);
@@ -1108,7 +1108,7 @@ mod tests {
     fn its_lava_crusts_into_basalt_and_all_of_it_cools_when_it_settles() {
         let spec = spec();
         let mut map = field(&spec);
-        let mut state = EruptionState::new(&spec, &map.chunks);
+        let mut state = EruptionState::new(&spec);
         let mut edits = EditStream::default();
         let peak = spec.phase_start(Phase::Peak);
         run(

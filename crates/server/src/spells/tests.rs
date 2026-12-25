@@ -61,7 +61,8 @@ fn cast(map: &mut ServerWorldMap, spell: Spell, grand: bool, target: Vec3) {
 fn run(map: &mut ServerWorldMap, ms: u64) {
     let rules = WorldRules::default();
     for _ in 0..ms / TICK_MS {
-        tick(map, &rules, false);
+        tick(map, &rules);
+        bodies::tick_hexes(map, false, &mut shared::dice::rng());
     }
 }
 
@@ -281,10 +282,10 @@ fn the_rain_puts_out_a_burning_creature_under_the_open_sky_and_not_under_a_roof(
     for id in [open, sheltered] {
         map.mobs.get_mut(&id).unwrap().hex.burning = 100;
     }
-    let rules = WorldRules::default();
-    tick(&mut map, &rules, false);
+    let mut rng = shared::dice::rng();
+    bodies::tick_hexes(&mut map, false, &mut rng);
     assert!(map.mobs[&open].hex.burning > 0, "it burns in fair weather");
-    tick(&mut map, &rules, true);
+    bodies::tick_hexes(&mut map, true, &mut rng);
     assert_eq!(map.mobs[&open].hex.burning, 0);
     assert!(map.mobs[&sheltered].hex.burning > 0);
 }

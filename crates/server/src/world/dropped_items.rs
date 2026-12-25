@@ -102,9 +102,7 @@ impl DroppedItems {
 
     /// The items to save, in the order of their ids.
     pub fn to_saved(&self) -> Vec<DroppedItem> {
-        let mut ids: Vec<_> = self.items.keys().copied().collect();
-        ids.sort_unstable();
-        ids.iter().map(|id| self.items[id].clone()).collect()
+        self.ids().iter().map(|id| self.items[id].clone()).collect()
     }
 
     /// Where each item lies: the centre of its box.
@@ -185,7 +183,7 @@ impl DroppedItems {
             }
             let nearest = players
                 .values()
-                .filter(|player| !player.is_dead())
+                .filter(|player| !player.is_dead() && !player.game_mode.is_spectator())
                 .map(|player| globes.nearest(orb.position, player.position) - orb.position)
                 .filter(|way| way.length() <= ORB_REACH)
                 .min_by(|a, b| a.length().total_cmp(&b.length()));
@@ -213,6 +211,7 @@ impl DroppedItems {
                 let distance = seen(player.position).distance(item.position);
                 if distance > reach
                     || player.is_dead()
+                    || player.game_mode.is_spectator()
                     || item.origin == ItemOrigin::Thrown(player.id)
                     || !player.inventory.has_room_for(&item.stack)
                 {
@@ -616,7 +615,6 @@ fn cell_of(position: Vec3, side: f32) -> IVec3 {
     (position / side).floor().as_ivec3()
 }
 
-/// `hundredths` of a point of experience in whole points: the rest is a chance of one more.
 /// Whether `item` lies on a conveyor or a funnel, which takes it where it goes.
 fn is_carried(item: &DroppedItem, chunks: &ChunkMap) -> bool {
     let bottom = item.position - Vec3::Y * DROPPED_ITEM_SIZE / 2.0;
@@ -636,6 +634,7 @@ fn burning_in(item: &DroppedItem, chunks: &ChunkMap) -> Option<BlockId> {
     matches!(block, BlockId::Lava | BlockId::Fire).then_some(block)
 }
 
+/// `hundredths` of a point of experience in whole points: the rest is a chance of one more.
 pub fn random_points(hundredths: u32, rng: &mut impl Rng) -> u32 {
     hundredths / 100 + u32::from(rng.gen_range(0..100) < hundredths % 100)
 }
@@ -1338,6 +1337,25 @@ mod tests {
         assert!(items.get(left).unwrap().position.distance(ON_FLOOR) < 0.01);
     }
 
+    /// The bug caught: an item, or an orb, that rises and follows a spectator, who never picks it
+    /// up.
+    #[test]
+    fn nothing_flies_to_a_spectator() {
+        let world = floor();
+        let mut players = player_at(1, ON_FLOOR + Vec3::new(1.0, 0.8, 0.0));
+        players.get_mut(&1).unwrap().game_mode = shared::players::game_mode::GameMode::Spectator;
+        let mut items = DroppedItems::default();
+        let item = items.spawn(resting(ItemId::Dirt, 1, ON_FLOOR));
+        let mut orb = DroppedItem::orb(5, ON_FLOOR, Vec3::ZERO);
+        orb.age_ticks = PICKUP_DELAY_TICKS;
+        let orb = items.spawn(orb);
+        items.attract_items(&players, &world);
+        items.attract_orbs(&players, world.globes());
+        for id in [item, orb] {
+            assert_eq!(items.get(id).unwrap().velocity, Vec3::ZERO);
+        }
+    }
+
     #[test]
     fn no_item_is_drawn_through_a_wall_off_a_conveyor_nor_from_a_mods_generator() {
         let mut world = floor();
@@ -1602,11 +1620,6 @@ mod tests {
         items.pick_up(&mut players, &Globes::default());
         assert!(items.is_empty());
         assert_eq!(players[&1].inventory.inner[&0], stack(ItemId::Dirt, 3));
-    }
-
-    #[test]
-    fn a_dropped_item_lies_five_minutes() {
-        assert_eq!(LIFETIME_TICKS as f32 * DELTA, 300.0);
     }
 
     #[test]

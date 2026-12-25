@@ -5,7 +5,7 @@
 //! The paper maps are kept in the folder `maps` of the world, one file each, written with the
 //! world (`save::queue_save`). The frames are kept with the signs, in `places.ron`.
 
-use std::collections::{hash_map::Entry, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use bevy::prelude::*;
@@ -82,6 +82,8 @@ impl PaperMaps {
             let Some(id) = id.filter(|_| path.extension().is_some_and(|ext| ext == "map")) else {
                 continue;
             };
+            // the items hold only the id: that of a map that cannot be read is not given again
+            self.next_id = self.next_id.max(id + 1);
             let map = std::fs::read(&path)
                 .map_err(|err| err.to_string())
                 .and_then(|bytes| {
@@ -91,7 +93,6 @@ impl PaperMaps {
                 Ok(map) => {
                     let map = with_blocks(&map, |block| blocks.read_block(block));
                     self.maps.insert(id, map);
-                    self.next_id = self.next_id.max(id + 1);
                 }
                 Err(err) => error!("Could not read the map {}: {err}", path.display()),
             }
@@ -401,23 +402,11 @@ pub fn cartography_system(
             .filter_map(map_id);
         let seen: HashSet<MapId> = held.chain(framed.iter().map(|&(_, id)| id)).collect();
         for map_id in seen {
-            let (Some(map), Some(&revision)) =
-                (maps.maps.get(&map_id), maps.revisions.get(&map_id))
-            else {
-                // a map read from the folder and not changed since: sent once
-                if let Some(map) = maps.maps.get(&map_id) {
-                    let sent = maps.sent.entry(id).or_default();
-                    if let Entry::Vacant(entry) = sent.entry(map_id) {
-                        entry.insert(0);
-                        let map = map.clone();
-                        server.send_game_message(
-                            id,
-                            ServerToClientMessage::PaperMap { id: map_id, map },
-                        );
-                    }
-                }
+            let Some(map) = maps.maps.get(&map_id) else {
                 continue;
             };
+            // none: read from the folder and not changed since
+            let revision = maps.revisions.get(&map_id).copied().unwrap_or(0);
             let sent = maps.sent.entry(id).or_default();
             if sent.get(&map_id) != Some(&revision) {
                 sent.insert(map_id, revision);
@@ -452,6 +441,18 @@ mod tests {
             Some(IVec2::new(128, 0))
         );
         assert_eq!(read.draw(PaperMap::new(IVec2::ZERO)), 2);
+    }
+
+    /// The bug caught: a map drawn over the file of one that could not be read, whose every copy
+    /// then showed another place.
+    #[test]
+    fn the_id_of_a_map_that_cannot_be_read_is_not_given_to_another() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join(MAPS_DIR)).unwrap();
+        std::fs::write(dir.path().join(MAPS_DIR).join("7.map"), b"").unwrap();
+        let mut maps = PaperMaps::default();
+        maps.load(Some(dir.path()), &SavedBlocks::default());
+        assert_ne!(maps.draw(PaperMap::new(IVec2::ZERO)), 7);
     }
 
     #[test]

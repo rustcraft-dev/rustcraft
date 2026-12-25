@@ -13,6 +13,7 @@ use shared::world::disasters::{tearing_speed, tornado, DisasterSpec};
 use shared::world::{BlockId, BlockTransparency, ChunkMap};
 
 use super::edits::{Edit, EditStream};
+use super::eruption::random_spin;
 
 /// The columns of the damage disk sampled each world tick.
 const SAMPLES: usize = 420;
@@ -31,26 +32,20 @@ pub fn natural_ground(id: BlockId) -> bool {
         id.name().unwrap_or_default(),
         "dirt"
             | "grass"
-            | "grass_block"
             | "sand"
             | "red_sand"
             | "gravel"
             | "stone"
-            | "deepslate"
             | "clay"
             | "sandstone"
             | "red_sandstone"
-            | "snow_block"
+            | "snow"
             | "podzol"
             | "mycelium"
             | "coarse_dirt"
             | "peat"
             | "mud"
             | "cobblestone"
-            | "andesite"
-            | "diorite"
-            | "granite"
-            | "tuff"
             | "calcite"
             | "basalt"
             | "volcanic_ash"
@@ -143,13 +138,7 @@ pub fn step(
         edits.push(pos, Edit::break_block(false).only_if(Some(id)));
         if launches.len() < room && rng.gen_bool(0.35) {
             *next_id += 1;
-            let spin = Vec3::new(
-                rng.gen_range(-1.0..1.0),
-                rng.gen_range(-1.0..1.0),
-                rng.gen_range(-1.0..1.0),
-            )
-            .normalize_or(Vec3::X)
-                * rng.gen_range(2.0..9.0);
+            let spin = random_spin(rng);
             launches.push(DebrisLaunch {
                 id: *next_id,
                 disaster: spec.id,
@@ -260,6 +249,14 @@ mod tests {
                     .count()
             })
             .collect()
+    }
+
+    /// The bug caught: the snow of the cold lands stripped by a tornado that leaves the earth
+    /// under it.
+    #[test]
+    fn snow_is_no_more_torn_off_the_ground_than_earth_is() {
+        let torn = torn_after_a_while(3, &[BlockId::Snow, BlockId::Dirt]);
+        assert_eq!(torn[0], torn[1]);
     }
 
     #[test]

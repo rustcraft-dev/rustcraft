@@ -200,12 +200,6 @@ impl TsunamiState {
         }
     }
 
-    /// The water, as last stepped.
-    #[cfg(test)]
-    pub fn water(&self) -> &ShallowWater {
-        &self.water
-    }
-
     /// What must change for it to be settled now: the sea it drained refilled to its level.
     pub fn leftovers(&self) -> Vec<Patch> {
         let sea_level = self.water.sea_level as i32;
@@ -693,7 +687,7 @@ mod tests {
         let peak = spec.phase_start(Phase::Peak);
         run(&mut state, &spec, &mut map, &mut edits, (0.0, peak));
         let reached =
-            (0..GRID * GRID).any(|cell| !state.water().sea[cell] && state.reached[cell] > 1.0);
+            (0..GRID * GRID).any(|cell| !state.water.sea[cell] && state.reached[cell] > 1.0);
         assert!(reached, "the wave never came ashore");
         assert!(planks(&map) < before, "the hut stands whole");
         let ground = (PLAIN..=110).all(|x| {

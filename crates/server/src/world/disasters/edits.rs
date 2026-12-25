@@ -50,13 +50,6 @@ impl Edit {
         }
     }
 
-    pub fn put_block(block: BlockData) -> Self {
-        Self {
-            to: Some(block),
-            ..Self::put(block.id)
-        }
-    }
-
     pub fn only_if(self, block: Option<BlockId>) -> Self {
         Self {
             only_if: Some(block),
@@ -118,18 +111,13 @@ impl EditStream {
     /// condition is read against what that one leaves: the edit is given up if it fails there
     /// (a fire or a bomb on a cell the growing cone is about to fill, which would have taken the
     /// cone's block and, the fire gone, left a hole in it), and laid without it if it holds.
-    pub fn push(&mut self, pos: IVec3, edit: Edit) {
+    pub fn push(&mut self, pos: IVec3, mut edit: Edit) {
         if let (Some(waiting), Some(expected)) = (self.pending.get(&pos), edit.only_if) {
             if waiting.only_if.is_none() {
                 if waiting.to.map(|block| block.id) != expected {
                     return;
                 }
-                let edit = Edit {
-                    only_if: None,
-                    ..edit
-                };
-                self.pending.insert(pos, edit);
-                return;
+                edit.only_if = None;
             }
         }
         self.pending.insert(pos, edit);
@@ -267,51 +255,33 @@ fn apply_edit(
             return Applied::Nothing;
         }
     }
+    if current == edit.to {
+        return Applied::Nothing;
+    }
+    if let Some(block) = current {
+        let contents = map.chunks.take_container(pos);
+        let furnace = map.chunks.take_furnace(pos);
+        if edit.drops || contents.is_some() || furnace.is_some() {
+            let broken = BrokenBlock {
+                position: pos,
+                block: block.id,
+                contents,
+                furnace,
+                harvested: edit.drops,
+            };
+            map.dropped_items.drop_block_items(&broken, rng);
+        }
+    }
     match edit.to {
         None => {
-            let Some(block) = current else {
-                return Applied::Nothing;
-            };
-            let contents = map.chunks.take_container(pos);
-            let furnace = map.chunks.take_furnace(pos);
             map.chunks.remove_block(pos);
-            if edit.drops || contents.is_some() || furnace.is_some() {
-                let broken = BrokenBlock {
-                    position: pos,
-                    block: block.id,
-                    contents,
-                    furnace,
-                    harvested: edit.drops,
-                };
-                map.dropped_items.drop_block_items(&broken, rng);
-            }
-            Applied::Broke
         }
-        Some(to) => {
-            if current == Some(to) {
-                return Applied::Nothing;
-            }
-            if let Some(block) = current {
-                let contents = map.chunks.take_container(pos);
-                let furnace = map.chunks.take_furnace(pos);
-                if contents.is_some() || furnace.is_some() {
-                    let broken = BrokenBlock {
-                        position: pos,
-                        block: block.id,
-                        contents,
-                        furnace,
-                        harvested: false,
-                    };
-                    map.dropped_items.drop_block_items(&broken, rng);
-                }
-            }
-            map.chunks.set_block(pos, to);
-            if current.is_some() {
-                Applied::Broke
-            } else {
-                Applied::Placed
-            }
-        }
+        Some(to) => map.chunks.set_block(pos, to),
+    }
+    if current.is_some() {
+        Applied::Broke
+    } else {
+        Applied::Placed
     }
 }
 

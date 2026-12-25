@@ -319,36 +319,34 @@ fn run_order(
                 DisasterKind::Tornado => {
                     let distance = distance.unwrap_or(140) as f32;
                     let at = request.feet.xz() + facing * distance;
+                    let column = at.floor().as_ivec2();
                     let ground = tornado::ground_height(
                         &map.chunks,
-                        at.x.floor() as i32,
-                        at.y.floor() as i32,
+                        column.x,
+                        column.y,
                         request.feet.y as i32,
                     )
                     .map_or(request.feet.y as i32, |y| y + 1);
                     // back toward the issuer, passing beside them
                     let swerve: f32 = rng.gen_range(-0.45..0.45);
-                    let back = -facing;
-                    let heading = Vec2::new(
-                        back.x * swerve.cos() - back.y * swerve.sin(),
-                        back.x * swerve.sin() + back.y * swerve.cos(),
-                    );
-                    Some((IVec3::new(at.x as i32, ground, at.y as i32), heading))
+                    let heading = Vec2::from_angle(swerve).rotate(-facing);
+                    Some((IVec3::new(column.x, ground, column.y), heading))
                 }
                 DisasterKind::Eruption => {
                     let distance = distance.unwrap_or(120) as f32;
                     let at = request.feet.xz() + facing * distance;
+                    let column = at.floor().as_ivec2();
                     // on the land, not on the trees
                     let feet = request.feet.y as i32;
                     let ground = eruption::terrain_top(
                         &map.chunks,
-                        at.x.floor() as i32,
-                        at.y.floor() as i32,
+                        column.x,
+                        column.y,
                         feet - 48,
                         feet + 48,
                     )
                     .map_or(feet, |(y, _)| y + 1);
-                    Some((IVec3::new(at.x as i32, ground, at.y as i32), -facing))
+                    Some((IVec3::new(column.x, ground, column.y), -facing))
                 }
                 DisasterKind::Tsunami => tsunami::place(
                     &map.chunks,
@@ -375,9 +373,9 @@ fn run_order(
             let state =
                 match kind {
                     DisasterKind::Tornado => KindState::Tornado(tornado::TornadoState::default()),
-                    DisasterKind::Eruption => KindState::Eruption(Box::new(
-                        eruption::EruptionState::new(&spec, &map.chunks),
-                    )),
+                    DisasterKind::Eruption => {
+                        KindState::Eruption(Box::new(eruption::EruptionState::new(&spec)))
+                    }
                     DisasterKind::Tsunami => KindState::Tsunami(Box::new(
                         tsunami::TsunamiState::new(&spec, &map.chunks, terrain),
                     )),
@@ -783,6 +781,55 @@ fn tell_players(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The bug caught: a disaster set a column beside the one whose ground was read, in the air or
+    /// in the rock by a cliff.
+    #[test]
+    fn a_disaster_starts_on_the_ground_of_its_own_column_at_the_foot_of_a_cliff() {
+        let mut map = ServerWorldMap {
+            chunks: ChunkMap::with_loaded_region(IVec3::new(-48, 0, -16), IVec3::new(15, 63, 15)),
+            ..Default::default()
+        };
+        // a cliff at x = -20: the land goes up to the west
+        let (low, high) = (10, 30);
+        let mut fill = |from: i32, to: i32, top: i32| {
+            map.chunks.fill_box(
+                IVec3::new(from, 0, -16),
+                IVec3::new(to, top, 15),
+                BlockId::Stone,
+            );
+        };
+        fill(-48, -21, high);
+        fill(-20, 15, low);
+        let mut rng = <rand::rngs::StdRng as rand::SeedableRng>::seed_from_u64(3);
+        let mut disasters = Disasters::default();
+        let mut server = RenetServer::new(shared::get_shared_renet_config());
+        for kind in [DisasterKind::Tornado, DisasterKind::Eruption] {
+            let request = Request {
+                author: 1,
+                order: Order::Start {
+                    kind,
+                    power: None,
+                    distance: Some(20),
+                    seconds_in: None,
+                },
+                feet: Vec3::new(-0.5, high as f32, 0.5),
+                facing: Vec3::NEG_X,
+            };
+            run_order(
+                &mut disasters,
+                &mut map,
+                &mut server,
+                request,
+                0,
+                None,
+                &mut rng,
+            );
+            let origin = disasters.running.last().expect("it started").spec.origin;
+            let ground = if origin.x < -20 { high } else { low };
+            assert_eq!(origin.y, ground + 1, "{kind:?} at {origin}");
+        }
+    }
 
     #[test]
     fn a_block_flying_when_its_disaster_ends_comes_down_on_the_ground_under_it() {

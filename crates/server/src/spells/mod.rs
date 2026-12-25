@@ -76,21 +76,24 @@ impl Spells {
 }
 
 /// Makes the spells of the tick happen: takes the casts of the inputs, tells the clients, and
-/// lets each spell strike when its time comes; holds and frees the hexed mobs; lifts the mobs in
-/// the updrafts; lets what the spells raised go when it is time; teaches the storm to those who
-/// trace under one.
-pub fn spells_system(
+/// lets each spell strike when its time comes; lifts the mobs in the updrafts; lets what the
+/// spells raised go when it is time; teaches the storm to those who trace under one.
+pub fn spells_system(mut world_map: ResMut<ServerWorldMap>, rules: Option<Res<WorldRules>>) {
+    let rules = crate::world::rules::rules_of(rules.as_deref());
+    tick(&mut world_map, &rules);
+}
+
+/// Holds and frees the hexed mobs, with magic on or not: an eruption sets them alight too.
+pub fn hexes_system(
     mut world_map: ResMut<ServerWorldMap>,
-    rules: Option<Res<WorldRules>>,
     weather: Res<crate::world::weather::ServerWeather>,
 ) {
-    let rules = crate::world::rules::rules_of(rules.as_deref());
     let raining = weather.kind != shared::world::WeatherKind::Clear;
-    tick(&mut world_map, &rules, raining);
+    bodies::tick_hexes(&mut world_map, raining, &mut shared::dice::rng());
 }
 
 /// One tick of `spells_system`.
-pub fn tick(map: &mut ServerWorldMap, rules: &WorldRules, raining: bool) {
+pub fn tick(map: &mut ServerWorldMap, rules: &WorldRules) {
     let mut rng = shared::dice::rng();
     map.spells.now_ms += TICK_MS;
     let casts = std::mem::take(&mut map.spells.cast);
@@ -105,7 +108,6 @@ pub fn tick(map: &mut ServerWorldMap, rules: &WorldRules, raining: bool) {
     for (_, effect) in due {
         effects::strike(map, rules, effect, &mut rng);
     }
-    bodies::tick_hexes(map, raining, &mut rng);
     lift_mobs(map);
     conjured::expire(map, &mut rng);
     learn_storms(map, &mut rng);
