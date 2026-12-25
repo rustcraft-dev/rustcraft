@@ -735,6 +735,9 @@ pub struct SignalSim {
     /// The panels of the hangar doors looked at in this tick, with whether each received the
     /// signal then: another panel of a door already moved is not flooded again.
     doors: HashMap<IVec3, bool>,
+    /// The blocks not evaluated, as what they read may lie in a chunk not loaded yet, by that
+    /// chunk: they keep their state until it loads.
+    waiting: HashMap<IVec3, BTreeSet<[i32; 3]>>,
     /// The most updates of a tick.
     pub max_updates: usize,
     /// How many there were in the last tick.
@@ -753,10 +756,28 @@ impl Default for SignalSim {
             sensors: BTreeSet::new(),
             plates: BTreeMap::new(),
             doors: HashMap::new(),
+            waiting: HashMap::new(),
             max_updates: MAX_SIGNAL_UPDATES,
             updates: 0,
         }
     }
+}
+
+/// The first chunk not loaded, if any, among those within the cells `block` at `pos` reads: two
+/// steps around it, or the line of rails a powered rail takes the signal from.
+fn unloaded_near(world: &ChunkMap, pos: IVec3, block: &BlockData) -> Option<IVec3> {
+    let far = IVec3::splat(if block.id == BlockId::PoweredRail {
+        super::rails::POWER_REACH as i32 + 2
+    } else {
+        2
+    });
+    let low = global_block_to_chunk_pos(&(pos - far));
+    let high = global_block_to_chunk_pos(&(pos + far));
+    (low.x..=high.x)
+        .flat_map(|x| (low.y..=high.y).map(move |y| (x, y)))
+        .flat_map(|(x, y)| (low.z..=high.z).map(move |z| IVec3::new(x, y, z)))
+        .find(|&chunk| !world.is_chunk_loaded(chunk))
+        .map(|chunk| world.globes().chunk(chunk))
 }
 
 /// The steps to the cells within two steps of a block, itself included, in a fixed order: those
@@ -812,8 +833,12 @@ impl SignalSim {
     }
 
     /// The chunk at `chunk_pos` was loaded: its blocks of the signal are evaluated, its sensors
-    /// and its pressed plates followed, and its pressed buttons spring back in time.
+    /// and its pressed plates followed, and its pressed buttons spring back in time. So are the
+    /// blocks beside it that waited for it.
     pub fn load_chunk(&mut self, world: &ChunkMap, chunk_pos: IVec3) {
+        for pos in self.waiting.remove(&chunk_pos).unwrap_or_default() {
+            self.enqueue(IVec3::from_array(pos));
+        }
         let Some(chunk) = world.chunk(chunk_pos) else {
             return;
         };
@@ -975,6 +1000,13 @@ impl SignalSim {
         let Some(block) = world.get_block(pos).copied() else {
             return;
         };
+        if let Some(chunk) = unloaded_near(world, pos, &block) {
+            self.waiting
+                .entry(chunk)
+                .or_default()
+                .insert(pos.to_array());
+            return;
+        }
         if block.id.form().is_some_and(Form::opens) {
             self.open_or_shut(world, pos, block);
             return;
@@ -1526,6 +1558,114 @@ mod tests {
         run(&mut world, &mut sim, 1);
         assert!((1..=20).all(|x| level(&world, IVec3::new(x, 1, 0)) == 0));
         assert_eq!(sim.queued(), 0);
+    }
+
+    /// Loads the chunks of `built` into a new world in the order `chunks`, one a tick, as they
+    /// come back around a player, and says what the signal did meanwhile.
+    fn come_back(built: &ChunkMap, chunks: &[IVec3]) -> (ChunkMap, SignalEffects) {
+        let mut world = ChunkMap::default();
+        let mut sim = SignalSim::default();
+        let mut all = SignalEffects::default();
+        for &chunk in chunks {
+            world.insert_chunk(chunk, built.chunk(chunk).unwrap().clone());
+            sim.load_chunk(&world, chunk);
+            all.broken.extend(run(&mut world, &mut sim, 1).broken);
+        }
+        all.broken.extend(run(&mut world, &mut sim, 60).broken);
+        (world, all)
+    }
+
+    /// The chunks of `built`, from one end along x to the other, and back.
+    fn both_ways(built: &ChunkMap) -> [Vec<IVec3>; 2] {
+        let mut chunks: Vec<IVec3> = built.chunk_positions().collect();
+        chunks.sort_by_key(|chunk| chunk.to_array());
+        let back = chunks.iter().rev().copied().collect();
+        [chunks, back]
+    }
+
+    #[test]
+    fn a_block_keeps_its_support_in_a_chunk_that_loads_after_its_own() {
+        let mut built = ChunkMap::with_loaded_region(IVec3::splat(-32), IVec3::splat(31));
+        // each kind over the border of the chunk its support is in, and a lever on a wall in the
+        // chunk beside it
+        let kinds = BlockId::ENGINE
+            .into_iter()
+            .filter(|id| id.signal_kind().is_some_and(SignalKind::needs_support));
+        let mut fixed = Vec::new();
+        for (rank, id) in kinds.enumerate() {
+            let at = IVec3::new(-14 + 2 * rank as i32, 0, 0);
+            let fixed_block = block(id, FRONT, 0);
+            let holder = at + support(&fixed_block).unwrap();
+            built.set_block(holder, BlockData::new(BlockId::Stone, FRONT));
+            built.set_block(at, fixed_block);
+            fixed.push((at, id));
+        }
+        let wall = IVec3::new(15, 8, 4);
+        let lever = block(BlockId::Lever, BlockDirection::Left, state::ON_WALL);
+        built.set_block(wall, BlockData::new(BlockId::Stone, FRONT));
+        built.set_block(wall + IVec3::X, lever);
+        assert_eq!(support(&lever), Some(IVec3::NEG_X));
+        fixed.push((wall + IVec3::X, BlockId::Lever));
+        for order in both_ways(&built) {
+            let (world, effects) = come_back(&built, &order);
+            assert_eq!(effects.broken, []);
+            for &(at, kind) in &fixed {
+                // the item, as some change with the power they get
+                let item = |id: BlockId| id.signal().and_then(|signal| signal.item);
+                assert_eq!(id(&world, at).and_then(item), item(kind), "at {at}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_block_whose_support_is_gone_from_the_chunk_that_loads_falls() {
+        let mut built = ChunkMap::with_loaded_region(IVec3::splat(-32), IVec3::splat(31));
+        let wire = IVec3::new(4, 0, 4);
+        built.set_block(wire, block(BlockId::CopperWire, FRONT, 0));
+        for order in both_ways(&built) {
+            let (world, effects) = come_back(&built, &order);
+            assert_eq!(effects.broken, [(wire, BlockId::CopperWire)]);
+            assert_eq!(id(&world, wire), None);
+        }
+    }
+
+    #[test]
+    fn a_circuit_over_a_chunk_border_is_as_it_was_whatever_chunk_loads_first() {
+        // a lever that is on in one chunk, its wire then a line of powered rails in the next
+        // two, and a lamp at the end of another wire
+        let (mut built, mut sim) = lever_and_wires(15, false);
+        let along = crate::world::rails::RailShape::EastWest.level();
+        for x in 16..24 {
+            let rail = block(BlockId::PoweredRail, FRONT, along);
+            put(&mut built, &mut sim, IVec3::new(x, 1, 0), rail);
+        }
+        for x in 13..18 {
+            let wire = block(BlockId::CopperWire, FRONT, 0);
+            put(&mut built, &mut sim, IVec3::new(x, 1, 2), wire);
+        }
+        let near = IVec3::new(12, 1, 2);
+        put(&mut built, &mut sim, near, block(BlockId::Lever, FRONT, 1));
+        let lamp = IVec3::new(18, 1, 2);
+        put(
+            &mut built,
+            &mut sim,
+            lamp,
+            block(BlockId::SignalLamp, FRONT, 0),
+        );
+        let on = block(BlockId::Lever, FRONT, state::ON);
+        put(&mut built, &mut sim, IVec3::new(0, 1, 0), on);
+        run(&mut built, &mut sim, 10);
+        assert_eq!(id(&built, lamp), Some(BlockId::LitSignalLamp));
+        assert_ne!(level(&built, IVec3::new(23, 1, 0)), along);
+        for order in both_ways(&built) {
+            let (world, _) = come_back(&built, &order);
+            for x in 0..24 {
+                for z in [0, 2] {
+                    let at = IVec3::new(x, 1, z);
+                    assert_eq!(world.get_block(at), built.get_block(at), "at {at}");
+                }
+            }
+        }
     }
 
     #[test]

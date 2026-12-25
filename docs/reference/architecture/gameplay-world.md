@@ -416,7 +416,8 @@ changed in the tick (by a player, a fire, a flow) wakes the blocks the signal ac
 steps of it (`notify`), a chest whose contents changed the gauges beside it; a chunk loaded has all
 its blocks of the signal evaluated again (`ChunkMap::take_loaded_chunks`), its pressed buttons
 spring back in time and its sensors are followed, so the state of a world loaded is recomputed
-deterministically. Each tick runs, in order, the plates (pressed by the feet of the players, the
+deterministically. A block that reads into a chunk not loaded yet (its support, its power, the
+line of a powered rail) keeps its state and waits for that chunk (`SignalSim::waiting`). Each tick runs, in order, the plates (pressed by the feet of the players, the
 mobs and the dropped items, let go 10 ticks after), the sensors every second (the daylight, 0 at
 night, 15 at midday, of the cell under the open sky; inverted, 15 minus it), the actions whose tick
 came (a relay's output after its delay of 2 to 8 ticks, a button let go, a ram pushing or drawing
