@@ -89,10 +89,6 @@ fn vec3([x, y, z]: [f32; 3]) -> Vec3 {
     Vec3 { x, y, z }
 }
 
-fn distance(a: Vec3, b: Vec3) -> f32 {
-    ((a.x - b.x).powi(2) + (a.y - b.y).powi(2) + (a.z - b.z).powi(2)).sqrt()
-}
-
 /// The accessories lent for the match.
 fn loadout() -> Vec<ItemId> {
     common::LOADOUT.map(item).to_vec()
@@ -159,7 +155,7 @@ impl Room {
             .enumerate()
             .filter(|(_, f)| f.side != side && f.until.is_none() && ctx.is_alive(f.player))
             .filter_map(|(i, f)| Some((i, ctx.host.position(f.player)?)))
-            .min_by(|a, b| distance(a.1, at).total_cmp(&distance(b.1, at)))
+            .min_by(|a, b| bot_ai::distance(a.1, at).total_cmp(&bot_ai::distance(b.1, at)))
     }
 
     /// The player `index` was hit, by `by` if the game knows: it is frozen, and the other side
@@ -375,7 +371,7 @@ impl Room {
         // whom it strikes at hand, else whom it shoots, kept while it draws
         let near = at
             .and_then(|at| self.nearest_foe(ctx, fighter.side, at))
-            .filter(|&(_, p)| at.is_some_and(|at| distance(at, p) <= MELEE_REACH))
+            .filter(|&(_, p)| at.is_some_and(|at| bot_ai::distance(at, p) <= MELEE_REACH))
             .filter(|&(k, _)| bot_ai::may_engage(ctx, bot, self.fighters[k].player));
         let kept = mind.target.filter(|_| seen.is_some());
         let foe = near.or_else(|| {
@@ -404,7 +400,7 @@ impl Room {
         });
         let orders = match (self.step, fighter.until, at, foe) {
             (Step::Play, None, Some(at), Some((k, p))) => {
-                if distance(at, p) <= MELEE_REACH {
+                if bot_ai::distance(at, p) <= MELEE_REACH {
                     Orders {
                         attack: Some(self.fighters[k].player),
                         look_at: Some(p),

@@ -144,25 +144,6 @@ pub enum Cell {
     Floor,
 }
 
-impl Cell {
-    /// The name of its block in the content; none for air.
-    pub fn block(self) -> Option<&'static str> {
-        Some(match self {
-            Cell::Air => return None,
-            Cell::Panel => PANEL_BLOCK,
-            Cell::Side(side) => SIDE_BLOCKS[side % 2],
-            Cell::Seam => SEAM_BLOCK,
-            Cell::Frame => FRAME_BLOCK,
-            Cell::Lamp => LAMP_BLOCK,
-            Cell::Glass => GLASS_BLOCK,
-            Cell::Crate => CRATE_BLOCK,
-            Cell::Plate => PLATE_BLOCK,
-            Cell::Core => CORE_BLOCK,
-            Cell::Floor => FLOOR_BLOCK,
-        })
-    }
-}
-
 /// A box of cells, both corners included.
 type Box3 = ([i32; 3], [i32; 3]);
 
