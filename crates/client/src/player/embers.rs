@@ -79,8 +79,7 @@ fn assets(
         .0
         .get_or_insert_with(|| {
             let glowing = |color: Color| StandardMaterial {
-                base_color: color,
-                emissive: color.to_linear() * 3.0,
+                base_color: Color::from(color.to_linear() * 3.0),
                 unlit: true,
                 ..default()
             };
@@ -103,14 +102,8 @@ pub fn throw_wing_embers(
     players: Query<(&Player, &Transform, Option<&Worn>)>,
     mut seen: Local<HashMap<PlayerId, Seen>>,
     mut embers: ResMut<Embers>,
-    (meshes, materials): (
-        Option<ResMut<Assets<Mesh>>>,
-        Option<ResMut<Assets<StandardMaterial>>>,
-    ),
+    (mut meshes, mut materials): (ResMut<Assets<Mesh>>, ResMut<Assets<StandardMaterial>>),
 ) {
-    let (Some(mut meshes), Some(mut materials)) = (meshes, materials) else {
-        return;
-    };
     let (mesh, ember, gold, storm, veil) = assets(&mut embers, &mut meshes, &mut materials);
     let mut rng = rand::thread_rng();
     seen.retain(|id, _| players.iter().any(|(player, ..)| player.id == *id));
@@ -212,14 +205,8 @@ pub fn show_thermals(
     world_map: Res<ClientWorldMap>,
     mut since: Local<f32>,
     mut embers: ResMut<Embers>,
-    (meshes, materials): (
-        Option<ResMut<Assets<Mesh>>>,
-        Option<ResMut<Assets<StandardMaterial>>>,
-    ),
+    (mut meshes, mut materials): (ResMut<Assets<Mesh>>, ResMut<Assets<StandardMaterial>>),
 ) {
-    let (Some(mut meshes), Some(mut materials)) = (meshes, materials) else {
-        return;
-    };
     let Ok(player) = player.single() else {
         return;
     };

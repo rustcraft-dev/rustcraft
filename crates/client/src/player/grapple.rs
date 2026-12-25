@@ -267,15 +267,12 @@ pub fn draw_chains(
     >,
     mut seen: Local<HashMap<PlayerId, Seen>>,
     mut chain_assets: ResMut<ChainAssets>,
-    (meshes, materials, mut sounds): (
-        Option<ResMut<Assets<Mesh>>>,
-        Option<ResMut<Assets<StandardMaterial>>>,
+    (mut meshes, mut materials, mut sounds): (
+        ResMut<Assets<Mesh>>,
+        ResMut<Assets<StandardMaterial>>,
         MessageWriter<PlaySound>,
     ),
 ) {
-    let (Some(mut meshes), Some(mut materials)) = (meshes, materials) else {
-        return;
-    };
     let now = time.elapsed_secs();
     let camera = camera.single().ok().map(|camera| view_mode.look(camera));
     seen.retain(|id, _| players.iter().any(|(_, player, ..)| player.id == *id));

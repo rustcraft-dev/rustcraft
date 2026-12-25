@@ -39,8 +39,6 @@ use rustcraft_protocol::cosmetics::cosmetic_of;
 
 /// The size of the name, the level and the title: the pixel font is crisp at multiples of 8.
 const PLATE_FONT_SIZE: f32 = 16.0;
-/// Where a plate waits, above the origin, until `player_labels_system` places it.
-const LABEL_START_POSITION: Vec3 = Vec3::new(0.0, 5.0, 0.0);
 /// How far above the head the tip of the tick is, in blocks.
 const ABOVE_HEAD: f32 = 0.35;
 /// Within this many blocks a plate shows all it has; within `MID_REACH` the name and the level;
@@ -320,7 +318,6 @@ pub fn spawn_plate(
             Pickable::IGNORE,
             // hidden until `player_labels_system` places it: unplaced, it sits in the top-left corner
             Visibility::Hidden,
-            Transform::from_translation(LABEL_START_POSITION),
             DespawnOnExit(GameState::Game),
         ))
         .add_children(&children)
@@ -750,7 +747,6 @@ mod tests {
         }
     }
 
-    /// The farther, the less a plate shows, and nothing beyond `FAR_REACH`.
     #[test]
     fn a_plate_shows_less_the_farther_it_is() {
         assert_eq!(tier(at(3.0)).tier, Tier::Near);
@@ -783,7 +779,6 @@ mod tests {
         assert_eq!(aimed(AIMED_REACH + 1.0).tier, Tier::Hidden);
     }
 
-    /// Behind a block a plate fades, and a player sneaking behind one has none.
     #[test]
     fn a_wall_fades_a_plate_and_hides_a_sneaking_player() {
         let behind = tier(Sight {
@@ -805,7 +800,6 @@ mod tests {
         assert_eq!(hidden.tier, Tier::Hidden);
     }
 
-    /// A player of the other team behind a block has no plate; one of the same team keeps it.
     #[test]
     fn a_wall_hides_the_other_team() {
         let behind = |side| {

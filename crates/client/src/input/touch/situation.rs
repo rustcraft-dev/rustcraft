@@ -9,12 +9,13 @@ use shared::players::{
     blocks::aim, hunger::EAT_MS, inventory::OFFHAND_SLOT, melee, Player, ViewMode,
 };
 use shared::vehicles::{aboard, flight};
-use shared::world::{aabb_ray_hit, CombatStyle, ItemId, MobKind, BREAK_PROGRESS_FULL};
+use shared::world::{aim_ray, CombatStyle, ItemId, MobKind, BREAK_PROGRESS_FULL};
 
 use super::ActiveInput;
 use crate::camera::staging::{Spectating, SpectatorCamera, WatchMode};
 use crate::camera::CameraController;
 use crate::mob::Mob;
+use crate::player::distance_to;
 use crate::player::hand::power;
 use crate::player::CurrentPlayerMarker;
 use crate::ui::hud::hotbar::Hotbar;
@@ -190,15 +191,9 @@ impl Eyes<'_, '_> {
         };
         let view_mode = *self.view_mode;
         let look = view_mode.look(camera);
-        let eye = match view_mode {
-            ViewMode::FirstPerson => look.translation,
-            ViewMode::ThirdPerson | ViewMode::ThirdPersonFront => at,
-        };
-        let (origin, direction) = (eye, look.forward().as_vec3());
-        let distance = |hitbox: &Aabb3d| {
-            aabb_ray_hit(hitbox, &origin, &direction, &direction.recip())
-                .map(|(hit, _)| hit.distance(origin))
-        };
+        let (eye, _) = aim_ray(&look, &at, view_mode);
+        let ray = Ray3d::new(eye, look.forward());
+        let distance = |hitbox: &Aabb3d| distance_to(ray, hitbox);
         let block = aim(&self.world.blocks, &look, &at, view_mode, main);
         let broken = block
             .as_ref()

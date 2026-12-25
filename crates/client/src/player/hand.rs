@@ -102,7 +102,7 @@ pub enum Grip {
 
 /// An entity that draws an item in a hand as its child (`HeldItemMesh`): in the right hand of
 /// a model, or in the view model.
-#[derive(Component, Debug)]
+#[derive(Component, Debug, PartialEq)]
 pub struct ItemHolder {
     pub grip: Grip,
     /// The item to draw, if any: `draw_held_items` follows it.
@@ -122,6 +122,17 @@ impl ItemHolder {
             draw: None,
             enchanted: false,
         }
+    }
+
+    /// Has `holder` draw `wanted`, marked changed only when it drew something else.
+    pub fn hold(holder: &mut Mut<Self>, wanted: Option<ItemId>, draw: Option<u8>, enchanted: bool) {
+        let grip = holder.grip;
+        holder.set_if_neq(Self {
+            grip,
+            wanted,
+            draw,
+            enchanted,
+        });
     }
 }
 
@@ -666,18 +677,13 @@ pub fn hold_items_in_hands(
     mut holders: Query<&mut ItemHolder, Without<super::off_hand::OffHandHolder>>,
 ) {
     for (player, held, player_children) in &players {
-        let wanted = (
-            held.item(),
-            draw_stage_of(player, held.item()),
-            held.0.is_some_and(|held| held.enchanted),
-        );
+        let draw = draw_stage_of(player, held.item());
+        let enchanted = held.0.is_some_and(|held| held.enchanted);
         for child in player_children {
             for descendant in children.iter_descendants(*child) {
                 if let Ok(mut holder) = holders.get_mut(descendant) {
-                    if holder.grip == Grip::ThirdPerson
-                        && (holder.wanted, holder.draw, holder.enchanted) != wanted
-                    {
-                        (holder.wanted, holder.draw, holder.enchanted) = wanted;
+                    if holder.grip == Grip::ThirdPerson {
+                        ItemHolder::hold(&mut holder, held.item(), draw, enchanted);
                     }
                 }
             }
@@ -713,6 +719,20 @@ pub fn spawn_view_model(
         &skin,
         &layers,
     );
+    let root = (ViewModel, view_model_transform(lowering(1.0)));
+    hang_view_model(&mut commands, camera, layers, root, (ViewModelArm, arm), ());
+}
+
+/// Hangs a view model from `camera`, drawn on `layers`: its frame, and in it its `root`, hidden,
+/// with its `arm` and the holder of its item, which has `holder` beside.
+pub fn hang_view_model(
+    commands: &mut Commands,
+    camera: Entity,
+    layers: RenderLayers,
+    root: impl Bundle,
+    arm: impl Bundle,
+    holder: impl Bundle,
+) {
     let frame = commands
         .spawn((
             ViewModelFrame,
@@ -725,19 +745,19 @@ pub fn spawn_view_model(
     commands.entity(frame).with_children(|frame| {
         frame
             .spawn((
-                ViewModel,
+                root,
                 HandMotion::default(),
-                view_model_transform(lowering(1.0)),
                 Visibility::Hidden,
                 layers.clone(),
             ))
             .with_children(|root| {
-                root.spawn((ViewModelArm, arm));
+                root.spawn(arm);
                 root.spawn((
                     ItemHolder::new(Grip::FirstPerson),
+                    holder,
                     Transform::default(),
                     Visibility::default(),
-                    layers.clone(),
+                    layers,
                 ));
             });
     });
@@ -887,10 +907,7 @@ pub fn move_the_hand(
         let shield = raised_shield_holder(*transform, motion.shield);
         let mut holders = holders.iter_many_mut(children).matched();
         while let Some((mut holder, mut placed)) = holders.fetch_next() {
-            let wanted = (motion.shown, draw, motion.enchanted);
-            if (holder.wanted, holder.draw, holder.enchanted) != wanted {
-                (holder.wanted, holder.draw, holder.enchanted) = wanted;
-            }
+            ItemHolder::hold(&mut holder, motion.shown, draw, motion.enchanted);
             placed.set_if_neq(shield);
         }
     }

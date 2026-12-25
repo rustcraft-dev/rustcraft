@@ -133,7 +133,7 @@ pub fn turn_bodies_to_their_gravity(
     for (player, remote, mut transform, mut turn) in &mut players {
         let gravity = match remote {
             Some(remote) => match remote.shown() {
-                Some(shown) => shown.gravity,
+                Some(shown) => shown.pose.gravity,
                 None => continue,
             },
             None => player.gravity,
@@ -179,9 +179,9 @@ pub fn fov_system(
     (zoom, settings, wobble, spell, world): (
         Res<Zoom>,
         Res<ViewSettings>,
-        Option<Res<crate::scenery::veil::FovWobble>>,
-        Option<Res<crate::spells::SpellFov>>,
-        Option<Res<crate::world::ClientWorldMap>>,
+        Res<crate::scenery::veil::FovWobble>,
+        Res<crate::spells::SpellFov>,
+        Res<crate::world::ClientWorldMap>,
     ),
     player: Query<&Player, With<CurrentPlayerMarker>>,
     mut projections: Query<&mut Projection, With<CameraController>>,
@@ -200,16 +200,13 @@ pub fn fov_system(
     } else {
         1.0
     };
-    // The veil of a portal's film swells and shrinks it a little (`scenery::veil`)
-    let wobble = wobble.map_or(1.0, |wobble| wobble.0);
-    // and a spell cast kicks it (`crate::spells::kick_fov`)
-    let spell = spell.map_or(1.0, |spell| spell.0);
-    let piloting = world
-        .is_some_and(|world| shared::vehicles::aboard::helm_of(player, &world.blocks).is_some());
+    let piloting = shared::vehicles::aboard::helm_of(player, &world.blocks).is_some();
     // A photo camera at the eye sees through its lens, whatever the body does
     let target = match zoom.lens {
         Some(lens) => lens,
-        None => settings.view_fov_radians(piloting) * scale * zoom.scale() * wobble * spell,
+        // The veil of a portal's film swells and shrinks it a little (`scenery::veil`), and a
+        // spell cast kicks it (`crate::spells::kick_fov`)
+        None => settings.view_fov_radians(piloting) * scale * zoom.scale() * wobble.0 * spell.0,
     };
     let t = easing(time.delta_secs());
     for mut projection in &mut projections {

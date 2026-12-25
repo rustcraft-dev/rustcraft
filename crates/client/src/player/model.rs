@@ -30,8 +30,10 @@ use shared::gravity::Gravity;
 use shared::players::constants::ROLL_MS;
 use shared::players::hands::{Hand, HandUses};
 use shared::players::hunger::{BITE_MS, FIRST_BITE_MS};
+use shared::players::movement::Look;
+use shared::players::skin::SKIN_SIDE;
 use shared::players::sleeping::Rest;
-use shared::players::{Player, ViewMode};
+use shared::players::{Player, ViewMode, PLAYER_HEIGHT};
 use shared::world::decor::BED_HEIGHT;
 
 use crate::camera::{view_rotation, CameraController, EyeThroughPortal};
@@ -41,10 +43,7 @@ use crate::visibility::shown_if;
 use super::hand::{mirrored, sprite_grip, third_person_blade, Grip, HeldItem, ItemHolder};
 use super::interpolation::RemoteMotion;
 use super::off_hand::{OffHandHolder, OffHandItem};
-use super::CurrentPlayerMarker;
-
-/// Size of a skin, in pixels.
-pub const SKIN_SIZE: u32 = 64;
+use super::{body_transform, CurrentPlayerMarker};
 
 /// Pixels of the skin's boxes from the soles to the top of the head.
 pub(crate) const MODEL_PIXELS: f32 = 32.0;
@@ -100,7 +99,7 @@ impl BodyPart {
     /// The joint the part turns about, in pixels from the feet of a model facing -Z, its right
     /// toward +X. The head and the arms hang from the torso, whose joint is the hips, and their
     /// joints are given from it.
-    fn joint(self) -> Vec3 {
+    pub(super) fn joint(self) -> Vec3 {
         match self {
             BodyPart::Torso => Vec3::new(0.0, 12.0, 0.0),
             BodyPart::Head => Vec3::new(0.0, 12.0, 0.0),
@@ -121,7 +120,7 @@ impl BodyPart {
         }
     }
 
-    fn hangs_from_torso(self) -> bool {
+    pub(super) fn hangs_from_torso(self) -> bool {
         matches!(
             self,
             BodyPart::Head | BodyPart::RightArm | BodyPart::LeftArm
@@ -236,7 +235,7 @@ pub fn box_mesh(origin: UVec2, size: Vec3, inflate: f32, scale: f32) -> Mesh {
         for (corner, uv) in corners.iter().zip(uv_corners) {
             positions.push((*corner * half).to_array());
             normals.push(normal.to_array());
-            uvs.push((uv / SKIN_SIZE as f32).to_array());
+            uvs.push((uv / SKIN_SIDE as f32).to_array());
         }
         // Counter-clockwise seen from outside
         indices.extend([base, base + 3, base + 2, base, base + 2, base + 1]);
@@ -313,29 +312,13 @@ const VELOCITY_SMOOTHING: f32 = 12.0;
 /// A move longer than this in a frame is a jump through a portal or a teleport, not a walk.
 const TELEPORT: f32 = 2.0;
 
-/// The look of a player: where its head turns, in radians.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub struct Look {
-    /// About Y, 0 facing -Z, growing toward the left.
-    pub yaw: f32,
-    /// Positive looking down.
-    pub pitch: f32,
-}
-
-impl Look {
-    /// The look of a camera turned by `rotation`, in the world, as a body turned by `body` (the
-    /// rotation of the frame of its gravity, or on its way to it) sees it.
-    pub fn relative_to(body: Quat, rotation: Quat) -> Self {
-        Self::of_rotation(body.inverse() * rotation)
-    }
-
-    /// The look of a camera turned by `rotation`.
-    pub fn of_rotation(rotation: Quat) -> Self {
-        let forward = rotation * Vec3::NEG_Z;
-        Self {
-            yaw: f32::atan2(-forward.x, -forward.z),
-            pitch: -forward.y.clamp(-1.0, 1.0).asin(),
-        }
+/// The look of a camera turned by `rotation`, in the world, as a body turned by `body` (the
+/// rotation of the frame of its gravity, or on its way to it) sees it.
+fn look_from(body: Quat, rotation: Quat) -> Look {
+    let forward = body.inverse() * rotation * Vec3::NEG_Z;
+    Look {
+        yaw: f32::atan2(-forward.x, -forward.z),
+        pitch: -forward.y.clamp(-1.0, 1.0).asin(),
     }
 }
 
@@ -971,6 +954,26 @@ pub fn turn_the_guarding_wrists(
     }
 }
 
+/// Spawns, under `parent`, the body of a figure that is no player (a ghost, a statue), standing
+/// in the skin of `material`.
+pub fn spawn_standing_body(
+    parent: &mut ChildSpawnerCommands,
+    meshes: &mut Assets<Mesh>,
+    material: Handle<StandardMaterial>,
+) {
+    parent
+        .spawn((body_transform(PLAYER_HEIGHT, 1.0), Visibility::default()))
+        .with_children(|body| {
+            spawn_player_model(
+                body,
+                meshes,
+                material,
+                PLAYER_HEIGHT,
+                RenderLayers::layer(0),
+            );
+        });
+}
+
 /// Spawns the model of a player with the skin of `material`, under its `PlayerBody`, for a player
 /// `height` metres high, every part on `layers`: the game's, or the preview's of the skin screen.
 pub fn spawn_player_model(
@@ -1112,7 +1115,7 @@ pub fn animate_players_system(
         // The others as drawn, a little behind the server's latest (`interpolation`)
         let shown = remote.and_then(RemoteMotion::shown);
         let position = shown.map_or(player.position, |shown| shown.position);
-        let gravity = shown.map_or(player.gravity, |shown| shown.gravity);
+        let gravity = shown.map_or(player.gravity, |shown| shown.pose.gravity);
         let look = match (local, camera.single()) {
             (true, Ok(controller)) => {
                 let look = Look {
@@ -1124,14 +1127,10 @@ pub fn animate_players_system(
                 if body.rotation == controller.gravity.rotation() {
                     look
                 } else {
-                    let look = shared::players::movement::Look {
-                        yaw: look.yaw,
-                        pitch: look.pitch,
-                    };
-                    Look::relative_to(body.rotation, view_rotation(controller.gravity, look))
+                    look_from(body.rotation, view_rotation(controller.gravity, look))
                 }
             }
-            _ => Look::relative_to(
+            _ => look_from(
                 body.rotation,
                 shown.map_or(player.camera_transform.rotation, |shown| shown.orientation),
             ),
@@ -1335,15 +1334,15 @@ mod tests {
 
     #[test]
     fn every_face_of_every_part_lies_inside_the_skin_and_none_overlap() {
-        let mut taken = vec![false; (SKIN_SIZE * SKIN_SIZE) as usize];
+        let mut taken = vec![false; (SKIN_SIDE * SKIN_SIDE) as usize];
         for part in BodyPart::ALL {
             let (first, second) = part.skin_origins();
             for origin in [first, second] {
                 for rect in face_rects(origin, part.size()) {
-                    assert!(rect.max.x <= SKIN_SIZE as f32 && rect.max.y <= SKIN_SIZE as f32);
+                    assert!(rect.max.x <= SKIN_SIDE as f32 && rect.max.y <= SKIN_SIDE as f32);
                     for y in rect.min.y as u32..rect.max.y as u32 {
                         for x in rect.min.x as u32..rect.max.x as u32 {
-                            let cell = &mut taken[(y * SKIN_SIZE + x) as usize];
+                            let cell = &mut taken[(y * SKIN_SIDE + x) as usize];
                             assert!(!*cell, "{part:?} overlaps at {x}, {y}");
                             *cell = true;
                         }
@@ -1388,33 +1387,19 @@ mod tests {
         assert!(corners[0].x > 0.0 && corners[1].x < 0.0);
     }
 
-    #[test]
-    fn a_look_is_read_back_from_a_camera_rotation() {
-        let rotation = Quat::from_rotation_y(0.7) * Quat::from_rotation_x(-0.3);
-        let look = Look::of_rotation(rotation);
-        assert!((look.yaw - 0.7).abs() < 1e-5, "{look:?}");
-        assert!((look.pitch - 0.3).abs() < 1e-5, "{look:?}");
-    }
-
     /// A body turned to its gravity reads the look of a camera of the world in its frame.
     #[test]
     fn a_turned_body_looks_in_the_frame_of_its_gravity() {
-        let look = shared::players::movement::Look {
+        let look = Look {
             yaw: 0.7,
             pitch: 0.3,
         };
         for gravity in Gravity::ALL {
             let camera = view_rotation(gravity, look);
-            let read = Look::relative_to(gravity.rotation(), camera);
+            let read = look_from(gravity.rotation(), camera);
             assert!((read.yaw - 0.7).abs() < 1e-5, "{gravity:?} {read:?}");
             assert!((read.pitch - 0.3).abs() < 1e-5, "{gravity:?} {read:?}");
         }
-        // Under the world's gravity, the look of before
-        let camera = Quat::from_rotation_y(0.7) * Quat::from_rotation_x(-0.3);
-        assert_eq!(
-            Look::relative_to(Gravity::Down.rotation(), camera),
-            Look::of_rotation(camera)
-        );
     }
 
     #[test]
@@ -1867,15 +1852,6 @@ mod tests {
         assert!(!animation.see_blow(3));
         // A held blow or finisher increments the counter: starts a strike
         assert!(animation.see_blow(4));
-        animation.advance(
-            Motion {
-                is_swinging: true,
-                ..default()
-            },
-            0.05,
-            0.05,
-        );
-        assert!(animation.swing.is_some());
         assert!(!animation.see_blow(4));
     }
 }

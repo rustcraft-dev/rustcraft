@@ -145,10 +145,7 @@ pub fn show_the_hands_of_the_tape(
         *place = hand.place;
         let mut holders = holders.iter_many_mut(children).matched();
         while let Some((mut holder, mut grip)) = holders.fetch_next() {
-            let wanted = (motion.shown, hand.draw, motion.enchanted);
-            if (holder.wanted, holder.draw, holder.enchanted) != wanted {
-                (holder.wanted, holder.draw, holder.enchanted) = wanted;
-            }
+            ItemHolder::hold(&mut holder, motion.shown, hand.draw, motion.enchanted);
             grip.set_if_neq(hand.grip);
         }
     }

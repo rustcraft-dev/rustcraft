@@ -272,12 +272,7 @@ fn fold<T: Copy + Eq + Hash + Send + Sync + 'static>(
     latched: &mut ButtonInput<T>,
     now: &ButtonInput<T>,
 ) {
-    let held: Vec<T> = now
-        .get_pressed()
-        .chain(now.get_just_pressed())
-        .copied()
-        .collect();
-    for button in held {
+    for &button in now.get_pressed().chain(now.get_just_pressed()) {
         let pressed = latched.just_pressed(button) || now.just_pressed(button);
         latched.press(button);
         if !pressed {

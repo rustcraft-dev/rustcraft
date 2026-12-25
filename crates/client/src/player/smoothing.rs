@@ -90,11 +90,7 @@ pub struct DrawnVisualError {
 pub fn draw_the_visual_error(
     time: Res<Time>,
     mut drawn: ResMut<DrawnVisualError>,
-    (away, clock, mut step_back): (
-        Option<Res<CameraAway>>,
-        Option<Res<SimClock>>,
-        Option<ResMut<StepBack>>,
-    ),
+    (away, clock, mut step_back): (Res<CameraAway>, Res<SimClock>, ResMut<StepBack>),
     mut player: Query<
         (Entity, &Player, &mut VisualErrorOffset, &mut Transform),
         With<CurrentPlayerMarker>,
@@ -107,22 +103,16 @@ pub fn draw_the_visual_error(
     let epoch = player.teleport_epoch;
     if drawn.epoch.replace(epoch).is_some_and(|last| last != epoch) {
         offset.0 = Vec3::ZERO;
-        if let Some(step_back) = step_back.as_deref_mut() {
-            step_back.0 = Vec3::ZERO;
-        }
+        step_back.0 = Vec3::ZERO;
     }
     offset.decay(time.delta_secs());
-    let along = match (step_back.as_deref(), clock) {
-        (Some(step_back), Some(clock)) => step_back.drawn_at(clock.alpha()),
-        _ => Vec3::ZERO,
-    };
-    let shift = offset.0 + along;
+    let shift = offset.0 + step_back.drawn_at(clock.alpha());
     if shift == Vec3::ZERO {
         return;
     }
     transform.translation += shift;
     drawn.body = Some((entity, shift));
-    if away.is_some_and(|away| away.0) {
+    if away.0 {
         return;
     }
     if let Ok((camera, mut transform)) = camera.single_mut() {
@@ -313,6 +303,9 @@ mod tests {
         let mut app = App::new();
         app.init_resource::<Time>()
             .init_resource::<DrawnVisualError>()
+            .init_resource::<CameraAway>()
+            .init_resource::<SimClock>()
+            .init_resource::<StepBack>()
             .add_systems(First, give_the_visual_error_back)
             .add_systems(PostUpdate, draw_the_visual_error);
         let player = Player::new(1, "me".into(), Vec3::ZERO, Transform::default());

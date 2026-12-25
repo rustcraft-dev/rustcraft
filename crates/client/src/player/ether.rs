@@ -90,8 +90,7 @@ fn looks(
                 ghost: materials.add(glow(ETHER, 0.55)),
                 light: materials.add(glow(PALE, 0.35)),
                 spark: materials.add(StandardMaterial {
-                    base_color: SPARK,
-                    emissive: LinearRgba::from(SPARK) * 3.0,
+                    base_color: Color::from(LinearRgba::from(SPARK) * 3.0),
                     unlit: true,
                     ..default()
                 }),
@@ -201,15 +200,12 @@ pub fn show_blinks(
     players: Query<&Player>,
     mut seen: Local<HashMap<PlayerId, Seen>>,
     mut ether_looks: ResMut<EtherLooks>,
-    (meshes, materials, mut sounds): (
-        Option<ResMut<Assets<Mesh>>>,
-        Option<ResMut<Assets<StandardMaterial>>>,
+    (mut meshes, mut materials, mut sounds): (
+        ResMut<Assets<Mesh>>,
+        ResMut<Assets<StandardMaterial>>,
         MessageWriter<PlaySound>,
     ),
 ) {
-    let (Some(mut meshes), Some(mut materials)) = (meshes, materials) else {
-        return;
-    };
     seen.retain(|id, _| players.iter().any(|player| player.id == *id));
     for player in &players {
         let ether = &player.footwork.ether;
@@ -251,15 +247,12 @@ pub fn draw_columns(
     mut lights: Query<(&mut Transform, &mut Visibility), With<ColumnLight>>,
     mut heard: Local<HashSet<(PlayerId, u64)>>,
     mut ether_looks: ResMut<EtherLooks>,
-    (meshes, materials, mut sounds): (
-        Option<ResMut<Assets<Mesh>>>,
-        Option<ResMut<Assets<StandardMaterial>>>,
+    (mut meshes, mut materials, mut sounds): (
+        ResMut<Assets<Mesh>>,
+        ResMut<Assets<StandardMaterial>>,
         MessageWriter<PlaySound>,
     ),
 ) {
-    let (Some(mut meshes), Some(mut materials)) = (meshes, materials) else {
-        return;
-    };
     let columns: Vec<EtherColumn> = world_map.blocks.ether_columns().iter().copied().collect();
     heard.retain(|key| columns.iter().any(|c| (c.caster, c.cast_ms) == *key));
     if columns.is_empty() && lights.is_empty() {
@@ -327,15 +320,12 @@ pub fn show_fading_slabs(
     mut changes: MessageReader<BlockChanged>,
     mut last_heard: Local<Option<f32>>,
     mut ether_looks: ResMut<EtherLooks>,
-    (meshes, materials, mut sounds): (
-        Option<ResMut<Assets<Mesh>>>,
-        Option<ResMut<Assets<StandardMaterial>>>,
+    (mut meshes, mut materials, mut sounds): (
+        ResMut<Assets<Mesh>>,
+        ResMut<Assets<StandardMaterial>>,
         MessageWriter<PlaySound>,
     ),
 ) {
-    let (Some(mut meshes), Some(mut materials)) = (meshes, materials) else {
-        return;
-    };
     let now = time.elapsed_secs();
     let mut rng = rand::thread_rng();
     for change in changes.read() {

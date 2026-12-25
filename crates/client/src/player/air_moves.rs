@@ -121,8 +121,7 @@ fn assets(
     air.0
         .get_or_insert_with(|| {
             let glowing = |color: Color| StandardMaterial {
-                base_color: color,
-                emissive: color.to_linear() * 3.0,
+                base_color: Color::from(color.to_linear() * 3.0),
                 unlit: true,
                 ..default()
             };
@@ -155,14 +154,8 @@ pub fn show_air_moves(
     mut seen: Local<HashMap<PlayerId, Seen>>,
     mut air: ResMut<AirAssets>,
     mut sounds: MessageWriter<PlaySound>,
-    (meshes, materials): (
-        Option<ResMut<Assets<Mesh>>>,
-        Option<ResMut<Assets<StandardMaterial>>>,
-    ),
+    (mut meshes, mut materials): (ResMut<Assets<Mesh>>, ResMut<Assets<StandardMaterial>>),
 ) {
-    let (Some(mut meshes), Some(mut materials)) = (meshes, materials) else {
-        return;
-    };
     let Looks {
         mesh,
         wind,

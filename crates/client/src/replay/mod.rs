@@ -814,7 +814,6 @@ fn shown(own: &OwnSeen) -> Shown {
     Shown {
         position: own.position,
         orientation: own.look,
-        gravity: own.motion.pose.gravity,
         pose: own.motion.pose,
     }
 }

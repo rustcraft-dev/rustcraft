@@ -11,12 +11,13 @@ use bevy::shape::{Aabb3d, BoundingVolume};
 use shared::messages::InteractMark;
 use shared::players::blocks::INTERACTION_DISTANCE;
 use shared::players::{melee, ViewMode};
-use shared::world::{aabb_ray_hit, raycast, MobId};
+use shared::world::{aim_ray, raycast, MobId};
 
 use super::{color_of, Scenery};
 use crate::camera::CameraController;
 use crate::i18n::{tr, tr_lang};
 use crate::mob::Mob;
+use crate::player::distance_to;
 use crate::player::CurrentPlayerMarker;
 use crate::state::{GameSet, GameState};
 use crate::ui::hud::{InventoryRoot, UIMode};
@@ -241,26 +242,19 @@ pub fn aim_marks(
         }
         let (player, camera) = (player.single().ok()?, camera.single().ok()?);
         let look = view_mode.look(camera);
-        let eye = match *view_mode {
-            ViewMode::FirstPerson => look.translation,
-            ViewMode::ThirdPerson | ViewMode::ThirdPersonFront => player.translation,
-        };
-        let direction = look.forward().as_vec3();
-        let distance = |hitbox: &Aabb3d| {
-            aabb_ray_hit(hitbox, &eye, &direction, &direction.recip())
-                .map(|(hit, _)| hit.distance(eye))
-        };
+        let (eye, _) = aim_ray(&look, &player.translation, *view_mode);
+        let ray = Ray3d::new(eye, look.forward());
         let block = raycast::raycast(&world_map.blocks, &look, &player.translation, *view_mode);
         let block_distance = block
             .as_ref()
-            .and_then(|hit| distance(&hit.bbox))
+            .and_then(|hit| distance_to(ray, &hit.bbox))
             .unwrap_or(f32::INFINITY);
         let mob = scenery
             .mobs
             .iter()
             .filter_map(|(&id, mark)| {
                 let hitbox = target_box(MarkTarget::Mob(id), &mobs, &entities)?;
-                let hit = distance(&hitbox)?;
+                let hit = distance_to(ray, &hitbox)?;
                 (hit <= melee::reach(None) && hit < block_distance).then_some((hit, id, mark))
             })
             .min_by(|a, b| a.0.total_cmp(&b.0));

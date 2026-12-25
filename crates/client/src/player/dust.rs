@@ -40,14 +40,8 @@ pub fn kick_up_dust(
     players: Query<(&Player, &Transform)>,
     mut seen: Local<HashMap<PlayerId, Seen>>,
     mut dust: ResMut<Dust>,
-    (meshes, materials): (
-        Option<ResMut<Assets<Mesh>>>,
-        Option<ResMut<Assets<StandardMaterial>>>,
-    ),
+    (mut meshes, mut materials): (ResMut<Assets<Mesh>>, ResMut<Assets<StandardMaterial>>),
 ) {
-    let (Some(mut meshes), Some(mut materials)) = (meshes, materials) else {
-        return;
-    };
     let mesh = dust
         .mesh
         .get_or_insert_with(|| meshes.add(Cuboid::from_length(1.0)))

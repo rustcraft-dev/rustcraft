@@ -70,8 +70,7 @@ impl MoteAssets {
             .or_insert_with(|| {
                 let glow = crate::scenery::color_of(rgb);
                 materials.add(StandardMaterial {
-                    base_color: glow,
-                    emissive: glow.to_linear() * 2.0,
+                    base_color: Color::from(glow.to_linear() * 2.0),
                     unlit: true,
                     ..default()
                 })
@@ -253,11 +252,6 @@ pub fn aura_motes(
         .collect()
 }
 
-/// The cosmetic a player wears of a kind, from its look.
-fn worn(id: Option<&String>) -> Option<&'static Cosmetic> {
-    cosmetic_of(id?)
-}
-
 /// Where each player was when its trail last left a mote, and when its aura last rose.
 #[derive(Default)]
 pub struct Worn {
@@ -297,7 +291,7 @@ pub fn draw_player_cosmetics(
         let Some(look) = looks.0.get(&player.id) else {
             continue;
         };
-        if let Some(trail) = worn(look.trail.as_ref()) {
+        if let Some(trail) = look.trail.as_deref().and_then(cosmetic_of) {
             let from = state.trail_from.entry(player.id).or_insert(feet);
             let moved = from.distance(feet);
             if moved > TELEPORT {
@@ -309,7 +303,7 @@ pub fn draw_player_cosmetics(
                 }
             }
         }
-        if let Some(aura) = worn(look.aura.as_ref()) {
+        if let Some(aura) = look.aura.as_deref().and_then(cosmetic_of) {
             let won = flare
                 && winners
                     .as_ref()

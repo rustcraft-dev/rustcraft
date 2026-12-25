@@ -419,7 +419,6 @@ pub fn player_movement_system(
             own.camera = player.camera_transform;
         }
     }
-    frame_inputs.0.predicted = own.predicted;
     frame_inputs.0.inventory_actions.clear();
 
     player_transform.translation = player.position;

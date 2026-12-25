@@ -12,7 +12,7 @@ use bevy::camera::visibility::RenderLayers;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use shared::messages::PlayerId;
-use shared::players::armour::{Armour, ArmourMaterial, ArmourPiece, WornArmour};
+use shared::players::armour::{ArmourMaterial, ArmourPiece, WornArmour};
 use shared::players::wings::WingKind;
 use shared::players::{Inventory, Player};
 use shared::world::ItemId;
@@ -251,14 +251,11 @@ pub fn dress_models(
                 materials.add(plain(CAPE_COLLAR)),
             )
         });
-        let worn: Vec<(ItemId, Armour)> = worn
+        let clothes: Vec<_> = worn
             .armour
             .0
             .iter()
             .filter_map(|item| Some(((*item)?, item.as_ref()?.armour()?)))
-            .collect();
-        let clothes: Vec<_> = worn
-            .into_iter()
             .map(|(item, armour)| {
                 let texture = assets.load(layer_path(item, armour.material));
                 (armour, materials.add(skin_material(texture)))

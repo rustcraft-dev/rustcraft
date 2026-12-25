@@ -38,6 +38,7 @@ use crate::input::keyboard::is_action_just_pressed;
 use crate::mob::strikes::PlayerStruckSeen;
 use crate::replay::view::ReplayEyes;
 use crate::state::KeyMap;
+use crate::ui::hud::UIMode;
 use crate::visibility::shown_if;
 
 /// How long a stretch the tape keeps, and plays back, in seconds.
@@ -168,6 +169,10 @@ fn frame_of(player: &Player, at: Vec3, gear: GhostGear) -> GhostFrame {
         (player.is_flying, GhostFrame::FLYING),
         (player.is_swimming, GhostFrame::SWIMMING),
         (player.fencing.guard_ms > 0, GhostFrame::GUARDING),
+        (
+            player.riding.is_some() || player.sitting.is_some(),
+            GhostFrame::RIDING,
+        ),
     ] {
         if on {
             pose |= bit;
@@ -218,7 +223,7 @@ pub fn roll_the_killcam(
     mut ghosts: MessageWriter<GhostUpdate>,
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
-    key_map: Res<KeyMap>,
+    (key_map, ui_mode): (Res<KeyMap>, Res<UIMode>),
     mut was_dead: Local<bool>,
     replays: Option<Res<crate::replay::Replays>>,
     me: Query<&Player, With<CurrentPlayerMarker>>,
@@ -233,17 +238,14 @@ pub fn roll_the_killcam(
     let Ok(me) = me.single() else {
         return;
     };
-    let ours = |shot: &Shot| {
-        shot.view
-            .as_ref()
-            .is_some_and(|view| view.caption.key == CAPTION)
-    };
     // The replay of a round shows its deaths itself, and its players are not those of now
     let replayed = replays.is_some_and(|replays| replays.plays());
     if let Some(playing) = killcam.playing.as_mut() {
-        if shot.plays() && ours(&shot) && me.is_dead() && !replayed {
-            if mouse.just_pressed(MouseButton::Left)
-                || is_action_just_pressed(GameAction::Jump, &keys, &key_map)
+        if shot.plays() && is_killcam(&shot) && me.is_dead() && !replayed {
+            // A key typed in the chat, a click in it, is not for the killcam
+            if *ui_mode != UIMode::Typing
+                && (mouse.just_pressed(MouseButton::Left)
+                    || is_action_just_pressed(GameAction::Jump, &keys, &key_map))
             {
                 shot.over = true;
             }
@@ -261,7 +263,7 @@ pub fn roll_the_killcam(
         for id in [playing.killer, playing.victim] {
             ghosts.write(GhostUpdate::Stop(ghost_id(id)));
         }
-        if ours(&shot) {
+        if is_killcam(&shot) {
             *shot = Shot::default();
         }
         killcam.playing = None;
@@ -506,10 +508,7 @@ pub fn hold_the_killers_weapon(
         };
         let mut holders = holders.iter_many_mut(children).matched();
         while let Some(mut holder) = holders.fetch_next() {
-            let wanted = (item, draw, motion.enchanted);
-            if (holder.wanted, holder.draw, holder.enchanted) != wanted {
-                (holder.wanted, holder.draw, holder.enchanted) = wanted;
-            }
+            ItemHolder::hold(&mut holder, item, draw, motion.enchanted);
         }
     }
 }
@@ -531,6 +530,8 @@ pub fn is_killcam(shot: &Shot) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use shared::players::sitting::Seat;
+
     use super::*;
 
     fn frame(id: PlayerId, x: f32) -> (PlayerId, GhostFrame) {
@@ -577,6 +578,68 @@ mod tests {
         player.fencing.blows = player.fencing.blows.wrapping_add(1);
         assert!(tape.struck(&player));
         assert!(!tape.struck(&player), "a blow is told once");
+    }
+
+    #[test]
+    fn a_sample_tells_a_player_seated() {
+        let seated = |player: &Player| {
+            frame_of(player, Vec3::ZERO, GhostGear::default()).has(GhostFrame::RIDING)
+        };
+        let mut player = Player::default();
+        assert!(!seated(&player));
+        player.sitting = Some(Seat {
+            at: IVec3::ZERO,
+            heading: 0.0,
+        });
+        assert!(seated(&player));
+    }
+
+    #[test]
+    fn a_click_skips_the_killcam_but_one_in_the_chat() {
+        use bevy::ecs::system::RunSystemOnce;
+        let mut world = World::new();
+        world.init_resource::<Time>();
+        world.init_resource::<Tape>();
+        world.init_resource::<Messages<PlayerStruckSeen>>();
+        world.init_resource::<Messages<GhostUpdate>>();
+        world.init_resource::<ButtonInput<KeyCode>>();
+        world.insert_resource(crate::input::keyboard::default_bindings());
+        world.insert_resource(Killcam {
+            playing: Some(Playing {
+                killer: 1,
+                victim: 2,
+                reel: Vec::new(),
+                fed: 0,
+                clock: 0.0,
+            }),
+        });
+        world.insert_resource(Shot {
+            view: Some(CameraShotView {
+                subject: held_at(&Transform::default()),
+                seconds: 5.0,
+                caption: LangText {
+                    key: CAPTION.to_string(),
+                    ..default()
+                },
+            }),
+            ..default()
+        });
+        let mut mouse = ButtonInput::default();
+        mouse.press(MouseButton::Left);
+        world.insert_resource(mouse);
+        let dead = Player {
+            id: 2,
+            health: 0,
+            ..default()
+        };
+        world.spawn((dead, CurrentPlayerMarker {}));
+        let mut skipped = |mode: UIMode| {
+            world.insert_resource(mode);
+            world.run_system_once(roll_the_killcam).unwrap();
+            world.resource::<Shot>().over
+        };
+        assert!(!skipped(UIMode::Typing));
+        assert!(skipped(UIMode::Closed));
     }
 
     #[test]

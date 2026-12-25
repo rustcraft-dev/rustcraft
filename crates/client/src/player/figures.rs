@@ -3,15 +3,14 @@
 //! its plinth in the skin it wore in its last round. Over each, its name and what it holds,
 //! shown to a player near enough to read it.
 
-use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
 use shared::messages::{FigureHolds, FigureView};
 use shared::players::PLAYER_HEIGHT;
 
 use super::ghost::GhostLabel;
-use super::model::{skin_material, spawn_player_model};
+use super::model::{skin_material, spawn_standing_body};
 use super::skin::skin_texture;
-use super::{body_transform, spawn_plate};
+use super::spawn_plate;
 use crate::state::GameState;
 use crate::ui::menus::profile::{game_name, record_text};
 use crate::ui::theme;
@@ -23,11 +22,8 @@ pub struct Figures(pub Vec<FigureView>);
 /// Takes the statues the server sent: the same as those standing leave them standing, as the
 /// server sends them again and again, and `stand_figures` builds every statue anew.
 pub fn take_figures(figures: Vec<FigureView>) -> impl Command {
-    move |world: &mut World| match world.get_resource_mut::<Figures>() {
-        Some(mut standing) => {
-            standing.set_if_neq(Figures(figures));
-        }
-        None => world.insert_resource(Figures(figures)),
+    move |world: &mut World| {
+        world.resource_mut::<Figures>().set_if_neq(Figures(figures));
     }
 }
 
@@ -98,19 +94,7 @@ pub fn stand_figures(
                 Visibility::default(),
                 Name::new(format!("Statue {}", figure.name)),
             ))
-            .with_children(|parent| {
-                parent
-                    .spawn((body_transform(PLAYER_HEIGHT, 1.0), Visibility::default()))
-                    .with_children(|body| {
-                        spawn_player_model(
-                            body,
-                            &mut meshes,
-                            material,
-                            PLAYER_HEIGHT,
-                            RenderLayers::layer(0),
-                        );
-                    });
-            })
+            .with_children(|parent| spawn_standing_body(parent, &mut meshes, material))
             .id();
         spawn_label(&mut commands, &assets, statue, figure);
     }

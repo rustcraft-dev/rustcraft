@@ -12,10 +12,11 @@ use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use rand::Rng;
 use shared::messages::PlayerSlain;
+use shared::players::skin::SKIN_SIDE;
 use shared::players::Player;
 
 use super::hand::SkinMaterial;
-use super::model::{face_rects, BodyPart, MODEL_PIXELS, SKIN_SIZE};
+use super::model::{face_rects, BodyPart, MODEL_PIXELS};
 use crate::audio::playback::PlaySound;
 use crate::audio::sounds::Sound;
 use crate::portal::particles::spawn_particle;
@@ -110,14 +111,14 @@ pub struct Piece {
     pub colour: [u8; 3],
 }
 
-/// The colours of each part of the body as `pixels` (a skin, RGBA, `SKIN_SIZE` wide) paints the
+/// The colours of each part of the body as `pixels` (a skin, RGBA, `SKIN_SIDE` wide) paints the
 /// front of it: its second layer where it covers the first. A part of no colour (a skin cut
 /// out there) takes `fallback`.
 pub fn part_colours(pixels: Option<&[u8]>, fallback: [u8; 3]) -> Vec<(BodyPart, Vec<[u8; 3]>)> {
-    let side = SKIN_SIZE as usize;
-    let pixel = |pixels: &[u8], x: f32, y: f32| -> Option<[u8; 4]> {
+    let side = SKIN_SIDE as usize;
+    let pixel = |pixels: &[u8], x: f32, y: f32| -> [u8; 4] {
         let at = (y as usize * side + x as usize) * 4;
-        pixels.get(at..at + 4).map(|p| [p[0], p[1], p[2], p[3]])
+        [pixels[at], pixels[at + 1], pixels[at + 2], pixels[at + 3]]
     };
     BodyPart::ALL
         .into_iter()
@@ -133,12 +134,8 @@ pub fn part_colours(pixels: Option<&[u8]>, fallback: [u8; 3]) -> Vec<(BodyPart, 
                         let (x, y) = (dx as f32, dy as f32);
                         let top = pixel(pixels, over.min.x + x, over.min.y + y);
                         let under = pixel(pixels, front.min.x + x, front.min.y + y);
-                        let chosen = match (top, under) {
-                            (Some(top), _) if top[3] > 127 => Some(top),
-                            (_, Some(under)) if under[3] > 127 => Some(under),
-                            _ => None,
-                        };
-                        if let Some([r, g, b, _]) = chosen {
+                        let [r, g, b, a] = if top[3] > 127 { top } else { under };
+                        if a > 127 {
                             colours.push([r, g, b]);
                         }
                     }
@@ -155,13 +152,11 @@ pub fn part_colours(pixels: Option<&[u8]>, fallback: [u8; 3]) -> Vec<(BodyPart, 
 /// Where the middle of `part` is on a model standing with its feet at the origin, facing -Z, in
 /// pixels of the skin.
 fn part_centre(part: BodyPart) -> Vec3 {
-    match part {
-        BodyPart::Head => Vec3::new(0.0, 28.0, 0.0),
-        BodyPart::Torso => Vec3::new(0.0, 18.0, 0.0),
-        BodyPart::RightArm => Vec3::new(6.0, 18.0, 0.0),
-        BodyPart::LeftArm => Vec3::new(-6.0, 18.0, 0.0),
-        BodyPart::RightLeg => Vec3::new(2.0, 6.0, 0.0),
-        BodyPart::LeftLeg => Vec3::new(-2.0, 6.0, 0.0),
+    let centre = part.joint() + part.offset();
+    if part.hangs_from_torso() {
+        centre + BodyPart::Torso.joint()
+    } else {
+        centre
     }
 }
 
@@ -172,13 +167,8 @@ pub fn pieces(
     colours: &[(BodyPart, Vec<[u8; 3]>)],
     rng: &mut impl Rng,
 ) -> Vec<Piece> {
-    let height = if slain.height > 0.0 {
-        slain.height
-    } else {
-        shared::players::PLAYER_HEIGHT
-    };
-    let pixel = height / MODEL_PIXELS;
-    let feet = slain.at - Vec3::Y * height / 2.0;
+    let pixel = slain.height / MODEL_PIXELS;
+    let feet = slain.at - Vec3::Y * slain.height / 2.0;
     let turn = Quat::from_rotation_y(slain.yaw);
     let mut pieces = Vec::new();
     for (part, palette) in colours {
@@ -272,8 +262,7 @@ impl BurstLooks {
                 Color::srgb(0.6, 0.9, 1.0),
             ] {
                 self.sparkles.push(materials.add(StandardMaterial {
-                    base_color: color,
-                    emissive: color.to_linear() * 4.0,
+                    base_color: Color::from(color.to_linear() * 4.0),
                     unlit: true,
                     ..default()
                 }));
@@ -283,6 +272,8 @@ impl BurstLooks {
     }
 }
 
+/// The colour of a flash as it starts, brighter than white.
+const FLASH: LinearRgba = LinearRgba::new(6.0, 6.0, 5.5, 0.9);
 /// The colour of a cube of a body whose skin is not at hand: a pale grey.
 const NO_SKIN: [u8; 3] = [200, 200, 205];
 
@@ -308,7 +299,7 @@ pub fn burst_slain_players(
             .and_then(|skin| materials.get(&skin.0))
             .and_then(|material| material.base_color_texture.as_ref())
             .and_then(|texture| images.get(texture))
-            .filter(|image| image.width() == SKIN_SIZE && image.height() == SKIN_SIZE)
+            .filter(|image| image.width() == SKIN_SIDE && image.height() == SKIN_SIDE)
             .and_then(|image| image.data.clone());
         let colours = part_colours(skin.as_deref(), NO_SKIN);
         let cube = looks.cube(&mut meshes);
@@ -333,8 +324,7 @@ pub fn burst_slain_players(
         // The flash, a ball of light at the chest that swells and fades
         let ball = looks.ball(&mut meshes);
         let flash = materials.add(StandardMaterial {
-            base_color: Color::srgba(1.0, 1.0, 0.95, 0.9),
-            emissive: LinearRgba::rgb(6.0, 6.0, 5.5),
+            base_color: FLASH.into(),
             unlit: true,
             alpha_mode: AlphaMode::Add,
             ..default()
@@ -408,8 +398,7 @@ pub fn fly_bursts(
         transform.scale = Vec3::splat(flash.width * (1.0 - (1.0 - t).powi(3)).max(0.15));
         if let Some(mut material) = materials.get_mut(&material.0) {
             let left = (1.0 - t) * (1.0 - t);
-            material.base_color = Color::srgba(1.0, 1.0, 0.95, 0.9 * left);
-            material.emissive = LinearRgba::rgb(6.0, 6.0, 5.5) * left;
+            material.base_color = FLASH.with_alpha(FLASH.alpha * left).into();
         }
     }
 }
@@ -431,7 +420,7 @@ mod tests {
     #[test]
     fn a_body_bursts_from_within_its_box_outward_and_up_in_the_colours_of_its_skin() {
         // a skin whose every pixel is the colour of the part it lies in, its second layer bare
-        let mut skin = vec![0u8; (SKIN_SIZE * SKIN_SIZE * 4) as usize];
+        let mut skin = vec![0u8; (SKIN_SIDE * SKIN_SIDE * 4) as usize];
         let painted: Vec<(BodyPart, [u8; 3])> = BodyPart::ALL
             .into_iter()
             .enumerate()
@@ -441,7 +430,7 @@ mod tests {
             for rect in face_rects(part.skin_origins().0, part.size()) {
                 for y in rect.min.y as usize..rect.max.y as usize {
                     for x in rect.min.x as usize..rect.max.x as usize {
-                        let at = (y * SKIN_SIZE as usize + x) * 4;
+                        let at = (y * SKIN_SIDE as usize + x) * 4;
                         skin[at..at + 4].copy_from_slice(&[colour[0], colour[1], colour[2], 255]);
                     }
                 }

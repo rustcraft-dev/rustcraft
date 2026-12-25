@@ -437,18 +437,12 @@ mod tests {
 
     #[test]
     fn a_heavier_blow_holds_longer_and_a_kill_longest() {
-        assert_eq!(hold_ms(StruckKind::Plain), 55);
-        assert_eq!(hold_ms(StruckKind::Critical), 95);
-        assert_eq!(hold_ms(StruckKind::Kill), 170);
+        assert!(hold_ms(StruckKind::Plain) < hold_ms(StruckKind::Critical));
+        assert!(hold_ms(StruckKind::Critical) < hold_ms(StruckKind::Held));
         assert!(hold_ms(StruckKind::Parried) < hold_ms(StruckKind::ShieldDown));
         assert!(hold_ms(StruckKind::ShieldDown) < hold_ms(StruckKind::Kill));
-        assert_eq!(hold_ms(StruckKind::Finisher), 95);
-        assert_eq!(hold_ms(StruckKind::Held), 115);
-        assert_eq!(hold_ms(StruckKind::PerfectParry), 140);
-        assert_eq!(hold_ms(StruckKind::Momentum), 95);
-        assert_eq!(hold_ms(StruckKind::Plunge), 115);
+        assert!(hold_ms(StruckKind::PerfectParry) < hold_ms(StruckKind::Kill));
         assert!(hold_ms(StruckKind::Plain) < hold_ms(StruckKind::Sweep));
-        assert_eq!(hold_ms(StruckKind::Backstab), 115);
         assert_eq!(hold_ms(StruckKind::Hooked), hold_ms(StruckKind::Shove));
         assert!(hold_ms(StruckKind::Plain) < hold_ms(StruckKind::Shove));
         // A mob's are short

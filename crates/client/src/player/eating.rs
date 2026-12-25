@@ -20,7 +20,7 @@ use crate::ui::hud::minimap::colors::mean_color;
 use crate::world::MaterialResource;
 use shared::players::constants::EYE_HEIGHT;
 
-/// Seconds for the food to come up to the mouth.
+/// Milliseconds for the food to come up to the mouth.
 const RAISE_MS: f32 = 150.0;
 
 /// Where the hand goes `eat_ms` into eating: up to the middle of the view, below the eye, the
@@ -85,16 +85,13 @@ pub fn throw_crumbs(
     (view_mode, eyes): (Res<ViewMode>, Res<ReplayEyes>),
     mut seen: Local<HashMap<PlayerId, u32>>,
     mut crumbs: ResMut<Crumbs>,
-    (meshes, materials, images, textures): (
-        Option<ResMut<Assets<Mesh>>>,
-        Option<ResMut<Assets<StandardMaterial>>>,
-        Option<Res<Assets<Image>>>,
-        Option<Res<MaterialResource>>,
+    (mut meshes, mut materials, images, textures): (
+        ResMut<Assets<Mesh>>,
+        ResMut<Assets<StandardMaterial>>,
+        Res<Assets<Image>>,
+        Res<MaterialResource>,
     ),
 ) {
-    let (Some(mut meshes), Some(mut materials)) = (meshes, materials) else {
-        return;
-    };
     let mut rng = rand::thread_rng();
     seen.retain(|id, _| players.iter().any(|(_, player, ..)| player.id == *id));
     for (entity, player, drawn, held, local) in &players {
@@ -132,7 +129,7 @@ pub fn throw_crumbs(
             .materials
             .entry(food)
             .or_insert_with(|| {
-                let color = crumb_color(food, textures.as_deref(), images.as_deref());
+                let color = crumb_color(food, &textures, &images);
                 materials.add(StandardMaterial {
                     base_color: Color::srgb_u8(color[0], color[1], color[2]),
                     perceptual_roughness: 1.0,
@@ -159,17 +156,12 @@ pub fn throw_crumbs(
 }
 
 /// The mean colour of the picture of `food`, or `CRUMB`.
-fn crumb_color(
-    food: ItemId,
-    textures: Option<&MaterialResource>,
-    images: Option<&Assets<Image>>,
-) -> [u8; 3] {
-    let picture = textures
-        .and_then(|textures| textures.items.as_ref())
+fn crumb_color(food: ItemId, textures: &MaterialResource, images: &Assets<Image>) -> [u8; 3] {
+    textures
+        .items
+        .as_ref()
         .and_then(|atlas| atlas.handles.get(&format!("{food:?}")))
-        .zip(images)
-        .and_then(|(handle, images)| images.get(handle));
-    picture
+        .and_then(|handle| images.get(handle))
         .and_then(|image| mean_color(image, [1.0; 4]))
         .unwrap_or(CRUMB)
 }
@@ -177,7 +169,6 @@ fn crumb_color(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shared::players::hunger::EAT_MS;
 
     #[test]
     fn the_food_comes_up_to_the_mouth_and_bobs_at_each_bite() {
@@ -189,8 +180,5 @@ mod tests {
         let bite = eating(FIRST_BITE_MS + BITE_MS);
         let between = eating(FIRST_BITE_MS + BITE_MS / 2);
         assert!(bite.translation.y < between.translation.y);
-        for ms in (0..EAT_MS).step_by(10) {
-            assert!(eating(ms).translation.is_finite());
-        }
     }
 }

@@ -120,8 +120,8 @@ pub fn draw_cabins(
     sight: Res<SolarSight>,
     players: Query<(&Player, &Transform), Without<CabinModel>>,
     mut drawn: Query<(&mut Transform, &mut Visibility), With<CabinModel>>,
-    meshes: Option<ResMut<Assets<Mesh>>>,
-    materials: Option<ResMut<Assets<StandardMaterial>>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let riders: Vec<(Vec3, &Player)> = players
         .iter()
@@ -146,8 +146,5 @@ pub fn draw_cabins(
     if wanted.is_empty() {
         return;
     }
-    let (Some(mut meshes), Some(mut materials)) = (meshes, materials) else {
-        return;
-    };
     spawn_cabin(&mut commands, &mut meshes, &mut materials);
 }

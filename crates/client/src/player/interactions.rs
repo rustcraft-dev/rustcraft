@@ -28,7 +28,7 @@ use shared::players::inventory::{
 };
 use shared::players::{melee, Inventory, Player, ViewMode};
 use shared::world::{
-    aabb_ray_hit, BlockData, BlockId, FaceDirection, FaceDirectionExt, ItemId, Portals,
+    aabb_ray_hit, aim_ray, BlockData, BlockId, FaceDirection, FaceDirectionExt, ItemId, Portals,
 };
 
 use super::sim_clock::LatchedInput;
@@ -80,7 +80,7 @@ pub fn outline_aimed_block(
     // past the near shot, the gun aims as its far shot goes, as far as the chunks loaded
     let far = || {
         let (origin, direction) =
-            shared::world::aim_ray(camera_transform, &player_transform.translation, *view_mode);
+            aim_ray(camera_transform, &player_transform.translation, *view_mode);
         shared::world::portal_far::aimed(&world_map.blocks, origin, direction, FAR_OUTLINE)
     };
     let Some(target) = near.or_else(|| gun.then(far).flatten()) else {
@@ -116,20 +116,16 @@ pub fn handle_block_interactions(
     world_map: ResMut<ClientWorldMap>,
     (mouse_input, latched, mirror, mut gantry, mut link, mut station): (
         Res<ButtonInput<MouseButton>>,
-        Option<Res<LatchedInput>>,
-        Option<Res<Mirror>>,
-        Option<ResMut<GantryScreen>>,
-        Option<ResMut<LinkScreen>>,
-        Option<ResMut<StationScreen>>,
+        Res<LatchedInput>,
+        Res<Mirror>,
+        ResMut<GantryScreen>,
+        ResMut<LinkScreen>,
+        ResMut<StationScreen>,
     ),
     mut pressed_in_ui: Local<Vec<MouseButton>>,
-    (keyboard_input, key_map, pilot): (
-        Res<ButtonInput<KeyCode>>,
-        Res<KeyMap>,
-        Option<Res<ClaudePilot>>,
-    ),
+    (keyboard_input, key_map, pilot): (Res<ButtonInput<KeyCode>>, Res<KeyMap>, Res<ClaudePilot>),
     (fingers, mobs, others): (
-        Option<Res<Fingers>>,
+        Res<Fingers>,
         Query<(&Mob, &Transform), (Without<CameraController>, Without<CurrentPlayerMarker>)>,
         Query<&Player, Without<CurrentPlayerMarker>>,
     ),
@@ -140,19 +136,19 @@ pub fn handle_block_interactions(
     mut block_changes: MessageWriter<BlockChanged>,
     (mut shots, mut buckles): (MessageWriter<ShotFired>, MessageWriter<BuckleUsed>),
     (mut ledger, tick_buffer, clock): (
-        Option<ResMut<BlockPredictionLedger>>,
-        Option<Res<PlayerTickInputsBuffer>>,
-        Option<Res<super::sim_clock::SimClock>>,
+        ResMut<BlockPredictionLedger>,
+        Res<PlayerTickInputsBuffer>,
+        Res<super::sim_clock::SimClock>,
     ),
 ) {
     // The buttons and keys of this frame, and those of the frames since the last step
     // While Claude holds the hand, none: its clicks are in the frame (`ClaudePilot`), and played
     // over a dialog too, the drawer where the player talks to it
-    let piloted = pilot.is_some_and(|pilot| pilot.holds());
-    let (mouse_input, keyboard_input) = match latched.as_deref() {
-        _ if piloted => (ButtonInput::default(), ButtonInput::default()),
-        Some(latched) => (latched.mouse(&mouse_input), latched.keys(&keyboard_input)),
-        None => (mouse_input.clone(), keyboard_input.clone()),
+    let piloted = pilot.holds();
+    let (mouse_input, keyboard_input) = if piloted {
+        (ButtonInput::default(), ButtonInput::default())
+    } else {
+        (latched.mouse(&mouse_input), latched.keys(&keyboard_input))
     };
     // A button pressed over a UI, to close it for instance, is not for the world: it is ignored
     // until released
@@ -179,13 +175,11 @@ pub fn handle_block_interactions(
     let held = |button| !wields && held(button);
     // The player aims the way it looks, which the camera in front of it does not
     // but to the block a finger points at
-    frame_inputs.0.pointed =
-        fingers
-            .filter(|_| !piloted)
-            .and_then(|fingers| match latched.as_deref() {
-                Some(latched) => latched.pointed(fingers.pointed()),
-                None => fingers.pointed(),
-            });
+    frame_inputs.0.pointed = if piloted {
+        None
+    } else {
+        latched.pointed(fingers.pointed())
+    };
     let pointed = pointed(&player, &frame_inputs.0);
     let camera_transform = &turned_to(&view_mode.look(camera_transform), pointed);
 
@@ -210,7 +204,7 @@ pub fn handle_block_interactions(
         if sneaking {
             frame_inputs.0.inputs.insert(NetworkAction::SneakOrFlyDown);
         }
-        if mirror.is_some_and(|mirror| mirror.0) {
+        if mirror.0 {
             frame_inputs.0.inputs.insert(NetworkAction::Mirror);
         }
         let clicked = world_map
@@ -228,7 +222,7 @@ pub fn handle_block_interactions(
                 .is_some_and(|(_, block)| block.id == BlockId::Connector)
         });
         let coupled = || shared::vehicles::links::coupling_of(&world_map.blocks, frame.vehicle);
-        if let Some(link) = link.as_mut().filter(|_| connector && coupled().is_some()) {
+        if connector && coupled().is_some() {
             frame_inputs.0.inputs.remove(&NetworkAction::RightClick);
             link.ask(frame.vehicle);
             return;
@@ -260,16 +254,13 @@ pub fn handle_block_interactions(
         frame_inputs.0.consumed.extend(consumed);
         return;
     }
+    let (eye, _) = aim_ray(camera_transform, &player_transform.translation, *view_mode);
+    let ray = Ray3d::new(eye, camera_transform.forward());
     if !wields
         && pointed.is_none()
         && mouse_input.just_pressed(MouseButton::Right)
         && !pressed_in_ui.contains(&MouseButton::Right)
     {
-        let eye = match *view_mode {
-            ViewMode::FirstPerson => camera_transform.translation,
-            ViewMode::ThirdPerson | ViewMode::ThirdPersonFront => player_transform.translation,
-        };
-        let ray = Ray3d::new(eye, camera_transform.forward());
         let block = aim(
             &world_map.blocks,
             camera_transform,
@@ -348,10 +339,8 @@ pub fn handle_block_interactions(
         && !sneaking
         && mouse_input.just_pressed(MouseButton::Right)
     {
-        if let Some(gantry) = &mut gantry {
-            gantry.ask(target.position);
-            return;
-        }
+        gantry.ask(target.position);
+        return;
     }
     // An orbital core opens the screen that founds a station around it
     if block.is_some()
@@ -360,25 +349,21 @@ pub fn handle_block_interactions(
         && !sneaking
         && mouse_input.just_pressed(MouseButton::Right)
     {
-        if let Some(station) = &mut station {
-            station.ask(target.position);
-            return;
-        }
+        station.ask(target.position);
+        return;
     }
     let opens = opened(block, target.position, holding)
         .filter(|_| !wields && !sneaking && mouse_input.just_pressed(MouseButton::Right))
         // The click is for the villager in front of it, whom the server has trade
         .filter(|_| {
-            let eye = match *view_mode {
-                ViewMode::FirstPerson => camera_transform.translation,
-                ViewMode::ThirdPerson | ViewMode::ThirdPersonFront => player_transform.translation,
-            };
-            let ray = Ray3d::new(eye, camera_transform.forward());
             pointed.is_some()
                 || !mobs
                     .iter()
                     .filter(|(mob, _)| mob.kind.is_villager())
-                    .any(|(mob, at)| is_before(ray, at.translation, mob.kind.size(), target.bbox))
+                    .any(|(mob, at)| {
+                        let size = mob.kind.size();
+                        is_struck(ray, at.translation, size, target.bbox, f32::INFINITY)
+                    })
         });
     if let Some(open) = opens {
         frame_inputs.0.inventory_actions.push(open);
@@ -396,11 +381,6 @@ pub fn handle_block_interactions(
     let slots = player.inventory.inner.clone();
 
     // A blow on what stands before the block is not for the block
-    let eye = match *view_mode {
-        ViewMode::FirstPerson => camera_transform.translation,
-        ViewMode::ThirdPerson | ViewMode::ThirdPersonFront => player_transform.translation,
-    };
-    let ray = Ray3d::new(eye, camera_transform.forward());
     let reach = melee::reach(holding);
     let riding = player.riding.as_ref().map(|riding| riding.mob);
     let strikes = pointed.is_none()
@@ -446,7 +426,7 @@ pub fn handle_block_interactions(
 
     // The cells it changed are pending until the server acknowledges the last input of the
     // frame, whose block updates restate the first of them (`world::prediction`)
-    let last_seq = frame_last_seq(tick_buffer.as_deref(), clock.as_deref());
+    let last_seq = clock.last_step_seq(tick_buffer.last_seq);
     for (position, before) in touched.into_iter().zip(before) {
         let after = world_map.blocks.get_block(position).copied();
         if after != before {
@@ -456,9 +436,7 @@ pub fn handle_block_interactions(
                 after,
                 by_local_player: true,
             });
-            if let Some(ledger) = ledger.as_deref_mut() {
-                ledger.predict(position, last_seq);
-            }
+            ledger.predict(position, last_seq);
             frame_inputs.0.predicted_block.get_or_insert(position);
         }
     }
@@ -466,9 +444,7 @@ pub fn handle_block_interactions(
     // (`BlockPredictionLedger::takes_crack`), and it is heard as the hits of the server once were
     let progress = world_map.blocks.cracks().progress(target.position);
     if progress > cracked {
-        if let Some(ledger) = ledger.as_deref_mut() {
-            ledger.hit(target.position, last_seq);
-        }
+        ledger.hit(target.position, last_seq);
         if let Some(block) = world_map.blocks.get_block(target.position).copied() {
             let at = |breaking_progress| BlockData {
                 breaking_progress,
@@ -484,17 +460,11 @@ pub fn handle_block_interactions(
     }
 }
 
-/// The number the last input of this frame takes (`SimClock::last_step_seq`): one step after
-/// the last queued without a clock.
-fn frame_last_seq(
-    buffer: Option<&PlayerTickInputsBuffer>,
-    clock: Option<&super::sim_clock::SimClock>,
-) -> u32 {
-    let last = buffer.map_or(0, |buffer| buffer.last_seq);
-    match clock {
-        Some(clock) => clock.last_step_seq(last),
-        None => last.wrapping_add(1).max(1),
-    }
+/// How far along `ray` it meets `hitbox`, if it does.
+pub fn distance_to(ray: Ray3d, hitbox: &Aabb3d) -> Option<f32> {
+    let direction = ray.direction.as_vec3();
+    aabb_ray_hit(hitbox, &ray.origin, &direction, &direction.recip())
+        .map(|(hit, _)| hit.distance(ray.origin))
 }
 
 /// How far from the eye of the player a chest on the back of a donkey is opened, in blocks.
@@ -509,17 +479,11 @@ fn aimed_pack<'a>(
     sneaking: bool,
     mobs: impl Iterator<Item = (&'a Mob, &'a Transform)>,
 ) -> Option<shared::world::MobId> {
-    let direction = ray.direction.as_vec3();
-    let distance = |hitbox: &Aabb3d| {
-        aabb_ray_hit(hitbox, &ray.origin, &direction, &direction.recip())
-            .map(|(hit, _)| hit.distance(ray.origin))
-    };
-    let block = block.as_ref().and_then(distance).unwrap_or(f32::INFINITY);
+    let block = block.as_ref().and_then(|block| distance_to(ray, block));
+    let block = block.unwrap_or(f32::INFINITY);
     mobs.filter_map(|(mob, at)| {
-        let hit = distance(&Aabb3d::new(
-            at.translation,
-            mob.kind.size() * mob.scale / 2.0,
-        ))?;
+        let hitbox = Aabb3d::new(at.translation, mob.kind.size() * mob.scale / 2.0);
+        let hit = distance_to(ray, &hitbox)?;
         Some((mob, hit))
     })
     .filter(|&(_, hit)| hit <= PACK_REACH && hit < block)
@@ -532,27 +496,11 @@ fn aimed_pack<'a>(
     .map(|mob| mob.id)
 }
 
-/// Whether `ray` meets the box of `size` centred on `centre` before `block`.
-fn is_before(ray: Ray3d, centre: Vec3, size: Vec3, block: Aabb3d) -> bool {
-    let direction = ray.direction.as_vec3();
-    let distance = |hitbox: &Aabb3d| {
-        aabb_ray_hit(hitbox, &ray.origin, &direction, &direction.recip())
-            .map(|(hit, _)| hit.distance(ray.origin))
-    };
-    distance(&Aabb3d::new(centre, size / 2.0))
-        .is_some_and(|mob| distance(&block).is_none_or(|block| mob < block))
-}
-
 /// Whether `ray` meets the box of `size` centred on `centre` within `reach` and before `block`:
 /// a blow on what the box holds, not on the block.
 fn is_struck(ray: Ray3d, centre: Vec3, size: Vec3, block: Aabb3d, reach: f32) -> bool {
-    let direction = ray.direction.as_vec3();
-    let distance = |hitbox: &Aabb3d| {
-        aabb_ray_hit(hitbox, &ray.origin, &direction, &direction.recip())
-            .map(|(hit, _)| hit.distance(ray.origin))
-    };
-    distance(&Aabb3d::new(centre, size / 2.0))
-        .is_some_and(|hit| hit <= reach && distance(&block).is_none_or(|block| hit < block))
+    distance_to(ray, &Aabb3d::new(centre, size / 2.0))
+        .is_some_and(|hit| hit <= reach && distance_to(ray, &block).is_none_or(|block| hit < block))
 }
 
 /// What a right click on `block`, at `position`, opens, the player holding `held`: a crafting

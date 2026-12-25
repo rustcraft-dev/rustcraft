@@ -12,22 +12,22 @@
 
 use std::f32::consts::{PI, TAU};
 
-use bevy::camera::visibility::RenderLayers;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
 use shared::gravity::Gravity;
 use shared::messages::{GhostFrame, GhostGear, GhostStyle, GhostView};
+use shared::players::movement::Look;
 use shared::players::PLAYER_HEIGHT;
 
 use super::armour::Worn;
 use super::hand::{ItemHolder, SkinMaterial};
 use super::model::{
-    apply_pose, skin_material, spawn_player_model, BodyPart, Look, Motion, PlayerAnimation,
+    apply_pose, skin_material, spawn_standing_body, BodyPart, Motion, PlayerAnimation,
     PlayerModelRoot,
 };
 use super::off_hand::OffHandHolder;
 use super::skin::skin_texture;
-use super::{body_transform, spawn_plate, PlayerLabel};
+use super::{spawn_plate, PlayerLabel};
 use crate::i18n::trf;
 use crate::state::GameState;
 
@@ -187,19 +187,7 @@ pub fn apply_ghost_updates(
                     ghost.insert((Worn::default(), ReplayFlash::default(), skin));
                 }
                 let ghost = ghost
-                    .with_children(|parent| {
-                        parent
-                            .spawn((body_transform(PLAYER_HEIGHT, 1.0), Visibility::default()))
-                            .with_children(|body| {
-                                spawn_player_model(
-                                    body,
-                                    &mut meshes,
-                                    material,
-                                    PLAYER_HEIGHT,
-                                    RenderLayers::layer(0),
-                                );
-                            });
-                    })
+                    .with_children(|parent| spawn_standing_body(parent, &mut meshes, material))
                     .id();
                 spawn_label(&mut commands, &assets, ghost, view);
             }
@@ -323,13 +311,8 @@ pub fn move_ghosts(
                 continue;
             };
             let held = if off { gear.off_hand } else { gear.held };
-            let wanted = (
-                held.map(|held| held.item),
-                held.is_some_and(|h| h.enchanted),
-            );
-            if (holder.wanted, holder.enchanted) != wanted {
-                (holder.wanted, holder.enchanted) = wanted;
-            }
+            let enchanted = held.is_some_and(|held| held.enchanted);
+            ItemHolder::hold(&mut holder, held.map(|held| held.item), None, enchanted);
         }
         if let Some(mut worn) = worn {
             worn.set_if_neq(Worn {

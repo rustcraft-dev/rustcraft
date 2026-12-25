@@ -26,7 +26,6 @@
 use std::collections::VecDeque;
 
 use bevy::prelude::*;
-use shared::gravity::Gravity;
 use shared::messages::{PlayerId, RemotePose};
 use shared::players::Player;
 use shared::server_clock::ServerClock;
@@ -229,18 +228,14 @@ impl Timed for Placement {
 /// Where an entity of `track` is drawn at the time `render_tick`, waiting at its last state past
 /// it; at its newest state before the first update of the clock. None without a state.
 pub fn placed(track: &Track<Placement>, render_tick: Option<f64>) -> Option<(Vec3, Quat)> {
-    let sampled = match render_tick {
-        Some(render_tick) => track.sample(render_tick, 0.0)?,
-        None => {
-            let newest = *track.newest()?;
-            Sampled {
-                position: newest.position,
-                rotation: newest.rotation,
-                state: newest,
-            }
-        }
-    };
-    Some((sampled.position, sampled.rotation))
+    match render_tick {
+        Some(render_tick) => track
+            .sample(render_tick, 0.0)
+            .map(|sampled| (sampled.position, sampled.rotation)),
+        None => track
+            .newest()
+            .map(|newest| (newest.position, newest.rotation)),
+    }
 }
 
 /// The state of a remote player the server sent for its tick `tick`.
@@ -259,7 +254,12 @@ pub struct Snapshot {
 impl Snapshot {
     /// A player at `position`, turned by `orientation`, in `gravity`, doing nothing, at `tick`.
     #[cfg(test)]
-    pub fn at(tick: u64, position: Vec3, orientation: Quat, gravity: Gravity) -> Self {
+    pub fn at(
+        tick: u64,
+        position: Vec3,
+        orientation: Quat,
+        gravity: shared::gravity::Gravity,
+    ) -> Self {
         Self {
             tick,
             position,
@@ -300,8 +300,6 @@ impl Timed for Snapshot {
 pub struct Shown {
     pub position: Vec3,
     pub orientation: Quat,
-    /// The gravity of the state at or before the time drawn.
-    pub gravity: Gravity,
     /// The pose of the state at or before the time drawn.
     pub pose: RemotePose,
 }
@@ -326,18 +324,6 @@ impl RemoteMotion {
         self.track.newest()
     }
 
-    /// `Track::unfold`.
-    pub fn unfold(&mut self, globes: &Globes) {
-        if self.track.is_folded(globes) {
-            self.track.unfold(globes);
-        }
-    }
-
-    /// Forgets the states no longer needed to draw the time `render_tick` or a later one.
-    pub fn forget_before(&mut self, render_tick: f64) {
-        self.track.forget_before(render_tick);
-    }
-
     /// Where the player is at the time `render_tick`, and its pose then: past its last state, it
     /// goes on with its last velocity for `MAX_EXTRAPOLATION_TICKS` at most. None without a
     /// state.
@@ -346,7 +332,6 @@ impl RemoteMotion {
         Some(Shown {
             position: sampled.position,
             orientation: sampled.rotation,
-            gravity: sampled.state.pose.gravity,
             pose: sampled.state.pose,
         })
     }
@@ -447,9 +432,9 @@ pub fn interpolate_remote_players(
     };
     for (mut motion, mut transform, player) in &mut players {
         if let Some(map) = &map {
-            motion.unfold(map.blocks.globes());
+            motion.track.unfold(map.blocks.globes());
         }
-        motion.forget_before(render_tick);
+        motion.track.forget_before(render_tick);
         let staged = (clock.staged.as_ref())
             .and_then(|staged| staged.player)
             .filter(|(id, _)| player.as_ref().is_some_and(|player| player.id == *id));
@@ -495,6 +480,7 @@ pub fn interpolate_remote_players(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use shared::gravity::Gravity;
     use shared::messages::PoseFlags;
     use shared::{MAX_INTERPOLATION_DELAY_SECS, MIN_INTERPOLATION_DELAY_SECS};
 
@@ -538,10 +524,10 @@ mod tests {
     fn its_gravity_is_that_of_the_state_at_or_before_the_time_drawn() {
         let mut motion = motion(&[at(1, 0.0), at(2, 0.0)]);
         motion.track.states[1].pose.gravity = Gravity::East;
-        assert_eq!(motion.sample(1.0).unwrap().gravity, Gravity::Down);
-        assert_eq!(motion.sample(1.9).unwrap().gravity, Gravity::Down);
-        assert_eq!(motion.sample(2.0).unwrap().gravity, Gravity::East);
-        assert_eq!(motion.sample(2.5).unwrap().gravity, Gravity::East);
+        assert_eq!(motion.sample(1.0).unwrap().pose.gravity, Gravity::Down);
+        assert_eq!(motion.sample(1.9).unwrap().pose.gravity, Gravity::Down);
+        assert_eq!(motion.sample(2.0).unwrap().pose.gravity, Gravity::East);
+        assert_eq!(motion.sample(2.5).unwrap().pose.gravity, Gravity::East);
     }
 
     #[test]
@@ -642,7 +628,7 @@ mod tests {
                 Quat::IDENTITY,
                 Gravity::Down,
             ));
-            motion.unfold(&globes);
+            motion.track.unfold(&globes);
         }
         for drawn in [0.5, 1.5, 2.5] {
             let shown = motion.sample(drawn).unwrap().position;
@@ -714,9 +700,9 @@ mod tests {
     #[test]
     fn the_states_drawn_are_kept_and_the_older_ones_forgotten() {
         let mut motion = motion(&[at(1, 0.0), at(2, 1.0), at(3, 2.0), at(4, 3.0)]);
-        motion.forget_before(3.5);
+        motion.track.forget_before(3.5);
         assert_eq!(ticks(&motion), [3, 4]);
-        motion.forget_before(9.0);
+        motion.track.forget_before(9.0);
         assert_eq!(ticks(&motion).len(), 2);
     }
 

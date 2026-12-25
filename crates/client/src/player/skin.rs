@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use shared::players::skin::{PlayerSkin, BUILT_IN_SKINS, SKIN_BYTES, SKIN_SIDE};
 use shared::GameFolderPaths;
 
+use super::model::{face_rects, BodyPart};
 use crate::constants::{CUSTOM_SKINS_PATH, SKIN_SETTINGS_PATH};
 use crate::images::srgb_image;
 
@@ -157,20 +158,6 @@ pub fn decode_skin(bytes: &[u8]) -> Result<Vec<u8>, SkinError> {
 /// the legs, nor a left arm and leg of their own.
 pub const LEGACY_HEIGHT: u32 = 32;
 
-/// The faces of a box of `size` (w, h, d) whose faces start at `origin`, as (x, y, w, h): top,
-/// bottom, right, front, left, back, as the skins lay them out.
-fn faces(origin: (u32, u32), (w, h, d): (u32, u32, u32)) -> [(u32, u32, u32, u32); 6] {
-    let (u, v) = origin;
-    [
-        (u + d, v, w, d),
-        (u + d + w, v, w, d),
-        (u, v + d, d, h),
-        (u + d, v + d, w, h),
-        (u + d + w, v + d, d, h),
-        (u + 2 * d + w, v + d, w, h),
-    ]
-}
-
 /// A 64x32 skin brought to 64x64: its rows on top, and the left arm and leg made of the right
 /// ones mirrored, each face flipped and the right side swapped with the left, as block games do.
 /// A hat without a single transparent pixel is a skin drawn without one: it is cleared, else it
@@ -188,19 +175,21 @@ pub fn widen_legacy_skin(legacy: &[u8]) -> Vec<u8> {
         }
     }
 
-    let limb = (4, 12, 4);
-    // the right leg and arm, and where the left ones go
-    for (from, to) in [((0, 16), (16, 48)), ((40, 16), (32, 48))] {
-        let source = faces(from, limb);
-        let target = faces(to, limb);
-        // top, bottom, front and back to themselves; the right side becomes the left one
-        for (face, mirror) in [(0, 0), (1, 1), (2, 4), (3, 3), (4, 2), (5, 5)] {
-            let (sx, sy, w, h) = source[face];
-            let (tx, ty, ..) = target[mirror];
-            for y in 0..h {
-                for x in 0..w {
-                    let from = at(sx + x, sy + y);
-                    let to = at(tx + w - 1 - x, ty + y);
+    for (from, to) in [
+        (BodyPart::RightLeg, BodyPart::LeftLeg),
+        (BodyPart::RightArm, BodyPart::LeftArm),
+    ] {
+        let faces = |part: BodyPart| {
+            face_rects(part.skin_origins().0, part.size()).map(|face| face.as_urect())
+        };
+        let (source, target) = (faces(from), faces(to));
+        // front, back, top and bottom to themselves; the right side becomes the left one
+        for (face, mirror) in [(0, 0), (1, 1), (2, 3), (3, 2), (4, 4), (5, 5)] {
+            let (source, target) = (source[face], target[mirror]);
+            for y in 0..source.height() {
+                for x in 0..source.width() {
+                    let from = at(source.min.x + x, source.min.y + y);
+                    let to = at(target.max.x - 1 - x, target.min.y + y);
                     let pixel: [u8; 4] = pixels[from..from + 4].try_into().unwrap();
                     pixels[to..to + 4].copy_from_slice(&pixel);
                 }
@@ -215,6 +204,12 @@ pub fn custom_skins_folder(paths: &GameFolderPaths) -> PathBuf {
     paths.game_folder_path.join(CUSTOM_SKINS_PATH)
 }
 
+/// Whether the name of the file at `path` ends in `.png`.
+fn is_png(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("png"))
+}
+
 /// The skins of `folder` that can be worn, by file name, with their pixels, sorted by name. The
 /// files that are not skins are left out.
 pub fn list_custom_skins(folder: &Path) -> Vec<(String, Vec<u8>)> {
@@ -223,12 +218,7 @@ pub fn list_custom_skins(folder: &Path) -> Vec<(String, Vec<u8>)> {
     };
     let mut skins: Vec<_> = entries
         .flatten()
-        .filter(|entry| {
-            entry
-                .path()
-                .extension()
-                .is_some_and(|extension| extension.eq_ignore_ascii_case("png"))
-        })
+        .filter(|entry| is_png(&entry.path()))
         .filter_map(|entry| {
             let name = entry.file_name().into_string().ok()?;
             let pixels = decode_skin(&fs::read(entry.path()).ok()?).ok()?;
@@ -239,16 +229,20 @@ pub fn list_custom_skins(folder: &Path) -> Vec<(String, Vec<u8>)> {
     skins
 }
 
-/// Copies the PNG at `source` to `folder`, under its own name, once it was found to be a skin;
-/// returns that name and its pixels. A skin of the same name is replaced.
+/// Copies the PNG at `source` to `folder`, under its own name, ending in `.png` as those
+/// `list_custom_skins` finds, once it was found to be a skin; returns that name and its pixels. A
+/// skin of the same name is replaced.
 pub fn import_skin(source: &Path, folder: &Path) -> Result<(String, Vec<u8>), SkinError> {
     let bytes = fs::read(source).map_err(|error| SkinError::Io(error.to_string()))?;
     let pixels = decode_skin(&bytes)?;
-    let name = source
+    let mut name = source
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or(SkinError::NotPng)?
         .to_string();
+    if !is_png(source) {
+        name.push_str(".png");
+    }
     fs::create_dir_all(folder).map_err(|error| SkinError::Io(error.to_string()))?;
     fs::write(folder.join(&name), &bytes).map_err(|error| SkinError::Io(error.to_string()))?;
     info!("Skin {name} imported to {folder:?}");
@@ -427,6 +421,18 @@ mod tests {
         // gone from the folder, it is the default skin again
         fs::remove_file(folder.join("Knight.png")).unwrap();
         assert_eq!(ChosenSkin::load(&paths), ChosenSkin::default());
+    }
+
+    #[test]
+    fn a_skin_whose_file_is_not_named_png_is_listed_once_imported() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("skins");
+        for file in ["Knight", "Knight.skin", "Squire.PNG"] {
+            let source = dir.path().join(file);
+            fs::write(&source, png(64, 64, |_, _| [9, 9, 9, 255])).unwrap();
+            let imported = import_skin(&source, &folder).unwrap();
+            assert!(list_custom_skins(&folder).contains(&imported), "{file}");
+        }
     }
 
     #[test]

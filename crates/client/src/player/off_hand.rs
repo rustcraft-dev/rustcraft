@@ -11,12 +11,12 @@ use shared::players::{Held, Inventory, Player, ViewMode};
 use shared::world::ItemId;
 
 use super::hand::{
-    arm_transform, hand_offset, lowering, mirrored, view_model_arm, view_model_transform, Grip,
-    HandMotion, HandOffset, ItemHolder, SkinMaterial, ViewModelFrame, ViewModelMaterials,
+    arm_transform, hand_offset, hang_view_model, lowering, mirrored, view_model_arm,
+    view_model_transform, HandMotion, HandOffset, ItemHolder, SkinMaterial, ViewModelMaterials,
 };
 use super::model::{BodyPart, PlayerAnimation};
 use super::CurrentPlayerMarker;
-use crate::camera::{CameraController, FOV_DEGREES};
+use crate::camera::CameraController;
 use crate::portal::VIEW_MODEL_LAYER;
 use crate::replay::view::ReplayEyes;
 use crate::visibility::shown_if;
@@ -63,13 +63,11 @@ pub fn hold_items_in_off_hands(
     mut holders: Query<&mut ItemHolder, With<OffHandHolder>>,
 ) {
     for (held, player_children) in &players {
-        let wanted = (held.item(), held.0.is_some_and(|held| held.enchanted));
+        let enchanted = held.0.is_some_and(|held| held.enchanted);
         for child in player_children {
             for descendant in children.iter_descendants(*child) {
                 if let Ok(mut holder) = holders.get_mut(descendant) {
-                    if (holder.wanted, holder.enchanted) != wanted {
-                        (holder.wanted, holder.enchanted) = wanted;
-                    }
+                    ItemHolder::hold(&mut holder, held.item(), None, enchanted);
                 }
             }
         }
@@ -108,41 +106,15 @@ pub fn spawn_off_hand_view_model(
         &skin,
         &layers,
     );
-    let frame = commands
-        .spawn((
-            ViewModelFrame,
-            Transform::from_scale(super::hand::frame_scale(FOV_DEGREES.to_radians())),
-            Visibility::default(),
-            layers.clone(),
-        ))
-        .id();
-    commands.entity(camera).add_child(frame);
-    commands.entity(frame).with_children(|frame| {
-        frame
-            .spawn((
-                OffHandViewModel,
-                HandMotion::default(),
-                off_hand_transform(lowering(1.0)),
-                Visibility::Hidden,
-                layers.clone(),
-            ))
-            .with_children(|root| {
-                root.spawn((OffHandArm, arm));
-                root.spawn((
-                    ItemHolder::new(Grip::FirstPerson),
-                    OffHandHolder,
-                    Transform::default(),
-                    Visibility::default(),
-                    layers.clone(),
-                ));
-            });
-    });
+    let root = (OffHandViewModel, off_hand_transform(lowering(1.0)));
+    let arm = (OffHandArm, arm);
+    hang_view_model(&mut commands, camera, layers, root, arm, OffHandHolder);
 }
 
 /// Moves the off hand's view model: down and up to change the item, with the walk, and pushed
-/// forward by a use of the off hand. Seen in first person only, while the player lives and its
-/// off hand holds an item: an empty left hand stays out of sight. Through the eyes of a player of
-/// a replay (`ReplayEyes`), it is that player's.
+/// forward by a use of the off hand. Seen in first person only, while the player lives, out of
+/// bed, and its off hand holds an item: an empty left hand stays out of sight. Through the eyes of
+/// a player of a replay (`ReplayEyes`), it is that player's.
 pub fn move_the_off_hand(
     time: Res<Time>,
     players: Query<(
@@ -160,8 +132,8 @@ pub fn move_the_off_hand(
     >,
     mut holders: Query<(&mut ItemHolder, &mut Transform), Without<OffHandViewModel>>,
     (viewfinder, cockpit): (
-        Option<Res<crate::photo::Viewfinder>>,
-        Option<Res<crate::vehicles::cockpit::Cockpit>>,
+        Res<crate::photo::Viewfinder>,
+        Res<crate::vehicles::cockpit::Cockpit>,
     ),
 ) {
     let Some((player, animation, held, main_hand)) =
@@ -171,9 +143,7 @@ pub fn move_the_off_hand(
     };
     let alive = !player.is_dead();
     // behind a photo camera raised, or on the controls of a ship, the eye sees no hand
-    let away = away.0
-        || viewfinder.is_some_and(|viewfinder| viewfinder.raised())
-        || cockpit.is_some_and(|cockpit| cockpit.flies);
+    let away = away.0 || viewfinder.raised() || cockpit.flies;
     let (view_mode, away) = match eyes.0 {
         Some(_) => (ViewMode::FirstPerson, false),
         None => (*view_mode, away),
@@ -182,7 +152,7 @@ pub fn move_the_off_hand(
         let used = alive && animation.used(Hand::Off);
         motion.advance(held.item(), used, time.delta_secs());
         visibility.set_if_neq(shown_if(off_hand_shown(
-            alive,
+            alive && player.sleeping.is_none(),
             view_mode,
             away,
             motion.shown,
@@ -207,25 +177,23 @@ pub fn move_the_off_hand(
         let shield = mirrored(super::hand::raised_shield_holder(right_root, motion.shield));
         let mut holders = holders.iter_many_mut(children).matched();
         while let Some((mut holder, mut placed)) = holders.fetch_next() {
-            let wanted = (motion.shown, motion.enchanted);
-            if (holder.wanted, holder.enchanted) != wanted {
-                (holder.wanted, holder.enchanted) = wanted;
-            }
+            ItemHolder::hold(&mut holder, motion.shown, None, motion.enchanted);
             placed.set_if_neq(shield);
         }
     }
 }
 
-/// Whether the off hand's view model is seen: in first person, while the player lives, the
+/// Whether the off hand's view model is seen: in first person, while the player is up, the
 /// camera at its eyes, and the hand holds an item (`shown`, which it keeps while it goes down
 /// to change it).
-fn off_hand_shown(alive: bool, view_mode: ViewMode, away: bool, shown: Option<ItemId>) -> bool {
-    alive && view_mode == ViewMode::FirstPerson && !away && shown.is_some()
+fn off_hand_shown(up: bool, view_mode: ViewMode, away: bool, shown: Option<ItemId>) -> bool {
+    up && view_mode == ViewMode::FirstPerson && !away && shown.is_some()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::player::hand::Grip;
     use crate::player::hand::HAND_REST;
 
     #[test]
@@ -256,6 +224,55 @@ mod tests {
         for third in [ViewMode::ThirdPerson, ViewMode::ThirdPersonFront] {
             assert!(!off_hand_shown(true, third, false, torch));
         }
+    }
+
+    #[test]
+    fn a_player_in_bed_shows_neither_hand() {
+        use bevy::ecs::system::RunSystemOnce;
+        use shared::players::sleeping::Rest;
+        use shared::world::BlockDirection;
+        let mut world = World::new();
+        world.init_resource::<Time>();
+        world.init_resource::<ReplayEyes>();
+        world.init_resource::<crate::camera::staging::CameraAway>();
+        world.init_resource::<crate::photo::Viewfinder>();
+        world.init_resource::<crate::vehicles::cockpit::Cockpit>();
+        world.insert_resource(ViewMode::FirstPerson);
+        let torch = Held {
+            item: ItemId::Torch,
+            enchanted: false,
+        };
+        let me = world
+            .spawn((
+                Player::default(),
+                PlayerAnimation::default(),
+                OffHandItem(Some(torch)),
+                super::super::hand::HeldItem::default(),
+                CurrentPlayerMarker {},
+            ))
+            .id();
+        let holding = HandMotion {
+            shown: Some(ItemId::Torch),
+            ..default()
+        };
+        let root = world
+            .spawn((OffHandViewModel, holding, Visibility::Hidden))
+            .with_child(ItemHolder::new(Grip::FirstPerson))
+            .id();
+        let mut seen = |sleeping| {
+            world.get_mut::<Player>(me).unwrap().sleeping = sleeping;
+            world.run_system_once(move_the_off_hand).unwrap();
+            *world.get::<Visibility>(root).unwrap()
+        };
+        assert_eq!(seen(None), Visibility::Inherited);
+        let bed = Rest {
+            foot: IVec3::ZERO,
+            head: IVec3::Z,
+            direction: BlockDirection::Front,
+            slept_ms: 0,
+        };
+        assert_eq!(seen(Some(bed)), Visibility::Hidden);
+        assert_eq!(seen(None), Visibility::Inherited);
     }
 
     #[test]
