@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use ab_glyph::{point, Font, FontRef, PxScale, ScaleFont};
+use ab_glyph::{point, Font, FontRef, GlyphId, PxScale, ScaleFont};
 use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
 use bevy::prelude::*;
@@ -34,13 +34,21 @@ const INK: [u8; 3] = [24, 20, 16];
 /// How far in front of the board the text is drawn, in blocks: enough not to flicker with it.
 const LIFT: f32 = 0.004;
 
-/// The game's font, the one of its menus and of the sign editor.
-static FONT: LazyLock<Option<FontRef<'static>>> = LazyLock::new(|| {
-    FontRef::try_from_slice(include_bytes!(
-        "../../../../assets/fonts/rustcraft-regular.otf"
-    ))
-    .inspect_err(|err| warn!("The font of the signs cannot be read: {err}"))
-    .ok()
+/// The game's font, the one of its menus and of the sign editor, then those that draw the letters
+/// it lacks (`ui/fonts.rs`). They share the size of their em and their heights: a letter is as
+/// large in each at one scale.
+static FONTS: LazyLock<Option<Vec<FontRef<'static>>>> = LazyLock::new(|| {
+    let files: [&[u8]; 3] = [
+        include_bytes!("../../../../assets/fonts/rustcraft-regular.otf"),
+        include_bytes!("../../../../assets/fonts/rustcraft-accents.ttf"),
+        include_bytes!("../../../../assets/fonts/rustcraft-cjk.ttf"),
+    ];
+    files
+        .into_iter()
+        .map(FontRef::try_from_slice)
+        .collect::<Result<_, _>>()
+        .inspect_err(|err| warn!("The fonts of the signs cannot be read: {err}"))
+        .ok()
 });
 
 /// Whether `lines` say nothing: such a sign is drawn blank, without a picture.
@@ -48,26 +56,37 @@ pub fn is_blank(lines: &[String; SIGN_LINES]) -> bool {
     lines.iter().all(|line| line.trim().is_empty())
 }
 
-/// How wide `line` is in `font` at `scale`, in pixels.
-fn line_width<F: Font>(font: &F, scale: PxScale, line: &str) -> f32 {
-    let font = font.as_scaled(scale);
+/// The letters of `line` at `scale`, each in the first of `fonts` that has it, with where it
+/// starts, and how wide they are together, in pixels.
+fn lay_out<'a>(
+    fonts: &'a [FontRef<'static>],
+    scale: PxScale,
+    line: &str,
+) -> (Vec<(&'a FontRef<'static>, GlyphId, f32)>, f32) {
+    let mut letters: Vec<(&FontRef, GlyphId, f32)> = Vec::new();
     let mut width = 0.0;
-    let mut before = None;
     for c in line.chars() {
+        let font = fonts
+            .iter()
+            .find(|font| font.glyph_id(c).0 != 0)
+            .unwrap_or(&fonts[0]);
         let id = font.glyph_id(c);
-        if let Some(before) = before {
-            width += font.kern(before, id);
+        let scaled = font.as_scaled(scale);
+        if let Some(&(before, before_id, _)) = letters.last() {
+            if std::ptr::eq(before, font) {
+                width += scaled.kern(before_id, id);
+            }
         }
-        width += font.h_advance(id);
-        before = Some(id);
+        letters.push((font, id, width));
+        width += scaled.h_advance(id);
     }
-    width
+    (letters, width)
 }
 
-/// The picture of `lines` in `font`, `TEXT_WIDTH` by `TEXT_HEIGHT` RGBA pixels from the top: each
+/// The picture of `lines` in `fonts`, `TEXT_WIDTH` by `TEXT_HEIGHT` RGBA pixels from the top: each
 /// line centred across, the four spread from the top of the board to its bottom, the letters
 /// opaque and the rest clear, for the wood to show.
-pub fn sign_pixels<F: Font>(font: &F, lines: &[String; SIGN_LINES]) -> Vec<u8> {
+pub fn sign_pixels(fonts: &[FontRef<'static>], lines: &[String; SIGN_LINES]) -> Vec<u8> {
     let (width, height) = (TEXT_WIDTH as usize, TEXT_HEIGHT as usize);
     let mut alpha = vec![0u8; width * height];
     let pitch = (TEXT_HEIGHT as f32 - 2.0 * MARGIN_Y) / SIGN_LINES as f32;
@@ -78,23 +97,18 @@ pub fn sign_pixels<F: Font>(font: &F, lines: &[String; SIGN_LINES]) -> Vec<u8> {
             continue;
         }
         let mut scale = PxScale::from(FONT_PX.min(pitch));
-        let wide = line_width(font, scale, line);
+        let (_, wide) = lay_out(fonts, scale, line);
         if wide > room {
             scale = PxScale::from(scale.x * room / wide);
         }
-        let scaled = font.as_scaled(scale);
-        let wide = line_width(font, scale, line);
+        let (letters, wide) = lay_out(fonts, scale, line);
+        let scaled = fonts[0].as_scaled(scale);
         // The letters in the middle of their row, between the ascent and the descent
         let row_middle = MARGIN_Y + pitch * (index as f32 + 0.5);
         let baseline = row_middle + (scaled.ascent() + scaled.descent()) / 2.0;
-        let mut x = (TEXT_WIDTH as f32 - wide) / 2.0;
-        let mut before = None;
-        for c in line.chars() {
-            let id = scaled.glyph_id(c);
-            if let Some(before) = before {
-                x += scaled.kern(before, id);
-            }
-            let glyph = id.with_scale_and_position(scale, point(x, baseline));
+        let left = (TEXT_WIDTH as f32 - wide) / 2.0;
+        for (font, id, x) in letters {
+            let glyph = id.with_scale_and_position(scale, point(left + x, baseline));
             if let Some(outlined) = font.outline_glyph(glyph) {
                 let bounds = outlined.px_bounds();
                 outlined.draw(|gx, gy, coverage| {
@@ -106,8 +120,6 @@ pub fn sign_pixels<F: Font>(font: &F, lines: &[String; SIGN_LINES]) -> Vec<u8> {
                     }
                 });
             }
-            x += scaled.h_advance(id);
-            before = Some(id);
         }
     }
     alpha
@@ -157,7 +169,7 @@ fn place_sign_texts(
         return;
     }
     *chunks_seen = chunks;
-    let Some(font) = FONT.as_ref() else {
+    let Some(fonts) = FONTS.as_ref() else {
         return;
     };
     let direction_at = |at: IVec3| {
@@ -200,7 +212,7 @@ fn place_sign_texts(
                 depth_or_array_layers: 1,
             },
             TextureDimension::D2,
-            sign_pixels(font, lines),
+            sign_pixels(fonts, lines),
             TextureFormat::Rgba8UnormSrgb,
             RenderAssetUsages::RENDER_WORLD,
         );
@@ -241,6 +253,7 @@ pub fn sign_text_plugin(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui::fonts::ACCENTS_FONT_CHARS;
 
     fn lines(text: [&str; SIGN_LINES]) -> [String; SIGN_LINES] {
         text.map(str::to_string)
@@ -259,24 +272,34 @@ mod tests {
     }
 
     #[test]
-    fn the_font_of_the_signs_is_read() {
-        assert!(FONT.is_some());
+    fn the_fonts_of_the_signs_are_read() {
+        assert!(FONTS.is_some());
+    }
+
+    #[test]
+    fn a_letter_the_game_s_font_lacks_is_drawn_too() {
+        let fonts = FONTS.as_ref().unwrap();
+        let ink = |line: &str| inked(&sign_pixels(fonts, &lines([line, "", "", ""]))).0;
+        let letters = ACCENTS_FONT_CHARS.chars().chain("新しい세계".chars());
+        for letter in letters.filter(|c| !c.is_whitespace()) {
+            assert!(!ink(&letter.to_string()).is_empty(), "{letter:?}");
+        }
     }
 
     #[test]
     fn a_blank_sign_has_no_ink() {
-        let font = FONT.as_ref().unwrap();
+        let fonts = FONTS.as_ref().unwrap();
         assert!(is_blank(&lines(["", " ", "", ""])));
         assert!(!is_blank(&lines(["", "", "", "x"])));
-        let pixels = sign_pixels(font, &lines(["", "", "", ""]));
+        let pixels = sign_pixels(fonts, &lines(["", "", "", ""]));
         assert_eq!(pixels.len(), (TEXT_WIDTH * TEXT_HEIGHT * 4) as usize);
         assert!(pixels.chunks(4).all(|pixel| pixel[3] == 0));
     }
 
     #[test]
     fn a_line_is_centred_across_the_board() {
-        let font = FONT.as_ref().unwrap();
-        let (columns, _) = inked(&sign_pixels(font, &lines(["Home", "", "", ""])));
+        let fonts = FONTS.as_ref().unwrap();
+        let (columns, _) = inked(&sign_pixels(fonts, &lines(["Home", "", "", ""])));
         let (left, right) = (columns.iter().min().unwrap(), columns.iter().max().unwrap());
         let (before, after) = (*left as i32, (TEXT_WIDTH - 1 - right) as i32);
         assert!((before - after).abs() <= 6, "{before} {after}");
@@ -284,12 +307,12 @@ mod tests {
 
     #[test]
     fn the_lines_go_down_the_board_in_their_rows() {
-        let font = FONT.as_ref().unwrap();
+        let fonts = FONTS.as_ref().unwrap();
         let quarter = TEXT_HEIGHT / SIGN_LINES as u32;
         for row in 0..SIGN_LINES {
             let mut text = lines(["", "", "", ""]);
             text[row] = "Ab".to_string();
-            let (_, rows) = inked(&sign_pixels(font, &text));
+            let (_, rows) = inked(&sign_pixels(fonts, &text));
             let middle = rows.iter().sum::<u32>() / rows.len() as u32;
             assert_eq!(middle / quarter, row as u32, "{row}: {middle}");
         }
@@ -297,9 +320,9 @@ mod tests {
 
     #[test]
     fn a_full_line_of_wide_letters_stays_on_the_board() {
-        let font = FONT.as_ref().unwrap();
+        let fonts = FONTS.as_ref().unwrap();
         let wide = "W".repeat(shared::messages::SIGN_LINE_LENGTH);
-        let (columns, _) = inked(&sign_pixels(font, &lines([&wide, "", "", ""])));
+        let (columns, _) = inked(&sign_pixels(fonts, &lines([&wide, "", "", ""])));
         assert!(*columns.iter().min().unwrap() >= (MARGIN_X as u32).saturating_sub(2));
         assert!(*columns.iter().max().unwrap() <= TEXT_WIDTH - MARGIN_X as u32 + 2);
     }
