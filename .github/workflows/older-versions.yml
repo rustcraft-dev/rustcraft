@@ -59,8 +59,6 @@ jobs:
       assets_folder: ${{ steps.version.outputs.assets_folder }}
       state: ${{ steps.version.outputs.state }}
       reason: ${{ steps.version.outputs.reason }}
-      toolchain: ${{ steps.version.outputs.toolchain }}
-      smoke: ${{ steps.version.outputs.smoke }}
       platforms: ${{ steps.version.outputs.platforms }}
       forge_url: ${{ steps.version.outputs.forge_url }}
       prefix: ${{ steps.version.outputs.prefix }}
@@ -217,7 +215,6 @@ jobs:
         VERSION: ${{ needs.prepare.outputs.version }}
         TAG: ${{ inputs.tag }}
         PLATFORM: ${{ matrix.platform }}
-        TOOLCHAIN: ${{ needs.prepare.outputs.toolchain }}
         BINARY: ${{ needs.prepare.outputs.binary }}
         BUILT_AT: ${{ needs.prepare.outputs.built_at }}
       run: bash main/tools/older-versions/build.sh tag main/tools/older-versions dist
@@ -264,7 +261,6 @@ jobs:
         github-token: ${{ github.token }}
 
     - name: Install a virtual display and a GPU of software
-      if: needs.prepare.outputs.smoke == 'true'
       run: |
         sudo apt-get update
         sudo apt-get install -y xvfb xauth mesa-vulkan-drivers libvulkan1 libasound2t64 \
@@ -273,14 +269,13 @@ jobs:
     - name: Start it
       id: try
       env:
-        SMOKE: ${{ needs.prepare.outputs.smoke }}
         BINARY: ${{ needs.prepare.outputs.binary }}
         GAME_FOLDER: ${{ needs.prepare.outputs.game_folder }}
         ASSETS_FOLDER: ${{ needs.prepare.outputs.assets_folder }}
       run: |
         archive=$(ls dist/*-linux-x86_64.tar.gz 2>/dev/null | head -1)
-        if [ "$SMOKE" != true ] || [ -z "$archive" ]; then
-          echo "::notice::not started: no archive for Linux, or the try is off for this version"
+        if [ -z "$archive" ]; then
+          echo "::notice::not started: no archive for Linux"
           exit 0
         fi
         bash tools/older-versions/smoke.sh "$archive" >> "$GITHUB_OUTPUT"

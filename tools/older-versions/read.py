@@ -8,8 +8,7 @@ import pathlib
 import re
 import sys
 
-KEYS = {"version", "source", "binary", "game_folder", "assets_folder", "state", "reason",
-        "toolchain", "smoke", "platforms", "note"}
+KEYS = {"version", "source", "binary", "game_folder", "assets_folder", "state", "reason"}
 
 
 def fail(message):
@@ -45,7 +44,7 @@ def main():
     reason = entry.get("reason") or ""
     if state not in ("ok", "unavailable") or (state == "unavailable") != bool(reason):
         fail(f"versions.json, {wanted}: state ok, or unavailable with its reason")
-    platforms = [p for p in entry.get("platforms", ["linux", "windows"]) if p in asked]
+    platforms = [p for p in ("linux", "windows") if p in asked]
     for key, value in [
         ("version", f"{wanted}.0"),
         ("source", source),
@@ -54,8 +53,6 @@ def main():
         ("assets_folder", assets_folder),
         ("state", state),
         ("reason", reason),
-        ("toolchain", entry.get("toolchain", "")),
-        ("smoke", "false" if entry.get("smoke") is False else "true"),
         ("platforms", " ".join(platforms)),
     ]:
         if "\n" in value:

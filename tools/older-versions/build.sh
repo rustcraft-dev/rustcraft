@@ -4,7 +4,7 @@
 # Run by .github/workflows/older-versions.yml on Linux and on Windows (in Git's bash).
 #
 # build.sh <checkout of the tag> <tools/older-versions of main> <dist>, with VERSION (0.N.0), TAG
-# (v0.N), PLATFORM (linux or windows), BINARY (bin/<name>), BUILT_AT and, to force one, TOOLCHAIN.
+# (v0.N), PLATFORM (linux or windows), BINARY (bin/<name>) and BUILT_AT.
 #
 # - The toolchain: the tag's rust-toolchain.toml when it has one (v0.11 and after); else a nightly
 #   of the tag's day when its .cargo/config.toml asks the nightly's flags (v0.7 to v0.10); else the
@@ -37,9 +37,7 @@ stable_of() {
 
 cd "$tag_dir"
 day=${BUILT_AT%%T*}
-if [ -n "${TOOLCHAIN:-}" ]; then
-  toolchain=$TOOLCHAIN
-elif [ -f rust-toolchain.toml ]; then
+if [ -f rust-toolchain.toml ]; then
   toolchain=
 elif [ -f .cargo/config.toml ] && grep -q -- '-Z\|\[unstable\]' .cargo/config.toml; then
   toolchain=nightly-$day
