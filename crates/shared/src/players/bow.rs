@@ -36,7 +36,7 @@ const THROWING_AXE_DAMAGE: (f32, f32) = (3.0, 8.0);
 /// An arrow, a bolt or a throwing axe a player let fly: the server adds it to the world.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BowShot {
-    /// How far the bow was drawn (`power`).
+    /// How far the bow was drawn (`power_of`).
     pub power: f32,
     /// The points of health the arrow takes from what it hits.
     pub damage: u32,
@@ -56,7 +56,7 @@ pub struct BowShot {
 impl BowShot {
     /// A shot of `bow`, drawn for `draw_ms`.
     pub fn new(bow: &ItemStack, draw_ms: u32, recoverable: bool) -> Self {
-        let power = power(draw_ms);
+        let power = power_of(draw_ms, FULL_DRAW_MS);
         let damage = ARROW_DAMAGE.0 + (ARROW_DAMAGE.1 - ARROW_DAMAGE.0) * power;
         Self {
             power,
@@ -97,9 +97,7 @@ impl BowShot {
             flame: 0,
         }
     }
-}
 
-impl BowShot {
     /// A splash potion swung back for `draw_ms`: it hurts nothing, it bursts
     /// (`alchemy::SPLASH_RADIUS`).
     pub fn splash(potion: &ItemStack, draw_ms: u32) -> Self {
@@ -137,12 +135,8 @@ fn ammo_of(item: ItemId) -> ItemId {
     }
 }
 
-/// How far a bow drawn for `draw_ms` is, from 0 to 1: slow at first, then quicker.
-pub fn power(draw_ms: u32) -> f32 {
-    power_of(draw_ms, FULL_DRAW_MS)
-}
-
-/// How far a weapon drawn fully in `full_ms` is after `draw_ms`, from 0 to 1.
+/// How far a weapon drawn fully in `full_ms` is after `draw_ms`, from 0 to 1: slow at first, then
+/// quicker.
 pub fn power_of(draw_ms: u32, full_ms: u32) -> f32 {
     let t = (draw_ms as f32 / full_ms as f32).min(1.0);
     (t * t + 2.0 * t) / 3.0

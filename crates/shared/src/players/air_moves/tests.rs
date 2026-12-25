@@ -7,6 +7,7 @@ use crate::players::constants::{
 };
 use crate::players::game_mode::GameMode;
 use crate::players::grapple::Rope;
+use crate::players::movement::tests::{feet, frame, simulate};
 use crate::players::movement::{move_in_frame, simulate_player_movement, MovementOutcome};
 use crate::players::wings::WingKind;
 use crate::players::{PLAYER_HEIGHT, PLAYER_WIDTH};
@@ -59,25 +60,6 @@ fn wearing(items: &[ItemId]) -> Player {
 
 fn one(item: ItemId) -> ItemStack {
     crate::world::stack(item, 1)
-}
-
-fn frame(actions: &[NetworkAction]) -> PlayerFrameInput {
-    PlayerFrameInput {
-        delta_ms: 16,
-        inputs: actions.iter().cloned().collect(),
-        ..default()
-    }
-}
-
-fn simulate(player: &mut Player, world: &ChunkMap, actions: &[NetworkAction], inputs: u32) {
-    let input = frame(actions);
-    for _ in 0..inputs {
-        simulate_player_movement(player, world, &input);
-    }
-}
-
-fn feet(player: &Player) -> f32 {
-    player.position.y - PLAYER_HEIGHT / 2.0
 }
 
 /// Jumps `player` off the floor, jump let go at once, and runs it until its jump peaks.

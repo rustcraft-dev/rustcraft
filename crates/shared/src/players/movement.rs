@@ -2533,7 +2533,7 @@ fn approach(player: &mut Player, world_map: &Turned, step: Vec3) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::players::accessories::wear_the_body;
     use crate::players::constants::{
@@ -2632,7 +2632,7 @@ mod tests {
         player
     }
 
-    fn frame(actions: &[NetworkAction]) -> PlayerFrameInput {
+    pub(in crate::players) fn frame(actions: &[NetworkAction]) -> PlayerFrameInput {
         PlayerFrameInput {
             delta_ms: 16,
             inputs: actions.iter().cloned().collect(),
@@ -2640,7 +2640,12 @@ mod tests {
         }
     }
 
-    fn simulate(player: &mut Player, world: &ChunkMap, actions: &[NetworkAction], frames: u32) {
+    pub(in crate::players) fn simulate(
+        player: &mut Player,
+        world: &ChunkMap,
+        actions: &[NetworkAction],
+        frames: u32,
+    ) {
         let input = frame(actions);
         for _ in 0..frames {
             simulate_player_movement(player, world, &input);
@@ -3663,7 +3668,7 @@ mod tests {
     }
 
     /// Feet of a player standing on the floor of `flat_world`.
-    fn feet(player: &Player) -> f32 {
+    pub(in crate::players) fn feet(player: &Player) -> f32 {
         player.position.y - PLAYER_HEIGHT / 2.0
     }
 

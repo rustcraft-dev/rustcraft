@@ -218,11 +218,6 @@ impl<'a> Route<'a> {
         (low, (self.length - STOP).max(low))
     }
 
-    /// The whole length of the path.
-    pub fn length(&self) -> f32 {
-        self.length
-    }
-
     /// How fast a cabin goes at `along`, in blocks/s: it speeds up from where it left, slows
     /// down to where it comes and where it changes frames, and goes no faster than
     /// `CABIN_SPEED`. The same function both ways, so that down takes as long as up.
@@ -360,14 +355,14 @@ pub fn ride_cabin(
 
 /// Sets the rider of `cabin` down standing beside the top of its far anchor, out of the cable
 /// that rises from it, or on the top where nothing beside holds it, once the chunks there are
-/// in: whether it did. Where it is not in the frame of that anchor (`lost`, the path gone), it is taken
-/// there as by a teleport.
-fn set_down(player: &mut Player, world: &ChunkMap, cabin: &Cabin, lost: bool) -> bool {
+/// in. Where it is not in the frame of that anchor (`lost`, the path gone), it is taken there as
+/// by a teleport.
+fn set_down(player: &mut Player, world: &ChunkMap, cabin: &Cabin, lost: bool) {
     let top = cabin.far_anchor() + IVec3::Y;
     let known =
         |cell: IVec3| world.is_chunk_known(world_position_to_chunk_position(cell.as_vec3()));
     if !known(top) || !known(top - IVec3::Y) {
-        return false;
+        return;
     }
     let half = Vec3::new(player.width, player.height, player.width) / 2.0;
     // each seat first on its own side of the top where a floor holds it there, else on the
@@ -407,7 +402,6 @@ fn set_down(player: &mut Player, world: &ChunkMap, cabin: &Cabin, lost: bool) ->
     player.velocity = Vec3::ZERO;
     player.fall_distance = 0.0;
     player.on_ground = false;
-    true
 }
 
 #[cfg(test)]

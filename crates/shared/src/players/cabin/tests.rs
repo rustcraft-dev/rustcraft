@@ -193,7 +193,7 @@ fn a_cabin_rides_unbroken_through_the_frames_and_sets_its_rider_down_on_the_far_
         // of a cabin's slowest
         let length = Route::of(&solar, &player_cabin(GROUND, orbital), time)
             .expect("a path")
-            .length();
+            .length;
         let slowest = length / CABIN_SLOW * crate::REALTIME_TICKS_PER_SECOND as f32;
         assert!((up.inputs as f32) < slowest, "{} inputs", up.inputs);
     }

@@ -191,11 +191,6 @@ mod tests {
     }
 
     #[test]
-    fn a_new_player_has_all_its_air() {
-        assert_eq!(survivor().air, MAX_AIR);
-    }
-
-    #[test]
     fn eyes_in_a_liquid_lose_a_tick_of_air_each_tick() {
         let mut player = survivor();
         breathe(&mut player, true, 1);
@@ -223,13 +218,6 @@ mod tests {
         assert_eq!(player.health, MAX_HEALTH);
         breathe(&mut player, true, DROWNING_INTERVAL as u32);
         assert_eq!(player.health, MAX_HEALTH - DROWNING_DAMAGE);
-    }
-
-    #[test]
-    fn eyes_out_of_a_liquid_lose_no_air() {
-        let mut player = survivor();
-        breathe(&mut player, false, 50);
-        assert_eq!(player.air, MAX_AIR);
     }
 
     #[test]

@@ -372,30 +372,10 @@ fn a_move_needs_its_accessory_and_its_rule() {
     let rules = |set: fn(&mut ForbiddenMoves)| {
         let mut forbidden = ForbiddenMoves::default();
         set(&mut forbidden);
-        [
-            Roll,
-            Slide,
-            Mantle,
-            WallKick,
-            Climb,
-            Glide,
-            Grapple,
-            Blink,
-            RisingColumn,
-            EtherBridge,
-            AirJump,
-            Rocket,
-            SlowFall,
-            ChargedJump,
-            Slam,
-            Gust,
-            Dash,
-            Jetpack,
-            Magnetise,
-        ]
-        .into_iter()
-        .filter(|&granted| forbidden.forbids(granted))
-        .collect::<Vec<_>>()
+        AccessoryMove::ALL
+            .into_iter()
+            .filter(|&granted| forbidden.forbids(granted))
+            .collect::<Vec<_>>()
     };
     assert_eq!(rules(|f| f.sliding = true), [Roll, Slide]);
     assert_eq!(rules(|f| f.mantling = true), [Mantle]);
@@ -782,31 +762,19 @@ fn a_loadout_sets_the_own_accessories_aside_and_gives_them_back() {
 fn a_loadout_that_does_not_fit_is_refused_and_changes_nothing() {
     let mut inventory = owner();
     let before = inventory.clone();
-    for (loadout, refusal) in [
-        (
-            vec![ItemId::Stone],
-            LoadoutRefusal::NotAnAccessory(ItemId::Stone),
-        ),
-        (
-            vec![ItemId::Elytra, ItemId::StormWings],
-            LoadoutRefusal::NoSlotFor(ItemId::StormWings),
-        ),
-        (
-            vec![ItemId::KneePads, ItemId::KneePads],
-            LoadoutRefusal::Twice(ItemId::KneePads),
-        ),
-        (
-            vec![
-                ItemId::KneePads,
-                ItemId::SlideGreaves,
-                ItemId::GripGloves,
-                ItemId::CramponSoles,
-                ItemId::IceAxe,
-            ],
-            LoadoutRefusal::NoSlotFor(ItemId::IceAxe),
-        ),
+    for loadout in [
+        vec![ItemId::Stone],
+        vec![ItemId::Elytra, ItemId::StormWings],
+        vec![ItemId::KneePads, ItemId::KneePads],
+        vec![
+            ItemId::KneePads,
+            ItemId::SlideGreaves,
+            ItemId::GripGloves,
+            ItemId::CramponSoles,
+            ItemId::IceAxe,
+        ],
     ] {
-        assert_eq!(inventory.lock_accessories(&loadout), Err(refusal));
+        assert_eq!(inventory.lock_accessories(&loadout), Err(DoesNotFit));
         assert_eq!(inventory, before);
     }
 }

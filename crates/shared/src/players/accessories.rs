@@ -173,45 +173,31 @@ pub struct AccessoryLoan {
     pub opens: u32,
 }
 
-/// Why `Inventory::set_accessory` refused: the slot is no accessory slot, or the item does not
-/// fit there.
+/// Why `Inventory::set_accessory` or `Inventory::lock_accessories` refused: an item is no
+/// accessory, or fits in no free slot of its kind, or a passive one is twice in the loadout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DoesNotFit;
 
-/// Why a loadout cannot be lent (`Inventory::lock_accessories`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LoadoutRefusal {
-    /// The item is no accessory.
-    NotAnAccessory(ItemId),
-    /// Two accessories of the loadout go in the one slot of their kind (back or active), or
-    /// more passive ones than there are passive slots.
-    NoSlotFor(ItemId),
-    /// A passive accessory is twice in the loadout.
-    Twice(ItemId),
-}
-
 /// The slot of each accessory of `loadout`, as `Inventory::lock_accessories` wears it: the back,
 /// the active slot, the passive ones in their order from the first.
-pub fn loadout_slots(loadout: &[ItemId]) -> Result<Vec<(u32, ItemId)>, LoadoutRefusal> {
+pub fn loadout_slots(loadout: &[ItemId]) -> Result<Vec<(u32, ItemId)>, DoesNotFit> {
     let mut worn: Vec<(u32, ItemId)> = Vec::with_capacity(loadout.len());
     let mut next_passive = PASSIVE_SLOT_START;
     for &item in loadout {
-        let accessory = item
-            .accessory()
-            .ok_or(LoadoutRefusal::NotAnAccessory(item))?;
+        let accessory = item.accessory().ok_or(DoesNotFit)?;
         let slot = match accessory.slot {
             AccessorySlot::Back => BACK_SLOT,
             AccessorySlot::Active => ACTIVE_SLOT,
             AccessorySlot::Passive => {
                 if worn.iter().any(|&(_, other)| other == item) {
-                    return Err(LoadoutRefusal::Twice(item));
+                    return Err(DoesNotFit);
                 }
                 next_passive += 1;
                 next_passive - 1
             }
         };
         if !accessory_slots().contains(&slot) || worn.iter().any(|&(taken, _)| taken == slot) {
-            return Err(LoadoutRefusal::NoSlotFor(item));
+            return Err(DoesNotFit);
         }
         worn.push((slot, item));
     }
@@ -241,7 +227,7 @@ impl Inventory {
     /// its own accessories are set aside, unless a loan already did, whose loadout this one
     /// replaces. The loan opens as many passive slots as the loadout fills, the harness buckles
     /// untouched. An empty loadout leaves the slots empty, locked. Nothing changes on a refusal.
-    pub fn lock_accessories(&mut self, loadout: &[ItemId]) -> Result<(), LoadoutRefusal> {
+    pub fn lock_accessories(&mut self, loadout: &[ItemId]) -> Result<(), DoesNotFit> {
         let worn = loadout_slots(loadout)?;
         let taken: Vec<(u32, ItemStack)> = accessory_slots()
             .filter_map(|slot| Some((slot, self.inner.remove(&slot)?)))
