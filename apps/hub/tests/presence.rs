@@ -4,22 +4,20 @@
 mod common;
 
 use std::{
-    net::SocketAddr,
     sync::atomic::Ordering,
     time::{Duration, Instant},
 };
 
 use common::{
-    body_or_null as body, new_id as new_account, on_network, running_lobby,
+    body_or_null as body, invite, new_id as new_account, on_network, running_lobby,
     staff_cookie as new_staff, TestHub,
 };
 use rustcraft_hub::{
     config::RoleArg,
     hosting::{history, ClosedSession},
     metrics::{self, Range, Recorder},
-    presence::{self, Mode},
+    presence,
 };
-use rustcraft_protocol::relay::{Packet, PacketKind};
 use serde_json::{json, Value};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -44,45 +42,6 @@ async fn running_realm(hub: &TestHub, owner: Uuid, name: &str, players: i32) -> 
     .await
     .unwrap();
     id
-}
-
-fn addr(port: u16) -> SocketAddr {
-    SocketAddr::from(([203, 0, 113, 9], port))
-}
-
-/// `host` invites friends, and each of `guests` came (sent a packet).
-fn invite(hub: &TestHub, host: Uuid, guests: &[Uuid]) {
-    let relay = &hub.state.relay;
-    let now = Instant::now();
-    let (code, host_token) = relay
-        .with_sessions(|s| {
-            s.open(
-                host,
-                &mut rand::rand_core::UnwrapErr(rand::rngs::SysRng),
-                now,
-                &mut Vec::new(),
-            )
-        })
-        .unwrap();
-    let hello = Packet::control(host_token, PacketKind::Hello)
-        .encode()
-        .unwrap();
-    relay.with_sessions(|s| s.route(addr(1000), &hello, now));
-    for (n, &guest) in guests.iter().enumerate() {
-        let token = relay
-            .with_sessions(|s| {
-                s.join(
-                    &code,
-                    guest,
-                    &mut rand::rand_core::UnwrapErr(rand::rngs::SysRng),
-                    now,
-                )
-            })
-            .unwrap();
-        let data = Packet::data(token, &[1, 2, 3]).encode().unwrap();
-        let out = relay.with_sessions(|s| s.route(addr(2000 + n as u16), &data, now));
-        assert_eq!(out.len(), 1, "forwarded to the host");
-    }
 }
 
 fn end_invite(hub: &TestHub, host: Uuid) {
@@ -269,7 +228,6 @@ async fn the_stretches_open_and_close_with_the_presence_and_give_the_time_by_mod
     assert_eq!(time.invite_guest, 3600);
     assert_eq!(time.realm, 3600);
     assert_eq!(time.invite_host, 0);
-    assert_eq!(time.get(Mode::Official), 5400);
     let none = presence::time_by_mode(db, tob, 7, now).await.unwrap();
     assert_eq!(none, Default::default());
 }

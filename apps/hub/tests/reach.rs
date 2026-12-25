@@ -174,12 +174,9 @@ async fn github_without_traffic() -> String {
     .await
 }
 
-#[tokio::test]
-async fn traffic_refused_leaves_the_stars_and_releases_read() {
-    let hub = TestHub::start().await;
-    let db = &hub.state.db;
-    let api = github_without_traffic().await;
-    let reach = Reach::new(
+/// What reads the reach from the GitHub of the test at `api`.
+fn reach_with(api: String) -> Reach {
+    Reach::new(
         Endpoints {
             github: Some(api),
             ..Default::default()
@@ -190,7 +187,15 @@ async fn traffic_refused_leaves_the_stars_and_releases_read() {
         },
         reach::DEFAULT_DISCORD_GUILD.into(),
         reach::DEFAULT_CLOUDFLARE_ZONE.into(),
-    );
+    )
+}
+
+#[tokio::test]
+async fn traffic_refused_leaves_the_stars_and_releases_read() {
+    let hub = TestHub::start().await;
+    let db = &hub.state.db;
+    let api = github_without_traffic().await;
+    let reach = reach_with(api);
     let now = OffsetDateTime::now_utc();
     let outcomes = reach::run_once(db, &reach, now).await;
     let of = |source: &str| {
@@ -570,20 +575,6 @@ async fn stargazers_refused_count_the_new_stars_from_the_total() {
     // stars kept from before, as a list read once by hand leaves them
     let kept = [Row::new(today - Duration::days(3), "stars", "", 2)];
     reach::store(db, reach::GITHUB, &kept).await.unwrap();
-    let reach_with = |api: String| {
-        Reach::new(
-            Endpoints {
-                github: Some(api),
-                ..Default::default()
-            },
-            Tokens {
-                github: Some("a-token-of-the-test".into()),
-                ..Default::default()
-            },
-            reach::DEFAULT_DISCORD_GUILD.into(),
-            reach::DEFAULT_CLOUDFLARE_ZONE.into(),
-        )
-    };
     let total = 5;
     let reach = reach_with(github_without_stargazers(total).await);
     let outcomes = reach::run_once(db, &reach, now).await;

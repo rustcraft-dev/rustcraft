@@ -510,17 +510,6 @@ pub struct TimeByMode {
     pub invite_guest: i64,
 }
 
-impl TimeByMode {
-    pub fn get(&self, mode: Mode) -> i64 {
-        match mode {
-            Mode::Official => self.official,
-            Mode::Realm => self.realm,
-            Mode::InviteHost => self.invite_host,
-            Mode::InviteGuest => self.invite_guest,
-        }
-    }
-}
-
 /// The time `account` spent in each mode over the `days` before `now`, an open stretch counted
 /// until `now`: durations only, never where nor with whom.
 pub async fn time_by_mode(

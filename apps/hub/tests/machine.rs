@@ -7,11 +7,11 @@ use std::{path::PathBuf, sync::Arc};
 
 use axum::{extract::Path, routing::get, Json, Router};
 use common::{
-    admin_request as call, body_or_null as body, new_admin, new_id as new_account, TestHub,
-    PASSWORD,
+    admin_request as call, body_or_null as body, hub_with_updates, new_admin,
+    new_id as new_account, Dir, TestHub, PASSWORD,
 };
 use rustcraft_agent_protocol::Request;
-use rustcraft_hub::{machine::Probe, router, update::Updates};
+use rustcraft_hub::{machine::Probe, router};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -20,25 +20,6 @@ async fn last_audit(hub: &TestHub) -> (String, String, Option<Uuid>, Value) {
         .fetch_one(&hub.state.db)
         .await
         .unwrap()
-}
-
-/// A folder of the test, removed with it.
-struct Dir(PathBuf);
-
-impl Dir {
-    fn new(prefix: &str) -> Self {
-        // short: a socket's path has 108 bytes at most
-        let id = Uuid::new_v4().simple().to_string();
-        let path = std::env::temp_dir().join(format!("{prefix}-{}", &id[..12]));
-        std::fs::create_dir(&path).unwrap();
-        Self(path)
-    }
-}
-
-impl Drop for Dir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
 }
 
 #[tokio::test]
@@ -182,16 +163,6 @@ async fn the_probe_s_answers_reach_the_page_and_the_pulse() {
         .collect();
     assert!(kinds.contains(&"disk_full"), "{kinds:?}");
     assert!(kinds.contains(&"backup_old"), "{kinds:?}");
-}
-
-/// A test hub with an update folder of its own, its `request/` made as the machine makes it.
-async fn hub_with_updates() -> (TestHub, Dir) {
-    let mut hub = TestHub::start().await;
-    let dir = Dir::new("hub-update");
-    std::fs::create_dir(dir.0.join("request")).unwrap();
-    hub.state.updates = Some(Arc::new(Updates::new(dir.0.clone())));
-    hub.app = router(hub.state.clone());
-    (hub, dir)
 }
 
 #[tokio::test]

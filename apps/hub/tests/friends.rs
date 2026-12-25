@@ -5,7 +5,9 @@ mod common;
 
 use std::time::Instant;
 
-use common::{body_or_null as body, new_account, on_network, slot_of, TestHub, PEER, RELAY_PUBLIC};
+use common::{
+    body_or_null as body, invite, new_account, on_network, slot_of, TestHub, PEER, RELAY_PUBLIC,
+};
 use rustcraft_hub::{
     network,
     realms::monitor::{self, Timings},
@@ -706,40 +708,6 @@ async fn an_invite_of_a_realm_s_owner_makes_its_friend_a_member() {
     assert_eq!(left, 0);
 }
 
-/// `host` opens its world to friends, and `guest` came in it (sent a packet).
-fn hosts_with_guest(hub: &TestHub, host: Uuid, guest: Uuid) {
-    use rustcraft_protocol::relay::{Packet, PacketKind};
-    let relay = &hub.state.relay;
-    let now = Instant::now();
-    let (code, host_token) = relay
-        .with_sessions(|s| {
-            s.open(
-                host,
-                &mut rand::rand_core::UnwrapErr(rand::rngs::SysRng),
-                now,
-                &mut Vec::new(),
-            )
-        })
-        .unwrap();
-    let from = |port| std::net::SocketAddr::from(([203, 0, 113, 9], port));
-    let hello = Packet::control(host_token, PacketKind::Hello)
-        .encode()
-        .unwrap();
-    relay.with_sessions(|s| s.route(from(1000), &hello, now));
-    let token = relay
-        .with_sessions(|s| {
-            s.join(
-                &code,
-                guest,
-                &mut rand::rand_core::UnwrapErr(rand::rngs::SysRng),
-                now,
-            )
-        })
-        .unwrap();
-    let data = Packet::data(token, &[1]).encode().unwrap();
-    relay.with_sessions(|s| s.route(from(2000), &data, now));
-}
-
 #[tokio::test]
 async fn a_guest_names_its_host_only_to_the_host_s_friends() {
     let hub = TestHub::start_with_relay().await;
@@ -748,7 +716,7 @@ async fn a_guest_names_its_host_only_to_the_host_s_friends() {
     let carl = new_player(&hub, "carl").await;
     befriend(&hub, &alex, "alex", &bea, "bea").await;
     // bea is in carl's world; alex is no friend of carl's
-    hosts_with_guest(&hub, carl.id, bea.id);
+    invite(&hub, carl.id, &[bea.id]);
     let seen = friend(&view(&hub, &alex).await, "bea").clone();
     assert_eq!(seen["presence"], json!({"state": "guest", "host": ""}));
     assert_eq!(seen["joinable"], false);

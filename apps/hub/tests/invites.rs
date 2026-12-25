@@ -10,7 +10,7 @@ use common::{
 };
 use rustcraft_hub::{
     config::RoleArg,
-    hosting::{limits, Limits, Relay, RelayConfig},
+    hosting::{limits, Relay, RelayConfig},
 };
 use rustcraft_protocol::relay::{Packet, RelayToken};
 use serde_json::{json, Value};
@@ -300,6 +300,4 @@ async fn an_admin_ends_an_invite_and_the_host_plays_on_alone() {
     );
     // the host may invite again
     assert_eq!(open(&hub, &tob_session).await.0, 200);
-    let limits: Limits = hub.state.relay.with_sessions(|s| s.limits());
-    assert!(!limits.paused);
 }

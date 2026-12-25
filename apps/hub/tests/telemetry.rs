@@ -165,38 +165,17 @@ async fn count(hub: &TestHub, sql: &'static str, session: Uuid) -> i64 {
 
 /// The rows of each table of the session: sessions, seconds, minutes, events, snapshots.
 async fn rows(hub: &TestHub, session: Uuid) -> [i64; 5] {
-    [
-        count(
-            hub,
-            "SELECT count(*) FROM telemetry_sessions WHERE id = $1",
-            session,
-        )
-        .await,
-        count(
-            hub,
-            "SELECT count(*) FROM telemetry_seconds WHERE session_id = $1",
-            session,
-        )
-        .await,
-        count(
-            hub,
-            "SELECT count(*) FROM telemetry_minutes WHERE session_id = $1",
-            session,
-        )
-        .await,
-        count(
-            hub,
-            "SELECT count(*) FROM telemetry_events WHERE session_id = $1",
-            session,
-        )
-        .await,
-        count(
-            hub,
-            "SELECT count(*) FROM telemetry_snapshots WHERE session_id = $1",
-            session,
-        )
-        .await,
-    ]
+    let mut counts = [0; 5];
+    for (rows, sql) in counts.iter_mut().zip([
+        "SELECT count(*) FROM telemetry_sessions WHERE id = $1",
+        "SELECT count(*) FROM telemetry_seconds WHERE session_id = $1",
+        "SELECT count(*) FROM telemetry_minutes WHERE session_id = $1",
+        "SELECT count(*) FROM telemetry_events WHERE session_id = $1",
+        "SELECT count(*) FROM telemetry_snapshots WHERE session_id = $1",
+    ]) {
+        *rows = count(hub, sql, session).await;
+    }
+    counts
 }
 
 /// When the snapshots sent were taken, in seconds of their session.

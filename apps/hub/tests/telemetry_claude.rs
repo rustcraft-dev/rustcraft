@@ -240,11 +240,7 @@ async fn a_report_sent_again_replaces_itself_and_keeps_what_was_filtered_out() {
                 json!([{"kind": "before", "jpeg": jpeg()}, {"kind": "before", "jpeg": jpeg()}]);
             bad
         },
-        {
-            let mut bad = report(id, 4, "maybe");
-            bad["consent"] = json!("maybe");
-            bad
-        },
+        report(id, 4, "maybe"),
     ] {
         let response = send(&hub, &installation, Some(&session), &broken).await;
         assert_eq!(response.status(), 400, "{broken}");

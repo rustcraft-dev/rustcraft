@@ -11,10 +11,12 @@ use std::{
     collections::HashMap,
     hash::{DefaultHasher, Hash, Hasher},
     net::SocketAddr,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex, OnceLock,
     },
+    time::Instant,
 };
 
 use axum::{
@@ -39,10 +41,14 @@ use rustcraft_hub::{
         Hosting,
     },
     router,
+    update::Updates,
     web::WebOrigins,
     AppState,
 };
-use rustcraft_protocol::telemetry::Registered;
+use rustcraft_protocol::{
+    relay::{Packet, PacketKind},
+    telemetry::Registered,
+};
 use serde_json::{json, Value};
 use sqlx::{
     postgres::{PgConnectOptions, PgPoolOptions},
@@ -628,6 +634,79 @@ pub async fn on_network(hub: &TestHub, account: Uuid, realm: Uuid) {
     .execute(&hub.state.db)
     .await
     .unwrap();
+}
+
+/// Where the packets of the relay come from.
+fn addr(port: u16) -> SocketAddr {
+    SocketAddr::from(([203, 0, 113, 9], port))
+}
+
+/// `host` invites friends, and each of `guests` came (sent a packet).
+pub fn invite(hub: &TestHub, host: Uuid, guests: &[Uuid]) {
+    let relay = &hub.state.relay;
+    let now = Instant::now();
+    let (code, host_token) = relay
+        .with_sessions(|s| {
+            s.open(
+                host,
+                &mut rand::rand_core::UnwrapErr(rand::rngs::SysRng),
+                now,
+                &mut Vec::new(),
+            )
+        })
+        .unwrap();
+    let hello = Packet::control(host_token, PacketKind::Hello)
+        .encode()
+        .unwrap();
+    relay.with_sessions(|s| s.route(addr(1000), &hello, now));
+    for (n, &guest) in guests.iter().enumerate() {
+        let token = relay
+            .with_sessions(|s| {
+                s.join(
+                    &code,
+                    guest,
+                    &mut rand::rand_core::UnwrapErr(rand::rngs::SysRng),
+                    now,
+                )
+            })
+            .unwrap();
+        let data = Packet::data(token, &[1, 2, 3]).encode().unwrap();
+        let out = relay.with_sessions(|s| s.route(addr(2000 + n as u16), &data, now));
+        assert_eq!(out.len(), 1, "forwarded to the host");
+    }
+}
+
+/// A folder of the test, removed with it.
+pub struct Dir(pub PathBuf);
+
+impl Dir {
+    pub fn new(prefix: &str) -> Self {
+        // short: a socket's path has 108 bytes at most
+        let id = Uuid::new_v4().simple().to_string();
+        let path = std::env::temp_dir().join(format!("{prefix}-{}", &id[..12]));
+        std::fs::create_dir(&path).unwrap();
+        Self(path)
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Dir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// A test hub with an update folder of its own, its `request/` made as the machine makes it.
+pub async fn hub_with_updates() -> (TestHub, Dir) {
+    let mut hub = TestHub::start().await;
+    let dir = Dir::new("hub-update");
+    std::fs::create_dir(dir.path().join("request")).unwrap();
+    hub.state.updates = Some(Arc::new(Updates::new(dir.path().to_owned())));
+    hub.app = router(hub.state.clone());
+    (hub, dir)
 }
 
 /// The players muted in the config the server of `realm` reads.

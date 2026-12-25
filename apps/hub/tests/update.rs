@@ -1,20 +1,10 @@
 mod common;
 
-use std::{path::Path, sync::Arc};
+use std::path::Path;
 
-use common::{body, new_session as new_account, TestHub, PEER};
-use rustcraft_hub::{admin, config::RoleArg, router, update::Updates};
+use common::{body, hub_with_updates, new_session as new_account, TestHub, PEER};
+use rustcraft_hub::{admin, config::RoleArg};
 use serde_json::{json, Value};
-
-/// A test hub with an update folder of its own, its `request/` made as the machine makes it.
-async fn hub_with_updates() -> (TestHub, tempdir::Dir) {
-    let mut hub = TestHub::start().await;
-    let dir = tempdir::Dir::new();
-    std::fs::create_dir(dir.path().join("request")).unwrap();
-    hub.state.updates = Some(Arc::new(Updates::new(dir.path().to_owned())));
-    hub.app = router(hub.state.clone());
-    (hub, dir)
-}
 
 fn write_status(dir: &Path, status: Value) {
     std::fs::write(dir.join("status.json"), status.to_string()).unwrap();
@@ -162,31 +152,6 @@ async fn worlds_start_while_an_update_builds_but_not_once_it_stops_them() {
     write_status(dir.path(), running(&["fetching", "building"]));
     let started = hub.send("POST", &start, PEER, Some(&token), None).await;
     assert_eq!(started.status(), 200);
-}
-
-/// A folder removed with the test.
-mod tempdir {
-    use std::path::{Path, PathBuf};
-
-    pub struct Dir(PathBuf);
-
-    impl Dir {
-        pub fn new() -> Self {
-            let path = std::env::temp_dir().join(format!("hub-update-{}", uuid::Uuid::new_v4()));
-            std::fs::create_dir(&path).unwrap();
-            Self(path)
-        }
-
-        pub fn path(&self) -> &Path {
-            &self.0
-        }
-    }
-
-    impl Drop for Dir {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
 }
 
 #[tokio::test]

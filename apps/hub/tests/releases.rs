@@ -4,17 +4,15 @@
 
 mod common;
 
-use std::{path::PathBuf, sync::Arc};
-
 use axum::{
     body::Body,
     http::{header, Request as HttpRequest},
 };
 use common::{
-    admin_request as call, body_or_null as body, new_account, staff_cookie as staff, TestHub,
-    PASSWORD, PEER,
+    admin_request as call, body_or_null as body, hub_with_updates, new_account,
+    staff_cookie as staff, Dir, TestHub, PASSWORD, PEER,
 };
-use rustcraft_hub::{config::RoleArg, deployments, router, update::Updates};
+use rustcraft_hub::{config::RoleArg, deployments};
 use rustcraft_protocol::{api::GAME_HEADER, PROTOCOL_ID};
 use serde_json::{json, Value};
 use tower::ServiceExt;
@@ -188,25 +186,6 @@ async fn the_active_players_are_counted_by_the_protocol_of_their_last_game() {
     assert_eq!(page["protocols"]["hub"], PROTOCOL_ID);
     assert_eq!(page["protocols"]["servers"], PROTOCOL_ID);
     assert_eq!(page["chain"]["hub"]["protocol"], PROTOCOL_ID);
-}
-
-/// A folder of the test, removed with it.
-struct Dir(PathBuf);
-
-impl Drop for Dir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-async fn hub_with_updates() -> (TestHub, Dir) {
-    let mut hub = TestHub::start().await;
-    let id = Uuid::new_v4().simple().to_string();
-    let dir = Dir(std::env::temp_dir().join(format!("hub-releases-{}", &id[..12])));
-    std::fs::create_dir_all(dir.0.join("request")).unwrap();
-    hub.state.updates = Some(Arc::new(Updates::new(dir.0.clone())));
-    hub.app = router(hub.state.clone());
-    (hub, dir)
 }
 
 /// Writes `status` as the updater's `status.json`, and has the hub read it as its watch does.

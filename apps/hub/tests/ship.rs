@@ -4,42 +4,14 @@
 
 mod common;
 
-use std::{path::Path, sync::Arc, time::Duration};
+use std::time::Duration;
 
 use axum::{body::Body, http::Response};
-use common::{admin_request as call, body_or_null as body, staff_cookie as staff, TestHub};
-use rustcraft_hub::{actions, config::RoleArg, router, update::Updates};
+use common::{
+    admin_request as call, body_or_null as body, hub_with_updates, staff_cookie as staff, TestHub,
+};
+use rustcraft_hub::{actions, config::RoleArg};
 use serde_json::{json, Value};
-
-/// A folder of the test, removed with it.
-struct Dir(std::path::PathBuf);
-
-impl Dir {
-    fn new() -> Self {
-        let path = std::env::temp_dir().join(format!("hub-ship-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(path.join("request")).unwrap();
-        Self(path)
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for Dir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-/// A test hub with an update folder of its own.
-async fn hub_with_updates() -> (TestHub, Dir) {
-    let mut hub = TestHub::start().await;
-    let dir = Dir::new();
-    hub.state.updates = Some(Arc::new(Updates::new(dir.path().to_owned())));
-    hub.app = router(hub.state.clone());
-    (hub, dir)
-}
 
 #[tokio::test]
 async fn the_ship_pages_are_an_admins_only() {

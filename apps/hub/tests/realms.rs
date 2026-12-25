@@ -410,10 +410,6 @@ async fn the_config_needs_the_token_of_the_current_start() {
     assert_ne!(token_of(&hub, id), token);
 }
 
-fn timings() -> Timings {
-    Timings::default()
-}
-
 fn later(seconds: i64) -> OffsetDateTime {
     OffsetDateTime::now_utc() + time::Duration::seconds(seconds)
 }
@@ -425,12 +421,12 @@ async fn a_world_that_answers_runs_and_stops_after_ten_minutes_without_players()
     let id = create(&hub, &host, "Home").await;
     start(&hub, &host, id).await;
 
-    monitor::check_starting(&hub.state, &timings(), later(2))
+    monitor::check_starting(&hub.state, &Timings::default(), later(2))
         .await
         .unwrap();
     assert_eq!(row(&hub, id).await.0, "starting");
     hub.probe.answer(0, Some(0));
-    monitor::check_starting(&hub.state, &timings(), later(5))
+    monitor::check_starting(&hub.state, &Timings::default(), later(5))
         .await
         .unwrap();
     assert_eq!(row(&hub, id).await, ("running".into(), Some(0)));
@@ -438,14 +434,14 @@ async fn a_world_that_answers_runs_and_stops_after_ten_minutes_without_players()
 
     // Players come and go: the ten minutes count from when the last one left
     hub.probe.answer(0, Some(2));
-    monitor::check_running(&hub.state, &timings(), later(300))
+    monitor::check_running(&hub.state, &Timings::default(), later(300))
         .await
         .unwrap();
     hub.probe.answer(0, Some(0));
-    monitor::check_running(&hub.state, &timings(), later(330))
+    monitor::check_running(&hub.state, &Timings::default(), later(330))
         .await
         .unwrap();
-    monitor::check_running(&hub.state, &timings(), later(900))
+    monitor::check_running(&hub.state, &Timings::default(), later(900))
         .await
         .unwrap();
     assert_eq!(row(&hub, id).await.0, "running");
@@ -458,7 +454,7 @@ async fn a_world_that_answers_runs_and_stops_after_ten_minutes_without_players()
     assert_eq!(players, 0);
     assert!(last_played.is_some());
 
-    monitor::check_running(&hub.state, &timings(), later(930))
+    monitor::check_running(&hub.state, &Timings::default(), later(930))
         .await
         .unwrap();
     assert_eq!(row(&hub, id).await, ("stopped".into(), None));
@@ -472,11 +468,11 @@ async fn a_world_that_does_not_answer_within_a_minute_fails() {
     let host = new_host(&hub, "Alex", 1).await;
     let id = create(&hub, &host, "Home").await;
     start(&hub, &host, id).await;
-    monitor::check_starting(&hub.state, &timings(), later(55))
+    monitor::check_starting(&hub.state, &Timings::default(), later(55))
         .await
         .unwrap();
     assert_eq!(row(&hub, id).await.0, "starting");
-    monitor::check_starting(&hub.state, &timings(), later(61))
+    monitor::check_starting(&hub.state, &Timings::default(), later(61))
         .await
         .unwrap();
     assert_eq!(row(&hub, id).await, ("failed".into(), None));
@@ -513,7 +509,7 @@ async fn a_world_whose_server_exits_ends_stopped_or_failed() {
         start(&hub, &host, id).await;
         hub.probe.answer(slot, Some(1));
     }
-    monitor::check_starting(&hub.state, &timings(), later(5))
+    monitor::check_starting(&hub.state, &Timings::default(), later(5))
         .await
         .unwrap();
     hub.agent
@@ -524,7 +520,7 @@ async fn a_world_whose_server_exits_ends_stopped_or_failed() {
             exit_code: Some(101),
         },
     );
-    monitor::check_running(&hub.state, &timings(), later(30))
+    monitor::check_running(&hub.state, &Timings::default(), later(30))
         .await
         .unwrap();
     assert_eq!(row(&hub, good).await, ("stopped".into(), None));
@@ -554,7 +550,7 @@ async fn a_stop_the_agent_misses_is_tried_again() {
     assert_eq!(start(&hub, &host, id).await.status(), 400);
 
     *hub.agent.stop_answer.lock().unwrap() = None;
-    monitor::check_running(&hub.state, &timings(), later(30))
+    monitor::check_running(&hub.state, &Timings::default(), later(30))
         .await
         .unwrap();
     assert_eq!(row(&hub, id).await, ("stopped".into(), None));
@@ -572,7 +568,7 @@ async fn at_start_the_hub_takes_the_agent_s_view() {
     }
     hub.probe.answer(0, Some(0));
     hub.probe.answer(1, Some(0));
-    monitor::check_starting(&hub.state, &timings(), later(5))
+    monitor::check_starting(&hub.state, &Timings::default(), later(5))
         .await
         .unwrap();
     sqlx::query("UPDATE realms SET state = 'stopping' WHERE id = $1")
@@ -582,7 +578,7 @@ async fn at_start_the_hub_takes_the_agent_s_view() {
         .unwrap();
     hub.agent.containers.lock().unwrap().remove(&vanished);
 
-    monitor::check_running(&hub.state, &timings(), later(6))
+    monitor::check_running(&hub.state, &Timings::default(), later(6))
         .await
         .unwrap();
     assert_eq!(row(&hub, running).await, ("running".into(), Some(0)));
@@ -694,7 +690,7 @@ async fn the_admin_lists_the_worlds() {
     create(&hub, &host, "Away").await;
     start(&hub, &host, home).await;
     hub.probe.answer(0, Some(3));
-    monitor::check_starting(&hub.state, &timings(), later(5))
+    monitor::check_starting(&hub.state, &Timings::default(), later(5))
         .await
         .unwrap();
     let table = admin::realms(&hub.state.db).await.unwrap();
@@ -759,7 +755,7 @@ async fn a_stopping_world_whose_container_is_gone_ends_stopped() {
     let id = create(&hub, &host, "Home").await;
     start(&hub, &host, id).await;
     hub.probe.answer(0, Some(0));
-    monitor::check_starting(&hub.state, &timings(), later(5))
+    monitor::check_starting(&hub.state, &Timings::default(), later(5))
         .await
         .unwrap();
     // As while the owner's stop holds the agent: the world is stopping, its container gone
@@ -769,7 +765,7 @@ async fn a_stopping_world_whose_container_is_gone_ends_stopped() {
         .await
         .unwrap();
     hub.agent.containers.lock().unwrap().remove(&id);
-    monitor::check_running(&hub.state, &timings(), later(30))
+    monitor::check_running(&hub.state, &Timings::default(), later(30))
         .await
         .unwrap();
     assert_eq!(row(&hub, id).await, ("stopped".into(), None));
@@ -907,7 +903,7 @@ async fn running_world(hub: &TestHub) -> (Uuid, String) {
     set_member(hub, &host, id, "Bob", "operator").await;
     start(hub, &host, id).await;
     hub.probe.answer(0, Some(0));
-    monitor::check_starting(&hub.state, &timings(), later(5))
+    monitor::check_starting(&hub.state, &Timings::default(), later(5))
         .await
         .unwrap();
     assert_eq!(row(hub, id).await.0, "running");
@@ -940,7 +936,7 @@ async fn a_world_tells_who_is_connected_and_the_presence_names_them() {
     let response = put_players(&hub, id, &token, &[bob, alex, Uuid::new_v4()]).await;
     assert_eq!(response.status(), 204);
     hub.probe.answer(0, Some(2));
-    monitor::check_running(&hub.state, &timings(), later(40))
+    monitor::check_running(&hub.state, &Timings::default(), later(40))
         .await
         .unwrap();
     let now = rustcraft_hub::presence::current(&hub.state).await.unwrap();
@@ -1027,18 +1023,18 @@ async fn each_start_is_a_run_with_its_peak_its_time_played_and_how_it_ended() {
 
     // Players for two checks of 30 s, then none until the idle stop
     hub.probe.answer(0, Some(3));
-    monitor::check_running(&hub.state, &timings(), later(35))
+    monitor::check_running(&hub.state, &Timings::default(), later(35))
         .await
         .unwrap();
     hub.probe.answer(0, Some(1));
-    monitor::check_running(&hub.state, &timings(), later(65))
+    monitor::check_running(&hub.state, &Timings::default(), later(65))
         .await
         .unwrap();
     hub.probe.answer(0, Some(0));
-    monitor::check_running(&hub.state, &timings(), later(95))
+    monitor::check_running(&hub.state, &Timings::default(), later(95))
         .await
         .unwrap();
-    monitor::check_running(&hub.state, &timings(), later(700))
+    monitor::check_running(&hub.state, &Timings::default(), later(700))
         .await
         .unwrap();
     assert_eq!(row(&hub, id).await.0, "stopped");
@@ -1055,7 +1051,7 @@ async fn each_start_is_a_run_with_its_peak_its_time_played_and_how_it_ended() {
     // A start whose server never answers fails, with its reason
     start(&hub, &host, id).await;
     hub.probe.answer(0, None);
-    monitor::check_starting(&hub.state, &timings(), later(120))
+    monitor::check_starting(&hub.state, &Timings::default(), later(120))
         .await
         .unwrap();
     assert_eq!(row(&hub, id).await.0, "failed");
@@ -1076,7 +1072,7 @@ async fn each_start_is_a_run_with_its_peak_its_time_played_and_how_it_ended() {
         )
         .await;
     assert_eq!(response.status(), 204);
-    monitor::check_running(&hub.state, &timings(), later(130))
+    monitor::check_running(&hub.state, &Timings::default(), later(130))
         .await
         .unwrap();
     let third = runs(&hub, id).await.pop().unwrap();
@@ -1163,7 +1159,7 @@ async fn the_admin_reads_the_realms_their_counts_and_one_realm() {
     // One realm: its members, who is in it, when it stops by itself
     put_players(&hub, id, &token_of(&hub, id), &[bob]).await;
     hub.probe.answer(0, Some(1));
-    monitor::check_running(&hub.state, &timings(), later(40))
+    monitor::check_running(&hub.state, &Timings::default(), later(40))
         .await
         .unwrap();
     let path = format!("/v1/admin/realms/{id}");
@@ -1185,7 +1181,7 @@ async fn the_admin_reads_the_realms_their_counts_and_one_realm() {
     assert_eq!(detail["week"]["days"].as_array().unwrap().len(), 7);
 
     hub.probe.answer(0, Some(0));
-    monitor::check_running(&hub.state, &timings(), later(70))
+    monitor::check_running(&hub.state, &Timings::default(), later(70))
         .await
         .unwrap();
     let detail = body(admin_call(&hub, "GET", &path, Some(&cookie), None).await).await;

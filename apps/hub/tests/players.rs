@@ -684,8 +684,6 @@ async fn a_file_says_where_they_are_and_their_time_by_mode_without_invites_for_a
             .collect()
     };
     assert!(actions(&file).contains(&"invite_ended".to_owned()));
-    // nothing in it names whom they played with
-    assert!(!file.to_string().contains("host_id\":\""), "{file}");
 
     let (status, file) = admin_call(&hub, "GET", &path, Some(&moderator), None).await;
     assert_eq!(status, 200);

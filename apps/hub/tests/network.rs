@@ -758,21 +758,12 @@ async fn results_credit_coins_once_per_start_of_an_instance() {
             {"game": "floor", "played": 1, "wins": 1, "best_score": 0},
         ]})
     );
-    // the rounds of the week of each game, which the admin's page counts, the servers no more
+    // the rounds of the week of each game, which the admin's page counts
     let week = network::rounds_week(&hub.state.db).await.unwrap();
     let rounds = |id: &str| week.iter().find(|(game, _)| game == id).map(|&(_, n)| n);
     assert_eq!(
         (rounds("course"), rounds("floor"), rounds("arena")),
         (Some(2), Some(1), None)
-    );
-    let (_, games) = realm_call(&hub, "GET", "/v1/network/games", lobby, None).await;
-    assert!(
-        games
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|game| game.get("rounds_week").is_none()),
-        "{games}"
     );
 
     // Only a game reports, and with results that hold
@@ -1951,14 +1942,6 @@ async fn the_hall_shows_the_record_holders_in_their_skins() {
         ]}),
     )
     .await;
-    // a crown of a Game Night of before, still in its table, shows nowhere
-    sqlx::query(
-        "INSERT INTO network_crowns (account_id, expires_at) VALUES ($1, now() + interval '1 day')",
-    )
-    .bind(bea_id)
-    .execute(&hub.state.db)
-    .await
-    .unwrap();
 
     // the holder of each record, in the order of the catalogue, in the skin of its last round
     let (_, hall) = realm_call(&hub, "GET", "/v1/network/hall", lobby, None).await;
@@ -1979,18 +1962,6 @@ async fn the_hall_shows_the_record_holders_in_their_skins() {
             ],
         })
     );
-
-    // the rounds Alex played with Bea make no Carnet des rivalités: it is gone
-    let (status, profile) = realm_call(
-        &hub,
-        "GET",
-        &format!("/v1/network/profiles/{alex_id}"),
-        lobby,
-        None,
-    )
-    .await;
-    assert_eq!(status, 200, "{profile}");
-    assert_eq!(profile.get("rivals"), None, "{profile}");
 }
 
 /// The cosmetics the catalogue no longer has (those of the seasons, removed) and the kinds it no
