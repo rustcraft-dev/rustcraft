@@ -12,6 +12,7 @@ use shared::world::{BlockData, BlockDirection, BlockId};
 use super::disasters::refresh_the_fog;
 use super::game::enter_world;
 use super::harness::{scaled, Harness};
+use super::places::settle_the_picture;
 use super::seed::GameFolder;
 use super::shaders::{hour, looking, surface};
 use crate::world::time::ClientTime;
@@ -97,8 +98,7 @@ pub(super) fn shoot(h: &mut Harness, camera: Entity, from: Vec3, to: Vec3, tick:
     *world.get_mut::<Transform>(camera).unwrap() =
         Transform::from_translation(from).with_rotation(looking(from, to));
     refresh_the_fog(h, camera);
-    // Long enough for effects that accumulate over frames to settle
-    h.frames(10);
+    settle_the_picture(h, camera);
 }
 
 #[test]

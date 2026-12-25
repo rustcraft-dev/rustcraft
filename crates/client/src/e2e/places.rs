@@ -279,47 +279,65 @@ fn parse(text: &str) -> Result<Places, String> {
     })
 }
 
+/// The places of the file `RUSTCRAFT_PLACES` names.
+fn places_of_the_file() -> Places {
+    let file = std::env::var("RUSTCRAFT_PLACES").expect("RUSTCRAFT_PLACES names a file");
+    let text = std::fs::read_to_string(&file).unwrap_or_else(|err| panic!("{file}: {err}"));
+    parse(&text).unwrap_or_else(|err| panic!("{file}: {err}"))
+}
+
+/// A client in the world `name` at `stand` of `places`, its creatures summoned and its vault
+/// given.
+fn enter_stand(name: &str, places: &Places, stand: &Stand) -> Harness {
+    let mut h = enter_at(
+        name,
+        places.seed,
+        &places.packs,
+        places.biomes,
+        places.round,
+        places.render,
+        places.centre + stand.at,
+        stand.hour,
+    );
+    for (name, at) in &stand.summons {
+        let at = places.centre + *at;
+        h.command(&format!("/abyss_summon {name} {} {} {}", at.x, at.y, at.z));
+    }
+    if let Some(vault) = places.vault {
+        h.world_mut()
+            .resource_mut::<ClientWorldMap>()
+            .blocks
+            .set_vault(Some(vault));
+    }
+    h
+}
+
+/// Brings the world to what `shot` shows: its commands, its wait, the sky at `hour` if it
+/// changes, its weather and its effects.
+fn prepare(h: &mut Harness, shot: &Shot, hour: Option<f32>) {
+    for command in &shot.commands {
+        h.command(command);
+    }
+    settle_frames(h, shot.wait.into());
+    if let Some(hour) = hour {
+        set_hour(h, hour);
+    }
+    set_weather(h, shot.weather);
+    set_effects(h, shot.effects);
+}
+
 /// Saved with `UI_SNAPSHOTS=1`.
 #[test]
 #[ignore = "pictures for a human: UI_SNAPSHOTS=1 RUSTCRAFT_PLACES=<file> cargo test --release -p client e2e::places -- --ignored"]
 fn snapshot_the_places_of_a_file() {
-    let file = std::env::var("RUSTCRAFT_PLACES").expect("RUSTCRAFT_PLACES names a file");
-    let text = std::fs::read_to_string(&file).unwrap_or_else(|err| panic!("{file}: {err}"));
-    let places = parse(&text).unwrap_or_else(|err| panic!("{file}: {err}"));
+    let places = places_of_the_file();
     let from_centre = |at: Vec3| places.centre + at;
     for (i, stand) in places.stands.iter().enumerate() {
-        let mut h = enter_at(
-            &format!("Places{i}"),
-            places.seed,
-            &places.packs,
-            places.biomes,
-            places.round,
-            places.render,
-            from_centre(stand.at),
-            stand.hour,
-        );
-        for (name, at) in &stand.summons {
-            let at = from_centre(*at);
-            h.command(&format!("/abyss_summon {name} {} {} {}", at.x, at.y, at.z));
-        }
-        if let Some(vault) = places.vault {
-            h.world_mut()
-                .resource_mut::<ClientWorldMap>()
-                .blocks
-                .set_vault(Some(vault));
-        }
+        let mut h = enter_stand(&format!("Places{i}"), &places, stand);
         // the chunks that came last are meshed, and lit, a while after
         settle_frames(&mut h, 20.);
         for (shot, hour) in stand.shots.iter().zip(hours_to_set(stand)) {
-            for command in &shot.commands {
-                h.command(command);
-            }
-            settle_frames(&mut h, shot.wait.into());
-            if let Some(hour) = hour {
-                set_hour(&mut h, hour);
-            }
-            set_weather(&mut h, shot.weather);
-            set_effects(&mut h, shot.effects);
+            prepare(&mut h, shot, hour);
             shoot(
                 &mut h,
                 &shot.name,
@@ -344,36 +362,22 @@ pub(super) fn set_effects(h: &mut Harness, on: bool) {
 /// Panoramas of the main menu from the shots of the file `RUSTCRAFT_PLACES` names, one from
 /// each shot's camera (`e2e::panorama`), its target where the view starts: the six blurred faces
 /// in `target/ui-snapshots/panoramas/<shot>/`, the sharp ones in its `sharp/`, and in `view.txt`
-/// the yaw and the pitch of the menu's camera toward the target. To choose a panorama.
+/// the yaw and the pitch of the menu's camera toward the target. The faces go all around, upright:
+/// a line `up` changes nothing. To choose a panorama.
 #[test]
 #[ignore = "pictures for a human: BENCH_GPU=1 RUSTCRAFT_PLACES=<file> cargo test --release -p client e2e::places::take_panoramas -- --ignored"]
 fn take_panoramas_at_the_places_of_a_file() {
-    let file = std::env::var("RUSTCRAFT_PLACES").expect("RUSTCRAFT_PLACES names a file");
-    let text = std::fs::read_to_string(&file).unwrap_or_else(|err| panic!("{file}: {err}"));
-    let places = parse(&text).unwrap_or_else(|err| panic!("{file}: {err}"));
+    let places = places_of_the_file();
     let from_centre = |at: Vec3| places.centre + at;
     let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../target/ui-snapshots/panoramas");
     for (i, stand) in places.stands.iter().enumerate() {
-        let mut h = enter_at(
-            &format!("Panoramas{i}"),
-            places.seed,
-            &places.packs,
-            places.biomes,
-            places.round,
-            places.render,
-            from_centre(stand.at),
-            stand.hour,
-        );
+        let mut h = enter_stand(&format!("Panoramas{i}"), &places, stand);
         let side = super::panorama::CAPTURED;
         h.resize(side, side);
         settle_frames(&mut h, 20.);
         for (shot, hour) in stand.shots.iter().zip(hours_to_set(stand)) {
-            settle_frames(&mut h, shot.wait.into());
-            if let Some(hour) = hour {
-                set_hour(&mut h, hour);
-            }
-            set_weather(&mut h, shot.weather);
+            prepare(&mut h, shot, hour);
             let world = h.world_mut();
             let camera = world
                 .query_filtered::<Entity, With<Camera3d>>()
@@ -407,29 +411,15 @@ fn bench_the_passes_at_the_places_of_a_file() {
     unsafe { std::env::set_var("RUSTCRAFT_GPU_TIMINGS", "1") };
     // Each frame waits for the GPU, which reads back the times of the passes too
     unsafe { std::env::set_var("BENCH_GPU_TIMES", "1") };
-    let file = std::env::var("RUSTCRAFT_PLACES").expect("RUSTCRAFT_PLACES names a file");
-    let text = std::fs::read_to_string(&file).unwrap_or_else(|err| panic!("{file}: {err}"));
-    let places = parse(&text).unwrap_or_else(|err| panic!("{file}: {err}"));
+    let places = places_of_the_file();
     let frames_ms = &crate::world::rendering::bench::GPU_FRAMES_MS;
     let from_centre = |at: Vec3| places.centre + at;
     for (i, stand) in places.stands.iter().enumerate() {
-        let mut h = enter_at(
-            &format!("Bench{i}"),
-            places.seed,
-            &places.packs,
-            places.biomes,
-            places.round,
-            places.render,
-            from_centre(stand.at),
-            stand.hour,
-        );
+        let mut h = enter_stand(&format!("Bench{i}"), &places, stand);
         h.resize(1920, 1080);
         settle_frames(&mut h, 20.);
         for (shot, hour) in stand.shots.iter().zip(hours_to_set(stand)) {
-            if let Some(hour) = hour {
-                set_hour(&mut h, hour);
-            }
-            set_weather(&mut h, shot.weather);
+            prepare(&mut h, shot, hour);
             shoot(
                 &mut h,
                 &shot.name,
@@ -616,7 +606,6 @@ fn the_hours_of_the_clock_are_those_of_the_day() {
     assert!(sun(22.) < 0.);
 }
 
-/// Sets the day's clock at `hour`, and lets the sky and the clouds take it.
 /// Shows the weather `kind` on the client, its levels reached, if it does not already.
 fn set_weather(h: &mut Harness, kind: WeatherKind) {
     if h.world().resource::<ClientWeather>().kind != kind {
@@ -625,6 +614,7 @@ fn set_weather(h: &mut Harness, kind: WeatherKind) {
     }
 }
 
+/// Sets the day's clock at `hour`, and lets the sky and the clouds take it.
 pub(super) fn set_hour(h: &mut Harness, hour: f32) {
     let tick = tick_at(hour, h.world().resource::<ClientTime>().0);
     h.world_mut().insert_resource(ClientTime(tick));
@@ -674,7 +664,6 @@ pub(super) fn enter_as(
 
 /// As `enter_as`, the game folder also holding `files`, each a name and its text (the
 /// `interface.ron` of a game in French).
-#[allow(clippy::too_many_arguments)]
 pub(super) fn enter_as_with(
     name: &str,
     seed: u32,
@@ -700,7 +689,6 @@ pub(super) fn flat_world(biomes: BiomeSet) -> WorldGenSettings {
 }
 
 /// As `enter_as_with`, the world generated as `generation` says.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn enter_generated(
     name: &str,
     seed: u32,
@@ -789,17 +777,9 @@ pub(super) fn settle_frames(h: &mut Harness, seconds: f64) {
     }
 }
 
-/// Saves the picture `name` from `from`, looking at `to`, `up` the camera's up.
-pub(super) fn shoot(h: &mut Harness, name: &str, from: Vec3, to: Vec3, up: Vec3) {
-    let world = h.world_mut();
-    let camera = world
-        .query_filtered::<Entity, With<Camera3d>>()
-        .iter(world)
-        .next()
-        .unwrap();
-    *world.get_mut::<Transform>(camera).unwrap() =
-        Transform::from_translation(from).looking_at(to, up);
-    refresh_the_fog(h, camera);
+/// Draws what `camera`, placed by hand, sees, for long enough for the effects that accumulate over
+/// frames to settle. The cameras of the screen then draw off it until the next `screenshot`.
+pub(super) fn settle_the_picture(h: &mut Harness, camera: Entity) {
     let world = h.world_mut();
     // The faces the player's eye sees from behind are left out of its view by group
     // (`meshing::turned_away`), the eye taken where the player stands without a camera
@@ -818,6 +798,20 @@ pub(super) fn shoot(h: &mut Harness, name: &str, from: Vec3, to: Vec3, up: Vec3)
     // picture of a stand a dark horizon
     h.draw_off_screen();
     h.frames(10);
+}
+
+/// Saves the picture `name` from `from`, looking at `to`, `up` the camera's up.
+pub(super) fn shoot(h: &mut Harness, name: &str, from: Vec3, to: Vec3, up: Vec3) {
+    let world = h.world_mut();
+    let camera = world
+        .query_filtered::<Entity, With<Camera3d>>()
+        .iter(world)
+        .next()
+        .unwrap();
+    *world.get_mut::<Transform>(camera).unwrap() =
+        Transform::from_translation(from).looking_at(to, up);
+    refresh_the_fog(h, camera);
+    settle_the_picture(h, camera);
     h.snapshot(name);
     // (back on the window, as the picture puts them, when none is taken)
     h.set_camera_targets(bevy::camera::RenderTarget::Window(
