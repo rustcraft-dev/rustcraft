@@ -3794,7 +3794,7 @@
     "server.dungeon_up": "Nejbližší kobka: {kind}, {distance} bloků na {point}, {depth} bloků výš",
     "server.game_mode_set": "Herní režim nastaven: {mode}",
     "server.gave": "Dáno: {n}× {item}",
-    "server.gave_dropped": "Dáno: {n}× {item}, {dropped} spadlo k tvým nohám",
+    "server.gave_dropped": "Dáno: {n}× {item}, {dropped} spadlo na zem",
     "server.gave_lost": "Dáno: {n}× {item}, {lost} se nevešlo do inventáře",
     "server.invalid_count": "Neplatný počet: {word}",
     "server.kick": "{name} vyhozen",

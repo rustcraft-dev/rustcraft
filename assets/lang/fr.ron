@@ -3786,7 +3786,7 @@
     "server.dungeon_up": "Le donjon le plus proche ({kind}) est à {distance} blocs vers {point}, {depth} blocs plus haut",
     "server.game_mode_set": "Mode de jeu réglé sur {mode}",
     "server.gave": "{n} {item} donnés",
-    "server.gave_dropped": "{n} {item} donnés, {dropped} tombés à tes pieds",
+    "server.gave_dropped": "{n} {item} donnés, {dropped} tombés au sol",
     "server.gave_lost": "{n} {item} donnés, {lost} ne tenaient pas dans l’inventaire",
     "server.invalid_count": "Nombre invalide : {word}",
     "server.kick": "{name} a été expulsé",

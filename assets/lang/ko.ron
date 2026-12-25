@@ -3776,7 +3776,7 @@
     "server.dungeon_up": "가장 가까운 던전은 {kind}, {point}쪽 {distance}블록, {depth}블록 위",
     "server.game_mode_set": "게임 모드를 {mode}(으)로 정했어요",
     "server.gave": "{item} {n}개를 줬어요",
-    "server.gave_dropped": "{item} {n}개를 줬어요, {dropped}개는 발밑에 떨어졌어요",
+    "server.gave_dropped": "{item} {n}개를 줬어요, {dropped}개는 땅에 떨어졌어요",
     "server.gave_lost": "{item} {n}개를 줬어요, {lost}개는 인벤토리에 안 들어갔어요",
     "server.invalid_count": "잘못된 개수: {word}",
     "server.kick": "{name} 내보냄",

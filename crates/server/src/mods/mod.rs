@@ -1653,6 +1653,7 @@ pub fn flush_system(
         }
         None => mods.sync_rules(&mut WorldRules::default()),
     }
+    mods.scenery.thaw(realtime.0);
     // the calls of the next tick
     mods.set_now(time.0 + 1);
     let outbox: Vec<Outgoing> = mods.packs.iter_mut().flat_map(Pack::take_outbox).collect();

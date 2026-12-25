@@ -3786,7 +3786,7 @@
     "server.dungeon_up": "O calabouço mais próximo é um {kind}, {distance} blocos para o {point}, {depth} blocos para cima",
     "server.game_mode_set": "Modo de jogo definido para {mode}",
     "server.gave": "Entregue: {n} {item}",
-    "server.gave_dropped": "Entregue: {n} {item}, {dropped} caíram aos seus pés",
+    "server.gave_dropped": "Entregue: {n} {item}, {dropped} caíram no chão",
     "server.gave_lost": "Entregue: {n} {item}, {lost} não couberam no inventário",
     "server.invalid_count": "Contagem inválida: {word}",
     "server.kick": "{name} expulso",

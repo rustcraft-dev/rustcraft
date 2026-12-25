@@ -3777,7 +3777,7 @@
     "server.dungeon_up": "Ruang bawah tanah terdekat adalah {kind}, {distance} blok ke arah {point}, {depth} blok di atas",
     "server.game_mode_set": "Mode game diatur ke {mode}",
     "server.gave": "Memberi {n} {item}",
-    "server.gave_dropped": "Memberi {n} {item}, {dropped} jatuh di kakimu",
+    "server.gave_dropped": "Memberi {n} {item}, {dropped} jatuh ke tanah",
     "server.gave_lost": "Memberi {n} {item}, {lost} tidak muat di inventaris",
     "server.invalid_count": "Jumlah tidak valid: {word}",
     "server.kick": "{name} dikeluarkan",

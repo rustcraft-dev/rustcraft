@@ -3776,7 +3776,7 @@
     "server.dungeon_up": "一番近いダンジョンは{kind}、{point}へ{distance}ブロック、{depth}ブロック上",
     "server.game_mode_set": "ゲームモードを{mode}にした",
     "server.gave": "{item}を{n}個与えた",
-    "server.gave_dropped": "{item}を{n}個与えた、{dropped}個が足元に落ちた",
+    "server.gave_dropped": "{item}を{n}個与えた、{dropped}個が地面に落ちた",
     "server.gave_lost": "{item}を{n}個与えた、{lost}個はインベントリに入らなかった",
     "server.invalid_count": "不正な数：{word}",
     "server.kick": "{name}をキックした",

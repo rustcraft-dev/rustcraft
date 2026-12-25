@@ -83,7 +83,13 @@ pub fn check_built(dir: &Path) -> Result<(), String> {
             super::worldgen::links(&engine, &component)
         };
         linked.map_err(|err| {
-            let cause = link_error(&pack, &format!("{err:#}"));
+            let err = format!("{err:#}");
+            let cause = if err.contains(&format!("@{}`", super::worldgen::API_VERSION)) {
+                // an import of this version that its world lacks
+                format!("it imports what its world does not have: {err}")
+            } else {
+                link_error(&pack, &err)
+            };
             if cause.contains("just build-mods") {
                 format!("Mod {pack}: {} was {cause}", path.display())
             } else {
@@ -289,6 +295,12 @@ mod tests {
         }
         let err = check_built(&dir).unwrap_err();
         assert_names_the_rebuild(&err, "swapped");
+        let of_another_version = link_error("swapped", "rustcraft:modapi/world@0.0.0");
+        let (of_another_version, _) = of_another_version.split_once(':').unwrap();
+        assert!(
+            !err.contains(of_another_version),
+            "it is of this version: {err}"
+        );
         assert!(err.contains("worldgen.wasm"), "it names the file: {err}");
     }
 

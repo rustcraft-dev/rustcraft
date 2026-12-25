@@ -3776,7 +3776,7 @@
     "server.dungeon_up": "Hầm ngục gần nhất là {kind}, cách {distance} khối về phía {point}, cao {depth} khối",
     "server.game_mode_set": "Đã đặt chế độ chơi: {mode}",
     "server.gave": "Đã cho {n} {item}",
-    "server.gave_dropped": "Đã cho {n} {item}, {dropped} rơi dưới chân bạn",
+    "server.gave_dropped": "Đã cho {n} {item}, {dropped} rơi xuống đất",
     "server.gave_lost": "Đã cho {n} {item}, {lost} không vừa túi đồ",
     "server.invalid_count": "Số lượng không hợp lệ: {word}",
     "server.kick": "Đã đuổi {name}",

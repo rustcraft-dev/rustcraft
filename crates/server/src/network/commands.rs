@@ -627,7 +627,7 @@ pub fn run_command(
             if lost > 0 {
                 format!("Gave {given} {item:?}, {lost} did not fit in the inventory")
             } else if dropped > 0 {
-                format!("Gave {given} {item:?}, {dropped} fell at your feet")
+                format!("Gave {given} {item:?}, {dropped} fell on the ground")
             } else {
                 format!("Gave {given} {item:?}")
             }

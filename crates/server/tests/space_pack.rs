@@ -36,6 +36,24 @@ fn block(
     chunk.get(at.rem_euclid(IVec3::splat(16))).map(|b| b.id)
 }
 
+/// A worldgen saved while the server runs brings its planets, as it brings the rest.
+#[test]
+fn a_worldgen_reloaded_brings_its_solar_system() {
+    let (tmp, paths) = space();
+    let built = paths.assets_folder_path.join("content/space/worldgen.wasm");
+    let aside = tmp.path().join("worldgen.wasm");
+    std::fs::rename(&built, &aside).unwrap();
+    let (_generator, mut mods) = generator_and_mods(&paths, SEED);
+    let mut world_map = server::ServerWorldMap::default();
+    mods.set_worldgen_on(&mut world_map.chunks);
+    assert_eq!(world_map.chunks.solar(), None);
+
+    std::fs::rename(&aside, &built).unwrap();
+    mods.reload_saved(&mut world_map);
+    let solar = world_map.chunks.solar();
+    assert!(solar.is_some_and(|solar| !solar.planets.is_empty()));
+}
+
 #[test]
 fn a_world_with_space_has_its_vault_and_planets_whose_ground_never_turns_the_gravity() {
     let (_tmp, paths) = space();

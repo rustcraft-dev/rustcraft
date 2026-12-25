@@ -14,6 +14,7 @@ use shared::messages::{
     FROZEN_MAX_MS, LABEL_MAX_DISTANCE, LABEL_MAX_SIZE, LABEL_MIN_SIZE,
 };
 use shared::world::MobId;
+use shared::{REALTIME_TICKS_PER_SECOND, WORLD_TICK_RATIO};
 
 use super::host::{cut, finite_or, in_world, lang_text, mob_id, point, Quota};
 use super::runtime::rustcraft::modapi::scenery;
@@ -140,17 +141,25 @@ pub struct Scenery {
     /// The entries of the instances replaced by a reload, until `settle`.
     stale: HashMap<String, PackScenery>,
     changes: Vec<SceneryChange>,
+    /// The real-time tick now (`RealtimeTick`), as `thaw` last had it.
+    now: u64,
 }
 
-/// The labels and the films of a pack by their ids, its marks, and the players it draws frozen
-/// with how long.
+/// How long a player is drawn frozen, in milliseconds, and the real-time tick its ice is gone at.
+#[derive(Clone, Copy, PartialEq)]
+struct Frost {
+    ms: u32,
+    until: u64,
+}
+
+/// The labels and the films of a pack by their ids, its marks, and the players it draws frozen.
 #[derive(Default)]
 struct PackScenery {
     labels: HashMap<String, SceneryLabel>,
     films: HashMap<String, PortalFilm>,
     mobs: HashMap<MobId, InteractMark>,
     blocks: HashMap<IVec3, InteractMark>,
-    frozen: HashMap<PlayerId, u32>,
+    frozen: HashMap<PlayerId, Frost>,
 }
 
 impl PackScenery {
@@ -192,9 +201,9 @@ impl PackScenery {
         let frozen = self
             .frozen
             .iter()
-            .map(|(&player, &ms)| SceneryChange::Frozen {
+            .map(|(&player, frost)| SceneryChange::Frozen {
                 player,
-                ms: Some(ms),
+                ms: Some(frost.ms),
             });
         labels.chain(films).chain(mobs).chain(blocks).chain(frozen)
     }
@@ -232,6 +241,12 @@ fn sent<V: PartialEq>(changed: bool, was: Option<V>, now: &Option<V>) -> bool {
         Some(was) => Some(&was) != now.as_ref(),
         None => changed,
     }
+}
+
+/// The real-time ticks the ice of `ms` holds, less a world tick: a mod that freezes its player
+/// again just as the time is up is told to the clients in a message after the thaw's.
+fn ice_ticks(ms: u32) -> u64 {
+    (u64::from(ms) * REALTIME_TICKS_PER_SECOND / 1000).saturating_sub(WORLD_TICK_RATIO)
 }
 
 /// The id the clients know a label or a film of `pack` by: `<pack>/<id>`.
@@ -315,9 +330,18 @@ impl Scenery {
                 let was = stale
                     .as_mut()
                     .and_then(|stale| stale.frozen.remove(&player));
-                let changed = set(&mut entries.frozen, player, ms, FROZEN_PER_PACK);
+                // frozen again as it is, its ice breaks when it was to
+                let same = was.or_else(|| entries.frozen.get(&player).copied());
+                let frost = ms.map(|ms| match same {
+                    Some(same) if same.ms == ms => same,
+                    _ => Frost {
+                        ms,
+                        until: self.now + ice_ticks(ms),
+                    },
+                });
+                let changed = set(&mut entries.frozen, player, frost, FROZEN_PER_PACK);
                 (
-                    sent(changed, was, &ms),
+                    sent(changed, was, &frost),
                     SceneryChange::Frozen { player, ms },
                 )
             }
@@ -358,6 +382,22 @@ impl Scenery {
             }
             kept
         });
+    }
+
+    /// Takes away the ice whose time is up at the real-time tick `now`: the clients broke it by
+    /// themselves, and draw the player frozen again only once told that it thawed.
+    pub fn thaw(&mut self, now: u64) {
+        self.now = now;
+        for entries in self.packs.values_mut() {
+            entries.frozen.retain(|&player, frost| {
+                let kept = now < frost.until;
+                if !kept {
+                    self.changes
+                        .push(SceneryChange::Frozen { player, ms: None });
+                }
+                kept
+            });
+        }
     }
 
     /// Takes away the marks of the mobs `alive` says are gone.
@@ -516,6 +556,28 @@ mod tests {
         scenery.take_changes();
         scenery.keep_packs(&[]);
         assert_eq!(scenery.take_changes(), [freeze(5, None)]);
+    }
+
+    #[test]
+    fn a_player_whose_ice_broke_by_itself_may_be_frozen_again() {
+        let mut scenery = Scenery::default();
+        let freeze = |player, ms| SceneryChange::Frozen { player, ms };
+        let start = 1000;
+        scenery.thaw(start);
+        scenery.apply("weightless", freeze(4, Some(3000)));
+        assert_eq!(scenery.take_changes(), [freeze(4, Some(3000))]);
+        // halfway through, it holds, though asked again
+        let ticks = 3 * REALTIME_TICKS_PER_SECOND;
+        scenery.thaw(start + ticks / 2);
+        scenery.apply("weightless", freeze(4, Some(3000)));
+        assert!(scenery.take_changes().is_empty());
+        assert_eq!(scenery.snapshot().len(), 1);
+        // its time up, who joins is not told of it, and it freezes again
+        scenery.thaw(start + ticks);
+        assert_eq!(scenery.take_changes(), [freeze(4, None)]);
+        assert!(scenery.snapshot().is_empty());
+        scenery.apply("weightless", freeze(4, Some(3000)));
+        assert_eq!(scenery.take_changes(), [freeze(4, Some(3000))]);
     }
 
     #[test]

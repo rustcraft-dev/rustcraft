@@ -3786,7 +3786,7 @@
     "server.dungeon_up": "En yakın zindan bir {kind}, {point} yönünde {distance} blok ötede, {depth} blok yukarıda",
     "server.game_mode_set": "Oyun modu {mode} olarak ayarlandı",
     "server.gave": "{n} {item} verildi",
-    "server.gave_dropped": "{n} {item} verildi, {dropped} tanesi ayağının dibine düştü",
+    "server.gave_dropped": "{n} {item} verildi, {dropped} tanesi yere düştü",
     "server.gave_lost": "{n} {item} verildi, {lost} tanesi envantere sığmadı",
     "server.invalid_count": "Geçersiz sayı: {word}",
     "server.kick": "{name} atıldı",

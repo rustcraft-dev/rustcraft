@@ -317,6 +317,8 @@ pub struct Trades {
     /// The offers of the trades a mod opened (`players.open-trade`), by player: the mob may be
     /// of any kind, and they are made as often as the player can pay.
     own: HashMap<PlayerId, Vec<OwnOffer>>,
+    /// The players whose trade a mod ended, to be told so.
+    ended: Vec<PlayerId>,
 }
 
 impl Trades {
@@ -344,6 +346,9 @@ impl Trades {
     /// Opens the trade of `player` with `mob`, whatever its kind, with `offers` (`MAX_OFFERS` at
     /// most) in place of a villager's; none ends its trade. Told at the next tick.
     pub fn open_own(&mut self, player: PlayerId, mob: MobId, offers: Vec<OwnOffer>) {
+        if offers.is_empty() && self.open.contains_key(&player) {
+            self.ended.push(player);
+        }
         self.end(player);
         if !offers.is_empty() {
             self.open.insert(player, mob);
@@ -466,7 +471,12 @@ fn tell_trades(
     day: u64,
     trading: &mut Vec<MobId>,
 ) -> Vec<(PlayerId, Option<TradeView>)> {
-    let mut updates = Vec::new();
+    let mut updates: Vec<_> = world_map
+        .trades
+        .ended
+        .drain(..)
+        .map(|player| (player, None))
+        .collect();
     let (mut held, mut ended) = (HashMap::new(), Vec::new());
     for (&player, &id) in &world_map.trades.open {
         if may_trade(world_map, player, id) {
@@ -699,9 +709,16 @@ mod tests {
         world.players.get_mut(&1).unwrap().position += Vec3::X * 5.0;
         assert_eq!(tell_trades(&mut world, 0, &mut Vec::new()), [(1, None)]);
         assert!(world.trades.own.is_empty());
-        // an empty list ends it at once
+        // an empty list ends it, and the player is told
+        world.players.get_mut(&1).unwrap().position -= Vec3::X * 5.0;
         world.trades.open_own(1, 7, vec![wool]);
+        assert!(matches!(
+            &tell_trades(&mut world, 0, &mut Vec::new())[..],
+            [(1, Some(_))]
+        ));
         world.trades.open_own(1, 7, Vec::new());
         assert!(world.trades.open.is_empty() && world.trades.own.is_empty());
+        assert_eq!(tell_trades(&mut world, 0, &mut Vec::new()), [(1, None)]);
+        assert!(tell_trades(&mut world, 0, &mut Vec::new()).is_empty());
     }
 }

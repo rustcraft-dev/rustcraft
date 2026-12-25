@@ -3794,7 +3794,7 @@
     "server.dungeon_up": "Найближче підземелля — {kind}, за {distance} блоків, напрям: {point}, на {depth} блоків вище",
     "server.game_mode_set": "Режим гри: {mode}",
     "server.gave": "Видано {item}: {n}",
-    "server.gave_dropped": "Видано {item}: {n}, {dropped} впало тобі під ноги",
+    "server.gave_dropped": "Видано {item}: {n}, {dropped} впало на землю",
     "server.gave_lost": "Видано {item}: {n}, {lost} не вмістилося в інвентар",
     "server.invalid_count": "Неправильна кількість: {word}",
     "server.kick": "{name} вигнано",

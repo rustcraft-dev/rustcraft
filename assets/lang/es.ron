@@ -4012,7 +4012,7 @@
     "server.dungeon_up": "La mazmorra más cercana es {kind}, a {distance} bloques al {point}, {depth} bloques más arriba",
     "server.game_mode_set": "Modo de juego fijado en {mode}",
     "server.gave": "Dados {n} {item}",
-    "server.gave_dropped": "Dados {n} {item}, {dropped} han caído a tus pies",
+    "server.gave_dropped": "Dados {n} {item}, {dropped} han caído al suelo",
     "server.gave_lost": "Dados {n} {item}, {lost} no cabían en el inventario",
     "server.invalid_count": "Cantidad no válida: {word}",
     "server.kick": "{name} expulsado",

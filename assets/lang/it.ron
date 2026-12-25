@@ -3786,7 +3786,7 @@
     "server.dungeon_up": "Il dungeon più vicino: {kind}, {distance} blocchi a {point}, {depth} blocchi sopra",
     "server.game_mode_set": "Modalità di gioco impostata a {mode}",
     "server.gave": "Dati {n} {item}",
-    "server.gave_dropped": "Dati {n} {item}, {dropped} sono caduti ai tuoi piedi",
+    "server.gave_dropped": "Dati {n} {item}, {dropped} sono caduti a terra",
     "server.gave_lost": "Dati {n} {item}, {lost} non stavano nell'inventario",
     "server.invalid_count": "Quantità non valida: {word}",
     "server.kick": "{name} espulso",

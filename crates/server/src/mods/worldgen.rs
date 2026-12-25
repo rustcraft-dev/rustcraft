@@ -70,7 +70,7 @@ fn well_threads() -> usize {
 }
 
 /// The version of the mod API, which every import of the contract names.
-const API_VERSION: &str = "0.3.0";
+pub(super) const API_VERSION: &str = "0.3.0";
 
 /// An instance of a worldgen mod whose `init` ran, in a store of its own.
 type Instance = (Store<WorldgenState>, Worldgen);

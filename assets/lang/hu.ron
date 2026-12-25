@@ -3786,7 +3786,7 @@
     "server.dungeon_up": "A legközelebbi kazamata: {kind}, {distance} blokkra, irány: {point}, {depth} blokkal feljebb",
     "server.game_mode_set": "Játékmód beállítva: {mode}",
     "server.gave": "Adva: {n} {item}",
-    "server.gave_dropped": "Adva: {n} {item}, {dropped} a lábadhoz esett",
+    "server.gave_dropped": "Adva: {n} {item}, {dropped} a földre esett",
     "server.gave_lost": "Adva: {n} {item}, {lost} nem fért a leltárba",
     "server.invalid_count": "Érvénytelen szám: {word}",
     "server.kick": "Kirúgva: {name}",

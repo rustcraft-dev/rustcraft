@@ -3788,7 +3788,7 @@
     "server.dungeon_up": "The nearest dungeon is a {kind}, {distance} blocks to the {point}, {depth} blocks up",
     "server.game_mode_set": "Game mode set to {mode}",
     "server.gave": "Gave {n} {item}",
-    "server.gave_dropped": "Gave {n} {item}, {dropped} fell at your feet",
+    "server.gave_dropped": "Gave {n} {item}, {dropped} fell on the ground",
     "server.gave_lost": "Gave {n} {item}, {lost} did not fit in the inventory",
     "server.invalid_count": "Invalid count: {word}",
     "server.kick": "Kicked {name}",

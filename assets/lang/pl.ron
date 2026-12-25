@@ -3795,7 +3795,7 @@
     "server.dungeon_up": "Najbliższy loch to {kind}, {distance} bloków na {point}, {depth} bloków w górę",
     "server.game_mode_set": "Ustawiono tryb gry: {mode}",
     "server.gave": "Dano {n} × {item}",
-    "server.gave_dropped": "Dano {n} × {item}, {dropped} spadło ci pod nogi",
+    "server.gave_dropped": "Dano {n} × {item}, {dropped} spadło na ziemię",
     "server.gave_lost": "Dano {n} × {item}, {lost} nie zmieściło się w ekwipunku",
     "server.invalid_count": "Nieprawidłowa liczba: {word}",
     "server.kick": "Wyrzucono {name}",

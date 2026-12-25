@@ -3794,7 +3794,7 @@
     "server.dungeon_up": "Ближайшее подземелье — {kind}, в {distance} бл., направление: {point}, на {depth} бл. выше",
     "server.game_mode_set": "Режим игры: {mode}",
     "server.gave": "Выдано: {item} ×{n}",
-    "server.gave_dropped": "Выдано: {item} ×{n}, к ногам упало: {dropped}",
+    "server.gave_dropped": "Выдано: {item} ×{n}, на землю упало: {dropped}",
     "server.gave_lost": "Выдано: {item} ×{n}, не влезло в инвентарь: {lost}",
     "server.invalid_count": "Неверное количество: {word}",
     "server.kick": "{name} выгнан",

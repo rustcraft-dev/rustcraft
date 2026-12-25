@@ -3785,7 +3785,7 @@
     "server.dungeon_up": "Der nächste Dungeon ist ein {kind}, {distance} Blöcke im {point}, {depth} Blöcke höher",
     "server.game_mode_set": "Spielmodus auf {mode} gesetzt",
     "server.gave": "{n} {item} gegeben",
-    "server.gave_dropped": "{n} {item} gegeben, {dropped} vor deine Füße gefallen",
+    "server.gave_dropped": "{n} {item} gegeben, {dropped} auf den Boden gefallen",
     "server.gave_lost": "{n} {item} gegeben, {lost} passten nicht ins Inventar",
     "server.invalid_count": "Ungültige Anzahl: {word}",
     "server.kick": "{name} rausgeworfen",

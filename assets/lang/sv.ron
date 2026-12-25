@@ -3785,7 +3785,7 @@
     "server.dungeon_up": "Närmaste fängelsehåla är {kind}, {distance} block åt {point}, {depth} block upp",
     "server.game_mode_set": "Spelläge satt till {mode}",
     "server.gave": "Gav {n} {item}",
-    "server.gave_dropped": "Gav {n} {item}, {dropped} föll vid dina fötter",
+    "server.gave_dropped": "Gav {n} {item}, {dropped} föll på marken",
     "server.gave_lost": "Gav {n} {item}, {lost} fick inte plats i förrådet",
     "server.invalid_count": "Ogiltigt antal: {word}",
     "server.kick": "Sparkade ut {name}",

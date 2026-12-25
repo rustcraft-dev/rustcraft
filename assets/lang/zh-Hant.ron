@@ -3776,7 +3776,7 @@
     "server.dungeon_up": "最近的地牢是{kind}，在{point}方 {distance} 格，往上 {depth} 格",
     "server.game_mode_set": "遊戲模式已設為{mode}",
     "server.gave": "給予了 {n} 個{item}",
-    "server.gave_dropped": "給予了 {n} 個{item}，{dropped} 個掉在你腳邊",
+    "server.gave_dropped": "給予了 {n} 個{item}，{dropped} 個掉在地上",
     "server.gave_lost": "給予了 {n} 個{item}，{lost} 個放不進物品欄",
     "server.invalid_count": "無效的數量：{word}",
     "server.kick": "已踢出 {name}",

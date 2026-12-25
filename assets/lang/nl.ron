@@ -3785,7 +3785,7 @@
     "server.dungeon_up": "De dichtstbijzijnde kerker is een {kind}, {distance} blokken naar het {point}, {depth} blokken hoger",
     "server.game_mode_set": "Spelmodus ingesteld op {mode}",
     "server.gave": "{n} {item} gegeven",
-    "server.gave_dropped": "{n} {item} gegeven, {dropped} viel aan je voeten",
+    "server.gave_dropped": "{n} {item} gegeven, {dropped} viel op de grond",
     "server.gave_lost": "{n} {item} gegeven, {lost} paste niet in de inventaris",
     "server.invalid_count": "Ongeldig aantal: {word}",
     "server.kick": "{name} eruit gezet",
