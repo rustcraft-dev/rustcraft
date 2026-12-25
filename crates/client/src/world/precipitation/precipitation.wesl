@@ -47,7 +47,7 @@ const ASH_FLAKE: vec3<f32> = vec3(0.42, 0.4, 0.38);
 @group(0) @binding(3) var<uniform> params: Params;
 // For each column around the camera, wrapped, the height at which what falls stops
 @group(0) @binding(4) var occlusion: texture_2d<f32>;
-// The climate map of `chunk.wesl`: what falls on each column in blue, `PrecipitationKind`
+// The climate map of `chunk.wesl`: what falls on each column in blue, `Precipitation`
 @group(0) @binding(5) var climate_map: texture_2d<f32>;
 @if(MULTISAMPLED) {
 @group(0) @binding(6) var depth: texture_depth_multisampled_2d;
@@ -57,7 +57,7 @@ const ASH_FLAKE: vec3<f32> = vec3(0.42, 0.4, 0.38);
 // For each column around the camera, as `occlusion`, the height of the ground under the crowns
 @group(0) @binding(7) var ground: texture_2d<f32>;
 
-// The values of `PrecipitationKind`, and what a sprite is
+// The values of `Precipitation`, and what a sprite is
 const RAIN: u32 = 0u;
 const SNOW: u32 = 1u;
 const NOTHING: u32 = 2u;

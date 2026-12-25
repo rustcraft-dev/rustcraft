@@ -106,11 +106,6 @@ impl TerrainSurfaces {
         })
     }
 
-    /// The surface the wells give the column `column`, if one changed it.
-    fn in_well(&self, column: IVec2) -> Option<i32> {
-        well_surface(&self.wells, column.x, column.y)
-    }
-
     /// The column at `(x, z)` alone, as the globe of the vault paints it (`vault_look::globe`):
     /// its surface, as `of` gives it, its biome, and whether a sky well lowered it.
     pub fn column(&self, x: i32, z: i32) -> (i32, shared::world::BiomeId, bool) {
@@ -188,7 +183,7 @@ impl TerrainPrior {
         let lowest = surfaces.noises.lowest_surface();
         let top = if bottom > HIGHEST_SURFACE {
             return 0;
-        } else if let Some(top) = surfaces.in_well(column) {
+        } else if let Some(top) = well_surface(&surfaces.wells, column.x, column.y) {
             top.min(HIGHEST_SURFACE)
         } else if bottom + count - 1 <= lowest {
             lowest
@@ -560,23 +555,6 @@ impl LightVolume {
                         }
                         continue;
                     };
-                    if let Some(cell) = chunk.uniform() {
-                        let (cell_opacity, level) = (opacity(cell), emission(cell));
-                        if cell_opacity != 0 || level != 0 {
-                            for x in 0..CHUNK_SIZE {
-                                for z in 0..CHUNK_SIZE {
-                                    let start = self.index(corner + IVec3::new(x, 0, z));
-                                    for cell in &mut self.cells[start..start + side] {
-                                        cell.opacity = cell_opacity;
-                                    }
-                                    if level > 0 {
-                                        emitters.extend((start..start + side).map(|i| (i, level)));
-                                    }
-                                }
-                            }
-                        }
-                        continue;
-                    }
                     // The opacity and the light of each kind of cell, worked out once a kind
                     let lights = |cell: Option<&BlockData>| (opacity(cell), emission(cell));
                     match chunk.held_cells() {
@@ -602,8 +580,21 @@ impl LightVolume {
                             self.fill_chunk(corner, &mut emitters, |at| lights(cells[at].as_ref()));
                         }
                         HeldCells::Uniform(cell) => {
-                            let cell = lights(cell.as_ref());
-                            self.fill_chunk(corner, &mut emitters, |_| cell);
+                            let (cell_opacity, level) = lights(cell.as_ref());
+                            if cell_opacity != 0 || level != 0 {
+                                for x in 0..CHUNK_SIZE {
+                                    for z in 0..CHUNK_SIZE {
+                                        let start = self.index(corner + IVec3::new(x, 0, z));
+                                        for cell in &mut self.cells[start..start + side] {
+                                            cell.opacity = cell_opacity;
+                                        }
+                                        if level > 0 {
+                                            emitters
+                                                .extend((start..start + side).map(|i| (i, level)));
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -679,10 +670,7 @@ impl LightVolume {
                         while y > 0 {
                             y -= 1;
                             let cell = &mut cells[y];
-                            level = match cell.opacity {
-                                OPAQUE => 0,
-                                cell_opacity => level.saturating_sub(cell_opacity),
-                            };
+                            level = level.saturating_sub(cell.opacity);
                             cell.sky = level;
                             if level == 0 {
                                 lit_from[column] = y;
@@ -696,10 +684,7 @@ impl LightVolume {
                             level = MAX_LIGHT;
                         }
                         let cell = &mut self.cells[start + y];
-                        level = match cell.opacity {
-                            OPAQUE => 0,
-                            cell_opacity => level.saturating_sub(cell_opacity),
-                        };
+                        level = level.saturating_sub(cell.opacity);
                         cell.sky = level;
                         full &= level == MAX_LIGHT;
                         if full {
@@ -773,10 +758,7 @@ impl LightVolume {
         let (width, depth) = (self.size.x as usize, self.size.z as usize);
         let column = |x: usize, z: usize| IVec3::new(x as i32, 0, z as i32);
         let through = |level: u8, cell: &mut Cell| {
-            let level = match cell.opacity {
-                OPAQUE => 0,
-                cell_opacity => level.saturating_sub(cell_opacity),
-            };
+            let level = level.saturating_sub(cell.opacity);
             cell.sky = cell.sky.max(level);
             level
         };
@@ -963,14 +945,9 @@ fn sky_from_above(
             .uniform()
             .filter(|_| !shadowed(bottom..bottom + side as i32))
         {
-            match opacity(cell) {
-                OPAQUE => levels.fill(0),
-                cell_opacity => {
-                    for level in levels.iter_mut() {
-                        *level =
-                            level.saturating_sub(cell_opacity.saturating_mul(CHUNK_SIZE as u8));
-                    }
-                }
+            let crossed = opacity(cell).saturating_mul(CHUNK_SIZE as u8);
+            for level in levels.iter_mut() {
+                *level = level.saturating_sub(crossed);
             }
             continue;
         }
@@ -994,10 +971,7 @@ fn sky_from_above(
         for (at, level) in levels.iter_mut().enumerate() {
             let (x, z) = (at / side, at % side);
             for y in (0..side).rev() {
-                *level = match opacity_at((x * side + y) * side + z) {
-                    OPAQUE => 0,
-                    cell_opacity => level.saturating_sub(cell_opacity),
-                };
+                *level = level.saturating_sub(opacity_at((x * side + y) * side + z));
                 if lowest[at] == Some(bottom + y as i32) {
                     *level = MAX_LIGHT;
                 }
@@ -1583,10 +1557,7 @@ mod tests {
                         Some(index) => volume.cells[index].opacity,
                         None => opacity(blocks.get_block(pos)),
                     };
-                    level = match cell_opacity {
-                        OPAQUE => 0,
-                        cell_opacity => level.saturating_sub(cell_opacity),
-                    };
+                    level = level.saturating_sub(cell_opacity);
                     if let Some(index) = volume.index_of(pos) {
                         volume.cells[index].sky = level;
                     }

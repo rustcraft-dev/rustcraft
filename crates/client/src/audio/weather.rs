@@ -12,7 +12,7 @@
 use bevy::audio::Volume;
 use bevy::prelude::*;
 use rand::{seq::SliceRandom, Rng};
-use shared::world::{BlockTransparency, ChunkMap, Seam, LIGHTNING_REACH, SNOW_LINE};
+use shared::world::{BlockTransparency, ChunkMap, Precipitation, Seam, LIGHTNING_REACH, SNOW_LINE};
 
 use super::mix::Bus;
 use super::settings::{AudioSettings, Channel};
@@ -23,7 +23,7 @@ use crate::portal::PortalCamera;
 use crate::state::GameState;
 use crate::world::lightning::Strike;
 use crate::world::precipitation::occlusion::{height_at, OcclusionMap, UNKNOWN};
-use crate::world::rendering::climate::{precipitation_at, PrecipitationKind};
+use crate::world::rendering::climate::precipitation_at;
 use crate::world::weather::ClientWeather;
 use crate::world::{ClientWorldMap, MaterialResource};
 
@@ -471,10 +471,10 @@ fn falls_around(ears: Vec3, climate: Option<&Image>, home: Seam) -> (f32, f32) {
             );
             let place = home.cell(IVec3::new(x, 0, z));
             match precipitation_at(climate, place.x, place.z) {
-                Some(PrecipitationKind::Rain) if ears.y > SNOW_LINE as f32 => snow += 1,
-                Some(PrecipitationKind::Rain) => rain += 1,
-                Some(PrecipitationKind::Snow) => snow += 1,
-                Some(PrecipitationKind::None) => {}
+                Some(Precipitation::Rain) if ears.y > SNOW_LINE as f32 => snow += 1,
+                Some(Precipitation::Rain) => rain += 1,
+                Some(Precipitation::Snow) => snow += 1,
+                Some(Precipitation::None) => {}
                 None => continue,
             }
             known += 1;

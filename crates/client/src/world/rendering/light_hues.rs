@@ -116,7 +116,7 @@ fn shine_of(chunk: &Chunk) -> ChunkShine {
         *cell += match light_color(block.id) {
             // `w` is all the light, the colour that of the part that has one
             Some(color) => (color * weight).extend(weight),
-            None => Vec4::ZERO.with_w(weight) * UNCOLOURED,
+            None => Vec4::ZERO.with_w(weight),
         };
     }
     // a lake of lava does not drown the crystals on its shore
@@ -125,9 +125,6 @@ fn shine_of(chunk: &Chunk) -> ChunkShine {
     }
     Some(cells)
 }
-
-/// The weight of a light without a colour against that of one that has.
-const UNCOLOURED: f32 = 1.0;
 
 /// `cells` each mixed with the two beside it along the axis of stride `stride` and length
 /// `length`.
@@ -150,7 +147,6 @@ fn blur(cells: &[Vec4], stride: usize, length: usize) -> Vec<Vec4> {
 }
 
 /// Follows the camera and the blocks that shine around it.
-#[allow(clippy::too_many_arguments)]
 pub fn light_hues_system(
     world_map: Res<ClientWorldMap>,
     cameras: Query<&GlobalTransform, (With<Camera3d>, Without<PortalCamera>)>,

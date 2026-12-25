@@ -7,7 +7,7 @@
 //! `(x, z)` is at `(x, z)` modulo its size. It holds more columns than the render distance
 //! reaches across, so that no two chunks drawn at once share a texel. The climate of a column
 //! is computed from the seed when its first chunk arrives, on the task pool. With it, what
-//! falls on the column when it rains (`PrecipitationKind`), which the rain and the snow read.
+//! falls on the column when it rains (`Precipitation`), which the rain and the snow read.
 //!
 //! Beside it, the water map holds the tint of the water of each column (`BiomeLook::water`),
 //! blended the same way (`biome_look`): a map as large only in a world whose biomes tint their
@@ -91,36 +91,16 @@ const WRITES_PER_FRAME: usize = 256;
 /// Texels along each side of the climate map.
 pub const CLIMATE_MAP_SIZE: u32 = (MAP_CHUNKS * CHUNK_SIZE) as u32;
 
-/// What falls on a column from a rainy sky, after its biome. The snow line is a height: the
-/// shaders make snow of whatever falls high enough.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u8)]
-pub enum PrecipitationKind {
-    Rain = 0,
-    Snow = 1,
-    None = 2,
-}
-
-/// What falls on a column of `biome`, as its look says: snow in the cold, nothing in the dry
-/// heat, rain elsewhere.
-pub fn precipitation_kind(biome: &BiomeDef) -> PrecipitationKind {
-    match biome.look.precipitation {
-        Precipitation::Rain => PrecipitationKind::Rain,
-        Precipitation::Snow => PrecipitationKind::Snow,
-        Precipitation::None => PrecipitationKind::None,
-    }
-}
-
 /// What falls on the column `(x, z)` after the climate map `map`; `None` while the column is not
-/// known yet.
-pub fn precipitation_at(map: &Image, x: i32, z: i32) -> Option<PrecipitationKind> {
+/// known yet. The snow line is a height: the shaders make snow of whatever falls high enough.
+pub fn precipitation_at(map: &Image, x: i32, z: i32) -> Option<Precipitation> {
     let size = CLIMATE_MAP_SIZE as i32;
     let start = ((z.rem_euclid(size) * size + x.rem_euclid(size)) * 4) as usize;
     let texel = map.data.as_ref()?.get(start..start + 4)?;
     (texel[3] != 0).then(|| match texel[2] {
-        0 => PrecipitationKind::Rain,
-        1 => PrecipitationKind::Snow,
-        _ => PrecipitationKind::None,
+        0 => Precipitation::Rain,
+        1 => Precipitation::Snow,
+        _ => Precipitation::None,
     })
 }
 
@@ -135,7 +115,7 @@ fn colormap_place(biome: &BiomeDef) -> [f64; 2] {
 /// The texel of a column whose place on the colour maps is `place`, `colormap_place` or a mean
 /// of them, and on which `kind` falls: the place in red and green, the kind in blue, and an
 /// opaque alpha that tells a known column from one not computed yet.
-fn place_texel([x, y]: [f64; 2], kind: PrecipitationKind) -> [u8; 4] {
+fn place_texel([x, y]: [f64; 2], kind: Precipitation) -> [u8; 4] {
     let byte = |value: f64| (value.clamp(0.0, 1.0) * 255.0).round() as u8;
     [byte(x), byte(y), kind as u8, 255]
 }
@@ -169,13 +149,13 @@ fn column_texels(
     let width = window as usize + 1;
     let channels = if water { CHANNELS } else { 2 };
     let mut sums = vec![[0.0; CHANNELS]; width * width];
-    let mut kinds = vec![PrecipitationKind::Rain; width * width];
+    let mut kinds = vec![Precipitation::Rain; width * width];
     // row by row along x
     let shapes = noises.column_shapes((corner.x, corner.y), window, window);
     for i in 0..window as usize {
         for j in 0..window as usize {
             let biome = noises.biomes().get(shapes[j * window as usize + i].biome);
-            kinds[i * width + j] = precipitation_kind(biome);
+            kinds[i * width + j] = biome.look.precipitation;
             let mut values = [0.0; CHANNELS];
             values[..2].copy_from_slice(&colormap_place(biome));
             if water {
@@ -456,7 +436,6 @@ pub(super) fn laid(column: IVec2, way: &Seam, texels: Vec<[u8; 4]>) -> (IVec2, V
 /// biome blend computes them all again, and keeps the old texels until the new ones replace
 /// them; the tasks of the old blend are dropped, which cancels them. A new world makes the water
 /// map as large as the climate map if its biomes tint their water, and of one texel else.
-#[allow(clippy::too_many_arguments)]
 pub fn update_climate_map_system(
     mut map: ResMut<ClimateMap>,
     biomes: Option<Res<WorldBiomes>>,
@@ -645,7 +624,7 @@ mod tests {
             }
         }
         let count = f64::from(blend.side() * blend.side());
-        let own = precipitation_kind(def_at(noises, x, z));
+        let own = def_at(noises, x, z).look.precipitation;
         place_texel([sum[0] / count, sum[1] / count], own)
     }
 
@@ -663,7 +642,7 @@ mod tests {
         fill_climate_map(&mut map, &noises, &columns, unblended);
         for (x, z) in [(-16, -32), (-1, -17), (-9, -20), (48, 0), (63, 15)] {
             let biome = def_at(&noises, x, z);
-            let expected = place_texel(colormap_place(biome), precipitation_kind(biome));
+            let expected = place_texel(colormap_place(biome), biome.look.precipitation);
             let texel = texel_at(&map, x, z);
             assert!(
                 same_texel(texel, expected),
@@ -687,13 +666,13 @@ mod tests {
         let biome = def_at(&noises, -5, 7);
         assert_eq!(
             precipitation_at(&map, -5, 7),
-            Some(precipitation_kind(biome))
+            Some(biome.look.precipitation)
         );
         assert_eq!(precipitation_at(&map, 20, 20), None);
         for (kind, byte) in [
-            (PrecipitationKind::Rain, 0),
-            (PrecipitationKind::Snow, 1),
-            (PrecipitationKind::None, 2),
+            (Precipitation::Rain, 0),
+            (Precipitation::Snow, 1),
+            (Precipitation::None, 2),
         ] {
             assert_eq!(kind as u8, byte);
         }
@@ -733,7 +712,7 @@ mod tests {
             .expect("no border");
         let unblended = |x| {
             let biome = def_at(&noises, x, z);
-            place_texel(colormap_place(biome), precipitation_kind(biome))
+            place_texel(colormap_place(biome), biome.look.precipitation)
         };
         let blended = |x| blended_texel(&noises, x, z, blend);
         // Far from the border each biome keeps its colour; next to it, one between both
@@ -789,17 +768,7 @@ mod tests {
         assert_eq!(at(3, 5), [3, 5, 7, 255]);
         assert_eq!(at(15, 1), [15, 1, 7, 255]);
         // as the map itself holds the column
-        let mut map = Image::new_fill(
-            Extent3d {
-                width: size as u32,
-                height: size as u32,
-                depth_or_array_layers: 1,
-            },
-            TextureDimension::D2,
-            &[0; 4],
-            TextureFormat::Rgba8Unorm,
-            RenderAssetUsages::default(),
-        );
+        let mut map = zeroed_map(size as u32, TextureFormat::Rgba8Unorm);
         write_column(&mut map, IVec2::new(-1, 4), &texels);
         let data = map.data.unwrap();
         for z in 0..CHUNK_SIZE as usize {
@@ -809,26 +778,30 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_columns_computed_are_sent_alone_not_the_whole_map() {
+    /// An app that fills `map`, its climate map, with the biomes of a world, blended over
+    /// `radius` columns.
+    fn climate_app(radius: u32, map: Image) -> (App, Handle<Image>) {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, AssetPlugin::default()))
             .init_asset::<Image>()
             .add_message::<ChunkLoadEvent>()
             .insert_resource(WorldBiomes(Arc::new(TerrainNoises::flat(42))))
-            .insert_resource(BiomeBlend { radius: 2 })
+            .insert_resource(BiomeBlend { radius })
             .init_resource::<ClimateMap>()
             .init_resource::<ClimateWrites>()
             .init_resource::<ClientWorldMap>()
             .add_systems(Update, update_climate_map_system);
-        let climate_map = app
-            .world_mut()
-            .resource_mut::<Assets<Image>>()
-            .add(new_climate_map());
+        let climate_map = app.world_mut().resource_mut::<Assets<Image>>().add(map);
         app.insert_resource(MaterialResource {
             climate_map: climate_map.clone(),
             ..default()
         });
+        (app, climate_map)
+    }
+
+    #[test]
+    fn the_columns_computed_are_sent_alone_not_the_whole_map() {
+        let (mut app, climate_map) = climate_app(2, new_climate_map());
         // the first frame clears the map of the new world: a change of the asset
         app.update();
         app.world_mut()
@@ -877,22 +850,7 @@ mod tests {
             .unwrap();
         let chunk = IVec3::new(x.div_euclid(CHUNK_SIZE), 4, z.div_euclid(CHUNK_SIZE));
 
-        let mut app = App::new();
-        app.add_plugins(MinimalPlugins)
-            .add_message::<ChunkLoadEvent>()
-            .insert_resource(WorldBiomes(Arc::new(TerrainNoises::flat(42))))
-            .insert_resource(BiomeBlend { radius: 3 })
-            .init_resource::<ClimateMap>()
-            .init_resource::<ClimateWrites>()
-            .init_resource::<ClientWorldMap>()
-            .add_systems(Update, update_climate_map_system);
-        let mut images = Assets::<Image>::default();
-        let climate_map = images.add(new_climate_map());
-        app.insert_resource(images)
-            .insert_resource(MaterialResource {
-                climate_map,
-                ..default()
-            });
+        let (mut app, _) = climate_app(3, new_climate_map());
         app.world_mut()
             .resource_mut::<ClientWorldMap>()
             .blocks
@@ -904,7 +862,7 @@ mod tests {
 
         app.world_mut().resource_mut::<BiomeBlend>().radius = 0;
         let biome = def_at(&noises, x, z);
-        let unblended = place_texel(colormap_place(biome), precipitation_kind(biome));
+        let unblended = place_texel(colormap_place(biome), biome.look.precipitation);
         assert!(!same_texel(unblended, blended));
         let texel = texel_at(&finished_map(&mut app), x, z);
         assert!(same_texel(texel, unblended), "{texel:?}, {unblended:?}");
@@ -912,24 +870,9 @@ mod tests {
 
     #[test]
     fn the_biomes_of_a_new_world_empty_the_map_of_the_last_one_where_it_is() {
-        let mut app = App::new();
-        app.add_plugins(MinimalPlugins)
-            .add_message::<ChunkLoadEvent>()
-            .insert_resource(WorldBiomes(Arc::new(TerrainNoises::flat(42))))
-            .insert_resource(BiomeBlend { radius: 3 })
-            .init_resource::<ClimateMap>()
-            .init_resource::<ClimateWrites>()
-            .init_resource::<ClientWorldMap>()
-            .add_systems(Update, update_climate_map_system);
         let mut map = new_climate_map();
         map.data.as_mut().unwrap().fill(7);
-        let mut images = Assets::<Image>::default();
-        let climate_map = images.add(map);
-        app.insert_resource(images)
-            .insert_resource(MaterialResource {
-                climate_map: climate_map.clone(),
-                ..default()
-            });
+        let (mut app, climate_map) = climate_app(3, map);
 
         app.update();
 
@@ -942,12 +885,12 @@ mod tests {
     #[test]
     fn snow_falls_in_the_ice_plains_nothing_in_the_deserts_and_rain_elsewhere() {
         let biomes = shared::world::Biomes::classic();
-        let kind = |id| precipitation_kind(biomes.get(id));
+        let kind = |id| biomes.get(id).look.precipitation;
         for id in [vanilla::ICE_PLAIN, vanilla::ICE_SPIKES] {
-            assert_eq!(kind(id), PrecipitationKind::Snow);
+            assert_eq!(kind(id), Precipitation::Snow);
         }
         for id in [vanilla::DESERT, vanilla::SAVANNA] {
-            assert_eq!(kind(id), PrecipitationKind::None);
+            assert_eq!(kind(id), Precipitation::None);
         }
         for id in [
             vanilla::PLAINS,
@@ -961,7 +904,7 @@ mod tests {
             vanilla::DEEP_OCEAN,
             vanilla::RIVER,
         ] {
-            assert_eq!(kind(id), PrecipitationKind::Rain, "{id:?}");
+            assert_eq!(kind(id), Precipitation::Rain, "{id:?}");
         }
     }
 
@@ -972,11 +915,11 @@ mod tests {
         let z = 80;
         let border = (648i32..1048)
             .find(|&x| {
-                let kind = |x| precipitation_kind(def_at(&noises, x, z));
+                let kind = |x| def_at(&noises, x, z).look.precipitation;
                 // both in the same chunk
                 x.rem_euclid(CHUNK_SIZE) < CHUNK_SIZE - 1
-                    && kind(x) == PrecipitationKind::None
-                    && kind(x + 1) == PrecipitationKind::Rain
+                    && kind(x) == Precipitation::None
+                    && kind(x + 1) == Precipitation::Rain
             })
             .expect("a desert next to rain");
         let column = IVec2::new(border.div_euclid(CHUNK_SIZE), z.div_euclid(CHUNK_SIZE));
@@ -985,7 +928,7 @@ mod tests {
         let origin = column * CHUNK_SIZE;
         for dx in 0..CHUNK_SIZE {
             let x = origin.x + dx;
-            let kind = precipitation_kind(def_at(&noises, x, z));
+            let kind = def_at(&noises, x, z).look.precipitation;
             assert_eq!(texel_at(&map, x, z)[2], kind as u8, "{x}");
         }
     }
@@ -1066,29 +1009,12 @@ mod tests {
     #[test]
     #[ignore = "benchmark: run it in release with --ignored"]
     fn bench_climate_every_column_again() {
-        let mut app = App::new();
-        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
-            .init_asset::<Image>()
-            .add_message::<ChunkLoadEvent>()
-            .insert_resource(WorldBiomes(Arc::new(TerrainNoises::flat(42))))
-            .insert_resource(BiomeBlend { radius: 2 })
-            .init_resource::<ClimateMap>()
-            .init_resource::<ClimateWrites>()
-            .init_resource::<ClientWorldMap>()
-            .add_systems(Update, update_climate_map_system);
-        let climate_map = app
-            .world_mut()
-            .resource_mut::<Assets<Image>>()
-            .add(new_climate_map());
+        let (mut app, _) = climate_app(2, new_climate_map());
         let water_map = app
             .world_mut()
             .resource_mut::<Assets<Image>>()
             .add(new_water_map(false));
-        app.insert_resource(MaterialResource {
-            climate_map,
-            water_map,
-            ..default()
-        });
+        app.world_mut().resource_mut::<MaterialResource>().water_map = water_map;
         // the chunks of render distance 32, six layers deep
         let reach = 32;
         {
@@ -1107,15 +1033,7 @@ mod tests {
         app.edit_schedule(Update, |schedule| {
             schedule.set_executor(bevy::ecs::schedule::SingleThreadedExecutor::new());
         });
-        let cpu_ms = || {
-            let mut time = libc::timespec {
-                tv_sec: 0,
-                tv_nsec: 0,
-            };
-            // SAFETY: a valid pointer to a timespec
-            unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut time) };
-            time.tv_sec as f64 * 1000.0 + time.tv_nsec as f64 / 1e6
-        };
+        let cpu_ms = || crate::world::rendering::bench::thread_cpu_ns() as f64 / 1e6;
         let run = |name: &str, app: &mut App| {
             let start = web_time::Instant::now();
             let (mut first, mut longest, mut frames) = (0.0f64, 0.0f64, 0);
