@@ -594,17 +594,7 @@ impl Game for Descent {
     fn setup(_: &mut Registry) -> Self {
         // the guardians and the mobs do the harm: no fight between players, no hunger, no
         // mob but the run's, no drop, no harm from a fall
-        for (rule, value) in [
-            ("pvp", false),
-            ("hunger", false),
-            ("mob_spawning", false),
-            ("item_drops", false),
-            ("fall_damage", false),
-            ("daylight_cycle", false),
-            ("weather", false),
-        ] {
-            rules::set(rule, value);
-        }
+        rules::peaceful();
         // laid at once, so that the players wait on the camp: their chunks get them as they load
         let [x, y, z] = common::CAMP_AT;
         let mut camp = Arena::new("camp", BlockPos { x, y, z }, 0);

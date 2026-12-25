@@ -893,17 +893,7 @@ impl Gameplay for Lobby {
             reg.on_use_mob(kind);
         }
         // a peaceful place: no fight, no hunger, no mob, no fall, nothing dropped, a fixed sky
-        for (rule, value) in [
-            ("pvp", false),
-            ("hunger", false),
-            ("mob_spawning", false),
-            ("fall_damage", false),
-            ("item_drops", false),
-            ("daylight_cycle", false),
-            ("weather", false),
-        ] {
-            rules::set(rule, value);
-        }
+        rules::peaceful();
         let _ = network::games();
         // the statues of the Hall of Records, off the network none
         let plinths: Vec<network::Plinth> = common::hall_plinths()

@@ -94,6 +94,17 @@ pub mod __private {
 use bindings::rustcraft::modapi as api;
 use bindings::rustcraft::modapi::types;
 
+/// The box between its two opposite corners, both in it.
+impl From<([i32; 3], [i32; 3])> for Region {
+    fn from((min, max): ([i32; 3], [i32; 3])) -> Self {
+        let pos = |[x, y, z]: [i32; 3]| BlockPos { x, y, z };
+        Self {
+            min: pos(min),
+            max: pos(max),
+        }
+    }
+}
+
 /// The log of the server.
 pub mod log {
     use crate::api::log::{log, Level};
@@ -228,6 +239,41 @@ pub mod rules {
         "auto_stepping",
         "finger_aiming",
     ];
+
+    /// Turns off what a peaceful world has none of: `pvp`, `hunger`, `mob_spawning`,
+    /// `item_drops`, `fall_damage`, `daylight_cycle` and `weather`.
+    pub fn peaceful() {
+        for rule in [
+            "pvp",
+            "hunger",
+            "mob_spawning",
+            "item_drops",
+            "fall_damage",
+            "daylight_cycle",
+            "weather",
+        ] {
+            set(rule, false);
+        }
+    }
+
+    /// Turns off the moves that climb a wall, fly or cross a gap (`mantling`, `wall_kicking`,
+    /// `gliding`, `flapping`, `grappling`, `ziplining`, `blinking`, `climbing` and
+    /// `auto_stepping`), for a game played on foot.
+    pub fn on_foot() {
+        for rule in [
+            "mantling",
+            "wall_kicking",
+            "gliding",
+            "flapping",
+            "grappling",
+            "ziplining",
+            "blinking",
+            "climbing",
+            "auto_stepping",
+        ] {
+            set(rule, false);
+        }
+    }
 }
 
 /// The bots: players with no connection that the mod adds to fill a game, and moves by giving

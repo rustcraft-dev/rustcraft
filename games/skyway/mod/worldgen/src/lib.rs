@@ -10,21 +10,6 @@ struct Start {
     gold: BlockId,
 }
 
-fn region(([x0, y0, z0], [x1, y1, z1]): ([i32; 3], [i32; 3])) -> Region {
-    Region {
-        min: BlockPos {
-            x: x0,
-            y: y0,
-            z: z0,
-        },
-        max: BlockPos {
-            x: x1,
-            y: y1,
-            z: z1,
-        },
-    }
-}
-
 impl Worldgen for Start {
     fn init() -> (Self, Vec<Region>) {
         let walls = (
@@ -35,8 +20,8 @@ impl Worldgen for Start {
                 common::BOX_HALF,
             ],
         );
-        let mut regions = vec![region(walls)];
-        regions.extend(common::start_regions().into_iter().map(region));
+        let mut regions = vec![Region::from(walls)];
+        regions.extend(common::start_regions().into_iter().map(Region::from));
         let start = Self {
             glass: block(common::GLASS),
             gold: block(common::GOLD),
@@ -45,22 +30,13 @@ impl Worldgen for Start {
     }
 
     fn generate(&mut self, chunk: BlockPos, cells: &mut Cells) -> bool {
-        let (x0, y0, z0) = (chunk.x * 16, chunk.y * 16, chunk.z * 16);
-        let mut changed = false;
-        for x in 0..16 {
-            for y in 0..16 {
-                for z in 0..16 {
-                    let id = match common::cell(x0 + x as i32, y0 + y as i32, z0 + z as i32) {
-                        None => continue,
-                        Some(common::GLASS) => self.glass,
-                        Some(_) => self.gold,
-                    };
-                    cells[cell_index(x, y, z)] = id;
-                    changed = true;
-                }
-            }
-        }
-        changed
+        cells.lay(chunk, |x, y, z| {
+            Some(match common::cell(x, y, z) {
+                None => return None,
+                Some(common::GLASS) => self.glass,
+                Some(_) => self.gold,
+            })
+        })
     }
 
     fn surface(&self, x: i32, z: i32) -> Option<i32> {

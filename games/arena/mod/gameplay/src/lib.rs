@@ -640,14 +640,9 @@ impl Game for Cages {
     fn setup(_: &mut Registry) -> Self {
         // the players fight each other and nothing else: no hunger, no mob, nothing dropped, no
         // harm from a fall: the void is the danger
+        rules::peaceful();
         for (rule, value) in [
             ("pvp", true),
-            ("hunger", false),
-            ("mob_spawning", false),
-            ("item_drops", false),
-            ("fall_damage", false),
-            ("daylight_cycle", false),
-            ("weather", false),
             // the moves: the slide alone, as fair for all; nothing that saves a player knocked
             // off the edge (a ledge grabbed, a wall kicked, wings, a hook) nor that flies over
             // the fight

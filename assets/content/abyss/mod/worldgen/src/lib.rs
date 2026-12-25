@@ -161,19 +161,8 @@ impl Worldgen for Abyss {
         );
         let shape: &'static Shape = Box::leak(Box::new(Shape::new(site, &terrain::surface_height)));
         let regions = common::regions(&site)
-            .iter()
-            .map(|&([x0, y0, z0], [x1, y1, z1])| Region {
-                min: BlockPos {
-                    x: x0,
-                    y: y0,
-                    z: z0,
-                },
-                max: BlockPos {
-                    x: x1,
-                    y: y1,
-                    z: z1,
-                },
-            })
+            .into_iter()
+            .map(Region::from)
             .collect();
         let palette = Palette {
             air: AIR,

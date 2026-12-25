@@ -447,14 +447,9 @@ impl Game for Room {
     fn setup(_: &mut Registry) -> Self {
         // the players fight each other and nothing else: no hunger, no mob, nothing dropped, no
         // harm from a fall (none in the room), and of the moves only the jetpack and the boots
+        rules::peaceful();
         for (rule, value) in [
             ("pvp", true),
-            ("hunger", false),
-            ("mob_spawning", false),
-            ("item_drops", false),
-            ("fall_damage", false),
-            ("daylight_cycle", false),
-            ("weather", false),
             ("jetpacking", true),
             ("magnetising", true),
             ("mantling", false),

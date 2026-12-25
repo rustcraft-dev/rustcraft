@@ -628,28 +628,10 @@ impl Game for Floor {
     fn setup(_: &mut Registry) -> Self {
         // nothing but the snow, the hazards and the fall: no blows, no hunger, no mob, nothing
         // dropped (the snow gives no snowball), no harm from a fall onto the next floor
-        for (rule, value) in [
-            ("pvp", false),
-            ("hunger", false),
-            ("mob_spawning", false),
-            ("item_drops", false),
-            ("fall_damage", false),
-            ("daylight_cycle", false),
-            ("weather", false),
-            // the moves: the slide; neither a ledge grabbed, a kick, wings nor a hook climbs
-            // back to the floor above
-            ("mantling", false),
-            ("wall_kicking", false),
-            ("gliding", false),
-            ("flapping", false),
-            ("grappling", false),
-            ("ziplining", false),
-            ("blinking", false),
-            ("climbing", false),
-            ("auto_stepping", false),
-        ] {
-            rules::set(rule, value);
-        }
+        rules::peaceful();
+        // the moves: the slide; neither a ledge grabbed, a kick, wings nor a hook climbs
+        // back to the floor above
+        rules::on_foot();
         Floor {
             blocks: Blocks {
                 snow: block("snow"),

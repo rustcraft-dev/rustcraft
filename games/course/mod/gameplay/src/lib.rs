@@ -77,30 +77,12 @@ impl Game for Maze {
     fn setup(_: &mut Registry) -> Self {
         // nothing but the jumps: no blows, no hunger, no mob, nothing dropped, no harm from a
         // fall (a fall only takes back to the checkpoint)
-        for (rule, value) in [
-            ("pvp", false),
-            ("hunger", false),
-            ("mob_spawning", false),
-            ("item_drops", false),
-            ("fall_damage", false),
-            ("daylight_cycle", false),
-            ("weather", false),
-            // the moves: the jumps of the course are made for a plain jump, which a mantle onto
-            // its two-block walls, a wall-kick, a long jump out of a slide, wings or a hook
-            // would skip; a bounce cap a map lays still bounces
-            ("sliding", false),
-            ("mantling", false),
-            ("wall_kicking", false),
-            ("gliding", false),
-            ("flapping", false),
-            ("grappling", false),
-            ("ziplining", false),
-            ("blinking", false),
-            ("climbing", false),
-            ("auto_stepping", false),
-        ] {
-            rules::set(rule, value);
-        }
+        rules::peaceful();
+        // the moves: the jumps of the course are made for a plain jump, which a mantle onto its
+        // two-block walls, a wall-kick, a long jump out of a slide, wings or a hook would skip; a
+        // bounce cap a map lays still bounces
+        rules::on_foot();
+        rules::set("sliding", false);
         Maze {
             course: Course::new(),
             race: Race::new(TIME_LIMIT_SECS),

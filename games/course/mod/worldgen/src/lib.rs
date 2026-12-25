@@ -21,22 +21,7 @@ impl Worldgen for Map {
     fn init() -> (Self, Vec<Region>) {
         let maze = Maze::new();
         // the box and the course, a region each: only the chunks a player comes near are made
-        let regions = maze
-            .regions()
-            .into_iter()
-            .map(|([x0, y0, z0], [x1, y1, z1])| Region {
-                min: BlockPos {
-                    x: x0,
-                    y: y0,
-                    z: z0,
-                },
-                max: BlockPos {
-                    x: x1,
-                    y: y1,
-                    z: z1,
-                },
-            })
-            .collect();
+        let regions = maze.regions().into_iter().map(Region::from).collect();
         let map = Self {
             maze,
             glass: block("glass"),
@@ -54,25 +39,16 @@ impl Worldgen for Map {
     }
 
     fn generate(&mut self, chunk: BlockPos, cells: &mut Cells) -> bool {
-        let (x0, y0, z0) = (chunk.x * 16, chunk.y * 16, chunk.z * 16);
-        let mut changed = false;
-        for x in 0..16 {
-            for y in 0..16 {
-                for z in 0..16 {
-                    let id = match self.maze.cell(x0 + x as i32, y0 + y as i32, z0 + z as i32) {
-                        Cell::Air => continue,
-                        Cell::Glass => self.glass,
-                        Cell::Gold => self.gold,
-                        Cell::Checkpoint => self.checkpoint,
-                        Cell::Step(level) => self.steps[usize::from(level).min(3)],
-                        Cell::Expert => self.expert,
-                    };
-                    cells[cell_index(x, y, z)] = id;
-                    changed = true;
-                }
-            }
-        }
-        changed
+        cells.lay(chunk, |x, y, z| {
+            Some(match self.maze.cell(x, y, z) {
+                Cell::Air => return None,
+                Cell::Glass => self.glass,
+                Cell::Gold => self.gold,
+                Cell::Checkpoint => self.checkpoint,
+                Cell::Step(level) => self.steps[usize::from(level).min(3)],
+                Cell::Expert => self.expert,
+            })
+        })
     }
 
     fn surface(&self, x: i32, z: i32) -> Option<i32> {

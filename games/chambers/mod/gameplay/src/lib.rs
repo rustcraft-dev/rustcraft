@@ -170,27 +170,9 @@ impl Game for Chambers {
     fn setup(_: &mut Registry) -> Self {
         // nothing but the portals: no blows, no hunger, no mob, nothing dropped, no harm from a
         // fall; none of the moves that would skip a gap without them
-        for (rule, value) in [
-            ("pvp", false),
-            ("hunger", false),
-            ("mob_spawning", false),
-            ("item_drops", false),
-            ("fall_damage", false),
-            ("daylight_cycle", false),
-            ("weather", false),
-            ("sliding", false),
-            ("mantling", false),
-            ("wall_kicking", false),
-            ("gliding", false),
-            ("flapping", false),
-            ("grappling", false),
-            ("ziplining", false),
-            ("blinking", false),
-            ("climbing", false),
-            ("auto_stepping", false),
-        ] {
-            rules::set(rule, value);
-        }
+        rules::peaceful();
+        rules::on_foot();
+        rules::set("sliding", false);
         Chambers {
             race: Race::new(TIME_LIMIT_SECS),
             runners: Vec::new(),

@@ -23,15 +23,7 @@ use rustcraft_modapi::prelude::*;
 
 /// The rules of the world: no fight, hunger, fall damage, mob or drop; the moves of the air and
 /// of the loadout on, the others off.
-const RULES: [(&str, bool); 24] = [
-    ("pvp", false),
-    ("hunger", false),
-    ("mob_spawning", false),
-    ("item_drops", false),
-    ("fall_damage", false),
-    ("daylight_cycle", false),
-    // the rain would put the campfires of the thermals out
-    ("weather", false),
+const RULES: [(&str, bool); 17] = [
     ("gliding", true),
     ("flapping", true),
     ("rocketing", true),
@@ -251,6 +243,8 @@ impl Overload {
 
 impl Game for Overload {
     fn setup(_: &mut Registry) -> Self {
+        // the rain would put the campfires of the thermals out
+        rules::peaceful();
         for (rule, value) in RULES {
             rules::set(rule, value);
         }

@@ -541,14 +541,8 @@ impl Game for Hunt {
         // drop from the ceiling is a way down), no day or weather; the moves of the body stay,
         // but those that leave the faces (wings, the grapple, the ziplines, the runes, the
         // climb)
+        rules::peaceful();
         for (rule, value) in [
-            ("pvp", false),
-            ("hunger", false),
-            ("mob_spawning", false),
-            ("item_drops", false),
-            ("fall_damage", false),
-            ("daylight_cycle", false),
-            ("weather", false),
             ("gliding", false),
             ("flapping", false),
             ("grappling", false),

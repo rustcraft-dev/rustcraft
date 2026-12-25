@@ -516,28 +516,10 @@ impl Game for TheWall {
 
     fn setup(_: &mut Registry) -> Self {
         // nothing but the walls: no blows, no hunger, no mob, no harm from a fall
-        for (rule, value) in [
-            ("pvp", false),
-            ("hunger", false),
-            ("mob_spawning", false),
-            ("item_drops", false),
-            ("fall_damage", false),
-            ("daylight_cycle", false),
-            ("weather", false),
-            // the moves: the slide; a mantle or a kick would climb over a wall rather than go
-            // through its hole, wings and a hook would leave the platform
-            ("mantling", false),
-            ("wall_kicking", false),
-            ("gliding", false),
-            ("flapping", false),
-            ("grappling", false),
-            ("ziplining", false),
-            ("blinking", false),
-            ("climbing", false),
-            ("auto_stepping", false),
-        ] {
-            rules::set(rule, value);
-        }
+        rules::peaceful();
+        // the moves: the slide; a mantle or a kick would climb over a wall rather than go
+        // through its hole, wings and a hook would leave the platform
+        rules::on_foot();
         TheWall {
             blocks: Blocks {
                 floor: block(common::FLOOR_BLOCK),

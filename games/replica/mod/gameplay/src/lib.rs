@@ -454,17 +454,7 @@ impl Game for Replica {
         reg.on_blocks();
         // nothing but the building: no blows, no hunger, no mob, nothing dropped (a block broken
         // on the pad is given back), no harm from a fall
-        for (rule, value) in [
-            ("pvp", false),
-            ("hunger", false),
-            ("mob_spawning", false),
-            ("item_drops", false),
-            ("fall_damage", false),
-            ("daylight_cycle", false),
-            ("weather", false),
-        ] {
-            rules::set(rule, value);
-        }
+        rules::peaceful();
         Replica {
             wools: Colour::ALL
                 .iter()

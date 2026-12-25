@@ -74,6 +74,29 @@ impl Cells {
             .find(|l| usize::from(l.cell) == index)
             .map_or(0, |l| l.level)
     }
+
+    /// Lays the blocks of a map in the chunk at `chunk` (in chunks): `block` gives the one of
+    /// each cell of the world, or none where the cell keeps what it holds. Returns whether it
+    /// laid any, as [`Worldgen::generate`] does.
+    pub fn lay(
+        &mut self,
+        chunk: BlockPos,
+        block: impl Fn(i32, i32, i32) -> Option<BlockId>,
+    ) -> bool {
+        let (x0, y0, z0) = (chunk.x * 16, chunk.y * 16, chunk.z * 16);
+        let mut changed = false;
+        for x in 0..16 {
+            for y in 0..16 {
+                for z in 0..16 {
+                    if let Some(id) = block(x0 + x as i32, y0 + y as i32, z0 + z as i32) {
+                        self[cell_index(x, y, z)] = id;
+                        changed = true;
+                    }
+                }
+            }
+        }
+        changed
+    }
 }
 
 impl Deref for Cells {

@@ -44,14 +44,7 @@ const COMBO_TICKS: u64 = 40;
 
 /// The rules of the world: no blows between players, no hunger, no mob of the world, nothing
 /// dropped, no harm from a fall; the moves of the loadout on, those of other gear off.
-const RULES: [(&str, bool); 15] = [
-    ("pvp", false),
-    ("hunger", false),
-    ("mob_spawning", false),
-    ("item_drops", false),
-    ("fall_damage", false),
-    ("daylight_cycle", false),
-    ("weather", false),
+const RULES: [(&str, bool); 8] = [
     ("sliding", true),
     ("mantling", true),
     ("wall_kicking", true),
@@ -333,6 +326,7 @@ impl Redline {
 
 impl Game for Redline {
     fn setup(_: &mut Registry) -> Self {
+        rules::peaceful();
         for (rule, value) in RULES {
             rules::set(rule, value);
         }

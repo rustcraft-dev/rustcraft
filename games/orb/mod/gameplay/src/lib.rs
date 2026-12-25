@@ -32,21 +32,6 @@ fn vec3([x, y, z]: [f32; 3]) -> Vec3 {
     Vec3 { x, y, z }
 }
 
-fn region(([x0, y0, z0], [x1, y1, z1]): common::Zone) -> Region {
-    Region {
-        min: BlockPos {
-            x: x0,
-            y: y0,
-            z: z0,
-        },
-        max: BlockPos {
-            x: x1,
-            y: y1,
-            z: z1,
-        },
-    }
-}
-
 /// Where the sounds of the whole pitch are played from: over its centre.
 fn middle() -> Vec3 {
     vec3([0.5, (common::FLOOR_Y + 6) as f32, 0.5])
@@ -226,7 +211,8 @@ impl Match {
     /// Lays the pitch and the goals again as the worldgen laid them.
     fn restore(&self, ctx: &mut Ctx) {
         for (zone, cell) in common::restore() {
-            ctx.host.fill(region(zone), self.things.block_of(cell));
+            ctx.host
+                .fill(Region::from(zone), self.things.block_of(cell));
         }
     }
 
@@ -362,14 +348,9 @@ impl Game for Match {
         // the wizards fight with their spells alone: no hunger, no mob, nothing dropped, no
         // harm from a fall (the updrafts and the shadow steps), the blasts break the pitch (laid
         // again after each goal), never the walls; the moves of the body stay
+        rules::peaceful();
         for (rule, value) in [
             ("pvp", true),
-            ("hunger", false),
-            ("mob_spawning", false),
-            ("item_drops", false),
-            ("fall_damage", false),
-            ("daylight_cycle", false),
-            ("weather", false),
             ("blast_breaking", true),
             ("gliding", false),
             ("flapping", false),
@@ -381,7 +362,7 @@ impl Game for Match {
         ] {
             rules::set(rule, value);
         }
-        let shields: Vec<Region> = common::shields().into_iter().map(region).collect();
+        let shields: Vec<Region> = common::shields().into_iter().map(Region::from).collect();
         world::set_blast_shields(&shields);
         Match {
             things: Things {

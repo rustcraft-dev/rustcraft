@@ -38,14 +38,7 @@ use rustcraft_modapi::prelude::*;
 const SHOT_REACH: f32 = 88.0;
 
 /// The rules of the world: The Maze's, every move on but the ether runes.
-const RULES: [(&str, bool); 18] = [
-    ("pvp", false),
-    ("hunger", false),
-    ("mob_spawning", false),
-    ("item_drops", false),
-    ("fall_damage", false),
-    ("daylight_cycle", false),
-    ("weather", false),
+const RULES: [(&str, bool); 11] = [
     ("sliding", true),
     ("mantling", true),
     ("wall_kicking", true),
@@ -265,6 +258,7 @@ impl Skyway {
 impl Game for Skyway {
     fn setup(reg: &mut Registry) -> Self {
         reg.command("skyway", SKYWAY_USAGE);
+        rules::peaceful();
         for (rule, value) in RULES {
             rules::set(rule, value);
         }

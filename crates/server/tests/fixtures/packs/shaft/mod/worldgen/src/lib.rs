@@ -18,19 +18,7 @@ struct Shaft {
 impl Worldgen for Shaft {
     fn init() -> (Self, Vec<Region>) {
         let site = common::site(terrain::seed(), terrain::surface_height);
-        let ([x0, y0, z0], [x1, y1, z1]) = common::region(&site);
-        let region = Region {
-            min: BlockPos {
-                x: x0,
-                y: y0,
-                z: z0,
-            },
-            max: BlockPos {
-                x: x1,
-                y: y1,
-                z: z1,
-            },
-        };
+        let region = Region::from(common::region(&site));
         let shaft = Self {
             site,
             slate: block("abyss_slate"),

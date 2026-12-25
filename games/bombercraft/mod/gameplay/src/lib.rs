@@ -772,25 +772,11 @@ impl Game for Bombercraft {
         // the bombs alone hurt: no blows, no hunger, no mob of the world, nothing dropped, no
         // fall; no move that leaves the maze's floor (a crate, a pillar or a wall is never
         // climbed), and the blasts break nothing (the game breaks the crates)
+        rules::peaceful();
+        rules::on_foot();
         for (rule, value) in [
-            ("pvp", false),
-            ("hunger", false),
-            ("mob_spawning", false),
-            ("item_drops", false),
-            ("fall_damage", false),
-            ("daylight_cycle", false),
-            ("weather", false),
             ("blast_breaking", false),
             ("sliding", false),
-            ("mantling", false),
-            ("wall_kicking", false),
-            ("gliding", false),
-            ("flapping", false),
-            ("grappling", false),
-            ("ziplining", false),
-            ("blinking", false),
-            ("climbing", false),
-            ("auto_stepping", false),
             ("air_jumping", false),
             ("rocketing", false),
             ("charged_jumping", false),

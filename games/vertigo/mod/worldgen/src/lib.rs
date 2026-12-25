@@ -47,19 +47,7 @@ impl Cube {
 
 impl Worldgen for Cube {
     fn init() -> (Self, Vec<Region>) {
-        let ([x0, y0, z0], [x1, y1, z1]) = common::region();
-        let region = Region {
-            min: BlockPos {
-                x: x0,
-                y: y0,
-                z: z0,
-            },
-            max: BlockPos {
-                x: x1,
-                y: y1,
-                z: z1,
-            },
-        };
+        let region = Region::from(common::region());
         let cube = Cube {
             floor: block(common::FLOOR_BLOCK),
             ceiling: block(common::CEILING_BLOCK),

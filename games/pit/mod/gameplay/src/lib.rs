@@ -718,28 +718,14 @@ impl Game for Pit {
 
     fn setup(_: &mut Registry) -> Self {
         // nothing but the shaft: no blows, no hunger, no mob of its own, no harm from a fall
+        rules::peaceful();
+        // the moves: none that would climb the walls or float down the shaft
+        rules::on_foot();
         for (rule, value) in [
-            ("pvp", false),
-            ("hunger", false),
-            ("mob_spawning", false),
-            ("item_drops", false),
-            ("fall_damage", false),
-            ("daylight_cycle", false),
-            ("weather", false),
-            // the moves of the loadout: the slam, the gust, the air jump
+            // those of the loadout: the slam, the gust, the air jump
             ("slamming", true),
             ("gusting", true),
             ("air_jumping", true),
-            // and none that would climb the walls or float down the shaft
-            ("mantling", false),
-            ("wall_kicking", false),
-            ("gliding", false),
-            ("flapping", false),
-            ("grappling", false),
-            ("ziplining", false),
-            ("blinking", false),
-            ("climbing", false),
-            ("auto_stepping", false),
             ("rocketing", false),
             ("slow_falling", false),
             ("charged_jumping", false),

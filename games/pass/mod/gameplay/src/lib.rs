@@ -141,21 +141,6 @@ fn arr(v: Vec3) -> [f32; 3] {
     [v.x, v.y, v.z]
 }
 
-fn region(([x0, y0, z0], [x1, y1, z1]): common::Zone) -> Region {
-    Region {
-        min: BlockPos {
-            x: x0,
-            y: y0,
-            z: z0,
-        },
-        max: BlockPos {
-            x: x1,
-            y: y1,
-            z: z1,
-        },
-    }
-}
-
 impl Passes {
     /// The feet of `player`, if it is connected.
     fn feet(ctx: &Ctx, player: PlayerId) -> Option<[f32; 3]> {
@@ -184,13 +169,13 @@ impl Passes {
     /// Takes the bridges away: the corridor whole goes to air, and the road of Footprints and the
     /// keystone of the variant are laid again.
     fn clear_corridor(&mut self, ctx: &mut Ctx) {
-        ctx.host.fill(region(common::corridor()), AIR);
+        ctx.host.fill(Region::from(common::corridor()), AIR);
         self.road = Road::default();
         if self.variant == Variant::Footprints {
-            ctx.host.fill(region(road::area()), self.snow);
+            ctx.host.fill(Region::from(road::area()), self.snow);
         }
         ctx.host
-            .fill(region(common::keystone(self.variant)), self.gold);
+            .fill(Region::from(common::keystone(self.variant)), self.gold);
     }
 
     /// Puts the player `index` at its start, armed for a point: its sword, its side's wool, and
@@ -228,7 +213,7 @@ impl Passes {
         host.select_slot(player, u8::from(variant != Variant::Footprints));
         let zones: Vec<Region> = common::build_zones(variant)
             .into_iter()
-            .map(region)
+            .map(Region::from)
             .collect();
         host.set_build_zones(player, Some(&zones));
     }
