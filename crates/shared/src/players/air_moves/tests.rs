@@ -58,11 +58,7 @@ fn wearing(items: &[ItemId]) -> Player {
 }
 
 fn one(item: ItemId) -> ItemStack {
-    ItemStack {
-        item_id: item,
-        item_type: item.get_default_type(),
-        nb: 1,
-    }
+    crate::world::stack(item, 1)
 }
 
 fn frame(actions: &[NetworkAction]) -> PlayerFrameInput {

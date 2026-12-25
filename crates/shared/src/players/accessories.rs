@@ -18,7 +18,7 @@ use super::armour::ArmourPiece;
 use super::inventory::OFFHAND_SLOT;
 use super::wings::WingKind;
 use super::{Inventory, Player};
-use crate::world::{ForbiddenMoves, ItemId, ItemStack};
+use crate::world::{stack, ForbiddenMoves, ItemId, ItemStack};
 
 /// The slot of the wings, after the off hand.
 pub const BACK_SLOT: u32 = OFFHAND_SLOT + 1;
@@ -173,15 +173,6 @@ pub struct AccessoryLoan {
     pub opens: u32,
 }
 
-/// One `item`, as an accessory slot holds it.
-fn one(item: ItemId) -> ItemStack {
-    ItemStack {
-        item_id: item,
-        item_type: item.get_default_type(),
-        nb: 1,
-    }
-}
-
 /// Why `Inventory::set_accessory` refused: the slot is no accessory slot, or the item does not
 /// fit there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -265,7 +256,7 @@ impl Inventory {
             .filter(|&&(slot, _)| passive_slots().contains(&slot))
             .count() as u32;
         for (slot, item) in worn {
-            self.inner.insert(slot, one(item));
+            self.inner.insert(slot, stack(item, 1));
         }
         Ok(())
     }
@@ -367,7 +358,7 @@ impl Inventory {
         }
         match item {
             Some(item) if !self.accessory_slot_fits(slot, item) => Err(DoesNotFit),
-            Some(item) => Ok(self.inner.insert(slot, one(item))),
+            Some(item) => Ok(self.inner.insert(slot, stack(item, 1))),
             None => Ok(self.inner.remove(&slot)),
         }
     }

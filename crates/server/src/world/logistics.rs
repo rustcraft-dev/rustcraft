@@ -218,17 +218,9 @@ fn pass_on(logistics: &Logistics, map: &mut ServerWorldMap) -> usize {
 mod tests {
     use super::*;
     use shared::world::{
-        signal::state, BlockData, BlockDirection, Container, DroppedItem, ItemId,
+        signal::state, stack, BlockData, BlockDirection, Container, DroppedItem, ItemId,
         PICKUP_DELAY_TICKS,
     };
-
-    fn stack(item_id: ItemId, nb: u32) -> ItemStack {
-        ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        }
-    }
 
     fn world() -> ServerWorldMap {
         let mut map = ServerWorldMap {

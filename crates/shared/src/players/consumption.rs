@@ -75,14 +75,7 @@ impl Consumption {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn stack(item_id: ItemId, nb: u32) -> ItemStack {
-        ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        }
-    }
+    use crate::world::stack;
 
     fn inventory(slots: &[(u32, ItemStack)]) -> Inventory {
         let mut inventory = Inventory::new();

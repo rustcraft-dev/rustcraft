@@ -1308,7 +1308,7 @@ mod tests {
     use crate::world::power::msg::READING_TICKS;
     use crate::world::power::{NetReading, PowerProps, PowerReading, PowerSim};
     use crate::world::signal::state as signal_state;
-    use crate::world::{smelting_result, BlockDirection, ItemId, ItemStack};
+    use crate::world::{smelting_result, stack, BlockDirection, ItemId};
 
     /// An empty world whose chunks span the blocks -16..48 along x and -16..16 along y and z.
     fn world() -> ChunkMap {
@@ -1323,14 +1323,6 @@ mod tests {
         }
         if id.holds_power_cell() {
             world.insert_power_cell(pos, PowerCell::default());
-        }
-    }
-
-    fn stack(item_id: ItemId, nb: u32) -> ItemStack {
-        ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
         }
     }
 

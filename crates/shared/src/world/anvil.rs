@@ -306,21 +306,13 @@ impl ItemStack {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::world::Enchantment;
+    use crate::world::{stack, Enchantment};
 
     fn worn(item_id: ItemId, wear: u32) -> ItemStack {
         ItemStack {
             item_id,
             item_type: ItemType::Tool { wear },
             nb: 1,
-        }
-    }
-
-    fn some(item_id: ItemId, nb: u32) -> ItemStack {
-        ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
         }
     }
 
@@ -354,7 +346,7 @@ mod tests {
         let pickaxe = worn(ItemId::IronPickaxe, 200);
         let forging = forge(
             &pickaxe,
-            Some(&some(ItemId::IronIngot, 10)),
+            Some(&stack(ItemId::IronIngot, 10)),
             ItemName::default(),
         );
         let forging = forging.unwrap();
@@ -365,7 +357,7 @@ mod tests {
         assert_eq!(forging.result.item_type.repairs(), 1);
         let one = forge(
             &pickaxe,
-            Some(&some(ItemId::IronIngot, 1)),
+            Some(&stack(ItemId::IronIngot, 1)),
             ItemName::default(),
         );
         assert_eq!(one.unwrap().result.item_type.wear(), Some(137));
@@ -373,21 +365,21 @@ mod tests {
         let axe = worn(ItemId::WoodenAxe, 30);
         assert!(forge(
             &axe,
-            Some(&some(ItemId::SprucePlanks, 1)),
+            Some(&stack(ItemId::SprucePlanks, 1)),
             ItemName::default()
         )
         .is_ok());
         let stone = worn(ItemId::StoneSword, 30);
         assert!(forge(
             &stone,
-            Some(&some(ItemId::CobbledGloomrock, 1)),
+            Some(&stack(ItemId::CobbledGloomrock, 1)),
             ItemName::default()
         )
         .is_ok());
         assert_eq!(
             forge(
                 &pickaxe,
-                Some(&some(ItemId::GoldIngot, 1)),
+                Some(&stack(ItemId::GoldIngot, 1)),
                 ItemName::default()
             ),
             Err(ForgeRefusal::WrongMaterial)
@@ -395,13 +387,13 @@ mod tests {
         assert_eq!(
             forge(
                 &worn(ItemId::IronPickaxe, 0),
-                Some(&some(ItemId::IronIngot, 1)),
+                Some(&stack(ItemId::IronIngot, 1)),
                 ItemName::default()
             ),
             Err(ForgeRefusal::Unchanged)
         );
         assert_eq!(
-            forge(&some(ItemId::Dirt, 3), None, ItemName::new("Terre")),
+            forge(&stack(ItemId::Dirt, 3), None, ItemName::new("Terre")),
             Err(ForgeRefusal::NothingToWork)
         );
     }
@@ -438,7 +430,7 @@ mod tests {
         let mut pickaxe = worn(ItemId::DiamondPickaxe, 1500);
         let mut costs = Vec::new();
         loop {
-            let ingot = some(ItemId::Diamond, 1);
+            let ingot = stack(ItemId::Diamond, 1);
             match forge(&pickaxe, Some(&ingot), ItemName::default()) {
                 Ok(forging) => {
                     costs.push(forging.cost);
@@ -479,7 +471,7 @@ mod tests {
         let mut sword = worn(ItemId::DiamondSword, 600);
         sword = sword.enchanted(Enchantment::Sharpness).unwrap();
         sword.item_type = ItemType::worked(600, sword.item_type.enchantments(), 2, named);
-        let forging = forge(&sword, Some(&some(ItemId::MotherEmber, 4)), named).unwrap();
+        let forging = forge(&sword, Some(&stack(ItemId::MotherEmber, 4)), named).unwrap();
         assert_eq!((forging.work, forging.used), (ForgeWork::Temper, 1));
         // Its price and the repairs it carries, not one repair more
         assert_eq!(forging.cost, TEMPER_COST + repair_penalty(2));
@@ -495,15 +487,15 @@ mod tests {
             ItemId::DiamondSword.durability().map(|d| d * 2)
         );
         // Once only, nor anything but diamond gear; diamonds repair it
-        let again = forge(&tempered, Some(&some(ItemId::MotherEmber, 1)), named);
+        let again = forge(&tempered, Some(&stack(ItemId::MotherEmber, 1)), named);
         assert_eq!(again, Err(ForgeRefusal::WrongMaterial));
         let iron = worn(ItemId::IronSword, 10);
-        let ember = some(ItemId::MotherEmber, 1);
+        let ember = stack(ItemId::MotherEmber, 1);
         assert_eq!(
             forge(&iron, Some(&ember), ItemName::default()),
             Err(ForgeRefusal::WrongMaterial)
         );
-        let repair = forge(&tempered, Some(&some(ItemId::Diamond, 1)), named).unwrap();
+        let repair = forge(&tempered, Some(&stack(ItemId::Diamond, 1)), named).unwrap();
         assert_eq!(repair.work, ForgeWork::Repair);
         // A whole piece is tempered too, and a piece of armour
         let helmet = forge(

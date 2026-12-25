@@ -16,7 +16,7 @@ use shared::players::game_mode::GameMode;
 use shared::players::{Player, PLAYER_HEIGHT};
 use shared::world::photos::{Film, PhotoRequest, PRINT_HEIGHT, PRINT_WIDTH};
 use shared::world::{
-    BlockData, BlockDirection, BlockId, ChunkMap, ItemId, ItemStack, ItemType, WorldRules,
+    stack, BlockData, BlockDirection, BlockId, ChunkMap, ItemId, ItemType, WorldRules,
 };
 use shared::MAX_INVENTORY_SLOTS;
 
@@ -45,14 +45,6 @@ fn world(mode: GameMode) -> ServerWorldMap {
     player.game_mode = mode;
     world_map.players.insert(ID, player);
     world_map
-}
-
-fn stack(item_id: ItemId, nb: u32) -> ItemStack {
-    ItemStack {
-        item_id,
-        item_type: item_id.get_default_type(),
-        nb,
-    }
 }
 
 fn map(app: &App) -> &ServerWorldMap {

@@ -38,7 +38,7 @@ use shared::players::game_mode::GameMode;
 use shared::players::simulation::simulate_player_actions;
 use shared::players::{Player, PLAYER_HEIGHT};
 use shared::world::zipline::Zipline;
-use shared::world::{BlockId, ChunkMap, ItemId, ItemStack};
+use shared::world::{stack, BlockId, ChunkMap, ItemId};
 
 /// The length of an input of a run, in ms: a client at about 60 frames a second, as the movement
 /// tests of `shared` step.
@@ -192,14 +192,6 @@ fn lay_named(name: &str, section: Option<usize>) -> Laid {
             .collect(),
         fall_y: ORIGIN.y as f32 - FALL_MARGIN,
         hash: fingerprint(&text),
-    }
-}
-
-fn stack(item_id: ItemId) -> ItemStack {
-    ItemStack {
-        item_id,
-        item_type: item_id.get_default_type(),
-        nb: 1,
     }
 }
 
@@ -766,7 +758,7 @@ fn the_zipline_of_the_islets_is_caught_standing_under_it() {
             player
                 .inventory
                 .inner
-                .insert(1, stack(ItemId::ChainGrapple));
+                .insert(1, stack(ItemId::ChainGrapple, 1));
             player.position = Vec3::new(
                 under.x as f32 + 0.5,
                 under.y as f32 + PLAYER_HEIGHT / 2.0 + 1e-3,

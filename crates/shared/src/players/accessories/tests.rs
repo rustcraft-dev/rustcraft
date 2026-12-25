@@ -7,11 +7,7 @@ use crate::world::ForbiddenMoves;
 use crate::world::{ItemStack, ItemType};
 
 fn stack(item_id: ItemId) -> ItemStack {
-    ItemStack {
-        item_id,
-        item_type: item_id.get_default_type(),
-        nb: 1,
-    }
+    crate::world::stack(item_id, 1)
 }
 
 fn apply(

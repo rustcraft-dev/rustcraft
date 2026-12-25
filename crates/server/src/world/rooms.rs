@@ -802,7 +802,7 @@ fn blow_leaks(rooms: &mut Rooms, world_map: &mut ServerWorldMap) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shared::world::{BlockDirection, DroppedItem, Furnace, ItemId, ItemStack, Vault};
+    use shared::world::{stack, BlockDirection, DroppedItem, Furnace, ItemId, Vault};
 
     /// The bottom of the void of the vault of the maps of these tests, where the open air
     /// can no longer be breathed.
@@ -835,14 +835,6 @@ mod tests {
                     }
                 }
             }
-        }
-    }
-
-    fn stack(item_id: ItemId, nb: u32) -> ItemStack {
-        ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
         }
     }
 

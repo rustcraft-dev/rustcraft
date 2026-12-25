@@ -12,7 +12,8 @@ use bevy_renet::RenetServer;
 use shared::messages::ServerToClientMessage;
 use shared::players::blocks::BrokenBlock;
 use shared::world::{
-    global_block_to_chunk_pos, DecorKind, Decorations, DroppedItem, ItemStack, ItemType, Shown,
+    global_block_to_chunk_pos, stack, DecorKind, Decorations, DroppedItem, ItemStack, ItemType,
+    Shown,
 };
 
 use super::data::ServerWorldMap;
@@ -41,15 +42,6 @@ pub fn broken_banner(places: &mut Places, broken: &BrokenBlock) -> Option<Droppe
     };
     let centre = broken.position.as_vec3() + Vec3::splat(0.5);
     Some(DroppedItem::new(stack, centre, Vec3::Y * 2.0))
-}
-
-/// A stack of one plain `item`.
-fn one(item: shared::world::ItemId) -> ItemStack {
-    ItemStack {
-        item_id: item,
-        item_type: item.get_default_type(),
-        nb: 1,
-    }
 }
 
 /// Puts the items held in the frames and the pots clicked or takes the plants back, turns the
@@ -96,11 +88,11 @@ pub fn decor_system(
             }
             Some(DecorKind::FlowerPot) => {
                 if let Some(shown) = displays.remove(&at) {
-                    let left = player.inventory.add_item_to_inventory(one(shown.item));
+                    let left = player.inventory.add_item_to_inventory(stack(shown.item, 1));
                     if left > 0 {
                         let centre = at.as_vec3() + Vec3::new(0.5, 0.6, 0.5);
                         world_map.dropped_items.spawn(DroppedItem::new(
-                            one(shown.item),
+                            stack(shown.item, 1),
                             centre,
                             Vec3::Y * 2.0,
                         ));
@@ -148,9 +140,11 @@ pub fn decor_system(
     for at in broken {
         if let Some(shown) = world_map.places.displays.remove(&at) {
             let centre = at.as_vec3() + Vec3::splat(0.5);
-            world_map
-                .dropped_items
-                .spawn(DroppedItem::new(one(shown.item), centre, Vec3::Y * 2.0));
+            world_map.dropped_items.spawn(DroppedItem::new(
+                stack(shown.item, 1),
+                centre,
+                Vec3::Y * 2.0,
+            ));
             changed = true;
         }
     }

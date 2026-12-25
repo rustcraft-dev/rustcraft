@@ -202,17 +202,9 @@ mod tests {
     use web_time::Duration;
 
     use bevy::ecs::system::RunSystemOnce;
-    use shared::world::{recipes_for, ItemId, ItemTag};
+    use shared::world::{recipes_for, stack, ItemId, ItemTag};
 
     use super::*;
-
-    fn stack(item_id: ItemId, nb: u32) -> ItemStack {
-        ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        }
-    }
 
     fn index_of(item: ItemId) -> u16 {
         recipes_for(item).next().unwrap().index

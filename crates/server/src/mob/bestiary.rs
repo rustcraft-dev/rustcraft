@@ -448,18 +448,10 @@ pub(super) fn hear(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shared::world::ItemId;
+    use shared::world::{stack, ItemId};
 
     fn player_at(position: Vec3) -> Player {
         Player::new(1, "p".into(), position, bevy::prelude::Transform::default())
-    }
-
-    fn stack(item_id: ItemId, nb: u32) -> ItemStack {
-        ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        }
     }
 
     #[test]

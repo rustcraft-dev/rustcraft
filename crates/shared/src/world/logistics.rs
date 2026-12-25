@@ -376,21 +376,13 @@ pub fn conveyor_push(world: &ChunkMap, feet: Vec3) -> Vec3 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::world::{Container, Furnace};
+    use crate::world::{stack, Container, Furnace};
 
     fn world() -> ChunkMap {
         let mut world =
             ChunkMap::with_loaded_region(IVec3::new(-16, -16, -16), IVec3::new(16, 16, 16));
         world.fill_box(IVec3::new(-8, 0, -8), IVec3::new(8, 0, 8), BlockId::Stone);
         world
-    }
-
-    fn stack(item_id: ItemId, nb: u32) -> ItemStack {
-        ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        }
     }
 
     fn put(world: &mut ChunkMap, pos: IVec3, id: BlockId, level: u8) {

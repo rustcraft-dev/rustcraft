@@ -58,14 +58,7 @@ pub fn destroyed_message(stack: ItemStack) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn stack(item_id: ItemId, nb: u32) -> ItemStack {
-        ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        }
-    }
+    use shared::world::stack;
 
     fn take(item: ItemId, count: u32, to_inventory: bool) -> InventoryAction {
         InventoryAction::TakeFromCatalog {

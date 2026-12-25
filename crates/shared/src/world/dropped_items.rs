@@ -301,7 +301,7 @@ fn move_along(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::world::{BlockData, BlockId, FaceDirection, ItemId, Portal, PortalColor};
+    use crate::world::{stack, BlockData, BlockId, FaceDirection, ItemId, Portal, PortalColor};
     use bevy::math::IVec3;
 
     #[test]
@@ -310,14 +310,6 @@ mod tests {
     }
 
     const FLOOR_TOP: f32 = 64.0;
-
-    fn stack(item_id: ItemId, nb: u32) -> ItemStack {
-        ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        }
-    }
 
     /// A stone floor whose top is at `FLOOR_TOP`.
     fn floor() -> ChunkMap {

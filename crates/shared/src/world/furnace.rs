@@ -253,14 +253,7 @@ fn one_less(stack: ItemStack) -> Option<ItemStack> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn stack(item_id: ItemId, nb: u32) -> ItemStack {
-        ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        }
-    }
+    use crate::world::stack;
 
     fn furnace(
         input: Option<ItemStack>,

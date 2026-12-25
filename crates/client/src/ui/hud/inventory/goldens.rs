@@ -3,7 +3,7 @@
 
 use bevy::prelude::*;
 use shared::players::Inventory;
-use shared::world::{grid_slot, Furnace, ItemId, ItemStack, MobKind, TradeView};
+use shared::world::{grid_slot, stack, Furnace, ItemId, ItemStack, MobKind, TradeView};
 
 use crate::constants::MAX_HOTBAR_SLOTS;
 use crate::ui::golden::UiGolden;
@@ -11,14 +11,6 @@ use crate::ui::hud::inventory::OpenTrade;
 use crate::ui::hud::item_browser::goldens::show_open_inventory;
 use crate::ui::widgets::button::style_buttons;
 use crate::world::ClientWorldMap;
-
-fn stack(item_id: ItemId, nb: u32) -> ItemStack {
-    ItemStack {
-        item_id,
-        item_type: item_id.get_default_type(),
-        nb,
-    }
-}
 
 /// Renders the hotbar and, if `open`, the inventory panel, as they show `inventory`.
 fn assert_inventory_matches(name: &str, inventory: Inventory, open: bool) {

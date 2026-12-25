@@ -7,7 +7,7 @@ use bevy::prelude::*;
 use shared::players::air::MAX_AIR;
 use shared::players::hunger::MAX_FOOD;
 use shared::players::PLAYER_HEIGHT;
-use shared::world::{ItemId, ItemStack};
+use shared::world::{stack, ItemId};
 
 use super::game::{enter_game, slot};
 use super::harness::{Harness, Options, SERVER};
@@ -24,14 +24,6 @@ fn lying(w: &World) -> Vec<Vec3> {
         return Vec::new();
     };
     items.iter(w).map(|(_, at)| at.translation).collect()
-}
-
-fn stack(item_id: ItemId, nb: u32) -> ItemStack {
-    ItemStack {
-        item_id,
-        item_type: item_id.get_default_type(),
-        nb,
-    }
 }
 
 impl Harness {

@@ -1372,15 +1372,7 @@ impl ViewMode {
 mod tests {
     use super::*;
     use crate::players::game_mode::{INVULNERABILITY_TICKS, THROWN_OFF_TICKS};
-    use crate::world::MobKind;
-
-    fn stack(item_id: ItemId, nb: u32) -> ItemStack {
-        ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        }
-    }
+    use crate::world::{stack, MobKind};
 
     #[test]
     fn the_view_mode_key_goes_behind_then_in_front_then_back_to_the_eyes() {

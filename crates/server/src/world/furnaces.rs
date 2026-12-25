@@ -68,17 +68,9 @@ fn tick_furnaces(chunks: &mut ChunkMap) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shared::world::{BlockDirection, Furnace, ItemId, ItemStack};
+    use shared::world::{stack, BlockDirection, Furnace, ItemId};
 
     const AT: IVec3 = IVec3::new(3, 4, 5);
-
-    fn stack(item_id: ItemId, nb: u32) -> ItemStack {
-        ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        }
-    }
 
     /// A map holding `furnace` at `AT`, in the block `block`, and no change recorded.
     fn holding(block: BlockData, furnace: Furnace) -> ChunkMap {

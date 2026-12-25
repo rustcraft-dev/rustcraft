@@ -796,6 +796,7 @@ impl DroppedItems {
 mod tests {
     use super::*;
     use rand::{rngs::StdRng, SeedableRng};
+    use shared::world::stack;
     use shared::{
         players::{
             armour::ArmourPiece,
@@ -811,14 +812,6 @@ mod tests {
     };
 
     const DELTA: f32 = 0.05;
-
-    fn stack(item_id: ItemId, nb: u32) -> ItemStack {
-        ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        }
-    }
 
     /// An item resting on a floor at y = 64, old enough to be picked up.
     fn resting(item_id: ItemId, nb: u32, position: Vec3) -> DroppedItem {

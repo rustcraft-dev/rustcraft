@@ -22,7 +22,7 @@ use shared::players::game_mode::MAX_HEALTH;
 use shared::players::inventory::OFFHAND_SLOT;
 use shared::players::melee;
 use shared::players::{Player, PLAYER_HEIGHT};
-use shared::world::{BlockId, ChunkMap, CombatStyle, ItemId, ItemStack, WorldRules};
+use shared::world::{stack, BlockId, ChunkMap, CombatStyle, ItemId, WorldRules};
 
 /// The striker, its target two blocks north of it, and a team mate of the striker beside it.
 const STRIKER: u64 = 1;
@@ -40,14 +40,6 @@ fn home(id: u64) -> Vec3 {
         STRIKER => standing(0.5, 0.5),
         TARGET => standing(0.5, -1.5),
         _ => standing(1.5, 0.5),
-    }
-}
-
-fn stack(item_id: ItemId) -> ItemStack {
-    ItemStack {
-        item_id,
-        item_type: item_id.get_default_type(),
-        nb: 1,
     }
 }
 
@@ -78,7 +70,7 @@ impl Fight {
         };
         for (id, item) in [STRIKER, TARGET, MATE].into_iter().zip(held) {
             let mut player = Player::new(id, format!("p{id}"), home(id), Transform::default());
-            player.inventory.inner.insert(0, stack(item));
+            player.inventory.inner.insert(0, stack(item, 1));
             world_map.players.insert(id, player);
         }
         let mut app = tick_app(world_map, 1000);
@@ -279,7 +271,7 @@ fn the_hook_of_an_axe_pulls_a_raised_guard_aside_but_not_under_the_classic_rules
             combat,
             [ItemId::IronAxe, ItemId::IronSword, ItemId::IronSword],
         );
-        let shield = stack(ItemId::Shield);
+        let shield = stack(ItemId::Shield, 1);
         fight
             .player_mut(TARGET)
             .inventory
@@ -484,7 +476,7 @@ fn under_the_classic_rules_a_hit_leaves_its_target_untouchable_and_an_axe_knocks
         .player_mut(TARGET)
         .inventory
         .inner
-        .insert(OFFHAND_SLOT, stack(ItemId::Shield));
+        .insert(OFFHAND_SLOT, stack(ItemId::Shield, 1));
     fight.ticks(6, &[(TARGET, RIGHT)]);
     fight.tick(&[(STRIKER, LEFT), (TARGET, RIGHT)]);
     assert_eq!(fight.health(TARGET), MAX_HEALTH);

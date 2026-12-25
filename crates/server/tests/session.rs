@@ -30,10 +30,10 @@ use shared::players::{Inventory, Player};
 use shared::status::{StatusReply, StatusRequest};
 use shared::world::hostiles::Difficulty;
 use shared::world::{
-    chunk_distance, global_block_to_chunk_pos, grid_slot, lair, raycast, to_local_pos,
+    chunk_distance, global_block_to_chunk_pos, grid_slot, lair, raycast, stack, to_local_pos,
     world_position_to_chunk_position, BlockData, BlockDirection, BlockId, Enchantment,
-    FaceDirection, FaceDirectionExt, ItemId, ItemStack, ItemType, MobKind, Portal, PortalColor,
-    TerrainNoises, WeatherKind, BREAK_PROGRESS_FULL,
+    FaceDirection, FaceDirectionExt, ItemId, ItemType, MobKind, Portal, PortalColor, TerrainNoises,
+    WeatherKind, BREAK_PROGRESS_FULL,
 };
 use shared::{
     GameFolderPaths, GameServerConfig, HubTrust, ModSource, ServerAuth, DAY_DURATION_IN_TICKS,
@@ -1585,14 +1585,6 @@ fn send_inventory_actions(
             .clone()
             .filter(|now| *now != before || since > LATE_INVENTORY_TICKS)
     })
-}
-
-fn stack(item_id: ItemId, nb: u32) -> ItemStack {
-    ItemStack {
-        item_id,
-        item_type: item_id.get_default_type(),
-        nb,
-    }
 }
 
 #[test]

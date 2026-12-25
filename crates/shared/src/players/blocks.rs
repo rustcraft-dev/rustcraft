@@ -2416,7 +2416,7 @@ mod tests {
     use crate::players::game_mode::GameMode;
     use crate::players::hands::HandUses;
     use crate::world::FaceDirection;
-    use crate::world::{BlockId, Furnace, ItemId, ItemStack, PortalColor};
+    use crate::world::{stack, BlockId, Furnace, ItemId, ItemStack, PortalColor};
     use bevy::math::IVec3;
     use bevy::prelude::Transform;
 
@@ -2773,14 +2773,6 @@ mod tests {
             Some(BlockId::Dirt)
         );
         assert!(player.inventory.inner.is_empty());
-    }
-
-    fn stack(item_id: ItemId, nb: u32) -> ItemStack {
-        ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        }
     }
 
     /// Hits the chest at `TARGET` until it breaks, and returns what breaking it gave.

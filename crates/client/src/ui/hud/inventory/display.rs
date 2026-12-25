@@ -1239,7 +1239,7 @@ mod tests {
     use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
     use shared::players::inventory::{FURNACE_FUEL_SLOT, FURNACE_INPUT_SLOT, FURNACE_OUTPUT_SLOT};
     use shared::world::ItemType;
-    use shared::world::{grid_slot, Furnace, ItemId};
+    use shared::world::{grid_slot, stack, Furnace, ItemId};
 
     fn dirt_stack(nb: u32) -> ItemStack {
         ItemStack {
@@ -2058,14 +2058,6 @@ mod tests {
         blocks.insert_furnace(pos, furnace);
         hud.world.resource_mut::<ClientWorldMap>().blocks = blocks;
         hud.world.resource_mut::<Inventory>().open_furnace = Some(pos);
-    }
-
-    fn stack(item_id: ItemId, nb: u32) -> ItemStack {
-        ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        }
     }
 
     #[test]

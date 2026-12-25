@@ -1998,18 +1998,10 @@ mod tests {
         assert!(!takes(&inventory, FURNACE_FUEL_SLOT, ItemId::Ice));
     }
     use crate::world::{
-        grid_slot, BlockData, BlockDirection, BlockId, ChunkMap, Furnace, RecipeView,
+        grid_slot, stack, BlockData, BlockDirection, BlockId, ChunkMap, Furnace, RecipeView,
     };
     use bevy::math::{IVec3, Vec3};
     use bevy::prelude::Transform;
-
-    fn stack(item_id: ItemId, nb: u32) -> ItemStack {
-        ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        }
-    }
 
     fn inventory_with(slot: u32, stack: ItemStack) -> Inventory {
         let mut inventory = Inventory::new();

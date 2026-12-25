@@ -23,7 +23,7 @@ use shared::world::power::specs::INDUCTION_COOK_TICKS;
 use shared::world::power::{PowerCell, PowerKind, PowerMsg, HOT_ROD_TICKS};
 use shared::world::signal::state;
 use shared::world::{
-    BlockData, BlockDirection, BlockId, ChunkMap, Container, Furnace, ItemId, ItemStack,
+    stack, BlockData, BlockDirection, BlockId, ChunkMap, Container, Furnace, ItemId, ItemStack,
 };
 
 use crate::power_aboard::{readings, received};
@@ -83,14 +83,6 @@ fn put_block(chunks: &mut ChunkMap, pos: IVec3, block: BlockData) {
     }
     if block.id.is_container() {
         chunks.insert_container(pos, Container::default());
-    }
-}
-
-fn stack(item_id: ItemId, nb: u32) -> ItemStack {
-    ItemStack {
-        item_id,
-        item_type: item_id.get_default_type(),
-        nb,
     }
 }
 

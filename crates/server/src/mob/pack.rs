@@ -92,7 +92,7 @@ mod tests {
     use bevy::ecs::system::RunSystemOnce;
     use rand::{rngs::StdRng, SeedableRng};
     use shared::players::{bow::BowShot, riding::Riding};
-    use shared::world::{stack, Container, ItemId, ItemStack, WorldRules};
+    use shared::world::{stack, Container, ItemId, WorldRules};
 
     #[test]
     fn a_pack_is_lent_to_its_owner_near_it_and_taken_back_with_what_it_put_in() {
@@ -168,14 +168,6 @@ mod tests {
         *map = world.remove_resource().unwrap();
     }
 
-    fn one(item_id: ItemId) -> ItemStack {
-        ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb: 1,
-        }
-    }
-
     #[test]
     fn what_a_mob_carries_falls_whatever_kills_it() {
         type Death = fn(&mut ServerWorldMap, &mut StdRng);
@@ -227,12 +219,15 @@ mod tests {
                 let shot = BowShot {
                     power: 1.0,
                     damage: 9,
-                    ..BowShot::splash(&one(ItemId::Arrow), 600)
+                    ..BowShot::splash(&stack(ItemId::Arrow, 1), 600)
                 };
                 shoot(map, shot);
             }),
             ("a splash of poison", |map, _| {
-                shoot(map, BowShot::splash(&one(ItemId::SplashPoisonPotion), 600));
+                shoot(
+                    map,
+                    BowShot::splash(&stack(ItemId::SplashPoisonPotion, 1), 600),
+                );
             }),
             ("a slam", |map, rng| {
                 combat::slam(map, 1, Vec3::ZERO, rng);

@@ -53,7 +53,7 @@ use shared::players::movement::simulate_player_movement;
 use shared::players::{MovementState, Player, ViewMode, PLAYER_HEIGHT};
 use shared::world::block_order::BlockOrder;
 use shared::world::{
-    aabb_ray_hit, BlockId, ChunkMap, FaceDirectionExt, ItemId, ItemStack, WorldRules,
+    aabb_ray_hit, stack, BlockId, ChunkMap, FaceDirectionExt, ItemId, ItemStack, WorldRules,
 };
 use shared::world::{BlockData, BlockDirection};
 use shared::{
@@ -507,14 +507,6 @@ impl Track {
 
 fn standing(x: f32, z: f32) -> Vec3 {
     Vec3::new(x, 1.0 + PLAYER_HEIGHT / 2.0, z)
-}
-
-fn stack(item_id: ItemId, nb: u32) -> ItemStack {
-    ItemStack {
-        item_id,
-        item_type: item_id.get_default_type(),
-        nb,
-    }
 }
 
 /// A server whose world is a stone floor with its top at y = 1 over the cells `min..=max` (x and

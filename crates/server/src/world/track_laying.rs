@@ -11,7 +11,7 @@ use shared::players::Player;
 use shared::vehicles::VehicleId;
 use shared::world::track::{Section, TrackMsg, TrackNews, TrackPoint};
 use shared::world::track_plan::{lay, nearest, plan, BLOCKS_PER_RAIL, LAY_REACH};
-use shared::world::{ItemId, ItemStack};
+use shared::world::{stack, ItemId};
 use shared::MAX_INVENTORY_SLOTS;
 
 use crate::modules::ServerModule;
@@ -91,14 +91,6 @@ fn answer(map: &mut ServerWorldMap, client: u64, asked: TrackMsg) -> Option<Trac
             debug!("Client {client} sent a track message only the server sends");
             None
         }
-    }
-}
-
-fn stack(item_id: ItemId, nb: u32) -> ItemStack {
-    ItemStack {
-        item_id,
-        item_type: item_id.get_default_type(),
-        nb,
     }
 }
 

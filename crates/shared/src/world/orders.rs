@@ -322,17 +322,9 @@ impl Standing {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::world::ItemStack;
+    use crate::world::stack;
 
     const BOARD: IVec3 = IVec3::new(40, 70, -12);
-
-    fn stack(item_id: ItemId, nb: u32) -> ItemStack {
-        ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        }
-    }
 
     #[test]
     fn a_board_posts_the_same_orders_all_day_and_others_the_next() {

@@ -4,7 +4,7 @@
 
 use bevy::prelude::*;
 use shared::players::{game_mode::GameMode, Inventory, Player};
-use shared::world::{ItemId, ItemStack};
+use shared::world::{stack, ItemId};
 
 use super::bookmarks::{show_shelf, Bookmarks};
 use super::catalog::CatalogItems;
@@ -102,14 +102,6 @@ fn show_frames(golden: &mut UiGolden) {
         golden.run_system(style_fill_buttons);
         golden.run_system(style_slots);
         golden.run_system(hide_idle_scrollbars);
-    }
-}
-
-fn stack(item_id: ItemId, nb: u32) -> ItemStack {
-    ItemStack {
-        item_id,
-        item_type: item_id.get_default_type(),
-        nb,
     }
 }
 
