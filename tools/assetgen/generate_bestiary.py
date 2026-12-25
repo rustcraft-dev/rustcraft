@@ -285,7 +285,7 @@ def clips_gloomborer():
     def turn(frames, turns):
         return [(f, None, (0, 360 * turns * f / frames, 0)) for f in range(0, frames + 1, max(1, frames // 8))]
     walk = {**wave(6, 24, 24), "drill": turn(24, 1)}
-    idle = {**wave(2, 48, 48), "drill": turn(48, 0.25)}
+    idle = {**wave(2, 48, 48), "drill": turn(48, 0.5)}
     attack = {"drill": turn(12, 2), "head": keys((0, (0, 0, 0)), (4, (-12, 0, 0)), (8, (6, 0, 0)), (12, (0, 0, 0)))}
     return {"Attack": attack, "Idle": idle, "Walk": walk}
 
