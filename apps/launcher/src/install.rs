@@ -46,8 +46,9 @@ const FILES: &str = ".files";
 const TRIES: u32 = 3;
 const TRY_AGAIN: Duration = Duration::from_millis(500);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Stage {
+    #[default]
     Waiting,
     Downloading,
     Verifying,
@@ -58,23 +59,12 @@ pub enum Stage {
 }
 
 /// What an install does, read by the interface while a thread works.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct Progress {
     pub done: AtomicU64,
     pub total: AtomicU64,
     pub cancel: AtomicBool,
     stage: Mutex<Stage>,
-}
-
-impl Default for Progress {
-    fn default() -> Self {
-        Self {
-            done: AtomicU64::new(0),
-            total: AtomicU64::new(0),
-            cancel: AtomicBool::new(false),
-            stage: Mutex::new(Stage::Waiting),
-        }
-    }
 }
 
 impl Progress {
@@ -504,10 +494,9 @@ fn install_files(
         fs::remove_dir_all(partial)?;
     }
     fs::create_dir_all(partial)?;
-    let mut listed = HashSet::new();
     for file in &files {
         let relative = safe_path(&file.path).ok_or(Error::NoGameInArchive)?;
-        let destination = partial.join(&relative);
+        let destination = partial.join(relative);
         if let Some(parent) = destination.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -516,9 +505,7 @@ fn install_files(
             &destination,
             file.executable,
         )?;
-        listed.insert(relative);
     }
-    remove_unlisted(partial, partial, &listed)?;
     if target.exists() {
         fs::remove_dir_all(target)?;
     }
@@ -588,7 +575,7 @@ fn fetch_blob(
     }
     let before = progress.done.load(Ordering::Relaxed);
     let stored = file.download_size();
-    fetch_counted(&file.url, part, stored, progress, before)?;
+    fetch(&file.url, part, stored, progress, before)?;
     let decoded = destination.with_extension("tmp");
     let whole = decode_checked(file, part, &decoded);
     let _ = fs::remove_file(part);
@@ -672,20 +659,6 @@ fn place(blob: &Path, destination: &Path, executable: bool) -> io::Result<()> {
     Ok(())
 }
 
-/// Removes under `folder` the files whose path from `root` is not `listed`.
-fn remove_unlisted(root: &Path, folder: &Path, listed: &HashSet<PathBuf>) -> io::Result<()> {
-    for entry in fs::read_dir(folder)? {
-        let entry = entry?;
-        let path = entry.path();
-        if entry.file_type()?.is_dir() {
-            remove_unlisted(root, &path, listed)?;
-        } else if !path.strip_prefix(root).is_ok_and(|p| listed.contains(p)) {
-            fs::remove_file(&path)?;
-        }
-    }
-    Ok(())
-}
-
 /// Downloads `file` to `destination` and checks it. A `.part` beside it is resumed with a
 /// `Range` request; a damaged download is removed so that the next try starts over. A file
 /// stored compressed is decoded once downloaded.
@@ -704,7 +677,7 @@ pub fn download(file: &File, destination: &Path, progress: &Progress) -> Result<
     );
     if !destination.is_file() {
         progress.set(Stage::Downloading);
-        fetch(&file.url, &part, file.download_size(), progress)?;
+        fetch(&file.url, &part, file.download_size(), progress, 0)?;
         if file.encoding == crate::forge::Encoding::Identity {
             fs::rename(&part, destination)?;
         } else {
@@ -725,18 +698,9 @@ pub fn download(file: &File, destination: &Path, progress: &Progress) -> Result<
     Ok(())
 }
 
-fn fetch(url: &str, part: &Path, size: u64, progress: &Progress) -> Result<(), Error> {
-    fetch_counted(url, part, size, progress, 0)
-}
-
-/// `fetch`, its bytes counted in `progress` after `before` (the blobs fetched before it).
-fn fetch_counted(
-    url: &str,
-    part: &Path,
-    size: u64,
-    progress: &Progress,
-    before: u64,
-) -> Result<(), Error> {
+/// The bytes at `url` into `part`, after those it holds, counted in `progress` after `before` (the
+/// blobs fetched before it).
+fn fetch(url: &str, part: &Path, size: u64, progress: &Progress, before: u64) -> Result<(), Error> {
     let mut have = fs::metadata(part).map(|m| m.len()).unwrap_or(0);
     if have > size {
         fs::remove_file(part)?;
@@ -786,13 +750,12 @@ fn fetch_counted(
 }
 
 fn open_part(part: &Path, keep: u64) -> io::Result<fs::File> {
-    let file = fs::OpenOptions::new()
+    fs::OpenOptions::new()
         .create(true)
         .append(keep > 0)
         .write(true)
         .truncate(keep == 0)
-        .open(part)?;
-    Ok(file)
+        .open(part)
 }
 
 pub fn sha256_of(path: &Path) -> io::Result<String> {
@@ -869,24 +832,30 @@ pub(crate) mod tests {
     use super::*;
     use crate::index::Channel;
 
+    /// A `.tar.gz` of `files`: the name, the content and the mode of each.
+    pub fn tar_gz(files: &[(&str, &[u8], u32)]) -> Vec<u8> {
+        let encoder = flate2::write::GzEncoder::new(Vec::new(), Default::default());
+        let mut tar = tar::Builder::new(encoder);
+        for (name, body, mode) in files {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(body.len() as u64);
+            header.set_mode(*mode);
+            header.set_cksum();
+            tar.append_data(&mut header, name, *body).unwrap();
+        }
+        tar.into_inner().unwrap().finish().unwrap()
+    }
+
     /// A `.tar.gz` of a game: `bin/rustcraft` (a script on Unix) and `data/`.
     pub fn game_archive(dir: &Path, script: &str) -> PathBuf {
         let path = dir.join("rustcraft-nightly-linux-x86_64.tar.gz");
-        let encoder =
-            flate2::write::GzEncoder::new(fs::File::create(&path).unwrap(), Default::default());
-        let mut tar = tar::Builder::new(encoder);
-        let mut add = |name: &str, body: &[u8], mode| {
-            let mut header = tar::Header::new_gnu();
-            header.set_size(body.len() as u64);
-            header.set_mode(mode);
-            header.set_cksum();
-            tar.append_data(&mut header, name, body).unwrap();
-        };
-        add("./bin/rustcraft", script.as_bytes(), 0o755);
-        add("./bin/rustcraft.exe", script.as_bytes(), 0o755);
-        add("./data/fonts/readme.txt", b"data", 0o644);
-        add("./version.txt", b"0.27.0-nightly.20261211", 0o644);
-        tar.into_inner().unwrap().finish().unwrap();
+        let files = tar_gz(&[
+            ("./bin/rustcraft", script.as_bytes(), 0o755),
+            ("./bin/rustcraft.exe", script.as_bytes(), 0o755),
+            ("./data/fonts/readme.txt", b"data", 0o644),
+            ("./version.txt", b"0.27.0-nightly.20261211", 0o644),
+        ]);
+        fs::write(&path, files).unwrap();
         path
     }
 
@@ -989,47 +958,35 @@ pub(crate) mod tests {
         }
     }
 
+    /// The folder of a game whose `--help` prints `help`.
+    #[cfg(unix)]
+    fn game_printing(help: &str) -> tempfile::TempDir {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let binary = crate::paths::game_binary(dir.path());
+        fs::create_dir_all(binary.parent().unwrap()).unwrap();
+        fs::write(&binary, format!("#!/bin/sh\necho '{help}'\n")).unwrap();
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
+        dir
+    }
+
     #[cfg(unix)]
     #[test]
     fn the_official_flag_is_asked_to_the_game_once() {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = tempfile::tempdir().unwrap();
-        let binary = crate::paths::game_binary(dir.path());
-        fs::create_dir_all(binary.parent().unwrap()).unwrap();
-        fs::write(
-            &binary,
-            "#!/bin/sh\necho '      --official  Joins the official server'\n",
-        )
-        .unwrap();
-        fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
+        let dir = game_printing("      --official  Joins the official server");
         assert!(takes_official_flag(dir.path()));
         // Remembered: the game is not asked again
-        fs::write(&binary, "#!/bin/sh\necho old\n").unwrap();
+        let binary = crate::paths::game_binary(dir.path());
+        fs::write(binary, "#!/bin/sh\necho old\n").unwrap();
         assert!(takes_official_flag(dir.path()));
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_game_that_only_knows_the_official_server_is_not_asked_to_join_a_friend() {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = tempfile::tempdir().unwrap();
-        let binary = crate::paths::game_binary(dir.path());
-        fs::create_dir_all(binary.parent().unwrap()).unwrap();
-        fs::write(
-            &binary,
-            "#!/bin/sh\necho '      --official  Joins the official server'\n",
-        )
-        .unwrap();
-        fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
-        assert!(!takes_join_friend_flag(dir.path()));
-        let newer = tempfile::tempdir().unwrap();
-        let binary = crate::paths::game_binary(newer.path());
-        fs::create_dir_all(binary.parent().unwrap()).unwrap();
-        fs::write(
-            &binary,
-            "#!/bin/sh\necho '      --join-friend <ACCOUNT>  Joins a friend'\n",
-        )
-        .unwrap();
-        fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
+        let older = game_printing("      --official  Joins the official server");
+        assert!(!takes_join_friend_flag(older.path()));
+        let newer = game_printing("      --join-friend <ACCOUNT>  Joins a friend");
         assert!(takes_join_friend_flag(newer.path()));
     }
 
@@ -1324,15 +1281,7 @@ pub(crate) mod tests {
         };
         // an archive without a game: it fails once unpacked
         let archive = dir.path().join("rustcraft.tar.gz");
-        let encoder =
-            flate2::write::GzEncoder::new(fs::File::create(&archive).unwrap(), Default::default());
-        let mut tar = tar::Builder::new(encoder);
-        let mut header = tar::Header::new_gnu();
-        header.set_size(4);
-        header.set_cksum();
-        tar.append_data(&mut header, "readme.txt", &b"none"[..])
-            .unwrap();
-        tar.into_inner().unwrap().finish().unwrap();
+        fs::write(&archive, tar_gz(&[("readme.txt", b"none", 0o644)])).unwrap();
         let build = build_for(&archive, archive.to_string_lossy().into_owned());
         assert!(matches!(
             install(&layout, &build, &Progress::default()),

@@ -233,13 +233,13 @@ fn worlds(app: &mut App, ctx: &egui::Context, check: &mut WorldsCheck) -> bool {
                     }
                     app.save();
                 }
-                let (id, version) = (check.installation.clone(), check.version.clone());
+                let (id, version) = (&check.installation, &check.version);
                 if check.backup {
                     // A copy that fails opens this window again, on the worlds left
                     let worlds = std::mem::take(&mut check.worlds);
-                    app.back_up_then_launch(ui.ctx(), &id, &version, worlds);
+                    app.back_up_then_launch(ui.ctx(), id, version, worlds);
                 } else {
-                    app.launch_now(ui.ctx(), &id, &version);
+                    app.launch_now(ui.ctx(), id, version);
                 }
                 keep = false;
             }
@@ -296,16 +296,14 @@ fn crashed(app: &mut App, ctx: &egui::Context, crash: &mut Crash) -> bool {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
             if main_button(ui, idle, Button::primary(t.relaunch)).clicked() {
-                let (id, version) = (crash.installation.clone(), crash.version.clone());
-                app.launch_now(ui.ctx(), &id, &version);
+                app.launch_now(ui.ctx(), &crash.installation, &crash.version);
                 keep = false;
             }
-            if let Some(previous) = crash.previous.clone() {
-                let older = Button::new(fill(t.play_previous, &[&version_label(&previous)]))
+            if let Some(previous) = &crash.previous {
+                let older = Button::new(fill(t.play_previous, &[&version_label(previous)]))
                     .hint(t.same_worlds);
                 if ui.add(older).clicked() {
-                    let id = crash.installation.clone();
-                    app.check_worlds(ui.ctx(), &id, &previous);
+                    app.check_worlds(ui.ctx(), &crash.installation, previous);
                     keep = false;
                 }
             }

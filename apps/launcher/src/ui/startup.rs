@@ -17,6 +17,7 @@ use super::{
 };
 use crate::{
     i18n::fill,
+    index::version_label,
     install::{Progress, Stage},
     selfupdate::{self, Handoff, Outcome, Prepared},
 };
@@ -174,8 +175,8 @@ pub fn poll(app: &mut App, ctx: &egui::Context) {
                 let text = fill(
                     app.t.update_rolled_back,
                     &[
-                        &selfupdate::shown(&version),
-                        &selfupdate::shown(&app.updater.current),
+                        &version_label(&version),
+                        &version_label(&app.updater.current),
                     ],
                 );
                 match app.updater.roll_back(&version) {
@@ -229,7 +230,7 @@ pub fn screen(app: &App, ui: &mut Ui) {
         Phase::Installing {
             version, progress, ..
         } => {
-            let shown = selfupdate::shown(version);
+            let shown = version_label(version);
             match progress.stage() {
                 Stage::Downloading => (
                     fill(
@@ -242,10 +243,9 @@ pub fn screen(app: &App, ui: &mut Ui) {
                 _ => (fill(t.startup_verifying, &[&shown]), None),
             }
         }
-        Phase::Restarting { version, .. } => (
-            fill(t.startup_restarting, &[&selfupdate::shown(version)]),
-            None,
-        ),
+        Phase::Restarting { version, .. } => {
+            (fill(t.startup_restarting, &[&version_label(version)]), None)
+        }
     };
     let painter = ui.painter();
     painter.text(
@@ -263,7 +263,7 @@ pub fn screen(app: &App, ui: &mut Ui) {
     painter.text(
         pos2(center.x, full.bottom() - 28.0),
         Align2::CENTER_CENTER,
-        format!("{} {}", t.launcher, selfupdate::shown(&app.updater.current)),
+        format!("{} {}", t.launcher, version_label(&app.updater.current)),
         theme::body_font(12.0),
         c::FAINT,
     );

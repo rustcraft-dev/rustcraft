@@ -416,7 +416,6 @@ mod tests {
                 binary: "bin/rustcraft".into(),
                 game_folder: "cwd".into(),
                 assets_folder: None,
-                solo_only: true,
                 state,
                 reason: None,
                 patches: Vec::new(),

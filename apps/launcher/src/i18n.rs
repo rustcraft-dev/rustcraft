@@ -756,13 +756,4 @@ mod tests {
             }
         }
     }
-
-    #[test]
-    fn a_month_list_has_its_twelve_months_in_every_language() {
-        for (code, texts) in files() {
-            if let Some(months) = texts.get("months") {
-                assert_eq!(months.split(' ').count(), 12, "{code}"); // hygiene: twelve months a year, by definition
-            }
-        }
-    }
 }

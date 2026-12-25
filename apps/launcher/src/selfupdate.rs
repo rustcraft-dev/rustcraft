@@ -56,12 +56,6 @@ pub const READY_VARIABLE: &str = "RUSTCRAFT_LAUNCHER_READY";
 /// How long the old launcher waits for the new one's sign of life before it goes back.
 pub const HANDOFF_WAIT: Duration = Duration::from_secs(15);
 
-/// `v0.3`, as the interface shows a version of the launcher: the same rule as the game's
-/// (`index::version_label`).
-pub fn shown(version: &str) -> String {
-    crate::index::version_label(version)
-}
-
 /// A build of a developer (`0.2-dev`): it never updates itself.
 pub fn is_dev(version: &str) -> bool {
     version.contains('-')
@@ -97,31 +91,29 @@ pub fn manifest_message(path: &str, bytes: &[u8]) -> Vec<u8> {
     format!("rustcraft-forge-manifest\n{path}\n{sha256}\n").into_bytes()
 }
 
+/// Whether `signature` (hex) is the one of `key` for `message`.
+fn verifies(key: &VerifyingKey, message: &[u8], signature: &str) -> bool {
+    hex::decode(signature)
+        .ok()
+        .and_then(|bytes| Signature::from_slice(&bytes).ok())
+        .is_some_and(|signature| key.verify_strict(message, &signature).is_ok())
+}
+
 /// Whether `signature` (hex, as a `.sig` of the Forge holds it) is the CI's for the manifest
 /// `path` whose bytes are `bytes`.
 pub fn manifest_holds(key: &VerifyingKey, path: &str, bytes: &[u8], signature: &str) -> bool {
-    let Some(signature) = hex::decode(signature.trim())
-        .ok()
-        .and_then(|bytes| Signature::from_slice(&bytes).ok())
-    else {
-        return false;
-    };
-    key.verify_strict(&manifest_message(path, bytes), &signature)
-        .is_ok()
+    verifies(key, &manifest_message(path, bytes), signature.trim())
 }
 
 /// Whether `file` carries a valid signature of `version` for `platform`.
 pub fn signature_holds(key: &VerifyingKey, version: &str, platform: &str, file: &File) -> bool {
-    let Some(signature) = file
-        .signature
-        .as_deref()
-        .and_then(|s| hex::decode(s).ok())
-        .and_then(|bytes| Signature::from_slice(&bytes).ok())
-    else {
-        return false;
-    };
-    key.verify_strict(&signed_message(version, platform, &file.sha256), &signature)
-        .is_ok()
+    file.signature.as_deref().is_some_and(|signature| {
+        verifies(
+            key,
+            &signed_message(version, platform, &file.sha256),
+            signature,
+        )
+    })
 }
 
 /// What the launcher replaces when it updates itself.
@@ -531,6 +523,7 @@ fn writable(folder: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::install::tests::tar_gz;
     use ed25519_dalek::{Signer, SigningKey};
     use std::collections::BTreeMap;
 
@@ -844,20 +837,12 @@ mod tests {
     /// A `.tar.gz` of a launcher's `.app` as the CI publishes it: `<name>.app/` at its root, the
     /// binary `binary` (executable) and a file `marker` of its own in `Contents/Resources`.
     fn app_archive(binary: &[u8], marker: &str) -> Vec<u8> {
-        let encoder = flate2::write::GzEncoder::new(Vec::new(), Default::default());
-        let mut tar = tar::Builder::new(encoder);
-        let mut add = |name: &str, body: &[u8], mode| {
-            let mut header = tar::Header::new_gnu();
-            header.set_size(body.len() as u64);
-            header.set_mode(mode);
-            header.set_cksum();
-            tar.append_data(&mut header, name, body).unwrap();
-        };
         let root = "rustcraft launcher.app/Contents";
-        add(&format!("{root}/MacOS/rustcraft-launcher"), binary, 0o755);
-        add(&format!("{root}/Info.plist"), b"plist", 0o644);
-        add(&format!("{root}/Resources/{marker}"), b"", 0o644);
-        tar.into_inner().unwrap().finish().unwrap()
+        tar_gz(&[
+            (&format!("{root}/MacOS/rustcraft-launcher"), binary, 0o755),
+            (&format!("{root}/Info.plist"), b"plist", 0o644),
+            (&format!("{root}/Resources/{marker}"), b"", 0o644),
+        ])
     }
 
     /// A launcher that runs from `Applications/rustcraft launcher.app`, which holds `old.txt`.
@@ -966,7 +951,7 @@ mod tests {
         let entry = published_for(
             dir.path(),
             "0.3",
-            &game_like_archive(),
+            &tar_gz(&[("bin/rustcraft", b"bin", 0o755)]),
             &test_key(),
             paths::MACOS_PLATFORM,
         );
@@ -975,19 +960,6 @@ mod tests {
         assert_eq!(bundle_binary(&updater), b"old");
         assert!(updater.exe.join("Contents/Resources/old.txt").is_file());
         assert_eq!(applications(dir.path()), ["rustcraft launcher.app"]);
-    }
-
-    /// A `.tar.gz` that holds files but no `.app`.
-    fn game_like_archive() -> Vec<u8> {
-        let encoder = flate2::write::GzEncoder::new(Vec::new(), Default::default());
-        let mut tar = tar::Builder::new(encoder);
-        let mut header = tar::Header::new_gnu();
-        header.set_size(3);
-        header.set_mode(0o755);
-        header.set_cksum();
-        tar.append_data(&mut header, "bin/rustcraft", &b"bin"[..])
-            .unwrap();
-        tar.into_inner().unwrap().finish().unwrap()
     }
 
     #[test]

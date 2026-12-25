@@ -320,9 +320,7 @@ impl Forge {
             .max()
             .unwrap_or_default();
         let mut index = Index {
-            schema: 1,
             generated_at,
-            repository: "rustcraft-dev/rustcraft".into(),
             launcher,
             versions,
         };

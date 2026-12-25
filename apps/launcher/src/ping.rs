@@ -4,7 +4,7 @@
 //! background at start and never shows anything: a launcher without a network just sends it at
 //! a later start. The version last told is kept in the launcher's folder so that it goes once.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::{
     account::{self, Request, Transport},
@@ -64,10 +64,6 @@ fn settled(status: u16) -> bool {
     (200..300).contains(&status) || ((400..500).contains(&status) && !matches!(status, 404 | 429))
 }
 
-fn announced_file(layout: &Layout) -> PathBuf {
-    layout.home.join(ANNOUNCED_FILE)
-}
-
 /// Sends what [`decide`] says through `transport`, and keeps the version as told when the hub
 /// settled it. Whether anything was sent.
 fn announce_with(
@@ -78,8 +74,7 @@ fn announce_with(
     version: &str,
     platform: &str,
 ) -> bool {
-    let layout = Layout::new(home);
-    let file = announced_file(&layout);
+    let file = home.join(ANNOUNCED_FILE);
     let announced = std::fs::read_to_string(&file).ok();
     let Some(kind) = decide(announced.as_deref(), ran_before, version) else {
         return false;
@@ -99,7 +94,7 @@ fn announce_with(
         (kind == Kind::First).then_some(FIRST_PENDING)
     };
     if let Some(keep) = keep {
-        let _ = std::fs::create_dir_all(&layout.home);
+        let _ = std::fs::create_dir_all(home);
         let _ = std::fs::write(&file, keep);
     }
     true

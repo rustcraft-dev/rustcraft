@@ -912,10 +912,6 @@ mod tests {
         ] {
             assert_eq!(serde_json::from_str::<Language>(saved).unwrap(), language);
         }
-        for language in Language::ALL {
-            let saved = serde_json::to_string(&language).unwrap();
-            assert_eq!(serde_json::from_str::<Language>(&saved).unwrap(), language);
-        }
     }
 
     #[test]

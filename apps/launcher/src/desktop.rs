@@ -56,12 +56,9 @@ fn write_entry(
 
 #[cfg(any(target_os = "linux", test))]
 fn entry_text(exe: &std::path::Path) -> String {
-    format!(
-        "[Desktop Entry]\nType=Application\nName=rustcraft launcher\n\
-         Comment=Install and play the builds of rustcraft\n\
-         Exec={}\nIcon=rustcraft-launcher\nCategories=Game;\nTerminal=false\n\
-         StartupWMClass=rustcraft-launcher\n",
-        exec_argument(&exe.to_string_lossy())
+    include_str!("../packaging/rustcraft-launcher.desktop").replace(
+        "Exec=rustcraft-launcher",
+        &format!("Exec={}", exec_argument(&exe.to_string_lossy())),
     )
 }
 

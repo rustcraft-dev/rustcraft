@@ -986,14 +986,14 @@ fn foot(app: &mut App, ui: &mut Ui) {
             widgets::progress(ui.painter(), rect.shrink2(vec2(10.0, 11.0)), fraction);
         }
         UpdateRow::Offer(version) => {
-            let label = fill(t.launcher_update, &[&selfupdate::shown(&version)]);
+            let label = fill(t.launcher_update, &[&version_label(&version)]);
             if ui.add(Button::new(label).small().min_size(full)).clicked() {
                 app.update_failed.remove(&version);
                 app.start_update(&ctx, true);
             }
         }
         UpdateRow::Download(version, url) => {
-            let label = fill(t.download_launcher, &[&selfupdate::shown(&version)]);
+            let label = fill(t.download_launcher, &[&version_label(&version)]);
             let button = ui.add(Button::new(label).small().min_size(full));
             if widgets::tip(button, t.download_launcher_hint).clicked() {
                 let _ = open::that(url);
@@ -1012,7 +1012,7 @@ fn foot(app: &mut App, ui: &mut Ui) {
             theme::faint(format!(
                 "{} {}",
                 t.launcher,
-                selfupdate::shown(selfupdate::VERSION)
+                version_label(selfupdate::VERSION)
             ))
             .size(12.0),
         );

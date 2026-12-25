@@ -151,7 +151,7 @@ pub fn page(app: &mut App, ui: &mut Ui) {
             RichText::new(format!(
                 "rustcraft {} {}",
                 t.launcher,
-                selfupdate::shown(selfupdate::VERSION)
+                version_label(selfupdate::VERSION)
             ))
             .color(c::FG),
         );
@@ -240,10 +240,8 @@ fn updates_card(app: &mut App, ui: &mut Ui) {
     let mut check = false;
     card(ui, t.settings_updates, |ui| {
         let found = match &offered {
-            Some(version) => {
-                RichText::new(fill(t.launcher_available, &[&selfupdate::shown(version)]))
-                    .color(c::ACCENT_HI)
-            }
+            Some(version) => RichText::new(fill(t.launcher_available, &[&version_label(version)]))
+                .color(c::ACCENT_HI),
             None if app.index.is_some() => theme::muted(t.launcher_up_to_date),
             None => theme::muted(t.never_checked),
         };

@@ -15,11 +15,7 @@ pub const INDEX_VARIABLE: &str = "RUSTCRAFT_LAUNCHER_INDEX";
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct Index {
     #[serde(default)]
-    pub schema: u32,
-    #[serde(default)]
     pub generated_at: String,
-    #[serde(default)]
-    pub repository: String,
     #[serde(default)]
     pub launcher: Option<LauncherEntry>,
     #[serde(default)]
@@ -85,8 +81,6 @@ pub struct Launch {
     /// The flag that names the data folder, when the version takes one.
     #[serde(default)]
     pub assets_folder: Option<String>,
-    #[serde(default = "Launch::yes")]
-    pub solo_only: bool,
     #[serde(default)]
     pub state: LaunchState,
     /// Why it does not run, in English, when it does not.
@@ -100,9 +94,6 @@ pub struct Launch {
 impl Launch {
     fn cwd() -> String {
         "cwd".into()
-    }
-    fn yes() -> bool {
-        true
     }
     /// Whether the game folder is the directory it runs in rather than a flag.
     pub fn in_cwd(&self) -> bool {
