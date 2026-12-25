@@ -46,13 +46,6 @@ type OwnedTextureViewDescriptor = wgpu_types::TextureViewDescriptor<Option<Strin
 /// Rustcraft: the views a texture keeps at most; past them, a view is made each time as before.
 const MAX_KEPT_VIEWS: usize = 64;
 
-/// Rustcraft: whether a texture keeps its views: `RUSTCRAFT_VIEW_CACHE=0` makes a view at each
-/// call as Bevy did, for an A/B bench in one build.
-fn keep_views() -> bool {
-    static KEEP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *KEEP.get_or_init(|| std::env::var_os("RUSTCRAFT_VIEW_CACHE").is_none_or(|v| v != "0"))
-}
-
 impl Texture {
     /// Returns the [`TextureId`].
     #[inline]
@@ -68,9 +61,6 @@ impl Texture {
     /// as the bind group caches of `bevy_pbr` compare views by identity. A view is immutable, so
     /// one view serves every caller.
     pub fn create_view(&self, desc: &wgpu::TextureViewDescriptor) -> TextureView {
-        if !keep_views() {
-            return TextureView::from(self.value.create_view(desc));
-        }
         let mut views = self.views.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((_, view)) = views
             .iter()

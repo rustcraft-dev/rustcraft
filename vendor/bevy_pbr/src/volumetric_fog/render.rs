@@ -140,12 +140,9 @@ pub struct HalfShafts {
 const HALF_SHAFTS_FORMAT: TextureFormat = TextureFormat::Rgba16Float;
 
 /// Whether the fog of a view is marched at half its resolution: a view whose rays are jittered,
-/// which the game asks only where TAA blends the frames, and which draws its whole target. With
-/// `RUSTCRAFT_FULL_SHAFTS` set, none is, to compare.
+/// which the game asks only where TAA blends the frames, and which draws its whole target.
 fn at_half_resolution(fog: &VolumetricFog, msaa: &Msaa, camera: Option<&ExtractedCamera>) -> bool {
-    static FULL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    !*FULL.get_or_init(|| std::env::var_os("RUSTCRAFT_FULL_SHAFTS").is_some())
-        && fog.jitter > 0.0
+    fog.jitter > 0.0
         && *msaa == Msaa::Off
         && camera.is_some_and(|camera| {
             camera.viewport.is_none() && camera.physical_target_size.is_some()
@@ -938,17 +935,13 @@ const ONE_VIEW_REACH: f32 = 1.0;
 /// camera of the view it belongs to, and mostly the others too) blended into the screen for
 /// nothing, for each portal camera's volume in the player's view and in every other portal
 /// camera's. Within `ONE_VIEW_REACH` of it, the shader decides as before.
-/// `RUSTCRAFT_HAZE_ALL_VIEWS` set hands every view every volume, as Bevy does.
 fn drawn_in_view(
     fog_volume: &FogVolume,
     fog_transform: &GlobalTransform,
     world_from_view: &GlobalTransform,
 ) -> bool {
-    static ALL_VIEWS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let offset = fog_volume.density_texture_offset;
-    if !ONE_VIEW_TAGS.contains(&offset.y)
-        || *ALL_VIEWS.get_or_init(|| std::env::var_os("RUSTCRAFT_HAZE_ALL_VIEWS").is_some())
-    {
+    if !ONE_VIEW_TAGS.contains(&offset.y) {
         return true;
     }
     let view = world_from_view.translation();

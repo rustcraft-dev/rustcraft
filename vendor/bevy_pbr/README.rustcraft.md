@@ -55,14 +55,12 @@ The sources of [bevy_pbr 0.20.1](https://crates.io/crates/bevy_pbr/0.20.1), put 
   volume that belongs to one view (its `density_texture_offset.y` is one of the game's tags,
   `crates/client/src/world/rendering/volumetric_fog.rs`) is not handed to a view whose camera
   stands more than a block from where the volume says: the game's shader would draw it there over
-  the whole view and blend nothing into every pixel. `RUSTCRAFT_HAZE_ALL_VIEWS` set hands every
-  volume to every view, as Bevy does.
+  the whole view and blend nothing into every pixel.
 - `src/volumetric_fog` (`HalfShafts`, `upscale_shafts.wesl`): the fog of a view whose rays are
   jittered, which the game asks only where TAA blends the frames (`apply_camera_features`,
   `crates/client/src/world/rendering/shaders.rs`), is marched into a texture of half its
   resolution each way, the ray of one pixel in four, then blended over the view, each pixel
-  taking the rays around it that end about as far as it does. `RUSTCRAFT_FULL_SHAFTS` set marches
-  the ray of every pixel, as Bevy does.
+  taking the rays around it that end about as far as it does.
 
 To update it, copy the sources of the new version (without `Cargo.toml.orig`), apply the changes
 again, and drop each one Bevy makes itself.

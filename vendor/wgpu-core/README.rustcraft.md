@@ -13,5 +13,3 @@ The sources of [wgpu-core 30.0.2](https://crates.io/crates/wgpu-core/30.0.2), pu
   gets one of its own size, destroyed as before), and, when the GPU is done with it, it goes back
   to a pool of its size from which the next write takes it, up to 64 MiB of buffers kept. Only
   the first bytes the write asked for are written and copied, as before.
-  `RUSTCRAFT_STAGING_POOL=0` makes and destroys a buffer for each write as wgpu did, for an A/B
-  bench in one build.

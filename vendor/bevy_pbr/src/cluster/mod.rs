@@ -550,13 +550,8 @@ pub fn prepare_clusters_for_cpu_clustering(
         // frame, and the view's mesh bind group made again with them (`bind_group_cache`)
         let mut made = None;
         let view_clusters_bindings = match previous_bindings {
-            Some(previous)
-                if matches!(previous.buffers, ViewClusterBuffers::Storage { .. })
-                    == supports_storage_buffers =>
-            {
-                previous.into_inner()
-            }
-            _ => made.insert(ViewClusterBindings::new(
+            Some(previous) => previous.into_inner(),
+            None => made.insert(ViewClusterBindings::new(
                 mesh_pipeline.clustered_forward_buffer_binding_type,
             )),
         };

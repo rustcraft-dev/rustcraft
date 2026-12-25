@@ -24,24 +24,8 @@ const MAX_POOLED_BYTES: u64 = 64 << 20;
 
 /// The size of the buffer to make for a write of `size` bytes, if buffers of that size are pooled.
 pub(crate) fn pooled_capacity(size: u64) -> Option<u64> {
-    if !enabled() {
-        return None;
-    }
     let capacity = size.max(1 << MIN_CLASS).checked_next_power_of_two()?;
     (capacity <= 1 << MAX_CLASS).then_some(capacity)
-}
-
-/// Whether the pool is used: `RUSTCRAFT_STAGING_POOL=0` makes and destroys a buffer for each
-/// write as wgpu did, for an A/B bench in one build.
-#[cfg(feature = "std")]
-fn enabled() -> bool {
-    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ENABLED.get_or_init(|| std::env::var_os("RUSTCRAFT_STAGING_POOL").is_none_or(|v| v != "0"))
-}
-
-#[cfg(not(feature = "std"))]
-fn enabled() -> bool {
-    true
 }
 
 fn class(capacity: u64) -> usize {
