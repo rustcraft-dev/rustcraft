@@ -843,6 +843,8 @@ fn sync_bodies(physics: &mut VehiclePhysics, chunks: &ChunkMap) {
                 }
                 if let Some(body) = physics.bodies.get_mut(&id) {
                     body.anchored = is_held(vehicle);
+                    // looked at anew (`freeze_over_unloaded`)
+                    body.frozen = false;
                 }
             }
             Some(_) => {}
@@ -996,9 +998,12 @@ fn rebuild_body(physics: &mut VehiclePhysics, id: VehicleId, vehicle: &Vehicle) 
     body.mass_revision = vehicle.mass_revision();
     body.anchored = is_held(vehicle);
     body.folded = vehicle.folded;
+    body.frozen &= !body.anchored;
     if let Some(rb) = physics.world.bodies.get_mut(body.handle) {
         rb.set_additional_mass_properties(mass_properties(vehicle), true);
-        rb.set_body_type(body_type(is_held(vehicle)), true);
+        if !body.frozen {
+            rb.set_body_type(body_type(body.anchored), true);
+        }
     }
 }
 
@@ -1801,6 +1806,46 @@ mod tests {
         run(&mut chunks, &mut physics, 120);
         let (bottom, _) = heights(&chunks, id);
         assert!((bottom - 4.0).abs() < 0.01, "it did not move: {bottom}");
+    }
+
+    /// The bug caught: a vehicle waiting for its chunks that goes on under its last forces once
+    /// its grid changes, or once it is anchored then let go.
+    #[test]
+    fn a_vehicle_that_waits_for_its_chunks_still_does_once_changed() {
+        for anchored in [false, true] {
+            let mut chunks = ground();
+            let mut physics = VehiclePhysics::default();
+            let id = launch(
+                &mut chunks,
+                slab(BlockId::OakPlanks, IVec3::new(2, 1, 2)),
+                Vec3::new(4.0, 12.0, 4.0),
+            );
+            run(&mut chunks, &mut physics, 10);
+            let falling = heights(&chunks, id).0;
+            assert!(falling < 12.0);
+            for y in -1..=0 {
+                chunks.remove_chunk(IVec3::new(0, y, 0));
+            }
+            let mut tick = 10;
+            let mut go_on = |chunks: &mut ChunkMap, physics: &mut VehiclePhysics| {
+                for _ in 0..30 {
+                    step(physics, chunks, tick);
+                    tick += 1;
+                }
+                heights(chunks, id).0
+            };
+            let waiting = go_on(&mut chunks, &mut physics);
+            let vehicle = chunks.vehicles_mut().get_mut(id).unwrap();
+            if anchored {
+                vehicle.anchored = true;
+                go_on(&mut chunks, &mut physics);
+                chunks.vehicles_mut().get_mut(id).unwrap().anchored = false;
+            } else {
+                vehicle.set_block(IVec3::new(1, 0, 1), None).unwrap();
+            }
+            let bottom = go_on(&mut chunks, &mut physics);
+            assert!((bottom - waiting).abs() < 0.01, "{waiting} -> {bottom}");
+        }
     }
 
     /// A raft with a helm facing `-Z`, a propeller at its stern and an engine, or none.

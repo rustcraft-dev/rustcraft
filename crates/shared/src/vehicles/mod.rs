@@ -652,6 +652,7 @@ impl Vehicle {
     pub fn take_out(&mut self, cells: &[IVec3]) {
         for &cell in cells {
             spill(&mut self.grid, cell, &mut self.spilled);
+            spill_furnace(&mut self.grid, cell, &mut self.spilled);
             if self.grid.remove_block(cell).is_some() {
                 self.changed.insert(cell.to_array());
             }

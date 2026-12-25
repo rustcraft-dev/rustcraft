@@ -247,10 +247,15 @@ mod tests {
         ship.set_block(IVec3::new(3, 0, 0), None).unwrap();
         let mut cut = ship.split_off();
         assert_eq!(cut[0].grid.furnace(at).unwrap().fuel, Some(coal));
+        // broken alone, or burst with others in a crash
+        let mut crashed = cut[0].clone();
         cut[0].set_block(at, None).unwrap();
-        let spilled = cut[0].take_spilled();
-        assert_eq!(spilled.len(), 1);
-        assert_eq!(spilled[0].1.stacks().collect::<Vec<_>>(), [coal]);
+        crashed.take_out(&[at]);
+        for broken in [&mut cut[0], &mut crashed] {
+            let spilled = broken.take_spilled();
+            assert_eq!(spilled.len(), 1);
+            assert_eq!(spilled[0].1.stacks().collect::<Vec<_>>(), [coal]);
+        }
     }
 
     /// The bug caught: a hold broken, and its items with it.

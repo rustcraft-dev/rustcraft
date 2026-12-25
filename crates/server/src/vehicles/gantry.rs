@@ -18,7 +18,7 @@ use shared::vehicles::modules::Module;
 use shared::vehicles::msg::{GantryWork, Plan, ShipMsg};
 use shared::vehicles::naval;
 use shared::vehicles::parts::{facing_block, parts_of, Part, PartKind};
-use shared::vehicles::{Vehicle, VehicleId, VehiclePose, FACES, MAX_VEHICLES};
+use shared::vehicles::{Vehicle, VehicleId, VehiclePose, FACES, MAX_VEHICLES, MAX_VEHICLE_BLOCKS};
 use shared::world::{BlockData, BlockId, ChunkMap, ItemId};
 use shared::GameFolderPaths;
 
@@ -502,6 +502,16 @@ pub fn gantry_system(
     });
 }
 
+/// Whether `ship` has room for the part `block` at `at`: for the frames of a module, and within
+/// the most blocks of a vehicle.
+fn has_room(ship: &Vehicle, at: IVec3, block: &BlockData) -> bool {
+    (ship.block(at).is_some() || ship.len() < MAX_VEHICLE_BLOCKS)
+        && cells_of(at, block)
+            .into_iter()
+            .filter(|cell| *cell != at)
+            .all(|cell| ship.block(cell).is_none())
+}
+
 /// Places the next part of `work`, of the gantry at `at`. Whether it goes on.
 fn step(map: &mut ServerWorldMap, at: IVec3, work: &mut Work) -> bool {
     let stands = map.chunks.get_block(at);
@@ -523,6 +533,15 @@ fn step(map: &mut ServerWorldMap, at: IVec3, work: &mut Work) -> bool {
         .is_some_and(|player| player.game_mode.is_creative());
     if work.laid.is_none() && !map.chunks.vehicles().contains(work.vehicle) {
         return false;
+    }
+    let ship = work
+        .laid
+        .as_ref()
+        .or_else(|| map.chunks.vehicles().get(work.vehicle));
+    // a block put on the ship where the part goes: it waits for the room before it takes the part
+    if !ship.is_some_and(|ship| has_room(ship, cell, &block)) {
+        work.missing = None;
+        return true;
     }
     if let Some(item) = item_of(&block) {
         if !take(map, work.builder, at, item) {
@@ -685,6 +704,55 @@ mod tests {
             assert!(map.players[&1].inventory.inner.get(&3).is_none());
             assert!(map.chunks.container(chest).unwrap().is_empty());
         }
+    }
+
+    /// The bug caught: a gantry that takes a module and loses it, a block standing where the
+    /// module goes.
+    #[test]
+    fn a_gantry_takes_no_module_while_a_block_stands_in_its_room() {
+        // a plan with a module laid once the ship is begun
+        let (name, module, core, frame) = PREFABS
+            .iter()
+            .find_map(|(name, _)| {
+                let order = in_order(&prefab(name));
+                let (rank, (at, block)) = (order.iter().copied().enumerate())
+                    .skip(1)
+                    .find(|(_, (_, block))| Module::of(block.id).is_some())?;
+                let frame = cells_of(at, &block).into_iter().find(|cell| *cell != at)?;
+                Some((*name, rank, (at, block), frame))
+            })
+            .expect("a plan with a module");
+        let mut map = yard(GameMode::Creative);
+        let mut work = begin(&mut map, name);
+        for _ in 0..module {
+            assert!(step(&mut map, AT, &mut work));
+        }
+        assert_eq!(work.left.last(), Some(&core));
+        let ship = map.chunks.vehicles_mut().get_mut(work.vehicle).unwrap();
+        let iron = BlockData::new(BlockId::IronBlock, BlockDirection::Front);
+        ship.set_block(frame, Some(iron)).unwrap();
+
+        let item = item_of(&core.1).unwrap();
+        let stack = ItemStack {
+            item_id: item,
+            item_type: item.get_default_type(),
+            nb: 1,
+        };
+        let player = map.players.get_mut(&1).unwrap();
+        player.game_mode = GameMode::Survival;
+        player.inventory.inner.insert(3, stack);
+        let left = work.left.len();
+        assert!(step(&mut map, AT, &mut work), "it waits");
+        assert_eq!(work.left.len(), left);
+        assert_eq!(map.players[&1].inventory.inner.get(&3), Some(&stack));
+
+        // the block gone, the module is laid
+        let ship = map.chunks.vehicles_mut().get_mut(work.vehicle).unwrap();
+        ship.set_block(frame, None).unwrap();
+        step(&mut map, AT, &mut work);
+        assert_eq!(map.players[&1].inventory.inner.get(&3), None);
+        let ship = map.chunks.vehicles().get(work.vehicle).unwrap();
+        assert_eq!(ship.block(core.0).map(|b| b.id), Some(core.1.id));
     }
 
     /// A yard whose gantry heads a slipway running east down to a basin of water, a chest on
